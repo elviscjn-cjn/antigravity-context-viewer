@@ -1248,9 +1248,136 @@
     return /\bdeferred\b|延迟加载|延遲載入|lazy[\s_-]?load/i.test(s);
   }
 
+  function isTimelineForSession(timeline, sessionId) {
+    if (!timeline || typeof timeline !== 'object') return false;
+    const cleanSid = String(sessionId || '').trim().toLowerCase();
+    if (!cleanSid) return true;
+    const tlSid = String(
+      timeline.cascadeId
+      || timeline.sessionId
+      || timeline.conversationId
+      || timeline.route
+      || ''
+    ).trim().toLowerCase();
+    if (!tlSid) return true;
+    return tlSid === cleanSid;
+  }
+
+  /**
+   * 概览面板、会话详情侧栏与完整模式上下文页共用的上下文主口径与数据源解析。
+   * 统一校验 sessionTimeline 归属、压缩后估算优先级与已使用/上限取值顺序，避免多面板分叉。
+   */
+  function resolveUnifiedSessionContext(input = {}) {
+    const sessionId = String(input.sessionId || input.rpDetail?.sessionId || '').trim() || null;
+    const rpDetail = input.rpDetail || null;
+    const latest = input.latest || null;
+    const hostUsage = input.hostContextWindowUsage || null;
+    const tokenUsage = input.tokenUsage || null;
+    const rawTimeline = input.sessionTimeline || null;
+    const timelineMatched = rawTimeline ? isTimelineForSession(rawTimeline, sessionId) : false;
+    const matchedTimeline = timelineMatched ? rawTimeline : null;
+
+    const rawDbContext = input.dbContext !== undefined
+      ? input.dbContext
+      : (matchedTimeline?.contextFromDb || matchedTimeline?.dbContext || null);
+    const envInventory = input.envInventory !== undefined
+      ? input.envInventory
+      : (matchedTimeline?.contextEnvInventory || null);
+
+    const isPostCompactEstimate = Boolean(
+      rpDetail?.isPostCompactEstimate
+      || (latest?.compacted && toFiniteNonNeg(latest?.actual) === null && toFiniteNonNeg(latest?.postCompactEstimate) !== null)
+    );
+
+    const rawDbGroups = Array.isArray(rawDbContext?.groups) ? rawDbContext.groups : [];
+    const dbReportedTotal = toFiniteNonNeg(rawDbContext?.usedTokens)
+      ?? rawDbGroups.reduce((s, g) => s + (toFiniteNonNeg(g?.tokens) ?? 0), 0);
+
+    let usedTokens = null;
+    let usedSource = 'unavailable';
+    if (isPostCompactEstimate) {
+      usedTokens = toFiniteNonNeg(latest?.postCompactEstimate) ?? toFiniteNonNeg(rpDetail?.usedTokens);
+      usedSource = 'estimated';
+    } else if (toFiniteNonNeg(latest?.actual) !== null) {
+      usedTokens = toFiniteNonNeg(latest.actual);
+      usedSource = 'reported';
+    } else if (toFiniteNonNeg(rpDetail?.usedTokens) !== null) {
+      usedTokens = toFiniteNonNeg(rpDetail.usedTokens);
+      usedSource = rpDetail.usedSource || 'reported';
+    } else if (toFiniteNonNeg(rawDbContext?.usedTokens) !== null) {
+      usedTokens = toFiniteNonNeg(rawDbContext.usedTokens);
+      usedSource = 'reported';
+    } else if (toFiniteNonNeg(hostUsage?.used) !== null) {
+      usedTokens = toFiniteNonNeg(hostUsage.used);
+      usedSource = 'reported';
+    } else if (toFiniteNonNeg(latest?.postCompactEstimate) !== null) {
+      usedTokens = toFiniteNonNeg(latest.postCompactEstimate);
+      usedSource = 'estimated';
+    } else if (toFiniteNonNeg(latest?.estimate) !== null) {
+      usedTokens = toFiniteNonNeg(latest.estimate);
+      usedSource = 'estimated';
+    } else if (toFiniteNonNeg(tokenUsage?.used) !== null) {
+      usedTokens = toFiniteNonNeg(tokenUsage.used);
+      usedSource = 'reported';
+    }
+
+    // 压缩刚完成且新一轮请求尚未落库时，旧 dbContext 仍停留在压缩前高位，跳过旧库分段改走压缩后估算
+    const dbContextIsStalePreCompact = Boolean(
+      isPostCompactEstimate
+      && usedTokens !== null
+      && dbReportedTotal > Math.max(usedTokens * 1.2, usedTokens + 15000)
+    );
+    const dbContext = dbContextIsStalePreCompact ? null : rawDbContext;
+
+    const limitTokens = toPositive(
+      latest?.budget
+      ?? latest?.serviceLimit
+      ?? rpDetail?.limitTokens
+      ?? dbContext?.maxTokens
+      ?? hostUsage?.limit
+      ?? tokenUsage?.limit
+      ?? input.windowTokens
+    );
+    const usedPct = (usedTokens !== null && limitTokens !== null)
+      ? (usedTokens / limitTokens) * 100
+      : null;
+
+    return {
+      sessionId,
+      usedTokens,
+      usedSource,
+      limitTokens,
+      usedPct,
+      isPostCompactEstimate,
+      dbContextIsStalePreCompact,
+      dbContext,
+      envInventory,
+      timelineMatched
+    };
+  }
+
+  /**
+   * 将概览面板上下文模型映射为会话详情侧栏消费的数据结构，保证两面板分子/分母/分类严格一致。
+   */
+  function buildConversationDetailsContextFromModel(ctxModel, opts = {}) {
+    const model = ctxModel && typeof ctxModel === 'object' ? ctxModel : {};
+    return {
+      used: model.usedTokens ?? null,
+      limit: model.limitTokens ?? null,
+      usedPct: model.usedPct ?? null,
+      unifiedRows: Array.isArray(model.rows) ? model.rows : [],
+      unifiedDeferred: Array.isArray(model.deferredItems) ? model.deferredItems : [],
+      groups: [],
+      estimates: [],
+      threshold: opts.threshold,
+      automatic: Boolean(opts.automatic),
+      canCompact: Boolean(opts.canCompact)
+    };
+  }
+
   /**
    * 构建精简模式上下文模型：
-   * - 复用 right-pane-session 的主指标，保证与完整模式同会话同请求分子分母严格一致
+   * - 通过 resolveUnifiedSessionContext 与会话详情侧栏共享同一主口径与数据源
    * - 归并用户/助手消息为「消息」，并在 children 中保留精确区分
    * - 工具结果与工具定义严格分开；有可靠来源数据时才拆 MCP 工具与系统工具
    * - 延迟加载单独列示，不计入已占用；防止父子重复加总
@@ -1263,49 +1390,16 @@
 
     const rpDetail = input.rpDetail || null;
     const latest = input.latest || null;
-    const hostUsage = input.hostContextWindowUsage || null;
-
-    // 1. 分子/分母与口径统一取自 right-pane-session 同源结果；
-    //    若刚完成 /compact 压缩且尚未产生新一轮实报（actual === null 且 postCompactEstimate 存在），
-    //    强制采用压缩后估算值，确保右栏、顶栏、官方弹窗同步回落且消除过时高占用预警。
-    const isPostCompactEstimate = Boolean(
-      rpDetail?.isPostCompactEstimate
-      || (latest?.compacted && toFiniteNonNeg(latest?.actual) === null && toFiniteNonNeg(latest?.postCompactEstimate) !== null)
-    );
-    let usedTokens = isPostCompactEstimate
-      ? (toFiniteNonNeg(latest?.postCompactEstimate) ?? toFiniteNonNeg(rpDetail?.usedTokens))
-      : toFiniteNonNeg(rpDetail?.usedTokens);
-    let usedSource = isPostCompactEstimate ? 'estimated' : (rpDetail?.usedSource || 'unavailable');
-    if (usedTokens === null) {
-      if (toFiniteNonNeg(latest?.actual) !== null) {
-        usedTokens = toFiniteNonNeg(latest.actual);
-        usedSource = 'reported';
-      } else if (toFiniteNonNeg(hostUsage?.used) !== null) {
-        usedTokens = toFiniteNonNeg(hostUsage.used);
-        usedSource = 'reported';
-      } else if (toFiniteNonNeg(latest?.postCompactEstimate) !== null) {
-        usedTokens = toFiniteNonNeg(latest.postCompactEstimate);
-        usedSource = 'estimated';
-      } else if (toFiniteNonNeg(latest?.estimate) !== null) {
-        usedTokens = toFiniteNonNeg(latest.estimate);
-        usedSource = 'estimated';
-      }
-    }
-
-    const limitTokens = toPositive(
-      rpDetail?.limitTokens
-      ?? latest?.budget
-      ?? latest?.serviceLimit
-      ?? hostUsage?.limit
-      ?? input.windowTokens
-    );
-    const usedPct = (usedTokens !== null && limitTokens !== null)
-      ? (usedTokens / limitTokens) * 100
-      : null;
+    const unified = resolveUnifiedSessionContext(input);
+    const isPostCompactEstimate = unified.isPostCompactEstimate;
+    const usedTokens = unified.usedTokens;
+    const usedSource = unified.usedSource;
+    const limitTokens = unified.limitTokens;
+    const usedPct = unified.usedPct;
 
     // 2. 提取明细来源（优先官方 dbContext 分段；否则复用 context-inspector / breakdown 七类）
     const deferredItems = [];
-    const envInv = input.envInventory && typeof input.envInventory === 'object' ? input.envInventory : null;
+    const envInv = unified.envInventory && typeof unified.envInventory === 'object' ? unified.envInventory : null;
     const loadedMcpNames = new Set();
     const loadedMcpList = [];
     const buckets = {
@@ -1326,15 +1420,7 @@
     let hasReliableToolSourceSplit = false;
     let breakdownSourceKind = 'unavailable';
 
-    const rawDbGroups = Array.isArray(input.dbContext?.groups) ? input.dbContext.groups : [];
-    const dbReportedTotal = toFiniteNonNeg(input.dbContext?.usedTokens) ?? rawDbGroups.reduce((s, g) => s + (toFiniteNonNeg(g?.tokens) ?? 0), 0);
-    // 压缩刚完成且新一轮请求尚未落库时，旧 dbContext 仍停留于压缩前高位（显著大于当前 postCompactEstimate），跳过旧库分段改走压缩后活跃估算
-    const dbContextIsStalePreCompact = Boolean(
-      isPostCompactEstimate
-      && usedTokens !== null
-      && dbReportedTotal > Math.max(usedTokens * 1.2, usedTokens + 15000)
-    );
-    const dbGroups = dbContextIsStalePreCompact ? [] : rawDbGroups;
+    const dbGroups = Array.isArray(unified.dbContext?.groups) ? unified.dbContext.groups : [];
     if (dbGroups.length > 0) {
       breakdownSourceKind = 'host_db';
       let sawMcpGroup = false;
@@ -1972,6 +2058,7 @@
       classifiedSum,
       unaccountedTokens,
       hasReliableToolSourceSplit,
+      breakdownSourceKind,
       rows,
       deferredItems,
       inventoryLists,
@@ -7497,6 +7584,9 @@
     buildCompactionBucketKey,
     createCompactionLineStore,
     computeCompactionForecast,
+    isTimelineForSession,
+    resolveUnifiedSessionContext,
+    buildConversationDetailsContextFromModel,
     buildCompactContextModel,
     buildCompactQuotaModel,
     findOverviewMountTarget,

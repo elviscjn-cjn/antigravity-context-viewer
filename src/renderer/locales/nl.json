@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Uitgeschakeld door gebruiker",
   "sidecar.ctxProxyTempPaused": "Tijdelijk gepauzeerd door fout; oorspronkelijk adres wordt gebruikt (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
   "sidecar.ctxProxyBootRetrying": "Opstartcontrole mislukt; korte nieuwe poging op achtergrond (oorspronkelijk adres actief, instelling blijft aan): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
+  "convDetails.auto": "Automatisch",
+  "convDetails.autoCompactDefault": "Standaard automatische compressie van client actief",
+  "convDetails.catToolResults": "Toolresultaten",
+  "convDetails.catInjection": "Injecties en regels",
+  "convDetails.catOther": "Overig",
+  "convDetails.catUnaccounted": "Niet toegewezen"
 }

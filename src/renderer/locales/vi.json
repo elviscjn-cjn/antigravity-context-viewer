@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Người dùng đã tắt",
   "sidecar.ctxProxyTempPaused": "Tạm dừng do lỗi; đang dùng địa chỉ gốc (cài đặt vẫn bật, sẽ thử lại ở lần khởi động sau): {reason}",
   "sidecar.ctxProxyBootRetrying": "Kiểm tra khi khởi động chưa kết nối được; đang thử lại ngắn ở nền (dùng địa chỉ gốc, cài đặt vẫn bật): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}",
+  "convDetails.auto": "Tự động",
+  "convDetails.autoCompactDefault": "Đang dùng tính năng tự động nén mặc định của ứng dụng",
+  "convDetails.catToolResults": "Kết quả công cụ",
+  "convDetails.catInjection": "Tiêm nội dung & quy tắc",
+  "convDetails.catOther": "Khác",
+  "convDetails.catUnaccounted": "Chưa quy nguồn"
 }

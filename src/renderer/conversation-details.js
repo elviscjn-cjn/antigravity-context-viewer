@@ -1,4 +1,54 @@
 function chatContextRows(data) {
+  if (Array.isArray(data?.unifiedRows)) {
+    const keyMap = {
+      messages: 'messages',
+      toolResults: 'toolResults',
+      mcpTools: 'mcp',
+      systemTools: 'tools',
+      tools: 'tools',
+      system: 'system',
+      memoryFiles: 'memory',
+      skills: 'skills',
+      mcpInstructions: 'mcpInstructions',
+      injection: 'injection',
+      other: 'other',
+      unaccounted: 'unaccounted'
+    };
+    const rows = [];
+    for (const r of data.unifiedRows) {
+      if (!r) continue;
+      const mappedKey = keyMap[r.key] || r.key;
+      const val = Number.isFinite(Number(r.tokens)) ? Number(r.tokens) : (Number.isFinite(Number(r.rawTokens)) ? Number(r.rawTokens) : null);
+      if (val === null) continue;
+      const children = Array.isArray(r.children)
+        ? r.children.map(c => ({
+          label: String(c?.label || c?.name || ''),
+          tokens: Number.isFinite(Number(c?.tokens)) ? Number(c.tokens) : (Number.isFinite(Number(c?.rawTokens)) ? Number(c.rawTokens) : 0)
+        })).filter(c => c.label)
+        : [];
+      rows.push({
+        key: mappedKey,
+        label: r.label || mappedKey,
+        value: val,
+        children,
+        estimated: r.source === 'estimated'
+      });
+    }
+    const deferredList = Array.isArray(data.unifiedDeferred) ? data.unifiedDeferred : [];
+    for (const df of deferredList) {
+      const val = Number(df?.tokens);
+      if (!Number.isFinite(val) || val <= 0) continue;
+      const isMcp = /mcp/i.test(String(df?.key || df?.label || ''));
+      rows.push({
+        key: isMcp ? 'deferredMcp' : 'deferredTools',
+        label: df.label || (isMcp ? 'MCP tools (deferred)' : 'System tools (deferred)'),
+        value: val,
+        children: [],
+        estimated: false
+      });
+    }
+    return rows;
+  }
   const aliases = {
     messages: ['chat messages', 'messages'], mcp: ['mcp tools'], tools: ['tools', 'system tools'],
     system: ['system prompt', 'system instructions'], memory: ['memory files', 'memories'],
@@ -51,10 +101,12 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
   'convDetails.contextHeading': 'Context',
   'convDetails.usedPrefix': 'Used ',
   'convDetails.autoCompactThreshold': 'Auto-compaction threshold',
+  'convDetails.auto': 'Auto',
   'convDetails.off': 'Off',
   'convDetails.thresholdSaveFailed': 'Could not save threshold',
   'convDetails.thresholdHint': 'Lower thresholds compact earlier messages sooner.',
   'convDetails.untilCompaction': 'Until compaction: ',
+  'convDetails.autoCompactDefault': 'Using client default auto-compaction',
   'convDetails.autoCompactOff': 'Auto-compaction is off',
   'convDetails.compactChat': 'Compact chat',
   'convDetails.compactRetryHint': 'Retry in an idle local chat with an empty composer.',
@@ -69,6 +121,7 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
   'convDetails.showLess': 'Show less',
   'convDetails.showMore': 'Show more',
   'convDetails.catMessages': 'Messages',
+  'convDetails.catToolResults': 'Tool results',
   'convDetails.catMcp': 'MCP tools',
   'convDetails.catTools': 'System tools',
   'convDetails.catSystem': 'System prompt',
@@ -77,6 +130,9 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
   'convDetails.catRules': 'Project rules',
   'convDetails.catPlugins': 'Plugins',
   'convDetails.catAgents': 'Subagents',
+  'convDetails.catInjection': 'Injections & rules',
+  'convDetails.catOther': 'Other',
+  'convDetails.catUnaccounted': 'Unattributed',
   'convDetails.catBuffer': 'Auto-compaction buffer',
   'convDetails.catFree': 'Available space',
   'convDetails.catDeferredMcp': 'MCP tools (deferred)',
@@ -326,9 +382,24 @@ function createConversationDetails(deps) {
   }
 
   function renderDrawerContext(box, sid, menu) {
-    const colors = { messages: '#357bea', mcp: '#fb722c', tools: '#13ad89', system: '#efa900', memory: '#888', skills: '#9c9c9c', mcpInstructions: '#888', buffer: '#b8b8b8', free: '#e3e3e3' };
+    const colors = {
+      messages: '#357bea',
+      toolResults: '#e76624',
+      mcp: '#00a888',
+      tools: '#e76624',
+      system: '#efa900',
+      memory: '#888',
+      skills: '#9c9c9c',
+      mcpInstructions: '#888',
+      injection: '#95959d',
+      other: '#9c9c9c',
+      unaccounted: '#707078',
+      buffer: '#b8b8b8',
+      free: '#e3e3e3'
+    };
     const getLabels = () => ({
       messages: tr('convDetails.catMessages'),
+      toolResults: tr('convDetails.catToolResults'),
       mcp: tr('convDetails.catMcp'),
       tools: tr('convDetails.catTools'),
       system: tr('convDetails.catSystem'),
@@ -338,6 +409,9 @@ function createConversationDetails(deps) {
       rules: tr('convDetails.catRules'),
       plugins: tr('convDetails.catPlugins'),
       agents: tr('convDetails.catAgents'),
+      injection: tr('convDetails.catInjection'),
+      other: tr('convDetails.catOther'),
+      unaccounted: tr('convDetails.catUnaccounted'),
       buffer: tr('convDetails.catBuffer'),
       free: tr('convDetails.catFree'),
       deferredMcp: tr('convDetails.catDeferredMcp'),
@@ -346,8 +420,22 @@ function createConversationDetails(deps) {
     const langTag = () => {
       try { return deps.language?.() || 'en'; } catch { return 'en'; }
     };
-    const fmt = n => n == null ? '—' : new Intl.NumberFormat(langTag(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
-    const pct = (n, total) => n == null || !(total > 0) ? '—' : (100 * n / total).toLocaleString(langTag(), { maximumFractionDigits: 1 }) + '%';
+    const fmt = n => {
+      if (n == null) return '—';
+      const sharedFmt = globalThis.__AGCompactRightPane?.formatTokensDisplay;
+      if (typeof sharedFmt === 'function') {
+        return sharedFmt(n, langTag(), { dashWhenMissing: true });
+      }
+      return new Intl.NumberFormat(langTag(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+    };
+    const pct = (n, total) => {
+      if (n == null || !(total > 0)) return '—';
+      const sharedPct = globalThis.__AGCompactRightPane?.formatPctDisplay;
+      if (typeof sharedPct === 'function') {
+        return sharedPct(100 * n / total, { lang: langTag(), dashWhenMissing: true });
+      }
+      return (100 * n / total).toLocaleString(langTag(), { maximumFractionDigits: 1 }) + '%';
+    };
     let previous = '', busy = false;
     function draw(force = false) {
       if (!menu.isConnected || document.hidden || (busy && !force)) return;
@@ -390,7 +478,7 @@ function createConversationDetails(deps) {
       line.append(el('span', '', tr('convDetails.autoCompactThreshold')));
       const select = el('select');
       select.setAttribute('aria-label', line.textContent);
-      const off = el('option', '', tr('convDetails.off'));
+      const off = el('option', '', tr('convDetails.auto'));
       off.value = 'off';
       select.append(off);
       for (const value of [...new Set([50, 65, 75, 85, 90, 95, 99, threshold].filter(Number.isInteger))].sort((a, b) => a - b)) {
@@ -440,7 +528,7 @@ function createConversationDetails(deps) {
       }
       const footer = el('div', 'ag-ws-line ag-ws-ctx-footer');
       const remaining = target != null && used != null ? Math.max(0, target - used) : null;
-      footer.append(el('span', 'ag-ws-muted', automatic ? tr('convDetails.untilCompaction') + fmt(remaining) : tr('convDetails.autoCompactOff')));
+      footer.append(el('span', 'ag-ws-muted', automatic ? tr('convDetails.untilCompaction') + fmt(remaining) : tr('convDetails.autoCompactDefault')));
       const compact = button(tr('convDetails.compactChat'), async () => {
         busy = true;
         compact.disabled = true;

@@ -13243,14 +13243,23 @@
       || (cleanId && !state.route && isPrimaryFocused)
     );
     if (matchesCurrentRoute) {
+      const targetSid = cleanId || state.route || '';
+      const rawTimeline = state.sessionTimeline || null;
+      const timelineOwned = Boolean(
+        rawTimeline && (
+          !targetSid
+          || !rawTimeline.cascadeId
+          || sameRouteId(rawTimeline.cascadeId, targetSid)
+        )
+      );
       return {
-        sessionId: cleanId || state.route || '',
+        sessionId: targetSid,
         isActiveRoute: true,
         hydrated: true,
         latest: state.latest,
         scan: state.scan,
         sessionCalls: Array.isArray(state.sessionCalls) ? state.sessionCalls : [],
-        sessionTimeline: state.sessionTimeline,
+        sessionTimeline: timelineOwned ? rawTimeline : null,
         sessionStats: state.sessionStats,
         allTurns: state.allTurns,
         lastSpeedEval: state.lastSpeedEval,
@@ -43798,58 +43807,74 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return 0;
   }
 
-  function buildLiveCompactModels() {
+  /**
+   * 概览面板与会话详情侧栏共用的会话上下文模型构建器，确保同一会话同一时刻两边展示完全一致。
+   */
+  function buildUnifiedSessionContextModel(sessionId, opts = {}) {
     const cpApi = globalThis.__AGCompactRightPane;
     const rpApi = globalThis.__AGRightPaneSession;
-    if (!cpApi) return { ctxModel: null, qModel: null };
+    if (!cpApi) return { ctxModel: null, rpDetail: null, pane: null };
 
-    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+    const themeNow = opts.theme || ((typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
       ? 'light'
-      : 'dark';
-    const d = compactReplayOverride?.latest !== undefined ? compactReplayOverride.latest : state.latest;
-    const session = state.scan?.session || null;
-    const tl = state.timeline || null;
-    const calls = compactReplayOverride?.calls !== undefined
-      ? compactReplayOverride.calls
-      : (Array.isArray(state.sessionCalls) ? state.sessionCalls : []);
+      : 'dark');
+    const pane = sessionId ? resolveSessionDataForPane(sessionId, Boolean(opts.isPrimaryFocused)) : resolveSessionDataForPane(state.route || '', true);
+    const sid = opts.sessionId !== undefined
+      ? opts.sessionId
+      : (pane.sessionId || state.route || pane.scan?.session?.id || null);
+    const d = opts.latest !== undefined ? opts.latest : pane.latest;
+    const session = pane.scan?.session || null;
+    const tl = opts.sessionTimeline !== undefined ? opts.sessionTimeline : (pane.sessionTimeline || null);
+    const calls = opts.calls !== undefined
+      ? opts.calls
+      : (Array.isArray(pane.sessionCalls) ? pane.sessionCalls : []);
     const activeCall = calls.length ? calls[calls.length - 1] : null;
-    const sid = compactReplayOverride?.sessionId !== undefined
-      ? compactReplayOverride.sessionId
-      : (state.route || session?.id || null);
+    const hostUsage = opts.hostContextWindowUsage !== undefined
+      ? opts.hostContextWindowUsage
+      : (pane.isActiveRoute ? state.hostContextWindowUsage : null);
 
     const rpDetail = (rpApi && typeof rpApi.computeRightPaneSessionDetail === 'function')
       ? rpApi.computeRightPaneSessionDetail({
         sessionId: sid,
         sessionTitle: session?.title || tl?.sessionTitle || '',
         latest: d,
-        hostContextWindowUsage: compactReplayOverride?.hostContextWindowUsage ?? state.hostContextWindowUsage,
+        hostContextWindowUsage: hostUsage,
         calls,
         activeCall,
         maxRecentTurns: 6
       })
-      : lastComputedRightPaneSessionDetail;
+      : (pane.isActiveRoute ? lastComputedRightPaneSessionDetail : null);
 
-    const effSession = (typeof buildEffectiveSessionForComposition === 'function') ? buildEffectiveSessionForComposition() : null;
-    const limitVal = rpDetail?.limitTokens ?? d?.budget ?? d?.serviceLimit ?? null;
-    const activeCtxTok = rpDetail?.usedTokens ?? d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null;
-    const breakdown = compactReplayOverride?.breakdown !== undefined
-      ? compactReplayOverride.breakdown
+    const unified = typeof cpApi.resolveUnifiedSessionContext === 'function'
+      ? cpApi.resolveUnifiedSessionContext({
+        sessionId: sid,
+        rpDetail,
+        latest: d,
+        sessionTimeline: tl,
+        dbContext: opts.dbContext,
+        envInventory: opts.envInventory,
+        hostContextWindowUsage: hostUsage,
+        tokenUsage: pane.tokenUsage
+      })
+      : null;
+
+    const effSession = pane.isActiveRoute && typeof buildEffectiveSessionForComposition === 'function'
+      ? buildEffectiveSessionForComposition()
+      : session;
+    const limitVal = unified?.limitTokens ?? rpDetail?.limitTokens ?? d?.budget ?? d?.serviceLimit ?? null;
+    const activeCtxTok = unified?.usedTokens ?? rpDetail?.usedTokens ?? d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null;
+    const breakdown = opts.breakdown !== undefined
+      ? opts.breakdown
       : ((effSession && typeof buildSessionCompositionBreakdown === 'function')
         ? buildSessionCompositionBreakdown(effSession, { actual: activeCtxTok, budget: limitVal }, { budgetTokens: limitVal })
         : null);
-    const dbContext = compactReplayOverride?.dbContext !== undefined
-      ? compactReplayOverride.dbContext
-      : (state.scan?.dbContext || tl?.contextFromDb || tl?.dbContext || null);
-    const envInventory = compactReplayOverride?.envInventory !== undefined
-      ? compactReplayOverride.envInventory
-      : (state.scan?.contextEnvInventory || tl?.contextEnvInventory || null);
 
     const modelKeyNow = rpDetail?.modelKey || d?.model || '';
-    const hostTh = compactReplayOverride?.hostThresholdTokens
-      ?? state.hostContextWindowUsage?.compactionThresholdTokens
+    const hostTh = opts.hostThresholdTokens
+      ?? hostUsage?.compactionThresholdTokens
       ?? null;
-    const compactionLine = compactReplayOverride?.compactionLine !== undefined
-      ? compactReplayOverride.compactionLine
+    const compactionLine = opts.compactionLine !== undefined
+      ? opts.compactionLine
       : (compactLineStore
         ? compactLineStore.getThreshold({ modelKey: modelKeyNow, windowTokens: limitVal, hostThresholdTokens: hostTh })
         : { tokens: null, source: 'none', sampleCount: 0, pctOfWindow: null });
@@ -43860,13 +43885,43 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       sessionId: sid,
       rpDetail,
       latest: d,
-      hostContextWindowUsage: compactReplayOverride?.hostContextWindowUsage ?? state.hostContextWindowUsage,
+      sessionTimeline: tl,
+      hostContextWindowUsage: hostUsage,
+      tokenUsage: pane.tokenUsage,
       breakdown,
-      dbContext,
-      envInventory,
-      deferredItems: compactReplayOverride?.deferredItems || null,
+      ...(opts.dbContext !== undefined ? { dbContext: opts.dbContext } : {}),
+      ...(opts.envInventory !== undefined ? { envInventory: opts.envInventory } : {}),
+      deferredItems: opts.deferredItems || null,
       compactionLine,
       annotatedTurns: rpDetail?.recentTurns || []
+    });
+
+    return { ctxModel, rpDetail, pane, modelKeyNow };
+  }
+
+  function buildLiveCompactModels() {
+    const cpApi = globalThis.__AGCompactRightPane;
+    if (!cpApi) return { ctxModel: null, qModel: null };
+
+    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+      ? 'light'
+      : 'dark';
+    const sid = compactReplayOverride?.sessionId !== undefined
+      ? compactReplayOverride.sessionId
+      : (state.route || state.scan?.session?.id || null);
+    const { ctxModel, modelKeyNow } = buildUnifiedSessionContextModel(sid, {
+      theme: themeNow,
+      isPrimaryFocused: true,
+      sessionId: sid,
+      latest: compactReplayOverride?.latest,
+      calls: compactReplayOverride?.calls,
+      hostContextWindowUsage: compactReplayOverride?.hostContextWindowUsage,
+      breakdown: compactReplayOverride?.breakdown,
+      dbContext: compactReplayOverride?.dbContext,
+      envInventory: compactReplayOverride?.envInventory,
+      deferredItems: compactReplayOverride?.deferredItems,
+      hostThresholdTokens: compactReplayOverride?.hostThresholdTokens,
+      compactionLine: compactReplayOverride?.compactionLine
     });
 
     const liveNowMs = Number.isFinite(Number(compactReplayOverride?.nowMs))
@@ -48888,11 +48943,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const transcriptModel = buildTranscriptContextModel(calls, derivedTurns, { compactions: compactionRecords });
     const hostBreakdownItems = Array.isArray(breakdown?.items) ? breakdown.items : [];
     const hostBreakdownUsable = hostBreakdownItems.some((it) => Number(it?.median ?? it?.tokens ?? 0) > 0);
-    const dbContext = rawTl?.contextFromDb || null;
+    const cpApi = globalThis.__AGCompactRightPane;
+    const unifiedFull = typeof cpApi?.resolveUnifiedSessionContext === 'function'
+      ? cpApi.resolveUnifiedSessionContext({
+        sessionId: state.route || sessionViewsActiveRouteKey || null,
+        latest: d,
+        sessionTimeline: rawTl,
+        hostContextWindowUsage: state.hostContextWindowUsage,
+        tokenUsage: state.tokenUsage
+      })
+      : null;
+    const dbContext = unifiedFull ? unifiedFull.dbContext : (rawTl?.contextFromDb || null);
     const dbBreakdown = buildBreakdownFromDbContext(dbContext);
     const effectiveBreakdown = dbBreakdown || (hostBreakdownUsable ? breakdown : (transcriptModel.breakdown || breakdown));
-    const effectiveContextUsed = dbContext?.usedTokens != null ? Number(dbContext.usedTokens) : activeContextTokens;
-    const effectiveContextBudget = dbContext?.maxTokens != null ? Number(dbContext.maxTokens) : limitVal;
+    const effectiveContextUsed = unifiedFull?.usedTokens != null
+      ? Number(unifiedFull.usedTokens)
+      : (dbContext?.usedTokens != null ? Number(dbContext.usedTokens) : activeContextTokens);
+    const effectiveContextBudget = unifiedFull?.limitTokens != null
+      ? Number(unifiedFull.limitTokens)
+      : (dbContext?.maxTokens != null ? Number(dbContext.maxTokens) : limitVal);
     const hostEvents = Array.isArray(tl?.contextChangeEvents)
       ? tl.contextChangeEvents
       : (Array.isArray(tl?.contextEvents) ? tl.contextEvents : []);
@@ -54298,6 +54367,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (gen !== state.generation || seq !== timelineFetchSeq || state.disposed || !sameRouteId(id, state.route)) return null;
       if (timelineData) {
         if (timelineData.cascadeId && UUID_STRICT_RE.test(String(timelineData.cascadeId)) && !sameRouteId(timelineData.cascadeId, state.route)) return null;
+        if (!timelineData.cascadeId && id) timelineData = { ...timelineData, cascadeId: id };
         const nextTlSig = buildTimelineRenderSignature(timelineData);
         timelineDataUnchanged = Boolean(isRealBrowserDomRuntime() && state.sessionTimeline && nextTlSig && nextTlSig === lastRenderedTimelineDataSig);
         state.sessionTimeline = timelineData;
@@ -54319,6 +54389,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (state.historyDrawerOpen) renderSessionTimeline();
           lastRenderedTimelineDataSig = buildTimelineRenderSignature(state.sessionTimeline);
         }
+        try { syncCompactRightPaneAndTopbar(); } catch { }
         renderComposerStatusBar();
         renderTurnFooterStats();
         syncOverflowMenuMetrics?.();
@@ -62617,7 +62688,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         return state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null;
       },
       context(sid) {
-        const pane = sid ? resolveSessionDataForPane(sid) : {};
+        const cpApi = globalThis.__AGCompactRightPane;
+        const built = buildUnifiedSessionContextModel(sid, {
+          isPrimaryFocused: Boolean(!sid || (state.route && sameRouteId(sid, state.route)))
+        });
+        const pane = built.pane || (sid ? resolveSessionDataForPane(sid) : {});
+        const session = pane.scan?.session;
+        const canCompact = Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration());
+        if (built.ctxModel && typeof cpApi?.buildConversationDetailsContextFromModel === 'function') {
+          return cpApi.buildConversationDetailsContextFromModel(built.ctxModel, {
+            threshold: autoCompactThreshold,
+            automatic: autoCompactEnabled,
+            canCompact
+          });
+        }
         const db = pane.sessionTimeline?.contextFromDb;
         const latest = pane.latest;
         const isPostCompact = Boolean(latest?.compacted && latest?.actual == null && latest?.postCompactEstimate != null);
@@ -62625,7 +62709,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           ? latest.postCompactEstimate
           : (latest?.actual ?? db?.usedTokens ?? latest?.postCompactEstimate ?? latest?.estimate ?? pane.tokenUsage?.used);
         const limit = latest?.budget ?? latest?.serviceLimit ?? db?.maxTokens ?? pane.tokenUsage?.limit;
-        const session = pane.scan?.session;
         let estimates = [];
         if (session && !db?.groups?.length) {
           if (drawerEstimateCache?.session !== session || drawerEstimateCache.latest !== latest || drawerEstimateCache.limit !== limit) {
@@ -62640,7 +62723,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           estimates,
           threshold: autoCompactThreshold,
           automatic: autoCompactEnabled,
-          canCompact: Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration())
+          canCompact
         };
       },
       refreshContext(sid) {

@@ -326,3 +326,122 @@ test('conversation details dock alongside plugins, load plugins on demand, prese
   );
   assert.match(run.stdout || '', /<body>WORKSPACE_TEST_PASSED<\/body>/, String(run.stdout || run.stderr).slice(-800));
 });
+
+test('overview panel and conversation details share one context snapshot, match numbers/categories/threshold copy, isolate session switches and handle post-compact estimate', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const compactMod = require('./src/renderer/compact-right-pane.js');
+  const rpMod = require('./src/renderer/right-pane-session.js');
+  const vm = require('node:vm');
+  const sandbox = {};
+  vm.runInNewContext(`${ui}\nthis.__chatContextRows = chatContextRows; this.__fallbackCopy = CONVERSATION_DETAILS_FALLBACK_COPY;`, sandbox);
+
+  // 1. main.js 不得在 buildLiveCompactModels 中读取不存在的 state.timeline 或 state.scan?.dbContext
+  const compactFnStart = mainSrc.indexOf('function buildLiveCompactModels()');
+  assert.ok(compactFnStart >= 0, 'buildLiveCompactModels should exist');
+  const compactFnSlice = mainSrc.slice(compactFnStart, compactFnStart + 3500);
+  assert.ok(!/\bstate\.timeline\b/.test(compactFnSlice), 'buildLiveCompactModels must not read non-existent state.timeline');
+  assert.ok(!/state\.scan\?\.dbContext/.test(compactFnSlice), 'buildLiveCompactModels must not rely on non-existent state.scan?.dbContext');
+
+  // 2. 共用函数必须存在
+  assert.equal(typeof compactMod.resolveUnifiedSessionContext, 'function', 'resolveUnifiedSessionContext must be exported');
+  assert.equal(typeof compactMod.buildConversationDetailsContextFromModel, 'function', 'buildConversationDetailsContextFromModel must be exported');
+
+  // 3. 同一份会话数据同时生成概览面板模型与会话详情上下文数据，逐项比对
+  const sessionId = '11111111-1111-4111-8111-111111111111';
+  const latest = { actual: 157000, budget: 785000, model: 'Gemini 4 Neon' };
+  const calls = [
+    { callId: 'c-1', cascadeId: sessionId, stepIndex: 1, inputTokens: 155000, contextWindowTokens: 155000, model: 'Gemini 4 Neon', timestamp: 1000 }
+  ];
+  const sessionTimeline = {
+    cascadeId: sessionId,
+    contextFromDb: {
+      usedTokens: 157000,
+      maxTokens: 785000,
+      groups: [
+        { label: 'Chat Messages', tokens: 110000, children: [{ label: '1: USER_INPUT', tokens: 30000 }, { label: '2: PLANNER_RESPONSE', tokens: 80000 }] },
+        { label: 'Tools', tokens: 20000, children: [{ label: 'read_file', tokens: 12000 }, { label: 'mcp_fast_search', tokens: 8000 }] },
+        { label: 'Mcp Tools', tokens: 2000, children: [{ label: 'mcp_servers', tokens: 2000 }] },
+        { label: 'System Prompt', tokens: 15000, children: [] }
+      ]
+    }
+  };
+  const rpDetail = rpMod.computeRightPaneSessionDetail({ sessionId, latest, calls });
+
+  const overviewModel = compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    sessionId,
+    rpDetail,
+    latest,
+    sessionTimeline
+  });
+  const drawerCtx = compactMod.buildConversationDetailsContextFromModel(overviewModel, {
+    threshold: 85,
+    automatic: false,
+    canCompact: true
+  });
+  const drawerRows = sandbox.__chatContextRows(drawerCtx);
+
+  assert.equal(overviewModel.usedTokens, 157000);
+  assert.equal(drawerCtx.used, overviewModel.usedTokens, 'used tokens must match between overview and drawer');
+  assert.equal(drawerCtx.limit, overviewModel.limitTokens, 'limit tokens must match between overview and drawer');
+  assert.equal(drawerCtx.usedPct, overviewModel.usedPct, 'used percentage must match between overview and drawer');
+
+  const ovByKey = Object.fromEntries(overviewModel.rows.map(r => [r.key, r.tokens]));
+  const drByKey = Object.fromEntries(drawerRows.filter(r => r.value != null).map(r => [r.key, r.value]));
+  assert.equal(ovByKey.messages, 110000);
+  assert.equal(drByKey.messages, ovByKey.messages, 'messages tokens must match');
+  assert.equal(ovByKey.systemTools, 12000);
+  assert.equal(drByKey.tools, ovByKey.systemTools, 'system tools tokens must match');
+  assert.equal(ovByKey.mcpTools, 8000);
+  assert.equal(drByKey.mcp, ovByKey.mcpTools, 'MCP tools tokens must match');
+  assert.equal(ovByKey.unaccounted, 10000);
+  assert.equal(drByKey.unaccounted, ovByKey.unaccounted, 'unaccounted tokens must match');
+
+  // 4. 插件未设阈值时，侧栏选项应显示 Auto（自动）且底部不得写 "Auto-compaction is off" / "自动压缩已关闭"
+  assert.equal(sandbox.__fallbackCopy['convDetails.auto'], 'Auto');
+  assert.ok(!/is off/i.test(sandbox.__fallbackCopy['convDetails.autoCompactDefault'] || 'is off'), 'footer fallback must not claim auto-compaction is off');
+  assert.ok(!ui.includes("tr('convDetails.off')"), 'threshold select should use convDetails.auto instead of convDetails.off');
+  assert.ok(!ui.includes("tr('convDetails.autoCompactOff')"), 'footer should not render autoCompactOff when client default compaction is active');
+
+  // 5. 切换会话时，属于旧会话的 sessionTimeline 不得被当前会话借用
+  const switchedSessionId = '22222222-2222-4222-8222-222222222222';
+  const switchedSnap = compactMod.resolveUnifiedSessionContext({
+    sessionId: switchedSessionId,
+    latest: { actual: 9000, budget: 512000 },
+    sessionTimeline
+  });
+  assert.equal(switchedSnap.timelineMatched, false, 'stale sessionTimeline from previous session must be rejected');
+  assert.equal(switchedSnap.dbContext, null, 'stale dbContext must not leak into switched session');
+  assert.equal(switchedSnap.usedTokens, 9000);
+
+  // 6. 压缩刚完成且旧 dbContext 停留在压缩前高位时，两边都采用压缩后估算值并跳过旧库分类
+  const postCompactLatest = { compacted: true, actual: null, postCompactEstimate: 48000, budget: 785000, model: 'Gemini 4 Neon' };
+  const postCompactRp = rpMod.computeRightPaneSessionDetail({ sessionId, latest: postCompactLatest, calls });
+  const postCompactOverview = compactMod.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    sessionId,
+    rpDetail: postCompactRp,
+    latest: postCompactLatest,
+    sessionTimeline,
+    breakdown: {
+      source: 'estimated',
+      items: [
+        { key: 'user', median: 12000, count: 1 },
+        { key: 'assistant', median: 28000, count: 1 },
+        { key: 'system', median: 8000, count: 1 }
+      ]
+    }
+  });
+  const postCompactDrawer = compactMod.buildConversationDetailsContextFromModel(postCompactOverview, {
+    threshold: 85,
+    automatic: false,
+    canCompact: true
+  });
+  assert.equal(postCompactOverview.usedTokens, 48000);
+  assert.equal(postCompactDrawer.used, 48000);
+  assert.equal(postCompactOverview.breakdownSourceKind, 'estimated', 'stale pre-compact db groups must be skipped');
+  const postDrawerRows = sandbox.__chatContextRows(postCompactDrawer);
+  assert.equal(postDrawerRows.find(r => r.key === 'messages')?.value, 40000);
+});

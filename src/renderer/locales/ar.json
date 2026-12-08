@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "متوقف بواسطة المستخدم",
   "sidecar.ctxProxyTempPaused": "متوقف مؤقتًا بسبب خطأ؛ يتم استخدام العنوان الأصلي (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}",
   "sidecar.ctxProxyBootRetrying": "فشل فحص بدء التشغيل؛ جارٍ إعادة المحاولة لفترة وجيزة في الخلفية (العنوان الأصلي قيد الاستخدام ويبقى الإعداد مفعّلًا): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "فشل استعادة العنوان الأصلي؛ يستمر الوكيل المحلي في التمرير (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "فشل استعادة العنوان الأصلي؛ يستمر الوكيل المحلي في التمرير (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}",
+  "convDetails.auto": "تلقائي",
+  "convDetails.autoCompactDefault": "استخدام الضغط التلقائي الافتراضي للعميل",
+  "convDetails.catToolResults": "نتائج الأدوات",
+  "convDetails.catInjection": "الحقن والقواعد",
+  "convDetails.catOther": "أخرى",
+  "convDetails.catUnaccounted": "غير منسوب"
 }

@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Dimatikan oleh pengguna",
   "sidecar.ctxProxyTempPaused": "Dijeda sementara karena galat; memakai alamat asli (pengaturan tetap aktif, dicoba lagi saat peluncuran berikutnya): {reason}",
   "sidecar.ctxProxyBootRetrying": "Pemeriksaan awal gagal terhubung; mencoba ulang sebentar di latar belakang (memakai alamat asli, pengaturan tetap aktif): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Gagal memulihkan alamat asli; proksi lokal tetap meneruskan lalu lintas (pengaturan tetap aktif, dicoba lagi nanti): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Gagal memulihkan alamat asli; proksi lokal tetap meneruskan lalu lintas (pengaturan tetap aktif, dicoba lagi nanti): {reason}",
+  "convDetails.auto": "Otomatis",
+  "convDetails.autoCompactDefault": "Menggunakan pemadatan otomatis bawaan klien",
+  "convDetails.catToolResults": "Hasil alat",
+  "convDetails.catInjection": "Injeksi & aturan",
+  "convDetails.catOther": "Lainnya",
+  "convDetails.catUnaccounted": "Tidak beratribusi"
 }

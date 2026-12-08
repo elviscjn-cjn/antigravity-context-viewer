@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "ユーザーがオフにしました",
   "sidecar.ctxProxyTempPaused": "障害のため一時停止し元のアドレスを使用しています（設定はオンのまま、次回起動時に再試行）：{reason}",
   "sidecar.ctxProxyBootRetrying": "起動時の接続確認に失敗したためバックグラウンドで短時間再試行中（元のアドレスを使用、設定はオンのまま）：{reason}",
-  "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}"
+  "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}",
+  "convDetails.auto": "自動",
+  "convDetails.autoCompactDefault": "クライアント既定の自動圧縮を使用中",
+  "convDetails.catToolResults": "ツール実行結果",
+  "convDetails.catInjection": "注入・ルール",
+  "convDetails.catOther": "その他",
+  "convDetails.catUnaccounted": "未帰属"
 }

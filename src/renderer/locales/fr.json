@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Désactivé par l’utilisateur",
   "sidecar.ctxProxyTempPaused": "Mis en pause suite à une erreur ; adresse d’origine utilisée (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}",
   "sidecar.ctxProxyBootRetrying": "Échec du contrôle au démarrage ; courte nouvelle tentative en arrière-plan (adresse d’origine active, réglage conservé activé) : {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Impossible de restaurer l’adresse d’origine ; le proxy local continue le transfert (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Impossible de restaurer l’adresse d’origine ; le proxy local continue le transfert (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}",
+  "convDetails.auto": "Automatique",
+  "convDetails.autoCompactDefault": "Compactage automatique par défaut du client actif",
+  "convDetails.catToolResults": "Résultats des outils",
+  "convDetails.catInjection": "Injections et règles",
+  "convDetails.catOther": "Autres",
+  "convDetails.catUnaccounted": "Non attribué"
 }

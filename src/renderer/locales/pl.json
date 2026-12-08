@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Wyłączono przez użytkownika",
   "sidecar.ctxProxyTempPaused": "Tymczasowo wstrzymano z powodu błędu; używany jest pierwotny adres (ustawienie pozostaje włączone, ponowna próba przy następnym uruchomieniu): {reason}",
   "sidecar.ctxProxyBootRetrying": "Sprawdzanie przy starcie nie powiodło się; trwa krótka ponowna próba w tle (pierwotny adres aktywny, ustawienie włączone): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}",
+  "convDetails.auto": "Automatycznie",
+  "convDetails.autoCompactDefault": "Używana domyślna autokompresja klienta",
+  "convDetails.catToolResults": "Wyniki narzędzi",
+  "convDetails.catInjection": "Wstrzyknięcia i reguły",
+  "convDetails.catOther": "Inne",
+  "convDetails.catUnaccounted": "Nieprzypisane"
 }

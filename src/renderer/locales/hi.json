@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "उपयोगकर्ता द्वारा बंद",
   "sidecar.ctxProxyTempPaused": "त्रुटि के कारण अस्थायी रूप से रुका; मूल पता उपयोग में है (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}",
   "sidecar.ctxProxyBootRetrying": "स्टार्टअप जाँच कनेक्ट नहीं हो सकी; पृष्ठभूमि में संक्षिप्त पुनः प्रयास जारी है (मूल पता उपयोग में, सेटिंग चालू): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "मूल पता बहाल करने में विफल; स्थानीय प्रॉक्सी फ़ॉरवर्डिंग जारी रखेगा (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "मूल पता बहाल करने में विफल; स्थानीय प्रॉक्सी फ़ॉरवर्डिंग जारी रखेगा (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}",
+  "convDetails.auto": "स्वचालित",
+  "convDetails.autoCompactDefault": "क्लाइंट का डिफ़ॉल्ट ऑटो-कॉम्पैक्शन उपयोग में है",
+  "convDetails.catToolResults": "टूल परिणाम",
+  "convDetails.catInjection": "इंजेक्शन और नियम",
+  "convDetails.catOther": "अन्य",
+  "convDetails.catUnaccounted": "अनिर्दिष्ट"
 }

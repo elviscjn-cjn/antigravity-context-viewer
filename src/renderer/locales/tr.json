@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Kullanıcı tarafından kapatıldı",
   "sidecar.ctxProxyTempPaused": "Hata nedeniyle geçici olarak duraklatıldı; özgün adres kullanılıyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}",
   "sidecar.ctxProxyBootRetrying": "Başlangıç denetimi bağlanamadı; arka planda kısa süreli yeniden deneniyor (özgün adres kullanılıyor, ayar açık kalır): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Özgün adres geri yüklenemedi; yerel proxy iletmeye devam ediyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Özgün adres geri yüklenemedi; yerel proxy iletmeye devam ediyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}",
+  "convDetails.auto": "Otomatik",
+  "convDetails.autoCompactDefault": "İstemcinin varsayılan otomatik sıkıştırması kullanılıyor",
+  "convDetails.catToolResults": "Araç sonuçları",
+  "convDetails.catInjection": "Enjeksiyonlar ve kurallar",
+  "convDetails.catOther": "Diğer",
+  "convDetails.catUnaccounted": "Atfedilmemiş"
 }

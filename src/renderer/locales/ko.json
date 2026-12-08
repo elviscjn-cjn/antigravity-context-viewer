@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "사용자가 끔",
   "sidecar.ctxProxyTempPaused": "오류로 일시 중지되어 원래 주소를 사용 중입니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
   "sidecar.ctxProxyBootRetrying": "시작 확인 연결 실패, 백그라운드에서 잠시 재시도 중(원래 주소 사용, 설정은 켜짐 유지): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
+  "convDetails.auto": "자동",
+  "convDetails.autoCompactDefault": "클라이언트 기본 자동 압축 사용 중",
+  "convDetails.catToolResults": "도구 결과",
+  "convDetails.catInjection": "주입 및 규칙",
+  "convDetails.catOther": "기타",
+  "convDetails.catUnaccounted": "미분류"
 }

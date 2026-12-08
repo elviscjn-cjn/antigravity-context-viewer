@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Desativado pelo usuário",
   "sidecar.ctxProxyTempPaused": "Pausado temporariamente por erro; usando endereço original (configuração mantida ativa, tentará novamente ao reiniciar): {reason}",
   "sidecar.ctxProxyBootRetrying": "Falha na verificação inicial; tentando novamente em segundo plano (usando endereço original, configuração mantida ativa): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}",
+  "convDetails.auto": "Automático",
+  "convDetails.autoCompactDefault": "Usando compactação automática padrão do cliente",
+  "convDetails.catToolResults": "Resultados de ferramentas",
+  "convDetails.catInjection": "Injeções e regras",
+  "convDetails.catOther": "Outros",
+  "convDetails.catUnaccounted": "Não atribuído"
 }

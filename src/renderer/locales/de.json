@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Vom Benutzer deaktiviert",
   "sidecar.ctxProxyTempPaused": "Wegen Fehler vorübergehend pausiert; Originaladresse wird verwendet (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
   "sidecar.ctxProxyBootRetrying": "Startprüfung fehlgeschlagen; kurzer Hintergrund-Wiederholungsversuch läuft (Originaladresse aktiv, Einstellung bleibt ein): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
+  "convDetails.auto": "Automatisch",
+  "convDetails.autoCompactDefault": "Standard-Autokomprimierung des Clients aktiv",
+  "convDetails.catToolResults": "Tool-Ergebnisse",
+  "convDetails.catInjection": "Injektionen & Regeln",
+  "convDetails.catOther": "Sonstiges",
+  "convDetails.catUnaccounted": "Nicht zugeordnet"
 }

@@ -5404,5 +5404,11 @@
   "sidecar.ctxProxyUserOff": "Disattivato dall’utente",
   "sidecar.ctxProxyTempPaused": "Sospeso temporaneamente per errore; uso dell’indirizzo originale (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
   "sidecar.ctxProxyBootRetrying": "Verifica di avvio fallita; breve nuovo tentativo in background (indirizzo originale in uso, impostazione attiva): {reason}",
-  "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}"
+  "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
+  "convDetails.auto": "Automatico",
+  "convDetails.autoCompactDefault": "Compattazione automatica predefinita del client attiva",
+  "convDetails.catToolResults": "Risultati strumenti",
+  "convDetails.catInjection": "Iniezioni e regole",
+  "convDetails.catOther": "Altro",
+  "convDetails.catUnaccounted": "Non attribuito"
 }
