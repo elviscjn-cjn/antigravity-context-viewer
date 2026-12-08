@@ -1007,11 +1007,112 @@ function ensureDir(dirPath) {
   if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
 }
 
-function atomicWriteJson(filePath, obj) {
+const TRANSIENT_RENAME_ERROR_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const STALE_ACCOUNT_TMP_MAX_AGE_MS = 10 * 60 * 1000;
+const ACCOUNT_STORE_TMP_RE = /^accounts_v1\.json\.(\d+)\.(\d+)(?:\.[0-9a-f]{4,16})?\.tmp$/i;
+const AVATAR_CACHE_TMP_RE = /^acct_[a-z0-9_-]+\.datauri\.(\d+)\.(\d+)(?:\.[0-9a-f]{4,16})?\.tmp$/i;
+const ATOMIC_SLEEP_BUF = typeof SharedArrayBuffer === 'function' ? new Int32Array(new SharedArrayBuffer(4)) : null;
+
+function sleepSyncBrief(ms) {
+  const delay = Math.max(1, Math.min(500, Math.floor(Number(ms) || 15)));
+  if (ATOMIC_SLEEP_BUF && typeof Atomics?.wait === 'function') {
+    try {
+      Atomics.wait(ATOMIC_SLEEP_BUF, 0, 0, delay);
+      return;
+    } catch { }
+  }
+  const end = Date.now() + delay;
+  while (Date.now() < end) { /* fallback for environments without Atomics.wait */ }
+}
+
+function isProcessAliveByPid(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    // EPERM 表示目标进程存在但无权发信号，不得误判为已退出
+    return err?.code === 'EPERM';
+  }
+}
+
+/**
+ * 原子写入文本文件：使用带随机后缀的临时文件，改名遇短暂锁冲突有限次重试，最终失败时删除临时文件并保留原文件。
+ */
+function atomicWriteTextFile(filePath, content, opts = {}) {
   ensureDir(path.dirname(filePath));
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(obj, null, 2), 'utf8');
-  fs.renameSync(tmpPath, filePath);
+  const rand = crypto.randomBytes(4).toString('hex');
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${rand}.tmp`;
+  const renameFn = typeof opts.renameSync === 'function' ? opts.renameSync : fs.renameSync;
+  const unlinkFn = typeof opts.unlinkSync === 'function' ? opts.unlinkSync : fs.unlinkSync;
+  const sleepFn = typeof opts.sleepSync === 'function' ? opts.sleepSync : sleepSyncBrief;
+  const maxRetries = Math.max(0, Math.min(8, Number.isInteger(opts.maxRetries) ? opts.maxRetries : 5));
+  const retryDelays = [15, 30, 60, 100, 150, 200, 250, 300];
+
+  let tmpWritten = false;
+  let renamed = false;
+  try {
+    fs.writeFileSync(tmpPath, String(content), 'utf8');
+    tmpWritten = true;
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        renameFn(tmpPath, filePath);
+        renamed = true;
+        return;
+      } catch (err) {
+        const code = String(err?.code || '');
+        if (!TRANSIENT_RENAME_ERROR_CODES.has(code) || attempt >= maxRetries) {
+          throw err;
+        }
+        sleepFn(retryDelays[attempt] || 150);
+      }
+    }
+  } finally {
+    if (tmpWritten && !renamed) {
+      try { unlinkFn(tmpPath); } catch { }
+    }
+  }
+}
+
+function atomicWriteJson(filePath, obj, opts = {}) {
+  atomicWriteTextFile(filePath, JSON.stringify(obj, null, 2), opts);
+}
+
+/**
+ * 启动时清理历史遗留的账号及头像临时文件：仅删除严格匹配本插件格式、对应进程已不存在且超过 10 分钟的文件。
+ */
+function cleanupStaleAccountTempFiles(stateDir, opts = {}) {
+  const removed = [];
+  if (!stateDir) return { removed };
+  const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+  const maxAgeMs = Number.isFinite(Number(opts.maxAgeMs)) ? Number(opts.maxAgeMs) : STALE_ACCOUNT_TMP_MAX_AGE_MS;
+  const isAliveFn = typeof opts.isPidAlive === 'function' ? opts.isPidAlive : isProcessAliveByPid;
+
+  const sweepOneDir = (dir, pattern) => {
+    if (!fs.existsSync(dir)) return;
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const name of names) {
+      const m = pattern.exec(name);
+      if (!m) continue;
+      const pid = Number(m[1]);
+      if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) continue;
+      if (isAliveFn(pid)) continue;
+      const fullPath = path.join(dir, name);
+      try {
+        const st = fs.lstatSync(fullPath);
+        if (!st.isFile() || st.isSymbolicLink()) continue;
+        if (nowMs - st.mtimeMs <= maxAgeMs) continue;
+        fs.unlinkSync(fullPath);
+        removed.push(fullPath);
+      } catch { }
+    }
+  };
+
+  sweepOneDir(stateDir, ACCOUNT_STORE_TMP_RE);
+  sweepOneDir(path.join(stateDir, 'avatars'), AVATAR_CACHE_TMP_RE);
+  return { removed };
 }
 
 function readJsonSafe(filePath, fallback = null) {
@@ -2917,6 +3018,7 @@ function createAccountsManager(options = {}) {
 
   const storePath = path.join(stateDir, 'accounts_v1.json');
   const avatarsDir = path.join(stateDir, 'avatars');
+  try { cleanupStaleAccountTempFiles(stateDir); } catch { }
   const switchLockPath = path.join(stateDir, 'account_switch.lock');
   const keepaliveLockPath = path.join(stateDir, 'cache_keepalive.lock');
   const avatarMemoryCache = new Map();
@@ -2958,9 +3060,7 @@ function createAccountsManager(options = {}) {
     try {
       ensureDir(avatarsDir);
       const fp = getAvatarCacheFilePath(scopeKey);
-      const tmp = `${fp}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmp, clean, 'utf8');
-      fs.renameSync(tmp, fp);
+      atomicWriteTextFile(fp, clean);
     } catch { }
     return clean;
   }
@@ -8421,6 +8521,9 @@ module.exports = {
   createAccountsManager,
   getSharedAccountsManager,
   dispatchAccountsAction,
+  atomicWriteTextFile,
+  atomicWriteJson,
+  cleanupStaleAccountTempFiles,
   DEFAULT_ANTIGRAVITY_CLIENT_VERSION,
   resolveAntigravityClientVersion,
   resetDetectedClientVersionCacheForTest,

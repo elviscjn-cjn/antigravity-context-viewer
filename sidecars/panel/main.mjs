@@ -38,6 +38,7 @@ const {
   inspectLauncherStatus
 } = require(join(PLUGIN_ROOT, 'launcher-config.js'));
 const { getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.js'));
+const { cleanupStaleAccountTempFiles } = require(join(PLUGIN_ROOT, 'meter-accounts.js'));
 
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
@@ -833,6 +834,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
   }
 
   if (!isTestMode) {
+    try { cleanupStaleAccountTempFiles(getStateDir()); } catch { }
     // 旧版升级至 1.0.15 时静默将旧版启动脚本刷新为带启动前代理探测的新版，无需用户重新保存代理
     try {
       const stateDir = getStateDir();

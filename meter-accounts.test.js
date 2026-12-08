@@ -5319,3 +5319,119 @@ test('桌面双源身份冲突（系统凭据无 token 但邮箱指向 B、state
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on final failure preserving original, and startup stale tmp sweep', () => {
+  assert.equal(typeof accountsMod.atomicWriteJson, 'function', 'atomicWriteJson must be exported');
+  assert.equal(typeof accountsMod.cleanupStaleAccountTempFiles, 'function', 'cleanupStaleAccountTempFiles must be exported');
+
+  const tmpRoot = makeTempDir('acm-atomic-tmp-');
+  try {
+    const targetFile = path.join(tmpRoot, 'accounts_v1.json');
+    fs.writeFileSync(targetFile, JSON.stringify({ intact: true, rev: 1 }), 'utf8');
+
+    // 1. 改名遇到 EPERM/EBUSY/EACCES 时短暂重试并最终成功，且临时文件名含随机部分不残留
+    const seenTmpNames = [];
+    let failCount = 0;
+    const retryCodes = ['EPERM', 'EBUSY', 'EACCES'];
+    accountsMod.atomicWriteJson(targetFile, { intact: true, rev: 2 }, {
+      sleepSync: () => {},
+      renameSync: (from, to) => {
+        seenTmpNames.push(path.basename(from));
+        if (failCount < retryCodes.length) {
+          const err = new Error('locked');
+          err.code = retryCodes[failCount++];
+          throw err;
+        }
+        fs.renameSync(from, to);
+      }
+    });
+    assert.equal(failCount, 3, '应重试完 3 次瞬态锁错误后成功');
+    assert.equal(JSON.parse(fs.readFileSync(targetFile, 'utf8')).rev, 2);
+    assert.match(seenTmpNames[0], /^accounts_v1\.json\.\d+\.\d+\.[0-9a-f]{8}\.tmp$/, '临时文件名必须包含随机十六进制部分');
+    assert.equal(fs.readdirSync(tmpRoot).filter(f => f.endsWith('.tmp')).length, 0, '成功后不得残留任何 .tmp');
+
+    // 2. 持续 EPERM 最终失败：删除自身临时文件、把错误抛给调用处、原文件完好不变
+    let caughtErr = null;
+    try {
+      accountsMod.atomicWriteJson(targetFile, { intact: false, rev: 99 }, {
+        sleepSync: () => {},
+        maxRetries: 3,
+        renameSync: () => {
+          const err = new Error('still locked');
+          err.code = 'EPERM';
+          throw err;
+        }
+      });
+    } catch (err) {
+      caughtErr = err;
+    }
+    assert.ok(caughtErr && caughtErr.code === 'EPERM', '最终失败必须把原错误交给调用处');
+    assert.equal(JSON.parse(fs.readFileSync(targetFile, 'utf8')).rev, 2, '原文件必须完好无损');
+    assert.equal(fs.readdirSync(tmpRoot).filter(f => f.endsWith('.tmp')).length, 0, '最终失败也必须删除自己的临时文件');
+
+    // 3. 同一毫秒连续两次生成不同临时文件名
+    const origDateNow = Date.now;
+    const namesSameMs = [];
+    Date.now = () => 1700000000000;
+    try {
+      for (let i = 0; i < 2; i += 1) {
+        accountsMod.atomicWriteJson(targetFile, { intact: true, rev: 10 + i }, {
+          renameSync: (from, to) => {
+            namesSameMs.push(path.basename(from));
+            fs.renameSync(from, to);
+          }
+        });
+      }
+    } finally {
+      Date.now = origDateNow;
+    }
+    assert.notEqual(namesSameMs[0], namesSameMs[1], '同一毫秒内生成的临时文件名不得重复');
+
+    // 4. 启动时清理历史残留：仅删准确匹配格式 + 进程已不存在 + 超过 10 分钟的文件
+    const sweepDir = path.join(tmpRoot, 'sweep');
+    const avatarsDir = path.join(sweepDir, 'avatars');
+    fs.mkdirSync(avatarsDir, { recursive: true });
+    const nowMs = Date.now();
+    const oldTime = new Date(nowMs - 15 * 60 * 1000);
+    const freshTime = new Date(nowMs - 3 * 60 * 1000);
+
+    const makeFile = (fp, mtime) => {
+      fs.writeFileSync(fp, 'stub', 'utf8');
+      fs.utimesSync(fp, mtime, mtime);
+    };
+
+    const deadOldLegacy = path.join(sweepDir, 'accounts_v1.json.999991.1700000000001.tmp');
+    const deadOldNew = path.join(sweepDir, 'accounts_v1.json.999992.1700000000002.a1b2c3d4.tmp');
+    const deadFresh = path.join(sweepDir, 'accounts_v1.json.999993.1700000000003.tmp');
+    const aliveOld = path.join(sweepDir, `accounts_v1.json.${process.pid}.1700000000004.tmp`);
+    const foreignOld = path.join(sweepDir, 'other_file.json.999994.1700000000005.tmp');
+    const realFile = path.join(sweepDir, 'accounts_v1.json');
+    const deadOldAvatar = path.join(avatarsDir, 'acct_demo123.datauri.999995.1700000000006.deadbeef.tmp');
+    const aliveOldAvatar = path.join(avatarsDir, `acct_demo123.datauri.${process.pid}.1700000000007.tmp`);
+
+    makeFile(deadOldLegacy, oldTime);
+    makeFile(deadOldNew, oldTime);
+    makeFile(deadFresh, freshTime);
+    makeFile(aliveOld, oldTime);
+    makeFile(foreignOld, oldTime);
+    makeFile(realFile, oldTime);
+    makeFile(deadOldAvatar, oldTime);
+    makeFile(aliveOldAvatar, oldTime);
+
+    const res = accountsMod.cleanupStaleAccountTempFiles(sweepDir, {
+      nowMs,
+      isPidAlive: (pid) => pid === process.pid
+    });
+    assert.equal(res.removed.length, 3, '应只清理 3 个符合全部条件的历史临时文件');
+    assert.equal(fs.existsSync(deadOldLegacy), false);
+    assert.equal(fs.existsSync(deadOldNew), false);
+    assert.equal(fs.existsSync(deadOldAvatar), false);
+    assert.equal(fs.existsSync(deadFresh), true, '不足 10 分钟的临时文件不得删除');
+    assert.equal(fs.existsSync(aliveOld), true, '所属进程仍存活的临时文件不得删除');
+    assert.equal(fs.existsSync(aliveOldAvatar), true, '所属进程仍存活的头像临时文件不得删除');
+    assert.equal(fs.existsSync(foreignOld), true, '格式不匹配的其他文件一律不动');
+    assert.equal(fs.existsSync(realFile), true, '正式文件一律不动');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
