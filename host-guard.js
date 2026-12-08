@@ -1261,6 +1261,7 @@ async function evaluateGuardTick(ctx = {}) {
       asarPath: inspected.asarPath,
       stateDir,
       noHotInject: true,
+      skipGuardRefresh: true,
       silent: true,
       _platform: platform,
       _existsSync: ctx._existsSync,
@@ -1369,6 +1370,19 @@ async function evaluateGuardTick(ctx = {}) {
         backupPath: res.versionBackupPath || null
       };
       const finalStatus = hostJustClosed ? 'host_closed_by_user' : 'healthy';
+      let recoveredNotifRecord = null;
+      if (res.action === 'recovered') {
+        const notifyKey = `recovered:${lastRecovery.patchedAsarSha256 || currentSha}`;
+        if (tracker.lastNotifiedKey !== notifyKey) {
+          tracker.lastNotifiedKey = notifyKey;
+          const notifRes = sendSystemNotification({
+            kind: 'recovered',
+            title: 'Antigravity 插件已自动恢复',
+            body: `已为 Antigravity ${lastRecovery.hostVersion || ''} 自动恢复 Context Viewer，重新打开或重启客户端即可生效。`
+          }, { platform, _sendNotification: ctx._sendNotification });
+          recoveredNotifRecord = notifRes.record;
+        }
+      }
       writeTargetGuardState(stateDir, targetKey, {
         targetPath,
         targetSource,
@@ -1379,6 +1393,7 @@ async function evaluateGuardTick(ctx = {}) {
         waitingReason: finalStatus === 'host_closed_by_user' ? 'host_closed_stay_closed' : null,
         lastError: null,
         lastRecovery,
+        ...(recoveredNotifRecord ? { lastNotification: recoveredNotifRecord } : {}),
         lastProcessedSha: tracker.lastProcessedSha,
         lastProcessedStatus: 'healthy',
         hostRunning: false,
@@ -1392,7 +1407,8 @@ async function evaluateGuardTick(ctx = {}) {
         action: res.action,
         reason: lastRecovery.fromState,
         durationMs,
-        asarSha256Prefix: lastRecovery.patchedAsarSha256 || currentSha
+        asarSha256Prefix: lastRecovery.patchedAsarSha256 || currentSha,
+        detail: recoveredNotifRecord ? `notified=${recoveredNotifRecord.kind}` : undefined
       });
       return {
         ok: true,

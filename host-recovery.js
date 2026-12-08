@@ -526,6 +526,7 @@ async function recoverHostInstallation(options = {}) {
       allowIntegrityOverride: Boolean(options.allowIntegrityOverride || options.forceMacAsar),
       enforceMacIntegrityCheck: options.enforceMacIntegrityCheck,
       noHotInject,
+      skipGuardRefresh: Boolean(options.skipGuardRefresh),
       hotInjectOptions: options.hotInjectOptions || {},
       _platform: options._platform,
       _existsSync: options._existsSync,
