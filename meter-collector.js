@@ -4508,7 +4508,7 @@ function buildAccountUsageBreakdown({
   const bucketMemo = new Map();
 
   const resolveCallModelBucket = (callObj) => {
-    const memoKey = `${callObj.model || ''}\0${callObj.modelExactId || ''}\0${callObj.modelLabel || ''}\0${callObj.effort || ''}`;
+    const memoKey = `${callObj.model || ''}\0${callObj.modelExactId || ''}\0${callObj.modelLabel || ''}\0${callObj.rawPlaceholderId || ''}\0${callObj.effort || ''}`;
     let bucket = bucketMemo.get(memoKey);
     if (!bucket) {
       bucket = resolveModelUsageBucket(callObj, compactModelConfigs, availableModelDetails);
@@ -4577,7 +4577,8 @@ function buildAccountUsageBreakdown({
         modelKey: bucket.modelKey,
         modelLabel: bucket.modelLabel,
         variantKey: vKey,
-        variantLabel: bucket.variantLabel
+        variantLabel: bucket.variantLabel,
+        ...(bucket.rawPlaceholderId ? { rawPlaceholderId: bucket.rawPlaceholderId, isUnknownRawId: true } : {})
       };
     }
     accumulateModelDayBucket(acc.dailyModelMapBySource.all, dKey, vKey, u, tot, 1);
@@ -10820,7 +10821,7 @@ function buildDailyModelBreakdown(params) {
   const addModelBucket = (srcMap, dateKey, callObj, inp, cap, outp, tot, steps = 1) => {
     if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
     if (tot <= 0 && steps <= 0) return;
-    const memoKey = `${callObj.model || ''}\0${callObj.modelExactId || ''}\0${callObj.modelLabel || ''}\0${callObj.effort || ''}`;
+    const memoKey = `${callObj.model || ''}\0${callObj.modelExactId || ''}\0${callObj.modelLabel || ''}\0${callObj.rawPlaceholderId || ''}\0${callObj.effort || ''}`;
     let bucket = bucketMemo.get(memoKey);
     if (!bucket) {
       bucket = resolveModelUsageBucket(callObj, compactModelConfigs, availableModelDetails);
@@ -10832,7 +10833,8 @@ function buildDailyModelBreakdown(params) {
         modelKey: bucket.modelKey,
         modelLabel: bucket.modelLabel,
         variantKey: vKey,
-        variantLabel: bucket.variantLabel
+        variantLabel: bucket.variantLabel,
+        ...(bucket.rawPlaceholderId ? { rawPlaceholderId: bucket.rawPlaceholderId, isUnknownRawId: true } : {})
       };
     }
     if (!srcMap[dateKey]) srcMap[dateKey] = {};
@@ -10923,9 +10925,11 @@ function buildDailyModelBreakdown(params) {
           let effKey = mKey;
           if (mKey !== UNATTRIBUTED_MODEL_KEY) {
             const oldMeta = archivedMetaByKey[mKey] || null;
-            const probeLabel = oldMeta?.variantLabel || oldMeta?.modelLabel || '';
+            const rawFromKey = mKey.startsWith('raw_id__') ? mKey.slice('raw_id__'.length) : '';
+            const probeRawId = oldMeta?.rawPlaceholderId || rawFromKey || '';
+            const probeLabel = probeRawId ? '' : (oldMeta?.variantLabel || oldMeta?.modelLabel || '');
             const reBucket = resolveModelUsageBucket(
-              { model: mKey, ...(probeLabel ? { modelLabel: probeLabel } : {}) },
+              { model: probeRawId || mKey, ...(probeRawId ? { rawPlaceholderId: probeRawId } : {}), ...(probeLabel ? { modelLabel: probeLabel } : {}) },
               compactModelConfigs,
               availableModelDetails
             );
@@ -10935,7 +10939,8 @@ function buildDailyModelBreakdown(params) {
                 modelKey: reBucket.modelKey,
                 modelLabel: reBucket.modelLabel,
                 variantKey: effKey,
-                variantLabel: reBucket.variantLabel
+                variantLabel: reBucket.variantLabel,
+                ...(reBucket.rawPlaceholderId ? { rawPlaceholderId: reBucket.rawPlaceholderId, isUnknownRawId: true } : {})
               };
             } else if (oldMeta && !modelMetaByKey[effKey]) {
               modelMetaByKey[effKey] = oldMeta;

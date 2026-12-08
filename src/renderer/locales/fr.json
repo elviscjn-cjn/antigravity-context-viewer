@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Désactiver le proxy et rétablir la connexion directe",
   "ns.proxyResetDirect.desc": "Désactive le proxy No-TUN et supprime uniquement les arguments de lancement et variables d’environnement ajoutés par le module",
   "ns.proxyResetDirect.btn": "Désactiver le proxy et rétablir la connexion directe",
-  "modelsUsage.unattributedNote": "Cela indique que les journaux locaux ne contiennent pas de nom de modèle et ne prouve pas une redirection vers un autre modèle.",
+  "modelsUsage.unattributedNote": "« Non attribué » regroupe les usages sans identifiant de modèle dans les journaux locaux ou les écarts de rapprochement (y compris d’anciens résumés). Les modèles inconnus disposant d’un identifiant brut sont listés séparément ; cela reflète uniquement l’identifiant enregistré localement et ne prouve pas quel modèle le serveur a réellement exécuté.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu contextuel des discussions latérales",
   "settingsExtra.sidebarContextMenuModeDesc": "Amélioré utilise le menu du plugin, Compatible ajoute statut et export au natif, Natif garde le menu hôte",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Amélioré",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Impossible de se connecter au service amont ; vérifiez le réseau local ou le proxy",
   "sidecar.ctxProxyErrTimeout": "Délai dépassé lors de la connexion au service amont",
   "sidecar.ctxProxyErrUpstream": "Le service amont a renvoyé une erreur (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Échec de la récupération de la liste des modèles ; adresse d’origine restaurée et désactivée : {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Échec de la récupération de la liste des modèles ; adresse d’origine restaurée et désactivée : {reason}",
+  "modelsUsage.unknownRawId": "Modèle inconnu ({id})"
 }

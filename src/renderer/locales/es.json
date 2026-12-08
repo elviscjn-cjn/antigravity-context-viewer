@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Desactivar proxy y restaurar conexión directa",
   "ns.proxyResetDirect.desc": "Desactiva el proxy No-TUN y limpia los argumentos de inicio y variables de entorno escritos por el complemento sin borrar tu propio proxy",
   "ns.proxyResetDirect.btn": "Desactivar proxy y restaurar conexión directa",
-  "modelsUsage.unattributedNote": "Esto indica que los registros locales no contienen datos del modelo y no demuestra que la solicitud fuera redirigida a otro modelo.",
+  "modelsUsage.unattributedNote": "«Sin atribuir» agrupa el uso sin ID de modelo en los registros locales o diferencias de conciliación (incluidos resúmenes antiguos). Los modelos desconocidos con ID sin procesar se muestran por separado; esto solo refleja el ID registrado localmente y no demuestra qué modelo ejecutó realmente el servidor.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menú contextual de chats en la barra lateral",
   "settingsExtra.sidebarContextMenuModeDesc": "Mejorado usa menú del plugin, Compatible añade estado y exportar al nativo, Nativo deja el original",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Mejorado",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "No se pudo conectar con el servicio ascendente; revisa la red local o el proxy",
   "sidecar.ctxProxyErrTimeout": "Tiempo de espera agotado al conectar con el servicio ascendente",
   "sidecar.ctxProxyErrUpstream": "El servicio ascendente devolvió un error (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Falló la solicitud de lista de modelos; se restauró la dirección original y se desactivó: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Falló la solicitud de lista de modelos; se restauró la dirección original y se desactivó: {reason}",
+  "modelsUsage.unknownRawId": "Modelo desconocido ({id})"
 }

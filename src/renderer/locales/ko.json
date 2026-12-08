@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "프록시 끄기 및 직접 연결 복원",
   "ns.proxyResetDirect.desc": "No-TUN 프록시를 끄고 플러그인이 기록한 실행 인수와 환경 변수만 제거합니다(사용자 프록시 설정 유지)",
   "ns.proxyResetDirect.btn": "프록시 끄기 및 직접 연결 복원",
-  "modelsUsage.unattributedNote": "로컬 기록에 모델 정보가 없음을 의미하며, 요청이 다른 모델로 라우팅되었다는 증거가 아닙니다.",
+  "modelsUsage.unattributedNote": "「미분류 모델」은 로컬 기록에 모델 ID가 없거나 정산 차액(이전 요약 데이터 포함)에 해당하는 사용량을 의미합니다. 원본 ID가 있는 알 수 없는 모델은 별도로 표시되며, 이는 로컬에 기록된 ID만 반영할 뿐 서버에서 실제로 어떤 모델을 실행했는지 증명하지는 않습니다.",
   "settingsExtra.sidebarContextMenuModeTitle": "사이드바 대화 우클릭 메뉴",
   "settingsExtra.sidebarContextMenuModeDesc": "향상은 플러그인 메뉴, 호환은 기본 메뉴에 상태와 내보내기 추가, 기본은 호스트 메뉴만 유지",
   "settingsExtra.sidebarContextMenuModeEnhanced": "향상 모드",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "업스트림 서비스에 연결할 수 없습니다. 로컬 네트워크 또는 프록시 설정을 확인하세요",
   "sidecar.ctxProxyErrTimeout": "업스트림 서비스 연결 시간이 초과되었습니다",
   "sidecar.ctxProxyErrUpstream": "업스트림 서비스가 오류를 반환했습니다 (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "모델 목록 요청이 실패하여 원래 주소로 복구하고 비활성화했습니다: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "모델 목록 요청이 실패하여 원래 주소로 복구하고 비활성화했습니다: {reason}",
+  "modelsUsage.unknownRawId": "알 수 없는 모델 ({id})"
 }

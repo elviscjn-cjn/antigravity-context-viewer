@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
   "ns.proxyResetDirect.desc": "No-TUN proxyyi kapatır ve yalnızca eklentinin yazdığı başlatma parametrelerini ve ortam değişkenlerini temizler",
   "ns.proxyResetDirect.btn": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
-  "modelsUsage.unattributedNote": "Bu, yerel kayıtlarda model bilgisi bulunmadığını gösterir ve isteklerin başka bir modele yönlendirildiğini kanıtlamaz.",
+  "modelsUsage.unattributedNote": "“Atanmamış”, yerel kayıtlarda model kimliği bulunmayan kullanımı veya mutabakat farklarını (eski özetler dahil) kapsar. Ham kimliğe sahip bilinmeyen modeller ayrı listelenir; bu yalnızca yerel olarak kaydedilen kimliği yansıtır ve sunucunun gerçekte hangi modeli çalıştırdığını kanıtlamaz.",
   "settingsExtra.sidebarContextMenuModeTitle": "Kenar çubuğu sohbet sağ tık menüsü",
   "settingsExtra.sidebarContextMenuModeDesc": "Gelişmiş eklenti menüsü, Uyumlu yerel menüye durum ve dışa aktar ekler, Yerel ana menüyü korur",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Gelişmiş",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Yukarı akış hizmetine bağlanılamadı; yerel ağı veya proxy ayarlarını kontrol edin",
   "sidecar.ctxProxyErrTimeout": "Yukarı akış hizmetine bağlanırken zaman aşımı oluştu",
   "sidecar.ctxProxyErrUpstream": "Yukarı akış hizmeti hata döndürdü (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Model listesi isteği başarısız oldu; özgün adres geri yüklendi ve devre dışı bırakıldı: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Model listesi isteği başarısız oldu; özgün adres geri yüklendi ve devre dışı bırakıldı: {reason}",
+  "modelsUsage.unknownRawId": "Bilinmeyen model ({id})"
 }

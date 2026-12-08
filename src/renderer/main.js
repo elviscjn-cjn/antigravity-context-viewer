@@ -20166,7 +20166,8 @@
       theme: isLightTone ? 'light' : 'dark',
       accentColor: themeAccent || undefined,
       modelMetaByKey: ANTIGRAVITY_TOKEN_DATA.modelMetaByKey,
-      unattributedLabel: t('modelsUsage.unattributed')
+      unattributedLabel: t('modelsUsage.unattributed'),
+      formatUnknownModelLabel: (rawId) => t('modelsUsage.unknownRawId', { id: rawId })
     });
 
     // 长尾折叠：图例大于 6 项时保留 Top 5 独立颜色 + 第 6 项「其他模型/档位」
@@ -20485,7 +20486,8 @@
       const legendParent = legendEl.parentNode || legendEl.parentElement || null;
       const existingNote = (typeof el === 'function' ? el('model-usage-unattr-note') : null)
         || (legendParent?.querySelector ? legendParent.querySelector('[data-ag-unattributed-note="1"]') : null);
-      if (summary.hasUnattributed && !modelUsageHideUnattr) {
+      const hasUnknownRawSeries = Array.isArray(summary.legend) && summary.legend.some(it => Boolean(it?.isUnknownRawId || it?.rawPlaceholderId));
+      if ((summary.hasUnattributed && !modelUsageHideUnattr) || hasUnknownRawSeries) {
         if (legendParent && typeof legendParent.insertBefore === 'function') {
           const noteEl = existingNote || document.createElement('div');
           noteEl.id = 'model-usage-unattr-note';

@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "प्रॉक्सी बंद करें और डायरेक्ट कनेक्शन बहाल करें",
   "ns.proxyResetDirect.desc": "No-TUN प्रॉक्सी बंद करता है और केवल प्लगइन द्वारा लिखे गए लॉन्च पैरामीटर व एनवायरनमेंट वेरिएबल हटाता है",
   "ns.proxyResetDirect.btn": "प्रॉक्सी बंद करें और डायरेक्ट कनेक्शन बहाल करें",
-  "modelsUsage.unattributedNote": "इसका अर्थ है कि स्थानीय रिकॉर्ड में मॉडल की जानकारी नहीं है; यह यह साबित नहीं करता कि अनुरोध किसी अन्य मॉडल पर भेजा गया था।",
+  "modelsUsage.unattributedNote": "«अनिर्दिष्ट» में स्थानीय रिकॉर्ड में बिना मॉडल ID वाला उपयोग या मिलान अंतर (पुराने सारांश सहित) शामिल हैं। रॉ ID वाले अज्ञात मॉडल अलग से दिखाए जाते हैं; यह केवल स्थानीय रूप से दर्ज ID को दर्शाता है और यह सिद्ध नहीं करता कि सर्वर ने वास्तव में कौन-सा मॉडल चलाया।",
   "settingsExtra.sidebarContextMenuModeTitle": "साइडबार संवाद राइट-क्लिक मेनू",
   "settingsExtra.sidebarContextMenuModeDesc": "उन्नत प्लगइन मेनू, संगत मूल मेनू में स्थिति व निर्यात जोड़ता है, मूल केवल होस्ट मेनू रखता है",
   "settingsExtra.sidebarContextMenuModeEnhanced": "उन्नत",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "अपस्ट्रीम सेवा से कनेक्ट नहीं हो सका; स्थानीय नेटवर्क या प्रॉक्सी सेटिंग्स जांचें",
   "sidecar.ctxProxyErrTimeout": "अपस्ट्रीम सेवा से कनेक्ट करते समय समय समाप्त हो गया",
   "sidecar.ctxProxyErrUpstream": "अपस्ट्रीम सेवा ने त्रुटि लौटाई (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "मॉडल सूची अनुरोध विफल हुआ; मूल पता बहाल कर अक्षम किया गया: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "मॉडल सूची अनुरोध विफल हुआ; मूल पता बहाल कर अक्षम किया गया: {reason}",
+  "modelsUsage.unknownRawId": "अज्ञात मॉडल ({id})"
 }

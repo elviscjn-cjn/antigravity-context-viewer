@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Nonaktifkan proxy dan pulihkan koneksi langsung",
   "ns.proxyResetDirect.desc": "Mematikan proxy No-TUN dan menghapus argumen peluncuran serta variabel lingkungan yang ditulis plugin tanpa menghapus proxy milik Anda",
   "ns.proxyResetDirect.btn": "Nonaktifkan proxy dan pulihkan koneksi langsung",
-  "modelsUsage.unattributedNote": "Ini berarti catatan lokal tidak memiliki informasi model dan tidak membuktikan permintaan dialihkan ke model lain.",
+  "modelsUsage.unattributedNote": "“Tidak beratribusi” mencakup penggunaan tanpa ID model di catatan lokal atau selisih rekonsiliasi (termasuk ringkasan lama). Model tidak dikenal yang memiliki ID mentah ditampilkan terpisah; ini hanya mencerminkan ID yang tercatat secara lokal dan tidak membuktikan model mana yang benar-benar dijalankan server.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu klik kanan percakapan bilah samping",
   "settingsExtra.sidebarContextMenuModeDesc": "Ditingkatkan pakai menu plugin, Kompatibel tambah status & ekspor ke menu asli, Asli pakai menu host",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Ditingkatkan",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Gagal terhubung ke layanan upstream; periksa jaringan lokal atau pengaturan proxy",
   "sidecar.ctxProxyErrTimeout": "Waktu koneksi ke layanan upstream habis",
   "sidecar.ctxProxyErrUpstream": "Layanan upstream mengembalikan kesalahan (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Permintaan daftar model gagal; alamat asli dipulihkan dan dinonaktifkan: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Permintaan daftar model gagal; alamat asli dipulihkan dan dinonaktifkan: {reason}",
+  "modelsUsage.unknownRawId": "Model tidak dikenal ({id})"
 }

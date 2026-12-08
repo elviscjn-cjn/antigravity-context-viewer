@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Wyłącz proxy i przywróć połączenie bezpośrednie",
   "ns.proxyResetDirect.desc": "Wyłącza proxy No-TUN oraz usuwa wyłącznie parametry uruchamiania i zmienne środowiskowe zapisane przez wtyczkę",
   "ns.proxyResetDirect.btn": "Wyłącz proxy i przywróć połączenie bezpośrednie",
-  "modelsUsage.unattributedNote": "Oznacza to brak informacji o modelu w lokalnych zapisach i nie dowodzi przekierowania zapytań do innego modelu.",
+  "modelsUsage.unattributedNote": "„Nieprzypisany” obejmuje zużycie bez identyfikatora modelu w lokalnych zapisach lub różnice uzgodnienia (w tym starsze podsumowania). Nieznane modele z surowym identyfikatorem są wyświetlane osobno; odzwierciedla to wyłącznie lokalnie zapisany identyfikator i nie dowodzi, jakiego modelu faktycznie użył serwer.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu kontekstowe rozmów na pasku bocznym",
   "settingsExtra.sidebarContextMenuModeDesc": "Rozszerzony używa menu wtyczki, Zgodny dodaje status i eksport do natywnego menu, Natywny zachowuje menu hosta",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Rozszerzony",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Nie udało się połączyć z usługą nadrzędną; sprawdź sieć lokalną lub ustawienia proxy",
   "sidecar.ctxProxyErrTimeout": "Przekroczono limit czasu połączenia z usługą nadrzędną",
   "sidecar.ctxProxyErrUpstream": "Usługa nadrzędna zwróciła błąd (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Żądanie listy modeli nie powiodło się; przywrócono oryginalny adres i wyłączono: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Żądanie listy modeli nie powiodło się; przywrócono oryginalny adres i wyłączono: {reason}",
+  "modelsUsage.unknownRawId": "Nieznany model ({id})"
 }

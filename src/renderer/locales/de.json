@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Proxy deaktivieren und Direktverbindung wiederherstellen",
   "ns.proxyResetDirect.desc": "Schaltet den No-TUN-Proxy aus und entfernt nur die vom Plugin gesetzten Startparameter und Umgebungsvariablen",
   "ns.proxyResetDirect.btn": "Proxy deaktivieren und Direktverbindung wiederherstellen",
-  "modelsUsage.unattributedNote": "Dies bedeutet, dass lokale Einträge keine Modellangabe enthalten, und beweist keine Weiterleitung an ein anderes Modell.",
+  "modelsUsage.unattributedNote": "„Nicht zugeordnet“ umfasst Einträge ohne Modell-ID in lokalen Protokollen sowie Abgleichdifferenzen (einschließlich älterer Zusammenfassungen). Unbekannte Modelle mit Roh-ID werden einzeln aufgeführt; dies spiegelt nur die lokal protokollierte ID wider und beweist nicht, welches Modell der Server tatsächlich verwendet hat.",
   "settingsExtra.sidebarContextMenuModeTitle": "Kontextmenü für Seitenleisten-Chats",
   "settingsExtra.sidebarContextMenuModeDesc": "Erweitert nutzt Plugin-Menü, Kompatibel ergänzt Status & Export im nativen Menü, Nativ belässt Host-Menü",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Erweitert",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Verbindung zum Upstream-Dienst fehlgeschlagen; prüfen Sie Netzwerk- oder Proxy-Einstellungen",
   "sidecar.ctxProxyErrTimeout": "Zeitüberschreitung bei der Verbindung zum Upstream-Dienst",
   "sidecar.ctxProxyErrUpstream": "Upstream-Dienst meldete einen Fehler (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Modelllisten-Anfrage fehlgeschlagen; ursprüngliche Adresse wiederhergestellt und deaktiviert: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Modelllisten-Anfrage fehlgeschlagen; ursprüngliche Adresse wiederhergestellt und deaktiviert: {reason}",
+  "modelsUsage.unknownRawId": "Unbekanntes Modell ({id})"
 }

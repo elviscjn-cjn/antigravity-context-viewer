@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "プロキシを無効にして直接接続に戻す",
   "ns.proxyResetDirect.desc": "No-TUN プロキシを無効にし、プラグインが書き込んだ起動引数と環境変数のみを削除します（独自のプロキシ設定は保持）",
   "ns.proxyResetDirect.btn": "プロキシを無効にして直接接続に戻す",
-  "modelsUsage.unattributedNote": "ローカル記録にモデル情報が含まれていないことを示し、別モデルへ転送された証拠ではありません。",
+  "modelsUsage.unattributedNote": "「モデル未記載」は、ローカル記録にモデルIDがない使用量や集計差分（過去の要約データを含む）を示します。生IDがある不明モデルはIDごとに個別表示されますが、ローカルに記録されたIDを示すのみで、サーバー側で実際に使われたモデルを証明するものではありません。",
   "settingsExtra.sidebarContextMenuModeTitle": "サイドバー会話の右クリックメニュー",
   "settingsExtra.sidebarContextMenuModeDesc": "拡張はプラグインメニュー、互換はネイティブメニューにステータスとエクスポートを追加、ネイティブは元のメニューのみ",
   "settingsExtra.sidebarContextMenuModeEnhanced": "拡張モード",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "アップストリームサービスに接続できません。ネットワークやプロキシ設定を確認してください",
   "sidecar.ctxProxyErrTimeout": "アップストリームサービスへの接続がタイムアウトしました",
   "sidecar.ctxProxyErrUpstream": "アップストリームサービスがエラーを返しました (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "モデル一覧の取得に失敗したため、元のアドレスへ戻して無効化しました: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "モデル一覧の取得に失敗したため、元のアドレスへ戻して無効化しました: {reason}",
+  "modelsUsage.unknownRawId": "不明なモデル ({id})"
 }

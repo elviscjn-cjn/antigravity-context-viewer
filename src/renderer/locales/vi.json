@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Tắt proxy và khôi phục kết nối trực tiếp",
   "ns.proxyResetDirect.desc": "Tắt proxy No-TUN và chỉ xóa tham số khởi chạy cùng biến môi trường do tiện ích ghi, không xóa proxy của bạn",
   "ns.proxyResetDirect.btn": "Tắt proxy và khôi phục kết nối trực tiếp",
-  "modelsUsage.unattributedNote": "Điều này cho biết bản ghi cục bộ không có thông tin mô hình và không chứng minh yêu cầu bị chuyển sang mô hình khác.",
+  "modelsUsage.unattributedNote": "“Chưa rõ mô hình” gồm lượng dùng không có mã mô hình trong bản ghi cục bộ hoặc phần chênh lệch đối soát (kể cả bản tổng hợp cũ). Các mô hình chưa rõ có mã gốc sẽ được liệt kê riêng; điều này chỉ phản ánh mã được ghi cục bộ và không chứng minh máy chủ thực sự đã chạy mô hình nào.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu chuột phải hội thoại thanh bên",
   "settingsExtra.sidebarContextMenuModeDesc": "Nâng cao dùng menu tiện ích, Tương thích thêm trạng thái và xuất vào menu gốc, Gốc giữ menu ứng dụng",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Nâng cao",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Không thể kết nối dịch vụ upstream; hãy kiểm tra mạng cục bộ hoặc cài đặt proxy",
   "sidecar.ctxProxyErrTimeout": "Hết thời gian kết nối đến dịch vụ upstream",
   "sidecar.ctxProxyErrUpstream": "Dịch vụ upstream trả về lỗi (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Yêu cầu danh sách mô hình thất bại; đã khôi phục địa chỉ gốc và tắt: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Yêu cầu danh sách mô hình thất bại; đã khôi phục địa chỉ gốc và tắt: {reason}",
+  "modelsUsage.unknownRawId": "Mô hình chưa rõ ({id})"
 }

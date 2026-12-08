@@ -4889,7 +4889,17 @@
   function resolveProfileModelDisplayLabel(modelKey, modelMetaByKey, lang) {
     const k = String(modelKey || '').trim();
     const meta = modelMetaByKey?.[k];
-    const candidate = String(meta?.displayName || meta?.label || k).trim();
+    const rawId = String(meta?.rawPlaceholderId || (k.startsWith('raw_id__') ? k.slice('raw_id__'.length) : '')).trim();
+    if (rawId) {
+      const tmpl = translateModelsUsageText(lang, 'modelsUsage.unknownRawId', 'Unknown model ({id})');
+      return {
+        label: tmpl.replace(/\{id\}/g, rawId),
+        isUnattributed: false,
+        isUnknownRawId: true,
+        rawPlaceholderId: rawId
+      };
+    }
+    const candidate = String(meta?.displayName || meta?.modelLabel || meta?.label || k).trim();
     if (isUnattributedModelSentinel(k) || isUnattributedModelSentinel(candidate)) {
       return {
         label: translateModelsUsageText(lang, 'modelsUsage.unattributed', 'Unattributed'),

@@ -9823,12 +9823,26 @@
   }
 
   const UNKNOWN_MODEL_SENTINEL_RE = /^(?:unknown|未知|未知模型|none|null|undefined|unattributed|__unattributed__)$/i;
+  const RAW_MODEL_BUCKET_PREFIX = 'raw_id__';
+  const RAW_PLACEHOLDER_ID_RE = /^(?:model_placeholder_|placeholder[-_])[a-z0-9_.-]+$/i;
+
+  function extractRawUnknownModelId(key, meta = null) {
+    const fromMeta = String(meta?.rawPlaceholderId || '').trim();
+    if (fromMeta) return fromMeta;
+    const k = String(key || '').trim();
+    if (k.startsWith(RAW_MODEL_BUCKET_PREFIX)) return k.slice(RAW_MODEL_BUCKET_PREFIX.length);
+    return '';
+  }
 
   function resolveModelUsageBucket(call, cascadeModelConfigs = [], availableModelDetails = null) {
     if (!call || typeof call !== 'object') {
       return { modelKey: UNATTRIBUTED_MODEL_KEY, modelLabel: null, variantKey: UNATTRIBUTED_MODEL_KEY, variantLabel: null, isAttributed: false };
     }
-    const rawStr = String(call.model || call.modelLabel || call.modelExactId || call.modelId || '').trim();
+    const rawPlaceholderField = String(call.rawPlaceholderId || '').trim();
+    let rawStr = String(call.model || call.modelLabel || call.modelExactId || call.modelId || '').trim();
+    if ((!rawStr || UNKNOWN_MODEL_SENTINEL_RE.test(rawStr)) && rawPlaceholderField && !UNKNOWN_MODEL_SENTINEL_RE.test(rawPlaceholderField)) {
+      rawStr = rawPlaceholderField;
+    }
     if (!rawStr || UNKNOWN_MODEL_SENTINEL_RE.test(rawStr)) {
       return { modelKey: UNATTRIBUTED_MODEL_KEY, modelLabel: null, variantKey: UNATTRIBUTED_MODEL_KEY, variantLabel: null, isAttributed: false };
     }
@@ -9894,15 +9908,21 @@
     if (!modelKey && probeLower.includes('gpt-oss')) {
       modelKey = 'gpt-oss-120b';
     }
-    const isUnmappedPlaceholderRaw = /^(?:model_placeholder_|placeholder[-_])/i.test(rawStr) && !effectiveLabel && !modelKey;
+    const rawPlaceholderCandidate = [rawPlaceholderField, rawStr, call.modelExactId, call.modelId, resolvedStable]
+      .map(v => String(v || '').trim())
+      .find(v => RAW_PLACEHOLDER_ID_RE.test(v)) || '';
+    const isUnmappedPlaceholderRaw = Boolean(rawPlaceholderCandidate) && !effectiveLabel && !modelKey;
     if (isUnmappedPlaceholderRaw) {
+      const bucketKey = `${RAW_MODEL_BUCKET_PREFIX}${rawPlaceholderCandidate.toUpperCase()}`;
+      const displayLabel = `未知模型 (${rawPlaceholderCandidate})`;
       return {
-        modelKey: UNATTRIBUTED_MODEL_KEY,
-        modelLabel: null,
-        variantKey: UNATTRIBUTED_MODEL_KEY,
-        variantLabel: null,
-        isAttributed: false,
-        rawPlaceholderId: rawStr
+        modelKey: bucketKey,
+        modelLabel: displayLabel,
+        variantKey: bucketKey,
+        variantLabel: displayLabel,
+        isAttributed: true,
+        isUnknownRawId: true,
+        rawPlaceholderId: rawPlaceholderCandidate
       };
     }
     const prod = groupModelProduct({
@@ -10061,11 +10081,17 @@
         if (isUnattr && hideUnattributed) continue;
 
         const meta = metaMap[rawKey] || null;
+        const rawUnknownId = extractRawUnknownModelId(rawKey, meta);
         let gKey = rawKey;
         let gLabel = rawKey;
         if (isUnattr) {
           gKey = UNATTRIBUTED_MODEL_KEY;
           gLabel = options.unattributedLabel || '未标明模型';
+        } else if (rawUnknownId) {
+          gKey = rawKey.startsWith(RAW_MODEL_BUCKET_PREFIX) ? rawKey : `${RAW_MODEL_BUCKET_PREFIX}${rawUnknownId.toUpperCase()}`;
+          gLabel = typeof options.formatUnknownModelLabel === 'function'
+            ? options.formatUnknownModelLabel(rawUnknownId)
+            : (meta?.modelLabel || `未知模型 (${rawUnknownId})`);
         } else if (groupBy === 'model') {
           gKey = meta?.modelKey || rawKey.split(':')[0] || rawKey;
           gLabel = meta?.modelLabel || MODEL_PRODUCT_DISPLAY_NAMES[gKey] || gKey;
@@ -10074,7 +10100,7 @@
           gLabel = meta?.variantLabel || meta?.modelLabel || rawKey;
         }
 
-        const prevDay = dayGrouped.get(gKey) || { key: gKey, label: gLabel, tokens: 0, input: 0, output: 0, cache: 0, steps: 0 };
+        const prevDay = dayGrouped.get(gKey) || { key: gKey, label: gLabel, tokens: 0, input: 0, output: 0, cache: 0, steps: 0, ...(rawUnknownId ? { isUnknownRawId: true, rawPlaceholderId: rawUnknownId } : {}) };
         prevDay.tokens += val;
         prevDay.input += inp;
         prevDay.output += out;
@@ -10083,7 +10109,7 @@
         dayGrouped.set(gKey, prevDay);
         dayTotal += val;
 
-        const prevWin = windowTotalsByGroup.get(gKey) || { key: gKey, label: gLabel, tokens: 0, input: 0, output: 0, cache: 0, steps: 0 };
+        const prevWin = windowTotalsByGroup.get(gKey) || { key: gKey, label: gLabel, tokens: 0, input: 0, output: 0, cache: 0, steps: 0, ...(rawUnknownId ? { isUnknownRawId: true, rawPlaceholderId: rawUnknownId } : {}) };
         prevWin.tokens += val;
         prevWin.input += inp;
         prevWin.output += out;
@@ -10934,8 +10960,9 @@
       const mBucket = resolveModelUsageBucket(c, cascadeConfigs, availableModels);
       const rawPidCand = String(c.rawPlaceholderId || '').trim();
       const rawModelCand = String(c.modelExactId || c.model || '').trim();
-      const isPlaceholderUnmapped = !mBucket.isAttributed && Boolean(
-        mBucket.rawPlaceholderId || rawPidCand || /^(?:model_placeholder_|placeholder[-_])/i.test(rawModelCand)
+      const isPlaceholderUnmapped = Boolean(
+        mBucket.isUnknownRawId ||
+        (!mBucket.isAttributed && (mBucket.rawPlaceholderId || rawPidCand || /^(?:model_placeholder_|placeholder[-_])/i.test(rawModelCand)))
       );
       const isUnknown = !mBucket.isAttributed || mBucket.modelKey === UNATTRIBUTED_MODEL_KEY;
 
@@ -14520,6 +14547,8 @@
     resolveStableModelId,
     resolveRequestedModelDisplay,
     UNATTRIBUTED_MODEL_KEY,
+    RAW_MODEL_BUCKET_PREFIX,
+    extractRawUnknownModelId,
     lookupModelDisplayLabel,
     resolveModelUsageBucket,
     getModelChartColor,

@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Desativar proxy e restaurar conexão direta",
   "ns.proxyResetDirect.desc": "Desativa o proxy No-TUN e remove apenas os argumentos de inicialização e variáveis de ambiente gravados pelo plugin",
   "ns.proxyResetDirect.btn": "Desativar proxy e restaurar conexão direta",
-  "modelsUsage.unattributedNote": "Isso significa que os registros locais não contêm metadados de modelo e não comprova redirecionamento para outro modelo.",
+  "modelsUsage.unattributedNote": "“Não atribuído” reúne uso sem ID de modelo nos registros locais ou diferenças de conciliação (incluindo resumos antigos). Modelos desconhecidos com ID bruto são listados separadamente; isso reflete apenas o ID registrado localmente e não prova qual modelo o servidor realmente executou.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu de contexto das conversas na barra lateral",
   "settingsExtra.sidebarContextMenuModeDesc": "Aprimorado usa menu do plugin, Compatível adiciona status e exportar ao nativo, Nativo mantém menu original",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Aprimorado",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Falha ao conectar ao serviço upstream; verifique a rede local ou o proxy",
   "sidecar.ctxProxyErrTimeout": "Tempo esgotado ao conectar ao serviço upstream",
   "sidecar.ctxProxyErrUpstream": "O serviço upstream retornou erro (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Falha ao obter lista de modelos; endereço original restaurado e desativado: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Falha ao obter lista de modelos; endereço original restaurado e desativado: {reason}",
+  "modelsUsage.unknownRawId": "Modelo desconhecido ({id})"
 }

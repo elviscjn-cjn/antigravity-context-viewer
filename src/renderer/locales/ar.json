@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "تعطيل الوكيل واستعادة الاتصال المباشر",
   "ns.proxyResetDirect.desc": "يعطّل وكيل No-TUN ويزيل وسائط التشغيل ومتغيرات البيئة التي كتبها الملحق دون حذف إعدادات الوكيل الخاصة بك",
   "ns.proxyResetDirect.btn": "تعطيل الوكيل واستعادة الاتصال المباشر",
-  "modelsUsage.unattributedNote": "يعني هذا أن السجلات المحلية لا تحتوي على بيانات النموذج، ولا يثبت أن الطلبات أُعيد توجيهها إلى نموذج آخر.",
+  "modelsUsage.unattributedNote": "يشير «غير منسوب» إلى الاستخدام الذي لا يحتوي على معرف نموذج في السجلات المحلية أو فروق التسوية (بما في ذلك الملخصات القديمة). تُعرض النماذج غير المعروفة التي لها معرف خام بشكل منفصل، وهذا يعكس المعرف المسجل محلياً فقط ولا يثبت أي نموذج استخدمه الخادم فعلياً.",
   "settingsExtra.sidebarContextMenuModeTitle": "قائمة النقر بزر الفأرة الأيمن لمحادثات الشريط الجانبي",
   "settingsExtra.sidebarContextMenuModeDesc": "المحسن يستخدم قائمة الإضافة، التوافق يضيف الحالة والتصدير للأصلية، الأصلي يحتفظ بقائمة التطبيق",
   "settingsExtra.sidebarContextMenuModeEnhanced": "الوضع المحسن",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "تعذر الاتصال بالخدمة المصدر؛ تحقق من الشبكة المحلية أو إعدادات الوكيل",
   "sidecar.ctxProxyErrTimeout": "انتهت مهلة الاتصال بالخدمة المصدر",
   "sidecar.ctxProxyErrUpstream": "أعادت الخدمة المصدر خطأ (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "فشل طلب قائمة النماذج؛ تمت استعادة العنوان الأصلي والتعطيل تلقائياً: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "فشل طلب قائمة النماذج؛ تمت استعادة العنوان الأصلي والتعطيل تلقائياً: {reason}",
+  "modelsUsage.unknownRawId": "نموذج غير معروف ({id})"
 }

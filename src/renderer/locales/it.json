@@ -5283,7 +5283,7 @@
   "ns.proxyResetDirect.title": "Disattiva proxy e ripristina connessione diretta",
   "ns.proxyResetDirect.desc": "Disattiva il proxy No-TUN e rimuove i parametri di avvio e le variabili d’ambiente scritti dal plugin senza eliminare il tuo proxy",
   "ns.proxyResetDirect.btn": "Disattiva proxy e ripristina connessione diretta",
-  "modelsUsage.unattributedNote": "Indica che i record locali non contengono dati sul modello e non dimostra che le richieste siano state instradate a un altro modello.",
+  "modelsUsage.unattributedNote": "«Non attribuito» raccoglie l’utilizzo privo di ID modello nei registri locali o le differenze di riconciliazione (inclusi i vecchi riepiloghi). I modelli sconosciuti con ID grezzo sono elencati separatamente; ciò riflette solo l’ID registrato localmente e non dimostra quale modello il server abbia effettivamente eseguito.",
   "settingsExtra.sidebarContextMenuModeTitle": "Menu contestuale chat barra laterale",
   "settingsExtra.sidebarContextMenuModeDesc": "Avanzata usa menu plugin, Compatibile aggiunge stato ed esporta al menu nativo, Nativa tiene il menu host",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Avanzata",
@@ -5326,5 +5326,6 @@
   "sidecar.ctxProxyErrConnect": "Impossibile connettersi al servizio upstream; controlla la rete locale o il proxy",
   "sidecar.ctxProxyErrTimeout": "Timeout durante la connessione al servizio upstream",
   "sidecar.ctxProxyErrUpstream": "Il servizio upstream ha restituito un errore (HTTP {status})",
-  "sidecar.ctxProxyAutoDisabled": "Richiesta elenco modelli non riuscita; indirizzo originale ripristinato e disattivato: {reason}"
+  "sidecar.ctxProxyAutoDisabled": "Richiesta elenco modelli non riuscita; indirizzo originale ripristinato e disattivato: {reason}",
+  "modelsUsage.unknownRawId": "Modello sconosciuto ({id})"
 }
