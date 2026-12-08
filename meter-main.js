@@ -826,7 +826,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
           const bootManaged = Boolean(globalThis.__AG_PROXY_BOOT_INFO__?.active);
           stripManagedProxyEnv(process.env, { inPlace: true, forceManaged: bootManaged });
           configureDesktopLaunchEntries({
-            cdpEnabled: true,
+            cdpMode: 'preserve',
             proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
           });
         } catch { }
@@ -900,6 +900,17 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         cfg.modules.proxy.lastUpdated = new Date().toISOString();
       }
       saveModulesConfig(cfg);
+      if (moduleName === 'proxy') {
+        try {
+          const { stripManagedProxyEnv, configureDesktopLaunchEntries } = require('./launcher-config');
+          const bootManaged = Boolean(globalThis.__AG_PROXY_BOOT_INFO__?.active);
+          stripManagedProxyEnv(process.env, { inPlace: true, forceManaged: bootManaged });
+          configureDesktopLaunchEntries({
+            cdpMode: 'preserve',
+            proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+          });
+        } catch { }
+      }
       if (moduleName === 'chinese' && extraOpts?.brandTitle !== undefined) {
         try {
           const utils = require('./utils');

@@ -206,11 +206,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
     cloudCodeProxy: cloudCodeProxy.getStatus()
   });
 
-  const syncLauncherConfig = async ({ cdpEnabled, proxySpec } = {}) => {
-    const useCdp = cdpEnabled !== undefined ? Boolean(cdpEnabled) : runtimeState.mountMode !== 'sidecar-only';
+  const syncLauncherConfig = async ({ cdpEnabled, cdpMode, proxySpec } = {}) => {
+    const resolvedCdpMode = (cdpMode === 'preserve' || cdpMode === 'enable' || cdpMode === 'disable')
+      ? cdpMode
+      : (cdpEnabled !== undefined ? (cdpEnabled ? 'enable' : 'disable') : (runtimeState.mountMode !== 'sidecar-only' ? 'enable' : 'disable'));
+    const useCdp = resolvedCdpMode === 'enable' || (resolvedCdpMode === 'preserve' && runtimeState.mountMode !== 'sidecar-only');
     const effProxy = proxySpec || resolveEffectiveProxyLaunchSpec();
     const res = configureDesktopLaunchEntries({
-      cdpEnabled: useCdp,
+      cdpMode: resolvedCdpMode,
+      ...(resolvedCdpMode === 'preserve' ? {} : { cdpEnabled: resolvedCdpMode === 'enable' }),
       proxySpec: effProxy,
       ...(options.launcherOptions || {})
     });
@@ -218,7 +222,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
     runtimeState.lastLauncherSync = {
       at: Date.now(),
       ok: Boolean(res?.ok),
-      cdpEnabled: useCdp,
+      cdpMode: resolvedCdpMode,
+      cdpEnabled: resolvedCdpMode === 'preserve' ? Boolean(res?.cdpEnabled) : useCdp,
       proxyEnabled: Boolean(effProxy?.enabled),
       updatedCount: Array.isArray(res?.updated) ? res.updated.length : 0,
       readOnlyCount: Array.isArray(res?.readOnly) ? res.readOnly.length : 0,

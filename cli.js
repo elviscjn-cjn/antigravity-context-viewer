@@ -4841,14 +4841,16 @@ async function main() {
       cfg.modules.proxy.enabled = true;
       cfg.modules.proxy.lastUpdated = new Date().toISOString();
       saveModulesConfig(cfg);
-      const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
-      const launcherRes = configureDesktopLaunchEntries({ cdpEnabled: true, proxySpec });
       const diskState = inspectDiskModules(customPath || null);
+      let launcherRes = null;
       if (diskState.proxyReady) {
         await install({
           path: customPath,
           modules: { proxy: { enabled: true, proxyUrl: resolvedProxyUrl } }
         });
+      } else {
+        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+        launcherRes = configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
       console.log(`免 TUN 代理已开启 (${resolvedProxyUrl})，重启 Antigravity 后生效。`);
       if (launcherRes?.updated?.length) {
@@ -4860,7 +4862,7 @@ async function main() {
       saveModulesConfig(cfg);
       stripManagedProxyEnv(process.env, { inPlace: true });
       const launcherRes = configureDesktopLaunchEntries({
-        cdpEnabled: true,
+        cdpMode: 'preserve',
         proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
       });
       console.log('已关闭免 TUN 代理并清除插件写入的启动参数与环境变量（保留你自己的代理设置）。');
@@ -4895,11 +4897,12 @@ async function main() {
     cfg.modules.proxy.lastUpdated = new Date().toISOString();
     saveModulesConfig(cfg);
     if (cfg.modules.proxy.enabled) {
-      const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
-      configureDesktopLaunchEntries({ cdpEnabled: true, proxySpec });
       const diskState = inspectDiskModules(customPath || null);
       if (diskState.proxyReady) {
         await install({ path: customPath, modules: { proxy: { proxyUrl: newUrl } } });
+      } else {
+        const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+        configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
     }
     console.log(`代理地址已更新为: ${newUrl}`);

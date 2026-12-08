@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const { parseAndValidateProxyUrl, normalizeProxyUrl } = require('./meter-proxy');
 const { testProxyHealth, loadModulesConfig, saveModulesConfig } = require('./modules-config');
@@ -14,6 +14,8 @@ const {
   buildDesktopLaunchEnv,
   patchLinuxDesktopEntry,
   ensureWindowsProxyLauncherFiles,
+  buildWindowsShortcutPatchPsScript,
+  installNativeMacLauncherApp,
   configureDesktopLaunchEntries
 } = require('./launcher-config');
 const { createLiveRequestHandler } = require('./live-host');
@@ -275,5 +277,422 @@ test('cli.js proxy:disable recovers direct connection without requiring ASAR pat
     assert.equal(saved.modules.proxy.enabled, false);
   } finally {
     fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
+
+test('proxy enable/modify/disable preserves CDP flag across standard, dual, and sidecar-only modes on Linux, macOS, and Windows', async () => {
+  const proxyOnSpec = {
+    enabled: true,
+    proxyUrl: 'http://127.0.0.1:7897',
+    redactedProxyUrl: 'http://127.0.0.1:7897',
+    chromiumBypass: 'localhost;127.0.0.1',
+    envNoProxy: 'localhost,127.0.0.1'
+  };
+  const proxyModifiedSpec = {
+    enabled: true,
+    proxyUrl: 'http://127.0.0.1:7898',
+    redactedProxyUrl: 'http://127.0.0.1:7898',
+    chromiumBypass: 'localhost;127.0.0.1',
+    envNoProxy: 'localhost,127.0.0.1'
+  };
+  const proxyOffSpec = { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' };
+
+  // 1) Linux: standard (untouched), dual (keeps CDP), sidecar-only (no CDP added)
+  const tmpLin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-lin-'));
+  try {
+    const appDir = path.join(tmpLin, '.local', 'share', 'applications');
+    fs.mkdirSync(appDir, { recursive: true });
+
+    // Standard: untouched entry stays byte-identical on disable
+    const stdDesktop = path.join(appDir, 'antigravity-standard.desktop');
+    const stdRaw = '[Desktop Entry]\nName=Antigravity\nExec=/usr/bin/antigravity %U\n';
+    fs.writeFileSync(stdDesktop, stdRaw, 'utf8');
+    const stdOff = configureDesktopLaunchEntries({
+      platform: 'linux',
+      homeDir: tmpLin,
+      stateDir: tmpLin,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true
+    });
+    assert.equal(stdOff.ok, true);
+    assert.deepEqual(stdOff.updated, []);
+    assert.equal(fs.readFileSync(stdDesktop, 'utf8'), stdRaw);
+
+    // Dual mode (has CDP) + Sidecar-only mode (no CDP) side-by-side
+    const dualDesktop = path.join(appDir, 'antigravity-dual.desktop');
+    const sidecarDesktop = path.join(appDir, 'antigravity-sidecar.desktop');
+    const dualRaw = '[Desktop Entry]\nName=Antigravity Dual\nExec=/usr/bin/antigravity %U --remote-debugging-port=0\n';
+    const sidecarRaw = '[Desktop Entry]\nName=Antigravity Sidecar\nExec=/usr/bin/antigravity %U\n';
+    fs.unlinkSync(stdDesktop);
+    fs.writeFileSync(dualDesktop, dualRaw, 'utf8');
+    fs.writeFileSync(sidecarDesktop, sidecarRaw, 'utf8');
+
+    const linOn = configureDesktopLaunchEntries({
+      platform: 'linux',
+      homeDir: tmpLin,
+      stateDir: tmpLin,
+      cdpMode: 'preserve',
+      proxySpec: proxyOnSpec,
+      allowInTest: true
+    });
+    assert.equal(linOn.ok, true);
+    const wrapperContent = fs.readFileSync(linOn.wrapperPath, 'utf8');
+    assert.ok(!wrapperContent.includes('--remote-debugging-port=0'), 'preserve wrapper must not hardcode CDP');
+    assert.ok(fs.readFileSync(dualDesktop, 'utf8').includes('--remote-debugging-port=0'));
+    assert.ok(!fs.readFileSync(sidecarDesktop, 'utf8').includes('--remote-debugging-port=0'));
+
+    // Modify proxy URL: both entries retain original CDP state
+    const linMod = configureDesktopLaunchEntries({
+      platform: 'linux',
+      homeDir: tmpLin,
+      stateDir: tmpLin,
+      cdpMode: 'preserve',
+      proxySpec: proxyModifiedSpec,
+      allowInTest: true
+    });
+    assert.equal(linMod.ok, true);
+    assert.ok(fs.readFileSync(linMod.wrapperPath, 'utf8').includes('127.0.0.1:7898'));
+    assert.ok(fs.readFileSync(dualDesktop, 'utf8').includes('--remote-debugging-port=0'));
+    assert.ok(!fs.readFileSync(sidecarDesktop, 'utf8').includes('--remote-debugging-port=0'));
+
+    // Disable proxy: both entries restore exact original Exec=
+    const linOff = configureDesktopLaunchEntries({
+      platform: 'linux',
+      homeDir: tmpLin,
+      stateDir: tmpLin,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true
+    });
+    assert.equal(linOff.ok, true);
+    assert.equal(fs.readFileSync(dualDesktop, 'utf8'), dualRaw);
+    assert.equal(fs.readFileSync(sidecarDesktop, 'utf8'), sidecarRaw);
+  } finally {
+    fs.rmSync(tmpLin, { recursive: true, force: true });
+  }
+
+  // 2) macOS: standard (no launcher created on disable), dual (keeps CDP launcher), sidecar-only (no CDP, removed on disable)
+  const tmpMac = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-mac-'));
+  try {
+    const macDir = path.join(tmpMac, 'Applications');
+    const stateStd = path.join(tmpMac, 'state-std');
+    const stdOff = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateStd,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(stdOff.ok, true);
+    assert.deepEqual(stdOff.updated, []);
+    assert.equal(fs.existsSync(stdOff.appPath), false, 'disabling proxy on macOS must not create launcher when absent');
+
+    // Sidecar-only: no prior launcher -> enable creates proxy-only launcher without CDP -> disable removes it
+    const stateSidecar = path.join(tmpMac, 'state-sidecar');
+    const sidecarOn = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateSidecar,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOnSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(sidecarOn.ok, true);
+    const sidecarScript = fs.readFileSync(path.join(sidecarOn.appPath, 'Contents', 'MacOS', 'launch'), 'utf8');
+    assert.ok(sidecarScript.includes('127.0.0.1:7897'));
+    assert.ok(!sidecarScript.includes('--remote-debugging-port=0'), 'sidecar-only macOS launcher must not add CDP');
+
+    const sidecarOff = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateSidecar,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(sidecarOff.ok, true);
+    assert.equal(fs.existsSync(sidecarOn.appPath), false, 'disabling sidecar-only proxy should remove temporary launcher');
+
+    // Dual mode: existing CDP launcher -> enable adds proxy & keeps CDP -> disable clears proxy & keeps CDP
+    const stateDual = path.join(tmpMac, 'state-dual');
+    installNativeMacLauncherApp({
+      homeDir: tmpMac,
+      stateDir: stateDual,
+      macLauncherDir: macDir,
+      cdpEnabled: true,
+      proxySpec: proxyOffSpec,
+      sign: false
+    });
+    const dualOn = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateDual,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOnSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(dualOn.ok, true);
+    const dualOnScript = fs.readFileSync(path.join(dualOn.appPath, 'Contents', 'MacOS', 'launch'), 'utf8');
+    assert.ok(dualOnScript.includes('--remote-debugging-port=0'));
+    assert.ok(dualOnScript.includes('127.0.0.1:7897'));
+
+    const dualOff = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateDual,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(dualOff.ok, true);
+    assert.equal(fs.existsSync(dualOn.appPath), true, 'dual mode launcher must remain after disabling proxy');
+    const dualOffScript = fs.readFileSync(path.join(dualOn.appPath, 'Contents', 'MacOS', 'launch'), 'utf8');
+    assert.ok(dualOffScript.includes('--remote-debugging-port=0'), 'dual mode launcher must retain CDP');
+    assert.ok(!dualOffScript.includes('--proxy-server='));
+
+    // Second disable on clean dual launcher is a no-op
+    const dualOffAgain = configureDesktopLaunchEntries({
+      platform: 'darwin',
+      homeDir: tmpMac,
+      stateDir: stateDual,
+      macLauncherDir: macDir,
+      cdpMode: 'preserve',
+      proxySpec: proxyOffSpec,
+      allowInTest: true,
+      sign: false
+    });
+    assert.equal(dualOffAgain.ok, true);
+    assert.deepEqual(dualOffAgain.updated, []);
+  } finally {
+    fs.rmSync(tmpMac, { recursive: true, force: true });
+  }
+
+  // 3) Windows: isolated shortcut directory (never touches real host shortcuts or registry)
+  if (process.platform === 'win32') {
+    const tmpWin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-win-'));
+    try {
+      const lnkDir = path.join(tmpWin, 'shortcuts');
+      fs.mkdirSync(lnkDir, { recursive: true });
+      const fakeExe = path.join(tmpWin, 'Antigravity.exe');
+      fs.writeFileSync(fakeExe, '', 'utf8');
+      const dualLnk = path.join(lnkDir, 'Dual.lnk');
+      const sidecarLnk = path.join(lnkDir, 'Sidecar.lnk');
+      const untouchedLnk = path.join(lnkDir, 'Standard.lnk');
+
+      const createScript = [
+        '$ws = New-Object -ComObject WScript.Shell',
+        `$s1 = $ws.CreateShortcut('${dualLnk.replace(/'/g, "''")}')`,
+        `$s1.TargetPath = '${fakeExe.replace(/'/g, "''")}'`,
+        `$s1.Arguments = '--remote-debugging-port=0 --user-flag=dual'`,
+        '$s1.Save()',
+        `$s2 = $ws.CreateShortcut('${sidecarLnk.replace(/'/g, "''")}')`,
+        `$s2.TargetPath = '${fakeExe.replace(/'/g, "''")}'`,
+        `$s2.Arguments = '--user-flag=sidecar'`,
+        '$s2.Save()',
+        `$s3 = $ws.CreateShortcut('${untouchedLnk.replace(/'/g, "''")}')`,
+        `$s3.TargetPath = '${fakeExe.replace(/'/g, "''")}'`,
+        `$s3.Arguments = '--user-flag=std'`,
+        '$s3.Save()'
+      ].join('\n');
+      const mkRes = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', createScript], {
+        encoding: 'utf8',
+        windowsHide: true
+      });
+      assert.equal(mkRes.status, 0, mkRes.stderr);
+
+      const readLnk = (p) => {
+        const r = spawnSync('powershell.exe', [
+          '-NoProfile', '-NonInteractive', '-Command',
+          `$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('${p.replace(/'/g, "''")}'); @{ target=$sc.TargetPath; args=$sc.Arguments } | ConvertTo-Json -Compress`
+        ], { encoding: 'utf8', windowsHide: true });
+        assert.equal(r.status, 0, r.stderr);
+        return JSON.parse(r.stdout.trim());
+      };
+
+      const runIsolatedPatch = (stateDir, cdpMode, proxySpec) => {
+        const res = configureDesktopLaunchEntries({
+          platform: 'win32',
+          stateDir,
+          execPath: fakeExe,
+          cdpMode,
+          proxySpec,
+          allowInTest: true,
+          _runPowerShell: (psScript, psEnv) => {
+            const scoped = psScript
+              .replace(
+                /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
+                `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`
+              )
+              .replace(
+                /\$runKey = 'HKCU:\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run'/,
+                "$runKey = 'HKCU:\\Software\\AntigravityContextMeter_NonExistent_TestKey'"
+              );
+            const execRes = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
+              encoding: 'utf8',
+              windowsHide: true,
+              env: psEnv
+            });
+            assert.equal(execRes.status, 0, execRes.stderr);
+            return execRes.stdout;
+          }
+        });
+        return res;
+      };
+
+      // Standard: untouched shortcuts must stay byte-identical on disable
+      const untouchedBefore = fs.readFileSync(untouchedLnk);
+      const winStdOff = runIsolatedPatch(path.join(tmpWin, 'state-std'), 'preserve', proxyOffSpec);
+      assert.equal(winStdOff.ok, true);
+      assert.deepEqual(winStdOff.updated, []);
+      assert.equal(Buffer.compare(fs.readFileSync(untouchedLnk), untouchedBefore), 0);
+
+      // Dual & Sidecar-only: wrap on enable, restore on disable preserving exact CDP flag
+      const stateWin = path.join(tmpWin, 'state-win');
+      const winOn = runIsolatedPatch(stateWin, 'preserve', proxyOnSpec);
+      assert.equal(winOn.ok, true);
+      assert.ok(readLnk(dualLnk).target.toLowerCase().endsWith('wscript.exe'));
+      assert.ok(readLnk(sidecarLnk).target.toLowerCase().endsWith('wscript.exe'));
+      const winCfg = JSON.parse(fs.readFileSync(path.join(stateWin, 'launchers', 'launch-config.json'), 'utf8'));
+      assert.equal(winCfg.cdpMode, 'preserve');
+      assert.equal(winCfg.cdpEnabled, false);
+      const winRecs = JSON.parse(fs.readFileSync(path.join(stateWin, 'launchers', 'shortcut-records.json'), 'utf8'));
+      const recValues = Object.values(winRecs);
+      const dualRec = recValues.find(r => r.lnkPath === dualLnk);
+      const sidecarRec = recValues.find(r => r.lnkPath === sidecarLnk);
+      assert.equal(dualRec.hadManagedCdp, true);
+      assert.equal(sidecarRec.hadManagedCdp, false);
+
+      const winOff = runIsolatedPatch(stateWin, 'preserve', proxyOffSpec);
+      assert.equal(winOff.ok, true);
+      const dualRestored = readLnk(dualLnk);
+      const sidecarRestored = readLnk(sidecarLnk);
+      assert.equal(dualRestored.target.toLowerCase(), fakeExe.toLowerCase());
+      assert.equal(dualRestored.args, '--remote-debugging-port=0 --user-flag=dual');
+      assert.equal(sidecarRestored.target.toLowerCase(), fakeExe.toLowerCase());
+      assert.equal(sidecarRestored.args, '--user-flag=sidecar');
+    } finally {
+      fs.rmSync(tmpWin, { recursive: true, force: true });
+    }
+  }
+
+  // 4) live-host wiring: standard mode never touches launcher on enable; all modes pass cdpMode='preserve'
+  const tmpHost = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-host-'));
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  process.env.AG_METER_STATE_DIR = tmpHost;
+  process.env.AG_METER_TEST_MODE = '1';
+  const { server: mockProxy, port: proxyPort } = await startMockHttpProxyServer();
+  let stdSrv = null;
+  let pluginSrv = null;
+  try {
+    const stdCalls = [];
+    stdSrv = http.createServer(createLiveRequestHandler({
+      secret: 'test-token-225',
+      getAllowedOrigins: () => ['http://127.0.0.1:41000'],
+      nativeSidecarMode: false,
+      onConfigureLauncher: async (spec) => { stdCalls.push(spec); return { ok: true }; }
+    }));
+    await new Promise(r => stdSrv.listen(0, '127.0.0.1', r));
+    const stdPort = stdSrv.address().port;
+
+    const stdEnable = await postJson(stdPort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `http://127.0.0.1:${proxyPort}` }
+    });
+    assert.equal(stdEnable.ok, true);
+    assert.equal(stdCalls.length, 0, 'standard mode proxy enable must not modify shortcuts');
+
+    const stdDisable = await postJson(stdPort, '/toggle-module', {
+      name: 'proxy',
+      enable: false,
+      opts: {}
+    });
+    assert.equal(stdDisable.ok, true);
+    assert.equal(stdCalls.length, 1);
+    assert.equal(stdCalls[0].cdpMode, 'preserve');
+    assert.equal(stdCalls[0].cdpEnabled, undefined);
+
+    const pluginCalls = [];
+    pluginSrv = http.createServer(createLiveRequestHandler({
+      secret: 'test-token-225',
+      getAllowedOrigins: () => ['http://127.0.0.1:41000'],
+      nativeSidecarMode: true,
+      getNativeBridgeState: () => ({ mountMode: 'sidecar-only' }),
+      onConfigureLauncher: async (spec) => { pluginCalls.push(spec); return { ok: true }; }
+    }));
+    await new Promise(r => pluginSrv.listen(0, '127.0.0.1', r));
+    const pluginPort = pluginSrv.address().port;
+
+    const pEnable = await postJson(pluginPort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `http://127.0.0.1:${proxyPort}` }
+    });
+    assert.equal(pEnable.ok, true);
+    const pDisable = await postJson(pluginPort, '/toggle-module', {
+      name: 'proxy',
+      enable: false,
+      opts: {}
+    });
+    assert.equal(pDisable.ok, true);
+    assert.equal(pluginCalls.length, 2);
+    assert.equal(pluginCalls[0].cdpMode, 'preserve');
+    assert.equal(pluginCalls[1].cdpMode, 'preserve');
+  } finally {
+    if (stdSrv) await new Promise(r => stdSrv.close(r));
+    if (pluginSrv) await new Promise(r => pluginSrv.close(r));
+    await new Promise(r => mockProxy.close(r));
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir; else delete process.env.AG_METER_STATE_DIR;
+    if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
+    fs.rmSync(tmpHost, { recursive: true, force: true });
+  }
+
+  // 5) CLI proxy:enable / proxy:set / proxy:disable never pass hardcoded cdpEnabled: true
+  const runCliAsync = (cliArgs, env) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'cli.js'), ...cliArgs], {
+      cwd: __dirname,
+      windowsHide: true,
+      env
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', d => { stdout += d.toString(); });
+    child.stderr.on('data', d => { stderr += d.toString(); });
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+  const { server: cliMockProxy, port: cliProxyPort } = await startMockHttpProxyServer();
+  const tmpCli = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-preserve-cli-'));
+  try {
+    const cliEnv = { ...process.env, AG_METER_STATE_DIR: tmpCli, AG_METER_TEST_MODE: '1' };
+    const fakeAsarPath = path.join(tmpCli, 'no-asar', 'app.asar');
+    const enRes = await runCliAsync(['proxy:enable', '--path', fakeAsarPath, '--proxy-url', `http://127.0.0.1:${cliProxyPort}`], cliEnv);
+    assert.equal(enRes.status, 0, enRes.stderr || enRes.stdout);
+    const setRes = await runCliAsync(['proxy:set', `http://127.0.0.1:${cliProxyPort}`, '--path', fakeAsarPath], cliEnv);
+    assert.equal(setRes.status, 0, setRes.stderr || setRes.stdout);
+    const disRes = await runCliAsync(['proxy:disable', '--path', fakeAsarPath], cliEnv);
+    assert.equal(disRes.status, 0, disRes.stderr || disRes.stdout);
+    const meterMainSrc = fs.readFileSync(path.join(__dirname, 'meter-main.js'), 'utf8');
+    const cliSrc = fs.readFileSync(path.join(__dirname, 'cli.js'), 'utf8');
+    const liveHostSrc = fs.readFileSync(path.join(__dirname, 'live-host.js'), 'utf8');
+    assert.ok(!/configureDesktopLaunchEntries\(\s*\{\s*cdpEnabled:\s*true/.test(meterMainSrc));
+    assert.ok(!/configureDesktopLaunchEntries\(\s*\{\s*cdpEnabled:\s*true/.test(cliSrc));
+    assert.ok(!/onConfigureLauncher\(\s*\{\s*cdpEnabled,\s*proxySpec\s*\}\s*\)/.test(liveHostSrc.slice(liveHostSrc.indexOf("if (mod === 'proxy')"), liveHostSrc.indexOf("if (req.url === '/runtime-info')"))));
+  } finally {
+    await new Promise(r => cliMockProxy.close(r));
+    fs.rmSync(tmpCli, { recursive: true, force: true });
   }
 });

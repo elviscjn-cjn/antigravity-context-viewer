@@ -1684,12 +1684,10 @@ function createLiveRequestHandler({
             if (nativeSidecarMode || !targetEnable) {
               try {
                 const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
-                const bridgeSnap = typeof getNativeBridgeState === 'function' ? getNativeBridgeState() : null;
-                const cdpEnabled = bridgeSnap?.mountMode !== 'sidecar-only';
                 const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
                 launcherSyncOut = typeof onConfigureLauncher === 'function'
-                  ? await onConfigureLauncher({ cdpEnabled, proxySpec })
-                  : configureDesktopLaunchEntries({ cdpEnabled, proxySpec });
+                  ? await onConfigureLauncher({ cdpMode: 'preserve', proxySpec })
+                  : configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
               } catch (syncErr) {
                 launcherSyncOut = { ok: false, error: syncErr?.message || String(syncErr) };
               }

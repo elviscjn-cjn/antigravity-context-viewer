@@ -120,6 +120,43 @@ function resolveEffectiveProxyLaunchSpec(options = {}) {
   };
 }
 
+function resolveCdpMode(options = {}) {
+  const mode = String(options?.cdpMode || '').trim().toLowerCase();
+  if (mode === 'enable' || mode === 'disable' || mode === 'preserve') return mode;
+  if (options?.preserveCdp === true || options?.cdpEnabled === 'preserve') return 'preserve';
+  return options?.cdpEnabled === false ? 'disable' : 'enable';
+}
+
+function extractRemoteDebugToken(rawArgs) {
+  const m = String(rawArgs ?? '').match(/(?:^|\s)(--remote-debugging-port(?:=(?:"[^"]*"|'[^']*'|[^\s]+))?)(?=\s|$)/i);
+  return m ? m[1] : '';
+}
+
+function inspectExistingMacLauncher(appPath, stateDir) {
+  const appExists = Boolean(appPath && fs.existsSync(appPath));
+  const configPath = stateDir ? path.join(stateDir, 'launchers', 'mac-launch-config.json') : '';
+  let configObj = null;
+  try {
+    if (configPath && fs.existsSync(configPath)) {
+      configObj = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    }
+  } catch { }
+  let scriptText = '';
+  const scriptPath = appExists ? path.join(appPath, 'Contents', 'MacOS', 'launch') : '';
+  try {
+    if (scriptPath && fs.existsSync(scriptPath)) {
+      scriptText = fs.readFileSync(scriptPath, 'utf8');
+    }
+  } catch { }
+  const hasCdp = scriptText
+    ? /(?:^|[\s'"])--remote-debugging-port(?:=|\s|['"]|$)/i.test(scriptText)
+    : Boolean(appExists && configObj?.cdpEnabled);
+  const hasProxy = scriptText
+    ? /(?:--proxy-server=|export\s+HTTP_PROXY=)/i.test(scriptText)
+    : Boolean(configObj?.proxyEnabled);
+  return { appExists, configPath, configObj, hasCdp, hasProxy };
+}
+
 /**
  * 幂等增删命令行中的 `--remote-debugging-port=0`，保留用户自定义端口与其它参数
  */
@@ -299,7 +336,7 @@ function resolveWindowsRunnerRuntime(exePath, options = {}) {
 function ensureWindowsProxyLauncherFiles(options = {}) {
   const stateDir = options.stateDir || getStateDir();
   const exePath = resolveDesktopExecutable({ ...options, platform: 'win32' });
-  const cdpEnabled = options.cdpEnabled !== false;
+  const cdpMode = resolveCdpMode(options);
   const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
   const launcherDir = path.join(stateDir, 'launchers');
   fs.mkdirSync(launcherDir, { recursive: true });
@@ -309,9 +346,20 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
   const runnerPath = path.join(launcherDir, WINDOWS_PROXY_RUNNER_NAME);
   const vbsPath = path.join(launcherDir, WINDOWS_PROXY_WRAPPER_NAME);
 
+  let prevLaunchConfig = null;
+  try {
+    if (fs.existsSync(configPath)) {
+      prevLaunchConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    }
+  } catch { }
+  const cdpEnabled = cdpMode === 'preserve'
+    ? Boolean(prevLaunchConfig?.cdpEnabled)
+    : (cdpMode === 'enable');
+
   const launchConfig = {
     version: 2,
     execPath: exePath,
+    cdpMode,
     cdpEnabled,
     proxyEnabled: Boolean(proxySpec.enabled),
     proxyUrl: proxySpec.proxyUrl || '',
@@ -355,7 +403,7 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     "const cfg = JSON.parse(readFileSync(join(dir, 'launch-config.json'), 'utf8'));",
     "const recPath = join(dir, 'shortcut-records.json');",
     'let records = {};',
-    'try { if (existsSync(recPath)) records = JSON.parse(readFileSync(recPath, "utf8")) || {}; } catch {}',
+    'try { if (existsSync(recPath)) records = JSON.parse(readFileSync(recPath, "utf8").replace(/^\\uFEFF/, "")) || {}; } catch {}',
     'const rawArgv = process.argv.slice(2);',
     'let shortcutId = "";',
     'const passArgs = [];',
@@ -367,9 +415,18 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     'const targetExe = (rec && rec.targetPath) ? rec.targetPath : cfg.execPath;',
     'const savedArgs = (rec && rec.arguments) ? splitArgString(rec.arguments) : [];',
     'const combinedBase = [...savedArgs, ...passArgs];',
-    'const args = [...savedArgs];',
-    "if (cfg.cdpEnabled && !combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a))) {",
-    "  args.push('--remote-debugging-port=0');",
+    "const cdpMode = (cfg.cdpMode === 'preserve' || cfg.cdpMode === 'enable' || cfg.cdpMode === 'disable') ? cfg.cdpMode : (cfg.cdpEnabled ? 'enable' : 'disable');",
+    'let args = [...savedArgs];',
+    "if (cdpMode === 'disable') {",
+    '  args = args.filter(a => !/^--remote-debugging-port=(?:"0"|\'0\'|0)$/i.test(a));',
+    "} else if (cdpMode === 'enable') {",
+    "  if (!combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a))) args.push('--remote-debugging-port=0');",
+    "} else if (cdpMode === 'preserve') {",
+    '  const hasDebugInBase = combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a));',
+    '  if (!hasDebugInBase) {',
+    "    if (rec && rec.hadManagedCdp === true) args.push('--remote-debugging-port=0');",
+    "    else if ((!rec || typeof rec.hadManagedCdp !== 'boolean') && cfg.cdpEnabled) args.push('--remote-debugging-port=0');",
+    '  }',
     '}',
     'const env = { ...process.env };',
     'delete env.ELECTRON_RUN_AS_NODE;',
@@ -464,7 +521,10 @@ function patchWindowsRunRegistryMap(entries = {}, { cdpEnabled = true } = {}) {
 /**
  * 修补 Linux .desktop 文件中的 Exec= 行（按需切换代理包装器并保留原始命令以便还原）
  */
-function patchLinuxDesktopEntry(content, { cdpEnabled = true, proxySpec = null, wrapperPath = '', originalExec = '', fallbackExec = '/usr/bin/antigravity %U' } = {}) {
+function patchLinuxDesktopEntry(content, options = {}) {
+  const { proxySpec = null, wrapperPath = '', originalExec = '', fallbackExec = '/usr/bin/antigravity %U' } = options;
+  const cdpMode = resolveCdpMode(options);
+  const cdpEnabled = cdpMode === 'enable';
   const lines = String(content || '').split(/\r?\n/);
   let changed = false;
   let matchedTarget = false;
@@ -474,7 +534,7 @@ function patchLinuxDesktopEntry(content, { cdpEnabled = true, proxySpec = null, 
     const eqIdx = line.indexOf('=');
     const prefix = line.slice(0, eqIdx + 1);
     const cmd = line.slice(eqIdx + 1).trim();
-    const isTarget = /antigravity/i.test(cmd) || (wrapperPath && cmd.includes(LINUX_PROXY_WRAPPER_NAME));
+    const isTarget = /antigravity/i.test(cmd) || (wrapperPath && cmd.includes(LINUX_PROXY_WRAPPER_NAME)) || cmd.includes(LINUX_PROXY_WRAPPER_NAME);
     if (!isTarget) return line;
     matchedTarget = true;
 
@@ -482,13 +542,26 @@ function patchLinuxDesktopEntry(content, { cdpEnabled = true, proxySpec = null, 
       if (!cmd.includes(LINUX_PROXY_WRAPPER_NAME) && !capturedOriginalExec) {
         capturedOriginalExec = stripManagedProxyArgs(cmd);
       }
-      const nextLine = `${prefix}"${wrapperPath}" %U`;
+      let nextLine = `${prefix}"${wrapperPath}" %U`;
+      if (cdpMode === 'preserve') {
+        const debugToken = extractRemoteDebugToken(capturedOriginalExec || originalExec || cmd);
+        if (debugToken) {
+          nextLine = `${prefix}"${wrapperPath}" ${debugToken} %U`;
+        }
+      }
       if (nextLine !== line) changed = true;
       return nextLine;
     }
 
     let cleaned = cmd;
     const wasWrapped = cleaned.includes(LINUX_PROXY_WRAPPER_NAME);
+    if (cdpMode === 'preserve') {
+      if (!wasWrapped) return line;
+      cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
+      const nextLine = `${prefix}${cleaned}`;
+      if (nextLine !== line) changed = true;
+      return nextLine;
+    }
     if (wasWrapped) {
       cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
     }
@@ -668,7 +741,12 @@ function removeNativeMacLauncherApp(options = {}) {
 function buildWindowsShortcutPatchPsScript() {
   return `
 $ErrorActionPreference = 'Stop'
-$cdpEnable = ($env:AG_LAUNCHER_CDP_ENABLE -eq '1')
+$cdpMode = [string]$env:AG_LAUNCHER_CDP_MODE
+if ($cdpMode -ne 'enable' -and $cdpMode -ne 'disable' -and $cdpMode -ne 'preserve') {
+  $cdpMode = if ($env:AG_LAUNCHER_CDP_ENABLE -eq '1') { 'enable' } else { 'disable' }
+}
+$cdpEnable = ($cdpMode -eq 'enable')
+$legacyCdpEnable = ($env:AG_LAUNCHER_LEGACY_CDP_ENABLE -eq '1')
 $proxyEnable = ($env:AG_LAUNCHER_PROXY_ENABLE -eq '1')
 $proxyVbs = [string]$env:AG_LAUNCHER_PROXY_VBS
 $recordsPath = [string]$env:AG_LAUNCHER_RECORDS_PATH
@@ -682,13 +760,17 @@ if ($recordsPath -and (Test-Path -LiteralPath $recordsPath)) {
       $obj = $rawJson | ConvertFrom-Json
       if ($obj) {
         foreach ($prop in $obj.PSObject.Properties) {
-          $records[$prop.Name] = @{
+          $entry = @{
             lnkPath = [string]$prop.Value.lnkPath
             targetPath = [string]$prop.Value.targetPath
             arguments = [string]$prop.Value.arguments
             workingDirectory = [string]$prop.Value.workingDirectory
             iconLocation = [string]$prop.Value.iconLocation
           }
+          if ($prop.Value.PSObject.Properties['hadManagedCdp'] -and $null -ne $prop.Value.hadManagedCdp) {
+            $entry['hadManagedCdp'] = [bool]$prop.Value.hadManagedCdp
+          }
+          $records[$prop.Name] = $entry
         }
       }
     }
@@ -772,10 +854,13 @@ foreach ($spec in $scanDirs) {
     try {
       $rawBytes = [System.IO.File]::ReadAllBytes($lnkPath)
       $u16 = [System.Text.Encoding]::Unicode.GetString($rawBytes)
+      $u16Odd = if ($rawBytes.Length -gt 1) { [System.Text.Encoding]::Unicode.GetString($rawBytes, 1, $rawBytes.Length - 1) } else { '' }
       $lat = [System.Text.Encoding]::GetEncoding(28591).GetString($rawBytes)
       $hitsAgy = ($u16.IndexOf('antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                  $u16Odd.IndexOf('antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
                   $lat.IndexOf('antigravity.exe', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
                   $u16.IndexOf('ag-context-meter-launch.vbs', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                  $u16Odd.IndexOf('ag-context-meter-launch.vbs', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
                   $lat.IndexOf('ag-context-meter-launch.vbs', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
       if (-not $hitsAgy) { continue }
       if (-not $ws) { $ws = New-Object -ComObject WScript.Shell }
@@ -791,13 +876,19 @@ foreach ($spec in $scanDirs) {
 
       if ($proxyEnable -and $proxyVbs) {
         if ($isDirect) {
-          $origArgsClean = ([regex]::Replace($curArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          $hasManagedCdp = ($curArgs -match '(?:^|\\s)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)')
+          $origArgsSaved = if ($cdpMode -eq 'preserve') {
+            $curArgs.Trim()
+          } else {
+            ([regex]::Replace($curArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          }
           $records[$scId] = @{
             lnkPath = $lnkPath
             targetPath = $target
-            arguments = $origArgsClean
+            arguments = $origArgsSaved
             workingDirectory = [string]$sc.WorkingDirectory
             iconLocation = if ($sc.IconLocation -and $sc.IconLocation -notmatch 'wscript\\.exe') { [string]$sc.IconLocation } else { "$target,0" }
+            hadManagedCdp = [bool]$hasManagedCdp
           }
           $recordsDirty = $true
         }
@@ -832,10 +923,22 @@ foreach ($spec in $scanDirs) {
         if (-not $restoreExe) { $restoreExe = $targetExeFallback }
         if ($restoreExe) {
           $baseOrigArgs = if ($savedRec -and $savedRec.arguments) { [string]$savedRec.arguments } else { '' }
-          $restoredArgs = if ($cdpEnable) {
+          $restoredArgs = if ($cdpMode -eq 'enable') {
             if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
-          } else {
+          } elseif ($cdpMode -eq 'disable') {
             ([regex]::Replace($baseOrigArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          } else {
+            if ($savedRec -and $savedRec.ContainsKey('hadManagedCdp')) {
+              if ($savedRec['hadManagedCdp'] -and $baseOrigArgs -notmatch '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
+                ($baseOrigArgs + ' --remote-debugging-port=0').Trim()
+              } else {
+                $baseOrigArgs.Trim()
+              }
+            } elseif ($legacyCdpEnable) {
+              if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
+            } else {
+              $baseOrigArgs.Trim()
+            }
           }
           try {
             $sc.TargetPath = $restoreExe
@@ -844,11 +947,16 @@ foreach ($spec in $scanDirs) {
             $sc.IconLocation = if ($savedRec -and $savedRec.iconLocation) { [string]$savedRec.iconLocation } else { "$restoreExe,0" }
             $sc.Save()
             $updated.Add($lnkPath)
-            if ($cdpEnable) { $configured.Add($lnkPath) }
+            if ($restoredArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $configured.Add($lnkPath) }
           } catch {
             $readOnly.Add($lnkPath)
           }
         }
+        continue
+      }
+
+      if ($cdpMode -eq 'preserve') {
+        if ($curArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $configured.Add($lnkPath) }
         continue
       }
 
@@ -884,7 +992,7 @@ foreach ($spec in $scanDirs) {
 
 if ($recordsDirty -and $recordsPath) {
   try {
-    $records | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $recordsPath -Encoding UTF8
+    [System.IO.File]::WriteAllText($recordsPath, ($records | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
   } catch {}
 }
 
@@ -916,7 +1024,8 @@ if (Test-Path $runKey) {
     }
     if ($isRunProxyWrapped) {
       $restoredVal = ''
-      if ($records.ContainsKey($runRecKey) -and $records[$runRecKey].origValue) {
+      $hasSavedRunOrig = ($records.ContainsKey($runRecKey) -and $records[$runRecKey].origValue)
+      if ($hasSavedRunOrig) {
         $restoredVal = [string]$records[$runRecKey].origValue
         $records.Remove($runRecKey) | Out-Null
         $recordsDirty = $true
@@ -927,21 +1036,33 @@ if (Test-Path $runKey) {
         $parsedRestored = Parse-RunCommand $restoredVal
         if ($parsedRestored) {
           $rRest = ([regex]::Replace([string]$parsedRestored.rest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
-          $nextVal = if ($cdpEnable) {
+          $nextVal = if ($cdpMode -eq 'enable') {
             if ($rRest) { "$($parsedRestored.quoted) $rRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
-          } else {
+          } elseif ($cdpMode -eq 'disable') {
             if ($rRest) { "$($parsedRestored.quoted) $rRest" } else { [string]$parsedRestored.quoted }
+          } else {
+            if ($hasSavedRunOrig) {
+              $restoredVal
+            } elseif ($legacyCdpEnable) {
+              if ($rRest) { "$($parsedRestored.quoted) $rRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+            } else {
+              if ($rRest) { "$($parsedRestored.quoted) $rRest" } else { [string]$parsedRestored.quoted }
+            }
           }
           try {
             Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
             $updated.Add($runRecKey)
           } catch {}
-          if ($cdpEnable) { $configured.Add($runRecKey) }
+          if ($nextVal -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $configured.Add($runRecKey) }
         }
       }
       continue
     }
     $rest = [string]$parsedRun.rest
+    if ($cdpMode -eq 'preserve') {
+      if ($rest -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $configured.Add($runRecKey) }
+      continue
+    }
     if ($cdpEnable) {
       if ($rest -notmatch '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
         $nextVal = if ($rest) { "$($parsedRun.quoted) $rest --remote-debugging-port=0" } else { "$($parsedRun.quoted) --remote-debugging-port=0" }
@@ -966,7 +1087,7 @@ if (Test-Path $runKey) {
 
 if ($recordsDirty -and $recordsPath) {
   try {
-    $records | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $recordsPath -Encoding UTF8
+    [System.IO.File]::WriteAllText($recordsPath, ($records | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
   } catch {}
 }
 
@@ -987,7 +1108,8 @@ function configureDesktopLaunchEntries(options = {}) {
   const platform = options.platform || process.platform;
   const homeDir = options.homeDir || os.homedir();
   const stateDir = options.stateDir || getStateDir();
-  const cdpEnabled = options.cdpEnabled !== false;
+  const cdpMode = resolveCdpMode(options);
+  const cdpEnabled = cdpMode === 'enable';
   const proxySpec = options.proxySpec || resolveEffectiveProxyLaunchSpec({ ...options, stateDir });
 
   if (isTestSafetyBlocked(options)) {
@@ -996,6 +1118,7 @@ function configureDesktopLaunchEntries(options = {}) {
       skipped: true,
       reason: 'test_mode_isolated',
       platform,
+      cdpMode,
       cdpEnabled,
       proxyEnabled: proxySpec.enabled,
       updated: [],
@@ -1007,36 +1130,45 @@ function configureDesktopLaunchEntries(options = {}) {
   if (platform === 'win32') {
     const execPath = resolveDesktopExecutable({ ...options, platform: 'win32' });
     let vbsPath = '';
+    const existingLaunchCfgPath = path.join(stateDir, 'launchers', 'launch-config.json');
+    let legacyCdpEnabled = false;
+    try {
+      if (fs.existsSync(existingLaunchCfgPath)) {
+        const prevCfg = JSON.parse(fs.readFileSync(existingLaunchCfgPath, 'utf8'));
+        legacyCdpEnabled = Boolean(prevCfg?.cdpEnabled);
+      }
+    } catch { }
     let recordsPath = path.join(stateDir, 'launchers', WINDOWS_SHORTCUT_RECORDS_NAME);
     if (proxySpec.enabled) {
       const files = ensureWindowsProxyLauncherFiles({
         ...options,
         stateDir,
         execPath,
+        cdpMode,
         cdpEnabled,
         proxySpec
       });
       vbsPath = files.vbsPath;
       recordsPath = files.recordsPath;
-    } else {
-      const existingLaunchCfgPath = path.join(stateDir, 'launchers', 'launch-config.json');
-      if (fs.existsSync(existingLaunchCfgPath)) {
-        try {
-          ensureWindowsProxyLauncherFiles({
-            ...options,
-            stateDir,
-            execPath,
-            cdpEnabled,
-            proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
-          });
-        } catch { }
-      }
+    } else if (fs.existsSync(existingLaunchCfgPath)) {
+      try {
+        ensureWindowsProxyLauncherFiles({
+          ...options,
+          stateDir,
+          execPath,
+          cdpMode,
+          cdpEnabled,
+          proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+        });
+      } catch { }
     }
 
     const psScript = buildWindowsShortcutPatchPsScript();
     const psEnv = {
       ...process.env,
+      AG_LAUNCHER_CDP_MODE: cdpMode,
       AG_LAUNCHER_CDP_ENABLE: cdpEnabled ? '1' : '0',
+      AG_LAUNCHER_LEGACY_CDP_ENABLE: legacyCdpEnabled ? '1' : '0',
       AG_LAUNCHER_PROXY_ENABLE: proxySpec.enabled ? '1' : '0',
       AG_LAUNCHER_PROXY_VBS: vbsPath,
       AG_LAUNCHER_RECORDS_PATH: recordsPath,
@@ -1058,6 +1190,7 @@ function configureDesktopLaunchEntries(options = {}) {
         return {
           ok: false,
           platform,
+          cdpMode,
           cdpEnabled,
           proxyEnabled: proxySpec.enabled,
           error: String(res.stderr || res.error?.message || `PowerShell exit ${res.status}`).trim(),
@@ -1074,7 +1207,8 @@ function configureDesktopLaunchEntries(options = {}) {
       return {
         ok: true,
         platform,
-        cdpEnabled,
+        cdpMode,
+        cdpEnabled: cdpMode === 'preserve' ? legacyCdpEnabled : cdpEnabled,
         proxyEnabled: proxySpec.enabled,
         proxyUrl: proxySpec.redactedProxyUrl || null,
         wrapperPath: vbsPath || null,
@@ -1089,6 +1223,7 @@ function configureDesktopLaunchEntries(options = {}) {
       return {
         ok: false,
         platform,
+        cdpMode,
         cdpEnabled,
         proxyEnabled: proxySpec.enabled,
         error: `shortcut_parse_failed: ${parseErr.message}`,
@@ -1101,6 +1236,146 @@ function configureDesktopLaunchEntries(options = {}) {
 
   if (platform === 'darwin') {
     const appPath = resolveNativeMacLauncherAppPath({ homeDir, macLauncherDir: options.macLauncherDir });
+    if (cdpMode === 'preserve') {
+      const existing = inspectExistingMacLauncher(appPath, stateDir);
+      if (!proxySpec.enabled) {
+        if (!existing.appExists) {
+          if (existing.configPath && existing.configObj && existing.configObj.proxyEnabled) {
+            try {
+              fs.writeFileSync(existing.configPath, JSON.stringify({
+                ...existing.configObj,
+                proxyEnabled: false,
+                proxyUrl: '',
+                chromiumBypass: '',
+                envNoProxy: '',
+                updatedAt: new Date().toISOString()
+              }, null, 2), 'utf8');
+            } catch { }
+          }
+          return {
+            ok: true,
+            platform,
+            cdpMode,
+            cdpEnabled: false,
+            proxyEnabled: false,
+            appPath,
+            updated: [],
+            configured: [],
+            readOnly: []
+          };
+        }
+        if (existing.hasCdp) {
+          if (!existing.hasProxy) {
+            return {
+              ok: true,
+              platform,
+              cdpMode,
+              cdpEnabled: true,
+              proxyEnabled: false,
+              appPath,
+              updated: [],
+              configured: [appPath],
+              readOnly: []
+            };
+          }
+          try {
+            const res = installNativeMacLauncherApp({
+              ...options,
+              homeDir,
+              stateDir,
+              cdpEnabled: true,
+              proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+            });
+            return {
+              ok: Boolean(res?.ok),
+              platform,
+              cdpMode,
+              cdpEnabled: true,
+              proxyEnabled: false,
+              appPath: res?.appPath || appPath,
+              updated: res?.ok ? [res.appPath || appPath] : [],
+              configured: res?.ok ? [res.appPath || appPath] : [],
+              readOnly: []
+            };
+          } catch (err) {
+            return {
+              ok: false,
+              platform,
+              cdpMode,
+              cdpEnabled: true,
+              proxyEnabled: false,
+              error: err.message,
+              updated: [],
+              configured: [],
+              readOnly: []
+            };
+          }
+        }
+        const rem = removeNativeMacLauncherApp({
+          homeDir,
+          macLauncherDir: options.macLauncherDir,
+          allowInTest: options.allowInTest === true
+        });
+        if (existing.configPath && existing.configObj) {
+          try {
+            fs.writeFileSync(existing.configPath, JSON.stringify({
+              ...existing.configObj,
+              cdpEnabled: false,
+              proxyEnabled: false,
+              proxyUrl: '',
+              chromiumBypass: '',
+              envNoProxy: '',
+              updatedAt: new Date().toISOString()
+            }, null, 2), 'utf8');
+          } catch { }
+        }
+        return {
+          ok: true,
+          platform,
+          cdpMode,
+          cdpEnabled: false,
+          proxyEnabled: false,
+          appPath: rem.appPath,
+          updated: rem.removed ? [rem.appPath] : [],
+          configured: [],
+          readOnly: []
+        };
+      }
+      const effectiveCdp = existing.appExists ? existing.hasCdp : false;
+      try {
+        const res = installNativeMacLauncherApp({
+          ...options,
+          homeDir,
+          stateDir,
+          cdpEnabled: effectiveCdp,
+          proxySpec
+        });
+        return {
+          ok: Boolean(res?.ok),
+          platform,
+          cdpMode,
+          cdpEnabled: effectiveCdp,
+          proxyEnabled: proxySpec.enabled,
+          proxyUrl: proxySpec.redactedProxyUrl || null,
+          appPath: res?.appPath || appPath,
+          updated: res?.ok ? [res.appPath || appPath] : [],
+          configured: res?.ok ? [res.appPath || appPath] : [],
+          readOnly: []
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          platform,
+          cdpMode,
+          cdpEnabled: effectiveCdp,
+          proxyEnabled: proxySpec.enabled,
+          error: err.message,
+          updated: [],
+          configured: [],
+          readOnly: []
+        };
+      }
+    }
     if (!cdpEnabled && !proxySpec.enabled) {
       const rem = removeNativeMacLauncherApp({
         homeDir,
@@ -1110,6 +1385,7 @@ function configureDesktopLaunchEntries(options = {}) {
       return {
         ok: true,
         platform,
+        cdpMode,
         cdpEnabled: false,
         proxyEnabled: false,
         appPath: rem.appPath,
@@ -1129,6 +1405,7 @@ function configureDesktopLaunchEntries(options = {}) {
       return {
         ok: Boolean(res?.ok),
         platform,
+        cdpMode,
         cdpEnabled,
         proxyEnabled: proxySpec.enabled,
         proxyUrl: proxySpec.redactedProxyUrl || null,
@@ -1141,6 +1418,7 @@ function configureDesktopLaunchEntries(options = {}) {
       return {
         ok: false,
         platform,
+        cdpMode,
         cdpEnabled,
         proxyEnabled: proxySpec.enabled,
         error: err.message,
@@ -1184,7 +1462,7 @@ function configureDesktopLaunchEntries(options = {}) {
       proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
       'export NODE_USE_ENV_PROXY=1',
       'export AG_METER_NO_TUN_LAUNCH=1',
-      `exec ${shQuote(exePath)} ${cdpEnabled ? '--remote-debugging-port=0 ' : ''}--proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
+      `exec ${shQuote(exePath)} ${cdpMode === 'enable' ? '--remote-debugging-port=0 ' : ''}--proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
     ].filter(Boolean).join('\n') + '\n';
     fs.writeFileSync(wrapperPath, scriptLines, { mode: 0o755 });
   }
@@ -1203,6 +1481,7 @@ function configureDesktopLaunchEntries(options = {}) {
         if (!/antigravity/i.test(raw) && !raw.includes(LINUX_PROXY_WRAPPER_NAME)) continue;
         const savedOrig = typeof linuxRecords[full] === 'string' ? linuxRecords[full] : '';
         const patched = patchLinuxDesktopEntry(raw, {
+          cdpMode,
           cdpEnabled,
           proxySpec,
           wrapperPath,
@@ -1220,7 +1499,9 @@ function configureDesktopLaunchEntries(options = {}) {
           fs.writeFileSync(full, patched.content, 'utf8');
           updated.push(full);
         }
-        if (patched.matchedTarget && (cdpEnabled || proxySpec.enabled)) configured.push(full);
+        if (patched.matchedTarget && (cdpEnabled || proxySpec.enabled || (cdpMode === 'preserve' && REMOTE_DEBUG_ANY_RE.test(patched.content)))) {
+          configured.push(full);
+        }
       }
     } catch { }
   }
@@ -1234,6 +1515,7 @@ function configureDesktopLaunchEntries(options = {}) {
   return {
     ok: true,
     platform,
+    cdpMode,
     cdpEnabled,
     proxyEnabled: proxySpec.enabled,
     proxyUrl: proxySpec.redactedProxyUrl || null,
@@ -1478,6 +1760,8 @@ module.exports = {
   resolveDesktopExecutable,
   resolveWindowsRunnerRuntime,
   ensureWindowsProxyLauncherFiles,
+  buildWindowsShortcutPatchPsScript,
+  resolveCdpMode,
   patchWindowsCommandString,
   patchWindowsRunRegistryMap,
   patchLinuxDesktopEntry,
