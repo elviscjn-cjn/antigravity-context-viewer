@@ -470,31 +470,33 @@
       menu.style.top = `${pos.top}px`;
     }
 
-    function buildNativeCompatMenuItems() {
-      const copy = getMenuCopy(getLangNow());
-      return [
-        { type: 'separator' },
-        { id: '__ag_cm_open_status_picker__', label: copy.setStatus, type: 'normal' },
-        { id: '__ag_cm_export__', label: copy.exportSession, type: 'normal' }
-      ];
-    }
-
-    function showStandaloneStatusMenu({ x, y, sessionId }) {
+    function buildNativeCompatMenuItems(sessionId) {
       const lang = getLangNow();
       const copy = getMenuCopy(lang);
-      const theme = getThemeNow();
-      const sr = createHostShadow();
-      const submenu = buildStatusSubmenu({
-        sessionId,
-        lang,
-        theme,
-        copy,
-        anchorRect: { left: x || 0, right: x || 0, top: y || 0 }
-      });
-      const pos = clampPosition(x || 0, y || 0, 196, 340, win);
-      submenu.style.left = `${pos.left}px`;
-      submenu.style.top = `${pos.top}px`;
-      sr.appendChild(submenu);
+      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
+        ? AGStatusPill.STATUS_ORDER
+        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
+      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
+      const statusSubmenu = statusOrder.map((stKey) => ({
+        id: `__ag_cm_status__:${stKey}`,
+        label: (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
+          ? AGStatusPill.getStatusLabel(stKey, lang)
+          : stKey,
+        type: 'radio',
+        checked: currentStatus === stKey
+      }));
+      statusSubmenu.push({ type: 'separator' });
+      statusSubmenu.push({ id: '__ag_cm_status_clear__', label: copy.clearStatus, type: 'normal' });
+      return [
+        { type: 'separator' },
+        {
+          id: '__ag_cm_status_menu__',
+          label: copy.setStatus,
+          type: 'submenu',
+          submenu: statusSubmenu
+        },
+        { id: '__ag_cm_export__', label: copy.exportSession, type: 'normal' }
+      ];
     }
 
     function handleNativeCompatMenuAction(payload) {
@@ -502,13 +504,7 @@
       const actionId = String(payload.actionId || '');
       const sessionId = String(payload.sessionId || '');
       const sessionTitle = String(payload.sessionTitle || '');
-      if (actionId === '__ag_cm_open_status_picker__') {
-        showStandaloneStatusMenu({
-          x: Number.isFinite(Number(payload.x)) ? Number(payload.x) : 0,
-          y: Number.isFinite(Number(payload.y)) ? Number(payload.y) : 0,
-          sessionId
-        });
-      } else if (actionId === '__ag_cm_export__') {
+      if (actionId === '__ag_cm_export__') {
         if (typeof options.onExportSession === 'function') {
           options.onExportSession({ sessionId, sessionTitle });
         }
@@ -535,7 +531,7 @@
           sessionTitle: rowHit.sessionTitle,
           x: x || 0,
           y: y || 0,
-          items: buildNativeCompatMenuItems()
+          items: buildNativeCompatMenuItems(rowHit.sessionId)
         });
       } catch { }
     }
@@ -634,18 +630,35 @@
       menu.setAttribute('data-testid', 'ag-sidebar-session-context-menu');
 
       let submenu = null;
-      const openSubmenu = () => {
-        if (submenu) return;
-        const mRect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { right: pos.left + 200, left: pos.left, top: pos.top };
-        submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
-        sr.appendChild(submenu);
+      let submenuCloseTimer = null;
+      const cancelSubmenuClose = () => {
+        if (submenuCloseTimer) {
+          clearTimeout(submenuCloseTimer);
+          submenuCloseTimer = null;
+        }
       };
-
       const closeSubmenu = () => {
+        cancelSubmenuClose();
         if (submenu) {
           try { submenu.remove(); } catch { }
           submenu = null;
         }
+      };
+      const scheduleSubmenuClose = () => {
+        cancelSubmenuClose();
+        submenuCloseTimer = setTimeout(() => {
+          submenuCloseTimer = null;
+          closeSubmenu();
+        }, 140);
+      };
+      const openSubmenu = () => {
+        cancelSubmenuClose();
+        if (submenu) return;
+        const mRect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { right: pos.left + 200, left: pos.left, top: pos.top };
+        submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
+        submenu.addEventListener('mouseenter', cancelSubmenuClose);
+        submenu.addEventListener('mouseleave', scheduleSubmenuClose);
+        sr.appendChild(submenu);
       };
 
       const statusTrigger = doc.createElement('button');
@@ -657,10 +670,10 @@
       statusTrigger.innerHTML = `<span class="ag-cm-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-item-label"></span><span class="ag-cm-item-arrow">›</span>`;
       statusTrigger.querySelector('.ag-cm-item-label').textContent = copy.setStatus;
       statusTrigger.addEventListener('mouseenter', openSubmenu);
+      statusTrigger.addEventListener('mouseleave', scheduleSubmenuClose);
       statusTrigger.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
-        if (submenu) closeSubmenu();
-        else openSubmenu();
+        openSubmenu();
       });
 
       const exportBtn = doc.createElement('button');
