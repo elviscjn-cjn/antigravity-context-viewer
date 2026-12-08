@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Kết quả công cụ",
   "convDetails.catInjection": "Tiêm nội dung & quy tắc",
   "convDetails.catOther": "Khác",
-  "convDetails.catUnaccounted": "Chưa quy nguồn"
+  "convDetails.catUnaccounted": "Chưa quy nguồn",
+  "convDetails.catSkills": "Kỹ năng",
+  "convDetails.remoteControl": "Điều khiển từ xa",
+  "convDetails.remoteCloud": "Đám mây"
 }

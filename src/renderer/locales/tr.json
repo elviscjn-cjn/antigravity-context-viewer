@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Araç sonuçları",
   "convDetails.catInjection": "Enjeksiyonlar ve kurallar",
   "convDetails.catOther": "Diğer",
-  "convDetails.catUnaccounted": "Atfedilmemiş"
+  "convDetails.catUnaccounted": "Atfedilmemiş",
+  "convDetails.catSkills": "Beceriler",
+  "convDetails.remoteControl": "Uzaktan Kontrol",
+  "convDetails.remoteCloud": "Bulut"
 }

@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "نتائج الأدوات",
   "convDetails.catInjection": "الحقن والقواعد",
   "convDetails.catOther": "أخرى",
-  "convDetails.catUnaccounted": "غير منسوب"
+  "convDetails.catUnaccounted": "غير منسوب",
+  "convDetails.catSkills": "المهارات",
+  "convDetails.remoteControl": "التحكم عن بُعد",
+  "convDetails.remoteCloud": "سحابي"
 }

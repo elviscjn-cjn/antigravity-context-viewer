@@ -98,6 +98,8 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
   'convDetails.moreActions': 'More actions',
   'convDetails.envHeading': 'Environment',
   'convDetails.noFolder': 'Not working in a folder',
+  'convDetails.remoteCloud': 'Cloud',
+  'convDetails.remoteControl': 'Remote Control',
   'convDetails.contextHeading': 'Context',
   'convDetails.usedPrefix': 'Used ',
   'convDetails.autoCompactThreshold': 'Auto-compaction threshold',
@@ -126,6 +128,7 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
   'convDetails.catTools': 'System tools',
   'convDetails.catSystem': 'System prompt',
   'convDetails.catMemory': 'Memory files',
+  'convDetails.catSkills': 'Skills',
   'convDetails.catMcpInstructions': 'MCP server instructions',
   'convDetails.catRules': 'Project rules',
   'convDetails.catPlugins': 'Plugins',
@@ -404,7 +407,7 @@ function createConversationDetails(deps) {
       tools: tr('convDetails.catTools'),
       system: tr('convDetails.catSystem'),
       memory: tr('convDetails.catMemory'),
-      skills: 'Skills',
+      skills: tr('convDetails.catSkills'),
       mcpInstructions: tr('convDetails.catMcpInstructions'),
       rules: tr('convDetails.catRules'),
       plugins: tr('convDetails.catPlugins'),
@@ -573,7 +576,7 @@ function createConversationDetails(deps) {
     const project = /^(?:no project|outside of projects?|\u65e0\u9879\u76ee|\u7121\u5c08\u6848|\u672a\u9009\u62e9\u9879\u76ee)$/i.test(rawProject) ? '' : rawProject;
     const where = el('p', 'ag-ws-place ag-ws-env-row');
     const setPlace = p => {
-      const label = remote ? 'cloud' : p || folderLabel();
+      const label = remote ? tr('convDetails.remoteCloud') : p || folderLabel();
       where.replaceChildren(environmentIcon(remote ? 'cloud' : p ? 'folder' : 'computer'), el('span', '', label));
       where.title = label;
     };
@@ -588,7 +591,7 @@ function createConversationDetails(deps) {
     document.dispatchEvent(new CustomEvent('ag-conversation-environment', {
       detail: { container: environment, conversation: sid, remote, close: closeDrawer }
     }));
-    addAction('remote', 'Remote Control', openRemoteControl);
+    addAction('remote', tr('convDetails.remoteControl'), openRemoteControl);
     const ctx = el('div', 'ag-ws-section ag-ws-context');
     title.classList.add('ag-ws-drawer-head');
     menu.before(title);

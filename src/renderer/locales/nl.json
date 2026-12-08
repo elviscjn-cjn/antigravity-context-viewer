@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Toolresultaten",
   "convDetails.catInjection": "Injecties en regels",
   "convDetails.catOther": "Overig",
-  "convDetails.catUnaccounted": "Niet toegewezen"
+  "convDetails.catUnaccounted": "Niet toegewezen",
+  "convDetails.catSkills": "Vaardigheden",
+  "convDetails.remoteControl": "Afstandsbediening",
+  "convDetails.remoteCloud": "Cloud"
 }

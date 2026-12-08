@@ -288,7 +288,7 @@ test('conversation details dock alongside plugins, load plugins on demand, prese
 
     remote = true;
     await openDetailsA();
-    assert(q('.ag-ws-place').textContent === 'cloud', 'remote environment');
+    assert(q('.ag-ws-place').textContent === 'Cloud', 'remote environment');
     clickTrigger(q('#moreA'));
 
     // 7. Drawer error gracefully falls back to native more-actions menu.
@@ -444,4 +444,35 @@ test('overview panel and conversation details share one context snapshot, match 
   assert.equal(postCompactOverview.breakdownSourceKind, 'estimated', 'stale pre-compact db groups must be skipped');
   const postDrawerRows = sandbox.__chatContextRows(postCompactDrawer);
   assert.equal(postDrawerRows.find(r => r.key === 'messages')?.value, 40000);
+});
+
+test('conversation details and project memory have no hardcoded English labels (Skills, Remote Control, cloud) across all 20 locales', () => {
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/i18n.js'), 'utf8');
+  const pmSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/project-memory.js'), 'utf8');
+  assert.ok(!/skills:\s*['"]Skills['"]/.test(ui), 'skills label must use convDetails.catSkills i18n key');
+  assert.ok(!/addAction\(\s*['"]remote['"]\s*,\s*['"]Remote Control['"]/.test(ui), 'Remote Control button must use convDetails.remoteControl i18n key');
+  assert.ok(!/label\s*=\s*remote\s*\?\s*['"]cloud['"]/.test(ui) && ui.includes("tr('convDetails.remoteCloud')"), 'remote place label must use convDetails.remoteCloud i18n key');
+
+  const requiredNewKeys = ['convDetails.catSkills', 'convDetails.remoteControl', 'convDetails.remoteCloud'];
+  for (const key of requiredNewKeys) {
+    assert.ok(i18nSrc.includes(`'${key}'`), `i18n.js missing ${key}`);
+  }
+  assert.ok(i18nSrc.includes("'convDetails.remoteControl'") && /'convDetails\.remoteControl'[\s\S]{0,160}'zh-TW':\s*'遠端控制'/.test(i18nSrc), 'zh-TW remoteControl must be Traditional Chinese 遠端控制');
+
+  const pmKeys = [...pmSrc.matchAll(/'(projMem\.[^']+)'\s*:/g)].map(m => m[1]);
+  assert.ok(pmKeys.length >= 25, 'expected projMem keys in project-memory.js');
+  const localesDir = path.join(__dirname, 'src/renderer/locales');
+  const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'));
+  assert.equal(localeFiles.length, 17);
+  for (const file of localeFiles) {
+    const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'));
+    for (const key of [...requiredNewKeys, ...pmKeys]) {
+      assert.equal(typeof data[key], 'string', `${file} missing ${key}`);
+      assert.ok(data[key].trim().length > 0, `${file} empty ${key}`);
+    }
+  }
+  const arData = JSON.parse(fs.readFileSync(path.join(localesDir, 'ar.json'), 'utf8'));
+  assert.notEqual(arData['convDetails.remoteControl'], 'Remote Control');
+  assert.notEqual(arData['convDetails.catSkills'], 'Skills');
+  assert.notEqual(arData['convDetails.remoteCloud'].toLowerCase(), 'cloud');
 });

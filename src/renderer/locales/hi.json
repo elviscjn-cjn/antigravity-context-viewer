@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "टूल परिणाम",
   "convDetails.catInjection": "इंजेक्शन और नियम",
   "convDetails.catOther": "अन्य",
-  "convDetails.catUnaccounted": "अनिर्दिष्ट"
+  "convDetails.catUnaccounted": "अनिर्दिष्ट",
+  "convDetails.catSkills": "कौशल",
+  "convDetails.remoteControl": "रिमोट कंट्रोल",
+  "convDetails.remoteCloud": "क्लाउड"
 }

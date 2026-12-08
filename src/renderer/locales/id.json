@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Hasil alat",
   "convDetails.catInjection": "Injeksi & aturan",
   "convDetails.catOther": "Lainnya",
-  "convDetails.catUnaccounted": "Tidak beratribusi"
+  "convDetails.catUnaccounted": "Tidak beratribusi",
+  "convDetails.catSkills": "Keahlian",
+  "convDetails.remoteControl": "Kontrol jarak jauh",
+  "convDetails.remoteCloud": "Cloud"
 }

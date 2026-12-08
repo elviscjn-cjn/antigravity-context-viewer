@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Результати інструментів",
   "convDetails.catInjection": "Інʼєкції та правила",
   "convDetails.catOther": "Інше",
-  "convDetails.catUnaccounted": "Нерозподілено"
+  "convDetails.catUnaccounted": "Нерозподілено",
+  "convDetails.catSkills": "Навички",
+  "convDetails.remoteControl": "Віддалене керування",
+  "convDetails.remoteCloud": "Хмара"
 }

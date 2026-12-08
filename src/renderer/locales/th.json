@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "ผลลัพธ์ของเครื่องมือ",
   "convDetails.catInjection": "การแทรกและกฎ",
   "convDetails.catOther": "อื่นๆ",
-  "convDetails.catUnaccounted": "ไม่ได้ระบุที่มา"
+  "convDetails.catUnaccounted": "ไม่ได้ระบุที่มา",
+  "convDetails.catSkills": "ทักษะ",
+  "convDetails.remoteControl": "การควบคุมระยะไกล",
+  "convDetails.remoteCloud": "คลาวด์"
 }

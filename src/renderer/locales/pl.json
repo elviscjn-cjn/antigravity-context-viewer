@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Wyniki narzędzi",
   "convDetails.catInjection": "Wstrzyknięcia i reguły",
   "convDetails.catOther": "Inne",
-  "convDetails.catUnaccounted": "Nieprzypisane"
+  "convDetails.catUnaccounted": "Nieprzypisane",
+  "convDetails.catSkills": "Umiejętności",
+  "convDetails.remoteControl": "Zdalne sterowanie",
+  "convDetails.remoteCloud": "Chmura"
 }

@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "ツール実行結果",
   "convDetails.catInjection": "注入・ルール",
   "convDetails.catOther": "その他",
-  "convDetails.catUnaccounted": "未帰属"
+  "convDetails.catUnaccounted": "未帰属",
+  "convDetails.catSkills": "スキル",
+  "convDetails.remoteControl": "リモート制御",
+  "convDetails.remoteCloud": "クラウド"
 }

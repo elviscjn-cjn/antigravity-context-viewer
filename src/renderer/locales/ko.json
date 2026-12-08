@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "도구 결과",
   "convDetails.catInjection": "주입 및 규칙",
   "convDetails.catOther": "기타",
-  "convDetails.catUnaccounted": "미분류"
+  "convDetails.catUnaccounted": "미분류",
+  "convDetails.catSkills": "스킬",
+  "convDetails.remoteControl": "원격 제어",
+  "convDetails.remoteCloud": "클라우드"
 }

@@ -5410,5 +5410,8 @@
   "convDetails.catToolResults": "Результаты инструментов",
   "convDetails.catInjection": "Инъекции и правила",
   "convDetails.catOther": "Прочее",
-  "convDetails.catUnaccounted": "Нераспределено"
+  "convDetails.catUnaccounted": "Нераспределено",
+  "convDetails.catSkills": "Навыки",
+  "convDetails.remoteControl": "Удалённое управление",
+  "convDetails.remoteCloud": "Облако"
 }
