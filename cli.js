@@ -390,6 +390,11 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   }
   const matched = procs.filter(p => {
     if (!p) return false;
+    const cmd = String(p.commandLine || '');
+    // 排除 agy-node.cmd / sidecar_sdk 以 ELECTRON_RUN_AS_NODE 方式运行的独立 Node 侧车进程（不占用 app.asar）
+    if (/(?:^|\s)--import=|sidecar_sdk|ELECTRON_RUN_AS_NODE/i.test(cmd)) {
+      return false;
+    }
     if (expectedNorm) {
       if (!p.executablePath) return false;
       return normalizeTargetPathForCompare(p.executablePath) === expectedNorm;
@@ -406,7 +411,7 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
     const pid = Number(p.pid);
     if (Number.isInteger(pid) && pid > 0) pids.push(pid);
     const cmd = String(p.commandLine || '');
-    const isChildHelper = /--type=|--import=|ELECTRON_RUN_AS_NODE/i.test(cmd);
+    const isChildHelper = /--type=/i.test(cmd);
     if (!isChildHelper) {
       if (Number.isInteger(pid) && pid > 0) mainPids.push(pid);
       if (/(?:^|\s)--updated(?:\s|$)/i.test(cmd)) {
@@ -435,8 +440,10 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
 }
 
 /**
- * 仅用正常关闭主窗口 (CloseMainWindow) 的方式优雅关闭由官方更新器刚拉起的 Windows 宿主进程，绝不强杀进程。
- * 若窗口在超时时间内未退出（例如弹出确认框），直接返回失败由上层改发系统通知。
+ * 仅用正常优雅退出信号关闭由官方更新器刚拉起的 Windows 宿主进程，绝不强杀进程。
+ * 优先发送标准 WM_QUERYENDSESSION (0x0011) + WM_ENDSESSION (0x0016) 协商优雅退出，
+ * 让开启了 runInBackground 托盘常驻的 Electron 宿主走完整 before-quit 退出而非隐藏进托盘；
+ * 若宿主拒绝退出（例如弹确认框）或超时未退出，立即放弃并由上层改发系统通知。
  */
 async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   const timeoutMs = Math.max(150, Number(options.timeoutMs || 6000));
@@ -447,7 +454,6 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   if (!snap || !snap.running) return { ok: true, alreadyStopped: true, graceful: true };
   const pidsToClose = snap.mainPids.length ? snap.mainPids : snap.pids;
 
-  // 只发送正常关闭主窗口信号 (CloseMainWindow)，绝不调用 taskkill /F 强杀
   if (typeof options._closePids === 'function') {
     await options._closePids(pidsToClose, 'graceful');
   } else {
@@ -457,9 +463,37 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
       const psExe = fs.existsSync(sysPs) ? sysPs : 'powershell.exe';
       const pidList = pidsToClose.filter(n => Number.isInteger(n) && n > 0).join(',');
       if (pidList) {
-        execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-Command',
-          `foreach ($id in @(${pidList})) { try { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p) { $null = $p.CloseMainWindow() } } catch {} }`
-        ], { timeout: 3000, windowsHide: true, stdio: 'ignore' });
+        const psScript = [
+          'Add-Type -TypeDefinition @"',
+          'using System; using System.Runtime.InteropServices;',
+          'public class AgGracefulQuit {',
+          '  [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);',
+          '  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);',
+          '}',
+          '"@',
+          `foreach ($id in @(${pidList})) {`,
+          '  try {',
+          '    $p = Get-Process -Id $id -ErrorAction SilentlyContinue',
+          '    if (-not $p) { continue }',
+          '    for ($w = 0; $w -lt 10 -and $p.MainWindowHandle -eq [IntPtr]::Zero; $w++) { Start-Sleep -Milliseconds 150; $p.Refresh() }',
+          '    if ($p.MainWindowHandle -ne [IntPtr]::Zero) {',
+          '      $res = [IntPtr]::Zero',
+          '      $ok = [AgGracefulQuit]::SendMessageTimeout($p.MainWindowHandle, 0x0011, [IntPtr]::Zero, [IntPtr]::Zero, 2, 2000, [ref]$res)',
+          '      if ($ok -ne [IntPtr]::Zero -and $res -ne [IntPtr]::Zero) {',
+          '        $null = [AgGracefulQuit]::PostMessage($p.MainWindowHandle, 0x0016, [IntPtr]1, [IntPtr]::Zero)',
+          '      }',
+          '    } else {',
+          '      $null = $p.CloseMainWindow()',
+          '    }',
+          '  } catch {}',
+          '}'
+        ].join('\n');
+        const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+        execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+          timeout: 5000,
+          windowsHide: true,
+          stdio: 'ignore'
+        });
       }
     } catch {}
   }

@@ -722,5 +722,59 @@ test('修复4-标准版客户端启动自检: 偏好开启且守护未跑或VBS�
   assert.equal(vbsAfter.nodeExists, true);
 });
 
+test('修复2真机回归-排除 sidecar_sdk --import= 侧车误判运行中，且优雅退出使用 WM_QUERYENDSESSION+WM_ENDSESSION 不强杀', () => {
+  const cli = require('./cli');
+  const target = {
+    platform: 'win32',
+    asarPath: 'D:\\AntigravityContextMeter\\antigravity-test\\resources\\app.asar',
+    execPath: 'D:\\AntigravityContextMeter\\antigravity-test\\Antigravity.exe'
+  };
+
+  // 仅剩 agy-node.cmd 拉起的 sidecar_sdk main.mjs 进程时，不锁 app.asar，不得误判宿主仍在运行
+  const sidecarOnlySnap = cli.inspectWindowsTargetHostProcesses(target.asarPath, {
+    _hostTarget: target,
+    _listWindowsProcesses: () => [{
+      pid: 34084,
+      executablePath: target.execPath,
+      commandLine: `"${target.execPath}" --import=file:///C:/Users/demo/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js main.mjs`,
+      creationDateMs: Date.now() - 5000
+    }]
+  });
+  assert.equal(sidecarOnlySnap.ok, true);
+  assert.equal(sidecarOnlySnap.running, false, 'sidecar --import= main.mjs 不锁 app.asar，不得误判宿主仍在运行');
+  assert.deepEqual(sidecarOnlySnap.pids, []);
+
+  // 主进程与侧车同时存在时，仅包含主进程，不含侧车
+  const mixedSnap = cli.inspectWindowsTargetHostProcesses(target.asarPath, {
+    _hostTarget: target,
+    _listWindowsProcesses: () => [
+      {
+        pid: 15984,
+        executablePath: target.execPath,
+        commandLine: `"${target.execPath}" --updated`,
+        creationDateMs: Date.now() - 3000
+      },
+      {
+        pid: 34084,
+        executablePath: target.execPath,
+        commandLine: `"${target.execPath}" --import=file:///C:/Users/demo/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js main.mjs`,
+        creationDateMs: Date.now() - 2000
+      }
+    ]
+  });
+  assert.equal(mixedSnap.running, true);
+  assert.deepEqual(mixedSnap.mainPids, [15984]);
+  assert.deepEqual(mixedSnap.pids, [15984]);
+
+  // 源码断言：优雅关闭实现使用 WM_QUERYENDSESSION (0x0011) + WM_ENDSESSION (0x0016)，且不含 taskkill /F 强杀
+  const cliSrc = fs.readFileSync(path.join(__dirname, 'cli.js'), 'utf8');
+  const fnMatch = cliSrc.match(/async function closeWindowsTargetHostGracefully[\s\S]*?\n\}/);
+  assert.ok(fnMatch, '必须存在 closeWindowsTargetHostGracefully');
+  assert.match(fnMatch[0], /0x0011/, '必须通过 WM_QUERYENDSESSION 协商优雅退出以兼容 runInBackground 托盘常驻');
+  assert.match(fnMatch[0], /0x0016/, '必须通过 WM_ENDSESSION 触发 Electron app.quit 优雅退出');
+  assert.ok(!/taskkill\.exe|\/F\b|Stop-Process/i.test(fnMatch[0]), '优雅关闭函数内绝不可包含强杀命令');
+});
+
+
 
 
