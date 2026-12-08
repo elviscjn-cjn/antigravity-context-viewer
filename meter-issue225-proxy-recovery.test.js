@@ -22,6 +22,34 @@ const {
 } = require('./launcher-config');
 const { createLiveRequestHandler } = require('./live-host');
 
+function scopeAndAssertIsolatedWindowsPatchPsScript(psScript, { scanDirReplacement, mockRunKey }) {
+  const scoped = String(psScript || '')
+    .replace(
+      /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
+      scanDirReplacement
+    )
+    .replace(
+      /\$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'/,
+      `$runKey = '${mockRunKey}'`
+    );
+  const forbiddenPatterns = [
+    /CurrentVersion\\+Run/i,
+    /GetFolderPath\('DesktopDirectory'\)/i,
+    /GetFolderPath\('Programs'\)/i,
+    /GetFolderPath\('StartMenu'\)/i,
+    /GetFolderPath\('Startup'\)/i,
+    /GetFolderPath\('CommonDesktopDirectory'\)/i,
+    /GetFolderPath\('CommonPrograms'\)/i,
+    /User Pinned\\+TaskBar/i,
+    /Join-Path \$env:USERPROFILE/i
+  ];
+  for (const re of forbiddenPatterns) {
+    assert.ok(!re.test(scoped), `isolated PowerShell script must not match ${re}`);
+  }
+  assert.ok(scoped.includes(`$runKey = '${mockRunKey}'`), 'isolated PowerShell script must point $runKey to mock key');
+  return scoped;
+}
+
 function startMockHttpProxyServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -532,15 +560,10 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
           proxySpec,
           allowInTest: true,
           _runPowerShell: (psScript, psEnv) => {
-            const scoped = psScript
-              .replace(
-                /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
-                `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`
-              )
-              .replace(
-                /\$runKey = 'HKCU:\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run'/,
-                "$runKey = 'HKCU:\\Software\\AntigravityContextMeter_NonExistent_TestKey'"
-              );
+            const scoped = scopeAndAssertIsolatedWindowsPatchPsScript(psScript, {
+              scanDirReplacement: `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`,
+              mockRunKey: 'HKCU:\\Software\\AntigravityContextMeter_NonExistent_TestKey'
+            });
             const execRes = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
               encoding: 'utf8',
               windowsHide: true,
@@ -716,9 +739,10 @@ test('Windows HKCU Run login entry preserves origValue arguments across proxy en
 
     const runMockedPs = ({ proxyEnable, cdpMode }) => {
       const baseScript = buildWindowsShortcutPatchPsScript();
+      const mockRunKey = 'HKCU:\\Software\\AntigravityContextMeter_Mock_Run';
       const mockPrelude = `
 $script:__mockRegFile = '${regStorePath.replace(/'/g, "''")}'
-$script:__mockRunKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+$script:__mockRunKey = '${mockRunKey}'
 function Test-Path {
   param([string]$Path, [string]$LiteralPath, [string]$PathType)
   if ($Path -eq $script:__mockRunKey -or $LiteralPath -eq $script:__mockRunKey) { return $true }
@@ -751,10 +775,10 @@ function Set-ItemProperty {
   Microsoft.PowerShell.Management\\Set-ItemProperty -Path $Path -Name $Name -Value $Value
 }
 `;
-      const scoped = mockPrelude + '\n' + baseScript.replace(
-        /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
-        '# scanDirs intentionally empty in isolated mock registry test'
-      );
+      const scoped = mockPrelude + '\n' + scopeAndAssertIsolatedWindowsPatchPsScript(baseScript, {
+        scanDirReplacement: '# scanDirs intentionally empty in isolated mock registry test',
+        mockRunKey
+      });
       const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
         encoding: 'utf8',
         windowsHide: true,
@@ -1363,18 +1387,10 @@ function Set-ItemProperty {
   Microsoft.PowerShell.Management\\Set-ItemProperty -Path $Path -Name $Name -Value $Value
 }
 `;
-            const scoped = mockPrelude + '\n' + psScript
-              .replace(
-                /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
-                `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`
-              )
-              .replace(
-                /\$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'/,
-                "$runKey = 'HKCU:\\Software\\AntigravityContextMeter_Mock_Run'"
-              );
-            assert.ok(!scoped.includes('CurrentVersion\\Run'), 'isolated PS script must not contain real Run registry path');
-            assert.ok(!scoped.includes("GetFolderPath('DesktopDirectory')"), 'isolated PS script must not scan real Desktop');
-            assert.ok(!scoped.includes("GetFolderPath('Programs')"), 'isolated PS script must not scan real Start Menu');
+            const scoped = mockPrelude + '\n' + scopeAndAssertIsolatedWindowsPatchPsScript(psScript, {
+              scanDirReplacement: `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`,
+              mockRunKey: 'HKCU:\\Software\\AntigravityContextMeter_Mock_Run'
+            });
             const execRes = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
               encoding: 'utf8',
               windowsHide: true,
