@@ -624,7 +624,7 @@ function probeInstalledAsarPaths(options = {}) {
         if (line.trim()) candidates.push(line.trim());
       }
     } else if (platform === 'darwin') {
-      const out = execFileSync('ps', ['-axo', 'comm='], { timeout: 2000, encoding: 'utf8' });
+      const out = execFileSync('ps', ['-axo', 'comm='], { timeout: 2000, encoding: 'utf8', windowsHide: true });
       for (const line of String(out || '').split(/\r?\n/)) {
         if (/antigravity(?:\s+ide)?\.app\/contents\/macos\//i.test(line)) {
           candidates.push(line.trim());
@@ -633,7 +633,7 @@ function probeInstalledAsarPaths(options = {}) {
     } else {
       // a) 优先探测运行中的 Antigravity / language_server 进程参数
       try {
-        const psOut = execFileSync('ps', ['-eo', 'args='], { timeout: 2000, encoding: 'utf8' });
+        const psOut = execFileSync('ps', ['-eo', 'args='], { timeout: 2000, encoding: 'utf8', windowsHide: true });
         for (const line of String(psOut || '').split(/\r?\n/)) {
           const trimmed = line.trim();
           if (!trimmed || (!/antigravity/i.test(trimmed) && !/\/resources\/bin\/language_server\b/i.test(trimmed))) continue;
@@ -656,7 +656,7 @@ function probeInstalledAsarPaths(options = {}) {
       } catch {}
       // b) PATH 中的 antigravity 软链或启动器
       try {
-        const whichOut = execFileSync('which', ['antigravity'], { timeout: 2000, encoding: 'utf8' });
+        const whichOut = execFileSync('which', ['antigravity'], { timeout: 2000, encoding: 'utf8', windowsHide: true });
         for (const line of String(whichOut || '').split(/\r?\n/)) {
           const trimmed = line.trim();
           if (!trimmed) continue;

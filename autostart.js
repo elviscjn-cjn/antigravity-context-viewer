@@ -244,8 +244,15 @@ function buildWindowsRunCommand(options = {}) {
   return [quoteWindowsArg(resolveNodePath(options.nodePath)), ...buildWatchArgs(options).map(quoteWindowsArg)].join(' ');
 }
 
+const WINDOWS_AUTOSTART_CACHE_TTL_MS = 10000;
+let windowsAutostartCache = null;
+
+function invalidateWindowsAutostartCache() {
+  windowsAutostartCache = null;
+}
+
 function defaultExec(file, args, opts) {
-  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts });
+  return execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...opts });
 }
 
 function readLaunchAgentProgramArguments(plist) {
@@ -285,6 +292,11 @@ function getAutostartStatus(options = {}) {
   }
 
   if (target.kind === 'run-key') {
+    const canUseCache = !options.exec && options.bypassCache !== true;
+    const now = Date.now();
+    if (canUseCache && windowsAutostartCache && (now - windowsAutostartCache.atMs) < WINDOWS_AUTOSTART_CACHE_TTL_MS) {
+      return { ...windowsAutostartCache.result };
+    }
     let command = null;
     try {
       const out = exec('reg', ['query', WINDOWS_RUN_KEY, '/v', WINDOWS_VALUE_NAME]);
@@ -292,7 +304,11 @@ function getAutostartStatus(options = {}) {
     } catch {
       command = null;
     }
-    return { enabled: Boolean(command), supported: true, platform, kind: target.kind, file: null, command };
+    const result = { enabled: Boolean(command), supported: true, platform, kind: target.kind, file: null, command };
+    if (canUseCache) {
+      windowsAutostartCache = { atMs: now, result: { ...result } };
+    }
+    return result;
   }
 
   return { enabled: false, supported: false, platform, kind: 'unsupported', file: null, command: null, reason: '当前平台暂不支持登录自启 · 仅支持 macOS 与 Windows' };
@@ -399,7 +415,8 @@ async function enableAutostart(options = {}) {
   exec('reg', [
     'add', WINDOWS_RUN_KEY, '/v', WINDOWS_VALUE_NAME, '/t', 'REG_SZ', '/d', buildWindowsRunCommand(options), '/f'
   ]);
-  return { ok: true, action: status.enabled ? 'updated' : 'enabled', ...getAutostartStatus(options) };
+  invalidateWindowsAutostartCache();
+  return { ok: true, action: status.enabled ? 'updated' : 'enabled', ...getAutostartStatus({ ...options, bypassCache: true }) };
 }
 
 async function disableAutostart(options = {}) {
@@ -430,7 +447,8 @@ async function disableAutostart(options = {}) {
   }
 
   exec('reg', ['delete', WINDOWS_RUN_KEY, '/v', WINDOWS_VALUE_NAME, '/f']);
-  return { ok: true, action: 'disabled', ...getAutostartStatus(options) };
+  invalidateWindowsAutostartCache();
+  return { ok: true, action: 'disabled', ...getAutostartStatus({ ...options, bypassCache: true }) };
 }
 
 function shellQuotePosix(value) {
@@ -823,6 +841,7 @@ module.exports = {
   buildWindowsRunCommand,
   readLaunchAgentProgramArguments,
   getAutostartStatus,
+  invalidateWindowsAutostartCache,
   enableAutostart,
   disableAutostart,
   isTransientBootstrapError,

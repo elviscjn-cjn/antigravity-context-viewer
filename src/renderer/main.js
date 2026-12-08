@@ -42944,22 +42944,70 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       },
       applyStaticTranslations: (root) => applyStaticPanelTranslations(root),
       syncThemeTarget: (targetNode) => syncHostSettingsThemeAttrs(targetNode),
-      onHostPageActivated: ({ section } = {}) => {
-        renderSettingsFallbackBanner(false);
-        syncHostAccentCssVar?.({ force: true });
-        void refreshHostAccentFromConfigBridge?.();
-        syncHostSettingsThemeAttrs();
-        void refreshModulesDisplay();
-        if (typeof refreshAccountsOverview === 'function') void refreshAccountsOverview({ silent: true });
-        if (!currentUnlockStatus && !unlockStatusFetchError && typeof refreshUnlockStatus === 'function') {
-          void refreshUnlockStatus();
-        }
-        if (typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
-        if (typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
-        if (typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
-        void refreshHostGuardStatus();
-        void refreshHostInstallPathStatus();
-      },
+      onHostPageActivated: (() => {
+        const SETTINGS_SUBPAGE_CACHE_TTL_MS = 15000;
+        const lastFetchedAt = Object.create(null);
+        const inFlight = Object.create(null);
+        const runCached = (key, fn) => {
+          if (typeof fn !== 'function') return;
+          if (inFlight[key]) return;
+          const now = Date.now();
+          if (lastFetchedAt[key] && (now - lastFetchedAt[key]) < SETTINGS_SUBPAGE_CACHE_TTL_MS) return;
+          lastFetchedAt[key] = now;
+          inFlight[key] = true;
+          Promise.resolve().then(fn).catch(() => {
+            lastFetchedAt[key] = 0;
+          }).finally(() => {
+            inFlight[key] = false;
+          });
+        };
+        return ({ section, page, subpage } = {}) => {
+          renderSettingsFallbackBanner(false);
+          syncHostAccentCssVar?.({ force: true });
+          runCached('hostAccent', () => refreshHostAccentFromConfigBridge?.());
+          syncHostSettingsThemeAttrs();
+
+          const activePage = String(page || 'settings');
+          const activeSub = String(subpage || section || '').toLowerCase();
+
+          if (activePage === 'glow') return;
+          if (activePage === 'accounts' || activeSub === 'accounts') {
+            if (typeof refreshAccountsOverview === 'function') {
+              runCached('accounts', () => refreshAccountsOverview({ silent: true }));
+            }
+            return;
+          }
+          if (activePage === 'compaction' || activeSub === 'compaction') {
+            if (!currentUnlockStatus && !unlockStatusFetchError && typeof refreshUnlockStatus === 'function') {
+              runCached('unlock', () => refreshUnlockStatus());
+            }
+            if (typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
+            if (typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
+            if (typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
+            return;
+          }
+          if (activeSub === 'network') {
+            runCached('modules', () => refreshModulesDisplay());
+            return;
+          }
+          if (activeSub === 'updates') {
+            runCached('modules', () => refreshModulesDisplay());
+            runCached('hostGuard', () => refreshHostGuardStatus());
+            runCached('hostInstallPath', () => refreshHostInstallPathStatus());
+            return;
+          }
+          if (activeSub === 'appearance') {
+            runCached('modules', () => refreshModulesDisplay());
+            return;
+          }
+          if (activeSub === 'topbar' || activeSub === 'bottombar' || activeSub === 'session') {
+            return;
+          }
+          // 未指定具体子页时，只做短缓存的最小状态同步
+          runCached('modules', () => refreshModulesDisplay());
+          if (typeof refreshAccountsOverview === 'function') runCached('accounts', () => refreshAccountsOverview({ silent: true }));
+        };
+      })(),
       onHostPageDeactivated: () => {
         if (typeof closeColorPicker === 'function') closeColorPicker();
       },

@@ -16120,7 +16120,7 @@ function sanitizeUpdateErrorText(raw) {
  */
 function runUpdateExtractor(executable, args, options) {
   return new Promise(resolve => {
-    execFile(executable, args, { ...options, timeout: 45000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
+    execFile(executable, args, { windowsHide: true, ...options, timeout: 45000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
       resolve({ status: error ? (typeof error.code === 'number' ? error.code : null) : 0, error, stdout, stderr });
     });
   });

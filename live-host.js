@@ -139,7 +139,8 @@ function detectRunningHostProxyArgs() {
     const out = execFileSync('ps', psArgs, {
       encoding: 'utf8',
       timeout: 3000,
-      env: { ...process.env, LC_ALL: 'C' }
+      env: { ...process.env, LC_ALL: 'C' },
+      windowsHide: true
     });
     for (const rawLine of String(out || '').split(/\r?\n/)) {
       const line = rawLine.trim();

@@ -61,11 +61,11 @@ function openUrlInDefaultBrowser(url) {
   const platform = process.platform;
   try {
     if (platform === 'win32') {
-      spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+      spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else if (platform === 'darwin') {
-      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+      spawn('open', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else {
-      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     }
   } catch {}
 }

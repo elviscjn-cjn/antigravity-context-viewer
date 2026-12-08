@@ -1355,7 +1355,7 @@ async function getRunningLanguageServerInfoAsync(targetPath, forceRefresh = fals
         } else {
           const binName = targetPath ? path.basename(targetPath) : 'language_server';
           const res = await new Promise((resolve, reject) => {
-            execFile('pgrep', ['-f', binName], { encoding: 'utf8', timeout: 2000 }, (err, out) => {
+            execFile('pgrep', ['-f', binName], { encoding: 'utf8', timeout: 2000, windowsHide: true }, (err, out) => {
               if (err) reject(err); else resolve(out);
             });
           });
@@ -1367,7 +1367,7 @@ async function getRunningLanguageServerInfoAsync(targetPath, forceRefresh = fals
             result.path = targetPath || null;
             try {
               const psOut = await new Promise((resolve, reject) => {
-                execFile('ps', ['-p', String(pids[0]), '-o', 'etimes='], { encoding: 'utf8', timeout: 1500 }, (err, out) => {
+                execFile('ps', ['-p', String(pids[0]), '-o', 'etimes='], { encoding: 'utf8', timeout: 1500, windowsHide: true }, (err, out) => {
                   if (err) reject(err); else resolve(out);
                 });
               });

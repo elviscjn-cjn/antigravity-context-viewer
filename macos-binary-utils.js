@@ -371,7 +371,8 @@ function listMacProcessesSync() {
       encoding: 'utf8',
       timeout: 3000,
       env: { ...process.env, LC_ALL: 'C' },
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true
     });
     return parsePsOutput(out);
   } catch {
@@ -385,7 +386,8 @@ function listMacProcessesAsync() {
     execFile('ps', ['-ax', '-o', 'pid=,lstart=,comm='], {
       encoding: 'utf8',
       timeout: 3000,
-      env: { ...process.env, LC_ALL: 'C' }
+      env: { ...process.env, LC_ALL: 'C' },
+      windowsHide: true
     }, (err, stdout) => {
       if (err) return resolve([]);
       resolve(parsePsOutput(stdout));
@@ -465,7 +467,7 @@ function inspectMacAsarIntegrity(asarPath, options = {}) {
 
   if (platform === 'darwin' || typeof options._execFileSync === 'function') {
     const args = ['-dv', '--verbose=4', appBundlePath];
-    const spawnOptions = { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'] };
+    const spawnOptions = { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true };
     let signOut = '';
     try {
       if (options._execFileSync) {

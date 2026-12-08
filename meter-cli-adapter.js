@@ -35,7 +35,7 @@ function resolveAgyLaunchChain(options = {}) {
   const chain = [];
   if (process.platform === 'win32') {
     try {
-      const out = execFileSync('where.exe', ['agy'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
+      const out = execFileSync('where.exe', ['agy'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
       for (const line of out.split(/\r?\n/)) {
         const trimmed = line.trim();
         if (trimmed && fs.existsSync(trimmed)) {
@@ -45,7 +45,7 @@ function resolveAgyLaunchChain(options = {}) {
     } catch {}
   } else {
     try {
-      const out = execFileSync('which', ['-a', 'agy'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] });
+      const out = execFileSync('which', ['-a', 'agy'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
       for (const line of out.split(/\r?\n/)) {
         const trimmed = line.trim();
         if (trimmed && fs.existsSync(trimmed)) {
@@ -232,6 +232,7 @@ function getShortPath(targetPath) {
     const { execFileSync } = require('child_process');
     const out = execFileSync('cmd.exe', ['/d', '/c', `for %I in ("${rawPath}") do @echo %~sI`], {
       windowsVerbatimArguments: true,
+      windowsHide: true,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 2000
@@ -417,7 +418,8 @@ function installCliAdapter(options = {}) {
           execFileSync(resolvedProxy, ['--version'], {
             encoding: 'utf8',
             timeout: 5000,
-            stdio: ['ignore', 'pipe', 'pipe']
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true
           });
         }
       }

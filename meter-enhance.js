@@ -254,7 +254,8 @@ function resolveStandaloneAgyPath(localAppData, homeDir, platform = process.plat
         const out = execFileSync('which', ['agy'], {
           encoding: 'utf8',
           timeout: 2000,
-          stdio: ['ignore', 'pipe', 'ignore']
+          stdio: ['ignore', 'pipe', 'ignore'],
+          windowsHide: true
         });
         const first = String(out || '').split(/\r?\n/).map(s => s.trim()).find(Boolean);
         if (first && fs.existsSync(first)) return first;
@@ -1268,7 +1269,8 @@ function listLinuxProcessesSync() {
       encoding: 'utf8',
       timeout: 3000,
       env: { ...process.env, LC_ALL: 'C' },
-      stdio: ['ignore', 'pipe', 'ignore']
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true
     });
     return parseLinuxPsOutput(out);
   } catch {
@@ -1282,7 +1284,8 @@ function listLinuxProcessesAsync() {
     execFile('ps', ['-eo', 'pid=,lstart=,args='], {
       encoding: 'utf8',
       timeout: 3000,
-      env: { ...process.env, LC_ALL: 'C' }
+      env: { ...process.env, LC_ALL: 'C' },
+      windowsHide: true
     }, (err, stdout) => {
       if (err) return resolve([]);
       resolve(parseLinuxPsOutput(stdout));

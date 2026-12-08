@@ -312,7 +312,7 @@ async function inspectProcessCommandLines(pids = [], options = {}) {
     execFile(
       'ps',
       ['-o', 'pid=,args=', '-p', cleanPids.join(',')],
-      { timeout: timeoutMs, maxBuffer: 512 * 1024 },
+      { timeout: timeoutMs, maxBuffer: 512 * 1024, windowsHide: true },
       (err, stdout) => {
         if (!err && stdout) {
           for (const line of stdout.split(/\r?\n/)) {
