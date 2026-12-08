@@ -4164,7 +4164,7 @@
   "compactRightPane.catMcpInstructions": "MCP 서버 지침",
   "compactRightPane.catMemoryFiles": "메모리 파일",
   "compactRightPane.catSystem": "시스템 프롬프트",
-  "compactRightPane.catInjection": "주입 컨텍스트",
+  "compactRightPane.catInjection": "주입 및 규칙",
   "compactRightPane.catSkills": "스킬",
   "compactRightPane.catOther": "기타",
   "compactRightPane.catUnaccounted": "미분류",

@@ -4164,7 +4164,7 @@
   "compactRightPane.catMcpInstructions": "Instrucciones MCP",
   "compactRightPane.catMemoryFiles": "Archivos de memoria",
   "compactRightPane.catSystem": "Prompt del sistema",
-  "compactRightPane.catInjection": "Contexto inyectado",
+  "compactRightPane.catInjection": "Inyecciones y reglas",
   "compactRightPane.catSkills": "Habilidades",
   "compactRightPane.catOther": "Otros",
   "compactRightPane.catUnaccounted": "Sin atribuir",

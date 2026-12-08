@@ -5287,6 +5287,14 @@
   let auxCloseVoidRecheckTimers = [];
   let deferredFocusLayoutSyncRafId = null;
   let auxGlobalSidePanelPin = null;
+  let isSyntheticOverviewAvoidance = false;
+  const overviewManualChangeListeners = new Set();
+  const notifyUserManualOverviewChange = () => {
+    if (isSyntheticOverviewAvoidance) return;
+    for (const cb of Array.from(overviewManualChangeListeners)) {
+      try { cb(); } catch { }
+    }
+  };
   let lastExplicitSidePanelToggleAtMs = 0;
   let lastSessionPaneSwitchAtMs = 0;
   let lastAutoSidePanelSyncAtMs = 0;
@@ -12240,6 +12248,7 @@
 
   // 逐轮按钮是真开关：侧栏已在显示本会话的 Context Meter 时再点即收起；否则打开并切到该会话
   async function toggleContextSidebarForTurn(sessionId) {
+    notifyUserManualOverviewChange();
     if (isContextSidebarShowingSession(sessionId)) return closeContextSidebarFromTurn();
     return openContextSidebarForTurn(sessionId);
   }
@@ -15703,6 +15712,7 @@
           scheduleHostShortcutLayoutSync();
         }
         if (!isSyntheticSidePanelSyncClick && isHostSidePanelToggleControl(ev?.target)) {
+          notifyUserManualOverviewChange();
           lastExplicitSidePanelToggleAtMs = Date.now();
           blankPaneNativeAuxGuardActive = false;
           clearSessionSwitchPinSyncTimers();
@@ -15768,6 +15778,7 @@
         if (!isSyntheticSidePanelSyncClick && (ev?.ctrlKey || ev?.metaKey) && !ev?.repeat) {
           const k = String(ev?.key || '').toLowerCase();
           if (k === 'b' && ev?.altKey) {
+            notifyUserManualOverviewChange();
             lastExplicitSidePanelToggleAtMs = Date.now();
             blankPaneNativeAuxGuardActive = false;
             clearSessionSwitchPinSyncTimers();
@@ -62773,6 +62784,55 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         return (timeline?.fileActivities || []).filter(file => file.writeCount > 0).map(file => file.path).filter(Boolean);
       },
       openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
+      overviewBridge: (() => {
+        let savedKind = 'context';
+        return {
+          isOpen() {
+            try {
+              if (dockPosition !== 'aux' || auxViewTab === 'browser') return false;
+              if (!isAnyPanelOpen()) return false;
+              return Boolean(findOpenNativeAuxSidebarOnly() || pinnedAuxDockActive || nativeAuxForceKeptOpen);
+            } catch { return false; }
+          },
+          getWidth() {
+            try {
+              const auxEl = findAuxSidebarContainer();
+              const auxBox = auxEl ? (resolveAuxSizingContainer(auxEl) || auxEl) : null;
+              const w = Number(auxBox?.getBoundingClientRect?.().width) || 0;
+              if (w > 20) return w;
+              return Number(host?.getBoundingClientRect?.().width) || 0;
+            } catch { return 0; }
+          },
+          collapse() {
+            savedKind = getCurrentOpenPanelKind() || 'context';
+            isSyntheticOverviewAvoidance = true;
+            try {
+              closeContextSidebarFromTurn();
+            } finally {
+              isSyntheticOverviewAvoidance = false;
+            }
+          },
+          restore() {
+            isSyntheticOverviewAvoidance = true;
+            try {
+              void openContextSidebarForTurn(null).then(() => {
+                if (savedKind && savedKind !== 'context' && savedKind !== 'none') {
+                  try { showPanel(savedKind); } catch { }
+                }
+              }).finally(() => {
+                isSyntheticOverviewAvoidance = false;
+              });
+            } catch {
+              isSyntheticOverviewAvoidance = false;
+            }
+          },
+          onUserManualChange(cb) {
+            if (typeof cb !== 'function') return () => {};
+            overviewManualChangeListeners.add(cb);
+            return () => { overviewManualChangeListeners.delete(cb); };
+          }
+        };
+      })(),
       async connectors() {
         const api = window.contextMeterAPI;
         const { result } = await callBackendWithPriority({

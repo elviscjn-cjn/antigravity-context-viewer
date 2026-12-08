@@ -144,6 +144,106 @@ const CONVERSATION_DETAILS_FALLBACK_COPY = {
 
 const CONVERSATION_DETAILS_STYLE_ID = 'ag-ws-conversation-details-style';
 
+/**
+ * 判定同时打开会话详情和右侧概览面板是否会挤压或盖住输入框右侧与发送按钮。
+ * 剩余给中间会话区/输入框的可用宽度低于 minComposerWidth（默认 440px）时返回 true。
+ */
+function shouldTemporarilyCollapseOverview(metrics = {}) {
+  const overviewW = Number(metrics.overviewWidth) || 0;
+  const drawerW = Number(metrics.drawerWidth) || 0;
+  if (overviewW <= 0 || drawerW <= 0) return false;
+  const minComposer = Number.isFinite(Number(metrics.minComposerWidth)) ? Number(metrics.minComposerWidth) : 440;
+  const composerW = Number(metrics.composerWidth);
+  if (Number.isFinite(composerW) && composerW > 0) {
+    // 若当前已有输入框宽度信息，扣除即将新增的会话详情宽度后不足 minComposer 则会遮挡右侧和发送按钮
+    if ((composerW - drawerW) < minComposer && composerW < (minComposer + drawerW)) {
+      return true;
+    }
+  }
+  const dockW = Number(metrics.dockWidth) || 0;
+  if (dockW > 0) {
+    const leftW = Math.max(0, Number(metrics.leftSidebarWidth) || 0);
+    const remaining = dockW - leftW - overviewW - drawerW;
+    if (remaining < minComposer) return true;
+  }
+  return false;
+}
+
+/**
+ * 协调会话详情打开时的概览暂收与关闭后的自动恢复；若用户中途自行操作过概览则以用户为准。
+ */
+function createOverviewAvoidanceController(bridge = null) {
+  let tempCollapsed = false;
+  let userTouched = false;
+  let unsub = null;
+
+  const onUserManualOverviewChange = () => {
+    userTouched = true;
+    tempCollapsed = false;
+  };
+
+  if (bridge && typeof bridge.onUserManualChange === 'function') {
+    try {
+      const maybeUnsub = bridge.onUserManualChange(onUserManualOverviewChange);
+      if (typeof maybeUnsub === 'function') unsub = maybeUnsub;
+    } catch { }
+  }
+
+  return {
+    onDrawerOpen(metrics = {}) {
+      if (!bridge || typeof bridge.isOpen !== 'function' || !bridge.isOpen()) return false;
+      const overviewWidth = typeof bridge.getWidth === 'function' ? Number(bridge.getWidth()) || 0 : (Number(metrics.overviewWidth) || 0);
+      if (!shouldTemporarilyCollapseOverview({ ...metrics, overviewWidth })) return false;
+      tempCollapsed = true;
+      userTouched = false;
+      try { bridge.collapse?.(); } catch { }
+      return true;
+    },
+    onDrawerClose(opts = {}) {
+      if (opts.preserve) return false;
+      const shouldRestore = tempCollapsed && !userTouched;
+      tempCollapsed = false;
+      userTouched = false;
+      if (shouldRestore) {
+        try { bridge.restore?.(); } catch { }
+        return true;
+      }
+      return false;
+    },
+    onUserManualOverviewChange,
+    isTemporarilyCollapsed() { return tempCollapsed && !userTouched; },
+    dispose() {
+      tempCollapsed = false;
+      userTouched = false;
+      try { unsub?.(); } catch { }
+      unsub = null;
+    }
+  };
+}
+
+/**
+ * 计算会话详情顶栏右侧预留宽度，仅避让真正位于面板右上角重叠区的原生控件，
+ * 并限制最大留空比例，避免中文或长标题被挤成单字或竖排。
+ */
+function computeDrawerHeadEndPadding(bounds, bottom, controlRects = []) {
+  const bLeft = Number(bounds?.left) || 0;
+  const bRight = Number(bounds?.right) || 0;
+  const bTop = Number(bounds?.top) || 0;
+  const bWidth = Number(bounds?.width) || Math.max(0, bRight - bLeft);
+  const overlapping = (Array.isArray(controlRects) ? controlRects : []).filter(r => {
+    if (!r) return false;
+    const w = Number(r.width) || 0;
+    const l = Number(r.left);
+    const t = Number(r.top);
+    if (!(w > 0 && Number.isFinite(l) && Number.isFinite(t))) return false;
+    return l >= (bLeft + Math.min(120, Math.floor(bWidth * 0.45))) && l < (bRight + 4) && t < (bTop + bottom);
+  });
+  if (!overlapping.length) return 12;
+  const rawEnd = bRight - Math.min(...overlapping.map(r => Number(r.left))) + 6;
+  const maxSafeEnd = Math.max(12, Math.floor(bWidth * 0.32));
+  return Math.max(12, Math.min(Math.round(rawEnd), maxSafeEnd));
+}
+
 function createConversationDetails(deps) {
   if (typeof MutationObserver !== 'function' || typeof requestAnimationFrame !== 'function' || !document.body?.ownerDocument?.defaultView) {
     return { dispose() {}, schedule() {} };
@@ -190,6 +290,7 @@ function createConversationDetails(deps) {
   let drawer, more, drawerWidth, stopSizing, contextTimer, onVisibilityChange, boundSid;
   let disposed = false, pluginBridge = false, frame = 0, previousRoute;
   let pressedTrigger;
+  const overviewAvoidance = deps?.overviewBridge ? createOverviewAvoidanceController(deps.overviewBridge) : null;
 
   async function openRemoteControl() {
     closeDrawer();
@@ -219,7 +320,7 @@ function createConversationDetails(deps) {
     }
   }
 
-  function closeDrawer() {
+  function closeDrawer(opts = {}) {
     stopRefreshTimer();
     if (onVisibilityChange) {
       document.removeEventListener('visibilitychange', onVisibilityChange);
@@ -236,6 +337,7 @@ function createConversationDetails(deps) {
     boundSid = null;
     stopSizing?.();
     stopSizing = null;
+    overviewAvoidance?.onDrawerClose({ preserve: Boolean(opts.preserveOverview) });
   }
 
   function folderLabel() {
@@ -259,11 +361,30 @@ function createConversationDetails(deps) {
     return svg;
   }
 
-  function mountDrawer(trigger) {
+  function mountDrawer(trigger, opts = {}) {
     try {
-      closeDrawer();
+      closeDrawer({ preserveOverview: Boolean(opts.preserveOverview) });
       const sheet = trigger.closest('.agy-sheet') || $(tid('aux-pane-split'))?.closest('.agy-sheet') || $('.agy-sheet');
       const dock = sheet || document.getElementById('root')?.parentElement || document.body;
+      const estimatedDockWidth = dock.getBoundingClientRect().width || innerWidth;
+      const estimatedDrawerWidth = drawerWidth || Math.min(390, Math.max(300, estimatedDockWidth * 0.22));
+      if (!opts.preserveOverview && overviewAvoidance) {
+        const paneScope = trigger.closest?.('[data-pane-id], [data-cascade-id], [data-testid="conversation-view"]') || dock;
+        const composerNode = $(tid('composer'), paneScope)
+          || $('form [contenteditable="true"], textarea', paneScope)?.closest?.('form')
+          || paneScope;
+        const composerW = Number(composerNode?.getBoundingClientRect?.().width) || 0;
+        const sidebarNode = $('[data-testid="sidebar"], aside[data-sidebar], nav[aria-label]', document);
+        const leftSidebarW = (sidebarNode && !dock.contains(sidebarNode))
+          ? (Number(sidebarNode.getBoundingClientRect?.().width) || 0)
+          : 0;
+        overviewAvoidance.onDrawerOpen({
+          dockWidth: estimatedDockWidth,
+          leftSidebarWidth: leftSidebarW,
+          drawerWidth: estimatedDrawerWidth,
+          composerWidth: composerW
+        });
+      }
       const panel = markOwned(el('aside', 'ag-ws-drawer ag-ws-surface'));
       panel.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
       panel.setAttribute('aria-label', tr('convDetails.title'));
@@ -295,10 +416,9 @@ function createConversationDetails(deps) {
         const topInset = Math.max(0, center.top + center.height / 2 - bounds.top - bottom / 2);
         panel.style.setProperty('--ag-ws-head-height', bottom + 'px');
         panel.style.setProperty('--ag-ws-head-inset', (topInset * 2) + 'px');
-        const controls = [...document.querySelectorAll('[data-testid="toggle-aux-sidebar"],[data-testid="toggle-maximize-pane"]')]
-          .map(n => n.getBoundingClientRect())
-          .filter(r => r.width > 0 && r.left > bounds.left && r.top < bounds.top + bottom);
-        panel.style.setProperty('--ag-ws-head-end', (controls.length ? bounds.right - Math.min(...controls.map(r => r.left)) + 6 : 12) + 'px');
+        const controlRects = [...document.querySelectorAll('[data-testid="toggle-aux-sidebar"],[data-testid="toggle-maximize-pane"]')]
+          .map(n => n.getBoundingClientRect());
+        panel.style.setProperty('--ag-ws-head-end', computeDrawerHeadEndPadding(bounds, bottom, controlRects) + 'px');
       };
       let drag;
       const end = () => { drag = null; panel.classList.remove('ag-ws-dragging'); };
@@ -798,7 +918,7 @@ function createConversationDetails(deps) {
     const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
     const openedGroups = new Set([...drawer.querySelectorAll('details[open]')].map(d => d.dataset.group).filter(Boolean));
     const triggerRef = more;
-    mountDrawer(triggerRef);
+    mountDrawer(triggerRef, { preserveOverview: true });
     if (!drawer) return;
     const nextScrollEl = $('.ag-ws-drawer-scroll', drawer);
     for (const d of drawer.querySelectorAll('details.ag-ws-ctx-details')) {
@@ -815,6 +935,7 @@ function createConversationDetails(deps) {
       observer.disconnect();
       cancelAnimationFrame(frame);
       closeDrawer();
+      overviewAvoidance?.dispose?.();
       style.remove();
       document.querySelectorAll('.ag-ws-fallback').forEach(n => n.remove());
       document.removeEventListener('keydown', keyHandler, true);
@@ -833,6 +954,16 @@ const conversationDetailsCss = `
 .ag-ws-muted{color:var(--muted-foreground,GrayText)}
 .ag-ws-section{border-top:1px solid var(--border,#8884);margin-top:10px;padding-top:10px}
 .ag-ws-error{color:#c84942}
-.ag-ws-docked{min-width:0}.ag-ws-shell-fallback{display:flex!important;flex-direction:row!important}.ag-ws-shell-fallback>#root,.ag-ws-docked>[data-testid="aux-pane-split"]{min-width:0;flex:1 1 0%}.ag-ws-drawer{position:relative;align-self:stretch;width:var(--ag-ws-width);min-width:0;flex:0 0 var(--ag-ws-width);height:100%;border:0;border-inline-start:1px solid var(--border,#8884);border-radius:0;overflow:visible;z-index:1}.ag-ws-drawer{display:flex;flex-direction:column}.ag-ws-drawer-head{box-sizing:border-box;min-height:var(--ag-ws-head-height,40px);height:var(--ag-ws-head-height,40px);flex:none;padding-block-start:var(--ag-ws-head-inset,0px);padding-block-end:0;padding-inline-start:16px;padding-inline-end:var(--ag-ws-head-end,12px);border-bottom:1px solid var(--border,#8884);background:var(--shell-canvas,var(--background,Canvas))}.ag-ws-drawer-head h3{line-height:1}.ag-ws-drawer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px;box-sizing:border-box}.ag-ws-sash{position:absolute;inset-block:0;inset-inline-start:-4px;inset-inline-end:auto;width:8px;cursor:col-resize;touch-action:none;z-index:2}.ag-ws-sash:is(:hover,:focus-visible)::after,.ag-ws-dragging .ag-ws-sash::after{content:'';position:absolute;inset:0 3px;background:var(--primary,#4783d4)}.ag-ws-dragging::after{content:'';position:fixed;inset:0;z-index:1;cursor:col-resize}.ag-ws-menu-source{opacity:0!important;pointer-events:none!important}.ag-ws-drawer .ag-ws-section p{margin:6px 0;font-size:13px}.ag-ws-env-row,.ag-ws-plugin{display:flex;align-items:center;gap:10px;width:100%;min-height:32px}.ag-ws-drawer .ag-ws-env-row{padding:4px 6px;margin:0}.ag-ws-env-icon{width:16px;height:16px;flex-shrink:0;color:var(--muted-foreground,GrayText)}.ag-ws-env-row span{min-width:0;overflow-wrap:anywhere}
+.ag-ws-docked{min-width:0}.ag-ws-shell-fallback{display:flex!important;flex-direction:row!important}.ag-ws-shell-fallback>#root,.ag-ws-docked>[data-testid="aux-pane-split"]{min-width:0;flex:1 1 0%}.ag-ws-drawer{position:relative;align-self:stretch;width:var(--ag-ws-width);min-width:0;flex:0 0 var(--ag-ws-width);height:100%;border:0;border-inline-start:1px solid var(--border,#8884);border-radius:0;overflow:visible;z-index:1}.ag-ws-drawer{display:flex;flex-direction:column}.ag-ws-drawer-head{box-sizing:border-box;min-height:var(--ag-ws-head-height,40px);height:var(--ag-ws-head-height,40px);flex:none;padding-block-start:var(--ag-ws-head-inset,0px);padding-block-end:0;padding-inline-start:14px;padding-inline-end:var(--ag-ws-head-end,12px);border-bottom:1px solid var(--border,#8884);background:var(--shell-canvas,var(--background,Canvas))}.ag-ws-drawer-head h3{line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}.ag-ws-drawer-head .ag-ws-button{flex:0 0 auto}.ag-ws-drawer-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px;box-sizing:border-box}.ag-ws-sash{position:absolute;inset-block:0;inset-inline-start:-4px;inset-inline-end:auto;width:8px;cursor:col-resize;touch-action:none;z-index:2}.ag-ws-sash:is(:hover,:focus-visible)::after,.ag-ws-dragging .ag-ws-sash::after{content:'';position:absolute;inset:0 3px;background:var(--primary,#4783d4)}.ag-ws-dragging::after{content:'';position:fixed;inset:0;z-index:1;cursor:col-resize}.ag-ws-menu-source{opacity:0!important;pointer-events:none!important}.ag-ws-drawer .ag-ws-section p{margin:6px 0;font-size:13px}.ag-ws-env-row,.ag-ws-plugin{display:flex;align-items:center;gap:10px;width:100%;min-height:32px}.ag-ws-drawer .ag-ws-env-row{padding:4px 6px;margin:0}.ag-ws-env-icon{width:16px;height:16px;flex-shrink:0;color:var(--muted-foreground,GrayText)}.ag-ws-env-row span{min-width:0;overflow-wrap:anywhere}
 .ag-ws-context{font-size:13px}.ag-ws-ctx-title{margin:12px 0 4px;font-variant-numeric:tabular-nums}.ag-ws-context-bar{height:5px;border-radius:4px;overflow:hidden;background:var(--border,#8884);display:flex;gap:0}.ag-ws-context-bar i{display:block;flex-shrink:0;border-inline-end:1px solid var(--background,Canvas)}.ag-ws-ctx-threshold{margin:10px 0 3px}.ag-ws-ctx-threshold select{background:var(--background,Canvas);color:inherit;border:0;text-align:end;max-width:48%;cursor:pointer}.ag-ws-context>small{display:block}.ag-ws-ctx-metrics{margin:10px 0 8px;display:grid;gap:4px}.ag-ws-ctx-metric{display:grid;grid-template-columns:10px minmax(0,1fr) max-content 50px;gap:7px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}.ag-ws-ctx-metric>i{width:9px;height:9px;border-radius:2px}.ag-ws-ctx-metric>span:nth-last-child(-n+2){text-align:end}.ag-ws-ctx-metric[data-group="buffer"]{margin-top:7px}.ag-ws-ctx-details summary{cursor:pointer;padding:3px 0;color:color-mix(in srgb,var(--foreground,CanvasText) 64%,var(--background,Canvas))}.ag-ws-ctx-details summary:is(:hover,:focus-visible){color:var(--foreground,CanvasText)}.ag-ws-ctx-details .ag-ws-line{padding-block:2px;padding-inline-start:14px;padding-inline-end:0;overflow-wrap:anywhere}.ag-ws-ctx-footer{margin:10px 0 0}.ag-ws-ctx-footer button{background:var(--secondary,#8882)}.ag-ws-ctx-footer button:disabled{opacity:.5;cursor:default}
 .ag-ws-place{overflow-wrap:anywhere}`;
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    chatContextRows,
+    shouldTemporarilyCollapseOverview,
+    createOverviewAvoidanceController,
+    computeDrawerHeadEndPadding,
+    createConversationDetails
+  };
+}

@@ -4164,7 +4164,7 @@
   "compactRightPane.catMcpInstructions": "Инструкции MCP",
   "compactRightPane.catMemoryFiles": "Файлы памяти",
   "compactRightPane.catSystem": "Системный промпт",
-  "compactRightPane.catInjection": "Внедрённый контекст",
+  "compactRightPane.catInjection": "Инъекции и правила",
   "compactRightPane.catSkills": "Навыки",
   "compactRightPane.catOther": "Прочее",
   "compactRightPane.catUnaccounted": "Нераспределено",

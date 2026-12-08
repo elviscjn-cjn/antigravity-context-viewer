@@ -4164,7 +4164,7 @@
   "compactRightPane.catMcpInstructions": "MCP サーバー指示",
   "compactRightPane.catMemoryFiles": "メモリファイル",
   "compactRightPane.catSystem": "システムプロンプト",
-  "compactRightPane.catInjection": "注入コンテキスト",
+  "compactRightPane.catInjection": "注入・ルール",
   "compactRightPane.catSkills": "スキル",
   "compactRightPane.catOther": "その他",
   "compactRightPane.catUnaccounted": "未割り当て",
