@@ -352,6 +352,12 @@ ${scopePrefix}[data-resize-active="true"] {
         toastEl = docObj.createElement('div');
         toastEl.id = GLOBAL_TOAST_ID;
         toastEl.className = 'ag-fb-toast';
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(toastEl);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(toastEl);
+        else {
+          try { toastEl.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { toastEl.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
         toastEl.setAttribute('role', 'status');
         toastEl.setAttribute('aria-live', 'polite');
         toastEl.setAttribute('data-ag-no-drag-surface', 'true');

@@ -335,6 +335,12 @@
         btn.setAttribute(QUICK_PIN_ATTR, 'true');
         btn.setAttribute('data-testid', 'ag-conversation-quick-pin-button');
         btn.setAttribute('data-no-drag', '');
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(btn);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(btn);
+        else {
+          try { btn.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { btn.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
 
         // 阻止鼠标按下冒泡到会话行或触发链接导航，并避免鼠标点击抢走输入框焦点
         const stopMouse = (e) => {

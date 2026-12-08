@@ -1259,6 +1259,12 @@
         badge.className = 'ag-sb-status-icon ag-status-pill-scope';
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(badge);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(badge);
+        else {
+          try { badge.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { badge.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
         badge.innerHTML = buildSvgSafe(14);
         // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能连续接续无闪烁
         try {

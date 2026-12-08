@@ -32883,6 +32883,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
     try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarAccountCtrl?.render?.(true); } catch { }
+    try { conversationDetails?.setLang?.(nextLang); } catch { }
+    try { projectMemoryCtrl?.setLang?.(nextLang); } catch { }
     try {
       const dailyCardBody = el('csb-card-daily-body');
       if (dailyCardBody && dailyCardBody.closest?.('#csb-card-daily')?.hidden) {

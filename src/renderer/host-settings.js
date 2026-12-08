@@ -748,6 +748,12 @@ function createHostSettingsController(deps = {}) {
     instructionsRow = row;
     row.id = 'ag-personal-instructions';
     row.className = 'ag-personal-instructions';
+    if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(row);
+    else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(row);
+    else {
+      try { row.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+      try { row.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    }
     row.innerHTML = `<div class="ag-instructions-heading">
       <strong data-i18n="personalInstructions.title"></strong>
       <button type="button" aria-expanded="false" aria-controls="ag-instructions-editor" data-i18n="personalInstructions.edit"></button>

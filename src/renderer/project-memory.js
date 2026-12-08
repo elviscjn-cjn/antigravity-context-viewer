@@ -70,6 +70,22 @@ function createProjectMemory(deps) {
     if (copy != null) node.textContent = copy;
     return node;
   };
+  const markOwned = node => {
+    if (!node || node.nodeType !== 1) return node;
+    if (typeof markPluginOwnedNode === 'function') return markPluginOwnedNode(node);
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') return globalThis.__AG_MARK_PLUGIN_NODE__(node);
+    try { node.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+    try { node.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    return node;
+  };
+  const isRtlLang = () => {
+    try {
+      const lang = String(deps?.language?.() || '').trim().toLowerCase();
+      return lang === 'ar' || lang.startsWith('ar-');
+    } catch {
+      return false;
+    }
+  };
   const button = (label, action, cls = 'ag-ws-button') => {
     const node = el('button', cls, label);
     node.type = 'button';
@@ -88,7 +104,7 @@ function createProjectMemory(deps) {
     return tr('projMem.ioFailed');
   };
 
-  let modal = null, modalScopeKey = '', modalScopeTimer = null, row = null, rowKey = '', frame = 0, disposed = false;
+  let modal = null, modalScopeKey = '', modalScopeTimer = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false;
 
   function memoryDraft(scopeNode = null) {
     const scoped = scopeNode?.closest?.('[data-pane-id]') || null;
@@ -162,6 +178,7 @@ function createProjectMemory(deps) {
     modal.remove();
     modal = null;
     modalScopeKey = '';
+    refreshModalLang = null;
   }
 
   function showNoteBody(container, note) {
@@ -187,13 +204,15 @@ function createProjectMemory(deps) {
     const scope = conversation;
     const draft = scope ? null : memoryDraft();
     const openedScopeKey = JSON.stringify([scope || '', draft]);
-    const dialog = el('dialog', 'ag-ws-memory');
+    const dialog = markOwned(el('dialog', 'ag-ws-memory'));
+    dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
     modal = dialog;
     modalScopeKey = openedScopeKey;
     const top = el('header', 'ag-ws-line');
+    const titleHeading = heading(memoryTitle());
     const closeBtn = button('×', closeMemory);
     closeBtn.setAttribute('aria-label', tr('projMem.close'));
-    top.append(heading(memoryTitle()), closeBtn);
+    top.append(titleHeading, closeBtn);
     dialog.setAttribute('aria-label', memoryTitle());
     const body = el('div', 'ag-ws-memory-body');
     dialog.append(top, body);
@@ -202,7 +221,7 @@ function createProjectMemory(deps) {
     dialog.addEventListener('close', () => {
       if (modalScopeTimer) { clearInterval(modalScopeTimer); modalScopeTimer = null; }
       dialog.remove();
-      if (modal === dialog) { modal = null; modalScopeKey = ''; }
+      if (modal === dialog) { modal = null; modalScopeKey = ''; refreshModalLang = null; }
     });
     modalScopeTimer = setInterval(() => {
       if (disposed || modal !== dialog || currentScopeSignature() !== openedScopeKey) {
@@ -216,10 +235,23 @@ function createProjectMemory(deps) {
       }
     });
 
-    let selected = '', busy = false, boundWorkspacePath = '';
+    let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
     body.append(el('p', 'ag-ws-muted', tr('projMem.loading')));
 
     const isStaleScope = () => modal !== dialog || currentScopeSignature() !== openedScopeKey;
+
+    refreshModalLang = () => {
+      if (modal !== dialog || !dialog.isConnected) return;
+      dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
+      dialog.setAttribute('aria-label', memoryTitle());
+      titleHeading.textContent = memoryTitle();
+      closeBtn.setAttribute('aria-label', tr('projMem.close'));
+      if (lastData) {
+        render(lastData);
+      } else {
+        body.replaceChildren(el('p', 'ag-ws-muted', tr('projMem.loading')));
+      }
+    };
 
     async function change(action, params) {
       if (busy) return;
@@ -252,6 +284,7 @@ function createProjectMemory(deps) {
     }
 
     function render(data) {
+      lastData = data;
       body.replaceChildren();
       const noticeText = tr('projMem.gitPrivacyNotice');
       const editionNoteText = tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote');
@@ -373,7 +406,8 @@ function createProjectMemory(deps) {
     const key = JSON.stringify([id || '', draft, deps.language?.() || '']);
     if (row?.parentElement === card && rowKey === key) return;
     row?.remove();
-    const current = el('section', 'ag-ws-memory-setting');
+    const current = markOwned(el('section', 'ag-ws-memory-setting'));
+    current.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
     row = current;
     rowKey = key;
     current.id = 'ag-ws-memory-setting';
@@ -440,7 +474,7 @@ function createProjectMemory(deps) {
     icon.setAttribute('aria-hidden', 'true');
     icon.innerHTML = '<path d="M12 5c-1-4-7-3-7 1-3 1-3 6-1 7-2 4 2 7 5 6 1 4 3 2 3 0V5zm0 0c1-4 7-3 7 1 3 1 3 6 1 7 2 4-2 7-5 6-1 4-3 2-3 0" fill="none" stroke="currentColor" stroke-width="1.5"/>';
     link.prepend(icon);
-    const memoryRow = el('div', 'ag-ws-line');
+    const memoryRow = markOwned(el('div', 'ag-ws-line'));
     const toggle = el('input', 'ag-ws-check');
     toggle.type = 'checkbox';
     toggle.setAttribute('role', 'switch');
@@ -501,9 +535,16 @@ function createProjectMemory(deps) {
       .catch(() => { });
   }
 
+  function setLang() {
+    if (disposed) return;
+    syncSetting();
+    try { refreshModalLang?.(); } catch { }
+  }
+
   return {
     schedule,
     sync: syncSetting,
+    setLang,
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);

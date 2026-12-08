@@ -27012,6 +27012,12 @@ ${scopePrefix}[data-resize-active="true"] {
         toastEl = docObj.createElement('div');
         toastEl.id = GLOBAL_TOAST_ID;
         toastEl.className = 'ag-fb-toast';
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(toastEl);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(toastEl);
+        else {
+          try { toastEl.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { toastEl.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
         toastEl.setAttribute('role', 'status');
         toastEl.setAttribute('aria-live', 'polite');
         toastEl.setAttribute('data-ag-no-drag-surface', 'true');
@@ -73661,6 +73667,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
     try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarAccountCtrl?.render?.(true); } catch { }
+    try { conversationDetails?.setLang?.(nextLang); } catch { }
+    try { projectMemoryCtrl?.setLang?.(nextLang); } catch { }
     try {
       const dailyCardBody = el('csb-card-daily-body');
       if (dailyCardBody && dailyCardBody.closest?.('#csb-card-daily')?.hidden) {
@@ -109559,6 +109567,12 @@ function createHostSettingsController(deps = {}) {
     instructionsRow = row;
     row.id = 'ag-personal-instructions';
     row.className = 'ag-personal-instructions';
+    if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(row);
+    else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(row);
+    else {
+      try { row.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+      try { row.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    }
     row.innerHTML = `<div class="ag-instructions-heading">
       <strong data-i18n="personalInstructions.title"></strong>
       <button type="button" aria-expanded="false" aria-controls="ag-instructions-editor" data-i18n="personalInstructions.edit"></button>
@@ -132292,6 +132306,12 @@ if (typeof module !== 'undefined' && module.exports) {
         btn.setAttribute(QUICK_PIN_ATTR, 'true');
         btn.setAttribute('data-testid', 'ag-conversation-quick-pin-button');
         btn.setAttribute('data-no-drag', '');
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(btn);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(btn);
+        else {
+          try { btn.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { btn.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
 
         // 阻止鼠标按下冒泡到会话行或触发链接导航，并避免鼠标点击抢走输入框焦点
         const stopMouse = (e) => {
@@ -136452,6 +136472,12 @@ if (typeof module !== 'undefined' && module.exports) {
         badge.className = 'ag-sb-status-icon ag-status-pill-scope';
         badge.setAttribute(ICON_ATTR, 'icon');
         badge.setAttribute('data-testid', 'ag-sidebar-status-icon');
+        if (typeof markPluginOwnedNode === 'function') markPluginOwnedNode(badge);
+        else if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') globalThis.__AG_MARK_PLUGIN_NODE__(badge);
+        else {
+          try { badge.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+          try { badge.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+        }
         badge.innerHTML = buildSvgSafe(14);
         // 锚定墙钟相位，即便宿主在思考期局部重绘会话行导致节点重建，进行中旋转弧也能连续接续无闪烁
         try {
@@ -165136,6 +165162,22 @@ function createProjectMemory(deps) {
     if (copy != null) node.textContent = copy;
     return node;
   };
+  const markOwned = node => {
+    if (!node || node.nodeType !== 1) return node;
+    if (typeof markPluginOwnedNode === 'function') return markPluginOwnedNode(node);
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') return globalThis.__AG_MARK_PLUGIN_NODE__(node);
+    try { node.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+    try { node.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    return node;
+  };
+  const isRtlLang = () => {
+    try {
+      const lang = String(deps?.language?.() || '').trim().toLowerCase();
+      return lang === 'ar' || lang.startsWith('ar-');
+    } catch {
+      return false;
+    }
+  };
   const button = (label, action, cls = 'ag-ws-button') => {
     const node = el('button', cls, label);
     node.type = 'button';
@@ -165154,7 +165196,7 @@ function createProjectMemory(deps) {
     return tr('projMem.ioFailed');
   };
 
-  let modal = null, modalScopeKey = '', modalScopeTimer = null, row = null, rowKey = '', frame = 0, disposed = false;
+  let modal = null, modalScopeKey = '', modalScopeTimer = null, refreshModalLang = null, row = null, rowKey = '', frame = 0, disposed = false;
 
   function memoryDraft(scopeNode = null) {
     const scoped = scopeNode?.closest?.('[data-pane-id]') || null;
@@ -165228,6 +165270,7 @@ function createProjectMemory(deps) {
     modal.remove();
     modal = null;
     modalScopeKey = '';
+    refreshModalLang = null;
   }
 
   function showNoteBody(container, note) {
@@ -165253,13 +165296,15 @@ function createProjectMemory(deps) {
     const scope = conversation;
     const draft = scope ? null : memoryDraft();
     const openedScopeKey = JSON.stringify([scope || '', draft]);
-    const dialog = el('dialog', 'ag-ws-memory');
+    const dialog = markOwned(el('dialog', 'ag-ws-memory'));
+    dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
     modal = dialog;
     modalScopeKey = openedScopeKey;
     const top = el('header', 'ag-ws-line');
+    const titleHeading = heading(memoryTitle());
     const closeBtn = button('×', closeMemory);
     closeBtn.setAttribute('aria-label', tr('projMem.close'));
-    top.append(heading(memoryTitle()), closeBtn);
+    top.append(titleHeading, closeBtn);
     dialog.setAttribute('aria-label', memoryTitle());
     const body = el('div', 'ag-ws-memory-body');
     dialog.append(top, body);
@@ -165268,7 +165313,7 @@ function createProjectMemory(deps) {
     dialog.addEventListener('close', () => {
       if (modalScopeTimer) { clearInterval(modalScopeTimer); modalScopeTimer = null; }
       dialog.remove();
-      if (modal === dialog) { modal = null; modalScopeKey = ''; }
+      if (modal === dialog) { modal = null; modalScopeKey = ''; refreshModalLang = null; }
     });
     modalScopeTimer = setInterval(() => {
       if (disposed || modal !== dialog || currentScopeSignature() !== openedScopeKey) {
@@ -165282,10 +165327,23 @@ function createProjectMemory(deps) {
       }
     });
 
-    let selected = '', busy = false, boundWorkspacePath = '';
+    let selected = '', busy = false, boundWorkspacePath = '', lastData = null;
     body.append(el('p', 'ag-ws-muted', tr('projMem.loading')));
 
     const isStaleScope = () => modal !== dialog || currentScopeSignature() !== openedScopeKey;
+
+    refreshModalLang = () => {
+      if (modal !== dialog || !dialog.isConnected) return;
+      dialog.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
+      dialog.setAttribute('aria-label', memoryTitle());
+      titleHeading.textContent = memoryTitle();
+      closeBtn.setAttribute('aria-label', tr('projMem.close'));
+      if (lastData) {
+        render(lastData);
+      } else {
+        body.replaceChildren(el('p', 'ag-ws-muted', tr('projMem.loading')));
+      }
+    };
 
     async function change(action, params) {
       if (busy) return;
@@ -165318,6 +165376,7 @@ function createProjectMemory(deps) {
     }
 
     function render(data) {
+      lastData = data;
       body.replaceChildren();
       const noticeText = tr('projMem.gitPrivacyNotice');
       const editionNoteText = tr(isPluginMode() ? 'projMem.editionPluginNote' : 'projMem.editionStandardNote');
@@ -165439,7 +165498,8 @@ function createProjectMemory(deps) {
     const key = JSON.stringify([id || '', draft, deps.language?.() || '']);
     if (row?.parentElement === card && rowKey === key) return;
     row?.remove();
-    const current = el('section', 'ag-ws-memory-setting');
+    const current = markOwned(el('section', 'ag-ws-memory-setting'));
+    current.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
     row = current;
     rowKey = key;
     current.id = 'ag-ws-memory-setting';
@@ -165506,7 +165566,7 @@ function createProjectMemory(deps) {
     icon.setAttribute('aria-hidden', 'true');
     icon.innerHTML = '<path d="M12 5c-1-4-7-3-7 1-3 1-3 6-1 7-2 4 2 7 5 6 1 4 3 2 3 0V5zm0 0c1-4 7-3 7 1 3 1 3 6 1 7 2 4-2 7-5 6-1 4-3 2-3 0" fill="none" stroke="currentColor" stroke-width="1.5"/>';
     link.prepend(icon);
-    const memoryRow = el('div', 'ag-ws-line');
+    const memoryRow = markOwned(el('div', 'ag-ws-line'));
     const toggle = el('input', 'ag-ws-check');
     toggle.type = 'checkbox';
     toggle.setAttribute('role', 'switch');
@@ -165567,9 +165627,16 @@ function createProjectMemory(deps) {
       .catch(() => { });
   }
 
+  function setLang() {
+    if (disposed) return;
+    syncSetting();
+    try { refreshModalLang?.(); } catch { }
+  }
+
   return {
     schedule,
     sync: syncSetting,
+    setLang,
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
@@ -190021,6 +190088,22 @@ function createConversationDetails(deps) {
     if (copy != null) node.textContent = copy;
     return node;
   };
+  const markOwned = node => {
+    if (!node || node.nodeType !== 1) return node;
+    if (typeof markPluginOwnedNode === 'function') return markPluginOwnedNode(node);
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') return globalThis.__AG_MARK_PLUGIN_NODE__(node);
+    try { node.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+    try { node.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    return node;
+  };
+  const isRtlLang = () => {
+    try {
+      const lang = String(deps.language?.() || '').trim().toLowerCase();
+      return lang === 'ar' || lang.startsWith('ar-');
+    } catch {
+      return false;
+    }
+  };
   const button = (label, action, cls = 'ag-ws-button') => {
     const node = el('button', cls, label);
     node.type = 'button';
@@ -190106,7 +190189,8 @@ function createConversationDetails(deps) {
       closeDrawer();
       const sheet = trigger.closest('.agy-sheet') || $(tid('aux-pane-split'))?.closest('.agy-sheet') || $('.agy-sheet');
       const dock = sheet || document.getElementById('root')?.parentElement || document.body;
-      const panel = el('aside', 'ag-ws-drawer ag-ws-surface');
+      const panel = markOwned(el('aside', 'ag-ws-drawer ag-ws-surface'));
+      panel.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
       panel.setAttribute('aria-label', tr('convDetails.title'));
       dock.classList.add('ag-ws-docked');
       if (!sheet) dock.classList.add('ag-ws-shell-fallback');
@@ -190506,7 +190590,8 @@ function createConversationDetails(deps) {
     connectors.after(outputs);
     let outputKey, showAll = false;
     const showOutputs = () => {
-      const files = deps.outputs?.(sid) || [], keyStr = JSON.stringify([showAll, files]);
+      const langNow = (() => { try { return deps.language?.() || 'en'; } catch { return 'en'; } })();
+      const files = deps.outputs?.(sid) || [], keyStr = JSON.stringify([langNow, showAll, files]);
       if (keyStr === outputKey) return;
       outputKey = keyStr;
       outputs.hidden = !files.length;
@@ -190578,7 +190663,7 @@ function createConversationDetails(deps) {
       const native = $(tid('titlebar-more-actions'), toolbar.parentElement), old = $('.ag-ws-fallback', toolbar);
       if (native) { old?.remove(); continue; }
       if (!old) {
-        const trigger = button('⋮', node => drawer ? closeDrawer() : mountDrawer(node), 'ag-ws-button ag-ws-fallback');
+        const trigger = markOwned(button('⋮', node => drawer ? closeDrawer() : mountDrawer(node), 'ag-ws-button ag-ws-fallback'));
         trigger.setAttribute('aria-label', tr('convDetails.title'));
         toolbar.append(trigger);
       }
@@ -190628,8 +190713,28 @@ function createConversationDetails(deps) {
   document.head.append(style);
   sync();
 
+  function setLang() {
+    if (disposed) return;
+    document.querySelectorAll('.ag-ws-fallback').forEach(node => {
+      node.setAttribute('aria-label', tr('convDetails.title'));
+    });
+    if (!drawer || !drawer.isConnected || !more?.isConnected) return;
+    const prevScrollEl = $('.ag-ws-drawer-scroll', drawer);
+    const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+    const openedGroups = new Set([...drawer.querySelectorAll('details[open]')].map(d => d.dataset.group).filter(Boolean));
+    const triggerRef = more;
+    mountDrawer(triggerRef);
+    if (!drawer) return;
+    const nextScrollEl = $('.ag-ws-drawer-scroll', drawer);
+    for (const d of drawer.querySelectorAll('details.ag-ws-ctx-details')) {
+      if (openedGroups.has(d.dataset.group)) d.open = true;
+    }
+    if (nextScrollEl) nextScrollEl.scrollTop = prevScrollTop;
+  }
+
   return {
     schedule,
+    setLang,
     dispose() {
       disposed = true;
       observer.disconnect();
@@ -217306,7 +217411,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '9a08002f0235823c',
+    buildId: '8eef5f90aa72ab16',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

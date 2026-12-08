@@ -505,3 +505,254 @@ test('compact overview and conversation details both fetch sessionTimeline when 
   const refreshSlice = mainSrc.slice(refreshStart, refreshStart + 600);
   assert.ok(refreshSlice.includes('contextFromDb'), 'conversationDetails.refreshContext should refetch when matched sessionTimeline lacks contextFromDb');
 });
+
+test('real i18n-runtime zh-CN does not re-translate conversation details or project memory in en/ja/ar while still translating native UI, and live language switch updates open drawer', t => {
+  const browser = [
+    process.env.AG_CM_TEST_BROWSER,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/google-chrome'
+  ].find(p => p && fs.existsSync(p));
+  if (!browser) return t.skip('Chromium unavailable');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-drawer-i18n-isolation-'));
+  t.after(() => fs.rmSync(tmp, { force: true, recursive: true, maxRetries: 3 }));
+
+  const zhDict = JSON.parse(fs.readFileSync(path.join(__dirname, 'i18n/zh-CN.json'), 'utf8'));
+  const i18nRuntimeSrc = fs.readFileSync(path.join(__dirname, 'i18n/i18n-runtime.js'), 'utf8');
+  const pmSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/project-memory.js'), 'utf8');
+  const jaDict = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/renderer/locales/ja.json'), 'utf8'));
+  const arDict = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/renderer/locales/ar.json'), 'utf8'));
+
+  const pickDict = (src, prefix) => {
+    const out = {};
+    for (const [k, v] of Object.entries(src)) {
+      if (k.startsWith(prefix)) out[k] = v;
+    }
+    return out;
+  };
+  const dicts = {
+    ja: { ...pickDict(jaDict, 'convDetails.'), ...pickDict(jaDict, 'projMem.') },
+    ar: { ...pickDict(arDict, 'convDetails.'), ...pickDict(arDict, 'projMem.') }
+  };
+
+  const html = [
+    '<div id="native-panel">',
+    '  <span id="native-settings">Settings</span>',
+    '  <span id="native-env">Environment</span>',
+    '  <span id="native-plugins">Plugins</span>',
+    '  <span id="native-connectors">Connectors</span>',
+    '</div>',
+    '<div class="agy-sheet" style="display:flex;width:960px;height:420px">',
+    '  <div data-testid="aux-pane-split" style="display:flex;flex:1">',
+    '    <div data-pane-id="pane-a" data-cascade-id="sid-a">',
+    '      <div data-testid="pane-titlebar-toolbar">',
+    '        <button id="moreA" data-testid="titlebar-more-actions" aria-expanded="false">More</button>',
+    '      </div>',
+    '    </div>',
+    '  </div>',
+    '</div>',
+    '<section id="agent-permissions"><div class="agy-card"><h3 id="native-perm-heading">Settings</h3></div></section>'
+  ].join('');
+
+  const driver = async function (LOCALE_DICTS) {
+    window.addEventListener('error', e => { window.driverError = e.message; });
+    const q = s => document.querySelector(s);
+    const assert = (v, k) => { if (!v) throw Error(k); };
+    const tick = (ms = 60) => new Promise(r => setTimeout(r, ms));
+
+    let currentLang = 'en';
+    const tr = (key) => {
+      if (currentLang === 'en') {
+        return CONVERSATION_DETAILS_FALLBACK_COPY[key] || PROJECT_MEMORY_FALLBACK_COPY[key] || key;
+      }
+      return LOCALE_DICTS[currentLang]?.[key] || CONVERSATION_DETAILS_FALLBACK_COPY[key] || PROJECT_MEMORY_FALLBACK_COPY[key] || key;
+    };
+
+    const detailsCtrl = createConversationDetails({
+      language: () => currentLang,
+      t: tr,
+      conversation: () => 'sid-a',
+      context: () => ({
+        used: 12000,
+        limit: 100000,
+        threshold: 85,
+        automatic: false,
+        canCompact: true,
+        groups: [
+          { label: 'Messages', tokens: 6000 },
+          { label: 'System prompt', tokens: 3000 },
+          { label: 'System tools', tokens: 2000 },
+          { label: 'MCP tools (deferred)', tokens: 1000 }
+        ]
+      }),
+      setThreshold: async () => ({ ok: true }),
+      compact: async () => true,
+      openSettings() {},
+      environment: () => ({ path: 'D:/demo/repo', remote: false }),
+      outputs: () => ['D:/demo/repo/out.md'],
+      connectors: async () => ({ ok: true, connectors: [] })
+    });
+
+    const memoryCtrl = createProjectMemory({
+      language: () => currentLang,
+      dateLocale: () => currentLang === 'ja' ? 'ja-JP' : (currentLang === 'ar' ? 'ar' : 'en-US'),
+      t: tr,
+      isPluginMode: () => true,
+      conversation: () => 'sid-a',
+      openSettings() {},
+      request: async () => ({
+        ok: true,
+        enabled: false,
+        project: 'demo-repo',
+        workspacePath: 'D:/demo/repo',
+        notes: []
+      })
+    });
+
+    // Trigger opening conversation details drawer while zh-CN client localization is active.
+    q('#moreA').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    q('#moreA').click();
+    await tick(120);
+    window.__AGY_RUN_FULL_SCAN__?.();
+    await tick(80);
+
+    const drawer = q('aside.ag-ws-drawer');
+    assert(drawer, 'drawer mounted');
+    assert(drawer.getAttribute('data-ag-plugin-i18n') === 'true', 'drawer must have data-ag-plugin-i18n');
+    assert(!drawer.hasAttribute('data-ag-ws-owned'), 'drawer must not use data-ag-ws-owned');
+
+    // Hover inside drawer to ensure pointerenter i18n hook skips plugin subtree.
+    drawer.querySelector('h3')?.dispatchEvent(new Event('pointerenter', { bubbles: false }));
+    await tick(60);
+
+    const drawerTextEn = drawer.textContent;
+    for (const expected of [
+      'Conversation details', 'Environment', 'Project memory', 'Remote Control',
+      'Context', 'System prompt', 'System tools', 'Messages', 'Available space',
+      'Auto', 'Compact chat', 'Plugins', 'Connectors', 'No connectors configured'
+    ]) {
+      assert(drawerTextEn.includes(expected), 'English drawer missing: ' + expected + ' | got: ' + drawerTextEn);
+    }
+    assert(!/[\u4e00-\u9fff]/.test(drawerTextEn), 'English drawer was re-translated into Chinese: ' + drawerTextEn);
+
+    // Settings section injected into #agent-permissions must mark only plugin section, not host container.
+    const memSetting = q('#ag-ws-memory-setting');
+    assert(memSetting, 'memory setting section mounted');
+    assert(memSetting.getAttribute('data-ag-plugin-i18n') === 'true', 'memory setting must be marked');
+    assert(!q('#agent-permissions').hasAttribute('data-ag-plugin-i18n'), 'host #agent-permissions must not be marked');
+    assert(!q('#agent-permissions .agy-card').hasAttribute('data-ag-plugin-i18n'), 'host .agy-card must not be marked');
+    assert(memSetting.textContent.includes('Project memory') && !/[\u4e00-\u9fff]/.test(memSetting.textContent), 'memory setting stayed English: ' + memSetting.textContent);
+
+    // Native host UI outside plugin subtrees must still translate to Chinese.
+    assert(q('#native-settings').textContent === '设置', 'native Settings -> 设置, got: ' + q('#native-settings').textContent);
+    assert(q('#native-env').textContent === '环境', 'native Environment -> 环境, got: ' + q('#native-env').textContent);
+    assert(q('#native-plugins').textContent === '插件', 'native Plugins -> 插件, got: ' + q('#native-plugins').textContent);
+    assert(q('#native-connectors').textContent === '连接器', 'native Connectors -> 连接器, got: ' + q('#native-connectors').textContent);
+    assert(q('#native-perm-heading').textContent === '设置', 'native heading inside #agent-permissions -> 设置, got: ' + q('#native-perm-heading').textContent);
+
+    // Open project memory modal and verify English isolation.
+    const memBtn = [...drawer.querySelectorAll('button')].find(b => b.textContent.includes('Project memory'));
+    assert(memBtn, 'project memory trigger in drawer');
+    memBtn.click();
+    await tick(120);
+    window.__AGY_RUN_FULL_SCAN__?.();
+    await tick(60);
+    const dlg = q('dialog.ag-ws-memory');
+    assert(dlg, 'memory dialog mounted');
+    assert(dlg.getAttribute('data-ag-plugin-i18n') === 'true', 'memory dialog must have data-ag-plugin-i18n');
+    assert(!dlg.hasAttribute('data-ag-ws-owned'), 'memory dialog must not use data-ag-ws-owned');
+    assert(dlg.textContent.includes('Project memory') && dlg.textContent.includes('Enable project memory'), 'memory dialog stayed English: ' + dlg.textContent);
+    assert(!/[\u4e00-\u9fff]/.test(dlg.textContent), 'memory dialog was re-translated into Chinese: ' + dlg.textContent);
+
+    // Close modal, re-open drawer, and live-switch language: en -> ja -> ar -> en.
+    dlg.querySelector('header button').click();
+    await tick(40);
+    q('#moreA').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    q('#moreA').click();
+    await tick(100);
+
+    currentLang = 'ja';
+    detailsCtrl.setLang?.('ja');
+    memoryCtrl.setLang?.('ja');
+    await tick(100);
+    window.__AGY_RUN_FULL_SCAN__?.();
+    await tick(60);
+    const jaText = q('aside.ag-ws-drawer').textContent;
+    assert(jaText.includes(LOCALE_DICTS.ja['convDetails.title']), 'Japanese title missing: ' + jaText);
+    assert(jaText.includes(LOCALE_DICTS.ja['convDetails.envHeading']), 'Japanese envHeading missing: ' + jaText);
+    assert(jaText.includes(LOCALE_DICTS.ja['projMem.title']), 'Japanese projMem title missing: ' + jaText);
+    assert(!jaText.includes('Conversation details') && !jaText.includes('Compact chat'), 'stale English left after ja switch: ' + jaText);
+
+    currentLang = 'ar';
+    detailsCtrl.setLang?.('ar');
+    memoryCtrl.setLang?.('ar');
+    await tick(100);
+    window.__AGY_RUN_FULL_SCAN__?.();
+    await tick(60);
+    const arDrawer = q('aside.ag-ws-drawer');
+    const arText = arDrawer.textContent;
+    assert(arText.includes(LOCALE_DICTS.ar['convDetails.title']), 'Arabic title missing: ' + arText);
+    assert(arText.includes(LOCALE_DICTS.ar['convDetails.contextHeading']), 'Arabic contextHeading missing: ' + arText);
+    assert(arText.includes(LOCALE_DICTS.ar['projMem.title']), 'Arabic projMem title missing: ' + arText);
+    assert(!arText.includes(LOCALE_DICTS.ja['convDetails.title']), 'stale Japanese left after ar switch: ' + arText);
+
+    currentLang = 'en';
+    detailsCtrl.setLang?.('en');
+    memoryCtrl.setLang?.('en');
+    await tick(100);
+    window.__AGY_RUN_FULL_SCAN__?.();
+    await tick(60);
+    const backEnText = q('aside.ag-ws-drawer').textContent;
+    assert(backEnText.includes('Conversation details') && backEnText.includes('Compact chat') && !/[\u4e00-\u9fff]/.test(backEnText), 'back to English failed: ' + backEnText);
+
+    detailsCtrl.dispose();
+    memoryCtrl.dispose();
+  };
+
+  const file = path.join(tmp, 'i18n-isolation.html');
+  const markFn = [
+    'const AG_PLUGIN_I18N_SKIP_CLASS = "ag-i18n-skip-editor-instance";',
+    'function markPluginOwnedNode(el) {',
+    '  if (!el || el.nodeType !== 1) return el;',
+    '  el.setAttribute("data-ag-plugin-i18n", "true");',
+    '  el.classList && el.classList.add(AG_PLUGIN_I18N_SKIP_CLASS);',
+    '  return el;',
+    '}',
+    'globalThis.__AG_MARK_PLUGIN_NODE__ = markPluginOwnedNode;'
+  ].join('\n');
+
+  fs.writeFileSync(
+    file,
+    [
+      '<!doctype html><html><body>',
+      html,
+      '<script>',
+      'window.__AGY_I18N_DATA__ = ' + JSON.stringify(zhDict) + ';',
+      'window.__AGY_I18N_CONFIG__ = { enabled: true, language: "zh-CN", brandTitle: "english" };',
+      '</script>',
+      '<script>' + i18nRuntimeSrc + '</script>',
+      '<script>' + markFn + '\n' + ui + '\n' + pmSrc + '</script>',
+      '<script>;(' + driver.toString() + ')(' + JSON.stringify(dicts) + ').then(()=>document.body.textContent="I18N_ISOLATION_PASSED").catch(e=>document.body.textContent="FAIL "+e.stack);</script>',
+      '</body></html>'
+    ].join('\n'),
+    'utf8'
+  );
+
+  const run = spawnSync(
+    browser,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--disable-background-networking',
+      '--user-data-dir=' + path.join(tmp, 'profile'),
+      '--virtual-time-budget=6000',
+      '--dump-dom',
+      require('node:url').pathToFileURL(file).href
+    ],
+    { encoding: 'utf8', timeout: 30000, maxBuffer: 4e6 }
+  );
+  assert.match(run.stdout || '', /<body>I18N_ISOLATION_PASSED<\/body>/, String(run.stdout || run.stderr).slice(-1200));
+});

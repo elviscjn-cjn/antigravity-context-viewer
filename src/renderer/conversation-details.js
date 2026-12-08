@@ -163,6 +163,22 @@ function createConversationDetails(deps) {
     if (copy != null) node.textContent = copy;
     return node;
   };
+  const markOwned = node => {
+    if (!node || node.nodeType !== 1) return node;
+    if (typeof markPluginOwnedNode === 'function') return markPluginOwnedNode(node);
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') return globalThis.__AG_MARK_PLUGIN_NODE__(node);
+    try { node.setAttribute('data-ag-plugin-i18n', 'true'); } catch { }
+    try { node.classList?.add?.('ag-i18n-skip-editor-instance'); } catch { }
+    return node;
+  };
+  const isRtlLang = () => {
+    try {
+      const lang = String(deps.language?.() || '').trim().toLowerCase();
+      return lang === 'ar' || lang.startsWith('ar-');
+    } catch {
+      return false;
+    }
+  };
   const button = (label, action, cls = 'ag-ws-button') => {
     const node = el('button', cls, label);
     node.type = 'button';
@@ -248,7 +264,8 @@ function createConversationDetails(deps) {
       closeDrawer();
       const sheet = trigger.closest('.agy-sheet') || $(tid('aux-pane-split'))?.closest('.agy-sheet') || $('.agy-sheet');
       const dock = sheet || document.getElementById('root')?.parentElement || document.body;
-      const panel = el('aside', 'ag-ws-drawer ag-ws-surface');
+      const panel = markOwned(el('aside', 'ag-ws-drawer ag-ws-surface'));
+      panel.setAttribute('dir', isRtlLang() ? 'rtl' : 'ltr');
       panel.setAttribute('aria-label', tr('convDetails.title'));
       dock.classList.add('ag-ws-docked');
       if (!sheet) dock.classList.add('ag-ws-shell-fallback');
@@ -648,7 +665,8 @@ function createConversationDetails(deps) {
     connectors.after(outputs);
     let outputKey, showAll = false;
     const showOutputs = () => {
-      const files = deps.outputs?.(sid) || [], keyStr = JSON.stringify([showAll, files]);
+      const langNow = (() => { try { return deps.language?.() || 'en'; } catch { return 'en'; } })();
+      const files = deps.outputs?.(sid) || [], keyStr = JSON.stringify([langNow, showAll, files]);
       if (keyStr === outputKey) return;
       outputKey = keyStr;
       outputs.hidden = !files.length;
@@ -720,7 +738,7 @@ function createConversationDetails(deps) {
       const native = $(tid('titlebar-more-actions'), toolbar.parentElement), old = $('.ag-ws-fallback', toolbar);
       if (native) { old?.remove(); continue; }
       if (!old) {
-        const trigger = button('⋮', node => drawer ? closeDrawer() : mountDrawer(node), 'ag-ws-button ag-ws-fallback');
+        const trigger = markOwned(button('⋮', node => drawer ? closeDrawer() : mountDrawer(node), 'ag-ws-button ag-ws-fallback'));
         trigger.setAttribute('aria-label', tr('convDetails.title'));
         toolbar.append(trigger);
       }
@@ -770,8 +788,28 @@ function createConversationDetails(deps) {
   document.head.append(style);
   sync();
 
+  function setLang() {
+    if (disposed) return;
+    document.querySelectorAll('.ag-ws-fallback').forEach(node => {
+      node.setAttribute('aria-label', tr('convDetails.title'));
+    });
+    if (!drawer || !drawer.isConnected || !more?.isConnected) return;
+    const prevScrollEl = $('.ag-ws-drawer-scroll', drawer);
+    const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+    const openedGroups = new Set([...drawer.querySelectorAll('details[open]')].map(d => d.dataset.group).filter(Boolean));
+    const triggerRef = more;
+    mountDrawer(triggerRef);
+    if (!drawer) return;
+    const nextScrollEl = $('.ag-ws-drawer-scroll', drawer);
+    for (const d of drawer.querySelectorAll('details.ag-ws-ctx-details')) {
+      if (openedGroups.has(d.dataset.group)) d.open = true;
+    }
+    if (nextScrollEl) nextScrollEl.scrollTop = prevScrollTop;
+  }
+
   return {
     schedule,
+    setLang,
     dispose() {
       disposed = true;
       observer.disconnect();
