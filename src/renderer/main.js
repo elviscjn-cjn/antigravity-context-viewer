@@ -20482,13 +20482,23 @@
         });
         legendEl.appendChild(card);
       });
+      const legendParent = legendEl.parentNode || legendEl.parentElement || null;
+      const existingNote = (typeof el === 'function' ? el('model-usage-unattr-note') : null)
+        || (legendParent?.querySelector ? legendParent.querySelector('[data-ag-unattributed-note="1"]') : null);
       if (summary.hasUnattributed && !modelUsageHideUnattr) {
-        const noteEl = document.createElement('div');
-        noteEl.className = 'model-usage-unattr-note';
-        noteEl.setAttribute('data-ag-unattributed-note', '1');
-        noteEl.style.cssText = 'grid-column:1 / -1;font-size:11px;line-height:1.45;opacity:0.72;margin-top:4px;';
-        noteEl.textContent = t('modelsUsage.unattributedNote');
-        legendEl.appendChild(noteEl);
+        if (legendParent && typeof legendParent.insertBefore === 'function') {
+          const noteEl = existingNote || document.createElement('div');
+          noteEl.id = 'model-usage-unattr-note';
+          noteEl.className = 'model-usage-unattr-note';
+          noteEl.setAttribute('data-ag-unattributed-note', '1');
+          noteEl.style.cssText = 'font-size:11px;line-height:1.45;opacity:0.72;margin-top:6px;';
+          noteEl.textContent = t('modelsUsage.unattributedNote');
+          if (!existingNote) {
+            legendParent.insertBefore(noteEl, legendEl.nextSibling || null);
+          }
+        }
+      } else if (existingNote && typeof existingNote.remove === 'function') {
+        existingNote.remove();
       }
     }
   }
