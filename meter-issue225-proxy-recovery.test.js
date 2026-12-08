@@ -696,3 +696,115 @@ test('proxy enable/modify/disable preserves CDP flag across standard, dual, and 
     fs.rmSync(tmpCli, { recursive: true, force: true });
   }
 });
+
+test('Windows HKCU Run login entry preserves origValue arguments across proxy enable and disable', () => {
+  if (process.platform !== 'win32') return;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-run-origvalue-'));
+  try {
+    const recordsPath = path.join(tmpDir, 'shortcut-records.json');
+    const regStorePath = path.join(tmpDir, 'mock-run-reg.json');
+    const fakeExe = path.join(tmpDir, 'Antigravity.exe');
+    const fakeVbs = path.join(tmpDir, 'ag-context-meter-launch.vbs');
+    const origRunValue = `"${fakeExe}" --hidden --profile=work --remote-debugging-port=9222`;
+    const origSidecarRunValue = `"${fakeExe}" --minimized --flag=keep`;
+    fs.writeFileSync(regStorePath, JSON.stringify({
+      AntigravityWork: origRunValue,
+      AntigravitySidecar: origSidecarRunValue
+    }, null, 2), 'utf8');
+
+    const runMockedPs = ({ proxyEnable, cdpMode }) => {
+      const baseScript = buildWindowsShortcutPatchPsScript();
+      const mockPrelude = `
+$script:__mockRegFile = '${regStorePath.replace(/'/g, "''")}'
+$script:__mockRunKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+function Test-Path {
+  param([string]$Path, [string]$LiteralPath, [string]$PathType)
+  if ($Path -eq $script:__mockRunKey -or $LiteralPath -eq $script:__mockRunKey) { return $true }
+  if ($LiteralPath) {
+    if ($PathType) { return Microsoft.PowerShell.Management\\Test-Path -LiteralPath $LiteralPath -PathType $PathType }
+    return Microsoft.PowerShell.Management\\Test-Path -LiteralPath $LiteralPath
+  }
+  if ($PathType) { return Microsoft.PowerShell.Management\\Test-Path -Path $Path -PathType $PathType }
+  return Microsoft.PowerShell.Management\\Test-Path -Path $Path
+}
+function Get-ItemProperty {
+  param([string]$Path)
+  if ($Path -eq $script:__mockRunKey) {
+    $raw = [System.IO.File]::ReadAllText($script:__mockRegFile, [System.Text.Encoding]::UTF8)
+    return ($raw | ConvertFrom-Json)
+  }
+  return Microsoft.PowerShell.Management\\Get-ItemProperty -Path $Path
+}
+function Set-ItemProperty {
+  param([string]$Path, [string]$Name, [object]$Value)
+  if ($Path -eq $script:__mockRunKey) {
+    $raw = [System.IO.File]::ReadAllText($script:__mockRegFile, [System.Text.Encoding]::UTF8)
+    $obj = $raw | ConvertFrom-Json
+    $map = @{}
+    foreach ($p in $obj.PSObject.Properties) { $map[$p.Name] = [string]$p.Value }
+    $map[$Name] = [string]$Value
+    [System.IO.File]::WriteAllText($script:__mockRegFile, ($map | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    return
+  }
+  Microsoft.PowerShell.Management\\Set-ItemProperty -Path $Path -Name $Name -Value $Value
+}
+`;
+      const scoped = mockPrelude + '\n' + baseScript.replace(
+        /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
+        '# scanDirs intentionally empty in isolated mock registry test'
+      );
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
+        encoding: 'utf8',
+        windowsHide: true,
+        env: {
+          ...process.env,
+          AG_LAUNCHER_CDP_MODE: cdpMode,
+          AG_LAUNCHER_CDP_ENABLE: cdpMode === 'enable' ? '1' : '0',
+          AG_LAUNCHER_LEGACY_CDP_ENABLE: '0',
+          AG_LAUNCHER_PROXY_ENABLE: proxyEnable ? '1' : '0',
+          AG_LAUNCHER_PROXY_VBS: proxyEnable ? fakeVbs : '',
+          AG_LAUNCHER_RECORDS_PATH: recordsPath,
+          AG_LAUNCHER_TARGET_EXE: fakeExe
+        }
+      });
+      assert.equal(r.status, 0, r.stderr || r.stdout);
+      return JSON.parse(r.stdout.trim());
+    };
+
+    // 1) Enable proxy: writes origValue into shortcut-records.json and wraps mocked HKCU\Run values
+    const onRes = runMockedPs({ proxyEnable: true, cdpMode: 'preserve' });
+    assert.equal(onRes.ok, true);
+    const wrappedReg = JSON.parse(fs.readFileSync(regStorePath, 'utf8'));
+    assert.ok(wrappedReg.AntigravityWork.includes('ag-context-meter-launch.vbs'));
+    assert.ok(wrappedReg.AntigravitySidecar.includes('ag-context-meter-launch.vbs'));
+    const savedRecs = JSON.parse(fs.readFileSync(recordsPath, 'utf8'));
+    assert.equal(savedRecs['HKCU\\Run\\AntigravityWork']?.origValue, origRunValue);
+    assert.equal(savedRecs['HKCU\\Run\\AntigravitySidecar']?.origValue, origSidecarRunValue);
+
+    // 2) Modify/re-run proxy while enabled (also verify legacy .lnk record without origValue is preserved)
+    savedRecs.legacyLnkId = {
+      lnkPath: 'C:\\Legacy\\Antigravity.lnk',
+      targetPath: fakeExe,
+      arguments: '--legacy-flag',
+      workingDirectory: tmpDir,
+      iconLocation: `${fakeExe},0`
+    };
+    fs.writeFileSync(recordsPath, JSON.stringify(savedRecs, null, 2), 'utf8');
+    const midRes = runMockedPs({ proxyEnable: true, cdpMode: 'preserve' });
+    assert.equal(midRes.ok, true);
+
+    // 3) Disable proxy: must read origValue from shortcut-records.json and restore full original arguments
+    const offRes = runMockedPs({ proxyEnable: false, cdpMode: 'preserve' });
+    assert.equal(offRes.ok, true);
+    const restoredReg = JSON.parse(fs.readFileSync(regStorePath, 'utf8'));
+    assert.equal(restoredReg.AntigravityWork, origRunValue);
+    assert.equal(restoredReg.AntigravitySidecar, origSidecarRunValue);
+
+    // Legacy .lnk record remains intact after Run entries are restored and cleaned
+    const finalRecs = JSON.parse(fs.readFileSync(recordsPath, 'utf8'));
+    assert.equal(finalRecs.legacyLnkId?.arguments, '--legacy-flag');
+    assert.equal(finalRecs['HKCU\\Run\\AntigravityWork'], undefined);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

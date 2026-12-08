@@ -760,12 +760,11 @@ if ($recordsPath -and (Test-Path -LiteralPath $recordsPath)) {
       $obj = $rawJson | ConvertFrom-Json
       if ($obj) {
         foreach ($prop in $obj.PSObject.Properties) {
-          $entry = @{
-            lnkPath = [string]$prop.Value.lnkPath
-            targetPath = [string]$prop.Value.targetPath
-            arguments = [string]$prop.Value.arguments
-            workingDirectory = [string]$prop.Value.workingDirectory
-            iconLocation = [string]$prop.Value.iconLocation
+          $entry = @{}
+          foreach ($field in @('lnkPath', 'targetPath', 'arguments', 'workingDirectory', 'iconLocation', 'origValue')) {
+            if ($prop.Value.PSObject.Properties[$field] -and $null -ne $prop.Value.$field -and [string]$prop.Value.$field -ne '') {
+              $entry[$field] = [string]$prop.Value.$field
+            }
           }
           if ($prop.Value.PSObject.Properties['hadManagedCdp'] -and $null -ne $prop.Value.hadManagedCdp) {
             $entry['hadManagedCdp'] = [bool]$prop.Value.hadManagedCdp
@@ -993,6 +992,7 @@ foreach ($spec in $scanDirs) {
 if ($recordsDirty -and $recordsPath) {
   try {
     [System.IO.File]::WriteAllText($recordsPath, ($records | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    $recordsDirty = $false
   } catch {}
 }
 
