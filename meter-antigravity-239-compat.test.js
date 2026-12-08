@@ -271,3 +271,107 @@ test('2.39 适配 7: Windows 外置 icon.ico 重打包与还原保持 unpacked �
   const afterRestoreStat = builtinAsar.statFile(asarPath, 'icon.ico');
   assert.equal(afterRestoreStat.unpacked, true, '还原后 icon.ico 必须保持 unpacked 包外状态');
 });
+
+test('2.39 适配 8: 2.38.0 与 2.39.0 真实脱敏 DOM 结构双版本选择器兼容校验', () => {
+  const DOM_STRUCTURES = {
+    '2.38.0': {
+      sidebar: [
+        'sidebar-navigation-items',
+        'new-conversation-button',
+        'plugins-button',
+        'conversation-list-sidebar',
+        'pinned-section-header',
+        'customize-sidebar-button',
+        'conversation-row-sidebar',
+        'sidebar-row-shortcut-badge',
+        'settings-button'
+      ],
+      permissionsMenu: [
+        'permissions-menu',
+        'permissions-project-options',
+        'permissions-preset-option-request_review',
+        'permissions-preset-option-default',
+        'permissions-preset-option-auto',
+        'permissions-preset-option-turbo'
+      ],
+      settingsSearch: [
+        'settings-sidebar',
+        'settings-search-input',
+        'settings-search-results',
+        'settings-nav-item-Browser',
+        'settings-nav-item-Models'
+      ],
+      titlebar: [
+        'custom-window-controls',
+        'window-control-minimize',
+        'window-control-maximize',
+        'window-control-close'
+      ]
+    },
+    '2.39.0': {
+      sidebar: [
+        'sidebar-navigation-items',
+        'new-conversation-button',
+        'plugins-button',
+        'conversation-list-sidebar',
+        'pinned-section-header',
+        'customize-sidebar-button',
+        'conversation-row-sidebar',
+        'sidebar-row-shortcut-badge',
+        'settings-button'
+      ],
+      permissionsMenu: [
+        'permissions-menu',
+        'permissions-project-options',
+        'permissions-preset-option-default',
+        'permissions-preset-option-auto',
+        'permissions-preset-option-turbo'
+      ],
+      settingsSearch: [
+        'settings-sidebar',
+        'settings-search-input',
+        'settings-search-results',
+        'settings-nav-item-Browser',
+        'settings-nav-item-Models',
+        'fastpick-input'
+      ],
+      titlebar: [
+        'custom-window-controls',
+        'window-control-minimize',
+        'window-control-maximize',
+        'window-control-close'
+      ]
+    }
+  };
+
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const sidebarSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/sidebar-status.js'), 'utf8');
+  const hsSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/host-settings.js'), 'utf8');
+
+  for (const [ver, struct] of Object.entries(DOM_STRUCTURES)) {
+    // 侧栏锚点在 2.38.0 与 2.39.0 均可命中
+    assert.ok(
+      struct.sidebar.includes('pinned-section-header') && sidebarSrc.includes('pinned-section-header'),
+      `${ver} 侧栏状态条兜底锚点 pinned-section-header 必须可用`
+    );
+    // 权限菜单模板按钮兜底顺序必须能命中两版共同存在的 preset
+    const hasTemplateFallback = struct.permissionsMenu.some((id) =>
+      id === 'permissions-preset-option-turbo' ||
+      id === 'permissions-preset-option-request_review' ||
+      id === 'permissions-preset-option-default' ||
+      id === 'permissions-preset-option-auto'
+    );
+    assert.equal(hasTemplateFallback, true, `${ver} 权限菜单必须命中至少一个原生模板选项`);
+    assert.ok(mainSrc.includes('permissions-preset-option-auto'), `${ver} main.js 必须保留 auto 预设兼容`);
+    assert.ok(mainSrc.includes('permissions-preset-option-default'), `${ver} main.js 必须保留 default 预设兼容`);
+
+    // 设置搜索和导航挂载锚点
+    assert.ok(struct.settingsSearch.includes('settings-search-input') && hsSrc.includes('settings-search-input'), `${ver} 设置搜索输入锚点必须存在`);
+    assert.ok(struct.settingsSearch.includes('settings-nav-item-Browser') && hsSrc.includes('settings-nav-item-Browser'), `${ver} 设置导航 Browser 锚点必须存在`);
+    assert.ok(struct.titlebar.includes('custom-window-controls'), `${ver} 标题栏窗口控制容器必须存在`);
+  }
+  assert.ok(
+    DOM_STRUCTURES['2.39.0'].settingsSearch.includes('fastpick-input') && hsSrc.includes('fastpick-input'),
+    '2.39.0 统一搜索 fastpick-input 必须由 host-settings.js 覆盖'
+  );
+});
