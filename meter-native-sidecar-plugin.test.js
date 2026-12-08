@@ -1796,3 +1796,13 @@ test('cloudcode-proxy: 启动恢复首次 SetCloudCodeURL 失败后应真正重�
     await new Promise(r => upstream.close(r));
   }
 });
+
+test('network settings page: refreshCloudCodeContextStatus uses callBackendWithPriority instead of non-existent liveHostPost', () => {
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'main.js'), 'utf8');
+  const fnStart = mainSrc.indexOf('async function refreshCloudCodeContextStatus()');
+  assert.ok(fnStart >= 0, 'refreshCloudCodeContextStatus must exist in main.js');
+  const fnSlice = mainSrc.slice(fnStart, fnStart + 800);
+  assert.ok(!/\bliveHostPost\b/.test(fnSlice), 'refreshCloudCodeContextStatus must not call non-existent liveHostPost');
+  assert.ok(fnSlice.includes('callBackendWithPriority'), 'refreshCloudCodeContextStatus must call callBackendWithPriority');
+  assert.ok(fnSlice.includes("'/cloudcode-context-status'"), 'refreshCloudCodeContextStatus must query /cloudcode-context-status');
+});

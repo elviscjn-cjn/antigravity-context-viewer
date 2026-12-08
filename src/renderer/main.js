@@ -35326,8 +35326,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let lastCloudCodeContextStatus = null;
   async function refreshCloudCodeContextStatus() {
     try {
-      if (typeof liveHostPost !== 'function') return;
-      const res = await liveHostPost('/cloudcode-context-status', {});
+      const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+      const out = await callBackendWithPriority({
+        ipcCall: typeof api?.getCloudCodeContextStatus === 'function' ? () => api.getCloudCodeContextStatus() : null,
+        liveRoute: '/cloudcode-context-status',
+        liveBody: {}
+      });
+      const res = out?.result;
       if (res && typeof res === 'object' && res.ok !== false) {
         lastCloudCodeContextStatus = res;
       }
@@ -43281,6 +43286,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           if (activeSub === 'network') {
             runCached('modules', () => refreshModulesDisplay());
+            void refreshCloudCodeContextStatus().then(() => {
+              try { syncHostSettingsUi(); } catch { }
+            });
             return;
           }
           if (activeSub === 'updates') {
