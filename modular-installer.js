@@ -142,7 +142,7 @@ try {
       const _stateBase = _matchedCfgPath ? _path.dirname(_matchedCfgPath) : _path.join(_localApp, 'AntigravityContextMeter');
       const _statusFile = _path.join(_stateBase, 'launch-proxy-status.json');
       const _probeCandidates = [
-        _path.join(__dirname, 'launch-proxy-probe.js'),
+        ...(typeof __dirname === 'string' && __dirname ? [_path.join(__dirname, 'launch-proxy-probe.js')] : []),
         _path.join(_stateBase, 'launchers', 'launch-proxy-probe.js')
       ];
       const _probeScript = _probeCandidates.find((p) => { try { return _fs.existsSync(p); } catch { return false; } }) || '';

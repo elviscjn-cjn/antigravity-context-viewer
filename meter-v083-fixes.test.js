@@ -1936,10 +1936,13 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
         fromPartition: (p) => (p === 'persist:hub-browser-anonymous' ? fakeWebviewSess : null)
       }
     };
+    const mockChildProcess = { ...require('child_process'), spawnSync: () => ({ status: 0, stdout: '', stderr: '' }) };
     const sb = {
-      require: (id) => (id === 'electron' ? mockElectron : require(id)),
+      require: (id) => (id === 'electron' ? mockElectron : id === 'child_process' ? mockChildProcess : require(id)),
+      __dirname,
       process: {
         platform: process.platform,
+        execPath: process.execPath,
         env: {
           AG_METER_STATE_DIR: tmpDir,
           HTTP_PROXY: 'http://stale-dead-proxy:10809',

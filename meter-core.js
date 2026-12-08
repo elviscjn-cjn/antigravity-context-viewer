@@ -10964,7 +10964,7 @@
         mBucket.isUnknownRawId ||
         (!mBucket.isAttributed && (mBucket.rawPlaceholderId || rawPidCand || /^(?:model_placeholder_|placeholder[-_])/i.test(rawModelCand)))
       );
-      const isUnknown = !mBucket.isAttributed || mBucket.modelKey === UNATTRIBUTED_MODEL_KEY;
+      const isUnknown = !mBucket.isAttributed || Boolean(mBucket.isUnknownRawId) || mBucket.modelKey === UNATTRIBUTED_MODEL_KEY;
 
       let attrKey = mBucket.modelKey || UNATTRIBUTED_MODEL_KEY;
       let attrLabel = mBucket.modelLabel || null;

@@ -698,12 +698,15 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
               }
             };
           }
+          if (id === 'child_process') {
+            return { ...origLoad.apply(this, arguments), spawnSync: () => ({ status: 0, stdout: '', stderr: '' }) };
+          }
           return origLoad.apply(this, arguments);
         };
         process.env.NO_PROXY = 'stale.env';
         process.env.no_proxy = 'stale.env';
-        const fn = new Function('require', 'process', 'globalThis', 'console', ${JSON.stringify(bootCode)});
-        fn(require, process, globalThis, console);
+        const fn = new Function('require', 'process', 'globalThis', 'console', '__dirname', ${JSON.stringify(bootCode)});
+        fn(require, process, globalThis, console, ${JSON.stringify(ROOT_DIR)});
         setTimeout(() => {
           console.log(JSON.stringify({
             bootInfo: globalThis.__AG_PROXY_BOOT_INFO__,
