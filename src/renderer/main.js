@@ -39493,8 +39493,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         document: typeof document !== 'undefined' ? document : null,
         window: typeof window !== 'undefined' ? window : null,
         enabled: typingPredictionFxConfig.predictEnabled !== false,
-        getRouteId: () => state.route || null,
-        getRecentTurns: () => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession() : []),
+        getRouteId: (ed) => (typeof resolveComposerSessionScope === 'function' ? (resolveComposerSessionScope(ed)?.routeId || null) : (state.route || null)),
+        getProjectKey: (ed) => (typeof resolveComposerSessionScope === 'function' ? (resolveComposerSessionScope(ed)?.projectKey || '') : ''),
+        getRecentTurns: (ed) => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession({ editorEl: ed || null }) : []),
         getModelAlias: () => (typeof resolveNextPromptModelAlias === 'function' ? resolveNextPromptModelAlias() : undefined),
         isHostBusy: () => Boolean(
           state.livePendingRequest

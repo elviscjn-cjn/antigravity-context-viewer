@@ -2296,21 +2296,27 @@ function registerMeterIpcHandlers(ipcMain) {
         return { ok: true, abstained: true, suggestion: '', reason: 'feature_disabled', requestCount: 0 };
       }
       const { predictNextPromptAsync, extractTurnsFromRawSteps } = require('./meter-next-prompt');
+      const reqCascadeId = typeof payload?.cascadeId === 'string' ? payload.cascadeId.trim() : '';
+      const validCascadeId = (reqCascadeId && reqCascadeId.toLowerCase() !== 'default' && !reqCascadeId.startsWith('new:')) ? reqCascadeId : '';
       let turns = Array.isArray(payload?.turns) ? payload.turns : [];
       let turnsSource = turns.length > 0 ? 'renderer_turns' : 'none';
       const hasValidPair = turns.some(t => t && (t.role === 'user' || t.sourceType === 'user') && (t.text || t.content))
         && turns.some(t => t && (t.role === 'assistant' || t.sourceType === 'assistant') && (t.text || t.content));
-      if (!hasValidPair && typeof payload?.cascadeId === 'string' && payload.cascadeId.trim()) {
+      if (!hasValidPair && validCascadeId) {
         try {
-          const tl = await collectSessionTimelineAsync(payload.cascadeId.trim(), { force: true });
-          const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
-            ? tl.recentConversationTurns
-            : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
-          if (recentTurns.length > 0) {
-            turns = recentTurns;
-            turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
-              ? 'timeline_recent_turns'
-              : 'timeline_raw_steps';
+          const tl = await collectSessionTimelineAsync(validCascadeId, { force: true });
+          const tlId = String(tl?.cascadeId || tl?.conversationId || tl?.sessionId || '').trim();
+          const idMatches = Boolean(tlId && tlId.toLowerCase() === validCascadeId.toLowerCase());
+          if (idMatches) {
+            const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+              ? tl.recentConversationTurns
+              : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
+            if (recentTurns.length > 0) {
+              turns = recentTurns;
+              turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+                ? 'timeline_recent_turns'
+                : 'timeline_raw_steps';
+            }
           }
         } catch { }
       }
@@ -2318,7 +2324,7 @@ function registerMeterIpcHandlers(ipcMain) {
         mode: payload?.mode === 'inline' ? 'inline' : undefined,
         draftPrefix: typeof payload?.draftPrefix === 'string' ? payload.draftPrefix : undefined,
         contextSummary: typeof payload?.contextSummary === 'string' ? payload.contextSummary : undefined,
-        cascadeId: typeof payload?.cascadeId === 'string' ? payload.cascadeId : undefined,
+        cascadeId: validCascadeId || undefined,
         turnId: typeof payload?.turnId === 'string' ? payload.turnId : undefined,
         language: typeof payload?.language === 'string' ? payload.language : undefined,
         turns,
@@ -2332,7 +2338,7 @@ function registerMeterIpcHandlers(ipcMain) {
         model: typeof payload?.model === 'string' && payload.model.trim() ? payload.model.trim() : undefined,
         allowGetModelResponseFallback: payload?.allowGetModelResponseFallback !== false
       });
-      return { ...out, turnsSource };
+      return { ...out, ...(validCascadeId ? { cascadeId: validCascadeId } : {}), turnsSource };
     } catch (e) {
       return { ok: false, abstained: true, suggestion: '', error: e.message };
     }

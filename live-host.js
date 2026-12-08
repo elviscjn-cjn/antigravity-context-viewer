@@ -2468,21 +2468,27 @@ function createLiveRequestHandler({
             return;
           }
           const { predictNextPromptAsync, extractTurnsFromRawSteps } = require('./meter-next-prompt');
+          const reqCascadeId = typeof request?.cascadeId === 'string' ? request.cascadeId.trim() : '';
+          const validCascadeId = (reqCascadeId && reqCascadeId.toLowerCase() !== 'default' && !reqCascadeId.startsWith('new:')) ? reqCascadeId : '';
           let turns = Array.isArray(request?.turns) ? request.turns : [];
           let turnsSource = turns.length > 0 ? 'renderer_turns' : 'none';
           const hasValidPair = turns.some(t => t && (t.role === 'user' || t.sourceType === 'user') && (t.text || t.content))
             && turns.some(t => t && (t.role === 'assistant' || t.sourceType === 'assistant') && (t.text || t.content));
-          if (!hasValidPair && typeof request?.cascadeId === 'string' && request.cascadeId.trim()) {
+          if (!hasValidPair && validCascadeId) {
             try {
-              const tl = await collectSessionTimelineAsync(request.cascadeId.trim(), { force: true });
-              const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
-                ? tl.recentConversationTurns
-                : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
-              if (recentTurns.length > 0) {
-                turns = recentTurns;
-                turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
-                  ? 'timeline_recent_turns'
-                  : 'timeline_raw_steps';
+              const tl = await collectSessionTimelineAsync(validCascadeId, { force: true });
+              const tlId = String(tl?.cascadeId || tl?.conversationId || tl?.sessionId || '').trim();
+              const idMatches = Boolean(tlId && tlId.toLowerCase() === validCascadeId.toLowerCase());
+              if (idMatches) {
+                const recentTurns = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+                  ? tl.recentConversationTurns
+                  : extractTurnsFromRawSteps(tl?.rawSteps || [], 8);
+                if (recentTurns.length > 0) {
+                  turns = recentTurns;
+                  turnsSource = Array.isArray(tl?.recentConversationTurns) && tl.recentConversationTurns.length > 0
+                    ? 'timeline_recent_turns'
+                    : 'timeline_raw_steps';
+                }
               }
             } catch { }
           }
@@ -2490,7 +2496,7 @@ function createLiveRequestHandler({
             mode: request?.mode === 'inline' ? 'inline' : undefined,
             draftPrefix: typeof request?.draftPrefix === 'string' ? request.draftPrefix : undefined,
             contextSummary: typeof request?.contextSummary === 'string' ? request.contextSummary : undefined,
-            cascadeId: typeof request?.cascadeId === 'string' ? request.cascadeId : undefined,
+            cascadeId: validCascadeId || undefined,
             turnId: typeof request?.turnId === 'string' ? request.turnId : undefined,
             language: typeof request?.language === 'string' ? request.language : undefined,
             turns,
@@ -2507,7 +2513,7 @@ function createLiveRequestHandler({
             allowGetModelResponseFallback: request?.allowGetModelResponseFallback !== false
           });
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ...predRes, turnsSource, backendVersion: PROJECT_VERSION, backendSource: effectiveBackendSource }));
+          res.end(JSON.stringify({ ...predRes, ...(validCascadeId ? { cascadeId: validCascadeId } : {}), turnsSource, backendVersion: PROJECT_VERSION, backendSource: effectiveBackendSource }));
           return;
         }
         if (req.url === '/export-session-meta') {

@@ -97118,15 +97118,114 @@ function initSessionCockpitGrid() {
     nextPromptState.metrics.shownCount += 1;
   }
 
-  function extractTurnsFromVisibleConversationDom() {
+  function readElementSessionId(el) {
+    if (!el || typeof el.getAttribute !== 'function') return '';
+    for (const attr of ['data-cascade-id', 'data-session-id', 'data-conversation-id', 'data-subagent-id']) {
+      const v = String(el.getAttribute(attr) || '').trim();
+      if (v) return v;
+    }
+    return '';
+  }
+
+  function readElementProjectKey(el) {
+    if (!el || typeof el.getAttribute !== 'function') return '';
+    for (const attr of ['data-workspace-path', 'data-project-path', 'data-workspace-uri', 'data-project-id']) {
+      const v = String(el.getAttribute(attr) || '').trim();
+      if (v) return v;
+    }
+    return '';
+  }
+
+  function resolveComposerSessionScope(editorOrComposer = null, explicitRouteId = null) {
+    const targetNode = editorOrComposer || (typeof document !== 'undefined' ? document.activeElement : null);
+    const subagentRoot = targetNode?.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]') || null;
+    const convRoot = subagentRoot
+      || targetNode?.closest?.('[data-testid="conversation-view"], [data-cascade-id], [data-session-id], [data-conversation-id]')
+      || null;
+    const idHost = targetNode?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]') || convRoot;
+    const domSessionId = readElementSessionId(idHost);
+    const projHost = targetNode?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]') || convRoot;
+    const domProjectKey = readElementProjectKey(projHost);
+    const fallbackProjectKey = String(
+      state.projectKey
+      || state.workspacePath
+      || state.scan?.workspacePath
+      || state.scan?.projectPath
+      || state.sessionTimeline?.workspacePath
+      || ''
+    ).trim();
+
+    const cleanExplicit = typeof explicitRouteId === 'string' ? explicitRouteId.trim() : '';
+    const isSubagent = Boolean(subagentRoot);
+    let routeId = null;
+    if (domSessionId) {
+      routeId = domSessionId;
+    } else if (isSubagent) {
+      routeId = null;
+    } else if (cleanExplicit) {
+      routeId = cleanExplicit;
+    } else {
+      const allViews = (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function')
+        ? Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || [])
+        : [];
+      if (allViews.length <= 1) {
+        routeId = state.route || null;
+      } else {
+        routeId = null;
+      }
+    }
+
+    return {
+      convRoot,
+      isSubagent,
+      domSessionId,
+      routeId,
+      projectKey: domProjectKey || (isSubagent ? '' : fallbackProjectKey)
+    };
+  }
+
+  function extractTurnsFromVisibleConversationDom(opts = {}) {
     try {
       if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return [];
-      const convRoot = document.querySelector('[data-testid="conversation-view"]') || document.body;
+      const anchorNode = opts?.editorEl || opts?.composerEl || null;
+      const requestedRouteId = typeof opts?.routeId === 'string' ? opts.routeId.trim() : '';
+      let convRoot = null;
+      let isSubagentContainer = false;
+
+      if (anchorNode) {
+        const subRoot = anchorNode.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]') || null;
+        convRoot = subRoot
+          || anchorNode.closest?.('[data-testid="conversation-view"], [data-cascade-id], [data-session-id], [data-conversation-id]')
+          || null;
+        isSubagentContainer = Boolean(subRoot);
+        if (!convRoot) return [];
+        const rootId = readElementSessionId(convRoot);
+        if (requestedRouteId && rootId && !sameRouteId(rootId, requestedRouteId)) {
+          return [];
+        }
+      } else {
+        const views = Array.from(document.querySelectorAll('[data-testid="conversation-view"]') || []);
+        if (requestedRouteId) {
+          convRoot = views.find(v => {
+            const vid = readElementSessionId(v);
+            return vid && sameRouteId(vid, requestedRouteId);
+          }) || null;
+          if (!convRoot && views.length === 1) {
+            const soleId = readElementSessionId(views[0]);
+            if (!soleId || sameRouteId(soleId, requestedRouteId)) convRoot = views[0];
+          }
+        } else if (views.length === 1) {
+          convRoot = views[0];
+        }
+        if (!convRoot) return [];
+      }
+
       if (!convRoot || typeof convRoot.querySelectorAll !== 'function') return [];
       const nodes = Array.from(convRoot.querySelectorAll('[data-bubble-side], [data-message-author-role], [data-turn-index]') || []);
       const out = [];
       for (const n of nodes) {
         if (!n || n.closest?.('#ag-context-meter, .ag-cm-turn-footer, .surface-composer')) continue;
+        if (!isSubagentContainer && n.closest?.('[data-testid="side-question-tab-conversation"]')) continue;
         const side = String(n.getAttribute?.('data-bubble-side') || n.getAttribute?.('data-message-author-role') || '').toLowerCase();
         const role = (side === 'right' || side === 'user') ? 'user' : ((side === 'left' || side === 'assistant' || side === 'model') ? 'assistant' : '');
         if (!role) continue;
@@ -97139,9 +97238,9 @@ function initSessionCockpitGrid() {
         }
       }
       if (out.some(t => t.role === 'assistant')) return out.slice(-6);
-      // 兜底：面板关闭且无 data-bubble-side 时，沿宿主系统工具栏回溯最新真实回复与前方用户消息
+      // 兜底：面板关闭且无 data-bubble-side 时，仅在已绑定局部容器内沿宿主系统工具栏回溯最新真实回复与前方用户消息
       const toolbars = Array.from(convRoot.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || [])
-        .filter(tb => tb && !tb.closest?.('[data-testid="side-question-tab-conversation"], #ag-context-meter'));
+        .filter(tb => tb && !tb.closest?.('#ag-context-meter') && (isSubagentContainer || !tb.closest?.('[data-testid="side-question-tab-conversation"]')));
       if (toolbars.length > 0) {
         const lastTb = toolbars[toolbars.length - 1];
         const msgBlock = lastTb.closest?.('[data-message-id], [data-step-index], article, section') || lastTb.parentElement?.parentElement || lastTb.parentElement;
@@ -97177,71 +97276,108 @@ function initSessionCockpitGrid() {
     }
   }
 
-  function extractRecentTurnsFromActiveSession() {
-    // 0. 优先读取后端 timeline 返回的最新精简对话轮次（不依赖右侧面板打开）
-    const recentTlTurns = Array.isArray(state.sessionTimeline?.recentConversationTurns)
-      ? state.sessionTimeline.recentConversationTurns
-      : [];
-    if (recentTlTurns.length > 0 && recentTlTurns.some(tr => tr && tr.role === 'assistant' && tr.text)) {
-      return recentTlTurns.slice(-8);
+  function doesGlobalSessionDataMatchScope(scope, recordId = '') {
+    if (!scope || !scope.routeId) return false;
+    if (scope.isSubagent && !scope.domSessionId) return false;
+    const cleanRecId = String(recordId || '').trim();
+    if (cleanRecId) {
+      return sameRouteId(cleanRecId, scope.routeId);
     }
-    // 1. 其次读取结构化 rawSteps（完整包含用户与助手正文及工具摘要）
-    const rawSteps = Array.isArray(state.sessionTimeline?.rawSteps) ? state.sessionTimeline.rawSteps : [];
-    if (rawSteps.length > 0) {
-      const fromSteps = [];
-      let pendingTools = [];
-      for (const st of rawSteps) {
-        if (!st || typeof st !== 'object') continue;
-        const uTxt = typeof st.userInput?.userResponse === 'string' ? st.userInput.userResponse.trim() : '';
-        if (uTxt) {
-          pendingTools = [];
-          fromSteps.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
-          continue;
-        }
-        if (st.type === 'TOOL_RESULT' && typeof st.content === 'string') {
-          pendingTools.push(st.content.slice(0, 120));
-          continue;
-        }
-        const aTxt = typeof st.plannerResponse?.response === 'string' ? st.plannerResponse.response.trim() : '';
-        if (aTxt) {
-          const stStatus = st.status === 'RUNNING' ? 'streaming' : (st.error ? 'error' : 'completed');
-          const toolSummary = pendingTools.slice(-3).join(' | ').slice(0, 320);
-          pendingTools = [];
-          if (fromSteps.length > 0 && fromSteps[fromSteps.length - 1].role === 'assistant') {
-            fromSteps[fromSteps.length - 1].text = `${fromSteps[fromSteps.length - 1].text}\n${aTxt}`.trim();
-            fromSteps[fromSteps.length - 1].status = stStatus;
-            if (toolSummary) fromSteps[fromSteps.length - 1].toolSummary = toolSummary;
-          } else {
-            fromSteps.push({
-              role: 'assistant',
-              sourceType: 'assistant',
-              text: aTxt,
-              status: stStatus,
-              ...(toolSummary ? { toolSummary } : {})
-            });
+    return Boolean(state.route && sameRouteId(state.route, scope.routeId));
+  }
+
+  function extractRecentTurnsFromActiveSession(opts = {}) {
+    const scope = resolveComposerSessionScope(opts?.editorEl || opts?.composerEl || null, opts?.routeId || null);
+    const tlId = String(
+      state.sessionTimeline?.cascadeId
+      || state.sessionTimeline?.conversationId
+      || state.sessionTimeline?.sessionId
+      || ''
+    ).trim();
+    const canUseTimeline = doesGlobalSessionDataMatchScope(scope, tlId);
+
+    if (canUseTimeline) {
+      // 0. 优先读取已校验归属的后端 timeline 最新精简对话轮次
+      const recentTlTurns = Array.isArray(state.sessionTimeline?.recentConversationTurns)
+        ? state.sessionTimeline.recentConversationTurns
+        : [];
+      if (recentTlTurns.length > 0 && recentTlTurns.some(tr => tr && tr.role === 'assistant' && tr.text)) {
+        return recentTlTurns.slice(-8);
+      }
+      // 1. 其次读取结构化 rawSteps
+      const rawSteps = Array.isArray(state.sessionTimeline?.rawSteps) ? state.sessionTimeline.rawSteps : [];
+      if (rawSteps.length > 0) {
+        const fromSteps = [];
+        let pendingTools = [];
+        for (const st of rawSteps) {
+          if (!st || typeof st !== 'object') continue;
+          const uTxt = typeof st.userInput?.userResponse === 'string' ? st.userInput.userResponse.trim() : '';
+          if (uTxt) {
+            pendingTools = [];
+            fromSteps.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
+            continue;
+          }
+          if (st.type === 'TOOL_RESULT' && typeof st.content === 'string') {
+            pendingTools.push(st.content.slice(0, 120));
+            continue;
+          }
+          const aTxt = typeof st.plannerResponse?.response === 'string' ? st.plannerResponse.response.trim() : '';
+          if (aTxt) {
+            const stStatus = st.status === 'RUNNING' ? 'streaming' : (st.error ? 'error' : 'completed');
+            const toolSummary = pendingTools.slice(-3).join(' | ').slice(0, 320);
+            pendingTools = [];
+            if (fromSteps.length > 0 && fromSteps[fromSteps.length - 1].role === 'assistant') {
+              fromSteps[fromSteps.length - 1].text = `${fromSteps[fromSteps.length - 1].text}\n${aTxt}`.trim();
+              fromSteps[fromSteps.length - 1].status = stStatus;
+              if (toolSummary) fromSteps[fromSteps.length - 1].toolSummary = toolSummary;
+            } else {
+              fromSteps.push({
+                role: 'assistant',
+                sourceType: 'assistant',
+                text: aTxt,
+                status: stStatus,
+                ...(toolSummary ? { toolSummary } : {})
+              });
+            }
           }
         }
+        if (fromSteps.length > 0) return fromSteps.slice(-8);
       }
-      if (fromSteps.length > 0) return fromSteps.slice(-8);
+      // 2. 兼容已带明确 role/text 的 turns 列表
+      const timelineTurns = Array.isArray(state.sessionTimeline?.turns) && state.sessionTimeline.turns.length > 0
+        ? state.sessionTimeline.turns
+        : (Array.isArray(state.timelineData?.turns) ? state.timelineData.turns : []);
+      if (timelineTurns.length > 0) {
+        const mapped = timelineTurns.slice(-8).map(tr => ({
+          role: tr.role || (tr.isAssistant ? 'assistant' : 'user'),
+          sourceType: tr.sourceType || (tr.isAssistant ? 'assistant' : 'user'),
+          text: tr.text || tr.promptText || tr.responseText || tr.summary || '',
+          status: tr.status || 'completed',
+          toolSummary: tr.toolSummary || '',
+          verificationEvidence: tr.verificationEvidence || ''
+        })).filter(tr => tr.text || tr.toolSummary || tr.verificationEvidence);
+        if (mapped.some(tr => tr.role === 'assistant')) return mapped;
+      }
     }
-    // 2. 兼容已带明确 role/text 的 turns 列表（含测试夹具与历史 timelineData）
-    const timelineTurns = Array.isArray(state.sessionTimeline?.turns) && state.sessionTimeline.turns.length > 0
-      ? state.sessionTimeline.turns
-      : (Array.isArray(state.timelineData?.turns) ? state.timelineData.turns : []);
-    if (timelineTurns.length > 0) {
-      const mapped = timelineTurns.slice(-8).map(tr => ({
-        role: tr.role || (tr.isAssistant ? 'assistant' : 'user'),
-        sourceType: tr.sourceType || (tr.isAssistant ? 'assistant' : 'user'),
-        text: tr.text || tr.promptText || tr.responseText || tr.summary || '',
-        status: tr.status || 'completed',
-        toolSummary: tr.toolSummary || '',
-        verificationEvidence: tr.verificationEvidence || ''
-      })).filter(tr => tr.text || tr.toolSummary || tr.verificationEvidence);
-      if (mapped.some(tr => tr.role === 'assistant')) return mapped;
-    }
-    // 3. 回退到当前可见宿主聊天 DOM 与 state.latest
-    const domTurns = extractTurnsFromVisibleConversationDom();
+
+    // 3. 回退到当前输入框所属局部 DOM 容器（严格绑定容器，绝不跨分屏或读 document.body）
+    const domTurns = extractTurnsFromVisibleConversationDom({
+      editorEl: opts?.editorEl || null,
+      composerEl: opts?.composerEl || null,
+      routeId: scope.routeId || ''
+    });
     if (domTurns.length > 0) return domTurns;
+
+    // 4. 仅当 state.latest 明确属于当前会话时才允许兜底
+    const latestId = String(
+      state.latest?.cascadeId
+      || state.latest?.conversationId
+      || state.latest?.sessionId
+      || ''
+    ).trim();
+    if (!doesGlobalSessionDataMatchScope(scope, latestId)) {
+      return [];
+    }
     const out = [];
     if (state.latest?.promptText) out.push({ role: 'user', sourceType: 'user', text: state.latest.promptText, status: 'completed' });
     if (state.latest?.responseText || state.latest?.lastText) {
@@ -97368,12 +97504,14 @@ function initSessionCockpitGrid() {
       return typingPredictorCtrl.notifyTurnCompleted({ source: opts.source });
     }
     if (!nextPromptEnabled && opts.force !== true) return { skipped: true, reason: 'disabled' };
-    const routeId = opts.routeId || state.route || null;
-    if (!routeId) return { skipped: true, reason: 'no_route' };
-    const composer = opts.composer || findActiveVisibleComposer(routeId);
+    const initialRoute = opts.routeId || state.route || null;
+    const composer = opts.composer || findActiveVisibleComposer(initialRoute);
     if (!composer) return { skipped: true, reason: 'no_composer' };
-    if (nextPromptState.isComposing) return { skipped: true, reason: 'ime_composing' };
     const editor = resolveComposerEditorEl(composer);
+    const scope = resolveComposerSessionScope(editor || composer, opts.routeId || null);
+    const routeId = scope.routeId || null;
+    if (!routeId) return { skipped: true, reason: 'no_route' };
+    if (nextPromptState.isComposing) return { skipped: true, reason: 'ime_composing' };
     if (!editor || editor.disabled || editor.getAttribute?.('aria-disabled') === 'true') {
       return { skipped: true, reason: 'editor_disabled' };
     }
@@ -97385,11 +97523,14 @@ function initSessionCockpitGrid() {
       return { skipped: true, reason: 'busy_approval_or_queue' };
     }
 
-    const turns = Array.isArray(opts.turns) ? opts.turns : extractRecentTurnsFromActiveSession();
+    const turns = Array.isArray(opts.turns)
+      ? opts.turns
+      : extractRecentTurnsFromActiveSession({ editorEl: editor, composerEl: composer, routeId });
     const hasExplicitTurns = Array.isArray(opts.turns);
     const hasCompletedSessionActivity = Boolean(
-      !hasExplicitTurns &&
-      (state.count > 0 || (Array.isArray(state.sessionCalls) && state.sessionCalls.some(c => c && c.status === 'final')))
+      !hasExplicitTurns
+      && doesGlobalSessionDataMatchScope(scope, '')
+      && (state.count > 0 || (Array.isArray(state.sessionCalls) && state.sessionCalls.some(c => c && c.status === 'final')))
       && state.sessionCalls?.at?.(-1)?.status !== 'streaming'
     );
     if (!turns.length && !hasCompletedSessionActivity) {
@@ -97442,15 +97583,35 @@ function initSessionCockpitGrid() {
         res = httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
       }
 
-      // 异步到达严格核对：会话切换 / 新轮开始 / 输入框已填草稿 / 开关关闭，必须丢弃旧建议
+      // 异步到达严格核对：会话切换 / 新轮开始 / 后端返回会话号不一致 / 输入框已填草稿 / 开关关闭，必须丢弃旧建议
       if (state.disposed || reqSeq !== nextPromptState.seq || (!nextPromptEnabled && opts.force !== true)) {
         return { skipped: true, stale: true, reason: 'superseded_or_disposed' };
       }
-      if ((state.route || routeId) !== routeId) {
+      if (res?.cascadeId && !sameRouteId(res.cascadeId, routeId)) {
+        dismissNextPromptSuggestion(false);
+        return { skipped: true, stale: true, reason: 'response_route_mismatch' };
+      }
+      const postScope = resolveComposerSessionScope(editor || composer, null);
+      const activeElNow = typeof document !== 'undefined' ? document.activeElement : null;
+      const activeComposerNow = activeElNow?.closest?.('.surface-composer') || null;
+      const switchedComposer = Boolean(activeComposerNow && activeComposerNow !== composer);
+      const focusMovedElsewhere = Boolean(
+        activeElNow
+        && activeElNow !== document.body
+        && activeElNow !== editor
+        && !composer.contains?.(activeElNow)
+      );
+      const activeScopeRoute = focusMovedElsewhere ? (resolveComposerSessionScope(activeElNow, null)?.routeId || '') : '';
+      if (
+        switchedComposer
+        || (postScope.routeId && !sameRouteId(postScope.routeId, routeId))
+        || (state.route && !sameRouteId(state.route, routeId) && (!postScope.domSessionId || focusMovedElsewhere))
+        || (focusMovedElsewhere && (!activeScopeRoute || !sameRouteId(activeScopeRoute, routeId)))
+      ) {
         dismissNextPromptSuggestion(false);
         return { skipped: true, stale: true, reason: 'route_changed' };
       }
-      const currentComp = findActiveVisibleComposer(routeId) || composer;
+      const currentComp = (composer && composer.isConnected !== false) ? composer : findActiveVisibleComposer(routeId);
       const currentEditor = resolveComposerEditorEl(currentComp);
       if (!currentEditor || readEditorDraftText(currentEditor).trim() !== '' || nextPromptState.isComposing || hasPendingHostApprovalOrQueue(currentComp)) {
         dismissNextPromptSuggestion(false);
@@ -120981,12 +121142,70 @@ function createHostSettingsController(deps = {}) {
       : (id) => (win?.clearTimeout ? win.clearTimeout(id) : clearTimeout(id));
 
     const getRouteId = typeof options.getRouteId === 'function' ? options.getRouteId : () => null;
+    const getProjectKey = typeof options.getProjectKey === 'function' ? options.getProjectKey : () => '';
     const getRecentTurns = typeof options.getRecentTurns === 'function' ? options.getRecentTurns : () => [];
     const getModelAlias = typeof options.getModelAlias === 'function' ? options.getModelAlias : () => undefined;
     const isHostBusy = typeof options.isHostBusy === 'function' ? options.isHostBusy : () => false;
     const getFxController = typeof options.getFxController === 'function' ? options.getFxController : () => null;
     const requestPrediction = typeof options.requestPrediction === 'function' ? options.requestPrediction : null;
     const onPredictionChange = typeof options.onPredictionChange === 'function' ? options.onPredictionChange : null;
+
+    let editorUidSeq = 1;
+    const editorInstanceIds = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function getEditorInstanceId(ed) {
+      if (!ed || !editorInstanceIds) return 'ed-0';
+      let id = editorInstanceIds.get(ed);
+      if (!id) {
+        id = `ed-${editorUidSeq++}`;
+        editorInstanceIds.set(ed, id);
+      }
+      return id;
+    }
+
+    function resolveEditorScope(editorEl) {
+      let domRoute = '';
+      let domProject = '';
+      let isSubagent = false;
+      try {
+        const subRoot = editorEl?.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]');
+        isSubagent = Boolean(subRoot);
+        const idHost = editorEl?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]');
+        if (idHost && typeof idHost.getAttribute === 'function') {
+          domRoute = String(
+            idHost.getAttribute('data-cascade-id')
+            || idHost.getAttribute('data-session-id')
+            || idHost.getAttribute('data-conversation-id')
+            || idHost.getAttribute('data-subagent-id')
+            || ''
+          ).trim();
+        }
+        const projHost = editorEl?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]');
+        if (projHost && typeof projHost.getAttribute === 'function') {
+          domProject = String(
+            projHost.getAttribute('data-workspace-path')
+            || projHost.getAttribute('data-project-path')
+            || projHost.getAttribute('data-workspace-uri')
+            || projHost.getAttribute('data-project-id')
+            || ''
+          ).trim();
+        }
+      } catch { }
+      const rawRoute = domRoute || (isSubagent ? '' : String(getRouteId(editorEl) || '').trim());
+      const cleanRoute = (rawRoute && rawRoute.toLowerCase() !== 'default') ? rawRoute : '';
+      const rawProj = domProject || String(getProjectKey(editorEl) || '').trim();
+      const projNorm = rawProj.replace(/[\\/]+$/, '').toLowerCase();
+      const edKey = getEditorInstanceId(editorEl);
+      const scopeKey = cleanRoute
+        ? `session|${projNorm}|${cleanRoute.toLowerCase()}`
+        : `new|${projNorm}|${isSubagent ? 'sub' : 'main'}|${edKey}`;
+      return {
+        routeId: cleanRoute || null,
+        projectKey: projNorm,
+        scopeKey,
+        isSubagent,
+        isNewSession: !cleanRoute
+      };
+    }
 
     let enabled = options.enabled !== false;
     let started = false;
@@ -121186,10 +121405,19 @@ function createHostSettingsController(deps = {}) {
       if (!doc) return null;
       const act = doc.activeElement;
       if (act && isManagedChatEditor(act)) return act;
-      const lex = doc.querySelector?.('div[data-lexical-editor="true"][contenteditable="true"]');
-      if (lex && isManagedChatEditor(lex)) return lex;
-      const comp = doc.querySelector?.('.surface-composer [contenteditable="true"], .surface-composer textarea');
-      if (comp && isManagedChatEditor(comp)) return comp;
+      const allEditors = Array.from(doc.querySelectorAll?.('div[data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], .surface-composer textarea') || [])
+        .filter((el) => isManagedChatEditor(el));
+      if (allEditors.length === 1) return allEditors[0];
+      if (allEditors.length > 1) {
+        const curRoute = String(getRouteId(null) || '').trim().toLowerCase();
+        if (curRoute) {
+          const matched = allEditors.find((ed) => {
+            const sc = resolveEditorScope(ed);
+            return sc.routeId && sc.routeId.toLowerCase() === curRoute;
+          });
+          if (matched) return matched;
+        }
+      }
       return null;
     }
 
@@ -121200,8 +121428,10 @@ function createHostSettingsController(deps = {}) {
         return { ok: false, skipped: true, reason: gate.reason };
       }
 
-      const routeId = getRouteId() || 'default';
-      const turns = getRecentTurns() || [];
+      const scope = resolveEditorScope(editorEl);
+      const routeId = scope.routeId;
+      const scopeKey = scope.scopeKey;
+      const turns = getRecentTurns(editorEl) || [];
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
       if (mode === 'followup' && !contextSummary) {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'no_context_for_followup' });
@@ -121210,7 +121440,7 @@ function createHostSettingsController(deps = {}) {
 
       const normPrefix = String(draftPrefix || '');
       const ctxSig = hashStringFast(contextSummary.slice(-420));
-      const cacheKey = `${mode}|${routeId}|${ctxSig}|${normPrefix}`;
+      const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${normPrefix}`;
       // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
@@ -121268,7 +121498,8 @@ function createHostSettingsController(deps = {}) {
         const res = await requestPrediction({
           mode,
           source: 'typing-predictor',
-          cascadeId: routeId,
+          ...(routeId ? { cascadeId: routeId } : {}),
+          ...(scope.projectKey ? { projectKey: scope.projectKey } : {}),
           draftPrefix: normPrefix,
           contextSummary,
           turns,
@@ -121281,7 +121512,7 @@ function createHostSettingsController(deps = {}) {
         }
         const latencyMs = nowFn() - startedAt;
 
-        // 过期与状态一致性校验
+        // 过期与状态一致性校验（所有校验通过后才允许写入缓存和展示）
         if (disposed || !started || !enabled || seq !== reqSeq || controller?.signal?.aborted) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
           return { ok: false, stale: true, reason: 'superseded_or_aborted' };
@@ -121291,11 +121522,20 @@ function createHostSettingsController(deps = {}) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'busy_or_hidden', latencyMs });
           return { ok: false, stale: true, reason: 'busy_or_hidden' };
         }
-        const currentDraft = readEditorText(editorEl);
-        if ((getRouteId() || 'default') !== routeId || !isCaretAtEnd(editorEl, doc, win)) {
+        if (!editorEl.isConnected || (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement))) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'editor_changed', latencyMs });
+          return { ok: false, stale: true, reason: 'editor_changed' };
+        }
+        const postScope = resolveEditorScope(editorEl);
+        if (postScope.scopeKey !== scopeKey || !isCaretAtEnd(editorEl, doc, win)) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'route_or_caret_changed', latencyMs });
           return { ok: false, stale: true, reason: 'route_or_caret_changed' };
         }
+        if (routeId && res?.cascadeId && String(res.cascadeId).trim().toLowerCase() !== routeId.toLowerCase()) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'response_route_mismatch', latencyMs });
+          return { ok: false, stale: true, reason: 'response_route_mismatch' };
+        }
+        const currentDraft = readEditorText(editorEl);
 
         if (!res || !res.ok) {
           metrics.aiErrorCount += 1;
@@ -121440,13 +121680,14 @@ function createHostSettingsController(deps = {}) {
       const lastLine = draft.split('\n').pop() || '';
       if (lastLine.trim().length < 2) return;
 
-      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字
+      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字（仅使用当前输入框对应会话的 turns）
       const tLocalStart = nowFn();
-      const turns = getRecentTurns() || [];
+      const scope = resolveEditorScope(editorEl);
+      const turns = getRecentTurns(editorEl) || [];
       const localHit = predictLocalPrefixCompletion(lastLine, turns);
       if (localHit && localHit.suggestion) {
         metrics.localHitCount += 1;
-        const routeId = getRouteId() || 'default';
+        const routeId = scope.routeId;
         showSuggestion(editorEl, {
           mode: 'inline',
           baseDraft: draft,
@@ -137299,8 +137540,9 @@ if (typeof module !== 'undefined' && module.exports) {
         document: typeof document !== 'undefined' ? document : null,
         window: typeof window !== 'undefined' ? window : null,
         enabled: typingPredictionFxConfig.predictEnabled !== false,
-        getRouteId: () => state.route || null,
-        getRecentTurns: () => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession() : []),
+        getRouteId: (ed) => (typeof resolveComposerSessionScope === 'function' ? (resolveComposerSessionScope(ed)?.routeId || null) : (state.route || null)),
+        getProjectKey: (ed) => (typeof resolveComposerSessionScope === 'function' ? (resolveComposerSessionScope(ed)?.projectKey || '') : ''),
+        getRecentTurns: (ed) => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession({ editorEl: ed || null }) : []),
         getModelAlias: () => (typeof resolveNextPromptModelAlias === 'function' ? resolveNextPromptModelAlias() : undefined),
         isHostBusy: () => Boolean(
           state.livePendingRequest
@@ -215205,7 +215447,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '86e826f0ca923b16',
+    buildId: '1c09fea3d8d565af',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

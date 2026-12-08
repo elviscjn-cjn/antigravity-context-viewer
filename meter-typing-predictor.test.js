@@ -868,3 +868,314 @@ test('7. readEditorText 还原 <br> 与多段换行，且 Shift+Enter 换行立�
   assert.equal(synced.at(-1), '', '应同步通知覆盖层清空上一行隐字提示');
   predictor.dispose();
 });
+
+test('discussion 161: split panes, fast switch, new session across projects, subagent composer, and backend id verification prevent cross-session leakage', async () => {
+  const vm = require('node:vm');
+  const http = require('node:http');
+  const { createLiveRequestHandler } = require('./live-host');
+
+  // Helper: evaluate next-prompt.js helper functions in an isolated sandbox with mock DOM & state
+  const npSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'next-prompt.js'), 'utf8');
+  function createNextPromptHarness(env, initialState = {}) {
+    const state = {
+      route: null,
+      projectKey: '',
+      sessionTimeline: null,
+      timelineData: null,
+      latest: null,
+      sessionCalls: [],
+      count: 0,
+      disposed: false,
+      ...initialState
+    };
+    const sandbox = {
+      window: env.win,
+      document: env.doc,
+      state,
+      localStorage: { getItem: () => null, setItem: () => {} },
+      activeDisposers: new Set(),
+      sameRouteId: (a, b) => Boolean(a && b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase()),
+      hasLiveHttpBridge: () => false,
+      console,
+      Set, Map, Array, Object, String, Number, Boolean, Date, Math, RegExp, Promise,
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id)
+    };
+    vm.runInNewContext(
+      `${npSrc}\n;globalThis.__np = { extractTurnsFromVisibleConversationDom, extractRecentTurnsFromActiveSession, findActiveVisibleComposer, resolveComposerSessionScope: typeof resolveComposerSessionScope === 'function' ? resolveComposerSessionScope : null };`,
+      sandbox
+    );
+    return { state, np: sandbox.__np };
+  }
+
+  function appendConversationPane(env, { id, project, userText, assistantText, isSubagent = false }) {
+    const pane = env.doc.createElement('div');
+    pane.setAttribute('data-testid', isSubagent ? 'side-question-tab-conversation' : 'conversation-view');
+    if (id) pane.setAttribute('data-cascade-id', id);
+    if (project) pane.setAttribute('data-workspace-path', project);
+    if (userText) {
+      const u = env.doc.createElement('div');
+      u.setAttribute('data-bubble-side', 'right');
+      u.textContent = userText;
+      pane.appendChild(u);
+    }
+    if (assistantText) {
+      const a = env.doc.createElement('div');
+      a.setAttribute('data-bubble-side', 'left');
+      a.textContent = assistantText;
+      pane.appendChild(a);
+    }
+    const composer = env.doc.createElement('div');
+    composer.className = 'surface-composer';
+    const editor = env.doc.createElement('div');
+    editor.setAttribute('data-lexical-editor', 'true');
+    editor.setAttribute('contenteditable', 'true');
+    composer.appendChild(editor);
+    pane.appendChild(composer);
+    env.doc.body.appendChild(pane);
+    return { pane, composer, editor };
+  }
+
+  // Case 1: Split panes — Pane A (conv-alpha) + Pane B (conv-beta), user focuses Pane B
+  {
+    const env = createMiniDomEnv();
+    const paneA = appendConversationPane(env, {
+      id: 'conv-alpha',
+      project: 'D:/ProjAlpha',
+      userText: 'Explain alpha_secret_module.js',
+      assistantText: 'alpha_secret_module.js handles billing.'
+    });
+    const paneB = appendConversationPane(env, {
+      id: 'conv-beta',
+      project: 'D:/ProjBeta',
+      userText: 'Inspect beta_router.ts',
+      assistantText: 'beta_router.ts dispatches routes.'
+    });
+    env.doc.activeElement = paneB.editor;
+    const { np } = createNextPromptHarness(env, {
+      route: 'conv-alpha',
+      sessionTimeline: {
+        cascadeId: 'conv-alpha',
+        recentConversationTurns: [
+          { role: 'user', text: 'Explain alpha_secret_module.js' },
+          { role: 'assistant', text: 'alpha_secret_module.js handles billing.' }
+        ]
+      }
+    });
+    const turnsForB = np.extractRecentTurnsFromActiveSession({ editorEl: paneB.editor, routeId: 'conv-beta' });
+    const joinedB = turnsForB.map(t => t.text).join('\n');
+    assert.ok(joinedB.includes('beta_router.ts'), `split pane B should read conv-beta turns, got: ${joinedB}`);
+    assert.ok(!joinedB.includes('alpha_secret_module.js'), `split pane B must not leak conv-alpha turns: ${joinedB}`);
+    assert.ok(paneA.editor !== paneB.editor);
+  }
+
+  // Case 2: Fast switch — switched to conv-new-empty while stale DOM from conv-old still exists
+  {
+    const env = createMiniDomEnv();
+    appendConversationPane(env, {
+      id: 'conv-old',
+      project: 'D:/ProjOld',
+      userText: 'Old project secret_old_api.js',
+      assistantText: 'secret_old_api.js is deprecated.'
+    });
+    const paneNew = appendConversationPane(env, {
+      id: 'conv-new-empty',
+      project: 'D:/ProjNew',
+      userText: '',
+      assistantText: ''
+    });
+    env.doc.activeElement = paneNew.editor;
+    const { np } = createNextPromptHarness(env, {
+      route: 'conv-new-empty',
+      sessionTimeline: null,
+      latest: { cascadeId: 'conv-old', promptText: 'Old project secret_old_api.js', responseText: 'secret_old_api.js is deprecated.' }
+    });
+    const turnsNew = np.extractRecentTurnsFromActiveSession({ editorEl: paneNew.editor, routeId: 'conv-new-empty' });
+    assert.equal(turnsNew.length, 0, `newly switched empty session must not borrow conv-old DOM/latest, got: ${JSON.stringify(turnsNew)}`);
+  }
+
+  // Case 3: New session without ID across different projects must not share cache or read other sessions
+  {
+    const env = createMiniDomEnv();
+    const paneX = appendConversationPane(env, { id: '', project: 'D:/ProjectX', userText: '', assistantText: '' });
+    const paneY = appendConversationPane(env, { id: '', project: 'D:/ProjectY', userText: '', assistantText: '' });
+
+    let activeProject = 'D:/ProjectX';
+    const seenPayloads = [];
+    const predictor = predMod.createTypingPredictorController({
+      document: env.doc,
+      window: env.win,
+      debounceMs: 50,
+      now: () => env.getNow(),
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id),
+      getRouteId: () => null,
+      getProjectKey: () => activeProject,
+      getRecentTurns: () => [],
+      requestPrediction: async (payload) => {
+        seenPayloads.push(payload);
+        return {
+          ok: true,
+          suggestion: activeProject === 'D:/ProjectX' ? ' projectX_only_suffix' : ' projectY_only_suffix',
+          model: 'MODEL_PLACEHOLDER_FLASH'
+        };
+      }
+    });
+    predictor.start();
+
+    env.doc.activeElement = paneX.editor;
+    paneX.editor.textContent = 'check config';
+    const resX = await predictor.requestImmediateForTest(paneX.editor, 'inline', 'test-x');
+    assert.equal(resX.ok, true);
+    assert.equal(resX.suggestion, ' projectX_only_suffix');
+
+    // Switch to Project Y (still no session ID): must NOT hit Project X's cache!
+    activeProject = 'D:/ProjectY';
+    predictor.notifyRouteChanged();
+    env.doc.activeElement = paneY.editor;
+    paneY.editor.textContent = 'check config';
+    const resY = await predictor.requestImmediateForTest(paneY.editor, 'inline', 'test-y');
+    assert.equal(resY.ok, true);
+    assert.equal(resY.cached, undefined, 'new session in Project Y must not hit Project X cache');
+    assert.equal(resY.suggestion, ' projectY_only_suffix');
+    assert.equal(seenPayloads.length, 2);
+    predictor.dispose();
+  }
+
+  // Case 4: In-flight request from session A resolves after switching to session B -> must not show or write into B's cache
+  {
+    const env = createMiniDomEnv();
+    const paneA = appendConversationPane(env, { id: 'conv-a', project: 'D:/ProjA', userText: 'Hi A', assistantText: 'Reply A' });
+    const paneB = appendConversationPane(env, { id: 'conv-b', project: 'D:/ProjB', userText: 'Hi B', assistantText: 'Reply B' });
+    let currentRoute = 'conv-a';
+    let currentProject = 'D:/ProjA';
+    let resolveInFlightA = null;
+    let callNum = 0;
+
+    const predictor = predMod.createTypingPredictorController({
+      document: env.doc,
+      window: env.win,
+      debounceMs: 50,
+      now: () => env.getNow(),
+      setTimeout: (fn, ms) => env.win.setTimeout(fn, ms),
+      clearTimeout: (id) => env.win.clearTimeout(id),
+      getRouteId: (ed) => ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || currentRoute,
+      getProjectKey: (ed) => ed?.closest?.('[data-workspace-path]')?.getAttribute?.('data-workspace-path') || currentProject,
+      getRecentTurns: (ed) => {
+        const cid = ed?.closest?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id') || currentRoute;
+        return cid === 'conv-a'
+          ? [{ role: 'user', text: 'Hi A' }, { role: 'assistant', text: 'Reply A' }]
+          : [{ role: 'user', text: 'Hi B' }, { role: 'assistant', text: 'Reply B' }];
+      },
+      requestPrediction: async () => {
+        callNum += 1;
+        if (callNum === 1) {
+          return new Promise((resolve) => { resolveInFlightA = resolve; });
+        }
+        return { ok: true, cascadeId: 'conv-b', suggestion: 'Only for B', model: 'MODEL_PLACEHOLDER_FLASH' };
+      }
+    });
+    predictor.start();
+
+    env.doc.activeElement = paneA.editor;
+    const pA = predictor.requestImmediateForTest(paneA.editor, 'followup', 'test-a');
+    await Promise.resolve();
+    // Switch to conv-b before A resolves
+    currentRoute = 'conv-b';
+    currentProject = 'D:/ProjB';
+    predictor.notifyRouteChanged();
+    env.doc.activeElement = paneB.editor;
+    // Resolve A's stale request
+    resolveInFlightA({ ok: true, cascadeId: 'conv-a', suggestion: 'Stale from A', model: 'MODEL_PLACEHOLDER_FLASH' });
+    const rA = await pA;
+    assert.equal(rA.stale || rA.aborted, true, 'stale response from A must be discarded');
+    assert.equal(predictor.getActiveSuggestion(paneB.editor), '', 'pane B must not show stale suggestion from A');
+
+    const rB = await predictor.requestImmediateForTest(paneB.editor, 'followup', 'test-b');
+    assert.equal(rB.ok, true);
+    assert.equal(rB.suggestion, 'Only for B');
+    predictor.dispose();
+  }
+
+  // Case 5: Subagent dialog composer must not borrow main conversation turns
+  {
+    const env = createMiniDomEnv();
+    appendConversationPane(env, {
+      id: 'conv-main',
+      project: 'D:/ProjMain',
+      userText: 'Main task secret_main.js',
+      assistantText: 'Main assistant reply about secret_main.js'
+    });
+    const subPane = appendConversationPane(env, {
+      id: '',
+      project: '',
+      userText: '',
+      assistantText: '',
+      isSubagent: true
+    });
+    env.doc.activeElement = subPane.editor;
+    const { np } = createNextPromptHarness(env, {
+      route: 'conv-main',
+      sessionTimeline: {
+        cascadeId: 'conv-main',
+        recentConversationTurns: [
+          { role: 'user', text: 'Main task secret_main.js' },
+          { role: 'assistant', text: 'Main assistant reply about secret_main.js' }
+        ]
+      }
+    });
+    const subTurns = np.extractRecentTurnsFromActiveSession({ editorEl: subPane.editor });
+    assert.equal(subTurns.length, 0, `subagent composer without own turns must not borrow main session turns: ${JSON.stringify(subTurns)}`);
+  }
+
+  // Case 6: Backend /predict-next-prompt verifies timeline cascadeId matches requested cascadeId
+  {
+    const handler = createLiveRequestHandler({
+      secret: 'tok-161',
+      getAllowedOrigins: () => ['http://127.0.0.1:41000'],
+      collectSessionTimelineAsync: async () => ({
+        cascadeId: 'wrong-session-999',
+        recentConversationTurns: [
+          { role: 'user', text: 'Wrong session prompt' },
+          { role: 'assistant', text: 'Wrong session reply' }
+        ]
+      })
+    });
+    const srv = http.createServer(handler);
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    try {
+      const body = JSON.stringify({
+        cascadeId: 'requested-session-111',
+        source: 'typing-predictor',
+        mode: 'followup',
+        turns: [],
+        allowWhenDisabled: true
+      });
+      const resp = await new Promise((resolve, reject) => {
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port,
+          path: '/predict-next-prompt',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body),
+            Origin: 'http://127.0.0.1:41000',
+            'X-AG-Context-Token': 'tok-161'
+          }
+        }, (res) => {
+          let data = '';
+          res.on('data', c => { data += c; });
+          res.on('end', () => resolve(JSON.parse(data)));
+        });
+        req.on('error', reject);
+        req.end(body);
+      });
+      assert.equal(resp.turnsSource, 'none', `mismatched timeline cascadeId must be rejected, got turnsSource=${resp.turnsSource}`);
+      assert.equal(resp.abstained, true);
+    } finally {
+      await new Promise(r => srv.close(r));
+    }
+  }
+});

@@ -878,12 +878,70 @@
       : (id) => (win?.clearTimeout ? win.clearTimeout(id) : clearTimeout(id));
 
     const getRouteId = typeof options.getRouteId === 'function' ? options.getRouteId : () => null;
+    const getProjectKey = typeof options.getProjectKey === 'function' ? options.getProjectKey : () => '';
     const getRecentTurns = typeof options.getRecentTurns === 'function' ? options.getRecentTurns : () => [];
     const getModelAlias = typeof options.getModelAlias === 'function' ? options.getModelAlias : () => undefined;
     const isHostBusy = typeof options.isHostBusy === 'function' ? options.isHostBusy : () => false;
     const getFxController = typeof options.getFxController === 'function' ? options.getFxController : () => null;
     const requestPrediction = typeof options.requestPrediction === 'function' ? options.requestPrediction : null;
     const onPredictionChange = typeof options.onPredictionChange === 'function' ? options.onPredictionChange : null;
+
+    let editorUidSeq = 1;
+    const editorInstanceIds = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function getEditorInstanceId(ed) {
+      if (!ed || !editorInstanceIds) return 'ed-0';
+      let id = editorInstanceIds.get(ed);
+      if (!id) {
+        id = `ed-${editorUidSeq++}`;
+        editorInstanceIds.set(ed, id);
+      }
+      return id;
+    }
+
+    function resolveEditorScope(editorEl) {
+      let domRoute = '';
+      let domProject = '';
+      let isSubagent = false;
+      try {
+        const subRoot = editorEl?.closest?.('[data-testid="side-question-tab-conversation"], [data-subagent-id], [data-testid*="subagent"]');
+        isSubagent = Boolean(subRoot);
+        const idHost = editorEl?.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id], [data-subagent-id]');
+        if (idHost && typeof idHost.getAttribute === 'function') {
+          domRoute = String(
+            idHost.getAttribute('data-cascade-id')
+            || idHost.getAttribute('data-session-id')
+            || idHost.getAttribute('data-conversation-id')
+            || idHost.getAttribute('data-subagent-id')
+            || ''
+          ).trim();
+        }
+        const projHost = editorEl?.closest?.('[data-workspace-path], [data-project-path], [data-workspace-uri], [data-project-id]');
+        if (projHost && typeof projHost.getAttribute === 'function') {
+          domProject = String(
+            projHost.getAttribute('data-workspace-path')
+            || projHost.getAttribute('data-project-path')
+            || projHost.getAttribute('data-workspace-uri')
+            || projHost.getAttribute('data-project-id')
+            || ''
+          ).trim();
+        }
+      } catch { }
+      const rawRoute = domRoute || (isSubagent ? '' : String(getRouteId(editorEl) || '').trim());
+      const cleanRoute = (rawRoute && rawRoute.toLowerCase() !== 'default') ? rawRoute : '';
+      const rawProj = domProject || String(getProjectKey(editorEl) || '').trim();
+      const projNorm = rawProj.replace(/[\\/]+$/, '').toLowerCase();
+      const edKey = getEditorInstanceId(editorEl);
+      const scopeKey = cleanRoute
+        ? `session|${projNorm}|${cleanRoute.toLowerCase()}`
+        : `new|${projNorm}|${isSubagent ? 'sub' : 'main'}|${edKey}`;
+      return {
+        routeId: cleanRoute || null,
+        projectKey: projNorm,
+        scopeKey,
+        isSubagent,
+        isNewSession: !cleanRoute
+      };
+    }
 
     let enabled = options.enabled !== false;
     let started = false;
@@ -1083,10 +1141,19 @@
       if (!doc) return null;
       const act = doc.activeElement;
       if (act && isManagedChatEditor(act)) return act;
-      const lex = doc.querySelector?.('div[data-lexical-editor="true"][contenteditable="true"]');
-      if (lex && isManagedChatEditor(lex)) return lex;
-      const comp = doc.querySelector?.('.surface-composer [contenteditable="true"], .surface-composer textarea');
-      if (comp && isManagedChatEditor(comp)) return comp;
+      const allEditors = Array.from(doc.querySelectorAll?.('div[data-lexical-editor="true"][contenteditable="true"], .surface-composer [contenteditable="true"], .surface-composer textarea') || [])
+        .filter((el) => isManagedChatEditor(el));
+      if (allEditors.length === 1) return allEditors[0];
+      if (allEditors.length > 1) {
+        const curRoute = String(getRouteId(null) || '').trim().toLowerCase();
+        if (curRoute) {
+          const matched = allEditors.find((ed) => {
+            const sc = resolveEditorScope(ed);
+            return sc.routeId && sc.routeId.toLowerCase() === curRoute;
+          });
+          if (matched) return matched;
+        }
+      }
       return null;
     }
 
@@ -1097,8 +1164,10 @@
         return { ok: false, skipped: true, reason: gate.reason };
       }
 
-      const routeId = getRouteId() || 'default';
-      const turns = getRecentTurns() || [];
+      const scope = resolveEditorScope(editorEl);
+      const routeId = scope.routeId;
+      const scopeKey = scope.scopeKey;
+      const turns = getRecentTurns(editorEl) || [];
       const contextSummary = buildMinimalContextSummary({ turns, maxChars: DEFAULT_MAX_CONTEXT_CHARS });
       if (mode === 'followup' && !contextSummary) {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'no_context_for_followup' });
@@ -1107,7 +1176,7 @@
 
       const normPrefix = String(draftPrefix || '');
       const ctxSig = hashStringFast(contextSummary.slice(-420));
-      const cacheKey = `${mode}|${routeId}|${ctxSig}|${normPrefix}`;
+      const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${normPrefix}`;
       // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
       if (inFlightController && inFlightKey === cacheKey) {
         return { ok: true, skipped: true, reason: 'already_in_flight' };
@@ -1165,7 +1234,8 @@
         const res = await requestPrediction({
           mode,
           source: 'typing-predictor',
-          cascadeId: routeId,
+          ...(routeId ? { cascadeId: routeId } : {}),
+          ...(scope.projectKey ? { projectKey: scope.projectKey } : {}),
           draftPrefix: normPrefix,
           contextSummary,
           turns,
@@ -1178,7 +1248,7 @@
         }
         const latencyMs = nowFn() - startedAt;
 
-        // 过期与状态一致性校验
+        // 过期与状态一致性校验（所有校验通过后才允许写入缓存和展示）
         if (disposed || !started || !enabled || seq !== reqSeq || controller?.signal?.aborted) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
           return { ok: false, stale: true, reason: 'superseded_or_aborted' };
@@ -1188,11 +1258,20 @@
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'busy_or_hidden', latencyMs });
           return { ok: false, stale: true, reason: 'busy_or_hidden' };
         }
-        const currentDraft = readEditorText(editorEl);
-        if ((getRouteId() || 'default') !== routeId || !isCaretAtEnd(editorEl, doc, win)) {
+        if (!editorEl.isConnected || (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement))) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'editor_changed', latencyMs });
+          return { ok: false, stale: true, reason: 'editor_changed' };
+        }
+        const postScope = resolveEditorScope(editorEl);
+        if (postScope.scopeKey !== scopeKey || !isCaretAtEnd(editorEl, doc, win)) {
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'route_or_caret_changed', latencyMs });
           return { ok: false, stale: true, reason: 'route_or_caret_changed' };
         }
+        if (routeId && res?.cascadeId && String(res.cascadeId).trim().toLowerCase() !== routeId.toLowerCase()) {
+          pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'response_route_mismatch', latencyMs });
+          return { ok: false, stale: true, reason: 'response_route_mismatch' };
+        }
+        const currentDraft = readEditorText(editorEl);
 
         if (!res || !res.ok) {
           metrics.aiErrorCount += 1;
@@ -1337,13 +1416,14 @@
       const lastLine = draft.split('\n').pop() || '';
       if (lastLine.trim().length < 2) return;
 
-      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字
+      // 第 1 层（<5ms）：本地瞬时前缀补全兜底，秒出幽灵字（仅使用当前输入框对应会话的 turns）
       const tLocalStart = nowFn();
-      const turns = getRecentTurns() || [];
+      const scope = resolveEditorScope(editorEl);
+      const turns = getRecentTurns(editorEl) || [];
       const localHit = predictLocalPrefixCompletion(lastLine, turns);
       if (localHit && localHit.suggestion) {
         metrics.localHitCount += 1;
-        const routeId = getRouteId() || 'default';
+        const routeId = scope.routeId;
         showSuggestion(editorEl, {
           mode: 'inline',
           baseDraft: draft,
