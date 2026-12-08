@@ -2154,3 +2154,157 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });
+
+test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdown still exits on time, runs shutdown once, and does not dispose other clients', async () => {
+  const mod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
+  assert.equal(typeof mod.createGracefulExitController, 'function', 'createGracefulExitController must be exported');
+
+  // 1. 源码核验：直接执行入口必须通过 delegateShutdownToOnHostGone 先启强制退出计时再执行 shutdown
+  const mainMjsSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  assert.ok(mainMjsSrc.includes('delegateShutdownToOnHostGone: true'), 'direct execution must arm force-exit timer before awaiting shutdown');
+
+  // 2. 模拟一个永远不结束的 shutdown 步骤 (cloudCodeProxy.stop 永不 resolve)
+  const net = require('net');
+  const fakeLs = net.createServer((s) => s.end());
+  await new Promise((r) => fakeLs.listen(0, '127.0.0.1', r));
+  const fakeLsPort = fakeLs.address().port;
+
+  let shutdownStopCalls = 0;
+  let releaseHungStop = null;
+  let exitCalls = [];
+  let exitResolve;
+  const exitPromise = new Promise((r) => { exitResolve = r; });
+
+  const hangingProxy = {
+    getStatus: () => ({ enabled: false, running: false }),
+    cancelBootRestore: () => {},
+    stop: () => {
+      shutdownStopCalls += 1;
+      return new Promise((resolve) => { releaseHungStop = resolve; }); // 直到测试清理阶段才释放
+    }
+  };
+
+  let rt = null;
+  let exitCtrl = null;
+  let fallbackShutdown = null;
+  try {
+    exitCtrl = mod.createGracefulExitController({
+      forceExitMs: 120,
+      exit: (code) => {
+        exitCalls.push(code);
+        exitResolve(code);
+      },
+      onShutdown: async ({ disposeWindows }) => {
+        const fn = rt?.shutdown || fallbackShutdown;
+        if (typeof fn === 'function') await fn({ disposeWindows });
+      }
+    });
+
+    rt = await mod.bootNativeSidecarRuntime({
+      testMode: true,
+      forceStandalone: true,
+      standalonePort: 0,
+      lsAddress: `127.0.0.1:${fakeLsPort}`,
+      cloudCodeProxy: hangingProxy,
+      enableHostLivenessForTest: true,
+      hostLivenessIntervalMs: 30,
+      hostLivenessMaxMisses: 2,
+      hostLivenessProbeTimeoutMs: 150,
+      delegateShutdownToOnHostGone: true,
+      onHostGone: ({ shutdown }) => {
+        fallbackShutdown = shutdown;
+        void exitCtrl.triggerExit(false);
+        // 并发二次触发不得重复执行 shutdown
+        void exitCtrl.triggerExit(true);
+      }
+    });
+
+    await new Promise((r) => fakeLs.close(r));
+    const startedAt = Date.now();
+    const exitCode = await Promise.race([
+      exitPromise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('hung shutdown blocked force exit')), 2000))
+    ]);
+    const elapsed = Date.now() - startedAt;
+    assert.equal(exitCode, 0, '强制退出码必须为 0');
+    assert.ok(elapsed < 1500, `卡死的 shutdown 应按时强制退出，实际耗时 ${elapsed}ms`);
+    assert.equal(exitCalls.length, 1, 'exit 只应触发一次');
+    assert.equal(shutdownStopCalls, 1, 'shutdown 只能执行一次');
+    assert.equal(exitCtrl.getState().lastDisposeWindows, false, '所属客户端离开时不得清理其他客户端窗口');
+  } finally {
+    try { fakeLs.close(); } catch { }
+    try { releaseHungStop?.(); } catch { }
+    try { if (rt) await rt.shutdown({ disposeWindows: false }); } catch { }
+  }
+
+  // 3. 真实 Node 子进程端到端验证：挂起的 shutdown 仍使进程在限定时间内退出
+  const { spawn } = require('child_process');
+  const fakeLs2 = net.createServer((s) => s.end());
+  await new Promise((r) => fakeLs2.listen(0, '127.0.0.1', r));
+  const fakeLsPort2 = fakeLs2.address().port;
+  const mainUrl = pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href;
+  const childScript = `
+    import { bootNativeSidecarRuntime, createGracefulExitController } from ${JSON.stringify(mainUrl)};
+    let rt = null;
+    let fallbackShutdown = null;
+    const exitCtrl = createGracefulExitController({
+      forceExitMs: 150,
+      onShutdown: async ({ disposeWindows }) => {
+        const fn = rt?.shutdown || fallbackShutdown;
+        if (typeof fn === 'function') await fn({ disposeWindows });
+      }
+    });
+    rt = await bootNativeSidecarRuntime({
+      testMode: true,
+      forceStandalone: true,
+      standalonePort: 0,
+      lsAddress: ${JSON.stringify(`127.0.0.1:${fakeLsPort2}`)},
+      cloudCodeProxy: {
+        getStatus: () => ({ enabled: false, running: false }),
+        cancelBootRestore: () => {},
+        stop: () => new Promise(() => {})
+      },
+      enableHostLivenessForTest: true,
+      hostLivenessIntervalMs: 30,
+      hostLivenessMaxMisses: 2,
+      hostLivenessProbeTimeoutMs: 150,
+      delegateShutdownToOnHostGone: true,
+      onHostGone: ({ shutdown }) => {
+        fallbackShutdown = shutdown;
+        void exitCtrl.triggerExit(false);
+      }
+    });
+    process.stdout.write('READY\\n');
+  `;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', childScript], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true
+  });
+  try {
+    await new Promise((resolveReady, rejectReady) => {
+      let buf = '';
+      const t = setTimeout(() => rejectReady(new Error('child did not become READY')), 5000);
+      child.stdout.on('data', (d) => {
+        buf += d.toString('utf8');
+        if (buf.includes('READY')) {
+          clearTimeout(t);
+          resolveReady();
+        }
+      });
+      child.once('exit', (code) => {
+        clearTimeout(t);
+        rejectReady(new Error(`child exited prematurely with code ${code}`));
+      });
+    });
+
+    await new Promise((r) => fakeLs2.close(r));
+    const exitCode = await Promise.race([
+      new Promise((resolveExit) => child.once('exit', (code) => resolveExit(code))),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('child process hung and did not force-exit')), 2500))
+    ]);
+    assert.equal(exitCode, 0, '真实子进程在 shutdown 卡死时必须按时以退出码 0 退出');
+  } finally {
+    try { fakeLs2.close(); } catch { }
+    try { if (child.exitCode === null) child.kill('SIGKILL'); } catch { }
+  }
+});

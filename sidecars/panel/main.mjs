@@ -319,6 +319,52 @@ export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId
 }
 
 /**
+ * 统一退出协调器：先启动强制退出计时器，再执行 shutdown，防止清理卡死导致后台进程残留。
+ */
+export function createGracefulExitController({
+  forceExitMs = 2500,
+  exit = (code) => process.exit(code),
+  onShutdown = null
+} = {}) {
+  let exitPromise = null;
+  let shutdownStarted = false;
+  let lastDisposeWindows = null;
+  const triggerExit = (disposeWindows = true) => {
+    if (exitPromise) return exitPromise;
+    lastDisposeWindows = Boolean(disposeWindows);
+    exitPromise = (async () => {
+      const timeoutMs = Math.max(20, Number(forceExitMs) || 2500);
+      let exited = false;
+      const safeExit = (code = 0) => {
+        if (exited) return;
+        exited = true;
+        exit(code);
+      };
+      const forceTimer = setTimeout(() => safeExit(0), timeoutMs);
+      forceTimer.unref?.();
+      try {
+        if (!shutdownStarted) {
+          shutdownStarted = true;
+          if (typeof onShutdown === 'function') {
+            await onShutdown({ disposeWindows: lastDisposeWindows });
+          }
+        }
+      } catch {
+      } finally {
+        clearTimeout(forceTimer);
+        safeExit(0);
+      }
+    })();
+    return exitPromise;
+  };
+  return {
+    triggerExit,
+    isExiting: () => Boolean(exitPromise),
+    getState: () => ({ exiting: Boolean(exitPromise), shutdownStarted, lastDisposeWindows })
+  };
+}
+
+/**
  * 创建并启动 Sidecar 运行时（主窗口协调 + 侧栏面板服务）
  */
 export async function bootNativeSidecarRuntime(options = {}) {
@@ -355,6 +401,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
   let bootRestoreTask = null;
   let pollBusy = false;
   let shuttingDown = false;
+  let shutdownPromise = null;
   let lastChineseSig = '';
 
   const getNativeBridgeState = () => ({
@@ -899,6 +946,15 @@ export async function bootNativeSidecarRuntime(options = {}) {
       ...(typeof options.hostLivenessProbe === 'function' ? { probe: options.hostLivenessProbe } : {}),
       autoStart: true,
       onHostGone: async (info) => {
+        if (options.delegateShutdownToOnHostGone === true && typeof options.onHostGone === 'function') {
+          try {
+            await options.onHostGone({
+              ...info,
+              shutdown: () => shutdown({ disposeWindows: false })
+            });
+          } catch { }
+          return;
+        }
         // 所属客户端已退出，仅清理自身资源，不触发全局 tryHotDispose 以免误伤其他运行中的客户端窗口
         await shutdown({ disposeWindows: false });
         if (typeof options.onHostGone === 'function') {
@@ -909,38 +965,41 @@ export async function bootNativeSidecarRuntime(options = {}) {
   }
 
   async function shutdown({ disposeWindows = true } = {}) {
-    if (shuttingDown) return;
+    if (shutdownPromise) return shutdownPromise;
     shuttingDown = true;
-    if (hostLivenessWatcher) {
-      try { hostLivenessWatcher.stop(); } catch { }
-      hostLivenessWatcher = null;
-    }
-    if (bootRestoreTask) {
-      try { bootRestoreTask.cancel(); } catch { }
-      bootRestoreTask = null;
-    }
-    try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
-    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
-    removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
-    try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
-    if (disposeWindows && !isTestMode) {
-      await disposeInjectedMainWindows();
-    }
-    try { await embeddedHost?.stop?.(); } catch { }
-    if (sidecarApp) {
-      try { await sidecarApp.close(); } catch { }
-    }
-    if (webServer) {
-      await new Promise((resolveClose) => {
-        try {
-          webServer.close(() => resolveClose());
-          if (typeof webServer.closeAllConnections === 'function') webServer.closeAllConnections();
-        } catch {
-          resolveClose();
-        }
-      });
-    }
+    shutdownPromise = (async () => {
+      if (hostLivenessWatcher) {
+        try { hostLivenessWatcher.stop(); } catch { }
+        hostLivenessWatcher = null;
+      }
+      if (bootRestoreTask) {
+        try { bootRestoreTask.cancel(); } catch { }
+        bootRestoreTask = null;
+      }
+      try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
+      removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
+      try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
+      if (disposeWindows && !isTestMode) {
+        await disposeInjectedMainWindows();
+      }
+      try { await embeddedHost?.stop?.(); } catch { }
+      if (sidecarApp) {
+        try { await sidecarApp.close(); } catch { }
+      }
+      if (webServer) {
+        await new Promise((resolveClose) => {
+          try {
+            webServer.close(() => resolveClose());
+            if (typeof webServer.closeAllConnections === 'function') webServer.closeAllConnections();
+          } catch {
+            resolveClose();
+          }
+        });
+      }
+    })();
+    return shutdownPromise;
   }
 
   return {
@@ -967,24 +1026,25 @@ const isDirectExecution = (() => {
 
 if (isDirectExecution) {
   let runtime = null;
-  let exitInProgress = false;
-  const handleExit = async (disposeWindows = true) => {
-    if (exitInProgress) return;
-    exitInProgress = true;
-    const forceTimer = setTimeout(() => process.exit(0), 2500);
-    forceTimer.unref?.();
-    try {
-      await runtime?.shutdown?.({ disposeWindows });
-    } finally {
-      clearTimeout(forceTimer);
-      process.exit(0);
+  let fallbackShutdown = null;
+  const exitCtrl = createGracefulExitController({
+    forceExitMs: 2500,
+    onShutdown: async ({ disposeWindows }) => {
+      const fn = runtime?.shutdown || fallbackShutdown;
+      if (typeof fn === 'function') {
+        await fn({ disposeWindows });
+      }
     }
-  };
-  process.once('SIGTERM', () => { void handleExit(true); });
-  process.once('SIGINT', () => { void handleExit(true); });
+  });
+  process.once('SIGTERM', () => { void exitCtrl.triggerExit(true); });
+  process.once('SIGINT', () => { void exitCtrl.triggerExit(true); });
 
   bootNativeSidecarRuntime({
-    onHostGone: () => { void handleExit(false); }
+    delegateShutdownToOnHostGone: true,
+    onHostGone: ({ shutdown: runShutdown }) => {
+      fallbackShutdown = runShutdown;
+      void exitCtrl.triggerExit(false);
+    }
   }).then((rt) => {
     runtime = rt;
   }).catch((err) => {
