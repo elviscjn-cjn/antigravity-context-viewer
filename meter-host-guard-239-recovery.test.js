@@ -240,7 +240,7 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
   assert.equal(recoverCalls, 0);
   assert.equal(sha256(activeAsar), orig239Sha);
 
-  // 场景 B: 安装程序已退出，但新客户端已运行（含 --updated）-> 绝不强关，发系统通知，等待退出后恢复
+  // 场景 B: 安装程序已退出，用户自开的新客户端已运行（无 --updated）-> 绝不关闭，发系统通知，等待退出后恢复
   const notifications = [];
   let closeCalls = 0;
   const daemonRes = await cli.runWatchDaemon({
@@ -261,7 +261,7 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
       running: true,
       pids: [6001],
       mainPids: [6001],
-      hasUpdatedFlag: true,
+      hasUpdatedFlag: false,
       newestMainAgeMs: 1200,
       execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
     }),
@@ -269,7 +269,7 @@ test('2.1 回归 5: 安装程序运行中不写入 app.asar；客户端运行中
     _sendNotification: (n) => { notifications.push(n); return { ok: true }; }
   });
   assert.equal(daemonRes.ok, true);
-  assert.equal(closeCalls, 0, '客户端运行中（含 --updated）绝不能强行关闭');
+  assert.equal(closeCalls, 0, '用户自开客户端绝不能关闭');
   assert.equal(sha256(activeAsar), orig239Sha, '客户端运行中不抢写 app.asar');
   assert.ok(notifications.length >= 1, '来不及恢复时必须发送系统通知告知用户重启后生效');
 

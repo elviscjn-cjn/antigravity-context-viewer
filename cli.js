@@ -435,18 +435,19 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
 }
 
 /**
- * 优雅关闭指定安装目录刚由官方更新器自动拉起的 Windows 宿主进程，等待该目录全部进程释放 app.asar 锁。
+ * 仅用正常关闭主窗口 (CloseMainWindow) 的方式优雅关闭由官方更新器刚拉起的 Windows 宿主进程，绝不强杀进程。
+ * 若窗口在超时时间内未退出（例如弹出确认框），直接返回失败由上层改发系统通知。
  */
 async function closeWindowsTargetHostGracefully(customPath, options = {}) {
-  const timeoutMs = Math.max(1500, Number(options.timeoutMs || 6000));
+  const timeoutMs = Math.max(150, Number(options.timeoutMs || 6000));
   const inspectFn = typeof options._inspectWindowsTarget === 'function'
     ? () => options._inspectWindowsTarget()
     : () => inspectWindowsTargetHostProcesses(customPath, options);
   const snap = await inspectFn();
-  if (!snap || !snap.running) return { ok: true, alreadyStopped: true };
+  if (!snap || !snap.running) return { ok: true, alreadyStopped: true, graceful: true };
   const pidsToClose = snap.mainPids.length ? snap.mainPids : snap.pids;
 
-  // 1. 先发送优雅关闭主窗口信号 (CloseMainWindow)
+  // 只发送正常关闭主窗口信号 (CloseMainWindow)，绝不调用 taskkill /F 强杀
   if (typeof options._closePids === 'function') {
     await options._closePids(pidsToClose, 'graceful');
   } else {
@@ -463,38 +464,14 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
     } catch {}
   }
 
-  const gracefulDeadline = Date.now() + Math.min(3000, Math.floor(timeoutMs * 0.6));
+  const gracefulDeadline = Date.now() + timeoutMs;
   while (Date.now() < gracefulDeadline) {
     const cur = await inspectFn();
     if (!cur || !cur.running) return { ok: true, graceful: true };
     await new Promise(r => setTimeout(r, 150));
   }
 
-  // 2. 若更新首开窗口尚未创建主窗口句柄或未响应 CloseMainWindow，仅针对该精确目标目录 PID 结束进程树
-  const still = await inspectFn();
-  if (still && still.running && still.pids.length) {
-    if (typeof options._closePids === 'function') {
-      await options._closePids(still.pids, 'force');
-    } else {
-      for (const pid of still.pids) {
-        try {
-          execFileSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], {
-            timeout: 3000,
-            windowsHide: true,
-            stdio: 'ignore'
-          });
-        } catch {}
-      }
-    }
-  }
-
-  const hardDeadline = Date.now() + Math.max(1000, timeoutMs - 3000);
-  while (Date.now() < hardDeadline) {
-    const cur = await inspectFn();
-    if (!cur || !cur.running) return { ok: true, graceful: false };
-    await new Promise(r => setTimeout(r, 150));
-  }
-  return { ok: false, reason: 'host_exit_timeout' };
+  return { ok: false, graceful: false, reason: 'graceful_close_timeout' };
 }
 
 /**
@@ -2437,12 +2414,19 @@ async function runWatchDaemon(options = {}) {
 
       if (isPersistent && hostGuard) {
         const effectivePlatform = options.platform || process.platform;
+        const canRunWindowsTargetInspect = (process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test')
+          || typeof options._inspectWindowsTarget === 'function';
+        const allowFreshAutoCycle = effectivePlatform === 'win32'
+          && !options.liveOnly
+          && options.autoCycleFreshUpdate !== false
+          && canRunWindowsTargetInspect;
         const guardEvalBase = {
           stateDir,
           customPath: options.customPath || null,
           platform: effectivePlatform,
           liveOnly: Boolean(options.liveOnly),
           debounceStableChecks: options.debounceStableChecks ?? 2,
+          deferAutoCycleNotification: allowFreshAutoCycle,
           tracker: guardTracker,
           _resolveTarget: options._resolveTarget,
           _statFile: options._statFile,
@@ -2463,49 +2447,218 @@ async function runWatchDaemon(options = {}) {
           guardRecoveryCount++;
         }
 
-        // 若守护进程在打包落盘期间，更新器已经抢先启动了新版宿主，绝不强行关闭客户端；
-        // 发送系统通知提醒用户重启客户端即可生效（无需重新下载或手动安装）。
-        const canNotifyPostRecoveryStaleWindow = Boolean(
-          effectivePlatform === 'win32'
-          && !options.liveOnly
+        const maxFreshAgeMs = Math.max(5000, Number(options.freshUpdateMaxAgeMs || 45000));
+        const sendFallbackRestartNotification = (kind, hostVer, notifyKey) => {
+          if (notifyKey && guardTracker.lastNotifiedKey === notifyKey) return null;
+          if (notifyKey) guardTracker.lastNotifiedKey = notifyKey;
+          const payload = kind === 'ready_restart_required'
+            ? {
+              kind: 'ready_restart_required',
+              title: '插件已自动恢复就绪',
+              body: `Antigravity ${hostVer || ''} 更新后的插件已恢复完成，重启客户端后生效，无需重新下载或手动安装。`
+            }
+            : {
+              kind: 'restart_required',
+              title: '插件已准备好自动恢复',
+              body: `检测到 Antigravity ${hostVer || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
+            };
+          const notifRes = hostGuard.sendSystemNotification(payload, {
+            platform: effectivePlatform,
+            stateDir,
+            _sendNotification: options._sendNotification
+          });
+          if (notifRes.ok) {
+            hostGuard.writeTargetGuardState(stateDir, targetKey, {
+              lastNotification: notifRes.record
+            });
+            return notifRes.record;
+          }
+          return null;
+        };
+
+        // 严格验证 6 项条件：--updated、启动<=45s（无法判定年龄绝不通过）、确实更新覆盖、兼容通过、安装器已退出、该版本未自动重启过（磁盘持久化）
+        const checkFreshAutoCycleEligible = async (procSnap, hostVer, shaKey, isOverwritten, compatBlocked) => {
+          if (!allowFreshAutoCycle) return { eligible: false, reason: 'disabled' };
+          if (!isOverwritten) return { eligible: false, reason: 'not_overwritten' };
+          if (compatBlocked) return { eligible: false, reason: 'compat_blocked' };
+          if (!procSnap || !procSnap.ok || !procSnap.running) return { eligible: false, reason: 'host_not_running' };
+          if (procSnap.hasUpdatedFlag !== true) return { eligible: false, reason: 'missing_updated_flag' };
+          const hasValidAge = typeof procSnap.newestMainAgeMs === 'number'
+            && Number.isFinite(procSnap.newestMainAgeMs)
+            && procSnap.newestMainAgeMs >= 0;
+          if (!hasValidAge) return { eligible: false, reason: 'unknown_start_time' };
+          if (procSnap.newestMainAgeMs > maxFreshAgeMs) return { eligible: false, reason: 'window_too_old' };
+          if (autoCycledUpdatedShas.has(shaKey) || hostGuard.hasAutoRestartedForVersion(stateDir, targetKey, hostVer, shaKey)) {
+            return { eligible: false, reason: 'already_auto_restarted' };
+          }
+          const instCheck = await hostGuard.checkHostInstallerRunning(lastGuardTick.targetPath, {
+            platform: effectivePlatform,
+            _isInstallerRunning: options._isInstallerRunning,
+            _execFileSync: options._execFileSync
+          });
+          if (instCheck.running || instCheck.uncertain) {
+            return { eligible: false, reason: instCheck.uncertain ? 'installer_uncertain' : 'installer_running' };
+          }
+          return { eligible: true, reason: 'ok' };
+        };
+
+        // 情况 A: 更新器写完新版后抢先打开窗口 -> evaluateGuardTick 返回 defer_until_host_exit
+        if (
+          allowFreshAutoCycle
+          && lastGuardTick?.action === 'defer_until_host_exit'
+          && lastGuardTick?.inspected?.state === 'overwritten_by_host_update'
+          && !lastGuardTick?.inspected?.preflight?.blocked
+        ) {
+          const hostVer = lastGuardTick.inspected.hostVersion || '';
+          const updateShaKey = lastGuardTick.inspected.asarSha256 || `${hostVer}:${lastGuardTick.targetPath}`;
+          const procSnap = typeof options._inspectWindowsTarget === 'function'
+            ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
+            : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
+          const gate = await checkFreshAutoCycleEligible(procSnap, hostVer, updateShaKey, true, false);
+          if (gate.eligible) {
+            autoCycledUpdatedShas.add(updateShaKey);
+            hostGuard.markAutoRestartedForVersion(stateDir, targetKey, hostVer, updateShaKey);
+            hostGuard.appendGuardDiagnosticLog(stateDir, {
+              event: 'fresh_update_auto_cycle_start',
+              targetKey,
+              hostVersion: hostVer,
+              status: 'recovering_fresh_update',
+              reason: 'nsis_updated_window_detected',
+              asarSha256Prefix: updateShaKey,
+              detail: `ageMs=${procSnap.newestMainAgeMs}, mainPids=${(procSnap.mainPids || []).join(',')}`
+            });
+            const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
+              platform: effectivePlatform,
+              timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
+              _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
+                ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
+                : undefined,
+              _closePids: options._closePids
+            });
+            if (closeRes.ok) {
+              let postCycleTick = null;
+              for (let attempt = 0; attempt < 5; attempt++) {
+                postCycleTick = await hostGuard.evaluateGuardTick({
+                  ...guardEvalBase,
+                  deferAutoCycleNotification: false,
+                  debounceStableChecks: 1
+                });
+                if (postCycleTick?.action !== 'locked_deferred') break;
+                await new Promise(r => setTimeout(r, 400));
+              }
+              lastGuardTick = postCycleTick;
+              if (postCycleTick?.action === 'recovered') {
+                guardRecoveryCount++;
+              }
+              const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
+                _relaunchHost: options._relaunchHost
+              });
+              hostGuard.appendGuardDiagnosticLog(stateDir, {
+                event: postCycleTick?.ok ? 'fresh_update_auto_cycle_recovered' : 'fresh_update_auto_cycle_relaunch_fallback',
+                targetKey,
+                hostVersion: postCycleTick?.lastRecovery?.hostVersion || hostVer,
+                status: postCycleTick?.status || 'unknown',
+                action: postCycleTick?.action || 'unknown',
+                durationMs: postCycleTick?.durationMs,
+                asarSha256Prefix: postCycleTick?.lastRecovery?.patchedAsarSha256 || updateShaKey,
+                detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
+              });
+            } else {
+              const notifRecord = sendFallbackRestartNotification('restart_required', hostVer, lastGuardTick.notifyKey || `defer:${updateShaKey}`);
+              hostGuard.appendGuardDiagnosticLog(stateDir, {
+                event: 'fresh_update_auto_cycle_aborted_notified',
+                targetKey,
+                hostVersion: hostVer,
+                status: 'waiting_host_exit_for_recovery',
+                reason: closeRes.reason || 'graceful_close_timeout',
+                asarSha256Prefix: updateShaKey,
+                detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
+              });
+            }
+          } else if (lastGuardTick.pendingDeferNotify) {
+            const notifRecord = sendFallbackRestartNotification('restart_required', hostVer, lastGuardTick.notifyKey || `defer:${updateShaKey}`);
+            hostGuard.appendGuardDiagnosticLog(stateDir, {
+              event: 'fresh_update_auto_cycle_skipped_notified',
+              targetKey,
+              hostVersion: hostVer,
+              status: 'waiting_host_exit_for_recovery',
+              reason: gate.reason,
+              asarSha256Prefix: updateShaKey,
+              detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
+            });
+          }
+        }
+
+        // 情况 B: 打包落盘期间官方更新器已抢先打开新版窗口（内存仍是未打补丁的原版）
+        const canCheckPostRecoveryStaleWindow = Boolean(
+          allowFreshAutoCycle
           && lastGuardTick?.action === 'recovered'
           && lastGuardTick?.lastRecovery?.fromState === 'overwritten_by_host_update'
-          && ((process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') || typeof options._inspectWindowsTarget === 'function')
         );
-        if (canNotifyPostRecoveryStaleWindow) {
+        if (canCheckPostRecoveryStaleWindow) {
+          const hostVer = lastGuardTick.lastRecovery.hostVersion || '';
           const recShaKey = lastGuardTick.lastRecovery.previousAsarSha256
             || lastGuardTick.lastRecovery.patchedAsarSha256
-            || `${lastGuardTick.lastRecovery.hostVersion}:${lastGuardTick.targetPath}`;
-          if (!autoCycledUpdatedShas.has(recShaKey)) {
-            const procSnap = typeof options._inspectWindowsTarget === 'function'
-              ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
-              : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
-            let diskPatchedMtimeMs = Date.now();
-            try {
-              if (lastGuardTick.targetPath && fs.existsSync(lastGuardTick.targetPath)) {
-                diskPatchedMtimeMs = fs.statSync(lastGuardTick.targetPath).mtimeMs || diskPatchedMtimeMs;
-              }
-            } catch {}
-            const createdMs = Number.isFinite(Number(procSnap?.newestMainCreationMs)) ? Number(procSnap.newestMainCreationMs) : null;
-            const bootedBeforeOrDuringPatch = createdMs === null || createdMs <= (diskPatchedMtimeMs + 1500);
-            if (procSnap && procSnap.ok && procSnap.running && bootedBeforeOrDuringPatch) {
+            || `${hostVer}:${lastGuardTick.targetPath}`;
+          const procSnap = typeof options._inspectWindowsTarget === 'function'
+            ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
+            : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
+          let diskPatchedMtimeMs = Date.now();
+          try {
+            if (lastGuardTick.targetPath && fs.existsSync(lastGuardTick.targetPath)) {
+              diskPatchedMtimeMs = fs.statSync(lastGuardTick.targetPath).mtimeMs || diskPatchedMtimeMs;
+            }
+          } catch {}
+          const createdMs = Number.isFinite(Number(procSnap?.newestMainCreationMs)) ? Number(procSnap.newestMainCreationMs) : null;
+          const bootedBeforeOrDuringPatch = createdMs === null || createdMs <= (diskPatchedMtimeMs + 1500);
+          if (procSnap && procSnap.ok && procSnap.running && bootedBeforeOrDuringPatch) {
+            const gate = await checkFreshAutoCycleEligible(procSnap, hostVer, recShaKey, true, false);
+            if (gate.eligible) {
               autoCycledUpdatedShas.add(recShaKey);
-              const notifRes = hostGuard.sendSystemNotification({
-                kind: 'ready_restart_required',
-                title: '插件已自动恢复就绪',
-                body: `Antigravity ${lastGuardTick.lastRecovery.hostVersion || ''} 更新后的插件已恢复完成，重启客户端后生效，无需重新下载或手动安装。`
-              }, { platform: effectivePlatform, _sendNotification: options._sendNotification });
-              hostGuard.writeTargetGuardState(stateDir, targetKey, {
-                lastNotification: notifRes.record
+              hostGuard.markAutoRestartedForVersion(stateDir, targetKey, hostVer, recShaKey);
+              const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
+                platform: effectivePlatform,
+                timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
+                _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
+                  ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
+                  : undefined,
+                _closePids: options._closePids
               });
+              if (closeRes.ok) {
+                const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
+                  _relaunchHost: options._relaunchHost
+                });
+                hostGuard.appendGuardDiagnosticLog(stateDir, {
+                  event: 'post_recovery_stale_window_restarted',
+                  targetKey,
+                  hostVersion: hostVer,
+                  status: 'healthy',
+                  reason: 'host_started_before_patch_commit',
+                  asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
+                  detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
+                });
+              } else {
+                const notifRecord = sendFallbackRestartNotification('ready_restart_required', hostVer, `postrec:${recShaKey}`);
+                hostGuard.appendGuardDiagnosticLog(stateDir, {
+                  event: 'post_recovery_stale_window_notified',
+                  targetKey,
+                  hostVersion: hostVer,
+                  status: 'healthy',
+                  reason: closeRes.reason || 'graceful_close_timeout',
+                  asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
+                  detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
+                });
+              }
+            } else {
+              const notifRecord = sendFallbackRestartNotification('ready_restart_required', hostVer, `postrec:${recShaKey}`);
               hostGuard.appendGuardDiagnosticLog(stateDir, {
                 event: 'post_recovery_stale_window_notified',
                 targetKey,
-                hostVersion: lastGuardTick.lastRecovery.hostVersion,
+                hostVersion: hostVer,
                 status: 'healthy',
-                reason: 'host_started_before_patch_commit',
+                reason: gate.reason,
                 asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
-                detail: `mainPids=${(procSnap.mainPids || []).join(',')}`
+                detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
               });
             }
           }

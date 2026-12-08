@@ -1013,7 +1013,7 @@ test('修复回归 2: Windows 进程检测按精确可执行路径隔离多副�
   assert.deepEqual(snapB.mainPids, [1001]);
 });
 
-test('修复回归 3: Windows 官方更新后客户端运行中绝不强关（含 --updated 窗口），发送系统通知并在用户退出后自动恢复', async (t) => {
+test('修复回归 3: Windows 用户自开窗口不关闭并通知；官方更新器45秒内--updated窗口单次优雅重启并恢复', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-fresh-cycle-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -1025,7 +1025,7 @@ test('修复回归 3: Windows 官方更新后客户端运行中绝不强关（�
   // 覆写为新版 2.38.0 原版
   await createHostAsarFixture(hostDir, '2.38.0');
 
-  // 场景 A: 客户端正在运行（即使带 --updated）绝不强行关闭，先通知用户重启生效
+  // 场景 A: 用户自开窗口（无 --updated）绝不关闭，发系统通知提醒重启生效
   let closedCalls = 0;
   const notifications = [];
   await cli.runWatchDaemon({
@@ -1046,14 +1046,14 @@ test('修复回归 3: Windows 官方更新后客户端运行中绝不强关（�
       running: true,
       pids: [3001],
       mainPids: [3001],
-      hasUpdatedFlag: true,
+      hasUpdatedFlag: false,
       newestMainAgeMs: 1500,
       execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
     }),
     _closePids: async () => { closedCalls++; },
     _sendNotification: (n) => { notifications.push(n); return { ok: true }; }
   });
-  assert.equal(closedCalls, 0, '运行中的客户端（含 --updated 窗口）绝不可强行关闭');
+  assert.equal(closedCalls, 0, '用户自开窗口绝不可自动关闭');
   assert.ok(notifications.some(n => n.kind === 'restart_required'), '客户端运行中应发系统通知提示重启生效');
   assert.equal(inspectHostRecoveryState({ asarPath: activeAsar, stateDir }).state, 'overwritten_by_host_update');
 
@@ -1080,7 +1080,7 @@ test('修复回归 3: Windows 官方更新后客户端运行中绝不强关（�
   assert.equal(postState.disk.meterReady, true);
 });
 
-test('修复回归 4: 恢复打包期间官方更新器抢先拉起新版进程 -> 不强关客户端，发系统通知提示重启生效', async (t) => {
+test('修复回归 4: 恢复打包期间官方更新器抢先拉起45秒内--updated新版进程 -> 优雅单次重启以立即加载插件', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-post-rec-race-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -1092,8 +1092,9 @@ test('修复回归 4: 恢复打包期间官方更新器抢先拉起新版进程 
   // 覆写为新版 2.38.0 原版
   await createHostAsarFixture(hostDir, '2.38.0');
 
-  const closedPids = [];
-  const notifications = [];
+  let staleRunning = true;
+  const closeModes = [];
+  const relaunched = [];
   const staleCreationMs = Date.now() - 3000;
 
   const res = await cli.runWatchDaemon({
@@ -1111,22 +1112,28 @@ test('修复回归 4: 恢复打包期间官方更新器抢先拉起新版进程 
     _discoverWindow: async () => ({ running: false, pageFound: false }),
     _inspectWindowsTarget: async () => ({
       ok: true,
-      running: true,
-      pids: [4001],
-      mainPids: [4001],
+      running: staleRunning,
+      pids: staleRunning ? [4001] : [],
+      mainPids: staleRunning ? [4001] : [],
       hasUpdatedFlag: true,
       newestMainAgeMs: 3000,
       newestMainCreationMs: staleCreationMs,
       execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
     }),
-    _closePids: async (pids) => { closedPids.push(...pids); },
-    _sendNotification: (n) => { notifications.push(n); return { ok: true }; }
+    _closePids: async (_pids, mode) => {
+      closeModes.push(mode);
+      if (mode === 'graceful') staleRunning = false;
+    },
+    _relaunchHost: (execPath) => {
+      relaunched.push(execPath);
+      return { ok: true, pid: 4002 };
+    }
   });
 
   assert.equal(res.ok, true);
   assert.equal(res.guardRecoveryCount, 1);
-  assert.deepEqual(closedPids, [], '恢复后检测到运行中窗口时绝不强关客户端');
-  assert.ok(notifications.some(n => n.kind === 'ready_restart_required'), '必须发送系统通知告知用户插件已就绪、重启后生效');
+  assert.deepEqual(closeModes, ['graceful'], '只使用正常关闭窗口，绝不强杀');
+  assert.equal(relaunched.length, 1, '优雅关闭后自动重新拉起新版客户端加载已恢复插件');
   const postState = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
   assert.equal(postState.state, 'healthy');
   assert.equal(postState.hostVersion, '2.38.0');

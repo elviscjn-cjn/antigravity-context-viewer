@@ -337,6 +337,32 @@ function writeTargetGuardState(stateDir, targetKey, patch = {}) {
   return next;
 }
 
+function hasAutoRestartedForVersion(stateDir, targetKey, hostVersion, shaKey) {
+  const persisted = readTargetGuardState(stateDir, targetKey) || {};
+  const versions = Array.isArray(persisted.autoRestartedVersions) ? persisted.autoRestartedVersions : [];
+  const shas = Array.isArray(persisted.autoRestartedShas) ? persisted.autoRestartedShas : [];
+  if (hostVersion && versions.includes(String(hostVersion))) return true;
+  if (shaKey && shas.includes(String(shaKey))) return true;
+  return false;
+}
+
+function markAutoRestartedForVersion(stateDir, targetKey, hostVersion, shaKey) {
+  const persisted = readTargetGuardState(stateDir, targetKey) || {};
+  const versions = Array.isArray(persisted.autoRestartedVersions) ? [...persisted.autoRestartedVersions] : [];
+  const shas = Array.isArray(persisted.autoRestartedShas) ? [...persisted.autoRestartedShas] : [];
+  if (hostVersion && !versions.includes(String(hostVersion))) {
+    versions.push(String(hostVersion));
+  }
+  if (shaKey && !shas.includes(String(shaKey))) {
+    shas.push(String(shaKey));
+  }
+  return writeTargetGuardState(stateDir, targetKey, {
+    autoRestartedVersions: versions.slice(-20),
+    autoRestartedShas: shas.slice(-20),
+    lastAutoRestartAt: new Date().toISOString()
+  });
+}
+
 function readTargetGuardLock(stateDir, targetKey = 'default') {
   const paths = getTargetGuardPaths(stateDir, targetKey);
   try {
@@ -1302,10 +1328,12 @@ async function evaluateGuardTick(ctx = {}) {
   }
 
   // 若宿主正在运行（例如官方更新器早于恢复直接自动重开了新版宿主）：
-  // 不强杀进程或抢改锁定文件，先标记 waiting_host_exit_for_recovery，由外层对受支持 CDP 窗口热挂载，退出后补做磁盘恢复
+  // 不强杀进程或抢改锁定文件，先标记 waiting_host_exit_for_recovery，由外层判断是否满足单次优雅重启或改发系统通知
   if (hostRunning && ctx.allowWriteWhileHostRunning !== true) {
     const firstDefer = !tracker.pendingDiskRecoveryAfterExit || persisted.status !== 'waiting_host_exit_for_recovery';
     tracker.pendingDiskRecoveryAfterExit = true;
+    tracker.lastHealthySig = null;
+    tracker.lastHealthyStatus = null;
     const status = 'waiting_host_exit_for_recovery';
     const waitingReason = 'host_running_defer_disk_recovery';
     writeTargetGuardState(stateDir, targetKey, {
@@ -1318,20 +1346,34 @@ async function evaluateGuardTick(ctx = {}) {
       hostRunning: true,
       daemonPid: process.pid
     });
+    const notifyKey = `defer:${currentSha}`;
+    const shouldHandOffNotifyToAutoCycle = Boolean(
+      ctx.deferAutoCycleNotification === true
+      && platform === 'win32'
+      && !liveOnly
+      && inspected.state === 'overwritten_by_host_update'
+      && !inspected.preflight?.blocked
+    );
+    let pendingDeferNotify = false;
     if (firstDefer) {
-      const notifyKey = `defer:${currentSha}`;
       let notifRecord = null;
       if (tracker.lastNotifiedKey !== notifyKey) {
-        tracker.lastNotifiedKey = notifyKey;
-        const notifRes = sendSystemNotification({
-          kind: 'restart_required',
-          title: '插件已准备好自动恢复',
-          body: `检测到 Antigravity ${inspected.hostVersion || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
-        }, { platform, _sendNotification: ctx._sendNotification });
-        notifRecord = notifRes.record;
-        writeTargetGuardState(stateDir, targetKey, {
-          lastNotification: notifRecord
-        });
+        if (shouldHandOffNotifyToAutoCycle) {
+          pendingDeferNotify = true;
+        } else {
+          tracker.lastNotifiedKey = notifyKey;
+          const notifRes = sendSystemNotification({
+            kind: 'restart_required',
+            title: '插件已准备好自动恢复',
+            body: `检测到 Antigravity ${inspected.hostVersion || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
+          }, { platform, _sendNotification: ctx._sendNotification });
+          if (notifRes.ok) {
+            notifRecord = notifRes.record;
+            writeTargetGuardState(stateDir, targetKey, {
+              lastNotification: notifRecord
+            });
+          }
+        }
       }
       appendGuardDiagnosticLog(stateDir, {
         event: 'recovery_deferred_host_running',
@@ -1340,7 +1382,7 @@ async function evaluateGuardTick(ctx = {}) {
         status,
         reason: inspected.reason,
         asarSha256Prefix: currentSha,
-        detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
+        detail: notifRecord ? `notified=${notifRecord.kind}` : (pendingDeferNotify ? 'notify_deferred_for_auto_cycle_check' : undefined)
       });
     }
     return {
@@ -1349,6 +1391,8 @@ async function evaluateGuardTick(ctx = {}) {
       status,
       waitingReason,
       hostRunning: true,
+      pendingDeferNotify,
+      notifyKey,
       targetKey,
       targetPath,
       inspected
@@ -1408,7 +1452,22 @@ async function evaluateGuardTick(ctx = {}) {
 
     if (res?.action === 'locked') {
       tracker.pendingDiskRecoveryAfterExit = true;
+      tracker.lastHealthySig = null;
+      tracker.lastHealthyStatus = null;
       const status = 'waiting_host_exit_for_recovery';
+      const lockNotifyKey = `locked_retry:${currentSha}`;
+      let lockNotifRecord = null;
+      if (tracker.lastNotifiedKey !== lockNotifyKey) {
+        tracker.lastNotifiedKey = lockNotifyKey;
+        const notifRes = sendSystemNotification({
+          kind: 'locked_retry',
+          title: '等待客户端关闭以完成插件恢复',
+          body: `Antigravity ${inspected.hostVersion || ''} 文件正在被占用，原文件未受损。请关闭客户端稍等几秒待恢复完成后再打开。`
+        }, { platform, _sendNotification: ctx._sendNotification });
+        if (notifRes.ok) {
+          lockNotifRecord = notifRes.record;
+        }
+      }
       writeTargetGuardState(stateDir, targetKey, {
         targetPath,
         targetSource,
@@ -1417,6 +1476,7 @@ async function evaluateGuardTick(ctx = {}) {
         status,
         waitingReason: 'host_asar_locked',
         hostRunning: false,
+        ...(lockNotifRecord ? { lastNotification: lockNotifRecord } : {}),
         daemonPid: process.pid
       });
       appendGuardDiagnosticLog(stateDir, {
@@ -1426,7 +1486,8 @@ async function evaluateGuardTick(ctx = {}) {
         status,
         reason: res.reason || 'host_asar_locked',
         durationMs,
-        asarSha256Prefix: currentSha
+        asarSha256Prefix: currentSha,
+        detail: lockNotifRecord ? `notified=${lockNotifRecord.kind}` : undefined
       });
       return {
         ok: true,
@@ -2304,6 +2365,8 @@ module.exports = {
   appendGuardDiagnosticLog,
   readTargetGuardState,
   writeTargetGuardState,
+  hasAutoRestartedForVersion,
+  markAutoRestartedForVersion,
   readTargetGuardLock,
   writeTargetGuardLock,
   releaseTargetGuardLock,
