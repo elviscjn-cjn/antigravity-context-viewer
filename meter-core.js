@@ -14547,6 +14547,8 @@
     calculateExperienceScore,
     evaluateGenerationExperience,
     EFFORT_WHITELIST,
+    MENU_EFFORT_ORDER,
+    sortEffortsCanonical,
     formatEffortLabel,
     detectModelVendor,
     groupModelProduct,

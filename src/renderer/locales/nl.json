@@ -62,7 +62,7 @@
   "cli.error": "Kan CLI niet starten: {err}",
   "cli.unavailable": "Het starten van CLI is niet beschikbaar in deze omgeving",
   "panel.ctx.aria": "Sessie- en contextdetails",
-  "panel.ctx.title": "ACM",
+  "panel.ctx.title": "Context Viewer",
   "panel.ctx.fullName": "Antigravity Context Viewer",
   "panel.ctx.viewModel": "Model",
   "panel.ctx.viewModelTitle": "Inspecteer contextinstellingen per leverancier en model",

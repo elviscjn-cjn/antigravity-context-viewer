@@ -2692,3 +2692,246 @@ test('分账号/分来源模型账本严格隔离（Ultra号绝不混入别号3.
     { tierCode: 'ULTRA', tierName: 'Google AI Ultra 20x', rawTier: 'ultra_20x' }
   );
 });
+
+test('左侧主侧栏按钮查找与头像点击：右侧栏按钮排在前面时覆盖左右侧栏展开收起 4 种组合、临时滑出与展开侧栏按钮', () => {
+  const { findPrimaryLeftSidebarToggle } = require('./src/renderer/sidebar-account.js');
+  const { doc, win } = createMockDom();
+  win.innerWidth = 1440;
+  win.innerHeight = 900;
+
+  const origCreate = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = origCreate(tag);
+    el.attachShadow = () => {
+      const sr = doc.createElement('shadow-root');
+      sr.activeElement = null;
+      sr.host = el;
+      el.shadowRoot = sr;
+      return sr;
+    };
+    let _rawHtml = '';
+    Object.defineProperty(el, 'innerHTML', {
+      get: () => _rawHtml,
+      set: (val) => {
+        _rawHtml = String(val || '');
+        el.children = [];
+        if (_rawHtml.includes('ag-sa-anchor')) {
+          const anchor = origCreate('div'); anchor.id = 'ag-sa-anchor';
+          const trig = origCreate('button'); trig.id = 'ag-sa-trigger';
+          const avBtn = origCreate('button'); avBtn.id = 'ag-sa-avatar-btn';
+          const av = origCreate('span'); av.id = 'ag-sa-avatar';
+          const avTxt = origCreate('span'); avTxt.id = 'ag-sa-avatar-text';
+          const dot = origCreate('span'); dot.id = 'ag-sa-status-dot';
+          av.appendChild(avTxt); av.appendChild(dot);
+          avBtn.appendChild(av);
+          const nm = origCreate('span'); nm.id = 'ag-sa-name';
+          const pl = origCreate('span'); pl.id = 'ag-sa-plan';
+          const sb = origCreate('span'); sb.id = 'ag-sa-sub';
+          trig.appendChild(nm); trig.appendChild(pl); trig.appendChild(sb);
+          anchor.appendChild(avBtn);
+          anchor.appendChild(trig);
+          el.appendChild(anchor);
+        } else if (_rawHtml.includes('ag-sa-popover')) {
+          const pop = origCreate('div'); pop.id = 'ag-sa-popover'; pop.hidden = true;
+          const ttl = origCreate('span'); ttl.id = 'ag-sa-pop-title';
+          const cnt = origCreate('span'); cnt.id = 'ag-sa-pop-count';
+          const list = origCreate('div'); list.id = 'ag-sa-list';
+          const pill = origCreate('div'); pill.id = 'ag-sa-hover-pill';
+          list.appendChild(pill);
+          const fb = origCreate('div'); fb.id = 'ag-sa-feedback';
+          const bProf = origCreate('button'); bProf.id = 'ag-sa-act-profile';
+          const bRef = origCreate('button'); bRef.id = 'ag-sa-act-refresh';
+          const bAdd = origCreate('button'); bAdd.id = 'ag-sa-act-add';
+          const bAcc = origCreate('button'); bAcc.id = 'ag-sa-act-accounts';
+          const bSet = origCreate('button'); bSet.id = 'ag-sa-act-settings';
+          pop.appendChild(ttl); pop.appendChild(cnt); pop.appendChild(list); pop.appendChild(fb);
+          pop.appendChild(bProf); pop.appendChild(bRef); pop.appendChild(bAdd); pop.appendChild(bAcc); pop.appendChild(bSet);
+          el.appendChild(pop);
+        }
+      }
+    });
+    return el;
+  };
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  global.document = doc;
+  global.window = win;
+
+  try {
+    // 构造真实宿主结构：右侧栏 sidebar-toggle 在 DOM 中排在前面，左侧主侧栏按钮在 .agy-inset-shell > div.absolute.left-0.top-0 内
+    const shell = doc.createElement('div');
+    shell.className = 'agy-shell';
+    const insetShell = doc.createElement('div');
+    insetShell.className = 'agy-inset-shell';
+
+    const auxHost = doc.createElement('div');
+    auxHost.setAttribute('data-aux-pane-open', 'false');
+    auxHost.setAttribute('data-side-panel-open', 'false');
+    const auxScope = doc.createElement('div');
+    auxScope.setAttribute('data-side-panel-focus-scope', 'true');
+    const rightToggle = doc.createElement('button');
+    rightToggle.setAttribute('data-testid', 'sidebar-toggle');
+    rightToggle.setAttribute('aria-label', '切换侧边栏');
+    rightToggle.setAttribute('aria-expanded', 'false');
+    rightToggle.getBoundingClientRect = () => ({ left: 1720, top: 76, right: 1748, bottom: 104, width: 28, height: 28 });
+    let rightToggleClicks = 0;
+    rightToggle.addEventListener('click', () => { rightToggleClicks += 1; });
+    auxScope.appendChild(rightToggle);
+    auxHost.appendChild(auxScope);
+
+    const split = doc.createElement('div');
+    split.setAttribute('data-testid', 'sidebar-split');
+    const leftAside = doc.createElement('aside');
+    const peekWrap = doc.createElement('div');
+    peekWrap.setAttribute('data-peek-surface', 'closed');
+    const sidebarFooter = doc.createElement('div');
+    sidebarFooter.getBoundingClientRect = () => ({ left: 0, top: 680, width: 240, height: 48, right: 240, bottom: 728 });
+    const nativeSettingsBtn = doc.createElement('button');
+    nativeSettingsBtn.setAttribute('data-testid', 'settings-button');
+    sidebarFooter.appendChild(nativeSettingsBtn);
+    const pluginsBtn = doc.createElement('button');
+    pluginsBtn.setAttribute('data-testid', 'plugins-button');
+    pluginsBtn.textContent = 'Customizations';
+    peekWrap.appendChild(pluginsBtn);
+    peekWrap.appendChild(sidebarFooter);
+    leftAside.appendChild(peekWrap);
+
+    const sheet = doc.createElement('div');
+    sheet.className = 'agy-sheet';
+    let sheetLeft = 240;
+    sheet.getBoundingClientRect = () => ({ left: sheetLeft, top: 30, right: 1440, bottom: 900, width: 1440 - sheetLeft, height: 870 });
+    sheet.appendChild(auxHost);
+    split.appendChild(leftAside);
+    split.appendChild(sheet);
+
+    const leftFloat = doc.createElement('div');
+    leftFloat.className = 'absolute left-0 top-0';
+    leftFloat.getBoundingClientRect = () => ({ left: 0, top: 30, right: 174, bottom: 70, width: 174, height: 40 });
+    const leftToggle = doc.createElement('button');
+    leftToggle.setAttribute('data-testid', 'sidebar-toggle');
+    leftToggle.setAttribute('aria-label', '切换侧边栏');
+    leftToggle.setAttribute('aria-expanded', 'true');
+    leftToggle.getBoundingClientRect = () => ({ left: 50, top: 36, right: 78, bottom: 64, width: 28, height: 28 });
+    let leftToggleClicks = 0;
+    leftToggle.addEventListener('click', () => { leftToggleClicks += 1; });
+    leftFloat.appendChild(leftToggle);
+
+    insetShell.appendChild(split);
+    insetShell.appendChild(leftFloat);
+    shell.appendChild(insetShell);
+    doc.body.appendChild(shell);
+
+    // 确认 DOM 顺序为右侧栏按钮在前、左侧主侧栏按钮在后
+    const allToggles = doc.querySelectorAll('[data-testid="sidebar-toggle"]');
+    assert.equal(allToggles.length, 2);
+    assert.equal(allToggles[0], rightToggle);
+    assert.equal(allToggles[1], leftToggle);
+    assert.equal(findPrimaryLeftSidebarToggle(doc), leftToggle);
+    assert.equal(insightsMod.findPrimaryLeftSidebarToggle(doc), leftToggle);
+
+    let profileOpenedCount = 0;
+    const ctrl = createSidebarAccountController({
+      t: (k) => k,
+      getState: () => ({
+        accounts: [{ accountId: 'a1', email: 'demo@example.com', name: 'Demo', isActive: true }],
+        activeAccount: { accountId: 'a1', email: 'demo@example.com', name: 'Demo', isActive: true }
+      }),
+      onOpenProfileHome: () => { profileOpenedCount += 1; }
+    });
+    assert.equal(ctrl.start({ watchDom: false }), true);
+    const avatarBtn = ctrl.getShadowRoot().getElementById('ag-sa-avatar-btn');
+    const hostEl = ctrl.getHostElement();
+
+    // 4 种左右侧栏展开/收起组合
+    const combos = [
+      { name: '左展开 + 右收起', leftExp: 'true', rightExp: 'false', expectProfile: true },
+      { name: '左展开 + 右展开', leftExp: 'true', rightExp: 'true', expectProfile: true },
+      { name: '左收起 + 右展开', leftExp: 'false', rightExp: 'true', expectProfile: false },
+      { name: '左收起 + 右收起', leftExp: 'false', rightExp: 'false', expectProfile: false }
+    ];
+
+    for (const c of combos) {
+      ctrl.closeMenu(false, true);
+      leftToggle.setAttribute('aria-expanded', c.leftExp);
+      rightToggle.setAttribute('aria-expanded', c.rightExp);
+      auxHost.setAttribute('data-aux-pane-open', c.rightExp);
+      auxHost.setAttribute('data-side-panel-open', c.rightExp);
+      rightToggle.getBoundingClientRect = () => (c.rightExp === 'true'
+        ? { left: 1080, top: 76, right: 1108, bottom: 104, width: 28, height: 28 }
+        : { left: 1720, top: 76, right: 1748, bottom: 104, width: 28, height: 28 });
+
+      const beforeProfile = profileOpenedCount;
+      const beforeLeftClicks = leftToggleClicks;
+      const beforeRightClicks = rightToggleClicks;
+
+      avatarBtn.click();
+
+      if (c.expectProfile) {
+        assert.equal(hostEl.getAttribute('data-sidebar-collapsed'), 'false', `${c.name}: 侧栏收起属性应为 false`);
+        assert.equal(profileOpenedCount, beforeProfile + 1, `${c.name}: 点头像应进入个人用量主页`);
+        assert.equal(ctrl.getStateForTest().menuOpen, false, `${c.name}: 不应弹出账号菜单`);
+      } else {
+        assert.equal(hostEl.getAttribute('data-sidebar-collapsed'), 'true', `${c.name}: 侧栏收起属性应为 true`);
+        assert.equal(profileOpenedCount, beforeProfile, `${c.name}: 点头像不应进入个人用量主页`);
+        assert.equal(ctrl.getStateForTest().menuOpen, true, `${c.name}: 点头像应弹出账号菜单`);
+      }
+      assert.equal(leftToggleClicks, beforeLeftClicks, `${c.name}: 点头像不应触发展开侧栏`);
+      assert.equal(rightToggleClicks, beforeRightClicks, `${c.name}: 点头像不应触碰右侧栏`);
+    }
+
+    // 悬停临时滑出：即使账号区宽 240px 且右侧栏展开，点头像也只弹账号菜单，不跳转、不展开侧栏
+    ctrl.closeMenu(false, true);
+    leftToggle.setAttribute('aria-expanded', 'false');
+    rightToggle.setAttribute('aria-expanded', 'true');
+    peekWrap.setAttribute('data-peek-surface', 'open');
+    const beforePeekProfile = profileOpenedCount;
+    avatarBtn.click();
+    assert.equal(hostEl.getAttribute('data-sidebar-collapsed'), 'true');
+    assert.equal(profileOpenedCount, beforePeekProfile);
+    assert.equal(ctrl.getStateForTest().menuOpen, true);
+    peekWrap.setAttribute('data-peek-surface', 'closed');
+
+    // insights computeMainContentRect 与「展开侧栏」按钮均命中左侧按钮，不误点右侧栏
+    sheetLeft = 0;
+    const collapsedRect = insightsMod.computeMainContentRect(doc, win, leftAside);
+    assert.equal(collapsedRect.sidebarCollapsed, true);
+    assert.equal(collapsedRect.hasNativeSidebarToggle, true);
+    assert.equal(collapsedRect.floatInsetTop, 40);
+
+    const insightsCtrl = insightsMod.createSidebarInsightsHostController({
+      document: doc,
+      window: win,
+      lang: 'zh-CN',
+      tokenData: buildSampleTokenData(),
+      liveState: { latest: { cacheHitPct: 80 } },
+      accountState: { activeAccount: { name: 'Demo' }, accounts: [] }
+    });
+    assert.equal(insightsCtrl.syncMount('zh-CN'), true);
+    insightsCtrl.openPage();
+    const reopenBtn = doc.querySelector('.ag-ci-sidebar-reopen');
+    assert.ok(reopenBtn, '详细上下文全页应渲染展开侧栏按钮');
+    reopenBtn.click();
+    assert.equal(leftToggleClicks, 1, '展开侧栏按钮必须点击左侧主侧栏按钮');
+    assert.equal(rightToggleClicks, 0, '展开侧栏按钮不得误点右侧栏按钮');
+    insightsCtrl.destroy();
+
+    // 移除左侧按钮后，只剩右侧栏按钮时查找函数必须返回 null，不得退回到右侧栏按钮
+    leftToggle.remove();
+    assert.equal(findPrimaryLeftSidebarToggle(doc), null);
+    assert.equal(findPrimaryLeftSidebarToggle(doc, { allowAriaLabelFallback: true }), null);
+
+    // 缺失左侧按钮时继续走现有其他判断（如宽度 240px 视为未收起）
+    ctrl.closeMenu(false, true);
+    rightToggle.setAttribute('aria-expanded', 'false');
+    const beforeFallbackProfile = profileOpenedCount;
+    avatarBtn.click();
+    assert.equal(hostEl.getAttribute('data-sidebar-collapsed'), 'false', '找不到左侧按钮时不得误采信右侧栏 aria-expanded="false"');
+    assert.equal(profileOpenedCount, beforeFallbackProfile + 1);
+
+    ctrl.dispose();
+  } finally {
+    global.document = prevDoc;
+    global.window = prevWin;
+  }
+});

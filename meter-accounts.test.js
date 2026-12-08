@@ -442,7 +442,7 @@ test('共享账号配额区间对照（80%->72% / 切号 / 缺口 / 重置分段
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('UI 整合验证: 英文面板标题 ACM (+ Antigravity Context Meter tooltip)、顶栏额度上标及账号账本 UI 筛选隔离', async () => {
+test('UI 整合验证: 英文面板标题 Context Viewer (+ Antigravity Context Viewer tooltip)、顶栏额度上标及账号账本 UI 筛选隔离', async () => {
   const elements = new Map();
   const makeNode = (id) => {
     const attrs = new Map();
@@ -519,10 +519,10 @@ test('UI 整合验证: 英文面板标题 ACM (+ Antigravity Context Meter toolt
 
   const api = sandbox.__AGContextMeter;
   try {
-    // 1. 英文面板标题使用 ACM 且悬停完整名称为 Antigravity Context Viewer
+    // 1. 英文面板标题使用 Context Viewer 且悬停完整名称为 Antigravity Context Viewer
     await api.setPanelLanguage('en', { persist: false });
     const titleNode = elements.get('panel-ctx-title-node');
-    assert.equal(titleNode.textContent, 'ACM');
+    assert.equal(titleNode.textContent, 'Context Viewer');
     assert.equal(titleNode.getAttribute('title'), 'Antigravity Context Viewer');
 
     await api.setPanelLanguage('zh-CN', { persist: false });

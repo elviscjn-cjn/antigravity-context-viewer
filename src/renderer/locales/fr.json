@@ -62,7 +62,7 @@
   "cli.error": "Échec du lancement de la CLI : {err}",
   "cli.unavailable": "Le lancement de la CLI est indisponible dans cet environnement",
   "panel.ctx.aria": "Détails de la session et du contexte",
-  "panel.ctx.title": "ACM",
+  "panel.ctx.title": "Context Viewer",
   "panel.ctx.fullName": "Antigravity Context Viewer",
   "panel.ctx.viewModel": "Modèle",
   "panel.ctx.viewModelTitle": "Inspecter les paramètres de contexte par fournisseur et modèle",

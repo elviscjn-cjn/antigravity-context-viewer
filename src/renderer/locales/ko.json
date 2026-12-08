@@ -62,7 +62,7 @@
   "cli.error": "CLI 실행 실패: {err}",
   "cli.unavailable": "이 환경에서는 CLI 실행을 사용할 수 없습니다",
   "panel.ctx.aria": "세션 및 컨텍스트 세부 정보",
-  "panel.ctx.title": "ACM",
+  "panel.ctx.title": "Context Viewer",
   "panel.ctx.fullName": "Antigravity Context Viewer",
   "panel.ctx.viewModel": "모델",
   "panel.ctx.viewModelTitle": "공급업체 및 모델별 컨텍스트 설정 확인",

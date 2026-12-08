@@ -8,6 +8,135 @@
  * - 承载高频真实操作：快捷切号与二次确认、当前账号快捷刷新、添加账号、直达账号与额度页、直达设置。
  * - 与账号与额度页严格共用同一份账号与配额数据源，遵循 prefers-reduced-motion: reduce。
  */
+function isToggleInRightOrAuxPanel(node) {
+  let cur = node;
+  while (cur) {
+    if (
+      cur.hasAttribute?.('data-side-panel-focus-scope')
+      || cur.hasAttribute?.('data-side-panel-body')
+      || cur.hasAttribute?.('data-side-panel-open')
+      || cur.hasAttribute?.('data-aux-pane-open')
+    ) {
+      return true;
+    }
+    if (cur.getAttribute?.('aria-label') === 'File Viewer header') {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function findLeftSidebarFloatHost(node) {
+  let cur = node;
+  while (cur) {
+    if (
+      cur.classList?.contains?.('absolute')
+      && cur.classList?.contains?.('left-0')
+      && cur.classList?.contains?.('top-0')
+      && cur.parentElement?.classList?.contains?.('agy-inset-shell')
+    ) {
+      return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function isToggleInLeftSidebarContainer(node) {
+  let cur = node;
+  while (cur) {
+    const tag = String(cur.tagName || '').toLowerCase();
+    if (
+      tag === 'aside'
+      || cur.getAttribute?.('data-testid') === 'left-sidebar'
+      || cur.classList?.contains?.('bg-sidebar')
+    ) {
+      return true;
+    }
+    const parent = cur.parentElement;
+    if (parent && parent.getAttribute?.('data-testid') === 'sidebar-split' && parent.children?.[0] === cur) {
+      return true;
+    }
+    cur = parent;
+  }
+  return false;
+}
+
+function findPrimaryLeftSidebarToggle(doc, options = {}) {
+  if (!doc) return null;
+  const excludeRoot = options.excludeRoot || null;
+  const allowAriaLabelFallback = Boolean(options.allowAriaLabelFallback);
+  const vw = Number(doc.defaultView?.innerWidth)
+    || (typeof window !== 'undefined' && Number(window.innerWidth))
+    || 1280;
+
+  const isExcluded = (node) => Boolean(
+    !node
+    || (excludeRoot && typeof excludeRoot.contains === 'function' && excludeRoot.contains(node))
+    || isToggleInRightOrAuxPanel(node)
+  );
+
+  const pickLeftCandidate = (candidates) => {
+    const valid = [];
+    for (const btn of candidates) {
+      if (!isExcluded(btn)) valid.push(btn);
+    }
+    if (!valid.length) return null;
+
+    // 优先匹配主外壳左上角浮动栏内的左侧主侧栏切换按钮
+    const floatMatch = valid.find((btn) => Boolean(findLeftSidebarFloatHost(btn)));
+    if (floatMatch) return floatMatch;
+
+    // 次选位于左侧侧栏容器内部的切换按钮
+    const containerMatch = valid.find((btn) => isToggleInLeftSidebarContainer(btn));
+    if (containerMatch) return containerMatch;
+
+    // 最后按几何区域筛选，排除位于右半区或窗口外的按钮
+    const leftEdgeLimit = Math.max(360, vw * 0.45);
+    for (const btn of valid) {
+      let rect = null;
+      try {
+        rect = typeof btn.getBoundingClientRect === 'function' ? btn.getBoundingClientRect() : null;
+      } catch {
+        rect = null;
+      }
+      if (!rect || (rect.width === 0 && rect.height === 0 && rect.left === 0 && rect.top === 0)) {
+        return btn;
+      }
+      if (rect.left >= -4 && rect.right > 0 && rect.left < leftEdgeLimit) {
+        return btn;
+      }
+    }
+    return null;
+  };
+
+  const queryList = (selector) => {
+    if (typeof doc.querySelectorAll === 'function') {
+      return Array.from(doc.querySelectorAll(selector) || []);
+    }
+    if (typeof doc.querySelector === 'function') {
+      const single = doc.querySelector(selector);
+      return single ? [single] : [];
+    }
+    return [];
+  };
+
+  const primaryHit = pickLeftCandidate(queryList('[data-testid="sidebar-toggle"]'));
+  if (primaryHit) return primaryHit;
+
+  if (allowAriaLabelFallback) {
+    return pickLeftCandidate(
+      queryList('button[aria-label="切换侧边栏"], button[aria-label="Toggle sidebar"], button[aria-label="Toggle Sidebar"]')
+    );
+  }
+  return null;
+}
+
+if (typeof globalThis !== 'undefined') {
+  globalThis.__AG_FIND_LEFT_SIDEBAR_TOGGLE__ = findPrimaryLeftSidebarToggle;
+}
+
 function createSidebarAccountController(deps = {}) {
   const {
     t = (k) => k,
@@ -2282,7 +2411,7 @@ ${sharedTierBadgeCss}
       if (hostEl.closest?.('[data-collapsed="true"], .is-collapsed, [aria-expanded="false"][data-sidebar]')) return true;
       const doc = hostEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
       if (doc) {
-        const toggleBtn = doc.querySelector?.('[data-testid="sidebar-toggle"]');
+        const toggleBtn = findPrimaryLeftSidebarToggle(doc);
         if (toggleBtn) {
           const expandedAttr = toggleBtn.getAttribute?.('aria-expanded');
           if (expandedAttr === 'false') return true;
@@ -3806,7 +3935,7 @@ ${sharedTierBadgeCss}
       }
     }
     if (mountedOk && typeof MutationObserver === 'function' && typeof document !== 'undefined') {
-      const nextToggle = document.querySelector?.('[data-testid="sidebar-toggle"]') || null;
+      const nextToggle = findPrimaryLeftSidebarToggle(document) || null;
       const nextSheet = document.querySelector?.('.agy-sheet') || null;
       const nextPeek = hostEl.closest?.('[data-peek-surface]') || document.querySelector?.('[data-peek-surface]') || null;
       const targetsChanged = nextToggle !== observedSidebarToggleEl
@@ -4013,5 +4142,5 @@ ${sharedTierBadgeCss}
   };
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { createSidebarAccountController };
+  module.exports = { createSidebarAccountController, findPrimaryLeftSidebarToggle };
 }

@@ -13730,12 +13730,13 @@
     /* 额度浮卡：每个池两行（7D / 5H），四列对齐：池名 · 窗口 · 剩余 · 距重置 */
     .csb-mini-card--quota {
       width: max-content;
-      min-width: 268px;
-      max-width: min(440px, calc(100vw - 24px));
+      min-width: min(268px, calc(100vw - 16px));
+      max-width: min(520px, calc(100vw - 16px));
+      overflow-x: hidden;
     }
     .csb-quota-grid {
       display: grid;
-      grid-template-columns: auto auto auto 1fr;
+      grid-template-columns: auto auto auto minmax(0, 1fr);
       column-gap: 8px;
       row-gap: 3px;
       align-items: baseline;
@@ -13770,6 +13771,15 @@
       white-space: nowrap;
       color: var(--ag-text-secondary, #94a3b8);
       font-size: 11px;
+    }
+    .csb-mini-card--quota[data-csb-wrap="true"] .csb-quota-grid {
+      grid-template-columns: minmax(0, auto) auto auto minmax(0, 1fr);
+    }
+    .csb-mini-card--quota[data-csb-wrap="true"] .csb-quota-pool,
+    .csb-mini-card--quota[data-csb-wrap="true"] .csb-quota-reset {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .csb-quota-sep { grid-column: 1 / -1; height: 1px; margin: 3px 0; background: rgba(127, 127, 127, 0.16); }
     :host([data-theme="light"]) .csb-quota-pct,

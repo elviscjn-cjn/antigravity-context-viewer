@@ -62,7 +62,7 @@
   "cli.error": "Không thể khởi chạy CLI: {err}",
   "cli.unavailable": "Khởi chạy CLI không khả dụng trong môi trường này",
   "panel.ctx.aria": "Chi tiết về phiên và bối cảnh",
-  "panel.ctx.title": "ACM",
+  "panel.ctx.title": "Context Viewer",
   "panel.ctx.fullName": "Antigravity Context Viewer",
   "panel.ctx.viewModel": "người mẫu",
   "panel.ctx.viewModelTitle": "Kiểm tra cài đặt ngữ cảnh theo nhà cung cấp và kiểu máy",

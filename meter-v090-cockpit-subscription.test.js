@@ -894,6 +894,39 @@ test('v0.9.0 阶段 3 / 补充任务 A: 底栏四组按钮悬停浮卡居中(<=2
   btnQuota.trigger('mouseleave');
   assert.equal(cardQuota.hidden, true);
 
+  // 4b. 验证额度浮卡在 display:none 首次悬停时先以不可见布局测量真实自然宽度，空间不足时触发换行且不溢出
+  cardQuota.classList.add('csb-mini-card--quota');
+  Object.defineProperty(cardQuota, 'scrollWidth', {
+    configurable: true,
+    get() {
+      // 模拟真实浏览器：hidden 或 display:none 时 scrollWidth 为 0；参与布局后返回自然宽度 356px
+      if (cardQuota.hidden || cardQuota.style.display === 'none') return 0;
+      return cardQuota.style.maxWidth === 'none' ? 356 : Math.min(356, parseFloat(cardQuota.style.maxWidth || '356') || 356);
+    }
+  });
+  cardQuota.getBoundingClientRect = () => {
+    if (cardQuota.hidden || cardQuota.style.display === 'none') return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    const w = cardQuota.style.maxWidth === 'none' ? 356 : Math.min(356, parseFloat(cardQuota.style.maxWidth || '356') || 356);
+    return { left: 0, top: 0, width: w, height: 80, right: w, bottom: 80 };
+  };
+  btnQuota.getBoundingClientRect = () => ({ left: 500, top: 750, width: 70, height: 26, right: 570, bottom: 776 });
+  btnQuota.trigger('mouseenter');
+  assert.equal(cardQuota.hidden, false);
+  assert.equal(cardQuota.style.visibility, '', '测量后必须恢复可见');
+  assert.equal(cardQuota.style.maxWidth, '360px', '首次悬停必须按真实自然宽度 356+4=360px 放宽，不得误用 268px');
+  assert.equal(cardQuota.getAttribute('data-csb-wrap'), null, '空间足够时无需强制换行');
+  btnQuota.trigger('mouseleave');
+
+  // 模拟窄视口（240px 可用空间）：受限并启用 data-csb-wrap="true"
+  const prevWinW = h.sandbox.window.innerWidth;
+  h.sandbox.window.innerWidth = 264;
+  btnQuota.getBoundingClientRect = () => ({ left: 100, top: 750, width: 60, height: 26, right: 160, bottom: 776 });
+  btnQuota.trigger('mouseenter');
+  assert.equal(cardQuota.getAttribute('data-csb-wrap'), 'true', '可用空间不足时必须开启换行标记');
+  assert.equal(cardQuota.style.maxWidth, '240px', '窄空间下必须受限于可用宽度');
+  btnQuota.trigger('mouseleave');
+  h.sandbox.window.innerWidth = prevWinW;
+
   // 5. 点击直达与二次点击关闭
   // (a) 速度项: 直达速度对比，再点关闭
   btnSpeed.click();

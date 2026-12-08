@@ -62,7 +62,7 @@
   "cli.error": "CLI の起動に失敗しました: {err}",
   "cli.unavailable": "この環境では CLI を起動できません",
   "panel.ctx.aria": "セッションとコンテキストの詳細",
-  "panel.ctx.title": "ACM",
+  "panel.ctx.title": "Context Viewer",
   "panel.ctx.fullName": "Antigravity Context Viewer",
   "panel.ctx.viewModel": "モデル",
   "panel.ctx.viewModelTitle": "ベンダーおよびモデル別にコンテキスト設定を確認",

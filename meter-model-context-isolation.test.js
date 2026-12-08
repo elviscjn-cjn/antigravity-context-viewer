@@ -1968,3 +1968,126 @@ test('回归: http://127.0.0.1 Mac 窗口正常挂载、__AGContextMeterSettings
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('模型设置页档位去重与规范排序：同一档位多个成员仅显示去重后档位且按 meter-core 顺序排列，不影响成员与设置保存', async () => {
+  const rendererCode = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const elemMap = new Map();
+  const makeEl = (id = null, tagName = 'DIV') => {
+    const classSet = new Set();
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      id, tagName, children: [], hidden: false, disabled: false, textContent: '', innerHTML: '', value: '', title: '', placeholder: '',
+      classList: {
+        add: (...c) => c.forEach(x => classSet.add(x)),
+        remove: (...c) => c.forEach(x => classSet.delete(x)),
+        toggle: (c, f) => { const on = f === undefined ? !classSet.has(c) : Boolean(f); if (on) classSet.add(c); else classSet.delete(c); return on; },
+        contains: c => classSet.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: k => (attrs.has(k) ? attrs.get(k) : null),
+      removeAttribute: k => attrs.delete(k),
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      dispatchEvent: (ev) => {
+        for (const fn of (listeners.get(ev.type) || [])) fn(ev);
+      },
+      appendChild: c => { node.children.push(c); return c; },
+      replaceChildren: (...nodes) => { node.children = nodes; },
+      closest: () => null,
+      contains: t => t === node,
+      cloneNode: () => makeEl(null, tagName),
+      getBoundingClientRect: () => ({ left: 100, top: 0, width: 120, height: 24 }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      remove: () => {},
+      focus: () => {},
+      style: { setProperty: () => {}, removeProperty: () => {} }
+    };
+    if (id) elemMap.set(id, node);
+    return node;
+  };
+  ['ctx-card-efforts-list', 'ctx-model-list', 'ctx-custom-limit-input', 'btn-save-model-ctx', 'ctx-preset-grid', 'btn-reset-model-ctx'].forEach(id => makeEl(id));
+  const shadowRoot = {
+    getElementById: id => elemMap.get(id) || makeEl(id),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {}
+  };
+  const savedPayloads = [];
+  const sandbox = {
+    URL,
+    localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) || null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+    location: { protocol: 'https:', hostname: '127.0.0.1', port: '51234', pathname: '/c/88888888-8888-4888-8888-888888888888' },
+    document: {
+      documentElement: makeEl('html', 'HTML'),
+      body: makeEl('body', 'BODY'),
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+      removeEventListener() {},
+      createElement: (tag) => { const n = makeEl(null, tag); n.attachShadow = () => shadowRoot; return n; },
+      hidden: false
+    },
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    WebSocket: function () {},
+    XMLHttpRequest: function () {},
+    __APP_CONFIG__: { csrfToken: 'test-csrf' },
+    __AGContextMeterCore: core,
+    contextMeterAPI: {
+      getSettings: async () => ({ ok: true, contextPreferences: {} }),
+      saveSettings: async (payload) => { savedPayloads.push(payload); return { ok: true, contextPreferences: { [payload.contextPreference.productKey]: payload.contextPreference } }; },
+      getContextUnlockStatus: async () => ({ ok: true, data: { status: 'patched_loaded', configuredMode: 'dynamic' } })
+    },
+    setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+    AbortController, TextEncoder, TextDecoder, console
+  };
+  sandbox.WebSocket.prototype = { send() {} };
+  sandbox.XMLHttpRequest.prototype = { open() {}, setRequestHeader() {}, send() {}, addEventListener() {} };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(rendererCode, sandbox);
+
+  const api = sandbox.__AGContextMeter;
+  await api.setPanelLanguage('en', { persist: false });
+  api.setContextScopeModeForTest('per_model');
+
+  // 故意乱序提供 4 个档位配置，并混入历史 placeholder ID 和基础模型 ID，复现同档位多成员
+  const neonConfigs = [
+    { modelId: 'gemini-4-neon-xhigh', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M535' }, label: 'Gemini 4 Neon (XHigh)', maxTokens: 1048576, maxOutputTokens: 65536 },
+    { modelId: 'gemini-4-neon-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' }, label: 'Gemini 4 Neon (High)', maxTokens: 1048576, maxOutputTokens: 65536 },
+    { modelId: 'gemini-4-neon-medium', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M533' }, label: 'Gemini 4 Neon (Medium)', maxTokens: 1048576, maxOutputTokens: 65536 },
+    { modelId: 'gemini-4-neon-low', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M534' }, label: 'Gemini 4 Neon (Low)', maxTokens: 1048576, maxOutputTokens: 65536 }
+  ].map(c => collector.sanitizeCascadeModelConfig(c));
+
+  api.setSpeedRecordsForTest([
+    { callId: 'c1', modelExactId: 'MODEL_PLACEHOLDER_M533', modelLabel: 'Gemini 4 Neon (Medium)', effort: 'Medium', tps: 80, ts: Date.now() - 5000 },
+    { callId: 'c2', modelExactId: 'MODEL_PLACEHOLDER_M532', modelLabel: 'Gemini 4 Neon (High)', effort: 'High', tps: 75, ts: Date.now() - 4000 },
+    { callId: 'c3', modelExactId: 'gemini-4-neon', modelLabel: 'Gemini 4 Neon (High)', effort: 'High', tps: 72, ts: Date.now() - 3000 },
+    { callId: 'c4', modelExactId: 'MODEL_PLACEHOLDER_M535', modelLabel: 'Gemini 4 Neon (XHigh)', effort: 'XHigh', tps: 65, ts: Date.now() - 2000 }
+  ]);
+
+  api.setContextLatestForTest(
+    { modelId: 'gemini-4-neon-high', model: 'Gemini 4 Neon (High)', modelDisplayName: 'Gemini 4 Neon (High)', effort: 'High' },
+    neonConfigs
+  );
+  api.switchContextTabForTest('models');
+
+  const effortsText = elemMap.get('ctx-card-efforts-list').textContent;
+  assert.equal(effortsText, 'Efforts: Low · Medium · High · XHigh', '档位列表必须按 meter-core 顺序去重展示');
+
+  // 验证保存当前产品设置不受影响
+  const inputEl = elemMap.get('ctx-custom-limit-input');
+  inputEl.value = '512000';
+  inputEl.dispatchEvent({ type: 'input', target: inputEl });
+  elemMap.get('btn-save-model-ctx').dispatchEvent({ type: 'click', target: elemMap.get('btn-save-model-ctx') });
+  await new Promise(r => setTimeout(r, 30));
+
+  assert.ok(savedPayloads.some(p => p?.contextPreference?.productKey === 'product:google:gemini-4-neon' && p.contextPreference.limitTokens === 512000), '设置保存应照常写入产品级偏好');
+  assert.deepEqual(core.sortEffortsCanonical(['XHigh', 'High', 'Medium', 'High', 'Low', 'Medium']), ['Low', 'Medium', 'High', 'XHigh']);
+  api.dispose();
+});

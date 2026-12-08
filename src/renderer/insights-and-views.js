@@ -24,6 +24,45 @@
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
 
+  function getPrimaryLeftSidebarToggleFinder() {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_FIND_LEFT_SIDEBAR_TOGGLE__ === 'function') {
+      return globalThis.__AG_FIND_LEFT_SIDEBAR_TOGGLE__;
+    }
+    if (typeof require === 'function') {
+      try {
+        const saMod = require('./sidebar-account.js');
+        if (typeof saMod?.findPrimaryLeftSidebarToggle === 'function') {
+          return saMod.findPrimaryLeftSidebarToggle;
+        }
+      } catch { }
+    }
+    return null;
+  }
+
+  function findPrimaryLeftSidebarToggleInHost(doc, options = {}) {
+    const finder = getPrimaryLeftSidebarToggleFinder();
+    return typeof finder === 'function' ? finder(doc, options) : null;
+  }
+
+  function resolveLeftFloatHostForToggle(toggleBtn, doc) {
+    let cur = toggleBtn;
+    while (cur) {
+      if (
+        cur.classList?.contains?.('absolute')
+        && cur.classList?.contains?.('left-0')
+        && cur.classList?.contains?.('top-0')
+        && cur.parentElement?.classList?.contains?.('agy-inset-shell')
+      ) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return doc?.querySelector?.('.agy-inset-shell > div.absolute.left-0.top-0')
+      || toggleBtn?.closest?.('div.absolute')
+      || toggleBtn?.parentElement
+      || null;
+  }
+
   const INSIGHTS_I18N = Object.freeze({
     'zh-CN': Object.freeze({
       sidebarNavLabel: '上下文汇总',
@@ -5244,11 +5283,8 @@
     let floatInsetTop = 0;
     let floatInsetLeft = 0;
     if (sidebarCollapsed && doc && typeof doc.querySelector === 'function') {
-      const toggleBtn = doc.querySelector('[data-testid="sidebar-toggle"]');
-      const floatHost = doc.querySelector('.agy-inset-shell > div.absolute.left-0.top-0')
-        || toggleBtn?.closest?.('div.absolute')
-        || toggleBtn?.parentElement
-        || null;
+      const toggleBtn = findPrimaryLeftSidebarToggleInHost(doc);
+      const floatHost = resolveLeftFloatHostForToggle(toggleBtn, doc);
       const lfRect = safeRect(floatHost);
       if (lfRect && lfRect.width > 16 && lfRect.height > 16 && lfRect.right > left && lfRect.top >= top - 4 && lfRect.top < top + 64) {
         hasNativeSidebarToggle = Boolean(toggleBtn || floatHost);
@@ -6847,8 +6883,10 @@
       sidebarReopen.title = expandSidebarText;
       sidebarReopen.textContent = '▤';
       sidebarReopen.addEventListener('click', () => {
-        const hostToggle = Array.from(doc.querySelectorAll?.('button[data-testid="sidebar-toggle"], button[aria-label="切换侧边栏"], button[aria-label="Toggle sidebar"], button[aria-label="Toggle Sidebar"]') || [])
-          .find((node) => !pageEl?.contains?.(node));
+        const hostToggle = findPrimaryLeftSidebarToggleInHost(doc, {
+          excludeRoot: pageEl,
+          allowAriaLabelFallback: true
+        });
         hostToggle?.click?.();
       });
       header.appendChild(sidebarReopen);
@@ -11015,6 +11053,7 @@
     INSIGHTS_VIEWS_CSS,
     SIDEBAR_INSIGHTS_HOST_CSS,
     getInsightsCopy,
+    findPrimaryLeftSidebarToggle: findPrimaryLeftSidebarToggleInHost,
     findSidebarInsightsAnchor,
     computeMainContentRect,
     syncSidebarInsightsButtonStyle,

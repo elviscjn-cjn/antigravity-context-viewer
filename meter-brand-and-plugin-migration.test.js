@@ -24,12 +24,12 @@ function readZipEntryNames(zipBuf) {
   return names;
 }
 
-test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与 plugin.json 不得再出现旧名 Context Meter', () => {
+test('品牌改名自动门禁: 用户可见文案、20 语言词典、文档与 plugin.json 不得再出现旧名 Context Meter 或 ACM', () => {
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
   assert.equal(pluginManifest.name, 'context-viewer');
   assert.equal(pluginManifest.displayName, 'AGY-Context');
 
-  const oldBrandRe = /Context[\s-]+Meter|ContextMeter|com\.ContextMeter/i;
+  const oldBrandRe = /Context[\s-]+Meter|ContextMeter|com\.ContextMeter|\bACM\b/i;
   // 明确允许保留的历史/兼容白名单（不含任何用户可见产品名）
   const allowedLineWhitelist = [
     /AntigravityContextMeter/,

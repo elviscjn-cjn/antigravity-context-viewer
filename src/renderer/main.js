@@ -24505,8 +24505,13 @@
       mc.classList?.remove?.('is-active');
       if (mc.style) {
         mc.style.display = 'none';
+        mc.style.visibility = '';
+        mc.style.width = '';
+        mc.style.minWidth = '';
+        mc.style.maxWidth = '';
         mc.style.pointerEvents = 'none';
       }
+      mc.removeAttribute?.('data-csb-wrap');
     }
     if (tflCard) {
       tflCard.hidden = true;
@@ -24605,10 +24610,30 @@
       // 辅助栏左侧空间放不下整张浮卡时，回退到视口右缘，靠顶层 z-index 保证不被盖住
       if (rightBound - 8 < 120) rightBound = screenW - 8;
       const isQuotaCard = Boolean(card.classList?.contains?.('csb-mini-card--quota'));
-      if (isQuotaCard) card.style.maxWidth = '';
-      const measuredQuotaW = isQuotaCard ? Math.ceil(card.scrollWidth || card.getBoundingClientRect?.().width || 268) : 228;
-      const declaredW = isQuotaCard ? Math.max(268, Math.min(420, measuredQuotaW + 4)) : 228;
-      const cardW = Math.min(declaredW, Math.max(0, rightBound - 16));
+      const maxAvailW = Math.max(0, Math.floor(rightBound - 16));
+      let measuredQuotaW = 268;
+      if (isQuotaCard) {
+        card.classList?.remove?.('is-active');
+        card.removeAttribute?.('data-csb-wrap');
+        if (card.style) {
+          card.style.visibility = 'hidden';
+          card.style.left = '0px';
+          card.style.right = 'auto';
+          card.style.width = 'max-content';
+          card.style.minWidth = '0px';
+          card.style.maxWidth = 'none';
+          card.style.display = '';
+        }
+        card.hidden = false;
+        const rectW = Number(card.getBoundingClientRect?.().width) || 0;
+        const scrollW = Number(card.scrollWidth) || 0;
+        const rawW = Math.ceil(Math.max(scrollW, rectW));
+        measuredQuotaW = rawW > 0 ? rawW : 268;
+      }
+      const quotaCapW = Math.min(520, maxAvailW);
+      const declaredW = isQuotaCard ? Math.max(268, Math.min(quotaCapW, measuredQuotaW + 4)) : 228;
+      const cardW = Math.min(declaredW, maxAvailW);
+      const needsWrap = Boolean(isQuotaCard && measuredQuotaW + 4 > cardW);
       const idealX = anchorCenter - cardW / 2;
       const clampMin = 8;
       const clampMax = Math.max(clampMin, rightBound - cardW);
@@ -24626,20 +24651,36 @@
       } catch { }
       card.style.maxHeight = `${Math.max(80, Math.round(avoidTop - 8 - ceiling))}px`;
       card.style.overflowY = 'auto';
+      card.style.overflowX = 'hidden';
       card.setAttribute?.('data-csb-avoid', composerRect ? 'composer' : 'statusbar');
       card.style.left = `${Math.round(clampedX)}px`;
       card.style.bottom = `${Math.round(bottomY)}px`;
       card.style.right = 'auto';
-      card.style.maxWidth = `${cardW}px`;
+      if (isQuotaCard) {
+        if (needsWrap) {
+          card.setAttribute?.('data-csb-wrap', 'true');
+          card.style.width = `${cardW}px`;
+          card.style.minWidth = '0px';
+          card.style.maxWidth = `${cardW}px`;
+        } else {
+          card.removeAttribute?.('data-csb-wrap');
+          card.style.width = 'max-content';
+          card.style.minWidth = `${Math.min(268, cardW)}px`;
+          card.style.maxWidth = `${cardW}px`;
+        }
+      } else {
+        card.style.maxWidth = `${cardW}px`;
+      }
       // 记录夹紧偏移供核对中心偏差
       card.setAttribute?.('data-csb-clamped', Math.abs(clampedX - idealX) > 0.5 ? 'true' : 'false');
       card.setAttribute?.('data-csb-right-bound', String(Math.round(rightBound)));
       card.hidden = false;
-      card.classList?.add?.('is-active');
       if (card.style) {
         card.style.display = '';
+        card.style.visibility = '';
         card.style.pointerEvents = 'none';
       }
+      card.classList?.add?.('is-active');
     } catch { }
   };
 
@@ -29545,7 +29586,35 @@
       }
     }
 
-    const efforts = product.members.map(m => m.effort).filter(Boolean);
+    const rawEfforts = product.members.map(m => m.effort).filter(Boolean);
+    const coreLibForEfforts = typeof __AGContextMeterCore !== 'undefined'
+      ? __AGContextMeterCore
+      : (globalThis.__AGContextMeterCore || null);
+    const effortOrder = Array.isArray(coreLibForEfforts?.MENU_EFFORT_ORDER)
+      ? coreLibForEfforts.MENU_EFFORT_ORDER
+      : ['Minimal', 'Low', 'Medium', 'High', 'Extra', 'XHigh', 'Extra High', 'Max'];
+    const canonicalEfforts = typeof coreLibForEfforts?.sortEffortsCanonical === 'function'
+      ? coreLibForEfforts.sortEffortsCanonical(rawEfforts)
+      : [];
+    const seenEfforts = new Set(canonicalEfforts.map(e => String(e).toLowerCase()));
+    const extraEfforts = [];
+    for (const rawEff of rawEfforts) {
+      const text = String(rawEff || '').trim();
+      if (!text) continue;
+      const low = text.toLowerCase();
+      if (seenEfforts.has(low)) continue;
+      seenEfforts.add(low);
+      extraEfforts.push(text);
+    }
+    extraEfforts.sort((a, b) => {
+      const ia = effortOrder.findIndex(x => x.toLowerCase() === a.toLowerCase());
+      const ib = effortOrder.findIndex(x => x.toLowerCase() === b.toLowerCase());
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b);
+    });
+    const efforts = canonicalEfforts.length ? canonicalEfforts.concat(extraEfforts) : extraEfforts;
     if (ctxCardEffortsList) {
       ctxCardEffortsList.textContent = efforts.length
         ? t('models.card.effortsList', { list: efforts.map(formatEffortZh).join(' · ') })
