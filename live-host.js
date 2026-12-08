@@ -2717,11 +2717,14 @@ function createLiveRequestHandler({
           res.end(JSON.stringify({ ok: false, error: 'Language Server 尚未就绪' }));
           return;
         }
+        const scanRemoteOrigin = typeof isRemoteCdpOrigin === 'function' ? Boolean(isRemoteCdpOrigin(effectiveOrigin)) : false;
+        const scanProjectMemoryLocal = Boolean(effectiveOrigin && effectiveOrigin === reqOrigin && !scanRemoteOrigin);
         const data = await collect(effectiveOrigin, request.id, {
           force: request.force === true,
           ...(effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {}),
           ...(effectiveSessionFetch ? { sessionFetch: effectiveSessionFetch } : {}),
           ...(effectiveCsrfResolver ? { resolveCsrfToken: effectiveCsrfResolver } : {}),
+          projectMemoryLocal: scanProjectMemoryLocal,
           allowHostOriginFallback: true,
           fallbackOrigins: Array.from(allowedSet).filter(o => o !== effectiveOrigin && (!selfBridgeOrigin || o !== selfBridgeOrigin))
         });

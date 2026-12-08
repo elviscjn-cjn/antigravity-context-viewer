@@ -486,3 +486,115 @@ test('project memory i18n covers all 20 locales without inline three-language br
     }
   }
 });
+
+test('plugin live-host /scan captures local project memory over CDP bridge, skips remote SSH, and never touches disabled projects', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-plugin-scan-memory-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [key, dir] of Object.entries({ AG_DIR: 'host', AG_CLI_DIR: 'cli', AG_METER_STATE_DIR: 'meter' })) {
+    const before = process.env[key];
+    process.env[key] = path.join(root, dir);
+    t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
+  }
+  const enabledProj = path.join(root, 'enabled-proj');
+  const disabledProj = path.join(root, 'disabled-proj');
+  fs.mkdirSync(enabledProj, { recursive: true });
+  fs.mkdirSync(disabledProj, { recursive: true });
+  manageProjectMemory(enabledProj, { action: 'toggle', enabled: true });
+
+  const convLocal = require('node:crypto').randomUUID();
+  const convRemote = require('node:crypto').randomUUID();
+  const convDisabled = require('node:crypto').randomUUID();
+  const origin = 'http://127.0.0.1:41997';
+  let remoteFlag = false;
+
+  const trajectoryByConv = {
+    [convLocal]: {
+      meta: { workspaceUris: [require('node:url').pathToFileURL(enabledProj).href], isRemote: false },
+      text: '记住：插件版自动收集测试使用琥珀色。'
+    },
+    [convRemote]: {
+      meta: { workspaceUris: [require('node:url').pathToFileURL(enabledProj).href], isRemote: false },
+      text: '记住：远程 SSH 窗口的偏好不得被写入本机。'
+    },
+    [convDisabled]: {
+      meta: { workspaceUris: [require('node:url').pathToFileURL(disabledProj).href], isRemote: false },
+      text: '记住：未开启记忆的项目不得创建任何文件。'
+    }
+  };
+
+  const liveHost = require('./live-host');
+  const handler = liveHost.createLiveRequestHandler({
+    api: { origin, origins: [origin] },
+    secret: 'test-token-sec5',
+    getAllowedOrigins: () => [origin],
+    hasCdpBridgeForOrigin: () => true,
+    isRemoteCdpOrigin: () => remoteFlag,
+    getCdpSessionFetch: () => async (url, init) => {
+      const method = String(url).split('/').pop();
+      let reqBody = {};
+      try { reqBody = JSON.parse(String(init?.body || '{}')); } catch { }
+      if (method === 'GetCascadeTrajectory') {
+        const cid = reqBody.cascadeId || convLocal;
+        const spec = trajectoryByConv[cid] || trajectoryByConv[convLocal];
+        const steps = [{ status: 'DONE', metadata: { createdAt: new Date().toISOString() }, userInput: { userResponse: spec.text } }];
+        const data = { status: 'CASCADE_RUN_STATUS_IDLE', numTotalSteps: 1, numTotalGeneratorMetadata: 0, trajectory: { cascadeId: cid, steps, metadata: spec.meta } };
+        return { ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
+      }
+      if (method === 'GetAllCascadeTrajectories') {
+        const summaries = {};
+        for (const cid of Object.keys(trajectoryByConv)) {
+          summaries[cid] = { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 1 };
+        }
+        const data = { trajectorySummaries: summaries };
+        return { ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
+      }
+      return { ok: true, status: 200, text: async () => '{}', json: async () => ({}) };
+    },
+    getCdpCsrfTokenResolver: () => async () => 'csrf-fixture'
+  });
+  const server = require('node:http').createServer(handler);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); });
+  const port = server.address().port;
+
+  const postScan = payload => new Promise((resolve, reject) => {
+    const req = require('node:http').request({
+      host: '127.0.0.1',
+      port,
+      path: '/scan',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': origin,
+        'X-AG-Context-Token': 'test-token-sec5'
+      }
+    }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve(JSON.parse(body)));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(payload));
+  });
+
+  // 1. 本地窗口经由 CDP 调试桥 /scan，应自动收集已开启记忆项目的偏好笔记
+  remoteFlag = false;
+  const resLocal = await postScan({ id: convLocal, force: true });
+  assert.equal(resLocal.ok, true);
+  const notesAfterLocal = manageProjectMemory(enabledProj, { action: 'read' }).notes;
+  assert.ok(notesAfterLocal.some(n => String(n.text || '').includes('琥珀色')), 'local CDP bridge /scan should auto-capture project memory note');
+
+  // 2. 远程 SSH 窗口经由 /scan，不得收集也不得写入本机项目
+  remoteFlag = true;
+  const resRemote = await postScan({ id: convRemote, force: true });
+  assert.equal(resRemote.ok, true);
+  const notesAfterRemote = manageProjectMemory(enabledProj, { action: 'read' }).notes;
+  assert.equal(notesAfterRemote.some(n => String(n.text || '').includes('远程 SSH')), false, 'remote SSH /scan must not capture local project memory');
+
+  // 3. 未开启项目记忆的本地项目，/scan 不得创建 .agents 目录或任何文件
+  remoteFlag = false;
+  const resDisabled = await postScan({ id: convDisabled, force: true });
+  assert.equal(resDisabled.ok, true);
+  assert.equal(fs.existsSync(path.join(disabledProj, '.agents')), false, 'disabled project must not have .agents created by /scan');
+});
