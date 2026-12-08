@@ -47,6 +47,7 @@ const NATIVE_PLUGIN_FILES = [
   'restore.js',
   'native-plugin-installer.js',
   'launcher-config.js',
+  'launch-proxy-probe.js',
   'cloudcode-proxy.js',
   'live-host.js',
   'live-i18n.js',
@@ -566,8 +567,9 @@ async function installNativePlugin(options = {}) {
     };
   }
 
-  // 完整模式默认补齐快捷方式调试端口与代理启动参数
+  // 完整模式默认补齐快捷方式调试端口与代理启动参数，同时将旧版启动脚本升级到带启动前代理探测的新版
   let launcherResult = null;
+  const installedProbeScriptPath = path.join(pluginDir, 'launch-proxy-probe.js');
   if (options.configureLauncher !== false) {
     const cdpEnabled = options.mountMode !== 'sidecar-only';
     const proxySpec = resolveEffectiveProxyLaunchSpec({ stateDir });
@@ -577,9 +579,28 @@ async function installNativePlugin(options = {}) {
       stateDir,
       cdpEnabled,
       proxySpec,
+      probeScriptPath: installedProbeScriptPath,
       allowInTest: options.allowInTest,
       _runPowerShell: options._runPowerShell
     });
+    // 若用户此前生成过独立的免 TUN 启动器且代理已开启，顺带刷新为带启动前检测的新版脚本
+    try {
+      const standaloneName = platform === 'win32' ? 'launch-antigravity-no-tun.vbs' : 'launch-antigravity-no-tun.sh';
+      const standalonePath = path.join(stateDir, standaloneName);
+      if (proxySpec.enabled && fs.existsSync(standalonePath)) {
+        const { createStandaloneNoTunLauncher } = require('./meter-proxy');
+        createStandaloneNoTunLauncher({
+          platform,
+          stateDir,
+          outDir: stateDir,
+          proxyUrl: proxySpec.proxyUrl,
+          noProxy: proxySpec.envNoProxy,
+          probeScriptPath: installedProbeScriptPath,
+          createShortcut: false,
+          createMacApp: false
+        });
+      }
+    } catch { }
   }
 
   return {

@@ -664,13 +664,14 @@ async function handleModulesStatus(event, customAsar = null) {
   const url = isLocalMainFrameSender(event);
   if (!url) throw new Error('仅允许本机主聊天窗口');
   try {
-    const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
+    const { loadModulesConfig, inspectDiskModules, readLaunchProxyStatus } = require('./modules-config');
     const cfg = loadModulesConfig();
     return {
       ok: true,
       data: cfg,
       disk: inspectDiskModules(customAsar),
       runtime: buildRuntimeModulesMeta(cfg, customAsar),
+      launchProxyStatus: readLaunchProxyStatus({ modulesConfig: cfg }),
       configCorrupted: Boolean(cfg.__configCorrupted),
       configError: cfg.__configError || null,
       corruptedConfigPath: cfg.__corruptedConfigPath || null

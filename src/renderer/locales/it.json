@@ -5395,5 +5395,9 @@
   "projMem.manage": "Gestisci memoria",
   "projMem.gitPrivacyNotice": "Le note sono salvate nella cartella del progetto (.agents/) e potrebbero finire in Git. Non salvare password o chiavi segrete. .gitignore non viene modificato automaticamente.",
   "projMem.editionStandardNote": "La versione standard supporta sia cartelle locali sia chat senza progetto.",
-  "projMem.editionPluginNote": "La versione plugin usa .agents/rules/ solo nelle cartelle locali (escluse le chat senza progetto)."
+  "projMem.editionPluginNote": "La versione plugin usa .agents/rules/ solo nelle cartelle locali (escluse le chat senza progetto).",
+  "proxy.launchBypass.toast": "Il proxy non era disponibile all’avvio ({url}), quindi questa sessione è partita senza proxy. Le impostazioni salvate non sono state modificate; controlla Rete e Proxy.{reason}",
+  "proxy.launchBypass.status": "Il proxy del plugin è stato saltato per questo avvio ({url}) dopo il controllo non riuscito. Le impostazioni salvate restano invariate e torneranno attive al ripristino.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Verifica proxy all’avvio non disponibile; avvio diretto per mantenere accessibile il login",
+  "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate."
 }

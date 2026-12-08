@@ -4817,7 +4817,7 @@ async function main() {
       console.log(`客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
     }
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
-    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules } = require('./modules-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require('./modules-config');
     const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
     const cfg = loadModulesConfig();
     const enable = cmd === 'proxy:enable';
@@ -4842,6 +4842,7 @@ async function main() {
       cfg.modules.proxy.enabled = true;
       cfg.modules.proxy.lastUpdated = new Date().toISOString();
       saveModulesConfig(cfg);
+      clearLaunchProxyStatus();
       const diskState = inspectDiskModules(customPath || null);
       let launcherRes = null;
       if (diskState.proxyReady) {
@@ -4867,6 +4868,7 @@ async function main() {
       cfg.modules.proxy.enabled = false;
       cfg.modules.proxy.lastUpdated = new Date().toISOString();
       saveModulesConfig(cfg);
+      clearLaunchProxyStatus();
       stripManagedProxyEnv(process.env, { inPlace: true });
       const launcherRes = configureDesktopLaunchEntries({
         cdpMode: 'preserve',
@@ -4891,7 +4893,7 @@ async function main() {
     }
     const newUrl = check.value;
     const safeNewUrl = redactProxyUrl(newUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
-    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules } = require('./modules-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require('./modules-config');
     const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
     const cfg = loadModulesConfig();
     let probe = null;
@@ -4905,6 +4907,7 @@ async function main() {
     cfg.modules.proxy.proxyUrl = newUrl;
     cfg.modules.proxy.lastUpdated = new Date().toISOString();
     saveModulesConfig(cfg);
+    clearLaunchProxyStatus();
     if (cfg.modules.proxy.enabled) {
       const diskState = inspectDiskModules(customPath || null);
       if (diskState.proxyReady) {

@@ -5395,5 +5395,9 @@
   "projMem.manage": "메모리 관리",
   "projMem.gitPrivacyNotice": "노트는 프로젝트 폴더(.agents/)에 저장되며 Git에 커밋될 수 있습니다. 비밀번호나 비밀 키를 저장하지 마세요. .gitignore는 자동으로 수정되지 않습니다.",
   "projMem.editionStandardNote": "표준 버전은 로컬 프로젝트 폴더와 프로젝트 없음 메모리를 모두 지원합니다.",
-  "projMem.editionPluginNote": "플러그인 버전은 프로젝트 내 .agents/rules/를 통해 로컬 폴더에서만 동작합니다(프로젝트 없음 대화 제외)."
+  "projMem.editionPluginNote": "플러그인 버전은 프로젝트 내 .agents/rules/를 통해 로컬 폴더에서만 동작합니다(프로젝트 없음 대화 제외).",
+  "proxy.launchBypass.toast": "시작 시 프록시({url})를 사용할 수 없어 이번에는 프록시 없이 시작했습니다. 저장된 설정은 변경되지 않았으니 네트워크 및 프록시 페이지에서 확인하세요.{reason}",
+  "proxy.launchBypass.status": "이번 시작에서는 플러그인 프록시({url})가 건너뛰어졌습니다. 저장된 설정은 그대로이며 프록시가 복구되면 다음 시작부터 다시 사용됩니다.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "시작 프록시 검사 도구를 사용할 수 없어 정상 로그인을 위해 프록시 없이 시작했습니다",
+  "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다."
 }

@@ -5395,5 +5395,9 @@
   "projMem.manage": "Geheugen beheren",
   "projMem.gitPrivacyNotice": "Notities worden opgeslagen in de projectmap (.agents/) en kunnen met Git worden gecommit. Sla geen wachtwoorden of geheime sleutels op. .gitignore wordt niet automatisch aangepast.",
   "projMem.editionStandardNote": "De standaardversie ondersteunt lokale projectmappen en chats zonder project.",
-  "projMem.editionPluginNote": "De plug-inversie werkt via .agents/rules/ alleen in lokale mappen (zonder projectloze chats)."
+  "projMem.editionPluginNote": "De plug-inversie werkt via .agents/rules/ alleen in lokale mappen (zonder projectloze chats).",
+  "proxy.launchBypass.toast": "De proxy was bij het starten niet beschikbaar ({url}), daarom is deze sessie zonder proxy gestart. Opgeslagen instellingen zijn niet gewijzigd; controleer Netwerk en Proxy.{reason}",
+  "proxy.launchBypass.status": "Plug-inproxy overgeslagen bij deze start ({url}) omdat de controle mislukte. Opgeslagen instellingen blijven behouden en werken weer zodra de proxy bereikbaar is.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Opstart-proxycontrole niet beschikbaar; direct gestart zodat inloggen bereikbaar blijft",
+  "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd."
 }

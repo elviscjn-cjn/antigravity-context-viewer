@@ -668,6 +668,41 @@ export async function bootNativeSidecarRuntime(options = {}) {
   }
 
   if (!isTestMode) {
+    // 旧版升级至 1.0.15 时静默将旧版启动脚本刷新为带启动前代理探测的新版，无需用户重新保存代理
+    try {
+      const stateDir = getStateDir();
+      const launcherDir = join(stateDir, 'launchers');
+      let needsLauncherUpgrade = false;
+      if (process.platform === 'win32') {
+        const winCfgPath = join(launcherDir, 'launch-config.json');
+        if (existsSync(winCfgPath)) {
+          const parsed = JSON.parse(readFileSync(winCfgPath, 'utf8'));
+          if (Number(parsed?.version || 0) < 3) needsLauncherUpgrade = true;
+        }
+      } else if (process.platform === 'darwin') {
+        const macCfgPath = join(launcherDir, 'mac-launch-config.json');
+        if (existsSync(macCfgPath)) {
+          const parsed = JSON.parse(readFileSync(macCfgPath, 'utf8'));
+          if (Number(parsed?.version || 0) < 2) needsLauncherUpgrade = true;
+        }
+      } else {
+        const linuxWrapper = join(launcherDir, 'wrapper.sh');
+        if (existsSync(linuxWrapper) && !readFileSync(linuxWrapper, 'utf8').includes('launch-proxy-probe')) {
+          needsLauncherUpgrade = true;
+        }
+      }
+      if (needsLauncherUpgrade) {
+        const proxySpec = resolveEffectiveProxyLaunchSpec({ stateDir });
+        configureDesktopLaunchEntries({
+          platform: process.platform,
+          stateDir,
+          cdpMode: 'preserve',
+          proxySpec,
+          probeScriptPath: join(PLUGIN_ROOT, 'launch-proxy-probe.js')
+        });
+      }
+    } catch { }
+
     writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });
     leaseTimer = setInterval(() => {
       if (!shuttingDown) writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });

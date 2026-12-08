@@ -55,6 +55,7 @@ const COMMON_FILES = [
   'attachment_scan.py',
   'asar-engine.js',
   'modules-config.js',
+  'launch-proxy-probe.js',
   'modular-installer.js',
   'mcp_config.json',
   'sidecars/panel/sidecar.json',

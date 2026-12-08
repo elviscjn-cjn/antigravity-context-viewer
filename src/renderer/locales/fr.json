@@ -5395,5 +5395,9 @@
   "projMem.manage": "Gérer la mémoire",
   "projMem.gitPrivacyNotice": "Les notes sont stockées dans le dossier du projet (.agents/) et peuvent être commitées sur Git. N’y enregistrez ni mots de passe ni clés secrètes. Le fichier .gitignore n’est pas modifié automatiquement.",
   "projMem.editionStandardNote": "L’édition standard prend en charge les dossiers locaux et la mémoire hors projet.",
-  "projMem.editionPluginNote": "L’édition extension fonctionne via .agents/rules/ dans les dossiers locaux uniquement (hors discussions sans projet)."
+  "projMem.editionPluginNote": "L’édition extension fonctionne via .agents/rules/ dans les dossiers locaux uniquement (hors discussions sans projet).",
+  "proxy.launchBypass.toast": "Le proxy était indisponible au démarrage ({url}) ; cette session a démarré sans proxy. Vos paramètres enregistrés n’ont pas changé ; vérifiez Réseau et proxy.{reason}",
+  "proxy.launchBypass.status": "Le proxy de l’extension a été ignoré pour ce démarrage ({url}) après échec du contrôle. Vos paramètres enregistrés restent intacts et seront réutilisés dès son retour.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "La sonde de démarrage du proxy était indisponible ; démarrage direct pour préserver la connexion",
+  "sidecar.proxyBypassedNotice": "Proxy indisponible au démarrage ({url}) ; démarré sans le proxy de l’extension. Les paramètres enregistrés restent inchangés."
 }

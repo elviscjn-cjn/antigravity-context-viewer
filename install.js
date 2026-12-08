@@ -759,6 +759,7 @@ async function install(options = {}) {
       const additions = [
         'asar-engine.js',
         'modules-config.js',
+        'launch-proxy-probe.js',
         'modular-installer.js',
         'host-recovery.js',
         'host-guard.js',

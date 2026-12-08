@@ -5395,5 +5395,9 @@
   "projMem.manage": "Kelola memori",
   "projMem.gitPrivacyNotice": "Catatan disimpan di folder proyek (.agents/) dan dapat ikut di-commit ke Git. Jangan simpan kata sandi atau kunci rahasia. .gitignore tidak diubah otomatis.",
   "projMem.editionStandardNote": "Edisi standar mendukung folder proyek lokal dan obrolan tanpa proyek.",
-  "projMem.editionPluginNote": "Edisi plugin bekerja melalui .agents/rules/ khusus folder proyek lokal (tidak termasuk obrolan tanpa proyek)."
+  "projMem.editionPluginNote": "Edisi plugin bekerja melalui .agents/rules/ khusus folder proyek lokal (tidak termasuk obrolan tanpa proyek).",
+  "proxy.launchBypass.toast": "Proxy tidak tersedia saat dijalankan ({url}), sehingga sesi ini dimulai tanpa proxy. Pengaturan tersimpan tidak diubah; periksa Jaringan & Proxy.{reason}",
+  "proxy.launchBypass.status": "Proxy plugin dilewati untuk peluncuran ini ({url}) karena pemeriksaan awal gagal. Pengaturan tersimpan tetap utuh dan akan dipakai lagi saat proxy pulih.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Pemeriksa proxy saat peluncuran tidak tersedia; dijalankan tanpa proxy plugin agar tetap bisa masuk",
+  "sidecar.proxyBypassedNotice": "Proxy tidak tersedia saat peluncuran ({url}); dimulai tanpa proxy plugin. Pengaturan tersimpan tidak diubah."
 }

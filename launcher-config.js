@@ -351,6 +351,67 @@ function resolveWindowsRunnerRuntime(exePath, options = {}) {
   return { runtimeExe: 'node.exe', useElectronAsNode: false };
 }
 
+function resolveLaunchProxyProbeScriptPath(options = {}) {
+  if (options && typeof options.probeScriptPath === 'string' && options.probeScriptPath.trim()) {
+    return path.resolve(options.probeScriptPath.trim());
+  }
+  return path.join(__dirname, 'launch-proxy-probe.js');
+}
+
+function toVbsAsciiExpr(val) {
+  const s = String(val || '');
+  const parts = s.split(/([^\x20-\x7e])/).filter(Boolean);
+  return parts.map(part => (/^[\x20-\x7e]+$/.test(part)
+    ? `"${part.replace(/"/g, '""')}"`
+    : `ChrW(&H${part.charCodeAt(0).toString(16).padStart(4, '0')})`)).join(' & ') || '""';
+}
+
+function buildPosixProxyProbeLines({ shQuote, proxySpec, probeScriptPath, statusFilePath, entryName, includeTargetExec = false }) {
+  const lines = [
+    'AG_PROXY_USE=0',
+    'AG_PROBE_RC=127',
+    `AG_PROBE_SCRIPT=${shQuote(probeScriptPath)}`,
+    `AG_STATUS_FILE=${shQuote(statusFilePath)}`,
+    `AG_PROXY_URL=${shQuote(proxySpec.proxyUrl)}`,
+    `AG_ENTRY=${shQuote(entryName)}`,
+    'if [ -f "$AG_PROBE_SCRIPT" ]; then',
+    '  if [ -x "$TARGET_BIN" ]; then',
+    '    AG_PROBE_RC=0',
+    '    ELECTRON_RUN_AS_NODE=1 "$TARGET_BIN" "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --status-file "$AG_STATUS_FILE" --entry "$AG_ENTRY" >/dev/null 2>&1 || AG_PROBE_RC=$?',
+    '  fi',
+    '  if [ "$AG_PROBE_RC" -ne 0 ] && [ "$AG_PROBE_RC" -ne 2 ] && command -v node >/dev/null 2>&1; then',
+    '    AG_PROBE_RC=0',
+    '    node "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --status-file "$AG_STATUS_FILE" --entry "$AG_ENTRY" >/dev/null 2>&1 || AG_PROBE_RC=$?',
+    '  fi',
+    '  if [ "$AG_PROBE_RC" -eq 0 ]; then',
+    '    AG_PROXY_USE=1',
+    '  fi',
+    'fi',
+    'if [ "$AG_PROXY_USE" = "1" ]; then',
+    `  export HTTP_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+    `  export HTTPS_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+    `  export ALL_PROXY=${shQuote(proxySpec.proxyUrl)}`,
+    `  export http_proxy=${shQuote(proxySpec.proxyUrl)}`,
+    `  export https_proxy=${shQuote(proxySpec.proxyUrl)}`,
+    `  export all_proxy=${shQuote(proxySpec.proxyUrl)}`,
+    ...(proxySpec.envNoProxy ? [
+      `  export NO_PROXY=${shQuote(proxySpec.envNoProxy)}`,
+      `  export no_proxy=${shQuote(proxySpec.envNoProxy)}`
+    ] : []),
+    '  export NODE_USE_ENV_PROXY=1',
+    '  export AG_METER_NO_TUN_LAUNCH=1',
+    '  unset AG_METER_PROXY_BYPASSED AG_METER_PROXY_BYPASS_REASON',
+    'else',
+    '  if [ "${AG_METER_NO_TUN_LAUNCH:-}" = "1" ]; then',
+    `    unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}`,
+    '  fi',
+    '  export AG_METER_PROXY_BYPASSED=1',
+    '  if [ "$AG_PROBE_RC" -ne 2 ]; then export AG_METER_PROXY_BYPASS_REASON=proxy_probe_unavailable; fi',
+    'fi'
+  ];
+  return lines;
+}
+
 /**
  * 生成 Windows 无黑窗免 TUN 启动包装器文件（按每条快捷方式独立读取原目标与原参数，防多实例串改）
  */
@@ -366,6 +427,8 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
   const recordsPath = path.join(launcherDir, WINDOWS_SHORTCUT_RECORDS_NAME);
   const runnerPath = path.join(launcherDir, WINDOWS_PROXY_RUNNER_NAME);
   const vbsPath = path.join(launcherDir, WINDOWS_PROXY_WRAPPER_NAME);
+  const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+  const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
 
   let prevLaunchConfig = null;
   try {
@@ -378,7 +441,7 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     : (cdpMode === 'enable');
 
   const launchConfig = {
-    version: 2,
+    version: 3,
     execPath: exePath,
     cdpMode,
     cdpEnabled,
@@ -386,6 +449,9 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     proxyUrl: proxySpec.proxyUrl || '',
     chromiumBypass: proxySpec.chromiumBypass || '',
     envNoProxy: proxySpec.envNoProxy || '',
+    probeScriptPath,
+    statusFilePath,
+    probeMaxWaitMs: 5000,
     updatedAt: new Date().toISOString()
   };
   fs.writeFileSync(configPath, JSON.stringify(launchConfig, null, 2), 'utf8');
@@ -394,8 +460,8 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
   }
 
   const runnerCode = [
-    "import { spawn } from 'node:child_process';",
-    "import { existsSync, readFileSync } from 'node:fs';",
+    "import { spawn, spawnSync } from 'node:child_process';",
+    "import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';",
     "import { dirname, join } from 'node:path';",
     "import { fileURLToPath } from 'node:url';",
     '',
@@ -418,6 +484,27 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     '  }',
     '  if (cur) out.push(cur);',
     '  return out;',
+    '}',
+    '',
+    'function redactProxyUrlForStatus(raw) {',
+    '  try {',
+    '    const u = new URL(String(raw || "").trim());',
+    '    u.username = "";',
+    '    u.password = "";',
+    '    return u.toString().replace(/\\/$/, "");',
+    '  } catch {',
+    '    return String(raw || "").replace(/\\/\\/[^/@\\s]+@/, "//").trim();',
+    '  }',
+    '}',
+    '',
+    'function writeFallbackStatus(statusFile, proxyUrl, reason) {',
+    '  if (!statusFile) return;',
+    '  try {',
+    '    mkdirSync(dirname(statusFile), { recursive: true });',
+    '    const tmp = statusFile + "." + process.pid + "." + Date.now() + ".tmp";',
+    '    writeFileSync(tmp, JSON.stringify({ ts: Date.now(), bypassed: true, reason, proxyUrlRedacted: redactProxyUrlForStatus(proxyUrl), suggestedProxyUrl: null, entry: "windows-runner", elapsedMs: 0, attempts: 1 }, null, 2) + "\\n", "utf8");',
+    '    renameSync(tmp, statusFile);',
+    '  } catch {}',
     '}',
     '',
     'const dir = dirname(fileURLToPath(import.meta.url));',
@@ -463,7 +550,37 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     "for (const k of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'NODE_CHANNEL_FD', 'NODE_CHANNEL_SERIALIZATION_MODE', 'NODE_UNIQUE_ID']) {",
     '  for (const ek of Object.keys(env)) { if (ek.toLowerCase() === k.toLowerCase()) delete env[ek]; }',
     '}',
+    'let useProxy = false;',
+    'let bypassReason = "";',
     'if (cfg.proxyEnabled && cfg.proxyUrl) {',
+    '  const probeScript = typeof cfg.probeScriptPath === "string" ? cfg.probeScriptPath : "";',
+    '  const statusFile = typeof cfg.statusFilePath === "string" ? cfg.statusFilePath : "";',
+    '  if (probeScript && existsSync(probeScript)) {',
+    '    try {',
+    '      const probeEnv = { ...env };',
+    '      if (!/node(?:\\.exe)?$/i.test(process.execPath)) probeEnv.ELECTRON_RUN_AS_NODE = "1";',
+    '      const maxWait = String(Number(cfg.probeMaxWaitMs) > 0 ? Math.min(5000, Number(cfg.probeMaxWaitMs)) : 5000);',
+    '      const probeArgs = [probeScript, "--url", cfg.proxyUrl, "--max-wait", maxWait, "--entry", "windows-runner"];',
+    '      if (statusFile) probeArgs.push("--status-file", statusFile);',
+    '      const pr = spawnSync(process.execPath, probeArgs, { encoding: "utf8", timeout: 7000, windowsHide: true, env: probeEnv });',
+    '      if (pr && pr.status === 0) {',
+    '        useProxy = true;',
+    '      } else {',
+    '        let parsed = null;',
+    '        try { parsed = JSON.parse(String(pr?.stdout || "").trim()); } catch {}',
+    '        bypassReason = (parsed && parsed.reason) ? String(parsed.reason) : (pr?.status === 2 ? "proxy_port_unreachable" : "proxy_probe_unavailable");',
+    '        if (pr?.status !== 2) writeFallbackStatus(statusFile, cfg.proxyUrl, bypassReason);',
+    '      }',
+    '    } catch {',
+    '      bypassReason = "proxy_probe_unavailable";',
+    '      writeFallbackStatus(statusFile, cfg.proxyUrl, bypassReason);',
+    '    }',
+    '  } else {',
+    '    bypassReason = "proxy_probe_unavailable";',
+    '    writeFallbackStatus(statusFile, cfg.proxyUrl, bypassReason);',
+    '  }',
+    '}',
+    'if (cfg.proxyEnabled && cfg.proxyUrl && useProxy) {',
     "  for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {",
     '    env[k] = cfg.proxyUrl;',
     '  }',
@@ -473,13 +590,24 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     '  }',
     "  env.NODE_USE_ENV_PROXY = '1';",
     "  env.AG_METER_NO_TUN_LAUNCH = '1';",
+    '  delete env.AG_METER_PROXY_BYPASSED;',
+    '  delete env.AG_METER_PROXY_BYPASS_REASON;',
     "  if (!combinedBase.some(a => /^--proxy-server=/i.test(a))) args.push('--proxy-server=' + cfg.proxyUrl);",
     "  if (cfg.chromiumBypass && !combinedBase.some(a => /^--proxy-bypass-list=/i.test(a))) {",
     "    args.push('--proxy-bypass-list=' + cfg.chromiumBypass);",
     '  }',
-    "} else if (env.AG_METER_NO_TUN_LAUNCH === '1') {",
-    "  const managed = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'node_use_env_proxy', 'ag_meter_no_tun_launch']);",
-    '  for (const k of Object.keys(env)) { if (managed.has(k.toLowerCase())) delete env[k]; }',
+    '} else {',
+    "  if (env.AG_METER_NO_TUN_LAUNCH === '1') {",
+    "    const managed = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'node_use_env_proxy', 'ag_meter_no_tun_launch']);",
+    '    for (const k of Object.keys(env)) { if (managed.has(k.toLowerCase())) delete env[k]; }',
+    '  }',
+    '  if (cfg.proxyEnabled && cfg.proxyUrl) {',
+    "    env.AG_METER_PROXY_BYPASSED = '1';",
+    '    if (bypassReason) env.AG_METER_PROXY_BYPASS_REASON = bypassReason;',
+    '  } else {',
+    '    delete env.AG_METER_PROXY_BYPASSED;',
+    '    delete env.AG_METER_PROXY_BYPASS_REASON;',
+    '  }',
     '}',
     'args.push(...passArgs);',
     'const child = spawn(targetExe, args, { detached: true, stdio: "ignore", env, windowsHide: false, cwd: (rec && rec.workingDirectory) || undefined });',
@@ -488,23 +616,24 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
   fs.writeFileSync(runnerPath, runnerCode, 'utf8');
 
   const runtimeInfo = resolveWindowsRunnerRuntime(exePath, options);
-  const escVbs = (s) => String(s || '').replace(/"/g, '""');
   const vbsLines = [
     'Option Explicit',
-    'Dim shell, args, i, extra, cmd',
+    'Dim shell, args, i, extra, cmd, rtExe, runnerPath',
     'Set shell = CreateObject("WScript.Shell")',
     runtimeInfo.useElectronAsNode ? 'shell.Environment("Process")("ELECTRON_RUN_AS_NODE") = "1"' : '',
+    `rtExe = ${toVbsAsciiExpr(runtimeInfo.runtimeExe)}`,
+    `runnerPath = ${toVbsAsciiExpr(runnerPath)}`,
     'extra = ""',
     'Set args = WScript.Arguments',
     'For i = 0 To args.Count - 1',
     '  extra = extra & " """ & Replace(args(i), """", """""") & """"',
     'Next',
-    `cmd = """${escVbs(runtimeInfo.runtimeExe)}"" ""${escVbs(runnerPath)}""" & extra`,
+    'cmd = """" & rtExe & """ """ & runnerPath & """" & extra',
     'shell.Run cmd, 0, False'
   ].filter(Boolean);
   fs.writeFileSync(vbsPath, vbsLines.join('\r\n') + '\r\n', 'utf8');
 
-  return { launcherDir, configPath, recordsPath, runnerPath, vbsPath, execPath: exePath };
+  return { launcherDir, configPath, recordsPath, runnerPath, vbsPath, probeScriptPath, statusFilePath, execPath: exePath };
 }
 
 /**
@@ -708,14 +837,18 @@ function installNativeMacLauncherApp(options = {}) {
   const launcherDir = path.join(stateDir, 'launchers');
   fs.mkdirSync(launcherDir, { recursive: true });
   const configPath = path.join(launcherDir, 'mac-launch-config.json');
+  const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+  const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
   fs.writeFileSync(configPath, JSON.stringify({
-    version: 1,
+    version: 2,
     execPath,
     cdpEnabled,
     proxyEnabled: Boolean(proxySpec.enabled),
     proxyUrl: proxySpec.proxyUrl || '',
     chromiumBypass: proxySpec.chromiumBypass || '',
     envNoProxy: proxySpec.envNoProxy || '',
+    probeScriptPath,
+    statusFilePath,
     updatedAt: new Date().toISOString()
   }, null, 2), 'utf8');
 
@@ -748,35 +881,51 @@ function installNativeMacLauncherApp(options = {}) {
   fs.writeFileSync(path.join(contentsDir, 'Info.plist'), plist, 'utf8');
 
   const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
-  const launchArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec });
-  const envExports = [];
+  const baseLaunchArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec: { enabled: false } });
+  const fullLaunchArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec });
+  let scriptLines;
   if (proxySpec.enabled && proxySpec.proxyUrl) {
-    for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
-      envExports.push(`export ${k}=${shQuote(proxySpec.proxyUrl)}`);
-    }
-    if (proxySpec.envNoProxy) {
-      envExports.push(`export NO_PROXY=${shQuote(proxySpec.envNoProxy)}`);
-      envExports.push(`export no_proxy=${shQuote(proxySpec.envNoProxy)}`);
-    }
-    envExports.push('export NODE_USE_ENV_PROXY=1');
-    envExports.push('export AG_METER_NO_TUN_LAUNCH=1');
+    scriptLines = [
+      '#!/bin/sh',
+      'set -e',
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      `TARGET_BIN=${shQuote(execPath)}`,
+      'if [ ! -x "$TARGET_BIN" ]; then',
+      '  TARGET_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"',
+      'fi',
+      ...buildPosixProxyProbeLines({
+        shQuote,
+        proxySpec,
+        probeScriptPath,
+        statusFilePath,
+        entryName: 'macos-launcher'
+      }),
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      'if [ "$AG_PROXY_USE" = "1" ]; then',
+      `  exec "$TARGET_BIN"${fullLaunchArgs.length ? ' ' + fullLaunchArgs.map(shQuote).join(' ') : ''} "$@"`,
+      'else',
+      `  exec "$TARGET_BIN"${baseLaunchArgs.length ? ' ' + baseLaunchArgs.map(shQuote).join(' ') : ''} "$@"`,
+      'fi',
+      ''
+    ];
   } else {
-    envExports.push('if [ "$AG_METER_NO_TUN_LAUNCH" = "1" ]; then');
-    envExports.push(`  unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}`);
-    envExports.push('fi');
+    scriptLines = [
+      '#!/bin/sh',
+      'set -e',
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      `TARGET_BIN=${shQuote(execPath)}`,
+      'if [ ! -x "$TARGET_BIN" ]; then',
+      '  TARGET_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"',
+      'fi',
+      'if [ "${AG_METER_NO_TUN_LAUNCH:-}" = "1" ]; then',
+      `  unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}`,
+      'fi',
+      `exec "$TARGET_BIN"${baseLaunchArgs.length ? ' ' + baseLaunchArgs.map(shQuote).join(' ') : ''} "$@"`,
+      ''
+    ];
   }
-  const scriptContent = [
-    '#!/bin/sh',
-    'set -e',
-    `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
-    `TARGET_BIN=${shQuote(execPath)}`,
-    'if [ ! -x "$TARGET_BIN" ]; then',
-    '  TARGET_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"',
-    'fi',
-    ...envExports,
-    `exec "$TARGET_BIN" ${launchArgs.map(shQuote).join(' ')} "$@"`,
-    ''
-  ].join('\n');
+  const launchArgs = fullLaunchArgs;
+  const scriptContent = scriptLines.join('\n');
   const scriptPath = path.join(macOsDir, 'launch');
   // 清理插件之前生成的其他旧入口文件（如 launch-antigravity-meter），绝不删除用户文件
   cleanupManagedMacLauncherEntries(macOsDir, 'launch');
@@ -1661,19 +1810,26 @@ function configureDesktopLaunchEntries(options = {}) {
     wrapperPath = existingWrapperPath;
     const exePath = fallbackLinuxExe;
     const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+    const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+    const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
+    const proxyFlags = `--proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''}`;
     const scriptLines = [
       '#!/usr/bin/env sh',
-      `export HTTP_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-      `export HTTPS_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-      `export ALL_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-      `export http_proxy=${shQuote(proxySpec.proxyUrl)}`,
-      `export https_proxy=${shQuote(proxySpec.proxyUrl)}`,
-      `export all_proxy=${shQuote(proxySpec.proxyUrl)}`,
-      proxySpec.envNoProxy ? `export NO_PROXY=${shQuote(proxySpec.envNoProxy)}` : '',
-      proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
-      'export NODE_USE_ENV_PROXY=1',
-      'export AG_METER_NO_TUN_LAUNCH=1',
-      `exec ${shQuote(exePath)} --proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      `TARGET_BIN=${shQuote(exePath)}`,
+      ...buildPosixProxyProbeLines({
+        shQuote,
+        proxySpec,
+        probeScriptPath,
+        statusFilePath,
+        entryName: 'linux-wrapper'
+      }),
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      'if [ "$AG_PROXY_USE" = "1" ]; then',
+      `  exec "$TARGET_BIN" ${proxyFlags} "$@"`,
+      'else',
+      '  exec "$TARGET_BIN" "$@"',
+      'fi'
     ].filter(Boolean).join('\n') + '\n';
     fs.writeFileSync(wrapperPath, scriptLines, { mode: 0o755 });
   }
@@ -1787,9 +1943,16 @@ function relaunchDesktopHost(options = {}) {
     fs.mkdirSync(launcherDir, { recursive: true });
     const jobJsonPath = path.join(launcherDir, 'relaunch-job.json');
     const jobPsPath = path.join(launcherDir, 'relaunch-worker.ps1');
+    const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+    const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
+    const baseArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec: { enabled: false } });
+    const proxyArgs = [];
     const proxyEnvMap = {};
     const unsetEnvKeys = [...NODE_CHILD_ONLY_ENV_KEYS];
+    const managedProxyKeys = [...MANAGED_PROXY_ENV_KEYS];
     if (proxySpec.enabled && proxySpec.proxyUrl) {
+      proxyArgs.push(`--proxy-server=${proxySpec.proxyUrl}`);
+      if (proxySpec.chromiumBypass) proxyArgs.push(`--proxy-bypass-list=${proxySpec.chromiumBypass}`);
       for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
         proxyEnvMap[k] = proxySpec.proxyUrl;
       }
@@ -1805,9 +1968,16 @@ function relaunchDesktopHost(options = {}) {
     fs.writeFileSync(jobJsonPath, JSON.stringify({
       execPath,
       portFile,
+      baseArgs,
+      proxyArgs,
       args: launchArgs,
+      proxyEnabled: Boolean(proxySpec.enabled && proxySpec.proxyUrl),
+      proxyUrl: proxySpec.proxyUrl || '',
+      probeScriptPath,
+      statusFilePath,
       env: proxyEnvMap,
       unsetEnv: unsetEnvKeys,
+      managedProxyKeys,
       createdAt: Date.now()
     }, null, 2), 'utf8');
 
@@ -1830,13 +2000,42 @@ function relaunchDesktopHost(options = {}) {
       'foreach ($p in $left) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }',
       'Start-Sleep -Milliseconds 400',
       'if ($portFile -and (Test-Path -LiteralPath $portFile)) { Remove-Item -LiteralPath $portFile -Force -ErrorAction SilentlyContinue }',
+      '$useProxy = $false',
+      '$bypassReason = ""',
+      'if ($job.proxyEnabled -and $job.proxyUrl) {',
+      '  $probeScript = [string]$job.probeScriptPath',
+      '  if ($probeScript -and (Test-Path -LiteralPath $probeScript)) {',
+      '    try {',
+      '      $pPsi = New-Object System.Diagnostics.ProcessStartInfo',
+      '      $pPsi.FileName = $exe',
+      '      $pPsi.UseShellExecute = $false',
+      '      $pPsi.CreateNoWindow = $true',
+      '      $pPsi.EnvironmentVariables["ELECTRON_RUN_AS_NODE"] = "1"',
+      '      $pArgs = @($probeScript, "--url", [string]$job.proxyUrl, "--max-wait", "5000", "--entry", "windows-relaunch")',
+      '      if ($job.statusFilePath) { $pArgs += @("--status-file", [string]$job.statusFilePath) }',
+      '      $pEsc = @()',
+      '      foreach ($pa in $pArgs) { $ps = [string]$pa; if ($ps -match \'[\\s"]\') { $pEsc += (\'"\' + $ps.Replace(\'"\', \'\\"\') + \'"\') } else { $pEsc += $ps } }',
+      '      $pPsi.Arguments = ($pEsc -join " ")',
+      '      $pProc = [System.Diagnostics.Process]::Start($pPsi)',
+      '      if ($pProc -and $pProc.WaitForExit(7000)) {',
+      '        if ($pProc.ExitCode -eq 0) { $useProxy = $true } else { $bypassReason = if ($pProc.ExitCode -eq 2) { "proxy_port_unreachable" } else { "proxy_probe_unavailable" } }',
+      '      } else {',
+      '        try { if ($pProc -and -not $pProc.HasExited) { $pProc.Kill() } } catch {}',
+      '        $bypassReason = "proxy_probe_unavailable"',
+      '      }',
+      '    } catch { $bypassReason = "proxy_probe_unavailable" }',
+      '  } else { $bypassReason = "proxy_probe_unavailable" }',
+      '}',
+      '$finalArgs = @()',
+      'if ($job.baseArgs) { foreach ($ba in $job.baseArgs) { $finalArgs += [string]$ba } }',
+      'if ($useProxy -and $job.proxyArgs) { foreach ($pa in $job.proxyArgs) { $finalArgs += [string]$pa } }',
       '$psi = New-Object System.Diagnostics.ProcessStartInfo',
       '$psi.FileName = $exe',
       '$psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($exe)',
       '$psi.UseShellExecute = $false',
-      'if ($job.args -and $job.args.Count -gt 0) {',
+      'if ($finalArgs.Count -gt 0) {',
       '  $escaped = @()',
-      '  foreach ($a in $job.args) {',
+      '  foreach ($a in $finalArgs) {',
       '    $s = [string]$a',
       `    if ($s -match '[\\s"]') { $escaped += ('"' + $s.Replace('"', '\\"') + '"') } else { $escaped += $s }`,
       '  }',
@@ -1848,10 +2047,18 @@ function relaunchDesktopHost(options = {}) {
       '    if ($uStr -and $psi.EnvironmentVariables.ContainsKey($uStr)) { [void]$psi.EnvironmentVariables.Remove($uStr) }',
       '  }',
       '}',
-      'if ($job.env) {',
+      'if ($useProxy -and $job.env) {',
       '  foreach ($prop in $job.env.PSObject.Properties) {',
       '    $psi.EnvironmentVariables[$prop.Name] = [string]$prop.Value',
       '  }',
+      '  if ($psi.EnvironmentVariables.ContainsKey("AG_METER_PROXY_BYPASSED")) { [void]$psi.EnvironmentVariables.Remove("AG_METER_PROXY_BYPASSED") }',
+      '  if ($psi.EnvironmentVariables.ContainsKey("AG_METER_PROXY_BYPASS_REASON")) { [void]$psi.EnvironmentVariables.Remove("AG_METER_PROXY_BYPASS_REASON") }',
+      '} elseif ($job.proxyEnabled -and $job.proxyUrl) {',
+      '  if ($psi.EnvironmentVariables["AG_METER_NO_TUN_LAUNCH"] -eq "1" -and $job.managedProxyKeys) {',
+      '    foreach ($mk in $job.managedProxyKeys) { if ($psi.EnvironmentVariables.ContainsKey([string]$mk)) { [void]$psi.EnvironmentVariables.Remove([string]$mk) } }',
+      '  }',
+      '  $psi.EnvironmentVariables["AG_METER_PROXY_BYPASSED"] = "1"',
+      '  if ($bypassReason) { $psi.EnvironmentVariables["AG_METER_PROXY_BYPASS_REASON"] = $bypassReason }',
       '}',
       '[void][System.Diagnostics.Process]::Start($psi)',
       'Remove-Item -LiteralPath $JobPath -Force -ErrorAction SilentlyContinue'
@@ -1894,24 +2101,10 @@ function relaunchDesktopHost(options = {}) {
 
   if (platform === 'darwin') {
     const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
-    const argsStr = launchArgs.map(shQuote).join(' ');
-    const envExports = proxySpec.enabled && proxySpec.proxyUrl
-      ? [
-          `export HTTP_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-          `export HTTPS_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-          `export ALL_PROXY=${shQuote(proxySpec.proxyUrl)}`,
-          `export http_proxy=${shQuote(proxySpec.proxyUrl)}`,
-          `export https_proxy=${shQuote(proxySpec.proxyUrl)}`,
-          `export all_proxy=${shQuote(proxySpec.proxyUrl)}`,
-          proxySpec.envNoProxy ? `export NO_PROXY=${shQuote(proxySpec.envNoProxy)}` : '',
-          proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
-          'export NODE_USE_ENV_PROXY=1',
-          'export AG_METER_NO_TUN_LAUNCH=1'
-        ].filter(Boolean).join('; ') + '; '
-      : (String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1'
-        ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}; `
-        : '');
-    // macOS 直启 Contents/MacOS/Antigravity，保留免 TUN 代理环境变量与 CDP 启动参数（不走 open -a）
+    const baseArgsStr = buildDesktopLaunchArgs({ cdpEnabled, proxySpec: { enabled: false } }).map(shQuote).join(' ');
+    const fullArgsStr = launchArgs.map(shQuote).join(' ');
+    const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+    const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
     const directBin = execPath.endsWith('.app')
       ? path.posix.join(execPath, 'Contents', 'MacOS', 'Antigravity')
       : execPath;
@@ -1921,6 +2114,17 @@ function relaunchDesktopHost(options = {}) {
       ? `osascript -e ${shQuote(`tell application (POSIX file "${appBundlePath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}") to quit`)} >/dev/null 2>&1 || true`
       : 'true';
     const findPidsFn = 'find_target_pids() { ps -axo pid=,comm= 2>/dev/null | awk -v bin="$TARGET_BIN" -v self="$$" \'{ pid=$1; $1=""; sub(/^[ \\t]+/, ""); if (pid != self && $0 == bin) print pid }\'; }';
+    const launchStep = (proxySpec.enabled && proxySpec.proxyUrl)
+      ? [
+          ...buildPosixProxyProbeLines({ shQuote, proxySpec, probeScriptPath, statusFilePath, entryName: 'macos-relaunch' }),
+          `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+          `if [ "$AG_PROXY_USE" = "1" ]; then nohup "$TARGET_BIN"${fullArgsStr ? ` ${fullArgsStr}` : ''} >/dev/null 2>&1 </dev/null & else nohup "$TARGET_BIN"${baseArgsStr ? ` ${baseArgsStr}` : ''} >/dev/null 2>&1 </dev/null & fi`
+        ].join('; ')
+      : [
+          `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+          String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1' ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}` : 'true',
+          `nohup "$TARGET_BIN"${baseArgsStr ? ` ${baseArgsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+        ].join('; ');
     const cmd = [
       'sleep 0.5',
       `TARGET_BIN=${shQuote(directBin)}`,
@@ -1929,20 +2133,19 @@ function relaunchDesktopHost(options = {}) {
       'PIDS=$(find_target_pids); if [ -n "$PIDS" ]; then kill -TERM $PIDS >/dev/null 2>&1 || true; fi',
       'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do PIDS=$(find_target_pids); [ -z "$PIDS" ] && break; sleep 0.4; done',
       `rm -f ${shQuote(portFile)}`,
-      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
-      `${envExports}nohup "$TARGET_BIN"${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+      launchStep
     ].join('; ');
-    const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
+    const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: stripManagedProxyEnv(launchEnv, { onlyIfManaged: true }) });
     if (child && typeof child.unref === 'function') child.unref();
     return { ok: true, relaunching: true, platform, execPath: directBin, cdpEnabled, proxyEnabled: proxySpec.enabled, launchArgs };
   }
 
   // Linux: 按目标可执行路径经 /proc/<pid>/exe 精准定位并等待退出，不匹配当前 shell 与其他安装位置
   const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
-  const argsStr = launchArgs.map(shQuote).join(' ');
-  const linuxUnset = (!proxySpec.enabled && String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1')
-    ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}; `
-    : '';
+  const baseArgsStr = buildDesktopLaunchArgs({ cdpEnabled, proxySpec: { enabled: false } }).map(shQuote).join(' ');
+  const fullArgsStr = launchArgs.map(shQuote).join(' ');
+  const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
+  const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
   const linuxFindPidsFn = [
     'find_target_pids() {',
     '  for p in /proc/[0-9]*; do',
@@ -1953,6 +2156,17 @@ function relaunchDesktopHost(options = {}) {
     '  done;',
     '}'
   ].join(' ');
+  const linuxLaunchStep = (proxySpec.enabled && proxySpec.proxyUrl)
+    ? [
+        ...buildPosixProxyProbeLines({ shQuote, proxySpec, probeScriptPath, statusFilePath, entryName: 'linux-relaunch' }),
+        `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+        `if [ "$AG_PROXY_USE" = "1" ]; then nohup "$TARGET_BIN"${fullArgsStr ? ` ${fullArgsStr}` : ''} >/dev/null 2>&1 </dev/null & else nohup "$TARGET_BIN"${baseArgsStr ? ` ${baseArgsStr}` : ''} >/dev/null 2>&1 </dev/null & fi`
+      ].join('; ')
+    : [
+        `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+        String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1' ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}` : 'true',
+        `nohup "$TARGET_BIN"${baseArgsStr ? ` ${baseArgsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+      ].join('; ');
   const cmd = [
     'sleep 0.5',
     `TARGET_BIN=${shQuote(execPath)}`,
@@ -1961,10 +2175,9 @@ function relaunchDesktopHost(options = {}) {
     'PIDS=$(find_target_pids); if [ -n "$PIDS" ]; then kill -TERM $PIDS >/dev/null 2>&1 || true; fi',
     'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do PIDS=$(find_target_pids); [ -z "$PIDS" ] && break; sleep 0.4; done',
     `rm -f ${shQuote(portFile)}`,
-    `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
-    `${linuxUnset}nohup "$TARGET_BIN"${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+    linuxLaunchStep
   ].join('; ');
-  const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
+  const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: stripManagedProxyEnv(launchEnv, { onlyIfManaged: true }) });
   if (child && typeof child.unref === 'function') child.unref();
   return { ok: true, relaunching: true, platform, execPath, cdpEnabled, proxyEnabled: proxySpec.enabled, launchArgs };
 }

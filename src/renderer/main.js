@@ -35472,6 +35472,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       syncClientLanguageButtons();
 
       currentProxyEnabled = Boolean(cfg.modules?.proxy?.enabled);
+      const nextLaunchProxyStatus = (res.launchProxyStatus && typeof res.launchProxyStatus === 'object' && res.launchProxyStatus.bypassed === true)
+        ? res.launchProxyStatus
+        : null;
+      lastLaunchProxyStatus = nextLaunchProxyStatus;
+      if (nextLaunchProxyStatus && nextLaunchProxyStatus.bypassed) {
+        const bypassTs = Number(nextLaunchProxyStatus.ts || 0) || 1;
+        let alreadyShown = shownLaunchProxyBypassTs === bypassTs;
+        if (!alreadyShown) {
+          try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('ag_proxy_launch_bypass_ts') === String(bypassTs)) {
+              alreadyShown = true;
+            }
+          } catch { }
+        }
+        if (!alreadyShown) {
+          shownLaunchProxyBypassTs = bypassTs;
+          try {
+            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem('ag_proxy_launch_bypass_ts', String(bypassTs));
+          } catch { }
+          const bypassToastMsg = formatLaunchProxyBypassNotice(nextLaunchProxyStatus, true);
+          if (bypassToastMsg) {
+            try { showFeedbackToast(bypassToastMsg, 'warn', 8500); } catch { }
+          }
+        }
+      }
       const diskProxyUrl = String(cfg.modules?.proxy?.proxyUrl || '');
       const diskProxyBypass = String(cfg.modules?.proxy?.bypassList || '');
       savedProxyUrl = diskProxyUrl;
@@ -35667,6 +35692,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   });
 
   let lastProxyActionFeedback = null;
+  let lastLaunchProxyStatus = null;
+  let shownLaunchProxyBypassTs = 0;
+
+  function formatLaunchProxyBypassNotice(st, forToast = false) {
+    if (!st || !st.bypassed) return '';
+    const safeUrl = String(st.proxyUrlRedacted || '').replace(/\/\/[^/@\s]+@/, '//');
+    const reasonKeyMap = {
+      proxy_https_to_http: 'proxy.code.httpsToHttp',
+      proxy_tls_failed: 'proxy.code.tlsFailed',
+      proxy_protocol_invalid: 'proxy.code.protocolInvalid',
+      proxy_port_unreachable: 'proxy.code.portUnreachable',
+      proxy_auth_required: 'proxy.code.authRequired',
+      proxy_auth_failed: 'proxy.code.authFailed',
+      proxy_probe_unavailable: 'proxy.launchBypass.reasonProbeMissing'
+    };
+    const rKey = reasonKeyMap[String(st.reason || '')];
+    const reasonText = rKey
+      ? t(rKey, { endpoint: safeUrl, suggested: st.suggestedProxyUrl || '', detail: '', hint: '' })
+      : '';
+    return t(forToast ? 'proxy.launchBypass.toast' : 'proxy.launchBypass.status', {
+      url: safeUrl,
+      reason: reasonText ? ` (${reasonText})` : ''
+    });
+  }
 
   async function applyProxyModuleUpdate(enableTarget, explicitOpts = null) {
     if (isProxyBusy) return false;
@@ -42060,15 +42109,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             ? lastProxyActionFeedback.resolveText()
             : lastProxyActionFeedback.text)
           : '';
-        const proxyDescLive = proxyTestText || liveActionFeedbackText || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc');
-        const proxyFeedbackText = liveActionFeedbackText || proxyTestText || '';
+        const launchBypassText = lastLaunchProxyStatus?.bypassed
+          ? formatLaunchProxyBypassNotice(lastLaunchProxyStatus, false)
+          : '';
+        const proxyDescLive = proxyTestText || liveActionFeedbackText || launchBypassText || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc');
+        const proxyFeedbackText = liveActionFeedbackText || proxyTestText || launchBypassText || '';
         const proxyFeedbackTone = lastProxyActionFeedback
           ? (lastProxyActionFeedback.ok ? 'ok' : 'danger')
           : (lastProxyTestState
             ? (lastProxyTestState.pending
               ? 'info'
               : (proxyTestReachableOk ? 'ok' : 'danger'))
-            : '');
+            : (launchBypassText ? 'danger' : ''));
         const ccStatus = lastCloudCodeContextStatus && typeof lastCloudCodeContextStatus === 'object'
           ? lastCloudCodeContextStatus
           : null;

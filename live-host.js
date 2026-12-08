@@ -1467,7 +1467,7 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/modules-status') {
-          const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
+          const { loadModulesConfig, inspectDiskModules, readLaunchProxyStatus } = require('./modules-config');
           const cfg = loadModulesConfig();
           const diskRaw = inspectDiskModules(request?.asarPath || null);
           const disk = {
@@ -1476,6 +1476,7 @@ function createLiveRequestHandler({
             proxyLiveLaunchReady: Boolean(nativeSidecarMode || process.platform === 'darwin')
           };
           const runtime = buildLiveRuntimeModulesMeta(cfg, request?.asarPath || null, disk);
+          const launchProxyStatus = readLaunchProxyStatus({ modulesConfig: cfg });
           if (!disk.chineseReady && hasBundledRuntimeI18nAssets(rootDir)) {
             const diskZhActive = Boolean(cfg.modules?.chinese?.enabled && String(cfg.modules?.chinese?.language || '').toLowerCase() !== 'en');
             let runtimeChineseActive = false;
@@ -1495,6 +1496,7 @@ function createLiveRequestHandler({
             data: cfg,
             disk,
             runtime,
+            launchProxyStatus,
             configCorrupted: Boolean(cfg.__configCorrupted),
             configError: cfg.__configError || null,
             corruptedConfigPath: cfg.__corruptedConfigPath || null
@@ -1843,6 +1845,9 @@ function createLiveRequestHandler({
                   : {})
               }
             : launcherSyncOut;
+          if (mod === 'proxy') {
+            try { require('./modules-config').clearLaunchProxyStatus(); } catch { }
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,

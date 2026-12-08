@@ -92,14 +92,15 @@ try {
     _path.join(_localApp, 'AntigravityProxyNoTun', 'config.json')
   );
 
-  const _launcherOverride = process.env.AG_METER_NO_TUN_LAUNCH === '1'
+  const _launcherBypassed = process.env.AG_METER_PROXY_BYPASSED === '1';
+  const _launcherOverride = (!_launcherBypassed && process.env.AG_METER_NO_TUN_LAUNCH === '1')
     ? _normalizeUrl(process.env.HTTPS_PROXY || process.env.HTTP_PROXY)
     : '';
   if (_launcherOverride) {
     _proxyUrl = _launcherOverride;
     _noProxy = process.env.NO_PROXY || '';
   }
-  for (const _p of _launcherOverride ? [] : _cfgCandidates) {
+  for (const _p of (_launcherBypassed || _launcherOverride) ? [] : _cfgCandidates) {
     if (_fs.existsSync(_p)) {
       const _isUnified = _path.basename(_p) === 'modules.json';
       try {
@@ -131,6 +132,62 @@ try {
           break;
         }
       }
+    }
+  }
+
+  // Standard edition direct launch (not via pre-probed launcher): probe saved proxy before applying.
+  if (_proxyUrl && !_launcherOverride && !_launcherBypassed) {
+    try {
+      const _cp = require('child_process');
+      const _stateBase = _matchedCfgPath ? _path.dirname(_matchedCfgPath) : _path.join(_localApp, 'AntigravityContextMeter');
+      const _statusFile = _path.join(_stateBase, 'launch-proxy-status.json');
+      const _probeCandidates = [
+        _path.join(__dirname, 'launch-proxy-probe.js'),
+        _path.join(_stateBase, 'launchers', 'launch-proxy-probe.js')
+      ];
+      const _probeScript = _probeCandidates.find((p) => { try { return _fs.existsSync(p); } catch { return false; } }) || '';
+      let _probeOk = false;
+      let _bypassReason = 'proxy_probe_unavailable';
+      if (_probeScript) {
+        const _probeEnv = Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' });
+        const _pr = _cp.spawnSync(process.execPath, [
+          _probeScript,
+          '--url', _proxyUrl,
+          '--max-wait', '5000',
+          '--status-file', _statusFile,
+          '--entry', 'standard-main'
+        ], { encoding: 'utf8', timeout: 7000, windowsHide: true, env: _probeEnv });
+        if (_pr && _pr.status === 0) {
+          _probeOk = true;
+        } else {
+          try {
+            const _parsed = JSON.parse(String((_pr && _pr.stdout) || '').trim());
+            if (_parsed && _parsed.reason) _bypassReason = String(_parsed.reason);
+          } catch {}
+          if (!_pr || _pr.status !== 2) {
+            try {
+              const _safeUrl = _proxyUrl.replace(/\\/\\/[^/@\\s]+@/, '//');
+              _fs.mkdirSync(_path.dirname(_statusFile), { recursive: true });
+              _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _safeUrl, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
+            } catch {}
+          }
+        }
+      } else {
+        try {
+          const _safeUrl = _proxyUrl.replace(/\\/\\/[^/@\\s]+@/, '//');
+          _fs.mkdirSync(_path.dirname(_statusFile), { recursive: true });
+          _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _safeUrl, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
+        } catch {}
+      }
+      if (!_probeOk) {
+        _proxyUrl = null;
+        process.env.AG_METER_PROXY_BYPASSED = '1';
+        process.env.AG_METER_PROXY_BYPASS_REASON = _bypassReason;
+      }
+    } catch (_probeErr) {
+      _proxyUrl = null;
+      process.env.AG_METER_PROXY_BYPASSED = '1';
+      process.env.AG_METER_PROXY_BYPASS_REASON = 'proxy_probe_unavailable';
     }
   }
 

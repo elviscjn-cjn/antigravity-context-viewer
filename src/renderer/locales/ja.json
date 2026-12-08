@@ -5395,5 +5395,9 @@
   "projMem.manage": "メモリを管理",
   "projMem.gitPrivacyNotice": "ノートはプロジェクトフォルダ内（.agents/）に保存され、Git にコミットされる場合があります。パスワードや機密キーは保存しないでください。.gitignore は自動変更されません。",
   "projMem.editionStandardNote": "標準版はローカルプロジェクトフォルダと「プロジェクトなし」の両方のメモリに対応しています。",
-  "projMem.editionPluginNote": "プラグイン版はプロジェクト内の .agents/rules/ を利用し、ローカルフォルダ内のみ対応しています（プロジェクトなし会話は対象外）。"
+  "projMem.editionPluginNote": "プラグイン版はプロジェクト内の .agents/rules/ を利用し、ローカルフォルダ内のみ対応しています（プロジェクトなし会話は対象外）。",
+  "proxy.launchBypass.toast": "起動時にプロキシ ({url}) が利用できなかったため、今回はプロキシなしで起動しました。保存済みの設定は変更されていません。ネットワークとプロキシ画面で確認してください。{reason}",
+  "proxy.launchBypass.status": "今回の起動ではプラグインプロキシ ({url}) をスキップしました。保存済みの設定は変更されておらず、プロキシ復旧後の次回起動で自動的に再利用されます。{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "起動時プロキシ検出プログラムが利用できないため、ログインを維持するよう直結で起動しました",
+  "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。"
 }

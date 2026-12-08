@@ -936,14 +936,16 @@ function probeHttpLikeProxyPort(host, port, options = {}) {
       }
     });
     sock.on('error', (err) => {
+      const code = String(err?.code || '');
+      const isConnectRefused = code === 'ECONNREFUSED' || code === 'EHOSTUNREACH' || code === 'ENETUNREACH';
       finish({
         ok: false,
         tcpConnected: false,
         tlsEstablished,
         proxyReachable: false,
-        tlsFailed: !tlsEstablished,
-        errorCode: tlsEstablished ? 'proxy_port_unreachable' : 'proxy_tls_failed',
-        error: err?.code || err?.message || 'tls_handshake_failed'
+        tlsFailed: !tlsEstablished && !isConnectRefused,
+        errorCode: (tlsEstablished || isConnectRefused) ? 'proxy_port_unreachable' : 'proxy_tls_failed',
+        error: code || err?.message || 'tls_handshake_failed'
       });
     });
     sock.on('close', () => {
@@ -1200,6 +1202,227 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
   }
 
   return finalizeReachableWarnings();
+}
+
+const LAUNCH_PROXY_STATUS_FILENAME = 'launch-proxy-status.json';
+
+function getLaunchProxyStatusPath(options = {}) {
+  if (options && typeof options.statusFile === 'string' && options.statusFile.trim()) {
+    return path.resolve(options.statusFile.trim());
+  }
+  return path.join(resolveModulesStateDir(options), LAUNCH_PROXY_STATUS_FILENAME);
+}
+
+function sanitizeLaunchProxyStatus(raw, options = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { redactProxyUrl } = require('./meter-proxy');
+  const rawUrl = typeof raw.proxyUrlRedacted === 'string'
+    ? raw.proxyUrlRedacted
+    : (typeof raw.proxyUrl === 'string' ? raw.proxyUrl : '');
+  const safeUrl = rawUrl ? (redactProxyUrl(rawUrl) || '') : '';
+  const safeSuggested = typeof raw.suggestedProxyUrl === 'string' && raw.suggestedProxyUrl
+    ? (redactProxyUrl(raw.suggestedProxyUrl) || '')
+    : null;
+  const ts = Number(raw.ts || 0);
+  return {
+    ts: Number.isFinite(ts) && ts > 0 ? ts : Date.now(),
+    bypassed: Boolean(raw.bypassed),
+    reason: typeof raw.reason === 'string' && raw.reason.trim() ? raw.reason.trim() : null,
+    proxyUrlRedacted: safeUrl || null,
+    suggestedProxyUrl: safeSuggested || null,
+    entry: typeof raw.entry === 'string' && raw.entry.trim() ? raw.entry.trim() : null,
+    elapsedMs: Number.isFinite(Number(raw.elapsedMs)) ? Math.max(0, Math.round(Number(raw.elapsedMs))) : 0,
+    attempts: Number.isFinite(Number(raw.attempts)) ? Math.max(1, Math.round(Number(raw.attempts))) : 1
+  };
+}
+
+function writeLaunchProxyStatus(status, options = {}) {
+  const statusPath = getLaunchProxyStatusPath(options);
+  if (
+    process.env.AG_METER_TEST_MODE === '1' &&
+    options.allowNonIsolatedInTest !== true &&
+    !isIsolatedTestPath(statusPath)
+  ) {
+    return { ok: false, blocked: true, path: statusPath };
+  }
+  const safe = sanitizeLaunchProxyStatus(status, options);
+  if (!safe) return { ok: false, path: statusPath };
+  try {
+    fs.mkdirSync(path.dirname(statusPath), { recursive: true });
+    const tmpPath = `${statusPath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(safe, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmpPath, statusPath);
+    return { ok: true, path: statusPath, status: safe };
+  } catch (err) {
+    return { ok: false, path: statusPath, error: err?.message || String(err) };
+  }
+}
+
+function clearLaunchProxyStatus(options = {}) {
+  const statusPath = getLaunchProxyStatusPath(options);
+  if (
+    process.env.AG_METER_TEST_MODE === '1' &&
+    options.allowNonIsolatedInTest !== true &&
+    !isIsolatedTestPath(statusPath)
+  ) {
+    return { ok: false, blocked: true };
+  }
+  try {
+    if (fs.existsSync(statusPath)) fs.unlinkSync(statusPath);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+function readLaunchProxyStatus(options = {}) {
+  const statusPath = getLaunchProxyStatusPath(options);
+  let status = null;
+  try {
+    if (fs.existsSync(statusPath)) {
+      const parsed = JSON.parse(fs.readFileSync(statusPath, 'utf8'));
+      status = sanitizeLaunchProxyStatus(parsed, options);
+    }
+  } catch {
+    status = null;
+  }
+  if (!status && String(process.env.AG_METER_PROXY_BYPASSED || '').trim() === '1') {
+    status = sanitizeLaunchProxyStatus({
+      ts: Date.now(),
+      bypassed: true,
+      reason: String(process.env.AG_METER_PROXY_BYPASS_REASON || '').trim() || 'proxy_port_unreachable',
+      proxyUrlRedacted: String(process.env.AG_METER_PROXY_BYPASS_URL || '').trim() || null,
+      entry: String(process.env.AG_METER_PROXY_BYPASS_ENTRY || '').trim() || 'process-env'
+    }, options);
+  }
+  if (!status || !status.bypassed) {
+    return { bypassed: false, reason: null, proxyUrlRedacted: null, suggestedProxyUrl: null, ts: status?.ts || null };
+  }
+  // If the user has turned off proxy or switched to another proxy URL in modules.json, do not keep showing stale bypass notice.
+  try {
+    const cfg = options.modulesConfig || loadModulesConfig(options);
+    const pCfg = cfg?.modules?.proxy;
+    if (!pCfg || pCfg.enabled !== true) {
+      return { bypassed: false, reason: null, proxyUrlRedacted: null, suggestedProxyUrl: null, ts: status.ts };
+    }
+    if (status.proxyUrlRedacted && pCfg.proxyUrl) {
+      const { redactProxyUrl } = require('./meter-proxy');
+      const curParsed = parseAndValidateProxyUrl(pCfg.proxyUrl);
+      const curRedacted = redactProxyUrl(curParsed.ok ? curParsed.value : pCfg.proxyUrl) || '';
+      if (curRedacted && curRedacted !== status.proxyUrlRedacted) {
+        return { bypassed: false, reason: null, proxyUrlRedacted: null, suggestedProxyUrl: null, ts: status.ts };
+      }
+    }
+  } catch { }
+  return status;
+}
+
+/**
+ * 启动客户端前复用 testProxyHealth 检测已保存的代理：
+ * - 地址无效、端口连不上、协议握手失败、需要认证或认证失败 -> 跳过本次代理（不修改保存配置）
+ * - 代理本身正常，仅上游较慢/超时或返回 502 等 -> 继续使用代理
+ * - 端口连不上时短暂重试，总耗时上限 5 秒；代理正常时立刻返回
+ */
+async function probeProxyForLaunch(proxyUrlStr, options = {}) {
+  const startedAt = Date.now();
+  const maxWaitMs = Number.isFinite(Number(options.maxWaitMs)) && Number(options.maxWaitMs) >= 200
+    ? Math.min(5000, Math.round(Number(options.maxWaitMs)))
+    : 5000;
+  const retryIntervalMs = Number.isFinite(Number(options.retryIntervalMs)) && Number(options.retryIntervalMs) >= 50
+    ? Math.min(1000, Math.round(Number(options.retryIntervalMs)))
+    : 300;
+  const perAttemptCapMs = Number.isFinite(Number(options.perAttemptTimeoutMs)) && Number(options.perAttemptTimeoutMs) >= 200
+    ? Math.min(2500, Math.round(Number(options.perAttemptTimeoutMs)))
+    : 1200;
+  const probeFn = typeof options._testProxyHealth === 'function' ? options._testProxyHealth : testProxyHealth;
+  const { redactProxyUrl } = require('./meter-proxy');
+  const fallbackRedacted = redactProxyUrl(String(proxyUrlStr || '').trim()) || null;
+
+  let attempts = 0;
+  let lastReport = null;
+
+  while (true) {
+    attempts += 1;
+    const elapsed = Date.now() - startedAt;
+    const remaining = Math.max(150, maxWaitMs - elapsed);
+    const attemptTimeout = Math.min(perAttemptCapMs, remaining);
+    lastReport = await probeFn(proxyUrlStr, { timeout: attemptTimeout, connectOnly: true });
+
+    const safeUrl = lastReport?.normalizedProxyUrl || fallbackRedacted;
+    const safeSuggested = lastReport?.suggestedProxyUrl ? (redactProxyUrl(lastReport.suggestedProxyUrl) || null) : null;
+
+    if (!lastReport?.configValid) {
+      const out = {
+        useProxy: false,
+        bypassed: true,
+        reason: lastReport?.errorCode || 'proxy_url_invalid_format',
+        proxyUrlRedacted: safeUrl,
+        suggestedProxyUrl: safeSuggested,
+        attempts,
+        elapsedMs: Date.now() - startedAt,
+        entry: options.entry || null
+      };
+      if (options.statusFile || options.stateDir) writeLaunchProxyStatus({ ...out, ts: Date.now() }, options);
+      return out;
+    }
+
+    if (lastReport.authFailed || lastReport.authRequired) {
+      const out = {
+        useProxy: false,
+        bypassed: true,
+        reason: lastReport.errorCode || (lastReport.authRequired ? 'proxy_auth_required' : 'proxy_auth_failed'),
+        proxyUrlRedacted: safeUrl,
+        suggestedProxyUrl: safeSuggested,
+        attempts,
+        elapsedMs: Date.now() - startedAt,
+        entry: options.entry || null
+      };
+      if (options.statusFile || options.stateDir) writeLaunchProxyStatus({ ...out, ts: Date.now() }, options);
+      return out;
+    }
+
+    if (lastReport.proxyReachable) {
+      const out = {
+        useProxy: true,
+        bypassed: false,
+        reason: null,
+        proxyUrlRedacted: safeUrl,
+        suggestedProxyUrl: null,
+        upstreamSlow: Boolean(lastReport.upstreamSlow),
+        upstreamError: Boolean(lastReport.upstreamError),
+        httpStatus: lastReport.httpStatus || null,
+        attempts,
+        elapsedMs: Date.now() - startedAt,
+        entry: options.entry || null
+      };
+      if (options.statusFile || options.stateDir) writeLaunchProxyStatus({ ...out, ts: Date.now() }, options);
+      return out;
+    }
+
+    // Deterministic protocol or TLS mismatch: fail fast without waiting up to 5s.
+    const errCode = String(lastReport.errorCode || 'proxy_port_unreachable');
+    const isDeterministicMismatch = errCode === 'proxy_https_to_http'
+      || errCode === 'proxy_tls_failed'
+      || errCode === 'proxy_protocol_invalid';
+    const nowElapsed = Date.now() - startedAt;
+    if (isDeterministicMismatch || nowElapsed + 150 >= maxWaitMs) {
+      const out = {
+        useProxy: false,
+        bypassed: true,
+        reason: errCode,
+        proxyUrlRedacted: safeUrl,
+        suggestedProxyUrl: safeSuggested,
+        attempts,
+        elapsedMs: nowElapsed,
+        entry: options.entry || null
+      };
+      if (options.statusFile || options.stateDir) writeLaunchProxyStatus({ ...out, ts: Date.now() }, options);
+      return out;
+    }
+
+    const sleepMs = Math.min(retryIntervalMs, Math.max(50, maxWaitMs - nowElapsed - 100));
+    await new Promise((resolve) => setTimeout(resolve, sleepMs));
+  }
 }
 
 function isInsideMacAppBundlePath(targetPath) {
@@ -1560,6 +1783,11 @@ module.exports = {
   saveModulesConfig,
   detectAndMigrateLegacyConfigs,
   testProxyHealth,
+  probeProxyForLaunch,
+  getLaunchProxyStatusPath,
+  writeLaunchProxyStatus,
+  readLaunchProxyStatus,
+  clearLaunchProxyStatus,
   acquireFileLock,
   resolveFileLockPath,
   cleanupStaleBundleLockFile,

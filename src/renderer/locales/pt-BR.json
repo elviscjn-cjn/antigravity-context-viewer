@@ -5395,5 +5395,9 @@
   "projMem.manage": "Gerenciar memória",
   "projMem.gitPrivacyNotice": "As notas são salvas na pasta do projeto (.agents/) e podem ir para o Git. Nunca salve senhas ou segredos. O .gitignore não é alterado automaticamente.",
   "projMem.editionStandardNote": "A edição padrão suporta pastas de projetos locais e conversas sem projeto.",
-  "projMem.editionPluginNote": "A edição plugin funciona via .agents/rules/ apenas em pastas locais (exclui conversas sem projeto)."
+  "projMem.editionPluginNote": "A edição plugin funciona via .agents/rules/ apenas em pastas locais (exclui conversas sem projeto).",
+  "proxy.launchBypass.toast": "O proxy estava indisponível ao iniciar ({url}), então esta sessão iniciou sem proxy. As configurações salvas não foram alteradas; verifique Rede e Proxy.{reason}",
+  "proxy.launchBypass.status": "O proxy do plugin foi ignorado nesta inicialização ({url}) após falha na verificação. Suas configurações salvas foram mantidas e voltarão a ser usadas quando o proxy responder.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "O verificador de proxy na inicialização não estava disponível; iniciado sem proxy para manter o login acessível",
+  "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas."
 }

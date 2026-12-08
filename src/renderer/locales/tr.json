@@ -5395,5 +5395,9 @@
   "projMem.manage": "Belleği yönet",
   "projMem.gitPrivacyNotice": "Notlar proje klasörüne (.agents/) kaydedilir ve Git ile gönderilebilir. Parola veya gizli anahtar kaydetmeyin. .gitignore otomatik değiştirilmez.",
   "projMem.editionStandardNote": "Standart sürüm hem yerel proje klasörlerini hem de projesiz sohbetleri destekler.",
-  "projMem.editionPluginNote": "Eklenti sürümü yalnızca yerel klasörlerde .agents/rules/ üzerinden çalışır (projesiz sohbetler hariç)."
+  "projMem.editionPluginNote": "Eklenti sürümü yalnızca yerel klasörlerde .agents/rules/ üzerinden çalışır (projesiz sohbetler hariç).",
+  "proxy.launchBypass.toast": "Başlatma sırasında proxy ({url}) kullanılamadığı için bu oturum proxy olmadan açıldı. Kayıtlı ayarlar değiştirilmedi; Ağ ve Proxy sayfasını kontrol edin.{reason}",
+  "proxy.launchBypass.status": "Başlatma denetimi başarısız olduğu için bu açılışta eklenti proxy’si ({url}) atlandı. Kayıtlı ayarlar korunuyor ve proxy düzelince tekrar kullanılacak.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Başlatma proxy denetleyicisi kullanılamadı; girişe erişim için eklenti proxy’si olmadan başlatıldı",
+  "sidecar.proxyBypassedNotice": "Başlatmada proxy ({url}) kullanılamadı; eklenti proxy’si olmadan başlatıldı. Kayıtlı ayarlar değiştirilmedi."
 }

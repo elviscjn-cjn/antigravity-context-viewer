@@ -5395,5 +5395,9 @@
   "projMem.manage": "Quản lý bộ nhớ",
   "projMem.gitPrivacyNotice": "Ghi chú được lưu trong thư mục dự án (.agents/) và có thể được commit lên Git. Không lưu mật khẩu hay khóa bí mật. Không tự động sửa .gitignore.",
   "projMem.editionStandardNote": "Bản tiêu chuẩn hỗ trợ cả thư mục dự án cục bộ và cuộc trò chuyện không có dự án.",
-  "projMem.editionPluginNote": "Bản plugin hoạt động qua .agents/rules/ chỉ trong thư mục dự án cục bộ (không áp dụng cho trò chuyện không có dự án)."
+  "projMem.editionPluginNote": "Bản plugin hoạt động qua .agents/rules/ chỉ trong thư mục dự án cục bộ (không áp dụng cho trò chuyện không có dự án).",
+  "proxy.launchBypass.toast": "Proxy không khả dụng khi khởi động ({url}), nên phiên này đã mở không qua proxy. Cài đặt đã lưu không bị thay đổi; hãy kiểm tra mục Mạng & Proxy.{reason}",
+  "proxy.launchBypass.status": "Đã bỏ qua proxy của plugin trong lần khởi động này ({url}) do kiểm tra thất bại. Cài đặt đã lưu vẫn giữ nguyên và sẽ dùng lại khi proxy hoạt động trở lại.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Trình kiểm tra proxy khi khởi động không khả dụng; đã khởi động trực tiếp để đảm bảo vẫn đăng nhập được",
+  "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi."
 }

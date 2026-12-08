@@ -1292,7 +1292,7 @@ test('mode switches followed by proxy modify/disable preserve final launch args 
       "      return {",
       "        format: 'module',",
       "        shortCircuit: true,",
-      "        source: `export function spawn(cmd, args, opts) { process.stdout.write(JSON.stringify({ cmd, args, proxyEnv: opts?.env?.HTTP_PROXY || '' })); return { unref() {} }; }`",
+      "        source: `export function spawn(cmd, args, opts) { process.stdout.write(JSON.stringify({ cmd, args, proxyEnv: opts?.env?.HTTP_PROXY || '' })); return { unref() {} }; } export function spawnSync() { return { status: 0, stdout: '', stderr: '' }; }`",
       "      };",
       "    }",
       "    return nextLoad(url, context);",
@@ -1585,7 +1585,7 @@ function Set-ItemProperty {
         const wrapperPath = path.join(stateDir, 'launchers', 'antigravity-context-meter-launch.sh');
         if (tokens[0] && tokens[0].includes('antigravity-context-meter-launch.sh')) {
           const wrapperRaw = fs.readFileSync(wrapperPath, 'utf8');
-          const execSh = wrapperRaw.match(/^exec\s+(.+)$/m);
+          const execSh = wrapperRaw.match(/^\s*exec\s+(.+)$/m);
           assert.ok(execSh, `missing exec in wrapper: ${wrapperRaw}`);
           const wrapperTokens = tokenizeCmd(execSh[1]).filter(t => t !== '$@');
           return [...wrapperTokens.slice(1), ...tokens.slice(1)];
@@ -1692,7 +1692,7 @@ function Set-ItemProperty {
         const scriptPath = path.join(macDir, 'Antigravity (Context Viewer).app', 'Contents', 'MacOS', 'launch');
         if (!fs.existsSync(scriptPath)) return null;
         const raw = fs.readFileSync(scriptPath, 'utf8');
-        const m = raw.match(/^exec\s+"\$TARGET_BIN"\s*(.*)$/m);
+        const m = raw.match(/^\s*exec\s+"\$TARGET_BIN"\s*(.*)$/m);
         assert.ok(m, `missing exec in mac launch: ${raw}`);
         return tokenizeCmd(m[1]).filter(t => t !== '$@');
       };

@@ -1232,7 +1232,7 @@ function escapePosixSingleQuote(val) {
 /**
  * 生成纯 ASCII 的 Windows 无黑窗免 TUN 启动器 (.vbs)，仅作用于子进程，不污染系统环境变量。
  */
-function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = null }) {
+function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = null, probeScriptPath = null, statusFilePath = null, probeRuntimeExe = null }) {
   const checked = parseAndValidateProxyUrl(proxyUrl);
   if (!checked.ok) throw new Error(checked.error || '无效的代理地址');
   if (!exePath || typeof exePath !== 'string' || !exePath.trim()) {
@@ -1240,6 +1240,7 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
   }
   const runtimeProxy = normalizeRuntimeProxyUrl(checked.value);
   const safeExe = vbsString(exePath.trim());
+  const safeProbeRuntime = vbsString((typeof probeRuntimeExe === 'string' && probeRuntimeExe.trim()) ? probeRuntimeExe.trim() : exePath.trim());
   const safeProxy = vbsString(runtimeProxy);
   const safeChromium = vbsString(runtimeProxy);
   const rawBypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
@@ -1247,6 +1248,13 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
   const chromiumBypass = formatChromiumBypassList(rawBypass);
   const safeBypass = vbsString(bypass);
   const safeChromiumBypass = vbsString(chromiumBypass);
+  const resolvedProbeScript = (typeof probeScriptPath === 'string' && probeScriptPath.trim())
+    ? probeScriptPath.trim()
+    : path.join(__dirname, 'launch-proxy-probe.js');
+  const safeProbeScript = vbsString(resolvedProbeScript);
+  const safeStatusFile = (typeof statusFilePath === 'string' && statusFilePath.trim())
+    ? vbsString(statusFilePath.trim())
+    : '""';
   const safeRecoverCli = (typeof recoverCliPath === 'string' && recoverCliPath.trim())
     ? vbsString(recoverCliPath.trim())
     : '';
@@ -1263,15 +1271,16 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
 
   return [
     'Option Explicit',
-    safeRecoverCli
-      ? 'Dim proxyUrl, chromiumProxy, noProxy, chromiumBypass, exePath, recoverCli, fso, shell, env, cmd, i, arg, delayMs, extraArgs'
-      : 'Dim proxyUrl, chromiumProxy, noProxy, chromiumBypass, exePath, fso, shell, env, cmd, i, arg, delayMs, extraArgs',
+    'Dim proxyUrl, chromiumProxy, noProxy, chromiumBypass, exePath, probeRuntime, probeScript, statusFile, recoverCli, fso, shell, env, cmd, probeCmd, probeRc, useProxy, i, arg, delayMs, extraArgs',
     'Dim wmi, appProcess',
     `proxyUrl = ${safeProxy}`,
     `chromiumProxy = ${safeChromium}`,
     `noProxy = ${safeBypass}`,
     `chromiumBypass = ${safeChromiumBypass}`,
     `exePath = ${safeExe}`,
+    `probeRuntime = ${safeProbeRuntime}`,
+    `probeScript = ${safeProbeScript}`,
+    `statusFile = ${safeStatusFile}`,
     'Set fso = CreateObject("Scripting.FileSystemObject")',
     'Set shell = CreateObject("WScript.Shell")',
     'delayMs = 0',
@@ -1303,19 +1312,54 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
     'On Error GoTo 0',
     ...recoverBlock,
     'Set env = shell.Environment("PROCESS")',
-    'env("HTTP_PROXY") = proxyUrl',
-    'env("http_proxy") = proxyUrl',
-    'env("HTTPS_PROXY") = proxyUrl',
-    'env("https_proxy") = proxyUrl',
-    'env("ALL_PROXY") = proxyUrl',
-    'env("all_proxy") = proxyUrl',
-    bypass ? 'env("NO_PROXY") = noProxy' : 'env.Remove("NO_PROXY")',
-    bypass ? 'env("no_proxy") = noProxy' : 'env.Remove("no_proxy")',
-    'env("NODE_USE_ENV_PROXY") = "1"',
-    'env("AG_METER_NO_TUN_LAUNCH") = "1"',
+    'useProxy = False',
+    'probeRc = 127',
+    'If Len(probeScript) > 0 And fso.FileExists(probeScript) Then',
+    '  On Error Resume Next',
+    '  env("ELECTRON_RUN_AS_NODE") = "1"',
+    '  probeCmd = """" & probeRuntime & """ """ & probeScript & """ --url """ & proxyUrl & """ --max-wait 5000 --entry windows-standalone"',
+    '  If Len(statusFile) > 0 Then probeCmd = probeCmd & " --status-file """ & statusFile & """"',
+    '  probeRc = shell.Run(probeCmd, 0, True)',
+    '  If Err.Number <> 0 Then',
+    '    probeRc = 127',
+    '    Err.Clear',
+    '  End If',
+    '  On Error GoTo 0',
+    '  If probeRc = 0 Then useProxy = True',
+    'End If',
+    'On Error Resume Next',
     'env.Remove("ELECTRON_RUN_AS_NODE")',
-    'cmd = """" & exePath & """ --proxy-server=""" & chromiumProxy & """"',
-    ...(chromiumBypass ? ['cmd = cmd & " --proxy-bypass-list=""" & chromiumBypass & """"'] : []),
+    'env.Remove("NODE_OPTIONS")',
+    'env.Remove("NODE_CHANNEL_FD")',
+    'env.Remove("NODE_CHANNEL_SERIALIZATION_MODE")',
+    'env.Remove("NODE_UNIQUE_ID")',
+    'On Error GoTo 0',
+    'If useProxy Then',
+    '  env("HTTP_PROXY") = proxyUrl',
+    '  env("http_proxy") = proxyUrl',
+    '  env("HTTPS_PROXY") = proxyUrl',
+    '  env("https_proxy") = proxyUrl',
+    '  env("ALL_PROXY") = proxyUrl',
+    '  env("all_proxy") = proxyUrl',
+    bypass ? '  env("NO_PROXY") = noProxy' : '  On Error Resume Next: env.Remove("NO_PROXY"): On Error GoTo 0',
+    bypass ? '  env("no_proxy") = noProxy' : '  On Error Resume Next: env.Remove("no_proxy"): On Error GoTo 0',
+    '  env("NODE_USE_ENV_PROXY") = "1"',
+    '  env("AG_METER_NO_TUN_LAUNCH") = "1"',
+    '  On Error Resume Next: env.Remove("AG_METER_PROXY_BYPASSED"): env.Remove("AG_METER_PROXY_BYPASS_REASON"): On Error GoTo 0',
+    '  cmd = """" & exePath & """ --proxy-server=""" & chromiumProxy & """"',
+    ...(chromiumBypass ? ['  cmd = cmd & " --proxy-bypass-list=""" & chromiumBypass & """"'] : []),
+    'Else',
+    '  If env("AG_METER_NO_TUN_LAUNCH") = "1" Then',
+    '    On Error Resume Next',
+    '    env.Remove("HTTP_PROXY"): env.Remove("http_proxy"): env.Remove("HTTPS_PROXY"): env.Remove("https_proxy")',
+    '    env.Remove("ALL_PROXY"): env.Remove("all_proxy"): env.Remove("NO_PROXY"): env.Remove("no_proxy")',
+    '    env.Remove("NODE_USE_ENV_PROXY"): env.Remove("AG_METER_NO_TUN_LAUNCH")',
+    '    On Error GoTo 0',
+    '  End If',
+    '  env("AG_METER_PROXY_BYPASSED") = "1"',
+    '  If probeRc <> 2 Then env("AG_METER_PROXY_BYPASS_REASON") = "proxy_probe_unavailable"',
+    '  cmd = """" & exePath & """"',
+    'End If',
     'cmd = cmd & extraArgs',
     'shell.Run cmd, 1, False',
     ''
@@ -1325,7 +1369,7 @@ function generateWindowsNoTunVbs({ exePath, proxyUrl, noProxy, recoverCliPath = 
 /**
  * 生成 macOS / Linux 免改盘独立免 TUN 启动脚本 (.sh)。
  */
-function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath = null, cdpPort = 58321 }) {
+function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath = null, cdpPort = 58321, probeScriptPath = null, statusFilePath = null }) {
   const checked = parseAndValidateProxyUrl(proxyUrl);
   if (!checked.ok) throw new Error(checked.error || '无效的代理地址');
   if (!exePath || typeof exePath !== 'string' || !exePath.trim()) {
@@ -1336,14 +1380,19 @@ function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath
   const rawBypass = noProxy !== undefined && noProxy !== null ? String(noProxy).trim() : DEFAULT_NO_PROXY;
   const bypass = formatEnvNoProxy(rawBypass);
   const chromiumBypass = formatChromiumBypassList(rawBypass);
+  const resolvedProbeScript = (typeof probeScriptPath === 'string' && probeScriptPath.trim())
+    ? probeScriptPath.trim()
+    : path.join(__dirname, 'launch-proxy-probe.js');
+  const resolvedStatusFile = (typeof statusFilePath === 'string' && statusFilePath.trim()) ? statusFilePath.trim() : '';
   const recoverLine = (typeof recoverCliPath === 'string' && recoverCliPath.trim())
     ? `if command -v node >/dev/null 2>&1 && [ -f ${escapePosixSingleQuote(recoverCliPath.trim())} ]; then node ${escapePosixSingleQuote(recoverCliPath.trim())} recover --silent >/dev/null 2>&1 || true; fi`
     : null;
   const lines = [
     '#!/bin/sh',
     'set -eu',
-    'unset ELECTRON_RUN_AS_NODE',
-    `if ps -ww -U "$(id -u)" -o command= 2>/dev/null | AG_METER_TARGET=${escapePosixSingleQuote(exePath.trim())} awk '`,
+    'unset ELECTRON_RUN_AS_NODE NODE_OPTIONS NODE_CHANNEL_FD NODE_CHANNEL_SERIALIZATION_MODE NODE_UNIQUE_ID',
+    `TARGET_BIN=${escapePosixSingleQuote(exePath.trim())}`,
+    `if ps -ww -U "$(id -u)" -o command= 2>/dev/null | AG_METER_TARGET="$TARGET_BIN" awk '`,
     '  BEGIN { target = ENVIRON["AG_METER_TARGET"] }',
     '  $0 == target || (index($0, target " ") == 1 && $0 !~ / --type=/) { found = 1 }',
     "  END { exit !found }'; then",
@@ -1351,19 +1400,44 @@ function generatePosixNoTunLauncher({ exePath, proxyUrl, noProxy, recoverCliPath
     '  exit 2',
     'fi',
     ...(recoverLine ? [recoverLine] : []),
-    `export HTTP_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
-    `export http_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
-    `export HTTPS_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
-    `export https_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
-    `export ALL_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
-    `export all_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
-    bypass ? `export NO_PROXY=${escapePosixSingleQuote(bypass)}` : 'unset NO_PROXY',
-    bypass ? `export no_proxy=${escapePosixSingleQuote(bypass)}` : 'unset no_proxy',
-    'export NODE_USE_ENV_PROXY=1',
-    'export AG_METER_NO_TUN_LAUNCH=1',
+    'AG_PROXY_USE=0',
+    'AG_PROBE_RC=127',
+    `AG_PROBE_SCRIPT=${escapePosixSingleQuote(resolvedProbeScript)}`,
+    `AG_STATUS_FILE=${escapePosixSingleQuote(resolvedStatusFile)}`,
+    `AG_PROXY_URL=${escapePosixSingleQuote(runtimeProxy)}`,
+    'if [ -f "$AG_PROBE_SCRIPT" ]; then',
+    '  if [ -x "$TARGET_BIN" ]; then',
+    '    AG_PROBE_RC=0',
+    '    if [ -n "$AG_STATUS_FILE" ]; then ELECTRON_RUN_AS_NODE=1 "$TARGET_BIN" "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --status-file "$AG_STATUS_FILE" --entry posix-standalone >/dev/null 2>&1 || AG_PROBE_RC=$?; else ELECTRON_RUN_AS_NODE=1 "$TARGET_BIN" "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --entry posix-standalone >/dev/null 2>&1 || AG_PROBE_RC=$?; fi',
+    '  fi',
+    '  if [ "$AG_PROBE_RC" -ne 0 ] && [ "$AG_PROBE_RC" -ne 2 ] && command -v node >/dev/null 2>&1; then',
+    '    AG_PROBE_RC=0',
+    '    if [ -n "$AG_STATUS_FILE" ]; then node "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --status-file "$AG_STATUS_FILE" --entry posix-standalone >/dev/null 2>&1 || AG_PROBE_RC=$?; else node "$AG_PROBE_SCRIPT" --url "$AG_PROXY_URL" --max-wait 5000 --entry posix-standalone >/dev/null 2>&1 || AG_PROBE_RC=$?; fi',
+    '  fi',
+    '  if [ "$AG_PROBE_RC" -eq 0 ]; then AG_PROXY_USE=1; fi',
+    'fi',
+    'unset ELECTRON_RUN_AS_NODE NODE_OPTIONS NODE_CHANNEL_FD NODE_CHANNEL_SERIALIZATION_MODE NODE_UNIQUE_ID',
+    'if [ "$AG_PROXY_USE" = "1" ]; then',
+    `  export HTTP_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `  export http_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
+    `  export HTTPS_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `  export https_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
+    `  export ALL_PROXY=${escapePosixSingleQuote(runtimeProxy)}`,
+    `  export all_proxy=${escapePosixSingleQuote(runtimeProxy)}`,
+    bypass ? `  export NO_PROXY=${escapePosixSingleQuote(bypass)}` : '  unset NO_PROXY',
+    bypass ? `  export no_proxy=${escapePosixSingleQuote(bypass)}` : '  unset no_proxy',
+    '  export NODE_USE_ENV_PROXY=1',
+    '  export AG_METER_NO_TUN_LAUNCH=1',
+    '  unset AG_METER_PROXY_BYPASSED AG_METER_PROXY_BYPASS_REASON',
     chromiumBypass
-      ? `exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --proxy-bypass-list=${escapePosixSingleQuote(chromiumBypass)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`
-      : `exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`,
+      ? `  exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --proxy-bypass-list=${escapePosixSingleQuote(chromiumBypass)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`
+      : `  exec ${escapePosixSingleQuote(exePath.trim())} --proxy-server=${escapePosixSingleQuote(chromiumProxy)} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`,
+    'else',
+    '  if [ "${AG_METER_NO_TUN_LAUNCH:-}" = "1" ]; then unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy ALL_PROXY all_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY AG_METER_NO_TUN_LAUNCH; fi',
+    '  export AG_METER_PROXY_BYPASSED=1',
+    '  if [ "$AG_PROBE_RC" -ne 2 ]; then export AG_METER_PROXY_BYPASS_REASON=proxy_probe_unavailable; fi',
+    `  exec ${escapePosixSingleQuote(exePath.trim())} --remote-debugging-port=${escapePosixSingleQuote(String(cdpPort))} "$@"`,
+    'fi',
     ''
   ];
   return lines.join('\n');
@@ -1386,9 +1460,11 @@ function createStandaloneNoTunLauncher(options = {}) {
 
   const scriptName = platform === 'win32' ? 'launch-antigravity-no-tun.vbs' : 'launch-antigravity-no-tun.sh';
   const launcherPath = path.join(outDir, scriptName);
+  const probeScriptPath = options.probeScriptPath || path.join(__dirname, 'launch-proxy-probe.js');
+  const statusFilePath = options.statusFilePath || path.join(options.stateDir ? path.resolve(options.stateDir) : getStateDir(), 'launch-proxy-status.json');
   const content = platform === 'win32'
-    ? generateWindowsNoTunVbs({ exePath, proxyUrl: spec.proxyUrl, noProxy: spec.noProxy, recoverCliPath: options.recoverCliPath || null })
-    : generatePosixNoTunLauncher({ exePath, proxyUrl: spec.proxyUrl, noProxy: spec.noProxy, recoverCliPath: options.recoverCliPath || null, cdpPort: options.cdpPort || 58321 });
+    ? generateWindowsNoTunVbs({ exePath, proxyUrl: spec.proxyUrl, noProxy: spec.noProxy, recoverCliPath: options.recoverCliPath || null, probeScriptPath, statusFilePath, probeRuntimeExe: options.probeRuntimeExe || null })
+    : generatePosixNoTunLauncher({ exePath, proxyUrl: spec.proxyUrl, noProxy: spec.noProxy, recoverCliPath: options.recoverCliPath || null, cdpPort: options.cdpPort || 58321, probeScriptPath, statusFilePath });
 
   const tmpPath = `${launcherPath}.${process.pid}.${Date.now()}.tmp`;
   fsImpl.writeFileSync(tmpPath, content, 'utf8');

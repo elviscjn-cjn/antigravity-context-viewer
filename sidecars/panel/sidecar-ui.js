@@ -381,9 +381,19 @@
     if (document.activeElement !== els.proxyUrlInput && proxyMod.proxyUrl) {
       els.proxyUrlInput.value = proxyMod.proxyUrl;
     }
-    els.proxyDesc.textContent = proxyMod.enabled
-      ? st('sidecar.localProxyOn', { url: proxyMod.proxyUrl || '127.0.0.1' })
-      : st('sidecar.localProxyDesc');
+    const launchProxyStatus = snap?.modules?.launchProxyStatus || null;
+    if (launchProxyStatus && launchProxyStatus.bypassed) {
+      const safeProxyAddr = launchProxyStatus.proxyUrlRedacted || '';
+      els.proxyDesc.textContent = st('sidecar.proxyBypassedNotice', { url: safeProxyAddr });
+      if (els.banner && els.banner.hidden) {
+        els.banner.textContent = st('sidecar.proxyBypassedNotice', { url: safeProxyAddr });
+        els.banner.hidden = false;
+      }
+    } else {
+      els.proxyDesc.textContent = proxyMod.enabled
+        ? st('sidecar.localProxyOn', { url: proxyMod.proxyUrl || '127.0.0.1' })
+        : st('sidecar.localProxyDesc');
+    }
 
     const cc = snap?.cloudCodeContext || {};
     const ccEnabled = Boolean(cc.savedEnabled && cc.enabled);

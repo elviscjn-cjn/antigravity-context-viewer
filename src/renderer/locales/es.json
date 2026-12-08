@@ -5395,5 +5395,9 @@
   "projMem.manage": "Gestionar memoria",
   "projMem.gitPrivacyNotice": "Las notas se guardan dentro de la carpeta del proyecto (.agents/) y pueden subirse a Git. No guardes contraseñas ni claves secretas. No se modifica .gitignore automáticamente.",
   "projMem.editionStandardNote": "La edición estándar admite carpetas de proyectos locales y chats sin proyecto.",
-  "projMem.editionPluginNote": "La edición de complemento funciona mediante .agents/rules/ solo en carpetas locales (excluye chats sin proyecto)."
+  "projMem.editionPluginNote": "La edición de complemento funciona mediante .agents/rules/ solo en carpetas locales (excluye chats sin proyecto).",
+  "proxy.launchBypass.toast": "El proxy no estuvo disponible al iniciar ({url}), así que esta sesión inició sin proxy. Tu configuración guardada no cambió; revisa Red y proxy.{reason}",
+  "proxy.launchBypass.status": "Se omitió el proxy del complemento en este inicio ({url}) porque falló la comprobación. Tu configuración guardada sigue intacta y volverá a usarse cuando sea accesible.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "El comprobador de proxy de inicio no estaba disponible; se inició sin proxy para permitir el acceso",
+  "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió."
 }

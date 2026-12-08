@@ -5395,5 +5395,9 @@
   "projMem.manage": "Speicher verwalten",
   "projMem.gitPrivacyNotice": "Notizen liegen im Projektordner (.agents/) und können in Git eingecheckt werden. Keine Passwörter oder Schlüssel speichern. .gitignore wird nicht automatisch geändert.",
   "projMem.editionStandardNote": "Die Standard-Edition unterstützt lokale Projektordner und Chats ohne Projekt.",
-  "projMem.editionPluginNote": "Die Plugin-Edition nutzt .agents/rules/ nur in lokalen Projektordnern (ohne projektlose Chats)."
+  "projMem.editionPluginNote": "Die Plugin-Edition nutzt .agents/rules/ nur in lokalen Projektordnern (ohne projektlose Chats).",
+  "proxy.launchBypass.toast": "Der Proxy war beim Start nicht erreichbar ({url}), daher wurde ohne Proxy gestartet. Gespeicherte Einstellungen blieben unverändert; bitte unter Netzwerk & Proxy prüfen.{reason}",
+  "proxy.launchBypass.status": "Der Plugin-Proxy ({url}) wurde für diesen Start nach fehlgeschlagener Prüfung übersprungen. Gespeicherte Einstellungen bleiben erhalten und greifen beim nächsten Start wieder.{reason}",
+  "proxy.launchBypass.reasonProbeMissing": "Start-Proxy-Prüfung nicht verfügbar; direkter Start, damit die Anmeldung erreichbar bleibt",
+  "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert."
 }
