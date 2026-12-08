@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Niet toegewezen",
   "convDetails.catSkills": "Vaardigheden",
   "convDetails.remoteControl": "Afstandsbediening",
-  "convDetails.remoteCloud": "Cloud"
+  "convDetails.remoteCloud": "Cloud",
+  "ns.hostGuard.legacyPromptDesc": "Automatisch herstel stond uit in een eerdere versie zonder duidelijke reden. Kies of je het wilt inschakelen of uit wilt laten",
+  "ns.hostGuard.legacyPromptEnable": "Automatisch herstel inschakelen",
+  "ns.hostGuard.legacyPromptKeepOff": "Uitgeschakeld laten"
 }

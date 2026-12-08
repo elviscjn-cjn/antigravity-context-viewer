@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Chưa quy nguồn",
   "convDetails.catSkills": "Kỹ năng",
   "convDetails.remoteControl": "Điều khiển từ xa",
-  "convDetails.remoteCloud": "Đám mây"
+  "convDetails.remoteCloud": "Đám mây",
+  "ns.hostGuard.legacyPromptDesc": "Tự động khôi phục đang tắt từ phiên bản cũ và không rõ nguyên nhân. Hãy chọn cách xử lý tiếp theo",
+  "ns.hostGuard.legacyPromptEnable": "Bật tự động khôi phục",
+  "ns.hostGuard.legacyPromptKeepOff": "Giữ tắt"
 }

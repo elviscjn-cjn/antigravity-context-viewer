@@ -42417,6 +42417,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               return parts.join(' · ');
             })(),
             hostGuardShowRecover: Boolean(currentHostGuardStatus?.needsRecovery && !currentHostGuardStatus?.preflightBlocked && currentHostGuardStatus?.platform !== 'darwin'),
+            hostGuardLegacyPromptNeeded: Boolean(currentHostGuardStatus?.legacyDisabledPromptNeeded),
             hostGuardBusy: Boolean(isHostGuardBusy),
             cacheDescText: t('ns.clearCache.desc', { kb: estimateLocalCacheSizeKb() })
           },
@@ -42967,6 +42968,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (actionName === 'checkUpdate') void checkAppUpdate(true, 'host-settings');
         else if (actionName === 'hostGuardCheck') void refreshHostGuardStatus();
         else if (actionName === 'hostGuardRecover') void runHostGuardToggleOrAction('recover');
+        else if (actionName === 'hostGuardLegacyEnable') void runHostGuardToggleOrAction('enable');
+        else if (actionName === 'hostGuardLegacyKeepOff') void runHostGuardToggleOrAction('disable');
         else if (actionName === 'browseHostInstallPath') void runHostInstallPathAction('browse', {});
         else if (actionName === 'saveHostInstallPath') void runHostInstallPathAction('set', { customPath: payload?.customPath ?? hostInstallPathDraft });
         else if (actionName === 'clearHostInstallPath') void runHostInstallPathAction('clear', {});

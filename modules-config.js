@@ -114,7 +114,10 @@ const DEFAULT_CONFIG = {
       lastUpdated: null
     },
     hostGuard: {
-      enabled: false,
+      enabled: true,
+      preference: 'default',
+      disabledBy: null,
+      legacyPromptHandled: true,
       mode: 'auto',
       targetPath: null,
       cdpPort: null,
@@ -367,11 +370,50 @@ function loadModulesConfig(options = {}) {
         DEFAULT_CONFIG.modules.rehydrate,
         parsed.modules.rehydrate || {}
       );
-      current.modules.hostGuard = Object.assign(
-        {},
-        DEFAULT_CONFIG.modules.hostGuard,
-        parsed.modules.hostGuard || {}
-      );
+      const rawHostGuard = isPlainObject(parsed.modules.hostGuard) ? parsed.modules.hostGuard : null;
+      if (!rawHostGuard) {
+        current.modules.hostGuard = Object.assign({}, DEFAULT_CONFIG.modules.hostGuard, {
+          enabled: false,
+          preference: 'legacy_ambiguous',
+          disabledBy: null,
+          legacyPromptHandled: false
+        });
+      } else {
+        const mergedGuard = Object.assign({}, DEFAULT_CONFIG.modules.hostGuard, rawHostGuard);
+        const rawPref = typeof rawHostGuard.preference === 'string' ? rawHostGuard.preference.trim() : '';
+        if (rawPref === 'enabled' || rawPref === 'disabled' || rawPref === 'default' || rawPref === 'legacy_ambiguous') {
+          mergedGuard.preference = rawPref;
+          if (rawPref === 'disabled') {
+            mergedGuard.enabled = false;
+            mergedGuard.disabledBy = mergedGuard.disabledBy || 'user';
+            mergedGuard.legacyPromptHandled = true;
+          } else if (rawPref === 'enabled') {
+            mergedGuard.enabled = true;
+            mergedGuard.disabledBy = null;
+            mergedGuard.legacyPromptHandled = true;
+          } else if (rawPref === 'legacy_ambiguous') {
+            mergedGuard.enabled = false;
+            mergedGuard.legacyPromptHandled = rawHostGuard.legacyPromptHandled === true;
+          }
+        } else if (rawHostGuard.enabled === true) {
+          mergedGuard.preference = 'enabled';
+          mergedGuard.enabled = true;
+          mergedGuard.disabledBy = null;
+          mergedGuard.legacyPromptHandled = true;
+        } else if (rawHostGuard.enabled === false) {
+          if (rawHostGuard.disabledBy === 'user') {
+            mergedGuard.preference = 'disabled';
+            mergedGuard.enabled = false;
+            mergedGuard.legacyPromptHandled = true;
+          } else {
+            mergedGuard.preference = 'legacy_ambiguous';
+            mergedGuard.enabled = false;
+            mergedGuard.disabledBy = null;
+            mergedGuard.legacyPromptHandled = rawHostGuard.legacyPromptHandled === true;
+          }
+        }
+        current.modules.hostGuard = mergedGuard;
+      }
       current.modules.hostInstall = Object.assign(
         {},
         DEFAULT_CONFIG.modules.hostInstall,
@@ -392,7 +434,13 @@ function loadModulesConfig(options = {}) {
     }
   }
 
-  // 仅当统一配置尚不存在时，才尝试识别旧独立版并平滑继承
+  // 仅当统一配置尚不存在时，才尝试识别旧独立版并平滑继承；macOS 标准版保持默认关闭
+  const effectivePlatform = options.platform || process.platform;
+  if (effectivePlatform === 'darwin') {
+    current.modules.hostGuard.enabled = false;
+    current.modules.hostGuard.preference = 'default';
+    current.modules.hostGuard.legacyPromptHandled = true;
+  }
   const legacy = detectAndMigrateLegacyConfigs(options);
   if (legacy.proxy) {
     current.modules.proxy.proxyUrl = legacy.proxy.proxyUrl;

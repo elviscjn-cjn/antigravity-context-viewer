@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Tidak beratribusi",
   "convDetails.catSkills": "Keahlian",
   "convDetails.remoteControl": "Kontrol jarak jauh",
-  "convDetails.remoteCloud": "Cloud"
+  "convDetails.remoteCloud": "Cloud",
+  "ns.hostGuard.legacyPromptDesc": "Pemulihan otomatis nonaktif dari versi sebelumnya dan penyebabnya tidak pasti. Pilih pengaturan yang diinginkan",
+  "ns.hostGuard.legacyPromptEnable": "Aktifkan pemulihan otomatis",
+  "ns.hostGuard.legacyPromptKeepOff": "Biarkan nonaktif"
 }

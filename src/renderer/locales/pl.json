@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Nieprzypisane",
   "convDetails.catSkills": "Umiejętności",
   "convDetails.remoteControl": "Zdalne sterowanie",
-  "convDetails.remoteCloud": "Chmura"
+  "convDetails.remoteCloud": "Chmura",
+  "ns.hostGuard.legacyPromptDesc": "Automatyczne przywracanie było wyłączone w poprzedniej wersji z nieznanej przyczyny. Wybierz dalsze zachowanie",
+  "ns.hostGuard.legacyPromptEnable": "Włącz automatyczne przywracanie",
+  "ns.hostGuard.legacyPromptKeepOff": "Pozostaw wyłączone"
 }

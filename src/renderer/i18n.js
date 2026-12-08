@@ -3266,6 +3266,9 @@ const PANEL_I18N = {
   'ns.hostGuard.recoveredOk': { 'zh-CN': '已完成宿主覆盖恢复，下次重启客户端生效', 'zh-TW': '已完成宿主覆蓋恢復，下次重啟用戶端生效', en: 'Host recovery complete; restart host to apply' },
   'ns.hostGuard.actionFail': { 'zh-CN': '操作未完成，请检查当前宿主状态', 'zh-TW': '操作未完成，請檢查目前宿主狀態', en: 'Action failed; check current host state' },
   'ns.hostGuard.statusDrift': { 'zh-CN': '配置已关闭但遗留进程', 'zh-TW': '設定已關閉但遺留程序', en: 'Disabled with stale daemon' },
+  'ns.hostGuard.legacyPromptDesc': { 'zh-CN': '旧版本检测到自动恢复当前处于关闭状态，无法判断是卸载导致还是手动关闭，请选择后续策略', 'zh-TW': '舊版本偵測到自動恢復目前處於關閉狀態，無法判斷是解除安裝導致還是手動關閉，請選擇後續策略', en: 'Auto-recovery was found disabled from an earlier version. Choose whether to turn it on or keep it off.' },
+  'ns.hostGuard.legacyPromptEnable': { 'zh-CN': '开启自动恢复', 'zh-TW': '開啟自動恢復', en: 'Enable Auto-Recovery' },
+  'ns.hostGuard.legacyPromptKeepOff': { 'zh-CN': '保持关闭', 'zh-TW': '保持關閉', en: 'Keep Off' },
   'quota.unknownModel': { 'zh-CN': '未知模型', 'zh-TW': '未知模型', en: 'Unknown model' },
 
   // 压缩停用反馈、实时压缩进度、双轨口径、速度口径与可读性偏好（不带括号）

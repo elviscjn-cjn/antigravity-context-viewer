@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "अनिर्दिष्ट",
   "convDetails.catSkills": "कौशल",
   "convDetails.remoteControl": "रिमोट कंट्रोल",
-  "convDetails.remoteCloud": "क्लाउड"
+  "convDetails.remoteCloud": "क्लाउड",
+  "ns.hostGuard.legacyPromptDesc": "पिछले संस्करण में स्वतः पुनर्प्राप्ति बंद पाई गई थी। कृपया चुनें कि इसे चालू करना है या बंद रखना है",
+  "ns.hostGuard.legacyPromptEnable": "स्वतः पुनर्प्राप्ति चालू करें",
+  "ns.hostGuard.legacyPromptKeepOff": "बंद रखें"
 }

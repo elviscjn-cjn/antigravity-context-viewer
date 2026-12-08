@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Нерозподілено",
   "convDetails.catSkills": "Навички",
   "convDetails.remoteControl": "Віддалене керування",
-  "convDetails.remoteCloud": "Хмара"
+  "convDetails.remoteCloud": "Хмара",
+  "ns.hostGuard.legacyPromptDesc": "Автовідновлення було вимкнено в попередній версії, і причина невідома. Оберіть подальшу поведінку",
+  "ns.hostGuard.legacyPromptEnable": "Увімкнути автовідновлення",
+  "ns.hostGuard.legacyPromptKeepOff": "Залишити вимкненим"
 }

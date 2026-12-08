@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "未帰属",
   "convDetails.catSkills": "スキル",
   "convDetails.remoteControl": "リモート制御",
-  "convDetails.remoteCloud": "クラウド"
+  "convDetails.remoteCloud": "クラウド",
+  "ns.hostGuard.legacyPromptDesc": "以前のバージョンで自動復元が無効になっていましたが、手動設定かアンインストールによるものか判別できません。今後の動作を選択してください",
+  "ns.hostGuard.legacyPromptEnable": "自動復元を有効にする",
+  "ns.hostGuard.legacyPromptKeepOff": "無効のままにする"
 }

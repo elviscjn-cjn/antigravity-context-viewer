@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "غير منسوب",
   "convDetails.catSkills": "المهارات",
   "convDetails.remoteControl": "التحكم عن بُعد",
-  "convDetails.remoteCloud": "سحابي"
+  "convDetails.remoteCloud": "سحابي",
+  "ns.hostGuard.legacyPromptDesc": "تم العثور على الاستعادة التلقائية معطلة من إصدار سابق دون معرفة السبب. اختر الإعداد المطلوب",
+  "ns.hostGuard.legacyPromptEnable": "تفعيل الاستعادة التلقائية",
+  "ns.hostGuard.legacyPromptKeepOff": "إبقاء الإيقاف"
 }

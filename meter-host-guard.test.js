@@ -1013,21 +1013,21 @@ test('修复回归 2: Windows 进程检测按精确可执行路径隔离多副�
   assert.deepEqual(snapB.mainPids, [1001]);
 });
 
-test('修复回归 3: Windows 官方更新后刚拉起的 --updated 窗口自动单次重启恢复；普通或久开会话绝不强关', async (t) => {
+test('修复回归 3: Windows 官方更新后客户端运行中绝不强关（含 --updated 窗口），发送系统通知并在用户退出后自动恢复', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-fresh-cycle-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const stateDir = path.join(root, 'state');
   const hostDir = path.join(root, 'Antigravity', 'resources');
   const activeAsar = await createHostAsarFixture(hostDir, '2.37.0');
-  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true });
+  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true, skipGuardRefresh: true });
 
   // 覆写为新版 2.38.0 原版
   await createHostAsarFixture(hostDir, '2.38.0');
 
-  // 场景 A: 普通用户会话（无 --updated 标记）绝不可自动关闭
-  let closedInNormal = 0;
-  let relaunchedInNormal = 0;
+  // 场景 A: 客户端正在运行（即使带 --updated）绝不强行关闭，先通知用户重启生效
+  let closedCalls = 0;
+  const notifications = [];
   await cli.runWatchDaemon({
     stateDir,
     customPath: activeAsar,
@@ -1038,29 +1038,27 @@ test('修复回归 3: Windows 官方更新后刚拉起的 --updated 窗口自动
     pollIntervalMs: 5,
     maxCycles: 2,
     debounceStableChecks: 1,
+    _isInstallerRunning: async () => false,
     _isHostRunning: async () => true,
     _discoverWindow: async () => ({ running: false, pageFound: false }),
     _inspectWindowsTarget: async () => ({
       ok: true,
       running: true,
-      pids: [2001],
-      mainPids: [2001],
-      hasUpdatedFlag: false,
+      pids: [3001],
+      mainPids: [3001],
+      hasUpdatedFlag: true,
       newestMainAgeMs: 1500,
       execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
     }),
-    _closePids: async () => { closedInNormal++; },
-    _relaunchHost: () => { relaunchedInNormal++; return { ok: true, pid: 9999 }; }
+    _closePids: async () => { closedCalls++; },
+    _sendNotification: (n) => { notifications.push(n); return { ok: true }; }
   });
-  assert.equal(closedInNormal, 0, '非 --updated 的普通会话绝不可自动关闭');
-  assert.equal(relaunchedInNormal, 0);
+  assert.equal(closedCalls, 0, '运行中的客户端（含 --updated 窗口）绝不可强行关闭');
+  assert.ok(notifications.some(n => n.kind === 'restart_required'), '客户端运行中应发系统通知提示重启生效');
   assert.equal(inspectHostRecoveryState({ asarPath: activeAsar, stateDir }).state, 'overwritten_by_host_update');
 
-  // 场景 B: 官方更新器刚拉起的 --updated 新版窗口 (age=1500ms) -> 优雅关闭 -> 自动恢复 2.38.0 -> 自动重开
-  let hostRunning = true;
-  let closedPids = [];
-  let relaunchedExecs = [];
-  const cycleRes = await cli.runWatchDaemon({
+  // 场景 B: 用户自行退出客户端后，守护进程自动完成磁盘恢复
+  const afterExitRes = await cli.runWatchDaemon({
     stateDir,
     customPath: activeAsar,
     persistent: true,
@@ -1070,54 +1068,32 @@ test('修复回归 3: Windows 官方更新后刚拉起的 --updated 窗口自动
     pollIntervalMs: 5,
     maxCycles: 2,
     debounceStableChecks: 1,
-    _isHostRunning: async () => hostRunning,
-    _discoverWindow: async () => ({ running: false, pageFound: false }),
-    _inspectWindowsTarget: async () => ({
-      ok: true,
-      running: hostRunning,
-      pids: hostRunning ? [3001] : [],
-      mainPids: hostRunning ? [3001] : [],
-      hasUpdatedFlag: hostRunning,
-      newestMainAgeMs: 1500,
-      execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
-    }),
-    _closePids: async (pids) => {
-      closedPids.push(...pids);
-      hostRunning = false;
-    },
-    _relaunchHost: (execPath) => {
-      relaunchedExecs.push(execPath);
-      hostRunning = true;
-      return { ok: true, pid: 3002 };
-    }
+    _isInstallerRunning: async () => false,
+    _isHostRunning: async () => false,
+    _discoverWindow: async () => ({ running: false, pageFound: false })
   });
-  assert.equal(cycleRes.ok, true);
-  assert.equal(cycleRes.guardRecoveryCount, 1);
-  assert.deepEqual(closedPids, [3001]);
-  assert.equal(relaunchedExecs.length, 1);
+  assert.equal(afterExitRes.ok, true);
+  assert.equal(afterExitRes.guardRecoveryCount, 1);
   const postState = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
   assert.equal(postState.state, 'healthy');
   assert.equal(postState.hostVersion, '2.38.0');
   assert.equal(postState.disk.meterReady, true);
 });
 
-test('修复回归 4: 恢复打包期间官方更新器抢先拉起 --updated 加载原版进内存 -> 落盘后自动检测并单次重启加载插件', async (t) => {
+test('修复回归 4: 恢复打包期间官方更新器抢先拉起新版进程 -> 不强关客户端，发系统通知提示重启生效', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-post-rec-race-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const stateDir = path.join(root, 'state');
   const hostDir = path.join(root, 'Antigravity', 'resources');
   const activeAsar = await createHostAsarFixture(hostDir, '2.37.0');
-  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true });
+  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true, skipGuardRefresh: true });
 
   // 覆写为新版 2.38.0 原版
   await createHostAsarFixture(hostDir, '2.38.0');
 
-  // 模拟交错竞态：evaluateGuardTick 启动打包时 hostRunning=false（成功完成落盘返回 recovered），
-  // 但就在打包期间，NSIS 抢先于落盘前启动了 --updated 宿主（creationMs 早于落盘时间）
-  let staleHostRunning = true;
   const closedPids = [];
-  const relaunchedExecs = [];
+  const notifications = [];
   const staleCreationMs = Date.now() - 3000;
 
   const res = await cli.runWatchDaemon({
@@ -1130,32 +1106,27 @@ test('修复回归 4: 恢复打包期间官方更新器抢先拉起 --updated �
     pollIntervalMs: 5,
     maxCycles: 2,
     debounceStableChecks: 1,
+    _isInstallerRunning: async () => false,
     _isHostRunning: async () => false,
     _discoverWindow: async () => ({ running: false, pageFound: false }),
     _inspectWindowsTarget: async () => ({
       ok: true,
-      running: staleHostRunning,
-      pids: staleHostRunning ? [4001] : [],
-      mainPids: staleHostRunning ? [4001] : [],
-      hasUpdatedFlag: staleHostRunning,
-      newestMainAgeMs: staleHostRunning ? 3000 : null,
-      newestMainCreationMs: staleHostRunning ? staleCreationMs : null,
+      running: true,
+      pids: [4001],
+      mainPids: [4001],
+      hasUpdatedFlag: true,
+      newestMainAgeMs: 3000,
+      newestMainCreationMs: staleCreationMs,
       execPath: path.join(root, 'Antigravity', 'Antigravity.exe')
     }),
-    _closePids: async (pids) => {
-      closedPids.push(...pids);
-      staleHostRunning = false;
-    },
-    _relaunchHost: (execPath) => {
-      relaunchedExecs.push(execPath);
-      return { ok: true, pid: 4002 };
-    }
+    _closePids: async (pids) => { closedPids.push(...pids); },
+    _sendNotification: (n) => { notifications.push(n); return { ok: true }; }
   });
 
   assert.equal(res.ok, true);
   assert.equal(res.guardRecoveryCount, 1);
-  assert.deepEqual(closedPids, [4001], '落盘后必须关闭打包期间抢先启动的旧原版 --updated 进程');
-  assert.equal(relaunchedExecs.length, 1, '关闭后必须自动重新拉起一次以加载已打补丁的 2.38.0');
+  assert.deepEqual(closedPids, [], '恢复后检测到运行中窗口时绝不强关客户端');
+  assert.ok(notifications.some(n => n.kind === 'ready_restart_required'), '必须发送系统通知告知用户插件已就绪、重启后生效');
   const postState = inspectHostRecoveryState({ asarPath: activeAsar, stateDir });
   assert.equal(postState.state, 'healthy');
   assert.equal(postState.hostVersion, '2.38.0');

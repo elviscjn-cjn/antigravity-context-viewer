@@ -4135,6 +4135,13 @@ svg[hidden] {
           </div>
         </div>
         <div id="ag-ns-host-guard-meta" class="ag-ns-note-box"></div>
+        <div id="ag-ns-host-guard-legacy-prompt" class="ag-ns-note-box" hidden style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--ag-warn-border, rgba(245,158,11,.35));padding:10px 12px;border-radius:8px;">
+          <div id="ag-ns-host-guard-legacy-desc" data-i18n="ns.hostGuard.legacyPromptDesc">旧版本检测到自动恢复当前处于关闭状态，无法判断是卸载导致还是手动关闭，请选择后续策略</div>
+          <div class="ag-ns-control">
+            <button type="button" id="ag-ns-btn-host-guard-legacy-enable" class="ag-ns-btn is-primary" data-ag-ns-action="hostGuardLegacyEnable" data-i18n="ns.hostGuard.legacyPromptEnable">开启自动恢复</button>
+            <button type="button" id="ag-ns-btn-host-guard-legacy-keepoff" class="ag-ns-btn" data-ag-ns-action="hostGuardLegacyKeepOff" data-i18n="ns.hostGuard.legacyPromptKeepOff">保持关闭</button>
+          </div>
+        </div>
         <div class="ag-ns-control">
           <button type="button" id="ag-ns-btn-host-guard-check" class="ag-ns-btn" data-ag-ns-action="hostGuardCheck" data-i18n="ns.hostGuard.btnCheck">刷新状态</button>
           <button type="button" id="ag-ns-btn-host-guard-recover" class="ag-ns-btn is-primary" hidden data-ag-ns-action="hostGuardRecover" data-i18n="ns.hostGuard.btnRecover">立即恢复</button>
@@ -5775,6 +5782,15 @@ svg[hidden] {
     }
     var hgCheckBtn = byId(root, 'ag-ns-btn-host-guard-check');
     if (hgCheckBtn) hgCheckBtn.disabled = Boolean(status.hostGuardBusy);
+    var hgLegacyPrompt = byId(root, 'ag-ns-host-guard-legacy-prompt');
+    if (hgLegacyPrompt) {
+      hgLegacyPrompt.hidden = !status.hostGuardLegacyPromptNeeded;
+      hgLegacyPrompt.style.display = status.hostGuardLegacyPromptNeeded ? 'flex' : 'none';
+    }
+    var hgLegacyEnableBtn = byId(root, 'ag-ns-btn-host-guard-legacy-enable');
+    if (hgLegacyEnableBtn) hgLegacyEnableBtn.disabled = Boolean(status.hostGuardBusy);
+    var hgLegacyKeepOffBtn = byId(root, 'ag-ns-btn-host-guard-legacy-keepoff');
+    if (hgLegacyKeepOffBtn) hgLegacyKeepOffBtn.disabled = Boolean(status.hostGuardBusy);
 
     var cacheDesc = byId(root, 'ag-ns-cache-size-desc');
     if (cacheDesc && status.cacheDescText) cacheDesc.textContent = status.cacheDescText;

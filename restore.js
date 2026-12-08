@@ -391,10 +391,16 @@ async function restore(options = {}) {
 
     // 5. 若非强制原位模式，且存在匹配的完整备份及精确匹配的补丁哈希，走标准无损整包覆盖还原
     if (!inPlaceExplicit && validBackup && versionMatches && currentInstalledSha === targetMeta.patchedSha256 && !force) {
+      // 写回原版前先写入卸载标记，防止后台守护进程在文件落盘瞬间误判为宿主更新而抢写恢复
+      const prevManifestRaw = hasManifest && fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath) : null;
+      markManifestUninstalled({ inPlaceCleaned: false, restoring: true });
       try {
         fs.copyFileSync(validBackup, targetFile);
         clearAsarCache(targetFile);
       } catch (err) {
+        if (prevManifestRaw) {
+          try { fs.writeFileSync(manifestPath, prevManifestRaw); } catch {}
+        }
         if (err.code === 'EBUSY' || err.code === 'EPERM') {
           throw new Error(`无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`);
         }
@@ -406,7 +412,7 @@ async function restore(options = {}) {
       removeStaleResHelper();
       const macResign = finalizeMacBundleResign();
       await tryHotDispose();
-      markManifestUninstalled({ inPlaceCleaned: false, ...(macResign.attempted ? { macResign } : {}) });
+      markManifestUninstalled({ inPlaceCleaned: false, restoring: false, ...(macResign.attempted ? { macResign } : {}) });
       const pluginUnregistration = runPluginUnregistration();
       return { restored: targetFile, fromBackup: validBackup, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
     }
@@ -544,6 +550,8 @@ async function restore(options = {}) {
           fs.copyFileSync(packed, tempReplacement);
 
           let restoreCommitted = false;
+          const prevInPlaceManifestRaw = hasManifest && fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath) : null;
+          markManifestUninstalled({ inPlaceCleaned: true, restoring: true });
           try {
             try {
               fs.copyFileSync(tempReplacement, targetFile);

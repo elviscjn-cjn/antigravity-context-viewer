@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const {
   getStateDir,
   isIsolatedTestPath,
@@ -405,13 +405,15 @@ function ensureStableGuardRuntime(options = {}) {
   const runtimeDir = path.join(stateDir, 'live-runtime');
   const stableCliPath = path.join(runtimeDir, 'cli.js');
   let synced = false;
-  try {
-    const { syncLiveRuntimeBundle } = require('./meter-collector');
-    const outDir = syncLiveRuntimeBundle(sourceDir, { version: options.version || PROJECT_VERSION, stateDir });
-    if (outDir && fs.existsSync(path.join(outDir, 'cli.js'))) {
-      synced = true;
-    }
-  } catch {}
+  if (!(options.skipSync === true && fs.existsSync(stableCliPath))) {
+    try {
+      const { syncLiveRuntimeBundle } = require('./meter-collector');
+      const outDir = syncLiveRuntimeBundle(sourceDir, { version: options.version || PROJECT_VERSION, stateDir });
+      if (outDir && fs.existsSync(path.join(outDir, 'cli.js'))) {
+        synced = true;
+      }
+    } catch {}
+  }
   const cliPath = fs.existsSync(stableCliPath)
     ? stableCliPath
     : path.join(sourceDir, 'cli.js');
@@ -526,15 +528,240 @@ function removeWindowsSilentLauncher(options = {}) {
   return false;
 }
 
+/**
+ * 统一解析宿主自动恢复的用户选择与平台默认值，将用户选择与运行态严格解耦。
+ * Windows 与 Linux 标准版新安装默认开启；macOS 与插件版默认关闭；
+ * 旧版本留下的不明 enabled=false 保持关闭并触发一次性面板选择提示。
+ */
+function resolveHostGuardPreference(guardCfg, options = {}) {
+  const platform = options.platform || process.platform;
+  const isNativePlugin = Boolean(options.isNativePlugin);
+  const defaultEnabled = !isNativePlugin && (platform === 'win32' || platform === 'linux');
+
+  if (!guardCfg || typeof guardCfg !== 'object') {
+    return {
+      effectiveEnabled: defaultEnabled,
+      preference: 'default',
+      disabledBy: null,
+      legacyPromptNeeded: false,
+      defaultEnabled
+    };
+  }
+
+  const rawPref = typeof guardCfg.preference === 'string' ? guardCfg.preference.trim() : '';
+  const disabledBy = guardCfg.disabledBy === 'user' ? 'user' : null;
+  const legacyHandled = guardCfg.legacyPromptHandled === true;
+
+  if (isNativePlugin) {
+    return {
+      effectiveEnabled: false,
+      preference: rawPref || (guardCfg.enabled === false ? 'disabled' : 'default'),
+      disabledBy,
+      legacyPromptNeeded: false,
+      defaultEnabled: false
+    };
+  }
+
+  if (rawPref === 'disabled' || disabledBy === 'user') {
+    return {
+      effectiveEnabled: false,
+      preference: 'disabled',
+      disabledBy: 'user',
+      legacyPromptNeeded: false,
+      defaultEnabled
+    };
+  }
+
+  if (rawPref === 'enabled') {
+    return {
+      effectiveEnabled: true,
+      preference: 'enabled',
+      disabledBy: null,
+      legacyPromptNeeded: false,
+      defaultEnabled
+    };
+  }
+
+  if (rawPref === 'legacy_ambiguous') {
+    return {
+      effectiveEnabled: false,
+      preference: 'legacy_ambiguous',
+      disabledBy: null,
+      legacyPromptNeeded: defaultEnabled && !legacyHandled,
+      defaultEnabled
+    };
+  }
+
+  if (rawPref === 'default') {
+    const effective = guardCfg.enabled === false ? false : defaultEnabled;
+    return {
+      effectiveEnabled: effective,
+      preference: 'default',
+      disabledBy: null,
+      legacyPromptNeeded: false,
+      defaultEnabled
+    };
+  }
+
+  if (guardCfg.enabled === true) {
+    return {
+      effectiveEnabled: true,
+      preference: 'enabled',
+      disabledBy: null,
+      legacyPromptNeeded: false,
+      defaultEnabled
+    };
+  }
+
+  if (guardCfg.enabled === false) {
+    return {
+      effectiveEnabled: false,
+      preference: 'legacy_ambiguous',
+      disabledBy: null,
+      legacyPromptNeeded: defaultEnabled && !legacyHandled,
+      defaultEnabled
+    };
+  }
+
+  return {
+    effectiveEnabled: defaultEnabled,
+    preference: 'default',
+    disabledBy: null,
+    legacyPromptNeeded: false,
+    defaultEnabled
+  };
+}
+
+function isTestEnvironment() {
+  return process.env.AG_METER_TEST_MODE === '1'
+    || process.env.NODE_ENV === 'test'
+    || Boolean(process.env.NODE_TEST_CONTEXT);
+}
+
+/**
+ * 检测宿主安装程序或卸载程序是否仍在运行，避免在安装包写文件阶段抢写 app.asar。
+ */
+async function isHostInstallerRunning(targetPath, options = {}) {
+  if (typeof options._isInstallerRunning === 'function') {
+    return Boolean(await options._isInstallerRunning(targetPath));
+  }
+  const platform = options.platform || process.platform;
+  if (isTestEnvironment()) {
+    return false;
+  }
+  if (platform === 'win32') {
+    try {
+      const out = execFileSync('tasklist', ['/FO', 'CSV', '/NH'], {
+        encoding: 'utf8',
+        timeout: 2500,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      const lines = String(out || '').split(/\r?\n/);
+      for (const line of lines) {
+        const m = line.match(/^"([^"]+)"/);
+        if (!m) continue;
+        const img = m[1].toLowerCase();
+        if (
+          /^antigravity[-_\s]?(x64|arm64|ia32|setup|installer|updater).*\.exe$/i.test(img)
+          || img === 'uninstall antigravity.exe'
+          || img === 'old-uninstaller.exe'
+          || img === 'au_.exe'
+        ) {
+          return true;
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  if (platform === 'linux') {
+    try {
+      const out = execFileSync('ps', ['-eo', 'args='], {
+        encoding: 'utf8',
+        timeout: 2500,
+        stdio: ['ignore', 'pipe', 'ignore']
+      });
+      return /(?:dpkg|apt|rpm|dnf|yum|pacman)[^\n]*antigravity/i.test(String(out || ''));
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * 以非阻塞方式向桌面发送系统通知，告知用户插件已就绪或新版本暂不兼容。
+ */
+function sendSystemNotification(payload = {}, options = {}) {
+  const title = String(payload.title || 'Antigravity Context Viewer').trim();
+  const body = String(payload.body || '').trim();
+  const kind = String(payload.kind || 'info').trim();
+  const record = {
+    kind,
+    title,
+    body,
+    at: new Date().toISOString()
+  };
+  if (typeof options._sendNotification === 'function') {
+    try {
+      const customRes = options._sendNotification(record);
+      return { ok: customRes?.ok !== false, method: 'custom', record };
+    } catch (err) {
+      return { ok: false, method: 'custom', error: err?.message || String(err), record };
+    }
+  }
+  if (isTestEnvironment()) {
+    return { ok: true, method: 'test_noop', record };
+  }
+  const platform = options.platform || process.platform;
+  try {
+    if (platform === 'win32') {
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, "''");
+      const psScript = [
+        '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null',
+        '[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null',
+        `$xml = "<toast><visual><binding template='ToastGeneric'><text>${esc(title)}</text><text>${esc(body)}</text></binding></visual></toast>"`,
+        '$doc = New-Object Windows.Data.Xml.Dom.XmlDocument',
+        '$doc.LoadXml($xml)',
+        '$toast = New-Object Windows.UI.Notifications.ToastNotification $doc',
+        '$appId = "AntigravityContextViewer"',
+        '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)'
+      ].join('; ');
+      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      child.unref();
+      return { ok: true, method: 'win32_toast', record };
+    }
+    if (platform === 'linux') {
+      const child = spawn('notify-send', [title, body], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      child.unref();
+      return { ok: true, method: 'notify_send', record };
+    }
+  } catch (err) {
+    return { ok: false, method: 'spawn_error', error: err?.message || String(err), record };
+  }
+  return { ok: false, method: 'unsupported', record };
+}
+
 function createGuardTracker() {
   return {
     lastFileSig: null,
+    lastStableSha: null,
     stableCount: 0,
     unreadableRetries: 0,
     hostWasRunning: false,
     pendingDiskRecoveryAfterExit: false,
     lastProcessedSha: null,
-    lastProcessedStatus: null
+    lastProcessedStatus: null,
+    lastNotifiedKey: null
   };
 }
 
@@ -615,8 +842,49 @@ async function evaluateGuardTick(ctx = {}) {
   }
 
   const fileSig = `${fileStat.size}:${Math.floor(Number(fileStat.mtimeMs) || 0)}`;
-  if (tracker.lastFileSig !== fileSig) {
+
+  // 确认宿主安装/卸载程序已退出，安装进行中绝不写入 app.asar
+  const installerRunning = await isHostInstallerRunning(targetPath, {
+    platform,
+    _isInstallerRunning: ctx._isInstallerRunning
+  });
+  if (installerRunning) {
     tracker.lastFileSig = fileSig;
+    tracker.lastStableSha = null;
+    tracker.stableCount = 0;
+    writeTargetGuardState(stateDir, targetKey, {
+      targetPath,
+      targetSource,
+      status: 'waiting_host_update_stable',
+      waitingReason: 'installer_running',
+      asarSize: fileStat.size,
+      asarMtimeMs: fileStat.mtimeMs,
+      daemonPid: process.pid
+    });
+    return {
+      ok: true,
+      action: 'wait_installer_exit',
+      status: 'waiting_host_update_stable',
+      waitingReason: 'installer_running',
+      targetKey,
+      targetPath,
+      targetSource
+    };
+  }
+
+  let sampledContentSha = null;
+  if (!liveOnly && debounceStableChecks > 1) {
+    try {
+      sampledContentSha = crypto.createHash('sha256').update(fs.readFileSync(targetPath)).digest('hex');
+    } catch {
+      sampledContentSha = null;
+    }
+  }
+
+  const contentChanged = Boolean(sampledContentSha && tracker.lastStableSha && tracker.lastStableSha !== sampledContentSha);
+  if (tracker.lastFileSig !== fileSig || contentChanged) {
+    tracker.lastFileSig = fileSig;
+    tracker.lastStableSha = sampledContentSha;
     tracker.stableCount = 1;
     tracker.unreadableRetries = 0;
     if (debounceStableChecks > 1) {
@@ -639,20 +907,23 @@ async function evaluateGuardTick(ctx = {}) {
         targetSource
       };
     }
-    } else {
-      tracker.stableCount += 1;
-      if (tracker.stableCount < debounceStableChecks) {
-        return {
-          ok: true,
-          action: 'wait_debounce',
-          status: 'waiting_host_update_stable',
-          waitingReason: 'file_write_stabilizing',
-          targetKey,
-          targetPath,
-          targetSource
-        };
-      }
+  } else {
+    if (sampledContentSha && !tracker.lastStableSha) {
+      tracker.lastStableSha = sampledContentSha;
     }
+    tracker.stableCount += 1;
+    if (tracker.stableCount < debounceStableChecks) {
+      return {
+        ok: true,
+        action: 'wait_debounce',
+        status: 'waiting_host_update_stable',
+        waitingReason: 'file_write_stabilizing',
+        targetKey,
+        targetPath,
+        targetSource
+      };
+    }
+  }
 
   // 免改盘常驻模式不会改写 app.asar，当目标文件签名未变时缓存近期检查结果，避免每次轮询都重复哈希 ASAR 与拉起系统进程探测
   if (
@@ -875,6 +1146,14 @@ async function evaluateGuardTick(ctx = {}) {
       daemonPid: process.pid
     });
     if (!alreadyLogged) {
+      const notifRes = sendSystemNotification({
+        kind: 'incompatible',
+        title: 'Antigravity 新版本暂未适配',
+        body: `检测到 Antigravity ${inspected.hostVersion || ''} 与当前插件不兼容，已保留原版客户端正常使用，请等待插件更新。`
+      }, { platform, _sendNotification: ctx._sendNotification });
+      writeTargetGuardState(stateDir, targetKey, {
+        lastNotification: notifRes.record
+      });
       appendGuardDiagnosticLog(stateDir, {
         event: 'recovery_blocked',
         targetKey,
@@ -935,13 +1214,28 @@ async function evaluateGuardTick(ctx = {}) {
       daemonPid: process.pid
     });
     if (firstDefer) {
+      const notifyKey = `defer:${currentSha}`;
+      let notifRecord = null;
+      if (tracker.lastNotifiedKey !== notifyKey) {
+        tracker.lastNotifiedKey = notifyKey;
+        const notifRes = sendSystemNotification({
+          kind: 'restart_required',
+          title: '插件已准备好自动恢复',
+          body: `检测到 Antigravity ${inspected.hostVersion || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
+        }, { platform, _sendNotification: ctx._sendNotification });
+        notifRecord = notifRes.record;
+        writeTargetGuardState(stateDir, targetKey, {
+          lastNotification: notifRecord
+        });
+      }
       appendGuardDiagnosticLog(stateDir, {
         event: 'recovery_deferred_host_running',
         targetKey,
         hostVersion: inspected.hostVersion,
         status,
         reason: inspected.reason,
-        asarSha256Prefix: currentSha
+        asarSha256Prefix: currentSha,
+        detail: notifRecord ? `notified=${notifRecord.kind}` : undefined
       });
     }
     return {
@@ -1056,6 +1350,7 @@ async function evaluateGuardTick(ctx = {}) {
       const postStat = statFn(targetPath);
       if (postStat) {
         tracker.lastFileSig = `${postStat.size}:${Math.floor(Number(postStat.mtimeMs) || 0)}`;
+        tracker.lastStableSha = postInspect?.asarSha256 || res.manifest?.patchedSha256 || null;
         tracker.stableCount = debounceStableChecks;
       }
       tracker.pendingDiskRecoveryAfterExit = false;
@@ -1202,7 +1497,7 @@ async function evaluateGuardTick(ctx = {}) {
 function spawnPersistentGuardDaemon(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const platform = options.platform || process.platform;
-  const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname });
+  const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname, skipSync: options.skipRuntimeSync === true });
   const nodePath = resolveNodePath(options.nodePath, {
     platform,
     env: options.env,
@@ -1239,8 +1534,7 @@ function spawnPersistentGuardDaemon(options = {}) {
     platform === 'win32'
     && !needsElectronRunAsNode
     && options.useWmi !== false
-    && process.env.AG_METER_TEST_MODE !== '1'
-    && process.env.NODE_ENV !== 'test'
+    && !isTestEnvironment()
   ) {
     try {
       const { launchBridgeViaWin32Wmi } = require('./cli');
@@ -1269,9 +1563,10 @@ function spawnPersistentGuardDaemon(options = {}) {
 function getHostGuardOverview(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const platform = options.platform || process.platform;
-  const cfg = loadModulesConfig({ stateDir });
-  const guardCfg = cfg?.modules?.hostGuard || { enabled: false, mode: 'auto', targetPath: null, cdpPort: null };
-  const customPath = options.asarPath || options.path || guardCfg.targetPath || null;
+  const cfg = loadModulesConfig({ stateDir, platform });
+  const guardCfg = cfg?.modules?.hostGuard || null;
+  const prefInfo = resolveHostGuardPreference(guardCfg, { platform, isNativePlugin: options.isNativePlugin });
+  const customPath = options.asarPath || options.path || guardCfg?.targetPath || null;
 
   const inspected = inspectHostRecoveryState({
     asarPath: customPath,
@@ -1312,9 +1607,11 @@ function getHostGuardOverview(options = {}) {
   const liveRuntimeCliPath = path.join(stateDir, 'live-runtime', 'cli.js');
   const stableRuntimeReady = fs.existsSync(liveRuntimeCliPath);
 
+  const effectiveEnabled = Boolean(prefInfo.effectiveEnabled);
+  const isUninstalledHost = inspected.state === 'not_installed';
   const silentLauncherExists = platform === 'win32' ? fs.existsSync(paths.vbsLauncherPath) : false;
   const driftReasons = [];
-  if (!guardCfg.enabled) {
+  if (!effectiveEnabled || isUninstalledHost) {
     if (daemonRunning) driftReasons.push('daemon_running_while_disabled');
     if (autostart.enabled) driftReasons.push('autostart_registered_while_disabled');
     if (silentLauncherExists) driftReasons.push('silent_launcher_leftover');
@@ -1339,9 +1636,9 @@ function getHostGuardOverview(options = {}) {
     } else {
       derivedStatus = 'overwritten_waiting_recovery';
     }
-  } else if (!guardCfg.enabled && configDrift) {
+  } else if (!effectiveEnabled && configDrift) {
     derivedStatus = 'disabled_drift';
-  } else if (!guardCfg.enabled) {
+  } else if (!effectiveEnabled) {
     derivedStatus = 'disabled';
   } else if (inspected.state === 'healthy') {
     if (targetState.status === 'host_closed_by_user') derivedStatus = 'host_closed_by_user';
@@ -1366,8 +1663,11 @@ function getHostGuardOverview(options = {}) {
 
   return {
     ok: true,
-    enabled: Boolean(guardCfg.enabled),
-    mode: guardCfg.mode || 'auto',
+    enabled: effectiveEnabled,
+    preference: prefInfo.preference,
+    disabledBy: prefInfo.disabledBy,
+    legacyDisabledPromptNeeded: Boolean(prefInfo.legacyPromptNeeded),
+    mode: guardCfg?.mode || 'auto',
     platform,
     targetKey,
     targetPath: inspected.asarPath || customPath || null,
@@ -1391,6 +1691,7 @@ function getHostGuardOverview(options = {}) {
     waitingReason: targetState.waitingReason || (inspected.needsRecovery ? inspected.reason : null),
     lastError: targetState.lastError || null,
     lastRecovery: targetState.lastRecovery || null,
+    lastNotification: targetState.lastNotification || null,
     lastEventAt: targetState.updatedAt || null,
     daemonRunning,
     daemonPid,
@@ -1441,7 +1742,7 @@ async function enableHostGuard(options = {}) {
   const liveOnly = Boolean(options.liveOnly || platform === 'darwin');
   const mode = liveOnly ? 'live-only' : 'auto';
 
-  const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname });
+  const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname, skipSync: options.skipRuntimeSync === true });
   const effectiveNodePath = resolveNodePath(options.nodePath, {
     platform,
     env: options.env,
@@ -1451,9 +1752,12 @@ async function enableHostGuard(options = {}) {
     _isElectron: options._isElectron
   });
 
-  const cfg = loadModulesConfig({ stateDir });
+  const cfg = loadModulesConfig({ stateDir, platform });
   cfg.modules.hostGuard = {
     enabled: true,
+    preference: options.preserveDefaultPreference === true ? 'default' : 'enabled',
+    disabledBy: null,
+    legacyPromptHandled: true,
     mode,
     targetPath: customPath ? path.resolve(String(customPath)) : (targetPath || null),
     cdpPort: options.port ? Number(options.port) : null,
@@ -1501,7 +1805,7 @@ async function enableHostGuard(options = {}) {
       await stopPidGracefully(existingLock.pid, 2000);
       releaseTargetGuardLock(stateDir, targetKey, existingLock.pid);
     }
-    const inTestWithoutHook = (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && typeof options._spawnDaemon !== 'function';
+    const inTestWithoutHook = isTestEnvironment() && typeof options._spawnDaemon !== 'function';
     if (!inTestWithoutHook) {
       daemonSpawn = spawnPersistentGuardDaemon({
         stateDir,
@@ -1520,8 +1824,7 @@ async function enableHostGuard(options = {}) {
         && !daemonSpawn.alreadyRunning
         && typeof options._spawnDaemon !== 'function'
         && options.verifyDaemonStartup !== false
-        && process.env.AG_METER_TEST_MODE !== '1'
-        && process.env.NODE_ENV !== 'test'
+        && !isTestEnvironment()
       ) {
         const deadline = Date.now() + Math.max(400, Number(options.startupVerifyTimeoutMs || 1800));
         let verifiedPid = null;
@@ -1590,15 +1893,21 @@ async function disableHostGuard(options = {}) {
     throw new Error(`测试模式禁止在非隔离目录停用常驻守护: ${stateDir}`);
   }
   const platform = options.platform || process.platform;
-  const cfg = loadModulesConfig({ stateDir });
+  const cfg = loadModulesConfig({ stateDir, platform });
   const prevTargetPath = options.asarPath || options.path || cfg?.modules?.hostGuard?.targetPath || null;
+  const preservePreference = options.preservePreference === true;
 
-  cfg.modules.hostGuard = {
-    ...(cfg.modules.hostGuard || {}),
-    enabled: false,
-    lastUpdated: new Date().toISOString()
-  };
-  saveModulesConfig(cfg, { stateDir });
+  if (!preservePreference) {
+    cfg.modules.hostGuard = {
+      ...(cfg.modules.hostGuard || {}),
+      enabled: false,
+      preference: 'disabled',
+      disabledBy: 'user',
+      legacyPromptHandled: true,
+      lastUpdated: new Date().toISOString()
+    };
+    saveModulesConfig(cfg, { stateDir });
+  }
 
   let autostartRes = { ok: true, action: 'skipped' };
   if (options.unregisterAutostart !== false) {
@@ -1637,21 +1946,26 @@ async function disableHostGuard(options = {}) {
   }
 
   const targetKey = prevTargetPath ? computeAsarTargetKey(prevTargetPath) : 'default';
+  const waitingReason = preservePreference
+    ? (options.reason || 'uninstalled_by_user')
+    : 'disabled_by_user';
   writeTargetGuardState(stateDir, targetKey, {
     status: 'disabled',
-    waitingReason: 'disabled_by_user',
+    waitingReason,
     daemonPid: null
   });
   appendGuardDiagnosticLog(stateDir, {
-    event: 'guard_disabled',
+    event: preservePreference ? 'guard_stopped_for_uninstall' : 'guard_disabled',
     targetKey,
     status: 'disabled',
-    detail: `stoppedPids=${stoppedPids.join(',') || 'none'}, vbsRemoved=${vbsRemoved}`
+    reason: waitingReason,
+    detail: `stoppedPids=${stoppedPids.join(',') || 'none'}, vbsRemoved=${vbsRemoved}, preservePreference=${preservePreference}`
   });
 
   return {
     ok: true,
-    action: 'disabled',
+    action: preservePreference ? 'stopped_for_uninstall' : 'disabled',
+    preservePreference,
     autostart: autostartRes,
     vbsRemoved,
     stoppedPids,
@@ -1661,21 +1975,44 @@ async function disableHostGuard(options = {}) {
 }
 
 /**
- * 安装或升级插件后若用户已启用 hostGuard，保持启用设置并同步持久化运行包与自启注册（不给未启用用户擅自注册）
+ * 卸载插件时仅停止常驻守护进程并移除自启项，保留用户在 modules.json 中对自动恢复的偏好选择。
+ */
+async function stopHostGuardForUninstall(options = {}) {
+  return disableHostGuard({
+    ...options,
+    preservePreference: true,
+    reason: options.reason || 'uninstalled_by_user'
+  });
+}
+
+/**
+ * 安装或升级插件后按用户偏好同步守护与自启：新装默认开启（Win/Linux 标准版），尊重用户主动关闭，不擅自改写旧版不明关闭。
  */
 async function refreshHostGuardAfterUpgrade(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
-  const cfg = loadModulesConfig({ stateDir });
-  if (cfg?.modules?.hostGuard?.enabled !== true) {
-    return { ok: true, action: 'skipped_not_enabled' };
+  const platform = options.platform || process.platform;
+  const cfg = loadModulesConfig({ stateDir, platform });
+  const pref = resolveHostGuardPreference(cfg?.modules?.hostGuard, {
+    platform,
+    isNativePlugin: options.isNativePlugin
+  });
+  if (!pref.effectiveEnabled) {
+    return {
+      ok: true,
+      action: 'skipped_not_enabled',
+      reason: pref.legacyPromptNeeded ? 'legacy_ambiguous_prompt_needed' : (pref.disabledBy === 'user' ? 'disabled_by_user' : 'platform_default_off'),
+      preference: pref.preference
+    };
   }
   return enableHostGuard({
     ...options,
     stateDir,
+    platform,
     sourceDir: options.sourceDir || __dirname,
     asarPath: options.asarPath || cfg.modules.hostGuard.targetPath || undefined,
     port: options.port || cfg.modules.hostGuard.cdpPort || undefined,
     liveOnly: cfg.modules.hostGuard.mode === 'live-only',
+    preserveDefaultPreference: pref.preference === 'default',
     registerAutostart: options.registerAutostart !== undefined
       ? options.registerAutostart
       : (cfg.modules.hostGuard.registerAutostart !== false),
@@ -1684,18 +2021,22 @@ async function refreshHostGuardAfterUpgrade(options = {}) {
 }
 
 /**
- * 安装完成后同步或平稳切换同一 targetKey 下已运行的常驻守护进程（包含未注册开机自启、单独运行 watch --persistent 的守护）。
- * 不给未启用 hostGuard 的用户擅自注册开机自启，仅把旧版/异源运行中的同目标守护平滑切换到最新 live-runtime。
+ * 安装完成后同步或平稳切换同一 targetKey 下已运行的常驻守护进程，并按用户偏好确保守护已真实启动。
  */
 async function refreshActiveTargetGuardAfterInstall(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const platform = options.platform || process.platform;
   const targetPath = options.asarPath || options.targetPath ? path.resolve(String(options.asarPath || options.targetPath)) : null;
   const targetKey = options.targetKey || (targetPath ? computeAsarTargetKey(targetPath) : 'default');
   const sourceDir = options.sourceDir ? path.resolve(String(options.sourceDir)) : __dirname;
-  const cfg = loadModulesConfig({ stateDir });
+  const cfg = loadModulesConfig({ stateDir, platform });
+  const pref = resolveHostGuardPreference(cfg?.modules?.hostGuard, {
+    platform,
+    isNativePlugin: options.isNativePlugin
+  });
 
   // 1. 先刷新 live-runtime 运行包与 guard-state 签名
-  ensureStableGuardRuntime({ stateDir, sourceDir, version: options.meterVersion || PROJECT_VERSION });
+  ensureStableGuardRuntime({ stateDir, sourceDir, version: options.meterVersion || PROJECT_VERSION, skipSync: options.skipRuntimeSync === true });
   syncGuardStateAfterInstall({
     stateDir,
     targetKey,
@@ -1706,19 +2047,50 @@ async function refreshActiveTargetGuardAfterInstall(options = {}) {
     diskRendererBuildId: options.diskRendererBuildId
   });
 
-  // 2. 若已正式开启 hostGuard，走标准 refreshHostGuardAfterUpgrade
-  if (cfg?.modules?.hostGuard?.enabled === true) {
-    const res = await refreshHostGuardAfterUpgrade({
-      stateDir,
-      sourceDir,
-      asarPath: targetPath || undefined,
-      registerAutostart: options.registerAutostart,
-      spawnDaemon: options.spawnDaemon,
-      verifyDaemonStartup: options.verifyDaemonStartup,
-      allowNonIsolatedInTest: options.allowNonIsolatedInTest,
-      _spawnDaemon: options._spawnDaemon
-    });
-    return { ok: Boolean(res?.ok), mode: 'host_guard_enabled', refreshed: true, detail: res };
+  // 2. 若按偏好应开启自动恢复（Windows/Linux 标准版新安装默认开启，或用户已开启），走标准启用并如实回报启动结果
+  if (pref.effectiveEnabled) {
+    const inTestMode = isTestEnvironment();
+    const effectiveRegisterAutostart = options.registerAutostart !== undefined
+      ? options.registerAutostart
+      : (inTestMode && typeof options.exec !== 'function' ? false : undefined);
+    try {
+      const res = await refreshHostGuardAfterUpgrade({
+        stateDir,
+        platform,
+        sourceDir,
+        asarPath: targetPath || undefined,
+        exec: options.exec,
+        nodePath: options.nodePath,
+        registerAutostart: effectiveRegisterAutostart,
+        spawnDaemon: options.spawnDaemon,
+        verifyDaemonStartup: options.verifyDaemonStartup,
+        allowNonIsolatedInTest: options.allowNonIsolatedInTest,
+        skipRuntimeSync: true,
+        _spawnDaemon: options._spawnDaemon
+      });
+      return {
+        ok: Boolean(res?.ok),
+        mode: 'host_guard_enabled',
+        refreshed: Boolean(res?.ok),
+        ...(res?.error ? { error: res.error } : {}),
+        detail: res
+      };
+    } catch (err) {
+      const errMsg = err?.message || String(err);
+      appendGuardDiagnosticLog(stateDir, {
+        event: 'guard_refresh_after_install_failed',
+        targetKey,
+        hostVersion: options.hostVersion || null,
+        status: 'recovery_failed',
+        reason: errMsg
+      });
+      return {
+        ok: false,
+        mode: 'host_guard_enabled',
+        refreshed: false,
+        error: errMsg
+      };
+    }
   }
 
   // 3. 若未开启 hostGuard，检查是否仍有针对同一 targetKey 的活跃 persistent 守护进程（例如用户手动执行 watch --persistent）
@@ -1727,7 +2099,7 @@ async function refreshActiveTargetGuardAfterInstall(options = {}) {
     return { ok: true, mode: 'none', refreshed: false, reason: 'no_active_target_daemon' };
   }
 
-  const inTestWithoutHook = (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && typeof options._spawnDaemon !== 'function' && options.allowRealDaemonRestartInTest !== true;
+  const inTestWithoutHook = isTestEnvironment() && typeof options._spawnDaemon !== 'function' && options.allowRealDaemonRestartInTest !== true;
   if (inTestWithoutHook) {
     return { ok: true, mode: 'manual_watch_detected', refreshed: false, skippedInTest: true, previousPid: lock.pid };
   }
@@ -1760,6 +2132,9 @@ module.exports = {
   OFFICIAL_PLUGIN_NAME,
   LEGACY_OFFICIAL_PLUGIN_NAME,
   resolveSelfPluginName,
+  resolveHostGuardPreference,
+  isHostInstallerRunning,
+  sendSystemNotification,
   readOfficialPluginEnabledState,
   syncGuardStateAfterInstall,
   refreshActiveTargetGuardAfterInstall,
@@ -1782,5 +2157,6 @@ module.exports = {
   getHostGuardOverview,
   enableHostGuard,
   disableHostGuard,
+  stopHostGuardForUninstall,
   refreshHostGuardAfterUpgrade
 };

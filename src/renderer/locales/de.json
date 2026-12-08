@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Nicht zugeordnet",
   "convDetails.catSkills": "Fähigkeiten",
   "convDetails.remoteControl": "Fernsteuerung",
-  "convDetails.remoteCloud": "Cloud"
+  "convDetails.remoteCloud": "Cloud",
+  "ns.hostGuard.legacyPromptDesc": "Die automatische Wiederherstellung war in einer früheren Version deaktiviert. Wähle aus, ob sie aktiviert oder aus bleiben soll",
+  "ns.hostGuard.legacyPromptEnable": "Automatische Wiederherstellung aktivieren",
+  "ns.hostGuard.legacyPromptKeepOff": "Ausgeschaltet lassen"
 }

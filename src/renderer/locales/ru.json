@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Нераспределено",
   "convDetails.catSkills": "Навыки",
   "convDetails.remoteControl": "Удалённое управление",
-  "convDetails.remoteCloud": "Облако"
+  "convDetails.remoteCloud": "Облако",
+  "ns.hostGuard.legacyPromptDesc": "Автовосстановление было отключено в прошлой версии, и причина неизвестна. Выберите дальнейшее поведение",
+  "ns.hostGuard.legacyPromptEnable": "Включить автовосстановление",
+  "ns.hostGuard.legacyPromptKeepOff": "Оставить выключенным"
 }

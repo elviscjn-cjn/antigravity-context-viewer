@@ -2070,6 +2070,9 @@ async function runWatchDaemon(options = {}) {
     }
   };
   const ensureGuardFsWatcher = (asarPath) => {
+    // Windows 上 fs.watch 会持有目标目录内核句柄，可能阻止官方 NSIS 更新器清理或替换 resources 目录，
+    // 因此 Windows 仅使用无句柄短间隔 stat 轮询，不长期打开目录监听。
+    if ((options.platform || process.platform) === 'win32') return;
     if (!isPersistent || !asarPath || options.disableFsWatch === true || maxCycles !== Infinity) return;
     const resDir = path.dirname(path.resolve(String(asarPath)));
     const watchDir = fs.existsSync(resDir) ? resDir : path.dirname(resDir);
@@ -2424,6 +2427,8 @@ async function runWatchDaemon(options = {}) {
           _inspectRecovery: options._inspectRecovery,
           _recoverHost: options._recoverHost,
           _isHostRunning: options._isHostRunning,
+          _isInstallerRunning: options._isInstallerRunning,
+          _sendNotification: options._sendNotification,
           _existsSync: options._existsSync,
           _readFileSync: options._readFileSync,
           _execFileSync: options._execFileSync
@@ -2436,18 +2441,16 @@ async function runWatchDaemon(options = {}) {
           guardRecoveryCount++;
         }
 
-        // 交错竞态兜底：若守护进程在宿主未启动时开始重打包 app.asar，打包期间官方 NSIS 更新器抢先拉起了带 --updated 的新版宿主，
-        // Windows 允许覆写磁盘 app.asar 成功返回 recovered，但该运行中进程加载的仍是更新后的原版内存。
-        // 此处检查若存在启动早于补丁落盘的刚启动 --updated 进程，则单次优雅重启以加载已恢复插件。
-        const canCheckPostRecoveryStaleUpdated = Boolean(
+        // 若守护进程在打包落盘期间，更新器已经抢先启动了新版宿主，绝不强行关闭客户端；
+        // 发送系统通知提醒用户重启客户端即可生效（无需重新下载或手动安装）。
+        const canNotifyPostRecoveryStaleWindow = Boolean(
           effectivePlatform === 'win32'
           && !options.liveOnly
-          && options.autoCycleFreshUpdate !== false
           && lastGuardTick?.action === 'recovered'
           && lastGuardTick?.lastRecovery?.fromState === 'overwritten_by_host_update'
           && ((process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') || typeof options._inspectWindowsTarget === 'function')
         );
-        if (canCheckPostRecoveryStaleUpdated) {
+        if (canNotifyPostRecoveryStaleWindow) {
           const recShaKey = lastGuardTick.lastRecovery.previousAsarSha256
             || lastGuardTick.lastRecovery.patchedAsarSha256
             || `${lastGuardTick.lastRecovery.hostVersion}:${lastGuardTick.targetPath}`;
@@ -2461,135 +2464,27 @@ async function runWatchDaemon(options = {}) {
                 diskPatchedMtimeMs = fs.statSync(lastGuardTick.targetPath).mtimeMs || diskPatchedMtimeMs;
               }
             } catch {}
-            const maxFreshAgeMs = Math.max(5000, Number(options.freshUpdateMaxAgeMs || 45000));
             const createdMs = Number.isFinite(Number(procSnap?.newestMainCreationMs)) ? Number(procSnap.newestMainCreationMs) : null;
             const bootedBeforeOrDuringPatch = createdMs === null || createdMs <= (diskPatchedMtimeMs + 1500);
-            const isStaleUpdatedWindow = Boolean(
-              procSnap
-              && procSnap.ok
-              && procSnap.running
-              && procSnap.hasUpdatedFlag
-              && bootedBeforeOrDuringPatch
-              && (procSnap.newestMainAgeMs === null || procSnap.newestMainAgeMs <= maxFreshAgeMs)
-            );
-            if (isStaleUpdatedWindow) {
+            if (procSnap && procSnap.ok && procSnap.running && bootedBeforeOrDuringPatch) {
               autoCycledUpdatedShas.add(recShaKey);
+              const notifRes = hostGuard.sendSystemNotification({
+                kind: 'ready_restart_required',
+                title: '插件已自动恢复就绪',
+                body: `Antigravity ${lastGuardTick.lastRecovery.hostVersion || ''} 更新后的插件已恢复完成，重启客户端后生效，无需重新下载或手动安装。`
+              }, { platform: effectivePlatform, _sendNotification: options._sendNotification });
+              hostGuard.writeTargetGuardState(stateDir, targetKey, {
+                lastNotification: notifRes.record
+              });
               hostGuard.appendGuardDiagnosticLog(stateDir, {
-                event: 'post_recovery_stale_updated_detected',
+                event: 'post_recovery_stale_window_notified',
                 targetKey,
                 hostVersion: lastGuardTick.lastRecovery.hostVersion,
-                status: 'restarting_stale_updated_host',
+                status: 'healthy',
                 reason: 'host_started_before_patch_commit',
                 asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
-                detail: `ageMs=${procSnap.newestMainAgeMs}, mainPids=${(procSnap.mainPids || []).join(',')}`
+                detail: `mainPids=${(procSnap.mainPids || []).join(',')}`
               });
-              const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
-                platform: effectivePlatform,
-                timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
-                _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
-                  ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
-                  : undefined,
-                _closePids: options._closePids
-              });
-              if (closeRes.ok) {
-                const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
-                  _relaunchHost: options._relaunchHost
-                });
-                hostGuard.appendGuardDiagnosticLog(stateDir, {
-                  event: 'post_recovery_stale_updated_relaunch',
-                  targetKey,
-                  hostVersion: lastGuardTick.lastRecovery.hostVersion,
-                  status: 'healthy',
-                  action: 'relaunched',
-                  asarSha256Prefix: lastGuardTick.lastRecovery.patchedAsarSha256 || recShaKey,
-                  detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
-                });
-              }
-            }
-          }
-        }
-
-        // Windows 官方更新器 (--force-run) 会在覆写 app.asar 后 1 秒内直接拉起带 --updated 的新版宿主，
-        // 若不处理则用户刚更完看到的窗口丢失插件。此处仅在满足 4 重安全门禁时，对刚启动的 --updated 窗口执行一次无感重启恢复。
-        const canAttemptFreshUpdateCycle = Boolean(
-          effectivePlatform === 'win32'
-          && !options.liveOnly
-          && options.autoCycleFreshUpdate !== false
-          && lastGuardTick?.action === 'defer_until_host_exit'
-          && lastGuardTick?.inspected?.state === 'overwritten_by_host_update'
-          && lastGuardTick?.inspected?.preflight?.ok === true
-          && ((process.env.AG_METER_TEST_MODE !== '1' && process.env.NODE_ENV !== 'test') || typeof options._inspectWindowsTarget === 'function')
-        );
-        if (canAttemptFreshUpdateCycle) {
-          const updateShaKey = lastGuardTick.inspected.asarSha256 || `${lastGuardTick.inspected.hostVersion}:${lastGuardTick.targetPath}`;
-          if (!autoCycledUpdatedShas.has(updateShaKey)) {
-            const procSnap = typeof options._inspectWindowsTarget === 'function'
-              ? await options._inspectWindowsTarget(lastGuardTick.targetPath)
-              : inspectWindowsTargetHostProcesses(lastGuardTick.targetPath, { platform: effectivePlatform });
-            const maxFreshAgeMs = Math.max(5000, Number(options.freshUpdateMaxAgeMs || 45000));
-            const isFreshUpdatedLaunch = Boolean(
-              procSnap
-              && procSnap.ok
-              && procSnap.running
-              && procSnap.hasUpdatedFlag
-              && (procSnap.newestMainAgeMs === null || procSnap.newestMainAgeMs <= maxFreshAgeMs)
-            );
-            if (isFreshUpdatedLaunch) {
-              autoCycledUpdatedShas.add(updateShaKey);
-              hostGuard.appendGuardDiagnosticLog(stateDir, {
-                event: 'fresh_update_auto_cycle_start',
-                targetKey,
-                hostVersion: lastGuardTick.inspected.hostVersion,
-                status: 'recovering_fresh_update',
-                reason: 'nsis_updated_window_detected',
-                asarSha256Prefix: updateShaKey,
-                detail: `ageMs=${procSnap.newestMainAgeMs}, mainPids=${(procSnap.mainPids || []).join(',')}`
-              });
-              const closeRes = await closeWindowsTargetHostGracefully(lastGuardTick.targetPath, {
-                platform: effectivePlatform,
-                timeoutMs: options.freshUpdateCloseTimeoutMs || 6000,
-                _inspectWindowsTarget: typeof options._inspectWindowsTarget === 'function'
-                  ? () => options._inspectWindowsTarget(lastGuardTick.targetPath)
-                  : undefined,
-                _closePids: options._closePids
-              });
-              if (closeRes.ok) {
-                let postCycleTick = null;
-                for (let attempt = 0; attempt < 4; attempt++) {
-                  postCycleTick = await hostGuard.evaluateGuardTick({
-                    ...guardEvalBase,
-                    debounceStableChecks: 1
-                  });
-                  if (postCycleTick?.action !== 'locked_deferred') break;
-                  await new Promise(r => setTimeout(r, 400));
-                }
-                lastGuardTick = postCycleTick;
-                if (postCycleTick?.action === 'recovered') {
-                  guardRecoveryCount++;
-                }
-                const relaunchRes = relaunchTargetHostAfterRecovery(procSnap.execPath, {
-                  _relaunchHost: options._relaunchHost
-                });
-                hostGuard.appendGuardDiagnosticLog(stateDir, {
-                  event: postCycleTick?.ok ? 'fresh_update_auto_cycle_recovered' : 'fresh_update_auto_cycle_relaunch_fallback',
-                  targetKey,
-                  hostVersion: postCycleTick?.lastRecovery?.hostVersion || lastGuardTick?.inspected?.hostVersion,
-                  status: postCycleTick?.status || 'unknown',
-                  action: postCycleTick?.action || 'unknown',
-                  durationMs: postCycleTick?.durationMs,
-                  asarSha256Prefix: postCycleTick?.lastRecovery?.patchedAsarSha256 || updateShaKey,
-                  detail: `relaunched=${Boolean(relaunchRes?.ok)}, pid=${relaunchRes?.pid || 'none'}`
-                });
-              } else {
-                hostGuard.appendGuardDiagnosticLog(stateDir, {
-                  event: 'fresh_update_auto_cycle_deferred',
-                  targetKey,
-                  hostVersion: lastGuardTick.inspected.hostVersion,
-                  status: 'waiting_host_exit_for_recovery',
-                  reason: closeRes.reason || 'close_timeout',
-                  asarSha256Prefix: updateShaKey
-                });
-              }
             }
           }
         }
@@ -4125,16 +4020,36 @@ async function main() {
     }
     const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
     const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
-    if (cfg?.modules?.hostGuard?.enabled === true && !manifest.guardSync?.refresh?.refreshed) {
+    const {
+      resolveHostGuardPreference,
+      refreshHostGuardAfterUpgrade,
+      getHostGuardOverview
+    } = require('./host-guard');
+    let guardFallbackError = null;
+    const guardPref = resolveHostGuardPreference(cfg?.modules?.hostGuard, { platform: process.platform });
+    if (guardPref.effectiveEnabled && !manifest.guardSync?.refresh?.refreshed && manifest.guardSync?.refresh?.ok !== false) {
       try {
-        const { refreshHostGuardAfterUpgrade } = require('./host-guard');
-        await refreshHostGuardAfterUpgrade({
+        const fallbackRes = await refreshHostGuardAfterUpgrade({
           asarPath: manifest.installed,
           stateDir: resolvedStateDir || undefined,
           sourceDir: __dirname
         });
-      } catch {}
+        if (fallbackRes && fallbackRes.ok === false) {
+          guardFallbackError = fallbackRes.error || '守护进程未能正常启动';
+        }
+      } catch (guardErr) {
+        guardFallbackError = guardErr?.message || String(guardErr);
+      }
     }
+    const guardOverview = getHostGuardOverview({
+      asarPath: manifest.installed,
+      stateDir: resolvedStateDir || undefined
+    });
+    const guardStartError = guardFallbackError
+      || (manifest.guardSync?.ok === false ? manifest.guardSync.error : null)
+      || (manifest.guardSync?.refresh?.ok === false ? (manifest.guardSync.refresh.error || manifest.guardSync.refresh.detail?.error) : null)
+      || guardOverview?.lastError
+      || null;
     const disk = inspectDiskModules(manifest.installed);
     console.log('模块状态报告:');
     console.log('   - 上下文与 Token 监控:');
@@ -4146,6 +4061,19 @@ async function main() {
       console.log(`     * 运行中加载: 界面已热挂载为 v${meterVersion}，但当前后台仍为旧版 (${reportBackendVersion || liveBefore.version || '未知'}，请重启客户端以加载新版主进程模块)`);
     } else {
       console.log('     * 运行中加载: 未连接到支持热挂载的运行中窗口（如客户端未使用调试端口启动），请重启客户端后生效');
+    }
+
+    console.log('   - 宿主更新后自动恢复:');
+    const prefLabel = guardOverview?.enabled
+      ? '已开启'
+      : (guardOverview?.legacyDisabledPromptNeeded ? '待在面板确认（旧版关闭）' : '已关闭');
+    console.log(`     * 配置状态: [配置: ${prefLabel}]`);
+    console.log(`     * 守护进程: ${guardOverview?.daemonRunning ? `运行中 (PID ${guardOverview.daemonPid})` : '未运行'}`);
+    console.log(`     * 开机自启: ${guardOverview?.autostartRegistered ? '已注册' : (guardOverview?.autostartSupported ? '未注册' : '当前平台不支持')}`);
+    if (guardStartError) {
+      console.warn(`     * 启动警告: 自动恢复守护启动失败 (${guardStartError})`);
+    } else if (guardOverview?.enabled && !guardOverview?.daemonRunning) {
+      console.warn('     * 启动警告: 已开启自动恢复，但未检测到运行中的守护进程，请运行 node cli.js guard:enable 排查');
     }
 
     console.log('   - 客户端界面汉化 (桌面客户端):');
@@ -4489,8 +4417,8 @@ async function main() {
     }
     if (shouldDisableGlobalGuard) {
       try {
-        const { disableHostGuard } = require('./host-guard');
-        await disableHostGuard({ stateDir: effectiveStateDir, asarPath: res?.restored || customPath || undefined });
+        const { stopHostGuardForUninstall } = require('./host-guard');
+        await stopHostGuardForUninstall({ stateDir: effectiveStateDir, asarPath: res?.restored || customPath || undefined });
       } catch {}
       await stopWatchDaemon({ stateDir: effectiveStateDir });
       try {

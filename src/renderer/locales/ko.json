@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "미분류",
   "convDetails.catSkills": "스킬",
   "convDetails.remoteControl": "원격 제어",
-  "convDetails.remoteCloud": "클라우드"
+  "convDetails.remoteCloud": "클라우드",
+  "ns.hostGuard.legacyPromptDesc": "이전 버전에서 자동 복구가 꺼져 있었으며 제거로 인한 것인지 수동 해제인지 구분할 수 없습니다. 앞으로의 동작을 선택하세요",
+  "ns.hostGuard.legacyPromptEnable": "자동 복구 켜기",
+  "ns.hostGuard.legacyPromptKeepOff": "꺼짐 유지"
 }

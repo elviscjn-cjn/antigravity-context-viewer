@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Non attribuito",
   "convDetails.catSkills": "Competenze",
   "convDetails.remoteControl": "Controllo remoto",
-  "convDetails.remoteCloud": "Cloud"
+  "convDetails.remoteCloud": "Cloud",
+  "ns.hostGuard.legacyPromptDesc": "Il ripristino automatico risultava disattivato da una versione precedente. Scegli se attivarlo o lasciarlo disattivato",
+  "ns.hostGuard.legacyPromptEnable": "Attiva ripristino automatico",
+  "ns.hostGuard.legacyPromptKeepOff": "Mantieni disattivato"
 }

@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "Sin atribuir",
   "convDetails.catSkills": "Habilidades",
   "convDetails.remoteControl": "Control remoto",
-  "convDetails.remoteCloud": "Nube"
+  "convDetails.remoteCloud": "Nube",
+  "ns.hostGuard.legacyPromptDesc": "La recuperación automática estaba desactivada en una versión anterior y no se puede determinar el motivo. Elige cómo continuar",
+  "ns.hostGuard.legacyPromptEnable": "Activar recuperación automática",
+  "ns.hostGuard.legacyPromptKeepOff": "Mantener desactivada"
 }

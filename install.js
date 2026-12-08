@@ -1156,7 +1156,7 @@ async function install(options = {}) {
           }
         } catch { }
         try {
-          const { syncGuardStateAfterInstall, refreshActiveTargetGuardAfterInstall } = require('./host-guard');
+          const { syncGuardStateAfterInstall, refreshActiveTargetGuardAfterInstall, appendGuardDiagnosticLog } = require('./host-guard');
           guardSyncResult = syncGuardStateAfterInstall({
             stateDir,
             targetKey,
@@ -1169,6 +1169,7 @@ async function install(options = {}) {
           if (options.skipGuardRefresh !== true) {
             const refreshRes = await refreshActiveTargetGuardAfterInstall({
               stateDir,
+              platform: options._platform || options.platform || process.platform,
               targetKey,
               asarPath: installed,
               sourceDir: __dirname,
@@ -1176,12 +1177,45 @@ async function install(options = {}) {
               meterVersion: manifest.meterVersion,
               asarSha256: manifest.patchedSha256,
               diskRendererBuildId: installedRendererBuildId,
+              exec: options.exec,
+              nodePath: options.nodePath,
               registerAutostart: options.registerAutostart,
-              allowRealDaemonRestartInTest: options.allowRealDaemonRestartInTest
+              spawnDaemon: options.spawnDaemon,
+              verifyDaemonStartup: options.verifyDaemonStartup,
+              allowNonIsolatedInTest: options.allowNonIsolatedInTest,
+              allowRealDaemonRestartInTest: options.allowRealDaemonRestartInTest,
+              skipRuntimeSync: true,
+              _spawnDaemon: options._spawnDaemon
             });
             guardSyncResult = { ...guardSyncResult, refresh: refreshRes };
+            if (refreshRes && refreshRes.ok === false) {
+              appendGuardDiagnosticLog(stateDir, {
+                event: 'install_guard_refresh_failed',
+                targetKey,
+                hostVersion: version,
+                status: 'recovery_failed',
+                reason: refreshRes.error || refreshRes.detail?.error || 'guard_start_failed'
+              });
+            }
           }
-        } catch { }
+        } catch (guardErr) {
+          const errMsg = guardErr?.message || String(guardErr);
+          guardSyncResult = {
+            ok: false,
+            error: errMsg,
+            refresh: { ok: false, refreshed: false, error: errMsg }
+          };
+          try {
+            const { appendGuardDiagnosticLog } = require('./host-guard');
+            appendGuardDiagnosticLog(stateDir, {
+              event: 'install_guard_sync_exception',
+              targetKey,
+              hostVersion: version,
+              status: 'recovery_failed',
+              reason: errMsg
+            });
+          } catch {}
+        }
         let pluginRegistration = null;
         if (options.skipPluginRegistration !== true) {
           try {

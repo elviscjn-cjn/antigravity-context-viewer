@@ -5413,5 +5413,8 @@
   "convDetails.catUnaccounted": "ไม่ได้ระบุที่มา",
   "convDetails.catSkills": "ทักษะ",
   "convDetails.remoteControl": "การควบคุมระยะไกล",
-  "convDetails.remoteCloud": "คลาวด์"
+  "convDetails.remoteCloud": "คลาวด์",
+  "ns.hostGuard.legacyPromptDesc": "พบว่าการกู้คืนอัตโนมัติปิดอยู่จากเวอร์ชันก่อนหน้าโดยไม่ทราบสาเหตุ โปรดเลือกการตั้งค่าที่ต้องการ",
+  "ns.hostGuard.legacyPromptEnable": "เปิดการกู้คืนอัตโนมัติ",
+  "ns.hostGuard.legacyPromptKeepOff": "ปิดไว้ต่อไป"
 }
