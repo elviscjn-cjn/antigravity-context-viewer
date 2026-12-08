@@ -293,24 +293,35 @@ function generateMainWorldDecoratorScript() {
         try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,true,null,res);}}catch(e5){}
         return res;
       };
-      // Only a positively identified local No Project conversation can receive these scoped notes.
+      // Only a positively identified local No Project conversation receives scoped standalone notes when enabled.
       var wrappedSend=function(req,opts){
+        if(globalThis.__AG_METER_STANDALONE_MEMORY_ENABLED__!==true)return dispatchSend.call(this,req,opts);
         var api=globalThis.contextMeterAPI;
         if(!api||typeof api.projectMemory!=="function"||!req||!req.cascadeId)return dispatchSend.call(this,req,opts);
-        var receiver=this, timer;
-        var read=Promise.resolve().then(function(){
-          return api.projectMemory({action:"standalone-prompt",conversation:req.cascadeId});
-        }).catch(function(){return null;});
-        // A slow or offline memory backend must not block sending a chat message.
-        if(typeof setTimeout==="function")read=Promise.race([read,new Promise(function(resolve){timer=setTimeout(function(){resolve(null);},2000);})]);
-        return read.then(function(memory){
-          if(timer)clearTimeout(timer);
-          if(memory&&Array.isArray(memory.notes)&&(memory.guide||memory.notes.length)){
-            var config=req.cascadeConfig||{}, planner=config.plannerConfig||{}, custom=planner.promptSectionCustomizationConfig||{};
-            var section={promptSection:{title:"local_project_memory",content:["Saved preferences for this local workspace. Current user instructions take precedence.",memory.guide||""].concat(memory.notes).join("\\n")},insertAfterSection:"user_rules"};
-            req=Object.assign({},req,{cascadeConfig:Object.assign({},config,{plannerConfig:Object.assign({},planner,{promptSectionCustomizationConfig:Object.assign({},custom,{addPromptSections:(custom.addPromptSections||[]).concat([section])})})})});
-          }
-          return dispatchSend.call(receiver,req,opts);
+        var receiver=this, timer=null, settled=false;
+        var finish=function(memory){
+          if(settled)return;
+          settled=true;
+          if(timer){clearTimeout(timer);timer=null;}
+          var nextReq=req;
+          try{
+            if(memory&&Array.isArray(memory.notes)&&(memory.guide||memory.notes.length)){
+              var config=req.cascadeConfig||{}, planner=config.plannerConfig||{}, custom=planner.promptSectionCustomizationConfig||{};
+              var section={promptSection:{title:"local_project_memory",content:["Saved preferences for this local workspace. Current user instructions take precedence.",memory.guide||""].concat(memory.notes).join("\\n")},insertAfterSection:"user_rules"};
+              nextReq=Object.assign({},req,{cascadeConfig:Object.assign({},config,{plannerConfig:Object.assign({},planner,{promptSectionCustomizationConfig:Object.assign({},custom,{addPromptSections:(custom.addPromptSections||[]).concat([section])})})})});
+            }
+          }catch(_eMem){nextReq=req;}
+          return dispatchSend.call(receiver,nextReq,opts);
+        };
+        return new Promise(function(resolve,reject){
+          var deliver=function(memory){
+            if(settled)return;
+            try{Promise.resolve(finish(memory)).then(resolve,reject);}catch(err){reject(err);}
+          };
+          if(typeof setTimeout==="function"){timer=setTimeout(function(){deliver(null);},300);}
+          Promise.resolve().then(function(){
+            return api.projectMemory({action:"standalone-prompt",conversation:req.cascadeId});
+          }).then(function(memory){deliver(memory);},function(){deliver(null);});
         });
       };
       var proxy=new Proxy(target,{

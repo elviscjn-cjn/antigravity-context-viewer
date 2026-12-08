@@ -979,14 +979,24 @@ const AGENT_MEMORY_GUIDE = [
 ].join('\n');
 
 function isAgentNoteName(name) {
-  return typeof name === 'string' && !name.startsWith('.') && /^[\p{L}\p{N} _.-]+\.md$/iu.test(name) && name.length <= 180;
+  return typeof name === 'string'
+    && name.length > 0
+    && name.length <= 180
+    && !name.startsWith('.')
+    && !name.includes('..')
+    && !name.includes('/')
+    && !name.includes('\\')
+    && path.basename(name) === name
+    && /^[\p{L}\p{N} _.-]+\.md$/iu.test(name);
 }
 
 function readAgentMemoryNote(folder, name) {
   if (!isAgentNoteName(name)) return null;
-  const file = path.join(folder, name);
+  const resolvedFolder = path.resolve(folder);
+  const file = path.resolve(resolvedFolder, name);
+  if (!file.startsWith(resolvedFolder + path.sep)) return null;
   const entry = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!entry?.isFile() || entry.nlink !== 1 || entry.size > AGENT_NOTE_MAX_BYTES) return null;
+  if (!entry?.isFile() || entry.isSymbolicLink() || entry.nlink !== 1 || entry.size > AGENT_NOTE_MAX_BYTES) return null;
   const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
   try {
     const stat = fs.fstatSync(fd);
@@ -1034,7 +1044,9 @@ function manageProjectMemory(root, request) {
     const agentFolder = path.join(dir, 'project-memory');
     const checked = (file, directory) => {
       const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-      if (stat && (stat.isSymbolicLink() || !(directory ? stat.isDirectory() : stat.isFile()))) throw Error('conflict');
+      if (stat && (stat.isSymbolicLink() || !(directory ? stat.isDirectory() : stat.isFile()) || (!directory && stat.nlink !== 1))) {
+        throw Error('conflict');
+      }
       return Boolean(stat);
     };
     checked(dir, true);
@@ -1087,6 +1099,9 @@ function manageProjectMemory(root, request) {
       return { ok: true, project: path.basename(workspace), workspacePath:workspace, enabled: state.enabled, notes };
     }
     function write(file, data) {
+      checked(dir, true);
+      checked(rules, true);
+      checked(file, false);
       const index = { format: 3, since: data.since, removed: data.removed, notes: data.notes.map(n => ({id:n.id, at:n.at, size:n.text.length})) };
       const meta = JSON.stringify(index).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
       const content = PROJECT_MEMORY_HEADER + meta + ' -->\n' + rulePrompt + data.notes.map(n => '- ' + n.text + '\n').join('');
@@ -1096,11 +1111,20 @@ function manageProjectMemory(root, request) {
         fs.renameSync(temp, file);
       } finally { fs.rmSync(temp, { force: true }); }
     }
+    const hasActiveFile = checked(active, false);
+    const hasParkedFile = checked(parked, false);
+    if (!hasActiveFile && !hasParkedFile) {
+      if (request.action === 'read' || (request.action === 'toggle' && request.enabled === false)) {
+        return { ok: true, project: path.basename(workspace), workspacePath: workspace, enabled: false, notes: [] };
+      }
+      if (request.action === 'capture') return { ok: true };
+      if (!(request.action === 'toggle' && request.enabled === true)) return { ok: false, code: 'invalid' };
+    }
     if (request.action === 'read') {
       const state = load();
       if (!state.enabled || state.data.format === 3) return result(state);
     }
-    if (request.action === 'capture' && !checked(active, false)) return { ok: true };
+    if (request.action === 'capture' && !hasActiveFile) return { ok: true };
     return withFileLockSync(path.join(dir, 'agy-project-memory'), () => {
       const state = load();
       const { data } = state;

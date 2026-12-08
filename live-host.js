@@ -871,6 +871,7 @@ function createCdpBridgeManager({
         pageId,
         wsUrl: page.webSocketDebuggerUrl,
         origin: pageOrigin,
+        isRemote: isRemoteSshPageTarget(page),
         bridgeId,
         cdp,
         unsubEvent: null,
@@ -1091,6 +1092,17 @@ function createCdpBridgeManager({
     return Boolean(safeOrigin && bridgesByOrigin.has(safeOrigin));
   };
 
+  const isRemoteOrigin = (rawOrigin) => {
+    const safeOrigin = normalizeLoopbackOrigin(rawOrigin);
+    if (!safeOrigin) return false;
+    for (const candidate of bridgesByPageId.values()) {
+      if (candidate && candidate.origin === safeOrigin && candidate.isRemote === true) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const closeAll = () => {
     for (const id of Array.from(bridgesByPageId.keys())) {
       removeBridgeEntry(id);
@@ -1105,6 +1117,7 @@ function createCdpBridgeManager({
     getCdpSessionFetch,
     getCdpCsrfTokenResolver,
     hasBridgeForOrigin,
+    isRemoteOrigin,
     closeAll,
     getActiveCount: () => bridgesByPageId.size
   };
@@ -1130,6 +1143,7 @@ function createLiveRequestHandler({
   getCdpSessionFetch = null,
   getCdpCsrfTokenResolver = null,
   hasCdpBridgeForOrigin = null,
+  isRemoteCdpOrigin = null,
   onAttachCdpBridge = null,
   backendSource = 'live-host',
   nativeSidecarMode = false,
@@ -2348,10 +2362,15 @@ function createLiveRequestHandler({
         const effectiveSessionFetch = effectiveOrigin && typeof getCdpSessionFetch === 'function' ? getCdpSessionFetch(effectiveOrigin) : undefined;
         const effectiveCsrfResolver = effectiveOrigin && typeof getCdpCsrfTokenResolver === 'function' ? getCdpCsrfTokenResolver(effectiveOrigin) : undefined;
         if (req.url === '/project-memory') {
-          const local = effectiveOrigin && effectiveOrigin === reqOrigin && !hasCdpBridgeForOrigin?.(effectiveOrigin);
+          const remoteOrigin = typeof isRemoteCdpOrigin === 'function' ? Boolean(isRemoteCdpOrigin(effectiveOrigin)) : false;
+          const local = Boolean(effectiveOrigin && effectiveOrigin === reqOrigin && !remoteOrigin);
           const result = local ? await require('./meter-collector').projectMemoryRequest(effectiveOrigin, request, {
-            csrfToken: effectiveCsrfToken, resolveCsrfToken: effectiveCsrfResolver, projectMemoryLocal: true
-          }) : {ok:false, code:'no-project'};
+            csrfToken: effectiveCsrfToken,
+            resolveCsrfToken: effectiveCsrfResolver,
+            sessionFetch: effectiveSessionFetch,
+            projectMemoryLocal: true,
+            pluginMode: true
+          }) : { ok: false, code: 'no-project' };
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
@@ -3101,6 +3120,7 @@ async function startLiveHost() {
     getCdpSessionFetch: (origin) => cdpBridgeMgr.getCdpSessionFetch(origin),
     getCdpCsrfTokenResolver: (origin) => cdpBridgeMgr.getCdpCsrfTokenResolver(origin),
     hasCdpBridgeForOrigin: (origin) => cdpBridgeMgr.hasBridgeForOrigin(origin),
+    isRemoteCdpOrigin: (origin) => cdpBridgeMgr.isRemoteOrigin(origin),
     onAttachCdpBridge: async (reqBody) => cdpBridgeMgr.attachPage({
       id: reqBody?.id,
       url: reqBody?.url,
@@ -3283,6 +3303,7 @@ async function startEmbeddedLiveHost(options = {}) {
     getCdpSessionFetch: (origin) => cdpBridgeMgr.getCdpSessionFetch(origin),
     getCdpCsrfTokenResolver: (origin) => cdpBridgeMgr.getCdpCsrfTokenResolver(origin),
     hasCdpBridgeForOrigin: (origin) => cdpBridgeMgr.hasBridgeForOrigin(origin),
+    isRemoteCdpOrigin: (origin) => cdpBridgeMgr.isRemoteOrigin(origin),
     onAttachCdpBridge: async (reqBody) => cdpBridgeMgr.attachPage({
       id: reqBody?.id,
       url: reqBody?.url,

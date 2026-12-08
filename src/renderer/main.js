@@ -62614,9 +62614,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   activeDisposers.add(disposeConversationDetailsHook);
   earlyDisposeHooks.push(disposeConversationDetailsHook);
 
-  if (typeof createProjectMemory === 'function') {
-    const memory = createProjectMemory({
+  let projectMemoryCtrl = null;
+  const mountProjectMemory = () => {
+    try { projectMemoryCtrl?.dispose?.(); } catch { }
+    projectMemoryCtrl = typeof createProjectMemory === 'function' ? createProjectMemory({
       language: () => currentPanelLanguage,
+      dateLocale: () => getPanelDateLocale(currentPanelLanguage),
+      t: (k, v) => t(k, v),
+      isPluginMode: () => !window.contextMeterAPI?.projectMemory,
       conversation: () => state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null,
       openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
       async request(payload) {
@@ -62627,9 +62632,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         });
         return result;
       }
-    });
-    activeDisposers.add(() => memory.dispose());
-  }
+    }) : null;
+  };
+  mountProjectMemory();
+  const disposeProjectMemoryHook = () => {
+    try { projectMemoryCtrl?.dispose?.(); } catch { }
+    projectMemoryCtrl = null;
+  };
+  activeDisposers.add(disposeProjectMemoryHook);
+  earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',
@@ -64534,6 +64545,17 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       },
       mount: () => {
         mountConversationDetails();
+      }
+    });
+
+    // 注册 3.95：项目内记忆
+    pluginToggleGate.register('project-memory', {
+      order: 39.5,
+      dispose: () => {
+        disposeProjectMemoryHook();
+      },
+      mount: () => {
+        mountProjectMemory();
       }
     });
 

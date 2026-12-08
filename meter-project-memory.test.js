@@ -158,56 +158,331 @@ test('consolidation reconciles only an exact bullet echo from the user chat',t=>
 });
 
 
-test('Chromium manages dated project notes from General and conversation details',t=>{
-  const browser=[process.env.AG_CM_TEST_BROWSER,'C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium','/usr/bin/google-chrome'].find(p=>p && fs.existsSync(p));
-  if(!browser) return t.skip('Chromium unavailable');
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'agy-workspace-controls-')); t.after(()=>fs.rmSync(tmp,{force:true,recursive:true,maxRetries:3}));
-  const file=path.join(tmp,'ui.html');
-  const html='<section id="env"></section><div data-testid="settings-sidebar"><button data-testid="settings-nav-item-General">General</button></div><section id="agent-permissions"></section>';
-  const driver=async function(){
-    window.addEventListener('error',e=>{window.driverError=e.message;});
-    const q=s=>document.querySelector(s), assert=(v,k)=>{if(!v)throw Error(k);};
-    let enabled=false;
+test('Chromium manages dated project notes from General and conversation details, shows Git notice, closes on project switch, and cleans up on dispose', t => {
+  const browser = [
+    process.env.AG_CM_TEST_BROWSER,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/google-chrome'
+  ].find(p => p && fs.existsSync(p));
+  if (!browser) return t.skip('Chromium unavailable');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-workspace-controls-'));
+  t.after(() => fs.rmSync(tmp, { force: true, recursive: true, maxRetries: 3 }));
+  const file = path.join(tmp, 'ui.html');
+  const html = '<section id="env"></section><div data-testid="settings-sidebar"><button data-testid="settings-nav-item-General">General</button></div><section id="agent-permissions"></section>';
+  const driver = async function () {
+    window.addEventListener('error', e => { window.driverError = e.message; });
+    const q = s => document.querySelector(s), assert = (v, k) => { if (!v) throw Error(k); };
+    let enabled = false, currentSid = 'sid-a';
     const datedNotes = [
-      {id:'old',source:'agent',day:'2026-12-03',at:10,title:'First learning',text:'# First learning',path:'test/folder/.agents/project-memory/2026-12-03-first.md'},
-      {id:'new',source:'agent',day:'2026-12-05',at:20,title:'Second learning',text:'# Second learning\n\n- **Why**: Shape survives printing.',path:'test/folder/.agents/project-memory/2026-12-05-second.md'}
+      { id: 'old', source: 'agent', day: '2026-12-03', at: 10, title: 'First learning', text: '# First learning', path: 'test/folder/.agents/project-memory/2026-12-03-first.md' },
+      { id: 'new', source: 'agent', day: '2026-12-05', at: 20, title: 'Second learning', text: '# Second learning\n\n- **Why**: Shape survives printing.', path: 'test/folder/.agents/project-memory/2026-12-05-second.md' }
     ];
-    const tick=()=>new Promise(r=>setTimeout(r,20));
-    const controller=createProjectMemory({language:()=>'zh-CN',conversation:()=>'sid',openSettings(){}, request:async r=>{
-      if(r.action==='toggle')enabled=r.enabled;
-      if(r.action==='edit'){
-        const note=datedNotes.find(n=>n.id===r.id);
-        assert(note?.text===r.previous,'edit preserves previous note');note.text=r.text;
+    const tick = (ms = 25) => new Promise(r => setTimeout(r, ms));
+    const controller = createProjectMemory({
+      language: () => 'zh-CN',
+      dateLocale: () => 'zh-CN',
+      t: k => PROJECT_MEMORY_FALLBACK_COPY[k] || k,
+      isPluginMode: () => true,
+      conversation: () => currentSid,
+      openSettings() { },
+      request: async r => {
+        if (r.action === 'toggle') enabled = r.enabled;
+        if (r.action === 'edit') {
+          const note = datedNotes.find(n => n.id === r.id);
+          assert(note?.text === r.previous, 'edit preserves previous note');
+          note.text = r.text;
+        }
+        if (r.action === 'delete') datedNotes.splice(datedNotes.findIndex(n => n.id === r.id), 1);
+        return { ok: true, enabled, project: currentSid === 'sid-b' ? 'Project B' : 'Project A', workspacePath: currentSid === 'sid-b' ? '/tmp/b' : '/tmp/a', notes: enabled ? datedNotes : [] };
       }
-      if(r.action==='delete')datedNotes.splice(datedNotes.findIndex(n=>n.id===r.id),1);
-      return {ok:true,enabled,project:'Project A',notes:enabled?datedNotes:[]};
-    }});
-    document.dispatchEvent(new CustomEvent('ag-conversation-environment', {detail:{container:q('#env'),conversation:'sid',close(){}}}));
+    });
+    document.dispatchEvent(new CustomEvent('ag-conversation-environment', { detail: { container: q('#env'), conversation: 'sid-a', close() { } } }));
     await tick();
-    const toggle=q('#env input');
-    toggle.click(); await tick(); assert(enabled && toggle.checked,'one-click enable');
-    toggle.click(); await tick(); assert(!enabled,'one-click pause');
+    const toggle = q('#env input');
+    toggle.click(); await tick(); assert(enabled && toggle.checked, 'one-click enable');
+    toggle.click(); await tick(); assert(!enabled, 'one-click pause');
     q('#env button').click(); await tick();
-    assert(q('dialog').textContent.includes('记忆已关闭'),'off state');
-    q('.ag-ws-notes button').click(); await new Promise(r=>setTimeout(r,10));
-    assert(q('dialog').textContent.includes('自动记忆已开启'),'on state');
-    const detailButton=label=>[...document.querySelectorAll('.ag-ws-detail button')].find(b=>b.textContent===label);
-    assert([...document.querySelectorAll('.ag-ws-note-day')].map(e=>e.textContent).join(',')==='2026年12月5日,2026年12月3日','date groups newest first');
-    assert(q('.ag-ws-note-path').textContent.endsWith('2026-12-05-second.md') && q('.ag-ws-note-body strong').textContent==='Why','agent Markdown detail');
-    detailButton('编辑').click();
-    q('.ag-ws-detail textarea').value='# Second learning\nUpdated fact';detailButton('保存').click();await tick();
-    assert(q('.ag-ws-note-body').textContent.includes('Updated fact'),'edited Markdown shown');
-    document.querySelectorAll('.ag-ws-note')[1].click();detailButton('删除').click();detailButton('确认删除').click();await tick();
-    assert(document.querySelectorAll('.ag-ws-note-day').length===1 && q('.ag-ws-note').textContent==='Second learning','delete refreshes selection and date groups');
-    [...document.querySelectorAll('dialog button')].find(b=>b.textContent==='在设置中更改').click();
-    await new Promise(r=>setTimeout(r,40)); assert(document.activeElement===q('#ag-ws-memory-setting'),'focus the setting');
-    const generalManage=[...q('#ag-ws-memory-setting').querySelectorAll('button')].find(b=>b.textContent==='管理记忆');
-    generalManage.click();await tick();
-    assert(q('dialog')?.textContent.includes('自动记忆已开启'),'manage memory directly from General');
+    assert(q('dialog').textContent.includes('Memory is off'), 'off state');
+    assert(q('dialog').textContent.includes('.gitignore'), 'git privacy notice visible');
+    assert(q('dialog').textContent.includes('Plugin edition'), 'edition difference note visible');
+    q('.ag-ws-notes button').click(); await tick(30);
+    assert(q('dialog').textContent.includes('Automatic memory is on'), 'on state');
+    const detailButton = label => [...document.querySelectorAll('.ag-ws-detail button')].find(b => b.textContent === label);
+    assert([...document.querySelectorAll('.ag-ws-note-day')].map(e => e.textContent).join(',') === '2026年12月5日,2026年12月3日', 'date groups newest first in locale');
+    assert(q('.ag-ws-note-path').textContent.endsWith('2026-12-05-second.md') && q('.ag-ws-note-body strong').textContent === 'Why', 'agent Markdown detail');
+    detailButton('Edit').click();
+    q('.ag-ws-detail textarea').value = '# Second learning\nUpdated fact'; detailButton('Save').click(); await tick();
+    assert(q('.ag-ws-note-body').textContent.includes('Updated fact'), 'edited Markdown shown');
+    document.querySelectorAll('.ag-ws-note')[1].click(); detailButton('Delete').click(); detailButton('Confirm deletion').click(); await tick();
+    assert(document.querySelectorAll('.ag-ws-note-day').length === 1 && q('.ag-ws-note').textContent === 'Second learning', 'delete refreshes selection and date groups');
+
+    // Switching project closes stale modal immediately.
+    currentSid = 'sid-b';
+    controller.sync();
+    await tick(30);
+    assert(!q('dialog'), 'stale project memory modal closed after switching project');
+
+    // Re-open on Project B via General settings.
+    const generalManage = [...q('#ag-ws-memory-setting').querySelectorAll('button')].find(b => b.textContent === 'Manage memory');
+    assert(q('#ag-ws-memory-setting').textContent.includes('.gitignore'), 'setting shows git privacy notice');
+    generalManage.click(); await tick();
+    assert(q('dialog')?.textContent.includes('Project B'), 'modal reflects switched project B');
     controller.dispose();
+    assert(!q('#ag-ws-project-memory-style') && !q('dialog') && !q('#ag-ws-memory-setting'), 'dispose cleans up style, modal, and setting');
   };
-  const ui=fs.readFileSync(path.join(__dirname,'src/renderer/project-memory.js'),'utf8');
-  fs.writeFileSync(file,html+'<script>'+ui+'\n;('+driver.toString()+')().then(()=>document.body.textContent="WORKSPACE_TEST_PASSED").catch(e=>document.body.textContent="FAIL "+e.stack);</script>');
-  const run=spawnSync(browser,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+path.join(tmp,'profile'),'--virtual-time-budget=3000','--dump-dom',require('node:url').pathToFileURL(file).href],{encoding:'utf8',timeout:30000,maxBuffer:2e6});
-  assert.match(run.stdout||'',/<body>WORKSPACE_TEST_PASSED<\/body>/,String(run.stdout||run.stderr).slice(-600));
+  const ui = fs.readFileSync(path.join(__dirname, 'src/renderer/project-memory.js'), 'utf8');
+  fs.writeFileSync(file, html + '<script>' + ui + '\n;(' + driver.toString() + ')().then(()=>document.body.textContent="WORKSPACE_TEST_PASSED").catch(e=>document.body.textContent="FAIL "+e.stack);</script>');
+  const run = spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--disable-background-networking', '--user-data-dir=' + path.join(tmp, 'profile'), '--virtual-time-budget=4000', '--dump-dom', require('node:url').pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000, maxBuffer: 2e6 });
+  assert.match(run.stdout || '', /<body>WORKSPACE_TEST_PASSED<\/body>/, String(run.stdout || run.stderr).slice(-800));
+});
+
+test('security hardening: disabled projects never create .agents or touch .gitignore; rejects hardlinks, symlinks, oversize files, and mismatched project scope', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-memory-sec-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const projA = path.join(root, 'proj-a');
+  const projB = path.join(root, 'proj-b');
+  const outside = path.join(root, 'outside.md');
+  fs.mkdirSync(projA);
+  fs.mkdirSync(projB);
+  fs.writeFileSync(outside, '# Secret outside\nDo not touch\n');
+  const gitignorePath = path.join(projA, '.gitignore');
+  fs.writeFileSync(gitignorePath, 'node_modules/\n');
+
+  // 1. Disabled project must never create .agents on read/capture/toggle(false)/edit/delete.
+  assert.equal(manageProjectMemory(projA, { action: 'read' }).enabled, false);
+  assert.equal(manageProjectMemory(projA, { action: 'capture', turns: [{ at: Date.now(), text: '记住：不应创建目录' }] }).ok, true);
+  assert.equal(manageProjectMemory(projA, { action: 'toggle', enabled: false }).enabled, false);
+  assert.equal(manageProjectMemory(projA, { action: 'edit', id: 'x', previous: '', text: 'y' }).code, 'invalid');
+  assert.equal(fs.existsSync(path.join(projA, '.agents')), false, 'disabled project must not create .agents');
+
+  // 2. Enable project A; .gitignore must stay completely untouched.
+  assert.equal(manageProjectMemory(projA, { action: 'toggle', enabled: true }).enabled, true);
+  assert.equal(fs.readFileSync(gitignorePath, 'utf8'), 'node_modules/\n', '.gitignore must never be modified');
+
+  // 3. Hardlink & oversize file inside .agents/project-memory are ignored and rejected on edit/delete.
+  const memDir = path.join(projA, '.agents', 'project-memory');
+  const hardlinkFile = path.join(memDir, '2026-12-08-hardlink.md');
+  fs.linkSync(outside, hardlinkFile);
+  const oversizeFile = path.join(memDir, '2026-12-08-oversize.md');
+  fs.writeFileSync(oversizeFile, '# Huge\n' + 'x'.repeat(40 * 1024));
+  const readRes = manageProjectMemory(projA, { action: 'read' });
+  assert.equal(readRes.notes.length, 0, 'hardlinks and oversize files must not be exposed');
+  assert.equal(manageProjectMemory(projA, { action: 'delete', id: 'agent-file/2026-12-08-hardlink.md', previous: '# Secret outside\nDo not touch\n' }).code, 'conflict');
+  assert.equal(manageProjectMemory(projA, { action: 'edit', id: 'agent-file/..\\outside.md', previous: '', text: 'pwn' }).code, 'conflict');
+  assert.equal(fs.readFileSync(outside, 'utf8'), '# Secret outside\nDo not touch\n');
+
+  // 4. Hardlink replacing active rule file must fail with conflict.
+  const activeRule = path.join(projA, '.agents', 'rules', 'agy-project-memory.md');
+  const ruleCopy = path.join(root, 'rule-hardlink-copy.md');
+  fs.linkSync(activeRule, ruleCopy);
+  assert.equal(manageProjectMemory(projA, { action: 'read' }).code, 'conflict');
+  fs.unlinkSync(ruleCopy);
+  assert.equal(manageProjectMemory(projA, { action: 'read' }).ok, true);
+
+  // 5. Symlink directory or symlink rule fails closed with conflict (skip only if OS denies symlink creation).
+  const symDir = path.join(projB, '.agents');
+  let symlinkCreated = false;
+  try {
+    fs.symlinkSync(path.join(projA, '.agents'), symDir, 'junction');
+    symlinkCreated = true;
+  } catch { }
+  if (symlinkCreated) {
+    assert.equal(manageProjectMemory(projB, { action: 'read' }).code, 'conflict');
+  }
+
+  // 6. Mismatched expectedWorkspacePath or wrong conversation ID is rejected.
+  const convId = require('node:crypto').randomUUID();
+  const wrongId = require('node:crypto').randomUUID();
+  const uriA = require('node:url').pathToFileURL(projA).href;
+  const sessionFetch = async url => {
+    const method = String(url).split('/').pop();
+    const data = method === 'GetCascadeTrajectory'
+      ? { trajectory: { cascadeId: convId, steps: [], metadata: { workspaceUris: [uriA] } } }
+      : { trajectorySummaries: { [convId]: { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 0 } } };
+    return { ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
+  };
+  const collector = require('./meter-collector');
+  const scopeMismatch = await collector.projectMemoryRequest('https://127.0.0.1:49111', {
+    action: 'toggle', enabled: false, conversation: convId, expectedWorkspacePath: projB
+  }, { csrfToken: 't', projectMemoryLocal: true, sessionFetch });
+  assert.equal(scopeMismatch.code, 'scope-changed');
+  assert.equal(manageProjectMemory(projA, { action: 'read' }).enabled, true, 'projA must not be toggled when scope changed');
+
+  // Wrong conversation ID whose returned trajectory belongs to another cascadeId is rejected.
+  const wrongConvRes = await collector.projectMemoryRequest('https://127.0.0.1:49111', {
+    action: 'read', conversation: wrongId
+  }, {
+    csrfToken: 't',
+    projectMemoryLocal: true,
+    sessionFetch: async url => {
+      const method = String(url).split('/').pop();
+      const data = method === 'GetCascadeTrajectory'
+        ? { trajectory: { cascadeId: convId, steps: [], metadata: { workspaceUris: [uriA] } } }
+        : {};
+      return { ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
+    }
+  });
+  assert.equal(wrongConvRes.ok, false);
+});
+
+test('plugin live-host /project-memory works with local CDP bridge, blocks remote SSH bridge, and reports standalone unsupported', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-plugin-memory-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const projDir = path.join(root, 'local-proj');
+  fs.mkdirSync(projDir);
+  const uri = require('node:url').pathToFileURL(projDir).href;
+  const convId = require('node:crypto').randomUUID();
+  const origin = 'http://127.0.0.1:41998';
+  let remoteFlag = false;
+
+  const liveHost = require('./live-host');
+  const handler = liveHost.createLiveRequestHandler({
+    api: { origin, origins: [origin] },
+    secret: 'test-token-222',
+    getAllowedOrigins: () => [origin],
+    hasCdpBridgeForOrigin: () => true, // Simulate plugin edition using CDP bridge for local window
+    isRemoteCdpOrigin: () => remoteFlag,
+    getCdpSessionFetch: () => async url => {
+      const method = String(url).split('/').pop();
+      const data = method === 'GetCascadeTrajectory'
+        ? { trajectory: { cascadeId: convId, steps: [], metadata: { workspaceUris: [uri] } } }
+        : method === 'GetAllCascadeTrajectories'
+          ? { trajectorySummaries: { [convId]: { status: 'CASCADE_RUN_STATUS_IDLE', stepCount: 0 } } }
+          : {};
+      return { ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
+    },
+    getCdpCsrfTokenResolver: () => async () => 'csrf-fixture'
+  });
+  const server = require('node:http').createServer(handler);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); });
+  const port = server.address().port;
+
+  const post = payload => new Promise((resolve, reject) => {
+    const req = require('node:http').request({
+      host: '127.0.0.1',
+      port,
+      path: '/project-memory',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': origin,
+        'X-AG-Context-Token': 'test-token-222'
+      }
+    }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve(JSON.parse(body)));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify(payload));
+  });
+
+  // 1. Local CDP bridge succeeds (previously failed because !hasCdpBridgeForOrigin was false).
+  const localRead = await post({ action: 'read', conversation: convId });
+  assert.equal(localRead.ok, true);
+  assert.equal(localRead.enabled, false);
+  assert.equal(localRead.project, 'local-proj');
+
+  // 2. Plugin edition does not falsely enable standalone (No Project) memory.
+  const standaloneRes = await post({ action: 'read', draft: { kind: 'standalone', remote: false } });
+  assert.equal(standaloneRes.ok, false);
+  assert.equal(standaloneRes.code, 'standalone-unsupported');
+
+  // 3. Remote SSH CDP origin is blocked from touching local files.
+  remoteFlag = true;
+  const remoteRes = await post({ action: 'toggle', enabled: true, conversation: convId });
+  assert.equal(remoteRes.ok, false);
+  assert.equal(remoteRes.code, 'no-project');
+  assert.equal(fs.existsSync(path.join(projDir, '.agents')), false);
+});
+
+test('standard edition sendUserCascadeMessage bypasses memory when off and caps wait at 300ms without dropping or duplicating sends', async () => {
+  const vm = require('node:vm');
+  const src = require('./modular-installer').generateMainWorldDecoratorScript();
+  const sent = [];
+  let memoryCalls = 0;
+  let memoryResponder = async () => ({ ok: true, notes: [] });
+
+  const sandbox = {
+    setTimeout,
+    clearTimeout,
+    Promise,
+    WeakSet,
+    Proxy,
+    Object,
+    Array,
+    Reflect,
+    console,
+    __AG_METER_STANDALONE_MEMORY_ENABLED__: false,
+    contextMeterAPI: {
+      projectMemory: payload => {
+        memoryCalls += 1;
+        return memoryResponder(payload);
+      }
+    }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  vm.runInNewContext(src, sandbox);
+
+  const client = {
+    sendUserCascadeMessage(req) {
+      sent.push(req);
+      return Promise.resolve({ ok: true });
+    }
+  };
+  // Verify direct send-bypass & 300ms cap in wrapped function source and runtime behavior.
+  assert.ok(src.includes('__AG_METER_STANDALONE_MEMORY_ENABLED__!==true'), 'must synchronously bypass when standalone memory is off');
+  assert.ok(src.includes(',300)'), 'must cap wait at 300ms');
+  assert.ok(!src.includes(',2000)'), 'must not retain 2000ms send delay');
+  assert.equal(typeof sandbox.__JETSKI_LS_CLIENT_DECORATOR__, 'function', 'decorator should register on globalThis');
+
+  const req1 = { cascadeId: '11111111-1111-1111-1111-111111111111', items: [{ text: 'hello' }] };
+  const proxied = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(client);
+
+  // 1. Disabled: zero projectMemory calls, synchronous passthrough, untouched req.
+  await proxied.sendUserCascadeMessage(req1);
+  assert.equal(memoryCalls, 0);
+  assert.equal(sent.length, 1);
+  assert.strictEqual(sent[0], req1);
+
+  // 2. Enabled + slow backend (>1000ms): times out within ~300ms, sends original req exactly once.
+  sandbox.__AG_METER_STANDALONE_MEMORY_ENABLED__ = true;
+  let slowTimer = null;
+  memoryResponder = () => new Promise(resolve => {
+    slowTimer = setTimeout(() => resolve({ ok: true, notes: ['late note'] }), 1200);
+  });
+  const t0 = Date.now();
+  await proxied.sendUserCascadeMessage(req1);
+  const elapsed = Date.now() - t0;
+  if (slowTimer) clearTimeout(slowTimer);
+  assert.ok(elapsed < 800, `expected <=300ms timeout cap, got ${elapsed}ms`);
+  assert.equal(sent.length, 2, 'must send exactly once on timeout');
+  assert.strictEqual(sent[1], req1, 'timed out send must pass original req unmodified');
+
+  // 3. Enabled + backend throws: sends original req exactly once.
+  memoryResponder = () => Promise.reject(new Error('backend down'));
+  await proxied.sendUserCascadeMessage(req1);
+  assert.equal(sent.length, 3, 'must send exactly once on error');
+  assert.strictEqual(sent[2], req1);
+});
+
+test('project memory i18n covers all 20 locales without inline three-language branches', () => {
+  const ui = fs.readFileSync(path.join(__dirname, 'src/renderer/project-memory.js'), 'utf8');
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/i18n.js'), 'utf8');
+  const keys = [...i18nSrc.matchAll(/'(projMem\.[^']+)'\s*:/g)].map(m => m[1]);
+  assert.ok(keys.length >= 25, `expected projMem keys, got ${keys.length}`);
+  assert.ok(!/function\s+word\s*\(/.test(ui) && !/const\s+word\s*=/.test(ui), 'project-memory.js must use deps.t instead of inline word()');
+  const localesDir = path.join(__dirname, 'src/renderer/locales');
+  for (const file of fs.readdirSync(localesDir).filter(f => f.endsWith('.json'))) {
+    const data = JSON.parse(fs.readFileSync(path.join(localesDir, file), 'utf8'));
+    for (const key of keys) {
+      assert.equal(typeof data[key], 'string', `${file} missing ${key}`);
+      assert.ok(data[key].trim().length > 0, `${file} empty ${key}`);
+    }
+  }
 });

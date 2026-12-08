@@ -1964,6 +1964,9 @@ async function collect(origin, id, options = {}) {
           || [...workspaceUris, ...workspaceEntries.flatMap(ws => [ws?.workspaceFolderAbsoluteUri, ws?.gitRootAbsoluteUri])]
             .some(uri => typeof uri === 'string' && /^(?:ssh:\/\/|vscode-remote:\/\/ssh-remote\+)/i.test(uri));
         session.locationKind = session.isRemote ? 'remote' : 'local';
+        session.trajectoryCascadeId = typeof trajectory?.cascadeId === 'string' && trajectory.cascadeId.trim()
+          ? trajectory.cascadeId.trim()
+          : null;
         const firstUserStep = steps.find(s => s?.userInput);
         const firstUserTitleRaw = firstUserStep?.userInput
           ? (firstUserStep.userInput.userResponse || (firstUserStep.userInput.items || []).map(it => it?.text || '').join(' '))
@@ -1984,7 +1987,11 @@ async function collect(origin, id, options = {}) {
           session.memoryScope = projectMemoryScope(trajectory,{projectId:sumRow?.projectId,workspaceUris:uris,cloud:full.cloud});
         } catch { }
         if (session.memoryScope === undefined) session.memoryScope = projectMemoryScope(trajectory,{cloud:full.cloud});
-        if (!options.sessionFetch || options.projectMemoryLocal === true) captureProjectPreferences(session.memoryScope, session.isRemote, steps);
+        const trajectoryMatchesRequestedId = !session.trajectoryCascadeId
+          || session.trajectoryCascadeId.toLowerCase() === String(id || '').toLowerCase();
+        if (trajectoryMatchesRequestedId && (!options.sessionFetch || options.projectMemoryLocal === true)) {
+          captureProjectPreferences(session.memoryScope, session.isRemote, steps);
+        }
         const explicitHostTitle = String(
           full.title
           || trajectory.title
@@ -16802,35 +16809,70 @@ function captureProjectPreferences(scope, remote, steps) {
 }
 
 async function projectMemoryRequest(origin, payload, options) {
-  const memoryAction = ['read','toggle','edit','delete','consolidate'].includes(payload?.action);
+  if (payload?.action === 'standalone-status') {
+    if (options?.pluginMode === true) return { ok: true, enabled: false, supported: false };
+    const activeRule = path.join(standaloneMemoryPath(), '.agents', 'rules', 'agy-project-memory.md');
+    let enabled = false;
+    try {
+      const st = fs.lstatSync(activeRule, { throwIfNoEntry: false });
+      enabled = Boolean(st && st.isFile() && !st.isSymbolicLink() && st.nlink === 1);
+    } catch { enabled = false; }
+    return { ok: true, enabled, supported: true };
+  }
+  const verifyExpectedWorkspace = (scope) => {
+    if (!scope || !payload?.expectedWorkspacePath) return true;
+    const expected = String(payload.expectedWorkspacePath || '');
+    const actual = scope.kind === 'standalone' ? standaloneMemoryPath() : scope.path;
+    if (!actual) return false;
+    try {
+      return fs.realpathSync(actual) === fs.realpathSync(expected);
+    } catch {
+      return path.resolve(actual) === path.resolve(expected);
+    }
+  };
+  const runScoped = (scope, req) => {
+    if (!scope) return { ok: false, code: 'no-project' };
+    if (options?.pluginMode === true && scope.kind === 'standalone') {
+      return { ok: false, code: 'standalone-unsupported', scopeKind: 'standalone' };
+    }
+    if (!verifyExpectedWorkspace(scope)) {
+      return { ok: false, code: 'scope-changed' };
+    }
+    return useMemoryScope(scope, req);
+  };
+  const memoryAction = ['read', 'toggle', 'edit', 'delete', 'consolidate'].includes(payload?.action);
   if (memoryAction && !payload.conversation && payload.draft) {
-    try { return useMemoryScope(await resolveDraftMemory(origin,payload.draft,options),payload); }
-    catch { return {ok:false,code:'no-project'}; }
+    try { return runScoped(await resolveDraftMemory(origin, payload.draft, options), payload); }
+    catch { return { ok: false, code: 'no-project' }; }
   }
   if (payload?.action === 'standalone-prompt') {
+    if (options?.pluginMode === true) return { ok: true };
     // All ordinary sends take the cheap path while standalone memory is disabled.
-    if (!fs.existsSync(path.join(standaloneMemoryPath(),'.agents','rules','agy-project-memory.md'))) return {ok:true};
-    if (!normalizeLoopbackOrigin(origin) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.conversation || '')) return {ok:true};
+    if (!fs.existsSync(path.join(standaloneMemoryPath(), '.agents', 'rules', 'agy-project-memory.md'))) return { ok: true };
+    if (!normalizeLoopbackOrigin(origin) || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.conversation || '')) return { ok: true };
     try {
-      const token = await resolveCollectCsrfToken(origin,null,options);
-      const head = await request(origin,'GetCascadeTrajectory',{cascadeId:payload.conversation,trajectoryVerbosity:0},token,null,options);
-      const trajectory=head?.trajectory;
-      if (!trajectory || (trajectory.cascadeId && trajectory.cascadeId !== payload.conversation) || head.isRemote || head.cloud) return {ok:true};
-      if (projectMemoryScope(trajectory)?.kind !== 'standalone') return {ok:true};
-      const memory = useMemoryScope({kind:'standalone'},{action:'read'});
-      if (!memory.enabled) return {ok:true, notes:[]};
+      const token = await resolveCollectCsrfToken(origin, null, options);
+      const head = await request(origin, 'GetCascadeTrajectory', { cascadeId: payload.conversation, trajectoryVerbosity: 0 }, token, null, options);
+      const trajectory = head?.trajectory;
+      if (!trajectory || (trajectory.cascadeId && trajectory.cascadeId !== payload.conversation) || head.isRemote || head.cloud) return { ok: true };
+      if (projectMemoryScope(trajectory)?.kind !== 'standalone') return { ok: true };
+      const memory = useMemoryScope({ kind: 'standalone' }, { action: 'read' });
+      if (!memory.enabled) return { ok: true, notes: [] };
       const directory = path.join(standaloneMemoryPath(), '.agents', 'project-memory');
       const marker = path.join(standaloneMemoryPath(), '.agents', 'rules', 'agy-project-memory.md');
       const guide = require('./meter-storage').AGENT_MEMORY_GUIDE + '\nActive rule: ' + marker + '\nProject memory directory: ' + directory;
-      return {ok:true, guide, notes:memory.notes.filter(n => n.source !== 'agent').map(n => n.text)};
-    } catch { return {ok:true}; }
+      return { ok: true, guide, notes: memory.notes.filter(n => n.source !== 'agent').map(n => n.text) };
+    } catch { return { ok: true }; }
   }
   if (!memoryAction ||
       !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(payload.conversation || '')) return { ok: false, code: 'no-project' };
-  const consolidate=payload.action==='consolidate';
-  const scan = await collect(origin, payload.conversation, consolidate ? {...options, force:true, fullRescan:true} : options);
-  if (scan?.session?.isRemote !== false || scan.conversation !== payload.conversation) return {ok:false,code:'no-project'};
-  return useMemoryScope(scan.session.memoryScope, consolidate ? {action:'read'} : payload);
+  const consolidate = payload.action === 'consolidate';
+  const scan = await collect(origin, payload.conversation, consolidate ? { ...options, force: true, fullRescan: true } : options);
+  if (scan?.session?.isRemote !== false || scan.conversation !== payload.conversation) return { ok: false, code: 'no-project' };
+  if (scan.session.trajectoryCascadeId && scan.session.trajectoryCascadeId.toLowerCase() !== payload.conversation.toLowerCase()) {
+    return { ok: false, code: 'no-project' };
+  }
+  return runScoped(scan.session.memoryScope, consolidate ? { action: 'read' } : payload);
 }
 
 module.exports = {
