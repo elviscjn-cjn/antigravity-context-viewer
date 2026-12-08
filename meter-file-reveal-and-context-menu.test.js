@@ -402,12 +402,22 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
 
   const exportedCalls = [];
   const statusCalls = [];
+  const clearCalls = [];
+  const stagedPayloads = [];
+  let actionListener = null;
+
   const hub = AGContextMenuHub.createContextMenuHub({
     document: doc,
     window: win,
     sidebarContextMenuMode: 'enhanced',
+    onStageNativeContextMenu: (p) => stagedPayloads.push(p),
+    onSubscribeNativeContextMenuAction: (cb) => {
+      actionListener = cb;
+      return () => { actionListener = null; };
+    },
     onExportSession: (info) => exportedCalls.push(info),
-    onSetSessionStatus: (sid, st) => statusCalls.push({ sid, st })
+    onSetSessionStatus: (sid, st) => statusCalls.push({ sid, st }),
+    onClearSessionStatus: (sid) => clearCalls.push(sid)
   });
   hub.start();
 
@@ -416,55 +426,107 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.equal(rEnhanced.prevented, true);
   assert.equal(rEnhanced.stopped, true);
   assert.equal(hub.isMenuOpen(), true);
+  assert.equal(stagedPayloads.length, 0);
   hub.closeMenu();
 
-  // 2) 原始模式：完全放行原生右键，不弹插件菜单也不注入原生菜单
+  // 2) 原始模式：完全放行原生右键，不弹插件菜单也不向主进程暂存任何追加项
   hub.setConfig({ sidebarContextMenuMode: 'native' });
   assert.equal(hub.getSidebarContextMenuMode(), 'native');
   const rNative = doc.fireContextMenu(titleSpan);
   assert.equal(rNative.prevented, false);
   assert.equal(rNative.stopped, false);
   assert.equal(hub.isMenuOpen(), false);
-  const nativeMenuInNativeMode = makeEl('div', { role: 'menu' });
-  doc.body.appendChild(nativeMenuInNativeMode);
-  assert.equal(nativeMenuInNativeMode.querySelector('[data-ag-cm-compat-injected="true"]'), null);
-  nativeMenuInNativeMode.remove();
+  assert.equal(stagedPayloads.length, 0);
 
-  // 3) 兼容模式：放行原生右键并在宿主原生菜单弹出后追加设置状态与导出会话
+  // 3) 兼容模式：放行原生右键，并向主进程暂存「设置状态」与「导出会话」两栏供原生 OS 菜单合并
   hub.setConfig({ sidebarContextMenuMode: 'compat' });
   assert.equal(hub.getSidebarContextMenuMode(), 'compat');
   const rCompat = doc.fireContextMenu(titleSpan);
   assert.equal(rCompat.prevented, false);
   assert.equal(rCompat.stopped, false);
-  const nativeMenu = makeEl('div', { role: 'menu' });
-  const nativeMultiSelectItem = makeEl('button', { role: 'menuitem' });
-  nativeMultiSelectItem.className = 'native-menu-item';
-  nativeMultiSelectItem.textContent = 'Select multiple';
-  nativeMenu.appendChild(nativeMultiSelectItem);
-  doc.body.appendChild(nativeMenu);
+  assert.equal(hub.isMenuOpen(), false);
+  assert.equal(stagedPayloads.length, 1);
+  assert.equal(stagedPayloads[0].sessionId, 'sess-001');
+  assert.equal(stagedPayloads[0].sessionTitle, '测试会话');
+  assert.equal(stagedPayloads[0].items.length, 3);
+  assert.equal(stagedPayloads[0].items[0].type, 'separator');
+  assert.equal(stagedPayloads[0].items[1].id, '__ag_cm_status_menu__');
+  assert.equal(stagedPayloads[0].items[1].type, 'submenu');
+  assert.equal(stagedPayloads[0].items[2].id, '__ag_cm_export__');
 
-  const compatStatusBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-set-status"]');
-  const compatExportBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-export-session"]');
-  assert.ok(compatStatusBtn, '兼容模式应向原生菜单追加设置状态项');
-  assert.ok(compatExportBtn, '兼容模式应向原生菜单追加导出会话项');
-  assert.equal(compatStatusBtn.parentElement, nativeMenu, '设置状态项应直接平级追加在原生菜单内');
-  assert.equal(compatExportBtn.parentElement, nativeMenu, '导出会话项应直接平级追加在原生菜单内');
-  assert.equal(compatStatusBtn.className, 'native-menu-item', '应复用原生菜单项样式类');
-  assert.equal(compatExportBtn.className, 'native-menu-item', '应复用原生菜单项样式类');
-
-  // 点击设置状态打开子菜单并选择状态
-  compatStatusBtn.click();
-  assert.equal(hub.isMenuOpen(), true);
-  const inProgressOpt = hub.getMenuHost().shadowRoot.querySelector('[data-status-option="in_progress"]');
-  assert.ok(inProgressOpt);
-  inProgressOpt.click();
+  // 模拟主进程回传插件菜单点击动作
+  assert.equal(typeof actionListener, 'function');
+  actionListener({ actionId: '__ag_cm_status__:in_progress', sessionId: 'sess-001', sessionTitle: '测试会话' });
   assert.deepEqual(statusCalls, [{ sid: 'sess-001', st: 'in_progress' }]);
-
-  // 点击导出会话
-  compatExportBtn.click();
+  actionListener({ actionId: '__ag_cm_status_clear__', sessionId: 'sess-001', sessionTitle: '测试会话' });
+  assert.deepEqual(clearCalls, ['sess-001']);
+  actionListener({ actionId: '__ag_cm_export__', sessionId: 'sess-001', sessionTitle: '测试会话' });
   assert.deepEqual(exportedCalls, [{ sessionId: 'sess-001', sessionTitle: '测试会话' }]);
 
   hub.dispose();
+});
+
+test('4b. meter-main installNativeContextMenuAugmentHook 在主进程合并原生 OS 菜单并正确分流原生项与插件项', async () => {
+  const { installNativeContextMenuAugmentHook } = require('./meter-main');
+  const handlers = new Map();
+  const listeners = new Map();
+  const fakeIpcMain = {
+    _invokeHandlers: handlers,
+    handle(ch, fn) { handlers.set(ch, fn); },
+    removeHandler(ch) { handlers.delete(ch); },
+    on(ch, fn) { listeners.set(ch, fn); }
+  };
+
+  // 先模拟宿主已注册 window:show-context-menu
+  const receivedMenus = [];
+  let nextSelection = null;
+  fakeIpcMain.handle('window:show-context-menu', async (_ev, items) => {
+    receivedMenus.push(items);
+    return nextSelection;
+  });
+
+  installNativeContextMenuAugmentHook(fakeIpcMain);
+
+  const sentToRenderer = [];
+  const fakeEvent = {
+    sender: {
+      id: 42,
+      send(ch, payload) { sentToRenderer.push({ ch, payload }); }
+    }
+  };
+  const nativeItems = [
+    { id: 'select-multiple', label: 'Select multiple' },
+    { id: 'delete', label: 'Delete' }
+  ];
+  const stagedItems = [
+    { type: 'separator' },
+    { id: '__ag_cm_status_menu__', label: '设置状态', type: 'submenu', submenu: [{ id: '__ag_cm_status__:todo', label: '待办', type: 'radio', checked: false }] },
+    { id: '__ag_cm_export__', label: '导出会话', type: 'normal' }
+  ];
+
+  // 1) 暂存后点击插件项 -> 合并到原生菜单，返回 null 给宿主并通知渲染层
+  listeners.get('context-meter:stage-native-context-menu')(fakeEvent, {
+    sessionId: 'sess-abc',
+    sessionTitle: 'Demo',
+    items: stagedItems
+  });
+  nextSelection = '__ag_cm_export__';
+  const res1 = await handlers.get('window:show-context-menu')(fakeEvent, nativeItems);
+  assert.equal(res1, null);
+  assert.equal(receivedMenus[0].length, 5);
+  assert.equal(receivedMenus[0][0].id, 'select-multiple');
+  assert.equal(receivedMenus[0][3].id, '__ag_cm_status_menu__');
+  assert.equal(receivedMenus[0][4].id, '__ag_cm_export__');
+  assert.deepEqual(sentToRenderer, [{
+    ch: 'context-meter:native-context-menu-action',
+    payload: { actionId: '__ag_cm_export__', sessionId: 'sess-abc', sessionTitle: 'Demo' }
+  }]);
+
+  // 2) 一次性消费：下次无暂存时原样透传原生菜单，不污染其他右键
+  nextSelection = 'select-multiple';
+  const res2 = await handlers.get('window:show-context-menu')(fakeEvent, nativeItems);
+  assert.equal(res2, 'select-multiple');
+  assert.equal(receivedMenus[1].length, 2);
 });
 
 test('5. sidebarContextMenuMode 持久化读写与会话设置页三段切换栏接线完整', () => {

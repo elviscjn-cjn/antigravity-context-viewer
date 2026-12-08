@@ -131889,7 +131889,6 @@ if (typeof module !== 'undefined' && module.exports) {
   };
 
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
-  const NATIVE_MENU_SELECTOR = '[role="menu"], [data-radix-menu-content]';
   const SIDEBAR_CONTEXT_MENU_MODES = Object.freeze(['enhanced', 'compat', 'native']);
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(SIDEBAR_CONTEXT_MENU_MODES);
 
@@ -132142,10 +132141,7 @@ if (typeof module !== 'undefined' && module.exports) {
     let started = false;
     let menuHost = null;
     let closeListenersBound = false;
-    let compatObserver = null;
-    let compatTimer = null;
-    let compatMenuCleanup = null;
-    let activeCompatTrigger = null;
+    let unsubNativeMenuAction = null;
 
     const getLangNow = () => (typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang);
     const getThemeNow = () => (typeof options.getTheme === 'function' ? (options.getTheme() === 'light' ? 'light' : 'dark') : currentTheme);
@@ -132182,7 +132178,6 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!menuHost) return;
       const pathArr = typeof ev.composedPath === 'function' ? ev.composedPath() : [ev.target];
       if (pathArr.includes(menuHost)) return;
-      if (activeCompatTrigger && pathArr.includes(activeCompatTrigger)) return;
       closeMenu();
     }
 
@@ -132302,33 +132297,67 @@ if (typeof module !== 'undefined' && module.exports) {
       menu.style.top = `${pos.top}px`;
     }
 
-    function cancelCompatWatcher() {
-      if (compatTimer != null) {
-        try { clearTimeout(compatTimer); } catch { }
-        compatTimer = null;
-      }
-      if (compatObserver) {
-        try { compatObserver.disconnect(); } catch { }
-        compatObserver = null;
-      }
-      if (compatMenuCleanup) {
-        try { compatMenuCleanup(); } catch { }
-        compatMenuCleanup = null;
-      }
-      activeCompatTrigger = null;
+    function buildNativeCompatMenuItems(sessionId) {
+      const lang = getLangNow();
+      const copy = getMenuCopy(lang);
+      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
+        ? AGStatusPill.STATUS_ORDER
+        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
+      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
+      const statusSubmenu = statusOrder.map((stKey) => ({
+        id: `__ag_cm_status__:${stKey}`,
+        label: (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
+          ? AGStatusPill.getStatusLabel(stKey, lang)
+          : stKey,
+        type: 'radio',
+        checked: currentStatus === stKey
+      }));
+      statusSubmenu.push({ type: 'separator' });
+      statusSubmenu.push({ id: '__ag_cm_status_clear__', label: copy.clearStatus, type: 'normal' });
+      return [
+        { type: 'separator' },
+        {
+          id: '__ag_cm_status_menu__',
+          label: copy.setStatus,
+          type: 'submenu',
+          submenu: statusSubmenu
+        },
+        { id: '__ag_cm_export__', label: copy.exportSession, type: 'normal' }
+      ];
     }
 
-    function dismissNativeMenu(nativeMenu) {
-      try {
-        const KeyEv = win?.KeyboardEvent || (typeof KeyboardEvent !== 'undefined' ? KeyboardEvent : null);
-        if (KeyEv && doc?.dispatchEvent) {
-          doc.dispatchEvent(new KeyEv('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    function handleNativeCompatMenuAction(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      const actionId = String(payload.actionId || '');
+      const sessionId = String(payload.sessionId || '');
+      const sessionTitle = String(payload.sessionTitle || '');
+      if (actionId === '__ag_cm_export__') {
+        if (typeof options.onExportSession === 'function') {
+          options.onExportSession({ sessionId, sessionTitle });
         }
-      } catch { }
-      try {
-        if (nativeMenu?.isConnected && typeof nativeMenu.blur === 'function') {
-          nativeMenu.blur();
+      } else if (actionId === '__ag_cm_status_clear__') {
+        if (typeof options.onClearSessionStatus === 'function') {
+          options.onClearSessionStatus(sessionId);
         }
+      } else if (actionId.startsWith('__ag_cm_status__:')) {
+        const stKey = actionId.slice('__ag_cm_status__:'.length);
+        if (stKey && typeof options.onSetSessionStatus === 'function') {
+          options.onSetSessionStatus(sessionId, stKey);
+        }
+      }
+    }
+
+    function stageCompatNativeMenu(rowHit) {
+      const stageFn = typeof options.onStageNativeContextMenu === 'function'
+        ? options.onStageNativeContextMenu
+        : win?.contextMeterAPI?.stageNativeContextMenu;
+      if (typeof stageFn !== 'function') return;
+      try {
+        stageFn({
+          sessionId: rowHit.sessionId,
+          sessionTitle: rowHit.sessionTitle,
+          items: buildNativeCompatMenuItems(rowHit.sessionId)
+        });
       } catch { }
     }
 
@@ -132500,227 +132529,6 @@ if (typeof module !== 'undefined' && module.exports) {
       menu.style.top = `${pos.top}px`;
     }
 
-    function injectCompatItemsIntoNativeMenu(nativeMenu, { sessionId, sessionTitle }) {
-      if (!nativeMenu || !doc) return false;
-      if (nativeMenu.querySelector?.('[data-ag-cm-compat-injected="true"]')) return true;
-
-      const lang = getLangNow();
-      const copy = getMenuCopy(lang);
-      const theme = getThemeNow();
-
-      const sampleItem = nativeMenu.querySelector?.('[role="menuitem"]');
-      const sampleSep = nativeMenu.querySelector?.('[role="separator"]');
-      const nativeItemClass = typeof sampleItem?.className === 'string' ? sampleItem.className.trim() : '';
-      const nativeSepClass = typeof sampleSep?.className === 'string' ? sampleSep.className.trim() : '';
-
-      const applyFallbackItemStyle = (el) => {
-        if (nativeItemClass) {
-          el.className = nativeItemClass;
-          return;
-        }
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.gap = '8px';
-        el.style.width = '100%';
-        el.style.padding = '6px 8px';
-        el.style.border = '0';
-        el.style.borderRadius = '6px';
-        el.style.background = 'transparent';
-        el.style.color = 'inherit';
-        el.style.cursor = 'pointer';
-        el.style.font = 'inherit';
-        el.style.textAlign = 'left';
-      };
-
-      const sep = doc.createElement('div');
-      sep.setAttribute('role', 'separator');
-      sep.setAttribute('data-ag-cm-compat-injected', 'true');
-      if (nativeSepClass) {
-        sep.className = nativeSepClass;
-      } else {
-        sep.style.height = '1px';
-        sep.style.margin = '4px 6px';
-        sep.style.background = 'rgba(128, 128, 140, 0.24)';
-      }
-
-      const openCompatSubmenu = (triggerEl) => {
-        if (menuHost && activeCompatTrigger === triggerEl) return;
-        const sr = createHostShadow();
-        activeCompatTrigger = triggerEl;
-        const mRect = nativeMenu.getBoundingClientRect
-          ? nativeMenu.getBoundingClientRect()
-          : { left: 200, right: 400, top: 120 };
-        const tRect = triggerEl.getBoundingClientRect ? triggerEl.getBoundingClientRect() : mRect;
-        const anchorRect = { left: mRect.left, right: mRect.right, top: tRect.top || mRect.top };
-        const submenu = buildStatusSubmenu({
-          sessionId,
-          lang,
-          theme,
-          copy,
-          anchorRect,
-          onAfterAction: () => {
-            activeCompatTrigger = null;
-            dismissNativeMenu(nativeMenu);
-          }
-        });
-        sr.appendChild(submenu);
-      };
-
-      const statusTrigger = doc.createElement('button');
-      statusTrigger.type = 'button';
-      applyFallbackItemStyle(statusTrigger);
-      statusTrigger.setAttribute('role', 'menuitem');
-      statusTrigger.setAttribute('aria-haspopup', 'menu');
-      statusTrigger.setAttribute('data-ag-cm-compat-injected', 'true');
-      statusTrigger.setAttribute('data-testid', 'ag-cm-compat-set-status');
-      statusTrigger.innerHTML = `<span class="ag-cm-compat-item-icon" style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;opacity:0.85;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-compat-item-label" style="flex:1;white-space:nowrap;"></span><span style="opacity:0.6;font-size:11px;margin-left:8px;">›</span>`;
-      statusTrigger.querySelector('.ag-cm-compat-item-label').textContent = copy.setStatus;
-      statusTrigger.addEventListener('mouseenter', () => openCompatSubmenu(statusTrigger));
-      statusTrigger.addEventListener('click', (ev) => {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        if (menuHost && activeCompatTrigger === statusTrigger) {
-          closeMenu();
-          activeCompatTrigger = null;
-        } else {
-          openCompatSubmenu(statusTrigger);
-        }
-      });
-
-      const exportBtn = doc.createElement('button');
-      exportBtn.type = 'button';
-      applyFallbackItemStyle(exportBtn);
-      exportBtn.setAttribute('role', 'menuitem');
-      exportBtn.setAttribute('data-ag-cm-compat-injected', 'true');
-      exportBtn.setAttribute('data-testid', 'ag-cm-compat-export-session');
-      exportBtn.innerHTML = `<span class="ag-cm-compat-item-icon" style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;opacity:0.85;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="ag-cm-compat-item-label" style="flex:1;white-space:nowrap;"></span>`;
-      exportBtn.querySelector('.ag-cm-compat-item-label').textContent = copy.exportSession;
-      exportBtn.addEventListener('mouseenter', () => {
-        if (menuHost) {
-          closeMenu();
-          activeCompatTrigger = null;
-        }
-      });
-      exportBtn.addEventListener('click', (ev) => {
-        ev.preventDefault?.();
-        ev.stopPropagation?.();
-        closeMenu();
-        activeCompatTrigger = null;
-        dismissNativeMenu(nativeMenu);
-        if (typeof options.onExportSession === 'function') {
-          options.onExportSession({ sessionId, sessionTitle });
-        }
-      });
-
-      nativeMenu.appendChild(sep);
-      nativeMenu.appendChild(statusTrigger);
-      nativeMenu.appendChild(exportBtn);
-
-      // 宿主原生菜单关闭或移入其他原生项时自动收起状态子菜单
-      const onNativeHover = (ev) => {
-        const t = ev?.target;
-        if (!t || (!statusTrigger.contains?.(t) && !exportBtn.contains?.(t))) {
-          if (menuHost) {
-            closeMenu();
-            activeCompatTrigger = null;
-          }
-        }
-      };
-      nativeMenu.addEventListener?.('mouseover', onNativeHover);
-      const RemovalObserverCtor = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
-      let removalObs = null;
-      if (RemovalObserverCtor && (doc.body || doc.documentElement)) {
-        removalObs = new RemovalObserverCtor(() => {
-          if (!nativeMenu.isConnected) {
-            closeMenu();
-            if (compatMenuCleanup) {
-              const fn = compatMenuCleanup;
-              compatMenuCleanup = null;
-              fn();
-            }
-          }
-        });
-        try { removalObs.observe(doc.body || doc.documentElement, { childList: true, subtree: true }); } catch { }
-      }
-      compatMenuCleanup = () => {
-        try { nativeMenu.removeEventListener?.('mouseover', onNativeHover); } catch { }
-        try { removalObs?.disconnect?.(); } catch { }
-        activeCompatTrigger = null;
-      };
-      return true;
-    }
-
-    function scheduleCompatNativeMenuAugment(rowHit) {
-      cancelCompatWatcher();
-      closeMenu();
-      if (!doc) return;
-
-      const preExisting = typeof WeakSet === 'function' ? new WeakSet() : null;
-      if (preExisting && typeof doc.querySelectorAll === 'function') {
-        try {
-          for (const existing of doc.querySelectorAll(NATIVE_MENU_SELECTOR)) {
-            if (!existing.closest?.('[data-ag-ws-owned="true"]')) {
-              preExisting.add(existing);
-            }
-          }
-        } catch { }
-      }
-
-      const findCandidateMenu = () => {
-        if (typeof doc.querySelectorAll !== 'function') return null;
-        let nodes = [];
-        try { nodes = Array.from(doc.querySelectorAll(NATIVE_MENU_SELECTOR)); } catch { return null; }
-        for (let i = nodes.length - 1; i >= 0; i--) {
-          const el = nodes[i];
-          if (!el || el.closest?.('[data-ag-ws-owned="true"]')) continue;
-          if (preExisting && preExisting.has(el)) continue;
-          if (el.querySelector?.('[data-ag-cm-compat-injected="true"]')) continue;
-          if (typeof el.getBoundingClientRect === 'function') {
-            const r = el.getBoundingClientRect();
-            if (r && r.width === 0 && r.height === 0) continue;
-          }
-          return el;
-        }
-        return null;
-      };
-
-      const tryInject = () => {
-        const candidate = findCandidateMenu();
-        if (!candidate) return false;
-        if (compatTimer != null) {
-          try { clearTimeout(compatTimer); } catch { }
-          compatTimer = null;
-        }
-        if (compatObserver) {
-          try { compatObserver.disconnect(); } catch { }
-          compatObserver = null;
-        }
-        return injectCompatItemsIntoNativeMenu(candidate, rowHit);
-      };
-
-      if (tryInject()) return;
-
-      const ObserverCtor = win?.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
-      const observeRoot = doc.body || doc.documentElement;
-      if (ObserverCtor && observeRoot) {
-        compatObserver = new ObserverCtor(() => {
-          tryInject();
-        });
-        try {
-          compatObserver.observe(observeRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'hidden', 'style'] });
-        } catch { }
-      }
-
-      compatTimer = setTimeout(() => {
-        tryInject();
-        if (compatObserver) {
-          try { compatObserver.disconnect(); } catch { }
-          compatObserver = null;
-        }
-        compatTimer = null;
-      }, 600);
-    }
-
     function handleContextMenu(ev) {
       if (!started || !ev) return;
 
@@ -132732,7 +132540,8 @@ if (typeof module !== 'undefined' && module.exports) {
         }
         const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
         if (sidebarContextMenuMode === 'compat' && !isFilterResultRow) {
-          scheduleCompatNativeMenuAugment(rowHit);
+          closeMenu();
+          stageCompatNativeMenu(rowHit);
           return;
         }
         ev.preventDefault?.();
@@ -132768,6 +132577,12 @@ if (typeof module !== 'undefined' && module.exports) {
       if (started || !doc) return;
       started = true;
       try { doc.addEventListener('contextmenu', handleContextMenu, true); } catch { }
+      const subFn = typeof options.onSubscribeNativeContextMenuAction === 'function'
+        ? options.onSubscribeNativeContextMenuAction
+        : win?.contextMeterAPI?.onNativeContextMenuAction;
+      if (typeof subFn === 'function') {
+        try { unsubNativeMenuAction = subFn(handleNativeCompatMenuAction); } catch { }
+      }
     }
 
     function setConfig(patch = {}) {
@@ -132776,10 +132591,8 @@ if (typeof module !== 'undefined' && module.exports) {
       }
       if (typeof patch.sidebarContextMenuMode === 'string') {
         sidebarContextMenuMode = normalizeSidebarContextMenuMode(patch.sidebarContextMenuMode);
-        if (sidebarContextMenuMode !== 'compat') cancelCompatWatcher();
       } else if (typeof patch.sidebarContextMenuEnabled === 'boolean') {
         sidebarContextMenuMode = patch.sidebarContextMenuEnabled ? 'enhanced' : 'native';
-        cancelCompatWatcher();
       }
     }
 
@@ -132797,8 +132610,11 @@ if (typeof module !== 'undefined' && module.exports) {
       if (doc && started) {
         try { doc.removeEventListener('contextmenu', handleContextMenu, true); } catch { }
       }
+      if (typeof unsubNativeMenuAction === 'function') {
+        try { unsubNativeMenuAction(); } catch { }
+        unsubNativeMenuAction = null;
+      }
       started = false;
-      cancelCompatWatcher();
       closeMenu();
     }
 
@@ -212835,7 +212651,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '5ae754900db5dce5',
+    buildId: '7e11011f17afcce4',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

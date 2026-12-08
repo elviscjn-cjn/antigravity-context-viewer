@@ -1031,9 +1031,136 @@ function registerIpcOnce() {
   registerMeterIpcHandlers(ipcMain);
 }
 
+/** 兼容模式暂存的原生右键菜单追加项（按 senderId 一次性消费） */
+const stagedNativeContextMenus = new Map();
+
+function sanitizeNativeContextMenuItems(items, depth = 0) {
+  if (!Array.isArray(items) || depth > 2) return [];
+  const out = [];
+  for (const raw of items.slice(0, 24)) {
+    if (!raw || typeof raw !== 'object') continue;
+    if (raw.type === 'separator') {
+      out.push({ type: 'separator' });
+      continue;
+    }
+    const id = typeof raw.id === 'string' ? raw.id.slice(0, 120) : '';
+    const label = typeof raw.label === 'string' ? raw.label.slice(0, 120) : '';
+    if (!label) continue;
+    if (raw.type === 'submenu' && Array.isArray(raw.submenu)) {
+      out.push({
+        id,
+        label,
+        type: 'submenu',
+        disabled: raw.disabled === true,
+        submenu: sanitizeNativeContextMenuItems(raw.submenu, depth + 1)
+      });
+    } else {
+      out.push({
+        id,
+        label,
+        type: (raw.type === 'radio' || raw.type === 'checkbox') ? raw.type : 'normal',
+        checked: raw.checked === true,
+        disabled: raw.disabled === true
+      });
+    }
+  }
+  return out;
+}
+
+function wrapShowContextMenuHandler(origHandler) {
+  if (typeof origHandler !== 'function' || origHandler.__agNativeCtxWrapped) return origHandler;
+  const wrapped = async function agWrappedShowContextMenu(event, items, ...rest) {
+    const senderId = event?.sender?.id;
+    const staged = senderId != null ? stagedNativeContextMenus.get(senderId) : null;
+    if (staged) stagedNativeContextMenus.delete(senderId);
+    const useStaged = Boolean(
+      staged
+      && staged.expiresAt >= Date.now()
+      && Array.isArray(items)
+      && items.length > 0
+      && Array.isArray(staged.items)
+      && staged.items.length > 0
+    );
+    const mergedItems = useStaged ? [...items, ...staged.items] : items;
+    const selectedId = await origHandler.call(this, event, mergedItems, ...rest);
+    if (useStaged && typeof selectedId === 'string' && selectedId.startsWith('__ag_cm_')) {
+      try {
+        event?.sender?.send?.('context-meter:native-context-menu-action', {
+          actionId: selectedId,
+          sessionId: staged.sessionId,
+          sessionTitle: staged.sessionTitle
+        });
+      } catch { }
+      return null;
+    }
+    return selectedId;
+  };
+  wrapped.__agNativeCtxWrapped = true;
+  return wrapped;
+}
+
+function installNativeContextMenuAugmentHook(ipcTarget) {
+  if (!ipcTarget || typeof ipcTarget.handle !== 'function') return false;
+  if (typeof ipcTarget.on === 'function' && !ipcTarget.__agStageCtxMenuListenerBound) {
+    ipcTarget.__agStageCtxMenuListenerBound = true;
+    ipcTarget.on('context-meter:stage-native-context-menu', (event, payload) => {
+      try {
+        const senderId = event?.sender?.id;
+        if (senderId == null) return;
+        if (!payload || typeof payload !== 'object' || !Array.isArray(payload.items)) {
+          stagedNativeContextMenus.delete(senderId);
+          return;
+        }
+        const items = sanitizeNativeContextMenuItems(payload.items);
+        if (!items.length) {
+          stagedNativeContextMenus.delete(senderId);
+          return;
+        }
+        stagedNativeContextMenus.set(senderId, {
+          sessionId: String(payload.sessionId || '').slice(0, 200),
+          sessionTitle: String(payload.sessionTitle || '').slice(0, 200),
+          items,
+          expiresAt: Date.now() + 2000
+        });
+      } catch { }
+    });
+  }
+
+  // 1) 若宿主已先注册 window:show-context-menu，直接替换包装
+  try {
+    const handlersMap = ipcTarget._invokeHandlers;
+    if (handlersMap && typeof handlersMap.get === 'function' && handlersMap.has('window:show-context-menu')) {
+      const existing = handlersMap.get('window:show-context-menu');
+      if (typeof existing === 'function' && !existing.__agNativeCtxWrapped) {
+        if (typeof ipcTarget.removeHandler === 'function') {
+          ipcTarget.removeHandler('window:show-context-menu');
+          ipcTarget.handle('window:show-context-menu', wrapShowContextMenuHandler(existing));
+        } else {
+          handlersMap.set('window:show-context-menu', wrapShowContextMenuHandler(existing));
+        }
+      }
+    }
+  } catch { }
+
+  // 2) 包装后续对 window:show-context-menu 的注册
+  if (!ipcTarget.__agCtxMenuHandleWrapped) {
+    const origHandle = ipcTarget.handle.bind(ipcTarget);
+    const wrappedHandle = function agPatchedIpcHandle(channel, listener, ...rest) {
+      if (channel === 'window:show-context-menu' && typeof listener === 'function') {
+        return origHandle(channel, wrapShowContextMenuHandler(listener), ...rest);
+      }
+      return origHandle(channel, listener, ...rest);
+    };
+    ipcTarget.__agCtxMenuHandleWrapped = true;
+    ipcTarget.handle = wrappedHandle;
+  }
+  return true;
+}
+
 /** 注册 Meter 全部 IPC 通道（支持单元测试注入独立 ipcTarget） */
 function registerMeterIpcHandlers(ipcMain) {
   if (!ipcMain) return;
+  installNativeContextMenuAugmentHook(ipcMain);
 
   ipcMain.handle('context-meter:diag-probe', async (event, payload) => {
     try { logDiagnostic('swarm:probe', payload && typeof payload === 'object' ? payload : {}); } catch { }
@@ -3593,8 +3720,10 @@ function installNativeMenuTranslation(MenuObj = Menu) {
 }
 
 installNativeMenuTranslation(Menu);
+installNativeContextMenuAugmentHook(ipcMain);
 
 exports.MAIN_CAPABILITIES = MAIN_CAPABILITIES;
+exports.installNativeContextMenuAugmentHook = installNativeContextMenuAugmentHook;
 exports.resolveStaleHubUrlBeforeLoad = resolveStaleHubUrlBeforeLoad;
 exports.tryInAppHotReloadAfterUpdate = tryInAppHotReloadAfterUpdate;
 exports.handleModulesStatus = handleModulesStatus;
