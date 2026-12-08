@@ -2128,6 +2128,28 @@ test('multi-sidecar reinjection coordination: single owner across 5+ cycles, fai
       }
       assert.equal(await probeLiveHostOwnerHealth({ port: host.port, token: host.token, origin }), false);
     }
+
+    // 场景 6: 真实客户端 LS 端口与主窗口 Web 端口不同时，通过 /json/list 中的 sidecar webPort iframe 精准绑定所属客户端并隔离另一客户端
+    {
+      const pageA = { id: 'winA', type: 'page', url: 'https://127.0.0.1:59061/', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/winA' };
+      const iframeA = { id: 'ifA', type: 'iframe', url: 'plugin://context-viewer--panel-58210/?token=abc', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/ifA' };
+      const pageB = { id: 'winB', type: 'page', url: 'https://127.0.0.1:60061/', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/winB' };
+      const iframeB = { id: 'ifB', type: 'iframe', url: 'plugin://context-viewer--panel-59999/?token=xyz', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/ifB' };
+
+      const ownedA = filterOwnedCdpPages([pageA, pageB], {
+        ownedLsAddress: '127.0.0.1:58212',
+        ownedWebPort: 58210,
+        allTargets: [pageA, iframeA, pageB, iframeB]
+      });
+      assert.deepEqual(ownedA.map(p => p.id), ['winA'], 'LS 端口(58212)与页面端口(59061)不同时，应凭 webPort 58210 精准匹配窗口 A 并排除窗口 B');
+
+      const ownedB = filterOwnedCdpPages([pageA, pageB], {
+        ownedLsAddress: '127.0.0.1:59212',
+        ownedWebPort: 59999,
+        allTargets: [pageA, iframeA, pageB, iframeB]
+      });
+      assert.deepEqual(ownedB.map(p => p.id), ['winB'], '客户端 B 应凭 webPort 59999 精准匹配窗口 B 并排除窗口 A');
+    }
   } finally {
     fs.rmSync(tmpState, { recursive: true, force: true });
   }

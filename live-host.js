@@ -2780,11 +2780,13 @@ async function inspectLiveCdpState(options = {}) {
   try {
     const discovered = await discoverFn(options);
     const pages = Array.isArray(discovered?.pages) ? discovered.pages : [];
+    const allTargets = Array.isArray(discovered?.allPages) ? discovered.allPages : [];
     const origins = Array.from(new Set(pages.map(p => normalizeLoopbackOrigin(p?.url)).filter(Boolean)));
     return {
       cdpPortAlive: true,
       port: discovered?.port || parseExplicitPort(options.port) || null,
       pages,
+      allTargets,
       origins
     };
   } catch (err) {
@@ -2899,10 +2901,45 @@ function extractWsPort(wsUrl) {
 
 /**
  * 过滤出归属当前后台进程所属客户端的 CDP 页面，防止多实例同时运行时跨窗口误注入。
+ * 优先根据 /json/list 中的 Sidecar panel iframe 端口 (ownedWebPort) 精确归属到对应 Electron 实例；
+ * 当目标列表不含 panel iframe 时，回退按 ownedLsAddress 端口匹配。
  */
 function filterOwnedCdpPages(pages, options = {}) {
   const list = Array.isArray(pages) ? pages.filter(Boolean) : [];
   if (list.length === 0) return [];
+
+  const ownedWebPort = parseExplicitPort(options.ownedWebPort ?? options.webPort);
+  const allTargets = Array.isArray(options.allTargets) ? options.allTargets : [];
+  const defaultCdpPort = parseExplicitPort(options.cdpPort);
+  if (ownedWebPort && allTargets.length > 0) {
+    const panelPortRe = /plugin:\/\/[^/]*--panel-(\d+)(?:[/?#]|$)/i;
+    const matchedPanelWsPorts = new Set();
+    const foreignPanelWsPorts = new Set();
+    let sawAnyOwnPluginPanel = false;
+    for (const t of allTargets) {
+      const u = String(t?.url || '');
+      if (!/context-(?:viewer|meter)--panel-/i.test(u)) continue;
+      const m = panelPortRe.exec(u);
+      if (!m) continue;
+      const panelPort = Number(m[1]);
+      if (!Number.isInteger(panelPort) || panelPort <= 0) continue;
+      sawAnyOwnPluginPanel = true;
+      const wsPort = extractWsPort(t?.webSocketDebuggerUrl) || defaultCdpPort || 0;
+      if (panelPort === ownedWebPort) {
+        matchedPanelWsPorts.add(wsPort);
+      } else {
+        foreignPanelWsPorts.add(wsPort);
+      }
+    }
+    if (sawAnyOwnPluginPanel) {
+      if (matchedPanelWsPorts.size === 0) return [];
+      return list.filter((p) => {
+        const wsPort = extractWsPort(p?.webSocketDebuggerUrl) || defaultCdpPort || 0;
+        return matchedPanelWsPorts.has(wsPort);
+      });
+    }
+  }
+
   const ownedPort = parseOwnedLsPort(options.ownedLsAddress ?? options.lsAddress);
   if (!ownedPort) return list;
 
@@ -3137,7 +3174,10 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
   } catch { }
 
   const ownedPages = filterOwnedCdpPages(cdpState.pages, {
-    ownedLsAddress: options.ownedLsAddress ?? options.lsAddress
+    ownedLsAddress: options.ownedLsAddress ?? options.lsAddress,
+    ownedWebPort: options.ownedWebPort ?? options.webPort,
+    allTargets: options.allTargets ?? cdpState.allTargets,
+    cdpPort: cdpState.port
   });
   if (ownedPages.length === 0) {
     return { checked: 0, reinjected: false, skippedReason: 'no_owned_pages' };

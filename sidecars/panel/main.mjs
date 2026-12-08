@@ -482,7 +482,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
       );
       runtimeState.cdpPort = cdpSnap.port || null;
       const allPages = Array.isArray(cdpSnap.pages) ? cdpSnap.pages : [];
-      const pages = filterOwnedCdpPages(allPages, { ownedLsAddress });
+      const pages = filterOwnedCdpPages(allPages, {
+        ownedLsAddress,
+        ownedWebPort: boundWebPort,
+        allTargets: cdpSnap.allTargets,
+        cdpPort: cdpSnap.port
+      });
       const ownedOrigins = Array.from(new Set(
         pages.map(p => {
           try { return new URL(String(p?.url || '')).origin; } catch { return ''; }
@@ -517,6 +522,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
           bundleDir: PLUGIN_ROOT,
           strictPort: Boolean(options.cdpPort),
           ownedLsAddress,
+          ownedWebPort: boundWebPort,
+          allTargets: cdpSnap.allTargets,
           verifiedPageMap
         });
         const report = reinjectOut?.report || null;
