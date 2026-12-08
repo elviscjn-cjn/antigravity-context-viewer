@@ -958,11 +958,11 @@ async function getConnectorNames(home = require('os').homedir()) {
   const file = path.join(home, '.gemini', 'config', 'mcp_config.json');
   try {
     const data = JSON.parse(await fs.promises.readFile(file, 'utf8'));
-    const servers = data.mcpServers ?? {};
-    if (typeof servers !== 'object' || Array.isArray(servers)) return {ok:false};
-    return {ok:true, connectors:Object.keys(servers)};
+    const servers = data && data.mcpServers !== undefined ? data.mcpServers : {};
+    if (servers === null || typeof servers !== 'object' || Array.isArray(servers)) return { ok: false };
+    return { ok: true, connectors: Object.keys(servers) };
   } catch (error) {
-    return error.code === 'ENOENT' ? {ok:true, connectors:[]} : {ok:false};
+    return error.code === 'ENOENT' ? { ok: true, connectors: [] } : { ok: false };
   }
 }
 

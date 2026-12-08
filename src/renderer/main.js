@@ -62528,58 +62528,90 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   let drawerEstimateCache;
-  const conversationDetails = typeof createConversationDetails === 'function' && createConversationDetails({
-    language: () => currentPanelLanguage,
-    conversation(node) {
-      const explicit = node?.closest('[data-cascade-id]')?.getAttribute('data-cascade-id');
-      if (explicit) return explicit;
-      if (node) {
-        const pane = discoverVisibleSessionPanes().find(p => p.composerEl?.contains(node));
-        if (pane) return pane.sessionId || null;
-      }
-      return state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null;
-    },
-    context(sid) {
-      const pane = sid ? resolveSessionDataForPane(sid) : {};
-      const db = pane.sessionTimeline?.contextFromDb;
-      const latest = pane.latest;
-      const used = db?.usedTokens ?? latest?.actual ?? latest?.postCompactEstimate ?? latest?.estimate ?? pane.tokenUsage?.used;
-      const limit = db?.maxTokens ?? latest?.budget ?? latest?.serviceLimit ?? pane.tokenUsage?.limit;
-      const session = pane.scan?.session;
-      let estimates = [];
-      if (session && !db?.groups?.length) {
-        if (drawerEstimateCache?.session !== session || drawerEstimateCache.latest !== latest || drawerEstimateCache.limit !== limit) {
-          drawerEstimateCache = { session, latest, limit, items:buildSessionCompositionBreakdown(session,latest,{budgetTokens:limit})?.items || [] };
+  let conversationDetails = null;
+  const mountConversationDetails = () => {
+    try { conversationDetails?.dispose?.(); } catch { }
+    conversationDetails = typeof createConversationDetails === 'function' ? createConversationDetails({
+      language: () => currentPanelLanguage,
+      t: (k, v) => t(k, v),
+      conversation(node) {
+        if (node) {
+          const idHost = node.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id]');
+          const explicit = idHost?.getAttribute?.('data-cascade-id')
+            || idHost?.getAttribute?.('data-session-id')
+            || idHost?.getAttribute?.('data-conversation-id');
+          if (explicit) return explicit;
+          const paneHost = node.closest?.('[data-pane-id]');
+          const paneScopedId = paneHost?.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
+          if (paneScopedId) return paneScopedId;
+          const pane = discoverVisibleSessionPanes().find(p =>
+            p.paneEl?.contains?.(node)
+            || p.rootEl?.contains?.(node)
+            || p.titlebarEl?.contains?.(node)
+            || p.composerEl?.contains?.(node)
+          );
+          if (pane) return pane.sessionId || null;
         }
-        estimates = drawerEstimateCache.items;
+        return state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null;
+      },
+      context(sid) {
+        const pane = sid ? resolveSessionDataForPane(sid) : {};
+        const db = pane.sessionTimeline?.contextFromDb;
+        const latest = pane.latest;
+        const isPostCompact = Boolean(latest?.compacted && latest?.actual == null && latest?.postCompactEstimate != null);
+        const used = isPostCompact
+          ? latest.postCompactEstimate
+          : (latest?.actual ?? db?.usedTokens ?? latest?.postCompactEstimate ?? latest?.estimate ?? pane.tokenUsage?.used);
+        const limit = latest?.budget ?? latest?.serviceLimit ?? db?.maxTokens ?? pane.tokenUsage?.limit;
+        const session = pane.scan?.session;
+        let estimates = [];
+        if (session && !db?.groups?.length) {
+          if (drawerEstimateCache?.session !== session || drawerEstimateCache.latest !== latest || drawerEstimateCache.limit !== limit) {
+            drawerEstimateCache = { session, latest, limit, items: buildSessionCompositionBreakdown(session, latest, { budgetTokens: limit })?.items || [] };
+          }
+          estimates = drawerEstimateCache.items;
+        }
+        return {
+          used,
+          limit,
+          groups: db?.groups,
+          estimates,
+          threshold: autoCompactThreshold,
+          automatic: autoCompactEnabled,
+          canCompact: Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration())
+        };
+      },
+      refreshContext(sid) {
+        if (sid && sameRouteId(sid, state.route) && !state.sessionTimeline && !state.timelineLoading) return fetchSessionTimeline(sid);
+      },
+      setThreshold(value) { return saveCompactPreferencesOverride({ enabled: value != null, threshold: value ?? autoCompactThreshold }); },
+      compact(sid) { return sid && sameRouteId(sid, state.route) ? requestOfficialCompact(false) : false; },
+      environment(sid) {
+        const scan = sid ? resolveSessionDataForPane(sid).scan : null;
+        return { remote: scan?.session?.isRemote === true, path: scan?.workspacePath || '' };
+      },
+      outputs(sid) {
+        const timeline = sid ? resolveSessionDataForPane(sid).sessionTimeline : null;
+        return (timeline?.fileActivities || []).filter(file => file.writeCount > 0).map(file => file.path).filter(Boolean);
+      },
+      openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
+      async connectors() {
+        const api = window.contextMeterAPI;
+        const { result } = await callBackendWithPriority({
+          ipcCall: api?.getConnectorNames ? () => api.getConnectorNames() : null,
+          liveRoute: '/connector-names', liveBody: {}
+        });
+        return result || { ok: false };
       }
-      return {used,limit,groups:db?.groups,estimates,threshold:autoCompactThreshold,automatic:autoCompactEnabled,
-        canCompact:Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration())};
-    },
-    refreshContext(sid) {
-      if (sid && sameRouteId(sid,state.route) && !state.sessionTimeline && !state.timelineLoading) return fetchSessionTimeline(sid);
-    },
-    setThreshold(value) { return saveCompactPreferencesOverride({enabled:value != null,threshold:value ?? autoCompactThreshold}); },
-    compact(sid) { return sid && sameRouteId(sid,state.route) ? requestOfficialCompact(false) : false; },
-    environment(sid) {
-      const scan = sid ? resolveSessionDataForPane(sid).scan : null;
-      return { remote:scan?.session?.isRemote === true, path:scan?.workspacePath || '' };
-    },
-    outputs(sid) {
-      const timeline = sid ? resolveSessionDataForPane(sid).sessionTimeline : null;
-      return (timeline?.fileActivities || []).filter(file => file.writeCount > 0).map(file => file.path).filter(Boolean);
-    },
-    openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
-    async connectors() {
-      const api = window.contextMeterAPI;
-      const { result } = await callBackendWithPriority({
-        ipcCall: api?.getConnectorNames ? () => api.getConnectorNames() : null,
-        liveRoute: '/connector-names', liveBody: {}
-      });
-      return result || { ok: false };
-    }
-  });
-  activeDisposers.add(() => conversationDetails?.dispose?.());
+    }) : null;
+  };
+  mountConversationDetails();
+  const disposeConversationDetailsHook = () => {
+    try { conversationDetails?.dispose?.(); } catch { }
+    conversationDetails = null;
+  };
+  activeDisposers.add(disposeConversationDetailsHook);
+  earlyDisposeHooks.push(disposeConversationDetailsHook);
 
   globalThis.__AGContextMeter = {
     buildId: '__AG_RENDER_BUILD_ID__',
@@ -64473,6 +64505,17 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (displayMode === 'compact') {
           try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
         }
+      }
+    });
+
+    // 注册 3.9：会话详情侧栏
+    pluginToggleGate.register('conversation-details', {
+      order: 39,
+      dispose: () => {
+        disposeConversationDetailsHook();
+      },
+      mount: () => {
+        mountConversationDetails();
       }
     });
 
