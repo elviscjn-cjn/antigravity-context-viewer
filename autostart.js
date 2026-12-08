@@ -206,8 +206,58 @@ function isSimplifiedChineseEnabled(options = {}) {
 }
 
 /**
+ * 当候选 Node 位于 Homebrew Cellar 版本目录（如 /opt/homebrew/Cellar/node/24.1.0/bin/node）时，
+ * 优先解析同一安装前缀下的稳定入口（如 /opt/homebrew/bin/node、/usr/local/bin/node 或 opt/node@22/bin/node）。
+ * 仅当该入口存在、实际指向当前 Node、可执行且版本 >= 22.4.0 时才采用，否则返回 null。
+ */
+function resolveHomebrewStableNodePath(cellarNodePath, options = {}) {
+  if (!cellarNodePath || typeof cellarNodePath !== 'string') return null;
+  const platform = options.platform || process.platform;
+  if (platform === 'win32') return null;
+  const normalized = path.posix.normalize(cellarNodePath);
+  const m = normalized.match(/^(.+?)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/);
+  if (!m) return null;
+
+  const prefix = m[1];
+  const formula = m[2];
+  const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+  const realpathSyncFn = typeof options._realpathSync === 'function' ? options._realpathSync : fs.realpathSync;
+
+  const safeRealpath = (p) => {
+    try {
+      return path.posix.normalize(String(realpathSyncFn(p)));
+    } catch {
+      return null;
+    }
+  };
+  const currentReal = safeRealpath(normalized) || normalized;
+
+  const stableCandidates = formula === 'node'
+    ? [
+        path.posix.join(prefix, 'bin', 'node'),
+        path.posix.join(prefix, 'opt', 'node', 'bin', 'node')
+      ]
+    : [
+        path.posix.join(prefix, 'opt', formula, 'bin', 'node'),
+        path.posix.join(prefix, 'bin', 'node')
+      ];
+
+  for (const stablePath of stableCandidates) {
+    try {
+      if (!existsSyncFn(stablePath)) continue;
+      const stableReal = safeRealpath(stablePath);
+      if (!stableReal || stableReal !== currentReal) continue;
+      if (isUsableNodeBinary(stablePath, options)) {
+        return stablePath;
+      }
+    } catch { }
+  }
+  return null;
+}
+
+/**
  * 按优先级检索独立可用的 Node.js（>= 22.4.0）：
- * 1. 当前运行的 Node（排除 Electron）
+ * 1. 当前运行的 Node（排除 Electron；位于 Homebrew Cellar 时优先改用同前缀指向自身的稳定入口）
  * 2. env.PATH
  * 3. 常见固定安装目录
  * 每个候选均校验可执行且版本 >= 22.4.0。
@@ -278,7 +328,8 @@ function findStandaloneNodePath(options = {}) {
     seen.add(key);
     try {
       if (existsSyncFn(candidate) && isUsableNodeBinary(candidate, options)) {
-        return candidate;
+        const stableBrew = resolveHomebrewStableNodePath(candidate, options);
+        return stableBrew || candidate;
       }
     } catch {}
   }
@@ -286,7 +337,10 @@ function findStandaloneNodePath(options = {}) {
 }
 
 function resolveNodePath(nodePath, options = {}) {
-  if (nodePath) return nodePath;
+  if (nodePath) {
+    const stableBrew = resolveHomebrewStableNodePath(nodePath, options);
+    return stableBrew || nodePath;
+  }
   const execPath = options._execPath || process.execPath;
   const standalone = findStandaloneNodePath(options);
   if (standalone) return standalone;
@@ -994,6 +1048,7 @@ module.exports = {
   cleanupManagedMacLauncherEntries,
   isSimplifiedChineseEnabled,
   findStandaloneNodePath,
+  resolveHomebrewStableNodePath,
   resolveNodePath,
   buildWatchArgs,
   buildLaunchAgentPlist,

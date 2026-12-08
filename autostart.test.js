@@ -367,3 +367,103 @@ test('autostart 10: 支持 --no-launch/--relaunch/--chinese 与可选 KeepAlive�
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口（Apple 芯片、Intel、node@22、损坏与指向不同 Node 场景）', () => {
+  const { findStandaloneNodePath, resolveNodePath } = require('./autostart');
+
+  // 1) Apple Silicon: /opt/homebrew/Cellar/node/24.1.0/bin/node -> /opt/homebrew/bin/node
+  const armCellar = '/opt/homebrew/Cellar/node/24.1.0/bin/node';
+  const armPicked = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: armCellar,
+    env: { PATH: '/opt/homebrew/bin:/usr/bin' },
+    _existsSync: (p) => [armCellar, '/opt/homebrew/bin/node'].includes(p),
+    _realpathSync: (p) => (p === '/opt/homebrew/bin/node' ? armCellar : p),
+    _probeNodeVersion: () => 'v24.1.0\n'
+  });
+  assert.equal(armPicked, '/opt/homebrew/bin/node');
+
+  // 2) Intel Mac: /usr/local/Cellar/node/24.1.0/bin/node -> /usr/local/bin/node
+  const intelCellar = '/usr/local/Cellar/node/24.1.0/bin/node';
+  const intelPicked = findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: intelCellar,
+    env: { PATH: '/usr/local/bin:/usr/bin' },
+    _existsSync: (p) => [intelCellar, '/usr/local/bin/node'].includes(p),
+    _realpathSync: (p) => (p === '/usr/local/bin/node' ? intelCellar : p),
+    _probeNodeVersion: () => 'v24.1.0\n'
+  });
+  assert.equal(intelPicked, '/usr/local/bin/node');
+
+  // 3) Keg-only node@22: /opt/homebrew/Cellar/node@22/22.14.0/bin/node -> /opt/homebrew/opt/node@22/bin/node
+  const node22Cellar = '/opt/homebrew/Cellar/node@22/22.14.0/bin/node';
+  const node22Stable = '/opt/homebrew/opt/node@22/bin/node';
+  const node22Picked = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: node22Cellar,
+    env: { PATH: '/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:/usr/bin' },
+    _existsSync: (p) => [node22Cellar, node22Stable, '/opt/homebrew/bin/node'].includes(p),
+    _realpathSync: (p) => {
+      if (p === node22Stable) return node22Cellar;
+      if (p === '/opt/homebrew/bin/node') return '/opt/homebrew/Cellar/node/24.1.0/bin/node';
+      return p;
+    },
+    _probeNodeVersion: (p) => (p === '/opt/homebrew/bin/node' ? 'v24.1.0\n' : 'v22.14.0\n')
+  });
+  assert.equal(node22Picked, node22Stable);
+
+  // 4) 固定入口损坏（dyld 失败或不可运行）：回退使用当前 Cellar 路径
+  const brokenStablePicked = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: armCellar,
+    env: { PATH: '/opt/homebrew/bin:/usr/bin' },
+    _existsSync: (p) => [armCellar, '/opt/homebrew/bin/node'].includes(p),
+    _realpathSync: (p) => (p === '/opt/homebrew/bin/node' ? armCellar : p),
+    _execFileSync: (bin) => {
+      if (bin === '/opt/homebrew/bin/node') throw new Error('dyld: Library not loaded');
+      if (bin === armCellar) return 'v24.1.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(brokenStablePicked, armCellar);
+
+  // 5) 固定入口指向另一个 Node（即使版本也 >= 22.4）：不得改用不同 Node，回退当前路径
+  const otherNodePicked = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: armCellar,
+    env: { PATH: '/opt/homebrew/bin:/usr/bin' },
+    _existsSync: (p) => [armCellar, '/opt/homebrew/bin/node', '/opt/homebrew/opt/node/bin/node'].includes(p),
+    _realpathSync: (p) => {
+      if (p === '/opt/homebrew/bin/node' || p === '/opt/homebrew/opt/node/bin/node') {
+        return '/opt/homebrew/Cellar/node/22.15.0/bin/node';
+      }
+      return p;
+    },
+    _probeNodeVersion: (p) => (p === armCellar ? 'v24.1.0\n' : 'v22.15.0\n')
+  });
+  assert.equal(otherNodePicked, armCellar);
+
+  // 6) 非 Homebrew 路径（nvm）仍保持优先当前运行 Node，不回归到无条件优先 Homebrew
+  const nvmNode = '/Users/dev/.nvm/versions/node/v24.14.0/bin/node';
+  const nvmPicked = resolveNodePath(null, {
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: nvmNode,
+    env: { PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin' },
+    _existsSync: (p) => [nvmNode, '/opt/homebrew/bin/node'].includes(p),
+    _realpathSync: (p) => p,
+    _probeNodeVersion: () => 'v24.14.0\n'
+  });
+  assert.equal(nvmPicked, nvmNode);
+});
