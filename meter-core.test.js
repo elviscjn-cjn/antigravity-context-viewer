@@ -1300,19 +1300,26 @@ test('calculateIntervalCost: day->week->month->year->cum sum equivalence (< 1e-9
   assert.equal(costAll.activeDailyAverageUSD, Number((costAll.totalCostUSD / 6).toFixed(4)));
 });
 
-test('semver & update filtering: strictly accepts v0.x tags, ignores asset filename versioning, and validates platforms', () => {
+test('semver & update filtering: parses 0.x and 1.x+ tags, orders properly, and validates platforms', () => {
   assert.deepEqual(parseSemver('v0.8.0'), { major: 0, minor: 8, patch: 0 });
   assert.deepEqual(parseSemver('0.7.2'), { major: 0, minor: 7, patch: 2 });
-  // 防御性过滤：主版本非 0 一律忽略
-  assert.equal(parseSemver('v2.7.4'), null);
-  assert.equal(parseSemver('v1.0.0'), null);
+  assert.deepEqual(parseSemver('v0.9.10'), { major: 0, minor: 9, patch: 10 });
+  assert.deepEqual(parseSemver('v1.0.0'), { major: 1, minor: 0, patch: 0 });
+  assert.deepEqual(parseSemver('v1.0.15'), { major: 1, minor: 0, patch: 15 });
+  assert.deepEqual(parseSemver('v2.7.4'), { major: 2, minor: 7, patch: 4 });
   assert.equal(parseSemver('beta-0.8.0'), null);
+  assert.equal(parseSemver('v1.0'), null);
 
   assert.equal(compareVersions('0.8.1', '0.8.0'), 1);
   assert.equal(compareVersions('0.8.0', '0.8.0'), 0);
   assert.equal(compareVersions('0.7.0', '0.8.0'), -1);
   assert.equal(compareVersions('0.8.8', '0.8.8'), 0);
   assert.equal(compareVersions('0.8.9', '0.8.8'), 1);
+  assert.equal(compareVersions('0.9.10', '0.9.9'), 1);
+  assert.equal(compareVersions('1.0.0', '0.9.10'), 1);
+  assert.equal(compareVersions('0.9.10', '1.0.0'), -1);
+  assert.equal(compareVersions('1.0.15', '1.0.14'), 1);
+  assert.equal(compareVersions('1.1.0', '1.0.99'), 1);
 
   // 预发布版本比较规则：0.8.8 < 0.8.9-beta.1 < 0.8.9-beta.2 < 0.8.9
   assert.deepEqual(parseSemver('v0.8.9-beta.1'), { major: 0, minor: 8, patch: 9, prerelease: 'beta.1' });
@@ -1347,19 +1354,32 @@ test('semver & update filtering: strictly accepts v0.x tags, ignores asset filen
   assert.equal(forBetaUser[1].version, '0.8.9-beta.2');
   assert.equal(forBetaUser[1].prerelease, true);
 
-  // Release 过滤测试：包含历史 Release（ZIP 中仍可能带有 2.7.x 文件名）
+  // Release 过滤测试：忽略非标准标签与 draft，支持 0.9.x 过渡升级到 1.x，且 1.x 不会看到 0.9.10
   const mockReleases = [
-    { tag_name: 'v2.7.4', draft: false, prerelease: false }, // 应忽略
+    { tag_name: 'legacy-2.7.4', draft: false, prerelease: false },
+    { tag_name: 'v1.0.14', draft: false, prerelease: false, html_url: 'https://github.com/.../v1.0.14', assets: [] },
+    { tag_name: 'v0.9.10', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.9.10', assets: [] },
     { tag_name: 'v0.9.0', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.9.0', assets: [] },
     { tag_name: 'v0.8.1', draft: false, prerelease: false, html_url: 'https://github.com/.../v0.8.1', assets: [] },
-    { tag_name: 'v0.8.0', draft: false, prerelease: false }, // 不大于当前版本
-    { tag_name: 'v0.10.0-draft', draft: true, prerelease: false } // draft 忽略
+    { tag_name: 'v0.8.0', draft: false, prerelease: false },
+    { tag_name: 'v0.10.0-draft', draft: true, prerelease: false }
   ];
 
   const valid = filterReleases(mockReleases, '0.8.0');
-  assert.equal(valid.length, 2);
-  assert.equal(valid[0].version, '0.9.0');
-  assert.equal(valid[1].version, '0.8.1');
+  assert.equal(valid.length, 4);
+  assert.equal(valid[0].version, '1.0.14');
+  assert.equal(valid[1].version, '0.9.10');
+  assert.equal(valid[2].version, '0.9.0');
+  assert.equal(valid[3].version, '0.8.1');
+
+  const fromBridge = filterReleases(mockReleases, '0.9.10');
+  assert.equal(fromBridge.length, 1);
+  assert.equal(fromBridge[0].version, '1.0.14');
+
+  const fromV1 = filterReleases(mockReleases, '1.0.0');
+  assert.equal(fromV1.length, 1);
+  assert.equal(fromV1[0].version, '1.0.14');
+  assert.equal(fromV1.some(r => r.version === '0.9.10'), false);
 
   // 0.8.8 比较：同版本 v0.8.8 (title: 'v0.8.8 α') 判无更新；存在 v0.8.9 判有更新
   assert.equal(filterReleases([

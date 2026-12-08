@@ -7668,15 +7668,19 @@
   }
 
   /**
-   * 解析严格 v0.x.x(-prerelease) 格式的语义化版本
-   * 防御性要求：只接受 ^v?0\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$，任何 v2.x 或其他前缀均返回 null
+   * 解析标准 SemVer (vMAJOR.MINOR.PATCH[-prerelease]) 版本号
+   * 支持合法 0.x 历史版本与 1.x 及以上正式版/预发布版；拒绝非标准前缀或缺失段。
    */
   function parseSemver(tag) {
     if (!tag || typeof tag !== 'string') return null;
-    const m = tag.trim().match(/^v?0\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
+    const m = tag.trim().match(/^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
     if (!m) return null;
-    const parsed = { major: 0, minor: parseInt(m[1], 10), patch: parseInt(m[2], 10) };
-    if (m[3]) parsed.prerelease = m[3];
+    const parsed = {
+      major: parseInt(m[1], 10),
+      minor: parseInt(m[2], 10),
+      patch: parseInt(m[3], 10)
+    };
+    if (m[4]) parsed.prerelease = m[4];
     return parsed;
   }
 
@@ -7711,7 +7715,7 @@
   }
 
   /**
-   * 语义化版本对比（支持预发布后缀：0.8.8 < 0.8.9-beta.1 < 0.8.9-beta.2 < 0.8.9）
+   * 语义化版本对比（支持完整 major.minor.patch 与预发布后缀：0.9.9 < 0.9.10 < 1.0.0-beta.1 < 1.0.0 < 1.0.10 < 1.1.0）
    * @returns {number} 1 (vA > vB), -1 (vA < vB), 0 (相等或无法对比)
    */
   function compareVersions(vA, vB) {
@@ -7720,6 +7724,7 @@
     if (!a && !b) return 0;
     if (!a) return -1;
     if (!b) return 1;
+    if (a.major !== b.major) return a.major > b.major ? 1 : -1;
     if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
     if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
     return comparePrereleaseIdentifiers(a.prerelease, b.prerelease);
@@ -7728,7 +7733,7 @@
   /**
    * 过滤并筛选可用更新 Release
    * - 正式版用户默认（allowBetaUpdates !== true）不推送预发布版本
-   * - 预发布用户（如 0.8.9-beta.1）可识别并升级到后续 beta 或正式版（如 0.8.9）
+   * - 预发布用户（如 1.0.0-beta.1）可识别并升级到后续 beta 或正式版（如 1.0.0）
    */
   function filterReleases(releasesList, currentVersion = '0.8.8', options = {}) {
     if (!Array.isArray(releasesList)) return [];
@@ -7740,12 +7745,12 @@
     for (const rel of releasesList) {
       if (!rel || rel.draft) continue;
       const parsed = parseSemver(rel.tag_name);
-      if (!parsed) continue; // 忽略非 v0.x 编号
+      if (!parsed) continue;
       const isRelPrerelease = Boolean(rel.prerelease || parsed.prerelease);
       if (isRelPrerelease && !acceptPrerelease) continue;
       const verStr = parsed.prerelease
-        ? `0.${parsed.minor}.${parsed.patch}-${parsed.prerelease}`
-        : `0.${parsed.minor}.${parsed.patch}`;
+        ? `${parsed.major}.${parsed.minor}.${parsed.patch}-${parsed.prerelease}`
+        : `${parsed.major}.${parsed.minor}.${parsed.patch}`;
       if (compareVersions(verStr, currentVersion) > 0) {
         valid.push({
           tagName: rel.tag_name,

@@ -1,6 +1,6 @@
 (function () {
-  const METER_VERSION = '0.9.9';
-  const METER_DISPLAY_VERSION = '0.9.9';
+  const METER_VERSION = '0.9.10';
+  const METER_DISPLAY_VERSION = '0.9.10';
 
   'use strict';
   const __hasCustomHostTransport = typeof globalThis !== 'undefined'
@@ -21397,7 +21397,7 @@
         aria-label="Antigravity Context Meter" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">0.9.9</span>
+      <span id="v" class="panel-version-text">0.9.10</span>
       <!-- 插件面板三语言快速切换分段按钮 -->
       <div id="panel-lang-top-segmented" class="ctx-segmented ctx-lang-top-segmented" role="group" aria-label="插件面板语言"
         data-i18n-aria="settings.panelLang.aria">
@@ -23770,7 +23770,7 @@
         data-i18n="tokens.title">本机已记录用量</span>
     </div>
     <div class="panel-header-actions">
-      <span id="v-tokens" class="panel-version-text">0.9.9</span>
+      <span id="v-tokens" class="panel-version-text">0.9.10</span>
       <button id="close-tokens" class="panel-icon-btn" type="button" aria-label="收起详情"
         data-i18n-aria="header.close.aria">×</button>
     </div>
@@ -24994,7 +24994,7 @@
     <div style="display:flex;align-items:center;gap:6px">
       <span id="up-pop-title" style="font-weight:600;font-size:12px;color:var(--ag-text-primary)"
         data-i18n="update.title">🚀 检查更新</span>
-      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.9</span>
+      <span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">0.9.10</span>
     </div>
     <button id="btn-close-update-pop" class="panel-icon-btn" type="button"
       style="padding:1px 5px;font-size:13px">×</button>
@@ -157523,7 +157523,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   globalThis.__AGContextMeter = {
-    buildId: '3c2693a6405348d9',
+    buildId: 'db979a123b91a612',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
