@@ -1088,7 +1088,9 @@ function wrapShowContextMenuHandler(origHandler) {
         event?.sender?.send?.('context-meter:native-context-menu-action', {
           actionId: selectedId,
           sessionId: staged.sessionId,
-          sessionTitle: staged.sessionTitle
+          sessionTitle: staged.sessionTitle,
+          x: staged.x,
+          y: staged.y
         });
       } catch { }
       return null;
@@ -1119,6 +1121,8 @@ function installNativeContextMenuAugmentHook(ipcTarget) {
         stagedNativeContextMenus.set(senderId, {
           sessionId: String(payload.sessionId || '').slice(0, 200),
           sessionTitle: String(payload.sessionTitle || '').slice(0, 200),
+          x: Number.isFinite(Number(payload.x)) ? Math.round(Number(payload.x)) : 0,
+          y: Number.isFinite(Number(payload.y)) ? Math.round(Number(payload.y)) : 0,
           items,
           expiresAt: Date.now() + 2000
         });

@@ -132297,33 +132297,31 @@ if (typeof module !== 'undefined' && module.exports) {
       menu.style.top = `${pos.top}px`;
     }
 
-    function buildNativeCompatMenuItems(sessionId) {
-      const lang = getLangNow();
-      const copy = getMenuCopy(lang);
-      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
-        ? AGStatusPill.STATUS_ORDER
-        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
-      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
-      const statusSubmenu = statusOrder.map((stKey) => ({
-        id: `__ag_cm_status__:${stKey}`,
-        label: (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
-          ? AGStatusPill.getStatusLabel(stKey, lang)
-          : stKey,
-        type: 'radio',
-        checked: currentStatus === stKey
-      }));
-      statusSubmenu.push({ type: 'separator' });
-      statusSubmenu.push({ id: '__ag_cm_status_clear__', label: copy.clearStatus, type: 'normal' });
+    function buildNativeCompatMenuItems() {
+      const copy = getMenuCopy(getLangNow());
       return [
         { type: 'separator' },
-        {
-          id: '__ag_cm_status_menu__',
-          label: copy.setStatus,
-          type: 'submenu',
-          submenu: statusSubmenu
-        },
+        { id: '__ag_cm_open_status_picker__', label: copy.setStatus, type: 'normal' },
         { id: '__ag_cm_export__', label: copy.exportSession, type: 'normal' }
       ];
+    }
+
+    function showStandaloneStatusMenu({ x, y, sessionId }) {
+      const lang = getLangNow();
+      const copy = getMenuCopy(lang);
+      const theme = getThemeNow();
+      const sr = createHostShadow();
+      const submenu = buildStatusSubmenu({
+        sessionId,
+        lang,
+        theme,
+        copy,
+        anchorRect: { left: x || 0, right: x || 0, top: y || 0 }
+      });
+      const pos = clampPosition(x || 0, y || 0, 196, 340, win);
+      submenu.style.left = `${pos.left}px`;
+      submenu.style.top = `${pos.top}px`;
+      sr.appendChild(submenu);
     }
 
     function handleNativeCompatMenuAction(payload) {
@@ -132331,7 +132329,13 @@ if (typeof module !== 'undefined' && module.exports) {
       const actionId = String(payload.actionId || '');
       const sessionId = String(payload.sessionId || '');
       const sessionTitle = String(payload.sessionTitle || '');
-      if (actionId === '__ag_cm_export__') {
+      if (actionId === '__ag_cm_open_status_picker__') {
+        showStandaloneStatusMenu({
+          x: Number.isFinite(Number(payload.x)) ? Number(payload.x) : 0,
+          y: Number.isFinite(Number(payload.y)) ? Number(payload.y) : 0,
+          sessionId
+        });
+      } else if (actionId === '__ag_cm_export__') {
         if (typeof options.onExportSession === 'function') {
           options.onExportSession({ sessionId, sessionTitle });
         }
@@ -132347,7 +132351,7 @@ if (typeof module !== 'undefined' && module.exports) {
       }
     }
 
-    function stageCompatNativeMenu(rowHit) {
+    function stageCompatNativeMenu(rowHit, x, y) {
       const stageFn = typeof options.onStageNativeContextMenu === 'function'
         ? options.onStageNativeContextMenu
         : win?.contextMeterAPI?.stageNativeContextMenu;
@@ -132356,7 +132360,9 @@ if (typeof module !== 'undefined' && module.exports) {
         stageFn({
           sessionId: rowHit.sessionId,
           sessionTitle: rowHit.sessionTitle,
-          items: buildNativeCompatMenuItems(rowHit.sessionId)
+          x: x || 0,
+          y: y || 0,
+          items: buildNativeCompatMenuItems()
         });
       } catch { }
     }
@@ -132541,7 +132547,7 @@ if (typeof module !== 'undefined' && module.exports) {
         const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
         if (sidebarContextMenuMode === 'compat' && !isFilterResultRow) {
           closeMenu();
-          stageCompatNativeMenu(rowHit);
+          stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
           return;
         }
         ev.preventDefault?.();
@@ -212651,7 +212657,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   let pluginToggleGate = null;
 
   globalThis.__AGContextMeter = {
-    buildId: '7e11011f17afcce4',
+    buildId: '32e238e8b65c9b5c',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

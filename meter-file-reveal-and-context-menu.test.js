@@ -448,18 +448,29 @@ test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式
   assert.equal(stagedPayloads.length, 1);
   assert.equal(stagedPayloads[0].sessionId, 'sess-001');
   assert.equal(stagedPayloads[0].sessionTitle, '测试会话');
+  assert.equal(stagedPayloads[0].x, 120);
+  assert.equal(stagedPayloads[0].y, 160);
   assert.equal(stagedPayloads[0].items.length, 3);
   assert.equal(stagedPayloads[0].items[0].type, 'separator');
-  assert.equal(stagedPayloads[0].items[1].id, '__ag_cm_status_menu__');
-  assert.equal(stagedPayloads[0].items[1].type, 'submenu');
+  assert.equal(stagedPayloads[0].items[1].id, '__ag_cm_open_status_picker__');
+  assert.equal(stagedPayloads[0].items[1].type, 'normal');
   assert.equal(stagedPayloads[0].items[2].id, '__ag_cm_export__');
 
-  // 模拟主进程回传插件菜单点击动作
+  // 模拟主进程回传点击「设置状态」-> 弹出与增强模式一致的带图标状态选择菜单
   assert.equal(typeof actionListener, 'function');
-  actionListener({ actionId: '__ag_cm_status__:in_progress', sessionId: 'sess-001', sessionTitle: '测试会话' });
+  actionListener({ actionId: '__ag_cm_open_status_picker__', sessionId: 'sess-001', sessionTitle: '测试会话', x: 120, y: 160 });
+  assert.equal(hub.isMenuOpen(), true);
+  const inProgressOpt = hub.getMenuHost().shadowRoot.querySelector('[data-status-option="in_progress"]');
+  assert.ok(inProgressOpt, '兼容模式点击设置状态应弹出带状态选项的富菜单');
+  inProgressOpt.click();
   assert.deepEqual(statusCalls, [{ sid: 'sess-001', st: 'in_progress' }]);
-  actionListener({ actionId: '__ag_cm_status_clear__', sessionId: 'sess-001', sessionTitle: '测试会话' });
+
+  actionListener({ actionId: '__ag_cm_open_status_picker__', sessionId: 'sess-001', sessionTitle: '测试会话', x: 120, y: 160 });
+  const clearOpt = hub.getMenuHost().shadowRoot.querySelector('[data-testid="ag-cm-clear-status"]');
+  assert.ok(clearOpt);
+  clearOpt.click();
   assert.deepEqual(clearCalls, ['sess-001']);
+
   actionListener({ actionId: '__ag_cm_export__', sessionId: 'sess-001', sessionTitle: '测试会话' });
   assert.deepEqual(exportedCalls, [{ sessionId: 'sess-001', sessionTitle: '测试会话' }]);
 
@@ -500,26 +511,28 @@ test('4b. meter-main installNativeContextMenuAugmentHook 在主进程合并原�
   ];
   const stagedItems = [
     { type: 'separator' },
-    { id: '__ag_cm_status_menu__', label: '设置状态', type: 'submenu', submenu: [{ id: '__ag_cm_status__:todo', label: '待办', type: 'radio', checked: false }] },
+    { id: '__ag_cm_open_status_picker__', label: '设置状态', type: 'normal' },
     { id: '__ag_cm_export__', label: '导出会话', type: 'normal' }
   ];
 
-  // 1) 暂存后点击插件项 -> 合并到原生菜单，返回 null 给宿主并通知渲染层
+  // 1) 暂存后点击插件项 -> 合并到原生菜单，返回 null 给宿主并通知渲染层（附带坐标）
   listeners.get('context-meter:stage-native-context-menu')(fakeEvent, {
     sessionId: 'sess-abc',
     sessionTitle: 'Demo',
+    x: 150,
+    y: 220,
     items: stagedItems
   });
-  nextSelection = '__ag_cm_export__';
+  nextSelection = '__ag_cm_open_status_picker__';
   const res1 = await handlers.get('window:show-context-menu')(fakeEvent, nativeItems);
   assert.equal(res1, null);
   assert.equal(receivedMenus[0].length, 5);
   assert.equal(receivedMenus[0][0].id, 'select-multiple');
-  assert.equal(receivedMenus[0][3].id, '__ag_cm_status_menu__');
+  assert.equal(receivedMenus[0][3].id, '__ag_cm_open_status_picker__');
   assert.equal(receivedMenus[0][4].id, '__ag_cm_export__');
   assert.deepEqual(sentToRenderer, [{
     ch: 'context-meter:native-context-menu-action',
-    payload: { actionId: '__ag_cm_export__', sessionId: 'sess-abc', sessionTitle: 'Demo' }
+    payload: { actionId: '__ag_cm_open_status_picker__', sessionId: 'sess-abc', sessionTitle: 'Demo', x: 150, y: 220 }
   }]);
 
   // 2) 一次性消费：下次无暂存时原样透传原生菜单，不污染其他右键
