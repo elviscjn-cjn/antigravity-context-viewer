@@ -134,6 +134,11 @@ const {
       sidebarStatusRememberFilterDesc: '重启客户端后保留上次激活的侧栏状态筛选条件，默认关闭',
       fileLinkContextMenuTitle: '对话文件链接右键定位',
       fileLinkContextMenuDesc: '右键点击对话中的本地文件链接时提供在资源管理器或 Finder 中显示与复制路径',
+      sidebarContextMenuModeTitle: '侧栏会话右键菜单',
+      sidebarContextMenuModeDesc: '增强模式直接弹出插件快捷菜单，兼容模式保留原生菜单与多选并追加设置状态与导出会话，原始模式完全使用宿主原生菜单且仅在对话顶部标题旁设置状态',
+      sidebarContextMenuModeEnhanced: '增强模式',
+      sidebarContextMenuModeCompat: '兼容模式',
+      sidebarContextMenuModeNative: '原始模式',
       exportSessionTitle: '导出当前会话',
       exportSessionDesc: '将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML',
       exportSessionBtn: '分享与导出',
@@ -216,6 +221,11 @@ const {
       sidebarStatusRememberFilterDesc: '重啟用戶端後保留上次啟用的側欄狀態篩選條件，預設關閉',
       fileLinkContextMenuTitle: '對話檔案連結右鍵定位',
       fileLinkContextMenuDesc: '右鍵點擊對話中的本地檔案連結時提供在檔案總管或 Finder 中顯示與複製路徑',
+      sidebarContextMenuModeTitle: '側欄工作階段右鍵選單',
+      sidebarContextMenuModeDesc: '增強模式直接彈出外掛捷徑選單，相容模式保留原生選單與多選並追加設定狀態與匯出工作階段，原始模式完全使用宿主原生選單且僅在對話頂部標題旁設定狀態',
+      sidebarContextMenuModeEnhanced: '增強模式',
+      sidebarContextMenuModeCompat: '相容模式',
+      sidebarContextMenuModeNative: '原始模式',
       exportSessionTitle: '匯出目前工作階段',
       exportSessionDesc: '將目前工作階段原始記錄匯出為 PDF 範本文件、保留超連結的 Markdown 或單檔案 HTML',
       exportSessionBtn: '分享與匯出',
@@ -298,6 +308,11 @@ const {
       sidebarStatusRememberFilterDesc: 'Restore active sidebar status filters after restarting the client',
       fileLinkContextMenuTitle: 'Right-click local file links to reveal',
       fileLinkContextMenuDesc: 'Show Reveal in File Explorer or Finder and Copy file path when right-clicking local file links in chat',
+      sidebarContextMenuModeTitle: 'Sidebar conversation right-click menu',
+      sidebarContextMenuModeDesc: 'Enhanced opens the plugin quick menu, Compatible keeps the native menu and multi-select while appending Set status and Export conversation, Native restores the unmodified host menu',
+      sidebarContextMenuModeEnhanced: 'Enhanced',
+      sidebarContextMenuModeCompat: 'Compatible',
+      sidebarContextMenuModeNative: 'Native',
       exportSessionTitle: 'Export current conversation',
       exportSessionDesc: 'Export raw conversation history to formatted PDF, Markdown, or standalone HTML with intact links',
       exportSessionBtn: 'Share & Export',
@@ -3372,6 +3387,20 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-sidebar-context-menu-mode" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarContextMenuMode" class="ag-ns-row-title">侧栏会话右键菜单</div>
+          <div id="ag-ns-desc-sidebarContextMenuMode" class="ag-ns-row-desc">增强模式直接弹出插件快捷菜单，兼容模式保留原生菜单与多选并追加设置状态与导出会话，原始模式完全使用宿主原生菜单且仅在对话顶部标题旁设置状态</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarContextMenuMode" aria-describedby="ag-ns-desc-sidebarContextMenuMode" data-ag-ns-seg="sidebarContextMenuMode">
+            <button type="button" id="ag-ns-btn-sidebar-ctx-enhanced" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="enhanced" data-value="enhanced">增强模式</button>
+            <button type="button" id="ag-ns-btn-sidebar-ctx-compat" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="compat" data-value="compat">兼容模式</button>
+            <button type="button" id="ag-ns-btn-sidebar-ctx-native" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="native" data-value="native">原始模式</button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-export-session" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-exportSession" class="ag-ns-row-title">导出当前会话</div>
@@ -5495,6 +5524,11 @@ svg[hidden] {
     setTextById('ag-ns-desc-sidebarStatusRememberFilter', extraCopy.sidebarStatusRememberFilterDesc);
     setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
     setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
+    setTextById('ag-ns-title-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeTitle);
+    setTextById('ag-ns-desc-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeDesc);
+    setTextById('ag-ns-btn-sidebar-ctx-enhanced', extraCopy.sidebarContextMenuModeEnhanced);
+    setTextById('ag-ns-btn-sidebar-ctx-compat', extraCopy.sidebarContextMenuModeCompat);
+    setTextById('ag-ns-btn-sidebar-ctx-native', extraCopy.sidebarContextMenuModeNative);
     setTextById('ag-ns-title-exportSession', extraCopy.exportSessionTitle);
     setTextById('ag-ns-desc-exportSession', extraCopy.exportSessionDesc);
     setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);
@@ -9922,6 +9956,14 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-file-link-context-menu-enabled',
       keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
+    });
+    add({
+      id: 'cvSession.sidebarContextMenuMode',
+      label: extra.sidebarContextMenuModeTitle,
+      description: extra.sidebarContextMenuModeDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-context-menu-mode',
+      keywords: ['sidebar', 'context menu', 'right click', 'multi-select', 'enhanced', 'compatible', 'native', '侧栏右键', '右键菜单', '增强模式', '兼容模式', '原始模式', '多选']
     });
     add({
       id: 'cvSession.exportSession',

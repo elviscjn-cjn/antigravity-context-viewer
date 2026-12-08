@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "内訳と推移",
   "activitySubview.cum_3_desc": "モデル・キャッシュ・月・週別の内訳と累積推移",
   "activitySubview.cum_4_label": "使用量ランク分布",
-  "activitySubview.cum_4_desc": "1日の使用量に応じた4段階ランクの順位別・時系列バー"
+  "activitySubview.cum_4_desc": "1日の使用量に応じた4段階ランクの順位別・時系列バー",
+  "settingsExtra.sidebarContextMenuModeTitle": "サイドバー会話の右クリックメニュー",
+  "settingsExtra.sidebarContextMenuModeDesc": "拡張モードはプラグイン専用メニューを開き、互換モードはネイティブメニューと複数選択を保ちつつステータス設定と会話エクスポートを追加、ネイティブは元のメニューのみ表示します",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "拡張モード",
+  "settingsExtra.sidebarContextMenuModeCompat": "互換モード",
+  "settingsExtra.sidebarContextMenuModeNative": "ネイティブ"
 }

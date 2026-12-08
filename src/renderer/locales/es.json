@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "Desglose y tendencia",
   "activitySubview.cum_3_desc": "Desglose por modelo, caché, mes y semana con tendencia acumulada",
   "activitySubview.cum_4_label": "Niveles de uso",
-  "activitySubview.cum_4_desc": "4 niveles de uso con barras ordenadas y cronológicas"
+  "activitySubview.cum_4_desc": "4 niveles de uso con barras ordenadas y cronológicas",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menú contextual de chats en la barra lateral",
+  "settingsExtra.sidebarContextMenuModeDesc": "Mejorado abre el menú rápido del complemento, Compatible conserva el menú nativo y la selección múltiple añadiendo Definir estado y Exportar conversación, Nativo restaura el menú original",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Mejorado",
+  "settingsExtra.sidebarContextMenuModeCompat": "Compatible",
+  "settingsExtra.sidebarContextMenuModeNative": "Nativo"
 }

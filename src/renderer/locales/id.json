@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "Rincian & Tren",
   "activitySubview.cum_3_desc": "Rincian menurut model, tembolok, bulan, minggu beserta tren kumulatif",
   "activitySubview.cum_4_label": "Tingkat Penggunaan",
-  "activitySubview.cum_4_desc": "4 tingkat penggunaan dengan batang peringkat dan kronologis"
+  "activitySubview.cum_4_desc": "4 tingkat penggunaan dengan batang peringkat dan kronologis",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu klik kanan percakapan bilah samping",
+  "settingsExtra.sidebarContextMenuModeDesc": "Ditingkatkan membuka menu cepat plugin, Kompatibel mempertahankan menu asli dan pilih banyak sambil menambahkan Atur status dan Ekspor percakapan, Asli memakai menu host saja",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Ditingkatkan",
+  "settingsExtra.sidebarContextMenuModeCompat": "Kompatibel",
+  "settingsExtra.sidebarContextMenuModeNative": "Asli"
 }

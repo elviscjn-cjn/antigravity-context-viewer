@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "Döküm ve Eğilim",
   "activitySubview.cum_3_desc": "Birikimli eğilimle model, önbellek, ay ve haftaya göre döküm",
   "activitySubview.cum_4_label": "Kullanım Kademeleri",
-  "activitySubview.cum_4_desc": "Sıralı ve kronolojik çubuklarla 4 kullanım kademesi"
+  "activitySubview.cum_4_desc": "Sıralı ve kronolojik çubuklarla 4 kullanım kademesi",
+  "settingsExtra.sidebarContextMenuModeTitle": "Kenar çubuğu sohbet sağ tık menüsü",
+  "settingsExtra.sidebarContextMenuModeDesc": "Gelişmiş eklenti hızlı menüsünü açar, Uyumlu yerel menüyü ve çoklu seçimi koruyarak Durum ayarla ile Sohbeti dışa aktar ekler, Yerel yalnızca ana menüyü kullanır",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Gelişmiş",
+  "settingsExtra.sidebarContextMenuModeCompat": "Uyumlu",
+  "settingsExtra.sidebarContextMenuModeNative": "Yerel"
 }

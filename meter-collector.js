@@ -6330,6 +6330,9 @@ function getPluginSettings(options = {}) {
     compactModeToggleGuideSeen: uiPrefs.compactModeToggleGuideSeen === true,
     showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch !== false,
     fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
+    sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'compat' || uiPrefs.sidebarContextMenuMode === 'native')
+      ? uiPrefs.sidebarContextMenuMode
+      : 'enhanced',
     shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
       ? uiPrefs.shareButtonPosition
       : 'top-right',
@@ -6635,6 +6638,12 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   if (typeof payload.fileLinkContextMenuEnabled === 'boolean') {
     topLevelUiPrefs.fileLinkContextMenuEnabled = payload.fileLinkContextMenuEnabled;
+  }
+  if (typeof payload.sidebarContextMenuMode === 'string') {
+    const mode = payload.sidebarContextMenuMode.trim().toLowerCase();
+    if (mode === 'enhanced' || mode === 'compat' || mode === 'native') {
+      topLevelUiPrefs.sidebarContextMenuMode = mode;
+    }
   }
   if (typeof payload.shareButtonPosition === 'string') {
     const pos = payload.shareButtonPosition.trim().toLowerCase();
@@ -6966,6 +6975,14 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.fileLinkContextMenuEnabled !== undefined) {
       incomingUiPrefs.fileLinkContextMenuEnabled = Boolean(incomingUiPrefs.fileLinkContextMenuEnabled);
+    }
+    if (incomingUiPrefs.sidebarContextMenuMode !== undefined) {
+      const modeVal = String(incomingUiPrefs.sidebarContextMenuMode || '').trim().toLowerCase();
+      if (modeVal === 'enhanced' || modeVal === 'compat' || modeVal === 'native') {
+        incomingUiPrefs.sidebarContextMenuMode = modeVal;
+      } else {
+        delete incomingUiPrefs.sidebarContextMenuMode;
+      }
     }
     if (incomingUiPrefs.directBackupAccountQuotaQueryEnabled !== undefined) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);

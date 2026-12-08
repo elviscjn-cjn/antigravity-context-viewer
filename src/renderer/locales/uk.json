@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "Розбивка й тренд",
   "activitySubview.cum_3_desc": "Розбивка за моделями, кешем, місяцями й тижнями з накопичувальним трендом",
   "activitySubview.cum_4_label": "Рівні навантаження",
-  "activitySubview.cum_4_desc": "4 рівні денних витрат із рейтинговими та хронологічними стовпцями"
+  "activitySubview.cum_4_desc": "4 рівні денних витрат із рейтинговими та хронологічними стовпцями",
+  "settingsExtra.sidebarContextMenuModeTitle": "Контекстне меню чатів на бічній панелі",
+  "settingsExtra.sidebarContextMenuModeDesc": "Розширений відкриває швидке меню плагіна, Сумісний зберігає рідне меню й множинний вибір із додаванням статусу та експорту, Рідний повертає лише стандартне меню",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Розширений",
+  "settingsExtra.sidebarContextMenuModeCompat": "Сумісний",
+  "settingsExtra.sidebarContextMenuModeNative": "Рідний"
 }

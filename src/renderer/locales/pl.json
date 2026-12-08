@@ -4669,5 +4669,10 @@
   "activitySubview.cum_3_label": "Podział i trend",
   "activitySubview.cum_3_desc": "Podział wg modelu, pamięci podręcznej, miesiąca i tygodnia ze skumulowanym trendem",
   "activitySubview.cum_4_label": "Progi zużycia",
-  "activitySubview.cum_4_desc": "4 progi zużycia ze słupkami uszeregowanymi i chronologicznymi"
+  "activitySubview.cum_4_desc": "4 progi zużycia ze słupkami uszeregowanymi i chronologicznymi",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu kontekstowe rozmów na pasku bocznym",
+  "settingsExtra.sidebarContextMenuModeDesc": "Rozszerzony otwiera szybkie menu wtyczki, Zgodny zachowuje natywne menu i wielokrotny wybór z opcjami Ustaw status i Eksportuj rozmowę, Natywny przywraca oryginalne menu",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Rozszerzony",
+  "settingsExtra.sidebarContextMenuModeCompat": "Zgodny",
+  "settingsExtra.sidebarContextMenuModeNative": "Natywny"
 }

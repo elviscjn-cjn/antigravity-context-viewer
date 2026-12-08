@@ -199,3 +199,293 @@ test('3. context-menu-hub 精准识别对话区文件链接且不干扰网页链
     }
   }
 });
+
+test('4. sidebarContextMenuMode 支持增强模式、兼容模式与原始模式三种行为', () => {
+  assert.equal(AGContextMenuHub.normalizeSidebarContextMenuMode('enhanced'), 'enhanced');
+  assert.equal(AGContextMenuHub.normalizeSidebarContextMenuMode('compat'), 'compat');
+  assert.equal(AGContextMenuHub.normalizeSidebarContextMenuMode('native'), 'native');
+  assert.equal(AGContextMenuHub.normalizeSidebarContextMenuMode('invalid'), 'enhanced');
+  assert.equal(AGContextMenuHub.normalizeSidebarContextMenuMode(undefined, false), 'native');
+
+  function createFakeDom() {
+    const docListeners = new Map();
+    const headChildren = [];
+    const bodyChildren = [];
+    const observers = [];
+
+    function makeEl(tag, initialAttrs = {}) {
+      const attrs = { ...initialAttrs };
+      const listeners = new Map();
+      const children = [];
+      const el = {
+        nodeType: 1,
+        tagName: String(tag || 'div').toUpperCase(),
+        id: '',
+        className: '',
+        style: {},
+        textContent: '',
+        parentElement: null,
+        children,
+        get isConnected() {
+          let cur = this;
+          while (cur) {
+            if (cur === doc.body || cur === doc.head) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        },
+        set innerHTML(val) {
+          this._innerHTML = String(val || '');
+          children.length = 0;
+          if (this._innerHTML.includes('ag-cm-item-label') || this._innerHTML.includes('ag-cm-compat-item-label')) {
+            const lbl = makeEl('span');
+            lbl.className = this._innerHTML.includes('ag-cm-compat-item-label') ? 'ag-cm-compat-item-label' : 'ag-cm-item-label';
+            lbl.parentElement = this;
+            children.push(lbl);
+          }
+        },
+        get innerHTML() {
+          return this._innerHTML || '';
+        },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+        appendChild(child) {
+          child.parentElement = this;
+          children.push(child);
+          for (const obs of observers) {
+            if (obs.active) obs.cb();
+          }
+          return child;
+        },
+        remove() {
+          if (this.parentElement && Array.isArray(this.parentElement.children)) {
+            const idx = this.parentElement.children.indexOf(this);
+            if (idx >= 0) this.parentElement.children.splice(idx, 1);
+          }
+          this.parentElement = null;
+        },
+        contains(target) {
+          let cur = target;
+          while (cur) {
+            if (cur === this) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        },
+        attachShadow() {
+          const sr = makeEl('shadow-root');
+          sr.parentElement = this;
+          this.shadowRoot = sr;
+          return sr;
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        removeEventListener(type, fn) {
+          const arr = listeners.get(type);
+          if (!arr) return;
+          const idx = arr.indexOf(fn);
+          if (idx >= 0) arr.splice(idx, 1);
+        },
+        click() {
+          for (const fn of (listeners.get('click') || [])) {
+            fn({ target: this, preventDefault() {}, stopPropagation() {} });
+          }
+        },
+        trigger(type, ev = {}) {
+          for (const fn of (listeners.get(type) || [])) {
+            fn({ target: this, preventDefault() {}, stopPropagation() {}, ...ev });
+          }
+        },
+        getBoundingClientRect() {
+          return { left: 100, right: 280, top: 80, bottom: 200, width: 180, height: 120 };
+        },
+        closest(sel) {
+          const parts = sel.split(',').map((s) => s.trim());
+          let cur = this;
+          while (cur) {
+            for (const p of parts) {
+              if (matchesSelector(cur, p)) return cur;
+            }
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        querySelector(sel) {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+        querySelectorAll(sel) {
+          const parts = sel.split(',').map((s) => s.trim());
+          const out = [];
+          const walk = (node) => {
+            for (const ch of (node.children || [])) {
+              if (parts.some((p) => matchesSelector(ch, p))) out.push(ch);
+              walk(ch);
+            }
+          };
+          walk(this);
+          return out;
+        }
+      };
+      return el;
+    }
+
+    function matchesSelector(node, sel) {
+      if (!node || !sel) return false;
+      if (sel.startsWith('.')) {
+        return String(node.className || '').split(/\s+/).includes(sel.slice(1));
+      }
+      const attrEq = sel.match(/^(?:([a-z]+))?\[([^=\]]+)="([^"]+)"\]$/);
+      if (attrEq) {
+        const [, tag, k, v] = attrEq;
+        return (!tag || node.tagName.toLowerCase() === tag) && node.getAttribute(k) === v;
+      }
+      const attrHas = sel.match(/^(?:([a-z]+))?\[([^=\]]+)\]$/);
+      if (attrHas) {
+        const [, tag, k] = attrHas;
+        return (!tag || node.tagName.toLowerCase() === tag) && node.getAttribute(k) != null;
+      }
+      return node.tagName.toLowerCase() === sel.toLowerCase();
+    }
+
+    class FakeMutationObserver {
+      constructor(cb) { this.cb = cb; this.active = false; observers.push(this); }
+      observe() { this.active = true; }
+      disconnect() { this.active = false; }
+    }
+
+    const head = makeEl('head');
+    const body = makeEl('body');
+    const doc = {
+      head,
+      body,
+      documentElement: body,
+      createElement: (tag) => makeEl(tag),
+      getElementById: (id) => [...head.children, ...body.children].find((n) => n.id === id) || null,
+      querySelectorAll: (sel) => body.querySelectorAll(sel),
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      removeEventListener(type, fn) {
+        const arr = docListeners.get(type);
+        if (!arr) return;
+        const idx = arr.indexOf(fn);
+        if (idx >= 0) arr.splice(idx, 1);
+      },
+      dispatchEvent() { return true; },
+      fireContextMenu(target) {
+        let prevented = false;
+        let stopped = false;
+        const ev = {
+          target,
+          clientX: 120,
+          clientY: 160,
+          preventDefault() { prevented = true; },
+          stopPropagation() { stopped = true; }
+        };
+        for (const fn of (docListeners.get('contextmenu') || [])) fn(ev);
+        return { prevented, stopped };
+      }
+    };
+    const win = { innerWidth: 1280, innerHeight: 800, MutationObserver: FakeMutationObserver, addEventListener() {}, removeEventListener() {} };
+    return { doc, win, makeEl };
+  }
+
+  const { doc, win, makeEl } = createFakeDom();
+  const sidebarRow = makeEl('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': 'sess-001' });
+  const titleSpan = makeEl('span', { 'data-testid': 'conversation-title' });
+  titleSpan.textContent = '测试会话';
+  sidebarRow.appendChild(titleSpan);
+  doc.body.appendChild(sidebarRow);
+
+  const exportedCalls = [];
+  const statusCalls = [];
+  const hub = AGContextMenuHub.createContextMenuHub({
+    document: doc,
+    window: win,
+    sidebarContextMenuMode: 'enhanced',
+    onExportSession: (info) => exportedCalls.push(info),
+    onSetSessionStatus: (sid, st) => statusCalls.push({ sid, st })
+  });
+  hub.start();
+
+  // 1) 增强模式：拦截右键并弹出插件菜单
+  const rEnhanced = doc.fireContextMenu(titleSpan);
+  assert.equal(rEnhanced.prevented, true);
+  assert.equal(rEnhanced.stopped, true);
+  assert.equal(hub.isMenuOpen(), true);
+  hub.closeMenu();
+
+  // 2) 原始模式：完全放行原生右键，不弹插件菜单也不注入原生菜单
+  hub.setConfig({ sidebarContextMenuMode: 'native' });
+  assert.equal(hub.getSidebarContextMenuMode(), 'native');
+  const rNative = doc.fireContextMenu(titleSpan);
+  assert.equal(rNative.prevented, false);
+  assert.equal(rNative.stopped, false);
+  assert.equal(hub.isMenuOpen(), false);
+  const nativeMenuInNativeMode = makeEl('div', { role: 'menu' });
+  doc.body.appendChild(nativeMenuInNativeMode);
+  assert.equal(nativeMenuInNativeMode.querySelector('[data-ag-cm-compat-injected="true"]'), null);
+  nativeMenuInNativeMode.remove();
+
+  // 3) 兼容模式：放行原生右键并在宿主原生菜单弹出后追加设置状态与导出会话
+  hub.setConfig({ sidebarContextMenuMode: 'compat' });
+  assert.equal(hub.getSidebarContextMenuMode(), 'compat');
+  const rCompat = doc.fireContextMenu(titleSpan);
+  assert.equal(rCompat.prevented, false);
+  assert.equal(rCompat.stopped, false);
+  const nativeMenu = makeEl('div', { role: 'menu' });
+  const nativeMultiSelectItem = makeEl('button', { role: 'menuitem' });
+  nativeMultiSelectItem.textContent = 'Select multiple';
+  nativeMenu.appendChild(nativeMultiSelectItem);
+  doc.body.appendChild(nativeMenu);
+
+  const injectedGroup = nativeMenu.querySelector('[data-ag-cm-compat-injected="true"]');
+  assert.ok(injectedGroup, '兼容模式应向原生菜单追加插件菜单组');
+  const compatStatusBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-set-status"]');
+  const compatExportBtn = nativeMenu.querySelector('[data-testid="ag-cm-compat-export-session"]');
+  assert.ok(compatStatusBtn);
+  assert.ok(compatExportBtn);
+
+  // 点击设置状态打开子菜单并选择状态
+  compatStatusBtn.click();
+  assert.equal(hub.isMenuOpen(), true);
+  const inProgressOpt = hub.getMenuHost().shadowRoot.querySelector('[data-status-option="in_progress"]');
+  assert.ok(inProgressOpt);
+  inProgressOpt.click();
+  assert.deepEqual(statusCalls, [{ sid: 'sess-001', st: 'in_progress' }]);
+
+  // 点击导出会话
+  compatExportBtn.click();
+  assert.deepEqual(exportedCalls, [{ sessionId: 'sess-001', sessionTitle: '测试会话' }]);
+
+  hub.dispose();
+});
+
+test('5. sidebarContextMenuMode 持久化读写与会话设置页三段切换栏接线完整', () => {
+  const { getPluginSettings, savePluginSettings } = require('./meter-collector');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sidebar-ctx-mode-'));
+  try {
+    const initial = getPluginSettings({ agDir: tmpDir });
+    assert.equal(initial.sidebarContextMenuMode, 'enhanced');
+
+    assert.equal(savePluginSettings({ sidebarContextMenuMode: 'compat' }, { agDir: tmpDir }).ok, true);
+    assert.equal(getPluginSettings({ agDir: tmpDir }).sidebarContextMenuMode, 'compat');
+
+    assert.equal(savePluginSettings({ sidebarContextMenuMode: 'native' }, { agDir: tmpDir }).ok, true);
+    assert.equal(getPluginSettings({ agDir: tmpDir }).sidebarContextMenuMode, 'native');
+
+    const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, 'custom_plan_v1.json'), 'utf8'));
+    assert.equal(persisted.uiPreferences.sidebarContextMenuMode, 'native');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.match(settingsUiSrc, /data-ag-ns-seg="sidebarContextMenuMode"/);
+  assert.match(settingsUiSrc, /id="ag-ns-btn-sidebar-ctx-enhanced"/);
+  assert.match(settingsUiSrc, /id="ag-ns-btn-sidebar-ctx-compat"/);
+  assert.match(settingsUiSrc, /id="ag-ns-btn-sidebar-ctx-native"/);
+});
