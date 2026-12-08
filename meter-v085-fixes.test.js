@@ -725,6 +725,54 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
       assert.equal(bootParsed.switches.some(([k]) => k === 'proxy-bypass-list'), false, '空 bypassList 不应附加 proxy-bypass-list 参数');
       assert.deepEqual(bootParsed.sessionCalls[0], { proxyRules: 'http://proxy.local', proxyBypassRules: '' });
 
+      // 同样验证代理不可用时：跳过本次插件代理、不注入开关与 session、不清空用户原有 NO_PROXY、不改动 modules.json
+      const bootUnavailableOut = execFileSync('node', ['-e', `
+        const Module = require('module');
+        const origLoad = Module._load;
+        const switches = [];
+        const sessionCalls = [];
+        Module._load = function (id, parent, isMain) {
+          if (id === 'electron') {
+            return {
+              app: {
+                commandLine: { appendSwitch: (k, v) => switches.push([k, v]) },
+                on: () => {},
+                whenReady: () => Promise.resolve()
+              },
+              session: {
+                defaultSession: { setProxy: async (opts) => sessionCalls.push(opts) },
+                fromPartition: () => ({ setProxy: async (opts) => sessionCalls.push(opts) })
+              }
+            };
+          }
+          if (id === 'child_process') {
+            return { ...origLoad.apply(this, arguments), spawnSync: () => ({ status: 2, stdout: '{"useProxy":false,"reason":"proxy_port_unreachable"}\\n', stderr: '' }) };
+          }
+          return origLoad.apply(this, arguments);
+        };
+        process.env.NO_PROXY = 'user.keep';
+        process.env.no_proxy = 'user.keep';
+        const fn = new Function('require', 'process', 'globalThis', 'console', '__dirname', ${JSON.stringify(bootCode)});
+        fn(require, process, globalThis, console, ${JSON.stringify(ROOT_DIR)});
+        setTimeout(() => {
+          console.log(JSON.stringify({
+            bypassed: process.env.AG_METER_PROXY_BYPASSED,
+            noProxyEnv: process.env.NO_PROXY,
+            switches,
+            sessionCalls
+          }));
+        }, 20);
+      `], {
+        env: { ...process.env },
+        encoding: 'utf8'
+      });
+      const bootUnavailParsed = JSON.parse(bootUnavailableOut.trim().split(/\r?\n/).pop());
+      assert.equal(bootUnavailParsed.bypassed, '1', '代理不可用时应标记 AG_METER_PROXY_BYPASSED=1');
+      assert.equal(bootUnavailParsed.noProxyEnv, 'user.keep', '代理不可用时不得清除用户原有 NO_PROXY');
+      assert.equal(bootUnavailParsed.switches.length, 0, '代理不可用时不得附加代理参数');
+      assert.equal(bootUnavailParsed.sessionCalls.length, 0, '代理不可用时不得设置 session 代理');
+      assert.equal(loadModulesConfig().modules.proxy.enabled, true, '代理不可用时不得改动 modules.json 开关');
+
       // 关闭代理后，CLI proxy:set 仍支持无端口 http://proxy.local
       const cfgBeforeCliSet = loadModulesConfig();
       cfgBeforeCliSet.modules.proxy.enabled = false;

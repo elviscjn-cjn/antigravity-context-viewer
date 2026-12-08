@@ -1966,6 +1966,47 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     assert.deepEqual(switches[0], ['proxy-server', 'socks5://127.0.0.1:17898'], 'Chromium 开关应将 socks5h 映射为 socks5');
     assert.ok(sessionCalls.some(c => c.target === 'default' && c.proxyRules === 'socks5://127.0.0.1:17898'));
     assert.ok(sessionCalls.some(c => c.target === 'webview-anon' && c.proxyRules === 'socks5://127.0.0.1:17898'));
+
+    // 2b. 代理不可用时：跳过本次插件代理，不注入 switch 与 session，不改动 modules.json，保留用户原环境变量
+    const unavailSwitches = [];
+    const unavailSessions = [];
+    const unavailMockCp = {
+      ...require('child_process'),
+      spawnSync: () => ({ status: 2, stdout: '{"useProxy":false,"reason":"proxy_port_unreachable"}\n', stderr: '' })
+    };
+    const unavailElectron = {
+      app: {
+        commandLine: { appendSwitch: (k, v) => unavailSwitches.push([k, v]) },
+        on: () => { },
+        whenReady: () => Promise.resolve()
+      },
+      session: {
+        defaultSession: { setProxy: async (opts) => unavailSessions.push(opts) },
+        fromPartition: () => ({ setProxy: async (opts) => unavailSessions.push(opts) })
+      }
+    };
+    const sbUnavail = {
+      require: (id) => (id === 'electron' ? unavailElectron : id === 'child_process' ? unavailMockCp : require(id)),
+      __dirname,
+      process: {
+        platform: process.platform,
+        execPath: process.execPath,
+        env: {
+          AG_METER_STATE_DIR: tmpDir,
+          HTTP_PROXY: 'http://user-own-proxy:9999'
+        }
+      },
+      console: { warn: () => { } },
+      globalThis: null
+    };
+    sbUnavail.globalThis = sbUnavail;
+    vm.runInNewContext(proxyCode, sbUnavail);
+    await new Promise(r => setImmediate(r));
+    assert.equal(unavailSwitches.length, 0, '代理不可用时不得附加 proxy-server 启动参数');
+    assert.equal(unavailSessions.length, 0, '代理不可用时不得调用 session.setProxy');
+    assert.equal(sbUnavail.process.env.AG_METER_PROXY_BYPASSED, '1', '代理不可用时必须标记 AG_METER_PROXY_BYPASSED=1');
+    assert.equal(sbUnavail.process.env.HTTP_PROXY, 'http://user-own-proxy:9999', '代理不可用时不得改写用户原有环境变量');
+    assert.ok(fs.readFileSync(unifiedFile, 'utf8').includes('socks5h://127.0.0.1:17898/'), '代理不可用时不得修改 modules.json');
     assert.ok(sessionCalls.some(c => c.target === 'dynamic' && c.proxyRules === 'socks5://127.0.0.1:17898'));
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.injectedAtStartup, true);
     assert.equal(sb.globalThis.__AG_PROXY_BOOT_INFO__.active, true);
