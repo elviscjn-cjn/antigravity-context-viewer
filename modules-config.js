@@ -1286,6 +1286,16 @@ function readLaunchProxyStatus(options = {}) {
   } catch {
     status = null;
   }
+  if (!status && globalThis.__AG_PROXY_BOOT_INFO__ && globalThis.__AG_PROXY_BOOT_INFO__.bypassed === true) {
+    const bootInfo = globalThis.__AG_PROXY_BOOT_INFO__;
+    status = sanitizeLaunchProxyStatus({
+      ts: Date.parse(bootInfo.recordedAt || '') || Date.now(),
+      bypassed: true,
+      reason: String(bootInfo.bypassReason || '').trim() || 'proxy_port_unreachable',
+      proxyUrlRedacted: bootInfo.bypassedProxyRedacted || null,
+      entry: 'standard-main'
+    }, options);
+  }
   if (!status && String(process.env.AG_METER_PROXY_BYPASSED || '').trim() === '1') {
     status = sanitizeLaunchProxyStatus({
       ts: Date.now(),

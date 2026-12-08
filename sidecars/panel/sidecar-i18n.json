@@ -35,6 +35,11 @@
     "sidecar.ctxProxyErrTimeout": "连接上游服务超时",
     "sidecar.ctxProxyErrUpstream": "上游服务返回错误 (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "模型列表请求失败，已自动切回原地址并停用：{reason}",
+    "sidecar.ctxProxyPaused": "已暂停",
+    "sidecar.ctxProxyUserOff": "用户已关闭",
+    "sidecar.ctxProxyTempPaused": "因故障暂时停用，已使用原地址（设置保持开启，下次启动会再试）：{reason}",
+    "sidecar.ctxProxyBootRetrying": "启动检测暂未连上，正在后台短暂重试（当前使用原地址，设置保持开启）：{reason}",
+    "sidecar.ctxProxyRestoreFailed": "切回原地址失败，已保留本地代理继续转发（设置保持开启，下次启动会再试）：{reason}",
     "sidecar.limitPlaceholder": "全局默认上限，例如 512000",
     "sidecar.applyLimit": "应用上限",
     "sidecar.syncShortcut": "同步快捷方式",
@@ -99,6 +104,11 @@
     "sidecar.ctxProxyErrTimeout": "連線至上游服務逾時",
     "sidecar.ctxProxyErrUpstream": "上游服務回傳錯誤 (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "模型清單請求失敗，已自動切回原位址並停用：{reason}",
+    "sidecar.ctxProxyPaused": "已暫停",
+    "sidecar.ctxProxyUserOff": "使用者已關閉",
+    "sidecar.ctxProxyTempPaused": "因故障暫時停用，已使用原位址（設定維持開啟，下次啟動會再試）：{reason}",
+    "sidecar.ctxProxyBootRetrying": "啟動檢測暫未連上，正在背景短暫重試（目前使用原位址，設定維持開啟）：{reason}",
+    "sidecar.ctxProxyRestoreFailed": "切回原位址失敗，已保留本機代理繼續轉發（設定維持開啟，下次啟動會再試）：{reason}",
     "sidecar.limitPlaceholder": "全域預設上限，例如 512000",
     "sidecar.applyLimit": "套用上限",
     "sidecar.syncShortcut": "同步捷徑",
@@ -163,6 +173,11 @@
     "sidecar.ctxProxyErrTimeout": "Timed out connecting to the upstream service",
     "sidecar.ctxProxyErrUpstream": "Upstream service returned an error (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Model list request failed; restored original upstream and disabled: {reason}",
+    "sidecar.ctxProxyPaused": "Paused",
+    "sidecar.ctxProxyUserOff": "Turned off by user",
+    "sidecar.ctxProxyTempPaused": "Temporarily paused due to error; using original address (setting kept on, will retry next launch): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Startup check did not connect; retrying briefly in background (using original address, setting kept on): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Failed to restore original address; keeping local proxy forwarding (setting kept on, will retry next launch): {reason}",
     "sidecar.limitPlaceholder": "Global default limit, e.g. 512000",
     "sidecar.applyLimit": "Apply limit",
     "sidecar.syncShortcut": "Sync shortcuts",
@@ -253,7 +268,12 @@
     "sidecar.ctxProxyErrTimeout": "انتهت مهلة الاتصال بالخدمة المصدر",
     "sidecar.ctxProxyErrUpstream": "أعادت الخدمة المصدر خطأ (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "فشل طلب قائمة النماذج؛ تمت استعادة العنوان الأصلي والتعطيل تلقائياً: {reason}",
-    "sidecar.proxyBypassedNotice": "تعذر الوصول إلى الوكيل عند التشغيل ({url})؛ تم التشغيل بدون وكيل الإضافة ولم تتغير الإعدادات المحفوظة."
+    "sidecar.proxyBypassedNotice": "تعذر الوصول إلى الوكيل عند التشغيل ({url})؛ تم التشغيل بدون وكيل الإضافة ولم تتغير الإعدادات المحفوظة.",
+    "sidecar.ctxProxyPaused": "متوقف مؤقتًا",
+    "sidecar.ctxProxyUserOff": "متوقف بواسطة المستخدم",
+    "sidecar.ctxProxyTempPaused": "متوقف مؤقتًا بسبب خطأ؛ يتم استخدام العنوان الأصلي (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}",
+    "sidecar.ctxProxyBootRetrying": "فشل فحص بدء التشغيل؛ جارٍ إعادة المحاولة لفترة وجيزة في الخلفية (العنوان الأصلي قيد الاستخدام ويبقى الإعداد مفعّلًا): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "فشل استعادة العنوان الأصلي؛ يستمر الوكيل المحلي في التمرير (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}"
   },
   "de": {
     "sidecar.subtitle": "Kontext- & Kontingentmonitor",
@@ -317,7 +337,12 @@
     "sidecar.ctxProxyErrTimeout": "Zeitüberschreitung bei der Verbindung zum Upstream-Dienst",
     "sidecar.ctxProxyErrUpstream": "Upstream-Dienst meldete einen Fehler (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Modelllisten-Anfrage fehlgeschlagen; ursprüngliche Adresse wiederhergestellt und deaktiviert: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert."
+    "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert.",
+    "sidecar.ctxProxyPaused": "Pausiert",
+    "sidecar.ctxProxyUserOff": "Vom Benutzer deaktiviert",
+    "sidecar.ctxProxyTempPaused": "Wegen Fehler vorübergehend pausiert; Originaladresse wird verwendet (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Startprüfung fehlgeschlagen; kurzer Hintergrund-Wiederholungsversuch läuft (Originaladresse aktiv, Einstellung bleibt ein): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}"
   },
   "es": {
     "sidecar.subtitle": "Monitor de contexto y cuotas",
@@ -381,7 +406,12 @@
     "sidecar.ctxProxyErrTimeout": "Tiempo de espera agotado al conectar con el servicio ascendente",
     "sidecar.ctxProxyErrUpstream": "El servicio ascendente devolvió un error (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Falló la solicitud de lista de modelos; se restauró la dirección original y se desactivó: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió."
+    "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió.",
+    "sidecar.ctxProxyPaused": "En pausa",
+    "sidecar.ctxProxyUserOff": "Desactivado por el usuario",
+    "sidecar.ctxProxyTempPaused": "Pausado temporalmente por error; usando dirección original (ajuste sigue activado, se reintentará al próximo inicio): {reason}",
+    "sidecar.ctxProxyBootRetrying": "La comprobación de inicio no conectó; reintentando brevemente en segundo plano (usando dirección original, ajuste activado): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "No se pudo restaurar la dirección original; se mantiene el proxy local reenviando (ajuste activado, se reintentará al próximo inicio): {reason}"
   },
   "fr": {
     "sidecar.subtitle": "Moniteur de contexte et quotas",
@@ -445,7 +475,12 @@
     "sidecar.ctxProxyErrTimeout": "Délai dépassé lors de la connexion au service amont",
     "sidecar.ctxProxyErrUpstream": "Le service amont a renvoyé une erreur (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Échec de la récupération de la liste des modèles ; adresse d’origine restaurée et désactivée : {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy indisponible au démarrage ({url}) ; démarré sans le proxy de l’extension. Les paramètres enregistrés restent inchangés."
+    "sidecar.proxyBypassedNotice": "Proxy indisponible au démarrage ({url}) ; démarré sans le proxy de l’extension. Les paramètres enregistrés restent inchangés.",
+    "sidecar.ctxProxyPaused": "En pause",
+    "sidecar.ctxProxyUserOff": "Désactivé par l’utilisateur",
+    "sidecar.ctxProxyTempPaused": "Mis en pause suite à une erreur ; adresse d’origine utilisée (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}",
+    "sidecar.ctxProxyBootRetrying": "Échec du contrôle au démarrage ; courte nouvelle tentative en arrière-plan (adresse d’origine active, réglage conservé activé) : {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Impossible de restaurer l’adresse d’origine ; le proxy local continue le transfert (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}"
   },
   "hi": {
     "sidecar.subtitle": "संदर्भ और कोटा मॉनिटर",
@@ -509,7 +544,12 @@
     "sidecar.ctxProxyErrTimeout": "अपस्ट्रीम सेवा से कनेक्ट करते समय समय समाप्त हो गया",
     "sidecar.ctxProxyErrUpstream": "अपस्ट्रीम सेवा ने त्रुटि लौटाई (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "मॉडल सूची अनुरोध विफल हुआ; मूल पता बहाल कर अक्षम किया गया: {reason}",
-    "sidecar.proxyBypassedNotice": "स्टार्टअप पर प्रॉक्सी ({url}) उपलब्ध नहीं था; बिना प्लगइन प्रॉक्सी शुरू किया गया। सहेजी गई सेटिंग्स नहीं बदली गईं।"
+    "sidecar.proxyBypassedNotice": "स्टार्टअप पर प्रॉक्सी ({url}) उपलब्ध नहीं था; बिना प्लगइन प्रॉक्सी शुरू किया गया। सहेजी गई सेटिंग्स नहीं बदली गईं।",
+    "sidecar.ctxProxyPaused": "अस्थायी रूप से रुका",
+    "sidecar.ctxProxyUserOff": "उपयोगकर्ता द्वारा बंद",
+    "sidecar.ctxProxyTempPaused": "त्रुटि के कारण अस्थायी रूप से रुका; मूल पता उपयोग में है (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}",
+    "sidecar.ctxProxyBootRetrying": "स्टार्टअप जाँच कनेक्ट नहीं हो सकी; पृष्ठभूमि में संक्षिप्त पुनः प्रयास जारी है (मूल पता उपयोग में, सेटिंग चालू): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "मूल पता बहाल करने में विफल; स्थानीय प्रॉक्सी फ़ॉरवर्डिंग जारी रखेगा (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}"
   },
   "id": {
     "sidecar.subtitle": "Pemantau konteks & kuota",
@@ -573,7 +613,12 @@
     "sidecar.ctxProxyErrTimeout": "Waktu koneksi ke layanan upstream habis",
     "sidecar.ctxProxyErrUpstream": "Layanan upstream mengembalikan kesalahan (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Permintaan daftar model gagal; alamat asli dipulihkan dan dinonaktifkan: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy tidak tersedia saat peluncuran ({url}); dimulai tanpa proxy plugin. Pengaturan tersimpan tidak diubah."
+    "sidecar.proxyBypassedNotice": "Proxy tidak tersedia saat peluncuran ({url}); dimulai tanpa proxy plugin. Pengaturan tersimpan tidak diubah.",
+    "sidecar.ctxProxyPaused": "Dijeda",
+    "sidecar.ctxProxyUserOff": "Dimatikan oleh pengguna",
+    "sidecar.ctxProxyTempPaused": "Dijeda sementara karena galat; memakai alamat asli (pengaturan tetap aktif, dicoba lagi saat peluncuran berikutnya): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Pemeriksaan awal gagal terhubung; mencoba ulang sebentar di latar belakang (memakai alamat asli, pengaturan tetap aktif): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Gagal memulihkan alamat asli; proksi lokal tetap meneruskan lalu lintas (pengaturan tetap aktif, dicoba lagi nanti): {reason}"
   },
   "it": {
     "sidecar.subtitle": "Monitor contesto e quote",
@@ -637,7 +682,12 @@
     "sidecar.ctxProxyErrTimeout": "Timeout durante la connessione al servizio upstream",
     "sidecar.ctxProxyErrUpstream": "Il servizio upstream ha restituito un errore (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Richiesta elenco modelli non riuscita; indirizzo originale ripristinato e disattivato: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate."
+    "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate.",
+    "sidecar.ctxProxyPaused": "In pausa",
+    "sidecar.ctxProxyUserOff": "Disattivato dall’utente",
+    "sidecar.ctxProxyTempPaused": "Sospeso temporaneamente per errore; uso dell’indirizzo originale (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Verifica di avvio fallita; breve nuovo tentativo in background (indirizzo originale in uso, impostazione attiva): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}"
   },
   "ja": {
     "sidecar.subtitle": "コンテキストとクォータ監視",
@@ -701,7 +751,12 @@
     "sidecar.ctxProxyErrTimeout": "アップストリームサービスへの接続がタイムアウトしました",
     "sidecar.ctxProxyErrUpstream": "アップストリームサービスがエラーを返しました (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "モデル一覧の取得に失敗したため、元のアドレスへ戻して無効化しました: {reason}",
-    "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。"
+    "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。",
+    "sidecar.ctxProxyPaused": "一時停止中",
+    "sidecar.ctxProxyUserOff": "ユーザーがオフにしました",
+    "sidecar.ctxProxyTempPaused": "障害のため一時停止し元のアドレスを使用しています（設定はオンのまま、次回起動時に再試行）：{reason}",
+    "sidecar.ctxProxyBootRetrying": "起動時の接続確認に失敗したためバックグラウンドで短時間再試行中（元のアドレスを使用、設定はオンのまま）：{reason}",
+    "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}"
   },
   "ko": {
     "sidecar.subtitle": "컨텍스트 및 할당량 모니터",
@@ -765,7 +820,12 @@
     "sidecar.ctxProxyErrTimeout": "업스트림 서비스 연결 시간이 초과되었습니다",
     "sidecar.ctxProxyErrUpstream": "업스트림 서비스가 오류를 반환했습니다 (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "모델 목록 요청이 실패하여 원래 주소로 복구하고 비활성화했습니다: {reason}",
-    "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다."
+    "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다.",
+    "sidecar.ctxProxyPaused": "일시 중지됨",
+    "sidecar.ctxProxyUserOff": "사용자가 끔",
+    "sidecar.ctxProxyTempPaused": "오류로 일시 중지되어 원래 주소를 사용 중입니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
+    "sidecar.ctxProxyBootRetrying": "시작 확인 연결 실패, 백그라운드에서 잠시 재시도 중(원래 주소 사용, 설정은 켜짐 유지): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}"
   },
   "nl": {
     "sidecar.subtitle": "Context- en quotummonitor",
@@ -829,7 +889,12 @@
     "sidecar.ctxProxyErrTimeout": "Time-out bij verbinden met de upstream-service",
     "sidecar.ctxProxyErrUpstream": "Upstream-service gaf een fout terug (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Ophalen van modellenlijst mislukt; oorspronkelijk adres hersteld en uitgeschakeld: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd."
+    "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd.",
+    "sidecar.ctxProxyPaused": "Gepauzeerd",
+    "sidecar.ctxProxyUserOff": "Uitgeschakeld door gebruiker",
+    "sidecar.ctxProxyTempPaused": "Tijdelijk gepauzeerd door fout; oorspronkelijk adres wordt gebruikt (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Opstartcontrole mislukt; korte nieuwe poging op achtergrond (oorspronkelijk adres actief, instelling blijft aan): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}"
   },
   "pl": {
     "sidecar.subtitle": "Monitor kontekstu i limitów",
@@ -893,7 +958,12 @@
     "sidecar.ctxProxyErrTimeout": "Przekroczono limit czasu połączenia z usługą nadrzędną",
     "sidecar.ctxProxyErrUpstream": "Usługa nadrzędna zwróciła błąd (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Żądanie listy modeli nie powiodło się; przywrócono oryginalny adres i wyłączono: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy niedostępne przy starcie ({url}); uruchomiono bez proxy wtyczki. Zapisane ustawienia bez zmian."
+    "sidecar.proxyBypassedNotice": "Proxy niedostępne przy starcie ({url}); uruchomiono bez proxy wtyczki. Zapisane ustawienia bez zmian.",
+    "sidecar.ctxProxyPaused": "Wstrzymano",
+    "sidecar.ctxProxyUserOff": "Wyłączono przez użytkownika",
+    "sidecar.ctxProxyTempPaused": "Tymczasowo wstrzymano z powodu błędu; używany jest pierwotny adres (ustawienie pozostaje włączone, ponowna próba przy następnym uruchomieniu): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Sprawdzanie przy starcie nie powiodło się; trwa krótka ponowna próba w tle (pierwotny adres aktywny, ustawienie włączone): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}"
   },
   "pt-BR": {
     "sidecar.subtitle": "Monitor de contexto e cotas",
@@ -957,7 +1027,12 @@
     "sidecar.ctxProxyErrTimeout": "Tempo esgotado ao conectar ao serviço upstream",
     "sidecar.ctxProxyErrUpstream": "O serviço upstream retornou erro (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Falha ao obter lista de modelos; endereço original restaurado e desativado: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas."
+    "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas.",
+    "sidecar.ctxProxyPaused": "Pausado",
+    "sidecar.ctxProxyUserOff": "Desativado pelo usuário",
+    "sidecar.ctxProxyTempPaused": "Pausado temporariamente por erro; usando endereço original (configuração mantida ativa, tentará novamente ao reiniciar): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Falha na verificação inicial; tentando novamente em segundo plano (usando endereço original, configuração mantida ativa): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}"
   },
   "ru": {
     "sidecar.subtitle": "Монитор контекста и квот",
@@ -1021,7 +1096,12 @@
     "sidecar.ctxProxyErrTimeout": "Превышено время ожидания подключения к upstream-сервису",
     "sidecar.ctxProxyErrUpstream": "Upstream-сервис вернул ошибку (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Запрос списка моделей не удался; исходный адрес восстановлен, функция отключена: {reason}",
-    "sidecar.proxyBypassedNotice": "Прокси недоступен при запуске ({url}); запуск без прокси плагина. Сохранённые настройки не изменены."
+    "sidecar.proxyBypassedNotice": "Прокси недоступен при запуске ({url}); запуск без прокси плагина. Сохранённые настройки не изменены.",
+    "sidecar.ctxProxyPaused": "Приостановлено",
+    "sidecar.ctxProxyUserOff": "Отключено пользователем",
+    "sidecar.ctxProxyTempPaused": "Временно приостановлено из-за ошибки; используется исходный адрес (настройка остаётся включённой, повтор при следующем запуске): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Проверка при запуске не удалась; выполняется короткий повтор в фоне (исходный адрес активен, настройка остаётся включённой): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Не удалось вернуть исходный адрес; локальный прокси продолжает пересылку (настройка остаётся включённой, повтор при следующем запуске): {reason}"
   },
   "th": {
     "sidecar.subtitle": "ตัวติดตามบริบทและโควตา",
@@ -1085,7 +1165,12 @@
     "sidecar.ctxProxyErrTimeout": "หมดเวลาการเชื่อมต่อกับบริการต้นทาง",
     "sidecar.ctxProxyErrUpstream": "บริการต้นทางส่งคืนข้อผิดพลาด (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "คำขอรายการโมเดลล้มเหลว ระบบกู้คืนที่อยู่เดิมและปิดใช้งานแล้ว: {reason}",
-    "sidecar.proxyBypassedNotice": "พร็อกซีใช้งานไม่ได้ตอนเปิด ({url}) จึงเริ่มโดยไม่ใช้พร็อกซีปลั๊กอิน การตั้งค่าที่บันทึกไว้ไม่เปลี่ยนแปลง"
+    "sidecar.proxyBypassedNotice": "พร็อกซีใช้งานไม่ได้ตอนเปิด ({url}) จึงเริ่มโดยไม่ใช้พร็อกซีปลั๊กอิน การตั้งค่าที่บันทึกไว้ไม่เปลี่ยนแปลง",
+    "sidecar.ctxProxyPaused": "หยุดชั่วคราว",
+    "sidecar.ctxProxyUserOff": "ผู้ใช้ปิดใช้งาน",
+    "sidecar.ctxProxyTempPaused": "หยุดชั่วคราวเนื่องจากข้อผิดพลาด กำลังใช้ที่อยู่เดิม (คงการตั้งค่าเปิดไว้ จะลองใหม่เมื่อเปิดครั้งถัดไป): {reason}",
+    "sidecar.ctxProxyBootRetrying": "การตรวจสอบตอนเริ่มต้นเชื่อมต่อไม่ได้ กำลังลองใหม่สั้นๆ เบื้องหลัง (ใช้ที่อยู่เดิม คงการตั้งค่าเปิดไว้): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "คืนค่าที่อยู่เดิมไม่สำเร็จ คงพร็อกซีโลคอลส่งต่อไว้ (คงการตั้งค่าเปิดไว้ จะลองใหม่เมื่อเปิดครั้งถัดไป): {reason}"
   },
   "tr": {
     "sidecar.subtitle": "Bağlam ve kota izleyicisi",
@@ -1149,7 +1234,12 @@
     "sidecar.ctxProxyErrTimeout": "Yukarı akış hizmetine bağlanırken zaman aşımı oluştu",
     "sidecar.ctxProxyErrUpstream": "Yukarı akış hizmeti hata döndürdü (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Model listesi isteği başarısız oldu; özgün adres geri yüklendi ve devre dışı bırakıldı: {reason}",
-    "sidecar.proxyBypassedNotice": "Başlatmada proxy ({url}) kullanılamadı; eklenti proxy’si olmadan başlatıldı. Kayıtlı ayarlar değiştirilmedi."
+    "sidecar.proxyBypassedNotice": "Başlatmada proxy ({url}) kullanılamadı; eklenti proxy’si olmadan başlatıldı. Kayıtlı ayarlar değiştirilmedi.",
+    "sidecar.ctxProxyPaused": "Duraklatıldı",
+    "sidecar.ctxProxyUserOff": "Kullanıcı tarafından kapatıldı",
+    "sidecar.ctxProxyTempPaused": "Hata nedeniyle geçici olarak duraklatıldı; özgün adres kullanılıyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Başlangıç denetimi bağlanamadı; arka planda kısa süreli yeniden deneniyor (özgün adres kullanılıyor, ayar açık kalır): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Özgün adres geri yüklenemedi; yerel proxy iletmeye devam ediyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}"
   },
   "uk": {
     "sidecar.subtitle": "Монітор контексту та квот",
@@ -1213,7 +1303,12 @@
     "sidecar.ctxProxyErrTimeout": "Час очікування підключення до upstream-сервісу вичерпано",
     "sidecar.ctxProxyErrUpstream": "Upstream-сервіс повернув помилку (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Запит списку моделей не вдався; відновлено початкову адресу та вимкнено: {reason}",
-    "sidecar.proxyBypassedNotice": "Проксі недоступний під час запуску ({url}); запущено без проксі плагіна. Збережені налаштування не змінено."
+    "sidecar.proxyBypassedNotice": "Проксі недоступний під час запуску ({url}); запущено без проксі плагіна. Збережені налаштування не змінено.",
+    "sidecar.ctxProxyPaused": "Призупинено",
+    "sidecar.ctxProxyUserOff": "Вимкнено користувачем",
+    "sidecar.ctxProxyTempPaused": "Тимчасово призупинено через помилку; використовується початкова адреса (налаштування залишається увімкненим, повтор під час наступного запуску): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Перевірка під час запуску не вдалася; короткий повтор у фоні (використовується початкова адреса, налаштування увімкнене): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Не вдалося відновити початкову адресу; локальний проксі продовжує пересилання (налаштування увімкнене, повтор під час наступного запуску): {reason}"
   },
   "vi": {
     "sidecar.subtitle": "Giám sát ngữ cảnh & hạn mức",
@@ -1277,6 +1372,11 @@
     "sidecar.ctxProxyErrTimeout": "Hết thời gian kết nối đến dịch vụ upstream",
     "sidecar.ctxProxyErrUpstream": "Dịch vụ upstream trả về lỗi (HTTP {status})",
     "sidecar.ctxProxyAutoDisabled": "Yêu cầu danh sách mô hình thất bại; đã khôi phục địa chỉ gốc và tắt: {reason}",
-    "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi."
+    "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi.",
+    "sidecar.ctxProxyPaused": "Tạm dừng",
+    "sidecar.ctxProxyUserOff": "Người dùng đã tắt",
+    "sidecar.ctxProxyTempPaused": "Tạm dừng do lỗi; đang dùng địa chỉ gốc (cài đặt vẫn bật, sẽ thử lại ở lần khởi động sau): {reason}",
+    "sidecar.ctxProxyBootRetrying": "Kiểm tra khi khởi động chưa kết nối được; đang thử lại ngắn ở nền (dùng địa chỉ gốc, cài đặt vẫn bật): {reason}",
+    "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}"
   }
 }

@@ -2004,7 +2004,8 @@ test('代理配置优先隔离不回落旧 proxy.json、强制覆盖污染 env�
     await new Promise(r => setImmediate(r));
     assert.equal(unavailSwitches.length, 0, '代理不可用时不得附加 proxy-server 启动参数');
     assert.equal(unavailSessions.length, 0, '代理不可用时不得调用 session.setProxy');
-    assert.equal(sbUnavail.process.env.AG_METER_PROXY_BYPASSED, '1', '代理不可用时必须标记 AG_METER_PROXY_BYPASSED=1');
+    assert.equal(sbUnavail.globalThis.__AG_PROXY_BOOT_INFO__.bypassed, true, '代理不可用时必须在 __AG_PROXY_BOOT_INFO__ 记录 bypassed=true');
+    assert.equal(sbUnavail.process.env.AG_METER_PROXY_BYPASSED, undefined, '标准版主进程不得向 process.env 写入 AG_METER_PROXY_BYPASSED 以防 app.relaunch() 继承');
     assert.equal(sbUnavail.process.env.HTTP_PROXY, 'http://user-own-proxy:9999', '代理不可用时不得改写用户原有环境变量');
     assert.ok(fs.readFileSync(unifiedFile, 'utf8').includes('socks5h://127.0.0.1:17898/'), '代理不可用时不得修改 modules.json');
     assert.ok(sessionCalls.some(c => c.target === 'dynamic' && c.proxyRules === 'socks5://127.0.0.1:17898'));

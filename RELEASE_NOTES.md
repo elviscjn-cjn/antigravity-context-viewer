@@ -25,7 +25,7 @@
 - **原生插件版 macOS/跨平台 3 项修复（#231）**.
   - 重启客户端前清理 `ELECTRON_RUN_AS_NODE` 等 Node 子进程变量，macOS 与 Linux 按精确可执行路径定位目标进程并排除自身，避免误伤当前脚本或其他安装位置导致重启失效.
   - 侧栏隐藏状态的提示条与 Toast 强制折叠不占高度，消除空白横条.
-  - 上下文上限代理启用前先严格校验证书并探测上游连通性（不关闭 TLS 证书校验），运行期模型列表持续失败时自动恢复原上游地址并停用代理，在侧栏与设置页以 20 种语言显示脱敏失败原因.
+  - 上下文上限代理启用前先严格校验证书并探测上游连通性（不关闭 TLS 证书校验），启动检测失败或运行期 60 秒内连续 2 次故障（或证书不受信任）时自动切回原上游地址并仅本次暂时停用而不关闭用户已保存的开关，启动连接失败/超时会在后台有限次短暂重试，切回原地址失败时保留本地代理继续透明转发，在侧栏与设置页以 20 种语言区分用户关闭与故障暂停状态并显示脱敏失败原因.
 - **输入预测与下一句预测按当前会话隔离（留言板 #161）**. 将输入框上下文采集、缓存与后端查询严格绑定到当前聚焦输入框所属会话与项目（含分屏与子代理面板），禁止回退读取整页 DOM，切换会话后丢弃过期预测，修复不同项目间预测串会话问题.
 - **模型用量直接列出未映射原始模型编号（#228）**. 本地记录带有 `MODEL_PLACEHOLDER_*` 等未映射原始编号的用量按编号单独列出（如「未知模型 (MODEL_PLACEHOLDER_M999)」），图例、图表、提示框、分组与个人主页模型表全部一致；真正无编号记录与对账差额仍归入「未标明模型」，总用量与每日用量保持不变. 旧汇总中已丢失编号的历史记录无法补回，且本地仅反映记录到的编号、不能证明服务端实际调用模型.
 - **Windows 设置页子进程无窗化与查询短缓存**. 为全部后台子进程补齐 `windowsHide: true`（保持用户主动打开的终端可见），切换设置子页按需刷新并短时缓存，消除 Windows 切页闪黑窗现象.
@@ -66,8 +66,8 @@
 - **Native plugin macOS & cross-platform fixes (#231)**.
   - Stripped Node child-only env vars (`ELECTRON_RUN_AS_NODE`, etc.) before relaunch and matched target processes strictly by exact executable path while excluding the launcher shell itself.
   - Collapsed hidden sidecar banners and toasts cleanly so no blank bar remains.
-  - Added strict TLS pre-enable upstream probe and runtime automatic fallback/restore for the CloudCode context-limit proxy when model list requests fail, surfacing redacted failure reasons across 20 languages in both sidecar and settings.
-- **Session-scoped typing & next-prompt prediction (Discussion #161)**. Strictly scoped composer turn extraction, caches, and backend lookups to the active composer's session and project (including split panes and sub-agent dialogs), preventing cross-project prediction leakage.
+  - Added strict TLS pre-enable upstream probe and automatic fallback for the CloudCode context-limit proxy: startup probe failures or 2 consecutive runtime errors within 60s (or immediate untrusted certificate errors) pause the proxy for the current session without turning off the saved user switch, briefly retry transient startup failures in the background, restore the original upstream on failed re-saves or fallbacks (keeping local passthrough active if restoration fails), and distinguish user-disabled vs. temporarily paused states across 20 languages.
+- **Session-scoped typing & next-prompt prediction (Issue #161)**. Strictly scoped composer turn extraction, caches, and backend lookups to the active composer's session and project (including split panes and sub-agent dialogs), preventing cross-project prediction leakage.
 - **Individual raw model IDs in usage breakdown (#228)**. Unmapped raw IDs such as `MODEL_PLACEHOLDER_*` are now listed individually (e.g. `Unknown model (MODEL_PLACEHOLDER_M999)`) consistently across charts, legends, tooltips, groupings, and profile tables while keeping totals identical; records truly missing an ID and reconciliation deltas remain under Unattributed. Historical summaries that already lost raw IDs cannot be reconstructed, and displayed IDs only reflect locally recorded values rather than proving server-side routing.
 - **Hidden Windows background subprocesses & short settings query cache**. Added `windowsHide: true` to background subprocesses while keeping user-launched terminals visible and cached per-tab settings queries to eliminate console flashes.
 - **Swarm sub-agent fallback Auto menu theme sync**. Fixed light-theme contrast on the fallback Auto composer menu.
@@ -79,7 +79,7 @@
 - Thanks to Ofri Peretz (@ofri-peretz) for contributing #226.
 - Thanks to 张旻昊 (@keaihh0325) for contributing #227.
 - Thanks to @NUTTCHGROUP for contributing #220 and #222.
-- Thanks to @over-star (#225), @jackgojo931-cyber (#228, #229), @xinluoxueyuan (#230), @Blackwatch927 (#231), @Jask0b, and @mandyssanctuary-cloud (Discussion #161) for detailed reports and diagnostics.
+- Thanks to @over-star (#225), @jackgojo931-cyber (#228, #229), @xinluoxueyuan (#230), @Blackwatch927 (#231), @Jask0b, and @mandyssanctuary-cloud (Issue #161) for detailed reports and diagnostics.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>

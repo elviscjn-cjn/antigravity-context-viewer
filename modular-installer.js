@@ -93,9 +93,18 @@ try {
   );
 
   const _launcherBypassed = process.env.AG_METER_PROXY_BYPASSED === '1';
+  const _launcherBypassReason = _launcherBypassed ? String(process.env.AG_METER_PROXY_BYPASS_REASON || '').trim() : '';
   const _launcherOverride = (!_launcherBypassed && process.env.AG_METER_NO_TUN_LAUNCH === '1')
     ? _normalizeUrl(process.env.HTTPS_PROXY || process.env.HTTP_PROXY)
     : '';
+  // Consume one-shot launcher markers so Electron app.relaunch() child processes re-probe saved proxy on restart.
+  if (_launcherBypassed) {
+    try { delete process.env.AG_METER_PROXY_BYPASSED; } catch {}
+    try { delete process.env.AG_METER_PROXY_BYPASS_REASON; } catch {}
+  }
+  if (process.env.AG_METER_NO_TUN_LAUNCH === '1') {
+    try { delete process.env.AG_METER_NO_TUN_LAUNCH; } catch {}
+  }
   if (_launcherOverride) {
     _proxyUrl = _launcherOverride;
     _noProxy = process.env.NO_PROXY || '';
@@ -136,7 +145,11 @@ try {
   }
 
   // Standard edition direct launch (not via pre-probed launcher): probe saved proxy before applying.
+  let _probeBypassed = false;
+  let _probeBypassReason = null;
+  let _bypassedProxyRedacted = null;
   if (_proxyUrl && !_launcherOverride && !_launcherBypassed) {
+    const _rawCandidateRedacted = _proxyUrl.replace(/\\/\\/[^/@\\s]+@/, '//');
     try {
       const _cp = require('child_process');
       const _stateBase = _matchedCfgPath ? _path.dirname(_matchedCfgPath) : _path.join(_localApp, 'AntigravityContextMeter');
@@ -166,28 +179,28 @@ try {
           } catch {}
           if (!_pr || _pr.status !== 2) {
             try {
-              const _safeUrl = _proxyUrl.replace(/\\/\\/[^/@\\s]+@/, '//');
               _fs.mkdirSync(_path.dirname(_statusFile), { recursive: true });
-              _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _safeUrl, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
+              _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _rawCandidateRedacted, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
             } catch {}
           }
         }
       } else {
         try {
-          const _safeUrl = _proxyUrl.replace(/\\/\\/[^/@\\s]+@/, '//');
           _fs.mkdirSync(_path.dirname(_statusFile), { recursive: true });
-          _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _safeUrl, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
+          _fs.writeFileSync(_statusFile, JSON.stringify({ ts: Date.now(), bypassed: true, reason: _bypassReason, proxyUrlRedacted: _rawCandidateRedacted, suggestedProxyUrl: null, entry: 'standard-main', elapsedMs: 0, attempts: 1 }, null, 2) + '\\n', 'utf8');
         } catch {}
       }
       if (!_probeOk) {
         _proxyUrl = null;
-        process.env.AG_METER_PROXY_BYPASSED = '1';
-        process.env.AG_METER_PROXY_BYPASS_REASON = _bypassReason;
+        _probeBypassed = true;
+        _probeBypassReason = _bypassReason;
+        _bypassedProxyRedacted = _rawCandidateRedacted;
       }
     } catch (_probeErr) {
       _proxyUrl = null;
-      process.env.AG_METER_PROXY_BYPASSED = '1';
-      process.env.AG_METER_PROXY_BYPASS_REASON = 'proxy_probe_unavailable';
+      _probeBypassed = true;
+      _probeBypassReason = 'proxy_probe_unavailable';
+      _bypassedProxyRedacted = _rawCandidateRedacted;
     }
   }
 
@@ -275,6 +288,9 @@ try {
     globalThis.__AG_PROXY_BOOT_INFO__ = {
       injectedAtStartup: true,
       active: Boolean(_proxyUrl),
+      bypassed: Boolean(_launcherBypassed || _probeBypassed),
+      bypassReason: _launcherBypassed ? (_launcherBypassReason || 'proxy_port_unreachable') : (_probeBypassed ? _probeBypassReason : null),
+      bypassedProxyRedacted: _bypassedProxyRedacted,
       proxyUrl: _proxyUrl || null,
       chromiumProxyUrl: _chromiumProxy || null,
       bypassList: typeof _noProxy === 'string' ? _noProxy : '',

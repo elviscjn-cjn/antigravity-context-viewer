@@ -355,7 +355,6 @@ test('standard edition main-process proxy code skips broken proxy on direct laun
     const sessionProxies = [];
     const fakeEnv = {
       ...process.env,
-      AG_METER_STATE_DIR: subDir,
       HTTP_PROXY: '',
       HTTPS_PROXY: '',
       ALL_PROXY: '',
@@ -364,7 +363,8 @@ test('standard edition main-process proxy code skips broken proxy on direct laun
       all_proxy: '',
       AG_METER_NO_TUN_LAUNCH: '',
       AG_METER_PROXY_BYPASSED: '',
-      ...extraEnv
+      ...extraEnv,
+      AG_METER_STATE_DIR: subDir
     };
     const fakeElectron = {
       app: {
@@ -377,32 +377,113 @@ test('standard edition main-process proxy code skips broken proxy on direct laun
       }
     };
     const code = generateProxyUtilsCode();
-    const fn = new Function('require', 'process', '__dirname', 'console', code);
+    const sandboxGlobal = {};
+    const fn = new Function('require', 'process', 'globalThis', '__dirname', 'console', code);
     fn(
       (id) => (id === 'electron' ? fakeElectron : require(id)),
       { ...process, env: fakeEnv, execPath: process.execPath },
+      sandboxGlobal,
       __dirname,
       console
     );
-    return { switches, fakeEnv, subDir, cfgRaw: fs.readFileSync(cfgPath, 'utf8') };
+    return { switches, fakeEnv, subDir, bootInfo: sandboxGlobal.__AG_PROXY_BOOT_INFO__, cfgRaw: fs.readFileSync(cfgPath, 'utf8') };
   };
 
-  // 1. Direct launch with https-on-http mismatch -> skips proxy, sets AG_METER_PROXY_BYPASSED=1
+  // 1. Direct launch with https-on-http mismatch -> skips proxy, records bootInfo.bypassed without polluting process.env
   const bad = runMainCode(`https://127.0.0.1:${okProxy.port}`);
   assert.equal(bad.switches.length, 0, 'broken proxy must not append proxy-server switch');
   assert.equal(bad.fakeEnv.HTTP_PROXY, '');
-  assert.equal(bad.fakeEnv.AG_METER_PROXY_BYPASSED, '1');
+  assert.equal(bad.bootInfo?.bypassed, true);
+  assert.equal(bad.fakeEnv.AG_METER_PROXY_BYPASSED, '', 'must not write AG_METER_PROXY_BYPASSED=1 into process.env');
   assert.ok(bad.cfgRaw.includes(`https://127.0.0.1:${okProxy.port}`), 'modules.json must remain untouched');
+
+  // 1b. Simulating app.relaunch() inheriting bad.fakeEnv after proxy is fixed -> must re-probe and apply proxy
+  const relaunchedAfterDirectBypass = runMainCode(`http://127.0.0.1:${okProxy.port}`, bad.fakeEnv);
+  assert.ok(
+    relaunchedAfterDirectBypass.switches.some(([k, v]) => k === 'proxy-server' && v === `http://127.0.0.1:${okProxy.port}`),
+    'app.relaunch() after direct bypass must re-probe and apply healthy proxy'
+  );
 
   // 2. Direct launch with healthy proxy -> applies proxy
   const good = runMainCode(`http://127.0.0.1:${okProxy.port}`);
   assert.ok(good.switches.some(([k, v]) => k === 'proxy-server' && v === `http://127.0.0.1:${okProxy.port}`));
   assert.equal(good.fakeEnv.HTTP_PROXY, `http://127.0.0.1:${okProxy.port}`);
 
-  // 3. Already bypassed by launcher -> never re-applies proxy
-  const preBypassed = runMainCode(`http://127.0.0.1:${okProxy.port}`, { AG_METER_PROXY_BYPASSED: '1' });
+  // 3. Already bypassed by launcher -> skips proxy once, consumes env flag so subsequent app.relaunch() re-probes
+  const preBypassed = runMainCode(`http://127.0.0.1:${okProxy.port}`, { AG_METER_PROXY_BYPASSED: '1', AG_METER_PROXY_BYPASS_REASON: 'proxy_port_unreachable' });
   assert.equal(preBypassed.switches.length, 0);
   assert.equal(preBypassed.fakeEnv.HTTP_PROXY, '');
+  assert.equal(preBypassed.bootInfo?.bypassed, true);
+  assert.equal(preBypassed.fakeEnv.AG_METER_PROXY_BYPASSED, undefined, 'one-shot launcher flag must be consumed from process.env');
+  const relaunchedAfterLauncherBypass = runMainCode(`http://127.0.0.1:${okProxy.port}`, preBypassed.fakeEnv);
+  assert.ok(
+    relaunchedAfterLauncherBypass.switches.some(([k, v]) => k === 'proxy-server' && v === `http://127.0.0.1:${okProxy.port}`),
+    'app.relaunch() after launcher bypass must re-probe and apply healthy proxy'
+  );
+});
+
+test('restore.js in-place uninstall removes every install.js plugin file without deleting host files', async (t) => {
+  const { restore } = require('./restore');
+  const { builtinAsar } = require('./asar-engine');
+  const installSrc = fs.readFileSync(path.join(__dirname, 'install.js'), 'utf8');
+  const restoreSrc = fs.readFileSync(path.join(__dirname, 'restore.js'), 'utf8');
+  const extractList = (src) => {
+    const m = src.match(/const additions = \[([\s\S]*?)\];/);
+    assert.ok(m, 'additions array must exist');
+    return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  };
+  const installAdditions = extractList(installSrc);
+  const restoreAdditions = extractList(restoreSrc);
+  for (const file of installAdditions) {
+    assert.ok(restoreAdditions.includes(file), `restore.js in-place uninstall must include ${file}`);
+  }
+  assert.ok(restoreAdditions.includes('launch-proxy-probe.js'));
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-restore-inplace-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pkgDir = path.join(tmp, 'pkg');
+  const distDir = path.join(pkgDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: 'antigravity', version: '2.0.0' }), 'utf8');
+  const hostUtils = [
+    'function setupNodeWrapper(env) { return env; }',
+    'function createWindow() {',
+    '    const url = "https://example.local";',
+    '    const win = { loadURL(u) { return u; } };',
+    '    void win.loadURL(url);',
+    '    return win;',
+    '}',
+    'exports.setupNodeWrapper = setupNodeWrapper;',
+    'exports.createWindow = createWindow;',
+    '// --- Antigravity Context Meter utils Injection Start ---',
+    '// plugin',
+    '// --- Antigravity Context Meter utils Injection End ---',
+    ''
+  ].join('\n');
+  fs.writeFileSync(path.join(distDir, 'utils.js'), hostUtils, 'utf8');
+  fs.writeFileSync(path.join(distDir, 'preload.js'), '"use strict";\n', 'utf8');
+  fs.writeFileSync(path.join(distDir, 'host-own-file.js'), 'module.exports = { host: true };\n', 'utf8');
+  for (const file of installAdditions) {
+    fs.writeFileSync(path.join(distDir, file), '// plugin file\n', 'utf8');
+  }
+  const asarPath = path.join(tmp, 'app.asar');
+  await builtinAsar.createPackageWithOptions(pkgDir, asarPath, {});
+
+  const res = await restore({
+    path: asarPath,
+    inPlace: true,
+    stateDir: path.join(tmp, 'state'),
+    skipPluginUnregistration: true,
+    skipMacResign: true
+  });
+  assert.equal(res.inPlaceCleaned, true);
+
+  const entries = builtinAsar.listPackage(asarPath).map(e => e.replace(/^[/\\]/, '').replace(/\\/g, '/'));
+  assert.ok(entries.includes('dist/host-own-file.js'), 'host-owned files must never be removed');
+  assert.ok(entries.includes('dist/utils.js'));
+  for (const file of installAdditions) {
+    assert.equal(entries.includes(`dist/${file}`), false, `in-place restore must remove dist/${file}`);
+  }
 });
 
 test('macOS, Linux, POSIX standalone, and relaunch scripts include pre-launch proxy probe and strip ELECTRON_RUN_AS_NODE', (t) => {

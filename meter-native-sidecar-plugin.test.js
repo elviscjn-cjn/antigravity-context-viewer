@@ -1214,12 +1214,37 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     assert.equal(proxyC.getStatus().lastErrorCode, 'timeout');
     assert.equal(autoDisabledEvents.length, 0);
 
-    // Upstream 502 triggers auto-fallback: restores original upstreamUrl, stops proxy, fires onAutoDisable, never leaks token
+    // One 200 resets transient failure count, so a single 502/503 does NOT disable proxy
+    mockMode = 'ok';
+    const rReset = await reqJson(localPort, '/v1internal:fetchAvailableModels');
+    assert.equal(rReset.status, 200);
+    assert.equal(proxyC.getStatus().lastErrorCode, null);
+
     mockMode = '502';
-    const r502 = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
+    const r502First = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
       headers: { Authorization: 'Bearer secret-token-xyz' }
     });
-    assert.equal(r502.status, 502);
+    assert.equal(r502First.status, 502);
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(proxyC.getStatus().enabled, true, 'single 502 must not disable proxy');
+    assert.equal(autoDisabledEvents.length, 0);
+
+    // Intermediate success clears consecutive failure counter
+    mockMode = 'ok';
+    const rReset2 = await reqJson(localPort, '/v1internal:fetchAvailableModels');
+    assert.equal(rReset2.status, 200);
+
+    mockMode = '502';
+    const r502Again1 = await reqJson(localPort, '/v1internal:fetchAvailableModels');
+    assert.equal(r502Again1.status, 502);
+    await new Promise(r => setTimeout(r, 40));
+    assert.equal(proxyC.getStatus().enabled, true, 'first 502 after success must not disable proxy');
+
+    // Second consecutive 5xx within 60s triggers auto-fallback: restores original upstreamUrl, stops proxy, fires onAutoDisable, never leaks token
+    const r502Second = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
+      headers: { Authorization: 'Bearer secret-token-xyz' }
+    });
+    assert.equal(r502Second.status, 502);
     await new Promise(r => setTimeout(r, 120));
     const stAfter = proxyC.getStatus();
     assert.equal(stAfter.enabled, false);
@@ -1243,5 +1268,311 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
       new Promise(r => mockUpstream.close(r))
     ]);
     if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
+  }
+});
+
+test('cloudcode-proxy: failed re-save restores upstream, fallback restore retries & keeps passthrough on persistent failure, runtime cert/connect rules, and boot restore preserves saved switch', async () => {
+  const https = require('https');
+  const crypto = require('crypto');
+  const net = require('net');
+  const { createLiveRequestHandler } = require('./live-host');
+
+  const reqJson = (port, reqPath, { method = 'POST', body = '{}' } = {}) => new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: reqPath,
+      method,
+      agent: false,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+    }, (res) => {
+      let data = '';
+      res.on('data', c => { data += c.toString('utf8'); });
+      res.on('end', () => resolve({ status: res.statusCode, body: data }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const prevAgDir = process.env.AG_DIR;
+  process.env.AG_METER_TEST_MODE = '1';
+  const tmpState = makeTmpDir('ag-cc-supp2-');
+  process.env.AG_METER_STATE_DIR = tmpState;
+  process.env.AG_DIR = tmpState;
+
+  let mode = 'ok';
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    if (mode === '503') {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'service_unavailable' }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ models: { m1: { experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 180000 } } } }));
+  });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const upPort = upstream.address().port;
+  const upUrl = `http://127.0.0.1:${upPort}`;
+
+  const closedTmp = net.createServer();
+  await new Promise(r => closedTmp.listen(0, '127.0.0.1', r));
+  const closedPort = closedTmp.address().port;
+  await new Promise(r => closedTmp.close(r));
+
+  let proxy1 = null;
+  let proxy2 = null;
+  let proxy3 = null;
+  let proxy4 = null;
+  let proxy5 = null;
+  let sidecarRt = null;
+  try {
+    // 1. Active proxy re-save fails with 503 -> must restore client to original upstream and stop local proxy
+    const calls1 = [];
+    proxy1 = createCloudCodeContextProxy({
+      upstreamUrl: upUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      restoreRetryAttempts: 2,
+      restoreRetryDelayMs: 10,
+      setCloudCodeUrlFn: async (u) => { calls1.push(u); return { ok: true }; }
+    });
+    const rOn = await proxy1.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(rOn.ok, true);
+    assert.equal(calls1.length, 1);
+    assert.match(calls1[0], /^http:\/\/127\.0\.0\.1:\d+$/);
+
+    mode = '503';
+    const rResaveFail = await proxy1.applyConfig({ enabled: true, overrides: { '*': 640000 }, syncLs: true });
+    assert.equal(rResaveFail.ok, false);
+    assert.equal(rResaveFail.errorCode, 'upstream_http_error');
+    assert.equal(rResaveFail.httpStatus, 503);
+    assert.equal(proxy1.getStatus().enabled, false);
+    assert.equal(proxy1.getStatus().running, false, 'local proxy must stop once upstream URL is restored');
+    assert.equal(calls1[calls1.length - 1], upUrl, 'failed re-save on active proxy must restore client URL to upstream');
+
+    // 2. triggerAutoFallback retries restore when first attempt fails, then stops proxy on retry success
+    mode = 'ok';
+    let restoreAttempts2 = 0;
+    const calls2 = [];
+    proxy2 = createCloudCodeContextProxy({
+      upstreamUrl: upUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      restoreRetryAttempts: 3,
+      restoreRetryDelayMs: 15,
+      setCloudCodeUrlFn: async (u) => {
+        if (u === upUrl) {
+          restoreAttempts2 += 1;
+          if (restoreAttempts2 === 1) throw new Error('transient_ls_busy');
+        }
+        calls2.push(u);
+        return { ok: true };
+      }
+    });
+    const on2 = await proxy2.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(on2.ok, true);
+    mode = '503';
+    await reqJson(on2.port, '/v1internal:fetchAvailableModels');
+    await reqJson(on2.port, '/v1internal:fetchAvailableModels');
+    await new Promise(r => setTimeout(r, 150));
+    assert.equal(restoreAttempts2, 2, 'fallback must retry SetCloudCodeURL after transient failure');
+    assert.equal(calls2[calls2.length - 1], upUrl);
+    assert.equal(proxy2.getStatus().running, false);
+    assert.equal(proxy2.getStatus().restoreFailed, false);
+
+    // 3. triggerAutoFallback keeps local proxy alive in passthrough mode if all restore retries fail
+    mode = 'ok';
+    let restoreAttempts3 = 0;
+    const calls3 = [];
+    proxy3 = createCloudCodeContextProxy({
+      upstreamUrl: upUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      restoreRetryAttempts: 2,
+      restoreRetryDelayMs: 15,
+      setCloudCodeUrlFn: async (u) => {
+        if (u === upUrl) {
+          restoreAttempts3 += 1;
+          throw new Error('ls_disconnected');
+        }
+        calls3.push(u);
+        return { ok: true };
+      }
+    });
+    const on3 = await proxy3.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(on3.ok, true);
+    mode = '503';
+    await reqJson(on3.port, '/v1internal:fetchAvailableModels');
+    await reqJson(on3.port, '/v1internal:fetchAvailableModels');
+    await new Promise(r => setTimeout(r, 150));
+    const st3 = proxy3.getStatus();
+    assert.equal(restoreAttempts3, 2);
+    assert.equal(calls3[calls3.length - 1], on3.localUrl, 'client still points at local proxy because restore failed');
+    assert.equal(st3.enabled, false, 'rewriting is disabled');
+    assert.equal(st3.running, true, 'local proxy must stay alive to keep forwarding');
+    assert.equal(st3.restoreFailed, true);
+    assert.match(st3.lastRestoreError || '', /ls_disconnected/);
+    // Verify requests still pass through without rewriting once upstream recovers
+    mode = 'ok';
+    const pass3 = await reqJson(on3.port, '/v1internal:fetchAvailableModels');
+    assert.equal(pass3.status, 200);
+    assert.equal(JSON.parse(pass3.body).models.m1.experimentConfig.maxTokens, 200000, 'passthrough must not rewrite');
+    await proxy3.stop({ restoreUpstream: false });
+
+    // 4. Runtime connect_failed requires 2 consecutive failures within 60s; never overwrites saved switch via live-host
+    savePluginSettings({ cloudCodeContextProxyEnabled: true, cloudCodeContextOverrides: { '*': 512000 } }, { stateDir: tmpState });
+    const calls4 = [];
+    proxy4 = createCloudCodeContextProxy({
+      upstreamUrl: `http://127.0.0.1:${closedPort}`,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1000,
+      restoreRetryAttempts: 1,
+      restoreRetryDelayMs: 10,
+      setCloudCodeUrlFn: async (u) => { calls4.push(u); return { ok: true }; }
+    });
+    const on4 = await proxy4.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true, skipProbe: true });
+    assert.equal(on4.ok, true);
+    const cf1 = await reqJson(on4.port, '/v1internal:fetchAvailableModels');
+    assert.equal(cf1.status, 502);
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(proxy4.getStatus().enabled, true, 'single connect_failed must not disable proxy');
+    const cf2 = await reqJson(on4.port, '/v1internal:fetchAvailableModels');
+    assert.equal(cf2.status, 502);
+    await new Promise(r => setTimeout(r, 120));
+    assert.equal(proxy4.getStatus().enabled, false);
+    assert.equal(proxy4.getStatus().autoDisabled, true);
+    assert.equal(calls4[calls4.length - 1], `http://127.0.0.1:${closedPort}`);
+    assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'runtime auto-disable must NOT turn off saved switch');
+
+    // 4b. Runtime cert_untrusted disables IMMEDIATELY on first failure (does not wait for 2nd failure)
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const spki = publicKey.export({ type: 'spki', format: 'der' });
+    const derLen = (n) => n < 0x80 ? Buffer.from([n]) : (() => { const b = []; let v = n; while (v > 0) { b.unshift(v & 0xff); v >>= 8; } return Buffer.from([0x80 | b.length, ...b]); })();
+    const derTag = (tag, body) => Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+    const derSeq = (...p) => derTag(0x30, Buffer.concat(p));
+    const derSet = (...p) => derTag(0x31, Buffer.concat(p));
+    const derInt = (buf) => { let b = Buffer.isBuffer(buf) ? buf : Buffer.from([buf]); while (b.length > 1 && b[0] === 0 && (b[1] & 0x80) === 0) b = b.subarray(1); if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0]), b]); return derTag(0x02, b); };
+    const derOid = (nums) => { const out = [nums[0] * 40 + nums[1]]; for (let i = 2; i < nums.length; i++) { let v = nums[i]; const e = [v & 0x7f]; v >>= 7; while (v > 0) { e.unshift((v & 0x7f) | 0x80); v >>= 7; } out.push(...e); } return derTag(0x06, Buffer.from(out)); };
+    const derUtc = (d) => { const p = (n) => String(n).padStart(2, '0'); return derTag(0x17, Buffer.from(`${String(d.getUTCFullYear()).slice(-2)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`, 'ascii')); };
+    const alg = derSeq(derOid([1, 2, 840, 113549, 1, 1, 11]), Buffer.from([0x05, 0x00]));
+    const cn = derSeq(derSet(derSeq(derOid([2, 5, 4, 3]), derTag(0x0c, Buffer.from('127.0.0.1', 'utf8')))));
+    const tbs = derSeq(derTag(0xa0, derInt(2)), derInt(crypto.randomBytes(8)), alg, cn, derSeq(derUtc(new Date(Date.now() - 60000)), derUtc(new Date(Date.now() + 86400000))), cn, spki);
+    const certDer = derSeq(tbs, alg, derTag(0x03, Buffer.concat([Buffer.from([0]), crypto.sign('sha256', tbs, privateKey)])));
+    const certPem = `-----BEGIN CERTIFICATE-----\n${certDer.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+    const badCertSrv = https.createServer({ key: privateKey.export({ type: 'pkcs8', format: 'pem' }), cert: certPem }, (_req, res) => {
+      res.writeHead(200); res.end('{}');
+    });
+    await new Promise(r => badCertSrv.listen(0, '127.0.0.1', r));
+    const badCertUrl = `https://127.0.0.1:${badCertSrv.address().port}`;
+    const callsCert = [];
+    const proxyCert = createCloudCodeContextProxy({
+      upstreamUrl: badCertUrl,
+      allowLoopbackUpstreamForTest: true,
+      restoreRetryAttempts: 1,
+      restoreRetryDelayMs: 10,
+      setCloudCodeUrlFn: async (u) => { callsCert.push(u); return { ok: true }; }
+    });
+    try {
+      const onCert = await proxyCert.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true, skipProbe: true });
+      assert.equal(onCert.ok, true);
+      const rCertOnce = await reqJson(onCert.port, '/v1internal:fetchAvailableModels');
+      assert.equal(rCertOnce.status, 502);
+      await new Promise(r => setTimeout(r, 120));
+      assert.equal(proxyCert.getStatus().enabled, false, 'cert_untrusted must auto-disable immediately on 1st failure');
+      assert.equal(proxyCert.getStatus().autoDisabled, true);
+      assert.equal(proxyCert.getStatus().lastErrorCode, 'cert_untrusted');
+      assert.equal(callsCert[callsCert.length - 1], badCertUrl);
+    } finally {
+      await proxyCert.stop({ restoreUpstream: false });
+      try { badCertSrv.closeAllConnections?.(); } catch { }
+      await new Promise(r => badCertSrv.close(r));
+    }
+
+    // 5. Sidecar boot restore: non-blocking, finite background retries on connect_failed, never turns off saved switch, never touches client URL
+    savePluginSettings({ cloudCodeContextProxyEnabled: true, cloudCodeContextOverrides: { '*': 512000 } }, { stateDir: tmpState });
+    const calls5 = [];
+    let probeCount5 = 0;
+    proxy5 = createCloudCodeContextProxy({
+      upstreamUrl: `http://127.0.0.1:${closedPort}`,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 600,
+      setCloudCodeUrlFn: async (u) => { calls5.push(u); return { ok: true }; }
+    });
+    const origApply = proxy5.applyConfig;
+    const bootTask = proxy5.startBootRestore({
+      overrides: { '*': 512000 },
+      syncLs: true,
+      retryDelaysMs: [20, 30]
+    });
+    const bootRes = await bootTask.promise;
+    assert.equal(bootRes.ok, false);
+    assert.equal(calls5.length, 0, 'failed boot restore must never alter client CloudCode URL');
+    assert.equal(proxy5.getStatus().bootRetryAttempt, 3, 'initial attempt + 2 finite retries = 3 total attempts');
+    assert.equal(proxy5.getStatus().bootRetryPending, false);
+    assert.equal(proxy5.getStatus().autoDisabled, true);
+    assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'failed boot restore must keep saved switch enabled');
+
+    // Boot via bootNativeSidecarRuntime must not block startup and must preserve saved switch
+    const mod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
+    const t0 = Date.now();
+    sidecarRt = await mod.bootNativeSidecarRuntime({
+      forceStandalone: true,
+      standalonePort: 0,
+      skipAutoLauncherSync: true,
+      enableBootRestoreForTest: true,
+      cloudCodeBootRetryDelaysMs: [25, 25],
+      cloudCodeProxy: proxy5
+    });
+    const bootElapsed = Date.now() - t0;
+    assert.ok(bootElapsed < 1500, `sidecar boot should not block on background retries (took ${bootElapsed}ms)`);
+    await sidecarRt.bootRestorePromise;
+    assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, true, 'sidecar boot failure must keep saved switch enabled');
+
+    // Explicit user save failing or user disabling MUST update saved switch
+    const saveFail = await sidecarRt.dispatchPanelApi('/api/invoke', {
+      route: '/cloudcode-context-save',
+      body: { enabled: true, overrides: { '*': 512000 } }
+    });
+    assert.equal(saveFail.ok, false);
+    assert.equal(saveFail.savedEnabled, false);
+    assert.equal(getPluginSettings({ stateDir: tmpState }).cloudCodeContextProxyEnabled, false, 'explicit user save failure must update saved switch to false');
+
+    // 6. Verify 20-language keys exist for paused / user-off / retrying / restore-failed states
+    const scI18n = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
+    const requiredKeys = [
+      'sidecar.ctxProxyPaused',
+      'sidecar.ctxProxyUserOff',
+      'sidecar.ctxProxyTempPaused',
+      'sidecar.ctxProxyBootRetrying',
+      'sidecar.ctxProxyRestoreFailed'
+    ];
+    assert.equal(Object.keys(scI18n).length, 20);
+    for (const [lang, dict] of Object.entries(scI18n)) {
+      for (const k of requiredKeys) {
+        assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `sidecar-i18n missing ${k} in ${lang}`);
+      }
+      assert.notEqual(dict['sidecar.ctxProxyUserOff'], dict['sidecar.ctxProxyTempPaused'], `${lang} must distinguish user off vs temp paused`);
+    }
+    void origApply;
+    void probeCount5;
+    void createLiveRequestHandler;
+    void https;
+    void crypto;
+  } finally {
+    if (sidecarRt) await sidecarRt.shutdown({ disposeWindows: false });
+    if (proxy1) await proxy1.stop({ restoreUpstream: false });
+    if (proxy2) await proxy2.stop({ restoreUpstream: false });
+    if (proxy3) await proxy3.stop({ restoreUpstream: false });
+    if (proxy4) await proxy4.stop({ restoreUpstream: false });
+    if (proxy5) await proxy5.stop({ restoreUpstream: false });
+    try { upstream.closeAllConnections?.(); } catch { }
+    await new Promise(r => upstream.close(r));
+    if (prevTestMode === undefined) delete process.env.AG_METER_TEST_MODE; else process.env.AG_METER_TEST_MODE = prevTestMode;
+    if (prevStateDir === undefined) delete process.env.AG_METER_STATE_DIR; else process.env.AG_METER_STATE_DIR = prevStateDir;
+    if (prevAgDir === undefined) delete process.env.AG_DIR; else process.env.AG_DIR = prevAgDir;
+    fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });

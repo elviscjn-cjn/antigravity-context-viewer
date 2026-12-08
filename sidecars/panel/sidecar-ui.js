@@ -396,8 +396,11 @@
     }
 
     const cc = snap?.cloudCodeContext || {};
-    const ccEnabled = Boolean(cc.savedEnabled && cc.enabled);
-    els.toggleCcBtn.textContent = ccEnabled ? st('sidecar.on') : st('sidecar.off');
+    const ccRunning = Boolean(cc.enabled && cc.running);
+    const ccTempPaused = Boolean(cc.savedEnabled && !cc.enabled);
+    els.toggleCcBtn.textContent = ccRunning
+      ? st('sidecar.on')
+      : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off'));
     const starVal = cc.savedOverrides?.['*'] || cc.overrides?.['*'] || '';
     if (document.activeElement !== els.ccLimitInput && starVal) {
       els.ccLimitInput.value = String(starVal);
@@ -410,16 +413,21 @@
       return fallbackErr || '';
     };
     const ccReason = formatCcErrorReason(cc.lastErrorCode, cc.lastErrorHttpStatus, cc.lastError);
-    if (ccEnabled) {
+    if (ccRunning) {
       els.ccDesc.textContent = ccReason
         ? `${st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 })} · ${ccReason}`
         : st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 });
-    } else if (cc.autoDisabled && ccReason) {
-      els.ccDesc.textContent = st('sidecar.ctxProxyAutoDisabled', { reason: ccReason }, `${ccReason}`);
+    } else if (cc.restoreFailed) {
+      const detail = ccReason || cc.lastRestoreError || '';
+      els.ccDesc.textContent = st('sidecar.ctxProxyRestoreFailed', { reason: detail }, detail);
+    } else if (ccTempPaused && cc.bootRetryPending) {
+      els.ccDesc.textContent = st('sidecar.ctxProxyBootRetrying', { reason: ccReason }, ccReason);
+    } else if (ccTempPaused) {
+      els.ccDesc.textContent = st('sidecar.ctxProxyTempPaused', { reason: ccReason }, ccReason || st('sidecar.ctxProxyPaused'));
     } else if (ccReason) {
-      els.ccDesc.textContent = ccReason;
+      els.ccDesc.textContent = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${ccReason}`;
     } else {
-      els.ccDesc.textContent = st('sidecar.ctxProxyDesc');
+      els.ccDesc.textContent = `${st('sidecar.ctxProxyUserOff', null, st('sidecar.off'))} · ${st('sidecar.ctxProxyDesc')}`;
     }
   }
 
@@ -487,7 +495,7 @@
   }
 
   bindActionButton(els.toggleCcBtn, async () => {
-    const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedEnabled && latestSnapshot?.cloudCodeContext?.enabled);
+    const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedEnabled || latestSnapshot?.cloudCodeContext?.enabled);
     const lim = Number(els.ccLimitInput.value || latestSnapshot?.cloudCodeContext?.savedOverrides?.['*'] || 512000);
     const overrides = Number.isFinite(lim) && lim >= 32000 ? { '*': lim } : {};
     const res = await apiPost('/api/invoke', {

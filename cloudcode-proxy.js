@@ -24,8 +24,11 @@ const DEFAULT_UPSTREAM_CLOUDCODE_URL = 'https://daily-cloudcode-pa.googleapis.co
 const CHECKPOINTER_KEY = 'CASCADE_USE_EXPERIMENT_CHECKPOINTER';
 const CHECKPOINTER_PREFIX = `${CHECKPOINTER_KEY}/`;
 const MAX_INTERCEPT_BYTES = 16 * 1024 * 1024;
-const TRANSIENT_TIMEOUT_WINDOW_MS = 60 * 1000;
-const TRANSIENT_TIMEOUT_THRESHOLD = 2;
+const TRANSIENT_FAILURE_WINDOW_MS = 60 * 1000;
+const TRANSIENT_FAILURE_THRESHOLD = 2;
+const DEFAULT_RESTORE_RETRY_ATTEMPTS = 3;
+const DEFAULT_RESTORE_RETRY_DELAY_MS = 150;
+const DEFAULT_BOOT_RETRY_DELAYS_MS = [2500, 5000];
 const CERT_UNTRUSTED_CODES = new Set([
   'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
   'SELF_SIGNED_CERT_IN_CHAIN',
@@ -316,9 +319,16 @@ function createCloudCodeContextProxy(options = {}) {
   );
   const probeTimeoutMs = Number(options.probeTimeoutMs) > 0 ? Number(options.probeTimeoutMs) : 5000;
   const requestTimeoutMs = Number(options.requestTimeoutMs) > 0 ? Number(options.requestTimeoutMs) : 30000;
+  const restoreRetryAttempts = Number.isInteger(options.restoreRetryAttempts) && options.restoreRetryAttempts >= 1
+    ? Math.min(options.restoreRetryAttempts, 6)
+    : DEFAULT_RESTORE_RETRY_ATTEMPTS;
+  const restoreRetryDelayMs = Number.isFinite(Number(options.restoreRetryDelayMs)) && Number(options.restoreRetryDelayMs) >= 0
+    ? Number(options.restoreRetryDelayMs)
+    : DEFAULT_RESTORE_RETRY_DELAY_MS;
   let server = null;
   let port = 0;
   let enabled = false;
+  let lsPointingToLocalProxy = false;
   let overrides = normalizeContextOverrides(options.overrides);
   let upstreamUrl = isValidUpstreamCloudCodeUrl(options.upstreamUrl, {
     allowHttp: allowLoopbackUpstream,
@@ -333,29 +343,79 @@ function createCloudCodeContextProxy(options = {}) {
   let lastErrorAt = null;
   let autoDisabled = false;
   let autoDisabledAt = null;
+  let restoreFailed = false;
+  let lastRestoreError = null;
+  let bootRetryPending = false;
+  let bootRetryAttempt = 0;
+  let bootRetryMaxAttempts = 0;
+  let bootRetryTimer = null;
+  let bootRetrySeq = 0;
   let rewriteCount = 0;
-  let consecutiveTimeoutFailures = 0;
-  let lastTimeoutFailureAt = 0;
+  let consecutiveTransientFailures = 0;
+  let lastTransientFailureAt = 0;
   let fallbackInProgress = false;
   let onAutoDisableCb = typeof options.onAutoDisable === 'function' ? options.onAutoDisable : null;
   const activeUpstreamReqs = new Set();
 
   const isTargetModelsPath = (reqUrl) => /\/v1internal:fetchAvailableModels(?:\?|$)/i.test(String(reqUrl || ''));
 
+  function cancelBootRestore() {
+    bootRetrySeq += 1;
+    if (bootRetryTimer) {
+      clearTimeout(bootRetryTimer);
+      bootRetryTimer = null;
+    }
+    bootRetryPending = false;
+  }
+
+  async function restoreUpstreamWithRetry(rpcOptions = {}) {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= restoreRetryAttempts; attempt += 1) {
+      try {
+        await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
+        lsPointingToLocalProxy = false;
+        restoreFailed = false;
+        lastRestoreError = null;
+        return { ok: true, attempts: attempt };
+      } catch (err) {
+        lastErr = err;
+        if (attempt < restoreRetryAttempts && restoreRetryDelayMs > 0) {
+          await new Promise((r) => {
+            const t = setTimeout(r, restoreRetryDelayMs);
+            t.unref?.();
+          });
+        }
+      }
+    }
+    const safeMsg = String(lastErr?.message || 'SetCloudCodeURL 切回原地址失败').slice(0, 200);
+    restoreFailed = true;
+    lastRestoreError = safeMsg;
+    return { ok: false, attempts: restoreRetryAttempts, error: safeMsg };
+  }
+
   async function triggerAutoFallback(errorInfo) {
     if (fallbackInProgress || !enabled) return;
     fallbackInProgress = true;
+    cancelBootRestore();
     const now = Date.now();
     enabled = false;
     autoDisabled = true;
     autoDisabledAt = now;
+    consecutiveTransientFailures = 0;
+    lastTransientFailureAt = 0;
     lastError = errorInfo?.message || '上游请求失败，已自动停用并恢复原地址';
     lastErrorCode = errorInfo?.code || 'connect_failed';
     lastErrorHttpStatus = errorInfo?.httpStatus || null;
     lastErrorAt = now;
-    try {
-      await callSetCloudCodeUrl(upstreamUrl);
-    } catch { }
+    const restoreRes = await restoreUpstreamWithRetry();
+    if (restoreRes.ok) {
+      try {
+        await stop({ restoreUpstream: false });
+      } catch { }
+    } else {
+      // 切回原地址失败时保留本地代理继续透明转发，避免客户端指向已关闭的端口
+      lastError = `${lastError}；切回原地址失败（${restoreRes.error}），已保留本地代理继续转发`;
+    }
     if (typeof onAutoDisableCb === 'function') {
       try {
         await onAutoDisableCb({
@@ -363,13 +423,12 @@ function createCloudCodeContextProxy(options = {}) {
           errorCode: lastErrorCode,
           httpStatus: lastErrorHttpStatus,
           upstreamUrl,
-          disabledAt: now
+          disabledAt: now,
+          restoreFailed: !restoreRes.ok,
+          restoreError: restoreRes.ok ? null : restoreRes.error
         });
       } catch { }
     }
-    try {
-      await stop({ restoreUpstream: false, preserveEnabledFlag: false });
-    } catch { }
     fallbackInProgress = false;
   }
 
@@ -380,15 +439,17 @@ function createCloudCodeContextProxy(options = {}) {
     lastErrorCode = errorInfo.code;
     lastErrorHttpStatus = errorInfo.httpStatus || null;
     lastErrorAt = now;
-    if (errorInfo.code === 'timeout') {
-      if (!lastTimeoutFailureAt || (now - lastTimeoutFailureAt) > TRANSIENT_TIMEOUT_WINDOW_MS) {
-        consecutiveTimeoutFailures = 0;
+    if (errorInfo.code !== 'cert_untrusted') {
+      if (!lastTransientFailureAt || (now - lastTransientFailureAt) > TRANSIENT_FAILURE_WINDOW_MS) {
+        consecutiveTransientFailures = 0;
       }
-      consecutiveTimeoutFailures += 1;
-      lastTimeoutFailureAt = now;
-      if (consecutiveTimeoutFailures < TRANSIENT_TIMEOUT_THRESHOLD) {
+      consecutiveTransientFailures += 1;
+      lastTransientFailureAt = now;
+      if (consecutiveTransientFailures < TRANSIENT_FAILURE_THRESHOLD) {
         return;
       }
+      consecutiveTransientFailures = 0;
+      lastTransientFailureAt = 0;
     }
     setImmediate(() => {
       void triggerAutoFallback(errorInfo);
@@ -561,7 +622,14 @@ function createCloudCodeContextProxy(options = {}) {
         if (httpErrInfo) {
           recordModelsRequestFailure(httpErrInfo, { clientAborted });
         } else {
-          consecutiveTimeoutFailures = 0;
+          consecutiveTransientFailures = 0;
+          lastTransientFailureAt = 0;
+          if (enabled) {
+            lastError = null;
+            lastErrorCode = null;
+            lastErrorHttpStatus = null;
+            lastErrorAt = null;
+          }
         }
       }
       if (!shouldIntercept || statusCode !== 200) {
@@ -706,7 +774,18 @@ function createCloudCodeContextProxy(options = {}) {
     });
   }
 
-  async function applyConfig({ enabled: nextEnabled, overrides: nextOverrides, upstreamUrl: nextUpstream, syncLs = true, skipProbe = false, rpcOptions = {} } = {}) {
+  async function applyConfig({
+    enabled: nextEnabled,
+    overrides: nextOverrides,
+    upstreamUrl: nextUpstream,
+    syncLs = true,
+    skipProbe = false,
+    rpcOptions = {},
+    isBootRestore = false
+  } = {}) {
+    if (!isBootRestore) {
+      cancelBootRestore();
+    }
     if (nextOverrides !== undefined) {
       overrides = normalizeContextOverrides(nextOverrides);
     }
@@ -716,19 +795,34 @@ function createCloudCodeContextProxy(options = {}) {
     }))
       ? String(nextUpstream).replace(/\/+$/, '')
       : upstreamUrl;
+    const wasPointingToLocal = Boolean(lsPointingToLocalProxy || (enabled && server && port > 0));
 
     if (!nextEnabled) {
       upstreamUrl = candidateUpstream;
       enabled = false;
-      consecutiveTimeoutFailures = 0;
+      autoDisabled = false;
+      autoDisabledAt = null;
+      consecutiveTransientFailures = 0;
+      lastTransientFailureAt = 0;
       if (syncLs) {
-        try {
-          await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
-        } catch (err) {
-          lastError = err.message;
+        const restoreRes = await restoreUpstreamWithRetry(rpcOptions);
+        if (restoreRes.ok) {
+          await stop({ restoreUpstream: false });
+          lastError = null;
+          lastErrorCode = null;
+          lastErrorHttpStatus = null;
+          lastErrorAt = null;
+        } else if (server && port > 0 && wasPointingToLocal) {
+          lastError = `切回原地址失败（${restoreRes.error}），已保留本地代理继续转发`;
+          lastErrorCode = 'connect_failed';
+          lastErrorAt = Date.now();
+        } else {
+          await stop({ restoreUpstream: false });
+          lastError = restoreRes.error;
         }
+      } else {
+        await stop({ restoreUpstream: false });
       }
-      await stop({ restoreUpstream: false });
       lastAppliedAt = Date.now();
       return getStatus();
     }
@@ -740,12 +834,27 @@ function createCloudCodeContextProxy(options = {}) {
         lastErrorCode = probe.errorCode;
         lastErrorHttpStatus = probe.httpStatus || null;
         lastErrorAt = Date.now();
-        autoDisabled = false;
+        consecutiveTransientFailures = 0;
+        lastTransientFailureAt = 0;
+        autoDisabled = Boolean(isBootRestore);
+        autoDisabledAt = isBootRestore ? Date.now() : null;
         enabled = false;
+        if (wasPointingToLocal) {
+          if (syncLs) {
+            const restoreRes = await restoreUpstreamWithRetry(rpcOptions);
+            if (restoreRes.ok) {
+              await stop({ restoreUpstream: false });
+            } else {
+              lastError = `${probe.error}；切回原地址失败（${restoreRes.error}），已保留本地代理继续转发`;
+            }
+          } else {
+            await stop({ restoreUpstream: false });
+          }
+        }
         return {
           ...getStatus(),
           ok: false,
-          error: probe.error,
+          error: lastError,
           errorCode: probe.errorCode,
           httpStatus: probe.httpStatus || null
         };
@@ -754,9 +863,12 @@ function createCloudCodeContextProxy(options = {}) {
 
     upstreamUrl = candidateUpstream;
     enabled = true;
-    consecutiveTimeoutFailures = 0;
+    consecutiveTransientFailures = 0;
+    lastTransientFailureAt = 0;
     autoDisabled = false;
     autoDisabledAt = null;
+    restoreFailed = false;
+    lastRestoreError = null;
     const started = await start();
     lastAppliedAt = Date.now();
     lastError = null;
@@ -766,22 +878,113 @@ function createCloudCodeContextProxy(options = {}) {
     if (syncLs) {
       try {
         await callSetCloudCodeUrl(started.localUrl, rpcOptions);
+        lsPointingToLocalProxy = true;
       } catch (err) {
         lastError = err.message;
         lastErrorCode = 'connect_failed';
         lastErrorAt = Date.now();
-        await stop({ restoreUpstream: false });
+        if (isBootRestore) {
+          autoDisabled = true;
+          autoDisabledAt = Date.now();
+        }
+        if (!wasPointingToLocal) {
+          await stop({ restoreUpstream: false });
+        } else {
+          enabled = false;
+        }
         return { ...getStatus(), ok: false, error: err.message, errorCode: 'connect_failed' };
       }
     }
     return { ...getStatus(), ok: true };
   }
 
+  function startBootRestore({
+    overrides: bootOverrides,
+    upstreamUrl: bootUpstream,
+    syncLs = true,
+    rpcOptions = {},
+    retryDelaysMs = DEFAULT_BOOT_RETRY_DELAYS_MS,
+    isCancelled = null
+  } = {}) {
+    cancelBootRestore();
+    const seq = bootRetrySeq;
+    const delays = Array.isArray(retryDelaysMs)
+      ? retryDelaysMs.map(n => Math.max(0, Number(n) || 0)).slice(0, 5)
+      : DEFAULT_BOOT_RETRY_DELAYS_MS.slice();
+    bootRetryMaxAttempts = 1 + delays.length;
+    bootRetryAttempt = 0;
+
+    const cancelled = () => seq !== bootRetrySeq || (typeof isCancelled === 'function' && Boolean(isCancelled()));
+
+    const promise = (async () => {
+      for (let idx = 0; idx <= delays.length; idx += 1) {
+        if (cancelled()) {
+          bootRetryPending = false;
+          return { ok: false, cancelled: true };
+        }
+        if (idx > 0) {
+          bootRetryPending = true;
+          const waitMs = delays[idx - 1];
+          await new Promise((resolveWait) => {
+            bootRetryTimer = setTimeout(() => {
+              bootRetryTimer = null;
+              resolveWait();
+            }, waitMs);
+            bootRetryTimer.unref?.();
+          });
+          if (cancelled()) {
+            bootRetryPending = false;
+            return { ok: false, cancelled: true };
+          }
+        }
+        bootRetryAttempt = idx + 1;
+        let res;
+        try {
+          res = await applyConfig({
+            enabled: true,
+            overrides: bootOverrides,
+            upstreamUrl: bootUpstream,
+            syncLs,
+            rpcOptions,
+            isBootRestore: true
+          });
+        } catch (err) {
+          const info = classifyCloudCodeUpstreamError(err);
+          lastError = info.message;
+          lastErrorCode = info.code;
+          lastErrorHttpStatus = info.httpStatus;
+          lastErrorAt = Date.now();
+          autoDisabled = true;
+          autoDisabledAt = Date.now();
+          res = { ok: false, errorCode: info.code, error: info.message };
+        }
+        if (res && res.ok) {
+          bootRetryPending = false;
+          return res;
+        }
+        const retryable = res && (res.errorCode === 'connect_failed' || res.errorCode === 'timeout');
+        if (!retryable || idx === delays.length) {
+          bootRetryPending = false;
+          return res || { ok: false };
+        }
+        bootRetryPending = true;
+      }
+      bootRetryPending = false;
+      return { ok: false };
+    })();
+
+    return {
+      promise,
+      cancel: () => {
+        if (seq === bootRetrySeq) cancelBootRestore();
+      }
+    };
+  }
+
   async function stop({ restoreUpstream = true, rpcOptions = {} } = {}) {
+    cancelBootRestore();
     if (restoreUpstream && server && port > 0) {
-      try {
-        await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
-      } catch { }
+      await restoreUpstreamWithRetry(rpcOptions);
     }
     for (const r of activeUpstreamReqs) {
       try { r.destroy(); } catch { }
@@ -799,6 +1002,7 @@ function createCloudCodeContextProxy(options = {}) {
       });
     }
     enabled = false;
+    lsPointingToLocalProxy = false;
     return { ok: true, stopped: true };
   }
 
@@ -818,7 +1022,12 @@ function createCloudCodeContextProxy(options = {}) {
       lastErrorHttpStatus,
       lastErrorAt,
       autoDisabled,
-      autoDisabledAt
+      autoDisabledAt,
+      restoreFailed,
+      lastRestoreError,
+      bootRetryPending,
+      bootRetryAttempt,
+      bootRetryMaxAttempts
     };
   }
 
@@ -831,6 +1040,8 @@ function createCloudCodeContextProxy(options = {}) {
     stop,
     probeUpstream,
     applyConfig,
+    startBootRestore,
+    cancelBootRestore,
     getStatus,
     setOnAutoDisable
   };

@@ -1102,6 +1102,10 @@ async function handleRestartHost(event, options = {}) {
   const delayMs = Number.isFinite(Number(options?.delayMs)) ? Number(options.delayMs) : 80;
   try {
     if (useGlobalGuard) hostRestartInFlight = true;
+    // Ensure one-shot launch proxy flags are not inherited by Electron app.relaunch()
+    try { delete process.env.AG_METER_PROXY_BYPASSED; } catch { }
+    try { delete process.env.AG_METER_PROXY_BYPASS_REASON; } catch { }
+    try { delete process.env.AG_METER_NO_TUN_LAUNCH; } catch { }
     targetApp.relaunch({ args });
   } catch (error) {
     if (useGlobalGuard) hostRestartInFlight = false;

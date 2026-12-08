@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "시작 시 프록시({url})를 사용할 수 없어 이번에는 프록시 없이 시작했습니다. 저장된 설정은 변경되지 않았으니 네트워크 및 프록시 페이지에서 확인하세요.{reason}",
   "proxy.launchBypass.status": "이번 시작에서는 플러그인 프록시({url})가 건너뛰어졌습니다. 저장된 설정은 그대로이며 프록시가 복구되면 다음 시작부터 다시 사용됩니다.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "시작 프록시 검사 도구를 사용할 수 없어 정상 로그인을 위해 프록시 없이 시작했습니다",
-  "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다."
+  "sidecar.proxyBypassedNotice": "이번 시작 시 프록시({url})가 비정상이라 건너뛰었습니다. 저장된 설정은 변경되지 않았습니다.",
+  "sidecar.ctxProxyPaused": "일시 중지됨",
+  "sidecar.ctxProxyUserOff": "사용자가 끔",
+  "sidecar.ctxProxyTempPaused": "오류로 일시 중지되어 원래 주소를 사용 중입니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
+  "sidecar.ctxProxyBootRetrying": "시작 확인 연결 실패, 백그라운드에서 잠시 재시도 중(원래 주소 사용, 설정은 켜짐 유지): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}"
 }

@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "起動時にプロキシ ({url}) が利用できなかったため、今回はプロキシなしで起動しました。保存済みの設定は変更されていません。ネットワークとプロキシ画面で確認してください。{reason}",
   "proxy.launchBypass.status": "今回の起動ではプラグインプロキシ ({url}) をスキップしました。保存済みの設定は変更されておらず、プロキシ復旧後の次回起動で自動的に再利用されます。{reason}",
   "proxy.launchBypass.reasonProbeMissing": "起動時プロキシ検出プログラムが利用できないため、ログインを維持するよう直結で起動しました",
-  "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。"
+  "sidecar.proxyBypassedNotice": "起動時にプロキシ ({url}) が利用できずスキップしました。保存済み設定は変更されていません。ネットワークとプロキシを確認してください。",
+  "sidecar.ctxProxyPaused": "一時停止中",
+  "sidecar.ctxProxyUserOff": "ユーザーがオフにしました",
+  "sidecar.ctxProxyTempPaused": "障害のため一時停止し元のアドレスを使用しています（設定はオンのまま、次回起動時に再試行）：{reason}",
+  "sidecar.ctxProxyBootRetrying": "起動時の接続確認に失敗したためバックグラウンドで短時間再試行中（元のアドレスを使用、設定はオンのまま）：{reason}",
+  "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}"
 }

@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "Proxy było niedostępne podczas uruchamiania ({url}), więc ta sesja ruszyła bez niego. Zapisane ustawienia nie uległy zmianie; sprawdź zakładkę Sieć i proxy.{reason}",
   "proxy.launchBypass.status": "Pominięto proxy wtyczki przy tym uruchomieniu ({url}) z powodu nieudanego testu. Zapisane ustawienia pozostały bez zmian i wrócą po przywróceniu proxy.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "Narzędzie testu proxy przy starcie było niedostępne; uruchomiono bez proxy wtyczki, aby umożliwić logowanie",
-  "sidecar.proxyBypassedNotice": "Proxy niedostępne przy starcie ({url}); uruchomiono bez proxy wtyczki. Zapisane ustawienia bez zmian."
+  "sidecar.proxyBypassedNotice": "Proxy niedostępne przy starcie ({url}); uruchomiono bez proxy wtyczki. Zapisane ustawienia bez zmian.",
+  "sidecar.ctxProxyPaused": "Wstrzymano",
+  "sidecar.ctxProxyUserOff": "Wyłączono przez użytkownika",
+  "sidecar.ctxProxyTempPaused": "Tymczasowo wstrzymano z powodu błędu; używany jest pierwotny adres (ustawienie pozostaje włączone, ponowna próba przy następnym uruchomieniu): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Sprawdzanie przy starcie nie powiodło się; trwa krótka ponowna próba w tle (pierwotny adres aktywny, ustawienie włączone): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}"
 }

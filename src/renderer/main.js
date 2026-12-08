@@ -42133,14 +42133,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (code === 'connect_failed') return t('sidecar.ctxProxyErrConnect');
           return ccStatus.lastError ? translateBackendText(ccStatus.lastError) : '';
         })();
+        const ccTempPaused = Boolean(ccStatus && ccStatus.savedEnabled && !ccStatus.enabled);
         const cloudCodeContextFeedbackText = (() => {
           if (!ccStatus) return '';
           const prefix = `${t('sidecar.ctxProxyTitle')}: `;
-          if (ccStatus.autoDisabled && ccErrReason) {
-            return prefix + t('sidecar.ctxProxyAutoDisabled', { reason: ccErrReason });
+          if (ccStatus.restoreFailed) {
+            return prefix + t('sidecar.ctxProxyRestoreFailed', { reason: ccErrReason || ccStatus.lastRestoreError || '' });
           }
-          if (ccErrReason) {
-            return prefix + ccErrReason;
+          if (ccTempPaused && ccStatus.bootRetryPending) {
+            return prefix + t('sidecar.ctxProxyBootRetrying', { reason: ccErrReason || '' });
+          }
+          if (ccTempPaused) {
+            return prefix + t('sidecar.ctxProxyTempPaused', { reason: ccErrReason || '' });
           }
           if (ccStatus.enabled && ccStatus.running) {
             return prefix + t('sidecar.ctxProxyRunning', {
@@ -42148,11 +42152,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               n: ccStatus.rewriteCount || 0
             });
           }
-          return '';
+          if (ccErrReason) {
+            return `${prefix}${t('sidecar.ctxProxyUserOff')} · ${ccErrReason}`;
+          }
+          return `${prefix}${t('sidecar.ctxProxyUserOff')}`;
         })();
-        const cloudCodeContextFeedbackTone = ccStatus && (ccStatus.autoDisabled || ccStatus.lastErrorCode || ccStatus.lastError)
+        const cloudCodeContextFeedbackTone = ccStatus && (ccStatus.restoreFailed || (ccTempPaused && !ccStatus.bootRetryPending) || (!ccTempPaused && (ccStatus.lastErrorCode || ccStatus.lastError)))
           ? 'danger'
-          : (ccStatus?.enabled && ccStatus?.running ? 'ok' : '');
+          : (ccTempPaused && ccStatus.bootRetryPending
+            ? 'info'
+            : (ccStatus?.enabled && ccStatus?.running ? 'ok' : ''));
 
         return {
           settings: {

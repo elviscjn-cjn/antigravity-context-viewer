@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "De proxy was bij het starten niet beschikbaar ({url}), daarom is deze sessie zonder proxy gestart. Opgeslagen instellingen zijn niet gewijzigd; controleer Netwerk en Proxy.{reason}",
   "proxy.launchBypass.status": "Plug-inproxy overgeslagen bij deze start ({url}) omdat de controle mislukte. Opgeslagen instellingen blijven behouden en werken weer zodra de proxy bereikbaar is.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "Opstart-proxycontrole niet beschikbaar; direct gestart zodat inloggen bereikbaar blijft",
-  "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd."
+  "sidecar.proxyBypassedNotice": "Proxy niet beschikbaar bij starten ({url}); gestart zonder plug-inproxy. Opgeslagen instellingen ongewijzigd.",
+  "sidecar.ctxProxyPaused": "Gepauzeerd",
+  "sidecar.ctxProxyUserOff": "Uitgeschakeld door gebruiker",
+  "sidecar.ctxProxyTempPaused": "Tijdelijk gepauzeerd door fout; oorspronkelijk adres wordt gebruikt (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Opstartcontrole mislukt; korte nieuwe poging op achtergrond (oorspronkelijk adres actief, instelling blijft aan): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}"
 }

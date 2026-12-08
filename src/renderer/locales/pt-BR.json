@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "O proxy estava indisponível ao iniciar ({url}), então esta sessão iniciou sem proxy. As configurações salvas não foram alteradas; verifique Rede e Proxy.{reason}",
   "proxy.launchBypass.status": "O proxy do plugin foi ignorado nesta inicialização ({url}) após falha na verificação. Suas configurações salvas foram mantidas e voltarão a ser usadas quando o proxy responder.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "O verificador de proxy na inicialização não estava disponível; iniciado sem proxy para manter o login acessível",
-  "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas."
+  "sidecar.proxyBypassedNotice": "Proxy indisponível ao iniciar ({url}); iniciado sem o proxy do plugin. Configurações salvas inalteradas.",
+  "sidecar.ctxProxyPaused": "Pausado",
+  "sidecar.ctxProxyUserOff": "Desativado pelo usuário",
+  "sidecar.ctxProxyTempPaused": "Pausado temporariamente por erro; usando endereço original (configuração mantida ativa, tentará novamente ao reiniciar): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Falha na verificação inicial; tentando novamente em segundo plano (usando endereço original, configuração mantida ativa): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}"
 }

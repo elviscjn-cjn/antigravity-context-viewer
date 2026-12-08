@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "El proxy no estuvo disponible al iniciar ({url}), así que esta sesión inició sin proxy. Tu configuración guardada no cambió; revisa Red y proxy.{reason}",
   "proxy.launchBypass.status": "Se omitió el proxy del complemento en este inicio ({url}) porque falló la comprobación. Tu configuración guardada sigue intacta y volverá a usarse cuando sea accesible.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "El comprobador de proxy de inicio no estaba disponible; se inició sin proxy para permitir el acceso",
-  "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió."
+  "sidecar.proxyBypassedNotice": "Proxy no disponible al iniciar ({url}); se inició sin el proxy del complemento. Tu configuración guardada no cambió.",
+  "sidecar.ctxProxyPaused": "En pausa",
+  "sidecar.ctxProxyUserOff": "Desactivado por el usuario",
+  "sidecar.ctxProxyTempPaused": "Pausado temporalmente por error; usando dirección original (ajuste sigue activado, se reintentará al próximo inicio): {reason}",
+  "sidecar.ctxProxyBootRetrying": "La comprobación de inicio no conectó; reintentando brevemente en segundo plano (usando dirección original, ajuste activado): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "No se pudo restaurar la dirección original; se mantiene el proxy local reenviando (ajuste activado, se reintentará al próximo inicio): {reason}"
 }

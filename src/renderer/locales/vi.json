@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "Proxy không khả dụng khi khởi động ({url}), nên phiên này đã mở không qua proxy. Cài đặt đã lưu không bị thay đổi; hãy kiểm tra mục Mạng & Proxy.{reason}",
   "proxy.launchBypass.status": "Đã bỏ qua proxy của plugin trong lần khởi động này ({url}) do kiểm tra thất bại. Cài đặt đã lưu vẫn giữ nguyên và sẽ dùng lại khi proxy hoạt động trở lại.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "Trình kiểm tra proxy khi khởi động không khả dụng; đã khởi động trực tiếp để đảm bảo vẫn đăng nhập được",
-  "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi."
+  "sidecar.proxyBypassedNotice": "Proxy không khả dụng khi khởi động ({url}); đã khởi động không qua proxy plugin. Cài đặt đã lưu không thay đổi.",
+  "sidecar.ctxProxyPaused": "Tạm dừng",
+  "sidecar.ctxProxyUserOff": "Người dùng đã tắt",
+  "sidecar.ctxProxyTempPaused": "Tạm dừng do lỗi; đang dùng địa chỉ gốc (cài đặt vẫn bật, sẽ thử lại ở lần khởi động sau): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Kiểm tra khi khởi động chưa kết nối được; đang thử lại ngắn ở nền (dùng địa chỉ gốc, cài đặt vẫn bật): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}"
 }

@@ -2681,13 +2681,6 @@ function createLiveRequestHandler({
         if (req.url === '/cloudcode-context-save') {
           const { getSharedCloudCodeProxy, normalizeContextOverrides } = require('./cloudcode-proxy');
           const proxyObj = cloudCodeProxy || getSharedCloudCodeProxy();
-          if (typeof proxyObj.setOnAutoDisable === 'function') {
-            proxyObj.setOnAutoDisable(() => {
-              try {
-                savePluginSettings({ cloudCodeContextProxyEnabled: false });
-              } catch { }
-            });
-          }
           const nextEnabled = request?.enabled === true;
           const nextOverrides = normalizeContextOverrides(request?.overrides || {});
           const out = await proxyObj.applyConfig({
@@ -2695,6 +2688,7 @@ function createLiveRequestHandler({
             overrides: nextOverrides,
             syncLs: request?.syncLs !== false
           });
+          // 仅用户主动关闭，或用户点保存时检测失败，才更新持久化开关；运行期自动停用不改写用户开关
           const effectiveSavedEnabled = nextEnabled ? Boolean(out && out.ok) : false;
           savePluginSettings({
             cloudCodeContextProxyEnabled: effectiveSavedEnabled,

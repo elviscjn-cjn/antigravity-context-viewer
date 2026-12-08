@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "Der Proxy war beim Start nicht erreichbar ({url}), daher wurde ohne Proxy gestartet. Gespeicherte Einstellungen blieben unverändert; bitte unter Netzwerk & Proxy prüfen.{reason}",
   "proxy.launchBypass.status": "Der Plugin-Proxy ({url}) wurde für diesen Start nach fehlgeschlagener Prüfung übersprungen. Gespeicherte Einstellungen bleiben erhalten und greifen beim nächsten Start wieder.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "Start-Proxy-Prüfung nicht verfügbar; direkter Start, damit die Anmeldung erreichbar bleibt",
-  "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert."
+  "sidecar.proxyBypassedNotice": "Proxy beim Start nicht erreichbar ({url}); ohne Plugin-Proxy gestartet. Gespeicherte Einstellungen unverändert.",
+  "sidecar.ctxProxyPaused": "Pausiert",
+  "sidecar.ctxProxyUserOff": "Vom Benutzer deaktiviert",
+  "sidecar.ctxProxyTempPaused": "Wegen Fehler vorübergehend pausiert; Originaladresse wird verwendet (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Startprüfung fehlgeschlagen; kurzer Hintergrund-Wiederholungsversuch läuft (Originaladresse aktiv, Einstellung bleibt ein): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}"
 }

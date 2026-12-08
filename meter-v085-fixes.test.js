@@ -756,7 +756,8 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
         fn(require, process, globalThis, console, ${JSON.stringify(ROOT_DIR)});
         setTimeout(() => {
           console.log(JSON.stringify({
-            bypassed: process.env.AG_METER_PROXY_BYPASSED,
+            bypassed: Boolean(globalThis.__AG_PROXY_BOOT_INFO__ && globalThis.__AG_PROXY_BOOT_INFO__.bypassed),
+            envFlag: process.env.AG_METER_PROXY_BYPASSED || null,
             noProxyEnv: process.env.NO_PROXY,
             switches,
             sessionCalls
@@ -767,7 +768,8 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
         encoding: 'utf8'
       });
       const bootUnavailParsed = JSON.parse(bootUnavailableOut.trim().split(/\r?\n/).pop());
-      assert.equal(bootUnavailParsed.bypassed, '1', '代理不可用时应标记 AG_METER_PROXY_BYPASSED=1');
+      assert.equal(bootUnavailParsed.bypassed, true, '代理不可用时应在 __AG_PROXY_BOOT_INFO__ 记录 bypassed=true');
+      assert.equal(bootUnavailParsed.envFlag, null, '标准版主进程不得向 process.env 写入 AG_METER_PROXY_BYPASSED 以防重启继承');
       assert.equal(bootUnavailParsed.noProxyEnv, 'user.keep', '代理不可用时不得清除用户原有 NO_PROXY');
       assert.equal(bootUnavailParsed.switches.length, 0, '代理不可用时不得附加代理参数');
       assert.equal(bootUnavailParsed.sessionCalls.length, 0, '代理不可用时不得设置 session 代理');

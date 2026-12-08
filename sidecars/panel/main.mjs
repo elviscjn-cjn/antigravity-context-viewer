@@ -190,10 +190,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
   };
 
   const verifiedPageMap = new Map();
-  const cloudCodeProxy = getSharedCloudCodeProxy();
+  const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy();
   let embeddedHost = null;
   let pollTimer = null;
   let leaseTimer = null;
+  let bootRestoreTask = null;
   let pollBusy = false;
   let shuttingDown = false;
   let lastChineseSig = '';
@@ -281,26 +282,23 @@ export async function bootNativeSidecarRuntime(options = {}) {
     cloudCodeProxy
   });
 
-  // 自动恢复用户已保存的 CloudCode 上下文窗口反代配置（启用前先验证上游，失败或运行期自动回退时关闭持久化开关）
-  if (typeof cloudCodeProxy.setOnAutoDisable === 'function') {
-    cloudCodeProxy.setOnAutoDisable(() => {
-      try {
-        savePluginSettings({ cloudCodeContextProxyEnabled: false });
-      } catch { }
-    });
-  }
-  if (!isTestMode && savedSettings?.cloudCodeContextProxyEnabled === true) {
-    try {
-      const bootRes = await cloudCodeProxy.applyConfig({
-        enabled: true,
+  // 后台异步恢复已保存的 CloudCode 上下文上限代理：检测失败不修改持久化开关，不拖慢侧栏启动；连接失败/超时有限次重试
+  if ((!isTestMode || options.enableBootRestoreForTest === true) && savedSettings?.cloudCodeContextProxyEnabled === true) {
+    if (typeof cloudCodeProxy.startBootRestore === 'function') {
+      bootRestoreTask = cloudCodeProxy.startBootRestore({
         overrides: savedSettings.cloudCodeContextOverrides || {},
-        syncLs: true
+        syncLs: true,
+        ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
+        isCancelled: () => {
+          if (shuttingDown) return true;
+          try {
+            const latest = getPluginSettings();
+            return latest?.cloudCodeContextProxyEnabled !== true;
+          } catch {
+            return false;
+          }
+        }
       });
-      if (!bootRes || bootRes.ok === false) {
-        try { savePluginSettings({ cloudCodeContextProxyEnabled: false }); } catch { }
-      }
-    } catch {
-      try { savePluginSettings({ cloudCodeContextProxyEnabled: false }); } catch { }
     }
   }
 
@@ -719,6 +717,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
   async function shutdown({ disposeWindows = true } = {}) {
     if (shuttingDown) return;
     shuttingDown = true;
+    if (bootRestoreTask) {
+      try { bootRestoreTask.cancel(); } catch { }
+      bootRestoreTask = null;
+    }
+    try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
     removeSidecarLease();
@@ -746,6 +749,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     webPort: boundWebPort,
     embeddedPort: embeddedHost.port,
     standaloneToken,
+    bootRestorePromise: bootRestoreTask ? bootRestoreTask.promise : Promise.resolve(null),
     getNativeBridgeState,
     setNativeMountMode,
     dispatchPanelApi,

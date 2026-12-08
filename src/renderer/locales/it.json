@@ -5399,5 +5399,10 @@
   "proxy.launchBypass.toast": "Il proxy non era disponibile all’avvio ({url}), quindi questa sessione è partita senza proxy. Le impostazioni salvate non sono state modificate; controlla Rete e Proxy.{reason}",
   "proxy.launchBypass.status": "Il proxy del plugin è stato saltato per questo avvio ({url}) dopo il controllo non riuscito. Le impostazioni salvate restano invariate e torneranno attive al ripristino.{reason}",
   "proxy.launchBypass.reasonProbeMissing": "Verifica proxy all’avvio non disponibile; avvio diretto per mantenere accessibile il login",
-  "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate."
+  "sidecar.proxyBypassedNotice": "Proxy non disponibile all’avvio ({url}); avviato senza proxy del plugin. Impostazioni salvate invariate.",
+  "sidecar.ctxProxyPaused": "In pausa",
+  "sidecar.ctxProxyUserOff": "Disattivato dall’utente",
+  "sidecar.ctxProxyTempPaused": "Sospeso temporaneamente per errore; uso dell’indirizzo originale (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
+  "sidecar.ctxProxyBootRetrying": "Verifica di avvio fallita; breve nuovo tentativo in background (indirizzo originale in uso, impostazione attiva): {reason}",
+  "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}"
 }
