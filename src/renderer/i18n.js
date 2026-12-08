@@ -2011,7 +2011,37 @@ const PANEL_I18N = {
   'settings.proxy.resValid': { 'zh-CN': '✅ 合法', 'zh-TW': '✅ 合法', en: '✅ Valid' },
   'settings.proxy.resInvalid': { 'zh-CN': '❌ 无效', 'zh-TW': '❌ 無效', en: '❌ Invalid' },
   'settings.proxy.resReachable': { 'zh-CN': '✅ 可连接', 'zh-TW': '✅ 可連線', en: '✅ Reachable' },
+  'settings.proxy.resAuthFailed': { 'zh-CN': '⚠️ 可连接（需要认证或认证失败）', 'zh-TW': '⚠️ 可連線（需要驗證或驗證失敗）', en: '⚠️ Reachable (authentication required or failed)' },
   'settings.proxy.resUnreachable': { 'zh-CN': '❌ 无法连接', 'zh-TW': '❌ 無法連線', en: '❌ Unreachable' },
+  'proxy.code.urlEmpty': { 'zh-CN': '代理地址不能为空（示例：http://127.0.0.1:7897）', 'zh-TW': '代理位址不可為空（範例：http://127.0.0.1:7897）', en: 'Proxy URL cannot be empty (e.g. http://127.0.0.1:7897)' },
+  'proxy.code.urlInvalidFormat': { 'zh-CN': '代理地址格式错误，请使用 http://127.0.0.1:7897 或 127.0.0.1:7897 格式', 'zh-TW': '代理位址格式錯誤，請使用 http://127.0.0.1:7897 或 127.0.0.1:7897 格式', en: 'Invalid proxy URL format; use http://127.0.0.1:7897 or 127.0.0.1:7897' },
+  'proxy.code.urlInvalidProtocol': { 'zh-CN': '代理地址格式错误，需包含有效协议 (http/https/socks5) 与主机名', 'zh-TW': '代理位址格式錯誤，需包含有效通訊協定 (http/https/socks5) 與主機名稱', en: 'Invalid proxy URL; specify a valid protocol (http/https/socks5) and hostname' },
+  'proxy.code.urlHostPortOnly': { 'zh-CN': '代理地址格式错误，请仅填写协议、主机与端口', 'zh-TW': '代理位址格式錯誤，請僅填寫通訊協定、主機與連接埠', en: 'Invalid proxy URL; enter only protocol, host, and port' },
+  'proxy.code.urlInvalidPort': { 'zh-CN': '代理地址格式错误，需包含有效协议 (http/https/socks5) 与端口 (1-65535)', 'zh-TW': '代理位址格式錯誤，需包含有效通訊協定 (http/https/socks5) 與連接埠 (1-65535)', en: 'Invalid proxy URL; specify a valid protocol (http/https/socks5) and port (1-65535)' },
+  'proxy.code.authRequired': { 'zh-CN': '代理 ({endpoint}) 需要用户名和密码认证', 'zh-TW': '代理 ({endpoint}) 需要使用者名稱與密碼驗證', en: 'Proxy ({endpoint}) requires username and password authentication' },
+  'proxy.code.authFailed': { 'zh-CN': '代理 ({endpoint}) 用户名或密码认证失败', 'zh-TW': '代理 ({endpoint}) 使用者名稱或密碼驗證失敗', en: 'Proxy ({endpoint}) authentication failed; check username and password' },
+  'proxy.code.httpsToHttp': { 'zh-CN': '代理端口 ({endpoint}) 使用了 https:// 但 TLS 握手失败，而 http:// 可连通，建议改为 {suggested}', 'zh-TW': '代理連接埠 ({endpoint}) 使用了 https:// 但 TLS 交握失敗，而 http:// 可連線，建議改為 {suggested}', en: 'Proxy port ({endpoint}) failed TLS with https://, while http:// works; switch to {suggested}' },
+  'proxy.code.protocolInvalid': { 'zh-CN': '代理端口 ({endpoint}) 协议不匹配，请确认协议与代理软件一致', 'zh-TW': '代理連接埠 ({endpoint}) 通訊協定不符，請確認設定與代理軟體一致', en: 'Proxy port ({endpoint}) protocol mismatch; verify the selected scheme' },
+  'proxy.code.tlsFailed': { 'zh-CN': '代理端口 ({endpoint}) TLS 握手失败，请确认协议与端口填写正确', 'zh-TW': '代理連接埠 ({endpoint}) TLS 交握失敗，請確認通訊協定與連接埠填寫正確', en: 'TLS handshake failed on proxy port ({endpoint}); check protocol and port' },
+  'proxy.code.portUnreachable': { 'zh-CN': '本地代理端口 ({endpoint}) 无法连接，请确认代理软件已启动且协议与端口填写正确', 'zh-TW': '本機代理連接埠 ({endpoint}) 無法連線，請確認代理軟體已啟動且通訊協定與連接埠填寫正確', en: 'Local proxy port ({endpoint}) is unreachable; ensure your proxy app is running and protocol/port are correct' },
+  'proxy.code.systemProxyHint': { 'zh-CN': '（检测到当前系统代理为 {sysProxy}，请核对端口是否一致）', 'zh-TW': '（偵測到目前系統代理為 {sysProxy}，請核對連接埠是否一致）', en: '(Detected system proxy: {sysProxy}; verify the port matches)' },
+  'proxy.code.probeError': { 'zh-CN': '本地代理端口检测异常，请确认代理设置后重试', 'zh-TW': '本機代理連接埠偵測異常，請確認代理設定後重試', en: 'Local proxy probe failed; verify settings and try again' },
+  'proxy.code.upstreamSlow': { 'zh-CN': '代理端口 ({endpoint}) 可连接，但上游节点响应较慢', 'zh-TW': '代理連接埠 ({endpoint}) 可連線，但上游節點回應較慢', en: 'Proxy port ({endpoint}) is reachable, but the upstream node is responding slowly' },
+  'proxy.code.upstreamUnreachable': { 'zh-CN': '代理端口 ({endpoint}) 可连接，但上游节点暂时不通或返回异常', 'zh-TW': '代理連接埠 ({endpoint}) 可連線，但上游節點暫時無法連線或回傳異常', en: 'Proxy port ({endpoint}) is reachable, but the upstream node is temporarily unavailable' },
+  'proxy.code.internetUnreachable': { 'zh-CN': '代理端口可连接，但外网访问无响应，可能节点异常或未接通公网', 'zh-TW': '代理連接埠可連線，但外部網路無回應，可能節點異常或未接通公網', en: 'Proxy port is reachable, but public internet did not respond' },
+  'proxy.code.internetTestError': { 'zh-CN': '外网连通性测试异常', 'zh-TW': '外部網路連通性測試異常', en: 'Public internet connectivity test error' },
+  'proxy.code.enabledRestart': { 'zh-CN': '代理连接测试通过并已保存 ({url})，请完全退出（含托盘图标）后重新打开客户端生效', 'zh-TW': '代理連線測試通過並已儲存 ({url})，請完全結束（含工作列圖示）後重新開啟用戶端生效', en: 'Proxy test passed and saved ({url}); fully quit (including tray) and reopen Antigravity to take effect' },
+  'proxy.code.enabledLauncherUpdatedRestart': { 'zh-CN': '代理连接测试通过并已更新启动配置 ({url})，重启 Antigravity 后生效', 'zh-TW': '代理連線測試通過並已更新啟動設定 ({url})，重啟 Antigravity 後生效', en: 'Proxy test passed and launch config updated ({url}); restart Antigravity to take effect' },
+  'proxy.code.enabledMacosNoTunRestart': { 'zh-CN': '代理连接测试通过并已保存 ({url})；macOS 请完全退出 (Cmd+Q) 后通过 No-TUN 启动器或 cli live --no-tun 启动', 'zh-TW': '代理連線測試通過並已儲存 ({url})；macOS 請完全結束 (Cmd+Q) 後透過 No-TUN 啟動器或 cli live --no-tun 啟動', en: 'Proxy test passed and saved ({url}); on macOS quit fully (Cmd+Q) and launch via the No-TUN launcher or cli live --no-tun' },
+  'proxy.code.syncedActive': { 'zh-CN': '当前代理配置已生效 ({url})，无需重启', 'zh-TW': '目前代理設定已生效 ({url})，無需重啟', en: 'Proxy configuration is already active ({url}); no restart needed' },
+  'proxy.code.enabledUpstreamSlowRestart': { 'zh-CN': '代理端口可连接，但上游响应较慢，已保存设置 ({url})，重启 Antigravity 后生效', 'zh-TW': '代理連接埠可連線，但上游回應較慢，已儲存設定 ({url})，重啟 Antigravity 後生效', en: 'Proxy port is reachable but upstream is slow; saved ({url}), restart Antigravity to take effect' },
+  'proxy.code.enabledUpstreamSlowActive': { 'zh-CN': '代理端口可连接，但上游响应较慢，已保存并同步当前状态 ({url})', 'zh-TW': '代理連接埠可連線，但上游回應較慢，已儲存並同步目前狀態 ({url})', en: 'Proxy port is reachable but upstream is slow; saved and synced ({url})' },
+  'proxy.code.enabledUpstreamUnreachableRestart': { 'zh-CN': '代理端口可连接，但外网或上游暂时不通，已保存设置 ({url})，重启 Antigravity 后生效', 'zh-TW': '代理連接埠可連線，但外部網路或上游暫時不通，已儲存設定 ({url})，重啟 Antigravity 後生效', en: 'Proxy port is reachable but upstream is temporarily unreachable; saved ({url}), restart Antigravity to take effect' },
+  'proxy.code.enabledUpstreamUnreachableActive': { 'zh-CN': '代理端口可连接，但外网或上游暂时不通，已保存并同步当前状态 ({url})', 'zh-TW': '代理連接埠可連線，但外部網路或上游暫時不通，已儲存並同步目前狀態 ({url})', en: 'Proxy port is reachable but upstream is temporarily unreachable; saved and synced ({url})' },
+  'proxy.code.savedLauncherSyncFailed': { 'zh-CN': '代理已保存，但启动器同步失败，请检查启动入口权限', 'zh-TW': '代理已儲存，但啟動器同步失敗，請檢查啟動入口權限', en: 'Proxy saved, but launcher sync failed; check shortcut permissions' },
+  'proxy.code.disabledRestart': { 'zh-CN': '已关闭代理并清除插件写入的启动参数与环境变量，重启客户端后恢复直连', 'zh-TW': '已關閉代理並清除外掛寫入的啟動參數與環境變數，重啟用戶端後恢復直連', en: 'Proxy disabled and plugin launch flags/env cleared; restart Antigravity for direct connection' },
+  'proxy.code.disabledActive': { 'zh-CN': '已关闭代理并清除插件写入的启动参数与环境变量，已恢复直连', 'zh-TW': '已關閉代理並清除外掛寫入的啟動參數與環境變數，已恢復直連', en: 'Proxy disabled and plugin launch flags/env cleared; direct connection restored' },
+  'proxy.code.disabledLauncherRestoreFailed': { 'zh-CN': '代理已关闭，但启动器还原失败，请检查启动入口权限', 'zh-TW': '代理已關閉，但啟動器還原失敗，請檢查啟動入口權限', en: 'Proxy disabled, but launcher restoration failed; check shortcut permissions' },
   'settings.proxy.resOnline': { 'zh-CN': '✅ 可访问', 'zh-TW': '✅ 可存取', en: '✅ Reachable' },
   'settings.proxy.resOffline': { 'zh-CN': '⚠️ 无法访问公网，可能无境外连通', 'zh-TW': '⚠️ 無法存取公網，可能無境外連通', en: '⚠️ Public internet unreachable' },
   'settings.proxy.resPending': { 'zh-CN': '待通过真实在线会话分层标定验证', 'zh-TW': '待透過真實線上會話分層標定驗證', en: 'Pending live chat verification' },
@@ -4584,12 +4614,10 @@ function translateBackendText(text) {
     return `${modEn} module is missing or incomplete in Antigravity app.asar. Because the running client locks its files, completely quit Antigravity and run install.bat from the package directory.`;
   }
 
-  // 模式化翻译：本地代理端口无法连接
-  const proxyUnreachMatch = trimmed.match(/^本地代理端口\s*\((.+?)\)\s*无法连接，请确认代理软件已启动$/);
+  // 模式化翻译：本地代理端口无法连接（兜底旧版无状态码文本）
+  const proxyUnreachMatch = trimmed.match(/^本地代理端口\s*\((.+?)\)\s*无法连接/);
   if (proxyUnreachMatch) {
-    return currentPanelLanguage === 'zh-TW'
-      ? `本機代理連接埠 (${proxyUnreachMatch[1]}) 無法連線，請確認代理軟體已啟動`
-      : `Local proxy port (${proxyUnreachMatch[1]}) is unreachable; ensure your proxy client is running`;
+    return t('proxy.code.portUnreachable', { endpoint: proxyUnreachMatch[1] });
   }
 
   // 模式化翻译：文件被运行中后台服务锁定
@@ -5077,5 +5105,85 @@ function formatPeriodCalendarLabel(currentPeriod) {
   }
   if (!raw || raw.includes('自然月') || raw === '本月自然月') return t('cost.periodTag');
   return raw;
+}
+
+const PROXY_STATUS_CODE_KEY_MAP = {
+  proxy_url_empty: 'proxy.code.urlEmpty',
+  proxy_url_invalid_format: 'proxy.code.urlInvalidFormat',
+  proxy_url_invalid_protocol: 'proxy.code.urlInvalidProtocol',
+  proxy_url_host_port_only: 'proxy.code.urlHostPortOnly',
+  proxy_url_invalid_port: 'proxy.code.urlInvalidPort',
+  proxy_auth_required: 'proxy.code.authRequired',
+  proxy_auth_failed: 'proxy.code.authFailed',
+  proxy_https_to_http: 'proxy.code.httpsToHttp',
+  proxy_protocol_invalid: 'proxy.code.protocolInvalid',
+  proxy_tls_failed: 'proxy.code.tlsFailed',
+  proxy_port_unreachable: 'proxy.code.portUnreachable',
+  proxy_probe_error: 'proxy.code.probeError',
+  proxy_upstream_slow: 'proxy.code.upstreamSlow',
+  proxy_upstream_unreachable: 'proxy.code.upstreamUnreachable',
+  proxy_internet_unreachable: 'proxy.code.internetUnreachable',
+  proxy_internet_test_error: 'proxy.code.internetTestError',
+  proxy_enabled_restart: 'proxy.code.enabledRestart',
+  proxy_enabled_launcher_updated_restart: 'proxy.code.enabledLauncherUpdatedRestart',
+  proxy_enabled_macos_notun_restart: 'proxy.code.enabledMacosNoTunRestart',
+  proxy_synced_active: 'proxy.code.syncedActive',
+  proxy_enabled_upstream_slow_restart: 'proxy.code.enabledUpstreamSlowRestart',
+  proxy_enabled_upstream_slow_active: 'proxy.code.enabledUpstreamSlowActive',
+  proxy_enabled_upstream_unreachable_restart: 'proxy.code.enabledUpstreamUnreachableRestart',
+  proxy_enabled_upstream_unreachable_active: 'proxy.code.enabledUpstreamUnreachableActive',
+  proxy_saved_launcher_sync_failed: 'proxy.code.savedLauncherSyncFailed',
+  proxy_disabled_restart: 'proxy.code.disabledRestart',
+  proxy_disabled_active: 'proxy.code.disabledActive',
+  proxy_disabled_launcher_restore_failed: 'proxy.code.disabledLauncherRestoreFailed'
+};
+
+/**
+ * 按后端返回的稳定代理状态码与参数生成 20 语言本地化提示（不再依赖中文正则匹配）
+ */
+function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanelLanguage) {
+  const tr = (key, vars) => tForLang(lang, key, vars);
+  if (payload && typeof payload === 'object') {
+    const code = payload.messageCode || payload.errorCode || payload.warningCode || payload.probe?.errorCode || payload.probe?.warningCode || '';
+    const key = PROXY_STATUS_CODE_KEY_MAP[code];
+    if (key) {
+      const mp = (payload.messageParams && typeof payload.messageParams === 'object') ? payload.messageParams : {};
+      const endpoint = mp.endpoint || payload.endpoint || payload.probe?.endpoint || '';
+      const url = mp.url || payload.normalizedProxyUrl || payload.probe?.normalizedProxyUrl || '';
+      const suggested = mp.suggestedProxyUrl || payload.suggestedProxyUrl || payload.probe?.suggestedProxyUrl || '';
+      const sysProxy = mp.detectedSystemProxy || payload.detectedSystemProxy || payload.probe?.detectedSystemProxy || '';
+      const httpStatus = mp.httpStatus || payload.httpStatus || payload.probe?.httpStatus || null;
+      let text = tr(key, {
+        endpoint: endpoint || url,
+        url: url || endpoint,
+        suggested
+      });
+      if (
+        httpStatus &&
+        (code === 'proxy_upstream_unreachable' ||
+          code === 'proxy_enabled_upstream_unreachable_restart' ||
+          code === 'proxy_enabled_upstream_unreachable_active')
+      ) {
+        text = `${text} (HTTP ${httpStatus})`;
+      }
+      if (
+        sysProxy &&
+        sysProxy !== url &&
+        (code === 'proxy_port_unreachable' || code === 'proxy_protocol_invalid' || code === 'proxy_tls_failed')
+      ) {
+        const hint = tr('proxy.code.systemProxyHint', { sysProxy });
+        if (hint) text = `${text} ${hint}`;
+      }
+      return text;
+    }
+    if (fallbackKey) {
+      const mp = (payload.messageParams && typeof payload.messageParams === 'object') ? payload.messageParams : {};
+      const url = mp.url || payload.normalizedProxyUrl || '';
+      return tr(fallbackKey, { url });
+    }
+    const raw = payload.error || payload.warning || payload.message || '';
+    if (raw) return translateBackendText(raw);
+  }
+  return fallbackKey ? tr(fallbackKey) : '';
 }
 

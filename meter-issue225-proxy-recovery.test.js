@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const net = require('node:net');
+const vm = require('node:vm');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { parseAndValidateProxyUrl, normalizeProxyUrl } = require('./meter-proxy');
@@ -1119,5 +1120,89 @@ test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed po
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir; else delete process.env.AG_METER_STATE_DIR;
     if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('all 20 panel languages localize every proxy status code without Chinese leakage or regex branching', () => {
+  const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  const localesDir = path.join(__dirname, 'src', 'renderer', 'locales');
+
+  // Ensure main.js no longer relies on Chinese regex matching to choose proxy feedback wording
+  assert.ok(!/监听\|No-TUN\|完全退出/.test(mainSrc), 'main.js must not branch proxy feedback on Chinese regex');
+  assert.ok(!/连接测试通过/.test(mainSrc), 'main.js must not match Chinese proxy success strings');
+
+  const extraBundles = {};
+  for (const fname of fs.readdirSync(localesDir)) {
+    if (!fname.endsWith('.json')) continue;
+    const code = fname.slice(0, -5);
+    extraBundles[code] = JSON.parse(fs.readFileSync(path.join(localesDir, fname), 'utf8'));
+  }
+
+  const sandbox = {
+    window: { __AG_LOCALE_BUNDLES__: extraBundles },
+    globalThis: {},
+    console,
+    Intl,
+    URL,
+    Object,
+    Array,
+    Map,
+    Set,
+    RegExp,
+    String,
+    Number,
+    Boolean,
+    Math
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window.globalThis = sandbox;
+  vm.runInNewContext(`${i18nSrc}\n;globalThis.__exports = { PANEL_LANGUAGES, PROXY_STATUS_CODE_KEY_MAP, formatProxyStatusMessage, tForLang };`, sandbox);
+
+  const { PANEL_LANGUAGES, PROXY_STATUS_CODE_KEY_MAP, formatProxyStatusMessage, tForLang } = sandbox.__exports;
+  assert.equal(PANEL_LANGUAGES.length, 20);
+
+  const samplePayloads = Object.keys(PROXY_STATUS_CODE_KEY_MAP).map((code) => ({
+    code,
+    payload: {
+      messageCode: code,
+      errorCode: code,
+      messageParams: {
+        endpoint: '127.0.0.1:7897',
+        url: 'http://127.0.0.1:7897',
+        suggestedProxyUrl: 'http://127.0.0.1:7897',
+        detectedSystemProxy: code === 'proxy_port_unreachable' ? 'http://127.0.0.1:7890' : null,
+        httpStatus: code.includes('upstream_unreachable') ? 502 : null
+      }
+    }
+  }));
+
+  const hanRe = /[\u4e00-\u9fff]/;
+  const zhOutputs = new Map();
+  for (const { code, payload } of samplePayloads) {
+    zhOutputs.set(code, formatProxyStatusMessage(payload, '', 'zh-CN'));
+  }
+  const zhAuthPort = tForLang('zh-CN', 'settings.proxy.resAuthFailed');
+
+  for (const langObj of PANEL_LANGUAGES) {
+    const lang = langObj.code;
+    const authPortLabel = tForLang(lang, 'settings.proxy.resAuthFailed');
+    assert.ok(authPortLabel && authPortLabel.length > 0, `empty resAuthFailed for ${lang}`);
+    if (lang !== 'zh-CN' && lang !== 'zh-TW' && lang !== 'ja') {
+      assert.ok(!hanRe.test(authPortLabel), `unexpected Han characters in ${lang} settings.proxy.resAuthFailed: ${authPortLabel}`);
+    } else if (lang === 'zh-TW' || lang === 'ja') {
+      assert.notEqual(authPortLabel, zhAuthPort, `${lang} settings.proxy.resAuthFailed must not equal Simplified Chinese`);
+    }
+
+    for (const { code, payload } of samplePayloads) {
+      const rendered = formatProxyStatusMessage(payload, '', lang);
+      assert.ok(rendered && rendered.length > 0, `empty message for ${lang} / ${code}`);
+      assert.ok(!/\{(?:endpoint|url|suggested|sysProxy)\}/.test(rendered), `unreplaced placeholder in ${lang} / ${code}: ${rendered}`);
+      if (lang !== 'zh-CN' && lang !== 'zh-TW' && lang !== 'ja') {
+        assert.ok(!hanRe.test(rendered), `unexpected Han characters in ${lang} / ${code}: ${rendered}`);
+      } else if (lang === 'zh-TW' || lang === 'ja') {
+        assert.notEqual(rendered, zhOutputs.get(code), `${lang} / ${code} must not fall back to Simplified Chinese: ${rendered}`);
+      }
+    }
   }
 });

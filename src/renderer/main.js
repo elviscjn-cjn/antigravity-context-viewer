@@ -34242,16 +34242,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     const res = lastProxyTestState.res;
     if (!res || !res.ok) {
-      proxyTestResult.textContent = t('settings.proxy.testFail', { err: translateBackendText(res?.error) || t('models.meta.archUnknown') });
+      const failErr = formatProxyStatusMessage(res, '') || translateBackendText(res?.error) || t('models.meta.archUnknown');
+      proxyTestResult.textContent = t('settings.proxy.testFail', { err: failErr });
       return;
     }
-    const d = res.data;
+    const d = res.data || {};
+    const portLabel = d.authFailed
+      ? t('settings.proxy.resAuthFailed')
+      : (d.proxyReachable ? t('settings.proxy.resReachable') : t('settings.proxy.resUnreachable'));
+    const detailText = (d.errorCode || d.warningCode || d.error || d.warning)
+      ? formatProxyStatusMessage(d, '')
+      : '';
     proxyTestResult.innerHTML = `
       ${t('settings.proxy.resFmt')}: ${d.configValid ? t('settings.proxy.resValid') : t('settings.proxy.resInvalid')}<br>
-      ${t('settings.proxy.resPort')}: ${d.proxyReachable ? t('settings.proxy.resReachable') : t('settings.proxy.resUnreachable')}<br>
+      ${t('settings.proxy.resPort')}: ${portLabel}<br>
       ${t('settings.proxy.resNet')}: ${d.internetReachable ? t('settings.proxy.resOnline') : t('settings.proxy.resOffline')}<br>
       ${t('settings.proxy.resModel')}: ${t('settings.proxy.resPending')}
-      ${d.error ? `<br><span style="color:var(--ag-danger)">⚠️ ${translateBackendText(d.error)}</span>` : ''}
+      ${detailText ? `<br><span style="color:var(--ag-danger)">⚠️ ${detailText}</span>` : ''}
     `;
   }
 
@@ -35672,32 +35679,37 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       if (!res || !res.ok) {
         const errPayload = res;
-        let errText = resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
-        if (errPayload?.suggestedProxyUrl && !String(errText).includes(errPayload.suggestedProxyUrl)) {
-          errText = `${errText} (${errPayload.suggestedProxyUrl})`;
-        }
-        lastProxyActionFeedback = { ok: false, text: errText };
-        showEnhanceResultBox(false, () => errText);
+        const resolveFailText = () => {
+          let errText = formatProxyStatusMessage(errPayload, '') || resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
+          if (errPayload?.suggestedProxyUrl && !String(errText).includes(errPayload.suggestedProxyUrl)) {
+            errText = `${errText} (${errPayload.suggestedProxyUrl})`;
+          }
+          return errText;
+        };
+        const errText = resolveFailText();
+        lastProxyActionFeedback = { ok: false, resolveText: resolveFailText, text: errText };
+        showEnhanceResultBox(false, resolveFailText);
         showNativeSettingsToast(errText);
       } else {
         appliedOk = true;
         proxyInputDirty = false;
         const needRestart = Boolean(res.runtime?.proxyNeedsRestart ?? res.restartRequired);
         if (needRestart) needsRestartAfterApply = true;
-        const appliedUrl = res.data?.modules?.proxy?.proxyUrl || rawUrl;
-        let okText = '';
-        if (enableTarget) {
-          const msgKey = needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive';
-          okText = res.message && /监听|No-TUN|完全退出|系统代理|连接测试通过/.test(String(res.message))
-            ? translateBackendText(res.message)
-            : t(msgKey, { url: appliedUrl });
-          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
-        } else {
-          const msgKey = needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved';
-          okText = res.message ? translateBackendText(res.message) : t(msgKey);
-          showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
-        }
-        lastProxyActionFeedback = { ok: true, text: okText };
+        const appliedUrl = res.messageParams?.url || res.data?.modules?.proxy?.proxyUrl || rawUrl;
+        const msgPayload = {
+          ...res,
+          messageParams: {
+            ...(res.messageParams && typeof res.messageParams === 'object' ? res.messageParams : {}),
+            url: appliedUrl
+          }
+        };
+        const fallbackKey = enableTarget
+          ? (needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive')
+          : (needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved');
+        const resolveOkText = () => formatProxyStatusMessage(msgPayload, fallbackKey);
+        const okText = resolveOkText();
+        showEnhanceResultBox(true, resolveOkText, { needsHostRestart: needRestart });
+        lastProxyActionFeedback = { ok: true, resolveText: resolveOkText, text: okText };
         showNativeSettingsToast(okText);
       }
       await refreshModulesDisplay({ forceProxySync: true });
@@ -42010,21 +42022,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const proxyInputElVal = inputProxyUrl ? String(inputProxyUrl.value ?? '') : '';
         const strictUpd = recomputeStrictUpdateState();
         const proxyTestReport = lastProxyTestState?.res?.data || lastProxyTestState?.res || null;
+        const proxyTestReachableOk = Boolean(proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable && !proxyTestReport.authFailed);
         const proxyTestText = lastProxyTestState
           ? (lastProxyTestState.pending
             ? t('settings.proxy.testingDetail')
-            : (proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable
-              ? (proxyTestReport.internetReachable ? t('settings.proxy.resReachable') : (proxyTestReport.error || t('settings.proxy.resReachable')))
-              : (proxyTestReport?.error || lastProxyTestState.res?.error || lastProxyTestState.thrownErr || '')))
+            : (proxyTestReachableOk
+              ? (proxyTestReport.internetReachable
+                ? t('settings.proxy.resReachable')
+                : (formatProxyStatusMessage(proxyTestReport, '') || t('settings.proxy.resReachable')))
+              : (formatProxyStatusMessage(proxyTestReport || lastProxyTestState.res, '')
+                || translateBackendText(proxyTestReport?.error || lastProxyTestState.res?.error || lastProxyTestState.thrownErr)
+                || '')))
           : '';
-        const proxyDescLive = proxyTestText || lastProxyActionFeedback?.text || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc');
-        const proxyFeedbackText = lastProxyActionFeedback?.text || proxyTestText || '';
+        const liveActionFeedbackText = lastProxyActionFeedback
+          ? (typeof lastProxyActionFeedback.resolveText === 'function'
+            ? lastProxyActionFeedback.resolveText()
+            : lastProxyActionFeedback.text)
+          : '';
+        const proxyDescLive = proxyTestText || liveActionFeedbackText || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc');
+        const proxyFeedbackText = liveActionFeedbackText || proxyTestText || '';
         const proxyFeedbackTone = lastProxyActionFeedback
           ? (lastProxyActionFeedback.ok ? 'ok' : 'danger')
           : (lastProxyTestState
             ? (lastProxyTestState.pending
               ? 'info'
-              : (proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable ? 'ok' : 'danger'))
+              : (proxyTestReachableOk ? 'ok' : 'danger'))
             : '');
 
         return {
@@ -42977,17 +42999,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void invokeTestProxyApi(String(urlVal).trim()).then((res) => {
             lastProxyTestState = { pending: false, res };
             const report = res?.data || res || {};
-            const ok = Boolean(report.configValid && report.proxyReachable);
-            const msg = ok
-              ? (report.internetReachable ? t('settings.proxy.resReachable') : (report.error || t('settings.proxy.resReachable')))
-              : (report.error || res?.error || t('settings.proxy.testFail', { err: '' }));
-            lastProxyActionFeedback = { ok, text: msg };
+            const ok = Boolean(report.configValid && report.proxyReachable && !report.authFailed);
+            const resolveTestMsg = () => {
+              if (ok) {
+                return report.internetReachable
+                  ? t('settings.proxy.resReachable')
+                  : (formatProxyStatusMessage(report, '') || t('settings.proxy.resReachable'));
+              }
+              return formatProxyStatusMessage(report, '')
+                || formatProxyStatusMessage(res, '')
+                || translateBackendText(report.error || res?.error)
+                || t('settings.proxy.testFail', { err: '' });
+            };
+            const msg = resolveTestMsg();
+            lastProxyActionFeedback = { ok, resolveText: resolveTestMsg, text: msg };
             showNativeSettingsToast(msg);
             syncHostSettingsUi();
           }).catch((e) => {
-            const errMsg = e?.message || String(e || '');
-            lastProxyTestState = { pending: false, thrownErr: errMsg };
-            lastProxyActionFeedback = { ok: false, text: errMsg };
+            const rawErr = e?.message || String(e || '');
+            const resolveErrMsg = () => translateBackendText(rawErr) || t('msg.unknownErr');
+            const errMsg = resolveErrMsg();
+            lastProxyTestState = { pending: false, thrownErr: rawErr };
+            lastProxyActionFeedback = { ok: false, resolveText: resolveErrMsg, text: errMsg };
             showNativeSettingsToast(errMsg);
             syncHostSettingsUi();
           });
