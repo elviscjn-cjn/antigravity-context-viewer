@@ -30,6 +30,9 @@ const { safeWriteJsonSync } = require('./meter-storage');
 const { inspectHostRecoveryState, recoverHostInstallation } = require('./host-recovery');
 const {
   isElectronExecutable,
+  isVolatileOrThirdPartyCacheNodePath,
+  isUsableNodeBinary,
+  findStandaloneNodePath,
   resolveNodePath,
   getAutostartStatus,
   enableAutostart,
@@ -1096,29 +1099,265 @@ function quoteWinCmdArg(value) {
   return /[\s"]/u.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s;
 }
 
+function quoteWinPathArg(value) {
+  const cleaned = String(value ?? '').trim().replace(/^"+|"+$/g, '');
+  return `"${cleaned.replace(/"/g, '\\"')}"`;
+}
+
+function getPrivateGuardNodePath(stateDir, platform = process.platform) {
+  const dir = stateDir ? path.resolve(String(stateDir)) : getStateDir();
+  return path.join(dir, 'runtime', platform === 'win32' ? 'node.exe' : 'node');
+}
+
 /**
- * 在用户状态目录生成 Windows 无窗静默 VBScript 启动封装，避免登录后或后台重建弹出黑框
+ * 为常驻守护解析长期稳定的独立 Node 路径：
+ * 1. 优先系统/用户持久目录里的独立 Node（排除临时目录、第三方缓存如 Codex 缓存及客户端安装目录）；
+ * 2. 若系统无持久独立 Node，将当前可用独立 Node 离线原子复制到 stateDir/runtime/node(.exe)，不下载且不占客户端目录；
+ * 3. 若已有私有持久副本且可用则直接复用，避免依赖已消失的第三方缓存。
+ */
+function ensureStableGuardNodePath(options = {}) {
+  const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const platform = options.platform || process.platform;
+  const hostInstallDir = options.targetPath ? path.resolve(String(options.targetPath), '..', '..') : options.hostInstallDir;
+  const privateDir = path.join(stateDir, 'runtime');
+  const privateNodePath = getPrivateGuardNodePath(stateDir, platform);
+  const existsFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+
+  const checkOpts = {
+    platform,
+    env: options.env,
+    homeDir: options.homeDir,
+    hostInstallDir,
+    allowedPrivateDir: privateDir,
+    _existsSync: options._existsSync,
+    _execPath: options._execPath,
+    _isElectron: options._isElectron,
+    _probeNodeVersion: options._probeNodeVersion,
+    _execFileSync: options._execFileSync
+  };
+
+  if (options.nodePath) {
+    const explicit = String(options.nodePath);
+    if (!isElectronExecutable(explicit) && !isVolatileOrThirdPartyCacheNodePath(explicit, checkOpts)) {
+      return { nodePath: explicit, source: 'explicit', copied: false };
+    }
+  }
+
+  const systemNode = findStandaloneNodePath({ ...checkOpts, allowVolatileCache: false });
+  if (systemNode) {
+    return { nodePath: systemNode, source: 'system_standalone', copied: false };
+  }
+
+  const copySource = (() => {
+    if (options.nodePath && !isElectronExecutable(options.nodePath) && existsFn(options.nodePath)) {
+      return String(options.nodePath);
+    }
+    return findStandaloneNodePath({ ...checkOpts, allowVolatileCache: true });
+  })();
+
+  if (copySource && fs.existsSync(copySource)) {
+    try {
+      fs.mkdirSync(privateDir, { recursive: true });
+      const srcStat = fs.statSync(copySource);
+      let needCopy = true;
+      if (fs.existsSync(privateNodePath)) {
+        try {
+          const dstStat = fs.statSync(privateNodePath);
+          if (dstStat.size === srcStat.size && dstStat.size > 0 && isUsableNodeBinary(privateNodePath, checkOpts)) {
+            needCopy = false;
+          }
+        } catch {}
+      }
+      if (needCopy) {
+        const tmpCopy = path.join(privateDir, `.node.${process.pid}.${Date.now()}.tmp`);
+        try {
+          fs.copyFileSync(copySource, tmpCopy);
+          if (platform !== 'win32') {
+            try { fs.chmodSync(tmpCopy, 0o755); } catch {}
+          }
+          try {
+            fs.renameSync(tmpCopy, privateNodePath);
+          } catch (renameErr) {
+            if (fs.existsSync(privateNodePath)) {
+              // 副本正被运行中的守护进程占用，若大小一致说明已是同一版本，直接复用
+              try { fs.unlinkSync(tmpCopy); } catch {}
+            } else {
+              throw renameErr;
+            }
+          }
+        } catch (copyErr) {
+          try { if (fs.existsSync(tmpCopy)) fs.unlinkSync(tmpCopy); } catch {}
+          throw copyErr;
+        }
+      }
+      if (fs.existsSync(privateNodePath)) {
+        safeWriteJsonSync(path.join(privateDir, 'node-runtime-meta.json'), {
+          copiedAt: new Date().toISOString(),
+          size: srcStat.size,
+          sourceBasename: path.basename(copySource),
+          nodePath: privateNodePath
+        });
+        return { nodePath: privateNodePath, source: 'private_runtime_copy', copied: needCopy };
+      }
+    } catch {}
+  }
+
+  if (existsFn(privateNodePath) && isUsableNodeBinary(privateNodePath, checkOpts)) {
+    return { nodePath: privateNodePath, source: 'private_runtime_existing', copied: false };
+  }
+
+  const fallback = resolveNodePath(options.nodePath, checkOpts);
+  return { nodePath: fallback, source: 'fallback', copied: false };
+}
+
+function decodeVbsStringExpr(expr) {
+  if (!expr || typeof expr !== 'string') return '';
+  const tokens = expr.split(/\s+&\s+/);
+  let out = '';
+  for (const rawTok of tokens) {
+    const tok = rawTok.trim();
+    const mChrw = tok.match(/^ChrW\((\d+)\)$/i);
+    if (mChrw) {
+      out += String.fromCharCode(Number(mChrw[1]));
+      continue;
+    }
+    const mChr = tok.match(/^Chr\((\d+)\)$/i);
+    if (mChr) {
+      out += String.fromCharCode(Number(mChr[1]));
+      continue;
+    }
+    if (tok.startsWith('"') && tok.endsWith('"') && tok.length >= 2) {
+      out += tok.slice(1, -1).replace(/""/g, '"');
+    } else {
+      out += tok;
+    }
+  }
+  return out;
+}
+
+function parseWinCmdTokens(cmdLine) {
+  const tokens = [];
+  let i = 0;
+  const s = String(cmdLine || '').trim();
+  while (i < s.length) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) break;
+    if (s[i] === '"') {
+      i++;
+      let buf = '';
+      while (i < s.length) {
+        if (s[i] === '"' && s[i - 1] !== '\\') {
+          i++;
+          break;
+        }
+        buf += s[i++];
+      }
+      tokens.push({ value: buf, quoted: true });
+    } else {
+      let buf = '';
+      while (i < s.length && !/\s/.test(s[i])) buf += s[i++];
+      tokens.push({ value: buf, quoted: false });
+    }
+  }
+  return tokens;
+}
+
+/**
+ * 检查 Windows 无窗 VBS 启动脚本的完整性与所指向 Node/CLI 的真实存在性。
+ */
+function inspectWindowsSilentLauncher(options = {}) {
+  const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const vbsPath = path.join(stateDir, WINDOWS_SILENT_LAUNCHER_NAME);
+  if (!fs.existsSync(vbsPath)) {
+    return {
+      exists: false,
+      vbsPath,
+      cmdLine: null,
+      nodePath: null,
+      nodeExists: false,
+      nodeIsVolatile: false,
+      cliPath: null,
+      cliExists: false,
+      hasProperQuotes: false
+    };
+  }
+  try {
+    const raw = fs.readFileSync(vbsPath, 'utf8');
+    const m = raw.match(/^\s*cmd\s*=\s*(.+)$/m);
+    const cmdLine = m ? decodeVbsStringExpr(m[1].trim()) : '';
+    const tokens = parseWinCmdTokens(cmdLine);
+    const nodeTok = tokens[0] || null;
+    const cliTok = tokens[1] || null;
+    const nodePath = nodeTok ? nodeTok.value : null;
+    const cliPath = cliTok ? cliTok.value : null;
+    const existsFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
+    const privateDir = path.join(stateDir, 'runtime');
+    const hostInstallDir = options.targetPath ? path.resolve(String(options.targetPath), '..', '..') : options.hostInstallDir;
+    const nodeExists = Boolean(nodePath && existsFn(nodePath));
+    const cliExists = Boolean(cliPath && existsFn(cliPath));
+    const nodeIsVolatile = Boolean(nodePath && isVolatileOrThirdPartyCacheNodePath(nodePath, {
+      allowedPrivateDir: privateDir,
+      hostInstallDir
+    }));
+    let allPathArgsQuoted = Boolean(nodeTok?.quoted && cliTok?.quoted);
+    for (let idx = 2; idx < tokens.length; idx++) {
+      if ((tokens[idx].value === '--path' || tokens[idx].value === '--state-dir') && tokens[idx + 1]) {
+        if (!tokens[idx + 1].quoted) allPathArgsQuoted = false;
+      }
+    }
+    return {
+      exists: true,
+      vbsPath,
+      cmdLine,
+      nodePath,
+      nodeExists,
+      nodeIsVolatile,
+      cliPath,
+      cliExists,
+      hasProperQuotes: allPathArgsQuoted
+    };
+  } catch (err) {
+    return {
+      exists: true,
+      vbsPath,
+      cmdLine: null,
+      nodePath: null,
+      nodeExists: false,
+      nodeIsVolatile: false,
+      cliPath: null,
+      cliExists: false,
+      hasProperQuotes: false,
+      error: err?.message || String(err)
+    };
+  }
+}
+
+/**
+ * 在用户状态目录生成 Windows 无窗静默 VBScript 启动封装，避免登录后或后台重建弹出黑框。
+ * 所有路径参数一律显式加双引号，并通过纯 ASCII ChrW 编码避免中文/空格路径在任意代码页下出错。
  */
 function ensureWindowsSilentLauncher(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const vbsPath = path.join(stateDir, WINDOWS_SILENT_LAUNCHER_NAME);
-  const nodePath = resolveNodePath(options.nodePath, {
-    platform: 'win32',
-    env: options.env,
-    homeDir: options.homeDir,
-    _existsSync: options._existsSync,
-    _execPath: options._execPath,
-    _isElectron: options._isElectron
-  });
+  const nodePath = options.nodePath
+    ? String(options.nodePath)
+    : ensureStableGuardNodePath({ ...options, stateDir, platform: 'win32' }).nodePath;
   const needsElectronRunAsNode = isElectronExecutable(nodePath);
   const cliPath = path.resolve(options.cliPath || path.join(stateDir, 'live-runtime', 'cli.js'));
-  const args = [cliPath, 'watch', '--persistent', '--no-launch', '--silent'];
-  if (options.targetPath) args.push('--path', path.resolve(String(options.targetPath)));
-  if (options.port) args.push('--port', String(options.port));
-  if (options.liveOnly) args.push('--live-only');
-  if (options.stateDir) args.push('--state-dir', stateDir);
+  const cmdParts = [
+    quoteWinPathArg(nodePath),
+    quoteWinPathArg(cliPath),
+    'watch',
+    '--persistent',
+    '--no-launch',
+    '--silent'
+  ];
+  if (options.targetPath) cmdParts.push('--path', quoteWinPathArg(path.resolve(String(options.targetPath))));
+  if (options.port) cmdParts.push('--port', quoteWinCmdArg(String(options.port)));
+  if (options.liveOnly) cmdParts.push('--live-only');
+  if (options.stateDir) cmdParts.push('--state-dir', quoteWinPathArg(stateDir));
 
-  const cmdLine = [quoteWinCmdArg(nodePath), ...args.map(quoteWinCmdArg)].join(' ');
+  const cmdLine = cmdParts.join(' ');
   const vbsLines = [
     '\' Antigravity Context Meter silent host-guard launcher',
     'Option Explicit',
@@ -2369,14 +2608,20 @@ function spawnPersistentGuardDaemon(options = {}) {
   const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const platform = options.platform || process.platform;
   const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname, skipSync: options.skipRuntimeSync === true });
-  const nodePath = resolveNodePath(options.nodePath, {
+  const resolvedNode = ensureStableGuardNodePath({
+    stateDir,
     platform,
+    targetPath: options.targetPath,
+    nodePath: options.nodePath,
     env: options.env,
     homeDir: options.homeDir,
     _existsSync: options._existsSync,
     _execPath: options._execPath,
-    _isElectron: options._isElectron
+    _isElectron: options._isElectron,
+    _probeNodeVersion: options._probeNodeVersion,
+    _execFileSync: options._execFileSync
   });
+  const nodePath = resolvedNode.nodePath;
   const needsElectronRunAsNode = isElectronExecutable(nodePath);
   const runtimeKind = needsElectronRunAsNode ? 'electron_fallback' : 'standalone_node';
   const args = [runtime.cliPath, 'watch', '--persistent', '--no-launch', '--silent'];
@@ -2614,14 +2859,20 @@ async function enableHostGuard(options = {}) {
   const mode = liveOnly ? 'live-only' : 'auto';
 
   const runtime = ensureStableGuardRuntime({ stateDir, sourceDir: options.sourceDir || __dirname, skipSync: options.skipRuntimeSync === true });
-  const effectiveNodePath = resolveNodePath(options.nodePath, {
+  const resolvedNode = ensureStableGuardNodePath({
+    stateDir,
     platform,
+    targetPath: customPath ? path.resolve(String(customPath)) : (targetPath || null),
+    nodePath: options.nodePath,
     env: options.env,
     homeDir: options.homeDir,
     _existsSync: options._existsSync,
     _execPath: options._execPath,
-    _isElectron: options._isElectron
+    _isElectron: options._isElectron,
+    _probeNodeVersion: options._probeNodeVersion,
+    _execFileSync: options._execFileSync
   });
+  const effectiveNodePath = resolvedNode.nodePath;
 
   const cfg = loadModulesConfig({ stateDir, platform });
   cfg.modules.hostGuard = {
@@ -3004,6 +3255,95 @@ async function refreshActiveTargetGuardAfterInstall(options = {}) {
   return { ok: Boolean(spawned.ok), mode: 'manual_watch_restarted', refreshed: true, previousPid: lock.pid, daemon: spawned };
 }
 
+/**
+ * 标准版客户端启动自检与自愈：
+ * 用户关闭自动恢复时完全不动；用户开启时检查守护是否存活以及 Windows VBS 指向程序是否存在且非易失缓存，
+ * 异常时自动修复 VBS/自启并静默拉起守护。
+ */
+async function ensureHostGuardSelfHealOnStartup(options = {}) {
+  const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+  const platform = options.platform || process.platform;
+  const cfg = loadModulesConfig({ stateDir, platform });
+  const guardCfg = cfg?.modules?.hostGuard || null;
+  const pref = resolveHostGuardPreference(guardCfg, { platform, isNativePlugin: false });
+  if (!pref.effectiveEnabled) {
+    return {
+      ok: true,
+      action: 'skipped_disabled',
+      preference: pref.preference,
+      disabledBy: pref.disabledBy
+    };
+  }
+
+  const customPath = options.asarPath || options.path || guardCfg?.targetPath || null;
+  const resolved = resolveAsarTarget(customPath, {
+    stateDir,
+    platform,
+    homeDir: options.homeDir,
+    localAppData: options.localAppData,
+    programFiles: options.programFiles,
+    extraCandidates: options.extraCandidates,
+    env: options.env
+  });
+  const targetPath = resolved?.asarPath || (customPath ? path.resolve(String(customPath)) : null);
+  const targetKey = resolved?.targetKey || (targetPath ? computeAsarTargetKey(targetPath) : 'default');
+
+  const lock = readTargetGuardLock(stateDir, targetKey);
+  const lockAlive = Boolean(lock && isPidAlive(lock.pid));
+  const rawWatchPid = readFallbackWatchPid(stateDir);
+  const watchAlive = Boolean(rawWatchPid && isPidAlive(rawWatchPid));
+  const daemonRunning = lockAlive || watchAlive;
+
+  const vbsInfo = platform === 'win32'
+    ? inspectWindowsSilentLauncher({ stateDir, targetPath, _existsSync: options._existsSync })
+    : { exists: true, nodeExists: true, nodeIsVolatile: false, cliExists: true, hasProperQuotes: true };
+  const vbsHealthy = platform !== 'win32'
+    || (vbsInfo.exists && vbsInfo.nodeExists && !vbsInfo.nodeIsVolatile && vbsInfo.cliExists && vbsInfo.hasProperQuotes);
+
+  if (daemonRunning && vbsHealthy) {
+    return {
+      ok: true,
+      action: 'healthy_already_running',
+      daemonPid: lockAlive ? lock.pid : rawWatchPid,
+      targetKey
+    };
+  }
+
+  const healReasons = [];
+  if (!daemonRunning) healReasons.push('daemon_not_running');
+  if (!vbsHealthy) {
+    if (!vbsInfo.exists) healReasons.push('vbs_missing');
+    if (!vbsInfo.nodeExists) healReasons.push('vbs_node_missing');
+    if (vbsInfo.nodeIsVolatile) healReasons.push('vbs_node_volatile_cache');
+    if (!vbsInfo.cliExists) healReasons.push('vbs_cli_missing');
+    if (!vbsInfo.hasProperQuotes) healReasons.push('vbs_quotes_missing');
+  }
+
+  const res = await enableHostGuard({
+    ...options,
+    stateDir,
+    platform,
+    asarPath: targetPath || undefined,
+    preserveDefaultPreference: pref.preference === 'default',
+    registerAutostart: guardCfg?.registerAutostart !== false,
+    restartDaemon: !daemonRunning || vbsInfo.nodeIsVolatile
+  });
+  appendGuardDiagnosticLog(stateDir, {
+    event: 'startup_self_heal_guard',
+    targetKey,
+    status: res.ok ? 'healthy' : 'recovery_failed',
+    action: 'healed',
+    reason: healReasons.join(',') || 'self_heal',
+    detail: `daemonPid=${res.daemon?.pid || 'none'}, node=${res.runtime?.cliPath ? 'ok' : 'fallback'}`
+  });
+  return {
+    ok: Boolean(res.ok),
+    action: 'healed',
+    reasons: healReasons,
+    result: res
+  };
+}
+
 module.exports = {
   WINDOWS_SILENT_LAUNCHER_NAME,
   WINDOWS_TOAST_AUMID,
@@ -3035,9 +3375,12 @@ module.exports = {
   writeTargetGuardLock,
   releaseTargetGuardLock,
   ensureStableGuardRuntime,
+  ensureStableGuardNodePath,
   buildVbsStringExpr,
+  inspectWindowsSilentLauncher,
   ensureWindowsSilentLauncher,
   removeWindowsSilentLauncher,
+  ensureHostGuardSelfHealOnStartup,
   createGuardTracker,
   evaluateGuardTick,
   spawnPersistentGuardDaemon,

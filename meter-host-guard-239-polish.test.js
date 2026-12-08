@@ -566,4 +566,161 @@ test('修复3-全部20种语言通知文案完整、优先级回退正确且消�
   assert.ok(!cliSrc.includes("title: '插件已准备好自动恢复'"), 'cli.js 不得再硬编码中文通知');
 });
 
+test('修复4-拒绝临时目录和第三方缓存Node作为长期路径，无系统Node时离线复制到stateDir/runtime', async (t) => {
+  const autostart = require('./autostart');
+  assert.equal(typeof autostart.isVolatileOrThirdPartyCacheNodePath, 'function', 'autostart 必须导出 isVolatileOrThirdPartyCacheNodePath');
+  assert.equal(typeof hostGuard.ensureStableGuardNodePath, 'function', 'host-guard 必须导出 ensureStableGuardNodePath');
+
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath('C:\\Users\\demo\\.cache\\codex-runtimes\\codex-primary-runtime\\dependencies\\node\\bin\\node.exe'), true);
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath('C:\\Users\\demo\\AppData\\Local\\OpenAI\\Codex\\runtimes\\cua_node\\v22\\bin\\node.exe'), true);
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath('C:\\Users\\demo\\AppData\\Local\\Temp\\node\\node.exe'), true);
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath('C:\\Program Files\\nodejs\\node.exe'), false);
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath('C:\\Users\\demo\\AppData\\Local\\AntigravityContextMeter\\runtime\\node.exe'), false);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-node-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const stateDir = path.join(root, 'state');
+  const fakeCacheNode = path.join(root, 'fake-home', '.cache', 'codex-runtimes', 'node', 'bin', 'node.exe');
+  fs.mkdirSync(path.dirname(fakeCacheNode), { recursive: true });
+  fs.writeFileSync(fakeCacheNode, 'FAKE_NODE_BINARY_V24', 'utf8');
+
+  // 无系统持久 Node 时，必须复制到 stateDir/runtime/node.exe，而不直接指向第三方缓存
+  const resolved = hostGuard.ensureStableGuardNodePath({
+    stateDir,
+    platform: 'win32',
+    homeDir: path.join(root, 'fake-home'),
+    env: { PATH: path.dirname(fakeCacheNode), LOCALAPPDATA: path.join(root, 'localappdata') },
+    _execPath: fakeCacheNode,
+    _isElectron: false,
+    _probeNodeVersion: () => 'v24.14.0'
+  });
+
+  const expectedPrivate = path.join(stateDir, 'runtime', 'node.exe');
+  assert.equal(path.resolve(resolved.nodePath).toLowerCase(), path.resolve(expectedPrivate).toLowerCase(),
+    '无系统持久 Node 时必须把独立 Node 复制到插件自有持久目录 stateDir/runtime/node.exe');
+  assert.equal(resolved.source, 'private_runtime_copy');
+  assert.equal(fs.existsSync(expectedPrivate), true);
+  assert.equal(fs.readFileSync(expectedPrivate, 'utf8'), 'FAKE_NODE_BINARY_V24');
+
+  // 即使假缓存目录被删除，私有持久副本仍可用
+  fs.rmSync(path.join(root, 'fake-home', '.cache'), { recursive: true, force: true });
+  assert.equal(fs.existsSync(expectedPrivate), true);
+  const resolvedAgain = hostGuard.ensureStableGuardNodePath({
+    stateDir,
+    platform: 'win32',
+    homeDir: path.join(root, 'fake-home'),
+    env: { PATH: '', LOCALAPPDATA: path.join(root, 'localappdata') },
+    _execPath: 'D:\\Antigravity\\Antigravity.exe',
+    _isElectron: true,
+    _probeNodeVersion: () => 'v24.14.0'
+  });
+  assert.equal(path.resolve(resolvedAgain.nodePath).toLowerCase(), path.resolve(expectedPrivate).toLowerCase());
+});
+
+test('修复4-VBS启动脚本对空格与中文路径全部正确加引号且可解析核验', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-vbs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const stateDir = path.join(root, '用户 状态 目录');
+  const nodePath = 'D:\\Node 工具\\runtime\\node.exe';
+  const cliPath = path.join(stateDir, 'live-runtime', 'cli.js');
+  const targetPath = path.join(root, 'Antigravity 测试版', 'resources', 'app.asar');
+
+  const out = hostGuard.ensureWindowsSilentLauncher({
+    stateDir,
+    nodePath,
+    cliPath,
+    targetPath
+  });
+
+  const vbsRaw = fs.readFileSync(out.vbsPath, 'utf8');
+  assert.ok(!/[^\x00-\x7f]/.test(vbsRaw), 'VBS 源文件必须纯 ASCII 防 ANSI 代码页乱码');
+  // 每个路径参数都必须被双引号包裹（无空格路径也加引号，含空格和中文路径同样完整包裹）
+  assert.ok(out.cmdLine.startsWith(`"${nodePath}" "${cliPath}"`), 'Node 和 cli.js 路径都必须带双引号');
+  assert.ok(out.cmdLine.includes(`--path "${targetPath}"`), '--path 必须带双引号');
+  assert.ok(out.cmdLine.includes(`--state-dir "${stateDir}"`), '--state-dir 必须带双引号');
+
+  // 还原求值 VBS cmd 表达式，确认与 cmdLine 完全一致
+  const cmdLineMatch = vbsRaw.match(/^cmd = (.+)$/m);
+  assert.ok(cmdLineMatch, 'VBS 必须包含 cmd = ...');
+  const evalVbsExpr = (expr) => {
+    const tokens = expr.split(' & ').map(s => s.trim());
+    return tokens.map(tok => {
+      const mChrw = tok.match(/^ChrW\((\d+)\)$/);
+      if (mChrw) return String.fromCharCode(Number(mChrw[1]));
+      const mChr = tok.match(/^Chr\((\d+)\)$/);
+      if (mChr) return String.fromCharCode(Number(mChr[1]));
+      if (tok.startsWith('"') && tok.endsWith('"')) return tok.slice(1, -1).replace(/""/g, '"');
+      return tok;
+    }).join('');
+  };
+  assert.equal(evalVbsExpr(cmdLineMatch[1].trim()), out.cmdLine, 'VBS 展开后的命令行必须精确还原含空格中文与双引号');
+
+  assert.equal(typeof hostGuard.inspectWindowsSilentLauncher, 'function', 'host-guard 必须导出 inspectWindowsSilentLauncher');
+  const inspected = hostGuard.inspectWindowsSilentLauncher({ stateDir });
+  assert.equal(inspected.exists, true);
+  assert.equal(inspected.nodePath, nodePath);
+  assert.equal(inspected.nodeExists, false, '不存在的假 Node 路径必须被检测出 nodeExists=false');
+});
+
+test('修复4-标准版客户端启动自检: 偏好开启且守护未跑或VBS断链时自动修复拉起；用户关闭则不动', async (t) => {
+  assert.equal(typeof hostGuard.ensureHostGuardSelfHealOnStartup, 'function', 'host-guard 必须导出 ensureHostGuardSelfHealOnStartup');
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-selfheal-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const stateDir = path.join(root, 'state');
+  const hostDir = path.join(root, 'Antigravity', 'resources');
+  const activeAsar = await createHostAsarFixture(hostDir, '2.39.0');
+  const privateNode = path.join(stateDir, 'runtime', 'node.exe');
+  fs.mkdirSync(path.dirname(privateNode), { recursive: true });
+  fs.writeFileSync(privateNode, 'FAKE_NODE_OK', 'utf8');
+  const { saveModulesConfig, loadModulesConfig } = require('./modules-config');
+
+  // 场景 A: 用户关闭自动恢复 -> 启动自检完全不动
+  const cfgOff = loadModulesConfig({ stateDir, platform: 'win32' });
+  cfgOff.modules.hostGuard = { enabled: false, preference: 'disabled', disabledBy: 'user', targetPath: activeAsar };
+  saveModulesConfig(cfgOff, { stateDir });
+  let spawnedWhenOff = 0;
+  const resOff = await hostGuard.ensureHostGuardSelfHealOnStartup({
+    stateDir,
+    asarPath: activeAsar,
+    platform: 'win32',
+    _spawnDaemon: () => { spawnedWhenOff++; return 9001; },
+    exec: () => ''
+  });
+  assert.equal(resOff.ok, true);
+  assert.equal(resOff.action, 'skipped_disabled');
+  assert.equal(spawnedWhenOff, 0, '用户关闭自动恢复时启动自检绝不能拉起守护');
+
+  // 场景 B: 用户开启自动恢复，但守护未运行且 VBS 指向了已删除的缓存 Node -> 自动修复 VBS 并拉起守护
+  const cfgOn = loadModulesConfig({ stateDir, platform: 'win32' });
+  cfgOn.modules.hostGuard = { enabled: true, preference: 'enabled', disabledBy: null, targetPath: activeAsar };
+  saveModulesConfig(cfgOn, { stateDir });
+  hostGuard.ensureWindowsSilentLauncher({
+    stateDir,
+    nodePath: path.join(root, 'deleted-codex-cache', 'node.exe'),
+    cliPath: path.join(stateDir, 'live-runtime', 'cli.js'),
+    targetPath: activeAsar
+  });
+
+  let spawnedNodePath = null;
+  const regCalls = [];
+  const resHealed = await hostGuard.ensureHostGuardSelfHealOnStartup({
+    stateDir,
+    asarPath: activeAsar,
+    platform: 'win32',
+    _probeNodeVersion: () => 'v24.14.0',
+    exec: (cmd, args) => { regCalls.push([cmd, ...args]); return ''; },
+    _spawnDaemon: (nodePath) => { spawnedNodePath = nodePath; return process.pid; }
+  });
+  assert.equal(resHealed.ok, true);
+  assert.equal(resHealed.action, 'healed');
+  assert.equal(path.resolve(spawnedNodePath).toLowerCase(), path.resolve(privateNode).toLowerCase(),
+    '启动自愈必须改用持久的私有 Node 并重写 VBS');
+  const vbsAfter = hostGuard.inspectWindowsSilentLauncher({ stateDir });
+  assert.equal(path.resolve(vbsAfter.nodePath).toLowerCase(), path.resolve(privateNode).toLowerCase());
+  assert.equal(vbsAfter.nodeExists, true);
+});
+
+
 

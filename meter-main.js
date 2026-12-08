@@ -3859,6 +3859,29 @@ function installNativeMenuTranslation(MenuObj = Menu) {
 installNativeMenuTranslation(Menu);
 installNativeContextMenuAugmentHook(ipcMain);
 
+// 标准版随客户端启动后异步检查一次自动恢复：偏好开启且守护未跑或 VBS 断链时静默自愈，用户关闭则完全不动
+if (
+  app
+  && typeof app.whenReady === 'function'
+  && process.env.AG_METER_TEST_MODE !== '1'
+  && process.env.NODE_ENV !== 'test'
+  && !process.env.NODE_TEST_CONTEXT
+) {
+  Promise.resolve(app.whenReady()).then(() => {
+    const timer = setTimeout(() => {
+      try {
+        const { ensureHostGuardSelfHealOnStartup } = require('./host-guard');
+        const selfAsarPath = process.resourcesPath ? path.join(process.resourcesPath, 'app.asar') : undefined;
+        Promise.resolve(ensureHostGuardSelfHealOnStartup({
+          asarPath: (selfAsarPath && fs.existsSync(selfAsarPath)) ? selfAsarPath : undefined,
+          sourceDir: getLiveRuntimeDir() || __dirname
+        })).catch(() => {});
+      } catch {}
+    }, 2500);
+    if (typeof timer.unref === 'function') timer.unref();
+  }).catch(() => {});
+}
+
 exports.MAIN_CAPABILITIES = MAIN_CAPABILITIES;
 exports.installNativeContextMenuAugmentHook = installNativeContextMenuAugmentHook;
 exports.resolveStaleHubUrlBeforeLoad = resolveStaleHubUrlBeforeLoad;

@@ -256,11 +256,41 @@ function resolveHomebrewStableNodePath(cellarNodePath, options = {}) {
 }
 
 /**
+ * 判断候选 Node 路径是否位于临时目录、第三方缓存（如 Codex 缓存）或宿主安装目录内，
+ * 这类路径容易被清理或挡住官方更新，不得直接作为长期守护进程的 Node 路径。
+ */
+function isVolatileOrThirdPartyCacheNodePath(candidate, options = {}) {
+  if (!candidate || typeof candidate !== 'string') return false;
+  const raw = String(candidate).trim();
+  if (!raw) return false;
+  const norm = raw.replace(/\\/g, '/').toLowerCase();
+  if (options.allowedPrivateDir) {
+    const allowedNorm = String(options.allowedPrivateDir).replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+    if (allowedNorm && (norm === allowedNorm || norm.startsWith(`${allowedNorm}/`))) {
+      return false;
+    }
+  }
+  if (options.hostInstallDir) {
+    const hostNorm = String(options.hostInstallDir).replace(/\\/g, '/').toLowerCase().replace(/\/+$/, '');
+    if (hostNorm && (norm === hostNorm || norm.startsWith(`${hostNorm}/`))) {
+      return true;
+    }
+  }
+  if (/(?:^|\/)(?:\.cache|codex-runtimes|openai\/codex|npm-cache|_npx|pnpm-store|yarn\/cache)(?:\/|$)/i.test(norm)) {
+    return true;
+  }
+  if (/(?:^|\/)(?:appdata\/local\/temp|windows\/temp|var\/folders|private\/var\/folders|tmp|temp)(?:\/|$)/i.test(norm)) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * 按优先级检索独立可用的 Node.js（>= 22.4.0）：
  * 1. 当前运行的 Node（排除 Electron；位于 Homebrew Cellar 时优先改用同前缀指向自身的稳定入口）
  * 2. env.PATH
  * 3. 常见固定安装目录
- * 每个候选均校验可执行且版本 >= 22.4.0。
+ * 默认排除临时目录、第三方缓存（如 Codex 缓存）与宿主安装目录；仅当 allowVolatileCache=true 时作为离线复制源扫描。
  */
 function findStandaloneNodePath(options = {}) {
   const platform = options.platform || process.platform;
@@ -268,6 +298,7 @@ function findStandaloneNodePath(options = {}) {
   const existsSyncFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
   const homeDir = options.homeDir || os.homedir();
   const execPath = options._execPath || process.execPath;
+  const allowVolatileCache = options.allowVolatileCache === true;
   const isElectronRuntime = options._isElectron !== undefined
     ? Boolean(options._isElectron)
     : Boolean((process.versions && process.versions.electron) || isElectronExecutable(execPath));
@@ -293,18 +324,20 @@ function findStandaloneNodePath(options = {}) {
     );
     if (env.NVM_SYMLINK) candidates.push(path.win32.join(env.NVM_SYMLINK, 'node.exe'));
     if (env.VOLTA_HOME) candidates.push(path.win32.join(env.VOLTA_HOME, 'bin', 'node.exe'));
-    candidates.push(
-      path.win32.join(homeDir, 'scoop', 'shims', 'node.exe'),
-      path.win32.join(homeDir, '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
-    );
-    const codexRuntimesDir = path.win32.join(localAppData, 'OpenAI', 'Codex', 'runtimes', 'cua_node');
-    try {
-      if (existsSyncFn(codexRuntimesDir) && typeof options._existsSync !== 'function') {
-        for (const sub of fs.readdirSync(codexRuntimesDir)) {
-          candidates.push(path.win32.join(codexRuntimesDir, sub, 'bin', 'node.exe'));
+    candidates.push(path.win32.join(homeDir, 'scoop', 'shims', 'node.exe'));
+    if (allowVolatileCache) {
+      candidates.push(
+        path.win32.join(homeDir, '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+      );
+      const codexRuntimesDir = path.win32.join(localAppData, 'OpenAI', 'Codex', 'runtimes', 'cua_node');
+      try {
+        if (existsSyncFn(codexRuntimesDir) && typeof options._existsSync !== 'function') {
+          for (const sub of fs.readdirSync(codexRuntimesDir)) {
+            candidates.push(path.win32.join(codexRuntimesDir, sub, 'bin', 'node.exe'));
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
   } else {
     const pathEnv = env.PATH || '';
     for (const seg of String(pathEnv).split(':')) {
@@ -323,6 +356,7 @@ function findStandaloneNodePath(options = {}) {
   const seen = new Set();
   for (const candidate of candidates) {
     if (!candidate || isElectronExecutable(candidate)) continue;
+    if (!allowVolatileCache && isVolatileOrThirdPartyCacheNodePath(candidate, options)) continue;
     const key = platform === 'win32' ? candidate.toLowerCase() : candidate;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1042,6 +1076,7 @@ module.exports = {
   MANAGED_MAC_LAUNCHER_ENTRIES,
   resolveAutostartTarget,
   isElectronExecutable,
+  isVolatileOrThirdPartyCacheNodePath,
   parseNodeVersion,
   isSupportedNodeVersion,
   isUsableNodeBinary,
