@@ -1278,7 +1278,11 @@ test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定�
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-test-hotinject-'));
   const prevAppData = process.env.APPDATA;
+  const prevAgDir = process.env.AG_DIR;
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.APPDATA = tmpDir;
+  process.env.AG_DIR = path.join(tmpDir, 'ag');
+  process.env.AG_METER_STATE_DIR = path.join(tmpDir, 'state');
 
   let mockReturnException = true;
   const activeSockets = new Set();
@@ -1370,6 +1374,10 @@ test('热注入安全 6.1：CDP 返回 exceptionDetails 时 tryHotInject 判定�
     await new Promise(resolve => server.close(resolve));
     if (prevAppData !== undefined) process.env.APPDATA = prevAppData;
     else delete process.env.APPDATA;
+    if (prevAgDir !== undefined) process.env.AG_DIR = prevAgDir;
+    else delete process.env.AG_DIR;
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
