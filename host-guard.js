@@ -640,18 +640,37 @@ function isTestEnvironment() {
 
 /**
  * 检测宿主安装程序或卸载程序是否仍在运行，避免在安装包写文件阶段抢写 app.asar。
+ * 检查命令失败或超时时按运行中处理（fail-safe），绝不在无法确认时冒然写盘。
  */
-async function isHostInstallerRunning(targetPath, options = {}) {
+async function checkHostInstallerRunning(targetPath, options = {}) {
   if (typeof options._isInstallerRunning === 'function') {
-    return Boolean(await options._isInstallerRunning(targetPath));
+    try {
+      const raw = await options._isInstallerRunning(targetPath);
+      if (raw && typeof raw === 'object') {
+        return {
+          running: Boolean(raw.running),
+          uncertain: Boolean(raw.uncertain),
+          reason: raw.reason || null
+        };
+      }
+      return { running: Boolean(raw), uncertain: false, reason: null };
+    } catch (err) {
+      return {
+        running: true,
+        uncertain: true,
+        reason: 'installer_check_failed',
+        error: err?.message || String(err)
+      };
+    }
   }
   const platform = options.platform || process.platform;
-  if (isTestEnvironment()) {
-    return false;
+  if (isTestEnvironment() && options.bypassTestShortCircuit !== true) {
+    return { running: false, uncertain: false, reason: null };
   }
+  const execFn = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
   if (platform === 'win32') {
     try {
-      const out = execFileSync('tasklist', ['/FO', 'CSV', '/NH'], {
+      const out = execFn('tasklist', ['/FO', 'CSV', '/NH'], {
         encoding: 'utf8',
         timeout: 2500,
         windowsHide: true,
@@ -668,27 +687,43 @@ async function isHostInstallerRunning(targetPath, options = {}) {
           || img === 'old-uninstaller.exe'
           || img === 'au_.exe'
         ) {
-          return true;
+          return { running: true, uncertain: false, reason: 'installer_running' };
         }
       }
-      return false;
-    } catch {
-      return false;
+      return { running: false, uncertain: false, reason: null };
+    } catch (err) {
+      return {
+        running: true,
+        uncertain: true,
+        reason: 'installer_check_failed',
+        error: err?.message || String(err)
+      };
     }
   }
   if (platform === 'linux') {
     try {
-      const out = execFileSync('ps', ['-eo', 'args='], {
+      const out = execFn('ps', ['-eo', 'args='], {
         encoding: 'utf8',
         timeout: 2500,
         stdio: ['ignore', 'pipe', 'ignore']
       });
-      return /(?:dpkg|apt|rpm|dnf|yum|pacman)[^\n]*antigravity/i.test(String(out || ''));
-    } catch {
-      return false;
+      const matched = /(?:dpkg|apt|rpm|dnf|yum|pacman)[^\n]*antigravity/i.test(String(out || ''));
+      return { running: matched, uncertain: false, reason: matched ? 'installer_running' : null };
+    } catch (err) {
+      return {
+        running: true,
+        uncertain: true,
+        reason: 'installer_check_failed',
+        error: err?.message || String(err)
+      };
     }
   }
-  return false;
+  return { running: false, uncertain: false, reason: null };
+}
+
+async function isHostInstallerRunning(targetPath, options = {}) {
+  const res = await checkHostInstallerRunning(targetPath, options);
+  return Boolean(res.running);
 }
 
 /**
@@ -751,6 +786,16 @@ function sendSystemNotification(payload = {}, options = {}) {
   return { ok: false, method: 'unsupported', record };
 }
 
+function statLightSig(filePath) {
+  try {
+    if (!filePath) return 'none';
+    const st = fs.statSync(filePath);
+    return `${st.size}:${Math.floor(Number(st.mtimeMs) || 0)}`;
+  } catch {
+    return 'missing';
+  }
+}
+
 function createGuardTracker() {
   return {
     lastFileSig: null,
@@ -761,7 +806,11 @@ function createGuardTracker() {
     pendingDiskRecoveryAfterExit: false,
     lastProcessedSha: null,
     lastProcessedStatus: null,
-    lastNotifiedKey: null
+    lastNotifiedKey: null,
+    lastHealthySig: null,
+    lastHealthyStatus: null,
+    lastHealthyHostVersion: null,
+    lastStateHeartbeatAt: 0
   };
 }
 
@@ -800,12 +849,6 @@ async function evaluateGuardTick(ctx = {}) {
   const targetKey = resolved?.targetKey || (targetPath ? computeAsarTargetKey(targetPath) : 'default');
   const targetSource = resolved?.source || 'not_found';
 
-  const persisted = readTargetGuardState(stateDir, targetKey) || {};
-  if (!tracker.lastProcessedSha && persisted.lastProcessedSha) {
-    tracker.lastProcessedSha = persisted.lastProcessedSha;
-    tracker.lastProcessedStatus = persisted.lastProcessedStatus || null;
-  }
-
   const statFn = typeof ctx._statFile === 'function'
     ? ctx._statFile
     : (p) => (p && fs.existsSync(p) ? fs.statSync(p) : null);
@@ -817,8 +860,55 @@ async function evaluateGuardTick(ctx = {}) {
     fileStat = null;
   }
 
+  const manifestSig = statLightSig(path.join(stateDir, 'installation.json'));
+  const modulesSig = statLightSig(path.join(stateDir, 'modules.json'));
+
+  // 空闲零消耗快路径：仅凭 stat 确认 app.asar 与配置均未变更且上次已健康，不读文件、不算哈希、不拉子进程、不改写状态文件
+  if (fileStat) {
+    const quickFileSig = `${fileStat.size}:${Math.floor(Number(fileStat.mtimeMs) || 0)}`;
+    const idleSig = `${quickFileSig}|${manifestSig}|${modulesSig}`;
+    if (
+      !ctx.forceRetry
+      && !tracker.pendingDiskRecoveryAfterExit
+      && tracker.lastHealthySig === idleSig
+      && (tracker.lastHealthyStatus === 'healthy' || tracker.lastHealthyStatus === 'host_closed_by_user')
+    ) {
+      const heartbeatMs = Number.isFinite(Number(ctx.stateHeartbeatIntervalMs))
+        ? Number(ctx.stateHeartbeatIntervalMs)
+        : 10 * 60 * 1000;
+      if (heartbeatMs > 0 && (Date.now() - Number(tracker.lastStateHeartbeatAt || 0)) >= heartbeatMs) {
+        tracker.lastStateHeartbeatAt = Date.now();
+        writeTargetGuardState(stateDir, targetKey, {
+          targetPath,
+          targetSource,
+          status: tracker.lastHealthyStatus,
+          waitingReason: tracker.lastHealthyStatus === 'host_closed_by_user' ? 'host_closed_stay_closed' : null,
+          daemonPid: process.pid
+        });
+      }
+      return {
+        ok: true,
+        action: 'healthy',
+        idleFastPath: true,
+        status: tracker.lastHealthyStatus,
+        waitingReason: tracker.lastHealthyStatus === 'host_closed_by_user' ? 'host_closed_stay_closed' : null,
+        targetKey,
+        targetPath,
+        targetSource
+      };
+    }
+  }
+
+  const persisted = readTargetGuardState(stateDir, targetKey) || {};
+  if (!tracker.lastProcessedSha && persisted.lastProcessedSha) {
+    tracker.lastProcessedSha = persisted.lastProcessedSha;
+    tracker.lastProcessedStatus = persisted.lastProcessedStatus || null;
+  }
+
   if (!targetPath || !fileStat) {
     tracker.lastFileSig = null;
+    tracker.lastHealthySig = null;
+    tracker.lastHealthyStatus = null;
     tracker.stableCount = 0;
     const isTransient = Boolean(persisted.targetPath || customPath || tracker.hostWasRunning);
     const nextStatus = isTransient ? 'waiting_host_update_stable' : 'host_missing';
@@ -842,21 +932,26 @@ async function evaluateGuardTick(ctx = {}) {
   }
 
   const fileSig = `${fileStat.size}:${Math.floor(Number(fileStat.mtimeMs) || 0)}`;
+  const currentIdleSig = `${fileSig}|${manifestSig}|${modulesSig}`;
 
-  // 确认宿主安装/卸载程序已退出，安装进行中绝不写入 app.asar
-  const installerRunning = await isHostInstallerRunning(targetPath, {
+  // 确认宿主安装/卸载程序已退出，安装进行中或无法确认时绝不写入 app.asar
+  const installerCheck = await checkHostInstallerRunning(targetPath, {
     platform,
-    _isInstallerRunning: ctx._isInstallerRunning
+    _isInstallerRunning: ctx._isInstallerRunning,
+    _execFileSync: ctx._execFileSync
   });
-  if (installerRunning) {
+  if (installerCheck.running) {
     tracker.lastFileSig = fileSig;
     tracker.lastStableSha = null;
+    tracker.lastHealthySig = null;
+    tracker.lastHealthyStatus = null;
     tracker.stableCount = 0;
+    const waitReason = installerCheck.uncertain ? 'installer_check_uncertain' : 'installer_running';
     writeTargetGuardState(stateDir, targetKey, {
       targetPath,
       targetSource,
       status: 'waiting_host_update_stable',
-      waitingReason: 'installer_running',
+      waitingReason: waitReason,
       asarSize: fileStat.size,
       asarMtimeMs: fileStat.mtimeMs,
       daemonPid: process.pid
@@ -865,7 +960,7 @@ async function evaluateGuardTick(ctx = {}) {
       ok: true,
       action: 'wait_installer_exit',
       status: 'waiting_host_update_stable',
-      waitingReason: 'installer_running',
+      waitingReason: waitReason,
       targetKey,
       targetPath,
       targetSource
@@ -988,12 +1083,18 @@ async function evaluateGuardTick(ctx = {}) {
     tracker.pendingDiskRecoveryAfterExit = false;
     const status = hostRunning ? 'healthy' : (hostJustClosed || persisted.status === 'host_closed_by_user' ? 'host_closed_by_user' : 'healthy');
     const waitingReason = status === 'host_closed_by_user' ? 'host_closed_stay_closed' : null;
+    tracker.lastHealthySig = currentIdleSig;
+    tracker.lastHealthyStatus = status;
+    tracker.lastHealthyHostVersion = inspected.hostVersion || null;
+    tracker.lastStateHeartbeatAt = Date.now();
     writeTargetGuardState(stateDir, targetKey, {
       targetPath,
       targetSource,
       hostVersion: inspected.hostVersion,
       diskRendererBuildId: inspected.diskRendererBuildId || null,
       asarSha256: inspected.asarSha256 || null,
+      asarSize: fileStat.size,
+      asarMtimeMs: fileStat.mtimeMs,
       status,
       waitingReason,
       hostRunning,
@@ -1086,6 +1187,10 @@ async function evaluateGuardTick(ctx = {}) {
           tracker.lastProcessedSha = currentSha;
           tracker.lastProcessedStatus = 'healthy';
           const status = hostRunning ? 'healthy' : (hostJustClosed || persisted.status === 'host_closed_by_user' ? 'host_closed_by_user' : 'healthy');
+          tracker.lastHealthySig = currentIdleSig;
+          tracker.lastHealthyStatus = status;
+          tracker.lastHealthyHostVersion = inspected.hostVersion || null;
+          tracker.lastStateHeartbeatAt = Date.now();
           writeTargetGuardState(stateDir, targetKey, {
             targetPath,
             targetSource,
@@ -1250,6 +1355,37 @@ async function evaluateGuardTick(ctx = {}) {
     };
   }
 
+  // 真正写盘前再查一次安装程序，防止检测与写入之间安装器重新进入替换阶段
+  const preWriteInstallerCheck = await checkHostInstallerRunning(targetPath, {
+    platform,
+    _isInstallerRunning: ctx._isInstallerRunning,
+    _execFileSync: ctx._execFileSync
+  });
+  if (preWriteInstallerCheck.running) {
+    tracker.lastHealthySig = null;
+    tracker.lastHealthyStatus = null;
+    tracker.stableCount = 0;
+    const waitReason = preWriteInstallerCheck.uncertain ? 'installer_check_uncertain' : 'installer_running';
+    writeTargetGuardState(stateDir, targetKey, {
+      targetPath,
+      targetSource,
+      status: 'waiting_host_update_stable',
+      waitingReason: waitReason,
+      asarSize: fileStat.size,
+      asarMtimeMs: fileStat.mtimeMs,
+      daemonPid: process.pid
+    });
+    return {
+      ok: true,
+      action: 'wait_installer_exit',
+      status: 'waiting_host_update_stable',
+      waitingReason: waitReason,
+      targetKey,
+      targetPath,
+      targetSource
+    };
+  }
+
   // 宿主已关闭且文件稳定 -> 安全执行新版备份与无损恢复事务
   const recoverFn = typeof ctx._recoverHost === 'function'
     ? ctx._recoverHost
@@ -1349,10 +1485,18 @@ async function evaluateGuardTick(ctx = {}) {
         includeAsarSha256: true
       });
       const postStat = statFn(targetPath);
+      const finalStatus = hostJustClosed ? 'host_closed_by_user' : 'healthy';
       if (postStat) {
-        tracker.lastFileSig = `${postStat.size}:${Math.floor(Number(postStat.mtimeMs) || 0)}`;
+        const postFileSig = `${postStat.size}:${Math.floor(Number(postStat.mtimeMs) || 0)}`;
+        tracker.lastFileSig = postFileSig;
         tracker.lastStableSha = postInspect?.asarSha256 || res.manifest?.patchedSha256 || null;
         tracker.stableCount = debounceStableChecks;
+        const postManifestSig = statLightSig(path.join(stateDir, 'installation.json'));
+        const postModulesSig = statLightSig(path.join(stateDir, 'modules.json'));
+        tracker.lastHealthySig = `${postFileSig}|${postManifestSig}|${postModulesSig}`;
+        tracker.lastHealthyStatus = finalStatus;
+        tracker.lastHealthyHostVersion = res.hostVersion || inspected.hostVersion || null;
+        tracker.lastStateHeartbeatAt = Date.now();
       }
       tracker.pendingDiskRecoveryAfterExit = false;
       tracker.lastProcessedSha = postInspect?.asarSha256 || res.manifest?.patchedSha256 || currentSha;
@@ -1369,7 +1513,6 @@ async function evaluateGuardTick(ctx = {}) {
         diskRendererBuildId: postInspect?.diskRendererBuildId || null,
         backupPath: res.versionBackupPath || null
       };
-      const finalStatus = hostJustClosed ? 'host_closed_by_user' : 'healthy';
       let recoveredNotifRecord = null;
       if (res.action === 'recovered') {
         const notifyKey = `recovered:${lastRecovery.patchedAsarSha256 || currentSha}`;
@@ -2149,6 +2292,7 @@ module.exports = {
   LEGACY_OFFICIAL_PLUGIN_NAME,
   resolveSelfPluginName,
   resolveHostGuardPreference,
+  checkHostInstallerRunning,
   isHostInstallerRunning,
   sendSystemNotification,
   readOfficialPluginEnabledState,

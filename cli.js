@@ -1795,6 +1795,18 @@ async function runWatchDaemon(options = {}) {
   let guardFsWatcher = null;
   let guardFsWatcherDir = null;
   const autoCycledUpdatedShas = new Set();
+  let lastBuildCheckAt = 0;
+  let lastDevToolsPortSig = null;
+
+  const statDevToolsPortFile = () => {
+    try {
+      const p = path.join(getAppDataDir(options), 'Antigravity', 'DevToolsActivePort');
+      const st = fs.statSync(p);
+      return `${st.size}:${Math.floor(Number(st.mtimeMs) || 0)}`;
+    } catch {
+      return 'missing';
+    }
+  };
 
   const discoverFn = typeof options._discoverWindow === 'function'
     ? options._discoverWindow
@@ -2363,54 +2375,64 @@ async function runWatchDaemon(options = {}) {
         controlledRestartState = null;
       }
 
-      const currentHostBuildId = getHostCoreBuildId(rootDir);
-      const currentRendererBuildId = options.expectedBuildId !== undefined
-        ? options.expectedBuildId
-        : getRendererBuildId(rendererFilePath);
-      const currentBundleBuildId = options.expectedBuildId !== undefined
-        ? options.expectedBuildId
-        : (options.expectedBundleBuildId !== undefined ? options.expectedBundleBuildId : getWatchBundleBuildId(rootDir));
+      const nowCycleMs = Date.now();
+      const shouldSkipIdleBuildCheck = Boolean(
+        isPersistent
+        && lastGuardTick?.idleFastPath === true
+        && lastBuildCheckAt > 0
+        && (nowCycleMs - lastBuildCheckAt) < 30000
+      );
+      if (!shouldSkipIdleBuildCheck) {
+        lastBuildCheckAt = nowCycleMs;
+        const currentHostBuildId = getHostCoreBuildId(rootDir);
+        const currentRendererBuildId = options.expectedBuildId !== undefined
+          ? options.expectedBuildId
+          : getRendererBuildId(rendererFilePath);
+        const currentBundleBuildId = options.expectedBuildId !== undefined
+          ? options.expectedBuildId
+          : (options.expectedBundleBuildId !== undefined ? options.expectedBundleBuildId : getWatchBundleBuildId(rootDir));
 
-      const staged = getStagedLiveRuntime({ stateDir });
-      const stagedScript = staged && compareVersions(staged.version, expectedVersion) > 0 ? path.join(staged.dir, 'cli.js') : null;
-      const hostCoreChanged = Boolean(startupHostBuildId && currentHostBuildId && currentHostBuildId !== startupHostBuildId);
-      const bundleChangedForPersistent = Boolean(isPersistent && startupBundleBuildId && currentBundleBuildId && currentBundleBuildId !== startupBundleBuildId);
-      if (stagedScript || hostCoreChanged || bundleChangedForPersistent) {
-        const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
-        const shouldSelfReload = options.selfReloadOnHostChange === true ||
-          (!isTestEnv && options.selfReloadOnHostChange !== false && maxCycles === Infinity);
-        if (shouldSelfReload) {
-          if (!options.silent) {
-            console.log(`检测到核心宿主脚本已更新 (${startupHostBuildId} -> ${currentHostBuildId})，正在重启守护进程...`);
+        const staged = getStagedLiveRuntime({ stateDir });
+        const stagedScript = staged && compareVersions(staged.version, expectedVersion) > 0 ? path.join(staged.dir, 'cli.js') : null;
+        const hostCoreChanged = Boolean(startupHostBuildId && currentHostBuildId && currentHostBuildId !== startupHostBuildId);
+        const bundleChangedForPersistent = Boolean(isPersistent && startupBundleBuildId && currentBundleBuildId && currentBundleBuildId !== startupBundleBuildId);
+        if (stagedScript || hostCoreChanged || bundleChangedForPersistent) {
+          const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
+          const shouldSelfReload = options.selfReloadOnHostChange === true ||
+            (!isTestEnv && options.selfReloadOnHostChange !== false && maxCycles === Infinity);
+          if (shouldSelfReload) {
+            if (!options.silent) {
+              console.log(`检测到核心宿主脚本已更新 (${startupHostBuildId} -> ${currentHostBuildId})，正在重启守护进程...`);
+            }
+            await stopLiveBridge({ stateDir });
+            cleanupLockfile();
+            const reloadArgs = [stagedScript || expectedScript, 'watch', '--no-launch'];
+            if (isPersistent) reloadArgs.push('--persistent', '--silent');
+            if (options.liveOnly) reloadArgs.push('--live-only');
+            if (options.port) reloadArgs.push('--port', String(options.port));
+            if (options.customPath) reloadArgs.push('--path', options.customPath);
+            if (options.stateDir) reloadArgs.push('--state-dir', stateDir);
+            if (options.chinese === true) reloadArgs.push('--chinese');
+            else if (options.chinese === false) reloadArgs.push('--no-chinese');
+            const reloadSpawner = options._spawnSelfReload || spawn;
+            const child = reloadSpawner(process.execPath, reloadArgs, {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+              env: { ...process.env, AG_METER_STATE_DIR: stateDir }
+            });
+            child?.unref?.();
+            selfReloaded = true;
+            exitReason = 'host_bundle_reloaded';
+            break;
           }
-          await stopLiveBridge({ stateDir });
-          cleanupLockfile();
-          const reloadArgs = [stagedScript || expectedScript, 'watch', '--no-launch'];
-          if (isPersistent) reloadArgs.push('--persistent', '--silent');
-          if (options.liveOnly) reloadArgs.push('--live-only');
-          if (options.port) reloadArgs.push('--port', String(options.port));
-          if (options.customPath) reloadArgs.push('--path', options.customPath);
-          if (options.stateDir) reloadArgs.push('--state-dir', stateDir);
-          if (options.chinese === true) reloadArgs.push('--chinese');
-          else if (options.chinese === false) reloadArgs.push('--no-chinese');
-          const reloadSpawner = options._spawnSelfReload || spawn;
-          const child = reloadSpawner(process.execPath, reloadArgs, {
-            detached: true,
-            stdio: 'ignore',
-            windowsHide: true,
-            env: { ...process.env, AG_METER_STATE_DIR: stateDir }
-          });
-          child?.unref?.();
-          selfReloaded = true;
-          exitReason = 'host_bundle_reloaded';
-          break;
         }
-      }
 
-      if (currentRendererBuildId !== activeRendererBuildId || currentBundleBuildId !== activeBundleBuildId) {
-        activeRendererBuildId = currentRendererBuildId;
-        activeBundleBuildId = currentBundleBuildId;
-        persistWatchLockAndMeta();
+        if (currentRendererBuildId !== activeRendererBuildId || currentBundleBuildId !== activeBundleBuildId) {
+          activeRendererBuildId = currentRendererBuildId;
+          activeBundleBuildId = currentBundleBuildId;
+          persistWatchLockAndMeta();
+        }
       }
 
       if (isPersistent && hostGuard) {
@@ -2490,7 +2512,25 @@ async function runWatchDaemon(options = {}) {
         }
       }
 
-      const live = prefetchedLive || await discoverFn();
+      // 标准版磁盘已健康且未指定 CDP 热挂载端口时，空闲轮询跳过全量 CDP 端口与进程扫描，仅在 DevToolsActivePort 变化时再探测
+      const currentDevToolsSig = isPersistent && !options.liveOnly && !options.port && typeof options._discoverWindow !== 'function'
+        ? statDevToolsPortFile()
+        : null;
+      const skipIdleCdpProbe = Boolean(
+        !prefetchedLive
+        && isPersistent
+        && !options.liveOnly
+        && !options.port
+        && typeof options._discoverWindow !== 'function'
+        && lastGuardTick?.idleFastPath === true
+        && !windowEverSeen
+        && currentDevToolsSig === lastDevToolsPortSig
+      );
+      if (currentDevToolsSig !== null) {
+        lastDevToolsPortSig = currentDevToolsSig;
+      }
+
+      const live = prefetchedLive || (skipIdleCdpProbe ? { running: false, cdpEnabled: false, pageFound: false, skippedIdle: true } : await discoverFn());
       prefetchedLive = null;
       const hasWindow = Boolean(live && live.running && live.pageFound);
       const hostResidentWithoutWindow = Boolean(
