@@ -443,61 +443,264 @@ function saveModulesConfig(cfg, options = {}) {
   }
 }
 
-/**
- * 通过 SOCKS5 协议验证代理握手与到目标主机的隧道建立
- */
-function testSocks5Proxy(host, port, targetHost = null, targetPort = 80, timeoutMs = 2500) {
-  const net = require('net');
+function safeDecodeURIComponent(val) {
+  const s = String(val ?? '');
+  if (!s) return '';
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+function sanitizeProxyText(text, secrets = []) {
+  let out = String(text ?? '');
+  if (!out) return '';
+  out = out.replace(/((?:https?|socks5h?):\/\/)([^/@\s]+)@/gi, '$1');
+  for (const secret of Array.isArray(secrets) ? secrets : []) {
+    const s = String(secret || '');
+    if (s) out = out.split(s).join('***');
+  }
+  return out;
+}
+
+function probeSocks5RequiresAuth(host, port, timeoutMs = 1500) {
   return new Promise((resolve) => {
     let settled = false;
     const sock = net.createConnection({ host, port });
-    const done = (ok, detail = null) => {
+    const done = (requiresAuth) => {
       if (settled) return;
       settled = true;
       try { sock.destroy(); } catch { }
-      resolve({ ok, detail });
+      resolve(Boolean(requiresAuth));
     };
-    const timer = setTimeout(() => done(false, 'timeout'), timeoutMs);
+    const timer = setTimeout(() => done(false), timeoutMs);
     sock.setTimeout(timeoutMs, () => {
       clearTimeout(timer);
-      done(false, 'timeout');
+      done(false);
+    });
+    sock.on('error', () => {
+      clearTimeout(timer);
+      done(false);
+    });
+    sock.on('connect', () => {
+      sock.write(Buffer.from([0x05, 0x01, 0x02]));
+    });
+    let chunks = [];
+    sock.on('data', (chunk) => {
+      chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length < 2) return;
+      clearTimeout(timer);
+      done(buf[0] === 0x05 && buf[1] === 0x02);
+    });
+    sock.on('close', () => {
+      clearTimeout(timer);
+      done(false);
+    });
+  });
+}
+
+/**
+ * 通过 SOCKS5 协议验证代理握手（含 RFC 1929 用户名密码认证）与到目标主机的隧道建立
+ */
+function testSocks5Proxy(host, port, targetHost = null, targetPort = 80, timeoutMs = 2500, auth = null) {
+  const hasCreds = Boolean(auth && (auth.username || auth.password));
+  return new Promise((resolve) => {
+    let settled = false;
+    let tcpConnected = false;
+    const sock = net.createConnection({ host, port });
+    const done = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { sock.destroy(); } catch { }
+      resolve(result);
+    };
+    const sendConnectRequest = () => {
+      const hostBuf = Buffer.from(targetHost, 'utf8');
+      const req = Buffer.alloc(7 + hostBuf.length);
+      req[0] = 0x05; // VER
+      req[1] = 0x01; // CONNECT
+      req[2] = 0x00; // RSV
+      req[3] = 0x03; // DOMAINNAME
+      req[4] = hostBuf.length;
+      hostBuf.copy(req, 5);
+      req.writeUInt16BE(targetPort, 5 + hostBuf.length);
+      sock.write(req);
+    };
+    const timer = setTimeout(() => {
+      done({
+        ok: false,
+        tcpConnected,
+        proxyReachable: false,
+        protocolInvalid: tcpConnected && stage === 'greeting',
+        errorCode: tcpConnected && stage === 'greeting' ? 'proxy_protocol_invalid' : 'proxy_port_unreachable',
+        detail: 'timeout'
+      });
+    }, timeoutMs);
+    sock.setTimeout(timeoutMs, () => {
+      done({
+        ok: false,
+        tcpConnected,
+        proxyReachable: false,
+        protocolInvalid: tcpConnected && stage === 'greeting',
+        errorCode: tcpConnected && stage === 'greeting' ? 'proxy_protocol_invalid' : 'proxy_port_unreachable',
+        detail: 'timeout'
+      });
     });
     sock.on('error', (e) => {
-      clearTimeout(timer);
-      done(false, e?.code || e?.message || 'socket_error');
+      done({
+        ok: false,
+        tcpConnected,
+        proxyReachable: false,
+        errorCode: 'proxy_port_unreachable',
+        detail: e?.code || e?.message || 'socket_error'
+      });
+    });
+    sock.on('close', () => {
+      done({
+        ok: false,
+        tcpConnected,
+        proxyReachable: false,
+        protocolInvalid: tcpConnected && stage === 'greeting',
+        errorCode: tcpConnected && stage === 'greeting' ? 'proxy_protocol_invalid' : 'proxy_port_unreachable',
+        detail: 'socket_closed'
+      });
     });
 
     let stage = 'greeting';
     let chunks = [];
     sock.on('connect', () => {
-      // SOCKS5 greeting: VER=5, NMETHODS=1, METHOD=0 (no auth)
-      sock.write(Buffer.from([0x05, 0x01, 0x00]));
+      tcpConnected = true;
+      // SOCKS5 greeting: 有凭据时同时声明无认证(0x00)与用户名密码认证(0x02)
+      sock.write(hasCreds ? Buffer.from([0x05, 0x02, 0x00, 0x02]) : Buffer.from([0x05, 0x01, 0x00]));
     });
     sock.on('data', (chunk) => {
       chunks.push(chunk);
       const buf = Buffer.concat(chunks);
       if (stage === 'greeting') {
         if (buf.length < 2) return;
-        if (buf[0] !== 0x05 || buf[1] === 0xff) {
+        if (buf[0] !== 0x05) {
+          return done({
+            ok: false,
+            tcpConnected: true,
+            proxyReachable: false,
+            protocolInvalid: true,
+            errorCode: 'proxy_protocol_invalid',
+            detail: 'socks5_invalid_version'
+          });
+        }
+        const method = buf[1];
+        if (method === 0xff) {
+          if (hasCreds) {
+            return done({
+              ok: false,
+              tcpConnected: true,
+              proxyReachable: true,
+              authFailed: true,
+              errorCode: 'proxy_auth_failed',
+              detail: 'socks5_auth_method_rejected'
+            });
+          }
           clearTimeout(timer);
-          return done(false, 'socks5_greeting_rejected');
+          settled = true;
+          try { sock.destroy(); } catch { }
+          probeSocks5RequiresAuth(host, port, Math.min(timeoutMs, 1500)).then((requiresAuth) => {
+            if (requiresAuth) {
+              resolve({
+                ok: false,
+                tcpConnected: true,
+                proxyReachable: true,
+                authFailed: true,
+                authRequired: true,
+                errorCode: 'proxy_auth_required',
+                detail: 'socks5_auth_required'
+              });
+            } else {
+              resolve({
+                ok: false,
+                tcpConnected: true,
+                proxyReachable: false,
+                protocolInvalid: true,
+                errorCode: 'proxy_protocol_invalid',
+                detail: 'socks5_greeting_rejected'
+              });
+            }
+          });
+          return;
+        }
+        if (method === 0x02) {
+          if (!hasCreds) {
+            return done({
+              ok: false,
+              tcpConnected: true,
+              proxyReachable: true,
+              authFailed: true,
+              authRequired: true,
+              errorCode: 'proxy_auth_required',
+              detail: 'socks5_auth_required'
+            });
+          }
+          const uBuf = Buffer.from(String(auth.username || ''), 'utf8');
+          const pBuf = Buffer.from(String(auth.password || ''), 'utf8');
+          if (uBuf.length > 255 || pBuf.length > 255) {
+            return done({
+              ok: false,
+              tcpConnected: true,
+              proxyReachable: true,
+              authFailed: true,
+              errorCode: 'proxy_auth_failed',
+              detail: 'socks5_auth_too_long'
+            });
+          }
+          chunks = [buf.subarray(2)];
+          stage = 'auth';
+          const authPacket = Buffer.concat([
+            Buffer.from([0x01, uBuf.length]),
+            uBuf,
+            Buffer.from([pBuf.length]),
+            pBuf
+          ]);
+          sock.write(authPacket);
+          return;
+        }
+        if (method !== 0x00) {
+          return done({
+            ok: false,
+            tcpConnected: true,
+            proxyReachable: false,
+            protocolInvalid: true,
+            errorCode: 'proxy_protocol_invalid',
+            detail: `socks5_method_${method}`
+          });
         }
         if (!targetHost) {
-          clearTimeout(timer);
-          return done(true, null);
+          return done({ ok: true, tcpConnected: true, proxyReachable: true, detail: null });
         }
         chunks = [buf.subarray(2)];
         stage = 'connect';
-        const hostBuf = Buffer.from(targetHost, 'utf8');
-        const req = Buffer.alloc(7 + hostBuf.length);
-        req[0] = 0x05; // VER
-        req[1] = 0x01; // CONNECT
-        req[2] = 0x00; // RSV
-        req[3] = 0x03; // DOMAINNAME
-        req[4] = hostBuf.length;
-        hostBuf.copy(req, 5);
-        req.writeUInt16BE(targetPort, 5 + hostBuf.length);
-        sock.write(req);
+        sendConnectRequest();
+        return;
+      }
+      if (stage === 'auth') {
+        if (buf.length < 2) return;
+        if (buf[1] !== 0x00) {
+          return done({
+            ok: false,
+            tcpConnected: true,
+            proxyReachable: true,
+            authFailed: true,
+            errorCode: 'proxy_auth_failed',
+            detail: 'socks5_auth_failed'
+          });
+        }
+        if (!targetHost) {
+          return done({ ok: true, tcpConnected: true, proxyReachable: true, authenticated: true, detail: null });
+        }
+        chunks = [buf.subarray(2)];
+        stage = 'connect';
+        sendConnectRequest();
         return;
       }
       if (stage === 'connect') {
@@ -510,38 +713,84 @@ function testSocks5Proxy(host, port, targetHost = null, targetPort = 80, timeout
           );
           return;
         }
-        clearTimeout(timer);
-        return done(false, `socks5_connect_err_${buf[1]}`);
+        return done({
+          ok: false,
+          tcpConnected: true,
+          proxyReachable: true,
+          upstreamError: true,
+          warningCode: 'proxy_upstream_unreachable',
+          detail: `socks5_connect_err_${buf[1]}`
+        });
       }
       if (stage === 'http') {
         const text = buf.toString('latin1');
         const m = text.match(/^HTTP\/\d\.\d\s+(\d{3})/);
         if (m) {
           const code = Number(m[1]);
-          clearTimeout(timer);
-          done(code >= 200 && code < 400, `http_${code}`);
+          done({
+            ok: code >= 200 && code < 400,
+            tcpConnected: true,
+            proxyReachable: true,
+            httpStatus: code,
+            detail: `http_${code}`
+          });
         }
       }
     });
   });
 }
 
+function classifyHttpProxyStatus(statusCode, hasAuth) {
+  if (statusCode === 407) {
+    return {
+      ok: false,
+      tcpConnected: true,
+      proxyReachable: true,
+      authFailed: true,
+      authRequired: !hasAuth,
+      httpStatus: 407,
+      errorCode: hasAuth ? 'proxy_auth_failed' : 'proxy_auth_required',
+      error: 'HTTP 407'
+    };
+  }
+  if (statusCode >= 200 && statusCode < 400) {
+    return {
+      ok: true,
+      tcpConnected: true,
+      proxyReachable: true,
+      httpStatus: statusCode,
+      error: null
+    };
+  }
+  return {
+    ok: true,
+    tcpConnected: true,
+    proxyReachable: true,
+    upstreamError: true,
+    httpStatus: statusCode,
+    warningCode: 'proxy_upstream_unreachable',
+    error: `HTTP ${statusCode}`
+  };
+}
+
 /**
- * 分层检测代理配置健康状态
- * 分级：
- * 1. configValid: 配置格式合法
- * 2. proxyReachable: 本地代理服务端口 TCP/代理握手可达
- * 3. internetReachable: 实际外网/Google 连通
- * 4. modelCallVerified: 实际模型交互通过 (需真实模型会话，此项由真实请求证明)
+ * 探测 HTTP / HTTPS 代理端口：区分端口不可达、协议不匹配、407 认证失败、慢速上游与 5xx 上游异常
  */
 function probeHttpLikeProxyPort(host, port, options = {}) {
   const useTls = options.useTls === true;
   const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : 2500;
   const authHeader = options.authHeader || null;
+  const hasAuth = Boolean(authHeader);
+
   if (!useTls) {
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       let done = false;
-      const finish = (ok, err = null) => { if (!done) { done = true; resolve({ ok, error: err }); } };
+      let tcpConnected = false;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        resolve(result);
+      };
       const headers = authHeader ? { 'Proxy-Authorization': authHeader } : undefined;
       const req = http.request({
         host,
@@ -551,29 +800,83 @@ function probeHttpLikeProxyPort(host, port, options = {}) {
         timeout: timeoutMs,
         headers
       });
-      req.on('connect', (_res, socket) => {
+      req.on('socket', (sock) => {
+        if (sock.readyState === 'open' || sock.connecting === false) {
+          tcpConnected = true;
+        }
+        sock.on('connect', () => {
+          tcpConnected = true;
+        });
+      });
+      req.on('connect', (res, socket) => {
+        tcpConnected = true;
         try { socket?.destroy(); } catch { }
         req.destroy();
-        finish(true);
+        finish(classifyHttpProxyStatus(Number(res?.statusCode || 200), hasAuth));
       });
       req.on('response', (res) => {
+        tcpConnected = true;
+        const code = Number(res?.statusCode || 0);
         res.resume();
         req.destroy();
-        finish(res.statusCode >= 200 && res.statusCode < 500, res.statusCode >= 500 ? `HTTP ${res.statusCode}` : null);
+        finish(classifyHttpProxyStatus(code, hasAuth));
       });
-      req.on('error', (err) => { req.destroy(); finish(false, err?.message || 'connect_error'); });
-      req.on('timeout', () => { req.destroy(); finish(false, 'timeout'); });
+      req.on('error', (err) => {
+        req.destroy();
+        const code = String(err?.code || '');
+        if (code.startsWith('HPE_')) {
+          finish({
+            ok: false,
+            tcpConnected,
+            proxyReachable: false,
+            protocolInvalid: true,
+            errorCode: 'proxy_protocol_invalid',
+            error: code
+          });
+          return;
+        }
+        finish({
+          ok: false,
+          tcpConnected,
+          proxyReachable: false,
+          errorCode: 'proxy_port_unreachable',
+          error: code || err?.message || 'connect_error'
+        });
+      });
+      req.on('timeout', () => {
+        req.destroy();
+        if (tcpConnected) {
+          finish({
+            ok: true,
+            tcpConnected: true,
+            proxyReachable: true,
+            upstreamSlow: true,
+            warningCode: 'proxy_upstream_slow',
+            error: 'upstream_timeout'
+          });
+        } else {
+          finish({
+            ok: false,
+            tcpConnected: false,
+            proxyReachable: false,
+            errorCode: 'proxy_port_unreachable',
+            error: 'timeout'
+          });
+        }
+      });
       req.end();
     });
   }
-  return new Promise(resolve => {
+
+  return new Promise((resolve) => {
     let done = false;
+    let tlsEstablished = false;
     let buf = '';
-    const finish = (ok, err = null) => {
+    const finish = (result) => {
       if (done) return;
       done = true;
       try { sock.destroy(); } catch { }
-      resolve({ ok, error: err });
+      resolve(result);
     };
     const tlsOpts = {
       host,
@@ -583,6 +886,7 @@ function probeHttpLikeProxyPort(host, port, options = {}) {
     };
     if (!net.isIP(host)) tlsOpts.servername = host;
     const sock = tls.connect(tlsOpts, () => {
+      tlsEstablished = true;
       const authLine = authHeader ? `Proxy-Authorization: ${authHeader}\r\n` : '';
       sock.write(`CONNECT www.google.com:443 HTTP/1.1\r\nHost: www.google.com:443\r\n${authLine}\r\n`);
     });
@@ -594,94 +898,201 @@ function probeHttpLikeProxyPort(host, port, options = {}) {
         const statusLine = buf.slice(0, headEnd);
         const m = statusLine.match(/^HTTP\/\d\.\d\s+(\d{3})/i);
         if (m) {
-          const code = Number(m[1]);
-          finish(code >= 200 && code < 500, code >= 500 ? `HTTP ${code}` : null);
+          finish({ ...classifyHttpProxyStatus(Number(m[1]), hasAuth), tlsEstablished: true });
         } else {
-          finish(false, 'invalid_http_response');
+          finish({
+            ok: false,
+            tcpConnected: true,
+            tlsEstablished,
+            proxyReachable: false,
+            protocolInvalid: true,
+            errorCode: 'proxy_protocol_invalid',
+            error: 'invalid_http_response'
+          });
         }
       }
     });
-    sock.on('timeout', () => finish(false, 'tls_timeout'));
-    sock.on('error', (err) => finish(false, err?.message || 'tls_handshake_failed'));
-    sock.on('close', () => finish(false, 'tls_eof'));
+    sock.on('timeout', () => {
+      if (tlsEstablished) {
+        finish({
+          ok: true,
+          tcpConnected: true,
+          tlsEstablished: true,
+          proxyReachable: true,
+          upstreamSlow: true,
+          warningCode: 'proxy_upstream_slow',
+          error: 'upstream_timeout'
+        });
+      } else {
+        finish({
+          ok: false,
+          tcpConnected: false,
+          tlsEstablished: false,
+          proxyReachable: false,
+          tlsFailed: true,
+          errorCode: 'proxy_tls_failed',
+          error: 'tls_timeout'
+        });
+      }
+    });
+    sock.on('error', (err) => {
+      finish({
+        ok: false,
+        tcpConnected: false,
+        tlsEstablished,
+        proxyReachable: false,
+        tlsFailed: !tlsEstablished,
+        errorCode: tlsEstablished ? 'proxy_port_unreachable' : 'proxy_tls_failed',
+        error: err?.code || err?.message || 'tls_handshake_failed'
+      });
+    });
+    sock.on('close', () => {
+      finish({
+        ok: false,
+        tcpConnected: false,
+        tlsEstablished,
+        proxyReachable: false,
+        tlsFailed: !tlsEstablished,
+        protocolInvalid: tlsEstablished,
+        errorCode: tlsEstablished ? 'proxy_protocol_invalid' : 'proxy_tls_failed',
+        error: 'tls_eof'
+      });
+    });
   });
 }
 
 async function testProxyHealth(proxyUrlStr, options = {}) {
+  const { redactProxyUrl, detectSystemProxy } = require('./meter-proxy');
   const report = {
     configValid: false,
     proxyReachable: false,
     internetReachable: false,
     modelCallVerified: false,
+    authFailed: false,
+    authRequired: false,
+    upstreamSlow: false,
+    upstreamError: false,
+    httpStatus: null,
     normalizedProxyUrl: null,
+    endpoint: null,
     protocolMismatch: null,
     suggestedProxyUrl: null,
+    detectedSystemProxy: null,
+    errorCode: null,
+    warningCode: null,
     error: null,
+    warning: null,
     testedAt: new Date().toISOString()
   };
 
   const parsedCheck = parseAndValidateProxyUrl(proxyUrlStr);
   if (!parsedCheck.ok) {
+    report.errorCode = parsedCheck.errorCode || 'proxy_url_invalid_format';
     report.error = parsedCheck.error;
     return report;
   }
-  report.configValid = true;
-  report.normalizedProxyUrl = parsedCheck.value;
   const u = new URL(parsedCheck.value);
   const isSocks = parsedCheck.isSocks;
   const isHttpsProxy = u.protocol === 'https:';
   const port = parsedCheck.port;
-  const probeTimeout = Number.isFinite(options?.timeout) && options.timeout > 0 ? options.timeout : 2500;
-  const authHeader = parsedCheck.username
-    ? `Basic ${Buffer.from(`${decodeURIComponent(parsedCheck.username)}:${decodeURIComponent(parsedCheck.password || '')}`).toString('base64')}`
-    : null;
+  const endpoint = `${u.hostname}:${port}`;
+  const decodedUser = safeDecodeURIComponent(parsedCheck.username || '');
+  const decodedPass = safeDecodeURIComponent(parsedCheck.password || '');
+  const secretsToScrub = [parsedCheck.password, decodedPass].filter(Boolean);
+  const safeNormalizedUrl = redactProxyUrl(parsedCheck.value) || `${u.protocol}//${endpoint}`;
 
-  // 阶段 2: 本地代理端口可达性检测（区分 HTTP / HTTPS TLS / SOCKS5）
+  report.configValid = true;
+  report.normalizedProxyUrl = safeNormalizedUrl;
+  report.endpoint = endpoint;
+
+  const probeTimeout = Number.isFinite(options?.timeout) && options.timeout > 0 ? options.timeout : 2500;
+  const hasCreds = Boolean(decodedUser || decodedPass);
+  const authHeader = hasCreds
+    ? `Basic ${Buffer.from(`${decodedUser}:${decodedPass}`).toString('base64')}`
+    : null;
+  const socksAuth = hasCreds ? { username: decodedUser, password: decodedPass } : null;
+
+  // 阶段 2: 本地代理端口可达性、协议与认证检测（区分 HTTP / HTTPS TLS / SOCKS5）
   try {
-    let reachable = false;
-    let probeErr = null;
+    let pRes;
     if (isSocks) {
-      const sRes = await testSocks5Proxy(u.hostname, port, null, 80, probeTimeout);
-      reachable = sRes.ok;
-      probeErr = sRes.error || null;
+      pRes = await testSocks5Proxy(u.hostname, port, null, 80, probeTimeout, socksAuth);
     } else {
-      const pRes = await probeHttpLikeProxyPort(u.hostname, port, {
+      pRes = await probeHttpLikeProxyPort(u.hostname, port, {
         useTls: isHttpsProxy,
         timeoutMs: probeTimeout,
         authHeader
       });
-      reachable = pRes.ok;
-      probeErr = pRes.error || null;
     }
 
-    report.proxyReachable = reachable;
-    if (!reachable) {
-      if (isHttpsProxy && isLoopbackHost(u.hostname)) {
+    if (pRes.authFailed) {
+      report.proxyReachable = true;
+      report.authFailed = true;
+      report.authRequired = Boolean(pRes.authRequired);
+      report.httpStatus = pRes.httpStatus || null;
+      report.errorCode = pRes.errorCode || (hasCreds ? 'proxy_auth_failed' : 'proxy_auth_required');
+      report.error = report.errorCode === 'proxy_auth_required'
+        ? `代理 (${endpoint}) 需要用户名和密码认证`
+        : `代理 (${endpoint}) 用户名或密码认证失败`;
+      return report;
+    }
+
+    report.proxyReachable = Boolean(pRes.proxyReachable);
+    if (!report.proxyReachable) {
+      if (isHttpsProxy) {
         const httpFallbackRes = await probeHttpLikeProxyPort(u.hostname, port, {
           useTls: false,
           timeoutMs: Math.min(probeTimeout, 1800),
           authHeader
         });
-        if (httpFallbackRes.ok) {
-          const suggestedUrl = parsedCheck.value.replace(/^https:\/\//i, 'http://');
+        if (httpFallbackRes.proxyReachable) {
+          const suggestedUrl = redactProxyUrl(parsedCheck.value.replace(/^https:\/\//i, 'http://')) || `http://${endpoint}`;
           report.protocolMismatch = 'https_to_http';
           report.suggestedProxyUrl = suggestedUrl;
-          report.error = `本机代理端口 (${u.hostname}:${port}) 使用了 https:// 但 TLS 握手失败，而 http:// 可以连通，建议改为 ${suggestedUrl}`;
+          report.errorCode = 'proxy_https_to_http';
+          report.error = `代理端口 (${endpoint}) 使用了 https:// 但 TLS 握手失败，而 http:// 可以连通，建议改为 ${suggestedUrl}`;
           return report;
         }
       }
-      const { detectSystemProxy } = require('./meter-proxy');
       const sysProxy = detectSystemProxy();
-      report.detectedSystemProxy = sysProxy.detected ? sysProxy.proxyUrl : null;
-      const hint = (sysProxy.detected && sysProxy.proxyUrl && sysProxy.proxyUrl !== parsedCheck.value)
-        ? `（检测到当前系统代理为 ${sysProxy.proxyUrl}，请核对端口是否一致）`
+      const safeSysProxy = sysProxy.detected && sysProxy.proxyUrl ? redactProxyUrl(sysProxy.proxyUrl) : null;
+      report.detectedSystemProxy = safeSysProxy;
+      const hint = (safeSysProxy && safeSysProxy !== safeNormalizedUrl)
+        ? `（检测到当前系统代理为 ${safeSysProxy}，请核对端口是否一致）`
         : '';
-      const errDetail = probeErr && isHttpsProxy ? `（${probeErr}）` : '';
-      report.error = `本地代理端口 (${u.hostname}:${port}) 无法连接${errDetail}，请确认代理软件已启动且协议与端口填写正确${hint}`;
+      if (pRes.protocolInvalid) {
+        report.errorCode = 'proxy_protocol_invalid';
+        report.error = `代理端口 (${endpoint}) 协议不匹配，请确认填写的协议与代理软件一致${hint}`;
+      } else if (isHttpsProxy && pRes.tlsFailed) {
+        report.errorCode = 'proxy_tls_failed';
+        const safeErrDetail = sanitizeProxyText(pRes.error || pRes.detail || '', secretsToScrub);
+        report.error = `代理端口 (${endpoint}) TLS 握手失败${safeErrDetail ? `（${safeErrDetail}）` : ''}，请确认协议与端口填写正确${hint}`;
+      } else {
+        report.errorCode = 'proxy_port_unreachable';
+        report.error = `本地代理端口 (${endpoint}) 无法连接，请确认代理软件已启动且协议与端口填写正确${hint}`;
+      }
+      return report;
+    }
+
+    if (pRes.upstreamSlow || pRes.upstreamError) {
+      report.upstreamSlow = Boolean(pRes.upstreamSlow);
+      report.upstreamError = Boolean(pRes.upstreamError);
+      report.httpStatus = pRes.httpStatus || null;
+      report.warningCode = pRes.warningCode || (pRes.upstreamSlow ? 'proxy_upstream_slow' : 'proxy_upstream_unreachable');
+      report.warning = report.upstreamSlow
+        ? `代理端口 (${endpoint}) 可连接，但上游节点响应较慢`
+        : `代理端口 (${endpoint}) 可连接，但上游节点返回异常${report.httpStatus ? ` (HTTP ${report.httpStatus})` : ''}`;
+      if (options?.connectOnly === true) {
+        return report;
+      }
+      report.internetReachable = false;
+      report.errorCode = report.warningCode;
+      report.error = report.warning;
       return report;
     }
   } catch (e) {
-    report.error = `本地代理端口检测异常: ${e.message}`;
+    report.errorCode = 'proxy_probe_error';
+    report.error = `本地代理端口检测异常: ${sanitizeProxyText(e?.message || String(e), secretsToScrub)}`;
     return report;
   }
 
@@ -692,11 +1103,13 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
   // 阶段 3: 外网连通性检测 (通过代理探测 Google)
   try {
     let internetOk = false;
+    let internetHttpStatus = null;
     if (isSocks) {
-      const netRes = await testSocks5Proxy(u.hostname, port, 'www.google.com', 80, 3500);
-      internetOk = netRes.ok;
+      const netRes = await testSocks5Proxy(u.hostname, port, 'www.google.com', 80, 3500, socksAuth);
+      internetOk = Boolean(netRes.ok);
+      internetHttpStatus = netRes.httpStatus || null;
     } else if (isHttpsProxy) {
-      internetOk = await new Promise(resolve => {
+      internetOk = await new Promise((resolve) => {
         let done = false;
         const finish = (v) => { if (!done) { done = true; resolve(v); } };
         const req = https.request({
@@ -710,7 +1123,8 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
             Host: 'www.google.com',
             ...(authHeader ? { 'Proxy-Authorization': authHeader } : {})
           }
-        }, res => {
+        }, (res) => {
+          internetHttpStatus = res.statusCode;
           res.resume();
           finish(res.statusCode >= 200 && res.statusCode < 400);
         });
@@ -719,12 +1133,12 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
         req.end();
       });
     } else {
-      internetOk = await new Promise(resolve => {
+      internetOk = await new Promise((resolve) => {
         let done = false;
         const finish = (v) => { if (!done) { done = true; resolve(v); } };
         const req = http.request({
           host: u.hostname,
-          port: port,
+          port,
           method: 'GET',
           path: 'http://www.google.com/generate_204',
           timeout: 3500,
@@ -732,7 +1146,8 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
             Host: 'www.google.com',
             ...(authHeader ? { 'Proxy-Authorization': authHeader } : {})
           }
-        }, res => {
+        }, (res) => {
+          internetHttpStatus = res.statusCode;
           res.resume();
           finish(res.statusCode >= 200 && res.statusCode < 400);
         });
@@ -742,11 +1157,15 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
       });
     }
     report.internetReachable = internetOk;
+    if (internetHttpStatus) report.httpStatus = internetHttpStatus;
     if (!internetOk) {
+      report.warningCode = 'proxy_internet_unreachable';
+      report.errorCode = 'proxy_internet_unreachable';
       report.error = '代理端口可连接，但外网访问无响应，可能节点异常或未接通公网';
     }
   } catch (e) {
-    report.error = `外网连通性测试异常: ${e.message}`;
+    report.errorCode = 'proxy_internet_test_error';
+    report.error = `外网连通性测试异常: ${sanitizeProxyText(e?.message || String(e), secretsToScrub)}`;
   }
 
   return report;

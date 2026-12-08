@@ -4832,10 +4832,11 @@ async function main() {
         throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
       }
       resolvedProxyUrl = check.value;
+      const safeProxyUrl = redactProxyUrl(resolvedProxyUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
       const probe = await testProxyHealth(resolvedProxyUrl, { timeout: 3000, connectOnly: true });
-      if (!probe.configValid || !probe.proxyReachable) {
+      if (!probe.configValid || !probe.proxyReachable || probe.authFailed) {
         const hint = probe.suggestedProxyUrl ? `（建议改为 ${probe.suggestedProxyUrl}）` : '';
-        throw new Error(`${probe.error || `代理地址 (${resolvedProxyUrl}) 连接失败`}${hint}；未启用代理，原设置保持不变`);
+        throw new Error(`${probe.error || `代理地址 (${safeProxyUrl}) 连接失败`}${hint}；未启用代理，原设置保持不变`);
       }
       cfg.modules.proxy.proxyUrl = resolvedProxyUrl;
       cfg.modules.proxy.enabled = true;
@@ -4852,7 +4853,10 @@ async function main() {
         const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
         launcherRes = configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
-      console.log(`免 TUN 代理已开启 (${resolvedProxyUrl})，重启 Antigravity 后生效。`);
+      console.log(`免 TUN 代理已开启 (${safeProxyUrl})，重启 Antigravity 后生效。`);
+      if (probe.warning) {
+        console.log(`   - 提示: ${probe.warning}`);
+      }
       if (launcherRes?.updated?.length) {
         console.log(`   - 已同步启动入口: ${launcherRes.updated.join(', ')}`);
       }
@@ -4883,14 +4887,16 @@ async function main() {
       throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
     }
     const newUrl = check.value;
+    const safeNewUrl = redactProxyUrl(newUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
     const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules } = require('./modules-config');
     const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
     const cfg = loadModulesConfig();
+    let probe = null;
     if (cfg.modules.proxy.enabled) {
-      const probe = await testProxyHealth(newUrl, { timeout: 3000, connectOnly: true });
-      if (!probe.configValid || !probe.proxyReachable) {
+      probe = await testProxyHealth(newUrl, { timeout: 3000, connectOnly: true });
+      if (!probe.configValid || !probe.proxyReachable || probe.authFailed) {
         const hint = probe.suggestedProxyUrl ? `（建议改为 ${probe.suggestedProxyUrl}）` : '';
-        throw new Error(`${probe.error || `代理地址 (${newUrl}) 连接失败`}${hint}；未修改已启用的代理设置`);
+        throw new Error(`${probe.error || `代理地址 (${safeNewUrl}) 连接失败`}${hint}；未修改已启用的代理设置`);
       }
     }
     cfg.modules.proxy.proxyUrl = newUrl;
@@ -4905,22 +4911,27 @@ async function main() {
         configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
     }
-    console.log(`代理地址已更新为: ${newUrl}`);
+    console.log(`代理地址已更新为: ${safeNewUrl}`);
+    if (probe?.warning) {
+      console.log(`   - 提示: ${probe.warning}`);
+    }
   } else if (cmd === 'proxy:test') {
     const { loadModulesConfig, testProxyHealth } = require('./modules-config');
     const cfg = loadModulesConfig();
     const urlToTest = args[1] && !args[1].startsWith('-') ? args[1] : cfg.modules.proxy.proxyUrl;
-    console.log(`正在分层检测代理地址连通性: ${urlToTest}...`);
+    const safeUrlToTest = redactProxyUrl(urlToTest) || '(未配置)';
+    console.log(`正在分层检测代理地址连通性: ${safeUrlToTest}...`);
     const r = await testProxyHealth(urlToTest);
-    if (r.normalizedProxyUrl && r.normalizedProxyUrl !== urlToTest) {
+    if (r.normalizedProxyUrl && r.normalizedProxyUrl !== safeUrlToTest) {
       console.log(`  - 规范化地址: ${r.normalizedProxyUrl}`);
     }
     console.log(`  - 1. 配置格式验证: ${r.configValid ? '合法' : '错误'}`);
-    console.log(`  - 2. 本地代理端口: ${r.proxyReachable ? '可连接' : '无法连接'}`);
-    console.log(`  - 3. 实际网络连通: ${r.internetReachable ? '可访问公网' : '无法访问公网 (可能节点无境外连接)'}`);
+    console.log(`  - 2. 本地代理端口: ${r.authFailed ? '可连接（需要认证或认证失败）' : (r.proxyReachable ? '可连接' : '无法连接')}`);
+    console.log(`  - 3. 实际网络连通: ${r.internetReachable ? '可访问公网' : '无法访问公网 (可能节点无境外连接或响应较慢)'}`);
     console.log(`  - 4. 真实模型请求: 待通过真实在线会话验证 (分层标定)`);
     if (r.suggestedProxyUrl) console.log(`  建议修改为: ${r.suggestedProxyUrl}`);
     if (r.error) console.log(`  原因说明: ${r.error}`);
+    else if (r.warning) console.log(`  提示信息: ${r.warning}`);
   } else if (cmd === 'proxy:launch' || cmd === 'proxy:launcher') {
     const {
       resolveAntigravityExecutable,

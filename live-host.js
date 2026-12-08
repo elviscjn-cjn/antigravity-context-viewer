@@ -1600,6 +1600,22 @@ function createLiveRequestHandler({
           resolveLiveBootChineseSnapshot(extra.asarPath || null);
           const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
           const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
+          let proxyProbe = null;
+          const redactResponseCfg = (rawCfg) => {
+            if (!rawCfg || typeof rawCfg !== 'object') return rawCfg;
+            const p = rawCfg.modules?.proxy;
+            if (!p || !p.proxyUrl) return rawCfg;
+            return {
+              ...rawCfg,
+              modules: {
+                ...rawCfg.modules,
+                proxy: {
+                  ...p,
+                  proxyUrl: redactProxyUrl(p.proxyUrl) || p.proxyUrl
+                }
+              }
+            };
+          };
           if (mod === 'chinese') {
             const nextLang = normalizeClientLanguage(extra.language, targetEnable);
             cfg.modules.chinese.language = nextLang;
@@ -1614,8 +1630,11 @@ function createLiveRequestHandler({
                 res.end(JSON.stringify({
                   ok: false,
                   status: 'invalid_config',
+                  errorCode: 'proxy_url_empty',
+                  messageCode: 'proxy_url_empty',
+                  messageParams: {},
                   error: '开启免 TUN 前请填写有效的本地代理地址',
-                  data: cfg,
+                  data: redactResponseCfg(cfg),
                   disk,
                   runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
                   restartRequired: false
@@ -1628,31 +1647,48 @@ function createLiveRequestHandler({
                 res.end(JSON.stringify({
                   ok: false,
                   status: 'invalid_config',
+                  errorCode: check.errorCode || 'proxy_url_invalid_format',
+                  messageCode: check.errorCode || 'proxy_url_invalid_format',
+                  messageParams: {},
                   error: check.error,
-                  data: cfg,
+                  data: redactResponseCfg(cfg),
                   disk,
                   runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
                   restartRequired: false
                 }));
                 return;
               }
+              const safeValidatedUrl = redactProxyUrl(check.value) || `${check.protocol}//${check.hostname}:${check.port}`;
               let probe = null;
               try {
                 const probeFn = typeof _testProxyHealth === 'function' ? _testProxyHealth : testProxyHealth;
                 probe = await probeFn(check.value, { timeout: 3000, connectOnly: true });
               } catch (probeErr) {
-                probe = { configValid: true, proxyReachable: false, error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
+                probe = { configValid: true, proxyReachable: false, errorCode: 'proxy_probe_error', error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
               }
-              if (!probe || !probe.configValid || !probe.proxyReachable) {
+              proxyProbe = probe;
+              if (!probe || !probe.configValid || !probe.proxyReachable || probe.authFailed) {
+                const failCode = probe?.errorCode || (probe?.authFailed ? 'proxy_auth_failed' : 'proxy_port_unreachable');
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({
                   ok: false,
-                  status: 'proxy_unreachable',
-                  error: probe?.error || `代理地址 (${check.value}) 连接失败，已保留原设置`,
+                  status: probe?.authFailed ? 'proxy_auth_failed' : 'proxy_unreachable',
+                  errorCode: failCode,
+                  messageCode: failCode,
+                  messageParams: {
+                    endpoint: probe?.endpoint || `${check.hostname}:${check.port}`,
+                    url: safeValidatedUrl,
+                    suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+                    detectedSystemProxy: probe?.detectedSystemProxy || null,
+                    httpStatus: probe?.httpStatus || null
+                  },
+                  error: probe?.error || `代理地址 (${safeValidatedUrl}) 连接失败，已保留原设置`,
                   suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+                  detectedSystemProxy: probe?.detectedSystemProxy || null,
                   protocolMismatch: probe?.protocolMismatch || null,
+                  httpStatus: probe?.httpStatus || null,
                   probe,
-                  data: cfg,
+                  data: redactResponseCfg(cfg),
                   disk,
                   runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
                   restartRequired: false
@@ -1703,34 +1739,80 @@ function createLiveRequestHandler({
             ? Boolean(runtime.proxyNeedsRestart)
             : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
           let liveToggleMessage = '';
+          let messageCode = null;
+          const safeProxyUrlForMsg = redactProxyUrl(cfg.modules.proxy.proxyUrl) || '';
+          const messageParams = mod === 'proxy'
+            ? {
+                url: safeProxyUrlForMsg,
+                endpoint: proxyProbe?.endpoint || null,
+                httpStatus: proxyProbe?.httpStatus || null,
+                error: launcherSyncOut && launcherSyncOut.ok === false ? (launcherSyncOut.error || null) : null
+              }
+            : {};
           if (mod === 'proxy' && cfg.modules.proxy.enabled) {
-            if (nativeSidecarMode) {
-              liveToggleMessage = launcherSyncOut && launcherSyncOut.ok === false
-                ? `代理连接测试通过并已保存，但启动器同步失败: ${launcherSyncOut.error || '未知错误'}`
-                : '代理连接测试通过并已更新启动配置，重启 Antigravity 后生效';
+            if (nativeSidecarMode && launcherSyncOut && launcherSyncOut.ok === false) {
+              messageCode = 'proxy_saved_launcher_sync_failed';
+              liveToggleMessage = `代理连接测试通过并已保存，但启动器同步失败: ${launcherSyncOut.error || '未知错误'}`;
+            } else if (proxyProbe?.upstreamSlow) {
+              messageCode = restartRequired ? 'proxy_enabled_upstream_slow_restart' : 'proxy_enabled_upstream_slow_active';
+              liveToggleMessage = restartRequired
+                ? '代理端口可连接，但上游节点响应较慢，已保存设置，重启 Antigravity 后生效'
+                : '代理端口可连接，但上游节点响应较慢，已保存并同步当前状态';
+            } else if (proxyProbe?.upstreamError) {
+              messageCode = restartRequired ? 'proxy_enabled_upstream_unreachable_restart' : 'proxy_enabled_upstream_unreachable_active';
+              liveToggleMessage = restartRequired
+                ? `代理端口可连接，但外网或上游暂时不通${proxyProbe.httpStatus ? ` (HTTP ${proxyProbe.httpStatus})` : ''}，已保存设置，重启 Antigravity 后生效`
+                : `代理端口可连接，但外网或上游暂时不通${proxyProbe.httpStatus ? ` (HTTP ${proxyProbe.httpStatus})` : ''}，已保存并同步当前状态`;
+            } else if (nativeSidecarMode) {
+              messageCode = 'proxy_enabled_launcher_updated_restart';
+              liveToggleMessage = '代理连接测试通过并已更新启动配置，重启 Antigravity 后生效';
             } else if (process.platform === 'darwin' && !disk.proxyReady) {
+              messageCode = 'proxy_enabled_macos_notun_restart';
               liveToggleMessage = '代理连接测试通过并已保存；macOS 模式请完全退出（Cmd+Q）后，通过「Antigravity (No-TUN).app」或 node cli.js live --no-tun 启动以生效';
             } else {
-              liveToggleMessage = '代理连接测试通过并已保存，重启 Antigravity 后生效';
+              messageCode = restartRequired ? 'proxy_enabled_restart' : 'proxy_synced_active';
+              liveToggleMessage = restartRequired
+                ? '代理连接测试通过并已保存，重启 Antigravity 后生效'
+                : '已同步回当前运行状态，无需重启';
             }
           } else if (mod === 'proxy' && !cfg.modules.proxy.enabled) {
             if (launcherSyncOut && launcherSyncOut.ok === false) {
+              messageCode = 'proxy_disabled_launcher_restore_failed';
               liveToggleMessage = `代理已关闭，但启动器还原失败: ${launcherSyncOut.error || '未知错误'}`;
             } else {
+              messageCode = restartRequired ? 'proxy_disabled_restart' : 'proxy_disabled_active';
               liveToggleMessage = restartRequired
                 ? '已关闭代理并清除插件写入的启动参数与环境变量，重启 Antigravity 后恢复直连'
                 : '已关闭代理并清除插件写入的启动参数与环境变量，已恢复直连';
             }
           }
+          const safeLauncherSync = launcherSyncOut && typeof launcherSyncOut === 'object'
+            ? {
+                ...launcherSyncOut,
+                ...(launcherSyncOut.spec?.proxySpec?.proxyUrl
+                  ? {
+                      spec: {
+                        ...launcherSyncOut.spec,
+                        proxySpec: {
+                          ...launcherSyncOut.spec.proxySpec,
+                          proxyUrl: redactProxyUrl(launcherSyncOut.spec.proxySpec.proxyUrl) || ''
+                        }
+                      }
+                    }
+                  : {})
+              }
+            : launcherSyncOut;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
             status: 'config_toggled',
-            data: cfg,
+            ...(messageCode ? { messageCode, messageParams } : {}),
+            ...(proxyProbe?.warningCode ? { warningCode: proxyProbe.warningCode } : {}),
+            data: redactResponseCfg(cfg),
             disk,
             runtime,
             restartRequired,
-            ...(launcherSyncOut ? { launcherSync: launcherSyncOut } : {}),
+            ...(safeLauncherSync ? { launcherSync: safeLauncherSync } : {}),
             ...(liveToggleMessage ? { message: liveToggleMessage } : {})
           }));
           return;

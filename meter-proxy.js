@@ -251,20 +251,20 @@ function resolveEffectiveProxyForRequest(options = {}) {
  */
 function parseAndValidateProxyUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
-    return { ok: false, error: '代理地址不能为空（示例：http://127.0.0.1:7897）' };
+    return { ok: false, errorCode: 'proxy_url_empty', error: '代理地址不能为空（示例：http://127.0.0.1:7897）' };
   }
   const trimmed = normalizeProxyUrl(rawUrl);
   if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
-    return { ok: false, error: '代理地址格式错误，请使用 http://127.0.0.1:7897 或 127.0.0.1:7897 格式' };
+    return { ok: false, errorCode: 'proxy_url_invalid_format', error: '代理地址格式错误，请使用 http://127.0.0.1:7897 或 127.0.0.1:7897 格式' };
   }
   try {
     const u = new URL(trimmed);
     const validProto = ['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol);
     if (!validProto || !u.hostname) {
-      return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与主机名' };
+      return { ok: false, errorCode: 'proxy_url_invalid_protocol', error: '代理地址格式错误，需包含有效协议(http/https/socks5)与主机名' };
     }
     if ((u.pathname && u.pathname !== '/') || u.search || u.hash) {
-      return { ok: false, error: '代理地址格式错误，请仅填写协议、主机与端口' };
+      return { ok: false, errorCode: 'proxy_url_host_port_only', error: '代理地址格式错误，请仅填写协议、主机与端口' };
     }
     const afterProto = trimmed.slice(u.protocol.length + 2);
     const authority = afterProto.split(/[/?#]/)[0];
@@ -275,7 +275,7 @@ function parseAndValidateProxyUrl(rawUrl) {
     if (colonIdx !== -1) {
       const explicitPort = hostPort.startsWith('[') ? hostPort.slice(colonIdx + 2) : hostPort.slice(colonIdx + 1);
       if (!/^\d+$/.test(explicitPort)) {
-        return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
+        return { ok: false, errorCode: 'proxy_url_invalid_port', error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
       }
       portNum = Number(explicitPort);
       hasExplicitPort = true;
@@ -283,7 +283,7 @@ function parseAndValidateProxyUrl(rawUrl) {
       portNum = u.protocol === 'https:' ? 443 : (u.protocol.startsWith('socks') ? 1080 : 80);
     }
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-      return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
+      return { ok: false, errorCode: 'proxy_url_invalid_port', error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
     }
     const authPart = u.username
       ? `${u.username}${u.password ? `:${u.password}` : ''}@`
@@ -300,7 +300,7 @@ function parseAndValidateProxyUrl(rawUrl) {
       isSocks: u.protocol === 'socks5:' || u.protocol === 'socks5h:'
     };
   } catch {
-    return { ok: false, error: '代理地址格式错误，请检查协议、主机与端口' };
+    return { ok: false, errorCode: 'proxy_url_invalid_format', error: '代理地址格式错误，请检查协议、主机与端口' };
   }
 }
 

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { parseAndValidateProxyUrl, normalizeProxyUrl } = require('./meter-proxy');
@@ -805,6 +806,318 @@ function Set-ItemProperty {
     assert.equal(finalRecs.legacyLnkId?.arguments, '--legacy-flag');
     assert.equal(finalRecs['HKCU\\Run\\AntigravityWork'], undefined);
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('proxy health check supports SOCKS5 auth, slow/502 upstream, 407, closed port, https mismatch, and never leaks passwords', async () => {
+  const EXPECTED_USER = 'alice/dev';
+  const EXPECTED_PASS = 'Secr@t:Pass#99';
+  const WRONG_PASS = 'WrongP@ss77';
+  const ENC_USER = encodeURIComponent(EXPECTED_USER);
+  const ENC_PASS = encodeURIComponent(EXPECTED_PASS);
+  const ENC_WRONG = encodeURIComponent(WRONG_PASS);
+
+  // 1) Mock SOCKS5 server requiring RFC 1929 username/password auth
+  const socksAuthSrv = net.createServer((sock) => {
+    let stage = 'greeting';
+    let buf = Buffer.alloc(0);
+    sock.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (stage === 'greeting') {
+        if (buf.length < 2) return;
+        const nMethods = buf[1];
+        if (buf.length < 2 + nMethods) return;
+        const methods = buf.subarray(2, 2 + nMethods);
+        buf = buf.subarray(2 + nMethods);
+        if (methods.includes(0x02)) {
+          stage = 'auth';
+          sock.write(Buffer.from([0x05, 0x02]));
+        } else {
+          sock.write(Buffer.from([0x05, 0xff]));
+          sock.end();
+        }
+        return;
+      }
+      if (stage === 'auth') {
+        if (buf.length < 2) return;
+        const uLen = buf[1];
+        if (buf.length < 2 + uLen + 1) return;
+        const pLen = buf[2 + uLen];
+        if (buf.length < 3 + uLen + pLen) return;
+        const u = buf.subarray(2, 2 + uLen).toString('utf8');
+        const p = buf.subarray(3 + uLen, 3 + uLen + pLen).toString('utf8');
+        buf = buf.subarray(3 + uLen + pLen);
+        if (u === EXPECTED_USER && p === EXPECTED_PASS) {
+          stage = 'connect';
+          sock.write(Buffer.from([0x01, 0x00]));
+        } else {
+          sock.write(Buffer.from([0x01, 0x01]));
+          sock.end();
+        }
+        return;
+      }
+      if (stage === 'connect') {
+        if (buf.length < 5) return;
+        stage = 'http';
+        buf = Buffer.alloc(0);
+        sock.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80]));
+        return;
+      }
+      if (stage === 'http') {
+        sock.write('HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n');
+        sock.end();
+      }
+    });
+  });
+  await new Promise((r) => socksAuthSrv.listen(0, '127.0.0.1', r));
+  const socksPort = socksAuthSrv.address().port;
+
+  // 2) Mock slow-upstream HTTP proxy (accepts TCP immediately, delays CONNECT response past probe timeout)
+  const slowTimers = new Set();
+  const slowSockets = new Set();
+  const trackSlowSocket = (sock) => {
+    if (!sock) return;
+    slowSockets.add(sock);
+    sock.once('close', () => slowSockets.delete(sock));
+  };
+  const slowProxySrv = http.createServer((_req, res) => {
+    trackSlowSocket(res.socket);
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      try { res.writeHead(204); res.end(); } catch { }
+    }, 6000);
+    t.unref();
+    slowTimers.add(t);
+  });
+  slowProxySrv.on('connection', trackSlowSocket);
+  slowProxySrv.on('connect', (_req, clientSocket) => {
+    trackSlowSocket(clientSocket);
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      try {
+        clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        clientSocket.end();
+      } catch { }
+    }, 6000);
+    t.unref();
+    slowTimers.add(t);
+  });
+  await new Promise((r) => slowProxySrv.listen(0, '127.0.0.1', r));
+  const slowPort = slowProxySrv.address().port;
+
+  // 3) Mock 502 HTTP proxy (proxy port healthy, upstream unavailable)
+  const badGwSrv = http.createServer((_req, res) => {
+    res.writeHead(502);
+    res.end();
+  });
+  badGwSrv.on('connect', (_req, clientSocket) => {
+    clientSocket.write('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
+    clientSocket.end();
+  });
+  await new Promise((r) => badGwSrv.listen(0, '127.0.0.1', r));
+  const badGwPort = badGwSrv.address().port;
+
+  // 4) Mock 407 HTTP proxy (requires Basic Proxy-Authorization)
+  const expectedAuthHeader = `Basic ${Buffer.from(`${EXPECTED_USER}:${EXPECTED_PASS}`).toString('base64')}`;
+  const auth407Srv = http.createServer((req, res) => {
+    if (req.headers['proxy-authorization'] === expectedAuthHeader) {
+      res.writeHead(204);
+      res.end();
+    } else {
+      res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="proxy"' });
+      res.end();
+    }
+  });
+  auth407Srv.on('connect', (req, clientSocket) => {
+    if (req.headers['proxy-authorization'] === expectedAuthHeader) {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    } else {
+      clientSocket.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="proxy"\r\n\r\n');
+    }
+    clientSocket.end();
+  });
+  await new Promise((r) => auth407Srv.listen(0, '127.0.0.1', r));
+  const auth407Port = auth407Srv.address().port;
+
+  // 5) Guaranteed closed port
+  const closedSrv = net.createServer();
+  await new Promise((r) => closedSrv.listen(0, '127.0.0.1', r));
+  const closedPort = closedSrv.address().port;
+  await new Promise((r) => closedSrv.close(r));
+
+  // 6) Plain HTTP proxy for https:// mistype test
+  const { server: plainHttpSrv, port: plainHttpPort } = await startMockHttpProxyServer();
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-proxy-health-'));
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  process.env.AG_METER_STATE_DIR = tmpDir;
+  process.env.AG_METER_TEST_MODE = '1';
+  let liveSrv = null;
+
+  try {
+    const initialCfg = loadModulesConfig();
+    initialCfg.modules.proxy.enabled = false;
+    initialCfg.modules.proxy.proxyUrl = 'http://127.0.0.1:7897';
+    saveModulesConfig(initialCfg);
+
+    liveSrv = http.createServer(createLiveRequestHandler({
+      secret: 'test-token-225',
+      getAllowedOrigins: () => ['http://127.0.0.1:41000'],
+      nativeSidecarMode: true,
+      onConfigureLauncher: async (spec) => ({ ok: true, spec })
+    }));
+    await new Promise((r) => liveSrv.listen(0, '127.0.0.1', r));
+    const livePort = liveSrv.address().port;
+
+    const assertNoPasswordLeak = (obj) => {
+      const s = JSON.stringify(obj);
+      assert.ok(!s.includes(EXPECTED_PASS), 'response must not leak raw password');
+      assert.ok(!s.includes(ENC_PASS), 'response must not leak encoded password');
+      assert.ok(!s.includes(WRONG_PASS), 'response must not leak wrong password');
+      assert.ok(!s.includes(ENC_WRONG), 'response must not leak encoded wrong password');
+    };
+
+    // Case A: SOCKS5 auth missing credentials -> proxy_auth_required (not port unreachable)
+    const socksNoAuth = await testProxyHealth(`socks5://127.0.0.1:${socksPort}`, { connectOnly: true, timeout: 1500 });
+    assert.equal(socksNoAuth.proxyReachable, true);
+    assert.equal(socksNoAuth.authFailed, true);
+    assert.equal(socksNoAuth.errorCode, 'proxy_auth_required');
+
+    // Case B: SOCKS5 wrong password -> proxy_auth_failed, blocked on enable, no password leak
+    const socksWrongUrl = `socks5://${ENC_USER}:${ENC_WRONG}@127.0.0.1:${socksPort}`;
+    const socksWrongProbe = await testProxyHealth(socksWrongUrl, { connectOnly: true, timeout: 1500 });
+    assert.equal(socksWrongProbe.proxyReachable, true);
+    assert.equal(socksWrongProbe.authFailed, true);
+    assert.equal(socksWrongProbe.errorCode, 'proxy_auth_failed');
+    assertNoPasswordLeak(socksWrongProbe);
+
+    const socksWrongEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: socksWrongUrl }
+    });
+    assert.equal(socksWrongEnable.ok, false);
+    assert.equal(socksWrongEnable.status, 'proxy_auth_failed');
+    assert.equal(socksWrongEnable.errorCode, 'proxy_auth_failed');
+    assertNoPasswordLeak(socksWrongEnable);
+    assert.equal(loadModulesConfig().modules.proxy.enabled, false);
+
+    // Case C: SOCKS5 right password (URL-encoded) -> succeeds both connectOnly and full check, no password leak
+    const socksOkUrl = `socks5://${ENC_USER}:${ENC_PASS}@127.0.0.1:${socksPort}`;
+    const socksOkProbe = await testProxyHealth(socksOkUrl, { timeout: 2000 });
+    assert.equal(socksOkProbe.configValid, true);
+    assert.equal(socksOkProbe.proxyReachable, true);
+    assert.equal(socksOkProbe.internetReachable, true);
+    assert.equal(socksOkProbe.authFailed, false);
+    assertNoPasswordLeak(socksOkProbe);
+
+    const socksOkEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: socksOkUrl }
+    });
+    assert.equal(socksOkEnable.ok, true);
+    assertNoPasswordLeak(socksOkEnable);
+    assert.equal(loadModulesConfig().modules.proxy.enabled, true);
+
+    // Case D: Slow upstream HTTP proxy -> proxyReachable=true, upstreamSlow=true, allowed to enable with warning
+    const slowProbe = await testProxyHealth(`http://127.0.0.1:${slowPort}`, { connectOnly: true, timeout: 400 });
+    assert.equal(slowProbe.proxyReachable, true);
+    assert.equal(slowProbe.upstreamSlow, true);
+    assert.equal(slowProbe.warningCode, 'proxy_upstream_slow');
+
+    const slowEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `http://127.0.0.1:${slowPort}` }
+    });
+    assert.equal(slowEnable.ok, true);
+    assert.equal(slowEnable.warningCode, 'proxy_upstream_slow');
+    assert.match(slowEnable.messageCode, /^proxy_enabled_upstream_slow_/);
+
+    // Case E: 502 HTTP proxy -> proxyReachable=true, upstreamError=true, allowed to enable with warning
+    const badGwProbe = await testProxyHealth(`http://127.0.0.1:${badGwPort}`, { connectOnly: true, timeout: 1500 });
+    assert.equal(badGwProbe.proxyReachable, true);
+    assert.equal(badGwProbe.upstreamError, true);
+    assert.equal(badGwProbe.httpStatus, 502);
+    assert.equal(badGwProbe.warningCode, 'proxy_upstream_unreachable');
+
+    const badGwEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `http://127.0.0.1:${badGwPort}` }
+    });
+    assert.equal(badGwEnable.ok, true);
+    assert.equal(badGwEnable.warningCode, 'proxy_upstream_unreachable');
+    assert.match(badGwEnable.messageCode, /^proxy_enabled_upstream_unreachable_/);
+
+    // Case F: 407 HTTP proxy -> requires auth / auth failed -> rejected; valid creds -> allowed
+    const h407NoCred = await testProxyHealth(`http://127.0.0.1:${auth407Port}`, { connectOnly: true, timeout: 1500 });
+    assert.equal(h407NoCred.proxyReachable, true);
+    assert.equal(h407NoCred.authFailed, true);
+    assert.equal(h407NoCred.httpStatus, 407);
+    assert.equal(h407NoCred.errorCode, 'proxy_auth_required');
+
+    const h407Wrong = await testProxyHealth(`http://${ENC_USER}:${ENC_WRONG}@127.0.0.1:${auth407Port}`, { connectOnly: true, timeout: 1500 });
+    assert.equal(h407Wrong.authFailed, true);
+    assert.equal(h407Wrong.httpStatus, 407);
+    assert.equal(h407Wrong.errorCode, 'proxy_auth_failed');
+    assertNoPasswordLeak(h407Wrong);
+
+    const h407Ok = await testProxyHealth(`http://${ENC_USER}:${ENC_PASS}@127.0.0.1:${auth407Port}`, { timeout: 1500 });
+    assert.equal(h407Ok.proxyReachable, true);
+    assert.equal(h407Ok.internetReachable, true);
+    assert.equal(h407Ok.authFailed, false);
+    assertNoPasswordLeak(h407Ok);
+
+    // Case G: Closed port -> rejected, preserves previous proxyUrl
+    const prevSavedUrl = loadModulesConfig().modules.proxy.proxyUrl;
+    const closedEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `http://127.0.0.1:${closedPort}` }
+    });
+    assert.equal(closedEnable.ok, false);
+    assert.equal(closedEnable.status, 'proxy_unreachable');
+    assert.equal(closedEnable.errorCode, 'proxy_port_unreachable');
+    assert.equal(loadModulesConfig().modules.proxy.proxyUrl, prevSavedUrl);
+
+    // Case H: https:// mistyped for plain HTTP proxy with password -> rejected, suggests http:// without password
+    const httpsBadEnable = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: `https://${ENC_USER}:${ENC_PASS}@127.0.0.1:${plainHttpPort}` }
+    });
+    assert.equal(httpsBadEnable.ok, false);
+    assert.equal(httpsBadEnable.protocolMismatch, 'https_to_http');
+    assert.equal(httpsBadEnable.errorCode, 'proxy_https_to_http');
+    assert.equal(httpsBadEnable.suggestedProxyUrl, `http://127.0.0.1:${plainHttpPort}`);
+    assertNoPasswordLeak(httpsBadEnable);
+  } finally {
+    for (const t of slowTimers) clearTimeout(t);
+    slowTimers.clear();
+    for (const s of slowSockets) {
+      try { s.destroy(); } catch { }
+    }
+    slowSockets.clear();
+    if (liveSrv) {
+      try { liveSrv.closeAllConnections?.(); } catch { }
+      await new Promise((r) => liveSrv.close(r));
+    }
+    for (const srv of [slowProxySrv, badGwSrv, auth407Srv, plainHttpSrv]) {
+      try { srv.closeAllConnections?.(); } catch { }
+    }
+    await Promise.all([
+      new Promise((r) => socksAuthSrv.close(r)),
+      new Promise((r) => slowProxySrv.close(r)),
+      new Promise((r) => badGwSrv.close(r)),
+      new Promise((r) => auth407Srv.close(r)),
+      new Promise((r) => plainHttpSrv.close(r))
+    ]);
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir; else delete process.env.AG_METER_STATE_DIR;
+    if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

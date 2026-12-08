@@ -744,6 +744,22 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
       const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
       let validatedProxyUrl = null;
+      let proxyProbe = null;
+      const redactResponseCfg = (rawCfg) => {
+        if (!rawCfg || typeof rawCfg !== 'object') return rawCfg;
+        const p = rawCfg.modules?.proxy;
+        if (!p || !p.proxyUrl) return rawCfg;
+        return {
+          ...rawCfg,
+          modules: {
+            ...rawCfg.modules,
+            proxy: {
+              ...p,
+              proxyUrl: redactProxyUrl(p.proxyUrl) || p.proxyUrl
+            }
+          }
+        };
+      };
       if (moduleName === 'proxy') {
         if (targetEnable) {
           const candidateUrl = extraOpts?.proxyUrl !== undefined ? extraOpts.proxyUrl : cfg.modules.proxy.proxyUrl;
@@ -751,7 +767,10 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
             return {
               ok: false,
               status: 'invalid_config',
-              data: cfg,
+              errorCode: 'proxy_url_empty',
+              messageCode: 'proxy_url_empty',
+              messageParams: {},
+              data: redactResponseCfg(cfg),
               disk,
               runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
               error: '开启免 TUN 前请填写有效的本地代理地址',
@@ -763,7 +782,10 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
             return {
               ok: false,
               status: 'invalid_config',
-              data: cfg,
+              errorCode: check.errorCode || 'proxy_url_invalid_format',
+              messageCode: check.errorCode || 'proxy_url_invalid_format',
+              messageParams: {},
+              data: redactResponseCfg(cfg),
               disk,
               runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
               error: check.error,
@@ -771,6 +793,7 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
             };
           }
           validatedProxyUrl = check.value;
+          const safeValidatedUrl = redactProxyUrl(validatedProxyUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
           const probeFn = typeof extraOpts?._testProxyHealth === 'function'
             ? extraOpts._testProxyHealth
             : require('./modules-config').testProxyHealth;
@@ -778,18 +801,31 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
           try {
             probe = await probeFn(validatedProxyUrl, { timeout: 3000, connectOnly: true });
           } catch (probeErr) {
-            probe = { configValid: true, proxyReachable: false, error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
+            probe = { configValid: true, proxyReachable: false, errorCode: 'proxy_probe_error', error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
           }
-          if (!probe || !probe.configValid || !probe.proxyReachable) {
+          proxyProbe = probe;
+          if (!probe || !probe.configValid || !probe.proxyReachable || probe.authFailed) {
+            const failCode = probe?.errorCode || (probe?.authFailed ? 'proxy_auth_failed' : 'proxy_port_unreachable');
             return {
               ok: false,
-              status: 'proxy_unreachable',
-              data: cfg,
+              status: probe?.authFailed ? 'proxy_auth_failed' : 'proxy_unreachable',
+              errorCode: failCode,
+              messageCode: failCode,
+              messageParams: {
+                endpoint: probe?.endpoint || `${check.hostname}:${check.port}`,
+                url: safeValidatedUrl,
+                suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+                detectedSystemProxy: probe?.detectedSystemProxy || null,
+                httpStatus: probe?.httpStatus || null
+              },
+              data: redactResponseCfg(cfg),
               disk,
               runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
-              error: probe?.error || `代理地址 (${validatedProxyUrl}) 连接失败，已保留原设置`,
+              error: probe?.error || `代理地址 (${safeValidatedUrl}) 连接失败，已保留原设置`,
               suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+              detectedSystemProxy: probe?.detectedSystemProxy || null,
               protocolMismatch: probe?.protocolMismatch || null,
+              httpStatus: probe?.httpStatus || null,
               probe,
               restartRequired: false
             };
@@ -854,15 +890,43 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         ? Boolean(runtime.proxyNeedsRestart)
         : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
       const isEnabledNow = cfg.modules[moduleName].enabled;
+      let messageCode = null;
+      const safeProxyUrlForMsg = redactProxyUrl(cfg.modules.proxy.proxyUrl) || '';
+      const messageParams = moduleName === 'proxy'
+        ? {
+            url: safeProxyUrlForMsg,
+            endpoint: proxyProbe?.endpoint || null,
+            httpStatus: proxyProbe?.httpStatus || null
+          }
+        : {};
+      if (moduleName === 'proxy') {
+        if (!isEnabledNow) {
+          messageCode = restartRequired ? 'proxy_disabled_restart' : 'proxy_disabled_active';
+        } else if (proxyProbe?.upstreamSlow) {
+          messageCode = restartRequired ? 'proxy_enabled_upstream_slow_restart' : 'proxy_enabled_upstream_slow_active';
+        } else if (proxyProbe?.upstreamError) {
+          messageCode = restartRequired ? 'proxy_enabled_upstream_unreachable_restart' : 'proxy_enabled_upstream_unreachable_active';
+        } else {
+          messageCode = restartRequired ? 'proxy_enabled_restart' : 'proxy_synced_active';
+        }
+      }
       const msg = brandOnlyUpdate
         ? '已保存并热同步品牌标题设置'
         : (!restartRequired
           ? (moduleName === 'proxy' && !isEnabledNow
             ? '已关闭免 TUN 代理并清除插件写入的启动参数与环境变量，已恢复直连'
-            : '已同步回当前运行状态，无需重启')
+            : (moduleName === 'proxy' && proxyProbe?.upstreamSlow
+              ? '代理端口可连接，但上游节点响应较慢，已保存并同步当前状态'
+              : (moduleName === 'proxy' && proxyProbe?.upstreamError
+                ? `代理端口可连接，但外网或上游暂时不通${proxyProbe.httpStatus ? ` (HTTP ${proxyProbe.httpStatus})` : ''}，已保存并同步当前状态`
+                : '已同步回当前运行状态，无需重启')))
           : (isEnabledNow
             ? (moduleName === 'proxy'
-              ? '代理连接测试通过并已保存，请完全退出（含托盘图标）后重新打开客户端生效'
+              ? (proxyProbe?.upstreamSlow
+                ? '代理端口可连接，但上游节点响应较慢，已保存设置，请完全退出（含托盘图标）后重新打开客户端生效'
+                : (proxyProbe?.upstreamError
+                  ? `代理端口可连接，但外网或上游暂时不通${proxyProbe.httpStatus ? ` (HTTP ${proxyProbe.httpStatus})` : ''}，已保存设置，请完全退出（含托盘图标）后重新打开客户端生效`
+                  : '代理连接测试通过并已保存，请完全退出（含托盘图标）后重新打开客户端生效'))
               : '已更新并保存设置，重启客户端后生效')
             : (moduleName === 'chinese' && cfg.modules.chinese.brandTitle !== 'english')
               ? '已保存品牌标题设置，重启客户端后生效'
@@ -872,7 +936,9 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       return {
         ok: true,
         status: 'config_toggled',
-        data: cfg,
+        ...(messageCode ? { messageCode, messageParams } : {}),
+        ...(proxyProbe?.warningCode ? { warningCode: proxyProbe.warningCode } : {}),
+        data: redactResponseCfg(cfg),
         disk,
         runtime,
         restartRequired,
