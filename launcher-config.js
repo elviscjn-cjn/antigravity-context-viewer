@@ -412,8 +412,14 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     '  passArgs.push(a);',
     '}',
     'const rec = (shortcutId && records[shortcutId] && typeof records[shortcutId] === "object") ? records[shortcutId] : null;',
-    'const targetExe = (rec && rec.targetPath) ? rec.targetPath : cfg.execPath;',
-    'const savedArgs = (rec && rec.arguments) ? splitArgString(rec.arguments) : [];',
+    'function parseLegacyOrigValue(raw) {',
+    '  const tokens = splitArgString(raw);',
+    '  if (!tokens.length) return { exe: "", args: [] };',
+    '  return { exe: tokens[0], args: tokens.slice(1) };',
+    '}',
+    'const legacyParsed = (rec && !rec.targetPath && rec.origValue) ? parseLegacyOrigValue(rec.origValue) : null;',
+    'const targetExe = (rec && rec.targetPath) ? rec.targetPath : ((legacyParsed && legacyParsed.exe) ? legacyParsed.exe : cfg.execPath);',
+    'const savedArgs = (rec && typeof rec.arguments === "string" && rec.arguments.trim()) ? splitArgString(rec.arguments) : (legacyParsed ? legacyParsed.args : []);',
     'const combinedBase = [...savedArgs, ...passArgs];',
     "const cdpMode = (cfg.cdpMode === 'preserve' || cfg.cdpMode === 'enable' || cfg.cdpMode === 'disable') ? cfg.cdpMode : (cfg.cdpEnabled ? 'enable' : 'disable');",
     'let args = [...savedArgs];',
@@ -422,10 +428,14 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     "} else if (cdpMode === 'enable') {",
     "  if (!combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a))) args.push('--remote-debugging-port=0');",
     "} else if (cdpMode === 'preserve') {",
-    '  const hasDebugInBase = combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a));',
-    '  if (!hasDebugInBase) {',
-    "    if (rec && rec.hadManagedCdp === true) args.push('--remote-debugging-port=0');",
-    "    else if ((!rec || typeof rec.hadManagedCdp !== 'boolean') && cfg.cdpEnabled) args.push('--remote-debugging-port=0');",
+    '  if (rec && rec.hadManagedCdp === false) {',
+    '    args = args.filter(a => !/^--remote-debugging-port=(?:"0"|\'0\'|0)$/i.test(a));',
+    '  } else {',
+    '    const hasDebugInBase = combinedBase.some(a => /^--remote-debugging-port(?:=|$)/i.test(a));',
+    '    if (!hasDebugInBase) {',
+    "      if (rec && rec.hadManagedCdp === true) args.push('--remote-debugging-port=0');",
+    "      else if ((!rec || typeof rec.hadManagedCdp !== 'boolean') && cfg.cdpEnabled) args.push('--remote-debugging-port=0');",
+    '    }',
     '  }',
     '}',
     'const env = { ...process.env };',
@@ -519,16 +529,65 @@ function patchWindowsRunRegistryMap(entries = {}, { cdpEnabled = true } = {}) {
 }
 
 /**
- * 修补 Linux .desktop 文件中的 Exec= 行（按需切换代理包装器并保留原始命令以便还原）
+ * 从 Linux .desktop Exec= 行拆分可执行文件、用户自定义参数与桌面占位符（如 %U/%F）
+ */
+function splitLinuxDesktopExec(rawExec) {
+  const s = String(rawExec || '').trim();
+  const tokens = [];
+  let cur = '';
+  let quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+      else cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (/\s/.test(ch)) {
+      if (cur) { tokens.push(cur); cur = ''; }
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) tokens.push(cur);
+  const rest = tokens.slice(1);
+  const fieldCodes = [];
+  const userArgs = [];
+  for (const tok of rest) {
+    if (/^%[fFuUdDnNickvm]$/.test(tok)) fieldCodes.push(tok);
+    else userArgs.push(tok);
+  }
+  return {
+    exe: tokens[0] || '',
+    userArgs,
+    fieldCode: fieldCodes.length ? fieldCodes.join(' ') : '%U'
+  };
+}
+
+function hasManagedCdpFlag(rawArgs) {
+  REMOTE_DEBUG_MANAGED_RE.lastIndex = 0;
+  return REMOTE_DEBUG_MANAGED_RE.test(String(rawArgs ?? ''));
+}
+
+/**
+ * 修补 Linux .desktop 文件中的 Exec= 行（按需切换代理包装器并保留原始命令与调试端口状态以便还原）
  */
 function patchLinuxDesktopEntry(content, options = {}) {
-  const { proxySpec = null, wrapperPath = '', originalExec = '', fallbackExec = '/usr/bin/antigravity %U' } = options;
+  const {
+    proxySpec = null,
+    wrapperPath = '',
+    originalExec = '',
+    fallbackExec = '/usr/bin/antigravity %U',
+    hadManagedCdp,
+    legacyCdpEnabled = false
+  } = options;
   const cdpMode = resolveCdpMode(options);
   const cdpEnabled = cdpMode === 'enable';
   const lines = String(content || '').split(/\r?\n/);
   let changed = false;
   let matchedTarget = false;
   let capturedOriginalExec = '';
+  let resolvedHadManagedCdp = typeof hadManagedCdp === 'boolean' ? hadManagedCdp : undefined;
   const out = lines.map((line) => {
     if (!/^\s*Exec\s*=/i.test(line)) return line;
     const eqIdx = line.indexOf('=');
@@ -538,39 +597,73 @@ function patchLinuxDesktopEntry(content, options = {}) {
     if (!isTarget) return line;
     matchedTarget = true;
 
+    const wasWrapped = cmd.includes(LINUX_PROXY_WRAPPER_NAME);
     if (proxySpec && proxySpec.enabled && wrapperPath) {
-      if (!cmd.includes(LINUX_PROXY_WRAPPER_NAME) && !capturedOriginalExec) {
+      if (!wasWrapped && !capturedOriginalExec) {
         capturedOriginalExec = stripManagedProxyArgs(cmd);
       }
-      let nextLine = `${prefix}"${wrapperPath}" %U`;
-      if (cdpMode === 'preserve') {
-        const debugToken = extractRemoteDebugToken(capturedOriginalExec || originalExec || cmd);
-        if (debugToken) {
-          nextLine = `${prefix}"${wrapperPath}" ${debugToken} %U`;
-        }
+      const baseExec = capturedOriginalExec || originalExec || (wasWrapped ? '' : cmd);
+      const wantManagedCdp = cdpMode === 'enable'
+        ? true
+        : (cdpMode === 'disable'
+          ? false
+          : (typeof hadManagedCdp === 'boolean'
+            ? hadManagedCdp
+            : (hasManagedCdpFlag(baseExec || cmd) || Boolean(legacyCdpEnabled))));
+      resolvedHadManagedCdp = wantManagedCdp;
+
+      const parsedBase = splitLinuxDesktopExec(baseExec || cmd);
+      const preservedArgs = parsedBase.userArgs.filter((a) => !/^--remote-debugging-port=(?:"0"|'0'|0)$/i.test(a));
+      const hasCustomPort = preservedArgs.some((a) => /^--remote-debugging-port(?:=|$)/i.test(a));
+      const finalArgs = [...preservedArgs];
+      if (!hasCustomPort && wantManagedCdp) {
+        finalArgs.push(REMOTE_DEBUG_FLAG);
       }
+      const quoteArg = (a) => (/\s/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+      const argsPart = finalArgs.map(quoteArg).join(' ');
+      const nextLine = argsPart
+        ? `${prefix}"${wrapperPath}" ${argsPart} ${parsedBase.fieldCode}`
+        : `${prefix}"${wrapperPath}" ${parsedBase.fieldCode}`;
       if (nextLine !== line) changed = true;
       return nextLine;
     }
 
     let cleaned = cmd;
-    const wasWrapped = cleaned.includes(LINUX_PROXY_WRAPPER_NAME);
     if (cdpMode === 'preserve') {
       if (!wasWrapped) return line;
       cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
-      const nextLine = `${prefix}${cleaned}`;
+      const wantManagedCdp = typeof hadManagedCdp === 'boolean'
+        ? hadManagedCdp
+        : (Boolean(legacyCdpEnabled) || hasManagedCdpFlag(cleaned) || hasManagedCdpFlag(cmd));
+      resolvedHadManagedCdp = wantManagedCdp;
+      let restored = cleaned;
+      if (wantManagedCdp) {
+        if (!REMOTE_DEBUG_ANY_RE.test(cleaned)) {
+          restored = ensureDebugFlagInArgs(cleaned, { enabled: true }).args;
+        }
+      } else {
+        restored = ensureDebugFlagInArgs(cleaned, { enabled: false }).args;
+      }
+      const nextLine = `${prefix}${restored}`;
       if (nextLine !== line) changed = true;
       return nextLine;
     }
     if (wasWrapped) {
       cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
     }
+    resolvedHadManagedCdp = cdpEnabled;
     const patched = ensureDebugFlagInArgs(cleaned, { enabled: cdpEnabled });
     const nextLine = `${prefix}${patched.args}`;
     if (nextLine !== line) changed = true;
     return nextLine;
   });
-  return { changed, matchedTarget, capturedOriginalExec, content: out.join('\n') };
+  return {
+    changed,
+    matchedTarget,
+    capturedOriginalExec,
+    hadManagedCdp: resolvedHadManagedCdp,
+    content: out.join('\n')
+  };
 }
 
 /**
@@ -875,7 +968,8 @@ foreach ($spec in $scanDirs) {
 
       if ($proxyEnable -and $proxyVbs) {
         if ($isDirect) {
-          $hasManagedCdp = ($curArgs -match '(?:^|\\s)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)')
+          $origHasManagedCdp = ($curArgs -match '(?:^|\\s)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)')
+          $desiredManagedCdp = if ($cdpMode -eq 'enable') { $true } elseif ($cdpMode -eq 'disable') { $false } else { [bool]$origHasManagedCdp }
           $origArgsSaved = if ($cdpMode -eq 'preserve') {
             $curArgs.Trim()
           } else {
@@ -887,9 +981,28 @@ foreach ($spec in $scanDirs) {
             arguments = $origArgsSaved
             workingDirectory = [string]$sc.WorkingDirectory
             iconLocation = if ($sc.IconLocation -and $sc.IconLocation -notmatch 'wscript\\.exe') { [string]$sc.IconLocation } else { "$target,0" }
-            hadManagedCdp = [bool]$hasManagedCdp
+            hadManagedCdp = [bool]$desiredManagedCdp
           }
           $recordsDirty = $true
+        } elseif ($records.ContainsKey($scId)) {
+          if ($cdpMode -eq 'enable') {
+            if (-not $records[$scId].ContainsKey('hadManagedCdp') -or $records[$scId]['hadManagedCdp'] -ne $true) {
+              $records[$scId]['hadManagedCdp'] = $true
+              $recordsDirty = $true
+            }
+          } elseif ($cdpMode -eq 'disable') {
+            if (-not $records[$scId].ContainsKey('hadManagedCdp') -or $records[$scId]['hadManagedCdp'] -ne $false) {
+              $records[$scId]['hadManagedCdp'] = $false
+              $recordsDirty = $true
+            }
+            if ($records[$scId].ContainsKey('arguments') -and $records[$scId]['arguments']) {
+              $cleanRecArgs = ([regex]::Replace([string]$records[$scId]['arguments'], '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+              if ($cleanRecArgs -ne [string]$records[$scId]['arguments']) {
+                $records[$scId]['arguments'] = $cleanRecArgs
+                $recordsDirty = $true
+              }
+            }
+          }
         }
         $wscriptExe = Join-Path $env:SystemRoot 'System32\\wscript.exe'
         $savedRec = $records[$scId]
@@ -923,18 +1036,22 @@ foreach ($spec in $scanDirs) {
         if ($restoreExe) {
           $baseOrigArgs = if ($savedRec -and $savedRec.arguments) { [string]$savedRec.arguments } else { '' }
           $restoredArgs = if ($cdpMode -eq 'enable') {
-            if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
+            if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs.Trim() } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
           } elseif ($cdpMode -eq 'disable') {
             ([regex]::Replace($baseOrigArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
           } else {
             if ($savedRec -and $savedRec.ContainsKey('hadManagedCdp')) {
-              if ($savedRec['hadManagedCdp'] -and $baseOrigArgs -notmatch '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
-                ($baseOrigArgs + ' --remote-debugging-port=0').Trim()
+              if ($savedRec['hadManagedCdp']) {
+                if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') {
+                  $baseOrigArgs.Trim()
+                } else {
+                  ($baseOrigArgs + ' --remote-debugging-port=0').Trim()
+                }
               } else {
-                $baseOrigArgs.Trim()
+                ([regex]::Replace($baseOrigArgs, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
               }
             } elseif ($legacyCdpEnable) {
-              if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
+              if ($baseOrigArgs -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)') { $baseOrigArgs.Trim() } else { ($baseOrigArgs + ' --remote-debugging-port=0').Trim() }
             } else {
               $baseOrigArgs.Trim()
             }
@@ -1007,11 +1124,51 @@ if (Test-Path $runKey) {
     $parsedRun = Parse-RunCommand $val
     if (-not $parsedRun -and -not $isRunProxyWrapped) { continue }
     if ($proxyEnable -and $proxyVbs) {
-      if (-not $isRunProxyWrapped -and -not $records.ContainsKey($runRecKey)) {
-        $records[$runRecKey] = @{ origValue = $val }
+      if (-not $isRunProxyWrapped) {
+        $origRunRest = [string]$parsedRun.rest
+        $origRunHasManagedCdp = ($origRunRest -match '(?:^|\\s)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)')
+        $desiredRunManagedCdp = if ($cdpMode -eq 'enable') { $true } elseif ($cdpMode -eq 'disable') { $false } else { [bool]$origRunHasManagedCdp }
+        $savedRunArgs = if ($cdpMode -eq 'preserve') {
+          $origRunRest.Trim()
+        } else {
+          ([regex]::Replace($origRunRest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+        }
+        $records[$runRecKey] = @{
+          origValue = $val
+          targetPath = [string]$parsedRun.exe
+          arguments = $savedRunArgs
+          hadManagedCdp = [bool]$desiredRunManagedCdp
+        }
         $recordsDirty = $true
+      } elseif ($records.ContainsKey($runRecKey)) {
+        if (-not $records[$runRecKey].ContainsKey('targetPath') -and $records[$runRecKey].origValue) {
+          $pLegacy = Parse-RunCommand ([string]$records[$runRecKey].origValue)
+          if ($pLegacy) {
+            $records[$runRecKey]['targetPath'] = [string]$pLegacy.exe
+            $records[$runRecKey]['arguments'] = ([string]$pLegacy.rest).Trim()
+            $recordsDirty = $true
+          }
+        }
+        if ($cdpMode -eq 'enable') {
+          if (-not $records[$runRecKey].ContainsKey('hadManagedCdp') -or $records[$runRecKey]['hadManagedCdp'] -ne $true) {
+            $records[$runRecKey]['hadManagedCdp'] = $true
+            $recordsDirty = $true
+          }
+        } elseif ($cdpMode -eq 'disable') {
+          if (-not $records[$runRecKey].ContainsKey('hadManagedCdp') -or $records[$runRecKey]['hadManagedCdp'] -ne $false) {
+            $records[$runRecKey]['hadManagedCdp'] = $false
+            $recordsDirty = $true
+          }
+          if ($records[$runRecKey].ContainsKey('arguments') -and $records[$runRecKey]['arguments']) {
+            $cleanRunArgs = ([regex]::Replace([string]$records[$runRecKey]['arguments'], '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+            if ($cleanRunArgs -ne [string]$records[$runRecKey]['arguments']) {
+              $records[$runRecKey]['arguments'] = $cleanRunArgs
+              $recordsDirty = $true
+            }
+          }
+        }
       }
-      $nextVal = "wscript.exe \`"$proxyVbs\`""
+      $nextVal = "wscript.exe //B //Nologo \`"$proxyVbs\`" \`"--ag-shortcut-id=$runRecKey\`""
       if ($val.Trim() -ne $nextVal) {
         try {
           Set-ItemProperty -Path $runKey -Name $p.Name -Value $nextVal
@@ -1024,9 +1181,10 @@ if (Test-Path $runKey) {
     }
     if ($isRunProxyWrapped) {
       $restoredVal = ''
-      $hasSavedRunOrig = ($records.ContainsKey($runRecKey) -and $records[$runRecKey].origValue)
+      $savedRunRec = if ($records.ContainsKey($runRecKey)) { $records[$runRecKey] } else { $null }
+      $hasSavedRunOrig = ($null -ne $savedRunRec -and $savedRunRec.origValue)
       if ($hasSavedRunOrig) {
-        $restoredVal = [string]$records[$runRecKey].origValue
+        $restoredVal = [string]$savedRunRec.origValue
         $records.Remove($runRecKey) | Out-Null
         $recordsDirty = $true
       } elseif ($targetExeFallback) {
@@ -1035,18 +1193,26 @@ if (Test-Path $runKey) {
       if ($restoredVal) {
         $parsedRestored = Parse-RunCommand $restoredVal
         if ($parsedRestored) {
-          $rRest = ([regex]::Replace([string]$parsedRestored.rest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          $rRawRest = ([string]$parsedRestored.rest).Trim()
+          $rStripped = ([regex]::Replace($rRawRest, '(?:^|\\s+)--remote-debugging-port=(?:"0"|''0''|0)(?=\\s|$)', ' ')).Trim()
+          $rHasAnyDebug = ($rRawRest -match '(?:^|\\s)--remote-debugging-port(?:=|\\s|$)')
           $nextVal = if ($cdpMode -eq 'enable') {
-            if ($rRest) { "$($parsedRestored.quoted) $rRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+            if ($rHasAnyDebug) { $restoredVal } elseif ($rRawRest) { "$($parsedRestored.quoted) $rRawRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
           } elseif ($cdpMode -eq 'disable') {
-            if ($rRest) { "$($parsedRestored.quoted) $rRest" } else { [string]$parsedRestored.quoted }
+            if ($rStripped) { "$($parsedRestored.quoted) $rStripped" } else { [string]$parsedRestored.quoted }
           } else {
-            if ($hasSavedRunOrig) {
-              $restoredVal
+            if ($savedRunRec -and $savedRunRec.ContainsKey('hadManagedCdp')) {
+              if ($savedRunRec['hadManagedCdp']) {
+                if ($rHasAnyDebug) { $restoredVal } elseif ($rRawRest) { "$($parsedRestored.quoted) $rRawRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+              } else {
+                if ($rStripped -eq $rRawRest -and $hasSavedRunOrig) { $restoredVal } elseif ($rStripped) { "$($parsedRestored.quoted) $rStripped" } else { [string]$parsedRestored.quoted }
+              }
             } elseif ($legacyCdpEnable) {
-              if ($rRest) { "$($parsedRestored.quoted) $rRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+              if ($rHasAnyDebug) { $restoredVal } elseif ($rRawRest) { "$($parsedRestored.quoted) $rRawRest --remote-debugging-port=0" } else { "$($parsedRestored.quoted) --remote-debugging-port=0" }
+            } elseif ($hasSavedRunOrig) {
+              $restoredVal
             } else {
-              if ($rRest) { "$($parsedRestored.quoted) $rRest" } else { [string]$parsedRestored.quoted }
+              if ($rStripped) { "$($parsedRestored.quoted) $rStripped" } else { [string]$parsedRestored.quoted }
             }
           }
           try {
@@ -1377,11 +1543,25 @@ function configureDesktopLaunchEntries(options = {}) {
       }
     }
     if (!cdpEnabled && !proxySpec.enabled) {
+      const existing = inspectExistingMacLauncher(appPath, stateDir);
       const rem = removeNativeMacLauncherApp({
         homeDir,
         macLauncherDir: options.macLauncherDir,
         allowInTest: options.allowInTest === true
       });
+      if (existing.configPath && existing.configObj) {
+        try {
+          fs.writeFileSync(existing.configPath, JSON.stringify({
+            ...existing.configObj,
+            cdpEnabled: false,
+            proxyEnabled: false,
+            proxyUrl: '',
+            chromiumBypass: '',
+            envNoProxy: '',
+            updatedAt: new Date().toISOString()
+          }, null, 2), 'utf8');
+        } catch { }
+      }
       return {
         ok: true,
         platform,
@@ -1444,10 +1624,17 @@ function configureDesktopLaunchEntries(options = {}) {
   } catch { }
   const fallbackLinuxExe = resolveDesktopExecutable({ ...options, platform: 'linux' });
   const fallbackExecLine = `${fallbackLinuxExe ? `"${fallbackLinuxExe}"` : '/usr/bin/antigravity'} %U`;
+  const existingWrapperPath = path.join(launcherDir, LINUX_PROXY_WRAPPER_NAME);
+  let legacyWrapperHasCdp = false;
+  try {
+    if (fs.existsSync(existingWrapperPath)) {
+      legacyWrapperHasCdp = hasManagedCdpFlag(fs.readFileSync(existingWrapperPath, 'utf8'));
+    }
+  } catch { }
   let wrapperPath = '';
   if (proxySpec.enabled) {
     fs.mkdirSync(launcherDir, { recursive: true });
-    wrapperPath = path.join(launcherDir, LINUX_PROXY_WRAPPER_NAME);
+    wrapperPath = existingWrapperPath;
     const exePath = fallbackLinuxExe;
     const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
     const scriptLines = [
@@ -1462,7 +1649,7 @@ function configureDesktopLaunchEntries(options = {}) {
       proxySpec.envNoProxy ? `export no_proxy=${shQuote(proxySpec.envNoProxy)}` : '',
       'export NODE_USE_ENV_PROXY=1',
       'export AG_METER_NO_TUN_LAUNCH=1',
-      `exec ${shQuote(exePath)} ${cdpMode === 'enable' ? '--remote-debugging-port=0 ' : ''}--proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
+      `exec ${shQuote(exePath)} --proxy-server=${shQuote(proxySpec.proxyUrl)}${proxySpec.chromiumBypass ? ` --proxy-bypass-list=${shQuote(proxySpec.chromiumBypass)}` : ''} "$@"`
     ].filter(Boolean).join('\n') + '\n';
     fs.writeFileSync(wrapperPath, scriptLines, { mode: 0o755 });
   }
@@ -1479,19 +1666,38 @@ function configureDesktopLaunchEntries(options = {}) {
         const full = path.join(dir, name);
         const raw = fs.readFileSync(full, 'utf8');
         if (!/antigravity/i.test(raw) && !raw.includes(LINUX_PROXY_WRAPPER_NAME)) continue;
-        const savedOrig = typeof linuxRecords[full] === 'string' ? linuxRecords[full] : '';
+        const existingRec = linuxRecords[full];
+        const savedOrig = typeof existingRec === 'string'
+          ? existingRec
+          : (existingRec && typeof existingRec === 'object' && typeof existingRec.originalExec === 'string' ? existingRec.originalExec : '');
+        const savedHadManagedCdp = (existingRec && typeof existingRec === 'object' && typeof existingRec.hadManagedCdp === 'boolean')
+          ? existingRec.hadManagedCdp
+          : undefined;
         const patched = patchLinuxDesktopEntry(raw, {
           cdpMode,
           cdpEnabled,
           proxySpec,
           wrapperPath,
           originalExec: savedOrig,
-          fallbackExec: fallbackExecLine
+          fallbackExec: fallbackExecLine,
+          hadManagedCdp: savedHadManagedCdp,
+          legacyCdpEnabled: legacyWrapperHasCdp
         });
-        if (proxySpec.enabled && patched.capturedOriginalExec && !savedOrig) {
-          linuxRecords[full] = patched.capturedOriginalExec;
-          linuxRecordsDirty = true;
-        } else if (!proxySpec.enabled && savedOrig && patched.matchedTarget) {
+        if (proxySpec.enabled && patched.matchedTarget) {
+          const nextOrig = savedOrig || patched.capturedOriginalExec;
+          const nextHadManagedCdp = typeof patched.hadManagedCdp === 'boolean' ? patched.hadManagedCdp : savedHadManagedCdp;
+          if (nextOrig) {
+            const nextRec = {
+              originalExec: nextOrig,
+              ...(typeof nextHadManagedCdp === 'boolean' ? { hadManagedCdp: nextHadManagedCdp } : {})
+            };
+            const prevRecStr = JSON.stringify(existingRec);
+            if (prevRecStr !== JSON.stringify(nextRec)) {
+              linuxRecords[full] = nextRec;
+              linuxRecordsDirty = true;
+            }
+          }
+        } else if (!proxySpec.enabled && existingRec !== undefined && patched.matchedTarget) {
           delete linuxRecords[full];
           linuxRecordsDirty = true;
         }

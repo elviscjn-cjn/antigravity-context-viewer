@@ -1206,3 +1206,510 @@ test('all 20 panel languages localize every proxy status code without Chinese le
     }
   }
 });
+
+test('mode switches followed by proxy modify/disable preserve final launch args across Windows shortcuts, Run, Linux, and macOS', () => {
+  const proxyP1 = {
+    enabled: true,
+    proxyUrl: 'http://127.0.0.1:7897',
+    redactedProxyUrl: 'http://127.0.0.1:7897',
+    chromiumBypass: 'localhost;127.0.0.1',
+    envNoProxy: 'localhost,127.0.0.1'
+  };
+  const proxyP2 = {
+    enabled: true,
+    proxyUrl: 'http://127.0.0.1:7898',
+    redactedProxyUrl: 'http://127.0.0.1:7898',
+    chromiumBypass: 'localhost;127.0.0.1',
+    envNoProxy: 'localhost,127.0.0.1'
+  };
+  const proxyOff = { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' };
+
+  function tokenizeCmd(raw) {
+    const out = [];
+    const s = String(raw || '').trim();
+    let cur = '';
+    let quote = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (quote) {
+        if (ch === quote) quote = '';
+        else cur += ch;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (/\s/.test(ch)) {
+        if (cur) { out.push(cur); cur = ''; }
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function hasManagedCdp(args) {
+    return args.includes('--remote-debugging-port=0');
+  }
+  function hasCustomCdp9222(args) {
+    return args.includes('--remote-debugging-port=9222');
+  }
+  function hasProxyArg(args, url) {
+    return args.includes(`--proxy-server=${url}`);
+  }
+
+  // 1) Windows: real .lnk + mocked HKCU\Run + real ag-context-meter-launch.mjs spawn capture
+  if (process.platform === 'win32') {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-win-'));
+    const spawnProbePath = path.join(tmpRoot, 'capture-spawn-loader.mjs');
+    fs.writeFileSync(spawnProbePath, [
+      "import { registerHooks } from 'node:module';",
+      "registerHooks({",
+      "  load(url, context, nextLoad) {",
+      "    if (url === 'node:child_process') {",
+      "      return {",
+      "        format: 'module',",
+      "        shortCircuit: true,",
+      "        source: `export function spawn(cmd, args, opts) { process.stdout.write(JSON.stringify({ cmd, args, proxyEnv: opts?.env?.HTTP_PROXY || '' })); return { unref() {} }; }`",
+      "      };",
+      "    }",
+      "    return nextLoad(url, context);",
+      "  }",
+      "});"
+    ].join('\n'), 'utf8');
+
+    const runRunnerCapture = (runnerPath, passArgs) => {
+      const r = spawnSync(process.execPath, ['--import', require('node:url').pathToFileURL(spawnProbePath).href, runnerPath, ...passArgs], {
+        encoding: 'utf8',
+        windowsHide: true
+      });
+      assert.equal(r.status, 0, `runner capture failed: ${r.stderr || r.stdout}`);
+      return JSON.parse(r.stdout.trim());
+    };
+
+    const createWinHarness = (caseName, initArgs) => {
+      const caseDir = path.join(tmpRoot, caseName);
+      const lnkDir = path.join(caseDir, 'shortcuts');
+      const stateDir = path.join(caseDir, 'state');
+      const regStorePath = path.join(caseDir, 'mock-run-reg.json');
+      const fakeExe = path.join(caseDir, 'Antigravity.exe');
+      fs.mkdirSync(lnkDir, { recursive: true });
+      fs.mkdirSync(stateDir, { recursive: true });
+      fs.writeFileSync(fakeExe, '', 'utf8');
+      const lnkPath = path.join(lnkDir, 'App.lnk');
+      const createPs = [
+        '$ws = New-Object -ComObject WScript.Shell',
+        `$sc = $ws.CreateShortcut('${lnkPath.replace(/'/g, "''")}')`,
+        `$sc.TargetPath = '${fakeExe.replace(/'/g, "''")}'`,
+        `$sc.Arguments = '${String(initArgs || '').replace(/'/g, "''")}'`,
+        '$sc.Save()'
+      ].join('\n');
+      const mk = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', createPs], {
+        encoding: 'utf8',
+        windowsHide: true
+      });
+      assert.equal(mk.status, 0, mk.stderr);
+      const origRunCmd = initArgs ? `"${fakeExe}" ${initArgs}` : `"${fakeExe}"`;
+      fs.writeFileSync(regStorePath, JSON.stringify({ AntigravityLogin: origRunCmd }, null, 2), 'utf8');
+
+      const readLnk = () => {
+        const r = spawnSync('powershell.exe', [
+          '-NoProfile', '-NonInteractive', '-Command',
+          `$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('${lnkPath.replace(/'/g, "''")}'); @{ target=$sc.TargetPath; args=$sc.Arguments } | ConvertTo-Json -Compress`
+        ], { encoding: 'utf8', windowsHide: true });
+        assert.equal(r.status, 0, r.stderr);
+        return JSON.parse(r.stdout.trim());
+      };
+
+      const applyStep = (cdpMode, proxySpec) => {
+        return configureDesktopLaunchEntries({
+          platform: 'win32',
+          stateDir,
+          execPath: fakeExe,
+          cdpMode,
+          proxySpec,
+          allowInTest: true,
+          _runPowerShell: (psScript, psEnv) => {
+            const mockPrelude = `
+$script:__mockRegFile = '${regStorePath.replace(/'/g, "''")}'
+$script:__mockRunKey = 'HKCU:\\Software\\AntigravityContextMeter_Mock_Run'
+function Test-Path {
+  param([string]$Path, [string]$LiteralPath, [string]$PathType)
+  if ($Path -eq $script:__mockRunKey -or $LiteralPath -eq $script:__mockRunKey) { return $true }
+  if ($LiteralPath) {
+    if ($PathType) { return Microsoft.PowerShell.Management\\Test-Path -LiteralPath $LiteralPath -PathType $PathType }
+    return Microsoft.PowerShell.Management\\Test-Path -LiteralPath $LiteralPath
+  }
+  if ($PathType) { return Microsoft.PowerShell.Management\\Test-Path -Path $Path -PathType $PathType }
+  return Microsoft.PowerShell.Management\\Test-Path -Path $Path
+}
+function Get-ItemProperty {
+  param([string]$Path)
+  if ($Path -eq $script:__mockRunKey) {
+    $raw = [System.IO.File]::ReadAllText($script:__mockRegFile, [System.Text.Encoding]::UTF8)
+    return ($raw | ConvertFrom-Json)
+  }
+  return Microsoft.PowerShell.Management\\Get-ItemProperty -Path $Path
+}
+function Set-ItemProperty {
+  param([string]$Path, [string]$Name, [object]$Value)
+  if ($Path -eq $script:__mockRunKey) {
+    $raw = [System.IO.File]::ReadAllText($script:__mockRegFile, [System.Text.Encoding]::UTF8)
+    $obj = $raw | ConvertFrom-Json
+    $map = @{}
+    foreach ($p in $obj.PSObject.Properties) { $map[$p.Name] = [string]$p.Value }
+    $map[$Name] = [string]$Value
+    [System.IO.File]::WriteAllText($script:__mockRegFile, ($map | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    return
+  }
+  Microsoft.PowerShell.Management\\Set-ItemProperty -Path $Path -Name $Name -Value $Value
+}
+`;
+            const scoped = mockPrelude + '\n' + psScript
+              .replace(
+                /\$zhDesktop = \[string\]::new[\s\S]*?Add-ScanDir \(\[Environment\]::GetFolderPath\('CommonPrograms'\)\) \$true \$true/,
+                `Add-ScanDir '${lnkDir.replace(/'/g, "''")}' $false $false`
+              )
+              .replace(
+                /\$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'/,
+                "$runKey = 'HKCU:\\Software\\AntigravityContextMeter_Mock_Run'"
+              );
+            assert.ok(!scoped.includes('CurrentVersion\\Run'), 'isolated PS script must not contain real Run registry path');
+            assert.ok(!scoped.includes("GetFolderPath('DesktopDirectory')"), 'isolated PS script must not scan real Desktop');
+            assert.ok(!scoped.includes("GetFolderPath('Programs')"), 'isolated PS script must not scan real Start Menu');
+            const execRes = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', scoped], {
+              encoding: 'utf8',
+              windowsHide: true,
+              env: psEnv
+            });
+            assert.equal(execRes.status, 0, execRes.stderr || execRes.stdout);
+            return execRes.stdout;
+          }
+        });
+      };
+
+      const resolveFinalLaunch = () => {
+        const runnerPath = path.join(stateDir, 'launchers', 'ag-context-meter-launch.mjs');
+        const lnk = readLnk();
+        let lnkFinalArgs;
+        if (lnk.target.toLowerCase().endsWith('wscript.exe')) {
+          const tokens = tokenizeCmd(lnk.args);
+          const vbsIdx = tokens.findIndex(t => t.toLowerCase().endsWith('ag-context-meter-launch.vbs'));
+          assert.ok(vbsIdx >= 0, `expected vbs in lnk args: ${lnk.args}`);
+          const cap = runRunnerCapture(runnerPath, tokens.slice(vbsIdx + 1));
+          assert.equal(cap.cmd.toLowerCase(), fakeExe.toLowerCase());
+          lnkFinalArgs = cap.args;
+        } else {
+          assert.equal(lnk.target.toLowerCase(), fakeExe.toLowerCase());
+          lnkFinalArgs = tokenizeCmd(lnk.args);
+        }
+
+        const regObj = JSON.parse(fs.readFileSync(regStorePath, 'utf8'));
+        const runVal = regObj.AntigravityLogin;
+        let runFinalArgs;
+        if (runVal.toLowerCase().includes('ag-context-meter-launch.vbs')) {
+          const tokens = tokenizeCmd(runVal);
+          const vbsIdx = tokens.findIndex(t => t.toLowerCase().endsWith('ag-context-meter-launch.vbs'));
+          assert.ok(vbsIdx >= 0, `expected vbs in Run value: ${runVal}`);
+          const cap = runRunnerCapture(runnerPath, tokens.slice(vbsIdx + 1));
+          assert.equal(cap.cmd.toLowerCase(), fakeExe.toLowerCase());
+          runFinalArgs = cap.args;
+        } else {
+          const tokens = tokenizeCmd(runVal);
+          assert.equal(tokens[0].toLowerCase(), fakeExe.toLowerCase());
+          runFinalArgs = tokens.slice(1);
+        }
+        return { lnkFinalArgs, runFinalArgs, lnk, runVal };
+      };
+
+      return { stateDir, lnkPath, fakeExe, applyStep, resolveFinalLaunch };
+    };
+
+    try {
+      // Seq 1: enable + proxyOn -> modify (preserve) -> disable proxy (preserve)
+      const s1 = createWinHarness('seq1', '--user-flag=s1');
+      s1.applyStep('enable', proxyP1);
+      let st = s1.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq1 step1 lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasProxyArg(st.lnkFinalArgs, proxyP1.proxyUrl), true);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq1 step1 run: ${st.runFinalArgs}`);
+      assert.ok(st.runFinalArgs.includes('--user-flag=s1'), `seq1 step1 run keeps user flag: ${st.runFinalArgs}`);
+
+      s1.applyStep('preserve', proxyP2);
+      st = s1.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq1 modify lnk must keep CDP: ${st.lnkFinalArgs}`);
+      assert.equal(hasProxyArg(st.lnkFinalArgs, proxyP2.proxyUrl), true);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq1 modify run must keep CDP: ${st.runFinalArgs}`);
+      assert.equal(hasProxyArg(st.runFinalArgs, proxyP2.proxyUrl), true);
+
+      s1.applyStep('preserve', proxyOff);
+      st = s1.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq1 off lnk must keep CDP: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq1 off run must keep CDP: ${st.runFinalArgs}`);
+      assert.ok(st.runFinalArgs.includes('--user-flag=s1'));
+
+      // Seq 2: enable + proxyOff -> enable proxy (preserve) -> enable (proxyOn) -> modify (preserve) -> off (preserve)
+      const s2 = createWinHarness('seq2', '--user-flag=s2');
+      s2.applyStep('enable', proxyOff);
+      s2.applyStep('preserve', proxyP1);
+      s2.applyStep('enable', proxyP1);
+      s2.applyStep('preserve', proxyP2);
+      st = s2.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq2 modify lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasProxyArg(st.lnkFinalArgs, proxyP2.proxyUrl), true);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq2 modify run: ${st.runFinalArgs}`);
+      s2.applyStep('preserve', proxyOff);
+      st = s2.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq2 off lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq2 off run: ${st.runFinalArgs}`);
+
+      // Seq 3: enable + proxyOn -> disable (proxyOn) -> modify (preserve) -> off (preserve)
+      const s3 = createWinHarness('seq3', '--remote-debugging-port=0 --user-flag=s3');
+      s3.applyStep('enable', proxyP1);
+      s3.applyStep('disable', proxyP1);
+      st = s3.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), false, `seq3 disable lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), false, `seq3 disable run: ${st.runFinalArgs}`);
+      s3.applyStep('preserve', proxyP2);
+      st = s3.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), false, `seq3 modify lnk must stay disabled: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), false, `seq3 modify run must stay disabled: ${st.runFinalArgs}`);
+      s3.applyStep('preserve', proxyOff);
+      st = s3.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), false, `seq3 off lnk must stay disabled: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), false, `seq3 off run must stay disabled: ${st.runFinalArgs}`);
+
+      // Seq 4: disable + proxyOn -> enable (proxyOn) -> modify (preserve) -> off (preserve)
+      const s4 = createWinHarness('seq4', '--remote-debugging-port=0 --user-flag=s4');
+      s4.applyStep('disable', proxyP1);
+      st = s4.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), false, `seq4 step1 lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), false, `seq4 step1 run: ${st.runFinalArgs}`);
+      s4.applyStep('enable', proxyP1);
+      s4.applyStep('preserve', proxyP2);
+      st = s4.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq4 modify lnk must stay enabled: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq4 modify run must stay enabled: ${st.runFinalArgs}`);
+      s4.applyStep('preserve', proxyOff);
+      st = s4.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq4 off lnk must stay enabled: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq4 off run must stay enabled: ${st.runFinalArgs}`);
+
+      // Seq 5: legacy record (no hadManagedCdp field, launch-config.json has cdpMode=enable, cdpEnabled=true)
+      const s5 = createWinHarness('seq5', '--user-flag=legacy');
+      s5.applyStep('enable', proxyP1);
+      const recFile5 = path.join(s5.stateDir, 'launchers', 'shortcut-records.json');
+      const rawRec5 = JSON.parse(fs.readFileSync(recFile5, 'utf8'));
+      for (const k of Object.keys(rawRec5)) {
+        delete rawRec5[k].hadManagedCdp;
+      }
+      fs.writeFileSync(recFile5, JSON.stringify(rawRec5, null, 2), 'utf8');
+      s5.applyStep('preserve', proxyP2);
+      st = s5.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq5 legacy modify lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq5 legacy modify run: ${st.runFinalArgs}`);
+      s5.applyStep('preserve', proxyOff);
+      st = s5.resolveFinalLaunch();
+      assert.equal(hasManagedCdp(st.lnkFinalArgs), true, `seq5 legacy off lnk: ${st.lnkFinalArgs}`);
+      assert.equal(hasManagedCdp(st.runFinalArgs), true, `seq5 legacy off run: ${st.runFinalArgs}`);
+
+      // Seq 6: fixed user port 9222 must never be modified or duplicated across all sequences
+      const assertFixed9222 = (label, args) => {
+        assert.equal(hasCustomCdp9222(args), true, `${label} lost port 9222: ${args}`);
+        assert.equal(hasManagedCdp(args), false, `${label} must not add port 0 alongside 9222: ${args}`);
+        assert.ok(args.includes('--user-flag=fixed'), `${label} lost user flag: ${args}`);
+      };
+      const s6 = createWinHarness('seq6', '--remote-debugging-port=9222 --user-flag=fixed');
+      for (const [stepName, mode, spec] of [
+        ['enable+P1', 'enable', proxyP1],
+        ['modify+P2', 'preserve', proxyP2],
+        ['disable+P2', 'disable', proxyP2],
+        ['modifyAfterDisable+P1', 'preserve', proxyP1],
+        ['enableAgain+P1', 'enable', proxyP1],
+        ['modifyAfterEnable+P2', 'preserve', proxyP2],
+        ['off', 'preserve', proxyOff],
+        ['disableDirect', 'disable', proxyOff],
+        ['enableDirect', 'enable', proxyOff]
+      ]) {
+        s6.applyStep(mode, spec);
+        st = s6.resolveFinalLaunch();
+        assertFixed9222(`win6 lnk ${stepName}`, st.lnkFinalArgs);
+        assertFixed9222(`win6 run ${stepName}`, st.runFinalArgs);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  }
+
+  // 2) Linux: real .desktop + wrapper.sh final exec args across all 6 sequences
+  const tmpLin = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-lin-'));
+  try {
+    const createLinHarness = (caseName, initExecArgs) => {
+      const homeDir = path.join(tmpLin, caseName);
+      const stateDir = path.join(homeDir, 'state');
+      const appDir = path.join(homeDir, '.local', 'share', 'applications');
+      fs.mkdirSync(appDir, { recursive: true });
+      const desktopPath = path.join(appDir, 'antigravity.desktop');
+      const execLine = initExecArgs ? `/opt/Antigravity/antigravity ${initExecArgs} %U` : '/opt/Antigravity/antigravity %U';
+      fs.writeFileSync(desktopPath, `[Desktop Entry]\nName=Antigravity\nExec=${execLine}\n`, 'utf8');
+
+      const applyStep = (cdpMode, proxySpec) => configureDesktopLaunchEntries({
+        platform: 'linux',
+        homeDir,
+        stateDir,
+        execPath: '/opt/Antigravity/antigravity',
+        cdpMode,
+        proxySpec,
+        allowInTest: true
+      });
+
+      const resolveFinalArgs = () => {
+        const content = fs.readFileSync(desktopPath, 'utf8');
+        const execMatch = content.match(/^Exec=(.+)$/m);
+        assert.ok(execMatch, `missing Exec= in ${content}`);
+        const tokens = tokenizeCmd(execMatch[1]).filter(t => t !== '%U' && t !== '%F');
+        const wrapperPath = path.join(stateDir, 'launchers', 'antigravity-context-meter-launch.sh');
+        if (tokens[0] && tokens[0].includes('antigravity-context-meter-launch.sh')) {
+          const wrapperRaw = fs.readFileSync(wrapperPath, 'utf8');
+          const execSh = wrapperRaw.match(/^exec\s+(.+)$/m);
+          assert.ok(execSh, `missing exec in wrapper: ${wrapperRaw}`);
+          const wrapperTokens = tokenizeCmd(execSh[1]).filter(t => t !== '$@');
+          return [...wrapperTokens.slice(1), ...tokens.slice(1)];
+        }
+        return tokens.slice(1);
+      };
+
+      return { stateDir, desktopPath, applyStep, resolveFinalArgs };
+    };
+
+    // Seq 1
+    const l1 = createLinHarness('seq1', '--ozone-platform=wayland');
+    l1.applyStep('enable', proxyP1);
+    assert.equal(hasManagedCdp(l1.resolveFinalArgs()), true, `lin seq1 step1: ${l1.resolveFinalArgs()}`);
+    assert.equal(hasProxyArg(l1.resolveFinalArgs(), proxyP1.proxyUrl), true);
+    l1.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(l1.resolveFinalArgs()), true, `lin seq1 modify: ${l1.resolveFinalArgs()}`);
+    assert.equal(hasProxyArg(l1.resolveFinalArgs(), proxyP2.proxyUrl), true);
+    l1.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(l1.resolveFinalArgs()), true, `lin seq1 off: ${l1.resolveFinalArgs()}`);
+    assert.ok(l1.resolveFinalArgs().includes('--ozone-platform=wayland'));
+
+    // Seq 2
+    const l2 = createLinHarness('seq2', '');
+    l2.applyStep('enable', proxyOff);
+    l2.applyStep('preserve', proxyP1);
+    l2.applyStep('enable', proxyP1);
+    l2.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(l2.resolveFinalArgs()), true, `lin seq2 modify: ${l2.resolveFinalArgs()}`);
+    l2.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(l2.resolveFinalArgs()), true, `lin seq2 off: ${l2.resolveFinalArgs()}`);
+
+    // Seq 3
+    const l3 = createLinHarness('seq3', '--remote-debugging-port=0');
+    l3.applyStep('enable', proxyP1);
+    l3.applyStep('disable', proxyP1);
+    assert.equal(hasManagedCdp(l3.resolveFinalArgs()), false, `lin seq3 disable: ${l3.resolveFinalArgs()}`);
+    l3.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(l3.resolveFinalArgs()), false, `lin seq3 modify: ${l3.resolveFinalArgs()}`);
+    l3.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(l3.resolveFinalArgs()), false, `lin seq3 off: ${l3.resolveFinalArgs()}`);
+
+    // Seq 4
+    const l4 = createLinHarness('seq4', '--remote-debugging-port=0');
+    l4.applyStep('disable', proxyP1);
+    assert.equal(hasManagedCdp(l4.resolveFinalArgs()), false, `lin seq4 step1: ${l4.resolveFinalArgs()}`);
+    l4.applyStep('enable', proxyP1);
+    l4.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(l4.resolveFinalArgs()), true, `lin seq4 modify: ${l4.resolveFinalArgs()}`);
+    l4.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(l4.resolveFinalArgs()), true, `lin seq4 off: ${l4.resolveFinalArgs()}`);
+
+    // Seq 5: legacy string record + old wrapper with --remote-debugging-port=0
+    const l5 = createLinHarness('seq5', '');
+    l5.applyStep('enable', proxyP1);
+    const linRecPath = path.join(l5.stateDir, 'launchers', 'linux-desktop-records.json');
+    const linWrapPath = path.join(l5.stateDir, 'launchers', 'antigravity-context-meter-launch.sh');
+    fs.writeFileSync(linRecPath, JSON.stringify({ [l5.desktopPath]: '/opt/Antigravity/antigravity %U' }, null, 2), 'utf8');
+    fs.writeFileSync(l5.desktopPath, `[Desktop Entry]\nName=Antigravity\nExec="${linWrapPath}" %U\n`, 'utf8');
+    fs.writeFileSync(linWrapPath, `#!/usr/bin/env sh\nexec '/opt/Antigravity/antigravity' --remote-debugging-port=0 --proxy-server='${proxyP1.proxyUrl}' "$@"\n`, 'utf8');
+    l5.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(l5.resolveFinalArgs()), true, `lin seq5 legacy modify: ${l5.resolveFinalArgs()}`);
+    l5.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(l5.resolveFinalArgs()), true, `lin seq5 legacy off: ${l5.resolveFinalArgs()}`);
+
+    // Seq 6: fixed user port 9222
+    const l6 = createLinHarness('seq6', '--remote-debugging-port=9222 --ozone-platform=wayland');
+    for (const [stepName, mode, spec] of [
+      ['enable+P1', 'enable', proxyP1],
+      ['modify+P2', 'preserve', proxyP2],
+      ['disable+P2', 'disable', proxyP2],
+      ['modifyAfterDisable+P1', 'preserve', proxyP1],
+      ['enableAgain+P1', 'enable', proxyP1],
+      ['off', 'preserve', proxyOff]
+    ]) {
+      l6.applyStep(mode, spec);
+      const args = l6.resolveFinalArgs();
+      assert.equal(hasCustomCdp9222(args), true, `lin6 ${stepName} lost 9222: ${args}`);
+      assert.equal(hasManagedCdp(args), false, `lin6 ${stepName} added 0: ${args}`);
+      assert.ok(args.includes('--ozone-platform=wayland'), `lin6 ${stepName} lost wayland: ${args}`);
+    }
+  } finally {
+    fs.rmSync(tmpLin, { recursive: true, force: true });
+  }
+
+  // 3) macOS: native launcher final exec args across sequences 1-4
+  const tmpMac = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cdp-matrix-mac-'));
+  try {
+    const createMacHarness = (caseName) => {
+      const homeDir = path.join(tmpMac, caseName);
+      const stateDir = path.join(homeDir, 'state');
+      const macDir = path.join(homeDir, 'Applications');
+      const applyStep = (cdpMode, proxySpec) => configureDesktopLaunchEntries({
+        platform: 'darwin',
+        homeDir,
+        stateDir,
+        macLauncherDir: macDir,
+        cdpMode,
+        proxySpec,
+        allowInTest: true,
+        sign: false
+      });
+      const resolveFinalArgs = () => {
+        const scriptPath = path.join(macDir, 'Antigravity (Context Viewer).app', 'Contents', 'MacOS', 'launch');
+        if (!fs.existsSync(scriptPath)) return null;
+        const raw = fs.readFileSync(scriptPath, 'utf8');
+        const m = raw.match(/^exec\s+"\$TARGET_BIN"\s*(.*)$/m);
+        assert.ok(m, `missing exec in mac launch: ${raw}`);
+        return tokenizeCmd(m[1]).filter(t => t !== '$@');
+      };
+      return { applyStep, resolveFinalArgs };
+    };
+
+    const m1 = createMacHarness('seq1');
+    m1.applyStep('enable', proxyP1);
+    m1.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(m1.resolveFinalArgs()), true);
+    assert.equal(hasProxyArg(m1.resolveFinalArgs(), proxyP2.proxyUrl), true);
+    m1.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(m1.resolveFinalArgs()), true);
+    assert.equal(hasProxyArg(m1.resolveFinalArgs(), proxyP2.proxyUrl), false);
+
+    const m3 = createMacHarness('seq3');
+    m3.applyStep('enable', proxyP1);
+    m3.applyStep('disable', proxyP1);
+    assert.equal(hasManagedCdp(m3.resolveFinalArgs()), false);
+    m3.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(m3.resolveFinalArgs()), false);
+    m3.applyStep('preserve', proxyOff);
+    assert.equal(m3.resolveFinalArgs(), null);
+
+    const m4 = createMacHarness('seq4');
+    m4.applyStep('disable', proxyP1);
+    assert.equal(hasManagedCdp(m4.resolveFinalArgs()), false);
+    m4.applyStep('enable', proxyP1);
+    m4.applyStep('preserve', proxyP2);
+    assert.equal(hasManagedCdp(m4.resolveFinalArgs()), true);
+    m4.applyStep('preserve', proxyOff);
+    assert.equal(hasManagedCdp(m4.resolveFinalArgs()), true);
+  } finally {
+    fs.rmSync(tmpMac, { recursive: true, force: true });
+  }
+});
