@@ -5,11 +5,11 @@
 Antigravity 界面汉化基于 Antigravity-Chinese-Localization，感谢 aabbWei 与 antigravity-cn-community 贡献者。
 
 - **上游仓库**：<https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization>
-- **采用版本**：Release `v2.34.0`（2026-11-21 发布；以下登记采用组件及 SHA-256 哈希）
+- **采用版本**：基于 Release `v2.34.0`（2026-11-21 发布）增量合并至 Release `v2.39.0`（2026-12-08 发布；以下登记当前采用组件及 SHA-256 哈希）
 - **采用组件与 SHA-256**：
-  - `toolkit/src/dictionary.js`（4,444 条界面词典与 122 条核心词表 `coreWords`，SHA-256：`076829a201ccfd6c59217e6a2ba2fd60ef59350337212d3f1ece8f9ecfa038a0`）
-  - `toolkit/src/dom-translator.js`（DOM 物理隔离规则 `shouldSkipNode`、Issue #68 权限审批动态规则、Orchestrator / `Extra High` 修复、Side Question、分屏与 `v2.34.0` 动态正则，SHA-256：`85baa2f5f879d1e602080cfa29bfe1415cbd76183976a0ff8acd7bced86c9f86`）
-  - `toolkit/LICENSE`（SHA-256：`e4fc6effec01f02f85f758ee2adb89e6a34e660e09d83a30f76371e76b788c39`）
+  - `src/dictionary.js`（增量合并上游 `v2.39.0` 新增词条并保留既有定制与 `v2.34.0`~`v2.38.0` 词条，上游文件 SHA-256：`40cb5e9fd8741b283312515d36a05e38e3798f35f49b5a07f0f248fe615cac4c`）
+  - `src/dom-translator.js`（参考 DOM 物理隔离规则、Issue #68 权限审批动态规则、Orchestrator / `Extra High` 修复、Side Question、分屏、`v2.34.0`~`v2.39.0` 5 小时滚动限额与防误译保护，上游文件 SHA-256：`16bd6ebd9abc5048b161bfa923258aeb8609b628b536d769af2f5aad1dbc3811`）
+  - `LICENSE`（上游文件 SHA-256：`2f667ef94b55589c70d814289ce24327200f3d56cbb31ef35b4dac64ba0addb1`）
 
 ### 完整 MIT 许可证原文
 

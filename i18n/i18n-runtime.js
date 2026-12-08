@@ -1,6 +1,6 @@
 /**
- * Antigravity Chinese Localization Engine (Runtime v3.4.0)
- * 整合 Antigravity-Chinese-Localization (MIT, v2.34.0) 词典与动态规则 + ContextMeter 原生安全增强
+ * Antigravity Chinese Localization Engine (Runtime v3.5.0)
+ * 整合 Antigravity-Chinese-Localization (MIT, v2.34.0 基线增量合并至 v2.39.0) 词典与动态规则 + ContextMeter 原生安全增强
  * 上游仓库: https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization
  *
  * Copyright (c) 2026 aabbWei
@@ -9,8 +9,8 @@
  *
  * 核心保障:
  * 1. 全祖先链物理隔离: 助手正文、Markdown、代码块、用户输入、思考链正文、终端及工具输出保持原文
- * 2. 支持 Antigravity 2.34.0 设置、权限审批、分屏、Side Question、Orchestrator 与思考深度规则
- * 3. 兼容 Node.js vm 沙盒测试与 Electron preload 同步/离线配置门禁，保留品牌三态控制与低频保底扫描
+ * 2. 支持 Antigravity 2.34.0-2.39.0 设置搜索、权限审批、5 小时滚动限额、分屏、Side Question、Orchestrator 与思考深度规则
+ * 3. 兼容 Node.js vm 沙盒测试与 Electron preload 同步/离线配置门禁，保护 fastpick 高亮切片与用户内容不被误译
  */
 (function (root) {
   'use strict';
@@ -528,6 +528,71 @@
         });
       }
       if (/^Show\s+(\d+)\s+more\s+subagents?$/i.test(trimmed)) return trimmed.replace(/^Show\s+(\d+)\s+more\s+subagents?$/i, '显示其余 $1 个子智能体');
+      // v2.39.0 5 小时滚动限流 / 基础配额刷新 / AI 点数不足 / 超额启用多段组合
+      if (/^(?:You need (?:at least \d+(?:,\d+)*|more) AI Credits to send messages\.|Your plan['’]s baseline quota will refresh on |Your 5-hour usage limit has been reached\.|To continue using this model now,\s*enable AI Credit overages\.?)/i.test(trimmed)) {
+        var qRest = trimmed;
+        var qNeedPart = '';
+        var qRefreshPart = '';
+        var qOveragePart = '';
+
+        var qNeedMatch = qRest.match(/^You need (?:at least\s+(\d+(?:,\d+)*)|more)\s+AI Credits to send messages\.\s*To continue using\s+(.+?)\s+now,\s*purchase more AI Credits\.?(?:\s+|$)/i);
+        if (qNeedMatch) {
+          var qCredits = qNeedMatch[1];
+          var qModelText = qNeedMatch[2].trim();
+          var qContinue = /^this model$/i.test(qModelText)
+            ? '若要立即继续使用此模型，请购买更多 AI 点数。'
+            : ('若要立即继续使用 ' + qModelText + '，请购买更多 AI 点数。');
+          var qNeedPrefix = qCredits ? ('发送消息至少需要 ' + qCredits + ' 个 AI 点数。') : '发送消息需要更多 AI 点数。';
+          qNeedPart = qNeedPrefix + qContinue;
+          qRest = qRest.slice(qNeedMatch[0].length).trim();
+        }
+
+        var qOverageMatch = qRest.match(/(?:^|\s+)To continue using this model now,\s*enable AI Credit overages\.?$/i);
+        if (qOverageMatch) {
+          qOveragePart = '若要立即继续使用此模型，请开启 AI 点数超限使用。';
+          qRest = qRest.slice(0, qRest.length - qOverageMatch[0].length).trim();
+        }
+
+        if (qRest) {
+          var qRefreshMatch = qRest.match(/^Your plan['’]s baseline quota will refresh on\s+(.+?)\.?$/i);
+          var qFiveHourMatch = qRest.match(/^Your 5-hour usage limit has been reached\.(?:\s+It will refresh on\s+(.+?)\.?)?$/i);
+          if (qRefreshMatch) {
+            qRefreshPart = '您当前方案的基础配额将于 ' + qRefreshMatch[1].trim() + ' 刷新。';
+            qRest = '';
+          } else if (qFiveHourMatch) {
+            qRefreshPart = qFiveHourMatch[1]
+              ? ('您的 5 小时用量上限已达，将于 ' + qFiveHourMatch[1].trim() + ' 刷新。')
+              : '您的 5 小时用量上限已达。';
+            qRest = '';
+          }
+        }
+
+        var qCombined = qNeedPart + qRefreshPart + qOveragePart;
+        if (qCombined && !qRest) return qCombined;
+      }
+
+      // v2.39.0 设置搜索空态与侧栏/结果计数动态文案
+      if (/^No settings match [“"]([^\r\n”"]{1,160})[”"]\.?$/i.test(trimmed)) {
+        return trimmed.replace(/^No settings match [“"]([^\r\n”"]{1,160})[”"]\.?$/i, function (_m, q) {
+          return '未找到与“' + q + '”匹配的设置。';
+        });
+      }
+      if (/^(\d+) results?$/i.test(trimmed)) {
+        return trimmed.replace(/^(\d+) results?$/i, '$1 条结果');
+      }
+      if (/^Show in Sidebar \((\d+)\/(\d+)\)$/.test(trimmed)) {
+        return trimmed.replace(/^Show in Sidebar \((\d+)\/(\d+)\)$/, '在侧边栏中显示 ($1/$2)');
+      }
+      if (/^(\d+) needing your input$/.test(trimmed)) {
+        return trimmed.replace(/^(\d+) needing your input$/, '$1 项等待您的输入');
+      }
+      if (/^Locked while grouped by (.+)$/i.test(trimmed)) {
+        return trimmed.replace(/^Locked while grouped by (.+)$/i, function (_m, g) {
+          var gCn = lookupLower(g.trim()) || g.trim();
+          return '按' + gCn + '分组时已锁定';
+        });
+      }
+
       if (/^Use\s+([A-Za-z0-9_-]+)$/i.test(trimmed)) {
         var voiceCand = trimmed.replace(/^Use\s+/i, '');
         if (VOICE_NAMES[voiceCand.toLowerCase()]) return '使用 ' + voiceCand;
@@ -1159,12 +1224,35 @@
       return true;
     }
     if (cur.getAttribute) {
-      // 用户自定义的项目 / 工作区名称及文件路径容器属于用户数据，不按词典翻译
+      // 用户自定义的项目 / 工作区名称、文件路径与 2.39.0 受保护用户内容（搜索高亮、分组、分支、终端工作目录）不按词典翻译
       var tidP = cur.getAttribute('data-testid');
       if (tidP === 'project-header' ||
+          tidP === 'fuzzy-match-highlight' ||
+          tidP === 'comment-card-text' ||
+          tidP === 'pill-comment-anchor-text' ||
+          tidP === 'conversation-group-header' ||
+          tidP === 'branch-option' ||
+          tidP === 'branch-pill-label' ||
+          tidP === 'branch-repo-label' ||
+          tidP === 'jj-previous-worktree-option' ||
+          tidP === 'diff-view-mode-detail' ||
+          tidP === 'agent-remote-session-search-result' ||
+          tidP === 'bottom-terminal-panel-active-shell' ||
+          (tidP && (tidP.indexOf('terminal-cwd-') === 0 || tidP.indexOf('bottom-terminal-panel-row-') === 0 || tidP.indexOf('aux-terminal-row-') === 0)) ||
           (tidP === 'breadcrumb-segment' && /^Project:/i.test(String(cur.getAttribute('aria-label') || ''))) ||
           (tidP && /(?:file-path|folder-path|path-segment|workspace-path|project-path|file-tree|dir-name|file-name)/i.test(tidP))) {
         return true;
+      }
+      // 2.39.0 fastpick 统一搜索中的会话结果项和文件/文件夹结果项属于用户数据，不翻译其标题、项目名和预览摘要
+      if (tidP && tidP.indexOf('fastpick-item-') === 0) {
+        var fpItemId = cur.getAttribute('data-item-id') || '';
+        if (
+          (cur.querySelector && cur.querySelector('[data-testid="palette-conversation-icon"]')) ||
+          /^(?:file|vscode-remote|antigravity):\/\//i.test(fpItemId) ||
+          /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(fpItemId)
+        ) {
+          return true;
+        }
       }
       if (cur.hasAttribute && (cur.hasAttribute('data-uri') || cur.hasAttribute('data-file-path') || cur.hasAttribute('data-local-path'))) {
         return true;
@@ -1560,11 +1648,25 @@
         if (prevTxt && /[\/\\]$/.test(prevTxt) && !/\s[\/\\]$/.test(prevTxt)) {
           return true;
         }
+        // 相邻前缀以连字符/下划线紧贴（如 --ag- + settings + -angle、context- + settings + -ui.js）
+        if (prevTxt && /[-_]$/.test(prevTxt) && !/\s[-_]$/.test(prevTxt)) {
+          return true;
+        }
+        // 纯文本兄弟直接以字母数字无空格粘连（如 get + <span>Settings</span>）
+        if (prev.nodeType === 3 && prevTxt && /[A-Za-z0-9.]$/.test(prevTxt) && !/\s$/.test(prevTxt)) {
+          return true;
+        }
       }
       var next = targetNode.nextSibling;
       if (isInlineSibling(next)) {
         var nextTxt = String(next.textContent || next.nodeValue || '');
         if (nextTxt && /^[\/\\]/.test(nextTxt) && !/^[\/\\]\s/.test(nextTxt)) {
+          return true;
+        }
+        if (nextTxt && /^[-_]/.test(nextTxt) && !/^[-_]\s/.test(nextTxt)) {
+          return true;
+        }
+        if (next.nodeType === 3 && nextTxt && /^[A-Za-z0-9]/.test(nextTxt) && !/^\s/.test(nextTxt)) {
           return true;
         }
       }
