@@ -38,9 +38,614 @@ const {
 
 const MAX_GUARD_LOG_BYTES = 512 * 1024;
 const WINDOWS_SILENT_LAUNCHER_NAME = 'host-guard-launcher.vbs';
+const WINDOWS_TOAST_AUMID = 'AntigravityContextViewer';
+const WINDOWS_TOAST_DISPLAY_NAME = 'Antigravity Context Viewer';
+const WINDOWS_TOAST_REG_KEY = `HKCU\\Software\\Classes\\AppUserModelId\\${WINDOWS_TOAST_AUMID}`;
 const OFFICIAL_PLUGIN_NAME = 'context-viewer';
 const LEGACY_OFFICIAL_PLUGIN_NAME = 'context-meter';
 let _officialPluginStateCache = { path: null, sig: null, value: null };
+
+const SUPPORTED_NOTIFICATION_LANGS = Object.freeze([
+  'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+]);
+
+const GUARD_NOTIFICATION_LOCALES = Object.freeze({
+  'zh-CN': {
+    restart_required: {
+      title: '插件已准备好自动恢复',
+      body: '检测到 Antigravity {version} 已更新. 退出并重新打开客户端即可自动生效, 无需重新下载或手动安装.'
+    },
+    ready_restart_required: {
+      title: '插件已自动恢复就绪',
+      body: 'Antigravity {version} 更新后的插件已恢复完成, 重启客户端后生效, 无需重新下载或手动安装.'
+    },
+    recovered: {
+      title: 'Antigravity 插件已自动恢复',
+      body: '已为 Antigravity {version} 自动恢复 Context Viewer, 重新打开或重启客户端即可生效.'
+    },
+    incompatible: {
+      title: 'Antigravity 新版本暂未适配',
+      body: '检测到 Antigravity {version} 与当前插件不兼容, 已保留原版客户端正常使用, 请等待插件更新.'
+    },
+    locked_retry: {
+      title: '等待客户端关闭以完成插件恢复',
+      body: 'Antigravity {version} 文件正在被占用, 原文件未受损. 请关闭客户端稍等几秒待恢复完成后再打开.'
+    }
+  },
+  'zh-TW': {
+    restart_required: {
+      title: '外掛已準備好自動恢復',
+      body: '偵測到 Antigravity {version} 已更新。結束並重新開啟用戶端即可自動生效，無需重新下載或手動安裝。'
+    },
+    ready_restart_required: {
+      title: '外掛已自動恢復就緒',
+      body: 'Antigravity {version} 更新後的外掛已恢復完成，重新啟動用戶端即可生效，無需重新下載或手動安裝。'
+    },
+    recovered: {
+      title: 'Antigravity 外掛已自動恢復',
+      body: '已為 Antigravity {version} 自動恢復 Context Viewer，重新開啟或重啟用戶端即可生效。'
+    },
+    incompatible: {
+      title: 'Antigravity 新版本尚未相容',
+      body: '偵測到 Antigravity {version} 與目前外掛不相容，已保留原版用戶端正常使用，請等待外掛更新。'
+    },
+    locked_retry: {
+      title: '等待用戶端關閉以完成外掛恢復',
+      body: 'Antigravity {version} 檔案正被佔用，原檔案未受損。請關閉用戶端稍候數秒待恢復完成後再開啟。'
+    }
+  },
+  en: {
+    restart_required: {
+      title: 'Plugin ready for automatic recovery',
+      body: 'Antigravity {version} was updated. Quit and reopen Antigravity to restore Context Viewer automatically.'
+    },
+    ready_restart_required: {
+      title: 'Plugin automatically recovered',
+      body: 'Context Viewer has been restored for Antigravity {version}. Restart Antigravity to load it.'
+    },
+    recovered: {
+      title: 'Context Viewer restored automatically',
+      body: 'Context Viewer was restored for Antigravity {version}. Reopen or restart Antigravity to apply.'
+    },
+    incompatible: {
+      title: 'New Antigravity version not yet supported',
+      body: 'Antigravity {version} is not compatible with this plugin yet. The original client was left untouched; please wait for a plugin update.'
+    },
+    locked_retry: {
+      title: 'Waiting for Antigravity to close',
+      body: 'Antigravity {version} files are busy and untouched. Close Antigravity and wait a few seconds for recovery to finish before reopening.'
+    }
+  },
+  ja: {
+    restart_required: {
+      title: 'プラグイン自動復元の準備完了',
+      body: 'Antigravity {version} の更新を検出しました。クライアントを終了して再起動すると自動的に有効になります。'
+    },
+    ready_restart_required: {
+      title: 'プラグインの自動復元が完了しました',
+      body: 'Antigravity {version} 向けに Context Viewer を復元しました。クライアントを再起動すると反映されます。'
+    },
+    recovered: {
+      title: 'Context Viewer を自動復元しました',
+      body: 'Antigravity {version} 向けに Context Viewer を復元しました。クライアントを再起動してご利用ください。'
+    },
+    incompatible: {
+      title: '新しい Antigravity バージョンは未対応です',
+      body: 'Antigravity {version} は現在のプラグインと互換性がありません。元のクライアントはそのまま保持されています。プラグインの更新をお待ちください。'
+    },
+    locked_retry: {
+      title: '復元の完了を待機しています',
+      body: 'Antigravity {version} のファイルが使用中です。元のファイルは破損していません。クライアントを閉じて数秒待ってから再度開いてください。'
+    }
+  },
+  ko: {
+    restart_required: {
+      title: '플러그인 자동 복구 준비 완료',
+      body: 'Antigravity {version} 업데이트가 감지되었습니다. 클라이언트를 종료한 후 다시 열면 자동으로 적용됩니다.'
+    },
+    ready_restart_required: {
+      title: '플러그인 자동 복구 완료',
+      body: 'Antigravity {version}용 Context Viewer 복구가 완료되었습니다. 클라이언트를 다시 시작하면 적용됩니다.'
+    },
+    recovered: {
+      title: 'Context Viewer 자동 복구 완료',
+      body: 'Antigravity {version}용 Context Viewer가 복구되었습니다. 클라이언트를 다시 열거나 재시작하면 적용됩니다.'
+    },
+    incompatible: {
+      title: '새 Antigravity 버전 미지원',
+      body: 'Antigravity {version}은(는) 현재 플러그인과 호환되지 않습니다. 원본 클라이언트는 유지되었으니 플러그인 업데이트를 기다려 주세요.'
+    },
+    locked_retry: {
+      title: '클라이언트 종료 대기 중',
+      body: 'Antigravity {version} 파일이 사용 중이며 원본은 손상되지 않았습니다. 클라이언트를 닫고 몇 초 후 다시 열어 주세요.'
+    }
+  },
+  es: {
+    restart_required: {
+      title: 'Complemento listo para recuperarse',
+      body: 'Antigravity {version} se ha actualizado. Cierra y vuelve a abrir Antigravity para restaurar Context Viewer automáticamente.'
+    },
+    ready_restart_required: {
+      title: 'Complemento restaurado automáticamente',
+      body: 'Context Viewer se restauró para Antigravity {version}. Reinicia Antigravity para aplicarlo.'
+    },
+    recovered: {
+      title: 'Context Viewer restaurado',
+      body: 'Context Viewer se restauró para Antigravity {version}. Vuelve a abrir o reinicia Antigravity para aplicarlo.'
+    },
+    incompatible: {
+      title: 'Nueva versión de Antigravity aún no compatible',
+      body: 'Antigravity {version} aún no es compatible con este complemento. El cliente original no se modificó; espera una actualización del complemento.'
+    },
+    locked_retry: {
+      title: 'Esperando a que se cierre Antigravity',
+      body: 'Los archivos de Antigravity {version} están en uso y permanecen intactos. Cierra Antigravity y espera unos segundos antes de volver a abrirlo.'
+    }
+  },
+  fr: {
+    restart_required: {
+      title: 'Extension prête pour la récupération',
+      body: 'Antigravity {version} a été mis à jour. Quittez puis rouvrez Antigravity pour restaurer Context Viewer automatiquement.'
+    },
+    ready_restart_required: {
+      title: 'Extension restaurée automatiquement',
+      body: 'Context Viewer a été restauré pour Antigravity {version}. Redémarrez Antigravity pour l’activer.'
+    },
+    recovered: {
+      title: 'Context Viewer restauré',
+      body: 'Context Viewer a été restauré pour Antigravity {version}. Rouvrez ou redémarrez Antigravity pour appliquer.'
+    },
+    incompatible: {
+      title: 'Nouvelle version d’Antigravity non prise en charge',
+      body: 'Antigravity {version} n’est pas encore compatible avec cette extension. Le client d’origine a été conservé ; veuillez attendre une mise à jour.'
+    },
+    locked_retry: {
+      title: 'En attente de la fermeture d’Antigravity',
+      body: 'Les fichiers d’Antigravity {version} sont occupés et intacts. Fermez Antigravity et attendez quelques secondes avant de le rouvrir.'
+    }
+  },
+  de: {
+    restart_required: {
+      title: 'Plugin bereit zur automatischen Wiederherstellung',
+      body: 'Antigravity {version} wurde aktualisiert. Beende und öffne Antigravity erneut, um Context Viewer automatisch wiederherzustellen.'
+    },
+    ready_restart_required: {
+      title: 'Plugin automatisch wiederhergestellt',
+      body: 'Context Viewer wurde für Antigravity {version} wiederhergestellt. Starte Antigravity neu, um es zu laden.'
+    },
+    recovered: {
+      title: 'Context Viewer wiederhergestellt',
+      body: 'Context Viewer wurde für Antigravity {version} wiederhergestellt. Öffne oder starte Antigravity neu.'
+    },
+    incompatible: {
+      title: 'Neue Antigravity-Version noch nicht unterstützt',
+      body: 'Antigravity {version} ist noch nicht mit diesem Plugin kompatibel. Der Original-Client blieb unverändert; bitte warte auf ein Plugin-Update.'
+    },
+    locked_retry: {
+      title: 'Warte auf das Schließen von Antigravity',
+      body: 'Dateien von Antigravity {version} sind belegt und unbeschädigt. Schließe Antigravity und warte einige Sekunden vor dem erneuten Öffnen.'
+    }
+  },
+  'pt-BR': {
+    restart_required: {
+      title: 'Plugin pronto para recuperação automática',
+      body: 'O Antigravity {version} foi atualizado. Feche e abra novamente o Antigravity para restaurar o Context Viewer automaticamente.'
+    },
+    ready_restart_required: {
+      title: 'Plugin restaurado automaticamente',
+      body: 'O Context Viewer foi restaurado para o Antigravity {version}. Reinicie o Antigravity para carregar.'
+    },
+    recovered: {
+      title: 'Context Viewer restaurado',
+      body: 'O Context Viewer foi restaurado para o Antigravity {version}. Reabra ou reinicie o Antigravity para aplicar.'
+    },
+    incompatible: {
+      title: 'Nova versão do Antigravity ainda não suportada',
+      body: 'O Antigravity {version} ainda não é compatível com este plugin. O cliente original foi mantido intacto; aguarde uma atualização do plugin.'
+    },
+    locked_retry: {
+      title: 'Aguardando o fechamento do Antigravity',
+      body: 'Os arquivos do Antigravity {version} estão em uso e intactos. Feche o Antigravity e aguarde alguns segundos antes de abrir novamente.'
+    }
+  },
+  it: {
+    restart_required: {
+      title: 'Plugin pronto per il ripristino automatico',
+      body: 'Antigravity {version} è stato aggiornato. Chiudi e riapri Antigravity per ripristinare Context Viewer automaticamente.'
+    },
+    ready_restart_required: {
+      title: 'Plugin ripristinato automaticamente',
+      body: 'Context Viewer è stato ripristinato per Antigravity {version}. Riavvia Antigravity per attivarlo.'
+    },
+    recovered: {
+      title: 'Context Viewer ripristinato',
+      body: 'Context Viewer è stato ripristinato per Antigravity {version}. Riapri o riavvia Antigravity per applicarlo.'
+    },
+    incompatible: {
+      title: 'Nuova versione di Antigravity non ancora supportata',
+      body: 'Antigravity {version} non è ancora compatibile con questo plugin. Il client originale non è stato modificato; attendi un aggiornamento.'
+    },
+    locked_retry: {
+      title: 'In attesa della chiusura di Antigravity',
+      body: 'I file di Antigravity {version} sono in uso e intatti. Chiudi Antigravity e attendi qualche secondo prima di riaprirlo.'
+    }
+  },
+  ru: {
+    restart_required: {
+      title: 'Плагин готов к автовосстановлению',
+      body: 'Antigravity {version} обновлён. Закройте и снова откройте Antigravity, чтобы Context Viewer восстановился автоматически.'
+    },
+    ready_restart_required: {
+      title: 'Плагин автоматически восстановлен',
+      body: 'Context Viewer восстановлен для Antigravity {version}. Перезапустите Antigravity для применения.'
+    },
+    recovered: {
+      title: 'Context Viewer восстановлен',
+      body: 'Context Viewer восстановлен для Antigravity {version}. Откройте или перезапустите Antigravity.'
+    },
+    incompatible: {
+      title: 'Новая версия Antigravity пока не поддерживается',
+      body: 'Antigravity {version} пока несовместим с этим плагином. Оригинальный клиент сохранён без изменений; дождитесь обновления плагина.'
+    },
+    locked_retry: {
+      title: 'Ожидание закрытия Antigravity',
+      body: 'Файлы Antigravity {version} заняты, исходные файлы не повреждены. Закройте Antigravity и подождите несколько секунд перед повторным запуском.'
+    }
+  },
+  uk: {
+    restart_required: {
+      title: 'Плагін готовий до автовідновлення',
+      body: 'Antigravity {version} оновлено. Закрийте та знову відкрийте Antigravity, щоб Context Viewer відновився автоматично.'
+    },
+    ready_restart_required: {
+      title: 'Плагін автоматично відновлено',
+      body: 'Context Viewer відновлено для Antigravity {version}. Перезапустіть Antigravity, щоб застосувати.'
+    },
+    recovered: {
+      title: 'Context Viewer відновлено',
+      body: 'Context Viewer відновлено для Antigravity {version}. Відкрийте або перезапустіть Antigravity.'
+    },
+    incompatible: {
+      title: 'Нова версія Antigravity ще не підтримується',
+      body: 'Antigravity {version} ще несумісний із цим плагіном. Оригінальний клієнт збережено без змін; зачекайте на оновлення плагіна.'
+    },
+    locked_retry: {
+      title: 'Очікування закриття Antigravity',
+      body: 'Файли Antigravity {version} зайняті, оригінал не пошкоджено. Закрийте Antigravity і зачекайте кілька секунд перед повторним відкриттям.'
+    }
+  },
+  ar: {
+    restart_required: {
+      title: 'الإضافة جاهزة للاستعادة التلقائية',
+      body: 'تم تحديث Antigravity {version}. أغلق Antigravity وأعد فتحه لاستعادة Context Viewer تلقائياً.'
+    },
+    ready_restart_required: {
+      title: 'تمت استعادة الإضافة تلقائياً',
+      body: 'تمت استعادة Context Viewer لإصدار Antigravity {version}. أعد تشغيل Antigravity لتفعيلها.'
+    },
+    recovered: {
+      title: 'تمت استعادة Context Viewer',
+      body: 'تمت استعادة Context Viewer لإصدار Antigravity {version}. أعد فتح أو تشغيل Antigravity للتفعيل.'
+    },
+    incompatible: {
+      title: 'إصدار Antigravity الجديد غير مدعوم بعد',
+      body: 'إصدار Antigravity {version} غير متوافق مع الإضافة حالياً. تم الإبقاء على التطبيق الأصلي سليماً؛ يرجى انتظار تحديث الإضافة.'
+    },
+    locked_retry: {
+      title: 'بانتظار إغلاق Antigravity',
+      body: 'ملفات Antigravity {version} قيد الاستخدام ولم تتضرر. أغلق Antigravity وانتظر بضع ثوانٍ قبل إعادة فتحه.'
+    }
+  },
+  hi: {
+    restart_required: {
+      title: 'प्लगइन स्वचालित पुनर्स्थापना के लिए तैयार',
+      body: 'Antigravity {version} अपडेट हो गया है। Context Viewer को स्वचालित रूप से बहाल करने के लिए Antigravity को बंद करके फिर से खोलें।'
+    },
+    ready_restart_required: {
+      title: 'प्लगइन स्वचालित रूप से बहाल हो गया',
+      body: 'Antigravity {version} के लिए Context Viewer बहाल कर दिया गया है। इसे लागू करने के लिए Antigravity को पुनः प्रारंभ करें।'
+    },
+    recovered: {
+      title: 'Context Viewer बहाल हो गया',
+      body: 'Antigravity {version} के लिए Context Viewer बहाल किया गया। लागू करने के लिए Antigravity को पुनः खोलें या प्रारंभ करें।'
+    },
+    incompatible: {
+      title: 'नया Antigravity संस्करण अभी समर्थित नहीं है',
+      body: 'Antigravity {version} अभी इस प्लगइन के अनुकूल नहीं है। मूल क्लाइंट सुरक्षित है; कृपया प्लगइन अपडेट की प्रतीक्षा करें।'
+    },
+    locked_retry: {
+      title: 'Antigravity बंद होने की प्रतीक्षा है',
+      body: 'Antigravity {version} की फ़ाइलें व्यस्त हैं और सुरक्षित हैं। Antigravity को बंद करें और पुनः खोलने से पहले कुछ सेकंड प्रतीक्षा करें।'
+    }
+  },
+  id: {
+    restart_required: {
+      title: 'Plugin siap dipulihkan otomatis',
+      body: 'Antigravity {version} telah diperbarui. Tutup lalu buka kembali Antigravity untuk memulihkan Context Viewer secara otomatis.'
+    },
+    ready_restart_required: {
+      title: 'Plugin berhasil dipulihkan otomatis',
+      body: 'Context Viewer telah dipulihkan untuk Antigravity {version}. Mulai ulang Antigravity untuk menerapkannya.'
+    },
+    recovered: {
+      title: 'Context Viewer dipulihkan',
+      body: 'Context Viewer telah dipulihkan untuk Antigravity {version}. Buka kembali atau mulai ulang Antigravity.'
+    },
+    incompatible: {
+      title: 'Versi baru Antigravity belum didukung',
+      body: 'Antigravity {version} belum kompatibel dengan plugin ini. Klien asli tetap aman; harap tunggu pembaruan plugin.'
+    },
+    locked_retry: {
+      title: 'Menunggu Antigravity ditutup',
+      body: 'File Antigravity {version} sedang digunakan dan tetap utuh. Tutup Antigravity dan tunggu beberapa detik sebelum membuka kembali.'
+    }
+  },
+  vi: {
+    restart_required: {
+      title: 'Plugin đã sẵn sàng tự khôi phục',
+      body: 'Antigravity {version} vừa được cập nhật. Hãy thoát và mở lại Antigravity để tự động khôi phục Context Viewer.'
+    },
+    ready_restart_required: {
+      title: 'Plugin đã được tự động khôi phục',
+      body: 'Context Viewer đã được khôi phục cho Antigravity {version}. Khởi động lại Antigravity để áp dụng.'
+    },
+    recovered: {
+      title: 'Đã khôi phục Context Viewer',
+      body: 'Context Viewer đã được khôi phục cho Antigravity {version}. Mở lại hoặc khởi động lại Antigravity để sử dụng.'
+    },
+    incompatible: {
+      title: 'Phiên bản Antigravity mới chưa được hỗ trợ',
+      body: 'Antigravity {version} chưa tương thích với plugin này. Ứng dụng gốc vẫn nguyên vẹn; vui lòng chờ bản cập nhật plugin.'
+    },
+    locked_retry: {
+      title: 'Đang chờ Antigravity đóng lại',
+      body: 'Tệp của Antigravity {version} đang bận và không bị hỏng. Hãy đóng Antigravity và đợi vài giây trước khi mở lại.'
+    }
+  },
+  th: {
+    restart_required: {
+      title: 'ปลั๊กอินพร้อมกู้คืนอัตโนมัติแล้ว',
+      body: 'ตรวจพบการอัปเดต Antigravity {version} ปิดแล้วเปิด Antigravity ใหม่เพื่อกู้คืน Context Viewer อัตโนมัติ'
+    },
+    ready_restart_required: {
+      title: 'กู้คืนปลั๊กอินอัตโนมัติเรียบร้อยแล้ว',
+      body: 'กู้คืน Context Viewer สำหรับ Antigravity {version} เรียบร้อยแล้ว รีสตาร์ท Antigravity เพื่อเริ่มใช้งาน'
+    },
+    recovered: {
+      title: 'กู้คืน Context Viewer เรียบร้อยแล้ว',
+      body: 'กู้คืน Context Viewer สำหรับ Antigravity {version} แล้ว เปิดใหม่หรือรีสตาร์ท Antigravity เพื่อใช้งาน'
+    },
+    incompatible: {
+      title: 'ยังไม่รองรับ Antigravity เวอร์ชันใหม่นี้',
+      body: 'Antigravity {version} ยังไม่รองรับกับปลั๊กอินนี้ โปรแกรมต้นฉบับไม่ได้รับผลกระทบ กรุณารออัปเดตปลั๊กอิน'
+    },
+    locked_retry: {
+      title: 'กำลังรอให้ปิด Antigravity',
+      body: 'ไฟล์ของ Antigravity {version} กำลังถูกใช้งานและไม่ได้เสียหาย กรุณาปิด Antigravity แล้วรอสักครู่ก่อนเปิดใหม่'
+    }
+  },
+  tr: {
+    restart_required: {
+      title: 'Eklenti otomatik kurtarma için hazır',
+      body: 'Antigravity {version} güncellendi. Context Viewer’ı otomatik olarak geri yüklemek için Antigravity’yi kapatıp yeniden açın.'
+    },
+    ready_restart_required: {
+      title: 'Eklenti otomatik olarak kurtarıldı',
+      body: 'Antigravity {version} için Context Viewer geri yüklendi. Etkinleştirmek için Antigravity’yi yeniden başlatın.'
+    },
+    recovered: {
+      title: 'Context Viewer geri yüklendi',
+      body: 'Antigravity {version} için Context Viewer geri yüklendi. Uygulamak için Antigravity’yi yeniden açın veya başlatın.'
+    },
+    incompatible: {
+      title: 'Yeni Antigravity sürümü henüz desteklenmiyor',
+      body: 'Antigravity {version} henüz bu eklentiyle uyumlu değil. Orijinal istemci korundu; lütfen eklenti güncellemesini bekleyin.'
+    },
+    locked_retry: {
+      title: 'Antigravity’nin kapanması bekleniyor',
+      body: 'Antigravity {version} dosyaları kullanımda ve zarar görmedi. Antigravity’yi kapatıp yeniden açmadan önce birkaç saniye bekleyin.'
+    }
+  },
+  nl: {
+    restart_required: {
+      title: 'Plug-in klaar voor automatisch herstel',
+      body: 'Antigravity {version} is bijgewerkt. Sluit Antigravity af en open het opnieuw om Context Viewer automatisch te herstellen.'
+    },
+    ready_restart_required: {
+      title: 'Plug-in automatisch hersteld',
+      body: 'Context Viewer is hersteld voor Antigravity {version}. Herstart Antigravity om de plug-in te laden.'
+    },
+    recovered: {
+      title: 'Context Viewer hersteld',
+      body: 'Context Viewer is hersteld voor Antigravity {version}. Open of herstart Antigravity om toe te passen.'
+    },
+    incompatible: {
+      title: 'Nieuwe Antigravity-versie nog niet ondersteund',
+      body: 'Antigravity {version} is nog niet compatibel met deze plug-in. De originele client is ongewijzigd gebleven; wacht op een update.'
+    },
+    locked_retry: {
+      title: 'Wachten tot Antigravity wordt gesloten',
+      body: 'Bestanden van Antigravity {version} zijn in gebruik en onbeschadigd. Sluit Antigravity en wacht enkele seconden voordat je het opnieuw opent.'
+    }
+  },
+  pl: {
+    restart_required: {
+      title: 'Wtyczka gotowa do automatycznego przywrócenia',
+      body: 'Antigravity {version} został zaktualizowany. Zamknij i ponownie otwórz Antigravity, aby automatycznie przywrócić Context Viewer.'
+    },
+    ready_restart_required: {
+      title: 'Wtyczka została automatycznie przywrócona',
+      body: 'Context Viewer został przywrócony dla Antigravity {version}. Uruchom ponownie Antigravity, aby zastosować.'
+    },
+    recovered: {
+      title: 'Przywrócono Context Viewer',
+      body: 'Context Viewer został przywrócony dla Antigravity {version}. Otwórz ponownie lub uruchom ponownie Antigravity.'
+    },
+    incompatible: {
+      title: 'Nowa wersja Antigravity nie jest jeszcze obsługiwana',
+      body: 'Antigravity {version} nie jest jeszcze zgodny z tą wtyczką. Oryginalny klient pozostał nienaruszony; poczekaj na aktualizację wtyczki.'
+    },
+    locked_retry: {
+      title: 'Oczekiwanie na zamknięcie Antigravity',
+      body: 'Pliki Antigravity {version} są używane i nienaruszone. Zamknij Antigravity i odczekaj kilka sekund przed ponownym otwarciem.'
+    }
+  }
+});
+
+function normalizeNotificationLang(raw) {
+  const s = String(raw || '').trim().replace(/_/g, '-');
+  if (!s) return null;
+  const low = s.toLowerCase();
+  if (low === 'follow' || low === 'auto' || low === 'default') return null;
+  const exact = SUPPORTED_NOTIFICATION_LANGS.find(code => code.toLowerCase() === low);
+  if (exact) return exact;
+  if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-mo') || low.startsWith('zh-hant')) return 'zh-TW';
+  if (low.startsWith('zh')) return 'zh-CN';
+  if (low.startsWith('pt')) return 'pt-BR';
+  const base = low.split('-')[0];
+  const prefixHit = SUPPORTED_NOTIFICATION_LANGS.find(code => code.toLowerCase() === base);
+  return prefixHit || null;
+}
+
+function readPanelLanguageFromDisk(options = {}) {
+  const candidates = [];
+  if (options.settingsPath) candidates.push(path.resolve(String(options.settingsPath)));
+  if (options.agDir) candidates.push(path.join(path.resolve(String(options.agDir)), 'custom_plan_v1.json'));
+  const home = options.homeDir || os.homedir();
+  candidates.push(path.join(home, '.gemini', 'antigravity', 'custom_plan_v1.json'));
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const rawLang = parsed?.uiPreferences?.panelLanguage;
+      if (typeof rawLang === 'string' && rawLang.trim()) {
+        return rawLang.trim();
+      }
+      return '';
+    } catch {}
+  }
+  return '';
+}
+
+function readClientLanguageFromDisk(options = {}) {
+  try {
+    const stateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
+    const modulesPath = path.join(stateDir, 'modules.json');
+    if (!fs.existsSync(modulesPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(modulesPath, 'utf8'));
+    const ch = raw?.modules?.chinese;
+    if (!ch || typeof ch !== 'object') return null;
+    if (ch.enabled === true) {
+      return normalizeNotificationLang(ch.language || 'zh-CN');
+    }
+    if (ch.enabled === false && typeof ch.language === 'string' && ch.language.trim()) {
+      return normalizeNotificationLang(ch.language);
+    }
+  } catch {}
+  return null;
+}
+
+function detectSystemLanguage(options = {}) {
+  const rawList = [
+    options.systemLocale,
+    process.env.LC_ALL,
+    process.env.LC_MESSAGES,
+    process.env.LANG
+  ];
+  try {
+    rawList.push(Intl.DateTimeFormat().resolvedOptions().locale);
+  } catch {}
+  for (const cand of rawList) {
+    const norm = normalizeNotificationLang(cand);
+    if (norm) return norm;
+  }
+  return 'en';
+}
+
+/**
+ * 解析系统通知语言：显式指定 -> 面板语言 -> 跟随客户端时读客户端语言 -> 回退系统语言 -> en
+ */
+function resolveNotificationLanguage(options = {}) {
+  const explicit = normalizeNotificationLang(options.lang);
+  if (explicit) return explicit;
+  const rawPanel = readPanelLanguageFromDisk(options);
+  const panelNorm = normalizeNotificationLang(rawPanel);
+  if (panelNorm) return panelNorm;
+  const clientLang = readClientLanguageFromDisk(options);
+  if (clientLang) return clientLang;
+  return detectSystemLanguage(options);
+}
+
+function formatGuardNotification(kind, vars = {}, options = {}) {
+  const lang = resolveNotificationLanguage(options);
+  const pack = GUARD_NOTIFICATION_LOCALES[lang] || GUARD_NOTIFICATION_LOCALES.en;
+  const entry = pack[kind] || GUARD_NOTIFICATION_LOCALES.en[kind] || {
+    title: WINDOWS_TOAST_DISPLAY_NAME,
+    body: ''
+  };
+  const ver = String(vars?.version || '').trim();
+  const fill = (tpl) => String(tpl || '')
+    .replace(/\{version\}/g, ver)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return {
+    lang,
+    kind: String(kind || 'info'),
+    title: fill(entry.title),
+    body: fill(entry.body)
+  };
+}
+
+function ensureWindowsNotificationAppId(options = {}) {
+  const platform = options.platform || process.platform;
+  if (platform !== 'win32') return { ok: true, skipped: true };
+  if (isTestEnvironment() && typeof options._execFileSync !== 'function' && options.bypassTestShortCircuit !== true) {
+    return { ok: true, skippedInTest: true };
+  }
+  const execFn = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
+  try {
+    execFn('reg.exe', [
+      'add', WINDOWS_TOAST_REG_KEY,
+      '/v', 'DisplayName',
+      '/t', 'REG_SZ',
+      '/d', WINDOWS_TOAST_DISPLAY_NAME,
+      '/f'
+    ], {
+      encoding: 'utf8',
+      timeout: 4000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    return { ok: true, appId: WINDOWS_TOAST_AUMID, regKey: WINDOWS_TOAST_REG_KEY };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err), appId: WINDOWS_TOAST_AUMID };
+  }
+}
+
+function removeWindowsNotificationAppId(options = {}) {
+  const platform = options.platform || process.platform;
+  if (platform !== 'win32') return { ok: true, skipped: true };
+  if (isTestEnvironment() && typeof options._execFileSync !== 'function' && options.bypassTestShortCircuit !== true) {
+    return { ok: true, skippedInTest: true };
+  }
+  const execFn = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
+  try {
+    execFn('reg.exe', ['delete', WINDOWS_TOAST_REG_KEY, '/f'], {
+      encoding: 'utf8',
+      timeout: 4000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    return { ok: true, removed: true, regKey: WINDOWS_TOAST_REG_KEY };
+  } catch (err) {
+    const msg = `${err?.stderr || ''} ${err?.stdout || ''} ${err?.message || ''}`;
+    if (/unable to find|找不到|not found|does not exist/i.test(msg)) {
+      return { ok: true, removed: false, alreadyAbsent: true };
+    }
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
 
 /**
  * 动态读取当前插件目录内 plugin.json 的 name 字段；
@@ -753,63 +1358,109 @@ async function isHostInstallerRunning(targetPath, options = {}) {
 }
 
 /**
- * 以非阻塞方式向桌面发送系统通知，告知用户插件已就绪或新版本暂不兼容。
+ * 同步发送系统通知并核验退出码与输出，失败写入诊断日志且绝不伪报成功。
+ * Windows 先在 HKCU AppUserModelId 登记发送者名称，并用 UTF-16LE -EncodedCommand 传递 20 语种文本避免乱码。
  */
 function sendSystemNotification(payload = {}, options = {}) {
-  const title = String(payload.title || 'Antigravity Context Viewer').trim();
-  const body = String(payload.body || '').trim();
   const kind = String(payload.kind || 'info').trim();
+  const formatted = (!payload.title || !payload.body)
+    ? formatGuardNotification(kind, { version: payload.version || '' }, options)
+    : { lang: resolveNotificationLanguage(options), title: payload.title, body: payload.body };
+  const title = String(payload.title || formatted.title || WINDOWS_TOAST_DISPLAY_NAME).trim();
+  const body = String(payload.body || formatted.body || '').trim();
   const record = {
     kind,
+    lang: formatted.lang,
     title,
     body,
     at: new Date().toISOString()
   };
+  const logFailure = (method, errorMsg) => {
+    if (options.stateDir) {
+      appendGuardDiagnosticLog(options.stateDir, {
+        event: 'notification_failed',
+        status: 'notification_failed',
+        action: method,
+        reason: errorMsg,
+        detail: `kind=${kind}, lang=${record.lang}`
+      });
+    }
+  };
   if (typeof options._sendNotification === 'function') {
     try {
       const customRes = options._sendNotification(record);
-      return { ok: customRes?.ok !== false, method: 'custom', record };
+      const ok = customRes?.ok !== false;
+      if (!ok) logFailure('custom', customRes?.error || 'custom_notification_failed');
+      return { ok, method: 'custom', ...(ok ? {} : { error: customRes?.error || 'custom_notification_failed' }), record };
     } catch (err) {
-      return { ok: false, method: 'custom', error: err?.message || String(err), record };
+      const msg = err?.message || String(err);
+      logFailure('custom', msg);
+      return { ok: false, method: 'custom', error: msg, record };
     }
   }
-  if (isTestEnvironment()) {
+  if (isTestEnvironment() && typeof options._execFileSync !== 'function' && options.bypassTestShortCircuit !== true) {
     return { ok: true, method: 'test_noop', record };
   }
   const platform = options.platform || process.platform;
+  const execFn = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
   try {
     if (platform === 'win32') {
-      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, "''");
+      ensureWindowsNotificationAppId({
+        platform,
+        bypassTestShortCircuit: options.bypassTestShortCircuit,
+        _execFileSync: options._execFileSync
+      });
+      const escXml = (s) => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+      const escPsSingle = (s) => String(s || '').replace(/'/g, "''");
+      const xmlLiteral = `<toast><visual><binding template="ToastGeneric"><text>${escXml(title)}</text><text>${escXml(body)}</text></binding></visual></toast>`;
       const psScript = [
+        "$ErrorActionPreference = 'Stop'",
         '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null',
         '[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null',
-        `$xml = "<toast><visual><binding template='ToastGeneric'><text>${esc(title)}</text><text>${esc(body)}</text></binding></visual></toast>"`,
+        `$xml = '${escPsSingle(xmlLiteral)}'`,
         '$doc = New-Object Windows.Data.Xml.Dom.XmlDocument',
         '$doc.LoadXml($xml)',
         '$toast = New-Object Windows.UI.Notifications.ToastNotification $doc',
-        '$appId = "AntigravityContextViewer"',
-        '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)'
-      ].join('; ');
-      const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true
+        `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('${WINDOWS_TOAST_AUMID}').Show($toast)`,
+        "Write-Output 'TOAST_SENT_OK'"
+      ].join('\n');
+      const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+      const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.WINDIR || 'C:\\Windows';
+      const sysPs = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const psExe = (typeof options._execFileSync !== 'function' && fs.existsSync(sysPs)) ? sysPs : 'powershell.exe';
+      const stdout = execFn(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
+        encoding: 'utf8',
+        timeout: Number(options.timeoutMs || 8000),
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
       });
-      child.unref();
+      if (!String(stdout || '').includes('TOAST_SENT_OK')) {
+        const msg = `unexpected_toast_output: ${String(stdout || '').trim().slice(0, 200)}`;
+        logFailure('win32_toast', msg);
+        return { ok: false, method: 'win32_toast', error: msg, record };
+      }
       return { ok: true, method: 'win32_toast', record };
     }
     if (platform === 'linux') {
-      const child = spawn('notify-send', [title, body], {
-        detached: true,
-        stdio: 'ignore'
+      execFn('notify-send', ['-a', WINDOWS_TOAST_DISPLAY_NAME, title, body], {
+        encoding: 'utf8',
+        timeout: Number(options.timeoutMs || 5000),
+        stdio: ['ignore', 'pipe', 'pipe']
       });
-      child.unref();
       return { ok: true, method: 'notify_send', record };
     }
   } catch (err) {
-    return { ok: false, method: 'spawn_error', error: err?.message || String(err), record };
+    const stderr = err?.stderr ? String(err.stderr).trim() : '';
+    const msg = stderr ? `${err?.message || 'exec_failed'}: ${stderr.slice(0, 240)}` : (err?.message || String(err));
+    logFailure(platform === 'win32' ? 'win32_toast' : 'notify_send', msg);
+    return { ok: false, method: platform === 'win32' ? 'win32_toast' : 'notify_send', error: msg, record };
   }
-  return { ok: false, method: 'unsupported', record };
+  return { ok: false, method: 'unsupported', error: 'unsupported_platform', record };
 }
 
 function statLightSig(filePath) {
@@ -1279,12 +1930,13 @@ async function evaluateGuardTick(ctx = {}) {
     if (!alreadyLogged) {
       const notifRes = sendSystemNotification({
         kind: 'incompatible',
-        title: 'Antigravity 新版本暂未适配',
-        body: `检测到 Antigravity ${inspected.hostVersion || ''} 与当前插件不兼容，已保留原版客户端正常使用，请等待插件更新。`
-      }, { platform, _sendNotification: ctx._sendNotification });
-      writeTargetGuardState(stateDir, targetKey, {
-        lastNotification: notifRes.record
-      });
+        version: inspected.hostVersion || ''
+      }, { platform, stateDir, lang: ctx.lang, _sendNotification: ctx._sendNotification, _execFileSync: ctx._execFileSync });
+      if (notifRes.ok) {
+        writeTargetGuardState(stateDir, targetKey, {
+          lastNotification: notifRes.record
+        });
+      }
       appendGuardDiagnosticLog(stateDir, {
         event: 'recovery_blocked',
         targetKey,
@@ -1364,9 +2016,8 @@ async function evaluateGuardTick(ctx = {}) {
           tracker.lastNotifiedKey = notifyKey;
           const notifRes = sendSystemNotification({
             kind: 'restart_required',
-            title: '插件已准备好自动恢复',
-            body: `检测到 Antigravity ${inspected.hostVersion || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
-          }, { platform, _sendNotification: ctx._sendNotification });
+            version: inspected.hostVersion || ''
+          }, { platform, stateDir, lang: ctx.lang, _sendNotification: ctx._sendNotification, _execFileSync: ctx._execFileSync });
           if (notifRes.ok) {
             notifRecord = notifRes.record;
             writeTargetGuardState(stateDir, targetKey, {
@@ -1461,9 +2112,8 @@ async function evaluateGuardTick(ctx = {}) {
         tracker.lastNotifiedKey = lockNotifyKey;
         const notifRes = sendSystemNotification({
           kind: 'locked_retry',
-          title: '等待客户端关闭以完成插件恢复',
-          body: `Antigravity ${inspected.hostVersion || ''} 文件正在被占用，原文件未受损。请关闭客户端稍等几秒待恢复完成后再打开。`
-        }, { platform, _sendNotification: ctx._sendNotification });
+          version: inspected.hostVersion || ''
+        }, { platform, stateDir, lang: ctx.lang, _sendNotification: ctx._sendNotification, _execFileSync: ctx._execFileSync });
         if (notifRes.ok) {
           lockNotifRecord = notifRes.record;
         }
@@ -1581,10 +2231,11 @@ async function evaluateGuardTick(ctx = {}) {
           tracker.lastNotifiedKey = notifyKey;
           const notifRes = sendSystemNotification({
             kind: 'recovered',
-            title: 'Antigravity 插件已自动恢复',
-            body: `已为 Antigravity ${lastRecovery.hostVersion || ''} 自动恢复 Context Viewer，重新打开或重启客户端即可生效。`
-          }, { platform, _sendNotification: ctx._sendNotification });
-          recoveredNotifRecord = notifRes.record;
+            version: lastRecovery.hostVersion || ''
+          }, { platform, stateDir, lang: ctx.lang, _sendNotification: ctx._sendNotification, _execFileSync: ctx._execFileSync });
+          if (notifRes.ok) {
+            recoveredNotifRecord = notifRes.record;
+          }
         }
       }
       writeTargetGuardState(stateDir, targetKey, {
@@ -1987,6 +2638,9 @@ async function enableHostGuard(options = {}) {
   saveModulesConfig(cfg, { stateDir });
 
   let autostartRes = { ok: false, action: 'skipped', supported: false };
+  if (platform === 'win32') {
+    ensureWindowsNotificationAppId({ platform, _execFileSync: options._execFileSync });
+  }
   if (options.registerAutostart !== false) {
     let winSilent = null;
     if (platform === 'win32') {
@@ -2139,6 +2793,9 @@ async function disableHostGuard(options = {}) {
   }
 
   const vbsRemoved = platform === 'win32' ? removeWindowsSilentLauncher({ stateDir }) : false;
+  if (platform === 'win32' && (preservePreference || options.unregisterNotificationAppId !== false)) {
+    removeWindowsNotificationAppId({ platform, _execFileSync: options._execFileSync });
+  }
 
   // 停止全部目标锁下的常驻进程与通用 watch / live-host
   const stoppedPids = [];
@@ -2349,12 +3006,19 @@ async function refreshActiveTargetGuardAfterInstall(options = {}) {
 
 module.exports = {
   WINDOWS_SILENT_LAUNCHER_NAME,
+  WINDOWS_TOAST_AUMID,
+  WINDOWS_TOAST_DISPLAY_NAME,
+  WINDOWS_TOAST_REG_KEY,
   OFFICIAL_PLUGIN_NAME,
   LEGACY_OFFICIAL_PLUGIN_NAME,
   resolveSelfPluginName,
   resolveHostGuardPreference,
   checkHostInstallerRunning,
   isHostInstallerRunning,
+  resolveNotificationLanguage,
+  formatGuardNotification,
+  ensureWindowsNotificationAppId,
+  removeWindowsNotificationAppId,
   sendSystemNotification,
   readOfficialPluginEnabledState,
   syncGuardStateAfterInstall,

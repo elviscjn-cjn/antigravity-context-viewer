@@ -2451,21 +2451,15 @@ async function runWatchDaemon(options = {}) {
         const sendFallbackRestartNotification = (kind, hostVer, notifyKey) => {
           if (notifyKey && guardTracker.lastNotifiedKey === notifyKey) return null;
           if (notifyKey) guardTracker.lastNotifiedKey = notifyKey;
-          const payload = kind === 'ready_restart_required'
-            ? {
-              kind: 'ready_restart_required',
-              title: '插件已自动恢复就绪',
-              body: `Antigravity ${hostVer || ''} 更新后的插件已恢复完成，重启客户端后生效，无需重新下载或手动安装。`
-            }
-            : {
-              kind: 'restart_required',
-              title: '插件已准备好自动恢复',
-              body: `检测到 Antigravity ${hostVer || ''} 已更新。退出并重新打开客户端即可自动生效，无需重新下载或手动安装。`
-            };
-          const notifRes = hostGuard.sendSystemNotification(payload, {
+          const notifRes = hostGuard.sendSystemNotification({
+            kind: kind === 'ready_restart_required' ? 'ready_restart_required' : 'restart_required',
+            version: hostVer || ''
+          }, {
             platform: effectivePlatform,
             stateDir,
-            _sendNotification: options._sendNotification
+            lang: options.lang,
+            _sendNotification: options._sendNotification,
+            _execFileSync: options._execFileSync
           });
           if (notifRes.ok) {
             hostGuard.writeTargetGuardState(stateDir, targetKey, {

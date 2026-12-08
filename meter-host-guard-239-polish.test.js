@@ -417,3 +417,153 @@ test('修复2-竞态保护: 用户秒退重开导致写盘锁冲突时，不损�
   assert.ok(notifications.some(n => n.kind === 'locked_retry'), '秒退重开撞上写盘锁时不能静默丢插件，必须发明确系统通知');
 });
 
+test('修复3-Windows AppUserModelId 登记与卸载清理，且测试模式不碰真实注册表', async (t) => {
+  assert.equal(typeof hostGuard.ensureWindowsNotificationAppId, 'function', '必须导出 ensureWindowsNotificationAppId');
+  assert.equal(typeof hostGuard.removeWindowsNotificationAppId, 'function', '必须导出 removeWindowsNotificationAppId');
+
+  const regCalls = [];
+  const execStub = (cmd, args) => {
+    regCalls.push([cmd, ...args]);
+    return 'The operation completed successfully.';
+  };
+
+  const regRes = hostGuard.ensureWindowsNotificationAppId({
+    platform: 'win32',
+    bypassTestShortCircuit: true,
+    _execFileSync: execStub
+  });
+  assert.equal(regRes.ok, true);
+  assert.ok(
+    regCalls.some(c => c[0].toLowerCase().includes('reg') && c.join(' ').includes('HKCU\\Software\\Classes\\AppUserModelId\\AntigravityContextViewer') && c.join(' ').includes('Antigravity Context Viewer')),
+    '必须在 HKCU AppUserModelId 下登记 AntigravityContextViewer 与 DisplayName=Antigravity Context Viewer'
+  );
+
+  const rmRes = hostGuard.removeWindowsNotificationAppId({
+    platform: 'win32',
+    bypassTestShortCircuit: true,
+    _execFileSync: execStub
+  });
+  assert.equal(rmRes.ok, true);
+  assert.ok(
+    regCalls.some(c => c[0].toLowerCase().includes('reg') && c.includes('delete') && c.join(' ').includes('HKCU\\Software\\Classes\\AppUserModelId\\AntigravityContextViewer')),
+    '卸载清理时必须删除 HKCU AppUserModelId 登记项'
+  );
+});
+
+test('修复3-系统通知等待退出码与输出校验，失败写日志且不记为已通知', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-notif-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const stateDir = path.join(root, 'state');
+
+  // 场景 A: PowerShell 失败 -> ok=false，必须写入 host-guard.log
+  const failRes = hostGuard.sendSystemNotification({
+    kind: 'recovered',
+    version: '2.39.0'
+  }, {
+    platform: 'win32',
+    stateDir,
+    lang: 'ja',
+    bypassTestShortCircuit: true,
+    _execFileSync: (cmd) => {
+      if (String(cmd).toLowerCase().includes('reg')) return 'OK';
+      const err = new Error('ToastNotificationManager failed');
+      err.status = 1;
+      err.stderr = 'Access denied';
+      throw err;
+    }
+  });
+  assert.equal(failRes.ok, false, 'PowerShell 失败时绝不能返回 ok=true');
+  const logText = fs.readFileSync(hostGuard.getGuardLogPath(stateDir), 'utf8');
+  assert.match(logText, /notification_failed/, '通知失败必须写入 host-guard.log');
+
+  // 场景 B: evaluateGuardTick 中通知发送失败时绝不能把失败记入 lastNotification
+  const hostDir = path.join(root, 'Antigravity', 'resources');
+  const activeAsar = await createHostAsarFixture(hostDir, '2.38.0');
+  await install({ path: activeAsar, stateDir, noHotInject: true, pureMeterOnly: true, skipGuardRefresh: true });
+  await createHostAsarFixture(hostDir, '2.39.0');
+  const targetKey = computeAsarTargetKey(activeAsar);
+  const tick = await hostGuard.evaluateGuardTick({
+    stateDir,
+    customPath: activeAsar,
+    platform: 'win32',
+    debounceStableChecks: 1,
+    tracker: hostGuard.createGuardTracker(),
+    _isInstallerRunning: async () => false,
+    _isHostRunning: async () => true,
+    _sendNotification: () => ({ ok: false, error: 'toast_failed' })
+  });
+  assert.equal(tick.action, 'defer_until_host_exit');
+  const persisted = hostGuard.readTargetGuardState(stateDir, targetKey);
+  assert.equal(persisted.lastNotification || null, null, '通知失败时绝不可写入 lastNotification');
+
+  // 场景 C: PowerShell 成功返回 TOAST_SENT_OK 且使用 -EncodedCommand UTF-16LE 传递多语种文本
+  let capturedPsArgs = null;
+  const okRes = hostGuard.sendSystemNotification({
+    kind: 'recovered',
+    version: '2.39.0'
+  }, {
+    platform: 'win32',
+    stateDir,
+    lang: 'ar',
+    bypassTestShortCircuit: true,
+    _execFileSync: (cmd, args) => {
+      if (String(cmd).toLowerCase().includes('reg')) return 'OK';
+      capturedPsArgs = args;
+      return 'TOAST_SENT_OK\r\n';
+    }
+  });
+  assert.equal(okRes.ok, true);
+  assert.ok(Array.isArray(capturedPsArgs) && capturedPsArgs.includes('-EncodedCommand'), '必须用 -EncodedCommand 避免 Windows 代码页乱码');
+  const encIdx = capturedPsArgs.indexOf('-EncodedCommand');
+  const decodedPs = Buffer.from(capturedPsArgs[encIdx + 1], 'base64').toString('utf16le');
+  assert.ok(decodedPs.includes('AntigravityContextViewer') && decodedPs.includes('2.39.0'));
+});
+
+test('修复3-全部20种语言通知文案完整、优先级回退正确且消灭硬编码中文通知', async (t) => {
+  assert.equal(typeof hostGuard.formatGuardNotification, 'function', '必须导出 formatGuardNotification');
+  assert.equal(typeof hostGuard.resolveNotificationLanguage, 'function', '必须导出 resolveNotificationLanguage');
+
+  const all20 = [
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  ];
+  const kinds = ['restart_required', 'ready_restart_required', 'recovered', 'incompatible', 'locked_retry'];
+  for (const lang of all20) {
+    for (const kind of kinds) {
+      const msg = hostGuard.formatGuardNotification(kind, { version: '2.39.0' }, { lang });
+      assert.ok(msg && typeof msg.title === 'string' && msg.title.trim().length > 0, `${lang}/${kind} title 不能为空`);
+      assert.ok(typeof msg.body === 'string' && msg.body.trim().length > 0, `${lang}/${kind} body 不能为空`);
+      assert.ok(msg.body.includes('2.39.0'), `${lang}/${kind} body 应包含版本号 2.39.0`);
+      if (lang !== 'zh-CN' && lang !== 'zh-TW' && lang !== 'ja') {
+        assert.ok(!/[\u4e00-\u9fff]/.test(msg.title + msg.body), `${lang}/${kind} 不得混入中文字符`);
+      }
+    }
+  }
+
+  // 语言解析优先级：面板语言 -> 跟随客户端语言 -> 系统语言
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-polish-lang-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const stateDir = path.join(root, 'state');
+  const settingsPath = path.join(root, 'custom_plan_v1.json');
+  fs.mkdirSync(stateDir, { recursive: true });
+  fs.writeFileSync(settingsPath, JSON.stringify({ uiPreferences: { panelLanguage: 'ko' } }), 'utf8');
+  assert.equal(hostGuard.resolveNotificationLanguage({ stateDir, settingsPath, systemLocale: 'en-US' }), 'ko', '有面板语言时优先使用面板语言');
+
+  // 面板跟随客户端时读客户端语言
+  fs.writeFileSync(settingsPath, JSON.stringify({ uiPreferences: { panelLanguage: 'follow' } }), 'utf8');
+  fs.writeFileSync(path.join(stateDir, 'modules.json'), JSON.stringify({
+    modules: { chinese: { enabled: true, language: 'zh-CN' } }
+  }), 'utf8');
+  assert.equal(hostGuard.resolveNotificationLanguage({ stateDir, settingsPath, systemLocale: 'ja-JP' }), 'zh-CN', '跟随客户端时应读取客户端语言');
+
+  // 读不到客户端语言时回退系统语言
+  fs.rmSync(path.join(stateDir, 'modules.json'), { force: true });
+  assert.equal(hostGuard.resolveNotificationLanguage({ stateDir, settingsPath, systemLocale: 'ja-JP' }), 'ja', '无客户端语言时应回退系统语言');
+
+  // 检查 cli.js 与 host-guard.js 不再存在硬编码中文通知
+  const cliSrc = fs.readFileSync(path.join(__dirname, 'cli.js'), 'utf8');
+  assert.ok(!cliSrc.includes("title: '插件已自动恢复就绪'"), 'cli.js 不得再硬编码中文通知');
+  assert.ok(!cliSrc.includes("title: '插件已准备好自动恢复'"), 'cli.js 不得再硬编码中文通知');
+});
+
+
