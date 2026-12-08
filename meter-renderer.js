@@ -109659,8 +109659,8 @@ function createHostSettingsController(deps = {}) {
       #${NAV_COMPACT_ID}[data-active="true"],
       #${NAV_ACCOUNTS_ID}[data-active="true"],
       #${NAV_GLOW_ID}[data-active="true"] {
-        background: var(--ag-hs-active-bg, var(--sidebar-secondary, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
-        color: var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, var(--foreground, inherit))) !important;
+        background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
+        color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
       }`;
     style.textContent = `
@@ -109695,19 +109695,19 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover) *,
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover) * {
-        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        color: var(--secondary-foreground, var(--ag-hs-inactive-color, inherit)) !important;
         font-weight: var(--ag-hs-inactive-weight, inherit) !important;
       }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover,
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover {
         background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover *,
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover *,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover * {
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
@@ -110302,12 +110302,26 @@ function createHostSettingsController(deps = {}) {
           });
           if (navScope?.style?.setProperty && res?.metrics) {
             try {
-              if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+              const rootCs = typeof window?.getComputedStyle === 'function' && document?.documentElement
+                ? window.getComputedStyle(document.documentElement)
+                : null;
+              const hasLiveHostThemeVars = Boolean(
+                rootCs &&
+                typeof rootCs.getPropertyValue === 'function' &&
+                String(rootCs.getPropertyValue('--foreground') || '').trim() &&
+                String(rootCs.getPropertyValue('--secondary-foreground') || '').trim()
+              );
               if (res.metrics.fontWeight) navScope.style.setProperty('--ag-hs-inactive-weight', res.metrics.fontWeight);
-              if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
-                const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
-                const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
-                if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+              if (hasLiveHostThemeVars) {
+                navScope.style.removeProperty?.('--ag-hs-inactive-color');
+                navScope.style.removeProperty?.('--ag-hs-active-color');
+              } else {
+                if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+                if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
+                  const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
+                  const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
+                  if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+                }
               }
             } catch { }
           }
@@ -156289,16 +156303,16 @@ function initCrossSessionInsightsControls() {
       ${inactiveSel} {
         background: transparent !important;
         background-color: transparent !important;
-        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        color: var(--secondary-foreground, var(--ag-hs-inactive-color, inherit)) !important;
         opacity: var(--ag-hs-inactive-opacity, 1) !important;
       }
       ${inactiveHoverSel} {
         background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       ${activeSel} {
-        background: var(--ag-hs-active-bg, var(--sidebar-secondary, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #7849D1)) 16%, transparent)))) !important;
-        color: var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, var(--foreground, inherit))) !important;
+        background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #7849D1)) 16%, transparent)))) !important;
+        color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
       }
     `;
@@ -156387,15 +156401,33 @@ function initCrossSessionInsightsControls() {
       : '';
     const activeColor = (activeInnerCs?.color || activeCs?.color || '');
 
+    const rootEl = win?.document?.documentElement || null;
+    const rootCs = rootEl ? getCS(rootEl) : null;
+    const hasLiveHostThemeVars = Boolean(
+      rootCs &&
+      typeof rootCs.getPropertyValue === 'function' &&
+      String(rootCs.getPropertyValue('--foreground') || '').trim() &&
+      String(rootCs.getPropertyValue('--secondary-foreground') || '').trim()
+    );
+
     for (const btn of targets) {
       if (!btn.style) continue;
 
       if (typeof btn.style.setProperty === 'function') {
         try {
-          if (metrics.color) btn.style.setProperty('--ag-hs-inactive-color', metrics.color);
+          if (hasLiveHostThemeVars) {
+            // 宿主具备实时深浅色语义变量时，清除静态 RGB 采样值，避免切主题后残留旧主题文字色
+            if (typeof btn.style.removeProperty === 'function') {
+              btn.style.removeProperty('--ag-hs-inactive-color');
+              btn.style.removeProperty('--ag-hs-active-bg');
+              btn.style.removeProperty('--ag-hs-active-color');
+            }
+          } else {
+            if (metrics.color) btn.style.setProperty('--ag-hs-inactive-color', metrics.color);
+            if (activeBg) btn.style.setProperty('--ag-hs-active-bg', activeBg);
+            if (activeColor) btn.style.setProperty('--ag-hs-active-color', activeColor);
+          }
           if (metrics.opacity) btn.style.setProperty('--ag-hs-inactive-opacity', metrics.opacity);
-          if (activeBg) btn.style.setProperty('--ag-hs-active-bg', activeBg);
-          if (activeColor) btn.style.setProperty('--ag-hs-active-color', activeColor);
         } catch { }
       }
 
@@ -216975,7 +217007,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '4af42e53b6735138',
+    buildId: '8acaf09fdcecf9a5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

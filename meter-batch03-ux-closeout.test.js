@@ -2816,6 +2816,42 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.equal(pluginBtn.style['--ag-hs-inactive-color'], 'rgb(157, 157, 157)');
   assert.equal(pluginBtn.style['--ag-hs-active-bg'], 'rgb(42, 42, 46)');
 
+  // 1b. 宿主提供实时主题语义变量（--foreground / --secondary-foreground）时，不写死静态 RGB 且优先跟随宿主变量以防深切浅白字发灰
+  const liveCss = navAlign.buildAlignedHostSettingsNavCss(['#ag-cm-host-settings-nav']);
+  assert.ok(liveCss.includes('var(--secondary-foreground, var(--ag-hs-inactive-color'), '未选中态应优先使用实时宿主变量 --secondary-foreground');
+  assert.ok(liveCss.includes('var(--foreground, var(--ag-hs-active-color'), '选中态应优先使用实时宿主变量 --foreground');
+  assert.ok(liveCss.includes('var(--sidebar-secondary, var(--ag-hs-active-bg'), '选中底色应优先使用实时宿主变量 --sidebar-secondary');
+  const removedProps = [];
+  const liveStyle = mkMockStyle();
+  liveStyle.removeProperty = (k) => { removedProps.push(k); delete liveStyle[k]; };
+  liveStyle['--ag-hs-inactive-color'] = 'rgb(188, 189, 198)';
+  liveStyle['--ag-hs-active-color'] = 'rgb(255, 255, 255)';
+  liveStyle['--ag-hs-active-bg'] = 'rgba(255, 255, 255, 0.09)';
+  const livePluginBtn = {
+    style: liveStyle,
+    querySelector: () => ({ style: {} })
+  };
+  const docEl = {};
+  const liveThemeWin = {
+    document: { documentElement: docEl },
+    getComputedStyle(el) {
+      if (el === docEl) {
+        return {
+          getPropertyValue(name) {
+            if (name === '--foreground') return '#0A0A0C';
+            if (name === '--secondary-foreground') return '#3F3F46';
+            return '';
+          }
+        };
+      }
+      return mockWin.getComputedStyle(el);
+    }
+  };
+  navAlign.alignHostSettingsNavTypography(nativeBrowser, [livePluginBtn], liveThemeWin, { activeNativeRefBtn: nativeGeneral });
+  assert.ok(removedProps.includes('--ag-hs-inactive-color'), '宿主具备实时主题变量时应清除静态 --ag-hs-inactive-color');
+  assert.ok(removedProps.includes('--ag-hs-active-color'), '宿主具备实时主题变量时应清除静态 --ag-hs-active-color');
+  assert.ok(removedProps.includes('--ag-hs-active-bg'), '宿主具备实时主题变量时应清除静态 --ag-hs-active-bg');
+
   // 2. 回归 #3：主左栏「上下文洞察」16px 图标、样式同步与全页展开/单帧切回
   assert.equal(typeof insightsMod.createSidebarInsightsHostController, 'function');
   assert.equal(typeof insightsMod.syncSidebarInsightsButtonStyle, 'function');

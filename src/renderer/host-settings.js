@@ -871,8 +871,8 @@ function createHostSettingsController(deps = {}) {
       #${NAV_COMPACT_ID}[data-active="true"],
       #${NAV_ACCOUNTS_ID}[data-active="true"],
       #${NAV_GLOW_ID}[data-active="true"] {
-        background: var(--ag-hs-active-bg, var(--sidebar-secondary, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
-        color: var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, var(--foreground, inherit))) !important;
+        background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
+        color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
       }`;
     style.textContent = `
@@ -907,19 +907,19 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover) *,
       [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover) * {
-        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        color: var(--secondary-foreground, var(--ag-hs-inactive-color, inherit)) !important;
         font-weight: var(--ag-hs-inactive-weight, inherit) !important;
       }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover,
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover {
         background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:hover *,
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:hover *,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover * {
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
@@ -1514,12 +1514,26 @@ function createHostSettingsController(deps = {}) {
           });
           if (navScope?.style?.setProperty && res?.metrics) {
             try {
-              if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+              const rootCs = typeof window?.getComputedStyle === 'function' && document?.documentElement
+                ? window.getComputedStyle(document.documentElement)
+                : null;
+              const hasLiveHostThemeVars = Boolean(
+                rootCs &&
+                typeof rootCs.getPropertyValue === 'function' &&
+                String(rootCs.getPropertyValue('--foreground') || '').trim() &&
+                String(rootCs.getPropertyValue('--secondary-foreground') || '').trim()
+              );
               if (res.metrics.fontWeight) navScope.style.setProperty('--ag-hs-inactive-weight', res.metrics.fontWeight);
-              if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
-                const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
-                const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
-                if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+              if (hasLiveHostThemeVars) {
+                navScope.style.removeProperty?.('--ag-hs-inactive-color');
+                navScope.style.removeProperty?.('--ag-hs-active-color');
+              } else {
+                if (res.metrics.color) navScope.style.setProperty('--ag-hs-inactive-color', res.metrics.color);
+                if (!isCustomActiveNow && picked.activeRef && typeof window?.getComputedStyle === 'function') {
+                  const actInner = picked.activeRef.querySelector?.('span, div, p') || picked.activeRef;
+                  const actCol = window.getComputedStyle(actInner)?.color || window.getComputedStyle(picked.activeRef)?.color || '';
+                  if (actCol) navScope.style.setProperty('--ag-hs-active-color', actCol);
+                }
               }
             } catch { }
           }

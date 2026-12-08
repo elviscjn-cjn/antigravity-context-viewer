@@ -98,16 +98,16 @@
       ${inactiveSel} {
         background: transparent !important;
         background-color: transparent !important;
-        color: var(--ag-hs-inactive-color, var(--secondary-foreground, inherit)) !important;
+        color: var(--secondary-foreground, var(--ag-hs-inactive-color, inherit)) !important;
         opacity: var(--ag-hs-inactive-opacity, 1) !important;
       }
       ${inactiveHoverSel} {
         background: var(--sidebar-muted, rgba(128, 128, 128, 0.10)) !important;
-        color: var(--ag-hs-active-color, var(--foreground, inherit)) !important;
+        color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       ${activeSel} {
-        background: var(--ag-hs-active-bg, var(--sidebar-secondary, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #7849D1)) 16%, transparent)))) !important;
-        color: var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, var(--foreground, inherit))) !important;
+        background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #7849D1)) 16%, transparent)))) !important;
+        color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
         opacity: 1 !important;
       }
     `;
@@ -196,15 +196,33 @@
       : '';
     const activeColor = (activeInnerCs?.color || activeCs?.color || '');
 
+    const rootEl = win?.document?.documentElement || null;
+    const rootCs = rootEl ? getCS(rootEl) : null;
+    const hasLiveHostThemeVars = Boolean(
+      rootCs &&
+      typeof rootCs.getPropertyValue === 'function' &&
+      String(rootCs.getPropertyValue('--foreground') || '').trim() &&
+      String(rootCs.getPropertyValue('--secondary-foreground') || '').trim()
+    );
+
     for (const btn of targets) {
       if (!btn.style) continue;
 
       if (typeof btn.style.setProperty === 'function') {
         try {
-          if (metrics.color) btn.style.setProperty('--ag-hs-inactive-color', metrics.color);
+          if (hasLiveHostThemeVars) {
+            // 宿主具备实时深浅色语义变量时，清除静态 RGB 采样值，避免切主题后残留旧主题文字色
+            if (typeof btn.style.removeProperty === 'function') {
+              btn.style.removeProperty('--ag-hs-inactive-color');
+              btn.style.removeProperty('--ag-hs-active-bg');
+              btn.style.removeProperty('--ag-hs-active-color');
+            }
+          } else {
+            if (metrics.color) btn.style.setProperty('--ag-hs-inactive-color', metrics.color);
+            if (activeBg) btn.style.setProperty('--ag-hs-active-bg', activeBg);
+            if (activeColor) btn.style.setProperty('--ag-hs-active-color', activeColor);
+          }
           if (metrics.opacity) btn.style.setProperty('--ag-hs-inactive-opacity', metrics.opacity);
-          if (activeBg) btn.style.setProperty('--ag-hs-active-bg', activeBg);
-          if (activeColor) btn.style.setProperty('--ag-hs-active-color', activeColor);
         } catch { }
       }
 

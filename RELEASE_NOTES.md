@@ -29,7 +29,7 @@
 - **输入预测与下一句预测按当前会话隔离（留言板 #161）**. 将输入框上下文采集、缓存与后端查询严格绑定到当前聚焦输入框所属会话与项目（含分屏与子代理面板），禁止回退读取整页 DOM，切换会话后丢弃过期预测，修复不同项目间预测串会话问题.
 - **模型用量直接列出未映射原始模型编号（#228）**. 本地记录带有 `MODEL_PLACEHOLDER_*` 等未映射原始编号的用量按编号单独列出（如「未知模型 (MODEL_PLACEHOLDER_M999)」），图例、图表、提示框、分组与个人主页模型表全部一致；真正无编号记录与对账差额仍归入「未标明模型」，总用量与每日用量保持不变. 旧汇总中已丢失编号的历史记录无法补回，且本地仅反映记录到的编号、不能证明服务端实际调用模型.
 - **Windows 设置页子进程无窗化与查询短缓存**. 为全部后台子进程补齐 `windowsHide: true`（保持用户主动打开的终端可见），切换设置子页按需刷新并短时缓存，消除 Windows 切页闪黑窗现象.
-- **Swarm 子 Agent 输入框 Auto 菜单主题跟随**. 修复浅色主题下备用 Auto 菜单出现深底深字的问题，实时跟随宿主明暗主题保持清晰对比度.
+- **Swarm 子 Agent 菜单与浅色设置左侧导航主题跟随**. 修复浅色主题下备用 Auto 菜单出现深底深字的问题，以及深色切浅色后设置左侧导航残留静态深色变量导致选中项与未选中项文字过淡的问题，实时跟随宿主明暗主题保持清晰对比度.
 - **缺少浏览器启动程序时的异步错误保护（#226）**. 为 CLI 界面与账号模块打开外部链接的 `spawn` 调用补齐异步 `error` 事件监听，避免缺少 `xdg-open` 等命令时崩溃.
 - **macOS 免改盘体验优化（#230）**. 优化独立 Node 探测（排除 Electron，Homebrew Cellar 优先回退同前缀稳定软链并校验版本不低于 `22.4`），重建 `.app` 启动器前仅清理插件旧入口再签名，`autostart:enable` 支持 `--no-launch`、`--relaunch`、`--chinese` 与 `--keep-alive`，并补充单 Dock 图标用法.
 
@@ -70,7 +70,7 @@
 - **Session-scoped typing & next-prompt prediction (Issue #161)**. Strictly scoped composer turn extraction, caches, and backend lookups to the active composer's session and project (including split panes and sub-agent dialogs), preventing cross-project prediction leakage.
 - **Individual raw model IDs in usage breakdown (#228)**. Unmapped raw IDs such as `MODEL_PLACEHOLDER_*` are now listed individually (e.g. `Unknown model (MODEL_PLACEHOLDER_M999)`) consistently across charts, legends, tooltips, groupings, and profile tables while keeping totals identical; records truly missing an ID and reconciliation deltas remain under Unattributed. Historical summaries that already lost raw IDs cannot be reconstructed, and displayed IDs only reflect locally recorded values rather than proving server-side routing.
 - **Hidden Windows background subprocesses & short settings query cache**. Added `windowsHide: true` to background subprocesses while keeping user-launched terminals visible and cached per-tab settings queries to eliminate console flashes.
-- **Swarm sub-agent fallback Auto menu theme sync**. Fixed light-theme contrast on the fallback Auto composer menu.
+- **Swarm sub-agent fallback Auto menu & light-theme settings sidebar contrast**. Fixed light-theme contrast on the fallback Auto composer menu and prevented stale dark RGB samples from overriding host theme variables on the settings sidebar navigation after switching to light theme.
 - **Async spawn error handling when browser launchers are missing (#226)**. Added async `error` listeners to external URL `spawn` calls in CLI UI and accounts modules.
 - **macOS zero-patch improvements (#230)**. Preferred active standalone Node (`>= 22.4`) with stable Homebrew symlink resolution, cleaned only plugin-created launcher entries before signing, extended `autostart:enable` flags, and documented single Dock icon usage.
 
