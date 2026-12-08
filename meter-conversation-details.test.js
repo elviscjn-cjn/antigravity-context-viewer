@@ -476,3 +476,16 @@ test('conversation details and project memory have no hardcoded English labels (
   assert.notEqual(arData['convDetails.catSkills'], 'Skills');
   assert.notEqual(arData['convDetails.remoteCloud'].toLowerCase(), 'cloud');
 });
+
+test('compact overview and conversation details both fetch sessionTimeline when missing or lacking contextFromDb', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const syncStart = mainSrc.indexOf('function syncCompactRightPaneAndTopbar(');
+  assert.ok(syncStart >= 0);
+  const syncSlice = mainSrc.slice(syncStart, syncStart + 2500);
+  assert.ok(syncSlice.includes('fetchSessionTimeline'), 'syncCompactRightPaneAndTopbar should fetch sessionTimeline when current session lacks contextFromDb');
+
+  const refreshStart = mainSrc.indexOf('refreshContext(sid)');
+  assert.ok(refreshStart >= 0);
+  const refreshSlice = mainSrc.slice(refreshStart, refreshStart + 600);
+  assert.ok(refreshSlice.includes('contextFromDb'), 'conversationDetails.refreshContext should refetch when matched sessionTimeline lacks contextFromDb');
+});

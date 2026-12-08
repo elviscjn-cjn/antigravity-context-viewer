@@ -198946,6 +198946,8 @@ const conversationDetailsCss = `
 
   let compactHostModelWatchBound = false;
   let syncCompactHostModelGuard = false;
+  let lastCompactTimelineAutoFetchKey = '';
+  let lastCompactTimelineAutoFetchAt = 0;
 
   function syncCompactRightPaneAndTopbar(opts = {}) {
     if (state.disposed) return { active: false };
@@ -198982,6 +198984,18 @@ const conversationDetailsCss = `
     if (!currentUnlockStatus && !unlockStatusFetchError && !compactUnlockAutoFetched && typeof refreshUnlockStatus === 'function') {
       compactUnlockAutoFetched = true;
       void refreshUnlockStatus();
+    }
+    if (!compactReplayOverride && state.route && !state.timelineLoading && typeof fetchSessionTimeline === 'function') {
+      const tlCur = state.sessionTimeline;
+      const tlOwned = Boolean(tlCur && (!tlCur.cascadeId || sameRouteId(tlCur.cascadeId, state.route)));
+      const hasDbGroups = Boolean(tlOwned && Array.isArray(tlCur?.contextFromDb?.groups) && tlCur.contextFromDb.groups.length > 0);
+      const nowMs = Date.now();
+      const routeKey = String(state.route).toLowerCase();
+      if (!hasDbGroups && (lastCompactTimelineAutoFetchKey !== routeKey || nowMs - lastCompactTimelineAutoFetchAt > 5000)) {
+        lastCompactTimelineAutoFetchKey = routeKey;
+        lastCompactTimelineAutoFetchAt = nowMs;
+        void fetchSessionTimeline(state.route, { force: false });
+      }
     }
     const { ctxModel, qModel } = buildLiveCompactModels();
     if (!ctxModel || !qModel) return { active: true, mounted: false };
@@ -208827,7 +208841,7 @@ const conversationDetailsCss = `
   }
 
   async function fetchSessionTimeline(id, { force = false } = {}) {
-    if (!id || state.disposed || id !== state.route) return null;
+    if (!id || state.disposed || !sameRouteId(id, state.route)) return null;
     if (!force && state.timelineLoading) return null;
     const seq = ++timelineFetchSeq;
     const gen = state.generation;
@@ -217228,7 +217242,11 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         };
       },
       refreshContext(sid) {
-        if (sid && sameRouteId(sid, state.route) && !state.sessionTimeline && !state.timelineLoading) return fetchSessionTimeline(sid);
+        if (!sid || !sameRouteId(sid, state.route) || state.timelineLoading) return;
+        const tlCur = state.sessionTimeline;
+        const tlOwned = Boolean(tlCur && (!tlCur.cascadeId || sameRouteId(tlCur.cascadeId, sid)));
+        const hasDbGroups = Boolean(tlOwned && Array.isArray(tlCur?.contextFromDb?.groups) && tlCur.contextFromDb.groups.length > 0);
+        if (!hasDbGroups) return fetchSessionTimeline(state.route, { force: Boolean(tlCur && !tlOwned) });
       },
       setThreshold(value) { return saveCompactPreferencesOverride({ enabled: value != null, threshold: value ?? autoCompactThreshold }); },
       compact(sid) { return sid && sameRouteId(sid, state.route) ? requestOfficialCompact(false) : false; },
@@ -217288,7 +217306,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '43a38c6cd6c8abab',
+    buildId: '9a08002f0235823c',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
