@@ -494,3 +494,19 @@ test('活跃 CLI 计数严格排除 stale 会话且 /api/session-detail 精确�
     fs.rmSync(agDir, { recursive: true, force: true });
   }
 });
+
+test('openUrlInDefaultBrowser survives a missing launcher binary', () => {
+  const { spawnSync } = require('child_process');
+  const script = `
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    delete process.env.AG_NO_BROWSER_OPEN;
+    require(${JSON.stringify(path.join(__dirname, 'meter-cli-ui.js'))}).openUrlInDefaultBrowser('http://127.0.0.1:1/');
+    setTimeout(() => console.log('alive'), 300);
+  `;
+  const result = spawnSync(process.execPath, ['-e', script], {
+    env: { ...process.env, PATH: path.join(os.tmpdir(), 'acm-no-such-bin-dir') },
+    encoding: 'utf8'
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /alive/);
+});

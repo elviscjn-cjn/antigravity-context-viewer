@@ -60,13 +60,18 @@ function openUrlInDefaultBrowser(url) {
   if (process.env.AG_NO_BROWSER_OPEN === '1') return;
   const platform = process.platform;
   try {
+    let child;
     if (platform === 'win32') {
-      spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+      child = spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' });
     } else if (platform === 'darwin') {
-      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+      child = spawn('open', [url], { detached: true, stdio: 'ignore' });
     } else {
-      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+      child = spawn('xdg-open', [url], { detached: true, stdio: 'ignore' });
     }
+    // A missing launcher (e.g. no xdg-open on a headless Linux box) is reported
+    // asynchronously as an 'error' event; without a listener it crashes the process.
+    child.on('error', () => {});
+    child.unref();
   } catch {}
 }
 
@@ -1635,5 +1640,6 @@ module.exports = {
   clearRunningUiServer,
   getCliSessionTimeline,
   renderDashboardHtml,
+  openUrlInDefaultBrowser,
   startCliUiServer
 };
