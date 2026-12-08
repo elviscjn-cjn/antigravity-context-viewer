@@ -153,19 +153,23 @@ async function tryHotInjectDetailed(options = {}) {
     }
 
     let targets;
-    try {
-      const cdp = await discoverAntigravityCdp(options);
-      targets = Array.isArray(cdp.pages) ? cdp.pages : [];
-    } catch (cdpErr) {
-      const msg = String(cdpErr?.message || '');
-      if (msg.includes('未找到 Antigravity 主窗口')) {
-        report.reason = 'no_page_targets';
-      } else if (msg.includes('连接信息无效')) {
-        report.reason = 'invalid_cdp_port';
-      } else {
-        report.reason = 'cdp_not_enabled';
+    if (Array.isArray(options.targetPages) && options.targetPages.length > 0) {
+      targets = options.targetPages;
+    } else {
+      try {
+        const cdp = await discoverAntigravityCdp(options);
+        targets = Array.isArray(cdp.pages) ? cdp.pages : [];
+      } catch (cdpErr) {
+        const msg = String(cdpErr?.message || '');
+        if (msg.includes('未找到 Antigravity 主窗口')) {
+          report.reason = 'no_page_targets';
+        } else if (msg.includes('连接信息无效')) {
+          report.reason = 'invalid_cdp_port';
+        } else {
+          report.reason = 'cdp_not_enabled';
+        }
+        return report;
       }
-      return report;
     }
     report.windowCount = targets.length;
     if (!targets.length) {

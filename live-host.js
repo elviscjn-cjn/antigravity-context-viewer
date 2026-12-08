@@ -2870,6 +2870,256 @@ function isExternalWatchDaemonRunning(stateDir = null) {
   }
 }
 
+const IN_PROCESS_INJECT_LOCKS = new Set();
+
+function parseOwnedLsPort(rawAddr) {
+  const text = String(rawAddr || '').trim();
+  if (!text || text === 'test.invalid') return null;
+  const candidate = /^https?:\/\//i.test(text) ? text : `http://${text}`;
+  try {
+    const u = new URL(candidate);
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') return null;
+    const port = Number(u.port);
+    return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractWsPort(wsUrl) {
+  try {
+    const u = new URL(String(wsUrl || ''));
+    const p = Number(u.port);
+    return Number.isInteger(p) && p >= 1 && p <= 65535 ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 过滤出归属当前后台进程所属客户端的 CDP 页面，防止多实例同时运行时跨窗口误注入。
+ */
+function filterOwnedCdpPages(pages, options = {}) {
+  const list = Array.isArray(pages) ? pages.filter(Boolean) : [];
+  if (list.length === 0) return [];
+  const ownedPort = parseOwnedLsPort(options.ownedLsAddress ?? options.lsAddress);
+  if (!ownedPort) return list;
+
+  const directMatches = [];
+  const matchedWsPorts = new Set();
+  for (const p of list) {
+    const normOrigin = normalizeLoopbackOrigin(p?.url);
+    let urlPort = null;
+    if (normOrigin) {
+      try { urlPort = Number(new URL(normOrigin).port) || null; } catch { urlPort = null; }
+    }
+    if (urlPort === ownedPort) {
+      directMatches.push(p);
+      const wsPort = extractWsPort(p?.webSocketDebuggerUrl);
+      if (wsPort) matchedWsPorts.add(wsPort);
+    }
+  }
+  if (directMatches.length === 0) return [];
+
+  return list.filter((p) => {
+    if (directMatches.includes(p)) return true;
+    const wsPort = extractWsPort(p?.webSocketDebuggerUrl);
+    return Boolean(wsPort && matchedWsPorts.has(wsPort) && isRemoteSshPageTarget(p));
+  });
+}
+
+function probeLiveHostOwnerHealth({ port, token, origin, timeoutMs = 1200 } = {}) {
+  const targetPort = Number(port || 0);
+  if (!Number.isInteger(targetPort) || targetPort < 1 || targetPort > 65535 || !token) {
+    return Promise.resolve(false);
+  }
+  const reqOrigin = normalizeLoopbackOrigin(origin) || `http://127.0.0.1:${targetPort}`;
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const payload = '{}';
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: targetPort,
+      path: '/runtime-info',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload),
+        'Origin': reqOrigin,
+        'X-AG-Context-Token': String(token)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        if (res.statusCode !== 200) return done(false);
+        try {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+          done(Boolean(parsed && parsed.ok === true));
+        } catch {
+          done(false);
+        }
+      });
+    });
+    req.setTimeout(Math.max(200, Number(timeoutMs) || 1200), () => {
+      try { req.destroy(); } catch { }
+      done(false);
+    });
+    req.on('error', () => done(false));
+    req.end(payload);
+  });
+}
+
+function isPidAliveForLock(pid) {
+  const n = Number(pid || 0);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+function acquirePageInjectLock(stateDir, lockKey, ttlMs = 10000) {
+  const memKey = `${stateDir || ''}:${lockKey}`;
+  if (IN_PROCESS_INJECT_LOCKS.has(memKey)) return null;
+  IN_PROCESS_INJECT_LOCKS.add(memKey);
+
+  const hash = crypto.createHash('sha1').update(String(lockKey || 'default')).digest('hex').slice(0, 12);
+  const lockPath = path.join(stateDir || getStateDir(), `.inject-lock-${hash}.json`);
+  const token = `${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+  const tryCreate = () => {
+    fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+    const fd = fs.openSync(lockPath, 'wx');
+    try {
+      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, token, createdAtMs: Date.now() }), 'utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+    return true;
+  };
+
+  let acquiredFile = false;
+  try {
+    acquiredFile = tryCreate();
+  } catch (err) {
+    if (err?.code === 'EEXIST') {
+      try {
+        const existing = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+        const expired = !existing?.createdAtMs || (Date.now() - Number(existing.createdAtMs) > ttlMs);
+        const dead = !isPidAliveForLock(existing?.pid);
+        if (expired || dead) {
+          try { fs.unlinkSync(lockPath); } catch { }
+          try { acquiredFile = tryCreate(); } catch { acquiredFile = false; }
+        }
+      } catch {
+        try { fs.unlinkSync(lockPath); } catch { }
+        try { acquiredFile = tryCreate(); } catch { acquiredFile = false; }
+      }
+    }
+  }
+
+  if (!acquiredFile) {
+    IN_PROCESS_INJECT_LOCKS.delete(memKey);
+    return null;
+  }
+
+  return () => {
+    try {
+      const cur = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+      if (cur && cur.token === token) fs.unlinkSync(lockPath);
+    } catch { }
+    IN_PROCESS_INJECT_LOCKS.delete(memKey);
+  };
+}
+
+async function inspectPageInjectionState(client, expectedVer, expectedPort) {
+  const res = await client.evaluateValue(
+    `(() => {
+      const m = window.__AGContextMeter;
+      const dom = document.getElementById("ag-context-meter");
+      const live = window.__AGContextMeterLive;
+      if (!m || !dom || !live) return { mounted: false };
+      return {
+        mounted: true,
+        version: String(m.version || live.version || ""),
+        port: Number(live.port || 0),
+        pid: Number(live.pid || 0),
+        token: String(live.token || "")
+      };
+    })()`,
+    { timeoutMs: 2500 }
+  );
+  if (typeof res === 'boolean') {
+    return res
+      ? { mounted: true, version: expectedVer, port: expectedPort, pid: process.pid, token: '' }
+      : { mounted: false };
+  }
+  if (res && typeof res === 'object' && res.mounted === true) {
+    return {
+      mounted: true,
+      version: String(res.version || ''),
+      port: Number(res.port || 0),
+      pid: Number(res.pid || 0),
+      token: String(res.token || '')
+    };
+  }
+  return { mounted: false };
+}
+
+async function evaluatePageNeedsReinject(page, {
+  expectedVer,
+  expectedPort,
+  cdpClientFactory,
+  probeOwnerHealthFn
+}) {
+  let client = null;
+  try {
+    client = await cdpClientFactory(page.webSocketDebuggerUrl, { timeoutMs: 2500 });
+    const st = await inspectPageInjectionState(client, expectedVer, expectedPort);
+    if (!st.mounted) {
+      return { status: 'missing', needsInject: true };
+    }
+    const verCmp = (expectedVer && st.version) ? compareVersions(expectedVer, st.version) : (expectedVer === st.version ? 0 : null);
+    if (st.port === expectedPort && verCmp === 0) {
+      return { status: 'owned_by_self', needsInject: false, ownerPort: st.port };
+    }
+    if (verCmp !== null && verCmp > 0) {
+      return { status: 'upgrade_older_owner', needsInject: true, ownerPort: st.port, ownerVersion: st.version };
+    }
+    if (verCmp !== null && verCmp < 0) {
+      // 页面已有更高版本注入，旧版本进程不得回退覆盖
+      return { status: 'owned_by_newer', needsInject: false, ownedByAnother: true, ownerPort: st.port, ownerVersion: st.version };
+    }
+    // 同版本但端口不同：探活原负责进程，仅在原负责进程失效时接手
+    const pageOrigin = normalizeLoopbackOrigin(page.url) || '';
+    const alive = await probeOwnerHealthFn({
+      port: st.port,
+      pid: st.pid,
+      token: st.token,
+      origin: pageOrigin
+    });
+    if (alive) {
+      return { status: 'owned_by_active_peer', needsInject: false, ownedByAnother: true, ownerPort: st.port };
+    }
+    return { status: 'owner_dead_takeover', needsInject: true, ownerPort: st.port };
+  } catch {
+    return { status: 'inspect_error', needsInject: false };
+  } finally {
+    if (client) {
+      try { client.close(); } catch { }
+    }
+  }
+}
+
 async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, options = {}) {
   if (!cdpState || !Array.isArray(cdpState.pages) || cdpState.pages.length === 0) {
     return { checked: 0, reinjected: false };
@@ -2886,77 +3136,129 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
     }
   } catch { }
 
+  const ownedPages = filterOwnedCdpPages(cdpState.pages, {
+    ownedLsAddress: options.ownedLsAddress ?? options.lsAddress
+  });
+  if (ownedPages.length === 0) {
+    return { checked: 0, reinjected: false, skippedReason: 'no_owned_pages' };
+  }
+
   const verifiedPageMap = options.verifiedPageMap instanceof Map ? options.verifiedPageMap : null;
   const reverifyIntervalMs = options.reverifyIntervalMs ?? 6000;
   const now = Date.now();
   const cdpClientFactory = typeof options._createCdpClient === 'function' ? options._createCdpClient : createCdpClient;
+  const probeOwnerHealthFn = typeof options._probeOwnerHealth === 'function' ? options._probeOwnerHealth : probeLiveHostOwnerHealth;
   const expectedVer = liveSessionInfo?.version || PROJECT_VERSION;
   const expectedPort = Number(liveSessionInfo?.port || 0);
 
   if (verifiedPageMap) {
-    const aliveIds = new Set(cdpState.pages.map(p => p?.id).filter(Boolean));
+    const aliveIds = new Set(ownedPages.map(p => p?.id || p?.webSocketDebuggerUrl).filter(Boolean));
     for (const id of Array.from(verifiedPageMap.keys())) {
       if (!aliveIds.has(id)) verifiedPageMap.delete(id);
     }
   }
 
-  let needsReinject = false;
+  const pagesNeedingInject = [];
   let checked = 0;
-  for (const page of cdpState.pages) {
+  let ownedByAnother = false;
+  for (const page of ownedPages) {
     if (!page || !page.webSocketDebuggerUrl) continue;
     const pageId = page.id || page.webSocketDebuggerUrl;
     const prev = verifiedPageMap ? verifiedPageMap.get(pageId) : null;
     if (prev && prev.url === page.url && now - prev.verifiedAt < reverifyIntervalMs) {
+      if (prev.ownedByAnother) ownedByAnother = true;
       continue;
     }
     checked += 1;
-    let client = null;
-    try {
-      client = await cdpClientFactory(page.webSocketDebuggerUrl, { timeoutMs: 2500 });
-      const mounted = await client.evaluateValue(
-        `Boolean(window.__AGContextMeter && document.getElementById("ag-context-meter") && window.__AGContextMeter.version === ${JSON.stringify(expectedVer)} && window.__AGContextMeterLive && Number(window.__AGContextMeterLive.port) === ${expectedPort})`,
-        { timeoutMs: 2500 }
-      );
-      if (mounted === true) {
-        if (verifiedPageMap) verifiedPageMap.set(pageId, { url: page.url, verifiedAt: Date.now() });
-      } else {
-        needsReinject = true;
-        break;
-      }
-    } catch {
-      // 页面尚在初始化导航中，留待下一轮检查
-    } finally {
-      if (client) {
-        try { client.close(); } catch { }
+    const verdict = await evaluatePageNeedsReinject(page, {
+      expectedVer,
+      expectedPort,
+      cdpClientFactory,
+      probeOwnerHealthFn
+    });
+    if (verdict.needsInject) {
+      pagesNeedingInject.push(page);
+    } else if (verdict.status !== 'inspect_error') {
+      if (verdict.ownedByAnother) ownedByAnother = true;
+      if (verifiedPageMap) {
+        verifiedPageMap.set(pageId, {
+          url: page.url,
+          verifiedAt: Date.now(),
+          ownedByAnother: Boolean(verdict.ownedByAnother),
+          ownerPort: verdict.ownerPort || expectedPort
+        });
       }
     }
   }
 
-  if (!needsReinject) {
-    return { checked, reinjected: false };
+  if (pagesNeedingInject.length === 0) {
+    return { checked, reinjected: false, ownedByAnother };
   }
 
-  const hotInjectFn = typeof options._hotInject === 'function'
-    ? options._hotInject
-    : require('./install').tryHotInjectDetailed;
-  const report = await hotInjectFn({
-    ...(cdpState.port ? { port: cdpState.port } : {}),
-    ...(options.strictPort ? { strictPort: true } : {}),
-    stateDir,
-    bundleDir: options.bundleDir || __dirname,
-    source: 'live-host-reopen',
-    liveInfo: liveSessionInfo,
-    liveVerified: true,
-    preferLiveHost: true
-  });
-  if (report?.ok && verifiedPageMap) {
-    const ts = Date.now();
-    for (const page of cdpState.pages) {
-      const pageId = page?.id || page?.webSocketDebuggerUrl;
-      if (pageId) verifiedPageMap.set(pageId, { url: page.url, verifiedAt: ts });
-    }
+  // 通过单窗口互斥锁防止多个后台进程并发冷启动或同时接管时重复注入
+  const lockKey = pagesNeedingInject
+    .map(p => String(p.id || p.webSocketDebuggerUrl || ''))
+    .sort()
+    .join('|');
+  const releaseLock = acquirePageInjectLock(stateDir, lockKey);
+  if (!releaseLock) {
+    return { checked, reinjected: false, ownedByAnother: true, skippedReason: 'inject_lock_busy' };
   }
-  return { checked, reinjected: Boolean(report?.ok), report };
+
+  try {
+    // 拿到锁后二次复查，避免抢锁前已被其他健康同版进程完成注入
+    const finalTargets = [];
+    for (const page of pagesNeedingInject) {
+      const verdict = await evaluatePageNeedsReinject(page, {
+        expectedVer,
+        expectedPort,
+        cdpClientFactory,
+        probeOwnerHealthFn
+      });
+      if (verdict.needsInject) {
+        finalTargets.push(page);
+      } else if (verdict.status !== 'inspect_error') {
+        if (verdict.ownedByAnother) ownedByAnother = true;
+        const pageId = page.id || page.webSocketDebuggerUrl;
+        if (verifiedPageMap && pageId) {
+          verifiedPageMap.set(pageId, {
+            url: page.url,
+            verifiedAt: Date.now(),
+            ownedByAnother: Boolean(verdict.ownedByAnother),
+            ownerPort: verdict.ownerPort || expectedPort
+          });
+        }
+      }
+    }
+    if (finalTargets.length === 0) {
+      return { checked, reinjected: false, ownedByAnother };
+    }
+
+    const hotInjectFn = typeof options._hotInject === 'function'
+      ? options._hotInject
+      : require('./install').tryHotInjectDetailed;
+    const report = await hotInjectFn({
+      ...(cdpState.port ? { port: cdpState.port } : {}),
+      ...(options.strictPort ? { strictPort: true } : {}),
+      targetPages: finalTargets,
+      stateDir,
+      bundleDir: options.bundleDir || __dirname,
+      source: 'live-host-reopen',
+      liveInfo: liveSessionInfo,
+      liveVerified: true,
+      preferLiveHost: true
+    });
+    if (report?.ok && verifiedPageMap) {
+      const ts = Date.now();
+      for (const page of finalTargets) {
+        const pageId = page?.id || page?.webSocketDebuggerUrl;
+        if (pageId) verifiedPageMap.set(pageId, { url: page.url, verifiedAt: ts, ownedByAnother: false, ownerPort: expectedPort });
+      }
+    }
+    return { checked, reinjected: Boolean(report?.ok), ownedByAnother: false, report };
+  } finally {
+    releaseLock();
+  }
 }
 
 function probeOriginAlive(origin) {
@@ -3431,9 +3733,11 @@ module.exports = {
   createCdpBridgeManager,
   createLiveRequestHandler,
   discoverCdpPageOrigins,
+  filterOwnedCdpPages,
   parseInitialOriginsEnv,
   inspectLiveCdpState,
   isExternalWatchDaemonRunning,
+  probeLiveHostOwnerHealth,
   reinjectMissingCdpPagesIfNeeded,
   resolveLiveHostCdpPort,
   startLiveHost,

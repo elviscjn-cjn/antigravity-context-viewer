@@ -26,6 +26,7 @@ const { getPluginSettings, savePluginSettings } = require(join(PLUGIN_ROOT, 'met
 const {
   startEmbeddedLiveHost,
   inspectLiveCdpState,
+  filterOwnedCdpPages,
   reinjectMissingCdpPagesIfNeeded
 } = require(join(PLUGIN_ROOT, 'live-host.js'));
 const { injectRuntimeI18nIntoTargets, resolveRuntimeChineseConfig } = require(join(PLUGIN_ROOT, 'live-i18n.js'));
@@ -344,6 +345,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
 
   const verifiedPageMap = new Map();
   const instanceId = crypto.randomBytes(8).toString('hex');
+  const ownedLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
   const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy();
   let embeddedHost = null;
   let pollTimer = null;
@@ -478,9 +480,16 @@ export async function bootNativeSidecarRuntime(options = {}) {
         options.cdpPort ? { port: options.cdpPort, strictPort: true } : {}
       );
       runtimeState.cdpPort = cdpSnap.port || null;
-      const pages = Array.isArray(cdpSnap.pages) ? cdpSnap.pages : [];
+      const allPages = Array.isArray(cdpSnap.pages) ? cdpSnap.pages : [];
+      const pages = filterOwnedCdpPages(allPages, { ownedLsAddress });
+      const ownedOrigins = Array.from(new Set(
+        pages.map(p => {
+          try { return new URL(String(p?.url || '')).origin; } catch { return ''; }
+        }).filter(Boolean)
+      ));
+      const ownedSnap = { ...cdpSnap, pages, origins: ownedOrigins };
       runtimeState.totalWindowCount = pages.length;
-      runtimeState.cdpConnected = Boolean(cdpSnap.cdpPortAlive || pages.length > 0);
+      runtimeState.cdpConnected = Boolean(pages.length > 0 || (!parseHostLsEndpoint(ownedLsAddress) && cdpSnap.cdpPortAlive));
 
       if (pages.length > 0) {
         embeddedHost.setWindowCount(pages.length);
@@ -491,7 +500,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
             break;
           }
         }
-        for (const o of (cdpSnap.origins || [])) {
+        for (const o of ownedOrigins) {
           embeddedHost.registerOrigin(o);
         }
         try {
@@ -502,10 +511,11 @@ export async function bootNativeSidecarRuntime(options = {}) {
           mountMode: runtimeState.mountMode,
           ...(cdpSnap.port ? { cdpPort: cdpSnap.port } : {})
         });
-        const reinjectOut = await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveInfo, {
+        const reinjectOut = await reinjectMissingCdpPagesIfNeeded(ownedSnap, liveInfo, {
           stateDir: getStateDir(),
           bundleDir: PLUGIN_ROOT,
           strictPort: Boolean(options.cdpPort),
+          ownedLsAddress,
           verifiedPageMap
         });
         const report = reinjectOut?.report || null;
@@ -513,7 +523,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
           ? verifiedPageMap.size
           : Number(report?.injectedCount || 0);
         runtimeState.injectedWindowCount = Math.min(pages.length, Math.max(0, activeCount));
-        if (reinjectOut?.skippedReason) {
+        if (reinjectOut?.skippedReason && reinjectOut.skippedReason !== 'inject_lock_busy') {
           runtimeState.lastInjectError = String(reinjectOut.skippedReason);
         } else if (report && Number(report.failedCount || 0) > 0 && activeCount === 0) {
           runtimeState.lastInjectError = 'cdp_inject_failed';
@@ -521,23 +531,25 @@ export async function bootNativeSidecarRuntime(options = {}) {
           runtimeState.lastInjectError = null;
         }
 
-        // 若用户已启用 20 语种宿主翻译，通过 CDP 同步注入到主窗口及内置 plugin:// 子框架（按页面 ID 集合去重）
-        try {
-          const chCfg = resolveRuntimeChineseConfig({ stateDir: getStateDir() });
-          const pageIdsSig = pages.map(p => String(p?.id || p?.webSocketDebuggerUrl || '')).sort().join(',');
-          const sig = `${chCfg.enabled ? 1 : 0}:${chCfg.language}:${chCfg.brandTitle}:${pageIdsSig}`;
-          if (chCfg.shouldInject && sig !== lastChineseSig) {
-            const i18nRes = await injectRuntimeI18nIntoTargets({
-              rootDir: PLUGIN_ROOT,
-              stateDir: getStateDir(),
-              chineseConfig: chCfg,
-              ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
-            });
-            if (i18nRes && i18nRes.ok) {
-              lastChineseSig = sig;
+        // 仅当当前进程是活跃负责方时同步 20 语种宿主翻译，避免多进程重复注入
+        if (!reinjectOut?.ownedByAnother) {
+          try {
+            const chCfg = resolveRuntimeChineseConfig({ stateDir: getStateDir() });
+            const pageIdsSig = pages.map(p => String(p?.id || p?.webSocketDebuggerUrl || '')).sort().join(',');
+            const sig = `${chCfg.enabled ? 1 : 0}:${chCfg.language}:${chCfg.brandTitle}:${pageIdsSig}`;
+            if (chCfg.shouldInject && sig !== lastChineseSig) {
+              const i18nRes = await injectRuntimeI18nIntoTargets({
+                rootDir: PLUGIN_ROOT,
+                stateDir: getStateDir(),
+                chineseConfig: chCfg,
+                ...(cdpSnap.port ? { port: cdpSnap.port, strictPort: true } : {})
+              });
+              if (i18nRes && i18nRes.ok) {
+                lastChineseSig = sig;
+              }
             }
-          }
-        } catch { }
+          } catch { }
+        }
       } else {
         verifiedPageMap.clear();
         runtimeState.injectedWindowCount = 0;
@@ -869,10 +881,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     pollTimer.unref?.();
   }
 
-  const hostLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
-  if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(hostLsAddress)) {
+  if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(ownedLsAddress)) {
     hostLivenessWatcher = createHostLivenessWatcher({
-      lsAddress: hostLsAddress,
+      lsAddress: ownedLsAddress,
       ...(options.hostLivenessIntervalMs ? { intervalMs: options.hostLivenessIntervalMs } : {}),
       ...(options.hostLivenessMaxMisses ? { maxMisses: options.hostLivenessMaxMisses } : {}),
       ...(options.hostLivenessProbeTimeoutMs ? { probeTimeoutMs: options.hostLivenessProbeTimeoutMs } : {}),

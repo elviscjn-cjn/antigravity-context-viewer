@@ -1936,3 +1936,199 @@ test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_
     if (rt) await rt.shutdown({ disposeWindows: false });
   }
 });
+
+test('multi-sidecar reinjection coordination: single owner across 5+ cycles, failover once, multi-client isolation, and version upgrade without downgrade', async () => {
+  const { reinjectMissingCdpPagesIfNeeded, filterOwnedCdpPages } = require('./live-host');
+  assert.equal(typeof filterOwnedCdpPages, 'function', 'filterOwnedCdpPages must be exported from live-host');
+
+  const tmpState = makeTmpDir('ag-multi-sidecar-');
+  try {
+    // 创建可控的真实健康端点模拟器（模拟各后台进程的 live-host 服务）
+    const ownerAlive = new Map();
+    const probeOwnerHealth = async ({ port }) => Boolean(ownerAlive.get(Number(port)));
+
+    // 模拟窗口 DOM 状态（按 webSocketDebuggerUrl 跟踪注入记录）
+    const makeWindowWorld = (pages) => {
+      const domByWs = new Map();
+      const injectLog = [];
+      for (const p of pages) {
+        domByWs.set(p.webSocketDebuggerUrl, { mounted: false, version: '', port: 0, pid: 0, token: '', injectCount: 0 });
+      }
+      const createClient = async (wsUrl) => ({
+        async evaluateValue(expr) {
+          const st = domByWs.get(wsUrl);
+          if (!st) return { mounted: false };
+          // 兼容旧布尔探测与新对象探测
+          if (expr.includes('return {') || expr.includes('mounted:')) {
+            return st.mounted
+              ? { mounted: true, version: st.version, port: st.port, pid: st.pid, token: st.token }
+              : { mounted: false };
+          }
+          return Boolean(st.mounted && expr.includes(String(st.port)) && expr.includes(JSON.stringify(st.version)));
+        },
+        close() {}
+      });
+      const hotInject = async (opts) => {
+        const targets = Array.isArray(opts.targetPages) && opts.targetPages.length > 0
+          ? opts.targetPages
+          : pages;
+        for (const tp of targets) {
+          const st = domByWs.get(tp.webSocketDebuggerUrl);
+          if (!st) continue;
+          st.mounted = true;
+          st.version = String(opts.liveInfo?.version || '');
+          st.port = Number(opts.liveInfo?.port || 0);
+          st.pid = Number(opts.liveInfo?.pid || 0);
+          st.token = String(opts.liveInfo?.token || '');
+          st.injectCount += 1;
+          injectLog.push({ pageId: tp.id, port: st.port, version: st.version });
+        }
+        return { ok: true, injectedCount: targets.length, failedCount: 0 };
+      };
+      return { domByWs, injectLog, createClient, hotInject };
+    };
+
+    // 场景 1: 两个同版本后台进程和一个窗口，运行 6 个检查周期（含首轮并发），总注入次数必须严格为 1
+    {
+      const page1 = { id: 'p1', url: 'https://127.0.0.1:50001/c/a', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/page/1' };
+      const cdpSnap = { cdpPortAlive: true, port: 9222, pages: [page1], origins: ['https://127.0.0.1:50001'] };
+      const world = makeWindowWorld([page1]);
+      ownerAlive.set(41001, true);
+      ownerAlive.set(41002, true);
+      const liveA = { port: 41001, pid: 1001, token: 'tokA', version: '1.0.15' };
+      const liveB = { port: 41002, pid: 1002, token: 'tokB', version: '1.0.15' };
+      const mapA = new Map();
+      const mapB = new Map();
+      const commonOpts = {
+        stateDir: tmpState,
+        _ignoreWatchLock: true,
+        reverifyIntervalMs: 0,
+        ownedLsAddress: '127.0.0.1:50001',
+        _createCdpClient: world.createClient,
+        _hotInject: world.hotInject,
+        _probeOwnerHealth: probeOwnerHealth
+      };
+
+      // 第 1 周期两进程并发检查
+      await Promise.all([
+        reinjectMissingCdpPagesIfNeeded(cdpSnap, liveA, { ...commonOpts, verifiedPageMap: mapA }),
+        reinjectMissingCdpPagesIfNeeded(cdpSnap, liveB, { ...commonOpts, verifiedPageMap: mapB })
+      ]);
+      // 再运行 5 个完整检查周期（总计 6 个周期）
+      for (let cycle = 0; cycle < 5; cycle += 1) {
+        await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveA, { ...commonOpts, verifiedPageMap: mapA });
+        await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveB, { ...commonOpts, verifiedPageMap: mapB });
+      }
+      assert.equal(world.injectLog.length, 1, '场景 1: 双后台进程运行 6 个检查周期，总注入次数只能是 1');
+
+      // 场景 2: 负责进程失效后，另一个只接手注入 1 次
+      const initialOwnerPort = world.domByWs.get(page1.webSocketDebuggerUrl).port;
+      const standbyLive = initialOwnerPort === 41001 ? liveB : liveA;
+      const standbyMap = initialOwnerPort === 41001 ? mapB : mapA;
+      ownerAlive.set(initialOwnerPort, false);
+
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        await reinjectMissingCdpPagesIfNeeded(cdpSnap, standbyLive, { ...commonOpts, verifiedPageMap: standbyMap });
+      }
+      assert.equal(world.injectLog.length, 2, '场景 2: 负责进程失效后，备胎应仅接手注入 1 次');
+      assert.equal(world.domByWs.get(page1.webSocketDebuggerUrl).port, standbyLive.port);
+    }
+
+    // 场景 3: 两个客户端各有一个后台进程，各自只注入自己的窗口，互不影响
+    {
+      const pageClient1 = { id: 'c1', url: 'https://127.0.0.1:51001/c/1', webSocketDebuggerUrl: 'ws://127.0.0.1:9301/page/1' };
+      const pageClient2 = { id: 'c2', url: 'https://127.0.0.1:51002/c/2', webSocketDebuggerUrl: 'ws://127.0.0.1:9302/page/2' };
+      const mixedSnap = {
+        cdpPortAlive: true,
+        port: 9301,
+        pages: [pageClient1, pageClient2],
+        origins: ['https://127.0.0.1:51001', 'https://127.0.0.1:51002']
+      };
+      const world = makeWindowWorld([pageClient1, pageClient2]);
+      ownerAlive.set(42001, true);
+      ownerAlive.set(42002, true);
+      const live1 = { port: 42001, pid: 2001, token: 't1', version: '1.0.15' };
+      const live2 = { port: 42002, pid: 2002, token: 't2', version: '1.0.15' };
+      const m1 = new Map();
+      const m2 = new Map();
+
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        await reinjectMissingCdpPagesIfNeeded(mixedSnap, live1, {
+          stateDir: tmpState,
+          _ignoreWatchLock: true,
+          reverifyIntervalMs: 0,
+          ownedLsAddress: '127.0.0.1:51001',
+          verifiedPageMap: m1,
+          _createCdpClient: world.createClient,
+          _hotInject: world.hotInject,
+          _probeOwnerHealth: probeOwnerHealth
+        });
+        await reinjectMissingCdpPagesIfNeeded(mixedSnap, live2, {
+          stateDir: tmpState,
+          _ignoreWatchLock: true,
+          reverifyIntervalMs: 0,
+          ownedLsAddress: '127.0.0.1:51002',
+          verifiedPageMap: m2,
+          _createCdpClient: world.createClient,
+          _hotInject: world.hotInject,
+          _probeOwnerHealth: probeOwnerHealth
+        });
+      }
+      assert.equal(world.domByWs.get(pageClient1.webSocketDebuggerUrl).port, 42001, '场景 3: 客户端 1 只能绑定后台 1');
+      assert.equal(world.domByWs.get(pageClient1.webSocketDebuggerUrl).injectCount, 1);
+      assert.equal(world.domByWs.get(pageClient2.webSocketDebuggerUrl).port, 42002, '场景 3: 客户端 2 只能绑定后台 2');
+      assert.equal(world.domByWs.get(pageClient2.webSocketDebuggerUrl).injectCount, 1);
+    }
+
+    // 场景 4: 旧版本已注入，新版本启动后替换 1 次，且旧版本不得再反向降级覆盖新版本
+    {
+      const page4 = { id: 'p4', url: 'https://127.0.0.1:52001/c/4', webSocketDebuggerUrl: 'ws://127.0.0.1:9401/page/4' };
+      const cdpSnap = { cdpPortAlive: true, port: 9401, pages: [page4], origins: ['https://127.0.0.1:52001'] };
+      const world = makeWindowWorld([page4]);
+      // 初始为旧版本 1.0.14 已存活注入
+      world.domByWs.set(page4.webSocketDebuggerUrl, { mounted: true, version: '1.0.14', port: 43014, pid: 3014, token: 'tok14', injectCount: 1 });
+      ownerAlive.set(43014, true);
+      ownerAlive.set(43015, true);
+      const liveOld = { port: 43014, pid: 3014, token: 'tok14', version: '1.0.14' };
+      const liveNew = { port: 43015, pid: 3015, token: 'tok15', version: '1.0.15' };
+      const mOld = new Map();
+      const mNew = new Map();
+      const baseOpts = {
+        stateDir: tmpState,
+        _ignoreWatchLock: true,
+        reverifyIntervalMs: 0,
+        ownedLsAddress: '127.0.0.1:52001',
+        _createCdpClient: world.createClient,
+        _hotInject: world.hotInject,
+        _probeOwnerHealth: probeOwnerHealth
+      };
+
+      for (let cycle = 0; cycle < 3; cycle += 1) {
+        await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveNew, { ...baseOpts, verifiedPageMap: mNew });
+        await reinjectMissingCdpPagesIfNeeded(cdpSnap, liveOld, { ...baseOpts, verifiedPageMap: mOld });
+      }
+      assert.equal(world.injectLog.length, 1, '场景 4: 新版本应替换旧版本 1 次，旧版本不得反向覆盖');
+      assert.equal(world.domByWs.get(page4.webSocketDebuggerUrl).version, '1.0.15');
+      assert.equal(world.domByWs.get(page4.webSocketDebuggerUrl).port, 43015);
+    }
+
+    // 场景 5: 真实 live-host /runtime-info 健康探活（存活返回 true，关闭后返回 false）
+    {
+      const { startEmbeddedLiveHost, probeLiveHostOwnerHealth } = require('./live-host');
+      const origin = 'https://127.0.0.1:53001';
+      const host = await startEmbeddedLiveHost({
+        initialOrigins: [origin],
+        api: { origin, origins: [origin] }
+      });
+      try {
+        assert.equal(await probeLiveHostOwnerHealth({ port: host.port, token: host.token, origin }), true);
+        assert.equal(await probeLiveHostOwnerHealth({ port: host.port, token: 'wrong-token', origin }), false);
+      } finally {
+        await host.stop();
+      }
+      assert.equal(await probeLiveHostOwnerHealth({ port: host.port, token: host.token, origin }), false);
+    }
+  } finally {
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});
