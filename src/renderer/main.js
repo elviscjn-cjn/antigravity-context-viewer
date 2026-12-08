@@ -20435,6 +20435,14 @@
         });
         legendEl.appendChild(card);
       });
+      if (summary.hasUnattributed && !modelUsageHideUnattr) {
+        const noteEl = document.createElement('div');
+        noteEl.className = 'model-usage-unattr-note';
+        noteEl.setAttribute('data-ag-unattributed-note', '1');
+        noteEl.style.cssText = 'grid-column:1 / -1;font-size:11px;line-height:1.45;opacity:0.72;margin-top:4px;';
+        noteEl.textContent = t('modelsUsage.unattributedNote');
+        legendEl.appendChild(noteEl);
+      }
     }
   }
 
@@ -36111,7 +36119,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 5. 详细未计价原因说明
     if (breakdown) {
       const modelKeys = Object.keys(curIdentified.byModel || {});
-      const modelDetails = modelKeys.map(k => `${k}: $${curIdentified.byModel[k].costUSD} (${fmt(curIdentified.byModel[k].tokens)} tok)`).join('; ');
+      const modelDetails = modelKeys.map(k => {
+        const dispKey = (k === '__unattributed__' || k === 'unattributed') ? t('modelsUsage.unattributed') : k;
+        return `${dispKey}: $${curIdentified.byModel[k].costUSD} (${fmt(curIdentified.byModel[k].tokens)} tok)`;
+      }).join('; ');
       breakdown.textContent = t('cost.breakdownPrefix', {
         details: modelDetails || t('cost.breakdownNone'),
         note: ''

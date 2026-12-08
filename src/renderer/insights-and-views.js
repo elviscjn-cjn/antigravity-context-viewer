@@ -4871,7 +4871,43 @@
   /**
    * 归拢全量缓存统计：全局命中率、当前会话命中率、累计缓存读取、新增非缓存输入占比、按模型缓存命中表现、预估节省费用。
    */
-  function computeCacheOverviewMetrics(ledger) {
+  function isUnattributedModelSentinel(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    return s === '__unattributed__' || s === 'unattributed';
+  }
+
+  function translateModelsUsageText(lang, key, fallbackEn) {
+    const norm = resolveLang(lang);
+    const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+    if (g && typeof g.__AG_T_FOR_LANG__ === 'function') {
+      const hit = g.__AG_T_FOR_LANG__(norm, key);
+      if (hit && hit !== key) return hit;
+    }
+    return fallbackEn;
+  }
+
+  function resolveProfileModelDisplayLabel(modelKey, modelMetaByKey, lang) {
+    const k = String(modelKey || '').trim();
+    const meta = modelMetaByKey?.[k];
+    const candidate = String(meta?.displayName || meta?.label || k).trim();
+    if (isUnattributedModelSentinel(k) || isUnattributedModelSentinel(candidate)) {
+      return {
+        label: translateModelsUsageText(lang, 'modelsUsage.unattributed', 'Unattributed'),
+        isUnattributed: true
+      };
+    }
+    return { label: candidate || k, isUnattributed: false };
+  }
+
+  function getUnattributedModelNoteText(lang) {
+    return translateModelsUsageText(
+      lang,
+      'modelsUsage.unattributedNote',
+      '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.'
+    );
+  }
+
+  function computeCacheOverviewMetrics(ledger, opts = {}) {
     const sum = ledger?.summary || {};
     const totalCacheRead = Number(sum.cacheReadTokens || 0);
     const totalUncachedInput = Number(sum.inputTokens || 0);
@@ -4898,9 +4934,10 @@
     const ingestModelRec = (modelKey, inp, cap, out) => {
       const k = String(modelKey || '').trim();
       if (!k) return;
-      const meta = ledger?.modelMetaByKey?.[k];
-      const label = String(meta?.displayName || meta?.label || k);
-      const cur = byModelMap.get(label) || { model: label, input: 0, cache: 0, output: 0, total: 0 };
+      const resolved = resolveProfileModelDisplayLabel(k, ledger?.modelMetaByKey, opts?.lang);
+      const label = resolved.label;
+      const cur = byModelMap.get(label) || { model: label, isUnattributed: resolved.isUnattributed, input: 0, cache: 0, output: 0, total: 0 };
+      if (resolved.isUnattributed) cur.isUnattributed = true;
       cur.input += Number(inp || 0);
       cur.cache += Number(cap || 0);
       cur.output += Number(out || 0);
@@ -5015,8 +5052,8 @@
     for (const dayModels of Object.values(ledger?.dailyModelMap || {})) {
       if (!dayModels || typeof dayModels !== 'object') continue;
       for (const [mk, rec] of Object.entries(dayModels)) {
-        const meta = ledger?.modelMetaByKey?.[mk];
-        const label = String(meta?.displayName || meta?.label || mk);
+        const resolved = resolveProfileModelDisplayLabel(mk, ledger?.modelMetaByKey, opts?.lang);
+        const label = resolved.label;
         const val = Number(rec?.total || 0) || (Number(rec?.input || 0) + Number(rec?.cache || 0) + Number(rec?.output || 0));
         if (val > 0) modelTotals.set(label, (modelTotals.get(label) || 0) + val);
       }
@@ -5024,7 +5061,8 @@
     if (modelTotals.size === 0 && Array.isArray(ledger?.sessions)) {
       for (const s of ledger.sessions) {
         if (s?.modelLabel && Number(s.totalTokens || 0) > 0) {
-          modelTotals.set(s.modelLabel, (modelTotals.get(s.modelLabel) || 0) + Number(s.totalTokens || 0));
+          const resolved = resolveProfileModelDisplayLabel(s.modelLabel, ledger?.modelMetaByKey, opts?.lang);
+          modelTotals.set(resolved.label, (modelTotals.get(resolved.label) || 0) + Number(s.totalTokens || 0));
         }
       }
     }
@@ -5055,7 +5093,7 @@
     const totalSkillUses = skills.reduce((s, x) => s + Number(x.count || 0), 0);
     const totalToolCalls = Number(ledger?.summary?.toolCalls || 0);
 
-    const cacheOverview = computeCacheOverviewMetrics(ledger);
+    const cacheOverview = computeCacheOverviewMetrics(ledger, opts);
     const dTok = Number(ledger?.sourceSplit?.desktopTokens || 0);
     const cTok = Number(ledger?.sourceSplit?.cliTokens || 0);
     const srcTot = dTok + cTok;
@@ -8844,7 +8882,7 @@
         source: profileSourceFilter,
         accountScope: profileAccountScope
       });
-      const metrics = computeProfileHomeMetrics(ledger);
+      const metrics = computeProfileHomeMetrics(ledger, { lang });
       const todayKeyEarly = ledger.todayStr;
       const todayRecEarly = ledger.allDailyMap?.[todayKeyEarly];
       const todayTokEarly = Number(todayRecEarly?.total ?? todayRecEarly?.tokens ?? 0);
@@ -9233,6 +9271,14 @@
           }
           tbl.appendChild(tbody);
           mCard.appendChild(tbl);
+          if (cache.byModel.some((m) => m.isUnattributed)) {
+            const unattrNote = doc.createElement('div');
+            unattrNote.className = 'ag-ph-kv-key';
+            unattrNote.setAttribute('data-ag-unattributed-note', '1');
+            unattrNote.style.marginTop = '8px';
+            unattrNote.textContent = getUnattributedModelNoteText(lang);
+            mCard.appendChild(unattrNote);
+          }
         }
         shell.appendChild(mCard);
       } else if (profileSubtab === 'cost') {
@@ -9559,6 +9605,14 @@
             modelList.appendChild(row);
           }
           cacheCard.appendChild(modelList);
+          if (cache.byModel.some((m) => m.isUnattributed)) {
+            const unattrNote = doc.createElement('div');
+            unattrNote.className = 'ag-ph-kv-key';
+            unattrNote.setAttribute('data-ag-unattributed-note', '1');
+            unattrNote.style.marginTop = '6px';
+            unattrNote.textContent = getUnattributedModelNoteText(lang);
+            cacheCard.appendChild(unattrNote);
+          }
         }
         shell.appendChild(cacheCard);
 

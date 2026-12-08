@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "モデルクォータプール",
   "ns.proxyResetDirect.title": "プロキシを無効にして直接接続に戻す",
   "ns.proxyResetDirect.desc": "No-TUN プロキシを無効にし、プラグインが書き込んだ起動引数と環境変数のみを削除します（独自のプロキシ設定は保持）",
-  "ns.proxyResetDirect.btn": "プロキシを無効にして直接接続に戻す"
+  "ns.proxyResetDirect.btn": "プロキシを無効にして直接接続に戻す",
+  "modelsUsage.unattributedNote": "ローカル記録にモデル情報が含まれていないことを示し、別モデルへ転送された証拠ではありません。"
 }

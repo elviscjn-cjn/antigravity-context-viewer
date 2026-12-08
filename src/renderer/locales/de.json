@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Modell-Kontingentpool",
   "ns.proxyResetDirect.title": "Proxy deaktivieren und Direktverbindung wiederherstellen",
   "ns.proxyResetDirect.desc": "Schaltet den No-TUN-Proxy aus und entfernt nur die vom Plugin gesetzten Startparameter und Umgebungsvariablen",
-  "ns.proxyResetDirect.btn": "Proxy deaktivieren und Direktverbindung wiederherstellen"
+  "ns.proxyResetDirect.btn": "Proxy deaktivieren und Direktverbindung wiederherstellen",
+  "modelsUsage.unattributedNote": "Dies bedeutet, dass lokale Einträge keine Modellangabe enthalten, und beweist keine Weiterleitung an ein anderes Modell."
 }

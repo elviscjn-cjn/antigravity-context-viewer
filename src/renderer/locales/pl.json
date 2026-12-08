@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Pula limitów modeli",
   "ns.proxyResetDirect.title": "Wyłącz proxy i przywróć połączenie bezpośrednie",
   "ns.proxyResetDirect.desc": "Wyłącza proxy No-TUN oraz usuwa wyłącznie parametry uruchamiania i zmienne środowiskowe zapisane przez wtyczkę",
-  "ns.proxyResetDirect.btn": "Wyłącz proxy i przywróć połączenie bezpośrednie"
+  "ns.proxyResetDirect.btn": "Wyłącz proxy i przywróć połączenie bezpośrednie",
+  "modelsUsage.unattributedNote": "Oznacza to brak informacji o modelu w lokalnych zapisach i nie dowodzi przekierowania zapytań do innego modelu."
 }

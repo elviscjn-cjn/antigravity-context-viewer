@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Model kota havuzu",
   "ns.proxyResetDirect.title": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
   "ns.proxyResetDirect.desc": "No-TUN proxyyi kapatır ve yalnızca eklentinin yazdığı başlatma parametrelerini ve ortam değişkenlerini temizler",
-  "ns.proxyResetDirect.btn": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle"
+  "ns.proxyResetDirect.btn": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
+  "modelsUsage.unattributedNote": "Bu, yerel kayıtlarda model bilgisi bulunmadığını gösterir ve isteklerin başka bir modele yönlendirildiğini kanıtlamaz."
 }

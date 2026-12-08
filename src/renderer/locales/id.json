@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Kumpulan kuota model",
   "ns.proxyResetDirect.title": "Nonaktifkan proxy dan pulihkan koneksi langsung",
   "ns.proxyResetDirect.desc": "Mematikan proxy No-TUN dan menghapus argumen peluncuran serta variabel lingkungan yang ditulis plugin tanpa menghapus proxy milik Anda",
-  "ns.proxyResetDirect.btn": "Nonaktifkan proxy dan pulihkan koneksi langsung"
+  "ns.proxyResetDirect.btn": "Nonaktifkan proxy dan pulihkan koneksi langsung",
+  "modelsUsage.unattributedNote": "Ini berarti catatan lokal tidak memiliki informasi model dan tidak membuktikan permintaan dialihkan ke model lain."
 }

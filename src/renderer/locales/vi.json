@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Nhóm hạn mức mô hình",
   "ns.proxyResetDirect.title": "Tắt proxy và khôi phục kết nối trực tiếp",
   "ns.proxyResetDirect.desc": "Tắt proxy No-TUN và chỉ xóa tham số khởi chạy cùng biến môi trường do tiện ích ghi, không xóa proxy của bạn",
-  "ns.proxyResetDirect.btn": "Tắt proxy và khôi phục kết nối trực tiếp"
+  "ns.proxyResetDirect.btn": "Tắt proxy và khôi phục kết nối trực tiếp",
+  "modelsUsage.unattributedNote": "Điều này cho biết bản ghi cục bộ không có thông tin mô hình và không chứng minh yêu cầu bị chuyển sang mô hình khác."
 }

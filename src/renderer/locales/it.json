@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Pool di quote modelli",
   "ns.proxyResetDirect.title": "Disattiva proxy e ripristina connessione diretta",
   "ns.proxyResetDirect.desc": "Disattiva il proxy No-TUN e rimuove i parametri di avvio e le variabili d’ambiente scritti dal plugin senza eliminare il tuo proxy",
-  "ns.proxyResetDirect.btn": "Disattiva proxy e ripristina connessione diretta"
+  "ns.proxyResetDirect.btn": "Disattiva proxy e ripristina connessione diretta",
+  "modelsUsage.unattributedNote": "Indica che i record locali non contengono dati sul modello e non dimostra che le richieste siano state instradate a un altro modello."
 }

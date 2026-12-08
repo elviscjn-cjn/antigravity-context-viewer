@@ -6539,14 +6539,32 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
       detail.appendChild(statGrid);
 
+      const resolveHmModelLabel = (mk, metaObj) => {
+        const raw = String(mk || '').trim();
+        const cand = String(metaObj?.displayName || metaObj?.label || raw).trim();
+        const isUnattr = raw.toLowerCase() === '__unattributed__' || raw.toLowerCase() === 'unattributed' || cand.toLowerCase() === '__unattributed__';
+        if (isUnattr) {
+          const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+          const tr = g && typeof g.__AG_T_FOR_LANG__ === 'function' ? g.__AG_T_FOR_LANG__(st.lang, 'modelsUsage.unattributed') : '';
+          return { label: (tr && tr !== 'modelsUsage.unattributed') ? tr : 'Unattributed', isUnattributed: true };
+        }
+        return { label: cand || raw, isUnattributed: false };
+      };
+      const resolveHmUnattributedNote = () => {
+        const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null);
+        const tr = g && typeof g.__AG_T_FOR_LANG__ === 'function' ? g.__AG_T_FOR_LANG__(st.lang, 'modelsUsage.unattributedNote') : '';
+        return (tr && tr !== 'modelsUsage.unattributedNote')
+          ? tr
+          : '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.';
+      };
       const dayModelsObj = norm.dailyModelMap?.[selDay.date] || null;
       const modelEntries = dayModelsObj && typeof dayModelsObj === 'object'
         ? Object.entries(dayModelsObj)
           .map(([mk, rec]) => {
             const meta = norm.modelMetaByKey?.[mk];
-            const label = String(meta?.displayName || meta?.label || mk);
+            const res = resolveHmModelLabel(mk, meta);
             const tot = Number(rec?.total || 0) || (Number(rec?.input || 0) + Number(rec?.cache || 0) + Number(rec?.output || 0));
-            return { label, total: tot };
+            return { label: res.label, isUnattributed: res.isUnattributed, total: tot };
           })
           .filter(m => m.total > 0)
           .sort((a, b) => b.total - a.total)
@@ -6567,6 +6585,14 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           mList.appendChild(chip);
         }
         detail.appendChild(mList);
+        if (modelEntries.some(me => me.isUnattributed)) {
+          const noteEl = doc.createElement('div');
+          noteEl.className = 'om-hm-meta';
+          noteEl.setAttribute('data-ag-unattributed-note', '1');
+          noteEl.style.marginTop = '4px';
+          noteEl.textContent = resolveHmUnattributedNote();
+          detail.appendChild(noteEl);
+        }
       } else {
         const noM = doc.createElement('div');
         noM.className = 'om-hm-meta';
@@ -10255,18 +10281,27 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           if (st.cumSliceDim === 'model') {
             const byModel = new Map();
+            const unattrModelLabel = omHmTr('modelsUsage.unattributed', null, 'Unattributed');
+            const normHmSliceModel = (mk, metaObj) => {
+              const raw = String(mk || '').trim();
+              const cand = String(metaObj?.displayName || metaObj?.label || raw).trim();
+              const isUnattr = raw.toLowerCase() === '__unattributed__' || raw.toLowerCase() === 'unattributed' || cand.toLowerCase() === '__unattributed__';
+              return { label: isUnattr ? unattrModelLabel : (cand || raw), isUnattributed: isUnattr };
+            };
             const dateSet = new Set(summaryDateKeys);
             for (const [dk, dayModels] of Object.entries(norm.dailyModelMap || {})) {
               if (!dateSet.has(dk) || !dayModels || typeof dayModels !== 'object') continue;
               for (const [mk, rec] of Object.entries(dayModels)) {
                 const meta = norm.modelMetaByKey?.[mk];
-                const label = String(meta?.displayName || meta?.label || mk);
+                const resolved = normHmSliceModel(mk, meta);
+                const label = resolved.label;
                 const inp = Number(rec?.input || 0);
                 const cap = Number(rec?.cache || 0);
                 const out = Number(rec?.output || 0);
                 const tot = Math.max(Number(rec?.total || 0), inp + cap + out);
                 if (tot <= 0) continue;
-                const cur = byModel.get(label) || { name: label, tokens: 0, input: 0, cache: 0 };
+                const cur = byModel.get(label) || { name: label, isUnattributed: resolved.isUnattributed, tokens: 0, input: 0, cache: 0 };
+                if (resolved.isUnattributed) cur.isUnattributed = true;
                 cur.tokens += tot;
                 cur.input += inp;
                 cur.cache += cap;
@@ -10276,7 +10311,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             if (byModel.size === 0 && Array.isArray(norm.cacheOverview?.byModel)) {
               for (const m of norm.cacheOverview.byModel) {
                 const tot = Number(m.total || (Number(m.input || 0) + Number(m.cache || 0) + Number(m.output || 0)));
-                if (tot > 0) byModel.set(m.model, { name: m.model, tokens: tot, input: Number(m.input || 0), cache: Number(m.cache || 0) });
+                const resolved = normHmSliceModel(m.model, null);
+                if (tot > 0) byModel.set(resolved.label, { name: resolved.label, isUnattributed: Boolean(m.isUnattributed || resolved.isUnattributed), tokens: tot, input: Number(m.input || 0), cache: Number(m.cache || 0) });
               }
             }
             const sortedM = Array.from(byModel.values()).sort((a, b) => b.tokens - a.tokens);
@@ -10294,7 +10330,9 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
                   tokens: m.tokens,
                   pct: `${((m.tokens / mSum) * 100).toFixed(1)}%`,
                   lv: lvMap[idx] || 2,
-                  sub: omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
+                  sub: m.isUnattributed
+                    ? omHmTr('modelsUsage.unattributedNote', null, '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.')
+                    : omHmTr('hmDyn.cacheHitSub', { hit }, `Cache ${hit}`)
                 });
               });
               if (sortedM.length > 3) {

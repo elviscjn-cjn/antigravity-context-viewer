@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Pool de cota de modelos",
   "ns.proxyResetDirect.title": "Desativar proxy e restaurar conexão direta",
   "ns.proxyResetDirect.desc": "Desativa o proxy No-TUN e remove apenas os argumentos de inicialização e variáveis de ambiente gravados pelo plugin",
-  "ns.proxyResetDirect.btn": "Desativar proxy e restaurar conexão direta"
+  "ns.proxyResetDirect.btn": "Desativar proxy e restaurar conexão direta",
+  "modelsUsage.unattributedNote": "Isso significa que os registros locais não contêm metadados de modelo e não comprova redirecionamento para outro modelo."
 }

@@ -938,6 +938,7 @@ const PANEL_I18N = {
   'modelsUsage.hideUnattr': { 'zh-CN': '隐藏未标明', 'zh-TW': '隱藏未標明', en: 'Hide unattributed' },
   'modelsUsage.showUnattr': { 'zh-CN': '仅已标明 ✓', 'zh-TW': '僅已標明 ✓', en: 'Attributed only ✓' },
   'modelsUsage.unattributed': { 'zh-CN': '未标明模型', 'zh-TW': '未標明模型', en: 'Unattributed' },
+  'modelsUsage.unattributedNote': { 'zh-CN': '「未标明模型」表示本地记录里没有模型信息，不能证明请求被转到了其他模型。', 'zh-TW': '「未標明模型」表示本機記錄中沒有模型資訊，不能證明請求被轉到了其他模型。', en: '"Unattributed" means local records contain no model metadata and does not prove requests were routed to another model.' },
   'modelsUsage.prevTitle': { 'zh-CN': '查看更早时间段', 'zh-TW': '檢視更早時段', en: 'Previous period' },
   'modelsUsage.nextTitle': { 'zh-CN': '查看更新时间段', 'zh-TW': '檢視更新時段', en: 'Next period' },
   'modelsUsage.empty': { 'zh-CN': '当前时间窗暂无 Token 用量记录', 'zh-TW': '目前時間窗尚無 Token 用量紀錄', en: 'No token usage recorded in this period' },

@@ -143,7 +143,9 @@ function aggregateModelMapForPeriod(dailyModelMap = {}, modelMetaByKey = {}, per
 
       const cur = byModel.get(mKey) || {
         modelKey: mKey,
-        label: modelMetaByKey?.[mKey]?.label || mKey,
+        label: (mKey === '__unattributed__' || mKey === 'unattributed')
+          ? '未标明模型'
+          : (modelMetaByKey?.[mKey]?.label || mKey),
         totalTokens: 0,
         inputTokens: 0,
         cacheTokens: 0,

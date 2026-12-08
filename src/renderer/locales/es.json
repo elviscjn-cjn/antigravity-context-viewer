@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Fondo de cuota de modelos",
   "ns.proxyResetDirect.title": "Desactivar proxy y restaurar conexión directa",
   "ns.proxyResetDirect.desc": "Desactiva el proxy No-TUN y limpia los argumentos de inicio y variables de entorno escritos por el complemento sin borrar tu propio proxy",
-  "ns.proxyResetDirect.btn": "Desactivar proxy y restaurar conexión directa"
+  "ns.proxyResetDirect.btn": "Desactivar proxy y restaurar conexión directa",
+  "modelsUsage.unattributedNote": "Esto indica que los registros locales no contienen datos del modelo y no demuestra que la solicitud fuera redirigida a otro modelo."
 }

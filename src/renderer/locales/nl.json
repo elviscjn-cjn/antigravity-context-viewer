@@ -5282,5 +5282,6 @@
   "models.poolDefaultTitle": "Modelquotumpool",
   "ns.proxyResetDirect.title": "Proxy uitschakelen en directe verbinding herstellen",
   "ns.proxyResetDirect.desc": "Schakelt de No-TUN-proxy uit en verwijdert alleen de door de plug-in geschreven startparameters en omgevingsvariabelen",
-  "ns.proxyResetDirect.btn": "Proxy uitschakelen en directe verbinding herstellen"
+  "ns.proxyResetDirect.btn": "Proxy uitschakelen en directe verbinding herstellen",
+  "modelsUsage.unattributedNote": "Dit betekent dat lokale records geen modelinformatie bevatten en bewijst niet dat verzoeken naar een ander model zijn doorgestuurd."
 }
