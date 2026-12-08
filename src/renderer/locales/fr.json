@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy enregistré, mais la synchronisation du lanceur a échoué ; vérifiez les permissions des raccourcis",
   "proxy.code.disabledRestart": "Proxy désactivé et options/variables du plugin nettoyées ; redémarrez Antigravity pour la connexion directe",
   "proxy.code.disabledActive": "Proxy désactivé et options/variables du plugin nettoyées ; connexion directe rétablie",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy désactivé, mais la restauration du lanceur a échoué ; vérifiez les permissions des raccourcis"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy désactivé, mais la restauration du lanceur a échoué ; vérifiez les permissions des raccourcis",
+  "proxy.code.authChromiumUnsupported": "La fenêtre principale ne prend pas en charge les adresses proxy avec identifiant ou mot de passe ; les requêtes d’interface contourneront ce proxy. Utilisez un port local sans mot de passe dans votre client proxy."
 }

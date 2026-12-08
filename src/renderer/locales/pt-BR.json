@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy salvo, mas falhou a sincronização do inicializador; verifique as permissões dos atalhos",
   "proxy.code.disabledRestart": "Proxy desativado e parâmetros/variáveis do plugin removidos; reinicie o Antigravity para conexão direta",
   "proxy.code.disabledActive": "Proxy desativado e parâmetros/variáveis do plugin removidos; conexão direta restaurada",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy desativado, mas falhou a restauração do inicializador; verifique as permissões dos atalhos"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy desativado, mas falhou a restauração do inicializador; verifique as permissões dos atalhos",
+  "proxy.code.authChromiumUnsupported": "A janela principal não oferece suporte a endereços de proxy com usuário ou senha; as solicitações da interface não usarão este proxy. Use uma porta local sem senha no cliente de proxy."
 }

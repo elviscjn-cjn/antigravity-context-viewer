@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy disimpan, tetapi sinkronisasi peluncur gagal; periksa izin pintasan",
   "proxy.code.disabledRestart": "Proxy dinonaktifkan dan argumen/variabel lingkungan plugin dibersihkan; mulai ulang Antigravity untuk koneksi langsung",
   "proxy.code.disabledActive": "Proxy dinonaktifkan dan argumen/variabel lingkungan plugin dibersihkan; koneksi langsung dipulihkan",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy dinonaktifkan, tetapi pemulihan peluncur gagal; periksa izin pintasan"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy dinonaktifkan, tetapi pemulihan peluncur gagal; periksa izin pintasan",
+  "proxy.code.authChromiumUnsupported": "Jendela utama tidak mendukung alamat proxy dengan nama pengguna atau kata sandi, sehingga permintaan UI tidak akan melewati proxy ini. Gunakan port lokal tanpa kata sandi di aplikasi proxy Anda."
 }

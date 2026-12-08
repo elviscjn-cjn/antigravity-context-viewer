@@ -1786,6 +1786,25 @@ function createLiveRequestHandler({
                 : '已关闭代理并清除插件写入的启动参数与环境变量，已恢复直连';
             }
           }
+          const proxyWarningCodes = [];
+          if (mod === 'proxy' && cfg.modules.proxy.enabled && proxyProbe) {
+            if (Array.isArray(proxyProbe.warningCodes)) {
+              for (const wc of proxyProbe.warningCodes) {
+                if (wc && !proxyWarningCodes.includes(wc)) proxyWarningCodes.push(wc);
+              }
+            }
+            if (proxyProbe.warningCode && !proxyWarningCodes.includes(proxyProbe.warningCode)) {
+              proxyWarningCodes.push(proxyProbe.warningCode);
+            }
+            if (proxyWarningCodes.includes('proxy_auth_chromium_unsupported')) {
+              const authLimitMsg = '客户端主窗口不支持带用户名和密码的代理地址，界面请求不会走这个代理。建议在代理软件里使用不需要密码的本地端口。';
+              if (liveToggleMessage && !liveToggleMessage.includes(authLimitMsg)) {
+                liveToggleMessage = `${liveToggleMessage} ${authLimitMsg}`;
+              } else if (!liveToggleMessage) {
+                liveToggleMessage = authLimitMsg;
+              }
+            }
+          }
           const safeLauncherSync = launcherSyncOut && typeof launcherSyncOut === 'object'
             ? {
                 ...launcherSyncOut,
@@ -1808,6 +1827,9 @@ function createLiveRequestHandler({
             status: 'config_toggled',
             ...(messageCode ? { messageCode, messageParams } : {}),
             ...(proxyProbe?.warningCode ? { warningCode: proxyProbe.warningCode } : {}),
+            ...(proxyWarningCodes.length ? { warningCodes: proxyWarningCodes } : {}),
+            ...(Array.isArray(proxyProbe?.warnings) && proxyProbe.warnings.length ? { warnings: proxyProbe.warnings } : {}),
+            ...(proxyProbe?.hasCredentials ? { hasCredentials: true } : {}),
             data: redactResponseCfg(cfg),
             disk,
             runtime,

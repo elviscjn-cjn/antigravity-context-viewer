@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy opgeslagen, maar synchronisatie van starter mislukt; controleer snelkoppelingsrechten",
   "proxy.code.disabledRestart": "Proxy uitgeschakeld en door plugin geschreven startparameters/omgevingsvariabelen gewist; herstart Antigravity voor directe verbinding",
   "proxy.code.disabledActive": "Proxy uitgeschakeld en door plugin geschreven startparameters/omgevingsvariabelen gewist; directe verbinding hersteld",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy uitgeschakeld, maar herstellen van starter mislukt; controleer snelkoppelingsrechten"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy uitgeschakeld, maar herstellen van starter mislukt; controleer snelkoppelingsrechten",
+  "proxy.code.authChromiumUnsupported": "Het hoofdvenster ondersteunt geen proxy-adressen met gebruikersnaam of wachtwoord; UI-verzoeken omzeilen deze proxy. Gebruik een lokale poort zonder wachtwoord in uw proxy-app."
 }

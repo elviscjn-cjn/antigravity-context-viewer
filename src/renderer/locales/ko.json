@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "프록시를 저장했지만 런처 동기화에 실패했습니다. 바로 가기 권한을 확인하세요",
   "proxy.code.disabledRestart": "프록시를 끄고 플러그인이 기록한 실행 인수와 환경 변수를 지웠습니다. Antigravity를 재시작하면 직접 연결로 복원됩니다",
   "proxy.code.disabledActive": "프록시를 끄고 플러그인이 기록한 실행 인수와 환경 변수를 지웠습니다. 직접 연결이 복원되었습니다",
-  "proxy.code.disabledLauncherRestoreFailed": "프록시를 껐지만 런처 복원에 실패했습니다. 바로 가기 권한을 확인하세요"
+  "proxy.code.disabledLauncherRestoreFailed": "프록시를 껐지만 런처 복원에 실패했습니다. 바로 가기 권한을 확인하세요",
+  "proxy.code.authChromiumUnsupported": "데스크톱 메인 창은 사용자 이름이나 비밀번호가 포함된 프록시 주소를 지원하지 않으므로 UI 요청이 이 프록시를 거치지 않습니다. 프록시 앱에서 비밀번호가 없는 로컬 포트를 사용하세요."
 }

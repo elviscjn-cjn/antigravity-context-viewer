@@ -34250,15 +34250,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const portLabel = d.authFailed
       ? t('settings.proxy.resAuthFailed')
       : (d.proxyReachable ? t('settings.proxy.resReachable') : t('settings.proxy.resUnreachable'));
-    const detailText = (d.errorCode || d.warningCode || d.error || d.warning)
+    const detailText = (d.errorCode || d.warningCode || (Array.isArray(d.warningCodes) && d.warningCodes.length) || d.error || d.warning)
       ? formatProxyStatusMessage(d, '')
       : '';
+    const detailColor = (d.errorCode || d.error) ? 'var(--ag-danger)' : 'var(--ag-warn, #f59e0b)';
     proxyTestResult.innerHTML = `
       ${t('settings.proxy.resFmt')}: ${d.configValid ? t('settings.proxy.resValid') : t('settings.proxy.resInvalid')}<br>
       ${t('settings.proxy.resPort')}: ${portLabel}<br>
       ${t('settings.proxy.resNet')}: ${d.internetReachable ? t('settings.proxy.resOnline') : t('settings.proxy.resOffline')}<br>
       ${t('settings.proxy.resModel')}: ${t('settings.proxy.resPending')}
-      ${detailText ? `<br><span style="color:var(--ag-danger)">⚠️ ${detailText}</span>` : ''}
+      ${detailText ? `<br><span style="color:${detailColor}">⚠️ ${detailText}</span>` : ''}
     `;
   }
 
@@ -42023,12 +42024,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const strictUpd = recomputeStrictUpdateState();
         const proxyTestReport = lastProxyTestState?.res?.data || lastProxyTestState?.res || null;
         const proxyTestReachableOk = Boolean(proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable && !proxyTestReport.authFailed);
+        const proxyTestWarnText = (proxyTestReachableOk && (proxyTestReport?.warningCode || (Array.isArray(proxyTestReport?.warningCodes) && proxyTestReport.warningCodes.length)))
+          ? formatProxyStatusMessage(proxyTestReport, '')
+          : '';
         const proxyTestText = lastProxyTestState
           ? (lastProxyTestState.pending
             ? t('settings.proxy.testingDetail')
             : (proxyTestReachableOk
               ? (proxyTestReport.internetReachable
-                ? t('settings.proxy.resReachable')
+                ? (proxyTestWarnText ? `${t('settings.proxy.resReachable')} — ${proxyTestWarnText}` : t('settings.proxy.resReachable'))
                 : (formatProxyStatusMessage(proxyTestReport, '') || t('settings.proxy.resReachable')))
               : (formatProxyStatusMessage(proxyTestReport || lastProxyTestState.res, '')
                 || translateBackendText(proxyTestReport?.error || lastProxyTestState.res?.error || lastProxyTestState.thrownErr)
@@ -43002,9 +43006,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const ok = Boolean(report.configValid && report.proxyReachable && !report.authFailed);
             const resolveTestMsg = () => {
               if (ok) {
+                const warnText = (report.warningCode || (Array.isArray(report.warningCodes) && report.warningCodes.length))
+                  ? formatProxyStatusMessage(report, '')
+                  : '';
                 return report.internetReachable
-                  ? t('settings.proxy.resReachable')
-                  : (formatProxyStatusMessage(report, '') || t('settings.proxy.resReachable'));
+                  ? (warnText ? `${t('settings.proxy.resReachable')} — ${warnText}` : t('settings.proxy.resReachable'))
+                  : (warnText || t('settings.proxy.resReachable'));
               }
               return formatProxyStatusMessage(report, '')
                 || formatProxyStatusMessage(res, '')

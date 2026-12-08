@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Đã lưu proxy nhưng đồng bộ trình khởi chạy thất bại; kiểm tra quyền lối tắt",
   "proxy.code.disabledRestart": "Đã tắt proxy và xóa tham số khởi chạy/biến môi trường của plugin; khởi động lại Antigravity để kết nối trực tiếp",
   "proxy.code.disabledActive": "Đã tắt proxy và xóa tham số khởi chạy/biến môi trường của plugin; đã khôi phục kết nối trực tiếp",
-  "proxy.code.disabledLauncherRestoreFailed": "Đã tắt proxy nhưng khôi phục trình khởi chạy thất bại; kiểm tra quyền lối tắt"
+  "proxy.code.disabledLauncherRestoreFailed": "Đã tắt proxy nhưng khôi phục trình khởi chạy thất bại; kiểm tra quyền lối tắt",
+  "proxy.code.authChromiumUnsupported": "Cửa sổ chính không hỗ trợ địa chỉ proxy có tên người dùng hoặc mật khẩu nên các yêu cầu giao diện sẽ không đi qua proxy này. Hãy dùng cổng cục bộ không cần mật khẩu trong ứng dụng proxy."
 }

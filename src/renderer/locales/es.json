@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy guardado, pero falló la sincronización del lanzador; comprueba los permisos de los accesos directos",
   "proxy.code.disabledRestart": "Proxy desactivado y parámetros/variables del complemento eliminados; reinicia Antigravity para conexión directa",
   "proxy.code.disabledActive": "Proxy desactivado y parámetros/variables del complemento eliminados; conexión directa restaurada",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy desactivado, pero falló la restauración del lanzador; comprueba los permisos de los accesos directos"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy desactivado, pero falló la restauración del lanzador; comprueba los permisos de los accesos directos",
+  "proxy.code.authChromiumUnsupported": "La ventana principal no admite direcciones de proxy con usuario o contraseña; las solicitudes de la interfaz no usarán este proxy. Usa un puerto local sin contraseña en tu cliente de proxy."
 }

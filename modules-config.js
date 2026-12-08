@@ -961,6 +961,9 @@ function probeHttpLikeProxyPort(host, port, options = {}) {
   });
 }
 
+const PROXY_AUTH_CHROMIUM_UNSUPPORTED_CODE = 'proxy_auth_chromium_unsupported';
+const PROXY_AUTH_CHROMIUM_UNSUPPORTED_MSG = '客户端主窗口不支持带用户名和密码的代理地址，界面请求不会走这个代理。建议在代理软件里使用不需要密码的本地端口。';
+
 async function testProxyHealth(proxyUrlStr, options = {}) {
   const { redactProxyUrl, detectSystemProxy } = require('./meter-proxy');
   const report = {
@@ -968,6 +971,7 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
     proxyReachable: false,
     internetReachable: false,
     modelCallVerified: false,
+    hasCredentials: false,
     authFailed: false,
     authRequired: false,
     upstreamSlow: false,
@@ -980,8 +984,10 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
     detectedSystemProxy: null,
     errorCode: null,
     warningCode: null,
+    warningCodes: [],
     error: null,
     warning: null,
+    warnings: [],
     testedAt: new Date().toISOString()
   };
 
@@ -1007,10 +1013,35 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
 
   const probeTimeout = Number.isFinite(options?.timeout) && options.timeout > 0 ? options.timeout : 2500;
   const hasCreds = Boolean(decodedUser || decodedPass);
+  report.hasCredentials = hasCreds;
   const authHeader = hasCreds
     ? `Basic ${Buffer.from(`${decodedUser}:${decodedPass}`).toString('base64')}`
     : null;
   const socksAuth = hasCreds ? { username: decodedUser, password: decodedPass } : null;
+
+  const finalizeReachableWarnings = () => {
+    if (report.warningCode && !report.warningCodes.includes(report.warningCode)) {
+      report.warningCodes.push(report.warningCode);
+    }
+    if (report.warning && !report.warnings.includes(report.warning)) {
+      report.warnings.push(report.warning);
+    } else if (report.error && report.warningCode && !report.warnings.includes(report.error)) {
+      report.warnings.push(report.error);
+    }
+    if (hasCreds && report.configValid && report.proxyReachable && !report.authFailed) {
+      if (!report.warningCodes.includes(PROXY_AUTH_CHROMIUM_UNSUPPORTED_CODE)) {
+        report.warningCodes.push(PROXY_AUTH_CHROMIUM_UNSUPPORTED_CODE);
+      }
+      if (!report.warnings.includes(PROXY_AUTH_CHROMIUM_UNSUPPORTED_MSG)) {
+        report.warnings.push(PROXY_AUTH_CHROMIUM_UNSUPPORTED_MSG);
+      }
+      if (!report.warningCode) {
+        report.warningCode = PROXY_AUTH_CHROMIUM_UNSUPPORTED_CODE;
+      }
+      report.warning = report.warnings.join(' ');
+    }
+    return report;
+  };
 
   // 阶段 2: 本地代理端口可达性、协议与认证检测（区分 HTTP / HTTPS TLS / SOCKS5）
   try {
@@ -1083,12 +1114,12 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
         ? `代理端口 (${endpoint}) 可连接，但上游节点响应较慢`
         : `代理端口 (${endpoint}) 可连接，但上游节点返回异常${report.httpStatus ? ` (HTTP ${report.httpStatus})` : ''}`;
       if (options?.connectOnly === true) {
-        return report;
+        return finalizeReachableWarnings();
       }
       report.internetReachable = false;
       report.errorCode = report.warningCode;
       report.error = report.warning;
-      return report;
+      return finalizeReachableWarnings();
     }
   } catch (e) {
     report.errorCode = 'proxy_probe_error';
@@ -1097,7 +1128,7 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
   }
 
   if (options?.connectOnly === true) {
-    return report;
+    return finalizeReachableWarnings();
   }
 
   // 阶段 3: 外网连通性检测 (通过代理探测 Google)
@@ -1168,7 +1199,7 @@ async function testProxyHealth(proxyUrlStr, options = {}) {
     report.error = `外网连通性测试异常: ${sanitizeProxyText(e?.message || String(e), secretsToScrub)}`;
   }
 
-  return report;
+  return finalizeReachableWarnings();
 }
 
 function isInsideMacAppBundlePath(targetPath) {

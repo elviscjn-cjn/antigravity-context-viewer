@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy salvato, ma sincronizzazione del launcher non riuscita; controlla i permessi",
   "proxy.code.disabledRestart": "Proxy disattivato e parametri/variabili del plugin rimossi; riavvia Antigravity per la connessione diretta",
   "proxy.code.disabledActive": "Proxy disattivato e parametri/variabili del plugin rimossi; connessione diretta ripristinata",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy disattivato, ma ripristino del launcher non riuscito; controlla i permessi"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy disattivato, ma ripristino del launcher non riuscito; controlla i permessi",
+  "proxy.code.authChromiumUnsupported": "La finestra principale non supporta indirizzi proxy con nome utente o password; le richieste dell’interfaccia non passeranno da questo proxy. Usa una porta locale senza password nel client proxy."
 }

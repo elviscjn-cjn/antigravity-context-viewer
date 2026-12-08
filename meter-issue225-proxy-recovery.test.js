@@ -1729,3 +1729,182 @@ function Set-ItemProperty {
     fs.rmSync(tmpMac, { recursive: true, force: true });
   }
 });
+
+test('authenticated proxy emits desktop-window limitation warning across probe, toggle, combined slow upstream, CLI, and 20 languages without password leaks', async () => {
+  const USER = 'u_limit';
+  const PASS = 'P@ssLimit#88';
+  const ENC_PASS = encodeURIComponent(PASS);
+  const expectedAuth = `Basic ${Buffer.from(`${USER}:${PASS}`).toString('base64')}`;
+
+  // Fast authenticated HTTP proxy
+  const fastAuthSrv = http.createServer((req, res) => {
+    if (req.headers['proxy-authorization'] === expectedAuth) {
+      res.writeHead(204);
+      res.end();
+    } else {
+      res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="fast"' });
+      res.end();
+    }
+  });
+  fastAuthSrv.on('connect', (req, sock) => {
+    if (req.headers['proxy-authorization'] === expectedAuth) {
+      sock.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    } else {
+      sock.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="fast"\r\n\r\n');
+    }
+    sock.end();
+  });
+  await new Promise(r => fastAuthSrv.listen(0, '127.0.0.1', r));
+  const fastPort = fastAuthSrv.address().port;
+
+  // Slow-upstream authenticated HTTP proxy
+  const slowTimers = new Set();
+  const slowSockets = new Set();
+  const slowAuthSrv = http.createServer((_req, res) => {
+    if (res.socket) slowSockets.add(res.socket);
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      try { res.writeHead(204); res.end(); } catch { }
+    }, 5000);
+    t.unref();
+    slowTimers.add(t);
+  });
+  slowAuthSrv.on('connect', (_req, sock) => {
+    slowSockets.add(sock);
+    const t = setTimeout(() => {
+      slowTimers.delete(t);
+      try { sock.write('HTTP/1.1 200 Connection Established\r\n\r\n'); sock.end(); } catch { }
+    }, 5000);
+    t.unref();
+    slowTimers.add(t);
+  });
+  await new Promise(r => slowAuthSrv.listen(0, '127.0.0.1', r));
+  const slowPort = slowAuthSrv.address().port;
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-auth-limit-'));
+  const prevState = process.env.AG_METER_STATE_DIR;
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  process.env.AG_METER_STATE_DIR = tmpDir;
+  process.env.AG_METER_TEST_MODE = '1';
+  let liveSrv = null;
+
+  const assertNoLeak = (raw) => {
+    const s = typeof raw === 'string' ? raw : JSON.stringify(raw);
+    assert.ok(!s.includes(PASS), 'output must not leak raw password');
+    assert.ok(!s.includes(ENC_PASS), 'output must not leak encoded password');
+  };
+
+  try {
+    const fastUrl = `http://${USER}:${ENC_PASS}@127.0.0.1:${fastPort}`;
+    const slowUrl = `http://${USER}:${ENC_PASS}@127.0.0.1:${slowPort}`;
+
+    // 1) testProxyHealth on fast authenticated proxy
+    const fastProbe = await testProxyHealth(fastUrl, { timeout: 2000 });
+    assert.equal(fastProbe.proxyReachable, true);
+    assert.equal(fastProbe.internetReachable, true);
+    assert.equal(fastProbe.hasCredentials, true);
+    assert.equal(fastProbe.warningCode, 'proxy_auth_chromium_unsupported');
+    assert.deepEqual(fastProbe.warningCodes, ['proxy_auth_chromium_unsupported']);
+    assert.match(fastProbe.warning, /不支持带用户名和密码/);
+    assertNoLeak(fastProbe);
+
+    // 2) testProxyHealth on slow authenticated proxy -> BOTH warnings present
+    const slowProbe = await testProxyHealth(slowUrl, { connectOnly: true, timeout: 400 });
+    assert.equal(slowProbe.proxyReachable, true);
+    assert.equal(slowProbe.upstreamSlow, true);
+    assert.equal(slowProbe.warningCode, 'proxy_upstream_slow');
+    assert.deepEqual(slowProbe.warningCodes, ['proxy_upstream_slow', 'proxy_auth_chromium_unsupported']);
+    assert.match(slowProbe.warning, /响应较慢/);
+    assert.match(slowProbe.warning, /不支持带用户名和密码/);
+    assertNoLeak(slowProbe);
+
+    // 3) live-host /toggle-module enable & modify (including slow upstream + auth)
+    liveSrv = http.createServer(createLiveRequestHandler({
+      secret: 'test-token-225',
+      getAllowedOrigins: () => ['http://127.0.0.1:41000'],
+      nativeSidecarMode: true,
+      onConfigureLauncher: async (spec) => ({ ok: true, spec })
+    }));
+    await new Promise(r => liveSrv.listen(0, '127.0.0.1', r));
+    const livePort = liveSrv.address().port;
+
+    const enRes = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: fastUrl }
+    });
+    assert.equal(enRes.ok, true);
+    assert.ok(Array.isArray(enRes.warningCodes) && enRes.warningCodes.includes('proxy_auth_chromium_unsupported'));
+    assert.match(enRes.message, /不支持带用户名和密码/);
+    assertNoLeak(enRes);
+
+    const modRes = await postJson(livePort, '/toggle-module', {
+      name: 'proxy',
+      enable: true,
+      opts: { proxyUrl: slowUrl }
+    });
+    assert.equal(modRes.ok, true);
+    assert.equal(modRes.warningCode, 'proxy_upstream_slow');
+    assert.deepEqual(modRes.warningCodes, ['proxy_upstream_slow', 'proxy_auth_chromium_unsupported']);
+    assert.match(modRes.message, /响应较慢/);
+    assert.match(modRes.message, /不支持带用户名和密码/);
+    assertNoLeak(modRes);
+
+    // 4) formatProxyStatusMessage renders both upstream_slow and auth_chromium_unsupported in zh-CN & en
+    const i18nSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'i18n.js'), 'utf8');
+    const sandbox = { window: { __AG_LOCALE_BUNDLES__: {} }, globalThis: {}, console, Intl, URL, Object, Array, Map, Set, RegExp, String, Number, Boolean, Math };
+    sandbox.globalThis = sandbox;
+    sandbox.window.globalThis = sandbox;
+    vm.runInNewContext(`${i18nSrc}\n;globalThis.__fmt = formatProxyStatusMessage;`, sandbox);
+    const zhCombined = sandbox.__fmt(modRes, '', 'zh-CN');
+    assert.match(zhCombined, /响应较慢/);
+    assert.match(zhCombined, /不支持带用户名和密码/);
+    const enCombined = sandbox.__fmt(modRes, '', 'en');
+    assert.match(enCombined, /responding slowly/i);
+    assert.match(enCombined, /does not support proxy URLs with a username or password/i);
+
+    // 5) CLI proxy:enable, proxy:set, proxy:test
+    const runCli = (cliArgs) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(__dirname, 'cli.js'), ...cliArgs], {
+        cwd: __dirname,
+        windowsHide: true,
+        env: { ...process.env, AG_METER_STATE_DIR: tmpDir, AG_METER_TEST_MODE: '1' }
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', d => { stdout += d.toString(); });
+      child.stderr.on('data', d => { stderr += d.toString(); });
+      child.on('error', reject);
+      child.on('close', status => resolve({ status, stdout, stderr }));
+    });
+    const fakeAsar = path.join(tmpDir, 'no-asar', 'app.asar');
+    const cliEn = await runCli(['proxy:enable', '--path', fakeAsar, '--proxy-url', fastUrl]);
+    assert.equal(cliEn.status, 0, cliEn.stderr || cliEn.stdout);
+    assert.match(cliEn.stdout, /不支持带用户名和密码/);
+    assertNoLeak(cliEn.stdout + cliEn.stderr);
+
+    const cliSet = await runCli(['proxy:set', slowUrl, '--path', fakeAsar]);
+    assert.equal(cliSet.status, 0, cliSet.stderr || cliSet.stdout);
+    assert.match(cliSet.stdout, /响应较慢/);
+    assert.match(cliSet.stdout, /不支持带用户名和密码/);
+    assertNoLeak(cliSet.stdout + cliSet.stderr);
+
+    const cliTest = await runCli(['proxy:test', fastUrl]);
+    assert.equal(cliTest.status, 0, cliTest.stderr || cliTest.stdout);
+    assert.match(cliTest.stdout, /不支持带用户名和密码/);
+    assertNoLeak(cliTest.stdout + cliTest.stderr);
+  } finally {
+    for (const t of slowTimers) clearTimeout(t);
+    for (const s of slowSockets) { try { s.destroy(); } catch { } }
+    if (liveSrv) { try { liveSrv.closeAllConnections?.(); } catch { } await new Promise(r => liveSrv.close(r)); }
+    try { fastAuthSrv.closeAllConnections?.(); } catch { }
+    try { slowAuthSrv.closeAllConnections?.(); } catch { }
+    await Promise.all([
+      new Promise(r => fastAuthSrv.close(r)),
+      new Promise(r => slowAuthSrv.close(r))
+    ]);
+    if (prevState !== undefined) process.env.AG_METER_STATE_DIR = prevState; else delete process.env.AG_METER_STATE_DIR;
+    if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

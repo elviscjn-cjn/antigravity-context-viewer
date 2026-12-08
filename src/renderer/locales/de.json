@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy gespeichert, aber Synchronisierung des Starters fehlgeschlagen; Berechtigungen prüfen",
   "proxy.code.disabledRestart": "Proxy deaktiviert und vom Plugin gesetzte Startparameter/Umgebungsvariablen entfernt; Antigravity neu starten für Direktverbindung",
   "proxy.code.disabledActive": "Proxy deaktiviert und vom Plugin gesetzte Startparameter/Umgebungsvariablen entfernt; Direktverbindung wiederhergestellt",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy deaktiviert, aber Wiederherstellung des Starters fehlgeschlagen; Berechtigungen prüfen"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy deaktiviert, aber Wiederherstellung des Starters fehlgeschlagen; Berechtigungen prüfen",
+  "proxy.code.authChromiumUnsupported": "Das Hauptfenster unterstützt keine Proxy-Adressen mit Benutzername oder Passwort; UI-Anfragen umgehen diesen Proxy. Verwenden Sie im Proxy-Client einen lokalen Port ohne Passwort."
 }

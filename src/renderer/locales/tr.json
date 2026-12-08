@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "Proxy kaydedildi ancak başlatıcı eşitlemesi başarısız; kısayol izinlerini kontrol edin",
   "proxy.code.disabledRestart": "Proxy kapatıldı ve eklentinin eklediği başlatma argümanları ile ortam değişkenleri temizlendi; doğrudan bağlantı için Antigravity uygulamasını yeniden başlatın",
   "proxy.code.disabledActive": "Proxy kapatıldı ve eklentinin eklediği başlatma argümanları ile ortam değişkenleri temizlendi; doğrudan bağlantı geri yüklendi",
-  "proxy.code.disabledLauncherRestoreFailed": "Proxy kapatıldı ancak başlatıcı geri yüklenemedi; kısayol izinlerini kontrol edin"
+  "proxy.code.disabledLauncherRestoreFailed": "Proxy kapatıldı ancak başlatıcı geri yüklenemedi; kısayol izinlerini kontrol edin",
+  "proxy.code.authChromiumUnsupported": "Ana pencere kullanıcı adı veya parola içeren proxy adreslerini desteklemez; arayüz istekleri bu proxy üzerinden geçmez. Proxy uygulamanızda parolasız yerel bir bağlantı noktası kullanın."
 }

@@ -5320,5 +5320,6 @@
   "proxy.code.savedLauncherSyncFailed": "プロキシ設定を保存しましたが、ランチャーの同期に失敗しました。ショートカット権限を確認してください",
   "proxy.code.disabledRestart": "プロキシを無効化し、プラグインが書き込んだ起動引数と環境変数を消去しました。Antigravity を再起動すると直接接続に戻ります",
   "proxy.code.disabledActive": "プロキシを無効化し、プラグインが書き込んだ起動引数と環境変数を消去しました。直接接続に戻りました",
-  "proxy.code.disabledLauncherRestoreFailed": "プロキシを無効化しましたが、ランチャーの復元に失敗しました。ショートカット権限を確認してください"
+  "proxy.code.disabledLauncherRestoreFailed": "プロキシを無効化しましたが、ランチャーの復元に失敗しました。ショートカット権限を確認してください",
+  "proxy.code.authChromiumUnsupported": "デスクトップのメインウィンドウはユーザー名・パスワード付きのプロキシURLに対応していないため、UI通信はこのプロキシを経由しません。プロキシソフトで認証不要のローカルポートを使用してください。"
 }

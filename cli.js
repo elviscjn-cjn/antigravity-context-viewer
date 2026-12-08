@@ -4854,8 +4854,11 @@ async function main() {
         launcherRes = configureDesktopLaunchEntries({ cdpMode: 'preserve', proxySpec });
       }
       console.log(`免 TUN 代理已开启 (${safeProxyUrl})，重启 Antigravity 后生效。`);
-      if (probe.warning) {
-        console.log(`   - 提示: ${probe.warning}`);
+      const enableWarnings = Array.isArray(probe.warnings) && probe.warnings.length
+        ? probe.warnings
+        : (probe.warning ? [probe.warning] : []);
+      for (const w of enableWarnings) {
+        console.log(`   - 提示: ${w}`);
       }
       if (launcherRes?.updated?.length) {
         console.log(`   - 已同步启动入口: ${launcherRes.updated.join(', ')}`);
@@ -4912,8 +4915,14 @@ async function main() {
       }
     }
     console.log(`代理地址已更新为: ${safeNewUrl}`);
-    if (probe?.warning) {
-      console.log(`   - 提示: ${probe.warning}`);
+    const setWarnings = Array.isArray(probe?.warnings) && probe.warnings.length
+      ? probe.warnings
+      : (probe?.warning ? [probe.warning] : []);
+    if (!setWarnings.length && (check.username || check.password)) {
+      setWarnings.push('客户端主窗口不支持带用户名和密码的代理地址，界面请求不会走这个代理。建议在代理软件里使用不需要密码的本地端口。');
+    }
+    for (const w of setWarnings) {
+      console.log(`   - 提示: ${w}`);
     }
   } else if (cmd === 'proxy:test') {
     const { loadModulesConfig, testProxyHealth } = require('./modules-config');
@@ -4931,7 +4940,12 @@ async function main() {
     console.log(`  - 4. 真实模型请求: 待通过真实在线会话验证 (分层标定)`);
     if (r.suggestedProxyUrl) console.log(`  建议修改为: ${r.suggestedProxyUrl}`);
     if (r.error) console.log(`  原因说明: ${r.error}`);
-    else if (r.warning) console.log(`  提示信息: ${r.warning}`);
+    const testWarnings = Array.isArray(r.warnings) && r.warnings.length
+      ? r.warnings.filter(w => w && w !== r.error)
+      : (r.warning && r.warning !== r.error ? [r.warning] : []);
+    for (const w of testWarnings) {
+      console.log(`  提示信息: ${w}`);
+    }
   } else if (cmd === 'proxy:launch' || cmd === 'proxy:launcher') {
     const {
       resolveAntigravityExecutable,

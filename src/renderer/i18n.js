@@ -2027,6 +2027,7 @@ const PANEL_I18N = {
   'proxy.code.systemProxyHint': { 'zh-CN': '（检测到当前系统代理为 {sysProxy}，请核对端口是否一致）', 'zh-TW': '（偵測到目前系統代理為 {sysProxy}，請核對連接埠是否一致）', en: '(Detected system proxy: {sysProxy}; verify the port matches)' },
   'proxy.code.probeError': { 'zh-CN': '本地代理端口检测异常，请确认代理设置后重试', 'zh-TW': '本機代理連接埠偵測異常，請確認代理設定後重試', en: 'Local proxy probe failed; verify settings and try again' },
   'proxy.code.upstreamSlow': { 'zh-CN': '代理端口 ({endpoint}) 可连接，但上游节点响应较慢', 'zh-TW': '代理連接埠 ({endpoint}) 可連線，但上游節點回應較慢', en: 'Proxy port ({endpoint}) is reachable, but the upstream node is responding slowly' },
+  'proxy.code.authChromiumUnsupported': { 'zh-CN': '客户端主窗口不支持带用户名和密码的代理地址，界面请求不会走这个代理。建议在代理软件里使用不需要密码的本地端口。', 'zh-TW': '用戶端主視窗不支援含使用者名稱和密碼的代理位址，介面請求不會走此代理。建議在代理軟體中使用無需密碼的本機連接埠。', en: 'The desktop window does not support proxy URLs with a username or password, so UI requests will bypass this proxy. Use a local proxy port without authentication in your proxy client.' },
   'proxy.code.upstreamUnreachable': { 'zh-CN': '代理端口 ({endpoint}) 可连接，但上游节点暂时不通或返回异常', 'zh-TW': '代理連接埠 ({endpoint}) 可連線，但上游節點暫時無法連線或回傳異常', en: 'Proxy port ({endpoint}) is reachable, but the upstream node is temporarily unavailable' },
   'proxy.code.internetUnreachable': { 'zh-CN': '代理端口可连接，但外网访问无响应，可能节点异常或未接通公网', 'zh-TW': '代理連接埠可連線，但外部網路無回應，可能節點異常或未接通公網', en: 'Proxy port is reachable, but public internet did not respond' },
   'proxy.code.internetTestError': { 'zh-CN': '外网连通性测试异常', 'zh-TW': '外部網路連通性測試異常', en: 'Public internet connectivity test error' },
@@ -5121,6 +5122,7 @@ const PROXY_STATUS_CODE_KEY_MAP = {
   proxy_port_unreachable: 'proxy.code.portUnreachable',
   proxy_probe_error: 'proxy.code.probeError',
   proxy_upstream_slow: 'proxy.code.upstreamSlow',
+  proxy_auth_chromium_unsupported: 'proxy.code.authChromiumUnsupported',
   proxy_upstream_unreachable: 'proxy.code.upstreamUnreachable',
   proxy_internet_unreachable: 'proxy.code.internetUnreachable',
   proxy_internet_test_error: 'proxy.code.internetTestError',
@@ -5174,12 +5176,41 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
         const hint = tr('proxy.code.systemProxyHint', { sysProxy });
         if (hint) text = `${text} ${hint}`;
       }
+      const extraWarningCodes = Array.isArray(payload.warningCodes)
+        ? payload.warningCodes
+        : (Array.isArray(payload.probe?.warningCodes) ? payload.probe.warningCodes : []);
+      const seenCodes = new Set([code]);
+      for (const extraCode of extraWarningCodes) {
+        if (!extraCode || seenCodes.has(extraCode)) continue;
+        seenCodes.add(extraCode);
+        const extraKey = PROXY_STATUS_CODE_KEY_MAP[extraCode];
+        if (!extraKey) continue;
+        const extraText = tr(extraKey, { endpoint: endpoint || url, url: url || endpoint, suggested });
+        if (extraText && !text.includes(extraText)) {
+          text = text ? `${text} ${extraText}` : extraText;
+        }
+      }
       return text;
     }
     if (fallbackKey) {
       const mp = (payload.messageParams && typeof payload.messageParams === 'object') ? payload.messageParams : {};
       const url = mp.url || payload.normalizedProxyUrl || '';
-      return tr(fallbackKey, { url });
+      let text = tr(fallbackKey, { url });
+      const extraWarningCodes = Array.isArray(payload.warningCodes)
+        ? payload.warningCodes
+        : (Array.isArray(payload.probe?.warningCodes) ? payload.probe.warningCodes : []);
+      const seenCodes = new Set();
+      for (const extraCode of extraWarningCodes) {
+        if (!extraCode || seenCodes.has(extraCode)) continue;
+        seenCodes.add(extraCode);
+        const extraKey = PROXY_STATUS_CODE_KEY_MAP[extraCode];
+        if (!extraKey) continue;
+        const extraText = tr(extraKey, { url });
+        if (extraText && !text.includes(extraText)) {
+          text = text ? `${text} ${extraText}` : extraText;
+        }
+      }
+      return text;
     }
     const raw = payload.error || payload.warning || payload.message || '';
     if (raw) return translateBackendText(raw);
