@@ -2308,3 +2308,199 @@ test('sidecar onHostGone: arms force-exit timer before shutdown so a hung shutdo
     try { if (child.exitCode === null) child.kill('SIGKILL'); } catch { }
   }
 });
+
+test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plugin panel page, stays 0 when foreign panel exists, injects once across 5 cycles, and restores exact matching when own panel appears', async () => {
+  const { reinjectMissingCdpPagesIfNeeded, filterOwnedCdpPages } = require('./live-host');
+  const mainMjsSrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  assert.ok(mainMjsSrc.includes('panelFallbackState'), 'main.mjs must track panelFallbackState across poll cycles');
+
+  const tmpState = makeTmpDir('ag-panel-fallback-');
+  try {
+    const ownerAlive = new Map([[44001, true]]);
+    const probeOwnerHealth = async ({ port }) => Boolean(ownerAlive.get(Number(port)));
+
+    const makeWorld = (pages) => {
+      const domByWs = new Map();
+      const injectLog = [];
+      for (const p of pages) {
+        domByWs.set(p.webSocketDebuggerUrl, { mounted: false, version: '', port: 0, pid: 0, token: '', injectCount: 0 });
+      }
+      const createClient = async (wsUrl) => ({
+        async evaluateValue() {
+          const st = domByWs.get(wsUrl);
+          if (!st || !st.mounted) return { mounted: false };
+          return { mounted: true, version: st.version, port: st.port, pid: st.pid, token: st.token };
+        },
+        close() {}
+      });
+      const hotInject = async (opts) => {
+        const targets = Array.isArray(opts.targetPages) && opts.targetPages.length > 0 ? opts.targetPages : pages;
+        for (const tp of targets) {
+          const st = domByWs.get(tp.webSocketDebuggerUrl);
+          if (!st) continue;
+          st.mounted = true;
+          st.version = String(opts.liveInfo?.version || '');
+          st.port = Number(opts.liveInfo?.port || 0);
+          st.pid = Number(opts.liveInfo?.pid || 0);
+          st.token = String(opts.liveInfo?.token || '');
+          st.injectCount += 1;
+          injectLog.push({ pageId: tp.id, port: st.port, version: st.version });
+        }
+        return { ok: true, injectedCount: targets.length, failedCount: 0 };
+      };
+      return { domByWs, injectLog, createClient, hotInject };
+    };
+
+    // 场景 1: 无任何插件面板页且 LS 端口 != 页面端口 -> 20s 前为 0 次，20s 后注入 1 次，再运行 5 个周期仍为 1 次，之后出现自己面板页恢复精准匹配且不重复注入
+    {
+      const pageA = { id: 'winA', type: 'page', url: 'https://127.0.0.1:59061/', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/winA' };
+      const pageB = { id: 'winB', type: 'page', url: 'https://127.0.0.1:60061/', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/winB' };
+      const world = makeWorld([pageA, pageB]);
+      const liveInfo = { port: 44001, pid: 4001, token: 'tok1', version: '1.0.15' };
+      const verifiedPageMap = new Map();
+      const panelFallbackState = { firstMissingPanelAt: null };
+      let fakeNow = 100000;
+
+      const snapNoPanel = {
+        cdpPortAlive: true,
+        port: 59059,
+        pages: [pageA],
+        allTargets: [pageA],
+        origins: ['https://127.0.0.1:59061']
+      };
+      const callOnce = (snap) => reinjectMissingCdpPagesIfNeeded(snap, liveInfo, {
+        stateDir: tmpState,
+        _ignoreWatchLock: true,
+        reverifyIntervalMs: 0,
+        ownedLsAddress: '127.0.0.1:58212',
+        ownedWebPort: 58210,
+        allTargets: snap.allTargets,
+        verifiedPageMap,
+        panelFallbackState,
+        panelFallbackAfterMs: 20000,
+        now: () => fakeNow,
+        _createCdpClient: world.createClient,
+        _hotInject: world.hotInject,
+        _probeOwnerHealth: probeOwnerHealth
+      });
+
+      // t = 0s, 10s, 19.999s -> 均未满 20s，注入 0 次
+      await callOnce(snapNoPanel);
+      fakeNow += 10000;
+      await callOnce(snapNoPanel);
+      fakeNow += 9999;
+      await callOnce(snapNoPanel);
+      assert.equal(world.injectLog.length, 0, '20 秒前无面板页时必须为 0 次注入');
+
+      // t = 20s -> 达到 20s 阈值，退回原做法注入 1 次
+      fakeNow += 1;
+      await callOnce(snapNoPanel);
+      assert.equal(world.injectLog.length, 1, '连续 20 秒无面板页后必须退回并注入 1 次');
+
+      // 再运行 5 个周期 -> 仍为 1 次
+      for (let i = 0; i < 5; i += 1) {
+        fakeNow += 2500;
+        await callOnce(snapNoPanel);
+      }
+      assert.equal(world.injectLog.length, 1, '退回注入后再运行 5 个周期仍必须为 1 次');
+
+      // 之后出现自己的面板页（同时存在另一客户端窗口与面板页）-> 恢复精准判断，只保留 winA，不注入 winB，也不重复注入 winA
+      const ownIframe = { id: 'ifA', type: 'iframe', url: 'plugin://context-viewer--panel-58210/?token=a', webSocketDebuggerUrl: 'ws://127.0.0.1:59059/devtools/page/ifA' };
+      const foreignIframe = { id: 'ifB', type: 'iframe', url: 'plugin://context-viewer--panel-59999/?token=b', webSocketDebuggerUrl: 'ws://127.0.0.1:60059/devtools/page/ifB' };
+      const snapWithOwnPanel = {
+        cdpPortAlive: true,
+        port: 59059,
+        pages: [pageA, pageB],
+        allTargets: [pageA, ownIframe, pageB, foreignIframe],
+        origins: ['https://127.0.0.1:59061', 'https://127.0.0.1:60061']
+      };
+      fakeNow += 2500;
+      const filteredAfterOwn = filterOwnedCdpPages(snapWithOwnPanel.pages, {
+        ownedLsAddress: '127.0.0.1:58212',
+        ownedWebPort: 58210,
+        allTargets: snapWithOwnPanel.allTargets,
+        cdpPort: 59059,
+        panelFallbackState,
+        panelFallbackAfterMs: 20000,
+        now: () => fakeNow
+      });
+      assert.deepEqual(filteredAfterOwn.map(p => p.id), ['winA'], '出现自己的面板页后必须恢复精准归属判断');
+      assert.equal(panelFallbackState.firstMissingPanelAt, null, '出现面板页后应清零缺失计时');
+      await callOnce(snapWithOwnPanel);
+      assert.equal(world.injectLog.length, 1, '恢复精准判断后不得重复注入 winA，也不得注入 winB');
+      assert.equal(world.domByWs.get(pageB.webSocketDebuggerUrl).injectCount, 0);
+    }
+
+    // 场景 2: 存在属于其他端口的本插件面板页 -> 超过 30 秒仍始终为 0 次
+    {
+      const pageForeign = { id: 'winF', type: 'page', url: 'https://127.0.0.1:61061/', webSocketDebuggerUrl: 'ws://127.0.0.1:61059/devtools/page/winF' };
+      const iframeForeign = { id: 'ifF', type: 'iframe', url: 'plugin://context-viewer--panel-59999/?token=f', webSocketDebuggerUrl: 'ws://127.0.0.1:61059/devtools/page/ifF' };
+      const world = makeWorld([pageForeign]);
+      const liveInfo = { port: 44001, pid: 4001, token: 'tok2', version: '1.0.15' };
+      const verifiedPageMap = new Map();
+      const panelFallbackState = { firstMissingPanelAt: null };
+      let fakeNow = 200000;
+      const snapForeign = {
+        cdpPortAlive: true,
+        port: 61059,
+        pages: [pageForeign],
+        allTargets: [pageForeign, iframeForeign],
+        origins: ['https://127.0.0.1:61061']
+      };
+
+      for (let i = 0; i < 12; i += 1) {
+        await reinjectMissingCdpPagesIfNeeded(snapForeign, liveInfo, {
+          stateDir: tmpState,
+          _ignoreWatchLock: true,
+          reverifyIntervalMs: 0,
+          ownedLsAddress: '127.0.0.1:58212',
+          ownedWebPort: 58210,
+          allTargets: snapForeign.allTargets,
+          verifiedPageMap,
+          panelFallbackState,
+          panelFallbackAfterMs: 20000,
+          now: () => fakeNow,
+          _createCdpClient: world.createClient,
+          _hotInject: world.hotInject,
+          _probeOwnerHealth: probeOwnerHealth
+        });
+        fakeNow += 3000;
+      }
+      assert.equal(world.injectLog.length, 0, '只要看到其他端口的本插件面板页，始终不得注入');
+    }
+
+    // 场景 3: 中途看到其他端口面板页会重置连续 20 秒计时
+    {
+      const pageX = { id: 'winX', type: 'page', url: 'https://127.0.0.1:62061/', webSocketDebuggerUrl: 'ws://127.0.0.1:62059/devtools/page/winX' };
+      const iframeForeign = { id: 'ifOther', type: 'iframe', url: 'plugin://context-viewer--panel-59999/', webSocketDebuggerUrl: 'ws://127.0.0.1:62059/devtools/page/ifOther' };
+      const state = { firstMissingPanelAt: null };
+      let fakeNow = 300000;
+      const runFilter = (allTargets) => filterOwnedCdpPages([pageX], {
+        ownedLsAddress: '127.0.0.1:58212',
+        ownedWebPort: 58210,
+        allTargets,
+        cdpPort: 62059,
+        panelFallbackState: state,
+        panelFallbackAfterMs: 20000,
+        now: () => fakeNow
+      });
+      assert.deepEqual(runFilter([pageX]), []);
+      fakeNow += 15000;
+      assert.deepEqual(runFilter([pageX]), []);
+      fakeNow += 1000;
+      // 看到其他客户端面板页 -> 清零计时
+      assert.deepEqual(runFilter([pageX, iframeForeign]), []);
+      assert.equal(state.firstMissingPanelAt, null);
+      // 消失后仅 10 秒 -> 仍未满连续 20 秒，不得退回
+      fakeNow += 1000;
+      assert.deepEqual(runFilter([pageX]), []);
+      fakeNow += 10000;
+      assert.deepEqual(runFilter([pageX]), []);
+      // 再过 10 秒（满连续 20 秒）-> 退回返回 [pageX]
+      fakeNow += 10000;
+      assert.deepEqual(runFilter([pageX]).map(p => p.id), ['winX']);
+    }
+  } finally {
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+});

@@ -391,6 +391,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
   };
 
   const verifiedPageMap = new Map();
+  const panelFallbackState = { firstMissingPanelAt: null };
   const instanceId = crypto.randomBytes(8).toString('hex');
   const ownedLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
   const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy();
@@ -533,7 +534,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
         ownedLsAddress,
         ownedWebPort: boundWebPort,
         allTargets: cdpSnap.allTargets,
-        cdpPort: cdpSnap.port
+        cdpPort: cdpSnap.port,
+        panelFallbackState
       });
       const ownedOrigins = Array.from(new Set(
         pages.map(p => {
@@ -571,6 +573,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
           ownedLsAddress,
           ownedWebPort: boundWebPort,
           allTargets: cdpSnap.allTargets,
+          panelFallbackState,
           verifiedPageMap
         });
         const report = reinjectOut?.report || null;

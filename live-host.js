@@ -2899,10 +2899,13 @@ function extractWsPort(wsUrl) {
   }
 }
 
+const PANEL_MISSING_FALLBACK_AFTER_MS = 20000;
+
 /**
  * 过滤出归属当前后台进程所属客户端的 CDP 页面，防止多实例同时运行时跨窗口误注入。
  * 优先根据 /json/list 中的 Sidecar panel iframe 端口 (ownedWebPort) 精确归属到对应 Electron 实例；
- * 当目标列表不含 panel iframe 时，回退按 ownedLsAddress 端口匹配。
+ * 当目标列表不含任何本插件 panel iframe 时，先按 ownedLsAddress 端口匹配；
+ * 若连续 20 秒既无任何本插件 panel iframe 且 LS 端口与页面端口不一致，才退回返回发现的页面。
  */
 function filterOwnedCdpPages(pages, options = {}) {
   const list = Array.isArray(pages) ? pages.filter(Boolean) : [];
@@ -2911,11 +2914,20 @@ function filterOwnedCdpPages(pages, options = {}) {
   const ownedWebPort = parseExplicitPort(options.ownedWebPort ?? options.webPort);
   const allTargets = Array.isArray(options.allTargets) ? options.allTargets : [];
   const defaultCdpPort = parseExplicitPort(options.cdpPort);
-  if (ownedWebPort && allTargets.length > 0) {
+  const fallbackState = options.panelFallbackState && typeof options.panelFallbackState === 'object'
+    ? options.panelFallbackState
+    : null;
+  const fallbackAfterMs = Number.isFinite(Number(options.panelFallbackAfterMs)) && Number(options.panelFallbackAfterMs) >= 0
+    ? Number(options.panelFallbackAfterMs)
+    : PANEL_MISSING_FALLBACK_AFTER_MS;
+  const nowMs = typeof options.now === 'function'
+    ? Number(options.now())
+    : (Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now());
+
+  let sawAnyOwnPluginPanel = false;
+  if (allTargets.length > 0) {
     const panelPortRe = /plugin:\/\/[^/]*--panel-(\d+)(?:[/?#]|$)/i;
     const matchedPanelWsPorts = new Set();
-    const foreignPanelWsPorts = new Set();
-    let sawAnyOwnPluginPanel = false;
     for (const t of allTargets) {
       const u = String(t?.url || '');
       if (!/context-(?:viewer|meter)--panel-/i.test(u)) continue;
@@ -2925,13 +2937,12 @@ function filterOwnedCdpPages(pages, options = {}) {
       if (!Number.isInteger(panelPort) || panelPort <= 0) continue;
       sawAnyOwnPluginPanel = true;
       const wsPort = extractWsPort(t?.webSocketDebuggerUrl) || defaultCdpPort || 0;
-      if (panelPort === ownedWebPort) {
+      if (ownedWebPort && panelPort === ownedWebPort) {
         matchedPanelWsPorts.add(wsPort);
-      } else {
-        foreignPanelWsPorts.add(wsPort);
       }
     }
     if (sawAnyOwnPluginPanel) {
+      if (fallbackState) fallbackState.firstMissingPanelAt = null;
       if (matchedPanelWsPorts.size === 0) return [];
       return list.filter((p) => {
         const wsPort = extractWsPort(p?.webSocketDebuggerUrl) || defaultCdpPort || 0;
@@ -2957,7 +2968,17 @@ function filterOwnedCdpPages(pages, options = {}) {
       if (wsPort) matchedWsPorts.add(wsPort);
     }
   }
-  if (directMatches.length === 0) return [];
+  if (directMatches.length === 0) {
+    if (!sawAnyOwnPluginPanel && fallbackState) {
+      if (fallbackState.firstMissingPanelAt == null) {
+        fallbackState.firstMissingPanelAt = nowMs;
+      }
+      if (nowMs - Number(fallbackState.firstMissingPanelAt) >= fallbackAfterMs) {
+        return list;
+      }
+    }
+    return [];
+  }
 
   return list.filter((p) => {
     if (directMatches.includes(p)) return true;
@@ -3177,7 +3198,10 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
     ownedLsAddress: options.ownedLsAddress ?? options.lsAddress,
     ownedWebPort: options.ownedWebPort ?? options.webPort,
     allTargets: options.allTargets ?? cdpState.allTargets,
-    cdpPort: cdpState.port
+    cdpPort: cdpState.port,
+    panelFallbackState: options.panelFallbackState,
+    panelFallbackAfterMs: options.panelFallbackAfterMs,
+    now: options.now
   });
   if (ownedPages.length === 0) {
     return { checked: 0, reinjected: false, skippedReason: 'no_owned_pages' };
