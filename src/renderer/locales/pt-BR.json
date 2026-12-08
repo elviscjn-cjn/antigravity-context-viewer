@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy desativado e parâmetros/variáveis do plugin removidos; reinicie o Antigravity para conexão direta",
   "proxy.code.disabledActive": "Proxy desativado e parâmetros/variáveis do plugin removidos; conexão direta restaurada",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy desativado, mas falhou a restauração do inicializador; verifique as permissões dos atalhos",
-  "proxy.code.authChromiumUnsupported": "A janela principal não oferece suporte a endereços de proxy com usuário ou senha; as solicitações da interface não usarão este proxy. Use uma porta local sem senha no cliente de proxy."
+  "proxy.code.authChromiumUnsupported": "A janela principal não oferece suporte a endereços de proxy com usuário ou senha; as solicitações da interface não usarão este proxy. Use uma porta local sem senha no cliente de proxy.",
+  "sidecar.ctxProxyErrCert": "O certificado TLS upstream não é confiável para o Node (ex.: CA autoassinada de proxy transparente)",
+  "sidecar.ctxProxyErrConnect": "Falha ao conectar ao serviço upstream; verifique a rede local ou o proxy",
+  "sidecar.ctxProxyErrTimeout": "Tempo esgotado ao conectar ao serviço upstream",
+  "sidecar.ctxProxyErrUpstream": "O serviço upstream retornou erro (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Falha ao obter lista de modelos; endereço original restaurado e desativado: {reason}"
 }

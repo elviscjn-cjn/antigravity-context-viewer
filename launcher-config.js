@@ -45,6 +45,25 @@ const MANAGED_PROXY_ENV_KEYS = [
   'NODE_USE_ENV_PROXY',
   'AG_METER_NO_TUN_LAUNCH'
 ];
+const NODE_CHILD_ONLY_ENV_KEYS = [
+  'ELECTRON_RUN_AS_NODE',
+  'NODE_OPTIONS',
+  'NODE_CHANNEL_FD',
+  'NODE_CHANNEL_SERIALIZATION_MODE',
+  'NODE_UNIQUE_ID'
+];
+
+function stripNodeChildOnlyEnv(envObj = {}, options = {}) {
+  if (!envObj || typeof envObj !== 'object') return {};
+  const env = options.inPlace === true ? envObj : { ...envObj };
+  const stripLower = new Set(NODE_CHILD_ONLY_ENV_KEYS.map(k => k.toLowerCase()));
+  for (const key of Object.keys(env)) {
+    if (stripLower.has(key.toLowerCase())) {
+      delete env[key];
+    }
+  }
+  return env;
+}
 
 /**
  * 仅清理带有插件启动标记 (AG_METER_NO_TUN_LAUNCH=1) 的代理环境变量，保留用户自行设置的代理。
@@ -219,7 +238,7 @@ function buildDesktopLaunchArgs({ cdpEnabled = true, proxySpec = null, extraArgs
  * 构造合并了免 TUN 代理环境变量的启动环境对象；关闭代理时仅清除插件写入的代理变量，保留用户自定义代理。
  */
 function buildDesktopLaunchEnv(baseEnv = process.env, proxySpec = null) {
-  const env = { ...(baseEnv || {}) };
+  const env = stripNodeChildOnlyEnv({ ...(baseEnv || {}) }, { inPlace: true });
   if (proxySpec && proxySpec.enabled && proxySpec.proxyUrl) {
     const managedLower = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
     for (const key of Object.keys(env)) {
@@ -249,7 +268,9 @@ function resolveDesktopExecutable(options = {}) {
   const existsFn = typeof options._existsSync === 'function' ? options._existsSync : fs.existsSync;
 
   if (options.execPath && existsFn(options.execPath)) {
-    return path.resolve(options.execPath);
+    return platform === 'win32'
+      ? path.win32.resolve(options.execPath)
+      : (String(options.execPath).startsWith('/') ? path.posix.resolve(options.execPath) : path.resolve(options.execPath));
   }
 
   let asarPath = null;
@@ -439,7 +460,9 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     '  }',
     '}',
     'const env = { ...process.env };',
-    'delete env.ELECTRON_RUN_AS_NODE;',
+    "for (const k of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'NODE_CHANNEL_FD', 'NODE_CHANNEL_SERIALIZATION_MODE', 'NODE_UNIQUE_ID']) {",
+    '  for (const ek of Object.keys(env)) { if (ek.toLowerCase() === k.toLowerCase()) delete env[ek]; }',
+    '}',
     'if (cfg.proxyEnabled && cfg.proxyUrl) {',
     "  for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {",
     '    env[k] = cfg.proxyUrl;',
@@ -745,6 +768,7 @@ function installNativeMacLauncherApp(options = {}) {
   const scriptContent = [
     '#!/bin/sh',
     'set -e',
+    `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
     `TARGET_BIN=${shQuote(execPath)}`,
     'if [ ! -x "$TARGET_BIN" ]; then',
     '  TARGET_BIN="/Applications/Antigravity.app/Contents/MacOS/Antigravity"',
@@ -1764,7 +1788,7 @@ function relaunchDesktopHost(options = {}) {
     const jobJsonPath = path.join(launcherDir, 'relaunch-job.json');
     const jobPsPath = path.join(launcherDir, 'relaunch-worker.ps1');
     const proxyEnvMap = {};
-    const unsetEnvKeys = [];
+    const unsetEnvKeys = [...NODE_CHILD_ONLY_ENV_KEYS];
     if (proxySpec.enabled && proxySpec.proxyUrl) {
       for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
         proxyEnvMap[k] = proxySpec.proxyUrl;
@@ -1889,32 +1913,56 @@ function relaunchDesktopHost(options = {}) {
         : '');
     // macOS 直启 Contents/MacOS/Antigravity，保留免 TUN 代理环境变量与 CDP 启动参数（不走 open -a）
     const directBin = execPath.endsWith('.app')
-      ? path.join(execPath, 'Contents', 'MacOS', 'Antigravity')
+      ? path.posix.join(execPath, 'Contents', 'MacOS', 'Antigravity')
       : execPath;
+    const appBundleMatch = directBin.match(/^(.*?\.app)(?:[\\/]|$)/);
+    const appBundlePath = appBundleMatch ? appBundleMatch[1] : '';
+    const quitStep = appBundlePath
+      ? `osascript -e ${shQuote(`tell application (POSIX file "${appBundlePath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}") to quit`)} >/dev/null 2>&1 || true`
+      : 'true';
+    const findPidsFn = 'find_target_pids() { ps -axo pid=,comm= 2>/dev/null | awk -v bin="$TARGET_BIN" -v self="$$" \'{ pid=$1; $1=""; sub(/^[ \\t]+/, ""); if (pid != self && $0 == bin) print pid }\'; }';
     const cmd = [
       'sleep 0.5',
-      'osascript -e \'tell application "Antigravity" to quit\' >/dev/null 2>&1 || true',
-      `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f ${shQuote(directBin)} >/dev/null 2>&1 || break; sleep 0.4; done`,
+      `TARGET_BIN=${shQuote(directBin)}`,
+      findPidsFn,
+      quitStep,
+      'PIDS=$(find_target_pids); if [ -n "$PIDS" ]; then kill -TERM $PIDS >/dev/null 2>&1 || true; fi',
+      'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do PIDS=$(find_target_pids); [ -z "$PIDS" ] && break; sleep 0.4; done',
       `rm -f ${shQuote(portFile)}`,
-      `${envExports}nohup ${shQuote(directBin)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+      `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+      `${envExports}nohup "$TARGET_BIN"${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
     ].join('; ');
     const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
     if (child && typeof child.unref === 'function') child.unref();
     return { ok: true, relaunching: true, platform, execPath: directBin, cdpEnabled, proxyEnabled: proxySpec.enabled, launchArgs };
   }
 
-  // Linux: 按目标可执行路径发 SIGTERM 并轮询确认进程退出后再拉起
+  // Linux: 按目标可执行路径经 /proc/<pid>/exe 精准定位并等待退出，不匹配当前 shell 与其他安装位置
   const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
   const argsStr = launchArgs.map(shQuote).join(' ');
   const linuxUnset = (!proxySpec.enabled && String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1')
     ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}; `
     : '';
+  const linuxFindPidsFn = [
+    'find_target_pids() {',
+    '  for p in /proc/[0-9]*; do',
+    '    pid=${p#/proc/};',
+    '    [ "$pid" = "$$" ] && continue;',
+    '    exe=$(readlink -f "$p/exe" 2>/dev/null || true);',
+    '    if [ -n "$exe" ] && { [ "$exe" = "$TARGET_BIN" ] || [ "$exe" = "$RESOLVED_BIN" ]; }; then printf "%s\\n" "$pid"; fi;',
+    '  done;',
+    '}'
+  ].join(' ');
   const cmd = [
     'sleep 0.5',
-    `pkill -TERM -f ${shQuote(execPath)} >/dev/null 2>&1 || pkill -TERM -x antigravity >/dev/null 2>&1 || true`,
-    `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f ${shQuote(execPath)} >/dev/null 2>&1 || break; sleep 0.4; done`,
+    `TARGET_BIN=${shQuote(execPath)}`,
+    'RESOLVED_BIN=$(readlink -f "$TARGET_BIN" 2>/dev/null || printf "%s" "$TARGET_BIN")',
+    linuxFindPidsFn,
+    'PIDS=$(find_target_pids); if [ -n "$PIDS" ]; then kill -TERM $PIDS >/dev/null 2>&1 || true; fi',
+    'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do PIDS=$(find_target_pids); [ -z "$PIDS" ] && break; sleep 0.4; done',
     `rm -f ${shQuote(portFile)}`,
-    `${linuxUnset}nohup ${shQuote(execPath)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+    `unset ${NODE_CHILD_ONLY_ENV_KEYS.join(' ')}`,
+    `${linuxUnset}nohup "$TARGET_BIN"${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
   ].join('; ');
   const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
   if (child && typeof child.unref === 'function') child.unref();
@@ -1960,7 +2008,9 @@ module.exports = {
   ensureDebugFlagInArgs,
   stripManagedProxyArgs,
   stripManagedProxyEnv,
+  stripNodeChildOnlyEnv,
   MANAGED_PROXY_ENV_KEYS,
+  NODE_CHILD_ONLY_ENV_KEYS,
   buildDesktopLaunchArgs,
   buildDesktopLaunchEnv,
   resolveDesktopExecutable,

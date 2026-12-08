@@ -2634,19 +2634,27 @@ function createLiveRequestHandler({
         if (req.url === '/cloudcode-context-save') {
           const { getSharedCloudCodeProxy, normalizeContextOverrides } = require('./cloudcode-proxy');
           const proxyObj = cloudCodeProxy || getSharedCloudCodeProxy();
+          if (typeof proxyObj.setOnAutoDisable === 'function') {
+            proxyObj.setOnAutoDisable(() => {
+              try {
+                savePluginSettings({ cloudCodeContextProxyEnabled: false });
+              } catch { }
+            });
+          }
           const nextEnabled = request?.enabled === true;
           const nextOverrides = normalizeContextOverrides(request?.overrides || {});
-          savePluginSettings({
-            cloudCodeContextProxyEnabled: nextEnabled,
-            cloudCodeContextOverrides: nextOverrides
-          });
           const out = await proxyObj.applyConfig({
             enabled: nextEnabled,
             overrides: nextOverrides,
             syncLs: request?.syncLs !== false
           });
+          const effectiveSavedEnabled = nextEnabled ? Boolean(out && out.ok) : false;
+          savePluginSettings({
+            cloudCodeContextProxyEnabled: effectiveSavedEnabled,
+            cloudCodeContextOverrides: nextOverrides
+          });
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ...out, savedEnabled: nextEnabled, savedOverrides: nextOverrides }));
+          res.end(JSON.stringify({ ...out, savedEnabled: effectiveSavedEnabled, savedOverrides: nextOverrides }));
           return;
         }
         if (req.url === '/native-migration-status') {

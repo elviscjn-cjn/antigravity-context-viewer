@@ -4031,6 +4031,7 @@ svg[hidden] {
       </div>
 
       <div id="ag-ns-proxy-feedback" class="ag-ns-note-box" hidden></div>
+      <div id="ag-ns-cc-proxy-feedback" class="ag-ns-note-box" hidden></div>
     </div>
   </div>
 
@@ -5714,6 +5715,21 @@ svg[hidden] {
         proxyFeedbackBox.hidden = true;
         proxyFeedbackBox.textContent = '';
         proxyFeedbackBox.removeAttribute('data-tone');
+      }
+    }
+
+    var ccProxyFeedbackBox = byId(root, 'ag-ns-cc-proxy-feedback');
+    if (ccProxyFeedbackBox) {
+      var ccfText = String(status.cloudCodeContextFeedbackText || '').trim();
+      var ccfTone = String(status.cloudCodeContextFeedbackTone || '').trim();
+      if (ccfText) {
+        ccProxyFeedbackBox.hidden = false;
+        ccProxyFeedbackBox.textContent = ccfText;
+        ccProxyFeedbackBox.setAttribute('data-tone', ccfTone || 'info');
+      } else {
+        ccProxyFeedbackBox.hidden = true;
+        ccProxyFeedbackBox.textContent = '';
+        ccProxyFeedbackBox.removeAttribute('data-tone');
       }
     }
 

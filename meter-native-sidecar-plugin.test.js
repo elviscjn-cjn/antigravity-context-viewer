@@ -191,7 +191,8 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
 
     const rLin = relaunchDesktopHost({ platform: 'linux', stateDir: tmp, homeDir: tmp, cdpEnabled: true, proxySpec, _spawn: mockSpawn });
     assert.equal(rLin.ok, true);
-    assert.ok(spawnCalls[2].args[1].includes('pgrep -f'));
+    assert.ok(spawnCalls[2].args[1].includes('/proc/[0-9]*'));
+    assert.ok(!spawnCalls[2].args[1].includes('pkill -TERM -f'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -874,5 +875,373 @@ test('cli.js: 插件子命令与全部新参数均通过 CLI 白名单解析', (
     assert.equal(fs.existsSync(targetPluginDir), false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('relaunchDesktopHost: clears Node child env vars and avoids self-matching or cross-install kills across platforms', () => {
+  const { buildDesktopLaunchEnv } = require('./launcher-config');
+  const dirtyEnv = {
+    PATH: '/usr/bin',
+    ELECTRON_RUN_AS_NODE: '1',
+    NODE_OPTIONS: '--import=file:///tmp/sidecar.mjs',
+    NODE_CHANNEL_FD: '3',
+    NODE_CHANNEL_SERIALIZATION_MODE: 'json',
+    NODE_UNIQUE_ID: '42',
+    USER_KEEP: 'ok'
+  };
+  const cleanEnv = buildDesktopLaunchEnv(dirtyEnv, { enabled: false });
+  assert.equal(cleanEnv.ELECTRON_RUN_AS_NODE, undefined);
+  assert.equal(cleanEnv.NODE_OPTIONS, undefined);
+  assert.equal(cleanEnv.NODE_CHANNEL_FD, undefined);
+  assert.equal(cleanEnv.NODE_CHANNEL_SERIALIZATION_MODE, undefined);
+  assert.equal(cleanEnv.NODE_UNIQUE_ID, undefined);
+  assert.equal(cleanEnv.USER_KEEP, 'ok');
+
+  const tmp = makeTmpDir('ag-relaunch-env-');
+  const prevElectron = process.env.ELECTRON_RUN_AS_NODE;
+  const prevNodeOpts = process.env.NODE_OPTIONS;
+  process.env.ELECTRON_RUN_AS_NODE = '1';
+  process.env.NODE_OPTIONS = '--import=file:///tmp/sidecar.mjs';
+  try {
+    const calls = [];
+    const mockSpawn = (cmd, args, opts) => {
+      calls.push({ cmd, args, env: opts?.env || {} });
+      return { unref() {} };
+    };
+
+    // Windows
+    relaunchDesktopHost({
+      platform: 'win32',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: 'D:\\Custom\\Antigravity.exe',
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
+    assert.equal(calls[0].env.ELECTRON_RUN_AS_NODE, undefined);
+    assert.equal(calls[0].env.NODE_OPTIONS, undefined);
+    const job = JSON.parse(fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-job.json'), 'utf8'));
+    assert.ok(job.unsetEnv.includes('ELECTRON_RUN_AS_NODE'));
+    assert.ok(job.unsetEnv.includes('NODE_OPTIONS'));
+
+    // macOS
+    relaunchDesktopHost({
+      platform: 'darwin',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
+    const macCall = calls[1];
+    assert.equal(macCall.env.ELECTRON_RUN_AS_NODE, undefined);
+    assert.equal(macCall.env.NODE_OPTIONS, undefined);
+    const macCmd = macCall.args[1];
+    assert.ok(!macCmd.includes('pgrep -f'), 'macOS relaunch must not use pgrep -f');
+    assert.ok(macCmd.includes('ps -axo pid=,comm='), 'macOS relaunch should match exact comm path');
+    assert.ok(macCmd.includes('pid != self'), 'macOS relaunch must exclude own shell pid');
+    assert.ok(macCmd.includes('POSIX file "/Applications/Antigravity.app"'), 'macOS quit must target exact app bundle');
+    assert.ok(macCmd.includes('unset ELECTRON_RUN_AS_NODE'));
+
+    // Linux
+    relaunchDesktopHost({
+      platform: 'linux',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: '/opt/Antigravity/antigravity',
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
+    const linCall = calls[2];
+    assert.equal(linCall.env.ELECTRON_RUN_AS_NODE, undefined);
+    assert.equal(linCall.env.NODE_OPTIONS, undefined);
+    const linCmd = linCall.args[1];
+    assert.ok(!linCmd.includes('pkill -TERM -f'), 'Linux relaunch must not use pkill -TERM -f');
+    assert.ok(!linCmd.includes('pkill -TERM -x'), 'Linux relaunch must not kill unrelated installs by process name');
+    assert.ok(linCmd.includes('/proc/[0-9]*') && linCmd.includes('readlink -f'), 'Linux relaunch should match exact executable via /proc');
+    assert.ok(linCmd.includes('[ "$pid" = "$$" ] && continue'), 'Linux relaunch must skip own shell pid');
+    assert.ok(linCmd.includes('unset ELECTRON_RUN_AS_NODE'));
+  } finally {
+    if (prevElectron !== undefined) process.env.ELECTRON_RUN_AS_NODE = prevElectron; else delete process.env.ELECTRON_RUN_AS_NODE;
+    if (prevNodeOpts !== undefined) process.env.NODE_OPTIONS = prevNodeOpts; else delete process.env.NODE_OPTIONS;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('sidecar-ui: hidden banners and toast collapse completely without occupying layout space', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.css'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'sidecar-ui.html'), 'utf8');
+  assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  assert.match(html, /id="ag-sc-banner"[^>]*\bhidden\b/);
+  assert.match(html, /id="ag-sc-migration-banner"[^>]*\bhidden\b/);
+  assert.match(html, /id="ag-sc-toast"[^>]*\bhidden\b/);
+});
+
+test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, single-timeout/abort grace, and auto-fallback restore', async () => {
+  const https = require('https');
+  const crypto = require('crypto');
+  const net = require('net');
+
+  // Minimal self-signed X.509 certificate generator using built-in crypto (zero external deps)
+  function createSelfSignedCertPair() {
+    const derLen = (n) => {
+      if (n < 0x80) return Buffer.from([n]);
+      const bytes = [];
+      let v = n;
+      while (v > 0) { bytes.unshift(v & 0xff); v >>= 8; }
+      return Buffer.from([0x80 | bytes.length, ...bytes]);
+    };
+    const derTag = (tag, body) => Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+    const derSeq = (...parts) => derTag(0x30, Buffer.concat(parts));
+    const derSet = (...parts) => derTag(0x31, Buffer.concat(parts));
+    const derInt = (buf) => {
+      let b = Buffer.isBuffer(buf) ? buf : Buffer.from([buf]);
+      while (b.length > 1 && b[0] === 0 && (b[1] & 0x80) === 0) b = b.subarray(1);
+      if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0]), b]);
+      return derTag(0x02, b);
+    };
+    const derBitStr = (buf) => derTag(0x03, Buffer.concat([Buffer.from([0]), buf]));
+    const derOid = (nums) => {
+      const out = [nums[0] * 40 + nums[1]];
+      for (let i = 2; i < nums.length; i++) {
+        let v = nums[i];
+        const enc = [v & 0x7f];
+        v >>= 7;
+        while (v > 0) { enc.unshift((v & 0x7f) | 0x80); v >>= 7; }
+        out.push(...enc);
+      }
+      return derTag(0x06, Buffer.from(out));
+    };
+    const derNull = () => Buffer.from([0x05, 0x00]);
+    const derUtf8 = (s) => derTag(0x0c, Buffer.from(s, 'utf8'));
+    const derUtc = (d) => {
+      const p = (n) => String(n).padStart(2, '0');
+      const s = `${String(d.getUTCFullYear()).slice(-2)}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`;
+      return derTag(0x17, Buffer.from(s, 'ascii'));
+    };
+
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const spki = publicKey.export({ type: 'spki', format: 'der' });
+    const algSha256Rsa = derSeq(derOid([1, 2, 840, 113549, 1, 1, 11]), derNull());
+    const name = derSeq(derSet(derSeq(derOid([2, 5, 4, 3]), derUtf8('127.0.0.1'))));
+    const now = new Date(Date.now() - 60000);
+    const later = new Date(Date.now() + 86400000 * 30);
+    const tbs = derSeq(
+      derTag(0xa0, derInt(2)),
+      derInt(crypto.randomBytes(8)),
+      algSha256Rsa,
+      name,
+      derSeq(derUtc(now), derUtc(later)),
+      name,
+      spki
+    );
+    const sig = crypto.sign('sha256', tbs, privateKey);
+    const certDer = derSeq(tbs, algSha256Rsa, derBitStr(sig));
+    const b64 = certDer.toString('base64').match(/.{1,64}/g).join('\n');
+    return {
+      key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      cert: `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----\n`
+    };
+  }
+
+  const reqJson = (port, reqPath, { method = 'POST', body = '{}', headers = {}, abortAfterMs = 0 } = {}) => new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: reqPath,
+      method,
+      agent: false,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers }
+    }, (res) => {
+      let data = '';
+      res.on('data', c => { data += c.toString('utf8'); });
+      res.on('end', () => resolve({ status: res.statusCode, body: data }));
+    });
+    req.on('error', (err) => {
+      if (abortAfterMs > 0) resolve({ aborted: true, error: err.message });
+      else reject(err);
+    });
+    if (abortAfterMs > 0) {
+      setTimeout(() => { try { req.destroy(); } catch { } }, abortAfterMs);
+    }
+    req.end(body);
+  });
+
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  process.env.AG_METER_TEST_MODE = '1';
+
+  // 1) Self-signed HTTPS upstream -> pre-enable probe must reject with cert_untrusted and never touch LS URL
+  const { key, cert } = createSelfSignedCertPair();
+  const selfSignedSrv = https.createServer({ key, cert }, (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ models: {} }));
+  });
+  await new Promise(r => selfSignedSrv.listen(0, '127.0.0.1', r));
+  const selfSignedPort = selfSignedSrv.address().port;
+
+  // 2) Closed port -> pre-enable probe rejects with connect_failed
+  const tmpClosed = net.createServer();
+  await new Promise(r => tmpClosed.listen(0, '127.0.0.1', r));
+  const closedPort = tmpClosed.address().port;
+  await new Promise(r => tmpClosed.close(r));
+
+  // 3) Configurable HTTP mock upstream (normal / 401 / slow-timeout / 502)
+  let mockMode = 'ok';
+  const pendingTimers = new Set();
+  const pendingSockets = new Set();
+  const mockUpstream = http.createServer((req, res) => {
+    if (res.socket) pendingSockets.add(res.socket);
+    req.resume();
+    if (mockMode === '401') {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'unauthorized' }));
+      return;
+    }
+    if (mockMode === '502') {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_gateway' }));
+      return;
+    }
+    if (mockMode === 'timeout') {
+      const t = setTimeout(() => {
+        pendingTimers.delete(t);
+        try { res.writeHead(200); res.end('{}'); } catch { }
+      }, 3000);
+      t.unref();
+      pendingTimers.add(t);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      models: { m1: { experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 180000 } } }
+    }));
+  });
+  await new Promise(r => mockUpstream.listen(0, '127.0.0.1', r));
+  const mockPort = mockUpstream.address().port;
+
+  let proxyA = null;
+  let proxyB = null;
+  let proxyC = null;
+  try {
+    // A: self-signed cert blocked before enable
+    const callsA = [];
+    proxyA = createCloudCodeContextProxy({
+      upstreamUrl: `https://127.0.0.1:${selfSignedPort}`,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      setCloudCodeUrlFn: async (u) => { callsA.push(u); return { ok: true }; }
+    });
+    const resCert = await proxyA.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(resCert.ok, false);
+    assert.equal(resCert.errorCode, 'cert_untrusted');
+    assert.equal(callsA.length, 0, 'failed cert probe must not overwrite LS CloudCode URL');
+    assert.equal(proxyA.getStatus().enabled, false);
+    assert.equal(proxyA.getStatus().running, false);
+
+    // B: connection refused blocked before enable
+    const callsB = [];
+    proxyB = createCloudCodeContextProxy({
+      upstreamUrl: `http://127.0.0.1:${closedPort}`,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      setCloudCodeUrlFn: async (u) => { callsB.push(u); return { ok: true }; }
+    });
+    const resRefused = await proxyB.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(resRefused.ok, false);
+    assert.equal(resRefused.errorCode, 'connect_failed');
+    assert.equal(callsB.length, 0);
+
+    // C: pre-enable probe passes on 401/200, runtime handles normal, 401 passthrough, abort grace, single-timeout grace, then 502 auto-fallback
+    const callsC = [];
+    const autoDisabledEvents = [];
+    const mockUpstreamUrl = `http://127.0.0.1:${mockPort}`;
+    proxyC = createCloudCodeContextProxy({
+      upstreamUrl: mockUpstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      requestTimeoutMs: 250,
+      setCloudCodeUrlFn: async (u) => { callsC.push(u); return { ok: true }; },
+      onAutoDisable: (info) => { autoDisabledEvents.push(info); }
+    });
+
+    // Probe rejects when upstream is 502 before enable
+    mockMode = '502';
+    const resPre502 = await proxyC.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(resPre502.ok, false);
+    assert.equal(resPre502.errorCode, 'upstream_http_error');
+    assert.equal(resPre502.httpStatus, 502);
+    assert.equal(callsC.length, 0);
+
+    // Probe accepts 401 (upstream reachable, auth required) and enables proxy
+    mockMode = '401';
+    const resEnable = await proxyC.applyConfig({ enabled: true, overrides: { '*': 512000 }, syncLs: true });
+    assert.equal(resEnable.ok, true);
+    assert.equal(callsC.length, 1);
+    assert.match(callsC[0], /^http:\/\/127\.0\.0\.1:\d+$/);
+    const localPort = resEnable.port;
+
+    // Runtime 401 passes through intact without disabling proxy or leaking auth header
+    const r401 = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
+      headers: { Authorization: 'Bearer secret-token-xyz' }
+    });
+    assert.equal(r401.status, 401);
+    assert.equal(proxyC.getStatus().enabled, true);
+    assert.equal(autoDisabledEvents.length, 0);
+
+    // Runtime normal 200 rewrites context limit
+    mockMode = 'ok';
+    const rOk = await reqJson(localPort, '/v1internal:fetchAvailableModels');
+    assert.equal(rOk.status, 200);
+    assert.equal(JSON.parse(rOk.body).models.m1.experimentConfig.maxTokens, 512000);
+
+    // Client-aborted request does NOT disable proxy
+    mockMode = 'timeout';
+    await reqJson(localPort, '/v1internal:fetchAvailableModels', { abortAfterMs: 40 });
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(proxyC.getStatus().enabled, true);
+
+    // Single ordinary timeout does NOT disable proxy
+    const rTimeout1 = await reqJson(localPort, '/v1internal:fetchAvailableModels');
+    assert.equal(rTimeout1.status, 504);
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(proxyC.getStatus().enabled, true, 'single ordinary timeout must not disable proxy');
+    assert.equal(proxyC.getStatus().lastErrorCode, 'timeout');
+    assert.equal(autoDisabledEvents.length, 0);
+
+    // Upstream 502 triggers auto-fallback: restores original upstreamUrl, stops proxy, fires onAutoDisable, never leaks token
+    mockMode = '502';
+    const r502 = await reqJson(localPort, '/v1internal:fetchAvailableModels', {
+      headers: { Authorization: 'Bearer secret-token-xyz' }
+    });
+    assert.equal(r502.status, 502);
+    await new Promise(r => setTimeout(r, 120));
+    const stAfter = proxyC.getStatus();
+    assert.equal(stAfter.enabled, false);
+    assert.equal(stAfter.running, false);
+    assert.equal(stAfter.autoDisabled, true);
+    assert.equal(stAfter.lastErrorCode, 'upstream_http_error');
+    assert.equal(stAfter.lastErrorHttpStatus, 502);
+    assert.equal(callsC[callsC.length - 1], mockUpstreamUrl, 'auto-fallback must restore original upstreamUrl');
+    assert.equal(autoDisabledEvents.length, 1);
+    assert.ok(!JSON.stringify(stAfter).includes('secret-token-xyz'), 'status must never leak bearer tokens');
+  } finally {
+    for (const t of pendingTimers) clearTimeout(t);
+    for (const s of pendingSockets) { try { s.destroy(); } catch { } }
+    if (proxyA) await proxyA.stop({ restoreUpstream: false });
+    if (proxyB) await proxyB.stop({ restoreUpstream: false });
+    if (proxyC) await proxyC.stop({ restoreUpstream: false });
+    try { selfSignedSrv.closeAllConnections?.(); } catch { }
+    try { mockUpstream.closeAllConnections?.(); } catch { }
+    await Promise.all([
+      new Promise(r => selfSignedSrv.close(r)),
+      new Promise(r => mockUpstream.close(r))
+    ]);
+    if (prevTestMode !== undefined) process.env.AG_METER_TEST_MODE = prevTestMode; else delete process.env.AG_METER_TEST_MODE;
   }
 });

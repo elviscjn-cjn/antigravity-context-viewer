@@ -352,6 +352,7 @@
       els.banner.appendChild(quickBtn);
     } else {
       els.banner.hidden = true;
+      clearChildren(els.banner);
     }
 
     const mig = snap?.migration || {};
@@ -372,6 +373,7 @@
       els.migrationBanner.appendChild(cleanBtn);
     } else {
       els.migrationBanner.hidden = true;
+      clearChildren(els.migrationBanner);
     }
 
     const proxyMod = snap?.modules?.data?.modules?.proxy || {};
@@ -384,15 +386,31 @@
       : st('sidecar.localProxyDesc');
 
     const cc = snap?.cloudCodeContext || {};
-    const ccEnabled = Boolean(cc.savedEnabled || cc.enabled);
+    const ccEnabled = Boolean(cc.savedEnabled && cc.enabled);
     els.toggleCcBtn.textContent = ccEnabled ? st('sidecar.on') : st('sidecar.off');
     const starVal = cc.savedOverrides?.['*'] || cc.overrides?.['*'] || '';
     if (document.activeElement !== els.ccLimitInput && starVal) {
       els.ccLimitInput.value = String(starVal);
     }
-    els.ccDesc.textContent = ccEnabled
-      ? st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 })
-      : st('sidecar.ctxProxyDesc');
+    const formatCcErrorReason = (code, httpStatus, fallbackErr) => {
+      if (code === 'cert_untrusted') return st('sidecar.ctxProxyErrCert', null, fallbackErr || 'Untrusted upstream TLS certificate');
+      if (code === 'timeout') return st('sidecar.ctxProxyErrTimeout', null, fallbackErr || 'Upstream request timed out');
+      if (code === 'upstream_http_error') return st('sidecar.ctxProxyErrUpstream', { status: httpStatus || 502 }, fallbackErr || `Upstream returned HTTP ${httpStatus || 502}`);
+      if (code === 'connect_failed') return st('sidecar.ctxProxyErrConnect', null, fallbackErr || 'Failed to connect to upstream');
+      return fallbackErr || '';
+    };
+    const ccReason = formatCcErrorReason(cc.lastErrorCode, cc.lastErrorHttpStatus, cc.lastError);
+    if (ccEnabled) {
+      els.ccDesc.textContent = ccReason
+        ? `${st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 })} · ${ccReason}`
+        : st('sidecar.ctxProxyRunning', { port: cc.port ? ` (127.0.0.1:${cc.port})` : '', n: cc.rewriteCount || 0 });
+    } else if (cc.autoDisabled && ccReason) {
+      els.ccDesc.textContent = st('sidecar.ctxProxyAutoDisabled', { reason: ccReason }, `${ccReason}`);
+    } else if (ccReason) {
+      els.ccDesc.textContent = ccReason;
+    } else {
+      els.ccDesc.textContent = st('sidecar.ctxProxyDesc');
+    }
   }
 
   async function refreshSnapshot(force = false) {
@@ -448,15 +466,25 @@
     await refreshSnapshot(true);
   });
 
+  function formatCcSaveError(res) {
+    const code = res?.errorCode || res?.lastErrorCode || '';
+    const httpStatus = res?.httpStatus || res?.lastErrorHttpStatus || 502;
+    if (code === 'cert_untrusted') return st('sidecar.ctxProxyErrCert', null, res?.error || '');
+    if (code === 'timeout') return st('sidecar.ctxProxyErrTimeout', null, res?.error || '');
+    if (code === 'upstream_http_error') return st('sidecar.ctxProxyErrUpstream', { status: httpStatus }, res?.error || '');
+    if (code === 'connect_failed') return st('sidecar.ctxProxyErrConnect', null, res?.error || '');
+    return res?.error || '';
+  }
+
   bindActionButton(els.toggleCcBtn, async () => {
-    const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedEnabled || latestSnapshot?.cloudCodeContext?.enabled);
+    const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedEnabled && latestSnapshot?.cloudCodeContext?.enabled);
     const lim = Number(els.ccLimitInput.value || latestSnapshot?.cloudCodeContext?.savedOverrides?.['*'] || 512000);
     const overrides = Number.isFinite(lim) && lim >= 32000 ? { '*': lim } : {};
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
       body: { enabled: !cur, overrides }
     });
-    showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: res?.error || '' }));
+    showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
     await refreshSnapshot(true);
   });
 
@@ -470,7 +498,7 @@
       route: '/cloudcode-context-save',
       body: { enabled: true, overrides: { '*': lim } }
     });
-    showToast(res?.ok ? st('sidecar.limitApplied', { val: lim }) : st('sidecar.opFailed', { err: res?.error || '' }));
+    showToast(res?.ok ? st('sidecar.limitApplied', { val: lim }) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
     await refreshSnapshot(true);
   });
 

@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy désactivé et options/variables du plugin nettoyées ; redémarrez Antigravity pour la connexion directe",
   "proxy.code.disabledActive": "Proxy désactivé et options/variables du plugin nettoyées ; connexion directe rétablie",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy désactivé, mais la restauration du lanceur a échoué ; vérifiez les permissions des raccourcis",
-  "proxy.code.authChromiumUnsupported": "La fenêtre principale ne prend pas en charge les adresses proxy avec identifiant ou mot de passe ; les requêtes d’interface contourneront ce proxy. Utilisez un port local sans mot de passe dans votre client proxy."
+  "proxy.code.authChromiumUnsupported": "La fenêtre principale ne prend pas en charge les adresses proxy avec identifiant ou mot de passe ; les requêtes d’interface contourneront ce proxy. Utilisez un port local sans mot de passe dans votre client proxy.",
+  "sidecar.ctxProxyErrCert": "Le certificat TLS amont n’est pas approuvé par Node (ex. autorité auto-signée d’un proxy transparent)",
+  "sidecar.ctxProxyErrConnect": "Impossible de se connecter au service amont ; vérifiez le réseau local ou le proxy",
+  "sidecar.ctxProxyErrTimeout": "Délai dépassé lors de la connexion au service amont",
+  "sidecar.ctxProxyErrUpstream": "Le service amont a renvoyé une erreur (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Échec de la récupération de la liste des modèles ; adresse d’origine restaurée et désactivée : {reason}"
 }

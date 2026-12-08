@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy uitgeschakeld en door plugin geschreven startparameters/omgevingsvariabelen gewist; herstart Antigravity voor directe verbinding",
   "proxy.code.disabledActive": "Proxy uitgeschakeld en door plugin geschreven startparameters/omgevingsvariabelen gewist; directe verbinding hersteld",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy uitgeschakeld, maar herstellen van starter mislukt; controleer snelkoppelingsrechten",
-  "proxy.code.authChromiumUnsupported": "Het hoofdvenster ondersteunt geen proxy-adressen met gebruikersnaam of wachtwoord; UI-verzoeken omzeilen deze proxy. Gebruik een lokale poort zonder wachtwoord in uw proxy-app."
+  "proxy.code.authChromiumUnsupported": "Het hoofdvenster ondersteunt geen proxy-adressen met gebruikersnaam of wachtwoord; UI-verzoeken omzeilen deze proxy. Gebruik een lokale poort zonder wachtwoord in uw proxy-app.",
+  "sidecar.ctxProxyErrCert": "Het upstream TLS-certificaat wordt niet vertrouwd door Node (bijv. zelfondertekende CA van een transparante proxy)",
+  "sidecar.ctxProxyErrConnect": "Kan geen verbinding maken met de upstream-service; controleer netwerk- of proxy-instellingen",
+  "sidecar.ctxProxyErrTimeout": "Time-out bij verbinden met de upstream-service",
+  "sidecar.ctxProxyErrUpstream": "Upstream-service gaf een fout terug (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Ophalen van modellenlijst mislukt; oorspronkelijk adres hersteld en uitgeschakeld: {reason}"
 }

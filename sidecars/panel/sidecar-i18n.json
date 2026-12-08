@@ -29,6 +29,11 @@
     "sidecar.ctxProxyTitle": "上下文上限代理",
     "sidecar.ctxProxyDesc": "通过本地代理按模型调整上下文上限",
     "sidecar.ctxProxyRunning": "本地代理运行中{port} · 已生效 {n} 次",
+    "sidecar.ctxProxyErrCert": "上游 TLS 证书不受 Node 信任（例如透明代理使用了自签根证书）",
+    "sidecar.ctxProxyErrConnect": "无法连接到上游服务，请检查本地网络或代理设置",
+    "sidecar.ctxProxyErrTimeout": "连接上游服务超时",
+    "sidecar.ctxProxyErrUpstream": "上游服务返回错误 (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "模型列表请求失败，已自动切回原地址并停用：{reason}",
     "sidecar.limitPlaceholder": "全局默认上限，例如 512000",
     "sidecar.applyLimit": "应用上限",
     "sidecar.syncShortcut": "同步快捷方式",
@@ -87,6 +92,11 @@
     "sidecar.ctxProxyTitle": "上下文上限代理",
     "sidecar.ctxProxyDesc": "透過本機代理按模型調整上下文上限",
     "sidecar.ctxProxyRunning": "本機代理執行中{port} · 已生效 {n} 次",
+    "sidecar.ctxProxyErrCert": "上游 TLS 憑證不受 Node 信任（例如透明代理使用了自簽根憑證）",
+    "sidecar.ctxProxyErrConnect": "無法連線至上游服務，請檢查本機網路或代理設定",
+    "sidecar.ctxProxyErrTimeout": "連線至上游服務逾時",
+    "sidecar.ctxProxyErrUpstream": "上游服務回傳錯誤 (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "模型清單請求失敗，已自動切回原位址並停用：{reason}",
     "sidecar.limitPlaceholder": "全域預設上限，例如 512000",
     "sidecar.applyLimit": "套用上限",
     "sidecar.syncShortcut": "同步捷徑",
@@ -145,6 +155,11 @@
     "sidecar.ctxProxyTitle": "Context limit proxy",
     "sidecar.ctxProxyDesc": "Adjust per-model context limit via local proxy",
     "sidecar.ctxProxyRunning": "Proxy running{port} · {n} rewrites",
+    "sidecar.ctxProxyErrCert": "Upstream TLS certificate is not trusted by Node (e.g. a transparent proxy self-signed CA)",
+    "sidecar.ctxProxyErrConnect": "Failed to connect to the upstream service; check local network or proxy settings",
+    "sidecar.ctxProxyErrTimeout": "Timed out connecting to the upstream service",
+    "sidecar.ctxProxyErrUpstream": "Upstream service returned an error (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Model list request failed; restored original upstream and disabled: {reason}",
     "sidecar.limitPlaceholder": "Global default limit, e.g. 512000",
     "sidecar.applyLimit": "Apply limit",
     "sidecar.syncShortcut": "Sync shortcuts",
@@ -229,7 +244,12 @@
     "sidecar.relaunchTriggered": "تم بدء إعادة التشغيل؛ بانتظار استعادة النافذة",
     "sidecar.switchingTo": "جارٍ التبديل إلى {email}",
     "sidecar.shortcutSynced": "تمت مزامنة الاختصارات (تحديث {n} عناصر)",
-    "sidecar.opFailed": "فشلت العملية: {err}"
+    "sidecar.opFailed": "فشلت العملية: {err}",
+    "sidecar.ctxProxyErrCert": "شهادة TLS للمصدر غير موثوقة لدى Node (مثل شهادة جذر موقعة ذاتياً من وكيل شفاف)",
+    "sidecar.ctxProxyErrConnect": "تعذر الاتصال بالخدمة المصدر؛ تحقق من الشبكة المحلية أو إعدادات الوكيل",
+    "sidecar.ctxProxyErrTimeout": "انتهت مهلة الاتصال بالخدمة المصدر",
+    "sidecar.ctxProxyErrUpstream": "أعادت الخدمة المصدر خطأ (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "فشل طلب قائمة النماذج؛ تمت استعادة العنوان الأصلي والتعطيل تلقائياً: {reason}"
   },
   "de": {
     "sidecar.subtitle": "Kontext- & Kontingentmonitor",
@@ -287,7 +307,12 @@
     "sidecar.relaunchTriggered": "Neustart ausgelöst; warte auf Wiederherstellung des Fensters",
     "sidecar.switchingTo": "Wechsle zu {email}",
     "sidecar.shortcutSynced": "Verknüpfungen synchronisiert ({n} aktualisiert)",
-    "sidecar.opFailed": "Vorgang fehlgeschlagen: {err}"
+    "sidecar.opFailed": "Vorgang fehlgeschlagen: {err}",
+    "sidecar.ctxProxyErrCert": "Das Upstream-TLS-Zertifikat wird von Node nicht vertraut (z. B. selbstsignierte CA eines transparenten Proxys)",
+    "sidecar.ctxProxyErrConnect": "Verbindung zum Upstream-Dienst fehlgeschlagen; prüfen Sie Netzwerk- oder Proxy-Einstellungen",
+    "sidecar.ctxProxyErrTimeout": "Zeitüberschreitung bei der Verbindung zum Upstream-Dienst",
+    "sidecar.ctxProxyErrUpstream": "Upstream-Dienst meldete einen Fehler (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Modelllisten-Anfrage fehlgeschlagen; ursprüngliche Adresse wiederhergestellt und deaktiviert: {reason}"
   },
   "es": {
     "sidecar.subtitle": "Monitor de contexto y cuotas",
@@ -345,7 +370,12 @@
     "sidecar.relaunchTriggered": "Reinicio iniciado; esperando a que vuelva la ventana",
     "sidecar.switchingTo": "Cambiando a {email}",
     "sidecar.shortcutSynced": "Accesos directos sincronizados ({n} actualizados)",
-    "sidecar.opFailed": "Error en la operación: {err}"
+    "sidecar.opFailed": "Error en la operación: {err}",
+    "sidecar.ctxProxyErrCert": "Node no confía en el certificado TLS del servidor ascendente (por ejemplo, una CA autofirmada de un proxy transparente)",
+    "sidecar.ctxProxyErrConnect": "No se pudo conectar con el servicio ascendente; revisa la red local o el proxy",
+    "sidecar.ctxProxyErrTimeout": "Tiempo de espera agotado al conectar con el servicio ascendente",
+    "sidecar.ctxProxyErrUpstream": "El servicio ascendente devolvió un error (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Falló la solicitud de lista de modelos; se restauró la dirección original y se desactivó: {reason}"
   },
   "fr": {
     "sidecar.subtitle": "Moniteur de contexte et quotas",
@@ -403,7 +433,12 @@
     "sidecar.relaunchTriggered": "Redémarrage lancé ; en attente du retour de la fenêtre",
     "sidecar.switchingTo": "Basculement vers {email}",
     "sidecar.shortcutSynced": "Raccourcis synchronisés ({n} mis à jour)",
-    "sidecar.opFailed": "Échec de l'opération : {err}"
+    "sidecar.opFailed": "Échec de l'opération : {err}",
+    "sidecar.ctxProxyErrCert": "Le certificat TLS amont n’est pas approuvé par Node (ex. autorité auto-signée d’un proxy transparent)",
+    "sidecar.ctxProxyErrConnect": "Impossible de se connecter au service amont ; vérifiez le réseau local ou le proxy",
+    "sidecar.ctxProxyErrTimeout": "Délai dépassé lors de la connexion au service amont",
+    "sidecar.ctxProxyErrUpstream": "Le service amont a renvoyé une erreur (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Échec de la récupération de la liste des modèles ; adresse d’origine restaurée et désactivée : {reason}"
   },
   "hi": {
     "sidecar.subtitle": "संदर्भ और कोटा मॉनिटर",
@@ -461,7 +496,12 @@
     "sidecar.relaunchTriggered": "रीस्टार्ट प्रारंभ हो गया; विंडो पुनर्स्थापना की प्रतीक्षा है",
     "sidecar.switchingTo": "{email} पर स्विच हो रहा है",
     "sidecar.shortcutSynced": "शॉर्टकट सिंक हो गए ({n} अद्यतन)",
-    "sidecar.opFailed": "कार्य विफल: {err}"
+    "sidecar.opFailed": "कार्य विफल: {err}",
+    "sidecar.ctxProxyErrCert": "अपस्ट्रीम TLS प्रमाणपत्र पर Node भरोसा नहीं करता (जैसे ट्रांसपेरेंट प्रॉक्सी का सेल्फ-साइन्ड CA)",
+    "sidecar.ctxProxyErrConnect": "अपस्ट्रीम सेवा से कनेक्ट नहीं हो सका; स्थानीय नेटवर्क या प्रॉक्सी सेटिंग्स जांचें",
+    "sidecar.ctxProxyErrTimeout": "अपस्ट्रीम सेवा से कनेक्ट करते समय समय समाप्त हो गया",
+    "sidecar.ctxProxyErrUpstream": "अपस्ट्रीम सेवा ने त्रुटि लौटाई (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "मॉडल सूची अनुरोध विफल हुआ; मूल पता बहाल कर अक्षम किया गया: {reason}"
   },
   "id": {
     "sidecar.subtitle": "Pemantau konteks & kuota",
@@ -519,7 +559,12 @@
     "sidecar.relaunchTriggered": "Mulai ulang dipicu; menunggu jendela pulih",
     "sidecar.switchingTo": "Beralih ke {email}",
     "sidecar.shortcutSynced": "Pintasan disinkronkan ({n} diperbarui)",
-    "sidecar.opFailed": "Operasi gagal: {err}"
+    "sidecar.opFailed": "Operasi gagal: {err}",
+    "sidecar.ctxProxyErrCert": "Sertifikat TLS upstream tidak dipercaya oleh Node (misalnya CA yang ditandatangani sendiri dari proxy transparan)",
+    "sidecar.ctxProxyErrConnect": "Gagal terhubung ke layanan upstream; periksa jaringan lokal atau pengaturan proxy",
+    "sidecar.ctxProxyErrTimeout": "Waktu koneksi ke layanan upstream habis",
+    "sidecar.ctxProxyErrUpstream": "Layanan upstream mengembalikan kesalahan (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Permintaan daftar model gagal; alamat asli dipulihkan dan dinonaktifkan: {reason}"
   },
   "it": {
     "sidecar.subtitle": "Monitor contesto e quote",
@@ -577,7 +622,12 @@
     "sidecar.relaunchTriggered": "Riavvio avviato; in attesa della finestra",
     "sidecar.switchingTo": "Passaggio a {email}",
     "sidecar.shortcutSynced": "Collegamenti sincronizzati ({n} aggiornati)",
-    "sidecar.opFailed": "Operazione non riuscita: {err}"
+    "sidecar.opFailed": "Operazione non riuscita: {err}",
+    "sidecar.ctxProxyErrCert": "Il certificato TLS upstream non è considerato attendibile da Node (es. CA autofirmata di un proxy trasparente)",
+    "sidecar.ctxProxyErrConnect": "Impossibile connettersi al servizio upstream; controlla la rete locale o il proxy",
+    "sidecar.ctxProxyErrTimeout": "Timeout durante la connessione al servizio upstream",
+    "sidecar.ctxProxyErrUpstream": "Il servizio upstream ha restituito un errore (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Richiesta elenco modelli non riuscita; indirizzo originale ripristinato e disattivato: {reason}"
   },
   "ja": {
     "sidecar.subtitle": "コンテキストとクォータ監視",
@@ -635,7 +685,12 @@
     "sidecar.relaunchTriggered": "再起動を開始しました。ウィンドウの復帰をお待ちください",
     "sidecar.switchingTo": "{email} に切り替え中",
     "sidecar.shortcutSynced": "ショートカットを同期しました（{n} 件更新）",
-    "sidecar.opFailed": "操作失敗: {err}"
+    "sidecar.opFailed": "操作失敗: {err}",
+    "sidecar.ctxProxyErrCert": "アップストリームのTLS証明書がNodeに信頼されていません（透過プロキシの自己署名CAなど）",
+    "sidecar.ctxProxyErrConnect": "アップストリームサービスに接続できません。ネットワークやプロキシ設定を確認してください",
+    "sidecar.ctxProxyErrTimeout": "アップストリームサービスへの接続がタイムアウトしました",
+    "sidecar.ctxProxyErrUpstream": "アップストリームサービスがエラーを返しました (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "モデル一覧の取得に失敗したため、元のアドレスへ戻して無効化しました: {reason}"
   },
   "ko": {
     "sidecar.subtitle": "컨텍스트 및 할당량 모니터",
@@ -693,7 +748,12 @@
     "sidecar.relaunchTriggered": "재시작이 시작되었습니다. 창이 복구될 때까지 기다려 주세요",
     "sidecar.switchingTo": "{email}(으)로 전환 중",
     "sidecar.shortcutSynced": "바로가기 동기화 완료 ({n}개 갱신)",
-    "sidecar.opFailed": "작업 실패: {err}"
+    "sidecar.opFailed": "작업 실패: {err}",
+    "sidecar.ctxProxyErrCert": "업스트림 TLS 인증서가 Node에서 신뢰되지 않습니다(예: 투명 프록시의 자체 서명 CA)",
+    "sidecar.ctxProxyErrConnect": "업스트림 서비스에 연결할 수 없습니다. 로컬 네트워크 또는 프록시 설정을 확인하세요",
+    "sidecar.ctxProxyErrTimeout": "업스트림 서비스 연결 시간이 초과되었습니다",
+    "sidecar.ctxProxyErrUpstream": "업스트림 서비스가 오류를 반환했습니다 (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "모델 목록 요청이 실패하여 원래 주소로 복구하고 비활성화했습니다: {reason}"
   },
   "nl": {
     "sidecar.subtitle": "Context- en quotummonitor",
@@ -751,7 +811,12 @@
     "sidecar.relaunchTriggered": "Herstart geactiveerd; wachten op venster",
     "sidecar.switchingTo": "Wisselen naar {email}",
     "sidecar.shortcutSynced": "Snelkoppelingen gesynchroniseerd ({n} bijgewerkt)",
-    "sidecar.opFailed": "Bewerking mislukt: {err}"
+    "sidecar.opFailed": "Bewerking mislukt: {err}",
+    "sidecar.ctxProxyErrCert": "Het upstream TLS-certificaat wordt niet vertrouwd door Node (bijv. zelfondertekende CA van een transparante proxy)",
+    "sidecar.ctxProxyErrConnect": "Kan geen verbinding maken met de upstream-service; controleer netwerk- of proxy-instellingen",
+    "sidecar.ctxProxyErrTimeout": "Time-out bij verbinden met de upstream-service",
+    "sidecar.ctxProxyErrUpstream": "Upstream-service gaf een fout terug (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Ophalen van modellenlijst mislukt; oorspronkelijk adres hersteld en uitgeschakeld: {reason}"
   },
   "pl": {
     "sidecar.subtitle": "Monitor kontekstu i limitów",
@@ -809,7 +874,12 @@
     "sidecar.relaunchTriggered": "Zlecono ponowne uruchomienie; oczekiwanie na powrót okna",
     "sidecar.switchingTo": "Przełączanie na {email}",
     "sidecar.shortcutSynced": "Zsynchronizowano skróty (zaktualizowano: {n})",
-    "sidecar.opFailed": "Operacja nie powiodła się: {err}"
+    "sidecar.opFailed": "Operacja nie powiodła się: {err}",
+    "sidecar.ctxProxyErrCert": "Certyfikat TLS serwera nadrzędnego nie jest zaufany przez Node (np. samopodpisany CA przezroczystego proxy)",
+    "sidecar.ctxProxyErrConnect": "Nie udało się połączyć z usługą nadrzędną; sprawdź sieć lokalną lub ustawienia proxy",
+    "sidecar.ctxProxyErrTimeout": "Przekroczono limit czasu połączenia z usługą nadrzędną",
+    "sidecar.ctxProxyErrUpstream": "Usługa nadrzędna zwróciła błąd (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Żądanie listy modeli nie powiodło się; przywrócono oryginalny adres i wyłączono: {reason}"
   },
   "pt-BR": {
     "sidecar.subtitle": "Monitor de contexto e cotas",
@@ -867,7 +937,12 @@
     "sidecar.relaunchTriggered": "Reinício iniciado; aguardando a janela",
     "sidecar.switchingTo": "Trocando para {email}",
     "sidecar.shortcutSynced": "Atalhos sincronizados ({n} atualizados)",
-    "sidecar.opFailed": "Falha na operação: {err}"
+    "sidecar.opFailed": "Falha na operação: {err}",
+    "sidecar.ctxProxyErrCert": "O certificado TLS upstream não é confiável para o Node (ex.: CA autoassinada de proxy transparente)",
+    "sidecar.ctxProxyErrConnect": "Falha ao conectar ao serviço upstream; verifique a rede local ou o proxy",
+    "sidecar.ctxProxyErrTimeout": "Tempo esgotado ao conectar ao serviço upstream",
+    "sidecar.ctxProxyErrUpstream": "O serviço upstream retornou erro (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Falha ao obter lista de modelos; endereço original restaurado e desativado: {reason}"
   },
   "ru": {
     "sidecar.subtitle": "Монитор контекста и квот",
@@ -925,7 +1000,12 @@
     "sidecar.relaunchTriggered": "Перезапуск инициирован; ожидание возврата окна",
     "sidecar.switchingTo": "Переключение на {email}",
     "sidecar.shortcutSynced": "Ярлыки синхронизированы (обновлено: {n})",
-    "sidecar.opFailed": "Ошибка операции: {err}"
+    "sidecar.opFailed": "Ошибка операции: {err}",
+    "sidecar.ctxProxyErrCert": "TLS-сертификат upstream не доверен Node (например, самоподписанный ЦС прозрачного прокси)",
+    "sidecar.ctxProxyErrConnect": "Не удалось подключиться к upstream-сервису; проверьте локальную сеть или настройки прокси",
+    "sidecar.ctxProxyErrTimeout": "Превышено время ожидания подключения к upstream-сервису",
+    "sidecar.ctxProxyErrUpstream": "Upstream-сервис вернул ошибку (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Запрос списка моделей не удался; исходный адрес восстановлен, функция отключена: {reason}"
   },
   "th": {
     "sidecar.subtitle": "ตัวติดตามบริบทและโควตา",
@@ -983,7 +1063,12 @@
     "sidecar.relaunchTriggered": "สั่งรีสตาร์ตแล้ว กรุณารอหน้าต่างกลับมา",
     "sidecar.switchingTo": "กำลังสลับไปยัง {email}",
     "sidecar.shortcutSynced": "ซิงก์ทางลัดแล้ว (อัปเดต {n} รายการ)",
-    "sidecar.opFailed": "ดำเนินการไม่สำเร็จ: {err}"
+    "sidecar.opFailed": "ดำเนินการไม่สำเร็จ: {err}",
+    "sidecar.ctxProxyErrCert": "ใบรับรอง TLS ของต้นทางไม่เป็นที่เชื่อถือของ Node (เช่น CA ที่ลงนามเองจากพร็อกซีแบบโปร่งใส)",
+    "sidecar.ctxProxyErrConnect": "ไม่สามารถเชื่อมต่อบริการต้นทางได้ โปรดตรวจสอบเครือข่ายหรือการตั้งค่าพร็อกซี",
+    "sidecar.ctxProxyErrTimeout": "หมดเวลาการเชื่อมต่อกับบริการต้นทาง",
+    "sidecar.ctxProxyErrUpstream": "บริการต้นทางส่งคืนข้อผิดพลาด (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "คำขอรายการโมเดลล้มเหลว ระบบกู้คืนที่อยู่เดิมและปิดใช้งานแล้ว: {reason}"
   },
   "tr": {
     "sidecar.subtitle": "Bağlam ve kota izleyicisi",
@@ -1041,7 +1126,12 @@
     "sidecar.relaunchTriggered": "Yeniden başlatma tetiklendi; pencere bekleniyor",
     "sidecar.switchingTo": "{email} hesabına geçiliyor",
     "sidecar.shortcutSynced": "Kısayollar eşitlendi ({n} güncellendi)",
-    "sidecar.opFailed": "İşlem başarısız: {err}"
+    "sidecar.opFailed": "İşlem başarısız: {err}",
+    "sidecar.ctxProxyErrCert": "Yukarı akış TLS sertifikasına Node tarafından güvenilmiyor (ör. şeffaf proxy kendi imzalı CA)",
+    "sidecar.ctxProxyErrConnect": "Yukarı akış hizmetine bağlanılamadı; yerel ağı veya proxy ayarlarını kontrol edin",
+    "sidecar.ctxProxyErrTimeout": "Yukarı akış hizmetine bağlanırken zaman aşımı oluştu",
+    "sidecar.ctxProxyErrUpstream": "Yukarı akış hizmeti hata döndürdü (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Model listesi isteği başarısız oldu; özgün adres geri yüklendi ve devre dışı bırakıldı: {reason}"
   },
   "uk": {
     "sidecar.subtitle": "Монітор контексту та квот",
@@ -1099,7 +1189,12 @@
     "sidecar.relaunchTriggered": "Перезапуск запущено; очікування відновлення вікна",
     "sidecar.switchingTo": "Перемикання на {email}",
     "sidecar.shortcutSynced": "Ярлики синхронізовано (оновлено: {n})",
-    "sidecar.opFailed": "Помилка операції: {err}"
+    "sidecar.opFailed": "Помилка операції: {err}",
+    "sidecar.ctxProxyErrCert": "Сертифікат TLS upstream не довірений Node (наприклад, самопідписаний ЦС прозорого проксі)",
+    "sidecar.ctxProxyErrConnect": "Не вдалося підключитися до upstream-сервісу; перевірте локальну мережу або налаштування проксі",
+    "sidecar.ctxProxyErrTimeout": "Час очікування підключення до upstream-сервісу вичерпано",
+    "sidecar.ctxProxyErrUpstream": "Upstream-сервіс повернув помилку (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Запит списку моделей не вдався; відновлено початкову адресу та вимкнено: {reason}"
   },
   "vi": {
     "sidecar.subtitle": "Giám sát ngữ cảnh & hạn mức",
@@ -1157,6 +1252,11 @@
     "sidecar.relaunchTriggered": "Đã kích hoạt khởi động lại; đang chờ khôi phục cửa sổ",
     "sidecar.switchingTo": "Đang chuyển sang {email}",
     "sidecar.shortcutSynced": "Đã đồng bộ lối tắt (cập nhật {n} mục)",
-    "sidecar.opFailed": "Thao tác thất bại: {err}"
+    "sidecar.opFailed": "Thao tác thất bại: {err}",
+    "sidecar.ctxProxyErrCert": "Chứng chỉ TLS upstream không được Node tin cậy (ví dụ CA tự ký của proxy trong suốt)",
+    "sidecar.ctxProxyErrConnect": "Không thể kết nối dịch vụ upstream; hãy kiểm tra mạng cục bộ hoặc cài đặt proxy",
+    "sidecar.ctxProxyErrTimeout": "Hết thời gian kết nối đến dịch vụ upstream",
+    "sidecar.ctxProxyErrUpstream": "Dịch vụ upstream trả về lỗi (HTTP {status})",
+    "sidecar.ctxProxyAutoDisabled": "Yêu cầu danh sách mô hình thất bại; đã khôi phục địa chỉ gốc và tắt: {reason}"
   }
 }

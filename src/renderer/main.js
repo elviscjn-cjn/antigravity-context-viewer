@@ -35312,8 +35312,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void applyBrandTitleSetting(selectedBrandTitle || currentBrandTitle);
   });
 
+  let lastCloudCodeContextStatus = null;
+  async function refreshCloudCodeContextStatus() {
+    try {
+      if (typeof liveHostPost !== 'function') return;
+      const res = await liveHostPost('/cloudcode-context-status', {});
+      if (res && typeof res === 'object' && res.ok !== false) {
+        lastCloudCodeContextStatus = res;
+      }
+    } catch { }
+  }
+
   async function refreshModulesDisplay({ forceProxySync = false } = {}) {
     const seq = ++modulesStatusReqSeq;
+    void refreshCloudCodeContextStatus().then(() => {
+      try { syncHostSettingsUi(); } catch { }
+    });
     try {
       const res = await invokeModulesApi('status');
       if (seq !== modulesStatusReqSeq) return;
@@ -42052,6 +42066,38 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               ? 'info'
               : (proxyTestReachableOk ? 'ok' : 'danger'))
             : '');
+        const ccStatus = lastCloudCodeContextStatus && typeof lastCloudCodeContextStatus === 'object'
+          ? lastCloudCodeContextStatus
+          : null;
+        const ccErrReason = (() => {
+          if (!ccStatus) return '';
+          const code = ccStatus.lastErrorCode || '';
+          if (code === 'cert_untrusted') return t('sidecar.ctxProxyErrCert');
+          if (code === 'timeout') return t('sidecar.ctxProxyErrTimeout');
+          if (code === 'upstream_http_error') return t('sidecar.ctxProxyErrUpstream', { status: ccStatus.lastErrorHttpStatus || 502 });
+          if (code === 'connect_failed') return t('sidecar.ctxProxyErrConnect');
+          return ccStatus.lastError ? translateBackendText(ccStatus.lastError) : '';
+        })();
+        const cloudCodeContextFeedbackText = (() => {
+          if (!ccStatus) return '';
+          const prefix = `${t('sidecar.ctxProxyTitle')}: `;
+          if (ccStatus.autoDisabled && ccErrReason) {
+            return prefix + t('sidecar.ctxProxyAutoDisabled', { reason: ccErrReason });
+          }
+          if (ccErrReason) {
+            return prefix + ccErrReason;
+          }
+          if (ccStatus.enabled && ccStatus.running) {
+            return prefix + t('sidecar.ctxProxyRunning', {
+              port: ccStatus.port ? ` (127.0.0.1:${ccStatus.port})` : '',
+              n: ccStatus.rewriteCount || 0
+            });
+          }
+          return '';
+        })();
+        const cloudCodeContextFeedbackTone = ccStatus && (ccStatus.autoDisabled || ccStatus.lastErrorCode || ccStatus.lastError)
+          ? 'danger'
+          : (ccStatus?.enabled && ccStatus?.running ? 'ok' : '');
 
         return {
           settings: {
@@ -42258,6 +42304,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             proxyDescText: proxyDescLive,
             proxyFeedbackText,
             proxyFeedbackTone,
+            cloudCodeContextFeedbackText,
+            cloudCodeContextFeedbackTone,
             version: formatDisplayVersion(METER_RENDERER_VERSION),
             checkingUpdate: strictUpd.stage === 'checking' || strictUpd.stage === 'downloading',
             hostGuardDynamicBadgeText: (() => {

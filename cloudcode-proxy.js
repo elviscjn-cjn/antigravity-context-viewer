@@ -24,6 +24,20 @@ const DEFAULT_UPSTREAM_CLOUDCODE_URL = 'https://daily-cloudcode-pa.googleapis.co
 const CHECKPOINTER_KEY = 'CASCADE_USE_EXPERIMENT_CHECKPOINTER';
 const CHECKPOINTER_PREFIX = `${CHECKPOINTER_KEY}/`;
 const MAX_INTERCEPT_BYTES = 16 * 1024 * 1024;
+const TRANSIENT_TIMEOUT_WINDOW_MS = 60 * 1000;
+const TRANSIENT_TIMEOUT_THRESHOLD = 2;
+const CERT_UNTRUSTED_CODES = new Set([
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'CERT_UNTRUSTED',
+  'CERT_REVOKED'
+]);
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'keep-alive',
@@ -33,6 +47,53 @@ const HOP_BY_HOP_HEADERS = new Set([
   'trailer',
   'upgrade'
 ]);
+
+/**
+ * 将上游网络/证书/状态码异常归一化为脱敏结构化分类（绝不包含令牌与请求正文）
+ */
+function classifyCloudCodeUpstreamError(err, httpStatus = null) {
+  if (Number.isInteger(httpStatus) && httpStatus > 0) {
+    if (httpStatus >= 500 && httpStatus <= 599) {
+      return {
+        code: 'upstream_http_error',
+        httpStatus,
+        message: `上游返回错误 (HTTP ${httpStatus})`
+      };
+    }
+    return null;
+  }
+  const errCode = String(err?.code || '').trim().toUpperCase();
+  const rawMsg = String(err?.message || '').trim();
+  const lower = rawMsg.toLowerCase();
+  if (
+    CERT_UNTRUSTED_CODES.has(errCode) ||
+    /self[- ]signed|unable to verify|unable to get local issuer|certificate|cert_has_expired|altname|tls/i.test(lower)
+  ) {
+    return {
+      code: 'cert_untrusted',
+      httpStatus: null,
+      message: '上游 TLS 证书不受 Node 信任（例如透明代理使用了自签根证书）'
+    };
+  }
+  if (
+    errCode === 'ETIMEDOUT' ||
+    errCode === 'ESOCKETTIMEDOUT' ||
+    errCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+    /timed?\s*out|超时/i.test(lower)
+  ) {
+    return {
+      code: 'timeout',
+      httpStatus: null,
+      message: '连接上游超时'
+    };
+  }
+  const safeCode = /^[A-Z0-9_]{2,40}$/.test(errCode) ? errCode : '';
+  return {
+    code: 'connect_failed',
+    httpStatus: null,
+    message: safeCode ? `无法连接到上游服务 (${safeCode})` : '无法连接到上游服务'
+  };
+}
 
 function isLoopbackHost(hostname) {
   const clean = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
@@ -253,6 +314,8 @@ function createCloudCodeContextProxy(options = {}) {
     options.allowLoopbackUpstreamForTest === true &&
     (process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT)
   );
+  const probeTimeoutMs = Number(options.probeTimeoutMs) > 0 ? Number(options.probeTimeoutMs) : 5000;
+  const requestTimeoutMs = Number(options.requestTimeoutMs) > 0 ? Number(options.requestTimeoutMs) : 30000;
   let server = null;
   let port = 0;
   let enabled = false;
@@ -265,9 +328,143 @@ function createCloudCodeContextProxy(options = {}) {
     : DEFAULT_UPSTREAM_CLOUDCODE_URL;
   let lastAppliedAt = null;
   let lastError = null;
+  let lastErrorCode = null;
+  let lastErrorHttpStatus = null;
+  let lastErrorAt = null;
+  let autoDisabled = false;
+  let autoDisabledAt = null;
   let rewriteCount = 0;
+  let consecutiveTimeoutFailures = 0;
+  let lastTimeoutFailureAt = 0;
+  let fallbackInProgress = false;
+  let onAutoDisableCb = typeof options.onAutoDisable === 'function' ? options.onAutoDisable : null;
+  const activeUpstreamReqs = new Set();
 
   const isTargetModelsPath = (reqUrl) => /\/v1internal:fetchAvailableModels(?:\?|$)/i.test(String(reqUrl || ''));
+
+  async function triggerAutoFallback(errorInfo) {
+    if (fallbackInProgress || !enabled) return;
+    fallbackInProgress = true;
+    const now = Date.now();
+    enabled = false;
+    autoDisabled = true;
+    autoDisabledAt = now;
+    lastError = errorInfo?.message || '上游请求失败，已自动停用并恢复原地址';
+    lastErrorCode = errorInfo?.code || 'connect_failed';
+    lastErrorHttpStatus = errorInfo?.httpStatus || null;
+    lastErrorAt = now;
+    try {
+      await callSetCloudCodeUrl(upstreamUrl);
+    } catch { }
+    if (typeof onAutoDisableCb === 'function') {
+      try {
+        await onAutoDisableCb({
+          error: lastError,
+          errorCode: lastErrorCode,
+          httpStatus: lastErrorHttpStatus,
+          upstreamUrl,
+          disabledAt: now
+        });
+      } catch { }
+    }
+    try {
+      await stop({ restoreUpstream: false, preserveEnabledFlag: false });
+    } catch { }
+    fallbackInProgress = false;
+  }
+
+  function recordModelsRequestFailure(errorInfo, { clientAborted = false } = {}) {
+    if (clientAborted || !errorInfo || !enabled) return;
+    const now = Date.now();
+    lastError = errorInfo.message;
+    lastErrorCode = errorInfo.code;
+    lastErrorHttpStatus = errorInfo.httpStatus || null;
+    lastErrorAt = now;
+    if (errorInfo.code === 'timeout') {
+      if (!lastTimeoutFailureAt || (now - lastTimeoutFailureAt) > TRANSIENT_TIMEOUT_WINDOW_MS) {
+        consecutiveTimeoutFailures = 0;
+      }
+      consecutiveTimeoutFailures += 1;
+      lastTimeoutFailureAt = now;
+      if (consecutiveTimeoutFailures < TRANSIENT_TIMEOUT_THRESHOLD) {
+        return;
+      }
+    }
+    setImmediate(() => {
+      void triggerAutoFallback(errorInfo);
+    });
+  }
+
+  async function probeUpstream({ targetUpstream = upstreamUrl, timeoutMs = probeTimeoutMs } = {}) {
+    let parsed;
+    try {
+      parsed = new URL('/v1internal:fetchAvailableModels', String(targetUpstream || upstreamUrl).replace(/\/+$/, ''));
+    } catch {
+      return { ok: false, errorCode: 'connect_failed', httpStatus: null, error: '无法连接到上游服务' };
+    }
+    const isHttps = parsed.protocol === 'https:';
+    const targetPortNum = Number(parsed.port) || (isHttps ? 443 : 80);
+    let tunneledSocket = null;
+    try {
+      tunneledSocket = await openUpstreamProxySocket(parsed, options.proxyOptions || {});
+    } catch (proxyErr) {
+      const info = classifyCloudCodeUpstreamError(proxyErr);
+      return { ok: false, errorCode: info.code, httpStatus: info.httpStatus, error: info.message };
+    }
+    const transport = isHttps ? https : http;
+    const payload = '{}';
+    return await new Promise((resolve) => {
+      let settled = false;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      const req = transport.request({
+        hostname: parsed.hostname,
+        port: targetPortNum,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'POST',
+        agent: false,
+        headers: {
+          Host: parsed.host,
+          'Content-Type': 'application/json',
+          'Content-Length': String(Buffer.byteLength(payload)),
+          Connection: 'close'
+        },
+        ...(isHttps ? { rejectUnauthorized: true } : {}),
+        ...(tunneledSocket ? { createConnection: () => tunneledSocket } : {})
+      }, (res) => {
+        const status = Number(res.statusCode || 0);
+        res.resume();
+        res.once('end', () => {
+          if (status >= 500 && status <= 599) {
+            const info = classifyCloudCodeUpstreamError(null, status);
+            done({ ok: false, errorCode: info.code, httpStatus: status, error: info.message });
+          } else {
+            done({ ok: true, httpStatus: status });
+          }
+        });
+        res.once('error', (resErr) => {
+          const info = classifyCloudCodeUpstreamError(resErr);
+          done({ ok: false, errorCode: info.code, httpStatus: null, error: info.message });
+        });
+      });
+      req.setTimeout(timeoutMs, () => {
+        const timeoutErr = new Error('probe_timeout');
+        timeoutErr.code = 'ETIMEDOUT';
+        req.destroy(timeoutErr);
+      });
+      req.on('error', (err) => {
+        if (tunneledSocket && !tunneledSocket.destroyed) {
+          try { tunneledSocket.destroy(); } catch { }
+        }
+        const info = classifyCloudCodeUpstreamError(err);
+        done({ ok: false, errorCode: info.code, httpStatus: null, error: info.message });
+      });
+      req.end(payload);
+    });
+  }
 
   const handleRequest = async (clientReq, clientRes) => {
     // 异步建立上游代理隧道前先暂停可读流，防止 POST 请求体在握手期间丢失
@@ -314,16 +511,29 @@ function createCloudCodeContextProxy(options = {}) {
     }
     reqHeaders.host = targetUrl.host;
 
-    const shouldIntercept = enabled && Object.keys(overrides).length > 0 && isTargetModelsPath(targetUrl.pathname + targetUrl.search);
+    const isModelsReq = isTargetModelsPath(targetUrl.pathname + targetUrl.search);
+    const shouldIntercept = enabled && Object.keys(overrides).length > 0 && isModelsReq;
+    let clientAborted = false;
+    clientReq.on('aborted', () => {
+      clientAborted = true;
+    });
+    clientRes.on('close', () => {
+      if (!clientRes.writableEnded) clientAborted = true;
+    });
 
     let tunneledSocket = null;
     try {
       tunneledSocket = await openUpstreamProxySocket(targetUrl, options.proxyOptions || {});
     } catch (proxyErr) {
-      lastError = proxyErr.message;
+      const info = classifyCloudCodeUpstreamError(proxyErr);
+      lastError = info.message;
+      lastErrorCode = info.code;
+      lastErrorHttpStatus = info.httpStatus;
+      lastErrorAt = Date.now();
+      if (isModelsReq) recordModelsRequestFailure(info, { clientAborted });
       if (!clientRes.headersSent) {
         clientRes.writeHead(502, { 'Content-Type': 'application/json' });
-        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_tunnel_error', detail: proxyErr.message }));
+        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_tunnel_error', errorCode: info.code, detail: info.message }));
       }
       return;
     }
@@ -335,7 +545,9 @@ function createCloudCodeContextProxy(options = {}) {
       path: `${targetUrl.pathname}${targetUrl.search}`,
       method: clientReq.method,
       headers: reqHeaders,
-      ...(tunneledSocket ? { agent: false, createConnection: () => tunneledSocket } : {})
+      agent: false,
+      ...(isHttps ? { rejectUnauthorized: true } : {}),
+      ...(tunneledSocket ? { createConnection: () => tunneledSocket } : {})
     };
 
     const upstreamReq = transport.request(reqOpts, (upstreamRes) => {
@@ -343,8 +555,17 @@ function createCloudCodeContextProxy(options = {}) {
       for (const [k, v] of Object.entries(upstreamRes.headers || {})) {
         if (!HOP_BY_HOP_HEADERS.has(k.toLowerCase())) outHeaders[k] = v;
       }
-      if (!shouldIntercept || upstreamRes.statusCode !== 200) {
-        clientRes.writeHead(upstreamRes.statusCode || 502, outHeaders);
+      const statusCode = Number(upstreamRes.statusCode || 502);
+      if (isModelsReq) {
+        const httpErrInfo = classifyCloudCodeUpstreamError(null, statusCode);
+        if (httpErrInfo) {
+          recordModelsRequestFailure(httpErrInfo, { clientAborted });
+        } else {
+          consecutiveTimeoutFailures = 0;
+        }
+      }
+      if (!shouldIntercept || statusCode !== 200) {
+        clientRes.writeHead(statusCode, outHeaders);
         upstreamRes.pipe(clientRes);
         return;
       }
@@ -404,34 +625,54 @@ function createCloudCodeContextProxy(options = {}) {
       });
 
       upstreamRes.on('error', (resErr) => {
-        lastError = resErr.message;
+        const info = classifyCloudCodeUpstreamError(resErr);
+        lastError = info.message;
+        lastErrorCode = info.code;
+        lastErrorHttpStatus = info.httpStatus;
+        lastErrorAt = Date.now();
+        if (isModelsReq) recordModelsRequestFailure(info, { clientAborted });
         if (!clientRes.headersSent) {
           clientRes.writeHead(502, { 'Content-Type': 'application/json' });
-          clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_stream_error', detail: resErr.message }));
+          clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_stream_error', errorCode: info.code, detail: info.message }));
         } else {
           try { clientRes.destroy(resErr); } catch { }
         }
       });
     });
 
-    if (shouldIntercept) {
-      upstreamReq.setTimeout(30000, () => {
-        upstreamReq.destroy(new Error('CloudCode fetchAvailableModels 请求超时'));
+    activeUpstreamReqs.add(upstreamReq);
+    upstreamReq.once('close', () => {
+      activeUpstreamReqs.delete(upstreamReq);
+    });
+
+    if (isModelsReq) {
+      upstreamReq.setTimeout(requestTimeoutMs, () => {
+        const timeoutErr = new Error('CloudCode fetchAvailableModels 请求超时');
+        timeoutErr.code = 'ETIMEDOUT';
+        upstreamReq.destroy(timeoutErr);
       });
     }
 
     upstreamReq.on('error', (err) => {
-      lastError = err.message;
       if (tunneledSocket && !tunneledSocket.destroyed) {
         try { tunneledSocket.destroy(); } catch { }
       }
+      if (clientAborted) return;
+      const info = classifyCloudCodeUpstreamError(err);
+      lastError = info.message;
+      lastErrorCode = info.code;
+      lastErrorHttpStatus = info.httpStatus;
+      lastErrorAt = Date.now();
+      if (isModelsReq) recordModelsRequestFailure(info, { clientAborted });
       if (!clientRes.headersSent) {
-        clientRes.writeHead(502, { 'Content-Type': 'application/json' });
-        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_upstream_error', detail: err.message }));
+        const statusOut = info.code === 'timeout' ? 504 : 502;
+        clientRes.writeHead(statusOut, { 'Content-Type': 'application/json' });
+        clientRes.end(JSON.stringify({ error: 'cloudcode_proxy_upstream_error', errorCode: info.code, detail: info.message }));
       }
     });
 
     clientReq.on('aborted', () => {
+      clientAborted = true;
       try { upstreamReq.destroy(); } catch { }
     });
 
@@ -465,19 +706,21 @@ function createCloudCodeContextProxy(options = {}) {
     });
   }
 
-  async function applyConfig({ enabled: nextEnabled, overrides: nextOverrides, upstreamUrl: nextUpstream, syncLs = true, rpcOptions = {} } = {}) {
+  async function applyConfig({ enabled: nextEnabled, overrides: nextOverrides, upstreamUrl: nextUpstream, syncLs = true, skipProbe = false, rpcOptions = {} } = {}) {
     if (nextOverrides !== undefined) {
       overrides = normalizeContextOverrides(nextOverrides);
     }
-    if (nextUpstream && isValidUpstreamCloudCodeUrl(nextUpstream, {
+    const candidateUpstream = (nextUpstream && isValidUpstreamCloudCodeUrl(nextUpstream, {
       allowHttp: allowLoopbackUpstream,
       allowLoopback: allowLoopbackUpstream
-    })) {
-      upstreamUrl = String(nextUpstream).replace(/\/+$/, '');
-    }
-    enabled = Boolean(nextEnabled);
+    }))
+      ? String(nextUpstream).replace(/\/+$/, '')
+      : upstreamUrl;
 
-    if (!enabled) {
+    if (!nextEnabled) {
+      upstreamUrl = candidateUpstream;
+      enabled = false;
+      consecutiveTimeoutFailures = 0;
       if (syncLs) {
         try {
           await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
@@ -490,16 +733,45 @@ function createCloudCodeContextProxy(options = {}) {
       return getStatus();
     }
 
+    if (!skipProbe) {
+      const probe = await probeUpstream({ targetUpstream: candidateUpstream });
+      if (!probe.ok) {
+        lastError = probe.error;
+        lastErrorCode = probe.errorCode;
+        lastErrorHttpStatus = probe.httpStatus || null;
+        lastErrorAt = Date.now();
+        autoDisabled = false;
+        enabled = false;
+        return {
+          ...getStatus(),
+          ok: false,
+          error: probe.error,
+          errorCode: probe.errorCode,
+          httpStatus: probe.httpStatus || null
+        };
+      }
+    }
+
+    upstreamUrl = candidateUpstream;
+    enabled = true;
+    consecutiveTimeoutFailures = 0;
+    autoDisabled = false;
+    autoDisabledAt = null;
     const started = await start();
     lastAppliedAt = Date.now();
     lastError = null;
+    lastErrorCode = null;
+    lastErrorHttpStatus = null;
+    lastErrorAt = null;
     if (syncLs) {
       try {
         await callSetCloudCodeUrl(started.localUrl, rpcOptions);
       } catch (err) {
         lastError = err.message;
+        lastErrorCode = 'connect_failed';
+        lastErrorAt = Date.now();
         await stop({ restoreUpstream: false });
-        return { ...getStatus(), ok: false, error: err.message };
+        return { ...getStatus(), ok: false, error: err.message, errorCode: 'connect_failed' };
       }
     }
     return { ...getStatus(), ok: true };
@@ -511,6 +783,10 @@ function createCloudCodeContextProxy(options = {}) {
         await callSetCloudCodeUrl(upstreamUrl, rpcOptions);
       } catch { }
     }
+    for (const r of activeUpstreamReqs) {
+      try { r.destroy(); } catch { }
+    }
+    activeUpstreamReqs.clear();
     if (server) {
       const closing = server;
       server = null;
@@ -537,15 +813,26 @@ function createCloudCodeContextProxy(options = {}) {
       overrides: { ...overrides },
       rewriteCount,
       lastAppliedAt,
-      lastError
+      lastError,
+      lastErrorCode,
+      lastErrorHttpStatus,
+      lastErrorAt,
+      autoDisabled,
+      autoDisabledAt
     };
+  }
+
+  function setOnAutoDisable(fn) {
+    onAutoDisableCb = typeof fn === 'function' ? fn : null;
   }
 
   return {
     start,
     stop,
+    probeUpstream,
     applyConfig,
-    getStatus
+    getStatus,
+    setOnAutoDisable
   };
 }
 
@@ -561,6 +848,7 @@ function getSharedCloudCodeProxy(options = {}) {
 module.exports = {
   DEFAULT_UPSTREAM_CLOUDCODE_URL,
   CHECKPOINTER_KEY,
+  classifyCloudCodeUpstreamError,
   isValidUpstreamCloudCodeUrl,
   normalizeContextOverrides,
   rewriteFetchAvailableModelsPayload,

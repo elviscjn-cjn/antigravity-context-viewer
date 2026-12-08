@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy dinonaktifkan dan argumen/variabel lingkungan plugin dibersihkan; mulai ulang Antigravity untuk koneksi langsung",
   "proxy.code.disabledActive": "Proxy dinonaktifkan dan argumen/variabel lingkungan plugin dibersihkan; koneksi langsung dipulihkan",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy dinonaktifkan, tetapi pemulihan peluncur gagal; periksa izin pintasan",
-  "proxy.code.authChromiumUnsupported": "Jendela utama tidak mendukung alamat proxy dengan nama pengguna atau kata sandi, sehingga permintaan UI tidak akan melewati proxy ini. Gunakan port lokal tanpa kata sandi di aplikasi proxy Anda."
+  "proxy.code.authChromiumUnsupported": "Jendela utama tidak mendukung alamat proxy dengan nama pengguna atau kata sandi, sehingga permintaan UI tidak akan melewati proxy ini. Gunakan port lokal tanpa kata sandi di aplikasi proxy Anda.",
+  "sidecar.ctxProxyErrCert": "Sertifikat TLS upstream tidak dipercaya oleh Node (misalnya CA yang ditandatangani sendiri dari proxy transparan)",
+  "sidecar.ctxProxyErrConnect": "Gagal terhubung ke layanan upstream; periksa jaringan lokal atau pengaturan proxy",
+  "sidecar.ctxProxyErrTimeout": "Waktu koneksi ke layanan upstream habis",
+  "sidecar.ctxProxyErrUpstream": "Layanan upstream mengembalikan kesalahan (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Permintaan daftar model gagal; alamat asli dipulihkan dan dinonaktifkan: {reason}"
 }

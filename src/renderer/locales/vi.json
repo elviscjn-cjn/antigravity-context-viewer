@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Đã tắt proxy và xóa tham số khởi chạy/biến môi trường của plugin; khởi động lại Antigravity để kết nối trực tiếp",
   "proxy.code.disabledActive": "Đã tắt proxy và xóa tham số khởi chạy/biến môi trường của plugin; đã khôi phục kết nối trực tiếp",
   "proxy.code.disabledLauncherRestoreFailed": "Đã tắt proxy nhưng khôi phục trình khởi chạy thất bại; kiểm tra quyền lối tắt",
-  "proxy.code.authChromiumUnsupported": "Cửa sổ chính không hỗ trợ địa chỉ proxy có tên người dùng hoặc mật khẩu nên các yêu cầu giao diện sẽ không đi qua proxy này. Hãy dùng cổng cục bộ không cần mật khẩu trong ứng dụng proxy."
+  "proxy.code.authChromiumUnsupported": "Cửa sổ chính không hỗ trợ địa chỉ proxy có tên người dùng hoặc mật khẩu nên các yêu cầu giao diện sẽ không đi qua proxy này. Hãy dùng cổng cục bộ không cần mật khẩu trong ứng dụng proxy.",
+  "sidecar.ctxProxyErrCert": "Chứng chỉ TLS upstream không được Node tin cậy (ví dụ CA tự ký của proxy trong suốt)",
+  "sidecar.ctxProxyErrConnect": "Không thể kết nối dịch vụ upstream; hãy kiểm tra mạng cục bộ hoặc cài đặt proxy",
+  "sidecar.ctxProxyErrTimeout": "Hết thời gian kết nối đến dịch vụ upstream",
+  "sidecar.ctxProxyErrUpstream": "Dịch vụ upstream trả về lỗi (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Yêu cầu danh sách mô hình thất bại; đã khôi phục địa chỉ gốc và tắt: {reason}"
 }

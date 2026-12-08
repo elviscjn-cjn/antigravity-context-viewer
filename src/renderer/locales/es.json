@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy desactivado y parámetros/variables del complemento eliminados; reinicia Antigravity para conexión directa",
   "proxy.code.disabledActive": "Proxy desactivado y parámetros/variables del complemento eliminados; conexión directa restaurada",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy desactivado, pero falló la restauración del lanzador; comprueba los permisos de los accesos directos",
-  "proxy.code.authChromiumUnsupported": "La ventana principal no admite direcciones de proxy con usuario o contraseña; las solicitudes de la interfaz no usarán este proxy. Usa un puerto local sin contraseña en tu cliente de proxy."
+  "proxy.code.authChromiumUnsupported": "La ventana principal no admite direcciones de proxy con usuario o contraseña; las solicitudes de la interfaz no usarán este proxy. Usa un puerto local sin contraseña en tu cliente de proxy.",
+  "sidecar.ctxProxyErrCert": "Node no confía en el certificado TLS del servidor ascendente (por ejemplo, una CA autofirmada de un proxy transparente)",
+  "sidecar.ctxProxyErrConnect": "No se pudo conectar con el servicio ascendente; revisa la red local o el proxy",
+  "sidecar.ctxProxyErrTimeout": "Tiempo de espera agotado al conectar con el servicio ascendente",
+  "sidecar.ctxProxyErrUpstream": "El servicio ascendente devolvió un error (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Falló la solicitud de lista de modelos; se restauró la dirección original y se desactivó: {reason}"
 }

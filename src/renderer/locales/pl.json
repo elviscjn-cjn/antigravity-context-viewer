@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy wyłączone, usunięto flagi uruchamiania i zmienne środowiskowe wtyczki; uruchom ponownie Antigravity dla połączenia bezpośredniego",
   "proxy.code.disabledActive": "Proxy wyłączone, usunięto flagi uruchamiania i zmienne środowiskowe wtyczki; przywrócono połączenie bezpośrednie",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy wyłączone, ale przywrócenie skrótów nie powiodło się; sprawdź uprawnienia",
-  "proxy.code.authChromiumUnsupported": "Główne okno nie obsługuje adresów proxy z nazwą użytkownika lub hasłem; żądania interfejsu ominą to proxy. Użyj lokalnego portu bez hasła w aplikacji proxy."
+  "proxy.code.authChromiumUnsupported": "Główne okno nie obsługuje adresów proxy z nazwą użytkownika lub hasłem; żądania interfejsu ominą to proxy. Użyj lokalnego portu bez hasła w aplikacji proxy.",
+  "sidecar.ctxProxyErrCert": "Certyfikat TLS serwera nadrzędnego nie jest zaufany przez Node (np. samopodpisany CA przezroczystego proxy)",
+  "sidecar.ctxProxyErrConnect": "Nie udało się połączyć z usługą nadrzędną; sprawdź sieć lokalną lub ustawienia proxy",
+  "sidecar.ctxProxyErrTimeout": "Przekroczono limit czasu połączenia z usługą nadrzędną",
+  "sidecar.ctxProxyErrUpstream": "Usługa nadrzędna zwróciła błąd (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Żądanie listy modeli nie powiodło się; przywrócono oryginalny adres i wyłączono: {reason}"
 }

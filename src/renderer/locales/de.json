@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy deaktiviert und vom Plugin gesetzte Startparameter/Umgebungsvariablen entfernt; Antigravity neu starten für Direktverbindung",
   "proxy.code.disabledActive": "Proxy deaktiviert und vom Plugin gesetzte Startparameter/Umgebungsvariablen entfernt; Direktverbindung wiederhergestellt",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy deaktiviert, aber Wiederherstellung des Starters fehlgeschlagen; Berechtigungen prüfen",
-  "proxy.code.authChromiumUnsupported": "Das Hauptfenster unterstützt keine Proxy-Adressen mit Benutzername oder Passwort; UI-Anfragen umgehen diesen Proxy. Verwenden Sie im Proxy-Client einen lokalen Port ohne Passwort."
+  "proxy.code.authChromiumUnsupported": "Das Hauptfenster unterstützt keine Proxy-Adressen mit Benutzername oder Passwort; UI-Anfragen umgehen diesen Proxy. Verwenden Sie im Proxy-Client einen lokalen Port ohne Passwort.",
+  "sidecar.ctxProxyErrCert": "Das Upstream-TLS-Zertifikat wird von Node nicht vertraut (z. B. selbstsignierte CA eines transparenten Proxys)",
+  "sidecar.ctxProxyErrConnect": "Verbindung zum Upstream-Dienst fehlgeschlagen; prüfen Sie Netzwerk- oder Proxy-Einstellungen",
+  "sidecar.ctxProxyErrTimeout": "Zeitüberschreitung bei der Verbindung zum Upstream-Dienst",
+  "sidecar.ctxProxyErrUpstream": "Upstream-Dienst meldete einen Fehler (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Modelllisten-Anfrage fehlgeschlagen; ursprüngliche Adresse wiederhergestellt und deaktiviert: {reason}"
 }

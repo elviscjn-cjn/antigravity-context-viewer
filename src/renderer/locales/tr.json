@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "Proxy kapatıldı ve eklentinin eklediği başlatma argümanları ile ortam değişkenleri temizlendi; doğrudan bağlantı için Antigravity uygulamasını yeniden başlatın",
   "proxy.code.disabledActive": "Proxy kapatıldı ve eklentinin eklediği başlatma argümanları ile ortam değişkenleri temizlendi; doğrudan bağlantı geri yüklendi",
   "proxy.code.disabledLauncherRestoreFailed": "Proxy kapatıldı ancak başlatıcı geri yüklenemedi; kısayol izinlerini kontrol edin",
-  "proxy.code.authChromiumUnsupported": "Ana pencere kullanıcı adı veya parola içeren proxy adreslerini desteklemez; arayüz istekleri bu proxy üzerinden geçmez. Proxy uygulamanızda parolasız yerel bir bağlantı noktası kullanın."
+  "proxy.code.authChromiumUnsupported": "Ana pencere kullanıcı adı veya parola içeren proxy adreslerini desteklemez; arayüz istekleri bu proxy üzerinden geçmez. Proxy uygulamanızda parolasız yerel bir bağlantı noktası kullanın.",
+  "sidecar.ctxProxyErrCert": "Yukarı akış TLS sertifikasına Node tarafından güvenilmiyor (ör. şeffaf proxy kendi imzalı CA)",
+  "sidecar.ctxProxyErrConnect": "Yukarı akış hizmetine bağlanılamadı; yerel ağı veya proxy ayarlarını kontrol edin",
+  "sidecar.ctxProxyErrTimeout": "Yukarı akış hizmetine bağlanırken zaman aşımı oluştu",
+  "sidecar.ctxProxyErrUpstream": "Yukarı akış hizmeti hata döndürdü (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "Model listesi isteği başarısız oldu; özgün adres geri yüklendi ve devre dışı bırakıldı: {reason}"
 }

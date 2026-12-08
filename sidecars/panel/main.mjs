@@ -281,15 +281,27 @@ export async function bootNativeSidecarRuntime(options = {}) {
     cloudCodeProxy
   });
 
-  // 自动恢复用户已保存的 CloudCode 上下文窗口反代配置
+  // 自动恢复用户已保存的 CloudCode 上下文窗口反代配置（启用前先验证上游，失败或运行期自动回退时关闭持久化开关）
+  if (typeof cloudCodeProxy.setOnAutoDisable === 'function') {
+    cloudCodeProxy.setOnAutoDisable(() => {
+      try {
+        savePluginSettings({ cloudCodeContextProxyEnabled: false });
+      } catch { }
+    });
+  }
   if (!isTestMode && savedSettings?.cloudCodeContextProxyEnabled === true) {
     try {
-      await cloudCodeProxy.applyConfig({
+      const bootRes = await cloudCodeProxy.applyConfig({
         enabled: true,
         overrides: savedSettings.cloudCodeContextOverrides || {},
         syncLs: true
       });
-    } catch { }
+      if (!bootRes || bootRes.ok === false) {
+        try { savePluginSettings({ cloudCodeContextProxyEnabled: false }); } catch { }
+      }
+    } catch {
+      try { savePluginSettings({ cloudCodeContextProxyEnabled: false }); } catch { }
+    }
   }
 
   // 完整挂载模式下首次静默同步快捷方式调试端口与代理参数

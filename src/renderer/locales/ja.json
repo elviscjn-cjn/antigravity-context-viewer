@@ -5321,5 +5321,10 @@
   "proxy.code.disabledRestart": "プロキシを無効化し、プラグインが書き込んだ起動引数と環境変数を消去しました。Antigravity を再起動すると直接接続に戻ります",
   "proxy.code.disabledActive": "プロキシを無効化し、プラグインが書き込んだ起動引数と環境変数を消去しました。直接接続に戻りました",
   "proxy.code.disabledLauncherRestoreFailed": "プロキシを無効化しましたが、ランチャーの復元に失敗しました。ショートカット権限を確認してください",
-  "proxy.code.authChromiumUnsupported": "デスクトップのメインウィンドウはユーザー名・パスワード付きのプロキシURLに対応していないため、UI通信はこのプロキシを経由しません。プロキシソフトで認証不要のローカルポートを使用してください。"
+  "proxy.code.authChromiumUnsupported": "デスクトップのメインウィンドウはユーザー名・パスワード付きのプロキシURLに対応していないため、UI通信はこのプロキシを経由しません。プロキシソフトで認証不要のローカルポートを使用してください。",
+  "sidecar.ctxProxyErrCert": "アップストリームのTLS証明書がNodeに信頼されていません（透過プロキシの自己署名CAなど）",
+  "sidecar.ctxProxyErrConnect": "アップストリームサービスに接続できません。ネットワークやプロキシ設定を確認してください",
+  "sidecar.ctxProxyErrTimeout": "アップストリームサービスへの接続がタイムアウトしました",
+  "sidecar.ctxProxyErrUpstream": "アップストリームサービスがエラーを返しました (HTTP {status})",
+  "sidecar.ctxProxyAutoDisabled": "モデル一覧の取得に失敗したため、元のアドレスへ戻して無効化しました: {reason}"
 }
