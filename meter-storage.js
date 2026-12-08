@@ -957,8 +957,13 @@ function personalInstructions(request, home = require('os').homedir()) {
 async function getConnectorNames(home = require('os').homedir()) {
   const file = path.join(home, '.gemini', 'config', 'mcp_config.json');
   try {
-    const data = JSON.parse(await fs.promises.readFile(file, 'utf8'));
-    const servers = data && data.mcpServers !== undefined ? data.mcpServers : {};
+    const raw = await fs.promises.readFile(file, 'utf8');
+    // 剥离 UTF-8 BOM 后若无内容，视作尚未配置连接器而非文件损坏
+    const trimmed = raw.replace(/^\uFEFF/, '').trim();
+    if (!trimmed) return { ok: true, connectors: [] };
+    const data = JSON.parse(trimmed);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false };
+    const servers = data.mcpServers !== undefined ? data.mcpServers : {};
     if (servers === null || typeof servers !== 'object' || Array.isArray(servers)) return { ok: false };
     return { ok: true, connectors: Object.keys(servers) };
   } catch (error) {

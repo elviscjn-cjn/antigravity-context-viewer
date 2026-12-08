@@ -30,6 +30,22 @@ test('connector discovery exposes names only and distinguishes missing and unrea
   assert.deepEqual(await read(), { ok: false });
   fs.writeFileSync(file, '{');
   assert.deepEqual(await read(), { ok: false });
+  fs.writeFileSync(file, 'null');
+  assert.deepEqual(await read(), { ok: false });
+  fs.writeFileSync(file, '[]');
+  assert.deepEqual(await read(), { ok: false });
+
+  // 0 字节空文件、纯空白、UTF-8 BOM 及 BOM + 合法 JSON 均不得误报无法读取
+  fs.writeFileSync(file, '');
+  assert.deepEqual(await read(), { ok: true, connectors: [] });
+  fs.writeFileSync(file, '   \r\n\t  ');
+  assert.deepEqual(await read(), { ok: true, connectors: [] });
+  fs.writeFileSync(file, '\uFEFF');
+  assert.deepEqual(await read(), { ok: true, connectors: [] });
+  fs.writeFileSync(file, '\uFEFF  \n  ');
+  assert.deepEqual(await read(), { ok: true, connectors: [] });
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ mcpServers: { BomServer: { command: 'x' } } }));
+  assert.deepEqual(await read(), { ok: true, connectors: ['BomServer'] });
 });
 
 test('plugin live-host /connector-names endpoint exposes names only without leaking commands or env', async t => {
