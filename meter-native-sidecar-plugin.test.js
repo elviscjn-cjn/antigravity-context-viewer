@@ -1806,3 +1806,133 @@ test('network settings page: refreshCloudCodeContextStatus uses callBackendWithP
   assert.ok(fnSlice.includes('callBackendWithPriority'), 'refreshCloudCodeContextStatus must call callBackendWithPriority');
   assert.ok(fnSlice.includes("'/cloudcode-context-status'"), 'refreshCloudCodeContextStatus must query /cloudcode-context-status');
 });
+
+test('sidecar host liveness: exits only after consecutive misses on ANTIGRAVITY_LS_ADDRESS, survives transient/sleep, preserves standalone and foreign lease', async () => {
+  const mod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
+  assert.equal(typeof mod.parseHostLsEndpoint, 'function', 'parseHostLsEndpoint must be exported');
+  assert.equal(typeof mod.createHostLivenessWatcher, 'function', 'createHostLivenessWatcher must be exported');
+  assert.equal(typeof mod.removeOwnSidecarLease, 'function', 'removeOwnSidecarLease must be exported');
+
+  // 1. 解析 ANTIGRAVITY_LS_ADDRESS（兼容裸 host:port、http/https 与 IPv6，忽略 test.invalid）
+  assert.deepEqual(mod.parseHostLsEndpoint('127.0.0.1:58251'), { host: '127.0.0.1', port: 58251 });
+  assert.deepEqual(mod.parseHostLsEndpoint('https://127.0.0.1:61937/'), { host: '127.0.0.1', port: 61937 });
+  assert.deepEqual(mod.parseHostLsEndpoint('[::1]:54321'), { host: '::1', port: 54321 });
+  assert.equal(mod.parseHostLsEndpoint('test.invalid'), null);
+  assert.equal(mod.parseHostLsEndpoint(''), null);
+
+  // 2. 无 ANTIGRAVITY_LS_ADDRESS 的独立运行不启动自动退出
+  let standaloneGone = 0;
+  const standaloneWatcher = mod.createHostLivenessWatcher({
+    lsAddress: '',
+    onHostGone: () => { standaloneGone += 1; }
+  });
+  assert.equal(standaloneWatcher.active, false);
+  assert.equal(standaloneGone, 0);
+
+  // 3. 单次失败、睡眠唤醒时间跳变均不得误退出；连续达阈值才触发退出
+  const results = [
+    false, // 第 1 次失败
+    true,  // 恢复 -> 清零
+    false, // 失败 1
+    false, // 失败 2
+    false, // 睡眠唤醒后时间跳变 -> 重置后再记 1 次
+    false, // 2
+    false, // 3
+    false  // 4 -> 触发退出
+  ];
+  let idx = 0;
+  let fakeNow = 100000;
+  let goneCount = 0;
+  const watcher = mod.createHostLivenessWatcher({
+    lsAddress: '127.0.0.1:58251',
+    intervalMs: 4000,
+    maxMisses: 4,
+    now: () => fakeNow,
+    probe: async () => results[idx++] ?? false,
+    onHostGone: () => { goneCount += 1; }
+  });
+  try {
+    assert.equal(watcher.active, true);
+    await watcher.checkOnce(); // miss 1
+    fakeNow += 4000;
+    await watcher.checkOnce(); // ok -> reset
+    fakeNow += 4000;
+    await watcher.checkOnce(); // miss 1
+    fakeNow += 4000;
+    await watcher.checkOnce(); // miss 2
+    assert.equal(goneCount, 0, '2 次短暂失败不得误退出');
+
+    // 模拟电脑睡眠 5 分钟后唤醒：时钟大幅跳跃后不叠加休眠前的失败次数
+    fakeNow += 300000;
+    await watcher.checkOnce(); // sleep jump -> reset then miss 1
+    fakeNow += 4000;
+    await watcher.checkOnce(); // miss 2
+    fakeNow += 4000;
+    await watcher.checkOnce(); // miss 3
+    assert.equal(goneCount, 0, '休眠恢复后未达连续阈值不得误退出');
+
+    fakeNow += 4000;
+    await watcher.checkOnce(); // miss 4 -> gone!
+    assert.equal(goneCount, 1, '连续 4 次确认客户端已不在后应触发退出');
+  } finally {
+    watcher.stop();
+  }
+
+  // 4. 退出时只删自己写的 .sidecar-lease.json，不删其他进程或同 PID 不同 instanceId 写的租约
+  const tmpState = makeTmpDir('ag-lease-owner-');
+  try {
+    const leasePath = path.join(tmpState, '.sidecar-lease.json');
+    fs.writeFileSync(leasePath, JSON.stringify({ pid: process.pid + 99999, instanceId: 'other-inst' }), 'utf8');
+    mod.removeOwnSidecarLease(leasePath, { pid: process.pid, instanceId: 'my-inst' });
+    assert.equal(fs.existsSync(leasePath), true, '不得删除其他进程写的租约文件');
+
+    fs.writeFileSync(leasePath, JSON.stringify({ pid: process.pid, instanceId: 'other-inst' }), 'utf8');
+    mod.removeOwnSidecarLease(leasePath, { pid: process.pid, instanceId: 'my-inst' });
+    assert.equal(fs.existsSync(leasePath), true, '不得删除不同实例 ID 写的租约文件');
+
+    fs.writeFileSync(leasePath, JSON.stringify({ pid: process.pid, instanceId: 'my-inst' }), 'utf8');
+    mod.removeOwnSidecarLease(leasePath, { pid: process.pid, instanceId: 'my-inst' });
+    assert.equal(fs.existsSync(leasePath), false, '应当删除自己写的租约文件');
+  } finally {
+    fs.rmSync(tmpState, { recursive: true, force: true });
+  }
+
+  // 5. 端到端真实 TCP 探活：宿主服务存活时不退出，宿主关闭后连续多次探测失败自动 shutdown
+  const net = require('net');
+  const fakeLs = net.createServer((s) => s.end());
+  await new Promise((r) => fakeLs.listen(0, '127.0.0.1', r));
+  const fakeLsPort = fakeLs.address().port;
+  let goneResolve;
+  const gonePromise = new Promise((r) => { goneResolve = r; });
+  let rt = null;
+  try {
+    rt = await mod.bootNativeSidecarRuntime({
+      testMode: true,
+      forceStandalone: true,
+      standalonePort: 0,
+      lsAddress: `127.0.0.1:${fakeLsPort}`,
+      enableHostLivenessForTest: true,
+      hostLivenessIntervalMs: 50,
+      hostLivenessMaxMisses: 3,
+      hostLivenessProbeTimeoutMs: 200,
+      onHostGone: (info) => goneResolve(info)
+    });
+    // 宿主存活 220ms 期间不得退出
+    const early = await Promise.race([
+      gonePromise.then(() => 'gone'),
+      new Promise((r) => setTimeout(() => r('alive'), 220))
+    ]);
+    assert.equal(early, 'alive', '宿主存活期间不得误退出');
+    // 关闭宿主 TCP 监听，应在 2 秒内自动触发 onHostGone 并完成 shutdown
+    await new Promise((r) => fakeLs.close(r));
+    const goneInfo = await Promise.race([
+      gonePromise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('host liveness did not trigger shutdown in time')), 2500))
+    ]);
+    assert.equal(goneInfo.endpoint.port, fakeLsPort);
+    assert.ok(goneInfo.misses >= 3);
+  } finally {
+    try { fakeLs.close(); } catch { }
+    if (rt) await rt.shutdown({ disposeWindows: false });
+  }
+});

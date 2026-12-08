@@ -9,6 +9,7 @@
  */
 
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -40,6 +41,9 @@ const { getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.j
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
 const LEASE_HEARTBEAT_MS = 3500;
+const HOST_LIVENESS_INTERVAL_MS = 4000;
+const HOST_LIVENESS_MAX_MISSES = 4;
+const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
 const STANDALONE_MAX_BODY_BYTES = 1024 * 1024;
 const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/scan',
@@ -133,13 +137,154 @@ function getCliFlagValue(flag) {
   return hit ? hit.slice(eqPrefix.length).trim() : '';
 }
 
-function resolveSidecarLeasePath() {
-  return join(getStateDir(), LEASE_FILENAME);
+function resolveSidecarLeasePath(stateDirOverride = null) {
+  return join(stateDirOverride || getStateDir(), LEASE_FILENAME);
 }
 
-function writeSidecarLease(extra = {}) {
+/**
+ * 解析客户端注入的 ANTIGRAVITY_LS_ADDRESS，仅接受本机回环地址与合法端口。
+ */
+export function parseHostLsEndpoint(rawAddr) {
+  const text = String(rawAddr || '').trim();
+  if (!text || text === 'test.invalid') return null;
+  const candidate = /^https?:\/\//i.test(text) ? text : `http://${text}`;
   try {
-    const p = resolveSidecarLeasePath();
+    const u = new URL(candidate);
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') return null;
+    const port = Number(u.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    return { host, port };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 使用轻量 TCP 建连判断所属客户端本地服务是否仍在监听（三平台统一行为）。
+ */
+export function probeTcpEndpointAlive(endpoint, timeoutMs = HOST_LIVENESS_PROBE_TIMEOUT_MS) {
+  if (!endpoint || !endpoint.host || !endpoint.port) return Promise.resolve(false);
+  return new Promise((resolveProbe) => {
+    let settled = false;
+    const done = (alive) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch { }
+      resolveProbe(alive);
+    };
+    const socket = net.createConnection({ host: endpoint.host, port: endpoint.port });
+    socket.setTimeout(Math.max(200, Number(timeoutMs) || HOST_LIVENESS_PROBE_TIMEOUT_MS));
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+/**
+ * 监控所属客户端存活状态：连续多次确认不可达才触发退出，避免单次抖动或系统休眠恢复误退出。
+ */
+export function createHostLivenessWatcher({
+  lsAddress,
+  intervalMs = HOST_LIVENESS_INTERVAL_MS,
+  maxMisses = HOST_LIVENESS_MAX_MISSES,
+  probeTimeoutMs = HOST_LIVENESS_PROBE_TIMEOUT_MS,
+  sleepJumpFactor = 3,
+  now = () => Date.now(),
+  probe = null,
+  onHostGone = null,
+  autoStart = false
+} = {}) {
+  const endpoint = parseHostLsEndpoint(lsAddress);
+  if (!endpoint) {
+    return {
+      active: false,
+      endpoint: null,
+      checkOnce: async () => true,
+      start: () => {},
+      stop: () => {},
+      getState: () => ({ active: false, misses: 0, triggered: false, endpoint: null })
+    };
+  }
+  const safeIntervalMs = Math.max(20, Number(intervalMs) || HOST_LIVENESS_INTERVAL_MS);
+  const safeMaxMisses = Math.max(2, Number(maxMisses) || HOST_LIVENESS_MAX_MISSES);
+  const probeFn = typeof probe === 'function' ? probe : (ep) => probeTcpEndpointAlive(ep, probeTimeoutMs);
+
+  let timer = null;
+  let busy = false;
+  let stopped = false;
+  let triggered = false;
+  let misses = 0;
+  let lastCheckAt = Number(now());
+
+  const stop = () => {
+    stopped = true;
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const checkOnce = async () => {
+    if (stopped || triggered || busy) return !triggered;
+    busy = true;
+    try {
+      const currentNow = Number(now());
+      // 检测系统休眠/挂起后的时钟跳变，清零挂起前计数以留出客户端恢复窗口
+      if (lastCheckAt > 0 && currentNow - lastCheckAt > safeIntervalMs * sleepJumpFactor) {
+        misses = 0;
+      }
+      lastCheckAt = currentNow;
+      let alive = false;
+      try {
+        alive = Boolean(await probeFn(endpoint));
+      } catch {
+        alive = false;
+      }
+      if (stopped || triggered) return false;
+      if (alive) {
+        misses = 0;
+        return true;
+      }
+      misses += 1;
+      if (misses >= safeMaxMisses) {
+        triggered = true;
+        stop();
+        try {
+          if (typeof onHostGone === 'function') await onHostGone({ endpoint, misses });
+        } catch { }
+        return false;
+      }
+      return true;
+    } finally {
+      busy = false;
+    }
+  };
+
+  const start = () => {
+    if (stopped || triggered || timer) return;
+    lastCheckAt = Number(now());
+    timer = setInterval(() => {
+      void checkOnce();
+    }, safeIntervalMs);
+    timer.unref?.();
+  };
+
+  if (autoStart) start();
+
+  return {
+    active: true,
+    endpoint,
+    checkOnce,
+    start,
+    stop,
+    getState: () => ({ active: !stopped && !triggered, misses, triggered, endpoint })
+  };
+}
+
+function writeSidecarLease(extra = {}, stateDirOverride = null) {
+  try {
+    const p = resolveSidecarLeasePath(stateDirOverride);
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, JSON.stringify({
       pid: process.pid,
@@ -152,15 +297,23 @@ function writeSidecarLease(extra = {}) {
   } catch { }
 }
 
-function removeSidecarLease() {
+/**
+ * 退出时仅删除本进程实例写入的租约文件，避免误删其他活跃进程的新租约。
+ */
+export function removeOwnSidecarLease(leasePath, { pid = process.pid, instanceId = '' } = {}) {
   try {
-    const p = resolveSidecarLeasePath();
-    if (!existsSync(p)) return;
+    const p = leasePath || resolveSidecarLeasePath();
+    if (!existsSync(p)) return false;
     const raw = JSON.parse(readFileSync(p, 'utf8'));
-    if (raw && Number(raw.pid) === process.pid) {
-      unlinkSync(p);
+    if (!raw || Number(raw.pid) !== Number(pid)) return false;
+    if (instanceId && raw.instanceId && String(raw.instanceId) !== String(instanceId)) {
+      return false;
     }
-  } catch { }
+    unlinkSync(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -190,10 +343,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
   };
 
   const verifiedPageMap = new Map();
+  const instanceId = crypto.randomBytes(8).toString('hex');
   const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy();
   let embeddedHost = null;
   let pollTimer = null;
   let leaseTimer = null;
+  let hostLivenessWatcher = null;
   let bootRestoreTask = null;
   let pollBusy = false;
   let shuttingDown = false;
@@ -701,9 +856,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
       }
     } catch { }
 
-    writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });
+    writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port });
     leaseTimer = setInterval(() => {
-      if (!shuttingDown) writeSidecarLease({ webPort: boundWebPort, embeddedPort: embeddedHost.port });
+      if (!shuttingDown) writeSidecarLease({ instanceId, webPort: boundWebPort, embeddedPort: embeddedHost.port });
     }, LEASE_HEARTBEAT_MS);
     leaseTimer.unref?.();
 
@@ -714,9 +869,32 @@ export async function bootNativeSidecarRuntime(options = {}) {
     pollTimer.unref?.();
   }
 
+  const hostLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
+  if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(hostLsAddress)) {
+    hostLivenessWatcher = createHostLivenessWatcher({
+      lsAddress: hostLsAddress,
+      ...(options.hostLivenessIntervalMs ? { intervalMs: options.hostLivenessIntervalMs } : {}),
+      ...(options.hostLivenessMaxMisses ? { maxMisses: options.hostLivenessMaxMisses } : {}),
+      ...(options.hostLivenessProbeTimeoutMs ? { probeTimeoutMs: options.hostLivenessProbeTimeoutMs } : {}),
+      ...(typeof options.hostLivenessProbe === 'function' ? { probe: options.hostLivenessProbe } : {}),
+      autoStart: true,
+      onHostGone: async (info) => {
+        // 所属客户端已退出，仅清理自身资源，不触发全局 tryHotDispose 以免误伤其他运行中的客户端窗口
+        await shutdown({ disposeWindows: false });
+        if (typeof options.onHostGone === 'function') {
+          try { await options.onHostGone(info); } catch { }
+        }
+      }
+    });
+  }
+
   async function shutdown({ disposeWindows = true } = {}) {
     if (shuttingDown) return;
     shuttingDown = true;
+    if (hostLivenessWatcher) {
+      try { hostLivenessWatcher.stop(); } catch { }
+      hostLivenessWatcher = null;
+    }
     if (bootRestoreTask) {
       try { bootRestoreTask.cancel(); } catch { }
       bootRestoreTask = null;
@@ -724,7 +902,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
-    removeSidecarLease();
+    removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
     try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }
     if (disposeWindows && !isTestMode) {
       await disposeInjectedMainWindows();
@@ -769,20 +947,25 @@ const isDirectExecution = (() => {
 
 if (isDirectExecution) {
   let runtime = null;
-  const handleSignal = async () => {
+  let exitInProgress = false;
+  const handleExit = async (disposeWindows = true) => {
+    if (exitInProgress) return;
+    exitInProgress = true;
     const forceTimer = setTimeout(() => process.exit(0), 2500);
     forceTimer.unref?.();
     try {
-      await runtime?.shutdown?.({ disposeWindows: true });
+      await runtime?.shutdown?.({ disposeWindows });
     } finally {
       clearTimeout(forceTimer);
       process.exit(0);
     }
   };
-  process.once('SIGTERM', () => { void handleSignal(); });
-  process.once('SIGINT', () => { void handleSignal(); });
+  process.once('SIGTERM', () => { void handleExit(true); });
+  process.once('SIGINT', () => { void handleExit(true); });
 
-  bootNativeSidecarRuntime().then((rt) => {
+  bootNativeSidecarRuntime({
+    onHostGone: () => { void handleExit(false); }
+  }).then((rt) => {
     runtime = rt;
   }).catch((err) => {
     console.error('Context Viewer Sidecar 启动失败:', err?.message || err);
