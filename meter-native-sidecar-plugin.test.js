@@ -1576,3 +1576,223 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });
+
+test('cloudcode-proxy: 启动恢复等待与 RPC 飞行期间取消（用户关闭、保存新上限含旧检测成败、退出）', async () => {
+  let reqIndex = 0;
+  let mode = 'delay_ok';
+  const upstream = http.createServer((req, res) => {
+    const idx = ++reqIndex;
+    const finish = (status) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: { 'm-1': { maxTokens: 100000 } } }));
+    };
+    if (mode === 'delay_ok') {
+      setTimeout(() => finish(200), 600);
+    } else if (mode === 'first_slow_ok_rest_fast_ok') {
+      if (idx === 1) setTimeout(() => finish(200), 600);
+      else finish(200);
+    } else if (mode === 'first_slow_500_rest_fast_ok') {
+      if (idx === 1) setTimeout(() => finish(500), 600);
+      else finish(200);
+    } else {
+      finish(200);
+    }
+  });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+  const proxies = [];
+  try {
+    // 1A: 等待上游期间用户关闭
+    reqIndex = 0;
+    mode = 'delay_ok';
+    const calls1A = [];
+    const p1A = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 2500,
+      setCloudCodeUrlFn: async (u) => { calls1A.push(u); return { ok: true }; }
+    });
+    proxies.push(p1A);
+    const t1A = p1A.startBootRestore({ overrides: { '*': 512000 }, syncLs: true, retryDelaysMs: [20, 20] });
+    await new Promise(r => setTimeout(r, 80));
+    const userOffRes = await p1A.applyConfig({ enabled: false, syncLs: true });
+    assert.equal(userOffRes.enabled, false);
+    const boot1A = await t1A.promise;
+    assert.equal(boot1A.cancelled, true, '1A: 启动恢复被用户关闭后应返回 cancelled');
+    assert.equal(p1A.getStatus().enabled, false, '1A: 最终 enabled 必须保持 false');
+    assert.equal(p1A.getStatus().running, false, '1A: 本地代理不得保持运行');
+    assert.equal(calls1A[calls1A.length - 1], upstreamUrl, '1A: 最后一次 SetCloudCodeURL 必须是原上游地址');
+    assert.equal(calls1A.some(u => u.startsWith('http://127.0.0.1:') && u !== upstreamUrl), false, '1A: 已取消的启动恢复不得调用 SetCloudCodeURL 指向本地代理');
+
+    // 1B: 等待上游期间用户保存新上限，且旧检测随后成功
+    reqIndex = 0;
+    mode = 'first_slow_ok_rest_fast_ok';
+    const calls1B = [];
+    const p1B = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 2500,
+      setCloudCodeUrlFn: async (u) => { calls1B.push(u); return { ok: true }; }
+    });
+    proxies.push(p1B);
+    const t1B = p1B.startBootRestore({ overrides: { '*': 512000 }, syncLs: true, retryDelaysMs: [20, 20] });
+    await new Promise(r => setTimeout(r, 80));
+    const save1B = await p1B.applyConfig({ enabled: true, overrides: { '*': 777000 }, syncLs: true });
+    assert.equal(save1B.ok, true);
+    const boot1B = await t1B.promise;
+    assert.equal(boot1B.cancelled, true, '1B: 启动恢复被新保存覆盖后应返回 cancelled');
+    assert.equal(p1B.getStatus().enabled, true, '1B: 最终 enabled 必须保持 true');
+    assert.equal(p1B.getStatus().overrides['*'], 777000, '1B: 旧启动恢复不得覆写用户新上限');
+    assert.equal(calls1B.length, 1, '1B: 旧启动恢复不得补发 SetCloudCodeURL');
+    assert.equal(calls1B[calls1B.length - 1], p1B.getStatus().localUrl, '1B: 最后地址必须为当前本地代理地址');
+
+    // 1C: 等待上游期间用户保存新上限，且旧检测随后失败 (HTTP 500)
+    reqIndex = 0;
+    mode = 'first_slow_500_rest_fast_ok';
+    const calls1C = [];
+    const p1C = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 2500,
+      setCloudCodeUrlFn: async (u) => { calls1C.push(u); return { ok: true }; }
+    });
+    proxies.push(p1C);
+    const t1C = p1C.startBootRestore({ overrides: { '*': 512000 }, syncLs: true, retryDelaysMs: [20, 20] });
+    await new Promise(r => setTimeout(r, 80));
+    const save1C = await p1C.applyConfig({ enabled: true, overrides: { '*': 888000 }, syncLs: true });
+    assert.equal(save1C.ok, true);
+    const boot1C = await t1C.promise;
+    assert.equal(boot1C.cancelled, true, '1C: 旧检测失败返回后发现已取消应返回 cancelled');
+    assert.equal(p1C.getStatus().enabled, true, '1C: 旧检测失败不得关闭用户新保存的代理');
+    assert.equal(p1C.getStatus().autoDisabled, false, '1C: 旧检测失败不得污染 autoDisabled');
+    assert.equal(p1C.getStatus().lastError, null, '1C: 旧检测失败不得污染 lastError');
+    assert.equal(p1C.getStatus().overrides['*'], 888000, '1C: 新上限必须保留');
+    assert.equal(calls1C[calls1C.length - 1], p1C.getStatus().localUrl, '1C: 最后地址必须保持当前本地代理');
+
+    // 1D: 等待上游期间退出 (stop)
+    reqIndex = 0;
+    mode = 'delay_ok';
+    const calls1D = [];
+    const p1D = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 2500,
+      setCloudCodeUrlFn: async (u) => { calls1D.push(u); return { ok: true }; }
+    });
+    proxies.push(p1D);
+    const t1D = p1D.startBootRestore({ overrides: { '*': 512000 }, syncLs: true, retryDelaysMs: [20, 20] });
+    await new Promise(r => setTimeout(r, 80));
+    await p1D.stop({ restoreUpstream: true });
+    const boot1D = await t1D.promise;
+    assert.equal(boot1D.cancelled, true, '1D: 退出后启动恢复应返回 cancelled');
+    assert.equal(p1D.getStatus().enabled, false, '1D: 退出后 enabled 必须保持 false');
+    assert.equal(p1D.getStatus().running, false, '1D: 退出后本地代理不得再起');
+    assert.equal(calls1D.some(u => u !== upstreamUrl), false, '1D: 退出后不得指向本地代理');
+
+    // 1E: SetCloudCodeURL 已经发出并在飞行中，期间用户点击关闭
+    reqIndex = 0;
+    mode = 'fast_ok';
+    const calls1E = [];
+    let releaseBootRpc = null;
+    let bootRpcSent = null;
+    const bootRpcSentPromise = new Promise(r => { bootRpcSent = r; });
+    const p1E = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 2500,
+      setCloudCodeUrlFn: async (u) => {
+        calls1E.push(u);
+        if (calls1E.length === 1 && u !== upstreamUrl) {
+          bootRpcSent();
+          await new Promise(r => { releaseBootRpc = r; });
+        }
+        return { ok: true };
+      }
+    });
+    proxies.push(p1E);
+    const t1E = p1E.startBootRestore({ overrides: { '*': 512000 }, syncLs: true, retryDelaysMs: [20, 20] });
+    await bootRpcSentPromise;
+    const off1E = await p1E.applyConfig({ enabled: false, syncLs: true });
+    assert.equal(off1E.enabled, false);
+    releaseBootRpc();
+    const boot1E = await t1E.promise;
+    assert.equal(boot1E.cancelled, true, '1E: RPC 返回后发现已取消应返回 cancelled');
+    assert.equal(p1E.getStatus().enabled, false, '1E: 最终 enabled 必须保持 false');
+    assert.equal(p1E.getStatus().running, false, '1E: 本地代理必须已关闭');
+    assert.equal(calls1E[calls1E.length - 1], upstreamUrl, '1E: 最后一次 SetCloudCodeURL 必须收敛为用户最后操作的原上游地址');
+  } finally {
+    for (const p of proxies) {
+      await p.stop({ restoreUpstream: false });
+    }
+    try { upstream.closeAllConnections?.(); } catch { }
+    await new Promise(r => upstream.close(r));
+  }
+});
+
+test('cloudcode-proxy: 启动恢复首次 SetCloudCodeURL 失败后应真正重试至成功，持续失败最多 3 次', async () => {
+  const upstream = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ models: { 'm-1': { maxTokens: 100000 } } }));
+  });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const upstreamUrl = `http://127.0.0.1:${upstream.address().port}`;
+  let pSuccess = null;
+  let pAlwaysFail = null;
+  try {
+    // 2A: 首次 SetCloudCodeURL 失败，第 2 次成功
+    const callsA = [];
+    pSuccess = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      setCloudCodeUrlFn: async (u) => {
+        callsA.push(u);
+        if (callsA.length === 1) throw new Error('Language Server RPC not ready yet');
+        return { ok: true };
+      }
+    });
+    const resA = await pSuccess.startBootRestore({
+      overrides: { '*': 512000 },
+      syncLs: true,
+      retryDelaysMs: [20, 20]
+    }).promise;
+    assert.equal(resA.ok, true, '2A: 第 2 次尝试应当成功');
+    assert.notEqual(resA.cancelled, true, '2A: 启动恢复内部失败清理不得取消自身重试');
+    assert.equal(callsA.length, 2, '2A: 应实际调用 SetCloudCodeURL 2 次');
+    assert.equal(pSuccess.getStatus().enabled, true);
+    assert.equal(pSuccess.getStatus().running, true);
+    assert.equal(pSuccess.getStatus().bootRetryAttempt, 2);
+    assert.equal(pSuccess.getStatus().autoDisabled, false);
+    assert.equal(callsA[callsA.length - 1], pSuccess.getStatus().localUrl);
+
+    // 2B: SetCloudCodeURL 持续失败，最多尝试 3 次
+    const callsB = [];
+    pAlwaysFail = createCloudCodeContextProxy({
+      upstreamUrl,
+      allowLoopbackUpstreamForTest: true,
+      probeTimeoutMs: 1500,
+      setCloudCodeUrlFn: async (u) => {
+        callsB.push(u);
+        throw new Error('Language Server RPC permanently unavailable');
+      }
+    });
+    const resB = await pAlwaysFail.startBootRestore({
+      overrides: { '*': 512000 },
+      syncLs: true,
+      retryDelaysMs: [15, 15]
+    }).promise;
+    assert.equal(resB.ok, false, '2B: 持续失败应返回 ok=false');
+    assert.notEqual(resB.cancelled, true, '2B: 持续失败不得被误标为 cancelled');
+    assert.equal(callsB.length, 3, '2B: 最多重试至共 3 次');
+    assert.equal(pAlwaysFail.getStatus().bootRetryAttempt, 3);
+    assert.equal(pAlwaysFail.getStatus().bootRetryPending, false);
+    assert.equal(pAlwaysFail.getStatus().enabled, false);
+    assert.equal(pAlwaysFail.getStatus().running, false);
+    assert.equal(pAlwaysFail.getStatus().autoDisabled, true);
+  } finally {
+    if (pSuccess) await pSuccess.stop({ restoreUpstream: false });
+    if (pAlwaysFail) await pAlwaysFail.stop({ restoreUpstream: false });
+    try { upstream.closeAllConnections?.(); } catch { }
+    await new Promise(r => upstream.close(r));
+  }
+});

@@ -349,6 +349,7 @@ function createCloudCodeContextProxy(options = {}) {
   let bootRetryAttempt = 0;
   let bootRetryMaxAttempts = 0;
   let bootRetryTimer = null;
+  let bootRetryWaitResolver = null;
   let bootRetrySeq = 0;
   let rewriteCount = 0;
   let consecutiveTransientFailures = 0;
@@ -364,6 +365,11 @@ function createCloudCodeContextProxy(options = {}) {
     if (bootRetryTimer) {
       clearTimeout(bootRetryTimer);
       bootRetryTimer = null;
+    }
+    if (bootRetryWaitResolver) {
+      const resolveWait = bootRetryWaitResolver;
+      bootRetryWaitResolver = null;
+      resolveWait();
     }
     bootRetryPending = false;
   }
@@ -774,6 +780,24 @@ function createCloudCodeContextProxy(options = {}) {
     });
   }
 
+  async function closeServerOnly() {
+    for (const r of activeUpstreamReqs) {
+      try { r.destroy(); } catch { }
+    }
+    activeUpstreamReqs.clear();
+    if (server) {
+      const closing = server;
+      server = null;
+      port = 0;
+      await new Promise((resolve) => {
+        closing.close(() => resolve());
+        if (typeof closing.closeAllConnections === 'function') {
+          try { closing.closeAllConnections(); } catch { }
+        }
+      });
+    }
+  }
+
   async function applyConfig({
     enabled: nextEnabled,
     overrides: nextOverrides,
@@ -781,13 +805,23 @@ function createCloudCodeContextProxy(options = {}) {
     syncLs = true,
     skipProbe = false,
     rpcOptions = {},
-    isBootRestore = false
+    isBootRestore = false,
+    isAttemptCancelled = null
   } = {}) {
+    const bootCancelled = () => Boolean(
+      isBootRestore && typeof isAttemptCancelled === 'function' && isAttemptCancelled()
+    );
+    if (bootCancelled()) {
+      return { ok: false, cancelled: true };
+    }
     if (!isBootRestore) {
       cancelBootRestore();
     }
-    if (nextOverrides !== undefined) {
-      overrides = normalizeContextOverrides(nextOverrides);
+    const normalizedNextOverrides = nextOverrides !== undefined
+      ? normalizeContextOverrides(nextOverrides)
+      : null;
+    if (!isBootRestore && normalizedNextOverrides !== null) {
+      overrides = normalizedNextOverrides;
     }
     const candidateUpstream = (nextUpstream && isValidUpstreamCloudCodeUrl(nextUpstream, {
       allowHttp: allowLoopbackUpstream,
@@ -829,6 +863,10 @@ function createCloudCodeContextProxy(options = {}) {
 
     if (!skipProbe) {
       const probe = await probeUpstream({ targetUpstream: candidateUpstream });
+      // 等待上游探测期间若被用户操作或退出取消，直接放弃以免覆写最新状态
+      if (bootCancelled()) {
+        return { ok: false, cancelled: true };
+      }
       if (!probe.ok) {
         lastError = probe.error;
         lastErrorCode = probe.errorCode;
@@ -843,12 +881,12 @@ function createCloudCodeContextProxy(options = {}) {
           if (syncLs) {
             const restoreRes = await restoreUpstreamWithRetry(rpcOptions);
             if (restoreRes.ok) {
-              await stop({ restoreUpstream: false });
+              await stop({ restoreUpstream: false, cancelBoot: !isBootRestore });
             } else {
               lastError = `${probe.error}；切回原地址失败（${restoreRes.error}），已保留本地代理继续转发`;
             }
           } else {
-            await stop({ restoreUpstream: false });
+            await stop({ restoreUpstream: false, cancelBoot: !isBootRestore });
           }
         }
         return {
@@ -861,6 +899,16 @@ function createCloudCodeContextProxy(options = {}) {
       }
     }
 
+    const started = await start();
+    if (bootCancelled()) {
+      if (!enabled) {
+        await closeServerOnly();
+      }
+      return { ok: false, cancelled: true };
+    }
+    if (normalizedNextOverrides !== null) {
+      overrides = normalizedNextOverrides;
+    }
     upstreamUrl = candidateUpstream;
     enabled = true;
     consecutiveTransientFailures = 0;
@@ -869,7 +917,6 @@ function createCloudCodeContextProxy(options = {}) {
     autoDisabledAt = null;
     restoreFailed = false;
     lastRestoreError = null;
-    const started = await start();
     lastAppliedAt = Date.now();
     lastError = null;
     lastErrorCode = null;
@@ -878,8 +925,27 @@ function createCloudCodeContextProxy(options = {}) {
     if (syncLs) {
       try {
         await callSetCloudCodeUrl(started.localUrl, rpcOptions);
+        if (bootCancelled()) {
+          // RPC 飞行期间被取消时，按当前最新状态收敛客户端地址，避免后到响应覆盖用户操作
+          if (!enabled) {
+            await restoreUpstreamWithRetry(rpcOptions);
+            await closeServerOnly();
+          } else if (server && port > 0) {
+            const desiredLocalUrl = `http://127.0.0.1:${port}`;
+            if (desiredLocalUrl !== started.localUrl) {
+              try { await callSetCloudCodeUrl(desiredLocalUrl, rpcOptions); } catch { }
+            }
+          }
+          return { ok: false, cancelled: true };
+        }
         lsPointingToLocalProxy = true;
       } catch (err) {
+        if (bootCancelled()) {
+          if (!enabled) {
+            await closeServerOnly();
+          }
+          return { ok: false, cancelled: true };
+        }
         lastError = err.message;
         lastErrorCode = 'connect_failed';
         lastErrorAt = Date.now();
@@ -888,7 +954,8 @@ function createCloudCodeContextProxy(options = {}) {
           autoDisabledAt = Date.now();
         }
         if (!wasPointingToLocal) {
-          await stop({ restoreUpstream: false });
+          // 启动恢复内部失败清理保留当前重试序号，以便按计划继续下一次尝试
+          await stop({ restoreUpstream: false, cancelBoot: !isBootRestore });
         } else {
           enabled = false;
         }
@@ -926,8 +993,10 @@ function createCloudCodeContextProxy(options = {}) {
           bootRetryPending = true;
           const waitMs = delays[idx - 1];
           await new Promise((resolveWait) => {
+            bootRetryWaitResolver = resolveWait;
             bootRetryTimer = setTimeout(() => {
               bootRetryTimer = null;
+              bootRetryWaitResolver = null;
               resolveWait();
             }, waitMs);
             bootRetryTimer.unref?.();
@@ -946,9 +1015,14 @@ function createCloudCodeContextProxy(options = {}) {
             upstreamUrl: bootUpstream,
             syncLs,
             rpcOptions,
-            isBootRestore: true
+            isBootRestore: true,
+            isAttemptCancelled: cancelled
           });
         } catch (err) {
+          if (cancelled()) {
+            bootRetryPending = false;
+            return { ok: false, cancelled: true };
+          }
           const info = classifyCloudCodeUpstreamError(err);
           lastError = info.message;
           lastErrorCode = info.code;
@@ -957,6 +1031,10 @@ function createCloudCodeContextProxy(options = {}) {
           autoDisabled = true;
           autoDisabledAt = Date.now();
           res = { ok: false, errorCode: info.code, error: info.message };
+        }
+        if (res?.cancelled || cancelled()) {
+          bootRetryPending = false;
+          return { ok: false, cancelled: true };
         }
         if (res && res.ok) {
           bootRetryPending = false;
@@ -981,26 +1059,14 @@ function createCloudCodeContextProxy(options = {}) {
     };
   }
 
-  async function stop({ restoreUpstream = true, rpcOptions = {} } = {}) {
-    cancelBootRestore();
+  async function stop({ restoreUpstream = true, rpcOptions = {}, cancelBoot = true } = {}) {
+    if (cancelBoot !== false) {
+      cancelBootRestore();
+    }
     if (restoreUpstream && server && port > 0) {
       await restoreUpstreamWithRetry(rpcOptions);
     }
-    for (const r of activeUpstreamReqs) {
-      try { r.destroy(); } catch { }
-    }
-    activeUpstreamReqs.clear();
-    if (server) {
-      const closing = server;
-      server = null;
-      port = 0;
-      await new Promise((resolve) => {
-        closing.close(() => resolve());
-        if (typeof closing.closeAllConnections === 'function') {
-          try { closing.closeAllConnections(); } catch { }
-        }
-      });
-    }
+    await closeServerOnly();
     enabled = false;
     lsPointingToLocalProxy = false;
     return { ok: true, stopped: true };
