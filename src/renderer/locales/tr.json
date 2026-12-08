@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Gelişmiş eklenti menüsü, Uyumlu yerel menüye durum ve dışa aktar ekler, Yerel ana menüyü korur",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Gelişmiş",
   "settingsExtra.sidebarContextMenuModeCompat": "Uyumlu",
-  "settingsExtra.sidebarContextMenuModeNative": "Yerel"
+  "settingsExtra.sidebarContextMenuModeNative": "Yerel",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Gelişmiş eklenti menüsünü, Yerel ana menüyü korur (Uyumlu mod ana süreç yaması gerektirir ve yerel eklenti modunda kullanılamaz)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Uyumlu mod ana süreç yaması gerektirir ve yerel eklenti modunda kullanılamaz"
 }

@@ -514,14 +514,26 @@
     } catch { return true; }
   })();
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(['enhanced', 'compat', 'native']);
+  function isSidebarContextMenuCompatSupported() {
+    try {
+      const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+      return typeof api?.stageNativeContextMenu === 'function'
+        && typeof api?.onNativeContextMenuAction === 'function';
+    } catch { return false; }
+  }
   function normalizeSidebarContextMenuMode(raw) {
     const v = String(raw || '').trim().toLowerCase();
     return VALID_SIDEBAR_CONTEXT_MENU_MODES.has(v) ? v : 'enhanced';
   }
+  function resolveEffectiveSidebarContextMenuMode(raw) {
+    const mode = normalizeSidebarContextMenuMode(raw);
+    if (mode === 'compat' && !isSidebarContextMenuCompatSupported()) return 'enhanced';
+    return mode;
+  }
   let sidebarContextMenuMode = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_context_menu_mode') : null;
-      return normalizeSidebarContextMenuMode(saved);
+      return resolveEffectiveSidebarContextMenuMode(saved);
     } catch { return 'enhanced'; }
   })();
   const VALID_SHARE_BUTTON_POSITIONS = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
@@ -18974,7 +18986,15 @@
     return next;
   }
   function setSidebarContextMenuMode(mode, opts = {}) {
-    const next = normalizeSidebarContextMenuMode(mode);
+    const requested = normalizeSidebarContextMenuMode(mode);
+    if (requested === 'compat' && !isSidebarContextMenuCompatSupported()) {
+      const fallback = resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode);
+      sidebarContextMenuMode = fallback;
+      try { contextMenuHubCtrl?.setConfig?.({ sidebarContextMenuMode: fallback }); } catch { }
+      syncHostSettingsUi();
+      return fallback;
+    }
+    const next = requested;
     sidebarContextMenuMode = next;
     try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_context_menu_mode', next); } catch { }
     try { contextMenuHubCtrl?.setConfig?.({ sidebarContextMenuMode: next }); } catch { }
@@ -37989,7 +38009,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         const savedSidebarCtxMode = settingsRes.sidebarContextMenuMode ?? settingsRes.uiPreferences?.sidebarContextMenuMode;
         if (savedSidebarCtxMode !== undefined) {
-          sidebarContextMenuMode = normalizeSidebarContextMenuMode(savedSidebarCtxMode);
+          sidebarContextMenuMode = resolveEffectiveSidebarContextMenuMode(savedSidebarCtxMode);
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_context_menu_mode', sidebarContextMenuMode); } catch { }
         }
         const savedShowThemeTri = settingsRes.showTopbarThemeSwitch ?? settingsRes.uiPreferences?.showTopbarThemeSwitch;
@@ -42019,7 +42039,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
-            sidebarContextMenuMode: normalizeSidebarContextMenuMode(sidebarContextMenuMode),
+            sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
             shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
             shareButtonShowLabel: Boolean(shareButtonShowLabel),
             panelDockMode,
@@ -42074,6 +42094,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             cliIcon: (typeof customColors === 'object' && customColors?.cliIcon) || cliIconCustomColor || '#3274f6'
           },
           status: {
+            sidebarContextMenuCompatSupported: isSidebarContextMenuCompatSupported(),
             switchFeedback: {
               autoHideTopbarOnDock: buildSwFb('autoHideTopbarOnDockedPanel', autoHideTopbarOnDockedPanel),
               radialOrb: buildSwFb('radialOrbEnabled', !radialOrbHidden && radialOrbEnabled),

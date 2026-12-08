@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "拡張はプラグインメニュー、互換はネイティブメニューにステータスとエクスポートを追加、ネイティブは元のメニューのみ",
   "settingsExtra.sidebarContextMenuModeEnhanced": "拡張モード",
   "settingsExtra.sidebarContextMenuModeCompat": "互換モード",
-  "settingsExtra.sidebarContextMenuModeNative": "ネイティブ"
+  "settingsExtra.sidebarContextMenuModeNative": "ネイティブ",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "拡張はプラグインメニュー、ネイティブは標準メニューを使用します（互換モードはメインプロセスの改変が必要なため、ネイティブプラグイン版では利用できません）",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "互換モードはメインプロセスの改変が必要なため、ネイティブプラグイン版では利用できません"
 }

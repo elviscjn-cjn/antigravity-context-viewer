@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Расширенный — меню плагина, Совместимый добавляет статус и экспорт в исходное, Исходный — только меню клиента",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Расширенный",
   "settingsExtra.sidebarContextMenuModeCompat": "Совместимый",
-  "settingsExtra.sidebarContextMenuModeNative": "Исходный"
+  "settingsExtra.sidebarContextMenuModeNative": "Исходный",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Расширенный использует меню плагина, Нативный — меню хоста (режим Совместимости требует патча основного процесса и недоступен в нативном режиме плагина)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Режим Совместимости требует патча основного процесса хоста и недоступен в нативном режиме плагина"
 }

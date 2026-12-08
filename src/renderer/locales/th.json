@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "โหมดเสริมใช้เมนูปลั๊กอิน โหมดเข้ากันได้เพิ่มสถานะและส่งออกในเมนูเดิม โหมดเดิมใช้เมนูแอปเท่านั้น",
   "settingsExtra.sidebarContextMenuModeEnhanced": "โหมดเสริม",
   "settingsExtra.sidebarContextMenuModeCompat": "โหมดเข้ากันได้",
-  "settingsExtra.sidebarContextMenuModeNative": "โหมดเดิม"
+  "settingsExtra.sidebarContextMenuModeNative": "โหมดเดิม",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "โหมดขั้นสูงใช้เมนูปลั๊กอิน และโหมดดั้งเดิมใช้เมนูโฮสต์ (โหมดเข้ากันได้ต้องแก้กระบวนการหลัก จึงใช้งานไม่ได้ในโหมดปลั๊กอินแบบเนทีฟ)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "โหมดเข้ากันได้ต้องแก้กระบวนการหลักของโฮสต์ จึงใช้งานไม่ได้ในโหมดปลั๊กอินแบบเนทีฟ"
 }

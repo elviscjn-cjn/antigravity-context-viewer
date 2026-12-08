@@ -156,6 +156,8 @@ const {
       sidebarContextMenuModeEnhanced: '增强模式',
       sidebarContextMenuModeCompat: '兼容模式',
       sidebarContextMenuModeNative: '原始模式',
+      sidebarContextMenuCompatUnsupportedDesc: '增强用插件菜单，原始保留原生菜单（当前为免改盘插件版，不支持需修改主进程的兼容模式）',
+      sidebarContextMenuCompatUnsupportedHint: '兼容模式需修改客户端主进程，当前插件版免改盘运行不可用',
       exportSessionTitle: '导出当前会话',
       exportSessionDesc: '将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML',
       exportSessionBtn: '分享与导出',
@@ -243,6 +245,8 @@ const {
       sidebarContextMenuModeEnhanced: '增強模式',
       sidebarContextMenuModeCompat: '相容模式',
       sidebarContextMenuModeNative: '原始模式',
+      sidebarContextMenuCompatUnsupportedDesc: '增強用外掛選單，原始保留原生選單（目前為免改盤外掛版，不支援需修改主行程的相容模式）',
+      sidebarContextMenuCompatUnsupportedHint: '相容模式需修改用戶端主行程，目前外掛版免改盤執行不可用',
       exportSessionTitle: '匯出目前工作階段',
       exportSessionDesc: '將目前工作階段原始記錄匯出為 PDF 範本文件、保留超連結的 Markdown 或單檔案 HTML',
       exportSessionBtn: '分享與匯出',
@@ -330,6 +334,8 @@ const {
       sidebarContextMenuModeEnhanced: 'Enhanced',
       sidebarContextMenuModeCompat: 'Compatible',
       sidebarContextMenuModeNative: 'Native',
+      sidebarContextMenuCompatUnsupportedDesc: 'Enhanced uses plugin menu and Native keeps host menu (Compatible mode requires main-process patching and is unavailable in native plugin mode)',
+      sidebarContextMenuCompatUnsupportedHint: 'Compatible mode requires patching the host main process and is unavailable in native plugin mode',
       exportSessionTitle: 'Export current conversation',
       exportSessionDesc: 'Export raw conversation history to formatted PDF, Markdown, or standalone HTML with intact links',
       exportSessionBtn: 'Share & Export',
@@ -5557,10 +5563,26 @@ svg[hidden] {
     setTextById('ag-ns-title-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuTitle);
     setTextById('ag-ns-desc-fileLinkContextMenuEnabled', extraCopy.fileLinkContextMenuDesc);
     setTextById('ag-ns-title-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeTitle);
-    setTextById('ag-ns-desc-sidebarContextMenuMode', extraCopy.sidebarContextMenuModeDesc);
+    var compatSupported = status.sidebarContextMenuCompatSupported !== false;
+    setTextById(
+      'ag-ns-desc-sidebarContextMenuMode',
+      compatSupported ? extraCopy.sidebarContextMenuModeDesc : extraCopy.sidebarContextMenuCompatUnsupportedDesc
+    );
     setTextById('ag-ns-btn-sidebar-ctx-enhanced', extraCopy.sidebarContextMenuModeEnhanced);
     setTextById('ag-ns-btn-sidebar-ctx-compat', extraCopy.sidebarContextMenuModeCompat);
     setTextById('ag-ns-btn-sidebar-ctx-native', extraCopy.sidebarContextMenuModeNative);
+    var compatModeBtn = byId(root, 'ag-ns-btn-sidebar-ctx-compat');
+    if (compatModeBtn) {
+      compatModeBtn.disabled = !compatSupported;
+      compatModeBtn.setAttribute?.('aria-disabled', compatSupported ? 'false' : 'true');
+      if (!compatSupported) {
+        compatModeBtn.setAttribute?.('data-disabled-hint', extraCopy.sidebarContextMenuCompatUnsupportedHint);
+        compatModeBtn.setAttribute?.('title', extraCopy.sidebarContextMenuCompatUnsupportedHint);
+      } else {
+        compatModeBtn.removeAttribute?.('data-disabled-hint');
+        compatModeBtn.removeAttribute?.('title');
+      }
+    }
     setTextById('ag-ns-title-exportSession', extraCopy.exportSessionTitle);
     setTextById('ag-ns-desc-exportSession', extraCopy.exportSessionDesc);
     setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);

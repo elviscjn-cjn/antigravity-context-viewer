@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "المحسن يستخدم قائمة الإضافة، التوافق يضيف الحالة والتصدير للأصلية، الأصلي يحتفظ بقائمة التطبيق",
   "settingsExtra.sidebarContextMenuModeEnhanced": "الوضع المحسن",
   "settingsExtra.sidebarContextMenuModeCompat": "وضع التوافق",
-  "settingsExtra.sidebarContextMenuModeNative": "الوضع الأصلي"
+  "settingsExtra.sidebarContextMenuModeNative": "الوضع الأصلي",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "يستخدم المحسن قائمة الإضافة ويحتفظ الأصلي بقائمة المضيف (يتطلب الوضع المتوافق تعديل العملية الرئيسية وغير متاح في وضع الإضافة الأصلي)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "يتطلب الوضع المتوافق تعديل العملية الرئيسية للمضيف وغير متاح في وضع الإضافة الأصلي"
 }

@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Avanzata usa menu plugin, Compatibile aggiunge stato ed esporta al menu nativo, Nativa tiene il menu host",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Avanzata",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatibile",
-  "settingsExtra.sidebarContextMenuModeNative": "Nativa"
+  "settingsExtra.sidebarContextMenuModeNative": "Nativa",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Avanzata usa il menu del plugin e Nativa mantiene il menu host (la modalità Compatibile richiede la patch del processo principale e non è disponibile in modalità plugin nativa)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "La modalità Compatibile richiede la patch del processo principale e non è disponibile in modalità plugin nativa"
 }

@@ -571,3 +571,110 @@ test('5. sidebarContextMenuMode 持久化读写与会话设置页三段切换栏
   assert.match(settingsUiSrc, /id="ag-ns-btn-sidebar-ctx-compat"/);
   assert.match(settingsUiSrc, /id="ag-ns-btn-sidebar-ctx-native"/);
 });
+
+test('6. 插件版无主进程 IPC 时停用兼容模式并安全回退增强菜单，zh-CN Fork 词条与 Git 分支无歧义', () => {
+  const AGContextMenuHub = require('./src/renderer/context-menu-hub');
+  assert.equal(AGContextMenuHub.isNativeContextMenuCompatSupported({}, {}), false);
+  assert.equal(
+    AGContextMenuHub.isNativeContextMenuCompatSupported(
+      { contextMeterAPI: { stageNativeContextMenu() {}, onNativeContextMenuAction() {} } },
+      {}
+    ),
+    true
+  );
+
+  // 无 stageNativeContextMenu 时，即使配置为 compat，右键侧栏也安全回退到增强菜单而非无响应
+  const docListeners = new Map();
+  function makeEl(tag, attrs = {}) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      nodeType: 1,
+      attributes: { ...attrs },
+      style: {},
+      children: [],
+      parentElement: null,
+      textContent: '',
+      innerHTML: '',
+      isConnected: true,
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k) ? this.attributes[k] : null; },
+      setAttribute(k, v) { this.attributes[k] = String(v); },
+      appendChild(child) { child.parentElement = this; this.children.push(child); return child; },
+      remove() { this.isConnected = false; },
+      addEventListener() {},
+      removeEventListener() {},
+      attachShadow() {
+        const sr = makeEl('shadow-root');
+        this.shadowRoot = sr;
+        return sr;
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) {
+          if (sel.includes('conversation-row-sidebar') && cur.getAttribute('data-testid') === 'conversation-row-sidebar') return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelector(sel) {
+        for (const ch of this.children) {
+          if (sel.includes('ag-cm-item-label')) return makeEl('span');
+          if (sel.includes('conversation-title') && ch.getAttribute('data-testid') === 'conversation-title') return ch;
+        }
+        return sel.includes('ag-cm-item-label') ? makeEl('span') : null;
+      }
+    };
+    return el;
+  }
+  const body = makeEl('body');
+  const row = makeEl('div', { 'data-testid': 'conversation-row-sidebar', 'data-cascade-id': 'sess-plugin' });
+  const title = makeEl('span', { 'data-testid': 'conversation-title' });
+  title.textContent = 'Plugin Mode Session';
+  row.appendChild(title);
+  body.appendChild(row);
+  const doc = {
+    body,
+    documentElement: body,
+    createElement: (tag) => makeEl(tag),
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const arr = docListeners.get(type) || [];
+      const idx = arr.indexOf(fn);
+      if (idx >= 0) arr.splice(idx, 1);
+    }
+  };
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+  const hub = AGContextMenuHub.createContextMenuHub({
+    document: doc,
+    window: win,
+    sidebarContextMenuMode: 'compat'
+  });
+  hub.start();
+  let prevented = false;
+  let stopped = false;
+  for (const fn of (docListeners.get('contextmenu') || [])) {
+    fn({
+      target: title,
+      clientX: 100,
+      clientY: 120,
+      preventDefault() { prevented = true; },
+      stopPropagation() { stopped = true; }
+    });
+  }
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  assert.equal(hub.isMenuOpen(), true);
+  hub.dispose();
+
+  const settingsUiSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.match(settingsUiSrc, /sidebarContextMenuCompatUnsupportedDesc/);
+  assert.match(settingsUiSrc, /compatModeBtn\.disabled\s*=\s*!compatSupported/);
+
+  const zhDict = JSON.parse(fs.readFileSync(path.join(__dirname, 'src', 'i18n', 'zh-CN.json'), 'utf8'));
+  assert.equal(zhDict.exact['Fork'], '分支会话');
+  assert.equal(zhDict.exact['Fork Conversation'], '创建分支会话');
+  assert.equal(zhDict.exact['Fork in New Branch'], '在新分支中创建分支会话');
+  assert.equal(zhDict.exact['Fork in new branch'], '在新分支中创建分支会话');
+});

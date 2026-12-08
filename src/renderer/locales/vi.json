@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Nâng cao dùng menu tiện ích, Tương thích thêm trạng thái và xuất vào menu gốc, Gốc giữ menu ứng dụng",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Nâng cao",
   "settingsExtra.sidebarContextMenuModeCompat": "Tương thích",
-  "settingsExtra.sidebarContextMenuModeNative": "Gốc"
+  "settingsExtra.sidebarContextMenuModeNative": "Gốc",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Nâng cao dùng menu plugin và Gốc giữ menu máy chủ (chế độ Tương thích cần vá tiến trình chính và không khả dụng ở chế độ plugin gốc)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Chế độ Tương thích cần vá tiến trình chính của máy chủ và không khả dụng ở chế độ plugin gốc"
 }

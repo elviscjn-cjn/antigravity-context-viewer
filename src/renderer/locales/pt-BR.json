@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Aprimorado usa menu do plugin, Compatível adiciona status e exportar ao nativo, Nativo mantém menu original",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Aprimorado",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatível",
-  "settingsExtra.sidebarContextMenuModeNative": "Nativo"
+  "settingsExtra.sidebarContextMenuModeNative": "Nativo",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Aprimorado usa o menu do plugin e Nativo mantém o menu do host (o modo Compatível exige patch no processo principal e não está disponível no modo plugin nativo)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "O modo Compatível exige patch no processo principal do host e não está disponível no modo plugin nativo"
 }

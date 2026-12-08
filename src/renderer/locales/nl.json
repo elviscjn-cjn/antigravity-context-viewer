@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Uitgebreid gebruikt pluginmenu, Compatibel voegt status en export toe aan origineel menu, Origineel houdt hostmenu",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Uitgebreid",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatibel",
-  "settingsExtra.sidebarContextMenuModeNative": "Origineel"
+  "settingsExtra.sidebarContextMenuModeNative": "Origineel",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Uitgebreid gebruikt het plug-inmenu en Origineel behoudt het hostmenu (Compatibele modus vereist patchen van het hoofdproces en is niet beschikbaar in native plug-inmodus)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Compatibele modus vereist patchen van het host-hoofdproces en is niet beschikbaar in native plug-inmodus"
 }

@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Ditingkatkan pakai menu plugin, Kompatibel tambah status & ekspor ke menu asli, Asli pakai menu host",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Ditingkatkan",
   "settingsExtra.sidebarContextMenuModeCompat": "Kompatibel",
-  "settingsExtra.sidebarContextMenuModeNative": "Asli"
+  "settingsExtra.sidebarContextMenuModeNative": "Asli",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Ditingkatkan menggunakan menu plugin dan Asli mempertahankan menu host (mode Kompatibel memerlukan patch proses utama dan tidak tersedia di mode plugin asli)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Mode Kompatibel memerlukan patch proses utama host dan tidak tersedia di mode plugin asli"
 }

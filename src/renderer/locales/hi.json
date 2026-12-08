@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "उन्नत प्लगइन मेनू, संगत मूल मेनू में स्थिति व निर्यात जोड़ता है, मूल केवल होस्ट मेनू रखता है",
   "settingsExtra.sidebarContextMenuModeEnhanced": "उन्नत",
   "settingsExtra.sidebarContextMenuModeCompat": "संगत",
-  "settingsExtra.sidebarContextMenuModeNative": "मूल"
+  "settingsExtra.sidebarContextMenuModeNative": "मूल",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "उन्नत प्लगइन मेनू का उपयोग करता है और मूल होस्ट मेनू रखता है (संगत मोड के लिए मुख्य प्रक्रिया पैच आवश्यक है और यह नेटिव प्लगइन मोड में उपलब्ध नहीं है)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "संगत मोड के लिए होस्ट मुख्य प्रक्रिया पैच आवश्यक है और यह नेटिव प्लगइन मोड में उपलब्ध नहीं है"
 }

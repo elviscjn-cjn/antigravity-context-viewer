@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Rozszerzony używa menu wtyczki, Zgodny dodaje status i eksport do natywnego menu, Natywny zachowuje menu hosta",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Rozszerzony",
   "settingsExtra.sidebarContextMenuModeCompat": "Zgodny",
-  "settingsExtra.sidebarContextMenuModeNative": "Natywny"
+  "settingsExtra.sidebarContextMenuModeNative": "Natywny",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Rozszerzony używa menu wtyczki, a Natywny zachowuje menu hosta (tryb Zgodności wymaga modyfikacji głównego procesu i jest niedostępny w natywnym trybie wtyczki)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Tryb Zgodności wymaga modyfikacji głównego procesu hosta i jest niedostępny w natywnym trybie wtyczki"
 }

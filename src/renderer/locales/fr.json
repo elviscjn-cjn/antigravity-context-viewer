@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Amélioré utilise le menu du plugin, Compatible ajoute statut et export au natif, Natif garde le menu hôte",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Amélioré",
   "settingsExtra.sidebarContextMenuModeCompat": "Compatible",
-  "settingsExtra.sidebarContextMenuModeNative": "Natif"
+  "settingsExtra.sidebarContextMenuModeNative": "Natif",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Amélioré utilise le menu du plugin et Natif conserve le menu hôte (le mode Compatible nécessite de patcher le processus principal et n’est pas disponible en mode plugin natif)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Le mode Compatible nécessite de patcher le processus principal et n’est pas disponible en mode plugin natif"
 }

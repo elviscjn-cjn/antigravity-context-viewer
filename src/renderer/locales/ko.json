@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "향상은 플러그인 메뉴, 호환은 기본 메뉴에 상태와 내보내기 추가, 기본은 호스트 메뉴만 유지",
   "settingsExtra.sidebarContextMenuModeEnhanced": "향상 모드",
   "settingsExtra.sidebarContextMenuModeCompat": "호환 모드",
-  "settingsExtra.sidebarContextMenuModeNative": "기본 모드"
+  "settingsExtra.sidebarContextMenuModeNative": "기본 모드",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "향상 모드는 플러그인 메뉴, 기본 모드는 호스트 메뉴를 사용합니다(호환 모드는 메인 프로세스 패치가 필요하여 네이티브 플러그인 모드에서는 사용할 수 없습니다)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "호환 모드는 호스트 메인 프로세스 패치가 필요하여 네이티브 플러그인 모드에서는 사용할 수 없습니다"
 }

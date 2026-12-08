@@ -5288,5 +5288,7 @@
   "settingsExtra.sidebarContextMenuModeDesc": "Erweitert nutzt Plugin-Menü, Kompatibel ergänzt Status & Export im nativen Menü, Nativ belässt Host-Menü",
   "settingsExtra.sidebarContextMenuModeEnhanced": "Erweitert",
   "settingsExtra.sidebarContextMenuModeCompat": "Kompatibel",
-  "settingsExtra.sidebarContextMenuModeNative": "Nativ"
+  "settingsExtra.sidebarContextMenuModeNative": "Nativ",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedDesc": "Erweitert nutzt das Plugin-Menü, Nativ behält das Host-Menü (Kompatibilitätsmodus erfordert das Patchen des Hauptprozesses und ist im nativen Plugin-Modus nicht verfügbar)",
+  "settingsExtra.sidebarContextMenuCompatUnsupportedHint": "Kompatibilitätsmodus erfordert das Patchen des Host-Hauptprozesses und ist im nativen Plugin-Modus nicht verfügbar"
 }

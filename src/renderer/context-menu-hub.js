@@ -72,6 +72,13 @@
     }
     return fallbackEnabled === false ? 'native' : 'enhanced';
   }
+
+  function isNativeContextMenuCompatSupported(win, options) {
+    if (options && typeof options.onStageNativeContextMenu === 'function') return true;
+    const api = win && win.contextMeterAPI;
+    return typeof api?.stageNativeContextMenu === 'function'
+      && typeof api?.onNativeContextMenuAction === 'function';
+  }
   const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"], [data-testid="assistant-message"], [data-testid="user-message-content"], [data-testid="mcp-tool-step"], [data-markdown-root], [data-role="assistant"], [data-role="user"]';
   const FILE_LINK_SELECTOR = '[data-uri^="file://"], a[href^="file://"], [data-file-path], [data-local-path]';
 
@@ -735,7 +742,7 @@
           return;
         }
         const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
-        if (sidebarContextMenuMode === 'compat' && !isFilterResultRow) {
+        if (sidebarContextMenuMode === 'compat' && !isFilterResultRow && isNativeContextMenuCompatSupported(win, options)) {
           closeMenu();
           stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
           return;
@@ -831,6 +838,7 @@
     CONTEXT_MENU_I18N,
     SIDEBAR_CONTEXT_MENU_MODES,
     normalizeSidebarContextMenuMode,
+    isNativeContextMenuCompatSupported,
     getMenuCopy,
     decodeLocalPathForCopy,
     looksLikeLocalPathString,
