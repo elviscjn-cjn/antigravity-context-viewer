@@ -7,7 +7,8 @@
  * 1. 管理 ~/.gemini/config/hooks/auto_guard_hook.js 的部署、哈希校验、备份与移除；
  * 2. 以 fail-closed 方式安全读写 ~/.gemini/config/hooks.json 中的 "antigravity-auto-guard" 条目，
  *    严格保留用户其他已有 Hook（如 post-compact-rehydrate、rtk 等）；
- * 3. 解析 Node.js 运行时并生成跨平台兼容的 PreToolUse Hook 命令；
+ * 3. 解析 Node.js 运行时并生成跨平台兼容的 PreToolUse Hook 命令；在 Antigravity 2.39.0 中钩子失败会放行工具，
+ *    因此 auto_guard_hook.js 在护栏开启时遇到读取/解析/求值异常均以退出码 0 主动输出 decision: "deny"；
  * 4. 在测试模式下强制隔离路径，不触碰真实宿主环境配置。
  */
 

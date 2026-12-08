@@ -3201,6 +3201,135 @@ function createHostSettingsController(deps = {}) {
     syncCombinedSearchHighlight(targetList, input);
   }
 
+  function bindFastpickSearchIntegration() {
+    if (disposed || typeof document === 'undefined') return;
+    const fpInput = document.querySelector?.('[data-testid="fastpick-input"]');
+    if (!fpInput) {
+      const stale = document.querySelector?.('[data-ag-fastpick-section="true"]');
+      if (stale) try { stale.remove?.(); } catch { }
+      return;
+    }
+    const alreadyBound = boundSearchInputs
+      ? boundSearchInputs.has(fpInput)
+      : fpInput.__agHsFastpickBoundToken === controllerToken;
+    if (!alreadyBound) {
+      if (boundSearchInputs) boundSearchInputs.add(fpInput);
+      else fpInput.__agHsFastpickBoundToken = controllerToken;
+      const onFpChange = () => {
+        if (disposed) return;
+        syncFastpickSettingsResults();
+        setTimeout(() => { if (!disposed) syncFastpickSettingsResults(); }, 50);
+      };
+      fpInput.addEventListener?.('input', onFpChange);
+      fpInput.addEventListener?.('change', onFpChange);
+      fpInput.addEventListener?.('compositionend', onFpChange);
+      fpInput.addEventListener?.('keyup', onFpChange);
+    }
+    syncFastpickSettingsResults();
+  }
+
+  function syncFastpickSettingsResults() {
+    if (disposed || typeof document === 'undefined') return;
+    const fpInput = document.querySelector?.('[data-testid="fastpick-input"]');
+    if (!fpInput) return;
+    let dlg = fpInput.parentElement;
+    while (dlg && dlg.parentElement && dlg.parentElement !== document.body && dlg.getBoundingClientRect?.().height < 520) {
+      dlg = dlg.parentElement;
+    }
+    if (!dlg) return;
+
+    const query = String(fpInput.value || '').trim();
+    const existingSection = dlg.querySelector?.('[data-ag-fastpick-section="true"]') || null;
+    if (!query) {
+      if (existingSection) try { existingSection.remove?.(); } catch { }
+      return;
+    }
+
+    const index = getCurrentSearchIndex();
+    const matched = typeof matchPluginSettingsSearch === 'function'
+      ? matchPluginSettingsSearch(index, query).slice(0, 6)
+      : [];
+    if (!matched.length) {
+      if (existingSection) try { existingSection.remove?.(); } catch { }
+      return;
+    }
+
+    const langSig = String((typeof getSnapshot === 'function' ? getSnapshot()?.lang : '') || detectAccountsUpgradeLang() || '');
+    const sig = `${langSig}|${query}|${matched.map((e) => e.id).join(',')}`;
+    if (existingSection && existingSection.getAttribute?.('data-ag-fastpick-sig') === sig) {
+      return;
+    }
+    if (existingSection) try { existingSection.remove?.(); } catch { }
+
+    const doc = dlg.ownerDocument || document;
+    const section = doc.createElement('div');
+    section.setAttribute('data-ag-fastpick-section', 'true');
+    section.setAttribute('data-ag-fastpick-sig', sig);
+    section.setAttribute('data-ag-plugin-i18n', 'true');
+    section.className = 'ag-i18n-skip-editor-instance border-t border-border/50 mt-1 pt-1 px-2 pb-2';
+
+    const hdr = doc.createElement('div');
+    hdr.className = 'px-2 py-1 text-xs font-medium text-muted-foreground';
+    hdr.textContent = 'Context Viewer';
+    section.appendChild(hdr);
+
+    for (let i = 0; i < matched.length; i++) {
+      const entry = matched[i];
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'option');
+      item.setAttribute('data-ag-fastpick-result', 'true');
+      item.setAttribute('data-ag-search-id', entry.id);
+      item.className = 'w-full text-left px-2 py-1.5 rounded-lg cursor-pointer flex flex-col hover:bg-sidebar-muted';
+
+      const lbl = doc.createElement('span');
+      lbl.className = 'text-sm text-foreground truncate';
+      lbl.textContent = entry.label;
+      item.appendChild(lbl);
+
+      if (entry.path && entry.path !== entry.label) {
+        const sub = doc.createElement('span');
+        sub.className = 'text-xs text-muted-foreground truncate';
+        sub.textContent = entry.path;
+        item.appendChild(sub);
+      }
+
+      const jump = (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        // 关闭 2.39.0 统一搜索/命令面板后打开设置页并定位到对应插件设置项
+        try {
+          doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        } catch { }
+        const openAndJump = () => {
+          const hasSettingsModal = Boolean(findHostSettingsTargets());
+          if (!hasSettingsModal) {
+            const setBtn = doc.querySelector?.('[data-testid="settings-button"]');
+            if (setBtn && typeof setBtn.click === 'function') setBtn.click();
+          }
+          let tries = 0;
+          const waitAndNav = () => {
+            if (disposed) return;
+            syncModalMount();
+            if (activeModal && activeContentPane) {
+              navigateToPluginSearchEntry(entry);
+              return;
+            }
+            if (++tries < 20) setTimeout(waitAndNav, 60);
+          };
+          setTimeout(waitAndNav, 80);
+        };
+        setTimeout(openAndJump, 40);
+      };
+      item.addEventListener?.('mousedown', jump);
+      item.addEventListener?.('click', jump);
+      section.appendChild(item);
+    }
+
+    const scrollHost = dlg.querySelector?.('[role="listbox"], .overflow-y-auto') || dlg;
+    scrollHost.appendChild(section);
+  }
+
   function scheduleHostSearchSync() {
     if (disposed || searchSyncScheduled) return;
     searchSyncScheduled = true;
@@ -3400,6 +3529,7 @@ function createHostSettingsController(deps = {}) {
     if (disposed) return false;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
+      bindFastpickSearchIntegration();
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
         deactivateHostPage();
         clearSearchFocusHighlight();

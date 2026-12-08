@@ -591,8 +591,9 @@
     // 取消只证明请求已中断，不证明由谁取消；普通 Go context 取消也属于此类。
     const canceledMatch = /(?:\bcontext cancel(?:l)?ed\b|\buser cancel(?:l)?ed\b|request was aborted|AbortError)/i.test(error);
 
-    // 2. 模型或额度池耗尽 (Quota Exhausted)
-    const explicitQuotaMatch = /(?:quota\s*(?:exceeded|reached|limit|exhausted)|out\s+of\s+quota|exhausted.*(?:capacity|quota)|resource_exhausted.*(?:quota|capacity|billing)|free\s+tier\s+quota|daily\s+quota|weekly\s+quota)/i.test(error);
+    // 2. 模型或额度池耗尽 (Quota Exhausted)，兼容 2.39.0 的 5 小时滚动限额新提示
+    const rolling5hMatch = /(?:rolling\s*5[- ]?hour(?:\s+usage)?\s*limit|5[- ]?hour\s*(?:rolling|usage)?\s*limit|5\s*小时.*(?:滚动)?限额)/i.test(error);
+    const explicitQuotaMatch = rolling5hMatch || /(?:quota\s*(?:exceeded|reached|limit|exhausted)|out\s+of\s+quota|exhausted.*(?:capacity|quota)|resource_exhausted.*(?:quota|capacity|billing)|free\s+tier\s+quota|daily\s+quota|weekly\s+quota)/i.test(error);
     const quotaZeroEvidence = !canceledMatch && Boolean(modelQuota && typeof modelQuota.remainingFraction === 'number' && modelQuota.remainingFraction <= 0.0001);
 
     if (explicitQuotaMatch || quotaZeroEvidence) {
@@ -600,9 +601,12 @@
       const poolName = modelQuota?.poolName || (currentModel ? `${currentModel} 专属配额` : '模型配额');
       return {
         kind: 'quota_exhausted',
-        title: '额度耗尽',
-        badgeText: '额度耗尽',
-        detail: `${poolName}额度已用尽${resetTimeZh ? `，预计 ${resetTimeZh} 重置` : ''}。可手动切换其他可用模型`,
+        title: rolling5hMatch ? '5 小时限额已达上限' : '额度耗尽',
+        badgeText: rolling5hMatch ? '5H 限额' : '额度耗尽',
+        detail: rolling5hMatch
+          ? `${poolName}已达 5 小时滚动限额${resetTimeZh ? `，预计 ${resetTimeZh} 重置` : ''}，可等待重置或切换模型`
+          : `${poolName}额度已用尽${resetTimeZh ? `，预计 ${resetTimeZh} 重置` : ''}。可手动切换其他可用模型`,
+        quotaWindow: rolling5hMatch ? '5h' : (modelQuota?.windowKey || null),
         serviceLimit: null,
         retryAfterSec: null,
         resetTime: modelQuota?.resetTime || null,
@@ -14438,7 +14442,72 @@
     return isEn ? `${days} d ago` : `${days} 天前`;
   }
 
-    const api = {
+    /**
+   * 识别单次请求的计费/认证来源：仅在具备明确证据时返回 personal_api_key 或 account_quota，
+   * 分辨不出时返回 unknown，避免把个人 Gemini API 密钥请求误计入账号额度或触发自动切号。
+   */
+  function detectRequestBillingSource(record) {
+    if (!record || typeof record !== 'object') return 'unknown';
+    const explicit = String(
+      record.billingSource
+      || record.billing_source
+      || record.requestSource
+      || record.authSource
+      || record.metadata?.billingSource
+      || ''
+    ).trim().toLowerCase();
+    if (explicit === 'personal_api_key' || explicit === 'api_key' || explicit === 'gemini_api_key' || explicit === 'byok') {
+      return 'personal_api_key';
+    }
+    if (explicit === 'account_quota' || explicit === 'oauth' || explicit === 'cloudcode' || explicit === 'subscription') {
+      return 'account_quota';
+    }
+
+    const authMode = String(
+      record.authMode
+      || record.auth_mode
+      || record.credentialType
+      || record.metadata?.authMode
+      || record.chatModel?.authMode
+      || ''
+    ).trim().toLowerCase();
+    if (authMode === 'api_key' || authMode === 'apikey' || authMode === 'personal_api_key' || authMode === 'gemini_developer_api') {
+      return 'personal_api_key';
+    }
+    if (authMode === 'oauth' || authMode === 'google_account' || authMode === 'cloudcode') {
+      return 'account_quota';
+    }
+
+    if (
+      record.personalApiKeyUsed === true
+      || record.usingPersonalApiKey === true
+      || record.isPersonalApiKey === true
+      || record.metadata?.personalApiKeyUsed === true
+      || record.chatModel?.personalApiKeyUsed === true
+    ) {
+      return 'personal_api_key';
+    }
+
+    const endpoint = String(
+      record.endpoint
+      || record.apiEndpoint
+      || record.apiServerUrl
+      || record.metadata?.endpoint
+      || record.chatModel?.endpoint
+      || ''
+    ).trim().toLowerCase();
+    if (endpoint.includes('generativelanguage.googleapis.com')) {
+      return 'personal_api_key';
+    }
+    if (endpoint.includes('cloudcode-pa.googleapis.com') || endpoint.includes('daily-cloudcode-pa.googleapis.com')) {
+      return 'account_quota';
+    }
+
+    return 'unknown';
+  }
+
+  const api = {
+    detectRequestBillingSource,
     MIN_SETTLED_STREAM_SEC,
     MAX_REASONABLE_TPS,
     SPEED_ANOMALY_HOVER_HINT,

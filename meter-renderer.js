@@ -74062,6 +74062,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > :first-child:not([role="menuitem"]) { order: 0; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-default"] { order: 5; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-request_review"] { order: 10; }',
+      '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-auto"] { order: 15; }',
       `[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="${AG_AUTOGUARD_OPTION_TESTID}"] { order: 20; }`,
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-turbo"] { order: 30; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-turbo"] > :nth-child(3) { visibility: visible; }',
@@ -74494,7 +74495,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const turboOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-turbo"]');
     const reviewOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-request_review"]');
-    const templateBtn = turboOpt || reviewOpt;
+    const defaultOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-default"]');
+    const templateBtn = turboOpt || reviewOpt || defaultOpt || nativeAutoOpt;
 
     let customBtn = existingOpt;
     if (!customBtn) {
@@ -112039,6 +112041,135 @@ function createHostSettingsController(deps = {}) {
     syncCombinedSearchHighlight(targetList, input);
   }
 
+  function bindFastpickSearchIntegration() {
+    if (disposed || typeof document === 'undefined') return;
+    const fpInput = document.querySelector?.('[data-testid="fastpick-input"]');
+    if (!fpInput) {
+      const stale = document.querySelector?.('[data-ag-fastpick-section="true"]');
+      if (stale) try { stale.remove?.(); } catch { }
+      return;
+    }
+    const alreadyBound = boundSearchInputs
+      ? boundSearchInputs.has(fpInput)
+      : fpInput.__agHsFastpickBoundToken === controllerToken;
+    if (!alreadyBound) {
+      if (boundSearchInputs) boundSearchInputs.add(fpInput);
+      else fpInput.__agHsFastpickBoundToken = controllerToken;
+      const onFpChange = () => {
+        if (disposed) return;
+        syncFastpickSettingsResults();
+        setTimeout(() => { if (!disposed) syncFastpickSettingsResults(); }, 50);
+      };
+      fpInput.addEventListener?.('input', onFpChange);
+      fpInput.addEventListener?.('change', onFpChange);
+      fpInput.addEventListener?.('compositionend', onFpChange);
+      fpInput.addEventListener?.('keyup', onFpChange);
+    }
+    syncFastpickSettingsResults();
+  }
+
+  function syncFastpickSettingsResults() {
+    if (disposed || typeof document === 'undefined') return;
+    const fpInput = document.querySelector?.('[data-testid="fastpick-input"]');
+    if (!fpInput) return;
+    let dlg = fpInput.parentElement;
+    while (dlg && dlg.parentElement && dlg.parentElement !== document.body && dlg.getBoundingClientRect?.().height < 520) {
+      dlg = dlg.parentElement;
+    }
+    if (!dlg) return;
+
+    const query = String(fpInput.value || '').trim();
+    const existingSection = dlg.querySelector?.('[data-ag-fastpick-section="true"]') || null;
+    if (!query) {
+      if (existingSection) try { existingSection.remove?.(); } catch { }
+      return;
+    }
+
+    const index = getCurrentSearchIndex();
+    const matched = typeof matchPluginSettingsSearch === 'function'
+      ? matchPluginSettingsSearch(index, query).slice(0, 6)
+      : [];
+    if (!matched.length) {
+      if (existingSection) try { existingSection.remove?.(); } catch { }
+      return;
+    }
+
+    const langSig = String((typeof getSnapshot === 'function' ? getSnapshot()?.lang : '') || detectAccountsUpgradeLang() || '');
+    const sig = `${langSig}|${query}|${matched.map((e) => e.id).join(',')}`;
+    if (existingSection && existingSection.getAttribute?.('data-ag-fastpick-sig') === sig) {
+      return;
+    }
+    if (existingSection) try { existingSection.remove?.(); } catch { }
+
+    const doc = dlg.ownerDocument || document;
+    const section = doc.createElement('div');
+    section.setAttribute('data-ag-fastpick-section', 'true');
+    section.setAttribute('data-ag-fastpick-sig', sig);
+    section.setAttribute('data-ag-plugin-i18n', 'true');
+    section.className = 'ag-i18n-skip-editor-instance border-t border-border/50 mt-1 pt-1 px-2 pb-2';
+
+    const hdr = doc.createElement('div');
+    hdr.className = 'px-2 py-1 text-xs font-medium text-muted-foreground';
+    hdr.textContent = 'Context Viewer';
+    section.appendChild(hdr);
+
+    for (let i = 0; i < matched.length; i++) {
+      const entry = matched[i];
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'option');
+      item.setAttribute('data-ag-fastpick-result', 'true');
+      item.setAttribute('data-ag-search-id', entry.id);
+      item.className = 'w-full text-left px-2 py-1.5 rounded-lg cursor-pointer flex flex-col hover:bg-sidebar-muted';
+
+      const lbl = doc.createElement('span');
+      lbl.className = 'text-sm text-foreground truncate';
+      lbl.textContent = entry.label;
+      item.appendChild(lbl);
+
+      if (entry.path && entry.path !== entry.label) {
+        const sub = doc.createElement('span');
+        sub.className = 'text-xs text-muted-foreground truncate';
+        sub.textContent = entry.path;
+        item.appendChild(sub);
+      }
+
+      const jump = (ev) => {
+        ev?.preventDefault?.();
+        ev?.stopPropagation?.();
+        // 关闭 2.39.0 统一搜索/命令面板后打开设置页并定位到对应插件设置项
+        try {
+          doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        } catch { }
+        const openAndJump = () => {
+          const hasSettingsModal = Boolean(findHostSettingsTargets());
+          if (!hasSettingsModal) {
+            const setBtn = doc.querySelector?.('[data-testid="settings-button"]');
+            if (setBtn && typeof setBtn.click === 'function') setBtn.click();
+          }
+          let tries = 0;
+          const waitAndNav = () => {
+            if (disposed) return;
+            syncModalMount();
+            if (activeModal && activeContentPane) {
+              navigateToPluginSearchEntry(entry);
+              return;
+            }
+            if (++tries < 20) setTimeout(waitAndNav, 60);
+          };
+          setTimeout(waitAndNav, 80);
+        };
+        setTimeout(openAndJump, 40);
+      };
+      item.addEventListener?.('mousedown', jump);
+      item.addEventListener?.('click', jump);
+      section.appendChild(item);
+    }
+
+    const scrollHost = dlg.querySelector?.('[role="listbox"], .overflow-y-auto') || dlg;
+    scrollHost.appendChild(section);
+  }
+
   function scheduleHostSearchSync() {
     if (disposed || searchSyncScheduled) return;
     searchSyncScheduled = true;
@@ -112238,6 +112369,7 @@ function createHostSettingsController(deps = {}) {
     if (disposed) return false;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
+      bindFastpickSearchIntegration();
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
         deactivateHostPage();
         clearSearchFocusHighlight();
@@ -136002,7 +136134,7 @@ if (typeof module !== 'undefined' && module.exports) {
       ) || null;
       return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
     }
-    const explicit = doc.querySelector?.('[data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
+    const explicit = doc.querySelector?.('[data-testid="pinned-section-header"], [data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (explicit && explicit.parentElement) {
       return { parent: explicit.parentElement, beforeNode: explicit, sidebarList: null, externalToScroll: false };
     }
@@ -153522,7 +153654,31 @@ function initCrossSessionInsightsControls() {
       return recomputeTask(task, nowMs);
     }
 
+    function evaluateApiKeyIsolation(meta = {}) {
+      const src = String(meta?.billingSource || meta?.requestSource || '').trim().toLowerCase();
+      if (meta?.usingPersonalApiKey === true || meta?.personalApiKeyUsed === true || src === 'personal_api_key' || src === 'api_key') {
+        return {
+          billingSource: 'personal_api_key',
+          countsAgainstAccountQuota: false,
+          reasonCode: 'personal_api_key_excluded'
+        };
+      }
+      if (src === 'account_quota' || src === 'oauth' || src === 'cloudcode') {
+        return {
+          billingSource: 'account_quota',
+          countsAgainstAccountQuota: true,
+          reasonCode: 'account_quota_verified'
+        };
+      }
+      return {
+        billingSource: 'unknown',
+        countsAgainstAccountQuota: null,
+        reasonCode: 'billing_source_unknown'
+      };
+    }
+
     return {
+      evaluateApiKeyIsolation,
       recordSnapshot,
       beginTask,
       recordModelCall,
@@ -188087,7 +188243,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
 
   function hasNativeTurnForkOrMore(row) {
     if (!row || typeof row.querySelector !== 'function') return { hasNativeFork: false, hasNativeMore: false };
-    const nativeFork = row.querySelector('button[aria-label="Fork Conversation"], button[aria-label="创建分支会话"], button[aria-label="派生分支会话"], [data-testid="fork-target-option"]');
+    const nativeFork = row.querySelector(
+      'button[aria-label="Fork Conversation"], button[aria-label="Fork"], button[aria-label="创建分支会话"], button[aria-label="派生分支会话"], button[aria-label="分支会话"], button[aria-label="分支对话"], button[data-agy-original-aria-label="Fork Conversation"], button[data-agy-original-aria-label="Fork"], [data-testid="fork-target-option"], [data-testid*="fork-conversation"]'
+    ) || (typeof row.querySelectorAll === 'function'
+      ? Array.from(row.querySelectorAll('button') || []).find((b) => {
+        if (!b || b.getAttribute?.(MORE_BTN_ATTR)) return false;
+        const orig = String(b.getAttribute?.('data-agy-original-aria-label') || '').trim();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        return /^fork(?:\s+conversation)?$/i.test(orig) || /^fork(?:\s+conversation)?$/i.test(aria);
+      })
+      : null);
     const nativeMore = row.querySelector(`button[aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="更多操作"]:not([${MORE_BTN_ATTR}])`);
     return { hasNativeFork: Boolean(nativeFork), hasNativeMore: Boolean(nativeMore) };
   }
@@ -188578,6 +188743,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     resolveSafeForkStepIndex,
     navigateToForkedConversation,
     describeForkFailure,
+    hasNativeTurnForkOrMore,
     createTurnBranchController
   };
 
@@ -217433,7 +217599,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '81427390226cf60e',
+    buildId: 'f2d397f5a8ddc726',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

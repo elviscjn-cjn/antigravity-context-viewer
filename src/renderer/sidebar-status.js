@@ -770,7 +770,7 @@
       ) || null;
       return { parent: sidebarList, beforeNode: firstReal, sidebarList, externalToScroll: false };
     }
-    const explicit = doc.querySelector?.('[data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
+    const explicit = doc.querySelector?.('[data-testid="pinned-section-header"], [data-testid="sidebar-pinned-section"], [data-testid="pinned-conversations-section"]');
     if (explicit && explicit.parentElement) {
       return { parent: explicit.parentElement, beforeNode: explicit, sidebarList: null, externalToScroll: false };
     }

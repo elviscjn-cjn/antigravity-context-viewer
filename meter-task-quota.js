@@ -932,7 +932,31 @@
       return recomputeTask(task, nowMs);
     }
 
+    function evaluateApiKeyIsolation(meta = {}) {
+      const src = String(meta?.billingSource || meta?.requestSource || '').trim().toLowerCase();
+      if (meta?.usingPersonalApiKey === true || meta?.personalApiKeyUsed === true || src === 'personal_api_key' || src === 'api_key') {
+        return {
+          billingSource: 'personal_api_key',
+          countsAgainstAccountQuota: false,
+          reasonCode: 'personal_api_key_excluded'
+        };
+      }
+      if (src === 'account_quota' || src === 'oauth' || src === 'cloudcode') {
+        return {
+          billingSource: 'account_quota',
+          countsAgainstAccountQuota: true,
+          reasonCode: 'account_quota_verified'
+        };
+      }
+      return {
+        billingSource: 'unknown',
+        countsAgainstAccountQuota: null,
+        reasonCode: 'billing_source_unknown'
+      };
+    }
+
     return {
+      evaluateApiKeyIsolation,
       recordSnapshot,
       beginTask,
       recordModelCall,

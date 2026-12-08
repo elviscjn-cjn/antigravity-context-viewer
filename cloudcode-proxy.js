@@ -285,6 +285,12 @@ async function openUpstreamProxySocket(targetUrl, proxyOptions = {}) {
   } catch {
     return null;
   }
+  const selfPort = Number(proxyOptions?.selfPort || 0);
+  const proxyPort = Number(proxyParsed.port) || (proxyParsed.protocol === 'https:' ? 443 : 80);
+  // 防止系统代理或环境变量指回本机上下文代理自身端口，造成两层自循环代理
+  if (selfPort > 0 && isLoopbackHost(proxyParsed.hostname) && proxyPort === selfPort) {
+    return null;
+  }
   const targetPort = Number(targetUrl.port) || (targetUrl.protocol === 'https:' ? 443 : 80);
   const handshakeTimeoutMs = 12000;
   try {
@@ -473,7 +479,10 @@ function createCloudCodeContextProxy(options = {}) {
     const targetPortNum = Number(parsed.port) || (isHttps ? 443 : 80);
     let tunneledSocket = null;
     try {
-      tunneledSocket = await openUpstreamProxySocket(parsed, options.proxyOptions || {});
+      tunneledSocket = await openUpstreamProxySocket(parsed, {
+        ...(options.proxyOptions || {}),
+        selfPort: server?.address?.()?.port || 0
+      });
     } catch (proxyErr) {
       const info = classifyCloudCodeUpstreamError(proxyErr);
       return { ok: false, errorCode: info.code, httpStatus: info.httpStatus, error: info.message };
@@ -590,7 +599,10 @@ function createCloudCodeContextProxy(options = {}) {
 
     let tunneledSocket = null;
     try {
-      tunneledSocket = await openUpstreamProxySocket(targetUrl, options.proxyOptions || {});
+      tunneledSocket = await openUpstreamProxySocket(targetUrl, {
+        ...(options.proxyOptions || {}),
+        selfPort: server?.address?.()?.port || 0
+      });
     } catch (proxyErr) {
       const info = classifyCloudCodeUpstreamError(proxyErr);
       lastError = info.message;
@@ -1127,6 +1139,7 @@ module.exports = {
   CHECKPOINTER_KEY,
   classifyCloudCodeUpstreamError,
   isValidUpstreamCloudCodeUrl,
+  openUpstreamProxySocket,
   normalizeContextOverrides,
   rewriteFetchAvailableModelsPayload,
   createCloudCodeContextProxy,

@@ -33275,6 +33275,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > :first-child:not([role="menuitem"]) { order: 0; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-default"] { order: 5; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-request_review"] { order: 10; }',
+      '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-auto"] { order: 15; }',
       `[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="${AG_AUTOGUARD_OPTION_TESTID}"] { order: 20; }`,
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-turbo"] { order: 30; }',
       '[data-testid="permissions-project-options"][data-ag-autoguard-ordered="1"] > [data-testid="permissions-preset-option-turbo"] > :nth-child(3) { visibility: visible; }',
@@ -33707,7 +33708,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const turboOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-turbo"]');
     const reviewOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-request_review"]');
-    const templateBtn = turboOpt || reviewOpt;
+    const defaultOpt = optionsBox.querySelector?.('[data-testid="permissions-preset-option-default"]');
+    const templateBtn = turboOpt || reviewOpt || defaultOpt || nativeAutoOpt;
 
     let customBtn = existingOpt;
     if (!customBtn) {

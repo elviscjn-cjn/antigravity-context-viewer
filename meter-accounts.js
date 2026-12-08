@@ -7164,6 +7164,17 @@ function createAccountsManager(options = {}) {
       saveStore(store);
       return { ok: true, action: 'blocked', state: st.state, reason: 'auto_quota_disabled' };
     }
+    if (
+      ctx.usingPersonalApiKey === true
+      || ctx.billingSource === 'personal_api_key'
+      || ctx.requestSource === 'personal_api_key'
+    ) {
+      st.state = 'blocked_personal_api_key';
+      st.blockedReason = 'personal_api_key_active';
+      debounceState.clear();
+      saveStore(store);
+      return { ok: true, action: 'blocked', state: st.state, reason: 'personal_api_key_active' };
+    }
     if (st.lastResult?.restartPending && Date.now() - st.lastResult.atMs < 120000) {
       return { ok: true, action: 'blocked', state: st.state, reason: 'client_restart_pending' };
     }

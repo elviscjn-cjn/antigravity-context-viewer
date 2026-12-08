@@ -215,31 +215,22 @@ try {
       .map(s => s.trim())
       .filter(Boolean)
       .filter(s => s.toLowerCase() !== '<-loopback>');
-    if (_cleanTokens.length > 0) {
-      const _seenTok = new Set(_cleanTokens.map(s => s.toLowerCase()));
-      for (const _mb of ['localhost', '127.0.0.1', '::1']) {
-        if (!_seenTok.has(_mb)) {
-          _cleanTokens.unshift(_mb);
-          _seenTok.add(_mb);
-        }
+    // 无论用户是否清空 bypassList，均强制放行本地回环，防止宿主系统代理或本地语言服务器/上下文代理误走代理
+    const _seenTok = new Set(_cleanTokens.map(s => s.toLowerCase()));
+    for (const _mb of ['localhost', '127.0.0.1', '::1']) {
+      if (!_seenTok.has(_mb)) {
+        _cleanTokens.unshift(_mb);
+        _seenTok.add(_mb);
       }
-      _noProxy = _cleanTokens.join(',');
-      // Chromium 的 proxy-bypass-list / proxyBypassRules 使用分号分隔，不能沿用 NO_PROXY 的逗号写法
-      _noProxyChromium = _cleanTokens.join(';');
-    } else {
-      _noProxy = '';
-      _noProxyChromium = '';
     }
+    _noProxy = _cleanTokens.join(',');
+    // Chromium 的 proxy-bypass-list / proxyBypassRules 使用分号分隔，不能沿用 NO_PROXY 的逗号写法
+    _noProxyChromium = _cleanTokens.join(';');
     for (const _k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
       process.env[_k] = _proxyUrl;
     }
-    if (_noProxy) {
-      process.env['NO_PROXY'] = _noProxy;
-      process.env['no_proxy'] = _noProxy;
-    } else {
-      delete process.env['NO_PROXY'];
-      delete process.env['no_proxy'];
-    }
+    process.env['NO_PROXY'] = _noProxy;
+    process.env['no_proxy'] = _noProxy;
     process.env['NODE_USE_ENV_PROXY'] = '1';
 
     if (_electron && _electron.app && _electron.app.commandLine) {

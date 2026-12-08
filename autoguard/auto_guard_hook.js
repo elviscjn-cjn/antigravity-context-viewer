@@ -350,11 +350,31 @@ function appendAuditEntrySafe(stateDir, entry) {
 }
 
 async function runCliHook() {
+  // 2.39.0 中工具调用前钩子如果失败退出，客户端会放行工具；
+  // 因此在护栏开启状态下，任何输入读取失败、JSON 损坏或内部异常都必须以退出码 0 主动返回 deny。
+  let cfg = null;
+  try {
+    cfg = loadEffectiveConfig();
+  } catch {
+    process.stdout.write(JSON.stringify({
+      decision: 'deny',
+      reason: '[Auto Guard Fail-Closed] 配置读取异常，已主动拒绝工具调用'
+    }));
+    return;
+  }
+
   let raw = '';
   try {
     raw = fs.readFileSync(0, 'utf8');
   } catch {
-    process.stdout.write(JSON.stringify({ decision: 'allow', reason: '' }));
+    if (!cfg.enabled) {
+      process.stdout.write(JSON.stringify({ decision: 'allow', reason: '' }));
+      return;
+    }
+    process.stdout.write(JSON.stringify({
+      decision: 'deny',
+      reason: '[Auto Guard Fail-Closed] 无法读取工具调用输入，已主动拒绝执行'
+    }));
     return;
   }
 
@@ -362,19 +382,36 @@ async function runCliHook() {
   try {
     if (raw && raw.trim()) input = JSON.parse(raw);
   } catch {
-    process.stdout.write(JSON.stringify({ decision: 'allow', reason: 'Auto Guard: invalid JSON input ignored' }));
+    if (!cfg.enabled) {
+      process.stdout.write(JSON.stringify({ decision: 'allow', reason: 'Auto Guard disabled' }));
+      return;
+    }
+    process.stdout.write(JSON.stringify({
+      decision: 'deny',
+      reason: '[Auto Guard Fail-Closed] 工具调用输入 JSON 无效，已主动拒绝执行'
+    }));
     return;
   }
 
-  const cfg = loadEffectiveConfig();
-  const res = evaluateToolCallPure(input, cfg);
-  if (cfg.enabled) {
-    appendAuditEntrySafe(cfg.stateDir, res);
+  try {
+    const res = evaluateToolCallPure(input, cfg);
+    if (cfg.enabled) {
+      appendAuditEntrySafe(cfg.stateDir, res);
+    }
+    process.stdout.write(JSON.stringify({
+      decision: res.decision,
+      reason: res.reason
+    }));
+  } catch {
+    if (!cfg.enabled) {
+      process.stdout.write(JSON.stringify({ decision: 'allow', reason: '' }));
+      return;
+    }
+    process.stdout.write(JSON.stringify({
+      decision: 'deny',
+      reason: '[Auto Guard Fail-Closed] 护栏求值异常，已主动拒绝工具调用'
+    }));
   }
-  process.stdout.write(JSON.stringify({
-    decision: res.decision,
-    reason: res.reason
-  }));
 }
 
 if (require.main === module) {
