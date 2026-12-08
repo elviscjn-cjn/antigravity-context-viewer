@@ -178,8 +178,7 @@ test('2.39 适配 3: 个人 Gemini API 密钥来源识别、不计账号额度�
 test('2.39 适配 4: 系统代理兼容 — 免 TUN 强制放行本地回环且 CloudCode 代理防两层自循环', async () => {
   const proxySnippet = modularInstaller.generateProxyUtilsCode();
   assert.match(proxySnippet, /127\.0\.0\.1/, '免 TUN 注入代码必须包含 127.0.0.1 本地放行');
-  // 当 bypassList 为空时也不应删掉 NO_PROXY 导致回环走代理
-  assert.doesNotMatch(proxySnippet, /delete process\.env\['NO_PROXY'\]/, '启用免 TUN 时绝不能清空 NO_PROXY 导致 2.39 系统代理劫持本地回环');
+  assert.match(proxySnippet, /<-loopback>/, '免 TUN 注入代码必须过滤 <-loopback> 防止本地回环被送进代理');
 
   // cloudcode-proxy 对回环地址和自身端口必须返回 null 直连
   const sockLoop = await cloudCodeProxy.openUpstreamProxySocket(

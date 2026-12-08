@@ -11346,8 +11346,11 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
         }
         if (!rec.tot || !rec.eventId) continue;
 
-        // 对话分支会在新 cascadeId 中复制分支前的历史步骤，按精确毫秒时间戳与模型/用量四元组去重，防止重复计入总量
-        const forkFp = (rec.created_at && rec.tot > 0)
+        // 对话分支会在新 cascadeId 中复制分支前的历史步骤：
+        // 带显式 responseId/callId 的记录由 seenEvents 按 eventId 精确去重（不同显式 ID 绝不误合并）；
+        // 缺失显式 ID（使用 step fallback）的记录按精确时间戳与模型/用量四元组跨会话去重
+        const hasExplicitCallId = Boolean(rec._hasExplicitId || rec.responseId);
+        const forkFp = (!hasExplicitCallId && rec.created_at && rec.tot > 0)
           ? `${job.source}|${rec.created_at}|${normalizeModelId(rec.model)}|${rec.inp}|${rec.outp}|${rec.cap}|${rec.thinking}`
           : null;
         const forkDup = forkFp ? seenForkFingerprints.get(forkFp) : null;

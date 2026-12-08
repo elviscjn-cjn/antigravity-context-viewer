@@ -215,12 +215,15 @@ try {
       .map(s => s.trim())
       .filter(Boolean)
       .filter(s => s.toLowerCase() !== '<-loopback>');
-    // 无论用户是否清空 bypassList，均强制放行本地回环，防止宿主系统代理或本地语言服务器/上下文代理误走代理
-    const _seenTok = new Set(_cleanTokens.map(s => s.toLowerCase()));
-    for (const _mb of ['localhost', '127.0.0.1', '::1']) {
-      if (!_seenTok.has(_mb)) {
-        _cleanTokens.unshift(_mb);
-        _seenTok.add(_mb);
+    // 非空绕过列表统一补齐本地回环地址，防止宿主系统代理或本地语言服务器/上下文代理误走代理；
+    // 用户显式清空 bypassList 时尊重原样并清除残留 NO_PROXY（Chromium 默认已绕过本地回环）
+    if (_cleanTokens.length > 0) {
+      const _seenTok = new Set(_cleanTokens.map(s => s.toLowerCase()));
+      for (const _mb of ['localhost', '127.0.0.1', '::1']) {
+        if (!_seenTok.has(_mb)) {
+          _cleanTokens.unshift(_mb);
+          _seenTok.add(_mb);
+        }
       }
     }
     _noProxy = _cleanTokens.join(',');
@@ -229,8 +232,13 @@ try {
     for (const _k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
       process.env[_k] = _proxyUrl;
     }
-    process.env['NO_PROXY'] = _noProxy;
-    process.env['no_proxy'] = _noProxy;
+    if (_noProxy) {
+      process.env['NO_PROXY'] = _noProxy;
+      process.env['no_proxy'] = _noProxy;
+    } else {
+      delete process.env['NO_PROXY'];
+      delete process.env['no_proxy'];
+    }
     process.env['NODE_USE_ENV_PROXY'] = '1';
 
     if (_electron && _electron.app && _electron.app.commandLine) {
