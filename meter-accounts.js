@@ -4548,16 +4548,20 @@ function createAccountsManager(options = {}) {
         }
       } catch { }
       try {
+        let child = null;
         if (process.platform === 'win32') {
-          spawn('cmd', ['/c', 'start', '', targetUrl], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+          child = spawn('cmd', ['/c', 'start', '', targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
+        } else if (process.platform === 'darwin') {
+          child = spawn('open', [targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
+        } else {
+          child = spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore', windowsHide: true });
+        }
+        if (child) {
+          child.on('error', () => {});
+          child.unref();
           return true;
         }
-        if (process.platform === 'darwin') {
-          spawn('open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
-          return true;
-        }
-        spawn('xdg-open', [targetUrl], { detached: true, stdio: 'ignore' }).unref();
-        return true;
+        return false;
       } catch {
         return false;
       }
@@ -6501,7 +6505,9 @@ function createAccountsManager(options = {}) {
                 const launcher = launcherCandidates.find(p => { try { return fs.existsSync(p); } catch { return false; } });
                 if (launcher) {
                   try {
-                    spawn('/bin/bash', ['-c', `sleep 5; exec '${launcher.replace(/'/g, `'\\''`)}' >/dev/null 2>&1`], { detached: true, stdio: 'ignore' }).unref();
+                    const relChild = spawn('/bin/bash', ['-c', `sleep 5; exec '${launcher.replace(/'/g, `'\\''`)}' >/dev/null 2>&1`], { detached: true, stdio: 'ignore' });
+                    relChild.on('error', () => {});
+                    relChild.unref();
                   } catch { clientRelaunchScheduled = false; }
                 }
                 if (!clientRelaunchScheduled) {
