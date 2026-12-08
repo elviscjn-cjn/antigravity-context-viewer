@@ -15907,6 +15907,7 @@ const LIVE_RUNTIME_FILES = [
   'restore.js',
   'native-plugin-installer.js',
   'launcher-config.js',
+  'launch-proxy-probe.js',
   'cloudcode-proxy.js',
   'live-host.js',
   'live-i18n.js',

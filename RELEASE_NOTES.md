@@ -11,20 +11,34 @@
 - **旧版自动更新兼容包** `antigravity-context-viewer_1.0.15_native-plugin.zip`. 供 v1.0.13 及留在 `context-meter` 文件夹的插件版应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
 - **标准版** `antigravity-context-viewer_1.0.15_<os>_<arch>.zip`. 保持原有安装与使用方式，适合继续沿用旧版工作流的用户.
 
-### 问题修复与体验改进
+### 新功能与体验改进
 
+- **会话详情侧栏（#220）**. 接管会话标题栏右上角 `⋮` 按钮以在右侧停靠会话详情，可查看环境、上下文分类占用、调整自动压缩阈值、查看输出文件与只读 MCP 连接器名称，并支持与原生插件面板并排及拖拽调宽. 保留原生 `⋮` 菜单的鼠标、键盘与 `Shift`/`Alt` 直达入口，侧栏异常或关闭插件后自动恢复原生菜单；扩展插件列表改为用户点击后再读取，避免自动闪现菜单或抢走焦点；窗口隐藏或抽屉关闭时自动停止刷新，分屏时独立绑定各自会话，全部文案支持 20 种语言.
+- **项目内记忆（#222）**. 为本地项目提供默认关闭、按需开启的 Markdown 记忆管理，按日期分组查看、编辑和删除笔记，暂停后 Agent 不再读取规则但保留历史笔记、重开后恢复. 严格限定只读写当前项目的 `.agents/project-memory/` 与 `.agents/rules/agy-project-memory.md`，拒绝覆盖用户自写同名规则，外部修改冲突时提示不覆盖，切换项目自动关闭旧弹窗且不修改旧项目. 界面明确提示笔记位于项目文件夹内可能随 Git 提交，请勿保存密码或密钥，且不会自动修改 `.gitignore`. 插件版仅支持本地项目文件夹记忆，标准版额外支持无项目（No Project）记忆且等待上限收紧至 300ms、关闭时完全直通.
 - **侧栏会话右键菜单模式切换与插件版适配（#227）**. 会话设置页新增增强模式、兼容模式与原始模式三种侧栏右键菜单选项，默认保持增强模式不变. 原生插件版（免改盘模式）自动检测主进程钩子能力，在不支持兼容模式时停用该选项并说明原因，防止误选无效. 同时补齐多条侧栏右键菜单中文译文并明确「分支会话」表述，避免与 Git 分支混淆.
-- **免 TUN 代理校验、协议纠正与一键恢复直连（#225）**. 自动规范化缺少 `//` 或省略协议头的代理地址（默认 `http://`），启用前探测本地端口与协议，支持检测带用户名和密码的 SOCKS5 代理及 HTTP 407 认证失败单独提示，并在地址带用户名或密码时明确提示桌面主窗口不支持带认证信息的代理地址（界面请求不会走该代理，建议使用免密码本地端口）；区分端口/协议错误与上游较慢或 502（后者允许启用并提示），并统一脱敏防止日志与报错输出密码；误用 `https://` 连 HTTP 代理端口时拒绝启用并建议改用 `http://`. 设置页新增「关闭代理并恢复直连」按钮，命令行支持免改盘运行 `node cli.js proxy:disable`，开关或修改代理时保持各启动入口原有调试端口状态、不改动未修改过的入口，修复 Windows 登录启动项还原时丢失原始参数的问题，并按稳定状态码以 20 种语言显示全部代理提示.
-- **Windows 设置页子进程无窗化与查询短缓存**. 为全部后台用途子进程补齐 `windowsHide: true`（保持用户主动打开的终端可见），切换设置子页时按当前子页按需刷新并加入短时缓存与去重，消除 Windows 上切页闪黑窗的现象.
-- **Swarm 子 Agent 输入框 Auto 菜单主题跟随**. 修复浅色主题下插件挂载的备用 Auto 菜单出现深色背景叠加深色文字的问题，实时跟随宿主明暗主题保持高对比度.
-- **模型列表「未标明模型」本地化与说明（#228）**. 个人主页模型表、缓存概览、热力图详情与 CLI 监控全部改用 20 种语言翻译后的「未标明模型」替代原始内部键 `__unattributed__`，并补充简短说明指出该项仅表示本地记录缺少模型字段.
-- **缺少浏览器启动程序时的异步错误保护（#226）**. 为 CLI 界面与账号模块通过系统启动器打开外部链接的 `spawn` 调用补齐异步 `error` 事件监听，避免系统缺少 `xdg-open` 等命令时进程崩溃.
-- **macOS 免改盘体验优化（#230）**. Node 探测调整为优先复用当前运行中的独立 Node（排除 Electron；位于 Homebrew Cellar 版本目录时优先改用同前缀指向自身的稳定入口如 `/opt/homebrew/bin/node`、`/usr/local/bin/node` 或 `opt/node@22/bin/node`，避免升级清理后失效），其次遍历 `PATH`，最后回退固定路径，且逐一校验可执行与版本不低于 `22.4`. 重新生成 macOS 启动器 `.app` 前仅清理插件自建的旧入口文件再签名，保留用户文件. `autostart:enable` 开放 `--no-launch`、`--relaunch`、`--chinese` 与可选 `--keep-alive`，已启用简体中文时自动附带 `--chinese`，并在文档中补充单原版 Dock 图标用法.
+
+### 问题修复
+
+- **免 TUN 代理启动前检测、自动回退直连与校验增强（#225）**.
+  - **启动前检测与自动回退**. 覆盖 Windows 快捷方式、登录启动项、独立免 TUN 启动器、插件内重启按钮、macOS、Linux 与标准版主进程：每次启动客户端前复用健康检测校验已保存的代理（端口未通时短暂重试最多 5 秒，正常时几乎无额外延迟）. 地址无效、端口连不上、协议握手失败（如 `https://` 填到普通 HTTP 端口）或需要认证时，仅本次启动跳过插件代理以保证能正常启动与登录，不修改用户保存的代理设置，代理恢复后下次启动自动重新使用；代理本身正常仅上游较慢或返回 502 时继续使用代理. 注意：依赖代理保护网络隐私的用户需知晓，代理不可用时该次启动会不经过插件设置的代理. 进入客户端后会在主界面、网络与代理页及仅侧栏模式显示一次脱敏状态提示（不含用户名与密码）. 更新到 v1.0.15 时会自动将旧版启动脚本刷新为新版，无需重新保存代理.
+  - **保存前校验与直连恢复**. 自动规范化缺少 `//` 或省略协议头的代理地址（默认 `http://`），启用前探测本地端口与协议，支持带用户名和密码的 SOCKS5 代理检测及 HTTP 407 单独提示，并在含认证信息时明确提示桌面主窗口不支持带密码代理（界面请求不会走该代理，建议使用免密码本地端口）；误用 `https://` 连 HTTP 端口时拒绝启用并建议改用 `http://`. 设置页新增「关闭代理并恢复直连」按钮，命令行支持 `node cli.js proxy:disable`，切换模式后再改/关代理严格保留各启动入口原有调试端口状态，全部提示支持 20 种语言.
+- **原生插件版 macOS/跨平台 3 项修复（#231）**.
+  - 重启客户端前清理 `ELECTRON_RUN_AS_NODE` 等 Node 子进程变量，macOS 与 Linux 按精确可执行路径定位目标进程并排除自身，避免误伤当前脚本或其他安装位置导致重启失效.
+  - 侧栏隐藏状态的提示条与 Toast 强制折叠不占高度，消除空白横条.
+  - 上下文上限代理启用前先严格校验证书并探测上游连通性（不关闭 TLS 证书校验），运行期模型列表持续失败时自动恢复原上游地址并停用代理，在侧栏与设置页以 20 种语言显示脱敏失败原因.
+- **输入预测与下一句预测按当前会话隔离（留言板 #161）**. 将输入框上下文采集、缓存与后端查询严格绑定到当前聚焦输入框所属会话与项目（含分屏与子代理面板），禁止回退读取整页 DOM，切换会话后丢弃过期预测，修复不同项目间预测串会话问题.
+- **模型用量直接列出未映射原始模型编号（#228）**. 本地记录带有 `MODEL_PLACEHOLDER_*` 等未映射原始编号的用量按编号单独列出（如「未知模型 (MODEL_PLACEHOLDER_M999)」），图例、图表、提示框、分组与个人主页模型表全部一致；真正无编号记录与对账差额仍归入「未标明模型」，总用量与每日用量保持不变. 旧汇总中已丢失编号的历史记录无法补回，且本地仅反映记录到的编号、不能证明服务端实际调用模型.
+- **Windows 设置页子进程无窗化与查询短缓存**. 为全部后台子进程补齐 `windowsHide: true`（保持用户主动打开的终端可见），切换设置子页按需刷新并短时缓存，消除 Windows 切页闪黑窗现象.
+- **Swarm 子 Agent 输入框 Auto 菜单主题跟随**. 修复浅色主题下备用 Auto 菜单出现深底深字的问题，实时跟随宿主明暗主题保持清晰对比度.
+- **缺少浏览器启动程序时的异步错误保护（#226）**. 为 CLI 界面与账号模块打开外部链接的 `spawn` 调用补齐异步 `error` 事件监听，避免缺少 `xdg-open` 等命令时崩溃.
+- **macOS 免改盘体验优化（#230）**. 优化独立 Node 探测（排除 Electron，Homebrew Cellar 优先回退同前缀稳定软链并校验版本不低于 `22.4`），重建 `.app` 启动器前仅清理插件旧入口再签名，`autostart:enable` 支持 `--no-launch`、`--relaunch`、`--chinese` 与 `--keep-alive`，并补充单 Dock 图标用法.
 
 ### 致谢
 
-- 感谢 Ofri Peretz 提交 #226 贡献.
-- 感谢 张旻昊（@keaihh0325）提交 #227 贡献.
+- 感谢 Ofri Peretz（@ofri-peretz）提交 #226.
+- 感谢 张旻昊（@keaihh0325）提交 #227.
+- 感谢 @NUTTCHGROUP 提交 #220 与 #222.
+- 感谢 @over-star（#225）、@jackgojo931-cyber（#228、#229）、@xinluoxueyuan（#230）、@Blackwatch927（#231）、@Jask0b 与 @mandyssanctuary-cloud（留言板 #161）的详细反馈与排查.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -38,20 +52,34 @@
 - **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.15_native-plugin.zip`. Used for in-app auto-updates from v1.0.13 and plugins remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
 - **Standard Edition** `antigravity-context-viewer_1.0.15_<os>_<arch>.zip`. Preserves the existing installation flow and behavior for users who prefer the classic setup.
 
-### Fixes & Improvements
+### New Features & Improvements
 
-- **Sidebar conversation context menu modes & native plugin adaptation (#227)**. Added Enhanced, Compatible, and Native sidebar context menu mode options in Conversation settings while keeping Enhanced as the default. Native plugin mode detects main-process hook availability, disables Compatible mode with a clear reason when unsupported, and falls back safely. Also added missing sidebar menu translations and clarified Chinese Fork labels to avoid confusion with Git branches.
-- **TUN-free proxy normalization, pre-enable verification, and direct recovery (#225)**. Normalized proxy URLs missing `//` or a scheme (defaulting to `http://`), probed port and protocol before enabling with connectivity checks for authenticated SOCKS5 proxies and dedicated HTTP 407 auth messages, and warned when credentials are present that the desktop window does not support authenticated proxy URLs (UI requests bypass it; use an unauthenticated local proxy port instead). Distinguished port/protocol failures from slow or 502 upstreams (allowing enablement with a notice), redacted proxy credentials from errors/logs/responses, and rejected `https://` on plain HTTP ports while suggesting `http://`. Added a one-click Disable Proxy & Restore Direct button in Settings and zero-patch `node cli.js proxy:disable` recovery that preserves each launch entry's existing debug flag, leaves untouched entries unmodified, restores original Windows Run login arguments, and localizes all proxy messages across 20 languages via stable status codes.
-- **Hidden Windows background subprocesses & short settings query cache**. Added `windowsHide: true` across background subprocess calls while keeping intentional user terminals visible, scoped settings page refreshes to the active subpage with short-lived caching and deduplication to eliminate console flashes on Windows.
-- **Swarm sub-agent fallback Auto menu theme sync**. Fixed the plugin fallback Auto composer menu showing dark background with dark text in light theme by syncing active light/dark theme styling in real time.
-- **Localized unattributed model display & note (#228)**. Replaced raw `__unattributed__` keys with localized labels across all 20 languages in the profile model table, cache overview, heatmap details, and CLI monitor, with a short note clarifying that it only means local records lack a model field.
-- **Async spawn error handling when browser launchers are missing (#226)**. Attached async `error` listeners to external URL `spawn` calls in the CLI UI and account modules so missing launchers such as `xdg-open` no longer crash the process.
-- **macOS zero-patch improvements (#230)**. Updated Node discovery to prefer the active standalone Node runtime (excluding Electron, resolving Homebrew Cellar paths to a verified same-prefix stable symlink such as `/opt/homebrew/bin/node`, `/usr/local/bin/node`, or `opt/node@22/bin/node` so upgrades do not break autostart), then `PATH`, then fixed paths, verifying each candidate executes and meets `>= 22.4`. Cleaned only plugin-created stale launcher entries before ad-hoc signing without touching user files. Extended `autostart:enable` with `--no-launch`, `--relaunch`, `--chinese`, and optional `--keep-alive`, automatically passing `--chinese` when Simplified Chinese is enabled, and documented the single Dock icon workflow.
+- **Conversation Details Sidebar (#220)**. Docks conversation details beside native plugin panes from the titlebar `⋮` trigger, displaying environment, categorized context usage, auto-compaction threshold control, outputs, and read-only MCP connector names with drag resizing. Preserves native `⋮` menu access via mouse, keyboard, and `Shift`/`Alt` bypass, falls back to the native menu on error or disable, loads conversation plugins on explicit click to avoid menu flashes or focus theft, pauses refresh when hidden, scopes split panes independently, and localizes all copy across 20 languages.
+- **Project Memory (#222)**. Adds opt-in, default-off dated Markdown memory management for local projects with view, edit, delete, pause, and resume support. Strictly scopes file access to `.agents/project-memory/` and `.agents/rules/agy-project-memory.md` within the active local project, refuses to overwrite user-authored rule files or externally modified notes, closes stale dialogs immediately on project switch, warns that notes inside `.agents/` may be committed to Git (never store secrets; `.gitignore` is never modified automatically), and localizes all UI and dates across 20 languages. Plugin edition supports local project folders only; Standard edition also supports No Project memory with synchronous bypass when off and a 300ms timeout cap when enabled.
+- **Sidebar conversation context menu modes & native plugin adaptation (#227)**. Added Enhanced, Compatible, and Native sidebar context menu mode options in Conversation settings while keeping Enhanced as the default. Native plugin mode detects main-process hook availability, disables Compatible mode with a clear reason when unsupported, and falls back safely. Also added missing sidebar menu translations and clarified Chinese Fork labels.
+
+### Fixes
+
+- **Pre-launch proxy probe, direct fallback, and validation hardening (#225)**.
+  - **Pre-launch check and fallback**. Across Windows shortcuts, Run login entries, standalone No-TUN launchers, in-plugin relaunch, macOS, Linux, and the Standard edition main process, the saved proxy is verified before launching Antigravity (brief retries up to 5s on closed ports; near-zero overhead when healthy). If the URL is invalid, port is unreachable, handshake fails (such as `https://` on a plain HTTP port), or authentication fails, the plugin proxy is skipped for that launch only so the client can still start and sign in without modifying saved settings (healthy proxies with slow or 502 upstreams continue to be used). Privacy note: if you rely on the plugin proxy for network privacy, note that an unavailable proxy causes that launch to bypass the plugin proxy. A redacted status notice (without credentials) appears once in the main window, on the Network & Proxy page, and in sidebar-only mode. Updating to v1.0.15 automatically upgrades older launcher scripts without re-saving proxy settings.
+  - **Save-time validation and direct recovery**. Normalized proxy URLs missing `//` or scheme, probed ports/protocols before enabling with authenticated SOCKS5 and HTTP 407 checks, warned when credentials are present that the desktop window bypasses authenticated proxy URLs, added one-click Disable Proxy & Restore Direct and `node cli.js proxy:disable`, preserved existing debug port flags across mode switches and proxy changes, and localized all proxy messages across 20 languages.
+- **Native plugin macOS & cross-platform fixes (#231)**.
+  - Stripped Node child-only env vars (`ELECTRON_RUN_AS_NODE`, etc.) before relaunch and matched target processes strictly by exact executable path while excluding the launcher shell itself.
+  - Collapsed hidden sidecar banners and toasts cleanly so no blank bar remains.
+  - Added strict TLS pre-enable upstream probe and runtime automatic fallback/restore for the CloudCode context-limit proxy when model list requests fail, surfacing redacted failure reasons across 20 languages in both sidecar and settings.
+- **Session-scoped typing & next-prompt prediction (Discussion #161)**. Strictly scoped composer turn extraction, caches, and backend lookups to the active composer's session and project (including split panes and sub-agent dialogs), preventing cross-project prediction leakage.
+- **Individual raw model IDs in usage breakdown (#228)**. Unmapped raw IDs such as `MODEL_PLACEHOLDER_*` are now listed individually (e.g. `Unknown model (MODEL_PLACEHOLDER_M999)`) consistently across charts, legends, tooltips, groupings, and profile tables while keeping totals identical; records truly missing an ID and reconciliation deltas remain under Unattributed. Historical summaries that already lost raw IDs cannot be reconstructed, and displayed IDs only reflect locally recorded values rather than proving server-side routing.
+- **Hidden Windows background subprocesses & short settings query cache**. Added `windowsHide: true` to background subprocesses while keeping user-launched terminals visible and cached per-tab settings queries to eliminate console flashes.
+- **Swarm sub-agent fallback Auto menu theme sync**. Fixed light-theme contrast on the fallback Auto composer menu.
+- **Async spawn error handling when browser launchers are missing (#226)**. Added async `error` listeners to external URL `spawn` calls in CLI UI and accounts modules.
+- **macOS zero-patch improvements (#230)**. Preferred active standalone Node (`>= 22.4`) with stable Homebrew symlink resolution, cleaned only plugin-created launcher entries before signing, extended `autostart:enable` flags, and documented single Dock icon usage.
 
 ### Credits
 
-- Thanks to Ofri Peretz for contributing #226.
+- Thanks to Ofri Peretz (@ofri-peretz) for contributing #226.
 - Thanks to 张旻昊 (@keaihh0325) for contributing #227.
+- Thanks to @NUTTCHGROUP for contributing #220 and #222.
+- Thanks to @over-star (#225), @jackgojo931-cyber (#228, #229), @xinluoxueyuan (#230), @Blackwatch927 (#231), @Jask0b, and @mandyssanctuary-cloud (Discussion #161) for detailed reports and diagnostics.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
