@@ -13,10 +13,12 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const https = require('https');
+const tls = require('tls');
+const net = require('net');
 const crypto = require('crypto');
 const { getStateDir, isIsolatedTestPath } = require('./asar-engine');
 const { safeWriteJsonSync } = require('./meter-storage');
-const { parseAndValidateProxyUrl } = require('./meter-proxy');
+const { parseAndValidateProxyUrl, isLoopbackHost } = require('./meter-proxy');
 
 const SCHEMA_VERSION = '0.8.8';
 const FALLBACK_PROJECT_VERSION = '0.9.0';
@@ -532,12 +534,88 @@ function testSocks5Proxy(host, port, targetHost = null, targetPort = 80, timeout
  * 3. internetReachable: 实际外网/Google 连通
  * 4. modelCallVerified: 实际模型交互通过 (需真实模型会话，此项由真实请求证明)
  */
-async function testProxyHealth(proxyUrlStr) {
+function probeHttpLikeProxyPort(host, port, options = {}) {
+  const useTls = options.useTls === true;
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : 2500;
+  const authHeader = options.authHeader || null;
+  if (!useTls) {
+    return new Promise(resolve => {
+      let done = false;
+      const finish = (ok, err = null) => { if (!done) { done = true; resolve({ ok, error: err }); } };
+      const headers = authHeader ? { 'Proxy-Authorization': authHeader } : undefined;
+      const req = http.request({
+        host,
+        port,
+        method: 'CONNECT',
+        path: 'www.google.com:443',
+        timeout: timeoutMs,
+        headers
+      });
+      req.on('connect', (_res, socket) => {
+        try { socket?.destroy(); } catch { }
+        req.destroy();
+        finish(true);
+      });
+      req.on('response', (res) => {
+        res.resume();
+        req.destroy();
+        finish(res.statusCode >= 200 && res.statusCode < 500, res.statusCode >= 500 ? `HTTP ${res.statusCode}` : null);
+      });
+      req.on('error', (err) => { req.destroy(); finish(false, err?.message || 'connect_error'); });
+      req.on('timeout', () => { req.destroy(); finish(false, 'timeout'); });
+      req.end();
+    });
+  }
+  return new Promise(resolve => {
+    let done = false;
+    let buf = '';
+    const finish = (ok, err = null) => {
+      if (done) return;
+      done = true;
+      try { sock.destroy(); } catch { }
+      resolve({ ok, error: err });
+    };
+    const tlsOpts = {
+      host,
+      port,
+      rejectUnauthorized: false,
+      timeout: timeoutMs
+    };
+    if (!net.isIP(host)) tlsOpts.servername = host;
+    const sock = tls.connect(tlsOpts, () => {
+      const authLine = authHeader ? `Proxy-Authorization: ${authHeader}\r\n` : '';
+      sock.write(`CONNECT www.google.com:443 HTTP/1.1\r\nHost: www.google.com:443\r\n${authLine}\r\n`);
+    });
+    sock.setTimeout(timeoutMs);
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      const headEnd = buf.indexOf('\r\n');
+      if (headEnd !== -1) {
+        const statusLine = buf.slice(0, headEnd);
+        const m = statusLine.match(/^HTTP\/\d\.\d\s+(\d{3})/i);
+        if (m) {
+          const code = Number(m[1]);
+          finish(code >= 200 && code < 500, code >= 500 ? `HTTP ${code}` : null);
+        } else {
+          finish(false, 'invalid_http_response');
+        }
+      }
+    });
+    sock.on('timeout', () => finish(false, 'tls_timeout'));
+    sock.on('error', (err) => finish(false, err?.message || 'tls_handshake_failed'));
+    sock.on('close', () => finish(false, 'tls_eof'));
+  });
+}
+
+async function testProxyHealth(proxyUrlStr, options = {}) {
   const report = {
     configValid: false,
     proxyReachable: false,
     internetReachable: false,
     modelCallVerified: false,
+    normalizedProxyUrl: null,
+    protocolMismatch: null,
+    suggestedProxyUrl: null,
     error: null,
     testedAt: new Date().toISOString()
   };
@@ -548,56 +626,66 @@ async function testProxyHealth(proxyUrlStr) {
     return report;
   }
   report.configValid = true;
+  report.normalizedProxyUrl = parsedCheck.value;
   const u = new URL(parsedCheck.value);
   const isSocks = parsedCheck.isSocks;
+  const isHttpsProxy = u.protocol === 'https:';
   const port = parsedCheck.port;
+  const probeTimeout = Number.isFinite(options?.timeout) && options.timeout > 0 ? options.timeout : 2500;
+  const authHeader = parsedCheck.username
+    ? `Basic ${Buffer.from(`${decodeURIComponent(parsedCheck.username)}:${decodeURIComponent(parsedCheck.password || '')}`).toString('base64')}`
+    : null;
 
-  // 阶段 2: 本地代理端口可达性检测
+  // 阶段 2: 本地代理端口可达性检测（区分 HTTP / HTTPS TLS / SOCKS5）
   try {
     let reachable = false;
+    let probeErr = null;
     if (isSocks) {
-      const sRes = await testSocks5Proxy(u.hostname, port, null, 80, 2500);
+      const sRes = await testSocks5Proxy(u.hostname, port, null, 80, probeTimeout);
       reachable = sRes.ok;
+      probeErr = sRes.error || null;
     } else {
-      reachable = await new Promise(resolve => {
-        let done = false;
-        const finish = (v) => { if (!done) { done = true; resolve(v); } };
-        const req = http.request({
-          host: u.hostname,
-          port: port,
-          method: 'CONNECT',
-          path: 'www.google.com:443',
-          timeout: 2500
-        });
-        req.on('connect', (_res, socket) => {
-          try { socket?.destroy(); } catch { }
-          req.destroy();
-          finish(true);
-        });
-        req.on('response', (res) => {
-          res.resume();
-          req.destroy();
-          finish(res.statusCode >= 200 && res.statusCode < 500);
-        });
-        req.on('error', () => { req.destroy(); finish(false); });
-        req.on('timeout', () => { req.destroy(); finish(false); });
-        req.end();
+      const pRes = await probeHttpLikeProxyPort(u.hostname, port, {
+        useTls: isHttpsProxy,
+        timeoutMs: probeTimeout,
+        authHeader
       });
+      reachable = pRes.ok;
+      probeErr = pRes.error || null;
     }
 
     report.proxyReachable = reachable;
     if (!reachable) {
+      if (isHttpsProxy && isLoopbackHost(u.hostname)) {
+        const httpFallbackRes = await probeHttpLikeProxyPort(u.hostname, port, {
+          useTls: false,
+          timeoutMs: Math.min(probeTimeout, 1800),
+          authHeader
+        });
+        if (httpFallbackRes.ok) {
+          const suggestedUrl = parsedCheck.value.replace(/^https:\/\//i, 'http://');
+          report.protocolMismatch = 'https_to_http';
+          report.suggestedProxyUrl = suggestedUrl;
+          report.error = `本机代理端口 (${u.hostname}:${port}) 使用了 https:// 但 TLS 握手失败，而 http:// 可以连通，建议改为 ${suggestedUrl}`;
+          return report;
+        }
+      }
       const { detectSystemProxy } = require('./meter-proxy');
       const sysProxy = detectSystemProxy();
       report.detectedSystemProxy = sysProxy.detected ? sysProxy.proxyUrl : null;
       const hint = (sysProxy.detected && sysProxy.proxyUrl && sysProxy.proxyUrl !== parsedCheck.value)
         ? `（检测到当前系统代理为 ${sysProxy.proxyUrl}，请核对端口是否一致）`
         : '';
-      report.error = `本地代理端口 (${u.hostname}:${port}) 无法连接，请确认代理软件已启动且端口填写正确${hint}`;
+      const errDetail = probeErr && isHttpsProxy ? `（${probeErr}）` : '';
+      report.error = `本地代理端口 (${u.hostname}:${port}) 无法连接${errDetail}，请确认代理软件已启动且协议与端口填写正确${hint}`;
       return report;
     }
   } catch (e) {
     report.error = `本地代理端口检测异常: ${e.message}`;
+    return report;
+  }
+
+  if (options?.connectOnly === true) {
     return report;
   }
 
@@ -607,6 +695,29 @@ async function testProxyHealth(proxyUrlStr) {
     if (isSocks) {
       const netRes = await testSocks5Proxy(u.hostname, port, 'www.google.com', 80, 3500);
       internetOk = netRes.ok;
+    } else if (isHttpsProxy) {
+      internetOk = await new Promise(resolve => {
+        let done = false;
+        const finish = (v) => { if (!done) { done = true; resolve(v); } };
+        const req = https.request({
+          host: u.hostname,
+          port,
+          method: 'GET',
+          path: 'http://www.google.com/generate_204',
+          timeout: 3500,
+          rejectUnauthorized: false,
+          headers: {
+            Host: 'www.google.com',
+            ...(authHeader ? { 'Proxy-Authorization': authHeader } : {})
+          }
+        }, res => {
+          res.resume();
+          finish(res.statusCode >= 200 && res.statusCode < 400);
+        });
+        req.on('error', () => finish(false));
+        req.on('timeout', () => { req.destroy(); finish(false); });
+        req.end();
+      });
     } else {
       internetOk = await new Promise(resolve => {
         let done = false;
@@ -617,7 +728,10 @@ async function testProxyHealth(proxyUrlStr) {
           method: 'GET',
           path: 'http://www.google.com/generate_204',
           timeout: 3500,
-          headers: { Host: 'www.google.com' }
+          headers: {
+            Host: 'www.google.com',
+            ...(authHeader ? { 'Proxy-Authorization': authHeader } : {})
+          }
         }, res => {
           res.resume();
           finish(res.statusCode >= 200 && res.statusCode < 400);

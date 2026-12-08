@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "リクエストがタイムアウトしました",
   "diag.restartForAttachments": "添付ファイルスキャンを有効にするには Antigravity を完全に再起動してください",
   "diag.scanInvalidResult": "スキャンから有効な結果が返されませんでした",
-  "models.poolDefaultTitle": "モデルクォータプール"
+  "models.poolDefaultTitle": "モデルクォータプール",
+  "ns.proxyResetDirect.title": "プロキシを無効にして直接接続に戻す",
+  "ns.proxyResetDirect.desc": "No-TUN プロキシを無効にし、プラグインが書き込んだ起動引数と環境変数のみを削除します（独自のプロキシ設定は保持）",
+  "ns.proxyResetDirect.btn": "プロキシを無効にして直接接続に戻す"
 }

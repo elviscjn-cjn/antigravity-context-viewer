@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Time-out van verzoek",
   "diag.restartForAttachments": "Herstart Antigravity volledig om het scannen van bijlagen in te schakelen",
   "diag.scanInvalidResult": "Scan leverde geen geldig resultaat op",
-  "models.poolDefaultTitle": "Modelquotumpool"
+  "models.poolDefaultTitle": "Modelquotumpool",
+  "ns.proxyResetDirect.title": "Proxy uitschakelen en directe verbinding herstellen",
+  "ns.proxyResetDirect.desc": "Schakelt de No-TUN-proxy uit en verwijdert alleen de door de plug-in geschreven startparameters en omgevingsvariabelen",
+  "ns.proxyResetDirect.btn": "Proxy uitschakelen en directe verbinding herstellen"
 }

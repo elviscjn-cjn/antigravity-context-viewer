@@ -35552,7 +35552,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       if (!res || !res.ok) {
         const errPayload = res;
-        const errText = resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
+        let errText = resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
+        if (errPayload?.suggestedProxyUrl && !String(errText).includes(errPayload.suggestedProxyUrl)) {
+          errText = `${errText} (${errPayload.suggestedProxyUrl})`;
+        }
         lastProxyActionFeedback = { ok: false, text: errText };
         showEnhanceResultBox(false, () => errText);
         showNativeSettingsToast(errText);
@@ -35565,13 +35568,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         let okText = '';
         if (enableTarget) {
           const msgKey = needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive';
-          okText = res.message && /监听|No-TUN|完全退出|系统代理/.test(String(res.message))
+          okText = res.message && /监听|No-TUN|完全退出|系统代理|连接测试通过/.test(String(res.message))
             ? translateBackendText(res.message)
             : t(msgKey, { url: appliedUrl });
           showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         } else {
           const msgKey = needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved';
-          okText = t(msgKey);
+          okText = res.message ? translateBackendText(res.message) : t(msgKey);
           showEnhanceResultBox(true, () => okText, { needsHostRestart: needRestart });
         }
         lastProxyActionFeedback = { ok: true, text: okText };
@@ -41877,9 +41880,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
         const proxyInputElVal = inputProxyUrl ? String(inputProxyUrl.value ?? '') : '';
         const strictUpd = recomputeStrictUpdateState();
-        const proxyDescLive = proxyTestResult && lastProxyTestState
-          ? (lastProxyTestState.pending ? t('settings.proxy.testingDetail') : (lastProxyTestState.res?.ok ? t('settings.proxy.resReachable') : (lastProxyTestState.res?.error || lastProxyTestState.thrownErr || (proxyStatusDesc?.textContent || ''))))
-          : (lastProxyActionFeedback?.text || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc'));
+        const proxyTestReport = lastProxyTestState?.res?.data || lastProxyTestState?.res || null;
+        const proxyTestText = lastProxyTestState
+          ? (lastProxyTestState.pending
+            ? t('settings.proxy.testingDetail')
+            : (proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable
+              ? (proxyTestReport.internetReachable ? t('settings.proxy.resReachable') : (proxyTestReport.error || t('settings.proxy.resReachable')))
+              : (proxyTestReport?.error || lastProxyTestState.res?.error || lastProxyTestState.thrownErr || '')))
+          : '';
+        const proxyDescLive = proxyTestText || lastProxyActionFeedback?.text || proxyStatusDesc?.textContent || t('ns.proxyEnabled.desc');
+        const proxyFeedbackText = lastProxyActionFeedback?.text || proxyTestText || '';
+        const proxyFeedbackTone = lastProxyActionFeedback
+          ? (lastProxyActionFeedback.ok ? 'ok' : 'danger')
+          : (lastProxyTestState
+            ? (lastProxyTestState.pending
+              ? 'info'
+              : (proxyTestReport && proxyTestReport.configValid && proxyTestReport.proxyReachable ? 'ok' : 'danger'))
+            : '');
 
         return {
           settings: {
@@ -42082,6 +42099,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             })(),
             proxyBadgeClass: 'is-warn',
             proxyDescText: proxyDescLive,
+            proxyFeedbackText,
+            proxyFeedbackTone,
             version: formatDisplayVersion(METER_RENDERER_VERSION),
             checkingUpdate: strictUpd.stage === 'checking' || strictUpd.stage === 'downloading',
             hostGuardDynamicBadgeText: (() => {
@@ -42820,19 +42839,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           })();
         } else if (actionName === 'testProxy') {
           const urlVal = payload?.proxyUrl ?? inputProxyUrl?.value ?? '';
+          lastProxyActionFeedback = null;
           lastProxyTestState = { pending: true };
           syncHostSettingsUi();
           void invokeTestProxyApi(String(urlVal).trim()).then((res) => {
             lastProxyTestState = { pending: false, res };
-            showNativeSettingsToast(res?.ok ? t('settings.proxy.resReachable') : (res?.error || t('settings.proxy.testFail', { err: '' })));
+            const report = res?.data || res || {};
+            const ok = Boolean(report.configValid && report.proxyReachable);
+            const msg = ok
+              ? (report.internetReachable ? t('settings.proxy.resReachable') : (report.error || t('settings.proxy.resReachable')))
+              : (report.error || res?.error || t('settings.proxy.testFail', { err: '' }));
+            lastProxyActionFeedback = { ok, text: msg };
+            showNativeSettingsToast(msg);
+            syncHostSettingsUi();
           }).catch((e) => {
-            lastProxyTestState = { pending: false, thrownErr: e?.message || String(e || '') };
+            const errMsg = e?.message || String(e || '');
+            lastProxyTestState = { pending: false, thrownErr: errMsg };
+            lastProxyActionFeedback = { ok: false, text: errMsg };
+            showNativeSettingsToast(errMsg);
             syncHostSettingsUi();
           });
         } else if (actionName === 'applyProxy') {
           const urlVal = String(payload?.proxyUrl ?? inputProxyUrl?.value ?? '').trim();
           if (inputProxyUrl && urlVal) inputProxyUrl.value = urlVal;
           void applyProxyModuleUpdate(true, urlVal ? { proxyUrl: urlVal } : null).then(() => syncHostSettingsUi());
+        } else if (actionName === 'disableProxyDirect') {
+          void applyProxyModuleUpdate(false).then(() => syncHostSettingsUi());
         } else if (actionName === 'copyDiag') {
           const strict = recomputeStrictUpdateState();
           const diagPayload = JSON.stringify({

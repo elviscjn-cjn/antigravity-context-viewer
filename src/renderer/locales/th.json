@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "หมดเวลาคำขอ",
   "diag.restartForAttachments": "รีสตาร์ต Antigravity ใหม่ทั้งหมดเพื่อเปิดใช้การสแกนไฟล์แนบ",
   "diag.scanInvalidResult": "การสแกนไม่ส่งคืนผลลัพธ์ที่ถูกต้อง",
-  "models.poolDefaultTitle": "พูลโควตาโมเดล"
+  "models.poolDefaultTitle": "พูลโควตาโมเดล",
+  "ns.proxyResetDirect.title": "ปิดพร็อกซีและคืนค่าการเชื่อมต่อโดยตรง",
+  "ns.proxyResetDirect.desc": "ปิดพร็อกซี No-TUN และล้างอาร์กิวเมนต์การเปิดและตัวแปรสภาพแวดล้อมที่ปลั๊กอินเขียนไว้ โดยไม่ลบพร็อกซีของคุณเอง",
+  "ns.proxyResetDirect.btn": "ปิดพร็อกซีและคืนค่าการเชื่อมต่อโดยตรง"
 }

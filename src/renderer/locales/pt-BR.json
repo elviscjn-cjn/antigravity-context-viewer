@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Tempo limite esgotado",
   "diag.restartForAttachments": "Reinicie completamente o Antigravity para ativar a verificação de anexos",
   "diag.scanInvalidResult": "A verificação não retornou um resultado válido",
-  "models.poolDefaultTitle": "Pool de cota de modelos"
+  "models.poolDefaultTitle": "Pool de cota de modelos",
+  "ns.proxyResetDirect.title": "Desativar proxy e restaurar conexão direta",
+  "ns.proxyResetDirect.desc": "Desativa o proxy No-TUN e remove apenas os argumentos de inicialização e variáveis de ambiente gravados pelo plugin",
+  "ns.proxyResetDirect.btn": "Desativar proxy e restaurar conexão direta"
 }

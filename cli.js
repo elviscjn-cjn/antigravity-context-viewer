@@ -4808,29 +4808,61 @@ async function main() {
       console.log(`客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
     }
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
-    const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules } = require('./modules-config');
+    const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
     const cfg = loadModulesConfig();
     const enable = cmd === 'proxy:enable';
     const proxyUrlFlagIdx = args.indexOf('--proxy-url');
     const rawFlagUrl = proxyUrlFlagIdx >= 0 ? String(args[proxyUrlFlagIdx + 1] || '').trim() : '';
     let resolvedProxyUrl = null;
-    if (enable && rawFlagUrl) {
+    if (enable) {
       const { parseAndValidateProxyUrl } = require('./meter-proxy');
-      const check = parseAndValidateProxyUrl(rawFlagUrl);
+      const targetRaw = rawFlagUrl || cfg.modules.proxy.proxyUrl || '';
+      const check = parseAndValidateProxyUrl(targetRaw);
       if (!check.ok) {
         throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
       }
       resolvedProxyUrl = check.value;
+      const probe = await testProxyHealth(resolvedProxyUrl, { timeout: 3000, connectOnly: true });
+      if (!probe.configValid || !probe.proxyReachable) {
+        const hint = probe.suggestedProxyUrl ? `（建议改为 ${probe.suggestedProxyUrl}）` : '';
+        throw new Error(`${probe.error || `代理地址 (${resolvedProxyUrl}) 连接失败`}${hint}；未启用代理，原设置保持不变`);
+      }
       cfg.modules.proxy.proxyUrl = resolvedProxyUrl;
+      cfg.modules.proxy.enabled = true;
+      cfg.modules.proxy.lastUpdated = new Date().toISOString();
+      saveModulesConfig(cfg);
+      const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+      const launcherRes = configureDesktopLaunchEntries({ cdpEnabled: true, proxySpec });
+      const diskState = inspectDiskModules(customPath || null);
+      if (diskState.proxyReady) {
+        await install({
+          path: customPath,
+          modules: { proxy: { enabled: true, proxyUrl: resolvedProxyUrl } }
+        });
+      }
+      console.log(`免 TUN 代理已开启 (${resolvedProxyUrl})，重启 Antigravity 后生效。`);
+      if (launcherRes?.updated?.length) {
+        console.log(`   - 已同步启动入口: ${launcherRes.updated.join(', ')}`);
+      }
+    } else {
+      cfg.modules.proxy.enabled = false;
+      cfg.modules.proxy.lastUpdated = new Date().toISOString();
+      saveModulesConfig(cfg);
+      stripManagedProxyEnv(process.env, { inPlace: true });
+      const launcherRes = configureDesktopLaunchEntries({
+        cdpEnabled: true,
+        proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+      });
+      console.log('已关闭免 TUN 代理并清除插件写入的启动参数与环境变量（保留你自己的代理设置）。');
+      if (launcherRes?.updated?.length) {
+        console.log(`   - 已还原启动入口: ${launcherRes.updated.join(', ')}`);
+      }
+      if (launcherRes?.ok === false && launcherRes.error) {
+        console.log(`   - 注意：部分启动入口未能自动还原 (${launcherRes.error})`);
+      }
+      console.log('   - 请完全退出 Antigravity（含托盘图标）后重新打开，即可恢复直连登录。');
     }
-    cfg.modules.proxy.enabled = enable;
-    cfg.modules.proxy.lastUpdated = new Date().toISOString();
-    saveModulesConfig(cfg);
-    await install({
-      path: customPath,
-      modules: { proxy: { enabled: enable, ...(resolvedProxyUrl ? { proxyUrl: resolvedProxyUrl } : {}) } }
-    });
-    console.log(`免 TUN 网络直连模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
   } else if (cmd === 'proxy:set') {
     const rawUrl = args[1] && !args[1].startsWith('-') ? args[1] : args[2];
     if (!rawUrl) throw new Error('请提供有效的代理地址，例如: node cli.js proxy:set http://127.0.0.1:7890');
@@ -4840,13 +4872,26 @@ async function main() {
       throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
     }
     const newUrl = check.value;
-    const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules } = require('./modules-config');
+    const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
     const cfg = loadModulesConfig();
+    if (cfg.modules.proxy.enabled) {
+      const probe = await testProxyHealth(newUrl, { timeout: 3000, connectOnly: true });
+      if (!probe.configValid || !probe.proxyReachable) {
+        const hint = probe.suggestedProxyUrl ? `（建议改为 ${probe.suggestedProxyUrl}）` : '';
+        throw new Error(`${probe.error || `代理地址 (${newUrl}) 连接失败`}${hint}；未修改已启用的代理设置`);
+      }
+    }
     cfg.modules.proxy.proxyUrl = newUrl;
     cfg.modules.proxy.lastUpdated = new Date().toISOString();
     saveModulesConfig(cfg);
     if (cfg.modules.proxy.enabled) {
-      await install({ path: customPath, modules: { proxy: { proxyUrl: newUrl } } });
+      const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+      configureDesktopLaunchEntries({ cdpEnabled: true, proxySpec });
+      const diskState = inspectDiskModules(customPath || null);
+      if (diskState.proxyReady) {
+        await install({ path: customPath, modules: { proxy: { proxyUrl: newUrl } } });
+      }
     }
     console.log(`代理地址已更新为: ${newUrl}`);
   } else if (cmd === 'proxy:test') {
@@ -4855,10 +4900,14 @@ async function main() {
     const urlToTest = args[1] && !args[1].startsWith('-') ? args[1] : cfg.modules.proxy.proxyUrl;
     console.log(`正在分层检测代理地址连通性: ${urlToTest}...`);
     const r = await testProxyHealth(urlToTest);
+    if (r.normalizedProxyUrl && r.normalizedProxyUrl !== urlToTest) {
+      console.log(`  - 规范化地址: ${r.normalizedProxyUrl}`);
+    }
     console.log(`  - 1. 配置格式验证: ${r.configValid ? '合法' : '错误'}`);
     console.log(`  - 2. 本地代理端口: ${r.proxyReachable ? '可连接' : '无法连接'}`);
     console.log(`  - 3. 实际网络连通: ${r.internetReachable ? '可访问公网' : '无法访问公网 (可能节点无境外连接)'}`);
     console.log(`  - 4. 真实模型请求: 待通过真实在线会话验证 (分层标定)`);
+    if (r.suggestedProxyUrl) console.log(`  建议修改为: ${r.suggestedProxyUrl}`);
     if (r.error) console.log(`  原因说明: ${r.error}`);
   } else if (cmd === 'proxy:launch' || cmd === 'proxy:launcher') {
     const {

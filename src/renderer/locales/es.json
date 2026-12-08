@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Tiempo de espera agotado",
   "diag.restartForAttachments": "Reinicia completamente Antigravity para habilitar el análisis de adjuntos",
   "diag.scanInvalidResult": "El análisis no devolvió ningún resultado válido",
-  "models.poolDefaultTitle": "Fondo de cuota de modelos"
+  "models.poolDefaultTitle": "Fondo de cuota de modelos",
+  "ns.proxyResetDirect.title": "Desactivar proxy y restaurar conexión directa",
+  "ns.proxyResetDirect.desc": "Desactiva el proxy No-TUN y limpia los argumentos de inicio y variables de entorno escritos por el complemento sin borrar tu propio proxy",
+  "ns.proxyResetDirect.btn": "Desactivar proxy y restaurar conexión directa"
 }

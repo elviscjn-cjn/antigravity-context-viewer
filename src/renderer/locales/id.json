@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Waktu permintaan habis",
   "diag.restartForAttachments": "Mulai ulang penuh Antigravity untuk mengaktifkan pemindaian lampiran",
   "diag.scanInvalidResult": "Pemindaian tidak mengembalikan hasil yang valid",
-  "models.poolDefaultTitle": "Kumpulan kuota model"
+  "models.poolDefaultTitle": "Kumpulan kuota model",
+  "ns.proxyResetDirect.title": "Nonaktifkan proxy dan pulihkan koneksi langsung",
+  "ns.proxyResetDirect.desc": "Mematikan proxy No-TUN dan menghapus argumen peluncuran serta variabel lingkungan yang ditulis plugin tanpa menghapus proxy milik Anda",
+  "ns.proxyResetDirect.btn": "Nonaktifkan proxy dan pulihkan koneksi langsung"
 }

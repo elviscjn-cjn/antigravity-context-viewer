@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "انتهت مهلة الطلب",
   "diag.restartForAttachments": "أعد تشغيل Antigravity بالكامل لتفعيل فحص المرفقات",
   "diag.scanInvalidResult": "لم يُرجع الفحص نتيجة صالحة",
-  "models.poolDefaultTitle": "مجمع حصص النماذج"
+  "models.poolDefaultTitle": "مجمع حصص النماذج",
+  "ns.proxyResetDirect.title": "تعطيل الوكيل واستعادة الاتصال المباشر",
+  "ns.proxyResetDirect.desc": "يعطّل وكيل No-TUN ويزيل وسائط التشغيل ومتغيرات البيئة التي كتبها الملحق دون حذف إعدادات الوكيل الخاصة بك",
+  "ns.proxyResetDirect.btn": "تعطيل الوكيل واستعادة الاتصال المباشر"
 }

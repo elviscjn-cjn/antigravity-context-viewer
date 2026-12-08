@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Richiesta scaduta",
   "diag.restartForAttachments": "Riavvia completamente Antigravity per abilitare la scansione degli allegati",
   "diag.scanInvalidResult": "La scansione non ha restituito alcun risultato valido",
-  "models.poolDefaultTitle": "Pool di quote modelli"
+  "models.poolDefaultTitle": "Pool di quote modelli",
+  "ns.proxyResetDirect.title": "Disattiva proxy e ripristina connessione diretta",
+  "ns.proxyResetDirect.desc": "Disattiva il proxy No-TUN e rimuove i parametri di avvio e le variabili d’ambiente scritti dal plugin senza eliminare il tuo proxy",
+  "ns.proxyResetDirect.btn": "Disattiva proxy e ripristina connessione diretta"
 }

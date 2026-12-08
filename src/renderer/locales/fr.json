@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Délai d'attente dépassé",
   "diag.restartForAttachments": "Redémarrez complètement Antigravity pour activer l'analyse des pièces jointes",
   "diag.scanInvalidResult": "L'analyse n'a renvoyé aucun résultat valide",
-  "models.poolDefaultTitle": "Pool de quotas des modèles"
+  "models.poolDefaultTitle": "Pool de quotas des modèles",
+  "ns.proxyResetDirect.title": "Désactiver le proxy et rétablir la connexion directe",
+  "ns.proxyResetDirect.desc": "Désactive le proxy No-TUN et supprime uniquement les arguments de lancement et variables d’environnement ajoutés par le module",
+  "ns.proxyResetDirect.btn": "Désactiver le proxy et rétablir la connexion directe"
 }

@@ -246,39 +246,52 @@ function resolveEffectiveProxyForRequest(options = {}) {
 
 /**
  * 校验并标准化代理 URL（面板 IPC、CLI、更新器与健康检查统一复用）
- * 支持省略端口时按协议使用默认端口：http(80)、https(443)、socks5/socks5h(1080)
+ * 支持自动补齐缺少 // 的已知协议（如 https:127.0.0.1:4781）与无协议 host:port（默认 http://），
+ * 以及省略端口时按协议使用默认端口：http(80)、https(443)、socks5/socks5h(1080)
  */
 function parseAndValidateProxyUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
     return { ok: false, error: '代理地址不能为空（示例：http://127.0.0.1:7897）' };
   }
   const trimmed = normalizeProxyUrl(rawUrl);
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed)) {
+    return { ok: false, error: '代理地址格式错误，请使用 http://127.0.0.1:7897 或 127.0.0.1:7897 格式' };
+  }
   try {
     const u = new URL(trimmed);
     const validProto = ['http:', 'https:', 'socks5:', 'socks5h:'].includes(u.protocol);
     if (!validProto || !u.hostname) {
       return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与主机名' };
     }
+    if ((u.pathname && u.pathname !== '/') || u.search || u.hash) {
+      return { ok: false, error: '代理地址格式错误，请仅填写协议、主机与端口' };
+    }
     const afterProto = trimmed.slice(u.protocol.length + 2);
     const authority = afterProto.split(/[/?#]/)[0];
     const hostPort = authority.includes('@') ? authority.split('@').pop() : authority;
     const colonIdx = hostPort.startsWith('[') ? hostPort.indexOf(']:') : hostPort.lastIndexOf(':');
     let portNum;
+    let hasExplicitPort = false;
     if (colonIdx !== -1) {
       const explicitPort = hostPort.startsWith('[') ? hostPort.slice(colonIdx + 2) : hostPort.slice(colonIdx + 1);
       if (!/^\d+$/.test(explicitPort)) {
         return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
       }
       portNum = Number(explicitPort);
+      hasExplicitPort = true;
     } else {
       portNum = u.protocol === 'https:' ? 443 : (u.protocol.startsWith('socks') ? 1080 : 80);
     }
     if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
       return { ok: false, error: '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)' };
     }
+    const authPart = u.username
+      ? `${u.username}${u.password ? `:${u.password}` : ''}@`
+      : '';
+    const canonicalValue = `${u.protocol}//${authPart}${u.hostname}${hasExplicitPort ? `:${portNum}` : ''}`;
     return {
       ok: true,
-      value: trimmed,
+      value: canonicalValue,
       protocol: u.protocol,
       hostname: u.hostname,
       port: portNum,
@@ -395,11 +408,25 @@ function getProxyCandidatePaths(customPath = null, options = {}) {
 }
 
 /**
- * 规范化代理 URL（去除空白与无意义的根路径斜杠，避免 Go/Chromium 解析偏差）
+ * 规范化代理 URL（补齐缺少 // 的已知协议、无协议 host:port 默认补 http://，并去除无意义尾斜杠）
  */
 function normalizeProxyUrl(rawUrl) {
-  const s = String(rawUrl || '').trim();
+  let s = String(rawUrl || '').trim();
   if (!s) return '';
+  const knownProtoMatch = s.match(/^(https?|socks5h?):\/*([^\s/].*)$/i);
+  if (knownProtoMatch) {
+    s = `${knownProtoMatch[1].toLowerCase()}://${knownProtoMatch[2]}`;
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(s)) {
+    const noProtoHostPort = /^(?:[^@\s/:]+(?::[^@\s/]*)?@)?(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):(\d+)\/?$/;
+    if (noProtoHostPort.test(s)) {
+      const atIdx = s.lastIndexOf('@');
+      const hp = atIdx >= 0 ? s.slice(atIdx + 1) : s;
+      const hostPart = hp.startsWith('[') ? hp.slice(0, hp.indexOf(']') + 1) : hp.slice(0, hp.lastIndexOf(':'));
+      if (hostPart.toLowerCase() === 'localhost' || hostPart.startsWith('[') || hostPart.includes('.')) {
+        s = `http://${s}`;
+      }
+    }
+  }
   return s.replace(/^([a-zA-Z0-9+.-]+:\/\/[^/?#]+)\/+$/, '$1');
 }
 

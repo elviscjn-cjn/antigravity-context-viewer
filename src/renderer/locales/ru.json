@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Время ожидания запроса истекло",
   "diag.restartForAttachments": "Полностью перезапустите Antigravity, чтобы включить сканирование вложений",
   "diag.scanInvalidResult": "Сканирование не вернуло корректного результата",
-  "models.poolDefaultTitle": "Пул квот моделей"
+  "models.poolDefaultTitle": "Пул квот моделей",
+  "ns.proxyResetDirect.title": "Отключить прокси и восстановить прямое подключение",
+  "ns.proxyResetDirect.desc": "Отключает No-TUN прокси и удаляет только параметры запуска и переменные окружения, записанные плагином",
+  "ns.proxyResetDirect.btn": "Отключить прокси и восстановить прямое подключение"
 }

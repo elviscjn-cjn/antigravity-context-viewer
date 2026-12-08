@@ -743,9 +743,22 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       resolveBootChineseSnapshot(extraOpts?.asarPath);
       const prevChineseEnabled = Boolean(cfg.modules.chinese?.enabled);
       const prevChineseLang = cfg.modules.chinese?.language || (prevChineseEnabled ? 'zh-CN' : 'en');
-      if (moduleName === 'proxy' && extraOpts) {
-        if (extraOpts.proxyUrl !== undefined) {
-          const check = validateProxyUrlInput(extraOpts.proxyUrl);
+      let validatedProxyUrl = null;
+      if (moduleName === 'proxy') {
+        if (targetEnable) {
+          const candidateUrl = extraOpts?.proxyUrl !== undefined ? extraOpts.proxyUrl : cfg.modules.proxy.proxyUrl;
+          if (!candidateUrl || !String(candidateUrl).trim()) {
+            return {
+              ok: false,
+              status: 'invalid_config',
+              data: cfg,
+              disk,
+              runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+              error: '开启免 TUN 前请填写有效的本地代理地址',
+              restartRequired: false
+            };
+          }
+          const check = validateProxyUrlInput(candidateUrl);
           if (!check.ok) {
             return {
               ok: false,
@@ -757,19 +770,36 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
               restartRequired: false
             };
           }
-          cfg.modules.proxy.proxyUrl = check.value;
-        } else if (targetEnable && !cfg.modules.proxy.proxyUrl) {
-          return {
-            ok: false,
-            status: 'invalid_config',
-            data: cfg,
-            disk,
-            runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
-            error: '开启免 TUN 前请填写有效的本地代理地址',
-            restartRequired: false
-          };
+          validatedProxyUrl = check.value;
+          const probeFn = typeof extraOpts?._testProxyHealth === 'function'
+            ? extraOpts._testProxyHealth
+            : require('./modules-config').testProxyHealth;
+          let probe = null;
+          try {
+            probe = await probeFn(validatedProxyUrl, { timeout: 3000, connectOnly: true });
+          } catch (probeErr) {
+            probe = { configValid: true, proxyReachable: false, error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
+          }
+          if (!probe || !probe.configValid || !probe.proxyReachable) {
+            return {
+              ok: false,
+              status: 'proxy_unreachable',
+              data: cfg,
+              disk,
+              runtime: buildRuntimeModulesMeta(cfg, extraOpts?.asarPath),
+              error: probe?.error || `代理地址 (${validatedProxyUrl}) 连接失败，已保留原设置`,
+              suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+              protocolMismatch: probe?.protocolMismatch || null,
+              probe,
+              restartRequired: false
+            };
+          }
+          cfg.modules.proxy.proxyUrl = validatedProxyUrl;
+        } else if (extraOpts?.proxyUrl !== undefined && String(extraOpts.proxyUrl).trim()) {
+          const check = validateProxyUrlInput(extraOpts.proxyUrl);
+          if (check.ok) cfg.modules.proxy.proxyUrl = check.value;
         }
-        if (typeof extraOpts.bypassList === 'string') {
+        if (typeof extraOpts?.bypassList === 'string') {
           cfg.modules.proxy.bypassList = extraOpts.bypassList.trim();
         }
         cfg.modules.proxy.lastUpdated = new Date().toISOString();
@@ -790,6 +820,17 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
       }
 
       saveModulesConfig(cfg);
+      if (moduleName === 'proxy' && !targetEnable) {
+        try {
+          const { stripManagedProxyEnv, configureDesktopLaunchEntries } = require('./launcher-config');
+          const bootManaged = Boolean(globalThis.__AG_PROXY_BOOT_INFO__?.active);
+          stripManagedProxyEnv(process.env, { inPlace: true, forceManaged: bootManaged });
+          configureDesktopLaunchEntries({
+            cdpEnabled: true,
+            proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+          });
+        } catch { }
+      }
       if (moduleName === 'chinese' && extraOpts?.brandTitle !== undefined) {
         try {
           const utils = require('./utils');
@@ -813,32 +854,21 @@ async function handleToggleModule(event, moduleName, enable, extraOpts = {}) {
         ? Boolean(runtime.proxyNeedsRestart)
         : (brandOnlyUpdate ? false : Boolean(runtime.chineseNeedsRestart));
       const isEnabledNow = cfg.modules[moduleName].enabled;
-      let proxyReachabilityHint = '';
-      if (moduleName === 'proxy' && isEnabledNow && !process.env.NODE_TEST_CONTEXT && process.env.AG_METER_TEST_MODE !== '1') {
-        try {
-          const { testProxyHealth } = require('./modules-config');
-          const probe = await Promise.race([
-            testProxyHealth(cfg.modules.proxy.proxyUrl),
-            new Promise((resolve) => setTimeout(() => resolve(null), 2200))
-          ]);
-          if (probe && probe.configValid && !probe.proxyReachable) {
-            proxyReachabilityHint = probe.detectedSystemProxy && probe.detectedSystemProxy !== cfg.modules.proxy.proxyUrl
-              ? `；注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听，但检测到系统代理 ${probe.detectedSystemProxy}，关闭 TUN 前请核对端口`
-              : `；注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听，关闭 TUN 前请确认代理软件本地端口已开启`;
-          }
-        } catch { }
-      }
       const msg = brandOnlyUpdate
         ? '已保存并热同步品牌标题设置'
         : (!restartRequired
-          ? `已同步回当前运行状态，无需重启${proxyReachabilityHint}`
+          ? (moduleName === 'proxy' && !isEnabledNow
+            ? '已关闭免 TUN 代理并清除插件写入的启动参数与环境变量，已恢复直连'
+            : '已同步回当前运行状态，无需重启')
           : (isEnabledNow
             ? (moduleName === 'proxy'
-              ? `已更新并保存免 TUN 代理设置，请完全退出（含托盘图标）后重新打开客户端生效${proxyReachabilityHint}`
+              ? '代理连接测试通过并已保存，请完全退出（含托盘图标）后重新打开客户端生效'
               : '已更新并保存设置，重启客户端后生效')
             : (moduleName === 'chinese' && cfg.modules.chinese.brandTitle !== 'english')
               ? '已保存品牌标题设置，重启客户端后生效'
-              : '已关闭配置，重启客户端后生效'));
+              : (moduleName === 'proxy'
+                ? '已关闭代理并清除插件写入的启动参数与环境变量，重启客户端后恢复直连'
+                : '已关闭配置，重启客户端后生效')));
       return {
         ok: true,
         status: 'config_toggled',

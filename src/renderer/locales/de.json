@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Zeitüberschreitung der Anfrage",
   "diag.restartForAttachments": "Antigravity vollständig neu starten, um den Anhang-Scan zu aktivieren",
   "diag.scanInvalidResult": "Scan lieferte kein gültiges Ergebnis",
-  "models.poolDefaultTitle": "Modell-Kontingentpool"
+  "models.poolDefaultTitle": "Modell-Kontingentpool",
+  "ns.proxyResetDirect.title": "Proxy deaktivieren und Direktverbindung wiederherstellen",
+  "ns.proxyResetDirect.desc": "Schaltet den No-TUN-Proxy aus und entfernt nur die vom Plugin gesetzten Startparameter und Umgebungsvariablen",
+  "ns.proxyResetDirect.btn": "Proxy deaktivieren und Direktverbindung wiederherstellen"
 }

@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Upłynął limit czasu żądania",
   "diag.restartForAttachments": "Uruchom ponownie Antigravity w całości, aby włączyć skanowanie załączników",
   "diag.scanInvalidResult": "Skanowanie nie zwróciło prawidłowego wyniku",
-  "models.poolDefaultTitle": "Pula limitów modeli"
+  "models.poolDefaultTitle": "Pula limitów modeli",
+  "ns.proxyResetDirect.title": "Wyłącz proxy i przywróć połączenie bezpośrednie",
+  "ns.proxyResetDirect.desc": "Wyłącza proxy No-TUN oraz usuwa wyłącznie parametry uruchamiania i zmienne środowiskowe zapisane przez wtyczkę",
+  "ns.proxyResetDirect.btn": "Wyłącz proxy i przywróć połączenie bezpośrednie"
 }

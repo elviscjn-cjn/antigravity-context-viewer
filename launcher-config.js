@@ -36,6 +36,35 @@ const LINUX_DESKTOP_RECORDS_NAME = 'linux-desktop-records.json';
 const MAC_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Viewer).app';
 const MAC_LEGACY_NATIVE_LAUNCHER_NAME = 'Antigravity (Context Meter).app';
 const MAC_NATIVE_BUNDLE_ID = 'com.antigravity.context-meter.native-launcher';
+const MANAGED_PROXY_ENV_KEYS = [
+  'HTTP_PROXY', 'http_proxy',
+  'HTTPS_PROXY', 'https_proxy',
+  'ALL_PROXY', 'all_proxy',
+  'NO_PROXY', 'no_proxy',
+  'NODE_USE_ENV_PROXY',
+  'AG_METER_NO_TUN_LAUNCH'
+];
+
+/**
+ * 仅清理带有插件启动标记 (AG_METER_NO_TUN_LAUNCH=1) 的代理环境变量，保留用户自行设置的代理。
+ */
+function stripManagedProxyEnv(envObj = {}, options = {}) {
+  if (!envObj || typeof envObj !== 'object') return { env: {}, cleared: false, clearedKeys: [] };
+  const env = options.inPlace === true ? envObj : { ...envObj };
+  const hasManagedMarker = String(env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1' || options.forceManaged === true;
+  if (!hasManagedMarker) {
+    return { env, cleared: false, clearedKeys: [] };
+  }
+  const managedLower = new Set(MANAGED_PROXY_ENV_KEYS.map(k => k.toLowerCase()));
+  const clearedKeys = [];
+  for (const key of Object.keys(env)) {
+    if (managedLower.has(key.toLowerCase())) {
+      delete env[key];
+      clearedKeys.push(key);
+    }
+  }
+  return { env, cleared: clearedKeys.length > 0, clearedKeys };
+}
 
 function isTestSafetyBlocked(options = {}) {
   const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
@@ -149,11 +178,15 @@ function buildDesktopLaunchArgs({ cdpEnabled = true, proxySpec = null, extraArgs
 }
 
 /**
- * 构造合并了免 TUN 代理环境变量的启动环境对象
+ * 构造合并了免 TUN 代理环境变量的启动环境对象；关闭代理时仅清除插件写入的代理变量，保留用户自定义代理。
  */
 function buildDesktopLaunchEnv(baseEnv = process.env, proxySpec = null) {
   const env = { ...(baseEnv || {}) };
   if (proxySpec && proxySpec.enabled && proxySpec.proxyUrl) {
+    const managedLower = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']);
+    for (const key of Object.keys(env)) {
+      if (managedLower.has(key.toLowerCase())) delete env[key];
+    }
     for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
       env[k] = proxySpec.proxyUrl;
     }
@@ -163,8 +196,9 @@ function buildDesktopLaunchEnv(baseEnv = process.env, proxySpec = null) {
     }
     env.NODE_USE_ENV_PROXY = '1';
     env.AG_METER_NO_TUN_LAUNCH = '1';
+    return env;
   }
-  return env;
+  return stripManagedProxyEnv(env).env;
 }
 
 /**
@@ -352,6 +386,9 @@ function ensureWindowsProxyLauncherFiles(options = {}) {
     "  if (cfg.chromiumBypass && !combinedBase.some(a => /^--proxy-bypass-list=/i.test(a))) {",
     "    args.push('--proxy-bypass-list=' + cfg.chromiumBypass);",
     '  }',
+    "} else if (env.AG_METER_NO_TUN_LAUNCH === '1') {",
+    "  const managed = new Set(['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'node_use_env_proxy', 'ag_meter_no_tun_launch']);",
+    '  for (const k of Object.keys(env)) { if (managed.has(k.toLowerCase())) delete env[k]; }',
     '}',
     'args.push(...passArgs);',
     'const child = spawn(targetExe, args, { detached: true, stdio: "ignore", env, windowsHide: false, cwd: (rec && rec.workingDirectory) || undefined });',
@@ -450,10 +487,10 @@ function patchLinuxDesktopEntry(content, { cdpEnabled = true, proxySpec = null, 
     }
 
     let cleaned = cmd;
-    if (cleaned.includes(LINUX_PROXY_WRAPPER_NAME)) {
+    const wasWrapped = cleaned.includes(LINUX_PROXY_WRAPPER_NAME);
+    if (wasWrapped) {
       cleaned = String(originalExec || fallbackExec || '/usr/bin/antigravity %U').trim();
     }
-    cleaned = stripManagedProxyArgs(cleaned);
     const patched = ensureDebugFlagInArgs(cleaned, { enabled: cdpEnabled });
     const nextLine = `${prefix}${patched.args}`;
     if (nextLine !== line) changed = true;
@@ -533,6 +570,10 @@ function installNativeMacLauncherApp(options = {}) {
     }
     envExports.push('export NODE_USE_ENV_PROXY=1');
     envExports.push('export AG_METER_NO_TUN_LAUNCH=1');
+  } else {
+    envExports.push('if [ "$AG_METER_NO_TUN_LAUNCH" = "1" ]; then');
+    envExports.push(`  unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}`);
+    envExports.push('fi');
   }
   const scriptContent = [
     '#!/bin/sh',
@@ -866,8 +907,8 @@ if (Test-Path $runKey) {
         $restoredVal = [string]$records[$runRecKey].origValue
         $records.Remove($runRecKey) | Out-Null
         $recordsDirty = $true
-      } elseif ($fallbackExe) {
-        $restoredVal = "\`"$fallbackExe\`""
+      } elseif ($targetExeFallback) {
+        $restoredVal = "\`"$targetExeFallback\`""
       }
       if ($restoredVal) {
         $parsedRestored = Parse-RunCommand $restoredVal
@@ -964,6 +1005,19 @@ function configureDesktopLaunchEntries(options = {}) {
       });
       vbsPath = files.vbsPath;
       recordsPath = files.recordsPath;
+    } else {
+      const existingLaunchCfgPath = path.join(stateDir, 'launchers', 'launch-config.json');
+      if (fs.existsSync(existingLaunchCfgPath)) {
+        try {
+          ensureWindowsProxyLauncherFiles({
+            ...options,
+            stateDir,
+            execPath,
+            cdpEnabled,
+            proxySpec: { enabled: false, proxyUrl: '', chromiumBypass: '', envNoProxy: '' }
+          });
+        } catch { }
+      }
     }
 
     const psScript = buildWindowsShortcutPatchPsScript();
@@ -1209,6 +1263,7 @@ function relaunchDesktopHost(options = {}) {
     const jobJsonPath = path.join(launcherDir, 'relaunch-job.json');
     const jobPsPath = path.join(launcherDir, 'relaunch-worker.ps1');
     const proxyEnvMap = {};
+    const unsetEnvKeys = [];
     if (proxySpec.enabled && proxySpec.proxyUrl) {
       for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
         proxyEnvMap[k] = proxySpec.proxyUrl;
@@ -1219,12 +1274,15 @@ function relaunchDesktopHost(options = {}) {
       }
       proxyEnvMap.NODE_USE_ENV_PROXY = '1';
       proxyEnvMap.AG_METER_NO_TUN_LAUNCH = '1';
+    } else if (String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1') {
+      unsetEnvKeys.push(...MANAGED_PROXY_ENV_KEYS);
     }
     fs.writeFileSync(jobJsonPath, JSON.stringify({
       execPath,
       portFile,
       args: launchArgs,
       env: proxyEnvMap,
+      unsetEnv: unsetEnvKeys,
       createdAt: Date.now()
     }, null, 2), 'utf8');
 
@@ -1258,6 +1316,12 @@ function relaunchDesktopHost(options = {}) {
       `    if ($s -match '[\\s"]') { $escaped += ('"' + $s.Replace('"', '\\"') + '"') } else { $escaped += $s }`,
       '  }',
       '  $psi.Arguments = ($escaped -join " ")',
+      '}',
+      'if ($job.unsetEnv) {',
+      '  foreach ($uName in $job.unsetEnv) {',
+      '    $uStr = [string]$uName',
+      '    if ($uStr -and $psi.EnvironmentVariables.ContainsKey($uStr)) { [void]$psi.EnvironmentVariables.Remove($uStr) }',
+      '  }',
       '}',
       'if ($job.env) {',
       '  foreach ($prop in $job.env.PSObject.Properties) {',
@@ -1319,7 +1383,9 @@ function relaunchDesktopHost(options = {}) {
           'export NODE_USE_ENV_PROXY=1',
           'export AG_METER_NO_TUN_LAUNCH=1'
         ].filter(Boolean).join('; ') + '; '
-      : '';
+      : (String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1'
+        ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}; `
+        : '');
     // macOS 直启 Contents/MacOS/Antigravity，保留免 TUN 代理环境变量与 CDP 启动参数（不走 open -a）
     const directBin = execPath.endsWith('.app')
       ? path.join(execPath, 'Contents', 'MacOS', 'Antigravity')
@@ -1339,12 +1405,15 @@ function relaunchDesktopHost(options = {}) {
   // Linux: 按目标可执行路径发 SIGTERM 并轮询确认进程退出后再拉起
   const shQuote = (s) => `'${String(s || '').replace(/'/g, `'\\''`)}'`;
   const argsStr = launchArgs.map(shQuote).join(' ');
+  const linuxUnset = (!proxySpec.enabled && String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1')
+    ? `unset ${MANAGED_PROXY_ENV_KEYS.join(' ')}; `
+    : '';
   const cmd = [
     'sleep 0.5',
     `pkill -TERM -f ${shQuote(execPath)} >/dev/null 2>&1 || pkill -TERM -x antigravity >/dev/null 2>&1 || true`,
     `for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pgrep -f ${shQuote(execPath)} >/dev/null 2>&1 || break; sleep 0.4; done`,
     `rm -f ${shQuote(portFile)}`,
-    `nohup ${shQuote(execPath)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
+    `${linuxUnset}nohup ${shQuote(execPath)}${argsStr ? ` ${argsStr}` : ''} >/dev/null 2>&1 </dev/null &`
   ].join('; ');
   const child = spawnFn('/bin/sh', ['-c', cmd], { detached: true, stdio: 'ignore', env: launchEnv });
   if (child && typeof child.unref === 'function') child.unref();
@@ -1389,6 +1458,8 @@ module.exports = {
   resolveEffectiveProxyLaunchSpec,
   ensureDebugFlagInArgs,
   stripManagedProxyArgs,
+  stripManagedProxyEnv,
+  MANAGED_PROXY_ENV_KEYS,
   buildDesktopLaunchArgs,
   buildDesktopLaunchEnv,
   resolveDesktopExecutable,

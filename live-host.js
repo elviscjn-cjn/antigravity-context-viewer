@@ -1135,6 +1135,7 @@ function createLiveRequestHandler({
   onSetNativeMountMode = null,
   onConfigureLauncher = null,
   onRelaunchHost = null,
+  _testProxyHealth = null,
   cloudCodeProxy = null
 }) {
   const effectiveBackendSource = nativeSidecarMode ? 'native-sidecar' : String(backendSource || 'live-host');
@@ -1478,7 +1479,7 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/toggle-module') {
-          const { loadModulesConfig, saveModulesConfig, inspectDiskModules, normalizeBrandTitle, normalizeClientLanguage } = require('./modules-config');
+          const { loadModulesConfig, saveModulesConfig, inspectDiskModules, normalizeBrandTitle, normalizeClientLanguage, testProxyHealth } = require('./modules-config');
           const cfg = loadModulesConfig();
           const mod = request?.name;
           if (!cfg.modules[mod]) {
@@ -1604,9 +1605,23 @@ function createLiveRequestHandler({
             cfg.modules.chinese.enabled = nextLang === 'zh-CN';
             if (extra.brandTitle !== undefined) cfg.modules.chinese.brandTitle = normalizeBrandTitle(extra.brandTitle);
             cfg.modules.chinese.lastUpdated = new Date().toISOString();
-          } else {
-            if (mod === 'proxy' && extra.proxyUrl !== undefined) {
-              const check = parseAndValidateProxyUrl(extra.proxyUrl);
+          } else if (mod === 'proxy') {
+            if (targetEnable) {
+              const candidateUrl = extra.proxyUrl !== undefined ? extra.proxyUrl : cfg.modules.proxy.proxyUrl;
+              if (!candidateUrl || !String(candidateUrl).trim()) {
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({
+                  ok: false,
+                  status: 'invalid_config',
+                  error: '开启免 TUN 前请填写有效的本地代理地址',
+                  data: cfg,
+                  disk,
+                  runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
+                  restartRequired: false
+                }));
+                return;
+              }
+              const check = parseAndValidateProxyUrl(candidateUrl);
               if (!check.ok) {
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify({
@@ -1614,33 +1629,69 @@ function createLiveRequestHandler({
                   status: 'invalid_config',
                   error: check.error,
                   data: cfg,
-                  runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk)
+                  disk,
+                  runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
+                  restartRequired: false
+                }));
+                return;
+              }
+              let probe = null;
+              try {
+                const probeFn = typeof _testProxyHealth === 'function' ? _testProxyHealth : testProxyHealth;
+                probe = await probeFn(check.value, { timeout: 3000, connectOnly: true });
+              } catch (probeErr) {
+                probe = { configValid: true, proxyReachable: false, error: `代理连接检测异常: ${probeErr?.message || String(probeErr)}` };
+              }
+              if (!probe || !probe.configValid || !probe.proxyReachable) {
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({
+                  ok: false,
+                  status: 'proxy_unreachable',
+                  error: probe?.error || `代理地址 (${check.value}) 连接失败，已保留原设置`,
+                  suggestedProxyUrl: probe?.suggestedProxyUrl || null,
+                  protocolMismatch: probe?.protocolMismatch || null,
+                  probe,
+                  data: cfg,
+                  disk,
+                  runtime: buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk),
+                  restartRequired: false
                 }));
                 return;
               }
               cfg.modules.proxy.proxyUrl = check.value;
+            } else if (extra.proxyUrl !== undefined && String(extra.proxyUrl).trim()) {
+              const check = parseAndValidateProxyUrl(extra.proxyUrl);
+              if (check.ok) cfg.modules.proxy.proxyUrl = check.value;
             }
+            cfg.modules.proxy.enabled = targetEnable;
+            if (typeof extra.bypassList === 'string') {
+              cfg.modules.proxy.bypassList = extra.bypassList.trim();
+            }
+            cfg.modules.proxy.lastUpdated = new Date().toISOString();
+          } else {
             cfg.modules[mod].enabled = targetEnable;
-            if (mod === 'proxy') {
-              if (typeof extra.bypassList === 'string') {
-                cfg.modules.proxy.bypassList = extra.bypassList.trim();
-              }
-              cfg.modules.proxy.lastUpdated = new Date().toISOString();
-            }
           }
           saveModulesConfig(cfg);
           let launcherSyncOut = null;
-          if (mod === 'proxy' && nativeSidecarMode) {
-            try {
-              const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
-              const bridgeSnap = typeof getNativeBridgeState === 'function' ? getNativeBridgeState() : null;
-              const cdpEnabled = bridgeSnap?.mountMode !== 'sidecar-only';
-              const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
-              launcherSyncOut = typeof onConfigureLauncher === 'function'
-                ? await onConfigureLauncher({ cdpEnabled, proxySpec })
-                : configureDesktopLaunchEntries({ cdpEnabled, proxySpec });
-            } catch (syncErr) {
-              launcherSyncOut = { ok: false, error: syncErr?.message || String(syncErr) };
+          if (mod === 'proxy') {
+            if (!targetEnable) {
+              try {
+                const { stripManagedProxyEnv } = require('./launcher-config');
+                stripManagedProxyEnv(process.env, { inPlace: true });
+              } catch { }
+            }
+            if (nativeSidecarMode || !targetEnable) {
+              try {
+                const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
+                const bridgeSnap = typeof getNativeBridgeState === 'function' ? getNativeBridgeState() : null;
+                const cdpEnabled = bridgeSnap?.mountMode !== 'sidecar-only';
+                const proxySpec = resolveEffectiveProxyLaunchSpec({ modulesConfig: cfg });
+                launcherSyncOut = typeof onConfigureLauncher === 'function'
+                  ? await onConfigureLauncher({ cdpEnabled, proxySpec })
+                  : configureDesktopLaunchEntries({ cdpEnabled, proxySpec });
+              } catch (syncErr) {
+                launcherSyncOut = { ok: false, error: syncErr?.message || String(syncErr) };
+              }
             }
           }
           const runtime = buildLiveRuntimeModulesMeta(cfg, extra.asarPath || null, disk);
@@ -1656,27 +1707,21 @@ function createLiveRequestHandler({
           if (mod === 'proxy' && cfg.modules.proxy.enabled) {
             if (nativeSidecarMode) {
               liveToggleMessage = launcherSyncOut && launcherSyncOut.ok === false
-                ? `代理配置已保存，但启动器同步失败: ${launcherSyncOut.error || '未知错误'}`
-                : '已更新代理启动配置，重启 Antigravity 后生效';
+                ? `代理连接测试通过并已保存，但启动器同步失败: ${launcherSyncOut.error || '未知错误'}`
+                : '代理连接测试通过并已更新启动配置，重启 Antigravity 后生效';
             } else if (process.platform === 'darwin' && !disk.proxyReady) {
-              liveToggleMessage = '已保存免 TUN 代理配置；macOS 模式请完全退出（Cmd+Q）后，通过「Antigravity (No-TUN).app」或 node cli.js live --no-tun 启动以生效';
+              liveToggleMessage = '代理连接测试通过并已保存；macOS 模式请完全退出（Cmd+Q）后，通过「Antigravity (No-TUN).app」或 node cli.js live --no-tun 启动以生效';
+            } else {
+              liveToggleMessage = '代理连接测试通过并已保存，重启 Antigravity 后生效';
             }
-            if (!process.env.NODE_TEST_CONTEXT && process.env.AG_METER_TEST_MODE !== '1') {
-              try {
-                const probe = await Promise.race([
-                  testProxyHealth(cfg.modules.proxy.proxyUrl),
-                  new Promise((resolve) => setTimeout(() => resolve(null), 2200))
-                ]);
-                if (probe && probe.configValid && !probe.proxyReachable) {
-                  const sysHint = probe.detectedSystemProxy && probe.detectedSystemProxy !== cfg.modules.proxy.proxyUrl
-                    ? `（检测到系统代理为 ${probe.detectedSystemProxy}，请核对端口）`
-                    : '（请确认本地代理软件已启动并开放对应端口）';
-                  liveToggleMessage = `${liveToggleMessage ? liveToggleMessage + '；' : ''}注意：当前未检测到 ${cfg.modules.proxy.proxyUrl} 监听${sysHint}`;
-                }
-              } catch { }
+          } else if (mod === 'proxy' && !cfg.modules.proxy.enabled) {
+            if (launcherSyncOut && launcherSyncOut.ok === false) {
+              liveToggleMessage = `代理已关闭，但启动器还原失败: ${launcherSyncOut.error || '未知错误'}`;
+            } else {
+              liveToggleMessage = restartRequired
+                ? '已关闭代理并清除插件写入的启动参数与环境变量，重启 Antigravity 后恢复直连'
+                : '已关闭代理并清除插件写入的启动参数与环境变量，已恢复直连';
             }
-          } else if (mod === 'proxy' && nativeSidecarMode && launcherSyncOut && launcherSyncOut.ok === false) {
-            liveToggleMessage = `代理已关闭，但启动器还原失败: ${launcherSyncOut.error || '未知错误'}`;
           }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({

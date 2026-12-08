@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "अनुरोध का समय समाप्त हो गया",
   "diag.restartForAttachments": "अटैचमेंट स्कैनिंग सक्षम करने के लिए Antigravity को पूरी तरह रीस्टार्ट करें",
   "diag.scanInvalidResult": "स्कैन से कोई मान्य परिणाम नहीं मिला",
-  "models.poolDefaultTitle": "मॉडल कोटा पूल"
+  "models.poolDefaultTitle": "मॉडल कोटा पूल",
+  "ns.proxyResetDirect.title": "प्रॉक्सी बंद करें और डायरेक्ट कनेक्शन बहाल करें",
+  "ns.proxyResetDirect.desc": "No-TUN प्रॉक्सी बंद करता है और केवल प्लगइन द्वारा लिखे गए लॉन्च पैरामीटर व एनवायरनमेंट वेरिएबल हटाता है",
+  "ns.proxyResetDirect.btn": "प्रॉक्सी बंद करें और डायरेक्ट कनेक्शन बहाल करें"
 }

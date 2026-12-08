@@ -644,10 +644,12 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
 
       // 写入非空 bypassList，再通过 meter-main IPC 清空为 '' 并验证磁盘与冷启动恢复
       const fakeEvent = { senderFrame: { url: 'https://127.0.0.1:42000/index.html' }, sender: { getURL: () => 'https://127.0.0.1:42000/index.html' } };
+      const okProxyProbe = async (u) => ({ configValid: true, proxyReachable: true, internetReachable: true, normalizedProxyUrl: u });
       const resSave = await handleToggleModule(fakeEvent, 'proxy', true, {
         proxyUrl: 'http://proxy.local',
         bypassList: 'localhost,example.com',
-        asarPath: targetAsar
+        asarPath: targetAsar,
+        _testProxyHealth: okProxyProbe
       });
       assert.equal(resSave.ok, true);
       assert.equal(resSave.data.modules.proxy.bypassList, 'localhost,example.com');
@@ -655,7 +657,8 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
       const resClear = await handleToggleModule(fakeEvent, 'proxy', true, {
         proxyUrl: 'http://proxy.local',
         bypassList: '',
-        asarPath: targetAsar
+        asarPath: targetAsar,
+        _testProxyHealth: okProxyProbe
       });
       assert.equal(resClear.ok, true);
       assert.equal(resClear.data.modules.proxy.bypassList, '', 'IPC 清空 bypassList 必须保存为空串');
@@ -719,7 +722,10 @@ test('4. 代理参数一致性（无端口默认端口 & bypassList 清空持久
       assert.equal(bootParsed.switches.some(([k]) => k === 'proxy-bypass-list'), false, '空 bypassList 不应附加 proxy-bypass-list 参数');
       assert.deepEqual(bootParsed.sessionCalls[0], { proxyRules: 'http://proxy.local', proxyBypassRules: '' });
 
-      // CLI proxy:set 支持无端口 http://proxy.local
+      // 关闭代理后，CLI proxy:set 仍支持无端口 http://proxy.local
+      const cfgBeforeCliSet = loadModulesConfig();
+      cfgBeforeCliSet.modules.proxy.enabled = false;
+      saveModulesConfig(cfgBeforeCliSet);
       execFileSync('node', [path.join(ROOT_DIR, 'cli.js'), 'proxy:set', 'http://proxy.local', '--path', targetAsar], {
         env: { ...process.env },
         stdio: 'pipe'

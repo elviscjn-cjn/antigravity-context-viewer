@@ -3984,6 +3984,18 @@ svg[hidden] {
           <button type="button" id="ag-ns-btn-apply-proxy" class="ag-ns-btn" data-ag-ns-action="applyProxy" data-i18n="ns.proxyUrl.apply">应用</button>
         </div>
       </div>
+
+      <div id="ag-ns-row-proxy-reset-direct" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="ns.proxyResetDirect.title">关闭代理并恢复直连</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.proxyResetDirect.desc">关闭免 TUN 代理，并清除插件写入的启动参数与环境变量，不删除你自己的代理设置</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-proxy-reset-direct" class="ag-ns-btn" data-ag-ns-action="disableProxyDirect" data-i18n="ns.proxyResetDirect.btn">关闭代理并恢复直连</button>
+        </div>
+      </div>
+
+      <div id="ag-ns-proxy-feedback" class="ag-ns-note-box" hidden></div>
     </div>
   </div>
 
@@ -5634,6 +5646,20 @@ svg[hidden] {
     }
     var proxyDesc = byId(root, 'ag-ns-proxy-desc');
     if (proxyDesc && status.proxyDescText) proxyDesc.textContent = status.proxyDescText;
+    var proxyFeedbackBox = byId(root, 'ag-ns-proxy-feedback');
+    if (proxyFeedbackBox) {
+      var pfText = String(status.proxyFeedbackText || '').trim();
+      var pfTone = String(status.proxyFeedbackTone || '').trim();
+      if (pfText) {
+        proxyFeedbackBox.hidden = false;
+        proxyFeedbackBox.textContent = pfText;
+        proxyFeedbackBox.setAttribute('data-tone', pfTone || 'info');
+      } else {
+        proxyFeedbackBox.hidden = true;
+        proxyFeedbackBox.textContent = '';
+        proxyFeedbackBox.removeAttribute('data-tone');
+      }
+    }
 
     var updateMeta = byId(root, 'ag-ns-update-meta');
     if (updateMeta) {
@@ -10271,6 +10297,14 @@ svg[hidden] {
       subpage: 'network',
       targetId: 'ag-ns-row-proxy-url',
       keywords: ['TUN', 'proxy url', 'HTTP', 'SOCKS5', 'port', '测试连通性', '代理端口', '代理地址']
+    });
+    add({
+      id: 'network.proxyResetDirect',
+      label: tx('ns.proxyResetDirect.title', '关闭代理并恢复直连'),
+      description: tx('ns.proxyResetDirect.desc', ''),
+      subpage: 'network',
+      targetId: 'ag-ns-row-proxy-reset-direct',
+      keywords: ['proxy', 'direct', 'disable', 'reset', '关闭代理', '恢复直连']
     });
 
     // --- 子页 8：更新、恢复与诊断 (updates) ---

@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "Yêu cầu đã hết thời gian chờ",
   "diag.restartForAttachments": "Khởi động lại hoàn toàn Antigravity để bật quét tệp đính kèm",
   "diag.scanInvalidResult": "Quá trình quét không trả về kết quả hợp lệ",
-  "models.poolDefaultTitle": "Nhóm hạn mức mô hình"
+  "models.poolDefaultTitle": "Nhóm hạn mức mô hình",
+  "ns.proxyResetDirect.title": "Tắt proxy và khôi phục kết nối trực tiếp",
+  "ns.proxyResetDirect.desc": "Tắt proxy No-TUN và chỉ xóa tham số khởi chạy cùng biến môi trường do tiện ích ghi, không xóa proxy của bạn",
+  "ns.proxyResetDirect.btn": "Tắt proxy và khôi phục kết nối trực tiếp"
 }

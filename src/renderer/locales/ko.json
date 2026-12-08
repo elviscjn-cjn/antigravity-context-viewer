@@ -5279,5 +5279,8 @@
   "diag.readTimeout": "요청 시간이 초과되었습니다",
   "diag.restartForAttachments": "첨부 파일 스캔을 활성화하려면 Antigravity를 완전히 재시작하세요",
   "diag.scanInvalidResult": "스캔에서 유효한 결과를 반환하지 않았습니다",
-  "models.poolDefaultTitle": "모델 할당량 풀"
+  "models.poolDefaultTitle": "모델 할당량 풀",
+  "ns.proxyResetDirect.title": "프록시 끄기 및 직접 연결 복원",
+  "ns.proxyResetDirect.desc": "No-TUN 프록시를 끄고 플러그인이 기록한 실행 인수와 환경 변수만 제거합니다(사용자 프록시 설정 유지)",
+  "ns.proxyResetDirect.btn": "프록시 끄기 및 직접 연결 복원"
 }

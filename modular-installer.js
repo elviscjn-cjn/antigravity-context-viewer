@@ -58,7 +58,16 @@ try {
   let _proxyUrl = ${JSON.stringify(proxyUrl)};
   let _noProxy = ${JSON.stringify(bypassList)};
   let _matchedCfgPath = null;
-  const _normalizeUrl = (v) => String(v || '').trim().replace(/^([a-zA-Z0-9+.-]+:\\/\\/[^/?#]+)\\/+$/, '$1');
+  const _normalizeUrl = (v) => {
+    let s = String(v || '').trim();
+    if (!s) return '';
+    const km = s.match(/^(https?|socks5h?):\\/*([^\\s/].*)$/i);
+    if (km) s = km[1].toLowerCase() + '://' + km[2];
+    else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\\/\\//.test(s) && /^(?:[^@\\s/:]+(?::[^@\\s/]*)?@)?(?:\\[[0-9a-fA-F:]+\\]|[A-Za-z0-9.-]+):(\\d+)\\/?$/.test(s)) {
+      s = 'http://' + s;
+    }
+    return s.replace(/^([a-zA-Z0-9+.-]+:\\/\\/[^/?#]+)\\/+$/, '$1');
+  };
 
   const _localApp = process.platform === 'win32'
     ? (process.env.LOCALAPPDATA || _path.join(_os.homedir(), 'AppData', 'Local'))
