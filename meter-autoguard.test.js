@@ -574,10 +574,18 @@ test('renderer injects Auto (Hook) into composer permissions dropdown when nativ
     const fbTrigger = footerEl.querySelector('[data-testid="ag-autoguard-fallback-trigger"]');
     assert.ok(fbTrigger, 'expected fallback Auto pill inside footer when native trigger is absent');
 
-    // Clicking fallback trigger opens popover menu; picking strict_auto invokes applyAutoGuard
+    // Clicking fallback trigger opens popover menu with explicit theme attribute and light-theme contrast CSS
+    const hostEl = bodyEl.querySelector('#ag-context-meter');
+    if (hostEl) hostEl.setAttribute('data-theme', 'light');
+    meterApi.syncComposerAutoGuardForTest();
+    assert.equal(fbTrigger.getAttribute('data-ag-theme'), 'light', 'fallback trigger should follow light theme');
     fbTrigger.click();
     const fbMenu = bodyEl.querySelector('#ag-autoguard-fallback-menu');
     assert.ok(fbMenu, 'expected fallback menu to open');
+    assert.equal(fbMenu.getAttribute('data-ag-theme'), 'light', 'fallback menu should follow light theme');
+    const agStyles = headEl.querySelector('#ag-autoguard-host-styles');
+    assert.ok(agStyles, 'expected AutoGuard host style tag');
+    assert.match(agStyles.textContent, /#ag-autoguard-fallback-menu\[data-ag-theme="light"\]\s*\{[^}]*background:\s*#ffffff[^}]*color:\s*#18181b/);
     const strictItem = fbMenu.querySelector('[data-ag-fb-choice="strict_auto"]');
     assert.ok(strictItem);
     strictItem.click();
