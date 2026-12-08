@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Nonaktifkan proxy dan pulihkan koneksi langsung",
   "ns.proxyResetDirect.desc": "Mematikan proxy No-TUN dan menghapus argumen peluncuran serta variabel lingkungan yang ditulis plugin tanpa menghapus proxy milik Anda",
   "ns.proxyResetDirect.btn": "Nonaktifkan proxy dan pulihkan koneksi langsung",
-  "modelsUsage.unattributedNote": "Ini berarti catatan lokal tidak memiliki informasi model dan tidak membuktikan permintaan dialihkan ke model lain."
+  "modelsUsage.unattributedNote": "Ini berarti catatan lokal tidak memiliki informasi model dan tidak membuktikan permintaan dialihkan ke model lain.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu klik kanan percakapan bilah samping",
+  "settingsExtra.sidebarContextMenuModeDesc": "Ditingkatkan pakai menu plugin, Kompatibel tambah status & ekspor ke menu asli, Asli pakai menu host",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Ditingkatkan",
+  "settingsExtra.sidebarContextMenuModeCompat": "Kompatibel",
+  "settingsExtra.sidebarContextMenuModeNative": "Asli"
 }

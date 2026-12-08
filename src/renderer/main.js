@@ -513,6 +513,17 @@
       return saved === 'false' ? false : true;
     } catch { return true; }
   })();
+  const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(['enhanced', 'compat', 'native']);
+  function normalizeSidebarContextMenuMode(raw) {
+    const v = String(raw || '').trim().toLowerCase();
+    return VALID_SIDEBAR_CONTEXT_MENU_MODES.has(v) ? v : 'enhanced';
+  }
+  let sidebarContextMenuMode = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_context_menu_mode') : null;
+      return normalizeSidebarContextMenuMode(saved);
+    } catch { return 'enhanced'; }
+  })();
   const VALID_SHARE_BUTTON_POSITIONS = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
   function normalizeShareButtonPosition(raw) {
     const v = String(raw || '').trim().toLowerCase();
@@ -18957,6 +18968,22 @@
         void saveSettingsPayloadBridge({
           sessionStatusPillLang: next,
           uiPreferences: { sessionStatusPillLang: next }
+        });
+      } catch { }
+    }
+    return next;
+  }
+  function setSidebarContextMenuMode(mode, opts = {}) {
+    const next = normalizeSidebarContextMenuMode(mode);
+    sidebarContextMenuMode = next;
+    try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_context_menu_mode', next); } catch { }
+    try { contextMenuHubCtrl?.setConfig?.({ sidebarContextMenuMode: next }); } catch { }
+    syncHostSettingsUi();
+    if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      try {
+        void saveSettingsPayloadBridge({
+          sidebarContextMenuMode: next,
+          uiPreferences: { sidebarContextMenuMode: next }
         });
       } catch { }
     }
@@ -37960,6 +37987,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           fileLinkContextMenuEnabled = savedFileLinkMenu !== false;
           try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_file_link_context_menu_enabled', fileLinkContextMenuEnabled ? 'true' : 'false'); } catch { }
         }
+        const savedSidebarCtxMode = settingsRes.sidebarContextMenuMode ?? settingsRes.uiPreferences?.sidebarContextMenuMode;
+        if (savedSidebarCtxMode !== undefined) {
+          sidebarContextMenuMode = normalizeSidebarContextMenuMode(savedSidebarCtxMode);
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_sidebar_context_menu_mode', sidebarContextMenuMode); } catch { }
+        }
         const savedShowThemeTri = settingsRes.showTopbarThemeSwitch ?? settingsRes.uiPreferences?.showTopbarThemeSwitch;
         if (!showTopbarThemeSwitchUserMutated && savedShowThemeTri !== undefined) {
           setShowTopbarThemeSwitch(savedShowThemeTri !== false, { persist: false, fromSettingsLoad: true });
@@ -37987,7 +38019,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusCtrl?.refresh?.();
           }
           syncOverviewModeToggle?.();
-          contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled });
+          contextMenuHubCtrl?.setConfig?.({ fileLinkContextMenuEnabled, sidebarContextMenuMode });
           sessionExportCtrl?.setShareButtonPrefs?.({
             position: shareButtonPosition,
             showLabel: shareButtonShowLabel
@@ -39175,6 +39207,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       getLang: () => currentPanelLanguage || 'zh-CN',
       getTheme: () => (typeof resolveTheme === 'function' ? resolveTheme() : 'dark'),
       fileLinkContextMenuEnabled,
+      sidebarContextMenuMode,
       getSessionStatus: (sid) => {
         const map = readSessionStatusMap();
         return SIDEBAR_STATUS_MOD?.getExplicitStatusFromMap ? SIDEBAR_STATUS_MOD.getExplicitStatusFromMap(map, sid) : null;
@@ -41986,6 +42019,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            sidebarContextMenuMode: normalizeSidebarContextMenuMode(sidebarContextMenuMode),
             shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
             shareButtonShowLabel: Boolean(shareButtonShowLabel),
             panelDockMode,
@@ -42468,6 +42502,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
           return;
         }
+        if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
         if (key === 'shareButtonPosition') { setShareButtonPosition(value, { persist: true }); return; }
         if (key === 'shareButtonShowLabel') { void setShareButtonShowLabel(Boolean(value), { persist: true }); return; }
         if (key === 'cliIconColorMode') { setCliIconColorMode(value, { persist: true }); syncHostSettingsUi(); return; }

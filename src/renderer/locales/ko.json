@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "프록시 끄기 및 직접 연결 복원",
   "ns.proxyResetDirect.desc": "No-TUN 프록시를 끄고 플러그인이 기록한 실행 인수와 환경 변수만 제거합니다(사용자 프록시 설정 유지)",
   "ns.proxyResetDirect.btn": "프록시 끄기 및 직접 연결 복원",
-  "modelsUsage.unattributedNote": "로컬 기록에 모델 정보가 없음을 의미하며, 요청이 다른 모델로 라우팅되었다는 증거가 아닙니다."
+  "modelsUsage.unattributedNote": "로컬 기록에 모델 정보가 없음을 의미하며, 요청이 다른 모델로 라우팅되었다는 증거가 아닙니다.",
+  "settingsExtra.sidebarContextMenuModeTitle": "사이드바 대화 우클릭 메뉴",
+  "settingsExtra.sidebarContextMenuModeDesc": "향상은 플러그인 메뉴, 호환은 기본 메뉴에 상태와 내보내기 추가, 기본은 호스트 메뉴만 유지",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "향상 모드",
+  "settingsExtra.sidebarContextMenuModeCompat": "호환 모드",
+  "settingsExtra.sidebarContextMenuModeNative": "기본 모드"
 }

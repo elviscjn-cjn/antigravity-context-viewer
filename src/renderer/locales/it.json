@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Disattiva proxy e ripristina connessione diretta",
   "ns.proxyResetDirect.desc": "Disattiva il proxy No-TUN e rimuove i parametri di avvio e le variabili d’ambiente scritti dal plugin senza eliminare il tuo proxy",
   "ns.proxyResetDirect.btn": "Disattiva proxy e ripristina connessione diretta",
-  "modelsUsage.unattributedNote": "Indica che i record locali non contengono dati sul modello e non dimostra che le richieste siano state instradate a un altro modello."
+  "modelsUsage.unattributedNote": "Indica che i record locali non contengono dati sul modello e non dimostra che le richieste siano state instradate a un altro modello.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu contestuale chat barra laterale",
+  "settingsExtra.sidebarContextMenuModeDesc": "Avanzata usa menu plugin, Compatibile aggiunge stato ed esporta al menu nativo, Nativa tiene il menu host",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Avanzata",
+  "settingsExtra.sidebarContextMenuModeCompat": "Compatibile",
+  "settingsExtra.sidebarContextMenuModeNative": "Nativa"
 }

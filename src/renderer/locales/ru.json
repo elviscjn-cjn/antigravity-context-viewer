@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Отключить прокси и восстановить прямое подключение",
   "ns.proxyResetDirect.desc": "Отключает No-TUN прокси и удаляет только параметры запуска и переменные окружения, записанные плагином",
   "ns.proxyResetDirect.btn": "Отключить прокси и восстановить прямое подключение",
-  "modelsUsage.unattributedNote": "Это означает отсутствие данных о модели в локальных записях и не доказывает перенаправление запросов на другую модель."
+  "modelsUsage.unattributedNote": "Это означает отсутствие данных о модели в локальных записях и не доказывает перенаправление запросов на другую модель.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Контекстное меню чатов в боковой панели",
+  "settingsExtra.sidebarContextMenuModeDesc": "Расширенный — меню плагина, Совместимый добавляет статус и экспорт в исходное, Исходный — только меню клиента",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Расширенный",
+  "settingsExtra.sidebarContextMenuModeCompat": "Совместимый",
+  "settingsExtra.sidebarContextMenuModeNative": "Исходный"
 }

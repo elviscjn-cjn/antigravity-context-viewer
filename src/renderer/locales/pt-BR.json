@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Desativar proxy e restaurar conexão direta",
   "ns.proxyResetDirect.desc": "Desativa o proxy No-TUN e remove apenas os argumentos de inicialização e variáveis de ambiente gravados pelo plugin",
   "ns.proxyResetDirect.btn": "Desativar proxy e restaurar conexão direta",
-  "modelsUsage.unattributedNote": "Isso significa que os registros locais não contêm metadados de modelo e não comprova redirecionamento para outro modelo."
+  "modelsUsage.unattributedNote": "Isso significa que os registros locais não contêm metadados de modelo e não comprova redirecionamento para outro modelo.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu de contexto das conversas na barra lateral",
+  "settingsExtra.sidebarContextMenuModeDesc": "Aprimorado usa menu do plugin, Compatível adiciona status e exportar ao nativo, Nativo mantém menu original",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Aprimorado",
+  "settingsExtra.sidebarContextMenuModeCompat": "Compatível",
+  "settingsExtra.sidebarContextMenuModeNative": "Nativo"
 }

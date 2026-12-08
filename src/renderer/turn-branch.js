@@ -318,7 +318,7 @@
 
   function hasNativeTurnForkOrMore(row) {
     if (!row || typeof row.querySelector !== 'function') return { hasNativeFork: false, hasNativeMore: false };
-    const nativeFork = row.querySelector('button[aria-label="Fork Conversation"], button[aria-label="派生分支会话"], [data-testid="fork-target-option"]');
+    const nativeFork = row.querySelector('button[aria-label="Fork Conversation"], button[aria-label="创建分支会话"], button[aria-label="派生分支会话"], [data-testid="fork-target-option"]');
     const nativeMore = row.querySelector(`button[aria-label="More options"]:not([${MORE_BTN_ATTR}]), button[aria-label="More actions"]:not([${MORE_BTN_ATTR}]), button[aria-label="更多操作"]:not([${MORE_BTN_ATTR}])`);
     return { hasNativeFork: Boolean(nativeFork), hasNativeMore: Boolean(nativeMore) };
   }

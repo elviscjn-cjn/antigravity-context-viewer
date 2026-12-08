@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
   "ns.proxyResetDirect.desc": "No-TUN proxyyi kapatır ve yalnızca eklentinin yazdığı başlatma parametrelerini ve ortam değişkenlerini temizler",
   "ns.proxyResetDirect.btn": "Proxyyi kapat ve doğrudan bağlantıyı geri yükle",
-  "modelsUsage.unattributedNote": "Bu, yerel kayıtlarda model bilgisi bulunmadığını gösterir ve isteklerin başka bir modele yönlendirildiğini kanıtlamaz."
+  "modelsUsage.unattributedNote": "Bu, yerel kayıtlarda model bilgisi bulunmadığını gösterir ve isteklerin başka bir modele yönlendirildiğini kanıtlamaz.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Kenar çubuğu sohbet sağ tık menüsü",
+  "settingsExtra.sidebarContextMenuModeDesc": "Gelişmiş eklenti menüsü, Uyumlu yerel menüye durum ve dışa aktar ekler, Yerel ana menüyü korur",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Gelişmiş",
+  "settingsExtra.sidebarContextMenuModeCompat": "Uyumlu",
+  "settingsExtra.sidebarContextMenuModeNative": "Yerel"
 }

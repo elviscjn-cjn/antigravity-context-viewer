@@ -62,6 +62,16 @@
   };
 
   const SIDEBAR_ROW_SELECTOR = '[data-testid="conversation-row-sidebar"], [data-ag-sb-result-row="true"]';
+  const SIDEBAR_CONTEXT_MENU_MODES = Object.freeze(['enhanced', 'compat', 'native']);
+  const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(SIDEBAR_CONTEXT_MENU_MODES);
+
+  function normalizeSidebarContextMenuMode(raw, fallbackEnabled = true) {
+    if (typeof raw === 'string') {
+      const v = raw.trim().toLowerCase();
+      if (VALID_SIDEBAR_CONTEXT_MENU_MODES.has(v)) return v;
+    }
+    return fallbackEnabled === false ? 'native' : 'enhanced';
+  }
   const CONVERSATION_SCOPE_SELECTOR = '[data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="conversation-view"], [data-testid="cascade-message"], [data-testid="message-list"], [data-testid="assistant-message"], [data-testid="user-message-content"], [data-testid="mcp-tool-step"], [data-markdown-root], [data-role="assistant"], [data-role="user"]';
   const FILE_LINK_SELECTOR = '[data-uri^="file://"], a[href^="file://"], [data-file-path], [data-local-path]';
 
@@ -297,12 +307,16 @@
     const platform = options.platform || detectClientPlatform(win);
 
     let fileLinkContextMenuEnabled = options.fileLinkContextMenuEnabled !== false;
-    let sidebarContextMenuEnabled = options.sidebarContextMenuEnabled !== false;
+    let sidebarContextMenuMode = normalizeSidebarContextMenuMode(
+      options.sidebarContextMenuMode,
+      options.sidebarContextMenuEnabled !== false
+    );
     let currentLang = options.lang || 'zh-CN';
     let currentTheme = options.theme === 'light' ? 'light' : 'dark';
     let started = false;
     let menuHost = null;
     let closeListenersBound = false;
+    let unsubNativeMenuAction = null;
 
     const getLangNow = () => (typeof options.getLang === 'function' ? (options.getLang() || currentLang) : currentLang);
     const getThemeNow = () => (typeof options.getTheme === 'function' ? (options.getTheme() === 'light' ? 'light' : 'dark') : currentTheme);
@@ -460,6 +474,154 @@
       menu.style.top = `${pos.top}px`;
     }
 
+    function buildNativeCompatMenuItems(sessionId) {
+      const lang = getLangNow();
+      const copy = getMenuCopy(lang);
+      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
+        ? AGStatusPill.STATUS_ORDER
+        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
+      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
+      const statusSubmenu = statusOrder.map((stKey) => ({
+        id: `__ag_cm_status__:${stKey}`,
+        label: (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
+          ? AGStatusPill.getStatusLabel(stKey, lang)
+          : stKey,
+        type: 'radio',
+        checked: currentStatus === stKey
+      }));
+      statusSubmenu.push({ type: 'separator' });
+      statusSubmenu.push({ id: '__ag_cm_status_clear__', label: copy.clearStatus, type: 'normal' });
+      return [
+        { type: 'separator' },
+        {
+          id: '__ag_cm_status_menu__',
+          label: copy.setStatus,
+          type: 'submenu',
+          submenu: statusSubmenu
+        },
+        { id: '__ag_cm_export__', label: copy.exportSession, type: 'normal' }
+      ];
+    }
+
+    function handleNativeCompatMenuAction(payload) {
+      if (!payload || typeof payload !== 'object') return;
+      const actionId = String(payload.actionId || '');
+      const sessionId = String(payload.sessionId || '');
+      const sessionTitle = String(payload.sessionTitle || '');
+      if (actionId === '__ag_cm_export__') {
+        if (typeof options.onExportSession === 'function') {
+          options.onExportSession({ sessionId, sessionTitle });
+        }
+      } else if (actionId === '__ag_cm_status_clear__') {
+        if (typeof options.onClearSessionStatus === 'function') {
+          options.onClearSessionStatus(sessionId);
+        }
+      } else if (actionId.startsWith('__ag_cm_status__:')) {
+        const stKey = actionId.slice('__ag_cm_status__:'.length);
+        if (stKey && typeof options.onSetSessionStatus === 'function') {
+          options.onSetSessionStatus(sessionId, stKey);
+        }
+      }
+    }
+
+    function stageCompatNativeMenu(rowHit, x, y) {
+      const stageFn = typeof options.onStageNativeContextMenu === 'function'
+        ? options.onStageNativeContextMenu
+        : win?.contextMeterAPI?.stageNativeContextMenu;
+      if (typeof stageFn !== 'function') return;
+      try {
+        stageFn({
+          sessionId: rowHit.sessionId,
+          sessionTitle: rowHit.sessionTitle,
+          x: x || 0,
+          y: y || 0,
+          items: buildNativeCompatMenuItems(rowHit.sessionId)
+        });
+      } catch { }
+    }
+
+    function buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect, onAfterAction }) {
+      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
+        ? AGStatusPill.STATUS_ORDER
+        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
+      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
+
+      const submenu = doc.createElement('div');
+      submenu.className = 'ag-cm-submenu';
+      submenu.setAttribute('role', 'menu');
+      submenu.setAttribute('data-theme', theme);
+      submenu.setAttribute('data-testid', 'ag-sidebar-status-submenu');
+
+      for (const stKey of statusOrder) {
+        const stBtn = doc.createElement('button');
+        stBtn.type = 'button';
+        stBtn.className = 'ag-cm-item ag-status-pill-scope';
+        stBtn.setAttribute('role', 'menuitemradio');
+        stBtn.setAttribute('data-status', stKey);
+        stBtn.setAttribute('data-theme', theme);
+        stBtn.setAttribute('data-animated', 'true');
+        stBtn.setAttribute('data-status-option', stKey);
+        stBtn.setAttribute('aria-selected', currentStatus === stKey ? 'true' : 'false');
+
+        const ico = doc.createElement('span');
+        ico.className = 'ag-cm-item-icon';
+        ico.innerHTML = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.buildFaceSvgInner === 'function')
+          ? AGStatusPill.buildFaceSvgInner(14)
+          : '';
+
+        const lbl = doc.createElement('span');
+        lbl.className = 'ag-cm-item-label';
+        lbl.textContent = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
+          ? AGStatusPill.getStatusLabel(stKey, lang)
+          : stKey;
+
+        const chk = doc.createElement('span');
+        chk.className = 'ag-cm-check';
+        chk.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>';
+
+        stBtn.appendChild(ico);
+        stBtn.appendChild(lbl);
+        stBtn.appendChild(chk);
+        stBtn.addEventListener('click', () => {
+          closeMenu();
+          if (typeof onAfterAction === 'function') onAfterAction();
+          if (typeof options.onSetSessionStatus === 'function') {
+            options.onSetSessionStatus(sessionId, stKey);
+          }
+        });
+        submenu.appendChild(stBtn);
+      }
+
+      const subSep = doc.createElement('div');
+      subSep.className = 'ag-cm-sep';
+      submenu.appendChild(subSep);
+
+      const clearBtn = doc.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'ag-cm-item is-danger';
+      clearBtn.setAttribute('role', 'menuitem');
+      clearBtn.setAttribute('data-testid', 'ag-cm-clear-status');
+      clearBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ag-cm-item-label"></span>`;
+      clearBtn.querySelector('.ag-cm-item-label').textContent = copy.clearStatus;
+      clearBtn.addEventListener('click', () => {
+        closeMenu();
+        if (typeof onAfterAction === 'function') onAfterAction();
+        if (typeof options.onClearSessionStatus === 'function') {
+          options.onClearSessionStatus(sessionId);
+        }
+      });
+      submenu.appendChild(clearBtn);
+
+      const vw = win?.innerWidth || 1280;
+      const subW = 196;
+      const subH = 340;
+      const subX = (anchorRect.right + subW + 10 <= vw) ? anchorRect.right + 4 : Math.max(8, anchorRect.left - subW - 4);
+      const subPos = clampPosition(subX, anchorRect.top, subW, subH, win);
+      submenu.style.left = `${subPos.left}px`;
+      submenu.style.top = `${subPos.top}px`;
+      return submenu;
+    }
+
     function showSidebarSessionMenu({ x, y, row, sessionId, sessionTitle }) {
       const lang = getLangNow();
       const copy = getMenuCopy(lang);
@@ -471,94 +633,36 @@
       menu.setAttribute('data-theme', theme);
       menu.setAttribute('data-testid', 'ag-sidebar-session-context-menu');
 
-      const statusOrder = (typeof AGStatusPill !== 'undefined' && Array.isArray(AGStatusPill.STATUS_ORDER))
-        ? AGStatusPill.STATUS_ORDER
-        : ['draft', 'todo', 'in_progress', 'in_review', 'completed', 'shipped', 'canceled', 'paused', 'blocked'];
-      const currentStatus = typeof options.getSessionStatus === 'function' ? options.getSessionStatus(sessionId) : null;
-
       let submenu = null;
-      const openSubmenu = () => {
-        if (submenu) return;
-        submenu = doc.createElement('div');
-        submenu.className = 'ag-cm-submenu';
-        submenu.setAttribute('role', 'menu');
-        submenu.setAttribute('data-theme', theme);
-        submenu.setAttribute('data-testid', 'ag-sidebar-status-submenu');
-
-        for (const stKey of statusOrder) {
-          const stBtn = doc.createElement('button');
-          stBtn.type = 'button';
-          stBtn.className = 'ag-cm-item ag-status-pill-scope';
-          stBtn.setAttribute('role', 'menuitemradio');
-          stBtn.setAttribute('data-status', stKey);
-          stBtn.setAttribute('data-theme', theme);
-          stBtn.setAttribute('data-animated', 'true');
-          stBtn.setAttribute('data-status-option', stKey);
-          stBtn.setAttribute('aria-selected', currentStatus === stKey ? 'true' : 'false');
-
-          const ico = doc.createElement('span');
-          ico.className = 'ag-cm-item-icon';
-          ico.innerHTML = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.buildFaceSvgInner === 'function')
-            ? AGStatusPill.buildFaceSvgInner(14)
-            : '';
-
-          const lbl = doc.createElement('span');
-          lbl.className = 'ag-cm-item-label';
-          lbl.textContent = (typeof AGStatusPill !== 'undefined' && typeof AGStatusPill.getStatusLabel === 'function')
-            ? AGStatusPill.getStatusLabel(stKey, lang)
-            : stKey;
-
-          const chk = doc.createElement('span');
-          chk.className = 'ag-cm-check';
-          chk.innerHTML = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 5"/></svg>';
-
-          stBtn.appendChild(ico);
-          stBtn.appendChild(lbl);
-          stBtn.appendChild(chk);
-          stBtn.addEventListener('click', () => {
-            closeMenu();
-            if (typeof options.onSetSessionStatus === 'function') {
-              options.onSetSessionStatus(sessionId, stKey);
-            }
-          });
-          submenu.appendChild(stBtn);
+      let submenuCloseTimer = null;
+      const cancelSubmenuClose = () => {
+        if (submenuCloseTimer) {
+          clearTimeout(submenuCloseTimer);
+          submenuCloseTimer = null;
         }
-
-        const subSep = doc.createElement('div');
-        subSep.className = 'ag-cm-sep';
-        submenu.appendChild(subSep);
-
-        const clearBtn = doc.createElement('button');
-        clearBtn.type = 'button';
-        clearBtn.className = 'ag-cm-item is-danger';
-        clearBtn.setAttribute('role', 'menuitem');
-        clearBtn.setAttribute('data-testid', 'ag-cm-clear-status');
-        clearBtn.innerHTML = `<span class="ag-cm-item-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="ag-cm-item-label"></span>`;
-        clearBtn.querySelector('.ag-cm-item-label').textContent = copy.clearStatus;
-        clearBtn.addEventListener('click', () => {
-          closeMenu();
-          if (typeof options.onClearSessionStatus === 'function') {
-            options.onClearSessionStatus(sessionId);
-          }
-        });
-        submenu.appendChild(clearBtn);
-        sr.appendChild(submenu);
-
-        const mRect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { right: pos.left + 200, left: pos.left, top: pos.top };
-        const vw = win?.innerWidth || 1280;
-        const subW = 196;
-        const subH = 340;
-        const subX = (mRect.right + subW + 10 <= vw) ? mRect.right + 4 : Math.max(8, mRect.left - subW - 4);
-        const subPos = clampPosition(subX, mRect.top, subW, subH, win);
-        submenu.style.left = `${subPos.left}px`;
-        submenu.style.top = `${subPos.top}px`;
       };
-
       const closeSubmenu = () => {
+        cancelSubmenuClose();
         if (submenu) {
           try { submenu.remove(); } catch { }
           submenu = null;
         }
+      };
+      const scheduleSubmenuClose = () => {
+        cancelSubmenuClose();
+        submenuCloseTimer = setTimeout(() => {
+          submenuCloseTimer = null;
+          closeSubmenu();
+        }, 140);
+      };
+      const openSubmenu = () => {
+        cancelSubmenuClose();
+        if (submenu) return;
+        const mRect = menu.getBoundingClientRect ? menu.getBoundingClientRect() : { right: pos.left + 200, left: pos.left, top: pos.top };
+        submenu = buildStatusSubmenu({ sessionId, lang, theme, copy, anchorRect: mRect });
+        submenu.addEventListener('mouseenter', cancelSubmenuClose);
+        submenu.addEventListener('mouseleave', scheduleSubmenuClose);
+        sr.appendChild(submenu);
       };
 
       const statusTrigger = doc.createElement('button');
@@ -570,10 +674,10 @@
       statusTrigger.innerHTML = `<span class="ag-cm-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 14c.8 1 2 1.5 3 1.5s2.2-.5 3-1.5" stroke-linecap="round"/><circle cx="9.2" cy="10" r="1" fill="currentColor"/><circle cx="14.8" cy="10" r="1" fill="currentColor"/></svg></span><span class="ag-cm-item-label"></span><span class="ag-cm-item-arrow">›</span>`;
       statusTrigger.querySelector('.ag-cm-item-label').textContent = copy.setStatus;
       statusTrigger.addEventListener('mouseenter', openSubmenu);
+      statusTrigger.addEventListener('mouseleave', scheduleSubmenuClose);
       statusTrigger.addEventListener('click', (ev) => {
         ev.stopPropagation?.();
-        if (submenu) closeSubmenu();
-        else openSubmenu();
+        openSubmenu();
       });
 
       const exportBtn = doc.createElement('button');
@@ -624,21 +728,28 @@
     function handleContextMenu(ev) {
       if (!started || !ev) return;
 
-      // 1. 左侧会话列表行右键（设置状态 + 导出会话 + 原生更多）
-      if (sidebarContextMenuEnabled) {
-        const rowHit = extractSidebarRowFromEvent(ev.target);
-        if (rowHit) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          showSidebarSessionMenu({
-            x: ev.clientX || 0,
-            y: ev.clientY || 0,
-            row: rowHit.row,
-            sessionId: rowHit.sessionId,
-            sessionTitle: rowHit.sessionTitle
-          });
+      // 1. 左侧会话列表行右键（增强模式 / 兼容模式 / 原始模式）
+      const rowHit = extractSidebarRowFromEvent(ev.target);
+      if (rowHit) {
+        if (sidebarContextMenuMode === 'native') {
           return;
         }
+        const isFilterResultRow = rowHit.row?.getAttribute?.('data-ag-sb-result-row') === 'true';
+        if (sidebarContextMenuMode === 'compat' && !isFilterResultRow) {
+          closeMenu();
+          stageCompatNativeMenu(rowHit, ev.clientX || 0, ev.clientY || 0);
+          return;
+        }
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        showSidebarSessionMenu({
+          x: ev.clientX || 0,
+          y: ev.clientY || 0,
+          row: rowHit.row,
+          sessionId: rowHit.sessionId,
+          sessionTitle: rowHit.sessionTitle
+        });
+        return;
       }
 
       // 2. 对话区本地文件链接右键（在资源管理器/Finder 中显示 + 复制路径）
@@ -662,14 +773,22 @@
       if (started || !doc) return;
       started = true;
       try { doc.addEventListener('contextmenu', handleContextMenu, true); } catch { }
+      const subFn = typeof options.onSubscribeNativeContextMenuAction === 'function'
+        ? options.onSubscribeNativeContextMenuAction
+        : win?.contextMeterAPI?.onNativeContextMenuAction;
+      if (typeof subFn === 'function') {
+        try { unsubNativeMenuAction = subFn(handleNativeCompatMenuAction); } catch { }
+      }
     }
 
     function setConfig(patch = {}) {
       if (typeof patch.fileLinkContextMenuEnabled === 'boolean') {
         fileLinkContextMenuEnabled = patch.fileLinkContextMenuEnabled;
       }
-      if (typeof patch.sidebarContextMenuEnabled === 'boolean') {
-        sidebarContextMenuEnabled = patch.sidebarContextMenuEnabled;
+      if (typeof patch.sidebarContextMenuMode === 'string') {
+        sidebarContextMenuMode = normalizeSidebarContextMenuMode(patch.sidebarContextMenuMode);
+      } else if (typeof patch.sidebarContextMenuEnabled === 'boolean') {
+        sidebarContextMenuMode = patch.sidebarContextMenuEnabled ? 'enhanced' : 'native';
       }
     }
 
@@ -687,6 +806,10 @@
       if (doc && started) {
         try { doc.removeEventListener('contextmenu', handleContextMenu, true); } catch { }
       }
+      if (typeof unsubNativeMenuAction === 'function') {
+        try { unsubNativeMenuAction(); } catch { }
+        unsubNativeMenuAction = null;
+      }
       started = false;
       closeMenu();
     }
@@ -698,6 +821,7 @@
       setTheme,
       closeMenu,
       dispose,
+      getSidebarContextMenuMode: () => sidebarContextMenuMode,
       isMenuOpen: () => Boolean(menuHost && menuHost.isConnected),
       getMenuHost: () => menuHost
     };
@@ -705,6 +829,8 @@
 
   const exported = {
     CONTEXT_MENU_I18N,
+    SIDEBAR_CONTEXT_MENU_MODES,
+    normalizeSidebarContextMenuMode,
     getMenuCopy,
     decodeLocalPathForCopy,
     looksLikeLocalPathString,

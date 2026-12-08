@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Proxy uitschakelen en directe verbinding herstellen",
   "ns.proxyResetDirect.desc": "Schakelt de No-TUN-proxy uit en verwijdert alleen de door de plug-in geschreven startparameters en omgevingsvariabelen",
   "ns.proxyResetDirect.btn": "Proxy uitschakelen en directe verbinding herstellen",
-  "modelsUsage.unattributedNote": "Dit betekent dat lokale records geen modelinformatie bevatten en bewijst niet dat verzoeken naar een ander model zijn doorgestuurd."
+  "modelsUsage.unattributedNote": "Dit betekent dat lokale records geen modelinformatie bevatten en bewijst niet dat verzoeken naar een ander model zijn doorgestuurd.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Contextmenu voor zijbalkgesprekken",
+  "settingsExtra.sidebarContextMenuModeDesc": "Uitgebreid gebruikt pluginmenu, Compatibel voegt status en export toe aan origineel menu, Origineel houdt hostmenu",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Uitgebreid",
+  "settingsExtra.sidebarContextMenuModeCompat": "Compatibel",
+  "settingsExtra.sidebarContextMenuModeNative": "Origineel"
 }

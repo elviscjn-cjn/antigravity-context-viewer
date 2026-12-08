@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "ปิดพร็อกซีและคืนค่าการเชื่อมต่อโดยตรง",
   "ns.proxyResetDirect.desc": "ปิดพร็อกซี No-TUN และล้างอาร์กิวเมนต์การเปิดและตัวแปรสภาพแวดล้อมที่ปลั๊กอินเขียนไว้ โดยไม่ลบพร็อกซีของคุณเอง",
   "ns.proxyResetDirect.btn": "ปิดพร็อกซีและคืนค่าการเชื่อมต่อโดยตรง",
-  "modelsUsage.unattributedNote": "หมายความว่าบันทึกในเครื่องไม่มีข้อมูลโมเดล และไม่ได้พิสูจน์ว่าคำขอถูกส่งต่อไปยังโมเดลอื่น"
+  "modelsUsage.unattributedNote": "หมายความว่าบันทึกในเครื่องไม่มีข้อมูลโมเดล และไม่ได้พิสูจน์ว่าคำขอถูกส่งต่อไปยังโมเดลอื่น",
+  "settingsExtra.sidebarContextMenuModeTitle": "เมนูคลิกขวาบทสนทนาในแถบด้านข้าง",
+  "settingsExtra.sidebarContextMenuModeDesc": "โหมดเสริมใช้เมนูปลั๊กอิน โหมดเข้ากันได้เพิ่มสถานะและส่งออกในเมนูเดิม โหมดเดิมใช้เมนูแอปเท่านั้น",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "โหมดเสริม",
+  "settingsExtra.sidebarContextMenuModeCompat": "โหมดเข้ากันได้",
+  "settingsExtra.sidebarContextMenuModeNative": "โหมดเดิม"
 }

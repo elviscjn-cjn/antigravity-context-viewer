@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Wyłącz proxy i przywróć połączenie bezpośrednie",
   "ns.proxyResetDirect.desc": "Wyłącza proxy No-TUN oraz usuwa wyłącznie parametry uruchamiania i zmienne środowiskowe zapisane przez wtyczkę",
   "ns.proxyResetDirect.btn": "Wyłącz proxy i przywróć połączenie bezpośrednie",
-  "modelsUsage.unattributedNote": "Oznacza to brak informacji o modelu w lokalnych zapisach i nie dowodzi przekierowania zapytań do innego modelu."
+  "modelsUsage.unattributedNote": "Oznacza to brak informacji o modelu w lokalnych zapisach i nie dowodzi przekierowania zapytań do innego modelu.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu kontekstowe rozmów na pasku bocznym",
+  "settingsExtra.sidebarContextMenuModeDesc": "Rozszerzony używa menu wtyczki, Zgodny dodaje status i eksport do natywnego menu, Natywny zachowuje menu hosta",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Rozszerzony",
+  "settingsExtra.sidebarContextMenuModeCompat": "Zgodny",
+  "settingsExtra.sidebarContextMenuModeNative": "Natywny"
 }

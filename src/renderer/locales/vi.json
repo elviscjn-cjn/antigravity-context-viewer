@@ -5283,5 +5283,10 @@
   "ns.proxyResetDirect.title": "Tắt proxy và khôi phục kết nối trực tiếp",
   "ns.proxyResetDirect.desc": "Tắt proxy No-TUN và chỉ xóa tham số khởi chạy cùng biến môi trường do tiện ích ghi, không xóa proxy của bạn",
   "ns.proxyResetDirect.btn": "Tắt proxy và khôi phục kết nối trực tiếp",
-  "modelsUsage.unattributedNote": "Điều này cho biết bản ghi cục bộ không có thông tin mô hình và không chứng minh yêu cầu bị chuyển sang mô hình khác."
+  "modelsUsage.unattributedNote": "Điều này cho biết bản ghi cục bộ không có thông tin mô hình và không chứng minh yêu cầu bị chuyển sang mô hình khác.",
+  "settingsExtra.sidebarContextMenuModeTitle": "Menu chuột phải hội thoại thanh bên",
+  "settingsExtra.sidebarContextMenuModeDesc": "Nâng cao dùng menu tiện ích, Tương thích thêm trạng thái và xuất vào menu gốc, Gốc giữ menu ứng dụng",
+  "settingsExtra.sidebarContextMenuModeEnhanced": "Nâng cao",
+  "settingsExtra.sidebarContextMenuModeCompat": "Tương thích",
+  "settingsExtra.sidebarContextMenuModeNative": "Gốc"
 }
