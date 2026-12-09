@@ -368,3 +368,38 @@ test('安全边界与原样纯文本复制: 跳过插件面板和文件查看器
   const extracted = extractCodeText(pre);
   assert.equal(extracted, rawLines.join('\n'), '提取的代码必须与原始代码逐字符完全一致且不含行号或标题');
 });
+
+test('打字隔离: 当 conversation-view 同时包含消息滚动区与输入框时，观察器必须收窄至纯消息区且不含输入框', () => {
+  const doc = createMockDocument();
+  const convView = doc.createElement('div');
+  convView.setAttribute('data-testid', 'conversation-view');
+  const msgScroller = doc.createElement('div');
+  msgScroller.className = 'overflow-y-auto';
+  const turn = doc.createElement('div');
+  turn.setAttribute('data-turn-index', '0');
+  msgScroller.appendChild(turn);
+  const composerWrap = doc.createElement('div');
+  const composer = doc.createElement('div');
+  composer.setAttribute('contenteditable', 'true');
+  composerWrap.appendChild(composer);
+  convView.appendChild(msgScroller);
+  convView.appendChild(composerWrap);
+  doc.body.appendChild(convView);
+
+  const observed = [];
+  class FakeMO {
+    observe(target, opts) { observed.push({ target, opts }); }
+    disconnect() {}
+  }
+
+  const ctrl = createCodeBlockCollapseController({
+    document: doc,
+    window: { MutationObserver: FakeMO },
+    lang: 'zh-CN'
+  });
+  ctrl.start();
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].target, msgScroller, '观察目标应收窄到不含输入框的消息滚动子容器');
+  assert.equal(observed[0].target.contains(composer), false, '观察目标绝不能包含输入框');
+  ctrl.dispose();
+});

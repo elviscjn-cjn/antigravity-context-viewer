@@ -138134,11 +138134,49 @@ if (typeof module !== 'undefined' && module.exports) {
     return isExcludedNode(preEl);
   }
 
+  function narrowToMessageContainerWithoutComposer(container) {
+    if (!container || typeof container.querySelector !== 'function') return container;
+    const composer = container.querySelector('[contenteditable="true"], textarea');
+    if (!composer) return container;
+    let cur = container;
+    for (let depth = 0; depth < 6 && cur; depth += 1) {
+      const children = cur.children || [];
+      let nextWrapper = null;
+      let msgCandidate = null;
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        if (!isElementLike(ch) || isExcludedNode(ch)) continue;
+        const hasComposer = typeof ch.contains === 'function' ? ch.contains(composer) : Boolean(ch.querySelector?.('[contenteditable="true"], textarea'));
+        if (hasComposer) {
+          nextWrapper = ch;
+          continue;
+        }
+        const looksLikeMessages = Boolean(
+          ch.querySelector?.('[data-turn-index], [data-bubble-side], pre, .md-code-surface')
+          || /\boverflow-y-(?:auto|scroll)\b/.test(String(ch.className || ''))
+        );
+        if (looksLikeMessages) {
+          msgCandidate = ch;
+          break;
+        }
+      }
+      if (msgCandidate) return msgCandidate;
+      if (nextWrapper) {
+        cur = nextWrapper;
+        continue;
+      }
+      break;
+    }
+    return container;
+  }
+
   function resolveChatObserveRoot(doc) {
     if (!doc || typeof doc.querySelector !== 'function') return null;
     for (let i = 0; i < CHAT_CONTAINER_SELECTORS.length; i += 1) {
       const candidate = doc.querySelector(CHAT_CONTAINER_SELECTORS[i]);
-      if (candidate && !isExcludedNode(candidate)) return candidate;
+      if (candidate && !isExcludedNode(candidate)) {
+        return narrowToMessageContainerWithoutComposer(candidate);
+      }
     }
     return null;
   }
@@ -138645,9 +138683,7 @@ if (typeof module !== 'undefined' && module.exports) {
         }
       });
 
-      observer.observe(nextTarget, observingChatRoot
-        ? { childList: true, subtree: true, characterData: true }
-        : { childList: true, subtree: true });
+      observer.observe(nextTarget, { childList: true, subtree: true });
     }
 
     function start() {
@@ -220400,7 +220436,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '242b95bb6dc9e306',
+    buildId: 'bb3d0400eff89559',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
