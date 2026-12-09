@@ -223,6 +223,8 @@ function resolveModelContextLimit(ruleValue, modelInfo) {
   const spec = parseContextOverrideSpec(ruleValue);
   if (!spec) return null;
 
+  const rawMaxTokens = Number(modelInfo?.maxTokens ?? modelInfo?.max_tokens ?? 0);
+  const hasModelMaxTokens = Number.isFinite(rawMaxTokens) && rawMaxTokens > 0;
   const ceiling = computeModelDynamicCeiling(modelInfo);
   if (spec.kind === 'dynamic') {
     return ceiling >= MIN_CONTEXT_LIMIT ? ceiling : null;
@@ -232,6 +234,7 @@ function resolveModelContextLimit(ruleValue, modelInfo) {
     const scaled = Math.floor((ceiling * spec.percent) / 100);
     return scaled >= MIN_CONTEXT_LIMIT ? scaled : null;
   }
+  if (hasModelMaxTokens && ceiling < MIN_CONTEXT_LIMIT) return null;
   const limit = ceiling >= MIN_CONTEXT_LIMIT ? Math.min(spec.tokens, ceiling) : spec.tokens;
   return Number.isSafeInteger(limit) && limit >= MIN_CONTEXT_LIMIT ? limit : null;
 }
