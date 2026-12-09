@@ -565,6 +565,11 @@
 
   const SIDECAR_POLL_INTERVAL_MS = 20000;
   let snapshotPollTimer = null;
+  let lastViewportVisible = false;
+
+  function isPanelViewportVisible() {
+    return !document.hidden && window.innerWidth > 0 && window.innerHeight > 0;
+  }
 
   function stopSnapshotPolling() {
     if (snapshotPollTimer) {
@@ -574,9 +579,9 @@
   }
 
   function startSnapshotPolling() {
-    if (snapshotPollTimer || document.hidden) return;
+    if (snapshotPollTimer || !isPanelViewportVisible()) return;
     snapshotPollTimer = setInterval(() => {
-      if (document.hidden) {
+      if (!isPanelViewportVisible()) {
         stopSnapshotPolling();
         return;
       }
@@ -584,15 +589,28 @@
     }, SIDECAR_POLL_INTERVAL_MS);
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+  function syncSnapshotPollingVisibility() {
+    const visible = isPanelViewportVisible();
+    if (!visible) {
+      lastViewportVisible = false;
       stopSnapshotPolling();
-    } else {
-      void refreshSnapshot(false);
-      startSnapshotPolling();
+      return;
     }
-  });
+    if (!lastViewportVisible) {
+      lastViewportVisible = true;
+      void refreshSnapshot(false);
+    }
+    startSnapshotPolling();
+  }
 
-  void refreshSnapshot(false);
-  startSnapshotPolling();
+  document.addEventListener('visibilitychange', syncSnapshotPollingVisibility);
+  window.addEventListener('resize', syncSnapshotPollingVisibility, { passive: true });
+  if (typeof ResizeObserver === 'function' && document.documentElement) {
+    try {
+      const ro = new ResizeObserver(syncSnapshotPollingVisibility);
+      ro.observe(document.documentElement);
+    } catch { }
+  }
+
+  syncSnapshotPollingVisibility();
 })();

@@ -1542,8 +1542,38 @@ let cachedTokenHistoryDiskSig = '';
 let cachedTokenHistoryBaseSig = '';
 let cachedTokenHistoryTranscriptSigs = null;
 
+const _allTrajectoriesSummaryCache = new Map();
+const ALL_TRAJECTORIES_SUMMARY_TTL_MS = 15000;
+const _turnStateResultCache = new Map();
+const TURN_STATE_IDLE_TTL_MS = 15000;
+const COLLECT_RUNNING_TTL_MS = 12000;
+const COLLECT_IDLE_TTL_MS = 30000;
+
+function isCascadeStatusRunning(status) {
+  return /RUNNING|STREAM|THINK|ACTIVE|IN_PROGRESS/i.test(String(status || ''));
+}
+
+async function fetchAllCascadeTrajectoriesCached(origin, callFn, options = {}) {
+  const key = String(origin || '').toLowerCase();
+  const now = Date.now();
+  if (!options.force) {
+    const cached = _allTrajectoriesSummaryCache.get(key);
+    if (cached && (now - cached.at) < ALL_TRAJECTORIES_SUMMARY_TTL_MS) {
+      return cached.data;
+    }
+  }
+  const data = await callFn('GetAllCascadeTrajectories', {});
+  if (data && typeof data === 'object') {
+    setBoundedMap(_allTrajectoriesSummaryCache, key, { at: Date.now(), data }, 16);
+  }
+  return data;
+}
+
 function clearIncrementalReadCachesForTest() {
   conversations.clear();
+  _allTrajectoriesSummaryCache.clear();
+  _turnStateResultCache.clear();
+  _turnStateGmCountCache.clear();
   transcriptTimelineIncrementalCache.clear();
   sessionTimelineResultCache.clear();
   cachedTokenHistory = null;
@@ -1739,7 +1769,11 @@ async function collect(origin, id, options = {}) {
   const previous = conversations.get(key);
   if (previous?.pending && !options.force) return previous.pending;
   if (options.clearFilesCache) filesCache.clear();
-  if (!options.force && previous?.result && Date.now() - previous.at < 12000) return previous.result;
+  if (!options.force && previous?.result) {
+    const prevRunning = isCascadeStatusRunning(previous.incMeta?.cascadeStatus ?? previous.result?.cascadeStatus);
+    const cacheTtlMs = prevRunning ? COLLECT_RUNNING_TTL_MS : COLLECT_IDLE_TTL_MS;
+    if (Date.now() - previous.at < cacheTtlMs) return previous.result;
+  }
   const taskSeq = ++collectTaskSeq;
   const task = (async () => {
     const signal = abortController?.signal || null;
@@ -1786,9 +1820,10 @@ async function collect(origin, id, options = {}) {
       let tailStepsOffset = 0;
       let lastStepSig = '';
       let usedIncrementalPath = false;
+      let summaryEntryFromAll = null;
 
-      // 长会话二次及以后轮询优先走真正轻量的 GetAllCascadeTrajectories (~30KB) + 尾部 GeneratorMetadata (~3KB)，
-      // 避免调用返回全量步骤的 GetCascadeTrajectory，无变化直接复用缓存，有新增按 stepOffset 增量拉取
+      // 长会话二次及以后轮询优先走轻量的 GetAllCascadeTrajectories 与尾部 GeneratorMetadata，
+      // 无变化直接复用缓存，有新增按 stepOffset 增量拉取
       if (prevMeta) {
         try {
           let headExpected = null;
@@ -1797,11 +1832,12 @@ async function collect(origin, id, options = {}) {
           let headLastModified = null;
           let headObj = null;
 
-          // 1. 优先查 GetAllCascadeTrajectories 摘要（实测 ~30KB，不拉取 85MB 步骤体）
+          // 1. 优先查 GetAllCascadeTrajectories 摘要（共享短 TTL 缓存）
           let summaryEntry = null;
           try {
-            const allSummaries = await call('GetAllCascadeTrajectories', {});
+            const allSummaries = await fetchAllCascadeTrajectoriesCached(origin, call, { force: options.force === true });
             summaryEntry = allSummaries?.trajectorySummaries?.[id] || allSummaries?.trajectorySummaries?.[id.toLowerCase()] || null;
+            if (summaryEntry) summaryEntryFromAll = summaryEntry;
           } catch { }
           if (isSuperseded()) return { version: PROJECT_VERSION, conversation: id, abortedStale: true, scannedAt: Date.now(), errors: [] };
 
@@ -1964,7 +2000,68 @@ async function collect(origin, id, options = {}) {
 
       if (!usedIncrementalPath) {
         incrementalReadStats.collectFullRuns += 1;
-        full = await call('GetCascadeTrajectory', { cascadeId: id, trajectoryVerbosity: 3 });
+        // 首次扫描优先通过摘要 + GetCascadeTrajectorySteps 分页拉取，避开单次超大型 GetCascadeTrajectory 响应
+        let summaryEntry = summaryEntryFromAll;
+        if (!summaryEntry) {
+          try {
+            const allSummaries = await fetchAllCascadeTrajectoriesCached(origin, call, { force: options.force === true });
+            summaryEntry = allSummaries?.trajectorySummaries?.[id] || allSummaries?.trajectorySummaries?.[id.toLowerCase()] || null;
+            if (summaryEntry) summaryEntryFromAll = summaryEntry;
+          } catch { }
+        }
+        if (isSuperseded()) return { version: PROJECT_VERSION, conversation: id, abortedStale: true, scannedAt: Date.now(), errors: [] };
+
+        const summaryStepCount = Number(summaryEntry?.stepCount);
+        if (summaryEntry && Number.isFinite(summaryStepCount) && summaryStepCount > 0) {
+          try {
+            const pagedSteps = [];
+            let pagedOk = true;
+            for (let pageNo = 0; pageNo < 400 && pagedSteps.length < summaryStepCount; pageNo++) {
+              if (isSuperseded()) return { version: PROJECT_VERSION, conversation: id, abortedStale: true, scannedAt: Date.now(), errors: [] };
+              const page = await call('GetCascadeTrajectorySteps', { cascadeId: id, stepOffset: pagedSteps.length, trajectoryVerbosity: 3 });
+              const chunk = Array.isArray(page?.steps) ? page.steps : [];
+              if (!chunk.length) {
+                pagedOk = false;
+                break;
+              }
+              pagedSteps.push(...chunk);
+            }
+            if (pagedOk && pagedSteps.length >= summaryStepCount) {
+              let gmRows = [];
+              try {
+                const gmPage = await call('GetCascadeTrajectoryGeneratorMetadata', { cascadeId: id, generatorMetadataOffset: 0, includeMessages: false });
+                if (Array.isArray(gmPage?.generatorMetadata)) gmRows = gmPage.generatorMetadata;
+              } catch { }
+              const sumTitle = String(summaryEntry.title || summaryEntry.summary || '').trim();
+              full = {
+                status: summaryEntry.status || null,
+                numTotalSteps: pagedSteps.length,
+                numTotalGeneratorMetadata: gmRows.length,
+                title: sumTitle,
+                cloud: summaryEntry.cloud === true,
+                isRemote: summaryEntry.isRemote === true,
+                trajectory: {
+                  cascadeId: id,
+                  steps: pagedSteps,
+                  generatorMetadata: gmRows,
+                  summary: String(summaryEntry.summary || '').trim(),
+                  title: sumTitle,
+                  metadata: {
+                    summary: String(summaryEntry.summary || '').trim(),
+                    ...(Array.isArray(summaryEntry.workspaces) ? { workspaces: summaryEntry.workspaces } : {}),
+                    ...(Array.isArray(summaryEntry.workspaceUris) ? { workspaceUris: summaryEntry.workspaceUris } : {})
+                  }
+                }
+              };
+            }
+          } catch {
+            full = null;
+          }
+        }
+
+        if (!full) {
+          full = await call('GetCascadeTrajectory', { cascadeId: id, trajectoryVerbosity: 3 });
+        }
         if (isSuperseded()) return { version: PROJECT_VERSION, conversation: id, abortedStale: true, scannedAt: Date.now(), errors: [] };
         trajectory = full.trajectory;
         if (!trajectory) throw new Error('未取得会话历史，无法完整统计');
@@ -2481,6 +2578,7 @@ async function collect(origin, id, options = {}) {
           numTotalSteps: expected,
           generatorCount: count,
           cascadeStatus: full.status || null,
+          lastModifiedTime: String(summaryEntryFromAll?.lastModifiedTime || prevMeta?.lastModifiedTime || ''),
           lastStepSig,
           sessionBase: sessionBaseSnapshot,
           attachments,
@@ -2525,6 +2623,13 @@ async function collectTurnState(origin, id, options = {}) {
   const safeOrigin = normalizeLoopbackOrigin(origin);
   if (!safeOrigin || !/^[a-f\d-]{36}$/i.test(id)) throw new Error('无效本机会话');
   origin = safeOrigin;
+  const turnCacheKey = `${origin}|${id.toLowerCase()}`;
+  if (!options.force) {
+    const cachedTurn = _turnStateResultCache.get(turnCacheKey);
+    if (cachedTurn && !isCascadeStatusRunning(cachedTurn.data?.cascadeStatus) && (Date.now() - cachedTurn.at) < TURN_STATE_IDLE_TTL_MS) {
+      return { ...cachedTurn.data, fetchedAt: Date.now() };
+    }
+  }
   let token = csrfTokenByOrigin.get(origin) || null;
   if (!token) {
     token = await resolveCollectCsrfToken(origin, null, options, () => false);
@@ -2550,7 +2655,7 @@ async function collectTurnState(origin, id, options = {}) {
 
   let summaryEntry = null;
   try {
-    const allSummaries = await call('GetAllCascadeTrajectories', {});
+    const allSummaries = await fetchAllCascadeTrajectoriesCached(origin, call, { force: options.force === true });
     summaryEntry = allSummaries?.trajectorySummaries?.[id] || allSummaries?.trajectorySummaries?.[id.toLowerCase()] || null;
   } catch { }
 
@@ -2650,7 +2755,7 @@ async function collectTurnState(origin, id, options = {}) {
     nowMs
   });
 
-  return {
+  const turnResult = {
     conversation: id,
     cascadeStatus,
     numTotalSteps: totalSteps,
@@ -2658,6 +2763,8 @@ async function collectTurnState(origin, id, options = {}) {
     turnTiming,
     fetchedAt: nowMs
   };
+  setBoundedMap(_turnStateResultCache, turnCacheKey, { at: nowMs, data: turnResult }, 32);
+  return turnResult;
 }
 
 let cachedTokenHistory = null;

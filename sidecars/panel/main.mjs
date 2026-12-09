@@ -42,8 +42,8 @@ const { cleanupStaleAccountTempFiles } = require(join(PLUGIN_ROOT, 'meter-accoun
 
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
-const POLL_IDLE_INTERVAL_MS = 10000;
-const LEASE_HEARTBEAT_MS = 6000;
+const POLL_IDLE_INTERVAL_MS = 30000;
+const LEASE_HEARTBEAT_MS = 10000;
 const SNAPSHOT_TTL_FAST_MS = 15000;
 const SNAPSHOT_TTL_MEDIUM_MS = 30000;
 const SNAPSHOT_TTL_SLOW_MS = 60000;
@@ -624,6 +624,8 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   }
 
+  let lastResolvedConvProbeAt = 0;
+
   /**
    * 尝试解析当前最活跃的会话 UUID（依次回退：请求参数 -> 环境变量 -> CDP 活跃页 -> 本地 LS 最近轨迹）
    */
@@ -635,6 +637,9 @@ export async function bootNativeSidecarRuntime(options = {}) {
     const direct = clean(explicitId) || clean(process.env.ANTIGRAVITY_CONVERSATION_ID) || clean(runtimeState.lastConversationId);
     if (direct) return direct;
     if (isTestMode) return '';
+    const now = Date.now();
+    if (now - lastResolvedConvProbeAt < POLL_IDLE_INTERVAL_MS) return '';
+    lastResolvedConvProbeAt = now;
     try {
       const { connect } = require(join(PLUGIN_ROOT, 'local-api.js'));
       const api = await connect({ useSidecarEnv: true });

@@ -1199,6 +1199,8 @@ function createLiveRequestHandler({
     stateDir: getStateDir(),
     ...(boundCdpPort ? { port: boundCdpPort, strictPort: true } : {})
   });
+  let runtimeI18nProbeCache = null;
+  const RUNTIME_I18N_PROBE_CACHE_TTL_MS = 30000;
   const getRuntimeI18nFns = () => {
     const liveI18n = (_injectRuntimeI18n && _probeRuntimeI18n) ? null : require('./live-i18n');
     return {
@@ -1484,9 +1486,15 @@ function createLiveRequestHandler({
             const diskZhActive = Boolean(cfg.modules?.chinese?.enabled && String(cfg.modules?.chinese?.language || '').toLowerCase() !== 'en');
             let runtimeChineseActive = false;
             try {
-              const { probeFn } = getRuntimeI18nFns();
-              const probeRes = await probeFn(buildRuntimeI18nOpts());
-              runtimeChineseActive = Boolean(probeRes && probeRes.chineseActiveTargets > 0);
+              const nowMs = Date.now();
+              if (!request?.forceProbe && runtimeI18nProbeCache && (nowMs - runtimeI18nProbeCache.at) < RUNTIME_I18N_PROBE_CACHE_TTL_MS) {
+                runtimeChineseActive = runtimeI18nProbeCache.active;
+              } else {
+                const { probeFn } = getRuntimeI18nFns();
+                const probeRes = await probeFn(buildRuntimeI18nOpts());
+                runtimeChineseActive = Boolean(probeRes && probeRes.chineseActiveTargets > 0);
+                runtimeI18nProbeCache = { at: Date.now(), active: runtimeChineseActive };
+              }
             } catch { }
             runtime.chineseActive = runtimeChineseActive;
             runtime.chineseMode = 'cdp-runtime';
@@ -1507,6 +1515,7 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/toggle-module') {
+          runtimeI18nProbeCache = null;
           const { loadModulesConfig, saveModulesConfig, inspectDiskModules, normalizeBrandTitle, normalizeClientLanguage, testProxyHealth } = require('./modules-config');
           const cfg = loadModulesConfig();
           const mod = request?.name;
@@ -2389,11 +2398,23 @@ function createLiveRequestHandler({
             res.end(JSON.stringify({ ok: false, error: 'Language Server 尚未就绪' }));
             return;
           }
-          const data = await collectTurnState(effectiveOrigin, request.id, {
+          const turnRemoteOrigin = typeof isRemoteCdpOrigin === 'function' ? Boolean(isRemoteCdpOrigin(effectiveOrigin)) : false;
+          const turnSessionFetch = turnRemoteOrigin ? effectiveSessionFetch : undefined;
+          const runTurnState = (sf) => collectTurnState(effectiveOrigin, request.id, {
             ...(effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {}),
-            ...(effectiveSessionFetch ? { sessionFetch: effectiveSessionFetch } : {}),
+            ...(sf ? { sessionFetch: sf } : {}),
             ...(effectiveCsrfResolver ? { resolveCsrfToken: effectiveCsrfResolver } : {})
           });
+          let data;
+          try {
+            data = await runTurnState(turnSessionFetch);
+          } catch (directErr) {
+            if (!turnSessionFetch && effectiveSessionFetch) {
+              data = await runTurnState(effectiveSessionFetch);
+            } else {
+              throw directErr;
+            }
+          }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
             ok: true,
@@ -2738,15 +2759,26 @@ function createLiveRequestHandler({
         }
         const scanRemoteOrigin = typeof isRemoteCdpOrigin === 'function' ? Boolean(isRemoteCdpOrigin(effectiveOrigin)) : false;
         const scanProjectMemoryLocal = Boolean(effectiveOrigin && effectiveOrigin === reqOrigin && !scanRemoteOrigin);
-        const data = await collect(effectiveOrigin, request.id, {
+        const scanSessionFetch = scanRemoteOrigin ? effectiveSessionFetch : undefined;
+        const runScanCollect = (sf) => collect(effectiveOrigin, request.id, {
           force: request.force === true,
           ...(effectiveCsrfToken ? { csrfToken: effectiveCsrfToken } : {}),
-          ...(effectiveSessionFetch ? { sessionFetch: effectiveSessionFetch } : {}),
+          ...(sf ? { sessionFetch: sf } : {}),
           ...(effectiveCsrfResolver ? { resolveCsrfToken: effectiveCsrfResolver } : {}),
           projectMemoryLocal: scanProjectMemoryLocal,
           allowHostOriginFallback: true,
           fallbackOrigins: Array.from(allowedSet).filter(o => o !== effectiveOrigin && (!selfBridgeOrigin || o !== selfBridgeOrigin))
         });
+        let data;
+        try {
+          data = await runScanCollect(scanSessionFetch);
+        } catch (directErr) {
+          if (!scanSessionFetch && effectiveSessionFetch) {
+            data = await runScanCollect(effectiveSessionFetch);
+          } else {
+            throw directErr;
+          }
+        }
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
           ok: true,
@@ -3227,7 +3259,7 @@ async function reinjectMissingCdpPagesIfNeeded(cdpState, liveSessionInfo, option
   }
 
   const verifiedPageMap = options.verifiedPageMap instanceof Map ? options.verifiedPageMap : null;
-  const reverifyIntervalMs = options.reverifyIntervalMs ?? 6000;
+  const reverifyIntervalMs = options.reverifyIntervalMs ?? 30000;
   const now = Date.now();
   const cdpClientFactory = typeof options._createCdpClient === 'function' ? options._createCdpClient : createCdpClient;
   const probeOwnerHealthFn = typeof options._probeOwnerHealth === 'function' ? options._probeOwnerHealth : probeLiveHostOwnerHealth;
