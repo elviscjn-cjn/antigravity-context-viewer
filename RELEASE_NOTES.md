@@ -42,7 +42,7 @@
 ### 致谢
 
 - 感谢 Ofri Peretz（@ofri-peretz）提交 #226.
-- 感谢 @davidfu-dev 贡献 VS Code 扩展初版参考实现（#142）.
+- 感谢 @davidfu-dev 贡献 VS Code 扩展初版实现（#142）.
 - 感谢 张旻昊（@keaihh0325）提交 #227.
 - 感谢 @NUTTCHGROUP 提交 #220 与 #222.
 - 感谢 @over-star（#225）、@jackgojo931-cyber（#228、#229）、@xinluoxueyuan（#230）、@Blackwatch927（#231）、@Jask0b 与 @mandyssanctuary-cloud（留言板 #161）的详细反馈与排查.
@@ -90,7 +90,7 @@
 ### Credits
 
 - Thanks to Ofri Peretz (@ofri-peretz) for contributing #226.
-- Thanks to @davidfu-dev for the initial VS Code extension reference implementation (#142).
+- Thanks to @davidfu-dev for the initial VS Code extension implementation (#142).
 - Thanks to 张旻昊 (@keaihh0325) for contributing #227.
 - Thanks to @NUTTCHGROUP for contributing #220 and #222.
 - Thanks to @over-star (#225), @jackgojo931-cyber (#228, #229), @xinluoxueyuan (#230), @Blackwatch927 (#231), @Jask0b, and @mandyssanctuary-cloud (Issue #161) for detailed reports and diagnostics.
