@@ -31,7 +31,7 @@ const {
   syncPricingCatalogAsync
 } = require('./meter-collector');
 const { normalizeProxyUrl, normalizeBypassListForCompare, parseAndValidateProxyUrl, redactProxyUrl } = require('./meter-proxy');
-const { getStateDir, findAsarPath, builtinAsar } = require('./asar-engine');
+const { getStateDir, findAsarPath, builtinAsar, getRawFs } = require('./asar-engine');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
 const { compareVersions } = require('./meter-core');
 
@@ -66,8 +66,9 @@ function resolveLiveHostTargetVersion() {
     }
   } catch { }
   try {
+    const rawFs = getRawFs();
     const asarPath = findAsarPath(null);
-    if (asarPath && fs.existsSync(asarPath)) {
+    if (asarPath && rawFs.existsSync(asarPath)) {
       const pkg = JSON.parse(builtinAsar.extractFile(asarPath, 'package.json').toString('utf8'));
       if (pkg?.version) return String(pkg.version);
     }

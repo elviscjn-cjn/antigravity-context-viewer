@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 const {
   getStateDir,
+  getRawFs,
   isIsolatedTestPath,
   resolveAsarTarget,
   computeAsarTargetKey,
@@ -1785,7 +1786,7 @@ function sendSystemNotification(payload = {}, options = {}) {
 function statLightSig(filePath) {
   try {
     if (!filePath) return 'none';
-    const st = fs.statSync(filePath);
+    const st = getRawFs().statSync(filePath);
     return `${st.size}:${Math.floor(Number(st.mtimeMs) || 0)}`;
   } catch {
     return 'missing';

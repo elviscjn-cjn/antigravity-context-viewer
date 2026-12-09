@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { getStateDir, getAppDataDir, isIsolatedTestPath, builtinAsar, collectUnpackedPaths, loadAsarEngine, computeAsarTargetKey, normalizeTargetPathForCompare } = require('./asar-engine');
+const { getStateDir, getAppDataDir, isIsolatedTestPath, builtinAsar, collectUnpackedPaths, loadAsarEngine, getRawFs, computeAsarTargetKey, normalizeTargetPathForCompare } = require('./asar-engine');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
 const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
 const { acquireFileLock, cleanupStaleBundleLockFile } = require('./modules-config');
@@ -19,7 +19,55 @@ const {
 } = require('./modular-installer');
 
 const asar = loadAsarEngine();
-const sha = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const sha = (file, rawFs = getRawFs()) => crypto.createHash('sha256').update(rawFs.readFileSync(file)).digest('hex');
+
+function createRestoreError(message, extra = {}) {
+  const err = new Error(message);
+  Object.assign(err, extra);
+  return err;
+}
+
+/**
+ * 通过同目录临时文件 + SHA256 校验 + renameSync 原子替换目标 app.asar，
+ * 避免在客户端运行占用文件时流式覆写导致写一半损坏原文件。
+ */
+function atomicReplaceAsarFromVerifiedBackup(backupPath, targetFile, expectedSha, rawFs = getRawFs()) {
+  if (!backupPath || !rawFs.existsSync(backupPath)) {
+    throw createRestoreError('未找到可用的官方原版备份文件，已保护当前文件未做改动。', { restoreCode: 'backup_missing' });
+  }
+  const actualBackupSha = sha(backupPath, rawFs);
+  if (!expectedSha || actualBackupSha !== expectedSha) {
+    throw createRestoreError('原版备份文件 SHA256 校验不通过，已中止还原并保留原文件未改动。', { restoreCode: 'backup_checksum_mismatch' });
+  }
+  const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+  const tmpFile = path.join(path.dirname(targetFile), `${path.basename(targetFile)}.ag-restore-${stamp}.tmp`);
+  try {
+    rawFs.copyFileSync(backupPath, tmpFile);
+    if (sha(tmpFile, rawFs) !== expectedSha) {
+      throw createRestoreError('临时还原文件 SHA256 校验失败，已中止覆盖并保留原文件。', { restoreCode: 'backup_checksum_mismatch' });
+    }
+    try {
+      rawFs.renameSync(tmpFile, targetFile);
+      clearAsarCache(targetFile);
+    } catch (err) {
+      if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+        throw createRestoreError(
+          `无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`,
+          { code: err.code, asarLocked: true, restoreCode: 'file_in_use', backupPath, expectedSha256: expectedSha }
+        );
+      }
+      throw err;
+    }
+    if (sha(targetFile, rawFs) !== expectedSha) {
+      throw createRestoreError('Restored file checksum mismatch', { restoreCode: 'restore_checksum_mismatch' });
+    }
+    return expectedSha;
+  } finally {
+    try {
+      if (rawFs.existsSync(tmpFile)) rawFs.unlinkSync(tmpFile);
+    } catch {}
+  }
+}
 
 function clearAsarCache(archivePath) {
   try {
@@ -195,12 +243,17 @@ async function restore(options = {}) {
   const force = process.argv.includes('--force') || Boolean(options.force);
   const inPlaceExplicit = process.argv.includes('--in-place') || Boolean(options.inPlace);
 
+  const rawFs = options._rawFs || getRawFs();
+  const requireVerifiedBackup = options.requireVerifiedBackup === true;
   const effectiveStateDir = options.stateDir ? path.resolve(String(options.stateDir)) : getStateDir();
   const stateManifest = path.join(effectiveStateDir, 'installation.json');
   const localManifest = path.join(__dirname, 'installation.json');
   const hasManifest = fs.existsSync(stateManifest) || fs.existsSync(localManifest);
   const manifestPath = fs.existsSync(stateManifest) ? stateManifest : localManifest;
   if (!hasManifest && (!customPath || previous || force)) {
+    if (requireVerifiedBackup) {
+      throw createRestoreError('未找到安装清单与官方原版备份记录，已保护原文件未做改动。', { restoreCode: 'backup_missing' });
+    }
     throw new Error('installation.json not found; nothing to restore.');
   }
 
@@ -208,7 +261,7 @@ async function restore(options = {}) {
     ? JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
     : { installed: path.resolve(customPath) };
   const targetFile = customPath ? path.resolve(customPath) : (info.installed ? path.resolve(info.installed) : null);
-  if (!targetFile || !fs.existsSync(targetFile)) {
+  if (!targetFile || !rawFs.existsSync(targetFile)) {
     throw new Error(`Target file not found: ${targetFile || info.installed}`);
   }
 
@@ -258,7 +311,7 @@ async function restore(options = {}) {
   const fileLock = acquireFileLock(targetFile, 6000, { stateDir: effectiveStateDir });
 
   try {
-    const currentInstalledSha = sha(targetFile);
+    const currentInstalledSha = sha(targetFile, rawFs);
 
     // 2. 先只读探测目标 ASAR 结构与宿主版本、插件痕迹，避免后续误判并保护不支持的结构
     let targetHostVer = null;
@@ -313,9 +366,9 @@ async function restore(options = {}) {
     let backupHostVer = null;
     let backupParseError = null;
     for (const c of backupCandidates) {
-      if (c.path && fs.existsSync(c.path)) {
+      if (c.path && rawFs.existsSync(c.path)) {
         anyBackupFileExists = true;
-        if (c.expected && sha(c.path) === c.expected) {
+        if (c.expected && sha(c.path, rawFs) === c.expected) {
           let version;
           try {
             version = JSON.parse(extractAsarFile(c.path, 'package.json').toString('utf8')).version;
@@ -334,10 +387,26 @@ async function restore(options = {}) {
       }
     }
 
-    if (!validBackup && backupParseError && (previous || !hasMeterTraces)) {
-      throw new Error(`解析备份 ASAR 版本失败: ${backupParseError.message}`);
+    if (!validBackup && backupParseError && (previous || requireVerifiedBackup || !hasMeterTraces)) {
+      throw createRestoreError(`解析备份 ASAR 版本失败: ${backupParseError.message}`, { restoreCode: 'backup_checksum_mismatch' });
     }
     const versionMatches = Boolean(!backupHostVer || !targetHostVer || backupHostVer === targetHostVer);
+
+    // 显式要求原版备份校验（插件版恢复入口）：绝不降级走原位重打包，确保恢复产物与官方原版逐字节一致
+    if (requireVerifiedBackup) {
+      if (!validBackup) {
+        if (anyBackupFileExists) {
+          throw createRestoreError('原版备份文件 SHA256 校验不通过，已中止还原并保留原文件未改动。', { restoreCode: 'backup_checksum_mismatch' });
+        }
+        throw createRestoreError('未找到可用的官方原版备份文件，已保护当前文件未做改动。', { restoreCode: 'backup_missing' });
+      }
+      if (!versionMatches) {
+        throw createRestoreError(
+          `备份宿主版本 (v${backupHostVer}) 与当前 Antigravity 版本 (v${targetHostVer}) 不一致，已中止覆盖以保护原文件。`,
+          { restoreCode: 'backup_version_mismatch', backupHostVer, targetHostVer }
+        );
+      }
+    }
 
     // 显式 --previous 还原必须具备完全匹配的合法备份与版本一致性
     if (previous) {
@@ -386,35 +455,40 @@ async function restore(options = {}) {
       await tryHotDispose();
       markManifestUninstalled({ inPlaceCleaned: false });
       const pluginUnregistration = runPluginUnregistration();
-      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true, pluginUnregistration };
+      return { restored: targetFile, fromBackup: validBackup, alreadyRestored: true, restoredSha256: validExpectedSha, pluginUnregistration };
     }
 
-    // 5. 若非强制原位模式，且存在匹配的完整备份及精确匹配的补丁哈希，走标准无损整包覆盖还原
-    if (!inPlaceExplicit && validBackup && versionMatches && currentInstalledSha === targetMeta.patchedSha256 && !force) {
+    // 5. 若非强制原位模式，且存在匹配的完整备份及精确匹配的补丁哈希（或插件版严格原版备份还原且目标确有补丁痕迹），走无损原子整包还原
+    const allowDirectBackupRestore = Boolean(
+      !inPlaceExplicit &&
+      validBackup &&
+      versionMatches &&
+      !force &&
+      (currentInstalledSha === targetMeta.patchedSha256 || (requireVerifiedBackup && hasMeterTraces))
+    );
+    if (allowDirectBackupRestore) {
       // 写回原版前先写入卸载标记，防止后台守护进程在文件落盘瞬间误判为宿主更新而抢写恢复
       const prevManifestRaw = hasManifest && fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath) : null;
       markManifestUninstalled({ inPlaceCleaned: false, restoring: true });
       try {
-        fs.copyFileSync(validBackup, targetFile);
-        clearAsarCache(targetFile);
+        atomicReplaceAsarFromVerifiedBackup(validBackup, targetFile, validExpectedSha, rawFs);
       } catch (err) {
         if (prevManifestRaw) {
           try { fs.writeFileSync(manifestPath, prevManifestRaw); } catch {}
         }
-        if (err.code === 'EBUSY' || err.code === 'EPERM') {
-          throw new Error(`无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`);
+        if (err && err.asarLocked) {
+          err.manifestPath = hasManifest ? manifestPath : null;
+          err.targetKey = targetKey;
+          err.isTopTarget = isTopTarget;
         }
         throw err;
-      }
-      if (sha(targetFile) !== validExpectedSha) {
-        throw new Error('Restored file checksum mismatch');
       }
       removeStaleResHelper();
       const macResign = finalizeMacBundleResign();
       await tryHotDispose();
       markManifestUninstalled({ inPlaceCleaned: false, restoring: false, ...(macResign.attempted ? { macResign } : {}) });
       const pluginUnregistration = runPluginUnregistration();
-      return { restored: targetFile, fromBackup: validBackup, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
+      return { restored: targetFile, fromBackup: validBackup, restoredSha256: validExpectedSha, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
     }
 
     // 若备份文件存在于磁盘但全部校验损坏（哈希不符），在未显式指定 --in-place 时拒绝盲目覆盖或跳过校验
@@ -537,7 +611,7 @@ async function restore(options = {}) {
           const snapshotDir = path.join(effectiveStateDir, 'backups', 'snapshots');
           fs.mkdirSync(snapshotDir, { recursive: true });
           const snapshotFile = path.join(snapshotDir, `app-${targetHostVer || 'unknown'}-prerestore-${stamp}-${currentInstalledSha.slice(0, 8)}.asar`);
-          fs.copyFileSync(targetFile, snapshotFile);
+          rawFs.copyFileSync(targetFile, snapshotFile);
 
           const unpackedPaths = collectUnpackedPaths(asar, targetFile);
           if (unpackedPaths.size > 0) {
@@ -546,23 +620,23 @@ async function restore(options = {}) {
             await builtinAsar.createPackageWithOptions(staging, packed, {});
           }
 
-          const tempReplacement = path.join(os.tmpdir(), `ag-restore-tmp-${stamp}.asar`);
-          fs.copyFileSync(packed, tempReplacement);
+          const tempReplacement = path.join(path.dirname(targetFile), `${path.basename(targetFile)}.ag-restore-${stamp}.tmp`);
+          rawFs.copyFileSync(packed, tempReplacement);
 
           let restoreCommitted = false;
           const prevInPlaceManifestRaw = hasManifest && fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath) : null;
           markManifestUninstalled({ inPlaceCleaned: true, restoring: true });
           try {
             try {
-              fs.copyFileSync(tempReplacement, targetFile);
+              rawFs.renameSync(tempReplacement, targetFile);
               clearAsarCache(targetFile);
             } catch (err) {
-              if (err.code === 'EBUSY' || err.code === 'EPERM') {
-                throw new Error(`无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`);
+              if (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES') {
+                throw createRestoreError(`无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`, { code: err.code, asarLocked: true, restoreCode: 'file_in_use' });
               }
               throw err;
             } finally {
-              try { if (fs.existsSync(tempReplacement)) fs.unlinkSync(tempReplacement); } catch {}
+              try { if (rawFs.existsSync(tempReplacement)) rawFs.unlinkSync(tempReplacement); } catch {}
             }
 
             const postRestoreUtils = extractAsarFile(targetFile, 'dist/utils.js').toString('utf8');
@@ -579,11 +653,16 @@ async function restore(options = {}) {
             const pluginUnregistration = runPluginUnregistration();
             return { restored: targetFile, inPlaceCleaned: true, hotDisposed, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
           } catch (err) {
-            if (!restoreCommitted && fs.existsSync(snapshotFile)) {
+            if (!restoreCommitted && rawFs.existsSync(snapshotFile)) {
               try {
-                fs.copyFileSync(snapshotFile, targetFile);
-                clearAsarCache(targetFile);
-                console.error(`原位卸载过程异常中断，已自动从改写前快照还原目标文件: ${targetFile}`);
+                if (prevInPlaceManifestRaw) {
+                  try { fs.writeFileSync(manifestPath, prevInPlaceManifestRaw); } catch {}
+                }
+                if (!err?.asarLocked) {
+                  rawFs.copyFileSync(snapshotFile, targetFile);
+                  clearAsarCache(targetFile);
+                  console.error(`原位卸载过程异常中断，已自动从改写前快照还原目标文件: ${targetFile}`);
+                }
               } catch (rollbackErr) {
                 console.error(`卸载快照回滚失败: ${rollbackErr.message}`);
               }
@@ -592,7 +671,7 @@ async function restore(options = {}) {
           }
         } finally {
           try { fs.rmSync(staging, { recursive: true, force: true }); } catch {}
-          try { fs.rmSync(packed, { force: true }); } catch {}
+          try { rawFs.rmSync(packed, { force: true }); } catch {}
           try { fs.rmSync(packed + '.unpacked', { recursive: true, force: true }); } catch {}
         }
       }
@@ -612,25 +691,13 @@ async function restore(options = {}) {
       );
     }
 
-    try {
-      fs.copyFileSync(validBackup, targetFile);
-      clearAsarCache(targetFile);
-    } catch (err) {
-      if (err.code === 'EBUSY' || err.code === 'EPERM') {
-        throw new Error(`无法还原目标文件 (${targetFile})：文件正被运行中的 Antigravity 锁定。请先完全退出 Antigravity 客户端后再运行！`);
-      }
-      throw err;
-    }
-
-    if (sha(targetFile) !== validExpectedSha) {
-      throw new Error('Restored file checksum mismatch');
-    }
+    atomicReplaceAsarFromVerifiedBackup(validBackup, targetFile, validExpectedSha, rawFs);
 
     const macResign = finalizeMacBundleResign();
     const hotDisposed = await tryHotDispose();
     markManifestUninstalled({ inPlaceCleaned: false, ...(macResign.attempted ? { macResign } : {}) });
     const pluginUnregistration = runPluginUnregistration();
-    return { restored: targetFile, fromBackup: validBackup, inPlaceCleaned: false, hotDisposed, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
+    return { restored: targetFile, fromBackup: validBackup, restoredSha256: validExpectedSha, inPlaceCleaned: false, hotDisposed, pluginUnregistration, ...(macResign.attempted ? { macResign } : {}) };
   } finally {
     fileLock.release();
   }
@@ -645,4 +712,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { restore, tryHotDispose, unregisterAntigravityPlugin };
+module.exports = { restore, tryHotDispose, unregisterAntigravityPlugin, atomicReplaceAsarFromVerifiedBackup };

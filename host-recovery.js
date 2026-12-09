@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const {
   loadAsarEngine,
   builtinAsar,
+  getRawFs,
   getStateDir,
   isIsolatedTestPath,
   resolveAsarTarget,
@@ -36,8 +37,8 @@ function sha256Buffer(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-function sha256File(filePath) {
-  return sha256Buffer(fs.readFileSync(filePath));
+function sha256File(filePath, rawFs = getRawFs()) {
+  return sha256Buffer(rawFs.readFileSync(filePath));
 }
 
 function clearAsarCaches(archivePath) {
@@ -227,8 +228,9 @@ function runPreflightChecks(asarPath, options = {}) {
  * 按宿主版本隔离备份原版 ASAR，保留历史版本基线不覆盖。
  */
 function backupHostAsarByVersion(options = {}) {
+  const rawFs = options._rawFs || getRawFs();
   const { stateDir, asarPath, findError } = resolveRecoveryTarget(options);
-  if (!asarPath || !fs.existsSync(asarPath)) {
+  if (!asarPath || !rawFs.existsSync(asarPath)) {
     return { ok: false, reason: 'host_missing', error: findError || '未找到宿主 app.asar', backupPath: null };
   }
   const hostVersion = options.hostVersion || (() => {
@@ -257,21 +259,21 @@ function backupHostAsarByVersion(options = {}) {
   const backupDir = path.join(stateDir, 'backups');
   fs.mkdirSync(backupDir, { recursive: true });
   const backupPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-base.asar`);
-  const currentSha = sha256File(asarPath);
+  const currentSha = sha256File(asarPath, rawFs);
 
   let reused = false;
-  if (fs.existsSync(backupPath)) {
+  if (rawFs.existsSync(backupPath)) {
     try {
-      if (sha256File(backupPath) === currentSha) {
+      if (sha256File(backupPath, rawFs) === currentSha) {
         reused = true;
       } else {
-        fs.copyFileSync(asarPath, backupPath);
+        rawFs.copyFileSync(asarPath, backupPath);
       }
     } catch {
-      fs.copyFileSync(asarPath, backupPath);
+      rawFs.copyFileSync(asarPath, backupPath);
     }
   } else {
-    fs.copyFileSync(asarPath, backupPath);
+    rawFs.copyFileSync(asarPath, backupPath);
   }
 
   const manifestPath = path.join(stateDir, 'installation.json');
@@ -322,9 +324,10 @@ function backupHostAsarByVersion(options = {}) {
  * 只读探测宿主 ASAR 当前状态与写入前置兼容性，不改盘。
  */
 function inspectHostRecoveryState(options = {}) {
+  const rawFs = options._rawFs || getRawFs();
   const resolvedInfo = resolveRecoveryTarget(options);
   const { stateDir, asarPath, targetSource, targetKey, recordedTargetMissing, recordedTargetPath, findError } = resolvedInfo;
-  if (!asarPath || !fs.existsSync(asarPath)) {
+  if (!asarPath || !rawFs.existsSync(asarPath)) {
     return {
       ok: false,
       state: 'host_missing',
@@ -361,11 +364,11 @@ function inspectHostRecoveryState(options = {}) {
   let asarSha256 = null;
   let diskRendererBuildId = null;
   try {
-    const st = fs.statSync(asarPath);
+    const st = rawFs.statSync(asarPath);
     asarSize = st.size;
     asarMtimeMs = st.mtimeMs;
     if (options.includeAsarSha256 !== false) {
-      asarSha256 = sha256File(asarPath);
+      asarSha256 = sha256File(asarPath, rawFs);
     }
   } catch {}
   if (disk.meter) {

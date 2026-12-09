@@ -371,17 +371,38 @@
       els.migrationBanner.hidden = false;
       clearChildren(els.migrationBanner);
       const migTxt = document.createElement('span');
-      migTxt.textContent = st('sidecar.legacyAsarBanner');
+      migTxt.textContent = mig.restoreScheduled
+        ? st('sidecar.restoreAsarScheduledBanner')
+        : st('sidecar.legacyAsarBanner');
       els.migrationBanner.appendChild(migTxt);
-      const cleanBtn = document.createElement('button');
-      cleanBtn.className = 'ag-sc-btn';
-      cleanBtn.textContent = st('sidecar.restoreAsar');
-      bindActionButton(cleanBtn, async () => {
-        const res = await apiPost('/api/invoke', { route: '/native-migration-restore-asar', body: {} });
-        showToast(res?.restored ? st('sidecar.pendingRestart') : st('sidecar.opFailed', { err: res?.error || '' }));
-        await refreshSnapshot(true);
-      });
-      els.migrationBanner.appendChild(cleanBtn);
+      if (!mig.restoreScheduled) {
+        const cleanBtn = document.createElement('button');
+        cleanBtn.className = 'ag-sc-btn';
+        cleanBtn.textContent = st('sidecar.restoreAsar');
+        bindActionButton(cleanBtn, async () => {
+          const res = await apiPost('/api/invoke', { route: '/native-migration-restore-asar', body: {} });
+          if (res?.restored) {
+            showToast(st('sidecar.restoreAsarSuccess'));
+          } else if (res?.scheduledAfterExit) {
+            showToast(st('sidecar.restoreAsarScheduled'));
+          } else if (res?.code === 'backup_missing') {
+            showToast(st('sidecar.restoreAsarNoBackup'));
+          } else if (res?.code === 'backup_checksum_mismatch') {
+            showToast(st('sidecar.restoreAsarBackupCorrupt'));
+          } else if (res?.code === 'backup_version_mismatch') {
+            showToast(st('sidecar.restoreAsarVersionMismatch', {
+              backupVer: res.backupHostVer || '--',
+              targetVer: res.targetHostVer || '--'
+            }));
+          } else if (res?.code === 'file_in_use') {
+            showToast(st('sidecar.restoreAsarNeedExit'));
+          } else {
+            showToast(st('sidecar.opFailed', { err: res?.error || '' }));
+          }
+          await refreshSnapshot(true);
+        });
+        els.migrationBanner.appendChild(cleanBtn);
+      }
     } else {
       els.migrationBanner.hidden = true;
       clearChildren(els.migrationBanner);

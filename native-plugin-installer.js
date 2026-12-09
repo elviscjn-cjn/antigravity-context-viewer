@@ -12,16 +12,19 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { getStateDir, findAsarPath, isIsolatedTestPath } = require('./asar-engine');
-const { inspectDiskModules, PROJECT_VERSION } = require('./modules-config');
-const { disableAutostart, getAutostartStatus } = require('./autostart');
-const { restore, tryHotDispose } = require('./restore');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const { getStateDir, findAsarPath, isIsolatedTestPath, getRawFs, computeAsarTargetKey, normalizeTargetPathForCompare } = require('./asar-engine');
+const { inspectDiskModules, invalidateDiskModulesCache, PROJECT_VERSION } = require('./modules-config');
+const { disableAutostart, getAutostartStatus, resolveNodePath } = require('./autostart');
+const { restore, tryHotDispose, atomicReplaceAsarFromVerifiedBackup } = require('./restore');
 const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
 
 const PLUGIN_FOLDER_NAME = 'context-viewer';
 const LEGACY_PLUGIN_FOLDER_NAME = 'context-meter';
 const NATIVE_PLUGIN_MARKER_FILE = '.context-meter-native-plugin.json';
 const LEGACY_MANAGED_MARKER_FILE = '.managed-by-context-meter';
+const PENDING_ASAR_RESTORE_FILE = '.pending-asar-restore.json';
 
 /**
  * 插件包包含的相对文件清单（跨平台通用）
@@ -272,10 +275,169 @@ function sameDir(a, b, platform = process.platform) {
   return platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
 }
 
+function isAlivePid(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+function readPendingAsarRestoreState(stateDir, targetAsarPath = null, platform = process.platform) {
+  try {
+    const p = path.join(stateDir, PENDING_ASAR_RESTORE_FILE);
+    if (!fs.existsSync(p)) return null;
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!data || typeof data !== 'object' || !data.targetAsar) return null;
+    const ageMs = Date.now() - Number(data.scheduledAtMs || 0);
+    if (!(ageMs >= 0 && ageMs < 10 * 60 * 1000)) {
+      try { fs.unlinkSync(p); } catch { }
+      return null;
+    }
+    if (data.pid && !isAlivePid(data.pid)) {
+      try { fs.unlinkSync(p); } catch { }
+      return null;
+    }
+    if (targetAsarPath && normalizeTargetPathForCompare(data.targetAsar, platform) !== normalizeTargetPathForCompare(targetAsarPath, platform)) {
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function markManifestRestoredAfterDeferred(manifestPath, targetAsar, targetKey) {
+  if (!manifestPath || !fs.existsSync(manifestPath)) return;
+  try {
+    const info = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const nowIso = new Date().toISOString();
+    const targetCmp = normalizeTargetPathForCompare(targetAsar);
+    if (!info.installed || normalizeTargetPathForCompare(info.installed) === targetCmp) {
+      info.restoredAt = nowIso;
+      info.uninstalled = true;
+      info.inPlaceCleaned = false;
+      info.restoring = false;
+    }
+    const key = targetKey || computeAsarTargetKey(targetAsar);
+    if (info.targets && typeof info.targets === 'object' && info.targets[key]) {
+      info.targets[key] = {
+        ...info.targets[key],
+        restoredAt: nowIso,
+        uninstalled: true,
+        inPlaceCleaned: false,
+        restoring: false,
+        updatedAt: nowIso
+      };
+    }
+    fs.writeFileSync(manifestPath, JSON.stringify(info, null, 2), 'utf8');
+  } catch { }
+}
+
+/**
+ * 退出后延迟恢复任务：等待运行中的客户端释放 app.asar 锁，原子写回已校验的原版备份并复核 SHA256。
+ */
+async function runPendingAsarRestoreWorker(payload = {}) {
+  const rawFs = payload._rawFs || getRawFs();
+  const targetAsar = payload.targetAsar ? path.resolve(String(payload.targetAsar)) : null;
+  const backupPath = payload.backupPath ? path.resolve(String(payload.backupPath)) : null;
+  const expectedSha256 = String(payload.expectedSha256 || '').trim().toLowerCase();
+  const stateDir = payload.stateDir ? path.resolve(String(payload.stateDir)) : getStateDir();
+  const manifestPath = payload.manifestPath ? path.resolve(String(payload.manifestPath)) : path.join(stateDir, 'installation.json');
+  const maxWaitMs = Math.max(500, Number(payload.maxWaitMs || 5 * 60 * 1000));
+  const pollIntervalMs = Math.max(30, Number(payload.pollIntervalMs || 500));
+  const pendingStateFile = path.join(stateDir, PENDING_ASAR_RESTORE_FILE);
+
+  const cleanupPendingFile = () => {
+    try { if (fs.existsSync(pendingStateFile)) fs.unlinkSync(pendingStateFile); } catch { }
+  };
+
+  if (!targetAsar || !backupPath || !expectedSha256) {
+    cleanupPendingFile();
+    return { ok: false, restored: false, code: 'invalid_payload' };
+  }
+
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() <= deadline) {
+    if (!rawFs.existsSync(backupPath)) {
+      cleanupPendingFile();
+      return { ok: false, restored: false, code: 'backup_missing' };
+    }
+    const actualBackupSha = crypto.createHash('sha256').update(rawFs.readFileSync(backupPath)).digest('hex');
+    if (actualBackupSha !== expectedSha256) {
+      cleanupPendingFile();
+      return { ok: false, restored: false, code: 'backup_checksum_mismatch' };
+    }
+    if (rawFs.existsSync(targetAsar)) {
+      const currentSha = crypto.createHash('sha256').update(rawFs.readFileSync(targetAsar)).digest('hex');
+      if (currentSha === expectedSha256) {
+        markManifestRestoredAfterDeferred(manifestPath, targetAsar, payload.targetKey);
+        cleanupPendingFile();
+        return { ok: true, restored: true, alreadyRestored: true, restoredSha256: expectedSha256 };
+      }
+    }
+    try {
+      atomicReplaceAsarFromVerifiedBackup(backupPath, targetAsar, expectedSha256, rawFs);
+      try {
+        const resHelper = path.join(path.dirname(targetAsar), 'bin', 'cli-window-helper.exe');
+        if (fs.existsSync(resHelper)) fs.unlinkSync(resHelper);
+      } catch { }
+      markManifestRestoredAfterDeferred(manifestPath, targetAsar, payload.targetKey);
+      cleanupPendingFile();
+      return { ok: true, restored: true, restoredSha256: expectedSha256 };
+    } catch (err) {
+      if (err && (err.asarLocked || err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
+        continue;
+      }
+      cleanupPendingFile();
+      return { ok: false, restored: false, code: err?.restoreCode || 'restore_failed', error: err?.message || String(err) };
+    }
+  }
+  cleanupPendingFile();
+  return { ok: false, restored: false, code: 'wait_timeout' };
+}
+
+function spawnDeferredAsarRestore(payload, options = {}) {
+  if (typeof options._spawnDeferredRestore === 'function') {
+    return options._spawnDeferredRestore(payload);
+  }
+  const stateDir = payload.stateDir || getStateDir();
+  fs.mkdirSync(stateDir, { recursive: true });
+  const pendingPath = path.join(stateDir, PENDING_ASAR_RESTORE_FILE);
+  const record = {
+    ...payload,
+    scheduledAtMs: Date.now(),
+    pid: null
+  };
+  fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8');
+
+  const nodeBin = resolveNodePath({ platform: options.platform || process.platform }) || process.execPath;
+  const spawnEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  const child = spawn(nodeBin, [__filename, '--run-pending-asar-restore', pendingPath], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    env: spawnEnv
+  });
+  if (!child || !child.pid) {
+    try { fs.unlinkSync(pendingPath); } catch { }
+    return { ok: false, error: 'failed_to_spawn_deferred_worker' };
+  }
+  record.pid = child.pid;
+  try { fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8'); } catch { }
+  try { child.unref(); } catch { }
+  return { ok: true, pid: child.pid, pendingPath };
+}
+
 /**
  * 探测宿主 app.asar 是否残留旧版改盘补丁，以及原生插件当前安装状态
  */
 function inspectNativeMigrationStatus(options = {}) {
+  const rawFs = options._rawFs || getRawFs();
   const pluginDir = resolveNativePluginDir(options);
   const legacyPluginDir = resolveLegacyPluginDir(pluginDir, options);
   const stateDir = options.stateDir || getStateDir();
@@ -298,7 +460,7 @@ function inspectNativeMigrationStatus(options = {}) {
   try { asarPath = findAsarPath(options.customPath || null); } catch { }
   let legacyAsarPatched = false;
   let diskModules = null;
-  if (asarPath && fs.existsSync(asarPath)) {
+  if (asarPath && rawFs.existsSync(asarPath)) {
     try {
       diskModules = inspectDiskModules(asarPath);
       legacyAsarPatched = Boolean(
@@ -310,6 +472,10 @@ function inspectNativeMigrationStatus(options = {}) {
       );
     } catch { }
   }
+
+  const pendingRestore = legacyAsarPatched
+    ? readPendingAsarRestoreState(stateDir, asarPath, options.platform || process.platform)
+    : null;
 
   let legacyAutostartEnabled = false;
   try {
@@ -326,6 +492,8 @@ function inspectNativeMigrationStatus(options = {}) {
     installedVersion: installedMarker?.version || null,
     asarPath,
     legacyAsarPatched,
+    restoreScheduled: Boolean(pendingRestore),
+    pendingRestorePid: pendingRestore?.pid || null,
     legacyAutostartEnabled,
     diskModules,
     stateDir
@@ -333,11 +501,13 @@ function inspectNativeMigrationStatus(options = {}) {
 }
 
 /**
- * 将历史补丁版 app.asar 还原为原始文件（保留插件目录）
+ * 将历史补丁版 app.asar 还原为官方原始文件（保留插件目录）
+ * 严格要求存在通过 SHA256 校验的同版本官方原版备份；运行中文件被占用时绝不写一半，改为安排退出后原子完成。
  */
 async function restoreLegacyPatchedAsar(options = {}) {
+  const rawFs = options._rawFs || getRawFs();
   const status = inspectNativeMigrationStatus(options);
-  if (!status.asarPath || !fs.existsSync(status.asarPath)) {
+  if (!status.asarPath || !rawFs.existsSync(status.asarPath)) {
     return { ok: true, restored: false, reason: 'asar_not_found' };
   }
   if (!status.legacyAsarPatched) {
@@ -351,6 +521,16 @@ async function restoreLegacyPatchedAsar(options = {}) {
     return { ok: false, blocked: true, reason: 'test_mode_isolated', asarPath: status.asarPath };
   }
 
+  // 写回原版前停掉针对该目标的旧标准版自动恢复守护，防止恢复后被守护误判为宿主更新重新打补丁
+  if (options.stopHostGuard !== false) {
+    try {
+      const { stopHostGuardDaemon } = require('./host-guard');
+      if (typeof stopHostGuardDaemon === 'function') {
+        stopHostGuardDaemon({ stateDir: status.stateDir, customPath: status.asarPath, silent: true });
+      }
+    } catch { }
+  }
+
   try {
     const res = await restore({
       path: status.asarPath,
@@ -358,11 +538,59 @@ async function restoreLegacyPatchedAsar(options = {}) {
       homeDir: options.homeDir,
       platform: options.platform,
       skipPluginUnregistration: true,
-      inPlace: options.inPlace === true
+      requireVerifiedBackup: true,
+      inPlace: false,
+      _rawFs: rawFs
     });
-    return { ok: true, restored: true, asarPath: status.asarPath, detail: res };
+    invalidateDiskModulesCache();
+    return {
+      ok: true,
+      restored: true,
+      asarPath: status.asarPath,
+      restoredSha256: res?.restoredSha256 || null,
+      detail: res
+    };
   } catch (err) {
-    return { ok: false, restored: false, asarPath: status.asarPath, error: err.message };
+    const code = err?.restoreCode || (err?.asarLocked ? 'file_in_use' : 'restore_failed');
+    if (code === 'file_in_use' && err?.backupPath && err?.expectedSha256 && options.scheduleAfterExit !== false) {
+      const payload = {
+        targetAsar: status.asarPath,
+        backupPath: err.backupPath,
+        expectedSha256: err.expectedSha256,
+        stateDir: status.stateDir,
+        manifestPath: err.manifestPath || path.join(status.stateDir, 'installation.json'),
+        targetKey: err.targetKey || computeAsarTargetKey(status.asarPath)
+      };
+      const spawned = spawnDeferredAsarRestore(payload, options);
+      if (spawned && spawned.ok) {
+        return {
+          ok: true,
+          restored: false,
+          scheduledAfterExit: true,
+          code: 'scheduled_after_exit',
+          asarPath: status.asarPath,
+          expectedSha256: err.expectedSha256,
+          pid: spawned.pid || null
+        };
+      }
+      return {
+        ok: false,
+        restored: false,
+        locked: true,
+        code: 'file_in_use',
+        asarPath: status.asarPath,
+        error: err.message
+      };
+    }
+    return {
+      ok: false,
+      restored: false,
+      code,
+      asarPath: status.asarPath,
+      ...(err?.backupHostVer ? { backupHostVer: err.backupHostVer } : {}),
+      ...(err?.targetHostVer ? { targetHostVer: err.targetHostVer } : {}),
+      error: err.message
+    };
   }
 }
 
@@ -698,6 +926,18 @@ async function uninstallNativePlugin(options = {}) {
   };
 }
 
+if (require.main === module && process.argv.includes('--run-pending-asar-restore')) {
+  process.noAsar = true;
+  const idx = process.argv.indexOf('--run-pending-asar-restore');
+  const payloadFile = idx >= 0 ? process.argv[idx + 1] : null;
+  if (payloadFile && fs.existsSync(payloadFile)) {
+    try {
+      const payload = JSON.parse(fs.readFileSync(payloadFile, 'utf8'));
+      runPendingAsarRestoreWorker(payload).catch(() => { });
+    } catch { }
+  }
+}
+
 module.exports = {
   PLUGIN_FOLDER_NAME,
   LEGACY_PLUGIN_FOLDER_NAME,
@@ -707,6 +947,7 @@ module.exports = {
   resolveLegacyPluginDir,
   inspectNativeMigrationStatus,
   restoreLegacyPatchedAsar,
+  runPendingAsarRestoreWorker,
   installNativePlugin,
   uninstallNativePlugin
 };

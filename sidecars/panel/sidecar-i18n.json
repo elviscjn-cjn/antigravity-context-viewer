@@ -21,7 +21,7 @@
     "sidecar.shortcutReadyDesc": "快捷方式已就绪，点击下方「重启客户端」以启用主窗口界面",
     "sidecar.sidebarOnlyDesc": "当前仅使用右侧辅助栏与 Plugins 面板",
     "sidecar.noDebugBanner": "当前未开启调试端口，主窗口顶栏与概览面板尚未挂载。请点击右侧「重启客户端」；若重启后仍未挂载，请先点下方「同步快捷方式」再重启。",
-    "sidecar.legacyAsarBanner": "检测到旧版补丁文件，可恢复为原始文件",
+    "sidecar.legacyAsarBanner": "检测到此前安装过标准版补丁，可一键恢复为官方原始程序文件（不影响当前插件版和你的数据），恢复后需重启 Antigravity 生效.",
     "sidecar.restoreAsar": "恢复原始 app.asar",
     "sidecar.localProxyTitle": "本地免 TUN 代理",
     "sidecar.localProxyDesc": "开启后通过启动器传入本地代理地址",
@@ -66,7 +66,14 @@
     "sidecar.relaunchTriggered": "已触发重启，请稍候窗口恢复",
     "sidecar.switchingTo": "正在切换至 {email}",
     "sidecar.shortcutSynced": "已同步快捷方式（更新 {n} 项）",
-    "sidecar.opFailed": "操作失败: {err}"
+    "sidecar.opFailed": "操作失败: {err}",
+    "sidecar.restoreAsarSuccess": "已恢复官方原始 app.asar 并通过 SHA256 校验，请完全重启 Antigravity 生效.",
+    "sidecar.restoreAsarScheduled": "当前 Antigravity 正在运行并占用 app.asar，原文件未被修改. 已校验原版备份并安排在完全退出客户端后自动恢复，请退出并重新打开 Antigravity 完成生效.",
+    "sidecar.restoreAsarScheduledBanner": "已校验官方原版备份并安排在退出后自动恢复原始 app.asar，请完全退出并重新打开 Antigravity 完成生效.",
+    "sidecar.restoreAsarNeedExit": "当前 Antigravity 正在运行并占用 app.asar，原文件未被修改. 请先完全退出 Antigravity，再运行标准版卸载命令或重新运行官方安装程序修复.",
+    "sidecar.restoreAsarNoBackup": "未找到可用的官方原版备份文件，已保护当前文件未做任何改动. 请重新运行官方 Antigravity 安装程序修复（不会丢失对话和插件数据）.",
+    "sidecar.restoreAsarBackupCorrupt": "原版备份文件 SHA256 校验未通过，已中止操作并保留原文件未改动. 请重新运行官方 Antigravity 安装程序以恢复原始文件.",
+    "sidecar.restoreAsarVersionMismatch": "原版备份版本 ({backupVer}) 与当前 Antigravity 版本 ({targetVer}) 不一致，已中止覆盖以保护原文件. 请重新运行官方安装程序修复."
   },
   "zh-TW": {
     "sidecar.subtitle": "上下文與配額監控",
@@ -90,7 +97,7 @@
     "sidecar.shortcutReadyDesc": "捷徑已就緒，點擊下方「重啟用戶端」以啟用主視窗介面",
     "sidecar.sidebarOnlyDesc": "目前僅使用右側輔助欄與 Plugins 面板",
     "sidecar.noDebugBanner": "目前未開啟除錯埠，主視窗頂欄與概覽面板尚未掛載。請點擊右側「重啟用戶端」；若重啟後仍未掛載，請先點下方「同步捷徑」再重啟。",
-    "sidecar.legacyAsarBanner": "偵測到舊版修補檔案，可還原為原始檔案",
+    "sidecar.legacyAsarBanner": "偵測到先前安裝過標準版修補，可一鍵還原為官方原始程式檔（不影響目前外掛版與你的資料），還原後需重啟 Antigravity 生效。",
     "sidecar.restoreAsar": "還原原始 app.asar",
     "sidecar.localProxyTitle": "本機免 TUN 代理",
     "sidecar.localProxyDesc": "開啟後透過啟動器傳入本機代理位址",
@@ -135,7 +142,14 @@
     "sidecar.relaunchTriggered": "已觸發重啟，請稍候視窗恢復",
     "sidecar.switchingTo": "正在切換至 {email}",
     "sidecar.shortcutSynced": "已同步捷徑（更新 {n} 項）",
-    "sidecar.opFailed": "操作失敗: {err}"
+    "sidecar.opFailed": "操作失敗: {err}",
+    "sidecar.restoreAsarSuccess": "已還原官方原始 app.asar 並通過 SHA256 校驗，請完全重啟 Antigravity 生效。",
+    "sidecar.restoreAsarScheduled": "目前 Antigravity 正在執行並佔用 app.asar，原檔未被修改。已校驗原版備份並排程於完全結束用戶端後自動還原，請結束並重新開啟 Antigravity 完成生效。",
+    "sidecar.restoreAsarScheduledBanner": "已校驗官方原版備份並排程於結束後自動還原原始 app.asar，請完全結束並重新開啟 Antigravity 完成生效。",
+    "sidecar.restoreAsarNeedExit": "目前 Antigravity 正在執行並佔用 app.asar，原檔未被修改。請先完全結束 Antigravity，再執行標準版解除安裝命令或重新執行官方安裝程式修復。",
+    "sidecar.restoreAsarNoBackup": "找不到可用的官方原版備份檔，已保護目前檔案未做任何變更。請重新執行官方 Antigravity 安裝程式修復（不會遺失對話與外掛資料）。",
+    "sidecar.restoreAsarBackupCorrupt": "原版備份檔 SHA256 校驗未通過，已中止操作並保留原檔未更動。請重新執行官方 Antigravity 安裝程式還原原始檔案。",
+    "sidecar.restoreAsarVersionMismatch": "原版備份版本 ({backupVer}) 與目前 Antigravity 版本 ({targetVer}) 不一致，已中止覆蓋以保護原檔。請重新執行官方安裝程式修復。"
   },
   "en": {
     "sidecar.subtitle": "Context & quota monitor",
@@ -159,7 +173,7 @@
     "sidecar.shortcutReadyDesc": "Shortcut ready. Click Restart Client below to enable main window UI",
     "sidecar.sidebarOnlyDesc": "Currently using only the right sidebar and Plugins panel",
     "sidecar.noDebugBanner": "Debug port is disabled; main window UI is not mounted. Click \"Restart client\" on the right, or click \"Sync shortcuts\" below and restart.",
-    "sidecar.legacyAsarBanner": "Legacy patched archive detected; can restore original file",
+    "sidecar.legacyAsarBanner": "A previous Standard Edition patch was detected. You can restore the original Antigravity app file without affecting this plugin or your data. Restart Antigravity afterward to apply.",
     "sidecar.restoreAsar": "Restore original app.asar",
     "sidecar.localProxyTitle": "Local no-TUN proxy",
     "sidecar.localProxyDesc": "Pass local proxy address via launcher when enabled",
@@ -204,7 +218,14 @@
     "sidecar.relaunchTriggered": "Restart triggered; waiting for window",
     "sidecar.switchingTo": "Switching to {email}",
     "sidecar.shortcutSynced": "Shortcuts synced ({n} updated)",
-    "sidecar.opFailed": "Operation failed: {err}"
+    "sidecar.opFailed": "Operation failed: {err}",
+    "sidecar.restoreAsarSuccess": "Original app.asar restored and SHA256 verified. Fully restart Antigravity to apply.",
+    "sidecar.restoreAsarScheduled": "Antigravity is currently running and locking app.asar, so the file was left untouched. The official backup passed SHA256 verification and automatic restore is scheduled on exit; quit and reopen Antigravity to finish.",
+    "sidecar.restoreAsarScheduledBanner": "Official backup verified. Automatic restore of original app.asar is scheduled on exit; quit and reopen Antigravity to finish.",
+    "sidecar.restoreAsarNeedExit": "Antigravity is currently running and locking app.asar, so the file was left untouched. Fully quit Antigravity first, then run the Standard Edition restore command or reinstall the official client.",
+    "sidecar.restoreAsarNoBackup": "No usable official original backup was found, so the current file was left untouched. Re-run the official Antigravity installer to repair it without losing chats or plugin data.",
+    "sidecar.restoreAsarBackupCorrupt": "The original backup failed SHA256 verification, so the restore was aborted and your file was left untouched. Re-run the official Antigravity installer to restore the original file.",
+    "sidecar.restoreAsarVersionMismatch": "Backup version ({backupVer}) does not match current Antigravity version ({targetVer}), so overwrite was aborted to protect your app. Re-run the official installer to repair."
   },
   "ar": {
     "sidecar.subtitle": "مراقبة السياق والحصص",
@@ -228,7 +249,7 @@
     "sidecar.shortcutReadyDesc": "الاختصار جاهز؛ انقر «إعادة تشغيل العميل» أدناه لتفعيل واجهة النافذة الرئيسية",
     "sidecar.sidebarOnlyDesc": "يتم حاليًا استخدام الشريط الجانبي الأيمن ولوحة الإضافات فقط",
     "sidecar.noDebugBanner": "منفذ التصحيح معطّل حاليًا؛ لم يتم تثبيت الشريط العلوي ولوحة النظرة العامة للنافذة الرئيسية. انقر على «إعادة تشغيل العميل» بجانبه، أو انقر «مزامنة الاختصارات» أدناه ثم أعد التشغيل.",
-    "sidecar.legacyAsarBanner": "تم اكتشاف ملف تصحيح قديم؛ يمكن استعادة الملف الأصلي",
+    "sidecar.legacyAsarBanner": "تم اكتشاف تعديل سابق من الإصدار القياسي. يمكنك استعادة ملف Antigravity الأصلي دون التأثير على هذه الإضافة أو بياناتك، ثم إعادة تشغيل Antigravity لتطبيق التغيير.",
     "sidecar.restoreAsar": "استعادة app.asar الأصلي",
     "sidecar.localProxyTitle": "وكيل محلي بدون TUN",
     "sidecar.localProxyDesc": "تمرير عنوان الوكيل المحلي عبر المشغّل عند التفعيل",
@@ -273,7 +294,14 @@
     "sidecar.ctxProxyUserOff": "متوقف بواسطة المستخدم",
     "sidecar.ctxProxyTempPaused": "متوقف مؤقتًا بسبب خطأ؛ يتم استخدام العنوان الأصلي (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}",
     "sidecar.ctxProxyBootRetrying": "فشل فحص بدء التشغيل؛ جارٍ إعادة المحاولة لفترة وجيزة في الخلفية (العنوان الأصلي قيد الاستخدام ويبقى الإعداد مفعّلًا): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "فشل استعادة العنوان الأصلي؛ يستمر الوكيل المحلي في التمرير (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "فشل استعادة العنوان الأصلي؛ يستمر الوكيل المحلي في التمرير (يبقى الإعداد مفعّلًا وسيعاد المحاولة عند التشغيل التالي): {reason}",
+    "sidecar.restoreAsarSuccess": "تمت استعادة ملف app.asar الأصلي والتحقق من SHA256 بنجاح. أعد تشغيل Antigravity بالكامل لتطبيق التغيير.",
+    "sidecar.restoreAsarScheduled": "تطبيق Antigravity قيد التشغيل ويقفل app.asar، لذا لم يتم تعديل الملف. تم التحقق من النسخة الاحتياطية عبر SHA256 وجدولة الاستعادة التلقائية عند الإغلاق؛ أغلق Antigravity وأعد فتحه لإكمال العملية.",
+    "sidecar.restoreAsarScheduledBanner": "تم التحقق من النسخة الأصلية وجدولة استعادة app.asar تلقائياً عند الإغلاق؛ أغلق Antigravity وأعد فتحه للإكمال.",
+    "sidecar.restoreAsarNeedExit": "تطبيق Antigravity قيد التشغيل ويقفل app.asar، ولم يتم تعديل الملف. أغلق Antigravity بالكامل أولاً ثم شغّل أمر الاستعادة أو أعد تشغيل المثبّت الرسمي.",
+    "sidecar.restoreAsarNoBackup": "لم يتم العثور على نسخة احتياطية أصلية صالحة، وتمت حماية الملف الحالي دون تعديل. أعد تشغيل مثبّت Antigravity الرسمي للإصلاح دون فقدان المحادثات أو البيانات.",
+    "sidecar.restoreAsarBackupCorrupt": "فشل التحقق من SHA256 للنسخة الاحتياطية الأصلية، تم إلغاء الاستعادة وحماية الملف الحالي. أعد تشغيل مثبّت Antigravity الرسمي للاستعادة.",
+    "sidecar.restoreAsarVersionMismatch": "إصدار النسخة الاحتياطية ({backupVer}) لا يطابق إصدار Antigravity الحالي ({targetVer})، تم إلغاء الاستبدال. أعد تشغيل المثبّت الرسمي للإصلاح."
   },
   "de": {
     "sidecar.subtitle": "Kontext- & Kontingentmonitor",
@@ -297,8 +325,8 @@
     "sidecar.shortcutReadyDesc": "Verknüpfung bereit. Unten auf „Client neu starten“ klicken, um die Hauptfenster-UI zu aktivieren",
     "sidecar.sidebarOnlyDesc": "Derzeit werden nur die rechte Zusatzleiste und das Plugins-Panel verwendet",
     "sidecar.noDebugBanner": "Debug-Port ist deaktiviert; Kopfleiste und Übersichtspanel sind nicht eingebunden. Klicken Sie rechts auf „Client neu starten“, oder zuerst unten auf „Verknüpfungen synchronisieren“ und starten Sie dann neu.",
-    "sidecar.legacyAsarBanner": "Ältere gepatchte Archivdatei erkannt; Originaldatei kann wiederhergestellt werden",
-    "sidecar.restoreAsar": "Original-app.asar wiederherstellen",
+    "sidecar.legacyAsarBanner": "Ein früherer Standard-Edition-Patch wurde erkannt. Sie können die originale Antigravity-Datei wiederherstellen, ohne dieses Plugin oder Ihre Daten zu beeinträchtigen; starten Sie Antigravity danach neu.",
+    "sidecar.restoreAsar": "Original app.asar wiederherstellen",
     "sidecar.localProxyTitle": "Lokaler Proxy ohne TUN",
     "sidecar.localProxyDesc": "Übergibt beim Aktivieren die lokale Proxy-Adresse über den Starter",
     "sidecar.localProxyOn": "Lokaler Proxy aktiv ({url})",
@@ -342,7 +370,14 @@
     "sidecar.ctxProxyUserOff": "Vom Benutzer deaktiviert",
     "sidecar.ctxProxyTempPaused": "Wegen Fehler vorübergehend pausiert; Originaladresse wird verwendet (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
     "sidecar.ctxProxyBootRetrying": "Startprüfung fehlgeschlagen; kurzer Hintergrund-Wiederholungsversuch läuft (Originaladresse aktiv, Einstellung bleibt ein): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Wiederherstellung der Originaladresse fehlgeschlagen; lokaler Proxy leitet weiter (Einstellung bleibt aktiv, neuer Versuch beim nächsten Start): {reason}",
+    "sidecar.restoreAsarSuccess": "Originale app.asar wiederhergestellt und per SHA256 geprüft. Starten Sie Antigravity vollständig neu.",
+    "sidecar.restoreAsarScheduled": "Antigravity läuft und sperrt app.asar; die Datei blieb unverändert. Das offizielle Backup wurde per SHA256 geprüft und die automatische Wiederherstellung beim Beenden geplant; schließen und öffnen Sie Antigravity erneut.",
+    "sidecar.restoreAsarScheduledBanner": "Offizielles Backup geprüft. Automatische Wiederherstellung von app.asar beim Beenden geplant; schließen und öffnen Sie Antigravity erneut.",
+    "sidecar.restoreAsarNeedExit": "Antigravity läuft und sperrt app.asar; die Datei blieb unverändert. Beenden Sie Antigravity zuerst vollständig und führen Sie dann die Wiederherstellung oder den offiziellen Installer aus.",
+    "sidecar.restoreAsarNoBackup": "Kein gültiges offizielles Backup gefunden; die aktuelle Datei blieb unverändert. Führen Sie den offiziellen Antigravity-Installer erneut aus (Chats und Plugin-Daten bleiben erhalten).",
+    "sidecar.restoreAsarBackupCorrupt": "SHA256-Prüfung des Backups fehlgeschlagen; abgebrochen und Originaldatei geschützt. Führen Sie den offiziellen Antigravity-Installer erneut aus.",
+    "sidecar.restoreAsarVersionMismatch": "Backup-Version ({backupVer}) passt nicht zur aktuellen Version ({targetVer}); Überschreiben abgebrochen. Führen Sie den offiziellen Installer erneut aus."
   },
   "es": {
     "sidecar.subtitle": "Monitor de contexto y cuotas",
@@ -366,7 +401,7 @@
     "sidecar.shortcutReadyDesc": "Acceso directo listo. Haz clic en «Reiniciar cliente» abajo para activar la interfaz principal",
     "sidecar.sidebarOnlyDesc": "Actualmente se usa solo la barra lateral derecha y el panel Plugins",
     "sidecar.noDebugBanner": "El puerto de depuración está desactivado; la interfaz de la ventana principal no está montada. Haz clic en «Reiniciar cliente» a la derecha, o primero en «Sincronizar accesos directos» abajo y reinicia.",
-    "sidecar.legacyAsarBanner": "Se detectó un archivo parcheado antiguo; puedes restaurar el archivo original",
+    "sidecar.legacyAsarBanner": "Se detectó un parche anterior de la edición Estándar. Puedes restaurar el archivo original de Antigravity sin afectar a este complemento ni a tus datos; reinicia Antigravity después para aplicar el cambio.",
     "sidecar.restoreAsar": "Restaurar app.asar original",
     "sidecar.localProxyTitle": "Proxy local sin TUN",
     "sidecar.localProxyDesc": "Al activarlo, pasa la dirección del proxy local mediante el lanzador",
@@ -411,7 +446,14 @@
     "sidecar.ctxProxyUserOff": "Desactivado por el usuario",
     "sidecar.ctxProxyTempPaused": "Pausado temporalmente por error; usando dirección original (ajuste sigue activado, se reintentará al próximo inicio): {reason}",
     "sidecar.ctxProxyBootRetrying": "La comprobación de inicio no conectó; reintentando brevemente en segundo plano (usando dirección original, ajuste activado): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "No se pudo restaurar la dirección original; se mantiene el proxy local reenviando (ajuste activado, se reintentará al próximo inicio): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "No se pudo restaurar la dirección original; se mantiene el proxy local reenviando (ajuste activado, se reintentará al próximo inicio): {reason}",
+    "sidecar.restoreAsarSuccess": "Se restauró el app.asar original y se verificó su SHA256. Reinicia Antigravity por completo para aplicar.",
+    "sidecar.restoreAsarScheduled": "Antigravity está en ejecución y bloquea app.asar, por lo que no se modificó el archivo. La copia oficial pasó la verificación SHA256 y la restauración automática quedó programada al cerrar; cierra y vuelve a abrir Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Copia oficial verificada. La restauración automática de app.asar quedó programada al salir; cierra y vuelve a abrir Antigravity para completar.",
+    "sidecar.restoreAsarNeedExit": "Antigravity está en ejecución y bloquea app.asar, el archivo no se tocó. Cierra Antigravity por completo primero y ejecuta la restauración o el instalador oficial.",
+    "sidecar.restoreAsarNoBackup": "No se encontró una copia de seguridad oficial válida; el archivo actual quedó intacto. Vuelve a ejecutar el instalador oficial de Antigravity para repararlo sin perder chats ni datos.",
+    "sidecar.restoreAsarBackupCorrupt": "La copia de seguridad no superó la verificación SHA256; se canceló la operación sin tocar tu archivo. Ejecuta el instalador oficial de Antigravity para restaurarlo.",
+    "sidecar.restoreAsarVersionMismatch": "La versión de la copia ({backupVer}) no coincide con la versión actual ({targetVer}); se canceló la sobrescritura. Ejecuta el instalador oficial para reparar."
   },
   "fr": {
     "sidecar.subtitle": "Moniteur de contexte et quotas",
@@ -435,8 +477,8 @@
     "sidecar.shortcutReadyDesc": "Raccourci prêt. Cliquez sur « Redémarrer le client » ci-dessous pour activer l'interface principale",
     "sidecar.sidebarOnlyDesc": "Seuls le panneau latéral droit et le panneau Plugins sont utilisés actuellement",
     "sidecar.noDebugBanner": "Port de débogage désactivé ; la barre supérieure et le panneau d'aperçu ne sont pas montés. Cliquez sur « Redémarrer le client » à droite, ou sur « Synchro raccourcis » ci-dessous puis redémarrez.",
-    "sidecar.legacyAsarBanner": "Ancienne archive patchée détectée ; restauration du fichier d'origine possible",
-    "sidecar.restoreAsar": "Restaurer app.asar d'origine",
+    "sidecar.legacyAsarBanner": "Un ancien correctif de la version Standard a été détecté. Vous pouvez restaurer le fichier officiel Antigravity sans affecter ce plugin ni vos données, puis redémarrer Antigravity pour appliquer.",
+    "sidecar.restoreAsar": "Restaurer app.asar original",
     "sidecar.localProxyTitle": "Proxy local sans TUN",
     "sidecar.localProxyDesc": "Transmet l'adresse du proxy local via le lanceur lorsqu'activé",
     "sidecar.localProxyOn": "Proxy local actif ({url})",
@@ -480,7 +522,14 @@
     "sidecar.ctxProxyUserOff": "Désactivé par l’utilisateur",
     "sidecar.ctxProxyTempPaused": "Mis en pause suite à une erreur ; adresse d’origine utilisée (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}",
     "sidecar.ctxProxyBootRetrying": "Échec du contrôle au démarrage ; courte nouvelle tentative en arrière-plan (adresse d’origine active, réglage conservé activé) : {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Impossible de restaurer l’adresse d’origine ; le proxy local continue le transfert (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Impossible de restaurer l’adresse d’origine ; le proxy local continue le transfert (réglage conservé activé, nouvelle tentative au prochain lancement) : {reason}",
+    "sidecar.restoreAsarSuccess": "Le fichier app.asar officiel a été restauré et vérifié par SHA256. Redémarrez complètement Antigravity pour appliquer.",
+    "sidecar.restoreAsarScheduled": "Antigravity utilise actuellement app.asar ; le fichier est resté intact. La sauvegarde officielle a été vérifiée par SHA256 et la restauration automatique est planifiée à la fermeture ; quittez puis rouvrez Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Sauvegarde officielle vérifiée. La restauration automatique de app.asar est planifiée à la fermeture ; quittez puis rouvrez Antigravity.",
+    "sidecar.restoreAsarNeedExit": "Antigravity utilise actuellement app.asar et le fichier est resté intact. Quittez complètement Antigravity avant de lancer la restauration ou l’installeur officiel.",
+    "sidecar.restoreAsarNoBackup": "Aucune sauvegarde officielle valide n’a été trouvée ; le fichier actuel reste intact. Relancez l’installeur officiel Antigravity pour réparer sans perdre vos discussions.",
+    "sidecar.restoreAsarBackupCorrupt": "La vérification SHA256 de la sauvegarde a échoué ; restauration annulée sans toucher au fichier. Relancez l’installeur officiel Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "La version de sauvegarde ({backupVer}) diffère de la version actuelle ({targetVer}) ; écrasement annulé. Relancez l’installeur officiel pour réparer."
   },
   "hi": {
     "sidecar.subtitle": "संदर्भ और कोटा मॉनिटर",
@@ -504,7 +553,7 @@
     "sidecar.shortcutReadyDesc": "शॉर्टकट तैयार है; मुख्य विंडो इंटरफ़ेस सक्षम करने के लिए नीचे \"क्लाइंट रीस्टार्ट करें\" पर क्लिक करें",
     "sidecar.sidebarOnlyDesc": "वर्तमान में केवल दायां सहायक साइडबार और प्लगइन पैनल उपयोग हो रहा है",
     "sidecar.noDebugBanner": "डीबग पोर्ट अक्षम है; मुख्य विंडो शीर्ष बार और सारांश पैनल अभी माउंट नहीं हैं। दाईं ओर \"क्लाइंट रीस्टार्ट करें\" पर क्लिक करें, या नीचे \"शॉर्टकट सिंक करें\" पर क्लिक करके फिर से रीस्टार्ट करें।",
-    "sidecar.legacyAsarBanner": "पुराना पैच किया गया आर्काइव मिला; मूल फ़ाइल पुनर्स्थापित की जा सकती है",
+    "sidecar.legacyAsarBanner": "पिछले स्टैंडर्ड संस्करण का पैच मिला है। आप इस प्लगइन या अपने डेटा को प्रभावित किए बिना आधिकारिक मूल Antigravity फ़ाइल पुनर्स्थापित कर सकते हैं; लागू करने के लिए Antigravity को पुनरारंभ करें।",
     "sidecar.restoreAsar": "मूल app.asar पुनर्स्थापित करें",
     "sidecar.localProxyTitle": "स्थानीय नो-TUN प्रॉक्सी",
     "sidecar.localProxyDesc": "सक्षम होने पर लॉन्चर के माध्यम से स्थानीय प्रॉक्सी पता पास करें",
@@ -549,7 +598,14 @@
     "sidecar.ctxProxyUserOff": "उपयोगकर्ता द्वारा बंद",
     "sidecar.ctxProxyTempPaused": "त्रुटि के कारण अस्थायी रूप से रुका; मूल पता उपयोग में है (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}",
     "sidecar.ctxProxyBootRetrying": "स्टार्टअप जाँच कनेक्ट नहीं हो सकी; पृष्ठभूमि में संक्षिप्त पुनः प्रयास जारी है (मूल पता उपयोग में, सेटिंग चालू): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "मूल पता बहाल करने में विफल; स्थानीय प्रॉक्सी फ़ॉरवर्डिंग जारी रखेगा (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "मूल पता बहाल करने में विफल; स्थानीय प्रॉक्सी फ़ॉरवर्डिंग जारी रखेगा (सेटिंग चालू रहेगी, अगली बार फिर प्रयास होगा): {reason}",
+    "sidecar.restoreAsarSuccess": "आधिकारिक मूल app.asar पुनर्स्थापित और SHA256 सत्यापित हो गया है। लागू करने के लिए Antigravity को पूरी तरह पुनरारंभ करें।",
+    "sidecar.restoreAsarScheduled": "Antigravity चल रहा है और app.asar लॉक है, इसलिए फ़ाइल नहीं बदली गई। आधिकारिक बैकअप का SHA256 सत्यापित है और बाहर निकलने पर स्वचालित पुनर्स्थापन शेड्यूल किया गया है; Antigravity बंद करके फिर खोलें।",
+    "sidecar.restoreAsarScheduledBanner": "आधिकारिक बैकअप सत्यापित। बाहर निकलने पर app.asar का स्वचालित पुनर्स्थापन शेड्यूल है; पूरा करने के लिए Antigravity बंद करके फिर खोलें।",
+    "sidecar.restoreAsarNeedExit": "Antigravity चल रहा है और app.asar लॉक है, फ़ाइल सुरक्षित है। पहले Antigravity को पूरी तरह बंद करें और फिर पुनर्स्थापन कमांड या आधिकारिक इंस्टॉलर चलाएँ।",
+    "sidecar.restoreAsarNoBackup": "कोई मान्य आधिकारिक बैकअप नहीं मिला, इसलिए वर्तमान फ़ाइल नहीं बदली गई। चैट या डेटा खोए बिना ठीक करने के लिए आधिकारिक Antigravity इंस्टॉलर फिर से चलाएँ।",
+    "sidecar.restoreAsarBackupCorrupt": "मूल बैकअप का SHA256 सत्यापन विफल रहा, इसलिए प्रक्रिया रोक दी गई और फ़ाइल सुरक्षित है। आधिकारिक Antigravity इंस्टॉलर फिर से चलाएँ।",
+    "sidecar.restoreAsarVersionMismatch": "बैकअप संस्करण ({backupVer}) वर्तमान Antigravity संस्करण ({targetVer}) से मेल नहीं खाता, इसलिए ओवरराइट रोक दिया गया। आधिकारिक इंस्टॉलर फिर से चलाएँ।"
   },
   "id": {
     "sidecar.subtitle": "Pemantau konteks & kuota",
@@ -573,7 +629,7 @@
     "sidecar.shortcutReadyDesc": "Pintasan siap; klik Mulai Ulang Klien di bawah untuk mengaktifkan antarmuka jendela utama",
     "sidecar.sidebarOnlyDesc": "Saat ini hanya menggunakan bilah samping kanan dan panel Plugin",
     "sidecar.noDebugBanner": "Port debug nonaktif; bilah atas dan panel ringkasan jendela utama belum terpasang. Klik \"Mulai ulang klien\" di sebelah kanan, atau klik \"Sinkronkan pintasan\" di bawah lalu mulai ulang.",
-    "sidecar.legacyAsarBanner": "Arsip patch versi lama terdeteksi; berkas asli dapat dipulihkan",
+    "sidecar.legacyAsarBanner": "Patch Edisi Standar sebelumnya terdeteksi. Anda dapat memulihkan file resmi Antigravity tanpa memengaruhi plugin ini atau data Anda; mulai ulang Antigravity setelahnya untuk menerapkan.",
     "sidecar.restoreAsar": "Pulihkan app.asar asli",
     "sidecar.localProxyTitle": "Proksi lokal tanpa TUN",
     "sidecar.localProxyDesc": "Teruskan alamat proksi lokal melalui peluncur saat diaktifkan",
@@ -618,7 +674,14 @@
     "sidecar.ctxProxyUserOff": "Dimatikan oleh pengguna",
     "sidecar.ctxProxyTempPaused": "Dijeda sementara karena galat; memakai alamat asli (pengaturan tetap aktif, dicoba lagi saat peluncuran berikutnya): {reason}",
     "sidecar.ctxProxyBootRetrying": "Pemeriksaan awal gagal terhubung; mencoba ulang sebentar di latar belakang (memakai alamat asli, pengaturan tetap aktif): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Gagal memulihkan alamat asli; proksi lokal tetap meneruskan lalu lintas (pengaturan tetap aktif, dicoba lagi nanti): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Gagal memulihkan alamat asli; proksi lokal tetap meneruskan lalu lintas (pengaturan tetap aktif, dicoba lagi nanti): {reason}",
+    "sidecar.restoreAsarSuccess": "File app.asar asli berhasil dipulihkan dan diverifikasi SHA256. Mulai ulang Antigravity sepenuhnya untuk menerapkan.",
+    "sidecar.restoreAsarScheduled": "Antigravity sedang berjalan dan mengunci app.asar sehingga file tidak diubah. Cadangan resmi lolos verifikasi SHA256 dan pemulihan otomatis dijadwalkan saat keluar; tutup lalu buka lagi Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Cadangan resmi terverifikasi. Pemulihan otomatis app.asar dijadwalkan saat keluar; tutup lalu buka lagi Antigravity untuk menyelesaikan.",
+    "sidecar.restoreAsarNeedExit": "Antigravity sedang berjalan dan mengunci app.asar; file tetap utuh. Tutup Antigravity sepenuhnya terlebih dahulu, lalu jalankan pemulihan atau pemasang resmi.",
+    "sidecar.restoreAsarNoBackup": "Cadangan resmi yang valid tidak ditemukan sehingga file saat ini tetap utuh. Jalankan ulang pemasang resmi Antigravity tanpa kehilangan obrolan atau data plugin.",
+    "sidecar.restoreAsarBackupCorrupt": "Cadangan asli gagal verifikasi SHA256; pemulihan dibatalkan dan file tetap aman. Jalankan ulang pemasang resmi Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "Versi cadangan ({backupVer}) tidak cocok dengan versi Antigravity saat ini ({targetVer}); penimpaan dibatalkan. Jalankan ulang pemasang resmi untuk memperbaiki."
   },
   "it": {
     "sidecar.subtitle": "Monitor contesto e quote",
@@ -642,7 +705,7 @@
     "sidecar.shortcutReadyDesc": "Collegamento pronto. Fai clic su «Riavvia client» sotto per attivare l'UI principale",
     "sidecar.sidebarOnlyDesc": "Attualmente sono in uso solo la barra laterale destra e il pannello Plugins",
     "sidecar.noDebugBanner": "Porta di debug disattivata; l'UI della finestra principale non è montata. Fai clic su «Riavvia client» a destra, oppure su «Sincronizza collegamenti» in basso e poi riavvia.",
-    "sidecar.legacyAsarBanner": "Rilevato archivio con patch legacy; puoi ripristinare il file originale",
+    "sidecar.legacyAsarBanner": "È stata rilevata una patch precedente della versione Standard. Puoi ripristinare il file originale di Antigravity senza influire su questo plugin o sui tuoi dati; riavvia Antigravity per applicare.",
     "sidecar.restoreAsar": "Ripristina app.asar originale",
     "sidecar.localProxyTitle": "Proxy locale senza TUN",
     "sidecar.localProxyDesc": "Quando attivo, passa l'indirizzo del proxy locale tramite il launcher",
@@ -687,7 +750,14 @@
     "sidecar.ctxProxyUserOff": "Disattivato dall’utente",
     "sidecar.ctxProxyTempPaused": "Sospeso temporaneamente per errore; uso dell’indirizzo originale (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
     "sidecar.ctxProxyBootRetrying": "Verifica di avvio fallita; breve nuovo tentativo in background (indirizzo originale in uso, impostazione attiva): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Ripristino indirizzo originale non riuscito; il proxy locale continua l’inoltro (impostazione attiva, nuovo tentativo al prossimo avvio): {reason}",
+    "sidecar.restoreAsarSuccess": "File app.asar originale ripristinato e verificato tramite SHA256. Riavvia completamente Antigravity per applicare.",
+    "sidecar.restoreAsarScheduled": "Antigravity è in esecuzione e blocca app.asar; il file non è stato modificato. Il backup ufficiale ha superato lo SHA256 e il ripristino automatico è pianificato all’uscita; chiudi e riapri Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Backup ufficiale verificato. Ripristino automatico di app.asar pianificato all’uscita; chiudi e riapri Antigravity per completare.",
+    "sidecar.restoreAsarNeedExit": "Antigravity è in esecuzione e blocca app.asar; il file è rimasto intatto. Chiudi completamente Antigravity prima di eseguire il ripristino o il programma di installazione ufficiale.",
+    "sidecar.restoreAsarNoBackup": "Nessun backup ufficiale valido trovato; il file attuale è rimasto intatto. Riesegui il programma di installazione ufficiale di Antigravity senza perdere chat o dati.",
+    "sidecar.restoreAsarBackupCorrupt": "Verifica SHA256 del backup non riuscita; ripristino annullato senza modificare il file. Riesegui il programma di installazione ufficiale.",
+    "sidecar.restoreAsarVersionMismatch": "La versione del backup ({backupVer}) non corrisponde alla versione corrente ({targetVer}); sovrascrittura annullata. Riesegui il programma di installazione ufficiale."
   },
   "ja": {
     "sidecar.subtitle": "コンテキストとクォータ監視",
@@ -711,7 +781,7 @@
     "sidecar.shortcutReadyDesc": "ショートカットの準備が完了しました。下の「クライアントを再起動」をクリックしてメインウィンドウ UI を有効化してください",
     "sidecar.sidebarOnlyDesc": "現在は右側の補助バーと Plugins パネルのみを使用しています",
     "sidecar.noDebugBanner": "デバッグポートが無効のため、メインウィンドウのトップバーと概要パネルは未マウントです。右側の「クライアントを再起動」をクリックするか、下の「ショートカットを同期」を押してから再起動してください。",
-    "sidecar.legacyAsarBanner": "旧版のパッチ済みアーカイブを検出しました。オリジナルファイルへ復元できます",
+    "sidecar.legacyAsarBanner": "以前にインストールされた標準版パッチを検出しました。プラグイン版やデータを保持したまま公式の元のファイルへ復元できます。復元後は Antigravity の再起動が必要です。",
     "sidecar.restoreAsar": "元の app.asar を復元",
     "sidecar.localProxyTitle": "ローカル TUN 不要プロキシ",
     "sidecar.localProxyDesc": "有効にするとランチャー経由でローカルプロキシアドレスを渡します",
@@ -756,7 +826,14 @@
     "sidecar.ctxProxyUserOff": "ユーザーがオフにしました",
     "sidecar.ctxProxyTempPaused": "障害のため一時停止し元のアドレスを使用しています（設定はオンのまま、次回起動時に再試行）：{reason}",
     "sidecar.ctxProxyBootRetrying": "起動時の接続確認に失敗したためバックグラウンドで短時間再試行中（元のアドレスを使用、設定はオンのまま）：{reason}",
-    "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}"
+    "sidecar.ctxProxyRestoreFailed": "元のアドレスへの復帰に失敗したためローカルプロキシ転送を継続中（設定はオンのまま、次回起動時に再試行）：{reason}",
+    "sidecar.restoreAsarSuccess": "公式の元の app.asar を復元し SHA256 を検証しました。反映するため Antigravity を完全に再起動してください。",
+    "sidecar.restoreAsarScheduled": "Antigravity 実行中のため app.asar が使用中ですが、元ファイルは変更されていません。公式バックアップの SHA256 検証が完了し、終了後の自動復元を予約しました。Antigravity を完全終了して再起動してください。",
+    "sidecar.restoreAsarScheduledBanner": "公式バックアップを検証しました。終了後の app.asar 自動復元を予約済みです。Antigravity を完全終了して再起動してください。",
+    "sidecar.restoreAsarNeedExit": "Antigravity 実行中のため app.asar が使用中で、ファイルは未変更です。先に Antigravity を完全終了してから復元コマンドまたは公式インストーラーを実行してください。",
+    "sidecar.restoreAsarNoBackup": "利用可能な公式バックアップが見つからないため、現在のファイルを変更せず保護しました。チャットやプラグインデータを消さずに修復するには公式インストーラーを再実行してください。",
+    "sidecar.restoreAsarBackupCorrupt": "バックアップの SHA256 検証に失敗したため復元を中止し、元ファイルを保護しました。公式インストーラーを再実行して元のファイルへ戻してください。",
+    "sidecar.restoreAsarVersionMismatch": "バックアップ版 ({backupVer}) と現在の Antigravity 版 ({targetVer}) が一致しないため上書きを中止しました。公式インストーラーを再実行してください。"
   },
   "ko": {
     "sidecar.subtitle": "컨텍스트 및 할당량 모니터",
@@ -780,7 +857,7 @@
     "sidecar.shortcutReadyDesc": "바로가기가 준비되었습니다. 아래 「클라이언트 재시작」을 눌러 메인 창 UI를 활성화하세요",
     "sidecar.sidebarOnlyDesc": "현재 오른쪽 보조 사이드바와 Plugins 패널만 사용 중입니다",
     "sidecar.noDebugBanner": "디버그 포트가 비활성화되어 메인 창 상단 바 및 개요 패널이 마운트되지 않았습니다. 오른쪽의 「클라이언트 재시작」을 클릭하거나 아래 「바로가기 동기화」를 누른 뒤 다시 시작하세요.",
-    "sidecar.legacyAsarBanner": "구버전 패치 파일이 감지되었습니다. 원본 파일로 복원할 수 있습니다",
+    "sidecar.legacyAsarBanner": "이전에 설치된 표준판 패치가 감지되었습니다. 현재 플러그인판과 데이터에 영향을 주지 않고 공식 원본 파일로 복원할 수 있으며, 복원 후 Antigravity를 재시작해야 적용됩니다.",
     "sidecar.restoreAsar": "원본 app.asar 복원",
     "sidecar.localProxyTitle": "로컬 무 TUN 프록시",
     "sidecar.localProxyDesc": "활성화하면 런처를 통해 로컬 프록시 주소를 전달합니다",
@@ -825,7 +902,14 @@
     "sidecar.ctxProxyUserOff": "사용자가 끔",
     "sidecar.ctxProxyTempPaused": "오류로 일시 중지되어 원래 주소를 사용 중입니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
     "sidecar.ctxProxyBootRetrying": "시작 확인 연결 실패, 백그라운드에서 잠시 재시도 중(원래 주소 사용, 설정은 켜짐 유지): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "원래 주소 복구에 실패하여 로컬 프록시 전달을 유지합니다(설정은 켜짐 유지, 다음 실행 시 재시도): {reason}",
+    "sidecar.restoreAsarSuccess": "공식 원본 app.asar를 복원하고 SHA256 검증을 마쳤습니다. 적용하려면 Antigravity를 완전히 재시작하세요.",
+    "sidecar.restoreAsarScheduled": "Antigravity 실행 중이라 app.asar가 잠겨 있어 기존 파일은 변경되지 않았습니다. 공식 백업의 SHA256을 확인했고 종료 후 자동 복원을 예약했습니다. Antigravity를 완전히 종료했다가 다시 여세요.",
+    "sidecar.restoreAsarScheduledBanner": "공식 백업 검증 완료. 종료 후 원본 app.asar 자동 복원이 예약되었습니다. Antigravity를 완전히 종료 후 다시 실행하세요.",
+    "sidecar.restoreAsarNeedExit": "Antigravity 실행 중이라 app.asar가 잠겨 있어 파일이 변경되지 않았습니다. 먼저 Antigravity를 완전히 종료한 뒤 표준판 복원 명령이나 공식 설치 프로그램을 실행하세요.",
+    "sidecar.restoreAsarNoBackup": "사용 가능한 공식 원본 백업을 찾지 못해 현재 파일을 변경하지 않고 보호했습니다. 대화와 플러그인 데이터를 유지한 채 복구하려면 공식 Antigravity 설치 프로그램을 다시 실행하세요.",
+    "sidecar.restoreAsarBackupCorrupt": "원본 백업의 SHA256 검증에 실패하여 작업을 중단하고 기존 파일을 유지했습니다. 공식 Antigravity 설치 프로그램을 다시 실행해 복구하세요.",
+    "sidecar.restoreAsarVersionMismatch": "백업 버전({backupVer})이 현재 Antigravity 버전({targetVer})과 달라 덮어쓰기를 중단했습니다. 공식 설치 프로그램을 다시 실행해 복구하세요."
   },
   "nl": {
     "sidecar.subtitle": "Context- en quotummonitor",
@@ -849,7 +933,7 @@
     "sidecar.shortcutReadyDesc": "Snelkoppeling gereed. Klik hieronder op 'Client herstarten' om de hoofdvenster-UI in te schakelen",
     "sidecar.sidebarOnlyDesc": "Momenteel worden alleen de rechterzijbalk en het Plugins-paneel gebruikt",
     "sidecar.noDebugBanner": "Debugpoort is uitgeschakeld; hoofdvenster-UI is niet gekoppeld. Klik rechts op \"Client herstarten\", of klik onderaan op \"Snelkoppelingen synchroniseren\" en start opnieuw op.",
-    "sidecar.legacyAsarBanner": "Oud gepatched archief gedetecteerd; het originele bestand kan worden hersteld",
+    "sidecar.legacyAsarBanner": "Een eerdere Standaard-editiepatch is gedetecteerd. U kunt het originele Antigravity-bestand herstellen zonder deze plug-in of uw gegevens te beïnvloeden; herstart Antigravity daarna om toe te passen.",
     "sidecar.restoreAsar": "Originele app.asar herstellen",
     "sidecar.localProxyTitle": "Lokale proxy zonder TUN",
     "sidecar.localProxyDesc": "Geeft bij inschakelen het lokale proxy-adres door via het startprogramma",
@@ -894,7 +978,14 @@
     "sidecar.ctxProxyUserOff": "Uitgeschakeld door gebruiker",
     "sidecar.ctxProxyTempPaused": "Tijdelijk gepauzeerd door fout; oorspronkelijk adres wordt gebruikt (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
     "sidecar.ctxProxyBootRetrying": "Opstartcontrole mislukt; korte nieuwe poging op achtergrond (oorspronkelijk adres actief, instelling blijft aan): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Herstellen van oorspronkelijk adres mislukt; lokale proxy blijft doorsturen (instelling blijft aan, nieuwe poging bij volgende start): {reason}",
+    "sidecar.restoreAsarSuccess": "Originele app.asar hersteld en met SHA256 geverifieerd. Herstart Antigravity volledig om toe te passen.",
+    "sidecar.restoreAsarScheduled": "Antigravity is actief en vergrendelt app.asar, dus het bestand bleef ongewijzigd. De officiële back-up is met SHA256 geverifieerd en automatisch herstel bij afsluiten is gepland; sluit en heropen Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Officiële back-up geverifieerd. Automatisch herstel van app.asar bij afsluiten is gepland; sluit en heropen Antigravity om te voltooien.",
+    "sidecar.restoreAsarNeedExit": "Antigravity is actief en vergrendelt app.asar; het bestand is ongewijzigd gebleven. Sluit Antigravity eerst volledig af en voer daarna het herstel of het officiële installatieprogramma uit.",
+    "sidecar.restoreAsarNoBackup": "Geen bruikbare officiële back-up gevonden; het huidige bestand is ongewijzigd gebleven. Voer het officiële Antigravity-installatieprogramma opnieuw uit zonder chats of gegevens te verliezen.",
+    "sidecar.restoreAsarBackupCorrupt": "SHA256-verificatie van de back-up mislukt; herstel afgebroken en bestand beschermd. Voer het officiële Antigravity-installatieprogramma opnieuw uit.",
+    "sidecar.restoreAsarVersionMismatch": "Back-upversie ({backupVer}) komt niet overeen met de huidige versie ({targetVer}); overschrijven afgebroken. Voer het officiële installatieprogramma opnieuw uit."
   },
   "pl": {
     "sidecar.subtitle": "Monitor kontekstu i limitów",
@@ -918,7 +1009,7 @@
     "sidecar.shortcutReadyDesc": "Skrót jest gotowy. Kliknij „Uruchom ponownie klienta” poniżej, aby włączyć interfejs okna głównego",
     "sidecar.sidebarOnlyDesc": "Obecnie używany jest wyłącznie prawy panel boczny i panel Wtyczki",
     "sidecar.noDebugBanner": "Port debugowania jest wyłączony; interfejs okna głównego nie jest zamontowany. Kliknij „Uruchom ponownie klienta” po prawej, lub kliknij poniżej „Synchronizuj skróty” i uruchom ponownie.",
-    "sidecar.legacyAsarBanner": "Wykryto starszy spatchowany plik; można przywrócić oryginał",
+    "sidecar.legacyAsarBanner": "Wykryto wcześniejszą łatkę wersji Standard. Możesz przywrócić oryginalny plik Antigravity bez wpływu na wtyczkę i dane; po przywróceniu uruchom ponownie Antigravity.",
     "sidecar.restoreAsar": "Przywróć oryginalny app.asar",
     "sidecar.localProxyTitle": "Lokalne proxy bez TUN",
     "sidecar.localProxyDesc": "Po włączeniu przekazuje lokalny adres proxy przez program uruchamiający",
@@ -963,7 +1054,14 @@
     "sidecar.ctxProxyUserOff": "Wyłączono przez użytkownika",
     "sidecar.ctxProxyTempPaused": "Tymczasowo wstrzymano z powodu błędu; używany jest pierwotny adres (ustawienie pozostaje włączone, ponowna próba przy następnym uruchomieniu): {reason}",
     "sidecar.ctxProxyBootRetrying": "Sprawdzanie przy starcie nie powiodło się; trwa krótka ponowna próba w tle (pierwotny adres aktywny, ustawienie włączone): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Nie udało się przywrócić pierwotnego adresu; lokalne proxy nadal przekazuje ruch (ustawienie pozostaje włączone, ponowna próba przy kolejnym uruchomieniu): {reason}",
+    "sidecar.restoreAsarSuccess": "Przywrócono oryginalny app.asar i zweryfikowano SHA256. Uruchom całkowicie ponownie Antigravity.",
+    "sidecar.restoreAsarScheduled": "Antigravity jest uruchomiony i blokuje app.asar, więc plik pozostał nienaruszony. Oficjalna kopia przeszła weryfikację SHA256 i zaplanowano automatyczne przywrócenie po zamknięciu; zamknij i otwórz ponownie Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Oficjalna kopia zweryfikowana. Zaplanowano automatyczne przywrócenie app.asar po zamknięciu; zamknij i otwórz ponownie Antigravity.",
+    "sidecar.restoreAsarNeedExit": "Antigravity jest uruchomiony i blokuje app.asar; plik nie został zmieniony. Najpierw całkowicie zamknij Antigravity, a następnie uruchom przywracanie lub oficjalny instalator.",
+    "sidecar.restoreAsarNoBackup": "Nie znaleziono ważnej oficjalnej kopii zapasowej; obecny plik pozostał bez zmian. Uruchom ponownie oficjalny instalator Antigravity, aby naprawić bez utraty danych.",
+    "sidecar.restoreAsarBackupCorrupt": "Kopia zapasowa nie przeszła weryfikacji SHA256; przerwano przywracanie bez zmiany pliku. Uruchom ponownie oficjalny instalator Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "Wersja kopii ({backupVer}) nie zgadza się z obecną wersją ({targetVer}); przerwano nadpisywanie. Uruchom ponownie oficjalny instalator."
   },
   "pt-BR": {
     "sidecar.subtitle": "Monitor de contexto e cotas",
@@ -987,7 +1085,7 @@
     "sidecar.shortcutReadyDesc": "Atalho pronto. Clique em «Reiniciar cliente» abaixo para ativar a interface principal",
     "sidecar.sidebarOnlyDesc": "Atualmente usando apenas a barra lateral direita e o painel Plugins",
     "sidecar.noDebugBanner": "Porta de depuração desativada; a interface da janela principal não está montada. Clique em \"Reiniciar cliente\" à direita, ou clique em \"Sincronizar atalhos\" abaixo e reinicie.",
-    "sidecar.legacyAsarBanner": "Arquivo com patch legado detectado; é possível restaurar o arquivo original",
+    "sidecar.legacyAsarBanner": "Um patch anterior da Edição Padrão foi detectado. Você pode restaurar o arquivo oficial do Antigravity sem afetar este plugin ou seus dados; reinicie o Antigravity depois para aplicar.",
     "sidecar.restoreAsar": "Restaurar app.asar original",
     "sidecar.localProxyTitle": "Proxy local sem TUN",
     "sidecar.localProxyDesc": "Quando ativado, envia o endereço do proxy local pelo inicializador",
@@ -1032,7 +1130,14 @@
     "sidecar.ctxProxyUserOff": "Desativado pelo usuário",
     "sidecar.ctxProxyTempPaused": "Pausado temporariamente por erro; usando endereço original (configuração mantida ativa, tentará novamente ao reiniciar): {reason}",
     "sidecar.ctxProxyBootRetrying": "Falha na verificação inicial; tentando novamente em segundo plano (usando endereço original, configuração mantida ativa): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Falha ao restaurar endereço original; mantendo proxy local em encaminhamento (configuração ativa, tentará novamente ao reiniciar): {reason}",
+    "sidecar.restoreAsarSuccess": "app.asar original restaurado e verificado por SHA256. Reinicie o Antigravity completamente para aplicar.",
+    "sidecar.restoreAsarScheduled": "O Antigravity está em execução e bloqueando app.asar; o arquivo não foi alterado. O backup oficial passou no SHA256 e a restauração automática foi agendada ao sair; feche e reabra o Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Backup oficial verificado. Restauração automática do app.asar agendada ao sair; feche e reabra o Antigravity para concluir.",
+    "sidecar.restoreAsarNeedExit": "O Antigravity está em execução e bloqueando app.asar; o arquivo permanece intacto. Feche o Antigravity completamente antes de executar a restauração ou o instalador oficial.",
+    "sidecar.restoreAsarNoBackup": "Nenhum backup oficial utilizável foi encontrado; o arquivo atual permaneceu intacto. Execute novamente o instalador oficial do Antigravity sem perder conversas ou dados.",
+    "sidecar.restoreAsarBackupCorrupt": "O backup original falhou na verificação SHA256; operação cancelada sem alterar o arquivo. Execute novamente o instalador oficial do Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "A versão do backup ({backupVer}) não corresponde à versão atual ({targetVer}); substituição cancelada. Execute novamente o instalador oficial."
   },
   "ru": {
     "sidecar.subtitle": "Монитор контекста и квот",
@@ -1056,8 +1161,8 @@
     "sidecar.shortcutReadyDesc": "Ярлык готов. Нажмите «Перезапустить клиент» ниже, чтобы включить интерфейс главного окна",
     "sidecar.sidebarOnlyDesc": "Сейчас используются только правая боковая панель и панель Плагины",
     "sidecar.noDebugBanner": "Порт отладки выключен; интерфейс главного окна не встроен. Нажмите «Перезапустить клиент» справа, или сначала нажмите «Синхронизировать ярлыки» ниже и перезапустите клиент.",
-    "sidecar.legacyAsarBanner": "Обнаружен старый пропатченный архив; можно восстановить оригинал",
-    "sidecar.restoreAsar": "Восстановить оригинальный app.asar",
+    "sidecar.legacyAsarBanner": "Обнаружен прежний патч Стандартной версии. Можно восстановить оригинальный файл Antigravity без влияния на плагин и ваши данные; после восстановления перезапустите Antigravity.",
+    "sidecar.restoreAsar": "Восстановить исходный app.asar",
     "sidecar.localProxyTitle": "Локальный прокси без TUN",
     "sidecar.localProxyDesc": "При включении передаёт адрес локального прокси через лаунчер",
     "sidecar.localProxyOn": "Локальный прокси включён ({url})",
@@ -1101,7 +1206,14 @@
     "sidecar.ctxProxyUserOff": "Отключено пользователем",
     "sidecar.ctxProxyTempPaused": "Временно приостановлено из-за ошибки; используется исходный адрес (настройка остаётся включённой, повтор при следующем запуске): {reason}",
     "sidecar.ctxProxyBootRetrying": "Проверка при запуске не удалась; выполняется короткий повтор в фоне (исходный адрес активен, настройка остаётся включённой): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Не удалось вернуть исходный адрес; локальный прокси продолжает пересылку (настройка остаётся включённой, повтор при следующем запуске): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Не удалось вернуть исходный адрес; локальный прокси продолжает пересылку (настройка остаётся включённой, повтор при следующем запуске): {reason}",
+    "sidecar.restoreAsarSuccess": "Оригинальный app.asar восстановлен и проверен по SHA256. Полностью перезапустите Antigravity.",
+    "sidecar.restoreAsarScheduled": "Antigravity сейчас запущен и блокирует app.asar, файл не изменён. Официальная резервная копия прошла проверку SHA256, автоматическое восстановление запланировано после выхода; закройте и снова откройте Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Резервная копия проверена. Автоматическое восстановление app.asar запланировано после выхода; закройте и снова откройте Antigravity.",
+    "sidecar.restoreAsarNeedExit": "Antigravity запущен и блокирует app.asar, файл не изменён. Полностью закройте Antigravity и выполните восстановление или переустановите официальный клиент.",
+    "sidecar.restoreAsarNoBackup": "Подходящая официальная резервная копия не найдена; текущий файл не изменён. Запустите официальный установщик Antigravity повторно (чаты и данные сохранятся).",
+    "sidecar.restoreAsarBackupCorrupt": "Резервная копия не прошла проверку SHA256; восстановление отменено, файл не изменён. Запустите официальный установщик Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "Версия копии ({backupVer}) не совпадает с текущей ({targetVer}); перезапись отменена. Запустите официальный установщик для восстановления."
   },
   "th": {
     "sidecar.subtitle": "ตัวติดตามบริบทและโควตา",
@@ -1125,7 +1237,7 @@
     "sidecar.shortcutReadyDesc": "ทางลัดพร้อมแล้ว คลิก \"รีสตาร์ตไคลเอนต์\" ด้านล่างเพื่อเปิดใช้อินเทอร์เฟซหน้าต่างหลัก",
     "sidecar.sidebarOnlyDesc": "ขณะนี้ใช้งานเฉพาะแถบเสริมด้านขวาและแผงปลั๊กอิน",
     "sidecar.noDebugBanner": "พอร์ตดีบักถูกปิดอยู่ แถบด้านบนและแผงภาพรวมของหน้าต่างหลักยังไม่ถูกติดตั้ง กดปุ่ม \"รีสตาร์ตไคลเอนต์\" ด้านขวา หรือกด \"ซิงก์ทางลัด\" ด้านล่างแล้วรีสตาร์ตอีกครั้ง",
-    "sidecar.legacyAsarBanner": "ตรวจพบไฟล์แพตช์เวอร์ชันเก่า สามารถกู้คืนไฟล์ต้นฉบับได้",
+    "sidecar.legacyAsarBanner": "ตรวจพบแพตช์รุ่นมาตรฐานที่เคยติดตั้งไว้ สามารถกู้คืนไฟล์ต้นฉบับของ Antigravity ได้โดยไม่กระทบปลั๊กอินหรือข้อมูลของคุณ และต้องรีสตาร์ต Antigravity เพื่อให้มีผล",
     "sidecar.restoreAsar": "กู้คืน app.asar ต้นฉบับ",
     "sidecar.localProxyTitle": "พร็อกซีในเครื่องแบบไม่ใช้ TUN",
     "sidecar.localProxyDesc": "ส่งผ่านที่อยู่พร็อกซีในเครื่องผ่านตัวเปิดแอปเมื่อเปิดใช้งาน",
@@ -1170,7 +1282,14 @@
     "sidecar.ctxProxyUserOff": "ผู้ใช้ปิดใช้งาน",
     "sidecar.ctxProxyTempPaused": "หยุดชั่วคราวเนื่องจากข้อผิดพลาด กำลังใช้ที่อยู่เดิม (คงการตั้งค่าเปิดไว้ จะลองใหม่เมื่อเปิดครั้งถัดไป): {reason}",
     "sidecar.ctxProxyBootRetrying": "การตรวจสอบตอนเริ่มต้นเชื่อมต่อไม่ได้ กำลังลองใหม่สั้นๆ เบื้องหลัง (ใช้ที่อยู่เดิม คงการตั้งค่าเปิดไว้): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "คืนค่าที่อยู่เดิมไม่สำเร็จ คงพร็อกซีโลคอลส่งต่อไว้ (คงการตั้งค่าเปิดไว้ จะลองใหม่เมื่อเปิดครั้งถัดไป): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "คืนค่าที่อยู่เดิมไม่สำเร็จ คงพร็อกซีโลคอลส่งต่อไว้ (คงการตั้งค่าเปิดไว้ จะลองใหม่เมื่อเปิดครั้งถัดไป): {reason}",
+    "sidecar.restoreAsarSuccess": "กู้คืนไฟล์ app.asar ต้นฉบับและตรวจสอบ SHA256 แล้ว กรุณารีสตาร์ต Antigravity อย่างสมบูรณ์",
+    "sidecar.restoreAsarScheduled": "Antigravity กำลังทำงานและล็อกไฟล์ app.asar อยู่ จึงยังไม่ได้แก้ไขไฟล์ ตรวจสอบ SHA256 ของไฟล์สำรองแล้วและตั้งเวลากู้คืนอัตโนมัติเมื่อปิดโปรแกรม กรุณาปิดแล้วเปิด Antigravity ใหม่",
+    "sidecar.restoreAsarScheduledBanner": "ตรวจสอบไฟล์สำรองต้นฉบับแล้ว ตั้งเวลากู้คืน app.asar อัตโนมัติเมื่อปิดโปรแกรม กรุณาปิดแล้วเปิด Antigravity ใหม่",
+    "sidecar.restoreAsarNeedExit": "Antigravity กำลังทำงานและล็อกไฟล์ app.asar ไฟล์เดิมยังไม่ถูกแก้ไข กรุณาปิด Antigravity ให้สนิทก่อน แล้วรันคำสั่งกู้คืนหรือตัวติดตั้งทางการ",
+    "sidecar.restoreAsarNoBackup": "ไม่พบไฟล์สำรองต้นฉบับที่ใช้งานได้ จึงปกป้องไฟล์เดิมไว้ไม่แก้ไข กรุณารันตัวติดตั้งทางการของ Antigravity ซ้ำเพื่อซ่อมแซม (ไม่ลบแชตหรือข้อมูล)",
+    "sidecar.restoreAsarBackupCorrupt": "ไฟล์สำรองต้นฉบับไม่ผ่านการตรวจสอบ SHA256 จึงยกเลิกและคงไฟล์เดิมไว้ กรุณารันตัวติดตั้งทางการของ Antigravity ซ้ำ",
+    "sidecar.restoreAsarVersionMismatch": "เวอร์ชันไฟล์สำรอง ({backupVer}) ไม่ตรงกับ Antigravity ปัจจุบัน ({targetVer}) จึงยกเลิกการเขียนทับ กรุณารันตัวติดตั้งทางการเพื่อซ่อมแซม"
   },
   "tr": {
     "sidecar.subtitle": "Bağlam ve kota izleyicisi",
@@ -1194,8 +1313,8 @@
     "sidecar.shortcutReadyDesc": "Kısayol hazır. Ana pencere arayüzünü etkinleştirmek için aşağıdan «İstemciyi yeniden başlat»a tıklayın",
     "sidecar.sidebarOnlyDesc": "Şu anda yalnızca sağ kenar çubuğu ve Eklentiler paneli kullanılıyor",
     "sidecar.noDebugBanner": "Hata ayıklama bağlantı noktası kapalı; ana pencere arayüzü bağlı değil. Sağdaki \"İstemciyi yeniden başlat\" düğmesine tıklayın veya aşağıdan \"Kısayolları eşitle\"ye basıp yeniden başlatın.",
-    "sidecar.legacyAsarBanner": "Eski yamalı arşiv algılandı; orijinal dosya geri yüklenebilir",
-    "sidecar.restoreAsar": "Orijinal app.asar dosyasını geri yükle",
+    "sidecar.legacyAsarBanner": "Önceki Standart Sürüm yaması algılandı. Bu eklentiyi veya verilerinizi etkilemeden resmi orijinal Antigravity dosyasını geri yükleyebilirsiniz; uygulanması için Antigravity’yi yeniden başlatın.",
+    "sidecar.restoreAsar": "Orijinal app.asar’ı geri yükle",
     "sidecar.localProxyTitle": "TUN'suz yerel proxy",
     "sidecar.localProxyDesc": "Etkinleştirildiğinde başlatıcı üzerinden yerel proxy adresi iletilir",
     "sidecar.localProxyOn": "Yerel proxy etkin ({url})",
@@ -1239,7 +1358,14 @@
     "sidecar.ctxProxyUserOff": "Kullanıcı tarafından kapatıldı",
     "sidecar.ctxProxyTempPaused": "Hata nedeniyle geçici olarak duraklatıldı; özgün adres kullanılıyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}",
     "sidecar.ctxProxyBootRetrying": "Başlangıç denetimi bağlanamadı; arka planda kısa süreli yeniden deneniyor (özgün adres kullanılıyor, ayar açık kalır): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Özgün adres geri yüklenemedi; yerel proxy iletmeye devam ediyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Özgün adres geri yüklenemedi; yerel proxy iletmeye devam ediyor (ayar açık kalır, sonraki başlatmada yeniden denenir): {reason}",
+    "sidecar.restoreAsarSuccess": "Orijinal app.asar geri yüklendi ve SHA256 doğrulandı. Uygulanması için Antigravity’yi tamamen yeniden başlatın.",
+    "sidecar.restoreAsarScheduled": "Antigravity çalışırken app.asar kilitli olduğundan dosyaya dokunulmadı. Resmi yedek SHA256 ile doğrulandı ve çıkışta otomatik geri yükleme planlandı; tamamlamak için Antigravity’yi kapatıp yeniden açın.",
+    "sidecar.restoreAsarScheduledBanner": "Resmi yedek doğrulandı. Çıkışta orijinal app.asar otomatik geri yüklemesi planlandı; tamamlamak için Antigravity’yi kapatıp yeniden açın.",
+    "sidecar.restoreAsarNeedExit": "Antigravity çalışıyor ve app.asar kilitli; dosya değiştirilmedi. Önce Antigravity’yi tamamen kapatın, ardından geri yükleme komutunu veya resmi yükleyiciyi çalıştırın.",
+    "sidecar.restoreAsarNoBackup": "Kullanılabilir resmi yedek bulunamadı, mevcut dosya korunarak değiştirilmedi. Sohbetleri veya eklenti verilerini kaybetmeden onarmak için resmi Antigravity yükleyicisini yeniden çalıştırın.",
+    "sidecar.restoreAsarBackupCorrupt": "Orijinal yedeğin SHA256 doğrulaması başarısız oldu; işlem iptal edildi ve dosya değiştirilmedi. Resmi Antigravity yükleyicisini yeniden çalıştırın.",
+    "sidecar.restoreAsarVersionMismatch": "Yedek sürümü ({backupVer}) mevcut Antigravity sürümüyle ({targetVer}) uyuşmuyor; üzerine yazma iptal edildi. Onarmak için resmi yükleyiciyi yeniden çalıştırın."
   },
   "uk": {
     "sidecar.subtitle": "Монітор контексту та квот",
@@ -1263,7 +1389,7 @@
     "sidecar.shortcutReadyDesc": "Ярлик готовий. Натисніть «Перезапустити клієнт» нижче, щоб увімкнути інтерфейс головного вікна",
     "sidecar.sidebarOnlyDesc": "Зараз використовуються лише права бічна панель і панель Плагіни",
     "sidecar.noDebugBanner": "Порт налагодження вимкнено; інтерфейс головного вікна не змонтовано. Натисніть «Перезапустити клієнт» праворуч або спочатку натисніть «Синхронізувати ярлики» нижче та перезапустіть клієнт.",
-    "sidecar.legacyAsarBanner": "Виявлено старий пропатчений архів; можна відновити оригінал",
+    "sidecar.legacyAsarBanner": "Виявлено попередній патч Стандартної версії. Можна відновити офіційний оригінальний файл Antigravity без впливу на плагін і ваші дані; після відновлення перезапустіть Antigravity.",
     "sidecar.restoreAsar": "Відновити оригінальний app.asar",
     "sidecar.localProxyTitle": "Локальний проксі без TUN",
     "sidecar.localProxyDesc": "Після увімкнення передає адресу локального проксі через лаунчер",
@@ -1308,7 +1434,14 @@
     "sidecar.ctxProxyUserOff": "Вимкнено користувачем",
     "sidecar.ctxProxyTempPaused": "Тимчасово призупинено через помилку; використовується початкова адреса (налаштування залишається увімкненим, повтор під час наступного запуску): {reason}",
     "sidecar.ctxProxyBootRetrying": "Перевірка під час запуску не вдалася; короткий повтор у фоні (використовується початкова адреса, налаштування увімкнене): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Не вдалося відновити початкову адресу; локальний проксі продовжує пересилання (налаштування увімкнене, повтор під час наступного запуску): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Не вдалося відновити початкову адресу; локальний проксі продовжує пересилання (налаштування увімкнене, повтор під час наступного запуску): {reason}",
+    "sidecar.restoreAsarSuccess": "Оригінальний app.asar відновлено та перевірено за SHA256. Повністю перезапустіть Antigravity.",
+    "sidecar.restoreAsarScheduled": "Antigravity зараз працює і блокує app.asar, файл не змінено. Офіційна копія пройшла перевірку SHA256, автовідновлення заплановано після виходу; закрийте та знову відкрийте Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Офіційну копію перевірено. Автовідновлення app.asar заплановано після виходу; закрийте та знову відкрийте Antigravity.",
+    "sidecar.restoreAsarNeedExit": "Antigravity працює і блокує app.asar, файл не змінено. Спочатку повністю закрийте Antigravity, а потім виконайте відновлення або запустіть офіційний інсталятор.",
+    "sidecar.restoreAsarNoBackup": "Придатну офіційну резервну копію не знайдено; поточний файл не змінено. Повторно запустіть офіційний інсталятор Antigravity (чати й дані збережуться).",
+    "sidecar.restoreAsarBackupCorrupt": "Резервна копія не пройшла перевірку SHA256; операцію скасовано без зміни файлу. Запустіть офіційний інсталятор Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "Версія копії ({backupVer}) не збігається з поточною ({targetVer}); перезапис скасовано. Запустіть офіційний інсталятор для відновлення."
   },
   "vi": {
     "sidecar.subtitle": "Giám sát ngữ cảnh & hạn mức",
@@ -1332,7 +1465,7 @@
     "sidecar.shortcutReadyDesc": "Lối tắt đã sẵn sàng; nhấn Khởi động lại ứng dụng bên dưới để bật giao diện cửa sổ chính",
     "sidecar.sidebarOnlyDesc": "Hiện chỉ sử dụng thanh bên phụ bên phải và bảng Tiện ích mở rộng",
     "sidecar.noDebugBanner": "Cổng gỡ lỗi đang tắt; thanh trên và bảng tổng quan của cửa sổ chính chưa được gắn. Nhấn \"Khởi động lại ứng dụng\" ở bên phải, hoặc nhấn \"Đồng bộ lối tắt\" bên dưới rồi khởi động lại.",
-    "sidecar.legacyAsarBanner": "Phát hiện tệp vá phiên bản cũ; có thể khôi phục tệp gốc",
+    "sidecar.legacyAsarBanner": "Đã phát hiện bản vá của bản Tiêu chuẩn trước đây. Bạn có thể khôi phục tệp gốc chính thức của Antigravity mà không ảnh hưởng plugin hay dữ liệu; hãy khởi động lại Antigravity sau đó để áp dụng.",
     "sidecar.restoreAsar": "Khôi phục app.asar gốc",
     "sidecar.localProxyTitle": "Proxy cục bộ không TUN",
     "sidecar.localProxyDesc": "Truyền địa chỉ proxy cục bộ qua trình khởi chạy khi bật",
@@ -1377,6 +1510,13 @@
     "sidecar.ctxProxyUserOff": "Người dùng đã tắt",
     "sidecar.ctxProxyTempPaused": "Tạm dừng do lỗi; đang dùng địa chỉ gốc (cài đặt vẫn bật, sẽ thử lại ở lần khởi động sau): {reason}",
     "sidecar.ctxProxyBootRetrying": "Kiểm tra khi khởi động chưa kết nối được; đang thử lại ngắn ở nền (dùng địa chỉ gốc, cài đặt vẫn bật): {reason}",
-    "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}"
+    "sidecar.ctxProxyRestoreFailed": "Khôi phục địa chỉ gốc thất bại; giữ proxy cục bộ tiếp tục chuyển tiếp (cài đặt vẫn bật, sẽ thử lại lần sau): {reason}",
+    "sidecar.restoreAsarSuccess": "Đã khôi phục app.asar gốc và xác minh SHA256 thành công. Vui lòng khởi động lại hoàn toàn Antigravity.",
+    "sidecar.restoreAsarScheduled": "Antigravity đang chạy và khóa app.asar nên tệp chưa bị thay đổi. Bản sao lưu chính thức đã qua kiểm tra SHA256 và đã lên lịch tự khôi phục khi thoát; hãy đóng hoàn toàn rồi mở lại Antigravity.",
+    "sidecar.restoreAsarScheduledBanner": "Đã xác minh bản sao lưu gốc. Quá trình tự khôi phục app.asar đã được lên lịch khi thoát; hãy đóng hoàn toàn rồi mở lại Antigravity.",
+    "sidecar.restoreAsarNeedExit": "Antigravity đang chạy và khóa app.asar nên tệp vẫn nguyên vẹn. Hãy đóng hoàn toàn Antigravity trước, rồi chạy lệnh khôi phục hoặc trình cài đặt chính thức.",
+    "sidecar.restoreAsarNoBackup": "Không tìm thấy bản sao lưu gốc hợp lệ nên tệp hiện tại được giữ nguyên. Chạy lại trình cài đặt chính thức của Antigravity để sửa mà không mất dữ liệu.",
+    "sidecar.restoreAsarBackupCorrupt": "Bản sao lưu gốc không vượt qua kiểm tra SHA256 nên đã hủy thao tác và giữ nguyên tệp. Hãy chạy lại trình cài đặt chính thức của Antigravity.",
+    "sidecar.restoreAsarVersionMismatch": "Phiên bản sao lưu ({backupVer}) không khớp phiên bản hiện tại ({targetVer}) nên đã hủy ghi đè. Hãy chạy lại trình cài đặt chính thức để sửa."
   }
 }
