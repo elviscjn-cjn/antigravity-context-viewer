@@ -680,7 +680,7 @@
         padding: 0 !important;
         border: 0 !important;
         background: transparent !important;
-        z-index: var(--ag-cg-z-index, 43) !important;
+        z-index: var(--ag-cg-z-index, 15) !important;
         mix-blend-mode: screen;
       }
       .ag-composer-glow-canvas[data-theme="light"] {
@@ -691,7 +691,7 @@
         pointer-events: none !important;
         user-select: none !important;
         box-sizing: border-box !important;
-        z-index: var(--ag-cg-z-index, 43) !important;
+        z-index: var(--ag-cg-z-index, 15) !important;
         overflow: visible !important;
       }
       .ag-composer-glow-fallback-ring,
@@ -1077,6 +1077,61 @@
     return !event.ctrlKey && !event.metaKey;
   }
 
+  const COMPOSER_GLOW_DEFAULT_Z_INDEX = 15;
+  const COMPOSER_GLOW_MAX_Z_INDEX = 19;
+
+  function canHostFixedOverlay(el, win) {
+    if (!el || el.isConnected === false || typeof el.appendChild !== 'function') return false;
+    try {
+      const cs = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(el) : null;
+      if (!cs) return true;
+      const isNone = (v) => !v || v === 'none' || v === 'auto';
+      if (!isNone(cs.transform)) return false;
+      if (!isNone(cs.perspective)) return false;
+      if (!isNone(cs.filter)) return false;
+      if (!isNone(cs.backdropFilter)) return false;
+      if (cs.contain && /(?:layout|paint|strict|content)/i.test(String(cs.contain))) return false;
+      if (cs.willChange && /(?:transform|filter|perspective|backdrop-filter)/i.test(String(cs.willChange))) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function resolveGlowMountRoot(shell, doc, win) {
+    try {
+      const z0 = shell?.closest?.('div.relative.z-0');
+      if (z0 && canHostFixedOverlay(z0, win)) return { root: z0, inSheetContext: true };
+    } catch { }
+    return { root: doc?.body || doc?.documentElement || null, inSheetContext: false };
+  }
+
+  function computeComposerOuterZInRoot(shell, mountRoot, win) {
+    if (!shell || !mountRoot || !win || typeof win.getComputedStyle !== 'function') return 0;
+    let outerZ = 0;
+    try {
+      let cur = shell;
+      let steps = 0;
+      while (cur && cur !== mountRoot && steps < 32) {
+        const cs = win.getComputedStyle(cur);
+        const pos = String(cs?.position || 'static');
+        const parsedZ = parseInt(cs?.zIndex || '', 10);
+        if (pos !== 'static' && Number.isFinite(parsedZ)) {
+          outerZ = parsedZ;
+        } else if (
+          cs?.isolation === 'isolate' ||
+          (cs?.opacity != null && cs.opacity !== '' && Number(cs.opacity) < 1) ||
+          (cs?.transform && cs.transform !== 'none')
+        ) {
+          outerZ = 0;
+        }
+        cur = cur.parentElement;
+        steps += 1;
+      }
+    } catch { }
+    return outerZ;
+  }
+
   /* ----------------------------------------------------------------------
      单输入框光效实例
      ---------------------------------------------------------------------- */
@@ -1126,16 +1181,34 @@
       drawCount: 0
     };
 
+    function ensureMountedInRoot() {
+      const resolved = resolveGlowMountRoot(shell, doc, win);
+      const targetRoot = resolved.root;
+      if (targetRoot && typeof targetRoot.appendChild === 'function') {
+        if (canvas && (canvas.parentElement || canvas.parentNode) !== targetRoot) {
+          targetRoot.appendChild(canvas);
+        }
+        if (fallbackEl && (fallbackEl.parentElement || fallbackEl.parentNode) !== targetRoot) {
+          targetRoot.appendChild(fallbackEl);
+        }
+      }
+      return resolved;
+    }
+
     function createRenderNodes() {
       canvas = doc.createElement('canvas');
       canvas.className = 'ag-composer-glow-canvas';
       canvas.setAttribute('data-ag-composer-glow', 'webgl');
+      canvas.setAttribute('data-ag-ws-owned', 'true');
+      canvas.setAttribute('data-ag-plugin-i18n', 'true');
       canvas.setAttribute('aria-hidden', 'true');
       canvas.style.display = 'none';
 
       fallbackEl = doc.createElement('div');
       fallbackEl.className = 'ag-composer-glow-fallback';
       fallbackEl.setAttribute('data-ag-composer-glow', 'css-fallback');
+      fallbackEl.setAttribute('data-ag-ws-owned', 'true');
+      fallbackEl.setAttribute('data-ag-plugin-i18n', 'true');
       fallbackEl.setAttribute('data-anim-state', 'paused');
       fallbackEl.setAttribute('aria-hidden', 'true');
       fallbackEl.style.display = 'none';
@@ -1147,11 +1220,8 @@
       fallbackEl.appendChild(fallbackHaloEl);
       fallbackEl.appendChild(fallbackRingEl);
 
-      const mountRoot = doc.body || doc.documentElement;
-      if (mountRoot) {
-        mountRoot.appendChild(canvas);
-        mountRoot.appendChild(fallbackEl);
-      }
+      ensureMountedInRoot();
+      syncStackingZIndex();
 
       canvas.addEventListener('webglcontextlost', onContextLost, false);
       canvas.addEventListener('webglcontextrestored', onContextRestored, false);
@@ -1348,18 +1418,14 @@
     }
 
     function syncStackingZIndex() {
-      // 悬浮底栏信息或右上角额度圆环时，宿主主容器 div.relative.z-0 会被临时抬升至 z-index: 40；
-      // 保持流光层高于宿主主容器（默认 43，动态抬升上限 49），且始终低于原生 z-50/z-[5000] 弹窗。
-      let targetZ = 43;
-      try {
-        const z0 = shell?.closest?.('div.relative.z-0');
-        if (z0 && win && typeof win.getComputedStyle === 'function') {
-          const parsedZ = parseInt(win.getComputedStyle(z0)?.zIndex || '', 10);
-          if (Number.isFinite(parsedZ) && parsedZ >= targetZ) {
-            targetZ = Math.min(49, parsedZ + 1);
-          }
+      const { root, inSheetContext } = ensureMountedInRoot();
+      let targetZ = COMPOSER_GLOW_DEFAULT_Z_INDEX;
+      if (inSheetContext && root) {
+        const composerOuterZ = computeComposerOuterZInRoot(shell, root, win);
+        if (composerOuterZ >= targetZ) {
+          targetZ = Math.min(COMPOSER_GLOW_MAX_Z_INDEX, composerOuterZ + 1);
         }
-      } catch { }
+      }
       const zStr = String(targetZ);
       if (canvas?.style?.setProperty) canvas.style.setProperty('--ag-cg-z-index', zStr);
       if (fallbackEl?.style?.setProperty) fallbackEl.style.setProperty('--ag-cg-z-index', zStr);

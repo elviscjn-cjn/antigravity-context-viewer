@@ -162,7 +162,9 @@ function createMockElement(tagName, ownerDoc) {
         const s = part.trim();
         if (!s) return false;
         if (s.startsWith('#')) return el.id === s.slice(1);
-        if (s.startsWith('.')) return classes.has(s.slice(1));
+        if (s.startsWith('.')) {
+          return s.split('.').filter(Boolean).every((c) => classes.has(c));
+        }
         if (s.startsWith('[') && s.endsWith(']')) {
           const inner = s.slice(1, -1);
           const eqIdx = inner.indexOf('=');
@@ -282,6 +284,14 @@ function createMockEnv(opts = {}) {
         display: el.style.display || 'block',
         visibility: 'visible',
         opacity: '1',
+        position: el.style.position || (classesHas(el, 'relative') ? 'relative' : 'static'),
+        zIndex: el.style.zIndex || (classesHas(el, 'z-0') ? '0' : (classesHas(el, 'z-10') ? '10' : 'auto')),
+        transform: el.style.transform || 'none',
+        filter: el.style.filter || 'none',
+        backdropFilter: el.style.backdropFilter || 'none',
+        perspective: el.style.perspective || 'none',
+        contain: el.style.contain || 'none',
+        willChange: el.style.willChange || 'auto',
         borderTopLeftRadius: el.style.borderRadius || '22px',
         borderRadius: el.style.borderRadius || '22px',
         backgroundColor: el.style.backgroundColor || 'rgb(32, 32, 34)',
@@ -589,11 +599,12 @@ test('四种触发时机与非激活态平滑淡出至 opacity <= 0.001 后停�
   assert.equal(ctrl.getMetrics().rafRunning, true);
   ctrl.setHostOverlayHidden(false);
 
-  // 悬浮底栏/右上角圆环导致宿主 div.relative.z-0 抬升至 40 时，流光层 z-index 保持高于宿主且持续旋转
+  // 流光层层级保持高于输入框且严格低于插件宿主浮层（z-index: 20）与原生概览（z-index: 30），同时持续旋转
   const styleTag = env.doc.getElementById('ag-composer-glow-styles');
-  assert.ok(styleTag && styleTag.textContent.includes('var(--ag-cg-z-index, 43)'));
+  assert.ok(styleTag && styleTag.textContent.includes('var(--ag-cg-z-index, 15)'));
   const canvasEl = ctrl.getInstancesForTest()[0].getCanvas();
-  assert.ok(Number(canvasEl.style.getPropertyValue('--ag-cg-z-index') || 43) >= 43);
+  const canvasZ = Number(canvasEl.style.getPropertyValue('--ag-cg-z-index') || 15);
+  assert.ok(canvasZ > 10 && canvasZ < 20, `流光层级应在 (10, 20) 内，实际为 ${canvasZ}`);
   const phaseBeforeHover = ctrl.getMetrics().instances[0].phase;
   env.stepFrames(6, 16.67);
   assert.notEqual(ctrl.getMetrics().instances[0].phase, phaseBeforeHover);
@@ -1441,4 +1452,82 @@ test('PR #200 回归：深色 WebGL 12px 窄外晕、CSS 回退窄光晕、预�
   for (const kw of ['彗星', '包围', '呼吸', '流光彗星', '整圈流光', '轻呼吸光晕']) {
     assert.ok(styleEntry.keywords.includes(kw), `搜索词应兼容 ${kw}`);
   }
+});
+
+function classesHas(el, cls) {
+  return Boolean(el && el.classList && el.classList.contains(cls));
+}
+
+test('输入框流光层叠上下文归属宿主主容器且低于插件浮层与原生概览', () => {
+  const env = createMockEnv({ webgl: true });
+  const sheet = env.doc.createElement('div');
+  sheet.className = 'agy-sheet relative z-0';
+  const composerWrap = env.doc.createElement('div');
+  composerWrap.className = 'relative z-10';
+  const shell = env.doc.createElement('div');
+  shell.id = 'antigravity.agentSidePanelInputBox';
+  shell.className = 'surface-composer';
+  const editor = env.doc.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  shell.appendChild(editor);
+  composerWrap.appendChild(shell);
+  sheet.appendChild(composerWrap);
+  env.doc.body.appendChild(sheet);
+
+  let isLightTheme = false;
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    now: () => env.now(),
+    getIsLightTheme: () => isLightTheme,
+    canvasContextFactory: () => env.makeMockGl(),
+    watchDocumentMutations: false,
+    initialConfig: { enabled: true, trigger: 'on-focus', style: 'comet', palette: 'google-4' }
+  });
+  ctrl.start();
+
+  const inst = ctrl.getInstancesForTest()[0];
+  assert.ok(inst, '应挂载流光实例');
+  const canvasEl = inst.getCanvas();
+  const fallbackEl = inst.getFallbackEl();
+
+  // 1. 宿主主容器 div.relative.z-0 可安全承载 fixed 节点时，流光应挂载在其内部而非 document.body
+  assert.strictEqual(canvasEl.parentElement === sheet, true, 'WebGL 流光画布应挂载在 div.relative.z-0 内部');
+  assert.strictEqual(fallbackEl.parentElement === sheet, true, 'CSS 降级流光应挂载在 div.relative.z-0 内部');
+
+  // 2. 未聚焦时（always 常驻）与聚焦时（on-focus），及宿主 z-0 抬升至 40 时，流光均正常绘制且层级位于 (10, 20)
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'always' });
+  sheet.style.zIndex = '40';
+  env.stepFrames(5, 16.67);
+  assert.ok(ctrl.getMetrics().drawCount > 0, '未聚焦常驻态流光应正常绘制');
+
+  ctrl.resetMetrics();
+  ctrl.setConfig({ ...ctrl.getConfig(), trigger: 'on-focus' });
+  env.doc.activeElement = editor;
+  shell.dispatchEvent({ type: 'focusin', target: editor });
+  env.stepFrames(5, 16.67);
+  const darkZ = Number(canvasEl.style.getPropertyValue('--ag-cg-z-index'));
+  const darkFallbackZ = Number(fallbackEl.style.getPropertyValue('--ag-cg-z-index'));
+  assert.ok(darkZ > 10 && darkZ < 20, `抬升后深色 WebGL 流光 z-index 应在 (10, 20)，实际为 ${darkZ}`);
+  assert.ok(darkFallbackZ > 10 && darkFallbackZ < 20, `抬升后深色 CSS 降级流光 z-index 应在 (10, 20)，实际为 ${darkFallbackZ}`);
+  assert.ok(ctrl.getMetrics().drawCount > 0, '深色聚焦态流光应正常绘制');
+
+  isLightTheme = true;
+  ctrl.notifyThemeChange();
+  env.stepFrames(5, 16.67);
+  const lightZ = Number(canvasEl.style.getPropertyValue('--ag-cg-z-index'));
+  assert.ok(lightZ > 10 && lightZ < 20, `浅色主题流光 z-index 应在 (10, 20)，实际为 ${lightZ}`);
+  assert.equal(canvasEl.getAttribute('data-theme'), 'light');
+
+  // 3. 若 div.relative.z-0 存在 transform（会截获 position:fixed），安全回退至 document.body 且层级仍低于 20
+  sheet.style.transform = 'translateZ(0)';
+  env.stepFrames(2, 16.67);
+  assert.strictEqual(canvasEl.parentElement === env.doc.body, true, 'z-0 存在 transform 时应回退挂载到 document.body');
+  assert.strictEqual(fallbackEl.parentElement === env.doc.body, true, 'z-0 存在 transform 时降级层应回退挂载到 document.body');
+  const fallbackRootZ = Number(canvasEl.style.getPropertyValue('--ag-cg-z-index'));
+  assert.ok(fallbackRootZ > 0 && fallbackRootZ < 20, `回退挂 body 时 z-index 仍应低于 20，实际为 ${fallbackRootZ}`);
+
+  // 4. 销毁后干净移除
+  ctrl.dispose();
+  assert.equal(env.doc.querySelectorAll('[data-ag-composer-glow]').length, 0);
 });
