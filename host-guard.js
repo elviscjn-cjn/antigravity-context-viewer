@@ -74,6 +74,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: '等待客户端关闭以完成插件恢复',
       body: 'Antigravity {version} 文件正在被占用, 原文件未受损. 请关闭客户端稍等几秒待恢复完成后再打开.'
+    },
+    relaunch_stopped: {
+      title: '自动带调试端口重启已暂停',
+      body: '连续两次尝试为 Antigravity 重启并开启调试端口均未成功, 已停止自动接管. 请手动以调试端口打开客户端, 或重启守护进程后恢复.'
     }
   },
   'zh-TW': {
@@ -96,6 +100,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: '等待用戶端關閉以完成外掛恢復',
       body: 'Antigravity {version} 檔案正被佔用，原檔案未受損。請關閉用戶端稍候數秒待恢復完成後再開啟。'
+    },
+    relaunch_stopped: {
+      title: '自動帶除錯連接埠重啟已暫停',
+      body: '連續兩次嘗試為 Antigravity 重新啟動並開啟除錯連接埠皆未成功，已停止自動接管。請手動以除錯連接埠開啟用戶端，或重啟守護程序後恢復。'
     }
   },
   en: {
@@ -118,6 +126,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Waiting for Antigravity to close',
       body: 'Antigravity {version} files are busy and untouched. Close Antigravity and wait a few seconds for recovery to finish before reopening.'
+    },
+    relaunch_stopped: {
+      title: 'Automatic debug-port relaunch paused',
+      body: 'Two consecutive attempts to relaunch Antigravity with a debug port failed, so automatic takeover has stopped. Open Antigravity with a debug port manually or restart the watch daemon to resume.'
     }
   },
   ja: {
@@ -140,6 +152,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: '復元の完了を待機しています',
       body: 'Antigravity {version} のファイルが使用中です。元のファイルは破損していません。クライアントを閉じて数秒待ってから再度開いてください。'
+    },
+    relaunch_stopped: {
+      title: 'デバッグポート付き自動再起動を停止しました',
+      body: 'Antigravity のデバッグポート付き再起動が2回連続で失敗したため、自動引き継ぎを停止しました。手動でデバッグポート付き起動を行うか、監視プロセスを再起動すると再開します。'
     }
   },
   ko: {
@@ -162,6 +178,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: '클라이언트 종료 대기 중',
       body: 'Antigravity {version} 파일이 사용 중이며 원본은 손상되지 않았습니다. 클라이언트를 닫고 몇 초 후 다시 열어 주세요.'
+    },
+    relaunch_stopped: {
+      title: '디버그 포트 자동 재시작이 일시 중지됨',
+      body: 'Antigravity를 디버그 포트로 재시작하는 시도가 2회 연속 실패하여 자동 인계를 중단했습니다. 디버그 포트로 직접 실행하거나 감시 프로세스를 재시작하면 다시 활성화됩니다.'
     }
   },
   es: {
@@ -184,6 +204,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Esperando a que se cierre Antigravity',
       body: 'Los archivos de Antigravity {version} están en uso y permanecen intactos. Cierra Antigravity y espera unos segundos antes de volver a abrirlo.'
+    },
+    relaunch_stopped: {
+      title: 'Reinicio automático con puerto de depuración pausado',
+      body: 'Dos intentos consecutivos de reiniciar Antigravity con puerto de depuración fallaron y se detuvo la toma automática. Abre Antigravity manualmente con puerto de depuración o reinicia el servicio de vigilancia para reanudar.'
     }
   },
   fr: {
@@ -206,6 +230,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'En attente de la fermeture d’Antigravity',
       body: 'Les fichiers d’Antigravity {version} sont occupés et intacts. Fermez Antigravity et attendez quelques secondes avant de le rouvrir.'
+    },
+    relaunch_stopped: {
+      title: 'Relance automatique avec port de débogage suspendue',
+      body: 'Deux tentatives consécutives de relancer Antigravity avec un port de débogage ont échoué ; la prise en charge automatique est arrêtée. Ouvrez Antigravity manuellement avec un port de débogage ou redémarrez le service watch pour reprendre.'
     }
   },
   de: {
@@ -228,6 +256,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Warte auf das Schließen von Antigravity',
       body: 'Dateien von Antigravity {version} sind belegt und unbeschädigt. Schließe Antigravity und warte einige Sekunden vor dem erneuten Öffnen.'
+    },
+    relaunch_stopped: {
+      title: 'Automatischer Neustart mit Debug-Port pausiert',
+      body: 'Zwei aufeinanderfolgende Versuche, Antigravity mit Debug-Port neu zu starten, sind fehlgeschlagen. Die automatische Übernahme wurde gestoppt. Öffne Antigravity manuell mit Debug-Port oder starte den Watch-Dienst neu, um fortzufahren.'
     }
   },
   'pt-BR': {
@@ -250,6 +282,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Aguardando o fechamento do Antigravity',
       body: 'Os arquivos do Antigravity {version} estão em uso e intactos. Feche o Antigravity e aguarde alguns segundos antes de abrir novamente.'
+    },
+    relaunch_stopped: {
+      title: 'Reinício automático com porta de depuração pausado',
+      body: 'Duas tentativas consecutivas de reiniciar o Antigravity com porta de depuração falharam, interrompendo a retomada automática. Abra o Antigravity manualmente com porta de depuração ou reinicie o processo watch para retomar.'
     }
   },
   it: {
@@ -272,6 +308,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'In attesa della chiusura di Antigravity',
       body: 'I file di Antigravity {version} sono in uso e intatti. Chiudi Antigravity e attendi qualche secondo prima di riaprirlo.'
+    },
+    relaunch_stopped: {
+      title: 'Riavvio automatico con porta di debug sospeso',
+      body: 'Due tentativi consecutivi di riavviare Antigravity con porta di debug non sono riusciti, quindi la presa in carico automatica è stata fermata. Apri Antigravity manualmente con porta di debug o riavvia il servizio watch per riprendere.'
     }
   },
   ru: {
@@ -294,6 +334,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Ожидание закрытия Antigravity',
       body: 'Файлы Antigravity {version} заняты, исходные файлы не повреждены. Закройте Antigravity и подождите несколько секунд перед повторным запуском.'
+    },
+    relaunch_stopped: {
+      title: 'Автоперезапуск с портом отладки приостановлен',
+      body: 'Две попытки подряд перезапустить Antigravity с портом отладки не удались, автоматический перехват остановлен. Откройте Antigravity вручную с портом отладки или перезапустите службу watch для возобновления.'
     }
   },
   uk: {
@@ -316,6 +360,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Очікування закриття Antigravity',
       body: 'Файли Antigravity {version} зайняті, оригінал не пошкоджено. Закрийте Antigravity і зачекайте кілька секунд перед повторним відкриттям.'
+    },
+    relaunch_stopped: {
+      title: 'Автоперезапуск із портом налагодження призупинено',
+      body: 'Дві спроби поспіль перезапустити Antigravity із портом налагодження завершилися невдачею, автоматичне перехоплення зупинено. Відкрийте Antigravity вручну з портом налагодження або перезапустіть службу watch для відновлення.'
     }
   },
   ar: {
@@ -338,6 +386,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'بانتظار إغلاق Antigravity',
       body: 'ملفات Antigravity {version} قيد الاستخدام ولم تتضرر. أغلق Antigravity وانتظر بضع ثوانٍ قبل إعادة فتحه.'
+    },
+    relaunch_stopped: {
+      title: 'تم إيقاف إعادة التشغيل التلقائي بمنفذ التصحيح',
+      body: 'فشلت محاولتان متتاليتان لإعادة تشغيل Antigravity بمنفذ التصحيح فتوقف الاستحواذ التلقائي. افتح Antigravity يدوياً بمنفذ التصحيح أو أعد تشغيل خدمة المراقبة للاستئناف.'
     }
   },
   hi: {
@@ -360,6 +412,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Antigravity बंद होने की प्रतीक्षा है',
       body: 'Antigravity {version} की फ़ाइलें व्यस्त हैं और सुरक्षित हैं। Antigravity को बंद करें और पुनः खोलने से पहले कुछ सेकंड प्रतीक्षा करें।'
+    },
+    relaunch_stopped: {
+      title: 'डीबग पोर्ट के साथ स्वचालित पुनःप्रारंभ रोका गया',
+      body: 'Antigravity को डीबग पोर्ट के साथ पुनःप्रारंभ करने के लगातार दो प्रयास विफल रहे, इसलिए स्वचालित अधिग्रहण रोक दिया गया है। पुनः सक्रिय करने के लिए Antigravity को डीबग पोर्ट के साथ स्वयं खोलें या watch सेवा पुनः प्रारंभ करें।'
     }
   },
   id: {
@@ -382,6 +438,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Menunggu Antigravity ditutup',
       body: 'File Antigravity {version} sedang digunakan dan tetap utuh. Tutup Antigravity dan tunggu beberapa detik sebelum membuka kembali.'
+    },
+    relaunch_stopped: {
+      title: 'Mulai ulang otomatis dengan port debug dijeda',
+      body: 'Dua percobaan berturut-turut untuk memulai ulang Antigravity dengan port debug gagal, sehingga pengambilalihan otomatis dihentikan. Buka Antigravity secara manual dengan port debug atau mulai ulang layanan watch untuk melanjutkan.'
     }
   },
   vi: {
@@ -404,6 +464,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Đang chờ Antigravity đóng lại',
       body: 'Tệp của Antigravity {version} đang bận và không bị hỏng. Hãy đóng Antigravity và đợi vài giây trước khi mở lại.'
+    },
+    relaunch_stopped: {
+      title: 'Đã tạm dừng tự khởi động lại kèm cổng gỡ lỗi',
+      body: 'Hai lần liên tiếp khởi động lại Antigravity kèm cổng gỡ lỗi đều thất bại nên đã dừng tự động tiếp quản. Hãy mở Antigravity thủ công với cổng gỡ lỗi hoặc khởi động lại tiến trình watch để tiếp tục.'
     }
   },
   th: {
@@ -426,6 +490,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'กำลังรอให้ปิด Antigravity',
       body: 'ไฟล์ของ Antigravity {version} กำลังถูกใช้งานและไม่ได้เสียหาย กรุณาปิด Antigravity แล้วรอสักครู่ก่อนเปิดใหม่'
+    },
+    relaunch_stopped: {
+      title: 'หยุดการรีสตาร์ทอัตโนมัติพร้อมพอร์ตดีบักชั่วคราว',
+      body: 'พยายามรีสตาร์ท Antigravity พร้อมพอร์ตดีบักไม่สำเร็จติดต่อกัน 2 ครั้ง จึงหยุดการเชื่อมต่ออัตโนมัติ กรุณาเปิด Antigravity พร้อมพอร์ตดีบักด้วยตนเอง หรือรีสตาร์ทบริการ watch เพื่อกลับมาทำงานต่อ'
     }
   },
   tr: {
@@ -448,6 +516,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Antigravity’nin kapanması bekleniyor',
       body: 'Antigravity {version} dosyaları kullanımda ve zarar görmedi. Antigravity’yi kapatıp yeniden açmadan önce birkaç saniye bekleyin.'
+    },
+    relaunch_stopped: {
+      title: 'Hata ayıklama portu ile otomatik yeniden başlatma duraklatıldı',
+      body: 'Antigravity’yi hata ayıklama portu ile yeniden başlatma girişimi art arda 2 kez başarısız oldu ve otomatik devralma durduruldu. Devam etmek için Antigravity’yi hata ayıklama portu ile manuel açın veya watch hizmetini yeniden başlatın.'
     }
   },
   nl: {
@@ -470,6 +542,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Wachten tot Antigravity wordt gesloten',
       body: 'Bestanden van Antigravity {version} zijn in gebruik en onbeschadigd. Sluit Antigravity en wacht enkele seconden voordat je het opnieuw opent.'
+    },
+    relaunch_stopped: {
+      title: 'Automatisch herstarten met debugpoort gepauzeerd',
+      body: 'Twee opeenvolgende pogingen om Antigravity met een debugpoort te herstarten zijn mislukt; automatische overname is gestopt. Open Antigravity handmatig met een debugpoort of herstart de watch-daemon om te hervatten.'
     }
   },
   pl: {
@@ -492,6 +568,10 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
     locked_retry: {
       title: 'Oczekiwanie na zamknięcie Antigravity',
       body: 'Pliki Antigravity {version} są używane i nienaruszone. Zamknij Antigravity i odczekaj kilka sekund przed ponownym otwarciem.'
+    },
+    relaunch_stopped: {
+      title: 'Wstrzymano automatyczny restart z portem debugowania',
+      body: 'Dwie kolejne próby ponownego uruchomienia Antigravity z portem debugowania nie powiodły się, więc automatyczne przejmowanie zostało zatrzymane. Otwórz Antigravity ręcznie z portem debugowania lub zrestartuj usługę watch, aby wznowić.'
     }
   }
 });
@@ -3345,6 +3425,8 @@ async function ensureHostGuardSelfHealOnStartup(options = {}) {
 }
 
 module.exports = {
+  SUPPORTED_NOTIFICATION_LANGS,
+  GUARD_NOTIFICATION_LOCALES,
   WINDOWS_SILENT_LAUNCHER_NAME,
   WINDOWS_TOAST_AUMID,
   WINDOWS_TOAST_DISPLAY_NAME,

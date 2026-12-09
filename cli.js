@@ -404,6 +404,7 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   const nowMs = typeof options._now === 'function' ? options._now() : Date.now();
   const pids = [];
   const mainPids = [];
+  const mainProcesses = [];
   let hasUpdatedFlag = false;
   let newestMainAgeMs = null;
   let newestMainCreationMs = null;
@@ -413,7 +414,13 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
     const cmd = String(p.commandLine || '');
     const isChildHelper = /--type=/i.test(cmd);
     if (!isChildHelper) {
-      if (Number.isInteger(pid) && pid > 0) mainPids.push(pid);
+      if (Number.isInteger(pid) && pid > 0) {
+        mainPids.push(pid);
+        mainProcesses.push({
+          pid,
+          creationDateMs: Number.isFinite(Number(p.creationDateMs)) ? Number(p.creationDateMs) : null
+        });
+      }
       if (/(?:^|\s)--updated(?:\s|$)/i.test(cmd)) {
         hasUpdatedFlag = true;
       }
@@ -432,10 +439,120 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
     running: matched.length > 0,
     pids,
     mainPids,
+    mainProcesses,
     hasUpdatedFlag,
     newestMainAgeMs,
     newestMainCreationMs,
     execPath: target.execPath
+  };
+}
+
+/**
+ * 读取目标 Antigravity 宿主主进程的唯一标识（PID + 启动时间），供接管重拉按进程去重。
+ * 任一字段缺失或不可读时返回 ok:false，调用方不得执行接管重拉。
+ */
+function inspectHostMainProcessIdentity(customPath = null, options = {}) {
+  if (options && typeof options._inspectHostProcessIdentity === 'function') {
+    const injected = options._inspectHostProcessIdentity(customPath, options);
+    if (!injected || typeof injected !== 'object') {
+      return { ok: false, pid: null, startTime: null, processKey: null, reason: 'missing_start_time' };
+    }
+    const pid = Number(injected.pid);
+    const startTime = injected.startTime != null ? String(injected.startTime).trim() : '';
+    if (!injected.ok || !Number.isInteger(pid) || pid <= 0 || !startTime) {
+      return {
+        ok: false,
+        pid: Number.isInteger(pid) && pid > 0 ? pid : null,
+        startTime: startTime || null,
+        processKey: null,
+        reason: injected.reason || 'missing_start_time'
+      };
+    }
+    return {
+      ok: true,
+      pid,
+      startTime,
+      processKey: injected.processKey || `${pid}:${startTime}`
+    };
+  }
+
+  let target = null;
+  try {
+    target = resolveAntigravityHostTarget(customPath, options);
+  } catch {}
+  const platform = target?.platform || options.platform || process.platform;
+
+  if (platform === 'win32') {
+    const snap = inspectWindowsTargetHostProcesses(customPath, options);
+    if (!snap || !snap.ok || !snap.running || !Array.isArray(snap.mainProcesses) || snap.mainProcesses.length === 0) {
+      return { ok: false, pid: null, startTime: null, processKey: null, reason: 'not_running' };
+    }
+    const sorted = [...snap.mainProcesses].sort((a, b) => a.pid - b.pid);
+    const primary = sorted.find(p => Number.isFinite(p.creationDateMs)) || sorted[0];
+    if (!primary || !Number.isInteger(primary.pid) || primary.pid <= 0 || !Number.isFinite(primary.creationDateMs)) {
+      return {
+        ok: false,
+        pid: primary && Number.isInteger(primary.pid) ? primary.pid : null,
+        startTime: null,
+        processKey: null,
+        reason: 'missing_start_time'
+      };
+    }
+    const startTime = String(primary.creationDateMs);
+    return { ok: true, pid: primary.pid, startTime, processKey: `${primary.pid}:${startTime}` };
+  }
+
+  const execFileRunner = typeof options._execFileSync === 'function' ? options._execFileSync : execFileSync;
+  let psOut = '';
+  try {
+    psOut = String(execFileRunner('ps', ['-ax', '-o', 'pid=,lstart=,command='], {
+      encoding: 'utf8',
+      timeout: options.timeoutMs || 3000,
+      env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
+      stdio: ['ignore', 'pipe', 'ignore']
+    }) || '');
+  } catch {
+    return { ok: false, pid: null, startTime: null, processKey: null, reason: 'missing_start_time' };
+  }
+
+  const expectedExec = target?.execPath ? String(target.execPath).toLowerCase() : '';
+  const expectedBundle = target?.appBundlePath ? `${String(target.appBundlePath).toLowerCase()}/contents/macos/` : '';
+  const matches = [];
+  for (const rawLine of psOut.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    // LC_ALL=C 下 lstart 为 5 段：Dow Mon DD HH:MM:SS YYYY
+    const m = line.match(/^(\d+)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const startTime = m[2].replace(/\s+/g, ' ').trim();
+    const cmd = m[3];
+    const cmdLower = cmd.toLowerCase();
+    if (!Number.isInteger(pid) || pid <= 0 || !startTime) continue;
+    if (/--type=|helper\b|sidecar_sdk|--import=|electron_run_as_node/i.test(cmd)) continue;
+
+    let isTarget = false;
+    if (expectedExec && cmdLower.includes(expectedExec)) {
+      isTarget = true;
+    } else if (expectedBundle && cmdLower.includes(expectedBundle)) {
+      isTarget = true;
+    } else if (!expectedExec && /(?:^|\/)antigravity(?:\s|$)/i.test(cmd)) {
+      isTarget = true;
+    }
+    if (isTarget) {
+      matches.push({ pid, startTime });
+    }
+  }
+  if (matches.length === 0) {
+    return { ok: false, pid: null, startTime: null, processKey: null, reason: 'missing_start_time' };
+  }
+  matches.sort((a, b) => a.pid - b.pid);
+  const chosen = matches[0];
+  return {
+    ok: true,
+    pid: chosen.pid,
+    startTime: chosen.startTime,
+    processKey: `${chosen.pid}:${chosen.startTime}`
   };
 }
 
@@ -2214,17 +2331,20 @@ async function runWatchDaemon(options = {}) {
   let stopped = false;
   let selfReloaded = false;
   let wakeSleep = null;
-  const sleep = ms => new Promise(resolve => {
-    const timer = setTimeout(() => {
-      wakeSleep = null;
-      resolve();
-    }, ms);
-    wakeSleep = () => {
-      clearTimeout(timer);
-      wakeSleep = null;
-      resolve();
-    };
-  });
+  const nowFn = typeof options._now === 'function' ? options._now : () => Date.now();
+  const sleep = typeof options._sleep === 'function'
+    ? (ms) => options._sleep(ms)
+    : (ms => new Promise(resolve => {
+      const timer = setTimeout(() => {
+        wakeSleep = null;
+        resolve();
+      }, ms);
+      wakeSleep = () => {
+        clearTimeout(timer);
+        wakeSleep = null;
+        resolve();
+      };
+    }));
 
   const requestStop = () => {
     stopped = true;
@@ -2439,30 +2559,110 @@ async function runWatchDaemon(options = {}) {
     return { hostVer: 'unknown', shaKey: `unknown:${asarPath || targetKey}` };
   };
 
+  const watchPlatform = options.platform || process.platform;
+  const attemptedTakeoverProcessKeys = new Set();
+  const activeConversationPollIntervalMs = Math.max(10000, Number(options.activeConversationPollIntervalMs || 10000));
+  let consecutiveTakeoverFailures = 0;
+  let takeoverHalted = false;
+  let takeoverHaltNotified = false;
+  let waitingActiveConvProcessKey = null;
+  let lastActiveConvCheckAt = -Infinity;
+
+  const resetTakeoverFailureState = () => {
+    consecutiveTakeoverFailures = 0;
+    takeoverHalted = false;
+    takeoverHaltNotified = false;
+    waitingActiveConvProcessKey = null;
+    lastActiveConvCheckAt = -Infinity;
+  };
+
+  const recordTakeoverFailure = (reason, extra = {}) => {
+    try {
+      const postProc = inspectHostMainProcessIdentity(options.customPath || null, {
+        ...options,
+        platform: watchPlatform
+      });
+      if (postProc && postProc.ok && postProc.processKey) {
+        attemptedTakeoverProcessKeys.add(postProc.processKey);
+      }
+    } catch {}
+    consecutiveTakeoverFailures += 1;
+    if (consecutiveTakeoverFailures >= 2) {
+      takeoverHalted = true;
+      if (!takeoverHaltNotified && hostGuard && typeof hostGuard.sendSystemNotification === 'function') {
+        takeoverHaltNotified = true;
+        const { hostVer } = resolveSafeRelaunchVersionInfo();
+        try {
+          hostGuard.sendSystemNotification({
+            kind: 'relaunch_stopped',
+            version: hostVer && hostVer !== 'unknown' ? hostVer : ''
+          }, {
+            platform: watchPlatform,
+            stateDir,
+            lang: options.lang,
+            _sendNotification: options._sendNotification,
+            _execFileSync: options._execFileSync
+          });
+        } catch {}
+      }
+    }
+    return { attempted: true, ok: false, reason, ...extra };
+  };
+
   const trySafePersistentCdpRelaunch = async () => {
     if (!isPersistent || options.relaunch !== true) return { attempted: false, ok: false, reason: 'disabled' };
-    const { hostVer, shaKey } = resolveSafeRelaunchVersionInfo();
-    const gate = await checkSafeHostAutoRestartGate({
-      stateDir,
-      targetKey,
-      hostVer,
-      shaKey,
-      autoCycledShas: autoCycledUpdatedShas,
-      hostGuard,
-      options
-    });
-    if (!gate.eligible) {
-      return { attempted: false, ok: false, reason: gate.reason };
+    if (isRunningInsideAntigravitySession(options.env || process.env)) {
+      return { attempted: false, ok: false, reason: 'inside_host_session' };
+    }
+    if (takeoverHalted) {
+      return { attempted: false, ok: false, reason: 'takeover_halted' };
     }
     let target = null;
     try { target = resolveAntigravityHostTarget(options.customPath || null, options); } catch {}
     if (!target) {
       return { attempted: false, ok: false, reason: 'host_not_found' };
     }
-    autoCycledUpdatedShas.add(shaKey);
-    if (hostGuard) {
-      hostGuard.markAutoRestartedForVersion(stateDir, targetKey, hostVer, shaKey);
+    if (hostGuard && typeof hostGuard.checkHostInstallerRunning === 'function') {
+      try {
+        const instCheck = await hostGuard.checkHostInstallerRunning(target.asarPath || options.customPath || null, {
+          platform: watchPlatform,
+          _isInstallerRunning: options._isInstallerRunning,
+          _execFileSync: options._execFileSync
+        });
+        if (instCheck && (instCheck.running || instCheck.uncertain)) {
+          return { attempted: false, ok: false, reason: instCheck.uncertain ? 'installer_uncertain' : 'installer_running' };
+        }
+      } catch {}
     }
+
+    const procId = inspectHostMainProcessIdentity(options.customPath || null, {
+      ...options,
+      platform: watchPlatform
+    });
+    if (!procId || !procId.ok || !procId.pid || !procId.startTime || !procId.processKey) {
+      return { attempted: false, ok: false, reason: 'missing_start_time' };
+    }
+    if (attemptedTakeoverProcessKeys.has(procId.processKey)) {
+      return { attempted: false, ok: false, reason: 'already_taken_over_process' };
+    }
+
+    const nowTs = nowFn();
+    if (
+      waitingActiveConvProcessKey === procId.processKey
+      && Number.isFinite(lastActiveConvCheckAt)
+      && (nowTs - lastActiveConvCheckAt) < activeConversationPollIntervalMs
+    ) {
+      return { attempted: false, ok: false, reason: 'active_conversation_waiting' };
+    }
+    lastActiveConvCheckAt = nowTs;
+    const hasRunningConversation = await detectRunningConversationsWithoutCdp(options);
+    if (hasRunningConversation) {
+      waitingActiveConvProcessKey = procId.processKey;
+      return { attempted: false, ok: false, reason: 'active_conversation_running' };
+    }
+    waitingActiveConvProcessKey = null;
+
+    attemptedTakeoverProcessKeys.add(procId.processKey);
     let launchPort = null;
     try {
       launchPort = await pickAvailableCdpPort(options.port, {
@@ -2470,7 +2670,7 @@ async function runWatchDaemon(options = {}) {
         checkPortOccupied: false
       });
     } catch (portErr) {
-      return { attempted: true, ok: false, reason: 'port_occupied', error: portErr?.message || 'CDP 端口不可用' };
+      return recordTakeoverFailure('port_occupied', { error: portErr?.message || 'CDP 端口不可用' });
     }
     if (!options.silent) {
       console.log(`检测到 Antigravity 已在运行但未开启 CDP，正在正常关闭并带调试端口 (${launchPort}) 重开一次...`);
@@ -2485,13 +2685,13 @@ async function runWatchDaemon(options = {}) {
       quitOk = false;
     }
     if (!quitOk) {
-      return { attempted: true, ok: false, reason: 'relaunch_quit_timeout' };
+      return recordTakeoverFailure('relaunch_quit_timeout');
     }
     await stopBridgeFn({ stateDir });
     try {
       await launchAntigravityHostWithCdp(target, launchPort, options);
     } catch (launchErr) {
-      return { attempted: true, ok: false, reason: 'launch_failed', error: launchErr?.message || String(launchErr) };
+      return recordTakeoverFailure('launch_failed', { error: launchErr?.message || String(launchErr) });
     }
     const probeOpts = {
       ...options,
@@ -2503,9 +2703,10 @@ async function runWatchDaemon(options = {}) {
       _queryLiveWindow: () => discoverFn()
     });
     if (readyLive) {
+      resetTakeoverFailureState();
       return { attempted: true, ok: true, live: readyLive, port: readyLive.cdpPort || launchPort };
     }
-    return { attempted: true, ok: false, reason: 'launch_timeout', port: launchPort };
+    return recordTakeoverFailure('launch_timeout', { port: launchPort });
   };
 
   if (options.autoBootstrapHost && !(isPersistent && options.relaunch === true && options.autoLaunch === false)) {
@@ -3137,7 +3338,12 @@ async function runWatchDaemon(options = {}) {
                 consecutiveMisses = 0;
                 continue;
               }
-              if (relaunched.reason === 'active_conversation_running') {
+              if (
+                relaunched.reason === 'active_conversation_running'
+                || relaunched.reason === 'active_conversation_waiting'
+                || relaunched.reason === 'installer_running'
+                || relaunched.reason === 'installer_uncertain'
+              ) {
                 if (cycles >= maxCycles) {
                   exitReason = 'max_cycles';
                   break;
@@ -3161,6 +3367,7 @@ async function runWatchDaemon(options = {}) {
             warnedMissingCdp = false;
           }
           if (hostResidentWithoutWindow) {
+            resetTakeoverFailureState();
             consecutiveMisses = 0;
           } else if (windowEverSeen) {
             consecutiveMisses++;
@@ -3249,6 +3456,7 @@ async function runWatchDaemon(options = {}) {
       warnedMissingCdp = false;
       cdpRestartPrompted = false;
       consecutiveMisses = 0;
+      resetTakeoverFailureState();
       if (live.cdpPort) lastKnownCdpPort = live.cdpPort;
 
       let meterEnabled = true;
@@ -6043,6 +6251,7 @@ module.exports = {
   launchBridgeViaWin32Wmi,
   runWatchDaemon,
   resolveWatchLaunchFlags,
+  inspectHostMainProcessIdentity,
   detectRunningConversationsWithoutCdp,
   checkSafeHostAutoRestartGate,
   runMacDockLauncher,

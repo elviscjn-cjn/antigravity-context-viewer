@@ -1963,11 +1963,11 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
   assert.equal(normalRes.exitReason, 'window_closed', '普通 watch 完成受控重启并恢复后，用户主动退出仍须遵守 window_closed 语义');
 });
 
-test('persistent watch with --no-launch --relaunch skips unopened host, safely relaunches once per version when idle, and defers while conversations run', async (t) => {
+test('persistent watch with --no-launch --relaunch takes over per host process, isolates from update auto-restart, halts after 2 consecutive failures, and waits >=10s while conversations run', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-watch-relaunch-230-'));
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
-  const stateDir = path.join(tmpDir, 'state');
-  fs.mkdirSync(stateDir, { recursive: true });
+  const hostGuard = require('./host-guard');
+  const { computeAsarTargetKey } = require('./asar-engine');
   const fakeAsar = path.join(tmpDir, 'Antigravity.app', 'Contents', 'Resources', 'app.asar');
   fs.mkdirSync(path.dirname(fakeAsar), { recursive: true });
   fs.writeFileSync(fakeAsar, 'fake-asar-v239');
@@ -1979,28 +1979,64 @@ test('persistent watch with --no-launch --relaunch skips unopened host, safely r
     execPath: path.join(tmpDir, 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
   };
 
-  // 1. CLI 参数解析语义：--no-launch 与 --relaunch 互相独立
-  assert.equal(typeof cli.resolveWatchLaunchFlags, 'function', 'cli must export resolveWatchLaunchFlags');
+  // 1. CLI 参数解析语义保持不变：--no-launch 与 --relaunch 互相独立
+  assert.equal(typeof cli.resolveWatchLaunchFlags, 'function');
   const macFlags = cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true });
-  assert.equal(macFlags.autoLaunch, false, '--no-launch must keep autoLaunch=false');
-  assert.equal(macFlags.relaunch, true, '--relaunch must stay true even when --no-launch is passed');
-  assert.equal(macFlags.autoBootstrapHost, true, 'autoBootstrapHost must allow checking already-running host for relaunch');
+  assert.equal(macFlags.autoLaunch, false);
+  assert.equal(macFlags.relaunch, true);
+  assert.equal(macFlags.autoBootstrapHost, true);
 
   const winGuardFlags = cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: false });
   assert.equal(winGuardFlags.autoLaunch, false);
   assert.equal(winGuardFlags.relaunch, false);
   assert.equal(winGuardFlags.autoBootstrapHost, false);
 
-  // 2. 常驻轮询：客户端未开时不启动 -> 客户端无 CDP 启动但有活跃对话时暂缓 -> 对话空闲后优雅重拉一次 -> 同版本不再重拉第二次
-  let phase = 'stopped';
-  let conversationRunning = true;
-  let hostVersion = '2.39.0';
-  let quitCount = 0;
-  let launchCount = 0;
-  let discoverCalls = 0;
+  // 2. 20 种语言通知字典均包含 relaunch_stopped
+  assert.equal(Array.isArray(hostGuard.SUPPORTED_NOTIFICATION_LANGS), true);
+  assert.equal(hostGuard.SUPPORTED_NOTIFICATION_LANGS.length, 20);
+  for (const lang of hostGuard.SUPPORTED_NOTIFICATION_LANGS) {
+    const entry = hostGuard.GUARD_NOTIFICATION_LOCALES[lang]?.relaunch_stopped;
+    assert.ok(entry && typeof entry.title === 'string' && entry.title.trim().length > 0, `${lang} missing relaunch_stopped.title`);
+    assert.ok(entry && typeof entry.body === 'string' && entry.body.trim().length > 0, `${lang} missing relaunch_stopped.body`);
+  }
 
-  const res = await cli.runWatchDaemon({
-    stateDir,
+  // 2b. inspectHostMainProcessIdentity 解析 macOS ps -ax -o pid=,lstart=,command=（忽略 Helper、读不到启动时间返回 ok:false）
+  const macPsSample = [
+    '  43101 Wed Dec  9 17:58:12 2026 /Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    '  43102 Wed Dec  9 17:58:13 2026 /Applications/Antigravity.app/Contents/Frameworks/Antigravity Helper.app/Contents/MacOS/Antigravity Helper --type=renderer'
+  ].join('\n');
+  const parsedMacProc = cli.inspectHostMainProcessIdentity('/Applications/Antigravity.app/Contents/Resources/app.asar', {
+    platform: 'darwin',
+    _execFileSync: () => macPsSample
+  });
+  assert.equal(parsedMacProc.ok, true);
+  assert.equal(parsedMacProc.pid, 43101);
+  assert.equal(parsedMacProc.startTime, 'Wed Dec 9 17:58:12 2026');
+  assert.equal(parsedMacProc.processKey, '43101:Wed Dec 9 17:58:12 2026');
+
+  const missingStartProc = cli.inspectHostMainProcessIdentity('/Applications/Antigravity.app/Contents/Resources/app.asar', {
+    platform: 'darwin',
+    _execFileSync: () => '  43101 /Applications/Antigravity.app/Contents/MacOS/Antigravity\n'
+  });
+  assert.equal(missingStartProc.ok, false);
+  assert.equal(missingStartProc.reason, 'missing_start_time');
+
+  // 3. 同一版本下先后两个不同进程都会被接管，同一进程不会接管两次，且不读写更新后自动重启标记
+  const stateDir1 = path.join(tmpDir, 'state-two-procs');
+  fs.mkdirSync(stateDir1, { recursive: true });
+  const targetKey1 = computeAsarTargetKey(fakeAsar);
+  // 预先写入“该版本已做过更新后自动重启”的标记 -> 接管仍须正常进行
+  hostGuard.markAutoRestartedForVersion(stateDir1, targetKey1, '2.39.0', 'sha-2.39.0');
+  assert.equal(hostGuard.hasAutoRestartedForVersion(stateDir1, targetKey1, '2.39.0', 'sha-2.39.0'), true);
+
+  let phase1 = 'stopped';
+  let currentProc1 = null;
+  let quitPids1 = [];
+  let launchCount1 = 0;
+  let discoverCalls1 = 0;
+
+  await cli.runWatchDaemon({
+    stateDir: stateDir1,
     customPath: fakeAsar,
     platform: 'darwin',
     env: {},
@@ -2013,74 +2049,337 @@ test('persistent watch with --no-launch --relaunch skips unopened host, safely r
     allowControlledRestart: false,
     selfReloadOnHostChange: false,
     disableFsWatch: true,
-    pollIntervalMs: 10,
-    startupPollMs: 10,
-    launchPollMs: 10,
-    launchTimeoutMs: 500,
-    quitPollMs: 10,
-    quitTimeoutMs: 500,
-    maxCycles: 9,
+    pollIntervalMs: 5,
+    startupPollMs: 5,
+    launchPollMs: 5,
+    launchTimeoutMs: 300,
+    quitPollMs: 5,
+    quitTimeoutMs: 300,
+    maxCycles: 12,
     handleSignals: false,
     _hostTarget: targetObj,
     _resolveTarget: () => fakeAsar,
-    _inspectRecovery: () => ({ state: 'unpatched', hostVersion, asarSha256: `sha-${hostVersion}` }),
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-2.39.0' }),
+    _inspectHostProcessIdentity: () => currentProc1 || { ok: false, pid: null, startTime: null, processKey: null, reason: 'not_running' },
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
     _isPortFree: async () => true,
-    _isHostRunning: async () => phase === 'running_no_cdp' || phase === 'running_cdp',
-    _hasActiveConversation: async () => conversationRunning,
+    _isHostRunning: async () => phase1 === 'running_no_cdp' || phase1 === 'running_cdp',
+    _hasActiveConversation: async () => false,
     _quitHost: async () => {
-      quitCount += 1;
-      phase = 'quitting';
+      quitPids1.push(currentProc1?.pid || null);
+      phase1 = 'quitting';
     },
     _launchHost: async (_target, port) => {
-      launchCount += 1;
-      phase = 'running_cdp';
-      return { launchMethod: 'open_app', pid: 88000 + launchCount, port };
+      launchCount1 += 1;
+      phase1 = 'running_cdp';
+      currentProc1 = { ok: true, pid: 20000 + launchCount1, startTime: `2026-12-09T10:0${launchCount1}:00Z`, processKey: `${20000 + launchCount1}:2026-12-09T10:0${launchCount1}:00Z` };
+      return { launchMethod: 'open_app', pid: currentProc1.pid, port };
     },
     _stopLiveBridge: async () => ({ stopped: true }),
     _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 61001, token: 'tok' } }),
     _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1 }),
     _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
     _discoverWindow: async () => {
-      discoverCalls += 1;
-      // 1-2: host 未开 -> 不应主动拉起
-      if (discoverCalls <= 2) {
-        phase = 'stopped';
+      discoverCalls1 += 1;
+      // 1-2: 客户端未开 -> 不主动启动
+      if (discoverCalls1 <= 2) {
+        phase1 = 'stopped';
+        currentProc1 = null;
         return { running: false, cdpEnabled: false, pageFound: false };
       }
-      // 3-4: 用户自己打开了无 CDP 客户端，但当前有对话正在运行 -> 不得重拉
-      if (discoverCalls <= 4) {
-        phase = 'running_no_cdp';
-        conversationRunning = true;
-        return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51001'] };
+      // 3: 进程 A 无 CDP -> 接管 #1
+      if (discoverCalls1 === 3) {
+        phase1 = 'running_no_cdp';
+        currentProc1 = { ok: true, pid: 11001, startTime: 'Wed Dec  9 10:00:01 2026', processKey: '11001:Wed Dec  9 10:00:01 2026' };
+        return { running: true, cdpEnabled: false, pageFound: false };
       }
-      // 5: 对话空闲 -> 允许优雅退出并重拉一次
-      if (discoverCalls === 5) {
-        phase = 'running_no_cdp';
-        conversationRunning = false;
-        return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51001'] };
+      // 4-5: 接管 #1 后带 CDP 正常就绪
+      if (discoverCalls1 <= 5) {
+        return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51001', origins: ['https://127.0.0.1:51001'] };
       }
-      // 6: 重拉后带 CDP 就绪
-      if (phase === 'running_cdp' && discoverCalls <= 7) {
+      // 6: 用户退出后从 Dock 重新打开同版本新进程 B -> 接管 #2
+      if (discoverCalls1 === 6) {
+        phase1 = 'running_no_cdp';
+        currentProc1 = { ok: true, pid: 11002, startTime: 'Wed Dec  9 10:05:00 2026', processKey: '11002:Wed Dec  9 10:05:00 2026' };
+        return { running: true, cdpEnabled: false, pageFound: false };
+      }
+      // 7-8: 接管 #2 后带 CDP 正常就绪
+      if (discoverCalls1 <= 8) {
         return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51002', origins: ['https://127.0.0.1:51002'] };
       }
-      // 8+: 同一版本再次无 CDP 打开 -> 因同版本仅重拉一次，不得再重拉
-      phase = 'running_no_cdp';
-      conversationRunning = false;
-      return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51003'] };
+      // 9+: 同一进程 A 再次出现（相同 PID + 启动时间） -> 绝不能再接管第二次
+      phase1 = 'running_no_cdp';
+      currentProc1 = { ok: true, pid: 11001, startTime: 'Wed Dec  9 10:00:01 2026', processKey: '11001:Wed Dec  9 10:00:01 2026' };
+      return { running: true, cdpEnabled: false, pageFound: false };
     }
   });
 
-  assert.equal(quitCount, 1, 'must gracefully quit exactly once for the same host version');
-  assert.equal(launchCount, 1, 'must relaunch exactly once and never launch while host was closed');
-  assert.equal(res.exitReason, 'max_cycles');
+  assert.deepEqual(quitPids1, [11001, 11002], 'must take over two distinct processes of the same version and never take over the same process twice');
+  assert.equal(launchCount1, 2);
 
-  // 3. 优雅退出超时时不强杀、不启动第二个客户端，也不再重复强拉
-  const stateDir2 = path.join(tmpDir, 'state-timeout');
-  fs.mkdirSync(stateDir2, { recursive: true });
+  // 反过来：在干净 stateDir 上执行接管后，不得写入 autoRestartedVersions / autoRestartedShas，更新后自动重启照常进行
+  const stateDirIso = path.join(tmpDir, 'state-iso-auto-restart');
+  fs.mkdirSync(stateDirIso, { recursive: true });
+  const targetKeyIso = computeAsarTargetKey(fakeAsar);
+  let isoPhase = 'running_no_cdp';
+  let isoProc = { ok: true, pid: 12001, startTime: 'Wed Dec  9 11:00:00 2026', processKey: '12001:Wed Dec  9 11:00:00 2026' };
+  let isoLaunched = 0;
+  await cli.runWatchDaemon({
+    stateDir: stateDirIso,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: true,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    launchPollMs: 5,
+    launchTimeoutMs: 300,
+    quitPollMs: 5,
+    quitTimeoutMs: 300,
+    maxCycles: 3,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-iso-239' }),
+    _inspectHostProcessIdentity: () => isoProc,
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => isoPhase === 'running_no_cdp' || isoPhase === 'running_cdp',
+    _hasActiveConversation: async () => false,
+    _quitHost: async () => { isoPhase = 'quitting'; },
+    _launchHost: async (_target, port) => {
+      isoLaunched += 1;
+      isoPhase = 'running_cdp';
+      isoProc = { ok: true, pid: 12002, startTime: 'Wed Dec  9 11:00:05 2026', processKey: '12002:Wed Dec  9 11:00:05 2026' };
+      return { pid: 12002, port };
+    },
+    _stopLiveBridge: async () => ({ stopped: true }),
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 61002, token: 'tok' } }),
+    _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1 }),
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
+    _discoverWindow: async () => (isoPhase === 'running_cdp'
+      ? { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51002', origins: ['https://127.0.0.1:51002'] }
+      : { running: true, cdpEnabled: false, pageFound: false })
+  });
+  assert.equal(isoLaunched, 1);
+  assert.equal(
+    hostGuard.hasAutoRestartedForVersion(stateDirIso, targetKeyIso, '2.39.0', 'sha-iso-239'),
+    false,
+    'takeover relaunch must never write autoRestartedVersions/autoRestartedShas'
+  );
+  const autoRestartGate = await cli.checkSafeHostAutoRestartGate({
+    stateDir: stateDirIso,
+    targetKey: targetKeyIso,
+    hostVer: '2.39.0',
+    shaKey: 'sha-iso-239',
+    autoCycledShas: new Set(),
+    hostGuard,
+    options: { env: {}, _hasActiveConversation: async () => false }
+  });
+  assert.equal(autoRestartGate.eligible, true, 'post-update auto restart must remain eligible after takeover relaunch');
+
+  // 4. 读不到启动时间时不重拉
+  const stateDirNoStart = path.join(tmpDir, 'state-no-start');
+  fs.mkdirSync(stateDirNoStart, { recursive: true });
+  let noStartQuits = 0;
+  await cli.runWatchDaemon({
+    stateDir: stateDirNoStart,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: true,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    maxCycles: 3,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-nostart' }),
+    _inspectHostProcessIdentity: () => ({ ok: false, pid: 13001, startTime: null, processKey: null, reason: 'missing_start_time' }),
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => true,
+    _hasActiveConversation: async () => false,
+    _quitHost: async () => { noStartQuits += 1; },
+    _launchHost: async () => ({ pid: 13002 }),
+    _discoverWindow: async () => ({ running: true, cdpEnabled: false, pageFound: false })
+  });
+  assert.equal(noStartQuits, 0, 'must not relaunch when host process start time cannot be read');
+
+  // 5. 重开后新进程仍无 CDP 不再对它重拉；连续 2 次失败后停止接管并只发一次通知；用户手动打开带 CDP 客户端后恢复
+  const stateDirFail = path.join(tmpDir, 'state-fail2');
+  fs.mkdirSync(stateDirFail, { recursive: true });
+  let failPhase = 'running_no_cdp';
+  let failProc = { ok: true, pid: 14001, startTime: 'Wed Dec  9 12:00:01 2026', processKey: '14001:Wed Dec  9 12:00:01 2026' };
+  let failQuits = [];
+  let failNotifications = [];
+  let failStep = 0;
+  let inLaunchWait = false;
+  await cli.runWatchDaemon({
+    stateDir: stateDirFail,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: true,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    launchPollMs: 5,
+    launchTimeoutMs: 20,
+    quitPollMs: 5,
+    quitTimeoutMs: 100,
+    maxCycles: 9,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-fail2' }),
+    _inspectHostProcessIdentity: () => failProc,
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => failPhase !== 'quitting',
+    _hasActiveConversation: async () => false,
+    _sendNotification: (payload) => {
+      failNotifications.push(payload);
+      return { ok: true };
+    },
+    _quitHost: async () => {
+      failQuits.push(failProc.pid);
+      failPhase = 'quitting';
+    },
+    _launchHost: async (_target, port) => {
+      const nextPid = failProc.pid + 100;
+      failPhase = failQuits.length >= 3 ? 'manual_cdp' : 'no_cdp_after_launch';
+      inLaunchWait = true;
+      failProc = { ok: true, pid: nextPid, startTime: `Wed Dec  9 12:0${failQuits.length}:10 2026`, processKey: `${nextPid}:Wed Dec  9 12:0${failQuits.length}:10 2026` };
+      return { pid: nextPid, port };
+    },
+    _stopLiveBridge: async () => ({ stopped: true }),
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 61003, token: 'tok' } }),
+    _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1 }),
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
+    _sleep: async () => {
+      inLaunchWait = false;
+      failStep += 1;
+      // step 1: 刚重开出的 14101 仍无 CDP（不改 failProc） -> 必须跳过不重拉 14101
+      if (failStep === 2) {
+        // step 2: 用户再从 Dock 打开新无 CDP 进程 14002 -> 第 2 次连续失败 -> 停止自动接管并只发 1 次通知
+        failProc = { ok: true, pid: 14002, startTime: 'Wed Dec  9 12:10:00 2026', processKey: '14002:Wed Dec  9 12:10:00 2026' };
+      } else if (failStep === 3 || failStep === 4) {
+        // step 3-4: 停止状态下又出现新无 CDP 进程 14003 -> 绝不再重拉，也不再重复通知
+        failProc = { ok: true, pid: 14003, startTime: 'Wed Dec  9 12:20:00 2026', processKey: '14003:Wed Dec  9 12:20:00 2026' };
+      } else if (failStep === 5) {
+        // step 5: 用户手动打开带 CDP 客户端 14004 -> 自动恢复接管能力
+        failProc = { ok: true, pid: 14004, startTime: 'Wed Dec  9 12:30:00 2026', processKey: '14004:Wed Dec  9 12:30:00 2026' };
+        failPhase = 'manual_cdp';
+      } else if (failStep === 6) {
+        // step 6: 后续再次出现新无 CDP 进程 14005 -> 恢复后可再次接管
+        failProc = { ok: true, pid: 14005, startTime: 'Wed Dec  9 12:40:00 2026', processKey: '14005:Wed Dec  9 12:40:00 2026' };
+        failPhase = 'running_no_cdp';
+      }
+    },
+    _discoverWindow: async () => {
+      if (inLaunchWait) {
+        // 前两次重拉故意不返回 CDP；第 3 次（恢复后 14005）成功拿到 CDP
+        if (failQuits.length >= 3) {
+          return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51005', origins: ['https://127.0.0.1:51005'] };
+        }
+        return { running: true, cdpEnabled: false, pageFound: false };
+      }
+      if (failPhase === 'manual_cdp') {
+        return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51004', origins: ['https://127.0.0.1:51004'] };
+      }
+      return { running: true, cdpEnabled: false, pageFound: false };
+    }
+  });
+  assert.deepEqual(failQuits, [14001, 14002, 14005], 'must skip post-relaunch no-CDP child, halt after 2 failures (skipping 14003), and recover after manual CDP window (taking over 14005)');
+  assert.equal(failNotifications.length, 1, 'must send exactly one system notification when halting after 2 consecutive takeover failures');
+
+  // 6. 有对话在运行时等待，等待期间至少隔 10 秒查一次，结束后再接管
+  const stateDirWait = path.join(tmpDir, 'state-wait-conv');
+  fs.mkdirSync(stateDirWait, { recursive: true });
+  let fakeNow = 100000;
+  const checkTimestamps = [];
+  let waitPhase = 'running_no_cdp';
+  let waitQuits = 0;
+  let waitLaunches = 0;
+  await cli.runWatchDaemon({
+    stateDir: stateDirWait,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: true,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    launchPollMs: 5,
+    launchTimeoutMs: 300,
+    quitPollMs: 5,
+    quitTimeoutMs: 300,
+    maxCycles: 10,
+    handleSignals: false,
+    _now: () => fakeNow,
+    _sleep: async () => { fakeNow += 4000; },
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-wait' }),
+    _inspectHostProcessIdentity: () => ({ ok: true, pid: 15001, startTime: 'Wed Dec  9 13:00:00 2026', processKey: '15001:Wed Dec  9 13:00:00 2026' }),
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => waitPhase !== 'quitting',
+    _hasActiveConversation: async () => {
+      checkTimestamps.push(fakeNow);
+      // 1st check (t=100000) & 2nd check (t>=110000): running; 3rd check (t>=120000): idle
+      return checkTimestamps.length < 3;
+    },
+    _quitHost: async () => { waitQuits += 1; waitPhase = 'quitting'; },
+    _launchHost: async (_target, port) => { waitLaunches += 1; waitPhase = 'running_cdp'; return { pid: 15002, port }; },
+    _stopLiveBridge: async () => ({ stopped: true }),
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 61004, token: 'tok' } }),
+    _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1 }),
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
+    _discoverWindow: async () => (waitPhase === 'running_cdp'
+      ? { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51006', origins: ['https://127.0.0.1:51006'] }
+      : { running: true, cdpEnabled: false, pageFound: false })
+  });
+  assert.equal(waitQuits, 1, 'must take over once active conversation finishes');
+  assert.equal(waitLaunches, 1);
+  assert.equal(checkTimestamps.length, 3, `expected 3 throttled conversation checks, got ${checkTimestamps.length}`);
+  assert.ok(checkTimestamps[1] - checkTimestamps[0] >= 10000, `expected >=10s between conversation checks, got ${checkTimestamps[1] - checkTimestamps[0]}ms`);
+  assert.ok(checkTimestamps[2] - checkTimestamps[1] >= 10000, `expected >=10s between conversation checks, got ${checkTimestamps[2] - checkTimestamps[1]}ms`);
+
+  // 7. 优雅退出超时时不强杀、不启动第二个客户端，且安装器运行时不动
+  const stateDirTimeout = path.join(tmpDir, 'state-timeout');
+  fs.mkdirSync(stateDirTimeout, { recursive: true });
   let timeoutQuits = 0;
   let timeoutLaunches = 0;
   await cli.runWatchDaemon({
-    stateDir: stateDir2,
+    stateDir: stateDirTimeout,
     customPath: fakeAsar,
     platform: 'darwin',
     env: {},
@@ -2093,14 +2392,16 @@ test('persistent watch with --no-launch --relaunch skips unopened host, safely r
     allowControlledRestart: false,
     selfReloadOnHostChange: false,
     disableFsWatch: true,
-    pollIntervalMs: 10,
-    quitPollMs: 10,
-    quitTimeoutMs: 40,
+    pollIntervalMs: 5,
+    quitPollMs: 5,
+    quitTimeoutMs: 30,
     maxCycles: 3,
     handleSignals: false,
     _hostTarget: targetObj,
     _resolveTarget: () => fakeAsar,
     _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-2.39.0-timeout' }),
+    _inspectHostProcessIdentity: () => ({ ok: true, pid: 16001, startTime: 'Wed Dec  9 14:00:00 2026', processKey: '16001:Wed Dec  9 14:00:00 2026' }),
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
     _isPortFree: async () => true,
     _isHostRunning: async () => true,
     _hasActiveConversation: async () => false,
@@ -2108,6 +2409,60 @@ test('persistent watch with --no-launch --relaunch skips unopened host, safely r
     _launchHost: async () => { timeoutLaunches += 1; return { pid: 99999 }; },
     _discoverWindow: async () => ({ running: true, cdpEnabled: false, pageFound: false })
   });
-  assert.equal(timeoutQuits, 1, 'must only attempt graceful quit once for the version');
+  assert.equal(timeoutQuits, 1, 'must only attempt graceful quit once for the same process');
   assert.equal(timeoutLaunches, 0, 'must never spawn a second host when graceful quit times out');
+
+  // 安装器运行或处于客户端内部会话时均不动
+  let guardQuits = 0;
+  await cli.runWatchDaemon({
+    stateDir: path.join(tmpDir, 'state-installer'),
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: false,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    maxCycles: 2,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectHostProcessIdentity: () => ({ ok: true, pid: 17001, startTime: 'Wed Dec  9 15:00:00 2026', processKey: '17001:Wed Dec  9 15:00:00 2026' }),
+    _isInstallerRunning: async () => ({ running: true, uncertain: false }),
+    _isHostRunning: async () => true,
+    _quitHost: async () => { guardQuits += 1; },
+    _discoverWindow: async () => ({ running: true, cdpEnabled: false, pageFound: false })
+  });
+  await cli.runWatchDaemon({
+    stateDir: path.join(tmpDir, 'state-inside-host'),
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: { ANTIGRAVITY_AGENT: '1' },
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: false,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 5,
+    maxCycles: 2,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectHostProcessIdentity: () => ({ ok: true, pid: 17002, startTime: 'Wed Dec  9 15:01:00 2026', processKey: '17002:Wed Dec  9 15:01:00 2026' }),
+    _isInstallerRunning: async () => ({ running: false, uncertain: false }),
+    _isHostRunning: async () => true,
+    _quitHost: async () => { guardQuits += 1; },
+    _discoverWindow: async () => ({ running: true, cdpEnabled: false, pageFound: false })
+  });
+  assert.equal(guardQuits, 0, 'must not relaunch while installer is running or inside host session');
 });
