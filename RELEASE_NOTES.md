@@ -19,6 +19,7 @@
 ### 致谢
 
 - 感谢 @fz999999 报告输入框流光遮挡问题（#233）.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
@@ -39,5 +40,6 @@
 ### Credits
 
 - Thanks to @fz999999 for reporting the composer glow stacking issue (#233).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
