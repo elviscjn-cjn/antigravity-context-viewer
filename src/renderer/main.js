@@ -62786,9 +62786,24 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
       overviewBridge: (() => {
         let savedKind = 'context';
+        let collapsedTarget = null;
+        const getNativeOverviewBtn = () => document.querySelector('[data-testid="toggle-overview-panel"]');
+        const getNativeOverviewPanel = () => (
+          document.querySelector('[data-testid="overview-panel-host-gutter"]')
+          || document.querySelector('[data-testid="overview-panel"]')
+        );
+        const isNativeOverviewOpen = () => {
+          try {
+            const panel = getNativeOverviewPanel();
+            if (panel && Number(panel.getBoundingClientRect?.().width) > 20) return true;
+            const btn = getNativeOverviewBtn();
+            return Boolean(btn && btn.getAttribute('aria-pressed') === 'true');
+          } catch { return false; }
+        };
         return {
           isOpen() {
             try {
+              if (isNativeOverviewOpen()) return true;
               if (dockPosition !== 'aux' || auxViewTab === 'browser') return false;
               if (!isAnyPanelOpen()) return false;
               return Boolean(findOpenNativeAuxSidebarOnly() || pinnedAuxDockActive || nativeAuxForceKeptOpen);
@@ -62796,6 +62811,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           },
           getWidth() {
             try {
+              if (isNativeOverviewOpen()) {
+                const nativePanel = getNativeOverviewPanel();
+                const nw = Number(nativePanel?.getBoundingClientRect?.().width) || 0;
+                if (nw > 20) return nw;
+                return 320;
+              }
               const auxEl = findAuxSidebarContainer();
               const auxBox = auxEl ? (resolveAuxSizingContainer(auxEl) || auxEl) : null;
               const w = Number(auxBox?.getBoundingClientRect?.().width) || 0;
@@ -62804,6 +62825,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             } catch { return 0; }
           },
           collapse() {
+            if (isNativeOverviewOpen()) {
+              collapsedTarget = 'native_overview';
+              const btn = getNativeOverviewBtn();
+              if (btn) {
+                isSyntheticOverviewAvoidance = true;
+                try {
+                  btn.click();
+                } finally {
+                  isSyntheticOverviewAvoidance = false;
+                }
+              }
+              return;
+            }
+            collapsedTarget = 'aux_dock';
             savedKind = getCurrentOpenPanelKind() || 'context';
             isSyntheticOverviewAvoidance = true;
             try {
@@ -62813,6 +62848,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             }
           },
           restore() {
+            const target = collapsedTarget;
+            collapsedTarget = null;
+            if (target === 'native_overview') {
+              const btn = getNativeOverviewBtn();
+              if (btn && !isNativeOverviewOpen()) {
+                isSyntheticOverviewAvoidance = true;
+                try {
+                  btn.click();
+                } finally {
+                  isSyntheticOverviewAvoidance = false;
+                }
+              }
+              return;
+            }
             isSyntheticOverviewAvoidance = true;
             try {
               void openContextSidebarForTurn(null).then(() => {
@@ -62829,7 +62878,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           onUserManualChange(cb) {
             if (typeof cb !== 'function') return () => {};
             overviewManualChangeListeners.add(cb);
-            return () => { overviewManualChangeListeners.delete(cb); };
+            const onDocClick = (ev) => {
+              if (isSyntheticOverviewAvoidance) return;
+              const hit = ev?.target?.closest?.('[data-testid="toggle-overview-panel"]');
+              if (hit) cb();
+            };
+            document.addEventListener('click', onDocClick, true);
+            return () => {
+              overviewManualChangeListeners.delete(cb);
+              document.removeEventListener('click', onDocClick, true);
+            };
           }
         };
       })(),

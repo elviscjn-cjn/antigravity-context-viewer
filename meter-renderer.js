@@ -190278,6 +190278,17 @@ function shouldTemporarilyCollapseOverview(metrics = {}) {
   if (overviewW <= 0 || drawerW <= 0) return false;
   const minComposer = Number.isFinite(Number(metrics.minComposerWidth)) ? Number(metrics.minComposerWidth) : 440;
   const composerW = Number(metrics.composerWidth);
+  if (metrics.overviewOverlay) {
+    const paneW = Number(metrics.paneWidth) || Number(metrics.dockWidth) || 0;
+    if (paneW > 0) {
+      // 2.39 原生概览为绝对定位浮层覆盖在对话区右侧，打开详情后会把对话区压窄 drawerW
+      // 居中输入框右侧净余白不足 overviewW + 16px 时，概览会压住输入框右侧与发送按钮
+      const paneAfterDrawer = Math.max(0, paneW - drawerW);
+      const effectiveComposer = (Number.isFinite(composerW) && composerW > 0) ? composerW : 640;
+      const rightGap = (paneAfterDrawer - effectiveComposer) / 2;
+      return rightGap < (overviewW + 16);
+    }
+  }
   if (Number.isFinite(composerW) && composerW > 0) {
     // 若当前已有输入框宽度信息，扣除即将新增的会话详情宽度后不足 minComposer 则会遮挡右侧和发送按钮
     if ((composerW - drawerW) < minComposer && composerW < (minComposer + drawerW)) {
@@ -190493,10 +190504,23 @@ function createConversationDetails(deps) {
       const estimatedDockWidth = dock.getBoundingClientRect().width || innerWidth;
       const estimatedDrawerWidth = drawerWidth || Math.min(390, Math.max(300, estimatedDockWidth * 0.22));
       if (!opts.preserveOverview && overviewAvoidance) {
-        const paneScope = trigger.closest?.('[data-pane-id], [data-cascade-id], [data-testid="conversation-view"]') || dock;
-        const composerNode = $(tid('composer'), paneScope)
-          || $('form [contenteditable="true"], textarea', paneScope)?.closest?.('form')
-          || paneScope;
+        const paneScope = trigger.closest?.('[data-pane-id], [data-cascade-id], [data-testid="conversation-view"]')
+          || $(tid('overview-panel-host'), document)
+          || dock;
+        const overviewHost = $(tid('overview-panel-host'), paneScope) || $(tid('overview-panel-host'), document);
+        const overviewGutter = $(tid('overview-panel-host-gutter'), paneScope) || $(tid('overview-panel-host-gutter'), document);
+        const overviewOverlay = Boolean(
+          overviewGutter
+          && (overviewGutter.getBoundingClientRect().width > 20 || $(tid('overview-panel'), document)?.getBoundingClientRect?.().width > 20)
+          && getComputedStyle(overviewGutter).position === 'absolute'
+        );
+        const paneW = Number(overviewHost?.getBoundingClientRect?.().width)
+          || Number(paneScope?.getBoundingClientRect?.().width)
+          || estimatedDockWidth;
+        const composerInput = $(tid('composer'), paneScope)
+          || $(tid('chat-input'), paneScope)
+          || $('[contenteditable="true"], textarea', paneScope);
+        const composerNode = composerInput?.closest?.('form') || composerInput || paneScope;
         const composerW = Number(composerNode?.getBoundingClientRect?.().width) || 0;
         const sidebarNode = $('[data-testid="sidebar"], aside[data-sidebar], nav[aria-label]', document);
         const leftSidebarW = (sidebarNode && !dock.contains(sidebarNode))
@@ -190504,9 +190528,11 @@ function createConversationDetails(deps) {
           : 0;
         overviewAvoidance.onDrawerOpen({
           dockWidth: estimatedDockWidth,
+          paneWidth: paneW,
           leftSidebarWidth: leftSidebarW,
           drawerWidth: estimatedDrawerWidth,
-          composerWidth: composerW
+          composerWidth: composerW,
+          overviewOverlay
         });
       }
       const panel = markOwned(el('aside', 'ag-ws-drawer ag-ws-surface'));
@@ -217696,9 +217722,24 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
       overviewBridge: (() => {
         let savedKind = 'context';
+        let collapsedTarget = null;
+        const getNativeOverviewBtn = () => document.querySelector('[data-testid="toggle-overview-panel"]');
+        const getNativeOverviewPanel = () => (
+          document.querySelector('[data-testid="overview-panel-host-gutter"]')
+          || document.querySelector('[data-testid="overview-panel"]')
+        );
+        const isNativeOverviewOpen = () => {
+          try {
+            const panel = getNativeOverviewPanel();
+            if (panel && Number(panel.getBoundingClientRect?.().width) > 20) return true;
+            const btn = getNativeOverviewBtn();
+            return Boolean(btn && btn.getAttribute('aria-pressed') === 'true');
+          } catch { return false; }
+        };
         return {
           isOpen() {
             try {
+              if (isNativeOverviewOpen()) return true;
               if (dockPosition !== 'aux' || auxViewTab === 'browser') return false;
               if (!isAnyPanelOpen()) return false;
               return Boolean(findOpenNativeAuxSidebarOnly() || pinnedAuxDockActive || nativeAuxForceKeptOpen);
@@ -217706,6 +217747,12 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           },
           getWidth() {
             try {
+              if (isNativeOverviewOpen()) {
+                const nativePanel = getNativeOverviewPanel();
+                const nw = Number(nativePanel?.getBoundingClientRect?.().width) || 0;
+                if (nw > 20) return nw;
+                return 320;
+              }
               const auxEl = findAuxSidebarContainer();
               const auxBox = auxEl ? (resolveAuxSizingContainer(auxEl) || auxEl) : null;
               const w = Number(auxBox?.getBoundingClientRect?.().width) || 0;
@@ -217714,6 +217761,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             } catch { return 0; }
           },
           collapse() {
+            if (isNativeOverviewOpen()) {
+              collapsedTarget = 'native_overview';
+              const btn = getNativeOverviewBtn();
+              if (btn) {
+                isSyntheticOverviewAvoidance = true;
+                try {
+                  btn.click();
+                } finally {
+                  isSyntheticOverviewAvoidance = false;
+                }
+              }
+              return;
+            }
+            collapsedTarget = 'aux_dock';
             savedKind = getCurrentOpenPanelKind() || 'context';
             isSyntheticOverviewAvoidance = true;
             try {
@@ -217723,6 +217784,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
             }
           },
           restore() {
+            const target = collapsedTarget;
+            collapsedTarget = null;
+            if (target === 'native_overview') {
+              const btn = getNativeOverviewBtn();
+              if (btn && !isNativeOverviewOpen()) {
+                isSyntheticOverviewAvoidance = true;
+                try {
+                  btn.click();
+                } finally {
+                  isSyntheticOverviewAvoidance = false;
+                }
+              }
+              return;
+            }
             isSyntheticOverviewAvoidance = true;
             try {
               void openContextSidebarForTurn(null).then(() => {
@@ -217739,7 +217814,16 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
           onUserManualChange(cb) {
             if (typeof cb !== 'function') return () => {};
             overviewManualChangeListeners.add(cb);
-            return () => { overviewManualChangeListeners.delete(cb); };
+            const onDocClick = (ev) => {
+              if (isSyntheticOverviewAvoidance) return;
+              const hit = ev?.target?.closest?.('[data-testid="toggle-overview-panel"]');
+              if (hit) cb();
+            };
+            document.addEventListener('click', onDocClick, true);
+            return () => {
+              overviewManualChangeListeners.delete(cb);
+              document.removeEventListener('click', onDocClick, true);
+            };
           }
         };
       })(),
@@ -217790,7 +217874,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '577cb1da4c5ff9c9',
+    buildId: '5ea684f9416b65ee',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -132,3 +132,35 @@ test('修复5-会话详情顶部标题不折行不被右侧留空挤剩单字', 
   );
   assert.ok(pad <= 100, `顶栏右侧留空不应过大导致标题被挤扁，实际=${pad}`);
 });
+
+test('修复5-2.39原生浮层概览避让: 1745窄窗必暂收，宽屏最大化保持并排，且main.js接入toggle-overview-panel', () => {
+  // 2.39.0 真机实测: 窗口 1745 宽，左侧栏 256，对话区 1480，居中输入框 640，浮层概览 320，会话详情 327
+  // 打开详情后对话区剩 1153，输入框右侧留白 (1153-640)/2 = 256.5 < 320 -> 盖住输入框右侧，必须暂收概览
+  assert.equal(convDetailsMod.shouldTemporarilyCollapseOverview({
+    dockWidth: 1480,
+    paneWidth: 1480,
+    overviewWidth: 320,
+    drawerWidth: 327,
+    composerWidth: 640,
+    overviewOverlay: true
+  }), true, '1745 宽下原生浮层概览会盖住输入框右侧与发送按钮，必须暂收');
+
+  // 最大化宽屏: 对话区 1740，打开详情后剩 1413，输入框右侧留白 (1413-640)/2 = 386.5 >= 336 -> 完全不遮挡，保持并排
+  assert.equal(convDetailsMod.shouldTemporarilyCollapseOverview({
+    dockWidth: 1740,
+    paneWidth: 1740,
+    overviewWidth: 320,
+    drawerWidth: 327,
+    composerWidth: 640,
+    overviewOverlay: true
+  }), false, '最大化宽屏下原生浮层概览不遮挡输入框，必须保持并排');
+
+  // main.js 的 overviewBridge 必须接入 2.39.0 原生概览面板与开关按钮
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const bridgeIdx = mainSrc.indexOf('overviewBridge:');
+  assert.ok(bridgeIdx > 0, 'main.js 必须存在 overviewBridge');
+  const bridgeSlice = mainSrc.slice(bridgeIdx, bridgeIdx + 3600);
+  assert.match(bridgeSlice, /toggle-overview-panel/, 'overviewBridge 必须识别并控制 2.39.0 原生 toggle-overview-panel');
+  assert.match(bridgeSlice, /overview-panel/, 'overviewBridge 必须测量 2.39.0 原生 overview-panel 宽度');
+});
+
