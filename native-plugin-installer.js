@@ -414,9 +414,10 @@ function resolveDeferredRestoreNodeBin(options = {}) {
  * 确保客户端完全退出释放 app.asar 锁后该恢复进程继续存活并完成原子替换。
  */
 function spawnDeferredWin32Detached(commandLine) {
+  const psEscapedCmd = String(commandLine || '').replace(/'/g, "''");
   const psScript = [
     '$ErrorActionPreference = "Stop"',
-    `$cmd = ${JSON.stringify(String(commandLine || ''))}`,
+    `$cmd = '${psEscapedCmd}'`,
     '$si = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
     '$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; ProcessStartupInformation = $si }',
     'if ($res.ReturnValue -ne 0) { throw ("Win32_Process.Create failed: " + $res.ReturnValue) }',
@@ -520,6 +521,7 @@ function spawnDeferredAsarRestore(payload, options = {}) {
       const wmiPid = spawnDeferredWin32Detached(cmdLine);
       if (wmiPid) {
         record.pid = wmiPid;
+        record.detachedVia = 'wmi';
         try { fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8'); } catch { }
         return { ok: true, pid: wmiPid, pendingPath, detachedVia: 'wmi' };
       }
