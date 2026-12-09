@@ -138752,7 +138752,7 @@ if (typeof module !== 'undefined' && module.exports) {
       needsFullScan = true;
       scheduleScan(false);
       // React SPA 切换会话后新消息容器可能异步挂载，做两次一次性轻量重绑确认（非轮询）
-      for (const delayMs of [250, 900]) {
+      for (const delayMs of [260, 950]) {
         const timerId = setTimeout(() => {
           routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
           if (!started || !prefs.enabled) return;
@@ -220486,7 +220486,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'f6bf15ed2075a419',
+    buildId: '55027048fce23ccc',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -850,7 +850,7 @@
       needsFullScan = true;
       scheduleScan(false);
       // React SPA 切换会话后新消息容器可能异步挂载，做两次一次性轻量重绑确认（非轮询）
-      for (const delayMs of [250, 900]) {
+      for (const delayMs of [260, 950]) {
         const timerId = setTimeout(() => {
           routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
           if (!started || !prefs.enabled) return;
