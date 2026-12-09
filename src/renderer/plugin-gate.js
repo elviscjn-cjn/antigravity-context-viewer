@@ -20,8 +20,18 @@
     var destroyed = false;
     var pollTimer = null;
     var pollInFlight = false;
-    var pollIntervalMs = Number.isFinite(Number(opts.pollIntervalMs)) ? Math.max(400, Number(opts.pollIntervalMs)) : 2000;
+    var pollIntervalMs = Number.isFinite(Number(opts.pollIntervalMs)) ? Math.max(400, Number(opts.pollIntervalMs)) : 5000;
     var activeFetchState = typeof opts.fetchState === 'function' ? opts.fetchState : null;
+    var isPageHiddenFn = typeof opts.isPageHidden === 'function'
+      ? opts.isPageHidden
+      : function () {
+        try {
+          return typeof document !== 'undefined' && Boolean(document.hidden === true || document.visibilityState === 'hidden');
+        } catch {
+          return false;
+        }
+      };
+    var visibilityListener = null;
     var lastPollAt = null;
     var lastTransitionAt = null;
     var lastReason = 'init';
@@ -179,6 +189,10 @@
         try { clearInterval(pollTimer); } catch { }
         pollTimer = null;
       }
+      if (visibilityListener && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        try { document.removeEventListener('visibilitychange', visibilityListener); } catch { }
+        visibilityListener = null;
+      }
     }
 
     function startPolling(pollOpts) {
@@ -187,18 +201,30 @@
       if (typeof po.fetchState === 'function') {
         activeFetchState = po.fetchState;
       }
+      if (typeof po.isPageHidden === 'function') {
+        isPageHiddenFn = po.isPageHidden;
+      }
       if (Number.isFinite(Number(po.intervalMs))) {
         pollIntervalMs = Math.max(400, Number(po.intervalMs));
       }
       if (!activeFetchState) return false;
       stopPolling();
       pollTimer = setInterval(function () {
+        if (isPageHiddenFn()) return;
         void pollOnce();
       }, pollIntervalMs);
       if (pollTimer && typeof pollTimer.unref === 'function') {
         try { pollTimer.unref(); } catch { }
       }
-      if (po.immediate !== false) {
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        visibilityListener = function () {
+          if (!destroyed && !isPageHiddenFn()) {
+            void pollOnce();
+          }
+        };
+        try { document.addEventListener('visibilitychange', visibilityListener); } catch { }
+      }
+      if (po.immediate !== false && !isPageHiddenFn()) {
         void pollOnce();
       }
       return true;

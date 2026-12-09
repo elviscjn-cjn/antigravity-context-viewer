@@ -1432,7 +1432,7 @@
         (!canvas || (canvas.parentElement || canvas.parentNode))
         && (!fallbackEl || (fallbackEl.parentElement || fallbackEl.parentNode))
       );
-      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 1000) {
+      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 4000) {
         return;
       }
       instState.lastStackSyncAt = now;
@@ -1735,6 +1735,28 @@
       return false;
     }
 
+    let cachedNormWeightsKey = '';
+    let cachedNormWeightsFractions = null;
+    function getCachedNormWeights(weights) {
+      const k = `${weights?.blue ?? ''}|${weights?.green ?? ''}|${weights?.yellow ?? ''}|${weights?.red ?? ''}`;
+      if (cachedNormWeightsFractions && cachedNormWeightsKey === k) {
+        return cachedNormWeightsFractions;
+      }
+      cachedNormWeightsKey = k;
+      cachedNormWeightsFractions = normalizeComposerGlowWeights(weights).fractions;
+      return cachedNormWeightsFractions;
+    }
+
+    function isActiveBurstOrTransition() {
+      if (instState.sendActive) return true;
+      if (instState.typingPulse > 0.02) return true;
+      const targetVis = computeTargetVisibility();
+      if (targetVis <= COMPOSER_GLOW_IDLE_EPSILON) {
+        return instState.visibility > COMPOSER_GLOW_IDLE_EPSILON;
+      }
+      return Math.abs(instState.visibility - targetVis) > 0.015;
+    }
+
     function stepAndRender(nowMs, dtSec) {
       if (disposed) return false;
       const cfg = getConfig();
@@ -1745,7 +1767,7 @@
       if (rootTransformChanged) {
         instState.geometryDirty = true;
       }
-      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 250) {
+      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 2500) {
         syncGeometry(true, nowMs, !rootTransformChanged);
       }
       const targetVis = computeTargetVisibility();
@@ -1824,7 +1846,7 @@
         const dpr = instState.dpr;
         const cssW = instState.rect.width + COMPOSER_GLOW_PAD_CSS * 2;
         const cssH = instState.rect.height + COMPOSER_GLOW_PAD_CSS * 2;
-        const normW = normalizeComposerGlowWeights(cfg.weights).fractions;
+        const normW = getCachedNormWeights(cfg.weights);
         const modeVal = cfg.style === 'comet' ? 0.0 : (cfg.style === 'ring' ? 1.0 : 2.0);
 
         gl.clearColor(0, 0, 0, 0);
@@ -1968,6 +1990,7 @@
       refreshDomInputState,
       rebindEditorObserver,
       needsTick,
+      isActiveBurstOrTransition,
       stepAndRender,
       forceStopAndHide,
       triggerSendBurst,
@@ -2020,10 +2043,16 @@
 
     const instances = new Map(); // shellEl -> ComposerGlowInstance
     let rafId = null;
+    let throttleTimerId = null;
     let lastFrameMs = 0;
+    let lastDrawMs = 0;
+    let lastRawRafMs = 0;
+    let highRefreshDetected = false;
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
+    const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
+    const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
 
     const metrics = {
       rafCallbackCount: 0,
@@ -2057,6 +2086,12 @@
     }
 
     function cancelLoop() {
+      if (throttleTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(throttleTimerId);
+        } catch { }
+        throttleTimerId = null;
+      }
       if (rafId !== null) {
         try {
           (win?.cancelAnimationFrame || cancelAnimationFrame)(rafId);
@@ -2064,6 +2099,7 @@
         rafId = null;
       }
       lastFrameMs = 0;
+      lastDrawMs = 0;
     }
 
     function anyInstanceNeedsTick() {
@@ -2076,6 +2112,13 @@
       return false;
     }
 
+    function anyInstanceActiveBurst() {
+      for (const inst of instances.values()) {
+        if (typeof inst.isActiveBurstOrTransition === 'function' && inst.isActiveBurstOrTransition()) return true;
+      }
+      return false;
+    }
+
     function onAnimationFrame(nowMs) {
       rafId = null;
       if (disposed) return;
@@ -2084,10 +2127,25 @@
       if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
         for (const inst of instances.values()) inst.forceStopAndHide();
         lastFrameMs = 0;
+        lastDrawMs = 0;
         return;
       }
 
       const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (lastRawRafMs > 0) {
+        const rawDelta = ts - lastRawRafMs;
+        if (rawDelta > 0 && rawDelta < 10) highRefreshDetected = true;
+      }
+      lastRawRafMs = ts;
+      const targetIntervalMs = anyInstanceActiveBurst() ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS;
+      if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
+        if (anyInstanceNeedsTick()) {
+          const remainMs = highRefreshDetected ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
+          scheduleNextFrame(remainMs);
+        }
+        return;
+      }
+
       let dtSec = 0.016;
       if (lastFrameMs > 0) {
         const deltaMs = ts - lastFrameMs;
@@ -2095,25 +2153,37 @@
           metrics.frameIntervalsMs.push(Math.round(deltaMs * 100) / 100);
           if (metrics.frameIntervalsMs.length > 180) metrics.frameIntervalsMs.shift();
         }
-        dtSec = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+        dtSec = Math.min(0.1, Math.max(0.001, deltaMs / 1000));
       }
       lastFrameMs = ts;
+      lastDrawMs = ts;
 
       for (const inst of instances.values()) {
         inst.stepAndRender(ts, dtSec);
       }
 
       if (anyInstanceNeedsTick()) {
-        scheduleNextFrame();
+        const nextDelay = (!highRefreshDetected || anyInstanceActiveBurst()) ? 0 : (COMPOSER_GLOW_STEADY_INTERVAL_MS - 8);
+        scheduleNextFrame(nextDelay);
       } else {
         lastFrameMs = 0;
+        lastDrawMs = 0;
       }
     }
 
-    function scheduleNextFrame() {
-      if (disposed || rafId !== null) return;
+    function scheduleNextFrame(delayMs = 0) {
+      if (disposed || rafId !== null || throttleTimerId !== null) return;
       const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
       if (!rafFn) return;
+      const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+      if (delayMs > 4 && typeof setTimeoutFn === 'function') {
+        throttleTimerId = setTimeoutFn(() => {
+          throttleTimerId = null;
+          if (disposed || rafId !== null || !anyInstanceNeedsTick()) return;
+          rafId = rafFn(onAnimationFrame);
+        }, delayMs);
+        return;
+      }
       rafId = rafFn(onAnimationFrame);
     }
 
@@ -2391,7 +2461,7 @@
       const p50Ms = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
       const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
       return {
-        rafRunning: rafId !== null,
+        rafRunning: rafId !== null || throttleTimerId !== null,
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
         wakeCount: metrics.wakeCount,

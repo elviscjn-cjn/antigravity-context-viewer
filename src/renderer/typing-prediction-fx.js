@@ -2720,6 +2720,9 @@
       });
     }
 
+    const TYPING_FX_MIN_FRAME_MS = 15;
+    let lastRenderedFrameMs = 0;
+
     function renderFrame(now) {
       rafId = null;
       if (disposed) {
@@ -2747,6 +2750,14 @@
         return;
       }
 
+      // 高刷新率屏幕（如 240Hz/500Hz）下将重绘频率封顶至 ~60fps，避免空烧主线程与 GPU
+      if (lastRenderedFrameMs > 0 && (now - lastRenderedFrameMs) >= 0 && (now - lastRenderedFrameMs) < TYPING_FX_MIN_FRAME_MS) {
+        metrics.rafRunning = true;
+        rafId = scheduleRaf(renderFrame);
+        return;
+      }
+      lastRenderedFrameMs = now;
+
       const hasWork = active || sweepAnim !== null;
       const targetAlpha = hasWork ? 1 : 0;
       const targetLineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
@@ -2760,6 +2771,9 @@
         lineAlpha += (targetLineAlpha - lineAlpha) * 0.24;
       } else {
         lineAlpha *= 0.76;
+      }
+      if (Math.abs(targetAlpha - beamAlpha) < TYPING_PREDICTION_FX_IDLE_EPSILON) {
+        beamAlpha = targetAlpha;
       }
       if (Math.abs(targetLineAlpha - lineAlpha) < TYPING_PREDICTION_FX_IDLE_EPSILON) {
         lineAlpha = targetLineAlpha;
@@ -2783,6 +2797,9 @@
       renderPos.x += (targetPos.x - renderPos.x) * 0.42;
       renderPos.y += (targetPos.y - renderPos.y) * 0.42;
       renderPos.h += (targetPos.h - renderPos.h) * 0.42;
+      if (Math.abs(targetPos.x - renderPos.x) < 0.25) renderPos.x = targetPos.x;
+      if (Math.abs(targetPos.y - renderPos.y) < 0.25) renderPos.y = targetPos.y;
+      if (Math.abs(targetPos.h - renderPos.h) < 0.25) renderPos.h = targetPos.h;
 
       if (currentPrediction.hasPrediction && revealProgress < 1) {
         const t = Math.min(1, Math.max(0, (now - revealStart) / TYPING_PREDICTION_FX_REVEAL_MS));
@@ -2821,6 +2838,24 @@
           reducedMotion: false,
           active
         });
+      }
+
+      // 聚焦静止稳态收敛：淡入、光标位置、按键能量、粒子与扫光全部静止时保留静态帧并停止 rAF
+      const isSteadyStatic = Boolean(
+        active
+        && !sweepAnim
+        && particles.length === 0
+        && keystrokeEnergy === 0
+        && beamAlpha === targetAlpha
+        && lineAlpha === targetLineAlpha
+        && renderPos.x === targetPos.x
+        && renderPos.y === targetPos.y
+        && renderPos.h === targetPos.h
+        && (!currentPrediction.hasPrediction || revealProgress >= 0.995)
+      );
+      if (isSteadyStatic) {
+        metrics.rafRunning = false;
+        return;
       }
 
       if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {

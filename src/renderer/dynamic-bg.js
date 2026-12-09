@@ -3656,7 +3656,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
 
-      const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
+      const frameDeltaMs = nowMs - lastFrameMs;
+      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+        scheduleNextRaf();
+        return;
+      }
+
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
       // 平滑深浅主题权重插值，保持 WebGL 上下文不重建
@@ -4458,7 +4464,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf(check.reason);
         return;
       }
-      const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
+      const frameDeltaMs = nowMs - lastFrameMs;
+      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+        scheduleNextRaf();
+        return;
+      }
+
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
       const tgtLight = resolveEffectiveLight() ? 1.0 : 0.0;

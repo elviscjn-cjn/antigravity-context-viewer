@@ -646,16 +646,23 @@
     }, 160);
   }
 
+  let cachedSessionStatusRawJson = null;
+  let cachedSessionStatusParsedMap = null;
   function readSessionStatusMap() {
     try {
       if (typeof localStorage !== 'undefined') {
         const raw = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
         if (raw) {
+          if (raw === cachedSessionStatusRawJson && cachedSessionStatusParsedMap) {
+            return { ...cachedSessionStatusParsedMap };
+          }
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             const clean = normalizeSessionStatusMapEntries(parsed);
+            cachedSessionStatusRawJson = raw;
+            cachedSessionStatusParsedMap = clean;
             sessionStatusMapCache = clean;
-            return clean;
+            return { ...clean };
           }
         }
       }
@@ -669,7 +676,10 @@
       sessionStatusMapCache = cleanMap;
       if (opts.fromSettingsLoad !== true) sessionStatusMapUserMutated = true;
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STATUS_PILL_STORAGE_KEY, JSON.stringify(cleanMap));
+        const serialized = JSON.stringify(cleanMap);
+        cachedSessionStatusRawJson = serialized;
+        cachedSessionStatusParsedMap = cleanMap;
+        localStorage.setItem(STATUS_PILL_STORAGE_KEY, serialized);
       }
       if (opts.persist !== false) {
         schedulePersistSessionStatusMap(cleanMap);
@@ -1009,6 +1019,7 @@
     return null;
   }
 
+  let cachedHostLiveTrajectoryState = null;
   function readHostLiveTrajectoryState() {
     const empty = {
       hasHostStore: false,
@@ -1021,10 +1032,19 @@
       if (!store) return empty;
       const ts = store.getState()?.trajectorySummaries;
       if (!ts || typeof ts !== 'object') return empty;
+      const summariesRef = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : null;
+      const activeIdxRef = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
+      if (
+        cachedHostLiveTrajectoryState
+        && cachedHostLiveTrajectoryState.summariesRef === summariesRef
+        && cachedHostLiveTrajectoryState.activeIdxRef === activeIdxRef
+      ) {
+        return cachedHostLiveTrajectoryState.value;
+      }
       const runningIds = new Set();
       const archivedIds = new Set();
       const knownIds = new Set();
-      const summaries = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : {};
+      const summaries = summariesRef || {};
       for (const [rawId, info] of Object.entries(summaries)) {
         const sid = normalizeSessionStatusId(rawId);
         if (!sid) continue;
@@ -1038,9 +1058,8 @@
           runningIds.add(sid);
         }
       }
-      const activeIdx = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
-      if (activeIdx) {
-        for (const rawId of Object.keys(activeIdx)) {
+      if (activeIdxRef) {
+        for (const rawId of Object.keys(activeIdxRef)) {
           const sid = normalizeSessionStatusId(rawId);
           if (sid && !archivedIds.has(sid)) {
             knownIds.add(sid);
@@ -1048,7 +1067,9 @@
           }
         }
       }
-      return { hasHostStore: true, runningIds, archivedIds, knownIds };
+      const value = { hasHostStore: true, runningIds, archivedIds, knownIds };
+      cachedHostLiveTrajectoryState = { summariesRef, activeIdxRef, value };
+      return value;
     } catch {
       return empty;
     }
@@ -15937,7 +15958,9 @@
     } catch { }
   };
   const syncGlobalPageHiddenState = () => {
-    const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
+    const hiddenNow = isWindowMinimizedOrHidden();
+    const hiddenFlag = hiddenNow ? 'true' : 'false';
+    const wasHiddenFlag = document?.documentElement?.getAttribute?.('data-ag-page-hidden') === 'true';
     setPageHiddenAttrIfChanged(document?.documentElement, 'data-ag-page-hidden', hiddenFlag);
     setPageHiddenAttrIfChanged(host, 'data-page-hidden', hiddenFlag);
     setPageHiddenAttrIfChanged(classicTopbarHostEl, 'data-page-hidden', hiddenFlag);
@@ -15950,6 +15973,13 @@
         }
       }
     } catch { }
+    if (wasHiddenFlag && !hiddenNow && !state.disposed) {
+      state.idlePollStableCount = 0;
+      state.requestNext = 0;
+      state.scanNext = Math.min(Number(state.scanNext || 0), Date.now() + 500);
+      lastIdleDomSweepAtMs = 0;
+      try { if (typeof tick === 'function') setTimeout(() => { if (!state.disposed) tick(); }, 0); } catch { }
+    }
   };
   const onWindowFocus = () => {
     host.setAttribute('data-window-active', 'true');
@@ -55917,11 +55947,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         state.requestBusy = false;
         const latestRecNow = resolveLatestSessionCallRecord();
         const isStreamingNow = Boolean((latestRecNow && latestRecNow.status === 'streaming') || state.compacting);
-        const nextDelay = document.hidden ? 15000 : (isStreamingNow ? 1000 : 3000);
-        state.requestNext = Date.now() + nextDelay;
         const nextPollFingerprint = `${state.count || 0}|${state.sessionCalls?.length || 0}|${state.latest?.actual ?? ''}|${state.latest?.percent ?? ''}|${state.latest?.model ?? ''}|${state.latest?.error ?? ''}|${state.latest?.compacted ? 1 : 0}|${state.requestError || ''}|${state.compacting ? 1 : 0}|${state.callsHydrated ? 1 : 0}`;
+        const pollChanged = isStreamingNow || nextPollFingerprint !== prevPollFingerprint;
+        if (pollChanged) {
+          state.idlePollStableCount = 0;
+        } else {
+          state.idlePollStableCount = Math.min(20, (Number(state.idlePollStableCount) || 0) + 1);
+        }
+        const idleBackoffDelay = state.idlePollStableCount >= 6 ? 15000 : (state.idlePollStableCount >= 3 ? 8000 : 3000);
+        const nextDelay = isWindowMinimizedOrHidden() ? 30000 : (isStreamingNow ? 1000 : idleBackoffDelay);
+        state.requestNext = Date.now() + nextDelay;
         // 长会话静止轮询数据指纹完全未变且非流式生成时，跳过无意义的整页 render 同步重排
-        if (isStreamingNow || nextPollFingerprint !== prevPollFingerprint) {
+        if (pollChanged) {
           render();
         }
       }
@@ -62367,12 +62404,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let startupQuotaRetryTimer = null;
   let autoSwitchWaitingIdle = false;
   let autoSwitchDebounceTimer = null;
+  let lastIdleDomSweepAtMs = 0;
   function tick() {
     if (state.disposed || (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host)) {
       earlyForceDispose();
       return;
     }
     if (state.pluginSuspended) {
+      return;
+    }
+    if (isWindowMinimizedOrHidden()) {
       return;
     }
     const lastTypingAt = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
@@ -62536,12 +62577,18 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
-      if (id) checkHostDomCompactionSignals();
-      try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
-      try { reconcileAutoSessionStatuses(); } catch { }
-      try { turnBranchCtrl?.syncToolbars?.(); } catch { }
-      if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
-        syncBackgroundSplitPaneSessions(nextLayout);
+      const nowDomSweepMs = Date.now();
+      const isRouteOrLayoutActive = id !== prevRoute || layoutChanged || paneCountChanged || Boolean(state.compacting) || hasActiveCompactionOrGeneration();
+      const domSweepDue = isRouteOrLayoutActive || hostLayoutDomDirty || (nowDomSweepMs - lastIdleDomSweepAtMs >= 2500);
+      if (domSweepDue) {
+        lastIdleDomSweepAtMs = nowDomSweepMs;
+        if (id) checkHostDomCompactionSignals();
+        try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
+        try { reconcileAutoSessionStatuses(); } catch { }
+        try { turnBranchCtrl?.syncToolbars?.(); } catch { }
+        if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
+          syncBackgroundSplitPaneSessions(nextLayout);
+        }
       }
     }
     if (id && !state.requestBusy && Date.now() >= state.requestNext) void requestPoll(state.generation, id);
@@ -62584,6 +62631,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     const t = ev?.target;
     if (!t || t.nodeType !== 1) return;
     if (t.isContentEditable === true || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.getAttribute?.('contenteditable') === 'true') {
+      state.idlePollStableCount = 0;
       globalThis.__AG_METER_LAST_TYPING_AT__ = (typeof performance !== 'undefined' && typeof performance.now === 'function')
         ? performance.now()
         : Date.now();
@@ -65021,7 +65069,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (hasPluginStateBridge) {
       pluginToggleGate.startPolling({
         fetchState: fetchOfficialPluginStateBridge,
-        intervalMs: 2000,
+        intervalMs: 5000,
+        isPageHidden: () => isWindowMinimizedOrHidden(),
         immediate: true
       });
     }

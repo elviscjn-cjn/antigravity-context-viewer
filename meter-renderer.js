@@ -646,16 +646,23 @@
     }, 160);
   }
 
+  let cachedSessionStatusRawJson = null;
+  let cachedSessionStatusParsedMap = null;
   function readSessionStatusMap() {
     try {
       if (typeof localStorage !== 'undefined') {
         const raw = localStorage.getItem(STATUS_PILL_STORAGE_KEY);
         if (raw) {
+          if (raw === cachedSessionStatusRawJson && cachedSessionStatusParsedMap) {
+            return { ...cachedSessionStatusParsedMap };
+          }
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             const clean = normalizeSessionStatusMapEntries(parsed);
+            cachedSessionStatusRawJson = raw;
+            cachedSessionStatusParsedMap = clean;
             sessionStatusMapCache = clean;
-            return clean;
+            return { ...clean };
           }
         }
       }
@@ -669,7 +676,10 @@
       sessionStatusMapCache = cleanMap;
       if (opts.fromSettingsLoad !== true) sessionStatusMapUserMutated = true;
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STATUS_PILL_STORAGE_KEY, JSON.stringify(cleanMap));
+        const serialized = JSON.stringify(cleanMap);
+        cachedSessionStatusRawJson = serialized;
+        cachedSessionStatusParsedMap = cleanMap;
+        localStorage.setItem(STATUS_PILL_STORAGE_KEY, serialized);
       }
       if (opts.persist !== false) {
         schedulePersistSessionStatusMap(cleanMap);
@@ -1009,6 +1019,7 @@
     return null;
   }
 
+  let cachedHostLiveTrajectoryState = null;
   function readHostLiveTrajectoryState() {
     const empty = {
       hasHostStore: false,
@@ -1021,10 +1032,19 @@
       if (!store) return empty;
       const ts = store.getState()?.trajectorySummaries;
       if (!ts || typeof ts !== 'object') return empty;
+      const summariesRef = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : null;
+      const activeIdxRef = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
+      if (
+        cachedHostLiveTrajectoryState
+        && cachedHostLiveTrajectoryState.summariesRef === summariesRef
+        && cachedHostLiveTrajectoryState.activeIdxRef === activeIdxRef
+      ) {
+        return cachedHostLiveTrajectoryState.value;
+      }
       const runningIds = new Set();
       const archivedIds = new Set();
       const knownIds = new Set();
-      const summaries = (ts.summaries && typeof ts.summaries === 'object') ? ts.summaries : {};
+      const summaries = summariesRef || {};
       for (const [rawId, info] of Object.entries(summaries)) {
         const sid = normalizeSessionStatusId(rawId);
         if (!sid) continue;
@@ -1038,9 +1058,8 @@
           runningIds.add(sid);
         }
       }
-      const activeIdx = (ts.indexes?.active && typeof ts.indexes.active === 'object') ? ts.indexes.active : null;
-      if (activeIdx) {
-        for (const rawId of Object.keys(activeIdx)) {
+      if (activeIdxRef) {
+        for (const rawId of Object.keys(activeIdxRef)) {
           const sid = normalizeSessionStatusId(rawId);
           if (sid && !archivedIds.has(sid)) {
             knownIds.add(sid);
@@ -1048,7 +1067,9 @@
           }
         }
       }
-      return { hasHostStore: true, runningIds, archivedIds, knownIds };
+      const value = { hasHostStore: true, runningIds, archivedIds, knownIds };
+      cachedHostLiveTrajectoryState = { summariesRef, activeIdxRef, value };
+      return value;
     } catch {
       return empty;
     }
@@ -27180,8 +27201,18 @@ if (typeof module !== 'undefined' && module.exports) {
     var destroyed = false;
     var pollTimer = null;
     var pollInFlight = false;
-    var pollIntervalMs = Number.isFinite(Number(opts.pollIntervalMs)) ? Math.max(400, Number(opts.pollIntervalMs)) : 2000;
+    var pollIntervalMs = Number.isFinite(Number(opts.pollIntervalMs)) ? Math.max(400, Number(opts.pollIntervalMs)) : 5000;
     var activeFetchState = typeof opts.fetchState === 'function' ? opts.fetchState : null;
+    var isPageHiddenFn = typeof opts.isPageHidden === 'function'
+      ? opts.isPageHidden
+      : function () {
+        try {
+          return typeof document !== 'undefined' && Boolean(document.hidden === true || document.visibilityState === 'hidden');
+        } catch {
+          return false;
+        }
+      };
+    var visibilityListener = null;
     var lastPollAt = null;
     var lastTransitionAt = null;
     var lastReason = 'init';
@@ -27339,6 +27370,10 @@ if (typeof module !== 'undefined' && module.exports) {
         try { clearInterval(pollTimer); } catch { }
         pollTimer = null;
       }
+      if (visibilityListener && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        try { document.removeEventListener('visibilitychange', visibilityListener); } catch { }
+        visibilityListener = null;
+      }
     }
 
     function startPolling(pollOpts) {
@@ -27347,18 +27382,30 @@ if (typeof module !== 'undefined' && module.exports) {
       if (typeof po.fetchState === 'function') {
         activeFetchState = po.fetchState;
       }
+      if (typeof po.isPageHidden === 'function') {
+        isPageHiddenFn = po.isPageHidden;
+      }
       if (Number.isFinite(Number(po.intervalMs))) {
         pollIntervalMs = Math.max(400, Number(po.intervalMs));
       }
       if (!activeFetchState) return false;
       stopPolling();
       pollTimer = setInterval(function () {
+        if (isPageHiddenFn()) return;
         void pollOnce();
       }, pollIntervalMs);
       if (pollTimer && typeof pollTimer.unref === 'function') {
         try { pollTimer.unref(); } catch { }
       }
-      if (po.immediate !== false) {
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        visibilityListener = function () {
+          if (!destroyed && !isPageHiddenFn()) {
+            void pollOnce();
+          }
+        };
+        try { document.addEventListener('visibilitychange', visibilityListener); } catch { }
+      }
+      if (po.immediate !== false && !isPageHiddenFn()) {
         void pollOnce();
       }
       return true;
@@ -50833,7 +50880,9 @@ try {
     } catch { }
   };
   const syncGlobalPageHiddenState = () => {
-    const hiddenFlag = isWindowMinimizedOrHidden() ? 'true' : 'false';
+    const hiddenNow = isWindowMinimizedOrHidden();
+    const hiddenFlag = hiddenNow ? 'true' : 'false';
+    const wasHiddenFlag = document?.documentElement?.getAttribute?.('data-ag-page-hidden') === 'true';
     setPageHiddenAttrIfChanged(document?.documentElement, 'data-ag-page-hidden', hiddenFlag);
     setPageHiddenAttrIfChanged(host, 'data-page-hidden', hiddenFlag);
     setPageHiddenAttrIfChanged(classicTopbarHostEl, 'data-page-hidden', hiddenFlag);
@@ -50846,6 +50895,13 @@ try {
         }
       }
     } catch { }
+    if (wasHiddenFlag && !hiddenNow && !state.disposed) {
+      state.idlePollStableCount = 0;
+      state.requestNext = 0;
+      state.scanNext = Math.min(Number(state.scanNext || 0), Date.now() + 500);
+      lastIdleDomSweepAtMs = 0;
+      try { if (typeof tick === 'function') setTimeout(() => { if (!state.disposed) tick(); }, 0); } catch { }
+    }
   };
   const onWindowFocus = () => {
     host.setAttribute('data-window-active', 'true');
@@ -114540,7 +114596,7 @@ function createHostSettingsController(deps = {}) {
         (!canvas || (canvas.parentElement || canvas.parentNode))
         && (!fallbackEl || (fallbackEl.parentElement || fallbackEl.parentNode))
       );
-      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 1000) {
+      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 4000) {
         return;
       }
       instState.lastStackSyncAt = now;
@@ -114843,6 +114899,28 @@ function createHostSettingsController(deps = {}) {
       return false;
     }
 
+    let cachedNormWeightsKey = '';
+    let cachedNormWeightsFractions = null;
+    function getCachedNormWeights(weights) {
+      const k = `${weights?.blue ?? ''}|${weights?.green ?? ''}|${weights?.yellow ?? ''}|${weights?.red ?? ''}`;
+      if (cachedNormWeightsFractions && cachedNormWeightsKey === k) {
+        return cachedNormWeightsFractions;
+      }
+      cachedNormWeightsKey = k;
+      cachedNormWeightsFractions = normalizeComposerGlowWeights(weights).fractions;
+      return cachedNormWeightsFractions;
+    }
+
+    function isActiveBurstOrTransition() {
+      if (instState.sendActive) return true;
+      if (instState.typingPulse > 0.02) return true;
+      const targetVis = computeTargetVisibility();
+      if (targetVis <= COMPOSER_GLOW_IDLE_EPSILON) {
+        return instState.visibility > COMPOSER_GLOW_IDLE_EPSILON;
+      }
+      return Math.abs(instState.visibility - targetVis) > 0.015;
+    }
+
     function stepAndRender(nowMs, dtSec) {
       if (disposed) return false;
       const cfg = getConfig();
@@ -114853,7 +114931,7 @@ function createHostSettingsController(deps = {}) {
       if (rootTransformChanged) {
         instState.geometryDirty = true;
       }
-      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 250) {
+      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 2500) {
         syncGeometry(true, nowMs, !rootTransformChanged);
       }
       const targetVis = computeTargetVisibility();
@@ -114932,7 +115010,7 @@ function createHostSettingsController(deps = {}) {
         const dpr = instState.dpr;
         const cssW = instState.rect.width + COMPOSER_GLOW_PAD_CSS * 2;
         const cssH = instState.rect.height + COMPOSER_GLOW_PAD_CSS * 2;
-        const normW = normalizeComposerGlowWeights(cfg.weights).fractions;
+        const normW = getCachedNormWeights(cfg.weights);
         const modeVal = cfg.style === 'comet' ? 0.0 : (cfg.style === 'ring' ? 1.0 : 2.0);
 
         gl.clearColor(0, 0, 0, 0);
@@ -115076,6 +115154,7 @@ function createHostSettingsController(deps = {}) {
       refreshDomInputState,
       rebindEditorObserver,
       needsTick,
+      isActiveBurstOrTransition,
       stepAndRender,
       forceStopAndHide,
       triggerSendBurst,
@@ -115128,10 +115207,16 @@ function createHostSettingsController(deps = {}) {
 
     const instances = new Map(); // shellEl -> ComposerGlowInstance
     let rafId = null;
+    let throttleTimerId = null;
     let lastFrameMs = 0;
+    let lastDrawMs = 0;
+    let lastRawRafMs = 0;
+    let highRefreshDetected = false;
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
+    const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
+    const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
 
     const metrics = {
       rafCallbackCount: 0,
@@ -115165,6 +115250,12 @@ function createHostSettingsController(deps = {}) {
     }
 
     function cancelLoop() {
+      if (throttleTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(throttleTimerId);
+        } catch { }
+        throttleTimerId = null;
+      }
       if (rafId !== null) {
         try {
           (win?.cancelAnimationFrame || cancelAnimationFrame)(rafId);
@@ -115172,6 +115263,7 @@ function createHostSettingsController(deps = {}) {
         rafId = null;
       }
       lastFrameMs = 0;
+      lastDrawMs = 0;
     }
 
     function anyInstanceNeedsTick() {
@@ -115184,6 +115276,13 @@ function createHostSettingsController(deps = {}) {
       return false;
     }
 
+    function anyInstanceActiveBurst() {
+      for (const inst of instances.values()) {
+        if (typeof inst.isActiveBurstOrTransition === 'function' && inst.isActiveBurstOrTransition()) return true;
+      }
+      return false;
+    }
+
     function onAnimationFrame(nowMs) {
       rafId = null;
       if (disposed) return;
@@ -115192,10 +115291,25 @@ function createHostSettingsController(deps = {}) {
       if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
         for (const inst of instances.values()) inst.forceStopAndHide();
         lastFrameMs = 0;
+        lastDrawMs = 0;
         return;
       }
 
       const ts = Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (lastRawRafMs > 0) {
+        const rawDelta = ts - lastRawRafMs;
+        if (rawDelta > 0 && rawDelta < 10) highRefreshDetected = true;
+      }
+      lastRawRafMs = ts;
+      const targetIntervalMs = anyInstanceActiveBurst() ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS;
+      if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
+        if (anyInstanceNeedsTick()) {
+          const remainMs = highRefreshDetected ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
+          scheduleNextFrame(remainMs);
+        }
+        return;
+      }
+
       let dtSec = 0.016;
       if (lastFrameMs > 0) {
         const deltaMs = ts - lastFrameMs;
@@ -115203,25 +115317,37 @@ function createHostSettingsController(deps = {}) {
           metrics.frameIntervalsMs.push(Math.round(deltaMs * 100) / 100);
           if (metrics.frameIntervalsMs.length > 180) metrics.frameIntervalsMs.shift();
         }
-        dtSec = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+        dtSec = Math.min(0.1, Math.max(0.001, deltaMs / 1000));
       }
       lastFrameMs = ts;
+      lastDrawMs = ts;
 
       for (const inst of instances.values()) {
         inst.stepAndRender(ts, dtSec);
       }
 
       if (anyInstanceNeedsTick()) {
-        scheduleNextFrame();
+        const nextDelay = (!highRefreshDetected || anyInstanceActiveBurst()) ? 0 : (COMPOSER_GLOW_STEADY_INTERVAL_MS - 8);
+        scheduleNextFrame(nextDelay);
       } else {
         lastFrameMs = 0;
+        lastDrawMs = 0;
       }
     }
 
-    function scheduleNextFrame() {
-      if (disposed || rafId !== null) return;
+    function scheduleNextFrame(delayMs = 0) {
+      if (disposed || rafId !== null || throttleTimerId !== null) return;
       const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
       if (!rafFn) return;
+      const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+      if (delayMs > 4 && typeof setTimeoutFn === 'function') {
+        throttleTimerId = setTimeoutFn(() => {
+          throttleTimerId = null;
+          if (disposed || rafId !== null || !anyInstanceNeedsTick()) return;
+          rafId = rafFn(onAnimationFrame);
+        }, delayMs);
+        return;
+      }
       rafId = rafFn(onAnimationFrame);
     }
 
@@ -115499,7 +115625,7 @@ function createHostSettingsController(deps = {}) {
       const p50Ms = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
       const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
       return {
-        rafRunning: rafId !== null,
+        rafRunning: rafId !== null || throttleTimerId !== null,
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
         wakeCount: metrics.wakeCount,
@@ -118842,6 +118968,9 @@ function createHostSettingsController(deps = {}) {
       });
     }
 
+    const TYPING_FX_MIN_FRAME_MS = 15;
+    let lastRenderedFrameMs = 0;
+
     function renderFrame(now) {
       rafId = null;
       if (disposed) {
@@ -118869,6 +118998,14 @@ function createHostSettingsController(deps = {}) {
         return;
       }
 
+      // 高刷新率屏幕（如 240Hz/500Hz）下将重绘频率封顶至 ~60fps，避免空烧主线程与 GPU
+      if (lastRenderedFrameMs > 0 && (now - lastRenderedFrameMs) >= 0 && (now - lastRenderedFrameMs) < TYPING_FX_MIN_FRAME_MS) {
+        metrics.rafRunning = true;
+        rafId = scheduleRaf(renderFrame);
+        return;
+      }
+      lastRenderedFrameMs = now;
+
       const hasWork = active || sweepAnim !== null;
       const targetAlpha = hasWork ? 1 : 0;
       const targetLineAlpha = (active && currentPrediction.hasPrediction) ? 1 : 0;
@@ -118882,6 +119019,9 @@ function createHostSettingsController(deps = {}) {
         lineAlpha += (targetLineAlpha - lineAlpha) * 0.24;
       } else {
         lineAlpha *= 0.76;
+      }
+      if (Math.abs(targetAlpha - beamAlpha) < TYPING_PREDICTION_FX_IDLE_EPSILON) {
+        beamAlpha = targetAlpha;
       }
       if (Math.abs(targetLineAlpha - lineAlpha) < TYPING_PREDICTION_FX_IDLE_EPSILON) {
         lineAlpha = targetLineAlpha;
@@ -118905,6 +119045,9 @@ function createHostSettingsController(deps = {}) {
       renderPos.x += (targetPos.x - renderPos.x) * 0.42;
       renderPos.y += (targetPos.y - renderPos.y) * 0.42;
       renderPos.h += (targetPos.h - renderPos.h) * 0.42;
+      if (Math.abs(targetPos.x - renderPos.x) < 0.25) renderPos.x = targetPos.x;
+      if (Math.abs(targetPos.y - renderPos.y) < 0.25) renderPos.y = targetPos.y;
+      if (Math.abs(targetPos.h - renderPos.h) < 0.25) renderPos.h = targetPos.h;
 
       if (currentPrediction.hasPrediction && revealProgress < 1) {
         const t = Math.min(1, Math.max(0, (now - revealStart) / TYPING_PREDICTION_FX_REVEAL_MS));
@@ -118943,6 +119086,24 @@ function createHostSettingsController(deps = {}) {
           reducedMotion: false,
           active
         });
+      }
+
+      // 聚焦静止稳态收敛：淡入、光标位置、按键能量、粒子与扫光全部静止时保留静态帧并停止 rAF
+      const isSteadyStatic = Boolean(
+        active
+        && !sweepAnim
+        && particles.length === 0
+        && keystrokeEnergy === 0
+        && beamAlpha === targetAlpha
+        && lineAlpha === targetLineAlpha
+        && renderPos.x === targetPos.x
+        && renderPos.y === targetPos.y
+        && renderPos.h === targetPos.h
+        && (!currentPrediction.hasPrediction || revealProgress >= 0.995)
+      );
+      if (isSteadyStatic) {
+        metrics.rafRunning = false;
+        return;
       }
 
       if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
@@ -126357,7 +126518,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
 
-      const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
+      const frameDeltaMs = nowMs - lastFrameMs;
+      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+        scheduleNextRaf();
+        return;
+      }
+
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
       // 平滑深浅主题权重插值，保持 WebGL 上下文不重建
@@ -127159,7 +127326,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         stopRaf(check.reason);
         return;
       }
-      const dt = Math.min(Math.max((nowMs - lastFrameMs) / 1000, 0), 0.05);
+      const frameDeltaMs = nowMs - lastFrameMs;
+      if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
+        scheduleNextRaf();
+        return;
+      }
+
+      const dt = Math.min(Math.max(frameDeltaMs / 1000, 0), 0.05);
       lastFrameMs = nowMs;
 
       const tgtLight = resolveEffectiveLight() ? 1.0 : 0.0;
@@ -211873,11 +212046,18 @@ if (typeof module !== 'undefined' && module.exports) {
         state.requestBusy = false;
         const latestRecNow = resolveLatestSessionCallRecord();
         const isStreamingNow = Boolean((latestRecNow && latestRecNow.status === 'streaming') || state.compacting);
-        const nextDelay = document.hidden ? 15000 : (isStreamingNow ? 1000 : 3000);
-        state.requestNext = Date.now() + nextDelay;
         const nextPollFingerprint = `${state.count || 0}|${state.sessionCalls?.length || 0}|${state.latest?.actual ?? ''}|${state.latest?.percent ?? ''}|${state.latest?.model ?? ''}|${state.latest?.error ?? ''}|${state.latest?.compacted ? 1 : 0}|${state.requestError || ''}|${state.compacting ? 1 : 0}|${state.callsHydrated ? 1 : 0}`;
+        const pollChanged = isStreamingNow || nextPollFingerprint !== prevPollFingerprint;
+        if (pollChanged) {
+          state.idlePollStableCount = 0;
+        } else {
+          state.idlePollStableCount = Math.min(20, (Number(state.idlePollStableCount) || 0) + 1);
+        }
+        const idleBackoffDelay = state.idlePollStableCount >= 6 ? 15000 : (state.idlePollStableCount >= 3 ? 8000 : 3000);
+        const nextDelay = isWindowMinimizedOrHidden() ? 30000 : (isStreamingNow ? 1000 : idleBackoffDelay);
+        state.requestNext = Date.now() + nextDelay;
         // 长会话静止轮询数据指纹完全未变且非流式生成时，跳过无意义的整页 render 同步重排
-        if (isStreamingNow || nextPollFingerprint !== prevPollFingerprint) {
+        if (pollChanged) {
           render();
         }
       }
@@ -218323,12 +218503,16 @@ if (typeof module !== 'undefined' && module.exports) {
   let startupQuotaRetryTimer = null;
   let autoSwitchWaitingIdle = false;
   let autoSwitchDebounceTimer = null;
+  let lastIdleDomSweepAtMs = 0;
   function tick() {
     if (state.disposed || (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host)) {
       earlyForceDispose();
       return;
     }
     if (state.pluginSuspended) {
+      return;
+    }
+    if (isWindowMinimizedOrHidden()) {
       return;
     }
     const lastTypingAt = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
@@ -218492,12 +218676,18 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { syncAuxQuickSwitchAndMorphToolbar(); } catch { }
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
-      if (id) checkHostDomCompactionSignals();
-      try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
-      try { reconcileAutoSessionStatuses(); } catch { }
-      try { turnBranchCtrl?.syncToolbars?.(); } catch { }
-      if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
-        syncBackgroundSplitPaneSessions(nextLayout);
+      const nowDomSweepMs = Date.now();
+      const isRouteOrLayoutActive = id !== prevRoute || layoutChanged || paneCountChanged || Boolean(state.compacting) || hasActiveCompactionOrGeneration();
+      const domSweepDue = isRouteOrLayoutActive || hostLayoutDomDirty || (nowDomSweepMs - lastIdleDomSweepAtMs >= 2500);
+      if (domSweepDue) {
+        lastIdleDomSweepAtMs = nowDomSweepMs;
+        if (id) checkHostDomCompactionSignals();
+        try { syncSessionStatusPill({ skipAutoStatus: id !== prevRoute }); } catch { }
+        try { reconcileAutoSessionStatuses(); } catch { }
+        try { turnBranchCtrl?.syncToolbars?.(); } catch { }
+        if (nextLayout && Array.isArray(nextLayout.panes) && nextLayout.panes.length > 1) {
+          syncBackgroundSplitPaneSessions(nextLayout);
+        }
       }
     }
     if (id && !state.requestBusy && Date.now() >= state.requestNext) void requestPoll(state.generation, id);
@@ -218540,6 +218730,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     const t = ev?.target;
     if (!t || t.nodeType !== 1) return;
     if (t.isContentEditable === true || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.getAttribute?.('contenteditable') === 'true') {
+      state.idlePollStableCount = 0;
       globalThis.__AG_METER_LAST_TYPING_AT__ = (typeof performance !== 'undefined' && typeof performance.now === 'function')
         ? performance.now()
         : Date.now();
@@ -219024,7 +219215,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'f750cd8aa7923084',
+    buildId: '7eff32995e3f8e39',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -220977,7 +221168,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     if (hasPluginStateBridge) {
       pluginToggleGate.startPolling({
         fetchState: fetchOfficialPluginStateBridge,
-        intervalMs: 2000,
+        intervalMs: 5000,
+        isPageHidden: () => isWindowMinimizedOrHidden(),
         immediate: true
       });
     }
