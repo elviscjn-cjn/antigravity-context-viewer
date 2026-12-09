@@ -1570,6 +1570,7 @@ test('Issue #161 (2B): persistent watch 切号受控重启唯一执行方、双�
     stateDir,
     customPath: fakeAsar,
     platform: 'darwin',
+    env: {},
     persistent: true,
     liveOnly: true,
     silent: true,
@@ -1754,6 +1755,7 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
     stateDir,
     customPath: fakeAsar,
     platform: 'darwin',
+    env: {},
     persistent: true,
     silent: true,
     env: {},
@@ -1806,7 +1808,9 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
 
   // 2. 验证 cli.js persistent watch 参数与渲染层 triggerSmoothAccountSwitch / hasLiveRouteCapability 接线
   const cliSrc = fs.readFileSync(path.join(__dirname, 'cli.js'), 'utf8');
-  assert.match(cliSrc, /relaunch:\s*isPersistent\s*\?\s*\(isRelaunch\s*&&\s*!isNoLaunch\)\s*:\s*isRelaunch/, 'persistent watch 仅在显式 --relaunch 且非 --no-launch 时开放启动期重开');
+  assert.match(cliSrc, /const watchLaunchFlags = resolveWatchLaunchFlags\(/, 'watch 命令须统一通过 resolveWatchLaunchFlags 解耦 --no-launch 与 --relaunch');
+  assert.equal(cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true }).relaunch, true);
+  assert.equal(cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true }).autoLaunch, false);
 
   const rendererSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
   assert.match(rendererSrc, /'\/restart-host':\s*'restartHost'/, 'hasLiveRouteCapability 必须显式映射 /restart-host -> restartHost');
@@ -1957,4 +1961,153 @@ test('Issue #161 (2C): 受控重启优雅退出超时不强杀不循环、普通
   assert.equal(normalLaunchCount, 1);
   assert.equal(normalRes.controlledRestartCount, 1);
   assert.equal(normalRes.exitReason, 'window_closed', '普通 watch 完成受控重启并恢复后，用户主动退出仍须遵守 window_closed 语义');
+});
+
+test('persistent watch with --no-launch --relaunch skips unopened host, safely relaunches once per version when idle, and defers while conversations run', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-watch-relaunch-230-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const stateDir = path.join(tmpDir, 'state');
+  fs.mkdirSync(stateDir, { recursive: true });
+  const fakeAsar = path.join(tmpDir, 'Antigravity.app', 'Contents', 'Resources', 'app.asar');
+  fs.mkdirSync(path.dirname(fakeAsar), { recursive: true });
+  fs.writeFileSync(fakeAsar, 'fake-asar-v239');
+
+  const targetObj = {
+    platform: 'darwin',
+    asarPath: fakeAsar,
+    appBundlePath: path.join(tmpDir, 'Antigravity.app'),
+    execPath: path.join(tmpDir, 'Antigravity.app', 'Contents', 'MacOS', 'Antigravity')
+  };
+
+  // 1. CLI 参数解析语义：--no-launch 与 --relaunch 互相独立
+  assert.equal(typeof cli.resolveWatchLaunchFlags, 'function', 'cli must export resolveWatchLaunchFlags');
+  const macFlags = cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: true });
+  assert.equal(macFlags.autoLaunch, false, '--no-launch must keep autoLaunch=false');
+  assert.equal(macFlags.relaunch, true, '--relaunch must stay true even when --no-launch is passed');
+  assert.equal(macFlags.autoBootstrapHost, true, 'autoBootstrapHost must allow checking already-running host for relaunch');
+
+  const winGuardFlags = cli.resolveWatchLaunchFlags({ persistent: true, noLaunch: true, relaunch: false });
+  assert.equal(winGuardFlags.autoLaunch, false);
+  assert.equal(winGuardFlags.relaunch, false);
+  assert.equal(winGuardFlags.autoBootstrapHost, false);
+
+  // 2. 常驻轮询：客户端未开时不启动 -> 客户端无 CDP 启动但有活跃对话时暂缓 -> 对话空闲后优雅重拉一次 -> 同版本不再重拉第二次
+  let phase = 'stopped';
+  let conversationRunning = true;
+  let hostVersion = '2.39.0';
+  let quitCount = 0;
+  let launchCount = 0;
+  let discoverCalls = 0;
+
+  const res = await cli.runWatchDaemon({
+    stateDir,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: macFlags.autoBootstrapHost,
+    autoLaunch: macFlags.autoLaunch,
+    relaunch: macFlags.relaunch,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 10,
+    startupPollMs: 10,
+    launchPollMs: 10,
+    launchTimeoutMs: 500,
+    quitPollMs: 10,
+    quitTimeoutMs: 500,
+    maxCycles: 9,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion, asarSha256: `sha-${hostVersion}` }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => phase === 'running_no_cdp' || phase === 'running_cdp',
+    _hasActiveConversation: async () => conversationRunning,
+    _quitHost: async () => {
+      quitCount += 1;
+      phase = 'quitting';
+    },
+    _launchHost: async (_target, port) => {
+      launchCount += 1;
+      phase = 'running_cdp';
+      return { launchMethod: 'open_app', pid: 88000 + launchCount, port };
+    },
+    _stopLiveBridge: async () => ({ stopped: true }),
+    _ensureBridge: async () => ({ ready: true, backendSource: 'live-host', liveInfo: { port: 61001, token: 'tok' } }),
+    _hotInject: async () => ({ ok: true, injectedCount: 1, windowCount: 1 }),
+    _injectRuntimeI18n: async () => ({ ok: true, injectedCount: 0, skippedCount: 0, targetCount: 0 }),
+    _discoverWindow: async () => {
+      discoverCalls += 1;
+      // 1-2: host 未开 -> 不应主动拉起
+      if (discoverCalls <= 2) {
+        phase = 'stopped';
+        return { running: false, cdpEnabled: false, pageFound: false };
+      }
+      // 3-4: 用户自己打开了无 CDP 客户端，但当前有对话正在运行 -> 不得重拉
+      if (discoverCalls <= 4) {
+        phase = 'running_no_cdp';
+        conversationRunning = true;
+        return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51001'] };
+      }
+      // 5: 对话空闲 -> 允许优雅退出并重拉一次
+      if (discoverCalls === 5) {
+        phase = 'running_no_cdp';
+        conversationRunning = false;
+        return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51001'] };
+      }
+      // 6: 重拉后带 CDP 就绪
+      if (phase === 'running_cdp' && discoverCalls <= 7) {
+        return { running: true, cdpEnabled: true, cdpPort: 9222, pageFound: true, active: true, origin: 'https://127.0.0.1:51002', origins: ['https://127.0.0.1:51002'] };
+      }
+      // 8+: 同一版本再次无 CDP 打开 -> 因同版本仅重拉一次，不得再重拉
+      phase = 'running_no_cdp';
+      conversationRunning = false;
+      return { running: true, cdpEnabled: false, pageFound: false, origins: ['https://127.0.0.1:51003'] };
+    }
+  });
+
+  assert.equal(quitCount, 1, 'must gracefully quit exactly once for the same host version');
+  assert.equal(launchCount, 1, 'must relaunch exactly once and never launch while host was closed');
+  assert.equal(res.exitReason, 'max_cycles');
+
+  // 3. 优雅退出超时时不强杀、不启动第二个客户端，也不再重复强拉
+  const stateDir2 = path.join(tmpDir, 'state-timeout');
+  fs.mkdirSync(stateDir2, { recursive: true });
+  let timeoutQuits = 0;
+  let timeoutLaunches = 0;
+  await cli.runWatchDaemon({
+    stateDir: stateDir2,
+    customPath: fakeAsar,
+    platform: 'darwin',
+    env: {},
+    persistent: true,
+    liveOnly: true,
+    silent: true,
+    autoBootstrapHost: false,
+    autoLaunch: false,
+    relaunch: true,
+    allowControlledRestart: false,
+    selfReloadOnHostChange: false,
+    disableFsWatch: true,
+    pollIntervalMs: 10,
+    quitPollMs: 10,
+    quitTimeoutMs: 40,
+    maxCycles: 3,
+    handleSignals: false,
+    _hostTarget: targetObj,
+    _resolveTarget: () => fakeAsar,
+    _inspectRecovery: () => ({ state: 'unpatched', hostVersion: '2.39.0', asarSha256: 'sha-2.39.0-timeout' }),
+    _isPortFree: async () => true,
+    _isHostRunning: async () => true,
+    _hasActiveConversation: async () => false,
+    _quitHost: async () => { timeoutQuits += 1; },
+    _launchHost: async () => { timeoutLaunches += 1; return { pid: 99999 }; },
+    _discoverWindow: async () => ({ running: true, cdpEnabled: false, pageFound: false })
+  });
+  assert.equal(timeoutQuits, 1, 'must only attempt graceful quit once for the version');
+  assert.equal(timeoutLaunches, 0, 'must never spawn a second host when graceful quit times out');
 });

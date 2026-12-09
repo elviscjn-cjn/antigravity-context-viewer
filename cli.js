@@ -1885,6 +1885,119 @@ async function rollbackPreparedLiveBridge(bridgePrep) {
   return { rolledBack: true };
 }
 
+function resolveWatchLaunchFlags({ persistent = false, noLaunch = false, relaunch = false } = {}) {
+  const isPersistent = Boolean(persistent);
+  const isNoLaunch = Boolean(noLaunch);
+  const isRelaunch = Boolean(relaunch);
+  return {
+    autoLaunch: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
+    relaunch: isRelaunch,
+    autoBootstrapHost: isPersistent ? isRelaunch : (!isNoLaunch || isRelaunch)
+  };
+}
+
+function requestCascadeSummariesDirect(origin, csrfToken, timeoutMs = 1500) {
+  return new Promise((resolve, reject) => {
+    try {
+      const targetUrl = new URL('/exa.language_server_pb.LanguageServerService/GetAllCascadeTrajectories', origin);
+      const client = targetUrl.protocol === 'https:' ? https : http;
+      const bodyStr = '{}';
+      const req = client.request(
+        targetUrl,
+        {
+          agent: false,
+          rejectUnauthorized: false,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(Buffer.byteLength(bodyStr)),
+            'Connect-Protocol-Version': '1',
+            ...(csrfToken ? { 'x-codeium-csrf-token': csrfToken } : {})
+          }
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            if ((res.statusCode || 0) >= 400) return reject(new Error(`HTTP ${res.statusCode}`));
+            try {
+              resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+            } catch (e) {
+              reject(e);
+            }
+          });
+        }
+      );
+      req.setTimeout(timeoutMs, () => req.destroy(new Error('timeout')));
+      req.on('error', reject);
+      req.end(bodyStr);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+async function detectRunningConversationsWithoutCdp(options = {}) {
+  if (typeof options._hasActiveConversation === 'function') {
+    return Boolean(await options._hasActiveConversation(options));
+  }
+  const isTestEnv = process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test';
+  const hasExplicitScope = Boolean(
+    options.daemonDir ||
+    options.homeDir ||
+    options._discoverDaemonHubOrigins ||
+    isIsolatedTestPath(options.appDataDir)
+  );
+  if (isTestEnv && !hasExplicitScope) return false;
+
+  let hubs = [];
+  if (typeof options._discoverDaemonHubOrigins === 'function') {
+    hubs = options._discoverDaemonHubOrigins(options) || [];
+  } else {
+    try {
+      const { discoverDaemonHubOrigins } = require('./meter-accounts');
+      hubs = discoverDaemonHubOrigins({
+        ...(options.daemonDir ? { daemonDir: options.daemonDir } : {}),
+        ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+        ...(typeof options.isPidAlive === 'function' ? { isPidAlive: options.isPidAlive } : {})
+      });
+    } catch { }
+  }
+  for (const hub of hubs) {
+    if (!hub || !hub.origin) continue;
+    try {
+      const data = await requestCascadeSummariesDirect(hub.origin, hub.csrfToken || '', 1500);
+      const summaries = data?.trajectorySummaries || {};
+      for (const summary of Object.values(summaries)) {
+        if (summary && summary.status === 'CASCADE_RUN_STATUS_RUNNING') {
+          return true;
+        }
+      }
+    } catch { }
+  }
+  return false;
+}
+
+async function checkSafeHostAutoRestartGate({ stateDir, targetKey, hostVer, shaKey, autoCycledShas, hostGuard, options, checkInsideHostSession = true }) {
+  if (checkInsideHostSession) {
+    const activeEnv = (options && options.env) || process.env;
+    if (isRunningInsideAntigravitySession(activeEnv)) {
+      return { eligible: false, reason: 'inside_host_session' };
+    }
+  }
+  if (
+    (autoCycledShas && shaKey && autoCycledShas.has(shaKey))
+    || (hostGuard && hostGuard.hasAutoRestartedForVersion(stateDir, targetKey, hostVer, shaKey))
+  ) {
+    return { eligible: false, reason: 'already_auto_restarted' };
+  }
+  const hasRunningConversation = await detectRunningConversationsWithoutCdp(options);
+  if (hasRunningConversation) {
+    return { eligible: false, reason: 'active_conversation_running' };
+  }
+  return { eligible: true, reason: 'ok' };
+}
+
 /**
  * 免改盘后台守护模式 (node cli.js watch)
  * 复用现有 live-host 与 tryHotInjectDetailed 架构：等待宿主启动、页面刷新后自动恢复挂载、支持多窗口、关闭后自动清理退出。
@@ -2294,7 +2407,108 @@ async function runWatchDaemon(options = {}) {
     }
   };
 
-  if (options.autoBootstrapHost) {
+  const resolveSafeRelaunchVersionInfo = () => {
+    if (lastGuardTick?.inspected && (lastGuardTick.inspected.hostVersion || lastGuardTick.inspected.asarSha256)) {
+      const ver = lastGuardTick.inspected.hostVersion || '';
+      const sha = lastGuardTick.inspected.asarSha256 || `${ver}:${lastGuardTick.targetPath || targetKey}`;
+      return { hostVer: ver, shaKey: sha };
+    }
+    if (typeof options._inspectRecovery === 'function') {
+      try {
+        const inspected = options._inspectRecovery(options.customPath || null, { stateDir });
+        if (inspected && (inspected.hostVersion || inspected.asarSha256)) {
+          const ver = inspected.hostVersion || '';
+          const sha = inspected.asarSha256 || `${ver}:${options.customPath || targetKey}`;
+          return { hostVer: ver, shaKey: sha };
+        }
+      } catch {}
+    }
+    let target = null;
+    try { target = resolveAntigravityHostTarget(options.customPath || null, options); } catch {}
+    const asarPath = target?.asarPath || options.customPath || null;
+    if (hostGuard && asarPath) {
+      try {
+        const inspected = hostGuard.inspectTargetAsarState(asarPath, { stateDir });
+        if (inspected && (inspected.hostVersion || inspected.asarSha256)) {
+          const ver = inspected.hostVersion || '';
+          const sha = inspected.asarSha256 || `${ver}:${asarPath}`;
+          return { hostVer: ver, shaKey: sha };
+        }
+      } catch {}
+    }
+    return { hostVer: 'unknown', shaKey: `unknown:${asarPath || targetKey}` };
+  };
+
+  const trySafePersistentCdpRelaunch = async () => {
+    if (!isPersistent || options.relaunch !== true) return { attempted: false, ok: false, reason: 'disabled' };
+    const { hostVer, shaKey } = resolveSafeRelaunchVersionInfo();
+    const gate = await checkSafeHostAutoRestartGate({
+      stateDir,
+      targetKey,
+      hostVer,
+      shaKey,
+      autoCycledShas: autoCycledUpdatedShas,
+      hostGuard,
+      options
+    });
+    if (!gate.eligible) {
+      return { attempted: false, ok: false, reason: gate.reason };
+    }
+    let target = null;
+    try { target = resolveAntigravityHostTarget(options.customPath || null, options); } catch {}
+    if (!target) {
+      return { attempted: false, ok: false, reason: 'host_not_found' };
+    }
+    autoCycledUpdatedShas.add(shaKey);
+    if (hostGuard) {
+      hostGuard.markAutoRestartedForVersion(stateDir, targetKey, hostVer, shaKey);
+    }
+    let launchPort = null;
+    try {
+      launchPort = await pickAvailableCdpPort(options.port, {
+        ...options,
+        checkPortOccupied: false
+      });
+    } catch (portErr) {
+      return { attempted: true, ok: false, reason: 'port_occupied', error: portErr?.message || 'CDP 端口不可用' };
+    }
+    if (!options.silent) {
+      console.log(`检测到 Antigravity 已在运行但未开启 CDP，正在正常关闭并带调试端口 (${launchPort}) 重开一次...`);
+    }
+    let quitOk = false;
+    try {
+      quitOk = await quitAntigravityHostGracefully(target, options.customPath || null, {
+        ...options,
+        _hostTarget: target
+      });
+    } catch {
+      quitOk = false;
+    }
+    if (!quitOk) {
+      return { attempted: true, ok: false, reason: 'relaunch_quit_timeout' };
+    }
+    await stopBridgeFn({ stateDir });
+    try {
+      await launchAntigravityHostWithCdp(target, launchPort, options);
+    } catch (launchErr) {
+      return { attempted: true, ok: false, reason: 'launch_failed', error: launchErr?.message || String(launchErr) };
+    }
+    const probeOpts = {
+      ...options,
+      port: options.port || launchPort,
+      strictPort: Boolean(options.strictPort)
+    };
+    const readyLive = await waitForLiveWindowReady(probeOpts, {
+      ...options,
+      _queryLiveWindow: () => discoverFn()
+    });
+    if (readyLive) {
+      return { attempted: true, ok: true, live: readyLive, port: readyLive.cdpPort || launchPort };
+    }
+    return { attempted: true, ok: false, reason: 'launch_timeout', port: launchPort };
+  };
+
+  if (options.autoBootstrapHost && !(isPersistent && options.relaunch === true && options.autoLaunch === false)) {
     const bootstrapped = await ensureLiveWindowAvailable(options.customPath || null, options, {
       ...options,
       _queryLiveWindow: () => discoverFn()
@@ -2597,6 +2811,7 @@ async function runWatchDaemon(options = {}) {
             const reloadArgs = [stagedScript || expectedScript, 'watch', '--no-launch'];
             if (isPersistent) reloadArgs.push('--persistent', '--silent');
             if (options.liveOnly) reloadArgs.push('--live-only');
+            if (options.relaunch === true) reloadArgs.push('--relaunch');
             if (options.port) reloadArgs.push('--port', String(options.port));
             if (options.customPath) reloadArgs.push('--path', options.customPath);
             if (options.stateDir) reloadArgs.push('--state-dir', stateDir);
@@ -2693,8 +2908,18 @@ async function runWatchDaemon(options = {}) {
             && procSnap.newestMainAgeMs >= 0;
           if (!hasValidAge) return { eligible: false, reason: 'unknown_start_time' };
           if (procSnap.newestMainAgeMs > maxFreshAgeMs) return { eligible: false, reason: 'window_too_old' };
-          if (autoCycledUpdatedShas.has(shaKey) || hostGuard.hasAutoRestartedForVersion(stateDir, targetKey, hostVer, shaKey)) {
-            return { eligible: false, reason: 'already_auto_restarted' };
+          const commonGate = await checkSafeHostAutoRestartGate({
+            stateDir,
+            targetKey,
+            hostVer,
+            shaKey,
+            autoCycledShas: autoCycledUpdatedShas,
+            hostGuard,
+            options,
+            checkInsideHostSession: false
+          });
+          if (!commonGate.eligible) {
+            return commonGate;
           }
           const instCheck = await hostGuard.checkHostInstallerRunning(lastGuardTick.targetPath, {
             platform: effectivePlatform,
@@ -2902,6 +3127,25 @@ async function runWatchDaemon(options = {}) {
         if (isPersistent) {
           // 常驻模式：窗口关闭后释放本地桥接但不退出，持续静默等待下一次宿主启动或官方更新
           if (live && live.running && live.cdpEnabled === false) {
+            if (options.relaunch === true) {
+              const relaunched = await trySafePersistentCdpRelaunch();
+              if (relaunched.ok && relaunched.live) {
+                prefetchedLive = relaunched.live;
+                lastKnownCdpPort = relaunched.port || lastKnownCdpPort;
+                cdpRestartPrompted = false;
+                warnedMissingCdp = false;
+                consecutiveMisses = 0;
+                continue;
+              }
+              if (relaunched.reason === 'active_conversation_running') {
+                if (cycles >= maxCycles) {
+                  exitReason = 'max_cycles';
+                  break;
+                }
+                await sleep(pollIntervalMs);
+                continue;
+              }
+            }
             if (!cdpRestartPrompted && !warnedMissingCdp) {
               cdpRestartPrompted = true;
               cdpPromptCount++;
@@ -4582,6 +4826,11 @@ async function main() {
           : 'Antigravity 对话上下文查看器: 免改盘守护模式启动中（不修改 app.asar，保留官方原始签名）...'
       );
     }
+    const watchLaunchFlags = resolveWatchLaunchFlags({
+      persistent: isPersistent,
+      noLaunch: isNoLaunch,
+      relaunch: isRelaunch
+    });
     const res = await runWatchDaemon({
       ...cdpOptions,
       customPath,
@@ -4590,9 +4839,9 @@ async function main() {
       liveOnly: isLiveOnly,
       silent: isSilent,
       autoRecover: false,
-      autoBootstrapHost: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
-      autoLaunch: isPersistent ? (isRelaunch && !isNoLaunch) : !isNoLaunch,
-      relaunch: isPersistent ? (isRelaunch && !isNoLaunch) : isRelaunch,
+      autoBootstrapHost: watchLaunchFlags.autoBootstrapHost,
+      autoLaunch: watchLaunchFlags.autoLaunch,
+      relaunch: watchLaunchFlags.relaunch,
       ...(typeof chineseOpt === 'boolean' ? { chinese: chineseOpt } : {})
     });
     if (!isSilent && !res.alreadyRunning && !res.selfReloaded) {
@@ -5793,6 +6042,9 @@ module.exports = {
   formatCliInstallTerminalHint,
   launchBridgeViaWin32Wmi,
   runWatchDaemon,
+  resolveWatchLaunchFlags,
+  detectRunningConversationsWithoutCdp,
+  checkSafeHostAutoRestartGate,
   runMacDockLauncher,
   resolveSavedProxyLaunchSpec,
   isHostRunningWithProxyArg,
