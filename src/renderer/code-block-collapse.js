@@ -244,14 +244,16 @@
       for (let i = 0; i < children.length; i += 1) {
         const ch = children[i];
         if (!isElementLike(ch) || isExcludedNode(ch)) continue;
+        const cls = String(ch.className || '');
+        if (/\bpointer-events-none\b/.test(cls)) continue;
         const hasComposer = typeof ch.contains === 'function' ? ch.contains(composer) : Boolean(ch.querySelector?.('[contenteditable="true"], textarea'));
         if (hasComposer) {
           nextWrapper = ch;
           continue;
         }
         const looksLikeMessages = Boolean(
-          ch.querySelector?.('[data-turn-index], [data-bubble-side], pre, .md-code-surface')
-          || /\boverflow-y-(?:auto|scroll)\b/.test(String(ch.className || ''))
+          ch.querySelector?.('[data-testid="agent-response"], [data-turn-index], [data-bubble-side], pre, .md-code-surface')
+          || /\b(?:overflow-y-(?:auto|scroll)|flex-grow)\b/.test(cls)
         );
         if (looksLikeMessages) {
           msgCandidate = ch;
@@ -266,6 +268,19 @@
       break;
     }
     return container;
+  }
+
+  function isNodeInDocument(node, doc) {
+    if (!node || !doc) return false;
+    if (typeof node.isConnected === 'boolean') return node.isConnected;
+    let cur = node;
+    let guard = 0;
+    while (cur && guard < 64) {
+      if (cur === doc.body || cur === doc.documentElement) return true;
+      cur = cur.parentNode;
+      guard += 1;
+    }
+    return false;
   }
 
   function resolveChatObserveRoot(doc) {
@@ -403,6 +418,7 @@
     let observedTarget = null;
     let observingChatRoot = false;
     let scanTimer = null;
+    let routeRecheckTimers = [];
     let started = false;
     let pendingWhileHidden = false;
     let lastScanFinishedAt = 0;
@@ -717,7 +733,12 @@
       const chatRoot = resolveChatObserveRoot(doc);
       const nextTarget = chatRoot || doc.body;
       if (!nextTarget) return;
-      if (observer && observedTarget === nextTarget && observingChatRoot === Boolean(chatRoot)) return;
+      if (
+        observer
+        && observedTarget === nextTarget
+        && observingChatRoot === Boolean(chatRoot)
+        && isNodeInDocument(observedTarget, doc)
+      ) return;
 
       if (observer) {
         try { observer.disconnect(); } catch { }
@@ -814,12 +835,40 @@
       }
     }
 
+    function clearRouteRecheckTimers() {
+      for (let i = 0; i < routeRecheckTimers.length; i += 1) {
+        clearTimeout(routeRecheckTimers[i]);
+      }
+      routeRecheckTimers = [];
+    }
+
     function notifyRouteChange() {
       if (!started) return;
+      clearRouteRecheckTimers();
       bindObserverToBestRoot();
       if (!prefs.enabled) return;
       needsFullScan = true;
       scheduleScan(false);
+      // React SPA 切换会话后新消息容器可能异步挂载，做两次一次性轻量重绑确认（非轮询）
+      for (const delayMs of [250, 900]) {
+        const timerId = setTimeout(() => {
+          routeRecheckTimers = routeRecheckTimers.filter((id) => id !== timerId);
+          if (!started || !prefs.enabled) return;
+          if (isPageHidden()) {
+            pendingWhileHidden = true;
+            return;
+          }
+          const prevTarget = observedTarget;
+          bindObserverToBestRoot();
+          if (observedTarget !== prevTarget || !isNodeInDocument(prevTarget, doc)) {
+            needsFullScan = true;
+            scheduleScan(false);
+          } else {
+            scanOnce({});
+          }
+        }, delayMs);
+        routeRecheckTimers.push(timerId);
+      }
     }
 
     function setLang(nextLang) {
@@ -861,6 +910,7 @@
         clearTimeout(scanTimer);
         scanTimer = null;
       }
+      clearRouteRecheckTimers();
       if (observer) {
         try { observer.disconnect(); } catch { }
         observer = null;

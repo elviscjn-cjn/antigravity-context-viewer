@@ -403,3 +403,54 @@ test('打字隔离: 当 conversation-view 同时包含消息滚动区与输入�
   assert.equal(observed[0].target.contains(composer), false, '观察目标绝不能包含输入框');
   ctrl.dispose();
 });
+
+test('SPA 切会话重绑: 切换会话后旧消息区被替换且新消息异步挂载时，必须自动重绑观察器并折叠新代码块', async () => {
+  const doc = createMockDocument();
+  const convA = doc.createElement('div');
+  convA.setAttribute('data-testid', 'conversation-view');
+  const decorA = doc.createElement('div');
+  decorA.className = 'pointer-events-none absolute inset-y-0 left-0 z-10 w-7';
+  const msgA = doc.createElement('div');
+  msgA.className = 'relative self-stretch flex-grow basis-0 min-h-0';
+  const compWrapA = doc.createElement('div');
+  const compA = doc.createElement('div');
+  compA.setAttribute('contenteditable', 'true');
+  compWrapA.appendChild(compA);
+  convA.appendChild(decorA);
+  convA.appendChild(msgA);
+  convA.appendChild(compWrapA);
+  doc.body.appendChild(convA);
+
+  const observed = [];
+  class FakeMO {
+    observe(target, opts) { observed.push({ target, opts }); }
+    disconnect() {}
+  }
+
+  const ctrl = createCodeBlockCollapseController({
+    document: doc,
+    window: { MutationObserver: FakeMO },
+    lang: 'zh-CN'
+  });
+  ctrl.start();
+  assert.equal(observed[observed.length - 1].target, msgA, '对话 A 应锁定到不含输入框的 flex-grow 消息区，而非 pointer-events-none 装饰层或整颗 conversation-view');
+
+  // 模拟 SPA 路由先触发，随后异步卸载对话 A 并挂载对话 B 与 15 行长代码块
+  ctrl.notifyRouteChange();
+  await new Promise((r) => setTimeout(r, 180));
+  doc.body.removeChild(convA);
+
+  const convB = doc.createElement('div');
+  convB.setAttribute('data-testid', 'conversation-view');
+  const msgB = doc.createElement('div');
+  msgB.className = 'relative self-stretch flex-grow basis-0 min-h-0';
+  const preB = makeNativeCodeBlock(doc, msgB, Array.from({ length: 15 }, (_, i) => `const b${i} = ${i};`));
+  convB.appendChild(msgB);
+  doc.body.appendChild(convB);
+
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(preB.getAttribute('data-ag-code-collapsed'), 'true', '切到新对话异步渲染出的长代码块必须自动折叠');
+  assert.ok(preB.nextElementSibling && preB.nextElementSibling.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true', '新对话长代码块必须挂出底部操作栏');
+  assert.ok(observed.some((entry) => entry.target === convB || entry.target === msgB), '观察器必须重新绑定到新对话容器');
+  ctrl.dispose();
+});
