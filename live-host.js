@@ -2719,10 +2719,21 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/cloudcode-context-save') {
-          const { getSharedCloudCodeProxy, normalizeContextOverrides } = require('./cloudcode-proxy');
+          const {
+            DEFAULT_CONTEXT_OVERRIDE_SPEC,
+            getSharedCloudCodeProxy,
+            normalizeContextOverrides
+          } = require('./cloudcode-proxy');
           const proxyObj = cloudCodeProxy || getSharedCloudCodeProxy();
           const nextEnabled = request?.enabled === true;
-          const nextOverrides = normalizeContextOverrides(request?.overrides || {});
+          const hasExplicitOverrides = request && Object.prototype.hasOwnProperty.call(request, 'overrides');
+          const rawOverrides = hasExplicitOverrides
+            ? request.overrides
+            : (getPluginSettings()?.cloudCodeContextOverrides || {});
+          let nextOverrides = normalizeContextOverrides(rawOverrides);
+          if (nextEnabled && !hasExplicitOverrides && Object.keys(nextOverrides).length === 0) {
+            nextOverrides = { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC };
+          }
           const out = await proxyObj.applyConfig({
             enabled: nextEnabled,
             overrides: nextOverrides,

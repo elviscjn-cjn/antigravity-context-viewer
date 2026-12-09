@@ -7356,19 +7356,8 @@ function savePluginSettings(payload = {}, options = {}) {
       incomingUiPrefs.cloudCodeContextProxyEnabled = Boolean(incomingUiPrefs.cloudCodeContextProxyEnabled);
     }
     if (incomingUiPrefs.cloudCodeContextOverrides !== undefined) {
-      if (incomingUiPrefs.cloudCodeContextOverrides && typeof incomingUiPrefs.cloudCodeContextOverrides === 'object' && !Array.isArray(incomingUiPrefs.cloudCodeContextOverrides)) {
-        const cleanOverrides = {};
-        for (const [okKey, okVal] of Object.entries(incomingUiPrefs.cloudCodeContextOverrides)) {
-          const cleanK = String(okKey || '').trim();
-          const numV = Math.round(Number(okVal));
-          if (cleanK && Number.isFinite(numV) && numV >= 32000 && numV <= 2000000) {
-            cleanOverrides[cleanK] = numV;
-          }
-        }
-        incomingUiPrefs.cloudCodeContextOverrides = cleanOverrides;
-      } else {
-        incomingUiPrefs.cloudCodeContextOverrides = {};
-      }
+      const { normalizeContextOverrides } = require('./cloudcode-proxy');
+      incomingUiPrefs.cloudCodeContextOverrides = normalizeContextOverrides(incomingUiPrefs.cloudCodeContextOverrides);
     }
     if (incomingUiPrefs.autoQuotaRefreshIntervalMin !== undefined) {
       const parsedMin = Number(incomingUiPrefs.autoQuotaRefreshIntervalMin);

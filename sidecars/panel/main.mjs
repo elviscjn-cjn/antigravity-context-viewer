@@ -37,7 +37,7 @@ const {
   resolveEffectiveProxyLaunchSpec,
   inspectLauncherStatus
 } = require(join(PLUGIN_ROOT, 'launcher-config.js'));
-const { getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.js'));
+const { DEFAULT_CONTEXT_OVERRIDE_SPEC, getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.js'));
 const { cleanupStaleAccountTempFiles } = require(join(PLUGIN_ROOT, 'meter-accounts.js'));
 
 const LEASE_FILENAME = '.sidecar-lease.json';
@@ -495,8 +495,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
   // 后台异步恢复已保存的 CloudCode 上下文上限代理：检测失败不修改持久化开关，不拖慢侧栏启动；连接失败/超时有限次重试
   if ((!isTestMode || options.enableBootRestoreForTest === true) && savedSettings?.cloudCodeContextProxyEnabled === true) {
     if (typeof cloudCodeProxy.startBootRestore === 'function') {
+      const savedOverrides = savedSettings.cloudCodeContextOverrides;
+      const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
       bootRestoreTask = cloudCodeProxy.startBootRestore({
-        overrides: savedSettings.cloudCodeContextOverrides || {},
+        overrides: hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
         syncLs: true,
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
         isCancelled: () => {

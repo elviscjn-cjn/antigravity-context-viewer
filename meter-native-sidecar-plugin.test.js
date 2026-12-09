@@ -25,7 +25,10 @@ const {
   relaunchDesktopHost
 } = require('./launcher-config');
 const {
+  DEFAULT_CONTEXT_OVERRIDE_SPEC,
   isValidUpstreamCloudCodeUrl,
+  parseContextOverrideSpec,
+  resolveModelContextLimit,
   normalizeContextOverrides,
   rewriteFetchAvailableModelsPayload,
   createCloudCodeContextProxy
@@ -226,33 +229,84 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   const norm = normalizeContextOverrides({ '*': 512000, 'model:claude': 400000, badLow: 100, badHigh: 99999999 });
   assert.deepEqual(norm, { '*': 512000, 'model:claude': 400000 });
 
-  // 仅设置通配符 * 且上游 experimentFlags 为空对象时，也会写入 CASCADE_USE_EXPERIMENT_CHECKPOINTER 并同步 maxTokens
+  // 通配符 * 按真实 FetchAvailableModelsResponse 契约改写 models[*].modelExperiments.experiments，并受模型物理可用输入上界保护
   const starOnlyBody = JSON.stringify({
     models: {
-      'claude-sonnet-4-6': { model: 'MODEL_CLAUDE_SONNET_4_6', experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 200000 } }
-    },
-    experimentFlags: {}
+      'gemini-4-carbon': {
+        model: 'MODEL_PLACEHOLDER_M420',
+        displayName: 'Gemini 4 Carbon (High)',
+        maxTokens: 1048576,
+        maxOutputTokens: 65536
+      },
+      'claude-sonnet-4-6': {
+        model: 'MODEL_CLAUDE_SONNET_4_6',
+        maxTokens: 200000,
+        maxOutputTokens: 64000,
+        ignoreExperimentNames: ['CASCADE_USE_EXPERIMENT_CHECKPOINTER', 'OTHER_EXP']
+      }
+    }
   });
   const starRewritten = rewriteFetchAvailableModelsPayload(starOnlyBody, { '*': 512000 });
   assert.equal(starRewritten.modified, true);
   const starObj = JSON.parse(starRewritten.text);
-  assert.equal(starObj.models['claude-sonnet-4-6'].experimentConfig.maxTokens, 512000);
-  assert.equal(starObj.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 512000);
-  assert.equal(JSON.parse(starObj.experimentFlags.CASCADE_USE_EXPERIMENT_CHECKPOINTER).maxTokens, 512000);
+  assert.deepEqual(
+    JSON.parse(starObj.models['gemini-4-carbon'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
+    { max_token_limit: '512000' }
+  );
+  // 200K 窗口模型 (maxOutputTokens=64000) 可用输入上界为 136000，通配符 512000 自动收敛至 136000 并移除屏蔽列表中的 checkpointer 项
+  assert.deepEqual(
+    JSON.parse(starObj.models['claude-sonnet-4-6'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
+    { max_token_limit: '136000' }
+  );
+  assert.deepEqual(starObj.models['claude-sonnet-4-6'].ignoreExperimentNames, ['OTHER_EXP']);
 
   const sampleBody = JSON.stringify({
     models: {
-      'claude-sonnet-4-6': { model: 'MODEL_CLAUDE_SONNET_4_6', experimentConfig: { checkpointThresholdTokens: 200000 } }
+      'claude-sonnet-4-6-1m': {
+        model: 'MODEL_PLACEHOLDER_M400',
+        beyondModelInfo: { modelId: 'claude-sonnet-4-6' },
+        maxTokens: 1000000,
+        maxOutputTokens: 64000,
+        modelExperimentIds: ['exp-claude-1m'],
+        modelExperiments: {
+          experiments: {
+            'CASCADE_USE_EXPERIMENT_CHECKPOINTER': {
+              stringValue: JSON.stringify({
+                strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+                max_token_limit: '256000',
+                token_threshold: '50000'
+              })
+            }
+          }
+        }
+      }
     },
-    experimentFlags: {
-      'CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-sonnet-4-6': JSON.stringify({ maxTokens: 200000, checkpointThreshold: 200000 })
+    sharedModelExperiments: {
+      'exp-claude-1m': {
+        experiments: {
+          'checkpoint-variant': { stringValue: 'claude-1m_840k' },
+          'CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k': {
+            stringValue: JSON.stringify({
+              strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+              max_token_limit: '840000',
+              token_threshold: '50000'
+            })
+          }
+        }
+      }
     }
   });
   const rewritten = rewriteFetchAvailableModelsPayload(sampleBody, { 'model:claude': 420000 });
   assert.equal(rewritten.modified, true);
   const rewrittenObj = JSON.parse(rewritten.text);
-  assert.equal(rewrittenObj.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 420000);
-  assert.equal(JSON.parse(rewrittenObj.experimentFlags['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-sonnet-4-6']).maxTokens, 420000);
+  const claudeExps = rewrittenObj.models['claude-sonnet-4-6-1m'].modelExperiments.experiments;
+  const baseCkpt = JSON.parse(claudeExps.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue);
+  assert.equal(baseCkpt.max_token_limit, '420000');
+  assert.equal(baseCkpt.token_threshold, '50000');
+  assert.equal(baseCkpt.strategy, 'CHECKPOINT_STRATEGY_SAME_MODEL');
+  const variantCkpt = JSON.parse(claudeExps['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k'].stringValue);
+  assert.equal(variantCkpt.max_token_limit, '420000');
+  assert.equal(variantCkpt.token_threshold, '50000');
 
   let lastUpstreamPostBody = '';
   const mockUpstream = http.createServer((req, res) => {
@@ -326,8 +380,45 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     assert.equal(intercepted.headers['transfer-encoding'], undefined);
     assert.ok(Number(intercepted.headers['content-length']) > 0);
     const unzipped = JSON.parse(zlib.gunzipSync(intercepted.body).toString('utf8'));
-    assert.equal(unzipped.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 512000);
+    const interceptedExps = unzipped.models['claude-sonnet-4-6-1m'].modelExperiments.experiments;
+    assert.equal(JSON.parse(interceptedExps.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit, '512000');
+    assert.equal(JSON.parse(interceptedExps['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k'].stringValue).max_token_limit, '512000');
     assert.equal(proxy.getStatus().rewriteCount, 1);
+
+    // 1b. 真实 Language Server RPC 契约断言：SetCloudCodeURL 请求体字段名必须为 url，且随后调用 GetMendelFlags 刷新实验缓存
+    const rpcLog = [];
+    const rpcProxy = createCloudCodeContextProxy({
+      upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+      allowLoopbackUpstreamForTest: true
+    });
+    const mockLsApi = {
+      rpc: async (method, payload) => {
+        rpcLog.push({ method, payload });
+        if (method === 'SetCloudCodeURL') {
+          assert.equal(typeof payload?.url, 'string', 'SetCloudCodeURLRequest 必须传 url 字段');
+          assert.equal(Object.prototype.hasOwnProperty.call(payload, 'cloudCodeUrl'), false, '不得传未知字段 cloudCodeUrl');
+          assert.ok(payload.url.startsWith('http://127.0.0.1:'), 'url 必须包含合法协议头');
+        }
+        return {};
+      }
+    };
+    const rpcOn = await rpcProxy.applyConfig({
+      enabled: true,
+      overrides: { '*': 512000 },
+      syncLs: true,
+      skipProbe: true,
+      rpcOptions: { api: mockLsApi }
+    });
+    assert.equal(rpcOn.ok, true);
+    assert.deepEqual(rpcLog.map(x => x.method), ['SetCloudCodeURL', 'GetMendelFlags']);
+    assert.equal(rpcLog[0].payload.url, `http://127.0.0.1:${rpcOn.port}`);
+    await rpcProxy.applyConfig({
+      enabled: false,
+      syncLs: true,
+      rpcOptions: { api: mockLsApi }
+    });
+    assert.deepEqual(rpcLog.map(x => x.method), ['SetCloudCodeURL', 'GetMendelFlags', 'SetCloudCodeURL', 'GetMendelFlags']);
+    assert.equal(rpcLog[2].payload.url, `http://127.0.0.1:${upstreamPort}`);
 
     // 2. 非目标路径原样透传
     const pass = await httpReq(onRes.port, '/v1internal:streamGenerate', 'GET');
@@ -352,20 +443,86 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   }
 });
 
-test('meter-collector: nativeMountMode 与 CloudCode 上下文配置持久落盘并可读回', () => {
+test('meter-collector: nativeMountMode 与 CloudCode 上下文配置持久落盘并可读回（含 dynamic / 百分比 / K/M 简写）', () => {
+  assert.equal(DEFAULT_CONTEXT_OVERRIDE_SPEC, 'dynamic');
+  assert.deepEqual(parseContextOverrideSpec('dynamic'), { kind: 'dynamic', canonical: 'dynamic' });
+  assert.deepEqual(parseContextOverrideSpec('AUTO'), { kind: 'dynamic', canonical: 'dynamic' });
+  assert.deepEqual(parseContextOverrideSpec('95%'), { kind: 'percent', percent: 95, canonical: '95%' });
+  assert.deepEqual(parseContextOverrideSpec('87.5%'), { kind: 'percent', percent: 87.5, canonical: '87.5%' });
+  assert.deepEqual(parseContextOverrideSpec('512K'), { kind: 'fixed', tokens: 512000, canonical: 512000 });
+  assert.deepEqual(parseContextOverrideSpec('0.8M'), { kind: 'fixed', tokens: 800000, canonical: 800000 });
+  assert.equal(parseContextOverrideSpec('5%'), null);
+  assert.equal(parseContextOverrideSpec('105%'), null);
+  assert.equal(parseContextOverrideSpec('unknown'), null);
+
+  // 单模型动态与比例求值：比例基于可用输入预算 C_dyn = maxTokens - max(maxOutputTokens, 40000)
+  const gemini1M = { maxTokens: 1048576, maxOutputTokens: 65536 }; // C_dyn = 983040
+  const claude200K = { maxTokens: 200000, maxOutputTokens: 64000 }; // C_dyn = 136000
+  const noMetaModel = { model: 'MODEL_UNKNOWN' };
+  assert.equal(resolveModelContextLimit('dynamic', gemini1M), 983040);
+  assert.equal(resolveModelContextLimit('100%', gemini1M), 983040);
+  assert.equal(resolveModelContextLimit('95%', gemini1M), 933888);
+  assert.equal(resolveModelContextLimit('dynamic', claude200K), 136000);
+  assert.equal(resolveModelContextLimit('95%', claude200K), 129200);
+  assert.equal(resolveModelContextLimit('dynamic', noMetaModel), null, '缺失 maxTokens 元数据时跳过不猜测');
+  assert.equal(resolveModelContextLimit('95%', noMetaModel), null, '缺失 maxTokens 元数据时比例策略跳过不猜测');
+
+  const multiModelPayload = JSON.stringify({
+    models: {
+      'gemini-1m': { model: 'MODEL_PLACEHOLDER_M420', ...gemini1M },
+      'claude-200k': { model: 'MODEL_CLAUDE_SONNET_4_6', ...claude200K },
+      'mystery-no-meta': noMetaModel
+    }
+  });
+  const dynRewritten = rewriteFetchAvailableModelsPayload(multiModelPayload, { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC });
+  assert.equal(dynRewritten.modified, true);
+  const dynData = JSON.parse(dynRewritten.text);
+  assert.equal(
+    JSON.parse(dynData.models['gemini-1m'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '983040'
+  );
+  assert.equal(
+    JSON.parse(dynData.models['claude-200k'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '136000'
+  );
+  assert.equal(dynData.models['mystery-no-meta'].modelExperiments, undefined);
+
+  const pctRewritten = rewriteFetchAvailableModelsPayload(multiModelPayload, { '*': '95%' });
+  assert.equal(pctRewritten.modified, true);
+  const pctData = JSON.parse(pctRewritten.text);
+  assert.equal(
+    JSON.parse(pctData.models['gemini-1m'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '933888'
+  );
+  assert.equal(
+    JSON.parse(pctData.models['claude-200k'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '129200'
+  );
+  assert.equal(pctData.models['mystery-no-meta'].modelExperiments, undefined);
+
   const tmp = makeTmpDir('ag-settings-native-');
   try {
     const saved = savePluginSettings({
       nativeMountMode: 'sidecar-only',
       cloudCodeContextProxyEnabled: true,
-      cloudCodeContextOverrides: { '*': 512000, 'model:claude': 420000, invalid: 100 }
+      cloudCodeContextOverrides: {
+        '*': '95%',
+        'model:gemini': 'dynamic',
+        'model:claude': '512K',
+        invalidLow: 100,
+        invalidPct: '120%'
+      }
     }, { stateDir: tmp });
     assert.equal(saved.ok, true);
 
     const loaded = getPluginSettings({ stateDir: tmp });
     assert.equal(loaded.nativeMountMode, 'sidecar-only');
     assert.equal(loaded.cloudCodeContextProxyEnabled, true);
-    assert.deepEqual(loaded.cloudCodeContextOverrides, { '*': 512000, 'model:claude': 420000 });
+    assert.deepEqual(loaded.cloudCodeContextOverrides, {
+      '*': '95%',
+      'model:gemini': 'dynamic',
+      'model:claude': 512000
+    });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -1137,7 +1294,7 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      models: { m1: { experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 180000 } } }
+      models: { m1: { maxTokens: 1048576, maxOutputTokens: 65536 } }
     }));
   });
   await new Promise(r => mockUpstream.listen(0, '127.0.0.1', r));
@@ -1216,7 +1373,10 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     mockMode = 'ok';
     const rOk = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rOk.status, 200);
-    assert.equal(JSON.parse(rOk.body).models.m1.experimentConfig.maxTokens, 512000);
+    assert.equal(
+      JSON.parse(JSON.parse(rOk.body).models.m1.modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+      '512000'
+    );
 
     // Client-aborted request does NOT disable proxy
     mockMode = 'timeout';

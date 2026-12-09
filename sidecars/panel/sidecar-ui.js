@@ -32,6 +32,7 @@
     toast: document.getElementById('ag-sc-toast')
   };
 
+  const DEFAULT_CC_OVERRIDE_SPEC = 'dynamic';
   let latestSnapshot = null;
   let toastTimer = null;
   let activeI18n = {};
@@ -433,9 +434,13 @@
     els.toggleCcBtn.textContent = ccRunning
       ? st('sidecar.on')
       : (ccTempPaused ? st('sidecar.ctxProxyPaused', null, 'Paused') : st('sidecar.off'));
-    const starVal = cc.savedOverrides?.['*'] || cc.overrides?.['*'] || '';
-    if (document.activeElement !== els.ccLimitInput && starVal) {
-      els.ccLimitInput.value = String(starVal);
+    const savedStar = cc.savedOverrides?.['*'] ?? cc.overrides?.['*'] ?? '';
+    if (document.activeElement !== els.ccLimitInput) {
+      if (savedStar !== '') {
+        els.ccLimitInput.value = String(savedStar);
+      } else if (!els.ccLimitInput.value.trim()) {
+        els.ccLimitInput.value = DEFAULT_CC_OVERRIDE_SPEC;
+      }
     }
     const formatCcErrorReason = (code, httpStatus, fallbackErr) => {
       if (code === 'cert_untrusted') return st('sidecar.ctxProxyErrCert', null, fallbackErr || 'Untrusted upstream TLS certificate');
@@ -526,29 +531,65 @@
     return res?.error || '';
   }
 
+  function parseCcInputSpec(rawVal) {
+    const s = String(rawVal ?? '').trim();
+    if (!s) return null;
+    const lower = s.toLowerCase();
+    if (lower === 'dynamic' || lower === 'auto') return 'dynamic';
+    const pctMatch = lower.match(/^(\d+(?:\.\d+)?)%$/);
+    if (pctMatch) {
+      const pct = Number(pctMatch[1]);
+      return Number.isFinite(pct) && pct >= 10 && pct <= 100 ? `${Number(pct.toFixed(2))}%` : null;
+    }
+    const unitMatch = lower.replace(/[,\s_]/g, '').match(/^(\d+(?:\.\d+)?)(k|m)?$/);
+    if (unitMatch) {
+      const mult = unitMatch[2] === 'm' ? 1000000 : (unitMatch[2] === 'k' ? 1000 : 1);
+      const tokens = Math.round(Number(unitMatch[1]) * mult);
+      return Number.isSafeInteger(tokens) && tokens >= 32000 && tokens <= 2000000 ? tokens : null;
+    }
+    return null;
+  }
+
+  function buildMergedCcOverrides(starSpec) {
+    const prev = latestSnapshot?.cloudCodeContext?.savedOverrides;
+    const base = (prev && typeof prev === 'object' && !Array.isArray(prev)) ? { ...prev } : {};
+    if (starSpec !== null) base['*'] = starSpec;
+    return base;
+  }
+
   bindActionButton(els.toggleCcBtn, async () => {
     const cur = Boolean(latestSnapshot?.cloudCodeContext?.savedEnabled || latestSnapshot?.cloudCodeContext?.enabled);
-    const lim = Number(els.ccLimitInput.value || latestSnapshot?.cloudCodeContext?.savedOverrides?.['*'] || 512000);
-    const overrides = Number.isFinite(lim) && lim >= 32000 ? { '*': lim } : {};
+    const rawCandidate = els.ccLimitInput.value.trim()
+      || latestSnapshot?.cloudCodeContext?.savedOverrides?.['*']
+      || latestSnapshot?.cloudCodeContext?.overrides?.['*']
+      || DEFAULT_CC_OVERRIDE_SPEC;
+    const spec = parseCcInputSpec(rawCandidate);
+    if (!cur && spec === null) {
+      showToast(st('sidecar.limitRangeErr'));
+      return;
+    }
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
-      body: { enabled: !cur, overrides }
+      body: { enabled: !cur, overrides: buildMergedCcOverrides(spec ?? DEFAULT_CC_OVERRIDE_SPEC) }
     });
     showToast(res?.ok ? (!cur ? st('sidecar.on') : st('sidecar.off')) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
     await refreshSnapshot(true);
   });
 
   bindActionButton(els.saveCcBtn, async () => {
-    const lim = Number(els.ccLimitInput.value || 0);
-    if (!Number.isSafeInteger(lim) || lim < 32000 || lim > 2000000) {
+    const rawInput = els.ccLimitInput.value.trim() || DEFAULT_CC_OVERRIDE_SPEC;
+    const spec = parseCcInputSpec(rawInput);
+    if (spec === null) {
       showToast(st('sidecar.limitRangeErr'));
       return;
     }
+    els.ccLimitInput.value = String(spec);
     const res = await apiPost('/api/invoke', {
       route: '/cloudcode-context-save',
-      body: { enabled: true, overrides: { '*': lim } }
+      body: { enabled: true, overrides: buildMergedCcOverrides(spec) }
     });
-    showToast(res?.ok ? st('sidecar.limitApplied', { val: lim }) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
+    const appliedLabel = res?.savedOverrides?.['*'] ?? spec;
+    showToast(res?.ok ? st('sidecar.limitApplied', { val: appliedLabel }) : st('sidecar.opFailed', { err: formatCcSaveError(res) }));
     await refreshSnapshot(true);
   });
 
