@@ -160,6 +160,7 @@ function buildRenderer(options = {}) {
   const sessionExport = readOptionalRendererModule('session-export.js');
   const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
+  const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
   const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
@@ -213,6 +214,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_SESSION_EXPORT_MODULE */', () => sessionExport)
     .replace('  /* @INSERT_CONTEXT_MENU_HUB_MODULE */', () => contextMenuHub)
     .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
+    .replace('  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */', () => codeBlockCollapse)
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
     .replace('  /* @INSERT_CTX_BREAKDOWN_MODULE */', () => ctxBreakdown)
     .replace('  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', () => contextInspector)
