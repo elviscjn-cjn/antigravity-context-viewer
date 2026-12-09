@@ -23,6 +23,10 @@ const {
   safeWriteJsonSync,
   safeReadJsonSync,
   readLedgerJsonStreamingSync,
+  streamLedgerCallsSync,
+  readLedgerCallSlicesSync,
+  computeFileHeadTailFingerprintSync,
+  cleanupStaleLedgerTempFiles,
   writeMapJsonStreamingSync,
   withFileLockSync,
   withFileLockAsync
@@ -2919,7 +2923,8 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
   if (readRes.ok && !hasSynthetic && !options?.fs) {
     try {
       const stAfter = fsImpl.statSync(p);
-      if (stAfter.isFile() && stAfter.mtimeMs === st.mtimeMs && stAfter.size === st.size) {
+      // 大账本 (>= 2MB) 不常驻内存缓存，防止主进程长期持有百 MB 级 calls 映射
+      if (stAfter.isFile() && stAfter.size < LARGE_LEDGER_LOCK_CACHE_BYTES && stAfter.mtimeMs === st.mtimeMs && stAfter.size === st.size) {
         ledgerCacheByPath.set(cacheKey, { ledger, mtimeMs: stAfter.mtimeMs, size: stAfter.size, ino: stAfter.ino ?? null });
       } else {
         ledgerCacheByPath.delete(cacheKey);
@@ -2929,6 +2934,179 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
     }
   }
   return ledger;
+}
+
+const LEDGER_CASCADE_INDEX_VERSION = 1;
+const ledgerCascadeIndexMemCache = new Map();
+const LEDGER_CASCADE_INDEX_MEM_MAX = 8;
+const ledgerTmpCleanupDoneDirs = new Set();
+
+function getLedgerCascadeIndexPath(ledgerPath) {
+  return path.resolve(ledgerPath).replace(/\.json$/i, '') + '.cascade-index.json';
+}
+
+function isSameFileFingerprint(a, b) {
+  return Boolean(
+    a && b
+    && a.size === b.size
+    && a.mtimeMs === b.mtimeMs
+    && a.headHash === b.headHash
+    && a.tailHash === b.tailHash
+  );
+}
+
+function getLedgerMemoryCacheStats() {
+  let largeEntriesCount = 0;
+  let totalEstimatedBytes = 0;
+  for (const entry of ledgerCacheByPath.values()) {
+    const sz = Number(entry?.size || 0);
+    totalEstimatedBytes += sz;
+    if (sz >= LARGE_LEDGER_LOCK_CACHE_BYTES) largeEntriesCount += 1;
+  }
+  return {
+    entriesCount: ledgerCacheByPath.size,
+    largeEntriesCount,
+    totalEstimatedBytes,
+    cascadeIndexEntriesCount: ledgerCascadeIndexMemCache.size
+  };
+}
+
+/**
+ * 构建或复用账本按 cascadeId 划分的字节偏移侧边索引，主账本格式保持原样。
+ */
+function loadOrBuildLedgerCascadeIndexSync(overridePathOrDir, options = {}) {
+  const fsImpl = (options && options.fs) || fs;
+  const ledgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
+  if (!fsImpl.existsSync(ledgerPath)) return null;
+  const fp = computeFileHeadTailFingerprintSync(ledgerPath, { fs: fsImpl });
+  if (!fp) return null;
+
+  const memKey = normalizeLedgerKey(ledgerPath);
+  const memHit = ledgerCascadeIndexMemCache.get(memKey);
+  if (memHit && isSameFileFingerprint(memHit.fingerprint, fp)) {
+    return memHit;
+  }
+
+  const indexPath = getLedgerCascadeIndexPath(ledgerPath);
+  if (fsImpl.existsSync(indexPath)) {
+    try {
+      const diskIdx = JSON.parse(fsImpl.readFileSync(indexPath, 'utf8'));
+      if (
+        diskIdx
+        && diskIdx.version === LEDGER_CASCADE_INDEX_VERSION
+        && isSameFileFingerprint(diskIdx.fingerprint, fp)
+        && diskIdx.byCascadeId
+        && typeof diskIdx.byCascadeId === 'object'
+      ) {
+        if (ledgerCascadeIndexMemCache.size >= LEDGER_CASCADE_INDEX_MEM_MAX) {
+          const oldest = ledgerCascadeIndexMemCache.keys().next().value;
+          if (oldest) ledgerCascadeIndexMemCache.delete(oldest);
+        }
+        ledgerCascadeIndexMemCache.set(memKey, diskIdx);
+        return diskIdx;
+      }
+    } catch { }
+  }
+
+  const byCascadeId = Object.create(null);
+  let totalCalls = 0;
+  streamLedgerCallsSync(ledgerPath, (callKey, callObj, byteStart, byteEnd) => {
+    totalCalls += 1;
+    if (!callObj || !callObj.cascadeId) return;
+    if (isSyntheticCall(callKey, callObj)) return;
+    const cidLower = String(callObj.cascadeId).trim().toLowerCase();
+    if (!cidLower) return;
+    if (!byCascadeId[cidLower]) byCascadeId[cidLower] = [];
+    byCascadeId[cidLower].push([byteStart, byteEnd]);
+  }, { fs: fsImpl });
+
+  const built = {
+    version: LEDGER_CASCADE_INDEX_VERSION,
+    fingerprint: fp,
+    totalCalls,
+    byCascadeId: { ...byCascadeId }
+  };
+
+  if (ledgerCascadeIndexMemCache.size >= LEDGER_CASCADE_INDEX_MEM_MAX) {
+    const oldest = ledgerCascadeIndexMemCache.keys().next().value;
+    if (oldest) ledgerCascadeIndexMemCache.delete(oldest);
+  }
+  ledgerCascadeIndexMemCache.set(memKey, built);
+
+  if (!options.readOnly && !options.fs && fp.size >= LARGE_LEDGER_LOCK_CACHE_BYTES) {
+    try {
+      safeWriteJsonSync(indexPath, built, { indent: 0 });
+    } catch { }
+  }
+  return built;
+}
+
+/**
+ * 仅按字节偏移切片读取指定一个或多个会话的账本调用，不将整份账本加载到内存。
+ */
+function loadLedgerCallsForCascadeSync(overridePathOrDir, cascadeIds, options = {}) {
+  const fsImpl = (options && options.fs) || fs;
+  const idList = (Array.isArray(cascadeIds) ? cascadeIds : [cascadeIds])
+    .map(v => String(v || '').trim().toLowerCase())
+    .filter(Boolean);
+  if (idList.length === 0) return [];
+
+  const ledgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
+  let st = null;
+  try {
+    st = fsImpl.statSync(ledgerPath);
+    if (!st.isFile()) return [];
+  } catch {
+    return [];
+  }
+
+  // 小账本 (< 2MB) 直接走常规轻量读取，大账本走侧边偏移索引切片读取
+  if (options.fs || st.size < LARGE_LEDGER_LOCK_CACHE_BYTES) {
+    const ledger = loadPricingLedger(overridePathOrDir, { ...(options.fs ? { fs: options.fs } : {}), readOnly: true });
+    const callsObj = ledger && ledger.calls && typeof ledger.calls === 'object' ? ledger.calls : {};
+    const wanted = new Set(idList);
+    const matched = [];
+    for (const key in callsObj) {
+      if (!Object.prototype.hasOwnProperty.call(callsObj, key)) continue;
+      const lc = callsObj[key];
+      if (!lc || !lc.cascadeId) continue;
+      if (wanted.has(String(lc.cascadeId).trim().toLowerCase())) {
+        matched.push(lc);
+      }
+    }
+    return matched;
+  }
+
+  try {
+    const idx = loadOrBuildLedgerCascadeIndexSync(overridePathOrDir, options);
+    if (!idx || !idx.byCascadeId) return [];
+    const ranges = [];
+    for (const cidLower of new Set(idList)) {
+      const list = idx.byCascadeId[cidLower];
+      if (Array.isArray(list) && list.length) {
+        for (const r of list) ranges.push(r);
+      }
+    }
+    if (ranges.length === 0) return [];
+    return readLedgerCallSlicesSync(ledgerPath, ranges, { fs: fsImpl });
+  } catch {
+    const ledger = loadPricingLedger(overridePathOrDir, { readOnly: true });
+    const callsObj = ledger && ledger.calls && typeof ledger.calls === 'object' ? ledger.calls : {};
+    const wanted = new Set(idList);
+    return Object.values(callsObj).filter(lc => lc && lc.cascadeId && wanted.has(String(lc.cascadeId).trim().toLowerCase()));
+  }
+}
+
+function maybeCleanupStaleLedgerTempFilesOnce(targetDir) {
+  if (!targetDir) return null;
+  const key = normalizeLedgerKey(targetDir);
+  if (ledgerTmpCleanupDoneDirs.has(key)) return null;
+  ledgerTmpCleanupDoneDirs.add(key);
+  try {
+    return cleanupStaleLedgerTempFiles(targetDir);
+  } catch {
+    return null;
+  }
 }
 
 function savePricingLedger(ledger, overridePathOrDir, options = {}) {
@@ -2965,36 +3143,26 @@ function savePricingLedger(ledger, overridePathOrDir, options = {}) {
       validate: (data) => data && typeof data === 'object' && typeof data.calls === 'object'
     });
   if (res.ok && !options?.fs) {
+    ledgerCascadeIndexMemCache.delete(cacheKey);
     try {
       const st = fsImpl.statSync(p);
-      if (st.isFile()) {
-        if (useStreamingWrite) {
-          // 大账本落盘后直接复用同一份内存账本引用，避免再做 7 万+ 键浅拷贝与全表消解
-          const cachedRef = {
-            version: ledger.version || '1.0.0',
-            updatedAt: ledger.updatedAt || '',
-            calls: callsObj
-          };
-          if (ledger.__noFallbackKeys) {
-            Object.defineProperty(cachedRef, '__noFallbackKeys', { value: true, configurable: true, writable: true });
-          }
-          if (ledger.__speedPruned) {
-            Object.defineProperty(cachedRef, '__speedPruned', { value: true, configurable: true, writable: true });
-          }
-          ledgerCacheByPath.set(cacheKey, { ledger: cachedRef, mtimeMs: st.mtimeMs, size: st.size, ino: st.ino ?? null });
-        } else {
-          const cachedCopy = {
-            version: ledger.version || '1.0.0',
-            updatedAt: ledger.updatedAt || '',
-            calls: { ...callsObj }
-          };
-          if (reconcileConfirmableDuplicateStepCalls(cachedCopy.calls)) {
-            Object.defineProperty(cachedCopy, '__hadDuplicateStepKeys', { value: true, configurable: true });
-          }
-          ledgerCacheByPath.set(cacheKey, { ledger: cachedCopy, mtimeMs: st.mtimeMs, size: st.size, ino: st.ino ?? null });
+      if (st.isFile() && st.size < LARGE_LEDGER_LOCK_CACHE_BYTES) {
+        const cachedCopy = {
+          version: ledger.version || '1.0.0',
+          updatedAt: ledger.updatedAt || '',
+          calls: { ...callsObj }
+        };
+        if (reconcileConfirmableDuplicateStepCalls(cachedCopy.calls)) {
+          Object.defineProperty(cachedCopy, '__hadDuplicateStepKeys', { value: true, configurable: true });
         }
+        ledgerCacheByPath.set(cacheKey, { ledger: cachedCopy, mtimeMs: st.mtimeMs, size: st.size, ino: st.ino ?? null });
+      } else {
+        ledgerCacheByPath.delete(cacheKey);
       }
-    } catch { }
+    } catch {
+      ledgerCacheByPath.delete(cacheKey);
+    }
+    maybeCleanupStaleLedgerTempFilesOnce(path.dirname(p));
   }
   return res;
 }
@@ -13557,12 +13725,30 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     ...(visibleHistoryRaw.planStatus !== undefined ? { planStatus: stripVolatile(visibleHistoryRaw.planStatus) } : {}),
     ...(visibleHistoryRaw.rawPlanStatus !== undefined ? { rawPlanStatus: stripVolatile(visibleHistoryRaw.rawPlanStatus) } : {})
   };
-  // 账号标识参与 revision，账号切换后哈希随之变化，避免跨账号复用 unchanged
+  // 账号标识参与 revision，分段增量更新哈希以避免一次性序列化巨型载荷导致瞬时内存尖峰
   out.accountKey = currentAccountKey ? String(currentAccountKey) : null;
-  out.revision = crypto.createHash('sha256')
-    .update(String(out.accountKey || '') + '|' + JSON.stringify(visibleHistory))
-    .digest('hex')
-    .slice(0, 16); // 16 位十六进制指纹（覆盖全部可见历史，64 bit 用于判定重复回包）
+  const revHash = crypto.createHash('sha256');
+  revHash.update(String(out.accountKey || '') + '|');
+  for (const key of Object.keys(visibleHistory)) {
+    const val = visibleHistory[key];
+    if (val === undefined) continue;
+    revHash.update(key + ':');
+    if (Array.isArray(val) && val.length > 500) {
+      revHash.update('[' + val.length + ':');
+      const chunkSize = 256;
+      for (let i = 0; i < val.length; i += chunkSize) {
+        revHash.update(JSON.stringify(val.slice(i, i + chunkSize)));
+      }
+      revHash.update('];');
+    } else {
+      revHash.update(JSON.stringify(val) + ';');
+    }
+  }
+  out.revision = revHash.digest('hex').slice(0, 16);
+
+  if (options._inWorker) {
+    ledgerCacheByPath.clear();
+  }
 
   return {
     out,
@@ -14724,7 +14910,7 @@ function findSessionTranscriptInRoots(targetCid, rootEntries = [], fsImpl = fs) 
 /**
  * 同步收集与指定主会话明确关联的可验证子代理调用（仅只读访问本地目录与传入账本数组）
  */
-function collectVerifiedSubagentCallsForSessionSync({ cascadeId, rootEntries = [], initialLinks = [], ledgerCalls = [], parseOptions = {} } = {}) {
+function collectVerifiedSubagentCallsForSessionSync({ cascadeId, rootEntries = [], initialLinks = [], ledgerCalls = null, loadLedgerCallsByIds = null, parseOptions = {} } = {}) {
   const cid = String(cascadeId || '').trim();
   const fsImpl = parseOptions.fs || fs;
   const subagentMap = new Map();
@@ -14753,6 +14939,14 @@ function collectVerifiedSubagentCallsForSessionSync({ cascadeId, rootEntries = [
   }
 
   const subagentLinks = Array.from(subagentMap.values());
+  let scopedLedgerCalls = Array.isArray(ledgerCalls) ? ledgerCalls : [];
+  if (!Array.isArray(ledgerCalls) && typeof loadLedgerCallsByIds === 'function' && subagentLinks.length > 0) {
+    try {
+      scopedLedgerCalls = loadLedgerCallsByIds(subagentLinks.map(l => l.childCid)) || [];
+    } catch {
+      scopedLedgerCalls = [];
+    }
+  }
   const subagentCalls = [];
   for (const link of subagentLinks) {
     const childFile = findSessionTranscriptInRoots(link.childCid, rootEntries, fsImpl);
@@ -14773,7 +14967,7 @@ function collectVerifiedSubagentCallsForSessionSync({ cascadeId, rootEntries = [
         });
       }
     }
-    for (const lc of ledgerCalls) {
+    for (const lc of scopedLedgerCalls) {
       if (!lc || !lc.cascadeId) continue;
       if (String(lc.cascadeId).toLowerCase() === childNorm) {
         subagentCalls.push({
@@ -14966,15 +15160,11 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
     }
   }
 
-  // 4. 合并本地 pricing_ledger_v1.json 中当前会话（及其子代理）的持久化记录
-  const ledger = loadPricingLedger(agDir, { ...(options.fs ? { fs: options.fs } : {}), readOnly: true });
-  const ledgerCalls = ledger && ledger.calls && typeof ledger.calls === 'object' ? Object.values(ledger.calls) : [];
-  const normCid = cid.toLowerCase();
-  for (const lc of ledgerCalls) {
-    if (!lc || !lc.cascadeId) continue;
-    if (String(lc.cascadeId).toLowerCase() === normCid) {
-      allCalls.push(lc);
-    }
+  // 4. 按会话偏移索引仅读取当前会话（及关联子代理）的持久化账本记录，避免加载整份百 MB 账本
+  const ledgerSliceOpts = { ...(options.fs ? { fs: options.fs } : {}), ...(options.readOnly ? { readOnly: true } : {}) };
+  const mainLedgerCalls = loadLedgerCallsForCascadeSync(agDir, [cid], ledgerSliceOpts);
+  for (const lc of mainLedgerCalls) {
+    if (lc) allCalls.push(lc);
   }
 
   // 5-6. 收集已验证关联子代理（tool output + .db 元数据）的 transcript + .db + ledger 调用
@@ -14982,7 +15172,8 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
     cascadeId: cid,
     rootEntries,
     initialLinks: Array.from(subagentMap.values()),
-    ledgerCalls,
+    ledgerCalls: null,
+    loadLedgerCallsByIds: (childIds) => loadLedgerCallsForCascadeSync(agDir, childIds, ledgerSliceOpts),
     parseOptions: options
   });
   for (const sc of subagentCalls) {
@@ -14995,7 +15186,7 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
 
   const grouped = groupSessionCallsByTurns(allTurns, allCalls, {
     cascadeId: cid,
-    sessionSource: mainFile?.source || ledgerCalls.find(call => call?.cascadeId === cid && call.source)?.source,
+    sessionSource: mainFile?.source || mainLedgerCalls.find(call => call?.cascadeId === cid && call.source)?.source,
     cascadeModelConfigs: cascadeConfigs,
     userStatus: options.userStatus || null,
     budgetTokens: options.budgetTokens || null,
@@ -17236,6 +17427,9 @@ module.exports = {
   loadPricingLedger,
   savePricingLedger,
   getPricingLedgerPath,
+  getLedgerMemoryCacheStats,
+  loadOrBuildLedgerCascadeIndexSync,
+  loadLedgerCallsForCascadeSync,
   isSyntheticCall,
   quarantineSyntheticCalls,
   getCustomPlanPath,
