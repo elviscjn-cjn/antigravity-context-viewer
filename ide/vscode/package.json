@@ -3,7 +3,7 @@
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
   "publisher": "elviscjn-cjn",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
