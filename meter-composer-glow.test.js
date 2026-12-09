@@ -1531,3 +1531,62 @@ test('输入框流光层叠上下文归属宿主主容器且低于插件浮层�
   ctrl.dispose();
   assert.equal(env.doc.querySelectorAll('[data-ag-composer-glow]').length, 0);
 });
+
+test('深色主题流光在宿主层叠上下文内使用真透明 alpha 合成，无不透明纯黑底且不依赖 mix-blend-mode: screen', () => {
+  const frag = composerGlowMod.FRAG_SRC;
+  assert.equal(
+    /gl_FragColor\s*=\s*vec4\(\s*clamp\(srgb,\s*0\.0,\s*1\.0\)\s*,\s*1\.0\s*\)/.test(frag),
+    false,
+    '深色主题片元着色器不得输出不透明 alpha=1.0 纯黑底板'
+  );
+  assert.match(
+    frag,
+    /float\s+alpha\s*=\s*max\(srgb\.r,\s*max\(srgb\.g,\s*srgb\.b\)\)/,
+    '深色主题片元着色器应按峰值亮度派生真实透明 alpha'
+  );
+  assert.match(
+    frag,
+    /gl_FragColor\s*=\s*vec4\(\s*srgb\s*\/\s*alpha\s*,\s*alpha\s*\)/,
+    '深色主题非预乘 WebGL 画布应输出反预乘色值与真实 alpha'
+  );
+
+  const env = createMockEnv();
+  const sheet = env.doc.createElement('div');
+  sheet.className = 'agy-sheet relative z-0 bg-transparent';
+  sheet.style.position = 'relative';
+  sheet.style.zIndex = '0';
+  env.doc.body.appendChild(sheet);
+
+  const shell = env.doc.createElement('div');
+  shell.className = 'composer-shell';
+  shell.style.borderRadius = '16px';
+  shell.style.backgroundColor = 'rgb(30, 30, 30)';
+  shell._rect = { left: 120, top: 420, width: 640, height: 112 };
+  const editor = env.doc.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  editor.setAttribute('data-lexical-editor', 'true');
+  shell.appendChild(editor);
+  sheet.appendChild(shell);
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: { enabled: true, trigger: 'always' },
+    getIsLightTheme: () => false,
+    getExtraComposers: () => [shell]
+  });
+  ctrl.start();
+
+  const styleEl = env.doc.getElementById('ag-composer-glow-styles');
+  assert.ok(styleEl && typeof styleEl.textContent === 'string', '必须注入流光全局样式');
+  assert.equal(
+    /mix-blend-mode\s*:\s*screen/i.test(styleEl.textContent),
+    false,
+    '在 div.relative.z-0 独立层叠上下文内不得依赖 mix-blend-mode: screen'
+  );
+
+  const canvasEl = env.doc.querySelector('canvas[data-ag-composer-glow="webgl"]');
+  assert.ok(canvasEl, '应创建 WebGL 流光画布');
+  assert.strictEqual(canvasEl.parentElement === sheet, true, '流光画布仍须挂载在 div.relative.z-0 内以防遮挡插件浮层');
+  ctrl.dispose();
+});

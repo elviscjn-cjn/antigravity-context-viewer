@@ -623,8 +623,13 @@
         float edgeSmooth = canvasEdgeFade * canvasEdgeFade;
         float lowTail = smoothstep(0.0008, 0.012, peakMapped);
         float ditherMask = smoothstep(0.002, 0.018, peakMapped) * edgeSmooth;
-        vec3 srgb = toSRGB(mapped) * edgeSmooth * lowTail + triDither(gl_FragCoord.xy) * ditherMask;
-        gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+        vec3 srgb = clamp(toSRGB(mapped) * edgeSmooth * lowTail + triDither(gl_FragCoord.xy) * ditherMask, 0.0, 1.0);
+        float alpha = max(srgb.r, max(srgb.g, srgb.b));
+        if (alpha <= 0.0015) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
+        gl_FragColor = vec4(srgb / alpha, alpha);
       } else {
         // 浅色主题：洁净高饱和透明混合，清晰鲜艳且无暗色底板
         float tightW = tightHalo * 0.26 * haloGain;
@@ -681,7 +686,7 @@
         border: 0 !important;
         background: transparent !important;
         z-index: var(--ag-cg-z-index, 15) !important;
-        mix-blend-mode: screen;
+        mix-blend-mode: normal;
       }
       .ag-composer-glow-canvas[data-theme="light"] {
         mix-blend-mode: normal;
@@ -725,7 +730,7 @@
       }
       .ag-composer-glow-fallback[data-theme="dark"] .ag-composer-glow-fallback-ring,
       .ag-composer-glow-fallback[data-theme="dark"] .ag-composer-glow-fallback-halo {
-        mix-blend-mode: screen;
+        mix-blend-mode: normal;
       }
       .ag-composer-glow-fallback[data-theme="light"] .ag-composer-glow-fallback-ring,
       .ag-composer-glow-fallback[data-theme="light"] .ag-composer-glow-fallback-halo {
