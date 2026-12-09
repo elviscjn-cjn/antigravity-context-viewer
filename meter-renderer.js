@@ -24372,6 +24372,25 @@
                 </div>
               </div>
 
+              <div class="ctx-prefs-row" id="row-code-block-collapse">
+                <label class="ctx-prefs-row-main ctx-prefs-row-label" id="lbl-code-block-collapse"
+                  for="chk-code-block-collapse">
+                  <span class="ctx-prefs-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</span>
+                  <span class="ctx-prefs-row-sub" data-i18n="settings.codeCollapse.desc">
+                    聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样.</span>
+                </label>
+                <div class="ctx-prefs-row-ctl" style="display:flex;align-items:center;gap:8px;">
+                  <input id="inp-code-collapse-threshold" type="number" min="3" max="200" step="1" value="12"
+                    data-i18n-aria="settings.codeCollapse.thresholdTitle"
+                    style="width:52px;height:24px;padding:0 6px;border-radius:6px;border:1px solid var(--ag-border);background:var(--ag-surface-2,transparent);color:inherit;font-size:12px;text-align:center;">
+                  <span style="font-size:11px;opacity:0.75;" data-i18n="settings.codeCollapse.thresholdUnit">行</span>
+                  <label class="ctx-toggle" for="chk-code-block-collapse">
+                    <input id="chk-code-block-collapse" class="ctx-toggle-input" type="checkbox" checked>
+                    <span class="ctx-toggle-track" aria-hidden="true"><span class="ctx-toggle-knob"></span></span>
+                  </label>
+                </div>
+              </div>
+
               <div class="ctx-prefs-row" id="row-session-status-pill">
                 <label class="ctx-prefs-row-main ctx-prefs-row-label" id="lbl-session-status-pill"
                   for="chk-session-status-pill">
@@ -101426,6 +101445,36 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-codeCollapseEnabled" class="ag-ns-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</div>
+          <div id="ag-ns-desc-codeCollapseEnabled" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.desc">聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样.</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-codeCollapseEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="codeCollapseEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-codeCollapseEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="codeCollapseEnabled" aria-labelledby="ag-ns-title-codeCollapseEnabled" aria-describedby="ag-ns-desc-codeCollapseEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-code-collapse-threshold" class="ag-ns-row">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-codeCollapseThreshold" class="ag-ns-row-title" data-i18n="settings.codeCollapse.thresholdTitle">代码块自动折叠行数</div>
+          <div id="ag-ns-desc-codeCollapseThreshold" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.thresholdDesc">超过此行数时自动折叠代码块，默认 12 行（范围 3 至 200 行）.</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-px-control">
+            <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-codeCollapseThreshold">
+              <button type="button" id="ag-ns-btn-code-collapse-dec" class="ag-ns-px-step-btn" aria-label="-">−</button>
+              <input type="number" id="ag-ns-input-codeCollapseThreshold" class="ag-ns-px-input" min="3" max="200" step="1" value="12" aria-labelledby="ag-ns-title-codeCollapseThreshold" />
+              <span class="ag-ns-px-unit" data-i18n="settings.codeCollapse.thresholdUnit">行</span>
+              <button type="button" id="ag-ns-btn-code-collapse-inc" class="ag-ns-px-step-btn" aria-label="+">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-sidebar-context-menu-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sidebarContextMenuMode" class="ag-ns-row-title">侧栏会话右键菜单</div>
@@ -103090,6 +103139,42 @@ svg[hidden] {
       });
     }
 
+    var codeCollapseThresholdInp = byId(root, 'ag-ns-input-codeCollapseThreshold');
+    var codeCollapseDec = byId(root, 'ag-ns-btn-code-collapse-dec');
+    var codeCollapseInc = byId(root, 'ag-ns-btn-code-collapse-inc');
+    var applyCodeCollapseThresholdUi = function (rawLines, sourceEl, evType) {
+      var n = Number(rawLines);
+      if (!Number.isFinite(n)) n = 12;
+      var clamped = Math.max(3, Math.min(200, Math.round(n)));
+      if (codeCollapseThresholdInp) codeCollapseThresholdInp.value = String(clamped);
+      if (typeof cbs.onChange === 'function') {
+        cbs.onChange('codeCollapseThresholdLines', clamped, { sourceEl: sourceEl, eventType: evType });
+      }
+    };
+    if (codeCollapseThresholdInp) {
+      codeCollapseThresholdInp.addEventListener('input', function () {
+        var v = Number(codeCollapseThresholdInp.value);
+        if (Number.isFinite(v) && v >= 3 && v <= 200) {
+          applyCodeCollapseThresholdUi(v, codeCollapseThresholdInp, 'input');
+        }
+      });
+      codeCollapseThresholdInp.addEventListener('change', function () {
+        applyCodeCollapseThresholdUi(codeCollapseThresholdInp.value, codeCollapseThresholdInp, 'change');
+      });
+    }
+    if (codeCollapseDec) {
+      codeCollapseDec.addEventListener('click', function () {
+        var cur = Number(codeCollapseThresholdInp ? codeCollapseThresholdInp.value : 12);
+        applyCodeCollapseThresholdUi((Number.isFinite(cur) ? cur : 12) - 1, codeCollapseDec, 'dec');
+      });
+    }
+    if (codeCollapseInc) {
+      codeCollapseInc.addEventListener('click', function () {
+        var cur = Number(codeCollapseThresholdInp ? codeCollapseThresholdInp.value : 12);
+        applyCodeCollapseThresholdUi((Number.isFinite(cur) ? cur : 12) + 1, codeCollapseInc, 'inc');
+      });
+    }
+
     var toggleColorsBtn = byId(root, 'ag-ns-toggle-colors');
     var toggleColorsLabel = byId(root, 'ag-ns-toggle-colors-label');
     var colorsBody = byId(root, 'ag-ns-colors-body');
@@ -103624,6 +103709,25 @@ svg[hidden] {
       if (typeof settings.auxLayoutShortcut === 'string' && settings.auxLayoutShortcut && root.activeElement !== shortcutInpEl) {
         if (shortcutInpEl.value !== settings.auxLayoutShortcut) shortcutInpEl.value = settings.auxLayoutShortcut;
       }
+    }
+    var ccEnabledNow = settings.codeCollapseEnabled !== false;
+    var ccThresholdNow = Number.isFinite(Number(settings.codeCollapseThresholdLines))
+      ? Math.max(3, Math.min(200, Math.round(Number(settings.codeCollapseThresholdLines))))
+      : 12;
+    var ccThresholdInp = byId(root, 'ag-ns-input-codeCollapseThreshold');
+    if (ccThresholdInp) {
+      if (root.activeElement !== ccThresholdInp && ccThresholdInp.value !== String(ccThresholdNow)) {
+        ccThresholdInp.value = String(ccThresholdNow);
+      }
+      ccThresholdInp.disabled = !ccEnabledNow;
+    }
+    var ccDecBtn = byId(root, 'ag-ns-btn-code-collapse-dec');
+    var ccIncBtn = byId(root, 'ag-ns-btn-code-collapse-inc');
+    if (ccDecBtn) ccDecBtn.disabled = !ccEnabledNow || ccThresholdNow <= 3;
+    if (ccIncBtn) ccIncBtn.disabled = !ccEnabledNow || ccThresholdNow >= 200;
+    var ccThresholdRow = byId(root, 'ag-ns-row-code-collapse-threshold');
+    if (ccThresholdRow && ccThresholdRow.style) {
+      ccThresholdRow.style.opacity = ccEnabledNow ? '' : '0.55';
     }
 
     var themeDesc = byId(root, 'ag-ns-theme-desc');
@@ -108104,6 +108208,22 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-file-link-context-menu-enabled',
       keywords: ['file link', 'context menu', 'explorer', 'finder', '右键定位', '资源管理器', '复制路径']
+    });
+    add({
+      id: 'cvSession.codeCollapseEnabled',
+      label: tx('settings.codeCollapse.title', 'Auto-collapse long code blocks'),
+      description: tx('settings.codeCollapse.desc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-code-collapse-enabled',
+      keywords: ['code block', 'collapse', 'expand', 'fold', '代码块', '自动折叠', '折叠行数', '展开代码']
+    });
+    add({
+      id: 'cvSession.codeCollapseThresholdLines',
+      label: tx('settings.codeCollapse.thresholdTitle', 'Code block collapse threshold'),
+      description: tx('settings.codeCollapse.thresholdDesc', ''),
+      subpage: 'session',
+      targetId: 'ag-ns-row-code-collapse-threshold',
+      keywords: ['code block', 'threshold', 'lines', '12', '折叠行数', '代码块行数']
     });
     add({
       id: 'cvSession.sidebarContextMenuMode',
@@ -138907,6 +139027,58 @@ if (typeof module !== 'undefined' && module.exports) {
     activeDisposers.add(disposeSidebarQuickPinHook);
     earlyDisposeHooks.push(disposeSidebarQuickPinHook);
   }
+  const CODE_COLLAPSE_STORAGE_KEY = CODE_BLOCK_COLLAPSE_MOD?.CODE_COLLAPSE_STORAGE_KEY || 'ag_code_collapse_prefs_v1';
+  let codeCollapsePrefs = (() => {
+    try {
+      if (typeof CODE_BLOCK_COLLAPSE_MOD?.readStoredPrefs === 'function') {
+        return CODE_BLOCK_COLLAPSE_MOD.readStoredPrefs(typeof window !== 'undefined' ? window : null);
+      }
+    } catch { }
+    return { enabled: true, thresholdLines: 12, previewLines: 6 };
+  })();
+  const syncCodeCollapseControlsUi = () => {
+    const chk = el('chk-code-block-collapse');
+    const inp = el('inp-code-collapse-threshold');
+    if (chk) chk.checked = codeCollapsePrefs.enabled !== false;
+    if (inp) {
+      if (document.activeElement !== inp) inp.value = String(codeCollapsePrefs.thresholdLines || 12);
+      inp.disabled = codeCollapsePrefs.enabled === false;
+    }
+  };
+  const applyCodeCollapsePrefs = (partial, opts = {}) => {
+    const merged = { ...codeCollapsePrefs, ...(partial && typeof partial === 'object' ? partial : {}) };
+    const normalized = typeof CODE_BLOCK_COLLAPSE_MOD?.normalizePrefs === 'function'
+      ? CODE_BLOCK_COLLAPSE_MOD.normalizePrefs(merged)
+      : {
+          enabled: merged.enabled !== false,
+          thresholdLines: Math.max(3, Math.min(200, Math.round(Number(merged.thresholdLines) || 12))),
+          previewLines: Math.min(6, Math.max(2, (Math.round(Number(merged.thresholdLines) || 12)) - 1))
+        };
+    codeCollapsePrefs = normalized;
+    if (opts.persist !== false) {
+      try {
+        if (typeof CODE_BLOCK_COLLAPSE_MOD?.writeStoredPrefs === 'function') {
+          CODE_BLOCK_COLLAPSE_MOD.writeStoredPrefs(typeof window !== 'undefined' ? window : null, normalized);
+        } else if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(CODE_COLLAPSE_STORAGE_KEY, JSON.stringify(normalized));
+        }
+      } catch { }
+    }
+    try { codeBlockCollapseCtrl?.setPrefs?.(normalized, { persist: false }); } catch { }
+    syncCodeCollapseControlsUi();
+    if (opts.syncUi !== false) {
+      try { syncHostSettingsUi(); } catch { }
+    }
+    return { ...codeCollapsePrefs };
+  };
+  el('chk-code-block-collapse')?.addEventListener('change', (ev) => {
+    applyCodeCollapsePrefs({ enabled: Boolean(ev?.target?.checked) }, { persist: true });
+  });
+  el('inp-code-collapse-threshold')?.addEventListener('change', (ev) => {
+    const v = Number(ev?.target?.value);
+    applyCodeCollapsePrefs({ thresholdLines: Number.isFinite(v) ? v : 12 }, { persist: true });
+  });
+  syncCodeCollapseControlsUi();
   const mountCodeBlockCollapseCtrl = () => {
     if (!CODE_BLOCK_COLLAPSE_MOD || typeof CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController !== 'function') return null;
     try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
@@ -138914,6 +139086,7 @@ if (typeof module !== 'undefined' && module.exports) {
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
       lang: currentPanelLanguage || 'zh-CN',
+      prefs: codeCollapsePrefs,
       t: (key, vars) => (typeof tForLang === 'function' ? tForLang(currentPanelLanguage || 'zh-CN', key, vars) : key),
       isHidden: () => (typeof isWindowMinimizedOrHidden === 'function' ? isWindowMinimizedOrHidden() : false)
     });
@@ -141997,6 +142170,8 @@ if (typeof module !== 'undefined' && module.exports) {
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            codeCollapseEnabled: codeCollapsePrefs.enabled !== false,
+            codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
             shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
             shareButtonShowLabel: Boolean(shareButtonShowLabel),
@@ -142068,6 +142243,7 @@ if (typeof module !== 'undefined' && module.exports) {
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
+              codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
               autoCompactEnabled: {
@@ -142482,6 +142658,15 @@ if (typeof module !== 'undefined' && module.exports) {
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
+          return;
+        }
+        if (key === 'codeCollapseEnabled') {
+          applyCodeCollapsePrefs({ enabled: Boolean(value) }, { persist: true });
+          return;
+        }
+        if (key === 'codeCollapseThresholdLines') {
+          const v = Number(value);
+          applyCodeCollapsePrefs({ thresholdLines: Number.isFinite(v) ? v : 12 }, { persist: true });
           return;
         }
         if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
@@ -220215,7 +220400,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '099e29234a29d793',
+    buildId: '242b95bb6dc9e306',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

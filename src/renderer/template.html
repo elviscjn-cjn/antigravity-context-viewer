@@ -1840,6 +1840,25 @@
                 </div>
               </div>
 
+              <div class="ctx-prefs-row" id="row-code-block-collapse">
+                <label class="ctx-prefs-row-main ctx-prefs-row-label" id="lbl-code-block-collapse"
+                  for="chk-code-block-collapse">
+                  <span class="ctx-prefs-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</span>
+                  <span class="ctx-prefs-row-sub" data-i18n="settings.codeCollapse.desc">
+                    聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样.</span>
+                </label>
+                <div class="ctx-prefs-row-ctl" style="display:flex;align-items:center;gap:8px;">
+                  <input id="inp-code-collapse-threshold" type="number" min="3" max="200" step="1" value="12"
+                    data-i18n-aria="settings.codeCollapse.thresholdTitle"
+                    style="width:52px;height:24px;padding:0 6px;border-radius:6px;border:1px solid var(--ag-border);background:var(--ag-surface-2,transparent);color:inherit;font-size:12px;text-align:center;">
+                  <span style="font-size:11px;opacity:0.75;" data-i18n="settings.codeCollapse.thresholdUnit">行</span>
+                  <label class="ctx-toggle" for="chk-code-block-collapse">
+                    <input id="chk-code-block-collapse" class="ctx-toggle-input" type="checkbox" checked>
+                    <span class="ctx-toggle-track" aria-hidden="true"><span class="ctx-toggle-knob"></span></span>
+                  </label>
+                </div>
+              </div>
+
               <div class="ctx-prefs-row" id="row-session-status-pill">
                 <label class="ctx-prefs-row-main ctx-prefs-row-label" id="lbl-session-status-pill"
                   for="chk-session-status-pill">

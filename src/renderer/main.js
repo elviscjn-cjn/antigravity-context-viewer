@@ -39244,6 +39244,58 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     activeDisposers.add(disposeSidebarQuickPinHook);
     earlyDisposeHooks.push(disposeSidebarQuickPinHook);
   }
+  const CODE_COLLAPSE_STORAGE_KEY = CODE_BLOCK_COLLAPSE_MOD?.CODE_COLLAPSE_STORAGE_KEY || 'ag_code_collapse_prefs_v1';
+  let codeCollapsePrefs = (() => {
+    try {
+      if (typeof CODE_BLOCK_COLLAPSE_MOD?.readStoredPrefs === 'function') {
+        return CODE_BLOCK_COLLAPSE_MOD.readStoredPrefs(typeof window !== 'undefined' ? window : null);
+      }
+    } catch { }
+    return { enabled: true, thresholdLines: 12, previewLines: 6 };
+  })();
+  const syncCodeCollapseControlsUi = () => {
+    const chk = el('chk-code-block-collapse');
+    const inp = el('inp-code-collapse-threshold');
+    if (chk) chk.checked = codeCollapsePrefs.enabled !== false;
+    if (inp) {
+      if (document.activeElement !== inp) inp.value = String(codeCollapsePrefs.thresholdLines || 12);
+      inp.disabled = codeCollapsePrefs.enabled === false;
+    }
+  };
+  const applyCodeCollapsePrefs = (partial, opts = {}) => {
+    const merged = { ...codeCollapsePrefs, ...(partial && typeof partial === 'object' ? partial : {}) };
+    const normalized = typeof CODE_BLOCK_COLLAPSE_MOD?.normalizePrefs === 'function'
+      ? CODE_BLOCK_COLLAPSE_MOD.normalizePrefs(merged)
+      : {
+          enabled: merged.enabled !== false,
+          thresholdLines: Math.max(3, Math.min(200, Math.round(Number(merged.thresholdLines) || 12))),
+          previewLines: Math.min(6, Math.max(2, (Math.round(Number(merged.thresholdLines) || 12)) - 1))
+        };
+    codeCollapsePrefs = normalized;
+    if (opts.persist !== false) {
+      try {
+        if (typeof CODE_BLOCK_COLLAPSE_MOD?.writeStoredPrefs === 'function') {
+          CODE_BLOCK_COLLAPSE_MOD.writeStoredPrefs(typeof window !== 'undefined' ? window : null, normalized);
+        } else if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(CODE_COLLAPSE_STORAGE_KEY, JSON.stringify(normalized));
+        }
+      } catch { }
+    }
+    try { codeBlockCollapseCtrl?.setPrefs?.(normalized, { persist: false }); } catch { }
+    syncCodeCollapseControlsUi();
+    if (opts.syncUi !== false) {
+      try { syncHostSettingsUi(); } catch { }
+    }
+    return { ...codeCollapsePrefs };
+  };
+  el('chk-code-block-collapse')?.addEventListener('change', (ev) => {
+    applyCodeCollapsePrefs({ enabled: Boolean(ev?.target?.checked) }, { persist: true });
+  });
+  el('inp-code-collapse-threshold')?.addEventListener('change', (ev) => {
+    const v = Number(ev?.target?.value);
+    applyCodeCollapsePrefs({ thresholdLines: Number.isFinite(v) ? v : 12 }, { persist: true });
+  });
+  syncCodeCollapseControlsUi();
   const mountCodeBlockCollapseCtrl = () => {
     if (!CODE_BLOCK_COLLAPSE_MOD || typeof CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController !== 'function') return null;
     try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
@@ -39251,6 +39303,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
       lang: currentPanelLanguage || 'zh-CN',
+      prefs: codeCollapsePrefs,
       t: (key, vars) => (typeof tForLang === 'function' ? tForLang(currentPanelLanguage || 'zh-CN', key, vars) : key),
       isHidden: () => (typeof isWindowMinimizedOrHidden === 'function' ? isWindowMinimizedOrHidden() : false)
     });
@@ -42334,6 +42387,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sidebarStatusFilterBarEnabled: Boolean(sidebarStatusFilterBarEnabled),
             sidebarStatusRememberFilter: Boolean(sidebarStatusRememberFilter),
             fileLinkContextMenuEnabled: Boolean(fileLinkContextMenuEnabled),
+            codeCollapseEnabled: codeCollapsePrefs.enabled !== false,
+            codeCollapseThresholdLines: Number(codeCollapsePrefs.thresholdLines || 12),
             sidebarContextMenuMode: resolveEffectiveSidebarContextMenuMode(sidebarContextMenuMode),
             shareButtonPosition: normalizeShareButtonPosition(shareButtonPosition),
             shareButtonShowLabel: Boolean(shareButtonShowLabel),
@@ -42405,6 +42460,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarStatusFilterBarEnabled: buildSwFb('sidebarStatusFilterBarEnabled', sidebarStatusFilterBarEnabled),
               sidebarStatusRememberFilter: buildSwFb('sidebarStatusRememberFilter', sidebarStatusRememberFilter),
               fileLinkContextMenuEnabled: buildSwFb('fileLinkContextMenuEnabled', fileLinkContextMenuEnabled),
+              codeCollapseEnabled: { busy: false, tone: 'idle', text: '', disabled: false },
               shareButtonShowLabel: buildSwFb('shareButtonShowLabel', shareButtonShowLabel),
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
               autoCompactEnabled: {
@@ -42819,6 +42875,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
+          return;
+        }
+        if (key === 'codeCollapseEnabled') {
+          applyCodeCollapsePrefs({ enabled: Boolean(value) }, { persist: true });
+          return;
+        }
+        if (key === 'codeCollapseThresholdLines') {
+          const v = Number(value);
+          applyCodeCollapsePrefs({ thresholdLines: Number.isFinite(v) ? v : 12 }, { persist: true });
           return;
         }
         if (key === 'sidebarContextMenuMode') { setSidebarContextMenuMode(value, { persist: true }); return; }
