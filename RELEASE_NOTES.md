@@ -10,9 +10,12 @@
 - **插件版** `antigravity-context-viewer_1.0.15_plugin.zip`. 跨平台通用，解压后目录名为 `context-viewer`，放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可，客户端升级后无需重新安装. 支持仅使用右侧辅助栏与 Plugins 面板，也可按需开启主窗口界面挂载.
 - **旧版自动更新兼容包** `antigravity-context-viewer_1.0.15_native-plugin.zip`. 供 v1.0.13 及留在 `context-meter` 文件夹的插件版应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
 - **标准版** `antigravity-context-viewer_1.0.15_<os>_<arch>.zip`. 保持原有安装与使用方式，适合继续沿用旧版工作流的用户.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.15.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用，并写入同一份 `checksums.txt`（不影响桌面端自动更新选择安装包）.
 
 ### 新功能与体验改进
 
+- **精简面板上下文跳转与安全只读查看**. 在右侧「概览」精简面板、展开子项及输入框上方上下文浮层中，点击记忆文件、技能或 MCP 说明/工具定义时，后台仅凭扫描生成的项目编号校验真实路径（限制在本次扫描目录内且仅允许 `.md`/`.json`，超出 1 MB 截断提示）并在面板内以纯文本只读视图显示内容，附带返回按钮与「在文件夹中显示」入口. 支持纯键盘聚焦/打开/返回、20 种语言与阿拉伯语 RTL 布局，定时刷新与快速连点不丢状态、切换会话自动重置；无具体对应文件的汇总项保持不可点击.
+- **VS Code 扩展（#142）**. 补齐 Visual Studio Code 扩展源码与打包脚本，提供状态栏摘要、左侧活动栏视图与编辑器标签页完整看板，支持 20 种语言、多窗口按工作区隔离会话（不拿其他项目会话顶替）、按项目编号在 VS Code 编辑器打开记忆文件、深浅色主题跟随与重载后状态恢复，并隐藏桌面端专属功能（修改 `app.asar`、客户端汉化、后台自动切号、免 TUN 代理、内核增强与上下文长度解锁）. 扩展停用或窗口关闭后清理全部定时器与本地桥接服务.
 - **Antigravity 2.39.0 全面适配与 2.38.0 双向兼容**. 兼容 2.39.0 合并后的权限菜单预设排序、新侧栏固定与状态筛选、统一搜索与命令面板设置跳转、原生对话分支入口自动隐显与分支会话用量去重、个人 Gemini API 密钥请求与账号配额/自动切号隔离、5 小时滚动限额识别、免 TUN 本地回环地址放行与防自循环代理、Windows 外置 `icon.ico` 重打包保持，以及增量合并上游 `v2.39.0` 客户端汉化词典并保护搜索高亮文件名与代码不被误译.
 - **标准版客户端更新自动恢复修复**. Windows 与 Linux 标准版新安装默认开启自动恢复（macOS 与插件版默认关闭，旧版未明确关闭的升级用户通过面板提示自主选择），卸载还原仅停止守护而不改写用户偏好，安装程序运行期间自动等待且不持有目录句柄；仅当检测到官方更新器刚在 45 秒内以 `--updated` 拉起新版窗口且兼容检查通过、安装程序已退出且该版本未自动重启过时，才以正常关闭窗口方式优雅重启一次以直接加载已恢复插件（不会强杀进程，超时、用户自开或无法判定启动时间均不关闭窗口并改发多语种系统通知）；同时调整 Auto Guard `PreToolUse` 钩子在护栏开启且读取/解析异常时主动返回 `deny`（fail-closed），适配 2.39.0 钩子出错自动放行策略.
 - **会话详情侧栏（#220）**. 接管会话标题栏右上角 `⋮` 按钮以在右侧停靠会话详情，可查看环境、上下文分类占用、调整自动压缩阈值、查看输出文件与只读 MCP 连接器名称（空或仅含 BOM 的配置文件视为未配置，不再误报无法读取），并支持与原生插件面板并排及拖拽调宽. 概览面板、会话详情侧栏与完整模式上下文页对同一会话统一显示一致的已用数值、占比、分类占用与「自动」压缩阈值文案；保留原生 `⋮` 菜单的鼠标、键盘与 `Shift`/`Alt` 直达入口，侧栏异常或关闭插件后自动恢复原生菜单；扩展插件列表改为用户点击后再读取，避免自动闪现菜单或抢走焦点；窗口隐藏或抽屉关闭时自动停止刷新，分屏时独立绑定各自会话，补齐技能、远程控制、云端等全部 20 种语言译文. 插件面板语言与客户端语言可以不同.
@@ -39,6 +42,7 @@
 ### 致谢
 
 - 感谢 Ofri Peretz（@ofri-peretz）提交 #226.
+- 感谢 @davidfu-dev 贡献 VS Code 扩展初版参考实现（#142）.
 - 感谢 张旻昊（@keaihh0325）提交 #227.
 - 感谢 @NUTTCHGROUP 提交 #220 与 #222.
 - 感谢 @over-star（#225）、@jackgojo931-cyber（#228、#229）、@xinluoxueyuan（#230）、@Blackwatch927（#231）、@Jask0b 与 @mandyssanctuary-cloud（留言板 #161）的详细反馈与排查.
@@ -54,9 +58,12 @@
 - **Plugin Edition** `antigravity-context-viewer_1.0.15_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins, surviving client updates. Works in sidebar-only mode or with full main-window UI enabled.
 - **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.15_native-plugin.zip`. Used for in-app auto-updates from v1.0.13 and plugins remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
 - **Standard Edition** `antigravity-context-viewer_1.0.15_<os>_<arch>.zip`. Preserves the existing installation flow and behavior for users who prefer the classic setup.
+- **VS Code Extension** `antigravity-context-viewer_1.0.15.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt` without affecting desktop auto-update asset selection.
 
 ### New Features & Improvements
 
+- **Compact panel context file jump & read-only viewer**. Clicking memory files, skills, or MCP instruction/tool entries in the right Overview compact panel, expanded subrows, or composer context popover resolves each item strictly by scan-issued ID within scanned roots (`.md`/`.json` only, truncated safely past 1 MB) and opens an in-panel plain-text read-only viewer with Back and Reveal in Folder controls. Supports keyboard navigation, 20 languages with Arabic RTL, state preservation across refreshes, rapid-click race handling, and session-switch reset; aggregate counts without a target file remain non-clickable.
+- **VS Code extension (#142)**. Adds a Visual Studio Code extension and `.vsix` builder with status bar summary, Activity Bar sidebar view, and editor-tab dashboard across 20 languages, per-workspace session isolation across windows, opening local memory/skill/MCP files directly in the VS Code editor by item ID, light/dark theme sync, window-reload restoration, full timer/bridge cleanup on deactivate, and desktop-only features hidden/disabled.
 - **Antigravity 2.39.0 compatibility while keeping 2.38.0 support**. Adapted to the merged 2.39.0 permissions menu ordering, updated sidebar pinning and status filtering, unified search/command palette settings results, automatic native conversation fork detection with cross-session usage deduplication, personal Gemini API key quota/auto-switch isolation, 5-hour rolling limit classification, loopback proxy bypass and self-loop guard, unpacked Windows `icon.ico` preservation, and an incremental upstream `v2.39.0` Chinese localization merge with search-highlight filename/code protection.
 - **Standard edition auto-recovery & Auto Guard fail-closed hardening**. Standard edition auto-recovery is now enabled by default on new Windows/Linux installs (off by default on macOS and Plugin edition, with a one-time panel prompt for ambiguous legacy disabled configs), uninstall preserves user preference while cleanly stopping the daemon without holding directory handles, and recovery waits for the host installer to exit. When the official updater launches a fresh `--updated` window within 45s after overwriting the plugin (and compatibility checks pass, the installer has exited, and this version has not yet been auto-restarted), the daemon performs a single graceful window close and relaunch so the recovered plugin loads immediately (never force-killing processes; user-opened windows, windows older than 45s or with unknown start time, and close timeouts fall back to a localized system notification). Auto Guard `PreToolUse` hooks explicitly return `deny` on malformed input when enabled to match 2.39.0's fail-open hook error behavior.
 - **Conversation Details Sidebar (#220)**. Docks conversation details beside native plugin panes from the titlebar `⋮` trigger, displaying environment, categorized context usage, auto-compaction threshold control, outputs, and read-only MCP connector names (treating empty or BOM-only config files as no connectors rather than unreadable), with drag resizing. Aligns used tokens, percentages, category breakdowns, and Auto threshold wording consistently across the Overview panel, Conversation Details sidebar, and Full Context view for the same conversation; preserves native `⋮` menu access via mouse, keyboard, and `Shift`/`Alt` bypass, falls back to the native menu on error or disable, loads conversation plugins on explicit click to avoid menu flashes or focus theft, pauses refresh when hidden, scopes split panes independently, and localizes all labels including Skills, Remote Control, and Cloud across 20 languages. Plugin panel language can differ from the client interface language.
@@ -83,6 +90,7 @@
 ### Credits
 
 - Thanks to Ofri Peretz (@ofri-peretz) for contributing #226.
+- Thanks to @davidfu-dev for the initial VS Code extension reference implementation (#142).
 - Thanks to 张旻昊 (@keaihh0325) for contributing #227.
 - Thanks to @NUTTCHGROUP for contributing #220 and #222.
 - Thanks to @over-star (#225), @jackgojo931-cyber (#228, #229), @xinluoxueyuan (#230), @Blackwatch927 (#231), @Jask0b, and @mandyssanctuary-cloud (Issue #161) for detailed reports and diagnostics.
