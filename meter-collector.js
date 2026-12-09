@@ -1525,7 +1525,10 @@ const incrementalReadStats = {
   transcriptLastBytesRead: 0,
   timelineCacheHits: 0,
   tokenHistoryDiskSigHits: 0,
-  speedDbDiskCacheHits: 0
+  speedDbDiskCacheHits: 0,
+  ledgerFullReads: 0,
+  transcriptNoopFastPathHits: 0,
+  dbBackfillSigSkips: 0
 };
 
 function getIncrementalReadStats() {
@@ -1536,6 +1539,8 @@ function getIncrementalReadStats() {
 }
 
 let cachedTokenHistoryDiskSig = '';
+let cachedTokenHistoryBaseSig = '';
+let cachedTokenHistoryTranscriptSigs = null;
 
 function clearIncrementalReadCachesForTest() {
   conversations.clear();
@@ -1545,6 +1550,8 @@ function clearIncrementalReadCachesForTest() {
   cachedTokenHistoryAt = 0;
   cachedTokenHistoryScope = '';
   cachedTokenHistoryDiskSig = '';
+  cachedTokenHistoryBaseSig = '';
+  cachedTokenHistoryTranscriptSigs = null;
   incrementalReadStats.collectProbeHits = 0;
   incrementalReadStats.collectIncrementalRuns = 0;
   incrementalReadStats.collectFullRuns = 0;
@@ -1554,6 +1561,9 @@ function clearIncrementalReadCachesForTest() {
   incrementalReadStats.transcriptLastBytesRead = 0;
   incrementalReadStats.timelineCacheHits = 0;
   incrementalReadStats.tokenHistoryDiskSigHits = 0;
+  incrementalReadStats.ledgerFullReads = 0;
+  incrementalReadStats.transcriptNoopFastPathHits = 0;
+  incrementalReadStats.dbBackfillSigSkips = 0;
 }
 
 function getIncrementalReadStatsForTest() {
@@ -2808,6 +2818,7 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
 
   const bakPath = p.replace(/\.json$/i, '') + '.bak.json';
   const validateLedgerObj = (data) => Boolean(data && typeof data === 'object' && data.calls && typeof data.calls === 'object');
+  incrementalReadStats.ledgerFullReads += 1;
   const useStreamingRead = !options?.fs && st.size >= LARGE_LEDGER_STREAM_BYTES;
   let readRes = null;
   if (useStreamingRead) {
@@ -9863,6 +9874,8 @@ function invalidateHostLedgerAndHistoryCaches() {
   cachedTokenHistory = null;
   cachedTokenHistoryAt = 0;
   cachedTokenHistoryDiskSig = '';
+  cachedTokenHistoryBaseSig = '';
+  cachedTokenHistoryTranscriptSigs = null;
 }
 
 /**
@@ -9895,6 +9908,129 @@ async function recordModelCallsAsync(newCalls = [], options = {}) {
   });
   recordCallsAsyncQueue = task.catch(() => { });
   return task;
+}
+
+function resolveHistorySubprocessNodeExec() {
+  try {
+    const resolved = typeof resolveNodeRuntime === 'function' ? resolveNodeRuntime() : null;
+    const nodeBin = typeof resolved === 'string' ? resolved : (resolved?.nodePath || resolved?.path || '');
+    if (nodeBin && origFsMethods.existsSync(nodeBin)) {
+      return { execPath: nodeBin, useElectronAsNode: false };
+    }
+  } catch { }
+  if (process.execPath && origFsMethods.existsSync(process.execPath)) {
+    const isElectron = Boolean(process.versions && process.versions.electron);
+    return { execPath: process.execPath, useElectronAsNode: isElectron };
+  }
+  return null;
+}
+
+/**
+ * 在短生命周期独立子进程中执行大账本与历史聚合，彻底将重算堆峰值与宿主主进程 WorkingSet 隔离。
+ */
+async function runHistorySubprocessTask(payload, cmd = 'collectTokenHistory', taskOptions = {}) {
+  if (cmd !== 'collectTokenHistory') return null;
+  if (taskOptions && taskOptions._historyWorkerScript) return null;
+  const execInfo = resolveHistorySubprocessNodeExec();
+  if (!execInfo) return null;
+
+  const tmpDir = os.tmpdir();
+  const token = `${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+  const reqFile = path.join(tmpDir, `ag-hist-req-${token}.json`);
+  const resFile = path.join(tmpDir, `ag-hist-res-${token}.json`);
+  const metaFile = path.join(tmpDir, `ag-hist-meta-${token}.json`);
+  const timeoutMs = Number.isFinite(Number(taskOptions?.workerTimeoutMs)) && Number(taskOptions.workerTimeoutMs) > 0
+    ? Number(taskOptions.workerTimeoutMs)
+    : DEFAULT_HISTORY_WORKER_TIMEOUT_MS;
+
+  const cleanupTmp = () => {
+    for (const f of [reqFile, resFile, metaFile]) {
+      try { if (origFsMethods.existsSync(f)) fs.unlinkSync(f); } catch { }
+    }
+  };
+
+  try {
+    fs.writeFileSync(reqFile, JSON.stringify({
+      cmd,
+      payload,
+      env: captureCollectorEnvSnapshot(),
+      knownRevision: typeof taskOptions?.knownRevision === 'string' ? taskOptions.knownRevision : null,
+      knownAccountKey: typeof taskOptions?.knownAccountKey === 'string' ? taskOptions.knownAccountKey : null
+    }), 'utf8');
+
+    const childEnv = {
+      ...process.env,
+      AG_COLLECTOR_HISTORY_SUBPROC: '1',
+      AG_HIST_REQ_FILE: reqFile,
+      AG_HIST_RES_FILE: resFile,
+      AG_HIST_META_FILE: metaFile,
+      NODE_NO_WARNINGS: '1',
+      ...(execInfo.useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {})
+    };
+    delete childEnv.NODE_TEST_CONTEXT;
+
+    const exitCode = await new Promise((resolve) => {
+      let settled = false;
+      let child = null;
+      const done = (code) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(code);
+      };
+      const timer = setTimeout(() => {
+        try { child?.kill?.(); } catch { }
+        done(-1);
+      }, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+      try {
+        child = spawn(execInfo.execPath, [__filename], {
+          stdio: ['ignore', 'ignore', 'ignore'],
+          env: childEnv,
+          windowsHide: true
+        });
+        child.once('error', () => done(-2));
+        child.once('exit', (code) => done(code == null ? -3 : code));
+      } catch {
+        done(-4);
+      }
+    });
+
+    if (exitCode !== 0) {
+      cleanupTmp();
+      return null;
+    }
+    if (origFsMethods.existsSync(metaFile)) {
+      const meta = JSON.parse(origFsMethods.readFileSync(metaFile, 'utf8'));
+      if (meta && meta.ok === true) {
+        if (meta.unchangedByRevision === true) {
+          cleanupTmp();
+          return {
+            _workerHandled: true,
+            _unchangedByRevision: true,
+            result: {
+              out: null,
+              revision: meta.revision || null,
+              archiveSig: meta.archiveSig || null,
+              accountKey: meta.accountKey || null
+            }
+          };
+        }
+        if (origFsMethods.existsSync(resFile)) {
+          const parsedRes = JSON.parse(origFsMethods.readFileSync(resFile, 'utf8'));
+          cleanupTmp();
+          if (parsedRes && parsedRes.out) {
+            return { _workerHandled: true, result: parsedRes };
+          }
+        }
+      }
+    }
+    cleanupTmp();
+    return null;
+  } catch {
+    cleanupTmp();
+    return null;
+  }
 }
 
 async function runHistoryWorkerTask(payload, cmd = 'collectTokenHistory', taskOptions = {}) {
@@ -11669,6 +11805,48 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   }
   const seenTranscriptNormKeys = new Set();
 
+  const computeTranscriptPendingDbSig = (fileRecords, convDir) => {
+    if (!convDir || !Array.isArray(fileRecords) || !fileRecords.length) return 'none';
+    const cids = new Set();
+    for (const r of fileRecords) {
+      if (!r || !(r.tot > 0)) continue;
+      if (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null) {
+        const cid = String(r.cascadeId || '').trim();
+        if (cid && !cid.includes('..') && !cid.includes('/') && !cid.includes('\\')) cids.add(cid);
+      }
+    }
+    if (cids.size === 0) return 'done';
+    const parts = [];
+    for (const cid of Array.from(cids).sort()) {
+      const dbP = path.join(convDir, `${cid}.db`);
+      try {
+        const dbSt = origFsMethods.statSync(dbP);
+        parts.push(`${cid}:${dbSt.size}:${Math.trunc(dbSt.mtimeMs)}`);
+      } catch {
+        parts.push(`${cid}:0`);
+      }
+    }
+    return parts.join('|');
+  };
+
+  const compactRecordsForDiskCache = (fileRecords) => {
+    if (!Array.isArray(fileRecords) || fileRecords.length <= 2) return fileRecords;
+    let firstPreviewIdx = -1;
+    let lastPreviewIdx = -1;
+    for (let i = 0; i < fileRecords.length; i++) {
+      const r = fileRecords[i];
+      if (!r || !r.messagePreview) continue;
+      if (firstPreviewIdx === -1) firstPreviewIdx = i;
+      lastPreviewIdx = i;
+    }
+    if (firstPreviewIdx === lastPreviewIdx) return fileRecords;
+    return fileRecords.map((r, idx) => {
+      if (!r || !r.messagePreview || idx === firstPreviewIdx || idx === lastPreviewIdx) return r;
+      const { messagePreview: _dropPreview, ...rest } = r;
+      return rest;
+    });
+  };
+
   for (let jIdx = 0; jIdx < transcriptJobs.length; jIdx++) {
     const job = transcriptJobs[jIdx];
     if (jIdx > 0 && jIdx % 15 === 0) {
@@ -11701,26 +11879,35 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
 
       if (loaded.mode === 'cache-hit') {
         if (loaded.cachedEntry && loaded.cachedEntry.hasPendingDbMeta !== false) {
-          backfillMissingModelsFromConversationDb(fileRecords, job.convDir, options);
-          loaded.cachedEntry.hasPendingDbMeta = fileRecords.some(
-            r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
-          );
-          if (hitDiskEntry) transcriptDiskCacheDirty = true;
+          const curDbSig = computeTranscriptPendingDbSig(fileRecords, job.convDir);
+          if (loaded.cachedEntry.checkedDbSig && loaded.cachedEntry.checkedDbSig === curDbSig) {
+            incrementalReadStats.dbBackfillSigSkips += 1;
+          } else {
+            backfillMissingModelsFromConversationDb(fileRecords, job.convDir, options);
+            loaded.cachedEntry.hasPendingDbMeta = fileRecords.some(
+              r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
+            );
+            loaded.cachedEntry.checkedDbSig = loaded.cachedEntry.hasPendingDbMeta ? curDbSig : 'done';
+            if (hitDiskEntry) transcriptDiskCacheDirty = true;
+          }
         }
       } else {
         backfillMissingModelsFromConversationDb(fileRecords, job.convDir, options);
         const hasPendingDbMeta = fileRecords.some(
           r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
         );
+        const checkedDbSig = hasPendingDbMeta ? computeTranscriptPendingDbSig(fileRecords, job.convDir) : 'done';
         if (loaded.cachedEntry) {
           loaded.cachedEntry.hasPendingDbMeta = hasPendingDbMeta;
+          loaded.cachedEntry.checkedDbSig = checkedDbSig;
         }
         if (canUseTranscriptDiskCache) {
           transcriptDiskCacheEntries[normJobPath] = {
             size: st.size,
             mtimeMs: mtimeInt,
             hasPendingDbMeta,
-            records: fileRecords
+            checkedDbSig,
+            records: compactRecordsForDiskCache(fileRecords)
           };
           transcriptDiskCacheDirty = true;
         }
@@ -12039,11 +12226,12 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       });
     } catch { }
   }
+  const ledgerReadOpt = options.readOnly ? { readOnly: true } : undefined;
+  let initialCallsMap = loadPricingLedger(agDir, ledgerReadOpt).calls || {};
   if (!options.readOnly && hasRealAccountStore && !options.skipAutoRepair && (!options.fs || options.fs === fs)) {
     try {
-      const preRepairCalls = (loadPricingLedger(agDir).calls || {});
       const nowForRepair = Date.now();
-      const needsAttributionRepair = Object.values(preRepairCalls).some(rec =>
+      const needsAttributionRepair = Object.values(initialCallsMap).some(rec =>
         rec &&
         typeof rec === 'object' &&
         rec.attributionRepairVersion !== CURRENT_ATTRIBUTION_REPAIR_VERSION &&
@@ -12057,13 +12245,12 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
           stateDir: options.stateDir || null,
           accountSessions: Array.isArray(sessionWindowsForHistory) ? sessionWindowsForHistory : []
         });
+        initialCallsMap = loadPricingLedger(agDir, ledgerReadOpt).calls || {};
       }
     } catch { }
   }
 
   // 8. 结合持久化逐请求账本与本次扫描调用：先与既有账本做双阶段 1-to-1 对齐与富化，再将所有未匹配的真实扫描调用（含未计价模型）落盘保留
-  const ledgerReadOpt = options.readOnly ? { readOnly: true } : undefined;
-  const initialCallsMap = loadPricingLedger(agDir, ledgerReadOpt).calls || {};
   const matchedTranscriptReqs = new Set();
   const matchedLedgerKeys = new Set();
   const callEffectiveDate = new Map();
@@ -14018,7 +14205,13 @@ function resetTokenHistoryMemoryCacheForTest() {
   cachedTokenHistoryAt = 0;
   cachedTokenHistoryScope = '';
   cachedTokenHistoryDiskSig = '';
+  cachedTokenHistoryBaseSig = '';
+  cachedTokenHistoryTranscriptSigs = null;
   cachedTokenHistoryTodayKey = '';
+}
+
+function expireTokenHistoryTtlForTest() {
+  cachedTokenHistoryAt = 0;
 }
 
 let cachedTokenHistoryTodayKey = '';
@@ -14029,9 +14222,9 @@ function getTokenHistorySnapshotCachePath(options = {}) {
 }
 
 /**
- * 异步分批计算 Token 历史相关目录与账本的轻量 stat 签名，不阻塞主线程事件循环。
+ * 异步分批计算 Token 历史相关目录与账本的轻量 stat 状态（拆分为 baseSig 与逐文件 transcriptSigs）。
  */
-async function computeTokenHistoryFastDiskSigAsync(options = {}) {
+async function computeTokenHistoryDiskStateAsync(options = {}) {
   try {
     const { agDir, agCliDir } = resolvePrimaryGeminiDirs(options);
     const statOneAsync = async (p) => {
@@ -14054,6 +14247,9 @@ async function computeTokenHistoryFastDiskSigAsync(options = {}) {
       path.join(agCliDir, 'brain')
     ];
     const parts = await Promise.all(baseTargets.map(statOneAsync));
+    // coreBaseParts 仅含账本/归档/配置/conversations 目录（不含 brain 目录本身 mtime，供单会话增量快路径判定）
+    const coreBaseParts = [parts[0], parts[1], parts[2], parts[4], parts[5]];
+    const transcriptSigs = new Map();
 
     for (const rootDir of [agDir, agCliDir]) {
       const brainDir = path.join(rootDir, 'brain');
@@ -14069,13 +14265,15 @@ async function computeTokenHistoryFastDiskSigAsync(options = {}) {
         const batchEntries = await Promise.all(slice.map(async (name) => {
           const p1 = path.join(brainDir, name, '.system_generated', 'logs', 'transcript.jsonl');
           const s1 = await statOneAsync(p1);
-          if (s1 !== '0') return `${name}:${s1}:0`;
+          if (s1 !== '0') return { sigPart: `${name}:${s1}:0`, filePath: p1, fileSig: s1 };
           const p2 = path.join(brainDir, name, 'transcript.jsonl');
           const s2 = await statOneAsync(p2);
-          return s2 !== '0' ? `${name}:0:${s2}` : '';
+          return s2 !== '0' ? { sigPart: `${name}:0:${s2}`, filePath: p2, fileSig: s2 } : null;
         }));
         for (const item of batchEntries) {
-          if (item) parts.push(item);
+          if (!item) continue;
+          parts.push(item.sigPart);
+          transcriptSigs.set(item.filePath, item.fileSig);
         }
       }
     }
@@ -14090,12 +14288,99 @@ async function computeTokenHistoryFastDiskSigAsync(options = {}) {
         const st = await statOneAsync(path.join(agDir, 'conversations', `${cid}.db`));
         return `db:${cid}:${st}`;
       }));
-      for (const item of dbSigs) parts.push(item);
+      for (const item of dbSigs) {
+        parts.push(item);
+        coreBaseParts.push(item);
+      }
     }
-    return parts.join('|');
+    return {
+      sig: parts.join('|'),
+      baseSig: coreBaseParts.join('|'),
+      transcriptSigs
+    };
   } catch {
-    return '';
+    return { sig: '', baseSig: '', transcriptSigs: new Map() };
   }
+}
+
+/**
+ * 异步分批计算 Token 历史相关目录与账本的轻量 stat 签名，不阻塞主线程事件循环。
+ */
+async function computeTokenHistoryFastDiskSigAsync(options = {}) {
+  const st = await computeTokenHistoryDiskStateAsync(options);
+  return st.sig;
+}
+
+/**
+ * 仅检查少量发生纯追加变更的 transcript.jsonl 新增字节片段是否包含实质用量、工具或标题变动。
+ * 若确认 0 实质变更，返回 true 以直接复用缓存聚合结果，避免为普通日志/心跳重读数十 MB 账本。
+ */
+async function checkChangedTranscriptsAreNoopAsync(prevTranscriptSigs, nextTranscriptSigs, existingTotalConversations = 0) {
+  if (!(prevTranscriptSigs instanceof Map) || !(nextTranscriptSigs instanceof Map)) return false;
+  // 若有会话文件被删除，走常规重算以准确更新会话统计
+  for (const prevPath of prevTranscriptSigs.keys()) {
+    if (!nextTranscriptSigs.has(prevPath)) return false;
+  }
+  const changedFiles = [];
+  for (const [filePath, nextSig] of nextTranscriptSigs.entries()) {
+    const prevSig = prevTranscriptSigs.get(filePath);
+    if (prevSig === nextSig) continue;
+    const prevSize = prevSig ? Number(String(prevSig).split(':')[0]) : 0;
+    const nextSize = Number(String(nextSig).split(':')[0]);
+    if (!Number.isFinite(nextSize) || nextSize < 0) return false;
+    // 文件截断或重写时走常规重算
+    if (prevSig && nextSize < prevSize) return false;
+    // 新增文件如果会推高 totalConversations，走常规重算
+    if (!prevSig && nextTranscriptSigs.size > Number(existingTotalConversations || 0)) return false;
+    changedFiles.push({ filePath, prevSize: prevSig ? prevSize : 0, nextSize, isNew: !prevSig });
+    if (changedFiles.length > 16) return false;
+  }
+  if (changedFiles.length === 0) return true;
+
+  for (const item of changedFiles) {
+    const deltaBytes = item.nextSize - item.prevSize;
+    if (deltaBytes <= 0) continue;
+    // 单次增量超过 512 KB 时直接走子进程完整重算，避免主线程解析大块文本
+    if (deltaBytes > 512 * 1024) return false;
+    let chunk = '';
+    let handle = null;
+    try {
+      handle = await fs.promises.open(item.filePath, 'r');
+      const buf = Buffer.allocUnsafe(deltaBytes);
+      const { bytesRead } = await handle.read(buf, 0, deltaBytes, item.prevSize);
+      chunk = buf.subarray(0, bytesRead).toString('utf8');
+    } catch {
+      return false;
+    } finally {
+      if (handle) {
+        try { await handle.close(); } catch { }
+      }
+    }
+    const cidMatch = String(item.filePath || '').match(/[\\/]brain[\\/]([^\\/]+)[\\/]/i);
+    const defaultCid = cidMatch ? cidMatch[1] : path.basename(item.filePath, '.jsonl');
+    const lines = chunk.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      let rec = null;
+      try {
+        rec = parseTranscriptLineRecord(line, defaultCid, -1);
+      } catch {
+        return false;
+      }
+      if (!rec) continue;
+      if ((rec.tot > 0 && rec.eventId)
+        || (Array.isArray(rec.toolNames) && rec.toolNames.length > 0)
+        || (Array.isArray(rec.commandPrograms) && rec.commandPrograms.length > 0)
+        || (Array.isArray(rec.skillNames) && rec.skillNames.length > 0)
+        || rec.explicitTitle
+        || rec.workspaceHint
+        || (item.isNew && rec.isUserTurn && rec.firstUserMessage)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 async function readTokenHistorySnapshotCacheAsync(options, expectedScopeKey, expectedDiskSig, todayKey) {
@@ -14148,7 +14433,8 @@ async function collectTokenHistoryAsync(options = {}) {
     return cachedTokenHistory;
   }
   if (!options.force && canUseDiskSnapshot) {
-    const curDiskSig = await computeTokenHistoryFastDiskSigAsync(options);
+    const curDiskState = await computeTokenHistoryDiskStateAsync(options);
+    const curDiskSig = curDiskState.sig;
     if (curDiskSig) {
       if (
         canCacheByScope
@@ -14162,6 +14448,28 @@ async function collectTokenHistoryAsync(options = {}) {
         cachedTokenHistoryAt = Date.now();
         return cachedTokenHistory;
       }
+      if (
+        canCacheByScope
+        && cachedTokenHistory
+        && cachedTokenHistoryScope === scopeKey
+        && cachedTokenHistoryTodayKey === todayKeyNow
+        && cachedTokenHistoryBaseSig
+        && curDiskState.baseSig === cachedTokenHistoryBaseSig
+        && cachedTokenHistoryTranscriptSigs
+      ) {
+        const isNoopTranscriptDelta = await checkChangedTranscriptsAreNoopAsync(
+          cachedTokenHistoryTranscriptSigs,
+          curDiskState.transcriptSigs,
+          cachedTokenHistory?.summary?.totalConversations || 0
+        );
+        if (isNoopTranscriptDelta) {
+          incrementalReadStats.transcriptNoopFastPathHits += 1;
+          cachedTokenHistoryDiskSig = curDiskSig;
+          cachedTokenHistoryTranscriptSigs = curDiskState.transcriptSigs;
+          cachedTokenHistoryAt = Date.now();
+          return cachedTokenHistory;
+        }
+      }
       if (!cachedTokenHistory || cachedTokenHistoryScope !== scopeKey || cachedTokenHistoryTodayKey !== todayKeyNow) {
         const diskSnap = await readTokenHistorySnapshotCacheAsync(options, scopeKey, curDiskSig, todayKeyNow);
         if (diskSnap) {
@@ -14171,6 +14479,8 @@ async function collectTokenHistoryAsync(options = {}) {
             cachedTokenHistoryScope = scopeKey;
             cachedTokenHistoryAt = Date.now();
             cachedTokenHistoryDiskSig = curDiskSig;
+            cachedTokenHistoryBaseSig = curDiskState.baseSig;
+            cachedTokenHistoryTranscriptSigs = curDiskState.transcriptSigs;
             cachedTokenHistoryTodayKey = todayKeyNow;
           }
           return diskSnap;
@@ -14190,14 +14500,36 @@ async function collectTokenHistoryAsync(options = {}) {
 
     let result = null;
     if (canUseHistoryWorker(options)) {
-      const workerResp = await runHistoryWorkerTask({
+      const workerPayload = {
         options: cloneCollectorOptionsForWorker(options),
         livePlanStatus,
         prevAccountEmail,
         prevArchiveSig
-      }, 'collectTokenHistory', options);
-      if (workerResp && workerResp._workerHandled && workerResp.result && workerResp.result.out) {
-        result = workerResp.result;
+      };
+      // 优先走短生命周期独立子进程，彻底隔离 600MB 级大账本重算堆峰值，避免拉高 Electron 主进程内存峰值
+      const subResp = await runHistorySubprocessTask(workerPayload, 'collectTokenHistory', {
+        ...options,
+        knownRevision: (!options.force && cachedTokenHistory?.revision) ? cachedTokenHistory.revision : (options._knownRevision || null),
+        knownAccountKey: (!options.force && cachedTokenHistory?.accountKey) ? cachedTokenHistory.accountKey : (options._knownAccountKey || null)
+      });
+      if (subResp && subResp._workerHandled) {
+        if (subResp._unchangedByRevision && cachedTokenHistory && cachedTokenHistoryScope === scopeKey) {
+          result = {
+            out: cachedTokenHistory,
+            archiveSig: subResp.result?.archiveSig || prevArchiveSig,
+            accountKey: subResp.result?.accountKey || cachedTokenHistory.accountKey || null,
+            stale: false,
+            _snapshotWrittenInSubproc: true
+          };
+        } else if (subResp.result && subResp.result.out) {
+          result = subResp.result;
+        }
+      }
+      if (!result) {
+        const workerResp = await runHistoryWorkerTask(workerPayload, 'collectTokenHistory', options);
+        if (workerResp && workerResp._workerHandled && workerResp.result && workerResp.result.out) {
+          result = workerResp.result;
+        }
       }
     }
 
@@ -14218,7 +14550,8 @@ async function collectTokenHistoryAsync(options = {}) {
     }
     if (canUseDiskSnapshot) {
       // 在扫描及归档写入完成之后异步采集磁盘指纹，确保下次空闲或重启可精确命中
-      const nextDiskSig = await computeTokenHistoryFastDiskSigAsync(options);
+      const nextDiskState = await computeTokenHistoryDiskStateAsync(options);
+      const nextDiskSig = nextDiskState.sig;
       const nextTodayKey = formatLocalDateKey(new Date());
       if (canCacheByScope) {
         if (!options.agDir && result.accountKey) collectTokenHistoryAsync._lastAccountEmail = result.accountKey;
@@ -14226,9 +14559,11 @@ async function collectTokenHistoryAsync(options = {}) {
         cachedTokenHistoryScope = scopeKey;
         cachedTokenHistoryAt = Date.now();
         cachedTokenHistoryDiskSig = nextDiskSig;
+        cachedTokenHistoryBaseSig = nextDiskState.baseSig;
+        cachedTokenHistoryTranscriptSigs = nextDiskState.transcriptSigs;
         cachedTokenHistoryTodayKey = nextTodayKey;
       }
-      if (nextDiskSig) {
+      if (nextDiskSig && !result._snapshotWrittenInSubproc) {
         writeTokenHistorySnapshotCacheSafe(options, {
           scopeKey,
           diskSig: nextDiskSig,
@@ -15694,6 +16029,59 @@ async function collectSessionTimelineAsync(cascadeId, options = {}) {
     }
   }
   return collectSessionTimelineCoreAsync(cascadeId, options);
+}
+
+if (process.env.AG_COLLECTOR_HISTORY_SUBPROC === '1' && process.env.AG_HIST_REQ_FILE && process.env.AG_HIST_RES_FILE && process.env.AG_HIST_META_FILE) {
+  process.noAsar = true;
+  (async () => {
+    const reqFile = process.env.AG_HIST_REQ_FILE;
+    const resFile = process.env.AG_HIST_RES_FILE;
+    const metaFile = process.env.AG_HIST_META_FILE;
+    try {
+      const req = JSON.parse(fs.readFileSync(reqFile, 'utf8'));
+      const env = req?.env;
+      if (env && typeof env === 'object') {
+        for (const [k, v] of Object.entries(env)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
+      const payload = req?.payload || {};
+      const opts = { ...(payload.options || {}), _inWorker: true };
+      const result = await collectTokenHistoryCoreAsync(opts, {
+        livePlanStatus: payload.livePlanStatus ?? null,
+        prevAccountEmail: payload.prevAccountEmail ?? null,
+        prevArchiveSig: payload.prevArchiveSig ?? null
+      });
+      const outRev = result?.out?.revision || null;
+      const outAcct = result?.out?.accountKey ? String(result.out.accountKey) : (result?.accountKey ? String(result.accountKey) : null);
+      const unchangedByRevision = Boolean(
+        req?.knownRevision
+        && outRev
+        && req.knownRevision === outRev
+        && (!req.knownAccountKey || (outAcct && req.knownAccountKey === outAcct))
+      );
+      if (!unchangedByRevision) {
+        fs.writeFileSync(resFile, JSON.stringify(result), 'utf8');
+      }
+      fs.writeFileSync(metaFile, JSON.stringify({
+        ok: true,
+        unchangedByRevision,
+        revision: outRev,
+        archiveSig: result?.archiveSig || null,
+        accountKey: outAcct
+      }), 'utf8');
+      process.exit(0);
+    } catch (err) {
+      try {
+        fs.writeFileSync(metaFile, JSON.stringify({
+          ok: false,
+          error: err?.message || String(err)
+        }), 'utf8');
+      } catch { }
+      process.exit(1);
+    }
+  })();
 }
 
 if (!isMainThread && workerData && workerData.agCollectorHistoryWorker && parentPort) {
@@ -17791,6 +18179,8 @@ module.exports = {
   computeTokenHistoryFastDiskSig,
   computeTokenHistoryFastDiskSigAsync,
   resetTokenHistoryMemoryCacheForTest,
+  expireTokenHistoryTtlForTest,
+  runHistorySubprocessTask,
   getIncrementalReadStats,
   parseTranscriptForSessionTimeline,
   extractSessionToolInsights,
