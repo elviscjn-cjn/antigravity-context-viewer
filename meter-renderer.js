@@ -115395,6 +115395,8 @@ function createHostSettingsController(deps = {}) {
     let lastDrawMs = 0;
     let lastRawRafMs = 0;
     let lastActiveMs = 0;
+    let lastUserInteractionMs = 0;
+    let lastPointerWakeMs = 0;
     let highRefreshDetected = false;
     let docObserver = null;
     let rootResizeObserver = null;
@@ -115402,6 +115404,13 @@ function createHostSettingsController(deps = {}) {
     const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
     const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
+    const COMPOSER_GLOW_DEEP_SLEEP_MS = 30000;
+    const getNowMs = () => (typeof win?.performance?.now === 'function' ? win.performance.now() : (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const touchUserInteraction = (tsNow = null) => {
+      const ts = Number.isFinite(tsNow) ? tsNow : getNowMs();
+      lastUserInteractionMs = ts;
+      lastActiveMs = ts;
+    };
     const hasNativeSetTimeout = (() => {
       try {
         const fn = win?.setTimeout;
@@ -115498,14 +115507,19 @@ function createHostSettingsController(deps = {}) {
       }
       lastRawRafMs = ts;
       const isBurst = anyInstanceActiveBurst();
-      if (isBurst || lastActiveMs <= 0) lastActiveMs = ts;
+      if (lastUserInteractionMs <= 0) lastUserInteractionMs = ts;
+      if (isBurst || lastActiveMs <= 0) {
+        lastActiveMs = ts;
+        if (isBurst) lastUserInteractionMs = ts;
+      }
       const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
+      const isDeepSleep = !isBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS;
       const targetIntervalMs = isBurst
         ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
         : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
       if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
-        if (anyInstanceNeedsTick()) {
-          const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
+        if (anyInstanceNeedsTick() && !isDeepSleep) {
+          const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs)) + 2) : 0;
           scheduleNextFrame(remainMs);
         }
         return;
@@ -115527,11 +115541,12 @@ function createHostSettingsController(deps = {}) {
         inst.stepAndRender(ts, dtSec);
       }
 
-      if (anyInstanceNeedsTick()) {
-        const nextBurst = anyInstanceActiveBurst();
+      const nextBurst = anyInstanceActiveBurst();
+      const shouldSleepStatic = !nextBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS;
+      if (anyInstanceNeedsTick() && !shouldSleepStatic) {
         const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
           ? 0
-          : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) - 6);
+          : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) + 2);
         scheduleNextFrame(nextDelay);
       } else {
         lastFrameMs = 0;
@@ -115559,12 +115574,34 @@ function createHostSettingsController(deps = {}) {
       if (disposed) return;
       metrics.wakeCount += 1;
       metrics.lastWakeReason = String(reason || '');
+      if (reason !== 'sync_targets') {
+        touchUserInteraction();
+      }
       if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
         cancelLoop();
         for (const inst of instances.values()) inst.forceStopAndHide();
         return;
       }
       if (anyInstanceNeedsTick()) {
+        scheduleNextFrame();
+      }
+    }
+
+    function onUserActivityWake() {
+      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      touchUserInteraction();
+      if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
+        scheduleNextFrame();
+      }
+    }
+
+    function onPointerActivityWake() {
+      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      const now = getNowMs();
+      if (now - lastPointerWakeMs < 500) return;
+      lastPointerWakeMs = now;
+      touchUserInteraction(now);
+      if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
     }
@@ -115754,6 +115791,10 @@ function createHostSettingsController(deps = {}) {
       win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
       doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
+      doc.addEventListener?.('keydown', onUserActivityWake, true);
+      doc.addEventListener?.('pointerdown', onUserActivityWake, true);
+      doc.addEventListener?.('focusin', onUserActivityWake, true);
+      doc.addEventListener?.('pointermove', onPointerActivityWake, { passive: true });
 
       if (typeof ResizeObserver === 'function' && doc.documentElement) {
         rootResizeObserver = new ResizeObserver(() => {
@@ -115806,6 +115847,10 @@ function createHostSettingsController(deps = {}) {
         win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
+        doc?.removeEventListener?.('keydown', onUserActivityWake, true);
+        doc?.removeEventListener?.('pointerdown', onUserActivityWake, true);
+        doc?.removeEventListener?.('focusin', onUserActivityWake, true);
+        doc?.removeEventListener?.('pointermove', onPointerActivityWake);
       } catch { }
 
       if (reducedMotionMql) {
@@ -220526,7 +220571,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'cc8cfe8f71845395',
+    buildId: '31120eba79d56f06',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

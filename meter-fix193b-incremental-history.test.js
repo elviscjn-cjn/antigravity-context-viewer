@@ -239,3 +239,55 @@ test('fix193b-3: 独立子进程历史重算与直接执行结果完全一致（
   assert.deepEqual(subOut.dailyModelMapBySource, directOut.dailyModelMapBySource);
   assert.equal(subOut.speedRecords.length, directOut.speedRecords.length);
 });
+
+test('fix193b-4: 标准版 app.asar 子进程优先 ELECTRON_RUN_AS_NODE 且不禁用 asar，冷启动快照保存 baseSig 支持新增无用量 CLI 会话零重读账本', async (t) => {
+  const src = fs.readFileSync(path.join(__dirname, 'meter-collector.js'), 'utf8');
+  assert.match(
+    src,
+    /\.toLowerCase\(\)\.includes\(['"]\.asar['"]\)/,
+    'resolveHistorySubprocessNodeExec 必须检测 .asar 路径并优先 ELECTRON_RUN_AS_NODE 以免系统 node 加载失败退回主进程'
+  );
+  assert.match(
+    src,
+    /resolved\?\.runtime/,
+    'resolveHistorySubprocessNodeExec 必须读取 resolveNodeRuntime() 返回的 runtime 字段'
+  );
+  assert.doesNotMatch(
+    src,
+    /if\s*\(process\.env\.AG_COLLECTOR_HISTORY_SUBPROC\s*===\s*'1'[^\n]*\)\s*\{\s*process\.noAsar\s*=\s*true;/,
+    'AG_COLLECTOR_HISTORY_SUBPROC 子进程入口不得无条件设置 process.noAsar = true，否则 app.asar 内延迟 require 会失败'
+  );
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-fix193b-coldsnap-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const env = createBigSyntheticEnv(root, 400);
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  process.env.HOME = root;
+  process.env.USERPROFILE = root;
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
+    collector.resetTokenHistoryMemoryCacheForTest?.();
+  });
+  collector.resetTokenHistoryMemoryCacheForTest?.();
+
+  // 先建立持久化磁盘快照
+  const baseOut = await collector.collectTokenHistoryAsync({ force: true, useWorker: false, stateDir: env.stateDir });
+  // 模拟重启清空内存缓存，同时外部 CLI 创建了一个新的 0-token 临时会话目录
+  collector.resetTokenHistoryMemoryCacheForTest?.();
+  const simDir = path.join(env.agCliDir, 'brain', 'sim-cli-new-001', '.system_generated', 'logs');
+  fs.mkdirSync(simDir, { recursive: true });
+  fs.writeFileSync(path.join(simDir, 'transcript.jsonl'), JSON.stringify({
+    type: 'user',
+    timestamp: new Date().toISOString(),
+    content: 'cli-sim-tick-1'
+  }) + '\n', 'utf8');
+
+  const statsBefore = collector.getIncrementalReadStats();
+  const coldOut = await collector.collectTokenHistoryAsync({ useWorker: false, stateDir: env.stateDir });
+  const statsAfter = collector.getIncrementalReadStats();
+
+  assert.equal(coldOut.summary.grandTotalTokens, baseOut.summary.grandTotalTokens);
+  assert.equal(statsAfter.ledgerFullReads || 0, statsBefore.ledgerFullReads || 0, '冷启动命中持久化快照 baseSig 且新增会话无实质用量时不得全量重读大账本');
+});

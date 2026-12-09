@@ -180,3 +180,17 @@ test('fix193b-renderer-3: main.js 状态栏空闲圆点 is-idle 不得挂无限 
     '.csb-status-dot.is-idle 空闲态圆点不得使用无限 CSS animation'
   );
 });
+
+test('fix193b-renderer-4: composer-glow 无双倍 rAF 抖动，且超过 30s 无任何交互时保持光环常亮定格停帧、交互后立即恢复', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'composer-glow.js'), 'utf8');
+  assert.doesNotMatch(
+    src,
+    /COMPOSER_GLOW_IDLE_INTERVAL_MS\s*:\s*COMPOSER_GLOW_STEADY_INTERVAL_MS\)\s*-\s*6/,
+    'steady/idle 节流定时器不得提前 6ms 唤醒导致每次绘制触发双倍 rAF'
+  );
+  assert.match(
+    src,
+    /COMPOSER_GLOW_DEEP_SLEEP_MS/,
+    'composer-glow 应支持长时间无任何用户交互后的静态保帧休眠，避免挂机时持续占满 GPU 合成'
+  );
+});

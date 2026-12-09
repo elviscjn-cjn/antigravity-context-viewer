@@ -10018,15 +10018,21 @@ async function recordModelCallsAsync(newCalls = [], options = {}) {
 }
 
 function resolveHistorySubprocessNodeExec() {
+  const isAsarScript = String(__filename || '').toLowerCase().includes('.asar');
+  const isElectron = Boolean(process.versions && process.versions.electron);
+  if (isAsarScript && isElectron && process.execPath && origFsMethods.existsSync(process.execPath)) {
+    return { execPath: process.execPath, useElectronAsNode: true };
+  }
   try {
     const resolved = typeof resolveNodeRuntime === 'function' ? resolveNodeRuntime() : null;
-    const nodeBin = typeof resolved === 'string' ? resolved : (resolved?.nodePath || resolved?.path || '');
+    const nodeBin = typeof resolved === 'string'
+      ? resolved
+      : (resolved?.runtime || resolved?.nodePath || resolved?.path || '');
     if (nodeBin && origFsMethods.existsSync(nodeBin)) {
       return { execPath: nodeBin, useElectronAsNode: false };
     }
   } catch { }
   if (process.execPath && origFsMethods.existsSync(process.execPath)) {
-    const isElectron = Boolean(process.versions && process.versions.electron);
     return { execPath: process.execPath, useElectronAsNode: isElectron };
   }
   return null;
@@ -14481,8 +14487,7 @@ async function checkChangedTranscriptsAreNoopAsync(prevTranscriptSigs, nextTrans
         || (Array.isArray(rec.commandPrograms) && rec.commandPrograms.length > 0)
         || (Array.isArray(rec.skillNames) && rec.skillNames.length > 0)
         || rec.explicitTitle
-        || rec.workspaceHint
-        || (item.isNew && rec.isUserTurn && rec.firstUserMessage)) {
+        || rec.workspaceHint) {
         return false;
       }
     }
@@ -14490,7 +14495,9 @@ async function checkChangedTranscriptsAreNoopAsync(prevTranscriptSigs, nextTrans
   return true;
 }
 
-async function readTokenHistorySnapshotCacheAsync(options, expectedScopeKey, expectedDiskSig, todayKey) {
+async function readTokenHistorySnapshotCacheAsync(options, expectedScopeKey, expectedDiskState, todayKey) {
+  const expectedDiskSig = typeof expectedDiskState === 'string' ? expectedDiskState : (expectedDiskState?.sig || '');
+  const expectedBaseSig = typeof expectedDiskState === 'object' ? (expectedDiskState?.baseSig || '') : '';
   if (!expectedDiskSig || options.fs || options.customPlan) return null;
   try {
     const snapPath = getTokenHistorySnapshotCachePath(options);
@@ -14502,28 +14509,55 @@ async function readTokenHistorySnapshotCacheAsync(options, expectedScopeKey, exp
       || parsed.schemaVersion !== PROJECT_VERSION
       || parsed.scopeKey !== expectedScopeKey
       || parsed.todayKey !== todayKey
-      || parsed.diskSig !== expectedDiskSig
       || !parsed.out
       || !parsed.out.summary
     ) {
       return null;
     }
-    return parsed.out;
+    if (parsed.diskSig === expectedDiskSig) {
+      return {
+        out: parsed.out,
+        exactMatch: true,
+        baseSig: parsed.baseSig || expectedBaseSig,
+        transcriptSigs: (parsed.transcriptSigs && typeof parsed.transcriptSigs === 'object')
+          ? new Map(Object.entries(parsed.transcriptSigs))
+          : null
+      };
+    }
+    if (
+      expectedBaseSig
+      && parsed.baseSig === expectedBaseSig
+      && parsed.transcriptSigs
+      && typeof parsed.transcriptSigs === 'object'
+    ) {
+      return {
+        out: parsed.out,
+        exactMatch: false,
+        baseSig: parsed.baseSig,
+        transcriptSigs: new Map(Object.entries(parsed.transcriptSigs))
+      };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function writeTokenHistorySnapshotCacheSafe(options, { scopeKey, diskSig, todayKey, out }) {
+function writeTokenHistorySnapshotCacheSafe(options, { scopeKey, diskSig, baseSig, transcriptSigs, todayKey, out }) {
   if (!diskSig || !out || options.readOnly || options.fs || options.customPlan) return;
   try {
     const snapPath = getTokenHistorySnapshotCachePath(options);
+    const serializedTranscriptSigs = transcriptSigs instanceof Map
+      ? Object.fromEntries(transcriptSigs.entries())
+      : (transcriptSigs && typeof transcriptSigs === 'object' ? transcriptSigs : undefined);
     safeWriteJsonSync(snapPath, {
       version: TOKEN_HISTORY_SNAPSHOT_CACHE_VERSION,
       schemaVersion: PROJECT_VERSION,
       scopeKey,
       todayKey,
       diskSig,
+      ...(baseSig ? { baseSig } : {}),
+      ...(serializedTranscriptSigs ? { transcriptSigs: serializedTranscriptSigs } : {}),
       savedAt: Date.now(),
       out
     }, { indent: 0 });
@@ -14578,19 +14612,32 @@ async function collectTokenHistoryAsync(options = {}) {
         }
       }
       if (!cachedTokenHistory || cachedTokenHistoryScope !== scopeKey || cachedTokenHistoryTodayKey !== todayKeyNow) {
-        const diskSnap = await readTokenHistorySnapshotCacheAsync(options, scopeKey, curDiskSig, todayKeyNow);
-        if (diskSnap) {
-          incrementalReadStats.tokenHistoryDiskSigHits += 1;
-          if (canCacheByScope) {
-            cachedTokenHistory = diskSnap;
-            cachedTokenHistoryScope = scopeKey;
-            cachedTokenHistoryAt = Date.now();
-            cachedTokenHistoryDiskSig = curDiskSig;
-            cachedTokenHistoryBaseSig = curDiskState.baseSig;
-            cachedTokenHistoryTranscriptSigs = curDiskState.transcriptSigs;
-            cachedTokenHistoryTodayKey = todayKeyNow;
+        const diskSnap = await readTokenHistorySnapshotCacheAsync(options, scopeKey, curDiskState, todayKeyNow);
+        if (diskSnap && diskSnap.out) {
+          let usable = diskSnap.exactMatch === true;
+          if (!usable && diskSnap.transcriptSigs) {
+            usable = await checkChangedTranscriptsAreNoopAsync(
+              diskSnap.transcriptSigs,
+              curDiskState.transcriptSigs,
+              diskSnap.out?.summary?.totalConversations || 0
+            );
+            if (usable) {
+              incrementalReadStats.transcriptNoopFastPathHits += 1;
+            }
           }
-          return diskSnap;
+          if (usable) {
+            incrementalReadStats.tokenHistoryDiskSigHits += 1;
+            if (canCacheByScope) {
+              cachedTokenHistory = diskSnap.out;
+              cachedTokenHistoryScope = scopeKey;
+              cachedTokenHistoryAt = Date.now();
+              cachedTokenHistoryDiskSig = curDiskSig;
+              cachedTokenHistoryBaseSig = curDiskState.baseSig;
+              cachedTokenHistoryTranscriptSigs = curDiskState.transcriptSigs;
+              cachedTokenHistoryTodayKey = todayKeyNow;
+            }
+            return diskSnap.out;
+          }
         }
       }
     }
@@ -14674,6 +14721,8 @@ async function collectTokenHistoryAsync(options = {}) {
         writeTokenHistorySnapshotCacheSafe(options, {
           scopeKey,
           diskSig: nextDiskSig,
+          baseSig: nextDiskState.baseSig,
+          transcriptSigs: nextDiskState.transcriptSigs,
           todayKey: nextTodayKey,
           out: result.out
         });
@@ -16139,7 +16188,9 @@ async function collectSessionTimelineAsync(cascadeId, options = {}) {
 }
 
 if (process.env.AG_COLLECTOR_HISTORY_SUBPROC === '1' && process.env.AG_HIST_REQ_FILE && process.env.AG_HIST_RES_FILE && process.env.AG_HIST_META_FILE) {
-  process.noAsar = true;
+  if (!String(__filename || '').toLowerCase().includes('.asar')) {
+    process.noAsar = true;
+  }
   (async () => {
     const reqFile = process.env.AG_HIST_REQ_FILE;
     const resFile = process.env.AG_HIST_RES_FILE;
