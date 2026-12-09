@@ -68654,6 +68654,7 @@ let activeCnyTimerId = null;
   }
 
   let cachedKnownProductsSnapshot = null;
+  let cachedSpeedModelTriples = null;
 
   /** 将所有已知模型、当前会话和历史调用按产品维度分组（带签名缓存与调用模型去重，避免每次渲染重复全量分组） */
   function getKnownModelProducts() {
@@ -68806,8 +68807,43 @@ let activeCnyTimerId = null;
       }, false);
     }
 
-    // 先按 (modelId, label, effort) 去重，避免成百上千条同模型历史/会话调用重复执行产品分组
+    // 对大型 speedRecords 数组独立按引用记忆化去重模型三元组，避免每次 sessionCalls 更新重扫数万条历史调用
+    if (
+      !cachedSpeedModelTriples
+      || cachedSpeedModelTriples.speedRef !== speedRecords
+      || cachedSpeedModelTriples.speedLen !== speedLen
+      || cachedSpeedModelTriples.speedEdge !== speedEdge
+    ) {
+      const seenSpeedSig = new Set();
+      const triples = [];
+      if (Array.isArray(speedRecords)) {
+        for (let i = 0; i < speedRecords.length; i++) {
+          const c = speedRecords[i];
+          if (!c) continue;
+          const mid = c.modelExactId || c.modelId || c.model;
+          if (!mid) continue;
+          const lbl = c.modelLabel || c.model || mid;
+          const eff = c.effort || '';
+          const sig = `${mid}\0${lbl}\0${eff}`;
+          if (seenSpeedSig.has(sig)) continue;
+          seenSpeedSig.add(sig);
+          triples.push({ modelId: mid, label: lbl, effort: eff || undefined, sig });
+        }
+      }
+      cachedSpeedModelTriples = { speedRef: speedRecords, speedLen, speedEdge, triples };
+    }
+
     const seenCallModels = new Set();
+    for (let i = 0; i < cachedSpeedModelTriples.triples.length; i++) {
+      const item = cachedSpeedModelTriples.triples[i];
+      if (seenCallModels.has(item.sig)) continue;
+      seenCallModels.add(item.sig);
+      ensureProduct({
+        modelId: item.modelId,
+        label: item.label,
+        effort: item.effort
+      }, false);
+    }
     const processCallList = (list) => {
       if (!Array.isArray(list)) return;
       for (let i = 0; i < list.length; i++) {
@@ -68827,7 +68863,6 @@ let activeCnyTimerId = null;
         }, false);
       }
     };
-    processCallList(speedRecords);
     processCallList(sessionCalls);
 
     for (const [k, pref] of Object.entries(prefsMap)) {
@@ -115211,12 +115246,25 @@ function createHostSettingsController(deps = {}) {
     let lastFrameMs = 0;
     let lastDrawMs = 0;
     let lastRawRafMs = 0;
+    let lastActiveMs = 0;
     let highRefreshDetected = false;
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
     const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
+    const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
+    const hasNativeSetTimeout = (() => {
+      try {
+        const fn = win?.setTimeout;
+        return typeof fn === 'function' && /\[native code\]/.test(Function.prototype.toString.call(fn));
+      } catch {
+        return false;
+      }
+    })();
+    function useSteadyThrottleTimer() {
+      return Boolean(highRefreshDetected || hasNativeSetTimeout);
+    }
 
     const metrics = {
       rafCallbackCount: 0,
@@ -115301,10 +115349,15 @@ function createHostSettingsController(deps = {}) {
         if (rawDelta > 0 && rawDelta < 10) highRefreshDetected = true;
       }
       lastRawRafMs = ts;
-      const targetIntervalMs = anyInstanceActiveBurst() ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS;
+      const isBurst = anyInstanceActiveBurst();
+      if (isBurst || lastActiveMs <= 0) lastActiveMs = ts;
+      const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
+      const targetIntervalMs = isBurst
+        ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
+        : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
       if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
         if (anyInstanceNeedsTick()) {
-          const remainMs = highRefreshDetected ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
+          const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
           scheduleNextFrame(remainMs);
         }
         return;
@@ -115317,7 +115370,7 @@ function createHostSettingsController(deps = {}) {
           metrics.frameIntervalsMs.push(Math.round(deltaMs * 100) / 100);
           if (metrics.frameIntervalsMs.length > 180) metrics.frameIntervalsMs.shift();
         }
-        dtSec = Math.min(0.1, Math.max(0.001, deltaMs / 1000));
+        dtSec = Math.min(0.15, Math.max(0.001, deltaMs / 1000));
       }
       lastFrameMs = ts;
       lastDrawMs = ts;
@@ -115327,7 +115380,10 @@ function createHostSettingsController(deps = {}) {
       }
 
       if (anyInstanceNeedsTick()) {
-        const nextDelay = (!highRefreshDetected || anyInstanceActiveBurst()) ? 0 : (COMPOSER_GLOW_STEADY_INTERVAL_MS - 8);
+        const nextBurst = anyInstanceActiveBurst();
+        const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
+          ? 0
+          : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) - 6);
         scheduleNextFrame(nextDelay);
       } else {
         lastFrameMs = 0;
@@ -118901,6 +118957,20 @@ function createHostSettingsController(deps = {}) {
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
       }
+      const nextSteadySig = `${targetPos.x.toFixed(1)}|${targetPos.y.toFixed(1)}|${targetPos.h.toFixed(1)}|${caretVisibleInViewport ? 1 : 0}|${currentPrediction.hasPrediction ? 1 : 0}|${isFocused ? 1 : 0}`;
+      if (
+        steadyStaticSig
+        && steadyStaticSig === nextSteadySig
+        && rafId === null
+        && !sweepAnim
+        && particles.length === 0
+        && keystrokeEnergy === 0
+        && beamAlpha >= 0.995
+        && !getReducedMotion()
+      ) {
+        return measured;
+      }
+      steadyStaticSig = '';
       ensureLoopRunning();
       return measured;
     }
@@ -118970,6 +119040,7 @@ function createHostSettingsController(deps = {}) {
 
     const TYPING_FX_MIN_FRAME_MS = 15;
     let lastRenderedFrameMs = 0;
+    let steadyStaticSig = '';
 
     function renderFrame(now) {
       rafId = null;
@@ -119102,9 +119173,11 @@ function createHostSettingsController(deps = {}) {
         && (!currentPrediction.hasPrediction || revealProgress >= 0.995)
       );
       if (isSteadyStatic) {
+        steadyStaticSig = `${targetPos.x.toFixed(1)}|${targetPos.y.toFixed(1)}|${targetPos.h.toFixed(1)}|${caretVisibleInViewport ? 1 : 0}|${currentPrediction.hasPrediction ? 1 : 0}|${isFocused ? 1 : 0}`;
         metrics.rafRunning = false;
         return;
       }
+      steadyStaticSig = '';
 
       if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
         metrics.rafRunning = true;
@@ -219215,7 +219288,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '7eff32995e3f8e39',
+    buildId: '05460ff26c92376c',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

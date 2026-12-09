@@ -27805,6 +27805,7 @@
   }
 
   let cachedKnownProductsSnapshot = null;
+  let cachedSpeedModelTriples = null;
 
   /** 将所有已知模型、当前会话和历史调用按产品维度分组（带签名缓存与调用模型去重，避免每次渲染重复全量分组） */
   function getKnownModelProducts() {
@@ -27957,8 +27958,43 @@
       }, false);
     }
 
-    // 先按 (modelId, label, effort) 去重，避免成百上千条同模型历史/会话调用重复执行产品分组
+    // 对大型 speedRecords 数组独立按引用记忆化去重模型三元组，避免每次 sessionCalls 更新重扫数万条历史调用
+    if (
+      !cachedSpeedModelTriples
+      || cachedSpeedModelTriples.speedRef !== speedRecords
+      || cachedSpeedModelTriples.speedLen !== speedLen
+      || cachedSpeedModelTriples.speedEdge !== speedEdge
+    ) {
+      const seenSpeedSig = new Set();
+      const triples = [];
+      if (Array.isArray(speedRecords)) {
+        for (let i = 0; i < speedRecords.length; i++) {
+          const c = speedRecords[i];
+          if (!c) continue;
+          const mid = c.modelExactId || c.modelId || c.model;
+          if (!mid) continue;
+          const lbl = c.modelLabel || c.model || mid;
+          const eff = c.effort || '';
+          const sig = `${mid}\0${lbl}\0${eff}`;
+          if (seenSpeedSig.has(sig)) continue;
+          seenSpeedSig.add(sig);
+          triples.push({ modelId: mid, label: lbl, effort: eff || undefined, sig });
+        }
+      }
+      cachedSpeedModelTriples = { speedRef: speedRecords, speedLen, speedEdge, triples };
+    }
+
     const seenCallModels = new Set();
+    for (let i = 0; i < cachedSpeedModelTriples.triples.length; i++) {
+      const item = cachedSpeedModelTriples.triples[i];
+      if (seenCallModels.has(item.sig)) continue;
+      seenCallModels.add(item.sig);
+      ensureProduct({
+        modelId: item.modelId,
+        label: item.label,
+        effort: item.effort
+      }, false);
+    }
     const processCallList = (list) => {
       if (!Array.isArray(list)) return;
       for (let i = 0; i < list.length; i++) {
@@ -27978,7 +28014,6 @@
         }, false);
       }
     };
-    processCallList(speedRecords);
     processCallList(sessionCalls);
 
     for (const [k, pref] of Object.entries(prefsMap)) {

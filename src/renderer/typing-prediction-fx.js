@@ -2653,6 +2653,20 @@
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
       }
+      const nextSteadySig = `${targetPos.x.toFixed(1)}|${targetPos.y.toFixed(1)}|${targetPos.h.toFixed(1)}|${caretVisibleInViewport ? 1 : 0}|${currentPrediction.hasPrediction ? 1 : 0}|${isFocused ? 1 : 0}`;
+      if (
+        steadyStaticSig
+        && steadyStaticSig === nextSteadySig
+        && rafId === null
+        && !sweepAnim
+        && particles.length === 0
+        && keystrokeEnergy === 0
+        && beamAlpha >= 0.995
+        && !getReducedMotion()
+      ) {
+        return measured;
+      }
+      steadyStaticSig = '';
       ensureLoopRunning();
       return measured;
     }
@@ -2722,6 +2736,7 @@
 
     const TYPING_FX_MIN_FRAME_MS = 15;
     let lastRenderedFrameMs = 0;
+    let steadyStaticSig = '';
 
     function renderFrame(now) {
       rafId = null;
@@ -2854,9 +2869,11 @@
         && (!currentPrediction.hasPrediction || revealProgress >= 0.995)
       );
       if (isSteadyStatic) {
+        steadyStaticSig = `${targetPos.x.toFixed(1)}|${targetPos.y.toFixed(1)}|${targetPos.h.toFixed(1)}|${caretVisibleInViewport ? 1 : 0}|${currentPrediction.hasPrediction ? 1 : 0}|${isFocused ? 1 : 0}`;
         metrics.rafRunning = false;
         return;
       }
+      steadyStaticSig = '';
 
       if (hasWork || beamAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || lineAlpha > TYPING_PREDICTION_FX_IDLE_EPSILON || particles.length > 0) {
         metrics.rafRunning = true;

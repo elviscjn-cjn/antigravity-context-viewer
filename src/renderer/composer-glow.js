@@ -2047,12 +2047,25 @@
     let lastFrameMs = 0;
     let lastDrawMs = 0;
     let lastRawRafMs = 0;
+    let lastActiveMs = 0;
     let highRefreshDetected = false;
     let docObserver = null;
     let rootResizeObserver = null;
     let syncTargetsScheduled = false;
     const COMPOSER_GLOW_ACTIVE_INTERVAL_MS = 16;
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
+    const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
+    const hasNativeSetTimeout = (() => {
+      try {
+        const fn = win?.setTimeout;
+        return typeof fn === 'function' && /\[native code\]/.test(Function.prototype.toString.call(fn));
+      } catch {
+        return false;
+      }
+    })();
+    function useSteadyThrottleTimer() {
+      return Boolean(highRefreshDetected || hasNativeSetTimeout);
+    }
 
     const metrics = {
       rafCallbackCount: 0,
@@ -2137,10 +2150,15 @@
         if (rawDelta > 0 && rawDelta < 10) highRefreshDetected = true;
       }
       lastRawRafMs = ts;
-      const targetIntervalMs = anyInstanceActiveBurst() ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS;
+      const isBurst = anyInstanceActiveBurst();
+      if (isBurst || lastActiveMs <= 0) lastActiveMs = ts;
+      const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
+      const targetIntervalMs = isBurst
+        ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
+        : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
       if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
         if (anyInstanceNeedsTick()) {
-          const remainMs = highRefreshDetected ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
+          const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs))) : 0;
           scheduleNextFrame(remainMs);
         }
         return;
@@ -2153,7 +2171,7 @@
           metrics.frameIntervalsMs.push(Math.round(deltaMs * 100) / 100);
           if (metrics.frameIntervalsMs.length > 180) metrics.frameIntervalsMs.shift();
         }
-        dtSec = Math.min(0.1, Math.max(0.001, deltaMs / 1000));
+        dtSec = Math.min(0.15, Math.max(0.001, deltaMs / 1000));
       }
       lastFrameMs = ts;
       lastDrawMs = ts;
@@ -2163,7 +2181,10 @@
       }
 
       if (anyInstanceNeedsTick()) {
-        const nextDelay = (!highRefreshDetected || anyInstanceActiveBurst()) ? 0 : (COMPOSER_GLOW_STEADY_INTERVAL_MS - 8);
+        const nextBurst = anyInstanceActiveBurst();
+        const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
+          ? 0
+          : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) - 6);
         scheduleNextFrame(nextDelay);
       } else {
         lastFrameMs = 0;

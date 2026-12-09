@@ -1519,12 +1519,21 @@ const incrementalReadStats = {
   collectIncrementalRuns: 0,
   collectFullRuns: 0,
   transcriptCacheHits: 0,
+  transcriptDiskCacheHits: 0,
   transcriptIncrementalReads: 0,
   transcriptFullReads: 0,
   transcriptLastBytesRead: 0,
   timelineCacheHits: 0,
-  tokenHistoryDiskSigHits: 0
+  tokenHistoryDiskSigHits: 0,
+  speedDbDiskCacheHits: 0
 };
+
+function getIncrementalReadStats() {
+  return {
+    ...incrementalReadStats,
+    fullReads: incrementalReadStats.transcriptFullReads
+  };
+}
 
 let cachedTokenHistoryDiskSig = '';
 
@@ -11643,6 +11652,23 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     return !commandNonPrograms.has(text.toLowerCase());
   };
 
+  const TRANSCRIPT_DISK_CACHE_VERSION = 1;
+  const transcriptDiskCachePath = path.join(agDir, 'transcript_scan_cache_v1.json');
+  const canUseTranscriptDiskCache = !options.fs && !isFsMonkeyPatched();
+  let transcriptDiskCacheEntries = Object.create(null);
+  let transcriptDiskCacheDirty = false;
+  if (canUseTranscriptDiskCache) {
+    try {
+      if (origFsMethods.existsSync(transcriptDiskCachePath)) {
+        const parsedDiskCache = JSON.parse(origFsMethods.readFileSync(transcriptDiskCachePath, 'utf8'));
+        if (parsedDiskCache && parsedDiskCache.version === TRANSCRIPT_DISK_CACHE_VERSION && parsedDiskCache.files && typeof parsedDiskCache.files === 'object') {
+          transcriptDiskCacheEntries = parsedDiskCache.files;
+        }
+      }
+    } catch { }
+  }
+  const seenTranscriptNormKeys = new Set();
+
   for (let jIdx = 0; jIdx < transcriptJobs.length; jIdx++) {
     const job = transcriptJobs[jIdx];
     if (jIdx > 0 && jIdx % 15 === 0) {
@@ -11650,7 +11676,27 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     }
     try {
       const st = fs.statSync(job.path);
-      const loaded = loadIncrementalTranscriptRecords(job.path, st, transcriptFileCache);
+      const normJobPath = process.platform === 'win32' ? path.resolve(job.path).toLowerCase() : path.resolve(job.path);
+      seenTranscriptNormKeys.add(normJobPath);
+      const mtimeInt = Math.trunc(st.mtimeMs);
+      let loaded = null;
+      let hitDiskEntry = null;
+      if (canUseTranscriptDiskCache && !transcriptFileCache.has(job.path)) {
+        const dc = transcriptDiskCacheEntries[normJobPath];
+        if (dc && dc.size === st.size && dc.mtimeMs === mtimeInt && Array.isArray(dc.records)) {
+          hitDiskEntry = dc;
+          incrementalReadStats.transcriptDiskCacheHits += 1;
+          loaded = {
+            records: dc.records,
+            mode: 'cache-hit',
+            bytesRead: 0,
+            cachedEntry: dc
+          };
+        }
+      }
+      if (!loaded) {
+        loaded = loadIncrementalTranscriptRecords(job.path, st, transcriptFileCache);
+      }
       const fileRecords = loaded.records;
 
       if (loaded.mode === 'cache-hit') {
@@ -11659,13 +11705,24 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
           loaded.cachedEntry.hasPendingDbMeta = fileRecords.some(
             r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
           );
+          if (hitDiskEntry) transcriptDiskCacheDirty = true;
         }
       } else {
         backfillMissingModelsFromConversationDb(fileRecords, job.convDir, options);
+        const hasPendingDbMeta = fileRecords.some(
+          r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
+        );
         if (loaded.cachedEntry) {
-          loaded.cachedEntry.hasPendingDbMeta = fileRecords.some(
-            r => r && r.tot > 0 && (needsDbLabelEnrichment(r) || !r.modelExactId || r.ttftSec == null || r.streamingSec == null)
-          );
+          loaded.cachedEntry.hasPendingDbMeta = hasPendingDbMeta;
+        }
+        if (canUseTranscriptDiskCache) {
+          transcriptDiskCacheEntries[normJobPath] = {
+            size: st.size,
+            mtimeMs: mtimeInt,
+            hasPendingDbMeta,
+            records: fileRecords
+          };
+          transcriptDiskCacheDirty = true;
         }
       }
 
@@ -12731,18 +12788,79 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
 
   const costEstimate = costEstimateAll;
 
+  const DB_SPEED_CACHE_VERSION = 1;
+  const dbSpeedCachePath = path.join(agDir, 'db_speed_meta_cache_v1.json');
+  const canUseDbSpeedCache = !options.fs && !isFsMonkeyPatched();
+  let dbSpeedDiskFiles = Object.create(null);
+  let dbSpeedDiskDirty = false;
+  if (canUseDbSpeedCache) {
+    try {
+      if (origFsMethods.existsSync(dbSpeedCachePath)) {
+        const parsedSpeedCache = JSON.parse(origFsMethods.readFileSync(dbSpeedCachePath, 'utf8'));
+        if (parsedSpeedCache && parsedSpeedCache.version === DB_SPEED_CACHE_VERSION && parsedSpeedCache.files && typeof parsedSpeedCache.files === 'object') {
+          dbSpeedDiskFiles = parsedSpeedCache.files;
+        }
+      }
+    } catch { }
+  }
+
   const localSpeedDb = new Map();
+  const LOCAL_SPEED_DB_MAX = 8;
+  const loadCompactDbSpeedSteps = (dbPath, cid) => {
+    const sigInfo = getDbFileCacheSig(dbPath);
+    if (!sigInfo || !sigInfo.dbSize) return null;
+    const normPath = process.platform === 'win32' ? path.resolve(dbPath).toLowerCase() : path.resolve(dbPath);
+    if (canUseDbSpeedCache) {
+      const hit = dbSpeedDiskFiles[normPath];
+      if (hit && hit.sig === sigInfo.sig && hit.steps && typeof hit.steps === 'object') {
+        incrementalReadStats.speedDbDiskCacheHits += 1;
+        return hit.steps;
+      }
+    }
+    const meta = loadConversationDbMeta(dbPath, cid);
+    const compactSteps = Object.create(null);
+    if (meta && meta.stepMetaMap && meta.stepMetaMap.size > 0) {
+      for (const [stIdx, item] of meta.stepMetaMap.entries()) {
+        if (!item || !item.responseId) continue;
+        if (item.durationSec == null && item.ttftSec == null && item.streamingSec == null && item.tps == null && item.streamingTps == null) continue;
+        compactSteps[String(stIdx)] = {
+          responseId: item.responseId,
+          ...(item.durationSec != null ? { durationSec: item.durationSec } : {}),
+          ...(item.ttftSec != null ? { ttftSec: item.ttftSec } : {}),
+          ...(item.streamingSec != null ? { streamingSec: item.streamingSec } : {}),
+          ...(item.tps != null ? { tps: item.tps } : {}),
+          ...(item.streamingTps != null ? { streamingTps: item.streamingTps } : {}),
+          ...(item.origin ? { origin: item.origin } : {})
+        };
+      }
+    }
+    if (canUseDbSpeedCache) {
+      dbSpeedDiskFiles[normPath] = { sig: sigInfo.sig, steps: compactSteps };
+      dbSpeedDiskDirty = true;
+    }
+    return compactSteps;
+  };
   const speedDbMeta = call => {
     const cid = String(call.cascadeId || '');
     if (!UUID_SESSION_FILE_RE.test(`${cid}.db`) || !Number.isInteger(call.stepIndex) || options.fs || isFsMonkeyPatched()) return null;
     const source = call.source === 'cli' ? 'cli' : 'desktop';
     const key = `${source}:${cid}`;
     if (!localSpeedDb.has(key)) {
+      if (localSpeedDb.size >= LOCAL_SPEED_DB_MAX) {
+        const oldest = localSpeedDb.keys().next().value;
+        if (oldest) localSpeedDb.delete(oldest);
+      }
       const dirs = source === 'cli' ? cliAgDirs : desktopAgDirs;
-      localSpeedDb.set(key, dirs.map(dir => loadConversationDbMeta(path.join(dir, 'conversations', `${cid}.db`), cid).stepMetaMap).filter(map => map.size));
+      const stepMaps = [];
+      for (const dir of dirs) {
+        const stepsObj = loadCompactDbSpeedSteps(path.join(dir, 'conversations', `${cid}.db`), cid);
+        if (stepsObj && Object.keys(stepsObj).length > 0) stepMaps.push(stepsObj);
+      }
+      localSpeedDb.set(key, stepMaps);
     }
-    for (const map of localSpeedDb.get(key)) {
-      const meta = map.get(call.stepIndex);
+    const stepKey = String(call.stepIndex);
+    for (const stepsObj of localSpeedDb.get(key)) {
+      const meta = stepsObj[stepKey];
       if (meta?.responseId && (meta.responseId === call.responseId || meta.responseId === call.callId)) return meta;
     }
     return null;
@@ -13746,6 +13864,31 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     }
   }
   out.revision = revHash.digest('hex').slice(0, 16);
+
+  if (canUseTranscriptDiskCache && !options.readOnly) {
+    for (const k of Object.keys(transcriptDiskCacheEntries)) {
+      if (!seenTranscriptNormKeys.has(k)) {
+        delete transcriptDiskCacheEntries[k];
+        transcriptDiskCacheDirty = true;
+      }
+    }
+    if (transcriptDiskCacheDirty) {
+      try {
+        safeWriteJsonSync(transcriptDiskCachePath, {
+          version: TRANSCRIPT_DISK_CACHE_VERSION,
+          files: transcriptDiskCacheEntries
+        }, { indent: 0 });
+      } catch { }
+    }
+  }
+  if (canUseDbSpeedCache && !options.readOnly && dbSpeedDiskDirty) {
+    try {
+      safeWriteJsonSync(dbSpeedCachePath, {
+        version: DB_SPEED_CACHE_VERSION,
+        files: dbSpeedDiskFiles
+      }, { indent: 0 });
+    } catch { }
+  }
 
   if (options._inWorker) {
     ledgerCacheByPath.clear();
@@ -17664,6 +17807,7 @@ module.exports = {
   computeTokenHistoryFastDiskSig,
   computeTokenHistoryFastDiskSigAsync,
   resetTokenHistoryMemoryCacheForTest,
+  getIncrementalReadStats,
   parseTranscriptForSessionTimeline,
   extractSessionToolInsights,
   buildSessionCompositionBreakdown,
