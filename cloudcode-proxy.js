@@ -27,6 +27,7 @@ const CHECKPOINT_VARIANT_KEY = 'checkpoint-variant';
 const MIN_CONTEXT_LIMIT = 32000;
 const MAX_CONTEXT_LIMIT = 2000000;
 const MIN_OUTPUT_RESERVE = 40000;
+const DEFAULT_CONTEXT_OVERRIDE_SPEC = 'dynamic';
 const MAX_INTERCEPT_BYTES = 16 * 1024 * 1024;
 const TRANSIENT_FAILURE_WINDOW_MS = 60 * 1000;
 const TRANSIENT_FAILURE_THRESHOLD = 2;
@@ -118,15 +119,61 @@ function isValidUpstreamCloudCodeUrl(rawUrl, { allowHttp = false, allowLoopback 
   }
 }
 
+/**
+ * 解析单条上下文上限规则契约：
+ * - 'dynamic' | 'auto'            -> { kind: 'dynamic', canonical: 'dynamic' }
+ * - '<10~100>%' (如 '95%')        -> { kind: 'percent', percent: 95, canonical: '95%' }
+ * - 整数或 K/M 简写 (如 '512K')    -> { kind: 'fixed', tokens: 512000, canonical: 512000 }
+ * 不符合契约的输入返回 null。
+ */
+function parseContextOverrideSpec(rawVal) {
+  if (typeof rawVal === 'number') {
+    if (Number.isSafeInteger(rawVal) && rawVal >= MIN_CONTEXT_LIMIT && rawVal <= MAX_CONTEXT_LIMIT) {
+      return { kind: 'fixed', tokens: rawVal, canonical: rawVal };
+    }
+    return null;
+  }
+  if (typeof rawVal !== 'string') return null;
+  const trimmed = rawVal.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+  if (lower === 'dynamic' || lower === 'auto') {
+    return { kind: 'dynamic', canonical: 'dynamic' };
+  }
+
+  const pctMatch = lower.match(/^(\d+(?:\.\d+)?)%$/);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    if (Number.isFinite(pct) && pct >= 10 && pct <= 100) {
+      const cleanPct = Number(pct.toFixed(2));
+      return { kind: 'percent', percent: cleanPct, canonical: `${cleanPct}%` };
+    }
+    return null;
+  }
+
+  const unitMatch = lower.replace(/[,\s_]/g, '').match(/^(\d+(?:\.\d+)?)(k|m)?$/);
+  if (unitMatch) {
+    const base = Number(unitMatch[1]);
+    const unit = unitMatch[2] || '';
+    const mult = unit === 'm' ? 1000000 : (unit === 'k' ? 1000 : 1);
+    const tokens = Math.round(base * mult);
+    if (Number.isSafeInteger(tokens) && tokens >= MIN_CONTEXT_LIMIT && tokens <= MAX_CONTEXT_LIMIT) {
+      return { kind: 'fixed', tokens, canonical: tokens };
+    }
+  }
+  return null;
+}
+
 function normalizeContextOverrides(rawRules) {
   const clean = {};
   if (!rawRules || typeof rawRules !== 'object' || Array.isArray(rawRules)) return clean;
   for (const [k, v] of Object.entries(rawRules)) {
     const key = String(k || '').trim();
     if (!key || key.length > 140) continue;
-    const num = Number(v);
-    if (Number.isSafeInteger(num) && num >= MIN_CONTEXT_LIMIT && num <= MAX_CONTEXT_LIMIT) {
-      clean[key] = num;
+    const spec = parseContextOverrideSpec(v);
+    if (spec) {
+      clean[key] = spec.canonical;
     }
   }
   return clean;
@@ -163,6 +210,30 @@ function computeModelDynamicCeiling(modelInfo) {
   const maxOutput = Number.isFinite(rawOutput) && rawOutput > 0 ? rawOutput : 0;
   const reserve = Math.max(maxOutput, MIN_OUTPUT_RESERVE);
   return maxTokens > reserve ? Math.floor(maxTokens - reserve) : 0;
+}
+
+/**
+ * 按模型物理窗口元数据 (maxTokens / maxOutputTokens) 求值单模型的上下文上限：
+ * - dynamic：取可用输入窗口上界 C_dyn = maxTokens - max(maxOutputTokens, 40000)
+ * - percent：取 floor(C_dyn * p / 100)，在各尺寸模型上保留一致的分词估算与压缩提示余量
+ * - fixed：取指定值，并在模型上报了物理窗口时以 C_dyn 封顶避免违反后端校验约束
+ * 若动态/比例策略缺失模型 maxTokens 元数据，返回 null 跳过该模型，不猜测窗口大小。
+ */
+function resolveModelContextLimit(ruleValue, modelInfo) {
+  const spec = parseContextOverrideSpec(ruleValue);
+  if (!spec) return null;
+
+  const ceiling = computeModelDynamicCeiling(modelInfo);
+  if (spec.kind === 'dynamic') {
+    return ceiling >= MIN_CONTEXT_LIMIT ? ceiling : null;
+  }
+  if (spec.kind === 'percent') {
+    if (ceiling < MIN_CONTEXT_LIMIT) return null;
+    const scaled = Math.floor((ceiling * spec.percent) / 100);
+    return scaled >= MIN_CONTEXT_LIMIT ? scaled : null;
+  }
+  const limit = ceiling >= MIN_CONTEXT_LIMIT ? Math.min(spec.tokens, ceiling) : spec.tokens;
+  return Number.isSafeInteger(limit) && limit >= MIN_CONTEXT_LIMIT ? limit : null;
 }
 
 function patchCheckpointerJsonString(rawJsonStr, limit) {
@@ -230,9 +301,8 @@ function rewriteFetchAvailableModelsPayload(rawText, overrides) {
     ]);
     if (!matched) continue;
 
-    const ceiling = computeModelDynamicCeiling(modelInfo);
-    const limit = ceiling >= MIN_CONTEXT_LIMIT ? Math.min(matched.value, ceiling) : matched.value;
-    if (!Number.isSafeInteger(limit) || limit < MIN_CONTEXT_LIMIT) continue;
+    const limit = resolveModelContextLimit(matched.value, modelInfo);
+    if (!limit) continue;
 
     if (!modelInfo.modelExperiments || typeof modelInfo.modelExperiments !== 'object' || Array.isArray(modelInfo.modelExperiments)) {
       modelInfo.modelExperiments = {};
@@ -1199,10 +1269,13 @@ function getSharedCloudCodeProxy(options = {}) {
 
 module.exports = {
   DEFAULT_UPSTREAM_CLOUDCODE_URL,
+  DEFAULT_CONTEXT_OVERRIDE_SPEC,
   CHECKPOINTER_KEY,
   classifyCloudCodeUpstreamError,
   isValidUpstreamCloudCodeUrl,
   openUpstreamProxySocket,
+  parseContextOverrideSpec,
+  resolveModelContextLimit,
   normalizeContextOverrides,
   rewriteFetchAvailableModelsPayload,
   createCloudCodeContextProxy,

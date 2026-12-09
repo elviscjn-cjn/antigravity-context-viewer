@@ -25,7 +25,10 @@ const {
   relaunchDesktopHost
 } = require('./launcher-config');
 const {
+  DEFAULT_CONTEXT_OVERRIDE_SPEC,
   isValidUpstreamCloudCodeUrl,
+  parseContextOverrideSpec,
+  resolveModelContextLimit,
   normalizeContextOverrides,
   rewriteFetchAvailableModelsPayload,
   createCloudCodeContextProxy
@@ -440,20 +443,86 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   }
 });
 
-test('meter-collector: nativeMountMode 与 CloudCode 上下文配置持久落盘并可读回', () => {
+test('meter-collector: nativeMountMode 与 CloudCode 上下文配置持久落盘并可读回（含 dynamic / 百分比 / K/M 简写）', () => {
+  assert.equal(DEFAULT_CONTEXT_OVERRIDE_SPEC, 'dynamic');
+  assert.deepEqual(parseContextOverrideSpec('dynamic'), { kind: 'dynamic', canonical: 'dynamic' });
+  assert.deepEqual(parseContextOverrideSpec('AUTO'), { kind: 'dynamic', canonical: 'dynamic' });
+  assert.deepEqual(parseContextOverrideSpec('95%'), { kind: 'percent', percent: 95, canonical: '95%' });
+  assert.deepEqual(parseContextOverrideSpec('87.5%'), { kind: 'percent', percent: 87.5, canonical: '87.5%' });
+  assert.deepEqual(parseContextOverrideSpec('512K'), { kind: 'fixed', tokens: 512000, canonical: 512000 });
+  assert.deepEqual(parseContextOverrideSpec('0.8M'), { kind: 'fixed', tokens: 800000, canonical: 800000 });
+  assert.equal(parseContextOverrideSpec('5%'), null);
+  assert.equal(parseContextOverrideSpec('105%'), null);
+  assert.equal(parseContextOverrideSpec('unknown'), null);
+
+  // 单模型动态与比例求值：比例基于可用输入预算 C_dyn = maxTokens - max(maxOutputTokens, 40000)
+  const gemini1M = { maxTokens: 1048576, maxOutputTokens: 65536 }; // C_dyn = 983040
+  const claude200K = { maxTokens: 200000, maxOutputTokens: 64000 }; // C_dyn = 136000
+  const noMetaModel = { model: 'MODEL_UNKNOWN' };
+  assert.equal(resolveModelContextLimit('dynamic', gemini1M), 983040);
+  assert.equal(resolveModelContextLimit('100%', gemini1M), 983040);
+  assert.equal(resolveModelContextLimit('95%', gemini1M), 933888);
+  assert.equal(resolveModelContextLimit('dynamic', claude200K), 136000);
+  assert.equal(resolveModelContextLimit('95%', claude200K), 129200);
+  assert.equal(resolveModelContextLimit('dynamic', noMetaModel), null, '缺失 maxTokens 元数据时跳过不猜测');
+  assert.equal(resolveModelContextLimit('95%', noMetaModel), null, '缺失 maxTokens 元数据时比例策略跳过不猜测');
+
+  const multiModelPayload = JSON.stringify({
+    models: {
+      'gemini-1m': { model: 'MODEL_PLACEHOLDER_M420', ...gemini1M },
+      'claude-200k': { model: 'MODEL_CLAUDE_SONNET_4_6', ...claude200K },
+      'mystery-no-meta': noMetaModel
+    }
+  });
+  const dynRewritten = rewriteFetchAvailableModelsPayload(multiModelPayload, { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC });
+  assert.equal(dynRewritten.modified, true);
+  const dynData = JSON.parse(dynRewritten.text);
+  assert.equal(
+    JSON.parse(dynData.models['gemini-1m'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '983040'
+  );
+  assert.equal(
+    JSON.parse(dynData.models['claude-200k'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '136000'
+  );
+  assert.equal(dynData.models['mystery-no-meta'].modelExperiments, undefined);
+
+  const pctRewritten = rewriteFetchAvailableModelsPayload(multiModelPayload, { '*': '95%' });
+  assert.equal(pctRewritten.modified, true);
+  const pctData = JSON.parse(pctRewritten.text);
+  assert.equal(
+    JSON.parse(pctData.models['gemini-1m'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '933888'
+  );
+  assert.equal(
+    JSON.parse(pctData.models['claude-200k'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+    '129200'
+  );
+  assert.equal(pctData.models['mystery-no-meta'].modelExperiments, undefined);
+
   const tmp = makeTmpDir('ag-settings-native-');
   try {
     const saved = savePluginSettings({
       nativeMountMode: 'sidecar-only',
       cloudCodeContextProxyEnabled: true,
-      cloudCodeContextOverrides: { '*': 512000, 'model:claude': 420000, invalid: 100 }
+      cloudCodeContextOverrides: {
+        '*': '95%',
+        'model:gemini': 'dynamic',
+        'model:claude': '512K',
+        invalidLow: 100,
+        invalidPct: '120%'
+      }
     }, { stateDir: tmp });
     assert.equal(saved.ok, true);
 
     const loaded = getPluginSettings({ stateDir: tmp });
     assert.equal(loaded.nativeMountMode, 'sidecar-only');
     assert.equal(loaded.cloudCodeContextProxyEnabled, true);
-    assert.deepEqual(loaded.cloudCodeContextOverrides, { '*': 512000, 'model:claude': 420000 });
+    assert.deepEqual(loaded.cloudCodeContextOverrides, {
+      '*': '95%',
+      'model:gemini': 'dynamic',
+      'model:claude': 512000
+    });
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
