@@ -1,0 +1,98 @@
+{
+  "name": "antigravity-context-viewer",
+  "displayName": "%ext.displayName%",
+  "description": "%ext.description%",
+  "publisher": "elviscjn-cjn",
+  "version": "1.0.15",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "antigravity-context-viewer",
+          "title": "%views.containerTitle%",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "antigravity-context-viewer": [
+        {
+          "type": "webview",
+          "id": "antigravityContextViewer.sidebarView",
+          "name": "%views.sidebarName%"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "antigravityContextViewer.openDashboard",
+        "title": "%cmd.openDashboard%"
+      },
+      {
+        "command": "antigravityContextViewer.openQuota",
+        "title": "%cmd.openQuota%"
+      },
+      {
+        "command": "antigravityContextViewer.openTokens",
+        "title": "%cmd.openTokens%"
+      },
+      {
+        "command": "antigravityContextViewer.refresh",
+        "title": "%cmd.refresh%"
+      },
+      {
+        "command": "antigravityContextViewer.selectSession",
+        "title": "%cmd.selectSession%"
+      },
+      {
+        "command": "antigravityContextViewer.switchAccount",
+        "title": "%cmd.switchAccount%"
+      }
+    ],
+    "configuration": {
+      "title": "%config.title%",
+      "properties": {
+        "antigravityContextViewer.refreshIntervalMs": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 2000,
+          "description": "%config.refreshIntervalMs%"
+        },
+        "antigravityContextViewer.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.showStatusBar%"
+        },
+        "antigravityContextViewer.defaultPanel": {
+          "type": "string",
+          "enum": [
+            "context",
+            "quota",
+            "tokens"
+          ],
+          "default": "context",
+          "description": "%config.defaultPanel%"
+        },
+        "antigravityContextViewer.lowQuotaThresholdPct": {
+          "type": "number",
+          "default": 20,
+          "minimum": 1,
+          "maximum": 90,
+          "description": "%config.lowQuotaThresholdPct%"
+        }
+      }
+    }
+  }
+}

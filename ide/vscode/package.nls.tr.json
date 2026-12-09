@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code içinde Antigravity bağlam penceresi, token kullanımı, hız ve kota panosu",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Bağlam ve Kota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Panoyu Aç",
+  "cmd.openQuota": "Antigravity Context Viewer: Kota Panelini Aç",
+  "cmd.openTokens": "Antigravity Context Viewer: Token Geçmişini Aç",
+  "cmd.refresh": "Antigravity Context Viewer: Şimdi Yenile",
+  "cmd.selectSession": "Antigravity Context Viewer: Oturum Seç",
+  "cmd.switchAccount": "Antigravity Context Viewer: Hesap Değiştir",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Durum çubuğu ve oturum güncellemeleri için milisaniye cinsinden yoklama aralığı.",
+  "config.showStatusBar": "VS Code durum çubuğunda canlı Antigravity göstergesini göster.",
+  "config.defaultPanel": "Antigravity Context Viewer açıldığında varsayılan panel.",
+  "config.lowQuotaThresholdPct": "Kalan kota bu yüzdenin altına düştüğünde durum çubuğunda uyar."
+}

@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code에서 Antigravity 컨텍스트, 토큰 사용량, 생성 속도 및 할당량 확인",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "컨텍스트 및 할당량",
+  "cmd.openDashboard": "Antigravity Context Viewer: 대시보드 열기",
+  "cmd.openQuota": "Antigravity Context Viewer: 할당량 패널 열기",
+  "cmd.openTokens": "Antigravity Context Viewer: 토큰 기록 열기",
+  "cmd.refresh": "Antigravity Context Viewer: 지금 새로고침",
+  "cmd.selectSession": "Antigravity Context Viewer: 세션 선택",
+  "cmd.switchAccount": "Antigravity Context Viewer: 계정 전환",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "상태 표시줄 및 세션 폴링 간격(밀리초).",
+  "config.showStatusBar": "VS Code 상태 표시줄에 실시간 Antigravity 컨텍스트 및 할당량을 표시합니다.",
+  "config.defaultPanel": "Antigravity Context Viewer 패널을 열 때 기본 탭입니다.",
+  "config.lowQuotaThresholdPct": "남은 할당량이 이 비율 이하로 떨어지면 상태 표시줄에 경고합니다."
+}

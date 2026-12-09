@@ -78,6 +78,7 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/export-session-meta': 'sessionTimeline',
   '/export-session': 'sessionTimeline',
   '/reveal-local-file': 'scan',
+  '/context-env-inventory': 'scan',
   '/read-context-item': 'scan',
   '/reveal-context-item': 'scan',
   '/open-context-item': 'scan',

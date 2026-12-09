@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "แดชบอร์ดหน้าต่างบริบท การใช้โทเค็น ความเร็ว และโควตาของ Antigravity ใน VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "บริบทและโควตา",
+  "cmd.openDashboard": "Antigravity Context Viewer: เปิดแดชบอร์ด",
+  "cmd.openQuota": "Antigravity Context Viewer: เปิดแผงโควตา",
+  "cmd.openTokens": "Antigravity Context Viewer: เปิดประวัติโทเค็น",
+  "cmd.refresh": "Antigravity Context Viewer: รีเฟรชทันที",
+  "cmd.selectSession": "Antigravity Context Viewer: เลือกเซสชัน",
+  "cmd.switchAccount": "Antigravity Context Viewer: สลับบัญชี",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "ช่วงเวลารีเฟรชเป็นมิลลิวินาทีสำหรับแถบสถานะและเซสชัน",
+  "config.showStatusBar": "แสดงตัวบ่งชี้ Antigravity แบบสดในแถบสถานะ VS Code",
+  "config.defaultPanel": "แผงเริ่มต้นเมื่อเปิด Antigravity Context Viewer",
+  "config.lowQuotaThresholdPct": "แจ้งเตือนในแถบสถานะเมื่อโควตาคงเหลือลดลงถึงหรือต่ำกว่าค่านี้"
+}

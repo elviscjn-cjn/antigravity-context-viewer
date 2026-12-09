@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Вікно контексту, витрата токенів, швидкість і квоти Antigravity у VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Контекст і квоти",
+  "cmd.openDashboard": "Antigravity Context Viewer: Відкрити панель",
+  "cmd.openQuota": "Antigravity Context Viewer: Відкрити панель квот",
+  "cmd.openTokens": "Antigravity Context Viewer: Відкрити історію токенів",
+  "cmd.refresh": "Antigravity Context Viewer: Оновити зараз",
+  "cmd.selectSession": "Antigravity Context Viewer: Вибрати сесію",
+  "cmd.switchAccount": "Antigravity Context Viewer: Змінити обліковий запис",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Інтервал опитування в мілісекундах для рядка стану та сесій.",
+  "config.showStatusBar": "Показувати індикатор Antigravity у рядку стану VS Code.",
+  "config.defaultPanel": "Типова панель під час відкриття Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Попереджати в рядку стану, коли залишок квоти знижується до цього порога."
+}

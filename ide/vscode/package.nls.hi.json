@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code में Antigravity संदर्भ विंडो, टोकन उपयोग, गति और कोटा डैशबोर्ड",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "संदर्भ और कोटा",
+  "cmd.openDashboard": "Antigravity Context Viewer: डैशबोर्ड खोलें",
+  "cmd.openQuota": "Antigravity Context Viewer: कोटा पैनल खोलें",
+  "cmd.openTokens": "Antigravity Context Viewer: टोकन इतिहास खोलें",
+  "cmd.refresh": "Antigravity Context Viewer: अभी ताज़ा करें",
+  "cmd.selectSession": "Antigravity Context Viewer: सत्र चुनें",
+  "cmd.switchAccount": "Antigravity Context Viewer: खाता बदलें",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "स्टेटस बार और सत्र अपडेट के लिए मिलीसेकंड में पोलिंग अंतराल।",
+  "config.showStatusBar": "VS Code स्टेटस बार में लाइव Antigravity संकेतक दिखाएँ।",
+  "config.defaultPanel": "Antigravity Context Viewer खोलने पर डिफ़ॉल्ट पैनल।",
+  "config.lowQuotaThresholdPct": "शेष कोटा इस प्रतिशत या उससे कम होने पर स्टेटस बार में चेतावनी दिखाएँ।"
+}

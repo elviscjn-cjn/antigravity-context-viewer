@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Fenêtre de contexte, tokens, vitesse et quota Antigravity dans VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Contexte et quota",
+  "cmd.openDashboard": "Antigravity Context Viewer: Ouvrir le tableau de bord",
+  "cmd.openQuota": "Antigravity Context Viewer: Ouvrir le panneau de quota",
+  "cmd.openTokens": "Antigravity Context Viewer: Ouvrir l’historique des tokens",
+  "cmd.refresh": "Antigravity Context Viewer: Actualiser maintenant",
+  "cmd.selectSession": "Antigravity Context Viewer: Sélectionner une session",
+  "cmd.switchAccount": "Antigravity Context Viewer: Changer de compte",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Intervalle de rafraîchissement en millisecondes pour la barre d’état et les sessions.",
+  "config.showStatusBar": "Afficher l’indicateur Antigravity en direct dans la barre d’état de VS Code.",
+  "config.defaultPanel": "Panneau par défaut à l’ouverture d’Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Avertir dans la barre d’état lorsque le quota restant atteint ou passe sous ce seuil."
+}

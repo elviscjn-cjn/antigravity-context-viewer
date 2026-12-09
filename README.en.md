@@ -231,6 +231,26 @@ node cli.js enhance-restore
 
 If an older plugin directory's `cli.js` does not recognize `update`, download a release bundle containing the command from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extract it to a new directory, and run `node cli.js watch` there. Plugin updates are independent of Antigravity client updates. If a macOS signature is already damaged, reinstall the official client and confirm scheduled tasks run properly before using `watch`.
 
+### Option 3: VS Code Extension (.vsix)
+
+Only **Visual Studio Code** has been tested and verified so far.
+
+- **Install from Release**: Download `antigravity-context-viewer_<version>.vsix` from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), then run:
+  ```bash
+  code --install-extension antigravity-context-viewer_<version>.vsix
+  ```
+  Or choose **Install from VSIX...** from the Extensions view menu in VS Code.
+- **Build from Source**:
+  ```bash
+  node scripts/build-renderer.js
+  node scripts/build-vscode.js
+  ```
+  The packaged `.vsix` is written to `dist/vscode/`.
+- **Feature Boundaries**:
+  - Provides a VS Code status bar indicator, Activity Bar sidebar view, and full editor-tab dashboard for context usage, token history, and model quotas, with per-workspace session isolation across windows, 20 UI languages, and direct opening of local memory files, skills, and MCP instructions in the VS Code editor by item ID.
+  - Live session and quota telemetry require a running local Antigravity service; when disconnected or when no session matches the current workspace, local context files remain accessible.
+  - Desktop-only features (patching `app.asar`, desktop client localization, background auto-account switching, TUN-free proxy, kernel prompt enhancements, and context length unlock) are hidden and disabled in VS Code.
+
 ---
 
 ## 🧪 Testing

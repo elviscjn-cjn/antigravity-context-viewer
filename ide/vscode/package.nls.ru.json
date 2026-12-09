@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Окно контекста, расход токенов, скорость генерации и квоты Antigravity в VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Контекст и квоты",
+  "cmd.openDashboard": "Antigravity Context Viewer: Открыть панель",
+  "cmd.openQuota": "Antigravity Context Viewer: Открыть панель квот",
+  "cmd.openTokens": "Antigravity Context Viewer: Открыть историю токенов",
+  "cmd.refresh": "Antigravity Context Viewer: Обновить сейчас",
+  "cmd.selectSession": "Antigravity Context Viewer: Выбрать сессию",
+  "cmd.switchAccount": "Antigravity Context Viewer: Сменить аккаунт",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Интервал опроса в миллисекундах для строки состояния и сессий.",
+  "config.showStatusBar": "Показывать индикатор Antigravity в строке состояния VS Code.",
+  "config.defaultPanel": "Панель по умолчанию при открытии Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Предупреждать в строке состояния при падении остатка квоты до этого порога."
+}

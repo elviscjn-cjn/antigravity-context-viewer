@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "VS Code で Antigravity のコンテキスト、トークン使用量、生成速度、クォータを表示",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "コンテキストとクォータ",
+  "cmd.openDashboard": "Antigravity Context Viewer: ダッシュボードを開く",
+  "cmd.openQuota": "Antigravity Context Viewer: クォータパネルを開く",
+  "cmd.openTokens": "Antigravity Context Viewer: トークン履歴を開く",
+  "cmd.refresh": "Antigravity Context Viewer: 今すぐ更新",
+  "cmd.selectSession": "Antigravity Context Viewer: セッションを選択",
+  "cmd.switchAccount": "Antigravity Context Viewer: アカウントを切り替え",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "ステータスバーとセッション更新のポーリング間隔（ミリ秒）。",
+  "config.showStatusBar": "VS Code のステータスバーに Antigravity の状況を表示する。",
+  "config.defaultPanel": "Antigravity Context Viewer を開いたときの既定パネル。",
+  "config.lowQuotaThresholdPct": "残りクォータがこの割合以下のときにステータスバーで警告表示する。"
+}

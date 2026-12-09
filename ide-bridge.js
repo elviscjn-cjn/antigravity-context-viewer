@@ -109,6 +109,7 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
   '/check-update',
   '/launch-cli',
   '/open-dashboard-browser',
+  '/context-env-inventory',
   '/read-context-item',
   '/reveal-context-item',
   '/open-context-item'
@@ -609,10 +610,22 @@ async function listIdeSessions(options = {}) {
     });
 
     const explicitId = typeof options?.sessionId === 'string' ? options.sessionId.trim() : '';
+    const strictWorkspace = options?.strictWorkspaceIsolation === true;
+    const noWorkspaceFolder = !targetWorkspaceNorm;
     let activeSessionId = null;
+    let workspaceUnmatched = false;
     if (explicitId) {
       const matched = sessions.find(s => s.id.toLowerCase() === explicitId.toLowerCase());
       activeSessionId = matched ? matched.id : explicitId;
+    } else if (strictWorkspace) {
+      if (!noWorkspaceFolder) {
+        const wsMatched = sessions.find(s => s.workspaceMatched);
+        if (wsMatched) {
+          activeSessionId = wsMatched.id;
+        } else {
+          workspaceUnmatched = true;
+        }
+      }
     } else {
       activeSessionId = sessions[0]?.id || null;
     }
@@ -624,6 +637,8 @@ async function listIdeSessions(options = {}) {
       activeOrigin: targetOrigin,
       activeHostKind: targetHub?.hostKind || 'unknown',
       activeSessionId,
+      noWorkspaceFolder,
+      workspaceUnmatched,
       sessions
     };
   } catch (err) {
@@ -954,6 +969,8 @@ async function buildIdeStatusSummary(options = {}) {
     activeOrigin,
     activeHostKind: sessionListing.activeHostKind || null,
     activeSessionId,
+    noWorkspaceFolder: Boolean(sessionListing.noWorkspaceFolder),
+    workspaceUnmatched: Boolean(sessionListing.workspaceUnmatched),
     sessionTitle: activeSession?.title || null,
     workspacePath: scanData?.workspacePath || activeSession?.workspacePath || options?.workspacePath || null,
     model: modelId,
@@ -975,6 +992,8 @@ function createIdeBridge(options = {}) {
   const subscribers = new Set();
   const defaultWorkspacePath = typeof options?.workspacePath === 'string' ? options.workspacePath : null;
   const preferredHostKind = typeof options?.preferredHostKind === 'string' ? options.preferredHostKind : 'vscode';
+  const defaultStrictWorkspaceIsolation = options?.strictWorkspaceIsolation === true;
+  const ownedCliServers = new Set();
 
   const deps = {
     collect: options.collect || collect,
@@ -1077,8 +1096,11 @@ function createIdeBridge(options = {}) {
 
     if (cleanRoute === '/ide-sessions') {
       return await listIdeSessions({
-        workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+        workspacePath: request?.workspacePath !== undefined ? request.workspacePath : defaultWorkspacePath,
         preferredHostKind: request?.preferredHostKind ?? preferredHostKind,
+        strictWorkspaceIsolation: request?.strictWorkspaceIsolation !== undefined
+          ? request.strictWorkspaceIsolation === true
+          : defaultStrictWorkspaceIsolation,
         origin: request?.origin,
         sessionId: request?.sessionId,
         discoverLiveDaemonHubs: deps.discoverLiveDaemonHubs,
@@ -1092,8 +1114,11 @@ function createIdeBridge(options = {}) {
 
     if (cleanRoute === '/ide-status-summary') {
       return await buildIdeStatusSummary({
-        workspacePath: request?.workspacePath ?? defaultWorkspacePath,
+        workspacePath: request?.workspacePath !== undefined ? request.workspacePath : defaultWorkspacePath,
         preferredHostKind: request?.preferredHostKind ?? preferredHostKind,
+        strictWorkspaceIsolation: request?.strictWorkspaceIsolation !== undefined
+          ? request.strictWorkspaceIsolation === true
+          : defaultStrictWorkspaceIsolation,
         origin: request?.origin,
         sessionId: request?.sessionId,
         force: request?.force === true,
@@ -1199,6 +1224,7 @@ function createIdeBridge(options = {}) {
       const rawSrc = typeof request?.source === 'string' ? request.source.trim().toLowerCase() : 'desktop';
       const cleanSrc = (rawSrc === 'cli' || rawSrc === 'desktop') ? rawSrc : 'desktop';
       const srv = await startCliUiServer({ host: '127.0.0.1', port: 0, open: request?.openExternal === true });
+      if (srv && typeof srv.close === 'function') ownedCliServers.add(srv);
       const baseUrl = srv?.baseUrl || srv?.url || `http://127.0.0.1:${srv?.port || 56780}`;
       const dashboardUrl = cleanSid
         ? `${baseUrl}/?sessionId=${encodeURIComponent(cleanSid)}&source=${encodeURIComponent(cleanSrc)}`
@@ -1212,6 +1238,25 @@ function createIdeBridge(options = {}) {
         sessionId: cleanSid || null,
         source: cleanSrc,
         openedExternal: request?.openExternal === true
+      };
+    }
+
+    if (cleanRoute === '/context-env-inventory') {
+      const { collectContextEnvInventory } = require('./meter-collector');
+      const wsPath = request?.workspacePath !== undefined ? request.workspacePath : defaultWorkspacePath;
+      const invOpts = {
+        force: request?.force === true,
+        workspacePath: wsPath,
+        dbContext: null
+      };
+      if (options.homeDir) {
+        invOpts.geminiRoot = path.join(options.homeDir, '.gemini');
+        invOpts.agentsRoot = path.join(options.homeDir, '.agents');
+      }
+      const inventory = collectContextEnvInventory(invOpts);
+      return {
+        ok: true,
+        inventory
       };
     }
 
@@ -1451,6 +1496,10 @@ function createIdeBridge(options = {}) {
 
   function dispose() {
     subscribers.clear();
+    for (const srv of Array.from(ownedCliServers)) {
+      try { srv.close?.(); } catch { }
+    }
+    ownedCliServers.clear();
   }
 
   return {

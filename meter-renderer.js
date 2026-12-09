@@ -35257,6 +35257,7 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/export-session-meta': 'sessionTimeline',
   '/export-session': 'sessionTimeline',
   '/reveal-local-file': 'scan',
+  '/context-env-inventory': 'scan',
   '/read-context-item': 'scan',
   '/reveal-context-item': 'scan',
   '/open-context-item': 'scan',
@@ -218655,7 +218656,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '73097984aaf83339',
+    buildId: 'eb6c1c47ce19aad1',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

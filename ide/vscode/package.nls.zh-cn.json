@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "在 VS Code 中查看 Antigravity 上下文窗口、Token 用量、生成速度与模型额度",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "上下文与额度",
+  "cmd.openDashboard": "Antigravity Context Viewer: 打开完整看板",
+  "cmd.openQuota": "Antigravity Context Viewer: 打开额度面板",
+  "cmd.openTokens": "Antigravity Context Viewer: 打开 Token 历史",
+  "cmd.refresh": "Antigravity Context Viewer: 立即刷新",
+  "cmd.selectSession": "Antigravity Context Viewer: 选择会话",
+  "cmd.switchAccount": "Antigravity Context Viewer: 切换账号",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "状态栏与会话轮询刷新间隔（毫秒）。",
+  "config.showStatusBar": "在 VS Code 状态栏显示 Antigravity 实时上下文与额度。",
+  "config.defaultPanel": "打开 Antigravity Context Viewer 面板时默认显示的标签页。",
+  "config.lowQuotaThresholdPct": "剩余额度低于或等于该百分比时在状态栏高亮提醒。"
+}

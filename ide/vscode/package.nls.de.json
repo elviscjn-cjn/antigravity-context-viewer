@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Kontextfenster, Token-Verbrauch, Geschwindigkeit und Kontingent für Antigravity in VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Kontext & Kontingent",
+  "cmd.openDashboard": "Antigravity Context Viewer: Dashboard öffnen",
+  "cmd.openQuota": "Antigravity Context Viewer: Kontingent-Panel öffnen",
+  "cmd.openTokens": "Antigravity Context Viewer: Token-Verlauf öffnen",
+  "cmd.refresh": "Antigravity Context Viewer: Jetzt aktualisieren",
+  "cmd.selectSession": "Antigravity Context Viewer: Sitzung auswählen",
+  "cmd.switchAccount": "Antigravity Context Viewer: Konto wechseln",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Abfrageintervall in Millisekunden für Statusleiste und Sitzungsdaten.",
+  "config.showStatusBar": "Live-Anzeige für Antigravity in der VS Code-Statusleiste anzeigen.",
+  "config.defaultPanel": "Standardansicht beim Öffnen von Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "In der Statusleiste warnen, wenn das verbleibende Kontingent diesen Wert unterschreitet."
+}

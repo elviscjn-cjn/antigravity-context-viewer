@@ -232,6 +232,26 @@ node cli.js enhance-restore
 
 如果旧版插件目录里的 `cli.js` 不认识 `update`，请从 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载包含该命令的插件包，解压到新目录后在该目录运行 `node cli.js watch`。插件更新与 Antigravity 客户端更新独立。macOS 签名已经损坏时，先换回官方客户端并确认定时任务可运行，再使用 `watch`。
 
+### 方式三：VS Code 扩展（.vsix）
+
+目前仅对 **Visual Studio Code** 完成了实测，其他编辑器暂不在已验证范围内.
+
+- **从 Release 安装**：在 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下载 `antigravity-context-viewer_<版本号>.vsix`，然后执行：
+  ```bash
+  code --install-extension antigravity-context-viewer_<版本号>.vsix
+  ```
+  或在 VS Code 扩展面板右上角菜单选择「从 VSIX 安装」.
+- **从源码构建**：
+  ```bash
+  node scripts/build-renderer.js
+  node scripts/build-vscode.js
+  ```
+  生成的 `.vsix` 位于 `dist/vscode/`.
+- **功能边界**：
+  - 支持在 VS Code 状态栏、左侧活动栏视图与独立编辑器标签页查看当前工作区的 Antigravity 会话上下文、Token 历史与模型额度，支持多窗口按工作区隔离会话、20 种界面语言以及按文件编号在 VS Code 编辑器中打开本机记忆文件、技能与 MCP 说明.
+  - 需要本机运行中的 Antigravity 本地服务才能获取实时会话与额度；未连接或当前工作区无会话时仍可打开本机上下文文件清单.
+  - 仅适用于 Antigravity 桌面客户端的功能（修改 `app.asar`、客户端汉化、后台自动切号、免 TUN 代理、内核增强与上下文长度解锁）在 VS Code 扩展中不会显示，也不会执行.
+
 ---
 
 ## 🧪 自动化测试 (Testing)

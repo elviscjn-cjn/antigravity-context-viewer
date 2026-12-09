@@ -1,0 +1,17 @@
+{
+  "ext.displayName": "Antigravity Context Viewer",
+  "ext.description": "Bảng theo dõi ngữ cảnh, token, tốc độ sinh và hạn mức Antigravity trong VS Code",
+  "views.containerTitle": "Antigravity Context Viewer",
+  "views.sidebarName": "Ngữ cảnh & Hạn mức",
+  "cmd.openDashboard": "Antigravity Context Viewer: Mở bảng điều khiển",
+  "cmd.openQuota": "Antigravity Context Viewer: Mở bảng hạn mức",
+  "cmd.openTokens": "Antigravity Context Viewer: Mở lịch sử token",
+  "cmd.refresh": "Antigravity Context Viewer: Làm mới ngay",
+  "cmd.selectSession": "Antigravity Context Viewer: Chọn phiên",
+  "cmd.switchAccount": "Antigravity Context Viewer: Chuyển tài khoản",
+  "config.title": "Antigravity Context Viewer",
+  "config.refreshIntervalMs": "Chu kỳ làm mới tính bằng mili giây cho thanh trạng thái và phiên.",
+  "config.showStatusBar": "Hiển thị chỉ báo Antigravity trực tiếp trên thanh trạng thái VS Code.",
+  "config.defaultPanel": "Bảng mặc định khi mở Antigravity Context Viewer.",
+  "config.lowQuotaThresholdPct": "Cảnh báo trên thanh trạng thái khi hạn mức còn lại giảm xuống bằng hoặc dưới ngưỡng này."
+}

@@ -393,6 +393,28 @@ function packageNativePluginBundle(version, options = {}) {
   return { name: zipFilename, path: zipPath, sha256: sha, size: sz, edition: 'native-plugin' };
 }
 
+function packageVsixBundle(version, options = {}) {
+  const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
+  const { buildVsix } = require('./build-vscode');
+  const vsixFilename = `antigravity-context-viewer_${version}.vsix`;
+  const vsixPath = path.join(targetDistDir, vsixFilename);
+  const stageOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-vsix-stage-'));
+  try {
+    fs.mkdirSync(targetDistDir, { recursive: true });
+    const built = buildVsix({
+      rootDir: ROOT_DIR,
+      outDir: stageOutDir,
+      vsixPath,
+      syncSourcePackage: false
+    });
+    const sha = sha256File(built.vsixPath);
+    console.log(`Packaged ${vsixFilename} (${built.bytes} bytes) - SHA-256: ${sha.slice(0, 16)}...`);
+    return { name: vsixFilename, path: built.vsixPath, sha256: sha, size: built.bytes, edition: 'vscode' };
+  } finally {
+    try { fs.rmSync(stageOutDir, { recursive: true, force: true }); } catch { }
+  }
+}
+
 function main(options = {}) {
   const helperInfo = ensureWindowsHelper(options);
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
@@ -445,6 +467,10 @@ function main(options = {}) {
     const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
     results.push(nativeRes);
 
+    // VS Code 扩展包（.vsix），与桌面安装包同目录发布并写入 checksums.txt
+    const vsixRes = packageVsixBundle(version, { distDir: targetDistDir });
+    results.push(vsixRes);
+
     const checksumLines = results.map(r => `${r.sha256}  ${r.name}`).join('\n') + '\n';
     const checksumFile = path.join(targetDistDir, 'checksums.txt');
     fs.writeFileSync(checksumFile, checksumLines, 'utf8');
@@ -476,5 +502,5 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, packagePlatform, packagePluginBundle, packageNativePluginBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
+module.exports = { main, packagePlatform, packagePluginBundle, packageNativePluginBundle, packageVsixBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
 
