@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "Lối tắt đã sẵn sàng; nhấn Khởi động lại ứng dụng bên dưới để bật giao diện cửa sổ chính",
   "sidecar.sidebarOnlyDesc": "Hiện chỉ sử dụng thanh bên phụ bên phải và bảng Tiện ích mở rộng",
   "sidecar.noDebugBanner": "Cổng gỡ lỗi đang tắt; thanh trên và bảng tổng quan của cửa sổ chính chưa được gắn. Nhấn \"Khởi động lại ứng dụng\" ở bên phải, hoặc nhấn \"Đồng bộ lối tắt\" bên dưới rồi khởi động lại.",
-  "sidecar.legacyAsarBanner": "Phát hiện tệp vá phiên bản cũ; có thể khôi phục tệp gốc",
+  "sidecar.legacyAsarBanner": "Đã phát hiện bản vá của bản Tiêu chuẩn trước đây. Bạn có thể khôi phục tệp gốc chính thức của Antigravity mà không ảnh hưởng plugin hay dữ liệu; hãy khởi động lại Antigravity sau đó để áp dụng.",
   "sidecar.restoreAsar": "Khôi phục app.asar gốc",
   "sidecar.localProxyTitle": "Proxy cục bộ không TUN",
   "sidecar.localProxyDesc": "Truyền địa chỉ proxy cục bộ qua trình khởi chạy khi bật",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Tự động thu gọn khối mã dài trong khung chat kèm nút mở rộng và sao chép bên dưới; tắt sẽ khôi phục ngay lập tức.",
   "settings.codeCollapse.thresholdTitle": "Ngưỡng số dòng tự thu gọn",
   "settings.codeCollapse.thresholdDesc": "Tự thu gọn các khối mã vượt quá số dòng này (mặc định 12, phạm vi 3 đến 200).",
-  "settings.codeCollapse.thresholdUnit": "dòng"
+  "settings.codeCollapse.thresholdUnit": "dòng",
+  "sidecar.restoreAsarSuccess": "Đã khôi phục app.asar gốc và xác minh SHA256 thành công. Vui lòng khởi động lại hoàn toàn Antigravity.",
+  "sidecar.restoreAsarScheduled": "Antigravity đang chạy và khóa app.asar nên tệp chưa bị thay đổi. Bản sao lưu chính thức đã qua kiểm tra SHA256 và đã lên lịch tự khôi phục khi thoát; hãy đóng hoàn toàn rồi mở lại Antigravity.",
+  "sidecar.restoreAsarScheduledBanner": "Đã xác minh bản sao lưu gốc. Quá trình tự khôi phục app.asar đã được lên lịch khi thoát; hãy đóng hoàn toàn rồi mở lại Antigravity.",
+  "sidecar.restoreAsarNeedExit": "Antigravity đang chạy và khóa app.asar nên tệp vẫn nguyên vẹn. Hãy đóng hoàn toàn Antigravity trước, rồi chạy lệnh khôi phục hoặc trình cài đặt chính thức.",
+  "sidecar.restoreAsarNoBackup": "Không tìm thấy bản sao lưu gốc hợp lệ nên tệp hiện tại được giữ nguyên. Chạy lại trình cài đặt chính thức của Antigravity để sửa mà không mất dữ liệu.",
+  "sidecar.restoreAsarBackupCorrupt": "Bản sao lưu gốc không vượt qua kiểm tra SHA256 nên đã hủy thao tác và giữ nguyên tệp. Hãy chạy lại trình cài đặt chính thức của Antigravity.",
+  "sidecar.restoreAsarVersionMismatch": "Phiên bản sao lưu ({backupVer}) không khớp phiên bản hiện tại ({targetVer}) nên đã hủy ghi đè. Hãy chạy lại trình cài đặt chính thức để sửa."
 }

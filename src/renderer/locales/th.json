@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "ทางลัดพร้อมแล้ว คลิก \"รีสตาร์ตไคลเอนต์\" ด้านล่างเพื่อเปิดใช้อินเทอร์เฟซหน้าต่างหลัก",
   "sidecar.sidebarOnlyDesc": "ขณะนี้ใช้งานเฉพาะแถบเสริมด้านขวาและแผงปลั๊กอิน",
   "sidecar.noDebugBanner": "พอร์ตดีบักถูกปิดอยู่ แถบด้านบนและแผงภาพรวมของหน้าต่างหลักยังไม่ถูกติดตั้ง กดปุ่ม \"รีสตาร์ตไคลเอนต์\" ด้านขวา หรือกด \"ซิงก์ทางลัด\" ด้านล่างแล้วรีสตาร์ตอีกครั้ง",
-  "sidecar.legacyAsarBanner": "ตรวจพบไฟล์แพตช์เวอร์ชันเก่า สามารถกู้คืนไฟล์ต้นฉบับได้",
+  "sidecar.legacyAsarBanner": "ตรวจพบแพตช์รุ่นมาตรฐานที่เคยติดตั้งไว้ สามารถกู้คืนไฟล์ต้นฉบับของ Antigravity ได้โดยไม่กระทบปลั๊กอินหรือข้อมูลของคุณ และต้องรีสตาร์ต Antigravity เพื่อให้มีผล",
   "sidecar.restoreAsar": "กู้คืน app.asar ต้นฉบับ",
   "sidecar.localProxyTitle": "พร็อกซีในเครื่องแบบไม่ใช้ TUN",
   "sidecar.localProxyDesc": "ส่งผ่านที่อยู่พร็อกซีในเครื่องผ่านตัวเปิดแอปเมื่อเปิดใช้งาน",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "ยุบบล็อกโค้ดยาวในแชตโดยอัตโนมัติพร้อมปุ่มขยายและคัดลอกด้านล่าง หากปิดจะคืนค่าเดิมทันที",
   "settings.codeCollapse.thresholdTitle": "จำนวนบรรทัดที่เริ่มยุบโค้ด",
   "settings.codeCollapse.thresholdDesc": "ยุบบล็อกโค้ดในแชตที่มีจำนวนบรรทัดเกินค่านี้ (ค่าเริ่มต้น 12 ช่วง 3 ถึง 200)",
-  "settings.codeCollapse.thresholdUnit": "บรรทัด"
+  "settings.codeCollapse.thresholdUnit": "บรรทัด",
+  "sidecar.restoreAsarSuccess": "กู้คืนไฟล์ app.asar ต้นฉบับและตรวจสอบ SHA256 แล้ว กรุณารีสตาร์ต Antigravity อย่างสมบูรณ์",
+  "sidecar.restoreAsarScheduled": "Antigravity กำลังทำงานและล็อกไฟล์ app.asar อยู่ จึงยังไม่ได้แก้ไขไฟล์ ตรวจสอบ SHA256 ของไฟล์สำรองแล้วและตั้งเวลากู้คืนอัตโนมัติเมื่อปิดโปรแกรม กรุณาปิดแล้วเปิด Antigravity ใหม่",
+  "sidecar.restoreAsarScheduledBanner": "ตรวจสอบไฟล์สำรองต้นฉบับแล้ว ตั้งเวลากู้คืน app.asar อัตโนมัติเมื่อปิดโปรแกรม กรุณาปิดแล้วเปิด Antigravity ใหม่",
+  "sidecar.restoreAsarNeedExit": "Antigravity กำลังทำงานและล็อกไฟล์ app.asar ไฟล์เดิมยังไม่ถูกแก้ไข กรุณาปิด Antigravity ให้สนิทก่อน แล้วรันคำสั่งกู้คืนหรือตัวติดตั้งทางการ",
+  "sidecar.restoreAsarNoBackup": "ไม่พบไฟล์สำรองต้นฉบับที่ใช้งานได้ จึงปกป้องไฟล์เดิมไว้ไม่แก้ไข กรุณารันตัวติดตั้งทางการของ Antigravity ซ้ำเพื่อซ่อมแซม (ไม่ลบแชตหรือข้อมูล)",
+  "sidecar.restoreAsarBackupCorrupt": "ไฟล์สำรองต้นฉบับไม่ผ่านการตรวจสอบ SHA256 จึงยกเลิกและคงไฟล์เดิมไว้ กรุณารันตัวติดตั้งทางการของ Antigravity ซ้ำ",
+  "sidecar.restoreAsarVersionMismatch": "เวอร์ชันไฟล์สำรอง ({backupVer}) ไม่ตรงกับ Antigravity ปัจจุบัน ({targetVer}) จึงยกเลิกการเขียนทับ กรุณารันตัวติดตั้งทางการเพื่อซ่อมแซม"
 }

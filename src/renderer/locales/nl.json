@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "Snelkoppeling gereed. Klik hieronder op 'Client herstarten' om de hoofdvenster-UI in te schakelen",
   "sidecar.sidebarOnlyDesc": "Momenteel worden alleen de rechterzijbalk en het Plugins-paneel gebruikt",
   "sidecar.noDebugBanner": "Debugpoort is uitgeschakeld; hoofdvenster-UI is niet gekoppeld. Klik rechts op \"Client herstarten\", of klik onderaan op \"Snelkoppelingen synchroniseren\" en start opnieuw op.",
-  "sidecar.legacyAsarBanner": "Oud gepatched archief gedetecteerd; het originele bestand kan worden hersteld",
+  "sidecar.legacyAsarBanner": "Een eerdere Standaard-editiepatch is gedetecteerd. U kunt het originele Antigravity-bestand herstellen zonder deze plug-in of uw gegevens te beïnvloeden; herstart Antigravity daarna om toe te passen.",
   "sidecar.restoreAsar": "Originele app.asar herstellen",
   "sidecar.localProxyTitle": "Lokale proxy zonder TUN",
   "sidecar.localProxyDesc": "Geeft bij inschakelen het lokale proxy-adres door via het startprogramma",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Vouwt lange codeblokken in de chat automatisch samen met knoppen onderaan voor uitvouwen en kopiëren; uitschakelen herstelt direct.",
   "settings.codeCollapse.thresholdTitle": "Regeldrempel voor samenvouwen",
   "settings.codeCollapse.thresholdDesc": "Vouw codeblokken samen die dit aantal regels overschrijden (standaard 12, bereik 3 tot 200).",
-  "settings.codeCollapse.thresholdUnit": "regels"
+  "settings.codeCollapse.thresholdUnit": "regels",
+  "sidecar.restoreAsarSuccess": "Originele app.asar hersteld en met SHA256 geverifieerd. Herstart Antigravity volledig om toe te passen.",
+  "sidecar.restoreAsarScheduled": "Antigravity is actief en vergrendelt app.asar, dus het bestand bleef ongewijzigd. De officiële back-up is met SHA256 geverifieerd en automatisch herstel bij afsluiten is gepland; sluit en heropen Antigravity.",
+  "sidecar.restoreAsarScheduledBanner": "Officiële back-up geverifieerd. Automatisch herstel van app.asar bij afsluiten is gepland; sluit en heropen Antigravity om te voltooien.",
+  "sidecar.restoreAsarNeedExit": "Antigravity is actief en vergrendelt app.asar; het bestand is ongewijzigd gebleven. Sluit Antigravity eerst volledig af en voer daarna het herstel of het officiële installatieprogramma uit.",
+  "sidecar.restoreAsarNoBackup": "Geen bruikbare officiële back-up gevonden; het huidige bestand is ongewijzigd gebleven. Voer het officiële Antigravity-installatieprogramma opnieuw uit zonder chats of gegevens te verliezen.",
+  "sidecar.restoreAsarBackupCorrupt": "SHA256-verificatie van de back-up mislukt; herstel afgebroken en bestand beschermd. Voer het officiële Antigravity-installatieprogramma opnieuw uit.",
+  "sidecar.restoreAsarVersionMismatch": "Back-upversie ({backupVer}) komt niet overeen met de huidige versie ({targetVer}); overschrijven afgebroken. Voer het officiële installatieprogramma opnieuw uit."
 }

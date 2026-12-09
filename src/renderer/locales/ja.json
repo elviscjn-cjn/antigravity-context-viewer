@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "ショートカットの準備が完了しました。下の「クライアントを再起動」をクリックしてメインウィンドウ UI を有効化してください",
   "sidecar.sidebarOnlyDesc": "現在は右側の補助バーと Plugins パネルのみを使用しています",
   "sidecar.noDebugBanner": "デバッグポートが無効のため、メインウィンドウのトップバーと概要パネルは未マウントです。右側の「クライアントを再起動」をクリックするか、下の「ショートカットを同期」を押してから再起動してください。",
-  "sidecar.legacyAsarBanner": "旧版のパッチ済みアーカイブを検出しました。オリジナルファイルへ復元できます",
+  "sidecar.legacyAsarBanner": "以前にインストールされた標準版パッチを検出しました。プラグイン版やデータを保持したまま公式の元のファイルへ復元できます。復元後は Antigravity の再起動が必要です。",
   "sidecar.restoreAsar": "元の app.asar を復元",
   "sidecar.localProxyTitle": "ローカル TUN 不要プロキシ",
   "sidecar.localProxyDesc": "有効にするとランチャー経由でローカルプロキシアドレスを渡します",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "チャット内の長いコードブロックを自動で折りたたみ、下部に展開・コピーボタンを表示します。オフにすると即座に元に戻ります。",
   "settings.codeCollapse.thresholdTitle": "自動折りたたみの行数しきい値",
   "settings.codeCollapse.thresholdDesc": "この行数を超えるコードブロックを自動で折りたたみます（既定 12 行、範囲 3〜200 行）。",
-  "settings.codeCollapse.thresholdUnit": "行"
+  "settings.codeCollapse.thresholdUnit": "行",
+  "sidecar.restoreAsarSuccess": "公式の元の app.asar を復元し SHA256 を検証しました。反映するため Antigravity を完全に再起動してください。",
+  "sidecar.restoreAsarScheduled": "Antigravity 実行中のため app.asar が使用中ですが、元ファイルは変更されていません。公式バックアップの SHA256 検証が完了し、終了後の自動復元を予約しました。Antigravity を完全終了して再起動してください。",
+  "sidecar.restoreAsarScheduledBanner": "公式バックアップを検証しました。終了後の app.asar 自動復元を予約済みです。Antigravity を完全終了して再起動してください。",
+  "sidecar.restoreAsarNeedExit": "Antigravity 実行中のため app.asar が使用中で、ファイルは未変更です。先に Antigravity を完全終了してから復元コマンドまたは公式インストーラーを実行してください。",
+  "sidecar.restoreAsarNoBackup": "利用可能な公式バックアップが見つからないため、現在のファイルを変更せず保護しました。チャットやプラグインデータを消さずに修復するには公式インストーラーを再実行してください。",
+  "sidecar.restoreAsarBackupCorrupt": "バックアップの SHA256 検証に失敗したため復元を中止し、元ファイルを保護しました。公式インストーラーを再実行して元のファイルへ戻してください。",
+  "sidecar.restoreAsarVersionMismatch": "バックアップ版 ({backupVer}) と現在の Antigravity 版 ({targetVer}) が一致しないため上書きを中止しました。公式インストーラーを再実行してください。"
 }

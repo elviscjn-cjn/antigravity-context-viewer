@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "الاختصار جاهز؛ انقر «إعادة تشغيل العميل» أدناه لتفعيل واجهة النافذة الرئيسية",
   "sidecar.sidebarOnlyDesc": "يتم حاليًا استخدام الشريط الجانبي الأيمن ولوحة الإضافات فقط",
   "sidecar.noDebugBanner": "منفذ التصحيح معطّل حاليًا؛ لم يتم تثبيت الشريط العلوي ولوحة النظرة العامة للنافذة الرئيسية. انقر على «إعادة تشغيل العميل» بجانبه، أو انقر «مزامنة الاختصارات» أدناه ثم أعد التشغيل.",
-  "sidecar.legacyAsarBanner": "تم اكتشاف ملف تصحيح قديم؛ يمكن استعادة الملف الأصلي",
+  "sidecar.legacyAsarBanner": "تم اكتشاف تعديل سابق من الإصدار القياسي. يمكنك استعادة ملف Antigravity الأصلي دون التأثير على هذه الإضافة أو بياناتك، ثم إعادة تشغيل Antigravity لتطبيق التغيير.",
   "sidecar.restoreAsar": "استعادة app.asar الأصلي",
   "sidecar.localProxyTitle": "وكيل محلي بدون TUN",
   "sidecar.localProxyDesc": "تمرير عنوان الوكيل المحلي عبر المشغّل عند التفعيل",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "طي كتل الكود الطويلة في الدردشة تلقائياً مع أزرار التوسيع والنسخ بالأسفل؛ التعطيل يستعيد العرض الأصلي فوراً.",
   "settings.codeCollapse.thresholdTitle": "حد الأسطر لطي الكود",
   "settings.codeCollapse.thresholdDesc": "طي كتل الكود في الدردشة التي تتجاوز هذا العدد من الأسطر (الافتراضي 12، النطاق من 3 إلى 200).",
-  "settings.codeCollapse.thresholdUnit": "سطر"
+  "settings.codeCollapse.thresholdUnit": "سطر",
+  "sidecar.restoreAsarSuccess": "تمت استعادة ملف app.asar الأصلي والتحقق من SHA256 بنجاح. أعد تشغيل Antigravity بالكامل لتطبيق التغيير.",
+  "sidecar.restoreAsarScheduled": "تطبيق Antigravity قيد التشغيل ويقفل app.asar، لذا لم يتم تعديل الملف. تم التحقق من النسخة الاحتياطية عبر SHA256 وجدولة الاستعادة التلقائية عند الإغلاق؛ أغلق Antigravity وأعد فتحه لإكمال العملية.",
+  "sidecar.restoreAsarScheduledBanner": "تم التحقق من النسخة الأصلية وجدولة استعادة app.asar تلقائياً عند الإغلاق؛ أغلق Antigravity وأعد فتحه للإكمال.",
+  "sidecar.restoreAsarNeedExit": "تطبيق Antigravity قيد التشغيل ويقفل app.asar، ولم يتم تعديل الملف. أغلق Antigravity بالكامل أولاً ثم شغّل أمر الاستعادة أو أعد تشغيل المثبّت الرسمي.",
+  "sidecar.restoreAsarNoBackup": "لم يتم العثور على نسخة احتياطية أصلية صالحة، وتمت حماية الملف الحالي دون تعديل. أعد تشغيل مثبّت Antigravity الرسمي للإصلاح دون فقدان المحادثات أو البيانات.",
+  "sidecar.restoreAsarBackupCorrupt": "فشل التحقق من SHA256 للنسخة الاحتياطية الأصلية، تم إلغاء الاستعادة وحماية الملف الحالي. أعد تشغيل مثبّت Antigravity الرسمي للاستعادة.",
+  "sidecar.restoreAsarVersionMismatch": "إصدار النسخة الاحتياطية ({backupVer}) لا يطابق إصدار Antigravity الحالي ({targetVer})، تم إلغاء الاستبدال. أعد تشغيل المثبّت الرسمي للإصلاح."
 }

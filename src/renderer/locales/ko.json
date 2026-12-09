@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "바로가기가 준비되었습니다. 아래 「클라이언트 재시작」을 눌러 메인 창 UI를 활성화하세요",
   "sidecar.sidebarOnlyDesc": "현재 오른쪽 보조 사이드바와 Plugins 패널만 사용 중입니다",
   "sidecar.noDebugBanner": "디버그 포트가 비활성화되어 메인 창 상단 바 및 개요 패널이 마운트되지 않았습니다. 오른쪽의 「클라이언트 재시작」을 클릭하거나 아래 「바로가기 동기화」를 누른 뒤 다시 시작하세요.",
-  "sidecar.legacyAsarBanner": "구버전 패치 파일이 감지되었습니다. 원본 파일로 복원할 수 있습니다",
+  "sidecar.legacyAsarBanner": "이전에 설치된 표준판 패치가 감지되었습니다. 현재 플러그인판과 데이터에 영향을 주지 않고 공식 원본 파일로 복원할 수 있으며, 복원 후 Antigravity를 재시작해야 적용됩니다.",
   "sidecar.restoreAsar": "원본 app.asar 복원",
   "sidecar.localProxyTitle": "로컬 무 TUN 프록시",
   "sidecar.localProxyDesc": "활성화하면 런처를 통해 로컬 프록시 주소를 전달합니다",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "채팅의 긴 코드 블록을 자동으로 접고 하단에 펼치기 및 복사 버튼을 표시합니다. 끄면 즉시 원래대로 복원됩니다.",
   "settings.codeCollapse.thresholdTitle": "코드 블록 자동 접기 줄 수",
   "settings.codeCollapse.thresholdDesc": "이 줄 수를 초과하는 코드 블록을 자동으로 접습니다(기본 12줄, 범위 3~200줄).",
-  "settings.codeCollapse.thresholdUnit": "줄"
+  "settings.codeCollapse.thresholdUnit": "줄",
+  "sidecar.restoreAsarSuccess": "공식 원본 app.asar를 복원하고 SHA256 검증을 마쳤습니다. 적용하려면 Antigravity를 완전히 재시작하세요.",
+  "sidecar.restoreAsarScheduled": "Antigravity 실행 중이라 app.asar가 잠겨 있어 기존 파일은 변경되지 않았습니다. 공식 백업의 SHA256을 확인했고 종료 후 자동 복원을 예약했습니다. Antigravity를 완전히 종료했다가 다시 여세요.",
+  "sidecar.restoreAsarScheduledBanner": "공식 백업 검증 완료. 종료 후 원본 app.asar 자동 복원이 예약되었습니다. Antigravity를 완전히 종료 후 다시 실행하세요.",
+  "sidecar.restoreAsarNeedExit": "Antigravity 실행 중이라 app.asar가 잠겨 있어 파일이 변경되지 않았습니다. 먼저 Antigravity를 완전히 종료한 뒤 표준판 복원 명령이나 공식 설치 프로그램을 실행하세요.",
+  "sidecar.restoreAsarNoBackup": "사용 가능한 공식 원본 백업을 찾지 못해 현재 파일을 변경하지 않고 보호했습니다. 대화와 플러그인 데이터를 유지한 채 복구하려면 공식 Antigravity 설치 프로그램을 다시 실행하세요.",
+  "sidecar.restoreAsarBackupCorrupt": "원본 백업의 SHA256 검증에 실패하여 작업을 중단하고 기존 파일을 유지했습니다. 공식 Antigravity 설치 프로그램을 다시 실행해 복구하세요.",
+  "sidecar.restoreAsarVersionMismatch": "백업 버전({backupVer})이 현재 Antigravity 버전({targetVer})과 달라 덮어쓰기를 중단했습니다. 공식 설치 프로그램을 다시 실행해 복구하세요."
 }

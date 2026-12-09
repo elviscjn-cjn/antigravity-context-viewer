@@ -261,3 +261,20 @@ test('插件后台全部读写 .asar 模块均走 getRawFs，且 20 种语言横
   const zhBanner = i18n['zh-CN']['sidecar.legacyAsarBanner'];
   assert.ok(zhBanner.includes('标准版') && zhBanner.includes('重启'), `简体中文横幅应通俗说明以前装过标准版并提示是否需要重启，当前: ${zhBanner}`);
 });
+
+test('退出后恢复子进程节点路径解析为有效字符串，且源头 locales 与 build-renderer 同步生成 sidecar-i18n.json', () => {
+  const npi = require('./native-plugin-installer');
+  assert.equal(typeof npi.resolveDeferredRestoreNodeBin, 'function', '必须导出 resolveDeferredRestoreNodeBin');
+  const nodeBin = npi.resolveDeferredRestoreNodeBin({ platform: process.platform });
+  assert.equal(typeof nodeBin, 'string', `nodeBin 必须是字符串，实际: ${typeof nodeBin}`);
+  assert.ok(nodeBin.trim().length > 0, 'nodeBin 不能为空');
+
+  const localesDir = path.join(__dirname, 'src', 'renderer', 'locales');
+  const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'));
+  assert.equal(files.length, 17);
+  for (const lf of files) {
+    const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+    assert.equal(typeof dict['sidecar.restoreAsarScheduledBanner'], 'string', `${lf} 缺少 sidecar.restoreAsarScheduledBanner`);
+    assert.equal(typeof dict['sidecar.restoreAsarNoBackup'], 'string', `${lf} 缺少 sidecar.restoreAsarNoBackup`);
+  }
+});

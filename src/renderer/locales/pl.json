@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "Skrót jest gotowy. Kliknij „Uruchom ponownie klienta” poniżej, aby włączyć interfejs okna głównego",
   "sidecar.sidebarOnlyDesc": "Obecnie używany jest wyłącznie prawy panel boczny i panel Wtyczki",
   "sidecar.noDebugBanner": "Port debugowania jest wyłączony; interfejs okna głównego nie jest zamontowany. Kliknij „Uruchom ponownie klienta” po prawej, lub kliknij poniżej „Synchronizuj skróty” i uruchom ponownie.",
-  "sidecar.legacyAsarBanner": "Wykryto starszy spatchowany plik; można przywrócić oryginał",
+  "sidecar.legacyAsarBanner": "Wykryto wcześniejszą łatkę wersji Standard. Możesz przywrócić oryginalny plik Antigravity bez wpływu na wtyczkę i dane; po przywróceniu uruchom ponownie Antigravity.",
   "sidecar.restoreAsar": "Przywróć oryginalny app.asar",
   "sidecar.localProxyTitle": "Lokalne proxy bez TUN",
   "sidecar.localProxyDesc": "Po włączeniu przekazuje lokalny adres proxy przez program uruchamiający",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Automatycznie zwija długie bloki kodu na czacie z dolnymi przyciskami rozwijania i kopiowania; wyłączenie natychmiast przywraca widok.",
   "settings.codeCollapse.thresholdTitle": "Próg wierszy zwijania kodu",
   "settings.codeCollapse.thresholdDesc": "Zwijaj bloki kodu przekraczające tę liczbę wierszy (domyślnie 12, zakres 3–200).",
-  "settings.codeCollapse.thresholdUnit": "wierszy"
+  "settings.codeCollapse.thresholdUnit": "wierszy",
+  "sidecar.restoreAsarSuccess": "Przywrócono oryginalny app.asar i zweryfikowano SHA256. Uruchom całkowicie ponownie Antigravity.",
+  "sidecar.restoreAsarScheduled": "Antigravity jest uruchomiony i blokuje app.asar, więc plik pozostał nienaruszony. Oficjalna kopia przeszła weryfikację SHA256 i zaplanowano automatyczne przywrócenie po zamknięciu; zamknij i otwórz ponownie Antigravity.",
+  "sidecar.restoreAsarScheduledBanner": "Oficjalna kopia zweryfikowana. Zaplanowano automatyczne przywrócenie app.asar po zamknięciu; zamknij i otwórz ponownie Antigravity.",
+  "sidecar.restoreAsarNeedExit": "Antigravity jest uruchomiony i blokuje app.asar; plik nie został zmieniony. Najpierw całkowicie zamknij Antigravity, a następnie uruchom przywracanie lub oficjalny instalator.",
+  "sidecar.restoreAsarNoBackup": "Nie znaleziono ważnej oficjalnej kopii zapasowej; obecny plik pozostał bez zmian. Uruchom ponownie oficjalny instalator Antigravity, aby naprawić bez utraty danych.",
+  "sidecar.restoreAsarBackupCorrupt": "Kopia zapasowa nie przeszła weryfikacji SHA256; przerwano przywracanie bez zmiany pliku. Uruchom ponownie oficjalny instalator Antigravity.",
+  "sidecar.restoreAsarVersionMismatch": "Wersja kopii ({backupVer}) nie zgadza się z obecną wersją ({targetVer}); przerwano nadpisywanie. Uruchom ponownie oficjalny instalator."
 }

@@ -5022,8 +5022,8 @@
   "sidecar.shortcutReadyDesc": "Verknüpfung bereit. Unten auf „Client neu starten“ klicken, um die Hauptfenster-UI zu aktivieren",
   "sidecar.sidebarOnlyDesc": "Derzeit werden nur die rechte Zusatzleiste und das Plugins-Panel verwendet",
   "sidecar.noDebugBanner": "Debug-Port ist deaktiviert; Kopfleiste und Übersichtspanel sind nicht eingebunden. Klicken Sie rechts auf „Client neu starten“, oder zuerst unten auf „Verknüpfungen synchronisieren“ und starten Sie dann neu.",
-  "sidecar.legacyAsarBanner": "Ältere gepatchte Archivdatei erkannt; Originaldatei kann wiederhergestellt werden",
-  "sidecar.restoreAsar": "Original-app.asar wiederherstellen",
+  "sidecar.legacyAsarBanner": "Ein früherer Standard-Edition-Patch wurde erkannt. Sie können die originale Antigravity-Datei wiederherstellen, ohne dieses Plugin oder Ihre Daten zu beeinträchtigen; starten Sie Antigravity danach neu.",
+  "sidecar.restoreAsar": "Original app.asar wiederherstellen",
   "sidecar.localProxyTitle": "Lokaler Proxy ohne TUN",
   "sidecar.localProxyDesc": "Übergibt beim Aktivieren die lokale Proxy-Adresse über den Starter",
   "sidecar.localProxyOn": "Lokaler Proxy aktiv ({url})",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Lange Codeblöcke im Chat automatisch mit unteren Buttons zum Erweitern und Kopieren einklappen; beim Deaktivieren sofort wiederhergestellt.",
   "settings.codeCollapse.thresholdTitle": "Zeilenschwelle zum Einklappen",
   "settings.codeCollapse.thresholdDesc": "Codeblöcke im Chat oberhalb dieser Zeilenanzahl automatisch einklappen (Standard 12, Bereich 3 bis 200).",
-  "settings.codeCollapse.thresholdUnit": "Zeilen"
+  "settings.codeCollapse.thresholdUnit": "Zeilen",
+  "sidecar.restoreAsarSuccess": "Originale app.asar wiederhergestellt und per SHA256 geprüft. Starten Sie Antigravity vollständig neu.",
+  "sidecar.restoreAsarScheduled": "Antigravity läuft und sperrt app.asar; die Datei blieb unverändert. Das offizielle Backup wurde per SHA256 geprüft und die automatische Wiederherstellung beim Beenden geplant; schließen und öffnen Sie Antigravity erneut.",
+  "sidecar.restoreAsarScheduledBanner": "Offizielles Backup geprüft. Automatische Wiederherstellung von app.asar beim Beenden geplant; schließen und öffnen Sie Antigravity erneut.",
+  "sidecar.restoreAsarNeedExit": "Antigravity läuft und sperrt app.asar; die Datei blieb unverändert. Beenden Sie Antigravity zuerst vollständig und führen Sie dann die Wiederherstellung oder den offiziellen Installer aus.",
+  "sidecar.restoreAsarNoBackup": "Kein gültiges offizielles Backup gefunden; die aktuelle Datei blieb unverändert. Führen Sie den offiziellen Antigravity-Installer erneut aus (Chats und Plugin-Daten bleiben erhalten).",
+  "sidecar.restoreAsarBackupCorrupt": "SHA256-Prüfung des Backups fehlgeschlagen; abgebrochen und Originaldatei geschützt. Führen Sie den offiziellen Antigravity-Installer erneut aus.",
+  "sidecar.restoreAsarVersionMismatch": "Backup-Version ({backupVer}) passt nicht zur aktuellen Version ({targetVer}); Überschreiben abgebrochen. Führen Sie den offiziellen Installer erneut aus."
 }

@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "Atalho pronto. Clique em «Reiniciar cliente» abaixo para ativar a interface principal",
   "sidecar.sidebarOnlyDesc": "Atualmente usando apenas a barra lateral direita e o painel Plugins",
   "sidecar.noDebugBanner": "Porta de depuração desativada; a interface da janela principal não está montada. Clique em \"Reiniciar cliente\" à direita, ou clique em \"Sincronizar atalhos\" abaixo e reinicie.",
-  "sidecar.legacyAsarBanner": "Arquivo com patch legado detectado; é possível restaurar o arquivo original",
+  "sidecar.legacyAsarBanner": "Um patch anterior da Edição Padrão foi detectado. Você pode restaurar o arquivo oficial do Antigravity sem afetar este plugin ou seus dados; reinicie o Antigravity depois para aplicar.",
   "sidecar.restoreAsar": "Restaurar app.asar original",
   "sidecar.localProxyTitle": "Proxy local sem TUN",
   "sidecar.localProxyDesc": "Quando ativado, envia o endereço do proxy local pelo inicializador",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Recolhe blocos longos no chat com botões inferiores de expandir e copiar; desativar restaura imediatamente.",
   "settings.codeCollapse.thresholdTitle": "Limite de linhas para recolher",
   "settings.codeCollapse.thresholdDesc": "Recolhe blocos de código que excedam este número de linhas (padrão 12, intervalo de 3 a 200).",
-  "settings.codeCollapse.thresholdUnit": "linhas"
+  "settings.codeCollapse.thresholdUnit": "linhas",
+  "sidecar.restoreAsarSuccess": "app.asar original restaurado e verificado por SHA256. Reinicie o Antigravity completamente para aplicar.",
+  "sidecar.restoreAsarScheduled": "O Antigravity está em execução e bloqueando app.asar; o arquivo não foi alterado. O backup oficial passou no SHA256 e a restauração automática foi agendada ao sair; feche e reabra o Antigravity.",
+  "sidecar.restoreAsarScheduledBanner": "Backup oficial verificado. Restauração automática do app.asar agendada ao sair; feche e reabra o Antigravity para concluir.",
+  "sidecar.restoreAsarNeedExit": "O Antigravity está em execução e bloqueando app.asar; o arquivo permanece intacto. Feche o Antigravity completamente antes de executar a restauração ou o instalador oficial.",
+  "sidecar.restoreAsarNoBackup": "Nenhum backup oficial utilizável foi encontrado; o arquivo atual permaneceu intacto. Execute novamente o instalador oficial do Antigravity sem perder conversas ou dados.",
+  "sidecar.restoreAsarBackupCorrupt": "O backup original falhou na verificação SHA256; operação cancelada sem alterar o arquivo. Execute novamente o instalador oficial do Antigravity.",
+  "sidecar.restoreAsarVersionMismatch": "A versão do backup ({backupVer}) não corresponde à versão atual ({targetVer}); substituição cancelada. Execute novamente o instalador oficial."
 }

@@ -5022,8 +5022,8 @@
   "sidecar.shortcutReadyDesc": "Kısayol hazır. Ana pencere arayüzünü etkinleştirmek için aşağıdan «İstemciyi yeniden başlat»a tıklayın",
   "sidecar.sidebarOnlyDesc": "Şu anda yalnızca sağ kenar çubuğu ve Eklentiler paneli kullanılıyor",
   "sidecar.noDebugBanner": "Hata ayıklama bağlantı noktası kapalı; ana pencere arayüzü bağlı değil. Sağdaki \"İstemciyi yeniden başlat\" düğmesine tıklayın veya aşağıdan \"Kısayolları eşitle\"ye basıp yeniden başlatın.",
-  "sidecar.legacyAsarBanner": "Eski yamalı arşiv algılandı; orijinal dosya geri yüklenebilir",
-  "sidecar.restoreAsar": "Orijinal app.asar dosyasını geri yükle",
+  "sidecar.legacyAsarBanner": "Önceki Standart Sürüm yaması algılandı. Bu eklentiyi veya verilerinizi etkilemeden resmi orijinal Antigravity dosyasını geri yükleyebilirsiniz; uygulanması için Antigravity’yi yeniden başlatın.",
+  "sidecar.restoreAsar": "Orijinal app.asar’ı geri yükle",
   "sidecar.localProxyTitle": "TUN'suz yerel proxy",
   "sidecar.localProxyDesc": "Etkinleştirildiğinde başlatıcı üzerinden yerel proxy adresi iletilir",
   "sidecar.localProxyOn": "Yerel proxy etkin ({url})",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Sohbetteki uzun kod bloklarını altta genişlet ve kopyala düğmeleriyle otomatik daraltır; kapatıldığında anında eski haline döner.",
   "settings.codeCollapse.thresholdTitle": "Kod daraltma satır eşiği",
   "settings.codeCollapse.thresholdDesc": "Bu satır sayısını aşan sohbet kod bloklarını otomatik daralt (varsayılan 12, aralık 3-200).",
-  "settings.codeCollapse.thresholdUnit": "satır"
+  "settings.codeCollapse.thresholdUnit": "satır",
+  "sidecar.restoreAsarSuccess": "Orijinal app.asar geri yüklendi ve SHA256 doğrulandı. Uygulanması için Antigravity’yi tamamen yeniden başlatın.",
+  "sidecar.restoreAsarScheduled": "Antigravity çalışırken app.asar kilitli olduğundan dosyaya dokunulmadı. Resmi yedek SHA256 ile doğrulandı ve çıkışta otomatik geri yükleme planlandı; tamamlamak için Antigravity’yi kapatıp yeniden açın.",
+  "sidecar.restoreAsarScheduledBanner": "Resmi yedek doğrulandı. Çıkışta orijinal app.asar otomatik geri yüklemesi planlandı; tamamlamak için Antigravity’yi kapatıp yeniden açın.",
+  "sidecar.restoreAsarNeedExit": "Antigravity çalışıyor ve app.asar kilitli; dosya değiştirilmedi. Önce Antigravity’yi tamamen kapatın, ardından geri yükleme komutunu veya resmi yükleyiciyi çalıştırın.",
+  "sidecar.restoreAsarNoBackup": "Kullanılabilir resmi yedek bulunamadı, mevcut dosya korunarak değiştirilmedi. Sohbetleri veya eklenti verilerini kaybetmeden onarmak için resmi Antigravity yükleyicisini yeniden çalıştırın.",
+  "sidecar.restoreAsarBackupCorrupt": "Orijinal yedeğin SHA256 doğrulaması başarısız oldu; işlem iptal edildi ve dosya değiştirilmedi. Resmi Antigravity yükleyicisini yeniden çalıştırın.",
+  "sidecar.restoreAsarVersionMismatch": "Yedek sürümü ({backupVer}) mevcut Antigravity sürümüyle ({targetVer}) uyuşmuyor; üzerine yazma iptal edildi. Onarmak için resmi yükleyiciyi yeniden çalıştırın."
 }

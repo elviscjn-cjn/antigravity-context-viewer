@@ -401,6 +401,14 @@ async function runPendingAsarRestoreWorker(payload = {}) {
   return { ok: false, restored: false, code: 'wait_timeout' };
 }
 
+function resolveDeferredRestoreNodeBin(options = {}) {
+  const candidate = resolveNodePath(null, { platform: options.platform || process.platform });
+  if (typeof candidate === 'string' && candidate.trim()) {
+    return candidate.trim();
+  }
+  return process.execPath;
+}
+
 function spawnDeferredAsarRestore(payload, options = {}) {
   if (typeof options._spawnDeferredRestore === 'function') {
     return options._spawnDeferredRestore(payload);
@@ -415,7 +423,7 @@ function spawnDeferredAsarRestore(payload, options = {}) {
   };
   fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8');
 
-  const nodeBin = resolveNodePath({ platform: options.platform || process.platform }) || process.execPath;
+  const nodeBin = resolveDeferredRestoreNodeBin(options);
   const spawnEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
   const child = spawn(nodeBin, [__filename, '--run-pending-asar-restore', pendingPath], {
     detached: true,
@@ -948,6 +956,7 @@ module.exports = {
   inspectNativeMigrationStatus,
   restoreLegacyPatchedAsar,
   runPendingAsarRestoreWorker,
+  resolveDeferredRestoreNodeBin,
   installNativePlugin,
   uninstallNativePlugin
 };

@@ -5022,7 +5022,7 @@
   "sidecar.shortcutReadyDesc": "Pintasan siap; klik Mulai Ulang Klien di bawah untuk mengaktifkan antarmuka jendela utama",
   "sidecar.sidebarOnlyDesc": "Saat ini hanya menggunakan bilah samping kanan dan panel Plugin",
   "sidecar.noDebugBanner": "Port debug nonaktif; bilah atas dan panel ringkasan jendela utama belum terpasang. Klik \"Mulai ulang klien\" di sebelah kanan, atau klik \"Sinkronkan pintasan\" di bawah lalu mulai ulang.",
-  "sidecar.legacyAsarBanner": "Arsip patch versi lama terdeteksi; berkas asli dapat dipulihkan",
+  "sidecar.legacyAsarBanner": "Patch Edisi Standar sebelumnya terdeteksi. Anda dapat memulihkan file resmi Antigravity tanpa memengaruhi plugin ini atau data Anda; mulai ulang Antigravity setelahnya untuk menerapkan.",
   "sidecar.restoreAsar": "Pulihkan app.asar asli",
   "sidecar.localProxyTitle": "Proksi lokal tanpa TUN",
   "sidecar.localProxyDesc": "Teruskan alamat proksi lokal melalui peluncur saat diaktifkan",
@@ -5439,5 +5439,12 @@
   "settings.codeCollapse.desc": "Otomatis menciutkan blok kode panjang di obrolan dengan tombol bentangkan dan salin di bawah; menonaktifkan langsung memulihkan.",
   "settings.codeCollapse.thresholdTitle": "Batas baris penciutan kode",
   "settings.codeCollapse.thresholdDesc": "Ciutkan blok kode obrolan yang melebihi jumlah baris ini (bawaan 12, rentang 3 hingga 200).",
-  "settings.codeCollapse.thresholdUnit": "baris"
+  "settings.codeCollapse.thresholdUnit": "baris",
+  "sidecar.restoreAsarSuccess": "File app.asar asli berhasil dipulihkan dan diverifikasi SHA256. Mulai ulang Antigravity sepenuhnya untuk menerapkan.",
+  "sidecar.restoreAsarScheduled": "Antigravity sedang berjalan dan mengunci app.asar sehingga file tidak diubah. Cadangan resmi lolos verifikasi SHA256 dan pemulihan otomatis dijadwalkan saat keluar; tutup lalu buka lagi Antigravity.",
+  "sidecar.restoreAsarScheduledBanner": "Cadangan resmi terverifikasi. Pemulihan otomatis app.asar dijadwalkan saat keluar; tutup lalu buka lagi Antigravity untuk menyelesaikan.",
+  "sidecar.restoreAsarNeedExit": "Antigravity sedang berjalan dan mengunci app.asar; file tetap utuh. Tutup Antigravity sepenuhnya terlebih dahulu, lalu jalankan pemulihan atau pemasang resmi.",
+  "sidecar.restoreAsarNoBackup": "Cadangan resmi yang valid tidak ditemukan sehingga file saat ini tetap utuh. Jalankan ulang pemasang resmi Antigravity tanpa kehilangan obrolan atau data plugin.",
+  "sidecar.restoreAsarBackupCorrupt": "Cadangan asli gagal verifikasi SHA256; pemulihan dibatalkan dan file tetap aman. Jalankan ulang pemasang resmi Antigravity.",
+  "sidecar.restoreAsarVersionMismatch": "Versi cadangan ({backupVer}) tidak cocok dengan versi Antigravity saat ini ({targetVer}); penimpaan dibatalkan. Jalankan ulang pemasang resmi untuk memperbaiki."
 }
