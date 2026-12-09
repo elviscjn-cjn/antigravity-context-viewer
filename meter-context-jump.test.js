@@ -519,3 +519,26 @@ test('上下文跳转-DOM 安全与交互: HTML 内容绝不解析执行、键�
   assert.equal(openedFromPopover.length, 2);
   assert.equal(openedFromPopover[0].itemId, 'ctxfile_1111222233334444');
 });
+
+test('上下文跳转-无主分类行时仍展示本机 MCP 说明清单', () => {
+  const model = compactPane.buildCompactContextModel({
+    lang: 'zh-CN',
+    theme: 'dark',
+    dbContext: {
+      totalTokens: 50000,
+      groups: [
+        { label: 'Chat Messages', tokens: 48000, children: [] }
+      ]
+    },
+    envInventory: {
+      memoryFiles: [{ itemId: 'id_mem_1', name: 'AGENTS.md', scope: 'user', estimatedTokens: 100 }],
+      skills: [],
+      mcpInstructions: [{ itemId: 'id_ins_1', server: 'figma_figma', name: 'figma_figma/instructions.md', estimatedTokens: 800 }],
+      mcpTools: []
+    }
+  });
+  const insInv = model.inventoryLists.find(g => g.key === 'mcp_instructions');
+  assert.ok(insInv, '当主分类无 MCP 说明行但本机有 MCP 说明文件时，应在清单中展示 mcp_instructions');
+  assert.equal(insInv.count, 1);
+  assert.equal(insInv.items[0].itemId, 'id_ins_1');
+});

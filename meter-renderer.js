@@ -193005,6 +193005,19 @@ if (typeof module !== 'undefined' && module.exports) {
         }))
       });
     }
+    if (!buckets.mcpInstructions.hasData && Array.isArray(envInv?.mcpInstructions) && envInv.mcpInstructions.length > 0) {
+      inventoryLists.push({
+        key: 'mcp_instructions',
+        label: copy.catMcpInstructions,
+        count: envInv.mcpInstructions.length,
+        items: envInv.mcpInstructions.map((x) => ({
+          itemId: x.itemId || '',
+          name: x.name || `${x.server || 'MCP'}/instructions.md`,
+          meta: x.server || '',
+          tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0)
+        }))
+      });
+    }
     if (deferredMcpList.length > 0) {
       deferredMcpList.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
       inventoryLists.push({
@@ -196531,6 +196544,7 @@ if (typeof module !== 'undefined' && module.exports) {
     let cooldownTickTimer = null;
     let pendingRestoreAfterViewerClose = null;
     let lastViewerBodyScrollTop = 0;
+    let lastAutoFocusedViewerItemId = null;
 
     const fileViewerCtrl = createContextFileViewerController({
       readContextItem: opts.readContextItem,
@@ -196559,6 +196573,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
     function closeContextFileViewer() {
       lastViewerBodyScrollTop = 0;
+      lastAutoFocusedViewerItemId = null;
       const saved = fileViewerCtrl.close();
       if (saved) {
         pendingRestoreAfterViewerClose = saved;
@@ -196891,6 +196906,12 @@ if (typeof module !== 'undefined' && module.exports) {
     }
 
     function onDocKeyDown(ev) {
+      if (ev?.key === 'Escape' && fileViewerCtrl.isOpen()) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeContextFileViewer();
+        return;
+      }
       if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
         const wasCustom = acCustomEditing;
         acMenuOpen = false;
@@ -197215,6 +197236,13 @@ if (typeof module !== 'undefined' && module.exports) {
         const nextBody = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-body"]');
         if (nextBody && lastViewerBodyScrollTop > 0) {
           nextBody.scrollTop = lastViewerBodyScrollTop;
+        }
+        if (activeViewer.itemId && lastAutoFocusedViewerItemId !== activeViewer.itemId) {
+          lastAutoFocusedViewerItemId = activeViewer.itemId;
+          const nextBackBtn = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-back"]');
+          if (nextBackBtn && typeof nextBackBtn.focus === 'function') {
+            try { nextBackBtn.focus({ preventScroll: true }); } catch { }
+          }
         }
         syncCooldownTickTimer(qModel);
         return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
@@ -218656,7 +218684,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'eb6c1c47ce19aad1',
+    buildId: 'ff5caeff9918ffc5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

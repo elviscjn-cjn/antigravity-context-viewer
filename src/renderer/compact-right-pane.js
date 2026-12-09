@@ -1882,6 +1882,19 @@
         }))
       });
     }
+    if (!buckets.mcpInstructions.hasData && Array.isArray(envInv?.mcpInstructions) && envInv.mcpInstructions.length > 0) {
+      inventoryLists.push({
+        key: 'mcp_instructions',
+        label: copy.catMcpInstructions,
+        count: envInv.mcpInstructions.length,
+        items: envInv.mcpInstructions.map((x) => ({
+          itemId: x.itemId || '',
+          name: x.name || `${x.server || 'MCP'}/instructions.md`,
+          meta: x.server || '',
+          tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0)
+        }))
+      });
+    }
     if (deferredMcpList.length > 0) {
       deferredMcpList.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
       inventoryLists.push({
@@ -5408,6 +5421,7 @@
     let cooldownTickTimer = null;
     let pendingRestoreAfterViewerClose = null;
     let lastViewerBodyScrollTop = 0;
+    let lastAutoFocusedViewerItemId = null;
 
     const fileViewerCtrl = createContextFileViewerController({
       readContextItem: opts.readContextItem,
@@ -5436,6 +5450,7 @@
 
     function closeContextFileViewer() {
       lastViewerBodyScrollTop = 0;
+      lastAutoFocusedViewerItemId = null;
       const saved = fileViewerCtrl.close();
       if (saved) {
         pendingRestoreAfterViewerClose = saved;
@@ -5768,6 +5783,12 @@
     }
 
     function onDocKeyDown(ev) {
+      if (ev?.key === 'Escape' && fileViewerCtrl.isOpen()) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        closeContextFileViewer();
+        return;
+      }
       if (ev?.key === 'Escape' && acMenuOpen && rootEl) {
         const wasCustom = acCustomEditing;
         acMenuOpen = false;
@@ -6092,6 +6113,13 @@
         const nextBody = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-body"]');
         if (nextBody && lastViewerBodyScrollTop > 0) {
           nextBody.scrollTop = lastViewerBodyScrollTop;
+        }
+        if (activeViewer.itemId && lastAutoFocusedViewerItemId !== activeViewer.itemId) {
+          lastAutoFocusedViewerItemId = activeViewer.itemId;
+          const nextBackBtn = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-back"]');
+          if (nextBackBtn && typeof nextBackBtn.focus === 'function') {
+            try { nextBackBtn.focus({ preventScroll: true }); } catch { }
+          }
         }
         syncCooldownTickTimer(qModel);
         return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
