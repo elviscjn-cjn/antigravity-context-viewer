@@ -277,4 +277,8 @@ test('退出后恢复子进程节点路径解析为有效字符串，且源头 l
     assert.equal(typeof dict['sidecar.restoreAsarScheduledBanner'], 'string', `${lf} 缺少 sidecar.restoreAsarScheduledBanner`);
     assert.equal(typeof dict['sidecar.restoreAsarNoBackup'], 'string', `${lf} 缺少 sidecar.restoreAsarNoBackup`);
   }
+
+  // Windows 下必须走脱离 Electron Job Object 的 WMI Win32_Process.Create 拉起，否则宿主退出会连坐杀掉恢复子进程
+  const npiSrc = fs.readFileSync(path.join(__dirname, 'native-plugin-installer.js'), 'utf8');
+  assert.ok(npiSrc.includes('Win32_Process') && npiSrc.includes('spawnDeferredWin32Detached'), 'Windows 退出后恢复子进程必须通过 Win32_Process 脱离宿主 Job Object');
 });

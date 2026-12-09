@@ -13,10 +13,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const { getStateDir, findAsarPath, isIsolatedTestPath, getRawFs, computeAsarTargetKey, normalizeTargetPathForCompare } = require('./asar-engine');
 const { inspectDiskModules, invalidateDiskModulesCache, PROJECT_VERSION } = require('./modules-config');
-const { disableAutostart, getAutostartStatus, resolveNodePath } = require('./autostart');
+const { disableAutostart, getAutostartStatus, resolveNodePath, isElectronExecutable } = require('./autostart');
 const { restore, tryHotDispose, atomicReplaceAsarFromVerifiedBackup } = require('./restore');
 const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
 
@@ -409,10 +409,93 @@ function resolveDeferredRestoreNodeBin(options = {}) {
   return process.execPath;
 }
 
+/**
+ * Windows 下使用 WMI Win32_Process.Create 拉起隐藏独立进程，脱离 Electron 宿主 Job Object，
+ * 确保客户端完全退出释放 app.asar 锁后该恢复进程继续存活并完成原子替换。
+ */
+function spawnDeferredWin32Detached(commandLine) {
+  const psScript = [
+    '$ErrorActionPreference = "Stop"',
+    `$cmd = ${JSON.stringify(String(commandLine || ''))}`,
+    '$si = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
+    '$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; ProcessStartupInformation = $si }',
+    'if ($res.ReturnValue -ne 0) { throw ("Win32_Process.Create failed: " + $res.ReturnValue) }',
+    'Write-Output ("WMI_PID=" + $res.ProcessId)'
+  ].join('\n');
+  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  const out = execFileSync('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-WindowStyle', 'Hidden',
+    '-EncodedCommand', encoded
+  ], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+  const m = String(out || '').match(/WMI_PID=(\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+function writeWin32FallbackRestoreScript(stateDir, pendingPath) {
+  const scriptPath = path.join(stateDir, '.pending-asar-restore-worker.ps1');
+  const psBody = [
+    '$ErrorActionPreference = "Stop"',
+    `$pendingPath = ${JSON.stringify(pendingPath)}`,
+    'if (-not (Test-Path -LiteralPath $pendingPath)) { exit 0 }',
+    '$cfg = Get-Content -LiteralPath $pendingPath -Raw -Encoding UTF8 | ConvertFrom-Json',
+    '$target = [string]$cfg.targetAsar',
+    '$backup = [string]$cfg.backupPath',
+    '$expected = ([string]$cfg.expectedSha256).ToLower()',
+    '$manifest = [string]$cfg.manifestPath',
+    '$tkey = [string]$cfg.targetKey',
+    '$deadline = [DateTime]::UtcNow.AddMinutes(5)',
+    'while ([DateTime]::UtcNow -lt $deadline) {',
+    '  if (-not (Test-Path -LiteralPath $backup)) { break }',
+    '  $bsha = (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash.ToLower()',
+    '  if ($bsha -ne $expected) { break }',
+    '  $tmp = Join-Path (Split-Path -Parent $target) ((Split-Path -Leaf $target) + ".ag-restore-" + $PID + ".tmp")',
+    '  try {',
+    '    Copy-Item -LiteralPath $backup -Destination $tmp -Force',
+    '    $tsha = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLower()',
+    '    if ($tsha -ne $expected) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; break }',
+    '    Move-Item -LiteralPath $tmp -Destination $target -Force',
+    '    $fsha = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLower()',
+    '    if ($fsha -eq $expected) {',
+    '      $helper = Join-Path (Join-Path (Split-Path -Parent $target) "bin") "cli-window-helper.exe"',
+    '      if (Test-Path -LiteralPath $helper) { Remove-Item -LiteralPath $helper -Force -ErrorAction SilentlyContinue }',
+    '      if ($manifest -and (Test-Path -LiteralPath $manifest)) {',
+    '        try {',
+    '          $m = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json',
+    '          $nowIso = [DateTime]::UtcNow.ToString("o")',
+    '          $m | Add-Member -NotePropertyName restoredAt -NotePropertyValue $nowIso -Force',
+    '          $m | Add-Member -NotePropertyName uninstalled -NotePropertyValue $true -Force',
+    '          $m | Add-Member -NotePropertyName inPlaceCleaned -NotePropertyValue $false -Force',
+    '          $m | Add-Member -NotePropertyName restoring -NotePropertyValue $false -Force',
+    '          if ($m.targets -and $tkey -and ($m.targets.PSObject.Properties.Name -contains $tkey)) {',
+    '            $m.targets.$tkey | Add-Member -NotePropertyName restoredAt -NotePropertyValue $nowIso -Force',
+    '            $m.targets.$tkey | Add-Member -NotePropertyName uninstalled -NotePropertyValue $true -Force',
+    '            $m.targets.$tkey | Add-Member -NotePropertyName inPlaceCleaned -NotePropertyValue $false -Force',
+    '            $m.targets.$tkey | Add-Member -NotePropertyName restoring -NotePropertyValue $false -Force',
+    '          }',
+    '          $m | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $manifest -Encoding UTF8',
+    '        } catch {}',
+    '      }',
+    '      break',
+    '    }',
+    '  } catch {',
+    '    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }',
+    '    Start-Sleep -Milliseconds 500',
+    '  }',
+    '}',
+    'Remove-Item -LiteralPath $pendingPath -Force -ErrorAction SilentlyContinue',
+    'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue'
+  ].join('\r\n');
+  fs.writeFileSync(scriptPath, psBody, 'utf8');
+  return scriptPath;
+}
+
 function spawnDeferredAsarRestore(payload, options = {}) {
   if (typeof options._spawnDeferredRestore === 'function') {
     return options._spawnDeferredRestore(payload);
   }
+  const platform = options.platform || process.platform;
   const stateDir = payload.stateDir || getStateDir();
   fs.mkdirSync(stateDir, { recursive: true });
   const pendingPath = path.join(stateDir, PENDING_ASAR_RESTORE_FILE);
@@ -424,6 +507,25 @@ function spawnDeferredAsarRestore(payload, options = {}) {
   fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8');
 
   const nodeBin = resolveDeferredRestoreNodeBin(options);
+  if (platform === 'win32') {
+    try {
+      const useStandaloneNode = Boolean(nodeBin && !isElectronExecutable(nodeBin) && fs.existsSync(nodeBin));
+      let cmdLine = '';
+      if (useStandaloneNode) {
+        cmdLine = `"${nodeBin}" "${__filename}" --run-pending-asar-restore "${pendingPath}"`;
+      } else {
+        const psWorker = writeWin32FallbackRestoreScript(stateDir, pendingPath);
+        cmdLine = `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${psWorker}"`;
+      }
+      const wmiPid = spawnDeferredWin32Detached(cmdLine);
+      if (wmiPid) {
+        record.pid = wmiPid;
+        try { fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8'); } catch { }
+        return { ok: true, pid: wmiPid, pendingPath, detachedVia: 'wmi' };
+      }
+    } catch { }
+  }
+
   const spawnEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
   const child = spawn(nodeBin, [__filename, '--run-pending-asar-restore', pendingPath], {
     detached: true,
@@ -438,7 +540,7 @@ function spawnDeferredAsarRestore(payload, options = {}) {
   record.pid = child.pid;
   try { fs.writeFileSync(pendingPath, JSON.stringify(record, null, 2), 'utf8'); } catch { }
   try { child.unref(); } catch { }
-  return { ok: true, pid: child.pid, pendingPath };
+  return { ok: true, pid: child.pid, pendingPath, detachedVia: 'spawn' };
 }
 
 /**
