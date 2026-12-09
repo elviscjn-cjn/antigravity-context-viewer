@@ -803,6 +803,86 @@ test('测试隔离保护: stopWatchDaemon 在测试模式下遇到真实/非隔�
   assert.equal(okRes.ok, true);
 });
 
+test('修复2真机回归-WM_ENDSESSION 退出后仅精确清理关闭前记录且属于该窗口的孤儿侧车，核对PID/启动时间/命令行绝不误杀', async () => {
+  const cli = require('./cli');
+  assert.equal(typeof cli.collectOwnedSidecarDescendants, 'function', 'cli 必须导出 collectOwnedSidecarDescendants');
+  assert.equal(typeof cli.filterVerifiedOrphanSidecars, 'function', 'cli 必须导出 filterVerifiedOrphanSidecars');
+
+  const t0 = 1796787000000;
+  const targetExe = 'D:\\AntigravityContextMeter\\antigravity-test\\Antigravity.exe';
+  const sidecarCmd = `"${targetExe}" --import=file:///C:/Users/demo/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js main.mjs`;
+  const wrapperCmd = 'C:\\WINDOWS\\system32\\cmd.exe /c ""C:\\Users\\demo\\AppData\\Roaming\\Antigravity\\bin\\agy-node.cmd" --import=file:///C:/Users/demo/.gemini/antigravity/lib/node_modules/sidecar_sdk/register_loader.js main.mjs"';
+
+  const preTree = [
+    // 目标窗口 A (1000) -> LS (1100) -> cmd (1200) -> sidecar (1300)
+    { pid: 1000, parentPid: 1, name: 'Antigravity.exe', creationDateMs: t0, commandLine: `"${targetExe}" --updated` },
+    { pid: 1100, parentPid: 1000, name: 'language_server.exe', creationDateMs: t0 + 500, commandLine: 'language_server.exe --standalone' },
+    { pid: 1200, parentPid: 1100, name: 'cmd.exe', creationDateMs: t0 + 1000, commandLine: wrapperCmd },
+    { pid: 1300, parentPid: 1200, name: 'Antigravity.exe', creationDateMs: t0 + 1100, commandLine: sidecarCmd },
+    // 无关窗口 B (2000) -> LS (2100) -> cmd (2200) -> sidecar (2300)
+    { pid: 2000, parentPid: 1, name: 'Antigravity.exe', creationDateMs: t0 + 2000, commandLine: `"${targetExe}"` },
+    { pid: 2100, parentPid: 2000, name: 'language_server.exe', creationDateMs: t0 + 2500, commandLine: 'language_server.exe --standalone' },
+    { pid: 2200, parentPid: 2100, name: 'cmd.exe', creationDateMs: t0 + 3000, commandLine: wrapperCmd },
+    { pid: 2300, parentPid: 2200, name: 'Antigravity.exe', creationDateMs: t0 + 3100, commandLine: sidecarCmd },
+    // 用户普通 cmd.exe
+    { pid: 9999, parentPid: 1, name: 'cmd.exe', creationDateMs: t0, commandLine: 'cmd.exe' }
+  ];
+
+  const owned = cli.collectOwnedSidecarDescendants([1000], preTree);
+  assert.deepEqual(owned.map(x => x.pid), [1300, 1200], '必须仅收集窗口 A 旗下的侧车与包装 cmd，且先子后父');
+
+  // 场景 1: 主进程 1000 与 LS 1100 已退出，1300 与 1200 仍存活且 PID/启动时间/命令行全部匹配 -> 允许精准清理
+  const postAfterExit = [
+    { pid: 1200, parentPid: 1100, name: 'cmd.exe', creationDateMs: t0 + 1000, commandLine: wrapperCmd },
+    { pid: 1300, parentPid: 1200, name: 'Antigravity.exe', creationDateMs: t0 + 1100, commandLine: sidecarCmd },
+    { pid: 2000, parentPid: 1, name: 'Antigravity.exe', creationDateMs: t0 + 2000, commandLine: `"${targetExe}"` },
+    { pid: 2100, parentPid: 2000, name: 'language_server.exe', creationDateMs: t0 + 2500, commandLine: 'language_server.exe --standalone' },
+    { pid: 2200, parentPid: 2100, name: 'cmd.exe', creationDateMs: t0 + 3000, commandLine: wrapperCmd },
+    { pid: 2300, parentPid: 2200, name: 'Antigravity.exe', creationDateMs: t0 + 3100, commandLine: sidecarCmd }
+  ];
+  const verified = cli.filterVerifiedOrphanSidecars(owned, postAfterExit);
+  assert.deepEqual(verified.map(x => x.pid), [1300, 1200]);
+
+  // 场景 2: PID 1300 被新进程复用（启动时间不同）或命令行不匹配 -> 必须拒绝
+  const postPidReused = [
+    { pid: 1300, parentPid: 1200, name: 'Antigravity.exe', creationDateMs: t0 + 99999, commandLine: sidecarCmd },
+    { pid: 1200, parentPid: 1100, name: 'cmd.exe', creationDateMs: t0 + 1000, commandLine: 'cmd.exe /c something-else' }
+  ];
+  assert.deepEqual(cli.filterVerifiedOrphanSidecars(owned, postPidReused), [], 'PID 复用或命令行不符必须拒绝');
+
+  // 场景 3: 上级 language_server 1100 仍在运行 -> 必须拒绝
+  const postLsAlive = [
+    { pid: 1100, parentPid: 1000, name: 'language_server.exe', creationDateMs: t0 + 500, commandLine: 'language_server.exe --standalone' },
+    { pid: 1200, parentPid: 1100, name: 'cmd.exe', creationDateMs: t0 + 1000, commandLine: wrapperCmd },
+    { pid: 1300, parentPid: 1200, name: 'Antigravity.exe', creationDateMs: t0 + 1100, commandLine: sidecarCmd }
+  ];
+  assert.deepEqual(cli.filterVerifiedOrphanSidecars(owned, postLsAlive), [], '上级 language_server 仍在运行时绝不清理');
+
+  // 场景 4: closeWindowsTargetHostGracefully 全流程集成：优雅关闭主进程后精确清理属于该窗口的孤儿侧车
+  let inspectCount = 0;
+  const cleanedPids = [];
+  const res = await cli.closeWindowsTargetHostGracefully('D:\\AntigravityContextMeter\\antigravity-test\\resources\\app.asar', {
+    timeoutMs: 1000,
+    sidecarSettleMs: 20,
+    _inspectWindowsTarget: () => {
+      inspectCount++;
+      if (inspectCount === 1) {
+        return { ok: true, running: true, pids: [1000], mainPids: [1000] };
+      }
+      return { ok: true, running: false, pids: [], mainPids: [] };
+    },
+    _closePids: async () => {},
+    _listProcessTree: () => (inspectCount <= 1 ? preTree : postAfterExit),
+    _stopVerifiedSidecarPids: async (items) => {
+      for (const it of items) cleanedPids.push(it.pid);
+    }
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.graceful, true);
+  assert.deepEqual(cleanedPids, [1300, 1200], '仅清理关闭前记录的窗口 A 残留侧车，不碰窗口 B 2300/2200');
+});
+
+
 
 
 

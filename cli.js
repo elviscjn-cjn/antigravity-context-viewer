@@ -439,10 +439,172 @@ function inspectWindowsTargetHostProcesses(customPath = null, options = {}) {
   };
 }
 
+function collectOwnedSidecarDescendants(mainPids, allProcesses = []) {
+  const mainSet = new Set(
+    (Array.isArray(mainPids) ? mainPids : [])
+      .map(n => Number(n))
+      .filter(n => Number.isInteger(n) && n > 0)
+  );
+  if (mainSet.size === 0 || !Array.isArray(allProcesses) || allProcesses.length === 0) {
+    return [];
+  }
+  const byPid = new Map();
+  for (const p of allProcesses) {
+    const pid = Number(p?.pid);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    byPid.set(pid, {
+      pid,
+      parentPid: Number(p?.parentPid || 0),
+      name: String(p?.name || ''),
+      commandLine: String(p?.commandLine || ''),
+      creationDateMs: Number.isFinite(Number(p?.creationDateMs)) ? Number(p.creationDateMs) : null
+    });
+  }
+
+  // 第一跳：目标主进程直属 language_server.exe
+  const lsOwnerMap = new Map();
+  for (const p of byPid.values()) {
+    if (mainSet.has(p.parentPid) && /^language_server(?:\.exe)?$/i.test(p.name)) {
+      lsOwnerMap.set(p.pid, p.parentPid);
+    }
+  }
+  if (lsOwnerMap.size === 0) return [];
+
+  // 第二跳：language_server 旗下的 agy-node / sidecar_sdk 包装 cmd.exe
+  const wrapperOwnerMap = new Map();
+  const wrapperItems = [];
+  for (const p of byPid.values()) {
+    if (lsOwnerMap.has(p.parentPid) && /^cmd(?:\.exe)?$/i.test(p.name) && /agy-node|sidecar_sdk|--import=/i.test(p.commandLine)) {
+      const mainPid = lsOwnerMap.get(p.parentPid);
+      wrapperOwnerMap.set(p.pid, { lsPid: p.parentPid, mainPid });
+      wrapperItems.push({ ...p, lsPid: p.parentPid, mainPid, role: 'wrapper_cmd' });
+    }
+  }
+
+  // 第三跳：挂在包装 cmd.exe 或直挂 language_server 下的 sidecar_sdk / --import= 侧车
+  const sidecarItems = [];
+  for (const p of byPid.values()) {
+    if (wrapperOwnerMap.has(p.pid)) continue;
+    if (!/(?:^|\s)--import=|sidecar_sdk/i.test(p.commandLine)) continue;
+    if (wrapperOwnerMap.has(p.parentPid)) {
+      const owner = wrapperOwnerMap.get(p.parentPid);
+      sidecarItems.push({ ...p, lsPid: owner.lsPid, mainPid: owner.mainPid, role: 'sidecar' });
+    } else if (lsOwnerMap.has(p.parentPid)) {
+      sidecarItems.push({ ...p, lsPid: p.parentPid, mainPid: lsOwnerMap.get(p.parentPid), role: 'sidecar' });
+    }
+  }
+
+  // 先清理叶子侧车，再清理父包装 cmd.exe，减少包装壳残留
+  return [...sidecarItems, ...wrapperItems];
+}
+
+function filterVerifiedOrphanSidecars(recorded = [], currentProcesses = []) {
+  if (!Array.isArray(recorded) || recorded.length === 0 || !Array.isArray(currentProcesses) || currentProcesses.length === 0) {
+    return [];
+  }
+  const liveByPid = new Map();
+  for (const p of currentProcesses) {
+    const pid = Number(p?.pid);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    liveByPid.set(pid, {
+      pid,
+      parentPid: Number(p?.parentPid || 0),
+      name: String(p?.name || ''),
+      commandLine: String(p?.commandLine || ''),
+      creationDateMs: Number.isFinite(Number(p?.creationDateMs)) ? Number(p.creationDateMs) : null
+    });
+  }
+  const verified = [];
+  for (const rec of recorded) {
+    if (!rec) continue;
+    const pid = Number(rec.pid);
+    const mainPid = Number(rec.mainPid);
+    const lsPid = Number(rec.lsPid);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    // 上级主进程或 language_server 仍在运行时绝不清理
+    if ((Number.isInteger(mainPid) && mainPid > 0 && liveByPid.has(mainPid))
+      || (Number.isInteger(lsPid) && lsPid > 0 && liveByPid.has(lsPid))) {
+      continue;
+    }
+    const cur = liveByPid.get(pid);
+    if (!cur) continue;
+    // 严格核对启动时间与完整命令行，防止 PID 复用误杀无关进程
+    if (rec.creationDateMs === null || cur.creationDateMs === null) continue;
+    if (Math.abs(cur.creationDateMs - rec.creationDateMs) > 1000) continue;
+    const recCmd = String(rec.commandLine || '').trim();
+    const curCmd = String(cur.commandLine || '').trim();
+    if (!recCmd || recCmd !== curCmd) continue;
+    if (!/sidecar_sdk|--import=|agy-node/i.test(curCmd)) continue;
+    verified.push(rec);
+  }
+  return verified;
+}
+
+function listWindowsHostTreeProcesses(options = {}) {
+  if (typeof options._listProcessTree === 'function') {
+    return options._listProcessTree();
+  }
+  if (process.platform !== 'win32') return [];
+  try {
+    const sysRoot = process.env.SystemRoot || process.env.SYSTEMROOT || process.env.WINDIR || 'C:\\Windows';
+    const sysPs = path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const psExe = fs.existsSync(sysPs) ? sysPs : 'powershell.exe';
+    const psCmd = [
+      '$items = @(Get-CimInstance Win32_Process -Filter "Name=\'Antigravity.exe\' OR Name=\'language_server.exe\' OR Name=\'cmd.exe\'" -ErrorAction SilentlyContinue | ForEach-Object {',
+      '  $ts = $null; if ($_.CreationDate) { $ts = [int64][DateTimeOffset]$_.CreationDate.ToUniversalTime().ToUnixTimeMilliseconds() }',
+      '  [PSCustomObject]@{ pid=[int]$_.ProcessId; parentPid=[int]$_.ParentProcessId; name=[string]$_.Name; commandLine=[string]$_.CommandLine; creationDateMs=$ts }',
+      '})',
+      '$items | ConvertTo-Json -Compress -Depth 3'
+    ].join('; ');
+    const out = execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd], {
+      encoding: 'utf8',
+      timeout: 4000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    const trimmed = String(out || '').trim();
+    if (!trimmed) return [];
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return [];
+  }
+}
+
+async function stopVerifiedOrphanSidecars(verifiedItems = [], options = {}) {
+  if (!Array.isArray(verifiedItems) || verifiedItems.length === 0) return [];
+  if (typeof options._stopVerifiedSidecarPids === 'function') {
+    await options._stopVerifiedSidecarPids(verifiedItems);
+    return verifiedItems.map(it => it.pid);
+  }
+  const stopped = [];
+  // 先终止叶子侧车，再给包装 cmd.exe 机会自然退出
+  const sidecars = verifiedItems.filter(it => it.role === 'sidecar');
+  const wrappers = verifiedItems.filter(it => it.role !== 'sidecar');
+  for (const item of sidecars) {
+    try {
+      process.kill(item.pid);
+      stopped.push(item.pid);
+    } catch { }
+  }
+  if (sidecars.length > 0 && wrappers.length > 0) {
+    await new Promise(r => setTimeout(r, 250));
+  }
+  for (const item of wrappers) {
+    if (!isPidAliveForUser(item.pid)) continue;
+    try {
+      process.kill(item.pid);
+      stopped.push(item.pid);
+    } catch { }
+  }
+  return stopped;
+}
+
 /**
  * 仅用正常优雅退出信号关闭由官方更新器刚拉起的 Windows 宿主进程，绝不强杀进程。
  * 优先发送标准 WM_QUERYENDSESSION (0x0011) + WM_ENDSESSION (0x0016) 协商优雅退出，
  * 让开启了 runInBackground 托盘常驻的 Electron 宿主走完整 before-quit 退出而非隐藏进托盘；
+ * 退出后如关闭前记录的该窗口直属孤儿侧车仍未随 language_server 结束，再按 PID/启动时间/命令行精确清理。
  * 若宿主拒绝退出（例如弹确认框）或超时未退出，立即放弃并由上层改发系统通知。
  */
 async function closeWindowsTargetHostGracefully(customPath, options = {}) {
@@ -453,6 +615,9 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   const snap = await inspectFn();
   if (!snap || !snap.running) return { ok: true, alreadyStopped: true, graceful: true };
   const pidsToClose = snap.mainPids.length ? snap.mainPids : snap.pids;
+  // 关闭前记录归属于本次关闭窗口的侧车进程（PID、启动时间、命令行），绝不按进程名批量清理
+  const preTree = listWindowsHostTreeProcesses(options);
+  const recordedSidecars = collectOwnedSidecarDescendants(pidsToClose, preTree);
 
   if (typeof options._closePids === 'function') {
     await options._closePids(pidsToClose, 'graceful');
@@ -501,7 +666,19 @@ async function closeWindowsTargetHostGracefully(customPath, options = {}) {
   const gracefulDeadline = Date.now() + timeoutMs;
   while (Date.now() < gracefulDeadline) {
     const cur = await inspectFn();
-    if (!cur || !cur.running) return { ok: true, graceful: true };
+    if (!cur || !cur.running) {
+      let cleanedSidecarPids = [];
+      if (recordedSidecars.length > 0) {
+        const settleMs = Math.max(0, Number(options.sidecarSettleMs ?? 800));
+        if (settleMs > 0) await new Promise(r => setTimeout(r, settleMs));
+        const postTree = listWindowsHostTreeProcesses(options);
+        const verified = filterVerifiedOrphanSidecars(recordedSidecars, postTree);
+        if (verified.length > 0) {
+          cleanedSidecarPids = await stopVerifiedOrphanSidecars(verified, options);
+        }
+      }
+      return { ok: true, graceful: true, cleanedSidecarPids };
+    }
     await new Promise(r => setTimeout(r, 150));
   }
 
@@ -5594,6 +5771,10 @@ module.exports = {
   resolveAntigravityHostTarget,
   listWindowsProcessesByImageName,
   inspectWindowsTargetHostProcesses,
+  collectOwnedSidecarDescendants,
+  filterVerifiedOrphanSidecars,
+  listWindowsHostTreeProcesses,
+  stopVerifiedOrphanSidecars,
   closeWindowsTargetHostGracefully,
   relaunchTargetHostAfterRecovery,
   isAntigravityHostRunning,
