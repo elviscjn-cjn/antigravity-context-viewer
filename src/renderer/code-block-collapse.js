@@ -1,13 +1,13 @@
+/* global __AG_LOCALIZE_DICT__ */
 /**
  * Antigravity 聊天区超长代码块自动折叠与底部操作栏模块 (code-block-collapse.js)
  *
  * 职责：
- * 1. 自动检测聊天内容中的 <pre> 代码块（同时兼容 Antigravity 原生 .md-code-surface > .code-block > .code-line
- *    行节点结构，以及标准 Markdown <pre><code> 文本换行结构），超过阈值（默认 12 行）时自动折叠为紧凑预览。
- * 2. 在代码块底部紧贴挂载轻量操作栏，提供「展开/收起」与「复制」按钮，
- *    无需为了收起或复制代码反复滚回代码块顶部右上角。
- * 3. 采用非破坏性 DOM 增强（不移动 <pre> 节点、不改写代码正文），
- *    尊重用户手动展开/收起状态，兼容深浅色主题、流式输出与热重载清理。
+ * 1. 检测聊天消息区中的 <pre> 代码块（兼容 Antigravity 原生 .md-code-surface > .code-block > .code-line
+ *    行节点结构与标准 Markdown <pre><code> 结构），超过设定行数（默认 12 行）时折叠为紧凑预览。
+ * 2. 在代码块底部文档流紧贴挂载操作栏，提供「展开/收起」与「复制」按钮，不与宿主右上角复制按钮重叠。
+ * 3. 支持全部 20 种面板语言及阿拉伯语 RTL 布局，观察器限定在聊天消息区并避开输入框与插件面板，
+ *    流式输出节流、打字突发退让、窗口隐藏暂停，仅以纯文本执行复制且不改动插件面板或文件查看器。
  */
 (function (rootScope) {
   'use strict';
@@ -24,16 +24,53 @@
   const DEFAULT_THRESHOLD_LINES = 12;
   const DEFAULT_PREVIEW_LINES = 6;
   const SCAN_DEBOUNCE_MS = 180;
+  const STREAM_THROTTLE_MS = 550;
+  const TYPING_BURST_DEFER_MS = 450;
 
-  const COPY_DICT = Object.freeze({
+  const CHAT_CONTAINER_SELECTORS = [
+    '[data-testid="conversation-view"]',
+    '[data-testid="chat-messages"]',
+    '[data-testid="conversation-messages"]',
+    'main'
+  ];
+
+  const EXCLUDED_CONTAINER_SELECTOR = [
+    `[${CODE_COLLAPSE_IGNORE_ATTR}="true"]`,
+    `[${CODE_COLLAPSE_BAR_ATTR}="true"]`,
+    '[data-ag-meter-ui="true"]',
+    '[data-ag-context-jump-viewer]',
+    '[data-ag-composer-glow]',
+    '[data-ag-typing-fx]',
+    '[data-ag-dynbg]',
+    '#ag-context-meter',
+    '#ag-meter-root',
+    '#ag-context-meter-panel',
+    '#ag-compact-right-pane-root',
+    '#ag-profile-home-page',
+    '#ag-sidebar-account-host',
+    '#ag-sidebar-account-popover-host',
+    '#ag-sidebar-quota-portal-host',
+    '#ag-context-insights-page',
+    '[contenteditable="true"]',
+    'textarea',
+    'input',
+    '.monaco-editor',
+    '[data-testid="file-viewer"]',
+    '[data-testid="overview-panel"]',
+    '[data-testid="sidebar"]',
+    'aside',
+    '[role="dialog"]'
+  ].join(', ');
+
+  const CODE_COLLAPSE_I18N = Object.freeze({
     'zh-CN': Object.freeze({
       expand: '展开代码',
       collapse: '收起代码',
       copy: '复制',
       copied: '已复制',
       copyFailed: '复制失败',
-      collapsedSummary: (hidden, total) => `已折叠，共 ${total} 行（隐藏 ${hidden} 行）`,
-      expandedSummary: (total) => `共 ${total} 行`
+      collapsedSummary: '已折叠，共 {total} 行（隐藏 {hidden} 行）',
+      expandedSummary: '共 {total} 行'
     }),
     'zh-TW': Object.freeze({
       expand: '展開程式碼',
@@ -41,8 +78,8 @@
       copy: '複製',
       copied: '已複製',
       copyFailed: '複製失敗',
-      collapsedSummary: (hidden, total) => `已摺疊，共 ${total} 行（隱藏 ${hidden} 行）`,
-      expandedSummary: (total) => `共 ${total} 行`
+      collapsedSummary: '已摺疊，共 {total} 行（隱藏 {hidden} 行）',
+      expandedSummary: '共 {total} 行'
     }),
     en: Object.freeze({
       expand: 'Expand',
@@ -50,16 +87,32 @@
       copy: 'Copy',
       copied: 'Copied',
       copyFailed: 'Copy failed',
-      collapsedSummary: (hidden, total) => `Collapsed · ${total} lines (${hidden} hidden)`,
-      expandedSummary: (total) => `${total} lines`
+      collapsedSummary: 'Collapsed · {total} lines ({hidden} hidden)',
+      expandedSummary: '{total} lines'
     })
   });
 
-  function resolveCopy(lang) {
-    const raw = String(lang || 'zh-CN').toLowerCase();
-    if (raw.startsWith('zh-tw') || raw.startsWith('zh-hk')) return COPY_DICT['zh-TW'];
-    if (raw.startsWith('zh')) return COPY_DICT['zh-CN'];
-    return COPY_DICT.en;
+  function formatTemplate(tpl, vars) {
+    let out = String(tpl || '');
+    if (vars && typeof vars === 'object') {
+      for (const [k, v] of Object.entries(vars)) {
+        out = out.split(`{${k}}`).join(String(v ?? ''));
+      }
+    }
+    return out;
+  }
+
+  function isRtlLang(lang) {
+    const raw = String(lang || '').trim().toLowerCase();
+    return raw === 'ar' || raw.startsWith('ar-') || raw === 'he' || raw.startsWith('he-') || raw === 'fa' || raw.startsWith('ur');
+  }
+
+  function resolveFallbackDict(lang) {
+    const norm = String(lang || 'zh-CN').trim();
+    if (typeof __AG_LOCALIZE_DICT__ === 'function') {
+      return __AG_LOCALIZE_DICT__(norm, CODE_COLLAPSE_I18N, 'codeCollapse');
+    }
+    return CODE_COLLAPSE_I18N[norm] || CODE_COLLAPSE_I18N.en;
   }
 
   function normalizePrefs(raw) {
@@ -88,6 +141,14 @@
     }
   }
 
+  function writeStoredPrefs(win, nextPrefs) {
+    try {
+      const storage = win && win.localStorage;
+      if (!storage) return;
+      storage.setItem(CODE_COLLAPSE_STORAGE_KEY, JSON.stringify(normalizePrefs(nextPrefs)));
+    } catch { }
+  }
+
   function getCodeLineNodes(preEl) {
     if (!preEl || typeof preEl.querySelectorAll !== 'function') return [];
     const lines = preEl.querySelectorAll('.code-line');
@@ -111,37 +172,73 @@
     return normalized.split('\n').length;
   }
 
+  function extractLineNodeText(lineEl) {
+    if (!lineEl) return '';
+    if (typeof lineEl.querySelector === 'function') {
+      const contentEl = lineEl.querySelector('.line-content');
+      if (contentEl) return String(contentEl.textContent || '');
+    }
+    const children = lineEl.children || [];
+    if (children.length > 0) {
+      let buf = '';
+      for (let i = 0; i < children.length; i += 1) {
+        const ch = children[i];
+        const cls = String(ch.className || '');
+        if (/\b(?:line-number|gutter|linenumber)\b/i.test(cls)) continue;
+        if (String(ch.tagName || '').toUpperCase() === 'BUTTON') continue;
+        buf += String(ch.textContent || '');
+      }
+      if (buf) return buf;
+    }
+    return String(lineEl.textContent || '');
+  }
+
   /**
-   * 提取纯代码正文用于底部一键复制：
-   * 1. Antigravity 原生 .code-line 结构按 .line-content 逐行拼接 \n（不混入顶部语言标题栏）；
-   * 2. 回退至标准 <code> / <pre> 文本。
+   * 提取纯代码正文用于底部一键复制（绝不经过 HTML 序列化）：
+   * 1. Antigravity 原生 .code-line 结构按 .line-content 逐行拼接 \n（排除语言标题栏与行号）；
+   * 2. 回退至标准 <code> / <pre> 纯文本内容。
    */
   function extractCodeText(preEl) {
     if (!preEl) return '';
     const lineNodes = getCodeLineNodes(preEl);
     if (lineNodes.length > 0) {
-      return lineNodes
-        .map((lineEl) => {
-          const contentEl = typeof lineEl.querySelector === 'function' ? lineEl.querySelector('.line-content') : null;
-          return String((contentEl ? contentEl.textContent : lineEl.textContent) || '');
-        })
-        .join('\n');
+      return lineNodes.map(extractLineNodeText).join('\n');
     }
     const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
     return String((codeEl ? codeEl.textContent : preEl.textContent) || '');
   }
 
-  function shouldSkipPre(preEl) {
-    if (!preEl || !preEl.parentNode) return true;
-    if (typeof preEl.getAttribute === 'function' && preEl.getAttribute(CODE_COLLAPSE_IGNORE_ATTR) === 'true') {
-      return true;
+  function isElementLike(node) {
+    return Boolean(node && (node.nodeType === 1 || (node.nodeType == null && typeof node.tagName === 'string')));
+  }
+
+  function isExcludedNode(node) {
+    if (!node) return false;
+    const el = isElementLike(node) ? node : node.parentNode;
+    if (!isElementLike(el)) return false;
+    if (typeof el.getAttribute === 'function') {
+      if (el.getAttribute(CODE_COLLAPSE_IGNORE_ATTR) === 'true') return true;
+      if (el.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true') return true;
+      if (el.getAttribute('data-ag-meter-ui') === 'true') return true;
     }
-    if (typeof preEl.closest === 'function') {
-      if (preEl.closest(`[${CODE_COLLAPSE_IGNORE_ATTR}="true"]`)) return true;
-      if (preEl.closest('[contenteditable="true"], textarea, input')) return true;
-      if (preEl.closest('#ag-meter-root, #ag-context-meter-panel, [data-ag-meter-ui="true"]')) return true;
+    if (typeof el.closest === 'function') {
+      if (el.closest(EXCLUDED_CONTAINER_SELECTOR)) return true;
     }
     return false;
+  }
+
+  function shouldSkipPre(preEl) {
+    if (!preEl || !preEl.parentNode) return true;
+    return isExcludedNode(preEl);
+  }
+
+  function resolveChatObserveRoot(doc) {
+    if (!doc || typeof doc.querySelector !== 'function') return null;
+    for (let i = 0; i < CHAT_CONTAINER_SELECTORS.length; i += 1) {
+      const candidate = doc.querySelector(CHAT_CONTAINER_SELECTORS[i]);
+      if (candidate && !isExcludedNode(candidate)) return candidate;
+    }
+    return null;
   }
 
   function ensureStyles(doc, previewLines) {
@@ -149,7 +246,6 @@
     const existing = doc.getElementById(CODE_COLLAPSE_STYLE_ID);
     const maxHeightRem = Math.max(4, Number(previewLines || DEFAULT_PREVIEW_LINES) * 1.45);
     const cssText = `
-      /* Antigravity 原生 .md-code-surface 结构：仅折叠内部 .code-block 正文，保留顶栏完整可见 */
       pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
@@ -157,7 +253,6 @@
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
         -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
       }
-      /* 标准 Markdown <pre><code> 兜底折叠 */
       pre[${CODE_COLLAPSE_STATE_ATTR}="true"]:not(:has(.code-block)) {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
@@ -170,11 +265,13 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin-top: -6px;
+        position: relative;
+        z-index: 1;
+        margin-top: -4px;
         margin-bottom: 10px;
         padding: 5px 12px;
         border-radius: 0 0 10px 10px;
-        border: 1px solid rgba(128, 128, 128, 0.22);
+        border: 1px solid rgba(128, 128, 128, 0.24);
         border-top: 1px solid rgba(128, 128, 128, 0.14);
         background: rgba(128, 128, 128, 0.08);
         font-size: 12px;
@@ -182,6 +279,10 @@
         color: inherit;
         user-select: none;
         box-sizing: border-box;
+      }
+      [${CODE_COLLAPSE_BAR_ATTR}="true"][dir="rtl"] {
+        direction: rtl;
+        text-align: right;
       }
       [${CODE_COLLAPSE_BAR_ATTR}="true"] .ag-cc-meta {
         opacity: 0.78;
@@ -255,13 +356,46 @@
   function createCodeBlockCollapseController(deps = {}) {
     const doc = deps.document || (typeof document !== 'undefined' ? document : null);
     const win = deps.window || (typeof window !== 'undefined' ? window : null);
+    const externalT = typeof deps.t === 'function' ? deps.t : null;
+    const externalIsHidden = typeof deps.isHidden === 'function' ? deps.isHidden : null;
+
     let currentLang = deps.lang || 'zh-CN';
     let prefs = deps.prefs ? normalizePrefs(deps.prefs) : readStoredPrefs(win);
     let observer = null;
+    let observedTarget = null;
+    let observingChatRoot = false;
     let scanTimer = null;
     let started = false;
+    let pendingWhileHidden = false;
+    let lastScanFinishedAt = 0;
+    let visibilityListener = null;
 
     const barMap = new Map();
+    const preFingerprintMap = new WeakMap();
+    const dirtyPres = new Set();
+    let needsFullScan = false;
+
+    function isPageHidden() {
+      try {
+        if (externalIsHidden && externalIsHidden()) return true;
+      } catch { }
+      if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) return true;
+      return false;
+    }
+
+    function translateKey(shortKey, vars) {
+      const fullKey = `codeCollapse.${shortKey}`;
+      if (externalT) {
+        const res = externalT(fullKey, vars);
+        if (typeof res === 'string' && res && res !== fullKey) return res;
+      }
+      if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function') {
+        const res = globalThis.__AG_T_FOR_LANG__(currentLang, fullKey, vars);
+        if (typeof res === 'string' && res && res !== fullKey) return res;
+      }
+      const dict = resolveFallbackDict(currentLang);
+      return formatTemplate(dict[shortKey] || CODE_COLLAPSE_I18N.en[shortKey] || shortKey, vars);
+    }
 
     function findExistingBar(preEl) {
       const mapped = barMap.get(preEl);
@@ -275,24 +409,27 @@
     }
 
     function updateBarView(preEl, barEl, totalLines) {
-      const copy = resolveCopy(currentLang);
       const isCollapsed = preEl.getAttribute(CODE_COLLAPSE_STATE_ATTR) === 'true';
       const hiddenLines = Math.max(0, totalLines - prefs.previewLines);
+      const rtl = isRtlLang(currentLang);
+      if (typeof barEl.setAttribute === 'function') {
+        barEl.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+      }
       const metaEl = barEl.querySelector('.ag-cc-meta');
       const toggleBtn = barEl.querySelector('button[data-ag-cc-action="toggle"]');
       const copyBtn = barEl.querySelector('button[data-ag-cc-action="copy"]');
 
       if (metaEl) {
         metaEl.textContent = isCollapsed
-          ? copy.collapsedSummary(hiddenLines, totalLines)
-          : copy.expandedSummary(totalLines);
+          ? translateKey('collapsedSummary', { total: totalLines, hidden: hiddenLines })
+          : translateKey('expandedSummary', { total: totalLines });
       }
       if (toggleBtn) {
-        toggleBtn.textContent = isCollapsed ? copy.expand : copy.collapse;
+        toggleBtn.textContent = isCollapsed ? translateKey('expand') : translateKey('collapse');
         toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
       }
       if (copyBtn && copyBtn.getAttribute('data-ag-cc-copied') !== 'true') {
-        copyBtn.textContent = copy.copy;
+        copyBtn.textContent = translateKey('copy');
       }
     }
 
@@ -308,6 +445,7 @@
         preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
       }
+      try { preFingerprintMap.delete(preEl); } catch { }
     }
 
     function attachOrUpdateBar(preEl, totalLines) {
@@ -317,6 +455,8 @@
         bar = doc.createElement('div');
         bar.setAttribute(CODE_COLLAPSE_BAR_ATTR, 'true');
         bar.setAttribute(CODE_COLLAPSE_IGNORE_ATTR, 'true');
+        bar.setAttribute('data-ag-meter-ui', 'true');
+        bar.setAttribute('data-ag-plugin-i18n', 'true');
 
         const meta = doc.createElement('span');
         meta.className = 'ag-cc-meta';
@@ -344,16 +484,15 @@
         copyBtn.addEventListener('click', (ev) => {
           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
           const text = extractCodeText(preEl);
-          const copyDict = resolveCopy(currentLang);
           const customCopy = typeof deps.copyText === 'function'
             ? Promise.resolve(deps.copyText(text))
             : copyTextToClipboard(text, win, doc);
           customCopy.then((ok) => {
             copyBtn.setAttribute('data-ag-cc-copied', 'true');
-            copyBtn.textContent = ok ? copyDict.copied : copyDict.copyFailed;
+            copyBtn.textContent = ok ? translateKey('copied') : translateKey('copyFailed');
             setTimeout(() => {
               copyBtn.removeAttribute('data-ag-cc-copied');
-              copyBtn.textContent = resolveCopy(currentLang).copy;
+              copyBtn.textContent = translateKey('copy');
             }, 1500);
           });
         });
@@ -384,55 +523,267 @@
       updateBarView(preEl, bar, totalLines);
     }
 
-    function scanOnce() {
-      if (!doc || !prefs.enabled) return 0;
-      ensureStyles(doc, prefs.previewLines);
-      const pres = typeof doc.querySelectorAll === 'function' ? doc.querySelectorAll('pre') : [];
-      let enhancedCount = 0;
-      for (let i = 0; i < pres.length; i += 1) {
-        const preEl = pres[i];
-        if (shouldSkipPre(preEl)) continue;
-        const lines = countCodeLines(preEl);
-        if (lines > prefs.thresholdLines) {
-          attachOrUpdateBar(preEl, lines);
-          enhancedCount += 1;
-        } else if (preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true') {
-          detachBar(preEl);
+    function processSinglePre(preEl, forceUpdate) {
+      if (!preEl || !preEl.parentNode) {
+        barMap.delete(preEl);
+        return false;
+      }
+      if (shouldSkipPre(preEl)) {
+        if (barMap.has(preEl)) detachBar(preEl);
+        return false;
+      }
+      const lines = countCodeLines(preEl);
+      const prevFp = preFingerprintMap.get(preEl);
+      const alreadyEnhanced = preEl.getAttribute(CODE_COLLAPSE_ENHANCED_ATTR) === 'true';
+      if (
+        !forceUpdate
+        && prevFp
+        && prevFp.lines === lines
+        && prevFp.threshold === prefs.thresholdLines
+        && prevFp.preview === prefs.previewLines
+        && prevFp.lang === currentLang
+        && (lines > prefs.thresholdLines ? alreadyEnhanced && Boolean(findExistingBar(preEl)) : !alreadyEnhanced)
+      ) {
+        return lines > prefs.thresholdLines;
+      }
+      preFingerprintMap.set(preEl, {
+        lines,
+        threshold: prefs.thresholdLines,
+        preview: prefs.previewLines,
+        lang: currentLang
+      });
+      if (lines > prefs.thresholdLines) {
+        attachOrUpdateBar(preEl, lines);
+        return true;
+      }
+      if (alreadyEnhanced || barMap.has(preEl)) {
+        detachBar(preEl);
+      }
+      return false;
+    }
+
+    function pruneDetachedBars() {
+      for (const [preEl, barEl] of Array.from(barMap.entries())) {
+        if (!preEl || !preEl.parentNode) {
+          if (barEl && barEl.parentNode) {
+            try { barEl.parentNode.removeChild(barEl); } catch { }
+          }
+          barMap.delete(preEl);
         }
       }
+    }
+
+    function scanOnce(opts = {}) {
+      if (!doc || !prefs.enabled) return 0;
+      if (!opts.ignoreHidden && isPageHidden()) {
+        pendingWhileHidden = true;
+        return 0;
+      }
+      ensureStyles(doc, prefs.previewLines);
+      pruneDetachedBars();
+
+      const forceUpdate = opts.force === true;
+      let targetPres;
+      if (Array.isArray(opts.onlyPres) && opts.onlyPres.length > 0 && !forceUpdate) {
+        targetPres = opts.onlyPres;
+      } else {
+        const scanRoot = resolveChatObserveRoot(doc) || doc.body || doc;
+        targetPres = typeof scanRoot.querySelectorAll === 'function' ? scanRoot.querySelectorAll('pre') : [];
+      }
+
+      let enhancedCount = 0;
+      for (let i = 0; i < targetPres.length; i += 1) {
+        if (processSinglePre(targetPres[i], forceUpdate)) {
+          enhancedCount += 1;
+        }
+      }
+      lastScanFinishedAt = Date.now();
       return enhancedCount;
     }
 
-    function scheduleScan() {
+    function flushScheduledScan() {
+      scanTimer = null;
       if (!started || !prefs.enabled) return;
-      if (scanTimer) clearTimeout(scanTimer);
-      scanTimer = setTimeout(() => {
-        scanTimer = null;
-        try { scanOnce(); } catch { }
-      }, SCAN_DEBOUNCE_MS);
+      if (isPageHidden()) {
+        pendingWhileHidden = true;
+        return;
+      }
+      const lastTypingAt = Number((typeof globalThis !== 'undefined' && globalThis.__AG_METER_LAST_TYPING_AT__) || 0);
+      const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      if (lastTypingAt > 0 && nowPerf >= lastTypingAt && (nowPerf - lastTypingAt) < TYPING_BURST_DEFER_MS) {
+        const waitMs = Math.max(80, TYPING_BURST_DEFER_MS - (nowPerf - lastTypingAt) + 40);
+        scanTimer = setTimeout(flushScheduledScan, waitMs);
+        return;
+      }
+      const presBatch = needsFullScan ? null : Array.from(dirtyPres);
+      dirtyPres.clear();
+      needsFullScan = false;
+      try {
+        scanOnce(presBatch && presBatch.length > 0 ? { onlyPres: presBatch } : {});
+      } catch { }
+    }
+
+    function scheduleScan(streamingHint) {
+      if (!started || !prefs.enabled) return;
+      if (isPageHidden()) {
+        pendingWhileHidden = true;
+        if (scanTimer) {
+          clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        return;
+      }
+      const sinceLast = Date.now() - lastScanFinishedAt;
+      const delayMs = streamingHint && sinceLast < STREAM_THROTTLE_MS
+        ? Math.max(SCAN_DEBOUNCE_MS, STREAM_THROTTLE_MS - sinceLast)
+        : SCAN_DEBOUNCE_MS;
+      if (scanTimer) {
+        if (streamingHint) return;
+        clearTimeout(scanTimer);
+      }
+      scanTimer = setTimeout(flushScheduledScan, delayMs);
+    }
+
+    function collectPreFromNode(node) {
+      if (!isElementLike(node)) return false;
+      if (isExcludedNode(node)) return false;
+      let found = false;
+      if (String(node.tagName || '').toUpperCase() === 'PRE') {
+        dirtyPres.add(node);
+        found = true;
+      }
+      if (typeof node.closest === 'function') {
+        const ancestorPre = node.closest('pre');
+        if (ancestorPre && !isExcludedNode(ancestorPre)) {
+          dirtyPres.add(ancestorPre);
+          found = true;
+        }
+      }
+      if (typeof node.querySelectorAll === 'function') {
+        const nested = node.querySelectorAll('pre');
+        for (let i = 0; i < nested.length; i += 1) {
+          if (!isExcludedNode(nested[i])) {
+            dirtyPres.add(nested[i]);
+            found = true;
+          }
+        }
+      }
+      return found;
+    }
+
+    function bindObserverToBestRoot() {
+      if (!doc || !started) return;
+      const MutationObserverCtor = (win && win.MutationObserver) || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+      if (!MutationObserverCtor) return;
+
+      const chatRoot = resolveChatObserveRoot(doc);
+      const nextTarget = chatRoot || doc.body;
+      if (!nextTarget) return;
+      if (observer && observedTarget === nextTarget && observingChatRoot === Boolean(chatRoot)) return;
+
+      if (observer) {
+        try { observer.disconnect(); } catch { }
+        observer = null;
+      }
+
+      observedTarget = nextTarget;
+      observingChatRoot = Boolean(chatRoot);
+
+      observer = new MutationObserverCtor((mutations) => {
+        if (!started || !prefs.enabled) return;
+        if (!observingChatRoot) {
+          const appearedChat = resolveChatObserveRoot(doc);
+          if (appearedChat) {
+            bindObserverToBestRoot();
+            needsFullScan = true;
+            scheduleScan(false);
+            return;
+          }
+        }
+
+        let relevant = false;
+        let hasStreamCharEdit = false;
+        for (let i = 0; i < mutations.length; i += 1) {
+          const m = mutations[i];
+          const target = m && m.target;
+          if (!target || isExcludedNode(target)) continue;
+
+          if (m.type === 'characterData') {
+            const parentPre = target.parentNode && typeof target.parentNode.closest === 'function'
+              ? target.parentNode.closest('pre')
+              : null;
+            if (parentPre && !isExcludedNode(parentPre)) {
+              dirtyPres.add(parentPre);
+              relevant = true;
+              hasStreamCharEdit = true;
+            }
+            continue;
+          }
+
+          if (m.type === 'childList') {
+            const added = m.addedNodes || [];
+            let hitPre = false;
+            for (let j = 0; j < added.length; j += 1) {
+              if (collectPreFromNode(added[j])) hitPre = true;
+            }
+            if (!hitPre && target.nodeType === 1 && typeof target.closest === 'function') {
+              const ancPre = target.closest('pre');
+              if (ancPre && !isExcludedNode(ancPre)) {
+                dirtyPres.add(ancPre);
+                hitPre = true;
+                hasStreamCharEdit = true;
+              }
+            }
+            if (hitPre) relevant = true;
+          }
+        }
+
+        if (relevant) {
+          scheduleScan(hasStreamCharEdit);
+        }
+      });
+
+      observer.observe(nextTarget, observingChatRoot
+        ? { childList: true, subtree: true, characterData: true }
+        : { childList: true, subtree: true });
     }
 
     function start() {
       if (started || !doc) return;
       started = true;
-      if (prefs.enabled) {
+      if (prefs.enabled && !isPageHidden()) {
         ensureStyles(doc, prefs.previewLines);
-        scanOnce();
+        scanOnce({ force: true });
+      } else if (prefs.enabled && isPageHidden()) {
+        pendingWhileHidden = true;
       }
-      const MutationObserverCtor = (win && win.MutationObserver) || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
-      if (MutationObserverCtor && doc.body) {
-        observer = new MutationObserverCtor((mutations) => {
-          for (let i = 0; i < mutations.length; i += 1) {
-            const m = mutations[i];
-            if (m.target && typeof m.target.getAttribute === 'function' && m.target.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true') {
-              continue;
+      bindObserverToBestRoot();
+      if (typeof doc.addEventListener === 'function' && !visibilityListener) {
+        visibilityListener = () => {
+          if (!started || !prefs.enabled) return;
+          if (isPageHidden()) {
+            if (scanTimer) {
+              clearTimeout(scanTimer);
+              scanTimer = null;
             }
-            scheduleScan();
             return;
           }
-        });
-        observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+          if (pendingWhileHidden || dirtyPres.size > 0 || needsFullScan) {
+            pendingWhileHidden = false;
+            needsFullScan = true;
+            scheduleScan(false);
+          }
+        };
+        doc.addEventListener('visibilitychange', visibilityListener);
       }
+    }
+
+    function notifyRouteChange() {
+      if (!started) return;
+      bindObserverToBestRoot();
+      if (!prefs.enabled) return;
+      needsFullScan = true;
+      scheduleScan(false);
     }
 
     function setLang(nextLang) {
@@ -443,21 +794,33 @@
       }
     }
 
-    function setPrefs(nextPrefs) {
+    function setPrefs(nextPrefs, opts = {}) {
       prefs = normalizePrefs(nextPrefs);
+      if (opts.persist === true) {
+        writeStoredPrefs(win, prefs);
+      }
       if (!prefs.enabled) {
+        if (scanTimer) {
+          clearTimeout(scanTimer);
+          scanTimer = null;
+        }
+        dirtyPres.clear();
+        needsFullScan = false;
         for (const preEl of Array.from(barMap.keys())) {
           detachBar(preEl);
         }
         return prefs;
       }
       ensureStyles(doc, prefs.previewLines);
-      scanOnce();
+      scanOnce({ force: true });
       return prefs;
     }
 
     function dispose() {
       started = false;
+      pendingWhileHidden = false;
+      dirtyPres.clear();
+      needsFullScan = false;
       if (scanTimer) {
         clearTimeout(scanTimer);
         scanTimer = null;
@@ -466,6 +829,12 @@
         try { observer.disconnect(); } catch { }
         observer = null;
       }
+      observedTarget = null;
+      observingChatRoot = false;
+      if (doc && visibilityListener && typeof doc.removeEventListener === 'function') {
+        try { doc.removeEventListener('visibilitychange', visibilityListener); } catch { }
+      }
+      visibilityListener = null;
       for (const preEl of Array.from(barMap.keys())) {
         detachBar(preEl);
       }
@@ -479,7 +848,9 @@
     return {
       start,
       scanOnce,
+      notifyRouteChange,
       setLang,
+      getLang: () => currentLang,
       setPrefs,
       getPrefs: () => ({ ...prefs }),
       dispose
@@ -496,6 +867,8 @@
     DEFAULT_THRESHOLD_LINES,
     DEFAULT_PREVIEW_LINES,
     normalizePrefs,
+    readStoredPrefs,
+    writeStoredPrefs,
     countCodeLines,
     extractCodeText,
     shouldSkipPre,

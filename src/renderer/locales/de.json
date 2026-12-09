@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Dateiinhalt konnte nicht gelesen werden",
   "compactRightPane.fileViewerOpenAria": "Inhalt von {name} anzeigen",
   "compactRightPane.fileViewerRevealed": "Im Ordner angezeigt",
-  "compactRightPane.fileViewerEmpty": "(Leere Datei)"
+  "compactRightPane.fileViewerEmpty": "(Leere Datei)",
+  "codeCollapse.expand": "Erweitern",
+  "codeCollapse.collapse": "Einklappen",
+  "codeCollapse.copy": "Kopieren",
+  "codeCollapse.copied": "Kopiert",
+  "codeCollapse.copyFailed": "Kopieren fehlgeschlagen",
+  "codeCollapse.collapsedSummary": "Eingeklappt · {total} Zeilen ({hidden} ausgeblendet)",
+  "codeCollapse.expandedSummary": "{total} Zeilen",
+  "settings.codeCollapse.title": "Lange Codeblöcke automatisch einklappen",
+  "settings.codeCollapse.desc": "Lange Codeblöcke im Chat automatisch mit unteren Buttons zum Erweitern und Kopieren einklappen; beim Deaktivieren sofort wiederhergestellt.",
+  "settings.codeCollapse.thresholdTitle": "Zeilenschwelle zum Einklappen",
+  "settings.codeCollapse.thresholdDesc": "Codeblöcke im Chat oberhalb dieser Zeilenanzahl automatisch einklappen (Standard 12, Bereich 3 bis 200).",
+  "settings.codeCollapse.thresholdUnit": "Zeilen"
 }

@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Impossible de lire le contenu du fichier",
   "compactRightPane.fileViewerOpenAria": "Afficher le contenu de {name}",
   "compactRightPane.fileViewerRevealed": "Affiché dans le dossier",
-  "compactRightPane.fileViewerEmpty": "(Fichier vide)"
+  "compactRightPane.fileViewerEmpty": "(Fichier vide)",
+  "codeCollapse.expand": "Déplier",
+  "codeCollapse.collapse": "Replier",
+  "codeCollapse.copy": "Copier",
+  "codeCollapse.copied": "Copié",
+  "codeCollapse.copyFailed": "Échec de la copie",
+  "codeCollapse.collapsedSummary": "Replié · {total} lignes ({hidden} masquées)",
+  "codeCollapse.expandedSummary": "{total} lignes",
+  "settings.codeCollapse.title": "Replier automatiquement les longs blocs de code",
+  "settings.codeCollapse.desc": "Replie les longs blocs de code du chat avec des boutons déplier et copier en bas ; la désactivation restaure immédiatement.",
+  "settings.codeCollapse.thresholdTitle": "Seuil de lignes pour le repli",
+  "settings.codeCollapse.thresholdDesc": "Replie les blocs de code dépassant ce nombre de lignes (par défaut 12, plage de 3 à 200).",
+  "settings.codeCollapse.thresholdUnit": "lignes"
 }

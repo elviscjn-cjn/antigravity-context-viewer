@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "파일 내용을 읽지 못했습니다",
   "compactRightPane.fileViewerOpenAria": "{name} 내용 보기",
   "compactRightPane.fileViewerRevealed": "폴더에서 표시했습니다",
-  "compactRightPane.fileViewerEmpty": "(빈 파일)"
+  "compactRightPane.fileViewerEmpty": "(빈 파일)",
+  "codeCollapse.expand": "펼치기",
+  "codeCollapse.collapse": "접기",
+  "codeCollapse.copy": "복사",
+  "codeCollapse.copied": "복사됨",
+  "codeCollapse.copyFailed": "복사 실패",
+  "codeCollapse.collapsedSummary": "접힘 · 총 {total}줄 ({hidden}줄 숨김)",
+  "codeCollapse.expandedSummary": "총 {total}줄",
+  "settings.codeCollapse.title": "긴 코드 블록 자동 접기",
+  "settings.codeCollapse.desc": "채팅의 긴 코드 블록을 자동으로 접고 하단에 펼치기 및 복사 버튼을 표시합니다. 끄면 즉시 원래대로 복원됩니다.",
+  "settings.codeCollapse.thresholdTitle": "코드 블록 자동 접기 줄 수",
+  "settings.codeCollapse.thresholdDesc": "이 줄 수를 초과하는 코드 블록을 자동으로 접습니다(기본 12줄, 범위 3~200줄).",
+  "settings.codeCollapse.thresholdUnit": "줄"
 }

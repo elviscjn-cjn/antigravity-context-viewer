@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Gagal membaca isi file",
   "compactRightPane.fileViewerOpenAria": "Lihat isi {name}",
   "compactRightPane.fileViewerRevealed": "Ditampilkan di folder",
-  "compactRightPane.fileViewerEmpty": "(File kosong)"
+  "compactRightPane.fileViewerEmpty": "(File kosong)",
+  "codeCollapse.expand": "Bentangkan",
+  "codeCollapse.collapse": "Ciutkan",
+  "codeCollapse.copy": "Salin",
+  "codeCollapse.copied": "Disalin",
+  "codeCollapse.copyFailed": "Gagal menyalin",
+  "codeCollapse.collapsedSummary": "Diciutkan · {total} baris ({hidden} disembunyikan)",
+  "codeCollapse.expandedSummary": "{total} baris",
+  "settings.codeCollapse.title": "Ciutkan blok kode panjang otomatis",
+  "settings.codeCollapse.desc": "Otomatis menciutkan blok kode panjang di obrolan dengan tombol bentangkan dan salin di bawah; menonaktifkan langsung memulihkan.",
+  "settings.codeCollapse.thresholdTitle": "Batas baris penciutan kode",
+  "settings.codeCollapse.thresholdDesc": "Ciutkan blok kode obrolan yang melebihi jumlah baris ini (bawaan 12, rentang 3 hingga 200).",
+  "settings.codeCollapse.thresholdUnit": "baris"
 }

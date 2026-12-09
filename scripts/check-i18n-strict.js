@@ -38,6 +38,7 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/session-export.js': ['SESSION_EXPORT_I18N'],
   'src/renderer/context-menu-hub.js': ['CONTEXT_MENU_I18N'],
   'src/renderer/sidebar-status.js': ['SIDEBAR_STATUS_I18N'],
+  'src/renderer/code-block-collapse.js': ['CODE_COLLAPSE_I18N'],
   'src/renderer/compact-right-pane.js': ['COMPACT_I18N'],
   'src/renderer/main.js': ['SESSION_FOUR_VIEWS_I18N', 'COUNTRY_OPTIONS', 'CURRENCY_OPTIONS', 'SWARM_NATIVE_ZH'],
   'src/renderer/model-speed-compare.js': ['SPEED_COMPARE_I18N'],

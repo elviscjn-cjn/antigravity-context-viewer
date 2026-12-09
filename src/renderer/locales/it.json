@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Impossibile leggere il contenuto del file",
   "compactRightPane.fileViewerOpenAria": "Visualizza il contenuto di {name}",
   "compactRightPane.fileViewerRevealed": "Mostrato nella cartella",
-  "compactRightPane.fileViewerEmpty": "(File vuoto)"
+  "compactRightPane.fileViewerEmpty": "(File vuoto)",
+  "codeCollapse.expand": "Espandi",
+  "codeCollapse.collapse": "Comprimi",
+  "codeCollapse.copy": "Copia",
+  "codeCollapse.copied": "Copiato",
+  "codeCollapse.copyFailed": "Copia non riuscita",
+  "codeCollapse.collapsedSummary": "Compresso · {total} righe ({hidden} nascoste)",
+  "codeCollapse.expandedSummary": "{total} righe",
+  "settings.codeCollapse.title": "Comprimi automaticamente i blocchi di codice lunghi",
+  "settings.codeCollapse.desc": "Comprime i blocchi di codice lunghi nella chat con pulsanti inferiori di espansione e copia; disattivando si ripristina subito.",
+  "settings.codeCollapse.thresholdTitle": "Soglia righe per compressione",
+  "settings.codeCollapse.thresholdDesc": "Comprimi i blocchi di codice che superano questo numero di righe (predefinito 12, intervallo 3-200).",
+  "settings.codeCollapse.thresholdUnit": "righe"
 }

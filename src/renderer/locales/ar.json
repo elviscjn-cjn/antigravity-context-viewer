@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "تعذرت قراءة محتوى الملف",
   "compactRightPane.fileViewerOpenAria": "عرض محتوى {name}",
   "compactRightPane.fileViewerRevealed": "تم الإظهار في المجلد",
-  "compactRightPane.fileViewerEmpty": "(ملف فارغ)"
+  "compactRightPane.fileViewerEmpty": "(ملف فارغ)",
+  "codeCollapse.expand": "توسيع الكود",
+  "codeCollapse.collapse": "طي الكود",
+  "codeCollapse.copy": "نسخ",
+  "codeCollapse.copied": "تم النسخ",
+  "codeCollapse.copyFailed": "فشل النسخ",
+  "codeCollapse.collapsedSummary": "مطوي · {total} سطر ({hidden} مخفي)",
+  "codeCollapse.expandedSummary": "{total} سطر",
+  "settings.codeCollapse.title": "طي كتل الكود الطويلة تلقائياً",
+  "settings.codeCollapse.desc": "طي كتل الكود الطويلة في الدردشة تلقائياً مع أزرار التوسيع والنسخ بالأسفل؛ التعطيل يستعيد العرض الأصلي فوراً.",
+  "settings.codeCollapse.thresholdTitle": "حد الأسطر لطي الكود",
+  "settings.codeCollapse.thresholdDesc": "طي كتل الكود في الدردشة التي تتجاوز هذا العدد من الأسطر (الافتراضي 12، النطاق من 3 إلى 200).",
+  "settings.codeCollapse.thresholdUnit": "سطر"
 }

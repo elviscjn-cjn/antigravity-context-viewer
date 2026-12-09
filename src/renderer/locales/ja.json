@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "ファイル内容を読み込めませんでした",
   "compactRightPane.fileViewerOpenAria": "{name} の内容を表示",
   "compactRightPane.fileViewerRevealed": "フォルダーで表示しました",
-  "compactRightPane.fileViewerEmpty": "（空のファイル）"
+  "compactRightPane.fileViewerEmpty": "（空のファイル）",
+  "codeCollapse.expand": "展開",
+  "codeCollapse.collapse": "折りたたむ",
+  "codeCollapse.copy": "コピー",
+  "codeCollapse.copied": "コピー済み",
+  "codeCollapse.copyFailed": "コピー失敗",
+  "codeCollapse.collapsedSummary": "折りたたみ中・全 {total} 行（{hidden} 行非表示）",
+  "codeCollapse.expandedSummary": "全 {total} 行",
+  "settings.codeCollapse.title": "長いコードブロックを自動折りたたみ",
+  "settings.codeCollapse.desc": "チャット内の長いコードブロックを自動で折りたたみ、下部に展開・コピーボタンを表示します。オフにすると即座に元に戻ります。",
+  "settings.codeCollapse.thresholdTitle": "自動折りたたみの行数しきい値",
+  "settings.codeCollapse.thresholdDesc": "この行数を超えるコードブロックを自動で折りたたみます（既定 12 行、範囲 3〜200 行）。",
+  "settings.codeCollapse.thresholdUnit": "行"
 }

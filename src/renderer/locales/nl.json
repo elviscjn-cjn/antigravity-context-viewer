@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Kan bestandsinhoud niet lezen",
   "compactRightPane.fileViewerOpenAria": "Inhoud van {name} bekijken",
   "compactRightPane.fileViewerRevealed": "Weergegeven in map",
-  "compactRightPane.fileViewerEmpty": "(Leeg bestand)"
+  "compactRightPane.fileViewerEmpty": "(Leeg bestand)",
+  "codeCollapse.expand": "Uitvouwen",
+  "codeCollapse.collapse": "Samenvouwen",
+  "codeCollapse.copy": "Kopiëren",
+  "codeCollapse.copied": "Gekopieerd",
+  "codeCollapse.copyFailed": "Kopiëren mislukt",
+  "codeCollapse.collapsedSummary": "Samengevouwen · {total} regels ({hidden} verborgen)",
+  "codeCollapse.expandedSummary": "{total} regels",
+  "settings.codeCollapse.title": "Lange codeblokken automatisch samenvouwen",
+  "settings.codeCollapse.desc": "Vouwt lange codeblokken in de chat automatisch samen met knoppen onderaan voor uitvouwen en kopiëren; uitschakelen herstelt direct.",
+  "settings.codeCollapse.thresholdTitle": "Regeldrempel voor samenvouwen",
+  "settings.codeCollapse.thresholdDesc": "Vouw codeblokken samen die dit aantal regels overschrijden (standaard 12, bereik 3 tot 200).",
+  "settings.codeCollapse.thresholdUnit": "regels"
 }

@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Не вдалося прочитати вміст файлу",
   "compactRightPane.fileViewerOpenAria": "Переглянути вміст {name}",
   "compactRightPane.fileViewerRevealed": "Показано в папці",
-  "compactRightPane.fileViewerEmpty": "(Порожній файл)"
+  "compactRightPane.fileViewerEmpty": "(Порожній файл)",
+  "codeCollapse.expand": "Розгорнути",
+  "codeCollapse.collapse": "Згорнути",
+  "codeCollapse.copy": "Копіювати",
+  "codeCollapse.copied": "Скопійовано",
+  "codeCollapse.copyFailed": "Помилка копіювання",
+  "codeCollapse.collapsedSummary": "Згорнуто · {total} рядків ({hidden} приховано)",
+  "codeCollapse.expandedSummary": "{total} рядків",
+  "settings.codeCollapse.title": "Автозгортання довгих блоків коду",
+  "settings.codeCollapse.desc": "Автоматично згортає довгі блоки коду в чаті з нижніми кнопками розгортання та копіювання; вимкнення миттєво повертає початковий вигляд.",
+  "settings.codeCollapse.thresholdTitle": "Поріг рядків для згортання",
+  "settings.codeCollapse.thresholdDesc": "Згортати блоки коду, що перевищують цю кількість рядків (типово 12, діапазон 3–200).",
+  "settings.codeCollapse.thresholdUnit": "рядків"
 }

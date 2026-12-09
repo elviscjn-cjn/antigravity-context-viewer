@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Falha ao ler o conteúdo do arquivo",
   "compactRightPane.fileViewerOpenAria": "Ver conteúdo de {name}",
   "compactRightPane.fileViewerRevealed": "Mostrado na pasta",
-  "compactRightPane.fileViewerEmpty": "(Arquivo vazio)"
+  "compactRightPane.fileViewerEmpty": "(Arquivo vazio)",
+  "codeCollapse.expand": "Expandir",
+  "codeCollapse.collapse": "Recolher",
+  "codeCollapse.copy": "Copiar",
+  "codeCollapse.copied": "Copiado",
+  "codeCollapse.copyFailed": "Falha ao copiar",
+  "codeCollapse.collapsedSummary": "Recolhido · {total} linhas ({hidden} ocultas)",
+  "codeCollapse.expandedSummary": "{total} linhas",
+  "settings.codeCollapse.title": "Recolher blocos de código longos automaticamente",
+  "settings.codeCollapse.desc": "Recolhe blocos longos no chat com botões inferiores de expandir e copiar; desativar restaura imediatamente.",
+  "settings.codeCollapse.thresholdTitle": "Limite de linhas para recolher",
+  "settings.codeCollapse.thresholdDesc": "Recolhe blocos de código que excedam este número de linhas (padrão 12, intervalo de 3 a 200).",
+  "settings.codeCollapse.thresholdUnit": "linhas"
 }

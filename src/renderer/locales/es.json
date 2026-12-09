@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "No se pudo leer el contenido del archivo",
   "compactRightPane.fileViewerOpenAria": "Ver contenido de {name}",
   "compactRightPane.fileViewerRevealed": "Mostrado en carpeta",
-  "compactRightPane.fileViewerEmpty": "(Archivo vacío)"
+  "compactRightPane.fileViewerEmpty": "(Archivo vacío)",
+  "codeCollapse.expand": "Expandir",
+  "codeCollapse.collapse": "Contraer",
+  "codeCollapse.copy": "Copiar",
+  "codeCollapse.copied": "Copiado",
+  "codeCollapse.copyFailed": "Error al copiar",
+  "codeCollapse.collapsedSummary": "Contraído · {total} líneas ({hidden} ocultas)",
+  "codeCollapse.expandedSummary": "{total} líneas",
+  "settings.codeCollapse.title": "Contraer bloques de código largos automáticamente",
+  "settings.codeCollapse.desc": "Contrae bloques largos en el chat con botones inferiores de expandir y copiar; al desactivar se restaura al instante.",
+  "settings.codeCollapse.thresholdTitle": "Umbral de líneas para contraer",
+  "settings.codeCollapse.thresholdDesc": "Contrae bloques de código que superen este número de líneas (predeterminado 12, rango 3 a 200).",
+  "settings.codeCollapse.thresholdUnit": "líneas"
 }

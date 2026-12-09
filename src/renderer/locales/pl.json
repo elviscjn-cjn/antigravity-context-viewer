@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Nie udało się odczytać zawartości pliku",
   "compactRightPane.fileViewerOpenAria": "Wyświetl zawartość {name}",
   "compactRightPane.fileViewerRevealed": "Pokazano w folderze",
-  "compactRightPane.fileViewerEmpty": "(Pusty plik)"
+  "compactRightPane.fileViewerEmpty": "(Pusty plik)",
+  "codeCollapse.expand": "Rozwiń",
+  "codeCollapse.collapse": "Zwiń",
+  "codeCollapse.copy": "Kopiuj",
+  "codeCollapse.copied": "Skopiowano",
+  "codeCollapse.copyFailed": "Błąd kopiowania",
+  "codeCollapse.collapsedSummary": "Zwinięto · {total} wierszy ({hidden} ukrytych)",
+  "codeCollapse.expandedSummary": "{total} wierszy",
+  "settings.codeCollapse.title": "Automatycznie zwijaj długie bloki kodu",
+  "settings.codeCollapse.desc": "Automatycznie zwija długie bloki kodu na czacie z dolnymi przyciskami rozwijania i kopiowania; wyłączenie natychmiast przywraca widok.",
+  "settings.codeCollapse.thresholdTitle": "Próg wierszy zwijania kodu",
+  "settings.codeCollapse.thresholdDesc": "Zwijaj bloki kodu przekraczające tę liczbę wierszy (domyślnie 12, zakres 3–200).",
+  "settings.codeCollapse.thresholdUnit": "wierszy"
 }

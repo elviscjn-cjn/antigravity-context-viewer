@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Не удалось прочитать содержимое файла",
   "compactRightPane.fileViewerOpenAria": "Просмотреть содержимое {name}",
   "compactRightPane.fileViewerRevealed": "Показано в папке",
-  "compactRightPane.fileViewerEmpty": "(Пустой файл)"
+  "compactRightPane.fileViewerEmpty": "(Пустой файл)",
+  "codeCollapse.expand": "Развернуть",
+  "codeCollapse.collapse": "Свернуть",
+  "codeCollapse.copy": "Копировать",
+  "codeCollapse.copied": "Скопировано",
+  "codeCollapse.copyFailed": "Ошибка копирования",
+  "codeCollapse.collapsedSummary": "Свёрнуто · {total} строк ({hidden} скрыто)",
+  "codeCollapse.expandedSummary": "{total} строк",
+  "settings.codeCollapse.title": "Автосворачивание длинных блоков кода",
+  "settings.codeCollapse.desc": "Автоматически сворачивает длинные блоки кода в чате с нижними кнопками разворота и копирования; отключение сразу восстанавливает исходный вид.",
+  "settings.codeCollapse.thresholdTitle": "Порог строк для сворачивания",
+  "settings.codeCollapse.thresholdDesc": "Сворачивать блоки кода длиннее указанного числа строк (по умолчанию 12, диапазон от 3 до 200).",
+  "settings.codeCollapse.thresholdUnit": "строк"
 }

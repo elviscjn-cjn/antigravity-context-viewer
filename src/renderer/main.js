@@ -39250,7 +39250,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     codeBlockCollapseCtrl = CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController({
       document: typeof document !== 'undefined' ? document : null,
       window: typeof window !== 'undefined' ? window : null,
-      lang: currentPanelLanguage || 'zh-CN'
+      lang: currentPanelLanguage || 'zh-CN',
+      t: (key, vars) => (typeof tForLang === 'function' ? tForLang(currentPanelLanguage || 'zh-CN', key, vars) : key),
+      isHidden: () => (typeof isWindowMinimizedOrHidden === 'function' ? isWindowMinimizedOrHidden() : false)
     });
     try { codeBlockCollapseCtrl.start(); } catch { }
     return codeBlockCollapseCtrl;
@@ -62616,6 +62618,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       syncAuxContextBar();
       try { syncWindowControlsOverlay(); } catch { }
       try { syncSessionStatusPill({ skipAutoStatus: true }); } catch { }
+      try { codeBlockCollapseCtrl?.notifyRouteChange?.(); } catch { }
       try {
         if (dynamicBgCtrl && typeof dynamicBgCtrl.updateHostSignal === 'function') {
           const liveSigNow = buildLiveDynamicBgHostSignal(String(id || ''));

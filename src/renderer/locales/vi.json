@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Không thể đọc nội dung tệp",
   "compactRightPane.fileViewerOpenAria": "Xem nội dung {name}",
   "compactRightPane.fileViewerRevealed": "Đã hiển thị trong thư mục",
-  "compactRightPane.fileViewerEmpty": "(Tệp trống)"
+  "compactRightPane.fileViewerEmpty": "(Tệp trống)",
+  "codeCollapse.expand": "Mở rộng",
+  "codeCollapse.collapse": "Thu gọn",
+  "codeCollapse.copy": "Sao chép",
+  "codeCollapse.copied": "Đã sao chép",
+  "codeCollapse.copyFailed": "Sao chép thất bại",
+  "codeCollapse.collapsedSummary": "Đã thu gọn · {total} dòng (ẩn {hidden} dòng)",
+  "codeCollapse.expandedSummary": "{total} dòng",
+  "settings.codeCollapse.title": "Tự động thu gọn khối mã dài",
+  "settings.codeCollapse.desc": "Tự động thu gọn khối mã dài trong khung chat kèm nút mở rộng và sao chép bên dưới; tắt sẽ khôi phục ngay lập tức.",
+  "settings.codeCollapse.thresholdTitle": "Ngưỡng số dòng tự thu gọn",
+  "settings.codeCollapse.thresholdDesc": "Tự thu gọn các khối mã vượt quá số dòng này (mặc định 12, phạm vi 3 đến 200).",
+  "settings.codeCollapse.thresholdUnit": "dòng"
 }

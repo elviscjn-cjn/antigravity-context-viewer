@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "ไม่สามารถอ่านเนื้อหาไฟล์ได้",
   "compactRightPane.fileViewerOpenAria": "ดูเนื้อหาของ {name}",
   "compactRightPane.fileViewerRevealed": "แสดงในโฟลเดอร์แล้ว",
-  "compactRightPane.fileViewerEmpty": "(ไฟล์ว่าง)"
+  "compactRightPane.fileViewerEmpty": "(ไฟล์ว่าง)",
+  "codeCollapse.expand": "ขยายโค้ด",
+  "codeCollapse.collapse": "ยุบโค้ด",
+  "codeCollapse.copy": "คัดลอก",
+  "codeCollapse.copied": "คัดลอกแล้ว",
+  "codeCollapse.copyFailed": "คัดลอกไม่สำเร็จ",
+  "codeCollapse.collapsedSummary": "ยุบอยู่ · {total} บรรทัด (ซ่อน {hidden} บรรทัด)",
+  "codeCollapse.expandedSummary": "{total} บรรทัด",
+  "settings.codeCollapse.title": "ยุบบล็อกโค้ดยาวโดยอัตโนมัติ",
+  "settings.codeCollapse.desc": "ยุบบล็อกโค้ดยาวในแชตโดยอัตโนมัติพร้อมปุ่มขยายและคัดลอกด้านล่าง หากปิดจะคืนค่าเดิมทันที",
+  "settings.codeCollapse.thresholdTitle": "จำนวนบรรทัดที่เริ่มยุบโค้ด",
+  "settings.codeCollapse.thresholdDesc": "ยุบบล็อกโค้ดในแชตที่มีจำนวนบรรทัดเกินค่านี้ (ค่าเริ่มต้น 12 ช่วง 3 ถึง 200)",
+  "settings.codeCollapse.thresholdUnit": "บรรทัด"
 }

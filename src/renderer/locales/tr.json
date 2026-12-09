@@ -5427,5 +5427,17 @@
   "compactRightPane.fileViewerReadFailed": "Dosya içeriği okunamadı",
   "compactRightPane.fileViewerOpenAria": "{name} içeriğini görüntüle",
   "compactRightPane.fileViewerRevealed": "Klasörde gösterildi",
-  "compactRightPane.fileViewerEmpty": "(Boş dosya)"
+  "compactRightPane.fileViewerEmpty": "(Boş dosya)",
+  "codeCollapse.expand": "Genişlet",
+  "codeCollapse.collapse": "Daralt",
+  "codeCollapse.copy": "Kopyala",
+  "codeCollapse.copied": "Kopyalandı",
+  "codeCollapse.copyFailed": "Kopyalama başarısız",
+  "codeCollapse.collapsedSummary": "Daraltıldı · {total} satır ({hidden} gizli)",
+  "codeCollapse.expandedSummary": "{total} satır",
+  "settings.codeCollapse.title": "Uzun kod bloklarını otomatik daralt",
+  "settings.codeCollapse.desc": "Sohbetteki uzun kod bloklarını altta genişlet ve kopyala düğmeleriyle otomatik daraltır; kapatıldığında anında eski haline döner.",
+  "settings.codeCollapse.thresholdTitle": "Kod daraltma satır eşiği",
+  "settings.codeCollapse.thresholdDesc": "Bu satır sayısını aşan sohbet kod bloklarını otomatik daralt (varsayılan 12, aralık 3-200).",
+  "settings.codeCollapse.thresholdUnit": "satır"
 }
