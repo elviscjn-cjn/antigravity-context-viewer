@@ -237,9 +237,9 @@ test('日常主界面循环动效完整恢复：主题流光、沙漏翻转、�
 
   const mainSrc = readUtf8('src/renderer/main.js');
   assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\s*\{[\s\S]{0,160}width:\s*5px\s*!important;[\s\S]{0,60}height:\s*5px\s*!important;/, '就绪指示灯实心点应从 7px 收小一档到 5px');
-  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{[\s\S]{0,220}box-shadow:\s*0\s+0\s+0\s+1\.5px\s+rgba\(52,\s*211,\s*153,\s*0\.24\)\s*!important;/, '就绪指示灯应保留柔和外圈光晕');
-  assert.doesNotMatch(mainSrc, /#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{[^}]*animation:\s*agCsbBreath/i, '就绪指示灯空闲态应保持静态无无限呼吸动画，避免高刷屏持续合成');
-  assert.match(mainSrc, /#composer-status-bar\[data-page-hidden="true"\]\s+\.csb-status-dot[\s\S]{0,160}animation-play-state:\s*paused\s*!important;/, '页面隐藏时应暂停就绪灯动画');
+  assert.match(mainSrc, /#composer-status-bar\s+\.csb-status-dot\.is-idle\s*\{[\s\S]{0,220}box-shadow:\s*0\s+0\s+0\s+1\.5px\s+rgba\(52,\s*211,\s*153,\s*0\.24\)\s*!important;[\s\S]{0,160}animation:\s*agCsbBreath\s+2\.6s\s+ease-in-out\s+infinite\s*!important;/, '就绪指示灯应恢复轻呼吸并收小外圈光晕');
+  assert.match(mainSrc, /html\[data-ag-idle-sleep="true"\]\s+#composer-status-bar\s+\.csb-status-dot\.is-idle[\s\S]{0,220}animation:\s*none\s*!important;[\s\S]{0,80}opacity:\s*1\s*!important;/, '30 秒无操作休眠时应停止空闲圆点呼吸并停在满亮状态');
+  assert.match(mainSrc, /#composer-status-bar\[data-page-hidden="true"\]\s+\.csb-status-dot[\s\S]{0,160}animation-play-state:\s*paused\s*!important;/, '页面隐藏时应暂停就绪灯呼吸');
 
   const spSrc = readUtf8('src/renderer/status-pill.js');
   assert.match(spSrc, /const\s+animStr\s*=\s*motionAllowed\s*\?\s*'true'\s*:\s*'false'/, '状态胶囊 animate:false 不得关闭日常循环微动效 data-animated');

@@ -746,7 +746,9 @@
       .ag-composer-glow-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-ring,
       .ag-composer-glow-fallback[data-anim-state="paused"] .ag-composer-glow-fallback-halo,
       .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-ring,
-      .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo {
+      .ag-composer-glow-fallback[data-reduced-motion="true"] .ag-composer-glow-fallback-halo,
+      html[data-ag-idle-sleep="true"] .ag-composer-glow-fallback .ag-composer-glow-fallback-ring,
+      html[data-ag-idle-sleep="true"] .ag-composer-glow-fallback .ag-composer-glow-fallback-halo {
         animation: none !important;
       }
     `;
@@ -2053,6 +2055,8 @@
     const instances = new Map(); // shellEl -> ComposerGlowInstance
     let rafId = null;
     let throttleTimerId = null;
+    let idleSleepTimerId = null;
+    let idleSleeping = false;
     let lastFrameMs = 0;
     let lastDrawMs = 0;
     let lastRawRafMs = 0;
@@ -2067,11 +2071,70 @@
     const COMPOSER_GLOW_STEADY_INTERVAL_MS = 50;
     const COMPOSER_GLOW_IDLE_INTERVAL_MS = 84;
     const COMPOSER_GLOW_DEEP_SLEEP_MS = 30000;
+    const IDLE_SLEEP_ATTR = 'data-ag-idle-sleep';
     const getNowMs = () => (typeof win?.performance?.now === 'function' ? win.performance.now() : (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    const syncIdleSleepAttr = (sleeping) => {
+      try {
+        const rootEl = doc?.documentElement;
+        if (!rootEl || typeof rootEl.setAttribute !== 'function') return;
+        const nextVal = sleeping ? 'true' : 'false';
+        if (rootEl.getAttribute?.(IDLE_SLEEP_ATTR) !== nextVal) {
+          rootEl.setAttribute(IDLE_SLEEP_ATTR, nextVal);
+        }
+      } catch { }
+    };
+    const clearIdleSleepTimer = () => {
+      if (idleSleepTimerId !== null) {
+        try {
+          (win?.clearTimeout || clearTimeout)(idleSleepTimerId);
+        } catch { }
+        idleSleepTimerId = null;
+      }
+    };
+    const enterIdleSleep = () => {
+      clearIdleSleepTimer();
+      idleSleeping = true;
+      syncIdleSleepAttr(true);
+      cancelLoop();
+    };
+    const scheduleIdleSleepTimer = (delayMs = COMPOSER_GLOW_DEEP_SLEEP_MS) => {
+      clearIdleSleepTimer();
+      if (disposed || isDocumentHidden()) return;
+      const setTimeoutFn = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+      if (typeof setTimeoutFn !== 'function') return;
+      const scheduledAt = getNowMs();
+      const waitMs = Math.max(50, Math.round(Number(delayMs) || COMPOSER_GLOW_DEEP_SLEEP_MS));
+      idleSleepTimerId = setTimeoutFn(() => {
+        idleSleepTimerId = null;
+        if (disposed) return;
+        if (isDocumentHidden()) {
+          enterIdleSleep();
+          return;
+        }
+        const nowTs = getNowMs();
+        if (anyInstanceActiveBurst()) {
+          lastUserInteractionMs = nowTs;
+          lastActiveMs = nowTs;
+          if (nowTs > scheduledAt) scheduleIdleSleepTimer(COMPOSER_GLOW_DEEP_SLEEP_MS);
+          return;
+        }
+        const elapsed = nowTs - lastUserInteractionMs;
+        if (elapsed < COMPOSER_GLOW_DEEP_SLEEP_MS - 50) {
+          if (nowTs > scheduledAt) {
+            scheduleIdleSleepTimer(COMPOSER_GLOW_DEEP_SLEEP_MS - elapsed);
+          }
+          return;
+        }
+        enterIdleSleep();
+      }, waitMs);
+    };
     const touchUserInteraction = (tsNow = null) => {
       const ts = Number.isFinite(tsNow) ? tsNow : getNowMs();
       lastUserInteractionMs = ts;
       lastActiveMs = ts;
+      idleSleeping = false;
+      syncIdleSleepAttr(false);
+      scheduleIdleSleepTimer(COMPOSER_GLOW_DEEP_SLEEP_MS);
     };
     const hasNativeSetTimeout = (() => {
       try {
@@ -2175,12 +2238,14 @@
         if (isBurst) lastUserInteractionMs = ts;
       }
       const isDeepIdle = !isBurst && (ts - lastActiveMs) >= 10000;
-      const isDeepSleep = !isBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS;
+      const isDeepSleep = idleSleeping || (!isBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS);
       const targetIntervalMs = isBurst
         ? COMPOSER_GLOW_ACTIVE_INTERVAL_MS
         : (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS);
       if (lastDrawMs > 0 && (ts - lastDrawMs) >= 0 && (ts - lastDrawMs) < (targetIntervalMs - 1)) {
-        if (anyInstanceNeedsTick() && !isDeepSleep) {
+        if (isDeepSleep) {
+          enterIdleSleep();
+        } else if (anyInstanceNeedsTick()) {
           const remainMs = useSteadyThrottleTimer() ? Math.max(1, Math.round(targetIntervalMs - (ts - lastDrawMs)) + 2) : 0;
           scheduleNextFrame(remainMs);
         }
@@ -2204,15 +2269,19 @@
       }
 
       const nextBurst = anyInstanceActiveBurst();
-      const shouldSleepStatic = !nextBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS;
+      const shouldSleepStatic = idleSleeping || (!nextBurst && (ts - lastUserInteractionMs) >= COMPOSER_GLOW_DEEP_SLEEP_MS);
       if (anyInstanceNeedsTick() && !shouldSleepStatic) {
         const nextDelay = (!useSteadyThrottleTimer() || nextBurst)
           ? 0
           : Math.max(16, (isDeepIdle ? COMPOSER_GLOW_IDLE_INTERVAL_MS : COMPOSER_GLOW_STEADY_INTERVAL_MS) + 2);
         scheduleNextFrame(nextDelay);
       } else {
-        lastFrameMs = 0;
-        lastDrawMs = 0;
+        if (shouldSleepStatic) {
+          enterIdleSleep();
+        } else {
+          lastFrameMs = 0;
+          lastDrawMs = 0;
+        }
       }
     }
 
@@ -2236,33 +2305,40 @@
       if (disposed) return;
       metrics.wakeCount += 1;
       metrics.lastWakeReason = String(reason || '');
+      if (isDocumentHidden()) {
+        enterIdleSleep();
+        for (const inst of instances.values()) inst.forceStopAndHide();
+        return;
+      }
       if (reason !== 'sync_targets') {
         touchUserInteraction();
       }
-      if (!config.enabled || isHostOverlayBlocking() || isDocumentHidden()) {
+      if (!config.enabled || isHostOverlayBlocking()) {
         cancelLoop();
         for (const inst of instances.values()) inst.forceStopAndHide();
         return;
       }
-      if (anyInstanceNeedsTick()) {
+      if (!idleSleeping && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
     }
 
     function onUserActivityWake() {
-      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      if (disposed || isDocumentHidden()) return;
       touchUserInteraction();
+      if (!config.enabled || isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
     }
 
     function onPointerActivityWake() {
-      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden()) return;
+      if (disposed || isDocumentHidden()) return;
       const now = getNowMs();
-      if (now - lastPointerWakeMs < 500) return;
+      if (!idleSleeping && (now - lastPointerWakeMs) < 500) return;
       lastPointerWakeMs = now;
       touchUserInteraction(now);
+      if (!config.enabled || isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
       }
@@ -2343,9 +2419,10 @@
     function onVisibilityChange() {
       if (disposed) return;
       if (isDocumentHidden()) {
-        cancelLoop();
+        enterIdleSleep();
         for (const inst of instances.values()) inst.forceStopAndHide();
       } else {
+        touchUserInteraction();
         syncTargets();
         for (const inst of instances.values()) inst.markDirtyAndSync();
         wake('visibility_visible');
@@ -2482,6 +2559,12 @@
         } catch { }
       }
 
+      if (isDocumentHidden()) {
+        enterIdleSleep();
+      } else {
+        touchUserInteraction();
+      }
+
       syncTargets();
     }
 
@@ -2489,6 +2572,9 @@
       if (disposed) return;
       disposed = true;
       started = false;
+      clearIdleSleepTimer();
+      idleSleeping = false;
+      try { doc?.documentElement?.removeAttribute?.(IDLE_SLEEP_ATTR); } catch { }
       cancelLoop();
 
       for (const inst of instances.values()) {
@@ -2537,6 +2623,7 @@
       const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
       return {
         rafRunning: rafId !== null || throttleTimerId !== null,
+        idleSleeping: Boolean(idleSleeping),
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
         wakeCount: metrics.wakeCount,

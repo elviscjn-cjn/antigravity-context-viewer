@@ -12732,6 +12732,8 @@
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
           box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
+          will-change: opacity !important;
+          animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
         #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
         @keyframes agCsbBreath {
@@ -12741,6 +12743,13 @@
         #composer-status-bar[data-page-hidden="true"] .csb-status-dot,
         html[data-ag-page-hidden="true"] #composer-status-bar .csb-status-dot {
           animation-play-state: paused !important;
+        }
+        html[data-ag-idle-sleep="true"] #composer-status-bar .csb-status-dot.is-idle,
+        html[data-ag-page-hidden="true"] #composer-status-bar .csb-status-dot.is-idle,
+        #composer-status-bar[data-page-hidden="true"] .csb-status-dot.is-idle {
+          animation: none !important;
+          opacity: 1 !important;
+          will-change: auto !important;
         }
         @media (prefers-reduced-motion: reduce) {
           #composer-status-bar .csb-status-dot { animation: none !important; will-change: auto !important; }
