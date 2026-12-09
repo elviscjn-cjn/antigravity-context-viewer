@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Hoofdvenster-UI gekoppeld ({n} venster(s))",
   "sidecar.shortcutReadyDesc": "Snelkoppeling gereed. Klik hieronder op 'Client herstarten' om de hoofdvenster-UI in te schakelen",
   "sidecar.sidebarOnlyDesc": "Momenteel worden alleen de rechterzijbalk en het Plugins-paneel gebruikt",
-  "sidecar.noDebugBanner": "Debugpoort is uitgeschakeld; hoofdvenster-UI is niet gekoppeld",
+  "sidecar.noDebugBanner": "Debugpoort is uitgeschakeld; hoofdvenster-UI is niet gekoppeld. Klik rechts op \"Client herstarten\", of klik onderaan op \"Snelkoppelingen synchroniseren\" en start opnieuw op.",
   "sidecar.legacyAsarBanner": "Oud gepatched archief gedetecteerd; het originele bestand kan worden hersteld",
   "sidecar.restoreAsar": "Originele app.asar herstellen",
   "sidecar.localProxyTitle": "Lokale proxy zonder TUN",

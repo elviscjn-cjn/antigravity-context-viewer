@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Đã gắn giao diện cửa sổ chính ({n} cửa sổ)",
   "sidecar.shortcutReadyDesc": "Lối tắt đã sẵn sàng; nhấn Khởi động lại ứng dụng bên dưới để bật giao diện cửa sổ chính",
   "sidecar.sidebarOnlyDesc": "Hiện chỉ sử dụng thanh bên phụ bên phải và bảng Tiện ích mở rộng",
-  "sidecar.noDebugBanner": "Cổng gỡ lỗi đang tắt; thanh trên và bảng tổng quan của cửa sổ chính chưa được gắn",
+  "sidecar.noDebugBanner": "Cổng gỡ lỗi đang tắt; thanh trên và bảng tổng quan của cửa sổ chính chưa được gắn. Nhấn \"Khởi động lại ứng dụng\" ở bên phải, hoặc nhấn \"Đồng bộ lối tắt\" bên dưới rồi khởi động lại.",
   "sidecar.legacyAsarBanner": "Phát hiện tệp vá phiên bản cũ; có thể khôi phục tệp gốc",
   "sidecar.restoreAsar": "Khôi phục app.asar gốc",
   "sidecar.localProxyTitle": "Proxy cục bộ không TUN",

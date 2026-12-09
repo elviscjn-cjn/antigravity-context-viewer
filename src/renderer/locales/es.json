@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Interfaz de ventana principal montada ({n} ventana(s))",
   "sidecar.shortcutReadyDesc": "Acceso directo listo. Haz clic en «Reiniciar cliente» abajo para activar la interfaz principal",
   "sidecar.sidebarOnlyDesc": "Actualmente se usa solo la barra lateral derecha y el panel Plugins",
-  "sidecar.noDebugBanner": "El puerto de depuración está desactivado; la interfaz de la ventana principal no está montada",
+  "sidecar.noDebugBanner": "El puerto de depuración está desactivado; la interfaz de la ventana principal no está montada. Haz clic en «Reiniciar cliente» a la derecha, o primero en «Sincronizar accesos directos» abajo y reinicia.",
   "sidecar.legacyAsarBanner": "Se detectó un archivo parcheado antiguo; puedes restaurar el archivo original",
   "sidecar.restoreAsar": "Restaurar app.asar original",
   "sidecar.localProxyTitle": "Proxy local sin TUN",

@@ -2522,3 +2522,96 @@ test('filterOwnedCdpPages and reinject: falls back after 20s without any own-plu
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });
+
+test('relaunchDesktopHost (win32): avoids PowerShell 5.1 duplicate JSON keys and detached PowerShell no-op, and prefers current Antigravity binary', () => {
+  const { spawnSync } = require('child_process');
+  const { resolveDesktopExecutable } = require('./launcher-config');
+  const tmp = makeTmpDir('ag-win-relaunch-fix-');
+  try {
+    const calls = [];
+    const mockSpawn = (cmd, args, opts) => {
+      calls.push({ cmd, args, opts });
+      return { unref() {} };
+    };
+    const proxySpec = {
+      enabled: true,
+      proxyUrl: 'http://127.0.0.1:7897',
+      chromiumBypass: 'localhost;127.0.0.1;<local>',
+      envNoProxy: 'localhost,127.0.0.1,<local>'
+    };
+    const res = relaunchDesktopHost({
+      platform: 'win32',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: 'D:\\Custom\\Antigravity.exe',
+      cdpEnabled: true,
+      proxySpec,
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.detachedViaWmi, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].opts.detached, false, 'Windows WMI launcher powershell.exe must not use detached:true');
+    assert.equal(calls[0].opts.windowsHide, true);
+    assert.ok(calls[0].args.join(' ').includes('Win32_Process'));
+
+    const jobPath = path.join(tmp, 'launchers', 'relaunch-job.json');
+    const job = JSON.parse(fs.readFileSync(jobPath, 'utf8'));
+    const envKeys = Object.keys(job.env || {});
+    const lowerKeys = envKeys.map(k => k.toLowerCase());
+    assert.equal(new Set(lowerKeys).size, envKeys.length, 'relaunch-job.json env keys must be case-insensitively unique for PowerShell 5.1 ConvertFrom-Json');
+    assert.equal(job.env.HTTP_PROXY, 'http://127.0.0.1:7897');
+    assert.equal(job.env.HTTPS_PROXY, 'http://127.0.0.1:7897');
+    assert.equal(job.env.ALL_PROXY, 'http://127.0.0.1:7897');
+    assert.equal(job.env.NO_PROXY, 'localhost,127.0.0.1,<local>');
+
+    const workerPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-worker.ps1'), 'utf8');
+    assert.ok(workerPs.includes('AddSeconds(3)'), 'relaunch-worker.ps1 should wait for force-stopped processes to exit before relaunching');
+
+    if (process.platform === 'win32') {
+      const psExe = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      const psRes = spawnSync(psExe, [
+        '-NoProfile', '-NonInteractive', '-Command',
+        `$ErrorActionPreference='Stop'; $j = Get-Content -LiteralPath '${jobPath.replace(/'/g, "''")}' -Raw -Encoding UTF8 | ConvertFrom-Json; Write-Output $j.execPath`
+      ], { encoding: 'utf8', windowsHide: true });
+      assert.equal(psRes.status, 0, `PowerShell 5.1 ConvertFrom-Json failed: ${psRes.stderr}`);
+      assert.equal(psRes.stdout.trim(), 'D:\\Custom\\Antigravity.exe');
+    }
+
+    // Current running Antigravity binary should take precedence over default install paths
+    const customDir = path.join(tmp, 'custom-install');
+    fs.mkdirSync(path.join(customDir, 'resources'), { recursive: true });
+    const customExe = path.join(customDir, 'Antigravity.exe');
+    fs.writeFileSync(customExe, 'exe', 'utf8');
+    fs.writeFileSync(path.join(customDir, 'resources', 'app.asar'), 'asar', 'utf8');
+    const resolved = resolveDesktopExecutable({
+      platform: 'win32',
+      homeDir: tmp,
+      _processExecPath: customExe,
+      _existsSync: (p) => fs.existsSync(p)
+    });
+    assert.equal(resolved.toLowerCase(), path.win32.resolve(customExe).toLowerCase());
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('sidecar panel i18n and UI: all 20 locales include next-step action in noDebugBanner and sidecar-ui supports host fetch bridge', () => {
+  const dicts = JSON.parse(fs.readFileSync(path.join(__dirname, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
+  const langs = Object.keys(dicts);
+  assert.equal(langs.length, 20);
+  for (const lang of langs) {
+    const bundle = dicts[lang];
+    const banner = String(bundle['sidecar.noDebugBanner'] || '');
+    const relaunchLabel = String(bundle['sidecar.relaunch'] || '');
+    const syncLabel = String(bundle['sidecar.syncShortcut'] || '');
+    assert.ok(relaunchLabel.length > 0, `${lang} missing sidecar.relaunch`);
+    assert.ok(syncLabel.length > 0, `${lang} missing sidecar.syncShortcut`);
+    assert.ok(banner.includes(relaunchLabel), `${lang} sidecar.noDebugBanner must mention next-step button "${relaunchLabel}", got: ${banner}`);
+    assert.ok(banner.includes(syncLabel), `${lang} sidecar.noDebugBanner must mention fallback button "${syncLabel}", got: ${banner}`);
+  }
+  const uiJs = fs.readFileSync(path.join(__dirname, 'sidecars', 'panel', 'sidecar-ui.js'), 'utf8');
+  assert.ok(uiJs.includes('__ANTIGRAVITY_SIDECAR_SEARCH__'), 'sidecar-ui.js should support host injected search string');
+  assert.ok(uiJs.includes('window.sidecar.fetch'), 'sidecar-ui.js should prefer window.sidecar.fetch when available');
+});

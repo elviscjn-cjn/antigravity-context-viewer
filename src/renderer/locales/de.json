@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Hauptfenster-UI eingebunden ({n} Fenster)",
   "sidecar.shortcutReadyDesc": "Verknüpfung bereit. Unten auf „Client neu starten“ klicken, um die Hauptfenster-UI zu aktivieren",
   "sidecar.sidebarOnlyDesc": "Derzeit werden nur die rechte Zusatzleiste und das Plugins-Panel verwendet",
-  "sidecar.noDebugBanner": "Debug-Port ist deaktiviert; Kopfleiste und Übersichtspanel sind nicht eingebunden",
+  "sidecar.noDebugBanner": "Debug-Port ist deaktiviert; Kopfleiste und Übersichtspanel sind nicht eingebunden. Klicken Sie rechts auf „Client neu starten“, oder zuerst unten auf „Verknüpfungen synchronisieren“ und starten Sie dann neu.",
   "sidecar.legacyAsarBanner": "Ältere gepatchte Archivdatei erkannt; Originaldatei kann wiederhergestellt werden",
   "sidecar.restoreAsar": "Original-app.asar wiederherstellen",
   "sidecar.localProxyTitle": "Lokaler Proxy ohne TUN",

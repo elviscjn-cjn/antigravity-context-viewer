@@ -72,7 +72,11 @@
     try {
       const injected = window.__ANTIGRAVITY_SIDECAR_CONFIG__;
       if (injected && typeof injected.token === 'string' && injected.token) return injected.token;
-      const params = new URLSearchParams(window.location.search || '');
+      const rawSearch = (typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' && window.__ANTIGRAVITY_SIDECAR_SEARCH__)
+        ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+        : (window.location.search || '');
+      const normalized = rawSearch && !rawSearch.startsWith('?') ? `?${rawSearch}` : rawSearch;
+      const params = new URLSearchParams(normalized);
       return params.get('token') || '';
     } catch {
       return '';
@@ -88,7 +92,11 @@
       if (injected && typeof injected.conversationId === 'string' && injected.conversationId) {
         return injected.conversationId;
       }
-      const params = new URLSearchParams(window.location.search || '');
+      const rawSearch = (typeof window.__ANTIGRAVITY_SIDECAR_SEARCH__ === 'string' && window.__ANTIGRAVITY_SIDECAR_SEARCH__)
+        ? window.__ANTIGRAVITY_SIDECAR_SEARCH__
+        : (window.location.search || '');
+      const normalized = rawSearch && !rawSearch.startsWith('?') ? `?${rawSearch}` : rawSearch;
+      const params = new URLSearchParams(normalized);
       return params.get('conversationId') || '';
     } catch {
       return '';
@@ -99,7 +107,10 @@
     const token = getSidecarToken();
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['x-sidecar-token'] = token;
-    const res = await fetch(path, {
+    const fetchFn = (window.sidecar && typeof window.sidecar.fetch === 'function')
+      ? window.sidecar.fetch
+      : fetch;
+    const res = await fetchFn(path, {
       method: 'POST',
       headers,
       body: JSON.stringify(body || {})

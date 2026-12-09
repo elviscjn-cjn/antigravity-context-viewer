@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "メインウィンドウ UI をマウント済み（計 {n} ウィンドウ）",
   "sidecar.shortcutReadyDesc": "ショートカットの準備が完了しました。下の「クライアントを再起動」をクリックしてメインウィンドウ UI を有効化してください",
   "sidecar.sidebarOnlyDesc": "現在は右側の補助バーと Plugins パネルのみを使用しています",
-  "sidecar.noDebugBanner": "デバッグポートが無効のため、メインウィンドウのトップバーと概要パネルは未マウントです",
+  "sidecar.noDebugBanner": "デバッグポートが無効のため、メインウィンドウのトップバーと概要パネルは未マウントです。右側の「クライアントを再起動」をクリックするか、下の「ショートカットを同期」を押してから再起動してください。",
   "sidecar.legacyAsarBanner": "旧版のパッチ済みアーカイブを検出しました。オリジナルファイルへ復元できます",
   "sidecar.restoreAsar": "元の app.asar を復元",
   "sidecar.localProxyTitle": "ローカル TUN 不要プロキシ",

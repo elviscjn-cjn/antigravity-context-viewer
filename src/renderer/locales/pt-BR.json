@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Interface da janela principal montada ({n} janela(s))",
   "sidecar.shortcutReadyDesc": "Atalho pronto. Clique em «Reiniciar cliente» abaixo para ativar a interface principal",
   "sidecar.sidebarOnlyDesc": "Atualmente usando apenas a barra lateral direita e o painel Plugins",
-  "sidecar.noDebugBanner": "Porta de depuração desativada; a interface da janela principal não está montada",
+  "sidecar.noDebugBanner": "Porta de depuração desativada; a interface da janela principal não está montada. Clique em \"Reiniciar cliente\" à direita, ou clique em \"Sincronizar atalhos\" abaixo e reinicie.",
   "sidecar.legacyAsarBanner": "Arquivo com patch legado detectado; é possível restaurar o arquivo original",
   "sidecar.restoreAsar": "Restaurar app.asar original",
   "sidecar.localProxyTitle": "Proxy local sem TUN",

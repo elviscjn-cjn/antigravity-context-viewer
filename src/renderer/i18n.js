@@ -4078,7 +4078,7 @@ const PANEL_I18N = {
   'sidecar.hostMountedDesc': { 'zh-CN': "已挂载主窗口界面（共 {n} 个窗口）", 'zh-TW': "已掛載主視窗介面（共 {n} 個視窗）", en: "Main window UI mounted ({n} window(s))" },
   'sidecar.shortcutReadyDesc': { 'zh-CN': "快捷方式已就绪，点击下方「重启客户端」以启用主窗口界面", 'zh-TW': "捷徑已就緒，點擊下方「重啟用戶端」以啟用主視窗介面", en: "Shortcut ready. Click Restart Client below to enable main window UI" },
   'sidecar.sidebarOnlyDesc': { 'zh-CN': "当前仅使用右侧辅助栏与 Plugins 面板", 'zh-TW': "目前僅使用右側輔助欄與 Plugins 面板", en: "Currently using only the right sidebar and Plugins panel" },
-  'sidecar.noDebugBanner': { 'zh-CN': "当前未开启调试端口，主窗口顶栏与概览面板尚未挂载", 'zh-TW': "目前未開啟除錯埠，主視窗頂欄與概覽面板尚未掛載", en: "Debug port is disabled; main window UI is not mounted" },
+  'sidecar.noDebugBanner': { 'zh-CN': "当前未开启调试端口，主窗口顶栏与概览面板尚未挂载。请点击右侧「重启客户端」；若重启后仍未挂载，请先点下方「同步快捷方式」再重启。", 'zh-TW': "目前未開啟除錯埠，主視窗頂欄與概覽面板尚未掛載。請點擊右側「重啟用戶端」；若重啟後仍未掛載，請先點下方「同步捷徑」再重啟。", en: "Debug port is disabled; main window UI is not mounted. Click \"Restart client\" on the right, or click \"Sync shortcuts\" below and restart." },
   'sidecar.legacyAsarBanner': { 'zh-CN': "检测到旧版补丁文件，可恢复为原始文件", 'zh-TW': "偵測到舊版修補檔案，可還原為原始檔案", en: "Legacy patched archive detected; can restore original file" },
   'sidecar.restoreAsar': { 'zh-CN': "恢复原始 app.asar", 'zh-TW': "還原原始 app.asar", en: "Restore original app.asar" },
   'sidecar.localProxyTitle': { 'zh-CN': "本地免 TUN 代理", 'zh-TW': "本機免 TUN 代理", en: "Local no-TUN proxy" },

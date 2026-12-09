@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Interfejs okna głównego zamontowany (łącznie okien: {n})",
   "sidecar.shortcutReadyDesc": "Skrót jest gotowy. Kliknij „Uruchom ponownie klienta” poniżej, aby włączyć interfejs okna głównego",
   "sidecar.sidebarOnlyDesc": "Obecnie używany jest wyłącznie prawy panel boczny i panel Wtyczki",
-  "sidecar.noDebugBanner": "Port debugowania jest wyłączony; interfejs okna głównego nie jest zamontowany",
+  "sidecar.noDebugBanner": "Port debugowania jest wyłączony; interfejs okna głównego nie jest zamontowany. Kliknij „Uruchom ponownie klienta” po prawej, lub kliknij poniżej „Synchronizuj skróty” i uruchom ponownie.",
   "sidecar.legacyAsarBanner": "Wykryto starszy spatchowany plik; można przywrócić oryginał",
   "sidecar.restoreAsar": "Przywróć oryginalny app.asar",
   "sidecar.localProxyTitle": "Lokalne proxy bez TUN",

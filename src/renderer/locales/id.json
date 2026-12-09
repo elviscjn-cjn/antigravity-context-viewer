@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Antarmuka jendela utama terpasang ({n} jendela)",
   "sidecar.shortcutReadyDesc": "Pintasan siap; klik Mulai Ulang Klien di bawah untuk mengaktifkan antarmuka jendela utama",
   "sidecar.sidebarOnlyDesc": "Saat ini hanya menggunakan bilah samping kanan dan panel Plugin",
-  "sidecar.noDebugBanner": "Port debug nonaktif; bilah atas dan panel ringkasan jendela utama belum terpasang",
+  "sidecar.noDebugBanner": "Port debug nonaktif; bilah atas dan panel ringkasan jendela utama belum terpasang. Klik \"Mulai ulang klien\" di sebelah kanan, atau klik \"Sinkronkan pintasan\" di bawah lalu mulai ulang.",
   "sidecar.legacyAsarBanner": "Arsip patch versi lama terdeteksi; berkas asli dapat dipulihkan",
   "sidecar.restoreAsar": "Pulihkan app.asar asli",
   "sidecar.localProxyTitle": "Proksi lokal tanpa TUN",

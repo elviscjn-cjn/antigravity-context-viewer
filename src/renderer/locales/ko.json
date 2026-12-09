@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "메인 창 UI가 마운트되었습니다 (총 {n}개 창)",
   "sidecar.shortcutReadyDesc": "바로가기가 준비되었습니다. 아래 「클라이언트 재시작」을 눌러 메인 창 UI를 활성화하세요",
   "sidecar.sidebarOnlyDesc": "현재 오른쪽 보조 사이드바와 Plugins 패널만 사용 중입니다",
-  "sidecar.noDebugBanner": "디버그 포트가 비활성화되어 메인 창 상단 바 및 개요 패널이 마운트되지 않았습니다",
+  "sidecar.noDebugBanner": "디버그 포트가 비활성화되어 메인 창 상단 바 및 개요 패널이 마운트되지 않았습니다. 오른쪽의 「클라이언트 재시작」을 클릭하거나 아래 「바로가기 동기화」를 누른 뒤 다시 시작하세요.",
   "sidecar.legacyAsarBanner": "구버전 패치 파일이 감지되었습니다. 원본 파일로 복원할 수 있습니다",
   "sidecar.restoreAsar": "원본 app.asar 복원",
   "sidecar.localProxyTitle": "로컬 무 TUN 프록시",

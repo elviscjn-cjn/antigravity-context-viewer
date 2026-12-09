@@ -273,6 +273,30 @@ function resolveDesktopExecutable(options = {}) {
       : (String(options.execPath).startsWith('/') ? path.posix.resolve(options.execPath) : path.resolve(options.execPath));
   }
 
+  const selfExec = typeof options._processExecPath === 'string'
+    ? options._processExecPath
+    : (options.customPath ? '' : process.execPath);
+  if (selfExec && existsFn(selfExec)) {
+    if (platform === 'win32') {
+      const leaf = path.win32.basename(selfExec).toLowerCase();
+      if (leaf === 'antigravity.exe') {
+        const asarCand = path.win32.join(path.win32.dirname(selfExec), 'resources', 'app.asar');
+        if (existsFn(asarCand)) return path.win32.resolve(selfExec);
+      }
+    } else if (platform === 'darwin') {
+      if (/\/Contents\/MacOS\/Antigravity$/i.test(selfExec)) {
+        const asarCand = path.posix.resolve(path.posix.dirname(selfExec), '..', 'Resources', 'app.asar');
+        if (existsFn(asarCand)) return path.posix.resolve(selfExec);
+      }
+    } else {
+      const leaf = path.posix.basename(selfExec).toLowerCase();
+      if (leaf === 'antigravity') {
+        const asarCand = path.posix.join(path.posix.dirname(selfExec), 'resources', 'app.asar');
+        if (existsFn(asarCand)) return path.posix.resolve(selfExec);
+      }
+    }
+  }
+
   let asarPath = null;
   try { asarPath = findAsarPath(options.customPath || null); } catch { }
   if (asarPath) {
@@ -1949,21 +1973,20 @@ function relaunchDesktopHost(options = {}) {
     const proxyArgs = [];
     const proxyEnvMap = {};
     const unsetEnvKeys = [...NODE_CHILD_ONLY_ENV_KEYS];
-    const managedProxyKeys = [...MANAGED_PROXY_ENV_KEYS];
+    const managedProxyKeys = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY', 'AG_METER_NO_TUN_LAUNCH'];
     if (proxySpec.enabled && proxySpec.proxyUrl) {
       proxyArgs.push(`--proxy-server=${proxySpec.proxyUrl}`);
       if (proxySpec.chromiumBypass) proxyArgs.push(`--proxy-bypass-list=${proxySpec.chromiumBypass}`);
-      for (const k of ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']) {
+      for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) {
         proxyEnvMap[k] = proxySpec.proxyUrl;
       }
       if (proxySpec.envNoProxy) {
         proxyEnvMap.NO_PROXY = proxySpec.envNoProxy;
-        proxyEnvMap.no_proxy = proxySpec.envNoProxy;
       }
       proxyEnvMap.NODE_USE_ENV_PROXY = '1';
       proxyEnvMap.AG_METER_NO_TUN_LAUNCH = '1';
     } else if (String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1') {
-      unsetEnvKeys.push(...MANAGED_PROXY_ENV_KEYS);
+      unsetEnvKeys.push(...managedProxyKeys);
     }
     fs.writeFileSync(jobJsonPath, JSON.stringify({
       execPath,
@@ -1998,6 +2021,12 @@ function relaunchDesktopHost(options = {}) {
       '}',
       '$left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
       'foreach ($p in $left) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }',
+      '$forceDeadline = (Get-Date).AddSeconds(3)',
+      'while ((Get-Date) -lt $forceDeadline) {',
+      '  $stillAlive = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
+      '  if ($stillAlive.Count -eq 0) { break }',
+      '  Start-Sleep -Milliseconds 200',
+      '}',
       'Start-Sleep -Milliseconds 400',
       'if ($portFile -and (Test-Path -LiteralPath $portFile)) { Remove-Item -LiteralPath $portFile -Force -ErrorAction SilentlyContinue }',
       '$useProxy = $false',
@@ -2081,7 +2110,7 @@ function relaunchDesktopHost(options = {}) {
     ].join('; ');
 
     const child = spawnFn(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', detachCmd], {
-      detached: true,
+      detached: false,
       stdio: 'ignore',
       windowsHide: true,
       env: launchEnv

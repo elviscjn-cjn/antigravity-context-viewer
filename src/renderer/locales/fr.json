@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Interface principale montée ({n} fenêtre(s))",
   "sidecar.shortcutReadyDesc": "Raccourci prêt. Cliquez sur « Redémarrer le client » ci-dessous pour activer l'interface principale",
   "sidecar.sidebarOnlyDesc": "Seuls le panneau latéral droit et le panneau Plugins sont utilisés actuellement",
-  "sidecar.noDebugBanner": "Port de débogage désactivé ; la barre supérieure et le panneau d'aperçu ne sont pas montés",
+  "sidecar.noDebugBanner": "Port de débogage désactivé ; la barre supérieure et le panneau d'aperçu ne sont pas montés. Cliquez sur « Redémarrer le client » à droite, ou sur « Synchro raccourcis » ci-dessous puis redémarrez.",
   "sidecar.legacyAsarBanner": "Ancienne archive patchée détectée ; restauration du fichier d'origine possible",
   "sidecar.restoreAsar": "Restaurer app.asar d'origine",
   "sidecar.localProxyTitle": "Proxy local sans TUN",

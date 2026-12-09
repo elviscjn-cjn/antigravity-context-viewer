@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "Ana pencere arayüzü bağlandı ({n} pencere)",
   "sidecar.shortcutReadyDesc": "Kısayol hazır. Ana pencere arayüzünü etkinleştirmek için aşağıdan «İstemciyi yeniden başlat»a tıklayın",
   "sidecar.sidebarOnlyDesc": "Şu anda yalnızca sağ kenar çubuğu ve Eklentiler paneli kullanılıyor",
-  "sidecar.noDebugBanner": "Hata ayıklama bağlantı noktası kapalı; ana pencere arayüzü bağlı değil",
+  "sidecar.noDebugBanner": "Hata ayıklama bağlantı noktası kapalı; ana pencere arayüzü bağlı değil. Sağdaki \"İstemciyi yeniden başlat\" düğmesine tıklayın veya aşağıdan \"Kısayolları eşitle\"ye basıp yeniden başlatın.",
   "sidecar.legacyAsarBanner": "Eski yamalı arşiv algılandı; orijinal dosya geri yüklenebilir",
   "sidecar.restoreAsar": "Orijinal app.asar dosyasını geri yükle",
   "sidecar.localProxyTitle": "TUN'suz yerel proxy",

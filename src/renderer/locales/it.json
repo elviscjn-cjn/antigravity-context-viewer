@@ -5021,7 +5021,7 @@
   "sidecar.hostMountedDesc": "UI finestra principale montata ({n} finestra/e)",
   "sidecar.shortcutReadyDesc": "Collegamento pronto. Fai clic su «Riavvia client» sotto per attivare l'UI principale",
   "sidecar.sidebarOnlyDesc": "Attualmente sono in uso solo la barra laterale destra e il pannello Plugins",
-  "sidecar.noDebugBanner": "Porta di debug disattivata; l'UI della finestra principale non è montata",
+  "sidecar.noDebugBanner": "Porta di debug disattivata; l'UI della finestra principale non è montata. Fai clic su «Riavvia client» a destra, oppure su «Sincronizza collegamenti» in basso e poi riavvia.",
   "sidecar.legacyAsarBanner": "Rilevato archivio con patch legacy; puoi ripristinare il file originale",
   "sidecar.restoreAsar": "Ripristina app.asar originale",
   "sidecar.localProxyTitle": "Proxy locale senza TUN",
