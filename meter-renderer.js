@@ -127401,7 +127401,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
       const frameDeltaMs = nowMs - lastFrameMs;
       if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
-        scheduleNextRaf();
+        rafId = rafFn(onFrame);
         return;
       }
 
@@ -212126,7 +212126,7 @@ if (typeof module !== 'undefined' && module.exports) {
         } else {
           state.idlePollStableCount = Math.min(20, (Number(state.idlePollStableCount) || 0) + 1);
         }
-        const idleBackoffDelay = state.idlePollStableCount >= 6 ? 15000 : (state.idlePollStableCount >= 3 ? 8000 : 3000);
+        const idleBackoffDelay = state.idlePollStableCount >= 10 ? 15000 : (state.idlePollStableCount >= 6 ? 8000 : 3000);
         const nextDelay = isWindowMinimizedOrHidden() ? 30000 : (isStreamingNow ? 1000 : idleBackoffDelay);
         state.requestNext = Date.now() + nextDelay;
         // 长会话静止轮询数据指纹完全未变且非流式生成时，跳过无意义的整页 render 同步重排
@@ -218750,7 +218750,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
     if (!document.hidden && !(typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive)) {
       const nowDomSweepMs = Date.now();
-      const isRouteOrLayoutActive = id !== prevRoute || layoutChanged || paneCountChanged || Boolean(state.compacting) || hasActiveCompactionOrGeneration();
+      if (id !== prevRoute) state.lastRouteChangedAtMs = nowDomSweepMs;
+      const isRouteTransitionWindow = Boolean(state.lastRouteChangedAtMs && (nowDomSweepMs - state.lastRouteChangedAtMs) >= 0 && (nowDomSweepMs - state.lastRouteChangedAtMs) < 1500);
+      const isRouteOrLayoutActive = id !== prevRoute || isRouteTransitionWindow || layoutChanged || paneCountChanged || Boolean(state.compacting) || hasActiveCompactionOrGeneration();
       const domSweepDue = isRouteOrLayoutActive || hostLayoutDomDirty || (nowDomSweepMs - lastIdleDomSweepAtMs >= 2500);
       if (domSweepDue) {
         lastIdleDomSweepAtMs = nowDomSweepMs;
@@ -219288,7 +219290,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '05460ff26c92376c',
+    buildId: 'fac1112fd67b6ac8',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

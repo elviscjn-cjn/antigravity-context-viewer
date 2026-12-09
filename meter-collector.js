@@ -13844,26 +13844,10 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     ...(visibleHistoryRaw.planStatus !== undefined ? { planStatus: stripVolatile(visibleHistoryRaw.planStatus) } : {}),
     ...(visibleHistoryRaw.rawPlanStatus !== undefined ? { rawPlanStatus: stripVolatile(visibleHistoryRaw.rawPlanStatus) } : {})
   };
-  // 账号标识参与 revision，分段增量更新哈希以避免一次性序列化巨型载荷导致瞬时内存尖峰
   out.accountKey = currentAccountKey ? String(currentAccountKey) : null;
-  const revHash = crypto.createHash('sha256');
-  revHash.update(String(out.accountKey || '') + '|');
-  for (const key of Object.keys(visibleHistory)) {
-    const val = visibleHistory[key];
-    if (val === undefined) continue;
-    revHash.update(key + ':');
-    if (Array.isArray(val) && val.length > 500) {
-      revHash.update('[' + val.length + ':');
-      const chunkSize = 256;
-      for (let i = 0; i < val.length; i += chunkSize) {
-        revHash.update(JSON.stringify(val.slice(i, i + chunkSize)));
-      }
-      revHash.update('];');
-    } else {
-      revHash.update(JSON.stringify(val) + ';');
-    }
-  }
-  out.revision = revHash.digest('hex').slice(0, 16);
+  out.revision = crypto.createHash('sha256')
+    .update(String(out.accountKey || '') + '|' + JSON.stringify(visibleHistory))
+    .digest('hex').slice(0, 16);
 
   if (canUseTranscriptDiskCache && !options.readOnly) {
     for (const k of Object.keys(transcriptDiskCacheEntries)) {

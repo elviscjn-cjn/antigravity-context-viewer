@@ -4466,7 +4466,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
       const frameDeltaMs = nowMs - lastFrameMs;
       if (frameCount > 0 && frameDeltaMs >= 0 && frameDeltaMs < 15) {
-        scheduleNextRaf();
+        rafId = rafFn(onFrame);
         return;
       }
 
