@@ -12,6 +12,10 @@
 - **标准版** `antigravity-context-viewer_1.0.16_<os>_<arch>.zip`. 保持原有安装与使用方式.
 - **VS Code 扩展包** `antigravity-context-viewer_1.0.16.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用，并写入同一份 `checksums.txt`.
 
+### 新功能与体验改进
+
+- **长代码块自动折叠与底部操作栏（#236）**. 聊天区超过设定行数（默认 12 行）的代码块自动折叠为紧凑预览，紧贴代码块底部提供「展开代码 / 收起代码」与纯文本「复制」按钮，同时兼容 Antigravity 原生 `.md-code-surface` 与标准 Markdown `<pre><code>` 结构，不与右上角原生复制按钮冲突. 完整支持 20 种面板语言与阿拉伯语 RTL 布局，并在设置中提供总开关与折叠行数配置（关闭后立即恢复原样），观察器限定聊天消息区、避开输入框与插件面板并支持流式节流与窗口隐藏暂停，标准版与插件版行为一致.
+
 ### 问题修复
 
 - **修复输入框流光边框盖住插件浮层面板（#233）**. 将输入框流光画布与 CSS 降级层挂载回输入框所在的宿主主容器层叠上下文（`div.relative.z-0`），并将流光层级收敛至高于输入框且低于插件浮层宿主（`z-index: 20`）与右侧原生概览浮层（`z-index: 30`）；容器存在会截断 `fixed` 定位的样式时自动回退至 `document.body` 并保持层级低于插件浮层. 深色主题流光改用真实透明 alpha 合成而非依赖跨层叠上下文的 `mix-blend-mode: screen`，避免在透明主容器或动态背景上出现黑底矩形. 保留原有流光动画效果，不再穿过当前会话用量面板、模型额度看板、状态栏悬停卡片或窄屏概览面板与文件查看器.
@@ -28,6 +32,7 @@
 - 感谢 @xinluoxueyuan 对 macOS 自动重拉与输入框打字卡顿的实测反馈（#230）.
 - 感谢 @LiangDongXing-cn 报告插件版点击重启客户端后主窗口界面未挂载的问题（#235）.
 - 感谢 @EucalyZ 报告并协助定位大账本与多会话场景下的整体卡顿问题（#193）.
+- 感谢 @c30w 贡献长代码块自动折叠与底部操作栏功能（#236）.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -41,6 +46,10 @@
 - **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.16_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
 - **Standard Edition** `antigravity-context-viewer_1.0.16_<os>_<arch>.zip`. Preserves the standard installation flow.
 - **VS Code Extension** `antigravity-context-viewer_1.0.16.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt`.
+
+### New Features
+
+- **Auto-collapse long chat code blocks with bottom action bar (#236)**. Automatically collapses chat code blocks exceeding the configured line threshold (default 12 lines) into a compact preview with bottom Expand/Collapse and plain-text Copy buttons, supporting both Antigravity native `.md-code-surface` and standard Markdown `<pre><code>` blocks without conflicting with the native top-right copy button. Includes full 20-language localization with Arabic RTL layout, live settings controls for toggling and line threshold (restoring immediately when disabled), a chat-scoped observer that skips the composer, plugin UI, and file viewers with streaming throttling and hidden-window pause, and identical behavior in both Standard and Plugin editions.
 
 ### Fixes
 
@@ -58,6 +67,7 @@
 - Thanks to @xinluoxueyuan for hands-on testing feedback on macOS relaunch and composer typing lag (#230).
 - Thanks to @LiangDongXing-cn for reporting the plugin edition main-window mount failure after clicking Restart client (#235).
 - Thanks to @EucalyZ for reporting and diagnosing performance overhead with large ledgers and session histories (#193).
+- Thanks to @c30w for contributing the long code block auto-collapse feature (#236).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
