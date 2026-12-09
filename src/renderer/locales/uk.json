@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Хмара",
   "ns.hostGuard.legacyPromptDesc": "Автовідновлення було вимкнено в попередній версії, і причина невідома. Оберіть подальшу поведінку",
   "ns.hostGuard.legacyPromptEnable": "Увімкнути автовідновлення",
-  "ns.hostGuard.legacyPromptKeepOff": "Залишити вимкненим"
+  "ns.hostGuard.legacyPromptKeepOff": "Залишити вимкненим",
+  "compactRightPane.fileViewerBack": "Назад",
+  "compactRightPane.fileViewerReveal": "Показати в папці",
+  "compactRightPane.fileViewerLoading": "Читання файлу…",
+  "compactRightPane.fileViewerTruncated": "Великий файл: показано лише перший 1 МБ (усього {size})",
+  "compactRightPane.fileViewerNotFound": "Файл видалено або переміщено",
+  "compactRightPane.fileViewerPermissionDenied": "Немає дозволу на читання цього файлу",
+  "compactRightPane.fileViewerOutsideRoot": "Заблоковано: шлях виходить за межі сканованого каталогу",
+  "compactRightPane.fileViewerReadFailed": "Не вдалося прочитати вміст файлу",
+  "compactRightPane.fileViewerOpenAria": "Переглянути вміст {name}",
+  "compactRightPane.fileViewerRevealed": "Показано в папці",
+  "compactRightPane.fileViewerEmpty": "(Порожній файл)"
 }

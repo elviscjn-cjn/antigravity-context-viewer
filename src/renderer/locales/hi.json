@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "क्लाउड",
   "ns.hostGuard.legacyPromptDesc": "पिछले संस्करण में स्वतः पुनर्प्राप्ति बंद पाई गई थी। कृपया चुनें कि इसे चालू करना है या बंद रखना है",
   "ns.hostGuard.legacyPromptEnable": "स्वतः पुनर्प्राप्ति चालू करें",
-  "ns.hostGuard.legacyPromptKeepOff": "बंद रखें"
+  "ns.hostGuard.legacyPromptKeepOff": "बंद रखें",
+  "compactRightPane.fileViewerBack": "वापस",
+  "compactRightPane.fileViewerReveal": "फ़ोल्डर में दिखाएं",
+  "compactRightPane.fileViewerLoading": "फ़ाइल पढ़ी जा रही है…",
+  "compactRightPane.fileViewerTruncated": "बड़ी फ़ाइल: केवल पहला 1 MB दिखाया जा रहा है (कुल {size})",
+  "compactRightPane.fileViewerNotFound": "फ़ाइल हटा दी गई या स्थानांतरित कर दी गई है",
+  "compactRightPane.fileViewerPermissionDenied": "इस फ़ाइल को पढ़ने की अनुमति नहीं है",
+  "compactRightPane.fileViewerOutsideRoot": "अवरुद्ध: पथ स्कैन की गई निर्देशिका के बाहर है",
+  "compactRightPane.fileViewerReadFailed": "फ़ाइल सामग्री पढ़ने में विफल",
+  "compactRightPane.fileViewerOpenAria": "{name} की सामग्री देखें",
+  "compactRightPane.fileViewerRevealed": "फ़ोल्डर में दिखाया गया",
+  "compactRightPane.fileViewerEmpty": "(खाली फ़ाइल)"
 }

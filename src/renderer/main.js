@@ -44334,12 +44334,85 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return res;
   }
 
+  async function readContextInventoryItemFromBackend(itemId) {
+    const cleanId = typeof itemId === 'string' ? itemId.trim() : '';
+    if (!cleanId) return { ok: false, errorCode: 'unknown_item_id' };
+    try {
+      const api = window.contextMeterAPI;
+      const { result } = await callBackendWithPriority({
+        ipcCall: typeof api?.readContextItem === 'function' ? () => api.readContextItem(cleanId) : null,
+        liveRoute: '/read-context-item',
+        liveBody: { itemId: cleanId }
+      });
+      return result || { ok: false, errorCode: 'read_failed' };
+    } catch (err) {
+      return { ok: false, errorCode: 'read_failed', message: err?.message || '' };
+    }
+  }
+
+  async function revealContextInventoryItemFromBackend(itemId) {
+    const cleanId = typeof itemId === 'string' ? itemId.trim() : '';
+    if (!cleanId) return { ok: false, errorCode: 'unknown_item_id' };
+    try {
+      const api = window.contextMeterAPI;
+      const { result } = await callBackendWithPriority({
+        ipcCall: typeof api?.revealContextItem === 'function' ? () => api.revealContextItem(cleanId) : null,
+        liveRoute: '/reveal-context-item',
+        liveBody: { itemId: cleanId }
+      });
+      return result || { ok: false, errorCode: 'reveal_failed' };
+    } catch (err) {
+      return { ok: false, errorCode: 'reveal_failed', message: err?.message || '' };
+    }
+  }
+
+  async function openContextInventoryItemInIdeIfSupported(itemId) {
+    const cleanId = typeof itemId === 'string' ? itemId.trim() : '';
+    if (!cleanId) return null;
+    const ht = window.__AGContextMeterHostTransport;
+    if (ht && ht.backendSource === 'ide-bridge' && typeof ht.invoke === 'function') {
+      try {
+        return await ht.invoke('/open-context-item', { itemId: cleanId });
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function openContextItemUnified(item) {
+    if (!item || !item.itemId) return;
+    const ht = window.__AGContextMeterHostTransport;
+    if (ht && ht.backendSource === 'ide-bridge') {
+      void openContextInventoryItemInIdeIfSupported(item.itemId);
+      return;
+    }
+    ensureCompactControllers();
+    if (!compactRightPaneCtrl) return;
+    if (displayMode !== 'compact') {
+      try { setDisplayMode('compact', { persist: false }); } catch { }
+    }
+    const ovPanel = document.querySelector('[data-testid="overview-panel"]');
+    const ovBtn = document.querySelector('[data-testid="toggle-overview-panel"]');
+    const isOvOpen = Boolean(ovPanel && ovPanel.getBoundingClientRect().width > 20) || ovBtn?.getAttribute('aria-pressed') === 'true';
+    if (!isOvOpen && ovBtn) {
+      try { ovBtn.click(); } catch { }
+    }
+    void compactRightPaneCtrl.openContextItem(item);
+    setTimeout(() => {
+      try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+    }, 140);
+  }
+
   function ensureCompactControllers() {
     const cpApi = globalThis.__AGCompactRightPane;
     if (!cpApi) return;
     if (!compactRightPaneCtrl && typeof cpApi.createCompactRightPaneController === 'function') {
       compactRightPaneCtrl = cpApi.createCompactRightPaneController({
         document,
+        readContextItem: readContextInventoryItemFromBackend,
+        revealContextItem: revealContextInventoryItemFromBackend,
+        openContextItem: openContextInventoryItemInIdeIfSupported,
         onSelectDisplayMode: (nextMode) => { setDisplayMode(nextMode, { persist: true }); },
         onRefreshQuota: () => {
           if (typeof syncQuotaFromHost === 'function') {
@@ -44897,7 +44970,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (ctxModel && typeof globalThis.__AGCompactRightPane?.renderCompactContextIntoNativePopover === 'function') {
             globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, {
               document,
-              expandedSet: nativePopoverExpandedSet
+              expandedSet: nativePopoverExpandedSet,
+              onOpenContextItem: (item) => {
+                openContextItemUnified(item);
+                // 关闭浮层避免遮挡右侧文件查看器
+                try {
+                  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                } catch { }
+              }
             });
           }
         } catch { }

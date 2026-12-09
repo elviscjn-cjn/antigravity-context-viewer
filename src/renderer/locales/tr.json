@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Bulut",
   "ns.hostGuard.legacyPromptDesc": "Otomatik kurtarma önceki bir sürümden kapalı olarak devralındı. Açmak veya kapalı tutmak için seçim yapın",
   "ns.hostGuard.legacyPromptEnable": "Otomatik kurtarmayı aç",
-  "ns.hostGuard.legacyPromptKeepOff": "Kapalı tut"
+  "ns.hostGuard.legacyPromptKeepOff": "Kapalı tut",
+  "compactRightPane.fileViewerBack": "Geri",
+  "compactRightPane.fileViewerReveal": "Klasörde göster",
+  "compactRightPane.fileViewerLoading": "Dosya okunuyor…",
+  "compactRightPane.fileViewerTruncated": "Büyük dosya: yalnızca ilk 1 MB gösteriliyor (toplam {size})",
+  "compactRightPane.fileViewerNotFound": "Dosya silinmiş veya taşınmış",
+  "compactRightPane.fileViewerPermissionDenied": "Bu dosyayı okuma izni yok",
+  "compactRightPane.fileViewerOutsideRoot": "Engellendi: yol taranan dizinin dışında",
+  "compactRightPane.fileViewerReadFailed": "Dosya içeriği okunamadı",
+  "compactRightPane.fileViewerOpenAria": "{name} içeriğini görüntüle",
+  "compactRightPane.fileViewerRevealed": "Klasörde gösterildi",
+  "compactRightPane.fileViewerEmpty": "(Boş dosya)"
 }

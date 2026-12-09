@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Cloud",
   "ns.hostGuard.legacyPromptDesc": "Il ripristino automatico risultava disattivato da una versione precedente. Scegli se attivarlo o lasciarlo disattivato",
   "ns.hostGuard.legacyPromptEnable": "Attiva ripristino automatico",
-  "ns.hostGuard.legacyPromptKeepOff": "Mantieni disattivato"
+  "ns.hostGuard.legacyPromptKeepOff": "Mantieni disattivato",
+  "compactRightPane.fileViewerBack": "Indietro",
+  "compactRightPane.fileViewerReveal": "Mostra nella cartella",
+  "compactRightPane.fileViewerLoading": "Lettura del file…",
+  "compactRightPane.fileViewerTruncated": "File grande: visualizzato solo il primo 1 MB ({size} totali)",
+  "compactRightPane.fileViewerNotFound": "Il file è stato eliminato o spostato",
+  "compactRightPane.fileViewerPermissionDenied": "Autorizzazione negata per leggere questo file",
+  "compactRightPane.fileViewerOutsideRoot": "Bloccato: il percorso è fuori dalla cartella scansionata",
+  "compactRightPane.fileViewerReadFailed": "Impossibile leggere il contenuto del file",
+  "compactRightPane.fileViewerOpenAria": "Visualizza il contenuto di {name}",
+  "compactRightPane.fileViewerRevealed": "Mostrato nella cartella",
+  "compactRightPane.fileViewerEmpty": "(File vuoto)"
 }

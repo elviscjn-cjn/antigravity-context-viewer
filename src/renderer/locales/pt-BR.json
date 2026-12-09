@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Nuvem",
   "ns.hostGuard.legacyPromptDesc": "A recuperação automática estava desativada em uma versão anterior sem origem clara. Escolha como continuar",
   "ns.hostGuard.legacyPromptEnable": "Ativar recuperação automática",
-  "ns.hostGuard.legacyPromptKeepOff": "Manter desativada"
+  "ns.hostGuard.legacyPromptKeepOff": "Manter desativada",
+  "compactRightPane.fileViewerBack": "Voltar",
+  "compactRightPane.fileViewerReveal": "Mostrar na pasta",
+  "compactRightPane.fileViewerLoading": "Lendo arquivo…",
+  "compactRightPane.fileViewerTruncated": "Arquivo grande: exibindo apenas o primeiro 1 MB ({size} no total)",
+  "compactRightPane.fileViewerNotFound": "O arquivo foi excluído ou movido",
+  "compactRightPane.fileViewerPermissionDenied": "Sem permissão para ler este arquivo",
+  "compactRightPane.fileViewerOutsideRoot": "Bloqueado: o caminho está fora da pasta verificada",
+  "compactRightPane.fileViewerReadFailed": "Falha ao ler o conteúdo do arquivo",
+  "compactRightPane.fileViewerOpenAria": "Ver conteúdo de {name}",
+  "compactRightPane.fileViewerRevealed": "Mostrado na pasta",
+  "compactRightPane.fileViewerEmpty": "(Arquivo vazio)"
 }

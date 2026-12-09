@@ -194,6 +194,17 @@
       invMemoryFiles: '记忆文件',
       invDeferredMcp: 'MCP 工具（延迟加载）',
       invShowAll: '展开其余 {n} 项',
+      fileViewerBack: '返回',
+      fileViewerReveal: '在文件夹中显示',
+      fileViewerLoading: '正在读取文件…',
+      fileViewerTruncated: '文件较大，仅显示前 1 MB（共 {size}）',
+      fileViewerNotFound: '文件已删除或已移动',
+      fileViewerPermissionDenied: '没有读取此文件的权限',
+      fileViewerOutsideRoot: '路径超出允许的扫描目录，已拒绝读取',
+      fileViewerReadFailed: '无法读取文件内容',
+      fileViewerOpenAria: '查看 {name} 内容',
+      fileViewerRevealed: '已在文件夹中显示',
+      fileViewerEmpty: '（空文件）',
       pluginsMenuLabel: 'Context Viewer 完整面板',
       pluginsMenuActive: '已打开',
       distanceToCompaction: '距离自动压缩',
@@ -342,6 +353,17 @@
       invMemoryFiles: '記憶檔案',
       invDeferredMcp: 'MCP 工具（延遲載入）',
       invShowAll: '展開其餘 {n} 項',
+      fileViewerBack: '返回',
+      fileViewerReveal: '在資料夾中顯示',
+      fileViewerLoading: '正在讀取檔案…',
+      fileViewerTruncated: '檔案較大，僅顯示前 1 MB（共 {size}）',
+      fileViewerNotFound: '檔案已刪除或已移動',
+      fileViewerPermissionDenied: '沒有讀取此檔案的權限',
+      fileViewerOutsideRoot: '路徑超出允許的掃描目錄，已拒絕讀取',
+      fileViewerReadFailed: '無法讀取檔案內容',
+      fileViewerOpenAria: '檢視 {name} 內容',
+      fileViewerRevealed: '已在資料夾中顯示',
+      fileViewerEmpty: '（空檔案）',
       pluginsMenuLabel: 'Context Viewer 完整面板',
       pluginsMenuActive: '已開啟',
       distanceToCompaction: '距離自動壓縮',
@@ -490,6 +512,17 @@
       invMemoryFiles: 'Memory files',
       invDeferredMcp: 'MCP tools (deferred)',
       invShowAll: 'Show {n} more',
+      fileViewerBack: 'Back',
+      fileViewerReveal: 'Reveal in Folder',
+      fileViewerLoading: 'Reading file…',
+      fileViewerTruncated: 'Large file: showing first 1 MB ({size} total)',
+      fileViewerNotFound: 'File was deleted or moved',
+      fileViewerPermissionDenied: 'Permission denied to read this file',
+      fileViewerOutsideRoot: 'Blocked: path resolves outside scanned directory',
+      fileViewerReadFailed: 'Failed to read file content',
+      fileViewerOpenAria: 'View {name}',
+      fileViewerRevealed: 'Revealed in folder',
+      fileViewerEmpty: '(Empty file)',
       pluginsMenuLabel: 'Context Viewer Full Panel',
       pluginsMenuActive: 'Open',
       distanceToCompaction: 'Until auto-compact',
@@ -1425,6 +1458,29 @@
       breakdownSourceKind = 'host_db';
       let sawMcpGroup = false;
       let sawSysToolsGroup = false;
+      // 为已扫描 MCP 工具建立严格精确索引（同名冲突超过 1 条时置 null，绝不按相似名字猜测）
+      const mcpToolExactByFullName = new Map();
+      const mcpToolExactByShortName = new Map();
+      if (Array.isArray(envInv?.mcpTools)) {
+        for (const mt of envInv.mcpTools) {
+          if (!mt || !mt.itemId) continue;
+          const fn = String(mt.fullName || '').trim().toLowerCase();
+          if (fn) {
+            mcpToolExactByFullName.set(fn, mcpToolExactByFullName.has(fn) ? null : mt);
+          }
+          const sn = String(mt.tool || '').trim().toLowerCase();
+          if (sn) {
+            mcpToolExactByShortName.set(sn, mcpToolExactByShortName.has(sn) ? null : mt);
+          }
+        }
+      }
+      const resolveUniqueMcpToolItem = (rawName) => {
+        const k = String(rawName || '').trim().toLowerCase();
+        if (!k) return null;
+        if (mcpToolExactByFullName.has(k)) return mcpToolExactByFullName.get(k) || null;
+        if (mcpToolExactByShortName.has(k)) return mcpToolExactByShortName.get(k) || null;
+        return null;
+      };
       const hasToolsMcpChildren = dbGroups.some((g) => {
         const l = String(g?.label || '').trim().toLowerCase();
         return (l === 'tools' || l === 'system tools')
@@ -1487,8 +1543,11 @@
             if (Array.isArray(envInv?.mcpInstructions) && envInv.mcpInstructions.length > 0) {
               for (const ins of envInv.mcpInstructions) {
                 buckets.mcpInstructions.children.push({
-                  key: `mcp_ins:${ins.server}`,
+                  key: `mcp_ins:${ins.server}:${ins.itemId || ''}`,
                   label: ins.name || ins.server,
+                  meta: ins.server || '',
+                  itemId: ins.itemId || '',
+                  itemKind: 'mcp_instruction',
                   color: pal.mcpInstructions,
                   tokens: Math.round(toFiniteNonNeg(ins.estimatedTokens) ?? 0),
                   count: 0,
@@ -1506,11 +1565,20 @@
               const cn = String(ch?.label || '').trim();
               const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
               if (cn) {
+                const matchedTool = resolveUniqueMcpToolItem(cn);
                 loadedMcpNames.add(cn.toLowerCase());
-                loadedMcpList.push({ name: cn, tokens: ct });
+                loadedMcpList.push({
+                  name: cn,
+                  meta: matchedTool?.server || '',
+                  itemId: matchedTool?.itemId || '',
+                  tokens: ct
+                });
                 buckets.mcpTools.children.push({
                   key: `mcp:${cn}`,
                   label: cn,
+                  meta: matchedTool?.server || '',
+                  itemId: matchedTool?.itemId || '',
+                  itemKind: matchedTool?.itemId ? 'mcp_tool' : '',
                   color: pal.mcpTools,
                   tokens: ct,
                   count: 0,
@@ -1534,11 +1602,20 @@
                 buckets.mcpTools.count += 1;
                 buckets.mcpTools.hasData = true;
                 buckets.mcpTools.source = 'host_db';
+                const matchedTool = resolveUniqueMcpToolItem(cn);
                 loadedMcpNames.add(cn.toLowerCase());
-                loadedMcpList.push({ name: cn, tokens: ct });
+                loadedMcpList.push({
+                  name: cn,
+                  meta: matchedTool?.server || '',
+                  itemId: matchedTool?.itemId || '',
+                  tokens: ct
+                });
                 buckets.mcpTools.children.push({
                   key: `mcp:${cn}`,
                   label: cn,
+                  meta: matchedTool?.server || '',
+                  itemId: matchedTool?.itemId || '',
+                  itemKind: matchedTool?.itemId ? 'mcp_tool' : '',
                   color: pal.mcpTools,
                   tokens: ct,
                   count: 0,
@@ -1612,6 +1689,22 @@
           buckets.skills.count += (envInv?.skillsCount || children.length || (tok > 0 ? 1 : 0));
           buckets.skills.hasData = true;
           buckets.skills.source = 'host_db';
+          if (Array.isArray(envInv?.skills) && envInv.skills.length > 0 && buckets.skills.children.length === 0) {
+            for (const sk of envInv.skills) {
+              if (!sk || !sk.name) continue;
+              buckets.skills.children.push({
+                key: `skill:${sk.scope || ''}:${sk.name}:${sk.itemId || ''}`,
+                label: sk.name,
+                meta: sk.scope || '',
+                itemId: sk.itemId || '',
+                itemKind: sk.itemId ? 'skill' : '',
+                color: pal.skills,
+                tokens: Math.round(toFiniteNonNeg(sk.estimatedTokens) ?? 0),
+                count: 0,
+                source: 'estimated'
+              });
+            }
+          }
         } else if (low === 'rules') {
           // 官方 dbContext 中 "Rules" (user_rules) 即用户的记忆与规则文件
           buckets.memoryFiles.tokens += tok;
@@ -1620,9 +1713,13 @@
           buckets.memoryFiles.source = 'host_db';
           if (Array.isArray(envInv?.memoryFiles) && envInv.memoryFiles.length > 0) {
             for (const mf of envInv.memoryFiles) {
+              const scopeMeta = mf.scope && mf.scope !== 'user' ? mf.scope.replace(/^plugin:/, '') : '';
               buckets.memoryFiles.children.push({
-                key: `mem:${mf.name}`,
+                key: `mem:${mf.scope || 'user'}:${mf.name}:${mf.itemId || ''}`,
                 label: mf.name,
+                meta: scopeMeta,
+                itemId: mf.itemId || '',
+                itemKind: mf.itemId ? 'memory' : '',
                 color: pal.memoryFiles,
                 tokens: Math.round(toFiniteNonNeg(mf.estimatedTokens) ?? 0),
                 count: 0,
@@ -1735,6 +1832,7 @@
         if (fn && loadedMcpNames.has(fn)) continue;
         if (shortN && loadedMcpNames.has(shortN)) continue;
         deferredMcpList.push({
+          itemId: mt.itemId || '',
           name: mt.tool || mt.fullName,
           server: mt.server || '',
           fullName: mt.fullName || mt.tool || '',
@@ -1764,8 +1862,9 @@
         label: copy.invMcpTools,
         count: loadedMcpList.length,
         items: loadedMcpList.map((x) => ({
+          itemId: x.itemId || '',
           name: x.name,
-          meta: '',
+          meta: x.meta || '',
           tokens: x.tokens
         }))
       });
@@ -1776,6 +1875,7 @@
         label: copy.invMemoryFiles,
         count: envInv.memoryFiles.length,
         items: envInv.memoryFiles.map((x) => ({
+          itemId: x.itemId || '',
           name: x.name,
           meta: x.scope && x.scope !== 'user' ? x.scope.replace(/^plugin:/, '') : '',
           tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0)
@@ -1789,6 +1889,7 @@
         label: copy.invDeferredMcp,
         count: deferredMcpList.length,
         items: deferredMcpList.map((x) => ({
+          itemId: x.itemId || '',
           name: x.name,
           meta: x.server,
           tokens: x.tokens
@@ -1911,7 +2012,7 @@
         rawTokens: Math.round(buckets.skills.tokens),
         count: buckets.skills.count,
         source: buckets.skills.source,
-        children: []
+        children: buckets.skills.children || []
       });
     }
 
@@ -3612,6 +3713,178 @@
       grid-template-columns: 8px minmax(0, 1fr) auto 42px;
       align-items: center;
       gap: 6px;
+      cursor: default;
+      border-radius: 5px;
+      padding: 2px 4px;
+      margin: 0 -4px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow.is-clickable,
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item.is-clickable,
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow.is-clickable {
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow.is-clickable:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-subrow.is-clickable:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item.is-clickable:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item.is-clickable:focus-visible,
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow.is-clickable:hover,
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow.is-clickable:focus-visible {
+      background: var(--ag-cp-hover);
+      color: var(--ag-cp-text);
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow.is-clickable:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-inv-item.is-clickable:focus-visible,
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow.is-clickable:focus-visible {
+      box-shadow: inset 0 0 0 1.5px var(--ag-cp-accent, #3b82f6);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-subrow-meta {
+      margin-inline-start: 5px;
+      font-size: 9.8px;
+      color: var(--ag-cp-faint);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-file-viewer,
+    [data-ag-native-popover-compact="true"] .ag-cp-file-viewer {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 4px 0 6px;
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-bar,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--ag-cp-line);
+      min-width: 0;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-back,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-reveal,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-back,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.3;
+      cursor: pointer;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-back:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-back:focus-visible,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-reveal:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-fv-reveal:focus-visible,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-back:hover,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-back:focus-visible,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal:hover,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-reveal:focus-visible {
+      background: var(--ag-cp-hover);
+      outline: none;
+      box-shadow: inset 0 0 0 1px var(--ag-cp-accent, #3b82f6);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-title-wrap,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-title-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-title,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ag-cp-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-scope,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-scope {
+      font-size: 10px;
+      color: var(--ag-cp-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-banner,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-banner {
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.45;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-status,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-status {
+      padding: 12px 8px;
+      font-size: 11.5px;
+      color: var(--ag-cp-muted);
+      text-align: center;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-error,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-error {
+      padding: 10px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.32);
+      color: var(--ag-cp-text);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-body,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-body {
+      max-height: 520px;
+      overflow: auto;
+      border: 1px solid var(--ag-cp-line);
+      border-radius: 7px;
+      background: var(--ag-cp-surface-2, rgba(127, 127, 127, 0.08));
+      padding: 8px 10px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-fv-pre,
+    [data-ag-native-popover-compact="true"] .ag-cp-fv-pre {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--ag-cp-text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      unicode-bidi: plaintext;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-fv-body,
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-fv-body {
+      background: rgba(15, 23, 42, 0.04);
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-fv-banner,
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-fv-banner {
+      background: rgba(245, 158, 11, 0.12);
+      color: #78350f;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-fv-error,
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-fv-error {
+      background: rgba(239, 68, 68, 0.08);
+      color: #991b1b;
     }
     #${COMPACT_ROOT_ID} .ag-cp-subrow-sw {
       width: 7px;
@@ -4796,6 +5069,316 @@
   // 7. 精简模式右栏控制器（单例挂载、轻观察自愈、交互联动、监听器可审计归零）
   // =========================================================================
 
+  function markOwned(node) {
+    if (!node) return node;
+    if (typeof markPluginOwnedNode === 'function') return markPluginOwnedNode(node);
+    if (typeof globalThis.__AG_MARK_PLUGIN_NODE__ === 'function') return globalThis.__AG_MARK_PLUGIN_NODE__(node);
+    try {
+      node.setAttribute?.('data-ag-ws-owned', 'true');
+      node.setAttribute?.('data-ag-i18n-ignore', 'true');
+    } catch { }
+    return node;
+  }
+
+  function formatBytesCompact(bytes) {
+    const n = Number(bytes || 0);
+    if (!(n > 0)) return '0 B';
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${Math.round(n)} B`;
+  }
+
+  function isRtlCompactLang(lang) {
+    return /^ar(?:[-_]|$)/i.test(String(lang || ''));
+  }
+
+  /**
+   * 精简面板内上下文只读文件查看器状态控制器：
+   * 处理快速连点竞态、切换会话重置、定时刷新保留及返回时状态恢复。
+   */
+  function createContextFileViewerController(deps = {}) {
+    let state = null;
+    let reqSeq = 0;
+
+    const notify = () => {
+      try { deps.onChange?.(state); } catch { }
+    };
+
+    async function open(item = {}) {
+      const itemId = typeof item?.itemId === 'string' ? item.itemId.trim() : '';
+      if (!itemId) return { ok: false, errorCode: 'unknown_item_id' };
+      const mySeq = ++reqSeq;
+      const sessionId = String(item.sessionId || '');
+      const label = String(item.label || item.name || itemId);
+      const meta = String(item.meta || '');
+
+      // 若宿主环境支持直接打开编辑器（如 VS Code 扩展），优先走编辑器打开
+      if (typeof deps.openContextItem === 'function') {
+        try {
+          const directRes = await deps.openContextItem(itemId, { label, meta, sessionId });
+          if (mySeq !== reqSeq) return { ok: false, stale: true };
+          if (directRes && directRes.ok && directRes.openedInEditor) {
+            return directRes;
+          }
+        } catch { }
+      }
+
+      const prevSavedScroll = state ? state.savedScrollTop : null;
+      const prevTriggerId = state ? state.triggerItemId : null;
+      state = {
+        itemId,
+        label,
+        meta,
+        sessionId,
+        reqSeq: mySeq,
+        status: 'loading',
+        data: null,
+        errorCode: '',
+        errorMessage: '',
+        revealStatus: '',
+        savedScrollTop: Number.isFinite(Number(item.scrollTop)) ? Number(item.scrollTop) : (prevSavedScroll ?? 0),
+        triggerItemId: item.triggerItemId || prevTriggerId || itemId
+      };
+      notify();
+
+      if (typeof deps.readContextItem !== 'function') {
+        if (state && state.reqSeq === mySeq) {
+          state = { ...state, status: 'error', errorCode: 'read_failed', errorMessage: '' };
+          notify();
+        }
+        return { ok: false, errorCode: 'read_failed' };
+      }
+
+      let res;
+      try {
+        res = await deps.readContextItem(itemId);
+      } catch (err) {
+        res = { ok: false, errorCode: 'read_failed', message: err?.message || '' };
+      }
+
+      // 丢弃过期连点或已切换会话的在途响应
+      if (!state || state.reqSeq !== mySeq || state.sessionId !== sessionId) {
+        return { ok: false, stale: true };
+      }
+      if (res && res.ok) {
+        state = {
+          ...state,
+          status: 'ready',
+          label: String(res.name || label),
+          meta: String(res.scope || meta),
+          data: res,
+          errorCode: '',
+          errorMessage: ''
+        };
+      } else {
+        state = {
+          ...state,
+          status: 'error',
+          data: null,
+          errorCode: String(res?.errorCode || 'read_failed'),
+          errorMessage: String(res?.message || '')
+        };
+      }
+      notify();
+      return res;
+    }
+
+    function close() {
+      reqSeq++;
+      const prev = state;
+      state = null;
+      notify();
+      return prev ? {
+        savedScrollTop: prev.savedScrollTop || 0,
+        triggerItemId: prev.triggerItemId || prev.itemId || ''
+      } : null;
+    }
+
+    function onSessionSync(nextSessionId) {
+      if (!state) return false;
+      const next = String(nextSessionId || '');
+      if (next && state.sessionId && next !== state.sessionId) {
+        reqSeq++;
+        state = null;
+        notify();
+        return true;
+      }
+      return false;
+    }
+
+    async function revealCurrent() {
+      if (!state || !state.itemId || typeof deps.revealContextItem !== 'function') {
+        return { ok: false, errorCode: 'unavailable' };
+      }
+      const mySeq = state.reqSeq;
+      const res = await deps.revealContextItem(state.itemId);
+      if (state && state.reqSeq === mySeq && res && res.ok) {
+        state = { ...state, revealStatus: 'revealed' };
+        notify();
+      }
+      return res;
+    }
+
+    return {
+      open,
+      close,
+      onSessionSync,
+      revealCurrent,
+      isOpen: () => Boolean(state),
+      getState: () => state
+    };
+  }
+
+  /**
+   * 仅对具备真实扫描 itemId 的条目绑定鼠标点击、悬停和键盘触发（无目标项严禁可点）。
+   */
+  function bindClickableContextItem(el, item, copy, onActivate) {
+    const itemId = typeof item?.itemId === 'string' ? item.itemId.trim() : '';
+    if (!el || !itemId || typeof onActivate !== 'function') return false;
+    const displayName = String(item.label || item.name || itemId);
+    el.classList.add('is-clickable');
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.setAttribute('data-cp-item-id', itemId);
+    el.setAttribute('aria-label', fmtTpl(copy.fileViewerOpenAria, { name: displayName }));
+    const trigger = (ev) => {
+      if (ev) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+      }
+      onActivate({
+        itemId,
+        label: displayName,
+        meta: String(item.meta || '')
+      });
+    };
+    el.addEventListener('click', trigger);
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        trigger(ev);
+      }
+    });
+    return true;
+  }
+
+  function resolveFileViewerErrorText(errorCode, copy) {
+    if (errorCode === 'file_not_found') return copy.fileViewerNotFound;
+    if (errorCode === 'permission_denied') return copy.fileViewerPermissionDenied;
+    if (errorCode === 'outside_scan_root') return copy.fileViewerOutsideRoot;
+    return copy.fileViewerReadFailed;
+  }
+
+  /**
+   * 构造只读上下文文件查看器 DOM：正文严格使用 textContent/createTextNode，零 innerHTML，绝不执行 HTML。
+   */
+  function renderContextFileViewerDom(doc, viewState, copy, lang, handlers = {}) {
+    const rtl = isRtlCompactLang(lang);
+    const wrap = markOwned(doc.createElement('div'));
+    wrap.className = 'ag-cp-file-viewer';
+    wrap.setAttribute('data-testid', 'ag-compact-file-viewer');
+    wrap.setAttribute('data-cp-viewer-item-id', viewState.itemId || '');
+    wrap.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+
+    wrap.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        handlers.onBack?.();
+      }
+    });
+
+    const bar = doc.createElement('div');
+    bar.className = 'ag-cp-fv-bar';
+
+    const backBtn = doc.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'ag-cp-fv-back';
+    backBtn.setAttribute('data-testid', 'ag-compact-file-viewer-back');
+    backBtn.textContent = `${rtl ? '→' : '←'} ${copy.fileViewerBack}`;
+    backBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      handlers.onBack?.();
+    });
+    bar.appendChild(backBtn);
+
+    const titleWrap = doc.createElement('div');
+    titleWrap.className = 'ag-cp-fv-title-wrap';
+    const titleEl = doc.createElement('div');
+    titleEl.className = 'ag-cp-fv-title';
+    titleEl.setAttribute('data-testid', 'ag-compact-file-viewer-title');
+    titleEl.textContent = viewState.label || '';
+    titleEl.title = viewState.label || '';
+    titleWrap.appendChild(titleEl);
+    if (viewState.meta) {
+      const scopeEl = doc.createElement('div');
+      scopeEl.className = 'ag-cp-fv-scope';
+      scopeEl.textContent = viewState.meta;
+      titleWrap.appendChild(scopeEl);
+    }
+    bar.appendChild(titleWrap);
+
+    if (typeof handlers.onReveal === 'function') {
+      const revealBtn = doc.createElement('button');
+      revealBtn.type = 'button';
+      revealBtn.className = 'ag-cp-fv-reveal';
+      revealBtn.setAttribute('data-testid', 'ag-compact-file-viewer-reveal');
+      revealBtn.textContent = viewState.revealStatus === 'revealed' ? copy.fileViewerRevealed : copy.fileViewerReveal;
+      revealBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        handlers.onReveal();
+      });
+      bar.appendChild(revealBtn);
+    }
+    wrap.appendChild(bar);
+
+    if (viewState.status === 'loading') {
+      const loadEl = doc.createElement('div');
+      loadEl.className = 'ag-cp-fv-status';
+      loadEl.setAttribute('data-testid', 'ag-compact-file-viewer-loading');
+      loadEl.textContent = copy.fileViewerLoading;
+      wrap.appendChild(loadEl);
+      return wrap;
+    }
+
+    if (viewState.status === 'error') {
+      const errEl = doc.createElement('div');
+      errEl.className = 'ag-cp-fv-error';
+      errEl.setAttribute('data-testid', 'ag-compact-file-viewer-error');
+      errEl.textContent = resolveFileViewerErrorText(viewState.errorCode, copy);
+      wrap.appendChild(errEl);
+      return wrap;
+    }
+
+    const data = viewState.data || {};
+    if (data.truncated) {
+      const truncBanner = doc.createElement('div');
+      truncBanner.className = 'ag-cp-fv-banner';
+      truncBanner.setAttribute('data-testid', 'ag-compact-file-viewer-truncated');
+      truncBanner.textContent = fmtTpl(copy.fileViewerTruncated, { size: formatBytesCompact(data.totalBytes) });
+      wrap.appendChild(truncBanner);
+    }
+
+    const body = doc.createElement('div');
+    body.className = 'ag-cp-fv-body';
+    body.setAttribute('data-testid', 'ag-compact-file-viewer-body');
+    const pre = doc.createElement('pre');
+    pre.className = 'ag-cp-fv-pre';
+    let displayText = typeof data.content === 'string' ? data.content : '';
+    if (data.ext === '.json' && !data.truncated && displayText.trim()) {
+      try {
+        displayText = JSON.stringify(JSON.parse(displayText), null, 2);
+      } catch { }
+    }
+    if (!displayText) {
+      pre.textContent = copy.fileViewerEmpty;
+    } else {
+      pre.appendChild(doc.createTextNode(displayText));
+    }
+    body.appendChild(pre);
+    wrap.appendChild(body);
+    return wrap;
+  }
+
   function createCompactRightPaneController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let rootEl = null;
@@ -4823,6 +5406,44 @@
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
     let cooldownTickTimer = null;
+    let pendingRestoreAfterViewerClose = null;
+    let lastViewerBodyScrollTop = 0;
+
+    const fileViewerCtrl = createContextFileViewerController({
+      readContextItem: opts.readContextItem,
+      revealContextItem: opts.revealContextItem,
+      openContextItem: opts.openContextItem,
+      onChange: () => {
+        if (!disposed && lastContextModel) {
+          render(lastContextModel, lastQuotaModel, { force: true });
+        }
+      }
+    });
+
+    function openContextFileItem(item) {
+      const itemId = typeof item?.itemId === 'string' ? item.itemId.trim() : '';
+      if (!itemId) return Promise.resolve({ ok: false, errorCode: 'unknown_item_id' });
+      const curScrollTop = Number(mountedScrollEl?.scrollTop || 0);
+      return fileViewerCtrl.open({
+        itemId,
+        label: item.label || item.name || itemId,
+        meta: item.meta || '',
+        sessionId: lastContextModel?.sessionId || '',
+        scrollTop: curScrollTop,
+        triggerItemId: itemId
+      });
+    }
+
+    function closeContextFileViewer() {
+      lastViewerBodyScrollTop = 0;
+      const saved = fileViewerCtrl.close();
+      if (saved) {
+        pendingRestoreAfterViewerClose = saved;
+      }
+      if (!disposed && lastContextModel) {
+        render(lastContextModel, lastQuotaModel, { force: true });
+      }
+    }
 
     // 显式追踪所有全局/容器监听器，卸载时统一回收
     const activeListeners = new Set();
@@ -5306,7 +5927,12 @@
         acCustomEditing ? 1 : 0,
         ctxLenExpanded ? 1 : 0,
         ctxLenDraft ? `${ctxLenDraft.mode}:${ctxLenDraft.limitTokens ?? ''}` : '',
-        quotaCollapsed ? 1 : 0
+        quotaCollapsed ? 1 : 0,
+        (() => {
+          const vs = fileViewerCtrl.getState();
+          if (!vs) return 'fv:0';
+          return `fv:1:${vs.itemId}:${vs.status}:${vs.errorCode}:${vs.revealStatus}:${vs.data?.truncated ? 1 : 0}`;
+        })()
       ].join('||');
     }
 
@@ -5314,6 +5940,7 @@
       if (disposed) return { mounted: false, rendered: false };
       activeDesired = true;
       lastContextModel = ctxModel;
+      fileViewerCtrl.onSessionSync(ctxModel?.sessionId || '');
 
       // 切号、快照过期或周期重置时立即清理控制器内旧周期状态，确保不保留任何过期/跨账号预测
       const nextAcctKey = String(qModel?.accountScopeKey || qModel?.accountDisplay || '').trim();
@@ -5359,6 +5986,19 @@
         rootEl.setAttribute('data-wide', curW >= 420 ? 'true' : 'false');
       } catch { }
 
+      const activeViewer = fileViewerCtrl.getState();
+      if (activeViewer && !renderOpts.force && rootEl.childElementCount > 0) {
+        const curViewerEl = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer"]');
+        if (curViewerEl && curViewerEl.getAttribute('data-cp-viewer-item-id') === activeViewer.itemId && rootEl.getAttribute('data-theme') === theme) {
+          syncCooldownTickTimer(qModel);
+          return { mounted: true, rendered: false, skipped: true, reason: 'file_viewer_open' };
+        }
+      }
+      if (activeViewer && rootEl) {
+        const prevBody = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-body"]');
+        if (prevBody) lastViewerBodyScrollTop = Number(prevBody.scrollTop || 0);
+      }
+
       const sig = buildRenderSig(ctxModel, qModel);
       if (!renderOpts.force && sig === lastRenderSig && rootEl.childElementCount > 0) {
         syncCooldownTickTimer(qModel);
@@ -5371,6 +6011,13 @@
         if (activeEl && (activeTag === 'INPUT' || activeTag === 'TEXTAREA') && typeof rootEl.contains === 'function' && rootEl.contains(activeEl)) {
           syncCooldownTickTimer(qModel);
           return { mounted: true, rendered: false, skipped: true, reason: 'input_focused' };
+        }
+        // 焦点位于精简面板内可交互项时保留焦点，避免后台 5s 刷新导致焦点丢失
+        if (activeEl && typeof rootEl.contains === 'function' && rootEl.contains(activeEl)) {
+          const focusedItemId = activeEl.getAttribute?.('data-cp-item-id') || '';
+          if (focusedItemId) {
+            renderOpts = { ...renderOpts, _restoreFocusItemId: focusedItemId };
+          }
         }
       }
       lastRenderSig = sig;
@@ -5427,6 +6074,28 @@
       const ctxBody = mk('div', 'ag-cp-ctx-body');
       ctxBody.setAttribute('data-testid', 'ag-compact-context-body');
       ctxBody.hidden = contextCollapsed;
+
+      if (activeViewer) {
+        const viewerNode = renderContextFileViewerDom(doc, activeViewer, copy, lang, {
+          onBack: closeContextFileViewer,
+          onReveal: () => { void fileViewerCtrl.revealCurrent(); }
+        });
+        ctxBody.appendChild(viewerNode);
+        partTop.appendChild(ctxBody);
+        frag.appendChild(partTop);
+        if (typeof rootEl.replaceChildren === 'function') {
+          rootEl.replaceChildren(frag);
+        } else {
+          rootEl.innerHTML = '';
+          rootEl.appendChild(frag);
+        }
+        const nextBody = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer-body"]');
+        if (nextBody && lastViewerBodyScrollTop > 0) {
+          nextBody.scrollTop = lastViewerBodyScrollTop;
+        }
+        syncCooldownTickTimer(qModel);
+        return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
+      }
 
       // 2. 已使用 xx.x% + 已用 / 上限
       const fc = ctxModel.forecast;
@@ -5816,9 +6485,15 @@
               const csw = mk('span', 'ag-cp-subrow-sw');
               csw.style.backgroundColor = ch.color;
               sub.appendChild(csw);
-              sub.appendChild(mk('span', '', ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label));
+              const lblWrap = mk('span', 'ag-cp-subrow-label');
+              const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
+              lblWrap.appendChild(doc.createTextNode(lblText));
+              if (ch.meta) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', ch.meta));
+              lblWrap.title = ch.meta ? `${lblText} (${ch.meta})` : lblText;
+              sub.appendChild(lblWrap);
               sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens, lang)));
               sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+              bindClickableContextItem(sub, ch, copy, openContextFileItem);
               det.appendChild(sub);
             }
           }
@@ -5910,6 +6585,7 @@
               nm.title = item.meta ? `${item.name} (${item.meta})` : item.name;
               rowEl.appendChild(nm);
               rowEl.appendChild(mk('span', 'ag-cp-inv-item-tok', item.tokens > 0 ? formatTokensDisplay(item.tokens, lang) : '—'));
+              bindClickableContextItem(rowEl, item, copy, openContextFileItem);
               listEl.appendChild(rowEl);
             }
             if (!showAll && inv.items.length > maxVisible) {
@@ -6348,6 +7024,20 @@
         rootEl.innerHTML = '';
         rootEl.appendChild(frag);
       }
+      if (pendingRestoreAfterViewerClose) {
+        const restoreInfo = pendingRestoreAfterViewerClose;
+        pendingRestoreAfterViewerClose = null;
+        if (mountedScrollEl && Number.isFinite(restoreInfo.savedScrollTop)) {
+          try { mountedScrollEl.scrollTop = restoreInfo.savedScrollTop; } catch { }
+        }
+        if (restoreInfo.triggerItemId) {
+          const targetEl = rootEl.querySelector?.(`[data-cp-item-id="${String(restoreInfo.triggerItemId).replace(/"/g, '')}"]`);
+          try { targetEl?.focus?.(); } catch { }
+        }
+      } else if (renderOpts._restoreFocusItemId) {
+        const targetEl = rootEl.querySelector?.(`[data-cp-item-id="${String(renderOpts._restoreFocusItemId).replace(/"/g, '')}"]`);
+        try { targetEl?.focus?.(); } catch { }
+      }
       if (highlightedKey) applyHighlightKey(highlightedKey);
       syncCooldownTickTimer(qModel);
 
@@ -6400,6 +7090,9 @@
       render,
       ensureRootMounted,
       nudgeRemount: scheduleFastRemountBurst,
+      openContextItem: openContextFileItem,
+      closeContextItem: closeContextFileViewer,
+      getFileViewerState: () => fileViewerCtrl.getState(),
       unmount,
       dispose,
       getState,
@@ -7120,7 +7813,7 @@
 
     let wrap = panelEl.querySelector?.('[data-ag-native-popover-compact="true"]');
     if (!wrap) {
-      wrap = doc.createElement('div');
+      wrap = markOwned(doc.createElement('div'));
       wrap.setAttribute('data-ag-native-popover-compact', 'true');
       wrap.setAttribute('data-testid', 'ag-native-popover-compact-breakdown');
       const entryBtn = panelEl.querySelector?.('[data-ag-rp-native-entry="true"]');
@@ -7233,9 +7926,12 @@
             const csw = mk('span', 'ag-cp-subrow-sw');
             csw.style.backgroundColor = ch.color || row.color;
             sub.appendChild(csw);
-            sub.appendChild(mk('span', '', ch.label));
+            sub.appendChild(mk('span', 'ag-cp-subrow-label', ch.label));
             sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens ?? ch.tokens, lang)));
             sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+            if (typeof opts.onOpenContextItem === 'function') {
+              bindClickableContextItem(sub, ch, copy, opts.onOpenContextItem);
+            }
             det.appendChild(sub);
           }
           li.appendChild(det);
@@ -7589,6 +8285,8 @@
     buildConversationDetailsContextFromModel,
     buildCompactContextModel,
     buildCompactQuotaModel,
+    createContextFileViewerController,
+    renderContextFileViewerDom,
     findOverviewMountTarget,
     findOverviewToggleButton,
     createCompactRightPaneController,

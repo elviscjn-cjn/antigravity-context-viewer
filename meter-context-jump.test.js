@@ -1,0 +1,521 @@
+'use strict';
+process.noAsar = true;
+process.env.AG_METER_TEST_MODE = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+
+const collector = require('./meter-collector');
+const compactPane = require('./src/renderer/compact-right-pane');
+const meterMain = require('./meter-main');
+const { createLiveRequestHandler } = require('./live-host');
+
+function createFakeEnvFixture(rootDir) {
+  const geminiRoot = path.join(rootDir, '.gemini');
+  const agentsRoot = path.join(rootDir, '.agents');
+  const userRulesDir = path.join(geminiRoot, 'config', 'rules');
+  const pluginRulesDir = path.join(geminiRoot, 'config', 'plugins', 'demo-plugin', 'rules');
+  const userSkillsDir = path.join(geminiRoot, 'config', 'skills');
+  const agentsSkillsDir = path.join(agentsRoot, 'skills');
+  const mcpServerDir = path.join(geminiRoot, 'antigravity', 'mcp', 'demo_mcp');
+
+  fs.mkdirSync(userRulesDir, { recursive: true });
+  fs.mkdirSync(pluginRulesDir, { recursive: true });
+  fs.mkdirSync(path.join(userSkillsDir, 'shared-skill'), { recursive: true });
+  fs.mkdirSync(path.join(agentsSkillsDir, 'shared-skill'), { recursive: true });
+  fs.mkdirSync(path.join(agentsSkillsDir, '中文 技能'), { recursive: true });
+  fs.mkdirSync(mcpServerDir, { recursive: true });
+
+  // 1. 两个来源的同名文件（AGENTS.md & shared-skill/SKILL.md）
+  fs.writeFileSync(path.join(userRulesDir, 'AGENTS.md'), '# User AGENTS\nUSER_ONLY_MARKER_111\n', 'utf8');
+  fs.writeFileSync(path.join(pluginRulesDir, 'AGENTS.md'), '# Plugin AGENTS\nPLUGIN_ONLY_MARKER_222\n', 'utf8');
+  fs.writeFileSync(path.join(userSkillsDir, 'shared-skill', 'SKILL.md'), '# User Skill\nSKILL_USER_AAA\n', 'utf8');
+  fs.writeFileSync(path.join(agentsSkillsDir, 'shared-skill', 'SKILL.md'), '# Agents Skill\nSKILL_AGENTS_BBB\n', 'utf8');
+
+  // 2. 中文和空格文件名
+  fs.writeFileSync(path.join(userRulesDir, '核心 规则 说明.md'), '# 中文规则\n中文内容正常显示\n', 'utf8');
+  fs.writeFileSync(path.join(agentsSkillsDir, '中文 技能', 'SKILL.md'), '# 中文技能\n技能说明正文\n', 'utf8');
+  fs.writeFileSync(path.join(mcpServerDir, 'instructions.md'), '# Demo MCP Instructions\nMCP_INS_CONTENT\n', 'utf8');
+  fs.writeFileSync(path.join(mcpServerDir, '中文 工具.json'), JSON.stringify({ name: '中文 工具', description: '工具定义正文' }, null, 2), 'utf8');
+
+  // 3. 超大文件（> 1 MB）
+  const bigBuf = Buffer.alloc(1024 * 1024 + 4096, 'A');
+  fs.writeFileSync(path.join(userRulesDir, 'huge-rule.md'), bigBuf);
+
+  // 4. 含恶意 HTML 的 Markdown 文件
+  fs.writeFileSync(
+    path.join(userRulesDir, 'xss-test.md'),
+    '# Safe\n<script>window.__AG_XSS_HIT=1</script><img src=x onerror="window.__AG_XSS_HIT=2"><svg onload="window.__AG_XSS_HIT=3">\n',
+    'utf8'
+  );
+
+  // 5. 非允许扩展名（不应暴露或读取）
+  fs.writeFileSync(path.join(userRulesDir, 'secret.txt'), 'SHOULD_NOT_READ', 'utf8');
+  fs.writeFileSync(path.join(mcpServerDir, 'run.exe'), 'MZ', 'utf8');
+
+  return { geminiRoot, agentsRoot, userRulesDir, pluginRulesDir, userSkillsDir, agentsSkillsDir, mcpServerDir };
+}
+
+test('上下文跳转-后端安全扫描与读取: 同名多来源、中文空格、伪造编号、目录外链接、删除与超大截断', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ctx-jump-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(typeof collector.readContextInventoryItemById, 'function', 'meter-collector 必须导出 readContextInventoryItemById');
+  assert.equal(typeof collector.revealContextInventoryItemById, 'function', 'meter-collector 必须导出 revealContextInventoryItemById');
+
+  const fx = createFakeEnvFixture(root);
+
+  // 创建外部敏感文件与目录外符号链接
+  const outsideFile = path.join(root, 'outside-secret.md');
+  fs.writeFileSync(outsideFile, 'OUTSIDE_SECRET_DO_NOT_LEAK', 'utf8');
+  const outsideDir = path.join(root, 'outside-dir');
+  fs.mkdirSync(outsideDir, { recursive: true });
+  fs.writeFileSync(path.join(outsideDir, 'SKILL.md'), 'OUTSIDE_SKILL_LEAK', 'utf8');
+
+  let symlinkCreated = false;
+  try {
+    fs.symlinkSync(outsideFile, path.join(fx.userRulesDir, 'escape-link.md'), 'file');
+    symlinkCreated = true;
+  } catch {
+    // Windows 无开发者模式可能不支持 file symlink，用 directory junction 测试同样覆盖
+  }
+  let junctionCreated = false;
+  try {
+    fs.symlinkSync(outsideDir, path.join(fx.userSkillsDir, 'escape-junction'), 'junction');
+    junctionCreated = true;
+  } catch { }
+
+  // 技能目录本身就是目录联接的场景（用户常见配置）
+  const realLinkedSkillsTarget = path.join(root, 'real-linked-skills');
+  fs.mkdirSync(path.join(realLinkedSkillsTarget, 'linked-skill'), { recursive: true });
+  fs.writeFileSync(path.join(realLinkedSkillsTarget, 'linked-skill', 'SKILL.md'), '# Linked Skill OK\nLINKED_OK_999\n', 'utf8');
+  const linkedAgentsRoot = path.join(root, 'agents-with-junction');
+  fs.mkdirSync(linkedAgentsRoot, { recursive: true });
+  let rootJunctionCreated = false;
+  try {
+    fs.symlinkSync(realLinkedSkillsTarget, path.join(linkedAgentsRoot, 'skills'), 'junction');
+    rootJunctionCreated = true;
+  } catch { }
+
+  const inv = collector.collectContextEnvInventory({ force: true, geminiRoot: fx.geminiRoot, agentsRoot: fx.agentsRoot });
+  assert.ok(Array.isArray(inv.memoryFiles) && inv.memoryFiles.length >= 4);
+
+  // 1. 两个来源的同名 AGENTS.md 各有唯一 itemId，打开各自真实内容，且响应不暴露明文绝对路径
+  const agentsFiles = inv.memoryFiles.filter(m => m.name === 'AGENTS.md');
+  assert.equal(agentsFiles.length, 2, '两个来源的同名 AGENTS.md 都必须保留');
+  assert.ok(agentsFiles[0].itemId && agentsFiles[1].itemId && agentsFiles[0].itemId !== agentsFiles[1].itemId);
+  assert.equal(agentsFiles[0].path, undefined, '前端清单项不得暴露任意路径字段');
+
+  const userAgents = agentsFiles.find(m => m.scope === 'user');
+  const pluginAgents = agentsFiles.find(m => m.scope === 'plugin:demo-plugin');
+  const readUser = collector.readContextInventoryItemById(userAgents.itemId);
+  const readPlugin = collector.readContextInventoryItemById(pluginAgents.itemId);
+  assert.equal(readUser.ok, true);
+  assert.equal(readPlugin.ok, true);
+  assert.match(readUser.content, /USER_ONLY_MARKER_111/);
+  assert.match(readPlugin.content, /PLUGIN_ONLY_MARKER_222/);
+
+  // 同名技能在 user 与 agents 两个来源各自打开自己的 SKILL.md
+  const sharedSkills = inv.skills.filter(s => s.name === 'shared-skill');
+  assert.equal(sharedSkills.length, 2, '不同来源的同名技能必须各自保留');
+  assert.notEqual(sharedSkills[0].itemId, sharedSkills[1].itemId);
+  const rSkillUser = collector.readContextInventoryItemById(sharedSkills.find(s => s.scope === 'user').itemId);
+  const rSkillAgents = collector.readContextInventoryItemById(sharedSkills.find(s => s.scope === 'agents').itemId);
+  assert.match(rSkillUser.content, /SKILL_USER_AAA/);
+  assert.match(rSkillAgents.content, /SKILL_AGENTS_BBB/);
+
+  // 2. 中文和空格文件名（规则、技能、MCP 说明、MCP 工具 JSON）
+  const cnRule = inv.memoryFiles.find(m => m.name === '核心 规则 说明.md');
+  const cnSkill = inv.skills.find(s => s.name === '中文 技能');
+  const mcpIns = inv.mcpInstructions.find(i => i.server === 'demo_mcp');
+  const cnTool = inv.mcpTools.find(mt => mt.tool === '中文 工具');
+  assert.ok(cnRule?.itemId && cnSkill?.itemId && mcpIns?.itemId && cnTool?.itemId);
+  assert.match(collector.readContextInventoryItemById(cnRule.itemId).content, /中文内容正常显示/);
+  assert.match(collector.readContextInventoryItemById(cnSkill.itemId).content, /技能说明正文/);
+  assert.match(collector.readContextInventoryItemById(mcpIns.itemId).content, /MCP_INS_CONTENT/);
+  assert.match(collector.readContextInventoryItemById(cnTool.itemId).content, /工具定义正文/);
+
+  // 3. 伪造编号与直接传路径必须拒绝
+  const fakeRes = collector.readContextInventoryItemById('ctxfile_deadbeef00000000');
+  assert.equal(fakeRes.ok, false);
+  assert.equal(fakeRes.errorCode, 'unknown_item_id');
+  const pathInjectRes = collector.readContextInventoryItemById(outsideFile);
+  assert.equal(pathInjectRes.ok, false);
+  assert.equal(pathInjectRes.errorCode, 'unknown_item_id');
+
+  // 4. 目录外链接必须拒绝；扫描目录本身是联接时允许正常读取
+  if (symlinkCreated) {
+    const esc = inv.memoryFiles.find(m => m.name === 'escape-link.md');
+    if (esc?.itemId) {
+      const escRes = collector.readContextInventoryItemById(esc.itemId);
+      assert.equal(escRes.ok, false);
+      assert.equal(escRes.errorCode, 'outside_scan_root');
+    }
+  }
+  if (junctionCreated) {
+    const escSk = inv.skills.find(s => s.name === 'escape-junction');
+    if (escSk?.itemId) {
+      const escRes = collector.readContextInventoryItemById(escSk.itemId);
+      assert.equal(escRes.ok, false);
+      assert.equal(escRes.errorCode, 'outside_scan_root');
+    }
+  }
+  if (rootJunctionCreated) {
+    const invLinked = collector.collectContextEnvInventory({ force: true, geminiRoot: fx.geminiRoot, agentsRoot: linkedAgentsRoot });
+    const lsk = invLinked.skills.find(s => s.name === 'linked-skill');
+    assert.ok(lsk?.itemId, '技能目录本身为联接时仍须可扫描');
+    const lskRead = collector.readContextInventoryItemById(lsk.itemId);
+    assert.equal(lskRead.ok, true);
+    assert.match(lskRead.content, /LINKED_OK_999/);
+  }
+
+  // 5. 超大文件只返回前 1 MB 并标记截断
+  const huge = inv.memoryFiles.find(m => m.name === 'huge-rule.md');
+  const hugeRes = collector.readContextInventoryItemById(huge.itemId);
+  assert.equal(hugeRes.ok, true);
+  assert.equal(hugeRes.truncated, true);
+  assert.equal(hugeRes.shownBytes, 1024 * 1024);
+  assert.equal(Buffer.byteLength(hugeRes.content, 'utf8'), 1024 * 1024);
+  assert.ok(hugeRes.totalBytes > 1024 * 1024);
+
+  // 6. 文件删除后读取返回明确错误不抛异常
+  fs.unlinkSync(path.join(fx.userRulesDir, '核心 规则 说明.md'));
+  const delRes = collector.readContextInventoryItemById(cnRule.itemId);
+  assert.equal(delRes.ok, false);
+  assert.equal(delRes.errorCode, 'file_not_found');
+});
+
+test('上下文跳转-标准版 IPC 与插件版 live-host 路由返回一致且不把文件内容写进日志', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ctx-jump-ipc-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const fx = createFakeEnvFixture(root);
+  const inv = collector.collectContextEnvInventory({ force: true, geminiRoot: fx.geminiRoot, agentsRoot: fx.agentsRoot });
+  const targetItem = inv.memoryFiles.find(m => m.name === 'AGENTS.md' && m.scope === 'user');
+  assert.ok(targetItem?.itemId);
+
+  // 标准版 IPC
+  const ipcHandlers = new Map();
+  meterMain.registerMeterIpcHandlers({ handle(ch, fn) { ipcHandlers.set(ch, fn); } });
+  const readIpc = ipcHandlers.get('context-meter:read-context-item');
+  const revealIpc = ipcHandlers.get('context-meter:reveal-context-item');
+  assert.equal(typeof readIpc, 'function', '标准版必须注册 context-meter:read-context-item IPC');
+  assert.equal(typeof revealIpc, 'function', '标准版必须注册 context-meter:reveal-context-item IPC');
+
+  // 插件版 live-host 路由
+  const secret = 'ctx-jump-test-secret';
+  const origin = 'http://127.0.0.1:43210';
+  const handler = createLiveRequestHandler({
+    secret,
+    getAllowedOrigins: () => new Set([origin])
+  });
+  const srv = http.createServer(handler);
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise(r => { srv.close(() => r()); srv.closeAllConnections?.(); }));
+  const port = srv.address().port;
+
+  const postLive = (route, body) => new Promise((resolve, reject) => {
+    const raw = JSON.stringify(body);
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: route,
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        'X-AG-Context-Token': secret,
+        'Content-Length': Buffer.byteLength(raw)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    req.end(raw);
+  });
+
+  // 劫持 console.log / console.warn / console.error 验证文件内容绝不写入日志
+  const logged = [];
+  const origLog = console.log;
+  const origWarn = console.warn;
+  const origErr = console.error;
+  console.log = (...a) => logged.push(a.join(' '));
+  console.warn = (...a) => logged.push(a.join(' '));
+  console.error = (...a) => logged.push(a.join(' '));
+  const mockLocalEvent = {
+    senderFrame: { url: 'http://127.0.0.1:43210/c/test-session' },
+    sender: { getURL: () => 'http://127.0.0.1:43210/c/test-session' }
+  };
+  try {
+    const ipcRes = await readIpc(mockLocalEvent, { itemId: targetItem.itemId });
+    const liveRes = await postLive('/read-context-item', { itemId: targetItem.itemId });
+    assert.equal(liveRes.status, 200);
+    assert.deepEqual(liveRes.json, ipcRes, '标准版 IPC 与插件版 live-host 返回结果必须完全一致');
+    assert.equal(ipcRes.ok, true);
+    assert.match(ipcRes.content, /USER_ONLY_MARKER_111/);
+
+    // 伪造编号两版一致拒绝
+    const ipcFake = await readIpc(mockLocalEvent, { itemId: 'bad-id-999' });
+    const liveFake = await postLive('/read-context-item', { itemId: 'bad-id-999' });
+    assert.equal(liveFake.status, 200);
+    assert.deepEqual(liveFake.json, ipcFake);
+    assert.equal(ipcFake.ok, false);
+  } finally {
+    console.log = origLog;
+    console.warn = origWarn;
+    console.error = origErr;
+  }
+  assert.equal(logged.some(line => line.includes('USER_ONLY_MARKER_111')), false, '文件内容绝不可写入日志');
+});
+
+test('上下文跳转-前端交互: 无目标不可点、HTML不执行、键盘触发、定时刷新保留、快速连点与切会话重置、20语种完整', async () => {
+  // 1. 构造含记忆文件、技能、MCP 说明、MCP 工具（含延迟加载）及汇总数字的精简模型
+  const envInventory = {
+    memoryFiles: [
+      { itemId: 'id_mem_user', name: 'AGENTS.md', scope: 'user', bytes: 120, estimatedTokens: 30 },
+      { itemId: 'id_mem_plugin', name: 'AGENTS.md', scope: 'plugin:demo', bytes: 200, estimatedTokens: 50 }
+    ],
+    skills: [
+      { itemId: 'id_skill_1', name: 'frontend-design', scope: 'agents' }
+    ],
+    mcpInstructions: [
+      { itemId: 'id_mcp_ins_1', server: 'figma_figma', name: 'figma_figma/instructions.md', bytes: 300, estimatedTokens: 75 }
+    ],
+    mcpTools: [
+      { itemId: 'id_mcp_tool_loaded', server: 'figma_figma', tool: 'whoami', fullName: 'mcp_figma_figma_whoami', bytes: 400, estimatedTokens: 100 },
+      { itemId: 'id_mcp_tool_deferred', server: 'figma_figma', tool: 'get_metadata', fullName: 'mcp_figma_figma_get_metadata', bytes: 500, estimatedTokens: 125 }
+    ],
+    skillsCount: 1
+  };
+  const dbContext = {
+    totalTokens: 10000,
+    groups: [
+      { label: 'Chat Messages', tokens: 5000, children: [{ label: 'User', tokens: 2000 }, { label: 'Assistant', tokens: 3000 }] },
+      { label: 'Tool Results', tokens: 2500, children: [] },
+      { label: 'Tools', tokens: 1000, children: [{ label: 'mcp_figma_figma_whoami', tokens: 100 }, { label: 'read_file', tokens: 900 }] },
+      { label: 'Mcp Tools', tokens: 300, children: [{ label: 'mcp_servers', tokens: 300 }] },
+      { label: 'Rules', tokens: 600, children: [] },
+      { label: 'Skills', tokens: 600, children: [] }
+    ]
+  };
+  const model = compactPane.buildCompactContextModel({
+    sessionId: 'sess-A',
+    usedTokens: 10000,
+    limitTokens: 100000,
+    dbContext,
+    envInventory,
+    lang: 'zh-CN'
+  });
+
+  // 检查可点与不可点 itemId 严格区分
+  const msgRow = model.rows.find(r => r.key === 'messages');
+  assert.ok(msgRow && msgRow.children.every(ch => !ch.itemId), '用户/助手消息汇总数字绝不可分配 itemId');
+  const sysToolsRow = model.rows.find(r => r.key === 'systemTools');
+  assert.ok(sysToolsRow && sysToolsRow.children.every(ch => !ch.itemId), '内置系统工具无唯一定义文件，不可分配 itemId');
+  const memRow = model.rows.find(r => r.key === 'memoryFiles');
+  assert.deepEqual(memRow.children.map(c => c.itemId), ['id_mem_user', 'id_mem_plugin']);
+  const skillRow = model.rows.find(r => r.key === 'skills');
+  assert.deepEqual(skillRow.children.map(c => c.itemId), ['id_skill_1']);
+  const insRow = model.rows.find(r => r.key === 'mcpInstructions');
+  assert.deepEqual(insRow.children.map(c => c.itemId), ['id_mcp_ins_1']);
+  const mcpRow = model.rows.find(r => r.key === 'mcpTools');
+  assert.deepEqual(mcpRow.children.map(c => c.itemId), ['id_mcp_tool_loaded']);
+  const invDeferred = model.inventoryLists.find(i => i.key === 'deferred_mcp');
+  assert.equal(invDeferred.items[0].itemId, 'id_mcp_tool_deferred');
+
+  // 2. 验证全 20 种语言文案完整
+  const requiredKeys = [
+    'fileViewerBack',
+    'fileViewerReveal',
+    'fileViewerLoading',
+    'fileViewerTruncated',
+    'fileViewerNotFound',
+    'fileViewerPermissionDenied',
+    'fileViewerReadFailed',
+    'fileViewerOpenAria'
+  ];
+  for (const lang of ['zh-CN', 'zh-TW', 'en']) {
+    for (const k of requiredKeys) {
+      assert.ok(compactPane.COMPACT_I18N[lang][k], `COMPACT_I18N[${lang}] 必须包含 ${k}`);
+    }
+  }
+  const localesDir = path.join(__dirname, 'src', 'renderer', 'locales');
+  for (const lf of fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()) {
+    const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+    for (const k of requiredKeys) {
+      assert.ok(dict[`compactRightPane.${k}`], `${lf} 必须包含 compactRightPane.${k}`);
+    }
+  }
+
+  // 3. 验证前端查看器状态控制器：快速连点以最后一次为准、定时刷新保留状态、切会话清空旧结果、HTML 不执行
+  assert.equal(typeof compactPane.createContextFileViewerController, 'function',
+    'compact-right-pane 必须导出 createContextFileViewerController');
+  let resolveA, resolveB;
+  const openCalls = [];
+  const ctrl = compactPane.createContextFileViewerController({
+    readContextItem: (itemId) => new Promise((resolve) => {
+      openCalls.push(itemId);
+      if (itemId === 'id_mem_user') resolveA = resolve;
+      else resolveB = resolve;
+    })
+  });
+
+  // 快速连点 A 再点 B，即使 A 晚返回也必须以 B 为准
+  const pA = ctrl.open({ itemId: 'id_mem_user', label: 'A.md', sessionId: 'sess-A', scrollTop: 120 });
+  const pB = ctrl.open({ itemId: 'id_mem_plugin', label: 'B.md', sessionId: 'sess-A', scrollTop: 120 });
+  resolveB({ ok: true, itemId: 'id_mem_plugin', name: 'B.md', ext: '.md', content: '<script>alert(1)</script>FINAL_B', truncated: false });
+  await pB;
+  resolveA({ ok: true, itemId: 'id_mem_user', name: 'A.md', ext: '.md', content: 'STALE_A', truncated: false });
+  await pA;
+  assert.equal(ctrl.getState().itemId, 'id_mem_plugin');
+  assert.match(ctrl.getState().data.content, /FINAL_B/);
+
+  // 同一会话刷新保留正在看的文件和保存的滚动位置
+  ctrl.onSessionSync('sess-A');
+  assert.equal(ctrl.isOpen(), true);
+  assert.equal(ctrl.getState().savedScrollTop, 120);
+
+  // 切换会话立即清空旧结果
+  ctrl.onSessionSync('sess-B');
+  assert.equal(ctrl.isOpen(), false);
+  assert.equal(ctrl.getState(), null);
+});
+
+test('上下文跳转-DOM 安全与交互: HTML 内容绝不解析执行、键盘 Enter/Space 打开与 Esc 返回、阿拉伯语 RTL 方向正确', () => {
+  const createdElements = [];
+  const makeNode = (tag) => {
+    const listeners = new Map();
+    const attrs = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      textContent: '',
+      title: '',
+      type: '',
+      tabIndex: -1,
+      children: [],
+      childNodes: [],
+      classList: {
+        add: (...cs) => cs.forEach(c => classes.add(c)),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      appendChild: (ch) => {
+        el.childNodes.push(ch);
+        if (ch && ch.tagName) el.children.push(ch);
+        return ch;
+      },
+      addEventListener: (type, fn) => {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatchEvent: (ev) => {
+        for (const fn of (listeners.get(ev.type) || [])) fn(ev);
+      }
+    };
+    createdElements.push(el);
+    return el;
+  };
+  const fakeDoc = {
+    createElement: (tag) => makeNode(tag),
+    createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt) })
+  };
+
+  let backCalls = 0;
+  let revealCalls = 0;
+  const xssPayload = '<script>window.__XSS=1</script><img src=x onerror="window.__XSS=2"><svg onload="window.__XSS=3">';
+  const viewerEl = compactPane.renderContextFileViewerDom(
+    fakeDoc,
+    {
+      itemId: 'ctxfile_0123456789abcdef',
+      label: 'xss-test.md',
+      meta: 'user',
+      status: 'ready',
+      data: { ok: true, ext: '.md', content: xssPayload, truncated: true, totalBytes: 2 * 1024 * 1024 }
+    },
+    compactPane.getCopy('ar'),
+    'ar',
+    { onBack: () => { backCalls++; }, onReveal: () => { revealCalls++; } }
+  );
+
+  // 1. 阿拉伯语必须启用 RTL，且带有插件归属标记
+  assert.equal(viewerEl.getAttribute('dir'), 'rtl');
+  assert.equal(viewerEl.getAttribute('data-ag-ws-owned'), 'true');
+
+  // 2. HTML 负载必须严格作为纯文本节点，绝不生成 <script>/<img>/<svg> 元素
+  assert.equal(createdElements.some(e => ['SCRIPT', 'IMG', 'SVG', 'IFRAME'].includes(e.tagName)), false, '绝不可把文件内容解析为可执行 HTML 标签');
+  const preEl = createdElements.find(e => e.tagName === 'PRE');
+  assert.ok(preEl && preEl.childNodes.some(n => n.nodeType === 3 && n.textContent.includes('<script>')), '原始内容必须以纯文本节点安全展示');
+
+  // 3. 截断横幅存在，返回按钮、在文件夹中显示按钮和 Escape 键盘返回均正常触发
+  const truncEl = createdElements.find(e => e.getAttribute('data-testid') === 'ag-compact-file-viewer-truncated');
+  assert.ok(truncEl && truncEl.textContent.includes('1 MB'));
+  const backBtn = createdElements.find(e => e.getAttribute('data-testid') === 'ag-compact-file-viewer-back');
+  const revealBtn = createdElements.find(e => e.getAttribute('data-testid') === 'ag-compact-file-viewer-reveal');
+  backBtn.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+  revealBtn.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+  viewerEl.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault: () => {}, stopPropagation: () => {} });
+  assert.equal(backCalls, 2);
+  assert.equal(revealCalls, 1);
+
+  // 4. 验证输入框上方上下文浮层（第 3 处界面）共用同一套打开回调，且无 itemId 项不可点、有 itemId 项支持 Enter/Space 键盘触发
+  const popNodes = [];
+  const makePopNode = (tag) => {
+    const n = makeNode(tag);
+    n.style = {};
+    n.querySelector = () => null;
+    n.querySelectorAll = () => [];
+    n.replaceChildren = (...kids) => { n.children = []; n.childNodes = []; kids.forEach(k => n.appendChild(k)); };
+    n.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 200 });
+    popNodes.push(n);
+    return n;
+  };
+  const popDoc = {
+    head: null,
+    createElement: makePopNode,
+    createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt) }),
+    createDocumentFragment: () => makePopNode('fragment')
+  };
+  const panelEl = makePopNode('div');
+  panelEl.ownerDocument = popDoc;
+  const openedFromPopover = [];
+  const popModel = compactPane.buildCompactContextModel({
+    sessionId: 'sess-pop',
+    usedTokens: 5000,
+    limitTokens: 100000,
+    dbContext: {
+      totalTokens: 5000,
+      groups: [
+        { label: 'Chat Messages', tokens: 4000, children: [{ label: 'User', tokens: 2000 }, { label: 'Assistant', tokens: 2000 }] },
+        { label: 'Rules', tokens: 1000, children: [] }
+      ]
+    },
+    envInventory: {
+      memoryFiles: [{ itemId: 'ctxfile_1111222233334444', name: 'elvis-rule.md', scope: 'user', bytes: 800, estimatedTokens: 200 }]
+    },
+    lang: 'zh-CN'
+  });
+  compactPane.renderCompactContextIntoNativePopover(panelEl, popModel, {
+    document: popDoc,
+    expandedSet: new Set(['messages', 'memoryFiles']),
+    onOpenContextItem: (item) => openedFromPopover.push(item)
+  });
+
+  const clickableSubrows = popNodes.filter(n => n.className === 'ag-cp-subrow' && n.classList.contains('is-clickable'));
+  const nonClickableSubrows = popNodes.filter(n => n.className === 'ag-cp-subrow' && !n.classList.contains('is-clickable'));
+  assert.equal(clickableSubrows.length, 1, '浮层中只有具备真实 itemId 的记忆文件应可点');
+  assert.ok(nonClickableSubrows.length >= 2, '浮层中用户/助手消息汇总行必须不可点');
+  assert.ok(nonClickableSubrows.every(n => n.tabIndex === -1 && n.getAttribute('role') === null), '不可点项不得设 tabIndex 或 role=button');
+
+  clickableSubrows[0].dispatchEvent({ type: 'keydown', key: 'Enter', preventDefault: () => {}, stopPropagation: () => {} });
+  clickableSubrows[0].dispatchEvent({ type: 'keydown', key: ' ', preventDefault: () => {}, stopPropagation: () => {} });
+  assert.equal(openedFromPopover.length, 2);
+  assert.equal(openedFromPopover[0].itemId, 'ctxfile_1111222233334444');
+});

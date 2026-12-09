@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "คลาวด์",
   "ns.hostGuard.legacyPromptDesc": "พบว่าการกู้คืนอัตโนมัติปิดอยู่จากเวอร์ชันก่อนหน้าโดยไม่ทราบสาเหตุ โปรดเลือกการตั้งค่าที่ต้องการ",
   "ns.hostGuard.legacyPromptEnable": "เปิดการกู้คืนอัตโนมัติ",
-  "ns.hostGuard.legacyPromptKeepOff": "ปิดไว้ต่อไป"
+  "ns.hostGuard.legacyPromptKeepOff": "ปิดไว้ต่อไป",
+  "compactRightPane.fileViewerBack": "กลับ",
+  "compactRightPane.fileViewerReveal": "แสดงในโฟลเดอร์",
+  "compactRightPane.fileViewerLoading": "กำลังอ่านไฟล์…",
+  "compactRightPane.fileViewerTruncated": "ไฟล์มีขนาดใหญ่ แสดงเฉพาะ 1 MB แรก (ทั้งหมด {size})",
+  "compactRightPane.fileViewerNotFound": "ไฟล์ถูกลบหรือถูกย้ายแล้ว",
+  "compactRightPane.fileViewerPermissionDenied": "ไม่มีสิทธิ์อ่านไฟล์นี้",
+  "compactRightPane.fileViewerOutsideRoot": "ถูกปฏิเสธ: เส้นทางอยู่นอกโฟลเดอร์ที่สแกน",
+  "compactRightPane.fileViewerReadFailed": "ไม่สามารถอ่านเนื้อหาไฟล์ได้",
+  "compactRightPane.fileViewerOpenAria": "ดูเนื้อหาของ {name}",
+  "compactRightPane.fileViewerRevealed": "แสดงในโฟลเดอร์แล้ว",
+  "compactRightPane.fileViewerEmpty": "(ไฟล์ว่าง)"
 }

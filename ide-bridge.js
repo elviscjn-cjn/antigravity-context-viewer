@@ -108,7 +108,10 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
   '/sync-pricing',
   '/check-update',
   '/launch-cli',
-  '/open-dashboard-browser'
+  '/open-dashboard-browser',
+  '/read-context-item',
+  '/reveal-context-item',
+  '/open-context-item'
 ]);
 
 const ALLOWED_IDE_BRIDGE_ROUTES = Object.freeze([
@@ -1210,6 +1213,36 @@ function createIdeBridge(options = {}) {
         source: cleanSrc,
         openedExternal: request?.openExternal === true
       };
+    }
+
+    if (cleanRoute === '/read-context-item') {
+      const { readContextInventoryItemById } = require('./meter-collector');
+      const itemId = typeof request === 'string' ? request : (request?.itemId || '');
+      return readContextInventoryItemById(itemId);
+    }
+
+    if (cleanRoute === '/reveal-context-item') {
+      const { revealContextInventoryItemById } = require('./meter-collector');
+      const itemId = typeof request === 'string' ? request : (request?.itemId || '');
+      return revealContextInventoryItemById(itemId, {});
+    }
+
+    if (cleanRoute === '/open-context-item') {
+      const { resolveContextInventoryItemPathById, readContextInventoryItemById } = require('./meter-collector');
+      const itemId = typeof request === 'string' ? request : (request?.itemId || '');
+      const resolved = resolveContextInventoryItemPathById(itemId);
+      if (!resolved.ok) return resolved;
+      if (typeof options.openContextItem === 'function') {
+        const opened = await options.openContextItem(resolved.realPath, resolved.entry);
+        return {
+          ok: Boolean(opened !== false),
+          openedInEditor: Boolean(opened !== false),
+          itemId: resolved.entry.itemId,
+          name: resolved.entry.label,
+          kind: resolved.entry.kind
+        };
+      }
+      return readContextInventoryItemById(itemId);
     }
 
     if (cleanRoute === '/accounts-overview') {

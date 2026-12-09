@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Chmura",
   "ns.hostGuard.legacyPromptDesc": "Automatyczne przywracanie było wyłączone w poprzedniej wersji z nieznanej przyczyny. Wybierz dalsze zachowanie",
   "ns.hostGuard.legacyPromptEnable": "Włącz automatyczne przywracanie",
-  "ns.hostGuard.legacyPromptKeepOff": "Pozostaw wyłączone"
+  "ns.hostGuard.legacyPromptKeepOff": "Pozostaw wyłączone",
+  "compactRightPane.fileViewerBack": "Wstecz",
+  "compactRightPane.fileViewerReveal": "Pokaż w folderze",
+  "compactRightPane.fileViewerLoading": "Wczytywanie pliku…",
+  "compactRightPane.fileViewerTruncated": "Duży plik: wyświetlono tylko pierwszy 1 MB (łącznie {size})",
+  "compactRightPane.fileViewerNotFound": "Plik został usunięty lub przeniesiony",
+  "compactRightPane.fileViewerPermissionDenied": "Brak uprawnień do odczytu tego pliku",
+  "compactRightPane.fileViewerOutsideRoot": "Zablokowano: ścieżka wykracza poza skanowany katalog",
+  "compactRightPane.fileViewerReadFailed": "Nie udało się odczytać zawartości pliku",
+  "compactRightPane.fileViewerOpenAria": "Wyświetl zawartość {name}",
+  "compactRightPane.fileViewerRevealed": "Pokazano w folderze",
+  "compactRightPane.fileViewerEmpty": "(Pusty plik)"
 }

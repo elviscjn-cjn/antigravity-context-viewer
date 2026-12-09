@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Облако",
   "ns.hostGuard.legacyPromptDesc": "Автовосстановление было отключено в прошлой версии, и причина неизвестна. Выберите дальнейшее поведение",
   "ns.hostGuard.legacyPromptEnable": "Включить автовосстановление",
-  "ns.hostGuard.legacyPromptKeepOff": "Оставить выключенным"
+  "ns.hostGuard.legacyPromptKeepOff": "Оставить выключенным",
+  "compactRightPane.fileViewerBack": "Назад",
+  "compactRightPane.fileViewerReveal": "Показать в папке",
+  "compactRightPane.fileViewerLoading": "Чтение файла…",
+  "compactRightPane.fileViewerTruncated": "Большой файл: показан только первый 1 МБ (всего {size})",
+  "compactRightPane.fileViewerNotFound": "Файл был удалён или перемещён",
+  "compactRightPane.fileViewerPermissionDenied": "Нет прав на чтение этого файла",
+  "compactRightPane.fileViewerOutsideRoot": "Заблокировано: путь выходит за пределы сканируемого каталога",
+  "compactRightPane.fileViewerReadFailed": "Не удалось прочитать содержимое файла",
+  "compactRightPane.fileViewerOpenAria": "Просмотреть содержимое {name}",
+  "compactRightPane.fileViewerRevealed": "Показано в папке",
+  "compactRightPane.fileViewerEmpty": "(Пустой файл)"
 }

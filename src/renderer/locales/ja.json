@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "クラウド",
   "ns.hostGuard.legacyPromptDesc": "以前のバージョンで自動復元が無効になっていましたが、手動設定かアンインストールによるものか判別できません。今後の動作を選択してください",
   "ns.hostGuard.legacyPromptEnable": "自動復元を有効にする",
-  "ns.hostGuard.legacyPromptKeepOff": "無効のままにする"
+  "ns.hostGuard.legacyPromptKeepOff": "無効のままにする",
+  "compactRightPane.fileViewerBack": "戻る",
+  "compactRightPane.fileViewerReveal": "フォルダーで表示",
+  "compactRightPane.fileViewerLoading": "ファイルを読み込み中…",
+  "compactRightPane.fileViewerTruncated": "サイズが大きいため先頭 1 MB のみ表示しています（合計 {size}）",
+  "compactRightPane.fileViewerNotFound": "ファイルは削除または移動されました",
+  "compactRightPane.fileViewerPermissionDenied": "このファイルを読み取る権限がありません",
+  "compactRightPane.fileViewerOutsideRoot": "ブロックされました：スキャン対象フォルダー外のパスです",
+  "compactRightPane.fileViewerReadFailed": "ファイル内容を読み込めませんでした",
+  "compactRightPane.fileViewerOpenAria": "{name} の内容を表示",
+  "compactRightPane.fileViewerRevealed": "フォルダーで表示しました",
+  "compactRightPane.fileViewerEmpty": "（空のファイル）"
 }

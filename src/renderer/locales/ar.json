@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "سحابي",
   "ns.hostGuard.legacyPromptDesc": "تم العثور على الاستعادة التلقائية معطلة من إصدار سابق دون معرفة السبب. اختر الإعداد المطلوب",
   "ns.hostGuard.legacyPromptEnable": "تفعيل الاستعادة التلقائية",
-  "ns.hostGuard.legacyPromptKeepOff": "إبقاء الإيقاف"
+  "ns.hostGuard.legacyPromptKeepOff": "إبقاء الإيقاف",
+  "compactRightPane.fileViewerBack": "رجوع",
+  "compactRightPane.fileViewerReveal": "إظهار في المجلد",
+  "compactRightPane.fileViewerLoading": "جارٍ قراءة الملف…",
+  "compactRightPane.fileViewerTruncated": "الملف كبير، يتم عرض أول 1 MB فقط (الإجمالي {size})",
+  "compactRightPane.fileViewerNotFound": "تم حذف الملف أو نقله",
+  "compactRightPane.fileViewerPermissionDenied": "لا توجد صلاحية لقراءة هذا الملف",
+  "compactRightPane.fileViewerOutsideRoot": "تم رفض القراءة: المسار خارج مجلد الفحص المسموح",
+  "compactRightPane.fileViewerReadFailed": "تعذرت قراءة محتوى الملف",
+  "compactRightPane.fileViewerOpenAria": "عرض محتوى {name}",
+  "compactRightPane.fileViewerRevealed": "تم الإظهار في المجلد",
+  "compactRightPane.fileViewerEmpty": "(ملف فارغ)"
 }

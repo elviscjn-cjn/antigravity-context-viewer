@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Cloud",
   "ns.hostGuard.legacyPromptDesc": "Automatisch herstel stond uit in een eerdere versie zonder duidelijke reden. Kies of je het wilt inschakelen of uit wilt laten",
   "ns.hostGuard.legacyPromptEnable": "Automatisch herstel inschakelen",
-  "ns.hostGuard.legacyPromptKeepOff": "Uitgeschakeld laten"
+  "ns.hostGuard.legacyPromptKeepOff": "Uitgeschakeld laten",
+  "compactRightPane.fileViewerBack": "Terug",
+  "compactRightPane.fileViewerReveal": "Weergeven in map",
+  "compactRightPane.fileViewerLoading": "Bestand lezen…",
+  "compactRightPane.fileViewerTruncated": "Groot bestand: alleen de eerste 1 MB wordt getoond ({size} totaal)",
+  "compactRightPane.fileViewerNotFound": "Bestand is verwijderd of verplaatst",
+  "compactRightPane.fileViewerPermissionDenied": "Geen toestemming om dit bestand te lezen",
+  "compactRightPane.fileViewerOutsideRoot": "Geblokkeerd: pad valt buiten de gescande map",
+  "compactRightPane.fileViewerReadFailed": "Kan bestandsinhoud niet lezen",
+  "compactRightPane.fileViewerOpenAria": "Inhoud van {name} bekijken",
+  "compactRightPane.fileViewerRevealed": "Weergegeven in map",
+  "compactRightPane.fileViewerEmpty": "(Leeg bestand)"
 }

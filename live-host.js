@@ -245,6 +245,8 @@ const ALLOWED_ROUTES = [
   '/export-session-meta',
   '/export-session',
   '/reveal-local-file',
+  '/read-context-item',
+  '/reveal-context-item',
   '/open-external',
   '/diag-probe',
   '/launcher-status',
@@ -2577,6 +2579,22 @@ function createLiveRequestHandler({
           const out = revealLocalFileInManager(rawUri, {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ...out, backendVersion: PROJECT_VERSION, backendSource: effectiveBackendSource }));
+          return;
+        }
+        if (req.url === '/read-context-item') {
+          const { readContextInventoryItemById } = require('./meter-collector');
+          const itemId = typeof request === 'string' ? request : (request?.itemId || '');
+          const out = readContextInventoryItemById(itemId);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(out));
+          return;
+        }
+        if (req.url === '/reveal-context-item') {
+          const { revealContextInventoryItemById } = require('./meter-collector');
+          const itemId = typeof request === 'string' ? request : (request?.itemId || '');
+          const out = revealContextInventoryItemById(itemId, {});
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(out));
           return;
         }
         if (req.url === '/open-external') {

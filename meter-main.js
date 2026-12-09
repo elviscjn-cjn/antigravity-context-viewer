@@ -2446,6 +2446,27 @@ function registerMeterIpcHandlers(ipcMain) {
       return { ok: false, error: e.message };
     }
   });
+
+  ipcMain.handle('context-meter:read-context-item', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    const { readContextInventoryItemById } = require('./meter-collector');
+    const itemId = typeof payload === 'string' ? payload : (payload?.itemId || '');
+    return readContextInventoryItemById(itemId);
+  });
+
+  ipcMain.handle('context-meter:reveal-context-item', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const { revealContextInventoryItemById } = require('./meter-collector');
+      const { shell } = require('electron');
+      const itemId = typeof payload === 'string' ? payload : (payload?.itemId || '');
+      return revealContextInventoryItemById(itemId, { electronShell: shell });
+    } catch (e) {
+      return { ok: false, errorCode: 'reveal_failed', message: e.message };
+    }
+  });
 }
 
 function getWindowWebContents(win) {

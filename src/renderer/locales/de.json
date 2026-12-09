@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Cloud",
   "ns.hostGuard.legacyPromptDesc": "Die automatische Wiederherstellung war in einer früheren Version deaktiviert. Wähle aus, ob sie aktiviert oder aus bleiben soll",
   "ns.hostGuard.legacyPromptEnable": "Automatische Wiederherstellung aktivieren",
-  "ns.hostGuard.legacyPromptKeepOff": "Ausgeschaltet lassen"
+  "ns.hostGuard.legacyPromptKeepOff": "Ausgeschaltet lassen",
+  "compactRightPane.fileViewerBack": "Zurück",
+  "compactRightPane.fileViewerReveal": "Im Ordner anzeigen",
+  "compactRightPane.fileViewerLoading": "Datei wird gelesen…",
+  "compactRightPane.fileViewerTruncated": "Große Datei: Es wird nur das erste 1 MB angezeigt (gesamt {size})",
+  "compactRightPane.fileViewerNotFound": "Datei wurde gelöscht oder verschoben",
+  "compactRightPane.fileViewerPermissionDenied": "Keine Berechtigung zum Lesen dieser Datei",
+  "compactRightPane.fileViewerOutsideRoot": "Zugriff verweigert: Pfad liegt außerhalb des gescannten Ordners",
+  "compactRightPane.fileViewerReadFailed": "Dateiinhalt konnte nicht gelesen werden",
+  "compactRightPane.fileViewerOpenAria": "Inhalt von {name} anzeigen",
+  "compactRightPane.fileViewerRevealed": "Im Ordner angezeigt",
+  "compactRightPane.fileViewerEmpty": "(Leere Datei)"
 }

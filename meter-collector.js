@@ -10576,6 +10576,172 @@ function readLatestDbContextForConversation(cascadeId, opts = {}) {
 
 let contextEnvInventoryCache = { at: 0, key: '', value: null };
 const CONTEXT_ENV_INVENTORY_TTL_MS = 30000;
+const CONTEXT_ITEM_MAX_READ_BYTES = 1024 * 1024;
+const CONTEXT_ITEM_ALLOWED_EXT_RE = /\.(?:md|json)$/i;
+let contextInventoryItemRegistry = new Map();
+
+function buildContextInventoryItemId(kind, scope, fullFilePath) {
+  const hash = crypto
+    .createHash('sha256')
+    .update(`${String(kind)}\0${String(scope || '')}\0${path.resolve(String(fullFilePath || ''))}`)
+    .digest('hex')
+    .slice(0, 16);
+  return `ctxfile_${hash}`;
+}
+
+function isRealPathInsideRoot(realFilePath, realRootDir) {
+  if (!realFilePath || !realRootDir) return false;
+  const normFile = process.platform === 'win32' ? path.resolve(realFilePath).toLowerCase() : path.resolve(realFilePath);
+  const normRoot = process.platform === 'win32' ? path.resolve(realRootDir).toLowerCase() : path.resolve(realRootDir);
+  const rel = path.relative(normRoot, normFile);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return false;
+  }
+  return true;
+}
+
+function sliceUtf8SafeBuffer(buf, maxBytes) {
+  if (!Buffer.isBuffer(buf) || buf.length <= maxBytes) return buf;
+  let end = maxBytes;
+  // 若末尾正好落在多字节 UTF-8 续字节 (10xxxxxx) 上，退回至字符起始前，避免截断产生替换符
+  let back = 0;
+  while (end > 0 && back < 4 && (buf[end - 1] & 0xc0) === 0x80) {
+    end--;
+    back++;
+  }
+  if (end > 0) {
+    const lead = buf[end - 1];
+    let charLen = 1;
+    if ((lead & 0xe0) === 0xc0) charLen = 2;
+    else if ((lead & 0xf0) === 0xe0) charLen = 3;
+    else if ((lead & 0xf8) === 0xf0) charLen = 4;
+    if (end - 1 + charLen > maxBytes) {
+      end--;
+    }
+  }
+  return buf.subarray(0, end);
+}
+
+function resolveContextInventoryItemPathById(itemId) {
+  const cleanId = typeof itemId === 'string' ? itemId.trim() : '';
+  if (!cleanId || !/^ctxfile_[0-9a-f]{16}$/i.test(cleanId)) {
+    return { ok: false, errorCode: 'unknown_item_id', message: 'Invalid or unknown context item id' };
+  }
+  const entry = contextInventoryItemRegistry.get(cleanId);
+  if (!entry || !entry.filePath || !entry.rootRealDir) {
+    return { ok: false, errorCode: 'unknown_item_id', message: 'Context item not found in latest scan' };
+  }
+  const ext = path.extname(entry.filePath).toLowerCase();
+  if (!CONTEXT_ITEM_ALLOWED_EXT_RE.test(ext)) {
+    return { ok: false, errorCode: 'unsupported_extension', message: 'Only .md and .json files are allowed' };
+  }
+  let realFilePath;
+  try {
+    realFilePath = fs.realpathSync(entry.filePath);
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to resolve file path' };
+  }
+  const realExt = path.extname(realFilePath).toLowerCase();
+  if (!CONTEXT_ITEM_ALLOWED_EXT_RE.test(realExt)) {
+    return { ok: false, errorCode: 'unsupported_extension', message: 'Only .md and .json files are allowed' };
+  }
+  if (!isRealPathInsideRoot(realFilePath, entry.rootRealDir)) {
+    return { ok: false, errorCode: 'outside_scan_root', message: 'Target file resolves outside scanned directory' };
+  }
+  return { ok: true, entry, realPath: realFilePath, ext: realExt };
+}
+
+/**
+ * 按扫描编号安全只读读取上下文对应文件（仅允许 .md / .json，最多 1 MB，不写文件内容到日志）。
+ */
+function readContextInventoryItemById(itemId, options = {}) {
+  const maxBytes = Math.min(
+    CONTEXT_ITEM_MAX_READ_BYTES,
+    Math.max(1024, Number(options?.maxBytes || CONTEXT_ITEM_MAX_READ_BYTES))
+  );
+  const resolved = resolveContextInventoryItemPathById(itemId);
+  if (!resolved.ok) return resolved;
+  const { entry, realPath, ext } = resolved;
+
+  let st;
+  try {
+    st = fs.statSync(realPath);
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to stat file' };
+  }
+  if (!st.isFile()) {
+    return { ok: false, errorCode: 'file_not_found', message: 'Target is not a regular file' };
+  }
+
+  let fd = null;
+  try {
+    fd = fs.openSync(realPath, 'r');
+    const probeLen = maxBytes + 1;
+    const rawBuf = Buffer.allocUnsafe(probeLen);
+    let totalRead = 0;
+    while (totalRead < probeLen) {
+      const n = fs.readSync(fd, rawBuf, totalRead, probeLen - totalRead, totalRead);
+      if (n <= 0) break;
+      totalRead += n;
+    }
+    const truncated = totalRead > maxBytes || st.size > maxBytes;
+    const contentBuf = truncated
+      ? sliceUtf8SafeBuffer(rawBuf.subarray(0, Math.min(totalRead, maxBytes)), maxBytes)
+      : rawBuf.subarray(0, totalRead);
+    const content = contentBuf.toString('utf8');
+    return {
+      ok: true,
+      itemId: entry.itemId,
+      kind: entry.kind,
+      name: entry.label,
+      scope: entry.scope || '',
+      server: entry.server || '',
+      ext,
+      content,
+      truncated,
+      totalBytes: Number(st.size || totalRead),
+      shownBytes: contentBuf.length,
+      maxBytes
+    };
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to read file' };
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { }
+    }
+  }
+}
+
+/**
+ * 按扫描编号在系统文件管理器中定位对应文件，不接受前端任意路径。
+ */
+function revealContextInventoryItemById(itemId, options = {}) {
+  const resolved = resolveContextInventoryItemPathById(itemId);
+  if (!resolved.ok) return resolved;
+  const { revealLocalFileInManager } = require('./meter-file-reveal');
+  return revealLocalFileInManager(resolved.realPath, options);
+}
 
 function estimateFileTokensSimple(bytes) {
   const n = Number(bytes || 0);
@@ -10603,25 +10769,57 @@ function collectContextEnvInventory(opts = {}) {
   const seenMemoryNames = new Set();
   const skills = [];
   const seenSkillNames = new Set();
+  const nextRegistry = new Map();
+
+  const registerItem = ({ kind, label, scope, server, filePath, rootRealDir }) => {
+    const itemId = buildContextInventoryItemId(kind, scope || server || '', filePath);
+    nextRegistry.set(itemId, {
+      itemId,
+      kind,
+      label,
+      scope: scope || '',
+      server: server || '',
+      filePath,
+      rootRealDir,
+      scannedAt: now
+    });
+    return itemId;
+  };
 
   // 1. 扫描 ~/.gemini/antigravity/mcp/<server>/*.json 与 instructions.md
   const mcpBaseDir = path.join(geminiRoot, 'antigravity', 'mcp');
   try {
     if (fs.existsSync(mcpBaseDir)) {
-      const serverDirs = fs.readdirSync(mcpBaseDir, { withFileTypes: true }).filter(d => d.isDirectory());
+      const mcpRootReal = fs.realpathSync(mcpBaseDir);
+      const serverDirs = fs.readdirSync(mcpBaseDir, { withFileTypes: true })
+        .filter(d => d.isDirectory() || d.isSymbolicLink());
       for (const sDir of serverDirs) {
         const serverName = sDir.name;
         const fullServerDir = path.join(mcpBaseDir, serverName);
+        let dirStat;
+        try { dirStat = fs.statSync(fullServerDir); } catch { continue; }
+        if (!dirStat.isDirectory()) continue;
         let files = [];
         try { files = fs.readdirSync(fullServerDir, { withFileTypes: true }); } catch { continue; }
         for (const f of files) {
-          if (!f.isFile()) continue;
+          if (!f.isFile() && !f.isSymbolicLink()) continue;
           const fullFile = path.join(fullServerDir, f.name);
-          let size = 0;
-          try { size = fs.statSync(fullFile).size; } catch { continue; }
+          let st;
+          try { st = fs.statSync(fullFile); } catch { continue; }
+          if (!st.isFile()) continue;
+          const size = st.size;
           if (/\.json$/i.test(f.name)) {
             const toolShort = f.name.replace(/\.json$/i, '');
+            const itemId = registerItem({
+              kind: 'mcp_tool',
+              label: `${serverName}/${f.name}`,
+              scope: `mcp:${serverName}`,
+              server: serverName,
+              filePath: fullFile,
+              rootRealDir: mcpRootReal
+            });
             mcpTools.push({
+              itemId,
               server: serverName,
               tool: toolShort,
               fullName: `mcp_${serverName}_${toolShort}`,
@@ -10629,7 +10827,16 @@ function collectContextEnvInventory(opts = {}) {
               estimatedTokens: estimateFileTokensSimple(size)
             });
           } else if (/^instructions\.md$/i.test(f.name)) {
+            const itemId = registerItem({
+              kind: 'mcp_instruction',
+              label: `${serverName}/instructions.md`,
+              scope: `mcp:${serverName}`,
+              server: serverName,
+              filePath: fullFile,
+              rootRealDir: mcpRootReal
+            });
             mcpInstructions.push({
+              itemId,
               server: serverName,
               name: `${serverName}/instructions.md`,
               bytes: size,
@@ -10645,16 +10852,28 @@ function collectContextEnvInventory(opts = {}) {
   const scanRulesDir = (dirPath, scopeLabel) => {
     try {
       if (!fs.existsSync(dirPath)) return;
+      const rootReal = fs.realpathSync(dirPath);
       const entries = fs.readdirSync(dirPath, { withFileTypes: true });
       for (const ent of entries) {
-        if (!ent.isFile() || !/\.md$/i.test(ent.name)) continue;
+        if ((!ent.isFile() && !ent.isSymbolicLink()) || !/\.md$/i.test(ent.name)) continue;
         const fullFile = path.join(dirPath, ent.name);
-        let size = 0;
-        try { size = fs.statSync(fullFile).size; } catch { continue; }
+        let st;
+        try { st = fs.statSync(fullFile); } catch { continue; }
+        if (!st.isFile()) continue;
+        const size = st.size;
         const uniqKey = `${scopeLabel}:${ent.name}`;
         if (seenMemoryNames.has(uniqKey)) continue;
         seenMemoryNames.add(uniqKey);
+        const itemId = registerItem({
+          kind: 'memory',
+          label: ent.name,
+          scope: scopeLabel,
+          server: '',
+          filePath: fullFile,
+          rootRealDir: rootReal
+        });
         memoryFiles.push({
+          itemId,
           name: ent.name,
           scope: scopeLabel,
           bytes: size,
@@ -10668,23 +10887,45 @@ function collectContextEnvInventory(opts = {}) {
     const pluginsDir = path.join(geminiRoot, 'config', 'plugins');
     if (fs.existsSync(pluginsDir)) {
       for (const pDir of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
-        if (!pDir.isDirectory()) continue;
+        if (!pDir.isDirectory() && !pDir.isSymbolicLink()) continue;
         scanRulesDir(path.join(pluginsDir, pDir.name, 'rules'), `plugin:${pDir.name}`);
       }
     }
   } catch { }
 
-  // 3. 扫描已注册技能目录
+  // 3. 扫描已注册技能目录（若技能目录本身是联接，以扫描时的真实目录位置为准）
   const scanSkillsDir = (dirPath, scopeLabel) => {
     try {
       if (!fs.existsSync(dirPath)) return;
+      const rootReal = fs.realpathSync(dirPath);
       for (const ent of fs.readdirSync(dirPath, { withFileTypes: true })) {
-        if (!ent.isDirectory()) continue;
-        const skillMd = path.join(dirPath, ent.name, 'SKILL.md');
-        if (!fs.existsSync(skillMd)) continue;
-        if (seenSkillNames.has(ent.name)) continue;
-        seenSkillNames.add(ent.name);
-        skills.push({ name: ent.name, scope: scopeLabel });
+        if (!ent.isDirectory() && !ent.isSymbolicLink()) continue;
+        const skillDir = path.join(dirPath, ent.name);
+        let dSt;
+        try { dSt = fs.statSync(skillDir); } catch { continue; }
+        if (!dSt.isDirectory()) continue;
+        const skillMd = path.join(skillDir, 'SKILL.md');
+        let fSt;
+        try { fSt = fs.statSync(skillMd); } catch { continue; }
+        if (!fSt.isFile()) continue;
+        const uniqKey = `${scopeLabel}:${ent.name}`;
+        if (seenSkillNames.has(uniqKey)) continue;
+        seenSkillNames.add(uniqKey);
+        const itemId = registerItem({
+          kind: 'skill',
+          label: `${ent.name}/SKILL.md`,
+          scope: scopeLabel,
+          server: '',
+          filePath: skillMd,
+          rootRealDir: rootReal
+        });
+        skills.push({
+          itemId,
+          name: ent.name,
+          scope: scopeLabel,
+          bytes: fSt.size,
+          estimatedTokens: estimateFileTokensSimple(fSt.size)
+        });
       }
     } catch { }
   };
@@ -10694,6 +10935,9 @@ function collectContextEnvInventory(opts = {}) {
 
   mcpTools.sort((a, b) => b.estimatedTokens - a.estimatedTokens || a.fullName.localeCompare(b.fullName));
   memoryFiles.sort((a, b) => b.estimatedTokens - a.estimatedTokens || a.name.localeCompare(b.name));
+
+  // 用最新一次扫描索引覆盖同批编号，确保始终基于最近扫描结果查表
+  contextInventoryItemRegistry = nextRegistry;
 
   const value = {
     scannedAt: now,
@@ -16948,6 +17192,9 @@ module.exports = {
   loadConversationDbMeta,
   readLatestDbContextForConversation,
   collectContextEnvInventory,
+  resolveContextInventoryItemPathById,
+  readContextInventoryItemById,
+  revealContextInventoryItemById,
   loadStepModelMapFromSqlite,
   needsDbLabelEnrichment,
   backfillMissingModelsFromConversationDb,

@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Cloud",
   "ns.hostGuard.legacyPromptDesc": "Pemulihan otomatis nonaktif dari versi sebelumnya dan penyebabnya tidak pasti. Pilih pengaturan yang diinginkan",
   "ns.hostGuard.legacyPromptEnable": "Aktifkan pemulihan otomatis",
-  "ns.hostGuard.legacyPromptKeepOff": "Biarkan nonaktif"
+  "ns.hostGuard.legacyPromptKeepOff": "Biarkan nonaktif",
+  "compactRightPane.fileViewerBack": "Kembali",
+  "compactRightPane.fileViewerReveal": "Tampilkan di folder",
+  "compactRightPane.fileViewerLoading": "Membaca file…",
+  "compactRightPane.fileViewerTruncated": "File besar: hanya menampilkan 1 MB pertama (total {size})",
+  "compactRightPane.fileViewerNotFound": "File telah dihapus atau dipindahkan",
+  "compactRightPane.fileViewerPermissionDenied": "Tidak ada izin untuk membaca file ini",
+  "compactRightPane.fileViewerOutsideRoot": "Ditolak: jalur berada di luar folder yang dipindai",
+  "compactRightPane.fileViewerReadFailed": "Gagal membaca isi file",
+  "compactRightPane.fileViewerOpenAria": "Lihat isi {name}",
+  "compactRightPane.fileViewerRevealed": "Ditampilkan di folder",
+  "compactRightPane.fileViewerEmpty": "(File kosong)"
 }

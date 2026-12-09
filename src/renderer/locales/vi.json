@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Đám mây",
   "ns.hostGuard.legacyPromptDesc": "Tự động khôi phục đang tắt từ phiên bản cũ và không rõ nguyên nhân. Hãy chọn cách xử lý tiếp theo",
   "ns.hostGuard.legacyPromptEnable": "Bật tự động khôi phục",
-  "ns.hostGuard.legacyPromptKeepOff": "Giữ tắt"
+  "ns.hostGuard.legacyPromptKeepOff": "Giữ tắt",
+  "compactRightPane.fileViewerBack": "Quay lại",
+  "compactRightPane.fileViewerReveal": "Hiển thị trong thư mục",
+  "compactRightPane.fileViewerLoading": "Đang đọc tệp…",
+  "compactRightPane.fileViewerTruncated": "Tệp lớn: chỉ hiển thị 1 MB đầu tiên (tổng {size})",
+  "compactRightPane.fileViewerNotFound": "Tệp đã bị xóa hoặc di chuyển",
+  "compactRightPane.fileViewerPermissionDenied": "Không có quyền đọc tệp này",
+  "compactRightPane.fileViewerOutsideRoot": "Bị chặn: đường dẫn nằm ngoài thư mục được quét",
+  "compactRightPane.fileViewerReadFailed": "Không thể đọc nội dung tệp",
+  "compactRightPane.fileViewerOpenAria": "Xem nội dung {name}",
+  "compactRightPane.fileViewerRevealed": "Đã hiển thị trong thư mục",
+  "compactRightPane.fileViewerEmpty": "(Tệp trống)"
 }

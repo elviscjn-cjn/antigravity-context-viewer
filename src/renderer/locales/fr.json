@@ -5416,5 +5416,16 @@
   "convDetails.remoteCloud": "Cloud",
   "ns.hostGuard.legacyPromptDesc": "La récupération automatique était désactivée depuis une ancienne version sans origine claire. Choisissez la suite",
   "ns.hostGuard.legacyPromptEnable": "Activer la récupération automatique",
-  "ns.hostGuard.legacyPromptKeepOff": "Laisser désactivée"
+  "ns.hostGuard.legacyPromptKeepOff": "Laisser désactivée",
+  "compactRightPane.fileViewerBack": "Retour",
+  "compactRightPane.fileViewerReveal": "Afficher dans le dossier",
+  "compactRightPane.fileViewerLoading": "Lecture du fichier…",
+  "compactRightPane.fileViewerTruncated": "Fichier volumineux : affichage du premier 1 Mo ({size} au total)",
+  "compactRightPane.fileViewerNotFound": "Le fichier a été supprimé ou déplacé",
+  "compactRightPane.fileViewerPermissionDenied": "Permission refusée pour lire ce fichier",
+  "compactRightPane.fileViewerOutsideRoot": "Bloqué : le chemin sort du dossier analysé",
+  "compactRightPane.fileViewerReadFailed": "Impossible de lire le contenu du fichier",
+  "compactRightPane.fileViewerOpenAria": "Afficher le contenu de {name}",
+  "compactRightPane.fileViewerRevealed": "Affiché dans le dossier",
+  "compactRightPane.fileViewerEmpty": "(Fichier vide)"
 }
