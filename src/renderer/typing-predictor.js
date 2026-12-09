@@ -1113,28 +1113,12 @@
     }
 
     function ensureEditorObserver(ed) {
-      if (!ed || !win || typeof win.MutationObserver !== 'function') return;
-      if (observedEditorEl === ed && editorObserver) return;
-      detachEditorObserver();
+      if (!ed || !enabled || disposed) {
+        detachEditorObserver();
+        return;
+      }
       observedEditorEl = ed;
       lastObservedDrafts?.set?.(ed, readEditorText(ed));
-      try {
-        editorObserver = new win.MutationObserver(() => {
-          if (disposed || !started || !enabled || isComposing) return;
-          if (nowFn() < suppressMutationUntil) {
-            lastObservedDrafts?.set?.(ed, readEditorText(ed));
-            return;
-          }
-          const curDraft = readEditorText(ed);
-          const prevDraft = lastObservedDrafts?.get?.(ed);
-          if (curDraft === prevDraft) return;
-          lastObservedDrafts?.set?.(ed, curDraft);
-          scheduleInlinePrediction(ed, 'editor-mutation');
-        });
-        editorObserver.observe(ed, { childList: true, subtree: true, characterData: true });
-      } catch {
-        editorObserver = null;
-      }
     }
 
     function findFocusedOrVisibleChatEditor() {
@@ -1517,22 +1501,25 @@
     };
 
     const onInput = (e) => {
+      if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
       if (!ed) return;
       activeEditorEl = ed;
-      ensureEditorObserver(ed);
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+        pendingBeforeInputTimer = null;
+      }
       if (isComposing) return;
       lastObservedDrafts?.set?.(ed, readEditorText(ed));
       scheduleInlinePrediction(ed, 'input');
     };
 
-    // 真实 Lexical 编辑器会 preventDefault() 拦截 beforeinput 并自行更新 DOM，
-    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可接住
+    // Lexical 编辑器拦截 beforeinput 后由防抖异步检查接住草稿变动
     const onBeforeInput = (e) => {
+      if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;
       activeEditorEl = ed;
-      ensureEditorObserver(ed);
       if (pendingBeforeInputTimer !== null) {
         clearTimeoutFn(pendingBeforeInputTimer);
       }
@@ -1545,7 +1532,7 @@
           lastObservedDrafts?.set?.(ed, curDraft);
           scheduleInlinePrediction(ed, 'beforeinput');
         }
-      }, 16);
+      }, 120);
     };
 
     const onFocusIn = (e) => {

@@ -50294,8 +50294,34 @@ try {
         scheduleHostDomMutationFlush({ urgent, syncSidebarAccount: sidebarTouched });
       });
 
+      const isActiveEditableMutationBatch = (mutations) => {
+        if (!Array.isArray(mutations) || mutations.length === 0) return false;
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const activeEditable = (
+          activeEl
+          && activeEl.nodeType === 1
+          && (
+            activeEl.isContentEditable === true
+            || activeEl.tagName === 'TEXTAREA'
+            || activeEl.tagName === 'INPUT'
+            || activeEl.getAttribute?.('contenteditable') === 'true'
+          )
+        ) ? activeEl : null;
+        if (!activeEditable) return false;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (!m || (m.type !== 'characterData' && m.type !== 'childList')) return false;
+          const t = m.target;
+          if (!t || (t !== activeEditable && !(typeof activeEditable.contains === 'function' && activeEditable.contains(t)))) {
+            return false;
+          }
+        }
+        return true;
+      };
+
       hostDomObserver = new MutationObserver((mutations) => {
         if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
+        if (isActiveEditableMutationBatch(mutations)) return;
         // 换肤过渡窗口期跳过常规宿主 DOM 巡检，避免与宿主整窗样式重算叠加抢主线程
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         // host 自身的属性更新来自本插件的布局/避让逻辑，不是宿主页面变化。
@@ -114673,8 +114699,24 @@ function createHostSettingsController(deps = {}) {
       });
     }
 
+    let inputRecheckTimer = null;
+    let lastInputGeoSyncAt = 0;
+
     function onInput() {
-      syncGeometry();
+      const cfg = getConfig();
+      if (disposed || !cfg.enabled) return;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if ((now - lastInputGeoSyncAt) >= 150) {
+        lastInputGeoSyncAt = now;
+        syncGeometry();
+      } else if (!inputRecheckTimer) {
+        inputRecheckTimer = setTimeout(() => {
+          inputRecheckTimer = null;
+          if (disposed || !getConfig().enabled) return;
+          lastInputGeoSyncAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          syncGeometry();
+        }, 150);
+      }
       refreshDomInputState(true);
     }
 
@@ -114726,18 +114768,31 @@ function createHostSettingsController(deps = {}) {
     }
 
     function rebindEditorObserver() {
+      const cfg = getConfig();
+      if (!cfg.enabled) {
+        try { editorMutationObserver?.disconnect?.(); } catch { }
+        editorMutationObserver = null;
+        observedEditor = null;
+        return;
+      }
       const ed = findEditorInShell(shell);
-      if (ed === observedEditor) return;
+      if (ed === observedEditor && editorMutationObserver) return;
       try { editorMutationObserver?.disconnect?.(); } catch { }
       editorMutationObserver = null;
       observedEditor = ed;
       if (ed && typeof MutationObserver === 'function') {
         editorMutationObserver = new MutationObserver(() => {
-          if (disposed) return;
-          refreshDomInputState(false);
+          if (disposed || !getConfig().enabled) return;
+          if (!inputRecheckTimer) {
+            inputRecheckTimer = setTimeout(() => {
+              inputRecheckTimer = null;
+              if (disposed || !getConfig().enabled) return;
+              refreshDomInputState(false);
+            }, 120);
+          }
         });
         try {
-          editorMutationObserver.observe(ed, { childList: true, subtree: true, characterData: true });
+          editorMutationObserver.observe(ed, { childList: true, subtree: true });
         } catch { }
       }
     }
@@ -114883,6 +114938,7 @@ function createHostSettingsController(deps = {}) {
 
     function markDirtyAndSync() {
       instState.dirtyStaticFrame = true;
+      rebindEditorObserver();
       syncGeometry();
       syncThemeAttr();
       if (engine === 'css-fallback') syncFallbackStyles();
@@ -114897,6 +114953,10 @@ function createHostSettingsController(deps = {}) {
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (inputRecheckTimer) {
+        clearTimeout(inputRecheckTimer);
+        inputRecheckTimer = null;
+      }
       try { resizeObserver?.disconnect?.(); } catch { }
       try { editorMutationObserver?.disconnect?.(); } catch { }
       resizeObserver = null;
@@ -118924,7 +118984,53 @@ function createHostSettingsController(deps = {}) {
       ensureLoopRunning();
     };
 
+    let caretSyncRafId = null;
+    let caretSyncPendingForce = false;
+    let caretSyncPendingRefresh = false;
+    let caretSyncPendingAccept = false;
+    let caretSyncPendingSparks = false;
+    let inputCoalescedInFrame = false;
+
+    function cancelCaretSyncRaf() {
+      if (caretSyncRafId !== null) {
+        cancelRaf(caretSyncRafId);
+        caretSyncRafId = null;
+      }
+      caretSyncPendingForce = false;
+      caretSyncPendingRefresh = false;
+      caretSyncPendingAccept = false;
+      caretSyncPendingSparks = false;
+      inputCoalescedInFrame = false;
+    }
+
+    function scheduleCaretSync(opts = {}) {
+      if (disposed || !getConfig().enabled) return;
+      if (opts.force) caretSyncPendingForce = true;
+      if (opts.refresh) caretSyncPendingRefresh = true;
+      if (opts.accept) caretSyncPendingAccept = true;
+      if (opts.sparks) caretSyncPendingSparks = true;
+      if (caretSyncRafId !== null) return;
+      caretSyncRafId = scheduleRaf(() => {
+        const force = caretSyncPendingForce;
+        const needRefresh = caretSyncPendingRefresh;
+        const needAccept = caretSyncPendingAccept;
+        const needSparks = caretSyncPendingSparks;
+        caretSyncRafId = null;
+        caretSyncPendingForce = false;
+        caretSyncPendingRefresh = false;
+        caretSyncPendingAccept = false;
+        caretSyncPendingSparks = false;
+        inputCoalescedInFrame = false;
+        if (disposed || !getConfig().enabled) return;
+        measureAndSyncCaret(force);
+        if (needSparks && !isComposing) spawnKeystrokeSparks();
+        if (needRefresh) refreshPredictionState();
+        if (needAccept) checkPendingAcceptance();
+      });
+    }
+
     const onInput = () => {
+      if (disposed || !getConfig().enabled) return;
       if (!isComposing) {
         keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.50);
       }
@@ -118934,9 +119040,12 @@ function createHostSettingsController(deps = {}) {
       }
       refreshPredictionState();
       checkPendingAcceptance();
+      inputCoalescedInFrame = true;
+      scheduleCaretSync({});
     };
 
     const onKeyDown = (e) => {
+      if (disposed || !getConfig().enabled) return;
       const now = nowMs();
       const inIme = Boolean(e?.isComposing || e?.keyCode === 229 || isComposing || (now - lastCompositionEndAt < TYPING_PREDICTION_FX_IME_GRACE_MS));
       if (inIme) {
@@ -118964,14 +119073,30 @@ function createHostSettingsController(deps = {}) {
       }
     };
 
+    const onScrollEvent = () => {
+      if (disposed || !getConfig().enabled) return;
+      measureAndSyncCaret(false);
+      refreshPredictionState();
+    };
+
     const onCaretEvent = () => {
+      if (disposed || !getConfig().enabled) return;
+      if (inputCoalescedInFrame && !pendingAccept) {
+        scheduleCaretSync({ refresh: true, accept: true });
+        return;
+      }
       measureAndSyncCaret(false);
       refreshPredictionState();
       checkPendingAcceptance();
     };
 
     const onSelectionChange = () => {
+      if (disposed || !getConfig().enabled) return;
       if (!isFocused && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) return;
+      if (inputCoalescedInFrame) {
+        scheduleCaretSync({});
+        return;
+      }
       measureAndSyncCaret(false);
     };
 
@@ -118984,7 +119109,7 @@ function createHostSettingsController(deps = {}) {
     editorEl.addEventListener?.('keydown', onKeyDown);
     editorEl.addEventListener?.('keyup', onCaretEvent);
     editorEl.addEventListener?.('click', onCaretEvent);
-    editorEl.addEventListener?.('scroll', onCaretEvent, { passive: true });
+    editorEl.addEventListener?.('scroll', onScrollEvent, { passive: true });
     doc.addEventListener?.('selectionchange', onSelectionChange);
 
     let resizeObserver = null;
@@ -119002,27 +119127,25 @@ function createHostSettingsController(deps = {}) {
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
       try {
         mutationObserver = new win.MutationObserver((records) => {
-          if (disposed) return;
+          if (disposed || !getConfig().enabled) return;
           let relevant = false;
           for (const rec of records) {
             const tgt = rec.target;
             if (!tgt || tgt === layerEl || tgt === canvasEl || tgt === ghostOverlayEl || tgt === ghostTextEl || tgt === ghostTabEl) continue;
             if (tgt.getAttribute?.('data-ag-typing-fx') || tgt.closest?.('[data-ag-typing-fx]')) continue;
+            if (tgt === editorEl || editorEl.contains?.(tgt)) continue;
             if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
             relevant = true;
             break;
           }
           if (!relevant || moPendingTimer !== null) return;
-          // 异步宏任务节流：杜绝微任务队列内 DOM 读写重入死循环
           moPendingTimer = setTimeout(() => {
             moPendingTimer = null;
-            if (disposed) return;
-            refreshPredictionState();
-            measureAndSyncCaret(false);
-            checkPendingAcceptance();
-          }, 16);
+            if (disposed || !getConfig().enabled) return;
+            scheduleCaretSync({ refresh: true, accept: true });
+          }, 48);
         });
-        mutationObserver.observe(hostParent, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        mutationObserver.observe(hostParent, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
       } catch {
         mutationObserver = null;
       }
@@ -119133,6 +119256,7 @@ function createHostSettingsController(deps = {}) {
         if (disposed) return;
         disposed = true;
         stopLoop();
+        cancelCaretSyncRaf();
         particles.length = 0;
         sweepAnim = null;
         pendingAccept = null;
@@ -119148,7 +119272,7 @@ function createHostSettingsController(deps = {}) {
         try { editorEl.removeEventListener?.('keydown', onKeyDown); } catch { }
         try { editorEl.removeEventListener?.('keyup', onCaretEvent); } catch { }
         try { editorEl.removeEventListener?.('click', onCaretEvent); } catch { }
-        try { editorEl.removeEventListener?.('scroll', onCaretEvent); } catch { }
+        try { editorEl.removeEventListener?.('scroll', onScrollEvent); } catch { }
         try { doc.removeEventListener?.('selectionchange', onSelectionChange); } catch { }
         try { resizeObserver?.disconnect?.(); } catch { }
         try { mutationObserver?.disconnect?.(); } catch { }
@@ -121821,28 +121945,12 @@ function createHostSettingsController(deps = {}) {
     }
 
     function ensureEditorObserver(ed) {
-      if (!ed || !win || typeof win.MutationObserver !== 'function') return;
-      if (observedEditorEl === ed && editorObserver) return;
-      detachEditorObserver();
+      if (!ed || !enabled || disposed) {
+        detachEditorObserver();
+        return;
+      }
       observedEditorEl = ed;
       lastObservedDrafts?.set?.(ed, readEditorText(ed));
-      try {
-        editorObserver = new win.MutationObserver(() => {
-          if (disposed || !started || !enabled || isComposing) return;
-          if (nowFn() < suppressMutationUntil) {
-            lastObservedDrafts?.set?.(ed, readEditorText(ed));
-            return;
-          }
-          const curDraft = readEditorText(ed);
-          const prevDraft = lastObservedDrafts?.get?.(ed);
-          if (curDraft === prevDraft) return;
-          lastObservedDrafts?.set?.(ed, curDraft);
-          scheduleInlinePrediction(ed, 'editor-mutation');
-        });
-        editorObserver.observe(ed, { childList: true, subtree: true, characterData: true });
-      } catch {
-        editorObserver = null;
-      }
     }
 
     function findFocusedOrVisibleChatEditor() {
@@ -122225,22 +122333,25 @@ function createHostSettingsController(deps = {}) {
     };
 
     const onInput = (e) => {
+      if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
       if (!ed) return;
       activeEditorEl = ed;
-      ensureEditorObserver(ed);
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+        pendingBeforeInputTimer = null;
+      }
       if (isComposing) return;
       lastObservedDrafts?.set?.(ed, readEditorText(ed));
       scheduleInlinePrediction(ed, 'input');
     };
 
-    // 真实 Lexical 编辑器会 preventDefault() 拦截 beforeinput 并自行更新 DOM，
-    // 导致浏览器不再派发原生 input 事件；因此在 beforeinput 后异步检查文本快照变动即可接住
+    // Lexical 编辑器拦截 beforeinput 后由防抖异步检查接住草稿变动
     const onBeforeInput = (e) => {
+      if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;
       activeEditorEl = ed;
-      ensureEditorObserver(ed);
       if (pendingBeforeInputTimer !== null) {
         clearTimeoutFn(pendingBeforeInputTimer);
       }
@@ -122253,7 +122364,7 @@ function createHostSettingsController(deps = {}) {
           lastObservedDrafts?.set?.(ed, curDraft);
           scheduleInlinePrediction(ed, 'beforeinput');
         }
-      }, 16);
+      }, 120);
     };
 
     const onFocusIn = (e) => {
@@ -132120,8 +132231,11 @@ ${sharedTierBadgeCss}
       if (target) {
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          const activeEl = document.activeElement;
+          const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
           for (const m of mutations || []) {
             const tgt = m?.target;
+            if (activeEditable && tgt && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
             if (isPluginOwned(tgt)) continue;
             // 会话正文内流式追加与滚动节点变动不影响左侧栏账号胶囊：已健康挂载时直接跳过
             if (mountedOk && hostEl && hostEl.isConnected) {
@@ -165892,9 +166006,22 @@ function createProjectMemory(deps) {
     request('read', conversation, { draft }).then(reflect);
   }
 
+  const isTypingActive = () => {
+    const ts = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    if (!ts) return false;
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    return (now - ts) >= 0 && (now - ts) < 400;
+  };
   const watched = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"],[data-cascade-id]';
   const observer = new MutationObserver(records => {
-    if (modal || row?.isConnected || records.some(r => r.target.closest?.(watched) || [...r.addedNodes].some(n => n.matches?.(watched) || n.querySelector?.(watched)))) {
+    const activeEl = document.activeElement;
+    const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
+    const filtered = activeEditable
+      ? records.filter(r => r.target !== activeEditable && !activeEditable.contains?.(r.target))
+      : records;
+    if (!filtered.length) return;
+    if (isTypingActive() && !modal && !row?.isConnected) return;
+    if (modal || row?.isConnected || filtered.some(r => r.target.closest?.(watched) || [...r.addedNodes].some(n => n.matches?.(watched) || n.querySelector?.(watched)))) {
       schedule();
     }
   });
@@ -191146,9 +191273,24 @@ function createConversationDetails(deps) {
   };
   for (const event of triggerEvents) document.addEventListener(event, onMore, true);
 
+  const isTypingActive = () => {
+    const ts = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    if (!ts) return false;
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    return (now - ts) >= 0 && (now - ts) < 400;
+  };
   const watch = [tid('pane-titlebar-toolbar'), tid('titlebar-more-actions'), '[data-cascade-id]'].join(',');
   const observer = new MutationObserver(records => {
-    if (records.some(r => r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes]
+    const activeEl = document.activeElement;
+    const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
+    const filtered = activeEditable
+      ? records.filter(r => r.target !== activeEditable && !activeEditable.contains?.(r.target))
+      : records;
+    if (!filtered.length) return;
+    if (isTypingActive() && filtered.every(r => r.type !== 'attributes' && !(r.target?.getAttribute?.('data-ag-typing-fx') === null && [...r.addedNodes, ...r.removedNodes].some(n => n?.matches?.(watch))))) {
+      return;
+    }
+    if (filtered.some(r => r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes]
       .some(n => n.matches?.(watch) || n.querySelector?.(watch)))) schedule();
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cascade-id'] });
@@ -218113,11 +218255,14 @@ if (typeof module !== 'undefined' && module.exports) {
     if (state.pluginSuspended) {
       return;
     }
+    const lastTypingAt = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    const nowPerfTick = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    const isTypingBurstActive = lastTypingAt > 0 && (nowPerfTick - lastTypingAt) >= 0 && (nowPerfTick - lastTypingAt) < 450;
     // 菜单行主题开关不依赖会话：首页等没有右上角胶囊的页面也在主循环里检查挂载
-    if (!menuBarThemeSwitch?.host?.isConnected) {
+    if (!isTypingBurstActive && !menuBarThemeSwitch?.host?.isConnected) {
       try { ensureMenuBarThemeSwitch(); } catch { }
     }
-    if (autoSwitchWaitingIdle && !hasActiveCompactionOrGeneration() && !quotaInFlightPromise) {
+    if (!isTypingBurstActive && autoSwitchWaitingIdle && !hasActiveCompactionOrGeneration() && !quotaInFlightPromise) {
       autoSwitchWaitingIdle = false;
       void syncQuotaFromHost(false, { silent: true, source: 'autoswitch_idle_resume' });
     }
@@ -218128,6 +218273,9 @@ if (typeof module !== 'undefined' && module.exports) {
     const layoutChanged = Boolean(nextLayout && nextLayout.layoutKey !== state.lastLayoutKey);
     if (nextLayout) state.lastLayoutKey = nextLayout.layoutKey;
     const paneCountChanged = Boolean(prevLayout && nextLayout && prevLayout.panes.length !== nextLayout.panes.length);
+    if (isTypingBurstActive && id === prevRoute && !layoutChanged && !paneCountChanged) {
+      return;
+    }
     if (id !== prevRoute || layoutChanged || paneCountChanged) {
       invalidateHostLayoutSignature();
       marketplaceRecheckForced = true;
@@ -218311,6 +218459,24 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       quotaBoardCtrl?.tickLiveCountdowns?.(tickNow);
     }
   }
+
+  const onGlobalTypingActivity = (ev) => {
+    const t = ev?.target;
+    if (!t || t.nodeType !== 1) return;
+    if (t.isContentEditable === true || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.getAttribute?.('contenteditable') === 'true') {
+      globalThis.__AG_METER_LAST_TYPING_AT__ = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+  };
+  document.addEventListener('keydown', onGlobalTypingActivity, { capture: true, passive: true });
+  document.addEventListener('beforeinput', onGlobalTypingActivity, { capture: true, passive: true });
+  document.addEventListener('input', onGlobalTypingActivity, { capture: true, passive: true });
+  activeDisposers.add(() => {
+    try { document.removeEventListener('keydown', onGlobalTypingActivity, true); } catch { }
+    try { document.removeEventListener('beforeinput', onGlobalTypingActivity, true); } catch { }
+    try { document.removeEventListener('input', onGlobalTypingActivity, true); } catch { }
+  });
 
   const timer = setInterval(tick, 500);
   // 监听 SPA 路由跳转，切会话微任务内立即清旧状态并发起新会话采集，消除轮询间隙旧数据残留
@@ -218782,7 +218948,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'ad4ed8c428f2c833',
+    buildId: '99113237dda66ba9',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

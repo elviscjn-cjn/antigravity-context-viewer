@@ -2211,17 +2211,34 @@
     var MutationObserverClass = root.MutationObserver || (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
     if (MutationObserverClass) {
       observer = new MutationObserverClass(function (mutations) {
+        var activeEl = doc.activeElement;
+        var activeEditable = (
+          activeEl
+          && activeEl.nodeType === 1
+          && (
+            activeEl.isContentEditable === true
+            || activeEl.tagName === 'TEXTAREA'
+            || activeEl.tagName === 'INPUT'
+            || (activeEl.getAttribute && activeEl.getAttribute('contenteditable') === 'true')
+          )
+        ) ? activeEl : null;
         for (var i = 0; i < mutations.length; i++) {
           var mutation = mutations[i];
+          var mt = mutation.target;
+          if (activeEditable && mt && (mt === activeEditable || (activeEditable.contains && activeEditable.contains(mt)))) {
+            continue;
+          }
           if (mutation.type === 'childList') {
             var added = mutation.addedNodes;
             for (var j = 0; j < added.length; j++) {
               enqueueNode(added[j]);
             }
           } else if (mutation.type === 'characterData') {
-            if (mutation.target) {
-              mutation.target._agyOriginal = undefined;
-              enqueueNode(mutation.target);
+            if (mt) {
+              var parentEl = mt.parentElement || mt.parentNode;
+              if (parentEl && parentEl.isContentEditable === true) continue;
+              mt._agyOriginal = undefined;
+              enqueueNode(mt);
             }
           }
         }

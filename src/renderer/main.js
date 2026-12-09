@@ -15398,8 +15398,34 @@
         scheduleHostDomMutationFlush({ urgent, syncSidebarAccount: sidebarTouched });
       });
 
+      const isActiveEditableMutationBatch = (mutations) => {
+        if (!Array.isArray(mutations) || mutations.length === 0) return false;
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        const activeEditable = (
+          activeEl
+          && activeEl.nodeType === 1
+          && (
+            activeEl.isContentEditable === true
+            || activeEl.tagName === 'TEXTAREA'
+            || activeEl.tagName === 'INPUT'
+            || activeEl.getAttribute?.('contenteditable') === 'true'
+          )
+        ) ? activeEl : null;
+        if (!activeEditable) return false;
+        for (let i = 0; i < mutations.length; i++) {
+          const m = mutations[i];
+          if (!m || (m.type !== 'characterData' && m.type !== 'childList')) return false;
+          const t = m.target;
+          if (!t || (t !== activeEditable && !(typeof activeEditable.contains === 'function' && activeEditable.contains(t)))) {
+            return false;
+          }
+        }
+        return true;
+      };
+
       hostDomObserver = new MutationObserver((mutations) => {
         if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
+        if (isActiveEditableMutationBatch(mutations)) return;
         // 换肤过渡窗口期跳过常规宿主 DOM 巡检，避免与宿主整窗样式重算叠加抢主线程
         if (typeof isThemeTransitionActive !== 'undefined' && isThemeTransitionActive) return;
         // host 自身的属性更新来自本插件的布局/避让逻辑，不是宿主页面变化。
@@ -62349,11 +62375,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (state.pluginSuspended) {
       return;
     }
+    const lastTypingAt = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    const nowPerfTick = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    const isTypingBurstActive = lastTypingAt > 0 && (nowPerfTick - lastTypingAt) >= 0 && (nowPerfTick - lastTypingAt) < 450;
     // 菜单行主题开关不依赖会话：首页等没有右上角胶囊的页面也在主循环里检查挂载
-    if (!menuBarThemeSwitch?.host?.isConnected) {
+    if (!isTypingBurstActive && !menuBarThemeSwitch?.host?.isConnected) {
       try { ensureMenuBarThemeSwitch(); } catch { }
     }
-    if (autoSwitchWaitingIdle && !hasActiveCompactionOrGeneration() && !quotaInFlightPromise) {
+    if (!isTypingBurstActive && autoSwitchWaitingIdle && !hasActiveCompactionOrGeneration() && !quotaInFlightPromise) {
       autoSwitchWaitingIdle = false;
       void syncQuotaFromHost(false, { silent: true, source: 'autoswitch_idle_resume' });
     }
@@ -62364,6 +62393,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const layoutChanged = Boolean(nextLayout && nextLayout.layoutKey !== state.lastLayoutKey);
     if (nextLayout) state.lastLayoutKey = nextLayout.layoutKey;
     const paneCountChanged = Boolean(prevLayout && nextLayout && prevLayout.panes.length !== nextLayout.panes.length);
+    if (isTypingBurstActive && id === prevRoute && !layoutChanged && !paneCountChanged) {
+      return;
+    }
     if (id !== prevRoute || layoutChanged || paneCountChanged) {
       invalidateHostLayoutSignature();
       marketplaceRecheckForced = true;
@@ -62547,6 +62579,24 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       quotaBoardCtrl?.tickLiveCountdowns?.(tickNow);
     }
   }
+
+  const onGlobalTypingActivity = (ev) => {
+    const t = ev?.target;
+    if (!t || t.nodeType !== 1) return;
+    if (t.isContentEditable === true || t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.getAttribute?.('contenteditable') === 'true') {
+      globalThis.__AG_METER_LAST_TYPING_AT__ = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+        ? performance.now()
+        : Date.now();
+    }
+  };
+  document.addEventListener('keydown', onGlobalTypingActivity, { capture: true, passive: true });
+  document.addEventListener('beforeinput', onGlobalTypingActivity, { capture: true, passive: true });
+  document.addEventListener('input', onGlobalTypingActivity, { capture: true, passive: true });
+  activeDisposers.add(() => {
+    try { document.removeEventListener('keydown', onGlobalTypingActivity, true); } catch { }
+    try { document.removeEventListener('beforeinput', onGlobalTypingActivity, true); } catch { }
+    try { document.removeEventListener('input', onGlobalTypingActivity, true); } catch { }
+  });
 
   const timer = setInterval(tick, 500);
   // 监听 SPA 路由跳转，切会话微任务内立即清旧状态并发起新会话采集，消除轮询间隙旧数据残留

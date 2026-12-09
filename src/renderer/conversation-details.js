@@ -920,9 +920,24 @@ function createConversationDetails(deps) {
   };
   for (const event of triggerEvents) document.addEventListener(event, onMore, true);
 
+  const isTypingActive = () => {
+    const ts = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    if (!ts) return false;
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    return (now - ts) >= 0 && (now - ts) < 400;
+  };
   const watch = [tid('pane-titlebar-toolbar'), tid('titlebar-more-actions'), '[data-cascade-id]'].join(',');
   const observer = new MutationObserver(records => {
-    if (records.some(r => r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes]
+    const activeEl = document.activeElement;
+    const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
+    const filtered = activeEditable
+      ? records.filter(r => r.target !== activeEditable && !activeEditable.contains?.(r.target))
+      : records;
+    if (!filtered.length) return;
+    if (isTypingActive() && filtered.every(r => r.type !== 'attributes' && !(r.target?.getAttribute?.('data-ag-typing-fx') === null && [...r.addedNodes, ...r.removedNodes].some(n => n?.matches?.(watch))))) {
+      return;
+    }
+    if (filtered.some(r => r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes]
       .some(n => n.matches?.(watch) || n.querySelector?.(watch)))) schedule();
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-cascade-id'] });

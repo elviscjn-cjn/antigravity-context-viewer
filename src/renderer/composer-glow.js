@@ -1591,8 +1591,24 @@
       });
     }
 
+    let inputRecheckTimer = null;
+    let lastInputGeoSyncAt = 0;
+
     function onInput() {
-      syncGeometry();
+      const cfg = getConfig();
+      if (disposed || !cfg.enabled) return;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if ((now - lastInputGeoSyncAt) >= 150) {
+        lastInputGeoSyncAt = now;
+        syncGeometry();
+      } else if (!inputRecheckTimer) {
+        inputRecheckTimer = setTimeout(() => {
+          inputRecheckTimer = null;
+          if (disposed || !getConfig().enabled) return;
+          lastInputGeoSyncAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          syncGeometry();
+        }, 150);
+      }
       refreshDomInputState(true);
     }
 
@@ -1644,18 +1660,31 @@
     }
 
     function rebindEditorObserver() {
+      const cfg = getConfig();
+      if (!cfg.enabled) {
+        try { editorMutationObserver?.disconnect?.(); } catch { }
+        editorMutationObserver = null;
+        observedEditor = null;
+        return;
+      }
       const ed = findEditorInShell(shell);
-      if (ed === observedEditor) return;
+      if (ed === observedEditor && editorMutationObserver) return;
       try { editorMutationObserver?.disconnect?.(); } catch { }
       editorMutationObserver = null;
       observedEditor = ed;
       if (ed && typeof MutationObserver === 'function') {
         editorMutationObserver = new MutationObserver(() => {
-          if (disposed) return;
-          refreshDomInputState(false);
+          if (disposed || !getConfig().enabled) return;
+          if (!inputRecheckTimer) {
+            inputRecheckTimer = setTimeout(() => {
+              inputRecheckTimer = null;
+              if (disposed || !getConfig().enabled) return;
+              refreshDomInputState(false);
+            }, 120);
+          }
         });
         try {
-          editorMutationObserver.observe(ed, { childList: true, subtree: true, characterData: true });
+          editorMutationObserver.observe(ed, { childList: true, subtree: true });
         } catch { }
       }
     }
@@ -1801,6 +1830,7 @@
 
     function markDirtyAndSync() {
       instState.dirtyStaticFrame = true;
+      rebindEditorObserver();
       syncGeometry();
       syncThemeAttr();
       if (engine === 'css-fallback') syncFallbackStyles();
@@ -1815,6 +1845,10 @@
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (inputRecheckTimer) {
+        clearTimeout(inputRecheckTimer);
+        inputRecheckTimer = null;
+      }
       try { resizeObserver?.disconnect?.(); } catch { }
       try { editorMutationObserver?.disconnect?.(); } catch { }
       resizeObserver = null;

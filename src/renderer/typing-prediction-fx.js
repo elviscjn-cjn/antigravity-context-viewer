@@ -2896,7 +2896,53 @@
       ensureLoopRunning();
     };
 
+    let caretSyncRafId = null;
+    let caretSyncPendingForce = false;
+    let caretSyncPendingRefresh = false;
+    let caretSyncPendingAccept = false;
+    let caretSyncPendingSparks = false;
+    let inputCoalescedInFrame = false;
+
+    function cancelCaretSyncRaf() {
+      if (caretSyncRafId !== null) {
+        cancelRaf(caretSyncRafId);
+        caretSyncRafId = null;
+      }
+      caretSyncPendingForce = false;
+      caretSyncPendingRefresh = false;
+      caretSyncPendingAccept = false;
+      caretSyncPendingSparks = false;
+      inputCoalescedInFrame = false;
+    }
+
+    function scheduleCaretSync(opts = {}) {
+      if (disposed || !getConfig().enabled) return;
+      if (opts.force) caretSyncPendingForce = true;
+      if (opts.refresh) caretSyncPendingRefresh = true;
+      if (opts.accept) caretSyncPendingAccept = true;
+      if (opts.sparks) caretSyncPendingSparks = true;
+      if (caretSyncRafId !== null) return;
+      caretSyncRafId = scheduleRaf(() => {
+        const force = caretSyncPendingForce;
+        const needRefresh = caretSyncPendingRefresh;
+        const needAccept = caretSyncPendingAccept;
+        const needSparks = caretSyncPendingSparks;
+        caretSyncRafId = null;
+        caretSyncPendingForce = false;
+        caretSyncPendingRefresh = false;
+        caretSyncPendingAccept = false;
+        caretSyncPendingSparks = false;
+        inputCoalescedInFrame = false;
+        if (disposed || !getConfig().enabled) return;
+        measureAndSyncCaret(force);
+        if (needSparks && !isComposing) spawnKeystrokeSparks();
+        if (needRefresh) refreshPredictionState();
+        if (needAccept) checkPendingAcceptance();
+      });
+    }
+
     const onInput = () => {
+      if (disposed || !getConfig().enabled) return;
       if (!isComposing) {
         keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.50);
       }
@@ -2906,9 +2952,12 @@
       }
       refreshPredictionState();
       checkPendingAcceptance();
+      inputCoalescedInFrame = true;
+      scheduleCaretSync({});
     };
 
     const onKeyDown = (e) => {
+      if (disposed || !getConfig().enabled) return;
       const now = nowMs();
       const inIme = Boolean(e?.isComposing || e?.keyCode === 229 || isComposing || (now - lastCompositionEndAt < TYPING_PREDICTION_FX_IME_GRACE_MS));
       if (inIme) {
@@ -2936,14 +2985,30 @@
       }
     };
 
+    const onScrollEvent = () => {
+      if (disposed || !getConfig().enabled) return;
+      measureAndSyncCaret(false);
+      refreshPredictionState();
+    };
+
     const onCaretEvent = () => {
+      if (disposed || !getConfig().enabled) return;
+      if (inputCoalescedInFrame && !pendingAccept) {
+        scheduleCaretSync({ refresh: true, accept: true });
+        return;
+      }
       measureAndSyncCaret(false);
       refreshPredictionState();
       checkPendingAcceptance();
     };
 
     const onSelectionChange = () => {
+      if (disposed || !getConfig().enabled) return;
       if (!isFocused && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) return;
+      if (inputCoalescedInFrame) {
+        scheduleCaretSync({});
+        return;
+      }
       measureAndSyncCaret(false);
     };
 
@@ -2956,7 +3021,7 @@
     editorEl.addEventListener?.('keydown', onKeyDown);
     editorEl.addEventListener?.('keyup', onCaretEvent);
     editorEl.addEventListener?.('click', onCaretEvent);
-    editorEl.addEventListener?.('scroll', onCaretEvent, { passive: true });
+    editorEl.addEventListener?.('scroll', onScrollEvent, { passive: true });
     doc.addEventListener?.('selectionchange', onSelectionChange);
 
     let resizeObserver = null;
@@ -2974,27 +3039,25 @@
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
       try {
         mutationObserver = new win.MutationObserver((records) => {
-          if (disposed) return;
+          if (disposed || !getConfig().enabled) return;
           let relevant = false;
           for (const rec of records) {
             const tgt = rec.target;
             if (!tgt || tgt === layerEl || tgt === canvasEl || tgt === ghostOverlayEl || tgt === ghostTextEl || tgt === ghostTabEl) continue;
             if (tgt.getAttribute?.('data-ag-typing-fx') || tgt.closest?.('[data-ag-typing-fx]')) continue;
+            if (tgt === editorEl || editorEl.contains?.(tgt)) continue;
             if (rec.type === 'attributes' && tgt === hostParent && rec.attributeName === 'class') continue;
             relevant = true;
             break;
           }
           if (!relevant || moPendingTimer !== null) return;
-          // 异步宏任务节流：杜绝微任务队列内 DOM 读写重入死循环
           moPendingTimer = setTimeout(() => {
             moPendingTimer = null;
-            if (disposed) return;
-            refreshPredictionState();
-            measureAndSyncCaret(false);
-            checkPendingAcceptance();
-          }, 16);
+            if (disposed || !getConfig().enabled) return;
+            scheduleCaretSync({ refresh: true, accept: true });
+          }, 48);
         });
-        mutationObserver.observe(hostParent, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        mutationObserver.observe(hostParent, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
       } catch {
         mutationObserver = null;
       }
@@ -3105,6 +3168,7 @@
         if (disposed) return;
         disposed = true;
         stopLoop();
+        cancelCaretSyncRaf();
         particles.length = 0;
         sweepAnim = null;
         pendingAccept = null;
@@ -3120,7 +3184,7 @@
         try { editorEl.removeEventListener?.('keydown', onKeyDown); } catch { }
         try { editorEl.removeEventListener?.('keyup', onCaretEvent); } catch { }
         try { editorEl.removeEventListener?.('click', onCaretEvent); } catch { }
-        try { editorEl.removeEventListener?.('scroll', onCaretEvent); } catch { }
+        try { editorEl.removeEventListener?.('scroll', onScrollEvent); } catch { }
         try { doc.removeEventListener?.('selectionchange', onSelectionChange); } catch { }
         try { resizeObserver?.disconnect?.(); } catch { }
         try { mutationObserver?.disconnect?.(); } catch { }

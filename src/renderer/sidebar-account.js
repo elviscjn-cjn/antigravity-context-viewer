@@ -4031,8 +4031,11 @@ ${sharedTierBadgeCss}
       if (target) {
         observer = new MutationObserver((mutations) => {
           if (disposed) return;
+          const activeEl = document.activeElement;
+          const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
           for (const m of mutations || []) {
             const tgt = m?.target;
+            if (activeEditable && tgt && (tgt === activeEditable || activeEditable.contains?.(tgt))) continue;
             if (isPluginOwned(tgt)) continue;
             // 会话正文内流式追加与滚动节点变动不影响左侧栏账号胶囊：已健康挂载时直接跳过
             if (mountedOk && hostEl && hostEl.isConnected) {

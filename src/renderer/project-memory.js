@@ -509,9 +509,22 @@ function createProjectMemory(deps) {
     request('read', conversation, { draft }).then(reflect);
   }
 
+  const isTypingActive = () => {
+    const ts = Number(globalThis.__AG_METER_LAST_TYPING_AT__ || 0);
+    if (!ts) return false;
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    return (now - ts) >= 0 && (now - ts) < 400;
+  };
   const watched = '#agent-permissions,[data-testid="project-selector-trigger"],[data-testid="location-selector-trigger"],[data-cascade-id]';
   const observer = new MutationObserver(records => {
-    if (modal || row?.isConnected || records.some(r => r.target.closest?.(watched) || [...r.addedNodes].some(n => n.matches?.(watched) || n.querySelector?.(watched)))) {
+    const activeEl = document.activeElement;
+    const activeEditable = activeEl && activeEl.nodeType === 1 && (activeEl.isContentEditable === true || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'INPUT') ? activeEl : null;
+    const filtered = activeEditable
+      ? records.filter(r => r.target !== activeEditable && !activeEditable.contains?.(r.target))
+      : records;
+    if (!filtered.length) return;
+    if (isTypingActive() && !modal && !row?.isConnected) return;
+    if (modal || row?.isConnected || filtered.some(r => r.target.closest?.(watched) || [...r.addedNodes].some(n => n.matches?.(watched) || n.querySelector?.(watched)))) {
       schedule();
     }
   });
