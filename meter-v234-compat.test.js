@@ -1028,9 +1028,14 @@ test('SSH 2.36.0 SOCKS5 远端 Session 窗口通过 context-meter:get-quota 经 
     }
   };
 
+  const sshTmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v234-ssh-quota-'));
+  const prevSshStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = sshTmpState;
   t.after(() => {
     meterMain.clearCapturedCsrfToken(remoteOrigin, mockRemoteSession);
     collector.resetQuotaHostCacheForTest();
+    if (prevSshStateDir === undefined) delete process.env.AG_METER_STATE_DIR; else process.env.AG_METER_STATE_DIR = prevSshStateDir;
+    fs.rmSync(sshTmpState, { recursive: true, force: true });
   });
 
   // 注册到独立 mock ipcMain

@@ -775,6 +775,35 @@ test('修复2真机回归-排除 sidecar_sdk --import= 侧车误判运行中，�
   assert.ok(!/taskkill\.exe|\/F\b|Stop-Process/i.test(fnMatch[0]), '优雅关闭函数内绝不可包含强杀命令');
 });
 
+test('测试隔离保护: stopWatchDaemon 在测试模式下遇到真实/非隔离状态目录必须拒绝执行，仅允许临时状态目录', async (t) => {
+  const cli = require('./cli');
+  const tmpState = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-stop-watch-iso-'));
+  t.after(() => fs.rmSync(tmpState, { recursive: true, force: true }));
+
+  const nonIsolatedDir = path.join(os.homedir(), 'AppData', 'Local', 'AntigravityContextMeter-non-isolated-guard-test');
+  await assert.rejects(
+    () => cli.stopWatchDaemon({ stateDir: nonIsolatedDir }),
+    /测试模式.*拒绝.*状态目录|真实状态目录/
+  );
+
+  // 未传 stateDir 且未设隔离 AG_METER_STATE_DIR 时，同样必须拒绝触碰默认真实状态目录
+  const prevStateEnv = process.env.AG_METER_STATE_DIR;
+  delete process.env.AG_METER_STATE_DIR;
+  try {
+    await assert.rejects(
+      () => cli.stopWatchDaemon({}),
+      /测试模式.*拒绝.*状态目录|真实状态目录/
+    );
+  } finally {
+    if (prevStateEnv !== undefined) process.env.AG_METER_STATE_DIR = prevStateEnv;
+  }
+
+  // 隔离临时状态目录允许正常执行
+  const okRes = await cli.stopWatchDaemon({ stateDir: tmpState });
+  assert.equal(okRes.ok, true);
+});
+
+
 
 
 

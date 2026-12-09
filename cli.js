@@ -3085,6 +3085,12 @@ async function runWatchDaemon(options = {}) {
  */
 async function stopWatchDaemon(options = {}) {
   const stateDir = options.stateDir || getStateDir();
+  const inTestMode = process.env.AG_METER_TEST_MODE === '1'
+    || process.env.NODE_ENV === 'test'
+    || Boolean(process.env.NODE_TEST_CONTEXT);
+  if (inTestMode && !isIsolatedTestPath(stateDir)) {
+    throw new Error(`测试模式拒绝在真实状态目录执行 stopWatchDaemon: ${stateDir}`);
+  }
   const pidPath = getWatchPidPath(stateDir);
   const metaPath = getWatchMetaPath(stateDir);
   const watchPid = readWatchPid(stateDir);
@@ -5472,22 +5478,24 @@ async function main() {
     }
   } else if (cmd === 'install-plugin' || cmd === 'migrate-to-plugin') {
     const { installNativePlugin } = require('./native-plugin-installer');
-    const parsePluginDirFlag = () => {
-      const idx = args.indexOf('--plugin-dir');
+    const parseFlagValue = (flag) => {
+      const idx = args.indexOf(flag);
       if (idx < 0) return undefined;
       const val = String(args[idx + 1] || '').trim();
       if (!val || val.startsWith('--')) {
-        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+        throw new Error(`${flag} 参数缺少有效的目录路径`);
       }
       return val;
     };
-    const pluginDirArg = parsePluginDirFlag();
+    const pluginDirArg = parseFlagValue('--plugin-dir');
+    const stateDirArg = parseFlagValue('--state-dir');
     const mountMode = args.includes('--sidecar-only') ? 'sidecar-only' : 'dual';
     const restoreLegacyAsar = cmd === 'migrate-to-plugin' || args.includes('--restore-asar');
     const configureLauncher = !args.includes('--no-launcher');
     const res = await installNativePlugin({
       sourceDir: __dirname,
       pluginDir: pluginDirArg,
+      ...(stateDirArg ? { stateDir: stateDirArg } : {}),
       mountMode,
       restoreLegacyAsar,
       configureLauncher,
@@ -5512,18 +5520,21 @@ async function main() {
     console.log(`   - 下一步: 打开 Antigravity 左侧 Customizations / Plugins -> Installed 启用 AGY-Context，并从桌面快捷方式或侧栏「重启客户端」启动生效.`);
   } else if (cmd === 'uninstall-plugin') {
     const { uninstallNativePlugin } = require('./native-plugin-installer');
-    const idx = args.indexOf('--plugin-dir');
-    let pluginDirArg;
-    if (idx >= 0) {
+    const parseUninstallFlag = (flag) => {
+      const idx = args.indexOf(flag);
+      if (idx < 0) return undefined;
       const val = String(args[idx + 1] || '').trim();
       if (!val || val.startsWith('--')) {
-        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+        throw new Error(`${flag} 参数缺少有效的目录路径`);
       }
-      pluginDirArg = val;
-    }
+      return val;
+    };
+    const pluginDirArg = parseUninstallFlag('--plugin-dir');
+    const stateDirArg = parseUninstallFlag('--state-dir');
     const res = await uninstallNativePlugin({
       sourceDir: __dirname,
       pluginDir: pluginDirArg,
+      ...(stateDirArg ? { stateDir: stateDirArg } : {}),
       cleanLauncher: !args.includes('--keep-launcher'),
       force: args.includes('--force')
     });
@@ -5534,16 +5545,21 @@ async function main() {
   } else if (cmd === 'plugin-status') {
     const { inspectNativeMigrationStatus } = require('./native-plugin-installer');
     const { inspectLauncherStatus } = require('./launcher-config');
-    const idx = args.indexOf('--plugin-dir');
-    let pluginDirArg;
-    if (idx >= 0) {
+    const parseStatusFlag = (flag) => {
+      const idx = args.indexOf(flag);
+      if (idx < 0) return undefined;
       const val = String(args[idx + 1] || '').trim();
       if (!val || val.startsWith('--')) {
-        throw new Error('--plugin-dir 参数缺少有效的目录路径');
+        throw new Error(`${flag} 参数缺少有效的目录路径`);
       }
-      pluginDirArg = val;
-    }
-    const st = inspectNativeMigrationStatus({ pluginDir: pluginDirArg });
+      return val;
+    };
+    const pluginDirArg = parseStatusFlag('--plugin-dir');
+    const stateDirArg = parseStatusFlag('--state-dir');
+    const st = inspectNativeMigrationStatus({
+      pluginDir: pluginDirArg,
+      ...(stateDirArg ? { stateDir: stateDirArg } : {})
+    });
     const lc = inspectLauncherStatus();
     console.log(`AGY-Context 插件状态:`);
     console.log(`   - 插件目录: ${st.pluginDir} (${st.pluginInstalled ? `已安装 v${st.installedVersion || 'unknown'}` : '未安装'})`);

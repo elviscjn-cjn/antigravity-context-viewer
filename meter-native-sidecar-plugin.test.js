@@ -700,7 +700,10 @@ test('live-host: createCdpBridgeManager.getCdpSessionFetch 代理 Remote SSH 同
     (err) => err && err.name === 'AbortError'
   );
 
-  // 3. 挂载到 live-host 处理真实 /scan 与 /turn-state 请求
+  // 3. 挂载到 live-host 处理真实 /scan 与 /turn-state 请求（隔离状态目录，防止写入真实 accounts_v1.json）
+  const sshTmpState = makeTmpDir('ag-ssh-live-state-');
+  const prevSshStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = sshTmpState;
   const handler = createLiveRequestHandler({
     secret: 'test-secret-ssh',
     getAllowedOrigins: () => new Set([remoteOrigin]),
@@ -750,6 +753,8 @@ test('live-host: createCdpBridgeManager.getCdpSessionFetch 代理 Remote SSH 同
       srv.closeAllConnections?.();
     });
     mgr.closeAll();
+    if (prevSshStateDir === undefined) delete process.env.AG_METER_STATE_DIR; else process.env.AG_METER_STATE_DIR = prevSshStateDir;
+    fs.rmSync(sshTmpState, { recursive: true, force: true });
   }
 });
 
@@ -843,24 +848,35 @@ test('cli.js: 插件子命令与全部新参数均通过 CLI 白名单解析', (
   const { execFileSync } = require('child_process');
   const tmp = makeTmpDir('ag-cli-plugin-');
   const targetPluginDir = path.join(tmp, 'plugins', 'context-meter');
+  const isolatedStateDir = path.join(tmp, 'state');
+  fs.mkdirSync(isolatedStateDir, { recursive: true });
+  const cliEnv = {
+    ...process.env,
+    AG_METER_TEST_MODE: '1',
+    AG_METER_STATE_DIR: isolatedStateDir
+  };
   try {
     const out = execFileSync(process.execPath, [
       path.join(ROOT, 'cli.js'),
       'install-plugin',
       '--no-launcher',
       '--sidecar-only',
+      '--state-dir',
+      isolatedStateDir,
       '--plugin-dir',
       targetPluginDir
-    ], { encoding: 'utf8', env: { ...process.env, AG_METER_TEST_MODE: '1' } });
+    ], { encoding: 'utf8', env: cliEnv });
     assert.ok(out.includes('AGY-Context 插件安装完成'));
     assert.ok(fs.existsSync(path.join(targetPluginDir, 'sidecars', 'panel', 'sidecar.json')));
 
     const stOut = execFileSync(process.execPath, [
       path.join(ROOT, 'cli.js'),
       'plugin-status',
+      '--state-dir',
+      isolatedStateDir,
       '--plugin-dir',
       targetPluginDir
-    ], { encoding: 'utf8', env: { ...process.env, AG_METER_TEST_MODE: '1' } });
+    ], { encoding: 'utf8', env: cliEnv });
     assert.ok(stOut.includes('AGY-Context 插件状态'));
     assert.ok(stOut.includes('已安装'));
 
@@ -868,9 +884,11 @@ test('cli.js: 插件子命令与全部新参数均通过 CLI 白名单解析', (
       path.join(ROOT, 'cli.js'),
       'uninstall-plugin',
       '--keep-launcher',
+      '--state-dir',
+      isolatedStateDir,
       '--plugin-dir',
       targetPluginDir
-    ], { encoding: 'utf8', env: { ...process.env, AG_METER_TEST_MODE: '1' } });
+    ], { encoding: 'utf8', env: cliEnv });
     assert.ok(unOut.includes('AGY-Context 插件卸载完成'));
     assert.equal(fs.existsSync(targetPluginDir), false);
   } finally {
