@@ -12,6 +12,7 @@ const {
   CODE_COLLAPSE_USER_ATTR,
   DEFAULT_THRESHOLD_LINES,
   countCodeLines,
+  extractCodeText,
   normalizePrefs,
   createCodeBlockCollapseController
 } = require('./src/renderer/code-block-collapse');
@@ -102,6 +103,8 @@ function createMockElement(tagName, ownerDoc) {
       const match = (node) => {
         if (sel === 'pre') return node.tagName === 'PRE';
         if (sel === 'code') return node.tagName === 'CODE';
+        if (sel === '.code-line') return String(node.className || '').split(/\s+/).includes('code-line');
+        if (sel === '.line-content') return String(node.className || '').split(/\s+/).includes('line-content');
         if (sel === '.ag-cc-meta') return node.className === 'ag-cc-meta';
         if (sel === 'button[data-ag-cc-action="toggle"]') {
           return node.tagName === 'BUTTON' && node.getAttribute('data-ag-cc-action') === 'toggle';
@@ -238,6 +241,42 @@ test('auto-collapses blocks over 12 lines, keeps <=12 lines untouched, supports 
   assert.equal(doc.getElementById(CODE_COLLAPSE_STYLE_ID), null);
   assert.equal(longPre.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
   assert.equal(longPre.nextElementSibling, null);
+});
+
+test('supports Antigravity native .md-code-surface > .code-block > .code-line structure without newlines', () => {
+  const doc = createMockDocument();
+  const pre = doc.createElement('pre');
+  const surface = doc.createElement('div');
+  surface.className = 'md-code-surface';
+  const header = doc.createElement('div');
+  header.textContent = 'powershell';
+  surface.appendChild(header);
+  const block = doc.createElement('div');
+  block.className = 'code-block';
+  for (let i = 1; i <= 15; i += 1) {
+    const line = doc.createElement('div');
+    line.className = 'code-line';
+    const content = doc.createElement('div');
+    content.className = 'line-content';
+    content.textContent = `echo "row ${i}"`;
+    line.appendChild(content);
+    block.appendChild(line);
+  }
+  surface.appendChild(block);
+  pre.appendChild(surface);
+  doc.body.appendChild(pre);
+
+  assert.equal(countCodeLines(pre), 15);
+  const extracted = extractCodeText(pre);
+  assert.equal(extracted.split('\n').length, 15);
+  assert.ok(!extracted.includes('powershell'), 'extracted code should not include header language label');
+  assert.ok(extracted.startsWith('echo "row 1"\necho "row 2"'));
+
+  const ctrl = createCodeBlockCollapseController({ document: doc, window: {}, lang: 'zh-CN' });
+  ctrl.start();
+  assert.equal(pre.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
+  assert.ok(pre.nextElementSibling && pre.nextElementSibling.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true');
+  ctrl.dispose();
 });
 
 test('built meter-renderer.js includes AGCodeBlockCollapse module', () => {

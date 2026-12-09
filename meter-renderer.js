@@ -137238,11 +137238,11 @@ if (typeof module !== 'undefined' && module.exports) {
  * Antigravity 聊天区超长代码块自动折叠与底部操作栏模块 (code-block-collapse.js)
  *
  * 职责：
- * 1. 自动检测聊天内容中的 <pre> 代码块（powershell / bash / 各类代码），
- *    超过阈值（默认 12 行）时自动折叠为紧凑预览，避免超长代码阻断正文阅读。
+ * 1. 自动检测聊天内容中的 <pre> 代码块（同时兼容 Antigravity 原生 .md-code-surface > .code-block > .code-line
+ *    行节点结构，以及标准 Markdown <pre><code> 文本换行结构），超过阈值（默认 12 行）时自动折叠为紧凑预览。
  * 2. 在代码块底部紧贴挂载轻量操作栏，提供「展开/收起」与「复制」按钮，
  *    无需为了收起或复制代码反复滚回代码块顶部右上角。
- * 3. 采用非破坏性 DOM 增强（不移动 <pre> 节点、不改写 <code> 文本），
+ * 3. 采用非破坏性 DOM 增强（不移动 <pre> 节点、不改写代码正文），
  *    尊重用户手动展开/收起状态，兼容深浅色主题、流式输出与热重载清理。
  */
 (function (rootScope) {
@@ -137324,11 +137324,21 @@ if (typeof module !== 'undefined' && module.exports) {
     }
   }
 
+  function getCodeLineNodes(preEl) {
+    if (!preEl || typeof preEl.querySelectorAll !== 'function') return [];
+    const lines = preEl.querySelectorAll('.code-line');
+    return lines && lines.length > 0 ? Array.from(lines) : [];
+  }
+
   /**
-   * 统计 <pre> 代码块的有效行数（忽略末尾单个换行符）
+   * 统计 <pre> 代码块的有效行数：
+   * 1. 优先统计 Antigravity 原生 .code-line 节点数；
+   * 2. 回退至标准 <pre><code> 的换行符统计（忽略末尾单个换行符）。
    */
   function countCodeLines(preEl) {
     if (!preEl) return 0;
+    const lineNodes = getCodeLineNodes(preEl);
+    if (lineNodes.length > 0) return lineNodes.length;
     const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
     const text = String((codeEl ? codeEl.textContent : preEl.textContent) || '');
     if (!text) return 0;
@@ -137337,8 +137347,22 @@ if (typeof module !== 'undefined' && module.exports) {
     return normalized.split('\n').length;
   }
 
+  /**
+   * 提取纯代码正文用于底部一键复制：
+   * 1. Antigravity 原生 .code-line 结构按 .line-content 逐行拼接 \n（不混入顶部语言标题栏）；
+   * 2. 回退至标准 <code> / <pre> 文本。
+   */
   function extractCodeText(preEl) {
     if (!preEl) return '';
+    const lineNodes = getCodeLineNodes(preEl);
+    if (lineNodes.length > 0) {
+      return lineNodes
+        .map((lineEl) => {
+          const contentEl = typeof lineEl.querySelector === 'function' ? lineEl.querySelector('.line-content') : null;
+          return String((contentEl ? contentEl.textContent : lineEl.textContent) || '');
+        })
+        .join('\n');
+    }
     const codeEl = typeof preEl.querySelector === 'function' ? preEl.querySelector('code') : null;
     return String((codeEl ? codeEl.textContent : preEl.textContent) || '');
   }
@@ -137359,10 +137383,19 @@ if (typeof module !== 'undefined' && module.exports) {
   function ensureStyles(doc, previewLines) {
     if (!doc || !doc.head) return;
     const existing = doc.getElementById(CODE_COLLAPSE_STYLE_ID);
-    const maxHeightEm = Math.max(4, Number(previewLines || DEFAULT_PREVIEW_LINES) * 1.55);
+    const maxHeightRem = Math.max(4, Number(previewLines || DEFAULT_PREVIEW_LINES) * 1.45);
     const cssText = `
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"] {
-        max-height: ${maxHeightEm.toFixed(2)}em !important;
+      /* Antigravity 原生 .md-code-surface 结构：仅折叠内部 .code-block 正文，保留顶栏完整可见 */
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"] .code-block {
+        max-height: ${maxHeightRem.toFixed(2)}rem !important;
+        overflow-y: hidden !important;
+        position: relative !important;
+        mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
+      }
+      /* 标准 Markdown <pre><code> 兜底折叠 */
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"]:not(:has(.code-block)) {
+        max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
@@ -137373,10 +137406,10 @@ if (typeof module !== 'undefined' && module.exports) {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin-top: -2px;
-        margin-bottom: 8px;
-        padding: 4px 10px;
-        border-radius: 0 0 8px 8px;
+        margin-top: -6px;
+        margin-bottom: 10px;
+        padding: 5px 12px;
+        border-radius: 0 0 10px 10px;
         border: 1px solid rgba(128, 128, 128, 0.22);
         border-top: 1px solid rgba(128, 128, 128, 0.14);
         background: rgba(128, 128, 128, 0.08);
@@ -219188,7 +219221,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'ac4173c03caa2a34',
+    buildId: '156226b8a269d056',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
