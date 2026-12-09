@@ -23,6 +23,10 @@ const {
 const DEFAULT_UPSTREAM_CLOUDCODE_URL = 'https://daily-cloudcode-pa.googleapis.com';
 const CHECKPOINTER_KEY = 'CASCADE_USE_EXPERIMENT_CHECKPOINTER';
 const CHECKPOINTER_PREFIX = `${CHECKPOINTER_KEY}/`;
+const CHECKPOINT_VARIANT_KEY = 'checkpoint-variant';
+const MIN_CONTEXT_LIMIT = 32000;
+const MAX_CONTEXT_LIMIT = 2000000;
+const MIN_OUTPUT_RESERVE = 40000;
 const MAX_INTERCEPT_BYTES = 16 * 1024 * 1024;
 const TRANSIENT_FAILURE_WINDOW_MS = 60 * 1000;
 const TRANSIENT_FAILURE_THRESHOLD = 2;
@@ -121,33 +125,79 @@ function normalizeContextOverrides(rawRules) {
     const key = String(k || '').trim();
     if (!key || key.length > 140) continue;
     const num = Number(v);
-    if (Number.isSafeInteger(num) && num >= 32000 && num <= 2000000) {
+    if (Number.isSafeInteger(num) && num >= MIN_CONTEXT_LIMIT && num <= MAX_CONTEXT_LIMIT) {
       clean[key] = num;
     }
   }
   return clean;
 }
 
-function matchOverrideLimit(rules, candidates = []) {
+function matchOverrideRule(rules, candidates = []) {
   const ruleKeys = Object.keys(rules || {});
   if (ruleKeys.length === 0) return null;
   for (const raw of candidates) {
     const c = String(raw || '').trim();
     if (!c) continue;
-    if (rules[c]) return rules[c];
+    if (Object.prototype.hasOwnProperty.call(rules, c)) {
+      return { value: rules[c], isWildcard: c === '*' };
+    }
     const lower = c.toLowerCase();
     for (const rk of ruleKeys) {
+      if (rk === '*') continue;
       const rLow = rk.toLowerCase();
       if (rLow === lower || (rLow.startsWith('model:') && lower.includes(rLow.slice(6)))) {
-        return rules[rk];
+        return { value: rules[rk], isWildcard: false };
       }
     }
   }
-  return rules['*'] || null;
+  if (Object.prototype.hasOwnProperty.call(rules, '*')) {
+    return { value: rules['*'], isWildcard: true };
+  }
+  return null;
+}
+
+function computeModelDynamicCeiling(modelInfo) {
+  const maxTokens = Number(modelInfo?.maxTokens ?? modelInfo?.max_tokens ?? 0);
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0) return 0;
+  const rawOutput = Number(modelInfo?.maxOutputTokens ?? modelInfo?.max_output_tokens ?? 0);
+  const maxOutput = Number.isFinite(rawOutput) && rawOutput > 0 ? rawOutput : 0;
+  const reserve = Math.max(maxOutput, MIN_OUTPUT_RESERVE);
+  return maxTokens > reserve ? Math.floor(maxTokens - reserve) : 0;
+}
+
+function patchCheckpointerJsonString(rawJsonStr, limit) {
+  const limitStr = String(limit);
+  if (typeof rawJsonStr === 'string' && rawJsonStr.trim()) {
+    try {
+      const parsed = JSON.parse(rawJsonStr);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const alreadySame = (
+          String(parsed.max_token_limit || '') === limitStr &&
+          parsed.maxTokenLimit === undefined &&
+          parsed.maxTokens === undefined &&
+          parsed.checkpointThreshold === undefined
+        );
+        if (alreadySame) {
+          return { changed: false, value: rawJsonStr };
+        }
+        delete parsed.maxTokenLimit;
+        delete parsed.maxTokens;
+        delete parsed.checkpointThreshold;
+        parsed.max_token_limit = limitStr;
+        return { changed: true, value: JSON.stringify(parsed) };
+      }
+    } catch { }
+  }
+  return { changed: true, value: JSON.stringify({ max_token_limit: limitStr }) };
 }
 
 /**
- * 改写 `/v1internal:fetchAvailableModels` 响应体中的实验性上下文上限配置
+ * 改写 `/v1internal:fetchAvailableModels` 响应体中的模型级实验上下文上限配置。
+ * 对齐 Language Server 真实契约：
+ * - 挂载路径：`models[key].modelExperiments.experiments[flagKey] = { stringValue }`
+ * - 内层结构：`CheckpointConfig` JSON (`max_token_limit`)，保留原有 `strategy` / `token_threshold` 等字段
+ * - 同步覆盖 `sharedModelExperiments` 引用的变体键与 `checkpoint-variant` 指定键，并从 `ignoreExperimentNames` 中移除屏蔽项
+ * - 遵守 `ValidateCheckpointConfigForModelInfo` 上界约束：不超过该模型 `maxTokens - max(maxOutputTokens, 40000)`
  */
 function rewriteFetchAvailableModelsPayload(rawText, overrides) {
   const rules = normalizeContextOverrides(overrides);
@@ -159,94 +209,99 @@ function rewriteFetchAvailableModelsPayload(rawText, overrides) {
   } catch {
     return { modified: false, text: rawText };
   }
-  if (!data || typeof data !== 'object') return { modified: false, text: rawText };
+  if (!data || typeof data !== 'object' || !data.models || typeof data.models !== 'object') {
+    return { modified: false, text: rawText };
+  }
 
+  const sharedMap = (data.sharedModelExperiments && typeof data.sharedModelExperiments === 'object')
+    ? data.sharedModelExperiments
+    : {};
   let modified = false;
 
-  // 1. 改写 models 映射表内的 experimentConfig 配置
-  if (data.models && typeof data.models === 'object') {
-    for (const [modelKey, modelInfo] of Object.entries(data.models)) {
-      if (!modelInfo || typeof modelInfo !== 'object') continue;
-      const limit = matchOverrideLimit(rules, [
-        modelKey,
-        modelInfo.model,
-        modelInfo.modelId,
-        modelInfo.displayName
-      ]);
-      if (!limit) continue;
-      if (modelInfo.experimentConfig && typeof modelInfo.experimentConfig === 'object') {
-        const prevMax = Number(modelInfo.experimentConfig.maxTokens || 0);
-        const prevThreshold = Number(modelInfo.experimentConfig.checkpointThresholdTokens || 0);
-        if (prevMax !== limit || prevThreshold !== limit) {
-          modelInfo.experimentConfig.maxTokens = limit;
-          modelInfo.experimentConfig.checkpointThresholdTokens = limit;
-          modified = true;
-        }
-      }
-    }
-  }
+  for (const [modelKey, modelInfo] of Object.entries(data.models)) {
+    if (!modelInfo || typeof modelInfo !== 'object') continue;
+    const matched = matchOverrideRule(rules, [
+      modelKey,
+      modelInfo.model,
+      modelInfo.modelId,
+      modelInfo.beyondModelInfo?.modelId,
+      modelInfo.vertexModelId,
+      modelInfo.displayName
+    ]);
+    if (!matched) continue;
 
-  // 2. 改写顶层或嵌套的 experimentFlags / featureFlags 中的 CASCADE_USE_EXPERIMENT_CHECKPOINTER
-  const patchFlagBucket = (bucket) => {
-    if (!bucket || typeof bucket !== 'object') return;
-    let touchedAnyCheckpointer = false;
-    for (const key of Object.keys(bucket)) {
-      if (key === CHECKPOINTER_KEY || key.startsWith(CHECKPOINTER_PREFIX)) {
-        const suffix = key.startsWith(CHECKPOINTER_PREFIX) ? key.slice(CHECKPOINTER_PREFIX.length) : '*';
-        const limit = matchOverrideLimit(rules, [suffix]);
-        if (!limit) continue;
-        const curVal = bucket[key];
-        if (typeof curVal === 'string') {
-          try {
-            const parsed = JSON.parse(curVal);
-            if (parsed && typeof parsed === 'object') {
-              parsed.maxTokens = limit;
-              parsed.checkpointThreshold = limit;
-              bucket[key] = JSON.stringify(parsed);
-              modified = true;
-              touchedAnyCheckpointer = true;
-            }
-          } catch {
-            bucket[key] = String(limit);
-            modified = true;
-            touchedAnyCheckpointer = true;
-          }
-        } else if (curVal && typeof curVal === 'object') {
-          curVal.maxTokens = limit;
-          curVal.checkpointThreshold = limit;
-          modified = true;
-          touchedAnyCheckpointer = true;
-        } else if (Number.isFinite(Number(curVal))) {
-          bucket[key] = limit;
-          modified = true;
-          touchedAnyCheckpointer = true;
+    const ceiling = computeModelDynamicCeiling(modelInfo);
+    const limit = ceiling >= MIN_CONTEXT_LIMIT ? Math.min(matched.value, ceiling) : matched.value;
+    if (!Number.isSafeInteger(limit) || limit < MIN_CONTEXT_LIMIT) continue;
+
+    if (!modelInfo.modelExperiments || typeof modelInfo.modelExperiments !== 'object' || Array.isArray(modelInfo.modelExperiments)) {
+      modelInfo.modelExperiments = {};
+    }
+    if (
+      !modelInfo.modelExperiments.experiments ||
+      typeof modelInfo.modelExperiments.experiments !== 'object' ||
+      Array.isArray(modelInfo.modelExperiments.experiments)
+    ) {
+      modelInfo.modelExperiments.experiments = {};
+    }
+    const expMap = modelInfo.modelExperiments.experiments;
+
+    const keysToPatch = new Map();
+    const collectCheckpointerKeys = (srcExperiments) => {
+      if (!srcExperiments || typeof srcExperiments !== 'object') return;
+      for (const [k, v] of Object.entries(srcExperiments)) {
+        if (k === CHECKPOINTER_KEY || k.startsWith(CHECKPOINTER_PREFIX)) {
+          keysToPatch.set(k, typeof v?.stringValue === 'string' ? v.stringValue : '');
+        }
+      }
+    };
+
+    const sharedIds = Array.isArray(modelInfo.modelExperimentIds) ? modelInfo.modelExperimentIds : [];
+    for (const sharedId of sharedIds) {
+      collectCheckpointerKeys(sharedMap[sharedId]?.experiments);
+    }
+    collectCheckpointerKeys(expMap);
+
+    if (!keysToPatch.has(CHECKPOINTER_KEY)) {
+      keysToPatch.set(CHECKPOINTER_KEY, '');
+    }
+
+    let variantName = typeof expMap[CHECKPOINT_VARIANT_KEY]?.stringValue === 'string'
+      ? expMap[CHECKPOINT_VARIANT_KEY].stringValue.trim()
+      : '';
+    if (!variantName) {
+      for (const sharedId of sharedIds) {
+        const sv = sharedMap[sharedId]?.experiments?.[CHECKPOINT_VARIANT_KEY]?.stringValue;
+        if (typeof sv === 'string' && sv.trim()) {
+          variantName = sv.trim();
+          break;
         }
       }
     }
-    for (const [rk, limit] of Object.entries(rules)) {
-      if (rk === '*') continue;
-      const cleanName = rk.startsWith('model:') ? rk.slice(6) : rk;
-      const flagKey = `${CHECKPOINTER_PREFIX}${cleanName}`;
-      if (!Object.prototype.hasOwnProperty.call(bucket, flagKey)) {
-        bucket[flagKey] = JSON.stringify({ maxTokens: limit, checkpointThreshold: limit });
+    if (variantName) {
+      const variantKey = `${CHECKPOINTER_PREFIX}${variantName}`;
+      if (!keysToPatch.has(variantKey)) {
+        keysToPatch.set(variantKey, '');
+      }
+    }
+
+    for (const [k, prevJson] of keysToPatch.entries()) {
+      const patched = patchCheckpointerJsonString(prevJson, limit);
+      if (patched.changed || expMap[k]?.stringValue !== patched.value) {
+        expMap[k] = { stringValue: patched.value };
         modified = true;
-        touchedAnyCheckpointer = true;
       }
     }
-    if (rules['*'] && !touchedAnyCheckpointer && !Object.prototype.hasOwnProperty.call(bucket, CHECKPOINTER_KEY)) {
-      bucket[CHECKPOINTER_KEY] = JSON.stringify({ maxTokens: rules['*'], checkpointThreshold: rules['*'] });
-      modified = true;
-    }
-  };
 
-  if (data.experimentFlags && typeof data.experimentFlags === 'object') {
-    patchFlagBucket(data.experimentFlags);
-  }
-  if (data.featureFlags && typeof data.featureFlags === 'object') {
-    patchFlagBucket(data.featureFlags);
-  }
-  if (data.clientConfig && typeof data.clientConfig === 'object' && data.clientConfig.experimentFlags) {
-    patchFlagBucket(data.clientConfig.experimentFlags);
+    if (Array.isArray(modelInfo.ignoreExperimentNames)) {
+      const filtered = modelInfo.ignoreExperimentNames.filter(
+        (name) => name !== CHECKPOINTER_KEY && !String(name || '').startsWith(CHECKPOINTER_PREFIX)
+      );
+      if (filtered.length !== modelInfo.ignoreExperimentNames.length) {
+        modelInfo.ignoreExperimentNames = filtered;
+        modified = true;
+      }
+    }
   }
 
   return modified ? { modified: true, text: JSON.stringify(data) } : { modified: false, text: rawText };
@@ -767,14 +822,22 @@ function createCloudCodeContextProxy(options = {}) {
   };
 
   async function callSetCloudCodeUrl(targetUrl, rpcOptions = {}) {
+    const cleanUrl = String(targetUrl || '').trim();
+    if (!cleanUrl || !isValidUpstreamCloudCodeUrl(cleanUrl, { allowHttp: true, allowLoopback: true })) {
+      throw new Error('SetCloudCodeURL 目标地址无效');
+    }
     if (typeof options.setCloudCodeUrlFn === 'function') {
-      return await options.setCloudCodeUrlFn(targetUrl);
+      return await options.setCloudCodeUrlFn(cleanUrl);
     }
     const api = rpcOptions.api || await connect(rpcOptions.connectOptions || {});
     if (!api || typeof api.rpc !== 'function') {
       throw new Error('Language Server RPC 通道尚未就绪');
     }
-    return await api.rpc('SetCloudCodeURL', { cloudCodeUrl: targetUrl });
+    const res = await api.rpc('SetCloudCodeURL', { url: cleanUrl });
+    try {
+      await api.rpc('GetMendelFlags', {});
+    } catch { }
+    return res;
   }
 
   async function start() {

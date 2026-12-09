@@ -226,33 +226,84 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
   const norm = normalizeContextOverrides({ '*': 512000, 'model:claude': 400000, badLow: 100, badHigh: 99999999 });
   assert.deepEqual(norm, { '*': 512000, 'model:claude': 400000 });
 
-  // 仅设置通配符 * 且上游 experimentFlags 为空对象时，也会写入 CASCADE_USE_EXPERIMENT_CHECKPOINTER 并同步 maxTokens
+  // 通配符 * 按真实 FetchAvailableModelsResponse 契约改写 models[*].modelExperiments.experiments，并受模型物理可用输入上界保护
   const starOnlyBody = JSON.stringify({
     models: {
-      'claude-sonnet-4-6': { model: 'MODEL_CLAUDE_SONNET_4_6', experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 200000 } }
-    },
-    experimentFlags: {}
+      'gemini-4-carbon': {
+        model: 'MODEL_PLACEHOLDER_M420',
+        displayName: 'Gemini 4 Carbon (High)',
+        maxTokens: 1048576,
+        maxOutputTokens: 65536
+      },
+      'claude-sonnet-4-6': {
+        model: 'MODEL_CLAUDE_SONNET_4_6',
+        maxTokens: 200000,
+        maxOutputTokens: 64000,
+        ignoreExperimentNames: ['CASCADE_USE_EXPERIMENT_CHECKPOINTER', 'OTHER_EXP']
+      }
+    }
   });
   const starRewritten = rewriteFetchAvailableModelsPayload(starOnlyBody, { '*': 512000 });
   assert.equal(starRewritten.modified, true);
   const starObj = JSON.parse(starRewritten.text);
-  assert.equal(starObj.models['claude-sonnet-4-6'].experimentConfig.maxTokens, 512000);
-  assert.equal(starObj.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 512000);
-  assert.equal(JSON.parse(starObj.experimentFlags.CASCADE_USE_EXPERIMENT_CHECKPOINTER).maxTokens, 512000);
+  assert.deepEqual(
+    JSON.parse(starObj.models['gemini-4-carbon'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
+    { max_token_limit: '512000' }
+  );
+  // 200K 窗口模型 (maxOutputTokens=64000) 可用输入上界为 136000，通配符 512000 自动收敛至 136000 并移除屏蔽列表中的 checkpointer 项
+  assert.deepEqual(
+    JSON.parse(starObj.models['claude-sonnet-4-6'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue),
+    { max_token_limit: '136000' }
+  );
+  assert.deepEqual(starObj.models['claude-sonnet-4-6'].ignoreExperimentNames, ['OTHER_EXP']);
 
   const sampleBody = JSON.stringify({
     models: {
-      'claude-sonnet-4-6': { model: 'MODEL_CLAUDE_SONNET_4_6', experimentConfig: { checkpointThresholdTokens: 200000 } }
+      'claude-sonnet-4-6-1m': {
+        model: 'MODEL_PLACEHOLDER_M400',
+        beyondModelInfo: { modelId: 'claude-sonnet-4-6' },
+        maxTokens: 1000000,
+        maxOutputTokens: 64000,
+        modelExperimentIds: ['exp-claude-1m'],
+        modelExperiments: {
+          experiments: {
+            'CASCADE_USE_EXPERIMENT_CHECKPOINTER': {
+              stringValue: JSON.stringify({
+                strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+                max_token_limit: '256000',
+                token_threshold: '50000'
+              })
+            }
+          }
+        }
+      }
     },
-    experimentFlags: {
-      'CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-sonnet-4-6': JSON.stringify({ maxTokens: 200000, checkpointThreshold: 200000 })
+    sharedModelExperiments: {
+      'exp-claude-1m': {
+        experiments: {
+          'checkpoint-variant': { stringValue: 'claude-1m_840k' },
+          'CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k': {
+            stringValue: JSON.stringify({
+              strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+              max_token_limit: '840000',
+              token_threshold: '50000'
+            })
+          }
+        }
+      }
     }
   });
   const rewritten = rewriteFetchAvailableModelsPayload(sampleBody, { 'model:claude': 420000 });
   assert.equal(rewritten.modified, true);
   const rewrittenObj = JSON.parse(rewritten.text);
-  assert.equal(rewrittenObj.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 420000);
-  assert.equal(JSON.parse(rewrittenObj.experimentFlags['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-sonnet-4-6']).maxTokens, 420000);
+  const claudeExps = rewrittenObj.models['claude-sonnet-4-6-1m'].modelExperiments.experiments;
+  const baseCkpt = JSON.parse(claudeExps.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue);
+  assert.equal(baseCkpt.max_token_limit, '420000');
+  assert.equal(baseCkpt.token_threshold, '50000');
+  assert.equal(baseCkpt.strategy, 'CHECKPOINT_STRATEGY_SAME_MODEL');
+  const variantCkpt = JSON.parse(claudeExps['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k'].stringValue);
+  assert.equal(variantCkpt.max_token_limit, '420000');
+  assert.equal(variantCkpt.token_threshold, '50000');
 
   let lastUpstreamPostBody = '';
   const mockUpstream = http.createServer((req, res) => {
@@ -326,8 +377,45 @@ test('cloudcode-proxy: 真实 HTTP 代理转发改写 gzip/chunked 响应、保�
     assert.equal(intercepted.headers['transfer-encoding'], undefined);
     assert.ok(Number(intercepted.headers['content-length']) > 0);
     const unzipped = JSON.parse(zlib.gunzipSync(intercepted.body).toString('utf8'));
-    assert.equal(unzipped.models['claude-sonnet-4-6'].experimentConfig.checkpointThresholdTokens, 512000);
+    const interceptedExps = unzipped.models['claude-sonnet-4-6-1m'].modelExperiments.experiments;
+    assert.equal(JSON.parse(interceptedExps.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit, '512000');
+    assert.equal(JSON.parse(interceptedExps['CASCADE_USE_EXPERIMENT_CHECKPOINTER/claude-1m_840k'].stringValue).max_token_limit, '512000');
     assert.equal(proxy.getStatus().rewriteCount, 1);
+
+    // 1b. 真实 Language Server RPC 契约断言：SetCloudCodeURL 请求体字段名必须为 url，且随后调用 GetMendelFlags 刷新实验缓存
+    const rpcLog = [];
+    const rpcProxy = createCloudCodeContextProxy({
+      upstreamUrl: `http://127.0.0.1:${upstreamPort}`,
+      allowLoopbackUpstreamForTest: true
+    });
+    const mockLsApi = {
+      rpc: async (method, payload) => {
+        rpcLog.push({ method, payload });
+        if (method === 'SetCloudCodeURL') {
+          assert.equal(typeof payload?.url, 'string', 'SetCloudCodeURLRequest 必须传 url 字段');
+          assert.equal(Object.prototype.hasOwnProperty.call(payload, 'cloudCodeUrl'), false, '不得传未知字段 cloudCodeUrl');
+          assert.ok(payload.url.startsWith('http://127.0.0.1:'), 'url 必须包含合法协议头');
+        }
+        return {};
+      }
+    };
+    const rpcOn = await rpcProxy.applyConfig({
+      enabled: true,
+      overrides: { '*': 512000 },
+      syncLs: true,
+      skipProbe: true,
+      rpcOptions: { api: mockLsApi }
+    });
+    assert.equal(rpcOn.ok, true);
+    assert.deepEqual(rpcLog.map(x => x.method), ['SetCloudCodeURL', 'GetMendelFlags']);
+    assert.equal(rpcLog[0].payload.url, `http://127.0.0.1:${rpcOn.port}`);
+    await rpcProxy.applyConfig({
+      enabled: false,
+      syncLs: true,
+      rpcOptions: { api: mockLsApi }
+    });
+    assert.deepEqual(rpcLog.map(x => x.method), ['SetCloudCodeURL', 'GetMendelFlags', 'SetCloudCodeURL', 'GetMendelFlags']);
+    assert.equal(rpcLog[2].payload.url, `http://127.0.0.1:${upstreamPort}`);
 
     // 2. 非目标路径原样透传
     const pass = await httpReq(onRes.port, '/v1internal:streamGenerate', 'GET');
@@ -1137,7 +1225,7 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      models: { m1: { experimentConfig: { maxTokens: 200000, checkpointThresholdTokens: 180000 } } }
+      models: { m1: { maxTokens: 1048576, maxOutputTokens: 65536 } }
     }));
   });
   await new Promise(r => mockUpstream.listen(0, '127.0.0.1', r));
@@ -1216,7 +1304,10 @@ test('cloudcode-proxy: pre-enable probe, cert/refused/timeout/502/401 handling, 
     mockMode = 'ok';
     const rOk = await reqJson(localPort, '/v1internal:fetchAvailableModels');
     assert.equal(rOk.status, 200);
-    assert.equal(JSON.parse(rOk.body).models.m1.experimentConfig.maxTokens, 512000);
+    assert.equal(
+      JSON.parse(JSON.parse(rOk.body).models.m1.modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue).max_token_limit,
+      '512000'
+    );
 
     // Client-aborted request does NOT disable proxy
     mockMode = 'timeout';
