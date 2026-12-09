@@ -18,12 +18,14 @@
 - **修复 Antigravity 2.39.0 无项目对话开启项目记忆后发不出消息（#234）**. 在向 2.39.0 `@bufbuild/protobuf` v2 请求注入无项目记忆分段时，按 `CustomPromptSection` 的 `placement` oneof 形态构造并剥离修改路径上的 `$typeName`，交由 ConnectRPC 按运行时 schema 自动补齐嵌套类型与默认值，同时保持 2.38.0 非 `$typeName` 普通对象形态兼容. 注入或本地编码阶段发生异常时自动放弃注入、改用原始请求发送，并在插件诊断日志中记录不含记忆正文的脱敏错误信息. 同步补齐固定压缩阈值在 2.39.0 新建 `CascadeConfig` 与 `CheckpointConfig` 时的默认字段.
 - **修复 `watch` 模式下 `--no-launch` 顺带关闭 `--relaunch`（#230）**. 拆分 `--no-launch` 与 `--relaunch` 的职责：`--no-launch` 仅表示客户端未启动时不主动拉起；当客户端已在无调试端口状态下运行且显式传入 `--relaunch` 时，常驻守护进程按客户端主进程标识（PID 与启动时间）对每个进程最多优雅关闭并重拉一次，与更新后自动重启记录互相独立. 重开后若新进程仍无调试端口则不再重复拉起；连续两次接管未拿到调试端口时暂停自动接管并发送一次系统通知，待用户手动以调试端口打开客户端或重启守护后恢复；存在运行中对话时按不低于 10 秒间隔等待结束后再接管，且共用不强杀、安装程序运行时不动及内部会话不动等安全规则. Windows 与 Linux 自动恢复行为保持不变.
 - **优化聊天输入框连续打字性能（#230）**. 移除流光与下一句预测组件在输入框上的逐字 `characterData` 监听，合并同帧冗余光标测量并缓存编辑器排版与会话词元提取结果；将流光动画帧中的容器几何与层级检查改为按脏标记与低频周期触发，避免每帧重复触发布局回流；汉化与主 DOM 观察器在活跃输入框打字期间直接短路非必要重扫，且关闭功能时及时断开相关观察器.
+- **修复 Windows 插件版点击「重启客户端」后未带调试端口重开导致主窗口界面未挂载（#235）**. 修复 Windows 启动器在 `detached: true` 下拉起 PowerShell 5.1 触发空跑退出且不执行 WMI 重启、以及开启免 TUN 代理时 `relaunch-job.json` 含大小写重复键（`HTTP_PROXY` / `http_proxy` 等）导致 PowerShell 5.1 `ConvertFrom-Json` 报错中断的两处问题；同时在 Sidecar 进程优先定位当前运行中的客户端主程序、在强杀残留进程后等待完全退出再重开、使插件面板优先复用 `window.sidecar.fetch` 并补全 20 种语言的下一步操作提示.
 
 ### 致谢
 
 - 感谢 @fz999999 报告输入框流光遮挡问题（#233）.
 - 感谢 @wlixill 报告和定位无项目对话开启项目记忆后的消息编码报错（#234）.
 - 感谢 @xinluoxueyuan 对 macOS 自动重拉与输入框打字卡顿的实测反馈（#230）.
+- 感谢 @LiangDongXing-cn 报告插件版点击重启客户端后主窗口界面未挂载的问题（#235）.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -44,12 +46,14 @@
 - **Fixed message send failure in Antigravity 2.39.0 No Project chats with Project Memory enabled (#234)**. Builds the injected `CustomPromptSection` using the protobuf v2 `placement` oneof shape and strips `$typeName` along the mutated path so ConnectRPC normalizes nested schemas and defaults at runtime, while keeping plain-object compatibility for 2.38.0. Automatically falls back to the original request if injection or local encoding fails and writes a sanitized diagnostic log entry without memory contents. Also initializes missing protobuf v2 default fields when creating `CascadeConfig` and `CheckpointConfig` for fixed compaction limits.
 - **Fixed `--no-launch` disabling `--relaunch` in `watch` mode (#230)**. Decoupled `--no-launch` and `--relaunch`: `--no-launch` now only prevents launching a stopped client, while an already-running client without CDP is gracefully relaunched at most once per host main process (tracked by PID and start time, isolated from post-update auto-restart records). Relaunched processes that still lack CDP are skipped; two consecutive failures pause automatic takeover with a one-time system notification until the user manually opens a CDP-enabled client or restarts the watch daemon; active conversations are polled at intervals of at least 10 seconds and taken over once idle, while sharing graceful-quit, installer-busy, and inside-host-session guards. Windows and Linux auto-recovery behavior remains unchanged.
 - **Improved continuous typing responsiveness in the chat composer (#230)**. Removed per-keystroke `characterData` observers from composer glow and typing prediction, coalesced duplicate same-frame caret reads, cached editor typography and session token extraction, avoided per-frame layout/style queries in composer glow animation ticks, short-circuited active-editor typing mutations in localization and host DOM observers, and disconnected inactive feature observers when disabled.
+- **Fixed Windows plugin edition failing to relaunch with debug port when clicking "Restart client" (#235)**. Fixed two silent Windows relaunch failures where spawning PowerShell 5.1 with `detached: true` exited immediately without invoking WMI relaunch, and case-colliding proxy env keys (`HTTP_PROXY` / `http_proxy`, etc.) in `relaunch-job.json` broke PowerShell 5.1 `ConvertFrom-Json`. Also preferred the running Antigravity binary from the Sidecar process, waited for force-stopped processes to exit before relaunching, preferred `window.sidecar.fetch` in the panel UI, and added explicit next-step button guidance across all 20 locales.
 
 ### Credits
 
 - Thanks to @fz999999 for reporting the composer glow stacking issue (#233).
 - Thanks to @wlixill for reporting and pinpointing the No Project memory protobuf v2 encoding error (#234).
 - Thanks to @xinluoxueyuan for hands-on testing feedback on macOS relaunch and composer typing lag (#230).
+- Thanks to @LiangDongXing-cn for reporting the plugin edition main-window mount failure after clicking Restart client (#235).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
