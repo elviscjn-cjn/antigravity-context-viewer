@@ -41,6 +41,7 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
   const extPkgRaw = fs.readFileSync(extPkgPath, 'utf8');
   const extPkg = JSON.parse(extPkgRaw);
   assert.equal(extPkg.version, rootPkg.version, 'ide/vscode/package.json 版本必须与根 package.json 一致');
+  assert.equal(extPkg.capabilities?.untrustedWorkspaces?.supported, true, '只读查看扩展应支持在受限工作区激活');
   assert.equal(extPkgRaw.includes('0.9.3'), false, '不应残留 0.9.3 版本号');
   assert.equal(/Context Meter/i.test(extPkgRaw), false, '不应残留旧名称 Context Meter');
 
