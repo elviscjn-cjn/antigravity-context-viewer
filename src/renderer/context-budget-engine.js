@@ -1315,12 +1315,44 @@
         payload.cascade_config.checkpoint_config.max_token_limit = policy.limitTokens;
       } else {
         if (!payload.cascadeConfig) {
-          payload.cascadeConfig = usesProtoBufTypeName ? { $typeName: 'exa.cortex_pb.CascadeConfig' } : {};
+          payload.cascadeConfig = usesProtoBufTypeName
+            ? { $typeName: 'exa.cortex_pb.CascadeConfig', dynamicWorkspaceUris: [] }
+            : {};
+        } else if (usesProtoBufTypeName && !Array.isArray(payload.cascadeConfig.dynamicWorkspaceUris)) {
+          payload.cascadeConfig.dynamicWorkspaceUris = [];
         }
         if (!payload.cascadeConfig.checkpointConfig) {
-          payload.cascadeConfig.checkpointConfig = usesProtoBufTypeName ? { $typeName: 'exa.cortex_pb.CheckpointConfig' } : {};
+          payload.cascadeConfig.checkpointConfig = usesProtoBufTypeName
+            ? {
+              $typeName: 'exa.cortex_pb.CheckpointConfig',
+              tokenThreshold: 0,
+              maxOverheadRatio: 0,
+              movingWindowSize: 0,
+              maxTokenLimit: policy.limitTokens,
+              checkpointModel: 0,
+              maxOutputTokens: 0,
+              maxUserRequests: 0,
+              maxUserRequestBytes: 0,
+              maxSubagentSnapshots: 0,
+              strategy: 0,
+              disableIntentOnlyCheckpoint: false,
+              maxArtifactSectionBytes: 0
+            }
+            : {};
         } else if (usesProtoBufTypeName && !payload.cascadeConfig.checkpointConfig.$typeName) {
-          payload.cascadeConfig.checkpointConfig.$typeName = 'exa.cortex_pb.CheckpointConfig';
+          const ck = payload.cascadeConfig.checkpointConfig;
+          ck.$typeName = 'exa.cortex_pb.CheckpointConfig';
+          if (ck.tokenThreshold === undefined) ck.tokenThreshold = 0;
+          if (ck.maxOverheadRatio === undefined) ck.maxOverheadRatio = 0;
+          if (ck.movingWindowSize === undefined) ck.movingWindowSize = 0;
+          if (ck.checkpointModel === undefined) ck.checkpointModel = 0;
+          if (ck.maxOutputTokens === undefined) ck.maxOutputTokens = 0;
+          if (ck.maxUserRequests === undefined) ck.maxUserRequests = 0;
+          if (ck.maxUserRequestBytes === undefined) ck.maxUserRequestBytes = 0;
+          if (ck.maxSubagentSnapshots === undefined) ck.maxSubagentSnapshots = 0;
+          if (ck.strategy === undefined) ck.strategy = 0;
+          if (ck.disableIntentOnlyCheckpoint === undefined) ck.disableIntentOnlyCheckpoint = false;
+          if (ck.maxArtifactSectionBytes === undefined) ck.maxArtifactSectionBytes = 0;
         }
         payload.cascadeConfig.checkpointConfig.maxTokenLimit = policy.limitTokens;
       }

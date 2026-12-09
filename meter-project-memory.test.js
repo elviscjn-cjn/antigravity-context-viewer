@@ -598,3 +598,352 @@ test('plugin live-host /scan captures local project memory over CDP bridge, skip
   assert.equal(resDisabled.ok, true);
   assert.equal(fs.existsSync(path.join(disabledProj, '.agents')), false, 'disabled project must not have .agents created by /scan');
 });
+
+/**
+ * 构造与 Antigravity 2.39.0 `@bufbuild/protobuf` v2 同构的规范化(create)与 JSON 序列化校验器
+ */
+function createProtoV2SendSerializer() {
+  const SCHEMAS = {
+    'exa.language_server_pb.SendUserCascadeMessageRequest': {
+      typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
+      fields: [
+        { name: 'cascade_id', localName: 'cascadeId', kind: 'scalar', scalar: 'string', implicit: true },
+        { name: 'items', localName: 'items', kind: 'list', itemSchema: 'exa.codeium_common_pb.TextOrScopeItem' },
+        { name: 'cascade_config', localName: 'cascadeConfig', kind: 'message', message: 'exa.cortex_pb.CascadeConfig' }
+      ]
+    },
+    'exa.codeium_common_pb.TextOrScopeItem': {
+      typeName: 'exa.codeium_common_pb.TextOrScopeItem',
+      fields: [
+        { name: 'text', localName: 'text', kind: 'scalar', scalar: 'string', implicit: true }
+      ]
+    },
+    'exa.cortex_pb.CascadeConfig': {
+      typeName: 'exa.cortex_pb.CascadeConfig',
+      fields: [
+        { name: 'planner_config', localName: 'plannerConfig', kind: 'message', message: 'exa.cortex_pb.CascadePlannerConfig' },
+        { name: 'checkpoint_config', localName: 'checkpointConfig', kind: 'message', message: 'exa.cortex_pb.CheckpointConfig' },
+        { name: 'dynamic_workspace_uris', localName: 'dynamicWorkspaceUris', kind: 'list', itemKind: 'scalar' }
+      ]
+    },
+    'exa.cortex_pb.CascadePlannerConfig': {
+      typeName: 'exa.cortex_pb.CascadePlannerConfig',
+      fields: [
+        { name: 'plan_model', localName: 'planModel', kind: 'scalar', scalar: 'enum', implicit: true },
+        { name: 'tool_config', localName: 'toolConfig', kind: 'message', message: 'exa.cortex_pb.CascadeToolConfig' },
+        { name: 'prompt_section_customization_config', localName: 'promptSectionCustomizationConfig', kind: 'message', message: 'exa.cortex_pb.PromptSectionCustomizationConfig' }
+      ]
+    },
+    'exa.cortex_pb.CascadeToolConfig': {
+      typeName: 'exa.cortex_pb.CascadeToolConfig',
+      fields: [
+        { name: 'auto_interaction_behavior', localName: 'autoInteractionBehavior', kind: 'scalar', scalar: 'enum', implicit: true }
+      ]
+    },
+    'exa.cortex_pb.CheckpointConfig': {
+      typeName: 'exa.cortex_pb.CheckpointConfig',
+      fields: [
+        { name: 'max_token_limit', localName: 'maxTokenLimit', kind: 'scalar', scalar: 'uint32', implicit: true }
+      ]
+    },
+    'exa.cortex_pb.PromptSectionCustomizationConfig': {
+      typeName: 'exa.cortex_pb.PromptSectionCustomizationConfig',
+      fields: [
+        { name: 'remove_prompt_sections', localName: 'removePromptSections', kind: 'list', itemKind: 'scalar' },
+        { name: 'add_prompt_sections', localName: 'addPromptSections', kind: 'list', itemSchema: 'exa.cortex_pb.CustomPromptSection' },
+        { name: 'append_prompt_sections', localName: 'appendPromptSections', kind: 'list', itemSchema: 'exa.cortex_pb.PromptSection' },
+        { name: 'replace_prompt_sections', localName: 'replacePromptSections', kind: 'list', itemSchema: 'exa.cortex_pb.PromptSection' },
+        { name: 'template_overrides', localName: 'templateOverrides', kind: 'map' }
+      ]
+    },
+    'exa.cortex_pb.CustomPromptSection': {
+      typeName: 'exa.cortex_pb.CustomPromptSection',
+      fields: [
+        { name: 'prompt_section', localName: 'promptSection', kind: 'message', message: 'exa.cortex_pb.PromptSection' },
+        { name: 'insert_after_section', localName: 'insertAfterSection', kind: 'oneof', oneof: 'placement' },
+        { name: 'insert_before_section', localName: 'insertBeforeSection', kind: 'oneof', oneof: 'placement' }
+      ]
+    },
+    'exa.cortex_pb.PromptSection': {
+      typeName: 'exa.cortex_pb.PromptSection',
+      fields: [
+        { name: 'title', localName: 'title', kind: 'scalar', scalar: 'string', implicit: true },
+        { name: 'content', localName: 'content', kind: 'scalar', scalar: 'string', implicit: true },
+        { name: 'criteria', localName: 'criteria', kind: 'list', itemKind: 'scalar' }
+      ]
+    }
+  };
+
+  function isMessage(val, schemaName) {
+    return val !== null && typeof val === 'object' && typeof val.$typeName === 'string' && val.$typeName === schemaName;
+  }
+
+  function createMessage(schemaName, init) {
+    if (isMessage(init, schemaName)) return init;
+    const schema = SCHEMAS[schemaName];
+    const msg = { $typeName: schema.typeName };
+    for (const f of schema.fields) {
+      if (f.kind === 'list') msg[f.localName] = [];
+      else if (f.kind === 'map') msg[f.localName] = {};
+      else if (f.kind === 'oneof') msg[f.oneof] = { case: undefined };
+      else if (f.kind === 'scalar' && f.implicit) msg[f.localName] = f.scalar === 'string' ? '' : 0;
+    }
+    if (!init || typeof init !== 'object') return msg;
+    for (const f of schema.fields) {
+      if (f.kind === 'oneof') {
+        const group = init[f.oneof];
+        if (group && group.case === f.localName) {
+          msg[f.oneof] = { case: f.localName, value: group.value };
+        }
+        continue;
+      }
+      const val = init[f.localName];
+      if (val == null) continue;
+      if (f.kind === 'message') {
+        msg[f.localName] = isMessage(val, f.message) ? val : createMessage(f.message, val);
+      } else if (f.kind === 'list') {
+        msg[f.localName] = f.itemSchema
+          ? val.map(item => (isMessage(item, f.itemSchema) ? item : createMessage(f.itemSchema, item)))
+          : val.slice();
+      } else if (f.kind === 'map') {
+        msg[f.localName] = { ...val };
+      } else {
+        msg[f.localName] = val;
+      }
+    }
+    return msg;
+  }
+
+  function assertFieldOwner(msg, schemaName, fieldName) {
+    if (!msg || msg.$typeName !== schemaName) {
+      const err = new Error(`cannot use field ${schemaName}.${fieldName} with message ${msg ? msg.$typeName : undefined}`);
+      err.name = 'ForeignFieldError';
+      throw err;
+    }
+  }
+
+  function encodeMessage(schemaName, msg) {
+    const schema = SCHEMAS[schemaName];
+    const out = {};
+    for (const f of schema.fields) {
+      assertFieldOwner(msg, schemaName, f.name);
+      if (f.kind === 'oneof') {
+        const group = msg[f.oneof];
+        if (group.case === f.localName) out[f.localName] = group.value;
+        continue;
+      }
+      if (f.kind === 'list') {
+        const arr = msg[f.localName];
+        if (arr.length > 0) {
+          out[f.localName] = f.itemSchema ? arr.map(item => encodeMessage(f.itemSchema, item)) : arr.slice();
+        }
+        continue;
+      }
+      if (f.kind === 'map') {
+        const keys = Object.keys(msg[f.localName]);
+        if (keys.length > 0) out[f.localName] = { ...msg[f.localName] };
+        continue;
+      }
+      if (f.kind === 'message') {
+        if (msg[f.localName] !== undefined) out[f.localName] = encodeMessage(f.message, msg[f.localName]);
+        continue;
+      }
+      const v = msg[f.localName];
+      if (f.scalar === 'string' ? v !== '' : v !== 0) out[f.localName] = v;
+    }
+    return out;
+  }
+
+  return {
+    create: createMessage,
+    normalizeAndEncode(req) {
+      const normalized = createMessage('exa.language_server_pb.SendUserCascadeMessageRequest', req);
+      return encodeMessage('exa.language_server_pb.SendUserCascadeMessageRequest', normalized);
+    }
+  };
+}
+
+test('standalone memory injection encodes cleanly for 2.39 protobuf v2 ($typeName) and preserves 2.38 plain-object compatibility', async () => {
+  const vm = require('node:vm');
+  const src = require('./modular-installer').generateMainWorldDecoratorScript();
+  const serializer = createProtoV2SendSerializer();
+  const diagLogs = [];
+  let memoryPayload = { ok: true, guide: 'Use standalone memory directory.', notes: ['Prefer concise answers.'] };
+
+  const sandbox = {
+    setTimeout,
+    clearTimeout,
+    Promise,
+    WeakSet,
+    Proxy,
+    Object,
+    Array,
+    Reflect,
+    console: { warn: () => {}, log: () => {}, error: () => {} },
+    __AG_METER_STANDALONE_MEMORY_ENABLED__: true,
+    contextMeterAPI: {
+      projectMemory: async () => memoryPayload,
+      probeDiag: async (entry) => { diagLogs.push(entry); return { ok: true }; }
+    }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  vm.runInNewContext(src, sandbox);
+
+  // 1. 2.39.0 形态：顶层及各子消息带 $typeName，经过 ConnectRPC create + toJson 编码不得抛出 ForeignFieldError
+  const encodedPayloads = [];
+  const clientV2 = {
+    async sendUserCascadeMessage(req) {
+      const json = serializer.normalizeAndEncode(req);
+      encodedPayloads.push(json);
+      return { ok: true };
+    }
+  };
+  const wrappedV2 = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(clientV2);
+  const siblingTool = { $typeName: 'exa.cortex_pb.CascadeToolConfig', autoInteractionBehavior: 2 };
+  const siblingItem = { $typeName: 'exa.codeium_common_pb.TextOrScopeItem', text: 'hello' };
+  const reqV2 = {
+    $typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
+    cascadeId: '22222222-2222-2222-2222-222222222222',
+    items: [siblingItem],
+    cascadeConfig: {
+      $typeName: 'exa.cortex_pb.CascadeConfig',
+      dynamicWorkspaceUris: [],
+      plannerConfig: {
+        $typeName: 'exa.cortex_pb.CascadePlannerConfig',
+        planModel: 1525,
+        toolConfig: siblingTool
+      }
+    }
+  };
+  await wrappedV2.sendUserCascadeMessage(reqV2);
+  assert.equal(encodedPayloads.length, 1);
+  const pscc = encodedPayloads[0].cascadeConfig?.plannerConfig?.promptSectionCustomizationConfig;
+  assert.ok(pscc && Array.isArray(pscc.addPromptSections) && pscc.addPromptSections.length === 1);
+  assert.equal(pscc.addPromptSections[0].promptSection.title, 'local_project_memory');
+  assert.ok(pscc.addPromptSections[0].promptSection.content.includes('Prefer concise answers.'));
+  assert.equal(pscc.addPromptSections[0].insertAfterSection, 'user_rules');
+  assert.equal(encodedPayloads[0].cascadeConfig.plannerConfig.toolConfig.autoInteractionBehavior, 2);
+  assert.equal(encodedPayloads[0].items[0].text, 'hello');
+
+  // 1b. 无任何笔记时仅注入 guide，同样可被 2.39.0 编码
+  memoryPayload = { ok: true, guide: 'Guide only when empty.', notes: [] };
+  await wrappedV2.sendUserCascadeMessage(reqV2);
+  assert.equal(encodedPayloads.length, 2);
+  const psccEmpty = encodedPayloads[1].cascadeConfig.plannerConfig.promptSectionCustomizationConfig;
+  assert.ok(psccEmpty.addPromptSections[0].promptSection.content.includes('Guide only when empty.'));
+  assert.equal(psccEmpty.addPromptSections[0].insertAfterSection, 'user_rules');
+  assert.equal(diagLogs.length, 0);
+
+  // 2. 2.38.0 形态：顶层无 $typeName 的普通对象请求，保持原有平铺 insertAfterSection 与无 $typeName 结构
+  const rawSentV1 = [];
+  const clientV1 = {
+    async sendUserCascadeMessage(req) {
+      rawSentV1.push(req);
+      return { ok: true };
+    }
+  };
+  const wrappedV1 = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(clientV1);
+  memoryPayload = { ok: true, guide: 'Guide v1.', notes: ['Note v1.'] };
+  const reqV1 = {
+    cascadeId: '33333333-3333-3333-3333-333333333333',
+    items: [{ text: 'hi' }],
+    cascadeConfig: { plannerConfig: { planModel: 1037 } }
+  };
+  await wrappedV1.sendUserCascadeMessage(reqV1);
+  assert.equal(rawSentV1.length, 1);
+  assert.equal(rawSentV1[0].$typeName, undefined);
+  const secV1 = rawSentV1[0].cascadeConfig.plannerConfig.promptSectionCustomizationConfig.addPromptSections[0];
+  assert.equal(secV1.promptSection.title, 'local_project_memory');
+  assert.equal(secV1.insertAfterSection, 'user_rules');
+  assert.equal(secV1.placement, undefined);
+});
+
+test('standalone memory injection falls back to original request on encode failure with sanitized log and never retries server/abort errors', async () => {
+  const vm = require('node:vm');
+  const src = require('./modular-installer').generateMainWorldDecoratorScript();
+  const diagLogs = [];
+  const warnLogs = [];
+  const secretMemoryText = 'SECRET_PROJECT_MEMORY_TOKEN_987654';
+  const secretGuideText = 'SECRET_GUIDE_BODY_123456';
+
+  const sandbox = {
+    setTimeout,
+    clearTimeout,
+    Promise,
+    WeakSet,
+    Proxy,
+    Object,
+    Array,
+    Reflect,
+    console: {
+      warn: (...args) => warnLogs.push(args.map(String).join(' ')),
+      log: () => {},
+      error: () => {}
+    },
+    __AG_METER_STANDALONE_MEMORY_ENABLED__: true,
+    contextMeterAPI: {
+      projectMemory: async () => ({ ok: true, guide: secretGuideText, notes: [secretMemoryText] }),
+      probeDiag: async (entry) => { diagLogs.push(entry); return { ok: true }; }
+    }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  vm.runInNewContext(src, sandbox);
+
+  // 1. 注入后编码阶段异步抛出 ForeignFieldError：自动放弃注入，用原 req 重试一次且日志不含记忆正文
+  const received = [];
+  const failingEncodeClient = {
+    async sendUserCascadeMessage(req) {
+      received.push(req);
+      if (received.length === 1) {
+        const err = new Error('cannot use field exa.cortex_pb.PromptSectionCustomizationConfig.remove_prompt_sections with message undefined');
+        err.name = 'ForeignFieldError';
+        throw err;
+      }
+      return { ok: true, fallbackSucceeded: true };
+    }
+  };
+  const wrappedFail = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(failingEncodeClient);
+  const origReq = {
+    $typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
+    cascadeId: '44444444-4444-4444-4444-444444444444',
+    cascadeConfig: { $typeName: 'exa.cortex_pb.CascadeConfig', plannerConfig: { $typeName: 'exa.cortex_pb.CascadePlannerConfig' } }
+  };
+  const res = await wrappedFail.sendUserCascadeMessage(origReq);
+  assert.equal(res.fallbackSucceeded, true);
+  assert.equal(received.length, 2, 'must fall back once to original request after encode error');
+  assert.notStrictEqual(received[0], origReq);
+  assert.strictEqual(received[1], origReq, 'fallback send must pass unmodified original req');
+  assert.equal(diagLogs.length, 1, 'must record one plugin diagnostic log on fallback');
+  assert.equal(diagLogs[0].event, 'standalone_memory_inject_fallback');
+  const serializedDiag = JSON.stringify(diagLogs) + '\n' + warnLogs.join('\n');
+  assert.equal(serializedDiag.includes(secretMemoryText), false, 'logs must never contain memory notes');
+  assert.equal(serializedDiag.includes(secretGuideText), false, 'logs must never contain guide content');
+
+  // 2. 服务端 ConnectError 或 AbortError 不得重复发送第二条消息
+  const serverErrCalls = [];
+  const serverErrClient = {
+    async sendUserCascadeMessage(req) {
+      serverErrCalls.push(req);
+      const err = new Error('unavailable');
+      err.name = 'ConnectError';
+      throw err;
+    }
+  };
+  const wrappedServerErr = sandbox.__JETSKI_LS_CLIENT_DECORATOR__(serverErrClient);
+  await assert.rejects(() => wrappedServerErr.sendUserCascadeMessage(origReq), /unavailable/);
+  assert.equal(serverErrCalls.length, 1, 'server error must not trigger duplicate send');
+});
+
+test('plugin mode keeps standalone memory disabled and untouched', async () => {
+  const collector = require('./meter-collector');
+  const status = await collector.projectMemoryRequest('https://127.0.0.1:49999', { action: 'standalone-status' }, { pluginMode: true });
+  assert.deepEqual(status, { ok: true, enabled: false, supported: false });
+  const prompt = await collector.projectMemoryRequest(
+    'https://127.0.0.1:49999',
+    { action: 'standalone-prompt', conversation: '55555555-5555-5555-5555-555555555555' },
+    { pluginMode: true }
+  );
+  assert.deepEqual(prompt, { ok: true });
+});

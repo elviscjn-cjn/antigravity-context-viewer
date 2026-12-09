@@ -340,36 +340,76 @@ function generateMainWorldDecoratorScript() {
       if((wrappedSet&&wrappedSet.has(target))||target.__agMeterWrappedClient)return target;
       if(typeof target.sendUserCascadeMessage!=="function")return target;
       var origSend=target.sendUserCascadeMessage;
-      var dispatchSend=function(req,opts){
+      var reportMemoryFallback=function(api,phase,err){
+        var errName=err&&err.name?String(err.name).slice(0,80):"Error";
+        var errMsg=err&&err.message?String(err.message).slice(0,240):String(err||"unknown").slice(0,240);
+        try{
+          if(api&&typeof api.probeDiag==="function"){
+            var p=api.probeDiag({event:"standalone_memory_inject_fallback",phase:String(phase||"unknown"),errorName:errName,errorMessage:errMsg});
+            if(p&&typeof p.catch==="function")p.catch(function(){});
+          }
+        }catch(_logErr){}
+        try{
+          if(typeof console!=="undefined"&&typeof console.warn==="function"){
+            console.warn("[ContextMeter] Standalone memory injection fallback ("+String(phase||"unknown")+"):",errName,errMsg);
+          }
+        }catch(_warnErr){}
+      };
+      var isMemoryInjectEncodeError=function(err){
+        if(!err)return false;
+        var name=String(err.name||"");
+        var msg=String(err.message||err||"");
+        if(name==="ConnectError"||name==="AbortError")return false;
+        if(/failed to fetch|network|aborted|canceled|cancelled|timeout/i.test(msg))return false;
+        if(name==="ForeignFieldError"||name==="FieldValueInvalidError"||name==="FieldListRangeError")return true;
+        if(name==="TypeError")return true;
+        return /cannot use field|cannot encode|PromptSectionCustomizationConfig|CustomPromptSection|PromptSection|\$typeName/i.test(msg);
+      };
+      var dispatchSend=function(req,opts,fallbackReq,api){
+        var receiver=this;
         var dispatchToken=null;
         try{
           var hook=globalThis.__AG_METER_ON_SEND_MESSAGE__;
           if(typeof hook==="function"){dispatchToken=hook(req,"client_object")||null;}
         }catch(hookErr){}
-        var res;
-        try{
-          res=origSend.call(this,req,opts);
-        }catch(syncErr){
-          try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,false,syncErr);}}catch(e2){}
-          throw syncErr;
-        }
-        if(res&&typeof res.then==="function"){
-          return res.then(function(val){
-            try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,true,null,val);}}catch(e3){}
-            return val;
-          },function(err){
-            try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,false,err);}}catch(e4){}
-            throw err;
-          });
-        }
-        try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,true,null,res);}}catch(e5){}
-        return res;
+        var notifyResult=function(ok,err,val){
+          try{if(dispatchToken&&dispatchToken.dispatchId&&typeof globalThis.__AG_METER_ON_SEND_RESULT__==="function"){globalThis.__AG_METER_ON_SEND_RESULT__(dispatchToken.dispatchId,ok,err,val);}}catch(_eRes){}
+        };
+        var invoke=function(payload,canFallback){
+          var res;
+          try{
+            res=origSend.call(receiver,payload,opts);
+          }catch(syncErr){
+            if(canFallback&&fallbackReq&&fallbackReq!==payload&&isMemoryInjectEncodeError(syncErr)){
+              reportMemoryFallback(api,"dispatch_sync",syncErr);
+              return invoke(fallbackReq,false);
+            }
+            notifyResult(false,syncErr);
+            throw syncErr;
+          }
+          if(res&&typeof res.then==="function"){
+            return res.then(function(val){
+              notifyResult(true,null,val);
+              return val;
+            },function(err){
+              if(canFallback&&fallbackReq&&fallbackReq!==payload&&isMemoryInjectEncodeError(err)){
+                reportMemoryFallback(api,"dispatch_encode",err);
+                return invoke(fallbackReq,false);
+              }
+              notifyResult(false,err);
+              throw err;
+            });
+          }
+          notifyResult(true,null,res);
+          return res;
+        };
+        return invoke(req,Boolean(fallbackReq&&fallbackReq!==req));
       };
       // Only a positively identified local No Project conversation receives scoped standalone notes when enabled.
       var wrappedSend=function(req,opts){
-        if(globalThis.__AG_METER_STANDALONE_MEMORY_ENABLED__!==true)return dispatchSend.call(this,req,opts);
+        if(globalThis.__AG_METER_STANDALONE_MEMORY_ENABLED__!==true)return dispatchSend.call(this,req,opts,null,null);
         var api=globalThis.contextMeterAPI;
-        if(!api||typeof api.projectMemory!=="function"||!req||!req.cascadeId)return dispatchSend.call(this,req,opts);
+        if(!api||typeof api.projectMemory!=="function"||!req||!req.cascadeId)return dispatchSend.call(this,req,opts,null,api);
         var receiver=this, timer=null, settled=false;
         var finish=function(memory){
           if(settled)return;
@@ -378,12 +418,28 @@ function generateMainWorldDecoratorScript() {
           var nextReq=req;
           try{
             if(memory&&Array.isArray(memory.notes)&&(memory.guide||memory.notes.length)){
+              var isProtoV2=Boolean(req&&typeof req.$typeName==="string"&&req.$typeName);
               var config=req.cascadeConfig||{}, planner=config.plannerConfig||{}, custom=planner.promptSectionCustomizationConfig||{};
-              var section={promptSection:{title:"local_project_memory",content:["Saved preferences for this local workspace. Current user instructions take precedence.",memory.guide||""].concat(memory.notes).join("\\n")},insertAfterSection:"user_rules"};
-              nextReq=Object.assign({},req,{cascadeConfig:Object.assign({},config,{plannerConfig:Object.assign({},planner,{promptSectionCustomizationConfig:Object.assign({},custom,{addPromptSections:(custom.addPromptSections||[]).concat([section])})})})});
+              var content=["Saved preferences for this local workspace. Current user instructions take precedence.",memory.guide||""].concat(memory.notes).join("\\n");
+              var section=isProtoV2
+                ? {promptSection:{title:"local_project_memory",content:content},placement:{case:"insertAfterSection",value:"user_rules"}}
+                : {promptSection:{title:"local_project_memory",content:content},insertAfterSection:"user_rules"};
+              var nextCustom=Object.assign({},custom,{addPromptSections:(custom.addPromptSections||[]).concat([section])});
+              var nextPlanner=Object.assign({},planner,{promptSectionCustomizationConfig:nextCustom});
+              var nextConfig=Object.assign({},config,{plannerConfig:nextPlanner});
+              nextReq=Object.assign({},req,{cascadeConfig:nextConfig});
+              if(isProtoV2){
+                delete nextCustom.$typeName;
+                delete nextPlanner.$typeName;
+                delete nextConfig.$typeName;
+                delete nextReq.$typeName;
+              }
             }
-          }catch(_eMem){nextReq=req;}
-          return dispatchSend.call(receiver,nextReq,opts);
+          }catch(_eMem){
+            reportMemoryFallback(api,"build",_eMem);
+            nextReq=req;
+          }
+          return dispatchSend.call(receiver,nextReq,opts,nextReq!==req?req:null,api);
         };
         return new Promise(function(resolve,reject){
           var deliver=function(memory){

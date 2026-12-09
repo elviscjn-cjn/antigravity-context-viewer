@@ -322,6 +322,22 @@ test('3: 面板正在查看模型与外发请求隔离、缺模型不猜测透�
   });
   assert.equal(txDef.modified, true);
   assert.equal(protoJsReq.cascadeConfig.checkpointConfig.maxTokenLimit, undefined);
+
+  // Scenario D: 2.39.0 protobuf v2 新建 CascadeConfig 与 CheckpointConfig 必须补齐 repeated 与隐式标量默认字段
+  const minimalProtoReq = {
+    $typeName: 'exa.language_server_pb.SendUserCascadeMessageRequest',
+    cascadeId: 'conv-minimal-proto'
+  };
+  const appliedMinimal = engine.applyBudgetPolicyToObject(minimalProtoReq, { mode: 'fixed', limitTokens: 400000 });
+  assert.equal(appliedMinimal.modified, true);
+  assert.equal(minimalProtoReq.cascadeConfig.$typeName, 'exa.cortex_pb.CascadeConfig');
+  assert.ok(Array.isArray(minimalProtoReq.cascadeConfig.dynamicWorkspaceUris), 'new CascadeConfig must initialize dynamicWorkspaceUris');
+  const ck = minimalProtoReq.cascadeConfig.checkpointConfig;
+  assert.equal(ck.$typeName, 'exa.cortex_pb.CheckpointConfig');
+  assert.equal(ck.maxTokenLimit, 400000);
+  assert.equal(ck.tokenThreshold, 0);
+  assert.equal(ck.maxOverheadRatio, 0);
+  assert.equal(ck.disableIntentOnlyCheckpoint, false);
 });
 
 test('4: 因果状态机：并发会话隔离、旧快照不可伪造确认、发送失败/超时/已知上限与未知不一致准确区分', () => {
