@@ -1376,10 +1376,17 @@
       }
     }
 
+    let lastThemeAttr = '';
     function syncThemeAttr() {
       const theme = getIsLightTheme() ? 'light' : 'dark';
-      if (canvas) canvas.setAttribute('data-theme', theme);
-      if (fallbackEl) fallbackEl.setAttribute('data-theme', theme);
+      if (theme === lastThemeAttr) return;
+      lastThemeAttr = theme;
+      if (canvas && canvas.getAttribute?.('data-theme') !== theme) {
+        canvas.setAttribute('data-theme', theme);
+      }
+      if (fallbackEl && fallbackEl.getAttribute?.('data-theme') !== theme) {
+        fallbackEl.setAttribute('data-theme', theme);
+      }
     }
 
     function syncFallbackStyles() {
@@ -1837,8 +1844,10 @@
 
       if (engine === 'webgl' && gl && uniforms && canvas) {
         if (fallbackEl) {
-          fallbackEl.style.display = 'none';
-          fallbackEl.setAttribute('data-anim-state', 'paused');
+          if (fallbackEl.style.display !== 'none') fallbackEl.style.display = 'none';
+          if (fallbackEl.getAttribute?.('data-anim-state') !== 'paused') {
+            fallbackEl.setAttribute('data-anim-state', 'paused');
+          }
         }
         if (canvas.style.display !== 'block') {
           canvas.style.display = 'block';

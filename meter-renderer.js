@@ -47692,8 +47692,6 @@ try {
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
           box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
-          will-change: opacity !important;
-          animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
         #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
         @keyframes agCsbBreath {
@@ -114716,10 +114714,17 @@ function createHostSettingsController(deps = {}) {
       }
     }
 
+    let lastThemeAttr = '';
     function syncThemeAttr() {
       const theme = getIsLightTheme() ? 'light' : 'dark';
-      if (canvas) canvas.setAttribute('data-theme', theme);
-      if (fallbackEl) fallbackEl.setAttribute('data-theme', theme);
+      if (theme === lastThemeAttr) return;
+      lastThemeAttr = theme;
+      if (canvas && canvas.getAttribute?.('data-theme') !== theme) {
+        canvas.setAttribute('data-theme', theme);
+      }
+      if (fallbackEl && fallbackEl.getAttribute?.('data-theme') !== theme) {
+        fallbackEl.setAttribute('data-theme', theme);
+      }
     }
 
     function syncFallbackStyles() {
@@ -115177,8 +115182,10 @@ function createHostSettingsController(deps = {}) {
 
       if (engine === 'webgl' && gl && uniforms && canvas) {
         if (fallbackEl) {
-          fallbackEl.style.display = 'none';
-          fallbackEl.setAttribute('data-anim-state', 'paused');
+          if (fallbackEl.style.display !== 'none') fallbackEl.style.display = 'none';
+          if (fallbackEl.getAttribute?.('data-anim-state') !== 'paused') {
+            fallbackEl.setAttribute('data-anim-state', 'paused');
+          }
         }
         if (canvas.style.display !== 'block') {
           canvas.style.display = 'block';
@@ -118414,6 +118421,7 @@ function createHostSettingsController(deps = {}) {
       now = 0,
       reducedMotion = false,
       active = true,
+      spawnAmbientParticles = true,
       lineYOverride = null
     } = params;
 
@@ -118568,9 +118576,10 @@ function createHostSettingsController(deps = {}) {
       }
     }
 
-    // 3. 光束内漂浮纤细星尘微粒
+    // 3. 光束内漂浮纤细星尘微粒（交互静止后停止补充新粒子，让现有粒子自然淡出以收敛停帧）
+    const allowAmbientSpawn = spawnAmbientParticles !== false;
     if (!reducedMotion && Array.isArray(particles)) {
-      const targetParticleCount = active ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
+      const targetParticleCount = (active && allowAmbientSpawn) ? Math.round(BASE_PARTICLE_COUNT * cfg.particleDensity) : 0;
       if (targetParticleCount > 0) {
         while (particles.length < targetParticleCount) {
           const p = createStardustParticle(
@@ -118588,7 +118597,7 @@ function createHostSettingsController(deps = {}) {
           const p = particles[i];
           p.x += p.vx;
           p.y += p.vy;
-          p.life += active ? 1 : 3.5;
+          p.life += (active && allowAmbientSpawn) ? 1 : 3.5;
           p.phase += p.twinkle;
 
           const dx = p.x - cx;
@@ -119180,8 +119189,15 @@ function createHostSettingsController(deps = {}) {
     }
 
     const TYPING_FX_MIN_FRAME_MS = 15;
+    const TYPING_FX_IDLE_SETTLE_MS = 2500;
     let lastRenderedFrameMs = 0;
+    let lastInteractiveAtMs = nowMs();
     let steadyStaticSig = '';
+
+    function markInteractiveActivity() {
+      lastInteractiveAtMs = nowMs();
+      steadyStaticSig = '';
+    }
 
     function renderFrame(now) {
       rafId = null;
@@ -119274,6 +119290,17 @@ function createHostSettingsController(deps = {}) {
         sweepAnim = null;
       }
 
+      const spawnAmbientParticles = Boolean(
+        active
+        && cfg.particleDensity > 0
+        && (
+          (now - lastInteractiveAtMs) < TYPING_FX_IDLE_SETTLE_MS
+          || keystrokeEnergy > 0
+          || sweepAnim !== null
+          || (currentPrediction.hasPrediction && revealProgress < 0.995)
+        )
+      );
+
       if (ctx2d && overlayW > 0 && overlayH > 0) {
         const { def: activeDef, theme: pal, isDark } = getThemePalette();
         renderTypingPredictionBeamFrame(ctx2d, {
@@ -119296,13 +119323,15 @@ function createHostSettingsController(deps = {}) {
           sweepAnim,
           now,
           reducedMotion: false,
-          active
+          active,
+          spawnAmbientParticles
         });
       }
 
-      // 聚焦静止稳态收敛：淡入、光标位置、按键能量、粒子与扫光全部静止时保留静态帧并停止 rAF
+      // 聚焦静止稳态收敛：淡入、光标位置、按键能量、粒子与扫光全部静止且超过空闲阈值时保留静态帧并停止 rAF
       const isSteadyStatic = Boolean(
         active
+        && !spawnAmbientParticles
         && !sweepAnim
         && particles.length === 0
         && keystrokeEnergy === 0
@@ -119408,6 +119437,7 @@ function createHostSettingsController(deps = {}) {
     const onCompositionEnd = () => {
       isComposing = false;
       lastCompositionEndAt = nowMs();
+      markInteractiveActivity();
       keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.42);
       measureAndSyncCaret(false);
       spawnKeystrokeSparks();
@@ -119462,6 +119492,7 @@ function createHostSettingsController(deps = {}) {
 
     const onInput = () => {
       if (disposed || !getConfig().enabled) return;
+      markInteractiveActivity();
       if (!isComposing) {
         keystrokeEnergy = Math.min(1, keystrokeEnergy + 0.50);
       }
@@ -119471,12 +119502,14 @@ function createHostSettingsController(deps = {}) {
       }
       refreshPredictionState();
       checkPendingAcceptance();
+      ensureLoopRunning();
       inputCoalescedInFrame = true;
       scheduleCaretSync({});
     };
 
     const onKeyDown = (e) => {
       if (disposed || !getConfig().enabled) return;
+      markInteractiveActivity();
       const now = nowMs();
       const inIme = Boolean(e?.isComposing || e?.keyCode === 229 || isComposing || (now - lastCompositionEndAt < TYPING_PREDICTION_FX_IME_GRACE_MS));
       if (inIme) {
@@ -220493,7 +220526,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'd261cd0d88bddaac',
+    buildId: 'cc8cfe8f71845395',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

@@ -12732,8 +12732,6 @@
         #composer-status-bar .csb-status-dot.is-idle {
           background: #34d399 !important;
           box-shadow: 0 0 0 1.5px rgba(52, 211, 153, 0.24) !important;
-          will-change: opacity !important;
-          animation: agCsbBreath 2.6s ease-in-out infinite !important;
         }
         #composer-status-bar .csb-status-dot.is-unknown { background: transparent !important; box-shadow: inset 0 0 0 1.25px #94a3b8 !important; }
         @keyframes agCsbBreath {
