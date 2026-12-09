@@ -32979,6 +32979,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { contextMenuHubCtrl?.setLang?.(nextLang); } catch { }
     try { sessionExportCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
+    try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
     try { rightPaneNativePopoverBridgeCtrl?.setLang?.(nextLang); } catch { }
     try { syncOverviewModeToggle?.(); } catch { }
     try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
@@ -33146,6 +33147,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarStatusCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { sessionExportCtrl?.setLang?.(currentPanelLanguage); } catch { }
     try { contextMenuHubCtrl?.setLang?.(currentPanelLanguage); } catch { }
+    try { codeBlockCollapseCtrl?.setLang?.(currentPanelLanguage); } catch { }
   }
 
   for (const [langCode, btn] of Object.entries(panelLangBtns)) {
@@ -38998,11 +39000,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_SESSION_EXPORT_MODULE */
   /* @INSERT_CONTEXT_MENU_HUB_MODULE */
   /* @INSERT_SIDEBAR_STATUS_MODULE */
+  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
     || null;
   const SIDEBAR_QUICK_PIN_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSidebarQuickPin)
     || (typeof window !== 'undefined' && window.AGSidebarQuickPin)
+    || null;
+  const CODE_BLOCK_COLLAPSE_MOD = (typeof globalThis !== 'undefined' && globalThis.AGCodeBlockCollapse)
+    || (typeof window !== 'undefined' && window.AGCodeBlockCollapse)
     || null;
   const SESSION_EXPORT_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSessionExport)
     || (typeof window !== 'undefined' && window.AGSessionExport)
@@ -39017,6 +39023,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let sessionExportCtrl = null;
   let contextMenuHubCtrl = null;
   let sidebarStatusCtrl = null;
+  let codeBlockCollapseCtrl = null;
   const COMPOSER_GLOW_LOCAL_KEY = COMPOSER_GLOW_MOD?.COMPOSER_GLOW_STORAGE_KEY || 'ag_composer_glow_prefs_v1';
   const normalizeComposerGlowLocal = (raw) => (
     typeof COMPOSER_GLOW_MOD?.normalizeComposerGlowConfig === 'function'
@@ -39236,6 +39243,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeSidebarQuickPinHook);
     earlyDisposeHooks.push(disposeSidebarQuickPinHook);
+  }
+  const mountCodeBlockCollapseCtrl = () => {
+    if (!CODE_BLOCK_COLLAPSE_MOD || typeof CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController !== 'function') return null;
+    try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
+    codeBlockCollapseCtrl = CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      lang: currentPanelLanguage || 'zh-CN'
+    });
+    try { codeBlockCollapseCtrl.start(); } catch { }
+    return codeBlockCollapseCtrl;
+  };
+  if (CODE_BLOCK_COLLAPSE_MOD && typeof CODE_BLOCK_COLLAPSE_MOD.createCodeBlockCollapseController === 'function') {
+    mountCodeBlockCollapseCtrl();
+    const disposeCodeBlockCollapseHook = () => {
+      try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
+      codeBlockCollapseCtrl = null;
+    };
+    activeDisposers.add(disposeCodeBlockCollapseHook);
+    earlyDisposeHooks.push(disposeCodeBlockCollapseHook);
   }
   async function invokeSessionExportMetaBridge(sessionId) {
     try {
@@ -64963,6 +64990,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         sidebarAccountCtrl = null;
         try { sidebarQuickPinCtrl?.dispose?.(); } catch { }
         sidebarQuickPinCtrl = null;
+        try { codeBlockCollapseCtrl?.dispose?.(); } catch { }
+        codeBlockCollapseCtrl = null;
         try { if (typeof unmountSessionStatusPill === 'function') unmountSessionStatusPill(); } catch { }
         try { if (typeof unmountMainCapsule === 'function') unmountMainCapsule(); } catch { }
         try { if (typeof unmountSessionFourViews === 'function') unmountSessionFourViews(); } catch { }
@@ -64979,6 +65008,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         try { mountSessionExportCtrl(); } catch { }
         try { mountSidebarStatusCtrl(); } catch { }
         try { mountContextMenuHubCtrl(); } catch { }
+        try { mountCodeBlockCollapseCtrl(); } catch { }
         try { syncSessionStatusPill(); } catch { }
         try { ensureMenuBarThemeSwitch(); } catch { }
       }
