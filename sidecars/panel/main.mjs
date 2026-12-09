@@ -42,7 +42,11 @@ const { cleanupStaleAccountTempFiles } = require(join(PLUGIN_ROOT, 'meter-accoun
 
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
-const LEASE_HEARTBEAT_MS = 3500;
+const POLL_IDLE_INTERVAL_MS = 10000;
+const LEASE_HEARTBEAT_MS = 6000;
+const SNAPSHOT_TTL_FAST_MS = 15000;
+const SNAPSHOT_TTL_MEDIUM_MS = 30000;
+const SNAPSHOT_TTL_SLOW_MS = 60000;
 const HOST_LIVENESS_INTERVAL_MS = 4000;
 const HOST_LIVENESS_MAX_MISSES = 4;
 const HOST_LIVENESS_PROBE_TIMEOUT_MS = 1500;
@@ -655,21 +659,55 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
   }
 
+  const inspectLauncherFn = typeof options.inspectLauncherStatusFn === 'function'
+    ? options.inspectLauncherStatusFn
+    : inspectLauncherStatus;
+  const snapshotSubCache = new Map();
+  const clearSnapshotSubCache = () => { snapshotSubCache.clear(); };
+  const getCachedSnapshotPart = async (key, ttlMs, force, loader) => {
+    const now = Date.now();
+    if (!force && ttlMs > 0) {
+      const hit = snapshotSubCache.get(key);
+      if (hit && (now - hit.at) < ttlMs) {
+        return hit.value;
+      }
+    }
+    const value = await loader();
+    snapshotSubCache.set(key, { at: Date.now(), value });
+    return value;
+  };
+
   /**
    * 聚合侧栏面板快照（上下文、额度、账号、设置、挂载状态与迁移状态）
    */
   async function buildSidecarSnapshot(reqData = {}) {
+    const force = reqData?.force === true;
     const convId = await resolveActiveConversationId(reqData?.conversationId);
-    const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes] = await Promise.all([
+    const [scanRes, quotaRes, accountsRes, settingsRes, modulesRes, cloudCodeRes, migrationRes, launcherRes] = await Promise.all([
       convId
-        ? embeddedHost.invokeLocal('/scan', { id: convId, force: reqData?.force === true }).catch(e => ({ ok: false, error: e.message }))
+        ? getCachedSnapshotPart(`scan:${convId}`, SNAPSHOT_TTL_FAST_MS, force, () =>
+            embeddedHost.invokeLocal('/scan', { id: convId, force }).catch(e => ({ ok: false, error: e.message }))
+          )
         : Promise.resolve({ ok: false, waitingForConversation: true }),
-      embeddedHost.invokeLocal('/quota', { force: reqData?.force === true }).catch(e => ({ ok: false, error: e.message })),
-      embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message })),
-      embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message })),
-      embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message })),
-      embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message })),
-      embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
+      getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        embeddedHost.invokeLocal('/quota', { force }).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('settings', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        embeddedHost.invokeLocal('/get-settings', {}).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('modules', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        embeddedHost.invokeLocal('/modules-status', {}).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('cloudcode', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
+        embeddedHost.invokeLocal('/cloudcode-context-status', {}).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('migration', SNAPSHOT_TTL_SLOW_MS, force, () =>
+        embeddedHost.invokeLocal('/native-migration-status', {}).catch(e => ({ ok: false, error: e.message }))
+      ),
+      getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, force, () => inspectLauncherFn())
     ]);
     const settingsData = settingsRes?.data || settingsRes || null;
     const langBundle = resolveSidecarLanguageBundle(settingsData);
@@ -688,7 +726,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       modules: modulesRes || null,
       cloudCodeContext: cloudCodeRes || null,
       migration: migrationRes || null,
-      launcher: inspectLauncherStatus(),
+      launcher: launcherRes,
       nativeBridgeState: getNativeBridgeState()
     };
   }
@@ -711,15 +749,22 @@ export async function bootNativeSidecarRuntime(options = {}) {
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
         return { ok: false, error: 'Route is not in the Sidecar panel allowlist' };
       }
-      return await embeddedHost.invokeLocal(route, payload?.body || {});
+      const res = await embeddedHost.invokeLocal(route, payload?.body || {});
+      if (/save|toggle|action|configure|restore|mount-mode/i.test(route)) {
+        clearSnapshotSubCache();
+      }
+      return res;
     }
     if (pathname === '/api/mount-mode') {
+      clearSnapshotSubCache();
       return await setNativeMountMode(payload?.mode);
     }
     if (pathname === '/api/relaunch') {
+      clearSnapshotSubCache();
       return await triggerRelaunchHost(payload || {});
     }
     if (pathname === '/api/configure-launcher') {
+      clearSnapshotSubCache();
       return await syncLauncherConfig({ cdpEnabled: payload?.cdpEnabled !== false });
     }
     return { ok: false, error: `Unknown endpoint: ${pathname}` };
@@ -933,11 +978,28 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }, LEASE_HEARTBEAT_MS);
     leaseTimer.unref?.();
 
-    void runDualModePollCycle();
-    pollTimer = setInterval(() => {
-      void runDualModePollCycle();
-    }, POLL_INTERVAL_MS);
-    pollTimer.unref?.();
+    const scheduleNextDualPoll = () => {
+      if (shuttingDown) return;
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      const isStableMounted = runtimeState.mountMode === 'sidecar-only'
+        || (
+          runtimeState.cdpConnected
+          && runtimeState.totalWindowCount > 0
+          && runtimeState.injectedWindowCount >= runtimeState.totalWindowCount
+          && !runtimeState.lastInjectError
+        );
+      const nextDelayMs = isStableMounted ? POLL_IDLE_INTERVAL_MS : POLL_INTERVAL_MS;
+      pollTimer = setTimeout(async () => {
+        pollTimer = null;
+        await runDualModePollCycle();
+        scheduleNextDualPoll();
+      }, nextDelayMs);
+      pollTimer.unref?.();
+    };
+    void runDualModePollCycle().finally(scheduleNextDualPoll);
   }
 
   if ((!isTestMode || options.enableHostLivenessForTest === true) && parseHostLsEndpoint(ownedLsAddress)) {
@@ -980,7 +1042,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         bootRestoreTask = null;
       }
       try { cloudCodeProxy.cancelBootRestore?.(); } catch { }
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (leaseTimer) { clearInterval(leaseTimer); leaseTimer = null; }
       removeOwnSidecarLease(resolveSidecarLeasePath(), { pid: process.pid, instanceId });
       try { await cloudCodeProxy.stop({ restoreUpstream: true }); } catch { }

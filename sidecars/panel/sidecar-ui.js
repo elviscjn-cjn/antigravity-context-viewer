@@ -542,8 +542,36 @@
     showToast(res?.ok ? st('sidecar.relaunching') : st('sidecar.opFailed', { err: res?.error || '' }));
   });
 
+  const SIDECAR_POLL_INTERVAL_MS = 20000;
+  let snapshotPollTimer = null;
+
+  function stopSnapshotPolling() {
+    if (snapshotPollTimer) {
+      clearInterval(snapshotPollTimer);
+      snapshotPollTimer = null;
+    }
+  }
+
+  function startSnapshotPolling() {
+    if (snapshotPollTimer || document.hidden) return;
+    snapshotPollTimer = setInterval(() => {
+      if (document.hidden) {
+        stopSnapshotPolling();
+        return;
+      }
+      void refreshSnapshot(false);
+    }, SIDECAR_POLL_INTERVAL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopSnapshotPolling();
+    } else {
+      void refreshSnapshot(false);
+      startSnapshotPolling();
+    }
+  });
+
   void refreshSnapshot(false);
-  setInterval(() => {
-    if (!document.hidden) void refreshSnapshot(false);
-  }, 6000);
+  startSnapshotPolling();
 })();

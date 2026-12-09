@@ -9759,7 +9759,7 @@ let historyWorkerScriptPath = __filename;
 let historyWorkerIdleTimer = null;
 let historyWorkerReqId = 1;
 const historyWorkerPending = new Map();
-const HISTORY_WORKER_IDLE_MS = 45000;
+const HISTORY_WORKER_IDLE_MS = 5000;
 const DEFAULT_HISTORY_WORKER_TIMEOUT_MS = 45000;
 
 function clearAllHistoryWorkerPending(targetWorker = null, errReason = null) {
@@ -10207,6 +10207,7 @@ function loadConversationSummariesIndex(candidateDirs = [], options = {}) {
     const existing = result.get(cidLower);
     if (!existing.archived) result.set(cidLower, { ...existing, archived: true });
   }
+  Object.defineProperty(result, '_annArchivedMap', { value: annArchivedMap, configurable: true });
   return result;
 }
 
@@ -10540,7 +10541,7 @@ function extractTrajectoryBlobMeta(rawData, selfCascadeId = '') {
 }
 
 const conversationDbMetaCache = new Map();
-const MAX_CONVERSATION_DB_CACHE_ENTRIES = 500;
+const MAX_CONVERSATION_DB_CACHE_ENTRIES = 64;
 
 function getDbFileCacheSig(dbPath) {
   try {
@@ -13515,7 +13516,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       ...Array.from(conversationSummariesIndex.entries())
         .filter(([, meta]) => Boolean(meta?.archived))
         .map(([cid]) => cid),
-      ...Array.from(loadAnnotationsArchivedIndex(summaryCandidateDirs, options).entries())
+      ...Array.from((conversationSummariesIndex._annArchivedMap || loadAnnotationsArchivedIndex(summaryCandidateDirs, options)).entries())
         .filter(([, isArchived]) => Boolean(isArchived))
         .map(([cid]) => cid)
     ])),
@@ -13748,6 +13749,8 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
 
   if (options._inWorker) {
     ledgerCacheByPath.clear();
+    conversationDbMetaCache.clear();
+    transcriptFileCache.clear();
   }
 
   return {
@@ -13880,18 +13883,172 @@ function computeTokenHistoryFastDiskSig(options = {}) {
   }
 }
 
+const TOKEN_HISTORY_SNAPSHOT_CACHE_VERSION = 1;
+const TOKEN_HISTORY_SNAPSHOT_FILENAME = 'token_history_snapshot_cache_v1.json';
+
+function resetTokenHistoryMemoryCacheForTest() {
+  cachedTokenHistory = null;
+  cachedTokenHistoryAt = 0;
+  cachedTokenHistoryScope = '';
+  cachedTokenHistoryDiskSig = '';
+  cachedTokenHistoryTodayKey = '';
+}
+
+let cachedTokenHistoryTodayKey = '';
+
+function getTokenHistorySnapshotCachePath(options = {}) {
+  const { agDir } = resolvePrimaryGeminiDirs(options);
+  return path.join(agDir, TOKEN_HISTORY_SNAPSHOT_FILENAME);
+}
+
+/**
+ * 异步分批计算 Token 历史相关目录与账本的轻量 stat 签名，不阻塞主线程事件循环。
+ */
+async function computeTokenHistoryFastDiskSigAsync(options = {}) {
+  try {
+    const { agDir, agCliDir } = resolvePrimaryGeminiDirs(options);
+    const statOneAsync = async (p) => {
+      if (!p) return '0';
+      try {
+        const s = await fs.promises.stat(p);
+        return `${s.size}:${Math.trunc(s.mtimeMs)}`;
+      } catch (err) {
+        return err && err.code === 'ENOENT' ? '0' : 'e';
+      }
+    };
+
+    const baseTargets = [
+      path.join(agDir, 'pricing_ledger_v1.json'),
+      path.join(agDir, 'token_usage_archive_v2.json'),
+      path.join(agDir, 'custom_plan_v1.json'),
+      path.join(agDir, 'brain'),
+      path.join(agDir, 'conversations'),
+      path.join(agCliDir, 'pricing_ledger_v1.json'),
+      path.join(agCliDir, 'brain')
+    ];
+    const parts = await Promise.all(baseTargets.map(statOneAsync));
+
+    for (const rootDir of [agDir, agCliDir]) {
+      const brainDir = path.join(rootDir, 'brain');
+      let dirs = [];
+      try {
+        dirs = (await fs.promises.readdir(brainDir)).filter(name => name && !name.startsWith('.')).sort();
+      } catch {
+        continue;
+      }
+      const batchSize = 32;
+      for (let i = 0; i < dirs.length; i += batchSize) {
+        const slice = dirs.slice(i, i + batchSize);
+        const batchEntries = await Promise.all(slice.map(async (name) => {
+          const p1 = path.join(brainDir, name, '.system_generated', 'logs', 'transcript.jsonl');
+          const s1 = await statOneAsync(p1);
+          if (s1 !== '0') return `${name}:${s1}:0`;
+          const p2 = path.join(brainDir, name, 'transcript.jsonl');
+          const s2 = await statOneAsync(p2);
+          return s2 !== '0' ? `${name}:0:${s2}` : '';
+        }));
+        for (const item of batchEntries) {
+          if (item) parts.push(item);
+        }
+      }
+    }
+
+    const activeConvIds = [];
+    for (const entry of conversations.values()) {
+      const cid = entry?.result?.conversation;
+      if (cid) activeConvIds.push(cid);
+    }
+    if (activeConvIds.length > 0) {
+      const dbSigs = await Promise.all(activeConvIds.map(async (cid) => {
+        const st = await statOneAsync(path.join(agDir, 'conversations', `${cid}.db`));
+        return `db:${cid}:${st}`;
+      }));
+      for (const item of dbSigs) parts.push(item);
+    }
+    return parts.join('|');
+  } catch {
+    return '';
+  }
+}
+
+async function readTokenHistorySnapshotCacheAsync(options, expectedScopeKey, expectedDiskSig, todayKey) {
+  if (!expectedDiskSig || options.fs || options.customPlan) return null;
+  try {
+    const snapPath = getTokenHistorySnapshotCachePath(options);
+    const raw = await fs.promises.readFile(snapPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed
+      || parsed.version !== TOKEN_HISTORY_SNAPSHOT_CACHE_VERSION
+      || parsed.schemaVersion !== PROJECT_VERSION
+      || parsed.scopeKey !== expectedScopeKey
+      || parsed.todayKey !== todayKey
+      || parsed.diskSig !== expectedDiskSig
+      || !parsed.out
+      || !parsed.out.summary
+    ) {
+      return null;
+    }
+    return parsed.out;
+  } catch {
+    return null;
+  }
+}
+
+function writeTokenHistorySnapshotCacheSafe(options, { scopeKey, diskSig, todayKey, out }) {
+  if (!diskSig || !out || options.readOnly || options.fs || options.customPlan) return;
+  try {
+    const snapPath = getTokenHistorySnapshotCachePath(options);
+    safeWriteJsonSync(snapPath, {
+      version: TOKEN_HISTORY_SNAPSHOT_CACHE_VERSION,
+      schemaVersion: PROJECT_VERSION,
+      scopeKey,
+      todayKey,
+      diskSig,
+      savedAt: Date.now(),
+      out
+    }, { indent: 0 });
+  } catch { }
+}
+
 async function collectTokenHistoryAsync(options = {}) {
   const scopeKey = getEffectiveScanScopeKey(options);
   const canCacheByScope = !options.fs && !options.hostFetcher && !options.customPlan;
-  if (!options.force && canCacheByScope && cachedTokenHistory && cachedTokenHistoryScope === scopeKey && Date.now() - cachedTokenHistoryAt < 15000) {
+  const canUseDiskSnapshot = !options.fs && !options.customPlan && (!options.hostFetcher || Boolean(options.agDir));
+  const todayKeyNow = formatLocalDateKey(new Date());
+
+  if (!options.force && canCacheByScope && cachedTokenHistory && cachedTokenHistoryScope === scopeKey && cachedTokenHistoryTodayKey === todayKeyNow && Date.now() - cachedTokenHistoryAt < 15000) {
     return cachedTokenHistory;
   }
-  if (!options.force && canCacheByScope && cachedTokenHistory && cachedTokenHistoryScope === scopeKey && cachedTokenHistoryDiskSig && Date.now() - cachedTokenHistoryAt < 300000) {
-    const curDiskSig = computeTokenHistoryFastDiskSig(options);
-    if (curDiskSig && curDiskSig === cachedTokenHistoryDiskSig) {
-      incrementalReadStats.tokenHistoryDiskSigHits += 1;
-      cachedTokenHistoryAt = Date.now();
-      return cachedTokenHistory;
+  if (!options.force && canUseDiskSnapshot) {
+    const curDiskSig = await computeTokenHistoryFastDiskSigAsync(options);
+    if (curDiskSig) {
+      if (
+        canCacheByScope
+        && cachedTokenHistory
+        && cachedTokenHistoryScope === scopeKey
+        && cachedTokenHistoryTodayKey === todayKeyNow
+        && cachedTokenHistoryDiskSig
+        && curDiskSig === cachedTokenHistoryDiskSig
+      ) {
+        incrementalReadStats.tokenHistoryDiskSigHits += 1;
+        cachedTokenHistoryAt = Date.now();
+        return cachedTokenHistory;
+      }
+      if (!cachedTokenHistory || cachedTokenHistoryScope !== scopeKey || cachedTokenHistoryTodayKey !== todayKeyNow) {
+        const diskSnap = await readTokenHistorySnapshotCacheAsync(options, scopeKey, curDiskSig, todayKeyNow);
+        if (diskSnap) {
+          incrementalReadStats.tokenHistoryDiskSigHits += 1;
+          if (canCacheByScope) {
+            cachedTokenHistory = diskSnap;
+            cachedTokenHistoryScope = scopeKey;
+            cachedTokenHistoryAt = Date.now();
+            cachedTokenHistoryDiskSig = curDiskSig;
+            cachedTokenHistoryTodayKey = todayKeyNow;
+          }
+          return diskSnap;
+        }
+      }
     }
   }
   if (!options.force && !options.agDir && activeScanPromise && activeScanScope === scopeKey) {
@@ -13932,13 +14089,26 @@ async function collectTokenHistoryAsync(options = {}) {
     if (result.archiveSig) {
       collectTokenHistoryAsync._lastArchiveSig = result.archiveSig;
     }
-    if (canCacheByScope) {
-      if (!options.agDir && result.accountKey) collectTokenHistoryAsync._lastAccountEmail = result.accountKey;
-      cachedTokenHistory = result.out;
-      cachedTokenHistoryScope = scopeKey;
-      cachedTokenHistoryAt = Date.now();
-      // 必须在扫描及归档写入完成之后采集磁盘指纹，确保下次轮询可精确命中
-      cachedTokenHistoryDiskSig = computeTokenHistoryFastDiskSig(options);
+    if (canUseDiskSnapshot) {
+      // 在扫描及归档写入完成之后异步采集磁盘指纹，确保下次空闲或重启可精确命中
+      const nextDiskSig = await computeTokenHistoryFastDiskSigAsync(options);
+      const nextTodayKey = formatLocalDateKey(new Date());
+      if (canCacheByScope) {
+        if (!options.agDir && result.accountKey) collectTokenHistoryAsync._lastAccountEmail = result.accountKey;
+        cachedTokenHistory = result.out;
+        cachedTokenHistoryScope = scopeKey;
+        cachedTokenHistoryAt = Date.now();
+        cachedTokenHistoryDiskSig = nextDiskSig;
+        cachedTokenHistoryTodayKey = nextTodayKey;
+      }
+      if (nextDiskSig) {
+        writeTokenHistorySnapshotCacheSafe(options, {
+          scopeKey,
+          diskSig: nextDiskSig,
+          todayKey: nextTodayKey,
+          out: result.out
+        });
+      }
     }
     return result.out;
   })();
@@ -14837,9 +15007,102 @@ function parseTranscriptForSessionTimeline(transcriptPath, cascadeId, convDir, s
 }
 
 const subagentParentIndexCache = { dirMtimesKey: '', byParent: new Map(), at: 0 };
+const subagentDbFileMetaCache = new Map();
+const subagentDbScanStats = { dbOpens: 0, cacheHits: 0 };
+
+function getSubagentDbScanStatsForTest() {
+  return { ...subagentDbScanStats, cachedDbCount: subagentDbFileMetaCache.size };
+}
 
 /**
- * 基于目录签名缓存扫描所有可用根目录 conversations/*.db，查找显式记录了 parentCascadeId / rootCascadeId 的子代理会话。
+ * 仅从单库轻量表 trajectory_metadata_blob 读取父子会话关联，避免打开全表 gen_metadata 读取数百 MB BLOB。
+ */
+function readSubagentLinkMetaFromDb(dbPath, selfCascadeId = '') {
+  const emptyMeta = { parentCascadeId: '', rootCascadeId: '', subagentType: '', subagentRole: '' };
+  const sigInfo = getDbFileCacheSig(dbPath);
+  if (!sigInfo || !sigInfo.dbSize) return emptyMeta;
+  const cacheKey = process.platform === 'win32' ? String(dbPath).toLowerCase() : String(dbPath);
+  const cached = subagentDbFileMetaCache.get(cacheKey);
+  if (cached && cached.sig === sigInfo.sig) {
+    subagentDbScanStats.cacheHits += 1;
+    return cached.meta;
+  }
+
+  // 若 conversationDbMetaCache 已有现成解析结果，直接复用无需再开库
+  const fullCached = conversationDbMetaCache.get(cacheKey);
+  if (fullCached && fullCached.sig === sigInfo.sig && fullCached.value) {
+    const reused = {
+      parentCascadeId: fullCached.value.parentCascadeId || '',
+      rootCascadeId: fullCached.value.rootCascadeId || '',
+      subagentType: fullCached.value.subagentType || '',
+      subagentRole: fullCached.value.subagentRole || ''
+    };
+    subagentDbFileMetaCache.set(cacheKey, { sig: sigInfo.sig, meta: reused });
+    subagentDbScanStats.cacheHits += 1;
+    return reused;
+  }
+
+  const DatabaseSync = getNodeDatabaseSync();
+  if (!DatabaseSync) return emptyMeta;
+  let targetUri = null;
+  if (!sigInfo.hasWal || sigInfo.walSize === 0) {
+    targetUri = buildSqliteImmutableUri(dbPath);
+  } else if (sigInfo.hasShm) {
+    targetUri = buildSqliteModeRoUri(dbPath);
+  } else {
+    return emptyMeta;
+  }
+
+  let parentCascadeId = '';
+  let rootCascadeId = '';
+  let subagentType = '';
+  let subagentRole = '';
+  let hasTrajectoryMetaTable = false;
+  let db = null;
+  try {
+    subagentDbScanStats.dbOpens += 1;
+    db = new DatabaseSync(targetUri, { readOnly: true });
+    try {
+      const tmbRows = db.prepare('SELECT data FROM trajectory_metadata_blob LIMIT 2').all();
+      hasTrajectoryMetaTable = true;
+      for (const row of tmbRows) {
+        const tm = extractTrajectoryBlobMeta(row?.data, selfCascadeId);
+        if (!parentCascadeId && tm.parentCascadeId) parentCascadeId = tm.parentCascadeId;
+        if (!rootCascadeId && tm.rootCascadeId) rootCascadeId = tm.rootCascadeId;
+        if (!subagentType && tm.subagentType) subagentType = tm.subagentType;
+        if (!subagentRole && tm.subagentRole) subagentRole = tm.subagentRole;
+      }
+    } catch { }
+    // 仅在缺失 trajectory_metadata_blob 表的极老小库 (< 10MB) 回退抽检前几行 gen_metadata
+    if (!hasTrajectoryMetaTable && !parentCascadeId && sigInfo.dbSize < 10 * 1024 * 1024) {
+      try {
+        const rows = db.prepare('SELECT data FROM gen_metadata LIMIT 16').all();
+        for (const row of rows) {
+          const entries = extractStepMetaFromGenMetadataBlob(row?.data);
+          for (const item of entries) {
+            if (!item) continue;
+            if (!parentCascadeId && item.parentCascadeId) parentCascadeId = item.parentCascadeId;
+            if (!rootCascadeId && item.rootCascadeId) rootCascadeId = item.rootCascadeId;
+            if (!subagentType && item.subagentType) subagentType = item.subagentType;
+          }
+        }
+      } catch { }
+    }
+  } catch {
+    return emptyMeta;
+  } finally {
+    if (db) {
+      try { db.close(); } catch { }
+    }
+  }
+
+  const meta = { parentCascadeId, rootCascadeId, subagentType, subagentRole };
+  subagentDbFileMetaCache.set(cacheKey, { sig: sigInfo.sig, meta });
+  return meta;
+}
+
+/**
+ * 基于单库增量缓存扫描所有可用根目录 conversations/*.db，查找显式记录了 parentCascadeId / rootCascadeId 的子代理会话。
  */
 function findSubagentChildrenFromConvDirs(parentCascadeId, convDirs = [], options = {}) {
   if (!parentCascadeId || options.fs || isFsMonkeyPatched()) return [];
@@ -14855,7 +15118,10 @@ function findSubagentChildrenFromConvDirs(parentCascadeId, convDirs = [], option
     } catch { }
   }
   const dirKey = dirSigParts.join('|');
-  if (subagentParentIndexCache.dirMtimesKey !== dirKey || (Date.now() - subagentParentIndexCache.at) > 60000) {
+  const needsRebuild = Boolean(options.forceRecheckDir)
+    || subagentParentIndexCache.dirMtimesKey !== dirKey
+    || (Date.now() - subagentParentIndexCache.at) > 300000;
+  if (needsRebuild) {
     const nextByParent = new Map();
     for (const cDir of uniqueConvDirs) {
       try {
@@ -14863,7 +15129,7 @@ function findSubagentChildrenFromConvDirs(parentCascadeId, convDirs = [], option
         for (const name of origFsMethods.readdirSync(cDir)) {
           if (!name.endsWith('.db')) continue;
           const cid = name.slice(0, -3);
-          const dbMeta = loadConversationDbMeta(path.join(cDir, name), cid);
+          const dbMeta = readSubagentLinkMetaFromDb(path.join(cDir, name), cid);
           const pRaw = String(dbMeta.parentCascadeId || '').trim();
           const rRaw = String(dbMeta.rootCascadeId || '').trim();
           const parentKeys = new Set([pRaw.toLowerCase(), rRaw.toLowerCase()].filter(k => k && k !== cid.toLowerCase()));
@@ -17393,6 +17659,11 @@ module.exports = {
   collectSessionTimelineCoreAsync,
   collectSessionTimelineAsync,
   collectVerifiedSubagentCallsForSessionSync,
+  findSubagentChildrenFromConvDirs,
+  getSubagentDbScanStatsForTest,
+  computeTokenHistoryFastDiskSig,
+  computeTokenHistoryFastDiskSigAsync,
+  resetTokenHistoryMemoryCacheForTest,
   parseTranscriptForSessionTimeline,
   extractSessionToolInsights,
   buildSessionCompositionBreakdown,
