@@ -19,6 +19,7 @@
 - **修复 `watch` 模式下 `--no-launch` 顺带关闭 `--relaunch`（#230）**. 拆分 `--no-launch` 与 `--relaunch` 的职责：`--no-launch` 仅表示客户端未启动时不主动拉起；当客户端已在无调试端口状态下运行且显式传入 `--relaunch` 时，常驻守护进程按客户端主进程标识（PID 与启动时间）对每个进程最多优雅关闭并重拉一次，与更新后自动重启记录互相独立. 重开后若新进程仍无调试端口则不再重复拉起；连续两次接管未拿到调试端口时暂停自动接管并发送一次系统通知，待用户手动以调试端口打开客户端或重启守护后恢复；存在运行中对话时按不低于 10 秒间隔等待结束后再接管，且共用不强杀、安装程序运行时不动及内部会话不动等安全规则. Windows 与 Linux 自动恢复行为保持不变.
 - **优化聊天输入框连续打字性能（#230）**. 移除流光与下一句预测组件在输入框上的逐字 `characterData` 监听，合并同帧冗余光标测量并缓存编辑器排版与会话词元提取结果；将流光动画帧中的容器几何与层级检查改为按脏标记与低频周期触发，避免每帧重复触发布局回流；汉化与主 DOM 观察器在活跃输入框打字期间直接短路非必要重扫，且关闭功能时及时断开相关观察器.
 - **修复 Windows 插件版点击「重启客户端」后未带调试端口重开导致主窗口界面未挂载（#235）**. 修复 Windows 启动器在 `detached: true` 下拉起 PowerShell 5.1 触发空跑退出且不执行 WMI 重启、以及开启免 TUN 代理时 `relaunch-job.json` 含大小写重复键（`HTTP_PROXY` / `http_proxy` 等）导致 PowerShell 5.1 `ConvertFrom-Json` 报错中断的两处问题；同时在 Sidecar 进程优先定位当前运行中的客户端主程序、在强杀残留进程后等待完全退出再重开、使插件面板优先复用 `window.sidecar.fetch` 并补全 20 种语言的下一步操作提示.
+- **优化大账本与多会话场景的 CPU、内存与磁盘占用（#193）**. 将大型 `pricing_ledger_v1.json` 改为 UTF-8 字节流式读取并停止长期常驻主进程内存缓存，同时保持原账本格式不变并建立按会话划分的侧边字节偏移索引以供单会话时间线切片读取，并自动安全清理早于正式账本且无锁占用的遗留临时文件；将历史用量缓存校验改为异步分批磁盘签名、移除 300 秒空闲强制失效上限并增加按自然日与签名校验的持久化结果快照缓存，缩短历史后台线程空闲回收时间并收紧单库缓存上限，将子代理数据库查询改为按单文件 `size:mtime` 增量缓存的轻量 `trajectory_metadata_blob` 读取；对插件版 Sidecar 后台面板轮询与低频状态检查增加节流与 TTL 缓存；在渲染层对高刷新率屏幕的打字预测光效、输入框流光与动态背景增加帧率上限、静止稳态自动停帧或稳态降频，对宿主轨迹与会话状态读取做引用与字符串记忆化，并在空闲期降频 DOM 巡检与轮询、窗口隐藏或最小化时暂停巡检、轮询与动画.
 
 ### 致谢
 
@@ -26,6 +27,7 @@
 - 感谢 @wlixill 报告和定位无项目对话开启项目记忆后的消息编码报错（#234）.
 - 感谢 @xinluoxueyuan 对 macOS 自动重拉与输入框打字卡顿的实测反馈（#230）.
 - 感谢 @LiangDongXing-cn 报告插件版点击重启客户端后主窗口界面未挂载的问题（#235）.
+- 感谢 @EucalyZ 报告并协助定位大账本与多会话场景下的整体卡顿问题（#193）.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -47,6 +49,7 @@
 - **Fixed `--no-launch` disabling `--relaunch` in `watch` mode (#230)**. Decoupled `--no-launch` and `--relaunch`: `--no-launch` now only prevents launching a stopped client, while an already-running client without CDP is gracefully relaunched at most once per host main process (tracked by PID and start time, isolated from post-update auto-restart records). Relaunched processes that still lack CDP are skipped; two consecutive failures pause automatic takeover with a one-time system notification until the user manually opens a CDP-enabled client or restarts the watch daemon; active conversations are polled at intervals of at least 10 seconds and taken over once idle, while sharing graceful-quit, installer-busy, and inside-host-session guards. Windows and Linux auto-recovery behavior remains unchanged.
 - **Improved continuous typing responsiveness in the chat composer (#230)**. Removed per-keystroke `characterData` observers from composer glow and typing prediction, coalesced duplicate same-frame caret reads, cached editor typography and session token extraction, avoided per-frame layout/style queries in composer glow animation ticks, short-circuited active-editor typing mutations in localization and host DOM observers, and disconnected inactive feature observers when disabled.
 - **Fixed Windows plugin edition failing to relaunch with debug port when clicking "Restart client" (#235)**. Fixed two silent Windows relaunch failures where spawning PowerShell 5.1 with `detached: true` exited immediately without invoking WMI relaunch, and case-colliding proxy env keys (`HTTP_PROXY` / `http_proxy`, etc.) in `relaunch-job.json` broke PowerShell 5.1 `ConvertFrom-Json`. Also preferred the running Antigravity binary from the Sidecar process, waited for force-stopped processes to exit before relaunching, preferred `window.sidecar.fetch` in the panel UI, and added explicit next-step button guidance across all 20 locales.
+- **Reduced CPU, memory, and disk overhead with large ledgers and hundreds of sessions (#193)**. Switched large `pricing_ledger_v1.json` parsing to a UTF-8 byte-stream reader without retaining multi-megabyte ledgers permanently in memory, preserved the on-disk ledger format while adding a sidecar per-cascade byte-offset index for single-session timeline reads, and safely cleaned stale unlocked `.tmp` files older than the live ledger. Replaced synchronous history disk signatures with batched async stat checks, removed the 300-second forced idle expiry, added a persisted snapshot cache validated by disk signature and local day, tightened history worker idle teardown and DB cache caps, and switched subagent DB discovery to incremental per-file `trajectory_metadata_blob` reads. Added TTL caching and adaptive idle polling to the plugin Sidecar backend and UI. In the renderer, capped high-refresh-rate FX loops, stopped or slowed steady idle animations, memoized host trajectory and session status reads, slowed idle DOM sweeps and polling, and paused timers, polling, and animations when the window is hidden or minimized.
 
 ### Credits
 
@@ -54,6 +57,7 @@
 - Thanks to @wlixill for reporting and pinpointing the No Project memory protobuf v2 encoding error (#234).
 - Thanks to @xinluoxueyuan for hands-on testing feedback on macOS relaunch and composer typing lag (#230).
 - Thanks to @LiangDongXing-cn for reporting the plugin edition main-window mount failure after clicking Restart client (#235).
+- Thanks to @EucalyZ for reporting and diagnosing performance overhead with large ledgers and session histories (#193).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
