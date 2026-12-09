@@ -247,3 +247,188 @@ test('main hostDomObserver, conversation-details, and project-memory short-circu
     'project-memory must avoid redundant recomputation during active typing bursts'
   );
 });
+
+test('composer-glow stepAndRender avoids per-frame syncGeometry layout/style thrashing when geometry is clean', () => {
+  const glowMod = require('./src/renderer/composer-glow');
+  let bcrCalls = 0;
+  let computedStyleCalls = 0;
+  let rafQueue = [];
+
+  const makeEl = (tag) => {
+    const attrs = new Map();
+    const styleObj = {
+      setProperty: () => {},
+      removeProperty: () => {}
+    };
+    return {
+      nodeType: 1,
+      tagName: tag.toUpperCase(),
+      isConnected: true,
+      className: '',
+      style: styleObj,
+      children: [],
+      parentElement: null,
+      parentNode: null,
+      width: 0,
+      height: 0,
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      hasAttribute: (k) => attrs.has(k),
+      appendChild(child) {
+        child.parentElement = this;
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      remove() {},
+      addEventListener() {},
+      removeEventListener() {},
+      getContext: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      contains(n) { return n === this || this.children.includes(n); },
+      getBoundingClientRect() {
+        bcrCalls += 1;
+        return { left: 100, top: 600, width: 620, height: 84 };
+      }
+    };
+  };
+
+  const body = makeEl('body');
+  const html = makeEl('html');
+  html.appendChild(body);
+  const shell = makeEl('div');
+  const editor = makeEl('div');
+  editor.setAttribute('data-lexical-editor', 'true');
+  editor.setAttribute('contenteditable', 'true');
+  editor.textContent = 'typing test';
+  shell.appendChild(editor);
+  body.appendChild(shell);
+  shell.querySelector = (sel) => (sel && sel.includes('contenteditable') ? editor : null);
+  shell.querySelectorAll = (sel) => (sel && sel.includes('contenteditable') ? [editor] : []);
+  body.querySelectorAll = (sel) => {
+    if (sel && (sel.includes('data-lexical-editor') || sel.includes('contenteditable'))) return [editor];
+    return [];
+  };
+  editor.closest = () => shell;
+
+  let now = 1000;
+  const fakeDoc = {
+    documentElement: html,
+    body,
+    head: makeEl('head'),
+    activeElement: editor,
+    hidden: false,
+    createElement: (tag) => makeEl(tag),
+    getElementById: () => null,
+    querySelector: (sel) => (sel && sel.includes('contenteditable') ? editor : null),
+    querySelectorAll: (sel) => (sel && (sel.includes('data-lexical-editor') || sel.includes('contenteditable')) ? [editor] : []),
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+  const fakeWin = {
+    document: fakeDoc,
+    devicePixelRatio: 1,
+    innerWidth: 1280,
+    innerHeight: 800,
+    performance: { now: () => now },
+    getComputedStyle: () => {
+      computedStyleCalls += 1;
+      return {
+        display: 'block',
+        visibility: 'visible',
+        opacity: '1',
+        borderRadius: '16px',
+        borderTopLeftRadius: '16px',
+        transform: 'none',
+        filter: 'none',
+        backdropFilter: 'none',
+        perspective: 'none',
+        contain: 'none',
+        willChange: 'auto',
+        position: 'static',
+        zIndex: 'auto'
+      };
+    },
+    requestAnimationFrame: (cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    },
+    cancelAnimationFrame: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })
+  };
+
+  const mgr = glowMod.createComposerGlowController({
+    document: fakeDoc,
+    window: fakeWin,
+    watchDocumentMutations: false,
+    getExtraComposers: () => [shell],
+    initialConfig: {
+      enabled: true,
+      trigger: 'always',
+      style: 'prism',
+      lineWidth: 1.5,
+      glowIntensity: 0.7,
+      periodSec: 4,
+      arcRatio: 0.5,
+      typingPulse: true,
+      disableHalo: false,
+      weights: { blue: 1, green: 1, yellow: 1, red: 1 }
+    },
+    getIsLightTheme: () => false
+  });
+  mgr.start();
+  mgr.syncTargets();
+
+  // Warmup initial sync
+  const bcrAfterMount = bcrCalls;
+  const styleAfterMount = computedStyleCalls;
+
+  // Drive 30 consecutive animation frames (at 16ms intervals = 480ms total) with clean geometry
+  for (let i = 0; i < 30; i++) {
+    now += 16;
+    const batch = rafQueue.splice(0, rafQueue.length);
+    for (const cb of batch) cb(now);
+  }
+
+  const bcrDuringFrames = bcrCalls - bcrAfterMount;
+  const styleDuringFrames = computedStyleCalls - styleAfterMount;
+  mgr.dispose();
+
+  assert.ok(
+    bcrDuringFrames <= 6,
+    `expected <= 6 getBoundingClientRect calls across 30 clean animation frames, got ${bcrDuringFrames}`
+  );
+  assert.ok(
+    styleDuringFrames <= 12,
+    `expected <= 12 getComputedStyle calls across 30 clean animation frames, got ${styleDuringFrames}`
+  );
+});
+
+test('typing-predictor caches extractSessionTokensFromTurns for unchanged conversation turns', () => {
+  const predictorMod = require('./src/renderer/typing-predictor');
+  const bigTurns = [
+    { role: 'user', text: 'check src/renderer/composer-glow.js and run npm test && git status' },
+    { role: 'assistant', text: 'updated extractSessionTokensFromTurns in src/renderer/typing-predictor.js '.repeat(30) }
+  ];
+  const first = predictorMod.extractSessionTokensFromTurns(bigTurns);
+  const second = predictorMod.extractSessionTokensFromTurns(bigTurns);
+  assert.equal(first, second, 'extractSessionTokensFromTurns must return cached array reference for identical turns');
+});
+
+test('typing-prediction-fx caches readEditorTypography and skips unchanged layerEl style writes', () => {
+  const fxSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'typing-prediction-fx.js'), 'utf8');
+  assert.match(
+    fxSrc,
+    /typographyCache|cachedTypography|readEditorTypographyCache/i,
+    'typing-prediction-fx must cache readEditorTypography results to avoid per-keystroke getComputedStyle'
+  );
+  assert.match(
+    fxSrc,
+    /lastLayerLeft|lastLayerStyleKey/,
+    'typing-prediction-fx syncLayerGeometry must skip redundant layerEl.style writes when geometry is unchanged'
+  );
+});

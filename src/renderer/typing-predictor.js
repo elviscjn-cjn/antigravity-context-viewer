@@ -413,7 +413,26 @@
   /* ------------------------------------------------------------------------
      3. 第 1 层（<5ms）本地瞬时前缀补全兜底
      ------------------------------------------------------------------------ */
+  let lastSessionTokensKey = '';
+  let lastSessionTokensList = null;
+
+  function buildTurnsFingerprint(recent) {
+    if (!recent.length) return '0';
+    let key = String(recent.length);
+    for (let i = 0; i < recent.length; i++) {
+      const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
+      key += `|${txt.length}:${txt.slice(0, 24)}:${txt.slice(-24)}`;
+    }
+    return key;
+  }
+
   function extractSessionTokensFromTurns(turns = []) {
+    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
+    const fp = buildTurnsFingerprint(recent);
+    if (lastSessionTokensList && fp === lastSessionTokensKey) {
+      return lastSessionTokensList;
+    }
+
     const out = [];
     const seen = new Set();
     const pushToken = (tok) => {
@@ -425,7 +444,6 @@
       out.push(clean);
     };
 
-    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
     for (let i = recent.length - 1; i >= 0; i--) {
       const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
       if (!txt) continue;
@@ -445,6 +463,8 @@
       }
       if (out.length >= 60) break;
     }
+    lastSessionTokensKey = fp;
+    lastSessionTokensList = out;
     return out;
   }
 

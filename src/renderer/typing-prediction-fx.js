@@ -1124,7 +1124,17 @@
      0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
      不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
      ------------------------------------------------------------------------ */
+  const typographyCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const TYPOGRAPHY_CACHE_TTL_MS = 1000;
+
   function readEditorTypography(editorEl, win) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typographyCache && editorEl && typeof editorEl === 'object') {
+      const cached = typographyCache.get(editorEl);
+      if (cached && cached.win === win && (now - cached.at) < TYPOGRAPHY_CACHE_TTL_MS) {
+        return cached.value;
+      }
+    }
     let fontSize = 16;
     let lineHeight = 24;
     let paddingLeft = 8;
@@ -1149,7 +1159,11 @@
         }
       } catch { }
     }
-    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+    const value = { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+    if (typographyCache && editorEl && typeof editorEl === 'object') {
+      typographyCache.set(editorEl, { win, at: now, value });
+    }
+    return value;
   }
 
   const BLOCK_TAG_SET = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
@@ -2351,6 +2365,7 @@
       return { def: palDef, theme: isDark ? palDef.dark : palDef.light, isDark };
     }
 
+    let lastLayerStyleKey = '';
     function syncLayerGeometry() {
       if (disposed || !editorEl.isConnected) return null;
       const edRect = typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect() : null;
@@ -2361,10 +2376,14 @@
 
       const relLeft = edRect.left - parentRect.left;
       const relTop = edRect.top - parentRect.top;
-      layerEl.style.left = `${relLeft}px`;
-      layerEl.style.top = `${relTop}px`;
-      layerEl.style.width = `${edRect.width}px`;
-      layerEl.style.height = `${edRect.height}px`;
+      const nextStyleKey = `${relLeft.toFixed(1)}|${relTop.toFixed(1)}|${edRect.width.toFixed(1)}|${edRect.height.toFixed(1)}`;
+      if (nextStyleKey !== lastLayerStyleKey) {
+        lastLayerStyleKey = nextStyleKey;
+        layerEl.style.left = `${relLeft}px`;
+        layerEl.style.top = `${relTop}px`;
+        layerEl.style.width = `${edRect.width}px`;
+        layerEl.style.height = `${edRect.height}px`;
+      }
 
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
       const rawDpr = Number(win?.devicePixelRatio) || 1;
@@ -2373,17 +2392,20 @@
       const h = Math.max(1, Math.round((edRect.height + pad * 2) * dpr));
       overlayW = edRect.width;
       overlayH = edRect.height;
+      const dprChanged = dpr !== lastDpr;
       lastDpr = dpr;
       metrics.lastDpr = dpr;
       metrics.lastCanvasWidth = w;
       metrics.lastCanvasHeight = h;
 
-      if (canvasEl.width !== w || canvasEl.height !== h) {
-        canvasEl.width = w;
-        canvasEl.height = h;
-      }
-      if (ctx2d && typeof ctx2d.setTransform === 'function') {
-        ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
+      if (canvasEl.width !== w || canvasEl.height !== h || dprChanged) {
+        if (canvasEl.width !== w || canvasEl.height !== h) {
+          canvasEl.width = w;
+          canvasEl.height = h;
+        }
+        if (ctx2d && typeof ctx2d.setTransform === 'function') {
+          ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
+        }
       }
       return edRect;
     }

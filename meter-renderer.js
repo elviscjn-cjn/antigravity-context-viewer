@@ -114280,6 +114280,10 @@ function createHostSettingsController(deps = {}) {
       dpr: 1,
       dirtyStaticFrame: true,
       geometryDirty: true,
+      lastGeoSyncAt: 0,
+      lastStackSyncAt: 0,
+      mountedRoot: null,
+      mountedRootInlineTransform: '',
       lastStyleLeft: '',
       lastStyleTop: '',
       lastStyleW: '',
@@ -114525,8 +114529,19 @@ function createHostSettingsController(deps = {}) {
       fallbackEl.setAttribute('data-anim-state', reduced ? 'paused' : 'running');
     }
 
-    function syncStackingZIndex() {
+    function syncStackingZIndex(forceStack = false, nowMsHint = null) {
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const mounted = Boolean(
+        (!canvas || (canvas.parentElement || canvas.parentNode))
+        && (!fallbackEl || (fallbackEl.parentElement || fallbackEl.parentNode))
+      );
+      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 1000) {
+        return;
+      }
+      instState.lastStackSyncAt = now;
       const { root, inSheetContext } = ensureMountedInRoot();
+      instState.mountedRoot = root || null;
+      instState.mountedRootInlineTransform = String(root?.style?.transform || '');
       let targetZ = COMPOSER_GLOW_DEFAULT_Z_INDEX;
       if (inSheetContext && root) {
         const composerOuterZ = computeComposerOuterZInRoot(shell, root, win);
@@ -114539,7 +114554,7 @@ function createHostSettingsController(deps = {}) {
       if (fallbackEl?.style?.setProperty) fallbackEl.style.setProperty('--ag-cg-z-index', zStr);
     }
 
-    function syncGeometry(forceMeasure = false) {
+    function syncGeometry(forceMeasure = false, nowMsHint = null, allowStackCache = false) {
       if (disposed || !shell || shell.isConnected === false) return false;
       const cfg = getConfig();
       const targetVisNow = computeTargetVisibilityRaw(cfg);
@@ -114547,15 +114562,19 @@ function createHostSettingsController(deps = {}) {
         instState.geometryDirty = true;
         return false;
       }
-      syncStackingZIndex();
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const wasDirty = instState.geometryDirty;
+      syncStackingZIndex(!allowStackCache || wasDirty, now);
       if (!isElementVisiblyRendered(shell, win)) {
         instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
         instState.geometryDirty = false;
+        instState.lastGeoSyncAt = now;
         hideLayersImmediate();
         return false;
       }
       const bcr = shell.getBoundingClientRect();
-      const radius = parseBorderRadiusPx(shell, win);
+      const needRadius = wasDirty || instState.rect.width <= 0 || Math.abs(bcr.width - instState.rect.width) > 0.25 || Math.abs(bcr.height - instState.rect.height) > 0.25;
+      const radius = needRadius ? parseBorderRadiusPx(shell, win) : instState.rect.radius;
       const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
       const changed = (
         Math.abs(bcr.left - instState.rect.left) > 0.25 ||
@@ -114574,6 +114593,7 @@ function createHostSettingsController(deps = {}) {
       };
       instState.dpr = dpr;
       instState.geometryDirty = false;
+      instState.lastGeoSyncAt = now;
 
       if (canvas && bcr.width > 0 && bcr.height > 0) {
         const cssW = bcr.width + COMPOSER_GLOW_PAD_CSS * 2;
@@ -114822,7 +114842,15 @@ function createHostSettingsController(deps = {}) {
       if (disposed) return false;
       const cfg = getConfig();
       const reduced = getReducedMotion();
-      syncGeometry(true);
+      const geoAge = nowMs - instState.lastGeoSyncAt;
+      const curRootTransform = String(instState.mountedRoot?.style?.transform || '');
+      const rootTransformChanged = curRootTransform !== instState.mountedRootInlineTransform;
+      if (rootTransformChanged) {
+        instState.geometryDirty = true;
+      }
+      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 250) {
+        syncGeometry(true, nowMs, !rootTransformChanged);
+      }
       const targetVis = computeTargetVisibility();
 
       if (!cfg.enabled || instState.rect.width <= 0 || instState.rect.height <= 0) {
@@ -114938,8 +114966,9 @@ function createHostSettingsController(deps = {}) {
 
     function markDirtyAndSync() {
       instState.dirtyStaticFrame = true;
+      instState.geometryDirty = true;
       rebindEditorObserver();
-      syncGeometry();
+      syncGeometry(false);
       syncThemeAttr();
       if (engine === 'css-fallback') syncFallbackStyles();
     }
@@ -117212,7 +117241,17 @@ function createHostSettingsController(deps = {}) {
      0.0px 只读无侵入光标坐标测算（Lexical / contenteditable / textarea）
      不向 data-lexical-editor 内部写入任何持久化或临时 DOM 节点
      ------------------------------------------------------------------------ */
+  const typographyCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const TYPOGRAPHY_CACHE_TTL_MS = 1000;
+
   function readEditorTypography(editorEl, win) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (typographyCache && editorEl && typeof editorEl === 'object') {
+      const cached = typographyCache.get(editorEl);
+      if (cached && cached.win === win && (now - cached.at) < TYPOGRAPHY_CACHE_TTL_MS) {
+        return cached.value;
+      }
+    }
     let fontSize = 16;
     let lineHeight = 24;
     let paddingLeft = 8;
@@ -117237,7 +117276,11 @@ function createHostSettingsController(deps = {}) {
         }
       } catch { }
     }
-    return { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+    const value = { fontSize, lineHeight, paddingLeft, paddingTop, paddingRight, paddingBottom, borderLeft, borderTop };
+    if (typographyCache && editorEl && typeof editorEl === 'object') {
+      typographyCache.set(editorEl, { win, at: now, value });
+    }
+    return value;
   }
 
   const BLOCK_TAG_SET = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
@@ -118439,6 +118482,7 @@ function createHostSettingsController(deps = {}) {
       return { def: palDef, theme: isDark ? palDef.dark : palDef.light, isDark };
     }
 
+    let lastLayerStyleKey = '';
     function syncLayerGeometry() {
       if (disposed || !editorEl.isConnected) return null;
       const edRect = typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect() : null;
@@ -118449,10 +118493,14 @@ function createHostSettingsController(deps = {}) {
 
       const relLeft = edRect.left - parentRect.left;
       const relTop = edRect.top - parentRect.top;
-      layerEl.style.left = `${relLeft}px`;
-      layerEl.style.top = `${relTop}px`;
-      layerEl.style.width = `${edRect.width}px`;
-      layerEl.style.height = `${edRect.height}px`;
+      const nextStyleKey = `${relLeft.toFixed(1)}|${relTop.toFixed(1)}|${edRect.width.toFixed(1)}|${edRect.height.toFixed(1)}`;
+      if (nextStyleKey !== lastLayerStyleKey) {
+        lastLayerStyleKey = nextStyleKey;
+        layerEl.style.left = `${relLeft}px`;
+        layerEl.style.top = `${relTop}px`;
+        layerEl.style.width = `${edRect.width}px`;
+        layerEl.style.height = `${edRect.height}px`;
+      }
 
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
       const rawDpr = Number(win?.devicePixelRatio) || 1;
@@ -118461,17 +118509,20 @@ function createHostSettingsController(deps = {}) {
       const h = Math.max(1, Math.round((edRect.height + pad * 2) * dpr));
       overlayW = edRect.width;
       overlayH = edRect.height;
+      const dprChanged = dpr !== lastDpr;
       lastDpr = dpr;
       metrics.lastDpr = dpr;
       metrics.lastCanvasWidth = w;
       metrics.lastCanvasHeight = h;
 
-      if (canvasEl.width !== w || canvasEl.height !== h) {
-        canvasEl.width = w;
-        canvasEl.height = h;
-      }
-      if (ctx2d && typeof ctx2d.setTransform === 'function') {
-        ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
+      if (canvasEl.width !== w || canvasEl.height !== h || dprChanged) {
+        if (canvasEl.width !== w || canvasEl.height !== h) {
+          canvasEl.width = w;
+          canvasEl.height = h;
+        }
+        if (ctx2d && typeof ctx2d.setTransform === 'function') {
+          ctx2d.setTransform(dpr, 0, 0, dpr, pad * dpr, pad * dpr);
+        }
       }
       return edRect;
     }
@@ -121245,7 +121296,26 @@ function createHostSettingsController(deps = {}) {
   /* ------------------------------------------------------------------------
      3. 第 1 层（<5ms）本地瞬时前缀补全兜底
      ------------------------------------------------------------------------ */
+  let lastSessionTokensKey = '';
+  let lastSessionTokensList = null;
+
+  function buildTurnsFingerprint(recent) {
+    if (!recent.length) return '0';
+    let key = String(recent.length);
+    for (let i = 0; i < recent.length; i++) {
+      const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
+      key += `|${txt.length}:${txt.slice(0, 24)}:${txt.slice(-24)}`;
+    }
+    return key;
+  }
+
   function extractSessionTokensFromTurns(turns = []) {
+    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
+    const fp = buildTurnsFingerprint(recent);
+    if (lastSessionTokensList && fp === lastSessionTokensKey) {
+      return lastSessionTokensList;
+    }
+
     const out = [];
     const seen = new Set();
     const pushToken = (tok) => {
@@ -121257,7 +121327,6 @@ function createHostSettingsController(deps = {}) {
       out.push(clean);
     };
 
-    const recent = Array.isArray(turns) ? turns.slice(-6) : [];
     for (let i = recent.length - 1; i >= 0; i--) {
       const txt = String(recent[i]?.text || recent[i]?.content || recent[i]?.assistant || recent[i]?.user || '');
       if (!txt) continue;
@@ -121277,6 +121346,8 @@ function createHostSettingsController(deps = {}) {
       }
       if (out.length >= 60) break;
     }
+    lastSessionTokensKey = fp;
+    lastSessionTokensList = out;
     return out;
   }
 
@@ -218948,7 +219019,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '99113237dda66ba9',
+    buildId: 'cf038d78bbe8c2fe',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

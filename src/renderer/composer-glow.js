@@ -1172,6 +1172,10 @@
       dpr: 1,
       dirtyStaticFrame: true,
       geometryDirty: true,
+      lastGeoSyncAt: 0,
+      lastStackSyncAt: 0,
+      mountedRoot: null,
+      mountedRootInlineTransform: '',
       lastStyleLeft: '',
       lastStyleTop: '',
       lastStyleW: '',
@@ -1417,8 +1421,19 @@
       fallbackEl.setAttribute('data-anim-state', reduced ? 'paused' : 'running');
     }
 
-    function syncStackingZIndex() {
+    function syncStackingZIndex(forceStack = false, nowMsHint = null) {
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const mounted = Boolean(
+        (!canvas || (canvas.parentElement || canvas.parentNode))
+        && (!fallbackEl || (fallbackEl.parentElement || fallbackEl.parentNode))
+      );
+      if (!forceStack && mounted && instState.lastStackSyncAt > 0 && (now - instState.lastStackSyncAt) < 1000) {
+        return;
+      }
+      instState.lastStackSyncAt = now;
       const { root, inSheetContext } = ensureMountedInRoot();
+      instState.mountedRoot = root || null;
+      instState.mountedRootInlineTransform = String(root?.style?.transform || '');
       let targetZ = COMPOSER_GLOW_DEFAULT_Z_INDEX;
       if (inSheetContext && root) {
         const composerOuterZ = computeComposerOuterZInRoot(shell, root, win);
@@ -1431,7 +1446,7 @@
       if (fallbackEl?.style?.setProperty) fallbackEl.style.setProperty('--ag-cg-z-index', zStr);
     }
 
-    function syncGeometry(forceMeasure = false) {
+    function syncGeometry(forceMeasure = false, nowMsHint = null, allowStackCache = false) {
       if (disposed || !shell || shell.isConnected === false) return false;
       const cfg = getConfig();
       const targetVisNow = computeTargetVisibilityRaw(cfg);
@@ -1439,15 +1454,19 @@
         instState.geometryDirty = true;
         return false;
       }
-      syncStackingZIndex();
+      const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      const wasDirty = instState.geometryDirty;
+      syncStackingZIndex(!allowStackCache || wasDirty, now);
       if (!isElementVisiblyRendered(shell, win)) {
         instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
         instState.geometryDirty = false;
+        instState.lastGeoSyncAt = now;
         hideLayersImmediate();
         return false;
       }
       const bcr = shell.getBoundingClientRect();
-      const radius = parseBorderRadiusPx(shell, win);
+      const needRadius = wasDirty || instState.rect.width <= 0 || Math.abs(bcr.width - instState.rect.width) > 0.25 || Math.abs(bcr.height - instState.rect.height) > 0.25;
+      const radius = needRadius ? parseBorderRadiusPx(shell, win) : instState.rect.radius;
       const dpr = Math.max(1, Math.min(Number(win?.devicePixelRatio) || 1, 3));
       const changed = (
         Math.abs(bcr.left - instState.rect.left) > 0.25 ||
@@ -1466,6 +1485,7 @@
       };
       instState.dpr = dpr;
       instState.geometryDirty = false;
+      instState.lastGeoSyncAt = now;
 
       if (canvas && bcr.width > 0 && bcr.height > 0) {
         const cssW = bcr.width + COMPOSER_GLOW_PAD_CSS * 2;
@@ -1714,7 +1734,15 @@
       if (disposed) return false;
       const cfg = getConfig();
       const reduced = getReducedMotion();
-      syncGeometry(true);
+      const geoAge = nowMs - instState.lastGeoSyncAt;
+      const curRootTransform = String(instState.mountedRoot?.style?.transform || '');
+      const rootTransformChanged = curRootTransform !== instState.mountedRootInlineTransform;
+      if (rootTransformChanged) {
+        instState.geometryDirty = true;
+      }
+      if (instState.geometryDirty || instState.rect.width <= 0 || instState.lastGeoSyncAt <= 0 || geoAge >= 250) {
+        syncGeometry(true, nowMs, !rootTransformChanged);
+      }
       const targetVis = computeTargetVisibility();
 
       if (!cfg.enabled || instState.rect.width <= 0 || instState.rect.height <= 0) {
@@ -1830,8 +1858,9 @@
 
     function markDirtyAndSync() {
       instState.dirtyStaticFrame = true;
+      instState.geometryDirty = true;
       rebindEditorObserver();
-      syncGeometry();
+      syncGeometry(false);
       syncThemeAttr();
       if (engine === 'css-fallback') syncFallbackStyles();
     }
