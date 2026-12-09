@@ -620,7 +620,7 @@ async function restore(options = {}) {
             await builtinAsar.createPackageWithOptions(staging, packed, {});
           }
 
-          const tempReplacement = path.join(path.dirname(targetFile), `${path.basename(targetFile)}.ag-restore-${stamp}.tmp`);
+          const tempReplacement = path.join(os.tmpdir(), `ag-restore-tmp-${stamp}.asar`);
           rawFs.copyFileSync(packed, tempReplacement);
 
           let restoreCommitted = false;
@@ -628,7 +628,7 @@ async function restore(options = {}) {
           markManifestUninstalled({ inPlaceCleaned: true, restoring: true });
           try {
             try {
-              rawFs.renameSync(tempReplacement, targetFile);
+              rawFs.copyFileSync(tempReplacement, targetFile);
               clearAsarCache(targetFile);
             } catch (err) {
               if (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES') {
