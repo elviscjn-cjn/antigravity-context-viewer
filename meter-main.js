@@ -72,7 +72,8 @@ const MAIN_CAPABILITIES = {
   hotReload: true,
   syncPricing: true,
   hostTheme: true,
-  hostInstallPath: true
+  hostInstallPath: true,
+  cloudCodeContextProxy: true
 };
 
 const {
@@ -109,7 +110,58 @@ function resolveBootProxySnapshot() {
 
 const bootProxySnapshot = resolveBootProxySnapshot();
 let languageServerProxy = null;
+let mainCloudCodeProxyBootStarted = false;
 const bootChineseSnapshots = new Map();
+
+function getMainCloudCodeProxy() {
+  const { getSharedCloudCodeProxy } = require('./cloudcode-proxy');
+  return getSharedCloudCodeProxy();
+}
+
+function buildMainCloudCodeContextStatusPayload() {
+  try {
+    const proxyObj = getMainCloudCodeProxy();
+    const st = proxyObj.getStatus();
+    const saved = getPluginSettings();
+    return {
+      ok: true,
+      ...st,
+      savedEnabled: Boolean(saved?.cloudCodeContextProxyEnabled),
+      savedOverrides: (saved?.cloudCodeContextOverrides && typeof saved.cloudCodeContextOverrides === 'object')
+        ? saved.cloudCodeContextOverrides
+        : {}
+    };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'cloudcode_proxy_unavailable' };
+  }
+}
+
+function maybeStartMainCloudCodeProxyBootRestore() {
+  if (mainCloudCodeProxyBootStarted) return;
+  mainCloudCodeProxyBootStarted = true;
+  if (process.env.AG_METER_TEST_MODE === '1') return;
+  try {
+    const saved = getPluginSettings();
+    if (saved?.cloudCodeContextProxyEnabled !== true) return;
+    const { DEFAULT_CONTEXT_OVERRIDE_SPEC } = require('./cloudcode-proxy');
+    const proxyObj = getMainCloudCodeProxy();
+    if (typeof proxyObj.startBootRestore !== 'function') return;
+    const savedOverrides = saved.cloudCodeContextOverrides;
+    const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
+    proxyObj.startBootRestore({
+      overrides: hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
+      syncLs: true,
+      isCancelled: () => {
+        if (isAppQuitting) return true;
+        try {
+          return getPluginSettings()?.cloudCodeContextProxyEnabled !== true;
+        } catch {
+          return false;
+        }
+      }
+    });
+  } catch { }
+}
 
 /**
  * 解析当前进程启动瞬间的宿主汉化状态快照（同一 stateDir 与目标 ASAR 生命周期内保持不变，防止受隔离上下文或用户项目名误判）
@@ -1300,16 +1352,21 @@ function registerMeterIpcHandlers(ipcMain) {
       // 渲染端 CSRF 解析与跨窗口回环回退，与被动捕获凭据并存
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
       const fallbackOrigins = getActiveHubWindowOrigins().filter(o => o !== url.origin);
+      const collected = await collect(url.origin, id, {
+        force: force === true,
+        supersedePrevious: true,
+        ...senderAuthOpts,
+        ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
+        allowHostOriginFallback: true,
+        fallbackOrigins
+      });
+      const ccSnap = buildMainCloudCodeContextStatusPayload();
       return {
         ok: true,
-        data: await collect(url.origin, id, {
-          force: force === true,
-          supersedePrevious: true,
-          ...senderAuthOpts,
-          ...(resolveCsrfToken ? { resolveCsrfToken } : {}),
-          allowHostOriginFallback: true,
-          fallbackOrigins
-        })
+        data: {
+          ...(collected || {}),
+          ...(ccSnap && ccSnap.ok ? { cloudCodeContextStatus: ccSnap } : {})
+        }
       };
     } catch (e) { return { ok: false, error: e.message }; }
   });
@@ -2467,6 +2524,51 @@ function registerMeterIpcHandlers(ipcMain) {
       return { ok: false, errorCode: 'reveal_failed', message: e.message };
     }
   });
+
+  ipcMain.handle('context-meter:cloudcode-context-status', async (event) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    return buildMainCloudCodeContextStatusPayload();
+  });
+
+  ipcMain.handle('context-meter:cloudcode-context-save', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    try {
+      const {
+        DEFAULT_CONTEXT_OVERRIDE_SPEC,
+        normalizeContextOverrides
+      } = require('./cloudcode-proxy');
+      const proxyObj = getMainCloudCodeProxy();
+      const request = (payload && typeof payload === 'object') ? payload : {};
+      const nextEnabled = request.enabled === true;
+      const hasExplicitOverrides = Object.prototype.hasOwnProperty.call(request, 'overrides');
+      const rawOverrides = hasExplicitOverrides
+        ? request.overrides
+        : (getPluginSettings()?.cloudCodeContextOverrides || {});
+      let nextOverrides = normalizeContextOverrides(rawOverrides);
+      if (nextEnabled && !hasExplicitOverrides && Object.keys(nextOverrides).length === 0) {
+        nextOverrides = { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC };
+      }
+      const out = await proxyObj.applyConfig({
+        enabled: nextEnabled,
+        overrides: nextOverrides,
+        syncLs: request.syncLs !== false
+      });
+      const effectiveSavedEnabled = nextEnabled ? Boolean(out && out.ok) : false;
+      savePluginSettings({
+        cloudCodeContextProxyEnabled: effectiveSavedEnabled,
+        cloudCodeContextOverrides: nextOverrides
+      });
+      return {
+        ...out,
+        savedEnabled: effectiveSavedEnabled,
+        savedOverrides: nextOverrides
+      };
+    } catch (e) {
+      return { ok: false, error: e?.message || 'cloudcode_context_save_failed' };
+    }
+  });
 }
 
 function getWindowWebContents(win) {
@@ -3134,6 +3236,7 @@ exports.ensureMeterInjected = ensureMeterInjected;
 
 exports.installContextMeter = function (win) {
   registerIpcOnce();
+  maybeStartMainCloudCodeProxyBootRestore();
   if (!win || win.isDestroyed?.()) return;
 
   logDiagnostic('install:win_called', { winId: win.id, isDestroyed: win.isDestroyed?.() });
@@ -3255,9 +3358,20 @@ try {
   if (app && typeof app.on === 'function') {
     app.on('before-quit', () => {
       isAppQuitting = true;
+      try {
+        const proxyObj = getMainCloudCodeProxy();
+        proxyObj.cancelBootRestore?.();
+        if (proxyObj.getStatus?.().running) {
+          void proxyObj.stop({ restoreUpstream: true }).catch(() => { });
+        }
+      } catch { }
     });
     app.on('will-quit', () => {
       isAppQuitting = true;
+      try {
+        const proxyObj = getMainCloudCodeProxy();
+        proxyObj.cancelBootRestore?.();
+      } catch { }
     });
     const handleCreated = (_event, win) => {
       try {

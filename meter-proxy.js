@@ -1614,12 +1614,15 @@ function createStandaloneNoTunLauncher(options = {}) {
       fsImpl.chmodSync(appExecPath, 0o755);
     }
 
-    const iconCandidates = [
-      path.resolve(path.dirname(exePath), '..', 'Resources', 'AppIcon.icns'),
-      path.resolve(path.dirname(exePath), '..', 'Resources', 'icon.icns'),
-      '/Applications/Antigravity.app/Contents/Resources/AppIcon.icns',
-      '/Applications/Antigravity.app/Contents/Resources/icon.icns'
-    ];
+    const hostResourcesDir = path.resolve(path.dirname(exePath), '..', 'Resources');
+    const iconCandidates = Array.from(new Set([
+      path.join(hostResourcesDir, 'icon.icns'),
+      path.join(hostResourcesDir, 'electron.icns'),
+      path.join(hostResourcesDir, 'AppIcon.icns'),
+      '/Applications/Antigravity.app/Contents/Resources/icon.icns',
+      '/Applications/Antigravity.app/Contents/Resources/electron.icns',
+      '/Applications/Antigravity.app/Contents/Resources/AppIcon.icns'
+    ]));
     for (const cand of iconCandidates) {
       try {
         if (fsImpl.existsSync(cand)) {

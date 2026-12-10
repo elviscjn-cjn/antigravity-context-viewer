@@ -2790,11 +2790,27 @@ function createLiveRequestHandler({
             throw directErr;
           }
         }
+        let ccSnap = null;
+        try {
+          const { getSharedCloudCodeProxy } = require('./cloudcode-proxy');
+          const proxyObj = cloudCodeProxy || getSharedCloudCodeProxy();
+          const st = proxyObj.getStatus();
+          const saved = getPluginSettings();
+          ccSnap = {
+            ok: true,
+            ...st,
+            savedEnabled: Boolean(saved?.cloudCodeContextProxyEnabled),
+            savedOverrides: (saved?.cloudCodeContextOverrides && typeof saved.cloudCodeContextOverrides === 'object')
+              ? saved.cloudCodeContextOverrides
+              : {}
+          };
+        } catch { }
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({
           ok: true,
           data: {
             ...(data || {}),
+            ...(ccSnap ? { cloudCodeContextStatus: ccSnap } : {}),
             backendVersion: PROJECT_VERSION,
             backendSource: effectiveBackendSource
           }

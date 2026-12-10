@@ -961,11 +961,14 @@ function installMacDockLauncher(options = {}) {
 
   let iconCopied = false;
   const sourceAppPath = options.sourceAppPath || '/Applications/Antigravity.app';
-  const sourceIconCandidates = [
+  const sourceIconCandidates = Array.from(new Set([
     path.join(sourceAppPath, 'Contents', 'Resources', 'icon.icns'),
     path.join(sourceAppPath, 'Contents', 'Resources', 'electron.icns'),
-    path.join(sourceAppPath, 'Contents', 'Resources', 'AppIcon.icns')
-  ];
+    path.join(sourceAppPath, 'Contents', 'Resources', 'AppIcon.icns'),
+    '/Applications/Antigravity.app/Contents/Resources/icon.icns',
+    '/Applications/Antigravity.app/Contents/Resources/electron.icns',
+    '/Applications/Antigravity.app/Contents/Resources/AppIcon.icns'
+  ]));
   for (const cand of sourceIconCandidates) {
     try {
       if (fs.existsSync(cand)) {

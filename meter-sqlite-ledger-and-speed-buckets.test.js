@@ -181,3 +181,226 @@ test('collectTokenHistoryAsync emits lossless speedAggregateBuckets beyond 5000 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('SQLite migration incrementally absorbs records appended later to pricing_ledger_v1.json', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sqlite-ext-json-'));
+  try {
+    const jsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
+    const cid = '44444444-4444-4444-8444-444444444444';
+    const baseCalls = {
+      'call_base_1': {
+        callId: 'call_base_1',
+        responseId: 'call_base_1',
+        cascadeId: cid,
+        stepIndex: 1,
+        source: 'desktop',
+        model: 'gemini-3-pro',
+        inputTokens: 100,
+        outputTokens: 40,
+        totalTokens: 140,
+        status: 'final',
+        date: '2026-12-09',
+        timestamp: Date.UTC(2026, 11, 9, 10, 0, 0)
+      }
+    };
+    storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: '2026-12-09T10:00:00Z' }, 'calls', baseCalls);
+
+    const mig1 = storage.ensureSqliteLedgerMigratedSync(jsonPath, { force: true });
+    assert.equal(mig1.ok, true);
+    assert.equal(mig1.migrated, true);
+
+    const recRes = collector.recordModelCalls([{
+      callId: 'call_sqlite_only',
+      responseId: 'call_sqlite_only',
+      cascadeId: cid,
+      stepIndex: 2,
+      source: 'desktop',
+      model: 'gemini-3-pro',
+      inputTokens: 200,
+      outputTokens: 60,
+      totalTokens: 260,
+      status: 'final',
+      date: '2026-12-10',
+      timestamp: Date.UTC(2026, 11, 10, 10, 0, 0)
+    }], { agDir: tmpDir, useSqlite: true });
+    assert.equal(recRes.ok, true);
+
+    // Simulate an older version or external process appending a new call and enriching an existing call in pricing_ledger_v1.json
+    const updatedJsonCalls = {
+      ...baseCalls,
+      'call_base_1': {
+        ...baseCalls.call_base_1,
+        modelExactId: 'MODEL_PLACEHOLDER_M26',
+        durationSec: 2.5
+      },
+      'call_ext_appended': {
+        callId: 'call_ext_appended',
+        responseId: 'call_ext_appended',
+        cascadeId: cid,
+        stepIndex: 3,
+        source: 'cli',
+        model: 'gemini-3-pro',
+        inputTokens: 350,
+        outputTokens: 90,
+        totalTokens: 440,
+        status: 'final',
+        date: '2026-12-10',
+        timestamp: Date.UTC(2026, 11, 10, 11, 0, 0)
+      }
+    };
+    storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: '2026-12-10T11:00:00Z' }, 'calls', updatedJsonCalls);
+
+    const loaded = collector.loadPricingLedger(tmpDir);
+    assert.equal(Boolean(loaded.calls.call_sqlite_only), true, 'SQLite-only record must be preserved');
+    assert.equal(Boolean(loaded.calls.call_ext_appended), true, 'externally appended JSON record must be absorbed into SQLite');
+    assert.equal(loaded.calls.call_ext_appended.totalTokens, 440);
+    assert.equal(loaded.calls.call_base_1.modelExactId, 'MODEL_PLACEHOLDER_M26', 'missing field from external JSON should enrich existing SQLite row');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('archiveColdPricingLedger preserves lossless total tokens and historical daily entries in collectTokenHistoryAsync', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sqlite-cold-lossless-'));
+  const tmpCliDir = path.join(tmpDir, 'cli');
+  fs.mkdirSync(tmpCliDir, { recursive: true });
+  try {
+    const jsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
+    const cidOld = '55555555-5555-4555-8555-555555555555';
+    const cidHot = '66666666-6666-4666-8666-666666666666';
+    const nowMs = Date.UTC(2026, 11, 10, 12, 0, 0);
+    const oldMs = nowMs - 45 * 86400000;
+    const hotMs = nowMs - 2 * 86400000;
+
+    storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: '2026-12-10T00:00:00Z' }, 'calls', {
+      'old_hist_1': {
+        callId: 'old_hist_1',
+        responseId: 'old_hist_1',
+        cascadeId: cidOld,
+        stepIndex: 1,
+        source: 'desktop',
+        model: 'gemini-3-pro',
+        modelExactId: 'MODEL_PLACEHOLDER_M26',
+        inputTokens: 1200,
+        outputTokens: 300,
+        totalTokens: 1500,
+        status: 'final',
+        date: '2026-10-26',
+        timestamp: oldMs
+      },
+      'hot_hist_1': {
+        callId: 'hot_hist_1',
+        responseId: 'hot_hist_1',
+        cascadeId: cidHot,
+        stepIndex: 1,
+        source: 'desktop',
+        model: 'gemini-3-pro',
+        modelExactId: 'MODEL_PLACEHOLDER_M26',
+        inputTokens: 800,
+        outputTokens: 200,
+        totalTokens: 1000,
+        status: 'final',
+        date: '2026-12-08',
+        timestamp: hotMs
+      }
+    });
+
+    const mig = storage.ensureSqliteLedgerMigratedSync(jsonPath, { force: true });
+    assert.equal(mig.ok, true);
+
+    collector.resetTokenHistoryMemoryCacheForTest();
+    const before = await collector.collectTokenHistoryAsync({
+      agDir: tmpDir,
+      cliAgDir: tmpCliDir,
+      force: true,
+      useWorker: false,
+      useSubprocess: false
+    });
+    assert.equal(before.summary.grandTotalTokens, 2500);
+    assert.equal(before.dailyMap['2026-10-26']?.total, 1500);
+    assert.equal(before.dailyMap['2026-12-08']?.total, 1000);
+
+    const archRes = collector.archiveColdPricingLedger(tmpDir, { retentionDays: 30, nowMs });
+    assert.equal(archRes.ok, true);
+    assert.equal(archRes.archivedCount, 1);
+    assert.equal(archRes.remainingCount, 1);
+
+    collector.resetTokenHistoryMemoryCacheForTest();
+    const after = await collector.collectTokenHistoryAsync({
+      agDir: tmpDir,
+      cliAgDir: tmpCliDir,
+      force: true,
+      useWorker: false,
+      useSubprocess: false
+    });
+    assert.equal(after.summary.grandTotalTokens, before.summary.grandTotalTokens, 'grandTotalTokens must remain identical after cold archive');
+    assert.equal(after.dailyMap['2026-10-26']?.total, 1500, 'archived old date entry must remain intact');
+    assert.equal(after.dailyMap['2026-12-08']?.total, 1000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('repairAndMigrateAccountLedger backs up live SQLite ledger content rather than stale JSON and supports JSON fallback when disableSqlite is set', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sqlite-repair-fallback-'));
+  try {
+    const jsonPath = path.join(tmpDir, 'pricing_ledger_v1.json');
+    const cid = '77777777-7777-4777-8777-777777777777';
+    storage.writeMapJsonStreamingSync(jsonPath, { version: '1.0.0', updatedAt: '2026-12-01T00:00:00Z' }, 'calls', {
+      'old_json_only': {
+        callId: 'old_json_only',
+        responseId: 'old_json_only',
+        cascadeId: cid,
+        stepIndex: 1,
+        source: 'desktop',
+        model: 'gemini-3-pro',
+        inputTokens: 10,
+        outputTokens: 5,
+        totalTokens: 15,
+        status: 'final',
+        date: '2026-12-01',
+        timestamp: Date.UTC(2026, 11, 1, 10, 0, 0)
+      }
+    });
+
+    assert.equal(storage.ensureSqliteLedgerMigratedSync(jsonPath, { force: true }).ok, true);
+    const liveCall = {
+      callId: 'sqlite_live_unattributed',
+      responseId: 'sqlite_live_unattributed',
+      cascadeId: cid,
+      stepIndex: 2,
+      source: 'desktop',
+      model: 'gemini-3-pro',
+      inputTokens: 500,
+      outputTokens: 100,
+      totalTokens: 600,
+      status: 'final',
+      date: '2026-12-05',
+      timestamp: Date.UTC(2026, 11, 5, 10, 0, 0),
+      accountScopeKey: 'acct_deadbeef00001111',
+      accountAttributionConfidence: 'legacy_active_account'
+    };
+    assert.equal(collector.recordModelCalls([liveCall], { agDir: tmpDir, useSqlite: true }).ok, true);
+
+    const repairRes = collector.repairAndMigrateAccountLedger({
+      agDir: tmpDir,
+      accountSessions: [],
+      force: true
+    });
+    assert.equal(repairRes.ok, true);
+    assert.equal(repairRes.changed, true);
+    assert.ok(repairRes.backupPath && fs.existsSync(repairRes.backupPath), 'backup file should be created');
+    const backupContent = JSON.parse(fs.readFileSync(repairRes.backupPath, 'utf8'));
+    assert.equal(
+      Boolean(backupContent.calls?.sqlite_live_unattributed),
+      true,
+      'backup must capture live SQLite record instead of stale pricing_ledger_v1.json'
+    );
+
+    const fallbackLedger = collector.loadPricingLedger(tmpDir, { disableSqlite: true, readOnly: true });
+    assert.equal(Boolean(fallbackLedger.calls.old_json_only), true, 'disableSqlite should fall back to JSON ledger path');
+    assert.equal(fallbackLedger.__fromSqlite, undefined);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

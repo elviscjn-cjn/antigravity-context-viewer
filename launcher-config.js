@@ -960,24 +960,46 @@ function installNativeMacLauncherApp(options = {}) {
   fs.writeFileSync(scriptPath, scriptContent, { mode: 0o755 });
   try { fs.chmodSync(scriptPath, 0o755); } catch { }
 
-  // 尝试复用官方 Antigravity 图标
+  const targetIconPath = path.join(resourcesDir, 'AppIcon.icns');
+  const hadIconBefore = fs.existsSync(targetIconPath);
+  let iconCopied = false;
   try {
-    const iconCandidates = [
-      path.resolve(path.dirname(execPath), '..', 'Resources', 'AppIcon.icns'),
+    const hostResourcesDir = path.resolve(path.dirname(execPath), '..', 'Resources');
+    const iconCandidates = Array.from(new Set([
+      path.join(hostResourcesDir, 'icon.icns'),
+      path.join(hostResourcesDir, 'electron.icns'),
+      path.join(hostResourcesDir, 'AppIcon.icns'),
+      '/Applications/Antigravity.app/Contents/Resources/icon.icns',
+      '/Applications/Antigravity.app/Contents/Resources/electron.icns',
       '/Applications/Antigravity.app/Contents/Resources/AppIcon.icns'
-    ];
+    ]));
     for (const cand of iconCandidates) {
       if (fs.existsSync(cand)) {
-        fs.copyFileSync(cand, path.join(resourcesDir, 'AppIcon.icns'));
+        fs.copyFileSync(cand, targetIconPath);
+        iconCopied = true;
         break;
       }
     }
   } catch { }
 
+  const execMacTool = typeof options._execFileSync === 'function'
+    ? options._execFileSync
+    : ((file, args, opts) => spawnSync(file, args, opts));
+
   if (options.sign !== false && (process.platform === 'darwin' || typeof options._execFileSync === 'function')) {
-    const execSign = options._execFileSync || ((file, args, opts) => spawnSync(file, args, opts));
-    try { execSign('xattr', ['-dr', 'com.apple.quarantine', appPath], { stdio: 'ignore', timeout: 5000, windowsHide: true }); } catch { }
-    try { execSign('codesign', ['--force', '--sign', '-', appPath], { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch { }
+    try { execMacTool('xattr', ['-dr', 'com.apple.quarantine', appPath], { stdio: 'ignore', timeout: 5000, windowsHide: true }); } catch { }
+    try { execMacTool('codesign', ['--force', '--sign', '-', appPath], { stdio: 'ignore', timeout: 10000, windowsHide: true }); } catch { }
+  }
+
+  // LaunchServices 图标缓存刷新在重签之后静默执行，避免改动包内资源或阻塞启动器生成
+  if (iconCopied && !hadIconBefore && ((process.platform === 'darwin' && process.env.AG_METER_TEST_MODE !== '1') || typeof options._execFileSync === 'function')) {
+    try {
+      execMacTool(
+        '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister',
+        ['-f', appPath],
+        { stdio: 'ignore', timeout: 5000, windowsHide: true }
+      );
+    } catch { }
   }
 
   if (options.addToDock === true && process.platform === 'darwin') {

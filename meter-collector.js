@@ -32,10 +32,12 @@ const {
   getPricingLedgerColdArchivePath,
   ensureSqliteLedgerMigratedSync,
   readSqliteLedgerAllSync,
+  readSqliteColdArchiveAllSync,
   lookupSqliteLedgerCallsSync,
   upsertSqliteLedgerCallsSync,
   writeSqliteLedgerAllSync,
   querySqliteLedgerByCascadeIdsSync,
+  querySqliteColdArchiveByCascadeIdsSync,
   exportSqliteLedgerToJsonSync,
   archiveOldSqliteLedgerCallsSync,
   withFileLockSync,
@@ -3243,12 +3245,26 @@ function loadLedgerCallsForCascadeSync(overridePathOrDir, cascadeIds, options = 
 
   const ledgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
 
-  // SQLite 索引直查：O(log N) 1-2ms，彻底消除大账本 cascade-index.json 失效引发的全量重扫
+  // SQLite 索引直查：按 cascadeId 命中热库与冷归档，避免全量重扫大账本
   if (!options?.fs && !isFsMonkeyPatched() && !options?.disableSqlite) {
     const sqlPath = getPricingLedgerSqlitePath(ledgerPath);
-    if (sqlPath && origFsMethods.existsSync(sqlPath)) {
-      const sqlRows = querySqliteLedgerByCascadeIdsSync(ledgerPath, idList);
-      if (Array.isArray(sqlRows)) return sqlRows;
+    const coldPath = getPricingLedgerColdArchivePath(ledgerPath);
+    const hasHotSql = Boolean(sqlPath && origFsMethods.existsSync(sqlPath));
+    const hasColdSql = Boolean(coldPath && origFsMethods.existsSync(coldPath));
+    if (hasHotSql || hasColdSql) {
+      const hotRows = hasHotSql ? querySqliteLedgerByCascadeIdsSync(ledgerPath, idList) : [];
+      const coldRows = hasColdSql ? querySqliteColdArchiveByCascadeIdsSync(ledgerPath, idList) : [];
+      if (Array.isArray(hotRows) || Array.isArray(coldRows)) {
+        const merged = [];
+        const seen = new Set();
+        for (const r of [...(Array.isArray(hotRows) ? hotRows : []), ...(Array.isArray(coldRows) ? coldRows : [])]) {
+          const cidKey = r?.callId ? String(r.callId) : null;
+          if (cidKey && seen.has(cidKey)) continue;
+          if (cidKey) seen.add(cidKey);
+          merged.push(r);
+        }
+        return merged;
+      }
     }
   }
 
@@ -5568,7 +5584,8 @@ function buildRepairAndMigrateLedgerExecutor({
     let backupPath = null;
     let prunedBackups = null;
     if (shouldSave) {
-      if (fs.existsSync(resolvedLedgerPath)) {
+      const isSqliteSource = Boolean(ledger.__fromSqlite);
+      if (isSqliteSource || fs.existsSync(resolvedLedgerPath)) {
         const existingBackups = (!force && !safeSuffix)
           ? listLedgerRepairBackups(resolvedLedgerPath, fs)
           : [];
@@ -5578,7 +5595,16 @@ function buildRepairAndMigrateLedgerExecutor({
         } else {
           const tsTag = safeSuffix || `${Date.now()}`;
           backupPath = `${resolvedLedgerPath}.bak-pre-elv89-${tsTag}`;
-          fs.copyFileSync(resolvedLedgerPath, backupPath);
+          if (isSqliteSource) {
+            writeMapJsonStreamingSync(
+              backupPath,
+              { version: ledger.version || '1.0.0', updatedAt: ledger.updatedAt || '' },
+              'calls',
+              calls
+            );
+          } else {
+            fs.copyFileSync(resolvedLedgerPath, backupPath);
+          }
           prunedBackups = pruneLedgerRepairBackups(resolvedLedgerPath, { keep: maxBackups });
         }
       }
@@ -12501,6 +12527,29 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     } catch { }
   }
   const ledgerReadOpt = options.readOnly ? { readOnly: true } : undefined;
+  const resolvedPrimaryLedgerPath = path.resolve(getPricingLedgerPath(agDir));
+  const loadColdArchiveCallsMap = () => {
+    if (options.fs || isFsMonkeyPatched() || options.disableSqlite) return null;
+    try {
+      const coldData = readSqliteColdArchiveAllSync(resolvedPrimaryLedgerPath);
+      if (coldData && coldData.calls && typeof coldData.calls === 'object') {
+        return coldData.calls;
+      }
+    } catch { }
+    return null;
+  };
+  const mergeWithColdArchiveCalls = (hotCalls, coldCalls) => {
+    if (!coldCalls) return hotCalls || {};
+    const combined = { ...(hotCalls || {}) };
+    for (const k in coldCalls) {
+      if (!Object.prototype.hasOwnProperty.call(coldCalls, k)) continue;
+      if (!Object.prototype.hasOwnProperty.call(combined, k)) {
+        combined[k] = coldCalls[k];
+      }
+    }
+    return combined;
+  };
+  const coldArchiveCallsMap = loadColdArchiveCallsMap();
   let initialCallsMap = loadPricingLedger(agDir, ledgerReadOpt).calls || {};
   if (!options.readOnly && hasRealAccountStore && !options.skipAutoRepair && (!options.fs || options.fs === fs)) {
     try {
@@ -12523,6 +12572,8 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       }
     } catch { }
   }
+  const initialCallsWithCold = mergeWithColdArchiveCalls(initialCallsMap, coldArchiveCallsMap);
+  initialCallsMap = initialCallsWithCold;
 
   // 8. 结合持久化逐请求账本与本次扫描调用：先与既有账本做双阶段 1-to-1 对齐与富化，再将所有未匹配的真实扫描调用（含未计价模型）落盘保留
   const matchedTranscriptReqs = new Set();
@@ -12795,7 +12846,7 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
   }
 
   const baseEffectiveCalls = (!options.readOnly && ledgerUpdates.length)
-    ? (loadPricingLedger(agDir, ledgerReadOpt).calls || {})
+    ? mergeWithColdArchiveCalls(loadPricingLedger(agDir, ledgerReadOpt).calls || {}, coldArchiveCallsMap)
     : initialCallsMap;
   const effectiveCallsMap = inMemoryEnrichments.size > 0
     ? { ...baseEffectiveCalls }
@@ -14534,12 +14585,16 @@ function computeTokenHistoryFastDiskSig(options = {}) {
       statOne(path.join(agDir, 'pricing_ledger_v1.json')),
       statOne(path.join(agDir, 'pricing_ledger_v1.sqlite')),
       statOne(path.join(agDir, 'pricing_ledger_v1.sqlite-wal')),
+      statOne(path.join(agDir, 'pricing_ledger_v1.cold-archive.sqlite')),
+      statOne(path.join(agDir, 'pricing_ledger_v1.cold-archive.sqlite-wal')),
       statOne(path.join(agDir, 'token_usage_archive_v2.json')),
       statOne(path.join(agDir, 'brain')),
       statOne(path.join(agDir, 'conversations')),
       statOne(path.join(agCliDir, 'pricing_ledger_v1.json')),
       statOne(path.join(agCliDir, 'pricing_ledger_v1.sqlite')),
       statOne(path.join(agCliDir, 'pricing_ledger_v1.sqlite-wal')),
+      statOne(path.join(agCliDir, 'pricing_ledger_v1.cold-archive.sqlite')),
+      statOne(path.join(agCliDir, 'pricing_ledger_v1.cold-archive.sqlite-wal')),
       statOne(path.join(agCliDir, 'brain'))
     ];
     // 轻量 stat 扫描 brain 下各会话的 transcript.jsonl（仅 stat 元数据，零文件内容读取，确保任一会话追加写入均能立即穿透缓存）
@@ -14616,6 +14671,8 @@ async function computeTokenHistoryDiskStateAsync(options = {}) {
       path.join(agDir, 'pricing_ledger_v1.json'),
       path.join(agDir, 'pricing_ledger_v1.sqlite'),
       path.join(agDir, 'pricing_ledger_v1.sqlite-wal'),
+      path.join(agDir, 'pricing_ledger_v1.cold-archive.sqlite'),
+      path.join(agDir, 'pricing_ledger_v1.cold-archive.sqlite-wal'),
       path.join(agDir, 'token_usage_archive_v2.json'),
       path.join(agDir, 'custom_plan_v1.json'),
       path.join(agDir, 'brain'),
@@ -14623,11 +14680,13 @@ async function computeTokenHistoryDiskStateAsync(options = {}) {
       path.join(agCliDir, 'pricing_ledger_v1.json'),
       path.join(agCliDir, 'pricing_ledger_v1.sqlite'),
       path.join(agCliDir, 'pricing_ledger_v1.sqlite-wal'),
+      path.join(agCliDir, 'pricing_ledger_v1.cold-archive.sqlite'),
+      path.join(agCliDir, 'pricing_ledger_v1.cold-archive.sqlite-wal'),
       path.join(agCliDir, 'brain')
     ];
     const parts = await Promise.all(baseTargets.map(statOneAsync));
-    // coreBaseParts 仅含账本/SQLite/归档/配置/conversations 目录（不含 brain 目录本身 mtime，供单会话增量快路径判定）
-    const coreBaseParts = [parts[0], parts[1], parts[2], parts[3], parts[4], parts[6], parts[7], parts[8], parts[9]];
+    // coreBaseParts 仅含账本/SQLite/冷归档/归档/配置/conversations 目录（不含 brain 目录本身 mtime，供单会话增量快路径判定）
+    const coreBaseParts = [parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[8], parts[9], parts[10], parts[11], parts[12], parts[13]];
     const transcriptSigs = new Map();
 
     for (const rootDir of [agDir, agCliDir]) {
@@ -18551,6 +18610,8 @@ function archiveColdPricingLedger(overridePathOrDir, options = {}) {
   if (res.ok) {
     ledgerCacheByPath.delete(normalizeLedgerKey(resolvedLedgerPath));
     ledgerCascadeIndexMemCache.delete(normalizeLedgerKey(resolvedLedgerPath));
+    cachedTokenHistoryAt = 0;
+    cachedTokenHistoryDiskSig = '';
   }
   return res;
 }

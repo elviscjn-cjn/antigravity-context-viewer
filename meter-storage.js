@@ -1531,6 +1531,80 @@ function readLedgerSqliteMetaMap(db) {
   return meta;
 }
 
+function isEmptyLedgerField(val) {
+  return val === undefined || val === null || val === '';
+}
+
+function mergeExternalJsonCallRecord(existingObj, incomingObj) {
+  if (!incomingObj || typeof incomingObj !== 'object') {
+    return { merged: existingObj, changed: false };
+  }
+  if (!existingObj || typeof existingObj !== 'object') {
+    return { merged: incomingObj, changed: true };
+  }
+  const merged = { ...existingObj };
+  let changed = false;
+  for (const key of Object.keys(incomingObj)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const incVal = incomingObj[key];
+    if (isEmptyLedgerField(incVal)) continue;
+    const curVal = merged[key];
+    if (isEmptyLedgerField(curVal)) {
+      merged[key] = incVal;
+      changed = true;
+    } else if (typeof incVal === 'number' && Number.isFinite(incVal) && incVal > 0 && curVal === 0) {
+      merged[key] = incVal;
+      changed = true;
+    }
+  }
+  return { merged, changed };
+}
+
+function syncExternalJsonIntoSqliteDb(db, resolvedJson, jsonSt) {
+  const selectStmt = db.prepare('SELECT payload FROM calls WHERE call_key = ?');
+  const upsertStmt = db.prepare(
+    'INSERT OR REPLACE INTO calls (call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  const upsertMeta = db.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+  let mergedCalls = 0;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const latestMeta = readLedgerSqliteMetaMap(db);
+    const sizeStr = String(jsonSt.size);
+    const mtimeStr = String(Math.trunc(jsonSt.mtimeMs));
+    if (latestMeta.migrated_from_json_size === sizeStr && latestMeta.migrated_from_json_mtime_ms === mtimeStr) {
+      db.exec('COMMIT');
+      return { synced: false, mergedCalls: 0 };
+    }
+    if (jsonSt.size > 0) {
+      streamLedgerCallsSync(resolvedJson, (callKey, parsedEntry) => {
+        if (!callKey || callKey === '__proto__' || callKey === 'constructor' || callKey === 'prototype') return;
+        if (!parsedEntry || typeof parsedEntry !== 'object') return;
+        const row = selectStmt.get(callKey);
+        if (!row) {
+          upsertStmt.run(...extractSqliteCallRowColumns(callKey, parsedEntry));
+          mergedCalls += 1;
+          return;
+        }
+        let existingObj = null;
+        try { existingObj = JSON.parse(row.payload); } catch { }
+        const { merged, changed } = mergeExternalJsonCallRecord(existingObj, parsedEntry);
+        if (changed) {
+          upsertStmt.run(...extractSqliteCallRowColumns(callKey, merged));
+          mergedCalls += 1;
+        }
+      });
+    }
+    upsertMeta.run('migrated_from_json_size', sizeStr);
+    upsertMeta.run('migrated_from_json_mtime_ms', mtimeStr);
+    db.exec('COMMIT');
+    return { synced: true, mergedCalls };
+  } catch (txErr) {
+    try { db.exec('ROLLBACK'); } catch { }
+    throw txErr;
+  }
+}
+
 function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
   const DatabaseSync = getStorageDatabaseSync();
   if (!DatabaseSync || options.fs) {
@@ -1540,24 +1614,6 @@ function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
   const sqlitePath = getPricingLedgerSqlitePath(resolvedJson);
   const minBytes = Number.isFinite(Number(options.minBytes)) ? Number(options.minBytes) : (2 * 1024 * 1024);
 
-  if (fs.existsSync(sqlitePath)) {
-    try {
-      const db = new DatabaseSync(sqlitePath, { readOnly: true });
-      try {
-        const meta = readLedgerSqliteMetaMap(db);
-        if (meta.schema_version === '1') {
-          return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
-        }
-      } finally {
-        try { db.close(); } catch { }
-      }
-    } catch { }
-  }
-
-  if (options.readOnly) {
-    return { ok: false, available: true, sqlitePath, reason: 'not_migrated_readonly' };
-  }
-
   let jsonSt = null;
   try {
     if (fs.existsSync(resolvedJson)) {
@@ -1565,6 +1621,57 @@ function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
       if (st.isFile()) jsonSt = st;
     }
   } catch { }
+
+  if (fs.existsSync(sqlitePath)) {
+    let needsExternalJsonSync = false;
+    try {
+      const db = new DatabaseSync(sqlitePath, { readOnly: true });
+      try {
+        const meta = readLedgerSqliteMetaMap(db);
+        if (meta.schema_version === '1') {
+          if (
+            !options.readOnly
+            && jsonSt
+            && (
+              String(jsonSt.size) !== meta.migrated_from_json_size
+              || String(Math.trunc(jsonSt.mtimeMs)) !== meta.migrated_from_json_mtime_ms
+            )
+          ) {
+            needsExternalJsonSync = true;
+          } else {
+            return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
+          }
+        }
+      } finally {
+        try { db.close(); } catch { }
+      }
+    } catch { }
+
+    if (needsExternalJsonSync && jsonSt) {
+      const rwDb = new DatabaseSync(sqlitePath);
+      try {
+        initLedgerSqliteSchema(rwDb);
+        const syncRes = syncExternalJsonIntoSqliteDb(rwDb, resolvedJson, jsonSt);
+        return {
+          ok: true,
+          available: true,
+          sqlitePath,
+          migrated: false,
+          alreadyReady: true,
+          syncedExternalJson: syncRes.synced,
+          mergedCalls: syncRes.mergedCalls
+        };
+      } catch {
+        return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
+      } finally {
+        try { rwDb.close(); } catch { }
+      }
+    }
+  }
+
+  if (options.readOnly) {
+    return { ok: false, available: true, sqlitePath, reason: 'not_migrated_readonly' };
+  }
 
   if (!options.force && (!jsonSt || jsonSt.size < minBytes)) {
     return { ok: false, available: true, sqlitePath, reason: 'below_threshold' };
@@ -1578,6 +1685,24 @@ function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
     initLedgerSqliteSchema(db);
     const existingMeta = readLedgerSqliteMetaMap(db);
     if (existingMeta.schema_version === '1') {
+      if (
+        jsonSt
+        && (
+          String(jsonSt.size) !== existingMeta.migrated_from_json_size
+          || String(Math.trunc(jsonSt.mtimeMs)) !== existingMeta.migrated_from_json_mtime_ms
+        )
+      ) {
+        const syncRes = syncExternalJsonIntoSqliteDb(db, resolvedJson, jsonSt);
+        return {
+          ok: true,
+          available: true,
+          sqlitePath,
+          migrated: false,
+          alreadyReady: true,
+          syncedExternalJson: syncRes.synced,
+          mergedCalls: syncRes.mergedCalls
+        };
+      }
       return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
     }
     const insertStmt = db.prepare(
@@ -1620,9 +1745,8 @@ function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
   }
 }
 
-function readSqliteLedgerAllSync(ledgerJsonPath) {
+function readSqliteLedgerFileAllSync(sqlitePath) {
   const DatabaseSync = getStorageDatabaseSync();
-  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
   if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) return null;
   const db = new DatabaseSync(sqlitePath, { readOnly: true });
   try {
@@ -1646,6 +1770,14 @@ function readSqliteLedgerAllSync(ledgerJsonPath) {
   } finally {
     try { db.close(); } catch { }
   }
+}
+
+function readSqliteLedgerAllSync(ledgerJsonPath) {
+  return readSqliteLedgerFileAllSync(getPricingLedgerSqlitePath(ledgerJsonPath));
+}
+
+function readSqliteColdArchiveAllSync(ledgerJsonPath) {
+  return readSqliteLedgerFileAllSync(getPricingLedgerColdArchivePath(ledgerJsonPath));
 }
 
 function lookupSqliteLedgerCallsSync(ledgerJsonPath, query = {}) {
@@ -1793,9 +1925,8 @@ function writeSqliteLedgerAllSync(ledgerJsonPath, ledger = {}) {
   }
 }
 
-function querySqliteLedgerByCascadeIdsSync(ledgerJsonPath, cascadeIds = []) {
+function querySqliteFileByCascadeIdsSync(sqlitePath, cascadeIds = []) {
   const DatabaseSync = getStorageDatabaseSync();
-  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
   if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) return null;
   const ids = Array.from(new Set(
     (Array.isArray(cascadeIds) ? cascadeIds : [cascadeIds])
@@ -1826,6 +1957,14 @@ function querySqliteLedgerByCascadeIdsSync(ledgerJsonPath, cascadeIds = []) {
   }
 }
 
+function querySqliteLedgerByCascadeIdsSync(ledgerJsonPath, cascadeIds = []) {
+  return querySqliteFileByCascadeIdsSync(getPricingLedgerSqlitePath(ledgerJsonPath), cascadeIds);
+}
+
+function querySqliteColdArchiveByCascadeIdsSync(ledgerJsonPath, cascadeIds = []) {
+  return querySqliteFileByCascadeIdsSync(getPricingLedgerColdArchivePath(ledgerJsonPath), cascadeIds);
+}
+
 function exportSqliteLedgerToJsonSync(ledgerJsonPath, outPath = null) {
   const ledger = readSqliteLedgerAllSync(ledgerJsonPath);
   if (!ledger) return { ok: false, error: 'sqlite_ledger_not_found' };
@@ -1854,9 +1993,11 @@ function archiveOldSqliteLedgerCallsSync(ledgerJsonPath, options = {}) {
   const cutoffDate = new Date(cutoffMs).toISOString().slice(0, 10);
   const coldPath = getPricingLedgerColdArchivePath(ledgerJsonPath);
 
-  const hotDb = new DatabaseSync(sqlitePath);
-  const coldDb = new DatabaseSync(coldPath);
+  let hotDb = null;
+  let coldDb = null;
   try {
+    hotDb = new DatabaseSync(sqlitePath);
+    coldDb = new DatabaseSync(coldPath);
     initLedgerSqliteSchema(hotDb);
     initLedgerSqliteSchema(coldDb);
     const oldRows = hotDb.prepare(
@@ -1920,8 +2061,8 @@ function archiveOldSqliteLedgerCallsSync(ledgerJsonPath, options = {}) {
   } catch (err) {
     return { ok: false, error: err?.message || 'cold_archive_failed', coldArchivePath: coldPath };
   } finally {
-    try { coldDb.close(); } catch { }
-    try { hotDb.close(); } catch { }
+    if (coldDb) { try { coldDb.close(); } catch { } }
+    if (hotDb) { try { hotDb.close(); } catch { } }
   }
 }
 
@@ -1942,10 +2083,12 @@ module.exports = {
   getPricingLedgerColdArchivePath,
   ensureSqliteLedgerMigratedSync,
   readSqliteLedgerAllSync,
+  readSqliteColdArchiveAllSync,
   lookupSqliteLedgerCallsSync,
   upsertSqliteLedgerCallsSync,
   writeSqliteLedgerAllSync,
   querySqliteLedgerByCascadeIdsSync,
+  querySqliteColdArchiveByCascadeIdsSync,
   exportSqliteLedgerToJsonSync,
   archiveOldSqliteLedgerCallsSync,
   withFileLockSync,

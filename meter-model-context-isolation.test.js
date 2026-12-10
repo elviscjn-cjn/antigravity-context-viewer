@@ -2315,3 +2315,45 @@ test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下
   assert.doesNotMatch(projSummary, /256,000/);
   api.dispose();
 });
+
+test('标准版 Electron preload 与主进程 IPC 完整打通 CloudCode 上下文上限代理状态与保存通道', async () => {
+  const { generateMeterPreloadCode } = require('./modular-installer');
+  const { registerMeterIpcHandlers, MAIN_CAPABILITIES } = require('./meter-main');
+
+  assert.equal(MAIN_CAPABILITIES.cloudCodeContextProxy, true);
+  const preloadCode = generateMeterPreloadCode();
+  assert.match(preloadCode, /getCloudCodeContextStatus:\s*\(\)\s*=>\s*electron_1\.ipcRenderer\.invoke\("context-meter:cloudcode-context-status"\)/);
+  assert.match(preloadCode, /saveCloudCodeContextConfig:\s*\(payload\)\s*=>\s*electron_1\.ipcRenderer\.invoke\("context-meter:cloudcode-context-save",\s*payload\)/);
+
+  const handlers = new Map();
+  const mockIpc = {
+    handle(channel, fn) { handlers.set(channel, fn); },
+    on() {}
+  };
+  registerMeterIpcHandlers(mockIpc);
+  assert.equal(typeof handlers.get('context-meter:cloudcode-context-status'), 'function');
+  assert.equal(typeof handlers.get('context-meter:cloudcode-context-save'), 'function');
+
+  const localEvent = {
+    sender: { id: 1, getURL: () => 'http://127.0.0.1:19876/chat' },
+    senderFrame: { url: 'http://127.0.0.1:19876/chat', top: null }
+  };
+  localEvent.senderFrame.top = localEvent.senderFrame;
+
+  const statusRes = await handlers.get('context-meter:cloudcode-context-status')(localEvent);
+  assert.equal(statusRes.ok, true);
+  assert.equal(typeof statusRes.enabled, 'boolean');
+  assert.equal(typeof statusRes.running, 'boolean');
+  assert.equal(typeof statusRes.savedEnabled, 'boolean');
+  assert.equal(typeof statusRes.savedOverrides, 'object');
+
+  const remoteEvent = {
+    sender: { id: 2, getURL: () => 'https://example.com/' },
+    senderFrame: { url: 'https://example.com/', top: null }
+  };
+  remoteEvent.senderFrame.top = remoteEvent.senderFrame;
+  await assert.rejects(
+    () => handlers.get('context-meter:cloudcode-context-status')(remoteEvent),
+    /仅允许本机主聊天窗口/
+  );
+});

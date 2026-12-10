@@ -76575,6 +76575,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void applyBrandTitleSetting(selectedBrandTitle || currentBrandTitle);
   });
 
+  function applyCloudCodeContextStatus(res) {
+    if (!res || typeof res !== 'object' || res.ok === false) return false;
+    const nextSig = JSON.stringify({
+      enabled: Boolean(res.enabled),
+      running: Boolean(res.running),
+      port: res.port || null,
+      overrides: res.overrides || null,
+      savedEnabled: Boolean(res.savedEnabled),
+      savedOverrides: res.savedOverrides || null,
+      lastErrorCode: res.lastErrorCode || null,
+      bootRetryPending: Boolean(res.bootRetryPending),
+      restoreFailed: Boolean(res.restoreFailed)
+    });
+    const changed = nextSig !== lastCloudCodeContextSig;
+    lastCloudCodeContextStatus = res;
+    lastCloudCodeContextSig = nextSig;
+    if (changed) {
+      if (currentUnlockStatus) {
+        renderCompactSessionCard();
+        renderClientStatusBar();
+        if (!isContextSettingsView && activeContextTab === 'models') renderModelSettingsTab();
+        if (displayMode === 'compact') {
+          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+        }
+      }
+      try { syncHostSettingsUi(); } catch { }
+    }
+    return changed;
+  }
+
   async function refreshCloudCodeContextStatus() {
     lastCloudCodeContextFetchAt = Date.now();
     try {
@@ -76584,26 +76614,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         liveRoute: '/cloudcode-context-status',
         liveBody: {}
       });
-      const res = out?.result;
-      if (res && typeof res === 'object' && res.ok !== false) {
-        const nextSig = JSON.stringify({
-          enabled: Boolean(res.enabled),
-          running: Boolean(res.running),
-          port: res.port || null,
-          overrides: res.overrides || null
-        });
-        const changed = nextSig !== lastCloudCodeContextSig;
-        lastCloudCodeContextStatus = res;
-        lastCloudCodeContextSig = nextSig;
-        if (changed && currentUnlockStatus) {
-          renderCompactSessionCard();
-          renderClientStatusBar();
-          if (!isContextSettingsView && activeContextTab === 'models') renderModelSettingsTab();
-          if (displayMode === 'compact') {
-            try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
-          }
-        }
-      }
+      applyCloudCodeContextStatus(out?.result);
     } catch { }
   }
 
@@ -214028,6 +214039,9 @@ if (typeof module !== 'undefined' && module.exports) {
       if (result?.data?.conversation && UUID_STRICT_RE.test(String(result.data.conversation)) && !sameRouteId(result.data.conversation, state.route)) return;
       if (!result?.ok) throw new Error(result?.error || t('diag.scanInvalidResult'));
       state.scan = result.data; state.scanError = '';
+      if (result.data.cloudCodeContextStatus && typeof applyCloudCodeContextStatus === 'function') {
+        try { applyCloudCodeContextStatus(result.data.cloudCodeContextStatus); } catch { }
+      }
       // 每次扫描结果都校对一次渲染端逐轮额度任务：生成结束即收尾（短回复可能在两次额度快照之间就完成）
       try { syncRendererTaskQuotaLifecycle(state.route); } catch { }
       if (Array.isArray(result.data.taskQuotaSnapshots) && typeof scheduleQuotaPostTurnRefresh === 'function') {
@@ -221144,7 +221158,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'ebe521e4ae7b14ba',
+    buildId: 'cdc6bec29ff18067',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
