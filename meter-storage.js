@@ -1438,6 +1438,493 @@ function manageProjectMemory(root, request) {
   } catch (error) { return { ok: false, code: error.message === 'conflict' ? 'conflict' : 'io' }; }
 }
 
+let cachedStorageNodeDatabaseSync;
+function getStorageDatabaseSync() {
+  if (cachedStorageNodeDatabaseSync !== undefined) return cachedStorageNodeDatabaseSync;
+  try {
+    const sqlite = require('node:sqlite');
+    cachedStorageNodeDatabaseSync = sqlite && typeof sqlite.DatabaseSync === 'function' ? sqlite.DatabaseSync : null;
+  } catch {
+    cachedStorageNodeDatabaseSync = null;
+  }
+  return cachedStorageNodeDatabaseSync;
+}
+
+function getPricingLedgerSqlitePath(targetPath) {
+  if (!targetPath || typeof targetPath !== 'string') return '';
+  return path.resolve(targetPath).replace(/\.json$/i, '') + '.sqlite';
+}
+
+function getPricingLedgerColdArchivePath(targetPath) {
+  if (!targetPath || typeof targetPath !== 'string') return '';
+  return path.resolve(targetPath).replace(/\.json$/i, '') + '.cold-archive.sqlite';
+}
+
+function extractSqliteCallRowColumns(callKey, callObj) {
+  const c = (callObj && typeof callObj === 'object') ? callObj : {};
+  const responseId = typeof c.responseId === 'string' && c.responseId.trim() ? c.responseId.trim() : null;
+  const cascadeIdLower = typeof c.cascadeId === 'string' && c.cascadeId.trim() ? c.cascadeId.trim().toLowerCase() : null;
+  const stepIndex = Number.isInteger(Number(c.stepIndex)) && Number(c.stepIndex) >= 0 ? Number(c.stepIndex) : null;
+  const source = c.source === 'cli' ? 'cli' : 'desktop';
+  const accountScopeKey = typeof c.accountScopeKey === 'string' && c.accountScopeKey.trim() ? c.accountScopeKey.trim() : null;
+  const date = typeof c.date === 'string' && c.date.trim() ? c.date.trim() : '';
+  let ts = Number(c.timestamp);
+  if (!Number.isFinite(ts) || ts <= 0) {
+    const parsed = c.created_at ? Date.parse(c.created_at) : (date ? Date.parse(date) : 0);
+    ts = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  const modelExactId = typeof c.modelExactId === 'string' && c.modelExactId.trim()
+    ? c.modelExactId.trim()
+    : (typeof c.model === 'string' && c.model.trim() ? c.model.trim() : null);
+  return [
+    callKey,
+    responseId,
+    cascadeIdLower,
+    stepIndex,
+    source,
+    accountScopeKey,
+    date,
+    Math.trunc(ts),
+    modelExactId,
+    JSON.stringify(c)
+  ];
+}
+
+function initLedgerSqliteSchema(db) {
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA temp_store = MEMORY;
+    CREATE TABLE IF NOT EXISTS ledger_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS calls (
+      call_key TEXT PRIMARY KEY,
+      response_id TEXT,
+      cascade_id_lower TEXT,
+      step_index INTEGER,
+      source TEXT,
+      account_scope_key TEXT,
+      date TEXT,
+      timestamp INTEGER,
+      model_exact_id TEXT,
+      payload TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_calls_cascade ON calls(cascade_id_lower);
+    CREATE INDEX IF NOT EXISTS idx_calls_cascade_step ON calls(cascade_id_lower, step_index);
+    CREATE INDEX IF NOT EXISTS idx_calls_response ON calls(response_id);
+    CREATE INDEX IF NOT EXISTS idx_calls_date ON calls(date);
+    CREATE INDEX IF NOT EXISTS idx_calls_account ON calls(account_scope_key);
+  `);
+}
+
+function readLedgerSqliteMetaMap(db) {
+  const meta = Object.create(null);
+  try {
+    const rows = db.prepare('SELECT key, value FROM ledger_meta').all();
+    for (let i = 0; i < rows.length; i++) {
+      meta[rows[i].key] = rows[i].value;
+    }
+  } catch { }
+  return meta;
+}
+
+function ensureSqliteLedgerMigratedSync(ledgerJsonPath, options = {}) {
+  const DatabaseSync = getStorageDatabaseSync();
+  if (!DatabaseSync || options.fs) {
+    return { ok: false, available: false, reason: 'sqlite_unavailable' };
+  }
+  const resolvedJson = path.resolve(ledgerJsonPath);
+  const sqlitePath = getPricingLedgerSqlitePath(resolvedJson);
+  const minBytes = Number.isFinite(Number(options.minBytes)) ? Number(options.minBytes) : (2 * 1024 * 1024);
+
+  if (fs.existsSync(sqlitePath)) {
+    try {
+      const db = new DatabaseSync(sqlitePath, { readOnly: true });
+      try {
+        const meta = readLedgerSqliteMetaMap(db);
+        if (meta.schema_version === '1') {
+          return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
+        }
+      } finally {
+        try { db.close(); } catch { }
+      }
+    } catch { }
+  }
+
+  if (options.readOnly) {
+    return { ok: false, available: true, sqlitePath, reason: 'not_migrated_readonly' };
+  }
+
+  let jsonSt = null;
+  try {
+    if (fs.existsSync(resolvedJson)) {
+      const st = fs.statSync(resolvedJson);
+      if (st.isFile()) jsonSt = st;
+    }
+  } catch { }
+
+  if (!options.force && (!jsonSt || jsonSt.size < minBytes)) {
+    return { ok: false, available: true, sqlitePath, reason: 'below_threshold' };
+  }
+
+  const dir = path.dirname(sqlitePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+  const db = new DatabaseSync(sqlitePath);
+  try {
+    initLedgerSqliteSchema(db);
+    const existingMeta = readLedgerSqliteMetaMap(db);
+    if (existingMeta.schema_version === '1') {
+      return { ok: true, available: true, sqlitePath, migrated: false, alreadyReady: true };
+    }
+    const insertStmt = db.prepare(
+      'INSERT OR REPLACE INTO calls (call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const upsertMeta = db.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+    let totalCalls = 0;
+    let headerVersion = '1.0.0';
+    let headerUpdatedAt = '';
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (jsonSt && jsonSt.size > 0) {
+        const meta = streamLedgerCallsSync(resolvedJson, (callKey, parsedEntry) => {
+          if (callKey === '__proto__' || callKey === 'constructor' || callKey === 'prototype') return;
+          const cols = extractSqliteCallRowColumns(callKey, parsedEntry);
+          insertStmt.run(...cols);
+          totalCalls += 1;
+        });
+        if (typeof meta.version === 'string' && meta.version) headerVersion = meta.version;
+        if (typeof meta.updatedAt === 'string') headerUpdatedAt = meta.updatedAt;
+      }
+      upsertMeta.run('schema_version', '1');
+      upsertMeta.run('version', headerVersion);
+      upsertMeta.run('updatedAt', headerUpdatedAt);
+      if (jsonSt) {
+        upsertMeta.run('migrated_from_json_size', String(jsonSt.size));
+        upsertMeta.run('migrated_from_json_mtime_ms', String(Math.trunc(jsonSt.mtimeMs)));
+      }
+      upsertMeta.run('migrated_at', new Date().toISOString());
+      db.exec('COMMIT');
+    } catch (txErr) {
+      try { db.exec('ROLLBACK'); } catch { }
+      throw txErr;
+    }
+    return { ok: true, available: true, sqlitePath, migrated: true, totalCalls };
+  } catch (err) {
+    return { ok: false, available: true, sqlitePath, error: err?.message || 'sqlite_migrate_failed' };
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function readSqliteLedgerAllSync(ledgerJsonPath) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) return null;
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    const meta = readLedgerSqliteMetaMap(db);
+    if (meta.schema_version !== '1') return null;
+    const calls = {};
+    const stmt = db.prepare('SELECT call_key, payload FROM calls');
+    for (const row of stmt.iterate()) {
+      const k = row.call_key;
+      if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      try {
+        calls[k] = JSON.parse(row.payload);
+      } catch { }
+    }
+    return {
+      version: meta.version || '1.0.0',
+      updatedAt: meta.updatedAt || '',
+      calls
+    };
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function lookupSqliteLedgerCallsSync(ledgerJsonPath, query = {}) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) return null;
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    const meta = readLedgerSqliteMetaMap(db);
+    if (meta.schema_version !== '1') return null;
+    const matched = {};
+    const addRow = (row) => {
+      if (!row || !row.call_key) return;
+      const k = row.call_key;
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+      if (Object.prototype.hasOwnProperty.call(matched, k)) return;
+      try {
+        matched[k] = JSON.parse(row.payload);
+      } catch { }
+    };
+    const keys = Array.isArray(query.keys) ? Array.from(new Set(query.keys.filter(Boolean))) : [];
+    const responseIds = Array.isArray(query.responseIds) ? Array.from(new Set(query.responseIds.filter(Boolean))) : [];
+    const cascadeStepPairs = Array.isArray(query.cascadeStepPairs) ? query.cascadeStepPairs : [];
+
+    for (let i = 0; i < keys.length; i += 200) {
+      const slice = keys.slice(i, i + 200);
+      const placeholders = slice.map(() => '?').join(',');
+      const rows = db.prepare(`SELECT call_key, payload FROM calls WHERE call_key IN (${placeholders})`).all(...slice);
+      for (let j = 0; j < rows.length; j++) addRow(rows[j]);
+    }
+    for (let i = 0; i < responseIds.length; i += 200) {
+      const slice = responseIds.slice(i, i + 200);
+      const placeholders = slice.map(() => '?').join(',');
+      const rows = db.prepare(`SELECT call_key, payload FROM calls WHERE response_id IN (${placeholders})`).all(...slice);
+      for (let j = 0; j < rows.length; j++) addRow(rows[j]);
+    }
+    if (cascadeStepPairs.length > 0) {
+      const stepStmt = db.prepare('SELECT call_key, payload FROM calls WHERE cascade_id_lower = ? AND step_index = ?');
+      const seenPair = new Set();
+      for (let i = 0; i < cascadeStepPairs.length; i++) {
+        const pair = cascadeStepPairs[i];
+        if (!pair || !pair.cascadeIdLower || !Number.isInteger(pair.stepIndex)) continue;
+        const pk = `${pair.cascadeIdLower}#${pair.stepIndex}`;
+        if (seenPair.has(pk)) continue;
+        seenPair.add(pk);
+        const rows = stepStmt.all(pair.cascadeIdLower, pair.stepIndex);
+        for (let j = 0; j < rows.length; j++) addRow(rows[j]);
+      }
+    }
+    const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM calls').get();
+    return {
+      ok: true,
+      version: meta.version || '1.0.0',
+      updatedAt: meta.updatedAt || '',
+      totalCalls: Number(countRow?.cnt || 0),
+      calls: matched
+    };
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function upsertSqliteLedgerCallsSync(ledgerJsonPath, changes = {}) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath) return { ok: false, error: 'sqlite_unavailable' };
+  const dir = path.dirname(sqlitePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(sqlitePath);
+  try {
+    initLedgerSqliteSchema(db);
+    const upserts = Array.isArray(changes.upserts) ? changes.upserts : [];
+    const deletes = Array.isArray(changes.deletes) ? changes.deletes : [];
+    const insertStmt = db.prepare(
+      'INSERT OR REPLACE INTO calls (call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const deleteStmt = db.prepare('DELETE FROM calls WHERE call_key = ?');
+    const metaStmt = db.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (let i = 0; i < deletes.length; i++) {
+        if (deletes[i]) deleteStmt.run(deletes[i]);
+      }
+      for (let i = 0; i < upserts.length; i++) {
+        const item = upserts[i];
+        if (!item || !item.key || !item.value) continue;
+        insertStmt.run(...extractSqliteCallRowColumns(item.key, item.value));
+      }
+      metaStmt.run('schema_version', '1');
+      if (changes.version) metaStmt.run('version', String(changes.version));
+      if (changes.updatedAt) metaStmt.run('updatedAt', String(changes.updatedAt));
+      db.exec('COMMIT');
+    } catch (txErr) {
+      try { db.exec('ROLLBACK'); } catch { }
+      throw txErr;
+    }
+    return { ok: true, sqlitePath, upserted: upserts.length, deleted: deletes.length };
+  } catch (err) {
+    return { ok: false, sqlitePath, error: err?.message || 'sqlite_upsert_failed', code: err?.code };
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function writeSqliteLedgerAllSync(ledgerJsonPath, ledger = {}) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath) return { ok: false, error: 'sqlite_unavailable' };
+  const dir = path.dirname(sqlitePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(sqlitePath);
+  try {
+    initLedgerSqliteSchema(db);
+    const callsObj = (ledger.calls && typeof ledger.calls === 'object') ? ledger.calls : {};
+    const insertStmt = db.prepare(
+      'INSERT OR REPLACE INTO calls (call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const metaStmt = db.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+    let written = 0;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec('DELETE FROM calls');
+      for (const k in callsObj) {
+        if (!Object.prototype.hasOwnProperty.call(callsObj, k)) continue;
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        const val = callsObj[k];
+        if (!val || typeof val !== 'object') continue;
+        insertStmt.run(...extractSqliteCallRowColumns(k, val));
+        written += 1;
+      }
+      metaStmt.run('schema_version', '1');
+      metaStmt.run('version', String(ledger.version || '1.0.0'));
+      metaStmt.run('updatedAt', String(ledger.updatedAt || new Date().toISOString()));
+      db.exec('COMMIT');
+    } catch (txErr) {
+      try { db.exec('ROLLBACK'); } catch { }
+      throw txErr;
+    }
+    return { ok: true, sqlitePath, written };
+  } catch (err) {
+    return { ok: false, sqlitePath, error: err?.message || 'sqlite_write_all_failed', code: err?.code };
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function querySqliteLedgerByCascadeIdsSync(ledgerJsonPath, cascadeIds = []) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) return null;
+  const ids = Array.from(new Set(
+    (Array.isArray(cascadeIds) ? cascadeIds : [cascadeIds])
+      .map(v => String(v || '').trim().toLowerCase())
+      .filter(Boolean)
+  ));
+  if (ids.length === 0) return [];
+  const db = new DatabaseSync(sqlitePath, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    const meta = readLedgerSqliteMetaMap(db);
+    if (meta.schema_version !== '1') return null;
+    const out = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const slice = ids.slice(i, i + 200);
+      const placeholders = slice.map(() => '?').join(',');
+      const rows = db.prepare(`SELECT payload FROM calls WHERE cascade_id_lower IN (${placeholders})`).all(...slice);
+      for (let j = 0; j < rows.length; j++) {
+        try {
+          const parsed = JSON.parse(rows[j].payload);
+          if (parsed && typeof parsed === 'object') out.push(parsed);
+        } catch { }
+      }
+    }
+    return out;
+  } finally {
+    try { db.close(); } catch { }
+  }
+}
+
+function exportSqliteLedgerToJsonSync(ledgerJsonPath, outPath = null) {
+  const ledger = readSqliteLedgerAllSync(ledgerJsonPath);
+  if (!ledger) return { ok: false, error: 'sqlite_ledger_not_found' };
+  const target = path.resolve(outPath || ledgerJsonPath);
+  return writeMapJsonStreamingSync(
+    target,
+    { version: ledger.version || '1.0.0', updatedAt: ledger.updatedAt || '' },
+    'calls',
+    ledger.calls || {}
+  );
+}
+
+/**
+ * 冷归档：将超过 retentionDays 天的历史账本明细迁出至独立的 .cold-archive.sqlite，
+ * 并返回迁出记录供调用方无损写入汇总归档，保持热账本长期轻量化。
+ */
+function archiveOldSqliteLedgerCallsSync(ledgerJsonPath, options = {}) {
+  const DatabaseSync = getStorageDatabaseSync();
+  const sqlitePath = getPricingLedgerSqlitePath(ledgerJsonPath);
+  if (!DatabaseSync || !sqlitePath || !fs.existsSync(sqlitePath)) {
+    return { ok: false, error: 'sqlite_ledger_not_found' };
+  }
+  const retentionDays = Number.isFinite(Number(options.retentionDays)) ? Math.max(1, Math.trunc(Number(options.retentionDays))) : 30;
+  const nowMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : Date.now();
+  const cutoffMs = nowMs - retentionDays * 86400000;
+  const cutoffDate = new Date(cutoffMs).toISOString().slice(0, 10);
+  const coldPath = getPricingLedgerColdArchivePath(ledgerJsonPath);
+
+  const hotDb = new DatabaseSync(sqlitePath);
+  const coldDb = new DatabaseSync(coldPath);
+  try {
+    initLedgerSqliteSchema(hotDb);
+    initLedgerSqliteSchema(coldDb);
+    const oldRows = hotDb.prepare(
+      "SELECT call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload FROM calls WHERE (timestamp > 0 AND timestamp < ?) OR (timestamp <= 0 AND date != '' AND date < ?)"
+    ).all(cutoffMs, cutoffDate);
+
+    if (oldRows.length === 0) {
+      const rem = hotDb.prepare('SELECT COUNT(*) AS cnt FROM calls').get();
+      return { ok: true, archivedCount: 0, remainingCount: Number(rem?.cnt || 0), coldArchivePath: coldPath, cutoffDate, archivedCalls: [] };
+    }
+
+    const insertCold = coldDb.prepare(
+      'INSERT OR REPLACE INTO calls (call_key, response_id, cascade_id_lower, step_index, source, account_scope_key, date, timestamp, model_exact_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const coldMeta = coldDb.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+    coldDb.exec('BEGIN IMMEDIATE');
+    try {
+      for (let i = 0; i < oldRows.length; i++) {
+        const r = oldRows[i];
+        insertCold.run(r.call_key, r.response_id, r.cascade_id_lower, r.step_index, r.source, r.account_scope_key, r.date, r.timestamp, r.model_exact_id, r.payload);
+      }
+      coldMeta.run('schema_version', '1');
+      coldMeta.run('updatedAt', new Date(nowMs).toISOString());
+      coldDb.exec('COMMIT');
+    } catch (coldErr) {
+      try { coldDb.exec('ROLLBACK'); } catch { }
+      throw coldErr;
+    }
+
+    const delHot = hotDb.prepare('DELETE FROM calls WHERE call_key = ?');
+    const hotMeta = hotDb.prepare('INSERT OR REPLACE INTO ledger_meta (key, value) VALUES (?, ?)');
+    hotDb.exec('BEGIN IMMEDIATE');
+    try {
+      for (let i = 0; i < oldRows.length; i++) {
+        delHot.run(oldRows[i].call_key);
+      }
+      hotMeta.run('last_cold_archive_at', new Date(nowMs).toISOString());
+      hotMeta.run('last_cold_archive_cutoff', cutoffDate);
+      hotDb.exec('COMMIT');
+    } catch (hotErr) {
+      try { hotDb.exec('ROLLBACK'); } catch { }
+      throw hotErr;
+    }
+    try { hotDb.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch { }
+
+    const rem = hotDb.prepare('SELECT COUNT(*) AS cnt FROM calls').get();
+    const archivedCalls = [];
+    for (let i = 0; i < oldRows.length; i++) {
+      try {
+        archivedCalls.push(JSON.parse(oldRows[i].payload));
+      } catch { }
+    }
+    return {
+      ok: true,
+      archivedCount: oldRows.length,
+      remainingCount: Number(rem?.cnt || 0),
+      coldArchivePath: coldPath,
+      cutoffDate,
+      archivedCalls
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'cold_archive_failed', coldArchivePath: coldPath };
+  } finally {
+    try { coldDb.close(); } catch { }
+    try { hotDb.close(); } catch { }
+  }
+}
+
 module.exports = {
   getConnectorNames,
   manageProjectMemory,
@@ -1451,6 +1938,16 @@ module.exports = {
   computeFileHeadTailFingerprintSync,
   cleanupStaleLedgerTempFiles,
   writeMapJsonStreamingSync,
+  getPricingLedgerSqlitePath,
+  getPricingLedgerColdArchivePath,
+  ensureSqliteLedgerMigratedSync,
+  readSqliteLedgerAllSync,
+  lookupSqliteLedgerCallsSync,
+  upsertSqliteLedgerCallsSync,
+  writeSqliteLedgerAllSync,
+  querySqliteLedgerByCascadeIdsSync,
+  exportSqliteLedgerToJsonSync,
+  archiveOldSqliteLedgerCallsSync,
   withFileLockSync,
   acquireSyncFileLock,
   withFileLockAsync,

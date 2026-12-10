@@ -77890,6 +77890,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (Array.isArray(payload.recentRequestLogs)) {
       ANTIGRAVITY_TOKEN_DATA.recentRequestLogs = payload.recentRequestLogs;
     }
+    if (Array.isArray(payload.speedAggregateBuckets)) {
+      ANTIGRAVITY_TOKEN_DATA.speedAggregateBuckets = payload.speedAggregateBuckets;
+    }
     if (Array.isArray(payload.speedRecords)) {
       ANTIGRAVITY_TOKEN_DATA.speedRecords = payload.speedRecords;
       if (!el('panel')?.hidden && !isContextSettingsView && activeContextTab === 'speed') {
@@ -172041,6 +172044,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
     }
 
+    const speedAggregateBuckets = [];
+    const rawAggBuckets = sources && !Array.isArray(sources) && Array.isArray(sources.speedAggregateBuckets)
+      ? sources.speedAggregateBuckets
+      : [];
+    for (const b of rawAggBuckets) {
+      if (!b || typeof b !== 'object') continue;
+      const cnt = Math.max(0, Math.trunc(Number(b.count || 0)));
+      if (!(cnt > 0)) continue;
+      const ident = normalizeModelIdentity(b);
+      const src = String(b.source || '').toLowerCase() === 'cli' ? 'cli' : 'desktop';
+      const dateStr = parseLocalYmd(b.date) ? String(b.date).trim() : '';
+      const accountScopeKey = String(b.accountScopeKey || '').trim() || 'unattributed';
+      speedAggregateBuckets.push({
+        ...ident,
+        source: src,
+        date: dateStr,
+        accountScopeKey,
+        count: cnt,
+        durationCount: Math.max(0, Math.trunc(Number(b.durationCount || 0))),
+        durationSecSum: Number(b.durationSecSum || 0),
+        ttftCount: Math.max(0, Math.trunc(Number(b.ttftCount || 0))),
+        ttftSecSum: Number(b.ttftSecSum || 0),
+        streamingCount: Math.max(0, Math.trunc(Number(b.streamingCount || 0))),
+        streamingSecSum: Number(b.streamingSecSum || 0),
+        tpsCount: Math.max(0, Math.trunc(Number(b.tpsCount || 0))),
+        tpsSum: Number(b.tpsSum || 0),
+        streamingTpsCount: Math.max(0, Math.trunc(Number(b.streamingTpsCount || 0))),
+        streamingTpsSum: Number(b.streamingTpsSum || 0),
+        inputTokens: Math.max(0, Number(b.inputTokens || 0)),
+        cacheReadTokens: Math.max(0, Number(b.cacheReadTokens || 0)),
+        outputTokens: Math.max(0, Number(b.outputTokens || 0)),
+        thinkingTokens: Math.max(0, Number(b.thinkingTokens || 0)),
+        responseTokens: Math.max(0, Number(b.responseTokens || 0)),
+        totalTokens: Math.max(0, Number(b.totalTokens || 0))
+      });
+      if (dateStr) {
+        if (!earliestDate || dateStr < earliestDate) earliestDate = dateStr;
+        if (!latestDate || dateStr > latestDate) latestDate = dateStr;
+      }
+    }
+
+    Object.defineProperty(records, '_speedAggregateBuckets', {
+      value: speedAggregateBuckets,
+      enumerable: false,
+      configurable: true
+    });
+
     Object.defineProperty(records, '_missingCallBuckets', {
       value: missingCallBuckets,
       enumerable: false,
@@ -172116,6 +172166,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const km = allKnownMap.get(r.id);
       km.totalAllTimeCalls += 1;
       if (r.hasSpeedData) km.totalAllTimeSamples += 1;
+    }
+
+    const speedAggBuckets = Array.isArray(rawList._speedAggregateBuckets) ? rawList._speedAggregateBuckets : [];
+    for (const b of speedAggBuckets) {
+      if (!b || !(b.count > 0)) continue;
+      if (b.date) {
+        if (!earliestLocalDate || b.date < earliestLocalDate) earliestLocalDate = b.date;
+        if (!latestLocalDate || b.date > latestLocalDate) latestLocalDate = b.date;
+      }
+      if (!allKnownMap.has(b.id)) {
+        allKnownMap.set(b.id, {
+          id: b.id,
+          groupKey: b.groupKey || b.familySlug,
+          groupDisplay: b.groupDisplay || (b.variant ? `${b.family} ${b.variant}` : b.family),
+          family: b.family,
+          familySlug: b.familySlug,
+          tierKey: b.tierKey,
+          variant: b.variant || '',
+          totalAllTimeCalls: 0,
+          totalAllTimeSamples: 0
+        });
+      }
+      allKnownMap.get(b.id).totalAllTimeCalls += b.count;
+      allKnownMap.get(b.id).totalAllTimeSamples += b.count;
     }
 
     const missingBuckets = Array.isArray(rawList._missingCallBuckets) ? rawList._missingCallBuckets : [];
@@ -172230,6 +172304,80 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         missingSpeedSamples += 1;
         bucket.missingSpeedCount += 1;
       }
+    }
+
+    for (const b of speedAggBuckets) {
+      if (!b || !(b.count > 0)) continue;
+      if (cutoffStr && (!b.date || b.date < cutoffStr)) continue;
+      if (untilStr && (!b.date || b.date > untilStr)) continue;
+      if (sourceFilter !== 'all' && b.source !== sourceFilter) continue;
+      if (accountScope !== 'all' && b.accountScopeKey !== accountScope) continue;
+      validSpeedSamples += b.count;
+      if (b.source === 'cli') filteredCliCount += b.count;
+      else filteredDesktopCount += b.count;
+      totalOutputTokens += b.outputTokens || 0;
+      totalThinkingTokens += b.thinkingTokens || 0;
+      totalResponseTokens += b.responseTokens || 0;
+      if (b.streamingTpsCount > 0) streamingRateSamples += b.streamingTpsCount;
+      if (b.tpsCount > 0) e2eRateSamples += b.tpsCount;
+      if (b.ttftCount > 0) ttftMeasuredSamples += b.ttftCount;
+      if (!byModel.has(b.id)) {
+        byModel.set(b.id, {
+          id: b.id,
+          groupKey: b.groupKey || b.familySlug,
+          groupDisplay: b.groupDisplay || (b.variant ? `${b.family} ${b.variant}` : b.family),
+          family: b.family,
+          familySlug: b.familySlug,
+          tierKey: b.tierKey,
+          variant: b.variant || '',
+          totalCalls: 0,
+          desktopCalls: 0,
+          cliCalls: 0,
+          missingSpeedCount: 0,
+          topLevelCount: 0,
+          archiveCount: 0,
+          burstExcludedCount: 0,
+          samples: []
+        });
+      }
+      const bucket = byModel.get(b.id);
+      bucket.totalCalls += b.count;
+      bucket.archiveCount += b.count;
+      if (b.source === 'cli') bucket.cliCalls += b.count;
+      else bucket.desktopCalls += b.count;
+      const avgDur = b.durationCount > 0 ? b.durationSecSum / b.durationCount : null;
+      const avgTtft = b.ttftCount > 0 ? b.ttftSecSum / b.ttftCount : null;
+      const avgStream = b.streamingCount > 0 ? b.streamingSecSum / b.streamingCount : null;
+      const avgTps = b.tpsCount > 0 ? b.tpsSum / b.tpsCount : null;
+      const avgStps = b.streamingTpsCount > 0 ? b.streamingTpsSum / b.streamingTpsCount : null;
+      const avgOut = b.count > 0 ? Math.round(b.outputTokens / b.count) : 0;
+      const avgIn = b.count > 0 ? Math.round(b.inputTokens / b.count) : 0;
+      const tsParsed = b.date ? Date.parse(`${b.date}T12:00:00Z`) : 0;
+      bucket.samples.push({
+        id: b.id,
+        family: b.family,
+        familySlug: b.familySlug,
+        tierKey: b.tierKey,
+        variant: b.variant || '',
+        source: b.source,
+        date: b.date,
+        accountScopeKey: b.accountScopeKey,
+        timestamp: Number.isFinite(tsParsed) ? tsParsed : 0,
+        durationSec: avgDur,
+        ttftSec: avgTtft,
+        streamingSec: avgStream,
+        tps: avgTps,
+        streamingTps: avgStps,
+        inputTokens: avgIn,
+        outputTokens: avgOut,
+        thinkingTokens: b.count > 0 ? Math.round(b.thinkingTokens / b.count) : 0,
+        responseTokens: b.count > 0 ? Math.round(b.responseTokens / b.count) : 0,
+        ctxK: null,
+        hasSpeedData: true,
+        speedFieldSource: 'speed-archive',
+        isAggregatedBucket: true,
+        bucketWeight: b.count
+      });
     }
 
     let missingBucketFilteredCount = 0;
@@ -183385,6 +183533,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
         ? closureTokenData.speedRecords
         : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const speedAggregateBuckets = Array.isArray(extRaw.speedAggregateBuckets) && extRaw.speedAggregateBuckets.length
+      ? extRaw.speedAggregateBuckets
+      : (Array.isArray(closureTokenData.speedAggregateBuckets) && closureTokenData.speedAggregateBuckets.length
+        ? closureTokenData.speedAggregateBuckets
+        : (Array.isArray(rawPayload.speedAggregateBuckets) ? rawPayload.speedAggregateBuckets : []));
     const speedMissingCallBuckets = Array.isArray(extRaw.speedMissingCallBuckets) && extRaw.speedMissingCallBuckets.length
       ? extRaw.speedMissingCallBuckets
       : (Array.isArray(closureTokenData.speedMissingCallBuckets) && closureTokenData.speedMissingCallBuckets.length
@@ -183404,41 +183557,86 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (v2 != null && Number.isFinite(Number(v2))) return Number(v2);
       return null;
     };
-    const durationsMs = [];
-    const ttftsMs = [];
-    const tpsList = [];
+    let activeTimeMs = 0;
+    let durationCount = 0;
+    let totalTtftMs = 0;
+    let ttftCount = 0;
+    let maxLatencyMs = 0;
+    let tpsSum = 0;
+    let tpsCount = 0;
     let toolExecMsTotal = 0;
     const primarySpeedPool = speedRecords.length ? speedRecords : rawSpeedCalls;
     for (const sr of primarySpeedPool) {
       if (!sr) continue;
       const dSec = readRecNum(sr, 'durationSec');
       const dMs = Number(sr.durationMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0) durationsMs.push(dMs);
+      if (dMs > 0) {
+        activeTimeMs += dMs;
+        durationCount += 1;
+        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      }
       const tSec = readRecNum(sr, 'ttftSec');
       const tMs = Number(sr.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0) ttftsMs.push(tMs);
+      if (tMs > 0) {
+        totalTtftMs += tMs;
+        ttftCount += 1;
+      }
       const tps = Number(readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? readRecNum(sr, 'streamingTps') ?? 0);
-      if (tps > 0) tpsList.push(tps);
+      if (tps > 0) {
+        tpsSum += tps;
+        tpsCount += 1;
+      }
       if (Number(sr.toolDurationMs || 0) > 0) toolExecMsTotal += Number(sr.toolDurationMs);
     }
+    for (const ab of speedAggregateBuckets) {
+      if (!ab || !(ab.count > 0)) continue;
+      const abDurMs = Number(ab.durationSecSum || 0) * 1000;
+      const abDurCnt = Number(ab.durationCount || 0);
+      if (abDurMs > 0 && abDurCnt > 0) {
+        activeTimeMs += abDurMs;
+        durationCount += abDurCnt;
+      }
+      const abMaxMs = Number(ab.maxDurationSec || 0) * 1000;
+      if (abMaxMs > maxLatencyMs) maxLatencyMs = abMaxMs;
+      const abTtftMs = Number(ab.ttftSecSum || 0) * 1000;
+      const abTtftCnt = Number(ab.ttftCount || 0);
+      if (abTtftMs > 0 && abTtftCnt > 0) {
+        totalTtftMs += abTtftMs;
+        ttftCount += abTtftCnt;
+      }
+      const abTpsSum = Number(ab.tpsSum || 0);
+      const abTpsCnt = Number(ab.tpsCount || 0);
+      if (abTpsSum > 0 && abTpsCnt > 0) {
+        tpsSum += abTpsSum;
+        tpsCount += abTpsCnt;
+      }
+    }
+    const hasPrimarySpeed = primarySpeedPool.length > 0 || speedAggregateBuckets.length > 0;
     for (const lg of recentLogs) {
       if (!lg) continue;
       const dSec = readRecNum(lg, 'durationSec');
       const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0 && !primarySpeedPool.length) durationsMs.push(dMs);
+      if (dMs > 0 && !hasPrimarySpeed) {
+        activeTimeMs += dMs;
+        durationCount += 1;
+        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      }
       const tSec = readRecNum(lg, 'ttftSec');
       const tMs = Number(lg.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0 && !primarySpeedPool.length) ttftsMs.push(tMs);
+      if (tMs > 0 && !hasPrimarySpeed) {
+        totalTtftMs += tMs;
+        ttftCount += 1;
+      }
       const tps = Number(readRecNum(lg, 'tps') ?? readRecNum(lg, 'streamingTps') ?? 0);
-      if (tps > 0 && !primarySpeedPool.length) tpsList.push(tps);
+      if (tps > 0 && !hasPrimarySpeed) {
+        tpsSum += tps;
+        tpsCount += 1;
+      }
       if (Number(lg.toolDurationMs || 0) > 0) toolExecMsTotal += Number(lg.toolDurationMs);
     }
-    const activeTimeMs = durationsMs.reduce((s, v) => s + v, 0);
-    const totalTtftMs = ttftsMs.reduce((s, v) => s + v, 0);
-    const maxLatencyMs = durationsMs.length ? Math.max(...durationsMs) : 0;
-    const avgLatencyMs = durationsMs.length ? activeTimeMs / durationsMs.length : 0;
-    const avgTtftMs = ttftsMs.length ? totalTtftMs / ttftsMs.length : 0;
-    const avgTps = tpsList.length ? tpsList.reduce((s, v) => s + v, 0) / tpsList.length : 0;
+    const avgLatencyMs = durationCount > 0 ? activeTimeMs / durationCount : 0;
+    const avgTtftMs = ttftCount > 0 ? totalTtftMs / ttftCount : 0;
+    const avgTps = tpsCount > 0 ? tpsSum / tpsCount : 0;
 
     // 连续自然日序列：严格以今天（todayStr）为最后一列，缺日补零，不跳日
     const buildContinuousDays = (startDt, endDt) => {
@@ -183549,6 +183747,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      speedAggregateBuckets,
       speedMissingCallBuckets,
       rawSpeedCalls,
       sessions,
@@ -185939,6 +186138,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const compareRecords = {
           samples: ledger.rawSpeedCalls,
           speedRecords: ledger.speedRecords,
+          speedAggregateBuckets: ledger.speedAggregateBuckets,
           missingCallBuckets: ledger.speedMissingCallBuckets,
           recentRequestLogs: hasFullLedgerStreams ? [] : ledger.recentRequestLogs
         };
@@ -205283,6 +205483,7 @@ if (typeof module !== 'undefined' && module.exports) {
                 crossSessionInsights: csi,
                 rawPayload: ANTIGRAVITY_TOKEN_DATA?.rawPayload || state.tokenHistory || ANTIGRAVITY_TOKEN_DATA || {},
                 speedRecords: ANTIGRAVITY_TOKEN_DATA?.speedRecords || state.tokenHistory?.speedRecords || [],
+                speedAggregateBuckets: ANTIGRAVITY_TOKEN_DATA?.speedAggregateBuckets || state.tokenHistory?.speedAggregateBuckets || [],
                 recentRequestLogs: ANTIGRAVITY_TOKEN_DATA?.recentRequestLogs || state.tokenHistory?.recentRequestLogs || [],
                 sessions: Array.isArray(csi.sessionArchives) ? csi.sessionArchives : [],
                 topProjects: Array.isArray(csi.topProjects) ? csi.topProjects : [],
@@ -220667,7 +220868,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '6aceacef0f94505a',
+    buildId: '1d413a972427ee32',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

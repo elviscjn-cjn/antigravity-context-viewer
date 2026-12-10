@@ -37003,6 +37003,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (Array.isArray(payload.recentRequestLogs)) {
       ANTIGRAVITY_TOKEN_DATA.recentRequestLogs = payload.recentRequestLogs;
     }
+    if (Array.isArray(payload.speedAggregateBuckets)) {
+      ANTIGRAVITY_TOKEN_DATA.speedAggregateBuckets = payload.speedAggregateBuckets;
+    }
     if (Array.isArray(payload.speedRecords)) {
       ANTIGRAVITY_TOKEN_DATA.speedRecords = payload.speedRecords;
       if (!el('panel')?.hidden && !isContextSettingsView && activeContextTab === 'speed') {
@@ -47871,6 +47874,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 crossSessionInsights: csi,
                 rawPayload: ANTIGRAVITY_TOKEN_DATA?.rawPayload || state.tokenHistory || ANTIGRAVITY_TOKEN_DATA || {},
                 speedRecords: ANTIGRAVITY_TOKEN_DATA?.speedRecords || state.tokenHistory?.speedRecords || [],
+                speedAggregateBuckets: ANTIGRAVITY_TOKEN_DATA?.speedAggregateBuckets || state.tokenHistory?.speedAggregateBuckets || [],
                 recentRequestLogs: ANTIGRAVITY_TOKEN_DATA?.recentRequestLogs || state.tokenHistory?.recentRequestLogs || [],
                 sessions: Array.isArray(csi.sessionArchives) ? csi.sessionArchives : [],
                 topProjects: Array.isArray(csi.topProjects) ? csi.topProjects : [],
