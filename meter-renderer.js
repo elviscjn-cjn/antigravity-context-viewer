@@ -33097,6 +33097,9 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
   const DEFAULT_MAX_TOKENS = 2097152;
   const STOCK_DEFAULT_CLAMP_TOKENS = 256000;
   const DEFAULT_CONFIRM_TIMEOUT_MS = 45000;
+  const PROXY_MIN_CONTEXT_LIMIT = 32000;
+  const PROXY_MAX_CONTEXT_LIMIT = 2000000;
+  const PROXY_MIN_OUTPUT_RESERVE = 40000;
 
   // 来自宿主 bundle E.Model 的已知静态枚举值（动态 PLACEHOLDER_M* 由 cascadeModelConfigs 解析）
   const STATIC_MODEL_ENUM_MAP = {
@@ -33595,11 +33598,100 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
   // 2.5 模型能力参考、当前客户端运行策略解析、可调范围与统一模式逐模型预测
   // =========================================================================
 
+  function parseCloudCodeOverrideSpec(rawVal) {
+    if (typeof rawVal === 'number') {
+      if (Number.isSafeInteger(rawVal) && rawVal >= PROXY_MIN_CONTEXT_LIMIT && rawVal <= PROXY_MAX_CONTEXT_LIMIT) {
+        return { kind: 'fixed', tokens: rawVal, canonical: rawVal };
+      }
+      return null;
+    }
+    if (typeof rawVal !== 'string') return null;
+    const trimmed = rawVal.trim();
+    if (!trimmed) return null;
+
+    const lower = trimmed.toLowerCase();
+    if (lower === 'dynamic' || lower === 'auto') {
+      return { kind: 'dynamic', canonical: 'dynamic' };
+    }
+    const pctMatch = lower.match(/^(\d+(?:\.\d+)?)%$/);
+    if (pctMatch) {
+      const pct = Number(pctMatch[1]);
+      if (Number.isFinite(pct) && pct >= 10 && pct <= 100) {
+        const cleanPct = Number(pct.toFixed(2));
+        return { kind: 'percent', percent: cleanPct, canonical: `${cleanPct}%` };
+      }
+      return null;
+    }
+    const unitMatch = lower.replace(/[,\s_]/g, '').match(/^(\d+(?:\.\d+)?)(k|m)?$/);
+    if (unitMatch) {
+      const mult = unitMatch[2] === 'm' ? 1000000 : (unitMatch[2] === 'k' ? 1000 : 1);
+      const tokens = Math.round(Number(unitMatch[1]) * mult);
+      if (Number.isSafeInteger(tokens) && tokens >= PROXY_MIN_CONTEXT_LIMIT && tokens <= PROXY_MAX_CONTEXT_LIMIT) {
+        return { kind: 'fixed', tokens, canonical: tokens };
+      }
+    }
+    return null;
+  }
+
+  function resolveCloudCodeOverrideForProduct(cloudCodeStatus, product = null) {
+    if (!cloudCodeStatus || typeof cloudCodeStatus !== 'object') return null;
+    if (cloudCodeStatus.enabled !== true || cloudCodeStatus.running !== true) return null;
+    const rawOverrides = cloudCodeStatus.overrides;
+    if (!rawOverrides || typeof rawOverrides !== 'object' || Array.isArray(rawOverrides)) return null;
+
+    const cleanRules = {};
+    for (const [k, v] of Object.entries(rawOverrides)) {
+      const key = String(k || '').trim();
+      if (!key || key.length > 140) continue;
+      const spec = parseCloudCodeOverrideSpec(v);
+      if (spec) cleanRules[key] = spec;
+    }
+    const ruleKeys = Object.keys(cleanRules);
+    if (ruleKeys.length === 0) return null;
+
+    if (product && typeof product === 'object') {
+      const rawCandidates = [product.productKey, product.productLabel];
+      if (Array.isArray(product.members)) {
+        for (const m of product.members) {
+          if (!m || typeof m !== 'object') continue;
+          rawCandidates.push(m.modelId, m.model, m.modelOrAlias?.model, m.label);
+        }
+      }
+      const candidates = [];
+      for (const c of rawCandidates) {
+        const s = String(c || '').trim();
+        if (!s) continue;
+        candidates.push(s);
+        const stripped = stripModelEnumPrefix(s);
+        if (stripped && stripped !== s) candidates.push(stripped);
+      }
+      for (const c of candidates) {
+        if (Object.prototype.hasOwnProperty.call(cleanRules, c)) {
+          return { spec: cleanRules[c], matchedKey: c, isWildcard: c === '*' };
+        }
+        const lower = c.toLowerCase();
+        for (const rk of ruleKeys) {
+          if (rk === '*') continue;
+          const rLow = rk.toLowerCase();
+          if (rLow === lower || (rLow.startsWith('model:') && lower.includes(rLow.slice(6)))) {
+            return { spec: cleanRules[rk], matchedKey: rk, isWildcard: false };
+          }
+        }
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(cleanRules, '*')) {
+      return { spec: cleanRules['*'], matchedKey: '*', isWildcard: true };
+    }
+    return null;
+  }
+
   /**
-   * 严格解析底座解锁/运行策略状态，将“磁盘检测模式”与“当前运行态确认状态”完全分离
-   * 不将 null / partial / pending_restart / runtime_unconfirmed 当作已运行的 dynamic 或 256K
+   * 严格解析底座解锁/运行策略状态，将“磁盘检测模式”与“当前运行态确认状态”完全分离；
+   * 当磁盘为未打补丁原版（或当前二进制不支持静态改写）且本地 CloudCode 上下文代理运行中时，
+   * 按后端真实优先级合成代理生效策略，不篡改磁盘检测字段（diskMode / diskLimitTokens / status）。
    */
-  function resolveRuntimeUnlockPolicy(unlockStatus) {
+  function resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus = null, product = null) {
     if (!unlockStatus || typeof unlockStatus !== 'object') {
       return {
         policyKnown: false,
@@ -33669,6 +33761,67 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
       policyKnown = true;
     }
 
+    // 3. 合成运行中本地 CloudCode 上下文代理策略：仅在未打静态改写（default 或 unsupported）时生效；
+    //    若已加载静态改写（patched_loaded）或处于待重启/部分异常态，保持静态策略与未确认状态优先。
+    const canApplyCloudCodeProxy = Boolean((policyKnown && diskMode === 'default') || status === 'unsupported');
+    if (canApplyCloudCodeProxy) {
+      const proxyHit = resolveCloudCodeOverrideForProduct(cloudCodeStatus, product);
+      if (proxyHit) {
+        const spec = proxyHit.spec;
+        if (spec.kind === 'dynamic' || (spec.kind === 'percent' && spec.percent === 100)) {
+          return {
+            policyKnown: true,
+            runtimeState: 'confirmed',
+            diskMode,
+            diskLimitTokens,
+            runtimeMode: 'dynamic',
+            runtimeLimitTokens: null,
+            currentClientLimitTokens: null,
+            isDynamicUnlocked: true,
+            diskVsRuntimeMismatch: false,
+            status,
+            policySource: 'cloudcode_proxy',
+            proxyPercent: spec.kind === 'percent' ? 100 : null,
+            proxyMatchedKey: proxyHit.matchedKey
+          };
+        }
+        if (spec.kind === 'percent') {
+          return {
+            policyKnown: true,
+            runtimeState: 'confirmed',
+            diskMode,
+            diskLimitTokens,
+            runtimeMode: 'percent',
+            runtimeLimitTokens: null,
+            currentClientLimitTokens: null,
+            isDynamicUnlocked: false,
+            diskVsRuntimeMismatch: false,
+            status,
+            policySource: 'cloudcode_proxy',
+            proxyPercent: spec.percent,
+            proxyMatchedKey: proxyHit.matchedKey
+          };
+        }
+        if (spec.kind === 'fixed') {
+          return {
+            policyKnown: true,
+            runtimeState: 'confirmed',
+            diskMode,
+            diskLimitTokens,
+            runtimeMode: 'fixed',
+            runtimeLimitTokens: spec.tokens,
+            currentClientLimitTokens: spec.tokens,
+            isDynamicUnlocked: false,
+            diskVsRuntimeMismatch: false,
+            status,
+            policySource: 'cloudcode_proxy',
+            proxyPercent: null,
+            proxyMatchedKey: proxyHit.matchedKey
+          };
+        }
+      }
+    }
+
     const runtimeMode = policyKnown ? diskMode : 'unknown';
     const runtimeLimitTokens = policyKnown ? diskLimitTokens : null;
     const currentClientLimitTokens = policyKnown && (runtimeMode === 'default' || runtimeMode === 'fixed')
@@ -33695,7 +33848,7 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
    * 并严格分离：模型理论能力上限、当前客户端限制、当前策略默认预算、当前环境可采纳范围
    * 仅采信结构化字段（maxTokens / maxOutputTokens）；不做型号名字猜测或硬编码
    */
-  function deriveModelCapabilitySummary(product, unlockStatus = null, modelCapabilitiesById = null) {
+  function deriveModelCapabilitySummary(product, unlockStatus = null, modelCapabilitiesById = null, cloudCodeStatus = null) {
     const members = Array.isArray(product?.members) ? product.members : [];
     const capById = modelCapabilitiesById && typeof modelCapabilitiesById === 'object' ? modelCapabilitiesById : null;
 
@@ -33746,37 +33899,48 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
     const hasTierVariance = uniqueWindows.length > 1 || uniqueOutputs.length > 1;
     const sources = Array.from(new Set(tierDetails.map(t => t.capabilitySource).filter(Boolean)));
 
-    const runtimePolicy = resolveRuntimeUnlockPolicy(unlockStatus);
+    const runtimePolicy = resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus, product);
     const isDynamicUnlocked = runtimePolicy.isDynamicUnlocked;
-    const currentClientLimitTokens = runtimePolicy.currentClientLimitTokens;
+    let currentClientLimitTokens = runtimePolicy.currentClientLimitTokens;
 
     // 1. 模型理论能力上限与动态基准（仅依据模型结构化元数据，不受客户端状态左右）
     let modelTheoreticalMaxTokens = null;
     let dynamicDefaultBudget = null;
     if (maxTokens !== null && maxOutputTokens !== null && maxTokens > maxOutputTokens) {
-      const reserve = Math.max(maxOutputTokens, 40000);
+      const reserve = Math.max(maxOutputTokens, PROXY_MIN_OUTPUT_RESERVE);
       dynamicDefaultBudget = maxTokens > reserve ? (maxTokens - reserve) : 0;
       modelTheoreticalMaxTokens = Math.min(DEFAULT_MAX_TOKENS, maxTokens - maxOutputTokens);
     }
 
     // 2. 当前策略默认预算（未携带自定义 maxTokenLimit 时的当前运行态默认结果）：
-    //    依据二进制核实：
-    //    - utils.GetCheckpointConfig 在 default(ORIG) 下按 min(dynamicDefault, 256000) 钳位；
-    //    - 在 fixed(CONST=N) 下直接改写为 N，并经 ClampCheckpointConfigForModelInfo 钳位至 <= maxTokens - maxOutputTokens；
-    //    - 在 dynamic(DYN) 下采用 dynamicDefault；
-    //    - 在未知 / 部分匹配 / 待重启 / 运行未确认状态下必须保持 null（不可猜测或直接套用 983040 / 256000）
     let currentStrategyDefaultBudget = null;
     if (runtimePolicy.policyKnown) {
-      if (runtimePolicy.runtimeMode === 'dynamic') {
+      const isProxyPolicy = runtimePolicy.policySource === 'cloudcode_proxy';
+      if (isProxyPolicy && dynamicDefaultBudget !== null && dynamicDefaultBudget < PROXY_MIN_CONTEXT_LIMIT) {
+        // 本地代理对可用输入上限 < 32K 的极小模型跳过实验注入，保持原版钳位
+        currentStrategyDefaultBudget = Math.min(dynamicDefaultBudget, STOCK_DEFAULT_CLAMP_TOKENS);
+        currentClientLimitTokens = currentStrategyDefaultBudget;
+      } else if (runtimePolicy.runtimeMode === 'dynamic') {
         currentStrategyDefaultBudget = dynamicDefaultBudget;
+      } else if (runtimePolicy.runtimeMode === 'percent' && Number.isFinite(runtimePolicy.proxyPercent)) {
+        if (dynamicDefaultBudget !== null) {
+          const scaled = Math.floor((dynamicDefaultBudget * runtimePolicy.proxyPercent) / 100);
+          currentStrategyDefaultBudget = scaled >= PROXY_MIN_CONTEXT_LIMIT
+            ? scaled
+            : Math.min(dynamicDefaultBudget, STOCK_DEFAULT_CLAMP_TOKENS);
+          currentClientLimitTokens = currentStrategyDefaultBudget;
+        }
       } else if (runtimePolicy.runtimeMode === 'default') {
         currentStrategyDefaultBudget = dynamicDefaultBudget !== null
           ? Math.min(dynamicDefaultBudget, STOCK_DEFAULT_CLAMP_TOKENS)
           : null;
       } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.runtimeLimitTokens !== null) {
         const fixedVal = Math.min(DEFAULT_MAX_TOKENS, runtimePolicy.runtimeLimitTokens);
-        if (modelTheoreticalMaxTokens !== null) {
-          currentStrategyDefaultBudget = Math.min(fixedVal, modelTheoreticalMaxTokens);
+        const capCeiling = isProxyPolicy && dynamicDefaultBudget !== null
+          ? dynamicDefaultBudget
+          : modelTheoreticalMaxTokens;
+        if (capCeiling !== null) {
+          currentStrategyDefaultBudget = Math.min(fixedVal, capCeiling);
         } else if (maxTokens !== null) {
           currentStrategyDefaultBudget = Math.min(fixedVal, maxTokens);
         } else {
@@ -33786,17 +33950,21 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
     }
     const effectiveDefaultBudget = currentStrategyDefaultBudget;
 
-    // 3. 当前环境下可确认的安全可调上限（与参考卡、最大可用按钮、预设/校验和统一预测一致）：
-    //    虽然局部合并链中请求显式 maxTokenLimit 优先级高于默认基座，但未开启 Dynamic 并经运行时确认前，
-    //    下游覆盖与服务端策略限制仍可能将实际预算束缚于 currentClientLimitTokens
+    // 3. 当前环境下可确认的安全可调上限（与参考卡、最大可用按钮、预设/校验和统一预测一致）
     let maxAdjustableTokens = null;
     if (runtimePolicy.policyKnown) {
+      const isProxyPolicy = runtimePolicy.policySource === 'cloudcode_proxy';
       if (runtimePolicy.runtimeMode === 'dynamic') {
-        maxAdjustableTokens = modelTheoreticalMaxTokens;
+        maxAdjustableTokens = isProxyPolicy ? dynamicDefaultBudget : modelTheoreticalMaxTokens;
+      } else if (runtimePolicy.runtimeMode === 'percent') {
+        maxAdjustableTokens = currentStrategyDefaultBudget;
       } else if ((runtimePolicy.runtimeMode === 'default' || runtimePolicy.runtimeMode === 'fixed') && currentClientLimitTokens !== null) {
         const clientCap = Math.min(DEFAULT_MAX_TOKENS, currentClientLimitTokens);
-        maxAdjustableTokens = modelTheoreticalMaxTokens !== null
-          ? Math.min(modelTheoreticalMaxTokens, clientCap)
+        const capCeiling = isProxyPolicy && dynamicDefaultBudget !== null
+          ? dynamicDefaultBudget
+          : modelTheoreticalMaxTokens;
+        maxAdjustableTokens = capCeiling !== null
+          ? Math.min(capCeiling, clientCap)
           : clientCap;
       }
     }
@@ -33817,7 +33985,7 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
       policyNote = '检测到当前环境处于部分异常状态，运行策略上限未知';
     } else if (runtimePolicy.runtimeState === 'unknown') {
       policyNote = '尚未获取或无法确认当前客户端运行策略，默认预算及目标采纳范围标为未知';
-    } else if (runtimePolicy.runtimeMode === 'fixed' && currentClientLimitTokens !== null) {
+    } else if ((runtimePolicy.runtimeMode === 'fixed' || runtimePolicy.runtimeMode === 'percent') && currentClientLimitTokens !== null) {
       policyNote = `当前客户端运行于固定限制 ${currentClientLimitTokens.toLocaleString('en-US')} tokens`;
     } else if (runtimePolicy.runtimeMode === 'default') {
       policyNote = '当前客户端运行于默认 256,000 tokens 限制';
@@ -33859,7 +34027,7 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
    * 评估当前输入/预设在对应模型能力与当前客户端运行策略下的合法性及可采纳值
    * 不静默篡改用户数值并报成功，也不混淆模型能力上限与客户端策略上限
    */
-  function evaluateLimitInput(rawVal, capSummary = null, unlockStatus = null, serviceLimit = null) {
+  function evaluateLimitInput(rawVal, capSummary = null, unlockStatus = null, serviceLimit = null, cloudCodeStatus = null) {
     const rawStr = typeof rawVal === 'number' ? String(rawVal) : String(rawVal ?? '').trim().replace(/[,\s_]/g, '');
     if (!/^\d+$/.test(rawStr)) {
       return { ok: false, reasonCode: 'not_integer', limitTokens: null };
@@ -33880,10 +34048,12 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
 
     const warnings = [];
     const policy = arguments.length >= 3
-      ? resolveRuntimeUnlockPolicy(unlockStatus)
+      ? resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus, capSummary || null)
       : (capSummary?.runtimePolicy || resolveRuntimeUnlockPolicy(null));
     const modelMaxAllowed = capSummary?.modelTheoreticalMaxTokens ?? null;
-    const clientLimit = policy.policyKnown ? policy.currentClientLimitTokens : null;
+    const clientLimit = policy.policyKnown
+      ? (policy.currentClientLimitTokens ?? (policy.runtimeMode === 'percent' ? (capSummary?.currentClientLimitTokens ?? null) : null))
+      : null;
 
     let exceedsModelLimit = false;
     const modelCapped = modelMaxAllowed !== null ? Math.min(num, modelMaxAllowed) : num;
@@ -33918,7 +34088,7 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
           limitTokens: num,
           stockCap: clientLimit
         });
-      } else if (policy.runtimeMode === 'fixed') {
+      } else if (policy.runtimeMode === 'fixed' || policy.runtimeMode === 'percent') {
         warnings.push({
           code: 'exceeds_fixed_client_limit',
           limitTokens: num,
@@ -33970,22 +34140,25 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
    * 统一预算模式下，为每个模型预测当前运行策略下的可采纳结果
    * 严格区分“预测值”与“运行已确认”，不把未知/待重启/default/fixed 错判为 exact
    */
-  function projectUnifiedBudgetForProducts(unifiedPref, products = [], unlockStatus = null, modelCapabilitiesById = null) {
+  function projectUnifiedBudgetForProducts(unifiedPref, products = [], unlockStatus = null, modelCapabilitiesById = null, cloudCodeStatus = null) {
     const mode = unifiedPref?.mode || 'default';
     const rawLimit = mode === 'fixed' && Number.isSafeInteger(Number(unifiedPref?.limitTokens))
       ? Number(unifiedPref.limitTokens)
       : null;
-    const policy = resolveRuntimeUnlockPolicy(unlockStatus);
-    const unresolvedOutcome = policy.runtimeState === 'pending_restart'
-      ? 'pending_restart_unconfirmed'
-      : (policy.runtimeState === 'partial'
-        ? 'partial_policy_unconfirmed'
-        : (policy.runtimeState === 'runtime_unconfirmed' ? 'runtime_unconfirmed' : 'unknown_policy'));
+    const basePolicy = resolveRuntimeUnlockPolicy(unlockStatus, cloudCodeStatus);
 
     return (Array.isArray(products) ? products : []).map(prod => {
-      const cap = deriveModelCapabilitySummary(prod, unlockStatus, modelCapabilitiesById);
-      const modelCap = cap.modelTheoreticalMaxTokens;
-      const clientCap = policy.policyKnown ? policy.currentClientLimitTokens : null;
+      const cap = deriveModelCapabilitySummary(prod, unlockStatus, modelCapabilitiesById, cloudCodeStatus);
+      const policy = cap.runtimePolicy || basePolicy;
+      const unresolvedOutcome = policy.runtimeState === 'pending_restart'
+        ? 'pending_restart_unconfirmed'
+        : (policy.runtimeState === 'partial'
+          ? 'partial_policy_unconfirmed'
+          : (policy.runtimeState === 'runtime_unconfirmed' ? 'runtime_unconfirmed' : 'unknown_policy'));
+      const modelCap = policy.policySource === 'cloudcode_proxy' && cap.dynamicDefaultBudget !== null
+        ? cap.dynamicDefaultBudget
+        : cap.modelTheoreticalMaxTokens;
+      const clientCap = policy.policyKnown ? cap.currentClientLimitTokens : null;
 
       if (mode === 'default') {
         if (!policy.policyKnown) {
@@ -34019,7 +34192,17 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
             projectedTokens: null
           };
         }
-        if (policy.runtimeMode === 'default' || policy.runtimeMode === 'fixed') {
+        if (policy.runtimeMode === 'default' || policy.runtimeMode === 'fixed' || policy.runtimeMode === 'percent') {
+          if (policy.runtimeMode === 'percent' && clientCap === null) {
+            return {
+              productKey: prod.productKey,
+              productLabel: prod.productLabel,
+              vendor: prod.vendor,
+              capability: cap,
+              outcome: 'unknown_cap',
+              projectedTokens: null
+            };
+          }
           return {
             productKey: prod.productKey,
             productLabel: prod.productLabel,
@@ -35153,6 +35336,8 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
     rewriteProtoSendMessageCheckpointLimit,
     unpackTransportPayload,
     packTransportPayload,
+    parseCloudCodeOverrideSpec,
+    resolveCloudCodeOverrideForProduct,
     resolveRuntimeUnlockPolicy,
     deriveModelCapabilitySummary,
     evaluateLimitInput,
@@ -51517,6 +51702,12 @@ try {
       if (activeContextTab === 'models' && !isContextSettingsView) {
         if (typeof syncModelListQuotaIndicators === 'function') syncModelListQuotaIndicators(null, Date.now(), true);
         void refreshUnlockStatus();
+      } else if (activeContextTab === 'session' && !isContextSettingsView) {
+        if (!currentUnlockStatus && !unlockStatusFetchError) {
+          void refreshUnlockStatus();
+        } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+          void refreshCloudCodeContextStatus();
+        }
       } else if (activeContextTab === 'speed' && !isContextSettingsView) {
         renderSpeedComparisonTab?.();
       } else if (activeContextTab === 'accounts' && !isContextSettingsView) {
@@ -66188,6 +66379,9 @@ let activeCnyTimerId = null;
   isContextSettingsView = false;
 
   let currentUnlockStatus = null;
+  let lastCloudCodeContextStatus = null;
+  let lastCloudCodeContextSig = '';
+  let lastCloudCodeContextFetchAt = 0;
   let unlockStatusFetchError = false;
   let isUnlocking = false;
   let lastPartialReason = '';
@@ -68556,9 +68750,24 @@ let activeCnyTimerId = null;
     window.__agRequestInterceptorInstalled = false;
   }
 
-  function resolveRuntimeUnlockPolicyClient() {
+  function resolveRuntimeUnlockPolicyClient(product = null) {
     if (typeof budgetEngine.resolveRuntimeUnlockPolicy === 'function') {
-      return budgetEngine.resolveRuntimeUnlockPolicy(currentUnlockStatus);
+      return budgetEngine.resolveRuntimeUnlockPolicy(currentUnlockStatus, lastCloudCodeContextStatus, product);
+    }
+    return null;
+  }
+
+  function describeActiveCloudCodeProxyPolicy(policy) {
+    if (!policy || !policy.policyKnown || policy.policySource !== 'cloudcode_proxy') return null;
+    const badgeLabel = t('sidecar.ctxProxyTitle');
+    if (policy.runtimeMode === 'dynamic') {
+      return { badgeLabel, modeLabel: t('models.preset.dynamic') };
+    }
+    if (policy.runtimeMode === 'percent' && Number.isFinite(policy.proxyPercent)) {
+      return { badgeLabel, modeLabel: `${policy.proxyPercent}%` };
+    }
+    if (policy.runtimeMode === 'fixed' && policy.currentClientLimitTokens != null) {
+      return { badgeLabel, modeLabel: formatKShort(policy.currentClientLimitTokens) };
     }
     return null;
   }
@@ -68575,7 +68784,7 @@ let activeCnyTimerId = null;
   function getProductCapabilitySummary(product) {
     if (!product) return null;
     if (typeof budgetEngine.deriveModelCapabilitySummary === 'function') {
-      return budgetEngine.deriveModelCapabilitySummary(product, currentUnlockStatus, state.modelCapabilitiesById || null);
+      return budgetEngine.deriveModelCapabilitySummary(product, currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
     }
     return null;
   }
@@ -68627,7 +68836,7 @@ let activeCnyTimerId = null;
     }
 
     if (typeof budgetEngine.evaluateLimitInput === 'function') {
-      const ev = budgetEngine.evaluateLimitInput(rawInput, capSummary, currentUnlockStatus, state.latest?.serviceLimit);
+      const ev = budgetEngine.evaluateLimitInput(rawInput, capSummary, currentUnlockStatus, state.latest?.serviceLimit, lastCloudCodeContextStatus);
       if (!ev.ok) {
         if (ev.reasonCode === 'out_of_engineering_range') {
           return {
@@ -69238,10 +69447,17 @@ let activeCnyTimerId = null;
         void fetchSessionTimeline(state.route, { force: false });
       }
       if (state.historyDrawerOpen && typeof renderSessionTimeline === 'function') renderSessionTimeline();
+      if (!currentUnlockStatus && !unlockStatusFetchError) {
+        void refreshUnlockStatus();
+      } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+        void refreshCloudCodeContextStatus();
+      }
     } else if (normTab === 'models') {
       renderModelSettingsTab();
       if (!currentUnlockStatus && !unlockStatusFetchError) {
         void refreshUnlockStatus();
+      } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+        void refreshCloudCodeContextStatus();
       }
     } else if (normTab === 'speed') {
       // 速度对比页只读取已有本地记录，不发起任何请求或 IPC
@@ -70138,19 +70354,23 @@ let activeCnyTimerId = null;
 
   function renderCompactSessionCard() {
     const scopeMode = getContextScopeMode();
+    let activeTargetProd = null;
+    if (activeSessionModelConfirmed && activeSessionProductKey) {
+      const products = getKnownModelProducts();
+      activeTargetProd = products.find(p => p.productKey === activeSessionProductKey) || null;
+    }
     if (ctxCompactSavedEl) {
       if (scopeMode === 'unified') {
         ctxCompactSavedEl.textContent = formatSavedPrefLabel(contextUnifiedPreference);
       } else if (!activeSessionModelConfirmed || !activeSessionProductKey) {
         ctxCompactSavedEl.textContent = t('panel.ctx.currentModelUnconfirmed') || '当前模型待确认';
       } else {
-        const products = getKnownModelProducts();
-        const targetProd = products.find(p => p.productKey === activeSessionProductKey) || null;
-        const pState = resolveProductPreferenceState(targetProd);
+        const pState = resolveProductPreferenceState(activeTargetProd);
         ctxCompactSavedEl.textContent = pState.pref == null && pState.status === 'none' ? t('status.savedDefault') : pState.displayText;
       }
     }
     const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(resolveRuntimeUnlockPolicyClient(activeTargetProd));
     if (ctxCompactClientEl) {
       if (unlockStatusFetchError) {
         ctxCompactClientEl.textContent = t('status.badge.unavailable');
@@ -70158,6 +70378,8 @@ let activeCnyTimerId = null;
         ctxCompactClientEl.textContent = t('status.badge.reading');
       } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
         ctxCompactClientEl.textContent = `${describeClientModeValue(currentUnlockStatus)}（${t('models.status.pendingRestart') || statusInfo.badge}）`;
+      } else if (proxyInfo) {
+        ctxCompactClientEl.textContent = `${proxyInfo.modeLabel}（${proxyInfo.badgeLabel}）`;
       } else {
         ctxCompactClientEl.textContent = `${describeClientModeValue(currentUnlockStatus)}（${statusInfo.badge}）`;
       }
@@ -70166,6 +70388,7 @@ let activeCnyTimerId = null;
 
   function renderClientStatusBar() {
     const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(resolveRuntimeUnlockPolicyClient(getSelectedProductObj()));
     if (unlockBadge) {
       unlockBadge.textContent = statusInfo.badge;
       unlockBadge.className = `key-pill ${statusInfo.pillClass}`;
@@ -70178,6 +70401,8 @@ let activeCnyTimerId = null;
         ctxClientStatusText.textContent = t('status.client.reading');
       } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
         ctxClientStatusText.textContent = t('status.client.pendingRestart', { val: describeClientModeValue(currentUnlockStatus) });
+      } else if (proxyInfo) {
+        ctxClientStatusText.textContent = t('status.client.loadedFixed', { val: `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}` });
       } else if (currentUnlockStatus.configuredMode === 'dynamic') {
         ctxClientStatusText.textContent = t('status.client.loadedDynamic');
       } else if (currentUnlockStatus.configuredMode === 'fixed' || currentUnlockStatus.limitTokens) {
@@ -70750,7 +70975,8 @@ let activeCnyTimerId = null;
 
     // 0. 模型能力参考卡片渲染（紧邻预算设置区，不隐藏；严格区分模型上限 / 客户端限制 / 运行策略默认预算 / 可采纳范围）
     const capSummary = getProductCapabilitySummary(product);
-    const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient();
+    const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient(product);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(runtimePolicy);
     if (ctxCapWindowEl) {
       ctxCapWindowEl.textContent = capSummary?.maxTokens ? `${fmt(capSummary.maxTokens)} tokens` : t('models.cap.windowUnknown');
     }
@@ -70771,6 +70997,19 @@ let activeCnyTimerId = null;
         ctxCapClientPolicyEl.textContent = t('models.cap.policyUnconfirmed', { disk: formatDiskPolicyText(runtimePolicy) });
       } else if (runtimePolicy.runtimeState === 'partial') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyPartial');
+      } else if (proxyInfo) {
+        if (runtimePolicy.runtimeMode === 'dynamic') {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyDynamic')}`;
+        } else if (runtimePolicy.runtimeMode === 'percent') {
+          const resolvedTxt = capSummary?.currentStrategyDefaultBudget != null
+            ? ` (${fmt(capSummary.currentStrategyDefaultBudget)} tokens)`
+            : '';
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}${resolvedTxt}`;
+        } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) })}`;
+        } else {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
+        }
       } else if (runtimePolicy.runtimeMode === 'dynamic') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyDynamic');
       } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
@@ -70784,8 +71023,10 @@ let activeCnyTimerId = null;
         let stratNote = '';
         if (runtimePolicy.runtimeMode === 'dynamic') {
           stratNote = t('models.cap.stratDynamic');
+        } else if (runtimePolicy.runtimeMode === 'percent' && Number.isFinite(runtimePolicy.proxyPercent)) {
+          stratNote = ` (${runtimePolicy.proxyPercent}%)`;
         } else if (runtimePolicy.runtimeMode === 'fixed') {
-          stratNote = t('models.cap.stratFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) });
+          stratNote = t('models.cap.stratFixed', { limit: fmt(capSummary.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) });
         } else {
           stratNote = t('models.cap.stratDefault');
         }
@@ -70851,7 +71092,7 @@ let activeCnyTimerId = null;
     if (ctxUnifiedProjEl) {
       if (getContextScopeMode() === 'unified' && typeof budgetEngine.projectUnifiedBudgetForProducts === 'function') {
         const allProducts = getKnownModelProducts().filter(p => p.inAccountCatalog);
-        const projections = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, allProducts, currentUnlockStatus, state.modelCapabilitiesById || null);
+        const projections = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, allProducts, currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
         if (projections.length > 0 && typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof ctxUnifiedProjEl.replaceChildren === 'function') {
           const titleDiv = document.createElement('div');
           titleDiv.className = 'ctx-unified-proj-title';
@@ -70971,8 +71212,10 @@ let activeCnyTimerId = null;
         ctxCardClientEl.textContent = t('models.cap.clientPartialAlert');
       } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'dynamic') {
         ctxCardClientEl.textContent = t('models.cap.clientDynamicOk');
-      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
-        ctxCardClientEl.textContent = t('models.cap.fixedAdvice', { val: formatKShort(runtimePolicy.currentClientLimitTokens) });
+      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'percent' && proxyInfo) {
+        ctxCardClientEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
+      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'fixed' && (capSummary?.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) != null) {
+        ctxCardClientEl.textContent = t('models.cap.fixedAdvice', { val: formatKShort(capSummary?.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) });
       } else {
         ctxCardClientEl.textContent = describeClientModeValue(currentUnlockStatus);
       }
@@ -70980,6 +71223,10 @@ let activeCnyTimerId = null;
     if (ctxCardClientTagEl) {
       if (unlockStatusFetchError || !currentUnlockStatus) {
         ctxCardClientTagEl.hidden = true;
+      } else if (!needsRestartAfterApply && currentUnlockStatus.status !== 'patched_pending_restart' && proxyInfo) {
+        ctxCardClientTagEl.hidden = false;
+        ctxCardClientTagEl.textContent = proxyInfo.badgeLabel;
+        ctxCardClientTagEl.className = 'key-pill pill-ok';
       } else {
         ctxCardClientTagEl.hidden = false;
         ctxCardClientTagEl.textContent = statusInfo.badge;
@@ -71575,7 +71822,7 @@ let activeCnyTimerId = null;
       renderModelSettingsTab();
       let notice = null;
       if (val.mode === 'fixed' && typeof budgetEngine.projectUnifiedBudgetForProducts === 'function') {
-        const projs = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, getKnownModelProducts().filter(p => p.inAccountCatalog), currentUnlockStatus, state.modelCapabilitiesById || null);
+        const projs = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, getKnownModelProducts().filter(p => p.inAccountCatalog), currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
         const clampedModel = projs.filter(p => p.outcome === 'clamped_to_model_max');
         const clampedClient = projs.filter(p => p.outcome === 'exceeds_client_policy' || p.outcome === 'clamped_by_client_policy');
         const unconfirmed = projs.filter(p => p.outcome === 'pending_restart_unconfirmed' || p.outcome === 'runtime_unconfirmed' || p.outcome === 'partial_policy_unconfirmed' || p.outcome === 'unknown_policy');
@@ -71926,7 +72173,10 @@ let activeCnyTimerId = null;
       const currentObservedBudget = (state.latest?.budget && state.latest.budget > 0)
         ? state.latest.budget
         : undefined;
-      const res = await invokeUnlockApi('status', { currentBudget: currentObservedBudget });
+      const [res] = await Promise.all([
+        invokeUnlockApi('status', { currentBudget: currentObservedBudget }),
+        refreshCloudCodeContextStatus()
+      ]);
       if (thisSeq !== unlockReqSeq) return;
 
       if (!res || !res.ok || !res.data) {
@@ -76325,8 +76575,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void applyBrandTitleSetting(selectedBrandTitle || currentBrandTitle);
   });
 
-  let lastCloudCodeContextStatus = null;
   async function refreshCloudCodeContextStatus() {
+    lastCloudCodeContextFetchAt = Date.now();
     try {
       const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
       const out = await callBackendWithPriority({
@@ -76336,7 +76586,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       const res = out?.result;
       if (res && typeof res === 'object' && res.ok !== false) {
+        const nextSig = JSON.stringify({
+          enabled: Boolean(res.enabled),
+          running: Boolean(res.running),
+          port: res.port || null,
+          overrides: res.overrides || null
+        });
+        const changed = nextSig !== lastCloudCodeContextSig;
         lastCloudCodeContextStatus = res;
+        lastCloudCodeContextSig = nextSig;
+        if (changed && currentUnlockStatus) {
+          renderCompactSessionCard();
+          renderClientStatusBar();
+          if (!isContextSettingsView && activeContextTab === 'models') renderModelSettingsTab();
+          if (displayMode === 'compact') {
+            try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+          }
+        }
       }
     } catch { }
   }
@@ -201657,19 +201923,27 @@ if (typeof module !== 'undefined' && module.exports) {
 
     const unlockData = currentUnlockStatus || null;
     const statusInfo = (typeof mapUnlockDisplayStatus === 'function') ? mapUnlockDisplayStatus(unlockData) : { badge: '' };
-    const baseModeDesc = (typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '';
+    const effPolicy = cap?.runtimePolicy || resolveRuntimeUnlockPolicyClient(prod);
+    const proxyInfo = (!needsRestartAfterApply && unlockData?.status !== 'patched_pending_restart')
+      ? describeActiveCloudCodeProxyPolicy(effPolicy)
+      : null;
+    const baseModeDesc = proxyInfo
+      ? proxyInfo.modeLabel
+      : ((typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '');
     const baseStatusTone = unlockData?.status === 'patched_pending_restart'
       ? 'warn'
-      : (unlockData?.status === 'patched_loaded' ? 'ok' : '');
+      : ((unlockData?.status === 'patched_loaded' || proxyInfo) ? 'ok' : '');
 
     const prefShort = activeMode === 'fixed' && activeLimit
       ? `${Math.round(activeLimit / 1000)}K`
       : (activeMode === 'dynamic' ? t('models.mode.dynamic') : t('models.mode.default'));
     const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
       ? `${prefShort} · ${t('models.status.pendingRestart')}`
-      : (baseModeDesc && baseModeDesc !== t('models.mode.default') && baseModeDesc !== 'Client default'
-        ? `${prefShort} · ${baseModeDesc}`
-        : prefShort);
+      : (proxyInfo
+        ? `${prefShort} · ${proxyInfo.badgeLabel}${effPolicy?.runtimeMode === 'dynamic' ? '' : ` ${proxyInfo.modeLabel}`}`
+        : (baseModeDesc && baseModeDesc !== t('models.mode.default') && baseModeDesc !== 'Client default'
+          ? `${prefShort} · ${baseModeDesc}`
+          : prefShort));
 
     const writableStatuses = new Set(['not_patched', 'patched_runtime_unconfirmed', 'patched_pending_restart', 'patched_loaded', 'failed']);
     const archSupported = !unlockData || (unlockData.isPlatformSupported !== false && (!unlockData.arch || unlockData.arch === 'x86-64' || unlockData.arch === 'arm64'));
@@ -201699,7 +201973,9 @@ if (typeof module !== 'undefined' && module.exports) {
         activeLimit,
         modelMaxTokens,
         summaryBadge,
-        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
+        baseStatusBadge: unlockData
+          ? `${baseModeDesc} (${proxyInfo ? proxyInfo.badgeLabel : statusInfo.badge})`
+          : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
         baseStatusTone,
         needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
         hostSupportsRestart: Boolean(hostSupportsRestart),
@@ -220667,7 +220943,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '6aceacef0f94505a',
+    buildId: '8004d39d083f0ef5',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
