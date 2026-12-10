@@ -2533,6 +2533,13 @@ function registerMeterIpcHandlers(ipcMain) {
     }
   });
 
+  ipcMain.handle('context-meter:read-session-file', async (event, payload = {}) => {
+    const url = isLocalMainFrameSender(event);
+    if (!url) throw new Error('仅允许本机主聊天窗口');
+    const { readSessionTouchedFile } = require('./meter-collector');
+    return readSessionTouchedFile(payload && typeof payload === 'object' ? payload : {});
+  });
+
   ipcMain.handle('context-meter:cloudcode-context-status', async (event) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');

@@ -248,6 +248,7 @@ const ALLOWED_ROUTES = [
   '/reveal-local-file',
   '/read-context-item',
   '/reveal-context-item',
+  '/read-session-file',
   '/open-external',
   '/diag-probe',
   '/launcher-status',
@@ -2615,6 +2616,13 @@ function createLiveRequestHandler({
           const { revealContextInventoryItemById } = require('./meter-collector');
           const itemId = typeof request === 'string' ? request : (request?.itemId || '');
           const out = revealContextInventoryItemById(itemId, {});
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(out));
+          return;
+        }
+        if (req.url === '/read-session-file') {
+          const { readSessionTouchedFile } = require('./meter-collector');
+          const out = readSessionTouchedFile(request && typeof request === 'object' ? request : {});
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(out));
           return;

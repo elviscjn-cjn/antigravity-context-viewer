@@ -6963,6 +6963,7 @@ function getPluginSettings(options = {}) {
     quotaBoardColorMode: resolvedQuotaBoardColorMode,
     quotaBoardColorModeExplicit: uiPrefs.quotaBoardColorMode === 'progressive' || uiPrefs.quotaBoardColorMode === 'uniform',
     compactModeToggleGuideSeen: uiPrefs.compactModeToggleGuideSeen === true,
+    dualModeShowcaseV1017Seen: uiPrefs.dualModeShowcaseV1017Seen === true,
     showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch !== false,
     fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
     sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'compat' || uiPrefs.sidebarContextMenuMode === 'native')
@@ -7322,6 +7323,9 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.compactModeToggleGuideSeen === 'boolean') {
     topLevelUiPrefs.compactModeToggleGuideSeen = payload.compactModeToggleGuideSeen;
   }
+  if (typeof payload.dualModeShowcaseV1017Seen === 'boolean') {
+    topLevelUiPrefs.dualModeShowcaseV1017Seen = payload.dualModeShowcaseV1017Seen;
+  }
   if (typeof payload.showTopbarThemeSwitch === 'boolean') {
     topLevelUiPrefs.showTopbarThemeSwitch = payload.showTopbarThemeSwitch;
   }
@@ -7615,6 +7619,9 @@ function savePluginSettings(payload = {}, options = {}) {
     }
     if (incomingUiPrefs.compactModeToggleGuideSeen !== undefined) {
       incomingUiPrefs.compactModeToggleGuideSeen = Boolean(incomingUiPrefs.compactModeToggleGuideSeen);
+    }
+    if (incomingUiPrefs.dualModeShowcaseV1017Seen !== undefined) {
+      incomingUiPrefs.dualModeShowcaseV1017Seen = Boolean(incomingUiPrefs.dualModeShowcaseV1017Seen);
     }
     if (incomingUiPrefs.showTopbarThemeSwitch !== undefined) {
       incomingUiPrefs.showTopbarThemeSwitch = Boolean(incomingUiPrefs.showTopbarThemeSwitch);
@@ -11489,6 +11496,232 @@ function revealContextInventoryItemById(itemId, options = {}) {
   if (!resolved.ok) return resolved;
   const { revealLocalFileInManager } = require('./meter-file-reveal');
   return revealLocalFileInManager(resolved.realPath, options);
+}
+
+const SESSION_FILE_MAX_READ_BYTES = 256 * 1024;
+const MAX_SESSION_TOUCHED_REGISTRY_ENTRIES = 64;
+const sessionTouchedFilesRegistry = new Map();
+
+function normalizeTrackedPathKey(rawPath) {
+  const resolved = path.resolve(String(rawPath || ''));
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function tryRealpathSafe(rawPath) {
+  try {
+    return fs.realpathSync(rawPath);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 记录已扫描会话轨迹触达的真实文件路径及所属工作区根目录，作为受控源码预览白名单。
+ */
+function registerSessionTouchedFiles(sessionId, filePaths = [], workspaceRoot = '') {
+  const cid = String(sessionId || '').trim().toLowerCase();
+  if (!cid) return;
+  let rec = sessionTouchedFilesRegistry.get(cid);
+  if (!rec) {
+    rec = {
+      files: new Set(),
+      workspaceRealRoots: new Set(),
+      updatedAt: Date.now()
+    };
+    sessionTouchedFilesRegistry.set(cid, rec);
+  } else {
+    rec.updatedAt = Date.now();
+  }
+  const addWorkspace = (ws) => {
+    const clean = String(ws || '').trim();
+    if (!clean) return;
+    const realWs = tryRealpathSafe(clean);
+    if (realWs) rec.workspaceRealRoots.add(realWs);
+  };
+  addWorkspace(workspaceRoot);
+  const knownWs = conversationWorkspaces?.get?.(cid) || '';
+  if (knownWs) addWorkspace(knownWs);
+
+  if (Array.isArray(filePaths)) {
+    for (const raw of filePaths) {
+      const p = String(raw || '').trim();
+      if (!p) continue;
+      let target = p;
+      if (!path.isAbsolute(target) && rec.workspaceRealRoots.size > 0) {
+        const firstRoot = Array.from(rec.workspaceRealRoots)[0];
+        target = path.resolve(firstRoot, target);
+      }
+      if (!path.isAbsolute(target)) continue;
+      rec.files.add(normalizeTrackedPathKey(target));
+      const real = tryRealpathSafe(target);
+      if (real) rec.files.add(normalizeTrackedPathKey(real));
+    }
+  }
+  while (sessionTouchedFilesRegistry.size > MAX_SESSION_TOUCHED_REGISTRY_ENTRIES) {
+    const oldestKey = sessionTouchedFilesRegistry.keys().next().value;
+    if (oldestKey === undefined) break;
+    sessionTouchedFilesRegistry.delete(oldestKey);
+  }
+}
+
+/**
+ * 仅允许只读预览当前会话轨迹触达或所属工作区根目录内的文本文件，拒绝未追踪路径与二进制文件。
+ */
+function readSessionTouchedFile(input = {}) {
+  const opts = (input && typeof input === 'object') ? input : {};
+  const sessionId = String(opts.sessionId || '').trim().toLowerCase();
+  const rawFilePath = String(opts.filePath || opts.path || '').trim();
+  const maxBytes = Math.min(
+    SESSION_FILE_MAX_READ_BYTES,
+    Math.max(1024, Number(opts.maxBytes || SESSION_FILE_MAX_READ_BYTES))
+  );
+  if (!rawFilePath) {
+    return { ok: false, errorCode: 'untracked_session_file', message: 'Missing file path' };
+  }
+
+  let candidatePath = rawFilePath;
+  if (/^file:\/\//i.test(candidatePath)) {
+    try {
+      const { fileURLToPath } = require('url');
+      candidatePath = fileURLToPath(candidatePath);
+    } catch {
+      return { ok: false, errorCode: 'untracked_session_file', message: 'Invalid file URI' };
+    }
+  }
+
+  const rec = sessionId ? sessionTouchedFilesRegistry.get(sessionId) : null;
+  const knownWsRaw = sessionId ? (conversationWorkspaces?.get?.(sessionId) || '') : '';
+  const workspaceRoots = new Set();
+  if (rec) {
+    for (const r of rec.workspaceRealRoots) workspaceRoots.add(r);
+  }
+  if (knownWsRaw) {
+    const realKnown = tryRealpathSafe(knownWsRaw);
+    if (realKnown) workspaceRoots.add(realKnown);
+  }
+
+  if (!path.isAbsolute(candidatePath)) {
+    if (workspaceRoots.size > 0) {
+      const firstRoot = Array.from(workspaceRoots)[0];
+      candidatePath = path.resolve(firstRoot, candidatePath);
+    } else {
+      return { ok: false, errorCode: 'untracked_session_file', message: 'Relative path has no known workspace' };
+    }
+  }
+
+  const resolvedCandidate = path.resolve(candidatePath);
+  const candidateKey = normalizeTrackedPathKey(resolvedCandidate);
+  let realPath = '';
+  try {
+    realPath = fs.realpathSync(resolvedCandidate);
+  } catch (err) {
+    const code = err?.code || '';
+    // 若文件在白名单内但已被删除，返回 file_not_found；未在白名单或工作区内一律返回 untracked_session_file
+    const trackedMissing = Boolean(
+      (rec && rec.files.has(candidateKey))
+      || Array.from(workspaceRoots).some((ws) => isRealPathInsideRoot(resolvedCandidate, ws))
+    );
+    if (!trackedMissing) {
+      return { ok: false, errorCode: 'untracked_session_file', message: 'File is not tracked in session trajectory or workspace' };
+    }
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to resolve file path' };
+  }
+
+  const realKey = normalizeTrackedPathKey(realPath);
+  let allowed = false;
+  if (rec) {
+    if (rec.files.has(realKey) || rec.files.has(candidateKey)) {
+      allowed = true;
+    }
+  } else if (!sessionId) {
+    for (const entry of sessionTouchedFilesRegistry.values()) {
+      if (entry.files.has(realKey) || entry.files.has(candidateKey)) {
+        allowed = true;
+        break;
+      }
+    }
+  }
+  if (!allowed && workspaceRoots.size > 0) {
+    for (const wsRoot of workspaceRoots) {
+      if (isRealPathInsideRoot(realPath, wsRoot)) {
+        allowed = true;
+        break;
+      }
+    }
+  }
+  if (!allowed) {
+    return { ok: false, errorCode: 'untracked_session_file', message: 'File is not tracked in session trajectory or workspace' };
+  }
+
+  let st;
+  try {
+    st = fs.statSync(realPath);
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to stat file' };
+  }
+  if (!st.isFile()) {
+    return { ok: false, errorCode: 'file_not_found', message: 'Target is not a regular file' };
+  }
+
+  let fd = null;
+  try {
+    fd = fs.openSync(realPath, 'r');
+    const probeLen = maxBytes + 1;
+    const rawBuf = Buffer.allocUnsafe(probeLen);
+    let totalRead = 0;
+    while (totalRead < probeLen) {
+      const n = fs.readSync(fd, rawBuf, totalRead, probeLen - totalRead, totalRead);
+      if (n <= 0) break;
+      totalRead += n;
+    }
+    const inspectLen = Math.min(totalRead, 8192);
+    for (let i = 0; i < inspectLen; i++) {
+      if (rawBuf[i] === 0) {
+        return { ok: false, errorCode: 'binary_file', message: 'Binary file cannot be previewed as text' };
+      }
+    }
+    const truncated = totalRead > maxBytes || st.size > maxBytes;
+    const contentBuf = truncated
+      ? sliceUtf8SafeBuffer(rawBuf.subarray(0, Math.min(totalRead, maxBytes)), maxBytes)
+      : rawBuf.subarray(0, totalRead);
+    const content = contentBuf.toString('utf8');
+    return {
+      ok: true,
+      name: path.basename(realPath),
+      ext: path.extname(realPath).toLowerCase(),
+      content,
+      truncated,
+      totalBytes: Number(st.size || totalRead),
+      shownBytes: contentBuf.length,
+      maxBytes
+    };
+  } catch (err) {
+    const code = err?.code || '';
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return { ok: false, errorCode: 'file_not_found', message: 'File was deleted or moved' };
+    }
+    if (code === 'EACCES' || code === 'EPERM') {
+      return { ok: false, errorCode: 'permission_denied', message: 'Permission denied' };
+    }
+    return { ok: false, errorCode: 'read_failed', message: 'Failed to read file' };
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { }
+    }
+  }
 }
 
 function estimateFileTokensSimple(bytes) {
@@ -16543,6 +16776,11 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
   const prelimTurns = [...allTurns].sort((a, b) => ((a.stepIndex ?? 0) - (b.stepIndex ?? 0)) || ((a.timestamp || 0) - (b.timestamp || 0)))
     .map((t, i) => ({ ...t, turnIndex: i + 1 }));
   const toolInsights = extractSessionToolInsights(mainToolEntries, prelimTurns, { toolResultsByStep: mainToolResultsByStep });
+  try {
+    const touchedPaths = (toolInsights?.fileActivities || []).map(f => f?.path).filter(Boolean);
+    const knownWs = conversationWorkspaces?.get?.(String(cid || '').toLowerCase()) || '';
+    registerSessionTouchedFiles(cid, touchedPaths, knownWs);
+  } catch { }
 
   const grouped = groupSessionCallsByTurns(allTurns, allCalls, {
     cascadeId: cid,
@@ -18819,6 +19057,8 @@ module.exports = {
   resolveContextInventoryItemPathById,
   readContextInventoryItemById,
   revealContextInventoryItemById,
+  registerSessionTouchedFiles,
+  readSessionTouchedFile,
   loadStepModelMapFromSqlite,
   needsDbLabelEnrichment,
   backfillMissingModelsFromConversationDb,

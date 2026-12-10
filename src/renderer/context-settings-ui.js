@@ -124,6 +124,7 @@ const {
       displayModeDesc: '精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序',
       displayModeFull: '完整模式',
       displayModeCompact: '精简模式',
+      displayModeCompareBtn: '对比预览双模式',
       modePresetsTitle: '编辑模式预设模块',
       modePresetsDesc: '分别为精简模式与完整模式勾选需要展示的辅助模块，两套配置互不覆盖、切换即生效',
       modePresetsTabCompact: '精简模式预设',
@@ -213,6 +214,7 @@ const {
       displayModeDesc: '精簡模式嵌入原生概覽右欄只看上下文與額度，完整模式保留全部卡片與自訂模組排序',
       displayModeFull: '完整模式',
       displayModeCompact: '精簡模式',
+      displayModeCompareBtn: '對比預覽雙模式',
       modePresetsTitle: '編輯模式預設模組',
       modePresetsDesc: '分別為精簡模式與完整模式勾選需要顯示的輔助模組，兩套設定互不覆蓋、切換即生效',
       modePresetsTabCompact: '精簡模式預設',
@@ -302,6 +304,7 @@ const {
       displayModeDesc: 'Compact mode embeds context and quota into the native Overview pane; full mode restores all cards and saved layout',
       displayModeFull: 'Full mode',
       displayModeCompact: 'Compact mode',
+      displayModeCompareBtn: 'Compare modes',
       modePresetsTitle: 'Edit mode presets',
       modePresetsDesc: 'Customize which widgets stay visible in Compact mode and Full mode independently',
       modePresetsTabCompact: 'Compact preset',
@@ -3497,11 +3500,12 @@ svg[hidden] {
           <div id="ag-ns-title-displayMode" class="ag-ns-row-title">面板显示模式</div>
           <div id="ag-ns-desc-displayMode" class="ag-ns-row-desc">精简模式嵌入原生概览右栏只看上下文与额度，完整模式保留全部卡片与自定义模块排序</div>
         </div>
-        <div class="ag-ns-control">
+        <div class="ag-ns-control" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-displayMode" aria-describedby="ag-ns-desc-displayMode" data-ag-ns-seg="displayMode">
             <button type="button" id="ag-ns-btn-display-mode-full" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="full" data-value="full">完整模式</button>
             <button type="button" id="ag-ns-btn-display-mode-compact" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="compact" data-value="compact">精简模式</button>
           </div>
+          <button type="button" id="ag-ns-btn-open-dual-mode-showcase" class="ag-ns-presets-reset" data-testid="ag-ns-open-dual-mode-showcase">对比预览双模式</button>
         </div>
       </div>
 
@@ -4760,6 +4764,15 @@ svg[hidden] {
       })(segGroups[i]);
     }
 
+    var showcaseBtn = byId(root, 'ag-ns-btn-open-dual-mode-showcase');
+    if (showcaseBtn) {
+      showcaseBtn.addEventListener('click', function () {
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('openDualModeShowcase', true, { sourceEl: showcaseBtn });
+        }
+      });
+    }
+
     // 双模式预设模块编辑器交互（切换编辑精简/完整预设 + 6项开关实时生效 + 恢复默认）
     var presetEditor = container.querySelector ? container.querySelector('#ag-ns-row-mode-presets') : null;
     if (presetEditor) {
@@ -5579,6 +5592,7 @@ svg[hidden] {
     setTextById('ag-ns-desc-displayMode', extraCopy.displayModeDesc);
     setTextById('ag-ns-btn-display-mode-full', extraCopy.displayModeFull);
     setTextById('ag-ns-btn-display-mode-compact', extraCopy.displayModeCompact);
+    setTextById('ag-ns-btn-open-dual-mode-showcase', extraCopy.displayModeCompareBtn);
     setTextById('ag-ns-title-modePresets', extraCopy.modePresetsTitle);
     setTextById('ag-ns-desc-modePresets', extraCopy.modePresetsDesc);
     setTextById('ag-ns-preset-tab-compact', extraCopy.modePresetsTabCompact);

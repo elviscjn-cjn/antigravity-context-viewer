@@ -637,6 +637,8 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
   window.__fspShadow = shadow;
   window.__fspPayload = ${payloadJson};
   window.__fspSaved = [];
+  window.__fspXssTriggered = 0;
+  window.__fspRevealCalls = [];
   window.__fspCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
     getShadowRoot: () => shadow,
     getHostEl: () => host,
@@ -646,7 +648,28 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     isLightTheme: () => host.getAttribute('data-theme') === 'light',
     isRtl: () => host.getAttribute('dir') === 'rtl',
     onPersistLayout: (layout) => { window.__fspSaved.push(layout); },
-    getCore: () => window.__AGContextMeterCore
+    getCore: () => window.__AGContextMeterCore,
+    readContextItem: async (itemId) => ({
+      ok: true,
+      itemId,
+      name: 'AGENTS.md',
+      ext: '.md',
+      content: '# Rule Line 1\\n<script>window.__fspXssTriggered=1<' + '/script><img src=x onerror="window.__fspXssTriggered=2">\\nLine 3',
+      truncated: false,
+      totalBytes: 120,
+      shownBytes: 120
+    }),
+    revealContextItem: async (itemId) => { window.__fspRevealCalls.push({ kind: 'inj', itemId }); return { ok: true }; },
+    readSessionFile: async ({ filePath }) => ({
+      ok: true,
+      name: 'demo.js',
+      ext: '.js',
+      content: 'line1\\nline2\\nconst x = "<img src=x onerror=\\"window.__fspXssTriggered=3\\">";\\nline4\\nline5',
+      truncated: false,
+      totalBytes: 90,
+      shownBytes: 90
+    }),
+    revealLocalFile: async (filePath) => { window.__fspRevealCalls.push({ kind: 'file', filePath }); return { ok: true }; }
   });
   window.__fspCtrl.mount();
   window.__fspCtrl.updateData(window.__fspPayload);
@@ -1077,6 +1100,57 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     assert.ok(secondaryRes.emWhiteSpaces.length > 0 && secondaryRes.emWhiteSpaces.every((ws) => ws === 'nowrap'), '总览 XL/FS 第三行 em 必须单行防折行');
     assert.ok(secondaryRes.arAxisLeft > secondaryRes.arTtftWidth, `阿语动态左轴 x0 (${secondaryRes.arAxisLeft}px) 必须大于阿语左轴标签宽度 (${secondaryRes.arTtftWidth}px)`);
 
+    // 5.3.5 宽屏搜索框占位符完整显示、cost_perf 下 timing-speed 双图双表、以及抽屉原地源码预览防 XSS
+    const previewAndGeomRes = await cdp.eval(`(async () => {
+      currentPanelLanguage = 'zh-CN';
+      window.__fspHost.removeAttribute('dir');
+      window.__fspWrap.style.width = '2560px';
+      window.__fspWrap.style.height = '1440px';
+      window.__fspCtrl.loadPreset('cost_perf');
+      window.__fspCtrl.layout(true);
+      const tsCard = window.__fspShadow.querySelector('.fsp-card[data-fsp-id="timing-speed"]');
+      const hasWfall = Boolean(tsCard && tsCard.querySelector('canvas[data-fsp-v="wfall"]'));
+      const hasSpdist = Boolean(tsCard && tsCard.querySelector('canvas[data-fsp-v="spdist"]'));
+      const hasTimeHist = Boolean(tsCard && tsCard.querySelector('[data-fsp-sort^="time_hist:"]'));
+
+      window.__fspWrap.style.width = '1434px';
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+      const qInp = window.__fspShadow.getElementById('fsp-q');
+      const qCanvas = document.createElement('canvas').getContext('2d');
+      qCanvas.font = getComputedStyle(qInp).font;
+      const phWidth = Math.ceil(qCanvas.measureText(qInp.placeholder).width);
+      const qClientW = qInp.clientWidth;
+
+      window.__fspCtrl.openInjectedItemPreview({ itemId: 'ctxfile_1111222233334444', name: 'AGENTS.md', kind: 'rule', scope: 'user', tokens: 320 });
+      await new Promise((r) => setTimeout(r, 80));
+      const injLines = window.__fspShadow.querySelectorAll('#fsp-drawer [data-testid="fsp-codeview-lines"] .fsp-cv-line');
+      const injScripts = window.__fspShadow.querySelectorAll('#fsp-drawer script, #fsp-drawer img');
+      const injLine2 = injLines[1] ? injLines[1].textContent : '';
+
+      return {
+        hasWfall,
+        hasSpdist,
+        hasTimeHist,
+        phWidth,
+        qClientW,
+        placeholder: qInp.placeholder,
+        injLineCount: injLines.length,
+        injScriptCount: injScripts.length,
+        injLine2,
+        xssHit: window.__fspXssTriggered
+      };
+    })()`);
+
+    assert.equal(previewAndGeomRes.hasWfall, true, 'cost_perf@2560 下 timing-speed 必须渲染 wfall');
+    assert.equal(previewAndGeomRes.hasSpdist, true, 'cost_perf@2560 下 timing-speed 必须渲染 spdist');
+    assert.equal(previewAndGeomRes.hasTimeHist, true, 'cost_perf@2560 下 timing-speed 必须渲染 time_hist');
+    assert.ok(previewAndGeomRes.qClientW >= previewAndGeomRes.phWidth, `宽屏搜索框宽度(${previewAndGeomRes.qClientW}px) 必须容纳完整占位符(${previewAndGeomRes.phWidth}px: ${previewAndGeomRes.placeholder})`);
+    assert.equal(previewAndGeomRes.injLineCount, 3, '抽屉原地源码预览必须渲染 3 行内容');
+    assert.equal(previewAndGeomRes.injScriptCount, 0, '抽屉预览绝不可解析 HTML 为 script/img 节点');
+    assert.match(previewAndGeomRes.injLine2, /<script>/, '原始标签必须以纯文本展示');
+    assert.equal(previewAndGeomRes.xssHit, 0, '恶意 XSS 负载必须零执行');
+
     // 5.4 连续 200 次面板宽度拖拽重排性能压测
     const perfRes = await cdp.eval(`(() => {
       window.__fspCtrl.loadPreset('panorama');
@@ -1126,4 +1200,123 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     try { server.close(); } catch { }
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
   }
+});
+
+// =========================================================================
+// 6. 双模式并排预览引导、持久化独立触发、对称切换与上下文多来源 itemId 关联
+// =========================================================================
+test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模式互切按钮与多来源 injectedItems 独立 itemId', (t) => {
+  const compactPane = require('./src/renderer/compact-right-pane');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-dual-showcase-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  // 6.1 旧版 compactModeToggleGuideSeen=true 时，新版 dualModeShowcaseV1017Seen 仍独立默认为 false，确认后持久化为 true
+  collector.savePluginSettings({ compactModeToggleGuideSeen: true }, { agDir: tmpDir });
+  const before = collector.getPluginSettings({ agDir: tmpDir });
+  assert.equal(before.compactModeToggleGuideSeen, true);
+  assert.equal(before.dualModeShowcaseV1017Seen, false);
+
+  collector.savePluginSettings({ dualModeShowcaseV1017Seen: true }, { agDir: tmpDir });
+  const after = collector.getPluginSettings({ agDir: tmpDir });
+  assert.equal(after.dualModeShowcaseV1017Seen, true);
+
+  // 6.2 双模式并排预览引导控制器渲染、选择模式与 forceOpen 重复唤起
+  const makeFakeEl = (tag) => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      title: '',
+      type: '',
+      isConnected: true,
+      children: [],
+      childNodes: [],
+      style: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      appendChild: (ch) => { el.childNodes.push(ch); if (ch && ch.tagName) el.children.push(ch); return ch; },
+      replaceChildren: (...kids) => { el.children = []; el.childNodes = []; kids.forEach((k) => el.appendChild(k)); },
+      remove: () => { el.isConnected = false; },
+      addEventListener: (tp, fn) => { if (!listeners.has(tp)) listeners.set(tp, []); listeners.get(tp).push(fn); },
+      removeEventListener: (tp, fn) => { if (listeners.has(tp)) listeners.set(tp, listeners.get(tp).filter((x) => x !== fn)); },
+      dispatchEvent: (ev) => { for (const fn of (listeners.get(ev.type) || [])) fn(ev); },
+      get childElementCount() { return el.children.length; }
+    };
+    return el;
+  };
+  const allCreated = [];
+  const fakeDoc = {
+    head: makeFakeEl('head'),
+    body: makeFakeEl('body'),
+    createElement: (tag) => { const n = makeFakeEl(tag); allCreated.push(n); return n; },
+    createElementNS: (_ns, tag) => { const n = makeFakeEl(tag); allCreated.push(n); return n; },
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+
+  const chosenModes = [];
+  const dismissReasons = [];
+  const showcase = compactPane.createDualModeShowcaseController({
+    document: fakeDoc,
+    onChooseMode: (m) => chosenModes.push(m),
+    onDismiss: (r) => dismissReasons.push(r)
+  });
+
+  const r1 = showcase.sync({ shouldShow: true, displayMode: 'compact', lang: 'ar', theme: 'light' });
+  assert.equal(r1.visible, true);
+  assert.equal(showcase.isVisible(), true);
+  const overlay = allCreated.find((n) => n.getAttribute('data-testid') === 'ag-dual-mode-showcase');
+  assert.ok(overlay);
+  assert.equal(overlay.getAttribute('dir'), 'rtl');
+  assert.equal(overlay.getAttribute('data-theme'), 'light');
+
+  const btnFull = allCreated.find((n) => n.getAttribute('data-testid') === 'ag-dual-mode-choose-full');
+  assert.ok(btnFull);
+  btnFull.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+  assert.deepEqual(chosenModes, ['full']);
+  assert.equal(showcase.isVisible(), false);
+
+  // 设置页重复唤起
+  const r2 = showcase.open({ force: true, displayMode: 'full', lang: 'zh-CN', theme: 'dark' });
+  assert.equal(r2.visible, true);
+  const btnCompact = [...allCreated].reverse().find((n) => n.getAttribute('data-testid') === 'ag-dual-mode-choose-compact');
+  assert.ok(btnCompact);
+  btnCompact.dispatchEvent({ type: 'click', stopPropagation: () => {} });
+  assert.deepEqual(chosenModes, ['full', 'compact']);
+
+  // 6.3 校验模板与原生设置页对称按钮及多来源同名注入项独立 itemId
+  assert.match(TEMPLATE_SRC, /id="btn-panel-switch-compact"/);
+  assert.match(TEMPLATE_SRC, /id="panel-display-mode-segmented"/);
+  assert.match(TEMPLATE_SRC, /id="btn-open-dual-mode-showcase"/);
+  const ctxSettingsSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/context-settings-ui.js'), 'utf8');
+  assert.match(ctxSettingsSrc, /data-testid="ag-ns-open-dual-mode-showcase"/);
+  const compactSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/compact-right-pane.js'), 'utf8');
+  assert.match(compactSrc, /ag-compact-header-switch-full/);
+
+  const ledger = core.buildFullSessionLedger({
+    ...createSyntheticSessionPayload(),
+    contextInventory: {
+      memoryFiles: [
+        { itemId: 'ctxfile_aaaa1111bbbb2222', name: 'AGENTS.md', scope: 'user', estimatedTokens: 120 },
+        { itemId: 'ctxfile_cccc3333dddd4444', name: 'AGENTS.md', scope: 'plugin:demo', estimatedTokens: 180 }
+      ],
+      skills: [{ itemId: 'ctxfile_eeee5555ffff6666', name: 'frontend-design', scope: 'agents', estimatedTokens: 240 }],
+      mcpInstructions: [],
+      mcpTools: []
+    }
+  });
+  const agentsItems = ledger.contextStructure.injectedItems.filter((x) => x.name === 'AGENTS.md');
+  assert.equal(agentsItems.length, 2, '同名多来源 AGENTS.md 必须保留独立条目');
+  assert.notEqual(agentsItems[0].itemId, agentsItems[1].itemId);
+  assert.equal(agentsItems[0].path, undefined, '注入项不得包含明文绝对路径');
 });

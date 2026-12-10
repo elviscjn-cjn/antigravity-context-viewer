@@ -36,6 +36,8 @@
   const OVERVIEW_MODE_TOGGLE_STYLE_ID = 'ag-overview-mode-toggle-style';
   const MODE_TOGGLE_GUIDE_ID = 'ag-mode-toggle-onboarding-guide';
   const MODE_TOGGLE_GUIDE_STYLE_ID = 'ag-mode-toggle-onboarding-guide-style';
+  const DUAL_MODE_SHOWCASE_ID = 'ag-dual-mode-showcase-overlay';
+  const DUAL_MODE_SHOWCASE_STYLE_ID = 'ag-dual-mode-showcase-style';
   const COMPACTION_OBS_STORAGE_KEY = 'ag_compact_line_observations_v1';
   const MAX_OBS_PER_BUCKET = 5;
   const MAX_OBS_BUCKETS = 48;
@@ -313,7 +315,27 @@
       modeGuideTitle: '随时切换精简与完整视图',
       modeGuideDesc: '点击右上角此图标，可在精简侧栏与完整看板间一键切换。',
       modeGuideGotIt: '知道了',
-      modeGuideCloseAria: '关闭引导提示'
+      modeGuideCloseAria: '关闭引导提示',
+      headerSwitchFull: '完整模式',
+      showcaseTitle: '选择适合你的会话监控模式',
+      showcaseSubtitle: '1.0.17 提供 12 卡实时动态完整面板与轻量精简模式，两种视图随时一键互切。',
+      showcaseCloseAria: '关闭模式选择引导',
+      showcaseCurrentBadge: '当前模式',
+      showcaseCompactTitle: '精简模式',
+      showcaseCompactTag: '嵌入原生概览右栏',
+      showcaseCompactBullet1: '嵌入原生概览右栏，不遮挡对话与代码区',
+      showcaseCompactBullet2: '同屏掌握上下文构成、97% 压缩线与 5H/7D 额度预测',
+      showcaseCompactBullet3: '专注日常编码，支持直点记忆与规则清单预览',
+      showcaseCompactUseBtn: '使用精简模式',
+      showcaseCompactKeepBtn: '保持精简模式',
+      showcaseFullTitle: '完整模式',
+      showcaseFullTag: '12 卡动态仪器台',
+      showcaseFullBullet1: '12 张实时动态仪器画布与 4 套场景预设，专注单会话深钻',
+      showcaseFullBullet2: '支持像素级磁吸拉伸、拖拽换位与单卡全屏视图',
+      showcaseFullBullet3: '6 类画布跨图刷选联动，点击文件与规则即可原地预览源码',
+      showcaseFullUseBtn: '使用完整模式',
+      showcaseFullKeepBtn: '保持完整模式',
+      showcaseFooterHint: '随时可通过宿主顶栏切换图标、面板顶栏 [⇄ 精简/完整模式] 按钮或插件设置页互切。'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -472,7 +494,27 @@
       modeGuideTitle: '隨時切換精簡與完整檢視',
       modeGuideDesc: '點擊右上角此圖示，可在精簡側欄與完整看板間一鍵切換。',
       modeGuideGotIt: '知道了',
-      modeGuideCloseAria: '關閉引導提示'
+      modeGuideCloseAria: '關閉引導提示',
+      headerSwitchFull: '完整模式',
+      showcaseTitle: '選擇適合你的工作階段監控模式',
+      showcaseSubtitle: '1.0.17 提供 12 卡即時動態完整面板與輕量精簡模式，兩種檢視隨時一鍵互切。',
+      showcaseCloseAria: '關閉模式選擇引導',
+      showcaseCurrentBadge: '目前模式',
+      showcaseCompactTitle: '精簡模式',
+      showcaseCompactTag: '嵌入原生概覽右欄',
+      showcaseCompactBullet1: '嵌入原生概覽右欄，不遮擋對話與程式碼區',
+      showcaseCompactBullet2: '同屏掌握上下文構成、97% 壓縮線與 5H/7D 額度預測',
+      showcaseCompactBullet3: '專注日常編碼，支援直點記憶與規則清單預覽',
+      showcaseCompactUseBtn: '使用精簡模式',
+      showcaseCompactKeepBtn: '保持精簡模式',
+      showcaseFullTitle: '完整模式',
+      showcaseFullTag: '12 卡動態儀器台',
+      showcaseFullBullet1: '12 張即時動態儀器畫布與 4 套場景預設，專注單工作階段深鑽',
+      showcaseFullBullet2: '支援像素級磁吸拉伸、拖曳換位與單卡全螢幕檢視',
+      showcaseFullBullet3: '6 類畫布跨圖刷選聯動，點擊檔案與規則即可原地預覽原始碼',
+      showcaseFullUseBtn: '使用完整模式',
+      showcaseFullKeepBtn: '保持完整模式',
+      showcaseFooterHint: '隨時可透過宿主頂欄切換圖示、面板頂欄 [⇄ 精簡/完整模式] 按鈕或外掛設定頁互切。'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -631,7 +673,27 @@
       modeGuideTitle: 'Switch Compact & Full views',
       modeGuideDesc: 'Click this top-right icon anytime to switch between the compact sidebar and full dashboard.',
       modeGuideGotIt: 'Got it',
-      modeGuideCloseAria: 'Dismiss tip'
+      modeGuideCloseAria: 'Dismiss tip',
+      headerSwitchFull: 'Full mode',
+      showcaseTitle: 'Choose your session monitoring mode',
+      showcaseSubtitle: '1.0.17 brings a 12-card live instrument deck alongside the lightweight compact sidebar. Switch anytime with one click.',
+      showcaseCloseAria: 'Close mode selector',
+      showcaseCurrentBadge: 'Current',
+      showcaseCompactTitle: 'Compact mode',
+      showcaseCompactTag: 'Embedded in native Overview',
+      showcaseCompactBullet1: 'Lives inside the native Overview pane without covering chat or code',
+      showcaseCompactBullet2: 'Shows context breakdown, 97% compaction line, and 5H/7D quota pace together',
+      showcaseCompactBullet3: 'Low-distraction daily coding view with clickable memory & rule items',
+      showcaseCompactUseBtn: 'Use Compact mode',
+      showcaseCompactKeepBtn: 'Keep Compact mode',
+      showcaseFullTitle: 'Full mode',
+      showcaseFullTag: '12-card live instrument deck',
+      showcaseFullBullet1: '12 live canvases and 4 presets focused purely on deep single-session telemetry',
+      showcaseFullBullet2: 'Snap-edge resizing, drag reordering, and single-card fullscreen drilldown',
+      showcaseFullBullet3: 'Cross-chart brush linking across 6 canvas types plus in-place source preview',
+      showcaseFullUseBtn: 'Use Full mode',
+      showcaseFullKeepBtn: 'Keep Full mode',
+      showcaseFooterHint: 'Switch anytime from the host top-bar icon, the panel header [⇄ Compact/Full] button, or Settings.'
     })
   });
 
@@ -4252,6 +4314,34 @@
       gap: 6px;
       flex-shrink: 0;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--ag-cp-border);
+      background: var(--ag-cp-ac-pill-bg);
+      color: var(--ag-cp-text);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, border-color 120ms ease, transform 90ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover,
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible {
+      border-color: rgba(91, 147, 248, 0.55);
+      background: rgba(91, 147, 248, 0.16);
+      outline: none;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active {
+      transform: scale(0.95);
+    }
     #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
       font-size: 11.5px;
       font-weight: 600;
@@ -6089,6 +6179,16 @@
       chip.setAttribute('data-testid', 'ag-compact-source-chip');
       chip.title = chipTip;
       hdrRight.appendChild(chip);
+
+      const hdrSwitchFullBtn = mk('button', 'ag-cp-hdr-switch-btn', `⇄ ${copy.headerSwitchFull || copy.backToFull}`);
+      hdrSwitchFullBtn.type = 'button';
+      hdrSwitchFullBtn.setAttribute('data-testid', 'ag-compact-header-switch-full');
+      hdrSwitchFullBtn.title = copy.backToFullTitle;
+      hdrSwitchFullBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        try { opts.onSelectDisplayMode?.('full'); } catch { }
+      });
+      hdrRight.appendChild(hdrSwitchFullBtn);
       hdr.appendChild(hdrRight);
       partTop.appendChild(hdr);
 
@@ -7691,7 +7791,7 @@
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
         ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
-        : lang === 'ar';
+        : (lang === 'ar' || /^ar(?:[-_]|$)/i.test(String(params.lang || '')));
       const sig = `${lang}|${theme}|${isRtl ? 'rtl' : 'ltr'}`;
 
       if (!guideEl || !guideEl.isConnected) {
@@ -7800,6 +7900,672 @@
         return {
           listenerCount: activeListeners.size,
           visible: Boolean(guideEl && guideEl.isConnected)
+        };
+      }
+    };
+  }
+
+  // =========================================================================
+  // 9.6 双模式并排视觉预览选择引导卡片控制器 (精简模式 vs 完整模式)
+  // =========================================================================
+
+  const DUAL_MODE_SHOWCASE_CSS = `
+    #${DUAL_MODE_SHOWCASE_ID} {
+      position: fixed;
+      inset: 44px 0 0 0;
+      z-index: 9500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(10, 12, 16, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      box-sizing: border-box;
+      --ag-dms-bg: #1b1d22;
+      --ag-dms-card: #22252c;
+      --ag-dms-card-hover: #272b34;
+      --ag-dms-border: rgba(255, 255, 255, 0.11);
+      --ag-dms-border-strong: rgba(91, 147, 248, 0.56);
+      --ag-dms-fg: #eceef2;
+      --ag-dms-sub: rgba(236, 238, 242, 0.68);
+      --ag-dms-muted: rgba(236, 238, 242, 0.52);
+      --ag-dms-accent: #4f8ef7;
+      --ag-dms-teal: #2dd4bf;
+      --ag-dms-badge-bg: rgba(79, 142, 247, 0.18);
+      --ag-dms-badge-fg: #93c5fd;
+      --ag-dms-btn-bg: rgba(255, 255, 255, 0.08);
+      --ag-dms-btn-fg: #eceef2;
+      --ag-dms-primary-bg: #3b82f6;
+      --ag-dms-primary-fg: #ffffff;
+      --ag-dms-shadow: 0 24px 64px rgba(0, 0, 0, 0.56);
+    }
+    #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] {
+      background: rgba(15, 23, 42, 0.34);
+      --ag-dms-bg: #ffffff;
+      --ag-dms-card: #f7f8fa;
+      --ag-dms-card-hover: #f1f4f9;
+      --ag-dms-border: rgba(15, 23, 42, 0.11);
+      --ag-dms-border-strong: rgba(37, 99, 235, 0.55);
+      --ag-dms-fg: #18181b;
+      --ag-dms-sub: rgba(24, 24, 27, 0.72);
+      --ag-dms-muted: rgba(24, 24, 27, 0.54);
+      --ag-dms-accent: #2563eb;
+      --ag-dms-teal: #0d9488;
+      --ag-dms-badge-bg: rgba(37, 99, 235, 0.12);
+      --ag-dms-badge-fg: #1d4ed8;
+      --ag-dms-btn-bg: rgba(15, 23, 42, 0.06);
+      --ag-dms-btn-fg: #18181b;
+      --ag-dms-primary-bg: #2563eb;
+      --ag-dms-primary-fg: #ffffff;
+      --ag-dms-shadow: 0 20px 56px rgba(15, 23, 42, 0.22);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} * { box-sizing: border-box; }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-dialog {
+      width: min(760px, calc(100vw - 32px));
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      background: var(--ag-dms-bg);
+      color: var(--ag-dms-fg);
+      border: 1px solid var(--ag-dms-border);
+      border-radius: 14px;
+      padding: 18px 20px 16px;
+      box-shadow: var(--ag-dms-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-head-txt {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      line-height: 1.3;
+      color: var(--ag-dms-fg);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-sub {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ag-dms-sub);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close {
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--ag-dms-border);
+      background: var(--ag-dms-btn-bg);
+      color: var(--ag-dms-sub);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:hover,
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:focus-visible {
+      color: var(--ag-dms-fg);
+      border-color: var(--ag-dms-border-strong);
+      outline: none;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 680px) {
+      #${DUAL_MODE_SHOWCASE_ID} .ag-dms-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 11px;
+      border: 1px solid var(--ag-dms-border);
+      background: var(--ag-dms-card);
+      transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card:hover {
+      background: var(--ag-dms-card-hover);
+      border-color: var(--ag-dms-border-strong);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card.is-current {
+      border-color: var(--ag-dms-border-strong);
+      box-shadow: inset 0 0 0 1px rgba(79, 142, 247, 0.25);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--ag-dms-border);
+      background: #14161b;
+    }
+    #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] .ag-dms-preview {
+      background: #eef1f6;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--ag-dms-fg);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-tag {
+      font-size: 11px;
+      color: var(--ag-dms-muted);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-current-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ag-dms-badge-bg);
+      color: var(--ag-dms-badge-fg);
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex: 1;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-list li {
+      position: relative;
+      padding-inline-start: 14px;
+      font-size: 11.8px;
+      line-height: 1.42;
+      color: var(--ag-dms-sub);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-list li::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 2px;
+      top: 6px;
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ag-dms-accent);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card[data-mode="compact"] .ag-dms-list li::before {
+      background: var(--ag-dms-teal);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-btn {
+      appearance: none;
+      width: 100%;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--ag-dms-border);
+      background: var(--ag-dms-btn-bg);
+      color: var(--ag-dms-btn-fg);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-btn.is-primary {
+      background: var(--ag-dms-primary-bg);
+      border-color: var(--ag-dms-primary-bg);
+      color: var(--ag-dms-primary-fg);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-btn:hover,
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-btn:focus-visible {
+      filter: brightness(1.08);
+      outline: none;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-btn:active {
+      transform: scale(0.98);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-foot {
+      font-size: 11.2px;
+      line-height: 1.45;
+      color: var(--ag-dms-muted);
+      padding-top: 8px;
+      border-top: 1px solid var(--ag-dms-border);
+    }
+  `;
+
+  function buildDualModePreviewSvg(doc, mode, theme) {
+    const isLight = theme === 'light';
+    const bgHost = isLight ? '#edf0f5' : '#14171d';
+    const bgPane = isLight ? '#ffffff' : '#1d212a';
+    const bgCard = isLight ? '#f4f6fa' : '#252a35';
+    const stroke = isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.10)';
+    const txtMain = isLight ? '#334155' : '#cbd5e1';
+    const txtDim = isLight ? '#94a3b8' : '#64748b';
+    const blue = isLight ? '#2563eb' : '#4f8ef7';
+    const teal = isLight ? '#0d9488' : '#2dd4bf';
+    const amber = isLight ? '#d97706' : '#f59e0b';
+    const red = isLight ? '#dc2626' : '#ef4444';
+    const green = isLight ? '#16a34a' : '#22c55e';
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const mkSvg = (tag, attrs) => {
+      if (typeof doc.createElementNS !== 'function') {
+        const el = doc.createElement(tag);
+        if (attrs) for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+        return el;
+      }
+      const el = doc.createElementNS(svgNS, tag);
+      if (attrs) for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      return el;
+    };
+
+    const svg = mkSvg('svg', { viewBox: '0 0 320 180', fill: 'none', 'aria-hidden': 'true' });
+    svg.appendChild(mkSvg('rect', { x: 0, y: 0, width: 320, height: 180, fill: bgHost }));
+
+    if (mode === 'compact') {
+      // 左侧聊天/编辑区域占位
+      svg.appendChild(mkSvg('rect', { x: 8, y: 10, width: 178, height: 160, rx: 6, fill: bgPane, stroke }));
+      svg.appendChild(mkSvg('rect', { x: 20, y: 24, width: 88, height: 8, rx: 3, fill: txtDim, 'fill-opacity': '0.32' }));
+      svg.appendChild(mkSvg('rect', { x: 20, y: 40, width: 148, height: 6, rx: 2, fill: txtDim, 'fill-opacity': '0.2' }));
+      svg.appendChild(mkSvg('rect', { x: 20, y: 52, width: 126, height: 6, rx: 2, fill: txtDim, 'fill-opacity': '0.2' }));
+      svg.appendChild(mkSvg('rect', { x: 20, y: 74, width: 154, height: 34, rx: 5, fill: bgCard, stroke }));
+      svg.appendChild(mkSvg('rect', { x: 28, y: 84, width: 72, height: 5, rx: 2, fill: blue, 'fill-opacity': '0.45' }));
+      svg.appendChild(mkSvg('rect', { x: 28, y: 94, width: 118, height: 5, rx: 2, fill: txtDim, 'fill-opacity': '0.28' }));
+      svg.appendChild(mkSvg('rect', { x: 20, y: 142, width: 154, height: 18, rx: 5, fill: bgCard, stroke }));
+
+      // 右侧嵌入式精简概览栏
+      svg.appendChild(mkSvg('rect', { x: 194, y: 10, width: 118, height: 160, rx: 6, fill: bgPane, stroke: teal, 'stroke-opacity': '0.55' }));
+      // 头部标题 + 对称切换胶囊
+      svg.appendChild(mkSvg('rect', { x: 203, y: 19, width: 34, height: 6, rx: 2, fill: txtMain, 'fill-opacity': '0.78' }));
+      svg.appendChild(mkSvg('rect', { x: 272, y: 17, width: 31, height: 10, rx: 5, fill: blue, 'fill-opacity': '0.22', stroke: blue, 'stroke-opacity': '0.45' }));
+      // 多色分段上下文条 + 97% 压缩警戒虚线
+      svg.appendChild(mkSvg('rect', { x: 203, y: 34, width: 100, height: 9, rx: 3, fill: bgCard }));
+      svg.appendChild(mkSvg('rect', { x: 203, y: 34, width: 36, height: 9, rx: 3, fill: blue }));
+      svg.appendChild(mkSvg('rect', { x: 240, y: 34, width: 22, height: 9, rx: 1, fill: amber }));
+      svg.appendChild(mkSvg('rect', { x: 263, y: 34, width: 14, height: 9, rx: 1, fill: teal }));
+      svg.appendChild(mkSvg('line', { x1: 298, y1: 31, x2: 298, y2: 46, stroke: red, 'stroke-width': '1.4', 'stroke-dasharray': '2 2' }));
+      // 可点击规则/记忆条目清单
+      svg.appendChild(mkSvg('rect', { x: 203, y: 52, width: 100, height: 12, rx: 3, fill: bgCard }));
+      svg.appendChild(mkSvg('circle', { cx: 210, cy: 58, r: 2.3, fill: blue }));
+      svg.appendChild(mkSvg('rect', { x: 217, y: 56, width: 52, height: 4, rx: 1.5, fill: txtMain, 'fill-opacity': '0.55' }));
+      svg.appendChild(mkSvg('rect', { x: 203, y: 68, width: 100, height: 12, rx: 3, fill: bgCard }));
+      svg.appendChild(mkSvg('circle', { cx: 210, cy: 74, r: 2.3, fill: teal }));
+      svg.appendChild(mkSvg('rect', { x: 217, y: 72, width: 44, height: 4, rx: 1.5, fill: txtMain, 'fill-opacity': '0.55' }));
+      svg.appendChild(mkSvg('rect', { x: 203, y: 84, width: 100, height: 12, rx: 3, fill: bgCard }));
+      svg.appendChild(mkSvg('circle', { cx: 210, cy: 90, r: 2.3, fill: amber }));
+      svg.appendChild(mkSvg('rect', { x: 217, y: 88, width: 60, height: 4, rx: 1.5, fill: txtMain, 'fill-opacity': '0.55' }));
+      // 5H / 7D 额度耗尽预测块
+      svg.appendChild(mkSvg('line', { x1: 203, y1: 104, x2: 303, y2: 104, stroke }));
+      svg.appendChild(mkSvg('rect', { x: 203, y: 111, width: 20, height: 5, rx: 1.5, fill: txtMain, 'fill-opacity': '0.7' }));
+      for (let i = 0; i < 10; i++) {
+        svg.appendChild(mkSvg('rect', {
+          x: 203 + i * 10.2,
+          y: 120,
+          width: 8,
+          height: 6,
+          rx: 1.5,
+          fill: i < 7 ? green : txtDim,
+          'fill-opacity': i < 7 ? '0.9' : '0.25'
+        }));
+      }
+      svg.appendChild(mkSvg('rect', { x: 203, y: 133, width: 20, height: 5, rx: 1.5, fill: txtMain, 'fill-opacity': '0.7' }));
+      for (let i = 0; i < 10; i++) {
+        svg.appendChild(mkSvg('rect', {
+          x: 203 + i * 10.2,
+          y: 142,
+          width: 8,
+          height: 6,
+          rx: 1.5,
+          fill: i < 5 ? teal : txtDim,
+          'fill-opacity': i < 5 ? '0.9' : '0.25'
+        }));
+      }
+      svg.appendChild(mkSvg('rect', { x: 203, y: 155, width: 64, height: 4, rx: 1.5, fill: txtDim, 'fill-opacity': '0.35' }));
+      return svg;
+    }
+
+    // 完整模式：顶部预设条 + 物理内存页表 + 动态波形/泳道多卡网格 + 右侧下钻抽屉
+    svg.appendChild(mkSvg('rect', { x: 8, y: 8, width: 304, height: 164, rx: 7, fill: bgPane, stroke: blue, 'stroke-opacity': '0.55' }));
+    // 顶部预设栏
+    svg.appendChild(mkSvg('rect', { x: 14, y: 14, width: 42, height: 10, rx: 4, fill: blue, 'fill-opacity': '0.28', stroke: blue, 'stroke-opacity': '0.55' }));
+    svg.appendChild(mkSvg('rect', { x: 60, y: 14, width: 36, height: 10, rx: 4, fill: bgCard, stroke }));
+    svg.appendChild(mkSvg('rect', { x: 100, y: 14, width: 36, height: 10, rx: 4, fill: bgCard, stroke }));
+    svg.appendChild(mkSvg('rect', { x: 140, y: 14, width: 36, height: 10, rx: 4, fill: bgCard, stroke }));
+    svg.appendChild(mkSvg('rect', { x: 266, y: 14, width: 40, height: 10, rx: 5, fill: bgCard, stroke }));
+    // 顶部总览卡：物理内存页表
+    svg.appendChild(mkSvg('rect', { x: 14, y: 29, width: 214, height: 32, rx: 5, fill: bgCard, stroke }));
+    const cellColors = [blue, blue, blue, amber, amber, teal, teal, green, txtDim, txtDim, txtDim, txtDim];
+    for (let i = 0; i < cellColors.length; i++) {
+      svg.appendChild(mkSvg('rect', {
+        x: 20 + i * 16.8,
+        y: 35,
+        width: 14,
+        height: 8,
+        rx: 1.5,
+        fill: cellColors[i],
+        'fill-opacity': i < 8 ? '0.88' : '0.22'
+      }));
+    }
+    for (let k = 0; k < 4; k++) {
+      svg.appendChild(mkSvg('rect', { x: 20 + k * 50, y: 48, width: 44, height: 8, rx: 2, fill: bgPane }));
+    }
+    // 中排双卡：波形图 + 甘特泳道
+    svg.appendChild(mkSvg('rect', { x: 14, y: 66, width: 104, height: 48, rx: 5, fill: bgCard, stroke }));
+    svg.appendChild(mkSvg('path', {
+      d: 'M20 104 L34 96 L48 99 L62 84 L76 88 L90 76 L110 80',
+      stroke: blue,
+      'stroke-width': '1.8',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    }));
+    svg.appendChild(mkSvg('path', {
+      d: 'M20 106 L34 102 L48 104 L62 94 L76 96 L90 90 L110 92',
+      stroke: teal,
+      'stroke-width': '1.4',
+      'stroke-linecap': 'round'
+    }));
+    svg.appendChild(mkSvg('rect', { x: 124, y: 66, width: 104, height: 48, rx: 5, fill: bgCard, stroke }));
+    svg.appendChild(mkSvg('rect', { x: 132, y: 76, width: 42, height: 6, rx: 2, fill: blue }));
+    svg.appendChild(mkSvg('rect', { x: 148, y: 86, width: 54, height: 6, rx: 2, fill: teal }));
+    svg.appendChild(mkSvg('rect', { x: 162, y: 96, width: 36, height: 6, rx: 2, fill: amber }));
+    // 下排双卡：耗时直方 + 文件热图
+    svg.appendChild(mkSvg('rect', { x: 14, y: 119, width: 104, height: 46, rx: 5, fill: bgCard, stroke }));
+    const bars = [14, 24, 18, 30, 22, 16, 26];
+    bars.forEach((bh, idx) => {
+      svg.appendChild(mkSvg('rect', { x: 22 + idx * 12.5, y: 158 - bh, width: 8, height: bh, rx: 1.5, fill: idx === 3 ? amber : blue, 'fill-opacity': '0.82' }));
+    });
+    svg.appendChild(mkSvg('rect', { x: 124, y: 119, width: 104, height: 46, rx: 5, fill: bgCard, stroke }));
+    for (let r = 0; r < 3; r++) {
+      svg.appendChild(mkSvg('rect', { x: 132, y: 127 + r * 12, width: 52 + (r % 2) * 18, height: 5, rx: 1.5, fill: txtMain, 'fill-opacity': '0.45' }));
+      svg.appendChild(mkSvg('rect', { x: 204, y: 127 + r * 12, width: 16, height: 5, rx: 1.5, fill: r === 0 ? green : teal, 'fill-opacity': '0.75' }));
+    }
+    // 右侧下钻源码预览抽屉
+    svg.appendChild(mkSvg('rect', { x: 234, y: 29, width: 72, height: 136, rx: 5, fill: bgCard, stroke: blue, 'stroke-opacity': '0.42' }));
+    svg.appendChild(mkSvg('rect', { x: 241, y: 37, width: 46, height: 6, rx: 2, fill: txtMain, 'fill-opacity': '0.75' }));
+    svg.appendChild(mkSvg('rect', { x: 241, y: 48, width: 58, height: 12, rx: 3, fill: blue, 'fill-opacity': '0.18' }));
+    for (let ln = 0; ln < 8; ln++) {
+      svg.appendChild(mkSvg('rect', { x: 241, y: 67 + ln * 11, width: 9, height: 4, rx: 1, fill: txtDim, 'fill-opacity': '0.5' }));
+      svg.appendChild(mkSvg('rect', {
+        x: 254,
+        y: 67 + ln * 11,
+        width: 24 + ((ln * 17) % 24),
+        height: 4,
+        rx: 1,
+        fill: ln === 3 || ln === 4 ? amber : txtMain,
+        'fill-opacity': ln === 3 || ln === 4 ? '0.85' : '0.42'
+      }));
+    }
+    return svg;
+  }
+
+  function createDualModeShowcaseController(opts = {}) {
+    const doc = opts.document || (typeof document !== 'undefined' ? document : null);
+    let overlayEl = null;
+    let disposed = false;
+    let visible = false;
+    let activeForce = false;
+    let lastSig = '';
+    const activeListeners = new Set();
+
+    function ensureStyle() {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(DUAL_MODE_SHOWCASE_STYLE_ID);
+      if (st) {
+        if (st.textContent !== DUAL_MODE_SHOWCASE_CSS) st.textContent = DUAL_MODE_SHOWCASE_CSS;
+        return;
+      }
+      st = doc.createElement('style');
+      st.id = DUAL_MODE_SHOWCASE_STYLE_ID;
+      st.setAttribute('data-ag-ws-owned', 'true');
+      st.textContent = DUAL_MODE_SHOWCASE_CSS;
+      doc.head.appendChild(st);
+    }
+
+    function addTracked(target, type, fn, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, fn, options);
+      activeListeners.add({ target, type, fn, options });
+    }
+
+    function clearListeners() {
+      for (const rec of Array.from(activeListeners)) {
+        try { rec.target.removeEventListener(rec.type, rec.fn, rec.options); } catch { }
+      }
+      activeListeners.clear();
+    }
+
+    function unmount() {
+      clearListeners();
+      visible = false;
+      activeForce = false;
+      lastSig = '';
+      if (overlayEl) {
+        try { overlayEl.remove(); } catch { }
+        overlayEl = null;
+      }
+      if (doc && typeof doc.querySelectorAll === 'function') {
+        for (const n of Array.from(doc.querySelectorAll(`[data-ag-dual-mode-showcase="true"], #${DUAL_MODE_SHOWCASE_ID}`))) {
+          try { n.remove(); } catch { }
+        }
+      }
+    }
+
+    function close(reason = 'dismiss') {
+      const wasVisible = visible;
+      unmount();
+      if (wasVisible) {
+        try { opts.onDismiss?.(reason); } catch { }
+      }
+    }
+
+    function choose(mode) {
+      const next = mode === 'compact' ? 'compact' : 'full';
+      unmount();
+      try { opts.onChooseMode?.(next); } catch { }
+    }
+
+    function render(params = {}) {
+      if (disposed || !doc || !doc.body) return { visible: false };
+      const forceOpen = Boolean(params.force || activeForce);
+      if (!forceOpen && params.shouldShow === false) {
+        unmount();
+        return { visible: false };
+      }
+      ensureStyle();
+      const lang = resolveLang(params.lang || 'zh-CN');
+      const copy = getCopy(lang);
+      const theme = params.theme === 'light' ? 'light' : 'dark';
+      const currentMode = params.displayMode === 'compact' ? 'compact' : 'full';
+      const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
+        ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
+        : (lang === 'ar' || /^ar(?:[-_]|$)/i.test(String(params.lang || '')));
+      const sig = `${lang}|${theme}|${currentMode}|${isRtl ? 'rtl' : 'ltr'}`;
+
+      if (!overlayEl || !overlayEl.isConnected) {
+        unmount();
+        overlayEl = doc.createElement('div');
+        overlayEl.id = DUAL_MODE_SHOWCASE_ID;
+        overlayEl.setAttribute('data-ag-dual-mode-showcase', 'true');
+        overlayEl.setAttribute('data-ag-ws-owned', 'true');
+        overlayEl.setAttribute('data-ag-plugin-i18n', 'true');
+        overlayEl.classList?.add?.('ag-i18n-skip-editor-instance');
+        overlayEl.setAttribute('data-testid', 'ag-dual-mode-showcase');
+        overlayEl.setAttribute('role', 'dialog');
+        overlayEl.setAttribute('aria-modal', 'true');
+        doc.body.appendChild(overlayEl);
+
+        const onBackdropClick = (ev) => {
+          if (ev?.target === overlayEl) close('backdrop');
+        };
+        const onKeyDown = (ev) => {
+          if (ev?.key === 'Escape') {
+            ev?.stopPropagation?.();
+            close('escape');
+          }
+        };
+        addTracked(overlayEl, 'click', onBackdropClick);
+        addTracked(doc, 'keydown', onKeyDown, true);
+      }
+
+      visible = true;
+      activeForce = forceOpen;
+
+      if (sig === lastSig && overlayEl.childElementCount > 0) {
+        return { visible: true, skipped: true };
+      }
+      lastSig = sig;
+      overlayEl.setAttribute('data-theme', theme);
+      overlayEl.setAttribute('dir', isRtl ? 'rtl' : 'ltr');
+      overlayEl.setAttribute('aria-label', copy.showcaseTitle);
+
+      const mk = (tag, cls, txt) => {
+        const node = doc.createElement(tag);
+        if (cls) node.className = cls;
+        if (txt !== undefined && txt !== null) node.textContent = String(txt);
+        return node;
+      };
+
+      const dialog = mk('div', 'ag-dms-dialog');
+      dialog.setAttribute('data-testid', 'ag-dual-mode-showcase-dialog');
+
+      const head = mk('div', 'ag-dms-head');
+      const headTxt = mk('div', 'ag-dms-head-txt');
+      headTxt.appendChild(mk('h3', 'ag-dms-title', copy.showcaseTitle));
+      headTxt.appendChild(mk('p', 'ag-dms-sub', copy.showcaseSubtitle));
+      head.appendChild(headTxt);
+
+      const closeBtn = mk('button', 'ag-dms-close', '×');
+      closeBtn.type = 'button';
+      closeBtn.setAttribute('data-testid', 'ag-dual-mode-showcase-close');
+      closeBtn.setAttribute('aria-label', copy.showcaseCloseAria);
+      closeBtn.title = copy.showcaseCloseAria;
+      closeBtn.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        close('close_button');
+      });
+      head.appendChild(closeBtn);
+      dialog.appendChild(head);
+
+      const grid = mk('div', 'ag-dms-grid');
+      const buildCard = (modeKey) => {
+        const isCompact = modeKey === 'compact';
+        const isCurrent = currentMode === modeKey;
+        const card = mk('div', `ag-dms-card${isCurrent ? ' is-current' : ''}`);
+        card.setAttribute('data-mode', modeKey);
+        card.setAttribute('data-testid', isCompact ? 'ag-dual-mode-card-compact' : 'ag-dual-mode-card-full');
+
+        const preview = mk('div', 'ag-dms-preview');
+        preview.appendChild(buildDualModePreviewSvg(doc, modeKey, theme));
+        card.appendChild(preview);
+
+        const cHead = mk('div', 'ag-dms-card-head');
+        const cTitleWrap = mk('div', 'ag-dms-card-title-wrap');
+        cTitleWrap.appendChild(mk('span', 'ag-dms-card-title', isCompact ? copy.showcaseCompactTitle : copy.showcaseFullTitle));
+        cTitleWrap.appendChild(mk('span', 'ag-dms-card-tag', isCompact ? copy.showcaseCompactTag : copy.showcaseFullTag));
+        cHead.appendChild(cTitleWrap);
+        if (isCurrent) {
+          const curBadge = mk('span', 'ag-dms-current-badge', copy.showcaseCurrentBadge);
+          curBadge.setAttribute('data-testid', 'ag-dual-mode-badge-current');
+          cHead.appendChild(curBadge);
+        }
+        card.appendChild(cHead);
+
+        const ul = mk('ul', 'ag-dms-list');
+        const bullets = isCompact
+          ? [copy.showcaseCompactBullet1, copy.showcaseCompactBullet2, copy.showcaseCompactBullet3]
+          : [copy.showcaseFullBullet1, copy.showcaseFullBullet2, copy.showcaseFullBullet3];
+        for (const b of bullets) {
+          ul.appendChild(mk('li', '', b));
+        }
+        card.appendChild(ul);
+
+        const btnLabel = isCompact
+          ? (isCurrent ? copy.showcaseCompactKeepBtn : copy.showcaseCompactUseBtn)
+          : (isCurrent ? copy.showcaseFullKeepBtn : copy.showcaseFullUseBtn);
+        const btn = mk('button', `ag-dms-btn${!isCurrent || !isCompact ? ' is-primary' : ''}`, btnLabel);
+        btn.type = 'button';
+        btn.setAttribute('data-testid', isCompact ? 'ag-dual-mode-choose-compact' : 'ag-dual-mode-choose-full');
+        btn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          choose(modeKey);
+        });
+        card.appendChild(btn);
+        return card;
+      };
+
+      grid.appendChild(buildCard('compact'));
+      grid.appendChild(buildCard('full'));
+      dialog.appendChild(grid);
+
+      dialog.appendChild(mk('div', 'ag-dms-foot', copy.showcaseFooterHint));
+
+      if (typeof overlayEl.replaceChildren === 'function') overlayEl.replaceChildren(dialog);
+      else { overlayEl.innerHTML = ''; overlayEl.appendChild(dialog); }
+
+      return { visible: true, lang, theme, displayMode: currentMode };
+    }
+
+    function open(params = {}) {
+      activeForce = true;
+      return render({ ...params, force: true, shouldShow: true });
+    }
+
+    function sync(params = {}) {
+      if (activeForce && visible) {
+        return render({ ...params, force: true, shouldShow: true });
+      }
+      return render(params);
+    }
+
+    function dispose() {
+      disposed = true;
+      unmount();
+    }
+
+    return {
+      open,
+      sync,
+      close,
+      unmount,
+      dispose,
+      isVisible: () => Boolean(visible && overlayEl && overlayEl.isConnected),
+      getListenerStats() {
+        return {
+          listenerCount: activeListeners.size,
+          visible: Boolean(visible && overlayEl && overlayEl.isConnected)
         };
       }
     };
@@ -8279,6 +9045,7 @@
     COMPACT_TOPBAR_HOST_ID,
     OVERVIEW_MODE_TOGGLE_ID,
     MODE_TOGGLE_GUIDE_ID,
+    DUAL_MODE_SHOWCASE_ID,
     COMPACTION_OBS_STORAGE_KEY,
     COMPACT_PALETTE,
     COMPACT_QUOTA_TIER_COLORS,
@@ -8321,6 +9088,7 @@
     createCompactTopbarController,
     createOverviewModeToggleController,
     createModeToggleOnboardingGuideController,
+    createDualModeShowcaseController,
     renderCompactContextIntoNativePopover,
     createPluginsSubmenuBridgeController
   };

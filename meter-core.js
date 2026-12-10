@@ -15349,10 +15349,31 @@
     const contextStructure = mapDbContextToEightCategories(dbCtx)
       || mapEstimatedBreakdownToEightCategories(input.breakdown || tl?.breakdown, latestCtxUsed, contextLimit, scan?.groups);
 
-    // 补充可核实的规则/Skill 注入条目（仅提取真实事件或步骤中实际加载的规则/技能文件）
+    // 补充可核实的规则/Skill/MCP 注入条目并关联本机扫描的受控 itemId（保留同名多来源独立条目且不暴露明文绝对路径）
     const existingInjKeys = new Set((contextStructure.injectedItems || []).map((x) => `${x.category}:${String(x.name || '').toLowerCase()}`));
+    const existingInjItemIds = new Set();
+    const envInv = input.contextInventory || tl?.contextEnvInventory || null;
+
     const addInjectedItem = (item) => {
       if (!item || !item.name) return;
+      const itemId = typeof item.itemId === 'string' && item.itemId.trim() ? item.itemId.trim() : '';
+      if (itemId) {
+        if (existingInjItemIds.has(itemId)) return;
+        existingInjItemIds.add(itemId);
+        contextStructure.injectedItems.push({
+          kind: item.kind,
+          category: item.category,
+          name: item.name,
+          itemId,
+          scope: String(item.scope || '').trim(),
+          server: String(item.server || '').trim(),
+          stepIndex: Number.isInteger(item.stepIndex) ? item.stepIndex : null,
+          tokens: Math.max(0, Math.round(Number(item.tokens || 0))),
+          isEstimated: Boolean(item.isEstimated)
+        });
+        existingInjKeys.add(`${item.category}:${String(item.name).toLowerCase()}`);
+        return;
+      }
       const key = `${item.category}:${String(item.name).toLowerCase()}`;
       if (existingInjKeys.has(key)) return;
       existingInjKeys.add(key);
@@ -15365,6 +15386,90 @@
         isEstimated: Boolean(item.isEstimated)
       });
     };
+
+    if (envInv && typeof envInv === 'object') {
+      const envEntries = [];
+      for (const mf of (Array.isArray(envInv.memoryFiles) ? envInv.memoryFiles : [])) {
+        if (!mf?.itemId || !mf?.name) continue;
+        envEntries.push({
+          kind: 'rule',
+          category: 'rules',
+          name: String(mf.name).trim(),
+          itemId: String(mf.itemId).trim(),
+          scope: String(mf.scope || '').trim(),
+          server: '',
+          tokens: Math.max(0, Math.round(Number(mf.estimatedTokens || mf.tokens || 0))),
+          isEstimated: true
+        });
+      }
+      for (const sk of (Array.isArray(envInv.skills) ? envInv.skills : [])) {
+        if (!sk?.itemId || !sk?.name) continue;
+        envEntries.push({
+          kind: 'Skill',
+          category: 'skills',
+          name: String(sk.name).trim(),
+          itemId: String(sk.itemId).trim(),
+          scope: String(sk.scope || '').trim(),
+          server: '',
+          tokens: Math.max(0, Math.round(Number(sk.estimatedTokens || sk.tokens || 0))),
+          isEstimated: true
+        });
+      }
+      for (const ins of (Array.isArray(envInv.mcpInstructions) ? envInv.mcpInstructions : [])) {
+        if (!ins?.itemId) continue;
+        const label = String(ins.name || (ins.server ? `${ins.server}/instructions.md` : 'instructions.md')).trim();
+        envEntries.push({
+          kind: 'MCP',
+          category: 'tools',
+          name: label,
+          itemId: String(ins.itemId).trim(),
+          scope: String(ins.server || 'mcp').trim(),
+          server: String(ins.server || '').trim(),
+          tokens: Math.max(0, Math.round(Number(ins.estimatedTokens || ins.tokens || 0))),
+          isEstimated: true
+        });
+      }
+      for (const mt of (Array.isArray(envInv.mcpTools) ? envInv.mcpTools : [])) {
+        if (!mt?.itemId) continue;
+        const label = String(mt.fullName || mt.tool || mt.name || '').trim();
+        if (!label) continue;
+        envEntries.push({
+          kind: 'MCP',
+          category: 'tools',
+          name: label,
+          itemId: String(mt.itemId).trim(),
+          scope: String(mt.server || 'mcp').trim(),
+          server: String(mt.server || '').trim(),
+          tokens: Math.max(0, Math.round(Number(mt.estimatedTokens || mt.tokens || 0))),
+          isEstimated: true
+        });
+      }
+
+      // 将既有 dbCtx 条目在唯一匹配时直接补挂 itemId/scope；多来源同名或尚未出现的条目独立追加
+      const envByCatName = new Map();
+      for (const ee of envEntries) {
+        const k = `${ee.category}:${ee.name.toLowerCase()}`;
+        if (!envByCatName.has(k)) envByCatName.set(k, []);
+        envByCatName.get(k).push(ee);
+      }
+      for (const cur of contextStructure.injectedItems) {
+        if (cur.itemId) {
+          existingInjItemIds.add(cur.itemId);
+          continue;
+        }
+        const k = `${cur.category}:${String(cur.name || '').toLowerCase()}`;
+        const matches = envByCatName.get(k);
+        if (matches && matches.length === 1 && !existingInjItemIds.has(matches[0].itemId)) {
+          cur.itemId = matches[0].itemId;
+          cur.scope = matches[0].scope;
+          cur.server = matches[0].server;
+          existingInjItemIds.add(matches[0].itemId);
+        }
+      }
+      for (const ee of envEntries) {
+        addInjectedItem(ee);
+      }
+    }
     for (const ev of events) {
       if (/inject|skill|rule/.test(ev.type)) {
         const isSkill = /skill/i.test(ev.type) || /skill/i.test(ev.summary);
@@ -15656,6 +15761,9 @@
     const isLiveStreaming = Boolean(latestReq?.isStreaming || steps.some((s) => s.isRunning));
     const idleSec = latestReq ? Math.max(0, Math.round((nowMs - latestReq.timestampMs) / 1000)) : null;
 
+    const contextUsedSource = (dbCtx?.usedTokens != null || latest?.actual != null || requests[0]?.contextTokens != null)
+      ? 'reported'
+      : (latestCtxUsed > 0 ? 'estimated' : 'unknown');
     const ledger = {
       nowMs,
       route: String(input.route || tl?.cascadeId || '').trim(),
@@ -15671,6 +15779,7 @@
       hasSubagentActivity,
       contextUsed: latestCtxUsed,
       contextLimit,
+      contextUsedSource,
       compactThreshold: Math.round(contextLimit * 0.97),
       contextStructure,
       readSearchLogs,

@@ -20076,9 +20076,57 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    /* 窄栏：先收版本号，再收按钮文字，始终一行不换行 */
-    @container (max-width: 330px) {
+    /* 窄栏：仅在极窄宽度下隐藏版本号 */
+    @container (max-width: 270px) {
       .dock-aux-context-bar > .panel-header-actions.is-merged-into-aux-bar .panel-version-text { display: none; }
+    }
+    .panel-mode-switch-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 21px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--ag-border-subtle, rgba(255, 255, 255, 0.14));
+      background: var(--ag-surface-hover, rgba(255, 255, 255, 0.06));
+      color: var(--ag-text-primary, #ececef);
+      font: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+    }
+    .panel-mode-switch-btn:hover,
+    .panel-mode-switch-btn:focus-visible {
+      border-color: var(--ag-accent, #4f8ef7);
+      background: rgba(79, 142, 247, 0.16);
+      outline: none;
+    }
+    .panel-mode-switch-btn:active {
+      transform: scale(0.96);
+    }
+    :host([data-theme="light"]) .panel-mode-switch-btn,
+    :host([data-panel-tone="light"]) .panel-mode-switch-btn {
+      border-color: rgba(15, 23, 42, 0.14);
+      background: rgba(15, 23, 42, 0.05);
+      color: #18181b;
+    }
+    .ctx-prefs-row-ctl-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .ctx-prefs-mini-btn {
+      height: 26px;
+      padding: 0 10px;
+      font-size: 11.5px;
+      white-space: nowrap;
     }
     /* 并排等窄栏放不下时折为两行：快速切换条一行，版本/语言/GitHub/关闭靠右一行，避免裁切与叠压 */
     .dock-aux-context-bar[data-header-wrap="true"] {
@@ -20469,9 +20517,9 @@
     .fsp-fb { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; white-space: nowrap; overflow: hidden; }
     .fsp-qbox {
       position: relative;
-      flex: 0 1 256px;
-      min-width: 176px;
-      max-width: 44vw;
+      flex: 0 1 404px;
+      min-width: 245px;
+      max-width: 54vw;
       display: flex;
       align-items: center;
       height: 22px;
@@ -20481,8 +20529,9 @@
       padding: 0 6px;
       gap: 4px;
     }
-    .fsp-qbox:focus-within { border-color: var(--fsp-b); flex-basis: 272px; }
-    @media (max-width: 480px) {
+    .fsp-qbox:focus-within { border-color: var(--fsp-b); flex-basis: 420px; }
+    .fsp-fb.fsp-narrow-q .fsp-qbox { min-width: 112px; flex: 0 1 168px; }
+    @media (max-width: 560px) {
       .fsp-qbox { min-width: 112px; flex-basis: 168px; }
     }
     .fsp-q { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fsp-fg-strong); font: 11px/18px "Cascadia Mono", Consolas, monospace; }
@@ -20567,7 +20616,7 @@
     .fsp-magy { height: 1.5px; }
     .fsp-rzhud { position: fixed; pointer-events: none; z-index: 46; display: none; padding: 4px 8px; border-radius: 6px; background: var(--fsp-pop-bg); border: 1px solid var(--fsp-b); color: var(--fsp-fg-strong); font: 11px/15px "Cascadia Mono", Consolas, monospace; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); white-space: nowrap; }
 
-    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; padding-bottom: 4px; }
     .fsp-split2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
     .fsp-split2.fsp-wideL { grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); }
     .fsp-split2.fsp-eq { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -20817,6 +20866,22 @@
     .fsp-root[dir="rtl"] .fsp-tbl th:first-child,
     .fsp-root[dir="rtl"] .fsp-tbl td:first-child { padding-inline-start: 0; }
     .fsp-root[dir="rtl"] .fsp-k > div { padding: 5px 6px 2px 6px; }
+    .fsp-inj-name { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+    .fsp-inj-ico { font-size: 10px; opacity: 0.82; flex: none; }
+    .fsp-inj-scope { font-size: 9.5px; color: var(--fsp-m); padding: 0 4px; border-radius: 3px; background: rgba(128, 128, 128, 0.14); flex: none; }
+    .fsp-pv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+    .fsp-pv-btn { font: 500 11px/18px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-strong); background: var(--fsp-btn-bg); border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 1px 8px; height: 22px; cursor: pointer; white-space: nowrap; }
+    .fsp-pv-btn:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.16); }
+    .fsp-pv-btn.fsp-on { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.22); }
+    .fsp-pv-box { border: 1px solid var(--fsp-ln); border-radius: 7px; background: var(--fsp-input-bg); overflow: hidden; margin-bottom: 10px; }
+    .fsp-pv-banner { padding: 4px 8px; font-size: 10.5px; color: var(--fsp-a); background: rgba(224, 168, 60, 0.14); border-bottom: 1px solid var(--fsp-ln); }
+    .fsp-pv-toast { padding: 4px 8px; font-size: 10.5px; color: var(--fsp-g); background: rgba(79, 203, 159, 0.14); border-bottom: 1px solid var(--fsp-ln); }
+    .fsp-pv-state { padding: 12px 10px; font-size: 11px; color: var(--fsp-m); text-align: center; }
+    .fsp-cv-lines { max-height: 360px; overflow: auto; font: 11px/17px "Cascadia Mono", Consolas, monospace; color: var(--fsp-fg-strong); padding: 4px 0; scrollbar-width: thin; }
+    .fsp-cv-line { display: flex; align-items: flex-start; min-width: max-content; padding: 0 8px 0 0; }
+    .fsp-cv-line.is-hl { background: rgba(91, 147, 248, 0.18); box-shadow: inset 2px 0 0 var(--fsp-b); }
+    .fsp-cv-ln { flex: none; width: 40px; padding-right: 8px; text-align: right; color: var(--fsp-m); user-select: none; opacity: 0.72; }
+    .fsp-cv-tx { white-space: pre; flex: 1; }
     @media (prefers-reduced-motion: reduce) {
       .fsp-root *, .fsp-root *::after { animation: none !important; transition: none !important; }
     }

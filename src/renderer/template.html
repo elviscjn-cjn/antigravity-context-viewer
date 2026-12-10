@@ -215,7 +215,10 @@
         aria-label="Antigravity Context Viewer" data-i18n-aria="panel.ctx.fullName">💬 当前会话上下文</span>
     </div>
     <div class="panel-header-actions ctx-header-actions">
-      <span id="v" class="panel-version-text">1.0.1</span>
+      <button id="btn-panel-switch-compact" class="panel-mode-switch-btn" type="button"
+        data-testid="btn-panel-switch-compact" data-i18n="header.switchCompact"
+        title="切换至精简模式" data-i18n-title="header.switchCompactTitle">⇄ 精简模式</button>
+      <span id="v" class="panel-version-text">1.0.17</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -868,6 +871,27 @@
             <div class="ctx-prefs-group-title" id="ctx-prefs-group-open-title" data-i18n="settings.groups.openMode">
               看板打开方式</div>
             <div class="ctx-prefs-rows">
+              <div class="ctx-prefs-row" id="row-panel-display-mode">
+                <div class="ctx-prefs-row-main">
+                  <div class="ctx-prefs-row-title" data-i18n="settings.displayMode.label">面板显示模式</div>
+                  <div class="ctx-prefs-row-sub" id="panel-display-mode-desc"
+                    data-i18n="settings.displayMode.desc">
+                    完整模式提供 12 卡动态仪器与源码预览，精简模式嵌入原生概览右栏。</div>
+                </div>
+                <div class="ctx-prefs-row-ctl ctx-prefs-row-ctl-wrap">
+                  <div id="panel-display-mode-segmented" class="ctx-segmented ctx-seg-pill" role="group"
+                    aria-label="面板显示模式" data-i18n-aria="settings.displayMode.label">
+                    <button id="btn-panel-display-mode-full" class="ctx-seg-btn active" type="button"
+                      data-panel-display-mode="full" data-i18n="settings.displayMode.full">完整模式</button>
+                    <button id="btn-panel-display-mode-compact" class="ctx-seg-btn" type="button"
+                      data-panel-display-mode="compact" data-i18n="settings.displayMode.compact">精简模式</button>
+                  </div>
+                  <button id="btn-open-dual-mode-showcase" class="unlock-btn unlock-btn-secondary ctx-prefs-mini-btn"
+                    type="button" data-testid="btn-open-dual-mode-showcase"
+                    data-i18n="settings.displayMode.compareBtn">对比预览</button>
+                </div>
+              </div>
+
               <div class="ctx-prefs-row" id="row-panel-dock-mode">
                 <div class="ctx-prefs-row-main">
                   <div class="ctx-prefs-row-title" data-i18n="settings.panelDockMode.label">面板停靠位置</div>

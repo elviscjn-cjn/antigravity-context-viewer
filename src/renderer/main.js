@@ -254,6 +254,7 @@
   const STATUS_PILL_STORAGE_KEY = 'ag_session_status_map_v1';
   const STATUS_PILL_MAX_ENTRIES = 1000;
   const COMPACT_MODE_GUIDE_STORAGE_KEY = 'ag_compact_toggle_guide_v1_seen';
+  const DUAL_MODE_SHOWCASE_STORAGE_KEY = 'ag_dual_mode_showcase_v1017_seen';
   const getBootSettingsSnapshot = () => {
     try {
       const snap = (typeof window !== 'undefined' && window.__AGContextMeterSettings)
@@ -450,6 +451,7 @@
   let compactTopbarCtrl = null;
   let overviewModeToggleCtrl = null;
   let modeToggleGuideCtrl = null;
+  let dualModeShowcaseCtrl = null;
   let compactModeToggleGuideSeen = (() => {
     try {
       const boot = getBootSettingsSnapshot();
@@ -462,6 +464,19 @@
     } catch { }
     return false;
   })();
+  let dualModeShowcaseV1017Seen = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      if (boot?.dualModeShowcaseV1017Seen === true || boot?.uiPreferences?.dualModeShowcaseV1017Seen === true) {
+        return true;
+      }
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(DUAL_MODE_SHOWCASE_STORAGE_KEY) === 'true') {
+        return true;
+      }
+    } catch { }
+    return false;
+  })();
+  let dualModeShowcaseV1017UserMutated = false;
   let compactModeToggleGuideLoaded = Boolean(getBootSettingsSnapshot());
   let compactModeToggleGuideUserMutated = false;
   let showTopbarThemeSwitch = (() => {
@@ -11854,7 +11869,7 @@
   }
 
   function syncDockPositionUi(opts = {}) {
-    const formSig = `${topbarMode}|${panelDockMode}|${dockPosition}|${autoHideTopbarOnDockedPanel ? 1 : 0}|${isTopbarHidden ? 1 : 0}|${dockFallbackReason || ''}|${currentPanelLanguage}`;
+    const formSig = `${topbarMode}|${panelDockMode}|${dockPosition}|${displayMode}|${autoHideTopbarOnDockedPanel ? 1 : 0}|${isTopbarHidden ? 1 : 0}|${dockFallbackReason || ''}|${currentPanelLanguage}`;
     const needFormUpdate = Boolean(opts?.force) || formSig !== lastDockPosFormSig;
     if (needFormUpdate) {
       lastDockPosFormSig = formSig;
@@ -11872,6 +11887,18 @@
       if (topbarDescEl) {
         topbarDescEl.textContent = t(`settings.topbarMode.${topbarMode}Desc`) || '';
       }
+
+      // 1.5 面板显示模式分段器与顶栏模式互切按钮
+      const displaySeg = el('panel-display-mode-segmented');
+      if (displaySeg) {
+        for (const btn of Array.from(displaySeg.children || [])) {
+          const mode = btn.getAttribute?.('data-panel-display-mode');
+          const active = mode === displayMode;
+          btn.classList?.toggle?.('active', active);
+          btn.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        }
+      }
+      syncPanelSwitchCompactButton();
 
       // 2. 面板显示位置分段器
       const panelSeg = el('panel-dock-mode-segmented');
@@ -18437,6 +18464,22 @@
     if (mode) {
       setTopbarMode(mode, { persist: true });
     }
+  });
+
+  el('panel-display-mode-segmented')?.addEventListener('click', e => {
+    const btn = e.target?.closest?.('[data-panel-display-mode]');
+    const mode = btn?.getAttribute?.('data-panel-display-mode');
+    if (mode === 'compact') {
+      switchToCompactModeAndReveal();
+    } else if (mode === 'full') {
+      setDisplayMode('full', { persist: true });
+    }
+  });
+  el('btn-open-dual-mode-showcase')?.addEventListener('click', () => {
+    openDualModeShowcase({ forceOpen: true });
+  });
+  el('btn-panel-switch-compact')?.addEventListener('click', () => {
+    switchToCompactModeAndReveal();
   });
 
   el('panel-dock-mode-segmented')?.addEventListener('click', e => {
@@ -33234,6 +33277,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof syncAllNativeSelectDropdowns === 'function') syncAllNativeSelectDropdowns();
       if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom();
       getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
+      if (typeof syncPanelSwitchCompactButton === 'function') syncPanelSwitchCompactButton();
+      if (dualModeShowcaseCtrl?.isVisible?.()) syncDualModeShowcase();
       if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
       if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
       if (typeof renderCrossSessionInsightsSection === 'function') renderCrossSessionInsightsSection();
@@ -38372,7 +38417,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             diskMigrationPatch.compactModeToggleGuideSeen = true;
           }
         }
+        if (!dualModeShowcaseV1017UserMutated) {
+          const diskShowcaseSeen = settingsRes.dualModeShowcaseV1017Seen === true || settingsRes.uiPreferences?.dualModeShowcaseV1017Seen === true;
+          if (diskShowcaseSeen) {
+            dualModeShowcaseV1017Seen = true;
+            try { if (typeof localStorage !== 'undefined') localStorage.setItem(DUAL_MODE_SHOWCASE_STORAGE_KEY, 'true'); } catch { }
+          } else if (dualModeShowcaseV1017Seen) {
+            diskMigrationPatch.dualModeShowcaseV1017Seen = true;
+          }
+        }
         compactModeToggleGuideLoaded = true;
+        try { syncDualModeShowcase(); } catch { }
         if (Object.keys(diskMigrationPatch).length > 0) {
           const uiPatch = { ...diskMigrationPatch };
           delete uiPatch.sessionStatusMap;
@@ -42907,6 +42962,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (key === 'panelDockMode') { setPanelDockMode(value, { persist: true }); syncHostSettingsUi(); return; }
         if (key === 'displayMode') { setDisplayMode(value, { persist: true }); syncHostSettingsUi(); return; }
+        if (key === 'openDualModeShowcase') { openDualModeShowcase({ forceOpen: true }); return; }
         if (key === 'showTopbarThemeSwitch') {
           setShowTopbarThemeSwitch(Boolean(value), { persist: true });
           syncHostSettingsUi();
@@ -44177,7 +44233,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typeof triggerManualScan === 'function') void triggerManualScan();
         else if (typeof poll === 'function') void poll();
       },
-      getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : globalThis.__AGContextMeterCore)
+      getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : globalThis.__AGContextMeterCore),
+      readContextItem: readContextInventoryItemFromBackend,
+      revealContextItem: revealContextInventoryItemFromBackend,
+      openContextItemInIde: openContextInventoryItemInIdeIfSupported,
+      readSessionFile: readSessionFileFromBackend,
+      revealLocalFile: invokeRevealLocalFileBridge,
+      isIdeBridge: () => Boolean(window.__AGContextMeterHostTransport?.backendSource === 'ide-bridge')
     });
     activeDisposers.add(() => {
       if (fullPanelLayoutPersistTimer) {
@@ -44677,6 +44739,160 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
   }
 
+  function syncPanelSwitchCompactButton() {
+    const btn = el('btn-panel-switch-compact');
+    if (!btn) return;
+    const isOverlay = Boolean(compactFullOverlayOpen);
+    const labelKey = isOverlay ? 'header.returnCompact' : 'header.switchCompact';
+    const titleKey = isOverlay ? 'header.returnCompactTitle' : 'header.switchCompactTitle';
+    const lbl = typeof t === 'function' ? t(labelKey) : (isOverlay ? '↩ Compact' : '⇄ Compact');
+    const tip = typeof t === 'function' ? t(titleKey) : lbl;
+    btn.textContent = lbl;
+    btn.title = tip;
+    btn.setAttribute('aria-label', tip);
+  }
+
+  function revealCompactOverviewPaneIfClosed() {
+    const cpApi = globalThis.__AGCompactRightPane;
+    const st = compactRightPaneCtrl?.getState?.();
+    const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
+    const ovOpen = Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
+    if (!st?.mounted || !ovOpen) {
+      try {
+        const ovToggle = cpApi?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
+        if (ovToggle && typeof ovToggle.click === 'function' && !ovOpen) {
+          ovToggle.click();
+        }
+      } catch { }
+      setTimeout(() => {
+        if (displayMode === 'compact' && !state.disposed) {
+          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+        }
+      }, 160);
+    } else {
+      try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+    }
+  }
+
+  function switchToCompactModeAndReveal() {
+    if (compactFullOverlayOpen) {
+      closeCompactFullPanelOverlay();
+    }
+    setDisplayMode('compact', { persist: true });
+    revealCompactOverviewPaneIfClosed();
+  }
+
+  function switchToFullModeAndReveal() {
+    setDisplayMode('full', { persist: true });
+    try {
+      host.hidden = false;
+      if (panelDockMode === 'aux' || dockPosition === 'aux') {
+        void openContextSidebarForTurn(state.route || null);
+      } else {
+        if (typeof switchContextTab === 'function') switchContextTab('session');
+        showPanel?.('context');
+        renderSessionBentoSections?.({ force: true });
+      }
+    } catch { }
+  }
+
+  function markDualModeShowcaseSeen(reason = 'dismiss') {
+    dualModeShowcaseV1017Seen = true;
+    dualModeShowcaseV1017UserMutated = true;
+    markCompactModeToggleGuideSeen(reason || 'dual_mode_showcase');
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DUAL_MODE_SHOWCASE_STORAGE_KEY, 'true');
+      }
+    } catch { }
+    try {
+      if (typeof saveSettingsPayloadBridge === 'function') {
+        void saveSettingsPayloadBridge({
+          dualModeShowcaseV1017Seen: true,
+          compactModeToggleGuideSeen: true,
+          uiPreferences: {
+            dualModeShowcaseV1017Seen: true,
+            compactModeToggleGuideSeen: true
+          }
+        });
+      }
+    } catch { }
+  }
+
+  function ensureDualModeShowcaseCtrl() {
+    if (dualModeShowcaseCtrl) return dualModeShowcaseCtrl;
+    const cpApi = globalThis.__AGCompactRightPane;
+    if (!cpApi || typeof cpApi.createDualModeShowcaseController !== 'function') return null;
+    dualModeShowcaseCtrl = cpApi.createDualModeShowcaseController({
+      document,
+      onChooseMode: (nextMode) => {
+        markDualModeShowcaseSeen(`choose_${nextMode}`);
+        if (nextMode === 'compact') {
+          switchToCompactModeAndReveal();
+        } else {
+          switchToFullModeAndReveal();
+        }
+      },
+      onDismiss: (reason) => {
+        markDualModeShowcaseSeen(reason || 'dismiss');
+      }
+    });
+    const cleanupShowcase = () => {
+      try { dualModeShowcaseCtrl?.dispose?.(); } catch { }
+      dualModeShowcaseCtrl = null;
+    };
+    activeDisposers.add(cleanupShowcase);
+    earlyDisposeHooks.push(cleanupShowcase);
+    return dualModeShowcaseCtrl;
+  }
+
+  function syncDualModeShowcase(opts = {}) {
+    if (state.disposed) return { visible: false };
+    const cpApi = globalThis.__AGCompactRightPane;
+    const inConversationUi = Boolean(
+      opts.overviewMounted
+      || overviewModeToggleCtrl?.getButtonEl?.()
+      || cpApi?.findOverviewToggleButton?.(document)
+    );
+    const shouldAutoShow = Boolean(
+      inConversationUi
+      && !state.pluginSuspended
+      && compactModeToggleGuideLoaded
+      && !dualModeShowcaseV1017Seen
+    );
+    const isAlreadyForcedOpen = Boolean(dualModeShowcaseCtrl?.isVisible?.());
+    if (!shouldAutoShow && !isAlreadyForcedOpen) return { visible: false };
+    const ctrl = ensureDualModeShowcaseCtrl();
+    if (!ctrl) return { visible: false };
+    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+      ? 'light'
+      : 'dark';
+    // 展示双模式视觉对比卡片时同步关闭旧版窄气泡，避免两个引导同时弹出
+    try { modeToggleGuideCtrl?.unmount?.(); } catch { }
+    return ctrl.sync({
+      shouldShow: shouldAutoShow || isAlreadyForcedOpen,
+      displayMode,
+      lang: currentPanelLanguage,
+      theme: themeNow
+    });
+  }
+
+  function openDualModeShowcase(opts = {}) {
+    if (state.disposed) return { visible: false };
+    const ctrl = ensureDualModeShowcaseCtrl();
+    if (!ctrl) return { visible: false };
+    const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
+      ? 'light'
+      : 'dark';
+    try { modeToggleGuideCtrl?.unmount?.(); } catch { }
+    return ctrl.open({
+      force: opts.forceOpen !== false,
+      displayMode,
+      lang: currentPanelLanguage,
+      theme: themeNow
+    });
+  }
+
   function syncOverviewModeToggle() {
     if (state.disposed) return { mounted: false };
     const cpApi = globalThis.__AGCompactRightPane;
@@ -44689,22 +44905,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             markCompactModeToggleGuideSeen('toggle_click');
           }
           const nextMode = displayMode === 'compact' ? 'full' : 'compact';
-          setDisplayMode(nextMode, { persist: true });
           if (nextMode === 'compact') {
-            const st = compactRightPaneCtrl?.getState?.();
-            if (!st?.mounted) {
-              try {
-                const ovToggle = cpApi.findOverviewToggleButton?.(document);
-                if (ovToggle && typeof ovToggle.click === 'function') {
-                  ovToggle.click();
-                  setTimeout(() => {
-                    if (displayMode === 'compact' && !state.disposed) {
-                      syncCompactRightPaneAndTopbar({ force: true });
-                    }
-                  }, 180);
-                }
-              } catch { }
-            }
+            switchToCompactModeAndReveal();
+          } else {
+            switchToFullModeAndReveal();
           }
         }
       });
@@ -44723,8 +44927,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       lang: currentPanelLanguage,
       theme: themeNow
     });
+    const showcaseRes = syncDualModeShowcase({ overviewMounted: Boolean(res?.mounted) });
+    const showcaseActive = Boolean(showcaseRes?.visible || dualModeShowcaseCtrl?.isVisible?.() || !dualModeShowcaseV1017Seen);
     if (typeof cpApi.createModeToggleOnboardingGuideController === 'function') {
-      if (!modeToggleGuideCtrl && !compactModeToggleGuideSeen) {
+      if (!modeToggleGuideCtrl && !compactModeToggleGuideSeen && !showcaseActive) {
         modeToggleGuideCtrl = cpApi.createModeToggleOnboardingGuideController({
           document,
           window: typeof window !== 'undefined' ? window : null,
@@ -44746,6 +44952,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           && !state.pluginSuspended
           && compactModeToggleGuideLoaded
           && !compactModeToggleGuideSeen
+          && !showcaseActive
         );
         modeToggleGuideCtrl.sync({
           shouldShow: shouldShowGuide,
@@ -44755,6 +44962,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
     return res;
+  }
+
+  async function readSessionFileFromBackend(payload = {}) {
+    const filePath = typeof payload === 'string' ? payload.trim() : String(payload?.filePath || payload?.path || '').trim();
+    const sessionId = typeof payload === 'object' ? String(payload?.sessionId || state.route || '').trim() : String(state.route || '').trim();
+    if (!filePath) return { ok: false, errorCode: 'untracked_session_file' };
+    try {
+      const api = window.contextMeterAPI;
+      const { result } = await callBackendWithPriority({
+        ipcCall: typeof api?.readSessionFile === 'function' ? () => api.readSessionFile({ sessionId, filePath }) : null,
+        liveRoute: '/read-session-file',
+        liveBody: { sessionId, filePath }
+      });
+      return result || { ok: false, errorCode: 'read_failed' };
+    } catch (err) {
+      return { ok: false, errorCode: 'read_failed', message: err?.message || '' };
+    }
   }
 
   async function readContextInventoryItemFromBackend(itemId) {
@@ -44810,11 +45034,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       void openContextInventoryItemInIdeIfSupported(item.itemId);
       return;
     }
+    if (displayMode === 'full') {
+      try {
+        host.hidden = false;
+        if (typeof switchContextTab === 'function') switchContextTab('session');
+        if (!isAnyPanelOpen()) {
+          if (panelDockMode === 'aux' || dockPosition === 'aux') {
+            void openContextSidebarForTurn(state.route || null);
+          } else {
+            showPanel?.('context');
+          }
+        }
+        renderSessionBentoSections?.({ force: true });
+        getFullSessionPanelCtrl()?.openInjectedItemPreview?.(item);
+      } catch { }
+      return;
+    }
     ensureCompactControllers();
     if (!compactRightPaneCtrl) return;
-    if (displayMode !== 'compact') {
-      try { setDisplayMode('compact', { persist: false }); } catch { }
-    }
     const ovPanel = document.querySelector('[data-testid="overview-panel"]');
     const ovBtn = document.querySelector('[data-testid="toggle-overview-panel"]');
     const isOvOpen = Boolean(ovPanel && ovPanel.getBoundingClientRect().width > 20) || ovBtn?.getAttribute('aria-pressed') === 'true';
@@ -44836,7 +45073,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         readContextItem: readContextInventoryItemFromBackend,
         revealContextItem: revealContextInventoryItemFromBackend,
         openContextItem: openContextInventoryItemInIdeIfSupported,
-        onSelectDisplayMode: (nextMode) => { setDisplayMode(nextMode, { persist: true }); },
+        onSelectDisplayMode: (nextMode) => {
+          if (nextMode === 'full') switchToFullModeAndReveal();
+          else switchToCompactModeAndReveal();
+        },
         onRefreshQuota: () => {
           if (typeof syncQuotaFromHost === 'function') {
             void syncQuotaFromHost(true, { manual: true, source: 'compact_right_pane' }).finally(() => {
@@ -45184,6 +45424,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
 
     if (!opts.skipHostSettingsSync) {
+      try { syncDockPositionUi?.(); } catch { }
       try { renderContextSettingsUI?.(); } catch { }
       try { hostSettingsCtrl?.sync?.(); } catch { }
     }
@@ -45294,6 +45535,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { setAttrIfChanged(host, 'data-display-mode', 'compact'); } catch { }
     }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
+    try { syncPanelSwitchCompactButton(); } catch { }
   }
 
   function toggleCompactFullPanelOverlay(forceNext) {
@@ -45357,6 +45599,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { renderQuotaBoard?.(); } catch { }
     try { showPanel?.('context'); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
+    try { syncPanelSwitchCompactButton(); } catch { }
     return true;
   }
 
@@ -53511,6 +53754,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         scan: state.scan || null,
         breakdown,
         contextFromDb: tl?.contextFromDb || null,
+        contextInventory: tl?.contextEnvInventory || state.scan?.contextEnvInventory || null,
         hostContextWindowUsage: state.hostContextWindowUsage || null,
         contextUsed: d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null,
         contextBudget: limitVal

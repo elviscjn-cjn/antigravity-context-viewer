@@ -15,7 +15,7 @@
   const FSP_RANK_MAP = {
     range: 1, trange: 1, srange: 1, mrange: 1, fset: 1, prompt: 1, flag: 1,
     model: 1, tool: 1, ev: 1, agent: 1, cat: 1, tok: 1, phase: 1, prog: 1, q: 1,
-    req: 2, file: 2, cmd: 2,
+    req: 2, file: 2, cmd: 2, inj: 2,
     step: 3
   };
   const FSP_TARGET_CARD_OF = {
@@ -32,6 +32,7 @@
     ev: 'context-events',
     agent: 'agent-collab',
     cat: 'context-inspector',
+    inj: 'context-inspector',
     tok: 'token-breakdown',
     phase: 'timing-speed',
     prog: 'command-audit',
@@ -687,6 +688,13 @@
     const onPersistLayout = deps.onPersistLayout || (() => { });
     const onTriggerRescan = deps.onTriggerRescan || (() => { });
     const getCore = deps.getCore || (() => rootScope.__AGContextMeterCore || null);
+    const readContextItemFn = typeof deps.readContextItem === 'function' ? deps.readContextItem : null;
+    const revealContextItemFn = typeof deps.revealContextItem === 'function' ? deps.revealContextItem : null;
+    const openContextItemInIdeFn = typeof deps.openContextItemInIde === 'function' ? deps.openContextItemInIde : null;
+    const readSessionFileFn = typeof deps.readSessionFile === 'function' ? deps.readSessionFile : null;
+    const revealLocalFileFn = typeof deps.revealLocalFile === 'function' ? deps.revealLocalFile : null;
+    const openSessionFileInIdeFn = typeof deps.openSessionFileInIde === 'function' ? deps.openSessionFileInIde : null;
+    const isIdeBridgeFn = typeof deps.isIdeBridge === 'function' ? deps.isIdeBridge : (() => false);
 
     const qs = (sel) => getShadowRoot()?.querySelector?.(sel) || null;
     const qsa = (sel) => Array.from(getShadowRoot()?.querySelectorAll?.(sel) || []);
@@ -826,6 +834,12 @@
       rxCache: new Map(),
       mmCacheKey: '',
       mmCache: null,
+      previewCache: new Map(),
+      previewSeq: 0,
+      previewCollapsedFiles: new Set(),
+      adHocInjectedItems: new Map(),
+      previewFeedback: null,
+      lastRouteForPreview: '',
       boundCleanups: []
     };
 
@@ -1384,6 +1398,11 @@
       if (node.k === 'fset') return tr('fsp.filesCount', { n: String(node.v).split(',').length });
       if (node.k === 'flag') return tr(`fsp.flag.${node.v}`);
       if (node.k === 'cat') return node.v === 'all' ? tr('fsp.all') : tr(`fsp.cat.${node.v}`);
+      if (node.k === 'inj') {
+        const ld = getLedger();
+        const found = (ld.contextStructure?.injectedItems || []).find((x) => x.itemId === node.v) || st.adHocInjectedItems.get(node.v);
+        return found ? String(found.name || found.label || node.v) : String(node.v);
+      }
       if (node.k === 'ev') return tr(`fsp.ev.${node.v}`);
       if (node.k === 'agent') return node.v === 'main' ? tr('fsp.agentMain') : node.v;
       return String(node.v);
@@ -2389,12 +2408,13 @@
           const ti = st.tabs[id] || 0;
           return `${wfHtml}<div class="fsp-bd">${ti === 0 ? tPhase : (ti === 1 ? tTool : tHist)}</div>`;
         }
-        if (iw < 660 || (tier !== 'XL' && tier !== 'FS')) {
+        const useDualCharts = iw >= 640 && (tier === 'XL' || tier === 'FS' || (tier === 'L' && h >= 210));
+        if (!useDualCharts) {
           const ti = st.tabs[id] || 0;
           return `${wfHtml}<div class="fsp-bd">${tPhase}<hr>${ti === 1 ? tHist : tTool}</div>`;
         }
-        const chH = tier === 'FS' ? 120 : 62;
-        const wrapH = tier === 'FS' ? 148 : 88;
+        const chH = tier === 'FS' ? 120 : (tier === 'L' ? 56 : 62);
+        const wrapH = tier === 'FS' ? 148 : (tier === 'L' ? 82 : 88);
         const p50Txt = eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—';
         const topCharts = `<div class="fsp-split2 fsp-eq" style="flex:none;height:${wrapH}px;margin-bottom:6px">`
           + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.wfallTitle'))}<span>${escHtml(tr('fsp.noBrush'))}</span></div><canvas style="height:${chH}px" data-fsp-v="wfall"></canvas></div>`
@@ -2467,6 +2487,14 @@
         });
 
         const injFiltered = (cs.injectedItems || []).filter((x) => !activeCat || x.category === activeCat);
+        const renderInjNameCell = (x) => {
+          const nameTxt = escHtml(x.name);
+          const scopeTag = x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : '';
+          if (x.itemId) {
+            return `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${nameTxt}${scopeTag}</span>`;
+          }
+          return `${nameTxt}${scopeTag}`;
+        };
         const tI = renderSortableTable({
           tableId: 'src_i',
           cls: 'fsp-li',
@@ -2483,17 +2511,18 @@
               { key: 'tokens', label: tr('fsp.col.tokens') }
             ],
           rows: injFiltered.map((x) => ({
-            f: `cat:${x.category || 'skills'}`,
+            f: x.itemId ? `inj:${x.itemId}` : `cat:${x.category || 'skills'}`,
+            cls: x.itemId ? 'fsp-inj-clickable' : '',
             cells: rich
               ? [
                 escHtml(x.kind),
-                escHtml(x.name),
+                renderInjNameCell(x),
                 x.stepIndex != null ? scopeLink(`step:${x.stepIndex}`, `S${x.stepIndex}`) : '—',
                 `${x.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(x.tokens)}`
               ]
               : [
                 escHtml(x.kind),
-                escHtml(x.name),
+                renderInjNameCell(x),
                 `${x.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(x.tokens)}`
               ],
             sv: rich
@@ -4014,33 +4043,59 @@
       },
 
       wfall(ctx, w, h, cv, pal) {
-        // 耗时与速度卡严禁拖选
+        // 耗时与速度卡不启用画布拖选，顶部单行固定留作图例与 P50/P95 统计栏以避免压住柱形与时长数值
         cv._brush = null;
         const pool = getMatchedReqs();
         const sm = h < 20 || cv.classList.contains('fsp-mini');
-        const rows = sm ? 3 : Math.max(5, Math.min(18, Math.floor(h / 8)));
+        const topH = sm ? 0 : 14;
+        const plotH = Math.max(8, h - topH);
+        const rows = sm ? 3 : Math.max(4, Math.min(18, Math.floor(plotH / 8)));
         const list = pool.slice(0, rows).reverse();
         if (!list.length) { cv._hit = null; return; }
         ctx.font = '8px "Cascadia Mono", Consolas, monospace';
         const LW = sm ? 0 : measureAxisLeft(ctx, list.map((r) => `R${r.n}`), 30, w, 6);
         cv._axisLeft = LW;
-        const RW = sm ? 0 : Math.min(72, Math.max(56, Math.floor(w * 0.22)));
-        const pw = Math.max(24, w - LW - RW);
-        const rh = h / list.length;
+        const durLabels = list.map((r) => `${(r.totalDurationSec || 0).toFixed(1)}s`);
+        const maxDurW = sm ? 0 : Math.ceil(Math.max(24, ...durLabels.map((s) => ctx.measureText(s).width + 6)));
+        const pw = Math.max(24, w - LW - maxDurW - 4);
+        const rh = plotH / list.length;
         const mx = Math.max(5, ...list.map((r) => r.totalDurationSec || 1));
-        const sc = Math.max(0.4, (pw - (sm ? 0 : 28)) / mx);
+        const sc = Math.max(0.4, pw / mx);
 
         const durs = pool.slice(0, 60).map((r) => r.totalDurationSec || 0).filter((v) => v > 0).sort((a, b) => a - b);
         const p50 = durs.length ? durs[Math.floor(durs.length * 0.5)] : 0;
         const p95 = durs.length ? durs[Math.min(durs.length - 1, Math.floor(durs.length * 0.95))] : 0;
+
+        if (!sm) {
+          const statStr = `P50 ${p50.toFixed(1)}s · P95 ${p95.toFixed(1)}s`;
+          const statW = Math.ceil(ctx.measureText(statStr).width) + 6;
+          drawText(ctx, statStr, w, 9, 'right', pal.sub);
+          const legItems = [
+            [`■${tr('fsp.col.ttft')}`, pal.a],
+            [`■${tr('fsp.col.out')}`, pal.b],
+            [`■${tr('fsp.col.tool')}`, pal.t]
+          ];
+          const maxLegX = Math.max(LW, w - statW - 6);
+          let lx = 0;
+          for (const [txt, col] of legItems) {
+            const tw = Math.ceil(ctx.measureText(txt).width) + 7;
+            if (lx + tw <= maxLegX) {
+              drawText(ctx, txt, lx, 9, 'left', col);
+              lx += tw;
+            }
+          }
+          ctx.fillStyle = pal.grid;
+          ctx.fillRect(0, topH - 2, w, 1);
+        }
+
         if (!sm && durs.length) {
           for (const [val, col] of [[p50, pal.gridStrong], [p95, hexToRgba(pal.a, 0.65)]]) {
             const xx = LW + val * sc;
-            if (xx < w - RW) {
+            if (xx < w - maxDurW) {
               ctx.strokeStyle = col;
               ctx.setLineDash([2, 2]);
               ctx.beginPath();
-              ctx.moveTo(xx + 0.5, 0);
+              ctx.moveTo(xx + 0.5, topH);
               ctx.lineTo(xx + 0.5, h);
               ctx.stroke();
               ctx.setLineDash([]);
@@ -4051,7 +4106,8 @@
         const H = st.hover.cv === cv ? st.hover : null;
         let hitIdx = -1;
         list.forEach((r, idx) => {
-          const y = idx * rh + 1;
+          const rowTop = topH + idx * rh;
+          const y = rowTop + 1;
           const bh = Math.max(2, rh - 2);
           const ttSec = r.ttftSec || 0;
           const outSec = Math.max(0, (r.modelDurationSec || 0) - ttSec);
@@ -4059,10 +4115,10 @@
           const a = ttSec * sc;
           const b = outSec * sc;
           const c = tlSec * sc;
-          if (H && H.y >= idx * rh && H.y < (idx + 1) * rh) {
+          if (H && H.y >= rowTop && H.y < rowTop + rh) {
             hitIdx = idx;
             ctx.fillStyle = pal.selFill;
-            ctx.fillRect(0, idx * rh, w, rh);
+            ctx.fillRect(0, rowTop, w, rh);
           }
           ctx.fillStyle = pal.a;
           ctx.fillRect(LW, y, a, bh);
@@ -4078,23 +4134,16 @@
           }
           if (!sm && rh >= 6.5) {
             drawText(ctx, `R${r.n}`, 0, y + bh - 0.5, 'left', r.isStreaming ? pal.b : pal.sub);
-            drawText(ctx, `${r.totalDurationSec.toFixed(1)}s`, Math.min(w - RW - 24, LW + a + b + c + 5), y + bh - 0.5, 'left', pal.text);
+            const durX = Math.min(w - maxDurW + 2, LW + a + b + c + 5);
+            drawText(ctx, `${r.totalDurationSec.toFixed(1)}s`, durX, y + bh - 0.5, 'left', pal.text);
           }
         });
-        if (!sm) {
-          const lg = h >= 70 ? 11 : 8;
-          drawText(ctx, `P50 ${p50.toFixed(1)}s`, w, 9, 'right', pal.text);
-          drawText(ctx, `P95 ${p95.toFixed(1)}s`, w, 19, 'right', pal.a);
-          drawText(ctx, `■${tr('fsp.col.ttft')}`, w - RW + 4, h - 2 - lg * 2, 'left', pal.a);
-          drawText(ctx, `■${tr('fsp.col.out')}`, w - RW + 4, h - 2 - lg, 'left', pal.b);
-          drawText(ctx, `■${tr('fsp.col.tool')}`, w - RW + 4, h - 2, 'left', pal.t);
-        }
         cv._hit = !sm && hitIdx >= 0 ? `req:${list[hitIdx].n}` : null;
         if (!sm && hitIdx >= 0 && H) {
           const q = list[hitIdx];
           const outSec = Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0));
           const tlPrefix = q.toolDurEstimated && q.toolDurationSec > 0 ? tr('fsp.approxPrefix') : '';
-          drawTip(ctx, w - RW, h, H.x, H.y, [
+          drawTip(ctx, w, h, H.x, H.y, [
             `R${q.n} · ${q.totalDurationSec.toFixed(1)}s`,
             `${tr('fsp.col.ttft')} ${(q.ttftSec || 0).toFixed(1)}s · ${tr('fsp.col.out')} ${outSec.toFixed(1)}s · ${tr('fsp.col.tool')} ${tlPrefix}${(q.toolDurationSec || 0).toFixed(1)}s`
           ], pal);
@@ -4386,11 +4435,17 @@
           if (maxX > minX) drawSelBox(ctx, minX, maxX, 0, h, pal);
         }
         if (!sm) {
-          for (const [d, lbl] of marks) {
+          // 优先保留大刻度，按垂直像素间距避让相邻刻度标签（|y - lastY| < 11 时跳过次级刻度文字）
+          let lastLabelY = -999;
+          const orderedMarks = [...marks].reverse();
+          for (const [d, lbl] of orderedMarks) {
             const y = Y(d);
             ctx.fillStyle = pal.grid;
             ctx.fillRect(LW, Math.round(y), w - LW, 1);
-            drawText(ctx, lbl, 0, y + 3, 'left', pal.sub);
+            if (Math.abs(y - lastLabelY) >= 11) {
+              drawText(ctx, lbl, 0, Math.min(h - 1, y + 3), 'left', pal.sub);
+              lastLabelY = y;
+            }
           }
         }
         const H = st.hover.cv === cv ? st.hover : null;
@@ -4598,19 +4653,22 @@
         const hi = Math.max(...vals, lo + 1e-4);
         const colList = [pal.a, pal.g, pal.g, pal.t, pal.b, pal.x, pal.t, pal.sub, pal.a, pal.p, pal.sub, pal.b];
         const col = colList[ki] || pal.b;
+        // 迷你折线限制在格内下半部绘制，避免与文字及副文案行高重叠
+        const bandTop = Math.max(h * 0.54, h - 18);
+        const bandH = Math.max(5, h - 2 - bandTop);
         ctx.beginPath();
         vals.forEach((v, i) => {
           const x = (i / (vals.length - 1)) * w;
-          const y = h - 2 - ((v - lo) / (hi - lo)) * (h - 5);
+          const y = h - 2 - ((v - lo) / (hi - lo)) * bandH;
           if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         });
-        ctx.strokeStyle = hexToRgba(col, 0.9);
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = hexToRgba(col, 0.58);
+        ctx.lineWidth = 1.15;
         ctx.stroke();
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
-        ctx.fillStyle = hexToRgba(col, 0.14);
+        ctx.fillStyle = hexToRgba(col, 0.10);
         ctx.fill();
         if (allowBrush) drawBrushOverlay(ctx, h, cv, 0, h, pal);
       };
@@ -4726,7 +4784,16 @@
       const sc = fb.querySelector('.fsp-scopes');
       const cntEl = fb.querySelector('.fsp-cnt');
       const qInp = qs('#fsp-q');
-      if (qInp) qInp.placeholder = tr('fsp.search.placeholder');
+      const fbW = fb.clientWidth || getPanelEl()?.clientWidth || 720;
+      const chipCount = (st.winScope ? 1 : 0) + st.chain.length + st.extras.length + Object.keys(st.sorts).length;
+      const fullPh = tr('fsp.search.placeholder');
+      const shortPh = tr('fsp.search.placeholderCompact');
+      const estFullNeedPx = Math.ceil(fullPh.length * (isRtl() ? 6.6 : 7.8)) + 34;
+      const useCompactPlaceholder = fbW < 560 || (fbW < 820 && chipCount >= 2) || (qInp && qInp.clientWidth > 40 && qInp.clientWidth + 4 < estFullNeedPx && fbW < 720);
+      toggleCls(fb, 'fsp-narrow-q', useCompactPlaceholder);
+      if (qInp) {
+        qInp.placeholder = useCompactPlaceholder && shortPh !== 'fsp.search.placeholderCompact' ? shortPh : fullPh;
+      }
       if (!sc || !cntEl) return;
 
       const mm = getMatchState();
@@ -4855,7 +4922,7 @@
         add('prompt', p.id, p.title, p.reqStart != null ? `R${p.reqStart}–R${p.reqEnd}` : '', `prompt:${p.id}`);
       }
       for (const x of (ld.contextStructure.injectedItems || [])) {
-        add('skill', x.kind, x.name, formatTokK(x.tokens), `cat:${x.category || 'skills'}`);
+        add('skill', x.kind, x.scope ? `${x.name} (${x.scope})` : x.name, formatTokK(x.tokens), x.itemId ? `inj:${x.itemId}` : `cat:${x.category || 'skills'}`);
       }
       for (const ag of ld.agents) {
         add('skill', tr('fsp.col.agent'), ag.isMain ? tr('fsp.agentMain') : ag.name, `${ag.reqCount} R`, `agent:${ag.name}`);
@@ -5131,11 +5198,26 @@
 
       // 4. file
       if (node.k === 'file') {
-        const fl = ld.files.find((f) => f.basename === node.v) || { basename: node.v, primaryKind: 'read', addedLines: 0, removedLines: 0, readCount: 0, writeCount: 0, testStatus: 'read_only' };
-        const ops = sts.filter((s) => s.fileRef === node.v);
+        const fl = ld.files.find((f) => f.basename === node.v || f.path === node.v) || { basename: node.v, path: node.v, primaryKind: 'read', addedLines: 0, removedLines: 0, readCount: 0, writeCount: 0, testStatus: 'read_only', operations: [] };
+        const ops = sts.filter((s) => s.fileRef === fl.basename || s.fileRef === node.v);
         const reqNums = Array.from(new Set(ops.map((s) => s.reqNum).filter((n) => n != null)));
         const tsCls = fl.testStatus === 'tested_ok' ? 'fsp-ok' : (fl.testStatus === 'tested_fail' ? 'fsp-bad' : (fl.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
+        const filePathStr = String(fl.path || fl.basename || '');
+        const hasPath = Boolean(filePathStr && (/[\\/]/.test(filePathStr) || /^[a-zA-Z]:/.test(filePathStr)));
+        const pvKey = `file:${filePathStr}`;
+        const isExpanded = !st.previewCollapsedFiles.has(pvKey);
+        const hlRange = extractRecentFileLineRange(fl);
         let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
+        html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions">`
+          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
+          + (hasPath && revealLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
+          + (hasPath && isIdeBridgeFn() && openSessionFileInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-file" data-fsp-pv-path="${escHtml(filePathStr)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
+          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
+          + `</div>`;
+        if (readSessionFileFn && isExpanded) {
+          const rangeMeta = hlRange ? ` data-fsp-hl-start="${hlRange.start}" data-fsp-hl-end="${hlRange.end}"` : '';
+          html += `<div class="fsp-codeview-slot" data-fsp-codeview-kind="file" data-fsp-codeview-key="${escHtml(pvKey)}" data-fsp-codeview-path="${escHtml(filePathStr)}"${rangeMeta} data-testid="fsp-file-codeview"></div>`;
+        }
         html += kv([
           [tr('fsp.col.diff'), `<span class="fsp-ok">+${fl.addedLines}</span> <span class="fsp-bad">-${fl.removedLines}</span>`],
           [tr('fsp.file.readOp'), String(fl.readCount), 'tool:read_file'],
@@ -5148,11 +5230,34 @@
         if (reqNums.length) {
           html += `<h4>${escHtml(tr('fsp.drawer.involvedReqs'))}</h4><div class="fsp-tags">${reqNums.slice(0, 24).map((n) => scopeLink(`req:${n}`, `<em>R${n}</em>`)).join('')}</div>`;
         }
-        const co = topByCount(ld.steps.filter((s) => reqNums.includes(s.reqNum) && s.fileRef && s.fileRef !== node.v), (s) => s.fileRef).slice(0, 6);
+        const co = topByCount(ld.steps.filter((s) => reqNums.includes(s.reqNum) && s.fileRef && s.fileRef !== fl.basename), (s) => s.fileRef).slice(0, 6);
         if (co.length) {
           const mx = Math.max(1, co[0][1]);
           html += `<h4>${escHtml(tr('fsp.drawer.coFiles'))}</h4>${co.map(([fn, n]) => hbar(n / mx, pal.t, escHtml(fn), escHtml(tr('fsp.drawer.runsCount', { n })), `file:${fn}`)).join('')}`;
         }
+        return html;
+      }
+
+      // 4.5 inj (受控规则 / 记忆 / Skill / MCP 注入项原地源码预览)
+      if (node.k === 'inj') {
+        const itemId = String(node.v || '').trim();
+        const found = (ld.contextStructure?.injectedItems || []).find((x) => x.itemId === itemId)
+          || st.adHocInjectedItems.get(itemId)
+          || { itemId, kind: 'rule', name: itemId, scope: '', tokens: 0, category: 'rules' };
+        const pvKey = `inj:${itemId}`;
+        const scopeDisp = found.scope || found.server || found.meta || '—';
+        let html = `<div class="fsp-dt"><b>${escHtml(found.name || found.label || itemId)}</b><span class="fsp-mu">${escHtml(found.kind || 'rule')}</span></div>`;
+        html += kv([
+          [tr('fsp.col.type'), escHtml(found.kind || 'rule')],
+          [tr('fsp.preview.scopeLabel'), escHtml(scopeDisp)],
+          [tr('fsp.col.tokens'), found.tokens > 0 ? `${found.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(found.tokens)}` : '—']
+        ]);
+        html += `<div class="fsp-pv-bar" data-testid="fsp-inj-actions">`
+          + (revealContextItemFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-inj" data-fsp-pv-id="${escHtml(itemId)}" data-testid="fsp-inj-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
+          + (isIdeBridgeFn() && openContextItemInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-inj" data-fsp-pv-id="${escHtml(itemId)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
+          + `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-inj-copy">${escHtml(tr('fsp.preview.copy'))}</button>`
+          + `</div>`;
+        html += `<div class="fsp-codeview-slot" data-fsp-codeview-kind="inj" data-fsp-codeview-key="${escHtml(pvKey)}" data-fsp-codeview-id="${escHtml(itemId)}" data-testid="fsp-inj-codeview"></div>`;
         return html;
       }
 
@@ -5359,8 +5464,15 @@
               cls: 'fsp-li',
               columns: [{ key: 'kind', label: tr('fsp.col.type') }, { key: 'name', label: tr('fsp.col.injected') }, { key: 'tokens', label: tr('fsp.col.tokens') }],
               rows: inj.map((x) => ({
-                f: x.stepIndex != null ? `step:${x.stepIndex}` : `cat:${x.category}`,
-                cells: [escHtml(x.kind), escHtml(x.name), formatTokK(x.tokens)],
+                f: x.itemId ? `inj:${x.itemId}` : (x.stepIndex != null ? `step:${x.stepIndex}` : `cat:${x.category}`),
+                cls: x.itemId ? 'fsp-inj-clickable' : '',
+                cells: [
+                  escHtml(x.kind),
+                  x.itemId
+                    ? `<span class="fsp-inj-name" title="${escHtml(tr('fsp.preview.clickHint'))}"><span class="fsp-inj-ico" aria-hidden="true">📄</span>${escHtml(x.name)}${x.scope ? `<span class="fsp-inj-scope">${escHtml(x.scope)}</span>` : ''}</span>`
+                    : escHtml(x.name),
+                  formatTokK(x.tokens)
+                ],
                 sv: [x.kind, x.name, x.tokens]
               }))
             });
@@ -5437,6 +5549,156 @@
         + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`;
     }
 
+    function extractRecentFileLineRange(fl) {
+      const ops = Array.isArray(fl?.operations) ? fl.operations : [];
+      for (let i = ops.length - 1; i >= 0; i--) {
+        const op = ops[i];
+        if (!op || typeof op !== 'object') continue;
+        const s = Number(op.startLine);
+        const e = Number(op.endLine);
+        if (Number.isInteger(s) && s >= 1) {
+          return { start: s, end: (Number.isInteger(e) && e >= s) ? e : s };
+        }
+        const rng = String(op.range || op.rangeOrDetail || '').trim();
+        const m = rng.match(/L?(\d+)\s*[-–~:]\s*L?(\d+)/i);
+        if (m) {
+          const rs = Number(m[1]);
+          const re = Number(m[2]);
+          if (rs >= 1 && re >= rs) return { start: rs, end: re };
+        }
+      }
+      return null;
+    }
+
+    function formatPreviewBytes(bytes) {
+      const n = Number(bytes || 0);
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      if (n >= 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${Math.max(0, Math.round(n))} B`;
+    }
+
+    function mapPreviewErrorText(errorCode) {
+      if (errorCode === 'file_not_found') return tr('fsp.preview.errNotFound');
+      if (errorCode === 'permission_denied') return tr('fsp.preview.errPermission');
+      if (errorCode === 'outside_scan_root') return tr('fsp.preview.errOutsideRoot');
+      if (errorCode === 'untracked_session_file') return tr('fsp.preview.errUntracked');
+      if (errorCode === 'binary_file') return tr('fsp.preview.errBinary');
+      return tr('fsp.preview.errReadFailed');
+    }
+
+    function renderCodePreviewIntoSlot(slotEl, rec, hlStart, hlEnd) {
+      if (!slotEl) return;
+      const doc = slotEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      if (!doc) return;
+      const mk = (tag, cls, txt) => {
+        const n = doc.createElement(tag);
+        if (cls) n.className = cls;
+        if (txt !== undefined && txt !== null) n.textContent = String(txt);
+        return n;
+      };
+      const wrap = mk('div', 'fsp-pv-box');
+      if (st.previewFeedback && st.previewFeedback.key === slotEl.dataset.fspCodeviewKey && (Date.now() - st.previewFeedback.at) < 2600) {
+        wrap.appendChild(mk('div', 'fsp-pv-toast', st.previewFeedback.text));
+      }
+      if (!rec || rec.status === 'loading') {
+        wrap.appendChild(mk('div', 'fsp-pv-state', tr('fsp.preview.loading')));
+      } else if (rec.status === 'error' || !rec.data?.ok) {
+        wrap.appendChild(mk('div', 'fsp-pv-state fsp-bad', mapPreviewErrorText(rec.data?.errorCode)));
+      } else {
+        const data = rec.data;
+        if (data.truncated) {
+          const limLabel = formatPreviewBytes(data.maxBytes || data.shownBytes || 262144);
+          const totLabel = formatPreviewBytes(data.totalBytes || data.shownBytes || 0);
+          const banner = mk('div', 'fsp-pv-banner', tr('fsp.preview.truncated', { limit: limLabel, size: totLabel }));
+          banner.setAttribute('data-testid', 'fsp-codeview-truncated');
+          wrap.appendChild(banner);
+        }
+        const rawText = String(data.content ?? '');
+        if (!rawText) {
+          wrap.appendChild(mk('div', 'fsp-pv-state', tr('fsp.preview.empty')));
+        } else {
+          const linesWrap = mk('div', 'fsp-cv-lines');
+          linesWrap.setAttribute('dir', 'ltr');
+          linesWrap.setAttribute('data-testid', 'fsp-codeview-lines');
+          const lines = rawText.split(/\r?\n/);
+          const maxRenderLines = 4000;
+          const renderCnt = Math.min(lines.length, maxRenderLines);
+          let firstHlRow = null;
+          for (let i = 0; i < renderCnt; i++) {
+            const lnNo = i + 1;
+            const isHl = hlStart > 0 && lnNo >= hlStart && lnNo <= (hlEnd >= hlStart ? hlEnd : hlStart);
+            const row = mk('div', isHl ? 'fsp-cv-line is-hl' : 'fsp-cv-line');
+            row.setAttribute('data-line', String(lnNo));
+            row.appendChild(mk('span', 'fsp-cv-ln', String(lnNo)));
+            const tx = mk('span', 'fsp-cv-tx');
+            tx.appendChild(doc.createTextNode(lines[i]));
+            row.appendChild(tx);
+            linesWrap.appendChild(row);
+            if (isHl && !firstHlRow) firstHlRow = row;
+          }
+          if (lines.length > maxRenderLines) {
+            linesWrap.appendChild(mk('div', 'fsp-pv-state', tr('fsp.preview.moreLines', { n: lines.length - maxRenderLines })));
+          }
+          wrap.appendChild(linesWrap);
+          if (firstHlRow && typeof firstHlRow.scrollIntoView === 'function') {
+            setTimeout(() => {
+              try { firstHlRow.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch { }
+            }, 0);
+          }
+        }
+      }
+      if (typeof slotEl.replaceChildren === 'function') slotEl.replaceChildren(wrap);
+      else { slotEl.innerHTML = ''; slotEl.appendChild(wrap); }
+    }
+
+    function mountDrawerCodePreview(dr) {
+      if (!dr) return;
+      const slot = dr.querySelector('.fsp-codeview-slot');
+      if (!slot) return;
+      const pvKind = slot.dataset.fspCodeviewKind || '';
+      const pvKey = slot.dataset.fspCodeviewKey || '';
+      const hlStart = Number(slot.dataset.fspHlStart || 0);
+      const hlEnd = Number(slot.dataset.fspHlEnd || 0);
+      if (!pvKey) return;
+
+      const cached = st.previewCache.get(pvKey);
+      if (cached && (cached.status === 'ready' || cached.status === 'error' || cached.status === 'loading')) {
+        renderCodePreviewIntoSlot(slot, cached, hlStart, hlEnd);
+        return;
+      }
+
+      const reqSeq = ++st.previewSeq;
+      const loadingRec = { status: 'loading', seq: reqSeq, data: null };
+      st.previewCache.set(pvKey, loadingRec);
+      renderCodePreviewIntoSlot(slot, loadingRec, hlStart, hlEnd);
+
+      const loadPromise = pvKind === 'inj'
+        ? (readContextItemFn ? Promise.resolve().then(() => readContextItemFn(slot.dataset.fspCodeviewId || '')) : Promise.resolve({ ok: false, errorCode: 'read_failed' }))
+        : (readSessionFileFn ? Promise.resolve().then(() => readSessionFileFn({ sessionId: getLedger().route || '', filePath: slot.dataset.fspCodeviewPath || '' })) : Promise.resolve({ ok: false, errorCode: 'read_failed' }));
+
+      loadPromise.then((res) => {
+        if (st.disposed) return;
+        const finalRec = (res && res.ok)
+          ? { status: 'ready', seq: reqSeq, data: res }
+          : { status: 'error', seq: reqSeq, data: res || { ok: false, errorCode: 'read_failed' } };
+        st.previewCache.set(pvKey, finalRec);
+        if (reqSeq !== st.previewSeq) return;
+        const liveSlot = qs('#fsp-drawer .fsp-codeview-slot');
+        if (liveSlot && liveSlot.dataset.fspCodeviewKey === pvKey) {
+          renderCodePreviewIntoSlot(liveSlot, finalRec, Number(liveSlot.dataset.fspHlStart || 0), Number(liveSlot.dataset.fspHlEnd || 0));
+        }
+      }).catch(() => {
+        if (st.disposed) return;
+        const errRec = { status: 'error', seq: reqSeq, data: { ok: false, errorCode: 'read_failed' } };
+        st.previewCache.set(pvKey, errRec);
+        if (reqSeq !== st.previewSeq) return;
+        const liveSlot = qs('#fsp-drawer .fsp-codeview-slot');
+        if (liveSlot && liveSlot.dataset.fspCodeviewKey === pvKey) {
+          renderCodePreviewIntoSlot(liveSlot, errRec, Number(liveSlot.dataset.fspHlStart || 0), Number(liveSlot.dataset.fspHlEnd || 0));
+        }
+      });
+    }
+
     function renderDrawer() {
       const dr = qs('#fsp-drawer');
       if (!dr) return;
@@ -5484,6 +5746,7 @@
           : '';
         db.innerHTML = hiddenBanner + buildDrawerDetailHtml(focus);
         db.scrollTop = prevScroll;
+        mountDrawerCodePreview(dr);
         scheduleDraw();
       }
     }
@@ -6094,6 +6357,52 @@
         const openBtn = target.closest?.('[data-fsp-open]');
         if (openBtn) { e.stopPropagation(); st.openSummaryId = st.openSummaryId === openBtn.dataset.fspOpen ? null : openBtn.dataset.fspOpen; layout(false); return; }
 
+        const pvBtn = target.closest?.('[data-fsp-pv-act]');
+        if (pvBtn) {
+          e.stopPropagation();
+          const act = pvBtn.dataset.fspPvAct;
+          const pvKey = pvBtn.dataset.fspPvKey || '';
+          const setFeedback = (key, text) => {
+            st.previewFeedback = { key, text, at: Date.now() };
+            const liveSlot = qs('#fsp-drawer .fsp-codeview-slot');
+            if (liveSlot && liveSlot.dataset.fspCodeviewKey === key) {
+              const rec = st.previewCache.get(key);
+              renderCodePreviewIntoSlot(liveSlot, rec, Number(liveSlot.dataset.fspHlStart || 0), Number(liveSlot.dataset.fspHlEnd || 0));
+            }
+          };
+          if (act === 'toggle-file-pv' && pvKey) {
+            if (st.previewCollapsedFiles.has(pvKey)) st.previewCollapsedFiles.delete(pvKey);
+            else st.previewCollapsedFiles.add(pvKey);
+            renderDrawer();
+          } else if (act === 'reveal-inj' && revealContextItemFn) {
+            const iid = pvBtn.dataset.fspPvId || '';
+            void Promise.resolve(revealContextItemFn(iid)).then((res) => {
+              setFeedback(`inj:${iid}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode));
+            });
+          } else if (act === 'open-ide-inj' && openContextItemInIdeFn) {
+            void Promise.resolve(openContextItemInIdeFn(pvBtn.dataset.fspPvId || ''));
+          } else if (act === 'reveal-file' && revealLocalFileFn) {
+            const fp = pvBtn.dataset.fspPvPath || '';
+            void Promise.resolve(revealLocalFileFn(fp)).then((res) => {
+              setFeedback(`file:${fp}`, res?.ok ? tr('fsp.preview.revealed') : mapPreviewErrorText(res?.errorCode));
+            });
+          } else if (act === 'open-ide-file' && openSessionFileInIdeFn) {
+            void Promise.resolve(openSessionFileInIdeFn(pvBtn.dataset.fspPvPath || ''));
+          } else if (act === 'copy-pv' && pvKey) {
+            const rec = st.previewCache.get(pvKey);
+            const content = rec?.data?.ok ? String(rec.data.content || '') : '';
+            if (content) {
+              try {
+                if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                  void navigator.clipboard.writeText(content);
+                }
+              } catch { }
+              setFeedback(pvKey, tr('fsp.preview.copied'));
+            }
+          }
+          return;
+        }
+
         const inDr = Boolean(target.closest?.('#fsp-drawer'));
         const fNode = target.closest?.('[data-fsp-f]');
         if (fNode && fNode.dataset.fspF) {
@@ -6546,6 +6855,13 @@
         nextLedger.totals.totalCostUSD,
         nextLedger.isLiveStreaming
       ].join('|');
+      const nextRoute = String(nextLedger.route || '');
+      if (st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute) {
+        st.previewCache.clear();
+        st.previewCollapsedFiles.clear();
+        st.previewFeedback = null;
+      }
+      if (nextRoute) st.lastRouteForPreview = nextRoute;
       st.ledger = nextLedger;
       st.ledgerSig = sig;
       st.rxCacheKey = '';
@@ -6566,6 +6882,25 @@
       renderCustPopover();
       renderDrawer();
       layout(true);
+    }
+
+    function openInjectedItemPreview(item) {
+      const itemId = typeof item === 'string' ? item.trim() : String(item?.itemId || '').trim();
+      if (!itemId) return false;
+      if (item && typeof item === 'object') {
+        st.adHocInjectedItems.set(itemId, {
+          itemId,
+          kind: item.kind || 'rule',
+          name: item.name || item.label || itemId,
+          scope: item.scope || item.meta || '',
+          server: item.server || '',
+          tokens: Number(item.tokens || item.estimatedTokens || 0),
+          isEstimated: true
+        });
+      }
+      if (!st.mounted) mount();
+      applyAction(`inj:${itemId}`, { fromDrawer: false, openDrawer: true });
+      return true;
     }
 
     function dispose() {
@@ -6595,6 +6930,7 @@
       buildSearchIndex,
       setCardSpanSmart,
       renderSearchPop,
+      openInjectedItemPreview,
       getState: () => ({
         presetId: st.presetId,
         modified: st.modified,

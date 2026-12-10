@@ -542,3 +542,98 @@ test('上下文跳转-无主分类行时仍展示本机 MCP 说明清单', () =>
   assert.equal(insInv.count, 1);
   assert.equal(insInv.items[0].itemId, 'id_ins_1');
 });
+
+test('会话文件受控预览: 追踪文本文件可读、大文件256KB截断、二进制拒绝、目录外未追踪路径拒绝且IPC与live-host一致', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sess-file-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const wsDir = path.join(root, 'workspace');
+  const outsideDir = path.join(root, 'outside');
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(outsideDir, { recursive: true });
+
+  const trackedFile = path.join(wsDir, 'app.js');
+  fs.writeFileSync(trackedFile, 'const a = 1;\nconst secretMarker = "TRACKED_LINE_2";\n', 'utf8');
+  const bigFile = path.join(wsDir, 'large.txt');
+  fs.writeFileSync(bigFile, 'X'.repeat(300 * 1024), 'utf8');
+  const binFile = path.join(wsDir, 'data.bin');
+  fs.writeFileSync(binFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02]));
+  const outsideFile = path.join(outsideDir, 'private.txt');
+  fs.writeFileSync(outsideFile, 'OUTSIDE_PRIVATE_TEXT', 'utf8');
+
+  const sid = 'sess-preview-security-1';
+  collector.registerSessionTouchedFiles(sid, [trackedFile, bigFile, binFile], wsDir);
+
+  // 1. 会话轨迹已追踪的文本文件可正常读取
+  const okRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: trackedFile });
+  assert.equal(okRes.ok, true);
+  assert.match(okRes.content, /TRACKED_LINE_2/);
+  assert.equal(okRes.truncated, false);
+
+  // 2. 超过 256 KB 的文本文件截断并标记 truncated
+  const bigRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: bigFile });
+  assert.equal(bigRes.ok, true);
+  assert.equal(bigRes.truncated, true);
+  assert.equal(bigRes.shownBytes, 256 * 1024);
+
+  // 3. 二进制文件拒绝返回 binary_file
+  const binRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: binFile });
+  assert.equal(binRes.ok, false);
+  assert.equal(binRes.errorCode, 'binary_file');
+
+  // 4. 目录外未追踪文件严格拒绝返回 untracked_session_file
+  const outRes = collector.readSessionTouchedFile({ sessionId: sid, filePath: outsideFile });
+  assert.equal(outRes.ok, false);
+  assert.equal(outRes.errorCode, 'untracked_session_file');
+
+  // 5. 标准版 IPC 与插件版 live-host 路由返回一致
+  const ipcHandlers = new Map();
+  meterMain.registerMeterIpcHandlers({ handle(ch, fn) { ipcHandlers.set(ch, fn); } });
+  const readSessIpc = ipcHandlers.get('context-meter:read-session-file');
+  assert.equal(typeof readSessIpc, 'function');
+
+  const secret = 'sess-file-secret';
+  const origin = 'http://127.0.0.1:43211';
+  const handler = createLiveRequestHandler({ secret, getAllowedOrigins: () => new Set([origin]) });
+  const srv = http.createServer(handler);
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise(r => { srv.close(() => r()); srv.closeAllConnections?.(); }));
+  const port = srv.address().port;
+
+  const postLive = (route, body) => new Promise((resolve, reject) => {
+    const raw = JSON.stringify(body);
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: route,
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        'X-AG-Context-Token': secret,
+        'Content-Length': Buffer.byteLength(raw)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    req.end(raw);
+  });
+
+  const mockLocalEvent = {
+    senderFrame: { url: 'http://127.0.0.1:43211/c/test-session' },
+    sender: { getURL: () => 'http://127.0.0.1:43211/c/test-session' }
+  };
+  const ipcOk = await readSessIpc(mockLocalEvent, { sessionId: sid, filePath: trackedFile });
+  const liveOk = await postLive('/read-session-file', { sessionId: sid, filePath: trackedFile });
+  assert.equal(liveOk.status, 200);
+  assert.deepEqual(liveOk.json, ipcOk);
+
+  const ipcDeny = await readSessIpc(mockLocalEvent, { sessionId: sid, filePath: outsideFile });
+  const liveDeny = await postLive('/read-session-file', { sessionId: sid, filePath: outsideFile });
+  assert.equal(liveDeny.status, 200);
+  assert.deepEqual(liveDeny.json, ipcDeny);
+  assert.equal(ipcDeny.errorCode, 'untracked_session_file');
+});

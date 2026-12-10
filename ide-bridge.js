@@ -112,7 +112,8 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
   '/context-env-inventory',
   '/read-context-item',
   '/reveal-context-item',
-  '/open-context-item'
+  '/open-context-item',
+  '/read-session-file'
 ]);
 
 const ALLOWED_IDE_BRIDGE_ROUTES = Object.freeze([
@@ -1288,6 +1289,11 @@ function createIdeBridge(options = {}) {
         };
       }
       return readContextInventoryItemById(itemId);
+    }
+
+    if (cleanRoute === '/read-session-file') {
+      const { readSessionTouchedFile } = require('./meter-collector');
+      return readSessionTouchedFile(request && typeof request === 'object' ? request : {});
     }
 
     if (cleanRoute === '/accounts-overview') {
