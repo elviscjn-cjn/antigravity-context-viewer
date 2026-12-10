@@ -450,6 +450,70 @@ function isFileLockError(err) {
 }
 
 /**
+ * 内核增强漂移检测与补回：
+ * 宿主或 agy 更新会把 language_server / agy.exe 换成官方原版，而 app.asar 不一定同时被覆盖，
+ * 此时保存的“中文标题已开启”配置仍在，但内核补丁已丢失。该函数只在检测到漂移时，
+ * 按已保存的意图重新写入内核补丁；无保存意图、平台不支持或无漂移时不做任何写入。
+ */
+async function reapplySavedEnhanceIfDrifted(options = {}) {
+  const stateDir = options.stateDir;
+  const result = { attempted: false, skipped: true, reason: 'no_saved_enhance_intent' };
+  if (options.recoverEnhance === false) {
+    return { ...result, reason: 'disabled' };
+  }
+  // 隔离测试目录默认不触碰真实内核，除非测试显式注入 enhanceTargets
+  if (!Array.isArray(options.enhanceTargets) && stateDir && isIsolatedTestPath(stateDir)) {
+    return { ...result, reason: 'isolated_test_path' };
+  }
+  try {
+    const {
+      getEnhanceStatusAsync,
+      applyEnhancePatchAsync,
+      normalizeChineseTitleMode,
+      normalizePromptTier
+    } = require('./meter-enhance');
+    const enhanceOpts = {
+      ...(stateDir ? { agDir: stateDir } : {}),
+      ...(Array.isArray(options.enhanceTargets) ? { targets: options.enhanceTargets } : {}),
+      ...(options._platform ? { platform: options._platform } : {}),
+      ...(options._arch ? { arch: options._arch } : {})
+    };
+    const st = await getEnhanceStatusAsync({ ...enhanceOpts, skipProcessCheck: true });
+    if (st?.supported === false) {
+      return { ...result, reason: st.reason || 'enhance_unsupported_on_platform' };
+    }
+    // 直接用已保存的意图和每个内核二进制的实际状态对比，不依赖 syncState 的推断
+    const cfg = loadModulesConfig(stateDir ? { stateDir } : {});
+    const wantTitle = normalizeChineseTitleMode(cfg?.modules?.enhance?.chineseTitle);
+    const wantTier = normalizePromptTier(cfg?.modules?.enhance?.promptTier);
+    const binaries = (st?.binaries || []).filter((b) => b.exists && !b.error);
+    const titleDrift = wantTitle === true && binaries.some((b) => b.chineseTitleMode !== 'zh');
+    const tierDrift = typeof wantTier === 'number' && wantTier > 0 && binaries.some((b) => b.promptTier !== wantTier);
+    if (!titleDrift && !tierDrift) {
+      return { ...result, reason: (wantTitle === true || wantTier > 0) ? 'in_sync' : 'no_saved_enhance_intent' };
+    }
+    const applied = await applyEnhancePatchAsync(
+      {
+        ...(tierDrift ? { promptTier: wantTier } : {}),
+        ...(titleDrift ? { chineseTitle: true } : {})
+      },
+      enhanceOpts
+    );
+    return {
+      attempted: true,
+      skipped: false,
+      reapplied: Boolean(applied?.ok),
+      ok: Boolean(applied?.ok),
+      titleDrift,
+      tierDrift,
+      result: applied
+    };
+  } catch (err) {
+    return { attempted: true, skipped: false, ok: false, error: err?.message || String(err) };
+  }
+}
+
+/**
  * 执行宿主更新检测与自动无损恢复（支持 checkOnly、写前预检拦截、多版本备份、模块与内核增强延续）。
  */
 async function recoverHostInstallation(options = {}) {
@@ -485,11 +549,14 @@ async function recoverHostInstallation(options = {}) {
   }
 
   if (inspected.state === 'healthy' && options.force !== true) {
+    // app.asar 完好并不代表内核补丁还在（例如仅 agy / language_server 被更新），补回丢失的内核增强
+    const enhanceRecovery = await reapplySavedEnhanceIfDrifted({ ...options, stateDir: inspected.stateDir });
     return {
       ok: true,
       action: 'noop',
-      changed: false,
+      changed: Boolean(enhanceRecovery.reapplied),
       reason: 'already_healthy',
+      enhanceRecovery,
       inspected
     };
   }
@@ -629,5 +696,6 @@ module.exports = {
   inspectHostRecoveryState,
   backupHostAsarByVersion,
   recoverHostInstallation,
+  reapplySavedEnhanceIfDrifted,
   runPreflightChecks
 };

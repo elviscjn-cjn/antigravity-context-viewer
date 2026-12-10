@@ -513,6 +513,25 @@ test('宿主更新覆盖自动检测、按版本备份隔离、模块与增强�
   assert.equal(recAgain.action, 'noop');
   assert.equal(recAgain.changed, false);
 
+  // 3.1 仅内核被更新（app.asar 仍健康）：补丁在配置里还是“开”，但二进制已回到官方原版
+  //     未漂移时不得改写内核；漂移后 recover 必须按已保存的配置补回中文标题
+  const peBeforeNoDrift = sha256(pePath);
+  const asarBeforeDrift = sha256(activeAsar);
+  const noDriftRes = await recoverHostInstallation({ asarPath: activeAsar, stateDir, noHotInject: true, enhanceTargets });
+  assert.equal(noDriftRes.action, 'noop');
+  assert.equal(noDriftRes.changed, false);
+  assert.equal(noDriftRes.enhanceRecovery.reapplied, undefined, '内核与保存配置一致时不应重复写入');
+  assert.equal(sha256(pePath), peBeforeNoDrift, '无漂移时不得改写内核二进制');
+
+  fs.writeFileSync(pePath, buildMockEnhancePe64());
+  assert.notEqual(enhance.inspectChineseTitleRules(fs.readFileSync(pePath)).mode, 'zh', '模拟更新后内核应回到英文标题');
+  const driftRes = await recoverHostInstallation({ asarPath: activeAsar, stateDir, noHotInject: true, enhanceTargets });
+  assert.equal(driftRes.action, 'noop', 'asar 健康时仍为 noop 动作');
+  assert.equal(driftRes.enhanceRecovery.reapplied, true, '内核补丁丢失后必须自动补回');
+  assert.equal(driftRes.changed, true);
+  assert.equal(enhance.inspectChineseTitleRules(fs.readFileSync(pePath)).mode, 'zh', '补回后内核必须恢复中文标题');
+  assert.equal(sha256(activeAsar), asarBeforeDrift, '仅补内核时不应改动 app.asar');
+
   // 4. 写前预检拦截：不兼容宿主入口结构 (verifyCleanStructure 失败) 绝不强写
   const badStructAsar = await createHostAsarFixture(root, '2.99.0', '"use strict"; exports.broken = () => 1;\n', 'bad-struct.asar');
   const badShaBefore = sha256(badStructAsar);
