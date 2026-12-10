@@ -11759,6 +11759,21 @@
     for (const c of placedCalls) {
       placedCallsSumTokens += Number(c.totalTokens ?? ((c.inputTokens || 0) + (c.cacheReadTokens || 0) + (c.outputTokens || 0)));
     }
+    let totalThinkingAll = 0;
+    for (const c of allCalls) {
+      totalThinkingAll += Math.max(0, Number(c.thinkingTokens || 0));
+    }
+    const regularOutputAll = Math.max(0, totalOutAll - totalThinkingAll);
+    const reqCostRollup = summarizeSessionRequestCosts(allCalls);
+    const sessionCostSummary = {
+      totalCostUSD: reqCostRollup.costUSD,
+      cacheSavingsUSD: reqCostRollup.savingsUSD,
+      savingsRatio: reqCostRollup.savingsRatio,
+      pricedCount: reqCostRollup.rows.length - reqCostRollup.unpriced,
+      unpricedCount: reqCostRollup.unpriced,
+      totalCount: allCalls.length,
+      hasAnyPriced: (reqCostRollup.rows.length - reqCostRollup.unpriced) > 0
+    };
     const sessionTokenTotals = {
       callCount: totalCallsAll,
       mainCallCount: totalMainAll,
@@ -11766,6 +11781,8 @@
       inputTokens: totalInpAll,
       cacheReadTokens: totalCapAll,
       outputTokens: totalOutAll,
+      thinkingTokens: totalThinkingAll,
+      regularOutputTokens: regularOutputAll,
       totalTokens: totalTokAll,
       mainOnly: mainOnlyTotals,
       subagentsOnly: subOnlyTotals,
@@ -11796,6 +11813,7 @@
       subagentCallsCount: totalSubAll,
       modelBreakdown,
       sessionTokenTotals,
+      sessionCostSummary,
       ...(cliReportedUsage ? { cliReportedUsage } : {}),
       cacheSummary: overallCacheSummary,
       contextDeltaSummary,
@@ -14506,7 +14524,833 @@
     return 'unknown';
   }
 
+  const FULL_PANEL_CARD_IDS = Object.freeze([
+    'overview-kpi',
+    'request-cost',
+    'trend-pulse',
+    'execution-trace',
+    'token-breakdown',
+    'timing-speed',
+    'context-inspector',
+    'context-events',
+    'file-radar',
+    'command-audit',
+    'agent-collab',
+    'tech-drawer'
+  ]);
+
+  const FULL_PANEL_CONTEXT_CATEGORIES = Object.freeze([
+    { key: 'system', color: '#6b7385', resident: true },
+    { key: 'tools', color: '#8d8d97', resident: true },
+    { key: 'rules', color: '#b79cf0', resident: true },
+    { key: 'skills', color: '#d6c6fb', resident: true },
+    { key: 'dialogue', color: '#5b93f8', resident: false },
+    { key: 'toolResults', color: '#e0a83c', resident: false },
+    { key: 'files', color: '#34a58f', resident: false },
+    { key: 'thinking', color: '#8f7ad6', resident: false }
+  ]);
+
+  function normalizeFullPanelCommandStatus(cmd) {
+    if (!cmd || typeof cmd !== 'object') return 'unknown';
+    const rawStatus = String(cmd.status || '').trim().toLowerCase();
+    const hasExit = cmd.exitCode !== null && cmd.exitCode !== undefined && Number.isFinite(Number(cmd.exitCode));
+    const exitNum = hasExit ? Number(cmd.exitCode) : null;
+    if (rawStatus === 'running' || rawStatus === 'in_progress') return 'running';
+    if (cmd.isBackground === true || rawStatus === 'background') return 'background';
+    if (rawStatus === 'failed' || rawStatus === 'error' || (exitNum !== null && exitNum !== 0)) return 'failed';
+    if (exitNum === 0) return 'completed';
+    return 'unknown';
+  }
+
+  function mapDbContextToEightCategories(dbContext) {
+    const rawGroups = Array.isArray(dbContext?.groups) ? dbContext.groups : [];
+    if (!rawGroups.length) return null;
+    const buckets = {
+      system: 0,
+      tools: 0,
+      rules: 0,
+      skills: 0,
+      dialogue: 0,
+      toolResults: 0,
+      files: 0,
+      thinking: 0
+    };
+    const injectedItems = [];
+    for (const g of rawGroups) {
+      if (!g || typeof g !== 'object') continue;
+      const lbl = String(g.label || g.key || '').trim().toLowerCase();
+      const tokens = Math.max(0, Math.round(Number(g.tokens || 0)));
+      const children = Array.isArray(g.children) ? g.children : [];
+      if (lbl.includes('system')) {
+        buckets.system += tokens;
+      } else if (lbl.includes('mcp') || lbl.includes('tool')) {
+        buckets.tools += tokens;
+        for (const ch of children) {
+          const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
+          if (ct > 0) injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(ch.label || '').trim() || 'tool', tokens: ct, category: 'tools' });
+        }
+        if (!children.length && tokens > 0) {
+          injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(g.label || 'Tools'), tokens, category: 'tools' });
+        }
+      } else if (lbl.includes('skill')) {
+        buckets.skills += tokens;
+        for (const ch of children) {
+          const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
+          if (ct > 0) injectedItems.push({ kind: 'Skill', name: String(ch.label || '').trim() || 'skill', tokens: ct, category: 'skills' });
+        }
+        if (!children.length && tokens > 0) {
+          injectedItems.push({ kind: 'Skill', name: String(g.label || 'Skills'), tokens, category: 'skills' });
+        }
+      } else if (lbl.includes('rule') || lbl.includes('plugin') || lbl.includes('subagent')) {
+        buckets.rules += tokens;
+        for (const ch of children) {
+          const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
+          if (ct > 0) injectedItems.push({ kind: 'rule', name: String(ch.label || '').trim() || 'rule', tokens: ct, category: 'rules' });
+        }
+        if (!children.length && tokens > 0) {
+          injectedItems.push({ kind: 'rule', name: String(g.label || 'Rules'), tokens, category: 'rules' });
+        }
+      } else if (lbl.includes('chat') || lbl.includes('message')) {
+        if (children.length) {
+          let sumCh = 0;
+          for (const ch of children) {
+            const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
+            const cl = String(ch?.label || '').toLowerCase();
+            sumCh += ct;
+            if (cl.includes('think')) buckets.thinking += ct;
+            else if (cl.includes('file') || cl.includes('read_file') || cl.includes('view_file')) buckets.files += ct;
+            else if (cl.includes('tool') || cl.includes('error') || cl.includes('command')) buckets.toolResults += ct;
+            else buckets.dialogue += ct;
+          }
+          const rem = tokens - sumCh;
+          if (rem > 0) buckets.dialogue += rem;
+        } else {
+          buckets.dialogue += tokens;
+        }
+      } else if (lbl.includes('think')) {
+        buckets.thinking += tokens;
+      } else if (lbl.includes('file')) {
+        buckets.files += tokens;
+      } else {
+        buckets.toolResults += tokens;
+      }
+    }
+    const total = Object.values(buckets).reduce((a, b) => a + b, 0);
+    const usedTokens = Math.max(0, Math.round(Number(dbContext.usedTokens || 0))) || total;
+    const maxTokens = Math.max(0, Math.round(Number(dbContext.maxTokens || 0))) || null;
+    const items = FULL_PANEL_CONTEXT_CATEGORIES.map((meta) => {
+      const val = buckets[meta.key] || 0;
+      return {
+        ...meta,
+        tokens: val,
+        pct: usedTokens > 0 ? Number(((val / usedTokens) * 100).toFixed(1)) : 0
+      };
+    });
+    injectedItems.sort((a, b) => b.tokens - a.tokens);
+    return {
+      source: 'host_db',
+      isEstimated: false,
+      usedTokens,
+      maxTokens,
+      residentTokens: buckets.system + buckets.tools + buckets.rules + buckets.skills,
+      dynamicTokens: buckets.dialogue + buckets.toolResults + buckets.files + buckets.thinking,
+      items,
+      injectedItems
+    };
+  }
+
+  function mapEstimatedBreakdownToEightCategories(breakdown, usedTokens, maxTokens) {
+    const rawItems = Array.isArray(breakdown?.items) ? breakdown.items : [];
+    const buckets = {
+      system: 0,
+      tools: 0,
+      rules: 0,
+      skills: 0,
+      dialogue: 0,
+      toolResults: 0,
+      files: 0,
+      thinking: 0
+    };
+    const injectedItems = [];
+    for (const it of rawItems) {
+      if (!it || it.overlapped) continue;
+      const val = Math.max(0, Math.round(Number(it.median ?? it.tokens ?? 0)));
+      const k = String(it.key || '');
+      if (k === 'system') buckets.system += val;
+      else if (k === 'definitions' || k === 'tools') buckets.tools += val;
+      else if (k === 'injections' || k === 'rules' || k === 'summaries') buckets.rules += val;
+      else if (k === 'skills') buckets.skills += val;
+      else if (k === 'user' || k === 'assistant') buckets.dialogue += val;
+      else if (k === 'thinking') buckets.thinking += val;
+      else if (k === 'attachments' || k === 'files') buckets.files += val;
+      else buckets.toolResults += val;
+    }
+    const estSum = Object.values(buckets).reduce((a, b) => a + b, 0);
+    const effectiveUsed = Math.max(0, Math.round(Number(usedTokens || 0))) || estSum;
+    const denom = Math.max(1, estSum || effectiveUsed);
+    const items = FULL_PANEL_CONTEXT_CATEGORIES.map((meta) => {
+      const val = buckets[meta.key] || 0;
+      return {
+        ...meta,
+        tokens: val,
+        pct: estSum > 0 ? Number(((val / denom) * 100).toFixed(1)) : 0
+      };
+    });
+    return {
+      source: estSum > 0 ? 'local_estimate' : 'none',
+      isEstimated: true,
+      usedTokens: effectiveUsed,
+      maxTokens: maxTokens || null,
+      residentTokens: buckets.system + buckets.tools + buckets.rules + buckets.skills,
+      dynamicTokens: buckets.dialogue + buckets.toolResults + buckets.files + buckets.thinking,
+      items,
+      injectedItems
+    };
+  }
+
+  function computeFullSessionScopedStats(ledger, reqNumSet = null, stepIdSet = null) {
+    const allReqs = Array.isArray(ledger?.requests) ? ledger.requests : [];
+    const allSteps = Array.isArray(ledger?.steps) ? ledger.steps : [];
+    const allCmds = Array.isArray(ledger?.commands) ? ledger.commands : [];
+    const matchedReqs = reqNumSet ? allReqs.filter((r) => reqNumSet.has(r.n)) : allReqs;
+    const matchedSteps = stepIdSet ? allSteps.filter((s) => stepIdSet.has(s.stepId)) : allSteps;
+    const matchedCmds = stepIdSet
+      ? allCmds.filter((c) => c.stepId != null && stepIdSet.has(c.stepId))
+      : (reqNumSet ? allCmds.filter((c) => c.reqNum != null && reqNumSet.has(c.reqNum)) : allCmds);
+
+    let freshInputTokens = 0;
+    let cacheReadTokens = 0;
+    let outputTokens = 0;
+    let thinkingTokens = 0;
+    let totalCostUSD = 0;
+    let cacheSavingsUSD = 0;
+    let pricedCount = 0;
+    let unpricedCount = 0;
+    let durationSec = 0;
+    let tpsSum = 0;
+    let tpsCount = 0;
+    let retryCount = 0;
+    let cacheBreakCount = 0;
+    let failReqCount = 0;
+    let compactionCount = 0;
+    const ttfts = [];
+    const byModelMap = new Map();
+
+    for (const r of matchedReqs) {
+      freshInputTokens += r.freshInputTokens;
+      cacheReadTokens += r.cacheReadTokens;
+      outputTokens += r.outputTokens;
+      thinkingTokens += r.thinkingTokens;
+      if (r.isPriced && Number.isFinite(r.costUSD)) {
+        totalCostUSD += r.costUSD;
+        cacheSavingsUSD += Number.isFinite(r.cacheSavingsUSD) ? r.cacheSavingsUSD : 0;
+        pricedCount += 1;
+      } else if (r.totalTokens > 0) {
+        unpricedCount += 1;
+      }
+      if (Number.isFinite(r.totalDurationSec) && r.totalDurationSec > 0) {
+        durationSec += r.totalDurationSec;
+      }
+      if (Number.isFinite(r.tps) && r.tps > 0) {
+        tpsSum += r.tps;
+        tpsCount += 1;
+      }
+      if (Number.isFinite(r.ttftSec) && r.ttftSec >= 0) {
+        ttfts.push(r.ttftSec);
+      }
+      if (r.retryCount > 0) retryCount += r.retryCount;
+      if (r.cacheBreak) cacheBreakCount += 1;
+      if (r.isFailed) failReqCount += 1;
+      if (r.compactedFrom > 0) compactionCount += 1;
+
+      const mk = r.model || 'Unknown';
+      let mEntry = byModelMap.get(mk);
+      if (!mEntry) {
+        mEntry = { model: mk, modelShort: r.modelShort || mk, reqCount: 0, freshInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, thinkingTokens: 0, totalTokens: 0, costUSD: 0, pricedCount: 0, unpricedCount: 0 };
+        byModelMap.set(mk, mEntry);
+      }
+      mEntry.reqCount += 1;
+      mEntry.freshInputTokens += r.freshInputTokens;
+      mEntry.cacheReadTokens += r.cacheReadTokens;
+      mEntry.outputTokens += r.outputTokens;
+      mEntry.thinkingTokens += r.thinkingTokens;
+      mEntry.totalTokens += r.totalTokens;
+      if (r.isPriced && Number.isFinite(r.costUSD)) {
+        mEntry.costUSD += r.costUSD;
+        mEntry.pricedCount += 1;
+      } else if (r.totalTokens > 0) {
+        mEntry.unpricedCount += 1;
+      }
+    }
+
+    const regularOutputTokens = Math.max(0, outputTokens - thinkingTokens);
+    const totalTokens = freshInputTokens + cacheReadTokens + outputTokens;
+    const totalInputDenom = freshInputTokens + cacheReadTokens;
+    const cacheHitPct = totalInputDenom > 0 ? Number(((cacheReadTokens / totalInputDenom) * 100).toFixed(1)) : null;
+    const thinkingSharePct = outputTokens > 0 ? Number(((thinkingTokens / outputTokens) * 100).toFixed(1)) : 0;
+
+    ttfts.sort((a, b) => a - b);
+    const ttftP50 = ttfts.length ? ttfts[Math.floor(ttfts.length * 0.5)] : null;
+    const ttftP95 = ttfts.length ? ttfts[Math.min(ttfts.length - 1, Math.floor(ttfts.length * 0.95))] : null;
+    const ttftMax = ttfts.length ? ttfts[ttfts.length - 1] : null;
+    const latestTtft = matchedReqs.length ? matchedReqs[0].ttftSec : null;
+
+    let failCmdCount = 0;
+    let unknownExitCmdCount = 0;
+    for (const c of matchedCmds) {
+      if (c.status === 'failed') failCmdCount += 1;
+      else if (c.status === 'unknown') unknownExitCmdCount += 1;
+    }
+
+    const byModel = Array.from(byModelMap.values()).map((m) => {
+      const mInDenom = m.freshInputTokens + m.cacheReadTokens;
+      return {
+        ...m,
+        cacheHitPct: mInDenom > 0 ? Number(((m.cacheReadTokens / mInDenom) * 100).toFixed(1)) : null,
+        sharePct: totalTokens > 0 ? Number(((m.totalTokens / totalTokens) * 100).toFixed(1)) : 0,
+        costUSD: m.pricedCount > 0 ? Number(m.costUSD.toFixed(6)) : null
+      };
+    }).sort((a, b) => b.totalTokens - a.totalTokens);
+
+    const fileSet = new Set();
+    for (const st of matchedSteps) {
+      if (st.fileRef) fileSet.add(st.fileRef);
+    }
+
+    return {
+      reqCount: matchedReqs.length,
+      stepCount: matchedSteps.length,
+      fileCount: fileSet.size,
+      freshInputTokens,
+      cacheReadTokens,
+      outputTokens,
+      regularOutputTokens,
+      thinkingTokens,
+      totalTokens,
+      thinkingSharePct,
+      cacheHitPct,
+      totalCostUSD: pricedCount > 0 ? Number(totalCostUSD.toFixed(6)) : null,
+      cacheSavingsUSD: pricedCount > 0 ? Number(cacheSavingsUSD.toFixed(6)) : null,
+      pricedCount,
+      unpricedCount,
+      hasAnyPriced: pricedCount > 0,
+      durationSec: Number(durationSec.toFixed(2)),
+      avgTps: tpsCount > 0 ? Number((tpsSum / tpsCount).toFixed(1)) : null,
+      ttftP50: ttftP50 != null ? Number(ttftP50.toFixed(2)) : null,
+      ttftP95: ttftP95 != null ? Number(ttftP95.toFixed(2)) : null,
+      ttftMax: ttftMax != null ? Number(ttftMax.toFixed(2)) : null,
+      latestTtft: latestTtft != null ? Number(latestTtft.toFixed(2)) : null,
+      failCmdCount,
+      failReqCount,
+      retryCount,
+      cacheBreakCount,
+      anomalyCount: failCmdCount + failReqCount + retryCount + cacheBreakCount,
+      compactionCount,
+      unknownExitCmdCount,
+      byModel
+    };
+  }
+
+  function buildFullSessionLedger(input = {}) {
+    const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
+    const tl = input.timeline && typeof input.timeline === 'object' ? input.timeline : null;
+    const latest = input.latest && typeof input.latest === 'object' ? input.latest : null;
+    const scan = input.scan && typeof input.scan === 'object' ? input.scan : null;
+    const rawCalls = Array.isArray(input.calls) && input.calls.length
+      ? input.calls
+      : (Array.isArray(tl?.turns) ? tl.turns.flatMap((t) => Array.isArray(t?.calls) ? t.calls : []) : []);
+    const unlinked = Array.isArray(tl?.unlinkedSubagentCalls) ? tl.unlinkedSubagentCalls : [];
+    const seenCallKeys = new Set();
+    const mergedRawCalls = [];
+    for (const c of [...rawCalls, ...unlinked]) {
+      if (!c || typeof c !== 'object') continue;
+      const ck = String(c.callId || c.responseId || `${c.stepIndex ?? 'na'}:${c.timestamp ?? c.startedAtMs ?? mergedRawCalls.length}`);
+      if (seenCallKeys.has(ck)) continue;
+      seenCallKeys.add(ck);
+      mergedRawCalls.push(c);
+    }
+    mergedRawCalls.sort((a, b) => {
+      const ta = Number(a.timestamp || a.startedAtMs || a.endedAtMs || 0);
+      const tb = Number(b.timestamp || b.startedAtMs || b.endedAtMs || 0);
+      if (ta && tb && ta !== tb) return ta - tb;
+      const sa = Number.isInteger(a.stepIndex) ? a.stepIndex : Number.MAX_SAFE_INTEGER;
+      const sb = Number.isInteger(b.stepIndex) ? b.stepIndex : Number.MAX_SAFE_INTEGER;
+      return sa - sb;
+    });
+
+    const rawCmds = Array.isArray(tl?.commandExecutions) ? tl.commandExecutions : [];
+    const rawFiles = Array.isArray(tl?.fileActivities) ? tl.fileActivities : [];
+    const rawEvents = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : [];
+    const rawTraceNodes = Array.isArray(tl?.executionTrace?.nodes) ? tl.executionTrace.nodes : [];
+    const timingSummary = tl?.timingSummary || null;
+    const toolExecEstimated = Boolean(timingSummary?.toolExecEstimated);
+
+    const asc = [];
+    const stepToReqNum = new Map();
+    const turnToReqRange = new Map();
+    let prevCtx = 0;
+
+    for (let i = 0; i < mergedRawCalls.length; i++) {
+      const c = mergedRawCalls[i];
+      const n = i + 1;
+      const freshIn = Math.max(0, Math.round(Number(c.inputTokens ?? c.input_tokens ?? 0)));
+      const cacheRead = Math.max(0, Math.round(Number(c.cacheReadTokens ?? c.cacheTokens ?? c.cache_read_tokens ?? 0)));
+      const output = Math.max(0, Math.round(Number(c.outputTokens ?? c.output_tokens ?? 0)));
+      const thinking = Math.min(output, Math.max(0, Math.round(Number(c.thinkingTokens ?? c.thoughtsTokenCount ?? 0))));
+      const regularOutput = Math.max(0, output - thinking);
+      const totalTokens = freshIn + cacheRead + output;
+      const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? (freshIn + cacheRead) ?? 0)));
+      const cacheHitPct = (freshIn + cacheRead) > 0 ? Number(((cacheRead / (freshIn + cacheRead)) * 100).toFixed(1)) : null;
+
+      const calc = calculateRequestApiCost(c);
+      const isPriced = Boolean(calc.isPriced);
+      const costUSD = isPriced && Number.isFinite(calc.costUSD) ? calc.costUSD : null;
+      const cacheSavingsUSD = isPriced && calc.matchedTier
+        ? Math.max(0, (cacheRead * (calc.matchedTier.inputPerMillion - calc.matchedTier.cacheReadPerMillion)) / 1e6)
+        : null;
+
+      const statusRaw = String(c.status || c.outcomeStatus || '').toLowerCase();
+      const isStreaming = statusRaw === 'streaming' || statusRaw === 'running' || statusRaw === 'in_progress';
+      const isFailed = statusRaw === 'error' || statusRaw === 'failed' || Boolean(c.error || c.errorMessage);
+      const isInterrupted = statusRaw === 'interrupted' || statusRaw === 'aborted' || statusRaw === 'cancelled';
+      const retryInfos = Array.isArray(c.retryInfos) ? c.retryInfos : [];
+      const retryCount = Math.max(Number(c.retryCount || 0) || 0, retryInfos.length);
+      const retryReason = String(retryInfos.at(-1)?.reason || retryInfos.at(-1)?.message || c.retryReason || '').trim();
+
+      const compactedFrom = (i > 0 && prevCtx > 16000 && contextTokens > 0 && contextTokens < prevCtx * 0.55) ? prevCtx : 0;
+      const cacheBreak = Boolean(
+        !compactedFrom && i > 0 && prevCtx > 16000 && contextTokens > 16000 && cacheHitPct !== null && cacheHitPct < 45
+      );
+      if (contextTokens > 0) prevCtx = contextTokens;
+
+      const tsMs = Number(c.endedAtMs || c.timestamp || c.startedAtMs || 0) || (nowMs - (mergedRawCalls.length - i) * 5000);
+      const ttftSec = (c.ttftSec != null && Number.isFinite(Number(c.ttftSec)) && Number(c.ttftSec) >= 0) ? Number(c.ttftSec) : null;
+      const streamingSec = (c.streamingSec != null && Number.isFinite(Number(c.streamingSec)) && Number(c.streamingSec) >= 0) ? Number(c.streamingSec) : null;
+      const modelDurationSec = (c.durationSec != null && Number.isFinite(Number(c.durationSec)) && Number(c.durationSec) >= 0)
+        ? Number(c.durationSec)
+        : ((ttftSec != null && streamingSec != null) ? Number((ttftSec + streamingSec).toFixed(3)) : null);
+      const tps = (c.streamingTps != null && Number.isFinite(Number(c.streamingTps)) && Number(c.streamingTps) > 0 && Number(c.streamingTps) <= 1500)
+        ? Number(c.streamingTps)
+        : ((c.tps != null && Number.isFinite(Number(c.tps)) && Number(c.tps) > 0 && Number(c.tps) <= 1500) ? Number(c.tps) : null);
+
+      const agentRole = c.agentRole === 'subagent' ? 'subagent' : 'main';
+      const agentName = agentRole === 'subagent'
+        ? String(c.subagentRole || c.subagentType || c.agentName || 'subagent').trim()
+        : 'main';
+      const modelFull = String(c.modelLabel || c.actualModel || c.model || '').trim() || 'Unknown';
+      const modelShort = modelFull.replace(/^Gemini\s+/i, 'G').replace(/^Claude\s+/i, 'C');
+      const stepIndex = Number.isInteger(c.stepIndex) ? c.stepIndex : n;
+      const turnIndex = Number.isInteger(c.turnIndex) ? c.turnIndex : (Number.isInteger(c.turnNumber) ? c.turnNumber : 1);
+
+      const flags = [];
+      if (isFailed) flags.push('failed');
+      if (isInterrupted) flags.push('interrupted');
+      if (retryCount > 0) flags.push('retry');
+      if (cacheBreak) flags.push('cache_break');
+      if (compactedFrom > 0) flags.push('compacted');
+      if (ttftSec != null && ttftSec > 6) flags.push('slow_ttft');
+      if (cacheHitPct != null && cacheHitPct < 90 && (freshIn + cacheRead) >= 4000) flags.push('low_cache');
+      if (isFailed || isInterrupted || retryCount > 0 || cacheBreak) flags.push('anomaly');
+
+      const rec = {
+        n,
+        callId: String(c.callId || `req-${n}`),
+        stepIndex,
+        turnIndex,
+        timestampMs: tsMs,
+        relSec: Number(((tsMs - nowMs) / 1000).toFixed(2)),
+        agentRole,
+        agentName,
+        model: modelFull,
+        modelShort,
+        contextTokens,
+        freshInputTokens: freshIn,
+        cacheReadTokens: cacheRead,
+        outputTokens: output,
+        thinkingTokens: thinking,
+        regularOutputTokens: regularOutput,
+        totalTokens,
+        cacheHitPct,
+        ttftSec,
+        streamingSec,
+        modelDurationSec,
+        toolDurationSec: 0,
+        totalDurationSec: modelDurationSec || 0,
+        tps,
+        toolDurEstimated: false,
+        isPriced,
+        costUSD,
+        cacheSavingsUSD,
+        status: isStreaming ? 'streaming' : (isFailed ? 'failed' : (isInterrupted ? 'interrupted' : 'completed')),
+        isStreaming,
+        isFailed,
+        isInterrupted,
+        retryCount,
+        retryReason,
+        cacheBreak,
+        compactedFrom,
+        errorMessage: String(c.errorMessage || c.error || '').trim(),
+        flags
+      };
+      asc.push(rec);
+      stepToReqNum.set(stepIndex, n);
+      const tr = turnToReqRange.get(turnIndex) || { min: n, max: n, firstStep: stepIndex, freshSum: 0 };
+      tr.min = Math.min(tr.min, n);
+      tr.max = Math.max(tr.max, n);
+      tr.freshSum += freshIn;
+      turnToReqRange.set(turnIndex, tr);
+    }
+
+    const resolveReqForStep = (stIdx) => {
+      if (stIdx == null) return asc.length ? asc[asc.length - 1].n : null;
+      if (stepToReqNum.has(stIdx)) return stepToReqNum.get(stIdx);
+      let best = null;
+      for (const r of asc) {
+        if (r.stepIndex <= stIdx) best = r.n;
+        else break;
+      }
+      return best || (asc[0]?.n ?? null);
+    };
+
+    const commands = rawCmds.map((c, idx) => {
+      const stIdx = Number.isInteger(c?.stepIndex) ? c.stepIndex : null;
+      const status = normalizeFullPanelCommandStatus(c);
+      const hasExit = c?.exitCode !== null && c?.exitCode !== undefined && Number.isFinite(Number(c.exitCode));
+      const dur = (c?.durationSec != null && Number.isFinite(Number(c.durationSec)) && Number(c.durationSec) >= 0)
+        ? Number(c.durationSec)
+        : ((c?.durationMs != null && Number.isFinite(Number(c.durationMs)) && Number(c.durationMs) >= 0)
+          ? Number((Number(c.durationMs) / 1000).toFixed(2))
+          : null);
+      const tsMs = Number(c?.timestamp || 0) || nowMs;
+      return {
+        id: String(c?.id || `cmd-${idx}`),
+        stepId: stIdx != null ? stIdx : -(idx + 1),
+        stepIndex: stIdx,
+        reqNum: resolveReqForStep(stIdx),
+        program: String(c?.program || '').trim() || 'cmd',
+        command: String(c?.command || '').trim(),
+        exitCode: hasExit ? Number(c.exitCode) : null,
+        status,
+        durationSec: dur,
+        isSlow: Boolean(c?.isSlow || (dur != null && dur >= 5)),
+        isBackground: status === 'background' || Boolean(c?.isBackground),
+        timestampMs: tsMs,
+        relSec: Number(((tsMs - nowMs) / 1000).toFixed(2)),
+        outputPreview: String(c?.outputPreview || '').trim()
+      };
+    }).sort((a, b) => (b.stepIndex ?? -1) - (a.stepIndex ?? -1) || b.timestampMs - a.timestampMs);
+
+    const steps = [];
+    const seenStepKeys = new Set();
+    let syntheticStepSeq = 1;
+    const addStep = (item) => {
+      const key = `${item.stepId}:${item.lane}:${item.summary.slice(0, 48)}`;
+      if (seenStepKeys.has(key)) return;
+      seenStepKeys.add(key);
+      steps.push(item);
+    };
+
+    for (const node of rawTraceNodes) {
+      if (!node || typeof node !== 'object') continue;
+      const stIdx = Number.isInteger(node.stepIndex) ? node.stepIndex : syntheticStepSeq++;
+      const cat = String(node.category || '').toLowerCase();
+      const lbl = String(node.label || '').toLowerCase();
+      let lane = 'model';
+      if (node.agentRole === 'subagent' || cat === 'subagent') lane = 'subagent';
+      else if (cat === 'tool') {
+        if (/command|terminal|shell|run_command/.test(lbl)) lane = 'command';
+        else if (/search|grep|find/.test(lbl)) lane = 'search';
+        else lane = 'file';
+      } else if (cat === 'command') lane = 'command';
+      else if (cat === 'file') lane = 'file';
+      else if (cat === 'search') lane = 'search';
+      else if (cat === 'background') lane = 'background';
+      const dur = (node.durationSec != null && Number.isFinite(Number(node.durationSec)) && Number(node.durationSec) >= 0)
+        ? Number(node.durationSec)
+        : null;
+      const startMs = Number(node.startMs || node.timestamp || 0) || nowMs;
+      const endMs = Number(node.endMs || 0) || (dur != null ? startMs + dur * 1000 : startMs);
+      const hasExit = node.exitCode !== null && node.exitCode !== undefined && Number.isFinite(Number(node.exitCode));
+      const stStatus = lane === 'command'
+        ? normalizeFullPanelCommandStatus({ status: node.status, exitCode: node.exitCode, isBackground: node.isBackground })
+        : (String(node.status || '').toLowerCase() === 'error' || String(node.status || '').toLowerCase() === 'failed'
+          ? 'failed'
+          : (String(node.status || '').toLowerCase() === 'running' ? 'running' : 'completed'));
+      addStep({
+        stepId: stIdx,
+        lane,
+        opName: String(node.label || node.toolName || lane),
+        summary: String(node.summary || node.detail || node.label || lane).trim(),
+        reqNum: resolveReqForStep(stIdx),
+        durationSec: dur,
+        isEstimated: Boolean(node.isEstimated || (lane !== 'model' && toolExecEstimated && dur != null)),
+        startMs,
+        endMs,
+        relSec: Number(((startMs - nowMs) / 1000).toFixed(2)),
+        status: stStatus,
+        exitCode: hasExit ? Number(node.exitCode) : null,
+        isFailed: stStatus === 'failed',
+        isRunning: stStatus === 'running',
+        fileRef: node.filePath ? String(node.filePath).split(/[\\/]/).pop() : null,
+        tokens: Math.max(0, Math.round(Number(node.tokens || 0)))
+      });
+    }
+
+    if (!steps.length && asc.length) {
+      for (const r of asc) {
+        addStep({
+          stepId: r.stepIndex,
+          lane: r.agentRole === 'subagent' ? 'subagent' : 'model',
+          opName: 'model',
+          summary: r.modelShort,
+          reqNum: r.n,
+          durationSec: r.modelDurationSec,
+          isEstimated: false,
+          startMs: r.timestampMs - Math.round((r.modelDurationSec || 0) * 1000),
+          endMs: r.timestampMs,
+          relSec: r.relSec,
+          status: r.status,
+          exitCode: null,
+          isFailed: r.isFailed,
+          isRunning: r.isStreaming,
+          fileRef: null,
+          tokens: r.freshInputTokens
+        });
+      }
+    }
+
+    for (const c of commands) {
+      addStep({
+        stepId: c.stepId,
+        lane: c.isBackground ? 'background' : 'command',
+        opName: 'run_command',
+        summary: c.command,
+        reqNum: c.reqNum,
+        durationSec: c.durationSec,
+        isEstimated: false,
+        startMs: c.timestampMs,
+        endMs: c.durationSec != null ? c.timestampMs + c.durationSec * 1000 : c.timestampMs,
+        relSec: c.relSec,
+        status: c.status,
+        exitCode: c.exitCode,
+        isFailed: c.status === 'failed',
+        isRunning: c.status === 'running',
+        fileRef: null,
+        tokens: 0
+      });
+    }
+
+    // 把关联到请求的工具耗时累加到请求对象上，仅在无真实工具耗时时保持 0
+    const toolDurByReq = new Map();
+    for (const st of steps) {
+      if (st.lane !== 'model' && st.reqNum != null && Number.isFinite(st.durationSec) && st.durationSec > 0) {
+        toolDurByReq.set(st.reqNum, (toolDurByReq.get(st.reqNum) || 0) + st.durationSec);
+      }
+    }
+    for (const r of asc) {
+      const td = toolDurByReq.get(r.n) || 0;
+      r.toolDurationSec = Number(td.toFixed(2));
+      r.totalDurationSec = Number(((r.modelDurationSec || 0) + r.toolDurationSec).toFixed(2));
+      r.toolDurEstimated = td > 0 ? toolExecEstimated : false;
+    }
+
+    steps.sort((a, b) => b.stepId - a.stepId || b.startMs - a.startMs);
+
+    const files = rawFiles.map((f) => {
+      const baseName = String(f?.basename || (f?.path ? String(f.path).split(/[\\/]/).pop() : '')).trim();
+      const ops = Array.isArray(f?.operations) ? f.operations : [];
+      let lastWriteStep = -1;
+      for (const op of ops) {
+        if (op?.kind === 'write' && Number.isInteger(op?.stepIndex)) {
+          lastWriteStep = Math.max(lastWriteStep, op.stepIndex);
+        }
+      }
+      if (lastWriteStep < 0 && f?.writeCount > 0 && Number.isInteger(f?.lastStepIndex)) {
+        lastWriteStep = f.lastStepIndex;
+      }
+      let testStatus = 'read_only';
+      if (lastWriteStep >= 0) {
+        const afterTests = commands.filter((c) => (c.stepIndex ?? -1) > lastWriteStep && /\b(test|vitest|jest|pytest|verify|check)\b/i.test(c.command));
+        if (!afterTests.length) testStatus = 'untested';
+        else if (afterTests.some((c) => c.status === 'failed')) testStatus = 'tested_fail';
+        else if (afterTests.some((c) => c.status === 'completed')) testStatus = 'tested_ok';
+        else testStatus = 'unknown';
+      }
+      return {
+        path: String(f?.path || baseName),
+        basename: baseName,
+        primaryKind: f?.primaryKind || (f?.writeCount > 0 ? 'write' : 'read'),
+        readCount: Number(f?.readCount || 0),
+        writeCount: Number(f?.writeCount || 0),
+        searchCount: Number(f?.searchCount || 0),
+        imageCount: Number(f?.imageCount || 0),
+        totalCount: Number(f?.totalCount || 0),
+        addedLines: Number(f?.addedLines || 0),
+        removedLines: Number(f?.removedLines || 0),
+        lastStepIndex: Number.isInteger(f?.lastStepIndex) ? f.lastStepIndex : null,
+        testStatus,
+        operations: ops
+      };
+    });
+
+    const events = rawEvents.map((ev, idx) => {
+      const stIdx = Number.isInteger(ev?.stepIndex) ? ev.stepIndex : null;
+      const tp = String(ev?.type || 'other').trim().toLowerCase();
+      const delta = ev?.tokensSaved > 0 ? -Math.abs(Number(ev.tokensSaved)) : (ev?.deltaTokens != null ? Number(ev.deltaTokens) : 0);
+      return {
+        id: `ev-${idx}-${stIdx ?? 'na'}`,
+        stepIndex: stIdx,
+        reqNum: resolveReqForStep(stIdx),
+        type: tp,
+        summary: String(ev?.summary || ev?.label || ev?.detail || tp).trim(),
+        deltaTokens: Number.isFinite(delta) ? Math.round(delta) : 0,
+        tokensSaved: Math.max(0, Math.round(Number(ev?.tokensSaved || 0)))
+      };
+    }).sort((a, b) => (b.stepIndex ?? -1) - (a.stepIndex ?? -1));
+
+    const requests = [...asc].reverse();
+    const dbCtx = input.contextFromDb || tl?.contextFromDb || null;
+    const latestCtxUsed = Number(
+      dbCtx?.usedTokens
+      ?? input.contextUsed
+      ?? latest?.actual
+      ?? requests[0]?.contextTokens
+      ?? 0
+    ) || 0;
+    const contextLimit = Number(
+      dbCtx?.maxTokens
+      ?? input.contextBudget
+      ?? latest?.budget
+      ?? latest?.serviceLimit
+      ?? input.hostContextWindowUsage?.limit
+      ?? 0
+    ) || 512000;
+    const contextStructure = mapDbContextToEightCategories(dbCtx)
+      || mapEstimatedBreakdownToEightCategories(input.breakdown || tl?.breakdown, latestCtxUsed, contextLimit);
+
+    const rawTurns = Array.isArray(tl?.turns) ? tl.turns : [];
+    const prompts = [];
+    for (let ti = 0; ti < rawTurns.length; ti++) {
+      const tr = rawTurns[ti];
+      const turnIdx = Number.isInteger(tr?.turnIndex) ? tr.turnIndex : (ti + 1);
+      const range = turnToReqRange.get(turnIdx);
+      const preview = String(tr?.userSummary || tr?.preview || '').trim();
+      if (!preview && !range) continue;
+      prompts.push({
+        id: `P${turnIdx}`,
+        turnIndex: turnIdx,
+        reqStart: range ? range.min : null,
+        reqEnd: range ? range.max : null,
+        firstStep: range ? range.firstStep : (Number.isInteger(tr?.stepIndex) ? tr.stepIndex : null),
+        title: preview || `#${turnIdx}`,
+        freshTokens: range ? range.freshSum : Math.max(0, Number(tr?.inputTokens || 0))
+      });
+    }
+    prompts.reverse();
+
+    const agentNames = Array.from(new Set(['main', ...asc.map((r) => r.agentName)]));
+    const subagentsFromTl = Array.isArray(tl?.agentFleetSummary?.subagents) ? tl.agentFleetSummary.subagents : [];
+    const hasSubagentActivity = agentNames.some((nm) => nm !== 'main') || subagentsFromTl.length > 0;
+    const agents = agentNames.map((nm) => {
+      const subReqs = asc.filter((r) => r.agentName === nm);
+      let aIn = 0;
+      let aCa = 0;
+      let aOut = 0;
+      let aCost = 0;
+      let aPriced = 0;
+      let aDur = 0;
+      for (const r of subReqs) {
+        aIn += r.freshInputTokens;
+        aCa += r.cacheReadTokens;
+        aOut += r.outputTokens;
+        if (r.isPriced && Number.isFinite(r.costUSD)) { aCost += r.costUSD; aPriced++; }
+        aDur += r.totalDurationSec;
+      }
+      const aTot = aIn + aCa + aOut;
+      return {
+        name: nm,
+        isMain: nm === 'main',
+        reqCount: subReqs.length,
+        totalTokens: aTot,
+        cacheHitPct: (aIn + aCa) > 0 ? Number(((aCa / (aIn + aCa)) * 100).toFixed(1)) : null,
+        durationSec: Number(aDur.toFixed(2)),
+        costUSD: aPriced > 0 ? Number(aCost.toFixed(6)) : null,
+        modelShort: subReqs.at(-1)?.modelShort || '—',
+        status: subReqs.some((r) => r.isStreaming) ? 'running' : 'idle'
+      };
+    });
+
+    // 仅当会话存在真实任务清单时才构建 taskProgress，否则保持 null
+    const rawTasks = Array.isArray(input.taskList) && input.taskList.length
+      ? input.taskList
+      : (Array.isArray(tl?.taskList) && tl.taskList.length
+        ? tl.taskList
+        : (Array.isArray(tl?.agentFleetSummary?.delegatedTasks) && tl.agentFleetSummary.delegatedTasks.length
+          ? tl.agentFleetSummary.delegatedTasks
+          : []));
+    let taskProgress = null;
+    if (rawTasks.length > 0) {
+      let done = 0;
+      let currentLabel = '';
+      const items = rawTasks.map((tk) => {
+        const st = String(tk?.status || '').toLowerCase();
+        const isDone = st === 'completed' || st === 'done' || st === 'shipped';
+        const isCur = st === 'in_progress' || st === 'running';
+        if (isDone) done++;
+        if (isCur && !currentLabel) currentLabel = String(tk?.title || tk?.summary || '').trim();
+        return {
+          title: String(tk?.title || tk?.summary || '').trim(),
+          status: isDone ? 'completed' : (isCur ? 'in_progress' : 'todo')
+        };
+      });
+      taskProgress = { done, total: items.length, currentLabel, items };
+    }
+
+    const attachments = Array.isArray(tl?.attachmentsDetail)
+      ? tl.attachmentsDetail
+      : (Array.isArray(scan?.session?.attachments) ? scan.session.attachments : []);
+    const unreadableAttachments = attachments.filter((a) => a && (a.status === 'unreadable' || a.status === 'unknown' || a.error)).length;
+
+    const latestReq = requests[0] || null;
+    const isLiveStreaming = Boolean(latestReq?.isStreaming || steps.some((s) => s.isRunning));
+    const idleSec = latestReq ? Math.max(0, Math.round((nowMs - latestReq.timestampMs) / 1000)) : null;
+
+    const ledger = {
+      nowMs,
+      route: String(input.route || tl?.cascadeId || '').trim(),
+      sessionTitle: String(input.sessionTitle || tl?.sessionTitle || scan?.session?.title || '').trim(),
+      requests,
+      asc,
+      steps,
+      commands,
+      files,
+      events,
+      prompts,
+      agents,
+      hasSubagentActivity,
+      contextUsed: latestCtxUsed,
+      contextLimit,
+      compactThreshold: Math.round(contextLimit * 0.97),
+      contextStructure,
+      taskProgress,
+      attachments,
+      unreadableAttachments,
+      timingSummary,
+      toolExecEstimated,
+      isLiveStreaming,
+      idleSec,
+      runningCount: (isLiveStreaming ? 1 : 0) + commands.filter((c) => c.status === 'running' || c.status === 'background').length
+    };
+    ledger.totals = computeFullSessionScopedStats(ledger, null, null);
+    return ledger;
+  }
+
   const api = {
+    FULL_PANEL_CARD_IDS,
+    FULL_PANEL_CONTEXT_CATEGORIES,
+    normalizeFullPanelCommandStatus,
+    buildFullSessionLedger,
+    computeFullSessionScopedStats,
     detectRequestBillingSource,
     MIN_SETTLED_STREAM_SEC,
     MAX_REASONABLE_TPS,

@@ -985,10 +985,12 @@ test('v0.9.0 阶段 3 / 补充任务 B: 12 列驾驶舱 Pointer Events 拖拽换
   h.elements.get('panel').setAttribute('data-ctx-width-tier', 'wide');
   assert.ok(observers.some(o => o.targets.has(h.elements.get('ctx-w-trend-pulse'))));
 
-  // 1. 验证 DOM 手柄契约: 支持 .ag-widget-drag-handle 与 .ag-widget-resize-handle
+  // 1. 验证新完整面板拖拽换位与边缘拉伸句柄契约（旧驾驶舱模板已替换为 #fsp-root）
   const tpl = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'template.html'), 'utf8');
-  assert.match(tpl, /class="[^"]*ag-widget-drag-handle[^"]*"/, 'template.html 必须包含 ag-widget-drag-handle 类名');
-  assert.match(tpl, /class="[^"]*ag-widget-resize-handle[^"]*"/, 'template.html 必须包含 ag-widget-resize-handle 类名');
+  const fspSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.match(tpl, /id="fsp-grid"/, 'template.html 必须包含新完整面板画布 #fsp-grid');
+  assert.match(fspSrc, /data-fsp-drag/, 'full-session-panel.js 必须提供卡片拖拽句柄');
+  assert.match(fspSrc, /fsp-rh\b|data-fsp-rz/, 'full-session-panel.js 必须提供边缘缩放句柄');
 
   // 2. 模拟真实 Pointer Events 拖拽手柄移动 >4px 触发拖拽
   const card1 = h.elements.get('ctx-widget-timing-speed');
@@ -1233,10 +1235,10 @@ test('Phase 4B (图 4): 预设栏扁平混合轨迹、presetOrder 长按拖拽�
     const loaded = getPluginSettings({ agDir: tmpDir }).sessionCockpitLayout;
     assert.deepEqual(loaded.presetOrder, desiredOrder, '自定义与系统预设顺序必须完整保存与读取');
 
-    // 2. 前端验证扁平轨道 + 末尾锁定「新建分组」按钮（旧排序按钮已彻底删除） + 2D 点对点交换 + 切换预设保持顺序
+    // 2. 前端验证新完整面板预设栏容器（旧排序与旧驾驶舱轨道已替换） + 2D 点对点交换 + 切换预设保持顺序
     const tpl = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
     assert.doesNotMatch(tpl, /id="btn-ctx-preset-sort"/, '旧「排序」按钮必须彻底移除');
-    assert.match(tpl, /id="ctx-cockpit-presets-track"[\s\S]*id="btn-ctx-preset-new-group"/, '新建分组按钮必须固定在预设轨道最末尾');
+    assert.match(tpl, /id="fsp-pbar"/, '新完整面板预设栏 #fsp-pbar 必须存在');
 
     const h = createDomHarness();
     await h.flush();

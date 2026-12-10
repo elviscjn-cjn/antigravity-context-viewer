@@ -2855,15 +2855,11 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
     const beforeClose = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
       const panel = sr?.getElementById('panel');
-      const grid = sr?.getElementById('ctx-bento-grid');
-      const firstCard = grid?.querySelector?.('[data-widget-id]');
-      const trendSvg = sr?.getElementById('ctx-trend-svg');
+      const grid = sr?.getElementById('fsp-grid') || sr?.getElementById('ctx-bento-grid');
+      const firstCard = grid?.querySelector?.('.fsp-card[data-fsp-id], [data-widget-id]');
+      const trendNode = sr?.querySelector?.('[data-fsp-id="trend-pulse"] canvas') || sr?.getElementById('ctx-trend-svg');
       if (firstCard) firstCard.__r8Sentinel = 'keep-alive-card';
-      if (trendSvg) {
-        const mark = document.createElementNS('http://www.w3.org/2000/svg', 'desc');
-        mark.id = 'r8-svg-sentinel';
-        trendSvg.appendChild(mark);
-      }
+      if (trendNode) trendNode.__r8TrendSentinel = 'keep-alive-trend';
       return {
         panelHidden: Boolean(panel?.hidden),
         panelContain: panel ? getComputedStyle(panel).contain : '',
@@ -2899,7 +2895,8 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
       const panel = sr?.getElementById('panel');
       const auxShell = document.getElementById('aux-shell');
       const brw = document.getElementById('native-brw-r8');
-      const firstCard = sr?.querySelector?.('#ctx-bento-grid [data-widget-id]');
+      const firstCard = sr?.querySelector?.('#fsp-grid .fsp-card[data-fsp-id], #ctx-bento-grid [data-widget-id]');
+      const trendNode = sr?.querySelector?.('[data-fsp-id="trend-pulse"] canvas') || sr?.getElementById('ctx-trend-svg');
       const topAtMicro = firstCard ? Math.round(firstCard.getBoundingClientRect().top) : -1;
       const revealAtMicro = Boolean(panel?.classList?.contains('ag-aux-reveal-enter'));
       const brwRevealAtMicro = Boolean(brw?.classList?.contains('ag-ws-aux-reveal-enter'));
@@ -2907,7 +2904,7 @@ test('回归 10（真实 Chromium）：侧栏展开 0ms 急通道 + 纯 GPU 合�
       const shellTrans = auxShell ? auxShell.style.transition : '';
       const panelVisibleAtMicro = Boolean(panel && !panel.hidden);
       const sentinelKept = Boolean(firstCard?.__r8Sentinel === 'keep-alive-card');
-      const svgSentinelKept = Boolean(sr?.getElementById('r8-svg-sentinel'));
+      const svgSentinelKept = Boolean(trendNode?.__r8TrendSentinel === 'keep-alive-trend');
       await new Promise(r => setTimeout(r, 120));
       const topAt120 = firstCard ? Math.round(firstCard.getBoundingClientRect().top) : -1;
       await new Promise(r => setTimeout(r, 200));

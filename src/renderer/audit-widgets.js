@@ -65,18 +65,31 @@ function renderTokenBreakdownWidget(tl, activeCall) {
   if (!donutSvg || !listEl || !stripEl) return;
 
   const totals = tl?.sessionTokenTotals || null;
-  const freshIn = activeCall ? Math.max(0, Number(activeCall.inputTokens || 0)) : Math.max(0, Number(totals?.freshInputTokens || totals?.inputTokens || 0));
-  const cacheRead = activeCall ? Math.max(0, Number(activeCall.cacheReadTokens || 0)) : Math.max(0, Number(totals?.cacheReadTokens || 0));
-  const output = activeCall ? Math.max(0, Number(activeCall.outputTokens || 0)) : Math.max(0, Number(totals?.outputTokens || 0));
-  const thinking = activeCall ? Math.max(0, Number(activeCall.thinkingTokens || 0)) : Math.max(0, Number(totals?.thinkingTokens || 0));
+  const freshIn = totals
+    ? Math.max(0, Number(totals.freshInputTokens || totals.inputTokens || 0))
+    : Math.max(0, Number(activeCall?.inputTokens || 0));
+  const cacheRead = totals
+    ? Math.max(0, Number(totals.cacheReadTokens || 0))
+    : Math.max(0, Number(activeCall?.cacheReadTokens || 0));
+  const output = totals
+    ? Math.max(0, Number(totals.outputTokens || 0))
+    : Math.max(0, Number(activeCall?.outputTokens || 0));
+  const thinking = Math.min(
+    output,
+    totals
+      ? Math.max(0, Number(totals.thinkingTokens || 0))
+      : Math.max(0, Number(activeCall?.thinkingTokens || 0))
+  );
+  const regularOutput = Math.max(0, output - thinking);
 
+  // 思考 Token 属于输出子集，拆分为常规输出与思考输出后总和等于 新增输入 + 缓存读取 + 输出
   const parts = [
     { key: 'fresh', label: t('session.dual.cacheFresh'), color: '#10B981', val: freshIn },
     { key: 'cache', label: t('session.dual.cacheRead'), color: '#FB923C', val: cacheRead },
-    { key: 'output', label: t('heat.output'), color: 'var(--ag-host-accent, var(--primary, #3274f6))', val: output },
+    { key: 'output', label: t('heat.output'), color: 'var(--ag-host-accent, var(--primary, #3274f6))', val: regularOutput },
     ...(thinking > 0 ? [{ key: 'thinking', label: t('session.comp.cat.thinking'), color: '#14B8A6', val: thinking }] : [])
   ];
-  const sum = parts.reduce((acc, p) => acc + p.val, 0);
+  const sum = freshIn + cacheRead + output;
 
   const r = 31;
   const strokeW = 8.4;
@@ -172,11 +185,18 @@ function renderTokenBreakdownWidget(tl, activeCall) {
 
   stripEl.replaceChildren();
   const cacheHitPct = (freshIn + cacheRead) > 0 ? Math.round((cacheRead / (freshIn + cacheRead)) * 1000) / 10 : null;
-  const costVal = tl?.sessionCostSummary?.totalCostUSD ?? activeCall?.costUSD ?? null;
+  const costSum = tl?.sessionCostSummary || null;
+  const costVal = costSum?.hasAnyPriced ? costSum.totalCostUSD : (activeCall?.isPriced ? activeCall.costUSD : null);
+  const unpricedCnt = Number(costSum?.unpricedCount || 0);
   const stripParts = [];
   if (cacheHitPct != null) stripParts.push(`${t('session.ov.cacheHitLabel')} ${cacheHitPct}%`);
-  if (costVal != null && Number.isFinite(Number(costVal)) && Number(costVal) > 0) {
+  if (costVal != null && Number.isFinite(Number(costVal))) {
     stripParts.push(`${t('session.ov.costLabel')} ${formatUsdMetricDisplay(Number(costVal), { detail: true })}`);
+  } else if (unpricedCnt > 0) {
+    stripParts.push(t('fsp.unpriced'));
+  }
+  if (unpricedCnt > 0 && costVal != null) {
+    stripParts.push(t('session.requestCost.unpriced', { n: unpricedCnt }));
   }
   stripEl.textContent = stripParts.join(' · ') || '—';
 }

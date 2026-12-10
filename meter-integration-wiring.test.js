@@ -567,29 +567,18 @@ test('编队标签：只接同会话的官方 Swarm，不先渲染自制 Fleet�
   assert.match(chat, /cancelNativeSwarmMountAttempts\(\);/);
 });
 
-test('辅助栏渐进披露：窄栏只留概览与 Token 构成，中栏再加速度/趋势/组成树，宽栏全部；展开开关纯 CSS 驱动', () => {
+test('完整面板响应式断点与多档画布：#fsp-root 承载 5 档断点布局与右侧抽屉', () => {
   const css = readUtf8('src/renderer/styles.css');
   const tpl = readUtf8('src/renderer/template.html');
-  assert.match(tpl, /id="btn-aux-more"[^>]*aria-controls="ctx-bento-grid"[^>]*aria-expanded="false"/);
-  const rule = (tier) => {
-    const i = css.indexOf(`#panel[data-aux-tier="${tier}"]:not([data-aux-expanded="true"]) .ctx-widget-card:is(`);
-    assert.ok(i >= 0, `缺少 ${tier} 档规则`);
-    return css.slice(i, css.indexOf('}', i));
-  };
-  const narrow = rule('narrow');
-  const medium = rule('medium');
-  for (const keep of ['overview-kpi', 'token-breakdown']) {
-    assert.ok(!narrow.includes(`"${keep}"`), `窄栏必须保留 ${keep}`);
-  }
-  for (const hide of ['timing-speed', 'trend-pulse', 'context-inspector', 'execution-trace', 'agent-collab', 'tech-drawer']) {
-    assert.ok(narrow.includes(`"${hide}"`), `窄栏默认折叠 ${hide}`);
-  }
-  for (const keep of ['timing-speed', 'trend-pulse', 'context-inspector']) {
-    assert.ok(!medium.includes(`"${keep}"`), `中栏必须显示 ${keep}`);
-  }
-  assert.ok(medium.includes('"execution-trace"'), '中栏仍折叠 execution-trace');
-  assert.doesNotMatch(css.slice(css.indexOf('辅助栏渐进披露'), css.indexOf('@keyframes agTrackGrow')), /data-aux-tier="wide"\]:not/, '宽栏不设任何折叠规则');
-  assert.match(css, /#panel\[data-aux-tier="narrow"\] \.ctx-aux-more-bar,\s*\n\s*#panel\[data-aux-tier="medium"\] \.ctx-aux-more-bar \{ display: flex; \}/, '开关只在窄/中栏显示');
+  const fspSrc = readUtf8('src/renderer/full-session-panel.js');
+  assert.match(tpl, /id="fsp-root"[^>]*data-fsp-active-preset="panorama"/);
+  assert.match(tpl, /id="fsp-grid"[^>]*class="fsp-grid"/);
+  assert.match(tpl, /id="fsp-drawer"[^>]*class="fsp-drawer"/);
+  assert.doesNotMatch(tpl, /id="ctx-bento-grid"/, '旧驾驶舱网格容器已替换为 #fsp-grid');
+  assert.match(fspSrc, /PAN_TEMPLATE_DEFS\s*=/);
+  assert.match(fspSrc, /FSP_HYSTERESIS_PX\s*=\s*16/);
+  assert.match(css, /\.fsp-grid\s*\{[\s\S]*?position:\s*relative/);
+  assert.match(css, /\.fsp-card\s*\{[\s\S]*?position:\s*absolute/);
 });
 
 test('四视角层级：横条独立根恒在上方；舞台只在「非对话视角 + 插件浮层抬升」时让位并临时透明原生底色；浮层与状态栏浮卡定位避开横条和输入框', () => {

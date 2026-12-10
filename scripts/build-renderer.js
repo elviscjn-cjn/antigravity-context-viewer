@@ -137,6 +137,7 @@ function buildRenderer(options = {}) {
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
   const rightPaneSession = readOptionalRendererModule('right-pane-session.js');
+  const fullSessionPanel = readOptionalRendererModule('full-session-panel.js');
   let compactRightPane = readOptionalRendererModule('compact-right-pane.js');
   if (compactRightPane) {
     const readLogoDataUri = (fileName) => {
@@ -243,6 +244,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
     .replace('  /* @INSERT_CONVERSATION_DETAILS_MODULE */', () => readOptionalRendererModule('conversation-details.js'))
     .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
+    .replace('  /* @INSERT_FULL_SESSION_PANEL_MODULE */', () => fullSessionPanel)
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);

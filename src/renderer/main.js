@@ -28368,7 +28368,9 @@
       if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier();
       if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
       if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
-      // 切入当前会话 Tab 时立刻让 2D Skyline 接管（面板宽度此时才真实可用）
+      if (typeof getFullSessionPanelCtrl === 'function') {
+        try { requestAnimationFrame(() => { try { getFullSessionPanelCtrl()?.layout?.(false); } catch { } }); } catch { }
+      }
       if (typeof applyCockpitLayoutToDom === 'function') {
         try { requestAnimationFrame(() => { try { applyCockpitLayoutToDom({ renderManager: false }); } catch { } }); } catch { }
       }
@@ -33179,6 +33181,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof updateRegionCnyPreviewFromForm === 'function') updateRegionCnyPreviewFromForm();
       if (typeof syncAllNativeSelectDropdowns === 'function') syncAllNativeSelectDropdowns();
       if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom();
+      getFullSessionPanelCtrl()?.refreshI18nAndTheme?.();
       if (typeof renderSessionBentoSections === 'function') renderSessionBentoSections();
       if (typeof renderContextTrendCard === 'function') renderContextTrendCard();
       if (typeof renderCrossSessionInsightsSection === 'function') renderCrossSessionInsightsSection();
@@ -36700,7 +36703,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     renderActiveHeatView(true);
   });
 
-  el('refresh').addEventListener('click', () => { if (state.route && !state.scanBusy) void scan(state.generation, state.route, true); });
+  el('refresh')?.addEventListener('click', () => { if (state.route && !state.scanBusy) void scan(state.generation, state.route, true); });
   const closeColorPickerIfOutside = (e) => {
     const path = typeof e?.composedPath === 'function' ? e.composedPath() : [];
     const pop = el('color-picker-popover');
@@ -38388,6 +38391,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedCockpitLayout && typeof persistCockpitLayout === 'function') {
           persistCockpitLayout(savedCockpitLayout, { persistHost: false });
           if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom();
+        }
+        const savedFullPanelLayout = settingsRes.fullPanelLayoutV1 || settingsRes.uiPreferences?.fullPanelLayoutV1;
+        if (savedFullPanelLayout) {
+          getFullSessionPanelCtrl()?.applySavedLayout?.(savedFullPanelLayout, { persistLocal: true });
         }
         const savedComposerGlow = settingsRes.composerGlow || settingsRes.uiPreferences?.composerGlow;
         if (savedComposerGlow && typeof applyComposerGlowConfig === 'function' && composerGlowUserEditSeq === 0) {
@@ -44078,8 +44085,57 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */
   /* @INSERT_TURN_BRANCH_MODULE */
   /* @INSERT_RIGHT_PANE_SESSION_MODULE */
+  /* @INSERT_FULL_SESSION_PANEL_MODULE */
   /* @INSERT_CONVERSATION_DETAILS_MODULE */
   /* @INSERT_COMPACT_RIGHT_PANE_MODULE */
+
+  let fullSessionPanelCtrl = null;
+  let fullPanelLayoutPersistTimer = null;
+  function persistFullPanelLayoutDebounced(payload) {
+    if (fullPanelLayoutPersistTimer) {
+      clearTimeout(fullPanelLayoutPersistTimer);
+      fullPanelLayoutPersistTimer = null;
+    }
+    fullPanelLayoutPersistTimer = setTimeout(() => {
+      fullPanelLayoutPersistTimer = null;
+      if (state.disposed) return;
+      if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
+        void saveSettingsPayloadBridge({
+          fullPanelLayoutV1: payload,
+          uiPreferences: { fullPanelLayoutV1: payload }
+        });
+      }
+    }, 280);
+  }
+  function getFullSessionPanelCtrl() {
+    if (fullSessionPanelCtrl) return fullSessionPanelCtrl;
+    const mod = globalThis.__AGFullSessionPanel;
+    if (!mod || typeof mod.createFullSessionPanelController !== 'function') return null;
+    fullSessionPanelCtrl = mod.createFullSessionPanelController({
+      getShadowRoot: () => host?.shadowRoot || null,
+      getHostEl: () => host || null,
+      getPanelEl: () => el('panel'),
+      t: (k, p) => (typeof t === 'function' ? t(k, p) : k),
+      getLang: () => currentPanelLanguage || 'zh-CN',
+      isLightTheme: () => (typeof isLightWorkspaceThemeNow === 'function' ? isLightWorkspaceThemeNow() : false),
+      isRtl: () => (typeof isRtlPanelLanguage === 'function' ? isRtlPanelLanguage(currentPanelLanguage) : false),
+      onPersistLayout: (payload) => persistFullPanelLayoutDebounced(payload),
+      onTriggerRescan: () => {
+        if (typeof triggerManualScan === 'function') void triggerManualScan();
+        else if (typeof poll === 'function') void poll();
+      },
+      getCore: () => (typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : globalThis.__AGContextMeterCore)
+    });
+    activeDisposers.add(() => {
+      if (fullPanelLayoutPersistTimer) {
+        clearTimeout(fullPanelLayoutPersistTimer);
+        fullPanelLayoutPersistTimer = null;
+      }
+      try { fullSessionPanelCtrl?.dispose?.(); } catch { }
+      fullSessionPanelCtrl = null;
+    });
+    return fullSessionPanelCtrl;
+  }
 
   function persistCompactionObservationsDebounced(payload) {
     if (compactObsPersistTimer) {
@@ -49266,7 +49322,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (Array.isArray(c.toolCalls)) {
             c.toolCalls.forEach((tc, ti) => {
               if (!tc) return;
-              const tcDurMs = Number(tc.durationMs || 120);
+              const hasTcDur = tc.durationMs != null && Number.isFinite(Number(tc.durationMs)) && Number(tc.durationMs) >= 0;
+              const tcDurMs = hasTcDur ? Number(tc.durationMs) : null;
               const tcStart = startMs + Math.min(durMs, (ti + 1) * 150);
               nodes.push({
                 id: `${c.callId || 'c'}-tool-${ti}`,
@@ -49278,10 +49335,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 argsSummary: String(tc.args || tc.command || tc.target || ''),
                 outputSummary: String(tc.output || (tc.exitCode != null ? `exit ${tc.exitCode}` : '')),
                 detail: String(tc.args || tc.command || ''),
-                status: tc.exitCode && tc.exitCode !== 0 ? 'error' : 'ok',
+                status: (tc.exitCode != null && Number(tc.exitCode) !== 0) ? 'error' : (tc.exitCode === 0 ? 'ok' : 'unknown'),
+                exitCode: tc.exitCode ?? null,
                 startMs: tcStart,
-                endMs: tcStart + tcDurMs,
-                durationSec: Math.round(tcDurMs / 10) / 100,
+                endMs: tcDurMs != null ? tcStart + tcDurMs : tcStart,
+                durationSec: tcDurMs != null ? Math.round(tcDurMs / 10) / 100 : null,
                 tokens: 0,
                 agentRole: 'main'
               });
@@ -49331,12 +49389,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         for (const c of calls) {
           for (const tc of (Array.isArray(c?.toolCalls) ? c.toolCalls : [])) {
             if (tc && (tc.command || tc.name === 'run_command')) {
+              const hasExit = tc.exitCode !== null && tc.exitCode !== undefined && Number.isFinite(Number(tc.exitCode));
+              const exitNum = hasExit ? Number(tc.exitCode) : null;
+              const hasDur = tc.durationMs != null && Number.isFinite(Number(tc.durationMs)) && Number(tc.durationMs) >= 0;
               cmdList.push({
                 command: tc.command || tc.args || '',
                 program: tc.program || String(tc.command || '').trim().split(/\s+/)[0] || 'cmd',
-                durationMs: Number(tc.durationMs || 0),
-                exitCode: tc.exitCode ?? 0,
-                status: tc.exitCode && tc.exitCode !== 0 ? 'failed' : 'ok',
+                durationMs: hasDur ? Number(tc.durationMs) : null,
+                exitCode: exitNum,
+                status: exitNum !== null ? (exitNum !== 0 ? 'failed' : 'completed') : 'unknown',
                 turnIndex: c.turnIndex,
                 stepIndex: c.stepIndex,
                 timestamp: c.endedAtMs || c.startedAtMs
@@ -52888,6 +52949,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             const prevAuxTier = state.auxBentoTier;
             const nextTier = syncContextPanelContainerWidthTier();
             if ((becameNonZero || widthShifted || deferredChart || prevTier !== nextTier || prevAuxTier !== state.auxBentoTier) && !pEl.hidden && activeContextTab === 'session') {
+              getFullSessionPanelCtrl()?.layout?.(false);
               // 仅首屏由 0 变宽或延迟图表就绪时由 panelObserver 唤醒重排；常规宽变交由 grid ResizeObserver 单通道合帧执行，避免双回调循环与重复重建图表
               if (becameNonZero || deferredChart) {
                 if (typeof applyCockpitLayoutToDom === 'function') applyCockpitLayoutToDom({ renderManager: false });
@@ -53367,11 +53429,40 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderSessionBentoSections(options = {}) {
-    if (!el('ctx-bento-grid')) return;
+    const fspCtrl = el('fsp-root') ? getFullSessionPanelCtrl() : null;
+    const hasLegacyGrid = Boolean(el('ctx-bento-grid'));
+    if (!fspCtrl && !hasLegacyGrid) return;
     const pContext = el('panel');
     const isTest = (typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT)) ||
       Boolean(state.forceRenderForTest);
     if (!options?.force && !isTest && (!pContext || pContext.hidden || activeContextTab !== 'session' || isContextSettingsView)) return;
+    if (fspCtrl) {
+      const d = state.latest;
+      const session = state.scan?.session || null;
+      const { tl, calls } = resolveSelectedAndBaselineCall();
+      const effSession = buildEffectiveSessionForComposition();
+      const limitVal = d?.budget || d?.serviceLimit || state.hostContextWindowUsage?.limit || null;
+      const breakdown = (effSession && typeof buildSessionCompositionBreakdown === 'function')
+        ? buildSessionCompositionBreakdown(effSession, { actual: d?.actual ?? null, budget: limitVal }, { budgetTokens: limitVal })
+        : null;
+      fspCtrl.updateData({
+        route: state.route || '',
+        sessionTitle: session?.title || tl?.sessionTitle || d?.title || '',
+        calls: Array.isArray(calls) ? calls : [],
+        timeline: tl,
+        latest: d,
+        scan: state.scan || null,
+        breakdown,
+        contextFromDb: tl?.contextFromDb || null,
+        hostContextWindowUsage: state.hostContextWindowUsage || null,
+        contextUsed: d?.actual ?? d?.postCompactEstimate ?? d?.estimate ?? null,
+        contextBudget: limitVal
+      });
+    }
+    if (!hasLegacyGrid) {
+      lastRenderedContextSessionUiSig = computeContextSessionUiSignature();
+      return;
+    }
     const prevScrollTop = (pContext && typeof pContext.scrollTop === 'number') ? pContext.scrollTop : 0;
     const d = state.latest;
     const session = state.scan?.session || null;
@@ -54983,7 +55074,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               : d?.compacted ? t('badge.status.compacted')
                 : d?.estimated ? t('badge.status.estimated')
                   : t('badge.status.normal');
-    el('status').textContent = status;
+    if (el('status')) el('status').textContent = status;
 
     const corpus = session?.total
       ? t('badge.corpus.range', { range: range(session.total), inc: incomplete ? t('badge.corpus.incPlus') : '' })
@@ -55307,30 +55398,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    el('model').textContent = d?.model?.startsWith('MODEL_PLACEHOLDER') ? t('tech.modelPlaceholder', { id: d.model }) : d?.model || t('tech.modelMissing');
-    el('request-status').textContent = d?.exceeded ? t('tech.req.exceeded') : d?.network ? t('tech.req.network') : d?.error ? t('tech.req.failed') : isCompactingNow ? t('tech.req.compacting') : d?.compacted ? t('tech.req.compacted') : d?.status === 'reported' ? t('tech.req.reported') : d?.status === 'estimated' ? t('tech.req.estimated') : t('tech.req.waiting');
-    el('actual').textContent = d?.actual != null ? token(d.actual) : d?.exceeded ? t('tech.actual.exceeded', { val: fmt(d.serviceLimit || 0) }) : d?.compacted ? t('tech.actual.compacted') : t('tech.actual.unknown');
-    if (d?.exceeded && !d.serviceLimit) el('actual').textContent = t('tech.actual.exceededNoLim');
-    el('estimate').textContent = d?.estimate ? t('tech.est.val', { val: fmt(d.estimate), note: d.exceeded ? t('tech.est.under') : (d.compacted ? t('tech.est.compacted') : t('tech.est.ref')) }) : t('tech.est.none');
-    el('budget').textContent = token(d?.budget);
-    el('service-limit').textContent = d?.serviceLimit ? t('tech.svcLim.val', { val: fmt(d.serviceLimit) }) : t('tech.svcLim.none');
-    el('percent').textContent = d?.percent != null && !danger && !stale
+    const setLegacyTechText = (id, val) => { const node = el(id); if (node) node.textContent = val; };
+    setLegacyTechText('model', d?.model?.startsWith('MODEL_PLACEHOLDER') ? t('tech.modelPlaceholder', { id: d.model }) : d?.model || t('tech.modelMissing'));
+    setLegacyTechText('request-status', d?.exceeded ? t('tech.req.exceeded') : d?.network ? t('tech.req.network') : d?.error ? t('tech.req.failed') : isCompactingNow ? t('tech.req.compacting') : d?.compacted ? t('tech.req.compacted') : d?.status === 'reported' ? t('tech.req.reported') : d?.status === 'estimated' ? t('tech.req.estimated') : t('tech.req.waiting'));
+    setLegacyTechText('actual', d?.actual != null ? token(d.actual) : d?.exceeded ? t('tech.actual.exceeded', { val: fmt(d.serviceLimit || 0) }) : d?.compacted ? t('tech.actual.compacted') : t('tech.actual.unknown'));
+    if (d?.exceeded && !d.serviceLimit) setLegacyTechText('actual', t('tech.actual.exceededNoLim'));
+    setLegacyTechText('estimate', d?.estimate ? t('tech.est.val', { val: fmt(d.estimate), note: d.exceeded ? t('tech.est.under') : (d.compacted ? t('tech.est.compacted') : t('tech.est.ref')) }) : t('tech.est.none'));
+    setLegacyTechText('budget', token(d?.budget));
+    setLegacyTechText('service-limit', d?.serviceLimit ? t('tech.svcLim.val', { val: fmt(d.serviceLimit) }) : t('tech.svcLim.none'));
+    setLegacyTechText('percent', d?.percent != null && !danger && !stale
       ? (d.compacted ? t('tech.pct.compactedVal', { pct: d.percent.toFixed(1) }) : t('tech.pct.val', { pct: d.percent.toFixed(1) }))
-      : t('tech.pct.none');
-    el('session-total').textContent = session?.total ? range(session.total) + (incomplete ? t('tech.plusUnknown') : '') : state.scanError ? t('tech.scanIncomplete') : t('tech.scanning');
-    el('characters').textContent = session?.total ? fmt(session.total.chars) : '—';
+      : t('tech.pct.none'));
+    setLegacyTechText('session-total', session?.total ? range(session.total) + (incomplete ? t('tech.plusUnknown') : '') : state.scanError ? t('tech.scanIncomplete') : t('tech.scanning'));
+    setLegacyTechText('characters', session?.total ? fmt(session.total.chars) : '—');
     for (const name of ['user', 'assistant', 'thinking', 'tools', 'summaries']) {
       if (name === 'summaries' && session?.groups?.summaries && Number(session.checkpointCount) > 0 && Number.isInteger(session.lastCheckpointIndex) && session.lastCheckpointIndex >= 0) {
-        el(name).textContent = t('tech.summaries.withCheckpoints', {
+        setLegacyTechText(name, t('tech.summaries.withCheckpoints', {
           range: range(session.groups.summaries),
           count: session.checkpointCount,
           step: session.lastCheckpointIndex
-        });
+        }));
       } else {
-        el(name).textContent = session?.groups ? range(session.groups[name]) : '—';
+        setLegacyTechText(name, session?.groups ? range(session.groups[name]) : '—');
       }
     }
-    el('system').textContent = session?.groups ? range({ low: (session.groups.system?.low || 0) + (session.groups.definitions?.low || 0), high: (session.groups.system?.high || 0) + (session.groups.definitions?.high || 0) }) : '—';
+    setLegacyTechText('system', session?.groups ? range({ low: (session.groups.system?.low || 0) + (session.groups.definitions?.low || 0), high: (session.groups.system?.high || 0) + (session.groups.definitions?.high || 0) }) : '—');
     const subGrp = session?.compositionSubgroups;
     if (el('injections')) {
       el('injections').textContent = (subGrp && Number(subGrp.injectionCount) > 0)
@@ -55357,9 +55449,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         el('composition-gap').textContent = '—';
       }
     }
-    el('attachment-total').textContent = session?.attachmentTotal ? range(session.attachmentTotal) + (incomplete ? t('tech.plusUnknownShort') : '') : '—';
-    el('steps').textContent = session?.steps != null ? t('tech.stepsVal', { steps: fmt(session.steps), user: session.userMessages, assistant: session.assistantMessages }) : t('tech.stepsNone');
-    el('coverage').textContent = Array.isArray(session?.attachments)
+    setLegacyTechText('attachment-total', session?.attachmentTotal ? range(session.attachmentTotal) + (incomplete ? t('tech.plusUnknownShort') : '') : '—');
+    setLegacyTechText('steps', session?.steps != null ? t('tech.stepsVal', { steps: fmt(session.steps), user: session.userMessages, assistant: session.assistantMessages }) : t('tech.stepsNone'));
+    setLegacyTechText('coverage', Array.isArray(session?.attachments)
       ? t('tech.coverageVal', {
         total: session.attachments.length,
         user: session.attachments.filter(f => f.source === 'user').length,
@@ -55369,19 +55461,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         rescan: state.scanBusy ? t('tech.coverageRescan') : '',
         err: state.scanError ? t('tech.coverageErr', { err: translateBackendText(state.scanError) }) : ''
       })
-      : (state.scanError ? translateBackendText(state.scanError) : t('tech.coverageScanning'));
-    el('updated').textContent = t('tech.updatedVal', {
+      : (state.scanError ? translateBackendText(state.scanError) : t('tech.coverageScanning')));
+    setLegacyTechText('updated', t('tech.updatedVal', {
       req: state.requestAt ? new Date(state.requestAt).toLocaleTimeString() : t('tech.unread'),
       scan: state.scan ? new Date(state.scan.scannedAt).toLocaleTimeString() : t('tech.unfinished')
-    });
-    el('refresh').disabled = state.scanBusy;
+    }));
+    if (el('refresh')) el('refresh').disabled = state.scanBusy;
     scheduleLatestCallRefresh({ allowTimelineRefresh: false });
     if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier();
-    // 空闲轮询数据未变化时跳过当前会话页趋势 SVG、11 卡 Bento 与时间线的全量重建，消除每 3s 一次的 15+ 次强制同步回流与 Long Task
+    // 空闲轮询数据未变化时跳过当前会话页趋势、卡片与时间线的全量重建
     const isTestEnvRender = (typeof process !== 'undefined' && Boolean(process.env?.NODE_TEST_CONTEXT)) || Boolean(state.forceRenderForTest);
     const curSessionUiSig = computeContextSessionUiSignature();
-    const gridElForSig = el('ctx-bento-grid');
-    const hasPopulatedSessionCards = Boolean(gridElForSig && gridElForSig.childElementCount > 0 && String(el('ctx-ov-title')?.textContent || '').trim().length > 0);
+    const gridElForSig = el('fsp-grid') || el('ctx-bento-grid');
+    const hasPopulatedSessionCards = Boolean(gridElForSig && gridElForSig.childElementCount > 0);
     const shouldSkipIdleSessionRebuild = !isTestEnvRender
       && hasPopulatedSessionCards
       && curSessionUiSig === lastRenderedContextSessionUiSig;
@@ -64382,9 +64474,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }),
     cancelTrackRefreshAnimationForTest: () => cancelTrackRefreshAnimation(),
     snapCockpitSpanForTest: (raw, tier) => (typeof snapCockpitSpan === 'function' ? snapCockpitSpan(raw, tier) : null),
-    applyCockpitLayoutForTest: () => (typeof applyCockpitLayoutToDom === 'function'
-      ? applyCockpitLayoutToDom({ renderManager: false })
-      : null),
+    applyCockpitLayoutForTest: () => {
+      const fsp = getFullSessionPanelCtrl();
+      if (fsp && el('fsp-root')) fsp.layout(false);
+      return typeof applyCockpitLayoutToDom === 'function'
+        ? applyCockpitLayoutToDom({ renderManager: false })
+        : null;
+    },
+    getFullSessionPanelForTest: () => getFullSessionPanelCtrl(),
+    getFullSessionPanelStateForTest: () => getFullSessionPanelCtrl()?.getState?.() || null,
     normalizeCockpitLayoutForTest: (raw) => (typeof normalizeCockpitLayout === 'function'
       ? normalizeCockpitLayout(raw)
       : null),

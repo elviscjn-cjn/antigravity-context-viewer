@@ -9561,8 +9561,8 @@ test('v0.9.0-beta.1: 当前会话双栏驾驶舱(>=860/窄屏) + 零删除既有
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-main-track\s*\{[^}]*height:\s*14px/);
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-cockpit-grid\s*\{[^}]*repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(stylesSrc, /#pane-ctx-session\s+\.ctx-ov-kpi-row\.ctx-ov-kpi-row-bottom\s*\{[^}]*repeat\(3,/);
-  assert.match(tplSrc, /id="ctx-timing-donut-wrap"|class="ctx-timing-donut-wrap"\s+hidden/);
-  assert.ok(tplSrc.includes('id="ctx-bento-row3"'), '必须保留 #ctx-bento-row3 确保 0 个既有 ID 被移除');
+  assert.match(tplSrc, /id="fsp-root"/, '完整会话面板必须包含 #fsp-root 根容器');
+  assert.ok(tplSrc.includes('id="fsp-grid"'), '完整会话面板必须包含 #fsp-grid 绝对定位画布');
 
   const overlayCalls = [];
   const h = harness(session(), {

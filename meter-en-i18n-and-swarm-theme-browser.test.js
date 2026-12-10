@@ -887,11 +887,12 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await sleep(350);
     const limitSourceZh = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      const node = sr?.getElementById('ctx-ov-limit-source');
-      return { hidden: Boolean(node?.hidden), text: String(node?.textContent || '').trim() };
+      const panBtn = sr?.querySelector('#fsp-pbar button[data-fsp-preset="panorama"]');
+      const ovTitle = sr?.querySelector('[data-fsp-id="overview-kpi"] .fsp-t');
+      return { hidden: !panBtn, text: String(panBtn?.textContent || '').trim(), ov: String(ovTitle?.textContent || '').trim() };
     })()`);
-    assert.equal(limitSourceZh.hidden, false, '中文态 Session Overview 卡片应显示窗口来源副标题');
-    assert.equal(limitSourceZh.text, '宿主确认窗口', `中文态窗口来源应为 宿主确认窗口，实际: ${limitSourceZh.text}`);
+    assert.equal(limitSourceZh.hidden, false, '中文态完整面板预设栏应显示全景极客按钮');
+    assert.ok(limitSourceZh.text.includes('全景极客'), `中文态预设应包含 全景极客，实际: ${limitSourceZh.text}`);
 
     // 页面已打开时直接切 English
     await cdp.evaluate(`(() => {
@@ -902,11 +903,12 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await sleep(150);
     const limitSourceEnLive = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      const node = sr?.getElementById('ctx-ov-limit-source');
-      return { hidden: Boolean(node?.hidden), text: String(node?.textContent || '').trim() };
+      const panBtn = sr?.querySelector('#fsp-pbar button[data-fsp-preset="panorama"]');
+      const ovTitle = sr?.querySelector('[data-fsp-id="overview-kpi"] .fsp-t');
+      return { hidden: !panBtn, text: String(panBtn?.textContent || '').trim(), ov: String(ovTitle?.textContent || '').trim() };
     })()`);
-    assert.equal(limitSourceEnLive.hidden, false, '已打开页面切 English 后应仍显示窗口来源副标题');
-    assert.equal(limitSourceEnLive.text, 'Host-confirmed window', `已打开页面切 English 后窗口来源应为 Host-confirmed window，实际: ${limitSourceEnLive.text}`);
+    assert.equal(limitSourceEnLive.hidden, false, '已打开页面切 English 后应仍显示预设栏按钮');
+    assert.ok(limitSourceEnLive.text.includes('Panorama'), `已打开页面切 English 后预设应包含 Panorama，实际: ${limitSourceEnLive.text}`);
 
     // 切走至 Speed 页签再切回 Current Session 页签
     await cdp.evaluate(`(() => {
@@ -923,10 +925,10 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     await sleep(150);
     const limitSourceEnReturn = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      const node = sr?.getElementById('ctx-ov-limit-source');
-      return { hidden: Boolean(node?.hidden), text: String(node?.textContent || '').trim() };
+      const panBtn = sr?.querySelector('#fsp-pbar button[data-fsp-preset="panorama"]');
+      return { hidden: !panBtn, text: String(panBtn?.textContent || '').trim() };
     })()`);
-    assert.equal(limitSourceEnReturn.text, 'Host-confirmed window', '切走再返回后窗口来源应保持 Host-confirmed window');
+    assert.ok(limitSourceEnReturn.text.includes('Panorama'), `切走再返回后预设应保持 Panorama，实际: ${limitSourceEnReturn.text}`);
     report.checks.sessionOverviewLimitSource = {
       zh: limitSourceZh.text,
       enLive: limitSourceEnLive.text,

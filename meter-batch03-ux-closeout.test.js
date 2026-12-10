@@ -1204,11 +1204,12 @@ test('Batch03 续跑硬验证6: 07:43/07:45 顶栏与侧栏分离、悬浮球避
 });
 
 test('Batch03 09:21 硬验证7: 删旧排序、保存/新建0模块空分组持久化、2D直接互换与三语不带括号', () => {
-  // 7.1 DOM 与源码契约：无旧排序按钮，保留「保存」与轨道末尾锁定的「新建分组」，拖动期间「新建分组」零高亮
+  // 7.1 DOM 与源码契约：无旧排序按钮，完整面板已由 #fsp-root 承载预设栏与自定义预设配置器
   assert.doesNotMatch(TEMPLATE_SOURCE, /id="btn-ctx-preset-sort"/, '旧「排序」按钮必须彻底移除');
-  assert.match(TEMPLATE_SOURCE, /id="btn-ctx-preset-save"/, '必须保留精简保存按钮');
-  assert.match(TEMPLATE_SOURCE, /id="btn-ctx-preset-new-group"/, '轨道末尾必须固定「新建分组」按钮');
-  assert.match(STYLES_SOURCE, /:host\(\[data-preset-dragging="true"\]\)\s+\.ag-preset-add-btn/, '拖动期间「新建分组」按钮不得出现高亮或悬停态');
+  assert.match(TEMPLATE_SOURCE, /id="fsp-root"/, '必须承载新完整面板根容器 #fsp-root');
+  assert.match(TEMPLATE_SOURCE, /id="fsp-pbar"/, '必须保留顶部预设栏 #fsp-pbar');
+  assert.match(TEMPLATE_SOURCE, /id="fsp-custpop"/, '必须保留客制化与自定义预设保存弹层 #fsp-custpop');
+  assert.match(STYLES_SOURCE, /:host\(\[data-preset-dragging="true"\]\)\s+\.ag-preset-add-btn/, '拖动期间「新建分组」样式契约保留');
 
   // 7.2 本轮新增及修改的简中/繁中/英文可见文案严格零中英文括号
   const i18nSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/i18n.js'), 'utf8');

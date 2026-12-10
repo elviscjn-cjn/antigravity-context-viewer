@@ -1,0 +1,925 @@
+'use strict';
+
+/**
+ * 完整会话面板布局与主干四卡专项测试（含数据口径修复、双合布局引擎、持久化隔离与真实 Chromium 几何/性能压测）
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const vm = require('node:vm');
+const { spawn } = require('node:child_process');
+
+const core = require('./meter-core');
+const collector = require('./meter-collector');
+
+const ROOT = __dirname;
+const FSP_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
+const STYLES_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/styles.css'), 'utf8');
+const TEMPLATE_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/template.html'), 'utf8');
+const I18N_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/i18n.js'), 'utf8');
+const CORE_SRC = fs.readFileSync(path.join(ROOT, 'meter-core.js'), 'utf8');
+
+function sha256(str) {
+  return crypto.createHash('sha256').update(String(str)).digest('hex');
+}
+
+function loadFspModuleInVm() {
+  const ctx = {
+    console,
+    Math,
+    Date,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+    JSON,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    window: {},
+    document: {},
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    cancelAnimationFrame: (id) => clearTimeout(id),
+    setTimeout,
+    clearTimeout,
+    __AGContextMeterCore: core,
+    ...core
+  };
+  ctx.globalThis = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(FSP_SRC, ctx, { filename: 'full-session-panel.js' });
+  return ctx;
+}
+
+function createSyntheticSessionPayload({ withSubagents = true, withHostContextDb = true } = {}) {
+  const nowMs = 1796000300000;
+  const baseTs = nowMs - 260000;
+  const calls = [];
+  for (let i = 1; i <= 14; i++) {
+    const isUnpriced = i === 12;
+    const isFailed = i === 10;
+    const isInterrupted = i === 13;
+    const isStreaming = i === 14;
+    const freshInput = 2400 + i * 520;
+    const cacheRead = i === 1 ? 0 : (i === 6 ? 1200 : 14000 + i * 3800);
+    const thinking = 420 + (i % 4) * 180;
+    const regularOutput = 560 + (i % 5) * 210;
+    const output = regularOutput + thinking;
+    const ctxUsed = i === 9 ? 22000 : (20000 + i * 7200);
+    calls.push({
+      callId: `call-${i}`,
+      stepIndex: i * 3,
+      turnIndex: Math.ceil(i / 2),
+      timestamp: baseTs + i * 18000,
+      model: isUnpriced ? 'custom-unpriced-xyz-model' : (i % 3 === 0 ? 'gemini-3.8-flash' : 'gemini-2.5-pro'),
+      modelLabel: isUnpriced ? 'Custom Unpriced XYZ' : (i % 3 === 0 ? 'Gemini 3.8 Flash' : 'Gemini 2.5 Pro'),
+      inputTokens: freshInput,
+      cacheReadTokens: cacheRead,
+      outputTokens: output,
+      thinkingTokens: thinking,
+      contextWindowTokens: ctxUsed,
+      ttftSec: 0.45 + (i % 4) * 0.28,
+      streamingSec: isStreaming ? 1.2 : (1.6 + (i % 5) * 0.9),
+      durationSec: isStreaming ? null : (2.1 + (i % 5) * 1.15),
+      streamingTps: isStreaming ? 48.2 : (38 + (i % 6) * 7.5),
+      status: isFailed ? 'failed' : (isInterrupted ? 'interrupted' : (isStreaming ? 'streaming' : 'completed')),
+      error: isFailed ? 'HTTP 429 rate limited' : null,
+      retryCount: i === 7 ? 2 : 0,
+      agentRole: withSubagents && i % 5 === 0 ? 'subagent' : 'main',
+      subagentRole: withSubagents && i % 5 === 0 ? 'researcher' : null
+    });
+  }
+
+  const turns = [];
+  for (let ti = 1; ti <= 7; ti++) {
+    turns.push({
+      turnIndex: ti,
+      stepIndex: (ti * 2 - 1) * 3,
+      userSummary: `第 ${ti} 轮任务：核查完整面板布局与账本统计`,
+      calls: calls.filter((c) => c.turnIndex === ti)
+    });
+  }
+
+  const contextFromDb = withHostContextDb ? {
+    source: 'host_db',
+    usedTokens: 104800,
+    maxTokens: 200000,
+    groups: [
+      { key: 'system', label: 'System Prompt', tokens: 8400 },
+      { key: 'tools', label: 'MCP Tools', tokens: 12600, children: [{ label: 'read_file', tokens: 6200 }, { label: 'run_command', tokens: 6400 }] },
+      { key: 'rules', label: 'Rules & Instructions', tokens: 4200 },
+      { key: 'skills', label: 'Skills', tokens: 3800 },
+      { key: 'dialogue', label: 'User & Assistant Messages', tokens: 28500 },
+      { key: 'toolResults', label: 'Tool Outputs', tokens: 24900 },
+      { key: 'files', label: 'Workspace Files', tokens: 16200 },
+      { key: 'thinking', label: 'Thinking Trace', tokens: 6200 }
+    ]
+  } : null;
+
+  const timeline = {
+    cascadeId: 'sess-fsp-test-001',
+    turns,
+    contextFromDb,
+    contextChangeEvents: [
+      { stepIndex: 18, type: 'cache_break', summary: '规则文件变更触发缓存重建', deltaTokens: 8200 },
+      { stepIndex: 27, type: 'compaction', summary: '自动压缩历史上下文', tokensSaved: 42000 }
+    ],
+    fileActivities: [
+      { path: 'src/renderer/full-session-panel.js', basename: 'full-session-panel.js', primaryKind: 'write', readCount: 2, writeCount: 3, totalCount: 5, addedLines: 420, removedLines: 12, lastStepIndex: 12, operations: [{ kind: 'write', stepIndex: 12 }] },
+      { path: 'meter-core.js', basename: 'meter-core.js', primaryKind: 'write', readCount: 1, writeCount: 2, totalCount: 3, addedLines: 185, removedLines: 8, lastStepIndex: 25, operations: [{ kind: 'write', stepIndex: 25 }] },
+      { path: 'src/renderer/styles.css', basename: 'styles.css', primaryKind: 'read', readCount: 2, writeCount: 0, totalCount: 2, addedLines: 0, removedLines: 0, lastStepIndex: 9, operations: [{ kind: 'read', stepIndex: 9 }] }
+    ],
+    commandExecutions: [
+      { id: 'cmd-1', stepIndex: 14, program: 'npm', command: 'npm run build:renderer', exitCode: 0, status: 'completed', durationSec: 1.4, timestamp: baseTs + 90000 },
+      { id: 'cmd-2', stepIndex: 20, program: 'node', command: 'node scripts/check-clean.js --no-release', exitCode: 1, status: 'failed', durationSec: 0.9, timestamp: baseTs + 126000 },
+      { id: 'cmd-3', stepIndex: 24, program: 'git', command: 'git status --short', exitCode: null, status: '', durationSec: null, timestamp: baseTs + 144000 }
+    ],
+    executionTrace: {
+      nodes: [
+        { stepIndex: 3, category: 'model', label: 'llm_call', summary: '读取工作区基线', durationSec: 2.3, startMs: baseTs + 18000, status: 'completed' },
+        { stepIndex: 9, category: 'file', label: 'read_file', summary: 'src/renderer/styles.css', durationSec: null, startMs: baseTs + 54000, status: 'completed', filePath: 'src/renderer/styles.css' },
+        { stepIndex: 12, category: 'file', label: 'edit_file', summary: 'src/renderer/full-session-panel.js', durationSec: 0.35, startMs: baseTs + 72000, status: 'completed', filePath: 'src/renderer/full-session-panel.js' },
+        ...(withSubagents ? [{ stepIndex: 30, category: 'subagent', agentRole: 'subagent', label: 'invoke_subagent', summary: 'researcher', durationSec: 3.1, startMs: baseTs + 180000, status: 'completed' }] : [])
+      ]
+    },
+    agentFleetSummary: withSubagents ? { subagents: [{ name: 'researcher', status: 'completed' }] } : { subagents: [] }
+  };
+
+  const latest = {
+    actual: 104800,
+    budget: 200000,
+    serviceLimit: 200000,
+    percent: 52.4,
+    model: 'gemini-2.5-pro',
+    status: 'reported'
+  };
+
+  const scan = {
+    cascadeId: 'sess-fsp-test-001',
+    steps: 42,
+    userMessages: 7,
+    assistantMessages: 14,
+    attachments: [
+      { name: 'design-spec.md', source: 'user', chars: 4800, readable: true },
+      { name: 'locked-binary.bin', source: 'user', chars: 0, readable: false }
+    ],
+    unknownFiles: 1,
+    groups: {
+      system: { low: 7000, high: 9000 },
+      definitions: { low: 10000, high: 12000 },
+      user: { low: 12000, high: 15000 },
+      assistant: { low: 14000, high: 18000 },
+      tools: { low: 20000, high: 26000 },
+      thinking: { low: 5000, high: 7000 }
+    }
+  };
+
+  return { nowMs, timeline, latest, scan, contextFromDb };
+}
+
+function assertNoOverlapAndNoOverflow(rects, gridWidth, label) {
+  for (let i = 0; i < rects.length; i++) {
+    const a = rects[i];
+    assert.ok(a.w > 0 && a.h > 0, `${label}: 卡片 ${a.id} 宽高必须 > 0, 实际 ${a.w}x${a.h}`);
+    assert.ok(a.x >= -1, `${label}: 卡片 ${a.id} 左边界溢出 x=${a.x}`);
+    assert.ok(a.x + a.w <= gridWidth + 1.5, `${label}: 卡片 ${a.id} 右边界溢出 (${a.x + a.w} > ${gridWidth})`);
+    for (let j = i + 1; j < rects.length; j++) {
+      const b = rects[j];
+      const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+      const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+      assert.equal(ox * oy, 0, `${label}: 卡片 ${a.id} 与 ${b.id} 重叠 (${ox}x${oy}px)`);
+    }
+  }
+}
+
+function findBrowserExecutable() {
+  const candidates = [
+    process.env.AG_CM_TEST_BROWSER,
+    process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) return p;
+    } catch { }
+  }
+  return null;
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const p = srv.address().port;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+
+async function waitForJson(url, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.json();
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  throw new Error(`Timeout waiting for ${url}: ${lastErr?.message || 'no response'}`);
+}
+
+class SimpleCdp {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.seq = 0;
+    this.pending = new Map();
+    this.ready = new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', () => resolve(), { once: true });
+      this.ws.addEventListener('error', (err) => reject(err), { once: true });
+    });
+    this.ws.addEventListener('message', (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data || ''));
+        if (msg.id && this.pending.has(msg.id)) {
+          const { resolve, reject } = this.pending.get(msg.id);
+          this.pending.delete(msg.id);
+          if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+          else resolve(msg.result);
+        }
+      } catch { }
+    });
+  }
+  async connect() { await this.ready; }
+  send(method, params = {}) {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression) {
+    const res = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (res?.exceptionDetails) {
+      throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Eval error');
+    }
+    return res?.result?.value;
+  }
+  close() { try { this.ws.close(); } catch { } }
+}
+
+// =========================================================================
+// 1. 统一会话派生账本与 5 大历史数据口径修复
+// =========================================================================
+test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算、无费率标明、宿主 DB 优先、缺退出码标未知', () => {
+  const payload = createSyntheticSessionPayload({ withSubagents: true, withHostContextDb: true });
+  const ledger = core.buildFullSessionLedger(payload);
+
+  assert.equal(ledger.requests.length, 14, '应保留全部请求，包括流式/失败/中断请求');
+  assert.ok(ledger.requests.some((r) => r.status === 'streaming'), '必须保留流式进行中请求');
+  assert.ok(ledger.requests.some((r) => r.status === 'failed'), '必须保留失败请求');
+  assert.ok(ledger.requests.some((r) => r.status === 'interrupted'), '必须保留中断请求');
+
+  // 口径 1：思考 Token 不重复计入总 Token（freshInputTokens + cacheReadTokens + outputTokens === totalTokens）
+  const tot = ledger.totals;
+  assert.equal(tot.freshInputTokens + tot.cacheReadTokens + tot.outputTokens, tot.totalTokens, '总 Token 必须严格等于 fresh + cache + output');
+  assert.equal(tot.regularOutputTokens + tot.thinkingTokens, tot.outputTokens, '常规输出 + 思考输出 必须等于总输出');
+  assert.ok(tot.thinkingTokens > 0 && tot.thinkingTokens <= tot.outputTokens);
+
+  // 口径 2：无费率请求单独计数不伪造 $0.00，且筛选集同源重算
+  assert.equal(tot.unpricedCount, 1, '第 12 笔无费率请求必须计入 unpricedCount');
+  const onlyUnpriced = core.computeFullSessionScopedStats(ledger, new Set([12]), null);
+  assert.equal(onlyUnpriced.hasAnyPriced, false, '全为无费率请求的筛选集 hasAnyPriced 必须为 false');
+  assert.equal(onlyUnpriced.unpricedCount, 1);
+
+  const subset = core.computeFullSessionScopedStats(ledger, new Set([2, 3, 4, 5]), null);
+  const expectedSubCost = [2, 3, 4, 5].reduce((acc, n) => acc + ledger.requests.find((r) => r.n === n).costUSD, 0);
+  assert.ok(Math.abs(subset.totalCostUSD - expectedSubCost) < 1e-5, '筛选集费用必须与选中请求之和严格相等');
+
+  // 口径 3：上下文 8 类优先宿主 contextFromDb，缺失时回退估算标 isEstimated=true
+  assert.equal(ledger.contextStructure.isEstimated, false, '存在宿主 contextFromDb 时应标为非估算');
+  assert.equal(ledger.contextStructure.items.length, 8);
+  const estLedger = core.buildFullSessionLedger(createSyntheticSessionPayload({ withHostContextDb: false }));
+  assert.equal(estLedger.contextStructure.isEstimated, true, '无宿主 contextFromDb 时回退估算必须明确标 isEstimated=true');
+
+  // 口径 4：无退出码命令不得标成功，必须标 unknown；缺耗时工具不得填 120ms 假值
+  assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: null, status: '' }), 'unknown');
+  assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: 0 }), 'completed');
+  assert.equal(core.normalizeFullPanelCommandStatus({ exitCode: 2 }), 'failed');
+  const unknownCmd = ledger.commands.find((c) => c.command === 'git status --short');
+  assert.equal(unknownCmd.status, 'unknown', '缺失退出码命令必须标 unknown');
+  assert.equal(unknownCmd.durationSec, null, '缺失耗时不得伪造 120ms');
+  const noDurStep = ledger.steps.find((s) => s.opName === 'read_file');
+  assert.equal(noDurStep.durationSec, null, '缺失工具耗时必须保持 null');
+
+  // 验证 collector.extractSessionToolInsights 同样不把缺退出码命令标成 completed
+  const ins = collector.extractSessionToolInsights([
+    { name: 'run_command', args: { CommandLine: 'echo hi' }, stepIndex: 1 },
+    { name: 'run_command', args: { CommandLine: 'npm test' }, exitCode: 0, stepIndex: 2 }
+  ]);
+  assert.equal(ins.commandSummary.unknownCount, 1, '无退出码命令应计入 unknownCount');
+  assert.equal(ins.commandSummary.totalCount, 2, '应记录 2 条命令');
+  assert.equal(ins.commandExecutions.find((c) => c.command === 'echo hi').status, 'unknown');
+  assert.equal(ins.commandExecutions.find((c) => c.command === 'npm test').status, 'completed');
+});
+
+// =========================================================================
+// 2. 纯函数布局引擎 300px -> 2600px 步进与回返、滞回防抖、3 卡贴底、RTL 与无子代理自动收合
+// =========================================================================
+test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、±16px 滞回、核心三剑客贴底与 RTL 镜像', () => {
+  const vmCtx = loadFspModuleInVm();
+  const fspApi = vmCtx.__AGFullSessionPanel;
+  const { computeFullPanelLayout, FULL_PANEL_CARD_META, FULL_PANEL_BUILTIN_PRESETS } = fspApi;
+  assert.equal(typeof computeFullPanelLayout, 'function');
+  assert.equal(FULL_PANEL_CARD_META.length, 12);
+
+  const cardsCfgOf = (pid) => {
+    const p = FULL_PANEL_BUILTIN_PRESETS[pid];
+    assert.ok(p, `预设 ${pid} 必须存在`);
+    return p.items.map(([id, span24, hWeight, customH]) => ({ id, vis: true, span24, hWeight, customH: customH ?? null }));
+  };
+
+  const widthsForward = [300, 364, 420, 540, 560, 580, 674, 900, 920, 940, 1034, 1260, 1280, 1300, 1434, 1660, 1680, 1700, 2100, 2560, 2600];
+  const widthsAll = [...widthsForward, ...[...widthsForward].reverse()];
+
+  // 2.1 全景极客 12 卡全宽步进与回返
+  let prevTier = null;
+  for (const w of widthsAll) {
+    const res = computeFullPanelLayout({
+      width: w,
+      availHeight: 900,
+      presetId: 'panorama',
+      cardsCfg: cardsCfgOf('panorama'),
+      prevTier,
+      hasSubagentActivity: true,
+      isRtl: false
+    });
+    prevTier = res.tier;
+    const rects = Object.values(res.boxes);
+    assert.equal(rects.length, 12, `width=${w} 全景预设含子代理时应渲染 12 张卡`);
+    assertNoOverlapAndNoOverflow(rects, w, `panorama@${w}`);
+  }
+
+  // 2.2 核心三剑客 3 卡自动铺满与贴底误差 <= 2px
+  for (const w of [674, 1034, 1434, 2100, 2560]) {
+    const res = computeFullPanelLayout({
+      width: w,
+      availHeight: 900,
+      presetId: 'triad',
+      cardsCfg: cardsCfgOf('triad'),
+      forceGrid: true,
+      prevTier: null,
+      hasSubagentActivity: true,
+      isRtl: false
+    });
+    const rects = Object.values(res.boxes);
+    assert.equal(rects.length, 3, `triad@${w} 应恰好 3 张卡`);
+    assertNoOverlapAndNoOverflow(rects, w, `triad@${w}`);
+    const reqR = res.boxes['request-cost'];
+    const trdR = res.boxes['trend-pulse'];
+    if (w >= 920) {
+      const bottomDiff = Math.abs((reqR.y + reqR.h) - (trdR.y + trdR.h));
+      assert.ok(bottomDiff <= 2, `triad@${w} 并排双卡底边差必须 <= 2px，实际 ${bottomDiff}px`);
+    }
+  }
+
+  // 2.3 排障模式与成本性能预设零重叠零溢出
+  for (const pid of ['debug', 'cost_perf']) {
+    for (const w of [364, 674, 1034, 1434, 2100]) {
+      const res = computeFullPanelLayout({
+        width: w,
+        availHeight: 900,
+        presetId: pid,
+        cardsCfg: cardsCfgOf(pid),
+        forceGrid: true,
+        hasSubagentActivity: true
+      });
+      assertNoOverlapAndNoOverflow(Object.values(res.boxes), w, `${pid}@${w}`);
+    }
+  }
+
+  // 2.4 断点 ±16px 滞回防抖（PAN_TEMPLATE_DEFS.L.min = 920）
+  const atL = computeFullPanelLayout({ width: 1034, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: null, hasSubagentActivity: true });
+  assert.equal(atL.tier, 'L');
+  const nearDown = computeFullPanelLayout({ width: 910, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'L', hasSubagentActivity: true });
+  assert.equal(nearDown.tier, 'L', '920 - 10 = 910 在 ±16px 滞回带内不应抖动回 M');
+  const pastDown = computeFullPanelLayout({ width: 895, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'L', hasSubagentActivity: true });
+  assert.equal(pastDown.tier, 'M', '跌破 920 - 16 = 904 后应切回 M');
+  const nearUp = computeFullPanelLayout({ width: 928, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'M', hasSubagentActivity: true });
+  assert.equal(nearUp.tier, 'M', '920 + 8 = 928 在 ±16px 滞回带内不应抖动升 L');
+  const pastUp = computeFullPanelLayout({ width: 942, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), prevTier: 'M', hasSubagentActivity: true });
+  assert.equal(pastUp.tier, 'L', '超过 920 + 16 = 936 后应升为 L');
+
+  // 2.5 全景预设无子代理时自动收合 agent-collab
+  const noSub = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: false });
+  assert.equal(noSub.boxes['agent-collab'], undefined, '无子代理时全景模式应自动收合子代理卡片');
+  assertNoOverlapAndNoOverflow(Object.values(noSub.boxes), 1434, 'panorama-noSub@1434');
+
+  // 2.6 阿拉伯语 RTL 镜像坐标零越界零重叠
+  const ltr = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: true, isRtl: false });
+  const rtl = computeFullPanelLayout({ width: 1434, availHeight: 900, presetId: 'panorama', cardsCfg: cardsCfgOf('panorama'), hasSubagentActivity: true, isRtl: true });
+  assertNoOverlapAndNoOverflow(Object.values(rtl.boxes), 1434, 'panorama-rtl@1434');
+  const ltrReq = ltr.boxes['request-cost'];
+  const rtlReq = rtl.boxes['request-cost'];
+  assert.ok(Math.abs((ltrReq.x + ltrReq.w) - (1434 - rtlReq.x)) <= 2, 'RTL 下卡片 x 坐标应镜像对称');
+});
+
+// =========================================================================
+// 3. 新布局 fullPanelLayoutV1 持久化隔离，旧 sessionCockpitLayout SHA256 零改写
+// =========================================================================
+test('3. fullPanelLayoutV1 独立持久化往返，旧 sessionCockpitLayout SHA256 读写前后完全一致', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-fsp-persist-'));
+  try {
+    const legacyCockpit = {
+      presetId: 'debug',
+      activeCustomId: 'legacy-custom-1',
+      presetOrder: ['legacy-custom-1', 'debug', 'cockpit', 'speed_cost', 'collab', 'minimal'],
+      customPresets: [
+        { id: 'legacy-custom-1', name: 'Old Preset', presetId: 'debug', widgets: [{ id: 'overview-kpi', visible: true, span: 12, order: 0 }] }
+      ],
+      widgets: [
+        { id: 'overview-kpi', visible: true, span: 12, order: 0 },
+        { id: 'execution-trace', visible: true, span: 6, order: 1 }
+      ]
+    };
+    const r0 = collector.savePluginSettings({ sessionCockpitLayout: legacyCockpit }, { agDir: tmpDir });
+    assert.equal(r0.ok, true);
+    const beforeLegacy = collector.getPluginSettings({ agDir: tmpDir }).sessionCockpitLayout;
+    const beforeHash = sha256(JSON.stringify(beforeLegacy));
+
+    const newLayout = {
+      version: 1,
+      presetId: 'cust_1',
+      modified: true,
+      forceGrid: true,
+      guideHidden: true,
+      cards: [
+        { id: 'overview-kpi', vis: true, span24: 24, hWeight: 0.72, customH: null },
+        { id: 'request-cost', vis: true, span24: 14, hWeight: 2.2, customH: 460 },
+        { id: 'trend-pulse', vis: true, span24: 10, hWeight: 2.2, customH: null },
+        { id: 'execution-trace', vis: true, span24: 24, hWeight: 1.8, customH: null }
+      ],
+      panColShares: { XL: [1.9, 1.0, 1.0] },
+      panCardH: { 'request-cost': 460 },
+      customPresets: [
+        {
+          id: 'cust_1',
+          name: 'My Four Cards',
+          desc: '4 cards',
+          items: [
+            ['overview-kpi', 24, 0.72, null],
+            ['request-cost', 14, 2.2, 460],
+            ['trend-pulse', 10, 2.2, null],
+            ['execution-trace', 24, 1.8, null]
+          ]
+        }
+      ]
+    };
+
+    const r1 = collector.savePluginSettings({ fullPanelLayoutV1: newLayout }, { agDir: tmpDir });
+    assert.equal(r1.ok, true);
+    const loaded = collector.getPluginSettings({ agDir: tmpDir });
+    assert.equal(loaded.fullPanelLayoutV1.presetId, 'cust_1');
+    assert.equal(loaded.fullPanelLayoutV1.guideHidden, true);
+    assert.equal(loaded.fullPanelLayoutV1.modified, true);
+    assert.equal(loaded.fullPanelLayoutV1.customPresets.length, 1);
+    assert.equal(loaded.fullPanelLayoutV1.customPresets[0].name, 'My Four Cards');
+    assert.equal(loaded.fullPanelLayoutV1.panCardH['request-cost'], 460);
+
+    const afterHash = sha256(JSON.stringify(loaded.sessionCockpitLayout));
+    assert.equal(afterHash, beforeHash, '保存 fullPanelLayoutV1 不得修改旧 sessionCockpitLayout 一字节');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// =========================================================================
+// 4. 20 种语言词典 100% 同步与 12 张卡片新短标题校验
+// =========================================================================
+test('4. 20 种语言词典均含 12 张卡片新短标题及全部 fsp.* 词条且占位符一致', () => {
+  const expectedZhTitles = {
+    'session.widget.overviewKpi': '总览',
+    'session.widget.requestCost': '请求明细',
+    'session.widget.trendPulse': '上下文趋势',
+    'session.widget.executionTrace': '执行轨迹',
+    'session.widget.tokenBreakdown': 'Token 与费用',
+    'session.widget.timingSpeed': '耗时与速度',
+    'session.widget.contextInspector': '上下文来源',
+    'session.widget.contextEvents': '上下文事件',
+    'session.widget.fileRadar': '文件',
+    'session.widget.commandAudit': '命令',
+    'session.widget.agentCollab': '子代理',
+    'session.widget.techDrawer': '技术信息与附件'
+  };
+  for (const [k, zh] of Object.entries(expectedZhTitles)) {
+    assert.ok(I18N_SRC.includes(`'${k}': { 'zh-CN': "${zh}"`), `i18n.js 必须更新 ${k} 为短标题 "${zh}"`);
+  }
+
+  const localeFiles = fs.readdirSync(path.join(ROOT, 'src/renderer/locales')).filter((f) => f.endsWith('.json')).sort();
+  assert.equal(localeFiles.length, 17, '必须存在全部 17 个扩展语言包');
+  const fspKeys = new Set();
+  for (const m of I18N_SRC.matchAll(/'(fsp\.[a-zA-Z0-9_.-]+)':\s*\{/g)) fspKeys.add(m[1]);
+  assert.ok(fspKeys.size >= 250, `应定义充足的 fsp.* 词条，实际 ${fspKeys.size}`);
+
+  for (const lf of localeFiles) {
+    const bundle = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/renderer/locales', lf), 'utf8'));
+    for (const k of [...Object.keys(expectedZhTitles), ...fspKeys]) {
+      assert.ok(typeof bundle[k] === 'string' && bundle[k].trim().length > 0, `${lf} 缺少非空键 ${k}`);
+    }
+  }
+});
+
+// =========================================================================
+// 5. 真实 Chromium 几何、全交互闭环、RTL/浅色主题与 200 次拖拽重排性能压测
+// =========================================================================
+test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12卡全屏/滚位恢复、跨图联动、搜索隐藏卡闭环与 200 次重排性能', async (t) => {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+
+  const fspStart = TEMPLATE_SRC.indexOf('<div id="fsp-root"');
+  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 分页 2: 模型设置 -->');
+  assert.ok(fspStart > 0 && fspEnd > fspStart, 'template.html 必须包含 #fsp-root 区块');
+  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd).replace(/<\/div>\s*$/, '');
+
+  const localesDir = path.join(ROOT, 'src/renderer/locales');
+  const localeBundlesObj = {};
+  for (const lf of fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort()) {
+    localeBundlesObj[lf.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+  }
+  const i18nBundled = I18N_SRC.replace('/* @INSERT_PANEL_LOCALES */ {}', () => JSON.stringify(localeBundlesObj));
+  const payloadJson = JSON.stringify(createSyntheticSessionPayload({ withSubagents: true, withHostContextDb: true }));
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: #181818; color: #ececef; overflow: hidden; }
+  #host-wrap { width: 1434px; height: 900px; overflow: auto; }
+</style>
+</head>
+<body>
+<div id="host-wrap"></div>
+<script src="/meter-core.js"></script>
+<script src="/i18n.js"></script>
+<script src="/full-session-panel.js"></script>
+<script>
+  const hostWrap = document.getElementById('host-wrap');
+  const host = document.createElement('div');
+  host.id = 'ag-test-host';
+  host.setAttribute('data-theme', 'dark');
+  host.style.display = 'block';
+  host.style.width = '100%';
+  host.style.minHeight = '100%';
+  hostWrap.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  const styleEl = document.createElement('style');
+  styleEl.textContent = ${JSON.stringify(STYLES_SRC + '\n:host { display: block !important; width: 100% !important; height: auto !important; margin: 0 !important; }\n#fsp-root { width: 100%; }')};
+  shadow.appendChild(styleEl);
+  const wrap = document.createElement('div');
+  wrap.id = 'pane-ctx-session';
+  wrap.innerHTML = ${JSON.stringify(fspHtml)};
+  shadow.appendChild(wrap);
+
+  window.__fspHost = host;
+  window.__fspWrap = hostWrap;
+  window.__fspShadow = shadow;
+  window.__fspPayload = ${payloadJson};
+  window.__fspSaved = [];
+  window.__fspCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+    getShadowRoot: () => shadow,
+    getHostEl: () => host,
+    getPanelEl: () => hostWrap,
+    t: (k, v) => t(k, v),
+    getLang: () => currentPanelLanguage,
+    isLightTheme: () => host.getAttribute('data-theme') === 'light',
+    isRtl: () => host.getAttribute('dir') === 'rtl',
+    onPersistLayout: (layout) => { window.__fspSaved.push(layout); },
+    getCore: () => window.__AGContextMeterCore
+  });
+  window.__fspCtrl.mount();
+  window.__fspCtrl.updateData(window.__fspPayload);
+  window.__fspCtrl.layout(true);
+</script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(CORE_SRC);
+    } else if (req.url === '/i18n.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(i18nBundled);
+    } else if (req.url === '/full-session-panel.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(FSP_SRC);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const httpPort = server.address().port;
+  const debugPort = await getFreePort();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-fsp-chrome-'));
+  let proc = null;
+  let cdp = null;
+
+  try {
+    proc = spawn(browserPath, [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${userDataDir}`,
+      '--window-size=2560,1440',
+      `http://127.0.0.1:${httpPort}/`
+    ], { stdio: 'ignore', windowsHide: true });
+
+    const targets = await waitForJson(`http://127.0.0.1:${debugPort}/json/list`, 12000);
+    const pageTarget = targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+    assert.ok(pageTarget, '必须发现 Headless 页面 CDP 目标');
+
+    cdp = new SimpleCdp(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 1440, deviceScaleFactor: 1, mobile: false });
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const ready = await cdp.eval(`Boolean(window.__fspCtrl && window.__fspShadow && window.__fspShadow.querySelectorAll('#fsp-grid .fsp-card').length > 0)`);
+        if (ready) break;
+      } catch (e) {
+        if (!/Execution context was destroyed/i.test(String(e && e.message))) throw e;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    // 5.1 五档断点与 2560x1440 真实 DOM 几何采集 + 表格 11px 恒定字号校验
+    const geomReport = await cdp.eval(`(() => {
+      const report = { panorama: {}, triad: {}, tableFonts: [] };
+      const sampleWidths = [364, 674, 1034, 1434, 2100, 2560];
+      const measure = () => {
+        const grid = window.__fspShadow.getElementById('fsp-grid');
+        const gr = grid.getBoundingClientRect();
+        const cards = [...grid.querySelectorAll('.fsp-card')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            id: el.getAttribute('data-fsp-id'),
+            x: Math.round(r.left - gr.left),
+            y: Math.round(r.top - gr.top),
+            w: Math.round(r.width),
+            h: Math.round(r.height)
+          };
+        });
+        const tds = [...grid.querySelectorAll('table td')].slice(0, 8);
+        const fonts = tds.map((td) => getComputedStyle(td).fontSize);
+        return { gridW: Math.round(gr.width), tier: window.__fspCtrl.getState().tier, cards, fonts };
+      };
+      window.__fspCtrl.loadPreset('panorama');
+      for (const w of sampleWidths) {
+        window.__fspWrap.style.width = w + 'px';
+        window.__fspWrap.style.height = (w === 2560 ? 1440 : 900) + 'px';
+        window.__fspCtrl.layout(true);
+        const m = measure();
+        report.panorama[w] = m;
+        report.tableFonts.push(...m.fonts);
+      }
+      window.__fspCtrl.loadPreset('triad');
+      for (const w of [674, 1034, 1434, 2100, 2560]) {
+        window.__fspWrap.style.width = w + 'px';
+        window.__fspWrap.style.height = (w === 2560 ? 1440 : 900) + 'px';
+        window.__fspCtrl.layout(true);
+        report.triad[w] = measure();
+      }
+      return report;
+    })()`);
+
+    for (const [wStr, m] of Object.entries(geomReport.panorama)) {
+      assert.equal(m.cards.length, 12, `Chromium panorama@${wStr} 必须渲染 12 张卡`);
+      assertNoOverlapAndNoOverflow(m.cards, m.gridW, `Chromium-panorama@${wStr}`);
+    }
+    for (const [wStr, m] of Object.entries(geomReport.triad)) {
+      assert.equal(m.cards.length, 3, `Chromium triad@${wStr} 必须渲染 3 张卡`);
+      assertNoOverlapAndNoOverflow(m.cards, m.gridW, `Chromium-triad@${wStr}`);
+      if (Number(wStr) >= 920) {
+        const reqC = m.cards.find((c) => c.id === 'request-cost');
+        const trdC = m.cards.find((c) => c.id === 'trend-pulse');
+        const diff = Math.abs((reqC.y + reqC.h) - (trdC.y + trdC.h));
+        assert.ok(diff <= 2, `Chromium triad@${wStr} 底边差必须 <= 2px，实际 ${diff}px`);
+      }
+    }
+    assert.ok(geomReport.tableFonts.length > 0, '必须检测到至少 1 个表格单元格');
+    for (const fz of geomReport.tableFonts) {
+      assert.equal(fz, '11px', `表格字号在全宽度档位必须恒定 11px，实际 ${fz}`);
+    }
+
+    // 5.2 全部 12 张卡片逐一切换单卡全屏与 Esc 退出恢复滚位
+    const fsRes = await cdp.eval(`(() => {
+      window.__fspWrap.style.width = '1434px';
+      window.__fspWrap.style.height = '900px';
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+      const ids = window.__AGFullSessionPanel.FULL_PANEL_CARD_META.map((c) => c.id);
+      const results = [];
+      for (const id of ids) {
+        window.__fspWrap.scrollTop = 180;
+        window.__fspCtrl.setFullscreen(id);
+        const inFs = window.__fspCtrl.getState().fsId;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const outFs = window.__fspCtrl.getState().fsId;
+        results.push({ id, inFs, outFs, restoredScroll: window.__fspWrap.scrollTop });
+      }
+      return results;
+    })()`);
+    assert.equal(fsRes.length, 12);
+    for (const r of fsRes) {
+      assert.equal(r.inFs, r.id, `进入 ${r.id} 单卡全屏失败`);
+      assert.equal(r.outFs, null, `按 Esc 退出 ${r.id} 全屏失败`);
+    }
+
+    // 5.3 跨图拖选联动 + _brush 禁区校验 + 搜索隐藏卡片抽屉提示条一键展开 + 排序 + H 键重点强调 + RTL/浅色
+    const interactRes = await cdp.eval(`(() => {
+      const sh = window.__fspShadow;
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+
+      // 校验 _brush 归属：总览 0,1,2,3,4,6 允许拖选，5,7,8,9,10,11 禁止；timing-speed 禁止
+      const ovCanvases = [...sh.querySelectorAll('[data-fsp-id="overview-kpi"] canvas[data-fsp-kidx]')];
+      const ovBrushMap = {};
+      for (const c of ovCanvases) {
+        ovBrushMap[c.getAttribute('data-fsp-kidx')] = Boolean(c._brush);
+      }
+      const timingCanvases = [...sh.querySelectorAll('[data-fsp-id="timing-speed"] canvas')];
+      const timingAnyBrush = timingCanvases.some((c) => Boolean(c._brush));
+
+      // 跨图联动：设置区间 R2..R6，校验总览/请求明细同源重算一致
+      window.__fspCtrl.applyAction('range:2-6');
+      const linkedState = window.__fspCtrl.getState();
+
+      // 切换 H 键重点强调
+      const spBefore = window.__fspCtrl.getState().spotlight;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+      const spAfter = window.__fspCtrl.getState().spotlight;
+
+      // 切到核心三剑客（隐藏 command-audit），搜索命令条目检查隐藏卡片提示条并一键展开
+      const errs = [];
+      window.addEventListener('error', (ev) => errs.push(String(ev.error?.stack || ev.message || ev)));
+      const clearBtn = sh.querySelector('#fsp-fb [data-fsp-fb="root"]');
+      if (clearBtn) clearBtn.click();
+      window.__fspCtrl.loadPreset('triad');
+      window.__fspCtrl.layout(true);
+      const qInput = sh.getElementById('fsp-q');
+      qInput.focus();
+      qInput.value = 'check-clean';
+      qInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const hitBtn = sh.querySelector('#fsp-qpop [data-fsp-qi]');
+      const hitQiVal = hitBtn ? hitBtn.getAttribute('data-fsp-qi') : null;
+      if (hitBtn) hitBtn.click();
+      const hiddenTipEl = sh.querySelector('#fsp-drawer .fsp-hcard-tip');
+      const hasHiddenTip = Boolean(hiddenTipEl);
+      const debugDrawer = {
+        errs,
+        hitQiVal,
+        qpopClass: sh.getElementById('fsp-qpop')?.className,
+        drawerOpen: window.__fspCtrl.getState().drawerOpen,
+        chain: window.__fspCtrl.getState().chain,
+        winScope: window.__fspCtrl.getState().winScope,
+        cardsVis: window.__fspCtrl.getState().cardsCfg.filter((c) => c.vis).map((c) => c.id),
+        dbLen: (sh.querySelector('#fsp-drawer .fsp-db')?.innerHTML || '').length
+      };
+      const expandBtn = sh.querySelector('#fsp-drawer [data-fsp-showcard]');
+      const expandedCardId = expandBtn ? expandBtn.getAttribute('data-fsp-showcard') : null;
+      if (expandBtn) expandBtn.click();
+      const cardsAfterExpand = window.__fspCtrl.getState().cardsCfg.filter((c) => c.vis).map((c) => c.id);
+
+      // 表头排序测试
+      const sortTh = sh.querySelector('[data-fsp-id="request-cost"] th[data-fsp-sort]');
+      let sortPillShown = false;
+      if (sortTh) {
+        sortTh.click();
+        sortPillShown = Boolean(sh.querySelector('#fsp-fb .fsp-spill'));
+      }
+
+      // 浅色主题 + 阿拉伯语 RTL 渲染切换
+      window.__fspHost.setAttribute('data-theme', 'light');
+      window.__fspHost.setAttribute('dir', 'rtl');
+      currentPanelLanguage = 'ar';
+      window.__fspCtrl.refreshI18nAndTheme();
+      const arDir = getComputedStyle(sh.getElementById('fsp-root')).direction;
+      const arTitle = sh.querySelector('[data-fsp-id="overview-kpi"] .fsp-t')?.textContent || '';
+      // 还原深色与中文
+      window.__fspHost.setAttribute('data-theme', 'dark');
+      window.__fspHost.removeAttribute('dir');
+      currentPanelLanguage = 'zh-CN';
+      window.__fspCtrl.refreshI18nAndTheme();
+
+      return {
+        ovBrushMap,
+        timingAnyBrush,
+        linkedReqCount: linkedState.scopedStats.reqCount,
+        linkedBounds: linkedState.bounds,
+        spBefore,
+        spAfter,
+        hasHiddenTip,
+        debugDrawer,
+        expandedCardId,
+        cardsAfterExpand,
+        sortPillShown,
+        arDir,
+        arTitle
+      };
+    })()`);
+
+    for (const idx of [0, 1, 2, 3, 4, 6]) {
+      if (Object.prototype.hasOwnProperty.call(interactRes.ovBrushMap, String(idx))) {
+        assert.equal(interactRes.ovBrushMap[String(idx)], true, `总览 KPI 索引 ${idx} 应支持拖选`);
+      }
+    }
+    for (const idx of [5, 7, 8, 9, 10, 11]) {
+      if (Object.prototype.hasOwnProperty.call(interactRes.ovBrushMap, String(idx))) {
+        assert.equal(interactRes.ovBrushMap[String(idx)], false, `总览 KPI 索引 ${idx} 必须 _brush === null`);
+      }
+    }
+    assert.equal(interactRes.timingAnyBrush, false, '耗时与速度卡所有 Canvas 必须无拖选框');
+    assert.equal(interactRes.linkedReqCount, 5, 'R2–R6 区间必须联动 5 笔请求');
+    assert.notEqual(interactRes.spBefore, interactRes.spAfter, '按 H 键必须切换重点强调态');
+    assert.equal(interactRes.hasHiddenTip, true, `3 卡预设搜隐藏卡片条目打开抽屉必须显示隐藏卡片提示条: ${JSON.stringify(interactRes.debugDrawer)}`);
+    assert.ok(interactRes.cardsAfterExpand.includes(interactRes.expandedCardId), '点击提示条一键展开后该卡片必须出现在面板中');
+    assert.equal(interactRes.sortPillShown, true, '点击表头必须激活排序底条胶囊');
+    assert.equal(interactRes.arDir, 'rtl', '阿拉伯语下 #fsp-root 必须切换为 RTL');
+
+    // 5.4 连续 200 次面板宽度拖拽重排性能压测
+    const perfRes = await cdp.eval(`(() => {
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+      const samples = [];
+      const beforeRebuilds = window.__fspCtrl.getState().listRebuildCount || 0;
+      for (let i = 0; i < 200; i++) {
+        const w = 360 + Math.round((Math.sin(i * 0.14) * 0.5 + 0.5) * 1840);
+        window.__fspWrap.style.width = w + 'px';
+        const t0 = performance.now();
+        window.__fspCtrl.layout(false);
+        const dt = performance.now() - t0;
+        samples.push(dt);
+      }
+      const afterRebuilds = window.__fspCtrl.getState().listRebuildCount || 0;
+      const sorted = [...samples].sort((a, b) => a - b);
+      return {
+        count: samples.length,
+        p50: Number(sorted[Math.floor(sorted.length * 0.5)].toFixed(3)),
+        p95: Number(sorted[Math.floor(sorted.length * 0.95)].toFixed(3)),
+        max: Number(sorted[sorted.length - 1].toFixed(3)),
+        rebuildDelta: afterRebuilds - beforeRebuilds
+      };
+    })()`);
+
+    assert.equal(perfRes.count, 200);
+    assert.ok(perfRes.p95 < 120, `200 次连续宽度重排 P95 耗时过高: ${perfRes.p95}ms`);
+    if (process.env.AG_FSP_DUMP_REPORT === '1') {
+      console.log('FSP_BROWSER_REPORT_JSON:' + JSON.stringify({
+        perf: perfRes,
+        panoramaCoords: Object.fromEntries(Object.entries(geomReport.panorama).map(([k, v]) => [k, { tier: v.tier, gridW: v.gridW, cards: v.cards }])),
+        triadCoords: Object.fromEntries(Object.entries(geomReport.triad).map(([k, v]) => [k, { tier: v.tier, gridW: v.gridW, cards: v.cards }]))
+      }));
+    }
+  } finally {
+    if (cdp) cdp.close();
+    if (proc) {
+      try { proc.kill(); } catch { }
+    }
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
+});

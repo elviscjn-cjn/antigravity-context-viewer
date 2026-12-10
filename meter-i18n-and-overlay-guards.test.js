@@ -150,14 +150,13 @@ test('20 语言词典完整性、无中文残留及客户端汉化跳过插件�
     'composer.card.cacheRw',
     'composer.card.contextUsage',
     'composer.card.contextRemain',
-    'dock.auxTier.narrow',
-    'cockpit.ctrl.col6',
-    'cockpit.ctrl.col12',
-    'cockpit.ctrl.heightStd',
+    'fsp.fb.linked',
     'tpl.planPrefsTitle'
   ]) {
     assert.ok(tpl.includes(`data-i18n="${reqKey}"`), `template.html 必须为 ${reqKey} 绑定 data-i18n`);
   }
+  assert.ok(tpl.includes('data-i18n-placeholder="fsp.search.placeholder"'), 'template.html 必须为搜索框绑定 data-i18n-placeholder');
+  assert.ok(tpl.includes('data-i18n-aria="fsp.drawer.btn"'), 'template.html 必须为详情抽屉绑定 data-i18n-aria');
 });
 
 test('设置搜索覆盖自定义回复指令及全部 20 语言并保持高亮互斥', () => {

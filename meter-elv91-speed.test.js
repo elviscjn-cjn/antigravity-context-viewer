@@ -749,8 +749,9 @@ test('Issue #56 & 短样本: 远程对话明确提示无法测速并停转圈，
 test('Phase 3 (图 5): 移除拆解冗余按钮、保留诊断评分、requestedModel/占位符/回退差异与 <0.2s 小数速率统一、排队 TTFT 状态机', async () => {
   const tpl = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
   assert.doesNotMatch(tpl, /id="btn-speed-breakdown-toggle"/, '冗余拆解按钮 #btn-speed-breakdown-toggle 必须移除');
-  assert.match(tpl, /id="btn-ctx-timing-diag-toggle"/, '左侧诊断评分切换按钮必须保留');
-  assert.match(tpl, /id="speed-breakdown-grid"/, '诊断拆解网格容器必须保留');
+  assert.match(tpl, /id="fsp-root"/, '完整面板根容器 #fsp-root 必须存在');
+  const fspSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/full-session-panel.js'), 'utf8');
+  assert.match(fspSrc, /timing-speed/, '完整面板必须承载耗时与速度卡片 timing-speed');
 
   // 1. requestedModel 全链路：MODEL_PLACEHOLDER_* 映射 + 回退路由差异保留
   const cfgList = [

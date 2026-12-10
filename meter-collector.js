@@ -6416,6 +6416,127 @@ function sanitizeSessionCockpitLayout(raw, includePresets = true) {
   return result;
 }
 
+const FULL_PANEL_VALID_CARD_IDS = Object.freeze([
+  'overview-kpi',
+  'request-cost',
+  'trend-pulse',
+  'execution-trace',
+  'token-breakdown',
+  'timing-speed',
+  'context-inspector',
+  'context-events',
+  'file-radar',
+  'command-audit',
+  'agent-collab',
+  'tech-drawer'
+]);
+const FULL_PANEL_VALID_CARD_SET = new Set(FULL_PANEL_VALID_CARD_IDS);
+const FULL_PANEL_BUILTIN_PRESETS = new Set(['panorama', 'triad', 'debug', 'cost_perf']);
+const FULL_PANEL_TIERS = ['S', 'M', 'L', 'XL', 'XXL'];
+
+function sanitizeFullPanelLayoutV1(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const customPresets = [];
+  const seenPresetIds = new Set();
+  if (Array.isArray(raw.customPresets)) {
+    for (const cp of raw.customPresets) {
+      if (!cp || typeof cp !== 'object') continue;
+      const id = String(cp.id || '').trim();
+      const name = String(cp.name || '').trim().slice(0, 48);
+      if (!/^cust_[\w-]{1,48}$/.test(id) || !name || seenPresetIds.has(id)) continue;
+      const rawItems = Array.isArray(cp.items) ? cp.items : [];
+      const items = [];
+      const seenItems = new Set();
+      for (const it of rawItems) {
+        const cid = Array.isArray(it) ? String(it[0] || '').trim() : String(it?.id || '').trim();
+        if (!FULL_PANEL_VALID_CARD_SET.has(cid) || seenItems.has(cid)) continue;
+        seenItems.add(cid);
+        const spRaw = Array.isArray(it) ? Number(it[1]) : Number(it?.span24);
+        const hwRaw = Array.isArray(it) ? Number(it[2]) : Number(it?.hWeight);
+        const chRaw = Array.isArray(it) ? Number(it[3]) : Number(it?.customH);
+        const sp = Number.isFinite(spRaw) ? Math.max(6, Math.min(24, Math.round(spRaw))) : 12;
+        const hw = Number.isFinite(hwRaw) && hwRaw > 0 ? Math.max(0.4, Math.min(6, Number(hwRaw.toFixed(2)))) : 1.4;
+        const ch = Number.isFinite(chRaw) && chRaw >= 36 ? Math.max(36, Math.min(1200, Math.round(chRaw))) : null;
+        items.push([cid, sp, hw, ch]);
+      }
+      if (!items.length) continue;
+      seenPresetIds.add(id);
+      customPresets.push({
+        id,
+        name,
+        desc: String(cp.desc || '').trim().slice(0, 120),
+        items
+      });
+      if (customPresets.length >= 20) break;
+    }
+  }
+
+  const rawPresetId = String(raw.presetId || '').trim();
+  const presetId = (FULL_PANEL_BUILTIN_PRESETS.has(rawPresetId) || seenPresetIds.has(rawPresetId))
+    ? rawPresetId
+    : 'panorama';
+
+  const cards = [];
+  const seenCards = new Set();
+  if (Array.isArray(raw.cards)) {
+    for (const c of raw.cards) {
+      if (!c || typeof c !== 'object') continue;
+      const id = String(c.id || '').trim();
+      if (!FULL_PANEL_VALID_CARD_SET.has(id) || seenCards.has(id)) continue;
+      seenCards.add(id);
+      const spRaw = Number(c.span24);
+      const hwRaw = Number(c.hWeight);
+      const chRaw = Number(c.customH);
+      cards.push({
+        id,
+        vis: c.vis !== false,
+        span24: Number.isFinite(spRaw) ? Math.max(6, Math.min(24, Math.round(spRaw))) : 12,
+        hWeight: Number.isFinite(hwRaw) && hwRaw > 0 ? Math.max(0.4, Math.min(6, Number(hwRaw.toFixed(2)))) : 1.4,
+        customH: Number.isFinite(chRaw) && chRaw >= 36 ? Math.max(36, Math.min(1200, Math.round(chRaw))) : null
+      });
+    }
+  }
+  for (const id of FULL_PANEL_VALID_CARD_IDS) {
+    if (!seenCards.has(id)) {
+      cards.push({ id, vis: true, span24: id === 'overview-kpi' || id === 'tech-drawer' ? 24 : 12, hWeight: 1.4, customH: null });
+    }
+  }
+  if (!cards.some((c) => c.vis)) {
+    cards[0].vis = true;
+  }
+
+  const panColShares = {};
+  if (raw.panColShares && typeof raw.panColShares === 'object' && !Array.isArray(raw.panColShares)) {
+    for (const tier of FULL_PANEL_TIERS) {
+      const arr = raw.panColShares[tier];
+      if (!Array.isArray(arr) || !arr.length || arr.length > 4) continue;
+      const clean = arr.map((v) => Number(v)).filter((v) => Number.isFinite(v) && v > 0.1 && v < 10);
+      if (clean.length === arr.length) panColShares[tier] = clean.map((v) => Number(v.toFixed(4)));
+    }
+  }
+
+  const panCardH = {};
+  if (raw.panCardH && typeof raw.panCardH === 'object' && !Array.isArray(raw.panCardH)) {
+    for (const [cid, val] of Object.entries(raw.panCardH)) {
+      if (!FULL_PANEL_VALID_CARD_SET.has(cid)) continue;
+      const n = Number(val);
+      if (Number.isFinite(n) && n >= 36 && n <= 1200) panCardH[cid] = Math.round(n);
+    }
+  }
+
+  return {
+    version: 1,
+    presetId,
+    modified: raw.modified === true,
+    forceGrid: raw.forceGrid === true,
+    guideHidden: raw.guideHidden === true,
+    cards,
+    panColShares,
+    panCardH,
+    customPresets
+  };
+}
+
 const COMPOSER_GLOW_PRESET_WEIGHTS = Object.freeze({
   video: Object.freeze({ blue: 54, green: 18, yellow: 9, red: 19 }),
   cool: Object.freeze({ blue: 62, green: 16, yellow: 7, red: 15 }),
@@ -6682,6 +6803,7 @@ function getPluginSettings(options = {}) {
     ? { x: Math.round(Number(uiPrefs.radialOrbPos.x)), y: Math.round(Number(uiPrefs.radialOrbPos.y)) }
     : null;
   const sessionCockpitLayout = sanitizeSessionCockpitLayout(uiPrefs.sessionCockpitLayout) || null;
+  const fullPanelLayoutV1 = sanitizeFullPanelLayoutV1(uiPrefs.fullPanelLayoutV1) || null;
   const composerGlow = sanitizeComposerGlowPrefs(uiPrefs.composerGlow);
   const typingPredictionFx = sanitizeTypingPredictionFxPrefs(uiPrefs.typingPredictionFx);
   const rawDynamicBgFromPrefs = {
@@ -6763,6 +6885,7 @@ function getPluginSettings(options = {}) {
     savedHeatView: uiPrefs.savedHeatView || defaultViewPrefs.heatView,
     defaultViewPrefs,
     sessionCockpitLayout,
+    fullPanelLayoutV1,
     composerGlow,
     typingPredictionFx,
     dynamicBg,
@@ -7334,6 +7457,17 @@ function savePluginSettings(payload = {}, options = {}) {
       topLevelUiPrefs.sessionCockpitLayout = cleanLayout;
     } else if (rawCockpitLayout === null) {
       topLevelUiPrefs.sessionCockpitLayout = null;
+    }
+  }
+  const rawFullPanelLayout = payload.fullPanelLayoutV1 !== undefined
+    ? payload.fullPanelLayoutV1
+    : payload.uiPreferences?.fullPanelLayoutV1;
+  if (rawFullPanelLayout !== undefined) {
+    const cleanFull = sanitizeFullPanelLayoutV1(rawFullPanelLayout);
+    if (cleanFull) {
+      topLevelUiPrefs.fullPanelLayoutV1 = cleanFull;
+    } else if (rawFullPanelLayout === null) {
+      topLevelUiPrefs.fullPanelLayoutV1 = null;
     }
   }
   const rawComposerGlow = payload.composerGlow !== undefined
@@ -15205,7 +15339,14 @@ function extractSessionToolInsights(rawToolEntries = [], turns = [], extraInsigh
         const ecMatch = outputPreview.match(/exit(?:ed with)? code[:\s]+(-?\d+)/i);
         if (ecMatch) exitCode = Number(ecMatch[1]);
       }
-      const cmdStatus = (isError || (exitCode != null && Number(exitCode) !== 0)) ? 'failed' : (statusUpper === 'RUNNING' ? 'running' : 'completed');
+      const hasExitCode = exitCode !== null && exitCode !== undefined && Number.isFinite(Number(exitCode));
+      const cmdStatus = (isError || (hasExitCode && Number(exitCode) !== 0))
+        ? 'failed'
+        : (statusUpper === 'RUNNING'
+          ? 'running'
+          : (isBackground
+            ? 'background'
+            : (hasExitCode && Number(exitCode) === 0 ? 'completed' : 'unknown')));
 
       commands.push({
         id: `cmd-${stepIndex ?? idx}-${commands.length}`,
@@ -15356,10 +15497,12 @@ function extractSessionToolInsights(rawToolEntries = [], turns = [], extraInsigh
   const recentCommands = commands.slice(-400);
   const progCounts = new Map();
   let failedCount = 0;
+  let unknownCount = 0;
   let slowCount = 0;
   let backgroundCount = 0;
   for (const c of recentCommands) {
     if (c.status === 'failed') failedCount++;
+    else if (c.status === 'unknown') unknownCount++;
     if (c.isSlow) slowCount++;
     if (c.isBackground) backgroundCount++;
     progCounts.set(c.program, (progCounts.get(c.program) || 0) + 1);
@@ -15372,6 +15515,7 @@ function extractSessionToolInsights(rawToolEntries = [], turns = [], extraInsigh
   const commandSummary = {
     totalCount: recentCommands.length,
     failedCount,
+    unknownCount,
     slowCount,
     backgroundCount,
     topPrograms
@@ -18750,6 +18894,7 @@ module.exports = {
   DEFAULT_VIEW_PREFS,
   sanitizeDefaultViewPrefs,
   sanitizeSessionCockpitLayout,
+  sanitizeFullPanelLayoutV1,
   COMPOSER_GLOW_DEFAULTS,
   sanitizeComposerGlowPrefs,
   TYPING_PREDICTION_FX_DEFAULTS,
