@@ -1,3 +1,63 @@
+# v1.0.17
+
+**简体中文** · [English](#v1017-en)
+
+<details open>
+<summary><b>简体中文</b></summary>
+
+### 本次提供以下安装包
+
+- **插件版** `antigravity-context-viewer_1.0.17_plugin.zip`. 跨平台通用，解压后目录名为 `context-viewer`，放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.17_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用，手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.17_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.17.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用，并写入同一份 `checksums.txt`.
+
+### 性能优化与问题修复
+
+- **大账本 SQLite 热存储、冷归档与速度聚合桶（#243, #193）**. 当账本超过 8MB 时自动迁移至基于内置 `node:sqlite` (WAL) 的热存储，使单次请求入账与按会话查询走索引点查点写，并在迁移后自动增量补合外部或旧版写入 `pricing_ledger_v1.json` 的新记录. 支持将超期明细迁出至 `.cold-archive.sqlite` 冷归档且全量历史汇总与会话查询自动合并读取不丢账，修复 SQLite 模式下的账号归属修复前备份并保持低版本 Node 回退至流式 JSON 路径. 超过 5000 条上限的历史有效速度样本按维度聚合为 `speedAggregateBuckets`，兼顾载荷体积与跨维度测速统计准确度.
+- **同步主窗口上下文预算面板与本地上下文上限代理运行策略（#241, #239, #231）**. 在宿主未打静态改写且本地 CloudCode 上下文上限代理运行中时，主窗口能力参考卡、统一模式各模型预测表、顶部状态栏与会话概览胶囊同步展示真实代理生效上限（支持 `dynamic`、比例与固定值，并保持 `<32K` 小模型跳过与静态改写优先级不变）. 标准版同步打通主进程 IPC 与预加载桥接，双形态均在常规扫描链路零额外轮询实时同步代理状态.
+- **宿主或独立 `agy` 更新后按需自动补回内核增强（#240）**. 在 `recover` 健康检查与 `install` 流程中对比已保存的内核增强意图与各内核二进制实际状态，仅在宿主或独立 `agy` 更新导致补丁丢失时按需重打，无意图或无漂移时零写入.
+- **修复 macOS 原生插件启动器 Dock 空白图标（#244）**. 统一原生插件启动器、免 TUN 启动器与 Dock 启动器三处 `.app` 的图标候选查找顺序（`icon.icns` -> `electron.icns` -> `AppIcon.icns`），确保在 `codesign` 重签前写入 `AppIcon.icns`，并在补齐此前缺失图标后静默调用 `lsregister -f` 刷新缓存.
+
+### 致谢
+
+- 感谢 @Jia131313 贡献宿主或 `agy` 更新后自动补回已保存内核增强的修复（#240）.
+- 感谢 @Blackwatch927 贡献主窗口上下文预算面板与本地反代运行策略的同步修复（#241）.
+- 感谢 @EucalyZ 贡献基于 `node:sqlite` 的热账本、冷归档与无损速度聚合桶优化（#243, #193）.
+- 感谢 @Jeffgithub0029 报告 macOS 原生插件启动器 Dock 空白图标问题（#244）.
+- Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
+
+</details>
+
+<details id="v1017-en">
+<summary><b>English</b></summary>
+
+### Included Packages
+
+- **Plugin Edition** `antigravity-context-viewer_1.0.17_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.17_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.17_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.17.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt`.
+
+### Performance & Fixes
+
+- **SQLite hot ledger, cold archive, and lossless speed buckets (#243, #193)**. Automatically migrates ledgers at or above 8 MB to a built-in `node:sqlite` (WAL) store for indexed O(1) call recording and cascade queries, incrementally absorbs records later appended to `pricing_ledger_v1.json`, supports moving aged records into `.cold-archive.sqlite` while preserving full history totals and session queries, backs up live SQLite data before attribution repair, and retains streaming JSON fallback when SQLite is disabled. Aggregates valid speed samples beyond the 5000-entry window into `speedAggregateBuckets` to bound IPC payload size while keeping cross-dimension speed statistics accurate.
+- **Synced main-window context budget panel with local CloudCode context proxy runtime policy (#241, #239, #231)**. When the host has no static patch and the local CloudCode context limit proxy is active, the capability reference card, unified projection table, client status bar, and session overview capsule reflect the active proxy limit (`dynamic`, percentage, and fixed rules while preserving the `<32K` tiny-model skip guard and static-patch precedence). Standard Edition now exposes matching main-process IPC and preload bindings, and both editions sync proxy state on regular scans without extra polling.
+- **Reapply saved kernel enhancements after host or standalone `agy` updates (#240)**. Compares saved kernel enhancement intent against actual binary patch status during healthy `recover` and `install` runs, reapplying patches only when drift is detected and performing zero writes otherwise.
+- **Fixed blank Dock icon for macOS native plugin launcher (#244)**. Unified macOS `.app` icon lookup order (`icon.icns` -> `electron.icns` -> `AppIcon.icns`) across native plugin, no-TUN, and Dock launchers, wrote `AppIcon.icns` prior to `codesign`, and invoked `lsregister -f` silently when restoring a previously missing icon.
+
+### Credits
+
+- Thanks to @Jia131313 for contributing saved kernel enhancement drift recovery after host or `agy` updates (#240).
+- Thanks to @Blackwatch927 for synchronizing the main-window context budget panel with local CloudCode proxy policies (#241).
+- Thanks to @EucalyZ for contributing the `node:sqlite` hot ledger, cold archive, and lossless speed bucket optimizations (#243, #193).
+- Thanks to @Jeffgithub0029 for reporting the blank macOS native plugin launcher Dock icon (#244).
+- Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
+
+</details>
+
+---
+
 # v1.0.16
 
 **简体中文** · [English](#v1016-en)
