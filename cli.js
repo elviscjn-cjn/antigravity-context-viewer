@@ -4943,6 +4943,16 @@ async function main() {
     console.log(`     * 生效说明: ${cfg.modules.proxy.enabled ? '需通过 node cli.js proxy:test 测试连通性' : '跟随系统默认网络栈，可在客户端面板中随时配置并开启'}`);
     console.log(`     * 模型请求验证: 待通过真实在线会话验证 (分层标定，未发送请求前不宣称生效)`);
     console.log(`运行中窗口热挂载状态: ${manifest.liveInjected ? (backendAligned ? '已即时生效（无需重启）' : '界面已挂载但后台需重启对齐') : '将在下次启动 Antigravity 时自动生效'}`);
+    if (!diskOnly) {
+      // 宿主/agy 更新会把内核换回官方原版：按已保存的意图补回中文标题等内核增强
+      const { reapplySavedEnhanceIfDrifted } = require('./host-recovery');
+      const enhRe = await reapplySavedEnhanceIfDrifted({ stateDir: resolvedStateDir || undefined });
+      if (enhRe.reapplied) {
+        console.log('   - 内核增强（中文标题/提示词档位）: 检测到客户端更新后补丁丢失，已按保存的配置重新写入');
+      } else if (enhRe.attempted && enhRe.ok === false) {
+        console.warn(`   - 内核增强: 补回失败 (${enhRe.error || enhRe.result?.error || '未知原因'})，可退出 Antigravity/agy 后运行 node cli.js enhance --title on 重试`);
+      }
+    }
     if (process.env.AG_EMIT_INSTALL_META === '1') {
       console.log('__AG_INSTALL_META__=' + JSON.stringify({
         meterVersion: manifest.meterVersion,
@@ -4980,7 +4990,13 @@ async function main() {
         console.log(`已恢复宿主 v${res.hostVersion} 上的插件与模块配置 (原状态: ${res.previousState})`);
         if (res.versionBackupPath) console.log(`   - 版本备份: ${res.versionBackupPath}`);
       } else if (res.action === 'noop') {
-        console.log('当前安装状态正常，无需变更。');
+        if (res.enhanceRecovery?.reapplied) {
+          console.log('插件安装状态正常；检测到内核增强（中文标题/提示词档位）已被客户端更新覆盖，已按保存的配置重新写入。');
+        } else if (res.enhanceRecovery?.ok === false) {
+          console.warn(`插件安装状态正常，但内核增强补回失败: ${res.enhanceRecovery.error || res.enhanceRecovery.result?.error || '未知原因'}`);
+        } else {
+          console.log('当前安装状态正常，无需变更。');
+        }
       } else if (res.action === 'blocked') {
         console.error(`写入前检查未通过: ${res.guidance || res.reason}`);
       } else if (res.action === 'locked') {
