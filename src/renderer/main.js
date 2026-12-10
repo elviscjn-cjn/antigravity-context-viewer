@@ -16557,6 +16557,12 @@
       if (activeContextTab === 'models' && !isContextSettingsView) {
         if (typeof syncModelListQuotaIndicators === 'function') syncModelListQuotaIndicators(null, Date.now(), true);
         void refreshUnlockStatus();
+      } else if (activeContextTab === 'session' && !isContextSettingsView) {
+        if (!currentUnlockStatus && !unlockStatusFetchError) {
+          void refreshUnlockStatus();
+        } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+          void refreshCloudCodeContextStatus();
+        }
       } else if (activeContextTab === 'speed' && !isContextSettingsView) {
         renderSpeedComparisonTab?.();
       } else if (activeContextTab === 'accounts' && !isContextSettingsView) {
@@ -25301,6 +25307,9 @@
   isContextSettingsView = false;
 
   let currentUnlockStatus = null;
+  let lastCloudCodeContextStatus = null;
+  let lastCloudCodeContextSig = '';
+  let lastCloudCodeContextFetchAt = 0;
   let unlockStatusFetchError = false;
   let isUnlocking = false;
   let lastPartialReason = '';
@@ -27669,9 +27678,24 @@
     window.__agRequestInterceptorInstalled = false;
   }
 
-  function resolveRuntimeUnlockPolicyClient() {
+  function resolveRuntimeUnlockPolicyClient(product = null) {
     if (typeof budgetEngine.resolveRuntimeUnlockPolicy === 'function') {
-      return budgetEngine.resolveRuntimeUnlockPolicy(currentUnlockStatus);
+      return budgetEngine.resolveRuntimeUnlockPolicy(currentUnlockStatus, lastCloudCodeContextStatus, product);
+    }
+    return null;
+  }
+
+  function describeActiveCloudCodeProxyPolicy(policy) {
+    if (!policy || !policy.policyKnown || policy.policySource !== 'cloudcode_proxy') return null;
+    const badgeLabel = t('sidecar.ctxProxyTitle');
+    if (policy.runtimeMode === 'dynamic') {
+      return { badgeLabel, modeLabel: t('models.preset.dynamic') };
+    }
+    if (policy.runtimeMode === 'percent' && Number.isFinite(policy.proxyPercent)) {
+      return { badgeLabel, modeLabel: `${policy.proxyPercent}%` };
+    }
+    if (policy.runtimeMode === 'fixed' && policy.currentClientLimitTokens != null) {
+      return { badgeLabel, modeLabel: formatKShort(policy.currentClientLimitTokens) };
     }
     return null;
   }
@@ -27688,7 +27712,7 @@
   function getProductCapabilitySummary(product) {
     if (!product) return null;
     if (typeof budgetEngine.deriveModelCapabilitySummary === 'function') {
-      return budgetEngine.deriveModelCapabilitySummary(product, currentUnlockStatus, state.modelCapabilitiesById || null);
+      return budgetEngine.deriveModelCapabilitySummary(product, currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
     }
     return null;
   }
@@ -27740,7 +27764,7 @@
     }
 
     if (typeof budgetEngine.evaluateLimitInput === 'function') {
-      const ev = budgetEngine.evaluateLimitInput(rawInput, capSummary, currentUnlockStatus, state.latest?.serviceLimit);
+      const ev = budgetEngine.evaluateLimitInput(rawInput, capSummary, currentUnlockStatus, state.latest?.serviceLimit, lastCloudCodeContextStatus);
       if (!ev.ok) {
         if (ev.reasonCode === 'out_of_engineering_range') {
           return {
@@ -28351,10 +28375,17 @@
         void fetchSessionTimeline(state.route, { force: false });
       }
       if (state.historyDrawerOpen && typeof renderSessionTimeline === 'function') renderSessionTimeline();
+      if (!currentUnlockStatus && !unlockStatusFetchError) {
+        void refreshUnlockStatus();
+      } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+        void refreshCloudCodeContextStatus();
+      }
     } else if (normTab === 'models') {
       renderModelSettingsTab();
       if (!currentUnlockStatus && !unlockStatusFetchError) {
         void refreshUnlockStatus();
+      } else if (Date.now() - lastCloudCodeContextFetchAt > 2000) {
+        void refreshCloudCodeContextStatus();
       }
     } else if (normTab === 'speed') {
       // 速度对比页只读取已有本地记录，不发起任何请求或 IPC
@@ -29251,19 +29282,23 @@
 
   function renderCompactSessionCard() {
     const scopeMode = getContextScopeMode();
+    let activeTargetProd = null;
+    if (activeSessionModelConfirmed && activeSessionProductKey) {
+      const products = getKnownModelProducts();
+      activeTargetProd = products.find(p => p.productKey === activeSessionProductKey) || null;
+    }
     if (ctxCompactSavedEl) {
       if (scopeMode === 'unified') {
         ctxCompactSavedEl.textContent = formatSavedPrefLabel(contextUnifiedPreference);
       } else if (!activeSessionModelConfirmed || !activeSessionProductKey) {
         ctxCompactSavedEl.textContent = t('panel.ctx.currentModelUnconfirmed') || '当前模型待确认';
       } else {
-        const products = getKnownModelProducts();
-        const targetProd = products.find(p => p.productKey === activeSessionProductKey) || null;
-        const pState = resolveProductPreferenceState(targetProd);
+        const pState = resolveProductPreferenceState(activeTargetProd);
         ctxCompactSavedEl.textContent = pState.pref == null && pState.status === 'none' ? t('status.savedDefault') : pState.displayText;
       }
     }
     const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(resolveRuntimeUnlockPolicyClient(activeTargetProd));
     if (ctxCompactClientEl) {
       if (unlockStatusFetchError) {
         ctxCompactClientEl.textContent = t('status.badge.unavailable');
@@ -29271,6 +29306,8 @@
         ctxCompactClientEl.textContent = t('status.badge.reading');
       } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
         ctxCompactClientEl.textContent = `${describeClientModeValue(currentUnlockStatus)}（${t('models.status.pendingRestart') || statusInfo.badge}）`;
+      } else if (proxyInfo) {
+        ctxCompactClientEl.textContent = `${proxyInfo.modeLabel}（${proxyInfo.badgeLabel}）`;
       } else {
         ctxCompactClientEl.textContent = `${describeClientModeValue(currentUnlockStatus)}（${statusInfo.badge}）`;
       }
@@ -29279,6 +29316,7 @@
 
   function renderClientStatusBar() {
     const statusInfo = mapUnlockDisplayStatus(currentUnlockStatus);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(resolveRuntimeUnlockPolicyClient(getSelectedProductObj()));
     if (unlockBadge) {
       unlockBadge.textContent = statusInfo.badge;
       unlockBadge.className = `key-pill ${statusInfo.pillClass}`;
@@ -29291,6 +29329,8 @@
         ctxClientStatusText.textContent = t('status.client.reading');
       } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
         ctxClientStatusText.textContent = t('status.client.pendingRestart', { val: describeClientModeValue(currentUnlockStatus) });
+      } else if (proxyInfo) {
+        ctxClientStatusText.textContent = t('status.client.loadedFixed', { val: `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}` });
       } else if (currentUnlockStatus.configuredMode === 'dynamic') {
         ctxClientStatusText.textContent = t('status.client.loadedDynamic');
       } else if (currentUnlockStatus.configuredMode === 'fixed' || currentUnlockStatus.limitTokens) {
@@ -29863,7 +29903,8 @@
 
     // 0. 模型能力参考卡片渲染（紧邻预算设置区，不隐藏；严格区分模型上限 / 客户端限制 / 运行策略默认预算 / 可采纳范围）
     const capSummary = getProductCapabilitySummary(product);
-    const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient();
+    const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient(product);
+    const proxyInfo = describeActiveCloudCodeProxyPolicy(runtimePolicy);
     if (ctxCapWindowEl) {
       ctxCapWindowEl.textContent = capSummary?.maxTokens ? `${fmt(capSummary.maxTokens)} tokens` : t('models.cap.windowUnknown');
     }
@@ -29884,6 +29925,19 @@
         ctxCapClientPolicyEl.textContent = t('models.cap.policyUnconfirmed', { disk: formatDiskPolicyText(runtimePolicy) });
       } else if (runtimePolicy.runtimeState === 'partial') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyPartial');
+      } else if (proxyInfo) {
+        if (runtimePolicy.runtimeMode === 'dynamic') {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyDynamic')}`;
+        } else if (runtimePolicy.runtimeMode === 'percent') {
+          const resolvedTxt = capSummary?.currentStrategyDefaultBudget != null
+            ? ` (${fmt(capSummary.currentStrategyDefaultBudget)} tokens)`
+            : '';
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}${resolvedTxt}`;
+        } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) })}`;
+        } else {
+          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
+        }
       } else if (runtimePolicy.runtimeMode === 'dynamic') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyDynamic');
       } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
@@ -29897,8 +29951,10 @@
         let stratNote = '';
         if (runtimePolicy.runtimeMode === 'dynamic') {
           stratNote = t('models.cap.stratDynamic');
+        } else if (runtimePolicy.runtimeMode === 'percent' && Number.isFinite(runtimePolicy.proxyPercent)) {
+          stratNote = ` (${runtimePolicy.proxyPercent}%)`;
         } else if (runtimePolicy.runtimeMode === 'fixed') {
-          stratNote = t('models.cap.stratFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) });
+          stratNote = t('models.cap.stratFixed', { limit: fmt(capSummary.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) });
         } else {
           stratNote = t('models.cap.stratDefault');
         }
@@ -29964,7 +30020,7 @@
     if (ctxUnifiedProjEl) {
       if (getContextScopeMode() === 'unified' && typeof budgetEngine.projectUnifiedBudgetForProducts === 'function') {
         const allProducts = getKnownModelProducts().filter(p => p.inAccountCatalog);
-        const projections = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, allProducts, currentUnlockStatus, state.modelCapabilitiesById || null);
+        const projections = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, allProducts, currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
         if (projections.length > 0 && typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof ctxUnifiedProjEl.replaceChildren === 'function') {
           const titleDiv = document.createElement('div');
           titleDiv.className = 'ctx-unified-proj-title';
@@ -30084,8 +30140,10 @@
         ctxCardClientEl.textContent = t('models.cap.clientPartialAlert');
       } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'dynamic') {
         ctxCardClientEl.textContent = t('models.cap.clientDynamicOk');
-      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
-        ctxCardClientEl.textContent = t('models.cap.fixedAdvice', { val: formatKShort(runtimePolicy.currentClientLimitTokens) });
+      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'percent' && proxyInfo) {
+        ctxCardClientEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
+      } else if (runtimePolicy?.policyKnown && runtimePolicy.runtimeMode === 'fixed' && (capSummary?.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) != null) {
+        ctxCardClientEl.textContent = t('models.cap.fixedAdvice', { val: formatKShort(capSummary?.currentClientLimitTokens ?? runtimePolicy.currentClientLimitTokens) });
       } else {
         ctxCardClientEl.textContent = describeClientModeValue(currentUnlockStatus);
       }
@@ -30093,6 +30151,10 @@
     if (ctxCardClientTagEl) {
       if (unlockStatusFetchError || !currentUnlockStatus) {
         ctxCardClientTagEl.hidden = true;
+      } else if (!needsRestartAfterApply && currentUnlockStatus.status !== 'patched_pending_restart' && proxyInfo) {
+        ctxCardClientTagEl.hidden = false;
+        ctxCardClientTagEl.textContent = proxyInfo.badgeLabel;
+        ctxCardClientTagEl.className = 'key-pill pill-ok';
       } else {
         ctxCardClientTagEl.hidden = false;
         ctxCardClientTagEl.textContent = statusInfo.badge;
@@ -30688,7 +30750,7 @@
       renderModelSettingsTab();
       let notice = null;
       if (val.mode === 'fixed' && typeof budgetEngine.projectUnifiedBudgetForProducts === 'function') {
-        const projs = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, getKnownModelProducts().filter(p => p.inAccountCatalog), currentUnlockStatus, state.modelCapabilitiesById || null);
+        const projs = budgetEngine.projectUnifiedBudgetForProducts(contextUnifiedPreference, getKnownModelProducts().filter(p => p.inAccountCatalog), currentUnlockStatus, state.modelCapabilitiesById || null, lastCloudCodeContextStatus);
         const clampedModel = projs.filter(p => p.outcome === 'clamped_to_model_max');
         const clampedClient = projs.filter(p => p.outcome === 'exceeds_client_policy' || p.outcome === 'clamped_by_client_policy');
         const unconfirmed = projs.filter(p => p.outcome === 'pending_restart_unconfirmed' || p.outcome === 'runtime_unconfirmed' || p.outcome === 'partial_policy_unconfirmed' || p.outcome === 'unknown_policy');
@@ -31039,7 +31101,10 @@
       const currentObservedBudget = (state.latest?.budget && state.latest.budget > 0)
         ? state.latest.budget
         : undefined;
-      const res = await invokeUnlockApi('status', { currentBudget: currentObservedBudget });
+      const [res] = await Promise.all([
+        invokeUnlockApi('status', { currentBudget: currentObservedBudget }),
+        refreshCloudCodeContextStatus()
+      ]);
       if (thisSeq !== unlockReqSeq) return;
 
       if (!res || !res.ok || !res.data) {
@@ -35438,8 +35503,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void applyBrandTitleSetting(selectedBrandTitle || currentBrandTitle);
   });
 
-  let lastCloudCodeContextStatus = null;
   async function refreshCloudCodeContextStatus() {
+    lastCloudCodeContextFetchAt = Date.now();
     try {
       const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
       const out = await callBackendWithPriority({
@@ -35449,7 +35514,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
       const res = out?.result;
       if (res && typeof res === 'object' && res.ok !== false) {
+        const nextSig = JSON.stringify({
+          enabled: Boolean(res.enabled),
+          running: Boolean(res.running),
+          port: res.port || null,
+          overrides: res.overrides || null
+        });
+        const changed = nextSig !== lastCloudCodeContextSig;
         lastCloudCodeContextStatus = res;
+        lastCloudCodeContextSig = nextSig;
+        if (changed && currentUnlockStatus) {
+          renderCompactSessionCard();
+          renderClientStatusBar();
+          if (!isContextSettingsView && activeContextTab === 'models') renderModelSettingsTab();
+          if (displayMode === 'compact') {
+            try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+          }
+        }
       }
     } catch { }
   }
@@ -44245,19 +44326,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     const unlockData = currentUnlockStatus || null;
     const statusInfo = (typeof mapUnlockDisplayStatus === 'function') ? mapUnlockDisplayStatus(unlockData) : { badge: '' };
-    const baseModeDesc = (typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '';
+    const effPolicy = cap?.runtimePolicy || resolveRuntimeUnlockPolicyClient(prod);
+    const proxyInfo = (!needsRestartAfterApply && unlockData?.status !== 'patched_pending_restart')
+      ? describeActiveCloudCodeProxyPolicy(effPolicy)
+      : null;
+    const baseModeDesc = proxyInfo
+      ? proxyInfo.modeLabel
+      : ((typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '');
     const baseStatusTone = unlockData?.status === 'patched_pending_restart'
       ? 'warn'
-      : (unlockData?.status === 'patched_loaded' ? 'ok' : '');
+      : ((unlockData?.status === 'patched_loaded' || proxyInfo) ? 'ok' : '');
 
     const prefShort = activeMode === 'fixed' && activeLimit
       ? `${Math.round(activeLimit / 1000)}K`
       : (activeMode === 'dynamic' ? t('models.mode.dynamic') : t('models.mode.default'));
     const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
       ? `${prefShort} · ${t('models.status.pendingRestart')}`
-      : (baseModeDesc && baseModeDesc !== t('models.mode.default') && baseModeDesc !== 'Client default'
-        ? `${prefShort} · ${baseModeDesc}`
-        : prefShort);
+      : (proxyInfo
+        ? `${prefShort} · ${proxyInfo.badgeLabel}${effPolicy?.runtimeMode === 'dynamic' ? '' : ` ${proxyInfo.modeLabel}`}`
+        : (baseModeDesc && baseModeDesc !== t('models.mode.default') && baseModeDesc !== 'Client default'
+          ? `${prefShort} · ${baseModeDesc}`
+          : prefShort));
 
     const writableStatuses = new Set(['not_patched', 'patched_runtime_unconfirmed', 'patched_pending_restart', 'patched_loaded', 'failed']);
     const archSupported = !unlockData || (unlockData.isPlatformSupported !== false && (!unlockData.arch || unlockData.arch === 'x86-64' || unlockData.arch === 'arm64'));
@@ -44287,7 +44376,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         activeLimit,
         modelMaxTokens,
         summaryBadge,
-        baseStatusBadge: unlockData ? `${baseModeDesc} (${statusInfo.badge})` : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
+        baseStatusBadge: unlockData
+          ? `${baseModeDesc} (${proxyInfo ? proxyInfo.badgeLabel : statusInfo.badge})`
+          : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
         baseStatusTone,
         needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
         hostSupportsRestart: Boolean(hostSupportsRestart),

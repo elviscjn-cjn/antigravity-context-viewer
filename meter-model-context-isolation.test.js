@@ -2107,3 +2107,211 @@ test('模型设置页档位去重与规范排序：同一档位多个成员仅�
   assert.deepEqual(core.sortEffortsCanonical(['XHigh', 'High', 'Medium', 'High', 'Low', 'Medium']), ['Low', 'Medium', 'High', 'XHigh']);
   api.dispose();
 });
+
+test('只读策略合成：原版未修改客户端开启本地 CloudCode 上下文代理时，参考卡、统一预测与概览胶囊同步真实代理上限且保持优先级契约', async () => {
+  const neonProd = {
+    productKey: 'product:google:gemini-4-neon',
+    productLabel: 'Gemini 4 Neon',
+    vendor: 'Google',
+    members: [{ modelId: 'gemini-4-neon-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' }, maxTokens: 1048576, maxOutputTokens: 262144, capabilitySource: 'get_available_models' }]
+  };
+  const claudeProd = {
+    productKey: 'product:anthropic:claude-opus-5.5',
+    productLabel: 'Claude Opus 5.5',
+    vendor: 'Anthropic',
+    members: [{ modelId: 'claude-opus-5-5-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M402' }, maxTokens: 1000000, maxOutputTokens: 128000, capabilitySource: 'get_available_models' }]
+  };
+  const argonProd = {
+    productKey: 'product:google:orchestrator-argon',
+    productLabel: 'Orchestrator (Argon)',
+    vendor: 'Google',
+    members: [{ modelId: 'gemini-pro-orchestrator-argon', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M681' }, maxTokens: 1048576, maxOutputTokens: 65536, capabilitySource: 'get_available_models' }]
+  };
+  const stockUnlock = { status: 'not_patched', configuredMode: 'default', gate3a: { clampState: 'ORIG' } };
+
+  // 1. dynamic 代理：磁盘字段保持 default(256000) 不被伪造，有效运行策略为 dynamic
+  const ccDynamic = { ok: true, enabled: true, running: true, port: 54852, overrides: { '*': 'dynamic' } };
+  const neonDynCap = engine.deriveModelCapabilitySummary(neonProd, stockUnlock, null, ccDynamic);
+  assert.equal(neonDynCap.runtimePolicy.diskMode, 'default');
+  assert.equal(neonDynCap.runtimePolicy.diskLimitTokens, 256000);
+  assert.equal(neonDynCap.runtimePolicy.policySource, 'cloudcode_proxy');
+  assert.equal(neonDynCap.runtimePolicy.runtimeMode, 'dynamic');
+  assert.equal(neonDynCap.currentStrategyDefaultBudget, 786432);
+  assert.equal(neonDynCap.maxAdjustableTokens, 786432);
+  assert.equal(neonDynCap.rangeMax, 786432);
+
+  const dynProjs = engine.projectUnifiedBudgetForProducts({ mode: 'dynamic' }, [neonProd, claudeProd, argonProd], stockUnlock, null, ccDynamic);
+  assert.deepEqual(
+    dynProjs.map(p => ({ outcome: p.outcome, tokens: p.projectedTokens })),
+    [
+      { outcome: 'dynamic_follow', tokens: 786432 },
+      { outcome: 'dynamic_follow', tokens: 872000 },
+      { outcome: 'dynamic_follow', tokens: 983040 }
+    ]
+  );
+
+  // 2. 比例 (95%) 与单模型覆盖规则：按每模型 C_dyn 线性求值
+  const ccMixed = {
+    ok: true,
+    enabled: true,
+    running: true,
+    port: 54852,
+    overrides: { '*': '95%', 'model:claude': 512000 }
+  };
+  const neon95Cap = engine.deriveModelCapabilitySummary(neonProd, stockUnlock, null, ccMixed);
+  assert.equal(neon95Cap.runtimePolicy.runtimeMode, 'percent');
+  assert.equal(neon95Cap.currentStrategyDefaultBudget, 747110);
+  assert.equal(neon95Cap.maxAdjustableTokens, 747110);
+  const eval512On95 = engine.evaluateLimitInput(512000, neon95Cap, stockUnlock, null, ccMixed);
+  assert.equal(eval512On95.exceedsClientPolicy, false);
+  assert.equal(eval512On95.requiresDynamicUnlock, false);
+  assert.equal(eval512On95.adoptableTokens, 512000);
+
+  const mixedProjs = engine.projectUnifiedBudgetForProducts({ mode: 'default' }, [neonProd, claudeProd, argonProd], stockUnlock, null, ccMixed);
+  assert.deepEqual(
+    mixedProjs.map(p => p.projectedTokens),
+    [747110, 512000, 933888]
+  );
+
+  // 3. 优先级契约：静态已加载/待重启/部分异常均不被代理覆盖；新版 unsupported 原版则正常由代理接管
+  const patchedFixed = { status: 'patched_loaded', configuredMode: 'fixed', configuredLimitTokens: 320000 };
+  const patchedCap = engine.deriveModelCapabilitySummary(neonProd, patchedFixed, null, ccDynamic);
+  assert.equal(patchedCap.runtimePolicy.policySource, undefined);
+  assert.equal(patchedCap.currentStrategyDefaultBudget, 320000);
+
+  const pendingStatus = { status: 'patched_pending_restart', configuredMode: 'dynamic', runtimeEvidence: { restartDetected: false } };
+  const pendingCap = engine.deriveModelCapabilitySummary(neonProd, pendingStatus, null, ccDynamic);
+  assert.equal(pendingCap.runtimePolicy.policyKnown, false);
+  assert.equal(pendingCap.runtimePolicy.runtimeState, 'pending_restart');
+
+  const futureUnsupported = { status: 'unsupported', isPlatformSupported: true };
+  const futureCap = engine.deriveModelCapabilitySummary(neonProd, futureUnsupported, null, ccDynamic);
+  assert.equal(futureCap.runtimePolicy.policyKnown, true);
+  assert.equal(futureCap.runtimePolicy.policySource, 'cloudcode_proxy');
+  assert.equal(futureCap.currentStrategyDefaultBudget, 786432);
+
+  // 4. 渲染层 DOM 端到端校验（参考卡、统一预测列表与概览页状态胶囊同步更新）
+  const rendererCode = fs.readFileSync(path.join(__dirname, 'meter-renderer.js'), 'utf8');
+  const elemMap = new Map();
+  const makeEl = (id, tag = 'DIV') => {
+    const listeners = new Map();
+    const obj = {
+      id,
+      tagName: tag,
+      hidden: false,
+      disabled: false,
+      title: '',
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      isConnected: true,
+      style: { setProperty() {}, removeProperty() {} },
+      dataset: {},
+      children: [],
+      attributes: new Map(),
+      classList: {
+        _s: new Set(),
+        add(...cls) { cls.forEach(c => this._s.add(c)); },
+        remove(...cls) { cls.forEach(c => this._s.delete(c)); },
+        contains(c) { return this._s.has(c); },
+        toggle(c, f) { f === undefined ? (this._s.has(c) ? this._s.delete(c) : this._s.add(c)) : (f ? this._s.add(c) : this._s.delete(c)); }
+      },
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; },
+      removeAttribute(k) { this.attributes.delete(k); },
+      appendChild(c) { this.children.push(c); return c; },
+      replaceChildren(...n) { this.children = n; },
+      remove() {},
+      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+      removeEventListener() {},
+      dispatchEvent(ev = {}) { (listeners.get(ev.type) || []).forEach(fn => fn({ preventDefault() {}, stopPropagation() {}, ...ev })); },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      closest() { return null; },
+      contains(t) { return t === this; },
+      cloneNode() { return makeEl(null, this.tagName); },
+      getBoundingClientRect() { return { left: 100, top: 0, width: 120, height: 24 }; },
+      focus() {}
+    };
+    if (id) elemMap.set(id, obj);
+    return obj;
+  };
+  for (const id of [
+    'ctx-cap-window', 'ctx-cap-output', 'ctx-cap-model-max', 'ctx-cap-client-policy',
+    'ctx-cap-default', 'ctx-cap-range', 'ctx-cap-formula', 'ctx-unified-projection',
+    'ctx-compact-saved', 'ctx-compact-client', 'ctx-card-client', 'ctx-card-client-tag'
+  ]) {
+    makeEl(id);
+  }
+  const shadowRoot = {
+    innerHTML: '',
+    getElementById: (id) => elemMap.get(id) || makeEl(id),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+    appendChild() {}
+  };
+  const sandbox = {
+    URL,
+    localStorage: { _m: new Map(), getItem(k) { return this._m.get(k) || null; }, setItem(k, v) { this._m.set(k, String(v)); }, removeItem(k) { this._m.delete(k); } },
+    location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/55555555-5555-4555-8555-555555555555' },
+    document: {
+      documentElement: makeEl('html', 'HTML'),
+      body: makeEl('body', 'BODY'),
+      getElementById: () => null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener() {},
+      removeEventListener() {},
+      createElement: (tag) => { const n = makeEl(null, tag); n.attachShadow = () => shadowRoot; return n; },
+      hidden: false
+    },
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    WebSocket: function () {},
+    XMLHttpRequest: function () {},
+    __APP_CONFIG__: { csrfToken: 'test-csrf' },
+    __AGContextMeterCore: core,
+    __AGContextScopeMode: 'unified',
+    __AGContextUnifiedPreference: { modelId: 'unified', mode: 'dynamic', limitTokens: null },
+    contextMeterAPI: {
+      saveSettings: async () => ({ ok: true }),
+      getContextUnlockStatus: async () => ({ ok: true, data: stockUnlock }),
+      getCloudCodeContextStatus: async () => ccDynamic
+    },
+    setTimeout, clearTimeout, setInterval: () => 1, clearInterval: () => {},
+    AbortController, TextEncoder, TextDecoder, console
+  };
+  sandbox.WebSocket.prototype = { send() {} };
+  sandbox.XMLHttpRequest.prototype = { open() {}, setRequestHeader() {}, send() {}, addEventListener() {} };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(rendererCode, sandbox);
+
+  const api = sandbox.__AGContextMeter;
+  api.setContextLatestForTest(
+    { model: 'Gemini 4 Neon (High)', modelId: 'gemini-4-neon-high', status: 'reported', budget: 786432 },
+    [
+      { modelId: 'gemini-4-neon-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M532' }, label: 'Gemini 4 Neon (High)', maxTokens: 1048576, maxOutputTokens: 262144, capabilitySource: 'get_available_models', isHistorical: false },
+      { modelId: 'claude-opus-5-5-high', modelOrAlias: { model: 'MODEL_PLACEHOLDER_M402' }, label: 'Claude Opus 5.5 (High)', maxTokens: 1000000, maxOutputTokens: 128000, capabilitySource: 'get_available_models', isHistorical: false }
+    ].map(collector.sanitizeCascadeModelConfig)
+  );
+  api.switchContextTabForTest('models');
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.match(elemMap.get('ctx-cap-client-policy').textContent, /上下文上限代理/);
+  assert.match(elemMap.get('ctx-cap-client-policy').textContent, /Dynamic/);
+  assert.match(elemMap.get('ctx-cap-default').textContent, /786,432 tokens/);
+  assert.equal(elemMap.get('ctx-cap-range').textContent, '16,384 – 786,432 tokens');
+  assert.equal(elemMap.get('ctx-compact-client').textContent, '动态跟随（上下文上限代理）');
+  assert.equal(elemMap.get('ctx-card-client-tag').textContent, '上下文上限代理');
+
+  const projRows = elemMap.get('ctx-unified-projection').children.slice(1);
+  const projSummary = projRows.map(r => `${r.children[0]?.textContent}:${r.children[1]?.textContent}`).join(' | ');
+  assert.match(projSummary, /Gemini 4 Neon:.*786,432/);
+  assert.match(projSummary, /Claude Opus 5\.5:.*872,000/);
+  assert.doesNotMatch(projSummary, /256,000/);
+  api.dispose();
+});
