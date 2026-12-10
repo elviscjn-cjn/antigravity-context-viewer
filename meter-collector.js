@@ -28,6 +28,16 @@ const {
   computeFileHeadTailFingerprintSync,
   cleanupStaleLedgerTempFiles,
   writeMapJsonStreamingSync,
+  getPricingLedgerSqlitePath,
+  getPricingLedgerColdArchivePath,
+  ensureSqliteLedgerMigratedSync,
+  readSqliteLedgerAllSync,
+  lookupSqliteLedgerCallsSync,
+  upsertSqliteLedgerCallsSync,
+  writeSqliteLedgerAllSync,
+  querySqliteLedgerByCascadeIdsSync,
+  exportSqliteLedgerToJsonSync,
+  archiveOldSqliteLedgerCallsSync,
   withFileLockSync,
   withFileLockAsync
 } = require('./meter-storage');
@@ -35,6 +45,22 @@ const {
 const LARGE_LEDGER_STREAM_BYTES = 4 * 1024 * 1024;
 const LARGE_LEDGER_LOCK_CACHE_BYTES = 2 * 1024 * 1024;
 const LARGE_LEDGER_STREAM_CALLS = 2000;
+const SQLITE_LEDGER_AUTO_MIGRATE_BYTES = 8 * 1024 * 1024;
+const MAX_IPC_SPEED_RECORDS = 5000;
+const TRANSCRIPT_DISK_CACHE_WRITE_INTERVAL_MS = 60000;
+const TOKEN_HISTORY_SNAPSHOT_WRITE_INTERVAL_MS = 30000;
+
+function isDiskFileDueForThrottledWrite(filePath, minIntervalMs, fsImpl = fs) {
+  if (!filePath || !(minIntervalMs > 0)) return true;
+  try {
+    if (!fsImpl.existsSync(filePath)) return true;
+    const st = fsImpl.statSync(filePath);
+    if (!st || !st.isFile()) return true;
+    return (Date.now() - Number(st.mtimeMs || 0)) >= minIntervalMs;
+  } catch {
+    return true;
+  }
+}
 const {
   buildCliProxyEnv,
   detectProxyConfig,
@@ -2892,6 +2918,43 @@ function loadPricingLedger(overridePathOrDir, options = {}) {
   const cacheKey = normalizeLedgerKey(p);
   const def = { version: '1.0.0', updatedAt: '', calls: {} };
 
+  // 大账本 (>= 8MB) 或已迁移 SQLite 时直接走原生 node:sqlite，避免流式重读百 MB JSON
+  if (!options?.fs && !isFsMonkeyPatched() && !options?.disableSqlite) {
+    const mig = ensureSqliteLedgerMigratedSync(p, {
+      minBytes: SQLITE_LEDGER_AUTO_MIGRATE_BYTES,
+      readOnly: Boolean(options?.readOnly),
+      force: Boolean(options?.useSqlite)
+    });
+    if (mig.ok) {
+      const sqlData = readSqliteLedgerAllSync(p);
+      if (sqlData && typeof sqlData === 'object' && sqlData.calls && typeof sqlData.calls === 'object') {
+        incrementalReadStats.ledgerFullReads += 1;
+        const ledger = {
+          version: sqlData.version || '1.0.0',
+          updatedAt: sqlData.updatedAt || '',
+          calls: sqlData.calls
+        };
+        let hasFallbackKey = false;
+        for (const id in ledger.calls) {
+          if (!Object.prototype.hasOwnProperty.call(ledger.calls, id)) continue;
+          const call = ledger.calls[id];
+          if (id.includes('#') && parseStepFallbackKey(id, call?.cascadeId)) {
+            hasFallbackKey = true;
+            break;
+          }
+        }
+        if (hasFallbackKey && reconcileConfirmableDuplicateStepCalls(ledger.calls)) {
+          Object.defineProperty(ledger, '__hadDuplicateStepKeys', { value: true, configurable: true });
+        }
+        if (!hasFallbackKey) {
+          Object.defineProperty(ledger, '__noFallbackKeys', { value: true, configurable: true, writable: true });
+        }
+        Object.defineProperty(ledger, '__fromSqlite', { value: true, configurable: true });
+        return ledger;
+      }
+    }
+  }
+
   let st = null;
   try {
     st = fsImpl.statSync(p);
@@ -3179,6 +3242,16 @@ function loadLedgerCallsForCascadeSync(overridePathOrDir, cascadeIds, options = 
   if (idList.length === 0) return [];
 
   const ledgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
+
+  // SQLite 索引直查：O(log N) 1-2ms，彻底消除大账本 cascade-index.json 失效引发的全量重扫
+  if (!options?.fs && !isFsMonkeyPatched() && !options?.disableSqlite) {
+    const sqlPath = getPricingLedgerSqlitePath(ledgerPath);
+    if (sqlPath && origFsMethods.existsSync(sqlPath)) {
+      const sqlRows = querySqliteLedgerByCascadeIdsSync(ledgerPath, idList);
+      if (Array.isArray(sqlRows)) return sqlRows;
+    }
+  }
+
   let st = null;
   try {
     st = fsImpl.statSync(ledgerPath);
@@ -3252,6 +3325,22 @@ function savePricingLedger(ledger, overridePathOrDir, options = {}) {
   const p = path.resolve(getPricingLedgerPath(overridePathOrDir));
   const cacheKey = normalizeLedgerKey(p);
   const callsObj = (ledger && ledger.calls && typeof ledger.calls === 'object') ? ledger.calls : {};
+
+  if (!options?.fs && !isFsMonkeyPatched() && !options?.disableSqlite) {
+    const sqlPath = getPricingLedgerSqlitePath(p);
+    if ((sqlPath && origFsMethods.existsSync(sqlPath)) || options?.useSqlite === true) {
+      const sqlWriteRes = writeSqliteLedgerAllSync(p, {
+        version: ledger.version || '1.0.0',
+        updatedAt: ledger.updatedAt || '',
+        calls: callsObj
+      });
+      if (sqlWriteRes.ok) {
+        ledgerCacheByPath.delete(cacheKey);
+        ledgerCascadeIndexMemCache.delete(cacheKey);
+        return { ok: true, path: sqlWriteRes.sqlitePath, sqlite: true };
+      }
+    }
+  }
   let callCount = 0;
   for (const k in callsObj) {
     if (Object.prototype.hasOwnProperty.call(callsObj, k)) callCount++;
@@ -4330,16 +4419,68 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
   const resolvedLedgerPath = path.resolve(getPricingLedgerPath(targetDir));
 
   const executeLocked = () => {
-    // 小账本保持持锁失效缓存策略；大账本 (>=2MB) 由 loadPricingLedger 依据 (mtimeMs, size, ino) 准确校验，
-    // 跨进程修改自动失效重读，本进程连续入账/重复入账免于每次全量重读百 MB 账本
     const ledgerCacheKey = normalizeLedgerKey(resolvedLedgerPath);
-    if (!fsOpt) {
-      const cachedEntry = ledgerCacheByPath.get(ledgerCacheKey);
-      if (!cachedEntry || Number(cachedEntry.size || 0) < LARGE_LEDGER_LOCK_CACHE_BYTES) {
-        ledgerCacheByPath.delete(ledgerCacheKey);
+
+    // 大账本 (>= 8MB) 或已启用 SQLite 时走 O(1) 点查 + 点写热路径：
+    // 仅从 SQLite 索引拉取本批涉及的 1..N 条旧记录执行合并，彻底消除百 MB 账本全量流式读写与 90MB 分片重写。
+    let useSqliteHotPath = false;
+    let sqliteBeforeKeys = null;
+    let ledger = null;
+    if (!fsOpt && !isFsMonkeyPatched() && !options?.disableSqlite) {
+      const mig = ensureSqliteLedgerMigratedSync(resolvedLedgerPath, {
+        minBytes: SQLITE_LEDGER_AUTO_MIGRATE_BYTES,
+        force: Boolean(options?.useSqlite)
+      });
+      if (mig.ok) {
+        const lookupKeys = [];
+        const lookupResponseIds = [];
+        const lookupCascadeStepPairs = [];
+        for (const call of newCalls) {
+          if (!call || !call.callId) continue;
+          if (!options.allowSynthetic && isSyntheticCall(call.callId, call)) continue;
+          const k = String(call.callId);
+          lookupKeys.push(k);
+          if (call.responseId) lookupResponseIds.push(String(call.responseId).trim());
+          const fb = parseStepFallbackKey(k, call.cascadeId);
+          const cidRaw = call.cascadeId || fb?.cascadeId;
+          const stepIdx = Number.isInteger(Number(call.stepIndex))
+            ? Number(call.stepIndex)
+            : (fb && Number.isInteger(fb.stepIndex) ? fb.stepIndex : null);
+          if (cidRaw && stepIdx !== null) {
+            lookupCascadeStepPairs.push({ cascadeIdLower: String(cidRaw).trim().toLowerCase(), stepIndex: stepIdx });
+          }
+        }
+        const looked = lookupSqliteLedgerCallsSync(resolvedLedgerPath, {
+          keys: lookupKeys,
+          responseIds: lookupResponseIds,
+          cascadeStepPairs: lookupCascadeStepPairs
+        });
+        if (looked && looked.ok) {
+          useSqliteHotPath = true;
+          sqliteBeforeKeys = new Set(Object.keys(looked.calls || {}));
+          ledger = {
+            version: looked.version || '1.0.0',
+            updatedAt: looked.updatedAt || '',
+            calls: looked.calls || {}
+          };
+          Object.defineProperty(ledger, '__fromSqlite', { value: true, configurable: true });
+          Object.defineProperty(ledger, '__noFallbackKeys', { value: true, configurable: true, writable: true });
+          Object.defineProperty(ledger, '__speedPruned', { value: true, configurable: true, writable: true });
+        }
       }
     }
-    const ledger = loadPricingLedger(targetDir, fsOpt);
+
+    if (!useSqliteHotPath) {
+      // 小账本保持持锁失效缓存策略；大账本 (>=2MB) 由 loadPricingLedger 依据 (mtimeMs, size, ino) 准确校验，
+      // 跨进程修改自动失效重读，本进程连续入账/重复入账免于每次全量重读百 MB 账本
+      if (!fsOpt) {
+        const cachedEntry = ledgerCacheByPath.get(ledgerCacheKey);
+        if (!cachedEntry || Number(cachedEntry.size || 0) < LARGE_LEDGER_LOCK_CACHE_BYTES) {
+          ledgerCacheByPath.delete(ledgerCacheKey);
+        }
+      }
+      ledger = loadPricingLedger(targetDir, fsOpt);
+    }
 
     if (ledger.__corrupted || ledger.__unreadable) {
       const prefix = ledger.__corrupted
@@ -4361,7 +4502,7 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
     for (const k in beforeCalls) {
       if (Object.prototype.hasOwnProperty.call(beforeCalls, k)) totalBeforeCount++;
     }
-    const useIncrementalCow = !fsOpt && totalBeforeCount >= LARGE_LEDGER_STREAM_CALLS;
+    const useIncrementalCow = useSqliteHotPath || (!fsOpt && totalBeforeCount >= LARGE_LEDGER_STREAM_CALLS);
     const draftCalls = useIncrementalCow ? beforeCalls : { ...beforeCalls };
     const touchedPrev = new Map();
     const affectedScopes = new Set();
@@ -4529,9 +4670,13 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
     }
 
     // 第二阶段：仅当账本或本批包含 fallback 键时才执行跨键消解；仅当本批含速度样本或尚未裁剪过时才执行速度裁剪
-    const needFullReconcile = !useIncrementalCow || !ledger.__noFallbackKeys || incomingHasFallbackKey;
+    const needFullReconcile = useSqliteHotPath
+      ? (incomingHasFallbackKey || sqliteBeforeKeys.size > 0)
+      : (!useIncrementalCow || !ledger.__noFallbackKeys || incomingHasFallbackKey);
     const reconciledAny = needFullReconcile ? reconcileConfirmableDuplicateStepCalls(draftCalls) : false;
-    const needSpeedPrune = !useIncrementalCow || !ledger.__speedPruned || incomingHasSpeed;
+    const needSpeedPrune = useSqliteHotPath
+      ? false
+      : (!useIncrementalCow || !ledger.__speedPruned || incomingHasSpeed);
     const prunedAny = needSpeedPrune ? pruneExcessSpeedSamples(draftCalls) : false;
 
     let changed = Boolean(ledger.__hadDuplicateStepKeys) || reconciledAny || prunedAny;
@@ -4552,36 +4697,63 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
     }
 
     if (changed) {
-      const draftLedger = {
-        ...ledger,
-        calls: draftCalls,
-        updatedAt: new Date().toISOString()
-      };
-      if (useIncrementalCow && !incomingHasFallbackKey && ledger.__noFallbackKeys) {
-        Object.defineProperty(draftLedger, '__noFallbackKeys', { value: true, configurable: true, writable: true });
-      }
-      if (!prunedAny) {
-        Object.defineProperty(draftLedger, '__speedPruned', { value: true, configurable: true, writable: true });
-      }
-      const saveRes = savePricingLedger(draftLedger, targetDir, fsOpt);
-      if (!saveRes.ok) {
-        if (useIncrementalCow) {
-          for (const [k, prevVal] of touchedPrev.entries()) {
-            if (prevVal === undefined) delete draftCalls[k];
-            else draftCalls[k] = prevVal;
-          }
-          ledgerCacheByPath.delete(ledgerCacheKey);
+      const nextUpdatedAt = new Date().toISOString();
+      if (useSqliteHotPath) {
+        const upserts = [];
+        const deletes = [];
+        const dirtyKeys = new Set(touchedPrev.keys());
+        if (reconciledAny) {
+          for (const k of Object.keys(draftCalls)) dirtyKeys.add(k);
+          for (const k of sqliteBeforeKeys) dirtyKeys.add(k);
         }
-        return createRecordResult(false, false, saveRes.error || '保存账本落盘失败', saveRes.phase, saveRes.code);
-      }
-      // 同步落盘物理隔离的分账号账本目录（大账本仅流式重写本次受影响的账号分片，避免重复写百 MB 未变分片）
-      if (!fsOpt || typeof fsOpt.fs?.writeFileSync === 'function') {
-        try {
-          const partOpts = (useIncrementalCow && !reconciledAny && !prunedAny && affectedScopes.size > 0)
-            ? { onlyScopes: affectedScopes }
-            : undefined;
-          syncAccountLedgerPartitions(resolvedLedgerPath, draftCalls, fsOpt?.fs || fs, partOpts);
-        } catch { }
+        for (const k of dirtyKeys) {
+          if (Object.prototype.hasOwnProperty.call(draftCalls, k) && draftCalls[k]) {
+            upserts.push({ key: k, value: draftCalls[k] });
+          } else if (sqliteBeforeKeys.has(k)) {
+            deletes.push(k);
+          }
+        }
+        const sqlRes = upsertSqliteLedgerCallsSync(resolvedLedgerPath, {
+          upserts,
+          deletes,
+          version: ledger.version || '1.0.0',
+          updatedAt: nextUpdatedAt
+        });
+        if (!sqlRes.ok) {
+          return createRecordResult(false, false, sqlRes.error || 'SQLite 账本写入失败', 'sqlite_upsert', sqlRes.code);
+        }
+      } else {
+        const draftLedger = {
+          ...ledger,
+          calls: draftCalls,
+          updatedAt: nextUpdatedAt
+        };
+        if (useIncrementalCow && !incomingHasFallbackKey && ledger.__noFallbackKeys) {
+          Object.defineProperty(draftLedger, '__noFallbackKeys', { value: true, configurable: true, writable: true });
+        }
+        if (!prunedAny) {
+          Object.defineProperty(draftLedger, '__speedPruned', { value: true, configurable: true, writable: true });
+        }
+        const saveRes = savePricingLedger(draftLedger, targetDir, fsOpt);
+        if (!saveRes.ok) {
+          if (useIncrementalCow) {
+            for (const [k, prevVal] of touchedPrev.entries()) {
+              if (prevVal === undefined) delete draftCalls[k];
+              else draftCalls[k] = prevVal;
+            }
+            ledgerCacheByPath.delete(ledgerCacheKey);
+          }
+          return createRecordResult(false, false, saveRes.error || '保存账本落盘失败', saveRes.phase, saveRes.code);
+        }
+        // 同步落盘物理隔离的分账号账本目录（大账本仅流式重写本次受影响的账号分片，避免重复写百 MB 未变分片）
+        if (!fsOpt || typeof fsOpt.fs?.writeFileSync === 'function') {
+          try {
+            const partOpts = (useIncrementalCow && !reconciledAny && !prunedAny && affectedScopes.size > 0)
+              ? { onlyScopes: affectedScopes }
+              : undefined;
+            syncAccountLedgerPartitions(resolvedLedgerPath, draftCalls, fsOpt?.fs || fs, partOpts);
+          } catch { }
+        }
       }
       // 账本变化时失效聚合热缓存（含按 agDir 隔离作用域的扫描缓存）
       cachedTokenHistoryAt = 0;
@@ -13208,6 +13380,100 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     });
   }
 
+  let speedRecordsOut = speedRecords;
+  const speedAggregateBuckets = [];
+  if (speedRecords.length > MAX_IPC_SPEED_RECORDS) {
+    const sortedSpeed = speedRecords
+      .map((r, idx) => ({ r, idx, ts: Number(r?.timestamp || 0) }))
+      .sort((a, b) => (b.ts - a.ts) || (b.idx - a.idx));
+    const kept = sortedSpeed.slice(0, MAX_IPC_SPEED_RECORDS);
+    const older = sortedSpeed.slice(MAX_IPC_SPEED_RECORDS);
+    kept.sort((a, b) => a.idx - b.idx);
+    speedRecordsOut = kept.map(item => item.r);
+
+    // 将超出近期窗口的旧有效速度样本按 (date|source|accountScopeKey|modelExactId|effort) 无损聚合为速度桶，
+    // 既避免 86MB 全量明细撑爆快照缓存与 Electron IPC，又保持各筛选维度下的平均延迟/TTFT/TPS 与总样本数精确无损
+    const aggMap = new Map();
+    for (let i = 0; i < older.length; i++) {
+      const r = older[i].r;
+      if (!r) continue;
+      const dateStr = r.date || '';
+      const src = r.source === 'cli' ? 'cli' : 'desktop';
+      const scope = r.accountScopeKey || 'unattributed';
+      const exactId = r.modelExactId || r.model || 'unknown';
+      const eff = r.effort || '';
+      const bKey = `${dateStr}|${src}|${scope}|${exactId}|${eff}`;
+      let b = aggMap.get(bKey);
+      if (!b) {
+        b = {
+          date: dateStr,
+          source: src,
+          accountScopeKey: r.accountScopeKey || null,
+          model: r.model || exactId,
+          modelKey: r.modelKey || null,
+          modelExactId: r.modelExactId || null,
+          modelLabel: r.modelLabel || r.model || null,
+          effort: r.effort || null,
+          count: 0,
+          durationCount: 0,
+          durationSecSum: 0,
+          maxDurationSec: 0,
+          ttftCount: 0,
+          ttftSecSum: 0,
+          streamingCount: 0,
+          streamingSecSum: 0,
+          tpsCount: 0,
+          tpsSum: 0,
+          streamingTpsCount: 0,
+          streamingTpsSum: 0,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 0,
+          thinkingTokens: 0,
+          responseTokens: 0,
+          totalTokens: 0
+        };
+        aggMap.set(bKey, b);
+      }
+      b.count += 1;
+      const dSec = r.durationSec != null && Number.isFinite(Number(r.durationSec)) ? Number(r.durationSec) : null;
+      if (dSec != null && dSec > 0) {
+        b.durationCount += 1;
+        b.durationSecSum += dSec;
+        if (dSec > b.maxDurationSec) b.maxDurationSec = dSec;
+      }
+      const tSec = r.ttftSec != null && Number.isFinite(Number(r.ttftSec)) ? Number(r.ttftSec) : null;
+      if (tSec != null && tSec >= 0) {
+        b.ttftCount += 1;
+        b.ttftSecSum += tSec;
+      }
+      const sSec = r.streamingSec != null && Number.isFinite(Number(r.streamingSec)) ? Number(r.streamingSec) : null;
+      if (sSec != null && sSec > 0) {
+        b.streamingCount += 1;
+        b.streamingSecSum += sSec;
+      }
+      const tps = r.tps != null && Number.isFinite(Number(r.tps)) ? Number(r.tps) : null;
+      if (tps != null && tps > 0) {
+        b.tpsCount += 1;
+        b.tpsSum += tps;
+      }
+      const stps = r.streamingTps != null && Number.isFinite(Number(r.streamingTps)) ? Number(r.streamingTps) : null;
+      if (stps != null && stps > 0) {
+        b.streamingTpsCount += 1;
+        b.streamingTpsSum += stps;
+      }
+      b.inputTokens += Math.max(0, Number(r.inputTokens || 0) || 0);
+      b.cacheReadTokens += Math.max(0, Number(r.cacheReadTokens || 0) || 0);
+      b.outputTokens += Math.max(0, Number(r.outputTokens || 0) || 0);
+      b.thinkingTokens += Math.max(0, Number(r.thinkingTokens || 0) || 0);
+      b.responseTokens += Math.max(0, Number(r.responseTokens || 0) || 0);
+      b.totalTokens += Math.max(0, Number(r.totalTokens || 0) || 0);
+    }
+    for (const b of aggMap.values()) {
+      speedAggregateBuckets.push(b);
+    }
+  }
+
   // 将缺少有效速度字段的本机账本请求去重后按（日期/来源/账号/模型）轻量聚合，供模型横向比较准确还原总请求数且不膨胀 IPC 载荷
   const speedMissingCallBuckets = (() => {
     const isSynthId = (id) => {
@@ -13973,7 +14239,8 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     quotaUsageCoverageStartMs,
     quotaUsageAccounting: 'raw_input_cache_output',
     recentModelUsage,
-    speedRecords,
+    speedRecords: speedRecordsOut,
+    speedAggregateBuckets,
     speedMissingCallBuckets,
     recentRequestLogs,
     crossSessionInsights,
@@ -14146,12 +14413,14 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
       }
     }
     if (transcriptDiskCacheDirty) {
-      try {
-        safeWriteJsonSync(transcriptDiskCachePath, {
-          version: TRANSCRIPT_DISK_CACHE_VERSION,
-          files: transcriptDiskCacheEntries
-        }, { indent: 0 });
-      } catch { }
+      if (options.forceDiskCache || isDiskFileDueForThrottledWrite(transcriptDiskCachePath, TRANSCRIPT_DISK_CACHE_WRITE_INTERVAL_MS)) {
+        try {
+          safeWriteJsonSync(transcriptDiskCachePath, {
+            version: TRANSCRIPT_DISK_CACHE_VERSION,
+            files: transcriptDiskCacheEntries
+          }, { indent: 0 });
+        } catch { }
+      }
     }
   }
   if (canUseDbSpeedCache && !options.readOnly && dbSpeedDiskDirty) {
@@ -14263,10 +14532,14 @@ function computeTokenHistoryFastDiskSig(options = {}) {
     };
     const parts = [
       statOne(path.join(agDir, 'pricing_ledger_v1.json')),
+      statOne(path.join(agDir, 'pricing_ledger_v1.sqlite')),
+      statOne(path.join(agDir, 'pricing_ledger_v1.sqlite-wal')),
       statOne(path.join(agDir, 'token_usage_archive_v2.json')),
       statOne(path.join(agDir, 'brain')),
       statOne(path.join(agDir, 'conversations')),
       statOne(path.join(agCliDir, 'pricing_ledger_v1.json')),
+      statOne(path.join(agCliDir, 'pricing_ledger_v1.sqlite')),
+      statOne(path.join(agCliDir, 'pricing_ledger_v1.sqlite-wal')),
       statOne(path.join(agCliDir, 'brain'))
     ];
     // 轻量 stat 扫描 brain 下各会话的 transcript.jsonl（仅 stat 元数据，零文件内容读取，确保任一会话追加写入均能立即穿透缓存）
@@ -14341,16 +14614,20 @@ async function computeTokenHistoryDiskStateAsync(options = {}) {
 
     const baseTargets = [
       path.join(agDir, 'pricing_ledger_v1.json'),
+      path.join(agDir, 'pricing_ledger_v1.sqlite'),
+      path.join(agDir, 'pricing_ledger_v1.sqlite-wal'),
       path.join(agDir, 'token_usage_archive_v2.json'),
       path.join(agDir, 'custom_plan_v1.json'),
       path.join(agDir, 'brain'),
       path.join(agDir, 'conversations'),
       path.join(agCliDir, 'pricing_ledger_v1.json'),
+      path.join(agCliDir, 'pricing_ledger_v1.sqlite'),
+      path.join(agCliDir, 'pricing_ledger_v1.sqlite-wal'),
       path.join(agCliDir, 'brain')
     ];
     const parts = await Promise.all(baseTargets.map(statOneAsync));
-    // coreBaseParts 仅含账本/归档/配置/conversations 目录（不含 brain 目录本身 mtime，供单会话增量快路径判定）
-    const coreBaseParts = [parts[0], parts[1], parts[2], parts[4], parts[5]];
+    // coreBaseParts 仅含账本/SQLite/归档/配置/conversations 目录（不含 brain 目录本身 mtime，供单会话增量快路径判定）
+    const coreBaseParts = [parts[0], parts[1], parts[2], parts[3], parts[4], parts[6], parts[7], parts[8], parts[9]];
     const transcriptSigs = new Map();
 
     for (const rootDir of [agDir, agCliDir]) {
@@ -14707,14 +14984,17 @@ async function collectTokenHistoryAsync(options = {}) {
         cachedTokenHistoryTodayKey = nextTodayKey;
       }
       if (nextDiskSig && !result._snapshotWrittenInSubproc) {
-        writeTokenHistorySnapshotCacheSafe(options, {
-          scopeKey,
-          diskSig: nextDiskSig,
-          baseSig: nextDiskState.baseSig,
-          transcriptSigs: nextDiskState.transcriptSigs,
-          todayKey: nextTodayKey,
-          out: result.out
-        });
+        const snapPath = getTokenHistorySnapshotCachePath(options);
+        if (options.force || isDiskFileDueForThrottledWrite(snapPath, TOKEN_HISTORY_SNAPSHOT_WRITE_INTERVAL_MS)) {
+          writeTokenHistorySnapshotCacheSafe(options, {
+            scopeKey,
+            diskSig: nextDiskSig,
+            baseSig: nextDiskState.baseSig,
+            transcriptSigs: nextDiskState.transcriptSigs,
+            todayKey: nextTodayKey,
+            out: result.out
+          });
+        }
       }
     }
     return result.out;
@@ -15899,10 +16179,14 @@ async function collectSessionTimelineCoreAsync(cascadeId, options = {}) {
     let ledgerSig = 'none';
     try {
       const lp = path.join(agDir, 'pricing_ledger_v1.json');
-      if (origFsMethods.existsSync(lp)) {
-        const lst = origFsMethods.statSync(lp);
-        ledgerSig = `${lst.size}:${lst.mtimeMs}`;
-      }
+      const sp = getPricingLedgerSqlitePath(lp);
+      const wp = sp ? `${sp}-wal` : '';
+      const statPart = (fp) => {
+        if (!fp || !origFsMethods.existsSync(fp)) return '0';
+        const s = origFsMethods.statSync(fp);
+        return `${s.size}:${Math.trunc(s.mtimeMs)}`;
+      };
+      ledgerSig = `${statPart(lp)}|s=${statPart(sp)}|w=${statPart(wp)}`;
     } catch { ledgerSig = 'err'; }
     const lcArr = Array.isArray(options.liveCalls) ? options.liveCalls : [];
     const lcTail = lcArr.slice(-2).map(c => `${c?.callId || ''}:${c?.status || ''}:${c?.totalTokens || 0}:${c?.outputTokens || 0}`).join(',');
@@ -18255,6 +18539,22 @@ async function projectMemoryRequest(origin, payload, options) {
   return runScoped(scan.session.memoryScope, consolidate ? { action: 'read' } : payload);
 }
 
+/**
+ * 冷归档：将超过 retentionDays 天的热账本明细无损迁出至 .cold-archive.sqlite，
+ * 释放热账本空间（已汇总在 token_usage_archive_v2.json 中的日/月统计保持完整不丢）。
+ */
+function archiveColdPricingLedger(overridePathOrDir, options = {}) {
+  const resolvedLedgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
+  const mig = ensureSqliteLedgerMigratedSync(resolvedLedgerPath, { force: true });
+  if (!mig.ok) return { ok: false, error: mig.error || mig.reason || 'sqlite_migration_failed' };
+  const res = archiveOldSqliteLedgerCallsSync(resolvedLedgerPath, options);
+  if (res.ok) {
+    ledgerCacheByPath.delete(normalizeLedgerKey(resolvedLedgerPath));
+    ledgerCascadeIndexMemCache.delete(normalizeLedgerKey(resolvedLedgerPath));
+  }
+  return res;
+}
+
 module.exports = {
   projectMemoryRequest,
   getInstalledMeterVersion,
@@ -18362,6 +18662,8 @@ module.exports = {
   cleanupUpgradeLedgerBackups,
   loadPricingLedger,
   savePricingLedger,
+  archiveColdPricingLedger,
+  exportSqliteLedgerToJsonSync,
   getPricingLedgerPath,
   getLedgerMemoryCacheStats,
   loadOrBuildLedgerCascadeIndexSync,

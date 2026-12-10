@@ -4664,6 +4664,11 @@
       : (Array.isArray(closureTokenData.speedRecords) && closureTokenData.speedRecords.length
         ? closureTokenData.speedRecords
         : (Array.isArray(rawPayload.speedRecords) ? rawPayload.speedRecords : []));
+    const speedAggregateBuckets = Array.isArray(extRaw.speedAggregateBuckets) && extRaw.speedAggregateBuckets.length
+      ? extRaw.speedAggregateBuckets
+      : (Array.isArray(closureTokenData.speedAggregateBuckets) && closureTokenData.speedAggregateBuckets.length
+        ? closureTokenData.speedAggregateBuckets
+        : (Array.isArray(rawPayload.speedAggregateBuckets) ? rawPayload.speedAggregateBuckets : []));
     const speedMissingCallBuckets = Array.isArray(extRaw.speedMissingCallBuckets) && extRaw.speedMissingCallBuckets.length
       ? extRaw.speedMissingCallBuckets
       : (Array.isArray(closureTokenData.speedMissingCallBuckets) && closureTokenData.speedMissingCallBuckets.length
@@ -4683,41 +4688,86 @@
       if (v2 != null && Number.isFinite(Number(v2))) return Number(v2);
       return null;
     };
-    const durationsMs = [];
-    const ttftsMs = [];
-    const tpsList = [];
+    let activeTimeMs = 0;
+    let durationCount = 0;
+    let totalTtftMs = 0;
+    let ttftCount = 0;
+    let maxLatencyMs = 0;
+    let tpsSum = 0;
+    let tpsCount = 0;
     let toolExecMsTotal = 0;
     const primarySpeedPool = speedRecords.length ? speedRecords : rawSpeedCalls;
     for (const sr of primarySpeedPool) {
       if (!sr) continue;
       const dSec = readRecNum(sr, 'durationSec');
       const dMs = Number(sr.durationMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0) durationsMs.push(dMs);
+      if (dMs > 0) {
+        activeTimeMs += dMs;
+        durationCount += 1;
+        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      }
       const tSec = readRecNum(sr, 'ttftSec');
       const tMs = Number(sr.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0) ttftsMs.push(tMs);
+      if (tMs > 0) {
+        totalTtftMs += tMs;
+        ttftCount += 1;
+      }
       const tps = Number(readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? readRecNum(sr, 'streamingTps') ?? 0);
-      if (tps > 0) tpsList.push(tps);
+      if (tps > 0) {
+        tpsSum += tps;
+        tpsCount += 1;
+      }
       if (Number(sr.toolDurationMs || 0) > 0) toolExecMsTotal += Number(sr.toolDurationMs);
     }
+    for (const ab of speedAggregateBuckets) {
+      if (!ab || !(ab.count > 0)) continue;
+      const abDurMs = Number(ab.durationSecSum || 0) * 1000;
+      const abDurCnt = Number(ab.durationCount || 0);
+      if (abDurMs > 0 && abDurCnt > 0) {
+        activeTimeMs += abDurMs;
+        durationCount += abDurCnt;
+      }
+      const abMaxMs = Number(ab.maxDurationSec || 0) * 1000;
+      if (abMaxMs > maxLatencyMs) maxLatencyMs = abMaxMs;
+      const abTtftMs = Number(ab.ttftSecSum || 0) * 1000;
+      const abTtftCnt = Number(ab.ttftCount || 0);
+      if (abTtftMs > 0 && abTtftCnt > 0) {
+        totalTtftMs += abTtftMs;
+        ttftCount += abTtftCnt;
+      }
+      const abTpsSum = Number(ab.tpsSum || 0);
+      const abTpsCnt = Number(ab.tpsCount || 0);
+      if (abTpsSum > 0 && abTpsCnt > 0) {
+        tpsSum += abTpsSum;
+        tpsCount += abTpsCnt;
+      }
+    }
+    const hasPrimarySpeed = primarySpeedPool.length > 0 || speedAggregateBuckets.length > 0;
     for (const lg of recentLogs) {
       if (!lg) continue;
       const dSec = readRecNum(lg, 'durationSec');
       const dMs = Number(lg.durationMs ?? lg.elapsedMs ?? (dSec != null ? dSec * 1000 : 0));
-      if (dMs > 0 && !primarySpeedPool.length) durationsMs.push(dMs);
+      if (dMs > 0 && !hasPrimarySpeed) {
+        activeTimeMs += dMs;
+        durationCount += 1;
+        if (dMs > maxLatencyMs) maxLatencyMs = dMs;
+      }
       const tSec = readRecNum(lg, 'ttftSec');
       const tMs = Number(lg.ttftMs ?? (tSec != null ? tSec * 1000 : 0));
-      if (tMs > 0 && !primarySpeedPool.length) ttftsMs.push(tMs);
+      if (tMs > 0 && !hasPrimarySpeed) {
+        totalTtftMs += tMs;
+        ttftCount += 1;
+      }
       const tps = Number(readRecNum(lg, 'tps') ?? readRecNum(lg, 'streamingTps') ?? 0);
-      if (tps > 0 && !primarySpeedPool.length) tpsList.push(tps);
+      if (tps > 0 && !hasPrimarySpeed) {
+        tpsSum += tps;
+        tpsCount += 1;
+      }
       if (Number(lg.toolDurationMs || 0) > 0) toolExecMsTotal += Number(lg.toolDurationMs);
     }
-    const activeTimeMs = durationsMs.reduce((s, v) => s + v, 0);
-    const totalTtftMs = ttftsMs.reduce((s, v) => s + v, 0);
-    const maxLatencyMs = durationsMs.length ? Math.max(...durationsMs) : 0;
-    const avgLatencyMs = durationsMs.length ? activeTimeMs / durationsMs.length : 0;
-    const avgTtftMs = ttftsMs.length ? totalTtftMs / ttftsMs.length : 0;
-    const avgTps = tpsList.length ? tpsList.reduce((s, v) => s + v, 0) / tpsList.length : 0;
+    const avgLatencyMs = durationCount > 0 ? activeTimeMs / durationCount : 0;
+    const avgTtftMs = ttftCount > 0 ? totalTtftMs / ttftCount : 0;
+    const avgTps = tpsCount > 0 ? tpsSum / tpsCount : 0;
 
     // 连续自然日序列：严格以今天（todayStr）为最后一列，缺日补零，不跳日
     const buildContinuousDays = (startDt, endDt) => {
@@ -4828,6 +4878,7 @@
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
       speedRecords,
+      speedAggregateBuckets,
       speedMissingCallBuckets,
       rawSpeedCalls,
       sessions,
@@ -7218,6 +7269,7 @@
         const compareRecords = {
           samples: ledger.rawSpeedCalls,
           speedRecords: ledger.speedRecords,
+          speedAggregateBuckets: ledger.speedAggregateBuckets,
           missingCallBuckets: ledger.speedMissingCallBuckets,
           recentRequestLogs: hasFullLedgerStreams ? [] : ledger.recentRequestLogs
         };
