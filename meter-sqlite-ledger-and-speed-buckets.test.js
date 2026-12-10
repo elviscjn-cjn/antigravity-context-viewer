@@ -83,7 +83,7 @@ test('SQLite ledger migration, O(1) recordModelCalls hot path, indexed cascade q
     assert.equal(recRes.ok, true);
     assert.equal(recRes.changed, true);
 
-    // Base JSON untouched (no 127MB rewrite), SQLite created
+    // Base JSON remains unchanged after SQLite migration
     const jsonStAfter = fs.statSync(jsonPath);
     assert.equal(jsonStAfter.size, jsonStBefore.size);
     assert.equal(jsonStAfter.mtimeMs, jsonStBefore.mtimeMs);

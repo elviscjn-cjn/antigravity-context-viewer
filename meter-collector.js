@@ -4437,8 +4437,8 @@ function buildRecordModelCallsLockedExecutor(newCalls = [], options = {}) {
   const executeLocked = () => {
     const ledgerCacheKey = normalizeLedgerKey(resolvedLedgerPath);
 
-    // 大账本 (>= 8MB) 或已启用 SQLite 时走 O(1) 点查 + 点写热路径：
-    // 仅从 SQLite 索引拉取本批涉及的 1..N 条旧记录执行合并，彻底消除百 MB 账本全量流式读写与 90MB 分片重写。
+    // 大账本 (>= 8MB) 或已启用 SQLite 时走 O(1) 点查与点写热路径：
+    // 仅从 SQLite 索引拉取本批涉及的旧记录执行合并，避免大账本全量流式读写与整片重写。
     let useSqliteHotPath = false;
     let sqliteBeforeKeys = null;
     let ledger = null;
@@ -13442,8 +13442,8 @@ async function collectTokenHistoryCoreAsync(options = {}, extraContext = {}) {
     kept.sort((a, b) => a.idx - b.idx);
     speedRecordsOut = kept.map(item => item.r);
 
-    // 将超出近期窗口的旧有效速度样本按 (date|source|accountScopeKey|modelExactId|effort) 无损聚合为速度桶，
-    // 既避免 86MB 全量明细撑爆快照缓存与 Electron IPC，又保持各筛选维度下的平均延迟/TTFT/TPS 与总样本数精确无损
+    // 将超出近期窗口的旧有效速度样本按 (date|source|accountScopeKey|modelExactId|effort) 聚合为速度桶，
+    // 限制快照缓存与 Electron IPC 载荷体积，同时在各筛选维度下保留平均延迟、TTFT、TPS 与总样本数统计
     const aggMap = new Map();
     for (let i = 0; i < older.length; i++) {
       const r = older[i].r;
@@ -18599,8 +18599,8 @@ async function projectMemoryRequest(origin, payload, options) {
 }
 
 /**
- * 冷归档：将超过 retentionDays 天的热账本明细无损迁出至 .cold-archive.sqlite，
- * 释放热账本空间（已汇总在 token_usage_archive_v2.json 中的日/月统计保持完整不丢）。
+ * 冷归档：将超过 retentionDays 天的热账本明细迁出至 .cold-archive.sqlite，
+ * 释放热账本空间，全量历史聚合与会话查询会自动合并读取冷归档明细。
  */
 function archiveColdPricingLedger(overridePathOrDir, options = {}) {
   const resolvedLedgerPath = path.resolve(getPricingLedgerPath(overridePathOrDir));
