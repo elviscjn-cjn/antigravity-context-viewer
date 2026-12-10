@@ -139,7 +139,15 @@ function buildMainCloudCodeContextStatusPayload() {
 function maybeStartMainCloudCodeProxyBootRestore() {
   if (mainCloudCodeProxyBootStarted) return;
   mainCloudCodeProxyBootStarted = true;
-  if (process.env.AG_METER_TEST_MODE === '1') return;
+  if (
+    !app
+    || typeof app.whenReady !== 'function'
+    || process.env.AG_METER_TEST_MODE === '1'
+    || process.env.NODE_ENV === 'test'
+    || Boolean(process.env.NODE_TEST_CONTEXT)
+  ) {
+    return;
+  }
   try {
     const saved = getPluginSettings();
     if (saved?.cloudCodeContextProxyEnabled !== true) return;
