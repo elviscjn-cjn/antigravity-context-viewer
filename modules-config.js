@@ -21,8 +21,8 @@ const { safeWriteJsonSync } = require('./meter-storage');
 const { parseAndValidateProxyUrl, isLoopbackHost } = require('./meter-proxy');
 
 const SCHEMA_VERSION = '0.8.8';
-const FALLBACK_PROJECT_VERSION = '1.0.17';
-const FALLBACK_DISPLAY_VERSION = '1.0.17';
+const FALLBACK_PROJECT_VERSION = '0.9.0';
+const FALLBACK_DISPLAY_VERSION = '0.9.0';
 
 function resolveProjectVersion() {
   for (const pkgPath of [

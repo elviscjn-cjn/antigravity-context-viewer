@@ -580,6 +580,7 @@ async function restore(options = {}) {
             'meter-collector.js',
             'meter-storage.js',
             'meter-proxy.js',
+            'cloudcode-proxy.js',
             'meter-cli-launcher.js',
             'meter-cli-monitor.js',
             'meter-cli-adapter.js',
