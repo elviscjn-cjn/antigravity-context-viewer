@@ -336,6 +336,30 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
   const noDurStep = ledger.steps.find((s) => s.opName === 'read_file');
   assert.equal(noDurStep.durationSec, null, '缺失工具耗时必须保持 null');
 
+  // 校验新派生的 growthSources、readSearchLogs、programStats、flowSamples 与 fieldCoverage
+  assert.ok(Array.isArray(ledger.contextStructure.growthSources) && ledger.contextStructure.growthSources.length > 0, '应派生真实上下文增长来源');
+  assert.ok(Array.isArray(ledger.readSearchLogs) && ledger.readSearchLogs.length > 0, '应派生真实读取与检索流水');
+  assert.ok(Array.isArray(ledger.programStats) && ledger.programStats.length === 3, '应按程序聚合 3 个程序统计');
+  const gitProg = ledger.programStats.find((p) => p.program === 'git');
+  assert.equal(gitProg.successRatePct, null, '全为未知退出码的程序成功率必须为 null');
+  const npmProg = ledger.programStats.find((p) => p.program === 'npm');
+  assert.equal(npmProg.successRatePct, 100);
+  const nodeProg = ledger.programStats.find((p) => p.program === 'node');
+  assert.equal(nodeProg.successRatePct, 0);
+  assert.ok(Array.isArray(ledger.flowSamples) && ledger.flowSamples.length >= ledger.requests.length, '应派生实时吞吐采样序列');
+  assert.equal(ledger.fieldCoverage.length, 6, '应统计 6 项核心字段覆盖率');
+  assert.equal(ledger.fieldCoverage.find((f) => f.key === 'promptTokens').coveragePct, 100);
+  assert.equal(ledger.fieldCoverage.find((f) => f.key === 'contextStructure').precision, 'exact');
+  assert.equal(estLedger.fieldCoverage.find((f) => f.key === 'contextStructure').precision, 'estimated');
+
+  // 四维账单 Token 之和 === 多模型表各模型 Token 之和 === totalTokens；四维费用之和 === 多模型费用之和 === totalCostUSD
+  const modelTokSum = tot.byModel.reduce((a, m) => a + m.totalTokens, 0);
+  assert.equal(modelTokSum, tot.totalTokens, '多模型 Token 之和必须严格等于 totalTokens');
+  const fourDimCost = (tot.freshInputCostUSD || 0) + (tot.cacheReadCostUSD || 0) + (tot.regularOutputCostUSD || 0) + (tot.thinkingCostUSD || 0);
+  const modelCostSum = tot.byModel.reduce((a, m) => a + (m.costUSD || 0), 0);
+  assert.ok(Math.abs(fourDimCost - tot.totalCostUSD) < 1e-4, `四维费用之和 ${fourDimCost} 必须等于总费用 ${tot.totalCostUSD}`);
+  assert.ok(Math.abs(modelCostSum - tot.totalCostUSD) < 1e-4, `多模型费用之和 ${modelCostSum} 必须等于总费用 ${tot.totalCostUSD}`);
+
   // 验证 collector.extractSessionToolInsights 同样不把缺退出码命令标成 completed
   const ins = collector.extractSessionToolInsights([
     { name: 'run_command', args: { CommandLine: 'echo hi' }, stepIndex: 1 },
@@ -686,9 +710,9 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       await new Promise((r) => setTimeout(r, 100));
     }
 
-    // 5.1 五档断点与 2560x1440 真实 DOM 几何采集 + 表格 11px 恒定字号校验
+    // 5.1 五档断点与 2560x1440 真实 DOM 几何采集 + 表格 11px 恒定字号校验（含 debug / cost_perf 预设）
     const geomReport = await cdp.eval(`(() => {
-      const report = { panorama: {}, triad: {}, tableFonts: [] };
+      const report = { panorama: {}, triad: {}, debug2560: null, costPerf2560: null, tableFonts: [] };
       const sampleWidths = [364, 674, 1034, 1434, 2100, 2560];
       const measure = () => {
         const grid = window.__fspShadow.getElementById('fsp-grid');
@@ -703,7 +727,7 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
             h: Math.round(r.height)
           };
         });
-        const tds = [...grid.querySelectorAll('table td')].slice(0, 8);
+        const tds = [...grid.querySelectorAll('table td')].slice(0, 12);
         const fonts = tds.map((td) => getComputedStyle(td).fontSize);
         return { gridW: Math.round(gr.width), tier: window.__fspCtrl.getState().tier, cards, fonts };
       };
@@ -723,8 +747,21 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
         window.__fspCtrl.layout(true);
         report.triad[w] = measure();
       }
+      window.__fspWrap.style.width = '2560px';
+      window.__fspWrap.style.height = '1440px';
+      window.__fspCtrl.loadPreset('debug');
+      window.__fspCtrl.layout(true);
+      report.debug2560 = measure();
+      report.tableFonts.push(...report.debug2560.fonts);
+      window.__fspCtrl.loadPreset('cost_perf');
+      window.__fspCtrl.layout(true);
+      report.costPerf2560 = measure();
+      report.tableFonts.push(...report.costPerf2560.fonts);
       return report;
     })()`);
+
+    assertNoOverlapAndNoOverflow(geomReport.debug2560.cards, geomReport.debug2560.gridW, 'Chromium-debug@2560');
+    assertNoOverlapAndNoOverflow(geomReport.costPerf2560.cards, geomReport.costPerf2560.gridW, 'Chromium-cost_perf@2560');
 
     for (const [wStr, m] of Object.entries(geomReport.panorama)) {
       assert.equal(m.cards.length, 12, `Chromium panorama@${wStr} 必须渲染 12 张卡`);
@@ -880,6 +917,166 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     assert.equal(interactRes.sortPillShown, true, '点击表头必须激活排序底条胶囊');
     assert.equal(interactRes.arDir, 'rtl', '阿拉伯语下 #fsp-root 必须切换为 RTL');
 
+    // 5.5 副卡八卡五级规格、6 类画布拖选、20 类抽屉深钻与 4 项视觉微瑕回归验证
+    const secondaryRes = await cdp.eval(`(async () => {
+      const sh = window.__fspShadow;
+      const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      window.__fspWrap.style.width = '1434px';
+      window.__fspWrap.style.height = '900px';
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+
+      const dragCanvas = async (cv) => {
+        const r = cv.getBoundingClientRect();
+        const x1 = r.left + r.width * 0.25;
+        const x2 = r.left + r.width * 0.72;
+        const y = r.top + r.height * 0.5;
+        cv.dispatchEvent(new MouseEvent('mousedown', { clientX: x1, clientY: y, button: 0, bubbles: true, composed: true }));
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: x2, clientY: y, bubbles: true }));
+        window.dispatchEvent(new MouseEvent('mouseup', { clientX: x2, clientY: y, bubbles: true }));
+        await waitFrame();
+        return { winScope: window.__fspCtrl.getState().winScope, bounds: window.__fspCtrl.getState().bounds };
+      };
+
+      // 先清空筛选与抽屉，保证 1434px 完整净宽验证 8 张副卡 FS 规格与专属画布
+      const resetBeforeFs = sh.querySelector('#fsp-fb [data-fsp-fb="root"]');
+      if (resetBeforeFs) resetBeforeFs.click();
+      await waitFrame();
+      const fsCheck = {};
+      const secIds = ['token-breakdown', 'timing-speed', 'context-inspector', 'context-events', 'file-radar', 'command-audit', 'agent-collab', 'tech-drawer'];
+      for (const cid of secIds) {
+        window.__fspCtrl.setFullscreen(cid);
+        await waitFrame();
+        const card = sh.querySelector('[data-fsp-id="' + cid + '"]');
+        const canvases = [...card.querySelectorAll('canvas[data-fsp-v]')].map((c) => ({
+          v: c.getAttribute('data-fsp-v'),
+          brushKind: c._brush ? c._brush.kind : null
+        }));
+        const hasSplit3 = Boolean(card.querySelector('.fsp-split3'));
+        const hasSplit2 = Boolean(card.querySelector('.fsp-split2'));
+        const histRows = cid === 'timing-speed' ? card.querySelectorAll('[data-fsp-sort^="time_hist:"]').length && card.querySelectorAll('.fsp-split2 .fsp-pane:last-child tbody tr').length : 0;
+        const evLeftRows = cid === 'context-events' ? card.querySelectorAll('.fsp-split2 .fsp-pane:first-child tbody tr').length : 0;
+        const evRightSum = cid === 'context-events'
+          ? [...card.querySelectorAll('.fsp-split2 .fsp-pane:last-child tbody tr')].reduce((acc, tr) => acc + (parseInt(tr.children[1]?.textContent || '0', 10) || 0), 0)
+          : 0;
+        const agReqSum = cid === 'agent-collab'
+          ? [...card.querySelectorAll('table.fsp-ag tbody tr')].reduce((acc, tr) => acc + (parseInt(tr.children[3]?.textContent || '0', 10) || 0), 0)
+          : 0;
+        const overflowX = card.scrollWidth - card.clientWidth;
+        fsCheck[cid] = { canvases, hasSplit3, hasSplit2, histRows, evLeftRows, evRightSum, agReqSum, overflowX };
+      }
+      window.__fspCtrl.setFullscreen(null);
+      await waitFrame();
+
+      // 6 类画布真实鼠标拖选验证（scope, evline, ticks, fmatrix, memmap）
+      const brushResults = {};
+      for (const [cid, cvKey] of [['token-breakdown', 'scope'], ['context-events', 'evline'], ['command-audit', 'ticks'], ['file-radar', 'fmatrix'], ['context-inspector', 'memmap']]) {
+        window.__fspCtrl.setFullscreen(cid);
+        await waitFrame();
+        const cv = sh.querySelector('[data-fsp-id="' + cid + '"] canvas[data-fsp-v="' + cvKey + '"]');
+        brushResults[cvKey] = cv ? await dragCanvas(cv) : null;
+      }
+      window.__fspCtrl.setFullscreen(null);
+      await waitFrame();
+
+      // 20 类详情抽屉深钻零报错渲染检查
+      const drawerNodes = [
+        'req:2', 'step:12', 'prompt:P1', 'file:full-session-panel.js', 'cmd:npm run build:renderer',
+        'prog:npm', 'tool:edit_file', 'flag:failed', 'model:Gemini 2.5 Pro', 'agent:researcher',
+        'ev:compaction', 'tok:cache', 'phase:ttft', 'cat:files', 'mrange:0-64',
+        'fset:full-session-panel.js,meter-core.js', 'range:2-6', 'trange:-240,0', 'srange:3-25', 'q:panel'
+      ];
+      const drawerCheck = {};
+      for (const act of drawerNodes) {
+        window.__fspCtrl.applyAction(act, { openDrawer: true });
+        await waitFrame();
+        const db = sh.querySelector('#fsp-drawer .fsp-db');
+        drawerCheck[act.split(':')[0]] = {
+          len: (db?.innerHTML || '').length,
+          hasTitle: Boolean(db?.querySelector('.fsp-dt'))
+        };
+      }
+      const rootBtn = sh.querySelector('#fsp-fb [data-fsp-fb="root"]');
+      if (rootBtn) rootBtn.click();
+      await waitFrame();
+
+      // 4 项视觉微瑕回归检测
+      const spotBtnText = sh.querySelector('#fsp-fb .fsp-spotbtn')?.textContent || '';
+      window.__fspCtrl.setFullscreen('overview-kpi');
+      await waitFrame();
+      const emEls = [...sh.querySelectorAll('[data-fsp-id="overview-kpi"] .fsp-k em')];
+      const emWhiteSpaces = emEls.map((el) => getComputedStyle(el).whiteSpace);
+      window.__fspCtrl.setFullscreen(null);
+
+      // 阿拉伯语动态左轴留白测量
+      window.__fspHost.setAttribute('dir', 'rtl');
+      currentPanelLanguage = 'ar';
+      window.__fspCtrl.refreshI18nAndTheme();
+      await waitFrame();
+      const trendCv = sh.querySelector('[data-fsp-id="trend-pulse"] canvas[data-fsp-v="trend"]');
+      let arAxisLeft = 0;
+      let arTtftWidth = 0;
+      if (trendCv) {
+        arAxisLeft = trendCv._axisLeft || 0;
+        const c2 = trendCv.getContext('2d');
+        c2.font = '10px "Cascadia Mono", Consolas, monospace';
+        arTtftWidth = Number(c2.measureText(t('fsp.col.ttft')).width.toFixed(1));
+      }
+      window.__fspHost.removeAttribute('dir');
+      currentPanelLanguage = 'zh-CN';
+      window.__fspCtrl.refreshI18nAndTheme();
+      await waitFrame();
+
+      return { fsCheck, brushResults, drawerCheck, spotBtnText, emWhiteSpaces, arAxisLeft, arTtftWidth };
+    })()`);
+
+    // 断言 8 张副卡 FS 规格与闭合关系
+    assert.equal(secondaryRes.fsCheck['token-breakdown'].hasSplit3, true, 'token-breakdown FS 宽屏应展开 3 栏');
+    assert.equal(secondaryRes.fsCheck['token-breakdown'].canvases[0].v, 'scope');
+    assert.equal(secondaryRes.fsCheck['token-breakdown'].canvases[0].brushKind, 'time');
+
+    const timeCanvases = secondaryRes.fsCheck['timing-speed'].canvases;
+    assert.ok(timeCanvases.some((c) => c.v === 'wfall') && timeCanvases.some((c) => c.v === 'spdist'), 'timing-speed FS 必须同时渲染 wfall 和 spdist');
+    assert.ok(timeCanvases.every((c) => c.brushKind === null), 'timing-speed 所有 Canvas 的 _brush 必须严格为 null');
+    assert.equal(secondaryRes.fsCheck['timing-speed'].histRows, 14, 'timing-speed FS 必须保留全部 14 行历史请求日志');
+
+    assert.equal(secondaryRes.fsCheck['context-inspector'].hasSplit3, true, 'context-inspector FS 宽屏应展开 3 栏');
+    assert.equal(secondaryRes.fsCheck['context-inspector'].canvases[0].v, 'memmap');
+    assert.equal(secondaryRes.fsCheck['context-events'].hasSplit2, true, 'context-events FS 应展开左右 2 栏');
+    assert.equal(secondaryRes.fsCheck['context-events'].evLeftRows, secondaryRes.fsCheck['context-events'].evRightSum, 'context-events 左右双栏事件总数必须严格相等');
+    assert.equal(secondaryRes.fsCheck['file-radar'].hasSplit2, true);
+    assert.equal(secondaryRes.fsCheck['command-audit'].hasSplit2, true);
+    assert.equal(secondaryRes.fsCheck['agent-collab'].agReqSum, 14, 'agent-collab 各代理请求数之和必须等于总请求数 14');
+    assert.ok(secondaryRes.fsCheck['agent-collab'].canvases.some((c) => c.v === 'agmulti'), 'agent-collab FS 必须渲染 agmulti 多轨并发波形');
+    assert.equal(secondaryRes.fsCheck['tech-drawer'].hasSplit3, true, 'tech-drawer FS 宽屏应展开 3 栏');
+    assert.ok(secondaryRes.fsCheck['tech-drawer'].canvases.some((c) => c.v === 'ipclat'), 'tech-drawer FS 必须渲染 ipclat 采集延迟波形');
+
+    for (const [cid, info] of Object.entries(secondaryRes.fsCheck)) {
+      assert.ok(info.overflowX <= 1, `${cid} FS 模式下不允许横向溢出，实际 ${info.overflowX}px`);
+    }
+
+    // 断言 5 类副卡画布拖选全部生效
+    assert.equal(secondaryRes.brushResults.scope.winScope.k, 'trange');
+    assert.equal(secondaryRes.brushResults.evline.winScope.k, 'srange');
+    assert.equal(secondaryRes.brushResults.ticks.winScope.k, 'srange');
+    assert.equal(secondaryRes.brushResults.fmatrix.winScope.k, 'fset');
+    assert.equal(secondaryRes.brushResults.memmap.winScope.k, 'mrange');
+    assert.ok(secondaryRes.brushResults.evline.bounds && secondaryRes.brushResults.evline.bounds.sMin != null, 'evline 拖选必须产出 M.bounds.sMin/sMax');
+    assert.ok(secondaryRes.brushResults.ticks.bounds && secondaryRes.brushResults.ticks.bounds.sMin != null, 'ticks 拖选必须产出 M.bounds.sMin/sMax');
+
+    // 断言 20 类详情抽屉全部正常渲染
+    assert.equal(Object.keys(secondaryRes.drawerCheck).length, 20);
+    for (const [k, info] of Object.entries(secondaryRes.drawerCheck)) {
+      assert.equal(info.hasTitle, true, `抽屉节点 ${k} 必须渲染标题块`);
+      assert.ok(info.len > 60, `抽屉节点 ${k} 必须渲染有效内容`);
+    }
+
+    // 断言 4 项微瑕回归
+    assert.ok(secondaryRes.spotBtnText.includes('✦'), '重点强调按钮必须包含 ✦ 前缀');
+    assert.ok(secondaryRes.emWhiteSpaces.length > 0 && secondaryRes.emWhiteSpaces.every((ws) => ws === 'nowrap'), '总览 XL/FS 第三行 em 必须单行防折行');
+    assert.ok(secondaryRes.arAxisLeft > secondaryRes.arTtftWidth, `阿语动态左轴 x0 (${secondaryRes.arAxisLeft}px) 必须大于阿语左轴标签宽度 (${secondaryRes.arTtftWidth}px)`);
+
     // 5.4 连续 200 次面板宽度拖拽重排性能压测
     const perfRes = await cdp.eval(`(() => {
       window.__fspCtrl.loadPreset('panorama');
@@ -910,6 +1107,13 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_BROWSER_REPORT_JSON:' + JSON.stringify({
         perf: perfRes,
+        arAxisLeft: secondaryRes.arAxisLeft,
+        arTtftWidth: secondaryRes.arTtftWidth,
+        spotBtnText: secondaryRes.spotBtnText,
+        fsCheck: secondaryRes.fsCheck,
+        brushResults: secondaryRes.brushResults,
+        debug2560: geomReport.debug2560,
+        costPerf2560: geomReport.costPerf2560,
         panoramaCoords: Object.fromEntries(Object.entries(geomReport.panorama).map(([k, v]) => [k, { tier: v.tier, gridW: v.gridW, cards: v.cards }])),
         triadCoords: Object.fromEntries(Object.entries(geomReport.triad).map(([k, v]) => [k, { tier: v.tier, gridW: v.gridW, cards: v.cards }]))
       }));

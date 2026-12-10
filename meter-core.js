@@ -14583,32 +14583,36 @@
       const children = Array.isArray(g.children) ? g.children : [];
       if (lbl.includes('system')) {
         buckets.system += tokens;
+        for (const ch of children) {
+          const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
+          if (ct > 0) injectedItems.push({ kind: 'system', name: String(ch.label || '').trim() || 'system', tokens: ct, category: 'system', stepIndex: 1, isEstimated: false });
+        }
       } else if (lbl.includes('mcp') || lbl.includes('tool')) {
         buckets.tools += tokens;
         for (const ch of children) {
           const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
-          if (ct > 0) injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(ch.label || '').trim() || 'tool', tokens: ct, category: 'tools' });
+          if (ct > 0) injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(ch.label || '').trim() || 'tool', tokens: ct, category: 'tools', stepIndex: 1, isEstimated: false });
         }
         if (!children.length && tokens > 0) {
-          injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(g.label || 'Tools'), tokens, category: 'tools' });
+          injectedItems.push({ kind: lbl.includes('mcp') ? 'MCP' : 'tool', name: String(g.label || 'Tools'), tokens, category: 'tools', stepIndex: 1, isEstimated: false });
         }
       } else if (lbl.includes('skill')) {
         buckets.skills += tokens;
         for (const ch of children) {
           const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
-          if (ct > 0) injectedItems.push({ kind: 'Skill', name: String(ch.label || '').trim() || 'skill', tokens: ct, category: 'skills' });
+          if (ct > 0) injectedItems.push({ kind: 'Skill', name: String(ch.label || '').trim() || 'skill', tokens: ct, category: 'skills', stepIndex: 1, isEstimated: false });
         }
         if (!children.length && tokens > 0) {
-          injectedItems.push({ kind: 'Skill', name: String(g.label || 'Skills'), tokens, category: 'skills' });
+          injectedItems.push({ kind: 'Skill', name: String(g.label || 'Skills'), tokens, category: 'skills', stepIndex: 1, isEstimated: false });
         }
       } else if (lbl.includes('rule') || lbl.includes('plugin') || lbl.includes('subagent')) {
         buckets.rules += tokens;
         for (const ch of children) {
           const ct = Math.max(0, Math.round(Number(ch?.tokens || 0)));
-          if (ct > 0) injectedItems.push({ kind: 'rule', name: String(ch.label || '').trim() || 'rule', tokens: ct, category: 'rules' });
+          if (ct > 0) injectedItems.push({ kind: 'rule', name: String(ch.label || '').trim() || 'rule', tokens: ct, category: 'rules', stepIndex: 1, isEstimated: false });
         }
         if (!children.length && tokens > 0) {
-          injectedItems.push({ kind: 'rule', name: String(g.label || 'Rules'), tokens, category: 'rules' });
+          injectedItems.push({ kind: 'rule', name: String(g.label || 'Rules'), tokens, category: 'rules', stepIndex: 1, isEstimated: false });
         }
       } else if (lbl.includes('chat') || lbl.includes('message')) {
         if (children.length) {
@@ -14659,7 +14663,7 @@
     };
   }
 
-  function mapEstimatedBreakdownToEightCategories(breakdown, usedTokens, maxTokens) {
+  function mapEstimatedBreakdownToEightCategories(breakdown, usedTokens, maxTokens, scanGroups = null) {
     const rawItems = Array.isArray(breakdown?.items) ? breakdown.items : [];
     const buckets = {
       system: 0,
@@ -14672,19 +14676,47 @@
       thinking: 0
     };
     const injectedItems = [];
-    for (const it of rawItems) {
-      if (!it || it.overlapped) continue;
-      const val = Math.max(0, Math.round(Number(it.median ?? it.tokens ?? 0)));
-      const k = String(it.key || '');
-      if (k === 'system') buckets.system += val;
-      else if (k === 'definitions' || k === 'tools') buckets.tools += val;
-      else if (k === 'injections' || k === 'rules' || k === 'summaries') buckets.rules += val;
-      else if (k === 'skills') buckets.skills += val;
-      else if (k === 'user' || k === 'assistant') buckets.dialogue += val;
-      else if (k === 'thinking') buckets.thinking += val;
-      else if (k === 'attachments' || k === 'files') buckets.files += val;
-      else buckets.toolResults += val;
+    if (rawItems.length) {
+      for (const it of rawItems) {
+        if (!it || it.overlapped) continue;
+        const val = Math.max(0, Math.round(Number(it.median ?? it.tokens ?? 0)));
+        const k = String(it.key || '');
+        if (k === 'system') {
+          buckets.system += val;
+          if (val > 0) injectedItems.push({ kind: 'system', category: 'system', name: String(it.label || 'System Prompt'), stepIndex: 1, tokens: val, isEstimated: true });
+        } else if (k === 'definitions' || k === 'tools') {
+          buckets.tools += val;
+          if (val > 0) injectedItems.push({ kind: 'tool', category: 'tools', name: String(it.label || 'Tool Definitions'), stepIndex: 1, tokens: val, isEstimated: true });
+        } else if (k === 'injections' || k === 'rules' || k === 'summaries') {
+          buckets.rules += val;
+          if (val > 0) injectedItems.push({ kind: 'rule', category: 'rules', name: String(it.label || 'Rules'), stepIndex: 1, tokens: val, isEstimated: true });
+        } else if (k === 'skills') {
+          buckets.skills += val;
+          if (val > 0) injectedItems.push({ kind: 'Skill', category: 'skills', name: String(it.label || 'Skills'), stepIndex: 1, tokens: val, isEstimated: true });
+        } else if (k === 'user' || k === 'assistant') buckets.dialogue += val;
+        else if (k === 'thinking') buckets.thinking += val;
+        else if (k === 'attachments' || k === 'files') buckets.files += val;
+        else buckets.toolResults += val;
+      }
+    } else if (scanGroups && typeof scanGroups === 'object') {
+      const midVal = (g) => {
+        if (!g || typeof g !== 'object') return 0;
+        const lo = Number(g.low ?? g.tokens ?? 0);
+        const hi = Number(g.high ?? lo);
+        return Math.max(0, Math.round((lo + hi) / 2));
+      };
+      buckets.system = midVal(scanGroups.system);
+      buckets.tools = midVal(scanGroups.definitions || scanGroups.tools);
+      buckets.rules = midVal(scanGroups.rules || scanGroups.injections);
+      buckets.skills = midVal(scanGroups.skills);
+      buckets.dialogue = midVal(scanGroups.user) + midVal(scanGroups.assistant);
+      buckets.toolResults = midVal(scanGroups.tools && scanGroups.definitions ? scanGroups.tools : scanGroups.toolResults);
+      buckets.files = midVal(scanGroups.files || scanGroups.attachments);
+      buckets.thinking = midVal(scanGroups.thinking);
+      if (buckets.system > 0) injectedItems.push({ kind: 'system', category: 'system', name: 'System Prompt', stepIndex: 1, tokens: buckets.system, isEstimated: true });
+      if (buckets.tools > 0) injectedItems.push({ kind: 'tool', category: 'tools', name: 'Tool Definitions', stepIndex: 1, tokens: buckets.tools, isEstimated: true });
     }
+    injectedItems.sort((a, b) => b.tokens - a.tokens);
     const estSum = Object.values(buckets).reduce((a, b) => a + b, 0);
     const effectiveUsed = Math.max(0, Math.round(Number(usedTokens || 0))) || estSum;
     const denom = Math.max(1, estSum || effectiveUsed);
@@ -14708,6 +14740,48 @@
     };
   }
 
+  function computeCommandProgramStats(commandList) {
+    const list = Array.isArray(commandList) ? commandList : [];
+    const byProg = new Map();
+    for (const c of list) {
+      if (!c || typeof c !== 'object') continue;
+      const prog = String(c.program || String(c.command || '').trim().split(/\s+/)[0] || 'cmd').trim() || 'cmd';
+      let entry = byProg.get(prog);
+      if (!entry) {
+        entry = {
+          program: prog,
+          count: 0,
+          failCount: 0,
+          unknownCount: 0,
+          runningCount: 0,
+          completedCount: 0,
+          totalDurationSec: 0,
+          maxDurationSec: 0,
+          successRatePct: null
+        };
+        byProg.set(prog, entry);
+      }
+      entry.count += 1;
+      if (c.status === 'failed') entry.failCount += 1;
+      else if (c.status === 'unknown') entry.unknownCount += 1;
+      else if (c.status === 'running' || c.status === 'background') entry.runningCount += 1;
+      else if (c.status === 'completed') entry.completedCount += 1;
+      if (Number.isFinite(c.durationSec) && c.durationSec >= 0) {
+        entry.totalDurationSec += c.durationSec;
+        if (c.durationSec > entry.maxDurationSec) entry.maxDurationSec = c.durationSec;
+      }
+    }
+    return Array.from(byProg.values()).map((entry) => {
+      const knownCount = entry.completedCount + entry.failCount;
+      return {
+        ...entry,
+        totalDurationSec: Number(entry.totalDurationSec.toFixed(2)),
+        maxDurationSec: Number(entry.maxDurationSec.toFixed(2)),
+        successRatePct: knownCount > 0 ? Math.round((entry.completedCount / knownCount) * 100) : null
+      };
+    }).sort((a, b) => b.count - a.count || b.totalDurationSec - a.totalDurationSec);
+  }
+
   function computeFullSessionScopedStats(ledger, reqNumSet = null, stepIdSet = null) {
     const allReqs = Array.isArray(ledger?.requests) ? ledger.requests : [];
     const allSteps = Array.isArray(ledger?.steps) ? ledger.steps : [];
@@ -14723,6 +14797,13 @@
     let outputTokens = 0;
     let thinkingTokens = 0;
     let totalCostUSD = 0;
+    let freshInputCostUSD = 0;
+    let cacheReadCostUSD = 0;
+    let regularOutputCostUSD = 0;
+    let thinkingCostUSD = 0;
+    let pricedFreshTokens = 0;
+    let pricedCacheTokens = 0;
+    let pricedOutputTokens = 0;
     let cacheSavingsUSD = 0;
     let pricedCount = 0;
     let unpricedCount = 0;
@@ -14743,6 +14824,13 @@
       thinkingTokens += r.thinkingTokens;
       if (r.isPriced && Number.isFinite(r.costUSD)) {
         totalCostUSD += r.costUSD;
+        freshInputCostUSD += Number.isFinite(r.freshInputCostUSD) ? r.freshInputCostUSD : 0;
+        cacheReadCostUSD += Number.isFinite(r.cacheReadCostUSD) ? r.cacheReadCostUSD : 0;
+        regularOutputCostUSD += Number.isFinite(r.regularOutputCostUSD) ? r.regularOutputCostUSD : 0;
+        thinkingCostUSD += Number.isFinite(r.thinkingCostUSD) ? r.thinkingCostUSD : 0;
+        pricedFreshTokens += r.freshInputTokens;
+        pricedCacheTokens += r.cacheReadTokens;
+        pricedOutputTokens += r.outputTokens;
         cacheSavingsUSD += Number.isFinite(r.cacheSavingsUSD) ? r.cacheSavingsUSD : 0;
         pricedCount += 1;
       } else if (r.totalTokens > 0) {
@@ -14817,6 +14905,10 @@
       if (st.fileRef) fileSet.add(st.fileRef);
     }
 
+    const effRateFresh = pricedFreshTokens > 0 ? Number(((freshInputCostUSD / pricedFreshTokens) * 1e6).toFixed(3)) : null;
+    const effRateCache = pricedCacheTokens > 0 ? Number(((cacheReadCostUSD / pricedCacheTokens) * 1e6).toFixed(3)) : null;
+    const effRateOut = pricedOutputTokens > 0 ? Number((((regularOutputCostUSD + thinkingCostUSD) / pricedOutputTokens) * 1e6).toFixed(3)) : null;
+
     return {
       reqCount: matchedReqs.length,
       stepCount: matchedSteps.length,
@@ -14830,6 +14922,13 @@
       thinkingSharePct,
       cacheHitPct,
       totalCostUSD: pricedCount > 0 ? Number(totalCostUSD.toFixed(6)) : null,
+      freshInputCostUSD: pricedCount > 0 ? Number(freshInputCostUSD.toFixed(6)) : null,
+      cacheReadCostUSD: pricedCount > 0 ? Number(cacheReadCostUSD.toFixed(6)) : null,
+      regularOutputCostUSD: pricedCount > 0 ? Number(regularOutputCostUSD.toFixed(6)) : null,
+      thinkingCostUSD: pricedCount > 0 ? Number(thinkingCostUSD.toFixed(6)) : null,
+      effRateFresh,
+      effRateCache,
+      effRateOut,
       cacheSavingsUSD: pricedCount > 0 ? Number(cacheSavingsUSD.toFixed(6)) : null,
       pricedCount,
       unpricedCount,
@@ -14847,7 +14946,8 @@
       anomalyCount: failCmdCount + failReqCount + retryCount + cacheBreakCount,
       compactionCount,
       unknownExitCmdCount,
-      byModel
+      byModel,
+      programStats: computeCommandProgramStats(matchedCmds)
     };
   }
 
@@ -14889,6 +14989,13 @@
     const stepToReqNum = new Map();
     const turnToReqRange = new Map();
     let prevCtx = 0;
+    const rawCoverage = {
+      promptTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      ttftSec: 0
+    };
 
     for (let i = 0; i < mergedRawCalls.length; i++) {
       const c = mergedRawCalls[i];
@@ -14902,9 +15009,18 @@
       const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? (freshIn + cacheRead) ?? 0)));
       const cacheHitPct = (freshIn + cacheRead) > 0 ? Number(((cacheRead / (freshIn + cacheRead)) * 100).toFixed(1)) : null;
 
+      if (freshIn > 0 || cacheRead > 0 || contextTokens > 0) rawCoverage.promptTokens += 1;
+      if (c.cacheReadTokens != null || c.cacheTokens != null || c.cache_read_tokens != null || cacheRead > 0) rawCoverage.cacheReadTokens += 1;
+      if (output > 0 || c.outputTokens != null || c.output_tokens != null) rawCoverage.outputTokens += 1;
+      if (c.thinkingTokens != null || c.thoughtsTokenCount != null || thinking > 0) rawCoverage.thinkingTokens += 1;
+
       const calc = calculateRequestApiCost(c);
       const isPriced = Boolean(calc.isPriced);
       const costUSD = isPriced && Number.isFinite(calc.costUSD) ? calc.costUSD : null;
+      const freshInputCostUSD = isPriced && calc.matchedTier ? Number(((freshIn * calc.matchedTier.inputPerMillion) / 1e6).toFixed(6)) : null;
+      const cacheReadCostUSD = isPriced && calc.matchedTier ? Number(((cacheRead * calc.matchedTier.cacheReadPerMillion) / 1e6).toFixed(6)) : null;
+      const regularOutputCostUSD = isPriced && calc.matchedTier ? Number(((regularOutput * calc.matchedTier.outputPerMillion) / 1e6).toFixed(6)) : null;
+      const thinkingCostUSD = isPriced && calc.matchedTier ? Number(((thinking * calc.matchedTier.outputPerMillion) / 1e6).toFixed(6)) : null;
       const cacheSavingsUSD = isPriced && calc.matchedTier
         ? Math.max(0, (cacheRead * (calc.matchedTier.inputPerMillion - calc.matchedTier.cacheReadPerMillion)) / 1e6)
         : null;
@@ -14925,6 +15041,7 @@
 
       const tsMs = Number(c.endedAtMs || c.timestamp || c.startedAtMs || 0) || (nowMs - (mergedRawCalls.length - i) * 5000);
       const ttftSec = (c.ttftSec != null && Number.isFinite(Number(c.ttftSec)) && Number(c.ttftSec) >= 0) ? Number(c.ttftSec) : null;
+      if (ttftSec != null) rawCoverage.ttftSec += 1;
       const streamingSec = (c.streamingSec != null && Number.isFinite(Number(c.streamingSec)) && Number(c.streamingSec) >= 0) ? Number(c.streamingSec) : null;
       const modelDurationSec = (c.durationSec != null && Number.isFinite(Number(c.durationSec)) && Number(c.durationSec) >= 0)
         ? Number(c.durationSec)
@@ -14980,6 +15097,10 @@
         toolDurEstimated: false,
         isPriced,
         costUSD,
+        freshInputCostUSD,
+        cacheReadCostUSD,
+        regularOutputCostUSD,
+        thinkingCostUSD,
         cacheSavingsUSD,
         status: isStreaming ? 'streaming' : (isFailed ? 'failed' : (isInterrupted ? 'interrupted' : 'completed')),
         isStreaming,
@@ -15226,7 +15347,227 @@
       ?? 0
     ) || 512000;
     const contextStructure = mapDbContextToEightCategories(dbCtx)
-      || mapEstimatedBreakdownToEightCategories(input.breakdown || tl?.breakdown, latestCtxUsed, contextLimit);
+      || mapEstimatedBreakdownToEightCategories(input.breakdown || tl?.breakdown, latestCtxUsed, contextLimit, scan?.groups);
+
+    // 补充可核实的规则/Skill 注入条目（仅提取真实事件或步骤中实际加载的规则/技能文件）
+    const existingInjKeys = new Set((contextStructure.injectedItems || []).map((x) => `${x.category}:${String(x.name || '').toLowerCase()}`));
+    const addInjectedItem = (item) => {
+      if (!item || !item.name) return;
+      const key = `${item.category}:${String(item.name).toLowerCase()}`;
+      if (existingInjKeys.has(key)) return;
+      existingInjKeys.add(key);
+      contextStructure.injectedItems.push({
+        kind: item.kind,
+        category: item.category,
+        name: item.name,
+        stepIndex: Number.isInteger(item.stepIndex) ? item.stepIndex : null,
+        tokens: Math.max(0, Math.round(Number(item.tokens || 0))),
+        isEstimated: Boolean(item.isEstimated)
+      });
+    };
+    for (const ev of events) {
+      if (/inject|skill|rule/.test(ev.type)) {
+        const isSkill = /skill/i.test(ev.type) || /skill/i.test(ev.summary);
+        addInjectedItem({
+          kind: isSkill ? 'Skill' : 'rule',
+          category: isSkill ? 'skills' : 'rules',
+          name: ev.summary,
+          stepIndex: ev.stepIndex,
+          tokens: Math.abs(ev.deltaTokens || 0),
+          isEstimated: true
+        });
+      }
+    }
+    for (const st of steps) {
+      const ref = String(st.fileRef || st.summary || '');
+      if (/SKILL\.md$/i.test(ref)) {
+        addInjectedItem({ kind: 'Skill', category: 'skills', name: st.fileRef || ref, stepIndex: st.stepId, tokens: st.tokens || 0, isEstimated: st.tokens <= 0 });
+      } else if (/(?:AGENTS|CLAUDE|GEMINI)\.md$/i.test(ref)) {
+        addInjectedItem({ kind: 'rule', category: 'rules', name: st.fileRef || ref, stepIndex: st.stepId, tokens: st.tokens || 0, isEstimated: st.tokens <= 0 });
+      }
+    }
+    contextStructure.injectedItems.sort((a, b) => b.tokens - a.tokens || (a.stepIndex ?? 999999) - (b.stepIndex ?? 999999));
+
+    // 从真实步骤与请求派生上下文增长来源排行
+    const classifyStepContextCat = (st) => {
+      const txt = `${st.opName || ''} ${st.summary || ''} ${st.fileRef || ''}`.toLowerCase();
+      if (/skill\.md|\bskill\b/.test(txt)) return 'skills';
+      if (/agents\.md|claude\.md|\brule\b/.test(txt)) return 'rules';
+      if (st.lane === 'file' || /read_file|view_file|edit_file|write_file/.test(txt)) return 'files';
+      if (st.lane === 'command' || st.lane === 'background' || st.lane === 'search') return 'toolResults';
+      if (st.lane === 'model' || st.lane === 'subagent') return 'dialogue';
+      return 'toolResults';
+    };
+    const stepsByReq = new Map();
+    for (const st of steps) {
+      if (st.reqNum == null) continue;
+      if (!stepsByReq.has(st.reqNum)) stepsByReq.set(st.reqNum, []);
+      stepsByReq.get(st.reqNum).push(st);
+    }
+    const growthSources = [];
+    const seenGrowth = new Set();
+    for (let i = 0; i < asc.length; i++) {
+      const r = asc[i];
+      const nextR = asc[i + 1] || null;
+      const reqDelta = nextR && nextR.contextTokens > r.contextTokens
+        ? (nextR.contextTokens - r.contextTokens)
+        : r.freshInputTokens;
+      const relSteps = (stepsByReq.get(r.n) || []).filter((s) => s.lane !== 'model');
+      if (relSteps.length > 0) {
+        const exactSum = relSteps.reduce((acc, s) => acc + (s.tokens > 0 ? s.tokens : 0), 0);
+        const needEst = relSteps.filter((s) => s.tokens <= 0);
+        const remPool = Math.max(0, reqDelta - exactSum);
+        const weightSum = needEst.reduce((acc, s) => acc + Math.max(12, String(s.summary || '').length), 0) || 1;
+        for (const st of relSteps) {
+          const isEst = st.tokens <= 0;
+          const weight = Math.max(12, String(st.summary || '').length) / weightSum;
+          const added = isEst ? Math.round(remPool * weight) : st.tokens;
+          if (added <= 0) continue;
+          const gk = `${st.stepId}:${st.opName}:${st.summary.slice(0, 32)}`;
+          if (seenGrowth.has(gk)) continue;
+          seenGrowth.add(gk);
+          growthSources.push({
+            stepIndex: st.stepId,
+            reqNum: r.n,
+            opName: st.opName,
+            label: st.fileRef ? `${st.opName} ${st.fileRef}` : st.summary,
+            category: classifyStepContextCat(st),
+            addedTokens: added,
+            isEstimated: isEst
+          });
+        }
+      } else if (r.freshInputTokens > 0) {
+        const gk = `req:${r.n}:${r.stepIndex}`;
+        if (!seenGrowth.has(gk)) {
+          seenGrowth.add(gk);
+          growthSources.push({
+            stepIndex: r.stepIndex,
+            reqNum: r.n,
+            opName: 'model',
+            label: `R${r.n} ${r.modelShort}`,
+            category: 'dialogue',
+            addedTokens: r.freshInputTokens,
+            isEstimated: false
+          });
+        }
+      }
+    }
+    growthSources.sort((a, b) => b.addedTokens - a.addedTokens || (b.stepIndex ?? 0) - (a.stepIndex ?? 0));
+    contextStructure.growthSources = growthSources.slice(0, 80);
+
+    // 读取与检索流水（合并文件读操作与检索类步骤）
+    const readSearchLogs = [];
+    const seenReadKeys = new Set();
+    const stepByIdMap = new Map(steps.map((s) => [s.stepId, s]));
+    for (const f of files) {
+      for (const op of (f.operations || [])) {
+        if (!op || typeof op !== 'object') continue;
+        const okind = String(op.kind || '').toLowerCase();
+        if (okind !== 'read' && okind !== 'search') continue;
+        const stIdx = Number.isInteger(op.stepIndex) ? op.stepIndex : f.lastStepIndex;
+        const stObj = stIdx != null ? stepByIdMap.get(stIdx) : null;
+        const rangeTxt = op.range
+          ? String(op.range)
+          : ((op.startLine != null && op.endLine != null) ? `L${op.startLine}–${op.endLine}` : String(op.detail || op.query || '').trim());
+        const key = `${okind}:${stIdx ?? 'na'}:${f.basename}:${rangeTxt}`;
+        if (seenReadKeys.has(key)) continue;
+        seenReadKeys.add(key);
+        readSearchLogs.push({
+          kind: okind === 'search' ? 'search' : 'read',
+          target: f.basename,
+          rangeOrDetail: rangeTxt || '—',
+          stepIndex: stIdx,
+          reqNum: stObj ? stObj.reqNum : resolveReqForStep(stIdx),
+          tokens: Math.max(0, Math.round(Number(op.tokens || stObj?.tokens || 0))),
+          timestampMs: Number(op.timestamp || stObj?.startMs || nowMs)
+        });
+      }
+    }
+    for (const st of steps) {
+      const opLow = String(st.opName || '').toLowerCase();
+      const isSearch = st.lane === 'search' || /grep|search|find/.test(opLow);
+      const isRead = !isSearch && st.lane === 'file' && !/edit|write|replace|delete|create/.test(opLow);
+      if (!isSearch && !isRead) continue;
+      const target = isRead ? (st.fileRef || st.summary) : st.summary;
+      const kind = isSearch ? 'search' : 'read';
+      const key = `${kind}:${st.stepId}:${target}`;
+      if (seenReadKeys.has(key)) continue;
+      seenReadKeys.add(key);
+      readSearchLogs.push({
+        kind,
+        target,
+        rangeOrDetail: st.opName || (isSearch ? 'search' : 'read'),
+        stepIndex: st.stepId,
+        reqNum: st.reqNum,
+        tokens: st.tokens || 0,
+        timestampMs: st.startMs
+      });
+    }
+    readSearchLogs.sort((a, b) => (b.stepIndex ?? -1) - (a.stepIndex ?? -1) || b.timestampMs - a.timestampMs);
+
+    // 按程序聚合命令统计
+    const programStats = computeCommandProgramStats(commands);
+
+    // 基于真实请求时间与速率生成示波器吞吐采样序列
+    const flowSamples = [];
+    for (const r of asc) {
+      const totalDur = Math.max(0.4, r.totalDurationSec || r.modelDurationSec || 1);
+      const ttft = Math.max(0.2, r.ttftSec != null ? r.ttftSec : Math.min(totalDur * 0.4, 1.0));
+      const endMs = r.timestampMs;
+      const startMs = endMs - Math.round(totalDur * 1000);
+      const readRate = Math.round((r.freshInputTokens + r.cacheReadTokens) / Math.max(0.2, ttft));
+      const outRate = r.tps != null
+        ? r.tps
+        : (r.outputTokens > 0 ? Number((r.outputTokens / Math.max(0.2, (r.streamingSec || (totalDur - ttft) || 0.5))).toFixed(1)) : 0);
+      const costRate = r.isPriced && Number.isFinite(r.costUSD)
+        ? Number(((r.costUSD / Math.max(0.5, totalDur)) * 60).toFixed(4))
+        : 0;
+      flowSamples.push({
+        relSec: Number(((startMs - nowMs) / 1000).toFixed(2)),
+        timestampMs: startMs,
+        readRateTokSec: readRate,
+        outRateTokSec: 0,
+        costRateUsdMin: costRate,
+        reqNum: r.n,
+        isStreaming: false
+      });
+      flowSamples.push({
+        relSec: r.relSec,
+        timestampMs: endMs,
+        readRateTokSec: Math.round(readRate * 0.15),
+        outRateTokSec: outRate,
+        costRateUsdMin: costRate,
+        reqNum: r.n,
+        isStreaming: Boolean(r.isStreaming)
+      });
+    }
+    flowSamples.sort((a, b) => a.timestampMs - b.timestampMs);
+
+    // 真实 API 字段覆盖率审计
+    const reqTotal = asc.length;
+    const mkCoverage = (key, fieldName, covered, precision) => ({
+      key,
+      fieldName,
+      coveredCount: covered,
+      totalCount: reqTotal,
+      coveragePct: reqTotal > 0 ? Number(((covered / reqTotal) * 100).toFixed(1)) : 0,
+      precision: reqTotal === 0 ? 'missing' : (covered > 0 ? precision : 'missing')
+    });
+    const fieldCoverage = [
+      mkCoverage('promptTokens', 'promptTokenCount', rawCoverage.promptTokens, 'exact'),
+      mkCoverage('cacheReadTokens', 'cachedContentTokens', rawCoverage.cacheReadTokens, 'exact'),
+      mkCoverage('outputTokens', 'candidatesTokens', rawCoverage.outputTokens, 'exact'),
+      mkCoverage('thinkingTokens', 'thoughtsTokenCount', rawCoverage.thinkingTokens, 'exact'),
+      mkCoverage('ttftSec', 'firstTokenLatencyMs', rawCoverage.ttftSec, 'exact'),
+      {
+        key: 'contextStructure',
+        fieldName: 'contextCategoryMap',
+        coveredCount: contextStructure.source === 'host_db' ? 1 : (contextStructure.source === 'local_estimate' ? 1 : 0),
+        totalCount: 1,
+        coveragePct: contextStructure.source === 'host_db' ? 100 : (contextStructure.source === 'local_estimate' ? 100 : 0),
+        precision: contextStructure.source === 'host_db' ? 'exact' : (contextStructure.source === 'local_estimate' ? 'estimated' : 'missing')
+      }
+    ];
 
     const rawTurns = Array.isArray(tl?.turns) ? tl.turns : [];
     const prompts = [];
@@ -15332,6 +15673,10 @@
       contextLimit,
       compactThreshold: Math.round(contextLimit * 0.97),
       contextStructure,
+      readSearchLogs,
+      programStats,
+      flowSamples,
+      fieldCoverage,
       taskProgress,
       attachments,
       unreadableAttachments,
@@ -15349,6 +15694,7 @@
     FULL_PANEL_CARD_IDS,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
+    computeCommandProgramStats,
     buildFullSessionLedger,
     computeFullSessionScopedStats,
     detectRequestBillingSource,

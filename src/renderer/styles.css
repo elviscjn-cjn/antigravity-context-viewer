@@ -16948,12 +16948,21 @@
     }
 
     :host([data-pane-resizing="true"]) #pane-ctx-session .ctx-widget-card,
-    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card {
+    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card,
+    :host([data-pane-resizing="true"]) #pane-ctx-session .fsp-card,
+    #panel[data-pane-resizing="true"] #pane-ctx-session .fsp-card {
       contain: layout style paint !important;
     }
 
+    :host([data-pane-resizing="true"]) #pane-ctx-session .fsp-root,
+    #panel[data-pane-resizing="true"] #pane-ctx-session .fsp-root {
+      contain: layout style !important;
+    }
+
     :host([data-pane-resizing="true"]) #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"],
-    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"] {
+    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"],
+    :host([data-pane-resizing="true"]) #pane-ctx-session .fsp-card[data-ag-drag-offscreen="true"],
+    #panel[data-pane-resizing="true"] #pane-ctx-session .fsp-card[data-ag-drag-offscreen="true"] {
       content-visibility: hidden !important;
       visibility: hidden !important;
     }
@@ -20460,11 +20469,11 @@
     .fsp-fb { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; white-space: nowrap; overflow: hidden; }
     .fsp-qbox {
       position: relative;
-      flex: none;
+      flex: 0 1 256px;
+      min-width: 176px;
+      max-width: 44vw;
       display: flex;
       align-items: center;
-      width: 210px;
-      max-width: 38vw;
       height: 22px;
       background: var(--fsp-input-bg);
       border: 1px solid var(--fsp-ln);
@@ -20472,7 +20481,10 @@
       padding: 0 6px;
       gap: 4px;
     }
-    .fsp-qbox:focus-within { border-color: var(--fsp-b); width: 242px; }
+    .fsp-qbox:focus-within { border-color: var(--fsp-b); flex-basis: 272px; }
+    @media (max-width: 480px) {
+      .fsp-qbox { min-width: 112px; flex-basis: 168px; }
+    }
     .fsp-q { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fsp-fg-strong); font: 11px/18px "Cascadia Mono", Consolas, monospace; }
     .fsp-qclear { display: none; border: 0; background: none; color: var(--fsp-m); cursor: pointer; padding: 0 2px; font: 12px/16px monospace; }
     .fsp-qbox.fsp-has .fsp-qclear { display: inline-block; }
@@ -20558,6 +20570,8 @@
     .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
     .fsp-split2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
     .fsp-split2.fsp-wideL { grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); }
+    .fsp-split2.fsp-eq { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .fsp-split3 { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; overflow: hidden; }
     .fsp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
     .fsp-pane + .fsp-pane { border-inline-start: 1px solid var(--fsp-ln); padding-inline-start: 10px; }
     .fsp-phdr { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 600 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-sub); border-bottom: 1px solid var(--fsp-ln); padding-bottom: 3px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; }
@@ -20588,7 +20602,7 @@
     .fsp-k span, .fsp-k b, .fsp-k em { position: relative; display: block; pointer-events: none; overflow: hidden; text-overflow: ellipsis; }
     .fsp-k span { color: var(--fsp-m); font-size: 11px; }
     .fsp-k b { font-size: 17px; line-height: 21px; font-weight: 600; color: var(--fsp-fg-strong); }
-    .fsp-k em { font-style: normal; font-size: 10px; color: var(--fsp-m); margin-top: 1px; }
+    .fsp-k em { font-style: normal; font-size: 10px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
     .fsp-k > div.fsp-scoped b { color: var(--fsp-b); }
     .fsp-kbg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 42%; opacity: 0.55; pointer-events: none; }
     .fsp-k > div[data-fsp-brush="1"] .fsp-kbg { pointer-events: auto; cursor: ew-resize; }
@@ -20598,6 +20612,9 @@
     canvas.fsp-cmap.fsp-tall { height: 30px; margin-top: 6px; }
     canvas.fsp-cmap.fsp-fscmap { height: 82px; margin-top: 8px; }
     canvas.fsp-strip { height: 40px; margin-bottom: 5px; }
+    canvas.fsp-strip.fsp-tall { height: 64px; margin-bottom: 5px; }
+    canvas.fsp-strip.fsp-fsstrip { height: 112px; margin-bottom: 6px; }
+    canvas.fsp-ags { width: 64px; height: 14px; display: inline-block; vertical-align: middle; }
     canvas.fsp-tl { height: 132px; }
     canvas.fsp-tl.fsp-tall { height: 164px; }
     canvas.fsp-tl.fsp-fstl { height: 224px; }
@@ -20607,27 +20624,30 @@
     .fsp-tbl { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 11px; line-height: 16px; }
     .fsp-tbl th { font-weight: 400; color: var(--fsp-m); position: sticky; top: 0; background: var(--fsp-card-bg); z-index: 1; cursor: pointer; user-select: none; }
     .fsp-card.fsp-fs .fsp-tbl th { background: var(--fsp-card-fs-bg); }
-    .fsp-tbl th, .fsp-tbl td { height: 19px; padding: 0 0 0 7px; text-align: right; white-space: nowrap; font-size: 11px; }
-    .fsp-tbl th:first-child, .fsp-tbl td:first-child { text-align: left; padding-left: 0; }
+    .fsp-tbl th, .fsp-tbl td { height: 19px; padding-block: 0; padding-inline-start: 7px; padding-inline-end: 0; text-align: end; white-space: nowrap; font-size: 11px; }
+    .fsp-tbl th:first-child, .fsp-tbl td:first-child { text-align: start; padding-inline-start: 0; }
     .fsp-tbl tbody tr { cursor: pointer; }
     .fsp-tbl tbody tr:hover td { background: var(--fsp-hover-row); }
     .fsp-tbl tr.fsp-sel td, .fsp-tbl tr.fsp-on td { background: rgba(91, 147, 248, 0.20); }
-    .fsp-tbl tr.fsp-warnrow td:first-child { box-shadow: inset 2px 0 0 var(--fsp-x); padding-left: 5px; }
-    .fsp-tbl tr.fsp-hotrow td:first-child { box-shadow: inset 2px 0 0 var(--fsp-a); padding-left: 5px; }
+    .fsp-tbl tr.fsp-warnrow td:first-child { box-shadow: inset 2px 0 0 var(--fsp-x); padding-inline-start: 5px; }
+    .fsp-tbl tr.fsp-hotrow td:first-child { box-shadow: inset 2px 0 0 var(--fsp-a); padding-inline-start: 5px; }
     .fsp-tbl th.fsp-emph { color: var(--fsp-b); background: var(--fsp-emph-bg); box-shadow: inset 0 -1.5px 0 var(--fsp-b); }
     .fsp-tbl td.fsp-emph { background-color: var(--fsp-emph-bg); color: var(--fsp-fg-strong); }
     .fsp-tbl td.fsp-emph.fsp-sbar { background-image: linear-gradient(90deg, var(--fsp-sbar-bg) var(--fsp-sw), transparent var(--fsp-sw)); background-repeat: no-repeat; }
     .fsp-tbl td.fsp-peak { font-weight: 600; color: var(--fsp-fg-strong); }
     .fsp-root.fsp-spot td.fsp-peak { color: var(--fsp-a); box-shadow: inset 0 -1.5px 0 var(--fsp-a); }
     .fsp-root.fsp-spot tr.fsp-warnrow td { background-color: rgba(240, 113, 103, 0.09); }
-    .fsp-li td:nth-child(2), .fsp-li th:nth-child(2) { text-align: left; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .fsp-li3 td:nth-child(3), .fsp-li3 th:nth-child(3) { text-align: left; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .fsp-li3 td:nth-child(2), .fsp-li3 th:nth-child(2) { text-align: left; }
-    .fsp-log td:nth-child(2), .fsp-log th:nth-child(2) { text-align: left; }
-    .fsp-log td:nth-child(3), .fsp-log th:nth-child(3) { text-align: left; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .fsp-req .fsp-fl { text-align: left; padding-left: 8px; }
-    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { width: 1%; padding-left: 7px; }
-    .fsp-req.fsp-vz .fsp-v { width: 99%; min-width: 64px; text-align: left; }
+    .fsp-li td:nth-child(2), .fsp-li th:nth-child(2) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .fsp-li3 td:nth-child(3), .fsp-li3 th:nth-child(3) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .fsp-li3 td:nth-child(2), .fsp-li3 th:nth-child(2) { text-align: start; }
+    .fsp-li4 td:nth-child(4), .fsp-li4 th:nth-child(4) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .fsp-li4 td:nth-child(2), .fsp-li4 th:nth-child(2),
+    .fsp-li4 td:nth-child(3), .fsp-li4 th:nth-child(3) { text-align: start; }
+    .fsp-log td:nth-child(2), .fsp-log th:nth-child(2) { text-align: start; }
+    .fsp-log td:nth-child(3), .fsp-log th:nth-child(3) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .fsp-req .fsp-fl { text-align: start; padding-inline-start: 8px; }
+    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { width: 1%; padding-inline-start: 7px; }
+    .fsp-req.fsp-vz .fsp-v { width: 99%; min-width: 64px; text-align: start; }
     .fsp-sarr { display: inline-block; margin-inline-start: 2px; font-size: 9px; color: var(--fsp-b); }
     .fsp-sarr-spot { color: var(--fsp-a); }
     .fsp-emp { text-align: left !important; padding: 6px 0 !important; }
@@ -20714,6 +20734,22 @@
     .fsp-hcard-tip { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; background: rgba(52, 165, 143, 0.14); border: 1px solid rgba(52, 165, 143, 0.45); color: var(--fsp-fg-strong); font-size: 11px; }
     .fsp-hacts { display: flex; gap: 4px; flex: none; }
     .fsp-tech-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--fsp-fg-sub); }
+    .fsp-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .fsp-tags em { font-style: normal; display: inline-block; padding: 0 6px; border-radius: 4px; background: rgba(91, 147, 248, 0.14); border: 1px solid rgba(91, 147, 248, 0.34); color: var(--fsp-fg-strong); font-size: 10px; line-height: 17px; }
+    .fsp-hr { display: flex; align-items: center; gap: 7px; height: 20px; padding: 0 4px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+    .fsp-hr:hover { background: var(--fsp-hover-row); }
+    .fsp-hr .fsp-hr-l { flex: 0 0 118px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fsp-fg-strong); }
+    .fsp-hr .fsp-hb2 { flex: 1; height: 6px; border-radius: 3px; background: rgba(128, 128, 128, 0.14); overflow: hidden; }
+    .fsp-hr .fsp-hb2 i { display: block; height: 100%; border-radius: 3px; }
+    .fsp-hr .fsp-hr-r { flex: none; font-size: 10px; color: var(--fsp-fg-sub); text-align: end; min-width: 52px; }
+    .fsp-hist { display: flex; align-items: flex-end; gap: 2px; height: 42px; padding: 3px 2px 0; border-bottom: 1px solid var(--fsp-ln); }
+    .fsp-hist i { flex: 1; min-width: 2px; border-radius: 1.5px 1.5px 0 0; display: block; }
+    .fsp-hx { display: flex; justify-content: space-between; font-size: 9px; color: var(--fsp-m); margin-top: 2px; margin-bottom: 6px; }
+    .fsp-ag-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; flex: none; }
+    .fsp-ag-card { border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 6px 8px; background: var(--fsp-btn-bg); cursor: pointer; min-width: 0; }
+    .fsp-ag-card:hover { border-color: var(--fsp-b); }
+    .fsp-ag-card p { margin: 4px 0 0; font-size: 10px; color: var(--fsp-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-tbl.fsp-ag td:last-child, .fsp-tbl.fsp-ag th:last-child { min-width: 64px; }
     .fsp-locate-flash { animation: fspFocus 1.1s ease-out; }
     @keyframes fspFocus { 0% { box-shadow: 0 0 0 2px var(--fsp-g); } 100% { box-shadow: 0 0 0 0 transparent; } }
     .fsp-root button:hover,
@@ -20777,10 +20813,10 @@
     .fsp-root[dir="rtl"] .fsp-topchrome,
     .fsp-root[dir="rtl"] .fsp-drawer { direction: rtl; }
     .fsp-root[dir="rtl"] .fsp-tbl th,
-    .fsp-root[dir="rtl"] .fsp-tbl td { padding: 2px 6px; }
-    .fsp-root[dir="rtl"] .fsp-tbl td b,
-    .fsp-root[dir="rtl"] .fsp-tbl td span { margin-inline-start: 4px; }
-    .fsp-root[dir="rtl"] .fsp-k > div { padding: 6px 8px; }
+    .fsp-root[dir="rtl"] .fsp-tbl td { padding-inline-start: 4px; padding-inline-end: 0; }
+    .fsp-root[dir="rtl"] .fsp-tbl th:first-child,
+    .fsp-root[dir="rtl"] .fsp-tbl td:first-child { padding-inline-start: 0; }
+    .fsp-root[dir="rtl"] .fsp-k > div { padding: 5px 6px 2px 6px; }
     @media (prefers-reduced-motion: reduce) {
       .fsp-root *, .fsp-root *::after { animation: none !important; transition: none !important; }
     }

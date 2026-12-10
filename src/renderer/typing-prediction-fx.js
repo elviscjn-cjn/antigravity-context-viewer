@@ -3127,7 +3127,11 @@
     let resizeObserver = null;
     if (win && typeof win.ResizeObserver === 'function') {
       try {
-        resizeObserver = new win.ResizeObserver(() => measureAndSyncCaret(true));
+        resizeObserver = new win.ResizeObserver(() => {
+          if (disposed || !getConfig().enabled) return;
+          if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true') return;
+          measureAndSyncCaret(true);
+        });
         resizeObserver.observe(editorEl);
       } catch {
         resizeObserver = null;

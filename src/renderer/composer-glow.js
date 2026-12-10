@@ -1970,6 +1970,7 @@
       resizeObserver = new ResizeObserver(() => {
         if (disposed) return;
         instState.geometryDirty = true;
+        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true') return;
         rebindEditorObserver();
         if (instState.visibility > COMPOSER_GLOW_IDLE_EPSILON || computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
           syncGeometry(false);

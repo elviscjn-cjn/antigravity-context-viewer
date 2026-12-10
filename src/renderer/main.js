@@ -6755,11 +6755,23 @@
     }
   }
 
+  let scrollGuardDragRafId = null;
   function enforceSessionScrollGuardDuringDrag() {
     if (!activeSessionScrollGuards.length) return;
-    for (const item of activeSessionScrollGuards) {
-      if (!item.wasAtBottom) restoreSingleScrollGuardItem(item);
+    if (typeof requestAnimationFrame !== 'function') {
+      for (const item of activeSessionScrollGuards) {
+        if (!item.wasAtBottom) restoreSingleScrollGuardItem(item);
+      }
+      return;
     }
+    if (scrollGuardDragRafId != null) return;
+    scrollGuardDragRafId = requestAnimationFrame(() => {
+      scrollGuardDragRafId = null;
+      if (!wsActiveDragging || !activeSessionScrollGuards.length) return;
+      for (const item of activeSessionScrollGuards) {
+        if (!item.wasAtBottom) restoreSingleScrollGuardItem(item);
+      }
+    });
   }
 
   function releaseSessionScrollGuard() {
@@ -6851,18 +6863,57 @@
           }
         }
       }
+      const fspGrid = el('fsp-grid');
+      if (fspGrid) {
+        const fspCards = Array.from(fspGrid.children || []);
+        if (next && pEl && !pEl.hidden) {
+          const viewTop = Number(pEl.scrollTop) || 0;
+          const viewH = Number(pEl.clientHeight) || 700;
+          const fspOffsetTop = Number(fspGrid.offsetTop) || 0;
+          const minVisY = viewTop - fspOffsetTop - 120;
+          const maxVisY = viewTop - fspOffsetTop + viewH + 120;
+          for (const card of fspCards) {
+            if (!card?.getAttribute?.('data-fsp-id') || card.style?.display === 'none') continue;
+            const topPx = Number.parseFloat(card.style?.top || '');
+            const hPx = Number.parseFloat(card.style?.height || '') || 220;
+            if (Number.isFinite(topPx) && (topPx + hPx < minVisY || topPx > maxVisY)) {
+              card.setAttribute?.('data-ag-drag-offscreen', 'true');
+            } else {
+              card.removeAttribute?.('data-ag-drag-offscreen');
+            }
+          }
+        } else {
+          for (const card of fspCards) {
+            card?.removeAttribute?.('data-ag-drag-offscreen');
+          }
+        }
+      }
     } catch { }
     if (!next && dragLayoutRafId != null) {
       try { if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dragLayoutRafId); } catch { }
       dragLayoutRafId = null;
+    }
+    if (!next && typeof getFullSessionPanelCtrl === 'function') {
+      try {
+        const pEl = el('panel');
+        if (pEl && !pEl.hidden && activeContextTab === 'session') {
+          requestAnimationFrame(() => {
+            try { getFullSessionPanelCtrl()?.layout?.(false); } catch { }
+          });
+        }
+      } catch { }
     }
   }
 
   function scheduleDragLightLayoutSync(knownPluginW = null) {
     if (state.disposed) return;
     const pEl = el('panel');
-    // 额度/Token/隐藏态下零工作量：上下文界面未打开时完全跳过 Skyline 重算
+    // 额度/Token/隐藏态下零工作量：上下文界面未打开时完全跳过重排
     if (!pEl || pEl.hidden) return;
+    const fspRoot = el('fsp-root');
+    if (fspRoot && !fspRoot.hidden) {
+      return;
+    }
     const grid = el('ctx-bento-grid');
     if (!grid) return;
     const bp = typeof COCKPIT_SINGLE_COLUMN_BREAKPOINT === 'number' ? COCKPIT_SINGLE_COLUMN_BREAKPOINT : 600;
@@ -15338,11 +15389,12 @@
     if (typeof ResizeObserver !== 'undefined') {
       let resizeLayoutRaf = 0;
       resizeObserver = new ResizeObserver(() => {
+        if (state.disposed || wsActiveDragging) return;
         if (typeof requestAnimationFrame === 'function') {
           if (resizeLayoutRaf) return;
           resizeLayoutRaf = requestAnimationFrame(() => {
             resizeLayoutRaf = 0;
-            if (!state.disposed) updateResponsiveLayout(true);
+            if (!state.disposed && !wsActiveDragging) updateResponsiveLayout(true);
           });
         } else {
           updateResponsiveLayout(true);
@@ -36671,6 +36723,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const hScrollObsTarget = el('h-scroll-box');
     if (pTokensObsTarget) {
       panelTokensResizeObserver = new ResizeObserver(() => {
+        if (state.disposed || wsActiveDragging) return;
         syncCumResponsiveNarrowState();
       });
       panelTokensResizeObserver.observe(pTokensObsTarget);
@@ -47857,6 +47910,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       mainCapsuleObservedPane = observeTarget;
       mainCapsuleObservedPane._agCachedWidthPx = 0;
       mainCapsuleResizeObserver = new ResizeObserver((entries) => {
+        if (state.disposed || wsActiveDragging) return;
         if (entries && entries.length) {
           const w = Math.round(Number(entries[entries.length - 1]?.contentRect?.width || 0));
           if (w > 0 && observeTarget) observeTarget._agCachedWidthPx = w;
@@ -48733,7 +48787,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     sessionViewsObservedEls = targets;
     if (!targets.length) return;
     try {
-      sessionViewsLayoutObserver = new ResizeObserver(() => scheduleSessionViewsPosition());
+      sessionViewsLayoutObserver = new ResizeObserver(() => {
+        if (state.disposed || wsActiveDragging) return;
+        scheduleSessionViewsPosition();
+      });
       for (const el of targets) sessionViewsLayoutObserver.observe(el);
     } catch {
       sessionViewsLayoutObserver = null;

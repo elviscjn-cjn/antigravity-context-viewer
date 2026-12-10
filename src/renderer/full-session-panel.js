@@ -446,7 +446,7 @@
 
     if (fsId) {
       const fh = Math.max(460, Math.round(vh));
-      placeBox(fsId, 0, 0, w, fh, { colIdx: 0, rowIdx: 0, mode: 'fs', tier: 'FS' });
+      placeBox(fsId, 0, 0, w, fh, { colIdx: 0, rowIdx: 0, mode: 'fs', cardMode: 'fs', tier: 'FS' });
       return { tier: opts.prevTier || pickPanoramaTier(w, null), boxes, gridHeight: fh, panColWidths: [w] };
     }
 
@@ -723,7 +723,10 @@
           sub: '#475569',
           grid: 'rgba(15,23,42,0.12)',
           gridStrong: 'rgba(15,23,42,0.24)',
-          emptyCell: 'rgba(15,23,42,0.06)',
+          emptyCell: 'rgba(15,23,42,0.085)',
+          emptyStroke: 'rgba(15,23,42,0.08)',
+          threshFill: 'rgba(220,38,38,0.20)',
+          threshStroke: 'rgba(220,38,38,0.88)',
           laneBg: 'rgba(15,23,42,0.04)',
           tipBg: 'rgba(255,255,255,0.97)',
           tipBorder: 'rgba(37,99,235,0.45)',
@@ -748,7 +751,10 @@
         sub: '#a3a3ad',
         grid: 'rgba(255,255,255,0.07)',
         gridStrong: 'rgba(255,255,255,0.22)',
-        emptyCell: 'rgba(255,255,255,0.045)',
+        emptyCell: 'rgba(255,255,255,0.075)',
+        emptyStroke: 'rgba(255,255,255,0.06)',
+        threshFill: 'rgba(240,113,103,0.28)',
+        threshStroke: 'rgba(240,113,103,0.92)',
         laneBg: 'rgba(255,255,255,0.035)',
         tipBg: 'rgba(14,15,18,0.95)',
         tipBorder: 'rgba(127,171,255,0.58)',
@@ -809,6 +815,8 @@
       mrz: null,
       mdrag: null,
       series: {},
+      ipcLatencySamples: [],
+      refreshSeq: 0,
       rafId: 0,
       lastDrawTs: 0,
       listRebuildCount: 0,
@@ -950,9 +958,10 @@
       return {
         nowMs: Date.now(), requests: [], asc: [], steps: [], commands: [], files: [], events: [], prompts: [],
         agents: [], hasSubagentActivity: false, contextUsed: 0, contextLimit: 512000, compactThreshold: 496640,
-        contextStructure: { source: 'none', isEstimated: true, usedTokens: 0, maxTokens: 512000, residentTokens: 0, dynamicTokens: 0, items: [], injectedItems: [] },
+        contextStructure: { source: 'none', isEstimated: true, usedTokens: 0, maxTokens: 512000, residentTokens: 0, dynamicTokens: 0, items: [], injectedItems: [], growthSources: [] },
+        readSearchLogs: [], programStats: [], flowSamples: [], fieldCoverage: [],
         taskProgress: null, attachments: [], unreadableAttachments: 0, toolExecEstimated: false, isLiveStreaming: false, idleSec: null, runningCount: 0,
-        totals: { reqCount: 0, stepCount: 0, fileCount: 0, freshInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, regularOutputTokens: 0, thinkingTokens: 0, totalTokens: 0, thinkingSharePct: 0, cacheHitPct: null, totalCostUSD: null, cacheSavingsUSD: null, pricedCount: 0, unpricedCount: 0, hasAnyPriced: false, durationSec: 0, avgTps: null, ttftP50: null, ttftP95: null, ttftMax: null, latestTtft: null, failCmdCount: 0, failReqCount: 0, retryCount: 0, cacheBreakCount: 0, anomalyCount: 0, compactionCount: 0, unknownExitCmdCount: 0, byModel: [] }
+        totals: { reqCount: 0, stepCount: 0, fileCount: 0, freshInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, regularOutputTokens: 0, thinkingTokens: 0, totalTokens: 0, thinkingSharePct: 0, cacheHitPct: null, totalCostUSD: null, freshInputCostUSD: null, cacheReadCostUSD: null, regularOutputCostUSD: null, thinkingCostUSD: null, effRateFresh: null, effRateCache: null, effRateOut: null, cacheSavingsUSD: null, pricedCount: 0, unpricedCount: 0, hasAnyPriced: false, durationSec: 0, avgTps: null, ttftP50: null, ttftP95: null, ttftMax: null, latestTtft: null, failCmdCount: 0, failReqCount: 0, retryCount: 0, cacheBreakCount: 0, anomalyCount: 0, compactionCount: 0, unknownExitCmdCount: 0, byModel: [], programStats: [] }
       };
     };
 
@@ -1173,7 +1182,7 @@
         if (okEv) res.evs.add(ev.id);
       }
 
-      const hasTimeSlice = all.some((c) => FSP_TIME_WIN_KINDS.has(c.k) || c.k === 'prompt');
+      const hasTimeSlice = all.some((c) => FSP_TIME_WIN_KINDS.has(c.k) || c.k === 'prompt' || c.k === 'fset');
       if (hasTimeSlice) {
         const trRaw = getScopeVal('trange');
         if (trRaw) { const [ta, tb] = trRaw.split(',').map(Number); tMin = ta; tMax = tb; }
@@ -1237,16 +1246,44 @@
       trace_slow: 'dur',
       tok_t: 'cost',
       tok_m: 'cost',
+      tok_top: 'cost',
       time_p: 'p95',
+      time_tool: 'total',
+      time_hist: 'dur',
       src_g: 'tokens',
+      src_i: 'tokens',
+      src_cat: 'tokens',
       ev: 'delta',
+      ev_sum: 'count',
       file_c: 'delta',
+      file_r: 'tokens',
       cmd_l: 'dur',
+      cmd_p: 'total',
+      cmd_fail: 'dur',
       agent: 'cost',
+      tech_src: 'latency',
+      tech_fld: 'coverage',
+      tech_att: 'tokens',
       tr_grow: 'fresh',
       tr_cat: 'tokens',
       ov_prompts: 'cost',
-      ov_cats: 'tokens'
+      ov_cats: 'tokens',
+      dr_reqs: 'dur',
+      dr_s: 'dur',
+      dr_samecmd: 'dur',
+      dr_fops: 'dur',
+      dr_ev: 'delta',
+      dr_evlist: 'delta',
+      dr_file: 'dur',
+      dr_fail: 'dur',
+      dr_tf: 'dur',
+      dr_tool: 'dur',
+      dr_tr: 'dur',
+      dr_sr: 'dur',
+      dr_fs: 'dur',
+      dr_inj: 'tokens',
+      dr_q: 'dur',
+      dr_cat: 'tokens'
     };
 
     function renderSortableTable({ tableId, columns, rows, cls = '', emptyText = '' }) {
@@ -1505,7 +1542,7 @@
           label: tr('fsp.kpi.duration'),
           val: tot.durationSec > 0 ? formatHms(tot.durationSec) : '—',
           sub: isScoped ? `${tot.stepCount}/${ld.steps.length}` : tr('fsp.kpi.stepsN', { n: ld.steps.length }),
-          ext: ld.toolExecEstimated ? tr('fsp.estimatedPrefix') : tr('fsp.kpi.measured'),
+          ext: ld.toolExecEstimated ? tr('fsp.estimatedBadge') : tr('fsp.kpi.measured'),
           tone: '',
           col: 'm',
           f: 'phase:dur',
@@ -1704,7 +1741,8 @@
     }
 
     function buildReqTableHtml(iw, tier) {
-      const lv = ((tier === 'FS' && iw >= 900) || iw >= 940) ? 4 : (iw >= 700 ? 3 : (iw >= 550 ? 2 : (iw >= 420 ? 1 : 0)));
+      const effW = isRtl() ? Math.round(iw * 0.72) : iw;
+      const lv = ((tier === 'FS' && effW >= 900) || effW >= 940) ? 4 : (effW >= 700 ? 3 : (effW >= 550 ? 2 : (effW >= 420 ? 1 : 0)));
       const allCols = [
         { key: 'n', label: tr('fsp.col.req'), minLv: 0, render: (r) => `R${r.n}`, sv: (r) => r.n },
         { key: 'step', label: tr('fsp.col.step'), minLv: 2, render: (r) => `S${r.stepIndex}`, sv: (r) => r.stepIndex },
@@ -1963,7 +2001,7 @@
       });
       return renderSortableTable({
         tableId,
-        cls: showTime ? 'fsp-li3 fsp-log' : 'fsp-log',
+        cls: showTime ? 'fsp-li4' : 'fsp-log',
         columns: cols,
         rows,
         emptyText: tr('fsp.emptySteps')
@@ -2037,59 +2075,176 @@
         + '</div>';
     }
 
-    // ==================== 其余 8 张卡片平稳接入真实账本 ====================
+    // ==================== 其余 8 张副卡五级尺寸规格引擎 ====================
+    const getMatchedCommands = () => {
+      const ld = getLedger();
+      const mm = getMatchState();
+      if (!mm.on) return ld.commands;
+      return ld.commands.filter((c) => {
+        if (c.stepId != null && mm.steps.has(c.stepId)) return true;
+        if (c.reqNum != null && mm.reqs.has(c.reqNum) && (mm.cmds.size === 0 || mm.cmds.has(c.command))) return true;
+        return false;
+      });
+    };
+
+    const getMatchedEvents = () => {
+      const ld = getLedger();
+      const mm = getMatchState();
+      return mm.on ? ld.events.filter((ev) => mm.evs.has(ev.id)) : ld.events;
+    };
+
+    const buildEventHeaderLinks = () => {
+      const es = getMatchedEvents();
+      const counts = new Map();
+      for (const ev of es) {
+        counts.set(ev.type, (counts.get(ev.type) || 0) + 1);
+      }
+      const order = ['compaction', 'injection', 'cache_break', 'retry', 'trim', 'error', 'switch', 'other'];
+      const parts = [];
+      for (const tp of order) {
+        const cnt = counts.get(tp);
+        if (cnt) parts.push(scopeLink(`ev:${tp}`, `${escHtml(tr(`fsp.ev.${tp}`))} ${cnt}`));
+      }
+      for (const [tp, cnt] of counts.entries()) {
+        if (!order.includes(tp)) parts.push(scopeLink(`ev:${tp}`, `${escHtml(tp)} ${cnt}`));
+      }
+      return parts.join(' &nbsp;') || `<span class="fsp-mu">${escHtml(tr('fsp.brief.events', { n: 0, cmp: 0 }))}</span>`;
+    };
+
     function renderSecondaryCardBody(id, iw, h, cardMode, tier) {
       const ld = getLedger();
       const eff = getEffectiveStats();
       const mm = getMatchState();
+      const core = getCore();
+      const stripCls = tier === 'FS' ? 'fsp-strip fsp-fsstrip' : ((tier === 'L' || tier === 'XL') ? 'fsp-strip fsp-tall' : 'fsp-strip');
 
+      // 5. Token 与费用
       if (id === 'token-breakdown') {
+        const rs = getMatchedReqs();
         const T = Math.max(1, eff.totalTokens);
         const pct = (v) => `${((v / T) * 100).toFixed(1)}%`;
-        const barHtml = `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i><i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;
-        const t1 = renderSortableTable({
-          tableId: 'tok_t',
-          columns: [
-            { key: 'type', label: tr('fsp.col.type') },
-            { key: 'tokens', label: tr('fsp.col.tokens') },
-            { key: 'pct', label: tr('fsp.col.share') }
-          ],
-          rows: [
-            { f: 'tok:fresh', cells: [`${dotSpan('b')}${escHtml(tr('fsp.tok.fresh'))}`, formatTokM(eff.freshInputTokens), pct(eff.freshInputTokens)], sv: [1, eff.freshInputTokens, eff.freshInputTokens / T] },
-            { f: 'tok:cache', cells: [`${dotSpan('t')}${escHtml(tr('fsp.tok.cache'))}`, formatTokM(eff.cacheReadTokens), pct(eff.cacheReadTokens)], sv: [2, eff.cacheReadTokens, eff.cacheReadTokens / T] },
-            { f: 'tok:out', cells: [`${dotSpan('a')}${escHtml(tr('fsp.tok.regularOut'))}`, formatTokM(eff.regularOutputTokens), pct(eff.regularOutputTokens)], sv: [3, eff.regularOutputTokens, eff.regularOutputTokens / T] },
-            { f: 'tok:thinking', cells: [`${dotSpan('p')}${escHtml(tr('fsp.tok.thinking'))}`, formatTokM(eff.thinkingTokens), pct(eff.thinkingTokens)], sv: [4, eff.thinkingTokens, eff.thinkingTokens / T] }
-          ]
-        });
+        const topBar = `<canvas class="${stripCls}" data-fsp-v="scope"></canvas>`
+          + `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i><i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;
+        const splitCols = (tier === 'FS' && iw >= 1120) ? 3 : ((tier === 'FS' || tier === 'XL') && iw >= 660 ? 2 : 1);
+        const pw = splitCols === 3 ? (iw / 3 - 14) : (splitCols === 2 ? (iw / 2 - 12) : iw);
+        const rich = pw >= 340 && (tier === 'L' || tier === 'XL' || tier === 'FS');
+        const fmtRate = (rate) => (rate != null ? tr('fsp.tok.unitRatePerM', { rate: rate >= 1 ? rate.toFixed(1).replace(/\.0$/, '') : rate.toFixed(2) }) : tr('fsp.unpriced'));
+        const fmtSubCost = (val) => (eff.hasAnyPriced && val != null ? val.toFixed(2) : escHtml(tr('fsp.unpriced')));
+
+        const t1Cols = [
+          { key: 'type', label: tr('fsp.col.type') },
+          { key: 'tokens', label: tr('fsp.col.tokens') },
+          { key: 'pct', label: tr('fsp.col.share') },
+          ...(rich ? [{ key: 'rate', label: tr('fsp.col.unitPrice') }] : []),
+          { key: 'cost', label: tr('fsp.col.cost') }
+        ];
+        const t1Rows = [
+          {
+            f: 'tok:fresh',
+            cells: [`${dotSpan('b')}${escHtml(tr('fsp.tok.fresh'))}`, formatTokM(eff.freshInputTokens), pct(eff.freshInputTokens), ...(rich ? [escHtml(fmtRate(eff.effRateFresh))] : []), fmtSubCost(eff.freshInputCostUSD)],
+            sv: [1, eff.freshInputTokens, eff.freshInputTokens / T, ...(rich ? [eff.effRateFresh ?? -1] : []), eff.freshInputCostUSD ?? -1]
+          },
+          {
+            f: 'tok:cache',
+            cells: [`${dotSpan('t')}${escHtml(tr('fsp.tok.cache'))}`, formatTokM(eff.cacheReadTokens), pct(eff.cacheReadTokens), ...(rich ? [escHtml(fmtRate(eff.effRateCache))] : []), fmtSubCost(eff.cacheReadCostUSD)],
+            sv: [2, eff.cacheReadTokens, eff.cacheReadTokens / T, ...(rich ? [eff.effRateCache ?? -1] : []), eff.cacheReadCostUSD ?? -1]
+          },
+          {
+            f: 'tok:out',
+            cells: [`${dotSpan('a')}${escHtml(tr('fsp.tok.regularOut'))}`, formatTokM(eff.regularOutputTokens), pct(eff.regularOutputTokens), ...(rich ? [escHtml(fmtRate(eff.effRateOut))] : []), fmtSubCost(eff.regularOutputCostUSD)],
+            sv: [3, eff.regularOutputTokens, eff.regularOutputTokens / T, ...(rich ? [eff.effRateOut ?? -1] : []), eff.regularOutputCostUSD ?? -1]
+          },
+          {
+            f: 'tok:thinking',
+            cells: [`${dotSpan('p')}${escHtml(tr('fsp.tok.thinking'))}`, formatTokM(eff.thinkingTokens), pct(eff.thinkingTokens), ...(rich ? [escHtml(fmtRate(eff.effRateOut))] : []), fmtSubCost(eff.thinkingCostUSD)],
+            sv: [4, eff.thinkingTokens, eff.thinkingTokens / T, ...(rich ? [eff.effRateOut ?? -1] : []), eff.thinkingCostUSD ?? -1]
+          }
+        ];
+        const t1 = renderSortableTable({ tableId: 'tok_t', columns: t1Cols, rows: t1Rows, emptyText: tr('fsp.emptyData') });
+
         const t2 = renderSortableTable({
           tableId: 'tok_m',
-          columns: [
-            { key: 'model', label: tr('fsp.col.model') },
-            { key: 'reqs', label: tr('fsp.col.req') },
-            { key: 'tokens', label: tr('fsp.col.tokens') },
-            { key: 'cost', label: tr('fsp.col.cost') }
-          ],
+          columns: rich
+            ? [
+              { key: 'model', label: tr('fsp.col.model') },
+              { key: 'reqs', label: tr('fsp.col.req') },
+              { key: 'tokens', label: tr('fsp.col.tokens') },
+              { key: 'hit', label: tr('fsp.col.hit') },
+              { key: 'cost', label: tr('fsp.col.cost') }
+            ]
+            : [
+              { key: 'model', label: tr('fsp.col.model') },
+              { key: 'tokens', label: tr('fsp.col.tokens') },
+              { key: 'pct', label: tr('fsp.col.share') },
+              { key: 'cost', label: tr('fsp.col.cost') }
+            ],
           rows: (eff.byModel || []).map((m) => ({
             f: `model:${m.model}`,
-            cells: [
-              escHtml(m.modelShort),
-              String(m.reqCount),
-              formatTokM(m.totalTokens),
-              m.costUSD != null ? m.costUSD.toFixed(2) : escHtml(tr('fsp.unpriced'))
-            ],
-            sv: [m.model, m.reqCount, m.totalTokens, m.costUSD ?? -1]
+            cells: rich
+              ? [escHtml(m.modelShort), String(m.reqCount), formatTokM(m.totalTokens), m.cacheHitPct != null ? `${m.cacheHitPct.toFixed(1)}%` : '—', m.costUSD != null ? m.costUSD.toFixed(2) : escHtml(tr('fsp.unpriced'))]
+              : [escHtml(m.modelShort), formatTokM(m.totalTokens), `${m.sharePct.toFixed(1)}%`, m.costUSD != null ? m.costUSD.toFixed(2) : escHtml(tr('fsp.unpriced'))],
+            sv: rich
+              ? [m.model, m.reqCount, m.totalTokens, m.cacheHitPct ?? -1, m.costUSD ?? -1]
+              : [m.model, m.totalTokens, m.sharePct, m.costUSD ?? -1]
           })),
           emptyText: tr('fsp.emptyData')
         });
+
         if (tier === 'S' && cardMode === 'tab') {
-          return `${barHtml}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? t1 : t2}</div>`;
+          return `${topBar}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? t1 : t2}</div>`;
         }
-        return `${barHtml}<div class="fsp-bd">${t1}<hr>${t2}</div>`;
+        if (splitCols === 1) {
+          return `${topBar}<div class="fsp-bd">${t1}<hr>${t2}</div>`;
+        }
+
+        const expLim = tier === 'FS' ? 30 : Math.max(14, Math.ceil(h / 20));
+        const topExp = [...rs]
+          .sort((a, b) => ((b.costUSD ?? -1) - (a.costUSD ?? -1)) || (b.totalTokens - a.totalTokens))
+          .slice(0, expLim)
+          .map((r) => ({
+            f: `req:${r.n}`,
+            warn: r.cacheHitPct != null && r.cacheHitPct < 60,
+            cells: [
+              `R${r.n}`,
+              formatTokK(r.freshInputTokens),
+              formatTokK(r.cacheReadTokens),
+              r.outputTokens.toLocaleString('en'),
+              r.isPriced && r.costUSD != null ? r.costUSD.toFixed(3) : escHtml(tr('fsp.unpriced'))
+            ],
+            sv: [r.n, r.freshInputTokens, r.cacheReadTokens, r.outputTokens, r.costUSD ?? -1]
+          }));
+        const t3 = renderSortableTable({
+          tableId: 'tok_top',
+          columns: [
+            { key: 'req', label: tr('fsp.col.req') },
+            { key: 'fresh', label: tr('fsp.col.fresh') },
+            { key: 'cache', label: tr('fsp.col.cache') },
+            { key: 'out', label: tr('fsp.col.out') },
+            { key: 'cost', label: tr('fsp.col.cost') }
+          ],
+          rows: topExp,
+          emptyText: tr('fsp.emptyRequests')
+        });
+
+        const costDisp = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
+        const saveDisp = eff.hasAnyPriced ? `${tr('fsp.kpi.savedPrefix')} ${formatUsd(eff.cacheSavingsUSD, 2)}` : '';
+        if (splitCols === 3) {
+          return `${topBar}<div class="fsp-split3">`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tok.fourDimTitle'))}<span>${escHtml(saveDisp)}</span></div><div class="fsp-bd">${t1}</div></div>`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tok.modelCompareTitle'))}<span>${escHtml(costDisp)}</span></div><div class="fsp-bd">${t2}</div></div>`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tok.topExpTitle', { n: topExp.length }))}</div><div class="fsp-bd">${t3}</div></div>`
+            + '</div>';
+        }
+        return `${topBar}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tok.billAndModel'))}<span>${escHtml(costDisp)}${saveDisp ? ` · ${escHtml(saveDisp)}` : ''}</span></div><div class="fsp-bd">${t1}<hr>${t2}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tok.topExpTitle', { n: topExp.length }))}</div><div class="fsp-bd">${t3}</div></div>`
+          + '</div>';
       }
 
+      // 6. 耗时与速度（所有 Canvas 严格禁用拖选）
       if (id === 'timing-speed') {
-        // 耗时与速度卡不启用区间拖选
         const rs = getMatchedReqs();
+        const sts = getMatchedSteps();
         const ts = ld.timingSummary;
         const sa = rs.reduce((a, r) => a + (r.ttftSec || 0), 0);
         const sb = rs.reduce((a, r) => a + Math.max(0, (r.modelDurationSec || 0) - (r.ttftSec || 0)), 0);
@@ -2103,227 +2258,846 @@
           const sum = v.reduce((a, b) => a + b, 0);
           const p50 = v.length ? v[Math.floor(v.length * 0.5)] : null;
           const p95 = v.length ? v[Math.min(v.length - 1, Math.floor(v.length * 0.95))] : null;
-          const pfx = isEst && v.length ? tr('fsp.approxPrefix') : '';
+          const mx = v.length ? v[v.length - 1] : null;
+          const pfx = isEst && v.length ? '~' : '';
           return {
             f: `phase:${key}`,
             cells: [
               `${dotSpan(col)}${escHtml(label)}`,
               v.length ? `${pfx}${formatHms(sum)}` : '—',
               p50 != null ? `${pfx}${p50.toFixed(1)}s` : '—',
-              p95 != null ? `${pfx}${p95.toFixed(1)}s` : '—'
+              p95 != null ? `${pfx}${p95.toFixed(1)}s` : '—',
+              mx != null ? `${pfx}${mx.toFixed(1)}s` : '—'
             ],
-            sv: [label, sum, p50 ?? -1, p95 ?? -1]
+            sv: [label, sum, p50 ?? -1, p95 ?? -1, mx ?? -1]
           };
         };
-        const tP = renderSortableTable({
+        const spArr = rs.map((r) => r.tps).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+        const spAvg = spArr.length ? Math.round(spArr.reduce((a, b) => a + b, 0) / spArr.length) : null;
+        const spP50 = spArr.length ? Math.round(spArr[Math.floor(spArr.length * 0.5)]) : null;
+        const spP95 = spArr.length ? Math.round(spArr[Math.min(spArr.length - 1, Math.floor(spArr.length * 0.95))]) : null;
+        const spMin = spArr.length ? Math.round(spArr[0]) : null;
+        const speedRow = {
+          f: 'phase:out',
+          cells: [
+            escHtml(tr('fsp.time.speedRow')),
+            spAvg != null ? `${spAvg}` : '—',
+            spP50 != null ? `${spP50}` : '—',
+            spP95 != null ? `${spP95}` : '—',
+            spMin != null ? `${spMin}` : '—'
+          ],
+          sv: [tr('fsp.time.speedRow'), spAvg ?? -1, spP50 ?? -1, spP95 ?? -1, spMin ?? -1]
+        };
+        const tPhase = `${barHtml}${renderSortableTable({
           tableId: 'time_p',
           columns: [
             { key: 'phase', label: tr('fsp.col.phase') },
             { key: 'total', label: tr('fsp.col.total') },
             { key: 'p50', label: 'P50' },
-            { key: 'p95', label: 'P95' }
+            { key: 'p95', label: 'P95' },
+            { key: 'max', label: tr('fsp.col.max') }
           ],
           rows: [
             statRow(tr('fsp.col.ttft'), 'a', 'ttft', rs.map((r) => r.ttftSec)),
             statRow(tr('fsp.col.out'), 'b', 'out', rs.map((r) => (r.modelDurationSec != null && r.ttftSec != null ? Math.max(0, r.modelDurationSec - r.ttftSec) : null))),
-            statRow(tr('fsp.col.tool'), 't', 'tool', rs.filter((r) => r.toolDurationSec > 0).map((r) => r.toolDurationSec), Boolean(ts?.toolExecEstimated))
+            statRow(tr('fsp.col.tool'), 't', 'tool', rs.filter((r) => r.toolDurationSec > 0).map((r) => r.toolDurationSec), Boolean(ts?.toolExecEstimated)),
+            speedRow
           ],
           emptyText: tr('fsp.emptyData')
+        })}`;
+
+        const localizeOpName = (raw) => {
+          const s = String(raw || '');
+          const m = s.match(/^\u5b50\u4ee3\u7406(?:\s+(.*))?$/);
+          if (m) return `${tr('fsp.kind.agent')}${m[1] ? ` ${m[1]}` : ''}`;
+          return s;
+        };
+        const toolMap = new Map();
+        for (const s of sts) {
+          if (s.lane === 'model') continue;
+          const op = localizeOpName(s.opName || s.lane);
+          let en = toolMap.get(op);
+          if (!en) { en = { op, count: 0, durCount: 0, total: 0, max: 0 }; toolMap.set(op, en); }
+          en.count += 1;
+          if (Number.isFinite(s.durationSec) && s.durationSec >= 0) {
+            en.durCount += 1;
+            en.total += s.durationSec;
+            if (s.durationSec > en.max) en.max = s.durationSec;
+          }
+        }
+        const toolRows = Array.from(toolMap.values())
+          .sort((a, b) => b.total - a.total || b.count - a.count)
+          .map((tItem) => {
+            const avg = tItem.durCount > 0 ? tItem.total / tItem.durCount : null;
+            return {
+              f: `tool:${tItem.op}`,
+              cells: [
+                escHtml(tItem.op),
+                String(tItem.count),
+                tItem.durCount > 0 ? formatHms(tItem.total) : '—',
+                avg != null ? `${avg.toFixed(1)}s` : '—',
+                tItem.durCount > 0 ? `${tItem.max.toFixed(1)}s` : '—'
+              ],
+              sv: [tItem.op, tItem.count, tItem.total, avg ?? -1, tItem.max]
+            };
+          });
+        const tTool = renderSortableTable({
+          tableId: 'time_tool',
+          columns: [
+            { key: 'tool', label: tr('fsp.col.tool') },
+            { key: 'count', label: tr('fsp.col.count') },
+            { key: 'total', label: tr('fsp.col.total') },
+            { key: 'avg', label: tr('fsp.col.avg') },
+            { key: 'max', label: tr('fsp.col.max') }
+          ],
+          rows: toolRows,
+          emptyText: tr('fsp.emptySteps')
         });
-        return `<canvas class="fsp-strip" data-fsp-v="wfall"></canvas>${barHtml}<div class="fsp-bd">${tP}</div>`;
+
+        const histList = (tier === 'XL' || tier === 'FS') ? rs : rs.slice(0, 45);
+        const tHist = renderSortableTable({
+          tableId: 'time_hist',
+          columns: [
+            { key: 'req', label: tr('fsp.col.req') },
+            { key: 'ttft', label: tr('fsp.col.ttft') },
+            { key: 'out', label: tr('fsp.col.out') },
+            { key: 'tool', label: tr('fsp.col.tool') },
+            { key: 'dur', label: tr('fsp.col.dur') },
+            { key: 'tps', label: 't/s' }
+          ],
+          rows: histList.map((r) => {
+            const outDur = r.modelDurationSec != null && r.ttftSec != null ? Math.max(0, r.modelDurationSec - r.ttftSec) : null;
+            return {
+              f: `req:${r.n}`,
+              warn: (r.ttftSec || 0) > 6 || r.isFailed,
+              cells: [
+                `R${r.n}`,
+                r.ttftSec != null ? (r.ttftSec > 6 ? `<span class="fsp-wa">${r.ttftSec.toFixed(1)}s</span>` : `${r.ttftSec.toFixed(1)}s`) : '—',
+                outDur != null ? `${outDur.toFixed(1)}s` : '—',
+                r.toolDurationSec > 0 ? `${r.toolDurEstimated ? tr('fsp.approxPrefix') : ''}${r.toolDurationSec.toFixed(1)}s` : '0.0s',
+                r.totalDurationSec > 0 ? `${r.totalDurationSec.toFixed(1)}s` : '—',
+                r.tps != null ? String(Math.round(r.tps)) : '—'
+              ],
+              sv: [r.n, r.ttftSec ?? -1, outDur ?? -1, r.toolDurationSec, r.totalDurationSec, r.tps ?? -1]
+            };
+          }),
+          emptyText: tr('fsp.emptyRequests')
+        });
+
+        const wfHtml = `<canvas class="${stripCls}" data-fsp-v="wfall"></canvas>`;
+        if (tier === 'S' && cardMode === 'tab') {
+          const ti = st.tabs[id] || 0;
+          return `${wfHtml}<div class="fsp-bd">${ti === 0 ? tPhase : (ti === 1 ? tTool : tHist)}</div>`;
+        }
+        if (iw < 660 || (tier !== 'XL' && tier !== 'FS')) {
+          const ti = st.tabs[id] || 0;
+          return `${wfHtml}<div class="fsp-bd">${tPhase}<hr>${ti === 1 ? tHist : tTool}</div>`;
+        }
+        const chH = tier === 'FS' ? 120 : 62;
+        const wrapH = tier === 'FS' ? 148 : 88;
+        const p50Txt = eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—';
+        const topCharts = `<div class="fsp-split2 fsp-eq" style="flex:none;height:${wrapH}px;margin-bottom:6px">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.wfallTitle'))}<span>${escHtml(tr('fsp.noBrush'))}</span></div><canvas style="height:${chH}px" data-fsp-v="wfall"></canvas></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.spdistTitle'))}<span>${escHtml(p50Txt)}</span></div><canvas style="height:${chH}px" data-fsp-v="spdist"></canvas></div>`
+          + '</div>';
+        return `${topCharts}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.phaseAndTool', { n: sts.length }))}</div><div class="fsp-bd">${tPhase}<hr>${tTool}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.histTitle', { n: histList.length }))}</div><div class="fsp-bd">${tHist}</div></div>`
+          + '</div>';
       }
 
+      // 7. 上下文来源
       if (id === 'context-inspector') {
         const cs = ld.contextStructure;
-        const cRows = (cs.items || []).map((it, idx) => ({
-          f: `cat:${it.key}`,
-          cells: [
-            `<i class="fsp-dot" style="background:${it.color}"></i>${escHtml(tr(`fsp.cat.${it.key}`))}`,
-            `${cs.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(it.tokens)}`,
-            `${it.pct.toFixed(1)}%`
-          ],
-          sv: [tr(`fsp.cat.${it.key}`), it.tokens, it.pct, idx]
-        }));
-        const tCat = renderSortableTable({
+        const mpHtml = `<canvas class="${stripCls}" data-fsp-v="memmap"></canvas>`;
+        const splitCols = (tier === 'FS' && iw >= 1120) ? 3 : ((tier === 'FS' || tier === 'XL') && iw >= 660 ? 2 : 1);
+        const pw = splitCols === 3 ? (iw / 3 - 14) : (splitCols === 2 ? (iw / 2 - 12) : iw);
+        const rich = pw >= 350 && (tier === 'L' || tier === 'XL' || tier === 'FS');
+        const lim = tier === 'FS' ? 40 : (tier === 'XL' ? 20 : (tier === 'L' ? 14 : 8));
+        const activeCat = emk('cat');
+
+        const growthFiltered = (cs.growthSources || []).filter((g) => {
+          if (activeCat && g.category !== activeCat) return false;
+          if (!mm.on) return true;
+          if (g.stepIndex != null && mm.steps.has(g.stepIndex)) return true;
+          if (g.reqNum != null && mm.reqs.has(g.reqNum)) return true;
+          return false;
+        }).slice(0, lim);
+
+        const tG = renderSortableTable({
           tableId: 'src_g',
-          columns: [
-            { key: 'cat', label: tr('fsp.col.category') },
-            { key: 'tokens', label: tr('fsp.col.used') },
-            { key: 'pct', label: tr('fsp.col.share') }
-          ],
-          rows: cRows,
-          emptyText: tr('fsp.emptyData')
+          cls: rich ? 'fsp-li3' : 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'req', label: tr('fsp.col.req') },
+              { key: 'source', label: tr('fsp.col.source') },
+              { key: 'cat', label: tr('fsp.col.category') },
+              { key: 'tokens', label: tr('fsp.col.added') }
+            ]
+            : [
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'source', label: tr('fsp.col.source') },
+              { key: 'tokens', label: tr('fsp.col.added') }
+            ],
+          rows: growthFiltered.map((g) => {
+            const catNm = tr(`fsp.cat.${g.category || 'toolResults'}`);
+            const tokDisp = `${g.isEstimated ? tr('fsp.approxPrefix') : ''}+${formatTokK(g.addedTokens)}`;
+            return {
+              f: g.stepIndex != null ? `step:${g.stepIndex}` : (g.reqNum != null ? `req:${g.reqNum}` : `cat:${g.category || 'toolResults'}`),
+              cells: rich
+                ? [
+                  g.stepIndex != null ? `S${g.stepIndex}` : '—',
+                  g.reqNum != null ? scopeLink(`req:${g.reqNum}`, `R${g.reqNum}`) : '—',
+                  escHtml(g.label),
+                  scopeLink(`cat:${g.category || 'toolResults'}`, escHtml(catNm)),
+                  escHtml(tokDisp)
+                ]
+                : [
+                  g.stepIndex != null ? `S${g.stepIndex}` : '—',
+                  escHtml(g.label),
+                  escHtml(tokDisp)
+                ],
+              sv: rich
+                ? [g.stepIndex || 0, g.reqNum || 0, g.label, catNm, g.addedTokens]
+                : [g.stepIndex || 0, g.label, g.addedTokens]
+            };
+          }),
+          emptyText: tr('fsp.src.emptyGrowth')
         });
-        const inj = (cs.injectedItems || []).slice(0, 12).map((x) => ({
-          f: `cat:${x.category || 'skills'}`,
-          cells: [escHtml(x.kind), escHtml(x.name), formatTokK(x.tokens)],
-          sv: [x.kind, x.name, x.tokens]
-        }));
-        const tInj = inj.length
-          ? `<hr>${renderSortableTable({
-            tableId: 'src_i',
-            cls: 'fsp-li',
-            columns: [
+
+        const injFiltered = (cs.injectedItems || []).filter((x) => !activeCat || x.category === activeCat);
+        const tI = renderSortableTable({
+          tableId: 'src_i',
+          cls: 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'kind', label: tr('fsp.col.type') },
+              { key: 'name', label: tr('fsp.col.injected') },
+              { key: 'step', label: tr('fsp.col.triggerStep') },
+              { key: 'tokens', label: tr('fsp.col.tokens') }
+            ]
+            : [
               { key: 'kind', label: tr('fsp.col.type') },
               { key: 'name', label: tr('fsp.col.injected') },
               { key: 'tokens', label: tr('fsp.col.tokens') }
             ],
-            rows: inj
-          })}`
-          : '';
-        return `<div class="fsp-bd">${tCat}${tInj}</div>`;
-      }
+          rows: injFiltered.map((x) => ({
+            f: `cat:${x.category || 'skills'}`,
+            cells: rich
+              ? [
+                escHtml(x.kind),
+                escHtml(x.name),
+                x.stepIndex != null ? scopeLink(`step:${x.stepIndex}`, `S${x.stepIndex}`) : '—',
+                `${x.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(x.tokens)}`
+              ]
+              : [
+                escHtml(x.kind),
+                escHtml(x.name),
+                `${x.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(x.tokens)}`
+              ],
+            sv: rich
+              ? [x.kind, x.name, x.stepIndex || 0, x.tokens]
+              : [x.kind, x.name, x.tokens]
+          })),
+          emptyText: tr('fsp.src.emptyInjected')
+        });
 
-      if (id === 'context-events') {
-        const evList = ld.events.filter((ev) => !mm.on || mm.evs.has(ev.id)).slice(0, tier === 'FS' ? 60 : 20);
-        const rows = evList.map((ev) => ({
-          f: ev.stepIndex != null ? `step:${ev.stepIndex}` : `ev:${ev.type}`,
-          warn: ev.type === 'error' || ev.type === 'cache_break' || ev.type === 'retry',
-          cells: [
-            ev.stepIndex != null ? `S${ev.stepIndex}` : '—',
-            scopeLink(`ev:${ev.type}`, escHtml(ev.summary)),
-            ev.deltaTokens ? `${ev.deltaTokens > 0 ? '+' : ''}${formatTokK(ev.deltaTokens)}` : '—'
-          ],
-          sv: [ev.stepIndex || 0, ev.summary, ev.deltaTokens]
-        }));
-        return `<div class="fsp-bd">${renderSortableTable({
-          tableId: 'ev',
-          cls: 'fsp-li',
+        if (tier === 'S' && cardMode === 'tab') {
+          return `${mpHtml}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? tG : tI}</div>`;
+        }
+        if (splitCols === 1) {
+          return `${mpHtml}${tier === 'L' ? buildCatLegendBar() : ''}<div class="fsp-bd">${tG}<hr>${tI}</div>`;
+        }
+
+        const tCat = renderSortableTable({
+          tableId: 'src_cat',
           columns: [
-            { key: 'step', label: tr('fsp.col.step') },
-            { key: 'ev', label: tr('fsp.col.event') },
-            { key: 'delta', label: tr('fsp.col.delta') }
+            { key: 'cat', label: tr('fsp.col.category') },
+            { key: 'tokens', label: tr('fsp.col.used') },
+            { key: 'pct', label: tr('fsp.col.share') },
+            { key: 'attr', label: tr('fsp.col.attr') }
           ],
-          rows,
-          emptyText: tr('fsp.emptyEvents')
-        })}</div>`;
+          rows: (cs.items || []).map((it, idx) => ({
+            f: `cat:${it.key}`,
+            cells: [
+              `<i class="fsp-dot" style="background:${it.color}"></i>${escHtml(tr(`fsp.cat.${it.key}`))}`,
+              `${cs.isEstimated ? tr('fsp.approxPrefix') : ''}${formatTokK(it.tokens)}`,
+              `${it.pct.toFixed(1)}%`,
+              escHtml(it.resident ? tr('fsp.src.residentAttr') : tr('fsp.src.dynamicAttr'))
+            ],
+            sv: [tr(`fsp.cat.${it.key}`), it.tokens, it.pct, idx]
+          })),
+          emptyText: tr('fsp.emptyData')
+        });
+
+        const injTotalTok = injFiltered.reduce((a, x) => a + (x.tokens || 0), 0);
+        if (splitCols === 3) {
+          return `${mpHtml}${buildCatLegendBar()}<div class="fsp-split3">`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.src.catTable'))}<span>${escHtml(formatTokK(cs.residentTokens))}</span></div><div class="fsp-bd">${tCat}</div></div>`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.src.growthTop'))}</div><div class="fsp-bd">${tG}</div></div>`
+            + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.src.injectedTitle', { n: injFiltered.length }))}<span>${escHtml(formatTokK(injTotalTok))}</span></div><div class="fsp-bd">${tI}</div></div>`
+            + '</div>';
+        }
+        return `${mpHtml}${buildCatLegendBar()}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.src.growthTop'))}</div><div class="fsp-bd">${tG}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.src.injectedTitle', { n: injFiltered.length }))}<span>${escHtml(formatTokK(injTotalTok))}</span></div><div class="fsp-bd">${tI}</div></div>`
+          + '</div>';
       }
 
-      if (id === 'file-radar') {
-        const fs = ld.files.filter((f) => !mm.on || mm.files.has(f.basename)).slice(0, tier === 'FS' ? 60 : 24);
-        const rows = fs.map((f) => {
-          const tsCls = f.testStatus === 'tested_ok' ? 'fsp-ok' : (f.testStatus === 'tested_fail' ? 'fsp-bad' : (f.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
+      // 8. 上下文事件
+      if (id === 'context-events') {
+        const spHtml = `<canvas class="${stripCls}" data-fsp-v="evline"></canvas>`;
+        const split2 = (tier === 'XL' || tier === 'FS') && iw >= 660;
+        const pw = split2 ? (iw / 2 - 12) : iw;
+        const rich = pw >= 380 && (tier === 'L' || tier === 'XL' || tier === 'FS');
+        const matchedEvs = getMatchedEvents();
+        const evList = split2 ? matchedEvs : matchedEvs.slice(0, tier === 'L' ? 16 : 8);
+
+        const rows = evList.map((ev) => {
+          const stObj = ev.stepIndex != null ? stepById(ev.stepIndex) : null;
+          const timeTxt = stObj ? formatClock(stObj.startMs) : '—';
+          const deltaDisp = ev.deltaTokens
+            ? `${ev.deltaTokens > 0 ? '+' : ''}${formatTokK(ev.deltaTokens)}`
+            : (ev.tokensSaved > 0 ? `-${formatTokK(ev.tokensSaved)}` : '—');
           return {
-            f: `file:${f.basename}`,
-            warn: f.testStatus === 'tested_fail' || f.testStatus === 'untested',
-            cells: [
-              escHtml(f.primaryKind.slice(0, 1).toUpperCase()),
-              escHtml(f.basename),
-              `<span class="fsp-ok">+${f.addedLines}</span> <span class="fsp-bad">-${f.removedLines}</span>`,
-              `<span class="${tsCls}">${escHtml(tr(`fsp.fileTest.${f.testStatus}`))}</span>`
-            ],
-            sv: [f.primaryKind, f.basename, f.addedLines + f.removedLines, f.testStatus]
+            f: ev.stepIndex != null ? `step:${ev.stepIndex}` : `ev:${ev.type}`,
+            warn: ev.type === 'error' || ev.type === 'cache_break' || ev.type === 'retry',
+            cells: rich
+              ? [
+                ev.stepIndex != null ? `S${ev.stepIndex}` : '—',
+                ev.reqNum != null ? scopeLink(`req:${ev.reqNum}`, `R${ev.reqNum}`) : '—',
+                `<span class="fsp-mu">${escHtml(timeTxt)}</span>`,
+                scopeLink(`ev:${ev.type}`, escHtml(ev.summary)),
+                escHtml(deltaDisp)
+              ]
+              : [
+                ev.stepIndex != null ? `S${ev.stepIndex}` : '—',
+                scopeLink(`ev:${ev.type}`, escHtml(ev.summary)),
+                escHtml(deltaDisp)
+              ],
+            sv: rich
+              ? [ev.stepIndex || 0, ev.reqNum || 0, stObj?.startMs || 0, ev.summary, ev.deltaTokens || -ev.tokensSaved]
+              : [ev.stepIndex || 0, ev.summary, ev.deltaTokens || -ev.tokensSaved]
           };
         });
-        return `<div class="fsp-bd">${renderSortableTable({
-          tableId: 'file_c',
-          cls: 'fsp-li',
-          columns: [
-            { key: 'kind', label: tr('fsp.col.op') },
-            { key: 'file', label: tr('fsp.col.file') },
-            { key: 'delta', label: tr('fsp.col.diff') },
-            { key: 'test', label: tr('fsp.col.testState') }
-          ],
+        const tEv = renderSortableTable({
+          tableId: 'ev',
+          cls: rich ? 'fsp-li4' : 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'req', label: tr('fsp.col.req') },
+              { key: 'time', label: tr('fsp.col.time') },
+              { key: 'ev', label: tr('fsp.col.event') },
+              { key: 'delta', label: tr('fsp.col.delta') }
+            ]
+            : [
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'ev', label: tr('fsp.col.event') },
+              { key: 'delta', label: tr('fsp.col.delta') }
+            ],
           rows,
-          emptyText: tr('fsp.emptyFiles')
-        })}</div>`;
+          emptyText: tr('fsp.emptyEvents')
+        });
+        if (!split2) return `${spHtml}<div class="fsp-bd">${tEv}</div>`;
+
+        // 右栏按当前匹配事件集实时聚合，确保各类型次数之和 === matchedEvs.length
+        const byType = new Map();
+        for (const ev of matchedEvs) {
+          const tp = ev.type || 'other';
+          let en = byType.get(tp);
+          if (!en) { en = { type: tp, count: 0, impact: 0 }; byType.set(tp, en); }
+          en.count += 1;
+          en.impact += ev.tokensSaved > 0 ? ev.tokensSaved : Math.abs(ev.deltaTokens || 0);
+        }
+        const diagKeyMap = {
+          compaction: 'fsp.ev.diagCompaction',
+          cache_break: 'fsp.ev.diagCacheBreak',
+          injection: 'fsp.ev.diagInjection',
+          trim: 'fsp.ev.diagTrim',
+          retry: 'fsp.ev.diagRetry',
+          error: 'fsp.ev.diagRetry'
+        };
+        const sumRows = Array.from(byType.values())
+          .sort((a, b) => b.count - a.count || b.impact - a.impact)
+          .map((item) => {
+            const tpLabel = tr(`fsp.ev.${item.type}`);
+            const dispName = tpLabel !== `fsp.ev.${item.type}` ? tpLabel : item.type;
+            let impactTxt = '0K';
+            if (item.impact > 0) {
+              if (item.type === 'compaction' || item.type === 'trim') impactTxt = tr('fsp.ev.released', { k: formatTokK(item.impact) });
+              else if (item.type === 'cache_break') impactTxt = tr('fsp.ev.reread', { k: formatTokK(item.impact) });
+              else impactTxt = `+${formatTokK(item.impact)}`;
+            }
+            return {
+              f: `ev:${item.type}`,
+              warn: item.type === 'cache_break' || item.type === 'error' || item.type === 'retry',
+              cells: [
+                escHtml(dispName),
+                String(item.count),
+                escHtml(impactTxt),
+                escHtml(tr(diagKeyMap[item.type] || 'fsp.ev.diagOther'))
+              ],
+              sv: [dispName, item.count, item.impact, item.type]
+            };
+          });
+        const tSum = renderSortableTable({
+          tableId: 'ev_sum',
+          columns: [
+            { key: 'cat', label: tr('fsp.col.category') },
+            { key: 'count', label: tr('fsp.col.count') },
+            { key: 'impact', label: tr('fsp.col.impact') },
+            { key: 'diag', label: tr('fsp.col.diagnosis') }
+          ],
+          rows: sumRows,
+          emptyText: tr('fsp.emptyEvents')
+        });
+        return `${spHtml}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.ev.streamTitle', { n: matchedEvs.length }))}</div><div class="fsp-bd">${tEv}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.ev.diagTitle', { n: matchedEvs.length }))}</div><div class="fsp-bd">${tSum}</div></div>`
+          + '</div>';
       }
 
+      // 9. 文件
+      if (id === 'file-radar') {
+        const fmHtml = `<canvas class="${stripCls}" data-fsp-v="fmatrix"></canvas>`;
+        const split2 = (tier === 'XL' || tier === 'FS') && iw >= 660;
+        const pw = split2 ? (iw / 2 - 12) : iw;
+        const rich = pw >= 340 && (tier === 'L' || tier === 'XL' || tier === 'FS');
+        const lim = tier === 'FS' ? 60 : (tier === 'XL' ? 28 : (tier === 'L' ? 16 : 8));
+
+        const matchedFiles = ld.files.filter((f) => !mm.on || mm.files.has(f.basename));
+        const fRows = matchedFiles.slice(0, lim).map((f) => {
+          const tsCls = f.testStatus === 'tested_ok' ? 'fsp-ok' : (f.testStatus === 'tested_fail' ? 'fsp-bad' : (f.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
+          const untest = f.testStatus === 'tested_fail' || f.testStatus === 'untested';
+          const opTag = escHtml(f.primaryKind.slice(0, 1).toUpperCase());
+          return {
+            f: `file:${f.basename}`,
+            warn: untest,
+            cells: rich
+              ? [
+                opTag,
+                escHtml(f.basename),
+                `<span class="fsp-ok">+${f.addedLines}</span>`,
+                `<span class="fsp-bad">-${f.removedLines}</span>`,
+                `<span class="${tsCls}">${escHtml(tr(`fsp.fileTest.${f.testStatus}`))}</span>`
+              ]
+              : [
+                opTag,
+                escHtml(f.basename),
+                `<span class="fsp-ok">+${f.addedLines}</span> <span class="fsp-bad">-${f.removedLines}</span>`
+              ],
+            sv: rich
+              ? [f.primaryKind, f.basename, f.addedLines, f.removedLines, untest ? 0 : 1]
+              : [f.primaryKind, f.basename, f.addedLines + f.removedLines]
+          };
+        });
+        const tC = renderSortableTable({
+          tableId: 'file_c',
+          cls: 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'kind', label: tr('fsp.col.op') },
+              { key: 'file', label: tr('fsp.col.file') },
+              { key: 'added', label: tr('fsp.col.added') },
+              { key: 'removed', label: tr('fsp.col.removed') },
+              { key: 'test', label: tr('fsp.col.testState') }
+            ]
+            : [
+              { key: 'kind', label: tr('fsp.col.op') },
+              { key: 'file', label: tr('fsp.col.file') },
+              { key: 'delta', label: tr('fsp.col.diff') }
+            ],
+          rows: fRows,
+          emptyText: tr('fsp.emptyFiles')
+        });
+
+        const rLim = tier === 'FS' ? 40 : (tier === 'XL' ? 20 : (tier === 'L' ? 12 : 6));
+        const matchedReads = (ld.readSearchLogs || []).filter((x) => {
+          if (!mm.on) return true;
+          if (x.stepIndex != null && mm.steps.has(x.stepIndex)) return true;
+          return x.kind === 'read' && mm.files.has(x.target);
+        });
+        const rRows = matchedReads.slice(0, rLim).map((x) => {
+          const opLbl = x.kind === 'search' ? tr('fsp.file.searchOp') : tr('fsp.file.readOp');
+          return {
+            f: x.stepIndex != null ? `step:${x.stepIndex}` : (x.kind === 'search' ? 'tool:search' : `file:${x.target}`),
+            cells: rich
+              ? [
+                escHtml(opLbl),
+                escHtml(x.target),
+                escHtml(x.rangeOrDetail),
+                x.stepIndex != null ? `S${x.stepIndex}` : '—',
+                x.tokens > 0 ? formatTokK(x.tokens) : '—'
+              ]
+              : [
+                escHtml(opLbl),
+                escHtml(x.target),
+                escHtml(x.rangeOrDetail)
+              ],
+            sv: rich
+              ? [x.kind, x.target, x.rangeOrDetail, x.stepIndex || 0, x.tokens || 0]
+              : [x.kind, x.target, x.rangeOrDetail]
+          };
+        });
+        const tR = renderSortableTable({
+          tableId: 'file_r',
+          cls: 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'kind', label: tr('fsp.col.op') },
+              { key: 'file', label: tr('fsp.col.file') },
+              { key: 'range', label: tr('fsp.col.range') },
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'tokens', label: tr('fsp.col.tokens') }
+            ]
+            : [
+              { key: 'kind', label: tr('fsp.col.op') },
+              { key: 'file', label: tr('fsp.col.file') },
+              { key: 'range', label: tr('fsp.col.range') }
+            ],
+          rows: rRows,
+          emptyText: tr('fsp.file.emptyReads')
+        });
+
+        if (tier === 'S' && cardMode === 'tab') {
+          return `${fmHtml}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? tC : tR}</div>`;
+        }
+        if (!split2) return `${fmHtml}<div class="fsp-bd">${tC}<hr>${tR}</div>`;
+        return `${fmHtml}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.file.changedTitle', { n: matchedFiles.length }))}</div><div class="fsp-bd">${tC}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.file.readTitle', { n: matchedReads.length }))}</div><div class="fsp-bd">${tR}</div></div>`
+          + '</div>';
+      }
+
+      // 10. 命令
       if (id === 'command-audit') {
-        const cs = ld.commands.filter((c) => !mm.on || (c.stepId != null && mm.steps.has(c.stepId))).slice(0, tier === 'FS' ? 80 : 24);
-        const rows = cs.map((c) => {
+        const tkHtml = `<canvas class="${stripCls}" data-fsp-v="ticks"></canvas>`;
+        const split2 = (tier === 'XL' || tier === 'FS') && iw >= 660;
+        const pw = split2 ? (iw / 2 - 12) : iw;
+        const rich = pw >= 340 && (tier === 'L' || tier === 'XL' || tier === 'FS');
+        const lim = tier === 'FS' ? 90 : (tier === 'XL' ? 32 : (tier === 'L' ? 18 : 8));
+        const matchedCmds = getMatchedCommands();
+
+        const cRows = matchedCmds.slice(0, lim).map((c) => {
           let stHtml = '';
           if (c.status === 'running') stHtml = `<span class="fsp-ru">${escHtml(tr('fsp.status.running'))}</span>`;
           else if (c.status === 'background') stHtml = `<span class="fsp-mu">${escHtml(tr('fsp.status.background'))}</span>`;
           else if (c.status === 'failed') stHtml = `<span class="fsp-bad">${c.exitCode != null ? c.exitCode : escHtml(tr('fsp.flag.failed'))}</span>`;
           else if (c.status === 'completed') stHtml = '<span class="fsp-ok">0</span>';
           else stHtml = `<span class="fsp-wa">${escHtml(tr('fsp.status.unknownExit'))}</span>`;
+          const durDisp = c.durationSec != null ? `${c.durationSec.toFixed(1)}s` : '—';
           return {
             f: `cmd:${c.command}`,
             warn: c.status === 'failed',
-            cells: [
-              stHtml,
-              escHtml(c.command),
-              c.durationSec != null ? `${c.durationSec.toFixed(1)}s` : '—'
-            ],
-            sv: [c.status, c.command, c.durationSec ?? -1]
+            cells: rich
+              ? [stHtml, escHtml(c.command), c.stepIndex != null ? `S${c.stepIndex}` : '—', c.reqNum != null ? `R${c.reqNum}` : '—', durDisp]
+              : [stHtml, escHtml(c.command), durDisp],
+            sv: rich
+              ? [c.status, c.command, c.stepIndex || 0, c.reqNum || 0, c.durationSec ?? -1]
+              : [c.status, c.command, c.durationSec ?? -1]
           };
         });
-        return `<div class="fsp-bd">${renderSortableTable({
+        const tL = renderSortableTable({
           tableId: 'cmd_l',
           cls: 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'exit', label: tr('fsp.col.exit') },
+              { key: 'cmd', label: tr('fsp.col.command') },
+              { key: 'step', label: tr('fsp.col.step') },
+              { key: 'req', label: tr('fsp.col.req') },
+              { key: 'dur', label: tr('fsp.col.dur') }
+            ]
+            : [
+              { key: 'exit', label: tr('fsp.col.exit') },
+              { key: 'cmd', label: tr('fsp.col.command') },
+              { key: 'dur', label: tr('fsp.col.dur') }
+            ],
+          rows: cRows,
+          emptyText: tr('fsp.emptyCommands')
+        });
+
+        const progStats = (core && typeof core.computeCommandProgramStats === 'function')
+          ? core.computeCommandProgramStats(matchedCmds)
+          : (ld.programStats || []);
+        const pRows = progStats.slice(0, tier === 'FS' ? 16 : 8).map((p) => ({
+          f: `prog:${p.program}`,
+          warn: p.failCount > 0,
+          cells: rich
+            ? [
+              String(p.count),
+              escHtml(p.program),
+              p.failCount > 0 ? `<span class="fsp-bad">${p.failCount}</span>` : '0',
+              p.totalDurationSec > 0 ? formatHms(p.totalDurationSec) : '—',
+              p.maxDurationSec > 0 ? `${p.maxDurationSec.toFixed(1)}s` : '—',
+              p.successRatePct != null ? `${p.successRatePct}%` : '—'
+            ]
+            : [
+              String(p.count),
+              escHtml(p.program),
+              p.failCount > 0 ? `<span class="fsp-bad">${p.failCount}</span>` : '0'
+            ],
+          sv: rich
+            ? [p.count, p.program, p.failCount, p.totalDurationSec, p.maxDurationSec, p.successRatePct ?? -1]
+            : [p.count, p.program, p.failCount]
+        }));
+        const tP = renderSortableTable({
+          tableId: 'cmd_p',
+          cls: 'fsp-li',
+          columns: rich
+            ? [
+              { key: 'count', label: tr('fsp.col.count') },
+              { key: 'prog', label: tr('fsp.col.program') },
+              { key: 'fail', label: tr('fsp.col.failCount') },
+              { key: 'total', label: tr('fsp.col.total') },
+              { key: 'max', label: tr('fsp.col.max') },
+              { key: 'rate', label: tr('fsp.col.successRate') }
+            ]
+            : [
+              { key: 'count', label: tr('fsp.col.count') },
+              { key: 'prog', label: tr('fsp.col.program') },
+              { key: 'fail', label: tr('fsp.col.failCount') }
+            ],
+          rows: pRows,
+          emptyText: tr('fsp.emptyCommands')
+        });
+
+        if (tier === 'S' && cardMode === 'tab') {
+          return `${tkHtml}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? tL : tP}</div>`;
+        }
+        if (!split2) return `${tkHtml}<div class="fsp-bd">${tL}<hr>${tP}</div>`;
+
+        const failCmds = matchedCmds.filter((c) => c.status === 'failed').map((c) => ({
+          f: c.stepIndex != null ? `step:${c.stepIndex}` : `cmd:${c.command}`,
+          warn: true,
+          cells: [c.stepIndex != null ? `S${c.stepIndex}` : '—', escHtml(c.command), c.durationSec != null ? `${c.durationSec.toFixed(1)}s` : '—'],
+          sv: [c.stepIndex || 0, c.command, c.durationSec ?? -1]
+        }));
+        const tFail = renderSortableTable({
+          tableId: 'cmd_fail',
+          cls: 'fsp-li',
           columns: [
-            { key: 'exit', label: tr('fsp.col.exit') },
+            { key: 'step', label: tr('fsp.col.step') },
             { key: 'cmd', label: tr('fsp.col.command') },
             { key: 'dur', label: tr('fsp.col.dur') }
           ],
-          rows,
-          emptyText: tr('fsp.emptyCommands')
-        })}</div>`;
+          rows: failCmds,
+          emptyText: tr('fsp.cmd.emptyFail')
+        });
+        return `${tkHtml}<div class="fsp-split2">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.cmd.historyTitle', { n: matchedCmds.length }))}</div><div class="fsp-bd">${tL}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.cmd.progTitle'))}</div><div class="fsp-bd">${tP}<hr><div class="fsp-phdr" style="margin-top:4px">${escHtml(tr('fsp.cmd.failTitle'))}</div>${tFail}</div></div>`
+          + '</div>';
       }
 
+      // 11. 子代理
       if (id === 'agent-collab') {
         const rs = getMatchedReqs();
-        const rows = ld.agents.map((ag) => {
-          const sub = rs.filter((r) => r.agentName === ag.name);
-          const tok = sub.reduce((a, r) => a + r.totalTokens, 0);
-          let co = 0; let priced = 0;
-          for (const r of sub) if (r.isPriced && Number.isFinite(r.costUSD)) { co += r.costUSD; priced++; }
-          return {
-            f: `agent:${ag.name}`,
-            hot: !ag.isMain,
-            cells: [
-              `${dotSpan(ag.isMain ? 'b' : 'p')}${escHtml(ag.isMain ? tr('fsp.agentMain') : ag.name)}`,
-              escHtml(ag.modelShort),
-              String(sub.length),
-              formatTokM(tok),
-              priced > 0 ? co.toFixed(2) : escHtml(tr('fsp.unpriced'))
-            ],
-            sv: [ag.name, ag.modelShort, sub.length, tok, priced > 0 ? co : -1]
-          };
-        });
-        return `<div class="fsp-bd">${renderSortableTable({
-          tableId: 'agent',
-          columns: [
+        const totCost = rs.reduce((a, r) => a + (r.isPriced && Number.isFinite(r.costUSD) ? r.costUSD : 0), 0);
+        const totTok = Math.max(1, rs.reduce((a, r) => a + r.totalTokens, 0));
+        const isNarrow = iw < 470 && tier !== 'FS';
+        const showShare = iw >= 640 || tier === 'XL' || tier === 'FS';
+
+        const cols = isNarrow
+          ? [
             { key: 'agent', label: tr('fsp.col.agent') },
+            { key: 'status', label: tr('fsp.col.status') },
+            { key: 'tokens', label: tr('fsp.col.tokens') },
+            { key: 'cost', label: tr('fsp.col.cost') },
+            { key: 'act', label: tr('fsp.col.activity'), noBar: true }
+          ]
+          : [
+            { key: 'agent', label: tr('fsp.col.agent') },
+            { key: 'status', label: tr('fsp.col.status') },
             { key: 'model', label: tr('fsp.col.model') },
             { key: 'reqs', label: tr('fsp.col.req') },
             { key: 'tokens', label: tr('fsp.col.tokens') },
-            { key: 'cost', label: tr('fsp.col.cost') }
-          ],
+            { key: 'hit', label: tr('fsp.col.hit') },
+            { key: 'dur', label: tr('fsp.col.dur') },
+            { key: 'cost', label: tr('fsp.col.cost') },
+            { key: 'act', label: tr('fsp.col.activity'), noBar: true },
+            ...(showShare ? [{ key: 'share', label: tr('fsp.col.costShare'), noBar: true }] : [])
+          ];
+
+        const agentStats = ld.agents.map((ag, idx) => {
+          const sub = rs.filter((r) => r.agentName === ag.name);
+          let aIn = 0; let aCa = 0; let aOut = 0; let aCost = 0; let aPriced = 0; let aDur = 0;
+          for (const r of sub) {
+            aIn += r.freshInputTokens;
+            aCa += r.cacheReadTokens;
+            aOut += r.outputTokens;
+            if (r.isPriced && Number.isFinite(r.costUSD)) { aCost += r.costUSD; aPriced++; }
+            aDur += r.totalDurationSec;
+          }
+          const aTot = aIn + aCa + aOut;
+          const aHit = (aIn + aCa) > 0 ? (aCa / (aIn + aCa)) * 100 : null;
+          const sharePct = totCost > 0 ? (aCost / totCost) * 100 : (aTot / totTok) * 100;
+          const isRunning = sub.some((r) => r.isStreaming) || (ag.isMain && ld.isLiveStreaming);
+          const colVar = ag.isMain ? 'b' : (idx % 2 === 1 ? 'p' : 't');
+          return { ag, idx, sub, aTot, aHit, aCost, aPriced, aDur, sharePct, isRunning, colVar, latestReq: sub[0] || null };
+        });
+
+        const rows = agentStats.map((x) => {
+          const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
+          const stHtml = x.isRunning
+            ? `<span class="fsp-ru">${escHtml(tr('fsp.status.running'))}</span>`
+            : `<span class="fsp-mu">${escHtml(tr('fsp.stage.idle'))}</span>`;
+          const costHtml = x.aPriced > 0 ? x.aCost.toFixed(2) : escHtml(tr('fsp.unpriced'));
+          const waveHtml = `<canvas class="fsp-ags" data-fsp-v="ag${x.idx}"></canvas>`;
+          const shareBar = `<div style="width:${Math.max(3, Math.min(100, x.sharePct)).toFixed(1)}%"><div class="fsp-bar"><i style="width:100%;background:var(--fsp-${x.colVar})"></i></div></div>`;
+          return {
+            f: `agent:${x.ag.name}`,
+            hot: !x.ag.isMain && x.sub.length > 0,
+            cells: isNarrow
+              ? [`${dotSpan(x.colVar)}${escHtml(dispName)}`, stHtml, formatTokM(x.aTot), costHtml, waveHtml]
+              : [
+                `${dotSpan(x.colVar)}${escHtml(dispName)}`,
+                stHtml,
+                escHtml(x.ag.modelShort),
+                String(x.sub.length),
+                formatTokM(x.aTot),
+                x.aHit != null ? `${x.aHit.toFixed(1)}%` : '—',
+                x.aDur > 0 ? formatHms(x.aDur) : '—',
+                costHtml,
+                waveHtml,
+                ...(showShare ? [shareBar] : [])
+              ],
+            sv: isNarrow
+              ? [dispName, x.isRunning ? 1 : 0, x.aTot, x.aPriced > 0 ? x.aCost : -1, x.sub.length]
+              : [
+                dispName,
+                x.isRunning ? 1 : 0,
+                x.ag.modelShort,
+                x.sub.length,
+                x.aTot,
+                x.aHit ?? -1,
+                x.aDur,
+                x.aPriced > 0 ? x.aCost : -1,
+                x.sub.length,
+                ...(showShare ? [x.sharePct] : [])
+              ]
+          };
+        });
+
+        const tblHtml = renderSortableTable({
+          tableId: 'agent',
+          cls: showShare ? 'fsp-ag' : '',
+          columns: cols,
           rows,
           emptyText: tr('fsp.emptyAgents')
-        })}</div>`;
+        });
+        if ((tier !== 'XL' && tier !== 'FS') || iw < 660) {
+          return `<div class="fsp-bd">${tblHtml}</div>`;
+        }
+        const waveH = tier === 'FS' ? 112 : 62;
+        const cardsHtml = `<div class="fsp-ag-cards">${agentStats.map((x) => {
+          const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
+          const desc = x.latestReq
+            ? tr('fsp.agent.recentReq', { req: `R${x.latestReq.n}`, tok: formatTokM(x.aTot) })
+            : tr('fsp.agent.noReqs');
+          return `<div class="fsp-ag-card" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
+        }).join('')}</div>`;
+        return `<canvas class="fsp-strip" style="height:${waveH}px" data-fsp-v="agmulti"></canvas><div class="fsp-bd">${tblHtml}${cardsHtml}</div>`;
       }
 
-      // tech-drawer
+      // 12. 技术信息与附件
       if (tier === 'S' && cardMode !== 'fs') return '';
-      const attRows = (ld.attachments || []).slice(0, 20).map((a) => ({
-        cells: [
-          escHtml(a?.name || a?.path || '—'),
-          escHtml(a?.status || 'ok'),
-          a?.tokens ? formatTokK(a.tokens) : '—'
+      const lastIpc = st.ipcLatencySamples.length ? st.ipcLatencySamples[st.ipcLatencySamples.length - 1] : null;
+      const curLatMs = lastIpc ? lastIpc.latencyMs : 1.0;
+      const srcRows = [
+        {
+          cells: [escHtml(tr('fsp.tech.source')), `<span class="fsp-mu">${escHtml(ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge'))} · ${ld.requests.length} R / ${ld.steps.length} S</span>`, `<span class="fsp-ok">${escHtml(tr('fsp.tech.active'))}</span>`, `${curLatMs.toFixed(1)}ms`],
+          sv: [1, ld.requests.length, 1, curLatMs]
+        },
+        {
+          cells: [escHtml(tr('fsp.tech.collectorIpc')), `<span class="fsp-mu">${escHtml(tr('fsp.tech.seqTag', { seq: st.refreshSeq }))}</span>`, `<span class="fsp-ok">${escHtml(tr('fsp.tech.active'))}</span>`, `${curLatMs.toFixed(1)}ms`],
+          sv: [2, st.refreshSeq, 1, curLatMs]
+        },
+        {
+          cells: [escHtml(tr('fsp.tech.shadowDom')), `<span class="fsp-mu">ShadowRoot</span>`, `<span class="fsp-ok">${escHtml(tr('fsp.tech.active'))}</span>`, '16.7ms'],
+          sv: [3, 1, 1, 16.7]
+        }
+      ];
+      const tSrc = `<div class="fsp-tech-meta"><button type="button" class="fsp-gbtn" data-fsp-act="rescan">${escHtml(tr('session.tech.rescan'))}</button><span class="fsp-mu">${escHtml(tr('fsp.tech.seqTag', { seq: st.refreshSeq }))} · ${curLatMs.toFixed(1)}ms</span></div>`
+        + renderSortableTable({
+          tableId: 'tech_src',
+          cls: 'fsp-li',
+          columns: [
+            { key: 'mod', label: tr('fsp.col.module') },
+            { key: 'detail', label: tr('fsp.col.source') },
+            { key: 'status', label: tr('fsp.col.status') },
+            { key: 'latency', label: tr('fsp.col.latency') }
+          ],
+          rows: srcRows
+        });
+
+      const chHtml = `<canvas class="${stripCls}" data-fsp-v="ipclat"></canvas>`;
+      if (tier === 'L' || iw < 680) {
+        return `${chHtml}<div class="fsp-bd">${tSrc}</div>`;
+      }
+
+      const fldRows = (ld.fieldCoverage || []).map((fc) => {
+        const pCls = fc.precision === 'exact' ? 'fsp-ok' : (fc.precision === 'estimated' ? 'fsp-wa' : 'fsp-mu');
+        const pLbl = fc.precision === 'exact' ? tr('fsp.tech.exact') : (fc.precision === 'estimated' ? tr('fsp.tech.estimated') : tr('fsp.tech.missing'));
+        const covDisp = fc.totalCount > 0 ? `${fc.coveragePct.toFixed(1)}% (${fc.coveredCount}/${fc.totalCount})` : '—';
+        return {
+          cells: [escHtml(fc.fieldName), `<span class="${pCls}">${escHtml(covDisp)}</span>`, escHtml(pLbl)],
+          sv: [fc.fieldName, fc.coveragePct, fc.precision]
+        };
+      });
+      const tFld = renderSortableTable({
+        tableId: 'tech_fld',
+        cls: 'fsp-li',
+        columns: [
+          { key: 'field', label: tr('fsp.col.field') },
+          { key: 'coverage', label: tr('fsp.col.coverage') },
+          { key: 'precision', label: tr('fsp.col.precision') }
         ],
-        sv: [a?.name || '', a?.status || '', Number(a?.tokens || 0)]
-      }));
-      return `<div class="fsp-bd"><div class="fsp-tech-meta">`
-        + `<span>${escHtml(tr('fsp.tech.source'))}: <b>${escHtml(ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge'))}</b></span>`
-        + `<span>${escHtml(tr('fsp.tech.reqs'))}: <b>${ld.requests.length}</b></span>`
-        + `<span>${escHtml(tr('fsp.tech.steps'))}: <b>${ld.steps.length}</b></span>`
-        + `<button type="button" class="fsp-gbtn" data-fsp-act="rescan">${escHtml(tr('session.tech.rescan'))}</button>`
-        + `</div>`
-        + (attRows.length
-          ? renderSortableTable({
-            tableId: 'tech_att',
-            cls: 'fsp-li',
-            columns: [
-              { key: 'name', label: tr('fsp.col.attachment') },
-              { key: 'status', label: tr('fsp.col.status') },
-              { key: 'tokens', label: tr('fsp.col.tokens') }
-            ],
-            rows: attRows
-          })
-          : `<p class="fsp-mu">${escHtml(tr('fsp.tech.noAttachments'))}</p>`)
+        rows: fldRows,
+        emptyText: tr('fsp.emptyData')
+      });
+
+      const attRows = (ld.attachments || []).slice(0, 30).map((a) => {
+        const reqN = Number.isInteger(a?.reqNum) ? a.reqNum : null;
+        const sizeTok = Number(a?.tokens || 0) > 0 ? formatTokK(a.tokens) : (Number(a?.chars || 0) > 0 ? `${a.chars}c` : '—');
+        const isBad = a?.readable === false || a?.status === 'unreadable' || Boolean(a?.error);
+        return {
+          f: reqN != null ? `req:${reqN}` : undefined,
+          warn: isBad,
+          cells: [
+            escHtml(a?.name || a?.path || '—'),
+            `<span class="${isBad ? 'fsp-bad' : 'fsp-ok'}">${escHtml(a?.status || (a?.readable === false ? 'unreadable' : 'ok'))}</span>`,
+            escHtml(sizeTok),
+            reqN != null ? `R${reqN}` : '—'
+          ],
+          sv: [a?.name || '', a?.status || '', Number(a?.tokens || a?.chars || 0), reqN || 0]
+        };
+      });
+      const tAtt = renderSortableTable({
+        tableId: 'tech_att',
+        cls: 'fsp-li',
+        columns: [
+          { key: 'name', label: tr('fsp.col.attachment') },
+          { key: 'status', label: tr('fsp.col.status') },
+          { key: 'tokens', label: tr('fsp.col.tokens') },
+          { key: 'req', label: tr('fsp.col.req') }
+        ],
+        rows: attRows,
+        emptyText: tr('fsp.tech.noAttachments')
+      });
+
+      if (iw >= 1140) {
+        return `${chHtml}<div class="fsp-split3">`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tech.pipelineTitle'))}<span>#${st.refreshSeq}</span></div><div class="fsp-bd">${tSrc}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tech.coverageTitle'))}</div><div class="fsp-bd">${tFld}</div></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tech.attTitle', { n: ld.attachments.length }))}</div><div class="fsp-bd">${tAtt}</div></div>`
+          + '</div>';
+      }
+      return `${chHtml}<div class="fsp-split2">`
+        + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tech.pipelineTitle'))}</div><div class="fsp-bd">${tSrc}<hr><div class="fsp-phdr" style="margin-top:4px">${escHtml(tr('fsp.tech.coverageTitle'))}</div>${tFld}</div></div>`
+        + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.tech.attTitle', { n: ld.attachments.length }))}</div><div class="fsp-bd">${tAtt}</div></div>`
         + '</div>';
     }
 
@@ -2345,13 +3119,13 @@
 
     const MINI_CANVAS_KIND = {
       'execution-trace': 'ticksAll',
-      'token-breakdown': 'scopeMini',
+      'token-breakdown': 'scope',
       'timing-speed': 'wfall',
-      'context-inspector': 'ctxmap',
-      'context-events': 'evlineMini',
-      'file-radar': 'ticksAll',
-      'command-audit': 'ticksAll',
-      'agent-collab': 'scopeMini',
+      'context-inspector': 'memmap',
+      'context-events': 'evline',
+      'file-radar': 'fmatrix',
+      'command-audit': 'ticks',
+      'agent-collab': 'ag0',
       'tech-drawer': 'hb'
     };
 
@@ -2464,25 +3238,58 @@
           if (tier === 'S') {
             extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
-          meta = eff.hasAnyPriced ? `${formatUsd(eff.totalCostUSD, 2)} · ${tr('fsp.kpi.savedPrefix')} ${formatUsd(eff.cacheSavingsUSD, 2)}` : tr('fsp.unpriced');
+          const costStr = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
+          meta = mm.on
+            ? `<span class="fsp-fc">${eff.reqCount}R · ${escHtml(costStr)}</span>`
+            : (eff.hasAnyPriced ? `${escHtml(costStr)} · ${escHtml(tr('fsp.kpi.savedPrefix'))} ${escHtml(formatUsd(eff.cacheSavingsUSD, 2))}` : escHtml(costStr));
         } else if (id === 'timing-speed') {
-          meta = `${eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—'} · ${tr('fsp.noBrush')}`;
+          const showTabs = tier === 'S' || iw < 660 || (tier !== 'XL' && tier !== 'FS');
+          if (showTabs) {
+            const tList = tier === 'S' ? [tr('fsp.tab.phase'), tr('fsp.tab.tool'), tr('fsp.tab.req')] : [tr('fsp.tab.tool'), tr('fsp.tab.req')];
+            extraTabs = `<span class="fsp-tabs">${tList.map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+          }
+          meta = mm.on
+            ? `<span class="fsp-fc">${mm.reqs.size}R</span> · ${escHtml(tr('fsp.noBrush'))}`
+            : `${eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—'} · ${escHtml(tr('fsp.noBrush'))}`;
         } else if (id === 'context-inspector') {
-          meta = ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge');
+          if (tier === 'S') {
+            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+          }
+          const actCat = emk('cat');
+          const actMr = getScopeVal('mrange');
+          meta = actCat
+            ? `<span class="fsp-fc">${escHtml(tr(`fsp.cat.${actCat}`))}</span>`
+            : (actMr
+              ? `<span class="fsp-fc">${escHtml(actMr)}K</span>`
+              : `${escHtml(formatTokK(ld.contextStructure.residentTokens))} / ${escHtml(formatTokK(ld.contextLimit))}`);
         } else if (id === 'context-events') {
-          meta = tr('fsp.brief.events', { n: ld.events.length, cmp: eff.compactionCount });
+          meta = iw < 300 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
         } else if (id === 'file-radar') {
-          const untested = ld.files.filter((f) => f.testStatus === 'untested').length;
-          meta = untested > 0 ? `<span class="fsp-wa">${escHtml(tr('fsp.file.untestedN', { n: untested }))}</span>` : `${ld.files.length}`;
+          if (tier === 'S') {
+            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+          }
+          const fSub = ld.files.filter((f) => !mm.on || mm.files.has(f.basename));
+          const untested = fSub.filter((f) => f.testStatus === 'untested' || f.testStatus === 'tested_fail').length;
+          meta = mm.on
+            ? `<span class="fsp-fc">${fSub.length}</span>`
+            : (untested > 0 ? `<span class="fsp-wa">${escHtml(tr('fsp.file.untestedN', { n: untested }))}</span>` : `<span class="fsp-ok">${escHtml(tr('fsp.file.allTested'))}</span>`) + (iw > 260 ? ` · ${ld.files.length}` : '');
         } else if (id === 'command-audit') {
-          meta = `${eff.failCmdCount ? `<span class="fsp-bad">${escHtml(tr('fsp.cmd.failN', { n: eff.failCmdCount }))}</span>` : `<span class="fsp-ok">${escHtml(tr('fsp.cmd.failN', { n: 0 }))}</span>`} / ${ld.commands.length}`;
+          if (tier === 'S') {
+            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.recent'), tr('fsp.tab.program')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+          }
+          const cSub = getMatchedCommands();
+          const fCnt = cSub.filter((c) => c.status === 'failed').length;
+          meta = scopeLink('flag:failed', fCnt ? `<span class="fsp-bad">${escHtml(tr('fsp.cmd.failN', { n: fCnt }))}</span>` : `<span class="fsp-ok">${escHtml(tr('fsp.cmd.failN', { n: 0 }))}</span>`) + ` / ${cSub.length}`;
         } else if (id === 'agent-collab') {
-          meta = tr('fsp.brief.agents', { n: ld.agents.length, reqs: mm.on ? mm.reqs.size : ld.requests.length });
+          const rs = getMatchedReqs();
+          const subCost = rs.filter((r) => r.agentRole === 'subagent' && r.isPriced && Number.isFinite(r.costUSD)).reduce((a, r) => a + r.costUSD, 0);
+          meta = escHtml(tr('fsp.agent.activeSub', { n: ld.agents.length, cost: eff.hasAnyPriced ? formatUsd(subCost, 2) : tr('fsp.unpriced') }));
         } else if (id === 'tech-drawer') {
           const expAct = tier === 'S'
             ? `<span class="fsp-lk" data-fsp-techexp="1">${escHtml(tr('fsp.expand'))}</span>`
             : `<span class="fsp-lk" data-fsp-techexp="0">${escHtml(tr('fsp.collapse'))}</span>`;
-          meta = `<canvas class="fsp-hb" data-fsp-v="hb"></canvas> ${escHtml(summaryBriefText('tech-drawer'))} · ${expAct}`;
+          const srcLbl = ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge');
+          meta = `<canvas class="fsp-hb" data-fsp-v="hb"></canvas> ${iw > 420 ? `${escHtml(srcLbl)} · #${st.refreshSeq} · ` : `#${st.refreshSeq} · `}${escHtml(summaryBriefText('tech-drawer'))} · ${expAct}`;
         }
         html = buildCardHead(id, meta, tier, extraTabs) + renderSecondaryCardBody(id, iw, h, cardMode, tier);
       }
@@ -2565,86 +3372,230 @@
       drawSelBox(ctx, x1, x2, 0, bh, pal);
     };
 
+    const measureAxisLeft = (ctx, labels, minPx, canvasW, pad = 10) => {
+      let maxW = 0;
+      for (const lbl of labels) {
+        if (!lbl) continue;
+        const mw = ctx.measureText(String(lbl)).width;
+        if (mw > maxW) maxW = mw;
+      }
+      const cap = Math.max(minPx, Math.floor(canvasW * 0.32));
+      return Math.min(cap, Math.max(minPx, Math.ceil(maxW) + pad));
+    };
+
+    const drawMemGrid = (ctx, X0, Y0, mw, mh, unit, rows, cv, pal) => {
+      const ld = getLedger();
+      const limitK = Math.max(16, Math.round(ld.contextLimit / 1000));
+      const usedK = ld.contextUsed / 1000;
+      const threshK = ld.compactThreshold / 1000;
+      const nCells = Math.max(8, Math.ceil(limitK / unit));
+      const cols = Math.ceil(nCells / rows);
+      const cw = mw / cols;
+      const ch = mh / rows;
+      const gap = cw > 4 ? 1 : 0.5;
+      const items = ld.contextStructure.items || [];
+      const catRanges = [];
+      let accK = 0;
+      items.forEach((it, idx) => {
+        const kVal = it.tokens / 1000;
+        catRanges.push({ start: accK, end: accK + kVal, key: it.key, color: pal.cats[idx] || it.color });
+        accK += kVal;
+      });
+      const catForK = (k) => {
+        for (const cr of catRanges) if (k >= cr.start && k < cr.end) return cr;
+        return catRanges[catRanges.length - 1] || { key: 'dialogue', color: pal.b };
+      };
+      const mr = getScopeVal('mrange');
+      const [mr0, mr1] = mr ? mr.split('-').map(Number) : [-1, -1];
+      const ec = emk('cat');
+      const H = st.hover.cv === cv ? st.hover : null;
+      let hit = null;
+
+      for (let i = 0; i < nCells; i++) {
+        const r = Math.floor(i / cols);
+        const q = i % cols;
+        const X = X0 + q * cw;
+        const Y = Y0 + r * ch;
+        const k0 = i * unit;
+        const k1 = k0 + unit;
+        const inMr = Boolean(mr && k1 > mr0 && k0 < mr1);
+        const isThreshCell = k0 <= threshK && k1 > threshK;
+        const cellW = Math.max(0.8, cw - gap);
+        const cellH = Math.max(0.8, ch - gap);
+
+        if (k0 < usedK) {
+          const cat = catForK(k0);
+          const dim = (ec && ec !== cat.key) || (mr && !inMr);
+          ctx.fillStyle = hexToRgba(cat.color, dim ? 0.2 : 0.86);
+          ctx.fillRect(X, Y, cellW, cellH);
+        } else {
+          ctx.fillStyle = isThreshCell ? pal.threshFill : pal.emptyCell;
+          ctx.fillRect(X, Y, cellW, cellH);
+          if (cw >= 5 && ch >= 5 && !isThreshCell) {
+            ctx.strokeStyle = pal.emptyStroke;
+            ctx.lineWidth = 0.5;
+            ctx.strokeRect(X + 0.25, Y + 0.25, Math.max(0.5, cellW - 0.5), Math.max(0.5, cellH - 0.5));
+          }
+        }
+        if (inMr) {
+          ctx.strokeStyle = pal.selStroke;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(X, Y, Math.max(1, cellW), Math.max(1, cellH));
+        }
+        if (isThreshCell) {
+          if (k0 < usedK) {
+            ctx.fillStyle = pal.threshFill;
+            ctx.fillRect(X, Y, cellW, cellH);
+          }
+          ctx.strokeStyle = pal.threshStroke;
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
+        }
+        if (H && H.x >= X && H.x < X + cw && H.y >= Y && H.y < Y + ch) {
+          hit = { k0, k1, isThreshCell, cat: k0 < usedK ? catForK(k0) : null };
+        }
+      }
+      return { hit, limitK, usedK, threshK };
+    };
+
+    const drawSparkPoints = (ctx, w, h, points, color, tStart, tEnd, fillAlpha, minVal, maxVal) => {
+      const vis = points.filter((p) => p.t >= tStart - 2 && Number.isFinite(p.v));
+      if (vis.length < 2 || tEnd <= tStart) return null;
+      let lo = minVal != null ? minVal : Math.min(...vis.map((p) => p.v));
+      let hi = maxVal != null ? maxVal : Math.max(...vis.map((p) => p.v));
+      if (hi - lo < 1e-6) { hi += 1; lo = Math.max(0, lo - 1); }
+      const X = (t) => clampNum((t - tStart) / (tEnd - tStart), 0, 1) * w;
+      const Y = (v) => h - 2 - clampNum((v - lo) / (hi - lo), 0, 1) * (h - 5);
+      ctx.beginPath();
+      vis.forEach((p, idx) => {
+        if (idx) ctx.lineTo(X(p.t), Y(p.v));
+        else ctx.moveTo(X(p.t), Y(p.v));
+      });
+      ctx.strokeStyle = hexToRgba(color, 0.92);
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      if (fillAlpha > 0) {
+        ctx.lineTo(X(vis[vis.length - 1].t), h);
+        ctx.lineTo(X(vis[0].t), h);
+        ctx.closePath();
+        ctx.fillStyle = hexToRgba(color, fillAlpha);
+        ctx.fill();
+      }
+      const last = vis[vis.length - 1];
+      return { x: X(last.t), y: Y(last.v), v: last.v };
+    };
+
+    const drawAgentSpark = (agentIdx, ctx, w, h, cv, pal) => {
+      const ld = getLedger();
+      const ag = ld.agents[agentIdx];
+      const isMini = cv.classList.contains('fsp-mini');
+      const win = 180;
+      cv._brush = isMini ? null : { kind: 'time', x0: 0, pw: w, t0: -win, t1: 0 };
+      cv._hit = ag && !isMini ? `agent:${ag.name}` : null;
+      if (!isMini) drawTimeBand(ctx, h, 0, w, -win, 0, pal);
+      if (!ag) {
+        if (!isMini) drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        return;
+      }
+      const subReqs = ld.asc.filter((r) => r.agentName === ag.name);
+      const col = ag.isMain ? pal.b : (agentIdx % 2 === 1 ? pal.p : pal.t);
+      const buckets = 24;
+      const pts = [];
+      for (let i = 0; i < buckets; i++) {
+        const tA = -win + (i / buckets) * win;
+        const tB = -win + ((i + 1) / buckets) * win;
+        let act = 0;
+        for (const r of subReqs) {
+          const rStart = r.relSec - Math.max(0.5, r.totalDurationSec || 1);
+          if (r.relSec >= tA && rStart <= tB) act += 1;
+        }
+        pts.push({ t: (tA + tB) * 0.5, v: act });
+      }
+      const endPt = drawSparkPoints(ctx, w, h, pts, col, -win, 0, 0.22, 0, Math.max(1, ...pts.map((p) => p.v)));
+      if (endPt && subReqs.length) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(endPt.x, endPt.y, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!isMini) drawBrushOverlay(ctx, h, cv, 0, h, pal);
+    };
+
     const DRAWERS = {
       ctxmap(ctx, w, h, cv, pal) {
         const ld = getLedger();
         const limitK = Math.max(16, Math.round(ld.contextLimit / 1000));
-        const usedK = ld.contextUsed / 1000;
-        const threshK = ld.compactThreshold / 1000;
         const big = h >= 60;
         const med = h >= 22 && h < 60;
         const rows = big ? 8 : (med ? 2 : 1);
         const unit = Math.max(1, Math.round(limitK / (big ? 512 : (med ? 256 : 128))));
-        const LW = big ? 44 : 0;
-        const mw = Math.max(40, w - LW);
-        const nCells = Math.max(8, Math.ceil(limitK / unit));
-        const cols = Math.ceil(nCells / rows);
-        const cw = mw / cols;
-        const ch = h / rows;
-        const gap = cw > 4 ? 1 : 0.5;
-        const items = ld.contextStructure.items || [];
-        const catRanges = [];
-        let accK = 0;
-        items.forEach((it, idx) => {
-          const kVal = it.tokens / 1000;
-          catRanges.push({ start: accK, end: accK + kVal, key: it.key, color: pal.cats[idx] || it.color });
-          accK += kVal;
-        });
-        const catForK = (k) => {
-          for (const cr of catRanges) if (k >= cr.start && k < cr.end) return cr;
-          return catRanges[catRanges.length - 1] || { key: 'dialogue', color: pal.b };
-        };
-
+        let LW = 0;
         if (big) {
           ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+          const addrLabels = [];
           for (let r = 0; r < rows; r++) {
             const addr = Math.round(((r * limitK) / rows) * 1024);
-            drawText(ctx, `0x${addr.toString(16).toUpperCase().padStart(5, '0')}`, 0, r * (h / rows) + 9, 'left', pal.sub);
+            addrLabels.push(`0x${addr.toString(16).toUpperCase().padStart(5, '0')}`);
           }
+          LW = measureAxisLeft(ctx, addrLabels, 42, w, 6);
+          addrLabels.forEach((lbl, r) => drawText(ctx, lbl, 0, r * (h / rows) + 9, 'left', pal.sub));
         }
-        const mr = getScopeVal('mrange');
-        const [mr0, mr1] = mr ? mr.split('-').map(Number) : [-1, -1];
-        const ec = emk('cat');
-        const H = st.hover.cv === cv ? st.hover : null;
-        let hit = null;
-
-        for (let i = 0; i < nCells; i++) {
-          const r = Math.floor(i / cols);
-          const q = i % cols;
-          const X = LW + q * cw;
-          const Y = r * ch;
-          const k0 = i * unit;
-          const k1 = k0 + unit;
-          const inMr = Boolean(mr && k1 > mr0 && k0 < mr1);
-          if (k0 < usedK) {
-            const cat = catForK(k0);
-            const dim = (ec && ec !== cat.key) || (mr && !inMr);
-            ctx.fillStyle = hexToRgba(cat.color, dim ? 0.2 : 0.86);
-            ctx.fillRect(X, Y, Math.max(0.6, cw - gap), Math.max(0.6, ch - gap));
-          } else {
-            ctx.fillStyle = pal.emptyCell;
-            ctx.fillRect(X, Y, Math.max(0.6, cw - gap), Math.max(0.6, ch - gap));
-          }
-          if (inMr) {
-            ctx.strokeStyle = pal.selStroke;
-            ctx.lineWidth = 1;
-            ctx.strokeRect(X, Y, Math.max(1, cw - gap), Math.max(1, ch - gap));
-          }
-          if (k0 <= threshK && k1 > threshK) {
-            ctx.strokeStyle = pal.x;
-            ctx.lineWidth = 1;
-            ctx.strokeRect(X - 0.5, Y - 0.5, cw - gap + 1, ch - gap + 1);
-          }
-          if (H && H.x >= X && H.x < X + cw && H.y >= Y && H.y < Y + ch) {
-            hit = { k0, k1, cat: k0 < usedK ? catForK(k0) : null };
-          }
-        }
+        cv._axisLeft = LW;
+        const mw = Math.max(40, w - LW);
+        const { hit } = drawMemGrid(ctx, LW, 0, mw, h, unit, rows, cv, pal);
         cv._brush = { kind: 'mem', x0: LW, pw: mw, limitK };
         cv._hit = hit?.cat ? `cat:${hit.cat.key}` : null;
         drawBrushOverlay(ctx, h, cv, 0, h, pal);
-        if (hit && !(st.brush.on && st.brush.cv === cv)) {
-          const lbl = hit.cat ? tr(`fsp.cat.${hit.cat.key}`) : tr('fsp.mem.free');
-          drawTip(ctx, w, h, H.x, h / 2, [`${hit.k0}–${hit.k1}K · ${lbl}`], pal);
+        const H = st.hover.cv === cv ? st.hover : null;
+        if (hit && H && !(st.brush.on && st.brush.cv === cv)) {
+          const lbl = hit.isThreshCell
+            ? tr('fsp.mem.compactThreshold')
+            : (hit.cat ? tr(`fsp.cat.${hit.cat.key}`) : tr('fsp.mem.free'));
+          drawTip(ctx, w, h, H.x, h / 2, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(5, '0')} · ${hit.k0}–${hit.k1}K`, lbl], pal);
+        }
+      },
+
+      memmap(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const limitK = Math.max(16, Math.round(ld.contextLimit / 1000));
+        const usedK = ld.contextUsed / 1000;
+        const remK = Math.max(0, (ld.compactThreshold - ld.contextUsed) / 1000);
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        const big = h >= 90;
+        const med = h >= 55 && h < 90;
+        const top = sm ? 0 : 12;
+        const rows = sm ? 2 : (big ? 8 : (med ? 6 : 5));
+        const unit = Math.max(1, Math.round(limitK / (big ? 512 : 256)));
+        let LW = 0;
+        if (big && !sm) {
+          ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+          const addrLabels = [];
+          for (let r = 0; r < rows; r++) {
+            const addr = Math.round(((r * limitK) / rows) * 1024);
+            addrLabels.push(`0x${addr.toString(16).toUpperCase().padStart(5, '0')}`);
+          }
+          LW = measureAxisLeft(ctx, addrLabels, 44, w, 6);
+          addrLabels.forEach((lbl, r) => drawText(ctx, lbl, 0, top + r * ((h - top) / rows) + 9, 'left', pal.sub));
+        }
+        cv._axisLeft = LW;
+        if (!sm) {
+          ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+          drawText(ctx, tr('fsp.src.memPageTitle', { u: unit }), LW, 9, 'left', pal.sub);
+          if (w > 240) {
+            drawText(ctx, `${usedK.toFixed(1)}K / ${limitK}K · ${remK.toFixed(1)}K`, w, 9, 'right', pal.text);
+          }
+        }
+        const mw = Math.max(36, w - LW);
+        const { hit } = drawMemGrid(ctx, LW, top, mw, Math.max(6, h - top), unit, rows, cv, pal);
+        cv._brush = sm ? null : { kind: 'mem', x0: LW, pw: mw, limitK };
+        cv._hit = !sm && hit?.cat ? `cat:${hit.cat.key}` : null;
+        if (!sm) drawBrushOverlay(ctx, h, cv, top, h, pal);
+        const H = st.hover.cv === cv ? st.hover : null;
+        if (hit && !sm && H && !(st.brush.on && st.brush.cv === cv)) {
+          const line2 = hit.isThreshCell
+            ? tr('fsp.mem.compactThreshold')
+            : (hit.cat ? `${tr(`fsp.cat.${hit.cat.key}`)} · ${tr('fsp.mem.clickFocus')}` : tr('fsp.mem.free'));
+          drawTip(ctx, w, h, H.x, H.y, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(6, '0')} · ${hit.k0}–${hit.k1}K`, line2], pal);
         }
       },
 
@@ -2652,16 +3603,19 @@
         const ld = getLedger();
         const asc = ld.asc;
         const layered = cv.dataset.fspLayered === '1';
-        const x0 = 54;
+        const limitTok = Math.max(1000, ld.contextLimit);
+        const ttftLbl = tr('fsp.col.ttft');
+        const outLbl = tr('fsp.col.out');
+        ctx.font = '10px "Cascadia Mono", Consolas, monospace';
+        const x0 = measureAxisLeft(ctx, [formatTokK(limitTok), formatTokK(limitTok * 0.5), '0', ttftLbl, outLbl], 42, w, 10);
+        cv._axisLeft = x0;
         const FW = w > 380 ? 74 : 0;
         const pw = Math.max(30, w - x0 - FW);
         const subH = h >= 210 ? 64 : 52;
         const H1 = Math.max(48, h - subH - 12);
         const yb = 6 + H1;
-        const limitTok = Math.max(1000, ld.contextLimit);
         const Yc = (tok) => yb - clampNum(tok / limitTok, 0, 1) * H1;
 
-        ctx.font = '10px "Cascadia Mono", Consolas, monospace';
         for (const [frac, lbl] of [[1, formatTokK(limitTok)], [0.5, formatTokK(limitTok * 0.5)], [0, '0']]) {
           const y = 6 + H1 * (1 - frac);
           ctx.strokeStyle = frac === 1 ? pal.gridStrong : pal.grid;
@@ -2670,7 +3624,7 @@
           ctx.moveTo(x0, y + 0.5);
           ctx.lineTo(w, y + 0.5);
           ctx.stroke();
-          drawText(ctx, lbl, x0 - 5, y + 4, 'right', pal.sub);
+          drawText(ctx, lbl, x0 - 6, y + 4, 'right', pal.sub);
         }
         ctx.setLineDash([]);
         const yT = Yc(ld.compactThreshold);
@@ -2755,7 +3709,6 @@
           ctx.globalAlpha = 1;
         }
 
-        // 自动压缩跳变竖线标记
         for (let i = 1; i < asc.length; i++) {
           if (asc[i].compactedFrom > 0) {
             const cx = x0 + Math.floor(i / per) * stepPx;
@@ -2769,7 +3722,6 @@
           }
         }
 
-        // 右侧剩余步数预测区
         if (FW && asc.length >= 2) {
           const fx = x0 + pw + 4;
           const rec = asc.slice(-10);
@@ -2799,8 +3751,8 @@
         }
 
         ctx.font = '9px "Cascadia Mono", Consolas, monospace';
-        drawText(ctx, tr('fsp.col.ttft'), x0 - 5, tY - 2, 'right', pal.sub);
-        drawText(ctx, tr('fsp.col.out'), x0 - 5, oY - 2, 'right', pal.sub);
+        drawText(ctx, ttftLbl, x0 - 6, tY - 2, 'right', pal.sub);
+        drawText(ctx, outLbl, x0 - 6, oY - 2, 'right', pal.sub);
         drawText(ctx, 'R1', x0, h - 2, 'left', pal.sub);
         drawText(ctx, `R${asc.length}`, x0 + pw, h - 2, 'right', pal.sub);
 
@@ -2818,7 +3770,7 @@
           drawTip(ctx, w, h, H.x, Math.min(H.y, H1 / 2), [
             `R${q.n} · S${q.stepIndex}`,
             `${tr('fsp.col.ctx')} ${formatTokK(q.contextTokens)} · +${formatTokK(q.freshInputTokens)}`,
-            `${tr('fsp.col.ttft')} ${q.ttftSec != null ? `${q.ttftSec.toFixed(1)}s` : '—'} · ${tr('fsp.col.out')} ${q.outputTokens}`
+            `${ttftLbl} ${q.ttftSec != null ? `${q.ttftSec.toFixed(1)}s` : '—'} · ${outLbl} ${q.outputTokens}`
           ], pal);
         }
         drawBrushOverlay(ctx, h, cv, 4, h - 13, pal);
@@ -2826,12 +3778,15 @@
 
       reqpulse(ctx, w, h, cv, pal) {
         const asc = getLedger().asc;
-        const x0 = 36;
+        ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
+        const costLbl = tr('fsp.col.cost');
+        const durLbl = tr('fsp.col.dur');
+        const x0 = measureAxisLeft(ctx, [costLbl, durLbl], 36, w, 8);
+        cv._axisLeft = x0;
         const pw = Math.max(24, w - x0 - 8);
         const mid = Math.floor(h * 0.48);
-        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
-        drawText(ctx, '$', x0 - 4, 10, 'right', pal.g);
-        drawText(ctx, 's', x0 - 4, mid + 11, 'right', pal.a);
+        drawText(ctx, costLbl, x0 - 4, 10, 'right', pal.g);
+        drawText(ctx, durLbl, x0 - 4, mid + 11, 'right', pal.a);
         ctx.fillStyle = pal.grid;
         ctx.fillRect(x0, mid, pw, 1);
 
@@ -2878,7 +3833,7 @@
           cv._hit = `req:${q.n}`;
           drawTip(ctx, w, h, H.x, h / 2, [
             `R${q.n} · ${q.isPriced ? formatUsd(q.costUSD, 3) : tr('fsp.unpriced')}`,
-            `${tr('fsp.col.dur')} ${q.totalDurationSec.toFixed(1)}s`
+            `${durLbl} ${q.totalDurationSec.toFixed(1)}s`
           ], pal);
         }
         drawBrushOverlay(ctx, h, cv, 1, h - 1, pal);
@@ -2888,7 +3843,10 @@
         const ld = getLedger();
         const lanes = ['model', 'command', 'file', 'search', 'subagent', 'background'];
         const laneCols = [pal.b, pal.a, pal.t, pal.sub, pal.p, pal.sub];
-        const x0 = 58;
+        const laneLabels = lanes.map((ln) => tr(`fsp.lane.${ln}`));
+        ctx.font = '9.5px "Cascadia Mono", Consolas, monospace';
+        const x0 = measureAxisLeft(ctx, laneLabels, 50, w, 10);
+        cv._axisLeft = x0;
         const RM = w > 360 ? 44 : 0;
         const pw = Math.max(40, w - x0 - RM);
         const win = st.traceWinSec || Math.max(90, Math.round(pw / 2));
@@ -2900,9 +3858,8 @@
         const H = st.hover.cv === cv ? st.hover : null;
 
         cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
-        ctx.font = '9.5px "Cascadia Mono", Consolas, monospace';
-        lanes.forEach((ln, idx) => {
-          drawText(ctx, tr(`fsp.lane.${ln}`), 0, barH + idx * laneH, 'left', pal.sub);
+        laneLabels.forEach((lbl, idx) => {
+          drawText(ctx, lbl, 0, barH + idx * laneH, 'left', pal.sub);
           ctx.fillStyle = pal.laneBg;
           ctx.fillRect(x0, 2 + idx * laneH, pw, barH);
         });
@@ -2960,46 +3917,622 @@
         drawBrushOverlay(ctx, h, cv, 2, botY, pal);
         if (hit && !(st.brush.on && st.brush.cv === cv)) {
           drawTip(ctx, w, h, H.x, H.y, [
-            `S${hit.stepId} · ${tr(`fsp.lane.${hit.lane}`)}`,
+            `S${hit.stepId} · ${laneLabels[Math.max(0, lanes.indexOf(hit.lane))]}`,
             hit.summary.slice(0, 36),
             hit.durationSec != null ? `${hit.durationSec.toFixed(1)}s` : '—'
           ], pal);
         }
       },
 
+      scope(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const samples = Array.isArray(ld.flowSamples) ? ld.flowSamples : [];
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        const tri = !sm && h >= 58;
+        ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
+        const pkRd = Math.max(100, ...samples.map((s) => s.readRateTokSec || 0));
+        const pkOut = Math.max(40, ...samples.map((s) => s.outRateTokSec || 0));
+        const pkBurn = Math.max(0.05, ...samples.map((s) => s.costRateUsdMin || 0));
+        const ax = sm ? 0 : measureAxisLeft(ctx, ['READ', `${formatTokK(pkRd)}/s`, 'OUT', `${Math.round(pkOut)}t/s`, ...(tri ? ['$/min', `$${pkBurn.toFixed(2)}`] : [])], 38, w, 8);
+        cv._axisLeft = ax;
+        const pw = Math.max(24, w - ax);
+        const minRel = samples.length ? Math.min(-30, samples[0].relSec) : -60;
+        const tStart = Math.max(-900, minRel);
+        const tEnd = 0;
+        const ch = sm ? h : (tri ? (h - 6) / 3 : (h - 4) / 2);
+        const y1 = sm ? 0 : 1;
+        const y2 = sm ? 0 : ch + 3;
+        const y3 = tri ? ch * 2 + 5 : 0;
+
+        cv._brush = sm ? null : { kind: 'time', x0: ax, pw, t0: tStart, t1: tEnd };
+        if (!sm) {
+          drawTimeBand(ctx, h, ax, pw, tStart, tEnd, pal);
+          ctx.fillStyle = pal.grid;
+          ctx.fillRect(ax, y2 - 1.5, pw, 1);
+          if (tri) ctx.fillRect(ax, y3 - 1.5, pw, 1);
+        }
+
+        const mm = getMatchState();
+        const X = (rel) => ax + clampNum((rel - tStart) / Math.max(1, tEnd - tStart), 0, 1) * pw;
+        const barW = Math.max(1.8, Math.min(4.5, pw / Math.max(20, samples.length)));
+        for (const s of samples) {
+          const xx = X(s.relSec);
+          if (xx < ax) continue;
+          const okk = !mm.on || mm.reqs.has(s.reqNum);
+          ctx.globalAlpha = okk ? 0.9 : 0.2;
+          if (s.readRateTokSec > 0) {
+            const hh = Math.sqrt(clampNum(s.readRateTokSec / pkRd, 0, 1)) * (ch - 2);
+            ctx.fillStyle = pal.t;
+            ctx.fillRect(xx, y1 + ch - hh, barW, hh);
+          }
+          if (s.outRateTokSec > 0) {
+            const hh = clampNum(s.outRateTokSec / pkOut, 0, 1) * (ch - 2);
+            ctx.fillStyle = pal.a;
+            ctx.fillRect(xx, sm ? h - hh : y2 + ch - hh, barW, hh);
+          }
+          if (tri && s.costRateUsdMin > 0) {
+            const hh = clampNum(s.costRateUsdMin / pkBurn, 0, 1) * (ch - 2);
+            ctx.fillStyle = pal.g;
+            ctx.fillRect(xx, y3 + ch - hh, barW, hh);
+          }
+        }
+        ctx.globalAlpha = 1;
+        if (sm) { cv._hit = null; return; }
+
+        drawText(ctx, 'READ', 0, 8, 'left', pal.t);
+        drawText(ctx, `${formatTokK(pkRd)}/s`, 0, 17, 'left', pal.sub);
+        drawText(ctx, 'OUT', 0, y2 + 8, 'left', pal.a);
+        drawText(ctx, `${Math.round(pkOut)}t/s`, 0, y2 + 17, 'left', pal.sub);
+        const last = samples[samples.length - 1] || null;
+        drawText(ctx, last?.readRateTokSec ? `${formatTokK(last.readRateTokSec)}/s` : '—', w - 2, 9, 'right', pal.text);
+        drawText(ctx, last?.outRateTokSec ? `${Math.round(last.outRateTokSec)} t/s` : '—', w - 2, y2 + 9, 'right', pal.text);
+        if (tri) {
+          drawText(ctx, '$/min', 0, y3 + 8, 'left', pal.g);
+          drawText(ctx, `$${pkBurn.toFixed(2)}`, 0, y3 + 17, 'left', pal.sub);
+          drawText(ctx, last?.costRateUsdMin ? `$${last.costRateUsdMin.toFixed(2)}/m` : '—', w - 2, y3 + 9, 'right', pal.g);
+        }
+
+        const H = st.hover.cv === cv ? st.hover : null;
+        cv._hit = H && H.x > ax ? (tri && H.y >= y3 ? 'tok:cost' : (H.y < y2 ? 'tok:cache' : 'tok:out')) : null;
+        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        if (H && H.x > ax && samples.length && !(st.brush.on && st.brush.cv === cv)) {
+          const tHov = tStart + ((H.x - ax) / pw) * (tEnd - tStart);
+          const near = samples.reduce((best, s) => (Math.abs(s.relSec - tHov) < Math.abs(best.relSec - tHov) ? s : best), samples[0]);
+          ctx.strokeStyle = pal.selStroke;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(H.x) + 0.5, 0);
+          ctx.lineTo(Math.round(H.x) + 0.5, h);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          drawTip(ctx, w, h, H.x, h / 2, [
+            `R${near.reqNum} · ${formatRelSec(near.relSec, tr('fsp.now'))}`,
+            `READ ${formatTokK(near.readRateTokSec)}/s · OUT ${Math.round(near.outRateTokSec)} t/s`,
+            `$/min $${(near.costRateUsdMin || 0).toFixed(3)}`
+          ], pal);
+        }
+      },
+
       wfall(ctx, w, h, cv, pal) {
-        // 耗时瀑布明确不绑定拖选区间
+        // 耗时与速度卡严禁拖选
         cv._brush = null;
         const pool = getMatchedReqs();
-        const sm = h < 20;
-        const rows = sm ? 3 : Math.max(4, Math.min(10, Math.floor(h / 7)));
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        const rows = sm ? 3 : Math.max(5, Math.min(18, Math.floor(h / 8)));
         const list = pool.slice(0, rows).reverse();
         if (!list.length) { cv._hit = null; return; }
-        const LW = sm ? 0 : 28;
-        const pw = Math.max(20, w - LW - 4);
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+        const LW = sm ? 0 : measureAxisLeft(ctx, list.map((r) => `R${r.n}`), 30, w, 6);
+        cv._axisLeft = LW;
+        const RW = sm ? 0 : Math.min(72, Math.max(56, Math.floor(w * 0.22)));
+        const pw = Math.max(24, w - LW - RW);
         const rh = h / list.length;
         const mx = Math.max(5, ...list.map((r) => r.totalDurationSec || 1));
+        const sc = Math.max(0.4, (pw - (sm ? 0 : 28)) / mx);
+
+        const durs = pool.slice(0, 60).map((r) => r.totalDurationSec || 0).filter((v) => v > 0).sort((a, b) => a - b);
+        const p50 = durs.length ? durs[Math.floor(durs.length * 0.5)] : 0;
+        const p95 = durs.length ? durs[Math.min(durs.length - 1, Math.floor(durs.length * 0.95))] : 0;
+        if (!sm && durs.length) {
+          for (const [val, col] of [[p50, pal.gridStrong], [p95, hexToRgba(pal.a, 0.65)]]) {
+            const xx = LW + val * sc;
+            if (xx < w - RW) {
+              ctx.strokeStyle = col;
+              ctx.setLineDash([2, 2]);
+              ctx.beginPath();
+              ctx.moveTo(xx + 0.5, 0);
+              ctx.lineTo(xx + 0.5, h);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+        }
+
         const H = st.hover.cv === cv ? st.hover : null;
         let hitIdx = -1;
         list.forEach((r, idx) => {
           const y = idx * rh + 1;
           const bh = Math.max(2, rh - 2);
-          const ttW = ((r.ttftSec || 0) / mx) * pw;
-          const outW = (Math.max(0, (r.modelDurationSec || 0) - (r.ttftSec || 0)) / mx) * pw;
-          const tlW = ((r.toolDurationSec || 0) / mx) * pw;
-          ctx.fillStyle = pal.a;
-          ctx.fillRect(LW, y, ttW, bh);
-          ctx.fillStyle = pal.b;
-          ctx.fillRect(LW + ttW + 1, y, outW, bh);
-          ctx.fillStyle = pal.t;
-          ctx.fillRect(LW + ttW + outW + 2, y, tlW, bh);
-          if (!sm && rh >= 7) {
-            ctx.font = '8px "Cascadia Mono", Consolas, monospace';
-            drawText(ctx, `R${r.n}`, 0, y + bh, 'left', pal.sub);
+          const ttSec = r.ttftSec || 0;
+          const outSec = Math.max(0, (r.modelDurationSec || 0) - ttSec);
+          const tlSec = r.toolDurationSec || 0;
+          const a = ttSec * sc;
+          const b = outSec * sc;
+          const c = tlSec * sc;
+          if (H && H.y >= idx * rh && H.y < (idx + 1) * rh) {
+            hitIdx = idx;
+            ctx.fillStyle = pal.selFill;
+            ctx.fillRect(0, idx * rh, w, rh);
           }
-          if (H && H.y >= idx * rh && H.y < (idx + 1) * rh) hitIdx = idx;
+          ctx.fillStyle = pal.a;
+          ctx.fillRect(LW, y, a, bh);
+          ctx.fillStyle = pal.b;
+          ctx.fillRect(LW + a + 1, y, b, bh);
+          ctx.fillStyle = hexToRgba(pal.t, 0.85);
+          ctx.fillRect(LW + a + b + 2, y, c, bh);
+          if (r.isStreaming) {
+            ctx.fillStyle = pal.b;
+            ctx.beginPath();
+            ctx.arc(LW + a + b + c + 4, y + bh / 2, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (!sm && rh >= 6.5) {
+            drawText(ctx, `R${r.n}`, 0, y + bh - 0.5, 'left', r.isStreaming ? pal.b : pal.sub);
+            drawText(ctx, `${r.totalDurationSec.toFixed(1)}s`, Math.min(w - RW - 24, LW + a + b + c + 5), y + bh - 0.5, 'left', pal.text);
+          }
         });
+        if (!sm) {
+          const lg = h >= 70 ? 11 : 8;
+          drawText(ctx, `P50 ${p50.toFixed(1)}s`, w, 9, 'right', pal.text);
+          drawText(ctx, `P95 ${p95.toFixed(1)}s`, w, 19, 'right', pal.a);
+          drawText(ctx, `■${tr('fsp.col.ttft')}`, w - RW + 4, h - 2 - lg * 2, 'left', pal.a);
+          drawText(ctx, `■${tr('fsp.col.out')}`, w - RW + 4, h - 2 - lg, 'left', pal.b);
+          drawText(ctx, `■${tr('fsp.col.tool')}`, w - RW + 4, h - 2, 'left', pal.t);
+        }
         cv._hit = !sm && hitIdx >= 0 ? `req:${list[hitIdx].n}` : null;
+        if (!sm && hitIdx >= 0 && H) {
+          const q = list[hitIdx];
+          const outSec = Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0));
+          const tlPrefix = q.toolDurEstimated && q.toolDurationSec > 0 ? tr('fsp.approxPrefix') : '';
+          drawTip(ctx, w - RW, h, H.x, H.y, [
+            `R${q.n} · ${q.totalDurationSec.toFixed(1)}s`,
+            `${tr('fsp.col.ttft')} ${(q.ttftSec || 0).toFixed(1)}s · ${tr('fsp.col.out')} ${outSec.toFixed(1)}s · ${tr('fsp.col.tool')} ${tlPrefix}${(q.toolDurationSec || 0).toFixed(1)}s`
+          ], pal);
+        }
+      },
+
+      spdist(ctx, w, h, cv, pal) {
+        // 耗时与速度卡严禁拖选
+        cv._brush = null;
+        const rs = getMatchedReqs();
+        const mid = Math.floor(w * 0.46);
+        const B = 14;
+        const bins = new Array(B).fill(0);
+        const mxT = 10;
+        const ttList = rs.filter((r) => Number.isFinite(r.ttftSec) && r.ttftSec >= 0);
+        for (const r of ttList) {
+          bins[Math.min(B - 1, Math.floor((r.ttftSec / mxT) * B))] += 1;
+        }
+        const bm = Math.max(1, ...bins);
+        const bw = Math.max(2, (mid - 10) / B);
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+        drawText(ctx, tr('fsp.time.ttftDist'), 0, 8, 'left', pal.sub);
+        drawText(ctx, tr('fsp.time.tpsCurve'), mid + 8, 8, 'left', pal.sub);
+        bins.forEach((cnt, i) => {
+          const hh = (cnt / bm) * Math.max(8, h - 22);
+          ctx.fillStyle = i >= B * 0.6 ? pal.a : hexToRgba(pal.t, 0.85);
+          ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), hh);
+        });
+        drawText(ctx, '0s', 0, h - 1, 'left', pal.sub);
+        drawText(ctx, '6s+', mid - 12, h - 1, 'right', pal.a);
+
+        const spReqs = rs.filter((r) => Number.isFinite(r.tps) && r.tps > 0).slice(0, 40).reverse();
+        const sw = Math.max(20, w - mid - 10);
+        const H = st.hover.cv === cv ? st.hover : null;
+        let hitReq = null;
+        if (spReqs.length > 1) {
+          const spMin = Math.min(...spReqs.map((r) => r.tps));
+          const spMax = Math.max(spMin + 10, ...spReqs.map((r) => r.tps));
+          ctx.beginPath();
+          spReqs.forEach((r, i) => {
+            const xx = mid + 8 + (i / (spReqs.length - 1)) * sw;
+            const yy = h - 10 - clampNum((r.tps - spMin) / (spMax - spMin), 0, 1) * Math.max(8, h - 22);
+            if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
+          });
+          ctx.strokeStyle = pal.b;
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          drawText(ctx, `${Math.round(spMin)}`, mid + 8, h - 1, 'left', pal.sub);
+          drawText(ctx, `${Math.round(spMax)} t/s`, w, h - 1, 'right', pal.b);
+          if (H && H.x >= mid + 8 && H.x <= w) {
+            const idx = clampNum(Math.round(((H.x - (mid + 8)) / sw) * (spReqs.length - 1)), 0, spReqs.length - 1);
+            hitReq = spReqs[idx];
+            drawTip(ctx, w, h, H.x, H.y, [`R${hitReq.n}`, `${Math.round(hitReq.tps)} t/s · TTFT ${hitReq.ttftSec != null ? `${hitReq.ttftSec.toFixed(1)}s` : '—'}`], pal);
+          }
+        }
+        cv._hit = hitReq ? `req:${hitReq.n}` : null;
+      },
+
+      evline(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        const maxStep = Math.max(4, ...ld.asc.map((r) => r.stepIndex), ...ld.steps.map((s) => s.stepId), ...ld.events.map((e) => e.stepIndex || 0));
+        const mx = maxStep + 2;
+        const X = (s) => clampNum(s / mx, 0, 1) * w;
+        const base = h - (sm ? 2 : 11);
+        const limitTok = Math.max(1000, ld.contextLimit);
+        const Y = (tok) => base - clampNum(tok / limitTok, 0, 1) * Math.max(6, base - 5);
+        const H = st.hover.cv === cv ? st.hover : null;
+        cv._brush = sm ? null : { kind: 'step', w, mx, maxStep };
+
+        const mm = getMatchState();
+        if (!sm && mm.bounds && mm.bounds.sMin != null && mm.bounds.sMax != null) {
+          drawSelBox(ctx, X(mm.bounds.sMin), X(Math.max(mm.bounds.sMin + 1, mm.bounds.sMax)), 0, base, pal);
+        }
+        if (!sm) {
+          const yT = Y(ld.compactThreshold);
+          ctx.strokeStyle = hexToRgba(pal.x, 0.58);
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, yT + 0.5);
+          ctx.lineTo(w, yT + 0.5);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+          drawText(ctx, 'S1', 0, h - 1, 'left', pal.sub);
+          if (h >= 60) drawText(ctx, `S${Math.round(maxStep / 2)}`, w / 2, h - 1, 'center', pal.sub);
+          drawText(ctx, `S${maxStep}`, w, h - 1, 'right', pal.sub);
+          drawText(ctx, `${formatTokK(ld.compactThreshold)} (97%)`, w, Math.max(9, yT - 2), 'right', hexToRgba(pal.x, 0.88));
+        }
+        if (ld.asc.length) {
+          ctx.beginPath();
+          ld.asc.forEach((r, i) => {
+            if (i) ctx.lineTo(X(r.stepIndex), Y(r.contextTokens));
+            else ctx.moveTo(X(r.stepIndex), Y(r.contextTokens));
+          });
+          ctx.strokeStyle = hexToRgba(pal.t, 0.72);
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          ctx.lineTo(X(ld.asc[ld.asc.length - 1].stepIndex), base);
+          ctx.lineTo(X(ld.asc[0].stepIndex), base);
+          ctx.closePath();
+          ctx.fillStyle = hexToRgba(pal.t, 0.12);
+          ctx.fill();
+        }
+        let near = null;
+        let nd = 10;
+        for (const ev of ld.events) {
+          const sn = ev.stepIndex ?? 1;
+          const xx = X(sn);
+          const col = ev.type === 'compaction' ? pal.g
+            : (ev.type === 'injection' ? pal.b
+              : (ev.type === 'error' || ev.type === 'retry' ? pal.x
+                : (ev.type === 'cache_break' ? pal.a : (ev.type === 'trim' ? pal.t : pal.sub))));
+          const okk = !mm.on || mm.evs.has(ev.id);
+          ctx.globalAlpha = okk ? 1 : 0.22;
+          ctx.fillStyle = col;
+          if (ev.type === 'compaction') {
+            ctx.fillRect(xx - 0.5, 5, 1.2, Math.max(2, base - 5));
+            ctx.beginPath();
+            ctx.moveTo(xx - 4, 3);
+            ctx.lineTo(xx + 4, 3);
+            ctx.lineTo(xx, 8.5);
+            ctx.fill();
+          } else {
+            const yy = (ev.type === 'injection' || ev.type === 'trim') ? base - 3 : base - 8;
+            ctx.beginPath();
+            ctx.arc(xx, yy, sm ? 1.6 : (h >= 60 ? 3 : 2.3), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (H && Math.abs(H.x - xx) < nd) { nd = Math.abs(H.x - xx); near = { ev, xx }; }
+        }
+        ctx.globalAlpha = 1;
+        if (!sm) drawBrushOverlay(ctx, h, cv, 0, base, pal);
+        cv._hit = near && !sm ? (near.ev.stepIndex != null ? `step:${near.ev.stepIndex}` : `ev:${near.ev.type}`) : null;
+        if (near && !sm && !(st.brush.on && st.brush.cv === cv)) {
+          ctx.strokeStyle = pal.selStroke;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(near.xx) + 0.5, 0);
+          ctx.lineTo(Math.round(near.xx) + 0.5, base);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const deltaTxt = near.ev.deltaTokens ? `${near.ev.deltaTokens > 0 ? '+' : ''}${formatTokK(near.ev.deltaTokens)}` : (near.ev.tokensSaved ? `-${formatTokK(near.ev.tokensSaved)}` : '');
+          drawTip(ctx, w, h, near.xx, h / 2, [
+            `${near.ev.stepIndex != null ? `S${near.ev.stepIndex} ` : ''}${near.ev.summary.slice(0, 34)}`,
+            deltaTxt || tr(`fsp.ev.${near.ev.type}`)
+          ], pal);
+        }
+      },
+
+      fmatrix(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        const big = h >= 90;
+        const med = h >= 56 && h < 90;
+        const rows = sm ? 3 : (big ? 10 : (med ? 7 : 5));
+        const files = ld.files;
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+        const nowLbl = tr('fsp.now');
+        const LW = sm ? 0 : measureAxisLeft(ctx, ['-10m', nowLbl], 28, w, 6);
+        cv._axisLeft = LW;
+        const RW = sm ? 0 : 54;
+        const plotW = Math.max(24, w - LW - RW);
+        if (!files.length) {
+          cv._brush = null;
+          cv._hit = null;
+          if (!sm) drawText(ctx, tr('fsp.emptyFiles'), LW + plotW / 2, h / 2, 'center', pal.sub);
+          return;
+        }
+        const cols = Math.min(files.length, Math.max(1, Math.min(files.length, Math.floor(plotW / (big ? 9 : 7)))));
+        const cw = plotW / cols;
+        const rh = h / rows;
+        const fileList = files.slice(0, cols);
+        cv._brush = sm ? null : { kind: 'fmat', x0: LW, pw: plotW, cols, cw, fileNames: fileList.map((f) => f.basename) };
+
+        const fileIdxMap = new Map(fileList.map((f, i) => [f.basename, i]));
+        const maxStep = Math.max(1, ...ld.steps.map((s) => s.stepId), ...fileList.map((f) => f.lastStepIndex || 1));
+        const minStep = Math.min(maxStep, ...ld.steps.map((s) => s.stepId));
+        const spanStep = Math.max(1, maxStep - minStep + 1);
+        const gridCnt = new Map();
+        let wSum = 0; let rSum = 0; let sSum = 0;
+        const bumpCell = (fi, stepIdx, kind) => {
+          const b = clampNum(Math.floor(((stepIdx - minStep) / spanStep) * rows), 0, rows - 1);
+          const k = b * cols + fi;
+          let c = gridCnt.get(k);
+          if (!c) { c = [0, 0, 0]; gridCnt.set(k, c); }
+          if (kind === 'write') { c[0] += 1; wSum += 1; }
+          else if (kind === 'search') { c[2] += 1; sSum += 1; }
+          else { c[1] += 1; rSum += 1; }
+        };
+        for (const f of fileList) {
+          const fi = fileIdxMap.get(f.basename);
+          if (Array.isArray(f.operations) && f.operations.length) {
+            for (const op of f.operations) {
+              bumpCell(fi, op.stepIndex ?? f.lastStepIndex ?? maxStep, op.kind || f.primaryKind);
+            }
+          } else {
+            for (let i = 0; i < (f.writeCount || 0); i++) bumpCell(fi, f.lastStepIndex ?? maxStep, 'write');
+            for (let i = 0; i < (f.readCount || 0); i++) bumpCell(fi, f.lastStepIndex ?? maxStep, 'read');
+            for (let i = 0; i < (f.searchCount || 0); i++) bumpCell(fi, f.lastStepIndex ?? maxStep, 'search');
+          }
+        }
+
+        const mm = getMatchState();
+        const fsScope = getScopeVal('fset');
+        const fset = fsScope ? new Set(fsScope.split(',')) : null;
+        for (let b = 0; b < rows; b++) {
+          for (let f = 0; f < cols; f++) {
+            const c = gridCnt.get(b * cols + f);
+            const X = LW + f * cw;
+            const Y = b * rh;
+            const fn = fileList[f].basename;
+            const active = (!mm.on || mm.files.has(fn)) && (!fset || fset.has(fn));
+            if (!c) {
+              ctx.fillStyle = pal.emptyCell;
+              ctx.fillRect(X, Y, Math.max(1, cw - 1), Math.max(1, rh - 1));
+              continue;
+            }
+            const tot = c[0] + c[1] + c[2];
+            const col = c[0] ? pal.b : (c[1] ? pal.t : pal.p);
+            ctx.fillStyle = hexToRgba(col, clampNum(0.38 + tot * 0.2, 0.35, 1) * (active ? 1 : 0.22));
+            ctx.fillRect(X, Y, Math.max(1, cw - 1), Math.max(1, rh - 1));
+            if (c[0] && c[1]) {
+              ctx.fillStyle = pal.t;
+              ctx.fillRect(X, Y + rh - 2, Math.max(1, cw - 1), 1.4);
+            }
+          }
+        }
+        if (fset) {
+          let x1 = Infinity; let x2 = -Infinity;
+          fileList.forEach((fl, fi) => {
+            if (fset.has(fl.basename)) {
+              x1 = Math.min(x1, LW + fi * cw);
+              x2 = Math.max(x2, LW + (fi + 1) * cw);
+            }
+          });
+          if (x2 > x1) drawSelBox(ctx, x1, x2, 0, h, pal);
+        }
+        if (sm) { cv._hit = null; return; }
+
+        drawText(ctx, `S${minStep}`, 0, 8, 'left', pal.sub);
+        drawText(ctx, nowLbl, 0, h - 2, 'left', pal.sub);
+        ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+        drawText(ctx, `W ${wSum}`, w - RW + 6, 10, 'left', pal.b);
+        drawText(ctx, `R ${rSum}`, w - RW + 6, 22, 'left', pal.t);
+        drawText(ctx, `S ${sSum}`, w - RW + 6, 34, 'left', pal.p);
+        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+
+        const H = st.hover.cv === cv ? st.hover : null;
+        cv._hit = null;
+        if (H && H.x >= LW && H.x < LW + plotW && !(st.brush.on && st.brush.cv === cv)) {
+          const fi = clampNum(Math.floor((H.x - LW) / cw), 0, cols - 1);
+          const bi = clampNum(Math.floor(H.y / rh), 0, rows - 1);
+          const fl = fileList[fi];
+          const c = gridCnt.get(bi * cols + fi) || [0, 0, 0];
+          cv._hit = `file:${fl.basename}`;
+          drawTip(ctx, LW + plotW, h, H.x, H.y, [fl.basename, `W ${c[0]} · R ${c[1]} · S ${c[2]}`], pal);
+        }
+      },
+
+      ticks(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const cmds = ld.commands;
+        const sm = h < 20 || cv.classList.contains('fsp-mini');
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+        const marks = h >= 60 ? [[0.3, '0.3s'], [1, '1s'], [10, '10s'], [60, '1m']] : [[1, '1s'], [10, '10s'], [60, '1m']];
+        const LW = sm ? 0 : measureAxisLeft(ctx, marks.map((m) => m[1]), 24, w, 6);
+        cv._axisLeft = LW;
+        const sp = sm ? 4 : (h >= 90 ? 7 : 6);
+        const n = Math.min(cmds.length, Math.max(0, Math.floor((w - LW) / sp)));
+        const top = sm ? 0 : 9;
+        const ah = Math.max(8, h - top);
+        const Y = (d) => h - (clampNum(Math.log10(1 + Math.max(0, d || 0)) / Math.log10(121), 0, 1) * (ah - 2) + 2);
+        const visCmds = cmds.slice(0, n);
+        cv._brush = sm || !n ? null : { kind: 'ticks', w, LW, sp, n, cmds: visCmds };
+
+        const mm = getMatchState();
+        if (!sm && mm.bounds && mm.bounds.sMin != null && mm.bounds.sMax != null) {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          for (let i = 0; i < n; i++) {
+            const cs = visCmds[i]?.stepIndex;
+            if (cs != null && cs >= mm.bounds.sMin && cs <= mm.bounds.sMax) {
+              const xx = w - (i + 1) * sp;
+              if (xx < minX) minX = xx;
+              if (xx + sp - 1 > maxX) maxX = xx + sp - 1;
+            }
+          }
+          if (maxX > minX) drawSelBox(ctx, minX, maxX, 0, h, pal);
+        }
+        if (!sm) {
+          for (const [d, lbl] of marks) {
+            const y = Y(d);
+            ctx.fillStyle = pal.grid;
+            ctx.fillRect(LW, Math.round(y), w - LW, 1);
+            drawText(ctx, lbl, 0, y + 3, 'left', pal.sub);
+          }
+        }
+        const H = st.hover.cv === cv ? st.hover : null;
+        let hit = null;
+        for (let i = 0; i < n; i++) {
+          const c = visCmds[i];
+          const xx = w - (i + 1) * sp;
+          const dur = c.durationSec != null ? c.durationSec : 0.4;
+          const y = Y(dur);
+          const okk = !mm.on || (c.stepId != null && mm.steps.has(c.stepId));
+          ctx.globalAlpha = okk ? 1 : 0.22;
+          if (c.status === 'unknown') {
+            ctx.fillStyle = hexToRgba(pal.a, 0.28);
+            ctx.fillRect(xx, y, sp - 2, h - y);
+            ctx.strokeStyle = pal.a;
+            ctx.lineWidth = 0.9;
+            ctx.strokeRect(xx + 0.3, y + 0.3, Math.max(1, sp - 2.6), Math.max(1, h - y - 0.6));
+          } else {
+            const col = c.status === 'running' ? pal.a
+              : (c.status === 'failed' ? pal.x
+                : (c.status === 'background' ? pal.sub : hexToRgba(pal.t, 0.88)));
+            ctx.fillStyle = col;
+            ctx.fillRect(xx, y, sp - 2, h - y);
+          }
+          if (!sm && c.status === 'failed') {
+            ctx.fillStyle = pal.x;
+            ctx.fillRect(xx, Math.max(1, y - 3), sp - 2, 1.6);
+          }
+          if (!sm && c.status === 'running') {
+            ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
+            drawText(ctx, `${dur.toFixed(1)}s`, Math.min(w, xx + sp), 8, 'right', pal.a);
+          }
+          ctx.globalAlpha = 1;
+          if (H && H.x >= xx && H.x < xx + sp) hit = c;
+        }
+        if (!sm) drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        cv._hit = hit && !sm ? `cmd:${hit.command}` : null;
+        if (hit && !sm && H && !(st.brush.on && st.brush.cv === cv)) {
+          const stLbl = hit.status === 'running' ? tr('fsp.status.running')
+            : (hit.status === 'background' ? tr('fsp.status.background')
+              : (hit.status === 'unknown' ? tr('fsp.status.unknownExit') : `exit ${hit.exitCode ?? 0}`));
+          drawTip(ctx, w, h, H.x, H.y, [hit.command.slice(0, 42), `${stLbl} · ${hit.durationSec != null ? `${hit.durationSec.toFixed(1)}s` : '—'}`], pal);
+        }
+      },
+
+      agmulti(ctx, w, h, cv, pal) {
+        const ld = getLedger();
+        const ags = ld.agents;
+        if (!ags.length) { cv._brush = null; cv._hit = null; return; }
+        const labels = ags.map((a) => (a.isMain ? tr('fsp.agentMain') : a.name));
+        ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+        const x0 = measureAxisLeft(ctx, labels, 52, w, 10);
+        cv._axisLeft = x0;
+        const pw = Math.max(24, w - x0 - 6);
+        const win = 180;
+        const lh = h / ags.length;
+        cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
+        drawTimeBand(ctx, h, x0, pw, -win, 0, pal);
+        const H = st.hover.cv === cv ? st.hover : null;
+        let hitAg = null;
+        ags.forEach((ag, idx) => {
+          const y0 = idx * lh;
+          const col = ag.isMain ? pal.b : (idx % 2 === 1 ? pal.p : pal.t);
+          drawText(ctx, labels[idx], 0, y0 + lh / 2 + 3, 'left', col);
+          if (idx > 0) {
+            ctx.fillStyle = pal.grid;
+            ctx.fillRect(x0, y0, pw, 1);
+          }
+          const subReqs = ld.asc.filter((r) => r.agentName === ag.name);
+          const buckets = 32;
+          const pts = [];
+          for (let b = 0; b < buckets; b++) {
+            const tA = -win + (b / buckets) * win;
+            const tB = -win + ((b + 1) / buckets) * win;
+            let cnt = 0;
+            for (const r of subReqs) {
+              const rStart = r.relSec - Math.max(0.5, r.totalDurationSec || 1);
+              if (r.relSec >= tA && rStart <= tB) cnt += 1;
+            }
+            pts.push({ t: (tA + tB) * 0.5, v: cnt });
+          }
+          ctx.save();
+          ctx.translate(x0, y0 + 2);
+          const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.2, 0, Math.max(1, ...pts.map((p) => p.v)));
+          if (endPt && subReqs.length) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(endPt.x, endPt.y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          if (H && H.y >= y0 && H.y < y0 + lh) hitAg = ag;
+        });
+        cv._hit = hitAg ? `agent:${hitAg.name}` : null;
+        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+      },
+
+      ipclat(ctx, w, h, cv, pal) {
+        const samples = st.ipcLatencySamples;
+        ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
+        const x0 = measureAxisLeft(ctx, ['IPC', '16.7ms'], 38, w, 8);
+        cv._axisLeft = x0;
+        const pw = Math.max(24, w - x0);
+        const win = 120;
+        cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
+        cv._hit = null;
+        drawTimeBand(ctx, h, x0, pw, -win, 0, pal);
+
+        drawText(ctx, 'IPC', 0, 10, 'left', pal.g);
+        drawText(ctx, '16.7ms', 0, Math.min(h - 3, h * 0.5 + 3), 'left', pal.sub);
+        const yBudget = h * 0.35;
+        ctx.strokeStyle = hexToRgba(pal.x, 0.48);
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(x0, yBudget + 0.5);
+        ctx.lineTo(w, yBudget + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (samples.length) {
+          const nowMs = samples[samples.length - 1].tsMs;
+          const pts = samples.map((s, idx) => ({
+            t: samples.length === 1 ? 0 : Math.max(-win, ((s.tsMs - nowMs) / 1000) - (samples.length - 1 - idx) * 0.01),
+            v: s.latencyMs
+          }));
+          const maxV = Math.max(24, ...pts.map((p) => p.v));
+          ctx.save();
+          ctx.translate(x0, 2);
+          const endPt = drawSparkPoints(ctx, pw, Math.max(8, h - 4), pts, pal.g, -win, 0, 0.18, 0, maxV);
+          if (endPt) {
+            ctx.fillStyle = pal.g;
+            ctx.beginPath();
+            ctx.arc(endPt.x, endPt.y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          const last = samples[samples.length - 1];
+          drawText(ctx, `${last.latencyMs.toFixed(1)}ms · #${last.seq}`, w - 2, 10, 'right', pal.text);
+        } else {
+          drawText(ctx, `#${st.refreshSeq}`, w - 2, 10, 'right', pal.sub);
+        }
+        drawBrushOverlay(ctx, h, cv, 0, h, pal);
       },
 
       ticksAll(ctx, w, h, cv, pal) {
@@ -3015,40 +4548,6 @@
           ctx.fillStyle = s.isFailed ? pal.x : (s.lane === 'model' ? pal.b : (s.lane === 'command' ? pal.a : pal.t));
           ctx.fillRect(xx, h - hh, sp - 1.5, hh);
         }
-      },
-
-      scopeMini(ctx, w, h, cv, pal) {
-        cv._brush = null;
-        cv._hit = null;
-        const asc = getLedger().asc.slice(-24);
-        if (asc.length < 2) return;
-        const mx = Math.max(1, ...asc.map((r) => r.totalTokens));
-        ctx.beginPath();
-        asc.forEach((r, i) => {
-          const x = (i / (asc.length - 1)) * w;
-          const y = h - 2 - (r.totalTokens / mx) * (h - 4);
-          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-        });
-        ctx.strokeStyle = pal.t;
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-      },
-
-      evlineMini(ctx, w, h, cv, pal) {
-        cv._brush = null;
-        cv._hit = null;
-        const asc = getLedger().asc;
-        if (asc.length < 2) return;
-        const limit = Math.max(1000, getLedger().contextLimit);
-        ctx.beginPath();
-        asc.forEach((r, i) => {
-          const x = (i / (asc.length - 1)) * w;
-          const y = h - 2 - clampNum(r.contextTokens / limit, 0, 1) * (h - 4);
-          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-        });
-        ctx.strokeStyle = pal.a;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
       },
 
       hb(ctx, w, h, cv, pal) {
@@ -3123,11 +4622,16 @@
       const pal = getPalette();
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
       const canvases = Array.from(root.querySelectorAll('canvas[data-fsp-v]'));
+      // 批量读取几何尺寸后再统一写回像素缓冲与光标，避免读写交替触发强制同步回流
+      const measured = [];
       for (const cv of canvases) {
         const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 };
         const rw = Math.round(rect.width || cv.clientWidth || 0);
         const rh = Math.round(rect.height || cv.clientHeight || 0);
-        if (rw <= 0 || rh <= 0) continue;
+        if (rw > 0 && rh > 0) measured.push({ cv, rw, rh });
+      }
+      for (const item of measured) {
+        const { cv, rw, rh } = item;
         const W = Math.round(rw * dpr);
         const H = Math.round(rh * dpr);
         if (cv.width !== W || cv.height !== H) {
@@ -3138,8 +4642,13 @@
         if (!ctx) continue;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, rw, rh);
-        const fn = DRAWERS[cv.dataset.fspV];
-        if (fn) fn(ctx, rw, rh, cv, pal);
+        const vKey = cv.dataset.fspV || '';
+        const fn = DRAWERS[vKey];
+        if (fn) {
+          fn(ctx, rw, rh, cv, pal);
+        } else if (/^ag(\d+)$/.test(vKey)) {
+          drawAgentSpark(Number(vKey.slice(2)), ctx, rw, rh, cv, pal);
+        }
         const curCursor = cv._brush ? 'crosshair' : (cv._hit ? 'pointer' : '');
         if (cv._fspCur !== curCursor) {
           cv._fspCur = curCursor;
@@ -3248,14 +4757,33 @@
         agent: 'fsp.col.agent',
         model: 'fsp.col.model',
         time: 'fsp.col.time',
-        turn: 'fsp.col.turn'
+        turn: 'fsp.col.turn',
+        rate: 'fsp.col.unitPrice',
+        max: 'fsp.col.max',
+        avg: 'fsp.col.avg',
+        count: 'fsp.col.count',
+        tool: 'fsp.col.tool',
+        source: 'fsp.col.source',
+        attr: 'fsp.col.attr',
+        added: 'fsp.col.added',
+        removed: 'fsp.col.removed',
+        range: 'fsp.col.range',
+        prog: 'fsp.col.program',
+        fail: 'fsp.col.failCount',
+        impact: 'fsp.col.impact',
+        diag: 'fsp.col.diagnosis',
+        mod: 'fsp.col.module',
+        field: 'fsp.col.field',
+        coverage: 'fsp.col.coverage',
+        precision: 'fsp.col.precision',
+        latency: 'fsp.col.latency'
       };
       const sortStr = sortEntries.map(([, s]) => {
         const lk = sortColLabelMap[s.col];
         const colDisp = lk ? tr(lk) : s.col;
         return `${colDisp}${s.dir === 'desc' ? '▼' : '▲'}`;
       }).join(' ');
-      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" title="${escHtml(tr('fsp.spotlight.tip'))}">${escHtml(tr('fsp.spotlight.btn'))}</button>`;
+      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" title="${escHtml(tr('fsp.spotlight.tip'))}"><span aria-hidden="true">✦ </span>${escHtml(tr('fsp.spotlight.btn'))}</button>`;
       const hasAny = Boolean(st.winScope || st.chain.length || st.extras.length);
 
       let pathHtml = '';
@@ -3407,7 +4935,102 @@
 
     function buildDrawerDetailHtml(node) {
       const ld = getLedger();
+      const pal = getPalette();
       const kv = (pairs) => `<div class="fsp-kv">${pairs.map(([k, v, f, cls]) => `<div${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span>${escHtml(k)}</span><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
+      const hbar = (pct, col, leftHtml, rightHtml, f) => `<div class="fsp-hr"${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span class="fsp-hr-l">${leftHtml}</span><div class="fsp-hb2"><i style="width:${(clampNum(pct, 0, 1) * 100).toFixed(1)}%;background:${col}"></i></div><span class="fsp-hr-r">${rightHtml}</span></div>`;
+      const miniHist = (vals, col, fmtMax) => {
+        const clean = vals.filter((v) => Number.isFinite(v) && v >= 0);
+        if (!clean.length) return '';
+        const mx = Math.max(1e-6, ...clean);
+        const B = 24;
+        const bins = new Array(B).fill(0);
+        for (const v of clean) bins[Math.min(B - 1, Math.floor((v / mx) * B))] += 1;
+        const bm = Math.max(1, ...bins);
+        const sorted = [...clean].sort((a, b) => a - b);
+        const p50 = sorted[Math.floor(sorted.length * 0.5)] || 0;
+        return `<div class="fsp-hist">${bins.map((n) => `<i style="height:${n ? Math.max(6, (n / bm) * 100) : 0}%;background:${col}"></i>`).join('')}</div>`
+          + `<div class="fsp-hx"><span>0</span><span>P50 ${p50.toFixed(1)}</span><span>${escHtml(fmtMax(mx))}</span></div>`;
+      };
+      const stepTable = (sts, tid = 'dr_s') => renderSortableTable({
+        tableId: tid,
+        cls: 'fsp-li3',
+        columns: [
+          { key: 'step', label: tr('fsp.col.step') },
+          { key: 'type', label: tr('fsp.col.type') },
+          { key: 'summary', label: tr('fsp.col.content') },
+          { key: 'req', label: tr('fsp.col.req') },
+          { key: 'dur', label: tr('fsp.col.dur') }
+        ],
+        rows: sts.slice(0, 45).map((s) => ({
+          f: `step:${s.stepId}`,
+          warn: s.isFailed,
+          cells: [
+            `S${s.stepId}`,
+            `${dotSpan(laneColor(s.lane))}${escHtml(tr(`fsp.lane.${s.lane}`))}`,
+            escHtml(s.summary),
+            s.reqNum != null ? `R${s.reqNum}` : '—',
+            s.durationSec != null ? (s.isFailed ? `<span class="fsp-bad">${s.durationSec.toFixed(1)}s</span>` : `${s.isEstimated ? tr('fsp.approxPrefix') : ''}${s.durationSec.toFixed(1)}s`) : '—'
+          ],
+          sv: [s.stepId, s.lane, s.summary, s.reqNum || 0, s.durationSec ?? -1]
+        })),
+        emptyText: tr('fsp.emptySteps')
+      });
+      const reqBars = (list, metricFn, col, fmtFn) => {
+        if (!list.length) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyRequests'))}</p>`;
+        const vals = list.map((r) => Math.max(0, Number(metricFn(r)) || 0));
+        const mx = Math.max(1e-9, ...vals);
+        return list.slice(0, 20).map((r, i) => hbar(vals[i] / mx, col, `R${r.n} <span class="fsp-mu">${escHtml(r.modelShort)}</span>`, escHtml(fmtFn(vals[i], r)), `req:${r.n}`)).join('');
+      };
+      const aggReqsKv = (rs) => {
+        let tok = 0; let fresh = 0; let co = 0; let priced = 0; let ttSum = 0; let ttCnt = 0; let failCnt = 0;
+        for (const r of rs) {
+          tok += r.totalTokens;
+          fresh += r.freshInputTokens;
+          if (r.isPriced && Number.isFinite(r.costUSD)) { co += r.costUSD; priced++; }
+          if (Number.isFinite(r.ttftSec)) { ttSum += r.ttftSec; ttCnt++; }
+          if (r.isFailed || rxOf(r.n).fail) failCnt++;
+        }
+        return kv([
+          [tr('fsp.col.req'), String(rs.length)],
+          [tr('fsp.col.tokens'), escHtml(formatTokM(tok)), 'tok:total'],
+          [tr('fsp.col.cost'), priced > 0 ? escHtml(formatUsd(co, 3)) : escHtml(tr('fsp.unpriced')), 'tok:cost'],
+          [tr('fsp.col.ttft'), ttCnt > 0 ? `${(ttSum / ttCnt).toFixed(1)}s` : '—', 'phase:ttft'],
+          [tr('fsp.col.fresh'), `+${formatTokK(fresh)}`, 'tok:fresh'],
+          [tr('fsp.flag.failed'), String(failCnt), failCnt > 0 ? 'flag:failed' : '', failCnt > 0 ? 'fsp-bad' : '']
+        ]);
+      };
+      const topByCount = (arr, keyFn) => {
+        const m = new Map();
+        for (const item of arr) {
+          const k = keyFn(item);
+          if (k) m.set(k, (m.get(k) || 0) + 1);
+        }
+        return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
+      };
+      const stepMixBars = (sts) => {
+        const t = topByCount(sts, (s) => s.lane);
+        if (!t.length) return `<p class="fsp-mu">${escHtml(tr('fsp.emptySteps'))}</p>`;
+        const mx = Math.max(1, ...t.map((x) => x[1]));
+        const cMap = { model: pal.b, command: pal.a, file: pal.t, search: pal.sub, subagent: pal.p, background: pal.sub };
+        return t.map(([lane, n]) => hbar(n / mx, cMap[lane] || pal.sub, escHtml(tr(`fsp.lane.${lane}`)), escHtml(tr('fsp.drawer.stepsCount', { n })), `tool:${lane}`)).join('');
+      };
+      const topFilesBars = (sts) => {
+        const t = topByCount(sts, (s) => s.fileRef).slice(0, 8);
+        if (!t.length) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyFiles'))}</p>`;
+        const mx = Math.max(1, ...t.map((x) => x[1]));
+        return t.map(([fn, n]) => hbar(n / mx, pal.t, escHtml(fn), escHtml(tr('fsp.drawer.runsCount', { n })), `file:${fn}`)).join('');
+      };
+      const topCmdsBars = (sts) => {
+        const t = topByCount(sts.filter((s) => s.lane === 'command' || s.lane === 'background'), (s) => s.summary).slice(0, 8);
+        if (!t.length) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyCommands'))}</p>`;
+        const mx = Math.max(1, ...t.map((x) => x[1]));
+        return t.map(([cmd, n]) => hbar(n / mx, pal.a, escHtml(cmd), escHtml(tr('fsp.drawer.runsCount', { n })), `cmd:${cmd}`)).join('');
+      };
+
+      const rs = getMatchedReqs();
+      const sts = getMatchedSteps();
+
+      // 1. req
       if (node.k === 'req') {
         const r = reqByNum(node.v);
         if (!r) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyRequests'))}</p>`;
@@ -3416,9 +5039,12 @@
         const idx = pool.indexOf(r);
         const pv = pool[idx + 1];
         const nx = pool[idx - 1];
-        const totD = Math.max(0.1, r.totalDurationSec);
         const outD = Math.max(0, (r.modelDurationSec || 0) - (r.ttftSec || 0));
-        let html = `<div class="fsp-dt"><b>R${r.n}</b><span class="fsp-mu">S${r.stepIndex} · ${escHtml(formatClock(r.timestampMs))} · ${escHtml(r.model)}</span><span class="fsp-nav">${pv ? `<span class="fsp-lk" data-fsp-f="req:${pv.n}" data-fsp-sib="1">‹ R${pv.n}</span>` : ''} ${nx ? `<span class="fsp-lk" data-fsp-f="req:${nx.n}" data-fsp-sib="1">R${nx.n} ›</span>` : ''}</span></div>`;
+        const pObj = ld.prompts.find((p) => p.reqStart != null && p.reqEnd != null && r.n >= p.reqStart && r.n <= p.reqEnd);
+        let html = `<div class="fsp-dt"><b>R${r.n}</b><span class="fsp-mu">S${r.stepIndex} · ${escHtml(formatClock(r.timestampMs))} · ${scopeLink(`agent:${r.agentName}`, escHtml(r.agentName === 'main' ? tr('fsp.agentMain') : r.agentName))} · ${scopeLink(`model:${r.model}`, escHtml(r.modelShort))}</span><span class="fsp-nav">${pv ? `<span class="fsp-lk" data-fsp-f="req:${pv.n}" data-fsp-sib="1">‹ R${pv.n}</span>` : ''} ${nx ? `<span class="fsp-lk" data-fsp-f="req:${nx.n}" data-fsp-sib="1">R${nx.n} ›</span>` : ''}</span></div>`;
+        if (pObj) html += `<div class="fsp-tags">${scopeLink(`prompt:${pObj.id}`, `<em>${escHtml(pObj.id)}: ${escHtml(pObj.title.slice(0, 32))}</em>`)}</div>`;
+        const flagList = r.flags.filter((f) => f !== 'anomaly');
+        if (flagList.length) html += `<div class="fsp-tags">${flagList.map((f) => scopeLink(`flag:${f}`, `<em>${escHtml(tr(`fsp.flag.${f}`))}</em>`)).join('')}</div>`;
         html += kv([
           [tr('fsp.col.ctx'), escHtml(formatTokK(r.contextTokens)), 'cat:all'],
           [tr('fsp.col.fresh'), escHtml(formatTokK(r.freshInputTokens)), 'tok:fresh'],
@@ -3436,88 +5062,379 @@
           const dCtx = r.contextTokens - pv.contextTokens;
           html += `<h4>${escHtml(tr('fsp.drawer.comparePrev', { n: pv.n }))}</h4><div class="fsp-cmp"><span>${escHtml(tr('fsp.col.ctx'))}: ${dCtx >= 0 ? '+' : ''}${formatTokK(dCtx)}</span><span>${escHtml(tr('fsp.col.out'))}: ${r.outputTokens - pv.outputTokens >= 0 ? '+' : ''}${r.outputTokens - pv.outputTokens}</span></div>`;
         }
-        html += `<h4>${escHtml(tr('fsp.drawer.stepsInReq', { n: x.steps.length }))}</h4>`
-          + renderSortableTable({
-            tableId: 'dr_reqs',
+        html += `<h4>${escHtml(tr('fsp.drawer.stepsInReq', { n: x.steps.length }))}</h4>${stepTable(x.steps, 'dr_reqs')}`;
+        html += `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(x.steps)}`;
+        html += `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(x.steps)}`;
+        const relEvs = ld.events.filter((ev) => ev.reqNum === r.n);
+        if (relEvs.length) {
+          html += `<h4>${escHtml(tr('fsp.drawer.evSummary'))}</h4>` + renderSortableTable({
+            tableId: 'dr_ev',
             cls: 'fsp-li',
-            columns: [
-              { key: 'step', label: tr('fsp.col.step') },
-              { key: 'summary', label: tr('fsp.col.content') },
-              { key: 'dur', label: tr('fsp.col.dur') }
-            ],
-            rows: x.steps.slice(0, 30).map((s) => ({
-              f: `step:${s.stepId}`,
-              warn: s.isFailed,
-              cells: [`S${s.stepId}`, escHtml(s.summary), s.durationSec != null ? `${s.durationSec.toFixed(1)}s` : '—'],
-              sv: [s.stepId, s.summary, s.durationSec ?? -1]
-            })),
-            emptyText: tr('fsp.emptySteps')
+            columns: [{ key: 'step', label: tr('fsp.col.step') }, { key: 'ev', label: tr('fsp.col.event') }, { key: 'delta', label: tr('fsp.col.delta') }],
+            rows: relEvs.map((ev) => ({
+              f: `ev:${ev.type}`,
+              cells: [ev.stepIndex != null ? `S${ev.stepIndex}` : '—', escHtml(ev.summary), ev.deltaTokens ? formatTokK(ev.deltaTokens) : '—'],
+              sv: [ev.stepIndex || 0, ev.summary, ev.deltaTokens]
+            }))
           });
+        }
         return html;
       }
 
+      // 2. step
       if (node.k === 'step') {
         const s = stepById(node.v);
         if (!s) return `<p class="fsp-mu">${escHtml(tr('fsp.emptySteps'))}</p>`;
+        const allStepsAsc = [...ld.steps].sort((a, b) => a.stepId - b.stepId);
+        const sIdx = allStepsAsc.findIndex((x) => x.stepId === s.stepId);
+        const pv = sIdx > 0 ? allStepsAsc[sIdx - 1] : null;
+        const nx = sIdx >= 0 && sIdx < allStepsAsc.length - 1 ? allStepsAsc[sIdx + 1] : null;
         const exitDisp = (s.lane === 'command' || s.lane === 'background')
           ? (s.exitCode != null ? String(s.exitCode) : tr(`fsp.status.${s.status === 'unknown' ? 'unknownExit' : s.status}`))
           : '—';
-        return `<div class="fsp-dt"><b>S${s.stepId}</b><span class="fsp-mu">${escHtml(formatClock(s.startMs))} · ${escHtml(s.opName)}</span></div>`
-          + `<pre class="fsp-code">${escHtml(s.summary)}</pre>`
-          + kv([
-            [tr('fsp.col.dur'), s.durationSec != null ? `${s.isEstimated ? tr('fsp.approxPrefix') : ''}${s.durationSec.toFixed(1)}s` : '—'],
-            [tr('fsp.col.req'), s.reqNum != null ? `R${s.reqNum}` : '—', s.reqNum != null ? `req:${s.reqNum}` : ''],
-            [tr('fsp.col.exit'), escHtml(exitDisp), s.isFailed ? 'flag:failed' : '', s.isFailed ? 'fsp-bad' : '']
-          ]);
+        let html = `<div class="fsp-dt"><b>S${s.stepId}</b><span class="fsp-mu">${escHtml(formatClock(s.startMs))} · ${scopeLink(`tool:${s.opName || s.lane}`, escHtml(s.opName || s.lane))}${s.reqNum != null ? ` · ${scopeLink(`req:${s.reqNum}`, `R${s.reqNum}`)}` : ''}</span><span class="fsp-nav">${pv ? `<span class="fsp-lk" data-fsp-f="step:${pv.stepId}" data-fsp-sib="1">‹ S${pv.stepId}</span>` : ''} ${nx ? `<span class="fsp-lk" data-fsp-f="step:${nx.stepId}" data-fsp-sib="1">S${nx.stepId} ›</span>` : ''}</span></div>`;
+        html += `<pre class="fsp-code">${escHtml(s.summary)}</pre>` + kv([
+          [tr('fsp.col.dur'), s.durationSec != null ? `${s.isEstimated ? tr('fsp.approxPrefix') : ''}${s.durationSec.toFixed(1)}s` : '—'],
+          [tr('fsp.col.req'), s.reqNum != null ? `R${s.reqNum}` : '—', s.reqNum != null ? `req:${s.reqNum}` : ''],
+          [tr('fsp.col.tokens'), s.tokens > 0 ? `+${formatTokK(s.tokens)}` : '—'],
+          [tr('fsp.col.tool'), escHtml(s.opName || s.lane), `tool:${s.opName || s.lane}`],
+          [tr('fsp.col.exit'), escHtml(exitDisp), s.isFailed ? 'flag:failed' : '', s.isFailed ? 'fsp-bad' : ''],
+          [tr('fsp.col.file'), s.fileRef ? escHtml(s.fileRef) : '—', s.fileRef ? `file:${s.fileRef}` : '']
+        ]);
+        if (s.lane === 'command' || s.lane === 'background') {
+          const same = ld.steps.filter((x) => (x.lane === 'command' || x.lane === 'background') && x.summary === s.summary);
+          const prog = String(s.summary || '').split(/\s+/)[0] || 'cmd';
+          html += `<h4>${escHtml(tr('fsp.drawer.sameCmd', { n: same.length }))} · ${scopeLink(`prog:${prog}`, escHtml(prog))}</h4>${stepTable(same, 'dr_samecmd')}`;
+        }
+        if (s.fileRef) {
+          const fops = ld.steps.filter((x) => x.fileRef === s.fileRef);
+          html += `<h4>${escHtml(tr('fsp.drawer.fileAllOps', { n: fops.length }))}</h4>${stepTable(fops, 'dr_fops')}`;
+        }
+        if (s.lane === 'model' && s.reqNum != null) {
+          const reqObj = reqByNum(s.reqNum);
+          if (reqObj) html += `<h4>${escHtml(tr('fsp.col.req'))}</h4>${reqBars([reqObj], (q) => q.totalDurationSec, pal.b, (v) => `${v.toFixed(1)}s`)}`;
+        }
+        return html;
       }
 
-      // 通用聚合抽屉视图（区间、提示词、文件、命令、分类、标记等）
-      const eff = getEffectiveStats();
-      const rs = getMatchedReqs();
-      const sts = getMatchedSteps();
-      let html = `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`;
-      html += kv([
-        [tr('fsp.col.req'), String(eff.reqCount)],
-        [tr('fsp.col.tokens'), escHtml(formatTokM(eff.totalTokens))],
-        [tr('fsp.col.cost'), eff.hasAnyPriced ? escHtml(formatUsd(eff.totalCostUSD, 3)) : escHtml(tr('fsp.unpriced'))],
-        [tr('fsp.col.hit'), eff.cacheHitPct != null ? `${eff.cacheHitPct.toFixed(1)}%` : '—'],
-        [tr('fsp.col.ttft'), eff.ttftP50 != null ? `${eff.ttftP50.toFixed(1)}s` : '—'],
-        [tr('fsp.kpi.anomaly'), String(eff.anomalyCount), 'flag:anomaly', eff.anomalyCount > 0 ? 'fsp-bad' : '']
-      ]);
-      if (node.k === 'cat' || node.k === 'mrange') {
-        html += `<h4>${escHtml(tr('fsp.ov.ctxAudit'))}</h4>`
-          + renderSortableTable({
-            tableId: 'dr_cat',
-            columns: [
-              { key: 'cat', label: tr('fsp.col.category') },
-              { key: 'tokens', label: tr('fsp.col.used') },
-              { key: 'pct', label: tr('fsp.col.share') }
-            ],
-            rows: (ld.contextStructure.items || []).map((it) => ({
-              f: `cat:${it.key}`,
-              cells: [`<i class="fsp-dot" style="background:${it.color}"></i>${escHtml(tr(`fsp.cat.${it.key}`))}`, formatTokK(it.tokens), `${it.pct.toFixed(1)}%`],
-              sv: [it.key, it.tokens, it.pct]
-            }))
-          });
+      // 3. prompt
+      if (node.k === 'prompt') {
+        const p = promptById(node.v);
+        if (!p) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyData'))}</p>`;
+        return `<div class="fsp-dt"><b>${escHtml(p.id)}</b><span class="fsp-mu">${p.reqStart != null ? `R${p.reqStart}–R${p.reqEnd}` : ''} ${p.firstStep != null ? `· S${p.firstStep}` : ''}</span></div>`
+          + `<pre class="fsp-code">${escHtml(p.title)}</pre>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.stepMix'))}</h4>${stepMixBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topExpReqs'))}</h4>${reqBars(rs, (r) => r.costUSD || r.totalTokens, pal.g, (v, r) => (r.isPriced ? formatUsd(r.costUSD, 3) : formatTokK(r.totalTokens)))}`
+          + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`;
       }
-      html += `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>`
-        + renderSortableTable({
-          tableId: 'dr_s',
+
+      // 4. file
+      if (node.k === 'file') {
+        const fl = ld.files.find((f) => f.basename === node.v) || { basename: node.v, primaryKind: 'read', addedLines: 0, removedLines: 0, readCount: 0, writeCount: 0, testStatus: 'read_only' };
+        const ops = sts.filter((s) => s.fileRef === node.v);
+        const reqNums = Array.from(new Set(ops.map((s) => s.reqNum).filter((n) => n != null)));
+        const tsCls = fl.testStatus === 'tested_ok' ? 'fsp-ok' : (fl.testStatus === 'tested_fail' ? 'fsp-bad' : (fl.testStatus === 'untested' ? 'fsp-wa' : 'fsp-mu'));
+        let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
+        html += kv([
+          [tr('fsp.col.diff'), `<span class="fsp-ok">+${fl.addedLines}</span> <span class="fsp-bad">-${fl.removedLines}</span>`],
+          [tr('fsp.file.readOp'), String(fl.readCount), 'tool:read_file'],
+          [tr('fsp.col.op'), String(fl.writeCount), 'tool:edit_file'],
+          [tr('fsp.col.req'), String(reqNums.length)],
+          [tr('fsp.col.testState'), escHtml(tr(`fsp.fileTest.${fl.testStatus}`)), '', tsCls],
+          [tr('fsp.col.step'), fl.lastStepIndex != null ? `S${fl.lastStepIndex}` : '—', fl.lastStepIndex != null ? `step:${fl.lastStepIndex}` : '']
+        ]);
+        html += `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: ops.length }))}</h4>${stepTable(ops, 'dr_file')}`;
+        if (reqNums.length) {
+          html += `<h4>${escHtml(tr('fsp.drawer.involvedReqs'))}</h4><div class="fsp-tags">${reqNums.slice(0, 24).map((n) => scopeLink(`req:${n}`, `<em>R${n}</em>`)).join('')}</div>`;
+        }
+        const co = topByCount(ld.steps.filter((s) => reqNums.includes(s.reqNum) && s.fileRef && s.fileRef !== node.v), (s) => s.fileRef).slice(0, 6);
+        if (co.length) {
+          const mx = Math.max(1, co[0][1]);
+          html += `<h4>${escHtml(tr('fsp.drawer.coFiles'))}</h4>${co.map(([fn, n]) => hbar(n / mx, pal.t, escHtml(fn), escHtml(tr('fsp.drawer.runsCount', { n })), `file:${fn}`)).join('')}`;
+        }
+        return html;
+      }
+
+      // 5. cmd
+      if (node.k === 'cmd') {
+        const runs = getMatchedCommands().filter((c) => c.command === node.v);
+        const durs = runs.map((c) => c.durationSec).filter((v) => Number.isFinite(v) && v >= 0);
+        const mx = durs.length ? Math.max(...durs) : 0;
+        const avg = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null;
+        const failCnt = runs.filter((c) => c.status === 'failed').length;
+        const okCnt = runs.filter((c) => c.status === 'completed').length;
+        const known = failCnt + okCnt;
+        const prog = runs[0]?.program || String(node.v).split(/\s+/)[0] || 'cmd';
+        let html = `<div class="fsp-dt"><b>${escHtml(node.v)}</b><span class="fsp-mu">${scopeLink(`prog:${prog}`, escHtml(prog))}</span></div>`;
+        html += kv([
+          [tr('fsp.col.count'), String(runs.length)],
+          [tr('fsp.col.failCount'), String(failCnt), failCnt ? 'flag:failed' : '', failCnt ? 'fsp-bad' : ''],
+          [tr('fsp.col.avg'), avg != null ? `${avg.toFixed(1)}s` : '—'],
+          [tr('fsp.col.max'), durs.length ? `${mx.toFixed(1)}s` : '—'],
+          [tr('fsp.col.successRate'), known > 0 ? `${Math.round((okCnt / known) * 100)}%` : '—'],
+          [tr('fsp.col.req'), String(new Set(runs.map((c) => c.reqNum).filter((n) => n != null)).size)]
+        ]);
+        const barMx = Math.max(0.1, mx);
+        html += `<h4>${escHtml(tr('fsp.drawer.runHistory'))}</h4>${runs.slice(0, 30).map((c) => {
+          const d = c.durationSec != null ? c.durationSec : 0.2;
+          const col = c.status === 'failed' ? pal.x : (c.status === 'running' ? pal.a : pal.t);
+          const lbl = `${c.stepIndex != null ? `S${c.stepIndex}` : '—'} · ${c.reqNum != null ? `R${c.reqNum}` : '—'} · ${formatClock(c.timestampMs)}`;
+          const rTxt = c.durationSec != null ? `${c.durationSec.toFixed(1)}s` : tr(`fsp.status.${c.status === 'unknown' ? 'unknownExit' : c.status}`);
+          return hbar(d / barMx, col, escHtml(lbl), c.status === 'failed' ? `<span class="fsp-bad">${escHtml(rTxt)}</span>` : escHtml(rTxt), c.stepIndex != null ? `step:${c.stepIndex}` : '');
+        }).join('') || `<p class="fsp-mu">${escHtml(tr('fsp.emptyCommands'))}</p>`}`;
+        return html;
+      }
+
+      // 6. prog
+      if (node.k === 'prog') {
+        const runs = getMatchedCommands().filter((c) => c.program === node.v);
+        const failCnt = runs.filter((c) => c.status === 'failed').length;
+        const okCnt = runs.filter((c) => c.status === 'completed').length;
+        const known = failCnt + okCnt;
+        const totDur = runs.reduce((a, c) => a + (c.durationSec || 0), 0);
+        const bySub = topByCount(runs, (c) => c.command);
+        const mx = Math.max(1, ...bySub.map((x) => x[1]));
+        let html = `<div class="fsp-dt"><b>${escHtml(node.v)}</b><span class="fsp-mu">${escHtml(tr('fsp.drawer.runsCount', { n: runs.length }))}</span></div>`;
+        html += kv([
+          [tr('fsp.col.count'), String(runs.length)],
+          [tr('fsp.col.failCount'), String(failCnt), failCnt ? 'flag:failed' : '', failCnt ? 'fsp-bad' : ''],
+          [tr('fsp.col.total'), totDur > 0 ? formatHms(totDur) : '—'],
+          [tr('fsp.col.successRate'), known > 0 ? `${Math.round((okCnt / known) * 100)}%` : '—']
+        ]);
+        html += `<h4>${escHtml(tr('fsp.drawer.subCmds'))}</h4>${bySub.map(([cmd, n]) => {
+          const fc = runs.filter((c) => c.command === cmd && c.status === 'failed').length;
+          return hbar(n / mx, fc ? pal.x : pal.a, escHtml(cmd), `${escHtml(tr('fsp.drawer.runsCount', { n }))}${fc ? ` · <span class="fsp-bad">${fc}</span>` : ''}`, `cmd:${cmd}`);
+        }).join('') || `<p class="fsp-mu">${escHtml(tr('fsp.emptyCommands'))}</p>`}`;
+        return html;
+      }
+
+      // 7. tool
+      if (node.k === 'tool') {
+        const tSts = sts.filter((s) => s.lane === node.v || s.opName === node.v);
+        const totDur = tSts.reduce((a, s) => a + (s.durationSec || 0), 0);
+        let html = `<div class="fsp-dt"><b>${escHtml(node.v)}</b><span class="fsp-mu">${escHtml(tr('fsp.drawer.stepsCount', { n: tSts.length }))} · ${totDur > 0 ? formatHms(totDur) : '—'}</span></div>`;
+        html += `<h4>${escHtml(tr('fsp.drawer.stepDurHist'))}</h4>${miniHist(tSts.map((s) => s.durationSec), pal.a, (m) => `${m.toFixed(1)}s`)}`;
+        if (node.v === 'command' || node.v === 'run_command') {
+          html += `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(tSts)}`;
+        } else if (node.v === 'file' || /file/i.test(node.v)) {
+          html += `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(tSts)}<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: tSts.length }))}</h4>${stepTable(tSts, 'dr_tf')}`;
+        } else if (node.v === 'model') {
+          html += `<h4>${escHtml(tr('fsp.drawer.slowestReqs'))}</h4>${reqBars([...rs].sort((a, b) => b.totalDurationSec - a.totalDurationSec), (r) => r.totalDurationSec, pal.b, (v) => `${v.toFixed(1)}s`)}`;
+        } else {
+          html += `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: tSts.length }))}</h4>${stepTable(tSts, 'dr_tool')}`;
+        }
+        return html;
+      }
+
+      // 8. flag
+      if (node.k === 'flag') {
+        let html = `<div class="fsp-dt"><b>${escHtml(tr(`fsp.flag.${node.v}`))}</b><span class="fsp-mu">${rs.length} R</span></div>${aggReqsKv(rs)}`;
+        const metricFn = node.v === 'slow_ttft' ? (r) => (r.ttftSec || 0) : (node.v === 'low_cache' ? (r) => (100 - (r.cacheHitPct ?? 100)) : (r) => r.totalDurationSec);
+        const fmtFn = node.v === 'low_cache' ? (v) => `${v.toFixed(1)}%` : (v) => `${v.toFixed(1)}s`;
+        html += `<h4>${escHtml(tr('fsp.drawer.slowestReqs'))}</h4>${reqBars(rs, metricFn, node.v === 'low_cache' || node.v === 'failed' ? pal.x : pal.a, fmtFn)}`;
+        if (node.v === 'failed' || node.v === 'anomaly') {
+          html += `<h4>${escHtml(tr('fsp.drawer.failCmds'))}</h4>${stepTable(sts.filter((s) => s.isFailed), 'dr_fail')}`;
+        }
+        return html;
+      }
+
+      // 9. model
+      if (node.k === 'model') {
+        return `<div class="fsp-dt"><b>${escHtml(node.v)}</b><span class="fsp-mu">${rs.length} R</span></div>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.ttftHist'))}</h4>${miniHist(rs.map((r) => r.ttftSec), pal.a, (m) => `${m.toFixed(1)}s`)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topExpReqs'))}</h4>${reqBars([...rs].sort((a, b) => (b.costUSD || 0) - (a.costUSD || 0)), (r) => r.costUSD || r.totalTokens, pal.g, (v, r) => (r.isPriced ? formatUsd(r.costUSD, 3) : formatTokK(r.totalTokens)))}`;
+      }
+
+      // 10. agent
+      if (node.k === 'agent') {
+        const agIdx = Math.max(0, ld.agents.findIndex((a) => a.name === node.v));
+        const disp = node.v === 'main' ? tr('fsp.agentMain') : node.v;
+        const isRun = rs.some((r) => r.isStreaming) || (node.v === 'main' && ld.isLiveStreaming);
+        return `<div class="fsp-dt"><b>${escHtml(disp)}</b><span class="${isRun ? 'fsp-ru' : 'fsp-mu'}">${escHtml(isRun ? tr('fsp.status.running') : tr('fsp.stage.idle'))}</span></div>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.agentWave'))}</h4><canvas class="fsp-strip" data-fsp-v="ag${agIdx}"></canvas>`
+          + `<h4>${escHtml(tr('fsp.drawer.stepMix'))}</h4>${stepMixBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topExpReqs'))}</h4>${reqBars(rs, (r) => r.costUSD || r.totalTokens, agIdx ? pal.p : pal.b, (v, r) => (r.isPriced ? formatUsd(r.costUSD, 3) : formatTokK(r.totalTokens)))}`;
+      }
+
+      // 11. ev
+      if (node.k === 'ev') {
+        const es = getMatchedEvents();
+        const tpLbl = tr(`fsp.ev.${node.v}`);
+        let html = `<div class="fsp-dt"><b>${escHtml(tpLbl !== `fsp.ev.${node.v}` ? tpLbl : node.v)}</b><span class="fsp-mu">${es.length}</span></div>`;
+        if (node.v === 'compaction') {
+          const saved = es.reduce((a, e) => a + (e.tokensSaved || Math.abs(e.deltaTokens || 0)), 0);
+          html += kv([
+            [tr('fsp.col.count'), String(es.length)],
+            [tr('fsp.col.impact'), escHtml(formatTokK(saved))],
+            [tr('fsp.kpi.threshold'), escHtml(formatTokK(ld.compactThreshold))],
+            [tr('fsp.kpi.compact'), escHtml(formatTokK(Math.max(0, ld.compactThreshold - ld.contextUsed))), 'cat:all']
+          ]);
+        }
+        html += `<h4>${escHtml(tr('fsp.drawer.evSummary'))}</h4>` + renderSortableTable({
+          tableId: 'dr_evlist',
           cls: 'fsp-li',
-          columns: [
-            { key: 'step', label: tr('fsp.col.step') },
-            { key: 'summary', label: tr('fsp.col.content') },
-            { key: 'dur', label: tr('fsp.col.dur') }
-          ],
-          rows: sts.slice(0, 30).map((s) => ({
-            f: `step:${s.stepId}`,
-            warn: s.isFailed,
-            cells: [`S${s.stepId}`, escHtml(s.summary), s.durationSec != null ? `${s.durationSec.toFixed(1)}s` : '—'],
-            sv: [s.stepId, s.summary, s.durationSec ?? -1]
+          columns: [{ key: 'step', label: tr('fsp.col.step') }, { key: 'ev', label: tr('fsp.col.event') }, { key: 'delta', label: tr('fsp.col.delta') }],
+          rows: es.map((e) => ({
+            f: e.stepIndex != null ? `step:${e.stepIndex}` : `ev:${e.type}`,
+            cells: [e.stepIndex != null ? `S${e.stepIndex}` : '—', escHtml(e.summary), e.deltaTokens ? `${e.deltaTokens > 0 ? '+' : ''}${formatTokK(e.deltaTokens)}` : (e.tokensSaved ? `-${formatTokK(e.tokensSaved)}` : '—')],
+            sv: [e.stepIndex || 0, e.summary, e.deltaTokens || -e.tokensSaved]
           })),
-          emptyText: tr('fsp.emptySteps')
+          emptyText: tr('fsp.emptyEvents')
         });
-      return html;
+        return html;
+      }
+
+      // 12. tok
+      if (node.k === 'tok') {
+        const metricMap = {
+          fresh: (r) => r.freshInputTokens,
+          cache: (r) => r.cacheReadTokens,
+          out: (r) => r.outputTokens,
+          thinking: (r) => r.thinkingTokens,
+          cost: (r) => (r.isPriced && Number.isFinite(r.costUSD) ? r.costUSD : 0),
+          total: (r) => r.totalTokens
+        };
+        const mFn = metricMap[node.v] || metricMap.total;
+        const isCost = node.v === 'cost';
+        const vals = rs.map(mFn);
+        const sum = vals.reduce((a, b) => a + b, 0);
+        const avg = rs.length ? sum / rs.length : 0;
+        const mx = vals.length ? Math.max(...vals) : 0;
+        const col = node.v === 'cache' ? pal.t : (node.v === 'fresh' ? pal.b : (isCost ? pal.g : (node.v === 'thinking' ? pal.p : pal.a)));
+        const fmt = (v) => (isCost ? formatUsd(v, 3) : formatTokK(v));
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R</span></div>`
+          + kv([
+            [tr('fsp.col.total'), escHtml(isCost ? formatUsd(sum, 2) : formatTokM(sum))],
+            [tr('fsp.col.avg'), escHtml(fmt(avg))],
+            [tr('fsp.col.max'), escHtml(fmt(mx))]
+          ])
+          + `<h4>${escHtml(tr('fsp.drawer.metricDist'))}</h4>${miniHist(vals, col, fmt)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topMetricReqs'))}</h4>${reqBars([...rs].sort((a, b) => mFn(b) - mFn(a)), mFn, col, fmt)}`;
+      }
+
+      // 13. phase
+      if (node.k === 'phase') {
+        const phMap = {
+          ttft: (r) => r.ttftSec,
+          out: (r) => (r.modelDurationSec != null && r.ttftSec != null ? Math.max(0, r.modelDurationSec - r.ttftSec) : null),
+          tool: (r) => r.toolDurationSec,
+          dur: (r) => r.totalDurationSec
+        };
+        const mFn = phMap[node.v] || phMap.dur;
+        const vals = rs.map(mFn).filter((v) => Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
+        const p50 = vals.length ? vals[Math.floor(vals.length * 0.5)] : null;
+        const p95 = vals.length ? vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.95))] : null;
+        const tot = vals.reduce((a, b) => a + b, 0);
+        const col = node.v === 'ttft' ? pal.a : (node.v === 'out' ? pal.b : pal.t);
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R</span></div>`
+          + kv([
+            ['P50', p50 != null ? `${p50.toFixed(1)}s` : '—'],
+            ['P95', p95 != null ? `${p95.toFixed(1)}s` : '—'],
+            [tr('fsp.col.total'), tot > 0 ? formatHms(tot) : '—']
+          ])
+          + `<h4>${escHtml(tr('fsp.drawer.phaseHist'))}</h4>${miniHist(vals, col, (m) => `${m.toFixed(1)}s`)}`
+          + `<h4>${escHtml(tr('fsp.drawer.slowestReqs'))}</h4>${reqBars([...rs].sort((a, b) => (mFn(b) || 0) - (mFn(a) || 0)), (r) => mFn(r) || 0, col, (v) => `${v.toFixed(1)}s`)}`;
+      }
+
+      // 14. cat
+      if (node.k === 'cat') {
+        const cs = ld.contextStructure;
+        const items = cs.items || [];
+        const mx = Math.max(1, ...items.map((x) => x.tokens));
+        let html = `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${escHtml(formatTokK(ld.contextUsed))} / ${escHtml(formatTokK(ld.contextLimit))}</span></div>`;
+        html += `<h4>${escHtml(tr('fsp.drawer.catHint'))}</h4>${items.map((it, idx) => hbar(it.tokens / mx, pal.cats[idx] || it.color, escHtml(tr(`fsp.cat.${it.key}`)), `${formatTokK(it.tokens)} · ${it.pct.toFixed(1)}%`, `cat:${it.key}`)).join('')}`;
+        if (node.v !== 'all') {
+          const gs = (cs.growthSources || []).filter((g) => g.category === node.v).slice(0, 12);
+          if (gs.length) {
+            const gMx = Math.max(1, gs[0].addedTokens);
+            html += `<h4>${escHtml(tr('fsp.src.growthTop'))}</h4>${gs.map((g) => hbar(g.addedTokens / gMx, pal.b, escHtml(g.label), `+${formatTokK(g.addedTokens)}`, g.stepIndex != null ? `step:${g.stepIndex}` : '')).join('')}`;
+          }
+          const inj = (cs.injectedItems || []).filter((x) => x.category === node.v);
+          if (inj.length) {
+            html += `<h4>${escHtml(tr('fsp.src.injectedTitle', { n: inj.length }))}</h4>` + renderSortableTable({
+              tableId: 'dr_inj',
+              cls: 'fsp-li',
+              columns: [{ key: 'kind', label: tr('fsp.col.type') }, { key: 'name', label: tr('fsp.col.injected') }, { key: 'tokens', label: tr('fsp.col.tokens') }],
+              rows: inj.map((x) => ({
+                f: x.stepIndex != null ? `step:${x.stepIndex}` : `cat:${x.category}`,
+                cells: [escHtml(x.kind), escHtml(x.name), formatTokK(x.tokens)],
+                sv: [x.kind, x.name, x.tokens]
+              }))
+            });
+          }
+        }
+        return html;
+      }
+
+      // 15. mrange
+      if (node.k === 'mrange') {
+        const [a, b] = String(node.v || '0-0').split('-').map(Number);
+        const cs = ld.contextStructure;
+        const items = cs.items || [];
+        let accK = 0;
+        const sliceTotals = items.map((it, idx) => {
+          const kLen = it.tokens / 1000;
+          const ov = Math.max(0, Math.min(b, accK + kLen) - Math.max(a, accK));
+          accK += kLen;
+          return { key: it.key, col: pal.cats[idx] || it.color, k: ov };
+        }).filter((x) => x.k > 0);
+        const mx = Math.max(1, ...sliceTotals.map((x) => x.k));
+        let html = `<div class="fsp-dt"><b>${a}–${b}K</b><span class="fsp-mu">0x${(a * 1024).toString(16).toUpperCase()} · ${Math.max(0, b - a)}K</span></div>`;
+        html += `<h4>${escHtml(tr('fsp.drawer.sliceCats'))}</h4>${sliceTotals.map((x) => hbar(x.k / mx, x.col, escHtml(tr(`fsp.cat.${x.key}`)), `${x.k.toFixed(1)}K`, `cat:${x.key}`)).join('') || `<p class="fsp-mu">${escHtml(tr('fsp.mem.free'))}</p>`}`;
+        const gs = (cs.growthSources || []).slice(0, 10);
+        if (gs.length) {
+          const gMx = Math.max(1, gs[0].addedTokens);
+          html += `<h4>${escHtml(tr('fsp.src.growthTop'))}</h4>${gs.map((g) => hbar(g.addedTokens / gMx, pal.t, escHtml(g.label), `+${formatTokK(g.addedTokens)}`, g.stepIndex != null ? `step:${g.stepIndex}` : '')).join('')}`;
+        }
+        return html;
+      }
+
+      // 16. fset
+      if (node.k === 'fset') {
+        const names = String(node.v || '').split(',').filter(Boolean);
+        const fObjs = names.map((nm) => ld.files.find((f) => f.basename === nm) || { basename: nm, addedLines: 0, removedLines: 0, testStatus: 'read_only' });
+        const mx = Math.max(10, ...fObjs.map((f) => f.addedLines + f.removedLines));
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${sts.length} S</span></div>`
+          + `<h4>${escHtml(tr('fsp.drawer.selectedFiles'))}</h4>${fObjs.map((f) => hbar((f.addedLines + f.removedLines) / mx, pal.t, escHtml(f.basename), `+${f.addedLines} -${f.removedLines} · ${escHtml(tr(`fsp.fileTest.${f.testStatus}`))}`, `file:${f.basename}`)).join('')}`
+          + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_fs')}`;
+      }
+
+      // 17. range
+      if (node.k === 'range') {
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.stepMix'))}</h4>${stepMixBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topGrowthReqs'))}</h4>${reqBars([...rs].sort((a, b) => b.freshInputTokens - a.freshInputTokens), (r) => r.freshInputTokens, pal.b, (v) => `+${formatTokK(v)}`)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(sts)}`;
+      }
+
+      // 18. trange
+      if (node.k === 'trange') {
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.stepMix'))}</h4>${stepMixBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_tr')}`
+          + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.topCmds'))}</h4>${topCmdsBars(sts)}`;
+      }
+
+      // 19. srange
+      if (node.k === 'srange') {
+        return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${sts.length} S · ${rs.length} R</span></div>`
+          + aggReqsKv(rs)
+          + `<h4>${escHtml(tr('fsp.drawer.stepMix'))}</h4>${stepMixBars(sts)}`
+          + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_sr')}`;
+      }
+
+      // 20. q 及其他兜底
+      return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R · ${sts.length} S</span></div>`
+        + aggReqsKv(rs)
+        + `<h4>${escHtml(tr('fsp.drawer.matchedSteps', { n: sts.length }))}</h4>${stepTable(sts, 'dr_q')}`
+        + `<h4>${escHtml(tr('fsp.drawer.topFiles'))}</h4>${topFilesBars(sts)}`;
     }
 
     function renderDrawer() {
@@ -3567,6 +5484,7 @@
           : '';
         db.innerHTML = hiddenBanner + buildDrawerDetailHtml(focus);
         db.scrollTop = prevScroll;
+        scheduleDraw();
       }
     }
 
@@ -3857,19 +5775,27 @@
       for (const [id, box] of Object.entries(res.boxes)) {
         const elCard = ensureCardEl(id);
         used.add(id);
-        elCard.style.left = `${box.x}px`;
-        elCard.style.top = `${box.y}px`;
-        elCard.style.width = `${box.w}px`;
-        elCard.style.height = `${box.h}px`;
-        elCard.style.display = '';
+        const geomKey = `${box.x}|${box.y}|${box.w}|${box.h}`;
+        if (elCard._fspGeomKey !== geomKey) {
+          elCard._fspGeomKey = geomKey;
+          elCard.style.left = `${box.x}px`;
+          elCard.style.top = `${box.y}px`;
+          elCard.style.width = `${box.w}px`;
+          elCard.style.height = `${box.h}px`;
+        }
+        if (elCard.style.display !== '') elCard.style.display = '';
         if (forceContent) elCard._fspKey = '';
         paintCard(id, box);
       }
-      grid.style.height = `${res.gridHeight}px`;
+      const nextGridH = `${res.gridHeight}px`;
+      if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
       for (const id of Object.keys(st.cardEls)) {
-        if (!used.has(id)) st.cardEls[id].style.display = 'none';
+        if (!used.has(id) && st.cardEls[id].style.display !== 'none') st.cardEls[id].style.display = 'none';
       }
-      if (!_repass) {
+      const nextOverflow = res.gridHeight > availH;
+      const overflowChanged = st.lastOverflowState !== nextOverflow;
+      st.lastOverflowState = nextOverflow;
+      if (!_repass && (overflowChanged || forceContent)) {
         const afterGridW = grid.clientWidth || 0;
         if (afterGridW > 0 && Math.abs(afterGridW - contentW) > 2) {
           return layout(forceContent, true);
@@ -3936,6 +5862,26 @@
         const k1 = Math.max(0, Math.floor((clampNum((a - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
         const k2 = Math.min(lim, Math.ceil((clampNum((b - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
         return `${k1}K–${k2}K`;
+      }
+      if (g.kind === 'step') {
+        const s1 = Math.max(1, Math.round((a / Math.max(1, g.w)) * g.mx));
+        const s2 = Math.min(g.maxStep || g.mx, Math.round((b / Math.max(1, g.w)) * g.mx));
+        return s2 >= s1 ? `S${s1}–S${s2}` : '';
+      }
+      if (g.kind === 'ticks' && Array.isArray(g.cmds) && g.cmds.length) {
+        const i1 = clampNum(Math.floor((g.w - b) / Math.max(1, g.sp)), 0, g.cmds.length - 1);
+        const i2 = clampNum(Math.floor((g.w - a) / Math.max(1, g.sp)), 0, g.cmds.length - 1);
+        const ss = [];
+        for (let i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+          const sn = g.cmds[i]?.stepIndex;
+          if (sn != null) ss.push(sn);
+        }
+        return ss.length ? `S${Math.min(...ss)}–S${Math.max(...ss)}` : '';
+      }
+      if (g.kind === 'fmat' && g.cols > 0) {
+        const f1 = clampNum(Math.floor((a - g.x0) / Math.max(1, g.cw)), 0, g.cols - 1);
+        const f2 = clampNum(Math.floor((b - g.x0) / Math.max(1, g.cw)), 0, g.cols - 1);
+        return tr('fsp.filesCount', { n: Math.abs(f2 - f1) + 1 });
       }
       return '';
     }
@@ -4416,6 +6362,7 @@
           }
           return;
         }
+        if (e.buttons || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true') return;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
         const cv = path.find((n) => n && n.tagName === 'CANVAS' && n.dataset?.fspV);
         if (!cv) {
@@ -4453,6 +6400,24 @@
           const k1 = Math.max(0, Math.floor((clampNum((a - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
           const k2 = Math.min(lim, Math.ceil((clampNum((b - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
           if (k2 > k1) applyAction(`mrange:${k1}-${k2}`, { shift });
+        } else if (g.kind === 'step') {
+          const s1 = Math.max(1, Math.round((a / Math.max(1, g.w)) * g.mx));
+          const s2 = Math.min(g.maxStep || g.mx, Math.round((b / Math.max(1, g.w)) * g.mx));
+          if (s2 >= s1) applyAction(`srange:${s1}-${s2}`, { shift });
+        } else if (g.kind === 'ticks' && Array.isArray(g.cmds) && g.cmds.length) {
+          const i1 = clampNum(Math.floor((g.w - b) / Math.max(1, g.sp)), 0, g.cmds.length - 1);
+          const i2 = clampNum(Math.floor((g.w - a) / Math.max(1, g.sp)), 0, g.cmds.length - 1);
+          const ss = [];
+          for (let i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+            const sn = g.cmds[i]?.stepIndex;
+            if (sn != null) ss.push(sn);
+          }
+          if (ss.length) applyAction(`srange:${Math.min(...ss)}-${Math.max(...ss)}`, { shift });
+        } else if (g.kind === 'fmat' && Array.isArray(g.fileNames) && g.fileNames.length) {
+          const f1 = clampNum(Math.floor((a - g.x0) / Math.max(1, g.cw)), 0, g.fileNames.length - 1);
+          const f2 = clampNum(Math.floor((b - g.x0) / Math.max(1, g.cw)), 0, g.fileNames.length - 1);
+          const fs = g.fileNames.slice(Math.min(f1, f2), Math.max(f1, f2) + 1);
+          if (fs.length) applyAction(`fset:${fs.join(',')}`, { shift });
         }
       };
 
@@ -4557,7 +6522,17 @@
     function updateData(input = {}) {
       const core = getCore();
       if (!core || typeof core.buildFullSessionLedger !== 'function') return null;
+      const tStart = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
       const nextLedger = core.buildFullSessionLedger(input);
+      const tEnd = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+      const measuredMs = Number(input.ipcLatencyMs ?? input.latencyMs);
+      const latencyMs = Number.isFinite(measuredMs) && measuredMs > 0
+        ? Number(measuredMs.toFixed(1))
+        : Number(Math.max(0.4, tEnd - tStart).toFixed(1));
+      st.refreshSeq += 1;
+      st.ipcLatencySamples.push({ tsMs: Date.now(), latencyMs, seq: st.refreshSeq });
+      if (st.ipcLatencySamples.length > 120) st.ipcLatencySamples.splice(0, st.ipcLatencySamples.length - 120);
+
       const sig = [
         nextLedger.route,
         nextLedger.requests.length,

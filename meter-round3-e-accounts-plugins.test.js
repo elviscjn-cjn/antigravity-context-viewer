@@ -309,8 +309,9 @@ test('第零节第 3 点: 合法升级写入新 app.asar 后，守护进程跳�
 test('第 12 项: plugin.json 规范、logo.png 哈希、隔离注册/卸载三重保护、只读 config 与启停门禁全链路', async () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   const pluginJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'plugin.json'), 'utf8'));
-  const allowedKeys = ['name', 'displayName', 'version', 'description', 'logo', 'homepage', 'repository'];
+  const allowedKeys = ['name', 'displayName', 'version', 'description', 'logo', 'homepage', 'repository', 'suggestedPrompts'];
   assert.deepEqual(Object.keys(pluginJson).sort(), [...allowedKeys].sort());
+  assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length > 0);
   assert.equal(pluginJson.name, 'context-viewer');
   assert.equal(pluginJson.displayName, 'AGY-Context');
   assert.equal(pluginJson.version, pkg.version);
