@@ -66466,6 +66466,7 @@ let activeCnyTimerId = null;
   let ctxDraftDirty = false;
   let lastAutoObservedBudget = 0;
   let needsRestartAfterApply = false;
+  let unlockNeedsRestartAfterApply = false;
   let pendingUpdateRestart = false;
   let pendingRestartVerification = null;
   let restartTimeoutTimer = null;
@@ -70376,7 +70377,7 @@ let activeCnyTimerId = null;
         ctxCompactClientEl.textContent = t('status.badge.unavailable');
       } else if (!currentUnlockStatus) {
         ctxCompactClientEl.textContent = t('status.badge.reading');
-      } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
+      } else if (currentUnlockStatus.status === 'patched_pending_restart' || unlockNeedsRestartAfterApply) {
         ctxCompactClientEl.textContent = `${describeClientModeValue(currentUnlockStatus)}（${t('models.status.pendingRestart') || statusInfo.badge}）`;
       } else if (proxyInfo) {
         ctxCompactClientEl.textContent = `${proxyInfo.modeLabel}（${proxyInfo.badgeLabel}）`;
@@ -70399,7 +70400,7 @@ let activeCnyTimerId = null;
         ctxClientStatusText.textContent = t('status.badge.unavailable');
       } else if (!currentUnlockStatus) {
         ctxClientStatusText.textContent = t('status.client.reading');
-      } else if (currentUnlockStatus.status === 'patched_pending_restart' || needsRestartAfterApply) {
+      } else if (currentUnlockStatus.status === 'patched_pending_restart' || unlockNeedsRestartAfterApply) {
         ctxClientStatusText.textContent = t('status.client.pendingRestart', { val: describeClientModeValue(currentUnlockStatus) });
       } else if (proxyInfo) {
         ctxClientStatusText.textContent = t('status.client.loadedFixed', { val: `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}` });
@@ -71223,7 +71224,7 @@ let activeCnyTimerId = null;
     if (ctxCardClientTagEl) {
       if (unlockStatusFetchError || !currentUnlockStatus) {
         ctxCardClientTagEl.hidden = true;
-      } else if (!needsRestartAfterApply && currentUnlockStatus.status !== 'patched_pending_restart' && proxyInfo) {
+      } else if (!unlockNeedsRestartAfterApply && currentUnlockStatus.status !== 'patched_pending_restart' && proxyInfo) {
         ctxCardClientTagEl.hidden = false;
         ctxCardClientTagEl.textContent = proxyInfo.badgeLabel;
         ctxCardClientTagEl.className = 'key-pill pill-ok';
@@ -72200,8 +72201,10 @@ let activeCnyTimerId = null;
       }
       if (data.status === 'patched_pending_restart') {
         needsRestartAfterApply = true;
+        unlockNeedsRestartAfterApply = true;
       } else if (data.status === 'patched_loaded' || data.status === 'not_patched') {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
       }
 
       // 重启后校验核对
@@ -72323,6 +72326,7 @@ let activeCnyTimerId = null;
     if (btnRestoreUnlock) btnRestoreUnlock.disabled = true;
     showUnlockResultBox(true, t('mod.processing'));
     needsRestartAfterApply = false;
+    unlockNeedsRestartAfterApply = false;
     restartMismatchNotice = '';
 
     try {
@@ -72335,29 +72339,35 @@ let activeCnyTimerId = null;
       });
       if (!res || !res.ok) {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         showUnlockResultBox(false, buildFriendlyWriteError(res?.error), { showRetry: true });
         return;
       }
       if (res.needsRestart === true) {
         needsRestartAfterApply = true;
+        unlockNeedsRestartAfterApply = true;
         showUnlockResultBox(true, t('msg.appliedRestart'), { needsRestart: true });
       } else if (res.alreadyMatched) {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         showUnlockResultBox(true, t('models.notice.baseAlreadyDynamic'));
       } else {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         showUnlockResultBox(true, t('models.notice.baseAppliedSaved'));
       }
     } catch (e) {
       needsRestartAfterApply = false;
+      unlockNeedsRestartAfterApply = false;
       showUnlockResultBox(false, buildFriendlyWriteError(e?.message), { showRetry: true });
     } finally {
       isUnlocking = false;
       if (btnApplyUnlock) btnApplyUnlock.disabled = false;
       if (btnRestoreUnlock) btnRestoreUnlock.disabled = false;
       await refreshUnlockStatus();
-      if (!needsRestartAfterApply && currentUnlockStatus?.status === 'patched_pending_restart') {
+      if (!unlockNeedsRestartAfterApply && currentUnlockStatus?.status === 'patched_pending_restart') {
         needsRestartAfterApply = true;
+        unlockNeedsRestartAfterApply = true;
         renderClientStatusBar();
       }
     }
@@ -72617,6 +72627,7 @@ let activeCnyTimerId = null;
         return;
       }
       needsRestartAfterApply = true;
+      unlockNeedsRestartAfterApply = true;
       showUnlockResultBox(true, t('msg.restoredRestart'), { needsRestart: true });
     } catch (e) {
       showUnlockResultBox(false, buildFriendlyWriteError(e?.message), { showRetry: true });
@@ -202135,20 +202146,21 @@ if (typeof module !== 'undefined' && module.exports) {
     const unlockData = currentUnlockStatus || null;
     const statusInfo = (typeof mapUnlockDisplayStatus === 'function') ? mapUnlockDisplayStatus(unlockData) : { badge: '' };
     const effPolicy = cap?.runtimePolicy || resolveRuntimeUnlockPolicyClient(prod);
-    const proxyInfo = (!needsRestartAfterApply && unlockData?.status !== 'patched_pending_restart')
+    const unlockPendingRestart = Boolean(unlockNeedsRestartAfterApply || unlockData?.status === 'patched_pending_restart');
+    const proxyInfo = !unlockPendingRestart
       ? describeActiveCloudCodeProxyPolicy(effPolicy)
       : null;
     const baseModeDesc = proxyInfo
       ? proxyInfo.modeLabel
       : ((typeof describeClientModeValue === 'function') ? describeClientModeValue(unlockData) : '');
-    const baseStatusTone = unlockData?.status === 'patched_pending_restart'
+    const baseStatusTone = unlockPendingRestart
       ? 'warn'
       : ((unlockData?.status === 'patched_loaded' || proxyInfo) ? 'ok' : '');
 
     const prefShort = activeMode === 'fixed' && activeLimit
       ? `${Math.round(activeLimit / 1000)}K`
       : (activeMode === 'dynamic' ? t('models.mode.dynamic') : t('models.mode.default'));
-    const summaryBadge = needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'
+    const summaryBadge = unlockPendingRestart
       ? `${prefShort} · ${t('models.status.pendingRestart')}`
       : (proxyInfo
         ? `${prefShort} · ${proxyInfo.badgeLabel}${effPolicy?.runtimeMode === 'dynamic' ? '' : ` ${proxyInfo.modeLabel}`}`
@@ -202188,7 +202200,7 @@ if (typeof module !== 'undefined' && module.exports) {
           ? `${baseModeDesc} (${proxyInfo ? proxyInfo.badgeLabel : statusInfo.badge})`
           : (unlockStatusFetchError ? t('models.compact.baseUnloaded') : t('models.compact.loading')),
         baseStatusTone,
-        needsRestart: Boolean(needsRestartAfterApply || unlockData?.status === 'patched_pending_restart'),
+        needsRestart: unlockPendingRestart,
         hostSupportsRestart: Boolean(hostSupportsRestart),
         applyDisabled,
         canRestore,
@@ -202282,12 +202294,15 @@ if (typeof module !== 'undefined' && module.exports) {
       }
       if (res.needsRestart === true) {
         needsRestartAfterApply = true;
+        unlockNeedsRestartAfterApply = true;
         compactUnlockFeedback = { text: t('models.compact.unlockedRestart'), tone: 'warn' };
       } else if (res.alreadyMatched) {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         compactUnlockFeedback = { text: t('models.compact.alreadyDynamicSaved'), tone: 'ok' };
       } else {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         compactUnlockFeedback = { text: t('models.compact.appliedSaved'), tone: 'ok' };
       }
     } catch (e) {
@@ -202310,10 +202325,12 @@ if (typeof module !== 'undefined' && module.exports) {
         compactUnlockFeedback = { text: buildFriendlyWriteError(res?.error), tone: 'bad' };
       } else if (res.needsRestart) {
         needsRestartAfterApply = true;
+        unlockNeedsRestartAfterApply = true;
         const cpCopy = globalThis.__AGCompactRightPane?.getCopy?.(currentPanelLanguage);
         compactUnlockFeedback = { text: cpCopy?.ctxLenRestoredRestart || 'Restored default host limit. Restart client to apply.', tone: 'warn' };
       } else {
         needsRestartAfterApply = false;
+        unlockNeedsRestartAfterApply = false;
         const cpCopy = globalThis.__AGCompactRightPane?.getCopy?.(currentPanelLanguage);
         compactUnlockFeedback = { text: cpCopy?.ctxLenRestored || 'Restored default host limit.', tone: 'ok' };
       }
@@ -221158,7 +221175,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '916da24a465281f6',
+    buildId: 'bf201b2b88fab2ae',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
