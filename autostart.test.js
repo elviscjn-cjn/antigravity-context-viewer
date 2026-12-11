@@ -11,6 +11,8 @@ const {
   resolveNodePath,
   buildWatchArgs,
   buildLaunchAgentPlist,
+  needsLaunchAgentPlistUpgrade,
+  upgradeLegacyLaunchAgentPlist,
   buildWindowsRunCommand,
   readLaunchAgentProgramArguments,
   getAutostartStatus,
@@ -466,4 +468,133 @@ test('autostart 11: macOS Homebrew Cellar Node 优先解析同前缀稳定入口
     _probeNodeVersion: () => 'v24.14.0\n'
   });
   assert.equal(nvmPicked, nvmNode);
+});
+
+test('autostart 12: macOS LaunchAgent 在 KeepAlive 模式下保持 ProcessType=Interactive 且启用 AbandonProcessGroup，并自动无损升级旧版 Background plist (#246)', async () => {
+  // 1) 无论 keepAlive/persistent 为 true 还是 false，plist 均不得降级为 Background，且必须声明 AbandonProcessGroup=true
+  for (const modeOpts of [
+    { keepAlive: false, persistent: false },
+    { keepAlive: true, liveOnly: true, noLaunch: true, relaunch: true, chinese: true },
+    { persistent: true, liveOnly: true, noLaunch: true, silent: true }
+  ]) {
+    const plist = buildLaunchAgentPlist({
+      nodePath: '/Users/dev/.nvm/versions/node/v24.14.0/bin/node',
+      scriptPath: '/opt/app/cli.js',
+      homeDir: '/tmp/home',
+      ...modeOpts
+    });
+    assert.match(plist, /<key>ProcessType<\/key>\s*<string>Interactive<\/string>/);
+    assert.doesNotMatch(plist, /<key>ProcessType<\/key>\s*<string>Background<\/string>/);
+    assert.match(plist, /<key>AbandonProcessGroup<\/key>\s*<true\/>/);
+    assert.equal(needsLaunchAgentPlistUpgrade(plist), false);
+  }
+
+  // 2) 旧版含 ProcessType=Background 且缺 AbandonProcessGroup 的 plist，不带 --force 重跑 enableAutostart 时自动原地无损升级
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-autostart-i246-'));
+  try {
+    const target = resolveAutostartTarget({ platform: 'darwin', homeDir: tmpHome });
+    fs.mkdirSync(target.dir, { recursive: true });
+    const legacyPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/dev/.local/node-v22/bin/node</string>
+    <string>/opt/custom/cli.js</string>
+    <string>watch</string>
+    <string>--no-launch</string>
+    <string>--relaunch</string>
+    <string>--live-only</string>
+    <string>--chinese</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/dev/.local/node-v22/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>${tmpHome}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>${tmpHome}/Library/Logs/antigravity-context-meter.log</string>
+  <key>StandardErrorPath</key>
+  <string>${tmpHome}/Library/Logs/antigravity-context-meter.log</string>
+</dict>
+</plist>
+`;
+    fs.writeFileSync(target.file, legacyPlist, 'utf8');
+    assert.equal(needsLaunchAgentPlistUpgrade(legacyPlist), true);
+
+    const { exec, calls } = makeExecStub();
+    const upgraded = await enableAutostart({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      exec,
+      nodePath: '/opt/other/node',
+      scriptPath: '/opt/other/cli.js'
+    });
+    assert.equal(upgraded.ok, true);
+    assert.equal(upgraded.action, 'updated');
+    assert.ok(calls.some((c) => c[0] === 'launchctl' && c[1] === 'bootout'));
+    assert.ok(calls.some((c) => c[0] === 'launchctl' && c[1] === 'bootstrap'));
+
+    const diskPlist = fs.readFileSync(target.file, 'utf8');
+    assert.match(diskPlist, /<key>ProcessType<\/key>\s*<string>Interactive<\/string>/);
+    assert.doesNotMatch(diskPlist, /<key>ProcessType<\/key>\s*<string>Background<\/string>/);
+    assert.match(diskPlist, /<key>AbandonProcessGroup<\/key>\s*<true\/>/);
+    assert.match(diskPlist, /<key>KeepAlive<\/key>\s*<true\/>/);
+    // 原有 ProgramArguments 完整保留，不被默认无参调用覆盖
+    assert.deepEqual(readLaunchAgentProgramArguments(diskPlist), [
+      '/Users/dev/.local/node-v22/bin/node',
+      '/opt/custom/cli.js',
+      'watch',
+      '--no-launch',
+      '--relaunch',
+      '--live-only',
+      '--chinese'
+    ]);
+    assert.equal(needsLaunchAgentPlistUpgrade(diskPlist), false);
+
+    // 3) 升级后再次调用（无 --force）恢复幂等返回 already_enabled
+    const callsBefore = calls.length;
+    const second = await enableAutostart({
+      platform: 'darwin',
+      homeDir: tmpHome,
+      exec,
+      nodePath: '/opt/other/node',
+      scriptPath: '/opt/other/cli.js'
+    });
+    assert.equal(second.ok, true);
+    assert.equal(second.action, 'already_enabled');
+    assert.equal(calls.length, callsBefore);
+
+    // 4) 纯缺少 ProcessType 与 AbandonProcessGroup 的极简旧 plist 也能正确插到顶层 dict 末尾（不破坏内层 EnvironmentVariables dict）
+    const minimalLegacy = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LABEL}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/tmp/home</string>
+  </dict>
+</dict>
+</plist>`;
+    const fixedMinimal = upgradeLegacyLaunchAgentPlist(minimalLegacy);
+    assert.equal(needsLaunchAgentPlistUpgrade(fixedMinimal), false);
+    assert.match(fixedMinimal, /<key>HOME<\/key>\s*<string>\/tmp\/home<\/string>\s*<\/dict>\s*<key>ProcessType<\/key>\s*<string>Interactive<\/string>\s*<key>AbandonProcessGroup<\/key>\s*<true\/>\s*<\/dict>\s*<\/plist>/);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 });
