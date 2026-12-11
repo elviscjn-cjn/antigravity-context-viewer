@@ -3045,6 +3045,16 @@ svg[hidden] {
           <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
       </button>
+      <button type="button" id="ag-ns-cat-models" class="ag-ns-hub-item" data-ag-ns-cat="models" role="listitem">
+        <span class="ag-ns-hub-item-main">
+          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.models.title">模型设置</span>
+          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.models.desc">统一或分模型上下文上限、预设档位、能力参考与底座动态解锁状态</span>
+        </span>
+        <span class="ag-ns-hub-item-right">
+          <span class="ag-ns-hub-count" data-i18n="ns.cat.openIndependent">独立页</span>
+          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
       <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="glow" role="listitem">
         <span class="ag-ns-hub-item-main">
           <span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span>
@@ -9712,6 +9722,7 @@ svg[hidden] {
     Object.freeze({ id: 'bottombar', titleKey: 'ns.cat.bottombar.title', descKey: 'ns.cat.bottombar.desc', page: 'settings', subpage: 'bottombar', itemCount: 7 }),
     Object.freeze({ id: 'accounts', titleKey: 'ns.cat.accounts.title', descKey: 'ns.cat.accounts.desc', page: 'settings', subpage: 'accounts', itemCount: 4 }),
     Object.freeze({ id: 'compaction', titleKey: 'ns.cat.compaction.title', descKey: 'ns.cat.compaction.desc', page: 'settings', subpage: 'compaction', itemCount: 5 }),
+    Object.freeze({ id: 'models', titleKey: 'ns.cat.models.title', descKey: 'ns.cat.models.desc', page: 'models', subpage: null, itemCount: 6 }),
     Object.freeze({ id: 'glow', titleKey: 'ns.cat.glow.title', descKey: 'ns.cat.glow.desc', page: 'composer-glow', subpage: null, itemCount: 15 }),
     Object.freeze({ id: 'network', titleKey: 'ns.cat.network.title', descKey: 'ns.cat.network.desc', page: 'settings', subpage: 'network', itemCount: 2 }),
     Object.freeze({ id: 'updates', titleKey: 'ns.cat.updates.title', descKey: 'ns.cat.updates.desc', page: 'settings', subpage: 'updates', itemCount: 7 })
@@ -9743,6 +9754,9 @@ svg[hidden] {
     'compaction': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
     'rehydrate-hook-card': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
     'ag-ns-sec-enhance': { page: 'settings', subpage: 'compaction', targetId: 'ag-ns-sec-enhance' },
+    'models': { page: 'models', subpage: null, targetId: 'ag-md-root' },
+    'settings-models-card': { page: 'models', subpage: null, targetId: 'ag-md-root' },
+    'pane-ctx-models': { page: 'models', subpage: null, targetId: 'ag-md-root' },
     'glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
     'composer-glow': { page: 'composer-glow', subpage: null, targetId: 'ag-cg-root' },
     'network': { page: 'settings', subpage: 'network', targetId: 'ag-ns-sec-proxy' },
@@ -9766,6 +9780,7 @@ svg[hidden] {
       return Object.assign({}, LEGACY_SECTION_ROUTE_MAP[key]);
     }
     if (key.indexOf('ag-cg-') === 0) return { page: 'composer-glow', subpage: null, targetId: key };
+    if (key.indexOf('ag-md-') === 0) return { page: 'models', subpage: null, targetId: key };
     if (key.indexOf('ag-cp-') === 0) return { page: 'compaction', subpage: null, targetId: key };
     if (key.indexOf('ag-ac-') === 0) return { page: 'accounts', subpage: null, targetId: key };
     return null;
@@ -9946,7 +9961,7 @@ svg[hidden] {
     });
     for (var ci = 0; ci < SETTINGS_SUBPAGES.length; ci++) {
       var cat = SETTINGS_SUBPAGES[ci];
-      if (cat.id === 'glow') continue; // 输入框流光独立页在下方单独收录，避免重复
+      if (cat.id === 'glow' || cat.id === 'models') continue; // 独立页在下方单独收录，避免重复
       var catLbl = tx(cat.titleKey, cat.id);
       add({
         id: 'category.' + cat.id,
@@ -10811,6 +10826,40 @@ svg[hidden] {
       targetId: 'ag-ac-sec-compare',
       expandTarget: 'ac-compare-details',
       keywords: ['compare', 'reconciliation', '共享池', '对账', '本机消耗', '额度对照']
+    });
+
+    // --- 独立页：模型设置 (page: 'models') ---
+    var mdPageTitle = tx('tab.models', '模型设置');
+    add({
+      id: 'modelSettings-page',
+      label: mdPageTitle,
+      description: tx('ns.cat.models.desc', '统一或分模型上下文上限、预设档位、能力参考与底座动态解锁状态'),
+      sectionTitle: mdPageTitle,
+      path: BRAND,
+      page: 'models',
+      subpage: null,
+      targetId: 'ag-md-root',
+      keywords: ['model', 'models', 'context limit', 'max token', 'unlock', '模型', '模型设置', '上下文上限', '上下文长度', '解锁', '动态跟随']
+    });
+    add({
+      id: 'modelSettings-scopeMode',
+      label: tx('models.mode.unifiedTitle', '所有模型统一设置'),
+      description: tx('models.mode.perModelDesc', ''),
+      sectionTitle: mdPageTitle,
+      page: 'models',
+      subpage: null,
+      targetId: 'ctx-scope-selector-wrap',
+      keywords: ['unified', 'per model', '统一设置', '按模型分别设置', '上下文长度']
+    });
+    add({
+      id: 'modelSettings-unlock',
+      label: tx('models.btn.saveApply', '保存并应用'),
+      description: tx('models.help.line1', ''),
+      sectionTitle: mdPageTitle,
+      page: 'models',
+      subpage: null,
+      targetId: 'ctx-adjust-box',
+      keywords: ['unlock', '256k', '512k', 'dynamic', '解锁', '反代', '底座', '预设']
     });
 
     // --- 独立页 3：输入框流光 (page: 'composer-glow') ---

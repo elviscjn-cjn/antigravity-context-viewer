@@ -891,8 +891,8 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       const ovTitle = sr?.querySelector('[data-fsp-id="overview-kpi"] .fsp-t');
       return { hidden: !panBtn, text: String(panBtn?.textContent || '').trim(), ov: String(ovTitle?.textContent || '').trim() };
     })()`);
-    assert.equal(limitSourceZh.hidden, false, '中文态完整面板预设栏应显示全景极客按钮');
-    assert.ok(limitSourceZh.text.includes('全景极客'), `中文态预设应包含 全景极客，实际: ${limitSourceZh.text}`);
+    assert.equal(limitSourceZh.hidden, false, '中文态完整面板预设栏应显示全景按钮');
+    assert.ok(limitSourceZh.text.includes('全景'), `中文态预设应包含 全景，实际: ${limitSourceZh.text}`);
 
     // 页面已打开时直接切 English
     await cdp.evaluate(`(() => {
@@ -910,15 +910,15 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
     assert.equal(limitSourceEnLive.hidden, false, '已打开页面切 English 后应仍显示预设栏按钮');
     assert.ok(limitSourceEnLive.text.includes('Panorama'), `已打开页面切 English 后预设应包含 Panorama，实际: ${limitSourceEnLive.text}`);
 
-    // 切走至 Speed 页签再切回 Current Session 页签
+    // 切走至设置页再切回当前会话监控面板
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      sr?.getElementById('tab-ctx-speed')?.click();
+      sr?.getElementById('btn-ctx-settings')?.click();
     })()`);
     await sleep(250);
     await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-context-meter')?.shadowRoot;
-      sr?.getElementById('tab-ctx-session')?.click();
+      sr?.getElementById('btn-settings-back')?.click();
     })()`);
     await sleep(300);
     await cdp.evaluate(`(() => { try { window.__AGY_RUN_FULL_SCAN__?.(); } catch {} })()`);

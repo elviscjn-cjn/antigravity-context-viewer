@@ -240,18 +240,19 @@ function createTestHarness(options = {}) {
   };
 }
 
-test('三 Tab 去重导航布局、平级配置页与 setting 英文统一', async () => {
+test('单会话顶栏合一结构、模型设置迁入设置页与 setting 英文统一', async () => {
   const h = createTestHarness();
   const api = h.api;
 
-  // 1. 验证存在 3 个平级 Tab 且冗余「账号与共享池」已彻底移除
-  const btnSession = h.elements.get('tab-ctx-session');
-  const btnModels = h.elements.get('tab-ctx-models');
-  const btnSpeed = h.elements.get('tab-ctx-speed');
-  const btnAccounts = h.elements.get('tab-ctx-accounts');
-  assert.ok(btnSession && btnModels && btnSpeed, '必须同时存在 3 个平级 Tab');
-  assert.equal(btnAccounts, undefined, '冗余旧「账号与共享池」Tab 必须已移除');
-  assert.equal(h.elements.get('pane-ctx-accounts'), undefined, '冗余旧「账号与共享池」Pane 必须已移除');
+  // 1. 验证旧主分页栏、速度对比与账号与共享池分页已从模板移除，模型设置迁入设置页容器
+  const tplSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+  assert.equal(tplSrc.includes('id="ctx-tabs-bar"'), false, '旧主分页栏 #ctx-tabs-bar 必须已移除');
+  assert.equal(tplSrc.includes('id="tab-ctx-speed"'), false, '旧速度对比 Tab 必须已移除');
+  assert.equal(tplSrc.includes('id="pane-ctx-speed"'), false, '旧速度对比 Pane 必须已移除');
+  assert.equal(tplSrc.includes('id="tab-ctx-accounts"'), false, '冗余旧「账号与共享池」Tab 必须已移除');
+  assert.equal(tplSrc.includes('id="pane-ctx-accounts"'), false, '冗余旧「账号与共享池」Pane 必须已移除');
+  assert.ok(h.elements.get('pane-ctx-session'), '当前会话监控主容器必须存在');
+  assert.ok(h.elements.get('pane-ctx-models'), '模型设置容器必须保留在设置页内');
 
   // 2. 检查三语文案保留与统一
   api.setPanelLanguage('zh-CN');
@@ -266,12 +267,11 @@ test('三 Tab 去重导航布局、平级配置页与 setting 英文统一', asy
   assert.equal(api.translateForTest('tab.accounts'), 'Accounts & Pools', '英文必须保留兼容词条');
   assert.equal(api.translateForTest('tab.settings'), 'setting', '英文必须严格显示「setting」');
 
-  // 4. 点击模型设置标签 -> 正确切换，主导航 tabs bar 保持平级可见
-  btnModels.click();
+  // 4. 打开设置页（无宿主设置弹窗时降级面板）-> 模型设置区块可见
+  api.openContextSettingsForTest({ forceFallbackPane: true });
   const st = api.getContextPreferencesState();
-  assert.equal(st.activeContextTab, 'models', '当前活动 Tab 应为 models');
-  assert.equal(h.elements.get('pane-ctx-models').hidden, false, '模型设置页应显示');
-  assert.equal(h.elements.get('ctx-tabs-bar').hidden, false, '主导航栏在三 Tab 架构下必须保持平级可见');
+  assert.equal(st.activeContextTab, 'settings', '当前活动视图应为 settings');
+  assert.equal(h.elements.get('pane-ctx-models').hidden, false, '设置页降级视图下模型设置区块应可见');
   h.api.dispose();
 });
 

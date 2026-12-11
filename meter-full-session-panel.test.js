@@ -374,7 +374,7 @@ test('1. 统一派生账本：思考 Token 不重复加总、筛选同源重算�
 // =========================================================================
 // 2. 纯函数布局引擎 300px -> 2600px 步进与回返、滞回防抖、3 卡贴底、RTL 与无子代理自动收合
 // =========================================================================
-test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、±16px 滞回、核心三剑客贴底与 RTL 镜像', () => {
+test('2. 布局引擎 computeFullPanelLayout: 300->2600px 零重叠零溢出、±16px 滞回、核心三视图贴底与 RTL 镜像', () => {
   const vmCtx = loadFspModuleInVm();
   const fspApi = vmCtx.__AGFullSessionPanel;
   const { computeFullPanelLayout, FULL_PANEL_CARD_META, FULL_PANEL_BUILTIN_PRESETS } = fspApi;
@@ -588,7 +588,7 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
   }
 
   const fspStart = TEMPLATE_SRC.indexOf('<div id="fsp-root"');
-  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 分页 2: 模型设置 -->');
+  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 设置与系统配置');
   assert.ok(fspStart > 0 && fspEnd > fspStart, 'template.html 必须包含 #fsp-root 区块');
   const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd).replace(/<\/div>\s*$/, '');
 
@@ -853,7 +853,7 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
       const spAfter = window.__fspCtrl.getState().spotlight;
 
-      // 切到核心三剑客（隐藏 command-audit），搜索命令条目检查隐藏卡片提示条并一键展开
+      // 切到核心三视图（隐藏 command-audit），搜索命令条目检查隐藏卡片提示条并一键展开
       const errs = [];
       window.addEventListener('error', (ev) => errs.push(String(ev.error?.stack || ev.message || ev)));
       const clearBtn = sh.querySelector('#fsp-fb [data-fsp-fb="root"]');
@@ -1319,4 +1319,524 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   assert.equal(agentsItems.length, 2, '同名多来源 AGENTS.md 必须保留独立条目');
   assert.notEqual(agentsItems[0].itemId, agentsItems[1].itemId);
   assert.equal(agentsItems[0].path, undefined, '注入项不得包含明文绝对路径');
+});
+
+// =========================================================================
+// 7. 全场景几何越界压测：五档宽度定制弹窗局部坐标夹紧、方形磁贴、双端拖拽、预设自由删复、窄屏防截断与双频动态休眠
+// =========================================================================
+test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方形点亮磁贴、双端拖拽排序、预设自由删复与动态休眠', { timeout: 60000 }, async (t) => {
+  const browserPath = findBrowserExecutable();
+  if (!browserPath) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+
+  const fspStart = TEMPLATE_SRC.indexOf('<div id="fsp-root"');
+  const fspEnd = TEMPLATE_SRC.indexOf('<!-- 设置与系统配置');
+  assert.ok(fspStart > 0 && fspEnd > fspStart, 'template.html 必须包含 #fsp-root 区块');
+  const fspHtml = TEMPLATE_SRC.slice(fspStart, fspEnd).replace(/<\/div>\s*$/, '');
+
+  const localesDir = path.join(ROOT, 'src/renderer/locales');
+  const localeBundlesObj = {};
+  for (const lf of fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort()) {
+    localeBundlesObj[lf.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+  }
+  const i18nBundled = I18N_SRC.replace('/* @INSERT_PANEL_LOCALES */ {}', () => JSON.stringify(localeBundlesObj));
+  const payloadJson = JSON.stringify(createSyntheticSessionPayload({ withSubagents: true, withHostContextDb: true }));
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; width: 2560px; height: 1440px; background: #181818; color: #ececef; overflow: hidden; }
+  /* 精确模拟非全屏顶栏浮层与右侧辅助栏容器：贴靠视口右侧且带有 contain + transform */
+  #panel-shell {
+    position: fixed;
+    top: 40px;
+    right: 0;
+    width: 450px;
+    height: 960px;
+    overflow: auto;
+    contain: layout paint;
+    transform: translateX(0);
+    background: #181818;
+  }
+</style>
+</head>
+<body>
+<div id="panel-shell"></div>
+<script src="/meter-core.js"></script>
+<script src="/i18n.js"></script>
+<script src="/full-session-panel.js"></script>
+<script>
+  const panelShell = document.getElementById('panel-shell');
+  const host = document.createElement('div');
+  host.id = 'ag-test-host';
+  host.setAttribute('data-theme', 'dark');
+  host.style.display = 'block';
+  host.style.width = '100%';
+  host.style.minHeight = '100%';
+  panelShell.appendChild(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  const styleEl = document.createElement('style');
+  styleEl.textContent = ${JSON.stringify(STYLES_SRC + '\n:host { display: block !important; width: 100% !important; height: auto !important; margin: 0 !important; }\n#fsp-root { width: 100%; }')};
+  shadow.appendChild(styleEl);
+  const wrap = document.createElement('div');
+  wrap.id = 'pane-ctx-session';
+  wrap.innerHTML = ${JSON.stringify(fspHtml)};
+  shadow.appendChild(wrap);
+
+  window.__fspHost = host;
+  window.__fspPanel = panelShell;
+  window.__fspShadow = shadow;
+  window.__fspPayload = ${payloadJson};
+  window.__fspSaved = [];
+
+  function mountCtrl(initialLayout) {
+    if (window.__fspCtrl) {
+      try { window.__fspCtrl.dispose(); } catch {}
+    }
+    window.__fspCtrl = window.__AGFullSessionPanel.createFullSessionPanelController({
+      getShadowRoot: () => shadow,
+      getHostEl: () => host,
+      getPanelEl: () => panelShell,
+      t: (k, v) => t(k, v),
+      getLang: () => currentPanelLanguage,
+      isLightTheme: () => host.getAttribute('data-theme') === 'light',
+      isRtl: () => host.getAttribute('dir') === 'rtl',
+      onPersistLayout: (layout) => { window.__fspSaved.push(JSON.parse(JSON.stringify(layout))); },
+      getCore: () => window.__AGContextMeterCore
+    });
+    window.__fspCtrl.mount();
+    if (initialLayout) window.__fspCtrl.applySavedLayout(initialLayout);
+    window.__fspCtrl.updateData(window.__fspPayload);
+    window.__fspCtrl.layout(true);
+  }
+  window.__mountCtrl = mountCtrl;
+  mountCtrl(null);
+</script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(CORE_SRC);
+    } else if (req.url === '/i18n.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(i18nBundled);
+    } else if (req.url === '/full-session-panel.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(FSP_SRC);
+    } else {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    }
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const httpPort = server.address().port;
+  const debugPort = await getFreePort();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-fsp-geom5-'));
+  let proc = null;
+  let cdp = null;
+
+  try {
+    proc = spawn(browserPath, [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${userDataDir}`,
+      '--window-size=2560,1440',
+      `http://127.0.0.1:${httpPort}/`
+    ], { stdio: 'ignore', windowsHide: true });
+
+    const targets = await waitForJson(`http://127.0.0.1:${debugPort}/json/list`, 12000);
+    const pageTarget = targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+    assert.ok(pageTarget, '必须发现 Headless 页面 CDP 目标');
+
+    cdp = new SimpleCdp(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 2560, height: 1440, deviceScaleFactor: 1, mobile: false });
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const ready = await cdp.eval(`Boolean(window.__fspCtrl && window.__fspShadow.querySelectorAll('#fsp-grid .fsp-card').length > 0)`);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 80));
+    }
+
+    const res = await cdp.eval(`(async () => {
+      const sh = window.__fspShadow;
+      const panel = window.__fspPanel;
+      const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const measureWidthBand = async (w) => {
+        panel.style.width = w + 'px';
+        panel.style.height = (w === 2560 ? 1380 : 960) + 'px';
+        window.__fspCtrl.layout(true);
+        await waitFrame();
+
+        const panelRect = panel.getBoundingClientRect();
+        const cbtn = sh.querySelector('#fsp-pbar .fsp-cbtn');
+        const cbtnRect = cbtn.getBoundingClientRect();
+
+        // 总览卡 0 坍塌与 KPI 文本/折线 0px 重叠几何测量
+        const measureOverviewGeom = () => {
+          const ov = sh.getElementById('fsp-card-overview-kpi') || sh.querySelector('.fsp-card[data-fsp-id="overview-kpi"]');
+          if (!ov) return null;
+          const ovRect = ov.getBoundingClientRect();
+          const cells = [...ov.querySelectorAll('.fsp-k > div')];
+          let maxTextOverlap = -999;
+          let maxCellOverflowBottom = -999;
+          const badCells = [];
+          cells.forEach((cell, ci) => {
+            const cr = cell.getBoundingClientRect();
+            const kbg = cell.querySelector('canvas.fsp-kbg');
+            const textEls = [...cell.querySelectorAll('span, b, em')].filter((el) => el.getBoundingClientRect().height > 0);
+            const lastText = textEls[textEls.length - 1];
+            const tr = lastText ? lastText.getBoundingClientRect() : null;
+            const kr = kbg ? kbg.getBoundingClientRect() : null;
+            if (tr && kr) {
+              const ovp = Number((tr.bottom - kr.top).toFixed(2));
+              if (ovp > maxTextOverlap) maxTextOverlap = ovp;
+              if (ovp > 1) badCells.push({ ci, textBottom: tr.bottom, kbgTop: kr.top, ovp });
+            }
+            const botDiff = Number((cr.bottom - (ovRect.bottom - 4)).toFixed(2));
+            if (botDiff > maxCellOverflowBottom) maxCellOverflowBottom = botDiff;
+          });
+          return {
+            scrollH: ov.scrollHeight,
+            clientH: ov.clientHeight,
+            rectH: Math.round(ovRect.height),
+            cellCount: cells.length,
+            maxTextOverlap,
+            maxCellOverflowBottom,
+            badCells
+          };
+        };
+        const ovGeom = measureOverviewGeom();
+
+        // 打开定制面板并测量局部坐标夹紧结果
+        if (!window.__fspCtrl.getState().custOpen) cbtn.click();
+        await waitFrame();
+        const custPop = sh.getElementById('fsp-custpop');
+        const custRect = custPop.getBoundingClientRect();
+        const checkboxes = custPop.querySelectorAll('input[type="checkbox"]').length;
+        const toggles = custPop.querySelectorAll('.fsp-ctoggle').length;
+        const drags = custPop.querySelectorAll('.fsp-cdrag').length;
+        const compactAttr = custPop.getAttribute('data-compact');
+        const fullWidthBtns = [...custPop.querySelectorAll('.fsp-spb[data-fsp-cspan$=":24"]')].map((b) => b.textContent.trim());
+        const onCsq = custPop.querySelector('.fsp-ctoggle.fsp-on .fsp-csq');
+        const csqAfterTransform = onCsq ? getComputedStyle(onCsq, '::after').transform : '';
+        sh.querySelector('#fsp-pbar .fsp-cbtn').click();
+        await waitFrame();
+
+        // 预设按钮可见性与名称
+        const presetBtns = [...sh.querySelectorAll('#fsp-pbar .fsp-pbtn')].map((b) => {
+          const r = b.getBoundingClientRect();
+          return {
+            id: b.getAttribute('data-fsp-preset'),
+            text: b.textContent.trim(),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            inPanel: r.left >= panelRect.left - 1 && r.right <= panelRect.right + 2
+          };
+        });
+
+        // 搜索框占位符实测完整可读
+        const qInp = sh.getElementById('fsp-q');
+        const qCv = document.createElement('canvas').getContext('2d');
+        qCv.font = getComputedStyle(qInp).font;
+        const phWidth = Math.ceil(qCv.measureText(qInp.placeholder).width);
+        const qClientW = qInp.clientWidth;
+
+        // 筛选提示栏防横向裁切
+        const fb = sh.getElementById('fsp-fb');
+        const fbOverflowX = fb.scrollWidth - fb.clientWidth;
+
+        // 请求明细表防超窄竖向硬切检测
+        const reqTbl = sh.querySelector('.fsp-card[data-fsp-id="request-cost"] table.fsp-req');
+        const reqWrap = reqTbl ? reqTbl.parentElement : null;
+        const reqFlagCells = reqTbl ? reqTbl.querySelectorAll('.fsp-fl').length : 0;
+        const reqOverflowX = (reqTbl && reqWrap) ? Math.round(reqTbl.scrollWidth - reqWrap.clientWidth) : 0;
+
+        return {
+          width: w,
+          band: sh.getElementById('fsp-root').getAttribute('data-fsp-w'),
+          winH: window.innerHeight,
+          panelRect: { left: Math.round(panelRect.left), right: Math.round(panelRect.right), top: Math.round(panelRect.top), bottom: Math.round(panelRect.bottom), width: Math.round(panelRect.width) },
+          cbtnRect: { left: Math.round(cbtnRect.left), right: Math.round(cbtnRect.right), top: Math.round(cbtnRect.top), bottom: Math.round(cbtnRect.bottom) },
+          custRect: { left: Math.round(custRect.left), right: Math.round(custRect.right), top: Math.round(custRect.top), bottom: Math.round(custRect.bottom), width: Math.round(custRect.width), height: Math.round(custRect.height) },
+          checkboxes,
+          toggles,
+          drags,
+          compactAttr,
+          fullWidthBtns,
+          csqAfterTransform,
+          ovGeom,
+          presetBtns,
+          placeholder: qInp.placeholder,
+          phWidth,
+          qClientW,
+          fbOverflowX,
+          reqFlagCells,
+          reqOverflowX
+        };
+      };
+
+      const widths = [340, 380, 450, 680, 960, 1080, 2560];
+      const byWidth = {};
+      for (const w of widths) byWidth[w] = await measureWidthBand(w);
+
+      // 切换回 1080px 测试方形磁贴切换 + 配置列表内手柄拖拽 + 主网格卡片头拖拽 + 自由删除初始预设并恢复
+      panel.style.width = '1080px';
+      panel.style.height = '960px';
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+
+      // 1) 点击方形磁贴切换第二张卡隐藏再恢复
+      const cbtn = sh.querySelector('#fsp-pbar .fsp-cbtn');
+      cbtn.click();
+      await waitFrame();
+      const firstToggle = sh.querySelector('#fsp-custpop .fsp-ctoggle[data-fsp-ctog="request-cost"]');
+      const checkedBefore = firstToggle.getAttribute('aria-checked');
+      firstToggle.click();
+      await waitFrame();
+      const checkedAfter = sh.querySelector('#fsp-custpop .fsp-ctoggle[data-fsp-ctog="request-cost"]').getAttribute('aria-checked');
+      const cardHiddenAfter = !window.__fspCtrl.getState().cardsCfg.find((c) => c.id === 'request-cost').vis;
+      sh.querySelector('#fsp-custpop .fsp-ctoggle[data-fsp-ctog="request-cost"]').click();
+      await waitFrame();
+
+      // 2) 配置列表内手柄拖拽：把 request-cost 拖到 execution-trace 下方
+      const orderBeforeCustDrag = window.__fspCtrl.getState().cardsCfg.map((c) => c.id);
+      const dragHandle = sh.querySelector('#fsp-custpop .fsp-cdrag[data-fsp-cdrag="request-cost"]');
+      const targetRow = sh.querySelector('#fsp-custpop .fsp-crow[data-fsp-cid="execution-trace"]');
+      const dhR = dragHandle.getBoundingClientRect();
+      const trR = targetRow.getBoundingClientRect();
+      dragHandle.dispatchEvent(new PointerEvent('pointerdown', { clientX: dhR.left + 4, clientY: dhR.top + 6, button: 0, pointerId: 1, bubbles: true, composed: true }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: dhR.left + 4, clientY: trR.bottom - 2, pointerId: 1, bubbles: true }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: dhR.left + 4, clientY: trR.bottom - 2, pointerId: 1, bubbles: true }));
+      await waitFrame();
+      const orderAfterCustDrag = window.__fspCtrl.getState().cardsCfg.map((c) => c.id);
+      // 另存一条自定义预设验证恢复初始预设时不误删自定义预设
+      const nameInp = sh.getElementById('fsp-cpname');
+      nameInp.value = '我的自定义';
+      sh.querySelector('#fsp-custpop [data-fsp-act="savepreset"]').click();
+      await waitFrame();
+      // 关闭定制面板
+      if (window.__fspCtrl.getState().custOpen) sh.querySelector('#fsp-pbar .fsp-cbtn').click();
+      await waitFrame();
+
+      // 3) 主网格卡片头拖拽换位
+      window.__fspCtrl.loadPreset('panorama');
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+      const orderBeforeGridDrag = window.__fspCtrl.getState().cardsCfg.map((c) => c.id);
+      const srcHead = sh.querySelector('.fsp-card[data-fsp-id="request-cost"] .fsp-h');
+      const dstCard = sh.querySelector('.fsp-card[data-fsp-id="trend-pulse"]');
+      const shR = srcHead.getBoundingClientRect();
+      const dcR = dstCard.getBoundingClientRect();
+      srcHead.dispatchEvent(new PointerEvent('pointerdown', { clientX: shR.left + 32, clientY: shR.top + 10, button: 0, pointerId: 2, bubbles: true, composed: true }));
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: dcR.left + dcR.width * 0.6, clientY: dcR.top + 14, pointerId: 2, bubbles: true }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: dcR.left + dcR.width * 0.6, clientY: dcR.top + 14, pointerId: 2, bubbles: true }));
+      await waitFrame();
+      const orderAfterGridDrag = window.__fspCtrl.getState().cardsCfg.map((c) => c.id);
+
+      // 3.5) 拖拽进 grid24 后在 680px / 960px / 1080px 下校验总览卡 0 坍塌与 0 压字
+      const grid24OvChecks = {};
+      for (const gw of [380, 680, 960, 1080]) {
+        panel.style.width = gw + 'px';
+        window.__fspCtrl.layout(true);
+        await waitFrame();
+        const ov = sh.getElementById('fsp-card-overview-kpi');
+        const ovR = ov.getBoundingClientRect();
+        const cells = [...ov.querySelectorAll('.fsp-k > div')];
+        let maxOvp = -999;
+        let maxBotOver = -999;
+        for (const cell of cells) {
+          const cr = cell.getBoundingClientRect();
+          const kbg = cell.querySelector('canvas.fsp-kbg');
+          const textEls = [...cell.querySelectorAll('span, b, em')].filter((el) => el.getBoundingClientRect().height > 0);
+          const lt = textEls[textEls.length - 1];
+          if (lt && kbg) {
+            const d = Number((lt.getBoundingClientRect().bottom - kbg.getBoundingClientRect().top).toFixed(2));
+            if (d > maxOvp) maxOvp = d;
+          }
+          const bd = Number((cr.bottom - (ovR.bottom - 4)).toFixed(2));
+          if (bd > maxBotOver) maxBotOver = bd;
+        }
+        grid24OvChecks[gw] = { scrollH: ov.scrollHeight, clientH: ov.clientHeight, maxOvp, maxBotOver };
+      }
+      panel.style.width = '1080px';
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+
+      // 3.6) 阿拉伯语 RTL 下统计徽标 .fsp-cnt BiDi direction=ltr 与提示语完整闭合检查
+      currentPanelLanguage = 'ar';
+      window.__fspHost.setAttribute('dir', 'rtl');
+      panel.style.width = '720px';
+      window.__fspCtrl.refreshI18nAndTheme();
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+      const arCntEl = sh.querySelector('#fsp-fb .fsp-cnt');
+      const arHintEl = sh.querySelector('#fsp-fb .fsp-idle-hint');
+      const arCheck = {
+        cntDir: arCntEl ? getComputedStyle(arCntEl).direction : '',
+        cntBidi: arCntEl ? getComputedStyle(arCntEl).unicodeBidi : '',
+        cntText: arCntEl ? arCntEl.textContent.trim() : '',
+        hintText: arHintEl ? arHintEl.textContent.trim() : '',
+        hintOverflowX: arHintEl ? (arHintEl.scrollWidth - arHintEl.clientWidth) : 0
+      };
+      currentPanelLanguage = 'zh-CN';
+      window.__fspHost.removeAttribute('dir');
+      panel.style.width = '1080px';
+      window.__fspCtrl.refreshI18nAndTheme();
+      window.__fspCtrl.layout(true);
+      await waitFrame();
+
+      // 4) 自由删除初始预设（执行排障 debug）+ 模拟重启加载持久化绝不复活 + 恢复初始预设保留自定义预设
+      const delDebugBtn = sh.querySelector('#fsp-pbar [data-fsp-delpreset="debug"]');
+      delDebugBtn.click();
+      await waitFrame();
+      const visibleAfterDelete = window.__fspCtrl.getState().visiblePresetIds;
+      const persistedAfterDelete = window.__fspSaved[window.__fspSaved.length - 1];
+      // 模拟重启重新挂载并注入持久化
+      window.__mountCtrl(persistedAfterDelete);
+      await waitFrame();
+      const visibleAfterReload = window.__fspCtrl.getState().visiblePresetIds;
+
+      // 打开定制面板点击「恢复初始预设」
+      sh.querySelector('#fsp-pbar .fsp-cbtn').click();
+      await waitFrame();
+      sh.querySelector('#fsp-custpop [data-fsp-act="restorebuiltin"]').click();
+      await waitFrame();
+      const visibleAfterRestore = window.__fspCtrl.getState().visiblePresetIds;
+      const customPresetsAfterRestore = window.__fspCtrl.getState().customPresets.map((p) => p.name);
+      if (window.__fspCtrl.getState().custOpen) sh.querySelector('#fsp-pbar .fsp-cbtn').click();
+      await waitFrame();
+
+      // 5) 双频动态引擎推进与 panel.hidden=true 0 CPU 彻底休眠
+      const m0 = window.__fspCtrl.getState().motionFrameCount;
+      const p0 = window.__fspCtrl.getState().pulse;
+      await new Promise((r) => setTimeout(r, 420));
+      const m1 = window.__fspCtrl.getState().motionFrameCount;
+      const p1 = window.__fspCtrl.getState().pulse;
+      panel.hidden = true;
+      await new Promise((r) => setTimeout(r, 220));
+      const mHiddenA = window.__fspCtrl.getState().motionFrameCount;
+      await new Promise((r) => setTimeout(r, 360));
+      const mHiddenB = window.__fspCtrl.getState().motionFrameCount;
+      panel.hidden = false;
+      await new Promise((r) => setTimeout(r, 350));
+      const mResumed = window.__fspCtrl.getState().motionFrameCount;
+
+      return {
+        byWidth,
+        checkedBefore,
+        checkedAfter,
+        cardHiddenAfter,
+        orderBeforeCustDrag,
+        orderAfterCustDrag,
+        orderBeforeGridDrag,
+        orderAfterGridDrag,
+        grid24OvChecks,
+        arCheck,
+        visibleAfterDelete,
+        deletedBuiltinsSaved: persistedAfterDelete?.deletedBuiltinPresets || [],
+        visibleAfterReload,
+        visibleAfterRestore,
+        customPresetsAfterRestore,
+        motion: { m0, p0, m1, p1, mHiddenA, mHiddenB, mResumed }
+      };
+    })()`);
+
+    // 断言七档宽度下定制面板 100% 在面板与视口内零越界，且 KPI 文字与折线 0px 重叠、总览卡 0 坍塌、340px 超窄表格 0 硬切
+    for (const w of [340, 380, 450, 680, 960, 1080, 2560]) {
+      const m = res.byWidth[w];
+      assert.ok(m.cbtnRect.left >= m.panelRect.left - 1 && m.cbtnRect.right <= m.panelRect.right + 1, `${w}px 定制按钮必须在面板内部`);
+      assert.ok(m.custRect.width > 180 && m.custRect.height > 120, `${w}px 定制面板必须正常渲染尺寸`);
+      assert.ok(m.custRect.left >= m.panelRect.left - 1, `${w}px 定制面板左侧越界: custLeft=${m.custRect.left}, panelLeft=${m.panelRect.left}`);
+      assert.ok(m.custRect.right <= m.panelRect.right + 1, `${w}px 定制面板右侧越界: custRight=${m.custRect.right}, panelRight=${m.panelRect.right}`);
+      assert.ok(m.custRect.top >= m.panelRect.top - 1, `${w}px 定制面板顶部越界: custTop=${m.custRect.top}, panelTop=${m.panelRect.top}`);
+      assert.ok(m.custRect.bottom <= m.winH + 1, `${w}px 定制面板底部越界: custBottom=${m.custRect.bottom}, winH=${m.winH}`);
+      assert.equal(m.checkboxes, 0, `${w}px 定制面板不得包含原生 checkbox 开关`);
+      assert.equal(m.toggles, 12, `${w}px 定制面板必须包含 12 个方形点亮磁贴`);
+      assert.equal(m.drags, 12, `${w}px 定制面板必须包含 12 个拖拽手柄`);
+      assert.ok(m.fullWidthBtns.length === 12 && m.fullWidthBtns.every((t) => t === '全宽'), `${w}px 第 6 档比例胶囊文案必须为全宽`);
+      assert.equal(m.csqAfterTransform, 'none', `${w}px 方形 LED 点亮灯块不得包含旋转对勾: ${m.csqAfterTransform}`);
+      assert.ok(m.ovGeom && m.ovGeom.cellCount >= 6, `${w}px 总览卡必须正常渲染 KPI 格`);
+      assert.ok(m.ovGeom.maxTextOverlap <= 1, `${w}px KPI 文本底边不得压入 .fsp-kbg 折线带: maxOverlap=${m.ovGeom.maxTextOverlap}px, bad=${JSON.stringify(m.ovGeom.badCells)}`);
+      assert.ok(m.ovGeom.scrollH <= m.ovGeom.clientH + 2, `${w}px 总览卡不得发生纵向坍塌裁切: scrollH=${m.ovGeom.scrollH}, clientH=${m.ovGeom.clientH}`);
+      assert.ok(m.ovGeom.maxCellOverflowBottom <= 1, `${w}px KPI 格底边不得越出总览卡内边: diff=${m.ovGeom.maxCellOverflowBottom}px`);
+      if (w <= 340) {
+        assert.equal(m.reqFlagCells, 0, `${w}px 超窄面板下请求明细表必须隐藏最右标记列以防半字硬切`);
+        assert.ok(m.reqOverflowX <= 1, `${w}px 超窄面板下请求明细表不得出现横向裁切溢出: overflowX=${m.reqOverflowX}px`);
+      }
+      if (w <= 450) {
+        assert.equal(m.compactAttr, 'true', `${w}px 窄面板下定制列表必须启用双层紧凑布局 data-compact="true"`);
+      }
+      assert.equal(m.presetBtns.length, 4, `${w}px 应渲染全部 4 个初始预设`);
+      for (const pb of m.presetBtns) {
+        assert.equal(pb.inPanel, true, `${w}px 预设按钮 ${pb.id} 不得越出面板边界`);
+        assert.doesNotMatch(pb.text, /极客|三剑客/, `预设名不得包含旧昵称: ${pb.text}`);
+      }
+      assert.ok(m.qClientW + 2 >= m.phWidth, `${w}px 搜索框宽度(${m.qClientW}px) 必须容纳完整占位符(${m.phWidth}px: ${m.placeholder})`);
+      assert.ok(m.fbOverflowX <= 2, `${w}px 筛选提示栏不得出现横向裁切，overflowX=${m.fbOverflowX}px`);
+    }
+
+    // 断言拖拽调序进入 grid24 后总览卡 0 坍塌与 0 压字
+    for (const gw of [380, 680, 960, 1080]) {
+      const g = res.grid24OvChecks[gw];
+      assert.ok(g.scrollH <= g.clientH + 2, `grid24@${gw}px 总览卡不得坍塌: scrollH=${g.scrollH}, clientH=${g.clientH}`);
+      assert.ok(g.maxOvp <= 1, `grid24@${gw}px KPI 文本不得压入 .fsp-kbg: maxOvp=${g.maxOvp}px`);
+      assert.ok(g.maxBotOver <= 1, `grid24@${gw}px KPI 格底边不得被卡片裁断: maxBotOver=${g.maxBotOver}px`);
+    }
+
+    // 断言阿拉伯语 RTL 统计徽标 BiDi 隔离与提示语完整闭合
+    assert.equal(res.arCheck.cntDir, 'ltr', 'RTL 下 .fsp-cnt 必须锁定 direction: ltr 防 BiDi 乱序');
+    assert.equal(res.arCheck.cntBidi, 'isolate', 'RTL 下 .fsp-cnt 必须启用 unicode-bidi: isolate');
+    assert.ok(res.arCheck.hintText.endsWith('الحجم'), `RTL 提示语必须完整闭合不漏末词: ${res.arCheck.hintText}`);
+    assert.ok(res.arCheck.hintOverflowX <= 2, `RTL 提示语不得横向溢出: ${res.arCheck.hintOverflowX}px`);
+
+    // 校验 4 个初始预设新命名
+    const presetTexts1080 = res.byWidth[1080].presetBtns.map((b) => b.text);
+    assert.ok(presetTexts1080.some((s) => s.includes('全景')));
+    assert.ok(presetTexts1080.some((s) => s.includes('核心三视图')));
+    assert.ok(presetTexts1080.some((s) => s.includes('执行排障')));
+    assert.ok(presetTexts1080.some((s) => s.includes('成本与耗时')));
+
+    // 断言方形磁贴切换与双端拖拽排序
+    assert.equal(res.checkedBefore, 'true');
+    assert.equal(res.checkedAfter, 'false');
+    assert.equal(res.cardHiddenAfter, true);
+    assert.notDeepEqual(res.orderAfterCustDrag, res.orderBeforeCustDrag, '配置面板内手柄拖拽必须真实改变卡片排序');
+    assert.notDeepEqual(res.orderAfterGridDrag, res.orderBeforeGridDrag, '主网格卡片头拖拽必须真实改变卡片排序');
+
+    // 断言自由删除初始预设、重启不复活、恢复初始预设且保留自定义预设
+    assert.equal(res.visibleAfterDelete.includes('debug'), false, '点击 × 后初始预设 debug 必须立即消失');
+    assert.ok(res.deletedBuiltinsSaved.includes('debug'), '删除的初始预设必须持久化至 deletedBuiltinPresets');
+    assert.equal(res.visibleAfterReload.includes('debug'), false, '重载持久化后被删初始预设绝不可复活');
+    assert.ok(['panorama', 'triad', 'debug', 'cost_perf'].every((id) => res.visibleAfterRestore.includes(id)), '点击恢复初始预设后全部 4 个初始预设必须恢复');
+    assert.ok(res.customPresetsAfterRestore.includes('我的自定义'), '恢复初始预设不得清空用户自定义预设');
+
+    // 断言双频动态引擎运转与隐藏态 0 CPU 休眠
+    assert.ok(res.motion.m1 > res.motion.m0 && res.motion.p1 !== res.motion.p0, `面板可见时动态引擎必须推进: ${JSON.stringify(res.motion)}`);
+    assert.equal(res.motion.mHiddenB, res.motion.mHiddenA, `面板隐藏后动态引擎必须彻底休眠停止计数: ${JSON.stringify(res.motion)}`);
+    assert.ok(res.motion.mResumed > res.motion.mHiddenB, `恢复可见后动态引擎必须重新唤醒: ${JSON.stringify(res.motion)}`);
+
+    if (process.env.AG_FSP_DUMP_REPORT === '1') {
+      console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
+    }
+  } finally {
+    if (cdp) cdp.close();
+    if (proc) {
+      try { proc.kill(); } catch { }
+    }
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
 });

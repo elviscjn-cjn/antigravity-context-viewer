@@ -1482,6 +1482,7 @@ function applyTheme(opts = {}) {
   } catch { }
   try { if (typeof pushThemeToNativeSwarmFrame === 'function') pushThemeToNativeSwarmFrame({ isDark: activeTheme !== 'light' }); } catch { }
   try { if (typeof getFullSessionPanelCtrl === 'function') getFullSessionPanelCtrl()?.refreshI18nAndTheme?.(); } catch { }
+  try { if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom({ force: true }); } catch { }
   syncNativeOverlayTheme();
 }
 

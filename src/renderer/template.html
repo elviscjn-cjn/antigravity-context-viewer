@@ -50,11 +50,6 @@
         data-i18n="overflow.contextDetail">上下文详情与历史</span></span>
     <span id="overflow-context-detail-val" class="overflow-item-val">--</span>
   </button>
-  <button id="overflow-speed-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="speed">
-    <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span>⚡</span><span
-        data-i18n="overflow.speed">输出速度对比</span></span>
-    <span id="overflow-speed-val" class="overflow-item-val">-- tok/s</span>
-  </button>
   <button id="overflow-tokens-btn" class="overflow-item" type="button" role="menuitem" data-picker-target="tokens">
     <span class="overflow-item-label"><span class="overflow-item-dot" aria-hidden="true"></span><span
         class="token-fire-dot">📊</span><span data-i18n="overflow.tokens">Token 累计用量</span></span>
@@ -151,18 +146,7 @@
           data-i18n="radial.item.tokens">Token 统计</span></span>
     </button>
   </div>
-  <div id="radial-slot-speed" class="ctx-radial-slot" data-radial-slot="speed" style="--i:3">
-    <button id="radial-item-speed" class="ctx-radial-item" type="button" role="menuitem" data-radial-target="speed"
-      data-sat-tone="orange" aria-label="速度对比" data-i18n-aria="radial.item.speed">
-      <svg class="ctx-radial-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-      </svg>
-      <span class="ctx-radial-label"><span class="ctx-radial-label-dot" aria-hidden="true"></span><span
-          data-i18n="radial.item.speed">速度对比</span></span>
-    </button>
-  </div>
-  <div id="radial-slot-requests" class="ctx-radial-slot" data-radial-slot="requests" style="--i:4">
+  <div id="radial-slot-requests" class="ctx-radial-slot" data-radial-slot="requests" style="--i:3">
     <button id="radial-item-requests" class="ctx-radial-item" type="button" role="menuitem"
       data-radial-target="requests" data-sat-tone="pink" aria-label="实时请求" data-i18n-aria="radial.item.requests">
       <svg class="ctx-radial-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
@@ -173,7 +157,7 @@
           data-i18n="radial.item.requests">实时请求</span></span>
     </button>
   </div>
-  <div id="radial-slot-cli" class="ctx-radial-slot" data-radial-slot="cli" style="--i:5">
+  <div id="radial-slot-cli" class="ctx-radial-slot" data-radial-slot="cli" style="--i:4">
     <button id="radial-item-cli" class="ctx-radial-item" type="button" role="menuitem" data-radial-target="cli"
       data-sat-tone="fuchsia" aria-label="启动 CLI" data-i18n-aria="radial.item.cli" title="启动 CLI · 右键直达配置"
       data-i18n-title="radial.item.cliRightHint">
@@ -233,18 +217,8 @@
   </div>
 
   <div id="view-context">
-    <!-- 顶部 3 分页标签栏（账号与额度已统一收口至宿主设置同级独立页与左下角胶囊） -->
-    <div id="ctx-tabs-bar" class="ctx-tabs-bar" role="tablist" aria-label="上下文面板分页" data-i18n-aria="tabs.aria">
-      <button id="tab-ctx-session" class="ctx-tab-btn active" type="button" role="tab" aria-selected="true"
-        data-ctx-tab="session" data-i18n="tab.session">当前会话</button>
-      <button id="tab-ctx-speed" class="ctx-tab-btn" type="button" role="tab" aria-selected="false" data-ctx-tab="speed"
-        data-i18n="tab.speed">速度对比</button>
-      <button id="tab-ctx-models" class="ctx-tab-btn" type="button" role="tab" aria-selected="false"
-        data-ctx-tab="models" data-i18n="tab.models">模型设置</button>
-    </div>
-
-    <!-- 分页 1: 当前会话（像素级自适应完整面板与 12 张监控卡片） -->
-    <div id="pane-ctx-session" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-session">
+    <!-- 当前会话完整上下文面板（独占主面板内容区） -->
+    <div id="pane-ctx-session" class="ctx-tab-pane" role="tabpanel">
       <div id="ctx-scope-bar" class="ctx-scope-bar" hidden role="region" aria-label="同屏会话视角切换"
         data-i18n-aria="scope.bar.aria">
         <div id="ctx-scope-pills" class="ctx-scope-pills" role="tablist" aria-label="同屏会话列表"
@@ -289,8 +263,50 @@
       </div>
     </div>
 
-    <!-- 分页 2: 模型设置 -->
-    <div id="pane-ctx-models" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-models" hidden>
+    <!-- 设置与系统配置（默认挂载于宿主设置独立页，无法识别宿主结构时作为降级工作区展示） -->
+    <div id="pane-ctx-settings" class="ctx-tab-pane" role="tabpanel" hidden>
+      <div id="settings-fallback-banner" class="ctx-settings-fallback-banner" hidden>
+        <div class="ctx-settings-fallback-text">
+          <strong data-i18n="settings.fallback.title">当前使用插件内配置降级视图</strong>
+          <span id="settings-fallback-reason-text"
+            data-i18n="settings.fallback.defaultReason">未能挂载到宿主客户端设置页，以下配置仍可直接编辑与保存.</span>
+        </div>
+        <div class="ctx-settings-fallback-actions">
+          <button id="btn-settings-retry-host" class="switch-pill-btn active" type="button"
+            data-i18n="settings.fallback.retryHost">尝试打开客户端设置</button>
+        </div>
+      </div>
+      <div id="ag-cm-settings-workspace" class="ag-cm-settings-workspace">
+        <!-- 配置页顶部紧凑导航栏与返回按钮 -->
+        <div class="ctx-settings-top-nav"
+          style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px">
+          <button id="btn-settings-back" class="unlock-btn unlock-btn-secondary" type="button"
+            style="padding:3px 9px;font-size:11px" data-i18n="settings.backToSession">‹ 返回会话</button>
+          <div id="settings-quick-nav-group" class="ctx-segmented ctx-seg-wrap"
+            style="display:flex;gap:3px;flex:1;justify-content:flex-end">
+            <button class="ctx-seg-btn active" type="button" data-nav-target="ui-slim-prefs-card"
+              data-i18n="settings.nav.appearance">🎨 外观与停靠</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="settings-models-card"
+              data-i18n="settings.nav.models">🧠 模型设置</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="settings-accounts-card"
+              data-i18n="settings.nav.accounts">👤 账号切号</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="enhance-preset-card"
+              data-i18n="settings.nav.preset">✨ 推荐配置</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="rehydrate-hook-card"
+              data-i18n="settings.nav.rehydrate">🧠 压缩与恢复</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="proxy-notun-drawer"
+              data-i18n="settings.nav.proxy">🌐 免 TUN 代理</button>
+            <button class="ctx-seg-btn" type="button" data-nav-target="settings-about-update-card"
+              data-i18n="settings.nav.update">📦 版本通道</button>
+          </div>
+        </div>
+
+        <!-- 模型设置分区（宿主设置独立页优先挂载 #pane-ctx-models，降级视图内直接展示） -->
+        <div class="ctx-settings-card" id="settings-models-card">
+          <div class="ctx-settings-card-hdr">
+            <div class="ctx-settings-card-title" data-i18n="tab.models">模型设置</div>
+          </div>
+          <div id="pane-ctx-models" class="ctx-tab-pane ctx-models-in-settings">
       <!-- 1. 客户端状态条（全局一条） -->
       <div id="ctx-client-status-bar" class="ctx-status-bar">
         <div class="ctx-status-bar-main">
@@ -335,6 +351,9 @@
         </div>
       </div>
 
+      <!-- 3~5. 主从工作区（宽屏 per_model 下左右双栏主从排布，窄屏或统一模式下自动退化单列） -->
+      <div class="ctx-models-workspace" id="ctx-models-workspace">
+        <div class="ctx-models-sidebar-col" id="ctx-models-sidebar-col">
       <!-- 3. 模型查看与切换条（仅在分别设置模式下呈现） -->
       <div class="ctx-models-toolbar" id="ctx-models-toolbar" hidden>
         <div class="ctx-header-model-ctrl">
@@ -364,6 +383,8 @@
       <!-- 4. 模型列表（按厂商分组，仅在分别设置模式下呈现） -->
       <div id="ctx-model-list" class="ctx-model-list" aria-label="按厂商分组的模型产品列表" data-i18n-aria="models.list.aria"
         hidden></div>
+        </div>
+        <div class="ctx-models-detail-col" id="ctx-models-detail-col">
 
       <!-- 5. 选中模型的大卡片（主视图只展示当前模式、当前模型、当前使用长度；详细信息折叠至抽屉） -->
       <div id="ctx-model-card" class="ctx-detail-card">
@@ -505,8 +526,6 @@
                 <div class="ctx-metric-value-col">
                   <div id="ctx-card-observed-speed" class="ctx-speed-effort-lines"
                     data-i18n="models.card.observedSpeedNone">暂无实测数据</div>
-                  <button id="btn-card-goto-speed" class="ctx-inline-link-btn" type="button"
-                    data-i18n="models.card.gotoSpeed">查看速度对比 ›</button>
                 </div>
               </div>
               <div class="ctx-metric-row ctx-metric-client" id="ctx-card-tier-caps-row" hidden>
@@ -661,202 +680,8 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- 分页 3: 速度对比 -->
-    <div id="pane-ctx-speed" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-speed" hidden>
-      <!-- 44px 筛选工具栏：原型假顶栏已移除，页面直接从工具栏开始 -->
-      <div id="speed-filter-bar" class="ctx-speed-filterbar">
-        <div class="ctx-segmented ctx-speed-seg" role="group" aria-label="时间范围" data-i18n-aria="speed.range.aria">
-          <button id="speed-range-1d" class="ctx-seg-btn" type="button" data-i18n="speed.range.1d">今日</button>
-          <button id="speed-range-3d" class="ctx-seg-btn" type="button" data-i18n="speed.range.3d">近 3 天</button>
-          <button id="speed-range-5d" class="ctx-seg-btn" type="button" data-i18n="speed.range.5d">近 5 天</button>
-          <button id="speed-range-7d" class="ctx-seg-btn active" type="button" data-speed-range="7"
-            data-i18n="speed.range.7d">近一周</button>
-          <button id="speed-range-30d" class="ctx-seg-btn" type="button" data-speed-range="30"
-            data-i18n="speed.range.30d">近 30 天</button>
-          <button id="speed-range-all" class="ctx-seg-btn" type="button" data-speed-range="all"
-            data-i18n="speed.range.all">全量历史</button>
-          <button id="speed-range-custom" class="ctx-seg-btn" type="button" aria-pressed="false"
-            aria-controls="speed-custom-dates" data-i18n="speed.range.custom">自定义</button>
-        </div>
-        <div class="ctx-speed-filter-group">
-          <span class="ctx-speed-filter-label" data-i18n="speed.filter.source">数据源</span>
-          <div id="speed-origin-filter-wrap" class="ctx-segmented ctx-speed-seg" role="group" aria-label="样本来源"
-            data-i18n-aria="speed.origin.aria">
-            <button id="speed-origin-all" class="ctx-seg-btn active" type="button" data-speed-origin="all"
-              data-i18n="speed.origin.all">全部来源</button>
-            <button id="speed-origin-chat" class="ctx-seg-btn" type="button" data-speed-origin="chat"
-              data-i18n="speed.origin.chat">日常对话</button>
-          </div>
-        </div>
-        <div class="ctx-speed-filter-group ctx-speed-filter-group-metric">
-          <span class="ctx-speed-filter-label" data-i18n="speed.filter.metric">对比指标</span>
-          <div class="ctx-segmented ctx-speed-seg" role="group" aria-label="对比指标" data-i18n-aria="speed.metric.aria">
-            <button id="speed-metric-tps" class="ctx-seg-btn active" type="button" data-speed-metric="tps"
-              data-i18n="speed.metric.tps">输出速度 tok/s</button>
-            <button id="speed-metric-ttft" class="ctx-seg-btn" type="button" data-speed-metric="ttft"
-              data-i18n="speed.metric.ttft">首字延迟 TTFT</button>
-            <button id="speed-metric-duration" class="ctx-seg-btn" type="button" data-speed-metric="duration"
-              data-i18n="speed.metric.duration">总耗时</button>
-          </div>
-        </div>
-        <div class="ctx-speed-filter-group">
-          <span class="ctx-speed-filter-label" data-i18n="speed.filter.algo">统计口径</span>
-          <div id="speed-algo-segmented" class="ctx-segmented ctx-speed-seg-algo" role="group" aria-label="统计口径" data-i18n-aria="tpl.speedAlgoAria">
-            <button id="speed-algo-median" class="ctx-seg-btn active" type="button" data-speed-algo="median"
-              data-i18n="speed.algo.median">中位数</button>
-            <button id="speed-algo-mean" class="ctx-seg-btn" type="button" data-speed-algo="mean"
-              data-i18n="speed.algo.mean">均值</button>
-            <button id="speed-algo-composite" class="ctx-seg-btn" type="button" data-speed-algo="composite"
-              data-i18n="speed.algo.composite">综合效率</button>
-          </div>
-        </div>
-        <button id="btn-save-default-view-speed" class="save-default-btn ctx-speed-save" type="button"
-          data-save-default="speed" title="将当前时间范围、趋势模式与排序方式保存为默认视图" data-i18n-title="prefs.saveDefaultTitle"
-          data-i18n="prefs.saveDefault">设为默认</button>
-      </div>
-
-      <form id="speed-custom-dates" class="ctx-speed-dates" hidden>
-        <label><span data-i18n="speed.range.start">开始日期</span> <input id="speed-date-start" type="text"
-            placeholder="YYYY-MM-DD" maxlength="10" required></label>
-        <label><span data-i18n="speed.range.end">结束日期</span> <input id="speed-date-end" type="text"
-            placeholder="YYYY-MM-DD" maxlength="10" required></label>
-        <button type="submit" class="ctx-speed-ghost-btn" data-i18n="speed.range.apply">应用</button>
-        <span id="speed-date-error" role="alert" data-i18n="speed.range.invalid" hidden>请选择有效的起止日期</span>
-      </form>
-
-      <!-- Row 1：模型速度 PK 对比台 + 多系列走势 -->
-      <section id="speed-hero" class="ctx-speed-hero">
-        <header class="ctx-speed-hero-head">
-          <span class="ctx-speed-hero-title" data-i18n="speed.hero.title">模型速度 PK 对比台</span>
-          <span class="ctx-speed-hero-count"><span data-i18n="speed.hero.selectedPrev">已选</span>
-            <b id="speed-pk-count">0</b> <span data-i18n="speed.hero.selectedUnit">款</span></span>
-          <div id="speed-pk-chips" class="ctx-speed-chips"></div>
-          <div class="ctx-speed-hero-actions">
-            <button id="speed-pk-add" class="ctx-speed-ghost-btn" type="button" data-i18n="speed.hero.addModel">+
-              添加模型对比</button>
-            <button id="speed-pk-clear" class="ctx-speed-ghost-btn" type="button"
-              data-i18n="speed.hero.clear">清空选择</button>
-          </div>
-        </header>
-        <div class="ctx-speed-hero-body">
-          <div id="speed-pk-cards" class="ctx-speed-pk-grid"></div>
-          <div class="ctx-speed-trend-panel">
-            <div class="ctx-speed-trend-head">
-              <span id="speed-trend-title" class="ctx-speed-trend-title" data-i18n="speed.trend.title">各模型速度走势 ·
-                tok/s</span>
-              <div id="speed-trend-legend" class="ctx-speed-trend-legend"></div>
-            </div>
-            <div id="speed-line-chart-wrap" class="ctx-svg-wrap ctx-speed-trend-wrap" style="position:relative;">
-              <svg id="speed-line-svg" class="ctx-speed-svg" role="img" aria-label="所选模型与档位历史输出速度折线图"
-                data-i18n-aria="speed.lineSvg.aria"></svg>
-              <div id="speed-line-tooltip" class="ctx-chart-tooltip" hidden></div>
-            </div>
-            <p id="speed-line-empty" data-i18n="speed.hero.emptyTrend" hidden>暂无对比曲线</p>
-            <div id="speed-trend-foot" class="ctx-speed-trend-foot"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Row 2：全量模型统计排行 -->
-      <section id="speed-rank" class="ctx-speed-rank">
-        <header class="ctx-speed-rank-head">
-          <span class="ctx-speed-rank-title" data-i18n="speed.rank.title">全量模型统计排行 · 点击勾选加入对比</span>
-          <span id="speed-rank-count" class="ctx-speed-rank-count"></span>
-          <div class="ctx-speed-rank-tools">
-            <input id="speed-rank-search" class="ctx-speed-search" type="search" placeholder="过滤模型名称或架构标签"
-              data-i18n-placeholder="speed.rank.searchPlaceholder" />
-            <div id="speed-rank-sort" class="ctx-segmented ctx-speed-seg" role="group" aria-label="排序方式"
-              data-i18n-aria="speed.rank.sortAria">
-              <button class="ctx-seg-btn active" type="button" data-rank-sort="tps"
-                data-i18n="speed.rank.sortTps">中位速度降序</button>
-              <button class="ctx-seg-btn" type="button" data-rank-sort="ttft"
-                data-i18n="speed.rank.sortTtft">首字延迟升序</button>
-              <button class="ctx-seg-btn" type="button" data-rank-sort="samples"
-                data-i18n="speed.rank.sortSamples">样本数降序</button>
-            </div>
-          </div>
-        </header>
-        <div class="ctx-speed-rank-thead">
-          <span data-i18n="speed.rank.colPick">对比</span>
-          <span data-i18n="speed.rank.colModel">模型规格与配置</span>
-          <span data-i18n="speed.rank.colDist">吞吐速度分布 · tok/s</span>
-          <span data-i18n="speed.rank.colMetric">核心实测指标 · 中位数</span>
-        </div>
-        <div id="speed-rank-rows" class="ctx-speed-rank-rows"></div>
-        <div class="ctx-speed-rank-foot">
-          <span class="ctx-speed-rank-note" data-i18n="speed.rank.note">速率仅统计有效 Streaming 生成周期 · 已剔除首次网络握手耗时</span>
-          <div class="ctx-speed-rank-foot-actions">
-            <button id="speed-rank-export" class="ctx-speed-ghost-btn" type="button" data-i18n="speed.rank.export">导出
-              CSV</button>
-            <button id="speed-rank-reset" class="ctx-speed-ghost-btn" type="button"
-              data-i18n="speed.rank.reset">重置筛选</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 兼容桥：旧柱状图 / 下拉 / 标题节点保留，继续由既有渲染逻辑驱动（已去重 speed-line-empty，统一由上方唯一趋势空态节点承接） -->
-      <div class="ctx-speed-legacy" hidden>
-        <span id="speed-bar-title" class="ctx-chart-title" data-i18n="speed.barTitle.tps">输出速度对比</span>
-        <div id="speed-bar-empty" class="ctx-speed-empty" hidden data-i18n="speed.empty">还没有可用的速度记录。正常对话后会自动积累。</div>
-        <div id="speed-bar-chart-wrap" class="ctx-svg-wrap" style="position:relative;">
-          <svg id="speed-bar-svg" class="ctx-speed-svg" role="img" aria-label="各模型与档位速度对比柱状图"
-            data-i18n-aria="speed.barSvg.aria"></svg>
-          <div id="speed-bar-tooltip" class="ctx-chart-tooltip" hidden></div>
-        </div>
-        <div id="speed-model-dropdown-wrap" class="ag-dropdown-wrapper ctx-speed-dropdown">
-          <div id="speed-model-dropdown-trigger" class="ag-dropdown-trigger ctx-compact-trigger" tabindex="0"
-            title="选择一个模型与档位查看速度变化" data-i18n-title="speed.linePickTitle">
-            <span id="speed-model-dropdown-label" class="ag-dropdown-label" data-i18n="speed.lineNoModel">暂无模型记录</span>
-            <div class="ag-dropdown-arrow">
-              <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 1l4 4 4-4" />
-              </svg>
-            </div>
-          </div>
-          <div id="speed-model-dropdown-menu" class="ag-dropdown-menu"></div>
-        </div>
-        <div id="speed-bar-note" class="ctx-chart-note" data-i18n="speed.barNote">以各模型与档位的中位数统计 · 不足 3
-          条标注偏少 · 总耗时受输出长度影响 · 条件相近时才可比较.</div>
-      </div>
-
-    </div>
-
-    <!-- 设置与系统配置（默认挂载于宿主设置独立页，无法识别宿主结构时作为降级工作区展示） -->
-    <div id="pane-ctx-settings" class="ctx-tab-pane" role="tabpanel" aria-labelledby="tab-ctx-session" hidden>
-      <div id="settings-fallback-banner" class="ctx-settings-fallback-banner" hidden>
-        <div class="ctx-settings-fallback-text">
-          <strong data-i18n="settings.fallback.title">当前使用插件内配置降级视图</strong>
-          <span id="settings-fallback-reason-text"
-            data-i18n="settings.fallback.defaultReason">未能挂载到宿主客户端设置页，以下配置仍可直接编辑与保存.</span>
-        </div>
-        <div class="ctx-settings-fallback-actions">
-          <button id="btn-settings-retry-host" class="switch-pill-btn active" type="button"
-            data-i18n="settings.fallback.retryHost">尝试打开客户端设置</button>
         </div>
       </div>
-      <div id="ag-cm-settings-workspace" class="ag-cm-settings-workspace">
-        <!-- 配置页顶部紧凑导航栏与返回按钮 -->
-        <div class="ctx-settings-top-nav"
-          style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:6px">
-          <button id="btn-settings-back" class="unlock-btn unlock-btn-secondary" type="button"
-            style="padding:3px 9px;font-size:11px" data-i18n="settings.backToSession">‹ 返回会话</button>
-          <div id="settings-quick-nav-group" class="ctx-segmented ctx-seg-wrap"
-            style="display:flex;gap:3px;flex:1;justify-content:flex-end">
-            <button class="ctx-seg-btn active" type="button" data-nav-target="ui-slim-prefs-card"
-              data-i18n="settings.nav.appearance">🎨 外观与停靠</button>
-            <button class="ctx-seg-btn" type="button" data-nav-target="settings-accounts-card"
-              data-i18n="settings.nav.accounts">👤 账号切号</button>
-            <button class="ctx-seg-btn" type="button" data-nav-target="enhance-preset-card"
-              data-i18n="settings.nav.preset">✨ 推荐配置</button>
-            <button class="ctx-seg-btn" type="button" data-nav-target="rehydrate-hook-card"
-              data-i18n="settings.nav.rehydrate">🧠 压缩与恢复</button>
-            <button class="ctx-seg-btn" type="button" data-nav-target="proxy-notun-drawer"
-              data-i18n="settings.nav.proxy">🌐 免 TUN 代理</button>
-            <button class="ctx-seg-btn" type="button" data-nav-target="settings-about-update-card"
-              data-i18n="settings.nav.update">📦 版本通道</button>
           </div>
         </div>
 

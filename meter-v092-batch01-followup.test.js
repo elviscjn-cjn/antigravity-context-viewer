@@ -892,24 +892,17 @@ test('第 2 项：看板第 4 标签账号与共享池、双脱敏切号、展�
 
   try {
     // 1. 去重后标签顺序与冗余旧视图彻底清理验证
-    const bar = h.elements.get('ctx-tabs-bar');
-    assert.deepEqual(
-      bar.children.map((c) => c.getAttribute('data-ctx-tab')),
-      ['session', 'speed', 'models']
-    );
-    assert.equal(h.elements.get('tab-ctx-accounts'), undefined, '冗余 #tab-ctx-accounts 必须已移除');
-    assert.equal(h.elements.get('pane-ctx-accounts'), undefined, '冗余 #pane-ctx-accounts 必须已移除');
+    const tplSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+    assert.equal(tplSrc.includes('id="ctx-tabs-bar"'), false, '旧主分页栏 #ctx-tabs-bar 必须已移除');
+    assert.equal(tplSrc.includes('id="tab-ctx-accounts"'), false, '冗余 #tab-ctx-accounts 必须已移除');
+    assert.equal(tplSrc.includes('id="pane-ctx-accounts"'), false, '冗余 #pane-ctx-accounts 必须已移除');
+    assert.equal(tplSrc.includes('id="pane-ctx-speed"'), false, '旧速度对比 #pane-ctx-speed 必须已移除');
     assert.equal(h.api.getAccountsTabStateForTest().legacyAccountsTabPresent, false);
 
-    // 2. 旧持久化标识 'settings' / 'accounts' 自动迁移至 'session'，方向键在 3 个 Tab 间循环导航
+    // 2. 旧持久化标识 'settings' / 'accounts' / 'speed' 自动迁移至 'session'
     assert.equal(h.api.getAccountsTabStateForTest().activeContextTab, 'session');
     assert.equal(h.sandbox.localStorage.getItem('ag_ctx_active_tab'), 'session');
     assert.equal(h.elements.get('pane-ctx-session').hidden, false);
-
-    h.elements.get('tab-ctx-session').trigger('keydown', { key: 'ArrowLeft' });
-    assert.equal(h.api.getAccountsTabStateForTest().activeContextTab, 'models');
-    h.elements.get('tab-ctx-models').trigger('keydown', { key: 'ArrowRight' });
-    assert.equal(h.api.getAccountsTabStateForTest().activeContextTab, 'session');
 
     // 3. 写入账号列表 + 设置当前会话模型上下文，验证切号与展开其他池不变更会话模型
     h.api.setContextLatestForTest({

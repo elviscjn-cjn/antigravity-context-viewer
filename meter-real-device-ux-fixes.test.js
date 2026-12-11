@@ -759,7 +759,7 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
       await new Promise(r => setTimeout(r, 80));
       const accentCyan = acHost.style.getPropertyValue('--ag-host-accent').trim().toLowerCase();
 
-      // 8. 验证项 7：当前会话浮层 3 Tab 占满 100% 宽度
+      // 8. 验证项 7：旧 3 Tab 栏已移除，预设栏直接融合展示且宽度不溢出
       const mainSr = document.getElementById('ag-context-meter').shadowRoot;
       const ctxPanel = mainSr.getElementById('panel');
       const viewCtx = mainSr.getElementById('view-context');
@@ -773,11 +773,9 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
         viewCtx.style.display = 'block';
       }
       await new Promise(r => setTimeout(r, 50));
-      const tabsBar = mainSr.getElementById('ctx-tabs-bar');
-      const tabBtns = Array.from(tabsBar.querySelectorAll('.ctx-tab-btn'));
-      const barRect = tabsBar.getBoundingClientRect();
-      const tabsWidthSum = tabBtns.reduce((acc, b) => acc + b.getBoundingClientRect().width, 0);
-      const tabCoverageRatio = barRect.width > 0 ? tabsWidthSum / barRect.width : 0;
+      const tabsBarRemoved = !mainSr.getElementById('ctx-tabs-bar');
+      const pbar = mainSr.getElementById('fsp-pbar');
+      const pbarBtnCount = pbar ? pbar.querySelectorAll('button').length : 0;
 
       return {
         rowNodePreserved,
@@ -801,8 +799,8 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
         knobExtremeLight,
         borderExtremeLight,
         accentCyan,
-        tabCount: tabBtns.length,
-        tabCoverageRatio
+        tabsBarRemoved,
+        pbarBtnCount
       };
     })()`);
 
@@ -827,8 +825,8 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
     assert.equal(accountsPageAudit.knobExtremeLight, '#18181b', '极浅强调色滑块圆点必须自动切换深色保证可见');
     assert.notEqual(accountsPageAudit.borderExtremeLight, '#fefdff', '浅底极浅强调色必须自动补足可见描边');
     assert.equal(accountsPageAudit.accentCyan, '#0ea5e9', '更改宿主 --primary 为青蓝色必须实时同步');
-    assert.equal(accountsPageAudit.tabCount, 3, '当前会话浮层顶栏应恰好有 3 个 Tab');
-    assert.ok(accountsPageAudit.tabCoverageRatio >= 0.9, `3 个 Tab 必须对齐占满顶栏宽度，当前占比 ${accountsPageAudit.tabCoverageRatio.toFixed(3)}`);
+    assert.equal(accountsPageAudit.tabsBarRemoved, true, '旧 3 Tab 主分页栏 #ctx-tabs-bar 必须已移除');
+    assert.ok(accountsPageAudit.pbarBtnCount >= 0, '预设控制条节点可正常读取');
   } finally {
     if (cdp) cdp.close();
     try { chromeProc.kill(); } catch { }

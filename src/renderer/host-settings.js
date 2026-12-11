@@ -14,6 +14,9 @@ function createHostSettingsController(deps = {}) {
     getCompactionProgressSnapshot = null,
     getAccountsPageSnapshot = null,
     getComposerGlowSnapshot = null,
+    getModelsPaneElement = null,
+    onModelsPageActivated = null,
+    onModelsPageDeactivated = null,
     onNativeSettingChange = null,
     onComposerGlowChange = null,
     onComposerGlowReset = null,
@@ -42,14 +45,17 @@ function createHostSettingsController(deps = {}) {
   const NAV_ID = 'ag-cm-host-settings-nav';
   const NAV_COMPACT_ID = 'ag-cm-host-settings-compact-nav';
   const NAV_ACCOUNTS_ID = 'ag-cm-host-settings-accounts-nav';
+  const NAV_MODELS_ID = 'ag-cm-host-settings-models-nav';
   const NAV_GLOW_ID = 'ag-cm-host-settings-glow-nav';
   const NAV_WRAPPER_ATTR = 'data-ag-hs-nav-wrapper';
   const NAV_COMPACT_WRAPPER_ATTR = 'data-ag-hs-compact-nav-wrapper';
   const NAV_ACCOUNTS_WRAPPER_ATTR = 'data-ag-hs-accounts-nav-wrapper';
+  const NAV_MODELS_WRAPPER_ATTR = 'data-ag-hs-models-nav-wrapper';
   const NAV_GLOW_WRAPPER_ATTR = 'data-ag-hs-glow-nav-wrapper';
   const PAGE_ID = 'ag-cm-host-settings-page';
   const PAGE_COMPACT_ID = 'ag-cm-host-compact-progress-page';
   const PAGE_ACCOUNTS_ID = 'ag-cm-host-accounts-page';
+  const PAGE_MODELS_ID = 'ag-cm-host-models-page';
   const PAGE_GLOW_ID = 'ag-cm-host-composer-glow-page';
   const STYLE_ID = 'ag-cm-host-settings-styles';
   const HIDDEN_ATTR = 'data-ag-hs-hidden';
@@ -69,6 +75,8 @@ function createHostSettingsController(deps = {}) {
   let compactNavButtonEl = null;
   let accountsNavItemEl = null;
   let accountsNavButtonEl = null;
+  let modelsNavItemEl = null;
+  let modelsNavButtonEl = null;
   let glowNavItemEl = null;
   let glowNavButtonEl = null;
   let pageEl = null;
@@ -77,10 +85,13 @@ function createHostSettingsController(deps = {}) {
   let compactPageShadow = null;
   let accountsPageEl = null;
   let accountsPageShadow = null;
+  let modelsPageEl = null;
+  let modelsPageShadow = null;
+  let modelsPaneHome = null;
   let glowPageEl = null;
   let glowPageShadow = null;
   let hostSelected = false;
-  let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'composer-glow'
+  let activeCustomPage = null; // null | 'settings' | 'compaction' | 'accounts' | 'models' | 'composer-glow'
   let activeSettingsView = 'hub'; // 'hub' | 'subpage'
   let activeSettingsSubpage = null;
   let lastReportedModalOpen = false;
@@ -88,6 +99,7 @@ function createHostSettingsController(deps = {}) {
   let savedPageScrollTop = 0;
   let savedCompactPageScrollTop = 0;
   let savedAccountsPageScrollTop = 0;
+  let savedModelsPageScrollTop = 0;
   let savedGlowPageScrollTop = 0;
   let savedNativePaneScrollTop = 0;
   let lastMountDiagnostic = 'not_mounted';
@@ -837,11 +849,12 @@ function createHostSettingsController(deps = {}) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
     const alignedNavCss = typeof window?.AGHostSettingsNavAlign?.buildAlignedHostSettingsNavCss === 'function'
-      ? window.AGHostSettingsNavAlign.buildAlignedHostSettingsNavCss([NAV_ID, NAV_COMPACT_ID, NAV_ACCOUNTS_ID, NAV_GLOW_ID])
+      ? window.AGHostSettingsNavAlign.buildAlignedHostSettingsNavCss([NAV_ID, NAV_COMPACT_ID, NAV_ACCOUNTS_ID, NAV_MODELS_ID, NAV_GLOW_ID])
       : `
       #${NAV_ID},
       #${NAV_COMPACT_ID},
       #${NAV_ACCOUNTS_ID},
+      #${NAV_MODELS_ID},
       #${NAV_GLOW_ID} {
         display: flex !important;
         align-items: center !important;
@@ -857,6 +870,7 @@ function createHostSettingsController(deps = {}) {
       #${NAV_ID} > .ag-hs-nav-label,
       #${NAV_COMPACT_ID} > .ag-hs-nav-label,
       #${NAV_ACCOUNTS_ID} > .ag-hs-nav-label,
+      #${NAV_MODELS_ID} > .ag-hs-nav-label,
       #${NAV_GLOW_ID} > .ag-hs-nav-label {
         pointer-events: none !important;
         font-family: inherit !important;
@@ -869,6 +883,7 @@ function createHostSettingsController(deps = {}) {
       #${NAV_ID}[data-active="false"],
       #${NAV_COMPACT_ID}[data-active="false"],
       #${NAV_ACCOUNTS_ID}[data-active="false"],
+      #${NAV_MODELS_ID}[data-active="false"],
       #${NAV_GLOW_ID}[data-active="false"] {
         background: transparent !important;
         background-color: transparent !important;
@@ -876,6 +891,7 @@ function createHostSettingsController(deps = {}) {
       #${NAV_ID}[data-active="true"],
       #${NAV_COMPACT_ID}[data-active="true"],
       #${NAV_ACCOUNTS_ID}[data-active="true"],
+      #${NAV_MODELS_ID}[data-active="true"],
       #${NAV_GLOW_ID}[data-active="true"] {
         background: var(--sidebar-secondary, var(--ag-hs-active-bg, var(--vscode-list-activeSelectionBackground, color-mix(in srgb, var(--primary, var(--ag-host-accent, #3274f6)) 16%, transparent)))) !important;
         color: var(--foreground, var(--ag-hs-active-color, var(--vscode-list-activeSelectionForeground, inherit))) !important;
@@ -899,7 +915,7 @@ function createHostSettingsController(deps = {}) {
       .ag-personal-instructions [hidden] { display: none !important; }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"],
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"],
-      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}),
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_MODELS_ID}):not(#${NAV_GLOW_ID}),
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"] {
         background: transparent !important;
         background-color: transparent !important;
@@ -907,11 +923,11 @@ function createHostSettingsController(deps = {}) {
       }
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover),
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover),
-      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover),
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_MODELS_ID}):not(#${NAV_GLOW_ID}):not(:hover),
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover),
       [data-ag-hs-custom-active="true"] button[id^="settings-nav-item-"]:not(:hover) *,
       [data-ag-hs-custom-active="true"] button[data-testid^="settings-nav-item-"]:not(:hover) *,
-      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
+      [data-ag-hs-custom-active="true"] [role="tab"]:not(#${NAV_ID}):not(#${NAV_COMPACT_ID}):not(#${NAV_ACCOUNTS_ID}):not(#${NAV_MODELS_ID}):not(#${NAV_GLOW_ID}):not(:hover) *,
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:not(:hover) * {
         color: var(--secondary-foreground, var(--ag-hs-inactive-color, inherit)) !important;
         font-weight: var(--ag-hs-inactive-weight, inherit) !important;
@@ -927,6 +943,9 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-custom-active="true"] [data-ag-hs-muted="true"]:hover * {
         color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
+      [data-ag-cm-host-open="true"] {
+        overflow: hidden !important;
+      }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
       }
@@ -934,18 +953,20 @@ function createHostSettingsController(deps = {}) {
         min-height: 0 !important;
         overflow: hidden !important;
       }
-      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_MODELS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
       }
       #${PAGE_ID}[hidden],
       #${PAGE_COMPACT_ID}[hidden],
       #${PAGE_ACCOUNTS_ID}[hidden],
+      #${PAGE_MODELS_ID}[hidden],
       #${PAGE_GLOW_ID}[hidden] {
         display: none !important;
       }
       #${PAGE_ID},
       #${PAGE_COMPACT_ID},
       #${PAGE_ACCOUNTS_ID},
+      #${PAGE_MODELS_ID},
       #${PAGE_GLOW_ID} {
         display: none;
         position: relative;
@@ -973,6 +994,7 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ID}::-webkit-scrollbar,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar,
       #${PAGE_GLOW_ID}::-webkit-scrollbar {
         width: 6px;
         height: 6px;
@@ -980,6 +1002,7 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ID}::-webkit-scrollbar-button,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-button,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-button,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar-button,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-button {
         display: none !important;
         width: 0 !important;
@@ -988,16 +1011,19 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ID}::-webkit-scrollbar-track,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-track,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-track,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar-track,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-track,
       #${PAGE_ID}::-webkit-scrollbar-corner,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-corner,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-corner,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar-corner,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-corner {
         background: transparent;
       }
       #${PAGE_ID}::-webkit-scrollbar-thumb,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-thumb,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar-thumb,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb {
         background: rgba(140, 140, 156, 0.30);
         border-radius: 999px;
@@ -1005,12 +1031,14 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ID}::-webkit-scrollbar-thumb:hover,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-thumb:hover,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb:hover,
+      #${PAGE_MODELS_ID}::-webkit-scrollbar-thumb:hover,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb:hover {
         background: rgba(140, 140, 156, 0.48);
       }
       #${PAGE_ID} *,
       #${PAGE_COMPACT_ID} *,
       #${PAGE_ACCOUNTS_ID} *,
+      #${PAGE_MODELS_ID} *,
       #${PAGE_GLOW_ID} * {
         -webkit-app-region: no-drag !important;
         app-region: no-drag !important;
@@ -1018,6 +1046,7 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] #${PAGE_ID}:not([hidden]),
       [data-ag-cm-host-open="true"] #${PAGE_COMPACT_ID}:not([hidden]),
       [data-ag-cm-host-open="true"] #${PAGE_ACCOUNTS_ID}:not([hidden]),
+      [data-ag-cm-host-open="true"] #${PAGE_MODELS_ID}:not([hidden]),
       [data-ag-cm-host-open="true"] #${PAGE_GLOW_ID}:not([hidden]) {
         display: block !important;
       }
@@ -1025,10 +1054,12 @@ function createHostSettingsController(deps = {}) {
       [data-ag-hs-search-active="true"] [${NAV_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_COMPACT_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"],
+      [data-ag-hs-search-active="true"] [${NAV_MODELS_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] [${NAV_GLOW_WRAPPER_ATTR}="true"],
       [data-ag-hs-search-active="true"] #${NAV_ID},
       [data-ag-hs-search-active="true"] #${NAV_COMPACT_ID},
       [data-ag-hs-search-active="true"] #${NAV_ACCOUNTS_ID},
+      [data-ag-hs-search-active="true"] #${NAV_MODELS_ID},
       [data-ag-hs-search-active="true"] #${NAV_GLOW_ID} {
         display: none !important;
       }
@@ -1066,21 +1097,24 @@ function createHostSettingsController(deps = {}) {
       node.id === NAV_ID ||
       node.id === NAV_COMPACT_ID ||
       node.id === NAV_ACCOUNTS_ID ||
+      node.id === NAV_MODELS_ID ||
       node.id === NAV_GLOW_ID ||
       node.id === PAGE_ID ||
       node.id === PAGE_COMPACT_ID ||
       node.id === PAGE_ACCOUNTS_ID ||
+      node.id === PAGE_MODELS_ID ||
       node.id === PAGE_GLOW_ID ||
       node.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
+      node.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.('data-ag-search-result') === 'true' ||
       node.getAttribute?.('data-ag-search-fallback-list') === 'true'
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
+      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
     );
   }
 
@@ -1093,7 +1127,7 @@ function createHostSettingsController(deps = {}) {
 
   function getNavButtons(container) {
     if (!container) return [];
-    const notOurs = (b) => b && b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_GLOW_ID && !isPluginOwnedNode(b);
+    const notOurs = (b) => b && b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_MODELS_ID && b.id !== NAV_GLOW_ID && !isPluginOwnedNode(b);
     if (typeof container.querySelectorAll === 'function') {
       const explicit = Array.from(container.querySelectorAll('button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"]') || [])
         .filter(notOurs);
@@ -1120,7 +1154,7 @@ function createHostSettingsController(deps = {}) {
 
   function isProtectedNativeNode(node) {
     if (!node) return true;
-    if (node.id === PAGE_ID || node.id === PAGE_COMPACT_ID || node.id === PAGE_ACCOUNTS_ID || node.id === PAGE_GLOW_ID || node.tagName === 'STYLE' || isPluginOwnedNode(node)) return true;
+    if (node.id === PAGE_ID || node.id === PAGE_COMPACT_ID || node.id === PAGE_ACCOUNTS_ID || node.id === PAGE_MODELS_ID || node.id === PAGE_GLOW_ID || node.tagName === 'STYLE' || isPluginOwnedNode(node)) return true;
     if (node.tagName === 'BUTTON') return true;
     const testId = String(node.getAttribute?.('data-testid') || '');
     const ariaLbl = String(node.getAttribute?.('aria-label') || '');
@@ -1505,7 +1539,7 @@ function createHostSettingsController(deps = {}) {
       const scope = activeNavList || activeSidebar || activeModal;
       const nativeBtns = getNavButtons(scope);
       const anchor = preferredAnchorBtn || findBrowserAnchorButton(activeNavList, null) || nativeBtns[0] || null;
-      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, glowNavButtonEl].filter(Boolean);
+      const pluginBtns = [navButtonEl, compactNavButtonEl, accountsNavButtonEl, modelsNavButtonEl, glowNavButtonEl].filter(Boolean);
       if (!pluginBtns.length) return;
       if (typeof navAlign?.alignHostSettingsNavTypography === 'function') {
         const picked = typeof navAlign.pickUnselectedNativeNavRef === 'function'
@@ -1553,6 +1587,7 @@ function createHostSettingsController(deps = {}) {
     const isSettingsActive = Boolean(active && activeCustomPage === 'settings');
     const isCompactActive = Boolean(active && activeCustomPage === 'compaction');
     const isAccountsActive = Boolean(active && activeCustomPage === 'accounts');
+    const isModelsActive = Boolean(active && activeCustomPage === 'models');
     const isGlowActive = Boolean(active && activeCustomPage === 'composer-glow');
     if (navButtonEl) {
       navButtonEl.setAttribute('data-active', isSettingsActive ? 'true' : 'false');
@@ -1573,6 +1608,13 @@ function createHostSettingsController(deps = {}) {
       const accLbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (accLbl) accLbl.textContent = t('accountsPage.navLabel');
     }
+    if (modelsNavButtonEl) {
+      modelsNavButtonEl.setAttribute('data-active', isModelsActive ? 'true' : 'false');
+      modelsNavButtonEl.setAttribute('aria-selected', isModelsActive ? 'true' : 'false');
+      if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
+      const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
+      if (mdLbl) mdLbl.textContent = t('tab.models');
+    }
     if (glowNavButtonEl) {
       glowNavButtonEl.setAttribute('data-active', isGlowActive ? 'true' : 'false');
       glowNavButtonEl.setAttribute('aria-selected', isGlowActive ? 'true' : 'false');
@@ -1591,7 +1633,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (!navScope) return;
     for (const btn of getNavButtons(navScope)) {
-      if (!btn || btn === navButtonEl || btn === compactNavButtonEl || btn === accountsNavButtonEl || btn === glowNavButtonEl) continue;
+      if (!btn || btn === navButtonEl || btn === compactNavButtonEl || btn === accountsNavButtonEl || btn === modelsNavButtonEl || btn === glowNavButtonEl) continue;
       if (active) {
         btn.setAttribute?.('data-ag-hs-muted', 'true');
         const wasSel = btn.getAttribute?.('aria-selected') === 'true'
@@ -1633,6 +1675,9 @@ function createHostSettingsController(deps = {}) {
       }
       if (accountsPageEl) {
         try { syncThemeTarget(accountsPageEl); } catch { }
+      }
+      if (modelsPageEl) {
+        try { syncThemeTarget(modelsPageEl); } catch { }
       }
       if (glowPageEl) {
         try { syncThemeTarget(glowPageEl); } catch { }
@@ -1713,6 +1758,7 @@ function createHostSettingsController(deps = {}) {
   function resolvePageContainerAndRoot(pageName) {
     if (pageName === 'compaction') return { host: compactPageEl, root: compactPageShadow || compactPageEl };
     if (pageName === 'accounts') return { host: accountsPageEl, root: accountsPageShadow || accountsPageEl };
+    if (pageName === 'models') return { host: modelsPageEl, root: modelsPageShadow || modelsPageEl };
     if (pageName === 'composer-glow') return { host: glowPageEl, root: glowPageShadow || glowPageEl };
     return { host: pageEl, root: pageShadow || pageEl };
   }
@@ -1743,6 +1789,7 @@ function createHostSettingsController(deps = {}) {
     'ag-cg-root',
     'ag-cp-root',
     'ag-ac-root',
+    'ag-md-root',
     'panel',
     'pane-ctx-settings',
     'ag-cm-settings-workspace',
@@ -1791,6 +1838,7 @@ function createHostSettingsController(deps = {}) {
           if (pageName === 'settings') savedPageScrollTop = nextTop;
           else if (pageName === 'compaction') savedCompactPageScrollTop = nextTop;
           else if (pageName === 'accounts') savedAccountsPageScrollTop = nextTop;
+          else if (pageName === 'models') savedModelsPageScrollTop = nextTop;
           else if (pageName === 'composer-glow') savedGlowPageScrollTop = nextTop;
         } else if (typeof target.scrollIntoView === 'function') {
           target.scrollIntoView({ block: 'center', behavior: 'auto' });
@@ -1849,6 +1897,9 @@ function createHostSettingsController(deps = {}) {
 
   function navigateToSettingsCategory(catId) {
     if (!catId) return false;
+    if (catId === 'models') {
+      return activateHostPage({ page: 'models' });
+    }
     if (catId === 'glow' || catId === 'composer-glow') {
       return activateHostPage({ page: 'composer-glow' });
     }
@@ -1890,14 +1941,16 @@ function createHostSettingsController(deps = {}) {
     if (!activeContentPane || activeContentPane.isConnected === false) return false;
     const isCompact = activeCustomPage === 'compaction';
     const isAccounts = activeCustomPage === 'accounts';
+    const isModels = activeCustomPage === 'models';
     const isGlow = activeCustomPage === 'composer-glow';
-    const curPage = isCompact ? compactPageEl : (isAccounts ? accountsPageEl : (isGlow ? glowPageEl : pageEl));
-    const curBtn = isCompact ? compactNavButtonEl : (isAccounts ? accountsNavButtonEl : (isGlow ? glowNavButtonEl : navButtonEl));
+    const curPage = isCompact ? compactPageEl : (isAccounts ? accountsPageEl : (isModels ? modelsPageEl : (isGlow ? glowPageEl : pageEl)));
+    const curBtn = isCompact ? compactNavButtonEl : (isAccounts ? accountsNavButtonEl : (isModels ? modelsNavButtonEl : (isGlow ? glowNavButtonEl : navButtonEl)));
     if (!curPage || curPage.isConnected === false || curPage.hidden) return false;
     if (typeof activeContentPane.contains === 'function' && !activeContentPane.contains(curPage)) return false;
     if (curBtn?.getAttribute?.('data-active') !== 'true') return false;
     if (activeCustomPage === 'settings' && !findElInPage('ag-ns-root')) return false;
     if (activeCustomPage === 'accounts' && !findElInPage('ag-ac-root')) return false;
+    if (activeCustomPage === 'models' && !findElInPage('ag-md-root')) return false;
     if (activeCustomPage === 'composer-glow' && !findElInPage('ag-cg-root')) return false;
     const unhiddenNative = Array.from(activeContentPane.children || []).some((child) => (
       child && !isProtectedNativeNode(child) && child.getAttribute?.(HIDDEN_ATTR) !== 'true' && !child.hidden
@@ -1925,9 +1978,13 @@ function createHostSettingsController(deps = {}) {
     if (accountsPageEl && typeof accountsPageEl.scrollTop === 'number') {
       savedAccountsPageScrollTop = accountsPageEl.scrollTop;
     }
+    if (modelsPageEl && typeof modelsPageEl.scrollTop === 'number') {
+      savedModelsPageScrollTop = modelsPageEl.scrollTop;
+    }
     if (glowPageEl && typeof glowPageEl.scrollTop === 'number') {
       savedGlowPageScrollTop = glowPageEl.scrollTop;
     }
+    const wasModels = activeCustomPage === 'models';
     hostSelected = false;
     activeCustomPage = null;
     activeModal?.removeAttribute?.('data-ag-cm-host-open');
@@ -1941,6 +1998,13 @@ function createHostSettingsController(deps = {}) {
     }
     if (accountsPageEl) {
       setHiddenSafe(accountsPageEl, true);
+    }
+    if (modelsPageEl) {
+      setHiddenSafe(modelsPageEl, true);
+    }
+    restoreModelsPaneHome();
+    if (wasModels) {
+      try { onModelsPageDeactivated?.(); } catch { }
     }
     if (glowPageEl) {
       setHiddenSafe(glowPageEl, true);
@@ -1958,8 +2022,9 @@ function createHostSettingsController(deps = {}) {
     if (!hostSelected || disposed || !activeContentPane) return;
     const isCompact = activeCustomPage === 'compaction';
     const isAccounts = activeCustomPage === 'accounts';
+    const isModels = activeCustomPage === 'models';
     const isGlow = activeCustomPage === 'composer-glow';
-    const isSettings = !isCompact && !isAccounts && !isGlow;
+    const isSettings = !isCompact && !isAccounts && !isModels && !isGlow;
     if (!pageEl) createPageElement();
     if (pageEl.parentElement !== activeContentPane) {
       activeContentPane.appendChild(pageEl);
@@ -1971,6 +2036,10 @@ function createHostSettingsController(deps = {}) {
     if (!accountsPageEl) createAccountsPageElement();
     if (accountsPageEl && accountsPageEl.parentElement !== activeContentPane) {
       activeContentPane.appendChild(accountsPageEl);
+    }
+    if (!modelsPageEl) createModelsPageElement();
+    if (modelsPageEl && modelsPageEl.parentElement !== activeContentPane) {
+      activeContentPane.appendChild(modelsPageEl);
     }
     if (!glowPageEl) createComposerGlowPageElement();
     if (glowPageEl && glowPageEl.parentElement !== activeContentPane) {
@@ -1989,7 +2058,13 @@ function createHostSettingsController(deps = {}) {
     setHiddenSafe(pageEl, !isSettings);
     if (compactPageEl) setHiddenSafe(compactPageEl, !isCompact);
     if (accountsPageEl) setHiddenSafe(accountsPageEl, !isAccounts);
+    if (modelsPageEl) setHiddenSafe(modelsPageEl, !isModels);
     if (glowPageEl) setHiddenSafe(glowPageEl, !isGlow);
+    if (isModels) {
+      mountModelsPaneIntoHost();
+    } else {
+      restoreModelsPaneHome();
+    }
     if (isSettings && savedPageScrollTop > 0 && typeof pageEl.scrollTop === 'number' && pageEl.scrollTop !== savedPageScrollTop) {
       pageEl.scrollTop = savedPageScrollTop;
     }
@@ -1998,6 +2073,9 @@ function createHostSettingsController(deps = {}) {
     }
     if (isAccounts && accountsPageEl && savedAccountsPageScrollTop > 0 && typeof accountsPageEl.scrollTop === 'number' && accountsPageEl.scrollTop !== savedAccountsPageScrollTop) {
       accountsPageEl.scrollTop = savedAccountsPageScrollTop;
+    }
+    if (isModels && modelsPageEl && savedModelsPageScrollTop > 0 && typeof modelsPageEl.scrollTop === 'number' && modelsPageEl.scrollTop !== savedModelsPageScrollTop) {
+      modelsPageEl.scrollTop = savedModelsPageScrollTop;
     }
     if (isGlow && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number' && glowPageEl.scrollTop !== savedGlowPageScrollTop) {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
@@ -2009,7 +2087,7 @@ function createHostSettingsController(deps = {}) {
         ? String(getComputedStyle(document.body)?.fontFamily || '').trim()
         : '';
       if (hostFont) {
-        for (const hostNode of [pageEl, compactPageEl, accountsPageEl, glowPageEl]) {
+        for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
           if (hostNode?.style?.setProperty) {
             hostNode.style.setProperty('--ag-host-font-family', hostFont);
             hostNode.style.fontFamily = hostFont;
@@ -2031,7 +2109,9 @@ function createHostSettingsController(deps = {}) {
       ? 'compaction'
       : (requestedPage === 'accounts'
         ? 'accounts'
-        : (requestedPage === 'composer-glow' ? 'composer-glow' : 'settings'));
+        : (requestedPage === 'models'
+          ? 'models'
+          : (requestedPage === 'composer-glow' ? 'composer-glow' : 'settings')));
     if (targetCustomPage === 'settings') {
       if (opts?.view === 'hub') {
         activeSettingsView = 'hub';
@@ -2085,6 +2165,8 @@ function createHostSettingsController(deps = {}) {
       compactPageEl.scrollTop = savedCompactPageScrollTop;
     } else if (targetCustomPage === 'accounts' && accountsPageEl && savedAccountsPageScrollTop > 0 && typeof accountsPageEl.scrollTop === 'number') {
       accountsPageEl.scrollTop = savedAccountsPageScrollTop;
+    } else if (targetCustomPage === 'models' && modelsPageEl && savedModelsPageScrollTop > 0 && typeof modelsPageEl.scrollTop === 'number') {
+      modelsPageEl.scrollTop = savedModelsPageScrollTop;
     } else if (targetCustomPage === 'composer-glow' && glowPageEl && savedGlowPageScrollTop > 0 && typeof glowPageEl.scrollTop === 'number') {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
@@ -2303,6 +2385,1093 @@ function createHostSettingsController(deps = {}) {
     return wrap;
   }
 
+  function buildHostModelsPageCss() {
+    return `
+      :host {
+        --ag-ns-bg: var(--ag-host-bg, #18181b);
+        --ag-ns-card-bg: rgba(255, 255, 255, 0.035);
+        --ag-ns-inset-bg: rgba(255, 255, 255, 0.055);
+        --ag-ns-border: rgba(255, 255, 255, 0.11);
+        --ag-ns-text: #ececef;
+        --ag-ns-muted: #9ca3af;
+        --ag-ns-accent: var(--ag-host-accent, var(--primary, #3274f6));
+        --ag-text-primary: #ececef;
+        --ag-text-secondary: #d4d4d8;
+        --ag-text-muted: #9ca3af;
+        color-scheme: dark;
+      }
+      :host([data-theme="light"]),
+      :host([data-panel-tone="light"]) {
+        --ag-ns-bg: #ffffff;
+        --ag-ns-card-bg: #ffffff;
+        --ag-ns-inset-bg: #f4f5f8;
+        --ag-ns-border: rgba(15, 23, 42, 0.13);
+        --ag-ns-text: #18181b;
+        --ag-ns-muted: #52525b;
+        --ag-ns-accent: var(--ag-host-accent, var(--primary, #2563eb));
+        --ag-text-primary: #18181b;
+        --ag-text-secondary: #3f3f46;
+        --ag-text-muted: #52525b;
+        color-scheme: light;
+      }
+      .ag-models-page {
+        max-width: 980px;
+        padding: 14px 20px 36px;
+        color: var(--ag-ns-text);
+      }
+      .ag-models-page .ag-ns-header {
+        margin-bottom: 10px;
+        padding-inline-end: 40px;
+      }
+      .ag-models-page .ag-ns-title {
+        font-size: 20px;
+        line-height: 1.25;
+        margin: 0 0 2px;
+      }
+      .ag-models-page .ag-ns-subtitle {
+        font-size: 12px;
+        margin: 0;
+      }
+      .ag-models-slot {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        container-type: inline-size;
+      }
+      .ag-models-slot #pane-ctx-models {
+        display: flex !important;
+        flex-direction: column;
+        gap: 10px;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100%;
+        min-width: 0;
+        color: var(--ag-ns-text, #ececef);
+        font-family: inherit;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .ag-models-slot .ctx-models-workspace {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .ag-models-slot .ctx-models-sidebar-col,
+      .ag-models-slot .ctx-models-detail-col {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .ag-models-slot #pane-ctx-models[data-scope-mode="unified"] .ctx-models-sidebar-col {
+        display: none;
+      }
+      .ag-models-slot .ctx-status-bar,
+      .ag-models-slot .ctx-detail-card,
+      .ag-models-slot .ctx-adjust-box,
+      .ag-models-slot .tech-drawer,
+      .ag-models-slot .ctx-models-toolbar {
+        background: var(--ag-ns-card-bg, rgba(255, 255, 255, 0.03));
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.09));
+        border-radius: 12px;
+        padding: 12px 15px;
+        box-sizing: border-box;
+      }
+      :host([data-theme="light"]) .ag-models-slot .ctx-status-bar,
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-status-bar,
+      :host([data-theme="light"]) .ag-models-slot .ctx-detail-card,
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-detail-card,
+      :host([data-theme="light"]) .ag-models-slot .ctx-adjust-box,
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-adjust-box,
+      :host([data-theme="light"]) .ag-models-slot .tech-drawer,
+      :host([data-panel-tone="light"]) .ag-models-slot .tech-drawer,
+      :host([data-theme="light"]) .ag-models-slot .ctx-models-toolbar,
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-models-toolbar {
+        background: var(--ag-ns-card-bg, #ffffff);
+        border-color: var(--ag-ns-border, rgba(15, 23, 42, 0.10));
+      }
+      .ag-models-slot .ctx-status-bar-main {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .ag-models-slot .ctx-status-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .ag-models-slot .ctx-client-status-text {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-status-subnote,
+      .ag-models-slot .ctx-manual-restart-note,
+      .ag-models-slot .ctx-selector-hint,
+      .ag-models-slot .ctx-plain-help,
+      .ag-models-slot .ctx-validation-msg,
+      .ag-models-slot .ctx-reset-notice {
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.62));
+        line-height: 1.55;
+      }
+      .ag-models-slot .ctx-status-subnote,
+      .ag-models-slot .ctx-manual-restart-note {
+        margin-top: 8px;
+      }
+      .ag-models-slot .ctx-restart-confirm {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.12));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.08));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .ag-models-slot .ctx-restart-confirm[hidden],
+      .ag-models-slot [hidden] {
+        display: none !important;
+      }
+      .ag-models-slot .ctx-restart-confirm-actions,
+      .ag-models-slot .ctx-pref-actions,
+      .ag-models-slot .unlock-actions-row,
+      .ag-models-slot .unlock-result-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .ag-models-slot .key-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.3;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.12));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.14));
+        color: var(--ag-ns-text, #ececef);
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        box-sizing: border-box;
+      }
+      .ag-models-slot .key-pill.pill-ok {
+        border-color: rgba(16, 185, 129, 0.35);
+        background: rgba(16, 185, 129, 0.14);
+        color: #34d399;
+      }
+      .ag-models-slot .key-pill.pill-warn {
+        border-color: rgba(245, 158, 11, 0.35);
+        background: rgba(245, 158, 11, 0.14);
+        color: #f59e0b;
+      }
+      .ag-models-slot .key-pill.pill-danger {
+        border-color: rgba(239, 68, 68, 0.35);
+        background: rgba(239, 68, 68, 0.14);
+        color: #ef4444;
+      }
+      .ag-models-slot .key-pill.pill-info {
+        border-color: rgba(56, 189, 248, 0.35);
+        background: rgba(56, 189, 248, 0.14);
+        color: #38bdf8;
+      }
+      :host([data-theme="light"]) .ag-models-slot .key-pill.pill-ok,
+      :host([data-panel-tone="light"]) .ag-models-slot .key-pill.pill-ok { color: #047857; }
+      :host([data-theme="light"]) .ag-models-slot .key-pill.pill-warn,
+      :host([data-panel-tone="light"]) .ag-models-slot .key-pill.pill-warn { color: #b45309; }
+      :host([data-theme="light"]) .ag-models-slot .key-pill.pill-info,
+      :host([data-panel-tone="light"]) .ag-models-slot .key-pill.pill-info { color: #0369a1; }
+      .ag-models-slot .ctx-scope-mode-toggle {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .ag-models-slot .ctx-mode-tab-btn {
+        appearance: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        text-align: start;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.10));
+        background: var(--ag-ns-card-bg, rgba(255, 255, 255, 0.03));
+        color: var(--ag-ns-text, #ececef);
+        cursor: pointer;
+        transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+      }
+      .ag-models-slot .ctx-mode-tab-btn:hover {
+        border-color: var(--ag-ns-accent, #3274f6);
+      }
+      .ag-models-slot .ctx-mode-tab-btn.is-active {
+        border-color: var(--ag-ns-accent, #3274f6);
+        background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 11%, var(--ag-ns-card-bg, transparent));
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--ag-ns-accent, #3274f6) 28%, transparent);
+      }
+      .ag-models-slot .ctx-mode-tab-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-mode-tab-desc {
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.62));
+      }
+      .ag-models-slot .ctx-header-model-ctrl {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+      .ag-models-slot .ctx-selector-role-lbl {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.66));
+      }
+      .ag-models-slot .ag-dropdown-wrapper {
+        position: relative;
+        min-width: 240px;
+        flex: 0 1 320px;
+      }
+      .ag-models-slot .ag-dropdown-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.08));
+        color: var(--ag-ns-text, #ececef);
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .ag-models-slot .ag-dropdown-menu {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 40;
+        max-height: 280px;
+        overflow-y: auto;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        background: var(--ag-ns-bg, #1c1d21);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+        padding: 4px;
+        display: none;
+      }
+      .ag-models-slot .ag-dropdown-menu.open,
+      .ag-models-slot .ag-dropdown-wrapper.open .ag-dropdown-menu {
+        display: block;
+      }
+      .ag-models-slot .ag-dropdown-group-header {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.56));
+        padding: 6px 8px 3px;
+      }
+      .ag-models-slot .ag-dropdown-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 9px;
+        border-radius: 7px;
+        font-size: 12.5px;
+        color: var(--ag-ns-text, #ececef);
+        cursor: pointer;
+      }
+      .ag-models-slot .ag-dropdown-item:hover,
+      .ag-models-slot .ag-dropdown-item.selected {
+        background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 16%, transparent);
+      }
+      .ag-models-slot .ctx-model-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .ag-models-slot .ctx-model-group,
+      .ag-models-slot .ctx-vendor-group {
+        background: var(--ag-ns-card-bg);
+        border: 1px solid var(--ag-ns-border);
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ag-models-slot .ctx-model-group-hdr,
+      .ag-models-slot .ctx-vendor-header {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ag-ns-muted);
+        margin-bottom: 4px;
+      }
+      .ag-models-slot .ctx-vendor-items {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 8px;
+      }
+      .ag-models-slot .ctx-product-row,
+      .ag-models-slot .ctx-model-row {
+        appearance: none;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 9px;
+        border: 1px solid var(--ag-ns-border);
+        background: var(--ag-ns-inset-bg);
+        color: var(--ag-ns-text);
+        font-family: inherit;
+        font-size: 12.5px;
+        cursor: pointer;
+        text-align: start;
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+      .ag-models-slot .ctx-product-row:hover,
+      .ag-models-slot .ctx-product-row.is-active,
+      .ag-models-slot .ctx-model-row.is-selected,
+      .ag-models-slot .ctx-model-row:hover {
+        border-color: var(--ag-ns-accent);
+        background: color-mix(in srgb, var(--ag-ns-accent) 12%, var(--ag-ns-card-bg));
+      }
+      .ag-models-slot .ctx-product-row-left,
+      .ag-models-slot .ctx-product-row-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+      }
+      .ag-models-slot .ctx-product-row-name {
+        font-weight: 500;
+        color: var(--ag-ns-text);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ag-models-slot .ctx-product-row-val {
+        font-size: 11px;
+        color: var(--ag-ns-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .ag-models-slot .ctx-model-quota-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 7px 1px 4px;
+        border-radius: 999px;
+        background: rgba(127, 127, 127, 0.12);
+        border: 1px solid rgba(127, 127, 127, 0.22);
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 15px;
+        font-variant-numeric: tabular-nums;
+        color: var(--ag-ns-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .ag-models-slot .ctx-model-quota-prefix {
+        font-weight: 500;
+        opacity: 0.85;
+      }
+      .ag-models-slot .ctx-quota-ring-svg {
+        width: 12px;
+        height: 12px;
+        display: block;
+        flex-shrink: 0;
+        overflow: visible;
+      }
+      .ag-models-slot .ctx-quota-ring-track {
+        stroke: rgba(160, 160, 172, 0.26);
+      }
+      .ag-models-slot .ctx-quota-ring-fill {
+        stroke: #22c55e;
+      }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="available"] {
+        background: rgba(34, 197, 94, 0.11);
+        border-color: rgba(34, 197, 94, 0.30);
+        color: #4ade80;
+      }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="available"] .ctx-quota-ring-fill { stroke: #22c55e; }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="low"] {
+        background: rgba(245, 158, 11, 0.12);
+        border-color: rgba(245, 158, 11, 0.34);
+        color: #fbbf24;
+      }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="low"] .ctx-quota-ring-fill { stroke: #f59e0b; }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="exhausted"] {
+        background: rgba(239, 68, 68, 0.12);
+        border-color: rgba(239, 68, 68, 0.34);
+        color: #f87171;
+      }
+      .ag-models-slot .ctx-model-quota-chip[data-quota-state="exhausted"] .ctx-quota-ring-fill { stroke: #ef4444; }
+      :host([data-theme="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="available"],
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="available"] {
+        background: rgba(22, 163, 74, 0.10);
+        border-color: rgba(22, 163, 74, 0.28);
+        color: #15803d;
+      }
+      :host([data-theme="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="low"],
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="low"] {
+        background: rgba(217, 119, 6, 0.10);
+        border-color: rgba(217, 119, 6, 0.30);
+        color: #b45309;
+      }
+      :host([data-theme="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="exhausted"],
+      :host([data-panel-tone="light"]) .ag-models-slot .ctx-model-quota-chip[data-quota-state="exhausted"] {
+        background: rgba(220, 38, 38, 0.10);
+        border-color: rgba(220, 38, 38, 0.30);
+        color: #b91c1c;
+      }
+      .ag-models-slot .ag-dropdown-badge,
+      .ag-models-slot .ctx-product-row-history-tag,
+      .ag-models-slot .ctx-product-row-unavailable-tag,
+      .ag-models-slot .ctx-product-row-notice-tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 500;
+        border: 1px solid var(--ag-ns-border);
+        background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
+        color: var(--ag-ns-text);
+        white-space: nowrap;
+      }
+      .ag-models-slot .ctx-product-row-history-tag {
+        background: var(--ag-ns-inset-bg);
+        color: var(--ag-ns-muted);
+      }
+      .ag-models-slot .ctx-card-top {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 14px;
+      }
+      .ag-models-slot .ctx-card-vendor-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.62));
+      }
+      .ag-models-slot .ctx-card-vendor-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .ag-models-slot .ag-vendor-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--ag-ns-accent, #3274f6);
+        display: inline-block;
+      }
+      .ag-models-slot .ctx-card-product-name {
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-card-efforts-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.62));
+      }
+      .ag-models-slot .ctx-summary-highlight-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .ag-models-slot .ctx-summary-item {
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.08));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.06));
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .ag-models-slot .ctx-summary-label,
+      .ag-models-slot .ctx-cap-lbl {
+        font-size: 11.5px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.60));
+      }
+      .ag-models-slot .ctx-summary-value,
+      .ag-models-slot .ctx-cap-val {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ag-ns-text, #ececef);
+        font-variant-numeric: tabular-nums;
+      }
+      .ag-models-slot .ctx-summary-length-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .ag-models-slot .ctx-cap-ref-card {
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.08));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.04));
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+      .ag-models-slot .ctx-cap-ref-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px 14px;
+      }
+      .ag-models-slot .ctx-cap-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .ag-models-slot .ctx-cap-item-wide {
+        grid-column: 1 / -1;
+        padding-top: 6px;
+        border-top: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.07));
+      }
+      .ag-models-slot .ctx-cap-sub {
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.68));
+      }
+      .ag-models-slot .ctx-cap-verify-strip {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.07));
+        font-size: 12px;
+      }
+      .ag-models-slot .ctx-cap-v-cell em {
+        font-style: normal;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.6));
+        margin-inline-end: 4px;
+      }
+      .ag-models-slot .ctx-preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 9px;
+        margin-bottom: 14px;
+      }
+      .ag-models-slot .ctx-preset-btn {
+        appearance: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+        text-align: start;
+        padding: 11px 13px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.10));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.06));
+        color: var(--ag-ns-text, #ececef);
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+      .ag-models-slot .ctx-preset-btn:hover {
+        border-color: var(--ag-ns-accent, #3274f6);
+      }
+      .ag-models-slot .ctx-preset-btn.active,
+      .ag-models-slot .ctx-preset-btn.is-active {
+        border-color: var(--ag-ns-accent, #3274f6);
+        background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 15%, transparent);
+      }
+      .ag-models-slot .ctx-preset-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-preset-sub {
+        font-size: 11.5px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.60));
+      }
+      .ag-models-slot .ctx-custom-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ag-models-slot .ctx-small-label {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-custom-input-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 12px;
+        height: 34px;
+        border-radius: 8px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.08));
+      }
+      .ag-models-slot .ctx-custom-input {
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--ag-ns-text, #ececef);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        width: 180px;
+      }
+      .ag-models-slot .ctx-input-unit {
+        font-size: 11.5px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.56));
+      }
+      .ag-models-slot .ctx-pref-actions {
+        margin-top: 12px;
+        margin-bottom: 10px;
+      }
+      .ag-models-slot .unlock-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.10));
+        color: var(--ag-ns-text, #ececef);
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+      .ag-models-slot .unlock-btn:hover {
+        border-color: var(--ag-ns-accent, #3274f6);
+      }
+      .ag-models-slot .unlock-btn-primary {
+        background: var(--ag-ns-accent, #3274f6);
+        border-color: var(--ag-ns-accent, #3274f6);
+        color: #ffffff;
+      }
+      .ag-models-slot .unlock-btn-primary:hover {
+        filter: brightness(1.06);
+      }
+      .ag-models-slot .ctx-text-action-btn,
+      .ag-models-slot .ctx-mini-link-btn,
+      .ag-models-slot .unlock-copy-link-btn {
+        appearance: none;
+        background: transparent;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.72));
+        border-radius: 8px;
+        height: 30px;
+        padding: 0 11px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .ag-models-slot .ctx-text-action-btn:hover,
+      .ag-models-slot .ctx-mini-link-btn:hover,
+      .ag-models-slot .unlock-copy-link-btn:hover {
+        color: var(--ag-ns-text, #ececef);
+        border-color: var(--ag-ns-accent, #3274f6);
+      }
+      .ag-models-slot .drawer-trigger {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: transparent;
+        border: 0;
+        padding: 4px 0;
+        color: var(--ag-ns-text, #ececef);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .ag-models-slot .drawer-arrow {
+        font-size: 11.5px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.56));
+      }
+      .ag-models-slot .drawer-body {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.08));
+      }
+      .ag-models-slot .ctx-card-metrics {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .ag-models-slot .ctx-metric-row {
+        display: grid;
+        grid-template-columns: 110px minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+        font-size: 12.5px;
+      }
+      .ag-models-slot .ctx-metric-label,
+      .ag-models-slot .ctx-metric-side {
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.58));
+        font-size: 12px;
+      }
+      .ag-models-slot .unlock-notice-list {
+        margin: 0 0 12px;
+        padding-inline-start: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.72));
+      }
+      .ag-models-slot .unlock-meta-dl {
+        display: grid;
+        grid-template-columns: 130px minmax(0, 1fr);
+        gap: 6px 12px;
+        margin: 10px 0;
+        font-size: 12px;
+      }
+      .ag-models-slot .unlock-meta-dl dt {
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.58));
+      }
+      .ag-models-slot .unlock-meta-dl dd {
+        margin: 0;
+        color: var(--ag-ns-text, #ececef);
+        word-break: break-all;
+      }
+      .ag-models-slot .unlock-result-box {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.12));
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.08));
+        font-size: 12.5px;
+      }
+      .ag-models-slot .unlock-credit-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.08));
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.6));
+      }
+      .ag-models-slot .unlock-author-link {
+        color: var(--ag-ns-accent, #3274f6);
+        text-decoration: none;
+      }
+      .ag-models-slot .unlock-author-link:hover {
+        text-decoration: underline;
+      }
+      @container (min-width: 600px) {
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-status-bar {
+          padding: 8px 12px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-mode-tab-btn {
+          padding: 7px 12px;
+          gap: 2px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-mode-tab-title {
+          font-size: 12.5px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-mode-tab-desc {
+          font-size: 11px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-workspace {
+          display: grid;
+          grid-template-columns: minmax(252px, 276px) minmax(0, 1fr);
+          gap: 12px;
+          align-items: start;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-sidebar-col {
+          gap: 8px;
+          position: sticky;
+          top: 0;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar {
+          padding: 8px 10px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar .ctx-selector-hint {
+          font-size: 11px;
+          line-height: 1.35;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar .ag-dropdown-wrapper {
+          min-width: 0;
+          flex: 1 1 100%;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-model-list {
+          max-height: clamp(280px, calc(100vh - 370px), 470px);
+          overflow-y: auto;
+          padding-inline-end: 4px;
+          padding-bottom: 18px;
+          gap: 8px;
+          scrollbar-width: thin;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-model-group {
+          padding: 8px 9px;
+          gap: 5px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 4px;
+          padding: 7px 9px;
+          font-size: 12px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row-left {
+          width: 100%;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row-name {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row-right {
+          width: 100%;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-detail-col {
+          gap: 8px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-detail-card,
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-adjust-box {
+          padding: 10px 13px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-card-top {
+          margin-bottom: 6px;
+          gap: 2px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-card-product-name {
+          font-size: 15px;
+          line-height: 1.25;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-card-efforts-row {
+          font-size: 11.5px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-highlight-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+          margin-bottom: 7px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-item {
+          padding: 6px 9px;
+          gap: 2px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-item-length {
+          grid-column: 1 / -1;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-label,
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-lbl {
+          font-size: 11px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-value,
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-val {
+          font-size: 12.5px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-ref-card {
+          padding: 7px 10px;
+          margin-bottom: 6px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-ref-grid {
+          gap: 4px 10px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-item-wide {
+          padding-top: 4px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-sub {
+          font-size: 11px;
+          line-height: 1.35;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-verify-strip {
+          margin-top: 5px;
+          padding-top: 5px;
+          gap: 8px;
+          font-size: 11px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-grid {
+          gap: 6px;
+          margin-bottom: 8px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-btn {
+          padding: 6px 9px;
+          gap: 1px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-title {
+          font-size: 12px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-sub {
+          font-size: 10.5px;
+          line-height: 1.25;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-custom-row {
+          margin-bottom: 4px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-custom-input-wrap {
+          height: 30px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-pref-actions {
+          margin-top: 7px;
+          margin-bottom: 4px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-plain-help {
+          font-size: 11px;
+          line-height: 1.35;
+        }
+      }
+      @media (max-width: 680px) {
+        .ag-models-slot .ctx-scope-mode-toggle,
+        .ag-models-slot .ctx-summary-highlight-grid,
+        .ag-models-slot .ctx-cap-ref-grid,
+        .ag-models-slot .ctx-preset-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    `;
+  }
+
+  function mountModelsPaneIntoHost() {
+    if (!modelsPageEl) createModelsPageElement();
+    const mdRoot = modelsPageShadow || modelsPageEl;
+    const slot = mdRoot && typeof mdRoot.getElementById === 'function'
+      ? mdRoot.getElementById('ag-models-host-slot')
+      : mdRoot?.querySelector?.('#ag-models-host-slot');
+    const pane = typeof getModelsPaneElement === 'function' ? getModelsPaneElement() : null;
+    if (!slot || !pane) return false;
+    if (!modelsPaneHome && pane.parentNode && pane.parentNode !== slot) {
+      modelsPaneHome = { parent: pane.parentNode, next: pane.nextSibling };
+    }
+    if (pane.parentNode !== slot) {
+      slot.appendChild(pane);
+    }
+    pane.hidden = false;
+    if (pane.style) pane.style.display = '';
+    pane.classList?.add?.('is-host-models-page');
+    try { onModelsPageActivated?.(); } catch { }
+    return true;
+  }
+
+  function restoreModelsPaneHome() {
+    const pane = typeof getModelsPaneElement === 'function' ? getModelsPaneElement() : null;
+    if (!pane || !modelsPaneHome || !modelsPaneHome.parent) return false;
+    if (pane.parentNode !== modelsPaneHome.parent) {
+      try {
+        const ref = modelsPaneHome.next && modelsPaneHome.next.parentNode === modelsPaneHome.parent
+          ? modelsPaneHome.next
+          : null;
+        modelsPaneHome.parent.insertBefore(pane, ref);
+      } catch { }
+    }
+    pane.classList?.remove?.('is-host-models-page');
+    return true;
+  }
+
+  function createModelsNavButton(anchorBtn) {
+    const btn = document.createElement('button');
+    btn.id = NAV_MODELS_ID;
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', 'false');
+    btn.setAttribute('data-active', 'false');
+    const baseClass = sanitizeNavBaseClass(anchorBtn);
+    btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
+    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('tab.models')}</span>`;
+    return bindNavButtonEvents(btn, 'models');
+  }
+
+  function createModelsPageElement() {
+    const wrap = document.createElement('section');
+    wrap.id = PAGE_MODELS_ID;
+    wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('aria-label', t('tab.models'));
+    wrap.tabIndex = 0;
+    wrap.hidden = true;
+    wrap.scrollTop = 0;
+    wrap.addEventListener?.('scroll', () => {
+      if (hostSelected && activeCustomPage === 'models' && typeof wrap.scrollTop === 'number') {
+        savedModelsPageScrollTop = wrap.scrollTop;
+      }
+    }, { passive: true });
+    modelsPageShadow = typeof wrap.attachShadow === 'function' ? wrap.attachShadow({ mode: 'open' }) : null;
+    const uiTarget = modelsPageShadow || wrap;
+
+    const baseCss = typeof buildNativeSettingsPageCss === 'function'
+      ? buildNativeSettingsPageCss()
+      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+    const cssText = `${baseCss}\n${buildHostModelsPageCss()}`;
+    const htmlText = `
+<section id="ag-md-root" class="ag-ns-page ag-models-page" aria-label="${t('tab.models')}">
+  <header class="ag-ns-header">
+    <div class="ag-ns-title-wrap">
+      <h1 id="ag-md-title" class="ag-ns-title" data-i18n="tab.models">${t('tab.models')}</h1>
+      <p id="ag-md-subtitle" class="ag-ns-subtitle" data-i18n="ns.cat.models.desc">${t('ns.cat.models.desc')}</p>
+    </div>
+  </header>
+  <div id="ag-models-host-slot" class="ag-models-slot"></div>
+</section>`;
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'ag-cm-hs-models-style';
+    styleEl.textContent = cssText;
+
+    if (modelsPageShadow) {
+      const containerWrap = document.createElement('div');
+      containerWrap.innerHTML = htmlText;
+      modelsPageShadow.appendChild(styleEl);
+      const kids = Array.from(containerWrap.children || []);
+      if (kids.length > 0) {
+        for (const kid of kids) modelsPageShadow.appendChild(kid);
+      } else {
+        modelsPageShadow.appendChild(containerWrap);
+      }
+    } else {
+      wrap.innerHTML = htmlText;
+    }
+
+    const backHubBtn = (uiTarget.getElementById ? uiTarget.getElementById('ag-md-btn-back-hub') : null)
+      || uiTarget.querySelector?.('#ag-md-btn-back-hub');
+    if (backHubBtn && !backHubBtn.__agMdBackBound) {
+      backHubBtn.__agMdBackBound = true;
+      backHubBtn.addEventListener?.('click', () => { backToSettingsHub(); });
+    }
+
+    modelsPageEl = wrap;
+    return wrap;
+  }
+
   function createComposerGlowNavButton(anchorBtn) {
     const btn = document.createElement('button');
     btn.id = NAV_GLOW_ID;
@@ -2402,7 +3571,7 @@ function createHostSettingsController(deps = {}) {
 
   function findElInPage(id) {
     if (!id) return null;
-    const searchRoots = [pageShadow, pageEl, accountsPageShadow, accountsPageEl, compactPageShadow, compactPageEl, glowPageShadow, glowPageEl].filter(Boolean);
+    const searchRoots = [pageShadow, pageEl, accountsPageShadow, accountsPageEl, modelsPageShadow, modelsPageEl, compactPageShadow, compactPageEl, glowPageShadow, glowPageEl].filter(Boolean);
     for (const root of searchRoots) {
       if (typeof root.getElementById === 'function') {
         const hit = root.getElementById(id);
@@ -2543,6 +3712,24 @@ function createHostSettingsController(deps = {}) {
       const lbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (lbl) lbl.textContent = t('accountsPage.navLabel');
     }
+    if (modelsPageEl) {
+      const mdRoot = modelsPageShadow || modelsPageEl;
+      syncPluginPageDir(mdRoot, activePanelLang);
+      if (typeof applyStaticTranslations === 'function') {
+        try { applyStaticTranslations(mdRoot); } catch { }
+      }
+      const mdTitle = (mdRoot.getElementById ? mdRoot.getElementById('ag-md-title') : null) || mdRoot.querySelector?.('#ag-md-title');
+      if (mdTitle) mdTitle.textContent = t('tab.models');
+      const mdSub = (mdRoot.getElementById ? mdRoot.getElementById('ag-md-subtitle') : null) || mdRoot.querySelector?.('#ag-md-subtitle');
+      if (mdSub) mdSub.textContent = t('ns.cat.models.desc');
+      if (hostSelected && activeCustomPage === 'models') {
+        mountModelsPaneIntoHost();
+      }
+    }
+    if (modelsNavButtonEl) {
+      const lbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
+      if (lbl) lbl.textContent = t('tab.models');
+    }
     if (glowPageEl && typeof getComposerGlowSnapshot === 'function' && typeof renderComposerGlowPage === 'function') {
       const cgRoot = glowPageShadow || glowPageEl;
       syncPluginPageDir(cgRoot, activePanelLang);
@@ -2561,6 +3748,14 @@ function createHostSettingsController(deps = {}) {
           }
         });
       }
+    }
+    if (modelsNavButtonEl) {
+      const isModelsActive = Boolean(hostSelected && activeCustomPage === 'models');
+      modelsNavButtonEl.setAttribute('data-active', isModelsActive ? 'true' : 'false');
+      modelsNavButtonEl.setAttribute('aria-selected', isModelsActive ? 'true' : 'false');
+      if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
+      const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
+      if (mdLbl) mdLbl.textContent = t('tab.models');
     }
     if (glowNavButtonEl) {
       const lbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');
@@ -2734,7 +3929,7 @@ function createHostSettingsController(deps = {}) {
       const hitBtn = typeof target?.closest === 'function'
         ? target.closest('button, [role="tab"]')
         : target;
-      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
+      if (!hitBtn || hitBtn.id === NAV_ID || hitBtn.id === NAV_COMPACT_ID || hitBtn.id === NAV_ACCOUNTS_ID || hitBtn.id === NAV_MODELS_ID || hitBtn.id === NAV_GLOW_ID || isPluginOwnedNode(hitBtn)) return;
       // 忽略搜索框内的清空按钮，防止清空搜索时误触发退出插件设置页
       if (hitBtn.parentElement?.querySelector?.('input[data-settings-search="true"], [data-testid="settings-search-input"]')) return;
       const navScope = activeSidebar || activeNavList;
@@ -2922,7 +4117,7 @@ function createHostSettingsController(deps = {}) {
         if (!targetEl && activeSidebar) {
           // 自动切到宿主 Agent / 智能体原生设置分类以挂载自定义回复指令区块
           const navBtns = Array.from(activeSidebar.querySelectorAll('button[id^="settings-nav-item-"], button[data-testid^="settings-nav-item-"], [role="tab"]') || [])
-            .filter((b) => b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_GLOW_ID);
+            .filter((b) => b.id !== NAV_ID && b.id !== NAV_COMPACT_ID && b.id !== NAV_ACCOUNTS_ID && b.id !== NAV_MODELS_ID && b.id !== NAV_GLOW_ID);
           const agentBtn = navBtns.find((b) => /agent|智能体|エージェント|에이전트|agente|агент/i.test(String(b.id || '') + ' ' + String(b.textContent || ''))) || navBtns[0];
           if (agentBtn && typeof agentBtn.click === 'function') {
             try { agentBtn.click(); } catch { }
@@ -3456,12 +4651,13 @@ function createHostSettingsController(deps = {}) {
     }
   }
 
-  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepGlowBtn, keepGlowItem, navList) {
+  function removeDuplicateNavNodes(keepBtn, keepItem, keepCompactBtn, keepCompactItem, keepAccountsBtn, keepAccountsItem, keepModelsBtn, keepModelsItem, keepGlowBtn, keepGlowItem, navList) {
     if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
       const cleanSet = [
         [NAV_ID, NAV_WRAPPER_ATTR, keepBtn, keepItem],
         [NAV_COMPACT_ID, NAV_COMPACT_WRAPPER_ATTR, keepCompactBtn, keepCompactItem],
         [NAV_ACCOUNTS_ID, NAV_ACCOUNTS_WRAPPER_ATTR, keepAccountsBtn, keepAccountsItem],
+        [NAV_MODELS_ID, NAV_MODELS_WRAPPER_ATTR, keepModelsBtn, keepModelsItem],
         [NAV_GLOW_ID, NAV_GLOW_WRAPPER_ATTR, keepGlowBtn, keepGlowItem]
       ];
       for (const [nid, wattr, kBtn, kItem] of cleanSet) {
@@ -3482,12 +4678,13 @@ function createHostSettingsController(deps = {}) {
     }
     if (navList && navList.children) {
       for (const child of Array.from(navList.children)) {
-        if (!child || child === keepItem || child === keepBtn || child === keepCompactItem || child === keepCompactBtn || child === keepAccountsItem || child === keepAccountsBtn || child === keepGlowItem || child === keepGlowBtn) continue;
+        if (!child || child === keepItem || child === keepBtn || child === keepCompactItem || child === keepCompactBtn || child === keepAccountsItem || child === keepAccountsBtn || child === keepModelsItem || child === keepModelsBtn || child === keepGlowItem || child === keepGlowBtn) continue;
         if (
-          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID || child.id === NAV_GLOW_ID ||
+          child.id === NAV_ID || child.id === NAV_COMPACT_ID || child.id === NAV_ACCOUNTS_ID || child.id === NAV_MODELS_ID || child.id === NAV_GLOW_ID ||
           child.getAttribute?.(NAV_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_ACCOUNTS_WRAPPER_ATTR) === 'true' ||
+          child.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true' ||
           child.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
         ) {
           try { child.remove?.(); } catch { }
@@ -3547,6 +4744,7 @@ function createHostSettingsController(deps = {}) {
         savedPageScrollTop = 0;
         savedCompactPageScrollTop = 0;
         savedAccountsPageScrollTop = 0;
+        savedModelsPageScrollTop = 0;
         savedGlowPageScrollTop = 0;
         savedNativePaneScrollTop = 0;
         activeModal = null;
@@ -3560,6 +4758,8 @@ function createHostSettingsController(deps = {}) {
         compactNavButtonEl = null;
         accountsNavItemEl = null;
         accountsNavButtonEl = null;
+        modelsNavItemEl = null;
+        modelsNavButtonEl = null;
         glowNavItemEl = null;
         glowNavButtonEl = null;
       }
@@ -3746,6 +4946,49 @@ function createHostSettingsController(deps = {}) {
       accountsNavItemEl = accountsNavButtonEl;
     }
 
+    let existingModelsBtn = null;
+    if (typeof navList.querySelector === 'function') {
+      existingModelsBtn = navList.querySelector(`#${NAV_MODELS_ID}`) || null;
+    }
+    if (existingModelsBtn && existingModelsBtn.__agHsCtrlToken === controllerToken) {
+      modelsNavButtonEl = existingModelsBtn;
+    } else {
+      if (existingModelsBtn && existingModelsBtn.__agHsCtrlToken !== controllerToken) {
+        const oldWrap = existingModelsBtn.parentElement?.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true'
+          ? existingModelsBtn.parentElement
+          : null;
+        try { (oldWrap || existingModelsBtn).remove?.(); } catch { }
+      }
+      if (!modelsNavButtonEl || modelsNavButtonEl.__agHsCtrlToken !== controllerToken) {
+        modelsNavButtonEl = createModelsNavButton(anchorBtn);
+      }
+    }
+    bindNavButtonEvents(modelsNavButtonEl, 'models');
+
+    if (useRowWrapper) {
+      if (
+        !modelsNavItemEl ||
+        modelsNavItemEl === modelsNavButtonEl ||
+        modelsNavItemEl.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) !== 'true'
+      ) {
+        const existingWrap = modelsNavButtonEl.parentElement?.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true'
+          ? modelsNavButtonEl.parentElement
+          : null;
+        modelsNavItemEl = existingWrap || document.createElement('div');
+        modelsNavItemEl.setAttribute?.(NAV_MODELS_WRAPPER_ATTR, 'true');
+      }
+      const rowCls = String(anchorRow?.className || 'relative group/nav-item mx-2').trim();
+      if (modelsNavItemEl.className !== rowCls) modelsNavItemEl.className = rowCls;
+      if (modelsNavButtonEl.parentElement !== modelsNavItemEl) {
+        modelsNavItemEl.appendChild(modelsNavButtonEl);
+      }
+    } else {
+      if (modelsNavItemEl && modelsNavItemEl !== modelsNavButtonEl && modelsNavItemEl.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true') {
+        try { modelsNavItemEl.remove?.(); } catch { }
+      }
+      modelsNavItemEl = modelsNavButtonEl;
+    }
+
     let existingGlowBtn = null;
     if (typeof navList.querySelector === 'function') {
       existingGlowBtn = navList.querySelector(`#${NAV_GLOW_ID}`) || null;
@@ -3789,7 +5032,7 @@ function createHostSettingsController(deps = {}) {
       glowNavItemEl = glowNavButtonEl;
     }
 
-    removeDuplicateNavNodes(navButtonEl, navItemEl, compactNavButtonEl, compactNavItemEl, accountsNavButtonEl, accountsNavItemEl, glowNavButtonEl, glowNavItemEl, navList);
+    removeDuplicateNavNodes(navButtonEl, navItemEl, compactNavButtonEl, compactNavItemEl, accountsNavButtonEl, accountsNavItemEl, modelsNavButtonEl, modelsNavItemEl, glowNavButtonEl, glowNavItemEl, navList);
 
     if (anchorRow && typeof anchorRow.after === 'function') {
       if (anchorRow.nextElementSibling !== navItemEl || navItemEl.parentElement !== navList) {
@@ -3801,13 +5044,17 @@ function createHostSettingsController(deps = {}) {
       if (compactNavItemEl.nextElementSibling !== accountsNavItemEl || accountsNavItemEl.parentElement !== navList) {
         compactNavItemEl.after(accountsNavItemEl);
       }
-      if (accountsNavItemEl.nextElementSibling !== glowNavItemEl || glowNavItemEl.parentElement !== navList) {
-        accountsNavItemEl.after(glowNavItemEl);
+      if (accountsNavItemEl.nextElementSibling !== modelsNavItemEl || modelsNavItemEl.parentElement !== navList) {
+        accountsNavItemEl.after(modelsNavItemEl);
+      }
+      if (modelsNavItemEl.nextElementSibling !== glowNavItemEl || glowNavItemEl.parentElement !== navList) {
+        modelsNavItemEl.after(glowNavItemEl);
       }
     } else {
       if (navItemEl.parentElement !== navList) navList.appendChild(navItemEl);
       if (compactNavItemEl.parentElement !== navList) navList.appendChild(compactNavItemEl);
       if (accountsNavItemEl.parentElement !== navList) navList.appendChild(accountsNavItemEl);
+      if (modelsNavItemEl.parentElement !== navList) navList.appendChild(modelsNavItemEl);
       if (glowNavItemEl.parentElement !== navList) navList.appendChild(glowNavItemEl);
     }
     syncPluginNavTypography(anchorBtn);
@@ -3824,6 +5071,10 @@ function createHostSettingsController(deps = {}) {
     if (accountsPageEl.parentElement !== contentPane) {
       contentPane.appendChild(accountsPageEl);
     }
+    if (!modelsPageEl) createModelsPageElement();
+    if (modelsPageEl.parentElement !== contentPane) {
+      contentPane.appendChild(modelsPageEl);
+    }
     if (!glowPageEl) createComposerGlowPageElement();
     if (glowPageEl.parentElement !== contentPane) {
       contentPane.appendChild(glowPageEl);
@@ -3832,6 +5083,7 @@ function createHostSettingsController(deps = {}) {
     setHiddenSafe(pageEl, !(hostSelected && activeCustomPage === 'settings'));
     setHiddenSafe(compactPageEl, !(hostSelected && activeCustomPage === 'compaction'));
     setHiddenSafe(accountsPageEl, !(hostSelected && activeCustomPage === 'accounts'));
+    setHiddenSafe(modelsPageEl, !(hostSelected && activeCustomPage === 'models'));
     setHiddenSafe(glowPageEl, !(hostSelected && activeCustomPage === 'composer-glow'));
     if (hostSelected) {
       // 仅当弹窗结构发生实际变更或当前自定义页未完成挂载呈递时才重跑呈现，防止 MutationObserver 反复触发整页重绘导致频闪与点击吞掉
@@ -4007,11 +5259,15 @@ function createHostSettingsController(deps = {}) {
     try { compactNavButtonEl?.remove?.(); } catch { }
     try { (accountsNavItemEl || accountsNavButtonEl)?.remove?.(); } catch { }
     try { accountsNavButtonEl?.remove?.(); } catch { }
+    try { (modelsNavItemEl || modelsNavButtonEl)?.remove?.(); } catch { }
+    try { modelsNavButtonEl?.remove?.(); } catch { }
     try { (glowNavItemEl || glowNavButtonEl)?.remove?.(); } catch { }
     try { glowNavButtonEl?.remove?.(); } catch { }
     try { pageEl?.remove?.(); } catch { }
     try { compactPageEl?.remove?.(); } catch { }
     try { accountsPageEl?.remove?.(); } catch { }
+    restoreModelsPaneHome();
+    try { modelsPageEl?.remove?.(); } catch { }
     if (glowPageEl) {
       const cgRoot = glowPageShadow || glowPageEl;
       const rootSec = typeof cgRoot.getElementById === 'function'
@@ -4029,6 +5285,8 @@ function createHostSettingsController(deps = {}) {
     compactNavButtonEl = null;
     accountsNavItemEl = null;
     accountsNavButtonEl = null;
+    modelsNavItemEl = null;
+    modelsNavButtonEl = null;
     glowNavItemEl = null;
     glowNavButtonEl = null;
     pageEl = null;
@@ -4037,6 +5295,9 @@ function createHostSettingsController(deps = {}) {
     compactPageShadow = null;
     accountsPageEl = null;
     accountsPageShadow = null;
+    modelsPageEl = null;
+    modelsPageShadow = null;
+    modelsPaneHome = null;
     glowPageEl = null;
     glowPageShadow = null;
     activeModal = null;
@@ -4066,7 +5327,9 @@ function createHostSettingsController(deps = {}) {
     openHostSettingsPage,
     openHostCompactionProgressPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'compaction' }),
     openHostAccountsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'accounts' }),
+    openHostModelsPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'models' }),
     openHostComposerGlowPage: (opts = {}) => openHostSettingsPage({ ...opts, page: 'composer-glow' }),
+    restoreModelsPaneHome,
     navigateToSettingsCategory,
     backToSettingsHub,
     scrollToSection,
@@ -4096,6 +5359,8 @@ function createHostSettingsController(deps = {}) {
     getCompactPageHost: () => compactPageEl || null,
     getAccountsPageRoot: () => accountsPageShadow || accountsPageEl || null,
     getAccountsPageHost: () => accountsPageEl || null,
+    getModelsPageRoot: () => modelsPageShadow || modelsPageEl || null,
+    getModelsPageHost: () => modelsPageEl || null,
     getPersonalInstructionsRoot: () => instructionsRow,
     getComposerGlowPageRoot: () => glowPageShadow || glowPageEl || null,
     getComposerGlowPageHost: () => glowPageEl || null,
@@ -4158,22 +5423,27 @@ function createHostSettingsController(deps = {}) {
       mounted: Boolean(activeModal && navButtonEl && (navItemEl?.parentElement === activeNavList || navButtonEl.parentElement === activeNavList)),
       compactNavMounted: Boolean(activeModal && compactNavButtonEl && (compactNavItemEl?.parentElement === activeNavList || compactNavButtonEl.parentElement === activeNavList)),
       accountsNavMounted: Boolean(activeModal && accountsNavButtonEl && (accountsNavItemEl?.parentElement === activeNavList || accountsNavButtonEl.parentElement === activeNavList)),
+      modelsNavMounted: Boolean(activeModal && modelsNavButtonEl && (modelsNavItemEl?.parentElement === activeNavList || modelsNavButtonEl.parentElement === activeNavList)),
       glowNavMounted: Boolean(activeModal && glowNavButtonEl && (glowNavItemEl?.parentElement === activeNavList || glowNavButtonEl.parentElement === activeNavList)),
       selected: hostSelected,
       activeCustomPage,
       navId: navButtonEl?.id || null,
       compactNavId: compactNavButtonEl?.id || null,
       accountsNavId: accountsNavButtonEl?.id || null,
+      modelsNavId: modelsNavButtonEl?.id || null,
       glowNavId: glowNavButtonEl?.id || null,
       pageHidden: pageEl ? Boolean(pageEl.hidden) : true,
       compactPageHidden: compactPageEl ? Boolean(compactPageEl.hidden) : true,
       accountsPageHidden: accountsPageEl ? Boolean(accountsPageEl.hidden) : true,
+      modelsPageHidden: modelsPageEl ? Boolean(modelsPageEl.hidden) : true,
       glowPageHidden: glowPageEl ? Boolean(glowPageEl.hidden) : true,
       hasShadowRoot: Boolean(pageShadow),
       hasAccountsShadowRoot: Boolean(accountsPageShadow),
+      hasModelsShadowRoot: Boolean(modelsPageShadow),
       hasGlowShadowRoot: Boolean(glowPageShadow),
       nativeSettingsPageReady: Boolean(findElInPage('ag-ns-root')),
       accountsPageReady: Boolean(findElInPage('ag-ac-root')),
+      modelsPageReady: Boolean(findElInPage('ag-md-root')),
       glowPageReady: Boolean(findElInPage('ag-cg-root')),
       scrollTop: pageEl ? Number(pageEl.scrollTop || 0) : 0,
       contentPaneId: activeContentPane?.id || activeContentPane?.getAttribute?.('data-testid') || null,
@@ -4187,6 +5457,9 @@ function createHostSettingsController(deps = {}) {
       accountsNavCountInDoc: typeof document?.querySelectorAll === 'function'
         ? Array.from(document.querySelectorAll(`#${NAV_ACCOUNTS_ID}`) || []).length
         : (accountsNavButtonEl ? 1 : 0),
+      modelsNavCountInDoc: typeof document?.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll(`#${NAV_MODELS_ID}`) || []).length
+        : (modelsNavButtonEl ? 1 : 0),
       glowNavCountInDoc: typeof document?.querySelectorAll === 'function'
         ? Array.from(document.querySelectorAll(`#${NAV_GLOW_ID}`) || []).length
         : (glowNavButtonEl ? 1 : 0)

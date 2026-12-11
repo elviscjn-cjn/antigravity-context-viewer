@@ -384,12 +384,12 @@ test('底栏交互: 四组按钮分别直达对应看板，二次点击关闭，
     api.toggle(false);
     assert.equal(pTokens.hidden, true);
 
-    // 2. 补充任务 A: 点击 speed / quota 分别直达对应面板，二次点击关闭
+    // 2. 点击 speed / quota 分别直达对应面板，二次点击关闭
     csbSpeed.click();
-    assert.equal(h.elements.get('panel').hidden, false, '点击速度项直达速度对比');
-    assert.equal(h.elements.get('tab-ctx-speed').classList.contains('active'), true);
+    assert.equal(h.elements.get('panel').hidden, false, '点击速度项直达当前会话监控面板');
+    assert.equal(h.elements.get('pane-ctx-session').hidden, false);
     csbSpeed.click();
-    assert.equal(h.elements.get('panel').hidden, true, '二次点击关闭速度对比');
+    assert.equal(h.elements.get('panel').hidden, true, '二次点击关闭当前会话监控面板');
 
     csbQuota.click();
     assert.equal(h.elements.get('panel-quota').hidden, false, '点击额度项直达模型额度');
@@ -517,6 +517,82 @@ test('Issue #107: 顶栏额度圆环左键切换 5H/7D、右键与 Alt+左键打
     assert.equal(otherPrevented, false, '其他顶栏图标右键不应被劫持');
     assert.equal(h.host.getAttribute('data-theme'), themeBefore, '其他图标右键严禁误切主题');
     assert.equal(panelQuota.hidden, true);
+  } finally {
+    api.dispose();
+  }
+});
+
+test('独立全屏面板模式 (page) 展开时自动隐藏上下文悬浮球，退出或收起后恢复', async () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    h.finishScan();
+    await h.flush();
+    if (typeof api.setRadialOrbEnabledForTest === 'function') {
+      api.setRadialOrbEnabledForTest(true, { persist: false });
+    }
+    const orb = h.elements.get('ctx-radial-orb');
+    const panel = h.elements.get('panel');
+    assert.ok(orb && panel);
+    assert.equal(orb.hidden, false, '启用悬浮球且非 page 态时悬浮球应可见');
+
+    api.setPanelDockMode('page', { persist: false });
+    api.toggle(true, 'context');
+    assert.equal(panel.hidden, false, 'page 模式下主面板应处于展开态');
+    assert.equal(orb.hidden, true, 'page 独立全屏展开时悬浮球必须自动隐藏避免遮挡内容');
+
+    api.toggle(false);
+    assert.equal(panel.hidden, true);
+    api.setPanelDockMode('popover', { persist: false });
+    assert.equal(orb.hidden, false, '退出 page 模式后悬浮球应恢复可见');
+  } finally {
+    api.dispose();
+  }
+});
+
+test('右侧辅助栏 (aux) 展开或拉宽至 880px/1080px 时，圆形悬浮球实时左移避让且不侵入右侧面板', async () => {
+  const h = harness();
+  const api = h.sandbox.__AGContextMeter;
+  try {
+    h.finishScan();
+    await h.flush();
+    h.sandbox.window.innerWidth = 2389;
+    h.sandbox.window.innerHeight = 1665;
+    if (typeof api.setRadialOrbEnabledForTest === 'function') {
+      api.setRadialOrbEnabledForTest(true, { persist: false });
+    }
+    const orb = h.elements.get('ctx-radial-orb');
+    const panel = h.elements.get('panel');
+    assert.ok(orb && panel);
+
+    api.setPanelDockMode('aux', { persist: false });
+    api.toggle(true, 'context');
+    panel.hidden = false;
+
+    const assertOrbClearsAuxWidth = (panelW) => {
+      const panelLeft = 2389 - panelW;
+      panel.getBoundingClientRect = () => ({
+        left: panelLeft,
+        top: 40,
+        right: 2389,
+        bottom: 1620,
+        width: panelW,
+        height: 1580
+      });
+      api.setPanelWidthForTest(panelW);
+      api.applyOrbPositionToDomForTest();
+      const orbLeft = parseFloat(orb.style.left);
+      const orbRight = orbLeft + 46;
+      assert.ok(Number.isFinite(orbLeft), `aux@${panelW}px 悬浮球必须有合法 left 像素值: ${orb.style.left}`);
+      assert.ok(
+        orbRight <= panelLeft - 8,
+        `aux@${panelW}px 悬浮球右边缘 (${orbRight}) 必须严格位于右侧面板左边缘 (${panelLeft}) 至少 8px 左侧，绝不压在面板图表上`
+      );
+    };
+
+    assertOrbClearsAuxWidth(380);
+    assertOrbClearsAuxWidth(880);
+    assertOrbClearsAuxWidth(1080);
   } finally {
     api.dispose();
   }

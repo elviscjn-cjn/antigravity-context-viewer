@@ -120,17 +120,25 @@
     }
   });
 
+  function computeOverviewRequiredMinH(w, opts = {}) {
+    const width = Number(w) || 0;
+    if (width < 560) return 204;
+    if (width < 920) return 204;
+    if (width < 1120) return 220;
+    return opts && opts.includePstrip ? 178 : 156;
+  }
+
   const PAN_TEMPLATE_DEFS = {
     S: {
       min: 0,
-      ovh: (w) => (w < 560 ? 172 : 134),
+      ovh: (w) => computeOverviewRequiredMinH(w),
       mode: 'sum',
       stack: [['request-cost', 273], ['trend-pulse', 206]],
       sum: ['execution-trace', 'token-breakdown', 'timing-speed', 'context-inspector', 'context-events', 'file-radar', 'command-audit', 'agent-collab', 'tech-drawer']
     },
     M: {
       min: 600,
-      ovh: () => 154,
+      ovh: (w) => computeOverviewRequiredMinH(w),
       mode: 'tab',
       rows: [
         [['request-cost', 254]],
@@ -145,7 +153,7 @@
     },
     L: {
       min: 920,
-      ovh: () => 154,
+      ovh: (w) => computeOverviewRequiredMinH(w),
       mode: 'tab',
       colsv: [
         [['request-cost', -330], ['trend-pulse', 226], ['execution-trace', 186], ['agent-collab', 124]],
@@ -154,7 +162,7 @@
     },
     XL: {
       min: 1320,
-      ovh: () => 132,
+      ovh: (w) => computeOverviewRequiredMinH(w),
       mode: 'both',
       colsv: [
         [['request-cost', -270], ['trend-pulse', 226], ['execution-trace', 186], ['agent-collab', 124]],
@@ -164,7 +172,7 @@
     },
     XXL: {
       min: 1760,
-      ovh: () => 134,
+      ovh: (w) => computeOverviewRequiredMinH(w),
       mode: 'both',
       colsv: [
         [['request-cost', -500], ['agent-collab', 124]],
@@ -340,7 +348,10 @@
   }
 
   function defaultCardMinH(id, totalCards, w) {
-    if (id === 'overview-kpi') return w < 560 ? 188 : (totalCards <= 5 ? 198 : 134);
+    if (id === 'overview-kpi') {
+      const reqMin = computeOverviewRequiredMinH(w);
+      return totalCards <= 5 ? Math.max(reqMin, 198) : reqMin;
+    }
     if (id === 'tech-drawer') return totalCards <= 5 ? 190 : 42;
     if (id === 'agent-collab') return totalCards <= 5 ? 220 : 136;
     if (id === 'request-cost') return totalCards <= 5 ? 320 : 260;
@@ -526,7 +537,8 @@
         if (bot > maxBottom) maxBottom = bot;
       };
 
-      const oh = panCardH['overview-kpi'] || t0.ovh(fullW);
+      const minOvH = computeOverviewRequiredMinH(fullW);
+      const oh = Math.max(minOvH, panCardH['overview-kpi'] || t0.ovh(fullW));
       put('overview-kpi', 0, ws.length, 0, oh, t0.mode === 'sum' ? 'tab' : t0.mode);
       let y = oh + FSP_GAP;
 
@@ -586,7 +598,10 @@
       const fullCards = vis.slice(0, 3);
       const sumCards = vis.slice(3);
       const sumTotal = sumCards.reduce((a, c) => a + (openSummaryId === c.id ? openSummaryHeight(c.id) : 38) + FSP_GAP, -FSP_GAP);
-      const baseFull = fullCards.map((c) => c.customH || defaultCardMinH(c.id, vis.length, w));
+      const baseFull = fullCards.map((c) => {
+        const minH = defaultCardMinH(c.id, vis.length, w);
+        return c.id === 'overview-kpi' ? Math.max(minH, c.customH || 0) : (c.customH || minH);
+      });
       const extra = Math.max(0, vh - baseFull.reduce((a, b) => a + b + FSP_GAP, 0) - sumTotal);
       const wSum = fullCards.reduce((a, c) => a + (c.hWeight || 1), 0) || 1;
       let y = 0;
@@ -610,7 +625,11 @@
 
     const rows = packGrid24Rows(vis, w);
     const unitW = (w - FSP_GAP * 23) / 24;
-    const rowBase = rows.map((r) => Math.max(...r.map((x) => x.cfg.customH || defaultCardMinH(x.cfg.id, vis.length, w))));
+    const rowBase = rows.map((r) => Math.max(...r.map((x) => {
+      const cardW = x.sp < 24 ? Math.max(160, unitW * x.sp + FSP_GAP * (x.sp - 1)) : w;
+      const minH = defaultCardMinH(x.cfg.id, vis.length, cardW);
+      return x.cfg.id === 'overview-kpi' ? Math.max(minH, x.cfg.customH || 0) : (x.cfg.customH || minH);
+    })));
     const rowW = rows.map((r) => (r.some((x) => x.cfg.customH != null) ? 0 : Math.max(...r.map((x) => x.cfg.hWeight || 1.4))));
     const totalMin = rowBase.reduce((a, b) => a + b, 0) + FSP_GAP * Math.max(0, rows.length - 1);
     let extra = Math.max(0, vh - totalMin);
@@ -794,6 +813,7 @@
       custOpen: false,
       cardsCfg: [],
       customPresets: [],
+      deletedBuiltinPresets: [],
       panColShares: {},
       panCardH: {},
       curTier: null,
@@ -822,11 +842,24 @@
       hover: { cv: null, x: 0, y: 0 },
       mrz: null,
       mdrag: null,
+      custDrag: null,
+      pendingUpdateInput: null,
       series: {},
       ipcLatencySamples: [],
       refreshSeq: 0,
       rafId: 0,
       lastDrawTs: 0,
+      pulse: 0,
+      motionMode: 'stopped',
+      motionTimer: null,
+      motionRafId: 0,
+      motionFrameCount: 0,
+      lastMotionFrameTs: 0,
+      lastDataChangeAt: 0,
+      clockAnchorMs: Date.now(),
+      prevKpiVals: {},
+      lastStopwatchSec: -1,
+      visObserver: null,
       listRebuildCount: 0,
       lastReqTableSig: '',
       lastLogTableSig: '',
@@ -860,12 +893,24 @@
       return out;
     };
 
+    const getVisiblePresets = () => {
+      const deleted = new Set(Array.isArray(st.deletedBuiltinPresets) ? st.deletedBuiltinPresets : []);
+      const builtins = Object.values(FULL_PANEL_BUILTIN_PRESETS).filter((p) => !deleted.has(p.id));
+      const all = [...builtins, ...st.customPresets];
+      if (!all.length) {
+        st.deletedBuiltinPresets = [];
+        return [...Object.values(FULL_PANEL_BUILTIN_PRESETS)];
+      }
+      return all;
+    };
+
     const serializeLayout = () => ({
       version: 1,
       presetId: st.presetId,
       modified: Boolean(st.modified),
       forceGrid: Boolean(st.forceGrid),
       guideHidden: Boolean(st.guideHidden),
+      deletedBuiltinPresets: Array.isArray(st.deletedBuiltinPresets) ? [...st.deletedBuiltinPresets] : [],
       cards: st.cardsCfg.map((c) => ({
         id: c.id,
         vis: Boolean(c.vis),
@@ -903,15 +948,21 @@
         st.forceGrid = false;
         st.guideHidden = false;
         st.customPresets = [];
+        st.deletedBuiltinPresets = [];
         st.panColShares = {};
         st.panCardH = {};
         st.cardsCfg = makeDefaultCardsForPreset('panorama');
         return;
       }
       st.customPresets = Array.isArray(raw.customPresets) ? raw.customPresets.slice(0, 20) : [];
-      const pid = String(raw.presetId || 'panorama');
-      const validP = Boolean(FULL_PANEL_BUILTIN_PRESETS[pid] || st.customPresets.some((p) => p.id === pid));
-      st.presetId = validP ? pid : 'panorama';
+      const builtinIds = Object.keys(FULL_PANEL_BUILTIN_PRESETS);
+      st.deletedBuiltinPresets = Array.isArray(raw.deletedBuiltinPresets)
+        ? Array.from(new Set(raw.deletedBuiltinPresets.filter((id) => builtinIds.includes(id))))
+        : [];
+      const visPresets = getVisiblePresets();
+      const pid = String(raw.presetId || visPresets[0]?.id || 'panorama');
+      const validP = visPresets.some((p) => p.id === pid);
+      st.presetId = validP ? pid : (visPresets[0]?.id || 'panorama');
       st.modified = Boolean(raw.modified);
       st.forceGrid = Boolean(raw.forceGrid);
       st.guideHidden = Boolean(raw.guideHidden);
@@ -1438,7 +1489,7 @@
       const spBadge = tier && tier !== 'XS' ? `<i class="fsp-spec${spCls}">${escHtml(tierLabel(tier))}</i>` : '';
       const fsTxt = isFs ? tr('fsp.fs.backShort') : '⛶';
       const fsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
-      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}">${escHtml(fsTxt)}</button></div>`;
+      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}">${escHtml(fsTxt)}</button></div>`;
     };
 
     const buildRzHandles = (id, cardMode) => {
@@ -1463,18 +1514,19 @@
     };
 
     // ==================== 卡片 1: 总览 (overview-kpi) ====================
-    function buildOverviewKpiDefs() {
+    function buildOverviewKpiDefs(cellW = 180) {
       const ld = getLedger();
       const sc = getScopedStats();
       const tot = sc || ld.totals;
       const isScoped = Boolean(sc);
+      const narrowCell = cellW < 150;
       const limitK = Math.max(1, ld.contextLimit / 1000);
       const usedK = ld.contextUsed / 1000;
       const usedPct = (ld.contextUsed / Math.max(1, ld.contextLimit)) * 100;
       const remK = Math.max(0, (ld.compactThreshold - ld.contextUsed) / 1000);
       const costStr = tot.hasAnyPriced ? formatUsd(tot.totalCostUSD, 2) : tr('fsp.unpriced');
       const saveStr = tot.hasAnyPriced
-        ? `${tr('fsp.kpi.savedPrefix')} ${formatUsd(tot.cacheSavingsUSD, 2)}${tot.unpricedCount ? ` · ${tr('fsp.unpricedN', { n: tot.unpricedCount })}` : ''}`
+        ? `${tr('fsp.kpi.savedPrefix')} ${formatUsd(tot.cacheSavingsUSD, 2)}${(!narrowCell && tot.unpricedCount) ? ` · ${tr('fsp.unpricedN', { n: tot.unpricedCount })}` : ''}`
         : (tot.unpricedCount ? tr('fsp.unpricedN', { n: tot.unpricedCount }) : '—');
       const hitStr = tot.cacheHitPct != null ? `${tot.cacheHitPct.toFixed(1)}%` : '—';
       const tpsVal = isScoped ? tot.avgTps : (ld.requests[0]?.tps ?? tot.avgTps);
@@ -1485,12 +1537,22 @@
       const idleStr = ld.idleSec != null ? `${ld.idleSec}s` : '—';
       const subCnt = Math.max(0, ld.agents.length - 1);
       const bgCnt = ld.commands.filter((c) => c.status === 'background' || c.status === 'running').length;
+      const anomSubKey = narrowCell ? 'fsp.kpi.anomalySubShort' : 'fsp.kpi.anomalySub';
+      const anomSubRaw = tr(anomSubKey, { fail: tot.failCmdCount + tot.failReqCount, retry: tot.retryCount, brk: tot.cacheBreakCount });
+      const anomSub = anomSubRaw !== anomSubKey
+        ? anomSubRaw
+        : tr('fsp.kpi.anomalySub', { fail: tot.failCmdCount + tot.failReqCount, retry: tot.retryCount, brk: tot.cacheBreakCount });
+      const runSubKey = narrowCell ? 'fsp.kpi.runningSubShort' : 'fsp.kpi.runningSub';
+      const runSubRaw = tr(runSubKey, { main: ld.isLiveStreaming ? 1 : 0, sub: subCnt, bg: bgCnt });
+      const runSub = runSubRaw !== runSubKey
+        ? runSubRaw
+        : tr('fsp.kpi.runningSub', { main: ld.isLiveStreaming ? 1 : 0, sub: subCnt, bg: bgCnt });
 
       return [
         {
           label: tr('fsp.kpi.context'),
           val: `${usedPct.toFixed(1)}%`,
-          sub: `${usedK.toFixed(1)}K / ${limitK.toFixed(0)}K`,
+          sub: narrowCell ? `${usedK.toFixed(1)}K/${limitK.toFixed(0)}K` : `${usedK.toFixed(1)}K / ${limitK.toFixed(0)}K`,
           ext: `${tr('fsp.kpi.resident')} ${formatTokK(ld.contextStructure.residentTokens)}`,
           tone: usedPct > 86 ? 'fsp-wa' : '',
           col: 'a',
@@ -1540,7 +1602,7 @@
         {
           label: tr('fsp.kpi.anomaly'),
           val: String(tot.anomalyCount),
-          sub: tr('fsp.kpi.anomalySub', { fail: tot.failCmdCount + tot.failReqCount, retry: tot.retryCount, brk: tot.cacheBreakCount }),
+          sub: anomSub,
           ext: tot.reqCount ? `${((tot.anomalyCount / tot.reqCount) * 100).toFixed(1)}%` : '0%',
           tone: tot.anomalyCount > 0 ? 'fsp-bad' : '',
           col: 'x',
@@ -1600,7 +1662,7 @@
         {
           label: tr('fsp.kpi.running'),
           val: String(ld.runningCount),
-          sub: tr('fsp.kpi.runningSub', { main: ld.isLiveStreaming ? 1 : 0, sub: subCnt, bg: bgCnt }),
+          sub: runSub,
           ext: tr('fsp.kpi.agentsTotal', { n: ld.agents.length }),
           tone: ld.runningCount > 0 ? 'fsp-ru' : '',
           col: 'b',
@@ -1621,7 +1683,8 @@
       const cols = w < 560 ? 3 : ((n === 6 || w < 1120) ? 6 : 12);
       const rowCnt = Math.ceil(n / cols);
       const overhead = (tier === 'L' || tier === 'XL') ? (w < 860 ? 116 : 84) : 46;
-      const showSub3 = cardMode === 'fs' || ((tier === 'L' || tier === 'XL') && ((h - overhead) / rowCnt) >= 74);
+      const showSub3 = cardMode === 'fs' || ((tier === 'L' || tier === 'XL') && ((h - overhead) / rowCnt) >= 86);
+      const cellW = iw / Math.max(1, cols);
       const cmapCls = tier === 'FS' ? 'fsp-cmap fsp-fscmap' : ((tier === 'L' || tier === 'XL') ? 'fsp-cmap fsp-tall' : 'fsp-cmap');
       const isFs = st.fsId === 'overview-kpi';
       const mm = getMatchState();
@@ -1647,21 +1710,29 @@
       }
 
       const subTitle = ld.sessionTitle ? `<span class="fsp-mu fsp-p2">${escHtml(ld.sessionTitle)}</span>` : '';
-      const kpis = buildOverviewKpiDefs();
+      const kpis = buildOverviewKpiDefs(cellW);
 
-      let html = `<div class="fsp-st"><i class="fsp-run${ld.isLiveStreaming || ld.runningCount > 0 ? ' fsp-live' : ''}"></i><b data-fsp-drag="overview-kpi">${spinHtml}${escHtml(stageText)}</b>${spBadge}${w > 500 ? subTitle : ''}<span class="fsp-r">${isScoped ? `<span class="fsp-fc">${escHtml(tr('fsp.linkedN', { n: mm.reqs.size }))}</span>` : ''}${taskHtml}${fsBtn}</span></div>`;
+      let html = `<div class="fsp-st" data-fsp-drag="overview-kpi"><i class="fsp-run${ld.isLiveStreaming || ld.runningCount > 0 ? ' fsp-live' : ''}"></i><b data-fsp-drag="overview-kpi">${spinHtml}${escHtml(stageText)}</b>${spBadge}${w > 500 ? subTitle : ''}<span class="fsp-r">${isScoped ? `<span class="fsp-fc">${escHtml(tr('fsp.linkedN', { n: mm.reqs.size }))}</span>` : ''}${taskHtml}${fsBtn}</span></div>`;
       html += `<canvas class="${cmapCls}" data-fsp-v="ctxmap"></canvas>`;
       if (tier === 'L' || tier === 'XL' || tier === 'FS') html += buildCatLegendBar();
 
       html += `<div class="fsp-k" style="grid-template-columns:repeat(${cols},minmax(0,1fr));${tier === 'FS' ? 'flex:none;height:150px;' : ''}">`;
+      const prevVals = st.prevKpiVals || {};
+      const nextVals = {};
       html += kpis.slice(0, n).map((k, idx) => {
         const hasBrush = FSP_KPI_BRUSH_SET.has(idx);
         const isOn = actNodes.some((z) => `${z.k}:${z.v}` === k.f);
         const scCls = isScoped && idx >= 2 && idx <= 9 ? ' fsp-scoped' : '';
         const cls = [idx % cols ? '' : 'fsp-f', isOn ? 'fsp-on' : '', scCls.trim()].filter(Boolean).join(' ');
         const tipTxt = hasBrush ? tr('fsp.kpi.brushTip') : tr('fsp.kpi.clickTip');
-        return `<div class="${cls}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${k.tone}">${escHtml(k.val)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
+        const valStr = String(k.val ?? '');
+        nextVals[idx] = valStr;
+        const changedFlash = Boolean(prevVals[idx] && prevVals[idx] !== valStr && idx !== 10);
+        const valCls = [k.tone || '', changedFlash ? 'fsp-fl' : ''].filter(Boolean).join(' ');
+        const lvAttr = idx === 10 ? ' data-fsp-lv="idle"' : '';
+        return `<div class="${cls}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
       }).join('');
+      st.prevKpiVals = nextVals;
       html += '</div>';
 
       if (tier === 'XL' && ld.prompts.length) {
@@ -1762,6 +1833,8 @@
     function buildReqTableHtml(iw, tier) {
       const effW = isRtl() ? Math.round(iw * 0.72) : iw;
       const lv = ((tier === 'FS' && effW >= 900) || effW >= 940) ? 4 : (effW >= 700 ? 3 : (effW >= 550 ? 2 : (effW >= 420 ? 1 : 0)));
+      // 超窄并排/窄栏（内宽 < 355px）隐藏最右标记列，保留核心数值列，避免标记文本竖向半字硬切；点击行可在抽屉查看完整标记
+      const flagMinLv = effW < 355 ? 1 : 0;
       const allCols = [
         { key: 'n', label: tr('fsp.col.req'), minLv: 0, render: (r) => `R${r.n}`, sv: (r) => r.n },
         { key: 'step', label: tr('fsp.col.step'), minLv: 2, render: (r) => `S${r.stepIndex}`, sv: (r) => r.stepIndex },
@@ -1818,7 +1891,7 @@
           },
           sv: (r) => r.totalDurationSec
         },
-        { key: 'flag', label: tr('fsp.col.flag'), minLv: 0, cls: 'fsp-fl', noBar: true, render: (r) => flagTagHtml(r), sv: (r) => r.flags.join(',') }
+        { key: 'flag', label: tr('fsp.col.flag'), minLv: flagMinLv, cls: 'fsp-fl', noBar: true, render: (r) => flagTagHtml(r), sv: (r) => r.flags.join(',') }
       ];
       const cols = allCols.filter((c) => c.minLv <= lv);
       const pool = getParentReqs();
@@ -2125,7 +2198,10 @@
         if (cnt) parts.push(scopeLink(`ev:${tp}`, `${escHtml(tr(`fsp.ev.${tp}`))} ${cnt}`));
       }
       for (const [tp, cnt] of counts.entries()) {
-        if (!order.includes(tp)) parts.push(scopeLink(`ev:${tp}`, `${escHtml(tp)} ${cnt}`));
+        if (!order.includes(tp)) {
+          const fallbackLbl = (!tp || tp === 'unknown') ? tr('fsp.ev.other') : tp;
+          parts.push(scopeLink(`ev:${tp}`, `${escHtml(fallbackLbl)} ${cnt}`));
+        }
       }
       return parts.join(' &nbsp;') || `<span class="fsp-mu">${escHtml(tr('fsp.brief.events', { n: 0, cmp: 0 }))}</span>`;
     };
@@ -3161,6 +3237,7 @@
     function ensureCardEl(id) {
       if (!st.cardEls[id]) {
         const sec = document.createElement('section');
+        sec.id = `fsp-card-${id}`;
         sec.className = 'fsp-card';
         sec.setAttribute('data-widget-id', id);
         sec.setAttribute('data-fsp-id', id);
@@ -3226,7 +3303,7 @@
       if (cardMode === 'sum') {
         const isOpen = st.openSummaryId === id;
         const miniKind = MINI_CANVAS_KIND[id] || 'ticksAll';
-        html = `<button class="fsp-sumb" type="button" data-fsp-open="${escHtml(id)}" aria-expanded="${isOpen ? 'true' : 'false'}"><b>${escHtml(cardTitle(id))}</b><canvas class="fsp-mini" data-fsp-v="${escHtml(miniKind)}"></canvas><span>${escHtml(summaryBriefText(id))}</span><i>${isOpen ? '⌄' : '›'}</i></button>`;
+        html = `<button class="fsp-sumb" type="button" data-fsp-open="${escHtml(id)}" data-fsp-drag="${escHtml(id)}" aria-expanded="${isOpen ? 'true' : 'false'}"><b>${escHtml(cardTitle(id))}</b><canvas class="fsp-mini" data-fsp-v="${escHtml(miniKind)}"></canvas><span>${escHtml(summaryBriefText(id))}</span><i>${isOpen ? '⌄' : '›'}</i></button>`;
         if (isOpen) {
           let openBody = '';
           if (id === 'execution-trace') openBody = `<canvas class="fsp-tl" data-fsp-v="trace"></canvas><hr>${buildTraceLogHtml(iw, 14)}`;
@@ -3268,18 +3345,34 @@
             extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const costStr = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
+          const savePct = eff.hasAnyPriced && (eff.totalCostUSD + eff.cacheSavingsUSD) > 0
+            ? Math.round((eff.cacheSavingsUSD / (eff.totalCostUSD + eff.cacheSavingsUSD)) * 100)
+            : 0;
           meta = mm.on
-            ? `<span class="fsp-fc">${eff.reqCount}R · ${escHtml(costStr)}</span>`
-            : (eff.hasAnyPriced ? `${escHtml(costStr)} · ${escHtml(tr('fsp.kpi.savedPrefix'))} ${escHtml(formatUsd(eff.cacheSavingsUSD, 2))}` : escHtml(costStr));
+            ? `<span class="fsp-fc">${eff.reqCount}R·${escHtml(costStr)}</span>`
+            : (eff.hasAnyPriced
+              ? (iw < 360
+                ? `${escHtml(costStr)}${savePct > 0 ? `·-${savePct}%` : ''}`
+                : (w < 560
+                  ? `${escHtml(costStr)}${savePct > 0 ? ` · -${savePct}%` : ''}`
+                  : `${escHtml(costStr)} · ${escHtml(tr('fsp.kpi.savedPrefix'))} ${escHtml(formatUsd(eff.cacheSavingsUSD, 2))}`))
+              : escHtml(costStr));
         } else if (id === 'timing-speed') {
           const showTabs = tier === 'S' || iw < 660 || (tier !== 'XL' && tier !== 'FS');
           if (showTabs) {
             const tList = tier === 'S' ? [tr('fsp.tab.phase'), tr('fsp.tab.tool'), tr('fsp.tab.req')] : [tr('fsp.tab.tool'), tr('fsp.tab.req')];
             extraTabs = `<span class="fsp-tabs">${tList.map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
+          const p50Val = eff.ttftP50 != null ? `${eff.ttftP50.toFixed(1)}s` : '—';
+          const p50Part = eff.ttftP50 != null ? `P50 ${p50Val}` : '—';
+          const tpsPart = eff.avgTps != null ? `${Math.round(eff.avgTps)}t/s` : '';
           meta = mm.on
-            ? `<span class="fsp-fc">${mm.reqs.size}R</span> · ${escHtml(tr('fsp.noBrush'))}`
-            : `${eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—'} · ${escHtml(tr('fsp.noBrush'))}`;
+            ? (w < 560 ? `<span class="fsp-fc">${mm.reqs.size}R</span>${tpsPart ? `·${escHtml(tpsPart)}` : ''}` : `<span class="fsp-fc">${mm.reqs.size}R</span> · ${escHtml(tr('fsp.noBrush'))}`)
+            : (iw < 360
+              ? `${escHtml(p50Val)}${tpsPart ? `·${escHtml(tpsPart)}` : ''}`
+              : (w < 560
+                ? `${escHtml(p50Part)}${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`
+                : `${escHtml(p50Part)} · ${escHtml(tr('fsp.noBrush'))}`));
         } else if (id === 'context-inspector') {
           if (tier === 'S') {
             extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
@@ -3290,9 +3383,11 @@
             ? `<span class="fsp-fc">${escHtml(tr(`fsp.cat.${actCat}`))}</span>`
             : (actMr
               ? `<span class="fsp-fc">${escHtml(actMr)}K</span>`
-              : `${escHtml(formatTokK(ld.contextStructure.residentTokens))} / ${escHtml(formatTokK(ld.contextLimit))}`);
+              : (iw < 360
+                ? `${escHtml(formatTokK(ld.contextStructure.residentTokens))}/${escHtml(formatTokK(ld.contextLimit))}`
+                : `${escHtml(formatTokK(ld.contextStructure.residentTokens))} / ${escHtml(formatTokK(ld.contextLimit))}`));
         } else if (id === 'context-events') {
-          meta = iw < 300 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
+          meta = iw < 360 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
         } else if (id === 'file-radar') {
           if (tier === 'S') {
             extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
@@ -3480,11 +3575,38 @@
           ctx.lineWidth = 1.1;
           ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
         }
+        if (k0 < usedK && k1 >= usedK) {
+          ctx.strokeStyle = pal.light
+            ? `rgba(15,23,42,${(0.35 + 0.55 * st.pulse).toFixed(2)})`
+            : `rgba(255,255,255,${(0.35 + 0.60 * st.pulse).toFixed(2)})`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
+        }
         if (H && H.x >= X && H.x < X + cw && H.y >= Y && H.y < Y + ch) {
           hit = { k0, k1, isThreshCell, cat: k0 < usedK ? catForK(k0) : null };
         }
       }
       return { hit, limitK, usedK, threshK };
+    };
+
+    const drawGlowDot = (ctx, x, y, color, radius = 2.0) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const p = clampNum(st.pulse, 0, 1);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 2.2 + p * 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(color, 0.14 + 0.18 * (1 - p));
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const getClockShiftSec = () => {
+      const elapsed = (Date.now() - (st.clockAnchorMs || Date.now())) / 1000;
+      return clampNum(Number.isFinite(elapsed) ? elapsed : 0, 0, 3600);
     };
 
     const drawSparkPoints = (ctx, w, h, points, color, tStart, tEnd, fillAlpha, minVal, maxVal) => {
@@ -3500,14 +3622,23 @@
         if (idx) ctx.lineTo(X(p.t), Y(p.v));
         else ctx.moveTo(X(p.t), Y(p.v));
       });
-      ctx.strokeStyle = hexToRgba(color, 0.92);
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = hexToRgba(color, 0.94);
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       ctx.stroke();
       if (fillAlpha > 0) {
         ctx.lineTo(X(vis[vis.length - 1].t), h);
         ctx.lineTo(X(vis[0].t), h);
         ctx.closePath();
-        ctx.fillStyle = hexToRgba(color, fillAlpha);
+        if (typeof ctx.createLinearGradient === 'function') {
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, hexToRgba(color, Math.min(0.28, Math.max(fillAlpha, 0.22))));
+          grad.addColorStop(1, hexToRgba(color, 0.02));
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = hexToRgba(color, fillAlpha);
+        }
         ctx.fill();
       }
       const last = vis[vis.length - 1];
@@ -3519,6 +3650,7 @@
       const ag = ld.agents[agentIdx];
       const isMini = cv.classList.contains('fsp-mini');
       const win = 180;
+      const shiftSec = getClockShiftSec();
       cv._brush = isMini ? null : { kind: 'time', x0: 0, pw: w, t0: -win, t1: 0 };
       cv._hit = ag && !isMini ? `agent:${ag.name}` : null;
       if (!isMini) drawTimeBand(ctx, h, 0, w, -win, 0, pal);
@@ -3528,24 +3660,22 @@
       }
       const subReqs = ld.asc.filter((r) => r.agentName === ag.name);
       const col = ag.isMain ? pal.b : (agentIdx % 2 === 1 ? pal.p : pal.t);
-      const buckets = 24;
+      const buckets = 28;
       const pts = [];
       for (let i = 0; i < buckets; i++) {
         const tA = -win + (i / buckets) * win;
         const tB = -win + ((i + 1) / buckets) * win;
         let act = 0;
         for (const r of subReqs) {
-          const rStart = r.relSec - Math.max(0.5, r.totalDurationSec || 1);
-          if (r.relSec >= tA && rStart <= tB) act += 1;
+          const rEnd = r.relSec - shiftSec;
+          const rStart = rEnd - Math.max(0.5, r.totalDurationSec || 1);
+          if (rEnd >= tA && rStart <= tB) act += 1;
         }
         pts.push({ t: (tA + tB) * 0.5, v: act });
       }
-      const endPt = drawSparkPoints(ctx, w, h, pts, col, -win, 0, 0.22, 0, Math.max(1, ...pts.map((p) => p.v)));
-      if (endPt && subReqs.length) {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(endPt.x, endPt.y, 1.8, 0, Math.PI * 2);
-        ctx.fill();
+      const endPt = drawSparkPoints(ctx, w, h, pts, col, -win, 0, 0.24, 0, Math.max(1, ...pts.map((p) => p.v)));
+      if (endPt) {
+        drawGlowDot(ctx, Math.min(w - 2.5, endPt.x), endPt.y, col, 1.8);
       }
       if (!isMini) drawBrushOverlay(ctx, h, cv, 0, h, pal);
     };
@@ -3736,6 +3866,9 @@
           ctx.fillStyle = pal.p;
           if (thH > 0) ctx.fillRect(xx, oY - thH, bw, thH);
           ctx.globalAlpha = 1;
+          if (k === gN - 1) {
+            drawGlowDot(ctx, xx + bw / 2, yb - hh, ld.isLiveStreaming ? pal.b : pal.t, 2.2);
+          }
         }
 
         for (let i = 1; i < asc.length; i++) {
@@ -3915,6 +4048,12 @@
           ctx.globalAlpha = (laneIdx > 3 ? 0.78 : 1) * (okk ? 1 : 0.22);
           ctx.fillStyle = s.isFailed ? pal.x : laneCols[laneIdx];
           ctx.fillRect(x1, 2 + laneIdx * laneH, Math.max(2, x2 - x1), barH);
+          if (s.status === 'running' || (ld.isLiveStreaming && laneIdx === 0 && endRel >= -2)) {
+            ctx.fillStyle = pal.light
+              ? `rgba(255,255,255,${(0.32 + 0.45 * st.pulse).toFixed(2)})`
+              : `rgba(255,255,255,${(0.35 + 0.48 * st.pulse).toFixed(2)})`;
+            ctx.fillRect(Math.max(x1, x2 - 2.5), 2 + laneIdx * laneH, 2.5, barH);
+          }
           ctx.globalAlpha = 1;
           if (x2 - x1 > 44) {
             ctx.font = '9px "Cascadia Mono", Consolas, monospace';
@@ -3926,7 +4065,7 @@
         }
         ctx.restore();
 
-        ctx.fillStyle = hexToRgba(pal.b, 0.7);
+        ctx.fillStyle = hexToRgba(pal.b, 0.35 + 0.45 * st.pulse);
         ctx.fillRect(xe - 1, 0, 1.5, botY);
 
         if (RM) {
@@ -3965,8 +4104,9 @@
         const ax = sm ? 0 : measureAxisLeft(ctx, ['READ', `${formatTokK(pkRd)}/s`, 'OUT', `${Math.round(pkOut)}t/s`, ...(tri ? ['$/min', `$${pkBurn.toFixed(2)}`] : [])], 38, w, 8);
         cv._axisLeft = ax;
         const pw = Math.max(24, w - ax);
-        const minRel = samples.length ? Math.min(-30, samples[0].relSec) : -60;
-        const tStart = Math.max(-900, minRel);
+        const shiftSec = getClockShiftSec();
+        const win = 180;
+        const tStart = -win;
         const tEnd = 0;
         const ch = sm ? h : (tri ? (h - 6) / 3 : (h - 4) / 2);
         const y1 = sm ? 0 : 1;
@@ -3976,6 +4116,15 @@
         cv._brush = sm ? null : { kind: 'time', x0: ax, pw, t0: tStart, t1: tEnd };
         if (!sm) {
           drawTimeBand(ctx, h, ax, pw, tStart, tEnd, pal);
+          const gridStepSec = 15;
+          const phase = shiftSec % gridStepSec;
+          for (let gSec = -win + (gridStepSec - phase); gSec <= 0; gSec += gridStepSec) {
+            const gx = ax + clampNum((gSec - tStart) / win, 0, 1) * pw;
+            if (gx >= ax && gx <= w) {
+              ctx.fillStyle = pal.grid;
+              ctx.fillRect(Math.round(gx), 0, 1, h);
+            }
+          }
           ctx.fillStyle = pal.grid;
           ctx.fillRect(ax, y2 - 1.5, pw, 1);
           if (tri) ctx.fillRect(ax, y3 - 1.5, pw, 1);
@@ -3983,9 +4132,11 @@
 
         const mm = getMatchState();
         const X = (rel) => ax + clampNum((rel - tStart) / Math.max(1, tEnd - tStart), 0, 1) * pw;
-        const barW = Math.max(1.8, Math.min(4.5, pw / Math.max(20, samples.length)));
+        const barW = Math.max(1.8, Math.min(4.5, pw / Math.max(24, samples.length)));
         for (const s of samples) {
-          const xx = X(s.relSec);
+          const shiftedRel = s.relSec - shiftSec;
+          if (shiftedRel < tStart - 2) continue;
+          const xx = X(shiftedRel);
           if (xx < ax) continue;
           const okk = !mm.on || mm.reqs.has(s.reqNum);
           ctx.globalAlpha = okk ? 0.9 : 0.2;
@@ -4006,6 +4157,11 @@
           }
         }
         ctx.globalAlpha = 1;
+        if (!sm) {
+          drawGlowDot(ctx, w - 3, y1 + ch - 2, pal.t, 1.5);
+          drawGlowDot(ctx, w - 3, y2 + ch - 2, pal.a, 1.5);
+          if (tri) drawGlowDot(ctx, w - 3, y3 + ch - 2, pal.g, 1.5);
+        }
         if (sm) { cv._hit = null; return; }
 
         drawText(ctx, 'READ', 0, 8, 'left', pal.t);
@@ -4276,6 +4432,10 @@
           if (H && Math.abs(H.x - xx) < nd) { nd = Math.abs(H.x - xx); near = { ev, xx }; }
         }
         ctx.globalAlpha = 1;
+        if (ld.asc.length) {
+          const lastReq = ld.asc[ld.asc.length - 1];
+          drawGlowDot(ctx, X(lastReq.stepIndex), Y(lastReq.contextTokens), pal.t, sm ? 1.5 : 2.2);
+        }
         if (!sm) drawBrushOverlay(ctx, h, cv, 0, base, pal);
         cv._hit = near && !sm ? (near.ev.stepIndex != null ? `step:${near.ev.stepIndex}` : `ev:${near.ev.type}`) : null;
         if (near && !sm && !(st.brush.on && st.brush.cv === cv)) {
@@ -4501,6 +4661,7 @@
         cv._axisLeft = x0;
         const pw = Math.max(24, w - x0 - 6);
         const win = 180;
+        const shiftSec = getClockShiftSec();
         const lh = h / ags.length;
         cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
         drawTimeBand(ctx, h, x0, pw, -win, 0, pal);
@@ -4522,19 +4683,17 @@
             const tB = -win + ((b + 1) / buckets) * win;
             let cnt = 0;
             for (const r of subReqs) {
-              const rStart = r.relSec - Math.max(0.5, r.totalDurationSec || 1);
-              if (r.relSec >= tA && rStart <= tB) cnt += 1;
+              const rEnd = r.relSec - shiftSec;
+              const rStart = rEnd - Math.max(0.5, r.totalDurationSec || 1);
+              if (rEnd >= tA && rStart <= tB) cnt += 1;
             }
             pts.push({ t: (tA + tB) * 0.5, v: cnt });
           }
           ctx.save();
           ctx.translate(x0, y0 + 2);
-          const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.2, 0, Math.max(1, ...pts.map((p) => p.v)));
-          if (endPt && subReqs.length) {
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            ctx.arc(endPt.x, endPt.y, 2, 0, Math.PI * 2);
-            ctx.fill();
+          const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.22, 0, Math.max(1, ...pts.map((p) => p.v)));
+          if (endPt) {
+            drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, col, 2);
           }
           ctx.restore();
           if (H && H.y >= y0 && H.y < y0 + lh) hitAg = ag;
@@ -4566,20 +4725,20 @@
         ctx.setLineDash([]);
 
         if (samples.length) {
-          const nowMs = samples[samples.length - 1].tsMs;
+          const nowMs = Date.now();
           const pts = samples.map((s, idx) => ({
-            t: samples.length === 1 ? 0 : Math.max(-win, ((s.tsMs - nowMs) / 1000) - (samples.length - 1 - idx) * 0.01),
+            t: Math.max(-win, ((s.tsMs - nowMs) / 1000) - (samples.length - 1 - idx) * 0.01),
             v: s.latencyMs
           }));
+          if (pts.length === 1) {
+            pts.unshift({ t: Math.max(-win, pts[0].t - 8), v: pts[0].v });
+          }
           const maxV = Math.max(24, ...pts.map((p) => p.v));
           ctx.save();
           ctx.translate(x0, 2);
-          const endPt = drawSparkPoints(ctx, pw, Math.max(8, h - 4), pts, pal.g, -win, 0, 0.18, 0, maxV);
+          const endPt = drawSparkPoints(ctx, pw, Math.max(8, h - 4), pts, pal.g, -win, 0, 0.22, 0, maxV);
           if (endPt) {
-            ctx.fillStyle = pal.g;
-            ctx.beginPath();
-            ctx.arc(endPt.x, endPt.y, 2, 0, Math.PI * 2);
-            ctx.fill();
+            drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, pal.g, 2);
           }
           ctx.restore();
           const last = samples[samples.length - 1];
@@ -4608,17 +4767,23 @@
       hb(ctx, w, h, cv, pal) {
         cv._brush = null;
         cv._hit = null;
+        const tNow = Date.now() / 1000;
         ctx.beginPath();
-        const mid = h / 2;
-        ctx.moveTo(0, mid);
-        ctx.lineTo(w * 0.3, mid);
-        ctx.lineTo(w * 0.42, 2);
-        ctx.lineTo(w * 0.54, h - 2);
-        ctx.lineTo(w * 0.66, mid);
-        ctx.lineTo(w, mid);
+        for (let px = 0; px <= w; px += 1) {
+          const t = tNow - ((w - px) / Math.max(1, w)) * 6;
+          const ph = ((t % 2) + 2) % 2;
+          const y = ph < 0.12
+            ? (h / 2 - Math.sin((ph / 0.12) * Math.PI) * (h / 2 - 1.2))
+            : (ph < 0.2
+              ? (h / 2 + Math.sin(((ph - 0.12) / 0.08) * Math.PI) * (h / 3))
+              : h / 2);
+          if (px) ctx.lineTo(px, y);
+          else ctx.moveTo(px, y);
+        }
         ctx.strokeStyle = pal.g;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.35;
         ctx.stroke();
+        drawGlowDot(ctx, Math.max(2, w - 2), h / 2, pal.g, 1.6);
       }
     };
 
@@ -4653,23 +4818,33 @@
         const hi = Math.max(...vals, lo + 1e-4);
         const colList = [pal.a, pal.g, pal.g, pal.t, pal.b, pal.x, pal.t, pal.sub, pal.a, pal.p, pal.sub, pal.b];
         const col = colList[ki] || pal.b;
-        // 迷你折线限制在格内下半部绘制，避免与文字及副文案行高重叠
-        const bandTop = Math.max(h * 0.54, h - 18);
-        const bandH = Math.max(5, h - 2 - bandTop);
+        // 画布已限定在 KPI 格底部的独立净空带内，绘制充分利用带内垂直空间
+        const bandTop = 1.5;
+        const bandH = Math.max(4, h - 3.5);
         ctx.beginPath();
         vals.forEach((v, i) => {
           const x = (i / (vals.length - 1)) * w;
           const y = h - 2 - ((v - lo) / (hi - lo)) * bandH;
           if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         });
-        ctx.strokeStyle = hexToRgba(col, 0.58);
-        ctx.lineWidth = 1.15;
+        ctx.strokeStyle = hexToRgba(col, 0.78);
+        ctx.lineWidth = 1.45;
+        ctx.lineJoin = 'round';
         ctx.stroke();
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
-        ctx.fillStyle = hexToRgba(col, 0.10);
+        if (typeof ctx.createLinearGradient === 'function') {
+          const grad = ctx.createLinearGradient(0, bandTop, 0, h);
+          grad.addColorStop(0, hexToRgba(col, 0.24));
+          grad.addColorStop(1, hexToRgba(col, 0.02));
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = hexToRgba(col, 0.12);
+        }
         ctx.fill();
+        const lastY = h - 2 - ((vals[vals.length - 1] - lo) / (hi - lo)) * bandH;
+        drawGlowDot(ctx, Math.max(2, w - 2), lastY, col, 1.5);
         if (allowBrush) drawBrushOverlay(ctx, h, cv, 0, h, pal);
       };
     }
@@ -4727,13 +4902,53 @@
       }
     }
 
-    // ==================== 顶部控制区、搜索索引、客制化配置器与详情抽屉 ====================
+    // ==================== 顶部控制区、搜索索引、定制配置器与详情抽屉 ====================
+    function resolvePanelWidthBand(w) {
+      if (w < 460) return 'xs';
+      if (w < 560) return 'sm';
+      if (w < 960) return 'md';
+      return 'lg';
+    }
+
+    function positionOverlayInRoot(popEl, anchorEl, { preferredW = 448, minW = 260, align = 'right' } = {}) {
+      const rootEl = qs('#fsp-root');
+      if (!popEl || !rootEl) return { width: preferredW, left: 8, top: 36, maxHeight: 420 };
+      const panelEl = getPanelEl();
+      const rootRect = typeof rootEl.getBoundingClientRect === 'function'
+        ? rootEl.getBoundingClientRect()
+        : { left: 0, top: 0, right: 800, bottom: 720, width: 800, height: 720 };
+      const panelRect = typeof panelEl?.getBoundingClientRect === 'function'
+        ? panelEl.getBoundingClientRect()
+        : rootRect;
+      const rootW = Math.max(260, Math.round(rootEl.clientWidth || rootRect.width || panelEl?.clientWidth || 420));
+      const popWidth = Math.min(preferredW, Math.max(minW, rootW - 16));
+      const btnRect = typeof anchorEl?.getBoundingClientRect === 'function' ? anchorEl.getBoundingClientRect() : null;
+      const btnLocalLeft = btnRect && btnRect.width > 0 ? (btnRect.left - rootRect.left) : 8;
+      const btnLocalRight = btnRect && btnRect.width > 0 ? (btnRect.right - rootRect.left) : (rootW - 8);
+      const btnLocalBottom = btnRect && btnRect.height > 0 ? (btnRect.bottom - rootRect.top) : 30;
+      const minTopInPanel = Math.max(6, Math.round(panelRect.top - rootRect.top + 6));
+      const top = Math.max(minTopInPanel, Math.round(btnLocalBottom + 6));
+      const rawLeft = align === 'right'
+        ? (isRtl() ? btnLocalLeft : (btnLocalRight - popWidth))
+        : (isRtl() ? (btnLocalRight - popWidth) : btnLocalLeft);
+      const left = clampNum(Math.round(rawLeft), 8, Math.max(8, rootW - popWidth - 8));
+      const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
+      const panelVisBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
+      const maxHeight = Math.max(220, Math.round(panelVisBottom - (rootRect.top + top) - 12));
+      popEl.style.width = `${popWidth}px`;
+      popEl.style.left = `${left}px`;
+      popEl.style.top = `${top}px`;
+      popEl.style.maxHeight = `${maxHeight}px`;
+      return { width: popWidth, left, top, maxHeight };
+    }
+
     function renderPresetBar() {
       const pb = qs('#fsp-pbar');
       if (!pb) return;
-      const allPresets = [...Object.values(FULL_PANEL_BUILTIN_PRESETS), ...st.customPresets];
+      const allPresets = getVisiblePresets();
+      const canDelete = allPresets.length > 1;
       const visCnt = st.cardsCfg.filter((c) => c.vis).length;
-      let html = `<span class="fsp-plbl">${escHtml(tr('fsp.preset.label'))}</span>`;
+      let html = '';
       for (const p of allPresets) {
         const act = st.presetId === p.id;
         const cnt = act ? visCnt : (p.items?.length || 0);
@@ -4742,7 +4957,7 @@
         html += `<button class="fsp-pbtn${act ? ' fsp-on' : ''}" type="button" data-fsp-preset="${escHtml(p.id)}" title="${escHtml(pDesc)}">`
           + `${escHtml(pName)}<span class="fsp-cntbadge">${cnt}</span>`
           + (act && st.modified ? '<i class="fsp-moddot"></i>' : '')
-          + (!p.builtin ? `<span class="fsp-px" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
+          + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
           + '</button>';
       }
       if (st.modified) {
@@ -4752,6 +4967,9 @@
       html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
       html += `<button class="fsp-gbtn" type="button" data-fsp-act="toggleguide">${escHtml(st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn'))}</button>`;
       pb.innerHTML = html;
+      // 预设栏内容变化后通知外层合并顶栏重新核对单行/折行留白
+      const auxBar = pb.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
+      if (auxBar) auxBar._lastAuxFitKey = '';
     }
 
     function renderGuideBar() {
@@ -4779,20 +4997,25 @@
     }
 
     function renderFilterBar() {
+      const rootEl = qs('#fsp-root');
       const fb = qs('#fsp-fb');
       if (!fb) return;
       const sc = fb.querySelector('.fsp-scopes');
       const cntEl = fb.querySelector('.fsp-cnt');
       const qInp = qs('#fsp-q');
-      const fbW = fb.clientWidth || getPanelEl()?.clientWidth || 720;
-      const chipCount = (st.winScope ? 1 : 0) + st.chain.length + st.extras.length + Object.keys(st.sorts).length;
+      const panelW = Math.round(rootEl?.clientWidth || fb.clientWidth || getPanelEl()?.clientWidth || 720);
+      const wBand = resolvePanelWidthBand(panelW);
+      if (rootEl) rootEl.setAttribute('data-fsp-w', wBand);
+
       const fullPh = tr('fsp.search.placeholder');
-      const shortPh = tr('fsp.search.placeholderCompact');
-      const estFullNeedPx = Math.ceil(fullPh.length * (isRtl() ? 6.6 : 7.8)) + 34;
-      const useCompactPlaceholder = fbW < 560 || (fbW < 820 && chipCount >= 2) || (qInp && qInp.clientWidth > 40 && qInp.clientWidth + 4 < estFullNeedPx && fbW < 720);
-      toggleCls(fb, 'fsp-narrow-q', useCompactPlaceholder);
-      if (qInp) {
-        qInp.placeholder = useCompactPlaceholder && shortPh !== 'fsp.search.placeholderCompact' ? shortPh : fullPh;
+      const mdPhRaw = tr('fsp.search.placeholderMd');
+      const mdPh = mdPhRaw !== 'fsp.search.placeholderMd' ? mdPhRaw : fullPh;
+      const shortPhRaw = tr('fsp.search.placeholderCompact');
+      const shortPh = shortPhRaw !== 'fsp.search.placeholderCompact' ? shortPhRaw : fullPh;
+      const nextPh = panelW >= 960 ? fullPh : (panelW >= 560 ? mdPh : shortPh);
+      toggleCls(fb, 'fsp-narrow-q', panelW < 560);
+      if (qInp && qInp.placeholder !== nextPh) {
+        qInp.placeholder = nextPh;
       }
       if (!sc || !cntEl) return;
 
@@ -4871,11 +5094,17 @@
       const sortBtn = sortStr ? `<button type="button" class="fsp-spill" data-fsp-fb="clrsort">${escHtml(tr('fsp.sortPill', { s: sortStr }))} ×</button>` : '';
       const rstBtn = hasAny ? `<button type="button" class="fsp-fbtn" data-fsp-fb="root">${escHtml(tr('fsp.reset'))}</button>` : '';
       const drBtn = (st.chain.length || st.winScope) ? `<button type="button" class="fsp-fbtn fsp-dbtn" data-fsp-fb="dr">${escHtml(tr('fsp.drawer.btn'))} ${st.drawerOpen ? '▾' : '▸'}</button>` : '';
+      const idleFull = tr('fsp.fb.idleHint');
+      const idleMdRaw = tr('fsp.fb.idleHintMd');
+      const idleSmRaw = tr('fsp.fb.idleHintSm');
+      const idleText = panelW >= 960
+        ? idleFull
+        : (panelW >= 520 ? (idleMdRaw !== 'fsp.fb.idleHintMd' ? idleMdRaw : idleFull) : (idleSmRaw !== 'fsp.fb.idleHintSm' ? idleSmRaw : idleFull));
       sc.innerHTML = spotBtn + ((pathHtml || sortBtn)
         ? (pathHtml + sortBtn + rstBtn + drBtn)
-        : `<span class="fsp-mu">${escHtml(tr('fsp.fb.idleHint'))}</span>`);
+        : `<span class="fsp-mu fsp-idle-hint">${escHtml(idleText)}</span>`);
 
-      const nar = (fb.clientWidth || 600) < 560;
+      const nar = panelW < 560;
       cntEl.innerHTML = mm.on
         ? (nar ? `<b>${mm.reqs.size}</b>R·<b>${mm.steps.size}</b>S` : `${escHtml(tr('fsp.fb.linked'))} <b>${mm.reqs.size}</b>/${ld.requests.length} R · <b>${mm.steps.size}</b> S`)
         : (nar ? `${ld.requests.length}R·${ld.steps.length}S` : `${ld.requests.length} R · ${ld.steps.length} S · ${ld.files.length} F`);
@@ -4886,25 +5115,39 @@
       if (!pop) return;
       toggleCls(pop, 'fsp-on', Boolean(st.custOpen));
       if (!st.custOpen) return;
+      const prevListScroll = pop.querySelector('.fsp-clist')?.scrollTop || 0;
+      const prevInputVal = pop.querySelector('#fsp-cpname')?.value || '';
       const btn = qs('#fsp-pbar .fsp-cbtn');
-      if (btn && typeof btn.getBoundingClientRect === 'function') {
-        const r = btn.getBoundingClientRect();
-        const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1200;
-        pop.style.top = `${Math.max(8, r.bottom + 5)}px`;
-        pop.style.left = `${Math.max(8, Math.min(vw - 444, r.right - 434))}px`;
-      }
+      const geom = positionOverlayInRoot(pop, btn, { preferredW: 448, minW: 260, align: 'right' });
+      pop.setAttribute('data-compact', geom.width < 430 ? 'true' : 'false');
+
       const spOpts = [[6, '1/4'], [8, '1/3'], [12, '1/2'], [14, '7/12'], [16, '2/3'], [24, tr('fsp.cust.fullWidth')]];
+      const dragTip = tr('fsp.cust.dragTip');
       let html = `<div class="fsp-chd"><b>${escHtml(tr('fsp.cust.title'))}</b><button type="button" class="fsp-gbtn" data-fsp-act="closecust">${escHtml(tr('fsp.close'))} ×</button></div>`;
       html += `<div class="fsp-csub">${escHtml(tr('fsp.cust.desc'))}</div><div class="fsp-clist">`;
       st.cardsCfg.forEach((c, idx) => {
         const effSp = st.lastBoxes[c.id]?.sp24 || c.span24;
-        html += `<div class="fsp-crow${c.vis ? '' : ' fsp-off'}"><label><input type="checkbox" data-fsp-ctog="${escHtml(c.id)}"${c.vis ? ' checked' : ''}><b>${escHtml(cardTitle(c.id))}</b></label>`
+        html += `<div class="fsp-crow${c.vis ? ' fsp-lit' : ' fsp-off'}" data-fsp-cid="${escHtml(c.id)}" data-fsp-cidx="${idx}">`
+          + `<div class="fsp-crow-main">`
+          + `<span class="fsp-cdrag" data-fsp-cdrag="${escHtml(c.id)}" title="${escHtml(dragTip !== 'fsp.cust.dragTip' ? dragTip : '')}" aria-hidden="true">⠿</span>`
+          + `<button type="button" class="fsp-ctoggle${c.vis ? ' fsp-on' : ''}" data-fsp-ctog="${escHtml(c.id)}" role="switch" aria-checked="${c.vis ? 'true' : 'false'}">`
+          + `<i class="fsp-csq" aria-hidden="true"></i><b class="fsp-cname">${escHtml(cardTitle(c.id))}</b></button>`
+          + `</div>`
           + `<div class="fsp-spans">${spOpts.map(([v, l]) => `<button type="button" class="fsp-spb${c.vis && Math.abs(effSp - v) <= 1 ? ' fsp-on' : ''}" data-fsp-cspan="${escHtml(c.id)}:${v}">${escHtml(l)}</button>`).join('')}</div>`
-          + `<button type="button" class="fsp-mvb" data-fsp-cmv="${idx}:-1">↑</button><button type="button" class="fsp-mvb" data-fsp-cmv="${idx}:1">↓</button></div>`;
+          + `</div>`;
       });
-      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
-      html += `<div class="fsp-cacts"><button type="button" data-fsp-act="selall12">${escHtml(tr('fsp.cust.all12'))}</button><button type="button" data-fsp-act="only3">${escHtml(tr('fsp.cust.only3'))}</button><button type="button" data-fsp-act="resetpreset">${escHtml(tr('fsp.preset.reset'))}</button></div>`;
+      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32" value="${escHtml(prevInputVal)}"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
+      const restoreBuiltinTxt = tr('fsp.preset.restoreBuiltin');
+      const hasDeletedBuiltin = Array.isArray(st.deletedBuiltinPresets) && st.deletedBuiltinPresets.length > 0;
+      html += `<div class="fsp-cacts">`
+        + `<button type="button" data-fsp-act="selall12">${escHtml(tr('fsp.cust.all12'))}</button>`
+        + `<button type="button" data-fsp-act="only3">${escHtml(tr('fsp.cust.only3'))}</button>`
+        + `<button type="button" data-fsp-act="resetpreset">${escHtml(tr('fsp.preset.reset'))}</button>`
+        + `<button type="button" class="${hasDeletedBuiltin ? 'fsp-act-hi' : ''}" data-fsp-act="restorebuiltin">${escHtml(restoreBuiltinTxt)}</button>`
+        + `</div>`;
       pop.innerHTML = html;
+      const listEl = pop.querySelector('.fsp-clist');
+      if (listEl && prevListScroll > 0) listEl.scrollTop = prevListScroll;
     }
 
     const QCAT_KEYS = ['all', 'prompt', 'skill', 'file', 'cmd', 'ev', 'req'];
@@ -4974,12 +5217,7 @@
       if (!pop || !box) return;
       toggleCls(box, 'fsp-has', Boolean(st.qStr));
       if (!forceOpen && !pop.classList.contains('fsp-on')) return;
-      if (typeof box.getBoundingClientRect === 'function') {
-        const r = box.getBoundingClientRect();
-        const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1200;
-        pop.style.left = `${Math.max(8, Math.min(vw - 460, r.left))}px`;
-        pop.style.top = `${r.bottom + 4}px`;
-      }
+      positionOverlayInRoot(pop, box, { preferredW: 440, minW: 260, align: 'left' });
       const items = buildSearchIndex(st.qStr, st.qCat);
       if (st.qAct >= items.length) st.qAct = Math.max(0, items.length - 1);
       let html = `<div class="fsp-qcats">${QCAT_KEYS.map((ck) => `<span class="fsp-qcat${st.qCat === ck ? ' fsp-on' : ''}" data-fsp-qcat="${ck}">${escHtml(tr(`fsp.search.cat.${ck}`))}</span>`).join('')}</div>`;
@@ -5710,7 +5948,30 @@
       toggleCls(dr, 'fsp-on', on);
       toggleCls(dr, 'fsp-dock', canDock);
       toggleCls(dr, 'fsp-float', on && !canDock);
-      if (!on) return;
+      if (!on) {
+        dr.style.top = '';
+        dr.style.height = '';
+        dr.style.width = '';
+        return;
+      }
+      if (!canDock) {
+        const rootEl = qs('#fsp-root');
+        const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
+        const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
+        const rootW = Math.max(260, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
+        const drW = Math.min(416, Math.max(260, rootW - 12));
+        const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
+        const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
+        const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
+        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, rootRect.top) - 4));
+        dr.style.width = `${drW}px`;
+        dr.style.top = `${localTop}px`;
+        dr.style.height = `${drH}px`;
+      } else {
+        dr.style.top = '';
+        dr.style.height = '';
+        dr.style.width = '';
+      }
 
       const tCid = FSP_TARGET_CARD_OF[focus.k];
       const targetCfg = tCid ? st.cardsCfg.find((c) => c.id === tCid) : null;
@@ -5895,7 +6156,10 @@
           const bx = st.lastBoxes[id];
           if (c && bx) {
             c.vis = true;
-            c.span24 = clampNum(Math.round((bx.w / totalW) * 24), 6, 24);
+            c.span24 = id === 'overview-kpi' ? 24 : clampNum(Math.round((bx.w / totalW) * 24), 6, 24);
+            if (id === 'overview-kpi' && c.customH != null) {
+              c.customH = Math.max(computeOverviewRequiredMinH(totalW), c.customH);
+            }
             next.push(c);
             map.delete(id);
           }
@@ -6034,6 +6298,12 @@
       root.setAttribute('data-fsp-active-preset', st.presetId);
       root.setAttribute('dir', isRtl() ? 'rtl' : 'ltr');
 
+      const widthChanged = st.lastLayoutWidth != null && Math.abs(st.lastLayoutWidth - contentW) > 1;
+      const shouldSnapGeom = Boolean(forceContent || widthChanged || st.lastLayoutWidth == null);
+      const hadNoAnim = root.classList.contains('fsp-no-card-anim');
+      if (shouldSnapGeom && !hadNoAnim) root.classList.add('fsp-no-card-anim');
+      st.lastLayoutWidth = contentW;
+
       const used = new Set();
       for (const [id, box] of Object.entries(res.boxes)) {
         const elCard = ensureCardEl(id);
@@ -6050,6 +6320,12 @@
         if (forceContent) elCard._fspKey = '';
         paintCard(id, box);
       }
+      if (shouldSnapGeom && !hadNoAnim && !isPointerInteracting()) {
+        void grid.offsetWidth;
+        root.classList.remove('fsp-no-card-anim');
+      }
+      const panelW = Math.round(root.clientWidth || panelEl?.clientWidth || contentW);
+      root.setAttribute('data-fsp-w', resolvePanelWidthBand(panelW));
       const nextGridH = `${res.gridHeight}px`;
       if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
       for (const id of Object.keys(st.cardEls)) {
@@ -6070,31 +6346,51 @@
         if (Number.isFinite(newTop)) panelEl.scrollTop += (newTop - anchor.top);
       }
 
+      renderFilterBar();
+      if (st.custOpen) renderCustPopover();
       scheduleDraw();
+      syncMotionLifecycle();
       return res;
     }
 
-    // ==================== 磁吸边缘拉伸、标题拖拽与画布拖选 ====================
+    // ==================== 磁吸边缘拉伸、双端拖拽排序与画布拖选 ====================
     function showMagGuides(gx, gy, hudText, cx, cy) {
+      const rootEl = qs('#fsp-root');
       const mx = qs('#fsp-magx');
       const my = qs('#fsp-magy');
       const hd = qs('#fsp-rzhud');
-      const pr = getPanelEl()?.getBoundingClientRect?.() || { left: 0, top: 0, width: 800, height: 600 };
+      const rootRect = rootEl?.getBoundingClientRect?.() || { left: 0, top: 0, width: 800, height: 600 };
+      const pr = getPanelEl()?.getBoundingClientRect?.() || rootRect;
+      const rootW = Math.max(260, Math.round(rootEl?.clientWidth || rootRect.width || 800));
       if (mx) {
-        if (gx != null) { mx.style.display = 'block'; mx.style.left = `${Math.round(gx)}px`; mx.style.top = `${pr.top}px`; mx.style.height = `${pr.height}px`; }
-        else mx.style.display = 'none';
+        if (gx != null) {
+          mx.style.display = 'block';
+          mx.style.left = `${clampNum(Math.round(gx - rootRect.left), 0, rootW - 2)}px`;
+          mx.style.top = `${Math.max(0, Math.round(pr.top - rootRect.top))}px`;
+          mx.style.height = `${Math.max(120, Math.round(pr.height))}px`;
+        } else {
+          mx.style.display = 'none';
+        }
       }
       if (my) {
-        if (gy != null) { my.style.display = 'block'; my.style.top = `${Math.round(gy)}px`; my.style.left = `${pr.left}px`; my.style.width = `${pr.width}px`; }
-        else my.style.display = 'none';
+        if (gy != null) {
+          my.style.display = 'block';
+          my.style.top = `${Math.max(0, Math.round(gy - rootRect.top))}px`;
+          my.style.left = '0px';
+          my.style.width = `${rootW}px`;
+        } else {
+          my.style.display = 'none';
+        }
       }
       if (hd) {
         if (hudText) {
           hd.style.display = 'block';
           hd.textContent = hudText;
-          const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1200;
-          hd.style.left = `${Math.max(8, Math.min(vw - (hd.offsetWidth || 160) - 12, cx + 14))}px`;
-          hd.style.top = `${Math.max(8, cy - 30)}px`;
+          const hdW = hd.offsetWidth || 160;
+          const localX = clampNum(Math.round(cx - rootRect.left + 12), 8, Math.max(8, rootW - hdW - 8));
+          const localY = Math.max(8, Math.round(cy - rootRect.top - 30));
+          hd.style.left = `${localX}px`;
+          hd.style.top = `${localY}px`;
         } else {
           hd.style.display = 'none';
         }
@@ -6149,9 +6445,78 @@
       return '';
     }
 
+    function isPointerInteracting() {
+      if (st.mrz || st.brush.on) return true;
+      if (st.mdrag && (st.mdrag.active || st.mdrag.longPressTimer)) return true;
+      if (st.custDrag && (st.custDrag.active || st.custDrag.longPressTimer)) return true;
+      if (st.custOpen) {
+        const sr = getShadowRoot();
+        const actEl = sr?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+        if (actEl && actEl.id === 'fsp-cpname') return true;
+      }
+      return false;
+    }
+
+    function flushPendingUpdateIfIdle() {
+      if (st.disposed || !st.pendingUpdateInput || isPointerInteracting()) return;
+      const next = st.pendingUpdateInput;
+      st.pendingUpdateInput = null;
+      updateData(next);
+    }
+
+    function ensureDragGhost(label) {
+      const rootEl = qs('#fsp-root');
+      if (!rootEl) return null;
+      let ghost = rootEl.querySelector('.fsp-drag-ghost');
+      if (!ghost) {
+        ghost = document.createElement('div');
+        ghost.className = 'fsp-drag-ghost';
+        rootEl.appendChild(ghost);
+      }
+      ghost.textContent = label || '';
+      ghost.style.display = 'flex';
+      return ghost;
+    }
+
+    function hideDragGhost() {
+      const ghost = qs('#fsp-root .fsp-drag-ghost');
+      if (ghost) ghost.style.display = 'none';
+    }
+
+    function toggleCardVisibility(cid) {
+      ensureGrid24FromVisual();
+      const cfg = st.cardsCfg.find((c) => c.id === cid);
+      if (!cfg) return;
+      const nextVis = !cfg.vis;
+      const visibleCount = st.cardsCfg.filter((c) => c.vis).length;
+      if (!nextVis && visibleCount <= 1) return;
+      cfg.vis = nextVis;
+      st.modified = true;
+      renderPresetBar();
+      layout(false);
+      renderCustPopover();
+      persistLayout(true);
+    }
+
+    function reorderCardByIndex(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= st.cardsCfg.length || toIdx >= st.cardsCfg.length) return false;
+      ensureGrid24FromVisual();
+      const [moved] = st.cardsCfg.splice(fromIdx, 1);
+      if (!moved) return false;
+      st.cardsCfg.splice(toIdx, 0, moved);
+      st.modified = true;
+      renderPresetBar();
+      layout(false);
+      renderCustPopover();
+      persistLayout(true);
+      return true;
+    }
+
     function bindEvents() {
       const root = qs('#fsp-root');
       const grid = qs('#fsp-grid');
+      const pbar = qs('#fsp-pbar');
+      const sr = getShadowRoot();
       if (!root || !grid) return;
 
       const addL = (target, type, fn, opts) => {
@@ -6162,13 +6527,16 @@
         });
       };
 
-      // 点击委托
-      addL(root, 'click', (e) => {
+      const handleFspClick = (e) => {
         if (st.brush.skipAt > 0 && performance.now() - st.brush.skipAt < 260) {
           e.stopPropagation();
           return;
         }
         const target = e.target;
+        if (st.mdragSkipAt && performance.now() - st.mdragSkipAt < 240 && target?.closest?.('#fsp-grid')) {
+          e.stopPropagation();
+          return;
+        }
         const showBtn = target.closest?.('[data-fsp-showcard]');
         if (showBtn) {
           e.stopPropagation();
@@ -6202,9 +6570,23 @@
         if (delP) {
           e.stopPropagation();
           const pid = delP.dataset.fspDelpreset;
-          st.customPresets = st.customPresets.filter((p) => p.id !== pid);
-          if (st.presetId === pid) loadPreset('panorama', { persist: true });
-          else { renderPresetBar(); persistLayout(true); }
+          const visibleBefore = getVisiblePresets();
+          if (visibleBefore.length <= 1) return;
+          const delIdx = visibleBefore.findIndex((p) => p.id === pid);
+          if (FULL_PANEL_BUILTIN_PRESETS[pid]) {
+            if (!st.deletedBuiltinPresets.includes(pid)) st.deletedBuiltinPresets.push(pid);
+          } else {
+            st.customPresets = st.customPresets.filter((p) => p.id !== pid);
+          }
+          const visibleAfter = getVisiblePresets();
+          if (st.presetId === pid) {
+            const fallback = visibleAfter[Math.min(delIdx, visibleAfter.length - 1)] || visibleAfter[0];
+            if (fallback) loadPreset(fallback.id, { persist: true });
+          } else {
+            renderPresetBar();
+            if (st.custOpen) renderCustPopover();
+            persistLayout(true);
+          }
           return;
         }
 
@@ -6222,7 +6604,16 @@
           else if (act === 'hideguide') { st.guideHidden = true; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
           else if (act === 'toggleguide') { st.guideHidden = !st.guideHidden; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
           else if (act === 'resetpreset') loadPreset(st.presetId, { persist: true });
-          else if (act === 'rescan') { try { onTriggerRescan(); } catch { } }
+          else if (act === 'restorebuiltin') {
+            st.deletedBuiltinPresets = [];
+            if (!getVisiblePresets().some((p) => p.id === st.presetId)) {
+              loadPreset('panorama', { persist: true });
+            } else {
+              renderPresetBar();
+              renderCustPopover();
+              persistLayout(true);
+            }
+          } else if (act === 'rescan') { try { onTriggerRescan(); } catch { } }
           else if (act === 'selall12') {
             if (st.presetId === 'panorama') loadPreset('panorama', { persist: true });
             else {
@@ -6262,6 +6653,13 @@
           return;
         }
 
+        const ctogBtn = target.closest?.('[data-fsp-ctog]');
+        if (ctogBtn) {
+          e.stopPropagation();
+          toggleCardVisibility(ctogBtn.dataset.fspCtog);
+          return;
+        }
+
         const cspan = target.closest?.('[data-fsp-cspan]');
         if (cspan) {
           e.stopPropagation();
@@ -6272,16 +6670,8 @@
         const cmv = target.closest?.('[data-fsp-cmv]');
         if (cmv) {
           e.stopPropagation();
-          ensureGrid24FromVisual();
           const [idx, d] = cmv.dataset.fspCmv.split(':').map(Number);
-          const ni = idx + d;
-          if (ni >= 0 && ni < st.cardsCfg.length) {
-            const tmp = st.cardsCfg[idx];
-            st.cardsCfg[idx] = st.cardsCfg[ni];
-            st.cardsCfg[ni] = tmp;
-            st.modified = true;
-            layout(false); renderCustPopover(); persistLayout(true);
-          }
+          reorderCardByIndex(idx, idx + d);
           return;
         }
 
@@ -6415,21 +6805,65 @@
           e.stopPropagation();
           applyAction(cv._hit, { fromDrawer: inDr, shift: e.shiftKey });
         }
-      });
+      };
 
-      // 客制化勾选显隐
-      addL(root, 'change', (e) => {
-        const tog = e.target.closest?.('[data-fsp-ctog]');
-        if (!tog) return;
-        ensureGrid24FromVisual();
-        const cfg = st.cardsCfg.find((c) => c.id === tog.dataset.fspCtog);
-        if (cfg) {
-          cfg.vis = Boolean(tog.checked);
-          if (!st.cardsCfg.some((c) => c.vis)) cfg.vis = true;
-          st.modified = true;
-          renderPresetBar(); layout(false); renderCustPopover(); persistLayout(true);
-        }
-      });
+      // 点击委托：#fsp-root 与 #fsp-pbar（合并入顶栏后独立于 #fsp-root）共用处理函数
+      addL(root, 'click', handleFspClick);
+      if (pbar) {
+        addL(pbar, 'click', (e) => {
+          if (root.contains(pbar)) return;
+          handleFspClick(e);
+        });
+      }
+      if (sr) {
+        addL(sr, 'click', (e) => {
+          const target = e.target;
+          const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+          if (!target || path.includes(root) || (pbar && path.includes(pbar)) || root.contains(target) || (pbar && pbar.contains(target))) return;
+          if (st.custOpen && !target.closest?.('#fsp-custpop') && !target.closest?.('.fsp-cbtn')) {
+            st.custOpen = false;
+            renderPresetBar();
+            renderCustPopover();
+          }
+          const qpop = qs('#fsp-qpop');
+          if (qpop?.classList?.contains('fsp-on') && !target.closest?.('#fsp-qbox') && !target.closest?.('#fsp-qpop')) {
+            qpop.classList.remove('fsp-on');
+          }
+        });
+      }
+
+      // 配置面板内拖拽排序（手柄即时拖拽或行长按 150ms 拖拽）
+      const custPopEl = qs('#fsp-custpop');
+      if (custPopEl) {
+        addL(custPopEl, 'pointerdown', (e) => {
+          if (e.button) return;
+          const handle = e.target.closest?.('[data-fsp-cdrag]');
+          const row = e.target.closest?.('.fsp-crow[data-fsp-cidx]');
+          if (!row) return;
+          if (!handle && e.target.closest?.('button, input, [data-fsp-cspan]')) return;
+          const fromIdx = Number(row.dataset.fspCidx);
+          const cid = row.dataset.fspCid;
+          if (!Number.isFinite(fromIdx) || !cid) return;
+          if (handle) e.preventDefault();
+          const activateCustDrag = () => {
+            if (!st.custDrag || st.custDrag.cid !== cid || st.custDrag.active) return;
+            st.custDrag.active = true;
+            row.classList.add('fsp-crow-dragging');
+            custPopEl.classList.add('fsp-cust-dragging');
+          };
+          const lpTimer = handle ? null : setTimeout(activateCustDrag, 150);
+          st.custDrag = {
+            cid,
+            fromIdx,
+            overIdx: fromIdx,
+            y0: e.clientY,
+            rowEl: row,
+            active: false,
+            immediate: Boolean(handle),
+            longPressTimer: lpTimer
+          };
+        });
+      }
 
       // 双击标题切换全屏
       addL(grid, 'dblclick', (e) => {
@@ -6439,7 +6873,7 @@
         }
       });
 
-      // 边缘磁吸拉伸与标题拖拽
+      // 边缘磁吸拉伸与卡片头/总览条/折叠摘要条长按或拖动排序
       addL(grid, 'pointerdown', (e) => {
         const rz = e.target.closest?.('[data-fsp-rz]');
         if (rz && !e.button && !rz.classList.contains('fsp-off')) {
@@ -6473,13 +6907,33 @@
             otherB.push(rr.bottom);
           }
           cardEl.classList.add('fsp-resizing');
+          root.classList.add('fsp-no-card-anim');
           try { rz.setPointerCapture?.(e.pointerId); } catch { }
           st.mrz = { id, dir, startX: e.clientX, startY: e.clientY, cr, gr, pr, box, wsInit, otherR, otherB, cardEl };
           return;
         }
         const dragEl = e.target.closest?.('[data-fsp-drag]');
         if (dragEl && !e.button && !st.fsId) {
-          st.mdrag = { id: dragEl.dataset.fspDrag, x0: e.clientX, y0: e.clientY, active: false, overId: null };
+          // 排除按钮、链接、缩放柄与标签切换（保留折叠摘要条本身作为拖拽源）
+          const hitInteractive = e.target.closest?.('button:not(.fsp-sumb), .fsp-lk, [data-fsp-f], [data-fsp-tab], [data-fsp-fs]');
+          if (hitInteractive) return;
+          const dragId = dragEl.dataset.fspDrag;
+          const activateGridDrag = (cx, cy) => {
+            if (!st.mdrag || st.mdrag.id !== dragId || st.mdrag.active) return;
+            st.mdrag.active = true;
+            st.cardEls[dragId]?.classList?.add('fsp-dragging');
+            root.classList.add('fsp-no-card-anim');
+            const ghost = ensureDragGhost(cardTitle(dragId));
+            if (ghost) {
+              const rr = root.getBoundingClientRect?.() || { left: 0, top: 0 };
+              ghost.style.left = `${Math.round(cx - rr.left + 12)}px`;
+              ghost.style.top = `${Math.round(cy - rr.top - 14)}px`;
+            }
+          };
+          const lpTimer = setTimeout(() => {
+            if (st.mdrag && st.mdrag.id === dragId) activateGridDrag(st.mdrag.lastX, st.mdrag.lastY);
+          }, 160);
+          st.mdrag = { id: dragId, x0: e.clientX, y0: e.clientY, lastX: e.clientX, lastY: e.clientY, active: false, overId: null, longPressTimer: lpTimer };
         }
       });
 
@@ -6552,7 +7006,9 @@
           }
 
           if (dir === 'b' || dir === 'br') {
-            const minH = id === 'tech-drawer' ? 36 : (id === 'overview-kpi' ? 118 : 150);
+            const minH = id === 'tech-drawer'
+              ? 36
+              : (id === 'overview-kpi' ? computeOverviewRequiredMinH(Math.round(cr.width || gr.width || 600)) : 150);
             let wantH = clampNum(Math.round(cr.height + dy), minH, 1100);
             const wantBot = cr.top + wantH;
             const vpBot = pr.bottom - 12;
@@ -6592,13 +7048,65 @@
           return;
         }
 
+        if (st.custDrag) {
+          const cd = st.custDrag;
+          const dy = e.clientY - cd.y0;
+          if (!cd.active && Math.abs(dy) >= (cd.immediate ? 4 : 8)) {
+            if (cd.longPressTimer) { clearTimeout(cd.longPressTimer); cd.longPressTimer = null; }
+            cd.active = true;
+            cd.rowEl?.classList?.add('fsp-crow-dragging');
+            qs('#fsp-custpop')?.classList?.add('fsp-cust-dragging');
+          }
+          if (!cd.active) return;
+          if (cd.rowEl?.style) {
+            cd.rowEl.style.transform = `translateY(${Math.round(dy)}px)`;
+          }
+          const rows = Array.from(qs('#fsp-custpop')?.querySelectorAll?.('.fsp-crow[data-fsp-cidx]') || []);
+          let targetIdx = cd.fromIdx;
+          for (const rEl of rows) {
+            rEl.classList.remove('fsp-crow-drop-before', 'fsp-crow-drop-after');
+            const rIdx = Number(rEl.dataset.fspCidx);
+            const rr = rEl.getBoundingClientRect?.();
+            if (!rr || rr.height <= 0) continue;
+            const midY = rr.top + rr.height / 2;
+            if (e.clientY >= rr.top - 6 && e.clientY <= rr.bottom + 6) {
+              targetIdx = rIdx;
+              if (rIdx !== cd.fromIdx) {
+                rEl.classList.add(e.clientY < midY ? 'fsp-crow-drop-before' : 'fsp-crow-drop-after');
+              }
+            }
+          }
+          if (rows.length) {
+            const firstR = rows[0].getBoundingClientRect?.();
+            const lastR = rows[rows.length - 1].getBoundingClientRect?.();
+            if (firstR && e.clientY < firstR.top) {
+              targetIdx = 0;
+              if (cd.fromIdx !== 0) rows[0].classList.add('fsp-crow-drop-before');
+            } else if (lastR && e.clientY > lastR.bottom) {
+              targetIdx = rows.length - 1;
+              if (cd.fromIdx !== rows.length - 1) rows[rows.length - 1].classList.add('fsp-crow-drop-after');
+            }
+          }
+          cd.overIdx = targetIdx;
+          return;
+        }
+
         if (st.mdrag) {
-          if (!st.mdrag.active && Math.hypot(e.clientX - st.mdrag.x0, e.clientY - st.mdrag.y0) > 14) {
+          st.mdrag.lastX = e.clientX;
+          st.mdrag.lastY = e.clientY;
+          if (!st.mdrag.active && Math.hypot(e.clientX - st.mdrag.x0, e.clientY - st.mdrag.y0) > 10) {
+            if (st.mdrag.longPressTimer) { clearTimeout(st.mdrag.longPressTimer); st.mdrag.longPressTimer = null; }
             st.mdrag.active = true;
             st.cardEls[st.mdrag.id]?.classList?.add('fsp-dragging');
+            root.classList.add('fsp-no-card-anim');
           }
           if (!st.mdrag.active) return;
-          const sr = getShadowRoot();
+          const ghost = ensureDragGhost(cardTitle(st.mdrag.id));
+          if (ghost) {
+            const rr = root.getBoundingClientRect?.() || { left: 0, top: 0 };
+            ghost.style.left = `${Math.round(e.clientX - rr.left + 12)}px`;
+            ghost.style.top = `${Math.round(e.clientY - rr.top - 14)}px`;
+          }
           const hitEl = sr?.elementFromPoint?.(e.clientX, e.clientY)?.closest?.('.fsp-card');
           const overId = hitEl && hitEl.dataset.fspId !== st.mdrag.id ? hitEl.dataset.fspId : null;
           if (overId !== st.mdrag.overId) {
@@ -6612,16 +7120,43 @@
       const onWinPointerUp = () => {
         if (st.mrz) {
           st.mrz.cardEl.classList.remove('fsp-resizing');
+          root.classList.remove('fsp-no-card-anim');
           st.mrz = null;
           showMagGuides(null, null, null, 0, 0);
           renderCustPopover();
           persistLayout(true);
+          flushPendingUpdateIfIdle();
+        }
+        if (st.custDrag) {
+          const cd = st.custDrag;
+          if (cd.longPressTimer) clearTimeout(cd.longPressTimer);
+          st.custDrag = null;
+          if (cd.rowEl) {
+            cd.rowEl.classList.remove('fsp-crow-dragging');
+            cd.rowEl.style.transform = '';
+          }
+          const pop = qs('#fsp-custpop');
+          pop?.classList?.remove('fsp-cust-dragging');
+          pop?.querySelectorAll?.('.fsp-crow-drop-before, .fsp-crow-drop-after')?.forEach?.((el) => {
+            el.classList.remove('fsp-crow-drop-before', 'fsp-crow-drop-after');
+          });
+          if (cd.active && cd.overIdx !== cd.fromIdx) {
+            st.mdragSkipAt = performance.now();
+            reorderCardByIndex(cd.fromIdx, cd.overIdx);
+          }
+          flushPendingUpdateIfIdle();
         }
         if (st.mdrag) {
-          const { id, active, overId } = st.mdrag;
+          const { id, active, overId, longPressTimer } = st.mdrag;
+          if (longPressTimer) clearTimeout(longPressTimer);
           st.mdrag = null;
+          hideDragGhost();
+          root.classList.remove('fsp-no-card-anim');
           st.cardEls[id]?.classList?.remove('fsp-dragging');
           if (overId) st.cardEls[overId]?.classList?.remove('fsp-dropover');
+          if (active) {
+            st.mdragSkipAt = performance.now();
+          }
           if (active && overId) {
             ensureGrid24FromVisual();
             st.modified = true;
@@ -6637,6 +7172,7 @@
               renderPresetBar(); renderCustPopover(); layout(false); persistLayout(true);
             }
           }
+          flushPendingUpdateIfIdle();
         }
       };
 
@@ -6687,10 +7223,16 @@
         if (!st.brush.on) return;
         const { moved, cv, x0, x1, shift } = st.brush;
         st.brush.on = false;
-        if (!moved || !cv?.isConnected) return;
+        if (!moved || !cv?.isConnected) {
+          flushPendingUpdateIfIdle();
+          return;
+        }
         st.brush.skipAt = performance.now();
         const g = cv._brush;
-        if (!g) return;
+        if (!g) {
+          flushPendingUpdateIfIdle();
+          return;
+        }
         const a = Math.min(x0, x1);
         const b = Math.max(x0, x1);
         const ld = getLedger();
@@ -6728,6 +7270,7 @@
           const fs = g.fileNames.slice(Math.min(f1, f2), Math.max(f1, f2) + 1);
           if (fs.length) applyAction(`fset:${fs.join(',')}`, { shift });
         }
+        flushPendingUpdateIfIdle();
       };
 
       // 搜索框交互
@@ -6811,6 +7354,120 @@
         addL(window, 'mouseup', onWinMouseUp);
         addL(window, 'keydown', onKeyDown);
       }
+      if (typeof document !== 'undefined') {
+        addL(document, 'visibilitychange', () => syncMotionLifecycle());
+      }
+      if (typeof MutationObserver === 'function') {
+        const panelEl = getPanelEl();
+        const hostEl = getHostEl();
+        const paneEl = qs('#pane-ctx-session');
+        const visObs = new MutationObserver(() => syncMotionLifecycle());
+        for (const obsTarget of [panelEl, hostEl, paneEl].filter(Boolean)) {
+          try {
+            visObs.observe(obsTarget, { attributes: true, attributeFilter: ['hidden', 'style', 'data-display-mode'] });
+          } catch { }
+        }
+        st.visObserver = visObs;
+        st.boundCleanups.push(() => {
+          try { visObs.disconnect(); } catch { }
+          st.visObserver = null;
+        });
+      }
+    }
+
+    function prefersReducedMotionNow() {
+      try {
+        return Boolean(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch {
+        return false;
+      }
+    }
+
+    function shouldRunLiveMotion() {
+      if (st.disposed || !st.mounted) return false;
+      if (prefersReducedMotionNow()) return false;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+      const panelEl = getPanelEl();
+      if (!panelEl || panelEl.hidden || panelEl.style?.display === 'none') return false;
+      const paneEl = qs('#pane-ctx-session');
+      if (paneEl && (paneEl.hidden || paneEl.style?.display === 'none')) return false;
+      const hostEl = getHostEl();
+      if (hostEl && hostEl.getAttribute?.('data-display-mode') === 'compact') return false;
+      return true;
+    }
+
+    function updateStopwatchInPlace() {
+      const ld = getLedger();
+      const baseIdle = Number(ld.idleSec);
+      if (!Number.isFinite(baseIdle)) return;
+      const elapsedSec = Math.floor(Math.max(0, baseIdle + getClockShiftSec()));
+      if (elapsedSec === st.lastStopwatchSec) return;
+      st.lastStopwatchSec = elapsedSec;
+      const txt = elapsedSec >= 60 ? `${Math.floor(elapsedSec / 60)}m${String(elapsedSec % 60).padStart(2, '0')}s` : `${elapsedSec}s`;
+      const node = qs('#fsp-root [data-fsp-lv="idle"]');
+      if (node && node.textContent !== txt) node.textContent = txt;
+    }
+
+    function stopLiveMotionLoop() {
+      if (st.motionTimer) {
+        clearTimeout(st.motionTimer);
+        st.motionTimer = null;
+      }
+      if (st.motionRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.motionRafId);
+        st.motionRafId = 0;
+      }
+      st.motionMode = 'stopped';
+    }
+
+    function stepLiveMotionFrame() {
+      if (!shouldRunLiveMotion()) {
+        stopLiveMotionLoop();
+        return;
+      }
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const ld = getLedger();
+      const isActive = Boolean(
+        ld.isLiveStreaming
+        || ld.runningCount > 0
+        || (now - st.lastDataChangeAt < 650)
+        || st.hover.cv
+        || st.brush.on
+      );
+      st.motionMode = isActive ? 'active' : 'observe';
+      const minStepMs = isActive ? 32 : 240;
+      if (now - st.lastMotionFrameTs >= minStepMs) {
+        st.lastMotionFrameTs = now;
+        st.pulse = (Math.sin((now / 1000) * Math.PI * 1.35) + 1) / 2;
+        st.motionFrameCount += 1;
+        drawAllCanvases();
+        updateStopwatchInPlace();
+      }
+      if (isActive && typeof requestAnimationFrame === 'function') {
+        st.motionRafId = requestAnimationFrame(() => {
+          st.motionRafId = 0;
+          stepLiveMotionFrame();
+        });
+      } else {
+        st.motionTimer = setTimeout(() => {
+          st.motionTimer = null;
+          stepLiveMotionFrame();
+        }, 250);
+      }
+    }
+
+    function startLiveMotionLoop() {
+      if (!shouldRunLiveMotion()) {
+        stopLiveMotionLoop();
+        return;
+      }
+      if (st.motionTimer || st.motionRafId) return;
+      stepLiveMotionFrame();
+    }
+
+    function syncMotionLifecycle() {
+      if (shouldRunLiveMotion()) startLiveMotionLoop();
+      else stopLiveMotionLoop();
     }
 
     function mount() {
@@ -6825,10 +7482,15 @@
       renderFilterBar();
       renderDrawer();
       layout(true);
+      syncMotionLifecycle();
       return true;
     }
 
     function updateData(input = {}) {
+      if (isPointerInteracting()) {
+        st.pendingUpdateInput = input;
+        return st.ledger;
+      }
       const core = getCore();
       if (!core || typeof core.buildFullSessionLedger !== 'function') return null;
       const tStart = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -6855,6 +7517,7 @@
         nextLedger.totals.totalCostUSD,
         nextLedger.isLiveStreaming
       ].join('|');
+      const dataChanged = sig !== st.ledgerSig;
       const nextRoute = String(nextLedger.route || '');
       if (st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute) {
         st.previewCache.clear();
@@ -6864,12 +7527,18 @@
       if (nextRoute) st.lastRouteForPreview = nextRoute;
       st.ledger = nextLedger;
       st.ledgerSig = sig;
+      st.clockAnchorMs = Date.now();
+      st.lastStopwatchSec = -1;
+      if (dataChanged) {
+        st.lastDataChangeAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      }
       st.rxCacheKey = '';
       st.mmCacheKey = '';
       if (!st.mounted) mount();
       renderFilterBar();
       renderDrawer();
       layout(false);
+      syncMotionLifecycle();
       return nextLedger;
     }
 
@@ -6905,6 +7574,7 @@
 
     function dispose() {
       st.disposed = true;
+      stopLiveMotionLoop();
       if (st.rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.rafId);
         st.rafId = 0;
@@ -6931,6 +7601,8 @@
       setCardSpanSmart,
       renderSearchPop,
       openInjectedItemPreview,
+      startLiveMotionLoop,
+      stopLiveMotionLoop,
       getState: () => ({
         presetId: st.presetId,
         modified: st.modified,
@@ -6940,6 +7612,7 @@
         fsId: st.fsId,
         spotlight: st.spotlight,
         drawerOpen: st.drawerOpen,
+        custOpen: st.custOpen,
         winScope: st.winScope,
         chain: [...st.chain],
         extras: [...st.extras],
@@ -6948,6 +7621,11 @@
         scopedStats: getScopedStats(),
         totals: getLedger().totals,
         listRebuildCount: st.listRebuildCount,
+        pulse: st.pulse,
+        motionMode: st.motionMode,
+        motionFrameCount: st.motionFrameCount,
+        deletedBuiltinPresets: [...st.deletedBuiltinPresets],
+        visiblePresetIds: getVisiblePresets().map((p) => p.id),
         cardsCfg: st.cardsCfg.map((c) => ({ ...c })),
         customPresets: st.customPresets.map((p) => ({ ...p }))
       }),

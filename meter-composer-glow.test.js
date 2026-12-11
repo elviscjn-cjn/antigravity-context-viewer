@@ -910,13 +910,14 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
   assert.equal(st1.glowNavMounted, true);
   assert.equal(st1.glowNavCountInDoc, 1);
 
-  // 核对顺序：浏览器 -> Context Meter -> 压缩进度 -> 账号与额度 -> 输入框流光，且整组在「项目列表」之前
+  // 核对顺序：浏览器 -> Context Meter -> 压缩进度 -> 账号与额度 -> 模型设置 -> 输入框流光，且整组在「项目列表」之前
   const navOrder = settingsGroup.children.map((row) => row.firstElementChild?.id || row.id);
   assert.deepEqual(navOrder, [
     'settings-nav-item-Browser',
     'ag-cm-host-settings-nav',
     'ag-cm-host-settings-compact-nav',
     'ag-cm-host-settings-accounts-nav',
+    'ag-cm-host-settings-models-nav',
     'ag-cm-host-settings-glow-nav'
   ]);
   assert.equal(settingsGroup.nextElementSibling, projectsGroup);

@@ -433,7 +433,7 @@ test('progressive width collapse transitions smoothly across 4 stages with hyste
   h.elements.get('overflow-tokens-btn')?.click();
   assert.equal(h.elements.get('panel').hidden, true);
   assert.equal(h.elements.get('panel-tokens').hidden, false);
-  h.elements.get('overflow-speed-btn')?.click();
+  h.elements.get('overflow-context-btn')?.click();
   assert.equal(h.elements.get('panel').hidden, false);
 
   api.dispose();
@@ -1776,12 +1776,13 @@ test('3 分页布局、设置视图迁移、7.1 禁用词与查看模型选择�
 
   assert.equal(h.elements.get('ctx-model-selector-role').textContent, '查看模型');
   assert.equal(h.elements.get('pane-ctx-session').hidden, false);
-  assert.equal(h.elements.get('pane-ctx-models').hidden, true);
-  assert.equal(h.elements.get('pane-ctx-speed').hidden, true);
+  const tplSrcCheck = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+  assert.equal(tplSrcCheck.includes('id="pane-ctx-speed"'), false);
+  assert.equal(tplSrcCheck.includes('id="ctx-tabs-bar"'), false);
   assert.equal(h.elements.get('speed-val').textContent, '88.5 tok/s');
 
-  // 切换到“模型设置”分页并验证选择器切换不写配置、且出现“回到当前模型”
-  h.elements.get('tab-ctx-models').click();
+  // 打开设置页降级视图验证模型设置已迁入设置页，选择器切换不写配置、且出现“回到当前模型”
+  api.openContextSettingsForTest({ forceFallbackPane: true });
   await h.flush();
   assert.equal(h.elements.get('pane-ctx-models').hidden, false);
   assert.equal(h.elements.get('pane-ctx-session').hidden, true);
@@ -1800,7 +1801,6 @@ test('3 分页布局、设置视图迁移、7.1 禁用词与查看模型选择�
   h.elements.get('btn-ctx-settings').click();
   await h.flush();
   assert.equal(h.elements.get('pane-ctx-settings').hidden, false);
-  assert.equal(h.elements.get('ctx-tabs-bar').hidden, false);
   assert.ok(h.elements.get('btn-toggle-chinese'));
   assert.ok(h.elements.get('btn-toggle-chinese-module'));
   assert.ok(h.elements.get('btn-toggle-proxy'));
@@ -2056,56 +2056,26 @@ test('安全应用、重启确认、手动重启说明与三条件已加载核�
   api.dispose();
 });
 
-test('速度对比分页：零网络请求与零 IPC 发送，正确绘制柱状图/折线图并标注样本少', async () => {
+test('速度对比分页已下线：旧入口与速度对比面板彻底清理且切换不发网络请求或抛错', async () => {
   const h = harness();
   h.finishScan();
   await h.flush();
   const api = h.sandbox.__AGContextMeter;
 
-  h.elements.get('badge').click();
-  h.elements.get('tab-ctx-speed').click();
-  await h.flush();
-  // harness 默认 replaceChildren 不保留子节点，此处启用以检查 SVG 绘制元素
-  h.elements.get('speed-bar-svg').replaceChildren = function (...nodes) { this.children = nodes; };
-  h.elements.get('speed-line-svg').replaceChildren = function (...nodes) { this.children = nodes; };
-
   const fetchBefore = h.pending.length;
   const scansBefore = h.scans.length;
+  const tplSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+  assert.equal(tplSrc.includes('id="pane-ctx-speed"'), false, '旧速度对比容器必须已移除');
+  assert.equal(tplSrc.includes('id="tab-ctx-speed"'), false, '旧速度对比分页按钮必须已移除');
+  assert.equal(tplSrc.includes('id="overflow-speed-btn"'), false, '溢出菜单旧速度对比入口必须已移除');
+  assert.equal(tplSrc.includes('id="radial-slot-speed"'), false, '径向菜单旧速度对比卫星必须已移除');
 
-  const now = Date.now();
-  api.setSpeedRecordsForTest([
-    { callId: 'c1', modelExactId: 'gemini-4-argon-low', modelLabel: 'Gemini 4 Argon (Low)', status: 'final', outputTokens: 120, durationSec: 2, tps: 60, ttftSec: 0.5, timestamp: now - 5000 },
-    { callId: 'c2', modelExactId: 'gemini-4-argon-low', modelLabel: 'Gemini 4 Argon (Low)', status: 'final', outputTokens: 200, durationSec: 2, tps: 100, ttftSec: 0.7, timestamp: now - 3000 },
-    { callId: 'c3', modelExactId: 'claude-sonnet-4-6', modelLabel: 'Claude Sonnet 4.6', status: 'final', outputTokens: 160, durationSec: 2, tps: 80, ttftSec: 0.9, timestamp: now - 4000 },
-    { callId: 'c4', modelExactId: 'claude-sonnet-4-6', modelLabel: 'Claude Sonnet 4.6', status: 'final', outputTokens: 180, durationSec: 2, tps: 90, ttftSec: 1.0, timestamp: now - 2000 },
-    { callId: 'c5', modelExactId: 'claude-sonnet-4-6', modelLabel: 'Claude Sonnet 4.6', status: 'final', outputTokens: 200, durationSec: 2, tps: 100, ttftSec: 1.1, timestamp: now - 1000 }
-  ]);
-  // 再切换到其他分页切回“速度对比”，确认打开页面不触发网络请求与 IPC
-  h.elements.get('tab-ctx-session').click();
-  h.elements.get('tab-ctx-speed').click();
+  h.elements.get('badge').click();
+  api.switchContextTabForTest('speed');
   await h.flush();
-
-  assert.equal(h.pending.length, fetchBefore, '打开速度对比页不得发起任何 fetch 请求');
-  assert.equal(h.scans.length, scansBefore, '打开速度对比页不得发起任何 scan/IPC');
-  assert.equal(h.elements.get('speed-bar-empty').hidden, true);
-  assert.equal(h.elements.get('speed-line-empty').hidden, true);
-
-  const collectNodeTexts = (node) => {
-    if (!node) return [];
-    const arr = [];
-    if (node.textContent) arr.push(node.textContent);
-    if (Array.isArray(node.children)) {
-      for (const ch of node.children) arr.push(...collectNodeTexts(ch));
-    }
-    return arr;
-  };
-  const barTexts = collectNodeTexts(h.elements.get('speed-bar-svg')).join(' | ');
-  assert.match(barTexts, /样本少/);
-  assert.ok(h.elements.get('speed-line-svg').children.length > 0, '折线图 SVG 应生成绘制节点');
-
-  // 切换指标到首字延迟
-  h.elements.get('speed-metric-ttft').click();
-  assert.equal(h.elements.get('speed-bar-title').textContent, '首字延迟对比');
+  assert.equal(h.elements.get('pane-ctx-session').hidden, false, '历史 speed 路由必须安全降级至当前会话监控面板');
+  assert.equal(h.pending.length, fetchBefore, '降级路由不得发起任何 fetch 请求');
+  assert.equal(h.scans.length, scansBefore, '降级路由不得发起任何 scan/IPC');
 
   api.dispose();
 });
@@ -2234,13 +2204,15 @@ test('0.8.3 UI & restart & i18n regression: model selector moved into tab, detai
   const pathMod = require('path');
   const html = fs.readFileSync(pathMod.join(__dirname, 'src/renderer/template.html'), 'utf8');
   const headerStart = html.indexOf('<div class="panel-header-bar">');
-  const tabsStart = html.indexOf('<div id="ctx-tabs-bar"');
-  assert.ok(headerStart >= 0 && tabsStart > headerStart);
-  const headerSlice = html.slice(headerStart, tabsStart);
+  const sessionPaneStart = html.indexOf('<div id="pane-ctx-session"');
+  assert.ok(headerStart >= 0 && sessionPaneStart > headerStart);
+  const headerSlice = html.slice(headerStart, sessionPaneStart);
   assert.equal(headerSlice.includes('ctx-model-dropdown-wrap'), false, '标题栏第一行不应再包含模型下拉选择器');
+  assert.equal(html.includes('id="ctx-tabs-bar"'), false, '旧三页签栏应已移除');
   const modelsPaneStart = html.indexOf('<div id="pane-ctx-models"');
-  const speedPaneStart = html.indexOf('<div id="pane-ctx-speed"');
-  const modelsPaneSlice = html.slice(modelsPaneStart, speedPaneStart);
+  const settingsPaneStart = html.indexOf('<div id="pane-ctx-settings"');
+  assert.ok(settingsPaneStart >= 0 && modelsPaneStart > settingsPaneStart, '模型设置应已迁入设置页容器');
+  const modelsPaneSlice = html.slice(modelsPaneStart, modelsPaneStart + 12000);
   assert.equal(modelsPaneSlice.includes('ctx-model-dropdown-wrap'), true, '模型选择器应位于模型设置页内');
   assert.equal(modelsPaneSlice.includes('ctx-card-details-drawer'), true, '实测预算与速度详情应位于下层折叠抽屉');
 
@@ -8006,11 +7978,11 @@ test('Step 6: aux/page 停靠 data-panel-docked、返回聊天仅 page 显示、
     assert.equal(paneSettings.hidden, false);
     assert.equal(paneSettings.style.display, '');
 
-    h.elements.get('tab-ctx-models').click();
+    h.elements.get('btn-settings-back').click();
     assert.equal(paneSettings.hidden, true);
     assert.equal(paneSettings.style.display, 'none');
 
-    // 4. 输入框状态条：缺失上限与 Token 时全显示 — 且绝无硬编码 600K；速度直达 context/speed；离开 5 行卡同步零残留
+    // 4. 输入框状态条：缺失上限与 Token 时全显示 — 且绝无硬编码 600K；速度直达当前会话；离开 5 行卡同步零残留
     h.sandbox.__AGContextMeter.setComposerStateForTest({ sessionStats: { usedTokens: 50000 } });
     assert.equal(h.elements.get('csb-context-text').textContent, '--%');
     assert.equal(String(h.elements.get('csb-group-context').title || ''), '', '原生 title 必须清空以消除系统黑框双气泡');
@@ -8026,8 +7998,8 @@ test('Step 6: aux/page 停靠 data-panel-docked、返回聊天仅 page 显示、
       assert.equal(csbEmpty.cardUncached, '—');
 
       hEmpty.elements.get('csb-group-speed').click();
-      assert.equal(hEmpty.elements.get('panel').hidden, false, '点击底栏速度项直达速度对比视图');
-      assert.equal(hEmpty.elements.get('tab-ctx-speed').classList.contains('active'), true);
+      assert.equal(hEmpty.elements.get('panel').hidden, false, '点击底栏速度项直达当前会话监控面板');
+      assert.equal(hEmpty.elements.get('pane-ctx-session').hidden, false);
       // 二次点击同视图关闭
       hEmpty.elements.get('csb-group-speed').click();
       assert.equal(hEmpty.elements.get('panel').hidden, true, '再次点击底栏速度项关闭面板');
@@ -9476,13 +9448,13 @@ test('v0.9.0-beta.1: 径向菜单 3 形态 / 锁定物理动效参数 / 靠边�
     assert.equal(rSt0.quickMenuStyle, 'floating');
     assert.equal(h.elements.get('ctx-radial-orb').hidden, false);
 
-    // 2. 四周留白 >= 84px 展开完整 360° 六瓣花环；四角与四边靠边收束安全扇区且 100% 不越界
+    // 2. 四周留白 >= 84px 展开完整 360° 五瓣花环；四角与四边靠边收束安全扇区且 100% 不越界
     const gCenter = api.computeRadialGeometryForTest('floating', { left: 500, top: 380, width: 40, height: 40 }, 1280, 800);
     assert.equal(gCenter.isFull360, true);
     assert.equal(gCenter.restRadius, 56);
-    assert.equal(gCenter.items.length, 6);
+    assert.equal(gCenter.items.length, 5);
     assert.equal(gCenter.items[0].angleDeg, 0);
-    assert.equal(gCenter.items[3].angleDeg, 180);
+    assert.equal(gCenter.items[2].angleDeg, 144);
 
     const checkSafeBounds = (geom, msg) => {
       for (const it of geom.items) {
@@ -9796,9 +9768,7 @@ test('v0.9.0-beta.1: 顶栏悬停/点击严格互斥状态机 + 顶栏/底栏去
     h.elements.get('radial-item-tokens').click();
     assert.equal(api.getFloatingOrbStateForTest().text, '6.4M');
 
-    h.elements.get('ctx-radial-orb').click();
-    h.elements.get('radial-item-speed').click();
-    assert.equal(api.getFloatingOrbStateForTest().text, '114/s');
+    assert.equal(h.elements.get('radial-item-speed'), undefined, '已移除旧速度对比径向卫星');
 
     h.elements.get('ctx-radial-orb').click();
     h.elements.get('radial-item-requests').click();
@@ -10205,8 +10175,8 @@ test('径向Tooltip朝外防遮挡 + 去套娃叠环去12点圆点 + 溢出菜�
     const gCenter = api.computeRadialGeometryForTest('floating', { left: 500, top: 380, width: 40, height: 40 }, 1280, 800);
     assert.deepStrictEqual(
       Array.from(gCenter.items.map(it => it.labelPos)),
-      ['top', 'right', 'right', 'bottom', 'left', 'left'],
-      '360° 六瓣卫星必须按方位沿径向朝外弹出 Tooltip（top/right/right/bottom/left/left）'
+      ['top', 'right', 'right', 'left', 'left'],
+      '360° 五瓣卫星必须按方位沿径向朝外弹出 Tooltip（top/right/right/left/left）'
     );
     const gRightEdge = api.computeRadialGeometryForTest('floating', { left: 1230, top: 380, width: 40, height: 40 }, 1280, 800);
     assert.ok(gRightEdge.items.every(it => ['top', 'bottom', 'left'].includes(it.labelPos)), '贴右边缘不得向外右侧裁切');
@@ -10331,8 +10301,6 @@ test('上下文直达无闪烁 + 底栏消除硬裁切自适应换行 + 悬浮�
     const pCtx = h.elements.get('panel');
     const paneSess = h.elements.get('pane-ctx-session');
     const paneSet = h.elements.get('pane-ctx-settings');
-    const tabSess = h.elements.get('tab-ctx-session');
-    const tabSet = h.elements.get('tab-ctx-accounts');
     const revealSnaps = [];
     let pHidden = pCtx.hidden;
     Object.defineProperty(pCtx, 'hidden', {
@@ -10345,8 +10313,8 @@ test('上下文直达无闪烁 + 底栏消除硬裁切自适应换行 + 悬浮�
           revealSnaps.push({
             sessHidden: paneSess.hidden,
             setHidden: paneSet.hidden,
-            sessActive: tabSess.classList.contains('active'),
-            setActive: Boolean(tabSet?.classList?.contains('active'))
+            sessActive: !paneSess.hidden,
+            setActive: !paneSet.hidden
           });
         }
       }
@@ -10457,61 +10425,19 @@ test('v0.9.1 第19轮 / C: 折线图图例使用 speedDisplayName 区分档位�
   assert.match(src, /composed\.replace\(/, 'speedDisplayName must strip brackets');
 });
 
-function openSpeedTrend() {
+test('speed trend helpers remain safe no-ops after speed compare tab removal', () => {
   const h = harness();
-  const doc = h.sandbox.document;
-  doc.createElementNS = (_ns, tag) => Object.assign(doc.createElement(tag), { tagName: tag });
   const api = h.sandbox.__AGContextMeter;
-  api.switchContextTabForTest('speed');
-  return { h, api, svg: h.elements.get('speed-line-svg') };
-}
-
-test('speed trend selects local days, hours and raw timestamps from plottable samples', () => {
-  const { h, api, svg } = openSpeedTrend();
-  const now = Date.now() - 10_000;
   try {
-    for (const [interval, label] of [[86400000, '按日聚合'], [3600000, '按小时聚合'], [1100, '按采样序列']]) {
-      api.setSpeedRecordsForTest([0, 1, 2, 3].map(i => ({
-        callId: 'trend-' + i, modelExactId: 'gemini-4-hydrogen', status: 'final', timestamp: now - i * interval,
-        outputTokens: 400, durationSec: 10, tps: 40 + i * 3
-      })));
-      assert.equal(h.elements.get('speed-trend-foot').children[0].textContent, label);
-      const marks = svg.children.filter(node => node.className === 'ctx-speed-x-tick' || node.getAttribute('class') === 'ctx-speed-x-tick');
-      assert.ok(marks.length >= 3 && marks.length <= 7);
-      assert.equal(new Set(marks.map(node => node.textContent)).size, marks.length);
-      assert.equal(svg.children.find(node => node.tagName === 'polyline').getAttribute('points').split(' ').length, 4);
-    }
-    api.setSpeedRecordsForTest([]);
-    assert.equal(svg.children.length, 0);
-    assert.equal(h.elements.get('speed-trend-foot').children.length, 0);
-  } finally {
-    api.dispose();
-  }
-});
-
-test('speed trend colors and names match each plotted model, including duplicate display names', () => {
-  const { h, api, svg } = openSpeedTrend();
-  const ids = ['gemini-4-hydrogen-ultra', 'gemini-4-hydrogen-ultra-preview', 'gemini-4-hydrogen-low',
-    'gemini-4-carbon-mid', 'gemini-3.8-flash-high', 'claude-opus-4-6', 'gpt-5.4', 'gemini-3.1-pro-high'];
-  try {
-    api.setSpeedRecordsForTest(ids.map((modelExactId, i) => ({
-      callId: 'color-' + i, modelExactId, status: 'final', timestamp: Date.now() - 2000 + i,
-      modelLabel: i < 2 ? 'Gemini 4 Hydrogen (Ultra)' : modelExactId, effort: i < 2 ? 'ultra' : undefined,
-      outputTokens: 400, durationSec: 10, tps: 40 + i
+    const tplSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/template.html'), 'utf8');
+    assert.equal(tplSrc.includes('id="pane-ctx-speed"'), false);
+    assert.equal(tplSrc.includes('id="speed-line-svg"'), false);
+    api.switchContextTabForTest('speed');
+    api.setSpeedRecordsForTest([0, 1, 2].map(i => ({
+      callId: 'trend-' + i, modelExactId: 'gemini-4-hydrogen', status: 'final', timestamp: Date.now() - i * 3600000,
+      outputTokens: 400, durationSec: 10, tps: 40 + i * 3
     })));
-    for (const id of ids) {
-      const row = h.elements.get('speed-rank-rows').children.find(node => node.getAttribute('data-rank-id') === id);
-      const checkbox = row.children[0].children[0];
-      checkbox.checked = true;
-      checkbox.trigger('change');
-    }
-    const legend = h.elements.get('speed-trend-legend').children;
-    const names = legend.map(item => item.children[1].textContent);
-    const colors = legend.map(item => item.children[0].style.background);
-    assert.equal(new Set(names).size, 8);
-    assert.equal(new Set(colors).size, 8);
-    assert.ok(names.every(name => !/[（）()]/.test(name)));
-    assert.deepEqual(svg.children.filter(node => node.tagName === 'polyline').map(node => node.getAttribute('stroke')), colors);
+    assert.equal(h.elements.get('pane-ctx-session').hidden, false);
   } finally {
     api.dispose();
   }
@@ -10777,14 +10703,9 @@ test('Phase 4A (图 3): 右侧辅助分栏插件/浏览器共存切换(顶栏锁
   }
 });
 
-test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实模板下 v0.9.2 vs 候选版全维度对照', async () => {
+test('模板唯一 ID 校验、旧三页签栏与速度对比彻底移除及模型设置迁入设置页', () => {
   const pathMod = require('node:path');
-  const { execFileSync } = require('node:child_process');
   const tplHtml = fs.readFileSync(pathMod.join(__dirname, 'src/renderer/template.html'), 'utf8');
-  const stylesCss = fs.readFileSync(pathMod.join(__dirname, 'src/renderer/styles.css'), 'utf8');
-  const candidateSource = fs.readFileSync(pathMod.join(__dirname, 'meter-renderer.js'), 'utf8');
-
-  // 1. 静态模板检查：ID 零重复、speed-line-empty 唯一落于趋势面板、标签顺序为 会话 -> 速度对比 -> 模型设置 -> 配置
   const allIds = [...tplHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const seenIds = new Set();
   const dupIds = [];
@@ -10793,574 +10714,15 @@ test('01 批回归：对调标签顺序、唯一 speed-line-empty ID 与真实�
     seenIds.add(id);
   }
   assert.deepEqual(dupIds, [], `template.html 不应存在重复 DOM ID: ${dupIds.join(', ')}`);
-  assert.equal(allIds.filter(id => id === 'speed-line-empty').length, 1, 'speed-line-empty 只能保留唯一节点');
-
-  const tabsBarStart = tplHtml.indexOf('id="ctx-tabs-bar"');
-  const tabsBarEnd = tplHtml.indexOf('</div>', tabsBarStart);
-  const tabsBarSlice = tplHtml.slice(tabsBarStart, tabsBarEnd);
-  const tabOrder = [...tabsBarSlice.matchAll(/data-ctx-tab="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(tabOrder, ['session', 'speed', 'models'], '去重后标签顺序必须为 当前会话 -> 速度对比 -> 模型设置，不再保留冗余账号与共享池 Tab');
-
-  const speedPaneStart = tplHtml.indexOf('id="pane-ctx-speed"');
-  const settingsPaneStart = tplHtml.indexOf('id="pane-ctx-settings"', speedPaneStart);
-  const speedPaneSlice = tplHtml.slice(speedPaneStart, settingsPaneStart);
-  assert.ok(speedPaneSlice.indexOf('id="speed-hero"') > 0 && speedPaneSlice.indexOf('id="speed-line-empty"') > speedPaneSlice.indexOf('id="speed-hero"'));
-  assert.ok(speedPaneSlice.indexOf('id="speed-line-empty"') < speedPaneSlice.indexOf('class="ctx-speed-legacy"'), '唯一 speed-line-empty 必须位于趋势面板内而非 legacy 隐藏区');
-
-  // 校验窄栏 CSS 容器查询与防溢出规则，以及排行方形复选框不被全局胶囊开关劫持
-  assert.match(stylesCss, /#pane-ctx-speed\s*\{[\s\S]*container-type:\s*inline-size/);
-  assert.match(stylesCss, /@container\s*\(max-width:\s*760px\)\s*\{\s*\.ctx-speed-hero-body\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(stylesCss, /@container\s*\(max-width:\s*560px\)\s*\{\s*\.ctx-speed-pk-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(stylesCss, /:not\(\.ctx-toggle-input,\s*\.ctx-speed-rank-check\)/);
-
-  // 2. 真实模板 HTML 解析沙箱：禁止暗自伪造不存在的 DOM，getElementById 严格只返回真实模板挂载节点
-  function parseHtmlIntoRoot(html, makeNode) {
-    const body = String(html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
-    const root = makeNode('shadow-root');
-    const byId = new Map();
-    const stack = [root];
-    const voidTags = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'circle', 'line', 'rect', 'path', 'polygon', 'polyline']);
-    const tagRe = /<\/?([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
-    let m;
-    while ((m = tagRe.exec(body)) !== null) {
-      if (m[3]) {
-        const text = m[3].replace(/\s+/g, ' ');
-        if (text.trim() && stack.length > 1) {
-          const cur = stack[stack.length - 1];
-          cur.textContent = (cur.textContent ? cur.textContent + ' ' : '') + text.trim();
-        }
-        continue;
-      }
-      const raw = m[0];
-      const tag = m[1].toLowerCase();
-      const attrStr = m[2] || '';
-      if (raw.startsWith('</')) {
-        for (let i = stack.length - 1; i >= 1; i--) {
-          if (stack[i].tagName === tag) {
-            stack.length = i;
-            break;
-          }
-        }
-        continue;
-      }
-      const node = makeNode(tag);
-      const attrRe = /([a-zA-Z0-9_:-]+)(?:\s*=\s*"([^"]*)"|\s*=\s*'([^']*)'|\s*=\s*([^\s>]+))?/g;
-      let am;
-      while ((am = attrRe.exec(attrStr)) !== null) {
-        const k = am[1];
-        const v = am[2] ?? am[3] ?? am[4] ?? '';
-        if (k === 'hidden') node.hidden = true;
-        else if (k === 'value') node.value = v;
-        else node.setAttribute(k, v);
-        if (k === 'id' && v && !byId.has(v)) byId.set(v, node);
-      }
-      stack[stack.length - 1].appendChild(node);
-      if (!raw.endsWith('/>') && !voidTags.has(tag)) {
-        stack.push(node);
-      }
-    }
-    return { root, byId };
-  }
-
-  function createRealTemplateHarness(bundleSource, initialSavedPrefs = null) {
-    const docListeners = new Map();
-    const listeners = new Map();
-    const blobs = [];
-    const anchors = [];
-    const savedCalls = [];
-    const lStore = new Map();
-    let shadowById = new Map();
-    let shadowRootTree = null;
-
-    function makeNode(tag = 'div') {
-      const attrs = new Map();
-      const props = new Map();
-      const node = {
-        tagName: String(tag).toLowerCase(),
-        style: {
-          display: '', opacity: '', width: '', left: '', top: '', right: '', background: '',
-          setProperty(k, v) { props.set(k, v); },
-          removeProperty(k) { props.delete(k); },
-          getPropertyValue(k) { return props.get(k) || ''; }
-        },
-        children: [],
-        parentElement: null,
-        hidden: false,
-        disabled: false,
-        checked: false,
-        focused: false,
-        scrolledIntoView: false,
-        value: '',
-        textContent: '',
-        offsetWidth: 140,
-        clientWidth: 520,
-        get id() { return attrs.get('id') || ''; },
-        set id(v) { attrs.set('id', String(v)); },
-        get className() { return attrs.get('class') || ''; },
-        set className(v) { attrs.set('class', String(v || '')); },
-        classList: {
-          add(c) {
-            const cur = (attrs.get('class') || '').split(/\s+/).filter(Boolean);
-            if (!cur.includes(c)) cur.push(c);
-            attrs.set('class', cur.join(' '));
-          },
-          remove(c) {
-            const cur = (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c);
-            attrs.set('class', cur.join(' '));
-          },
-          toggle(c, force) {
-            const on = force === undefined ? !this.contains(c) : Boolean(force);
-            if (on) this.add(c); else this.remove(c);
-            return on;
-          },
-          contains(c) { return (attrs.get('class') || '').split(/\s+/).includes(c); }
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(node)) listeners.set(node, new Map());
-          listeners.get(node).set(type, fn);
-        },
-        removeEventListener(type) { listeners.get(node)?.delete(type); },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-          if (k === 'hidden') node.hidden = true;
-        },
-        getAttribute(k) { return attrs.get(k) ?? null; },
-        removeAttribute(k) {
-          attrs.delete(k);
-          if (k === 'hidden') node.hidden = false;
-        },
-        append(...items) { for (const it of items) node.appendChild(it); },
-        appendChild(x) {
-          if (x) {
-            x.parentElement = node;
-            node.children.push(x);
-          }
-          return x;
-        },
-        replaceChildren(...items) {
-          node.children = [];
-          for (const it of items) node.appendChild(it);
-        },
-        remove() {
-          if (node.tagName === 'a') anchors.push({ href: node.href, download: node.download, clicked: Boolean(node._clicked) });
-        },
-        focus() { node.focused = true; },
-        scrollIntoView() { node.scrolledIntoView = true; },
-        click() {
-          node._clicked = true;
-          const fn = listeners.get(node)?.get('click');
-          if (fn) fn({ target: node, currentTarget: node, preventDefault() {}, stopPropagation() {} });
-        },
-        trigger(type, ev = {}) {
-          const payload = { target: node, currentTarget: node, preventDefault() {}, stopPropagation() {}, ...ev };
-          const fn = listeners.get(node)?.get(type);
-          if (fn) fn(payload);
-          const propHandler = node[`on${type}`];
-          if (typeof propHandler === 'function') propHandler(payload);
-        },
-        matches(sel) {
-          if (!sel) return false;
-          if (sel.startsWith('#')) return node.id === sel.slice(1);
-          if (sel.startsWith('.')) return node.classList.contains(sel.slice(1));
-          const attrM = sel.match(/^\[([a-zA-Z0-9_-]+)(?:="([^"]*)")?\]$/);
-          if (attrM) {
-            const actual = node.getAttribute(attrM[1]);
-            return attrM[2] !== undefined ? actual === attrM[2] : actual !== null;
-          }
-          return node.tagName === sel.toLowerCase();
-        },
-        closest(sel) {
-          let cur = node;
-          while (cur) {
-            if (cur.matches?.(sel)) return cur;
-            cur = cur.parentElement;
-          }
-          return null;
-        },
-        querySelectorAll(sel) {
-          const found = [];
-          const walk = (n) => {
-            for (const c of n.children || []) {
-              if (c.matches?.(sel)) found.push(c);
-              walk(c);
-            }
-          };
-          walk(node);
-          return found;
-        },
-        querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
-        getBoundingClientRect() { return { left: 0, top: 0, width: node.clientWidth || 520, height: 200, right: node.clientWidth || 520, bottom: 200 }; }
-      };
-      return node;
-    }
-
-    const host = makeNode('div');
-    const shadow = {
-      _html: '',
-      set innerHTML(val) {
-        this._html = String(val || '');
-        const parsed = parseHtmlIntoRoot(this._html, makeNode);
-        shadowRootTree = parsed.root;
-        shadowById = parsed.byId;
-      },
-      get innerHTML() { return this._html; },
-      getElementById(id) { return shadowById.get(id) || null; },
-      querySelectorAll(sel) { return shadowRootTree ? shadowRootTree.querySelectorAll(sel) : []; },
-      querySelector(sel) { return shadowRootTree ? shadowRootTree.querySelector(sel) : null; }
-    };
-    host.attachShadow = () => shadow;
-
-    let firstCreate = true;
-    const sandbox = {
-      location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/speed-real-tpl-1' },
-      document: {
-        hidden: false,
-        body: makeNode('body'),
-        documentElement: makeNode('html'),
-        createElement: (tag) => {
-          if (firstCreate) { firstCreate = false; return host; }
-          return makeNode(tag);
-        },
-        createElementNS: (_ns, tag) => makeNode(tag),
-        getElementById: () => null,
-        querySelectorAll: () => [],
-        querySelector: () => null,
-        addEventListener: (t, fn) => {
-          if (!docListeners.has(t)) docListeners.set(t, new Set());
-          docListeners.get(t).add(fn);
-        },
-        removeEventListener: (t, fn) => docListeners.get(t)?.delete(fn)
-      },
-      window: {
-        innerWidth: 1280,
-        innerHeight: 800,
-        __APP_CONFIG__: { csrfToken: 'test-csrf' },
-        contextMeterAPI: {
-          scan: async () => ({ ok: true, data: { session: session(), scannedAt: Date.now(), latest: null } }),
-          getSettings: async () => ({
-            ok: true,
-            ...(initialSavedPrefs ? { defaultViewPrefs: initialSavedPrefs, uiPreferences: { defaultViewPrefs: initialSavedPrefs } } : {})
-          }),
-          saveSettings: async (payload) => { savedCalls.push(payload); return { ok: true }; }
-        }
-      },
-      localStorage: {
-        getItem: k => lStore.get(k) ?? null,
-        setItem: (k, v) => lStore.set(k, String(v)),
-        removeItem: k => lStore.delete(k)
-      },
-      Blob: class MockBlob {
-        constructor(parts, opts) { this.text = parts.join(''); this.type = opts?.type || ''; blobs.push(this); }
-      },
-      URL: {
-        createObjectURL: () => 'blob:mock-speed-csv',
-        revokeObjectURL: () => {}
-      },
-      __AGContextMeterCore: core,
-      AbortController,
-      Date,
-      setTimeout: () => 1,
-      clearTimeout() {},
-      setInterval: () => 1,
-      clearInterval() {},
-      fetch: async () => ({ ok: true, json: async () => ({ generatorMetadata: [] }) })
-    };
-    vm.createContext(sandbox);
-    vm.runInContext(bundleSource, sandbox);
-    return {
-      sandbox,
-      api: sandbox.__AGContextMeter,
-      el: id => shadow.getElementById(id),
-      shadow,
-      blobs,
-      anchors,
-      savedCalls
-    };
-  }
-
-  // 3. 构造同一组历史样本（严格锚定今日零点，跨 1d/3d/5d/7d/30d/all、含 chat 与 speed-test 来源、含 <3 低样本）
-  const dayMs = 86400000;
-  const hourMs = 3600000;
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const today0 = todayStart.getTime();
-  const fmtYmd = (ms) => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const fixedRecords = [
-    // Gemini 4 Carbon (4 条 chat: 今日 1 条, 1 天前 1 条, 2 天前 1 条, 4 天前 1 条)
-    { callId: 'sp-c1', modelExactId: 'gemini-4-carbon', modelLabel: 'Gemini 4 Carbon', status: 'final', origin: 'chat', outputTokens: 300, durationSec: 3.0, ttftSec: 0.6, tps: 100, timestamp: today0 + 2 * hourMs },
-    { callId: 'sp-c2', modelExactId: 'gemini-4-carbon', modelLabel: 'Gemini 4 Carbon', status: 'final', origin: 'chat', outputTokens: 400, durationSec: 3.5, ttftSec: 0.8, tps: 120, timestamp: today0 - 1 * dayMs + 12 * hourMs },
-    { callId: 'sp-c3', modelExactId: 'gemini-4-carbon', modelLabel: 'Gemini 4 Carbon', status: 'final', origin: 'chat', outputTokens: 500, durationSec: 4.0, ttftSec: 1.0, tps: 140, timestamp: today0 - 2 * dayMs + 12 * hourMs },
-    { callId: 'sp-c4', modelExactId: 'gemini-4-carbon', modelLabel: 'Gemini 4 Carbon', status: 'final', origin: 'chat', outputTokens: 600, durationSec: 4.5, ttftSec: 1.2, tps: 160, timestamp: today0 - 4 * dayMs + 12 * hourMs },
-    // Gemini 4 Hydrogen High (3 条 chat + 1 条 speed-test 探针 -> 检验 origin='all' vs 'chat')
-    { callId: 'sp-h1', modelExactId: 'gemini-4-hydrogen-high', modelLabel: 'Gemini 4 Hydrogen (High)', effort: 'high', status: 'final', origin: 'chat', outputTokens: 240, durationSec: 3.0, ttftSec: 0.9, tps: 80, timestamp: today0 + 1 * hourMs },
-    { callId: 'sp-h2', modelExactId: 'gemini-4-hydrogen-high', modelLabel: 'Gemini 4 Hydrogen (High)', effort: 'high', status: 'final', origin: 'chat', outputTokens: 270, durationSec: 3.2, ttftSec: 1.1, tps: 90, timestamp: today0 - 1 * dayMs + 10 * hourMs },
-    { callId: 'sp-h3', modelExactId: 'gemini-4-hydrogen-high', modelLabel: 'Gemini 4 Hydrogen (High)', effort: 'high', status: 'final', origin: 'chat', outputTokens: 300, durationSec: 3.5, ttftSec: 1.3, tps: 100, timestamp: today0 - 2 * dayMs + 10 * hourMs },
-    { callId: 'sp-h4', modelExactId: 'gemini-4-hydrogen-high', modelLabel: 'Gemini 4 Hydrogen (High)', effort: 'high', status: 'final', origin: 'speed-test', outputTokens: 500, durationSec: 2.5, ttftSec: 0.4, tps: 200, timestamp: today0 + 2.5 * hourMs },
-    // Claude Sonnet 4.6 (2 条 <3 低样本, 位于 12-13 天前 -> 7d 不含, 30d 含)
-    { callId: 'sp-a1', modelExactId: 'claude-sonnet-4-6', modelLabel: 'Claude Sonnet 4.6', status: 'final', origin: 'chat', outputTokens: 200, durationSec: 4.0, ttftSec: 1.5, tps: 50, timestamp: today0 - 12 * dayMs + 12 * hourMs },
-    { callId: 'sp-a2', modelExactId: 'claude-sonnet-4-6', modelLabel: 'Claude Sonnet 4.6', status: 'final', origin: 'chat', outputTokens: 280, durationSec: 4.0, ttftSec: 1.7, tps: 70, timestamp: today0 - 13 * dayMs + 12 * hourMs },
-    // Gemini 3.8 Flash (2 条位于 45-46 天前 -> 30d 不含, all 含)
-    { callId: 'sp-f1', modelExactId: 'gemini-3-8-flash', modelLabel: 'Gemini 3.8 Flash', status: 'final', origin: 'chat', outputTokens: 450, durationSec: 2.5, ttftSec: 0.3, tps: 180, timestamp: today0 - 45 * dayMs + 12 * hourMs },
-    { callId: 'sp-f2', modelExactId: 'gemini-3-8-flash', modelLabel: 'Gemini 3.8 Flash', status: 'final', origin: 'chat', outputTokens: 550, durationSec: 2.5, ttftSec: 0.5, tps: 220, timestamp: today0 - 46 * dayMs + 12 * hourMs }
-  ];
-  const flashCustomStart = fmtYmd(today0 - 47 * dayMs);
-  const flashCustomEnd = fmtYmd(today0 - 44 * dayMs);
-
-  function runFullSpeedSuite(bundleSource, label) {
-    const h = createRealTemplateHarness(bundleSource);
-    const api = h.api;
-    try {
-      // 验证真实模板下所有正式版速度对照 DOM ID 均真实存在（绝非假节点）
-      for (const reqId of [
-        'speed-filter-bar', 'speed-range-1d', 'speed-range-3d', 'speed-range-5d', 'speed-range-7d',
-        'speed-range-30d', 'speed-range-all', 'speed-range-custom', 'speed-custom-dates',
-        'speed-date-start', 'speed-date-end', 'speed-date-error',
-        'speed-origin-all', 'speed-origin-chat', 'speed-metric-tps', 'speed-metric-ttft', 'speed-metric-duration',
-        'speed-algo-median', 'speed-algo-mean', 'speed-algo-composite', 'btn-save-default-view-speed',
-        'speed-hero', 'speed-pk-count', 'speed-pk-chips', 'speed-pk-add', 'speed-pk-clear', 'speed-pk-cards',
-        'speed-trend-title', 'speed-trend-legend', 'speed-line-chart-wrap', 'speed-line-svg', 'speed-line-empty', 'speed-trend-foot',
-        'speed-rank', 'speed-rank-count', 'speed-rank-search', 'speed-rank-sort', 'speed-rank-rows', 'speed-rank-export', 'speed-rank-reset'
-      ]) {
-        assert.ok(h.el(reqId), `${label}: 真实模板必须存在 #${reqId}`);
-      }
-
-      // 确认唯一 speed-line-empty 位于 #speed-hero 内（仅候选版去重后唯一）
-      assert.ok(h.el('speed-line-empty').closest('#speed-hero'), `${label}: #speed-line-empty 必须在 #speed-hero 内`);
-      const speedLineEmptyNodes = h.shadow.querySelectorAll('[id="speed-line-empty"]');
-      if (label === 'candidate') {
-        assert.equal(speedLineEmptyNodes.length, 1, '候选版只能有 1 个 #speed-line-empty');
-      } else {
-        assert.equal(speedLineEmptyNodes.length, 2, 'v0.9.2 原模板存在重复 #speed-line-empty');
-      }
-
-      if (h.el('badge')) h.el('badge').click();
-      else api.showContextPanelForTest?.(true);
-      h.el('tab-ctx-speed').click();
-      api.setContextLatestForTest({
-        model: 'Gemini 4 Carbon',
-        modelId: 'gemini-4-carbon',
-        status: 'reported',
-        used: 12000,
-        budget: 256000
-      });
-      api.setSpeedRecordsForTest(fixedRecords);
-
-      // A. 默认 7d 视图：Carbon + Hydrogen High（2 款模型）
-      const defaultRankIds = h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id'));
-      assert.deepEqual(defaultRankIds, ['gemini-4-carbon', 'gemini-4-hydrogen-high'], `${label}: 默认 7d 仅包含近 7 天模型`);
-      assert.equal(h.el('speed-pk-count').textContent, '2');
-
-      // B. 时间范围切换：1d / 3d / 5d / 30d / all / custom
-      h.el('speed-range-30d').click();
-      assert.deepEqual(
-        h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id')),
-        ['gemini-4-carbon', 'gemini-4-hydrogen-high', 'claude-sonnet-4-6']
-      );
-      h.el('speed-range-all').click();
-      const allRankIds = h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id'));
-      assert.deepEqual(allRankIds, ['gemini-3-8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen-high', 'claude-sonnet-4-6']);
-
-      // 1d / 3d / 5d 检查
-      h.el('speed-range-1d').click();
-      assert.equal(h.el('speed-rank-rows').children.length, 2);
-      h.el('speed-range-3d').click();
-      assert.equal(h.el('speed-rank-rows').children.length, 2);
-      h.el('speed-range-5d').click();
-      assert.equal(h.el('speed-rank-rows').children.length, 2);
-
-      // custom 自定义起止日期 + 非法日期校验
-      h.el('speed-range-custom').click();
-      assert.equal(h.el('speed-custom-dates').hidden, false);
-      h.el('speed-date-start').value = '2026-11-20';
-      h.el('speed-date-end').value = '2026-11-10';
-      h.el('speed-custom-dates').trigger('submit');
-      assert.equal(h.el('speed-date-error').hidden, false, `${label}: 起止日期倒挂必须报错`);
-
-      h.el('speed-date-start').value = flashCustomStart;
-      h.el('speed-date-end').value = flashCustomEnd;
-      h.el('speed-custom-dates').trigger('submit');
-      assert.equal(h.el('speed-date-error').hidden, true);
-      assert.deepEqual(
-        h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id')),
-        ['gemini-3-8-flash'],
-        `${label}: 自定义 10-01~10-15 仅命中 45 天前的 Flash`
-      );
-
-      // 回到 all（先点重置筛选验证 resetSpeedFilters 恢复默认选中，再切 all）检查算法（median / mean / composite）与来源（all vs chat）
-      h.el('speed-rank-reset').click();
-      h.el('speed-range-all').click();
-      const readPkCardVal = (id) => {
-        const card = h.el('speed-pk-cards').children.find(c => c.getAttribute('data-pk-id') === id);
-        return card ? card.querySelector('.ctx-speed-pk-value').textContent : null;
-      };
-      // Hydrogen High 在 all+median 下含 speed-test=200 -> 样本 [80,90,100,200] 中位数 95.0；切 chat 后 [80,90,100] 中位数 90.0
-      h.el('speed-origin-all').click();
-      const hydrogenAllMedian = readPkCardVal('gemini-4-hydrogen-high');
-      h.el('speed-origin-chat').click();
-      const hydrogenChatMedian = readPkCardVal('gemini-4-hydrogen-high');
-      h.el('speed-origin-all').click();
-
-      h.el('speed-algo-mean').click();
-      const hydrogenAllMean = readPkCardVal('gemini-4-hydrogen-high');
-      h.el('speed-algo-composite').click();
-      const hydrogenAllComposite = readPkCardVal('gemini-4-hydrogen-high');
-      h.el('speed-algo-median').click();
-
-      // C. 指标切换 (ttft / duration / tps) 与走势图标题联动
-      h.el('speed-metric-ttft').click();
-      assert.match(h.el('speed-trend-title').textContent, /首字延迟/);
-      const carbonTtftVal = readPkCardVal('gemini-4-carbon');
-      h.el('speed-metric-duration').click();
-      assert.match(h.el('speed-trend-title').textContent, /总耗时/);
-      h.el('speed-metric-tps').click();
-      assert.match(h.el('speed-trend-title').textContent, /速度走势/);
-
-      // D. 全量排行搜索过滤、空匹配与三档排序
-      h.el('speed-rank-search').value = 'claude';
-      h.el('speed-rank-search').trigger('input', { target: h.el('speed-rank-search') });
-      assert.deepEqual(h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id')), ['claude-sonnet-4-6']);
-
-      h.el('speed-rank-search').value = 'non-existent-model-xyz';
-      h.el('speed-rank-search').trigger('input', { target: h.el('speed-rank-search') });
-      assert.equal(h.el('speed-rank-rows').children[0].textContent, '没有匹配的模型');
-
-      h.el('speed-rank-search').value = '';
-      h.el('speed-rank-search').trigger('input', { target: h.el('speed-rank-search') });
-
-      const clickSort = (sortKey) => {
-        const btn = h.el('speed-rank-sort').querySelector(`[data-rank-sort="${sortKey}"]`);
-        assert.ok(btn);
-        h.el('speed-rank-sort').trigger('click', { target: btn });
-        return h.el('speed-rank-rows').children.map(r => r.getAttribute('data-rank-id'));
-      };
-      const sortTps = clickSort('tps');
-      const sortTtft = clickSort('ttft');
-      const sortSamples = clickSort('samples');
-      assert.deepEqual(sortTps, ['gemini-3-8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen-high', 'claude-sonnet-4-6']);
-      assert.deepEqual(sortTtft, ['gemini-3-8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen-high', 'claude-sonnet-4-6']);
-      assert.equal(sortSamples[3], 'claude-sonnet-4-6');
-
-      // E. 两模型 PK 对比、+ 添加模型对比聚焦、多系列走势图与 tooltip
-      h.el('speed-pk-clear').click();
-      if (label === 'candidate') {
-        assert.equal(h.el('speed-pk-count').textContent, '0', '候选版清空选择后计数必须归零');
-      }
-      assert.equal(h.el('speed-line-empty').hidden, false);
-      assert.equal(h.el('speed-line-chart-wrap').hidden, true);
-
-      h.el('speed-pk-add').click();
-      assert.equal(h.el('speed-rank-search').focused, true);
-
-      for (const pickId of ['gemini-4-carbon', 'gemini-4-hydrogen-high']) {
-        const row = h.el('speed-rank-rows').children.find(r => r.getAttribute('data-rank-id') === pickId);
-        const cb = row.querySelector('.ctx-speed-rank-check');
-        cb.checked = true;
-        cb.trigger('change');
-      }
-      assert.equal(h.el('speed-pk-count').textContent, '2');
-      assert.equal(h.el('speed-pk-chips').children.length, 2);
-      assert.equal(h.el('speed-pk-cards').children.length, 2);
-      const pkTwoSnapshots = h.el('speed-pk-cards').children.map(c => ({
-        id: c.getAttribute('data-pk-id'),
-        top: c.querySelector('.ctx-speed-pk-top').textContent,
-        val: c.querySelector('.ctx-speed-pk-value').textContent
-      }));
-
-      // 多系列走势图校验（2 条 polyline、图例零括号、粒度注脚、pointermove tooltip）
-      assert.equal(h.el('speed-line-empty').hidden, true);
-      assert.equal(h.el('speed-line-chart-wrap').hidden, false);
-      const polylines = h.el('speed-line-svg').querySelectorAll('polyline');
-      assert.equal(polylines.length, 2);
-      const legendTexts = h.el('speed-trend-legend').children.map(n => n.children[1].textContent);
-      assert.ok(legendTexts.every(s => !/[()（）]/.test(s)), `${label}: 走势图例严禁含括号`);
-      const trendFootTexts = h.el('speed-trend-foot').children.map(n => n.textContent);
-      h.el('speed-line-svg').trigger('pointermove', { clientX: 240 });
-      assert.equal(h.el('speed-line-tooltip').hidden, false);
-      h.el('speed-line-svg').trigger('pointerleave');
-      assert.equal(h.el('speed-line-tooltip').hidden, true);
-
-      // F. 导出 CSV
-      h.el('speed-rank-export').click();
-      assert.equal(h.blobs.length, 1);
-      const csvText = h.blobs[0].text.replace(/^\uFEFF/, '');
-      assert.equal(h.anchors[0].download, 'speed-alld.csv');
-
-      // G. 窄栏容器宽度下走势图自适应 viewBox
-      h.el('speed-line-chart-wrap').clientWidth = 260;
-      api.setSpeedRecordsForTest(fixedRecords);
-      const narrowViewBox = h.el('speed-line-svg').getAttribute('viewBox');
-      assert.equal(narrowViewBox, '0 0 260 200');
-      h.el('speed-line-chart-wrap').clientWidth = 520;
-
-      // H. 设为默认视图并校验持久化参数
-      h.el('speed-range-30d').click();
-      h.el('btn-save-default-view-speed').click();
-      const savedSpeedPrefs = h.savedCalls[h.savedCalls.length - 1]?.defaultViewPrefs;
-
-      // I. 空数据空态
-      api.setSpeedRecordsForTest([]);
-      if (label === 'candidate') {
-        assert.equal(h.el('speed-pk-count').textContent, '0', '候选版空数据时计数必须归零');
-      }
-      assert.equal(h.el('speed-line-empty').hidden, false);
-      assert.equal(h.el('speed-line-empty').textContent, '暂无对比曲线');
-      assert.equal(h.el('speed-line-chart-wrap').hidden, true);
-      assert.equal(h.el('speed-rank-rows').children[0].textContent, '没有匹配的模型');
-      assert.match(h.el('speed-pk-cards').children[0].textContent, /还没有可用的速度记录/);
-
-      return {
-        hydrogenAllMedian,
-        hydrogenChatMedian,
-        hydrogenAllMean,
-        hydrogenAllComposite,
-        carbonTtftVal,
-        pkTwoSnapshots,
-        legendTexts,
-        trendFootTexts,
-        csvText,
-        savedSpeedRange: savedSpeedPrefs?.speedRangeDays
-      };
-    } finally {
-      api.dispose();
-    }
-  }
-
-  // 4. 运行当前候选版，并在有 git history 时同数据跑正式版 v0.9.2 (2303c0bdd268067f) 对照
-  const candResult = runFullSpeedSuite(candidateSource, 'candidate');
-  assert.equal(candResult.hydrogenAllMedian, '95.0');
-  assert.equal(candResult.hydrogenChatMedian, '90.0');
-  assert.equal(candResult.hydrogenAllMean, '117.5');
-  assert.equal(candResult.hydrogenAllComposite, '79.8');
-  assert.equal(candResult.carbonTtftVal, '0.90s');
-  assert.equal(candResult.savedSpeedRange, '30');
-
-  let v092Source = null;
-  try {
-    v092Source = execFileSync('git', ['show', 'v0.9.2:meter-renderer.js'], { cwd: __dirname, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
-  } catch { }
-  if (v092Source) {
-    assert.match(v092Source, /2303c0bdd268067f/, 'v0.9.2 正式版构建 ID 必须为 2303c0bdd268067f');
-    const v092Result = runFullSpeedSuite(v092Source, 'v0.9.2');
-    assert.deepEqual(candResult, v092Result, '同一历史样本下候选版与正式版 v0.9.2 全部计算与 CSV 口径必须一致');
-  }
-
-  // 5. 默认视图冷恢复到新候选实例（基于真实模板验证 active 状态）
-  const hCold = createRealTemplateHarness(candidateSource, { speedRangeDays: '30' });
-  try {
-    await hCold.api.restoreSettingsForTest();
-    hCold.api.switchContextTabForTest('speed');
-    assert.equal(hCold.el('speed-range-30d').classList.contains('active'), true);
-    assert.equal(hCold.el('speed-range-7d').classList.contains('active'), false);
-  } finally {
-    hCold.api.dispose();
-  }
+  assert.equal(allIds.includes('ctx-tabs-bar'), false, '旧三页签栏 #ctx-tabs-bar 必须已移除');
+  assert.equal(allIds.includes('pane-ctx-speed'), false, '旧速度对比容器 #pane-ctx-speed 必须已移除');
+  assert.equal(allIds.includes('overflow-speed-btn'), false, '溢出菜单旧速度对比入口必须已移除');
+  assert.equal(allIds.includes('radial-slot-speed'), false, '径向菜单旧速度对比卫星必须已移除');
+  const settingsIdx = tplHtml.indexOf('id="pane-ctx-settings"');
+  const modelsIdx = tplHtml.indexOf('id="pane-ctx-models"');
+  assert.ok(settingsIdx > 0 && modelsIdx > settingsIdx, '模型设置容器 #pane-ctx-models 必须位于设置页内');
 });
-// ---------------------------------------------------------------------------
-// 双轨手动刷新动画：相位时间、慢请求「拉取中」、失败恢复旧快照、连点单飞、卸载取消
-// ---------------------------------------------------------------------------
+
 function createTrackRefreshHarness() {
   // 可控时钟：setTimeout 只入队，advance(ms) 按时间顺序触发
   let nowMs = 0;

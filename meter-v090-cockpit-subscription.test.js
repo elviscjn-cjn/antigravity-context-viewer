@@ -928,10 +928,10 @@ test('v0.9.0 阶段 3 / 补充任务 A: 底栏四组按钮悬停浮卡居中(<=2
   h.sandbox.window.innerWidth = prevWinW;
 
   // 5. 点击直达与二次点击关闭
-  // (a) 速度项: 直达速度对比，再点关闭
+  // (a) 速度项: 直达当前会话监控面板，再点关闭
   btnSpeed.click();
   assert.equal(h.elements.get('panel').hidden, false, '点击速度按钮打开面板');
-  assert.equal(h.elements.get('tab-ctx-speed').classList.contains('active'), true, '首帧直达速度对比');
+  assert.equal(h.elements.get('pane-ctx-session').hidden, false, '首帧直达当前会话监控面板');
   btnSpeed.click();
   assert.equal(h.elements.get('panel').hidden, true, '二次点击速度按钮关闭面板');
 
@@ -944,7 +944,7 @@ test('v0.9.0 阶段 3 / 补充任务 A: 底栏四组按钮悬停浮卡居中(<=2
   // (c) 上下文项: 直达当前会话，再点关闭
   btnContext.click();
   assert.equal(h.elements.get('panel').hidden, false, '点击上下文按钮打开当前会话');
-  assert.equal(h.elements.get('tab-ctx-session').classList.contains('active'), true, '首帧直达当前会话');
+  assert.equal(h.elements.get('pane-ctx-session').hidden, false, '首帧直达当前会话');
   btnContext.click();
   assert.equal(h.elements.get('panel').hidden, true, '二次点击上下文按钮关闭当前会话');
 
