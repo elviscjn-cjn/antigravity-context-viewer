@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
@@ -18,6 +19,7 @@ const {
   isAllowedExternalUrl,
   createExtensionController
 } = require('./ide/vscode/extension');
+const { buildRenderer } = require('./scripts/build-renderer');
 const { buildVsix, createZipBuffer } = require('./scripts/build-vscode');
 const ideBridge = require('./ide-bridge');
 const collector = require('./meter-collector');
@@ -41,7 +43,11 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
   const extPkgRaw = fs.readFileSync(extPkgPath, 'utf8');
   const extPkg = JSON.parse(extPkgRaw);
   assert.equal(extPkg.version, rootPkg.version, 'ide/vscode/package.json 版本必须与根 package.json 一致');
+  assert.equal(extPkg.icon, 'media/logo.png', 'ide/vscode/package.json 应声明最新品牌图标 media/logo.png');
   assert.equal(extPkg.capabilities?.untrustedWorkspaces?.supported, true, '只读查看扩展应支持在受限工作区激活');
+  for (const iconRel of ['media/logo.png', 'media/icon-dark.png', 'media/icon-light.png', 'media/icon.svg']) {
+    assert.equal(fs.existsSync(path.join(__dirname, 'ide', 'vscode', iconRel)), true, `缺少图标资源 ${iconRel}`);
+  }
   assert.equal(extPkgRaw.includes('0.9.3'), false, '不应残留 0.9.3 版本号');
   assert.equal(/Context Meter/i.test(extPkgRaw), false, '不应残留旧名称 Context Meter');
 
@@ -56,6 +62,19 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
     assert.match(cmd.title, /^%[^%]+%$/, `命令 ${cmd.command} 标题应使用 NLS 键`);
     const key = cmd.title.slice(1, -1);
     assert.ok(defaultNls[key], `package.nls.json 缺少键 ${key}`);
+  }
+  const viewTitleMenus = extPkg.contributes?.menus?.['view/title'] || [];
+  for (const expectedCmd of [
+    'antigravityContextViewer.refresh',
+    'antigravityContextViewer.exportSession',
+    'antigravityContextViewer.openDashboard',
+    'antigravityContextViewer.switchAccount'
+  ]) {
+    assert.equal(
+      viewTitleMenus.some(m => m.command === expectedCmd && m.when === 'view == antigravityContextViewer.sidebarView'),
+      true,
+      `view/title 缺少命令 ${expectedCmd}`
+    );
   }
 
   // 除英文默认 package.nls.json 外，其余 19 种语言都应有对应 package.nls.<locale>.json
@@ -181,6 +200,26 @@ test('status-bar: 多语言断连/正常/低额度/高上下文/未知额度与 
   }, { lowQuotaThresholdPct: 20, lang: 'zh-CN' });
   assert.equal(explicitZeroQuota.isWarning, true);
   assert.match(explicitZeroQuota.text, /^\$\(warning\)/);
+
+  const multiBucket = formatStatusBarState({
+    connected: true,
+    usedTokens: 50000,
+    limitTokens: 200000,
+    usagePct: 25,
+    quotaSummary: '80% (5h)',
+    lowestQuotaPct: 62,
+    planTierSummary: 'Google AI Ultra',
+    pools: [{
+      poolKey: 'shared_gemini_main',
+      title: 'Gemini',
+      buckets: [
+        { windowShort: '5h', percentText: '80%', countdownText: '2h' },
+        { windowShort: '7d', percentText: '62%', countdownText: '4d' }
+      ]
+    }]
+  }, { lowQuotaThresholdPct: 20, lang: 'en' });
+  assert.match(multiBucket.tooltip, /Plan: Google AI Ultra/);
+  assert.match(multiBucket.tooltip, /Gemini: 5h 80% · Reset 2h \| 7d 62% · Reset 4d/);
 });
 
 test('webview-html: 严格 CSP、多语言含阿拉伯语 RTL、转义闭合 script、无旧品牌名', () => {
@@ -204,6 +243,13 @@ test('webview-html: 严格 CSP、多语言含阿拉伯语 RTL、转义闭合 scr
   assert.match(htmlEn, /--vscode-sideBar-background/);
   assert.equal(htmlEn.indexOf('core.js') < htmlEn.indexOf('bootstrap.js'), true);
   assert.equal(htmlEn.indexOf('bootstrap.js') < htmlEn.indexOf('renderer.js'), true);
+  assert.match(htmlEn, /id="ag-ide-view-tabs"/);
+  assert.match(htmlEn, /data-ide-panel="context"/);
+  assert.match(htmlEn, /data-ide-panel="quota"/);
+  assert.match(htmlEn, /data-ide-panel="tokens"/);
+  assert.match(htmlEn, /id="ag-ide-status-dot"/);
+  assert.match(htmlEn, /id="ag-ide-boot-overlay"/);
+  assert.match(htmlEn, /id="ag-ide-boot-retry"/);
 
   const htmlAr = buildWebviewHtml({
     cspSource: 'vscode-webview://test-origin',
@@ -650,4 +696,415 @@ test('buildVsix 与发布共存: 版本号同步、脱离仓库独立解压可�
   const pickedWin = core.findReleaseAsset(fakeAssets, 'win32', 'x64');
   assert.equal(pickedWin.packageAsset?.name, `antigravity-context-viewer_${rootPkg.version}_windows_amd64.zip`);
   assert.equal(pickedWin.checksumAsset?.name, 'checksums.txt');
+
+  assert.match(manifestXml, /<Icon>extension\/media\/logo\.png<\/Icon>/);
+  assert.match(manifestXml, /Type="Microsoft\.VisualStudio\.Services\.Icons\.Default" Path="extension\/media\/logo\.png"/);
+  const contentTypesXml = fs.readFileSync(path.join(tmpOut, '[Content_Types].xml'), 'utf8');
+  assert.match(contentTypesXml, /Extension="\.png" ContentType="image\/png"/);
+  assert.equal(fs.existsSync(path.join(extRoot, 'media', 'logo.png')), true);
+  assert.equal(fs.existsSync(path.join(extRoot, 'media', 'icon-dark.png')), true);
+  assert.equal(fs.existsSync(path.join(extRoot, 'media', 'icon-light.png')), true);
+
+  // 瘦身检查: 仅保留 IDE 精简渲染包与按需语言包，剔除桌面端冗余模块
+  const ideRendererFile = path.join(extRoot, 'runtime', 'meter-renderer-ide.js');
+  assert.equal(fs.existsSync(ideRendererFile), true, '应打包精简版 runtime/meter-renderer-ide.js');
+  assert.equal(fs.existsSync(path.join(extRoot, 'runtime', 'meter-renderer.js')), false, '不应再打包 17MB 全量桌面 meter-renderer.js');
+  for (const removedDesktopFile of ['cli.js', 'host-guard.js', 'meter-main.js', 'install.js', 'restore.js', 'meter-enhance.js']) {
+    assert.equal(fs.existsSync(path.join(extRoot, 'runtime', removedDesktopFile)), false, `不应打包桌面专属文件 ${removedDesktopFile}`);
+  }
+  const jaLocalePath = path.join(extRoot, 'runtime', 'locales', 'ja.json');
+  assert.equal(fs.existsSync(jaLocalePath), true, '应打包压缩后的按需语言包 locales/ja.json');
+  assert.equal(typeof JSON.parse(fs.readFileSync(jaLocalePath, 'utf8')), 'object');
+});
+
+test('extension controller v1.0.16 同步能力: 面板主题图标、最新能力矩阵与会话导出命令', async () => {
+  const openedDocs = [];
+  const createdPanels = [];
+  const registeredCommands = new Map();
+  let registeredProvider = null;
+
+  const makeMockWv = () => ({
+    cspSource: 'vscode-webview://unit-test',
+    options: null,
+    html: '',
+    asWebviewUri: uri => ({ toString: () => `vscode-webview://unit-test/${path.basename(uri.fsPath)}` }),
+    postMessage: async () => true,
+    onDidReceiveMessage: () => ({ dispose() {} })
+  });
+
+  const mockVscode = {
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    ViewColumn: { Active: 1, Beside: 2 },
+    Uri: { file: p => ({ fsPath: p, toString: () => `file://${p}` }), parse: u => ({ toString: () => u }) },
+    env: { language: 'en' },
+    workspace: {
+      workspaceFolders: [{ uri: { fsPath: 'C:\\Work\\MyApp' } }],
+      getConfiguration: () => ({ get: (_k, def) => def }),
+      openTextDocument: async arg => {
+        openedDocs.push(arg);
+        return { arg };
+      }
+    },
+    window: {
+      createStatusBarItem: () => ({ text: '', tooltip: '', show() {}, hide() {}, dispose() {} }),
+      registerWebviewViewProvider: (_id, p) => { registeredProvider = p; return { dispose() {} }; },
+      createWebviewPanel: (_t, title) => {
+        const panel = {
+          title,
+          iconPath: null,
+          webview: makeMockWv(),
+          reveal() {},
+          onDidDispose: () => {},
+          dispose() {}
+        };
+        createdPanels.push(panel);
+        return panel;
+      },
+      showTextDocument: async doc => ({ doc }),
+      showQuickPick: async items => items[0] || null,
+      showInformationMessage: () => {},
+      showErrorMessage: () => {}
+    },
+    commands: {
+      registerCommand: (id, fn) => { registeredCommands.set(id, fn); return { dispose() {} }; }
+    }
+  };
+
+  const ctrl = createExtensionController(mockVscode, {
+    ideBridgeModule: {
+      IDE_BRIDGE_CAPABILITIES: ideBridge.IDE_BRIDGE_CAPABILITIES,
+      createIdeBridge: opts => ideBridge.createIdeBridge({
+        ...opts,
+        discoverLiveDaemonHubs: () => [],
+        inspectProcessCommandLines: async () => new Map(),
+        exportSessionTranscriptAsync: async req => ({
+          ok: true,
+          format: req.format,
+          content: `# Session ${req.conversationId}`,
+          suggestedFilename: 'session.md'
+        })
+      })
+    }
+  });
+
+  ctrl.register({ subscriptions: [] });
+
+  for (const cap of ['hostGuard', 'cloudCodeContextProxy', 'nativeMigration', 'launcherControl', 'pluginState', 'autoguard']) {
+    assert.equal(ctrl.bridge.capabilities[cap], false, `桌面专属能力 ${cap} 应关闭`);
+  }
+  for (const cap of ['exportSession', 'revealLocalFile', 'openExternal']) {
+    assert.equal(ctrl.bridge.capabilities[cap], true, `IDE 可用能力 ${cap} 应开启`);
+  }
+
+  const panel = ctrl.openDashboardPanel('context');
+  assert.equal(createdPanels.length, 1);
+  assert.ok(panel.iconPath?.light?.fsPath?.endsWith('icon-light.png'));
+  assert.ok(panel.iconPath?.dark?.fsPath?.endsWith('icon-dark.png'));
+
+  const sidebarWv = makeMockWv();
+  registeredProvider.resolveWebviewView({
+    visible: true,
+    webview: sidebarWv,
+    onDidChangeVisibility: () => ({ dispose() {} }),
+    onDidDispose: () => {}
+  });
+  assert.ok(sidebarWv.html.includes('ag-ide-btn-export'));
+
+  const mockSessId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const origSelect = ctrl.selectSessionViaQuickPick;
+  assert.equal(typeof origSelect, 'function');
+  assert.equal(registeredCommands.has('antigravityContextViewer.exportSession'), true);
+
+  // 通过带 pinned session 的控制器验证导出 Markdown 直接在编辑器打开
+  const ctrlPinned = createExtensionController(mockVscode, {
+    ideBridgeModule: {
+      IDE_BRIDGE_CAPABILITIES: ideBridge.IDE_BRIDGE_CAPABILITIES,
+      createIdeBridge: opts => ideBridge.createIdeBridge({
+        ...opts,
+        discoverLiveDaemonHubs: () => [],
+        inspectProcessCommandLines: async () => new Map(),
+        exportSessionTranscriptAsync: async req => ({
+          ok: true,
+          format: req.format,
+          content: `# Session ${req.conversationId}`,
+          suggestedFilename: 'session.md'
+        })
+      })
+    }
+  });
+  ctrlPinned.register({
+    subscriptions: [],
+    workspaceState: {
+      get: k => (k === 'antigravityContextViewer.pinnedSessionId' ? mockSessId : null),
+      update: async () => {}
+    }
+  });
+  const expRes = await registeredCommands.get('antigravityContextViewer.exportSession')();
+  assert.equal(expRes.ok, true);
+  assert.equal(expRes.format, 'md');
+  assert.equal(expRes.openedInEditor, true);
+  assert.deepEqual(openedDocs[0], { language: 'markdown', content: `# Session ${mockSessId}` });
+
+  const bootstrapSrc = fs.readFileSync(path.join(__dirname, 'ide', 'vscode', 'webview-bootstrap.js'), 'utf8');
+  assert.match(bootstrapSrc, /:host\s*\{[^}]*height:\s*100%\s*!important/s, ':host 必须占满挂载区高度，避免 absolute top:36px 主面板被裁成 0px');
+  assert.equal(/:host\s*\{[^}]*height:\s*36px/s.test(bootstrapSrc), false, ':host 不得锁死 36px 高度');
+  assert.match(bootstrapSrc, /top:\s*0\s*!important/, '内嵌面板顶部应紧贴挂载区避免浪费 36px 空白条');
+  assert.match(bootstrapSrc, /webview-ready/, 'webview-bootstrap 应主动向扩展宿主发送 webview-ready 握手');
+  assert.match(bootstrapSrc, /domObserver\.disconnect\(\)/, '挂载完成后应释放 domObserver 避免持续回调');
+
+  ctrl.dispose();
+  ctrlPinned.dispose();
+});
+
+test('extension startup stability: webview-ready 握手、panel-changed 持久化与 refreshAll 单飞去重', async () => {
+  const workspaceStore = new Map();
+  let sessionsDispatchCount = 0;
+  let resolveSessionsGate = null;
+  let registeredProvider = null;
+  const posted = [];
+  let msgHandler = null;
+
+  const mockVscode = {
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    ViewColumn: { Active: 1, Beside: 2 },
+    Uri: { file: p => ({ fsPath: p, toString: () => `file://${p}` }), parse: u => ({ toString: () => u }) },
+    env: { language: 'zh-CN' },
+    workspace: {
+      workspaceFolders: [{ uri: { fsPath: 'C:\\Work\\Stable' } }],
+      getConfiguration: () => ({ get: (_k, def) => def })
+    },
+    window: {
+      createStatusBarItem: () => ({ text: '', tooltip: '', show() {}, hide() {}, dispose() {} }),
+      registerWebviewViewProvider: (_id, p) => { registeredProvider = p; return { dispose() {} }; }
+    },
+    commands: { registerCommand: () => ({ dispose() {} }) }
+  };
+
+  const ctrl = createExtensionController(mockVscode, {
+    ideBridgeModule: {
+      IDE_BRIDGE_CAPABILITIES: ideBridge.IDE_BRIDGE_CAPABILITIES,
+      createIdeBridge: () => ({
+        capabilities: ideBridge.IDE_BRIDGE_CAPABILITIES,
+        async dispatch(route) {
+          if (route === '/ide-sessions') {
+            sessionsDispatchCount += 1;
+            if (sessionsDispatchCount === 1 && !resolveSessionsGate) {
+              await new Promise(resolve => { resolveSessionsGate = resolve; });
+            }
+            return { ok: true, connected: true, sessions: [], activeSessionId: null };
+          }
+          if (route === '/ide-status-summary') {
+            return { ok: true, connected: true };
+          }
+          return { ok: true };
+        },
+        dispose() {}
+      })
+    }
+  });
+
+  ctrl.register({
+    subscriptions: [],
+    workspaceState: {
+      get: (k, def) => (workspaceStore.has(k) ? workspaceStore.get(k) : def),
+      update: async (k, v) => { workspaceStore.set(k, v); }
+    }
+  });
+
+  // 在首个 refreshAll 尚未完成时并发调用多次 refreshAll，必须合并为单飞请求
+  const p1 = ctrl.refreshAll({ force: false });
+  const p2 = ctrl.refreshAll({ force: false });
+  assert.equal(sessionsDispatchCount, 1, '并发 refreshAll 必须单飞去重');
+  resolveSessionsGate();
+  await Promise.all([p1, p2]);
+
+  const sidebarWv = {
+    cspSource: 'vscode-webview://unit-test',
+    options: null,
+    html: '',
+    asWebviewUri: uri => ({ toString: () => `vscode-webview://unit-test/${path.basename(uri.fsPath)}` }),
+    postMessage: async msg => { posted.push(msg); return true; },
+    onDidReceiveMessage: fn => { msgHandler = fn; return { dispose() {} }; }
+  };
+  registeredProvider.resolveWebviewView({
+    visible: true,
+    webview: sidebarWv,
+    onDidChangeVisibility: () => ({ dispose() {} }),
+    onDidDispose: () => {}
+  });
+
+  await msgHandler({ type: 'panel-changed', panel: 'quota' });
+  assert.equal(workspaceStore.get('antigravityContextViewer.lastPanel'), 'quota');
+
+  posted.length = 0;
+  await msgHandler({ type: 'webview-ready', viewMode: 'sidebar' });
+  assert.equal(posted.some(m => m.type === 'sessions-update' && m.connected === true), true);
+  assert.equal(posted.some(m => m.type === 'show-panel' && m.panel === 'quota'), true);
+
+  ctrl.dispose();
+});
+
+test('IDE 精简渲染包瘦身与安全语言加载: 体积大幅缩减、沙箱可正常挂载且拦截非法语言路径', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-ide-slim-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+
+  const ideOut = path.join(tmpDir, 'meter-renderer-ide.js');
+  const ideBuilt = buildRenderer({ target: 'ide', targetFile: ideOut });
+  const desktopSize = fs.statSync(path.join(__dirname, 'meter-renderer.js')).size;
+
+  assert.equal(ideBuilt.target, 'ide');
+  assert.ok(ideBuilt.bytes < desktopSize * 0.55, `精简包应显著小于桌面包: ide=${ideBuilt.bytes}, desktop=${desktopSize}`);
+  assert.ok(ideBuilt.bytes < 8 * 1024 * 1024, `精简包应小于 8MB: actual=${ideBuilt.bytes}`);
+
+  // 1. 验证 meter-renderer-ide.js 在 IDE Webview 沙箱中可正常初始化与切换面板
+  const ideSource = fs.readFileSync(ideOut, 'utf8');
+  const docElements = new Map();
+  const elements = new Map();
+  const makeEl = () => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const styleProps = new Map();
+    const el = {
+      style: {
+        display: '',
+        opacity: '',
+        setProperty(k, v) { styleProps.set(k, v); },
+        removeProperty(k) { styleProps.delete(k); },
+        getPropertyValue(k) { return styleProps.get(k) || ''; }
+      },
+      children: [],
+      dataset: {},
+      hidden: false,
+      textContent: '',
+      get id() { return attrs.get('id') || ''; },
+      set id(v) { attrs.set('id', String(v)); if (v) docElements.set(String(v), el); },
+      get className() { return attrs.get('class') || ''; },
+      set className(v) { attrs.set('class', String(v || '')); },
+      classList: {
+        add(c) { const cur = (attrs.get('class') || '').split(/\s+/).filter(Boolean); if (!cur.includes(c)) cur.push(c); attrs.set('class', cur.join(' ')); },
+        remove(c) { attrs.set('class', (attrs.get('class') || '').split(/\s+/).filter(x => x && x !== c).join(' ')); },
+        contains(c) { return (attrs.get('class') || '').split(/\s+/).includes(c); }
+      },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id' && v) docElements.set(String(v), el); },
+      getAttribute(k) { return attrs.get(k) ?? null; },
+      removeAttribute(k) { attrs.delete(k); },
+      remove() {},
+      appendChild(x) { if (x) { x.parentElement = this; this.children.push(x); if (x.id) docElements.set(x.id, x); } },
+      querySelectorAll() { return []; },
+      replaceChildren() { this.children = []; },
+      click() { listeners.get('click')?.(); },
+      getBoundingClientRect() { return { left: 0, top: 0, width: 320, height: 480, right: 320, bottom: 480 }; }
+    };
+    return el;
+  };
+  const host = makeEl();
+  host.attachShadow = () => ({
+    set innerHTML(_v) {},
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, makeEl());
+      return elements.get(id);
+    }
+  });
+  let first = true;
+  const bodyEl = makeEl();
+  bodyEl.id = 'body-root';
+  const ideMountEl = makeEl();
+  ideMountEl.id = 'ag-ide-mount';
+  const jaBundle = JSON.parse(fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'locales', 'ja.json'), 'utf8'));
+  const dispatchedEvents = [];
+  const sandbox = {
+    location: { protocol: 'vscode-webview:', hostname: 'unit-test', pathname: '/index.html', search: '' },
+    document: {
+      body: bodyEl,
+      createElement: () => (first ? (first = false, host) : makeEl()),
+      getElementById: id => docElements.get(id) || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: { appendChild() {} },
+      addEventListener() {},
+      removeEventListener() {},
+      hidden: false
+    },
+    window: {
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent(ev) { dispatchedEvents.push(ev?.type || ''); }
+    },
+    CustomEvent: function (type, init) { this.type = type; this.detail = init?.detail; },
+    __AGContextMeterCore: core,
+    __AG_IDE_PANEL_LOCALES__: { ja: jaBundle },
+    __AGContextMeterHostTransport: {
+      backendSource: 'ide-bridge',
+      version: rootPkg.version,
+      capabilities: ideBridge.IDE_BRIDGE_CAPABILITIES,
+      getActiveRoute: () => ({ activeId: '11111111-1111-1111-1111-111111111111', panes: ['11111111-1111-1111-1111-111111111111'] }),
+      loadPanelLocale: async () => jaBundle,
+      invoke: async () => ({ ok: true })
+    },
+    AbortController,
+    Date,
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    fetch: async () => ({ ok: true, json: async () => ({}) })
+  };
+  sandbox.window.location = sandbox.location;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(ideSource, sandbox);
+
+  assert.equal(host.parentElement, ideMountEl, '精简渲染包应自动挂载到 #ag-ide-mount');
+  assert.equal(typeof sandbox.__AGContextMeter?.showPanel, 'function');
+  assert.equal(dispatchedEvents.includes('ag-context-meter:booted'), true, '应派发 ag-context-meter:booted 事件');
+  sandbox.__AGContextMeter.showPanel('quota');
+  assert.equal(elements.get('panel-quota').hidden, false);
+
+  // 2. 验证 extension.js 的 load-panel-locale 预加载与路径穿越防护
+  const posted = [];
+  let msgHandler = null;
+  let registeredProvider = null;
+  const mockVscode = {
+    StatusBarAlignment: { Left: 1, Right: 2 },
+    ViewColumn: { Active: 1, Beside: 2 },
+    Uri: { file: p => ({ fsPath: p, toString: () => `file://${p}` }), parse: u => ({ toString: () => u }) },
+    env: { language: 'ja' },
+    workspace: { workspaceFolders: [], getConfiguration: () => ({ get: (_k, def) => def }) },
+    window: {
+      createStatusBarItem: () => ({ text: '', tooltip: '', show() {}, hide() {}, dispose() {} }),
+      registerWebviewViewProvider: (_id, p) => { registeredProvider = p; return { dispose() {} }; }
+    },
+    commands: { registerCommand: () => ({ dispose() {} }) }
+  };
+  const ctrl = createExtensionController(mockVscode, {
+    runtimeDir: __dirname,
+    ideBridgeModule: {
+      IDE_BRIDGE_CAPABILITIES: ideBridge.IDE_BRIDGE_CAPABILITIES,
+      createIdeBridge: () => ({ capabilities: ideBridge.IDE_BRIDGE_CAPABILITIES, dispatch: async () => ({ ok: true }), dispose() {} })
+    }
+  });
+  ctrl.register({ subscriptions: [] });
+  const jaWv = {
+    cspSource: 'vscode-webview://unit-test',
+    options: null,
+    html: '',
+    asWebviewUri: uri => ({ toString: () => `vscode-webview://unit-test/${path.basename(uri.fsPath)}` }),
+    postMessage: async msg => { posted.push(msg); return true; },
+    onDidReceiveMessage: fn => { msgHandler = fn; return { dispose() {} }; }
+  };
+  registeredProvider.resolveWebviewView({ visible: true, webview: jaWv, onDidChangeVisibility: () => ({ dispose() {} }), onDidDispose: () => {} });
+  assert.ok(jaWv.html.includes('id="ag-ide-panel-locales"'), '非内置语言日文环境应预加载 ag-ide-panel-locales');
+
+  await msgHandler({ type: 'load-panel-locale', reqId: 'loc-ja', lang: 'ja' });
+  const jaReply = posted.find(m => m.reqId === 'loc-ja');
+  assert.equal(jaReply?.result?.ok, true);
+  assert.equal(typeof jaReply?.result?.bundle, 'object');
+
+  await msgHandler({ type: 'load-panel-locale', reqId: 'loc-bad', lang: '../package' });
+  const badReply = posted.find(m => m.reqId === 'loc-bad');
+  assert.equal(badReply?.result?.ok, false);
+  assert.equal(badReply?.result?.bundle, null);
+
+  ctrl.dispose();
 });

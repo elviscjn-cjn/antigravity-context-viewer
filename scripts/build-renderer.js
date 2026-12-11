@@ -21,6 +21,37 @@ const targetFile = path.join(rootDir, 'meter-renderer.js');
 
 const TRUNCATION_PATTERN = /truncated for diff preview/i;
 
+const IDE_EXCLUDED_RENDERER_MODULES = new Set([
+  'host-settings.js',
+  'host-settings-nav-align.js',
+  'composer-glow.js',
+  'typing-prediction-fx.js',
+  'typing-predictor.js',
+  'dynamic-bg.js',
+  'sidebar-account.js',
+  'sidebar-quick-pin.js',
+  'sidebar-status.js',
+  'code-block-collapse.js',
+  'context-menu-hub.js',
+  'next-prompt.js',
+  'next-prompt-alignment.js',
+  'next-prompt-particles.js',
+  'morph-indicator-toolbar.js',
+  'orb-positioning.js',
+  'status-pill.js',
+  'theme-tri-switch.js',
+  'turn-branch.js',
+  'right-pane-session.js',
+  'compact-right-pane.js',
+  'aux-quick-switch.js',
+  'plan-page-redesign.js',
+  'insights-and-views.js',
+  'plugin-gate.js',
+  'session-export.js',
+  'conversation-details.js',
+  'project-memory.js'
+]);
+
 /**
  * 检查源码文件是否混入编辑器/工具预览截断标记；
  * 一旦发现立即抛出带准确文件路径与行号的错误中止构建，不自动覆盖源码或写入产物。
@@ -51,9 +82,14 @@ function readVerifiedRendererSource(dir, fileName) {
 }
 
 function buildRenderer(options = {}) {
+  const isIdeTarget = options.target === 'ide';
   const effRootDir = options.rootDir ? path.resolve(options.rootDir) : rootDir;
   const effSrcDir = options.srcDir ? path.resolve(options.srcDir) : path.join(effRootDir, 'src', 'renderer');
-  const effTargetFile = options.targetFile ? path.resolve(options.targetFile) : path.join(effRootDir, 'meter-renderer.js');
+  const effTargetFile = options.targetFile
+    ? path.resolve(options.targetFile)
+    : path.join(effRootDir, isIdeTarget ? 'meter-renderer-ide.js' : 'meter-renderer.js');
+
+  const shouldIncludeModule = (fileName) => !(isIdeTarget && IDE_EXCLUDED_RENDERER_MODULES.has(fileName));
 
   const pkg = JSON.parse(fs.readFileSync(path.join(effRootDir, 'package.json'), 'utf8'));
   const meterVersion = pkg.version || '0.8.5';
@@ -70,7 +106,7 @@ function buildRenderer(options = {}) {
   let i18n = readVerifiedRendererSource(effSrcDir, 'i18n.js').trim();
   const localesDir = fs.existsSync(path.join(effSrcDir, 'locales')) ? path.join(effSrcDir, 'locales') : path.join(srcDir, 'locales');
   const localeBundlesObj = {};
-  if (fs.existsSync(localesDir)) {
+  if (!isIdeTarget && fs.existsSync(localesDir)) {
     const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
     for (const lf of localeFiles) {
       const fullLocalePath = path.join(localesDir, lf);
@@ -80,36 +116,40 @@ function buildRenderer(options = {}) {
       localeBundlesObj[langCode] = JSON.parse(rawLocale);
     }
   }
-  const localeBundlesJson = JSON.stringify(localeBundlesObj);
+  const localeBundlesJson = isIdeTarget ? '{}' : JSON.stringify(localeBundlesObj);
   i18n = i18n.replace('/* @INSERT_PANEL_LOCALES */ {}', () => localeBundlesJson);
   const budgetEngine = readVerifiedRendererSource(effSrcDir, 'context-budget-engine.js').trim();
   const dropdown = readVerifiedRendererSource(effSrcDir, 'dropdown.js').trim();
   const heatmap = readVerifiedRendererSource(effSrcDir, 'heatmap.js').trim();
   const dashboardGrid = readVerifiedRendererSource(effSrcDir, 'dashboard-grid.js').trim();
-  const nextPrompt = readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim();
+  const nextPrompt = shouldIncludeModule('next-prompt.js')
+    ? readVerifiedRendererSource(effSrcDir, 'next-prompt.js').trim()
+    : "let nextPromptEnabled = false;\n  const nextPromptState = { suggestion: '', isComposing: false, inFlight: false, diagLog: [] };\n  const renderNextPromptGhost = () => {};";
   const contextSettingsUi = readVerifiedRendererSource(effSrcDir, 'context-settings-ui.js').trim();
-  const hostSettings = readVerifiedRendererSource(effSrcDir, 'host-settings.js').trim();
+  const hostSettings = shouldIncludeModule('host-settings.js') ? readVerifiedRendererSource(effSrcDir, 'host-settings.js').trim() : '';
   const effComposerGlowDir = fs.existsSync(path.join(effSrcDir, 'composer-glow.js')) ? effSrcDir : srcDir;
-  const composerGlow = readVerifiedRendererSource(effComposerGlowDir, 'composer-glow.js').trim();
+  const composerGlow = shouldIncludeModule('composer-glow.js') ? readVerifiedRendererSource(effComposerGlowDir, 'composer-glow.js').trim() : '';
   const effTypingPredictionFxDir = fs.existsSync(path.join(effSrcDir, 'typing-prediction-fx.js')) ? effSrcDir : srcDir;
-  const typingPredictionFx = readVerifiedRendererSource(effTypingPredictionFxDir, 'typing-prediction-fx.js').trim();
+  const typingPredictionFx = shouldIncludeModule('typing-prediction-fx.js') ? readVerifiedRendererSource(effTypingPredictionFxDir, 'typing-prediction-fx.js').trim() : '';
   const effDynamicBgDir = fs.existsSync(path.join(effSrcDir, 'dynamic-bg.js')) ? effSrcDir : srcDir;
-  const dynamicBg = readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim();
+  const dynamicBg = shouldIncludeModule('dynamic-bg.js') ? readVerifiedRendererSource(effDynamicBgDir, 'dynamic-bg.js').trim() : '';
   const effSidebarAccountDir = fs.existsSync(path.join(effSrcDir, 'sidebar-account.js')) ? effSrcDir : srcDir;
-  const sidebarAccount = readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim();
+  const sidebarAccount = shouldIncludeModule('sidebar-account.js') ? readVerifiedRendererSource(effSidebarAccountDir, 'sidebar-account.js').trim() : '';
   if (!contextSettingsUi) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'context-settings-ui.js'));
-  if (!hostSettings) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'host-settings.js'));
-  if (!composerGlow) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effComposerGlowDir, 'composer-glow.js'));
-  if (!typingPredictionFx) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effTypingPredictionFxDir, 'typing-prediction-fx.js'));
-  if (!dynamicBg) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effDynamicBgDir, 'dynamic-bg.js'));
-  if (!sidebarAccount) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'sidebar-account.js'));
+  if (!isIdeTarget && !hostSettings) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'host-settings.js'));
+  if (!isIdeTarget && !composerGlow) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effComposerGlowDir, 'composer-glow.js'));
+  if (!isIdeTarget && !typingPredictionFx) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effTypingPredictionFxDir, 'typing-prediction-fx.js'));
+  if (!isIdeTarget && !dynamicBg) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effDynamicBgDir, 'dynamic-bg.js'));
+  if (!isIdeTarget && !sidebarAccount) throw new Error('[构建中止] 必需渲染模块为空: ' + path.join(effSrcDir, 'sidebar-account.js'));
   const trendPulse = readVerifiedRendererSource(effSrcDir, 'trend-pulse.js').trim();
-  const contextInspector = readVerifiedRendererSource(effSrcDir, 'context-inspector.js').trim();  const executionTrace = readVerifiedRendererSource(effSrcDir, 'execution-trace.js').trim();
+  const contextInspector = readVerifiedRendererSource(effSrcDir, 'context-inspector.js').trim();
+  const executionTrace = readVerifiedRendererSource(effSrcDir, 'execution-trace.js').trim();
   const agentCollabHub = readVerifiedRendererSource(effSrcDir, 'agent-collab-hub.js').trim();
   const auditWidgets = readVerifiedRendererSource(effSrcDir, 'audit-widgets.js').trim();
   const crossSessionInsights = readVerifiedRendererSource(effSrcDir, 'cross-session-insights.js').trim();
   const quotaBoard = readVerifiedRendererSource(effSrcDir, 'quota-board.js').trim();
   const readOptionalRendererModule = (fileName, fallbackDir = effSrcDir) => {
+    if (!shouldIncludeModule(fileName)) return '';
     const p1 = path.join(effSrcDir, fileName);
     const p2 = path.join(fallbackDir, fileName);
     const p3 = path.join(srcDir, fileName);
@@ -247,13 +287,14 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 
-  if (!output.includes('buildNativeSettingsPageHtml') || !output.includes('createHostSettingsController')) {
+  if (!isIdeTarget && (!output.includes('buildNativeSettingsPageHtml') || !output.includes('createHostSettingsController'))) {
     throw new Error('[构建中止] 生成的渲染产物缺少原生设置页核心符号，已拒绝写出残缺构建');
   }
   const buildId = require('node:crypto').createHash('sha256').update(output).digest('hex').slice(0, 16);
   output = output.replace('__AG_RENDER_BUILD_ID__', buildId);
+  fs.mkdirSync(path.dirname(effTargetFile), { recursive: true });
   fs.writeFileSync(effTargetFile, output, 'utf8');
-  if (effTargetFile === targetFile) {
+  if (!isIdeTarget && effTargetFile === targetFile) {
     try {
       const sidecarI18nPath = path.join(rootDir, 'sidecars', 'panel', 'sidecar-i18n.json');
       const sidecarDicts = { 'zh-CN': {}, 'zh-TW': {}, en: {} };
@@ -277,11 +318,20 @@ function buildRenderer(options = {}) {
       }
     } catch { }
   }
-  console.log(`渲染层构建完成: ${effTargetFile} (v${meterVersion}, ${Buffer.byteLength(output, 'utf8')} 字节)`);
+  const builtBytes = Buffer.byteLength(output, 'utf8');
+  console.log(`渲染层构建完成: ${effTargetFile} (v${meterVersion}, ${builtBytes} 字节${isIdeTarget ? ', target=ide' : ''})`);
+  return {
+    targetFile: effTargetFile,
+    bytes: builtBytes,
+    version: meterVersion,
+    buildId,
+    target: isIdeTarget ? 'ide' : 'desktop'
+  };
 }
 
 if (require.main === module) {
-  buildRenderer();
+  const isIdeArg = process.argv.includes('--ide') || process.argv.includes('--target=ide');
+  buildRenderer(isIdeArg ? { target: 'ide' } : {});
 }
 
-module.exports = { buildRenderer, assertNoTruncationMarker };
+module.exports = { buildRenderer, assertNoTruncationMarker, IDE_EXCLUDED_RENDERER_MODULES };
