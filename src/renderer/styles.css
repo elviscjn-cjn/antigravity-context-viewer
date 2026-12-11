@@ -20151,6 +20151,12 @@
       margin-inline-end: 3px;
       align-self: center;
     }
+    :host([data-theme="light"]) .dock-aux-context-bar,
+    :host([data-panel-tone="light"]) .dock-aux-context-bar {
+      background: #f4f5f7 !important;
+      border-bottom-color: rgba(15, 23, 42, 0.10) !important;
+      color: #18181b;
+    }
     :host([data-theme="light"]) .dock-aux-context-bar:not([data-pbar-wrap="true"]):not([data-header-wrap="true"]) > .fsp-pbar.is-merged-into-aux-bar::before,
     :host([data-panel-tone="light"]) .dock-aux-context-bar:not([data-pbar-wrap="true"]):not([data-header-wrap="true"]) > .fsp-pbar.is-merged-into-aux-bar::before,
     :host([data-theme="light"]) .dock-aux-context-bar:not([data-pbar-wrap="true"]):not([data-header-wrap="true"]) > .panel-header-actions.is-merged-into-aux-bar::before,
@@ -20696,6 +20702,8 @@
       transition: border-color 140ms ease, color 140ms ease;
     }
     .fsp-gbtn:hover { color: var(--fsp-fg-strong); border-color: var(--fsp-b); }
+    .fsp-rst { border-color: rgba(79, 203, 159, 0.55); color: var(--fsp-g); background: rgba(79, 203, 159, 0.10); }
+    .fsp-rst:hover { border-color: var(--fsp-g); color: var(--fsp-fg-strong); background: rgba(79, 203, 159, 0.22); }
 
     .fsp-guide {
       display: flex;
@@ -20882,8 +20890,9 @@
     .fsp-st { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; min-width: 0; }
     .fsp-st .fsp-p2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .fsp-st .fsp-r { margin-inline-start: auto; display: flex; gap: 7px; align-items: center; flex: none; }
-    .fsp-run { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fsp-b); }
+    .fsp-run { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fsp-b); animation: fspIdleBreathe 2.8s ease-in-out infinite; }
     .fsp-run.fsp-live { animation: fspPulse 1.6s ease-out infinite; }
+    @keyframes fspIdleBreathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(91, 147, 248, 0.42), 0 0 0 2px rgba(91, 147, 248, 0.14); opacity: 0.86; } 50% { box-shadow: 0 0 0 4px rgba(91, 147, 248, 0.08), 0 0 8px rgba(91, 147, 248, 0.45); opacity: 1; } }
     @keyframes fspPulse { 0% { box-shadow: 0 0 0 0 rgba(91, 147, 248, 0.55); } 70% { box-shadow: 0 0 0 6px rgba(91, 147, 248, 0); } 100% { box-shadow: 0 0 0 0 rgba(91, 147, 248, 0); } }
     .fsp-seg { display: flex; gap: 3px; }
     .fsp-seg i { width: 12px; height: 6px; border-radius: 2px; background: rgba(128, 128, 128, 0.22); display: block; }
@@ -20950,8 +20959,22 @@
     .fsp-sarr-spot { color: var(--fsp-a); }
     .fsp-emp { text-align: left !important; padding: 6px 0 !important; }
     .fsp-root hr { border: 0; border-top: 1px solid var(--fsp-ln); margin: 5px 0; flex: none; width: 100%; }
-    .fsp-bar { display: flex; gap: 2px; height: 7px; border-radius: 2px; overflow: hidden; }
+    .fsp-bar { position: relative; display: flex; gap: 2px; height: 7px; border-radius: 2px; overflow: hidden; }
     .fsp-bar i { display: block; height: 100%; }
+    .fsp-req tbody tr:first-child .fsp-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 38%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+      transform: translateX(-140%);
+      animation: fspBarSheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      pointer-events: none;
+    }
+    @keyframes fspBarSheen {
+      0% { transform: translateX(-140%); }
+      55%, 100% { transform: translateX(340%); }
+    }
     .fsp-tb { margin-bottom: 5px; flex: none; }
     .fsp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-inline-end: 4px; vertical-align: middle; }
     .fsp-wa { color: var(--fsp-a); }
@@ -21188,7 +21211,7 @@
     .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(416px, calc(100% - 12px)); height: 100%; z-index: 26; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.42); animation: fspDrawerIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 12px 0 32px rgba(0, 0, 0, 0.42); }
     @media (prefers-reduced-motion: reduce) {
-      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run.fsp-live {
+      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar::after {
         animation: none !important;
         transition: none !important;
       }

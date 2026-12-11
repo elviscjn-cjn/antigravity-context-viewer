@@ -14951,6 +14951,26 @@
     };
   }
 
+  /**
+   * 将上下文变更原始事件类型归一化到完整面板标准 8 类枚举，避免裸英文内部键漏出到 UI
+   */
+  function normalizeFullPanelEventType(rawType, rawSummary = '') {
+    const matchText = (text) => {
+      if (!text) return null;
+      if (/compact/.test(text)) return 'compaction';
+      if (/inject|skill|rule|mcp/.test(text)) return 'injection';
+      if (/cache|prefix_break/.test(text)) return 'cache_break';
+      if (/retry|backoff/.test(text)) return 'retry';
+      if (/trim|drop|prune|truncat|shrink/.test(text)) return 'trim';
+      if (/err|fail|abort|interrupt|fatal/.test(text)) return 'error';
+      if (/switch|model|agent|route|mode|handoff/.test(text)) return 'switch';
+      return null;
+    };
+    const rt = String(rawType || '').trim().toLowerCase();
+    const rs = String(rawSummary || '').trim().toLowerCase();
+    return matchText(rt) || matchText(rs) || 'other';
+  }
+
   function buildFullSessionLedger(input = {}) {
     const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
     const tl = input.timeline && typeof input.timeline === 'object' ? input.timeline : null;
@@ -15122,6 +15142,7 @@
       turnToReqRange.set(turnIndex, tr);
     }
 
+    const reqByNumMap = new Map(asc.map((r) => [r.n, r]));
     const resolveReqForStep = (stIdx) => {
       if (stIdx == null) return asc.length ? asc[asc.length - 1].n : null;
       if (stepToReqNum.has(stIdx)) return stepToReqNum.get(stIdx);
@@ -15133,6 +15154,23 @@
       return best || (asc[0]?.n ?? null);
     };
 
+    // 历史步骤缺时间戳时，优先锚定关联请求的时间区间按序号微偏移插值，绝不以墙上 nowMs 污染历史坐标
+    const stepToReqTimeMs = (stIdx, offsetSeq = 0) => {
+      const reqNum = resolveReqForStep(stIdx);
+      const req = reqNum != null ? reqByNumMap.get(reqNum) : null;
+      if (req && req.timestampMs > 0) {
+        const durMs = Math.max(400, Math.round((req.modelDurationSec || 0.5) * 1000));
+        const baseStart = req.timestampMs - durMs;
+        const jitterMs = Math.min(Math.max(0, durMs - 80), Math.max(0, Number(offsetSeq) || 0) * 120);
+        return Math.max(1, baseStart + jitterMs);
+      }
+      const fallbackReq = asc.length ? asc[asc.length - 1] : null;
+      if (fallbackReq && fallbackReq.timestampMs > 0) {
+        return Math.max(1, fallbackReq.timestampMs - Math.max(0, Number(offsetSeq) || 0) * 120);
+      }
+      return nowMs;
+    };
+
     const commands = rawCmds.map((c, idx) => {
       const stIdx = Number.isInteger(c?.stepIndex) ? c.stepIndex : null;
       const status = normalizeFullPanelCommandStatus(c);
@@ -15142,7 +15180,9 @@
         : ((c?.durationMs != null && Number.isFinite(Number(c.durationMs)) && Number(c.durationMs) >= 0)
           ? Number((Number(c.durationMs) / 1000).toFixed(2))
           : null);
-      const tsMs = Number(c?.timestamp || 0) || nowMs;
+      const rawTs = Number(c?.timestamp || c?.startMs || 0);
+      const tsMs = (Number.isFinite(rawTs) && rawTs > 0) ? rawTs : stepToReqTimeMs(stIdx, idx);
+      const endMs = dur != null ? tsMs + Math.round(dur * 1000) : tsMs;
       return {
         id: String(c?.id || `cmd-${idx}`),
         stepId: stIdx != null ? stIdx : -(idx + 1),
@@ -15156,22 +15196,33 @@
         isSlow: Boolean(c?.isSlow || (dur != null && dur >= 5)),
         isBackground: status === 'background' || Boolean(c?.isBackground),
         timestampMs: tsMs,
-        relSec: Number(((tsMs - nowMs) / 1000).toFixed(2)),
+        endMs,
+        relSec: 0,
         outputPreview: String(c?.outputPreview || '').trim()
       };
     }).sort((a, b) => (b.stepIndex ?? -1) - (a.stepIndex ?? -1) || b.timestampMs - a.timestampMs);
 
+    // 四源无条件去重融合构建完整 6 轨 steps（rawTraceNodes + asc 模型/子代理 + commands + rawFiles 文件/检索）
     const steps = [];
     const seenStepKeys = new Set();
+    const seenStepLane = new Set();
+    const seenStepLaneFile = new Set();
     let syntheticStepSeq = 1;
     const addStep = (item) => {
       const key = `${item.stepId}:${item.lane}:${item.summary.slice(0, 48)}`;
-      if (seenStepKeys.has(key)) return;
+      if (seenStepKeys.has(key)) return false;
       seenStepKeys.add(key);
+      seenStepLane.add(`${item.stepId}:${item.lane}`);
+      if (item.fileRef) {
+        seenStepLaneFile.add(`${item.stepId}:${item.lane}:${String(item.fileRef).toLowerCase()}`);
+      }
       steps.push(item);
+      return true;
     };
 
-    for (const node of rawTraceNodes) {
+    // 来源 1：执行轨迹原始节点
+    for (let ni = 0; ni < rawTraceNodes.length; ni++) {
+      const node = rawTraceNodes[ni];
       if (!node || typeof node !== 'object') continue;
       const stIdx = Number.isInteger(node.stepIndex) ? node.stepIndex : syntheticStepSeq++;
       const cat = String(node.category || '').toLowerCase();
@@ -15189,8 +15240,12 @@
       const dur = (node.durationSec != null && Number.isFinite(Number(node.durationSec)) && Number(node.durationSec) >= 0)
         ? Number(node.durationSec)
         : null;
-      const startMs = Number(node.startMs || node.timestamp || 0) || nowMs;
-      const endMs = Number(node.endMs || 0) || (dur != null ? startMs + dur * 1000 : startMs);
+      const rawStart = Number(node.startMs || node.timestamp || 0);
+      const startMs = (Number.isFinite(rawStart) && rawStart > 0) ? rawStart : stepToReqTimeMs(stIdx, ni);
+      const rawEnd = Number(node.endMs || 0);
+      const endMs = (Number.isFinite(rawEnd) && rawEnd > 0)
+        ? Math.max(startMs, rawEnd)
+        : (dur != null ? startMs + Math.round(dur * 1000) : startMs);
       const hasExit = node.exitCode !== null && node.exitCode !== undefined && Number.isFinite(Number(node.exitCode));
       const stStatus = lane === 'command'
         ? normalizeFullPanelCommandStatus({ status: node.status, exitCode: node.exitCode, isBackground: node.isBackground })
@@ -15207,7 +15262,8 @@
         isEstimated: Boolean(node.isEstimated || (lane !== 'model' && toolExecEstimated && dur != null)),
         startMs,
         endMs,
-        relSec: Number(((startMs - nowMs) / 1000).toFixed(2)),
+        relSec: 0,
+        endRelSec: 0,
         status: stStatus,
         exitCode: hasExit ? Number(node.exitCode) : null,
         isFailed: stStatus === 'failed',
@@ -15217,29 +15273,35 @@
       });
     }
 
-    if (!steps.length && asc.length) {
-      for (const r of asc) {
-        addStep({
-          stepId: r.stepIndex,
-          lane: r.agentRole === 'subagent' ? 'subagent' : 'model',
-          opName: 'model',
-          summary: r.modelShort,
-          reqNum: r.n,
-          durationSec: r.modelDurationSec,
-          isEstimated: false,
-          startMs: r.timestampMs - Math.round((r.modelDurationSec || 0) * 1000),
-          endMs: r.timestampMs,
-          relSec: r.relSec,
-          status: r.status,
-          exitCode: null,
-          isFailed: r.isFailed,
-          isRunning: r.isStreaming,
-          fileRef: null,
-          tokens: r.freshInputTokens
-        });
-      }
+    // 来源 2：全部模型与子代理请求无条件补入（废除旧的 !steps.length 短路判断）
+    for (const r of asc) {
+      const lane = r.agentRole === 'subagent' ? 'subagent' : 'model';
+      if (seenStepLane.has(`${r.stepIndex}:${lane}`)) continue;
+      const durMs = Math.round((r.modelDurationSec || 0.4) * 1000);
+      const startMs = Math.max(1, r.timestampMs - durMs);
+      const endMs = Math.max(startMs, r.timestampMs);
+      addStep({
+        stepId: r.stepIndex,
+        lane,
+        opName: lane === 'subagent' ? 'subagent' : 'model',
+        summary: r.agentRole === 'subagent' ? `${r.modelShort} (${r.agentName})` : r.modelShort,
+        reqNum: r.n,
+        durationSec: r.modelDurationSec,
+        isEstimated: false,
+        startMs,
+        endMs,
+        relSec: 0,
+        endRelSec: 0,
+        status: r.status,
+        exitCode: null,
+        isFailed: r.isFailed,
+        isRunning: r.isStreaming,
+        fileRef: null,
+        tokens: r.freshInputTokens
+      });
     }
 
+    // 来源 3：全部命令与后台任务无条件去重补入
     for (const c of commands) {
       addStep({
         stepId: c.stepId,
@@ -15250,8 +15312,9 @@
         durationSec: c.durationSec,
         isEstimated: false,
         startMs: c.timestampMs,
-        endMs: c.durationSec != null ? c.timestampMs + c.durationSec * 1000 : c.timestampMs,
-        relSec: c.relSec,
+        endMs: c.endMs,
+        relSec: 0,
+        endRelSec: 0,
         status: c.status,
         exitCode: c.exitCode,
         isFailed: c.status === 'failed',
@@ -15261,10 +15324,112 @@
       });
     }
 
+    // 来源 4：文件读写与检索活动无条件去重补入 file / search 泳道，确保多文件会话轨道饱满可见
+    let fileSynthSeq = 0;
+    for (const f of rawFiles) {
+      if (!f || typeof f !== 'object') continue;
+      const baseName = String(f.basename || (f.path ? String(f.path).split(/[\\/]/).pop() : '')).trim();
+      if (!baseName) continue;
+      const ops = Array.isArray(f.operations) && f.operations.length ? f.operations : null;
+      if (ops) {
+        for (let oi = 0; oi < ops.length; oi++) {
+          const op = ops[oi];
+          if (!op || typeof op !== 'object') continue;
+          const okind = String(op.kind || f.primaryKind || 'read').toLowerCase();
+          const lane = okind === 'search' ? 'search' : 'file';
+          const stIdx = Number.isInteger(op.stepIndex) ? op.stepIndex : (Number.isInteger(f.lastStepIndex) ? f.lastStepIndex : null);
+          const stepId = stIdx != null ? stIdx : -(10000 + (++fileSynthSeq));
+          if (seenStepLaneFile.has(`${stepId}:${lane}:${baseName.toLowerCase()}`)) continue;
+          const rawTs = Number(op.timestamp || op.startMs || 0);
+          const startMs = (Number.isFinite(rawTs) && rawTs > 0) ? rawTs : stepToReqTimeMs(stIdx, oi + 1);
+          const hasDur = op.durationSec != null && Number.isFinite(Number(op.durationSec)) && Number(op.durationSec) >= 0;
+          const estDur = okind === 'write' ? 0.45 : (okind === 'search' ? 0.35 : 0.22);
+          const dur = hasDur ? Number(op.durationSec) : estDur;
+          const endMs = startMs + Math.round(dur * 1000);
+          const opName = okind === 'write' ? 'edit_file' : (okind === 'search' ? 'search_files' : 'read_file');
+          const summary = op.range ? `${baseName} (${op.range})` : baseName;
+          addStep({
+            stepId,
+            lane,
+            opName,
+            summary,
+            reqNum: resolveReqForStep(stIdx),
+            durationSec: dur,
+            isEstimated: !hasDur,
+            startMs,
+            endMs,
+            relSec: 0,
+            endRelSec: 0,
+            status: 'completed',
+            exitCode: null,
+            isFailed: false,
+            isRunning: false,
+            fileRef: baseName,
+            tokens: Math.max(0, Math.round(Number(op.tokens || 0)))
+          });
+        }
+      } else {
+        const stIdx = Number.isInteger(f.lastStepIndex) ? f.lastStepIndex : null;
+        if ((f.writeCount || 0) > 0 || (f.readCount || 0) > 0) {
+          const isWrite = (f.writeCount || 0) > 0;
+          const stepId = stIdx != null ? stIdx : -(10000 + (++fileSynthSeq));
+          if (!seenStepLaneFile.has(`${stepId}:file:${baseName.toLowerCase()}`)) {
+            const startMs = stepToReqTimeMs(stIdx, 1);
+            const dur = isWrite ? 0.45 : 0.22;
+            addStep({
+              stepId,
+              lane: 'file',
+              opName: isWrite ? 'edit_file' : 'read_file',
+              summary: baseName,
+              reqNum: resolveReqForStep(stIdx),
+              durationSec: dur,
+              isEstimated: true,
+              startMs,
+              endMs: startMs + Math.round(dur * 1000),
+              relSec: 0,
+              endRelSec: 0,
+              status: 'completed',
+              exitCode: null,
+              isFailed: false,
+              isRunning: false,
+              fileRef: baseName,
+              tokens: 0
+            });
+          }
+        }
+        if ((f.searchCount || 0) > 0) {
+          const stepId = stIdx != null ? stIdx : -(10000 + (++fileSynthSeq));
+          if (!seenStepLaneFile.has(`${stepId}:search:${baseName.toLowerCase()}`)) {
+            const startMs = stepToReqTimeMs(stIdx, 2);
+            const dur = 0.35;
+            addStep({
+              stepId,
+              lane: 'search',
+              opName: 'search_files',
+              summary: baseName,
+              reqNum: resolveReqForStep(stIdx),
+              durationSec: dur,
+              isEstimated: true,
+              startMs,
+              endMs: startMs + Math.round(dur * 1000),
+              relSec: 0,
+              endRelSec: 0,
+              status: 'completed',
+              exitCode: null,
+              isFailed: false,
+              isRunning: false,
+              fileRef: baseName,
+              tokens: 0
+            });
+          }
+        }
+      }
+    }
+
     // 把关联到请求的工具耗时累加到请求对象上，仅在无真实工具耗时时保持 0
     const toolDurByReq = new Map();
     for (const st of steps) {
-      if (st.lane !== 'model' && st.reqNum != null && Number.isFinite(st.durationSec) && st.durationSec > 0) {
+      if (st.lane !== 'model' && st.lane !== 'subagent' && st.reqNum != null && Number.isFinite(st.durationSec) && st.durationSec > 0) {
         toolDurByReq.set(st.reqNum, (toolDurByReq.get(st.reqNum) || 0) + st.durationSec);
       }
     }
@@ -15276,6 +15441,52 @@
     }
 
     steps.sort((a, b) => b.stepId - a.stepId || b.startMs - a.startMs);
+
+    // 统一计算会话真实活动起止时刻与时间轴锚点：流式/运行中锚定墙上时钟，历史静置会话锚定末次活动时刻
+    let firstActivityMs = Infinity;
+    let lastActivityMs = 0;
+    const recordRange = (sMs, eMs) => {
+      if (Number.isFinite(sMs) && sMs > 0) {
+        if (sMs < firstActivityMs) firstActivityMs = sMs;
+        if (sMs > lastActivityMs) lastActivityMs = sMs;
+      }
+      if (Number.isFinite(eMs) && eMs > 0) {
+        if (eMs < firstActivityMs) firstActivityMs = eMs;
+        if (eMs > lastActivityMs) lastActivityMs = eMs;
+      }
+    };
+    for (const r of asc) {
+      const rStart = r.timestampMs - Math.round((r.totalDurationSec || r.modelDurationSec || 0) * 1000);
+      recordRange(rStart, r.timestampMs);
+    }
+    for (const c of commands) {
+      recordRange(c.timestampMs, c.endMs);
+    }
+    for (const s of steps) {
+      recordRange(s.startMs, s.endMs);
+    }
+    if (!Number.isFinite(firstActivityMs)) firstActivityMs = 0;
+
+    const latestAscReq = asc.length ? asc[asc.length - 1] : null;
+    const isLiveStreaming = Boolean(latestAscReq?.isStreaming || steps.some((s) => s.isRunning));
+    const runningCount = (isLiveStreaming ? 1 : 0) + commands.filter((c) => c.status === 'running' || c.status === 'background').length;
+    const isTimelineLiveAnchored = Boolean(isLiveStreaming || runningCount > 0 || !lastActivityMs);
+    const timelineAnchorMs = isTimelineLiveAnchored ? nowMs : lastActivityMs;
+    const sessionSpanSec = (firstActivityMs > 0 && lastActivityMs >= firstActivityMs)
+      ? Math.max(10, Math.ceil((lastActivityMs - firstActivityMs) / 1000))
+      : 0;
+
+    // 所有相对秒坐标一律相对于 timelineAnchorMs 计算，彻底消灭历史静置会话坐标飞出可视窗的问题
+    for (const r of asc) {
+      r.relSec = Number(((r.timestampMs - timelineAnchorMs) / 1000).toFixed(2));
+    }
+    for (const c of commands) {
+      c.relSec = Number(((c.timestampMs - timelineAnchorMs) / 1000).toFixed(2));
+    }
+    for (const s of steps) {
+      s.relSec = Number(((s.startMs - timelineAnchorMs) / 1000).toFixed(2));
+      s.endRelSec = Number((((s.endMs || s.startMs) - timelineAnchorMs) / 1000).toFixed(2));
+    }
 
     const files = rawFiles.map((f) => {
       const baseName = String(f?.basename || (f?.path ? String(f.path).split(/[\\/]/).pop() : '')).trim();
@@ -15316,14 +15527,25 @@
 
     const events = rawEvents.map((ev, idx) => {
       const stIdx = Number.isInteger(ev?.stepIndex) ? ev.stepIndex : null;
-      const tp = String(ev?.type || 'other').trim().toLowerCase();
+      const rawType = String(ev?.type || 'other').trim().toLowerCase();
+      const rawSummary = String(ev?.summary || ev?.label || ev?.detail || '').trim();
+      const normType = normalizeFullPanelEventType(rawType, rawSummary);
       const delta = ev?.tokensSaved > 0 ? -Math.abs(Number(ev.tokensSaved)) : (ev?.deltaTokens != null ? Number(ev.deltaTokens) : 0);
+      const rawSumLow = rawSummary.toLowerCase();
+      const summaryNeedsLocale = !rawSummary
+        || rawSumLow === rawType
+        || /^[a-z0-9]+(?:_[a-z0-9]+)+$/i.test(rawSummary)
+        || /^(?:unknown_drop|model|model_switch|cache_break|compaction|prune|inject|injection|retry|error|trim|switch|other|handoff|mode|context_jump)$/i.test(rawSumLow);
       return {
         id: `ev-${idx}-${stIdx ?? 'na'}`,
         stepIndex: stIdx,
         reqNum: resolveReqForStep(stIdx),
-        type: tp,
-        summary: String(ev?.summary || ev?.label || ev?.detail || tp).trim(),
+        type: normType,
+        rawType,
+        summary: rawSummary || normType,
+        summaryNeedsLocale,
+        fromModel: ev?.fromModel ? String(ev.fromModel).trim() : null,
+        toModel: ev?.toModel ? String(ev.toModel).trim() : null,
         deltaTokens: Number.isFinite(delta) ? Math.round(delta) : 0,
         tokensSaved: Math.max(0, Math.round(Number(ev?.tokensSaved || 0)))
       };
@@ -15513,11 +15735,40 @@
     const seenGrowth = new Set();
     for (let i = 0; i < asc.length; i++) {
       const r = asc[i];
-      const nextR = asc[i + 1] || null;
-      const reqDelta = nextR && nextR.contextTokens > r.contextTokens
-        ? (nextR.contextTokens - r.contextTokens)
+      // 严格仅与同一 agentName 的相邻请求比较上下文净增，同时剔除缓存失效重读导致的虚高 freshInput
+      let prevSameAgentReq = null;
+      for (let j = i - 1; j >= 0; j--) {
+        if (asc[j].agentName === r.agentName) {
+          prevSameAgentReq = asc[j];
+          break;
+        }
+      }
+      let nextSameAgentReq = null;
+      for (let j = i + 1; j < asc.length; j++) {
+        if (asc[j].agentName === r.agentName) {
+          nextSameAgentReq = asc[j];
+          break;
+        }
+      }
+      const isCacheReread = Boolean(
+        r.cacheBreak
+        || (r.cacheReadTokens === 0 && prevSameAgentReq && prevSameAgentReq.contextTokens > 16000 && !(r.compactedFrom > 0))
+      );
+      const effectiveFresh = isCacheReread
+        ? (prevSameAgentReq && r.contextTokens > prevSameAgentReq.contextTokens
+          ? (r.contextTokens - prevSameAgentReq.contextTokens)
+          : Math.min(r.freshInputTokens, Math.max(0, r.regularOutputTokens)))
         : r.freshInputTokens;
-      const relSteps = (stepsByReq.get(r.n) || []).filter((s) => s.lane !== 'model');
+      const selfGrowth = (effectiveFresh + r.regularOutputTokens) > 0
+        ? (effectiveFresh + r.regularOutputTokens)
+        : effectiveFresh;
+      let reqDelta = selfGrowth;
+      if (nextSameAgentReq && !(nextSameAgentReq.compactedFrom > 0) && nextSameAgentReq.contextTokens > r.contextTokens) {
+        const sameDiff = nextSameAgentReq.contextTokens - r.contextTokens;
+        const poolCap = Math.max(effectiveFresh + r.outputTokens, sameDiff);
+        reqDelta = Math.min(sameDiff, poolCap);
+      }
+      const relSteps = (stepsByReq.get(r.n) || []).filter((s) => s.lane !== 'model' && s.lane !== 'subagent');
       if (relSteps.length > 0) {
         const exactSum = relSteps.reduce((acc, s) => acc + (s.tokens > 0 ? s.tokens : 0), 0);
         const needEst = relSteps.filter((s) => s.tokens <= 0);
@@ -15541,7 +15792,7 @@
             isEstimated: isEst
           });
         }
-      } else if (r.freshInputTokens > 0) {
+      } else if (effectiveFresh > 0) {
         const gk = `req:${r.n}:${r.stepIndex}`;
         if (!seenGrowth.has(gk)) {
           seenGrowth.add(gk);
@@ -15549,10 +15800,10 @@
             stepIndex: r.stepIndex,
             reqNum: r.n,
             opName: 'model',
-            label: `R${r.n} ${r.modelShort}`,
+            label: r.agentRole === 'subagent' ? `${r.modelShort} (${r.agentName})` : r.modelShort,
             category: 'dialogue',
-            addedTokens: r.freshInputTokens,
-            isEstimated: false
+            addedTokens: effectiveFresh,
+            isEstimated: isCacheReread
           });
         }
       }
@@ -15584,7 +15835,7 @@
           stepIndex: stIdx,
           reqNum: stObj ? stObj.reqNum : resolveReqForStep(stIdx),
           tokens: Math.max(0, Math.round(Number(op.tokens || stObj?.tokens || 0))),
-          timestampMs: Number(op.timestamp || stObj?.startMs || nowMs)
+          timestampMs: Number(op.timestamp || stObj?.startMs || stepToReqTimeMs(stIdx) || nowMs)
         });
       }
     }
@@ -15613,13 +15864,16 @@
     // 按程序聚合命令统计
     const programStats = computeCommandProgramStats(commands);
 
-    // 基于真实请求时间与速率生成示波器吞吐采样序列
+    // 基于真实请求时间与速率生成 4 点立体脉冲包络采样序列（相对 timelineAnchorMs 计算）
     const flowSamples = [];
     for (const r of asc) {
       const totalDur = Math.max(0.4, r.totalDurationSec || r.modelDurationSec || 1);
-      const ttft = Math.max(0.2, r.ttftSec != null ? r.ttftSec : Math.min(totalDur * 0.4, 1.0));
+      const ttft = Math.max(0.2, r.ttftSec != null ? Math.min(r.ttftSec, totalDur * 0.85) : Math.min(totalDur * 0.4, 1.0));
       const endMs = r.timestampMs;
       const startMs = endMs - Math.round(totalDur * 1000);
+      const ttftEndMs = Math.min(endMs - 60, startMs + Math.round(ttft * 1000));
+      const ttftPeakMs = startMs + Math.round(ttft * 500);
+      const streamPeakMs = Math.min(endMs - 20, ttftEndMs + Math.max(100, Math.round((endMs - ttftEndMs) * 0.45)));
       const readRate = Math.round((r.freshInputTokens + r.cacheReadTokens) / Math.max(0.2, ttft));
       const outRate = r.tps != null
         ? r.tps
@@ -15627,24 +15881,22 @@
       const costRate = r.isPriced && Number.isFinite(r.costUSD)
         ? Number(((r.costUSD / Math.max(0.5, totalDur)) * 60).toFixed(4))
         : 0;
-      flowSamples.push({
-        relSec: Number(((startMs - nowMs) / 1000).toFixed(2)),
-        timestampMs: startMs,
-        readRateTokSec: readRate,
-        outRateTokSec: 0,
-        costRateUsdMin: costRate,
-        reqNum: r.n,
-        isStreaming: false
-      });
-      flowSamples.push({
-        relSec: r.relSec,
-        timestampMs: endMs,
-        readRateTokSec: Math.round(readRate * 0.15),
-        outRateTokSec: outRate,
-        costRateUsdMin: costRate,
-        reqNum: r.n,
-        isStreaming: Boolean(r.isStreaming)
-      });
+      const pushSample = (ts, rd, out, cost, streaming) => {
+        flowSamples.push({
+          relSec: Number(((ts - timelineAnchorMs) / 1000).toFixed(2)),
+          timestampMs: ts,
+          readRateTokSec: Math.max(0, Math.round(rd)),
+          outRateTokSec: Math.max(0, Number(out.toFixed(1))),
+          costRateUsdMin: Math.max(0, Number(cost.toFixed(4))),
+          reqNum: r.n,
+          isStreaming: Boolean(streaming)
+        });
+      };
+      // 1) 请求发起前沿 2) TTFT 提示词与缓存高速吞吐峰值 3) Streaming 生成峰值 4) 生成收尾采样
+      pushSample(startMs, readRate * 0.65, 0, costRate * 0.7, false);
+      pushSample(ttftPeakMs, readRate, 0, costRate, false);
+      pushSample(streamPeakMs, readRate * 0.12, outRate, costRate, Boolean(r.isStreaming));
+      pushSample(endMs, readRate * 0.05, outRate * 0.82, costRate * 0.85, Boolean(r.isStreaming));
     }
     flowSamples.sort((a, b) => a.timestampMs - b.timestampMs);
 
@@ -15757,15 +16009,20 @@
       : (Array.isArray(scan?.session?.attachments) ? scan.session.attachments : []);
     const unreadableAttachments = attachments.filter((a) => a && (a.status === 'unreadable' || a.status === 'unknown' || a.error)).length;
 
-    const latestReq = requests[0] || null;
-    const isLiveStreaming = Boolean(latestReq?.isStreaming || steps.some((s) => s.isRunning));
-    const idleSec = latestReq ? Math.max(0, Math.round((nowMs - latestReq.timestampMs) / 1000)) : null;
+    const idleSec = lastActivityMs > 0
+      ? (isLiveStreaming || runningCount > 0 ? 0 : Math.max(0, Math.floor((nowMs - lastActivityMs) / 1000)))
+      : null;
 
     const contextUsedSource = (dbCtx?.usedTokens != null || latest?.actual != null || requests[0]?.contextTokens != null)
       ? 'reported'
       : (latestCtxUsed > 0 ? 'estimated' : 'unknown');
     const ledger = {
       nowMs,
+      firstActivityMs,
+      lastActivityMs,
+      timelineAnchorMs,
+      isTimelineLiveAnchored,
+      sessionSpanSec,
       route: String(input.route || tl?.cascadeId || '').trim(),
       sessionTitle: String(input.sessionTitle || tl?.sessionTitle || scan?.session?.title || '').trim(),
       requests,
@@ -15793,7 +16050,7 @@
       toolExecEstimated,
       isLiveStreaming,
       idleSec,
-      runningCount: (isLiveStreaming ? 1 : 0) + commands.filter((c) => c.status === 'running' || c.status === 'background').length
+      runningCount
     };
     ledger.totals = computeFullSessionScopedStats(ledger, null, null);
     return ledger;
@@ -15803,6 +16060,7 @@
     FULL_PANEL_CARD_IDS,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
+    normalizeFullPanelEventType,
     computeCommandProgramStats,
     buildFullSessionLedger,
     computeFullSessionScopedStats,
