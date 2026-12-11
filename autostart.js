@@ -436,7 +436,9 @@ ${args.map((a) => `    <string>${escapeXml(a)}</string>`).join('\n')}
   <key>KeepAlive</key>
   <${keepAlive ? 'true' : 'false'}/>${keepAlive ? '\n  <key>ThrottleInterval</key>\n  <integer>10</integer>' : ''}
   <key>ProcessType</key>
-  <string>${keepAlive ? 'Background' : 'Interactive'}</string>
+  <string>Interactive</string>
+  <key>AbandonProcessGroup</key>
+  <true/>
   <key>StandardOutPath</key>
   <string>${escapeXml(logPath)}</string>
   <key>StandardErrorPath</key>
@@ -557,6 +559,57 @@ async function waitForLaunchAgentUnloaded(exec, domainTarget, options = {}) {
   return false;
 }
 
+function needsLaunchAgentPlistUpgrade(plist) {
+  if (typeof plist !== 'string' || !plist.trim()) return false;
+  const hasBackgroundProcessType = /<key>ProcessType<\/key>\s*<string>\s*Background\s*<\/string>/i.test(plist);
+  const hasAbandonProcessGroupTrue = /<key>AbandonProcessGroup<\/key>\s*<true\s*\/>/i.test(plist);
+  return hasBackgroundProcessType || !hasAbandonProcessGroupTrue;
+}
+
+/**
+ * 原地无损升级旧版 LaunchAgent plist：
+ * - 将 ProcessType=Background 修正为 Interactive，避免 macOS 将直接 spawn 出的客户端锁死在 PRI=4T 节能小核；
+ * - 补齐 AbandonProcessGroup=true，避免卸载或停止守护时波及已拉起的独立客户端进程；
+ * - 完整保留原有的 ProgramArguments、KeepAlive、EnvironmentVariables 等配置。
+ */
+function upgradeLegacyLaunchAgentPlist(plist) {
+  if (typeof plist !== 'string' || !plist.trim()) return plist;
+  let updated = plist;
+
+  if (/<key>ProcessType<\/key>\s*<string>\s*Background\s*<\/string>/i.test(updated)) {
+    updated = updated.replace(
+      /(<key>ProcessType<\/key>\s*<string>)\s*Background\s*(<\/string>)/i,
+      '$1Interactive$2'
+    );
+  } else if (!/<key>ProcessType<\/key>/i.test(updated)) {
+    updated = updated.replace(
+      /(\s*<\/dict>\s*<\/plist>)/i,
+      '\n  <key>ProcessType</key>\n  <string>Interactive</string>$1'
+    );
+  }
+
+  if (/<key>AbandonProcessGroup<\/key>\s*<false\s*\/>/i.test(updated)) {
+    updated = updated.replace(
+      /(<key>AbandonProcessGroup<\/key>\s*)<false\s*\/>/i,
+      '$1<true/>'
+    );
+  } else if (!/<key>AbandonProcessGroup<\/key>\s*<true\s*\/>/i.test(updated)) {
+    if (/<key>ProcessType<\/key>\s*<string>[^<]*<\/string>/i.test(updated)) {
+      updated = updated.replace(
+        /(<key>ProcessType<\/key>\s*<string>[^<]*<\/string>)/i,
+        '$1\n  <key>AbandonProcessGroup</key>\n  <true/>'
+      );
+    } else {
+      updated = updated.replace(
+        /(\s*<\/dict>\s*<\/plist>)/i,
+        '\n  <key>AbandonProcessGroup</key>\n  <true/>$1'
+      );
+    }
+  }
+
+  return updated;
+}
+
 async function enableAutostart(options = {}) {
   const effectiveOptions = options.detectChinese === undefined ? { ...options, detectChinese: true } : options;
   const target = resolveAutostartTarget(effectiveOptions);
@@ -566,13 +619,26 @@ async function enableAutostart(options = {}) {
   if (!status.supported) {
     return { ok: false, action: 'unsupported', ...status };
   }
+  let legacyUpgradedPlist = null;
   if (status.enabled && !effectiveOptions.force) {
-    return { ok: true, action: 'already_enabled', ...status };
+    if (target.kind === 'launchagent') {
+      try {
+        const existingPlist = fs.readFileSync(target.file, 'utf8');
+        if (needsLaunchAgentPlistUpgrade(existingPlist)) {
+          legacyUpgradedPlist = upgradeLegacyLaunchAgentPlist(existingPlist);
+        }
+      } catch {
+        legacyUpgradedPlist = null;
+      }
+    }
+    if (!legacyUpgradedPlist) {
+      return { ok: true, action: 'already_enabled', ...status };
+    }
   }
 
   if (target.kind === 'launchagent') {
     fs.mkdirSync(target.dir, { recursive: true });
-    const plist = buildLaunchAgentPlist(effectiveOptions);
+    const plist = legacyUpgradedPlist || buildLaunchAgentPlist(effectiveOptions);
     fs.writeFileSync(target.file, plist, 'utf8');
     const uid = typeof process.getuid === 'function' ? process.getuid() : null;
     const domain = `gui/${uid}`;
@@ -1087,6 +1153,8 @@ module.exports = {
   resolveNodePath,
   buildWatchArgs,
   buildLaunchAgentPlist,
+  needsLaunchAgentPlistUpgrade,
+  upgradeLegacyLaunchAgentPlist,
   buildWindowsRunCommand,
   readLaunchAgentProgramArguments,
   getAutostartStatus,
