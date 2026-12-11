@@ -4318,29 +4318,29 @@
       appearance: none;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      height: 20px;
-      padding: 0 7px;
-      border-radius: 999px;
+      gap: 4px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 6px;
       border: 1px solid var(--ag-cp-border);
       background: var(--ag-cp-ac-pill-bg);
       color: var(--ag-cp-text);
       font: inherit;
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 500;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
-      transition: background-color 120ms ease, border-color 120ms ease, transform 90ms cubic-bezier(0.2, 0, 0, 1);
+      transition: background-color 120ms ease, border-color 120ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:hover,
     #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:focus-visible {
       border-color: rgba(91, 147, 248, 0.55);
-      background: rgba(91, 147, 248, 0.16);
+      background: rgba(91, 147, 248, 0.14);
       outline: none;
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-switch-btn:active {
-      transform: scale(0.95);
+      background: rgba(91, 147, 248, 0.22);
     }
     #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
       font-size: 11.5px;

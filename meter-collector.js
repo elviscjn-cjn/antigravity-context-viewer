@@ -6544,7 +6544,7 @@ const COMPOSER_GLOW_PRESET_WEIGHTS = Object.freeze({
 });
 
 const COMPOSER_GLOW_DEFAULTS = Object.freeze({
-  enabled: true,
+  enabled: false,
   disableHalo: false,
   style: 'comet',
   trigger: 'has-text',
@@ -6622,8 +6622,8 @@ function sanitizeComposerGlowPrefs(raw) {
 }
 
 const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
-  enabled: true,
-  predictEnabled: true,
+  enabled: false,
+  predictEnabled: false,
   triggerMode: 'always-focus',
   palette: 'starlight',
   beamRange: 250,
@@ -6743,20 +6743,20 @@ function sanitizeDynamicBgPrefs(raw) {
 
 const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
   compact: Object.freeze({
-    sessionStatusPill: true,
-    composerStatusBar: true,
+    sessionStatusPill: false,
+    composerStatusBar: false,
     topbarUsage: false,
     radialOrb: false,
     sessionFourViews: false,
     profileHome: false
   }),
   full: Object.freeze({
-    sessionStatusPill: true,
-    composerStatusBar: true,
+    sessionStatusPill: false,
+    composerStatusBar: false,
     topbarUsage: true,
-    radialOrb: true,
-    sessionFourViews: true,
-    profileHome: true
+    radialOrb: false,
+    sessionFourViews: false,
+    profileHome: false
   })
 });
 
@@ -6941,22 +6941,25 @@ function getPluginSettings(options = {}) {
     capsuleMetricFontSize: resolvedCapsuleMetricFontSize,
     panelLanguage: hasExplicitPanelLanguage ? uiPrefs.panelLanguage : 'zh-CN',
     panelLanguageExplicit: hasExplicitPanelLanguage,
-    showTurnFooterStats: uiPrefs.showTurnFooterStats !== false,
+    showTurnFooterStats: uiPrefs.showTurnFooterStats === true,
     showComposerQuotaSummary: uiPrefs.showComposerQuotaSummary === true,
-    simplifiedModelPickerEnabled: uiPrefs.simplifiedModelPickerEnabled !== false,
+    simplifiedModelPickerEnabled: uiPrefs.simplifiedModelPickerEnabled === true,
     nextPromptEnabled: uiPrefs.nextPromptEnabled === true,
-    sessionStatusPillEnabled: uiPrefs.sessionStatusPillEnabled !== false,
+    sessionFourViewsEnabled: uiPrefs.sessionFourViewsEnabled === true,
+    profileHomeEnabled: uiPrefs.profileHomeEnabled === true,
+    codeCollapseEnabled: uiPrefs.codeCollapseEnabled === true,
+    sessionStatusPillEnabled: uiPrefs.sessionStatusPillEnabled === true,
     rightPaneNativePopoverEntry: uiPrefs.rightPaneNativePopoverEntry !== false,
     rightPaneShowRecentTurns: uiPrefs.rightPaneShowRecentTurns !== false,
-    sidebarStatusIconEnabled: uiPrefs.sidebarStatusIconEnabled !== false,
+    sidebarStatusIconEnabled: uiPrefs.sidebarStatusIconEnabled === true,
     sidebarStatusReserveSpace: uiPrefs.sidebarStatusReserveSpace === true,
-    sidebarStatusFilterBarEnabled: uiPrefs.sidebarStatusFilterBarEnabled !== false,
+    sidebarStatusFilterBarEnabled: uiPrefs.sidebarStatusFilterBarEnabled === true,
     sidebarStatusRememberFilter: uiPrefs.sidebarStatusRememberFilter === true,
     sidebarStatusFilter: resolvedSidebarStatusFilter,
     sidebarStatusFilterExplicit: Array.isArray(uiPrefs.sidebarStatusFilter),
     sessionStatusMap: sessionStatusStore.map,
     sessionStatusMapPersisted: sessionStatusStore.exists,
-    autoSessionStatusEnabled: uiPrefs.autoSessionStatusEnabled !== false,
+    autoSessionStatusEnabled: uiPrefs.autoSessionStatusEnabled === true,
     autoSessionStatusEnabledExplicit: typeof uiPrefs.autoSessionStatusEnabled === 'boolean',
     hideAccountEmail: uiPrefs.hideAccountEmail === true,
     hideAccountEmailExplicit: typeof uiPrefs.hideAccountEmail === 'boolean',
@@ -6964,15 +6967,18 @@ function getPluginSettings(options = {}) {
     quotaBoardColorModeExplicit: uiPrefs.quotaBoardColorMode === 'progressive' || uiPrefs.quotaBoardColorMode === 'uniform',
     compactModeToggleGuideSeen: uiPrefs.compactModeToggleGuideSeen === true,
     dualModeShowcaseV1017Seen: uiPrefs.dualModeShowcaseV1017Seen === true,
-    showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch !== false,
-    fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
-    sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'compat' || uiPrefs.sidebarContextMenuMode === 'native')
+    showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch === true,
+    fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled === true,
+    sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'enhanced' || uiPrefs.sidebarContextMenuMode === 'compat')
       ? uiPrefs.sidebarContextMenuMode
-      : 'enhanced',
-    shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
+      : 'native',
+    shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-right' || uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
       ? uiPrefs.shareButtonPosition
-      : 'top-right',
+      : 'off',
     shareButtonShowLabel: uiPrefs.shareButtonShowLabel === true,
+    turnBranchEnabled: uiPrefs.turnBranchEnabled === true,
+    sidebarQuickPinEnabled: uiPrefs.sidebarQuickPinEnabled === true,
+    sidebarAccountWidgetEnabled: uiPrefs.sidebarAccountWidgetEnabled === true,
     themeMode: (uiPrefs.themeMode === 'light' || uiPrefs.themeMode === 'dark') ? uiPrefs.themeMode : 'auto',
     displayMode: uiPrefs.displayMode === 'compact' ? 'compact' : 'full',
     displayModePresets: normalizeDisplayModePresets(uiPrefs.displayModePresets),
@@ -7251,6 +7257,24 @@ function savePluginSettings(payload = {}, options = {}) {
   if (typeof payload.nextPromptEnabled === 'boolean') {
     topLevelUiPrefs.nextPromptEnabled = payload.nextPromptEnabled;
   }
+  if (typeof payload.sessionFourViewsEnabled === 'boolean') {
+    topLevelUiPrefs.sessionFourViewsEnabled = payload.sessionFourViewsEnabled;
+  }
+  if (typeof payload.profileHomeEnabled === 'boolean') {
+    topLevelUiPrefs.profileHomeEnabled = payload.profileHomeEnabled;
+  }
+  if (typeof payload.codeCollapseEnabled === 'boolean') {
+    topLevelUiPrefs.codeCollapseEnabled = payload.codeCollapseEnabled;
+  }
+  if (typeof payload.turnBranchEnabled === 'boolean') {
+    topLevelUiPrefs.turnBranchEnabled = payload.turnBranchEnabled;
+  }
+  if (typeof payload.sidebarQuickPinEnabled === 'boolean') {
+    topLevelUiPrefs.sidebarQuickPinEnabled = payload.sidebarQuickPinEnabled;
+  }
+  if (typeof payload.sidebarAccountWidgetEnabled === 'boolean') {
+    topLevelUiPrefs.sidebarAccountWidgetEnabled = payload.sidebarAccountWidgetEnabled;
+  }
   if (typeof payload.sessionStatusPillEnabled === 'boolean') {
     topLevelUiPrefs.sessionStatusPillEnabled = payload.sessionStatusPillEnabled;
   }
@@ -7283,7 +7307,7 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   if (typeof payload.shareButtonPosition === 'string') {
     const pos = payload.shareButtonPosition.trim().toLowerCase();
-    if (pos === 'top-right' || pos === 'top-left' || pos === 'bottom-right' || pos === 'bottom-left') {
+    if (pos === 'off' || pos === 'top-right' || pos === 'top-left' || pos === 'bottom-right' || pos === 'bottom-left') {
       topLevelUiPrefs.shareButtonPosition = pos;
     }
   }
@@ -7641,10 +7665,28 @@ function savePluginSettings(payload = {}, options = {}) {
       incomingUiPrefs.directBackupAccountQuotaQueryEnabled = Boolean(incomingUiPrefs.directBackupAccountQuotaQueryEnabled);
     }
     if (incomingUiPrefs.shareButtonPosition !== undefined) {
-      const validSharePositions = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
+      const validSharePositions = new Set(['off', 'top-right', 'top-left', 'bottom-right', 'bottom-left']);
       const posVal = String(incomingUiPrefs.shareButtonPosition || '').trim().toLowerCase();
       if (validSharePositions.has(posVal)) incomingUiPrefs.shareButtonPosition = posVal;
       else delete incomingUiPrefs.shareButtonPosition;
+    }
+    if (incomingUiPrefs.sessionFourViewsEnabled !== undefined) {
+      incomingUiPrefs.sessionFourViewsEnabled = Boolean(incomingUiPrefs.sessionFourViewsEnabled);
+    }
+    if (incomingUiPrefs.profileHomeEnabled !== undefined) {
+      incomingUiPrefs.profileHomeEnabled = Boolean(incomingUiPrefs.profileHomeEnabled);
+    }
+    if (incomingUiPrefs.codeCollapseEnabled !== undefined) {
+      incomingUiPrefs.codeCollapseEnabled = Boolean(incomingUiPrefs.codeCollapseEnabled);
+    }
+    if (incomingUiPrefs.turnBranchEnabled !== undefined) {
+      incomingUiPrefs.turnBranchEnabled = Boolean(incomingUiPrefs.turnBranchEnabled);
+    }
+    if (incomingUiPrefs.sidebarQuickPinEnabled !== undefined) {
+      incomingUiPrefs.sidebarQuickPinEnabled = Boolean(incomingUiPrefs.sidebarQuickPinEnabled);
+    }
+    if (incomingUiPrefs.sidebarAccountWidgetEnabled !== undefined) {
+      incomingUiPrefs.sidebarAccountWidgetEnabled = Boolean(incomingUiPrefs.sidebarAccountWidgetEnabled);
     }
     if (incomingUiPrefs.shareButtonShowLabel !== undefined) {
       incomingUiPrefs.shareButtonShowLabel = Boolean(incomingUiPrefs.shareButtonShowLabel);

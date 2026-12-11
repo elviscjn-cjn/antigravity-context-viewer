@@ -280,6 +280,7 @@ function createHostFixtureHtml() {
         themeMode: 'auto',
         allowBetaUpdates: false,
         nextPromptEnabled: false,
+        autoQuotaRefreshEnabled: true,
         autoCheckUpdate: true
       }
     };

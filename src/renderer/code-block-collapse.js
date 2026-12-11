@@ -115,9 +115,11 @@
     return CODE_COLLAPSE_I18N[norm] || CODE_COLLAPSE_I18N.en;
   }
 
+  const DEFAULT_ENABLED = false;
+
   function normalizePrefs(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const enabled = src.enabled !== false;
+    const enabled = typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_ENABLED;
     const rawThreshold = Number(src.thresholdLines);
     const thresholdLines = Number.isFinite(rawThreshold) && rawThreshold >= 3
       ? Math.min(200, Math.round(rawThreshold))

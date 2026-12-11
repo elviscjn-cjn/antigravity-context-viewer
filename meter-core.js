@@ -13966,10 +13966,10 @@
   // 全局统一自动查额度开关、每轮实时统计（60s 最小间隔）、默认阻止插件直查 Google 内部接口
   // =========================================================================
   const VALID_AUTO_QUOTA_INTERVAL_MINUTES = Object.freeze([15, 30, 60]);
-  const DEFAULT_AUTO_QUOTA_ENABLED = true;
+  const DEFAULT_AUTO_QUOTA_ENABLED = false;
   const DEFAULT_AUTO_QUOTA_INTERVAL_MIN = 15;
   const MIN_AUTO_QUOTA_BG_INTERVAL_MIN = 30;
-  const DEFAULT_PER_TURN_QUOTA_STATS_ENABLED = true;
+  const DEFAULT_PER_TURN_QUOTA_STATS_ENABLED = false;
   const DEFAULT_DIRECT_BACKUP_QUOTA_QUERY_ENABLED = false;
   const PER_TURN_QUOTA_MIN_INTERVAL_MS = 60 * 1000;
   const PER_TURN_BASELINE_MAX_AGE_MS = 120 * 1000;

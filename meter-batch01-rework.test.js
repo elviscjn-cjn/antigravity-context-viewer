@@ -783,6 +783,8 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
           hideTopbar: false,
           showComposerQuotaSummary: true,
           showTurnFooterStats: true,
+          sidebarAccountWidgetEnabled: true,
+          autoQuotaRefreshEnabled: true,
           autoCheckUpdate: true,
           allowBetaUpdates: false,
           hostGuardEnabled: true

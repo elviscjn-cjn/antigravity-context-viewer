@@ -222,14 +222,14 @@ test('4 验证1：默认设置下 30 分钟模拟时钟，插件直接发出的 
       return { ok: true, status: 200, text: async () => '{}' };
     };
 
-    // 默认设置：autoQuotaRefreshEnabled=true, intervalMin=15, perTurnQuotaStatsEnabled=true, directBackupAccountQuotaQueryEnabled=false
+    // 默认设置：#161 极简默认关闭自动与每轮查询；本用例显式开启自动查额度后检验 30 分钟内 googleapis.com 零直连请求
     const settings = collector.getPluginSettings(tmpDir);
-    assert.equal(settings.autoQuotaRefreshEnabled, true);
+    assert.equal(settings.autoQuotaRefreshEnabled, false);
     assert.equal(settings.autoQuotaRefreshIntervalMin, 15);
-    assert.equal(settings.perTurnQuotaStatsEnabled, true);
+    assert.equal(settings.perTurnQuotaStatsEnabled, false);
     assert.equal(settings.directBackupAccountQuotaQueryEnabled, false);
 
-    const gate = core.createAutoQuotaGate(settings);
+    const gate = core.createAutoQuotaGate({ ...settings, autoQuotaRefreshEnabled: true, perTurnQuotaStatsEnabled: true });
     const futureIso = new Date(Date.now() + 7200000).toISOString();
     const pastIso = new Date(Date.now() - 3600000).toISOString();
     const mockCredStore = {

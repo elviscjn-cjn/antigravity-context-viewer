@@ -53,7 +53,7 @@ async function withStateDir(stateDir, fn) {
   }
 }
 
-function createHotloadDomSandbox({ fetchImpl = null, contextMeterAPI = null, liveInfo = null, hotCtx = null, bootBackend = null } = {}) {
+function createHotloadDomSandbox({ fetchImpl = null, contextMeterAPI = null, liveInfo = null, hotCtx = null, bootBackend = null, localStorageInit = null } = {}) {
   const docElements = new Map();
   const shadowElements = new Map();
   const listeners = new Map();
@@ -310,7 +310,7 @@ function createHotloadDomSandbox({ fetchImpl = null, contextMeterAPI = null, liv
     location: { protocol: 'https:', hostname: '127.0.0.1', origin: 'https://127.0.0.1:54321', pathname: '/' },
     document: documentObj,
     localStorage: {
-      _m: new Map(),
+      _m: new Map(Object.entries(localStorageInit || {})),
       getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
       setItem(k, v) { this._m.set(k, String(v)); },
       removeItem(k) { this._m.delete(k); }
@@ -503,6 +503,7 @@ test('热加载 1：旧 electron-ipc(v0.8.5) 存在时优先切换至新版 live
   });
 
   const h = createHotloadDomSandbox({
+    localStorageInit: { ag_auto_quota_refresh_enabled: 'true' },
     contextMeterAPI: {
       getQuota: async () => {
         oldIpcQuotaHits++;
@@ -517,7 +518,7 @@ test('热加载 1：旧 electron-ipc(v0.8.5) 存在时优先切换至新版 live
       },
       getSettings: async () => {
         oldIpcSettingsHits++;
-        return { ok: true };
+        return { ok: true, uiPreferences: { autoQuotaRefreshEnabled: true } };
       },
       getTokenHistory: async () => ({ ok: true, data: {} }),
       restartHost: async () => {
@@ -612,6 +613,7 @@ test('热加载 1：旧 electron-ipc(v0.8.5) 存在时优先切换至新版 live
 test('热加载 2：接口存在但后台仍旧版 & live-host 失败回退旧 IPC 时，诚实标定版本不对齐并展示重启入口', async () => {
   let liveShouldFail = false;
   const h = createHotloadDomSandbox({
+    localStorageInit: { ag_auto_quota_refresh_enabled: 'true' },
     contextMeterAPI: {
       getQuota: async () => ({
         ok: true,
@@ -621,7 +623,7 @@ test('热加载 2：接口存在但后台仍旧版 & live-host 失败回退旧 I
           snapshot: { activeStatus: 'no_permission', badgeText: '无权限', pools: [] }
         }
       }),
-      getSettings: async () => ({ ok: true }),
+      getSettings: async () => ({ ok: true, uiPreferences: { autoQuotaRefreshEnabled: true } }),
       getTokenHistory: async () => ({ ok: true, data: {} }),
       restartHost: async () => ({ ok: true, supported: true })
     },
@@ -675,6 +677,7 @@ test('热加载 2：接口存在但后台仍旧版 & live-host 失败回退旧 I
 
 test('热加载 3：重复热注入保持幂等、完全清理旧定时器、无缝保留未保存设置草稿与滚动位置', async () => {
   const h = createHotloadDomSandbox({
+    localStorageInit: { ag_auto_quota_refresh_enabled: 'true' },
     contextMeterAPI: {
       getQuota: async () => ({
         ok: true,
@@ -685,7 +688,7 @@ test('热加载 3：重复热注入保持幂等、完全清理旧定时器、无
         }
       }),
       getRuntimeInfo: async () => ({ ok: true, backendVersion: PROJECT_VERSION, backendSource: 'electron-ipc' }),
-      getSettings: async () => ({ ok: true }),
+      getSettings: async () => ({ ok: true, uiPreferences: { autoQuotaRefreshEnabled: true } }),
       saveSettings: async () => { throw new Error('热加载期间绝不能擅自自动提交保存草稿'); },
       getTokenHistory: async () => ({ ok: true, data: {} })
     }

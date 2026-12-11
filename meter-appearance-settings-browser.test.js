@@ -303,6 +303,10 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     })()`);
     assert.deepEqual(palLabels, { google: 'Google', claude: 'CC', gpt: 'Codex', deepseek: 'Harness' });
 
+    // 1.5 先开启打字预测光效总开关（#161 默认关闭）再测子控件交互
+    await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-sw-enabled')`);
+    await waitFor(cdp, `window.__AGContextMeter.typingPredictionFx.getConfig().enabled === true`);
+
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-pal-deepseek')`);
     const afterPal = await cdp.evaluate(`(() => ({
       active: ${srExpr}.getElementById('ag-tfx-pal-deepseek').classList.contains('is-active'),
@@ -331,6 +335,9 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
 
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-btn-reset')`);
     assert.equal(await cdp.evaluate(`window.__AGContextMeter.typingPredictionFx.getConfig().beamRange`), 250);
+    // 重置后会回到默认关闭态，重新开启以便继续验证调色板持久化
+    await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-sw-enabled')`);
+    await waitFor(cdp, `window.__AGContextMeter.typingPredictionFx.getConfig().enabled === true`);
 
     // 重新切回 Harness 供刷新后持久化验收
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-pal-deepseek')`);

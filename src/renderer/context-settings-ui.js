@@ -163,13 +163,20 @@ const {
       exportSessionDesc: '将当前会话原始记录导出为 PDF 模板文档、保留超链接的 Markdown 或单文件 HTML',
       exportSessionBtn: '分享与导出',
       shareButtonPositionTitle: '分享按钮位置',
-      shareButtonPositionDesc: '选择会话分享按钮的停靠位置，支持右上角、左上角状态胶囊右侧与会话底角',
+      shareButtonPositionDesc: '选择会话分享按钮的停靠位置，默认隐藏，可按需开启右上角、左上角与会话底角悬浮按钮',
+      shareButtonPosOff: '隐藏',
       shareButtonPosTopRight: '右上角',
       shareButtonPosTopLeft: '左上角',
       shareButtonPosBottomRight: '右下角',
       shareButtonPosBottomLeft: '左下角',
       shareButtonShowLabelTitle: '分享按钮显示文字',
-      shareButtonShowLabelDesc: '关闭时仅显示简洁分享图标节省界面空间，开启后同时展示分享文字'
+      shareButtonShowLabelDesc: '关闭时仅显示简洁分享图标节省界面空间，开启后同时展示分享文字',
+      turnBranchTitle: '每轮消息分支到新聊天',
+      turnBranchDesc: '在每轮消息工具栏注入分支菜单按钮，可将对话从指定轮次分支到新聊天，默认关闭',
+      sidebarQuickPinTitle: '侧栏会话快捷置顶小图钉',
+      sidebarQuickPinDesc: '在左侧栏会话行旁显示快捷置顶小图钉按钮，关闭后完全保留宿主原生会话行',
+      sidebarAccountWidgetTitle: '侧栏底部账号与额度快捷卡',
+      sidebarAccountWidgetDesc: '在左侧栏底部展示账号额度与快速切号卡片，关闭后完全保留宿主原生底部账号条'
     }),
     'zh-TW': Object.freeze({
       cliColorTitle: 'CLI 圖示顏色',
@@ -253,13 +260,20 @@ const {
       exportSessionDesc: '將目前工作階段原始記錄匯出為 PDF 範本文件、保留超連結的 Markdown 或單檔案 HTML',
       exportSessionBtn: '分享與匯出',
       shareButtonPositionTitle: '分享按鈕位置',
-      shareButtonPositionDesc: '選擇工作階段分享按鈕的停靠位置，支援右上角、左上角狀態膠囊右側與工作階段底角',
+      shareButtonPositionDesc: '選擇工作階段分享按鈕的停靠位置，預設隱藏，可按需開啟右上角、左上角與工作階段底角按鈕',
+      shareButtonPosOff: '隱藏',
       shareButtonPosTopRight: '右上角',
       shareButtonPosTopLeft: '左上角',
       shareButtonPosBottomRight: '右下角',
       shareButtonPosBottomLeft: '左下角',
       shareButtonShowLabelTitle: '分享按鈕顯示文字',
-      shareButtonShowLabelDesc: '關閉時僅顯示簡潔分享圖示節省介面空間，開啟後同時顯示分享文字'
+      shareButtonShowLabelDesc: '關閉時僅顯示簡潔分享圖示節省介面空間，開啟後同時顯示分享文字',
+      turnBranchTitle: '每輪訊息分支到新聊天',
+      turnBranchDesc: '在每輪訊息工具列注入分支選單按鈕，可將對話從指定輪次分支到新聊天，預設關閉',
+      sidebarQuickPinTitle: '側欄工作階段快捷置頂圖釘',
+      sidebarQuickPinDesc: '在左側欄工作階段列旁顯示快捷置頂小圖釘按鈕，關閉後完全保留宿主原生列',
+      sidebarAccountWidgetTitle: '側欄底部帳號與額度快捷卡',
+      sidebarAccountWidgetDesc: '在左側欄底部顯示帳號額度與快速切換卡片，關閉後完全保留宿主原生底部帳號條'
     }),
     en: Object.freeze({
       cliColorTitle: 'CLI icon color',
@@ -343,13 +357,20 @@ const {
       exportSessionDesc: 'Export raw conversation history to formatted PDF, Markdown, or standalone HTML with intact links',
       exportSessionBtn: 'Share & Export',
       shareButtonPositionTitle: 'Share button position',
-      shareButtonPositionDesc: 'Choose where the conversation share button docks in the header or conversation corners',
+      shareButtonPositionDesc: 'Choose where the conversation share button docks, hidden by default and available in the header or corners',
+      shareButtonPosOff: 'Hidden',
       shareButtonPosTopRight: 'Top right',
       shareButtonPosTopLeft: 'Top left',
       shareButtonPosBottomRight: 'Bottom right',
       shareButtonPosBottomLeft: 'Bottom left',
       shareButtonShowLabelTitle: 'Show share button label',
-      shareButtonShowLabelDesc: 'Show only a clean share icon when off to save space, or display the Share label when on'
+      shareButtonShowLabelDesc: 'Show only a clean share icon when off to save space, or display the Share label when on',
+      turnBranchTitle: 'Branch turn into new chat',
+      turnBranchDesc: 'Inject a branch action in each message toolbar to fork a conversation from that turn (off by default)',
+      sidebarQuickPinTitle: 'Sidebar quick pin button',
+      sidebarQuickPinDesc: 'Show a quick pin button beside each sidebar conversation row; turn off to keep native sidebar rows untouched',
+      sidebarAccountWidgetTitle: 'Sidebar bottom account & quota card',
+      sidebarAccountWidgetDesc: 'Show the compact account quota and quick-switch card at the sidebar bottom; turn off to keep the native footer'
     })
   });
 
@@ -3118,7 +3139,7 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <span class="ag-ns-switch-status" data-ag-ns-sw-status="showTopbarThemeSwitch" hidden></span>
-          <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" aria-labelledby="ag-ns-title-showTopbarThemeSwitch" aria-describedby="ag-ns-desc-showTopbarThemeSwitch" data-ag-ns-switch="showTopbarThemeSwitch"></button>
+          <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" aria-labelledby="ag-ns-title-showTopbarThemeSwitch" aria-describedby="ag-ns-desc-showTopbarThemeSwitch" data-ag-ns-switch="showTopbarThemeSwitch"></button>
         </div>
       </div>
 
@@ -3313,7 +3334,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sessionFourViewsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sessionFourViewsEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-sessionFourViewsEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sessionFourViewsEnabled" aria-labelledby="ag-ns-title-sessionFourViewsEnabled" aria-describedby="ag-ns-desc-sessionFourViewsEnabled"></button>
+            <button type="button" id="ag-ns-sw-sessionFourViewsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sessionFourViewsEnabled" aria-labelledby="ag-ns-title-sessionFourViewsEnabled" aria-describedby="ag-ns-desc-sessionFourViewsEnabled"></button>
           </div>
         </div>
       </div>
@@ -3326,7 +3347,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-profileHomeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="profileHomeEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-profileHomeEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="profileHomeEnabled" aria-labelledby="ag-ns-title-profileHomeEnabled" aria-describedby="ag-ns-desc-profileHomeEnabled"></button>
+            <button type="button" id="ag-ns-sw-profileHomeEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="profileHomeEnabled" aria-labelledby="ag-ns-title-profileHomeEnabled" aria-describedby="ag-ns-desc-profileHomeEnabled"></button>
           </div>
         </div>
       </div>
@@ -3339,7 +3360,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sessionStatusPillEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sessionStatusPillEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-sessionStatusPillEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sessionStatusPillEnabled" aria-labelledby="ag-ns-title-sessionStatusPillEnabled" aria-describedby="ag-ns-desc-sessionStatusPillEnabled"></button>
+            <button type="button" id="ag-ns-sw-sessionStatusPillEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sessionStatusPillEnabled" aria-labelledby="ag-ns-title-sessionStatusPillEnabled" aria-describedby="ag-ns-desc-sessionStatusPillEnabled"></button>
           </div>
         </div>
       </div>
@@ -3366,7 +3387,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sidebarStatusIconEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusIconEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-sidebarStatusIconEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusIconEnabled" aria-labelledby="ag-ns-title-sidebarStatusIconEnabled" aria-describedby="ag-ns-desc-sidebarStatusIconEnabled"></button>
+            <button type="button" id="ag-ns-sw-sidebarStatusIconEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusIconEnabled" aria-labelledby="ag-ns-title-sidebarStatusIconEnabled" aria-describedby="ag-ns-desc-sidebarStatusIconEnabled"></button>
           </div>
         </div>
       </div>
@@ -3392,7 +3413,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sidebarStatusFilterBarEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusFilterBarEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-sidebarStatusFilterBarEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="sidebarStatusFilterBarEnabled" aria-labelledby="ag-ns-title-sidebarStatusFilterBarEnabled" aria-describedby="ag-ns-desc-sidebarStatusFilterBarEnabled"></button>
+            <button type="button" id="ag-ns-sw-sidebarStatusFilterBarEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusFilterBarEnabled" aria-labelledby="ag-ns-title-sidebarStatusFilterBarEnabled" aria-describedby="ag-ns-desc-sidebarStatusFilterBarEnabled"></button>
           </div>
         </div>
       </div>
@@ -3418,7 +3439,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-fileLinkContextMenuEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="fileLinkContextMenuEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-fileLinkContextMenuEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="fileLinkContextMenuEnabled" aria-labelledby="ag-ns-title-fileLinkContextMenuEnabled" aria-describedby="ag-ns-desc-fileLinkContextMenuEnabled"></button>
+            <button type="button" id="ag-ns-sw-fileLinkContextMenuEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="fileLinkContextMenuEnabled" aria-labelledby="ag-ns-title-fileLinkContextMenuEnabled" aria-describedby="ag-ns-desc-fileLinkContextMenuEnabled"></button>
           </div>
         </div>
       </div>
@@ -3426,12 +3447,12 @@ svg[hidden] {
       <div id="ag-ns-row-code-collapse-enabled" class="ag-ns-row is-switch-row" data-switch-row="codeCollapseEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-codeCollapseEnabled" class="ag-ns-row-title" data-i18n="settings.codeCollapse.title">长代码块自动折叠</div>
-          <div id="ag-ns-desc-codeCollapseEnabled" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.desc">聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样.</div>
+          <div id="ag-ns-desc-codeCollapseEnabled" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.desc">聊天中超过设定行数的代码块自动折叠预览，底部提供展开与复制按钮，关闭后立即恢复原样</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-codeCollapseEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="codeCollapseEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-codeCollapseEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="codeCollapseEnabled" aria-labelledby="ag-ns-title-codeCollapseEnabled" aria-describedby="ag-ns-desc-codeCollapseEnabled"></button>
+            <button type="button" id="ag-ns-sw-codeCollapseEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="codeCollapseEnabled" aria-labelledby="ag-ns-title-codeCollapseEnabled" aria-describedby="ag-ns-desc-codeCollapseEnabled"></button>
           </div>
         </div>
       </div>
@@ -3439,7 +3460,7 @@ svg[hidden] {
       <div id="ag-ns-row-code-collapse-threshold" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-codeCollapseThreshold" class="ag-ns-row-title" data-i18n="settings.codeCollapse.thresholdTitle">代码块自动折叠行数</div>
-          <div id="ag-ns-desc-codeCollapseThreshold" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.thresholdDesc">超过此行数时自动折叠代码块，默认 12 行（范围 3 至 200 行）.</div>
+          <div id="ag-ns-desc-codeCollapseThreshold" class="ag-ns-row-desc" data-i18n="settings.codeCollapse.thresholdDesc">超过此行数时自动折叠代码块，默认 12 行（范围 3 至 200 行）</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-px-control">
@@ -3453,6 +3474,45 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-turn-branch-enabled" class="ag-ns-row is-switch-row" data-switch-row="turnBranchEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-turnBranchEnabled" class="ag-ns-row-title">每轮消息分支到新聊天</div>
+          <div id="ag-ns-desc-turnBranchEnabled" class="ag-ns-row-desc">在每轮消息工具栏注入分支菜单按钮，可将对话从指定轮次分支到新聊天，默认关闭</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-turnBranchEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="turnBranchEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-turnBranchEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="turnBranchEnabled" aria-labelledby="ag-ns-title-turnBranchEnabled" aria-describedby="ag-ns-desc-turnBranchEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-quick-pin-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarQuickPinEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarQuickPinEnabled" class="ag-ns-row-title">侧栏会话快捷置顶小图钉</div>
+          <div id="ag-ns-desc-sidebarQuickPinEnabled" class="ag-ns-row-desc">在左侧栏会话行旁显示快捷置顶小图钉按钮，关闭后完全保留宿主原生会话行</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarQuickPinEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarQuickPinEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarQuickPinEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarQuickPinEnabled" aria-labelledby="ag-ns-title-sidebarQuickPinEnabled" aria-describedby="ag-ns-desc-sidebarQuickPinEnabled"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-sidebar-account-widget-enabled" class="ag-ns-row is-switch-row" data-switch-row="sidebarAccountWidgetEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-sidebarAccountWidgetEnabled" class="ag-ns-row-title">侧栏底部账号与额度快捷卡</div>
+          <div id="ag-ns-desc-sidebarAccountWidgetEnabled" class="ag-ns-row-desc">在左侧栏底部展示账号额度与快速切号卡片，关闭后完全保留宿主原生底部账号条</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-sidebarAccountWidgetEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarAccountWidgetEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-sidebarAccountWidgetEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarAccountWidgetEnabled" aria-labelledby="ag-ns-title-sidebarAccountWidgetEnabled" aria-describedby="ag-ns-desc-sidebarAccountWidgetEnabled"></button>
+          </div>
+        </div>
+      </div>
+
       <div id="ag-ns-row-sidebar-context-menu-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-sidebarContextMenuMode" class="ag-ns-row-title">侧栏会话右键菜单</div>
@@ -3460,9 +3520,9 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-sidebarContextMenuMode" aria-describedby="ag-ns-desc-sidebarContextMenuMode" data-ag-ns-seg="sidebarContextMenuMode">
-            <button type="button" id="ag-ns-btn-sidebar-ctx-enhanced" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="enhanced" data-value="enhanced">增强模式</button>
+            <button type="button" id="ag-ns-btn-sidebar-ctx-enhanced" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="enhanced" data-value="enhanced">增强模式</button>
             <button type="button" id="ag-ns-btn-sidebar-ctx-compat" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="compat" data-value="compat">兼容模式</button>
-            <button type="button" id="ag-ns-btn-sidebar-ctx-native" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="native" data-value="native">原始模式</button>
+            <button type="button" id="ag-ns-btn-sidebar-ctx-native" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="native" data-value="native">原始模式</button>
           </div>
         </div>
       </div>
@@ -3480,11 +3540,12 @@ svg[hidden] {
       <div id="ag-ns-row-share-button-position" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-shareButtonPosition" class="ag-ns-row-title">分享按钮位置</div>
-          <div id="ag-ns-desc-shareButtonPosition" class="ag-ns-row-desc">选择会话分享按钮的停靠位置，支持右上角、左上角状态胶囊右侧与会话底角</div>
+          <div id="ag-ns-desc-shareButtonPosition" class="ag-ns-row-desc">选择会话分享按钮的停靠位置，默认隐藏，可按需开启右上角、左上角与会话底角悬浮按钮</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-shareButtonPosition" aria-describedby="ag-ns-desc-shareButtonPosition" data-ag-ns-seg="shareButtonPosition">
-            <button type="button" id="ag-ns-btn-share-pos-top-right" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="top-right" data-value="top-right">右上角</button>
+            <button type="button" id="ag-ns-btn-share-pos-off" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="off" data-value="off">隐藏</button>
+            <button type="button" id="ag-ns-btn-share-pos-top-right" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="top-right" data-value="top-right">右上角</button>
             <button type="button" id="ag-ns-btn-share-pos-top-left" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="top-left" data-value="top-left">左上角</button>
             <button type="button" id="ag-ns-btn-share-pos-bottom-right" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="bottom-right" data-value="bottom-right">右下角</button>
             <button type="button" id="ag-ns-btn-share-pos-bottom-left" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="bottom-left" data-value="bottom-left">左下角</button>
@@ -3539,14 +3600,14 @@ svg[hidden] {
               <span id="ag-ns-preset-name-sessionStatusPill" class="ag-ns-preset-name">会话状态胶囊</span>
               <span id="ag-ns-preset-desc-sessionStatusPill" class="ag-ns-preset-desc">标题旁表情状态与快捷归档</span>
             </div>
-            <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-preset-sw="sessionStatusPill"></button>
+            <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="sessionStatusPill"></button>
           </div>
           <div class="ag-ns-preset-item" data-preset-feature="composerStatusBar">
             <div class="ag-ns-preset-meta">
               <span id="ag-ns-preset-name-composerStatusBar" class="ag-ns-preset-name">底部状态栏</span>
               <span id="ag-ns-preset-desc-composerStatusBar" class="ag-ns-preset-desc">轮次、速度、缓存命中与额度</span>
             </div>
-            <button type="button" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-preset-sw="composerStatusBar"></button>
+            <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-preset-sw="composerStatusBar"></button>
           </div>
           <div class="ag-ns-preset-item" data-preset-feature="topbarUsage">
             <div class="ag-ns-preset-meta">
@@ -3794,7 +3855,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-autoQuotaRefreshEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="autoQuotaRefreshEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-autoQuotaRefreshEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="autoQuotaRefreshEnabled" aria-labelledby="ag-ns-title-autoQuotaRefreshEnabled" aria-describedby="ag-ns-desc-autoQuotaRefreshEnabled"></button>
+            <button type="button" id="ag-ns-sw-autoQuotaRefreshEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="autoQuotaRefreshEnabled" aria-labelledby="ag-ns-title-autoQuotaRefreshEnabled" aria-describedby="ag-ns-desc-autoQuotaRefreshEnabled"></button>
           </div>
         </div>
       </div>
@@ -3821,7 +3882,7 @@ svg[hidden] {
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-perTurnQuotaStatsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="perTurnQuotaStatsEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-perTurnQuotaStatsEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="perTurnQuotaStatsEnabled" aria-labelledby="ag-ns-title-perTurnQuotaStatsEnabled" aria-describedby="ag-ns-desc-perTurnQuotaStatsEnabled"></button>
+            <button type="button" id="ag-ns-sw-perTurnQuotaStatsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="perTurnQuotaStatsEnabled" aria-labelledby="ag-ns-title-perTurnQuotaStatsEnabled" aria-describedby="ag-ns-desc-perTurnQuotaStatsEnabled"></button>
           </div>
         </div>
       </div>
@@ -5686,12 +5747,19 @@ svg[hidden] {
     setTextById('ag-ns-btn-export-session', extraCopy.exportSessionBtn);
     setTextById('ag-ns-title-shareButtonPosition', extraCopy.shareButtonPositionTitle);
     setTextById('ag-ns-desc-shareButtonPosition', extraCopy.shareButtonPositionDesc);
+    setTextById('ag-ns-btn-share-pos-off', extraCopy.shareButtonPosOff);
     setTextById('ag-ns-btn-share-pos-top-right', extraCopy.shareButtonPosTopRight);
     setTextById('ag-ns-btn-share-pos-top-left', extraCopy.shareButtonPosTopLeft);
     setTextById('ag-ns-btn-share-pos-bottom-right', extraCopy.shareButtonPosBottomRight);
     setTextById('ag-ns-btn-share-pos-bottom-left', extraCopy.shareButtonPosBottomLeft);
     setTextById('ag-ns-title-shareButtonShowLabel', extraCopy.shareButtonShowLabelTitle);
     setTextById('ag-ns-desc-shareButtonShowLabel', extraCopy.shareButtonShowLabelDesc);
+    setTextById('ag-ns-title-turnBranchEnabled', extraCopy.turnBranchTitle);
+    setTextById('ag-ns-desc-turnBranchEnabled', extraCopy.turnBranchDesc);
+    setTextById('ag-ns-title-sidebarQuickPinEnabled', extraCopy.sidebarQuickPinTitle);
+    setTextById('ag-ns-desc-sidebarQuickPinEnabled', extraCopy.sidebarQuickPinDesc);
+    setTextById('ag-ns-title-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetTitle);
+    setTextById('ag-ns-desc-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
@@ -5699,7 +5767,7 @@ svg[hidden] {
         if (shortcutInpEl.value !== settings.auxLayoutShortcut) shortcutInpEl.value = settings.auxLayoutShortcut;
       }
     }
-    var ccEnabledNow = settings.codeCollapseEnabled !== false;
+    var ccEnabledNow = settings.codeCollapseEnabled === true;
     var ccThresholdNow = Number.isFinite(Number(settings.codeCollapseThresholdLines))
       ? Math.max(3, Math.min(200, Math.round(Number(settings.codeCollapseThresholdLines))))
       : 12;
@@ -8793,7 +8861,11 @@ svg[hidden] {
             var refreshBtnTop = byId(root, 'ag-ac-btn-refresh-all') || byId(root, 'ag-ac-btn-refresh');
             if (refreshBtnTop && typeof refreshBtnTop.click === 'function') refreshBtnTop.click();
           });
-          rowsHost.parentElement.insertBefore(acAutoOffBanner, rowsHost);
+          if (typeof rowsHost.parentElement.insertBefore === 'function') {
+            rowsHost.parentElement.insertBefore(acAutoOffBanner, rowsHost);
+          } else if (typeof rowsHost.parentElement.appendChild === 'function') {
+            rowsHost.parentElement.appendChild(acAutoOffBanner);
+          }
         }
       }
       if (acAutoOffBanner) {
@@ -10250,6 +10322,30 @@ svg[hidden] {
       subpage: 'session',
       targetId: 'ag-ns-row-share-button-show-label',
       keywords: ['share', 'label', 'icon only', '分享文字', '纯图标', '分享按钮显示文字']
+    });
+    add({
+      id: 'cvSession.turnBranchEnabled',
+      label: extra.turnBranchTitle,
+      description: extra.turnBranchDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-turn-branch-enabled',
+      keywords: ['branch', 'fork', 'turn', 'new chat', '分支', '新聊天', '每轮消息分支']
+    });
+    add({
+      id: 'cvSession.sidebarQuickPinEnabled',
+      label: extra.sidebarQuickPinTitle,
+      description: extra.sidebarQuickPinDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-quick-pin-enabled',
+      keywords: ['sidebar', 'pin', 'quick pin', '侧栏置顶', '小图钉', '快捷置顶']
+    });
+    add({
+      id: 'cvSession.sidebarAccountWidgetEnabled',
+      label: extra.sidebarAccountWidgetTitle,
+      description: extra.sidebarAccountWidgetDesc,
+      subpage: 'session',
+      targetId: 'ag-ns-row-sidebar-account-widget-enabled',
+      keywords: ['sidebar', 'account', 'quota', 'switch', '侧栏账号', '底部账号卡', '快速切号']
     });
     add({
       id: 'cvSession.rightPaneNativePopoverEntry',

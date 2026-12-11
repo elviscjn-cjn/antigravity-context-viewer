@@ -750,8 +750,9 @@ test('并排窄栏顶栏回归：合并后的顶栏为宿主右上角原生按�
   const css = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'styles.css'), 'utf8');
   const fitStart = mainSrc.indexOf('function syncAuxHeaderFit(bar)');
   assert.ok(fitStart > 0, '必须存在顶栏适配函数');
-  const fitSrc = mainSrc.slice(fitStart, fitStart + 2400);
-  assert.match(fitSrc, /document\.elementFromPoint\(x, cy\)/, '必须实测宿主覆盖控件');
+  const fitSrc = mainSrc.slice(fitStart, fitStart + 3200);
+  assert.doesNotMatch(fitSrc, /document\.elementFromPoint/, '已废除 elementFromPoint 盲扫，避免大宽屏右侧留白空洞');
+  assert.match(fitSrc, /measureHostTopRightButtonOverlap\(r\)/, '必须通过精确几何相交测算宿主右上角原生按钮');
   assert.match(fitSrc, /bar\.style\.paddingRight = /, '必须为宿主控件预留右侧空间');
   assert.match(fitSrc, /setAttribute\('data-header-wrap', 'true'\)/, '溢出时必须切换两行排布');
   assert.match(mainSrc, /if \(panel\.getAttribute\('data-header-merged'\) !== 'true'\) panel\.setAttribute\('data-header-merged', 'true'\);\s*syncAuxHeaderFit\(bar\);/, '每次合并同步都需重新适配');

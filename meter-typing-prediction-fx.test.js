@@ -551,8 +551,8 @@ function buildLiveProbedComposerDom(env) {
 test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () => {
   const def = fxMod.createDefaultTypingPredictionFxConfig();
   assert.deepEqual(def, {
-    enabled: true,
-    predictEnabled: true,
+    enabled: false,
+    predictEnabled: false,
     triggerMode: 'always-focus',
     palette: 'starlight',
     beamRange: 250,
@@ -575,7 +575,7 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
     ghostOpacity: 0.1,
     acceptSweep: 0
   });
-  assert.equal(clampedLow.enabled, true);
+  assert.equal(clampedLow.enabled, false);
   assert.equal(clampedLow.triggerMode, 'always-focus');
   assert.equal(clampedLow.palette, 'starlight');
   assert.equal(clampedLow.beamRange, 100);
@@ -658,7 +658,7 @@ test('2. 光标坐标换算与偏差实测（实机 Lexical + DPR=1.25 + 多行�
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   ctrl.start();
   const sess = ctrl.getSessionForTest(dom.editor);
@@ -749,7 +749,7 @@ test('3. 中文 IME 组词/候选确认保护与零拦截宿主键盘', () => {
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   ctrl.start();
   const sess = ctrl.getSessionForTest(dom.editor);
@@ -808,7 +808,7 @@ test('4. 严禁伪造预测内容 + 原生预测渐显 + 真实 Tab 采纳扫光
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: { ...fxMod.createDefaultTypingPredictionFxConfig(), triggerMode: 'prediction-only' }
+    initialConfig: { ...fxMod.createDefaultTypingPredictionFxConfig(), enabled: true, predictEnabled: true, triggerMode: 'prediction-only' }
   });
   ctrl.start();
   const sess = ctrl.getSessionForTest(dom.editor);
@@ -875,7 +875,7 @@ test('5. 深浅主题跟随、prefers-reduced-motion 降级与空闲零帧验证
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig(),
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true }),
     getIsLightTheme: () => isLight
   });
   ctrl.start();
@@ -947,7 +947,7 @@ test('6. 挂载与销毁严格隔离：绝不注入 Lexical 子节点，绝不�
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   ctrl.start();
 
@@ -1081,7 +1081,7 @@ test('8. 设置页交互绑定、关闭总开关子项派生禁用与恢复默�
 
   const patches = [];
   let resetCalls = 0;
-  let stateCfg = fxMod.createDefaultTypingPredictionFxConfig();
+  let stateCfg = fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true });
 
   fxMod.initTypingPredictionSettings(doc, {
     onPatch: (p) => {
@@ -1165,7 +1165,7 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
     const reloaded = collector.getPluginSettings({ settingsPath });
     assert.deepEqual(reloaded.typingPredictionFx, {
       enabled: true,
-      predictEnabled: true,
+      predictEnabled: false,
       triggerMode: 'prediction-only',
       palette: 'aurora',
       beamRange: 420,
@@ -1208,7 +1208,7 @@ test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡�
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   ctrl.start();
 
@@ -1256,7 +1256,7 @@ test('10. 预测字柔光无矩形硬边、底部 1px 平行细光线出现/淡�
   const pv = fxMod.createTypingPredictionPreviewController(root, {
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   assert.ok(pv);
   assert.equal(pv.getMetrics().rafActive, false, '折叠收起时预测字预览卡必须停帧');
@@ -1309,7 +1309,7 @@ test('11. 回车/Shift+Enter 换行时彩色光标与隐字提示精准落到新
   const ctrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   ctrl.start();
   const sess = ctrl.getSessionForTest(dom.editor);

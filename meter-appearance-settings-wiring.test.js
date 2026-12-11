@@ -209,7 +209,7 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
   const html = tfxMod.buildTypingPredictionSettingsHtml() + dbgMod.buildDynamicBgSettingsHtml();
   const root = parseHtmlFragment(html);
 
-  let tfxCfg = tfxMod.createDefaultTypingPredictionFxConfig();
+  let tfxCfg = tfxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true });
   let dbgCfg = dbgMod.createDefaultDynamicBgConfig();
   const changeLog = [];
   const actionLog = [];
@@ -241,7 +241,7 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
     onAction(actionName, payload) {
       actionLog.push({ actionName, payload });
       if (actionName === 'resetTypingPredictionFx') {
-        tfxCfg = tfxMod.createDefaultTypingPredictionFxConfig();
+        tfxCfg = { ...tfxMod.createDefaultTypingPredictionFxConfig(), enabled: tfxCfg.enabled };
         rerender();
       } else if (actionName === 'resetDynamicBg') {
         const keepEnabled = dbgCfg.dynamicBgEnabled;

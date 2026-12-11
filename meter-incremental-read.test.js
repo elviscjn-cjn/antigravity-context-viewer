@@ -334,7 +334,7 @@ function runTurnFooterPollingWithFakeClock(rendererSource) {
   const timers = new Map();
   const docElements = new Map();
   const rootElements = new Map();
-  const store = new Map();
+  const store = new Map([['ag_show_turn_footer_stats', 'true']]);
 
   const makeEl = () => {
     const attrs = new Map();

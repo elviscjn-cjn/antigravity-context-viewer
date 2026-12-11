@@ -239,7 +239,7 @@ function createBatch03Harness(opts = {}) {
   let hostNode = null;
   let shadowRoot = null;
   let first = true;
-  const storageMap = new Map();
+  const storageMap = new Map(Object.entries(opts.localStorage || {}));
 
   const sandbox = {
     location: { protocol: 'https:', hostname: '127.0.0.1', pathname: opts.pathname || '/c/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', search: opts.search || '' },
@@ -877,7 +877,7 @@ test('Batch03 硬验证补证 3: rawSteps 提取下一句预测上下文 + 单�
 
 test('Batch03 续跑硬验证4: 07:52 压缩终态防误标取消、晚到证据自纠、持久化历史与压缩轮次可点尾标', () => {
   const cid = '274d1a3c-89c4-434f-a9ce-24977dfccb58';
-  const h = createBatch03Harness({ pathname: `/c/${cid}` });
+  const h = createBatch03Harness({ pathname: `/c/${cid}`, localStorage: { ag_show_turn_footer_stats: 'true' } });
   try {
     // 4.1 模拟 07:52 场景：41.5s 检查点尚未落盘超时 -> 严禁伪造 cancelled，必须停在 waiting_checkpoint 等待晚到证据
     const startTs = Date.now() - 41500;
@@ -1454,7 +1454,8 @@ test('Batch03 09:21 硬验证9: 双会话各自独立底栏与回复尾标、保
   const sessB = '22222222-2222-4222-8222-222222222222';
   const h = createBatch03Harness({
     pathname: `/c/${sessA}+${sessB}`,
-    search: `?focused=${sessA}`
+    search: `?focused=${sessA}`,
+    localStorage: { ag_show_turn_footer_stats: 'true' }
   });
   try {
     h.api.setRadialBottombarEnabledForTest(true);

@@ -160,7 +160,7 @@ function createQuotaRendererHarness(opts = {}) {
   const scheduledTimeouts = [];
   const clearedTimeouts = [];
   const intervals = [];
-  const storageMap = new Map();
+  const storageMap = new Map(opts.autoQuotaRefreshEnabled === false ? [] : [['ag_auto_quota_refresh_enabled', 'true']]);
   const rafQueue = [];
   const canceledRafs = new Set();
   let nextTimeoutId = 1;
@@ -5325,9 +5325,9 @@ test('(Issue #164): 自动查询额度总开关、统一关卡限速、默认 15
   const accountsMod = require('./meter-accounts');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-task7-'));
   try {
-    // 1. 设置规范化与持久化：默认开启、默认 15 分钟，不接受低于 15 分钟的值（仅 15 / 30 / 60）
+    // 1. 设置规范化与持久化：默认关闭、默认 15 分钟，不接受低于 15 分钟的值（仅 15 / 30 / 60）
     assert.deepEqual(core.VALID_AUTO_QUOTA_INTERVAL_MINUTES, [15, 30, 60]);
-    assert.equal(core.normalizeAutoQuotaSettings({}).enabled, true);
+    assert.equal(core.normalizeAutoQuotaSettings({}).enabled, false);
     assert.equal(core.normalizeAutoQuotaSettings({}).intervalMin, 15);
     assert.equal(core.normalizeAutoQuotaSettings({ intervalMin: 5 }).intervalMin, 15, '低于 15 分钟的值必须强制回退到 15');
     assert.equal(core.normalizeAutoQuotaSettings({ intervalMin: 30 }).intervalMin, 30);

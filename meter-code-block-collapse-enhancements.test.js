@@ -253,6 +253,7 @@ test('20 种语言与阿拉伯语 RTL: 所有 locale 包含完整 codeCollapse �
     document: doc,
     window: {},
     lang: 'ar',
+    prefs: { enabled: true },
     t: (key, vars) => tMock(ctrl.getLang ? ctrl.getLang() : 'ar', key, vars)
   });
   ctrl.start();
@@ -295,7 +296,8 @@ test('性能隔离与窗口隐藏暂停: 观察器限定聊天区、忽略输入
   const ctrl = createCodeBlockCollapseController({
     document: doc,
     window: { MutationObserver: FakeMutationObserver },
-    lang: 'zh-CN'
+    lang: 'zh-CN',
+    prefs: { enabled: true }
   });
   ctrl.start();
 
@@ -395,7 +397,8 @@ test('打字隔离: 当 conversation-view 同时包含消息滚动区与输入�
   const ctrl = createCodeBlockCollapseController({
     document: doc,
     window: { MutationObserver: FakeMO },
-    lang: 'zh-CN'
+    lang: 'zh-CN',
+    prefs: { enabled: true }
   });
   ctrl.start();
   assert.equal(observed.length, 1);
@@ -430,7 +433,8 @@ test('SPA 切会话重绑: 切换会话后旧消息区被替换且新消息异�
   const ctrl = createCodeBlockCollapseController({
     document: doc,
     window: { MutationObserver: FakeMO },
-    lang: 'zh-CN'
+    lang: 'zh-CN',
+    prefs: { enabled: true }
   });
   ctrl.start();
   assert.equal(observed[observed.length - 1].target, msgA, '对话 A 应锁定到不含输入框的 flex-grow 消息区，而非 pointer-events-none 装饰层或整颗 conversation-view');

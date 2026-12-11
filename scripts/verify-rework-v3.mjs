@@ -742,6 +742,10 @@ export function createAntigravityHostFixtureHtml(opts = {}) {
       auxOrder: 'plugin-first',
       auxWidthPx: ${initialAuxWidth},
       auxPluginSharePx: 340,
+      profileHomeEnabled: true,
+      sessionFourViewsEnabled: true,
+      sidebarAccountWidgetEnabled: true,
+      autoQuotaRefreshEnabled: true,
       uiPreferences: {
         panelLanguage: 'zh-CN',
         themeMode: 'dark',
@@ -751,7 +755,11 @@ export function createAntigravityHostFixtureHtml(opts = {}) {
         auxViewTab: '${initialAuxViewTab}',
         auxOrder: 'plugin-first',
         auxWidthPx: ${initialAuxWidth},
-        auxPluginSharePx: 340
+        auxPluginSharePx: 340,
+        profileHomeEnabled: true,
+        sessionFourViewsEnabled: true,
+        sidebarAccountWidgetEnabled: true,
+        autoQuotaRefreshEnabled: true
       }
     };
     window.__savedSettingsCalls = [];

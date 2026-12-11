@@ -18,6 +18,9 @@
 - **同步主窗口上下文预算面板与本地上下文上限代理运行策略（#241, #239, #231）**. 在宿主未打静态改写且本地 CloudCode 上下文上限代理运行中时，主窗口能力参考卡、统一模式各模型预测表、顶部状态栏与会话概览胶囊同步展示真实代理生效上限（支持 `dynamic`、比例与固定值，并保持 `<32K` 小模型跳过与静态改写优先级不变）. 标准版同步打通主进程 IPC 与预加载桥接，双形态均在常规扫描链路零额外轮询实时同步代理状态.
 - **宿主或独立 `agy` 更新后按需自动补回内核增强（#240）**. 在 `recover` 健康检查与 `install` 流程中对比已保存的内核增强意图与各内核二进制实际状态，仅在宿主或独立 `agy` 更新导致补丁丢失时按需重打，无意图或无漂移时零写入.
 - **修复 macOS 原生插件启动器 Dock 空白图标（#244）**. 统一原生插件启动器、免 TUN 启动器与 Dock 启动器三处 `.app` 的图标候选查找顺序（`icon.icns` -> `electron.icns` -> `AppIcon.icns`），确保在 `codesign` 重签前写入 `AppIcon.icns`，并在补齐此前缺失图标后静默调用 `lsregister -f` 刷新缓存.
+- **修复 macOS LaunchAgent `ProcessType=Background` 导致客户端被锁死在能效小核（#247, #246）**. 统一将 macOS LaunchAgent 的 `ProcessType` 设为 `Interactive` 并补齐 `AbandonProcessGroup=true`，避免 `watch --relaunch` 拉起的客户端进程树触发 `PRI=4T` 后台节流；重跑启用流程时自动无损升级磁盘旧版 `Background` plist 并完整保留原有参数.
+- **完整面板顶栏全宽重构与 `Esc` 关闭标签页闭环修复**. 废除 `syncAuxHeaderFit` 中 `document.elementFromPoint` 盲扫逻辑，改为精确可见按钮矩形垂直相交测量，消除右侧辅助栏大宽屏下右侧 60% 留白空洞；统一顶栏 `[标签页 | 并排]`、预设胶囊、定制、布局说明与 `⇄ 精简模式` 高度圆角和中性亮面设计语言，隐藏停靠态冗余 `×` 按钮，并修复在完整面板按 `Esc` 只隐藏内容区而留黑板空壳的问题.
+- **落实极简默认配置减法（#161）**. 全新默认安装仅开启完整上下文面板、精简上下文面板及基础入口，其余 19 项附加功能（含输入框流光、打字预测与星光粒子、底部状态栏、尾标统计、长代码块折叠、四视角、个人主页、悬浮球、状态胶囊与侧栏状态、右键增强、三态主题切换、后台与每轮自动查额度、悬浮分享按钮默认 `'off'` 以及新增的每轮分支/侧栏快捷置顶/侧栏底部账号卡开关）均改为默认关闭、按需开启.
 
 ### 致谢
 
@@ -25,6 +28,7 @@
 - 感谢 @Blackwatch927 贡献主窗口上下文预算面板与本地反代运行策略的同步修复（#241）.
 - 感谢 @EucalyZ 贡献基于 `node:sqlite` 的热账本、冷归档与无损速度聚合桶优化（#243, #193）.
 - 感谢 @Jeffgithub0029 报告 macOS 原生插件启动器 Dock 空白图标问题（#244）.
+- 感谢 @Norman-w 贡献 macOS LaunchAgent `ProcessType=Interactive` 与旧 plist 无损升级修复（#247, #246）.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -45,6 +49,9 @@
 - **Synced main-window context budget panel with local CloudCode context proxy runtime policy (#241, #239, #231)**. When the host has no static patch and the local CloudCode context limit proxy is active, the capability reference card, unified projection table, client status bar, and session overview capsule reflect the active proxy limit (`dynamic`, percentage, and fixed rules while preserving the `<32K` tiny-model skip guard and static-patch precedence). Standard Edition now exposes matching main-process IPC and preload bindings, and both editions sync proxy state on regular scans without extra polling.
 - **Reapply saved kernel enhancements after host or standalone `agy` updates (#240)**. Compares saved kernel enhancement intent against actual binary patch status during healthy `recover` and `install` runs, reapplying patches only when drift is detected and performing zero writes otherwise.
 - **Fixed blank Dock icon for macOS native plugin launcher (#244)**. Unified macOS `.app` icon lookup order (`icon.icns` -> `electron.icns` -> `AppIcon.icns`) across native plugin, no-TUN, and Dock launchers, wrote `AppIcon.icns` prior to `codesign`, and invoked `lsregister -f` silently when restoring a previously missing icon.
+- **Fixed macOS LaunchAgent `ProcessType=Background` CPU throttling (#247, #246)**. Unified macOS LaunchAgent `ProcessType` to `Interactive`, added `AbandonProcessGroup=true`, and added lossless in-place upgrades for legacy `Background` plists while preserving existing `ProgramArguments`.
+- **Full-width auxiliary header redesign and `Esc` tab-close fix**. Replaced `document.elementFromPoint` probing in `syncAuxHeaderFit` with exact vertical-overlap geometry checks to eliminate the 60% right-side blank void on wide side panels, unified control heights, radii, and neutral active states across the merged header, hid redundant docked close buttons, and fixed `Esc` hiding `#panel` without closing the native `Context Viewer` tab.
+- **Minimal-by-default configuration cleanup (#161)**. Fresh installs now enable only the Full and Compact context panels plus core entry points by default; 19 optional add-on features (including composer glow, typing prediction FX, composer bar, turn footer stats, code block collapse, four-view tabs, profile home, radial orb, status pill and sidebar status, context menus, topbar theme switcher, auto/per-turn quota queries, share button defaulting to `'off'`, and new switches for turn branching, sidebar quick pin, and sidebar account widget) default to off until enabled on demand.
 
 ### Credits
 
@@ -52,6 +59,7 @@
 - Thanks to @Blackwatch927 for synchronizing the main-window context budget panel with local CloudCode proxy policies (#241).
 - Thanks to @EucalyZ for contributing the `node:sqlite` hot ledger, cold archive, and lossless speed bucket optimizations (#243, #193).
 - Thanks to @Jeffgithub0029 for reporting the blank macOS native plugin launcher Dock icon (#244).
+- Thanks to @Norman-w for contributing the macOS LaunchAgent `ProcessType=Interactive` and legacy plist upgrade fix (#247, #246).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>

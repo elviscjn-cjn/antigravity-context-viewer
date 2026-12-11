@@ -36,8 +36,8 @@
   });
 
   const TYPING_PREDICTION_FX_DEFAULTS = Object.freeze({
-    enabled: true,
-    predictEnabled: true,
+    enabled: false,
+    predictEnabled: false,
     triggerMode: 'always-focus',
     palette: 'starlight',
     beamRange: 250,

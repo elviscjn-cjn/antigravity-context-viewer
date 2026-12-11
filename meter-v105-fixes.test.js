@@ -772,14 +772,14 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
   const { savePluginSettings, getPluginSettings } = require('./meter-collector');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue208-'));
   const expectedDefaults = {
-    sessionStatusPillEnabled: true,
+    sessionStatusPillEnabled: false,
     rightPaneNativePopoverEntry: true,
     rightPaneShowRecentTurns: true,
-    sidebarStatusIconEnabled: true,
+    sidebarStatusIconEnabled: false,
     sidebarStatusReserveSpace: false,
-    sidebarStatusFilterBarEnabled: true,
+    sidebarStatusFilterBarEnabled: false,
     sidebarStatusRememberFilter: false,
-    fileLinkContextMenuEnabled: true
+    fileLinkContextMenuEnabled: false
   };
   try {
     // 1. 初始默认值应与前端约定一致
@@ -845,7 +845,7 @@ test('Issue #208 同源加固：themeMode / auxCoexistMode / shareButton* 顶层
     assert.equal(initial.ok, true);
     assert.equal(initial.themeMode, 'auto');
     assert.equal(initial.auxCoexistMode, 'tab');
-    assert.equal(initial.shareButtonPosition, 'top-right');
+    assert.equal(initial.shareButtonPosition, 'off');
     assert.equal(initial.shareButtonShowLabel, false);
 
     // 1. 仅提交顶层平铺字段（模拟 colors.js:1229 与 main.js:10506）

@@ -106,8 +106,12 @@ test('设置热更新行为: 默认开启 12 行，关闭立刻恢复原样，�
 
   const ctrl = createCodeBlockCollapseController({ document: doc, window: fakeWin, lang: 'zh-CN' });
   ctrl.start();
-  assert.equal(ctrl.getPrefs().enabled, true);
+  // #161 极简默认关闭，开启后默认 12 行生效
+  assert.equal(ctrl.getPrefs().enabled, false);
   assert.equal(ctrl.getPrefs().thresholdLines, 12);
+  assert.equal(pre15.getAttribute(CODE_COLLAPSE_STATE_ATTR), null);
+  ctrl.setPrefs({ enabled: true, thresholdLines: 12 }, { persist: true });
+  assert.equal(ctrl.getPrefs().enabled, true);
   assert.equal(pre15.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
   assert.equal(pre25.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
 

@@ -4106,7 +4106,7 @@
   "sessionExport.shareBtnTitle": "แชร์หรือส่งออกบทสนทนาปัจจุบัน",
   "sessionExport.turnShareTitle": "แชร์หรือส่งออกบทสนทนาจนถึงรอบนี้",
   "settingsExtra.shareButtonPositionTitle": "ตำแหน่งปุ่มแชร์",
-  "settingsExtra.shareButtonPositionDesc": "เลือกตำแหน่งปุ่มแชร์การสนทนาที่มุมขวาบน มุมซ้ายบนถัดจากป้ายสถานะ หรือมุมล่างของการสนทนา",
+  "settingsExtra.shareButtonPositionDesc": "เลือกตำแหน่งปุ่มแชร์บทสนทนา ซ่อนไว้เป็นค่าเริ่มต้นและเปิดแสดงที่ส่วนหัวหรือมุมห้องแชตได้",
   "settingsExtra.shareButtonPosTopRight": "ขวาบน",
   "settingsExtra.shareButtonPosTopLeft": "ซ้ายบน",
   "settingsExtra.shareButtonPosBottomRight": "ขวาล่าง",
@@ -5914,5 +5914,12 @@
   "fsp.search.placeholderMd": "ค้นหาไฟล์ คำขอ คำสั่ง… (/)",
   "models.list.quotaPrefix": "โควตา",
   "fsp.kpi.anomalySubShort": "{fail}พลาด·{retry}ซ้ำ·{brk}ขาด",
-  "fsp.kpi.runningSubShort": "หลัก{main}·ย่อย{sub}·หลัง{bg}"
+  "fsp.kpi.runningSubShort": "หลัก{main}·ย่อย{sub}·หลัง{bg}",
+  "settingsExtra.shareButtonPosOff": "ซ่อน",
+  "settingsExtra.turnBranchTitle": "แตกแขนงข้อความไปยังแชตใหม่",
+  "settingsExtra.turnBranchDesc": "เพิ่มปุ่มแตกแขนงในแถบเครื่องมือของแต่ละข้อความเพื่อสร้างแชตใหม่จากรอบนั้น (ปิดไว้เป็นค่าเริ่มต้น)",
+  "settingsExtra.sidebarQuickPinTitle": "ปุ่มปักหมุดด่วนในแถบด้านข้าง",
+  "settingsExtra.sidebarQuickPinDesc": "แสดงไอคอนหมุดด่วนข้างรายการสนทนาในแถบด้านข้าง ปิดเพื่อคงแถวเดิมของระบบไว้",
+  "settingsExtra.sidebarAccountWidgetTitle": "การ์ดบัญชีและโควต้าด้านล่างแถบด้านข้าง",
+  "settingsExtra.sidebarAccountWidgetDesc": "แสดงโควต้าและสลับบัญชีอย่างรวดเร็วด้านล่างแถบด้านข้าง ปิดเพื่อคงแถบบัญชีเดิมของระบบไว้"
 }

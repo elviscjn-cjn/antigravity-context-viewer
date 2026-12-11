@@ -483,7 +483,7 @@ test('实机回归 3: 真 Chromium CDP 全闭环覆盖 1~7 项（账号页零频
     window.contextMeterAPI = {
       getVersion: async () => ({ ok: true, version: '0.9.3', supportsRestart: true }),
       getRuntimeInfo: async () => ({ ok: true, version: '0.9.3', supportsRestart: true, backendSource: 'electron-ipc' }),
-      getSettings: async () => ({ ok: true, settings: {} }),
+      getSettings: async () => ({ ok: true, sidebarAccountWidgetEnabled: true, uiPreferences: { sidebarAccountWidgetEnabled: true }, settings: {} }),
       saveSettings: async () => ({ ok: true }),
       getQuota: async () => ({ ok: true, pools: window.__realTestState.overview.accounts[0].quotaSnapshot.pools }),
       getTokenHistory: async () => ({ ok: true, totalTokens: 1000, dailyMap: {} }),
@@ -928,7 +928,7 @@ test('PR #184 回归 4: OAuth 直连设置保存失败时阻止授权并显示�
     window.contextMeterAPI = {
       getVersion: async () => ({ ok: true, version: '0.9.7', supportsRestart: true }),
       getRuntimeInfo: async () => ({ ok: true, version: '0.9.7', supportsRestart: true, backendSource: 'electron-ipc' }),
-      getSettings: async () => ({ ok: true, settings: { directBackupAccountQuotaQueryEnabled: false } }),
+      getSettings: async () => ({ ok: true, sidebarAccountWidgetEnabled: true, uiPreferences: { sidebarAccountWidgetEnabled: true }, settings: { directBackupAccountQuotaQueryEnabled: false } }),
       saveSettings: async () => {
         window.__oauthSaveTest.saveCalls += 1;
         return JSON.parse(JSON.stringify(window.__oauthSaveTest.saveResult));

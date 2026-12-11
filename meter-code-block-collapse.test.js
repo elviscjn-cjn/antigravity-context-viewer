@@ -196,6 +196,7 @@ test('auto-collapses blocks over 12 lines, keeps <=12 lines untouched, supports 
     document: doc,
     window: {},
     lang: 'zh-CN',
+    prefs: { enabled: true },
     copyText: (txt) => {
       copiedText = txt;
       return true;
@@ -272,7 +273,7 @@ test('supports Antigravity native .md-code-surface > .code-block > .code-line st
   assert.ok(!extracted.includes('powershell'), 'extracted code should not include header language label');
   assert.ok(extracted.startsWith('echo "row 1"\necho "row 2"'));
 
-  const ctrl = createCodeBlockCollapseController({ document: doc, window: {}, lang: 'zh-CN' });
+  const ctrl = createCodeBlockCollapseController({ document: doc, window: {}, lang: 'zh-CN', prefs: { enabled: true } });
   ctrl.start();
   assert.equal(pre.getAttribute(CODE_COLLAPSE_STATE_ATTR), 'true');
   assert.ok(pre.nextElementSibling && pre.nextElementSibling.getAttribute(CODE_COLLAPSE_BAR_ATTR) === 'true');

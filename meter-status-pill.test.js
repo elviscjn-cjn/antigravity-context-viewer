@@ -965,6 +965,8 @@ test('Issue #212 回归：跨会话切换、回首页、分屏审批、后台结
   const SID_A = '11111111-1111-4111-8111-111111111111';
   const SID_B = '22222222-2222-4222-8222-222222222222';
   const h = createIssue212RendererSandbox(`/c/${SID_A}`);
+  h.localStorage.setItem('ag_session_status_pill_enabled', 'true');
+  h.localStorage.setItem('ag_auto_session_status_enabled', 'true');
   let paneA = h.buildConversationPane({ sid: SID_A, focused: true, running: true });
   h.appShell.appendChild(paneA);
 
@@ -1106,6 +1108,8 @@ test('防乒乓闪变与升级兼容回归：已完成短回复带假阳性速�
   const SID_LEGACY_REVIEW = 'e9410533-3333-4333-8333-333333333333';
   const SID_LEGACY_INPROG = 'e9410544-4444-4444-8444-444444444444';
   const h = createIssue212RendererSandbox(`/c/${SID_OK}`);
+  h.localStorage.setItem('ag_session_status_pill_enabled', 'true');
+  h.localStorage.setItem('ag_auto_session_status_enabled', 'true');
   const paneOk = h.buildConversationPane({ sid: SID_OK, focused: true, running: false });
   h.appShell.appendChild(paneOk);
 

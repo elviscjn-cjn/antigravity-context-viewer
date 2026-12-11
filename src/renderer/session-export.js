@@ -887,11 +887,11 @@
     return false;
   }
 
-  const VALID_SHARE_POSITIONS = new Set(['top-right', 'top-left', 'bottom-right', 'bottom-left']);
+  const VALID_SHARE_POSITIONS = new Set(['off', 'top-right', 'top-left', 'bottom-right', 'bottom-left']);
 
   function normalizeShareButtonPosition(raw) {
     const v = String(raw || '').trim().toLowerCase();
-    return VALID_SHARE_POSITIONS.has(v) ? v : 'top-right';
+    return VALID_SHARE_POSITIONS.has(v) ? v : 'off';
   }
 
   function createSessionExportController(options = {}) {
@@ -1201,6 +1201,14 @@
       const prefsNow = resolveSharePrefsNow();
       const posNow = prefsNow.position;
       const showLabelNow = Boolean(prefsNow.showLabel);
+      if (posNow === 'off') {
+        lastShareSyncSig = `${sid}|${langNow}|${themeNow}|off|0`;
+        lastShareAnchorParent = null;
+        lastShareAnchorBefore = null;
+        lastCornerRectSig = '';
+        removeTopbarShareButton();
+        return { topbarMounted: false, turnButtonsMounted: 0 };
+      }
       const syncSig = `${sid}|${langNow}|${themeNow}|${posNow}|${showLabelNow ? '1' : '0'}`;
       const nowMs = Date.now();
       // 零强制回流快速路径：顶栏分享按钮仍在原位且会话/语言/主题/位置/文字开关均未变时，跳过重复 DOM 查找与属性写操作，保障高频拖拽 0 Layout 抖动

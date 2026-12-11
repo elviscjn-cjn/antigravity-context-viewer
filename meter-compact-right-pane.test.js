@@ -1233,27 +1233,28 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mode-presets-'));
   try {
-    // 1) 默认值：精简模式默认保留会话状态胶囊与底部状态栏、关闭旧精简顶栏条，完整模式全开
+    // 1) 默认值：#161 极简默认配置下附加挂件均默认关闭，仅完整模式默认保留顶栏入口
     const init = collector.getPluginSettings({ targetDir: tmpDir });
-    assert.equal(init.displayModePresets.compact.sessionStatusPill, true);
-    assert.equal(init.displayModePresets.compact.composerStatusBar, true);
+    assert.equal(init.displayModePresets.compact.sessionStatusPill, false);
+    assert.equal(init.displayModePresets.compact.composerStatusBar, false);
     assert.equal(init.displayModePresets.compact.topbarUsage, false);
     assert.equal(init.displayModePresets.compact.radialOrb, false);
-    assert.equal(init.displayModePresets.full.radialOrb, true);
+    assert.equal(init.displayModePresets.full.radialOrb, false);
+    assert.equal(init.displayModePresets.full.topbarUsage, true);
 
     // 2) 自定义编辑精简/完整预设并过滤非法键
     collector.savePluginSettings({
       displayModePresets: {
         compact: { radialOrb: true, sessionFourViews: true, unknownJunk: true },
-        full: { profileHome: false }
+        full: { profileHome: true, sessionStatusPill: true }
       }
     }, { targetDir: tmpDir });
     const after = collector.getPluginSettings({ targetDir: tmpDir });
-    assert.equal(after.displayModePresets.compact.sessionStatusPill, true);
+    assert.equal(after.displayModePresets.compact.sessionStatusPill, false);
     assert.equal(after.displayModePresets.compact.radialOrb, true);
     assert.equal(after.displayModePresets.compact.sessionFourViews, true);
     assert.equal(after.displayModePresets.compact.unknownJunk, undefined);
-    assert.equal(after.displayModePresets.full.profileHome, false);
+    assert.equal(after.displayModePresets.full.profileHome, true);
     assert.equal(after.displayModePresets.full.sessionStatusPill, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1938,5 +1939,5 @@ test('20. 发版前代码审查修复回归：切号未知态同步、观测并�
   const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
   assert.ok(mainSrc.includes("pluginToggleGate.register('compact-right-pane-suite'"), 'pluginToggleGate 必须接管精简模式组件');
   assert.ok(mainSrc.includes("rec?.source !== 'plugin_manual'"), '手动 /compact 不得写入自动压缩观测学习');
-  assert.ok(mainSrc.includes("if (featureKey === 'topbarUsage') return topbarUsageStyle !== 'off';"));
+  assert.ok(mainSrc.includes("if (featureKey === 'topbarUsage') return Boolean(presetOn && topbarUsageStyle !== 'off');"));
 });

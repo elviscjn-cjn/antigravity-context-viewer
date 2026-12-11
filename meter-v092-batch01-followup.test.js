@@ -963,6 +963,7 @@ test('第 3 项：自动切号总开关直提与校验、双维度状态反馈�
 
     const h = createBatch01Harness({
       initialOverview: baseOverview,
+      initialLocalStorage: { ag_auto_quota_refresh_enabled: 'true' },
       onAccountsAction: async (action, payload) => {
         if (action === 'update_auto_switch') {
           if (releaseSlowAction === 'wait') {

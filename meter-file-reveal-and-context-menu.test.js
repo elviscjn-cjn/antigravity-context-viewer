@@ -551,7 +551,7 @@ test('5. sidebarContextMenuMode 持久化读写与会话设置页三段切换栏
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-sidebar-ctx-mode-'));
   try {
     const initial = getPluginSettings({ agDir: tmpDir });
-    assert.equal(initial.sidebarContextMenuMode, 'enhanced');
+    assert.equal(initial.sidebarContextMenuMode, 'native');
 
     assert.equal(savePluginSettings({ sidebarContextMenuMode: 'compat' }, { agDir: tmpDir }).ok, true);
     assert.equal(getPluginSettings({ agDir: tmpDir }).sidebarContextMenuMode, 'compat');

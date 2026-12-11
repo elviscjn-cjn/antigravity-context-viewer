@@ -945,6 +945,7 @@ test('Issue #114 渲染端口径联动（PR #130）', async () => {
   const savedPayloads = [];
   const h = createSpeedUiHarness({
     withTurnToolbar: true,
+    localStorageMap: new Map([['ag_show_turn_footer_stats', 'true']]),
     saveSettings: async (payload) => {
       savedPayloads.push(payload);
       return { ok: true };

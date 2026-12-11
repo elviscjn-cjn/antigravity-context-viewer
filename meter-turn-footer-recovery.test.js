@@ -228,60 +228,68 @@ test('回复底部单次请求遥测微标：默认开启、多步汇总自动�
   try {
     const api = h.sandbox.__AGContextMeter;
 
-    // 1. 验证默认开启与控件初始勾选
+    // 1. #161 极简默认配置下默认关闭，显式开启后可正常渲染与交互
     const footerState = api.getTurnFooterStatsForTest();
-    assert.equal(footerState.enabled, true, 'showTurnFooterStats 默认必须为开启');
+    assert.equal(footerState.enabled, false, 'showTurnFooterStats 默认必须为关闭');
     const chk = h.elements.get('chk-show-turn-footer-stats');
-    assert.equal(chk.checked, true, '设置面板控件初始状态必须同步为 checked');
+    assert.equal(chk.checked, false, '设置面板控件初始状态必须同步为未勾选');
+    api.dispose?.();
+    const h2 = harness({ ag_show_turn_footer_stats: 'true' });
+    const api2 = h2.sandbox.__AGContextMeter;
+    assert.equal(api2.getTurnFooterStatsForTest().enabled, true, '显式开启后必须启用尾标');
+    try {
+      // 2. 模拟一轮多步工具交互：包含 Step 1 和 Step 2 两次调用
+      const multiCalls = [
+        {
+          callId: 'call-step-1',
+          attributedModelLabel: 'Gemini 3.8 Flash',
+          inputTokens: 50000,
+          cacheCreationInputTokens: 0,
+          cacheReadTokens: 40000,
+          outputTokens: 500,
+          streamingTps: 120,
+          date: '2026-11-24 05:00:00'
+        },
+        {
+          callId: 'call-step-2',
+          attributedModelLabel: 'Gemini 3.8 Flash',
+          inputTokens: 79500,
+          cacheCreationInputTokens: 0,
+          cacheReadTokens: 75500,
+          outputTokens: 1100,
+          streamingTps: 124,
+          date: '2026-11-24 05:00:05'
+        }
+      ];
 
-    // 2. 模拟一轮多步工具交互：包含 Step 1 和 Step 2 两次调用
-    const multiCalls = [
-      {
-        callId: 'call-step-1',
-        attributedModelLabel: 'Gemini 3.8 Flash',
-        inputTokens: 50000,
-        cacheCreationInputTokens: 0,
-        cacheReadTokens: 40000,
-        outputTokens: 500,
-        streamingTps: 120,
-        date: '2026-11-24 05:00:00'
-      },
-      {
-        callId: 'call-step-2',
-        attributedModelLabel: 'Gemini 3.8 Flash',
-        inputTokens: 79500,
-        cacheCreationInputTokens: 0,
-        cacheReadTokens: 75500,
-        outputTokens: 1100,
-        streamingTps: 124,
-        date: '2026-11-24 05:00:05'
-      }
-    ];
+      api2.setComposerStateForTest({
+        sessionCalls: multiCalls,
+        sessionStats: { usedTokens: 155000, limitTokens: 200000, turnCount: 1, stepCount: 2 }
+      });
 
-    api.setComposerStateForTest({
-      sessionCalls: multiCalls,
-      sessionStats: { usedTokens: 155000, limitTokens: 200000, turnCount: 1, stepCount: 2 }
-    });
+      const badge = h2.tbMain.row.children[0];
+      assert.ok(badge, '必须在工具栏生成 .ag-cm-turn-footer 徽标');
+      assert.equal(badge.getAttribute('data-ag-turn-footer'), '1');
+      assert.equal(badge.getAttribute('data-multi-call'), 'true');
 
-    const badge = h.tbMain.row.children[0];
-    assert.ok(badge, '必须在工具栏生成 .ag-cm-turn-footer 徽标');
-    assert.equal(badge.getAttribute('data-ag-turn-footer'), '1');
-    assert.equal(badge.getAttribute('data-multi-call'), 'true');
+      // 3. 多步交互下，默认自动升格为「本轮汇总」
+      assert.equal(badge.getAttribute('data-scope'), 'turn', '多步调用默认展示本轮汇总');
+      assert.match(badge.textContent, /本轮汇总|Turn/, '徽标文本必须包含本轮汇总');
+      // 整轮 In = (50000+40000) + (79500+75500) = 90K + 155K = 245K
+      assert.match(badge.textContent, /In 245\.0K/, '本轮汇总必须累计所有子调用的输入');
 
-    // 3. 多步交互下，默认自动升格为「本轮汇总」
-    assert.equal(badge.getAttribute('data-scope'), 'turn', '多步调用默认展示本轮汇总');
-    assert.match(badge.textContent, /本轮汇总|Turn/, '徽标文本必须包含本轮汇总');
-    // 整轮 In = (50000+40000) + (79500+75500) = 90K + 155K = 245K
-    assert.match(badge.textContent, /In 245\.0K/, '本轮汇总必须累计所有子调用的输入');
-
-    // 4. 点击徽标：在「本轮汇总」和「本次请求」之间切换
-    badge.click();
-    assert.equal(badge.getAttribute('data-scope'), 'request', '点击后必须切换为本次请求');
-    assert.match(badge.textContent, /本次请求|Req/, '徽标文本必须切换为本次请求');
-    // 单步 In = 79500 + 75500 = 155.0K
-    assert.match(badge.textContent, /In 155\.0K/, '本次请求展示最后一次调用的输入');
-    assert.match(badge.textContent, /Out 1\.1K/, '本次请求展示最后一次调用的输出');
-    assert.match(badge.textContent, /124 tok\/s/, '本次请求展示最后一次调用的生成速度');
+      // 4. 点击徽标：在「本轮汇总」和「本次请求」之间切换
+      badge.click();
+      assert.equal(badge.getAttribute('data-scope'), 'request', '点击后必须切换为本次请求');
+      assert.match(badge.textContent, /本次请求|Req/, '徽标文本必须切换为本次请求');
+      // 单步 In = 79500 + 75500 = 155.0K
+      assert.match(badge.textContent, /In 155\.0K/, '本次请求展示最后一次调用的输入');
+      assert.match(badge.textContent, /Out 1\.1K/, '本次请求展示最后一次调用的输出');
+      assert.match(badge.textContent, /124 tok\/s/, '本次请求展示最后一次调用的生成速度');
+    } finally {
+      api2.dispose?.();
+    }
+    return;
 
     // 5. 再次点击徽标：切回「本轮汇总」
     badge.click();

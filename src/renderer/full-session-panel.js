@@ -810,6 +810,7 @@
       modified: false,
       forceGrid: false,
       guideHidden: false,
+      guideOpen: false,
       custOpen: false,
       cardsCfg: [],
       customPresets: [],
@@ -4912,7 +4913,7 @@
 
     function positionOverlayInRoot(popEl, anchorEl, { preferredW = 448, minW = 260, align = 'right' } = {}) {
       const rootEl = qs('#fsp-root');
-      if (!popEl || !rootEl) return { width: preferredW, left: 8, top: 36, maxHeight: 420 };
+      if (!popEl || !rootEl) return { width: preferredW, left: 10, top: 36, maxHeight: 420 };
       const panelEl = getPanelEl();
       const rootRect = typeof rootEl.getBoundingClientRect === 'function'
         ? rootEl.getBoundingClientRect()
@@ -4920,21 +4921,31 @@
       const panelRect = typeof panelEl?.getBoundingClientRect === 'function'
         ? panelEl.getBoundingClientRect()
         : rootRect;
-      const rootW = Math.max(260, Math.round(rootEl.clientWidth || rootRect.width || panelEl?.clientWidth || 420));
-      const popWidth = Math.min(preferredW, Math.max(minW, rootW - 16));
+      // 使用不包含纵向滚动条的内容可用宽度 rootEl.clientWidth 计算定位，防止窄栏压盖滚动条
+      const measuredRootW = Number(rootEl.clientWidth || 0) || Number(panelEl?.clientWidth || 0) || Number(rootRect.width || 0) || 420;
+      const rootW = Math.max(220, Math.round(measuredRootW));
+      const isNarrow = rootW < 460;
+      const marginX = isNarrow ? 10 : 14;
+      const maxAvailW = Math.max(200, rootW - marginX * 2);
+      const popWidth = isNarrow
+        ? maxAvailW
+        : Math.min(preferredW, Math.max(Math.min(minW, maxAvailW), maxAvailW));
       const btnRect = typeof anchorEl?.getBoundingClientRect === 'function' ? anchorEl.getBoundingClientRect() : null;
-      const btnLocalLeft = btnRect && btnRect.width > 0 ? (btnRect.left - rootRect.left) : 8;
-      const btnLocalRight = btnRect && btnRect.width > 0 ? (btnRect.right - rootRect.left) : (rootW - 8);
+      const btnLocalLeft = btnRect && btnRect.width > 0 ? (btnRect.left - rootRect.left) : marginX;
+      const btnLocalRight = btnRect && btnRect.width > 0 ? (btnRect.right - rootRect.left) : (rootW - marginX);
       const btnLocalBottom = btnRect && btnRect.height > 0 ? (btnRect.bottom - rootRect.top) : 30;
       const minTopInPanel = Math.max(6, Math.round(panelRect.top - rootRect.top + 6));
       const top = Math.max(minTopInPanel, Math.round(btnLocalBottom + 6));
       const rawLeft = align === 'right'
         ? (isRtl() ? btnLocalLeft : (btnLocalRight - popWidth))
         : (isRtl() ? (btnLocalRight - popWidth) : btnLocalLeft);
-      const left = clampNum(Math.round(rawLeft), 8, Math.max(8, rootW - popWidth - 8));
+      const left = isNarrow
+        ? marginX
+        : clampNum(Math.round(rawLeft), marginX, Math.max(marginX, rootW - popWidth - marginX));
       const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
       const panelVisBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
       const maxHeight = Math.max(220, Math.round(panelVisBottom - (rootRect.top + top) - 12));
+      popEl.style.maxWidth = `${maxAvailW}px`;
       popEl.style.width = `${popWidth}px`;
       popEl.style.left = `${left}px`;
       popEl.style.top = `${top}px`;
@@ -4969,7 +4980,12 @@
       pb.innerHTML = html;
       // 预设栏内容变化后通知外层合并顶栏重新核对单行/折行留白
       const auxBar = pb.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
-      if (auxBar) auxBar._lastAuxFitKey = '';
+      if (auxBar) {
+        auxBar._lastAuxFitKey = '';
+        if (typeof auxBar._requestAuxHeaderFit === 'function') {
+          try { auxBar._requestAuxHeaderFit(); } catch { }
+        }
+      }
     }
 
     function renderGuideBar() {
@@ -6347,6 +6363,11 @@
       }
 
       renderFilterBar();
+      const pb = qs('#fsp-pbar');
+      const auxBar = pb?.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
+      if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function') {
+        try { auxBar._requestAuxHeaderFit(); } catch { }
+      }
       if (st.custOpen) renderCustPopover();
       scheduleDraw();
       syncMotionLifecycle();
@@ -6601,8 +6622,8 @@
           else if (act === 'try3') loadPreset('triad', { persist: true });
           else if (act === 'opencust') { st.custOpen = !st.custOpen; renderPresetBar(); renderCustPopover(); }
           else if (act === 'closecust') { st.custOpen = false; renderPresetBar(); renderCustPopover(); }
-          else if (act === 'hideguide') { st.guideHidden = true; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
-          else if (act === 'toggleguide') { st.guideHidden = !st.guideHidden; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
+          else if (act === 'hideguide') { st.guideHidden = true; st.guideOpen = false; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
+          else if (act === 'toggleguide') { st.guideHidden = !st.guideHidden; st.guideOpen = !st.guideHidden; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
           else if (act === 'resetpreset') loadPreset(st.presetId, { persist: true });
           else if (act === 'restorebuiltin') {
             st.deletedBuiltinPresets = [];
@@ -7311,6 +7332,57 @@
         });
       }
 
+      const consumedEscEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+      function consumeEscape(ev) {
+        if (ev && consumedEscEvents && consumedEscEvents.has(ev)) return true;
+        const panelEl = getPanelEl();
+        const paneEl = qs('#pane-ctx-session');
+        if (!panelEl || panelEl.hidden || !paneEl || paneEl.hidden) return false;
+        const markConsumed = () => {
+          if (ev && consumedEscEvents) consumedEscEvents.add(ev);
+          return true;
+        };
+        const pop = qs('#fsp-qpop');
+        if (pop?.classList?.contains('fsp-on')) {
+          pop.classList.remove('fsp-on');
+          return markConsumed();
+        }
+        const activeEl = getShadowRoot()?.activeElement || document?.activeElement;
+        if (qInp && activeEl === qInp && (String(qInp.value || '').length > 0 || String(st.qStr || '').length > 0)) {
+          st.qStr = '';
+          qInp.value = '';
+          renderSearchPop(false);
+          qInp.blur?.();
+          return markConsumed();
+        }
+        if (st.custOpen) {
+          st.custOpen = false;
+          renderPresetBar();
+          renderCustPopover();
+          return markConsumed();
+        }
+        if (st.guideOpen && !st.guideHidden) {
+          st.guideOpen = false;
+          st.guideHidden = true;
+          renderGuideBar();
+          renderPresetBar();
+          layout(false);
+          persistLayout(true);
+          return markConsumed();
+        }
+        if (st.drawerOpen && st.chain.length > 1) { st.chain.pop(); notifyChanged(); return markConsumed(); }
+        if (st.drawerOpen && st.chain.length === 1 && st.winScope) { st.chain = []; notifyChanged(); return markConsumed(); }
+        if (st.drawerOpen) { st.drawerOpen = false; renderDrawer(); layout(false); renderFilterBar(); return markConsumed(); }
+        if (st.fsId) { setFullscreen(null); return markConsumed(); }
+        if (st.extras.length) { st.extras.pop(); notifyChanged(); return markConsumed(); }
+        if (st.chain.length) { st.chain.pop(); notifyChanged(); return markConsumed(); }
+        if (st.winScope) { st.winScope = null; notifyChanged(); return markConsumed(); }
+        return false;
+      }
+
+      st.consumeEscape = consumeEscape;
+
       // 快捷键：/、Ctrl+K、H 重点强调、Esc 逐层回退
       const onKeyDown = (e) => {
         const panelEl = getPanelEl();
@@ -7334,16 +7406,11 @@
           return;
         }
         if (e.key !== 'Escape') return;
-        const pop = qs('#fsp-qpop');
-        if (pop?.classList?.contains('fsp-on')) { pop.classList.remove('fsp-on'); e.stopPropagation(); return; }
-        if (st.custOpen) { st.custOpen = false; renderPresetBar(); renderCustPopover(); e.stopPropagation(); return; }
-        if (st.drawerOpen && st.chain.length > 1) { st.chain.pop(); notifyChanged(); e.stopPropagation(); return; }
-        if (st.drawerOpen && st.chain.length === 1 && st.winScope) { st.chain = []; notifyChanged(); e.stopPropagation(); return; }
-        if (st.drawerOpen) { st.drawerOpen = false; renderDrawer(); layout(false); renderFilterBar(); e.stopPropagation(); return; }
-        if (st.fsId) { setFullscreen(null); e.stopPropagation(); return; }
-        if (st.extras.length) { st.extras.pop(); notifyChanged(); e.stopPropagation(); return; }
-        if (st.chain.length) { st.chain.pop(); notifyChanged(); e.stopPropagation(); return; }
-        if (st.winScope) { st.winScope = null; notifyChanged(); e.stopPropagation(); }
+        if (e.defaultPrevented || (consumedEscEvents && consumedEscEvents.has(e))) return;
+        if (consumeEscape(e)) {
+          e.preventDefault?.();
+          e.stopPropagation?.();
+        }
       };
 
       if (typeof window !== 'undefined') {
@@ -7601,6 +7668,7 @@
       setCardSpanSmart,
       renderSearchPop,
       openInjectedItemPreview,
+      consumeEscape: (ev) => (typeof st.consumeEscape === 'function' ? st.consumeEscape(ev) : false),
       startLiveMotionLoop,
       stopLiveMotionLoop,
       getState: () => ({
@@ -7608,6 +7676,7 @@
         modified: st.modified,
         forceGrid: st.forceGrid,
         guideHidden: st.guideHidden,
+        guideOpen: st.guideOpen,
         tier: st.curTier,
         fsId: st.fsId,
         spotlight: st.spotlight,

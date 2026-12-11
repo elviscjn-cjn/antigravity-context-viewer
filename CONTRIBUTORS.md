@@ -8,6 +8,7 @@
 - [@Blackwatch927](https://github.com/Blackwatch927) · 同步主窗口上下文预算面板与本地 CloudCode 上下文上限反代运行策略，并参与修复 `SetCloudCodeURL` 与按模型动态/比例上限. [PR #241](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/241) · [Issue #239](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/239) · [Issue #231](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/231)
 - [@EucalyZ](https://github.com/EucalyZ) · 贡献基于 `node:sqlite` 的热账本、冷归档与超出 5000 条窗口的无损速度聚合桶优化. [PR #243](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/243) · [Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)
 - [@Jeffgithub0029](https://github.com/Jeffgithub0029) · 报告 macOS 原生插件启动器漏复制 `icon.icns` 导致 Dock 空白图标问题. [Issue #244](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/244)
+- [@Norman-w](https://github.com/Norman-w) · 修复 macOS LaunchAgent 在 `KeepAlive` 下 `ProcessType=Background` 触发能效小核限速并补齐 `AbandonProcessGroup=true` 与旧 plist 原地无损升级. [PR #247](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/247) · [Issue #246](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/246)
 
 ## v1.0.2
 

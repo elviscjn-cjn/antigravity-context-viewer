@@ -44,7 +44,7 @@
   });
 
   const COMPOSER_GLOW_DEFAULTS = Object.freeze({
-    enabled: true,
+    enabled: false,
     disableHalo: false,
     style: 'comet',
     trigger: 'has-text',

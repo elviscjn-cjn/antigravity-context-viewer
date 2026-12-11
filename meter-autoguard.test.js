@@ -469,7 +469,7 @@ test('renderer injects Auto (Hook) into composer permissions dropdown when nativ
     __AGContextMeterCore: core,
     document: docEl,
     location: { protocol: 'http:', hostname: '127.0.0.1', port: '1234', origin: 'http://127.0.0.1:1234', href: 'http://127.0.0.1:1234/' },
-    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    localStorage: { getItem: (k) => (k === 'ag_show_composer_quota' ? 'true' : null), setItem: () => {}, removeItem: () => {} },
     navigator: { language: 'zh-CN' },
     getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
     requestAnimationFrame: (cb) => setTimeout(cb, 0),

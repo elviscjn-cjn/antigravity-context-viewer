@@ -410,7 +410,7 @@ function buildComposerFixture(doc, opts = {}) {
    ---------------------------------------------------------------------- */
 test('composerGlow 配置迁移、枚举校验与边界夹紧', () => {
   const migrated = composerGlowMod.normalizeComposerGlowConfig({ style: 'ring' });
-  assert.equal(migrated.enabled, true);
+  assert.equal(migrated.enabled, false);
   assert.equal(migrated.disableHalo, false);
   assert.equal(migrated.style, 'ring');
   assert.equal(migrated.trigger, 'has-text');
@@ -435,7 +435,7 @@ test('composerGlow 配置迁移、枚举校验与边界夹紧', () => {
     lineWidth: 9.5,
     glowIntensity: -0.5
   });
-  assert.equal(clamped.enabled, true);
+  assert.equal(clamped.enabled, false);
   assert.equal(clamped.disableHalo, false);
   assert.equal(clamped.style, 'comet');
   assert.equal(clamped.trigger, 'has-text');
@@ -1006,7 +1006,7 @@ test('设置页子控件交互（预设回填、手动切 custom、arcRatio 保�
 
   [swEnabled, swDisableHalo, swTyping, segStyle, segPreset, wBlue, wGreen, wYellow, wRed, pBlue, pGreen, pYellow, pRed, arcInp, arcVal, periodInp, periodVal, lwInp, intInp, resetBtn, specBar].forEach((n) => root.appendChild(n));
 
-  let cfg = composerGlowMod.createDefaultComposerGlowConfig();
+  let cfg = composerGlowMod.normalizeComposerGlowConfig({ enabled: true });
   const render = () => settingsUi.renderComposerGlowPage(root, { config: cfg });
   settingsUi.initComposerGlowPage(root, {
     onPatch(patch) {
@@ -1396,7 +1396,7 @@ test('外圈光环亮度与锐利度新默认值、旧配置迁移、光学单�
   const sharpInp = mk('input', 'ag-cg-sharpness', { 'data-ag-cg-slider': 'sharpness' });
   const sharpVal = mk('span', 'ag-cg-val-sharpness');
   const resetBtn = mk('button', 'ag-cg-btn-reset');
-  let uiCfg = composerGlowMod.createDefaultComposerGlowConfig();
+  let uiCfg = composerGlowMod.normalizeComposerGlowConfig({ enabled: true });
   const renderUi = () => settingsUi.renderComposerGlowPage(root, { config: uiCfg });
   settingsUi.initComposerGlowPage(root, {
     onPatch(p) { uiCfg = composerGlowMod.normalizeComposerGlowConfig({ ...uiCfg, ...p }); renderUi(); },

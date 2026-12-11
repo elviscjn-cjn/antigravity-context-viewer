@@ -513,7 +513,7 @@ test('3. 双层实时续写、顺滑前缀消解（零闪烁零重发）、LRU �
   const fxCtrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   fxCtrl.start();
 
@@ -640,7 +640,7 @@ test('4. Tab 单次原子采纳（支持一次 Ctrl+Z 撤回语义）、空框�
   const fxCtrl = fxMod.createTypingPredictionFxController({
     document: env.doc,
     window: env.win,
-    initialConfig: fxMod.createDefaultTypingPredictionFxConfig()
+    initialConfig: fxMod.normalizeTypingPredictionFxConfig({ enabled: true, predictEnabled: true })
   });
   fxCtrl.start();
 
