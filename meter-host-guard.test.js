@@ -1139,3 +1139,19 @@ test('修复回归 4: 恢复打包期间官方更新器抢先拉起45秒内--upd
   assert.equal(postState.hostVersion, '2.38.0');
   assert.equal(postState.disk.meterReady, true);
 });
+
+test('修复回归 5: Windows 路径大小写差异统一为同一 targetKey，避免分裂双守护互抢', () => {
+  const lowerWinPath = 'C:\\Users\\Alice\\AppData\\Local\\Programs\\antigravity\\resources\\app.asar';
+  const upperWinPath = 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Antigravity\\resources\\app.asar';
+  const mixedDrivePath = 'c:\\users\\alice\\appdata\\local\\programs\\ANTIGRAVITY\\resources\\app.asar';
+
+  const keyLower = computeAsarTargetKey(lowerWinPath, 'win32');
+  const keyUpper = computeAsarTargetKey(upperWinPath, 'win32');
+  const keyMixed = computeAsarTargetKey(mixedDrivePath, 'win32');
+  assert.equal(keyLower, keyUpper, 'Windows 下 antigravity 与 Antigravity 必须生成相同的 targetKey');
+  assert.equal(keyLower, keyMixed, 'Windows 下盘符与路径大小写差异必须归一为同一 targetKey');
+
+  const keyPosixA = computeAsarTargetKey('/opt/antigravity/resources/app.asar', 'linux');
+  const keyPosixB = computeAsarTargetKey('/opt/Antigravity/resources/app.asar', 'linux');
+  assert.notEqual(keyPosixA, keyPosixB, 'Linux/POSIX 路径仍保持大小写敏感');
+});
