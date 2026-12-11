@@ -245,11 +245,13 @@ function buildHistorical109ReqPayload() {
     });
   }
 
-  // 故意只在 rawTraceNodes 中提供少量工具节点且无模型节点，验证 A1 四源无条件融合补齐全部 109 次模型/子代理步骤与 14 个文件活动
+  // 包含真实 buildExecutionTrace 可能产生的总上下文大数模型节点（tokens=265700 且 stepIndex 与 asc 差 1）以及工具/后台节点，验证去重与真实净增口径
   const executionTrace = {
     nodes: [
       { stepIndex: 14, category: 'tool', label: 'grep_search', summary: 'buildFullSessionLedger', durationSec: 0.42, startMs: 0, status: 'completed' },
-      { stepIndex: 120, category: 'background', label: 'bg_watcher', summary: 'watch daemon health', durationSec: 2.8, startMs: startBaseMs + 420000, status: 'completed' }
+      { stepIndex: 120, category: 'background', label: 'bg_watcher', summary: 'watch daemon health', durationSec: 2.8, startMs: startBaseMs + 420000, status: 'completed' },
+      { stepIndex: calls[94].stepIndex + 1, category: 'assistant', label: '助手输出', summary: 'G4 Hydrogen 响应', durationSec: calls[94].durationSec, startMs: calls[94].timestamp - 1800, endMs: calls[94].timestamp, status: 'ok', tokens: 265700, agentRole: 'main' },
+      { stepIndex: calls[108].stepIndex, category: 'assistant', label: '助手输出', summary: 'G4 Hydrogen 最终响应', durationSec: calls[108].durationSec, startMs: calls[108].timestamp - 1500, endMs: calls[108].timestamp, status: 'ok', tokens: 261400, agentRole: 'main' }
     ]
   };
 
@@ -361,7 +363,12 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
     assert.ok(lanesPresent.has(lane), `steps 必须包含 ${lane} 泳道，实际已有: ${Array.from(lanesPresent).join(', ')}`);
   }
   const modelAndSubSteps = ld.steps.filter((s) => s.lane === 'model' || s.lane === 'subagent');
-  assert.equal(modelAndSubSteps.length, 109, '全部 109 次模型/子代理请求必须完整入轨，不得因 rawTraceNodes 非空而丢弃');
+  assert.equal(modelAndSubSteps.length, 109, '全部 109 次模型/子代理请求必须完整入轨且与 rawTraceNodes 去重不重复');
+  const maxModelStepTok = Math.max(...modelAndSubSteps.map((s) => s.tokens || 0));
+  assert.ok(maxModelStepTok < 50000, `模型步骤增量 tokens 不得等于 250K+ 总上下文或断缓重传，实际最大 ${maxModelStepTok}`);
+  const r95Step = modelAndSubSteps.find((s) => s.reqNum === 95);
+  assert.ok(r95Step, '必须存在 R95 模型步骤');
+  assert.equal(r95Step.tokens, 6000, `R95 断缓重传步骤应按真实净增 6000 统计，实际 ${r95Step.tokens}`);
 
   // A3: 4 点立体脉冲包络采样
   assert.equal(ld.flowSamples.length, 109 * 4, 'flowSamples 应为每次请求生成 4 个立体脉冲包络采样点');
@@ -384,6 +391,9 @@ test('1. buildFullSessionLedger: 历史 21.3h 长会话锚定、四源 6 轨无�
   assert.equal(ld.events.filter((e) => e.type === 'trim').length, 17, '17 条 unknown_drop 应全部归一化为 trim');
   assert.equal(ld.events.filter((e) => e.type === 'switch').length, 1, '1 条 model 应归一化为 switch');
   assert.ok(ld.events.filter((e) => e.rawType === 'unknown_drop').every((e) => e.summaryNeedsLocale === true), '裸 unknown_drop 摘要必须标 summaryNeedsLocale=true');
+
+  // A6: 源码级反扫描线禁令断言（严禁残留任何竖向/横向扫描光束与跑马灯彗星）
+  assert.equal(/createSweepBeamState|drawSweepBeam|drawPathSignalComet/.test(FSP_SRC), false, 'full-session-panel.js 必须彻底清除 createSweepBeamState / drawSweepBeam / drawPathSignalComet');
 });
 
 // =========================================================================
@@ -515,7 +525,18 @@ ${FSP_SRC}
       deviceScaleFactor: 1,
       mobile: false
     });
-    await new Promise((r) => setTimeout(r, 420));
+    // 轮询等待 18MB 级 HTML 与内联脚本在并发高负载下彻底挂载完成（超时 10s），消除固定 sleep 竞态
+    const readyDeadline = Date.now() + 10000;
+    let pageReady = false;
+    while (Date.now() < readyDeadline) {
+      try {
+        pageReady = Boolean(await cdp.eval(`Boolean(window.__fspSr && window.__fspCtrl && window.__fspSr.querySelector('#fsp-card-overview-kpi'))`));
+        if (pageReady) break;
+      } catch { }
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    assert.equal(pageReady, true, '无头页面 window.__fspSr 与 window.__fspCtrl 必须在 10s 内挂载就绪');
+    await new Promise((r) => setTimeout(r, 150));
 
     // A. 验证 DOM 文本无裸英文枚举、上下文来源标题口径一致、一键恢复内置预设、三块核心历史画布非空像素 > 300
     const audit = await cdp.eval(`(async () => {
@@ -555,9 +576,65 @@ ${FSP_SRC}
         return { found: true, colored, w: cv.width, h: cv.height };
       };
 
-      // 先测 panorama 下的 trace 与 scope
+      // 先测 panorama 下的 trace、scope（含第 3 通道 $/min）与默认全景 M 档 reqpulse
       const pxTrace = countColoredPixels('trace');
       const pxScope = countColoredPixels('scope');
+      const scopeCvEl = sr.querySelector('canvas[data-fsp-v="scope"]');
+      const scopeTriMeta = (() => {
+        if (!scopeCvEl || !scopeCvEl.width || !scopeCvEl.height) {
+          return { found: false, tri: false, channels: [], cssH: 0, ch3Colored: 0 };
+        }
+        const ctx = scopeCvEl.getContext('2d');
+        const img = ctx.getImageData(0, 0, scopeCvEl.width, scopeCvEl.height).data;
+        const xStart = Math.min(scopeCvEl.width - 1, Math.max(0, Math.round(scopeCvEl._axisLeft || 40)));
+        const yStart = Math.floor(scopeCvEl.height * 0.58);
+        const yEnd = Math.floor(scopeCvEl.height * 0.90);
+        let ch3Colored = 0;
+        for (let y = yStart; y < yEnd; y++) {
+          for (let x = xStart; x < scopeCvEl.width; x++) {
+            const idx = (y * scopeCvEl.width + x) * 4;
+            const r = img[idx], g = img[idx + 1], b = img[idx + 2], a = img[idx + 3];
+            if (a < 25) continue;
+            if (Math.max(r, g, b) - Math.min(r, g, b) >= 18) ch3Colored++;
+          }
+        }
+        return {
+          found: true,
+          tri: Boolean(scopeCvEl._scopeTri),
+          channels: Array.isArray(scopeCvEl._scopeChannels) ? scopeCvEl._scopeChannels : [],
+          cssH: Math.round(scopeCvEl.getBoundingClientRect().height),
+          ch3Colored
+        };
+      })();
+
+      // 在典型桌面宽度（1360px 全景 3 列 -> request-cost 落入 M 档）验证 reqpulse 常驻 >= 30px 且有两帧动态差分
+      const hostEl = document.getElementById('host');
+      const prevHostW = hostEl.style.width;
+      const prevPanelW = window.__fspPanel.style.width;
+      hostEl.style.width = '1360px';
+      window.__fspPanel.style.width = '1340px';
+      ctrl.layout(true);
+      await new Promise((r) => setTimeout(r, 140));
+      const reqCardM = sr.querySelector('#fsp-card-request-cost');
+      const reqPulseM = sr.querySelector('#fsp-card-request-cost canvas[data-fsp-v="reqpulse"]');
+      const reqPulseMHeight = reqPulseM ? Math.round(reqPulseM.getBoundingClientRect().height) : 0;
+      const reqCardMTier = reqCardM?.dataset?.tier || '';
+      let reqPulseMDiff = -1;
+      if (reqPulseM && reqPulseM.width > 0 && reqPulseM.height > 0) {
+        const ctxM = reqPulseM.getContext('2d');
+        const bufA = new Uint8ClampedArray(ctxM.getImageData(0, 0, reqPulseM.width, reqPulseM.height).data);
+        await new Promise((r) => setTimeout(r, 320));
+        const bufB = new Uint8ClampedArray(ctxM.getImageData(0, 0, reqPulseM.width, reqPulseM.height).data);
+        let d = 0;
+        for (let i = 0; i < bufA.length; i += 4) {
+          if (bufA[i] !== bufB[i] || bufA[i + 1] !== bufB[i + 1] || bufA[i + 2] !== bufB[i + 2] || bufA[i + 3] !== bufB[i + 3]) d++;
+        }
+        reqPulseMDiff = d;
+      }
+      hostEl.style.width = prevHostW;
+      window.__fspPanel.style.width = prevPanelW;
+      ctrl.layout(true);
+      await new Promise((r) => setTimeout(r, 120));
 
       // 测 agmulti（在全景或全屏打开 agent-collab 以确保呈现多轨 agmulti）
       let pxAg = countColoredPixels('agmulti');
@@ -594,6 +671,10 @@ ${FSP_SRC}
         srcHeadText,
         pxTrace,
         pxScope,
+        scopeTriMeta,
+        reqCardMTier,
+        reqPulseMHeight,
+        reqPulseMDiff,
         pxAg,
         restoreBtnAppeared,
         restoredCount
@@ -606,6 +687,12 @@ ${FSP_SRC}
     assert.ok(audit.srcHeadText.includes('260.5K'), `context-inspector 标题栏必须包含总占用 260.5K，实际: ${audit.srcHeadText}`);
     assert.ok(audit.pxTrace.colored > 300, `历史会话 trace 画布彩色像素应 > 300，实际 ${JSON.stringify(audit.pxTrace)}`);
     assert.ok(audit.pxScope.colored > 300, `历史会话 scope 画布彩色像素应 > 300，实际 ${JSON.stringify(audit.pxScope)}`);
+    assert.equal(audit.scopeTriMeta.tri, true, `全景模式 scope 必须开启三通道示波器: ${JSON.stringify(audit.scopeTriMeta)}`);
+    assert.ok(audit.scopeTriMeta.channels.includes('$/min'), `全景模式 scope 必须包含 $/min 第 3 通道: ${JSON.stringify(audit.scopeTriMeta)}`);
+    assert.ok(audit.scopeTriMeta.cssH >= 58, `全景模式 scope 高度应 >= 58px，实际 ${audit.scopeTriMeta.cssH}px`);
+    assert.ok(audit.scopeTriMeta.ch3Colored > 20, `全景模式 scope 第 3 通道 $/min 区域必须渲染真实彩色脉冲像素，实际 ${audit.scopeTriMeta.ch3Colored}`);
+    assert.ok(audit.reqPulseMHeight >= 30, `全景 M 档 reqpulse 高度应 >= 30px (tier=${audit.reqCardMTier})，实际 ${audit.reqPulseMHeight}px`);
+    assert.ok(audit.reqPulseMDiff > 0, `全景 M 档 reqpulse 两帧像素差分必须 > 0，实际 ${audit.reqPulseMDiff}`);
     assert.ok(audit.pxAg.colored > 300, `历史会话 agmulti 画布彩色像素应 > 300，实际 ${JSON.stringify(audit.pxAg)}`);
     assert.equal(audit.restoreBtnAppeared, true, '删除内置预设后预设栏尾部应直接出现一键恢复按钮');
     assert.ok(audit.restoredCount >= 4, `一键恢复后应找回全部 4 个内置预设，实际 ${audit.restoredCount}`);
@@ -695,16 +782,38 @@ ${FSP_SRC}
           const cv = sr.querySelector('canvas[data-fsp-v="' + k + '"]');
           if (!cv || cv.width === 0 || cv.height === 0) continue;
           const ctx = cv.getContext('2d');
-          out[k] = new Uint8ClampedArray(ctx.getImageData(0, 0, cv.width, cv.height).data);
+          out[k] = {
+            w: cv.width,
+            h: cv.height,
+            axisLeft: Math.round(cv._axisLeft || 44),
+            data: new Uint8ClampedArray(ctx.getImageData(0, 0, cv.width, cv.height).data)
+          };
         }
         return out;
       };
       const diffBuffers = (a, b) => {
-        if (!a || !b || a.length !== b.length) return -1;
+        if (!a || !b || !a.data || !b.data || a.data.length !== b.data.length) return -1;
         let diff = 0;
-        for (let i = 0; i < a.length; i += 4) {
-          if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3]) {
+        for (let i = 0; i < a.data.length; i += 4) {
+          if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2] || a.data[i + 3] !== b.data[i + 3]) {
             diff++;
+          }
+        }
+        return diff;
+      };
+      // 反扫描线区域检测：采样图表左中段静态历史/空白区（避开最右侧前沿呼吸光点与预测框），两帧差分必须严格为 0
+      const diffStaticMidRegion = (a, b) => {
+        if (!a || !b || !a.data || !b.data || a.w !== b.w || a.h !== b.h) return -1;
+        const x0 = Math.min(a.w - 4, Math.max(8, a.axisLeft + 6));
+        const plotW = Math.max(10, a.w - x0 - 80);
+        const x1 = Math.min(a.w - 60, Math.round(x0 + plotW * 0.55));
+        let diff = 0;
+        for (let y = 2; y < Math.max(3, a.h - 2); y++) {
+          for (let x = x0; x < x1; x++) {
+            const idx = (y * a.w + x) * 4;
+            if (a.data[idx] !== b.data[idx] || a.data[idx + 1] !== b.data[idx + 1] || a.data[idx + 2] !== b.data[idx + 2] || a.data[idx + 3] !== b.data[idx + 3]) {
+              diff++;
+            }
           }
         }
         return diff;
@@ -720,6 +829,11 @@ ${FSP_SRC}
       for (const k of Object.keys(snapA)) {
         diffTable[k] = diffBuffers(snapA[k], snapB[k]);
       }
+      const staticMidDiff = {
+        trend: diffStaticMidRegion(snapA.trend, snapB.trend),
+        trace: diffStaticMidRegion(snapA.trace, snapB.trace),
+        scope: diffStaticMidRegion(snapA.scope, snapB.scope)
+      };
 
       // 若全景中 spdist（需卡片内宽 >= 640）或 agmulti / ipclat 尚未呈现在当前列宽下，切至对应全屏待过渡完成后补测两帧差分
       if (diffTable.spdist == null) {
@@ -765,6 +879,7 @@ ${FSP_SRC}
         measuredFps,
         drawMs,
         diffTable,
+        staticMidDiff,
         hiddenDelta: h1 - h0,
         motionMode: st1.motionMode
       };
@@ -780,6 +895,9 @@ ${FSP_SRC}
     for (const k of mustAnimate) {
       const diff = motionRes.diffTable[k];
       assert.ok(typeof diff === 'number' && diff > 0, `画布 ${k} 两帧像素差异必须 > 0，实际 ${diff}`);
+    }
+    for (const k of ['trend', 'trace', 'scope']) {
+      assert.equal(motionRes.staticMidDiff[k], 0, `反扫描线硬断言：画布 ${k} 左中段静态历史/空白背景两帧像素差分必须严格为 0，实际 ${motionRes.staticMidDiff[k]}`);
     }
     assert.equal(motionRes.hiddenDelta, 0, `面板隐藏后 300ms 内帧增量必须严格为 0，实际 ${motionRes.hiddenDelta}`);
   } finally {

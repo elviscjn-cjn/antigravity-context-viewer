@@ -23230,19 +23230,12 @@
     .fsp-root hr { border: 0; border-top: 1px solid var(--fsp-ln); margin: 5px 0; flex: none; width: 100%; }
     .fsp-bar { position: relative; display: flex; gap: 2px; height: 7px; border-radius: 2px; overflow: hidden; }
     .fsp-bar i { display: block; height: 100%; }
-    .fsp-req tbody tr:first-child .fsp-bar::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      width: 38%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-      transform: translateX(-140%);
-      animation: fspBarSheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      pointer-events: none;
+    .fsp-req tbody tr:first-child .fsp-bar {
+      animation: fspBarSoftBreath 2.8s ease-in-out infinite;
     }
-    @keyframes fspBarSheen {
-      0% { transform: translateX(-140%); }
-      55%, 100% { transform: translateX(340%); }
+    @keyframes fspBarSoftBreath {
+      0%, 100% { opacity: 0.88; filter: brightness(1); }
+      50% { opacity: 1; filter: brightness(1.12); }
     }
     .fsp-tb { margin-bottom: 5px; flex: none; }
     .fsp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-inline-end: 4px; vertical-align: middle; }
@@ -23480,7 +23473,7 @@
     .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(416px, calc(100% - 12px)); height: 100%; z-index: 26; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.42); animation: fspDrawerIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 12px 0 32px rgba(0, 0, 0, 0.42); }
     @media (prefers-reduced-motion: reduce) {
-      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar::after {
+      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar {
         animation: none !important;
         transition: none !important;
       }
@@ -38712,14 +38705,17 @@ function syncNativeOverlayTheme() {
     if (typeof window === 'undefined') return;
     const { bg, fg } = resolveNativeTitlebarOverlayColors();
     if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(fg)) return;
+    const dynBgActive = Boolean(document?.documentElement?.classList?.contains?.('ag-dynbg-active'));
+    const overlayBg = dynBgActive ? '#00000000' : bg;
+    if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(overlayBg)) return;
     const hostIsDark = getSystemTheme() !== 'light';
-    const overlayKey = `${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}`;
+    const overlayKey = `${overlayBg}|${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}|${dynBgActive ? 1 : 0}`;
     if (overlayKey === lastSyncedOverlayKey) return;
     lastSyncedOverlayKey = overlayKey;
     if (typeof window.contextMeterAPI?.syncOverlay === 'function') {
-      void window.contextMeterAPI.syncOverlay({ color: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
+      void window.contextMeterAPI.syncOverlay({ color: overlayBg, frameColor: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
     } else if (typeof window.electronNative?.setTitleBarOverlay === 'function') {
-      void window.electronNative.setTitleBarOverlay({ color: bg, symbolColor: fg, height: 30 });
+      void window.electronNative.setTitleBarOverlay({ color: overlayBg, symbolColor: fg, height: 30 });
     }
   } catch { }
 }
@@ -38745,8 +38741,14 @@ try {
       return `${de?.className || ''}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${bd?.className || ''}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
     };
     lastObservedHostThemeSig = readHostThemeAttrSig();
+    let lastObservedDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
     themeObserver = new MutationObserver(() => {
       if (state.disposed) return;
+      const nextDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
+      if (nextDynBgActive !== lastObservedDynBgActive) {
+        lastObservedDynBgActive = nextDynBgActive;
+        syncNativeOverlayTheme();
+      }
       const nextSig = readHostThemeAttrSig();
       // 普通 style 抖动（滚动、弹窗、过渡属性）未改变宿主主题类名/属性时直接跳过，杜绝高频 getComputedStyle 同步重排
       if (nextSig === lastObservedHostThemeSig) return;
@@ -38829,13 +38831,19 @@ try {
     syncHostAccentCssVar();
     void refreshHostAccentFromConfigBridge();
   };
+  const onDynBgActiveChanged = () => {
+    if (state.disposed) return;
+    syncNativeOverlayTheme();
+  };
   try { window.addEventListener?.('focus', onWindowFocusAccentSync); } catch { }
+  try { window.addEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
   try { document.addEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
   if (typeof activeDisposers?.add === 'function') {
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
       if (headStyleDebounceTimer) { clearTimeout(headStyleDebounceTimer); headStyleDebounceTimer = null; }
       try { window.removeEventListener?.('focus', onWindowFocusAccentSync); } catch { }
+      try { window.removeEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
       try { document.removeEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
       try { themeObserver?.disconnect?.(); } catch { }
       try { headStyleObserver?.disconnect?.(); } catch { }
@@ -98632,6 +98640,19 @@ function initSessionCockpitGrid() {
     if (nextPromptState.ghostEl) {
       nextPromptState.ghostEl.hidden = true;
     }
+    try {
+      const alignMod = typeof window !== 'undefined' ? window.AGNextPromptAlignment : null;
+      if (alignMod && typeof alignMod.restoreNextPromptEditorHeight === 'function') {
+        alignMod.restoreNextPromptEditorHeight(nextPromptState.editorEl);
+      } else if (nextPromptState.editorEl?.getAttribute?.('data-ag-np-expanded') === 'true') {
+        const origMinH = nextPromptState.editorEl.getAttribute('data-ag-np-orig-min-height') ?? '';
+        if (nextPromptState.editorEl.style) nextPromptState.editorEl.style.minHeight = origMinH;
+        nextPromptState.editorEl.removeAttribute('data-ag-np-expanded');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-orig-min-height');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-base-height');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-applied-min-height');
+      }
+    } catch { }
     if (nextPromptState.anchorHostEl) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-inline-host-relative');
@@ -98926,8 +98947,9 @@ function initSessionCockpitGrid() {
     textSpan.textContent = suggestionText;
     if (nextPromptState.tabHintEl) nextPromptState.tabHintEl.hidden = false;
     ghost.removeAttribute?.('data-ag-np-accepting');
-    syncInlineGhostGeometry(ghost, editor, anchorParent);
+    // 先取消 hidden 再同步几何，确保多行折行后的 scrollHeight 可精确测量并自动撑高编辑器
     ghost.hidden = false;
+    syncInlineGhostGeometry(ghost, editor, anchorParent);
     if (nextPromptState.anchorHostEl && nextPromptState.anchorHostEl !== anchorParent) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);
@@ -121804,6 +121826,12 @@ function createHostSettingsController(deps = {}) {
     let overlayW = 0;
     let overlayH = 0;
     let lastDpr = 1;
+    let origEditorMinHeight = '';
+    let naturalEditorHeight = 0;
+    let appliedEditorMinHeight = 0;
+    let origHostParentMaxHeight = '';
+    let origHostParentOverflowY = '';
+    let hostParentClipRelaxed = false;
     const particles = [];
 
     const metrics = {
@@ -121998,6 +122026,26 @@ function createHostSettingsController(deps = {}) {
       return true;
     }
 
+    function restoreEditorMinHeight() {
+      let changed = false;
+      try {
+        if (editorEl.getAttribute?.('data-ag-tfx-expanded') === 'true' || appliedEditorMinHeight > 0) {
+          if (editorEl.style) editorEl.style.minHeight = origEditorMinHeight;
+          editorEl.removeAttribute?.('data-ag-tfx-expanded');
+          appliedEditorMinHeight = 0;
+          naturalEditorHeight = 0;
+          changed = true;
+        }
+        if (hostParentClipRelaxed && hostParent?.style) {
+          hostParent.style.maxHeight = origHostParentMaxHeight;
+          hostParent.style.overflowY = origHostParentOverflowY;
+          hostParentClipRelaxed = false;
+          changed = true;
+        }
+      } catch { }
+      return changed;
+    }
+
     let lastGhostStateKey = '';
     function syncGhostOverlayLayout() {
       const cfg = getConfig();
@@ -122016,7 +122064,9 @@ function createHostSettingsController(deps = {}) {
         if (hostParent.classList?.contains?.('ag-tfx-has-followup')) {
           hostParent.classList.remove('ag-tfx-has-followup');
         }
+        const restored = restoreEditorMinHeight();
         lastGhostStateKey = '';
+        if (restored) syncLayerGeometry();
         return;
       }
 
@@ -122029,16 +122079,15 @@ function createHostSettingsController(deps = {}) {
 
       const lineTop = Math.max(0, targetPos.y - lineHeight * 0.5);
       const indentPx = Math.max(0, targetPos.x - padLeft);
-      const maxH = Math.max(lineHeight, (overlayH || lineHeight) - lineTop);
+      const maxMultiLineH = Math.round(lineHeight * 6);
       const inlineColor = cfg.enabled
         ? `rgba(${theme.ghostRGB}, ${isDark ? '0.92' : '0.88'})`
         : (isDark ? 'rgba(154, 154, 154, 0.90)' : 'rgba(118, 118, 118, 0.90)');
       const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
-      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${maxH.toFixed(1)}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
+      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${appliedEditorMinHeight}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
       if (nextKey === lastGhostStateKey && !ghostOverlayEl.hidden) {
         return;
       }
-      lastGhostStateKey = nextKey;
 
       ghostOverlayEl.style.fontFamily = cs?.fontFamily || '';
       ghostOverlayEl.style.fontSize = cs?.fontSize || `${typo.fontSize}px`;
@@ -122050,7 +122099,7 @@ function createHostSettingsController(deps = {}) {
       ghostOverlayEl.style.top = `${lineTop.toFixed(2)}px`;
       ghostOverlayEl.style.left = '0px';
       ghostOverlayEl.style.width = overlayW > 0 ? `${overlayW.toFixed(2)}px` : '100%';
-      ghostOverlayEl.style.maxHeight = `${maxH.toFixed(2)}px`;
+      ghostOverlayEl.style.maxHeight = `${maxMultiLineH}px`;
       ghostOverlayEl.style.textIndent = `${indentPx.toFixed(2)}px`;
       ghostOverlayEl.style.setProperty('--ag-tfx-inline-ghost-color', inlineColor);
       ghostOverlayEl.style.setProperty('--ag-tfx-ghost-opacity', String(cfg.ghostOpacity.toFixed(2)));
@@ -122059,6 +122108,68 @@ function createHostSettingsController(deps = {}) {
       }
       if (ghostTabEl.hidden) ghostTabEl.hidden = false;
       if (ghostOverlayEl.hidden) ghostOverlayEl.hidden = false;
+
+      // 测量幽灵预测文本与 [Tab] 胶囊的完整折行高度，折到第 2~6 行时自动撑高编辑器 minHeight 防截断
+      const ghostContentH = Math.ceil(Number(ghostOverlayEl.scrollHeight) || lineHeight);
+      const maxEditorH = Math.round(lineHeight * 6 + (typo.paddingTop || 0) + (typo.paddingBottom || 0) + 4);
+      const neededEditorH = Math.min(
+        maxEditorH,
+        Math.ceil(lineTop + ghostContentH + (typo.paddingBottom || 4) + 2)
+      );
+      const alreadyExpanded = editorEl.getAttribute?.('data-ag-tfx-expanded') === 'true';
+      const curMeasuredH = Math.ceil(
+        overlayH
+        || (typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect().height : 0)
+        || (lineHeight + (typo.paddingTop || 0) + (typo.paddingBottom || 0))
+      );
+      if (!alreadyExpanded) {
+        origEditorMinHeight = editorEl.style?.minHeight || '';
+        naturalEditorHeight = curMeasuredH;
+      }
+      const baseNaturalH = naturalEditorHeight > 0 ? naturalEditorHeight : curMeasuredH;
+
+      if (neededEditorH > baseNaturalH + 1) {
+        if (Math.abs(neededEditorH - appliedEditorMinHeight) > 1) {
+          if (editorEl.style) editorEl.style.minHeight = `${neededEditorH}px`;
+          editorEl.setAttribute?.('data-ag-tfx-expanded', 'true');
+          appliedEditorMinHeight = neededEditorH;
+          // 若直接父容器存在单行 maxHeight 或硬裁剪导致撑高被切，可逆放宽父容器限制
+          try {
+            if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement && typeof win?.getComputedStyle === 'function') {
+              const pcs = win.getComputedStyle(hostParent);
+              const pMaxH = parseFloat(pcs?.maxHeight || '');
+              const pOvY = String(pcs?.overflowY || '').toLowerCase();
+              const needsRelaxMaxH = Number.isFinite(pMaxH) && pMaxH > 0 && pMaxH < neededEditorH + 8;
+              const pRect = typeof hostParent.getBoundingClientRect === 'function' ? hostParent.getBoundingClientRect() : null;
+              const needsRelaxOv = pOvY === 'hidden' && pRect && pRect.height > 0 && pRect.height < neededEditorH - 1;
+              if (needsRelaxMaxH || needsRelaxOv) {
+                if (!hostParentClipRelaxed) {
+                  origHostParentMaxHeight = hostParent.style?.maxHeight || '';
+                  origHostParentOverflowY = hostParent.style?.overflowY || '';
+                  hostParentClipRelaxed = true;
+                }
+                if (needsRelaxMaxH && hostParent.style) {
+                  hostParent.style.maxHeight = `${Math.max(neededEditorH + 16, maxEditorH + 16)}px`;
+                }
+                if (needsRelaxOv && hostParent.style) {
+                  hostParent.style.overflowY = 'visible';
+                }
+              }
+            }
+          } catch { }
+          syncLayerGeometry();
+        }
+      } else if (alreadyExpanded) {
+        restoreEditorMinHeight();
+        syncLayerGeometry();
+      }
+
+      const finalMaxH = Math.min(
+        maxMultiLineH,
+        Math.max(lineHeight, (overlayH || neededEditorH) - lineTop, ghostContentH + 4)
+      );
+      ghostOverlayEl.style.maxHeight = `${finalMaxH.toFixed(2)}px`;
+      lastGhostStateKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${appliedEditorMinHeight}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
 
       const hasFollowupCls = Boolean(hostParent.classList?.contains?.('ag-tfx-has-followup'));
       if (isFollowupEmpty && !hasFollowupCls) {
@@ -122435,6 +122546,12 @@ function createHostSettingsController(deps = {}) {
       isFocused = false;
       pendingAccept = null;
       cancelPostKeyMeasure();
+      if (externalPrediction.hasPrediction) {
+        externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        syncGhostOverlayLayout();
+      } else {
+        restoreEditorMinHeight();
+      }
       syncPredictionMaskVars();
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
@@ -122708,6 +122825,7 @@ function createHostSettingsController(deps = {}) {
         pendingAccept = null;
         staticReducedFrameDrawn = false;
         clearAllMaskedNodes();
+        restoreEditorMinHeight();
         syncGhostOverlayLayout();
         stopLoop();
         clearCanvas();
@@ -122750,6 +122868,7 @@ function createHostSettingsController(deps = {}) {
         sweepAnim = null;
         pendingAccept = null;
         externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        restoreEditorMinHeight();
         hostParent.classList?.remove?.('ag-tfx-has-followup');
         clearAllMaskedNodes();
         try { editorEl.removeEventListener?.('focus', onFocus); } catch { }
@@ -127428,8 +127547,22 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sid
   -webkit-backdrop-filter: blur(14px) saturate(1.28) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
-/* 右上角切换侧面板按钮的外层包裹壳在思考期透明化，避免残留实心深灰/纯白背景方框 */
-html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="aux-toggle-wrap"] {
+/* 右上角切换侧面板/顶栏图标按钮的外层直角包裹壳与窗口控制区在动态背景全激活期 100% 透明化，消除方框与矩形补丁色差 */
+html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] > div:not(:hover),
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] button:not(:hover):not(:active),
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] [role="button"]:not(:hover):not(:active) {
+  background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
@@ -128006,6 +128139,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let markedSurfaceEls = [];
     let markedChromeEls = [];
     let markedGlassEls = [];
+    let markedWcoBarEls = [];
     let nativeOpaqueGlassEls = new WeakSet();
     let markedHeaderEls = [];
     let markedWelcomeDimEl = null;
@@ -128303,6 +128437,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try { el?.removeAttribute?.('data-ag-dynbg-glass'); } catch { }
       }
       markedGlassEls = [];
+      for (const el of markedWcoBarEls) {
+        try { el?.removeAttribute?.('data-ag-dynbg-wco-bar'); } catch { }
+      }
+      markedWcoBarEls = [];
       nativeOpaqueGlassEls = new WeakSet();
       for (const el of markedFadeMaskEls) {
         try { el?.removeAttribute?.('data-ag-dynbg-fade-mask'); } catch { }
@@ -128321,6 +128459,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     function clearRootClassesAndVars() {
       const rootEl = doc?.documentElement;
       if (!rootEl) return;
+      const wasActive = Boolean(rootEl.classList?.contains?.('ag-dynbg-active'));
       try {
         rootEl.classList?.remove?.(
           'ag-dynbg-active',
@@ -128332,6 +128471,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           'ag-dynbg-ambient-tint',
           'ag-dynbg-translucent-bubbles'
         );
+        if (wasActive && typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
+          win.dispatchEvent(new win.CustomEvent('ag-dynbg-active-changed', { detail: { active: false } }));
+        }
         for (const hostId of [
           'ag-theme-tri-switch-host',
           'ag-session-status-pill-host',
@@ -128439,6 +128581,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const nextHeaders = new Set();
       const nextChromes = new Map();
       const nextGlass = new Map();
+      const nextWcoBars = new Set();
       const isThinkingGlassNow = (
         activeState === 'thinking'
         || activeState === 'answering'
@@ -128683,6 +128826,110 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
       }
 
+      // 4c) 动态背景全激活期（entrance / typing / thinking / answering / full-immersive）：
+      //     右上角非按钮结构外包壳与自定义窗口控制栏 [—][□][×] 100% 透明化，消除亮蓝方框与深色矩形色差
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          const vpW = Number(win?.innerWidth || doc.documentElement?.clientWidth || 0);
+          const isInTopRightZone = (r, maxRightSpan = 420, maxTop = 56, maxH = 64) => {
+            if (!r || r.width <= 0 || r.height <= 0 || r.height > maxH || r.top > maxTop) return false;
+            return vpW <= 0 || r.right >= vpW - maxRightSpan;
+          };
+          const isButtonLikeEl = (el) => {
+            if (!el) return false;
+            const tag = String(el.tagName || '').toUpperCase();
+            if (tag === 'BUTTON' || tag === 'A') return true;
+            return el.getAttribute?.('role') === 'button';
+          };
+          const getWrapRadiusPx = (el) => {
+            if (!el || typeof win?.getComputedStyle !== 'function') return 0;
+            try {
+              const cs = win.getComputedStyle(el);
+              const v = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+              return Number.isFinite(v) ? v : 0;
+            } catch {
+              return 0;
+            }
+          };
+
+          // 4c-1. 右上角自定义窗口控制区 [—] [□] [×] 及其直系父级包装壳
+          const wcoCandidates = doc.querySelectorAll(
+            '[data-testid*="window-control" i], [class*="window-control" i], '
+            + '[aria-label*="Minimize" i], [aria-label*="Maximize" i], [aria-label*="Restore" i], [aria-label*="Close" i], '
+            + '[aria-label*="最小化"], [aria-label*="最大化"], [aria-label*="还原"], [aria-label*="關閉"], [aria-label*="关闭"]'
+          );
+          for (const node of wcoCandidates) {
+            if (!node || node.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container, [data-testid="conversation-row-sidebar"], [role="navigation"], aside, .bg-sidebar')) continue;
+            const nr = safeRect(node);
+            if (!isInTopRightZone(nr, 260, 56, 56)) continue;
+            const isExplicitWcoContainer = !isButtonLikeEl(node) && nr.width <= 220 && nr.height <= 56;
+            if (isExplicitWcoContainer) {
+              nextWcoBars.add(node);
+            }
+            let cur = node.parentElement;
+            let hops = 0;
+            while (cur && hops < 3 && cur !== doc.body && cur !== doc.documentElement && cur !== stageEl) {
+              const cr = safeRect(cur);
+              if (cr && cr.width <= 220 && cr.height <= 56 && isInTopRightZone(cr, 260, 56, 56)) {
+                nextWcoBars.add(cur);
+              } else {
+                break;
+              }
+              cur = cur.parentElement;
+              hops += 1;
+            }
+          }
+          // 兜底识别贴合窗口右上角（top <= 8, right >= vpW - 4, 80 <= w <= 220, 24 <= h <= 56）且含 >= 2 个按钮的窗口控制壳
+          if (vpW > 0) {
+            const topDivs = doc.querySelectorAll('header div, [data-testid="titlebar"] div, [data-testid="title-menu-bar"] div, .agy-shell > div:first-child div, body > div div');
+            for (const d of topDivs) {
+              if (!d || nextWcoBars.has(d) || isButtonLikeEl(d)) continue;
+              if (d.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
+              const dr = safeRect(d);
+              if (!dr || dr.top > 8 || dr.right < vpW - 4 || dr.width < 72 || dr.width > 220 || dr.height < 24 || dr.height > 56) continue;
+              const btnCnt = d.querySelectorAll?.('button, [role="button"]')?.length || 0;
+              if (btnCnt >= 2 && btnCnt <= 4) {
+                nextWcoBars.add(d);
+              }
+            }
+          }
+
+          // 4c-2. 右上角功能图标按钮（如 [toggle-aux-sidebar]、[打开 IDE]）的直系非按钮直角外包容器透明化
+          const markTopRightButtonWrappers = (btn) => {
+            if (!btn || btn.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container, [role="navigation"], aside, .bg-sidebar')) return;
+            let p = btn.parentElement;
+            let hops = 0;
+            while (p && hops < 2 && p !== doc.body && p !== doc.documentElement && p !== stageEl) {
+              if (isButtonLikeEl(p) || nextWcoBars.has(p) || nextChromes.get(p) === 'topbar') break;
+              const pr = safeRect(p);
+              if (!pr || pr.width > 360 || pr.height > 64 || !isInTopRightZone(pr, 420, 56, 64)) break;
+              const rad = getWrapRadiusPx(p);
+              // 只剥离无大圆角的直角/小圆角结构外包壳（保留圆形/胶囊按钮自身的毛玻璃外观）
+              if (rad < 10) {
+                const alreadyWrap = p.getAttribute?.('data-ag-dynbg-glass') === 'aux-toggle-wrap';
+                if (alreadyWrap || hasOpaqueBgColor(p) || p === btn.parentElement) {
+                  if (!nextGlass.has(p)) nextGlass.set(p, 'aux-toggle-wrap');
+                }
+              }
+              p = p.parentElement;
+              hops += 1;
+            }
+          };
+          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
+          for (const ab of explicitAuxBtns) {
+            markTopRightButtonWrappers(ab);
+          }
+          const topRightBtns = doc.querySelectorAll('button, [role="button"]');
+          for (const b of topRightBtns) {
+            if (!b || b.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], aside, .bg-sidebar')) continue;
+            const br = safeRect(b);
+            if (!isInTopRightZone(br, 420, 56, 56)) continue;
+            if (br.width > 240 || br.height < 16) continue;
+            markTopRightButtonWrappers(b);
+          }
+        } catch { }
+      }
+
       // 5) 思考期（深浅双模式、全窗口与画布模式均生效）：除输入框外所有实体按钮、新建会话、当前选中会话行、右上角侧边栏/顶栏按钮、用户提问气泡统一透明毛玻璃化
       if (isThinkingGlassNow && typeof doc.querySelectorAll === 'function') {
         try {
@@ -128838,10 +129085,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               if (p1.parentElement) addSafeHeaderContainer(p1.parentElement);
             }
           }
+          const isInsideNextWcoBar = (el) => {
+            let cur = el;
+            while (cur && cur !== doc.body && cur !== doc.documentElement) {
+              if (nextWcoBars.has(cur)) return true;
+              cur = cur.parentElement;
+            }
+            return false;
+          };
           for (const hc of headerContainers) {
             const hdrBtns = hc.querySelectorAll?.('button, [role="button"], [role="tab"], a') || [];
             for (const btn of hdrBtns) {
-              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
+              if (!btn || isInsideNextWcoBar(btn) || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
               if (nextGlass.has(btn)) continue;
               const br = safeRect(btn);
               if (br && (br.width < 16 || br.height < 16 || br.width > 260)) continue;
@@ -128978,6 +129233,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
       markedGlassEls = Array.from(nextGlass.keys());
+
+      for (const el of markedWcoBarEls) {
+        if (!nextWcoBars.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-wco-bar'); } catch { }
+        }
+      }
+      for (const el of nextWcoBars) {
+        if (el.getAttribute?.('data-ag-dynbg-wco-bar') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-wco-bar', 'true'); } catch { }
+        }
+      }
+      markedWcoBarEls = Array.from(nextWcoBars);
     }
 
     function syncWelcomeDimEffect(stageEl) {
@@ -129339,8 +129606,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || weights.answering > 0.08
         || fullImmersive
       );
+      const prevActive = Boolean(rootEl.classList.contains('ag-dynbg-active'));
       rootEl.classList.toggle('ag-dynbg-active', active);
       rootEl.classList.toggle('ag-dynbg-thinking', thinkingNow);
+      if (prevActive !== active) {
+        try {
+          if (typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
+            win.dispatchEvent(new win.CustomEvent('ag-dynbg-active-changed', { detail: { active } }));
+          }
+        } catch { }
+      }
       rootEl.classList.toggle('ag-dynbg-light', Boolean(isLightTheme));
       rootEl.classList.toggle('ag-dynbg-scope-canvas', active && !fullImmersive);
       rootEl.classList.toggle('ag-dynbg-scope-full', active && cfg.dynamicBgScope === 'full');
@@ -168294,6 +168569,7 @@ function initCrossSessionInsightsControls() {
       overflow: hidden !important;
       white-space: pre-wrap !important;
       word-break: break-word !important;
+      overflow-wrap: anywhere !important;
       box-sizing: border-box !important;
     }
     [data-theme="light"] .ag-np-ghost.ag-np-inline-ghost,
@@ -168345,10 +168621,34 @@ function initCrossSessionInsightsControls() {
   }
 
   /**
-   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px，且不增高输入框
+   * 精确恢复由下一句多行预测临时撑高的编辑器 minHeight，不留任何内联残留
+   */
+  function restoreNextPromptEditorHeight(editor) {
+    if (!editor) return false;
+    try {
+      if (editor.getAttribute?.('data-ag-np-expanded') === 'true') {
+        const origMinH = editor.getAttribute?.('data-ag-np-orig-min-height') ?? '';
+        if (editor.style) editor.style.minHeight = origMinH;
+        editor.removeAttribute?.('data-ag-np-expanded');
+        editor.removeAttribute?.('data-ag-np-orig-min-height');
+        editor.removeAttribute?.('data-ag-np-base-height');
+        editor.removeAttribute?.('data-ag-np-applied-min-height');
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px；
+   * 若预测文字折到第 2 行/多行，自动安全撑高编辑器 minHeight（上限 6 行 / 180px）防截断
    */
   function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
     if (!ghost || !editor) return null;
+    if (ghost.hidden) {
+      restoreNextPromptEditorHeight(editor);
+      return null;
+    }
     const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(editor) : null;
     const anchorCs = (anchorParent && typeof win?.getComputedStyle === 'function')
       ? win.getComputedStyle(anchorParent)
@@ -168422,12 +168722,48 @@ function initCrossSessionInsightsControls() {
         const finalTop = Number((relTop + extraTop).toFixed(2));
         const finalLeft = Number((relLeft + extraLeft).toFixed(2));
         const finalWidth = Number(Math.max(0, er.width - borderLeft * 2 - extraLeft).toFixed(2));
-        const finalHeight = Number(Math.max(0, er.height - borderTop * 2).toFixed(2));
+        let finalHeight = Number(Math.max(0, er.height - borderTop * 2).toFixed(2));
+
+        const parsedFs = parseFloat(fontSize) || 14;
+        const parsedLh = parseFloat(lineHeight) || Math.round(parsedFs * 1.5);
+        const maxExpandH = Math.min(180, Math.round(parsedLh * 6 + padTop + padBottom + 4));
 
         if (ghost.style) {
           ghost.style.top = `${finalTop}px`;
           ghost.style.left = `${finalLeft}px`;
           ghost.style.width = `${finalWidth}px`;
+          ghost.style.height = 'auto';
+          ghost.style.maxHeight = `${maxExpandH}px`;
+        }
+
+        const measuredContentH = Math.ceil(Number(ghost.scrollHeight) || 0);
+        const alreadyExpanded = editor.getAttribute?.('data-ag-np-expanded') === 'true';
+        const baseEditorH = alreadyExpanded
+          ? (parseFloat(editor.getAttribute?.('data-ag-np-base-height') || '0') || er.height)
+          : er.height;
+        const baseContentH = Math.max(0, baseEditorH - borderTop * 2);
+
+        if (measuredContentH > baseContentH + 2) {
+          const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, measuredContentH + 2));
+          const neededMinH = Math.min(maxExpandH + borderTop * 2 + 2, Math.ceil(targetGhostH + borderTop * 2 + extraTop));
+          if (!alreadyExpanded) {
+            editor.setAttribute?.('data-ag-np-orig-min-height', editor.style?.minHeight || '');
+            editor.setAttribute?.('data-ag-np-base-height', String(Math.ceil(er.height)));
+            editor.setAttribute?.('data-ag-np-expanded', 'true');
+          }
+          const prevApplied = parseFloat(editor.getAttribute?.('data-ag-np-applied-min-height') || '0') || 0;
+          if (Math.abs(neededMinH - prevApplied) > 1 && editor.style) {
+            editor.style.minHeight = `${neededMinH}px`;
+            editor.setAttribute?.('data-ag-np-applied-min-height', String(neededMinH));
+          }
+          finalHeight = Number(targetGhostH.toFixed(2));
+        } else if (alreadyExpanded) {
+          restoreNextPromptEditorHeight(editor);
+          const restoredRect = editor.getBoundingClientRect();
+          finalHeight = Number(Math.max(0, restoredRect.height - borderTop * 2).toFixed(2));
+        }
+
+        if (ghost.style) {
           ghost.style.height = `${finalHeight}px`;
         }
         geometry = {
@@ -168518,6 +168854,7 @@ function initCrossSessionInsightsControls() {
     NEXT_PROMPT_ALIGN_I18N,
     ALIGNED_GHOST_CSS,
     computeContrastRatio,
+    restoreNextPromptEditorHeight,
     syncAlignedInlineGhostGeometry,
     createNextPromptColorDebugController,
     hasConflictingGhostGeometryCss
@@ -197653,7 +197990,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const rs = getMatchedReqs();
         const T = Math.max(1, eff.totalTokens);
         const pct = (v) => `${((v / T) * 100).toFixed(1)}%`;
-        const topBar = `<canvas class="${stripCls}" data-fsp-v="scope"></canvas>`
+        const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : 64);
+        const scopeStyle = cardMode === 'sum' ? '' : ` style="height:${scopeH}px"`;
+        const topBar = `<canvas class="${stripCls}"${scopeStyle} data-fsp-v="scope"></canvas>`
           + `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i><i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;
         const splitCols = (tier === 'FS' && iw >= 1120) ? 3 : ((tier === 'FS' || tier === 'XL') && iw >= 660 ? 2 : 1);
         const pw = splitCols === 3 ? (iw / 3 - 14) : (splitCols === 2 ? (iw / 2 - 12) : iw);
@@ -198707,7 +199046,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       // 请求明细与执行轨迹列表宽度拖动 DOM 复用保护：列档位与数据签名不变时不销毁重建列表 DOM
       if (id === 'request-cost' && cardMode !== 'sum') {
         const lv = ((tier === 'FS' && iw >= 900) || iw >= 940) ? 4 : (iw >= 700 ? 3 : (iw >= 550 ? 2 : (iw >= 420 ? 1 : 0)));
-        const pulseH = tier === 'FS' ? 104 : (tier === 'XL' ? 52 : ((tier === 'L' && h >= 190) ? 34 : 0));
+        const pulseH = tier === 'FS' ? 104 : (tier === 'XL' ? 52 : ((tier === 'L' || (tier === 'M' && h >= 175)) ? 32 : 0));
         const showFoot = tier === 'XL' || tier === 'FS';
         const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), box.colIdx, box.rowLen, box.sp24].join('|');
         if (e._fspKey === reqSig) return;
@@ -198944,7 +199283,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return Math.min(cap, Math.max(minPx, Math.ceil(maxW) + pad));
     };
 
-    const drawMemGrid = (ctx, X0, Y0, mw, mh, unit, rows, cv, pal, scanMode = 'linear') => {
+    const drawMemGrid = (ctx, X0, Y0, mw, mh, unit, rows, cv, pal) => {
       const ld = getLedger();
       const limitK = Math.max(16, Math.round(ld.contextLimit / 1000));
       const usedK = ld.contextUsed / 1000;
@@ -198972,16 +199311,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const H = st.hover.cv === cv ? st.hover : null;
       let hit = null;
 
-      // 实时内存寻址/巡检扫描波参数
+      // 仅对最末端读写前沿页格与压缩阈值红格做自然呼吸脉动，历史已用格与空闲格保持沉稳静谧
       const t = st.animSec || (Date.now() / 1000);
-      const usedCells = Math.max(1, Math.min(nCells, Math.ceil(usedK / unit)));
-      const scanPeriod = scanMode === 'matrix' ? 3.6 : 3.8;
-      const scanPhase = ((t % scanPeriod) + scanPeriod) % scanPeriod / scanPeriod;
-      const linearHead = scanPhase * Math.max(usedCells, 6);
-      const diagSpan = Math.max(4, cols + rows * 2);
-      const diagHead = scanPhase * diagSpan;
-      const threshPulse = 0.5 + 0.5 * Math.sin(t * 4.4);
-      const headPulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+      const threshPulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+      const headPulse = 0.5 + 0.5 * Math.sin(t * 2.4);
 
       for (let i = 0; i < nCells; i++) {
         const r = Math.floor(i / cols);
@@ -198995,36 +199328,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const cellW = Math.max(0.8, cw - gap);
         const cellH = Math.max(0.8, ch - gap);
 
-        let glow = 0;
         if (k0 < usedK) {
-          if (scanMode === 'matrix') {
-            const dPos = q + r * 2;
-            let dist = diagHead - dPos;
-            if (dist < 0) dist += diagSpan;
-            if (dist >= 0 && dist < 5.2) glow = Math.exp(-dist * 0.72);
-          } else {
-            const span = Math.max(usedCells, 6);
-            let dist = linearHead - i;
-            if (dist < 0) dist += span;
-            const winCells = Math.max(3, span * 0.14);
-            if (dist >= 0 && dist < winCells) glow = Math.exp(-(dist / winCells) * 2.8);
-          }
           const cat = catForK(k0);
           const dim = (ec && ec !== cat.key) || (mr && !inMr);
-          const baseAlpha = dim ? 0.2 : clampNum(0.82 + glow * 0.18, 0.82, 1);
-          ctx.fillStyle = hexToRgba(cat.color, baseAlpha);
+          ctx.fillStyle = hexToRgba(cat.color, dim ? 0.2 : 0.84);
           ctx.fillRect(X, Y, cellW, cellH);
-          if (!dim && glow > 0.14) {
-            ctx.fillStyle = pal.light
-              ? `rgba(255,255,255,${(glow * 0.36).toFixed(2)})`
-              : `rgba(255,255,255,${(glow * 0.30).toFixed(2)})`;
-            ctx.fillRect(X, Y, cellW, cellH);
-            if (glow > 0.45 && cw >= 2.5) {
-              ctx.strokeStyle = hexToRgba(cat.color, clampNum(0.45 + glow * 0.5, 0, 1));
-              ctx.lineWidth = 0.85;
-              ctx.strokeRect(X + 0.2, Y + 0.2, Math.max(0.6, cellW - 0.4), Math.max(0.6, cellH - 0.4));
-            }
-          }
         } else {
           ctx.fillStyle = isThreshCell ? pal.threshFill : pal.emptyCell;
           ctx.fillRect(X, Y, cellW, cellH);
@@ -199044,21 +199352,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ctx.fillStyle = pal.threshFill;
             ctx.fillRect(X, Y, cellW, cellH);
           }
-          ctx.fillStyle = hexToRgba(pal.x, 0.12 + 0.28 * threshPulse);
+          ctx.fillStyle = hexToRgba(pal.x, 0.10 + 0.22 * threshPulse);
           ctx.fillRect(X, Y, cellW, cellH);
-          ctx.strokeStyle = hexToRgba(pal.x, 0.62 + 0.36 * threshPulse);
-          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = hexToRgba(pal.x, 0.58 + 0.36 * threshPulse);
+          ctx.lineWidth = 1.05;
           ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
         }
+        // v11 同款最末端读写前沿页格柔和白色呼吸描边
         if (k0 < usedK && k1 >= usedK) {
           ctx.fillStyle = pal.light
-            ? `rgba(37,99,235,${(0.18 + 0.26 * headPulse).toFixed(2)})`
-            : `rgba(255,255,255,${(0.18 + 0.32 * headPulse).toFixed(2)})`;
+            ? `rgba(37,99,235,${(0.14 + 0.22 * headPulse).toFixed(2)})`
+            : `rgba(255,255,255,${(0.14 + 0.26 * headPulse).toFixed(2)})`;
           ctx.fillRect(X, Y, cellW, cellH);
           ctx.strokeStyle = pal.light
-            ? `rgba(15,23,42,${(0.45 + 0.50 * headPulse).toFixed(2)})`
-            : `rgba(255,255,255,${(0.45 + 0.52 * headPulse).toFixed(2)})`;
-          ctx.lineWidth = 1.15;
+            ? `rgba(15,23,42,${(0.40 + 0.55 * headPulse).toFixed(2)})`
+            : `rgba(255,255,255,${(0.40 + 0.60 * headPulse).toFixed(2)})`;
+          ctx.lineWidth = 1.05;
           ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
         }
         if (H && H.x >= X && H.x < X + cw && H.y >= Y && H.y < Y + ch) {
@@ -199069,157 +199378,48 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
     };
 
     /**
-     * 仪器级雷达波纹指示点：实心高亮核 + 连续呼吸内晕 + 周期性外扩渐隐雷达波纹环
+     * v11 样机级温润双层呼吸光点：柔和呼吸外晕 + 温润内晕 + 实心色核 + 亮白微芯
      */
-    const drawRadarDot = (ctx, x, y, color, t, phaseOffset = 0, baseR = 2.0, pal = null) => {
+    const drawGlowDot = (ctx, x, y, color, radius = 2.0, phaseOffset = 0, pal = null) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      const tm = Number.isFinite(t) ? t : (st.animSec || Date.now() / 1000);
-      const period = 2.2;
-      const u = ((((tm + phaseOffset) % period) + period) % period) / period;
-      const breath = 0.5 + 0.5 * Math.sin((tm + phaseOffset) * 3.8);
+      const tm = Number.isFinite(st.animSec) ? st.animSec : (Date.now() / 1000);
+      const breath = 0.5 + 0.5 * Math.sin((tm + phaseOffset) * 2.6);
       const isLight = Boolean(pal?.light);
       ctx.save();
-      // 外扩雷达波纹环
-      const rippleR = baseR + 1.0 + u * (baseR * 3.8 + 4.2);
-      const rippleAlpha = Math.pow(1 - u, 1.65) * (isLight ? 0.62 : 0.72);
-      if (rippleAlpha > 0.03) {
-        ctx.beginPath();
-        ctx.arc(x, y, rippleR, 0, Math.PI * 2);
-        ctx.strokeStyle = hexToRgba(color, rippleAlpha);
-        ctx.lineWidth = 1.05;
-        ctx.stroke();
-      }
-      // 呼吸内晕
+      // 外层柔光呼吸晕
       ctx.beginPath();
-      ctx.arc(x, y, baseR + 1.4 + breath * 1.9, 0, Math.PI * 2);
-      ctx.fillStyle = hexToRgba(color, (isLight ? 0.16 : 0.20) + 0.16 * (1 - breath));
+      ctx.arc(x, y, radius + 1.8 + breath * 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(color, (isLight ? 0.12 : 0.14) + 0.18 * breath);
       ctx.fill();
-      // 实心色核 + 亮芯
+      // 内层温润晕环
       ctx.beginPath();
-      ctx.arc(x, y, baseR, 0, Math.PI * 2);
+      ctx.arc(x, y, radius + 0.7 + breath * 0.85, 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(color, (isLight ? 0.22 : 0.26) + 0.22 * breath);
+      ctx.fill();
+      // 实心色核 + 中心微亮芯
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
-      if (baseR >= 1.4) {
+      if (radius >= 1.35) {
         ctx.beginPath();
-        ctx.arc(x, y, Math.max(0.55, baseR * 0.42), 0, Math.PI * 2);
-        ctx.fillStyle = isLight ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.92)';
+        ctx.arc(x, y, Math.max(0.55, radius * 0.42), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255,255,255,${(0.82 + 0.14 * breath).toFixed(2)})`;
         ctx.fill();
       }
       ctx.restore();
     };
 
-    const drawGlowDot = (ctx, x, y, color, radius = 2.0) => {
-      drawRadarDot(ctx, x, y, color, st.animSec, 0, radius, null);
-    };
-
     /**
-     * 沿折线真实弧长连续滑行的信号脉冲彗星光珠（含柔和渐变拖尾）
+     * 进场与数据切换 480ms 从左至右平滑阻尼舒展（easeOutCubic）
      */
-    const drawPathSignalComet = (ctx, pts, color, t, speed = 0.34, phaseOffset = 0, pal = null) => {
-      if (!Array.isArray(pts) || pts.length < 2) return;
-      const segLens = [];
-      let totalLen = 0;
-      for (let i = 1; i < pts.length; i++) {
-        const dx = pts[i][0] - pts[i - 1][0];
-        const dy = pts[i][1] - pts[i - 1][1];
-        const len = Math.hypot(dx, dy);
-        segLens.push(len);
-        totalLen += len;
-      }
-      if (totalLen < 4) return;
-      const tm = Number.isFinite(t) ? t : (st.animSec || Date.now() / 1000);
-      const headFrac = ((((tm * speed + phaseOffset) % 1) + 1) % 1);
-      const sampleAt = (frac) => {
-        const target = clampNum(frac, 0, 1) * totalLen;
-        let acc = 0;
-        for (let i = 0; i < segLens.length; i++) {
-          const sl = segLens[i];
-          if (acc + sl >= target || i === segLens.length - 1) {
-            const local = sl > 1e-6 ? clampNum((target - acc) / sl, 0, 1) : 0;
-            return [
-              pts[i][0] + (pts[i + 1][0] - pts[i][0]) * local,
-              pts[i][1] + (pts[i + 1][1] - pts[i][1]) * local
-            ];
-          }
-          acc += sl;
-        }
-        return pts[pts.length - 1];
-      };
-      const isLight = Boolean(pal?.light);
-      const headPt = sampleAt(headFrac);
-      const trailSteps = [0, 0.035, 0.075, 0.12, 0.17];
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (let i = 0; i < trailSteps.length - 1; i++) {
-        const fA = headFrac - trailSteps[i];
-        const fB = headFrac - trailSteps[i + 1];
-        if (fA <= 0) break;
-        const pA = sampleAt(Math.max(0, fA));
-        const pB = sampleAt(Math.max(0, fB));
-        const decay = 1 - i / (trailSteps.length - 1);
-        ctx.beginPath();
-        ctx.moveTo(pA[0], pA[1]);
-        ctx.lineTo(pB[0], pB[1]);
-        ctx.strokeStyle = hexToRgba(color, (isLight ? 0.62 : 0.76) * decay * decay);
-        ctx.lineWidth = 1.2 + decay * 1.4;
-        ctx.stroke();
-      }
-      // 彗星头柔和外晕与亮核
-      ctx.beginPath();
-      ctx.arc(headPt[0], headPt[1], 3.4, 0, Math.PI * 2);
-      ctx.fillStyle = hexToRgba(color, isLight ? 0.24 : 0.34);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(headPt[0], headPt[1], 1.75, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(headPt[0], headPt[1], 0.8, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.fill();
-      ctx.restore();
-    };
-
-    /**
-     * 硬件示波器荧光扫描光束：先返回当前扫描坐标与指数余晖函数，再由 renderBeam() 叠加渐变尾迹与亮束
-     */
-    const createSweepBeamState = (x0, pw, t, periodSec = 3.2) => {
-      const tm = Number.isFinite(t) ? t : (st.animSec || Date.now() / 1000);
-      const u = (((tm % periodSec) + periodSec) % periodSec) / periodSec;
-      const beamX = x0 + u * pw;
-      const decaySpan = Math.max(22, pw * 0.22);
-      const afterglow = (x) => {
-        if (pw <= 1) return 0;
-        let dx = beamX - x;
-        if (dx < 0) dx += pw;
-        if (dx > decaySpan * 1.8) return 0;
-        return Math.exp(-(dx / decaySpan) * 3.0);
-      };
-      return { beamX, u, afterglow };
-    };
-
-    const drawSweepBeam = (ctx, x0, pw, y0, bh, color, t, periodSec = 3.2, pal = null, beamState = null) => {
-      const bs = beamState || createSweepBeamState(x0, pw, t, periodSec);
-      if (pw <= 4 || bh <= 2) return bs;
-      const isLight = Boolean(pal?.light);
-      const trailW = Math.max(16, Math.min(72, pw * 0.16));
-      const tx0 = Math.max(x0, bs.beamX - trailW);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x0, y0, pw, bh);
-      ctx.clip();
-      if (typeof ctx.createLinearGradient === 'function' && bs.beamX > tx0 + 1) {
-        const grad = ctx.createLinearGradient(tx0, 0, bs.beamX, 0);
-        grad.addColorStop(0, hexToRgba(color, 0));
-        grad.addColorStop(0.68, hexToRgba(color, isLight ? 0.08 : 0.11));
-        grad.addColorStop(1, hexToRgba(color, isLight ? 0.22 : 0.28));
-        ctx.fillStyle = grad;
-        ctx.fillRect(tx0, y0, bs.beamX - tx0, bh);
-      }
-      ctx.fillStyle = hexToRgba(color, isLight ? 0.56 : 0.72);
-      ctx.fillRect(bs.beamX - 0.6, y0, 1.25, bh);
-      ctx.restore();
-      return bs;
+    const calcIntroGrowEase = (index, total) => {
+      const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const elapsed = st.trendGrowStartAt > 0 ? Math.max(0, nowPerf - st.trendGrowStartAt) : 520;
+      if (elapsed >= 480) return 1;
+      const staggerMs = total > 1 ? (index / (total - 1)) * 180 : 0;
+      const raw = clampNum((elapsed - staggerMs) / 300, 0, 1);
+      return raw >= 1 ? 1 : (1 - Math.pow(1 - raw, 3));
     };
 
     // 双时钟彻底解耦：墙上秒表时钟供「距上次请求」递增；时间轴偏移时钟在历史静置会话下恒为 0
@@ -199373,8 +199573,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       const endPt = drawSparkPoints(ctx, w, h, pts, col, -win, 0, 0.24, 0, Math.max(1, ...pts.map((p) => p.v)));
       if (endPt) {
-        drawPathSignalComet(ctx, endPt.pts, col, t, 0.36, agentIdx * 0.27, pal);
-        drawRadarDot(ctx, Math.min(w - 2.5, endPt.x), endPt.y, col, t, agentIdx * 0.31, 1.8, pal);
+        drawGlowDot(ctx, Math.min(w - 2.5, endPt.x), endPt.y, col, 1.8, agentIdx * 0.45, pal);
       }
       if (!isMini) drawBrushOverlay(ctx, h, cv, 0, h, pal);
     };
@@ -199400,7 +199599,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
         cv._axisLeft = LW;
         const mw = Math.max(40, w - LW);
-        const { hit } = drawMemGrid(ctx, LW, 0, mw, h, unit, rows, cv, pal, 'linear');
+        const { hit } = drawMemGrid(ctx, LW, 0, mw, h, unit, rows, cv, pal);
         cv._brush = { kind: 'mem', x0: LW, pw: mw, limitK };
         cv._hit = hit?.cat ? `cat:${hit.cat.key}` : null;
         drawBrushOverlay(ctx, h, cv, 0, h, pal);
@@ -199444,7 +199643,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }
         }
         const mw = Math.max(36, w - LW);
-        const { hit } = drawMemGrid(ctx, LW, top, mw, Math.max(6, h - top), unit, rows, cv, pal, 'matrix');
+        const { hit } = drawMemGrid(ctx, LW, top, mw, Math.max(6, h - top), unit, rows, cv, pal);
         cv._brush = sm ? null : { kind: 'mem', x0: LW, pw: mw, limitK };
         cv._hit = !sm && hit?.cat ? `cat:${hit.cat.key}` : null;
         if (!sm) drawBrushOverlay(ctx, h, cv, top, h, pal);
@@ -199487,15 +199686,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctx.setLineDash([]);
         const t = st.animSec;
         const yT = Yc(ld.compactThreshold);
-        ctx.strokeStyle = hexToRgba(pal.x, 0.68);
+        ctx.strokeStyle = hexToRgba(pal.x, 0.58);
         ctx.setLineDash([4, 3]);
-        ctx.lineDashOffset = -(t * 14);
         ctx.beginPath();
         ctx.moveTo(x0, yT + 0.5);
         ctx.lineTo(w, yT + 0.5);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
 
         if (!asc.length) {
           cv._brush = null;
@@ -199523,10 +199720,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const oY = yb + (subH >= 64 ? 46 : 40);
         const maxOut = Math.max(500, ...asc.map((r) => r.outputTokens));
 
-        // 保留 420ms 从左向右级联阻尼生长曲线，同时叠加持续实时遥测光波扫掠柱顶
-        const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
-        const growElapsed = st.trendGrowStartAt > 0 ? Math.max(0, nowPerf - st.trendGrowStartAt) : 500;
-        const beamState = createSweepBeamState(x0, pw, t, 3.6);
+        // 480ms 从左向右柔和阻尼舒展，静置期历史柱与空白背景 100% 沉稳无扫描线
         let lastTopX = x0;
         let lastTopY = yb;
 
@@ -199535,14 +199729,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const q = slice.reduce((best, r) => (r.contextTokens > best.contextTokens ? r : best), slice[0]);
           const xx = x0 + k * stepPx;
           const bw = Math.max(1.2, stepPx - 1.1);
-          const staggerMs = gN > 1 ? (k / (gN - 1)) * 180 : 0;
-          const rawGrow = clampNum((growElapsed - staggerMs) / 240, 0, 1);
-          const growEase = rawGrow >= 1 ? 1 : (1 - Math.pow(1 - rawGrow, 3));
+          const growEase = calcIntroGrowEase(k, gN);
           const hh = clampNum(q.contextTokens / limitTok, 0, 1) * H1 * growEase;
           const hn = Math.max(1, clampNum(q.freshInputTokens / limitTok, 0, 1) * H1 * growEase);
           const okk = !mm.on || slice.some((r) => mm.reqs.has(r.n));
-          const alpha = okk ? 1 : 0.22;
-          const glow = okk ? beamState.afterglow(xx + bw * 0.5) : 0;
+          const isLatest = k === gN - 1;
+          const alpha = (okk ? 1 : 0.22) * (isLatest && ld.isLiveStreaming ? (0.78 + 0.22 * st.pulse) : 1);
 
           if ((st.selReqNum && slice.some((r) => r.n === st.selReqNum)) || k === hk) {
             ctx.fillStyle = pal.selFill;
@@ -199567,15 +199759,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ctx.fillRect(xx, yb - hn, bw, hn);
           }
 
-          // 扫描光波掠过柱顶泛起柔和微光
-          if (glow > 0.08 && hh > 1.5) {
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = pal.light
-              ? `rgba(37,99,235,${(glow * 0.34).toFixed(2)})`
-              : `rgba(255,255,255,${(glow * 0.36).toFixed(2)})`;
-            ctx.fillRect(xx, yb - hh, bw, Math.min(hh, 3.2));
-          }
-
           ctx.globalAlpha = alpha;
           const ttH = q.ttftSec != null ? Math.min(subH >= 64 ? 20 : 16, q.ttftSec * 1.6) * growEase : 0;
           ctx.fillStyle = (q.ttftSec || 0) > 6 ? pal.a : pal.sub;
@@ -199588,13 +199771,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.fillStyle = pal.p;
           if (thH > 0) ctx.fillRect(xx, oY - thH, bw, thH);
           ctx.globalAlpha = 1;
-          if (k === gN - 1) {
+          if (isLatest) {
             lastTopX = xx + bw / 2;
             lastTopY = yb - hh;
           }
         }
-        drawSweepBeam(ctx, x0, pw, 6, H1, pal.t, t, 3.6, pal, beamState);
-        drawRadarDot(ctx, lastTopX, lastTopY, ld.isLiveStreaming ? pal.b : pal.t, t, 0.2, 2.2, pal);
+        drawGlowDot(ctx, lastTopX, lastTopY, ld.isLiveStreaming ? pal.b : pal.t, 2.2, 0.2, pal);
 
         for (let i = 1; i < asc.length; i++) {
           if (asc[i].compactedFrom > 0) {
@@ -199625,11 +199807,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             const remSteps = Math.max(0, Math.ceil((ld.compactThreshold - ld.contextUsed) / avgGrow));
             const bars = Math.min(remSteps, 6);
             const bw = (FW - 8) / Math.max(6, bars);
+            const predAlpha = 0.35 + 0.25 * st.pulse;
             for (let i = 0; i < bars; i++) {
               const yy = Yc(Math.min(ld.compactThreshold, ld.contextUsed + avgGrow * (i + 1)));
-              ctx.strokeStyle = hexToRgba(pal.t, 0.62);
+              ctx.strokeStyle = hexToRgba(pal.t, predAlpha);
               ctx.setLineDash([2, 2]);
-              ctx.lineDashOffset = -(t * 14);
+              ctx.lineDashOffset = -(t * 8);
               ctx.strokeRect(fx + 2 + i * bw + 0.5, yy + 0.5, Math.max(1, bw - 2), yb - yy);
             }
             ctx.setLineDash([]);
@@ -199692,25 +199875,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const mxD = Math.max(5, ...asc.map((r) => r.totalDurationSec || 0));
         const H = st.hover.cv === cv ? st.hover : null;
         const hk = H && H.x > x0 && H.x < x0 + pw ? Math.floor((H.x - x0) / stepPx) : -1;
-        const t = st.animSec;
-        const beamState = createSweepBeamState(x0, pw, t, 3.4);
         let lastX = x0;
         let lastTopY = mid - 2;
+        let lastBotY = mid + 4;
+        let lastCostCol = pal.g;
 
         for (let k = 0; k < gN; k++) {
           const slice = asc.slice(k * per, k * per + per);
           const q = slice.reduce((best, r) => ((r.costUSD || 0) > (best.costUSD || 0) ? r : best), slice[0]);
           const xx = x0 + k * stepPx;
           const bw = Math.max(1.2, stepPx - 1);
+          const growEase = calcIntroGrowEase(k, gN);
           const okk = !mm.macroOn || slice.some((r) => mm.parentReqs.has(r.n));
-          const glow = okk ? beamState.afterglow(xx + bw * 0.5) : 0;
-          ctx.globalAlpha = okk ? 1 : 0.22;
-          const ch = q.isPriced && Number.isFinite(q.costUSD) ? clampNum(q.costUSD / mxC, 0, 1) * (mid - 4) : 2;
-          ctx.fillStyle = q.isFailed || q.cacheBreak ? pal.x : pal.g;
+          const isLatest = k === gN - 1;
+          ctx.globalAlpha = (okk ? 1 : 0.22) * (isLatest ? (0.80 + 0.20 * st.pulse) : 1);
+          const ch = (q.isPriced && Number.isFinite(q.costUSD) ? clampNum(q.costUSD / mxC, 0, 1) * (mid - 4) : 2) * growEase;
+          const costCol = q.isFailed || q.cacheBreak ? pal.x : pal.g;
+          ctx.fillStyle = costCol;
           ctx.fillRect(xx, mid - ch - 1, bw, ch);
 
           const tot = Math.max(0.1, q.totalDurationSec);
-          const dh = clampNum(tot / mxD, 0, 1) * (h - mid - 4);
+          const dh = clampNum(tot / mxD, 0, 1) * (h - mid - 4) * growEase;
           const th = dh * ((q.ttftSec || 0) / tot);
           const oh = dh * (Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0)) / tot);
           ctx.fillStyle = pal.a;
@@ -199719,21 +199904,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.fillRect(xx, mid + 2 + th, bw, oh);
           ctx.fillStyle = pal.t;
           ctx.fillRect(xx, mid + 2 + th + oh, bw, Math.max(0, dh - th - oh));
-          if (glow > 0.1) {
-            ctx.fillStyle = pal.light
-              ? `rgba(13,148,136,${(glow * 0.28).toFixed(2)})`
-              : `rgba(255,255,255,${(glow * 0.34).toFixed(2)})`;
-            ctx.fillRect(xx, mid - ch - 1, bw, Math.min(ch, 2.5));
-            ctx.fillRect(xx, mid + 2, bw, Math.min(dh, 2.5));
-          }
           ctx.globalAlpha = 1;
-          if (k === gN - 1) {
+          if (isLatest) {
             lastX = xx + bw * 0.5;
             lastTopY = Math.max(3, mid - ch - 1);
+            lastBotY = Math.min(h - 3, mid + 2 + dh);
+            lastCostCol = costCol;
           }
         }
-        drawSweepBeam(ctx, x0, pw, 1, h - 2, pal.t, t, 3.4, pal, beamState);
-        drawRadarDot(ctx, lastX, lastTopY, pal.g, t, 0.35, 1.8, pal);
+        drawGlowDot(ctx, lastX, lastTopY, lastCostCol, 1.8, 0.35, pal);
+        drawGlowDot(ctx, lastX, lastBotY, pal.a, 1.6, 0.95, pal);
         if (hk >= 0 && hk < gN && !(st.brush.on && st.brush.cv === cv)) {
           const slice = asc.slice(hk * per, hk * per + per);
           const q = slice[slice.length - 1];
@@ -199778,15 +199958,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const busy = [0, 0, 0, 0, 0, 0];
         const lastLabelEndX = [-999, -999, -999, -999, -999, -999];
         let hit = null;
-        const beamState = createSweepBeamState(x0, pw, t, 3.8);
 
         ctx.save();
         ctx.beginPath();
         ctx.rect(x0, 0, pw, h);
         ctx.clip();
 
-        // 按开始时间升序绘制，确保同泳道条内文字标签按从左到右不重叠裁切
-        const orderedSteps = [...ld.steps].sort((a, b) => a.relSec - b.relSec);
+        // 严格两遍绘制（Pass 1 绘制全部条块底色与最新步呼吸微光，Pass 2 按未遮挡可见净宽绘制文字），杜绝后绘色块盖断前块文字
+        const orderedSteps = [...ld.steps].sort((a, b) => a.relSec - b.relSec || a.stepId - b.stepId);
+        const visBars = [];
+        const barsByLane = [[], [], [], [], [], []];
+        let latestBar = null;
         for (const s of orderedSteps) {
           const laneIdx = Math.max(0, lanes.indexOf(s.lane));
           const startRel = s.relSec - shiftSec;
@@ -199800,57 +199982,81 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const okk = !mm.on || mm.matchedSteps.has(s);
           busy[laneIdx] += Math.max(0, Math.min(endRel, 0) - Math.max(startRel, -win));
           const col = s.isFailed ? pal.x : laneCols[laneIdx];
-          const glow = okk ? beamState.afterglow((x1 + x2) * 0.5) : 0;
+          const bar = { s, laneIdx, x1, x2, endRel, barW, barY, okk, col };
+          visBars.push(bar);
+          barsByLane[laneIdx].push(bar);
+          if (!latestBar || endRel >= latestBar.endRel) latestBar = bar;
+        }
 
-          ctx.globalAlpha = (laneIdx > 3 ? 0.82 : 1) * (okk ? 1 : 0.22);
-          ctx.fillStyle = col;
-          ctx.fillRect(x1, barY, barW, barH);
-          // 雷达扫描游标掠过步骤彩条时叠加荧光余晖与高亮描边
-          if (glow > 0.08) {
-            ctx.fillStyle = pal.light
-              ? `rgba(255,255,255,${(glow * 0.34).toFixed(2)})`
-              : `rgba(255,255,255,${(glow * 0.30).toFixed(2)})`;
-            ctx.fillRect(x1, barY, barW, barH);
-            ctx.strokeStyle = hexToRgba(col, clampNum(0.45 + glow * 0.55, 0, 1));
+        // Pass 1：仅绘制条块矩形，仅对最新一步或运行中步骤条叠加柔和呼吸微光描边，历史块保持沉稳静谧
+        for (const b of visBars) {
+          ctx.globalAlpha = (b.laneIdx > 3 ? 0.82 : 1) * (b.okk ? 1 : 0.22);
+          ctx.fillStyle = b.col;
+          ctx.fillRect(b.x1, b.barY, b.barW, barH);
+          const isRunningOrLatest = b === latestBar || b.s.status === 'running' || (ld.isLiveStreaming && b.laneIdx === 0 && b.endRel >= -2);
+          if (isRunningOrLatest && b.okk) {
+            ctx.strokeStyle = pal.light
+              ? `rgba(15,23,42,${(0.28 + 0.36 * st.pulse).toFixed(2)})`
+              : `rgba(255,255,255,${(0.30 + 0.48 * st.pulse).toFixed(2)})`;
             ctx.lineWidth = 1;
-            ctx.strokeRect(x1 + 0.3, barY + 0.3, Math.max(1, barW - 0.6), Math.max(1, barH - 0.6));
+            ctx.strokeRect(b.x1 + 0.3, b.barY + 0.3, Math.max(1, b.barW - 0.6), Math.max(1, barH - 0.6));
+            ctx.fillStyle = `rgba(255,255,255,${(0.32 + 0.48 * st.pulse).toFixed(2)})`;
+            ctx.fillRect(Math.max(b.x1, b.x2 - 2.2), b.barY, 2.2, barH);
           }
-          if (s.status === 'running' || (ld.isLiveStreaming && laneIdx === 0 && endRel >= -2)) {
-            ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.52 * st.pulse).toFixed(2)})`;
-            ctx.fillRect(Math.max(x1, x2 - 2.5), barY, 2.5, barH);
-          }
-          ctx.globalAlpha = 1;
-          // 裁剪在当前步骤条内并跳过与左侧文字重叠的邻近条，模型轨统一优先显示模型简称
-          if (barW > 48 && x1 >= lastLabelEndX[laneIdx] + 4) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(x1 + 2, barY, Math.max(0, barW - 4), barH);
-            ctx.clip();
-            ctx.font = '9px "Cascadia Mono", Consolas, monospace';
-            const linkedReq = s.lane === 'model' && s.reqNum != null ? reqByNum(s.reqNum) : null;
-            const barLabelRaw = (linkedReq && linkedReq.modelShort) ? linkedReq.modelShort : s.summary;
-            const lblTxt = String(barLabelRaw || '').slice(0, 18);
-            drawText(ctx, lblTxt, x1 + 3, barH - 1 + laneIdx * laneH, 'left', pal.barText);
-            ctx.restore();
-            lastLabelEndX[laneIdx] = x1 + barW;
-          }
-          if (H && H.x >= x1 && H.x <= x1 + barW && H.y >= barY && H.y <= barY + barH) {
-            hit = s;
+          if (H && H.x >= b.x1 && H.x <= b.x1 + b.barW && H.y >= b.barY && H.y <= b.barY + barH) {
+            hit = b.s;
           }
         }
+        ctx.globalAlpha = 1;
+
+        // Pass 2：按同泳道真实未被右侧或后绘块遮挡的可见净宽绘制条内文字并做精确省略裁切
+        ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+        for (const b of visBars) {
+          const laneList = barsByLane[b.laneIdx];
+          const myIdx = laneList.indexOf(b);
+          let unoccludedEndX = b.x2;
+          let fullyCovered = false;
+          for (let j = 0; j < laneList.length; j++) {
+            if (j === myIdx) continue;
+            const other = laneList[j];
+            if (other.x1 > b.x1 + 1) {
+              if (other.x1 < unoccludedEndX) unoccludedEndX = other.x1;
+            } else if (j > myIdx && other.x2 > b.x1 + 4) {
+              fullyCovered = true;
+              break;
+            }
+          }
+          if (fullyCovered) continue;
+          const availW = unoccludedEndX - b.x1;
+          if (availW >= 46 && b.x1 >= lastLabelEndX[b.laneIdx] + 4) {
+            const linkedReq = b.s.lane === 'model' && b.s.reqNum != null ? reqByNum(b.s.reqNum) : null;
+            const barLabelRaw = (linkedReq && linkedReq.modelShort) ? linkedReq.modelShort : b.s.summary;
+            const maxTextW = Math.max(0, availW - 6);
+            let lblTxt = String(barLabelRaw || '').trim();
+            if (lblTxt.length > 22) lblTxt = `${lblTxt.slice(0, 21)}…`;
+            if (ctx.measureText(lblTxt).width > maxTextW) {
+              while (lblTxt.length > 1 && ctx.measureText(`${lblTxt}…`).width > maxTextW) {
+                lblTxt = lblTxt.slice(0, -1);
+              }
+              lblTxt = lblTxt.length >= 1 ? `${lblTxt}…` : '';
+            }
+            if (lblTxt) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(b.x1 + 2, b.barY, Math.max(0, availW - 4), barH);
+              ctx.clip();
+              ctx.globalAlpha = b.okk ? 1 : 0.38;
+              drawText(ctx, lblTxt, b.x1 + 3, barH - 1 + b.laneIdx * laneH, 'left', pal.barText);
+              ctx.restore();
+              lastLabelEndX[b.laneIdx] = b.x1 + availW;
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
         ctx.restore();
 
-        // 实时时间轴雷达扫描游标 + 右侧基准轴呼吸光带
-        drawSweepBeam(ctx, x0, pw, 2, Math.max(4, botY - 2), pal.b, t, 3.8, pal, beamState);
-        const axisGlow = 0.25 + 0.48 * st.pulse;
-        if (typeof ctx.createLinearGradient === 'function') {
-          const ag = ctx.createLinearGradient(xe - 7, 0, xe, 0);
-          ag.addColorStop(0, hexToRgba(pal.b, 0));
-          ag.addColorStop(1, hexToRgba(pal.b, axisGlow * 0.42));
-          ctx.fillStyle = ag;
-          ctx.fillRect(xe - 7, 0, 7, botY);
-        }
-        ctx.fillStyle = hexToRgba(pal.b, 0.38 + 0.48 * st.pulse);
+        // v11 同款右侧锚点基准线柔和呼吸（无竖向扫屏线）
+        ctx.fillStyle = hexToRgba(pal.b, 0.35 + 0.40 * st.pulse);
         ctx.fillRect(xe - 1, 0, 1.5, botY);
 
         if (RM) {
@@ -199884,9 +200090,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const ld = getLedger();
         const samples = Array.isArray(ld.flowSamples) ? ld.flowSamples : [];
         const sm = h < 20 || cv.classList.contains('fsp-mini');
-        const tri = !sm && h >= 58;
+        const tri = !sm && h >= 44;
+        cv._scopeTri = tri;
+        cv._scopeChannels = tri ? ['READ', 'OUT', '$/min'] : ['READ', 'OUT'];
         const t = st.animSec;
-        ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
         const pkRd = Math.max(100, ...samples.map((s) => s.readRateTokSec || 0));
         const pkOut = Math.max(40, ...samples.map((s) => s.outRateTokSec || 0));
         const pkBurn = Math.max(0.05, ...samples.map((s) => s.costRateUsdMin || 0));
@@ -199904,7 +200112,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const y2 = sm ? 0 : ch + 3;
         const y3 = tri ? ch * 2 + 5 : 0;
 
-        const beamState = createSweepBeamState(ax, pw, t, 3.2);
         cv._brush = sm ? null : { kind: 'time', x0: ax, pw, t0: tStart, t1: tEnd };
         if (!sm) {
           drawTimeBand(ctx, usableH, ax, pw, tStart, tEnd, pal);
@@ -199913,8 +200120,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           for (let gSec = -win + (gridStepSec - phase); gSec <= 0; gSec += gridStepSec) {
             const gx = ax + clampNum((gSec - tStart) / win, 0, 1) * pw;
             if (gx >= ax && gx <= w) {
-              const gGlow = beamState.afterglow(gx);
-              ctx.fillStyle = gGlow > 0.12 ? hexToRgba(pal.t, (pal.light ? 0.14 : 0.18) + gGlow * 0.24) : pal.grid;
+              ctx.fillStyle = pal.grid;
               ctx.fillRect(Math.round(gx), 0, 1, usableH);
             }
           }
@@ -199927,69 +200133,91 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         const X = (rel) => ax + clampNum((rel - tStart) / Math.max(1, tEnd - tStart), 0, 1) * pw;
         const visSamples = samples.filter((s) => (s.relSec - shiftSec) >= tStart - 2);
         const barW = Math.max(2.0, Math.min(4.8, pw / Math.max(28, visSamples.length * 0.65)));
-        for (const s of visSamples) {
+        const latestReqNum = visSamples.length ? visSamples[visSamples.length - 1].reqNum : null;
+        const rdBreath = 0.5 + 0.5 * Math.sin(t * 2.5);
+        const outBreath = 0.5 + 0.5 * Math.sin(t * 2.5 + 0.9);
+        const burnBreath = 0.5 + 0.5 * Math.sin(t * 2.5 + 1.8);
+        let tipRd = null;
+        let tipOut = null;
+        let tipBurn = null;
+        for (let si = 0; si < visSamples.length; si++) {
+          const s = visSamples[si];
           const shiftedRel = s.relSec - shiftSec;
           const xx = X(shiftedRel);
           if (xx < ax) continue;
           const okk = !mm.on || mm.reqs.has(s.reqNum);
-          const glow = okk ? beamState.afterglow(xx + barW * 0.5) : 0;
-          ctx.globalAlpha = okk ? clampNum(0.84 + glow * 0.16, 0.84, 1) : 0.2;
+          const growEase = calcIntroGrowEase(si, visSamples.length);
+          const isFrontier = latestReqNum != null && s.reqNum === latestReqNum;
+          ctx.globalAlpha = okk ? (isFrontier ? (0.82 + 0.18 * st.pulse) : 0.86) : 0.2;
           if (s.readRateTokSec > 0) {
-            const hh = Math.max(2, Math.sqrt(clampNum(s.readRateTokSec / pkRd, 0, 1)) * (ch - 2));
+            const amp = isFrontier ? (0.94 + 0.08 * rdBreath) : 1;
+            const hh = Math.max(2, Math.min(ch - 1, Math.sqrt(clampNum(s.readRateTokSec / pkRd, 0, 1)) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.t;
             ctx.fillRect(xx, y1 + ch - hh, barW, hh);
-            if (glow > 0.12) {
-              ctx.fillStyle = pal.light ? hexToRgba(pal.t, 0.45 * glow) : `rgba(255,255,255,${(glow * 0.52).toFixed(2)})`;
-              ctx.fillRect(xx, y1 + ch - hh, barW, Math.min(hh, 2.8));
-            }
+            tipRd = { x: xx + barW * 0.5, y: y1 + ch - hh };
           }
           if (s.outRateTokSec > 0) {
-            const hh = Math.max(2, clampNum(s.outRateTokSec / pkOut, 0, 1) * (ch - 2));
+            const amp = isFrontier ? (0.94 + 0.08 * outBreath) : 1;
+            const hh = Math.max(2, Math.min(ch - 1, clampNum(s.outRateTokSec / pkOut, 0, 1) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.a;
             ctx.fillRect(xx, sm ? usableH - hh : y2 + ch - hh, barW, hh);
-            if (glow > 0.12) {
-              ctx.fillStyle = pal.light ? hexToRgba(pal.a, 0.45 * glow) : `rgba(255,255,255,${(glow * 0.52).toFixed(2)})`;
-              ctx.fillRect(xx, sm ? usableH - hh : y2 + ch - hh, barW, Math.min(hh, 2.8));
-            }
+            tipOut = { x: xx + barW * 0.5, y: (sm ? usableH : y2 + ch) - hh };
           }
           if (tri && s.costRateUsdMin > 0) {
-            const hh = Math.max(2, clampNum(s.costRateUsdMin / pkBurn, 0, 1) * (ch - 2));
+            const amp = isFrontier ? (0.94 + 0.08 * burnBreath) : 1;
+            const hh = Math.max(2, Math.min(ch - 1, clampNum(s.costRateUsdMin / pkBurn, 0, 1) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.g;
             ctx.fillRect(xx, y3 + ch - hh, barW, hh);
-            if (glow > 0.12) {
-              ctx.fillStyle = pal.light ? hexToRgba(pal.g, 0.45 * glow) : `rgba(255,255,255,${(glow * 0.52).toFixed(2)})`;
-              ctx.fillRect(xx, y3 + ch - hh, barW, Math.min(hh, 2.8));
-            }
+            tipBurn = { x: xx + barW * 0.5, y: y3 + ch - hh };
           }
         }
         ctx.globalAlpha = 1;
-        // 硬件荧光示波器电子束扫描
-        drawSweepBeam(ctx, ax, pw, 0, usableH, pal.t, t, 3.2, pal, beamState);
+        // 每通道最右前沿探针温润呼吸光点（无竖线扫屏）
         if (!sm) {
-          drawRadarDot(ctx, w - 3, y1 + ch - 2, pal.t, t, 0.0, 1.5, pal);
-          drawRadarDot(ctx, w - 3, y2 + ch - 2, pal.a, t, 0.45, 1.5, pal);
-          if (tri) drawRadarDot(ctx, w - 3, y3 + ch - 2, pal.g, t, 0.9, 1.5, pal);
+          drawGlowDot(ctx, Math.min(w - 3, tipRd ? tipRd.x : w - 3), tipRd ? tipRd.y : (y1 + ch - 2), pal.t, 1.6, 0.0, pal);
+          drawGlowDot(ctx, Math.min(w - 3, tipOut ? tipOut.x : w - 3), tipOut ? tipOut.y : (y2 + ch - 2), pal.a, 1.6, 0.7, pal);
+          if (tri) drawGlowDot(ctx, Math.min(w - 3, tipBurn ? tipBurn.x : w - 3), tipBurn ? tipBurn.y : (y3 + ch - 2), pal.g, 1.6, 1.4, pal);
         }
         if (sm) { cv._hit = null; return; }
 
-        drawText(ctx, 'READ', 0, 8, 'left', pal.t);
-        drawText(ctx, `${formatTokK(pkRd)}/s`, 0, 17, 'left', pal.sub);
-        drawText(ctx, 'OUT', 0, y2 + 8, 'left', pal.a);
-        drawText(ctx, `${Math.round(pkOut)}t/s`, 0, y2 + 17, 'left', pal.sub);
-        const last = samples[samples.length - 1] || null;
-        // 右侧实时读数叠加轻薄底托，避免与靠近右端的高峰波形重叠发花
+        const rdVals = visSamples.map((s) => s.readRateTokSec || 0).filter((v) => v > 0);
+        const outVals = visSamples.map((s) => s.outRateTokSec || 0).filter((v) => v > 0);
+        const burnVals = visSamples.map((s) => s.costRateUsdMin || 0).filter((v) => v > 0);
+        const avgRd = rdVals.length ? rdVals.reduce((a, b) => a + b, 0) / rdVals.length : 0;
+        const avgOut = outVals.length ? outVals.reduce((a, b) => a + b, 0) / outVals.length : 0;
+        const avgBurn = burnVals.length ? burnVals.reduce((a, b) => a + b, 0) / burnVals.length : 0;
+        const lastRd = rdVals.length ? rdVals[rdVals.length - 1] : 0;
+        const lastOut = outVals.length ? outVals[outVals.length - 1] : 0;
+        const lastBurn = burnVals.length ? burnVals[burnVals.length - 1] : 0;
+        const twoLineAxis = ch >= 15.5;
+        ctx.font = '8px "Cascadia Mono", Consolas, monospace';
+        if (twoLineAxis) {
+          drawText(ctx, 'READ', 0, y1 + 7, 'left', pal.t);
+          drawText(ctx, `${formatTokK(pkRd)}/s`, 0, y1 + 15, 'left', pal.sub);
+          drawText(ctx, 'OUT', 0, y2 + 7, 'left', pal.a);
+          drawText(ctx, `${Math.round(pkOut)}t/s`, 0, y2 + 15, 'left', pal.sub);
+        } else {
+          drawText(ctx, 'READ', 0, y1 + ch * 0.5 + 3, 'left', pal.t);
+          drawText(ctx, 'OUT', 0, y2 + ch * 0.5 + 3, 'left', pal.a);
+        }
+        // 右侧实时/均值读数叠加轻薄底托，避免与靠近右端的高峰波形重叠发花
         const drawRightBadge = (txt, baselineY, color) => {
           const tw = Math.ceil(ctx.measureText(txt).width) + 6;
-          ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.82)' : 'rgba(20,21,25,0.76)';
-          ctx.fillRect(w - tw - 1, baselineY - 8.5, tw, 10.5);
+          ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.84)' : 'rgba(20,21,25,0.78)';
+          ctx.fillRect(w - tw - 1, baselineY - 8, tw, 10);
           drawText(ctx, txt, w - 3, baselineY, 'right', color);
         };
-        drawRightBadge(last?.readRateTokSec ? `${formatTokK(last.readRateTokSec)}/s` : '—', 9, pal.text);
-        drawRightBadge(last?.outRateTokSec ? `${Math.round(last.outRateTokSec)} t/s` : '—', y2 + 9, pal.text);
+        const showAvg = w >= 290;
+        drawRightBadge(lastRd > 0 ? (showAvg && avgRd > 0 ? `μ${formatTokK(avgRd)} · ${formatTokK(lastRd)}/s` : `${formatTokK(lastRd)}/s`) : '—', y1 + 8.5, pal.text);
+        drawRightBadge(lastOut > 0 ? (showAvg && avgOut > 0 ? `μ${Math.round(avgOut)} · ${Math.round(lastOut)}t/s` : `${Math.round(lastOut)} t/s`) : '—', y2 + 8.5, pal.text);
         if (tri) {
-          drawText(ctx, '$/min', 0, y3 + 8, 'left', pal.g);
-          drawText(ctx, `$${pkBurn.toFixed(2)}`, 0, y3 + 17, 'left', pal.sub);
-          drawRightBadge(last?.costRateUsdMin ? `$${last.costRateUsdMin.toFixed(2)}/m` : '—', y3 + 9, pal.g);
+          if (twoLineAxis) {
+            drawText(ctx, '$/min', 0, y3 + 7, 'left', pal.g);
+            drawText(ctx, `$${pkBurn.toFixed(2)}`, 0, y3 + 15, 'left', pal.sub);
+          } else {
+            drawText(ctx, '$/min', 0, y3 + ch * 0.5 + 3, 'left', pal.g);
+          }
+          drawRightBadge(lastBurn > 0 ? (showAvg && avgBurn > 0 ? `μ$${avgBurn.toFixed(2)} · $${lastBurn.toFixed(2)}/m` : `$${lastBurn.toFixed(2)}/m`) : '—', y3 + 8.5, pal.g);
         }
         if (footH > 0) {
           const anchorText = (ld.isTimelineLiveAnchored || (ld.idleSec ?? 0) < 60)
@@ -200067,25 +200295,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.fillRect(0, topH - 2, w, 1);
         }
 
-        const t = st.animSec;
         if (!sm && durs.length) {
-          for (const [val, col] of [[p50, pal.gridStrong], [p95, hexToRgba(pal.a, 0.72)]]) {
+          for (const [val, col] of [[p50, pal.gridStrong], [p95, hexToRgba(pal.a, 0.62)]]) {
             const xx = LW + val * sc;
             if (xx < w - maxDurW) {
               ctx.strokeStyle = col;
               ctx.setLineDash([2, 2]);
-              ctx.lineDashOffset = -(t * 12);
               ctx.beginPath();
               ctx.moveTo(xx + 0.5, topH);
               ctx.lineTo(xx + 0.5, h);
               ctx.stroke();
               ctx.setLineDash([]);
-              ctx.lineDashOffset = 0;
             }
           }
         }
 
-        const beamState = createSweepBeamState(LW, pw, t, 3.5);
         const H = st.hover.cv === cv ? st.hover : null;
         let hitIdx = -1;
         let latestEndX = LW;
@@ -200094,32 +200318,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const rowTop = topH + idx * rh;
           const y = rowTop + 1;
           const bh = Math.max(2, rh - 2);
+          const growEase = calcIntroGrowEase(idx, list.length);
           const ttSec = r.ttftSec || 0;
           const outSec = Math.max(0, (r.modelDurationSec || 0) - ttSec);
           const tlSec = r.toolDurationSec || 0;
-          const a = ttSec * sc;
-          const b = outSec * sc;
-          const c = tlSec * sc;
+          const a = ttSec * sc * growEase;
+          const b = outSec * sc * growEase;
+          const c = tlSec * sc * growEase;
           const totalW = a + b + c;
+          const isLatest = idx === list.length - 1;
           if (H && H.y >= rowTop && H.y < rowTop + rh) {
             hitIdx = idx;
             ctx.fillStyle = pal.selFill;
             ctx.fillRect(0, rowTop, w, rh);
           }
+          ctx.globalAlpha = isLatest ? (0.86 + 0.14 * st.pulse) : 1;
           ctx.fillStyle = pal.a;
           ctx.fillRect(LW, y, a, bh);
           ctx.fillStyle = pal.b;
           ctx.fillRect(LW + a + 1, y, b, bh);
           ctx.fillStyle = hexToRgba(pal.t, 0.85);
           ctx.fillRect(LW + a + b + 2, y, c, bh);
-          const glow = beamState.afterglow(LW + Math.min(pw, totalW * 0.6));
-          if (glow > 0.1 && totalW > 2) {
-            ctx.fillStyle = pal.light
-              ? `rgba(37,99,235,${(glow * 0.16).toFixed(2)})`
-              : `rgba(255,255,255,${(glow * 0.24).toFixed(2)})`;
-            ctx.fillRect(LW, y, Math.min(pw, totalW + 2), bh);
-          }
-          if (idx === list.length - 1) {
+          ctx.globalAlpha = 1;
+          if (isLatest) {
             latestEndX = Math.min(w - (sm ? 3 : maxDurW + 2), LW + totalW + 3);
             latestMidY = y + bh / 2;
           }
@@ -200129,8 +200350,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             drawText(ctx, `${r.totalDurationSec.toFixed(1)}s`, durX, y + bh - 0.5, 'left', pal.text);
           }
         });
-        drawSweepBeam(ctx, LW, pw, topH, plotH, pal.b, t, 3.5, pal, beamState);
-        drawRadarDot(ctx, latestEndX, latestMidY, pal.b, t, 0.25, sm ? 1.5 : 2.0, pal);
+        drawGlowDot(ctx, latestEndX, latestMidY, pal.b, sm ? 1.5 : 1.9, 0.25, pal);
         cv._hit = !sm && hitIdx >= 0 ? `req:${list[hitIdx].n}` : null;
         if (!sm && hitIdx >= 0 && H) {
           const q = list[hitIdx];
@@ -200161,18 +200381,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         drawText(ctx, tr('fsp.time.ttftDist'), 0, 8, 'left', pal.sub);
         drawText(ctx, tr('fsp.time.tpsCurve'), mid + 8, 8, 'left', pal.sub);
         const t = st.animSec;
-        const peakBreath = 0.5 + 0.5 * Math.sin(t * 3.4);
+        const peakBreath = 0.5 + 0.5 * Math.sin(t * 2.4);
         bins.forEach((cnt, i) => {
           const hh = (cnt / bm) * Math.max(8, h - 22);
           const isPeak = cnt > 0 && cnt === bm;
           const baseCol = i >= B * 0.6 ? pal.a : pal.t;
-          ctx.fillStyle = isPeak ? baseCol : hexToRgba(baseCol, 0.82);
+          ctx.fillStyle = isPeak ? hexToRgba(baseCol, 0.84 + 0.16 * peakBreath) : hexToRgba(baseCol, 0.80);
           ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), hh);
           if (isPeak && hh > 2) {
             ctx.fillStyle = pal.light
-              ? `rgba(255,255,255,${(0.18 + 0.28 * peakBreath).toFixed(2)})`
-              : `rgba(255,255,255,${(0.16 + 0.34 * peakBreath).toFixed(2)})`;
-            ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), Math.min(hh, 3.2));
+              ? `rgba(255,255,255,${(0.10 + 0.16 * peakBreath).toFixed(2)})`
+              : `rgba(255,255,255,${(0.10 + 0.18 * peakBreath).toFixed(2)})`;
+            ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), Math.min(hh, 2.5));
           }
         });
         drawText(ctx, '0s', 0, h - 1, 'left', pal.sub);
@@ -200196,9 +200416,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.strokeStyle = pal.b;
           ctx.lineWidth = 1.4;
           ctx.stroke();
-          drawPathSignalComet(ctx, spPts, pal.b, t, 0.38, 0.15, pal);
           const lastSp = spPts[spPts.length - 1];
-          drawRadarDot(ctx, Math.min(w - 2.5, lastSp[0]), lastSp[1], pal.b, t, 0.4, 1.9, pal);
+          drawGlowDot(ctx, Math.min(w - 2.5, lastSp[0]), lastSp[1], pal.b, 1.9, 0.4, pal);
           drawText(ctx, `${Math.round(spMin)}`, mid + 8, h - 1, 'left', pal.sub);
           drawText(ctx, `${Math.round(spMax)} t/s`, w, h - 1, 'right', pal.b);
           if (H && H.x >= mid + 8 && H.x <= w) {
@@ -200229,15 +200448,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
         if (!sm) {
           const yT = Y(ld.compactThreshold);
-          ctx.strokeStyle = hexToRgba(pal.x, 0.62);
+          ctx.strokeStyle = hexToRgba(pal.x, 0.52);
           ctx.setLineDash([3, 3]);
-          ctx.lineDashOffset = -(t * 12);
           ctx.beginPath();
           ctx.moveTo(0, yT + 0.5);
           ctx.lineTo(w, yT + 0.5);
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.lineDashOffset = 0;
           ctx.font = '8px "Cascadia Mono", Consolas, monospace';
           drawText(ctx, 'S1', 0, h - 1, 'left', pal.sub);
           if (h >= 60) drawText(ctx, `S${Math.round(maxStep / 2)}`, w / 2, h - 1, 'center', pal.sub);
@@ -200254,18 +200471,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             if (i) ctx.lineTo(px, py);
             else ctx.moveTo(px, py);
           });
-          ctx.strokeStyle = hexToRgba(pal.t, 0.78);
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = hexToRgba(pal.t, 0.72);
+          ctx.lineWidth = 1.25;
           ctx.stroke();
           ctx.lineTo(evPts[evPts.length - 1][0], base);
           ctx.lineTo(evPts[0][0], base);
           ctx.closePath();
-          ctx.fillStyle = hexToRgba(pal.t, 0.13);
+          ctx.fillStyle = hexToRgba(pal.t, 0.11);
           ctx.fill();
-          if (evPts.length >= 2) {
-            drawPathSignalComet(ctx, evPts, pal.t, t, 0.30, 0.12, pal);
+        }
+        // 仅选取最近一次关键事件节点叠加极轻柔缓慢的同心微呼吸光环
+        let keyEvIdx = -1;
+        for (let i = 0; i < ld.events.length; i++) {
+          const ev = ld.events[i];
+          if (ev.type === 'compaction' || ev.type === 'cache_break' || ev.type === 'error' || ev.type === 'retry') {
+            if (keyEvIdx < 0 || (ev.stepIndex ?? 0) >= (ld.events[keyEvIdx].stepIndex ?? 0)) keyEvIdx = i;
           }
         }
+        if (keyEvIdx < 0 && ld.events.length > 0) {
+          keyEvIdx = 0;
+          for (let i = 1; i < ld.events.length; i++) {
+            if ((ld.events[i].stepIndex ?? 0) >= (ld.events[keyEvIdx].stepIndex ?? 0)) keyEvIdx = i;
+          }
+        }
+        const keyHaloBreath = 0.5 + 0.5 * Math.sin(t * 1.9);
         let near = null;
         let nd = 10;
         ld.events.forEach((ev, evIdx) => {
@@ -200278,7 +200507,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const okk = !mm.on || mm.evs.has(ev.id);
           ctx.globalAlpha = okk ? 1 : 0.22;
           ctx.fillStyle = col;
-          const ripplePhase = (((t + evIdx * 0.45) % 2.8) + 2.8) % 2.8 / 2.8;
           if (ev.type === 'compaction') {
             ctx.fillRect(xx - 0.5, 5, 1.2, Math.max(2, base - 5));
             ctx.beginPath();
@@ -200286,19 +200514,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             ctx.lineTo(xx + 4, 3);
             ctx.lineTo(xx, 8.5);
             ctx.fill();
-            if (!sm && okk) {
+            if (!sm && okk && evIdx === keyEvIdx) {
               ctx.beginPath();
-              ctx.arc(xx, 7.5, 3 + ripplePhase * 7, 0, Math.PI * 2);
-              ctx.strokeStyle = hexToRgba(col, Math.pow(1 - ripplePhase, 1.6) * 0.6);
+              ctx.arc(xx, 7.5, 4.2 + keyHaloBreath * 3.4, 0, Math.PI * 2);
+              ctx.strokeStyle = hexToRgba(col, 0.16 + 0.28 * (1 - keyHaloBreath));
               ctx.lineWidth = 0.95;
               ctx.stroke();
             }
           } else {
             const yy = (ev.type === 'injection' || ev.type === 'trim') ? base - 3 : base - 8;
-            if (!sm && okk && evIdx < 18) {
+            if (!sm && okk && evIdx === keyEvIdx) {
               ctx.beginPath();
-              ctx.arc(xx, yy, 2.2 + ripplePhase * 6.5, 0, Math.PI * 2);
-              ctx.strokeStyle = hexToRgba(col, Math.pow(1 - ripplePhase, 1.7) * 0.55);
+              ctx.arc(xx, yy, 3.6 + keyHaloBreath * 3.4, 0, Math.PI * 2);
+              ctx.strokeStyle = hexToRgba(col, 0.16 + 0.28 * (1 - keyHaloBreath));
               ctx.lineWidth = 0.9;
               ctx.stroke();
             }
@@ -200311,7 +200539,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctx.globalAlpha = 1;
         if (ld.asc.length) {
           const lastReq = ld.asc[ld.asc.length - 1];
-          drawRadarDot(ctx, X(lastReq.stepIndex), Y(lastReq.contextTokens), pal.t, t, 0.5, sm ? 1.5 : 2.2, pal);
+          drawGlowDot(ctx, X(lastReq.stepIndex), Y(lastReq.contextTokens), pal.t, sm ? 1.5 : 2.2, 0.5, pal);
         }
         if (!sm) drawBrushOverlay(ctx, h, cv, 0, base, pal);
         cv._hit = near && !sm ? (near.ev.stepIndex != null ? `step:${near.ev.stepIndex}` : `ev:${near.ev.type}`) : null;
@@ -200385,15 +200613,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
 
         const t = st.animSec;
-        const scanU = (((t % 3.4) + 3.4) % 3.4) / 3.4;
-        const scanY = scanU * h;
-        const hotPulse = 0.5 + 0.5 * Math.sin(t * 3.5);
+        const hotPulse = 0.5 + 0.5 * Math.sin(t * 2.5);
         const mm = getMatchState();
         const fsScope = getScopeVal('fset');
         const fset = fsScope ? new Set(fsScope.split(',')) : null;
+        // 定位最新时间片行及最高频活跃读写格（仅对其叠加 v11 同款柔和呼吸高亮细框，无任何扫屏线）
+        let latestActiveRow = -1;
+        let hottestKey = -1;
+        let hottestTot = 0;
         for (let b = 0; b < rows; b++) {
           for (let f = 0; f < cols; f++) {
             const c = gridCnt.get(b * cols + f);
+            if (!c) continue;
+            if (b > latestActiveRow) latestActiveRow = b;
+            const tot = c[0] + c[1] + c[2];
+            if (tot > hottestTot) {
+              hottestTot = tot;
+              hottestKey = b * cols + f;
+            }
+          }
+        }
+        for (let b = 0; b < rows; b++) {
+          for (let f = 0; f < cols; f++) {
+            const kCell = b * cols + f;
+            const c = gridCnt.get(kCell);
             const X = LW + f * cw;
             const Y = b * rh;
             const cellW = Math.max(1, cw - 1);
@@ -200407,45 +200650,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
             }
             const tot = c[0] + c[1] + c[2];
             const col = c[0] ? pal.b : (c[1] ? pal.t : pal.p);
-            let dy = scanY - (Y + cellH * 0.5);
-            if (dy < 0) dy += h;
-            const rowGlow = active && dy < Math.max(10, rh * 1.8) ? Math.exp(-(dy / Math.max(8, rh * 1.2)) * 2.1) : 0;
-            ctx.fillStyle = hexToRgba(col, clampNum(0.40 + tot * 0.18 + rowGlow * 0.25, 0.36, 1) * (active ? 1 : 0.22));
+            ctx.fillStyle = hexToRgba(col, clampNum(0.38 + tot * 0.20, 0.36, 1) * (active ? 1 : 0.22));
             ctx.fillRect(X, Y, cellW, cellH);
-            if (rowGlow > 0.12) {
-              ctx.fillStyle = pal.light
-                ? `rgba(255,255,255,${(rowGlow * 0.34).toFixed(2)})`
-                : `rgba(255,255,255,${(rowGlow * 0.32).toFixed(2)})`;
-              ctx.fillRect(X, Y, cellW, cellH);
-            }
             if (c[0] && c[1]) {
               ctx.fillStyle = pal.t;
               ctx.fillRect(X, Y + rh - 2, cellW, 1.4);
             }
-            if (active && tot >= 2 && cellW >= 3 && cellH >= 3) {
-              ctx.strokeStyle = hexToRgba(col, 0.45 + 0.45 * hotPulse);
-              ctx.lineWidth = 0.9;
-              ctx.strokeRect(X + 0.3, Y + 0.3, Math.max(1, cellW - 0.6), Math.max(1, cellH - 0.6));
+            // 最新活跃时间片格或最高频修改格柔和白色/青色呼吸细框
+            const isFrontierHot = active && (b === latestActiveRow || kCell === hottestKey);
+            if (isFrontierHot && cellW >= 2 && cellH >= 2) {
+              ctx.strokeStyle = pal.light
+                ? hexToRgba(col, 0.45 + 0.50 * hotPulse)
+                : `rgba(255,255,255,${(0.32 + 0.58 * hotPulse).toFixed(2)})`;
+              ctx.lineWidth = 1;
+              ctx.strokeRect(X + 0.2, Y + 0.2, Math.max(1, cellW - 0.4), Math.max(1, cellH - 0.4));
             }
           }
         }
-        // 沿时间片行平滑推进的横向热力扫描辉光带（高对比渐变带 + 荧光扫描线）
-        const bandH = Math.max(8, Math.min(22, h * 0.30));
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(LW, 0, plotW, h);
-        ctx.clip();
-        if (typeof ctx.createLinearGradient === 'function') {
-          const sg = ctx.createLinearGradient(0, scanY - bandH, 0, scanY);
-          sg.addColorStop(0, hexToRgba(pal.t, 0));
-          sg.addColorStop(0.65, hexToRgba(pal.b, pal.light ? 0.16 : 0.22));
-          sg.addColorStop(1, hexToRgba(pal.t, pal.light ? 0.34 : 0.42));
-          ctx.fillStyle = sg;
-          ctx.fillRect(LW, scanY - bandH, plotW, bandH);
-        }
-        ctx.fillStyle = hexToRgba(pal.t, pal.light ? 0.78 : 0.92);
-        ctx.fillRect(LW, scanY - 0.8, plotW, 1.6);
-        ctx.restore();
         if (fset) {
           let x1 = Infinity; let x2 = -Infinity;
           fileList.forEach((fl, fi) => {
@@ -200523,7 +200744,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }
         }
         const t = st.animSec;
-        const beamState = createSweepBeamState(LW, Math.max(8, w - LW), t, 3.4);
+        const alertPulse = 0.5 + 0.5 * Math.sin(t * 2.8);
         const H = st.hover.cv === cv ? st.hover : null;
         let hit = null;
         let newestX = w - sp * 0.5;
@@ -200532,13 +200753,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const c = visCmds[i];
           const xx = w - (i + 1) * sp;
           const dur = c.durationSec != null ? c.durationSec : 0.4;
-          const runBoost = c.status === 'running' ? (1 + 0.14 * Math.sin(t * 7.2)) : 1;
+          const runBoost = c.status === 'running' ? (1 + 0.08 * Math.sin(t * 3.6)) : 1;
           const y = Y(dur * runBoost);
           const okk = !mm.on || (c.stepId != null && mm.steps.has(c.stepId));
-          const glow = okk ? beamState.afterglow(xx + (sp - 2) * 0.5) : 0;
-          ctx.globalAlpha = okk ? 1 : 0.22;
+          ctx.globalAlpha = (okk ? 1 : 0.22) * (c.status === 'running' ? (0.65 + 0.35 * st.pulse) : 1);
           if (c.status === 'unknown') {
-            ctx.fillStyle = hexToRgba(pal.a, 0.28 + glow * 0.25);
+            ctx.fillStyle = hexToRgba(pal.a, 0.28);
             ctx.fillRect(xx, y, sp - 2, h - y);
             ctx.strokeStyle = pal.a;
             ctx.lineWidth = 0.9;
@@ -200549,16 +200769,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
                 : (c.status === 'background' ? pal.sub : hexToRgba(pal.t, 0.88)));
             ctx.fillStyle = col;
             ctx.fillRect(xx, y, sp - 2, h - y);
-            if (glow > 0.1) {
-              const isAlert = c.status === 'failed' || c.isSlow;
-              ctx.fillStyle = isAlert
-                ? hexToRgba(pal.x, 0.35 + glow * 0.55)
-                : (pal.light ? `rgba(13,148,136,${(glow * 0.35).toFixed(2)})` : `rgba(255,255,255,${(glow * 0.42).toFixed(2)})`);
-              ctx.fillRect(xx, y, sp - 2, Math.min(h - y, isAlert ? 5 : 3));
-            }
           }
           if (!sm && c.status === 'failed') {
-            ctx.fillStyle = hexToRgba(pal.x, 0.72 + 0.28 * glow);
+            ctx.fillStyle = hexToRgba(pal.x, 0.45 + 0.55 * alertPulse);
             ctx.fillRect(xx, Math.max(1, y - 3), sp - 2, 1.8);
           }
           if (!sm && c.status === 'running') {
@@ -200572,10 +200785,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }
           if (H && H.x >= xx && H.x < xx + sp) hit = c;
         }
-        drawSweepBeam(ctx, LW, Math.max(8, w - LW), top, ah, pal.a, t, 3.4, pal, beamState);
         if (n > 0) {
           const newestCol = visCmds[0].status === 'failed' ? pal.x : (visCmds[0].status === 'running' ? pal.a : pal.t);
-          drawRadarDot(ctx, newestX, newestY, newestCol, t, 0.2, sm ? 1.5 : 1.9, pal);
+          drawGlowDot(ctx, newestX, newestY, newestCol, sm ? 1.5 : 1.9, 0.2, pal);
         }
         if (!sm) drawBrushOverlay(ctx, h, cv, 0, h, pal);
         cv._hit = hit && !sm ? `cmd:${hit.command}` : null;
@@ -200630,8 +200842,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.translate(x0, y0 + 2);
           const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.22, 0, Math.max(1, ...pts.map((p) => p.v)));
           if (endPt) {
-            drawPathSignalComet(ctx, endPt.pts, col, t, 0.36, idx * 0.31, pal);
-            drawRadarDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, col, t, idx * 0.4, 2, pal);
+            drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, col, 2.0, idx * 0.55, pal);
           }
           ctx.restore();
           if (H && H.y >= y0 && H.y < y0 + lh) hitAg = ag;
@@ -200657,15 +200868,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         drawText(ctx, 'IPC', 0, 10, 'left', pal.g);
         drawText(ctx, '16.7ms', 0, Math.min(h - 3, h * 0.5 + 3), 'left', pal.sub);
         const yBudget = h * 0.35;
-        ctx.strokeStyle = hexToRgba(pal.x, 0.52);
+        ctx.strokeStyle = hexToRgba(pal.x, 0.42);
         ctx.setLineDash([2, 2]);
-        ctx.lineDashOffset = -(t * 10);
         ctx.beginPath();
         ctx.moveTo(x0, yBudget + 0.5);
         ctx.lineTo(w, yBudget + 0.5);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.lineDashOffset = 0;
 
         const nowMs = Date.now();
         const pts = merged.map((s, idx) => ({
@@ -200687,8 +200896,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         ctx.translate(x0, 2);
         const endPt = drawSparkPoints(ctx, pw, Math.max(8, h - 4), pts, pal.g, -win, 0, 0.22, 0, maxV);
         if (endPt) {
-          drawPathSignalComet(ctx, endPt.pts, pal.g, t, 0.42, 0.1, pal);
-          drawRadarDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, pal.g, t, 0.15, 2, pal);
+          drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, pal.g, 2.0, 0.15, pal);
         }
         ctx.restore();
         const last = merged[merged.length - 1];
@@ -200704,22 +200912,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         cv._brush = null;
         cv._hit = null;
         const sts = getLedger().steps;
-        const t = st.animSec;
         const sp = 4;
         const n = Math.min(sts.length, Math.floor(w / sp));
         for (let i = 0; i < n; i++) {
           const s = sts[i];
           const xx = w - (i + 1) * sp;
-          const wave = 0.5 + 0.5 * Math.sin(t * 3.4 - i * 0.42);
+          const isLiveOrLatest = i === 0 || s.status === 'running';
           const baseH = Math.max(2, (h - 2) * clampNum(Math.log10(1 + (s.durationSec || 0.5)) / 1.4, 0.12, 1));
-          const hh = clampNum(baseH * (0.9 + 0.14 * wave), 2, h - 1);
+          const hh = isLiveOrLatest ? clampNum(baseH * (0.86 + 0.14 * st.pulse), 2, h - 1) : baseH;
           const col = s.isFailed ? pal.x : (s.lane === 'model' ? pal.b : (s.lane === 'command' ? pal.a : pal.t));
-          ctx.fillStyle = hexToRgba(col, 0.68 + 0.32 * wave);
+          ctx.fillStyle = isLiveOrLatest ? hexToRgba(col, 0.65 + 0.35 * st.pulse) : hexToRgba(col, 0.82);
           ctx.fillRect(xx, h - hh, sp - 1.5, hh);
-          if (wave > 0.72) {
-            ctx.fillStyle = pal.light ? hexToRgba(col, 0.45) : 'rgba(255,255,255,0.45)';
-            ctx.fillRect(xx, h - hh, sp - 1.5, 1.5);
-          }
         }
       },
 
@@ -200755,7 +200958,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           ctx.lineJoin = 'round';
           ctx.stroke();
           const lastPt = pts[pts.length - 1];
-          drawRadarDot(ctx, Math.max(2, lastPt[0] - 1.5), lastPt[1], pal.g, tNow, 0, 1.7, pal);
+          drawGlowDot(ctx, Math.max(2, lastPt[0] - 1.5), lastPt[1], pal.g, 1.7, 0, pal);
         }
       }
     };
@@ -200802,26 +201005,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           kpPts.push([x, y]);
           if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         });
-        ctx.strokeStyle = hexToRgba(col, 0.80);
-        ctx.lineWidth = 1.45;
+        ctx.strokeStyle = hexToRgba(col, 0.82);
+        ctx.lineWidth = 1.4;
         ctx.lineJoin = 'round';
         ctx.stroke();
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
+        // 底部渐变填充随轻微错相呼吸柔和微漾 ±0.04 alpha
+        const kpBreath = Math.sin((t + ki * 0.42) * 2.2);
+        const topFillAlpha = clampNum(0.20 + 0.04 * kpBreath, 0.14, 0.26);
         if (typeof ctx.createLinearGradient === 'function') {
           const grad = ctx.createLinearGradient(0, bandTop, 0, h);
-          grad.addColorStop(0, hexToRgba(col, 0.24));
+          grad.addColorStop(0, hexToRgba(col, topFillAlpha));
           grad.addColorStop(1, hexToRgba(col, 0.02));
           ctx.fillStyle = grad;
         } else {
-          ctx.fillStyle = hexToRgba(col, 0.12);
+          ctx.fillStyle = hexToRgba(col, topFillAlpha * 0.6);
         }
         ctx.fill();
-        // 12 个 KPI 迷你趋势图全部配备错相沿线滑行彗星光珠 + 右端扩散雷达波纹光点
-        drawPathSignalComet(ctx, kpPts, col, t, 0.34, ki * 0.19, pal);
+        // v11 同款右端最新采样点温润双层呼吸光点（带错相，绝不画跑马灯彗星）
         const lastPt = kpPts[kpPts.length - 1];
-        drawRadarDot(ctx, Math.max(2, lastPt[0] - 1.8), lastPt[1], col, t, ki * 0.23, 1.5, pal);
+        drawGlowDot(ctx, Math.max(2, lastPt[0] - 1.8), lastPt[1], col, 1.55, ki * 0.42, pal);
         if (allowBrush) drawBrushOverlay(ctx, h, cv, 0, h, pal);
       };
     }
@@ -233504,7 +233709,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'a870375953a39a89',
+    buildId: '4288ba909ecc5dc7',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

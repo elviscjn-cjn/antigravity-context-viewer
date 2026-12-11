@@ -81,6 +81,7 @@
       overflow: hidden !important;
       white-space: pre-wrap !important;
       word-break: break-word !important;
+      overflow-wrap: anywhere !important;
       box-sizing: border-box !important;
     }
     [data-theme="light"] .ag-np-ghost.ag-np-inline-ghost,
@@ -132,10 +133,34 @@
   }
 
   /**
-   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px，且不增高输入框
+   * 精确恢复由下一句多行预测临时撑高的编辑器 minHeight，不留任何内联残留
+   */
+  function restoreNextPromptEditorHeight(editor) {
+    if (!editor) return false;
+    try {
+      if (editor.getAttribute?.('data-ag-np-expanded') === 'true') {
+        const origMinH = editor.getAttribute?.('data-ag-np-orig-min-height') ?? '';
+        if (editor.style) editor.style.minHeight = origMinH;
+        editor.removeAttribute?.('data-ag-np-expanded');
+        editor.removeAttribute?.('data-ag-np-orig-min-height');
+        editor.removeAttribute?.('data-ag-np-base-height');
+        editor.removeAttribute?.('data-ag-np-applied-min-height');
+        return true;
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 读取编辑器真实编辑行起点与排版样式，将内联预览准确贴合至 <= 1 CSS px；
+   * 若预测文字折到第 2 行/多行，自动安全撑高编辑器 minHeight（上限 6 行 / 180px）防截断
    */
   function syncAlignedInlineGhostGeometry(ghost, editor, anchorParent, win = (typeof window !== 'undefined' ? window : null)) {
     if (!ghost || !editor) return null;
+    if (ghost.hidden) {
+      restoreNextPromptEditorHeight(editor);
+      return null;
+    }
     const cs = typeof win?.getComputedStyle === 'function' ? win.getComputedStyle(editor) : null;
     const anchorCs = (anchorParent && typeof win?.getComputedStyle === 'function')
       ? win.getComputedStyle(anchorParent)
@@ -209,12 +234,48 @@
         const finalTop = Number((relTop + extraTop).toFixed(2));
         const finalLeft = Number((relLeft + extraLeft).toFixed(2));
         const finalWidth = Number(Math.max(0, er.width - borderLeft * 2 - extraLeft).toFixed(2));
-        const finalHeight = Number(Math.max(0, er.height - borderTop * 2).toFixed(2));
+        let finalHeight = Number(Math.max(0, er.height - borderTop * 2).toFixed(2));
+
+        const parsedFs = parseFloat(fontSize) || 14;
+        const parsedLh = parseFloat(lineHeight) || Math.round(parsedFs * 1.5);
+        const maxExpandH = Math.min(180, Math.round(parsedLh * 6 + padTop + padBottom + 4));
 
         if (ghost.style) {
           ghost.style.top = `${finalTop}px`;
           ghost.style.left = `${finalLeft}px`;
           ghost.style.width = `${finalWidth}px`;
+          ghost.style.height = 'auto';
+          ghost.style.maxHeight = `${maxExpandH}px`;
+        }
+
+        const measuredContentH = Math.ceil(Number(ghost.scrollHeight) || 0);
+        const alreadyExpanded = editor.getAttribute?.('data-ag-np-expanded') === 'true';
+        const baseEditorH = alreadyExpanded
+          ? (parseFloat(editor.getAttribute?.('data-ag-np-base-height') || '0') || er.height)
+          : er.height;
+        const baseContentH = Math.max(0, baseEditorH - borderTop * 2);
+
+        if (measuredContentH > baseContentH + 2) {
+          const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, measuredContentH + 2));
+          const neededMinH = Math.min(maxExpandH + borderTop * 2 + 2, Math.ceil(targetGhostH + borderTop * 2 + extraTop));
+          if (!alreadyExpanded) {
+            editor.setAttribute?.('data-ag-np-orig-min-height', editor.style?.minHeight || '');
+            editor.setAttribute?.('data-ag-np-base-height', String(Math.ceil(er.height)));
+            editor.setAttribute?.('data-ag-np-expanded', 'true');
+          }
+          const prevApplied = parseFloat(editor.getAttribute?.('data-ag-np-applied-min-height') || '0') || 0;
+          if (Math.abs(neededMinH - prevApplied) > 1 && editor.style) {
+            editor.style.minHeight = `${neededMinH}px`;
+            editor.setAttribute?.('data-ag-np-applied-min-height', String(neededMinH));
+          }
+          finalHeight = Number(targetGhostH.toFixed(2));
+        } else if (alreadyExpanded) {
+          restoreNextPromptEditorHeight(editor);
+          const restoredRect = editor.getBoundingClientRect();
+          finalHeight = Number(Math.max(0, restoredRect.height - borderTop * 2).toFixed(2));
+        }
+
+        if (ghost.style) {
           ghost.style.height = `${finalHeight}px`;
         }
         geometry = {
@@ -305,6 +366,7 @@
     NEXT_PROMPT_ALIGN_I18N,
     ALIGNED_GHOST_CSS,
     computeContrastRatio,
+    restoreNextPromptEditorHeight,
     syncAlignedInlineGhostGeometry,
     createNextPromptColorDebugController,
     hasConflictingGhostGeometryCss

@@ -1294,8 +1294,22 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sid
   -webkit-backdrop-filter: blur(14px) saturate(1.28) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
-/* 右上角切换侧面板按钮的外层包裹壳在思考期透明化，避免残留实心深灰/纯白背景方框 */
-html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="aux-toggle-wrap"] {
+/* 右上角切换侧面板/顶栏图标按钮的外层直角包裹壳与窗口控制区在动态背景全激活期 100% 透明化，消除方框与矩形补丁色差 */
+html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] > div:not(:hover),
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] button:not(:hover):not(:active),
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] [role="button"]:not(:hover):not(:active) {
+  background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
@@ -1872,6 +1886,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     let markedSurfaceEls = [];
     let markedChromeEls = [];
     let markedGlassEls = [];
+    let markedWcoBarEls = [];
     let nativeOpaqueGlassEls = new WeakSet();
     let markedHeaderEls = [];
     let markedWelcomeDimEl = null;
@@ -2169,6 +2184,10 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         try { el?.removeAttribute?.('data-ag-dynbg-glass'); } catch { }
       }
       markedGlassEls = [];
+      for (const el of markedWcoBarEls) {
+        try { el?.removeAttribute?.('data-ag-dynbg-wco-bar'); } catch { }
+      }
+      markedWcoBarEls = [];
       nativeOpaqueGlassEls = new WeakSet();
       for (const el of markedFadeMaskEls) {
         try { el?.removeAttribute?.('data-ag-dynbg-fade-mask'); } catch { }
@@ -2187,6 +2206,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     function clearRootClassesAndVars() {
       const rootEl = doc?.documentElement;
       if (!rootEl) return;
+      const wasActive = Boolean(rootEl.classList?.contains?.('ag-dynbg-active'));
       try {
         rootEl.classList?.remove?.(
           'ag-dynbg-active',
@@ -2198,6 +2218,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           'ag-dynbg-ambient-tint',
           'ag-dynbg-translucent-bubbles'
         );
+        if (wasActive && typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
+          win.dispatchEvent(new win.CustomEvent('ag-dynbg-active-changed', { detail: { active: false } }));
+        }
         for (const hostId of [
           'ag-theme-tri-switch-host',
           'ag-session-status-pill-host',
@@ -2305,6 +2328,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       const nextHeaders = new Set();
       const nextChromes = new Map();
       const nextGlass = new Map();
+      const nextWcoBars = new Set();
       const isThinkingGlassNow = (
         activeState === 'thinking'
         || activeState === 'answering'
@@ -2549,6 +2573,110 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         } catch { }
       }
 
+      // 4c) 动态背景全激活期（entrance / typing / thinking / answering / full-immersive）：
+      //     右上角非按钮结构外包壳与自定义窗口控制栏 [—][□][×] 100% 透明化，消除亮蓝方框与深色矩形色差
+      if (typeof doc.querySelectorAll === 'function') {
+        try {
+          const vpW = Number(win?.innerWidth || doc.documentElement?.clientWidth || 0);
+          const isInTopRightZone = (r, maxRightSpan = 420, maxTop = 56, maxH = 64) => {
+            if (!r || r.width <= 0 || r.height <= 0 || r.height > maxH || r.top > maxTop) return false;
+            return vpW <= 0 || r.right >= vpW - maxRightSpan;
+          };
+          const isButtonLikeEl = (el) => {
+            if (!el) return false;
+            const tag = String(el.tagName || '').toUpperCase();
+            if (tag === 'BUTTON' || tag === 'A') return true;
+            return el.getAttribute?.('role') === 'button';
+          };
+          const getWrapRadiusPx = (el) => {
+            if (!el || typeof win?.getComputedStyle !== 'function') return 0;
+            try {
+              const cs = win.getComputedStyle(el);
+              const v = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+              return Number.isFinite(v) ? v : 0;
+            } catch {
+              return 0;
+            }
+          };
+
+          // 4c-1. 右上角自定义窗口控制区 [—] [□] [×] 及其直系父级包装壳
+          const wcoCandidates = doc.querySelectorAll(
+            '[data-testid*="window-control" i], [class*="window-control" i], '
+            + '[aria-label*="Minimize" i], [aria-label*="Maximize" i], [aria-label*="Restore" i], [aria-label*="Close" i], '
+            + '[aria-label*="最小化"], [aria-label*="最大化"], [aria-label*="还原"], [aria-label*="關閉"], [aria-label*="关闭"]'
+          );
+          for (const node of wcoCandidates) {
+            if (!node || node.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container, [data-testid="conversation-row-sidebar"], [role="navigation"], aside, .bg-sidebar')) continue;
+            const nr = safeRect(node);
+            if (!isInTopRightZone(nr, 260, 56, 56)) continue;
+            const isExplicitWcoContainer = !isButtonLikeEl(node) && nr.width <= 220 && nr.height <= 56;
+            if (isExplicitWcoContainer) {
+              nextWcoBars.add(node);
+            }
+            let cur = node.parentElement;
+            let hops = 0;
+            while (cur && hops < 3 && cur !== doc.body && cur !== doc.documentElement && cur !== stageEl) {
+              const cr = safeRect(cur);
+              if (cr && cr.width <= 220 && cr.height <= 56 && isInTopRightZone(cr, 260, 56, 56)) {
+                nextWcoBars.add(cur);
+              } else {
+                break;
+              }
+              cur = cur.parentElement;
+              hops += 1;
+            }
+          }
+          // 兜底识别贴合窗口右上角（top <= 8, right >= vpW - 4, 80 <= w <= 220, 24 <= h <= 56）且含 >= 2 个按钮的窗口控制壳
+          if (vpW > 0) {
+            const topDivs = doc.querySelectorAll('header div, [data-testid="titlebar"] div, [data-testid="title-menu-bar"] div, .agy-shell > div:first-child div, body > div div');
+            for (const d of topDivs) {
+              if (!d || nextWcoBars.has(d) || isButtonLikeEl(d)) continue;
+              if (d.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
+              const dr = safeRect(d);
+              if (!dr || dr.top > 8 || dr.right < vpW - 4 || dr.width < 72 || dr.width > 220 || dr.height < 24 || dr.height > 56) continue;
+              const btnCnt = d.querySelectorAll?.('button, [role="button"]')?.length || 0;
+              if (btnCnt >= 2 && btnCnt <= 4) {
+                nextWcoBars.add(d);
+              }
+            }
+          }
+
+          // 4c-2. 右上角功能图标按钮（如 [toggle-aux-sidebar]、[打开 IDE]）的直系非按钮直角外包容器透明化
+          const markTopRightButtonWrappers = (btn) => {
+            if (!btn || btn.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container, [role="navigation"], aside, .bg-sidebar')) return;
+            let p = btn.parentElement;
+            let hops = 0;
+            while (p && hops < 2 && p !== doc.body && p !== doc.documentElement && p !== stageEl) {
+              if (isButtonLikeEl(p) || nextWcoBars.has(p) || nextChromes.get(p) === 'topbar') break;
+              const pr = safeRect(p);
+              if (!pr || pr.width > 360 || pr.height > 64 || !isInTopRightZone(pr, 420, 56, 64)) break;
+              const rad = getWrapRadiusPx(p);
+              // 只剥离无大圆角的直角/小圆角结构外包壳（保留圆形/胶囊按钮自身的毛玻璃外观）
+              if (rad < 10) {
+                const alreadyWrap = p.getAttribute?.('data-ag-dynbg-glass') === 'aux-toggle-wrap';
+                if (alreadyWrap || hasOpaqueBgColor(p) || p === btn.parentElement) {
+                  if (!nextGlass.has(p)) nextGlass.set(p, 'aux-toggle-wrap');
+                }
+              }
+              p = p.parentElement;
+              hops += 1;
+            }
+          };
+          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
+          for (const ab of explicitAuxBtns) {
+            markTopRightButtonWrappers(ab);
+          }
+          const topRightBtns = doc.querySelectorAll('button, [role="button"]');
+          for (const b of topRightBtns) {
+            if (!b || b.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [role="dialog"], [role="navigation"], aside, .bg-sidebar')) continue;
+            const br = safeRect(b);
+            if (!isInTopRightZone(br, 420, 56, 56)) continue;
+            if (br.width > 240 || br.height < 16) continue;
+            markTopRightButtonWrappers(b);
+          }
+        } catch { }
+      }
+
       // 5) 思考期（深浅双模式、全窗口与画布模式均生效）：除输入框外所有实体按钮、新建会话、当前选中会话行、右上角侧边栏/顶栏按钮、用户提问气泡统一透明毛玻璃化
       if (isThinkingGlassNow && typeof doc.querySelectorAll === 'function') {
         try {
@@ -2704,10 +2832,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               if (p1.parentElement) addSafeHeaderContainer(p1.parentElement);
             }
           }
+          const isInsideNextWcoBar = (el) => {
+            let cur = el;
+            while (cur && cur !== doc.body && cur !== doc.documentElement) {
+              if (nextWcoBars.has(cur)) return true;
+              cur = cur.parentElement;
+            }
+            return false;
+          };
           for (const hc of headerContainers) {
             const hdrBtns = hc.querySelectorAll?.('button, [role="button"], [role="tab"], a') || [];
             for (const btn of hdrBtns) {
-              if (!btn || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
+              if (!btn || isInsideNextWcoBar(btn) || btn.closest?.('#ag-context-meter, #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-session-status-pill-host, #ag-theme-tri-switch-host, [data-testid="app-update-button"], [data-testid="manual-update-button"], [role="dialog"], [role="navigation"], [data-testid="sidebar"], aside, .bg-sidebar, [data-testid="conversation-row-sidebar"]')) continue;
               if (nextGlass.has(btn)) continue;
               const br = safeRect(btn);
               if (br && (br.width < 16 || br.height < 16 || br.width > 260)) continue;
@@ -2844,6 +2980,18 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         }
       }
       markedGlassEls = Array.from(nextGlass.keys());
+
+      for (const el of markedWcoBarEls) {
+        if (!nextWcoBars.has(el)) {
+          try { el?.removeAttribute?.('data-ag-dynbg-wco-bar'); } catch { }
+        }
+      }
+      for (const el of nextWcoBars) {
+        if (el.getAttribute?.('data-ag-dynbg-wco-bar') !== 'true') {
+          try { el.setAttribute?.('data-ag-dynbg-wco-bar', 'true'); } catch { }
+        }
+      }
+      markedWcoBarEls = Array.from(nextWcoBars);
     }
 
     function syncWelcomeDimEffect(stageEl) {
@@ -3205,8 +3353,16 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         || weights.answering > 0.08
         || fullImmersive
       );
+      const prevActive = Boolean(rootEl.classList.contains('ag-dynbg-active'));
       rootEl.classList.toggle('ag-dynbg-active', active);
       rootEl.classList.toggle('ag-dynbg-thinking', thinkingNow);
+      if (prevActive !== active) {
+        try {
+          if (typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
+            win.dispatchEvent(new win.CustomEvent('ag-dynbg-active-changed', { detail: { active } }));
+          }
+        } catch { }
+      }
       rootEl.classList.toggle('ag-dynbg-light', Boolean(isLightTheme));
       rootEl.classList.toggle('ag-dynbg-scope-canvas', active && !fullImmersive);
       rootEl.classList.toggle('ag-dynbg-scope-full', active && cfg.dynamicBgScope === 'full');

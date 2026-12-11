@@ -1797,7 +1797,9 @@ function registerMeterIpcHandlers(ipcMain) {
           }
         } catch { }
         syncWin11WindowFrameBorder(targetWin, {
-          color: typeof options?.color === 'string' ? options.color : '',
+          color: typeof options?.frameColor === 'string' && /^#[0-9a-f]{6}$/i.test(options.frameColor)
+            ? options.frameColor
+            : (typeof options?.color === 'string' && /^#[0-9a-f]{6}$/i.test(options.color) ? options.color : ''),
           isDark: typeof options?.isDark === 'boolean' ? options.isDark : undefined,
           themeMode: typeof options?.themeMode === 'string' ? options.themeMode : undefined
         });
@@ -1806,7 +1808,9 @@ function registerMeterIpcHandlers(ipcMain) {
         return { ok: true, customWindowControls: isWindowUsingCustomControls(targetWin) };
       }
       const patch = {};
-      if (options && typeof options.color === 'string') patch.color = options.color;
+      if (options && typeof options.color === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(options.color.trim())) {
+        patch.color = options.color.trim();
+      }
       if (options && typeof options.symbolColor === 'string') patch.symbolColor = options.symbolColor;
       const rawHeight = options?.height ?? options?.heightCssPx;
       if (options && Number.isFinite(Number(rawHeight)) && Number(rawHeight) >= 24) {

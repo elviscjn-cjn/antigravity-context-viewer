@@ -301,6 +301,19 @@
     if (nextPromptState.ghostEl) {
       nextPromptState.ghostEl.hidden = true;
     }
+    try {
+      const alignMod = typeof window !== 'undefined' ? window.AGNextPromptAlignment : null;
+      if (alignMod && typeof alignMod.restoreNextPromptEditorHeight === 'function') {
+        alignMod.restoreNextPromptEditorHeight(nextPromptState.editorEl);
+      } else if (nextPromptState.editorEl?.getAttribute?.('data-ag-np-expanded') === 'true') {
+        const origMinH = nextPromptState.editorEl.getAttribute('data-ag-np-orig-min-height') ?? '';
+        if (nextPromptState.editorEl.style) nextPromptState.editorEl.style.minHeight = origMinH;
+        nextPromptState.editorEl.removeAttribute('data-ag-np-expanded');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-orig-min-height');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-base-height');
+        nextPromptState.editorEl.removeAttribute('data-ag-np-applied-min-height');
+      }
+    } catch { }
     if (nextPromptState.anchorHostEl) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-inline-host-relative');
@@ -595,8 +608,9 @@
     textSpan.textContent = suggestionText;
     if (nextPromptState.tabHintEl) nextPromptState.tabHintEl.hidden = false;
     ghost.removeAttribute?.('data-ag-np-accepting');
-    syncInlineGhostGeometry(ghost, editor, anchorParent);
+    // 先取消 hidden 再同步几何，确保多行折行后的 scrollHeight 可精确测量并自动撑高编辑器
     ghost.hidden = false;
+    syncInlineGhostGeometry(ghost, editor, anchorParent);
     if (nextPromptState.anchorHostEl && nextPromptState.anchorHostEl !== anchorParent) {
       nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false);

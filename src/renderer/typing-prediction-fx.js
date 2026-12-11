@@ -2331,6 +2331,12 @@
     let overlayW = 0;
     let overlayH = 0;
     let lastDpr = 1;
+    let origEditorMinHeight = '';
+    let naturalEditorHeight = 0;
+    let appliedEditorMinHeight = 0;
+    let origHostParentMaxHeight = '';
+    let origHostParentOverflowY = '';
+    let hostParentClipRelaxed = false;
     const particles = [];
 
     const metrics = {
@@ -2525,6 +2531,26 @@
       return true;
     }
 
+    function restoreEditorMinHeight() {
+      let changed = false;
+      try {
+        if (editorEl.getAttribute?.('data-ag-tfx-expanded') === 'true' || appliedEditorMinHeight > 0) {
+          if (editorEl.style) editorEl.style.minHeight = origEditorMinHeight;
+          editorEl.removeAttribute?.('data-ag-tfx-expanded');
+          appliedEditorMinHeight = 0;
+          naturalEditorHeight = 0;
+          changed = true;
+        }
+        if (hostParentClipRelaxed && hostParent?.style) {
+          hostParent.style.maxHeight = origHostParentMaxHeight;
+          hostParent.style.overflowY = origHostParentOverflowY;
+          hostParentClipRelaxed = false;
+          changed = true;
+        }
+      } catch { }
+      return changed;
+    }
+
     let lastGhostStateKey = '';
     function syncGhostOverlayLayout() {
       const cfg = getConfig();
@@ -2543,7 +2569,9 @@
         if (hostParent.classList?.contains?.('ag-tfx-has-followup')) {
           hostParent.classList.remove('ag-tfx-has-followup');
         }
+        const restored = restoreEditorMinHeight();
         lastGhostStateKey = '';
+        if (restored) syncLayerGeometry();
         return;
       }
 
@@ -2556,16 +2584,15 @@
 
       const lineTop = Math.max(0, targetPos.y - lineHeight * 0.5);
       const indentPx = Math.max(0, targetPos.x - padLeft);
-      const maxH = Math.max(lineHeight, (overlayH || lineHeight) - lineTop);
+      const maxMultiLineH = Math.round(lineHeight * 6);
       const inlineColor = cfg.enabled
         ? `rgba(${theme.ghostRGB}, ${isDark ? '0.92' : '0.88'})`
         : (isDark ? 'rgba(154, 154, 154, 0.90)' : 'rgba(118, 118, 118, 0.90)');
       const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
-      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${maxH.toFixed(1)}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
+      const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${appliedEditorMinHeight}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
       if (nextKey === lastGhostStateKey && !ghostOverlayEl.hidden) {
         return;
       }
-      lastGhostStateKey = nextKey;
 
       ghostOverlayEl.style.fontFamily = cs?.fontFamily || '';
       ghostOverlayEl.style.fontSize = cs?.fontSize || `${typo.fontSize}px`;
@@ -2577,7 +2604,7 @@
       ghostOverlayEl.style.top = `${lineTop.toFixed(2)}px`;
       ghostOverlayEl.style.left = '0px';
       ghostOverlayEl.style.width = overlayW > 0 ? `${overlayW.toFixed(2)}px` : '100%';
-      ghostOverlayEl.style.maxHeight = `${maxH.toFixed(2)}px`;
+      ghostOverlayEl.style.maxHeight = `${maxMultiLineH}px`;
       ghostOverlayEl.style.textIndent = `${indentPx.toFixed(2)}px`;
       ghostOverlayEl.style.setProperty('--ag-tfx-inline-ghost-color', inlineColor);
       ghostOverlayEl.style.setProperty('--ag-tfx-ghost-opacity', String(cfg.ghostOpacity.toFixed(2)));
@@ -2586,6 +2613,68 @@
       }
       if (ghostTabEl.hidden) ghostTabEl.hidden = false;
       if (ghostOverlayEl.hidden) ghostOverlayEl.hidden = false;
+
+      // 测量幽灵预测文本与 [Tab] 胶囊的完整折行高度，折到第 2~6 行时自动撑高编辑器 minHeight 防截断
+      const ghostContentH = Math.ceil(Number(ghostOverlayEl.scrollHeight) || lineHeight);
+      const maxEditorH = Math.round(lineHeight * 6 + (typo.paddingTop || 0) + (typo.paddingBottom || 0) + 4);
+      const neededEditorH = Math.min(
+        maxEditorH,
+        Math.ceil(lineTop + ghostContentH + (typo.paddingBottom || 4) + 2)
+      );
+      const alreadyExpanded = editorEl.getAttribute?.('data-ag-tfx-expanded') === 'true';
+      const curMeasuredH = Math.ceil(
+        overlayH
+        || (typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect().height : 0)
+        || (lineHeight + (typo.paddingTop || 0) + (typo.paddingBottom || 0))
+      );
+      if (!alreadyExpanded) {
+        origEditorMinHeight = editorEl.style?.minHeight || '';
+        naturalEditorHeight = curMeasuredH;
+      }
+      const baseNaturalH = naturalEditorHeight > 0 ? naturalEditorHeight : curMeasuredH;
+
+      if (neededEditorH > baseNaturalH + 1) {
+        if (Math.abs(neededEditorH - appliedEditorMinHeight) > 1) {
+          if (editorEl.style) editorEl.style.minHeight = `${neededEditorH}px`;
+          editorEl.setAttribute?.('data-ag-tfx-expanded', 'true');
+          appliedEditorMinHeight = neededEditorH;
+          // 若直接父容器存在单行 maxHeight 或硬裁剪导致撑高被切，可逆放宽父容器限制
+          try {
+            if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement && typeof win?.getComputedStyle === 'function') {
+              const pcs = win.getComputedStyle(hostParent);
+              const pMaxH = parseFloat(pcs?.maxHeight || '');
+              const pOvY = String(pcs?.overflowY || '').toLowerCase();
+              const needsRelaxMaxH = Number.isFinite(pMaxH) && pMaxH > 0 && pMaxH < neededEditorH + 8;
+              const pRect = typeof hostParent.getBoundingClientRect === 'function' ? hostParent.getBoundingClientRect() : null;
+              const needsRelaxOv = pOvY === 'hidden' && pRect && pRect.height > 0 && pRect.height < neededEditorH - 1;
+              if (needsRelaxMaxH || needsRelaxOv) {
+                if (!hostParentClipRelaxed) {
+                  origHostParentMaxHeight = hostParent.style?.maxHeight || '';
+                  origHostParentOverflowY = hostParent.style?.overflowY || '';
+                  hostParentClipRelaxed = true;
+                }
+                if (needsRelaxMaxH && hostParent.style) {
+                  hostParent.style.maxHeight = `${Math.max(neededEditorH + 16, maxEditorH + 16)}px`;
+                }
+                if (needsRelaxOv && hostParent.style) {
+                  hostParent.style.overflowY = 'visible';
+                }
+              }
+            }
+          } catch { }
+          syncLayerGeometry();
+        }
+      } else if (alreadyExpanded) {
+        restoreEditorMinHeight();
+        syncLayerGeometry();
+      }
+
+      const finalMaxH = Math.min(
+        maxMultiLineH,
+        Math.max(lineHeight, (overlayH || neededEditorH) - lineTop, ghostContentH + 4)
+      );
+      ghostOverlayEl.style.maxHeight = `${finalMaxH.toFixed(2)}px`;
+      lastGhostStateKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${appliedEditorMinHeight}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
 
       const hasFollowupCls = Boolean(hostParent.classList?.contains?.('ag-tfx-has-followup'));
       if (isFollowupEmpty && !hasFollowupCls) {
@@ -2962,6 +3051,12 @@
       isFocused = false;
       pendingAccept = null;
       cancelPostKeyMeasure();
+      if (externalPrediction.hasPrediction) {
+        externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        syncGhostOverlayLayout();
+      } else {
+        restoreEditorMinHeight();
+      }
       syncPredictionMaskVars();
       if (getReducedMotion()) {
         staticReducedFrameDrawn = false;
@@ -3235,6 +3330,7 @@
         pendingAccept = null;
         staticReducedFrameDrawn = false;
         clearAllMaskedNodes();
+        restoreEditorMinHeight();
         syncGhostOverlayLayout();
         stopLoop();
         clearCanvas();
@@ -3277,6 +3373,7 @@
         sweepAnim = null;
         pendingAccept = null;
         externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+        restoreEditorMinHeight();
         hostParent.classList?.remove?.('ag-tfx-has-followup');
         clearAllMaskedNodes();
         try { editorEl.removeEventListener?.('focus', onFocus); } catch { }

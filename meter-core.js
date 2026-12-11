@@ -15142,6 +15142,31 @@
       turnToReqRange.set(turnIndex, tr);
     }
 
+    // 为每次请求预计算同代理真实上下文净增量，供 steps 审计表与 growthSources 共用，杜绝把总上下文或缓存重传当单步增量
+    const prevReqByAgent = new Map();
+    for (let i = 0; i < asc.length; i++) {
+      const r = asc[i];
+      const prevSameAgentReq = prevReqByAgent.get(r.agentName) || null;
+      const isCacheReread = Boolean(
+        r.cacheBreak
+        || (r.cacheReadTokens === 0 && prevSameAgentReq && prevSameAgentReq.contextTokens > 16000 && !(r.compactedFrom > 0))
+      );
+      let netAdded = r.freshInputTokens;
+      if (isCacheReread) {
+        netAdded = (prevSameAgentReq && r.contextTokens > prevSameAgentReq.contextTokens)
+          ? (r.contextTokens - prevSameAgentReq.contextTokens)
+          : Math.min(r.freshInputTokens, Math.max(0, r.regularOutputTokens));
+      } else if (prevSameAgentReq && prevSameAgentReq.contextTokens > 0 && !(r.compactedFrom > 0)) {
+        const ctxDiff = r.contextTokens - prevSameAgentReq.contextTokens;
+        if (r.freshInputTokens > 50000 && r.freshInputTokens >= r.contextTokens * 0.85) {
+          netAdded = ctxDiff > 0 ? ctxDiff : Math.max(0, r.regularOutputTokens);
+        }
+      }
+      r.isCacheReread = isCacheReread;
+      r.netAddedTokens = Math.max(0, Math.round(netAdded));
+      prevReqByAgent.set(r.agentName, r);
+    }
+
     const reqByNumMap = new Map(asc.map((r) => [r.n, r]));
     const resolveReqForStep = (stIdx) => {
       if (stIdx == null) return asc.length ? asc[asc.length - 1].n : null;
@@ -15206,9 +15231,15 @@
     const steps = [];
     const seenStepKeys = new Set();
     const seenStepLane = new Set();
+    const seenReqModelCall = new Set();
     const seenStepLaneFile = new Set();
     let syntheticStepSeq = 1;
-    const addStep = (item) => {
+    const addStep = (item, isModelCallStep = false) => {
+      if (isModelCallStep && item.reqNum != null && (item.lane === 'model' || item.lane === 'subagent')) {
+        const rk = `${item.reqNum}:${item.lane}`;
+        if (seenReqModelCall.has(rk)) return false;
+        seenReqModelCall.add(rk);
+      }
       const key = `${item.stepId}:${item.lane}:${item.summary.slice(0, 48)}`;
       if (seenStepKeys.has(key)) return false;
       seenStepKeys.add(key);
@@ -15252,12 +15283,32 @@
         : (String(node.status || '').toLowerCase() === 'error' || String(node.status || '').toLowerCase() === 'failed'
           ? 'failed'
           : (String(node.status || '').toLowerCase() === 'running' ? 'running' : 'completed'));
+      const linkedReqNum = resolveReqForStep(stIdx);
+      const linkedReq = linkedReqNum != null ? reqByNumMap.get(linkedReqNum) : null;
+      const rawNodeTok = Math.max(0, Math.round(Number(node.tokens || 0)));
+      const isModelCallNode = (lane === 'model' || lane === 'subagent')
+        && (cat === 'assistant' || cat === 'model' || cat === 'subagent' || !cat);
+      let stepTokens = rawNodeTok;
+      if (lane === 'model' || lane === 'subagent') {
+        if (cat === 'thinking') {
+          stepTokens = rawNodeTok > 50000
+            ? (linkedReq ? linkedReq.thinkingTokens : 0)
+            : rawNodeTok;
+        } else if (isModelCallNode) {
+          // 模型调用节点在 buildExecutionTrace 中 node.tokens 存的是整轮总上下文，步骤审计表必须统一用同代理单步真实净增
+          stepTokens = linkedReq
+            ? linkedReq.netAddedTokens
+            : (rawNodeTok > 50000 ? 0 : rawNodeTok);
+        } else if (rawNodeTok > 50000) {
+          stepTokens = linkedReq ? linkedReq.netAddedTokens : 0;
+        }
+      }
       addStep({
         stepId: stIdx,
         lane,
         opName: String(node.label || node.toolName || lane),
         summary: String(node.summary || node.detail || node.label || lane).trim(),
-        reqNum: resolveReqForStep(stIdx),
+        reqNum: linkedReqNum,
         durationSec: dur,
         isEstimated: Boolean(node.isEstimated || (lane !== 'model' && toolExecEstimated && dur != null)),
         startMs,
@@ -15269,14 +15320,14 @@
         isFailed: stStatus === 'failed',
         isRunning: stStatus === 'running',
         fileRef: node.filePath ? String(node.filePath).split(/[\\/]/).pop() : null,
-        tokens: Math.max(0, Math.round(Number(node.tokens || 0)))
-      });
+        tokens: stepTokens
+      }, isModelCallNode);
     }
 
-    // 来源 2：全部模型与子代理请求无条件补入（废除旧的 !steps.length 短路判断）
+    // 来源 2：全部模型与子代理请求无条件补入（同时按 reqNum + lane 去重防止 rawTraceNodes 与 asc 差 1 重复行）
     for (const r of asc) {
       const lane = r.agentRole === 'subagent' ? 'subagent' : 'model';
-      if (seenStepLane.has(`${r.stepIndex}:${lane}`)) continue;
+      if (seenStepLane.has(`${r.stepIndex}:${lane}`) || seenReqModelCall.has(`${r.n}:${lane}`)) continue;
       const durMs = Math.round((r.modelDurationSec || 0.4) * 1000);
       const startMs = Math.max(1, r.timestampMs - durMs);
       const endMs = Math.max(startMs, r.timestampMs);
@@ -15297,8 +15348,8 @@
         isFailed: r.isFailed,
         isRunning: r.isStreaming,
         fileRef: null,
-        tokens: r.freshInputTokens
-      });
+        tokens: r.netAddedTokens
+      }, true);
     }
 
     // 来源 3：全部命令与后台任务无条件去重补入
@@ -15750,15 +15801,8 @@
           break;
         }
       }
-      const isCacheReread = Boolean(
-        r.cacheBreak
-        || (r.cacheReadTokens === 0 && prevSameAgentReq && prevSameAgentReq.contextTokens > 16000 && !(r.compactedFrom > 0))
-      );
-      const effectiveFresh = isCacheReread
-        ? (prevSameAgentReq && r.contextTokens > prevSameAgentReq.contextTokens
-          ? (r.contextTokens - prevSameAgentReq.contextTokens)
-          : Math.min(r.freshInputTokens, Math.max(0, r.regularOutputTokens)))
-        : r.freshInputTokens;
+      const isCacheReread = Boolean(r.isCacheReread);
+      const effectiveFresh = r.netAddedTokens != null ? r.netAddedTokens : r.freshInputTokens;
       const selfGrowth = (effectiveFresh + r.regularOutputTokens) > 0
         ? (effectiveFresh + r.regularOutputTokens)
         : effectiveFresh;

@@ -1571,14 +1571,17 @@ function syncNativeOverlayTheme() {
     if (typeof window === 'undefined') return;
     const { bg, fg } = resolveNativeTitlebarOverlayColors();
     if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(fg)) return;
+    const dynBgActive = Boolean(document?.documentElement?.classList?.contains?.('ag-dynbg-active'));
+    const overlayBg = dynBgActive ? '#00000000' : bg;
+    if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(overlayBg)) return;
     const hostIsDark = getSystemTheme() !== 'light';
-    const overlayKey = `${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}`;
+    const overlayKey = `${overlayBg}|${bg}|${fg}|30|${hostIsDark ? 'dark' : 'light'}|${dynBgActive ? 1 : 0}`;
     if (overlayKey === lastSyncedOverlayKey) return;
     lastSyncedOverlayKey = overlayKey;
     if (typeof window.contextMeterAPI?.syncOverlay === 'function') {
-      void window.contextMeterAPI.syncOverlay({ color: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
+      void window.contextMeterAPI.syncOverlay({ color: overlayBg, frameColor: bg, symbolColor: fg, height: 30, heightCssPx: 30, isDark: hostIsDark });
     } else if (typeof window.electronNative?.setTitleBarOverlay === 'function') {
-      void window.electronNative.setTitleBarOverlay({ color: bg, symbolColor: fg, height: 30 });
+      void window.electronNative.setTitleBarOverlay({ color: overlayBg, symbolColor: fg, height: 30 });
     }
   } catch { }
 }
@@ -1604,8 +1607,14 @@ try {
       return `${de?.className || ''}|${de?.getAttribute?.('data-theme') || ''}|${de?.getAttribute?.('data-agy-theme') || ''}|${bd?.className || ''}|${bd?.getAttribute?.('data-theme') || ''}|${bd?.getAttribute?.('data-agy-theme') || ''}`;
     };
     lastObservedHostThemeSig = readHostThemeAttrSig();
+    let lastObservedDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
     themeObserver = new MutationObserver(() => {
       if (state.disposed) return;
+      const nextDynBgActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
+      if (nextDynBgActive !== lastObservedDynBgActive) {
+        lastObservedDynBgActive = nextDynBgActive;
+        syncNativeOverlayTheme();
+      }
       const nextSig = readHostThemeAttrSig();
       // 普通 style 抖动（滚动、弹窗、过渡属性）未改变宿主主题类名/属性时直接跳过，杜绝高频 getComputedStyle 同步重排
       if (nextSig === lastObservedHostThemeSig) return;
@@ -1688,13 +1697,19 @@ try {
     syncHostAccentCssVar();
     void refreshHostAccentFromConfigBridge();
   };
+  const onDynBgActiveChanged = () => {
+    if (state.disposed) return;
+    syncNativeOverlayTheme();
+  };
   try { window.addEventListener?.('focus', onWindowFocusAccentSync); } catch { }
+  try { window.addEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
   try { document.addEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
   if (typeof activeDisposers?.add === 'function') {
     activeDisposers.add(() => {
       if (themeSyncDebounceTimer) { clearTimeout(themeSyncDebounceTimer); themeSyncDebounceTimer = null; }
       if (headStyleDebounceTimer) { clearTimeout(headStyleDebounceTimer); headStyleDebounceTimer = null; }
       try { window.removeEventListener?.('focus', onWindowFocusAccentSync); } catch { }
+      try { window.removeEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
       try { document.removeEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
       try { themeObserver?.disconnect?.(); } catch { }
       try { headStyleObserver?.disconnect?.(); } catch { }

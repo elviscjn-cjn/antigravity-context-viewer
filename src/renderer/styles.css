@@ -20961,19 +20961,12 @@
     .fsp-root hr { border: 0; border-top: 1px solid var(--fsp-ln); margin: 5px 0; flex: none; width: 100%; }
     .fsp-bar { position: relative; display: flex; gap: 2px; height: 7px; border-radius: 2px; overflow: hidden; }
     .fsp-bar i { display: block; height: 100%; }
-    .fsp-req tbody tr:first-child .fsp-bar::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      width: 38%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-      transform: translateX(-140%);
-      animation: fspBarSheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-      pointer-events: none;
+    .fsp-req tbody tr:first-child .fsp-bar {
+      animation: fspBarSoftBreath 2.8s ease-in-out infinite;
     }
-    @keyframes fspBarSheen {
-      0% { transform: translateX(-140%); }
-      55%, 100% { transform: translateX(340%); }
+    @keyframes fspBarSoftBreath {
+      0%, 100% { opacity: 0.88; filter: brightness(1); }
+      50% { opacity: 1; filter: brightness(1.12); }
     }
     .fsp-tb { margin-bottom: 5px; flex: none; }
     .fsp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-inline-end: 4px; vertical-align: middle; }
@@ -21211,7 +21204,7 @@
     .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(416px, calc(100% - 12px)); height: 100%; z-index: 26; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.42); animation: fspDrawerIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 12px 0 32px rgba(0, 0, 0, 0.42); }
     @media (prefers-reduced-motion: reduce) {
-      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar::after {
+      .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-fl, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar {
         animation: none !important;
         transition: none !important;
       }
