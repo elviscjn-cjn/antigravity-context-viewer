@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: Segarkan Sekarang",
   "cmd.selectSession": "Antigravity Context Viewer: Pilih Sesi",
   "cmd.switchAccount": "Antigravity Context Viewer: Ganti Akun",
+  "cmd.exportSession": "Antigravity Context Viewer: Ekspor Sesi",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "Interval polling dalam milidetik untuk bilah status dan sesi.",
   "config.showStatusBar": "Tampilkan indikator langsung Antigravity di bilah status VS Code.",

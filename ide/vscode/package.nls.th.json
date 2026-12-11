@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: รีเฟรชทันที",
   "cmd.selectSession": "Antigravity Context Viewer: เลือกเซสชัน",
   "cmd.switchAccount": "Antigravity Context Viewer: สลับบัญชี",
+  "cmd.exportSession": "Antigravity Context Viewer: ส่งออกเซสชัน",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "ช่วงเวลารีเฟรชเป็นมิลลิวินาทีสำหรับแถบสถานะและเซสชัน",
   "config.showStatusBar": "แสดงตัวบ่งชี้ Antigravity แบบสดในแถบสถานะ VS Code",

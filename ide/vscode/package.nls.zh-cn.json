@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: 立即刷新",
   "cmd.selectSession": "Antigravity Context Viewer: 选择会话",
   "cmd.switchAccount": "Antigravity Context Viewer: 切换账号",
+  "cmd.exportSession": "Antigravity Context Viewer: 导出会话",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "状态栏与会话轮询刷新间隔（毫秒）。",
   "config.showStatusBar": "在 VS Code 状态栏显示 Antigravity 实时上下文与额度。",

@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: Làm mới ngay",
   "cmd.selectSession": "Antigravity Context Viewer: Chọn phiên",
   "cmd.switchAccount": "Antigravity Context Viewer: Chuyển tài khoản",
+  "cmd.exportSession": "Antigravity Context Viewer: Xuất phiên",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "Chu kỳ làm mới tính bằng mili giây cho thanh trạng thái và phiên.",
   "config.showStatusBar": "Hiển thị chỉ báo Antigravity trực tiếp trên thanh trạng thái VS Code.",

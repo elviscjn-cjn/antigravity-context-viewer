@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: Nu vernieuwen",
   "cmd.selectSession": "Antigravity Context Viewer: Sessie selecteren",
   "cmd.switchAccount": "Antigravity Context Viewer: Account wisselen",
+  "cmd.exportSession": "Antigravity Context Viewer: Sessie exporteren",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "Polling-interval in milliseconden voor statusbalk en sessies.",
   "config.showStatusBar": "Live Antigravity-indicator tonen in de VS Code-statusbalk.",
