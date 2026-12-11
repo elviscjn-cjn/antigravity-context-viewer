@@ -40,7 +40,8 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   launcherControl: true,
   cloudCodeContextProxy: true,
   nativeMigration: true,
-  pluginState: true
+  pluginState: true,
+  autoguard: true
 };
 
 const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
@@ -50,6 +51,7 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/session-timeline': 'sessionTimeline',
   '/quota': 'quota',
   '/record-calls': 'recordCalls',
+  '/record-task-quota': 'recordCalls',
   '/get-settings': 'settings',
   '/save-settings': 'settings',
   '/launch-cli': 'launchCli',
@@ -70,14 +72,21 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/rehydrate-disable': 'rehydrate',
   '/rehydrate-restore': 'rehydrate',
   '/rehydrate-install-python': 'rehydrate',
+  '/autoguard-status': 'autoguard',
+  '/autoguard-apply': 'autoguard',
+  '/autoguard-disable': 'autoguard',
+  '/autoguard-restore': 'autoguard',
   '/modules-status': 'modules',
   '/toggle-module': 'modules',
   '/test-proxy': 'modules',
   '/restart-host': 'restartHost',
   '/predict-next-prompt': 'nextPrompt',
-  '/export-session-meta': 'sessionTimeline',
-  '/export-session': 'sessionTimeline',
-  '/reveal-local-file': 'scan',
+  '/export-session-meta': 'exportSession',
+  '/export-session': 'exportSession',
+  '/reveal-local-file': 'revealLocalFile',
+  '/connector-names': 'scan',
+  '/personal-instructions': 'scan',
+  '/project-memory': 'scan',
   '/context-env-inventory': 'scan',
   '/read-context-item': 'scan',
   '/reveal-context-item': 'scan',
