@@ -1373,12 +1373,14 @@ test('11. POSIX 词法 PATH 解析（保留 Homebrew 符号链接不落入 Cella
       }
       return origAccessSync.call(fs, target, ...rest);
     };
-    fs.realpathSync = (target, ...rest) => {
+    const guardBrewPath = resolve => (target, ...rest) => {
       if (String(target) === fakeBrewPy) {
         throw new Error('resolvePosixCommandInPath 不得调用 realpathSync 解析 Homebrew 符号链接');
       }
-      return origRealpathSync.call(fs, target, ...rest);
+      return resolve.call(fs, target, ...rest);
     };
+    fs.realpathSync = guardBrewPath(origRealpathSync);
+    fs.realpathSync.native = guardBrewPath(origRealpathSync.native);
     childProcess.execFileSync = (cmd, args, opts) => {
       if (Array.isArray(args) && args[0] === '-c') {
         syncSpawns++;
@@ -1682,6 +1684,7 @@ test('10. 目录联结/目录软链接兼容 (#259)：合法本地 configDir 联
     fs.rmSync(danglingTarget, { recursive: true, force: true });
     const danglingSt = rehydrate.getRehydrateStatus({ configDir: danglingConfigDir, stateDir: env.stateDir, _pythonProbe: mockPy });
     assert.equal(danglingSt.status, 'corrupt_hooks_json');
+    assert.equal(danglingSt.hooksFileExists, null);
     assert.equal(danglingSt.errorKey, 'rehydrate.err.symlinkBlocked');
 
     // 4. 联结目录内部子路径（hooks/ 子目录联结至外部）仍必须严格拦截
@@ -1701,6 +1704,265 @@ test('10. 目录联结/目录软链接兼容 (#259)：合法本地 configDir 联
     try { fs.unlinkSync(linkedConfigDir); } catch {}
     if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
     else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});
+
+test('rehydrate checks file links and unreadable children before changing the baseline (#259)', (t) => {
+  const env = createTmpIsolatedEnv('ag-hook-files-');
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  const hooks = path.join(env.configDir, 'hooks');
+  const script = path.join(hooks, rehydrate.SCRIPT_FILENAME);
+  const json = path.join(env.configDir, 'hooks.json');
+  const previous = '# previously archived\n';
+  const history = script + '.bak.' + crypto.createHash('sha256').update(previous).digest('hex').slice(0, 8);
+  const sentinel = path.join(env.root, 'sentinel');
+  try {
+    fs.mkdirSync(hooks);
+    fs.writeFileSync(sentinel, 'unchanged');
+    fs.writeFileSync(json, '{}');
+    fs.writeFileSync(script, '# custom\n');
+    fs.writeFileSync(script + '.bak', previous);
+    modulesCfg.loadModulesConfig(opts);
+    const statePath = path.join(env.stateDir, 'modules.json');
+    const initialState = fs.readFileSync(statePath);
+    const physicalRoot = fs.realpathSync.native(env.configDir);
+    const lstat = fs.lstatSync;
+    for (const file of [json, script, script + '.bak', script + '.pre-plugin.bak', history]) {
+      const original = file + '.original';
+      if (fs.existsSync(file)) fs.renameSync(file, original);
+      let mock;
+      try {
+        fs.symlinkSync(sentinel, file, 'file');
+      } catch (err) {
+        if (process.platform !== 'win32' || !['EACCES', 'EPERM'].includes(err.code)) throw err;
+        const actualFile = path.join(physicalRoot, path.relative(env.configDir, file));
+        mock = t.mock.method(fs, 'lstatSync', (p, ...args) => p === actualFile ? { isSymbolicLink: () => true } : lstat(p, ...args));
+      }
+      try {
+        assert.equal(rehydrate.applyRehydrate(opts).ok, false, path.basename(file));
+        assert.equal(fs.readFileSync(sentinel, 'utf8'), 'unchanged');
+        assert.deepEqual(fs.readFileSync(statePath), initialState);
+      } finally {
+        if (mock) mock.mock.restore();
+        else fs.unlinkSync(file);
+        if (fs.existsSync(original)) fs.renameSync(original, file);
+      }
+    }
+
+    t.mock.method(fs, 'lstatSync', (p, ...args) => {
+      if (p === path.join(physicalRoot, 'hooks.json')) {
+        throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      }
+      return lstat(p, ...args);
+    });
+    assert.equal(rehydrate.applyRehydrate(opts).ok, false);
+    assert.equal(fs.readFileSync(json, 'utf8'), '{}');
+    assert.equal(fs.readFileSync(script, 'utf8'), '# custom\n');
+    assert.equal(fs.readFileSync(script + '.bak', 'utf8'), previous);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('rehydrate restricts restore to the recorded backup name and contents (#259)', () => {
+  const env = createTmpIsolatedEnv('ag-rehydrate-ownership-');
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+  const json = path.join(env.configDir, 'hooks.json');
+  try {
+    fs.mkdirSync(path.dirname(script));
+    fs.writeFileSync(script, '# original\n');
+    assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+    const cfg = modulesCfg.loadModulesConfig(opts);
+    const originalPath = cfg.modules.rehydrate.preexistingScriptBackupPath;
+    const hooks = fs.readFileSync(json);
+    const current = fs.readFileSync(script);
+    cfg.modules.rehydrate.preexistingScriptBackupPath = json;
+    modulesCfg.saveModulesConfig(cfg, opts);
+    for (const force of [false, true]) assert.equal(rehydrate.restoreRehydrate({ ...opts, force }).ok, false);
+    cfg.modules.rehydrate.preexistingScriptBackupPath = originalPath;
+    modulesCfg.saveModulesConfig(cfg, opts);
+    fs.writeFileSync(originalPath, '# altered\n');
+    for (const force of [false, true]) assert.equal(rehydrate.restoreRehydrate({ ...opts, force }).ok, false);
+    assert.deepEqual(fs.readFileSync(json), hooks);
+    assert.deepEqual(fs.readFileSync(script), current);
+    assert.equal(fs.readFileSync(originalPath, 'utf8'), '# altered\n');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('rehydrate retries failed initial capture and restores a preinstalled copy after upgrade (#259)', t => {
+  const env = createTmpIsolatedEnv('ag-rh-capture-');
+  t.after(() => env.cleanup());
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+  const backup = script + '.pre-plugin.bak';
+  const original = fs.readFileSync(path.join(__dirname, 'rehydrate', rehydrate.SCRIPT_FILENAME));
+  fs.mkdirSync(path.dirname(script));
+  fs.writeFileSync(script, original);
+  modulesCfg.loadModulesConfig(opts);
+  const rename = fs.renameSync;
+  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === path.join(env.stateDir, 'modules.json')) throw new Error('simulated metadata failure');
+    return rename(from, to);
+  });
+  assert.match(rehydrate.applyRehydrate(opts).error, /simulated metadata failure/);
+  blocked.mock.restore();
+  assert.equal(fs.existsSync(backup), false);
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+  assert.deepEqual(fs.readFileSync(backup), original);
+  opts.bundledScriptPath = path.join(env.root, 'v2.py');
+  fs.writeFileSync(opts.bundledScriptPath, '# v2');
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+  assert.equal(fs.readFileSync(script, 'utf8'), '# v2');
+  assert.equal(rehydrate.restoreRehydrate(opts).ok, true);
+  assert.deepEqual(fs.readFileSync(script), original);
+});
+
+test('rehydrate legacy installation can be disabled without a backup, but cannot restore (#259)', t => {
+  const env = createTmpIsolatedEnv('ag-rh-legacy-');
+  t.after(() => env.cleanup());
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+  fs.mkdirSync(path.dirname(script));
+  fs.writeFileSync(script, '# original');
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+  const cfg = modulesCfg.loadModulesConfig(opts);
+  delete cfg.modules.rehydrate.configRootId;
+  delete cfg.modules.rehydrate.preexistingScriptBackupSha256;
+  modulesCfg.saveModulesConfig(cfg, opts);
+  fs.renameSync(script + '.pre-plugin.bak', script + '.moved');
+  assert.equal(rehydrate.disableRehydrate(opts).ok, true);
+  assert.equal(rehydrate.getRehydrateStatus(opts).status, 'disabled');
+  assert.equal(rehydrate.restoreRehydrate(opts).errorKey, 'rehydrate.err.missingBackup');
+});
+
+test('legacy rehydrate baseline follows migrated config only with matching command, bundle and backup (#259)', () => {
+  const env = createTmpIsolatedEnv('ag-rehydrate-legacy-');
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+  const json = path.join(env.configDir, 'hooks.json');
+  try {
+    fs.mkdirSync(path.dirname(script));
+    fs.writeFileSync(script, '# original\n');
+    assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+    const cfg = modulesCfg.loadModulesConfig(opts);
+    delete cfg.modules.rehydrate.configRootId;
+    delete cfg.modules.rehydrate.preexistingScriptBackupSha256;
+    cfg.modules.rehydrate.preexistingScriptBackupPath = script + '.pre-plugin.bak';
+    modulesCfg.saveModulesConfig(cfg, opts);
+    const moved = path.join(env.root, 'moved');
+    fs.renameSync(env.configDir, moved);
+    fs.symlinkSync(moved, env.configDir, process.platform === 'win32' ? 'junction' : 'dir');
+    const before = fs.readFileSync(json);
+    const bundled = fs.readFileSync(script);
+    fs.writeFileSync(json, '{}');
+    assert.equal(rehydrate.applyRehydrate(opts).ok, false);
+    fs.writeFileSync(json, before);
+    fs.writeFileSync(script, '# different script\n');
+    assert.equal(rehydrate.restoreRehydrate({ ...opts, force: true }).ok, false);
+    fs.writeFileSync(script, bundled);
+    const backup = script + '.pre-plugin.bak';
+    fs.renameSync(backup, backup + '.moved');
+    assert.equal(rehydrate.disableRehydrate(opts).ok, false);
+    fs.renameSync(backup + '.moved', backup);
+    assert.equal(rehydrate.disableRehydrate(opts).ok, true);
+    const saved = modulesCfg.loadModulesConfig(opts).modules.rehydrate;
+    assert.ok(saved.configRootId);
+    assert.ok(saved.preexistingScriptBackupSha256);
+    assert.equal(rehydrate.restoreRehydrate(opts).ok, true);
+    assert.equal(fs.readFileSync(script, 'utf8'), '# original\n');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('rehydrate does not transfer ownership when the same config link is retargeted (#259)', () => {
+  const env = createTmpIsolatedEnv('ag-rehydrate-retarget-');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const configDir = path.join(env.root, 'logical-config');
+  const secondDir = path.join(env.root, 'second-config');
+  const opts = { configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  try {
+    fs.symlinkSync(env.configDir, configDir, linkType);
+    assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+    const script = path.join(secondDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.writeFileSync(script, '# second config\n');
+    const json = path.join(secondDir, 'hooks.json');
+    fs.writeFileSync(json, JSON.stringify({ [rehydrate.HOOK_NAME]: { enabled: true } }));
+    const originalJson = fs.readFileSync(json, 'utf8');
+    const initialState = fs.readFileSync(path.join(env.stateDir, 'modules.json'), 'utf8');
+    fs.renameSync(configDir, path.join(env.root, 'old-link'));
+    fs.symlinkSync(secondDir, configDir, linkType);
+    for (const action of [rehydrate.applyRehydrate, rehydrate.disableRehydrate, rehydrate.restoreRehydrate,
+      options => rehydrate.restoreRehydrate({ ...options, force: true })]) {
+      assert.equal(action(opts).ok, false);
+      assert.equal(fs.readFileSync(script, 'utf8'), '# second config\n');
+      assert.equal(fs.readFileSync(json, 'utf8'), originalJson);
+      assert.equal(fs.readFileSync(path.join(env.stateDir, 'modules.json'), 'utf8'), initialState);
+    }
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('config root policy compares complete segments and native directory identities (#259)', (t) => {
+  assert.equal(rehydrate.isPathWithinRoot('/home/config/..data', '/home/config', 'linux'), true);
+  assert.equal(rehydrate.isPathWithinRoot('/home/config-old', '/home/config', 'linux'), false);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('/usr/..data', 'linux'), true);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('/private/etc/profile.d', 'darwin'), true);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('/private/var/folders/abc', 'darwin'), false);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('/library/Example', 'darwin'), true);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\?\\c:\\wInDoWs\\SysWOW64', 'win32'), true);
+  assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\?\\D:\\shared\\config', 'win32'), false);
+  assert.equal(rehydrate.isPathWithinRoot('D:\\cfg\\file', 'd:\\CFG', 'win32'), true);
+  assert.equal(rehydrate.isPathWithinRoot('D:\\cfg\\file', 'c:\\cfg', 'win32'), false);
+
+  const env = createTmpIsolatedEnv('ag-safe-root-');
+  try {
+    const alias = path.join(env.root, 'config');
+    fs.symlinkSync(env.configDir, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    // Simulate an alias whose spelling is only expanded by native realpath.
+    const native = fs.realpathSync.native;
+    const protectedPath = process.platform === 'win32' ? 'C:\\Program Files\\Example' : '/usr/example';
+    t.mock.method(fs.realpathSync, 'native', (p, ...args) => p === alias ? protectedPath : native(p, ...args));
+    const stat = fs.statSync;
+    let inspected = false;
+    t.mock.method(fs, 'statSync', (p, ...args) => {
+      if (p === protectedPath) inspected = true;
+      return stat(p === protectedPath ? env.configDir : p, ...args);
+    });
+    assert.equal(rehydrate.resolveSafeConfigRoot(alias).ok, false);
+    assert.equal(rehydrate.resolveSafeConfigRoot(path.join(alias, 'new')).ok, false);
+    assert.equal(inspected, false);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Windows resolves short and long names of a protected directory consistently (#259)', { skip: process.platform !== 'win32' }, t => {
+  const env = createTmpIsolatedEnv('ag-short-name-');
+  const previous = process.env.ProgramData;
+  try {
+    const name = execFileSync('cmd.exe', ['/d', '/c', 'for %I in (gemini-config) do @echo %~snxI'], {
+      cwd: env.root, encoding: 'utf8', windowsHide: true
+    }).trim();
+    const shortPath = path.join(env.root, name);
+    if (shortPath.toLowerCase() === env.configDir.toLowerCase()) return t.skip('8.3 names are disabled on this volume');
+    assert.equal(fs.realpathSync.native(shortPath), fs.realpathSync.native(env.configDir));
+    const alias = path.join(env.root, 'alias');
+    fs.symlinkSync(shortPath, alias, 'junction');
+    assert.equal(rehydrate.resolveSafeConfigRoot(alias).ok, true);
+    process.env.ProgramData = env.configDir;
+    assert.equal(rehydrate.resolveSafeConfigRoot(env.configDir).ok, false);
+    assert.equal(rehydrate.resolveSafeConfigRoot(alias).ok, false);
+    assert.equal(rehydrate.resolveSafeConfigRoot(path.join(alias, 'new')).ok, false);
+  } finally {
+    if (previous === undefined) delete process.env.ProgramData;
+    else process.env.ProgramData = previous;
     env.cleanup();
   }
 });

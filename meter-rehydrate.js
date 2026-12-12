@@ -377,16 +377,21 @@ function buildHookCommand(pythonCmd, deployedScriptPath, platform = process.plat
   return `call "${py}" ${runnerArgs}`;
 }
 
-function isSymlinkPath(targetPath) {
+function lstatIfPresent(targetPath) {
   try {
-    return fs.lstatSync(targetPath).isSymbolicLink();
-  } catch {
-    return false;
+    return fs.lstatSync(targetPath);
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
   }
 }
 
-function hasAnySymlink(paths) {
-  return paths.some(p => isSymlinkPath(p));
+function isSymlinkPath(targetPath) {
+  try {
+    return Boolean(lstatIfPresent(targetPath)?.isSymbolicLink());
+  } catch {
+    return true;
+  }
 }
 
 function normalizePathForCompare(targetPath, platform = process.platform) {
@@ -412,7 +417,7 @@ function isPathWithinRoot(targetPath, rootPath, platform = process.platform) {
   const normTarget = normalizePathForCompare(targetPath, platform);
   if (normTarget === normRoot) return true;
   const rel = pathMod.relative(normRoot, normTarget);
-  return Boolean(rel) && !rel.startsWith('..') && !pathMod.isAbsolute(rel);
+  return Boolean(rel) && rel !== '..' && !rel.startsWith('..' + pathMod.sep) && !pathMod.isAbsolute(rel);
 }
 
 function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
@@ -422,6 +427,7 @@ function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
     if (/^\\\\\?\\UNC\\/i.test(raw) || /^\\\\\.\\/i.test(raw)) return true;
     const stripped = raw.replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, '');
     if (/^\\\\/.test(stripped) || /^\/\/[^/]/.test(stripped)) return true;
+    if (!/^[A-Za-z]:[\\/]/.test(stripped)) return true;
     const parsed = path.win32.parse(stripped);
     if (!parsed.root || normalizePathForCompare(stripped, 'win32') === normalizePathForCompare(parsed.root, 'win32')) {
       return true;
@@ -432,11 +438,20 @@ function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
       'C:\\Windows',
       process.env.ProgramFiles,
       process.env['ProgramFiles(x86)'],
+      process.env.ProgramData,
+      'C:\\ProgramData',
       'C:\\Program Files',
       'C:\\Program Files (x86)'
     ].filter(Boolean);
-    for (const dir of forbiddenWinDirs) {
+    for (const dir of new Set(forbiddenWinDirs)) {
       if (isPathWithinRoot(stripped, dir, 'win32')) return true;
+      if (process.platform === 'win32' && /^[A-Za-z]:[\\/]/.test(dir)) {
+        try {
+          if (isPathWithinRoot(stripped, fs.realpathSync.native(dir), 'win32')) return true;
+        } catch (err) {
+          if (err.code !== 'ENOENT') return true;
+        }
+      }
     }
     return false;
   }
@@ -456,228 +471,239 @@ function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
     '/proc',
     '/sys',
     '/System',
-    '/Library'
+    '/Library',
+    '/run',
+    '/var/run',
+    '/var/log',
+    '/private/var/run',
+    '/private/var/log'
   ];
   for (const dir of forbiddenPosixDirs) {
     if (isPathWithinRoot(norm, dir, platform)) return true;
+    if (platform === 'darwin' && isPathWithinRoot(norm.toLowerCase(), dir.toLowerCase(), platform)) return true;
   }
   return false;
 }
 
-/**
- * 解析并校验 ~/.gemini/config 根目录：
- * 允许用户将 config 根目录通过本地 NTFS 目录联结（Junction）或目录软链接迁至其他本地目录，
- * 同时拒绝网络共享路径、磁盘根目录、受限系统目录及悬空链接。
- */
+// Only the configuration root may be redirected. Use native realpath for
+// Windows short names and project a missing suffix from its existing parent.
 function resolveSafeConfigRoot(configDir, options = {}) {
   const platform = options.platform || process.platform;
-  const resolvedInput = path.resolve(String(configDir || ''));
-  let lstat = null;
-  try {
-    lstat = fs.lstatSync(resolvedInput);
-  } catch (err) {
-    if (!err || err.code !== 'ENOENT') {
-      return {
-        ok: false,
-        exists: true,
-        isSymlink: false,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.corruptHooksJson',
-        error: '无法检查 ~/.gemini/config 目录状态，为保护现有 Hook 配置已中止读写'
-      };
-    }
-  }
-
-  if (lstat) {
-    const isLink = lstat.isSymbolicLink();
-    let targetStat = null;
-    try {
-      targetStat = fs.statSync(resolvedInput);
-    } catch {
-      return {
-        ok: false,
-        exists: true,
-        isSymlink: isLink,
-        resolvedConfigDir: null,
-        errorKey: isLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
-        error: isLink
-          ? '检测到 ~/.gemini/config 符号链接目标无效或不可访问，出于安全考虑已中止读写'
-          : '无法访问 ~/.gemini/config 目录，已中止读写'
-      };
-    }
-    if (!targetStat.isDirectory()) {
-      return {
-        ok: false,
-        exists: true,
-        isSymlink: isLink,
-        resolvedConfigDir: null,
-        errorKey: isLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
-        error: isLink
-          ? '检测到 ~/.gemini/config 符号链接未指向有效目录，出于安全考虑已中止读写'
-          : '~/.gemini/config 不是有效目录，为保护配置已中止操作'
-      };
-    }
-    let realConfigDir = null;
-    try {
-      realConfigDir = fs.realpathSync(resolvedInput);
-    } catch {
-      return {
-        ok: false,
-        exists: true,
-        isSymlink: isLink,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.symlinkBlocked',
-        error: '无法解析 ~/.gemini/config 真实目录路径，出于安全考虑已中止读写'
-      };
-    }
-    if (isUnsafeConfigRootTarget(realConfigDir, platform)) {
-      return {
-        ok: false,
-        exists: true,
-        isSymlink: true,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.symlinkBlocked',
-        error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
-      };
-    }
-    return {
-      ok: true,
-      exists: true,
-      isSymlink: isLink,
-      resolvedConfigDir: realConfigDir
-    };
-  }
-
-  // configDir 尚未创建时，向上查找最近已存在的父目录并验证真实落点边界
-  let anc = path.dirname(resolvedInput);
-  while (anc && anc !== path.dirname(anc)) {
-    let ancLstat = null;
-    try {
-      ancLstat = fs.lstatSync(anc);
-    } catch (err) {
-      if (err && err.code === 'ENOENT') {
-        anc = path.dirname(anc);
-        continue;
-      }
-      return {
-        ok: false,
-        exists: false,
-        isSymlink: false,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.corruptHooksJson',
-        error: '无法检查 ~/.gemini/config 父目录状态，已中止读写'
-      };
-    }
-    const ancIsLink = ancLstat.isSymbolicLink();
-    let ancStat = null;
-    try {
-      ancStat = fs.statSync(anc);
-    } catch {
-      return {
-        ok: false,
-        exists: false,
-        isSymlink: ancIsLink,
-        resolvedConfigDir: null,
-        errorKey: ancIsLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
-        error: '检测到 ~/.gemini/config 父目录链接目标不可访问，出于安全考虑已中止读写'
-      };
-    }
-    if (!ancStat.isDirectory()) {
-      return {
-        ok: false,
-        exists: false,
-        isSymlink: ancIsLink,
-        resolvedConfigDir: null,
-        errorKey: ancIsLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
-        error: '~/.gemini/config 的父路径不是有效目录，已中止操作'
-      };
-    }
-    let realAnc = null;
-    try {
-      realAnc = fs.realpathSync(anc);
-    } catch {
-      return {
-        ok: false,
-        exists: false,
-        isSymlink: true,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.symlinkBlocked',
-        error: '无法解析 ~/.gemini/config 父目录真实路径，出于安全考虑已中止读写'
-      };
-    }
-    const relTail = path.relative(anc, resolvedInput);
-    const projectedRealDir = path.join(realAnc, relTail);
-    if (isUnsafeConfigRootTarget(projectedRealDir, platform)) {
-      return {
-        ok: false,
-        exists: false,
-        isSymlink: true,
-        resolvedConfigDir: null,
-        errorKey: 'rehydrate.err.symlinkBlocked',
-        error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
-      };
-    }
-    return {
-      ok: true,
-      exists: false,
-      isSymlink: ancIsLink,
-      resolvedConfigDir: projectedRealDir
-    };
-  }
-
-  return {
-    ok: !isUnsafeConfigRootTarget(resolvedInput, platform),
-    exists: false,
-    isSymlink: false,
-    resolvedConfigDir: isUnsafeConfigRootTarget(resolvedInput, platform) ? null : resolvedInput,
-    ...(isUnsafeConfigRootTarget(resolvedInput, platform)
-      ? {
-          errorKey: 'rehydrate.err.symlinkBlocked',
-          error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
-        }
-      : {})
+  const blocked = {
+    ok: false, exists: false, isSymlink: false, resolvedConfigDir: null,
+    errorKey: 'rehydrate.err.symlinkBlocked',
+    error: '无法确认配置目录的安全性，已中止读写'
   };
+  if (typeof configDir !== 'string' || !configDir || isUnsafeConfigRootTarget(configDir, platform)) return blocked;
+  const input = path.resolve(configDir);
+  try {
+    let ancestor = input;
+    let entry = lstatIfPresent(ancestor);
+    while (!entry) {
+      const parent = path.dirname(ancestor);
+      if (parent === ancestor) return blocked;
+      ancestor = parent;
+      entry = lstatIfPresent(ancestor);
+    }
+    const exists = ancestor === input;
+    blocked.exists = exists;
+    blocked.isSymlink = entry.isSymbolicLink();
+    if (blocked.isSymlink) {
+      const dest = fs.readlinkSync(ancestor);
+      if (path.isAbsolute(dest) && isUnsafeConfigRootTarget(dest, platform)) return blocked;
+    }
+    const realAncestor = fs.realpathSync.native(ancestor);
+    const resolvedConfigDir = path.join(realAncestor, path.relative(ancestor, input));
+    if (isUnsafeConfigRootTarget(resolvedConfigDir, platform)) return blocked;
+    const stat = fs.statSync(realAncestor, { bigint: true });
+    if (!stat.isDirectory()) return blocked;
+    const normalized = normalizePathForCompare(resolvedConfigDir, platform);
+    const rootId = exists ? sha256Buffer(JSON.stringify([normalized, String(stat.dev), String(stat.ino)])) : null;
+    return { ok: true, exists, isSymlink: blocked.isSymlink, resolvedConfigDir, rootId };
+  } catch {
+    return blocked;
+  }
 }
 
 function hasUnsafeChildPath(paths, resolvedConfigDir, platform = process.platform) {
-  for (const p of paths) {
-    if (!p) continue;
-    if (isSymlinkPath(p)) return true;
-    if (resolvedConfigDir) {
-      if (fs.existsSync(p)) {
-        try {
-          const realChild = fs.realpathSync(p);
-          if (!isPathWithinRoot(realChild, resolvedConfigDir, platform)) return true;
-        } catch {
-          return true;
-        }
-      } else {
-        // 目标尚未创建时，向上校验最近已存在的父目录，防止越界路径逃逸出 resolvedConfigDir
-        const resolvedChild = path.resolve(p);
-        let parent = path.dirname(resolvedChild);
-        while (parent && parent !== path.dirname(parent) && !fs.existsSync(parent)) {
-          if (isSymlinkPath(parent)) return true;
-          parent = path.dirname(parent);
-        }
-        if (parent && fs.existsSync(parent)) {
-          try {
-            const realParent = fs.realpathSync(parent);
-            const projected = path.join(realParent, path.relative(parent, resolvedChild));
-            if (!isPathWithinRoot(projected, resolvedConfigDir, platform)) return true;
-          } catch {
-            return true;
-          }
-        }
+  if (!resolvedConfigDir) return true;
+  try {
+    for (const p of paths) {
+      if (!p || !isPathWithinRoot(p, resolvedConfigDir, platform)) return true;
+      const rel = path.relative(resolvedConfigDir, p);
+      if (!rel) return true;
+      let current = resolvedConfigDir;
+      for (const part of rel.split(path.sep)) {
+        current = path.join(current, part);
+        const entry = lstatIfPresent(current);
+        if (!entry) break;
+        if (entry.isSymbolicLink()) return true;
+        if (current !== p && !entry.isDirectory()) return true;
+        const real = fs.realpathSync.native(current);
+        if (!isPathWithinRoot(real, resolvedConfigDir, platform) ||
+            normalizePathForCompare(real, platform) !== normalizePathForCompare(current, platform)) return true;
       }
     }
+    return false;
+  } catch {
+    return true;
   }
-  return false;
+}
+
+// Hook commands keep the user's logical path. Reads and mutations use only
+// names derived from this operation's validated, physical configuration root.
+function createHookPaths(configDir, scriptFilename, platform = process.platform) {
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const root = rootCheck.resolvedConfigDir || configDir;
+  const hooksDir = path.join(root, 'hooks');
+  const hooksJsonPath = path.join(root, 'hooks.json');
+  const deployedScriptPath = path.join(hooksDir, scriptFilename);
+  const logicalScriptPath = path.join(configDir, 'hooks', scriptFilename);
+  const prePluginBak = deployedScriptPath + '.pre-plugin.bak';
+  const samePath = (a, b) => normalizePathForCompare(a, platform) === normalizePathForCompare(b, platform);
+
+  function assertSafe(...targets) {
+    const now = resolveSafeConfigRoot(configDir, { platform });
+    if (!rootCheck.ok || !now.ok || !samePath(root, now.resolvedConfigDir) ||
+        (rootCheck.rootId && now.rootId !== rootCheck.rootId) ||
+        hasUnsafeChildPath(targets, root, platform)) {
+      throw Object.assign(new Error('Hook 配置目录或目标路径已变更，已中止操作'), { errorKey: 'rehydrate.err.symlinkBlocked' });
+    }
+    for (const file of targets) {
+      const entry = lstatIfPresent(file);
+      if (entry && (file === hooksDir ? !entry.isDirectory() : !entry.isFile())) {
+        throw new Error('Hook 配置目标文件类型无效');
+      }
+    }
+    return now;
+  }
+
+  function readScript() {
+    assertSafe(deployedScriptPath);
+    return lstatIfPresent(deployedScriptPath) ? fs.readFileSync(deployedScriptPath) : null;
+  }
+
+  function validBackupPath(state) {
+    const saved = state.preexistingScriptBackupPath;
+    if (saved == null) return !state.preexistingScriptBackupSha256;
+    return (state.managed === true || state.baselineCaptured === true) &&
+      state.hadPreexistingScript === true && typeof saved === 'string' && path.isAbsolute(saved) &&
+      (samePath(saved, prePluginBak) || samePath(saved, logicalScriptPath + '.pre-plugin.bak'));
+  }
+
+  function readBackup(state) {
+    if (!validBackupPath(state) || !state.preexistingScriptBackupPath) return null;
+    try {
+      assertSafe(prePluginBak);
+      const content = fs.readFileSync(prePluginBak);
+      const expected = state.preexistingScriptBackupSha256;
+      return expected == null || expected === sha256Buffer(content) ? content : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function matchesBaseline(state, verifyLegacy) {
+    if (!rootCheck.ok || !validBackupPath(state)) return false;
+    if (!state.managed && !state.baselineCaptured) return true;
+    if (!rootCheck.exists) return false;
+    if (state.configRootId != null) return state.configRootId === rootCheck.rootId;
+    if (!rootCheck.isSymlink) return true;
+    // A legacy record has no directory identity. Only adopt a migrated
+    // installation when its registration, deployed bytes and backup agree.
+    try {
+      const proof = verifyLegacy?.();
+      if (!proof?.registered || !proof.sha256) return false;
+      const current = readScript();
+      if (!current || sha256Buffer(current) !== proof.sha256) return false;
+      return state.preexistingScriptBackupPath ? Boolean(readBackup(state)) : !lstatIfPresent(prePluginBak);
+    } catch {
+      return false;
+    }
+  }
+
+  function baselineBinding(state, { allowMissingBackup = false } = {}) {
+    assertSafe();
+    const binding = { configRootId: rootCheck.rootId };
+    if (state.preexistingScriptBackupPath && !state.preexistingScriptBackupSha256) {
+      const backup = readBackup(state);
+      if (!backup && allowMissingBackup && !lstatIfPresent(prePluginBak)) return binding;
+      if (!backup) throw new Error('无法验证接管前的脚本备份');
+      binding.preexistingScriptBackupSha256 = sha256Buffer(backup);
+    }
+    return binding;
+  }
+
+  // Keep even a matching bundled copy. The next update may replace it.
+  function captureBaseline(script, persist) {
+    const baseline = {
+      managed: false,
+      baselineCaptured: true,
+      configRootId: rootCheck.rootId,
+      hadPreexistingScript: script !== null,
+      preexistingScriptBackupPath: script ? prePluginBak : null,
+      preexistingScriptBackupSha256: script ? sha256Buffer(script) : null
+    };
+    if (!script) return persist(baseline);
+    assertSafe(deployedScriptPath, prePluginBak);
+    const original = fs.lstatSync(deployedScriptPath, { bigint: true });
+    const fd = fs.openSync(prePluginBak, 'wx', 0o600);
+    let created;
+    try {
+      created = fs.fstatSync(fd, { bigint: true });
+      fs.writeFileSync(fd, script);
+    } finally {
+      fs.closeSync(fd);
+    }
+    try {
+      persist(baseline);
+    } catch (err) {
+      // Undo only our own exclusive create. Never adopt an orphan on retry.
+      try {
+        assertSafe(deployedScriptPath, prePluginBak);
+        const unchanged = (file, before) => {
+          const now = fs.lstatSync(file, { bigint: true });
+          return before.ino !== 0n && now.ino === before.ino && now.dev === before.dev &&
+            now.isFile() && fs.readFileSync(file).equals(script);
+        };
+        if (unchanged(deployedScriptPath, original) && unchanged(prePluginBak, created)) remove(prePluginBak);
+      } catch { /* Keep the backup when either file or its parent cannot be verified. */ }
+      throw err;
+    }
+  }
+
+  function ensureHooksDir() {
+    assertSafe(hooksDir);
+    fs.mkdirSync(hooksDir, { recursive: true });
+    const now = assertSafe(hooksDir);
+    if (!now.rootId) throw new Error('未找到新建的 Hook 配置目录');
+    Object.assign(rootCheck, now);
+  }
+
+  function write(target, content, mode, { exclusive = false } = {}) {
+    assertSafe(target);
+    if (exclusive) {
+      fs.writeFileSync(target, content, { flag: 'wx', mode: 0o600 });
+    } else {
+      writeFileAtomic(target, content, mode, assertSafe);
+    }
+  }
+
+  function remove(target) {
+    assertSafe(target);
+    fs.unlinkSync(target);
+  }
+
+  return {
+    rootCheck, hooksDir, hooksJsonPath, deployedScriptPath, logicalScriptPath, prePluginBak,
+    matchesBaseline, baselineBinding, captureBaseline, readScript, readBackup, ensureHooksDir, assertSafe, write, remove
+  };
 }
 
 function readHooksJsonSafe(hooksJsonPath, guardPaths = [], rootCheck = null, platform = process.platform) {
   if (rootCheck && !rootCheck.ok) {
     return {
-      exists: Boolean(rootCheck.exists),
+      exists: null,
       valid: false,
       isSymlink: Boolean(rootCheck.isSymlink),
       errorKey: rootCheck.errorKey || 'rehydrate.err.symlinkBlocked',
@@ -686,18 +712,16 @@ function readHooksJsonSafe(hooksJsonPath, guardPaths = [], rootCheck = null, pla
   }
   if (hasUnsafeChildPath([...guardPaths, hooksJsonPath], rootCheck?.resolvedConfigDir || null, platform)) {
     return {
-      exists: true,
+      exists: null,
       valid: false,
       isSymlink: true,
       errorKey: 'rehydrate.err.symlinkBlocked',
       error: '检测到 ~/.gemini/config 内部子路径或 hooks.json 为符号链接，出于安全考虑已中止读写'
     };
   }
-  if (!fs.existsSync(hooksJsonPath)) {
-    return { exists: false, valid: true, data: {} };
-  }
   try {
-    const stat = fs.statSync(hooksJsonPath);
+    const stat = lstatIfPresent(hooksJsonPath);
+    if (!stat) return { exists: false, valid: true, data: {} };
     if (!stat.isFile()) {
       return {
         exists: true,
@@ -727,52 +751,44 @@ function readHooksJsonSafe(hooksJsonPath, guardPaths = [], rootCheck = null, pla
   }
 }
 
-function writeFileAtomic(targetPath, content, mode = undefined) {
-  const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = path.join(
-    dir,
-    `.${path.basename(targetPath)}.tmp_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-  );
+function writeFileAtomic(targetPath, content, mode, assertSafe) {
+  const suffix = crypto.randomBytes(12).toString('hex');
+  const tmpPath = path.join(path.dirname(targetPath), `.${path.basename(targetPath)}.tmp_${suffix}`);
+  const fd = fs.openSync(tmpPath, 'wx', mode);
   try {
-    if (Buffer.isBuffer(content)) {
-      fs.writeFileSync(tmpPath, content);
-    } else {
-      fs.writeFileSync(tmpPath, content, 'utf8');
+    try {
+      fs.writeFileSync(fd, content);
+      if (mode !== undefined && process.platform !== 'win32') fs.fchmodSync(fd, mode);
+    } finally {
+      fs.closeSync(fd);
     }
-    if (mode !== undefined && process.platform !== 'win32') {
-      try { fs.chmodSync(tmpPath, mode); } catch {}
-    }
+    assertSafe(tmpPath, targetPath);
     fs.renameSync(tmpPath, targetPath);
   } catch (err) {
-    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
+    try { assertSafe(tmpPath); fs.unlinkSync(tmpPath); } catch {}
     throw err;
   }
 }
 
-function archiveScriptBackup(deployedScriptPath, contentBuf) {
-  const buf = Buffer.isBuffer(contentBuf) ? contentBuf : Buffer.from(String(contentBuf), 'utf8');
-  const newSha = sha256Buffer(buf);
-  const bakPath = `${deployedScriptPath}.bak`;
-  if (isSymlinkPath(bakPath)) {
-    throw new Error('检测到 Rehydrate 备份文件为符号链接，出于安全考虑已中止读写');
+// Validate all rotation destinations before changing the script or hook JSON.
+function archiveScriptBackup(paths, contents) {
+  if (!contents.length) return null;
+  const bakPath = paths.deployedScriptPath + '.bak';
+  paths.assertSafe(bakPath);
+  const original = lstatIfPresent(bakPath) ? fs.readFileSync(bakPath) : null;
+  const final = contents.at(-1);
+  const history = new Map();
+  for (const content of [original, ...contents.slice(0, -1)]) {
+    if (!content || content.equals(final)) continue;
+    const dest = bakPath + '.' + sha256Buffer(content).slice(0, 8);
+    paths.assertSafe(dest);
+    const existing = history.get(dest) || (lstatIfPresent(dest) ? fs.readFileSync(dest) : null);
+    if (existing && !content.equals(existing)) throw new Error('历史备份名称冲突，已中止写入');
+    if (!existing) history.set(dest, content);
   }
-  if (fs.existsSync(bakPath) && fs.statSync(bakPath).isFile()) {
-    const prevBuf = fs.readFileSync(bakPath);
-    const prevSha = sha256Buffer(prevBuf);
-    if (prevSha === newSha) {
-      return bakPath;
-    }
-    const historyBakPath = `${deployedScriptPath}.bak.${prevSha.slice(0, 8)}`;
-    if (isSymlinkPath(historyBakPath)) {
-      throw new Error('检测到 Rehydrate 历史备份文件为符号链接，出于安全考虑已中止读写');
-    }
-    if (!fs.existsSync(historyBakPath)) {
-      writeFileAtomic(historyBakPath, prevBuf);
-    }
-  }
-  writeFileAtomic(bakPath, buf);
-  return bakPath;
+  for (const [dest, content] of history) paths.write(dest, content, undefined, { exclusive: true });
+  if (!original?.equals(final)) paths.write(bakPath, final);
+  return paths.logicalScriptPath + '.bak';
 }
 
 function getRehydrateCfgOpts(options = {}) {
@@ -843,12 +859,10 @@ function isPluginManagedHookEntry(entry) {
 function buildRehydrateStatus(options = {}, pyInfo) {
   const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
+  const paths = createHookPaths(configDir, SCRIPT_FILENAME, platform);
+  const { rootCheck, hooksDir, hooksJsonPath, deployedScriptPath } = paths;
   const bundled = resolveBundledRehydrateScript(options);
 
-  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
   const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   const modState = readRehydrateModuleState(options);
   const modulesConfigValid = !modState._configCorrupted;
@@ -930,11 +944,11 @@ function buildRehydrateStatus(options = {}, pyInfo) {
     bundledAvailable: Boolean(bundled.path),
     bundledScriptPath: bundled.path,
     configDir,
-    hooksJsonPath,
+    hooksJsonPath: path.join(configDir, 'hooks.json'),
     hooksFileExists: hooksRead.exists,
     hooksFileValid: hooksRead.valid,
     modulesConfigValid,
-    deployedScriptPath,
+    deployedScriptPath: paths.logicalScriptPath,
     otherHookNames,
     pythonReady,
     pythonVersion: pyInfo?.version || null,
@@ -956,30 +970,53 @@ async function getRehydrateStatusAsync(options = {}) {
   return buildRehydrateStatus(options, pyInfo);
 }
 
-function executeApplyRehydrate(options = {}, pyInfo) {
+function changeRehydrate(options, pyInfo, operation) {
   const platform = options.platform || process.platform;
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const paths = createHookPaths(resolveGeminiConfigDir(options), SCRIPT_FILENAME, platform);
+  const { rootCheck, hooksDir, hooksJsonPath, deployedScriptPath, prePluginBak } = paths;
   const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
-  if (!hooksRead.valid) {
-    return {
-      ok: false,
-      errorKey: hooksRead.errorKey,
-      error: hooksRead.error,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
+  const result = data => ({ ...data, status: buildRehydrateStatus(options, pyInfo) });
+  if (!hooksRead.valid) return result({ ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error });
+  const modState = readRehydrateModuleState(options);
+  const forceRemove = operation === executeRestoreRehydrate && options.force === true;
+  if (modState._configCorrupted && !forceRemove) {
+    return result({ ok: false, errorKey: 'rehydrate.err.corruptModulesJson', error: CORRUPT_MODULES_CFG_ERR });
   }
+  const sameInstallation = paths.matchesBaseline(modState, () => {
+    const command = buildHookCommand(pyInfo?.command, paths.logicalScriptPath, platform);
+    const handlers = hooksRead.data[HOOK_NAME]?.PreInvocation;
+    return {
+      registered: Array.isArray(handlers) && handlers.length === 1 && handlers[0]?.command === command,
+      sha256: resolveBundledRehydrateScript(options).sha256
+    };
+  });
+  if (!sameInstallation) {
+    return result({ ok: false, errorKey: 'rehydrate.err.symlinkBlocked', error: '配置目录或备份路径与接管记录不符，已中止操作' });
+  }
+  try {
+    let preContent = null;
+    if (operation !== executeDisableRehydrate) {
+      paths.assertSafe(hooksDir, deployedScriptPath, deployedScriptPath + '.bak', prePluginBak);
+      if (modState.preexistingScriptBackupPath) {
+        preContent = paths.readBackup(modState);
+        if (!preContent && (!forceRemove || lstatIfPresent(prePluginBak))) {
+          return result({ ok: false, errorKey: 'rehydrate.err.missingBackup', error: '接管前的脚本备份缺失或已被修改' });
+        }
+      }
+    }
+    return result(operation({ options, pyInfo, paths, hooksRead, modState, preContent, forceRemove }));
+  } catch (err) {
+    return result({ ok: false, errorKey: err.errorKey, error: err.message });
+  }
+}
 
+function executeApplyRehydrate({ options, pyInfo, paths, hooksRead, modState: prevModState }) {
+  const { hooksJsonPath, deployedScriptPath, prePluginBak } = paths;
   if (!pyInfo || !pyInfo.ok) {
     return {
       ok: false,
       errorKey: 'rehydrate.err.noPython310',
-      error: '未检测到 Python 3.10+ 运行环境，请安装 Python 3.10 或更高版本后再启用压缩后回水 Hook',
-      status: buildRehydrateStatus(options, pyInfo)
+      error: '未检测到 Python 3.10+ 运行环境，请安装 Python 3.10 或更高版本后再启用压缩后回水 Hook'
     };
   }
 
@@ -988,101 +1025,37 @@ function executeApplyRehydrate(options = {}, pyInfo) {
     return {
       ok: false,
       errorKey: 'rehydrate.err.missingBundledScript',
-      error: '未找到随包附带的 rehydrate_after_compact.py 脚本文件',
-      status: buildRehydrateStatus(options, pyInfo)
+      error: '未找到随包附带的 rehydrate_after_compact.py 脚本文件'
     };
   }
-
-  const prevModState = readRehydrateModuleState(options);
-  if (prevModState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-  const bakDefault = `${deployedScriptPath}.bak`;
-  const prePluginBakDefault = `${deployedScriptPath}.pre-plugin.bak`;
-  const guardBackups = [bakDefault, prePluginBakDefault];
-  if (typeof prevModState.preexistingScriptBackupPath === 'string' && prevModState.preexistingScriptBackupPath) {
-    guardBackups.push(prevModState.preexistingScriptBackupPath);
-  }
-  if (hasUnsafeChildPath(guardBackups, rootCheck.resolvedConfigDir, platform)) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 Rehydrate 备份文件为符号链接，出于安全考虑已中止读写',
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
-  const hookExistedBefore = hooksRead.exists && Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME);
-  let scriptExistedBefore = false;
-  let existingScriptShaBefore = null;
-  if (fs.existsSync(deployedScriptPath) && !isSymlinkPath(deployedScriptPath)) {
-    try {
-      if (fs.statSync(deployedScriptPath).isFile()) {
-        scriptExistedBefore = true;
-        existingScriptShaBefore = sha256Buffer(fs.readFileSync(deployedScriptPath));
-      }
-    } catch {}
-  }
-
-  fs.mkdirSync(hooksDir, { recursive: true });
 
   const hasSavedBaseline = Boolean(prevModState.managed === true || prevModState.baselineCaptured === true);
-  let nextManagedMeta;
-  if (hasSavedBaseline) {
-    nextManagedMeta = {
-      hadPreexistingHook: Boolean(prevModState.hadPreexistingHook),
-      preexistingHook: prevModState.preexistingHook || null,
-      hadPreexistingScript: Boolean(prevModState.hadPreexistingScript),
-      preexistingScriptBackupPath: prevModState.preexistingScriptBackupPath || null
-    };
-  } else {
-    let preexistingScriptBackupPath = null;
-    if (scriptExistedBefore && existingScriptShaBefore !== bundled.sha256) {
-      preexistingScriptBackupPath = prePluginBakDefault;
-      writeFileAtomic(preexistingScriptBackupPath, fs.readFileSync(deployedScriptPath));
-    }
-    nextManagedMeta = {
-      hadPreexistingHook: Boolean(hookExistedBefore),
-      preexistingHook: hookExistedBefore ? JSON.parse(JSON.stringify(hooksRead.data[HOOK_NAME])) : null,
-      hadPreexistingScript: Boolean(scriptExistedBefore),
-      preexistingScriptBackupPath
-    };
-    // 改写宿主脚本与 hooks.json 前先持久化接管基线，防止写入中途失败后重试覆盖真实基线
-    writeRehydrateModuleState({
-      enabled: Boolean(prevModState.enabled),
-      managed: false,
-      baselineCaptured: true,
-      ...nextManagedMeta
-    }, options);
-  }
-
+  const hookExistedBefore = Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME);
   let backupPath = null;
-  let scriptChanged = false;
-  if (scriptExistedBefore) {
-    if (existingScriptShaBefore !== bundled.sha256) {
-      backupPath = archiveScriptBackup(deployedScriptPath, fs.readFileSync(deployedScriptPath));
-      writeFileAtomic(deployedScriptPath, bundled.content, 0o755);
-      scriptChanged = true;
-    } else if (process.platform !== 'win32') {
-      try { fs.chmodSync(deployedScriptPath, 0o755); } catch {}
-    }
-  } else {
-    writeFileAtomic(deployedScriptPath, bundled.content, 0o755);
-    scriptChanged = true;
+  const existing = paths.readScript();
+  const scriptChanged = !existing || sha256Buffer(existing) !== bundled.sha256;
+  if (!hasSavedBaseline && existing && lstatIfPresent(prePluginBak)) throw new Error('已有未归属的脚本备份，保留原文件');
+  paths.ensureHooksDir();
+  if (existing && scriptChanged) backupPath = archiveScriptBackup(paths, [existing]);
+  if (!hasSavedBaseline) {
+    paths.captureBaseline(existing, baseline => writeRehydrateModuleState({
+      ...baseline,
+      enabled: Boolean(prevModState.enabled),
+      hadPreexistingHook: hookExistedBefore,
+      preexistingHook: hookExistedBefore ? hooksRead.data[HOOK_NAME] : null
+    }, options));
+  }
+  if (scriptChanged) {
+    paths.write(deployedScriptPath, bundled.content, 0o755);
   }
 
-  const verifiedSha = sha256Buffer(fs.readFileSync(deployedScriptPath));
+  const verifiedSha = sha256Buffer(paths.readScript());
   if (verifiedSha !== bundled.sha256) {
     throw new Error('部署的 rehydrate_after_compact.py SHA-256 校验失败');
   }
 
   const hooksObj = { ...hooksRead.data };
-  const targetCmd = buildHookCommand(pyInfo.command, deployedScriptPath, options.platform || process.platform);
+  const targetCmd = buildHookCommand(pyInfo.command, paths.logicalScriptPath, options.platform || process.platform);
   const nextEntry = {
     enabled: true,
     PreInvocation: [
@@ -1096,62 +1069,37 @@ function executeApplyRehydrate(options = {}, pyInfo) {
   const hookChanged = JSON.stringify(hooksObj[HOOK_NAME]) !== JSON.stringify(nextEntry);
   if (hookChanged || !hooksRead.exists) {
     hooksObj[HOOK_NAME] = nextEntry;
-    writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+    paths.write(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
   }
 
   writeRehydrateModuleState({
     enabled: true,
     managed: true,
     baselineCaptured: true,
-    ...nextManagedMeta
+    ...paths.baselineBinding(prevModState)
   }, options);
 
   return {
     ok: true,
     changed: Boolean(scriptChanged || hookChanged || !hooksRead.exists || prevModState.managed !== true),
-    backupPath,
-    status: buildRehydrateStatus(options, pyInfo)
+    backupPath
   };
 }
 
 function applyRehydrate(options = {}) {
   const pyInfo = resolvePython310(options);
-  return executeApplyRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeApplyRehydrate);
 }
 
 async function applyRehydrateAsync(options = {}) {
   const pyInfo = await resolvePython310Async(options);
-  return executeApplyRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeApplyRehydrate);
 }
 
-function executeDisableRehydrate(options = {}, pyInfo) {
-  const platform = options.platform || process.platform;
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
-  if (!hooksRead.valid) {
-    return {
-      ok: false,
-      errorKey: hooksRead.errorKey,
-      error: hooksRead.error,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
-  const modState = readRehydrateModuleState(options);
-  if (modState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
+function executeDisableRehydrate({ options, paths, hooksRead, modState }) {
+  const binding = modState.managed || modState.baselineCaptured
+    ? paths.baselineBinding(modState, { allowMissingBackup: true }) : {};
+  const { hooksJsonPath } = paths;
   let changed = false;
   if (hooksRead.exists && hooksRead.data[HOOK_NAME] && typeof hooksRead.data[HOOK_NAME] === 'object' && !Array.isArray(hooksRead.data[HOOK_NAME])) {
     const hooksObj = { ...hooksRead.data };
@@ -1160,65 +1108,31 @@ function executeDisableRehydrate(options = {}, pyInfo) {
         ...hooksObj[HOOK_NAME],
         enabled: false
       };
-      writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+      paths.write(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
       changed = true;
     }
   }
 
-  writeRehydrateModuleState({ enabled: false }, options);
+  paths.assertSafe();
+  writeRehydrateModuleState({ enabled: false, ...binding }, options);
 
-  return {
-    ok: true,
-    changed,
-    status: buildRehydrateStatus(options, pyInfo)
-  };
+  return { ok: true, changed };
 }
 
 function disableRehydrate(options = {}) {
   const pyInfo = resolvePython310(options);
-  return executeDisableRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeDisableRehydrate);
 }
 
 async function disableRehydrateAsync(options = {}) {
   const pyInfo = await resolvePython310Async(options);
-  return executeDisableRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeDisableRehydrate);
 }
 
-function executeRestoreRehydrate(options = {}, pyInfo) {
-  const platform = options.platform || process.platform;
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
-  if (!hooksRead.valid) {
-    return {
-      ok: false,
-      errorKey: hooksRead.errorKey,
-      error: hooksRead.error,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
-  const forceRemove = Boolean(options && options.force === true);
-  const modState = readRehydrateModuleState(options);
-  if (!forceRemove && modState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
+function executeRestoreRehydrate({ options, paths, hooksRead, modState, preContent, forceRemove }) {
+  const { hooksJsonPath, deployedScriptPath, prePluginBak } = paths;
   const isManaged = Boolean(modState.managed === true || modState.baselineCaptured === true);
-  const bakCandidate = `${deployedScriptPath}.bak`;
-  const prePluginBak = typeof modState.preexistingScriptBackupPath === 'string' && modState.preexistingScriptBackupPath
-    ? modState.preexistingScriptBackupPath
-    : `${deployedScriptPath}.pre-plugin.bak`;
 
-  // 分支 1：非显式卸载下若未曾由本插件接管托管，不删除或覆盖用户独立部署的 Hook 与脚本
   if (!forceRemove && !isManaged) {
     if (modState.enabled !== false) {
       writeRehydrateModuleState({
@@ -1231,197 +1145,80 @@ function executeRestoreRehydrate(options = {}, pyInfo) {
       ok: true,
       changed: false,
       skippedUnmanaged: true,
-      backupPath: null,
-      status: buildRehydrateStatus(options, pyInfo)
+      backupPath: null
     };
   }
 
-  if (hasUnsafeChildPath([bakCandidate, prePluginBak], rootCheck.resolvedConfigDir, platform)) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 Rehydrate 备份文件为符号链接，出于安全考虑已中止读写',
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
-  // 分支 2：默认恢复（如「全部恢复官方默认」 / restore --all），准确退回插件接管前状态
-  if (!forceRemove) {
-    const needsPreScriptRestore = Boolean(modState.hadPreexistingScript && modState.preexistingScriptBackupPath);
-    if (needsPreScriptRestore) {
-      let preReady = false;
-      try {
-        preReady = fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak) && fs.statSync(prePluginBak).isFile();
-      } catch {}
-      if (!preReady) {
-        return {
-          ok: false,
-          errorKey: 'rehydrate.err.missingBackup',
-          error: '未找到开启前的原始脚本备份文件，为避免覆盖丢失已中止自动还原；如需直接清理可点击“卸载移除”',
-          status: buildRehydrateStatus(options, pyInfo)
-        };
-      }
+  const hooksObj = { ...hooksRead.data };
+  const hasHookEntry = Object.prototype.hasOwnProperty.call(hooksObj, HOOK_NAME);
+  if (!forceRemove && modState.hadPreexistingHook && modState.preexistingHook &&
+      typeof modState.preexistingHook === 'object' && !Array.isArray(modState.preexistingHook)) {
+    if (!hasHookEntry || isPluginManagedHookEntry(hooksObj[HOOK_NAME])) {
+      hooksObj[HOOK_NAME] = modState.preexistingHook;
     }
-
-    let changed = false;
-    let backupPath = null;
-    const hooksObj = { ...hooksRead.data };
-    const hasHookEntry = hooksRead.exists && Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME);
-
-    if (modState.hadPreexistingHook && modState.preexistingHook && typeof modState.preexistingHook === 'object' && !Array.isArray(modState.preexistingHook)) {
-      if (!hasHookEntry || isPluginManagedHookEntry(hooksRead.data[HOOK_NAME])) {
-        if (JSON.stringify(hooksObj[HOOK_NAME]) !== JSON.stringify(modState.preexistingHook)) {
-          hooksObj[HOOK_NAME] = modState.preexistingHook;
-          writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
-          changed = true;
-        }
-      }
-    } else if (hasHookEntry && isPluginManagedHookEntry(hooksRead.data[HOOK_NAME])) {
-      delete hooksObj[HOOK_NAME];
-      writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+  } else if (hasHookEntry && (forceRemove || isPluginManagedHookEntry(hooksObj[HOOK_NAME]))) {
+    delete hooksObj[HOOK_NAME];
+  }
+  const hookChanged = JSON.stringify(hooksObj) !== JSON.stringify(hooksRead.data);
+  let changed = hookChanged;
+  const bundled = resolveBundledRehydrateScript(options);
+  const current = paths.readScript();
+  const archives = [];
+  if (forceRemove && preContent) archives.push(preContent);
+  if (current && sha256Buffer(current) !== bundled.sha256 && (!preContent || !current.equals(preContent))) {
+    archives.push(current);
+  }
+  const backupPath = archiveScriptBackup(paths, archives);
+  // Save the migration proof before removing the registration or script.
+  // If a later write fails, a retry can still identify this installation.
+  if (isManaged && modState.configRootId == null && (!modState.preexistingScriptBackupPath || preContent)) {
+    writeRehydrateModuleState(paths.baselineBinding(modState), options);
+  }
+  if (hookChanged) paths.write(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+  if (forceRemove || !modState.hadPreexistingScript) {
+    if (current) {
+      paths.remove(deployedScriptPath);
       changed = true;
     }
-
-    const bundled = resolveBundledRehydrateScript(options);
-    const preContent = needsPreScriptRestore ? fs.readFileSync(prePluginBak) : null;
-    const preSha = preContent ? sha256Buffer(preContent) : null;
-    try {
-      if (modState.hadPreexistingScript) {
-        let existingSha = null;
-        if (fs.existsSync(deployedScriptPath) && !isSymlinkPath(deployedScriptPath) && fs.statSync(deployedScriptPath).isFile()) {
-          const curBuf = fs.readFileSync(deployedScriptPath);
-          existingSha = sha256Buffer(curBuf);
-          // 若主脚本尚未退回为接管前版本且已被人工改写，先归档至 .bak（避免失败重试时冲掉）
-          if (bundled.sha256 && existingSha !== bundled.sha256 && (!preSha || existingSha !== preSha)) {
-            backupPath = archiveScriptBackup(deployedScriptPath, curBuf);
-          }
-        }
-        if (needsPreScriptRestore && existingSha !== preSha) {
-          writeFileAtomic(deployedScriptPath, preContent, 0o755);
-          changed = true;
-        }
-      } else if (fs.existsSync(deployedScriptPath) && !isSymlinkPath(deployedScriptPath)) {
-        const curBuf = fs.readFileSync(deployedScriptPath);
-        const existingSha = sha256Buffer(curBuf);
-        if (bundled.sha256 && existingSha !== bundled.sha256) {
-          backupPath = archiveScriptBackup(deployedScriptPath, curBuf);
-        }
-        fs.unlinkSync(deployedScriptPath);
-        changed = true;
-      }
-    } catch (err) {
-      return {
-        ok: false,
-        error: err.message,
-        status: buildRehydrateStatus(options, pyInfo)
-      };
-    }
-
-    const restoredEnabled = Boolean(modState.hadPreexistingHook && modState.preexistingHook?.enabled !== false);
-    writeRehydrateModuleState({
-      enabled: restoredEnabled,
-      managed: false,
-      baselineCaptured: false,
-      hadPreexistingHook: false,
-      preexistingHook: null,
-      hadPreexistingScript: false,
-      preexistingScriptBackupPath: null
-    }, options);
-
-    // 仅在 modules.json 状态成功提交后清理 .pre-plugin.bak，保证写入失败后重试幂等可恢复
-    if (needsPreScriptRestore) {
-      try {
-        if (fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak)) {
-          fs.unlinkSync(prePluginBak);
-        }
-      } catch {}
-    }
-
-    return {
-      ok: true,
-      changed,
-      backupPath,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
-  // 分支 3：显式卸载移除（force === true）
-  let changed = false;
-  let backupPath = null;
-
-  if (hooksRead.exists && Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME)) {
-    const hooksObj = { ...hooksRead.data };
-    delete hooksObj[HOOK_NAME];
-    writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+  } else if (preContent && !current?.equals(preContent)) {
+    paths.write(deployedScriptPath, preContent, 0o755);
     changed = true;
   }
 
-  let shouldUnlinkPrePluginBak = false;
-  try {
-    if (fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak) && fs.statSync(prePluginBak).isFile()) {
-      backupPath = archiveScriptBackup(deployedScriptPath, fs.readFileSync(prePluginBak));
-      shouldUnlinkPrePluginBak = true;
-      changed = true;
-    }
-
-    if (fs.existsSync(deployedScriptPath) && !isSymlinkPath(deployedScriptPath) && fs.statSync(deployedScriptPath).isFile()) {
-      const bundled = resolveBundledRehydrateScript(options);
-      const curBuf = fs.readFileSync(deployedScriptPath);
-      const existingSha = sha256Buffer(curBuf);
-      if (bundled.sha256 && existingSha !== bundled.sha256) {
-        backupPath = archiveScriptBackup(deployedScriptPath, curBuf);
-      }
-      fs.unlinkSync(deployedScriptPath);
-      changed = true;
-    }
-  } catch (err) {
-    return {
-      ok: false,
-      error: err.message,
-      status: buildRehydrateStatus(options, pyInfo)
-    };
-  }
-
   if (!modState._configCorrupted) {
+    paths.assertSafe();
     writeRehydrateModuleState({
-      enabled: false,
+      enabled: !forceRemove && Boolean(modState.hadPreexistingHook && modState.preexistingHook?.enabled !== false),
       managed: false,
       baselineCaptured: false,
+      configRootId: null,
       hadPreexistingHook: false,
       preexistingHook: null,
       hadPreexistingScript: false,
-      preexistingScriptBackupPath: null
+      preexistingScriptBackupPath: null,
+      preexistingScriptBackupSha256: null
     }, options);
   }
 
-  if (shouldUnlinkPrePluginBak) {
-    try {
-      if (fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak)) {
-        fs.unlinkSync(prePluginBak);
-      }
-    } catch {}
+  // Keep the original on any commit failure so a retry is recoverable.
+  if (preContent && paths.readBackup(modState)?.equals(preContent)) {
+    try { paths.remove(prePluginBak); changed = true; } catch {}
   }
-
-  return {
-    ok: true,
-    changed,
-    backupPath,
-    status: buildRehydrateStatus(options, pyInfo)
-  };
+  return { ok: true, changed, backupPath };
 }
 
 function restoreRehydrate(options = {}) {
   const pyInfo = options && options.skipPythonProbe === true
     ? { ok: false, command: null, executable: null, version: null }
     : resolvePython310(options);
-  return executeRestoreRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeRestoreRehydrate);
 }
 
 async function restoreRehydrateAsync(options = {}) {
   const pyInfo = options && options.skipPythonProbe === true
     ? { ok: false, command: null, executable: null, version: null }
     : await resolvePython310Async(options);
-  return executeRestoreRehydrate(options, pyInfo);
+  return changeRehydrate(options, pyInfo, executeRestoreRehydrate);
 }
 
 const DEFAULT_WIN_PYTHON_VERSION = '3.12.8';
@@ -1650,11 +1447,13 @@ module.exports = {
   sanitizeRehydrateRendererOptions,
   resolveGeminiConfigDir,
   isSymlinkPath,
-  hasAnySymlink,
   isPathWithinRoot,
   isUnsafeConfigRootTarget,
   resolveSafeConfigRoot,
   hasUnsafeChildPath,
+  createHookPaths,
+  readHooksJsonSafe,
+  archiveScriptBackup,
   getManagedPythonDir,
   getPythonEmbedDownloadUrl,
   resolveBundledRehydrateScript,
