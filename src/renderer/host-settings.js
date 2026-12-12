@@ -96,6 +96,8 @@ function createHostSettingsController(deps = {}) {
   let activeSettingsSubpage = null;
   let lastReportedModalOpen = false;
   let savedHiddenNodes = [];
+  let markedRightPaneAncestors = [];
+  let hiddenRightOverlayScrollbars = [];
   let savedPageScrollTop = 0;
   let savedCompactPageScrollTop = 0;
   let savedAccountsPageScrollTop = 0;
@@ -974,9 +976,31 @@ function createHostSettingsController(deps = {}) {
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"]) {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"]),
+      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"]) {
         min-height: 0 !important;
         overflow: hidden !important;
+        scrollbar-width: none !important;
+      }
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"]::-webkit-scrollbar,
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar,
+      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar,
+      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+      }
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-testid="overlay-scrollbar"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-overlay-scrollbar-track],
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-radix-scroll-area-scrollbar],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-testid="overlay-scrollbar"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-overlay-scrollbar-track],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-radix-scroll-area-scrollbar],
+      [data-ag-cm-overlay-sb-suppressed="true"] {
+        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_MODELS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
@@ -1004,9 +1028,6 @@ function createHostSettingsController(deps = {}) {
         flex: 1 1 0%;
         overflow-y: auto;
         overflow-x: hidden;
-        scrollbar-gutter: stable;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(140, 140, 156, 0.30) transparent;
         padding: 0;
         margin: 0;
         isolation: isolate;
@@ -1046,14 +1067,14 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-corner,
       #${PAGE_MODELS_ID}::-webkit-scrollbar-corner,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-corner {
-        background: transparent;
+        background: transparent !important;
       }
       #${PAGE_ID}::-webkit-scrollbar-thumb,
       #${PAGE_COMPACT_ID}::-webkit-scrollbar-thumb,
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb,
       #${PAGE_MODELS_ID}::-webkit-scrollbar-thumb,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb {
-        background: rgba(140, 140, 156, 0.30);
+        background: rgba(140, 140, 156, 0.28);
         border-radius: 999px;
       }
       #${PAGE_ID}::-webkit-scrollbar-thumb:hover,
@@ -1061,7 +1082,21 @@ function createHostSettingsController(deps = {}) {
       #${PAGE_ACCOUNTS_ID}::-webkit-scrollbar-thumb:hover,
       #${PAGE_MODELS_ID}::-webkit-scrollbar-thumb:hover,
       #${PAGE_GLOW_ID}::-webkit-scrollbar-thumb:hover {
-        background: rgba(140, 140, 156, 0.48);
+        background: rgba(140, 140, 156, 0.46);
+      }
+      #${PAGE_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb,
+      #${PAGE_COMPACT_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb,
+      #${PAGE_ACCOUNTS_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb,
+      #${PAGE_MODELS_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb,
+      #${PAGE_GLOW_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb {
+        background: rgba(15, 23, 42, 0.22);
+      }
+      #${PAGE_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb:hover,
+      #${PAGE_COMPACT_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb:hover,
+      #${PAGE_ACCOUNTS_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb:hover,
+      #${PAGE_MODELS_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb:hover,
+      #${PAGE_GLOW_ID}:is([data-theme="light"], [data-panel-tone="light"])::-webkit-scrollbar-thumb:hover {
+        background: rgba(15, 23, 42, 0.36);
       }
       #${PAGE_ID} *,
       #${PAGE_COMPACT_ID} *,
@@ -1508,7 +1543,54 @@ function createHostSettingsController(deps = {}) {
     return null;
   }
 
+  function clearRightPaneAncestorsAndOverlaySbs() {
+    for (const node of markedRightPaneAncestors) {
+      try { node?.removeAttribute?.('data-ag-cm-pane-ancestor'); } catch { }
+    }
+    markedRightPaneAncestors = [];
+    for (const sb of hiddenRightOverlayScrollbars) {
+      try { sb?.removeAttribute?.('data-ag-cm-overlay-sb-suppressed'); } catch { }
+    }
+    hiddenRightOverlayScrollbars = [];
+  }
+
+  function markRightPaneAncestorsAndSuppressOverlaySbs() {
+    clearRightPaneAncestorsAndOverlaySbs();
+    if (!activeContentPane) return;
+    let cur = activeContentPane.parentElement;
+    let depth = 0;
+    while (cur && cur !== activeSplitRow && cur !== activeModal && cur !== document?.body && depth < 10) {
+      if (cur !== activeSidebar && !cur.contains?.(activeSidebar)) {
+        cur.setAttribute?.('data-ag-cm-pane-ancestor', 'true');
+        markedRightPaneAncestors.push(cur);
+      }
+      cur = cur.parentElement;
+      depth += 1;
+    }
+    // 清理挂在 body 上且落在右栏区域的宿主悬浮滚动条，绝不触碰左侧导航栏的滚动条
+    if (typeof document?.querySelectorAll === 'function' && typeof activeContentPane.getBoundingClientRect === 'function') {
+      try {
+        const rpRect = activeContentPane.getBoundingClientRect();
+        if (rpRect && rpRect.width > 0 && rpRect.height > 0) {
+          const portalSbs = Array.from(document.querySelectorAll('body > [data-testid="overlay-scrollbar"], body > [data-overlay-scrollbar-track]') || []);
+          for (const sb of portalSbs) {
+            if (!sb || sb.getAttribute?.('data-orientation') === 'horizontal') continue;
+            const sr = sb.getBoundingClientRect?.();
+            if (!sr || sr.width <= 0 || sr.height <= 0) continue;
+            const inRightX = sr.left >= rpRect.left - 8 && sr.right <= rpRect.right + 16;
+            const inRightY = sr.bottom > rpRect.top && sr.top < rpRect.bottom;
+            if (inRightX && inRightY) {
+              sb.setAttribute?.('data-ag-cm-overlay-sb-suppressed', 'true');
+              hiddenRightOverlayScrollbars.push(sb);
+            }
+          }
+        }
+      } catch { }
+    }
+  }
+
   function restoreHiddenNativeNodes() {
+    clearRightPaneAncestorsAndOverlaySbs();
     if (activeContentPane && activeContentPane.children) {
       for (const child of Array.from(activeContentPane.children)) {
         if (!child || child.id === PAGE_ID) continue;
@@ -2143,6 +2225,12 @@ function createHostSettingsController(deps = {}) {
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-right-pane', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-host-open', 'true');
+    for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
+      if (hostNode && hostNode.getAttribute?.('data-native-scrollbar') !== 'true') {
+        hostNode.setAttribute?.('data-native-scrollbar', 'true');
+      }
+    }
+    markRightPaneAncestorsAndSuppressOverlaySbs();
     // 弹窗打开时 Radix 常自动聚焦右上角关闭按钮，切入插件页时主动释放该默认焦点以避免常驻焦点环
     try {
       const actEl = document.activeElement;
@@ -2358,6 +2446,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_COMPACT_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('data-native-scrollbar', 'true');
     wrap.setAttribute('aria-label', t('compactProgress.navLabel'));
     wrap.tabIndex = 0;
     wrap.hidden = true;
@@ -2431,6 +2520,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_ACCOUNTS_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('data-native-scrollbar', 'true');
     wrap.setAttribute('aria-label', t('accountsPage.navLabel'));
     wrap.tabIndex = 0;
     wrap.hidden = true;
@@ -3624,6 +3714,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_MODELS_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('data-native-scrollbar', 'true');
     wrap.setAttribute('aria-label', t('tab.models'));
     wrap.tabIndex = 0;
     wrap.hidden = true;
@@ -3697,6 +3788,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_GLOW_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('data-native-scrollbar', 'true');
     wrap.setAttribute('aria-label', t('composerGlow.navLabel'));
     wrap.tabIndex = 0;
     wrap.hidden = true;
@@ -3806,6 +3898,7 @@ function createHostSettingsController(deps = {}) {
     const wrap = document.createElement('section');
     wrap.id = PAGE_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
+    wrap.setAttribute('data-native-scrollbar', 'true');
     wrap.setAttribute('aria-label', getSettingsAriaLabel());
     wrap.tabIndex = 0;
     wrap.hidden = true;

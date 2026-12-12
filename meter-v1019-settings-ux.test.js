@@ -142,3 +142,103 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   assert.match(fspSrc, /\['token-breakdown', 220\]/, 'M/L 档位 token-breakdown 高度必须上调至 220px 防截字');
   assert.match(fspSrc, /h <= 230 \? 54 : 64/, '紧凑高度下 scopeH 必须收紧至 54px 确保 4 行零裁切');
 });
+
+test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 46px 顶栏齐平与 Shadow DOM 细滚动条回归', () => {
+  const stylesSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/styles.css'), 'utf8');
+  const colorsSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/colors.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
+  const auxQs = require('./src/renderer/aux-quick-switch.js');
+
+  // 1. 设置弹窗全部 5 个插件页标记 data-native-scrollbar="true" 阻断宿主 overlay-scrollbar 双滚动条，且无冲突 scrollbar-width: thin / scrollbar-gutter: stable
+  const nativeSbMatches = HOST_SETTINGS_SRC.match(/setAttribute(?:\?\.)?\('data-native-scrollbar', 'true'\)/g) || [];
+  assert.ok(nativeSbMatches.length >= 6, `全部 5 个插件设置页与激活呈现都必须设置 data-native-scrollbar="true"，实际=${nativeSbMatches.length}`);
+  assert.equal(/scrollbar-gutter:\s*stable/.test(HOST_SETTINGS_SRC), false, '插件设置页不得使用 scrollbar-gutter: stable 制造外侧空槽');
+  assert.equal(/scrollbar-width:\s*thin/.test(HOST_SETTINGS_SRC), false, 'host-settings.js 不得使用与 ::-webkit-scrollbar 冲突的 scrollbar-width: thin');
+  assert.equal(/scrollbar-width:\s*thin/.test(CONTEXT_UI_SRC), false, 'context-settings-ui.js 不得使用与 ::-webkit-scrollbar 冲突的 scrollbar-width: thin');
+  assert.match(HOST_SETTINGS_SRC, /function markRightPaneAncestorsAndSuppressOverlaySbs\(/, '必须包含动态标记右栏中间层并压平残留右栏 overlay-scrollbar 的清理逻辑');
+  assert.match(HOST_SETTINGS_SRC, /data-ag-cm-pane-ancestor/, '必须对 activeSplitRow 与 activeContentPane 之间的中间滚动层做精确标记并在还原时无损移除');
+
+  // 2. 全主题右上角零色差融合与并排单插件态 46px 空带折叠
+  assert.match(MAIN_SRC, /html\[data-ag-aux-panel-open="true"\]:not\(\.ag-dynbg-active\)\s+\.agy-sheet/, '常规深浅色辅助栏开启态必须统一 .agy-sheet 顶栏背景色');
+  assert.match(MAIN_SRC, /\[data-testid="window-controls-reserve"\]/, '必须消融宿主右上角 window-controls-reserve 实心矩形背景');
+  assert.match(MAIN_SRC, /\[data-testid="custom-window-controls"\]/, '必须透明化 custom-window-controls 常态底色');
+  assert.match(MAIN_SRC, /\[data-ag-aux-split-single="true"\]\s*>\s*\[data-side-panel-strip\]/, '并排单插件态必须折叠空置的 46px 宿主原生标签条');
+  assert.match(MAIN_SRC, /side-panel-new-tab-view/, '单插件并排态必须跳过空新标签启动页 side-panel-new-tab-view，防止误拉出空第三栏');
+  assert.match(DYNAMIC_BG_SRC, /html\.ag-dynbg-active\s+\[data-testid="window-controls-reserve"\]/, '动态光学背景态必须同步透明化 window-controls-reserve 消除右上角暗块');
+  assert.match(colorsSrc, /data-ag-aux-panel-open/, '原生 WCO 标题栏覆盖色在辅助栏开启态下必须优先跟随 --ag-host-chat-bg');
+  assert.match(stylesSrc, /\.dock-aux-context-bar\[data-aux-top-aligned="true"\]\s*\{[\s\S]{0,200}height:\s*46px;/, '并排单插件态顶栏必须上提至 46px 与左侧主会话顶栏齐平');
+
+  // 3. 单栏态隐藏 [互换]，三栏并排态自动显示 [互换]
+  const createEl = (tag) => {
+    const attrs = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      className: '',
+      hidden: false,
+      disabled: false,
+      textContent: '',
+      title: '',
+      children: [],
+      parentElement: null,
+      style: {},
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener() {},
+      removeEventListener() {},
+      appendChild(c) { c.parentElement = this; this.children.push(c); return c; },
+      remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); },
+      querySelector(sel) {
+        for (const c of this.children) {
+          if (sel.startsWith('#') && c.id === sel.slice(1)) return c;
+          if (sel.startsWith('.') && String(c.className || '').split(/\s+/).includes(sel.slice(1))) return c;
+          const deep = c.querySelector(sel);
+          if (deep) return deep;
+        }
+        return null;
+      },
+      classList: {
+        toggle(c, f) { if (f) classes.add(c); else classes.delete(c); el.className = Array.from(classes).join(' '); }
+      }
+    };
+    return el;
+  };
+  const fakeDoc = {
+    head: createEl('head'),
+    createElement: createEl,
+    createElementNS: (_ns, tag) => createEl(tag),
+    getElementById: () => null
+  };
+  const mountBox = createEl('div');
+  const qsCtrl = auxQs.createAuxQuickSwitchController({
+    document: fakeDoc,
+    initialMode: 'both',
+    initialLayoutMode: 'split',
+    canSwap: false,
+    lang: 'zh-CN'
+  });
+  qsCtrl.mount(mountBox);
+  const swapBtn = mountBox.querySelector('#ag-aux-qs-swap');
+  assert.equal(swapBtn.hidden, true, '并排单栏态 (canSwap=false) 必须自动隐藏互换按钮');
+  assert.equal(swapBtn.disabled, true, '并排单栏态互换按钮必须禁用');
+  qsCtrl.sync({ canSwap: true });
+  assert.equal(swapBtn.hidden, false, '进入三栏并排态 (canSwap=true) 必须立即恢复显示互换按钮');
+  assert.equal(swapBtn.disabled, false, '进入三栏并排态互换按钮必须可用');
+  qsCtrl.destroy();
+
+  // 4. 预设栏 [?] 紧凑按钮、空闲筛选栏去长句与 Shadow DOM 内部全面消除 scrollbar-width: thin
+  assert.match(fspSrc, /class="fsp-gbtn fsp-gbtn-icon/, '布局说明按钮必须精简为紧凑 [?] 图标胶囊并带完整 aria-label 与 title');
+  assert.equal(fspSrc.includes('fsp-idle-hint'), false, 'full-session-panel.js 不得在空闲筛选栏输出常驻长句 .fsp-idle-hint');
+  for (const rel of [
+    'src/renderer/styles.css',
+    'src/renderer/compact-right-pane.js',
+    'src/renderer/requests-table.js',
+    'src/renderer/session-export.js',
+    'src/renderer/sidebar-account.js'
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.equal(/scrollbar-width:\s*thin/.test(content), false, `${rel} 不得保留会废除 ::-webkit-scrollbar 的 scrollbar-width: thin`);
+  }
+});

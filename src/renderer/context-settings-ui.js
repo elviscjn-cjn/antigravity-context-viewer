@@ -531,34 +531,37 @@ const {
 
 .ag-ns-page {
   font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
+  overflow: visible;
 }
 
-:host,
-.ag-ns-page,
-.ag-ns-page * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(128, 128, 138, 0.30) transparent;
-}
 :host::-webkit-scrollbar,
 .ag-ns-page *::-webkit-scrollbar { width: 6px; height: 6px; }
 :host::-webkit-scrollbar-button,
 .ag-ns-page *::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
 :host::-webkit-scrollbar-track,
-.ag-ns-page *::-webkit-scrollbar-track { background: transparent; }
+.ag-ns-page *::-webkit-scrollbar-track { background: transparent !important; }
 :host::-webkit-scrollbar-corner,
-.ag-ns-page *::-webkit-scrollbar-corner { background: transparent; }
+.ag-ns-page *::-webkit-scrollbar-corner { background: transparent !important; }
 :host::-webkit-scrollbar-thumb,
 .ag-ns-page *::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 138, 0.30);
+  background: rgba(140, 140, 156, 0.28);
   border-radius: 999px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
 }
 :host::-webkit-scrollbar-thumb:hover,
 .ag-ns-page *::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 138, 0.48);
-  border: 1px solid transparent;
-  background-clip: padding-box;
+  background: rgba(140, 140, 156, 0.46);
+}
+:host([data-theme="light"])::-webkit-scrollbar-thumb,
+:host([data-panel-tone="light"])::-webkit-scrollbar-thumb,
+:host([data-theme="light"]) .ag-ns-page *::-webkit-scrollbar-thumb,
+:host([data-panel-tone="light"]) .ag-ns-page *::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.22);
+}
+:host([data-theme="light"])::-webkit-scrollbar-thumb:hover,
+:host([data-panel-tone="light"])::-webkit-scrollbar-thumb:hover,
+:host([data-theme="light"]) .ag-ns-page *::-webkit-scrollbar-thumb:hover,
+:host([data-panel-tone="light"]) .ag-ns-page *::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.36);
 }
 .ag-ns-presets-card {
   display: flex;

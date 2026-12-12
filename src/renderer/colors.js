@@ -1542,7 +1542,12 @@ function resolveNativeTitlebarOverlayColors() {
     const barStyle = barNode && typeof getComputedStyle === 'function' ? getComputedStyle(barNode) : null;
     const sidebarVarRaw = nativeStyle?.getPropertyValue?.('--sidebar') || '';
     const secFgVarRaw = nativeStyle?.getPropertyValue?.('--secondary-foreground') || '';
+    const auxPanelOpen = document?.documentElement?.getAttribute?.('data-ag-aux-panel-open') === 'true';
+    const hostChatBgVarRaw = auxPanelOpen
+      ? (nativeStyle?.getPropertyValue?.('--ag-host-chat-bg') || '')
+      : '';
     const bg = pickHex([
+      hostChatBgVarRaw,
       menuBarStyle?.backgroundColor,
       nativeStyle?.getPropertyValue?.('--vscode-titleBar-activeBackground'),
       sidebarVarRaw,

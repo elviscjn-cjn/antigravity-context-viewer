@@ -5408,6 +5408,7 @@
 
   let auxUserScrollingUntil = 0;
   let lastAuxSidePanelWasOpen = false;
+  let lastAuxCanTriPane = false;
   let auxHiddenPanelBySideClose = null;
   let rendererBootCompleted = false;
   let pendingAuxReopenShowPanel = null;
@@ -5993,11 +5994,60 @@
         /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合 */
         '[data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),[data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),[data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),#ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){padding-left:0 !important;padding-right:0 !important;}',
         'html:not(.ag-dynbg-active) [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]){background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html.ag-dynbg-active [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active #ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){background-color:transparent !important;background-image:none !important;}'
+        'html.ag-dynbg-active [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active #ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){background-color:transparent !important;background-image:none !important;}',
+        /* 常规深/浅色下辅助栏打开时，主工作区顶栏与右侧面板底色严格统一，彻底消除右上角 --shell-canvas 异色补丁块 */
+        'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-aux-sidebar"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-maximize-pane"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
+        /* 标签页模式保持宿主原生标签条按 --strip-row-height 撑满 46px，避免仅挂插件页签时高度塌陷与右上角按钮相交 */
+        'html[data-ag-aux-panel-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
+        /* 并排单插件态折叠空置的 46px 宿主原生标签条，使插件顶栏直接上提至 0..46px 与主会话顶栏齐平 */
+        '[data-ag-aux-split-single="true"] > [data-side-panel-strip]{display:none !important;height:0 !important;min-height:0 !important;border:0 !important;padding:0 !important;margin:0 !important;overflow:hidden !important;}'
       ].join('\n');
       document.head.appendChild(st);
     } catch { }
   }
+
+  function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, auxEl = null } = {}) {
+    try {
+      ensureHostWorkspaceStyles();
+      const de = document?.documentElement;
+      const prevOpen = de?.getAttribute?.('data-ag-aux-panel-open') === 'true';
+      const nextOpen = Boolean(active);
+      if (de) {
+        if (nextOpen) {
+          if (!prevOpen) de.setAttribute('data-ag-aux-panel-open', 'true');
+        } else if (prevOpen) {
+          de.removeAttribute('data-ag-aux-panel-open');
+        }
+      }
+      const targetSingleScope = (nextOpen && splitSingle && auxEl) ? auxEl : null;
+      if (typeof document?.querySelectorAll === 'function') {
+        for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
+          if (node !== targetSingleScope) node.removeAttribute('data-ag-aux-split-single');
+        }
+      }
+      if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
+        targetSingleScope.setAttribute('data-ag-aux-split-single', 'true');
+      }
+      const bar = el('dock-aux-context-bar');
+      const topAligned = Boolean(targetSingleScope);
+      if (topAligned) {
+        setAttrIfChanged(host, 'data-aux-top-aligned', 'true');
+        if (bar) setAttrIfChanged(bar, 'data-aux-top-aligned', 'true');
+      } else {
+        removeAttrIfPresent(host, 'data-aux-top-aligned');
+        if (bar) removeAttrIfPresent(bar, 'data-aux-top-aligned');
+      }
+      if (prevOpen !== nextOpen) {
+        try { syncHostChatCanvasBg(); } catch { }
+        try { syncNativeOverlayTheme?.(); } catch { }
+      }
+    } catch { }
+  }
+  activeDisposers.add(() => {
+    try { syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null }); } catch { }
+  });
 
   /**
    * 判定上下文插件是否处于激活的工作区同级布局接管态：
@@ -7708,6 +7758,7 @@
     if (resizer) resizer.hidden = true;
     if (innerResizer) innerResizer.hidden = true;
     if (closedNow && !state.disposed) {
+      syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null });
       ensureRestoredWorkspaceNoRightVoid(savedRows);
       notifyHostWorkspaceResizeDeferred();
       if (savedRows.length > 0 && typeof setTimeout === 'function') {
@@ -9141,10 +9192,34 @@
       } else if (node.getAttribute?.('data-ag-aux-orig-display') === 'none') {
         return false;
       }
+      // 跳过空置的宿主原生标签条（例如 data-active-tab-id="newTab__empty" 且无非插件原生标签），避免单插件并排被误判为三栏
+      if (node.matches?.('[data-side-panel-strip]')) {
+        const activeTabId = String(node.getAttribute?.('data-active-tab-id') || '').trim();
+        const hasOtherNativeTab = Boolean(
+          node.querySelector?.('button[data-tab-id]:not([data-ag-aux-native-tab="true"]), .agy-aux-tab:not([data-ag-aux-native-tab-wrap="true"])')
+        );
+        const stripTxt = String(node.textContent || '').replace(/[\s○◯•·.…]/g, '');
+        const isExplicitEmptyTab = /^(newtab__empty|empty|none)$/i.test(activeTabId);
+        if (!hasOtherNativeTab && (isExplicitEmptyTab || (!activeTabId && !stripTxt))) {
+          return false;
+        }
+      }
+      // 跳过 Antigravity 2.40+ 空白新标签启动页（side-panel-new-tab-view 且无真实打开的 Browser/Swarm/Terminal 内容），避免单插件并排误拉出多余空白中间列
+      if (node.matches?.('[data-side-panel-body]')) {
+        const hasNewTabLauncher = Boolean(node.querySelector?.('[data-testid="side-panel-new-tab-view"]'));
+        const hasRealHostContent = Boolean(
+          node.querySelector?.('webview, iframe, [data-testid*="browser-view" i], [data-testid*="terminal-view" i], [data-testid*="swarm" i]')
+        );
+        const stripSibling = node.parentElement?.querySelector?.(':scope > [data-side-panel-strip]');
+        const stripActiveTabId = String(stripSibling?.getAttribute?.('data-active-tab-id') || '').trim();
+        if (hasNewTabLauncher && !hasRealHostContent && (!stripActiveTabId || /^(newtab__empty|empty|none)$/i.test(stripActiveTabId))) {
+          return false;
+        }
+      }
       // 跳过仅含极短加载省略号（如 "○ ..."）且不含 webview/iframe/输入框的孤立占位条
       const hasInteractiveHostView = Boolean(
-        node.matches?.('webview, iframe, input, [data-testid*="browser" i], [data-active-tab-id], [data-testid*="review" i], [data-testid*="terminal" i]')
-        || node.querySelector?.('webview, iframe, input, button, [role="textbox"], [data-testid*="browser" i], [data-active-tab-id], [data-testid*="review" i], [data-testid*="terminal" i]')
+        node.matches?.('webview, iframe, input, [data-testid*="browser" i], [data-testid*="review" i], [data-testid*="terminal" i]')
+        || node.querySelector?.('webview, iframe, input, button, [role="textbox"], [data-testid*="browser" i], [data-testid*="review" i], [data-testid*="terminal" i]')
       );
       if (hasInteractiveHostView) return true;
       const txt = String(node.textContent || '').replace(/[\s○◯•·.…]/g, '');
@@ -10935,6 +11010,8 @@
     if (wsActiveDragging) return;
     if (displayMode === 'compact') {
       try { nativeAuxTabCtrl?.unmount?.(); } catch { }
+      lastAuxCanTriPane = false;
+      syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null });
       removeAuxBrowserStandbyAnchor();
       setAuxStateOverlayMode('none');
       restoreAllHostInlineLayoutStyles();
@@ -10952,6 +11029,8 @@
     const innerResizer = el('dock-aux-inner-resizer');
     if (!activeAux) {
       lastAuxSidePanelWasOpen = false;
+      lastAuxCanTriPane = false;
+      syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null });
       host.removeAttribute('data-aux-view');
       host.removeAttribute('data-aux-collapsed');
       host.removeAttribute('data-aux-order');
@@ -11008,6 +11087,12 @@
         if (auxCoexistMode !== 'split' && nativeMaxInfo?.supported && nativeAuxTabCtrl) {
           try { nativeAuxTabCtrl.sync(auxEl, host, { lang: currentPanelLanguage || 'zh-CN', forceActive: auxViewTab !== 'browser' }); } catch { }
         }
+        lastAuxCanTriPane = false;
+        syncHostAuxTopRightFusionState({
+          active: auxViewTab !== 'browser',
+          splitSingle: auxCoexistMode === 'split' && auxViewTab !== 'browser',
+          auxEl
+        });
         try { if (typeof syncSessionFourViewsHost === 'function') syncSessionFourViewsHost(); } catch { }
         return;
       }
@@ -11099,8 +11184,11 @@
           host.style.minHeight = '0';
         }
         removeTopbarWorkspaceControls?.();
+        lastAuxCanTriPane = false;
+        syncHostAuxTopRightFusionState({ active: isNativeActiveNow, splitSingle: false, auxEl });
         syncDockCollapsedTopbar?.();
         syncAuxQuickSwitchAndMorphToolbar?.();
+        el('dock-aux-context-bar')?._requestAuxHeaderFit?.();
         ensureAuxHostResizeWatchdog();
         return;
       }
@@ -11133,6 +11221,7 @@
       const children = Array.from(auxEl.children || []);
       const allHostSiblings = children.filter(node => node && node !== host && node.id !== 'ag-context-meter' && (node.getAttribute?.('data-ag-ws-owned') !== 'true' || node.getAttribute?.('data-ag-ws-pinned-browser') === 'true'));
       const hostSiblings = allHostSiblings.filter(isMeaningfulAuxHostSibling);
+      const hasHostContentSibling = hostSiblings.some((n) => !isAuxHostStripHeader(n));
       const slotsInfo = resolveWorkspaceHorizontalSlots(auxEl);
       const rawAuxRectW = Number(auxEl.getBoundingClientRect?.()?.width) || 0;
       let auxRectW = Math.round(rawAuxRectW > 0 ? rawAuxRectW : (auxEl.clientWidth || 0));
@@ -11144,7 +11233,7 @@
       const minNeededForTriPane = AUX_TRIPANE_MIN_WIDTH + WS_MIN_SINGLE_SESSION;
       let narrowTriPaneDegraded = false;
       let restoredFromDegraded = false;
-      if (!showHostBrowser && !auxCollapsed && wantSplit && hostSiblings.length > 0 && auxRectW > 0) {
+      if (!showHostBrowser && !auxCollapsed && wantSplit && hasHostContentSibling && auxRectW > 0) {
         if (auxAutoDegradedTriPane) {
           if (availW >= minNeededForTriPane + WS_NARROW_HYSTERESIS_PX) {
             auxAutoDegradedTriPane = false;
@@ -11186,7 +11275,20 @@
         auxAutoDegradedTriPane = false;
       }
 
-      const canTriPane = !showHostBrowser && !auxCollapsed && !narrowTriPaneDegraded && wantSplit && hostSiblings.length > 0 && (auxRectW >= hardMinTriW || auxRectW === 0);
+      const canTriPane = !showHostBrowser && !auxCollapsed && !narrowTriPaneDegraded && wantSplit && hasHostContentSibling && (auxRectW >= hardMinTriW || auxRectW === 0);
+      lastAuxCanTriPane = Boolean(canTriPane);
+      const isSplitSinglePluginNow = Boolean(
+        auxCoexistMode === 'split'
+        && !showHostBrowser
+        && !auxCollapsed
+        && !narrowTriPaneDegraded
+        && !canTriPane
+      );
+      syncHostAuxTopRightFusionState({
+        active: !showHostBrowser && !auxCollapsed,
+        splitSingle: isSplitSinglePluginNow,
+        auxEl
+      });
 
       host.setAttribute('data-aux-degraded', narrowTriPaneDegraded ? 'true' : 'false');
       if (resizer) resizer.hidden = showHostBrowser || (canTriPane && auxOrder === 'browser-first') || narrowTriPaneDegraded;
@@ -11518,11 +11620,15 @@
       }
       ensureAuxHostResizeWatchdog();
       syncTopbarWorkspaceControls();
+      syncAuxQuickSwitchAndMorphToolbar?.();
+      el('dock-aux-context-bar')?._requestAuxHeaderFit?.();
       if (typeof syncContextPanelContainerWidthTier === 'function') syncContextPanelContainerWidthTier();
       if (typeof syncMultiSessionWorkspacePanes === 'function') syncMultiSessionWorkspacePanes();
       if (typeof applyOrbPositionToDom === 'function') applyOrbPositionToDom();
     } else {
       // 宿主辅助栏当前未打开或刚被关闭：立即全量清理一切行内覆盖与自绘分隔线，确保普通会话瞬间 100% 占满可用空间
+      lastAuxCanTriPane = false;
+      syncHostAuxTopRightFusionState({ active: false, splitSingle: false, auxEl: null });
       restoreAllHostInlineLayoutStyles(null);
       removeTopbarWorkspaceControls();
     }
@@ -11911,15 +12017,8 @@
         if (!auxHeaderActionsHome) auxHeaderActionsHome = { node: actions, parent: actions.parentNode, next: actions.nextSibling };
         if (actions.parentNode !== bar) bar.appendChild(actions);
         actions.classList.add('is-merged-into-aux-bar');
-        if (isFullSessionActive && pbar) {
-          pbar.classList.remove('is-merged-into-panel-hdr');
-          pbar.classList.add('is-merged-into-aux-bar');
-          if (pbar.parentNode !== bar || pbar.nextSibling !== actions) {
-            bar.insertBefore(pbar, actions);
-          }
-        } else {
-          restorePbarHome();
-        }
+        // aux 模式下顶栏专职承载布局切换与版本动作，#fsp-pbar 保留在 #fsp-topchrome 作为清晰的独立第二排
+        restorePbarHome();
         hdr.removeAttribute?.('data-fsp-header-merged');
         if (panel.getAttribute('data-header-merged') !== 'true') panel.setAttribute('data-header-merged', 'true');
         syncAuxHeaderFit(bar);
@@ -11937,6 +12036,7 @@
           bar.style.removeProperty('--ag-panel-sbw');
           bar.removeAttribute('data-header-wrap');
           bar.removeAttribute('data-pbar-wrap');
+          bar.removeAttribute('data-compact-ver');
         }
         if (isFullSessionActive && pbar) {
           pbar.classList.remove('is-merged-into-aux-bar');
@@ -12097,15 +12197,17 @@
       ? Math.max(0, Math.round(panelEl.offsetWidth - panelEl.clientWidth))
       : 0;
     const bw = Math.round(Number(bar.clientWidth || 0));
+    const topAlignedFlag = bar.getAttribute('data-aux-top-aligned') === 'true' ? 1 : 0;
     const pbSig = pb ? `${pb.childElementCount || 0}:${(pb.textContent || '').length}` : '0';
     const acSig = ac ? `${ac.childElementCount || 0}:${(ac.textContent || '').length}` : '0';
-    const fk = `${bw}|${panelSbW}|${qs && !qs.hidden ? 1 : 0}|${pbSig}|${acSig}|${currentPanelLanguage}|${dockPosition}|${auxCoexistMode}`;
+    const fk = `${bw}|${panelSbW}|${topAlignedFlag}|${qs && !qs.hidden ? 1 : 0}|${pbSig}|${acSig}|${currentPanelLanguage}|${dockPosition}|${auxCoexistMode}|${lastAuxCanTriPane ? 1 : 0}`;
     if (bw > 0 && bar._lastAuxFitKey === fk) return;
 
     bar.style.paddingRight = '';
     bar.style.setProperty('--ag-panel-sbw', panelSbW > 0 ? `${panelSbW}px` : '0px');
     bar.removeAttribute('data-header-wrap');
     bar.removeAttribute('data-pbar-wrap');
+    bar.removeAttribute('data-compact-ver');
 
     const r = bar.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return;
@@ -12144,7 +12246,15 @@
       bar.setAttribute('data-pbar-wrap', 'true');
     }
 
-    const firstRowNeeded = qsW + acW + (qsW > 0 && acW > 0 ? 8 : 0);
+    let firstRowNeeded = qsW + acW + (qsW > 0 && acW > 0 ? 8 : 0);
+    if (firstRowNeeded > availWidth + 1 && ac) {
+      const verEl = ac.querySelector?.('.panel-version-text');
+      const verW = verEl ? Math.ceil(Math.max(Number(verEl.getBoundingClientRect?.().width || 0), Number(verEl.offsetWidth || 0))) : 0;
+      if (verW > 0) {
+        bar.setAttribute('data-compact-ver', 'true');
+        firstRowNeeded = Math.max(0, firstRowNeeded - verW - 6);
+      }
+    }
     if (firstRowNeeded > availWidth + 1) {
       bar.setAttribute('data-header-wrap', 'true');
     }
@@ -47482,6 +47592,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             layoutMode: auxCoexistMode || 'tab',
             showLayoutModeSwitch: true,
             compactForNativeTab: isNativeTabModeNow,
+            canSwap: Boolean(auxCoexistMode === 'split' && lastAuxCanTriPane),
             lang: langTag,
             visible: activeAux,
             availableWidth: totalAuxAvailW

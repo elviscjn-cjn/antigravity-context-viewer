@@ -1377,7 +1377,8 @@
       availableWidth: Number.isFinite(Number(deps.availableWidth)) ? Number(deps.availableWidth) : 960,
       lang: resolveLang(deps.lang),
       nativeViewKind: String(deps.nativeViewKind || 'browser'),
-      visible: deps.visible !== false
+      visible: deps.visible !== false,
+      canSwap: deps.canSwap !== undefined ? Boolean(deps.canSwap) : true
     };
 
     let hostContainer = null;
@@ -1441,12 +1442,13 @@
         const lbl = btnLayoutSplit.querySelector('.ag-aux-qs-label');
         if (lbl) lbl.textContent = copy.layoutSplit;
       }
+      const showSwap = isSplitLayout && state.canSwap !== false;
       if (dividerEl) {
-        dividerEl.hidden = !isSplitLayout;
+        dividerEl.hidden = !showSwap;
       }
       if (btnSwap) {
-        btnSwap.hidden = !isSplitLayout;
-        btnSwap.disabled = !isSplitLayout;
+        btnSwap.hidden = !showSwap;
+        btnSwap.disabled = !showSwap;
         btnSwap.title = copy.swapOrderTitle;
         btnSwap.setAttribute('aria-label', copy.swapOrder);
         const lbl = btnSwap.querySelector('.ag-aux-qs-label');
@@ -1610,6 +1612,7 @@
       if (patch.lang) state.lang = resolveLang(patch.lang);
       if (patch.nativeViewKind !== undefined) state.nativeViewKind = String(patch.nativeViewKind || '');
       if (typeof patch.visible === 'boolean') state.visible = patch.visible;
+      if (typeof patch.canSwap === 'boolean') state.canSwap = patch.canSwap;
       if (Number.isFinite(Number(patch.availableWidth))) {
         const nextW = Number(patch.availableWidth);
         state.availableWidth = nextW;

@@ -1553,10 +1553,6 @@ ${sharedTierBadgeCss}
   overscroll-behavior: contain;
   isolation: isolate;
 }
-.sa-list {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sa-border) transparent;
-}
 .sa-list::-webkit-scrollbar { width: 5px; height: 5px; }
 .sa-list::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }
 .sa-list::-webkit-scrollbar-track,

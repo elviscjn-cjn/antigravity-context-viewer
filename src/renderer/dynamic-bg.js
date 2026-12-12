@@ -1327,7 +1327,13 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-ag-dynbg-chrome="sid
 }
 /* 右上角切换侧面板/顶栏图标按钮的外层直角包裹壳与窗口控制区在动态背景全激活期 100% 透明化，消除方框与矩形补丁色差 */
 html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
-html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] {
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"],
+html.ag-dynbg-active [data-testid="window-controls-reserve"],
+html.ag-dynbg-active [data-testid="custom-window-controls"],
+html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),
+html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),
+html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),
+html.ag-dynbg-active [data-side-panel-strip] {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -1339,12 +1345,18 @@ html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] {
 }
 html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] > div:not(:hover),
 html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] button:not(:hover):not(:active),
-html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] [role="button"]:not(:hover):not(:active) {
+html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"] [role="button"]:not(:hover):not(:active),
+html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:active):not(:focus-visible),
+html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:active):not(:focus-visible),
+html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:active):not(:focus-visible),
+html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:active):not(:focus-visible) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 /* 思考期左侧栏会话行悬停/聚焦态：整行透明毛玻璃高亮 + 清除 .agy-row-actions 实心渐变贴片 + 标题右侧柔和透明渐隐，清晰映照图钉/归档/更多三图标 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] {

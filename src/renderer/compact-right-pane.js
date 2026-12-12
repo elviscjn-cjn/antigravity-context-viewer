@@ -3639,11 +3639,6 @@
       max-height: 215px;
       overflow-y: auto;
       padding-right: 4px;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
-    }
-    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-pop-scroll {
-      scrollbar-color: rgba(24, 24, 27, 0.22) transparent;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar {
       width: 5px;

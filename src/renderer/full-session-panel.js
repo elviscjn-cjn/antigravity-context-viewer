@@ -5474,7 +5474,8 @@
       }
       html += '<span class="fsp-psp"></span>';
       html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
-      html += `<button class="fsp-gbtn" type="button" data-fsp-act="toggleguide">${escHtml(st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn'))}</button>`;
+      const guideTip = st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn');
+      html += `<button class="fsp-gbtn fsp-gbtn-icon${!st.guideHidden ? ' fsp-on' : ''}" type="button" data-fsp-act="toggleguide" aria-label="${escHtml(guideTip)}" title="${escHtml(guideTip)}" aria-expanded="${st.guideHidden ? 'false' : 'true'}">?</button>`;
       pb.innerHTML = html;
       // 预设栏内容变化后通知外层合并顶栏重新核对单行/折行留白
       const auxBar = pb.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
@@ -5490,7 +5491,12 @@
       const g = qs('#fsp-guide');
       if (!g) return;
       toggleCls(g, 'fsp-hide', Boolean(st.guideHidden));
-      g.innerHTML = `<span class="fsp-gt">${escHtml(tr('fsp.guide.text'))}</span>`
+      const guideBase = tr('fsp.guide.text');
+      const hintExtra = tr('fsp.fb.idleHint');
+      const guideFull = (hintExtra && hintExtra !== 'fsp.fb.idleHint' && !guideBase.includes(hintExtra))
+        ? `${guideBase} · ${hintExtra}`
+        : guideBase;
+      g.innerHTML = `<span class="fsp-gt">${escHtml(guideFull)}</span>`
         + `<button type="button" data-fsp-act="try3">${escHtml(tr('fsp.guide.try3'))}</button>`
         + `<button type="button" data-fsp-act="opencust">${escHtml(tr('fsp.guide.customize'))}</button>`
         + `<button type="button" class="fsp-gx" data-fsp-act="hideguide">${escHtml(tr('fsp.guide.dismiss'))}</button>`;
@@ -5587,7 +5593,12 @@
         const colDisp = lk ? tr(lk) : s.col;
         return `${colDisp}${s.dir === 'desc' ? '▼' : '▲'}`;
       }).join(' ');
-      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" title="${escHtml(tr('fsp.spotlight.tip'))}"><span aria-hidden="true">✦ </span>${escHtml(tr('fsp.spotlight.btn'))}</button>`;
+      const spotBaseTip = tr('fsp.spotlight.tip');
+      const idleTipExtra = tr('fsp.fb.idleHint');
+      const spotTitle = (idleTipExtra && idleTipExtra !== 'fsp.fb.idleHint')
+        ? `${spotBaseTip} · ${idleTipExtra}`
+        : spotBaseTip;
+      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" title="${escHtml(spotTitle)}"><span aria-hidden="true">✦ </span>${escHtml(tr('fsp.spotlight.btn'))}</button>`;
       const hasAny = Boolean(st.winScope || st.chain.length || st.extras.length);
 
       let pathHtml = '';
@@ -5608,15 +5619,9 @@
       const sortBtn = sortStr ? `<button type="button" class="fsp-spill" data-fsp-fb="clrsort">${escHtml(tr('fsp.sortPill', { s: sortStr }))} ×</button>` : '';
       const rstBtn = hasAny ? `<button type="button" class="fsp-fbtn" data-fsp-fb="root">${escHtml(tr('fsp.reset'))}</button>` : '';
       const drBtn = (st.chain.length || st.winScope) ? `<button type="button" class="fsp-fbtn fsp-dbtn" data-fsp-fb="dr">${escHtml(tr('fsp.drawer.btn'))} ${st.drawerOpen ? '▾' : '▸'}</button>` : '';
-      const idleFull = tr('fsp.fb.idleHint');
-      const idleMdRaw = tr('fsp.fb.idleHintMd');
-      const idleSmRaw = tr('fsp.fb.idleHintSm');
-      const idleText = panelW >= 960
-        ? idleFull
-        : (panelW >= 520 ? (idleMdRaw !== 'fsp.fb.idleHintMd' ? idleMdRaw : idleFull) : (idleSmRaw !== 'fsp.fb.idleHintSm' ? idleSmRaw : idleFull));
-      sc.innerHTML = spotBtn + ((pathHtml || sortBtn)
-        ? (pathHtml + sortBtn + rstBtn + drBtn)
-        : `<span class="fsp-mu fsp-idle-hint">${escHtml(idleText)}</span>`);
+      const hasActiveFilters = Boolean(pathHtml || sortBtn);
+      fb.setAttribute('data-fsp-idle', hasActiveFilters ? 'false' : 'true');
+      sc.innerHTML = spotBtn + (hasActiveFilters ? (pathHtml + sortBtn + rstBtn + drBtn) : '');
 
       const nar = panelW < 560;
       const matchedStepCnt = mm.matchedSteps ? mm.matchedSteps.size : mm.steps.size;

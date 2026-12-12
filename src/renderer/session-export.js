@@ -467,15 +467,6 @@
       border: 1px solid rgba(15, 23, 42, 0.11);
       box-shadow: 0 22px 54px rgba(15, 23, 42, 0.18);
     }
-    .ag-se-card,
-    .ag-se-card * {
-      scrollbar-width: thin;
-      scrollbar-color: rgba(255, 255, 255, 0.20) transparent;
-    }
-    .ag-se-card[data-theme="light"],
-    .ag-se-card[data-theme="light"] * {
-      scrollbar-color: rgba(15, 23, 42, 0.20) transparent;
-    }
     .ag-se-card ::-webkit-scrollbar {
       width: 6px;
       height: 6px;

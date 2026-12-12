@@ -454,8 +454,6 @@
     }
     *, *::before, *::after {
       box-sizing: border-box;
-      scrollbar-width: thin;
-      scrollbar-color: rgba(160, 160, 175, 0.28) transparent;
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }

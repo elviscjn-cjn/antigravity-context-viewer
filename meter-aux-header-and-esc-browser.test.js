@@ -497,39 +497,45 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
       const ghRect = ghBtn ? ghBtn.getBoundingClientRect() : null;
       const modeBtn = sr.getElementById('btn-panel-switch-compact');
       const modeRect = modeBtn ? modeBtn.getBoundingClientRect() : null;
-      const pbtnEls = Array.from(bar.querySelectorAll('.fsp-pbtn'));
-      const cbtnEl = bar.querySelector('.fsp-cbtn');
-      const gbtnEl = bar.querySelector('[data-fsp-act="toggleguide"]');
+      const pbar = sr.getElementById('fsp-pbar');
+      const pbarStyle = pbar ? getComputedStyle(pbar) : null;
+      const pbarRect = pbar ? pbar.getBoundingClientRect() : null;
+      const pbtnEls = pbar ? Array.from(pbar.querySelectorAll('.fsp-pbtn')) : [];
+      const cbtnEl = pbar ? pbar.querySelector('.fsp-cbtn') : null;
+      const gbtnEl = pbar ? pbar.querySelector('[data-fsp-act="toggleguide"]') : null;
       const qsBtns = Array.from(bar.querySelectorAll('.ag-aux-qs-btn'));
       const closeBtn = sr.getElementById('close');
       const closeStyle = closeBtn ? getComputedStyle(closeBtn) : null;
 
-      // 采集顶栏内全部可见交互按钮（不再豁免 #fsp-pbar 内按钮，严禁横向滚动裁切）
-      const btns = Array.from(bar.querySelectorAll('button')).filter((b) => {
-        if (b.hidden) return false;
-        const cs = getComputedStyle(b);
-        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-        const r = b.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      });
-      const btnBoxes = btns.map((b) => {
-        const r = b.getBoundingClientRect();
-        return {
-          id: b.id || b.getAttribute('data-fsp-preset') || b.getAttribute('data-fsp-act') || b.className || b.textContent.trim().slice(0, 16),
-          text: (b.textContent || '').trim().slice(0, 24),
-          left: r.left,
-          right: r.right,
-          top: r.top,
-          bottom: r.bottom,
-          width: r.width,
-          height: r.height,
-          cy: (r.top + r.bottom) / 2
-        };
-      });
+      // 采集第一排顶栏与独立第二排预设栏内全部可见交互按钮，严禁横向滚动裁切或重叠
+      const collectBtnBoxes = (container, rowTag) => {
+        if (!container) return [];
+        return Array.from(container.querySelectorAll('button')).filter((b) => {
+          if (b.hidden) return false;
+          const cs = getComputedStyle(b);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          const r = b.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }).map((b) => {
+          const r = b.getBoundingClientRect();
+          return {
+            rowTag,
+            id: b.id || b.getAttribute('data-fsp-preset') || b.getAttribute('data-fsp-act') || b.className || b.textContent.trim().slice(0, 16),
+            text: (b.textContent || '').trim().slice(0, 24),
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+            width: r.width,
+            height: r.height,
+            cy: (r.top + r.bottom) / 2
+          };
+        });
+      };
+      const barBtnBoxes = collectBtnBoxes(bar, 'bar');
+      const pbarBtnBoxes = collectBtnBoxes(pbar, 'pbar');
+      const btnBoxes = barBtnBoxes.concat(pbarBtnBoxes);
 
-      const pbar = sr.getElementById('fsp-pbar');
-      const pbarStyle = pbar ? getComputedStyle(pbar) : null;
-      const pbarRect = pbar ? pbar.getBoundingClientRect() : null;
       let maxOverflowLeft = pbarRect ? Math.max(0, barRect.left - pbarRect.left) : 0;
       let maxOverflowRight = pbarRect ? Math.max(0, pbarRect.right - barRect.right) : 0;
       let minBtnWidth = Infinity;
@@ -537,26 +543,27 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
       const overlaps = [];
       for (let i = 0; i < btnBoxes.length; i++) {
         const a = btnBoxes[i];
+        const boundRect = a.rowTag === 'pbar' && pbarRect ? pbarRect : barRect;
         minBtnWidth = Math.min(minBtnWidth, a.width);
-        const ovL = barRect.left - a.left;
-        const ovR = a.right - barRect.right;
+        const ovL = boundRect.left - a.left;
+        const ovR = a.right - boundRect.right;
         maxOverflowLeft = Math.max(maxOverflowLeft, ovL);
         maxOverflowRight = Math.max(maxOverflowRight, ovR);
-        if (a.width <= 16 || a.left < barRect.left - 0.5 || a.right > barRect.right + 1) {
-          clippedBtns.push({ id: a.id, text: a.text, width: a.width, left: a.left, right: a.right, barLeft: barRect.left, barRight: barRect.right });
+        if (a.width <= 16 || a.left < boundRect.left - 0.5 || a.right > boundRect.right + 1) {
+          clippedBtns.push({ id: a.id, text: a.text, width: a.width, left: a.left, right: a.right, barLeft: boundRect.left, barRight: boundRect.right });
         }
         for (let j = i + 1; j < btnBoxes.length; j++) {
           const b = btnBoxes[j];
-          const sameRow = Math.abs(a.cy - b.cy) < 12;
+          const sameRow = a.rowTag === b.rowTag && Math.abs(a.cy - b.cy) < 12;
           if (sameRow && a.left < b.right - 0.5 && a.right > b.left + 0.5) {
             overlaps.push([a.id, b.id]);
           }
         }
       }
 
-      const cys = btnBoxes.map((x) => x.cy).sort((a, b) => a - b);
+      const cys = barBtnBoxes.map((x) => x.cy).sort((a, b) => a - b);
       const medCy = cys.length ? cys[Math.floor(cys.length / 2)] : 0;
-      const maxCyDelta = btnBoxes.reduce((m, x) => Math.max(m, Math.abs(x.cy - medCy)), 0);
+      const maxCyDelta = barBtnBoxes.reduce((m, x) => Math.max(m, Math.abs(x.cy - medCy)), 0);
 
       return {
         auxWidth: ${auxWidth},
@@ -568,6 +575,9 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
         barHeight: barRect.height,
         barLeft: barRect.left,
         barRight: barRect.right,
+        pbarHeight: pbarRect ? pbarRect.height : 0,
+        pbarLeft: pbarRect ? pbarRect.left : null,
+        pbarRight: pbarRect ? pbarRect.right : null,
         pbarWrap: bar.getAttribute('data-pbar-wrap'),
         headerWrap: bar.getAttribute('data-header-wrap'),
         pbarFlexWrap: pbarStyle ? pbarStyle.flexWrap : null,
@@ -578,7 +588,7 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
         pbtnHeight: pbtnEls[0] ? pbtnEls[0].getBoundingClientRect().height : null,
         cbtnHeight: cbtnEl ? cbtnEl.getBoundingClientRect().height : null,
         hasCbtn: Boolean(cbtnEl && cbtnEl.getBoundingClientRect().width > 16),
-        hasGbtn: Boolean(gbtnEl && gbtnEl.getBoundingClientRect().width > 16),
+        hasGbtn: Boolean(gbtnEl && gbtnEl.getBoundingClientRect().width > 16 && (gbtnEl.getAttribute('aria-label') || '').length > 0),
         hasQsBtns: qsBtns.filter((b) => b.getBoundingClientRect().width > 16).length,
         modeBtnHeight: modeRect ? modeRect.height : null,
         fbLeft: fbRect ? fbRect.left : null,
@@ -610,6 +620,7 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
       `[${w}px] 宿主按钮在上方独立行时 bar.style.paddingRight 必须为 '' 或 '0px'，实际=${JSON.stringify(m.inlinePaddingRight)}`
     );
     assert.ok(m.barHeight <= 38, `[${w}px] 宽屏顶栏必须严格单行 (<=38px)，实际=${m.barHeight}px`);
+    assert.ok(m.pbarHeight > 0 && m.pbarHeight <= 36, `[${w}px] 宽屏独立预设栏必须严格单行 (<=36px)，实际=${m.pbarHeight}px`);
     assert.equal(m.pbarWrap, null, `[${w}px] 宽屏不得设置 data-pbar-wrap`);
     assert.equal(m.headerWrap, null, `[${w}px] 宽屏不得设置 data-header-wrap`);
     assert.equal(m.closeDisplay, 'none', `[${w}px] aux 停靠态 #close 必须 display:none`);
@@ -648,6 +659,9 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
     assert.equal(m.closeOffsetWidth, 0, `[${w}px] 窄屏 aux 停靠态 #close offsetWidth 必须为 0`);
     assert.equal(m.pbarFlexWrap, 'wrap', `[${w}px] 窄屏 #fsp-pbar 必须 flex-wrap: wrap，严禁单行裁剪`);
     assert.equal(m.pbarOverflowX, 'visible', `[${w}px] 窄屏 #fsp-pbar 必须 overflow-x: visible，严禁滚动隐藏`);
+    if (w >= 470) {
+      assert.ok(m.pbarHeight > 0 && m.pbarHeight <= 36, `[${w}px] >=470px 下独立预设栏必须稳稳单行不掉行 (<=36px)，实际=${m.pbarHeight}px`);
+    }
     assert.equal(m.pbtnCount, 4, `[${w}px] 窄屏必须完整呈现全部 4 个预设按钮`);
     assert.equal(m.hasCbtn, true, `[${w}px] 窄屏 [定制] 按钮必须完整可见`);
     assert.equal(m.hasGbtn, true, `[${w}px] 窄屏 [布局说明] 按钮必须完整可见`);

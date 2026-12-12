@@ -1675,21 +1675,24 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
       window.__fspCtrl.layout(true);
       await waitFrame();
 
-      // 3.6) 阿拉伯语 RTL 下统计徽标 .fsp-cnt BiDi direction=ltr 与提示语完整闭合检查
+      // 3.6) 阿拉伯语 RTL 下统计徽标 .fsp-cnt BiDi direction=ltr、空闲筛选栏去常驻长句与完整悬停提示检查
       currentPanelLanguage = 'ar';
       window.__fspHost.setAttribute('dir', 'rtl');
       panel.style.width = '720px';
       window.__fspCtrl.refreshI18nAndTheme();
       window.__fspCtrl.layout(true);
       await waitFrame();
+      const arFbEl = sh.querySelector('#fsp-fb');
       const arCntEl = sh.querySelector('#fsp-fb .fsp-cnt');
       const arHintEl = sh.querySelector('#fsp-fb .fsp-idle-hint');
+      const arSpotBtn = sh.querySelector('#fsp-fb [data-fsp-fb="spot"]');
       const arCheck = {
+        fbIdle: arFbEl ? arFbEl.getAttribute('data-fsp-idle') : '',
+        hasIdleHintNode: Boolean(arHintEl),
         cntDir: arCntEl ? getComputedStyle(arCntEl).direction : '',
         cntBidi: arCntEl ? getComputedStyle(arCntEl).unicodeBidi : '',
         cntText: arCntEl ? arCntEl.textContent.trim() : '',
-        hintText: arHintEl ? arHintEl.textContent.trim() : '',
-        hintOverflowX: arHintEl ? (arHintEl.scrollWidth - arHintEl.clientWidth) : 0
+        spotTitle: arSpotBtn ? String(arSpotBtn.getAttribute('title') || '').trim() : ''
       };
       currentPanelLanguage = 'zh-CN';
       window.__fspHost.removeAttribute('dir');
@@ -1796,11 +1799,12 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
       assert.ok(g.maxBotOver <= 1, `grid24@${gw}px KPI 格底边不得被卡片裁断: maxBotOver=${g.maxBotOver}px`);
     }
 
-    // 断言阿拉伯语 RTL 统计徽标 BiDi 隔离与提示语完整闭合
+    // 断言阿拉伯语 RTL 统计徽标 BiDi 隔离、空闲筛选栏无常驻长句且提示完整收纳进悬停标题
+    assert.equal(res.arCheck.fbIdle, 'true', '无筛选空闲态 #fsp-fb 必须标记 data-fsp-idle="true"');
+    assert.equal(res.arCheck.hasIdleHintNode, false, '空闲态筛选栏不得再渲染常驻三行教学长句 .fsp-idle-hint');
     assert.equal(res.arCheck.cntDir, 'ltr', 'RTL 下 .fsp-cnt 必须锁定 direction: ltr 防 BiDi 乱序');
     assert.equal(res.arCheck.cntBidi, 'isolate', 'RTL 下 .fsp-cnt 必须启用 unicode-bidi: isolate');
-    assert.ok(res.arCheck.hintText.endsWith('الحجم'), `RTL 提示语必须完整闭合不漏末词: ${res.arCheck.hintText}`);
-    assert.ok(res.arCheck.hintOverflowX <= 2, `RTL 提示语不得横向溢出: ${res.arCheck.hintOverflowX}px`);
+    assert.ok(res.arCheck.spotTitle.endsWith('الحجم'), `RTL 提示语收纳到重点强调悬停标题后必须完整闭合不漏末词: ${res.arCheck.spotTitle}`);
 
     // 校验 4 个初始预设新命名
     const presetTexts1080 = res.byWidth[1080].presetBtns.map((b) => b.text);
