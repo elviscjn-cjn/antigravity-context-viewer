@@ -1532,7 +1532,7 @@ function registerMeterIpcHandlers(ipcMain) {
       let accountSyncResult = null;
       let syncedAccountsOverview = null;
       try {
-        const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
+        const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext, isNonLiveQuotaCacheResult } = require('./meter-accounts');
         const mgr = getSharedAccountsManager({
           origin: url.origin,
           getLiveOrigins: getActiveHubWindowOrigins,
@@ -1544,6 +1544,7 @@ function registerMeterIpcHandlers(ipcMain) {
           ...(rendererRpcFetcher ? { rendererRpcFetcher } : {})
         });
         const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
+        const isCachedQuota = typeof isNonLiveQuotaCacheResult === 'function' ? isNonLiveQuotaCacheResult(res) : false;
         const isDiscardedOrInvalidIdentity = Boolean(
           res?.staleDiscarded === true ||
           res?.accountIdentityMismatch === true ||
@@ -1551,9 +1552,13 @@ function registerMeterIpcHandlers(ipcMain) {
           res?.errorKind === 'account_mismatch' ||
           res?.errorKind === 'unverified_account'
         );
-        const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity)
+        const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity && !isCachedQuota)
           ? (res?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || res?.planStatus?.email || null)
           : null;
+        const ovBeforeQuotaSync = !switchInFlight ? mgr.getOverviewState?.() : null;
+        if (!switchInFlight && !isDiscardedOrInvalidIdentity && !isCachedQuota && sourceEmail && ovBeforeQuotaSync?.pendingRestartTargetEmail) {
+          await mgr.detectCurrentActiveAccount();
+        }
         const activeDetectedEmail = !switchInFlight
           ? (sourceEmail || (await mgr.detectCurrentActiveAccount())?.email || null)
           : null;
@@ -1568,7 +1573,7 @@ function registerMeterIpcHandlers(ipcMain) {
           trustCtx.syncState === 'account_mismatch' ||
           trustCtx.syncState === 'unverified_account'
         );
-        if (!switchInFlight && !shouldSkipAutoSwitchEval && trustCtx.trusted && trustCtx.email && res?.snapshot) {
+        if (!switchInFlight && !shouldSkipAutoSwitchEval && !isCachedQuota && trustCtx.trusted && trustCtx.email && res?.snapshot) {
           mgr.syncActiveHostQuotaSnapshot(res, trustCtx.email);
           syncedAccountsOverview = mgr.getOverviewState();
         }

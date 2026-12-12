@@ -29,7 +29,8 @@ const {
 const {
   getSharedAccountsManager,
   deriveTrustedAutoSwitchQuotaContext,
-  dispatchAccountsAction
+  dispatchAccountsAction,
+  isNonLiveQuotaCacheResult
 } = require('./meter-accounts');
 const { lookupModelDisplayLabel } = require('./meter-core');
 const { PROJECT_VERSION, getHostCoreBuildId } = require('./modules-config');
@@ -1553,14 +1554,28 @@ function createIdeBridge(options = {}) {
       const { _raw, ...safeData } = resData || {};
       try {
         const mgr = deps.getSharedAccountsManager({ origin });
-        const sourceEmail = resData?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || null;
+        const isCachedQuota = typeof isNonLiveQuotaCacheResult === 'function' ? isNonLiveQuotaCacheResult(resData) : false;
+        const isInvalidQuotaIdentity = Boolean(
+          resData?.staleDiscarded === true ||
+          resData?.accountIdentityMismatch === true ||
+          resData?.identityVerified === false ||
+          resData?.errorKind === 'account_mismatch' ||
+          resData?.errorKind === 'unverified_account'
+        );
+        const sourceEmail = (!isCachedQuota && !isInvalidQuotaIdentity)
+          ? (resData?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || null)
+          : null;
+        const ovBeforeQuotaSync = mgr.getOverviewState?.();
+        if (!isCachedQuota && !isInvalidQuotaIdentity && sourceEmail && ovBeforeQuotaSync?.pendingRestartTargetEmail) {
+          await mgr.detectCurrentActiveAccount();
+        }
         const activeDetectedEmail = sourceEmail || (await mgr.detectCurrentActiveAccount())?.email || null;
         const trustCtx = deriveTrustedAutoSwitchQuotaContext({
           res: resData,
           raw: _raw,
           activeEmail: activeDetectedEmail
         });
-        if (trustCtx.trusted && trustCtx.email && resData?.snapshot) {
+        if (!isCachedQuota && !isInvalidQuotaIdentity && trustCtx.trusted && trustCtx.email && resData?.snapshot) {
           mgr.syncActiveHostQuotaSnapshot(resData, trustCtx.email);
         }
       } catch { }
