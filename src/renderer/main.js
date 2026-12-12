@@ -134,6 +134,8 @@
     buildPostCompactSummary,
     detectContextChangeEvents,
     parseGeneratorCall,
+    readFailureOutcome,
+    compactionReleasePercent,
     calculateRequestApiCost,
     summarizeSessionRequestCosts,
     setDynamicPricingCatalog,
@@ -23543,8 +23545,9 @@
 
     // 若本轮关联的任务明确被取消或失败且无匹配已完成记录，不显示「压缩已完成」
     const callTs = Number(turnObj?.calls?.[turnObj.calls.length - 1]?.timestamp || turnObj?.timestamp || 0);
-    if (turnObj?.compactionRecord && turnObj.compactionRecord.phase === 'completed') {
-      return turnObj.compactionRecord;
+    const explicitRecord = turnObj?.compactionRecord;
+    if (explicitRecord?.phase === 'completed') {
+      return histList.find(r => r.phase === 'completed' && r.taskKey === explicitRecord.taskKey) || explicitRecord;
     }
     const completedRecords = [];
     if (activeRec && activeRec.phase === 'completed') completedRecords.push(activeRec);
@@ -23554,14 +23557,15 @@
       }
     }
     if (completedRecords.length > 0) {
+      const exact = completedRecords.find(r => checkpointOf(r) >= 0 && checkpointOf(r) === turnObj?.stepIndex);
+      if (exact) return exact;
       if (callTs > 0) {
-        const matched = completedRecords.find(r => {
-          const ref = Number(r.completedAtMs || r.startedAtMs || 0);
-          return ref > 0 && Math.abs(ref - callTs) <= 180000;
-        });
-        if (matched) return matched;
+        const distance = r => Math.abs(Number(r.completedAtMs || r.startedAtMs || 0) - callTs);
+        const nearest = completedRecords.sort((a, b) => distance(a) - distance(b))[0];
+        if (distance(nearest) <= 180000) return nearest;
       }
-      return completedRecords[completedRecords.length - 1];
+      // Multiple unanchored records cannot be attributed to a specific footer.
+      if (completedRecords.length === 1) return completedRecords[0];
     }
     // 若当前唯一记录是明确取消/失败，不显示已完成
     if (activeRec && (activeRec.phase === 'cancelled' || activeRec.phase === 'failed') && !explicitCompaction) {
@@ -23701,17 +23705,19 @@
             tb.appendChild?.(detailEl);
           }
           const bTok = completedCompaction.beforeTokens == null ? NaN : Number(completedCompaction.beforeTokens);
-          const aTok = completedCompaction.afterTokens == null ? NaN : Number(completedCompaction.afterTokens);
+          const aTok = visibleCompactionAfter(completedCompaction);
+          const estimateMark = completedCompaction.afterTokensSource === 'host_estimate' ? '~' : '';
           const latestRef = paneLatest !== undefined ? paneLatest : state.latest;
           const bgt = Number(completedCompaction.budget || latestRef?.budget || latestRef?.serviceLimit || 0);
           const hasTrustedPair = Number.isFinite(bTok) && bTok > 0 && Number.isFinite(aTok) && aTok >= 0;
           const fmtOcc = (tok) => (bgt > 0 ? `${short(tok)} / ${short(bgt)} · ${((tok / bgt) * 100).toFixed(1)}%` : short(tok));
           const detailParts = [];
           if (hasTrustedPair) {
-            detailParts.push(`${fmtOcc(bTok)} -> ${fmtOcc(aTok)}`);
+            detailParts.push(`${fmtOcc(bTok)} -> ${estimateMark}${fmtOcc(aTok)}`);
             const relTok = Math.max(0, bTok - aTok);
-            const relPct = ((relTok / bTok) * 100).toFixed(1);
-            detailParts.push(t('turnFooter.compactReleased', { tok: short(relTok), pct: relPct }));
+            const pct = compactionReleasePercent ? compactionReleasePercent(bTok, aTok) : relTok / bTok * 100;
+            const relPct = pct > 99.9 ? '>99.9' : (pct > 0 && pct < 0.1 ? '<0.1' : pct.toFixed(1));
+            detailParts.push(t('turnFooter.compactReleased', { tok: estimateMark + short(relTok), pct: estimateMark + relPct }));
           } else {
             detailParts.push(t('turnFooter.compactStatsPending'));
           }
@@ -23749,8 +23755,8 @@
               divEl.setAttribute('data-ag-compact-divider-key', dividerKey);
               divEl.title = cpCopy.turnCompactedHoverHint;
               const bStr = cpApi.formatTokensDisplay(bTok, currentPanelLanguage);
-              const aStr = cpApi.formatTokensDisplay(aTok, currentPanelLanguage);
-              const rStr = cpApi.formatTokensDisplay(Math.max(0, bTok - aTok), currentPanelLanguage);
+              const aStr = estimateMark + cpApi.formatTokensDisplay(aTok, currentPanelLanguage);
+              const rStr = estimateMark + cpApi.formatTokensDisplay(Math.max(0, bTok - aTok), currentPanelLanguage);
               const clockStr = cpApi.formatShortClockHm(completedCompaction.completedAtMs || completedCompaction.updatedAtMs);
               const divSig = `${dividerKey}|${bStr}|${aStr}|${rStr}|${clockStr}|${currentPanelLanguage}`;
               if (divEl.getAttribute('data-div-sig') !== divSig) {
@@ -24434,13 +24440,21 @@
         const M = tbList.length;
         if (M === 0) return;
         const normalToolbars = [];
+        const compactToolbars = [];
         for (let i = 0; i < M; i++) {
           const tb = tbList[i];
           if (typeof detectCompactionDomAnchorForToolbar === 'function' && detectCompactionDomAnchorForToolbar(tb)) {
-            applyFooterToToolbar(tb, null, false, paneSessionId, paneLatest, { domAnchored: true });
+            compactToolbars.push(tb);
           } else {
             normalToolbars.push(tb);
           }
+        }
+        if (compactToolbars.length) {
+          const compactTurns = (turnsList || []).filter(turn => turn.isCompactionTurn);
+          compactToolbars.forEach((tb, i) => {
+            const turn = compactTurns.length === compactToolbars.length ? compactTurns[i] : null;
+            applyFooterToToolbar(tb, turn, false, paneSessionId, paneLatest, { domAnchored: true });
+          });
         }
         const NM = normalToolbars.length;
         if (NM === 0) return;
@@ -26379,7 +26393,7 @@
   let compactSubmitInFlight = false;
   let autoCompactCheckInFlight = false;
   let lastAutoCompactCheckAt = 0;
-  let lastCompactTriggerSource = 'host_or_manual';
+  let pendingCompactDispatch = null;
   const autoCompactAttempted = new Map();
   let rehydrateActionFeedback = { pendingAction: null, phase: 'idle', text: '', tone: 'idle', updatedAt: 0 };
   const COMPACTION_HISTORY_STORAGE_KEY = 'ag_cm_compaction_history_v1';
@@ -26395,7 +26409,12 @@
       if (!parsed || typeof parsed !== 'object') return;
       for (const [cid, list] of Object.entries(parsed)) {
         if (!cid || !Array.isArray(list)) continue;
-        const clean = list.filter(item => item && typeof item === 'object' && item.taskKey).slice(-10);
+        const clean = list.filter(item => item?.taskKey && (!item.cascadeId || sameRouteId(item.cascadeId, cid))).slice(-10);
+        for (const item of clean) {
+          if (item.afterTokensSource === 'actual' && !positiveContextTokens(item.afterTokens)) {
+            item.afterTokens = item.afterTokensSource = item.releasedTokens = item.releasedPct = null;
+          }
+        }
         if (clean.length > 0) {
           compactionHistoryBySession.set(cid, clean);
           if (!compactionProgressMap.has(cid)) {
@@ -26421,6 +26440,8 @@
       completedAtMs: record.completedAtMs || null,
       settledTaskKey: record.settledTaskKey || null,
       settledCheckpointIndex: record.settledCheckpointIndex ?? null,
+      checkpointPending: record.checkpointPending === true,
+      beforeModel: record.beforeModel || null,
       beforeTokens: record.beforeTokens ?? null,
       afterTokens: record.afterTokens ?? null,
       afterTokensSource: record.afterTokensSource ?? null,
@@ -26467,11 +26488,11 @@
   const COMPACTION_WORKING_PHASES = new Set(['accepted', 'compacting', 'waiting_checkpoint', 'rehydrating']);
   const COMPACTION_TERMINAL_PHASES = new Set(['completed', 'cancelled', 'failed']);
 
-  function updateCompactionProgress(cid, patch = {}, eventLabel = '') {
+  function updateCompactionProgress(cid, patch = {}, eventLabel = '', historical = null) {
     const routeKey = String(cid || state.route || '').trim();
     if (!routeKey) return null;
     const now = Date.now();
-    const prev = compactionProgressMap.get(routeKey) || {
+    const prev = historical || compactionProgressMap.get(routeKey) || {
       cascadeId: routeKey,
       taskKey: `${routeKey}:${now}`,
       source: 'host_or_manual',
@@ -26499,7 +26520,7 @@
     const isNewTask = patch.isNewTask === true;
     const allowCorrection = patch.allowCorrection === true;
 
-    const coreReconcileFn = typeof window !== 'undefined' ? window.__AGContextMeterCore?.reconcileCompactionTerminalState : null;
+    const coreReconcileFn = globalThis.__AGContextMeterCore?.reconcileCompactionTerminalState;
     if (typeof coreReconcileFn === 'function' && !allowCorrection) {
       const recon = coreReconcileFn(prev, patch, now);
       if (recon && recon.ignored) {
@@ -26516,7 +26537,7 @@
       if (!patch.allowMetricsEnrich) {
         return prev;
       }
-      if (prev.afterTokensSource === 'actual' && patch.afterTokensSource !== 'actual') {
+      if (prev.afterTokensSource === 'actual' || (patch.taskKey && patch.taskKey !== prev.taskKey)) {
         return prev;
       }
       const incomingAfter = patch.afterTokens !== undefined ? patch.afterTokens : prev.afterTokens;
@@ -26539,7 +26560,7 @@
       return prev;
     }
 
-    const nextEvents = Array.isArray(prev.events) ? prev.events.slice(-11) : [];
+    const nextEvents = !isNewTask && Array.isArray(prev.events) ? prev.events.slice(-11) : [];
     if (eventLabel) {
       const timeStr = new Date(now).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const lastEv = nextEvents[nextEvents.length - 1];
@@ -26561,197 +26582,206 @@
     if (isCompletedEnrich && Number(prev.completedAtMs) > 0) {
       next.completedAtMs = prev.completedAtMs;
     }
-    if (next.afterTokens == null) {
-      next.releasedTokens = null;
-      next.releasedPct = null;
-    } else if (next.beforeTokens != null && Number.isFinite(Number(next.beforeTokens)) && Number(next.beforeTokens) > 0
-      && Number.isFinite(Number(next.afterTokens)) && Number(next.afterTokens) >= 0) {
+    if (isNewTask) {
+      next.beforeTokens = cleanPatch.beforeTokens ?? null;
+      next.checkpointIndexBefore = cleanPatch.checkpointIndexBefore ?? null;
+      next.afterTokens = cleanPatch.afterTokens ?? null;
+      next.afterTokensSource = cleanPatch.afterTokensSource ?? null;
+      next.checkpointIndexAfter = cleanPatch.checkpointIndexAfter ?? null;
+      next.settledCheckpointIndex = cleanPatch.settledCheckpointIndex ?? null;
+      next.checkpointPending = false;
+      next.progressPct = cleanPatch.progressPct ?? null;
+      next.detail = cleanPatch.detail || '';
+      next.beforeModel = cleanPatch.beforeModel || state.latest?.model || null;
+      next.baselineGeneratorCount = cleanPatch.baselineGeneratorCount ?? currentGeneratorCount();
+    }
+    next.releasedTokens = null;
+    next.releasedPct = null;
+    if (positiveContextTokens(next.beforeTokens) && positiveContextTokens(next.afterTokens)) {
       const rel = Math.max(0, Number(next.beforeTokens) - Number(next.afterTokens));
       next.releasedTokens = rel;
-      next.releasedPct = Number(((rel / Number(next.beforeTokens)) * 100).toFixed(1));
+      next.releasedPct = compactionReleasePercent ? compactionReleasePercent(next.beforeTokens, next.afterTokens)
+        : Number(((rel / Number(next.beforeTokens)) * 100).toFixed(1));
     }
     if (COMPACTION_TERMINAL_PHASES.has(next.phase)) {
       if (!(next.completedAtMs > 0)) next.completedAtMs = now;
-      next.settledTaskKey = prev.settledTaskKey || next.taskKey;
+      next.settledTaskKey = isCompletedEnrich ? (prev.settledTaskKey || next.taskKey) : next.taskKey;
     } else if (isNewTask) {
       next.completedAtMs = null;
       next.settledTaskKey = null;
       next.terminalConfirmedBy = null;
-      next.afterTokensSource = null;
-      next.baselineGeneratorCount = Number.isInteger(cleanPatch.baselineGeneratorCount) ? cleanPatch.baselineGeneratorCount : null;
     }
-    compactionProgressMap.set(routeKey, next);
-    if (compactionProgressMap.size > 32) {
-      compactionProgressMap.delete(compactionProgressMap.keys().next().value);
+    if (!historical) {
+      compactionProgressMap.set(routeKey, next);
+      if (compactionProgressMap.size > 32) {
+        compactionProgressMap.delete(compactionProgressMap.keys().next().value);
+      }
     }
-    if (COMPACTION_TERMINAL_PHASES.has(next.phase) || next.phase === 'waiting_checkpoint') {
+    if (isNewTask || COMPACTION_TERMINAL_PHASES.has(next.phase) || next.phase === 'waiting_checkpoint') {
       persistCompactionHistoryRecord(routeKey, next);
     }
     try { hostSettingsCtrl?.renderPage?.(); } catch { }
     return next;
   }
 
+  function currentGeneratorCount() {
+    return state.count > 0 || (state.callsHydrated && state.count === 0) ? state.count : null;
+  }
+
+  function positiveContextTokens(raw) {
+    if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  }
+
+  function visibleCompactionAfter(rec) {
+    const value = positiveContextTokens(rec?.afterTokens);
+    if (rec?.afterTokensSource === 'actual') return value;
+    // Older clients did not store the source. Hide suspect estimates without changing
+    // the persisted record until a matching bill is available.
+    return rec?.afterTokensSource !== 'local_estimate' && value && value < positiveContextTokens(rec?.beforeTokens)
+      ? value : null;
+  }
+
   function getCallActualContextTokens(call) {
-    if (!call || typeof call !== 'object' || call.error) return null;
-    const inp = Number(call.inputTokens ?? call.inp ?? 0);
-    const cw = Number(call.cacheWriteTokens ?? call.cacheCreationInputTokens ?? 0);
-    const cap = Number(call.cacheReadTokens ?? call.cacheTokens ?? call.cap ?? 0);
-    const out = Number(call.outputTokens ?? call.outp ?? 0);
-    const hasIn = (Number.isFinite(inp) ? inp : 0) + (Number.isFinite(cw) ? cw : 0) + (Number.isFinite(cap) ? cap : 0) > 0;
-    if (hasIn) {
-      return Math.round((Number.isFinite(inp) ? inp : 0) + (Number.isFinite(cw) ? cw : 0) + (Number.isFinite(cap) ? cap : 0) + (Number.isFinite(out) ? out : 0));
-    }
-    const tot = Number(call.totalTokens ?? call.tot);
-    return Number.isFinite(tot) && tot > 0 ? Math.round(tot) : null;
+    if (call.status !== 'final' || call.error || (call.outcomeStatus && !['success', 'final'].includes(call.outcomeStatus))) return null;
+    if (call.contextActualTokens !== undefined) return positiveContextTokens(call.contextActualTokens);
+    // Legacy call records have no normalized usage. An output-only total cannot
+    // establish the context size.
+    if (call.isEstimated || call.outputTokens == null) return null;
+    const parts = [call.inputTokens ?? 0, call.cacheCreationInputTokens ?? call.cacheWriteTokens ?? 0,
+      call.cacheReadTokens ?? call.cacheTokens ?? 0, call.outputTokens].map(Number);
+    if (parts.some(n => !Number.isSafeInteger(n) || n < 0)) return null;
+    const input = parts[0] + parts[1] + parts[2];
+    return input > 0 ? positiveContextTokens(input + parts[3]) : null;
   }
 
-  function resolveCompactionAfterMetrics({ beforeTokens = null, cpAfter = -1, latest = null, opts = {} } = {}) {
-    const bTok = Number.isFinite(Number(beforeTokens)) && Number(beforeTokens) > 0 ? Number(beforeTokens) : null;
-    const lat = latest !== undefined ? latest : state.latest;
-    const hasExplicitAfter = opts.afterTokens !== undefined;
-    const rawTok = hasExplicitAfter
-      ? opts.afterTokens
-      : (lat?.actual ?? lat?.postCompactEstimate ?? null);
-    const parsedTok = rawTok !== null && rawTok !== undefined && Number.isFinite(Number(rawTok)) && Number(rawTok) >= 0
-      ? Math.round(Number(rawTok))
-      : null;
-    if (parsedTok === null) {
-      return { afterTokens: null, afterTokensSource: null };
-    }
-
-    let source = opts.afterTokensSource || null;
-    if (!source) {
-      const latestIsEstimate = Boolean(
-        opts.latestCompacted === true
-        || lat?.compacted === true
-        || (lat && lat.actual == null && lat.postCompactEstimate != null)
-      );
-      if (latestIsEstimate) {
-        source = lat?.postCompactSource === 'local_post_checkpoint_midpoint' ? 'local_estimate' : 'host_estimate';
-      } else if (!hasExplicitAfter && lat && Number.isFinite(Number(lat.actual)) && Number(lat.actual) > 0) {
-        source = 'actual';
-      } else if (hasExplicitAfter) {
-        source = 'actual';
-      }
-    }
-
-    // 压缩刚完成时，若拿到的仍是压缩前旧轮次的 actual（步序未越过检查点），不得写入压缩后用量
-    if (source === 'actual' && cpAfter >= 0 && Number.isInteger(opts.afterStepIndex) && opts.afterStepIndex >= 0 && opts.afterStepIndex <= cpAfter) {
-      return { afterTokens: null, afterTokensSource: null };
-    }
-    if (source === 'actual' && !hasExplicitAfter && cpAfter >= 0 && !Number.isInteger(opts.afterStepIndex)) {
-      const newestCall = Array.isArray(state.sessionCalls) && state.sessionCalls.length
-        ? state.sessionCalls[state.sessionCalls.length - 1]
-        : null;
-      const newestStep = Number.isInteger(Number(newestCall?.stepIndex)) ? Number(newestCall.stepIndex) : -1;
-      if (newestStep >= 0 && newestStep <= cpAfter) {
-        return { afterTokens: null, afterTokensSource: null };
-      }
-    }
-
-    // 仅拿到估算值且反超压缩前用量时（如超长会话检查点导致宿主估算虚高），不写入假 0 释放，等待首轮真实账单回填
-    if (source !== 'actual' && bTok !== null && parsedTok >= bTok) {
-      return { afterTokens: null, afterTokensSource: null };
-    }
-
-    return { afterTokens: parsedTok, afterTokensSource: source };
+  function checkpointOf(rec) {
+    const cp = rec?.checkpointIndexAfter ?? rec?.settledCheckpointIndex;
+    return Number.isInteger(cp) && cp >= 0 && cp > (rec.checkpointIndexBefore ?? -1) ? cp : -1;
   }
 
-  /**
-   * 压缩结案后，若记录仅含估算值或尚未同步，在拿到检查点之后首轮真实模型账单时通过 allowMetricsEnrich 回填实值。
-   */
-  function enrichCompletedCompactionMetrics(cid = null, opts = {}) {
-    const routeKey = String(cid || state.route || '').trim();
-    if (!routeKey) return false;
-    const rec = compactionProgressMap.get(routeKey) || null;
-    if (!rec || rec.phase !== 'completed' || rec.afterTokensSource === 'actual') return false;
+  // UI estimates may drive the ring immediately. Only a plausible host estimate
+  // for this checkpoint may provisionally populate the historical before/after pair.
+  function resolveCompactionAfterMetrics({ beforeTokens, cpAfter, latest, opts = {} }) {
+    const pending = { afterTokens: null, afterTokensSource: null };
+    if (cpAfter < 0 || !(opts.latestCompacted || latest?.compacted)) return pending;
+    if (latest?.hostEstimateRejected || latest?.postCompactSource === 'local_post_checkpoint_midpoint') return pending;
+    if (Number.isInteger(latest?.checkpointIndex) && latest.checkpointIndex !== cpAfter) return pending;
+    const value = positiveContextTokens(opts.afterTokens !== undefined ? opts.afterTokens : latest?.postCompactEstimate);
+    return value && value < positiveContextTokens(beforeTokens)
+      ? { afterTokens: value, afterTokensSource: 'host_estimate' } : pending;
+  }
 
-    const cpAfter = Number.isInteger(rec.checkpointIndexAfter) && rec.checkpointIndexAfter >= 0
-      ? rec.checkpointIndexAfter
-      : (Number.isInteger(rec.settledCheckpointIndex) && rec.settledCheckpointIndex >= 0 ? rec.settledCheckpointIndex : -1);
-
-    let firstActualTok = null;
-    if (Number.isFinite(Number(opts.directPostCompactActual)) && Number(opts.directPostCompactActual) > 0) {
-      firstActualTok = Math.round(Number(opts.directPostCompactActual));
+  function compactionCallPools(cid, explicitCalls) {
+    const isMain = c => c && c.agentRole !== 'subagent' && (!c.cascadeId || sameRouteId(c.cascadeId, cid));
+    const live = (explicitCalls || state.sessionCalls || []).filter(isMain);
+    const tl = sameRouteId(state.sessionTimeline?.cascadeId, cid) ? state.sessionTimeline : null;
+    const grouped = !explicitCalls && Array.isArray(tl?.turns)
+      ? tl.turns.flatMap(turn => turn.calls || []).filter(isMain) : [];
+    const checkpoints = new Set();
+    for (const event of Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : []) {
+      if (event?.type === 'compaction' && Number.isInteger(event.checkpointIndex)) checkpoints.add(event.checkpointIndex);
     }
+    const scan = state.scan;
+    const lastCheckpoint = !scan?.conversation || sameRouteId(scan.conversation, cid) ? scan?.session?.lastCheckpointIndex : null;
+    const covered = grouped.length > 0 && tl.mainCallsCount === grouped.length && !tl.partial && !tl.truncated;
+    return { live, grouped, covered, checkpoints, lastCheckpoint };
+  }
 
-    if (firstActualTok === null && cpAfter >= 0) {
-      const hasExplicitCalls = Array.isArray(opts.calls);
-      const fullTimelineCalls = !hasExplicitCalls && Array.isArray(state.sessionTimeline?.calls) && state.sessionTimeline.calls.length > 0
-        ? state.sessionTimeline.calls
-        : null;
-      const callPools = hasExplicitCalls
-        ? opts.calls
-        : (fullTimelineCalls || (Array.isArray(state.sessionCalls) ? state.sessionCalls : []));
-      const isFullTimelinePool = Boolean(fullTimelineCalls);
-
-      let hasBoundaryOrBefore = false;
-      let earliestPostStep = Infinity;
-      let earliestPostTok = null;
-      for (const c of callPools) {
-        if (!c || typeof c !== 'object') continue;
-        const step = Number.isInteger(Number(c.stepIndex)) ? Number(c.stepIndex) : -1;
-        if (step < 0) continue;
-        if (step <= cpAfter) {
-          hasBoundaryOrBefore = true;
+  function firstPostCompactBill(rec, end, pools) {
+    const cp = checkpointOf(rec);
+    if (cp < 0 || rec.checkpointPending) return null;
+    // A later host checkpoint may have been created while this page was closed.
+    if (pools.lastCheckpoint > cp) end = Math.min(end, pools.lastCheckpoint);
+    for (const next of pools.checkpoints) if (next > cp) end = Math.min(end, next);
+    let first = null;
+    let boundary = false;
+    let timelineBoundary = false;
+    let timelineFirst = Infinity;
+    // Select the first non-failed call before checking its status. A streaming
+    // first call must not yield its place to a later, already finished call.
+    for (const calls of [pools.live, pools.grouped]) {
+      for (const c of calls) {
+        const step = c.stepIndex;
+        if (!Number.isSafeInteger(step) || step < 0 || step >= end) continue;
+        if (step <= cp) {
+          if (calls === pools.grouped) timelineBoundary = true;
+          else boundary = true;
           continue;
         }
-        const tok = getCallActualContextTokens(c);
-        if (tok !== null && tok > 0 && step < earliestPostStep) {
-          earliestPostStep = step;
-          earliestPostTok = tok;
+        if (c.error || (readFailureOutcome ? readFailureOutcome(c) : c.outcomeStatus === 'failed')) continue;
+        if (calls === pools.grouped) timelineFirst = Math.min(timelineFirst, step);
+        if (!first || step < first.stepIndex || (step === first.stepIndex && c.callId
+            && first.callId === c.callId && !getCallActualContextTokens(first) && getCallActualContextTokens(c))) {
+          first = c;
         }
       }
-      const matchesBaselineGen = Boolean(
-        Number.isInteger(rec.baselineGeneratorCount)
-        && rec.baselineGeneratorCount > 0
-        && (
-          (Number.isInteger(opts.genIndex) && opts.genIndex === rec.baselineGeneratorCount)
-          || (Number.isInteger(state.count) && state.count === rec.baselineGeneratorCount + 1)
-        )
-      );
-      const withinFirstTurnWindow = earliestPostStep < Infinity && (earliestPostStep - cpAfter) <= 32;
-      const boundaryVerified = isFullTimelinePool
-        ? hasBoundaryOrBefore
-        : (withinFirstTurnWindow && (hasBoundaryOrBefore || matchesBaselineGen || opts.isDirectPostCompactPoll === true));
-      if (earliestPostTok !== null && boundaryVerified) {
-        firstActualTok = earliestPostTok;
-      }
     }
+    if (!first) return null;
+    const fromTimeline = timelineBoundary && timelineFirst === first.stepIndex;
+    const baseline = rec.baselineGeneratorCount;
+    const indexed = Number.isSafeInteger(baseline) && baseline >= 0 && Number.isSafeInteger(first.generatorIndex);
+    const near = first.stepIndex - cp <= 32;
+    const anchoredTimeline = pools.covered && fromTimeline && pools.checkpoints.has(cp);
+    if (!anchoredTimeline) {
+      if (!near) return null;
+      if (indexed) {
+        // A pre-checkpoint row can survive in the cache while the following
+        // page is missing. Do not skip an unobserved first call in that gap.
+        const gap = first.generatorIndex - baseline;
+        if (gap < 0 || gap > pools.live.length) return null;
+        if (gap > 0) {
+          const seen = new Set(pools.live.map(call => call.generatorIndex));
+          for (let i = baseline; i < first.generatorIndex; i++) if (!seen.has(i)) return null;
+        }
+      } else if (!boundary && !fromTimeline) return null;
+    }
+    const tokens = getCallActualContextTokens(first);
+    return tokens ? { tokens, call: first } : null;
+  }
 
-    if (firstActualTok === null || firstActualTok <= 0) return false;
-
-    const updated = updateCompactionProgress(routeKey, {
-      phase: 'completed',
-      allowMetricsEnrich: true,
-      afterTokens: firstActualTok,
-      afterTokensSource: 'actual',
-      budget: opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec.budget ?? null
-    });
-    if (!updated || updated.afterTokensSource !== 'actual') return false;
-
-    try {
-      const obsWindow = opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec.budget ?? null;
-      const obsModel = state.latest?.model || state.sessionCalls?.[state.sessionCalls.length - 1]?.model || '';
-      const bTok = Number.isFinite(Number(rec.beforeTokens)) && Number(rec.beforeTokens) > 0 ? Number(rec.beforeTokens) : null;
-      if (compactLineStore && rec.source !== 'plugin_manual' && bTok !== null && firstActualTok < bTok && obsWindow > 0 && obsModel) {
+  function enrichCompletedCompactionMetrics(cid = null, opts = {}) {
+    const routeKey = String(cid || state.route || '').trim();
+    if (!routeKey || !sameRouteId(routeKey, state.route)) return false;
+    const history = getCompactionHistoryForSession(routeKey);
+    const active = getCompactionProgressRecord(routeKey);
+    let pools = null;
+    let changed = false;
+    let end = Infinity;
+    // Work backwards so an earlier task cannot borrow the next checkpoint's bill.
+    for (let i = history.length - 1; i >= 0; i--) {
+      const rec = history[i];
+      if (rec.phase !== 'completed') continue;
+      const cp = checkpointOf(rec);
+      const upperBound = end;
+      end = cp < 0 ? -1 : Math.min(end, cp);
+      if (rec.afterTokensSource === 'actual' || rec.checkpointPending || cp < 0 || cp >= upperBound) continue;
+      pools ??= compactionCallPools(routeKey, opts.calls);
+      const bill = firstPostCompactBill(rec, upperBound, pools);
+      if (!bill) continue;
+      const updated = updateCompactionProgress(routeKey, {
+        taskKey: rec.taskKey,
+        phase: 'completed',
+        allowMetricsEnrich: true,
+        afterTokens: bill.tokens,
+        afterTokensSource: 'actual'
+      }, '', rec.taskKey === active?.taskKey ? null : rec);
+      if (updated?.afterTokensSource !== 'actual') continue;
+      changed = true;
+      const model = bill.call.model;
+      const windowTokens = rec.budget;
+      if (compactLineStore && rec?.source !== 'plugin_manual' && bill.tokens < rec.beforeTokens
+          && model && rec.beforeModel === model && windowTokens > 0 && windowTokens === state.latest?.budget) {
         compactLineStore.recordObservation({
-          confirmed: true,
-          sessionId: routeKey,
-          modelKey: obsModel,
-          windowTokens: obsWindow,
-          beforeTokens: bTok,
-          afterTokens: firstActualTok,
-          eventKey: `${routeKey}:${rec.taskKey || (cpAfter >= 0 ? `cp:${cpAfter}` : (rec.completedAtMs || Date.now()))}`,
-          timestamp: rec.completedAtMs || Date.now()
+          confirmed: true, sessionId: routeKey, modelKey: model, windowTokens,
+          beforeTokens: rec.beforeTokens, afterTokens: bill.tokens,
+          eventKey: `${routeKey}:${rec.taskKey}`, timestamp: rec.completedAtMs
         });
       }
-    } catch { }
-
-    if (!opts.skipRender && !state.disposed) {
-      try { renderTurnFooterStats(); } catch { }
     }
-    return true;
+    if (changed && !opts.skipRender && !state.disposed) renderTurnFooterStats();
+    return changed;
   }
 
   /**
@@ -26763,7 +26793,18 @@
     const routeKey = String(cid || state.route || '').trim();
     if (!routeKey) return false;
     const rec = compactionProgressMap.get(routeKey) || null;
+    if (!sameRouteId(routeKey, state.route)) return false;
     const activeTransition = Boolean(state.compacting && state.compacting.cascadeId === routeKey);
+    // A WS step is a hint. A later scan supplies the actual checkpoint boundary.
+    if (rec?.phase === 'completed') {
+      if (!rec.checkpointPending || !Number.isInteger(opts.scannedCpIdx)
+          || opts.scannedCpIdx <= (rec.checkpointIndexBefore ?? -1) || opts.inProgressCpIdx >= 0) return false;
+      const verified = { ...rec, checkpointPending: false, checkpointIndexAfter: opts.scannedCpIdx,
+        settledCheckpointIndex: opts.scannedCpIdx };
+      compactionProgressMap.set(routeKey, verified);
+      persistCompactionHistoryRecord(routeKey, verified);
+      return true;
+    }
     const recWorking = Boolean(rec && COMPACTION_WORKING_PHASES.has(rec.phase));
     const recCorrectable = Boolean(
       rec
@@ -26786,25 +26827,20 @@
     const hCwu = (state.hostContextWindowUsage && state.hostContextWindowUsage.cascadeId === routeKey)
       ? state.hostContextWindowUsage
       : null;
-    const cpAfterCandidates = [
-      Number.isInteger(opts.scannedCpIdx) ? opts.scannedCpIdx : -1,
-      Number.isInteger(scanSession?.lastCheckpointIndex) ? scanSession.lastCheckpointIndex : -1,
-      Number.isInteger(rec?.checkpointIndexAfter) ? rec.checkpointIndexAfter : -1,
-      (hCwu?.estimatedAfterCompaction && Number.isInteger(hCwu.lastStepIndex)) ? hCwu.lastStepIndex : -1
-    ].filter(v => v >= 0);
-    const cpAfter = cpAfterCandidates.length ? Math.max(...cpAfterCandidates) : -1;
-    const hasNewTrustedCheckpoint = Boolean(
-      (cpAfter >= 0 && cpBefore >= 0 && cpAfter > cpBefore)
-      || (cpBefore < 0 && cpAfter >= 0 && Boolean(opts.latestCompacted || state.latest?.compacted))
-    );
-
+    const scanned = opts.scannedCpIdx ?? scanSession?.lastCheckpointIndex;
+    const verified = Number.isInteger(scanned) && scanned >= 0 && scanned > cpBefore;
+    const hint = hCwu?.estimatedAfterCompaction ? hCwu.lastStepIndex : -1;
+    const cpAfter = verified ? scanned : (Number.isInteger(hint) && hint > cpBefore ? hint : -1);
+    // -1 is a scan-confirmed empty baseline. null means no scan was available.
+    const hasNewTrustedCheckpoint = cpAfter >= 0 && (cpBefore >= 0 || (verified && rec?.checkpointIndexBefore === -1)
+      || opts.latestCompacted || state.latest?.compacted);
     const beforeTok = Number.isFinite(Number(rec?.beforeTokens)) && Number(rec.beforeTokens) > 0
       ? Number(rec.beforeTokens)
       : null;
     const resolvedAfter = resolveCompactionAfterMetrics({
       beforeTokens: beforeTok,
       cpAfter,
-      latest: state.latest,
+      latest: opts.latest ?? state.latest,
       opts
     });
     const afterTok = resolvedAfter.afterTokens;
@@ -26848,40 +26884,20 @@
     }
     state.lastDomCompactingActive = false;
     const wasMislabelled = Boolean(rec && rec.phase === 'cancelled' && rec.terminalConfirmedBy !== 'user_cancel');
-    const baselineGenCount = Number.isInteger(rec?.baselineGeneratorCount) && rec.baselineGeneratorCount >= 0
-      ? rec.baselineGeneratorCount
-      : (Number.isInteger(state.count) && state.count >= 0 ? state.count : null);
     updateCompactionProgress(routeKey, {
       phase: 'completed',
       allowCorrection: true,
       terminalConfirmedBy: opts.hostCompleted === true ? 'host_completed' : 'checkpoint_evidence',
       detail: '',
       completedAtMs: rec?.completedAtMs > 0 && rec?.phase === 'completed' ? rec.completedAtMs : settledAt,
-      settledCheckpointIndex: cpAfter >= 0 ? cpAfter : (rec?.settledCheckpointIndex ?? null),
-      afterTokens: afterTok,
-      afterTokensSource,
-      baselineGeneratorCount: baselineGenCount,
-      budget: opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec?.budget ?? null,
-      checkpointIndexAfter: cpAfter >= 0 ? cpAfter : (rec?.checkpointIndexAfter ?? null),
+      checkpointPending: !verified,
+      settledCheckpointIndex: verified ? cpAfter : null,
+      afterTokens: verified ? afterTok : null,
+      afterTokensSource: verified ? afterTokensSource : null,
+      budget: rec?.budget ?? opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? null,
+      checkpointIndexAfter: cpAfter >= 0 ? cpAfter : null,
       progressPct: 100
     }, t(wasMislabelled ? 'compactProgress.stage.correctedCompleted' : 'compactProgress.stage.completed'));
-    // 实证确认自动压缩完成时，按同会话/同模型/同窗口记录压缩前观测值（跳过手动触发的 /compact 以免拉低学习线）
-    try {
-      const obsWindow = opts.budget ?? state.latest?.budget ?? state.latest?.serviceLimit ?? rec?.budget ?? null;
-      const obsModel = state.latest?.model || state.sessionCalls?.[state.sessionCalls.length - 1]?.model || '';
-      if (compactLineStore && rec?.source !== 'plugin_manual' && beforeTok !== null && afterTok !== null && afterTok < beforeTok && obsWindow > 0 && obsModel) {
-        compactLineStore.recordObservation({
-          confirmed: true,
-          sessionId: routeKey,
-          modelKey: obsModel,
-          windowTokens: obsWindow,
-          beforeTokens: beforeTok,
-          afterTokens: afterTok,
-          eventKey: `${routeKey}:${rec?.taskKey || (cpAfter >= 0 ? `cp:${cpAfter}` : settledAt)}`,
-          timestamp: settledAt
-        });
-      }
-    } catch { }
     if (!opts.skipRender && !state.disposed) {
       try { render(); } catch { }
       try { renderTurnFooterStats(); } catch { }
@@ -26960,7 +26976,9 @@
       completedAtMs: rec?.completedAtMs || null,
       autoStateLabel,
       beforeContextLabel: fmtCtx(rec?.beforeTokens),
-      afterContextLabel: fmtCtx(rec?.afterTokens ?? (phase === 'completed' ? null : liveTok)),
+      afterContextLabel: phase === 'completed'
+        ? (rec?.afterTokensSource === 'host_estimate' && visibleCompactionAfter(rec) ? '~' : '') + fmtCtx(visibleCompactionAfter(rec))
+        : fmtCtx(rec?.afterTokens ?? liveTok),
       checkpointLabel: `${cpBefore} -> ${cpAfter}`,
       rehydrateLabel: rhEnabled ? t('rehydrate.status.enabled') : t('rehydrate.status.disabled'),
       manualDisabled: !cid || compactSubmitInFlight || hasActiveCompactionOrGeneration(),
@@ -27288,27 +27306,25 @@
         return false;
       }
 
-      lastCompactTriggerSource = auto ? 'plugin_auto' : 'plugin_manual';
+      // The host can start compacting inside click(), before send confirmation.
+      // Capture the baseline and share one task key across both callbacks.
+      const nowTs = Date.now();
+      const dispatch = pendingCompactDispatch = {
+        cascadeId: route, taskKey: `${route}:${nowTs}`, source: auto ? 'plugin_auto' : 'plugin_manual',
+        startedAtMs: nowTs, lastDispatchAtMs: nowTs, beforeTokens: state.latest?.actual ?? null,
+        beforeModel: state.latest?.model || null, budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
+        baselineGeneratorCount: currentGeneratorCount(),
+        checkpointIndexBefore: Number.isInteger(state.scan?.session?.lastCheckpointIndex) ? state.scan.session.lastCheckpointIndex : null
+      };
       sendButton.click();
       for (let confirm = 0; confirm < 10 && state.route === route; confirm++) {
         const curEmpty = !String(editor.textContent || '').trim() && !editor.querySelector?.('[data-lexical-decorator]');
         if (curEmpty || state.compacting?.cascadeId === route) {
           sent = true;
-          const nowTs = Date.now();
           setCompactControlStatus('compact.settings.submitted');
-          updateCompactionProgress(route, {
-            isNewTask: true,
-            taskKey: `${route}:${nowTs}`,
-            source: lastCompactTriggerSource,
-            phase: 'accepted',
-            startedAtMs: nowTs,
-            lastDispatchAtMs: nowTs,
-            beforeTokens: state.latest?.actual ?? null,
-            afterTokens: null,
-            budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
-            checkpointIndexBefore: Number.isInteger(state.scan?.session?.lastCheckpointIndex) ? state.scan.session.lastCheckpointIndex : -1,
-            checkpointIndexAfter: null
-          }, t('compactProgress.stage.accepted'));
+          if (getCompactionProgressRecord(route)?.taskKey !== dispatch.taskKey) {
+            updateCompactionProgress(route, { ...dispatch, isNewTask: true, phase: 'accepted' }, t('compactProgress.stage.accepted'));
+          }
           break;
         }
         await new Promise(resolve => setTimeout(resolve, 50));
@@ -27325,6 +27341,7 @@
         }
       }
       if (focusBefore?.isConnected && focusBefore !== editor) focusBefore.focus?.({ preventScroll: true });
+      pendingCompactDispatch = null;
       compactSubmitInFlight = false;
     }
   }
@@ -27378,68 +27395,23 @@
     state.compacting = null;
     // 切换会话或组件销毁只停止本视图活跃探针，不要把原会话任务错误写成 cancelled
     if (terminalPhase === 'route_switched' || terminalPhase === 'dispose') return;
-    if (prevCid) {
-      const rec = getCompactionProgressRecord(prevCid);
-      if (rec && rec.phase === 'completed') return;
-      const cpBefore = Number.isInteger(rec?.checkpointIndexBefore) ? rec.checkpointIndexBefore : -1;
-      const cpNow = Number.isInteger(state.scan?.session?.lastCheckpointIndex) ? state.scan.session.lastCheckpointIndex : -1;
-      const resolvedNow = resolveCompactionAfterMetrics({
-        beforeTokens: rec?.beforeTokens ?? null,
-        cpAfter: cpNow >= 0 ? cpNow : (Number.isInteger(rec?.checkpointIndexAfter) ? rec.checkpointIndexAfter : -1),
-        latest: state.latest
-      });
-      const tokNow = resolvedNow.afterTokens;
-      const dropped = Boolean(rec?.beforeTokens > 0 && tokNow != null && Number(tokNow) < rec.beforeTokens);
-      const hasCompletedEvidence = Boolean((cpNow > cpBefore && cpNow >= 0) || dropped || state.latest?.compacted);
-
-      let resolvedPhase = terminalPhase;
-      let confirmedBy = null;
-      let resolvedDetail = terminalDetail || '';
-      if (resolvedPhase === 'timeout_waiting' || !resolvedPhase) {
-        if (rec && COMPACTION_WORKING_PHASES.has(rec.phase)) {
-          if (hasCompletedEvidence) {
-            resolvedPhase = 'completed';
-            confirmedBy = 'checkpoint_evidence';
-          } else {
-            // 超时暂未收到新检查点读数时保持 waiting_checkpoint 等待晚到证据，不伪造「压缩已取消」
-            resolvedPhase = 'waiting_checkpoint';
-            confirmedBy = 'timeout_unverified';
-            resolvedDetail = resolvedDetail || t('compactProgress.detail.waitingEvidence');
-          }
-        } else {
-          resolvedPhase = null;
-        }
-      } else if (resolvedPhase === 'completed') {
-        confirmedBy = 'host_completed';
-      } else if (resolvedPhase === 'cancelled') {
-        confirmedBy = 'user_cancel';
-      } else if (resolvedPhase === 'failed') {
-        confirmedBy = 'error';
-      }
-
-      if (resolvedPhase) {
-        const stageKey = `compactProgress.stage.${resolvedPhase}`;
-        const settledNow = Date.now();
-        updateCompactionProgress(prevCid, {
-          phase: resolvedPhase,
-          ...(confirmedBy ? { terminalConfirmedBy: confirmedBy } : {}),
-          ...(COMPACTION_TERMINAL_PHASES.has(resolvedPhase) ? { completedAtMs: settledNow } : {}),
-          detail: resolvedDetail,
-          afterTokens: tokNow,
-          afterTokensSource: resolvedNow.afterTokensSource,
-          baselineGeneratorCount: Number.isInteger(rec?.baselineGeneratorCount) && rec.baselineGeneratorCount >= 0
-            ? rec.baselineGeneratorCount
-            : (Number.isInteger(state.count) && state.count >= 0 ? state.count : null),
-          budget: state.latest?.budget ?? state.latest?.serviceLimit ?? rec?.budget ?? null,
-          checkpointIndexAfter: cpNow >= 0 ? cpNow : (rec?.checkpointIndexAfter ?? null),
-          ...(resolvedPhase === 'completed' ? { progressPct: 100 } : {})
-        }, t(stageKey));
-        if (resolvedPhase === 'completed') {
-          try { renderTurnFooterStats(); } catch { }
-        }
-      }
+    if (!prevCid) return;
+    const rec = getCompactionProgressRecord(prevCid);
+    if (!rec || rec.phase === 'completed') return;
+    if (!terminalPhase || terminalPhase === 'timeout_waiting' || terminalPhase === 'completed') {
+      if (reconcileCompactionCompletion(prevCid, { hostCompleted: terminalPhase === 'completed' })) return;
+      if (!COMPACTION_WORKING_PHASES.has(rec.phase)) return;
+      terminalPhase = 'waiting_checkpoint';
     }
+    const waiting = terminalPhase === 'waiting_checkpoint';
+    updateCompactionProgress(prevCid, {
+      phase: terminalPhase,
+      terminalConfirmedBy: waiting ? 'timeout_unverified' : (terminalPhase === 'cancelled' ? 'user_cancel' : 'error'),
+      detail: terminalDetail || (waiting ? t('compactProgress.detail.waitingEvidence') : '')
+    }, t(waiting ? 'compactProgress.stage.waiting_checkpoint'
+      : terminalPhase === 'cancelled' ? 'compactProgress.stage.cancelled' : 'compactProgress.stage.failed'));
   }
+
   earlyDisposeHooks.push(() => clearCompactingTransition('dispose'));
 
   function triggerImmediateCompactScan(cascadeId = null, opts = {}) {
@@ -27499,7 +27471,7 @@
       render();
       return;
     }
-    const hasBaselineScan = Boolean(state.scan?.session);
+    const hasBaselineScan = Number.isInteger(state.scan?.session?.lastCheckpointIndex);
     const prevCpIdx = hasBaselineScan && Number.isInteger(state.scan.session.lastCheckpointIndex)
       ? state.scan.session.lastCheckpointIndex
       : -1;
@@ -27512,24 +27484,31 @@
       baselineCheckpointIndex: prevCpIdx
     };
     const existingCp = getCompactionProgressRecord(cid);
-    const activeSrc = (existingCp && existingCp.phase === 'accepted' && nowMs - (existingCp.updatedAtMs || 0) < 15000)
-      ? existingCp.source
-      : 'host_or_manual';
-    const reusingAccepted = Boolean(existingCp && existingCp.phase === 'accepted' && nowMs - (existingCp.updatedAtMs || 0) < 15000);
+    // A reload or route switch loses the timer, but the persisted task may still
+    // be running. Resume only while the baseline hasn't been superseded.
+    const dispatch = pendingCompactDispatch?.cascadeId === cid ? pendingCompactDispatch : null;
+    const resume = !dispatch && existingCp && COMPACTION_WORKING_PHASES.has(existingCp.phase)
+      && nowMs - existingCp.updatedAtMs < 900000
+      && (!hasBaselineScan || existingCp.checkpointIndexBefore == null || prevCpIdx <= existingCp.checkpointIndexBefore);
+    if (resume && Number.isInteger(existingCp.checkpointIndexBefore)) {
+      state.compacting.baselineCheckpointIndex = existingCp.checkpointIndexBefore;
+      state.compacting.baselineHydrated = true;
+    }
     updateCompactionProgress(cid, {
-      isNewTask: !reusingAccepted,
-      taskKey: reusingAccepted ? existingCp.taskKey : `${cid}:${nowMs}`,
-      source: activeSrc,
+      isNewTask: !resume,
+      taskKey: resume ? existingCp.taskKey : `${cid}:${nowMs}`,
+      source: resume ? existingCp.source : 'host_or_manual',
       phase: 'compacting',
-      startedAtMs: reusingAccepted ? existingCp.startedAtMs : nowMs,
+      startedAtMs: resume ? existingCp.startedAtMs : nowMs,
       lastDispatchAtMs: nowMs,
-      beforeTokens: reusingAccepted ? (existingCp.beforeTokens ?? state.latest?.actual ?? null) : (state.latest?.actual ?? null),
+      beforeTokens: resume ? existingCp.beforeTokens : (state.latest?.actual ?? null),
       afterTokens: null,
       afterTokensSource: null,
-      baselineGeneratorCount: Number.isInteger(state.count) && state.count >= 0 ? state.count : null,
-      budget: state.latest?.budget ?? state.latest?.serviceLimit ?? existingCp?.budget ?? null,
-      checkpointIndexBefore: reusingAccepted && Number.isInteger(existingCp.checkpointIndexBefore) && existingCp.checkpointIndexBefore >= 0 ? existingCp.checkpointIndexBefore : prevCpIdx,
-      checkpointIndexAfter: null
+      baselineGeneratorCount: resume ? existingCp.baselineGeneratorCount : currentGeneratorCount(),
+      budget: resume ? existingCp.budget : (state.latest?.budget ?? state.latest?.serviceLimit ?? null),
+      checkpointIndexBefore: state.compacting.baselineHydrated ? state.compacting.baselineCheckpointIndex : null,
+      checkpointIndexAfter: null,
+      ...dispatch
     }, t('compactProgress.stage.compacting'));
     if (state.compactProbeTimer) clearInterval(state.compactProbeTimer);
     state.compactProbeTimer = setInterval(() => {
@@ -27996,7 +27975,7 @@
         };
         if (afterCompact) {
           state.latest = resolveEffectiveLatestWithCompaction(state.latest);
-          clearCompactingTransition();
+          reconcileCompactionCompletion(state.route, { latestCompacted: true, skipRender: true });
           state.requestAt = Date.now();
           state.requestError = '';
           render();
@@ -53448,6 +53427,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return [
       raw.callId || raw.id || '',
       raw.status || '',
+      raw.outcomeStatus || '',
+      raw.contextActualTokens === null ? 'pending' : raw.contextActualTokens ?? '',
       raw.outputTokens ?? raw.out ?? '',
       raw.inputTokens ?? raw.inp ?? '',
       raw.cacheReadTokens ?? raw.cacheTokens ?? raw.cap ?? '',
@@ -56363,6 +56344,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       } else if (typeof groupSessionCallsByTurns === 'function') {
         timelineData = groupSessionCallsByTurns([], liveCalls, { cascadeId: id, cascadeModelConfigs: configs });
+        // Regrouping the same polling tail does not add any boundary evidence.
+        if (timelineData) timelineData.partial = true;
       }
 
       if (gen !== state.generation || seq !== timelineFetchSeq || state.disposed || !sameRouteId(id, state.route)) return null;
@@ -56373,6 +56356,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         timelineDataUnchanged = Boolean(isRealBrowserDomRuntime() && state.sessionTimeline && nextTlSig && nextTlSig === lastRenderedTimelineDataSig);
         state.sessionTimeline = timelineData;
         state.lastTimelineFetchAt = Date.now();
+        if (timelineData.partial !== true) enrichCompletedCompactionMetrics(id, { skipRender: true });
       }
     } catch (e) {
       if (e?.name !== 'AbortError' && gen === state.generation && !state.disposed && sameRouteId(id, state.route)) {
@@ -57176,6 +57160,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       merged.thinkingTokens = prevCall.thinkingTokens;
       merged.responseTokens = prevCall.responseTokens;
       merged.totalTokens = prevCall.totalTokens;
+      if (prevCall.contextActualTokens != null && nextCall.contextActualTokens == null && !nextCall.error) {
+        merged.contextActualTokens = prevCall.contextActualTokens;
+      }
     }
     const takeNextDate = canAdoptNextDate(nextWm, prevWm);
     const takePrevDate = !takeNextDate && Boolean(prevWm.date || (prevWm.dateRank || 0) > (nextWm.dateRank || 0));
@@ -57451,7 +57438,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         system: scanSession?.groups?.system,
         definitions: scanSession?.groups?.definitions,
         previousLatest: baseRef,
-        beforeTokens: activeCompactRec?.beforeTokens ?? baseRef?.actual ?? null,
+        beforeTokens: activeCompactRec && (COMPACTION_WORKING_PHASES.has(activeCompactRec.phase)
+            || activeCompactRec.checkpointIndexAfter === effectiveCpIdx)
+          ? activeCompactRec.beforeTokens : baseRef?.actual,
         hostContextWindowUsage: hCwu,
         defaultBudgetFallback: resolveDefaultBudgetFallbackForCompaction(baseRef)
       });
@@ -57512,11 +57501,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         && Boolean(a.liveRealtimeConfirmed) === Boolean(b.liveRealtimeConfirmed)
         && a.sourceRevision === b.sourceRevision
         && a.agentRole === b.agentRole
+        && a.contextActualTokens === b.contextActualTokens
+        && a.stepIndex === b.stepIndex && a.generatorIndex === b.generatorIndex
       );
       const modelConfigsList = state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [];
       for (let i = 0; i < rows.length; i++) {
+        if (rows[i]?.cascadeId && !sameRouteId(rows[i].cascadeId, id)) continue;
         const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList }) : null;
         if (call && call.callId) {
+          call.generatorIndex = offset + i;
           const prevSessionCall = state.sessionCallsMap.get(call.callId);
           const prevSynced = state.syncedFinalMap.get(call.callId);
           const prevPending = state.pendingFinalCalls.get(call.callId);
@@ -57724,17 +57717,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (state.pendingFinalCalls.size > 0) {
         void flushPendingFinalCalls(wasHydrated);
       }
-      const wasCompactedBeforePoll = Boolean(state.latest?.compacted);
       let matchedPollRow = false;
-      let matchedPollRowMaxStep = -1;
-      let matchedPollGenIndex = -1;
       for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i]?.cascadeId && !sameRouteId(rows[i].cascadeId, id)) continue;
+        if (rows[i]?.agentRole === 'subagent' || rows[i]?.parentCascadeId) continue;
         const value = summarize(rows[i], { cascadeModelConfigs: state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [] });
         if (value) {
           matchedPollRow = true;
-          matchedPollGenIndex = offset + i;
-          matchedPollRowMaxStep = typeof extractGeneratorMaxStep === 'function' ? extractGeneratorMaxStep(rows[i]) : -1;
-          state.latest = resolveEffectiveLatestWithCompaction(value, rows[i], matchedPollGenIndex);
+          state.latest = resolveEffectiveLatestWithCompaction(value, rows[i], offset + i);
           const callInfo = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList }) : null;
           updateLiveSpeedTracker(id, rows[i], state.latest, callInfo);
           if (!state.latest?.compacted || state.latest?.postCompactSource === 'host_context_window_usage') {
@@ -57756,28 +57746,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       state.requestAt = Date.now(); state.requestError = '';
       if (typeof reconcileCompactionCompletion === 'function') {
         reconcileCompactionCompletion(id, {
-          afterTokens: state.latest?.actual ?? state.latest?.postCompactEstimate ?? null,
-          afterStepIndex: matchedPollRowMaxStep >= 0 ? matchedPollRowMaxStep : undefined,
           budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
           latestCompacted: Boolean(state.latest?.compacted),
           hasNewTurnActivity: Boolean(newestPollCall && newestPollCall.status === 'streaming')
         });
       }
-      if (typeof enrichCompletedCompactionMetrics === 'function') {
-        const isDirectTransitionOutOfCompact = Boolean(
-          wasCompactedBeforePoll
-          && matchedPollRow
-          && !state.latest?.compacted
-          && Number.isFinite(Number(state.latest?.actual))
-          && Number(state.latest?.actual) > 0
-        );
-        enrichCompletedCompactionMetrics(id, {
-          genIndex: matchedPollGenIndex >= 0 ? matchedPollGenIndex : undefined,
-          isDirectPostCompactPoll: isDirectTransitionOutOfCompact,
-          directPostCompactActual: isDirectTransitionOutOfCompact ? Number(state.latest.actual) : undefined,
-          budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null
-        });
-      }
+      enrichCompletedCompactionMetrics(id);
       const latestSessionRecForNp = newestPollCall || (Array.isArray(state.sessionCalls) && state.sessionCalls.length ? state.sessionCalls[state.sessionCalls.length - 1] : null);
       if (latestSessionRecForNp && latestSessionRecForNp.status === 'streaming') {
         try { typingPredictorCtrl?.notifyHostStreamingStart?.(); } catch { }
@@ -57877,6 +57851,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const scannedInProgressCpIdx = Number.isInteger(result.data.session?.inProgressCheckpointIndex)
         ? result.data.session.inProgressCheckpointIndex
         : -1;
+      let scanConfirmedCompletion = false;
       if (scannedInProgressCpIdx >= 0 && !state.compacting && id === state.route) {
         beginCompactingTransition(id);
       }
@@ -57887,26 +57862,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             && !state.lastDomCompactingActive
             && scannedInProgressCpIdx < 0;
           if (firstScanAlreadyCompacted) {
-            clearCompactingTransition('completed');
+            scanConfirmedCompletion = true;
           } else {
             state.compacting.baselineCheckpointIndex = scannedCpIdx;
             state.compacting.baselineHydrated = true;
           }
         } else if (scannedCpIdx > state.compacting.baselineCheckpointIndex && scannedInProgressCpIdx < 0) {
-          const recCpReady = getCompactionProgressRecord(id);
-          const resolvedCpReady = resolveCompactionAfterMetrics({
-            beforeTokens: recCpReady?.beforeTokens ?? null,
-            cpAfter: scannedCpIdx,
-            latest: result.data.latest
-          });
-          updateCompactionProgress(id, {
-            phase: 'checkpoint_ready',
-            checkpointIndexAfter: scannedCpIdx,
-            afterTokens: resolvedCpReady.afterTokens,
-            afterTokensSource: resolvedCpReady.afterTokensSource,
-            budget: result.data.latest?.budget ?? state.latest?.budget ?? null
-          }, t('compactProgress.stage.checkpoint_ready'));
-          clearCompactingTransition('completed');
+          scanConfirmedCompletion = true;
         } else if (state.compacting.domEndedAtMs > 0 && scanStartedAtMs >= state.compacting.domEndedAtMs) {
           state.compacting.postDomEndScans = (state.compacting.postDomEndScans || 0) + 1;
         }
@@ -57943,18 +57905,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         reconcileCompactionCompletion(id, {
           scannedCpIdx,
           inProgressCpIdx: scannedInProgressCpIdx,
-          afterTokens: state.latest?.actual ?? state.latest?.postCompactEstimate ?? null,
-          budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
-          latestCompacted: Boolean(state.latest?.compacted || result.data.latest?.compacted),
+          hostCompleted: scanConfirmedCompletion,
+          latest: result.data.latest,
+          budget: result.data.latest?.budget ?? result.data.latest?.serviceLimit ?? null,
+          latestCompacted: Boolean(result.data.latest?.compacted),
           skipRender: true
         });
       }
-      if (typeof enrichCompletedCompactionMetrics === 'function') {
-        enrichCompletedCompactionMetrics(id, {
-          budget: state.latest?.budget ?? state.latest?.serviceLimit ?? null,
-          skipRender: true
-        });
-      }
+      enrichCompletedCompactionMetrics(id, { skipRender: true });
       if (isContextPanelDomVisible()) renderFiles(result.data.session);
       else deferredContextPanelRenderDirty = true;
       if (state.historyDrawerOpen || (showTurnFooterStats && state.sessionTimeline)) scheduleLatestCallRefresh({ allowTimelineRefresh: true });
@@ -66225,6 +66183,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     formatNativeSlashCommandPayloadForTest: (cmd) => formatNativeSlashCommandPayload(cmd),
     inspectNativeSlashCommandEditorStateForTest: (editor, cmd) => inspectNativeSlashCommandEditorState(editor, cmd),
     requestOfficialCompactForTest: (auto = false, cmd = 'compact') => requestOfficialCompact(auto, cmd),
+    beginCompactingTransitionForTest: () => beginCompactingTransition(state.route),
+    requestPollForTest: () => requestPoll(state.generation, state.route),
+    scanForTest: () => scan(state.generation, state.route, true),
     updateCompactionProgressForTest: (cid, patch, label) => updateCompactionProgress(cid, patch, label),
     reconcileCompactionCompletionForTest: (cid, opts) => reconcileCompactionCompletion(cid, opts),
     enrichCompletedCompactionMetricsForTest: (cid, opts) => enrichCompletedCompactionMetrics(cid, opts),

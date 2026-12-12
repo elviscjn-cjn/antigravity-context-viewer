@@ -696,7 +696,10 @@ test('Batch03 文案合规: 本批新增全部简中、繁中、英文词条严�
 // 单浏览器原生退场、预设 2D 浮起拖拽、1500ms 轻提示与径向/悬停零重叠
 // =========================================================================
 
-test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸文本/字面量强拒发与 handoff 预留', async () => {
+test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸文本/字面量强拒发与 handoff 预留', () => checkCompactDispatch(false));
+test('Issue #258: 宿主点击时同步进入压缩，确认回调不得重建任务', () => checkCompactDispatch(true));
+
+async function checkCompactDispatch(hostStartsImmediately) {
   const routeId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   const h = createBatch03Harness({ useRealTimers: true, pathname: `/c/${routeId}` });
   try {
@@ -752,6 +755,7 @@ test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸�
     let sendClicks = 0;
     sendBtn.addEventListener('click', () => {
       sendClicks += 1;
+      if (hostStartsImmediately) h.api.beginCompactingTransitionForTest();
       editor.replaceChildren();
       editor.textContent = '';
     });
@@ -799,11 +803,14 @@ test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸�
     assert.equal(sentOk, true, '还原出唯一原生实体节点后必须成功提交');
     assert.equal(sendClicks, 1, '合法实体节点必须恰好触发 1 次发送');
     const snapAfterSend = h.api.buildCompactionProgressSnapshotForTest();
-    assert.equal(snapAfterSend.phase, 'accepted', '提交后进度页必须立即进入 accepted');
+    assert.equal(snapAfterSend.phase, hostStartsImmediately ? 'compacting' : 'accepted');
+    const history = h.api.getCompactionHistoryForTest(routeId);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].source, 'plugin_manual');
   } finally {
     h.dispose();
   }
-});
+}
 
 test('Batch03 硬验证补证 2: 压缩完成后立即收口并冻结耗时，防止 232.6s 滞留与历史 DOM 重燃', () => {
   const cid = '274d1a3c-89c4-434f-a9ce-24977dfccb58';
@@ -3298,186 +3305,406 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
   }
 });
 
-test('Issue #258: 超长会话压缩完成遇虚高宿主估算不锁死 0 释放，并在首轮真实账单到达后自动回填', () => {
-  const cid = 'a336689d-c892-43df-a7f4-9cebdcf42b80';
-  const h = createBatch03Harness({ pathname: `/c/${cid}`, localStorage: { ag_show_turn_footer_stats: 'true' } });
-  try {
-    const startTs = Date.now() - 52000;
-    h.api.updateCompactionProgressForTest(cid, {
-      isNewTask: true,
-      taskKey: `${cid}:${startTs}`,
-      source: 'plugin_manual',
-      phase: 'compacting',
-      startedAtMs: startTs,
-      beforeTokens: 463885,
-      budget: 512000,
-      checkpointIndexBefore: 10614
-    }, '压缩上下文中');
+const compactSessionId = '00000000-0000-4000-8000-000000002258';
+const otherCompactSessionId = '00000000-0000-4000-8000-000000003258';
 
-    // 1. 压缩刚结束时仅拿到虚高的宿主估算 495833 >= 463885 -> 结案为 completed，但 afterTokens 置 null 等待同步（不锁死 0 释放）
-    const settled = h.api.reconcileCompactionCompletionForTest(cid, {
-      scannedCpIdx: 10844,
-      inProgressCpIdx: -1,
-      afterTokens: 495833,
-      budget: 512000,
-      latestCompacted: true,
-      skipRender: true
-    });
-    assert.equal(settled, true);
-    const snapPending = h.api.buildCompactionProgressSnapshotForTest();
-    assert.equal(snapPending.phase, 'completed');
-    assert.equal(snapPending.afterContextLabel, '--', '虚高估算被拒后压缩后用量应显示待同步占位而非 495.8K 或 0');
-    const frozenCompletedAt = snapPending.completedAtMs;
-    assert.ok(frozenCompletedAt > 0);
-    const histPending = h.api.getCompactionHistoryForTest(cid);
-    assert.equal(histPending[histPending.length - 1].afterTokens, null);
-    assert.equal(histPending[histPending.length - 1].releasedTokens, null);
-
-    // 1.5 验证 afterTokens=null 时 DOM 尾标显示待同步（绝不误将 Number(null)=0 算成 100.0% 释放）
-    const conv1 = h.makeEl('div');
-    const compactWrap1 = h.makeEl('article');
-    compactWrap1.setAttribute('data-turn-index', '1');
-    const compactEnt1 = h.makeEl('span');
-    compactEnt1.setAttribute('data-slash-command', 'compact');
-    compactEnt1.textContent = 'compact';
-    compactWrap1.appendChild(compactEnt1);
-    const compactTb1 = h.makeEl('div');
-    compactTb1.setAttribute('data-testid', 'cascade-system-message-toolbar');
-    compactTb1.appendChild(h.makeEl('div'));
-    compactWrap1.appendChild(compactTb1);
-    conv1.appendChild(compactWrap1);
-    h.body.appendChild(conv1);
-    h.sandbox.document.querySelectorAll = (sel) => {
-      if (sel.includes('cascade-system-message-toolbar')) return [compactTb1];
-      if (sel.includes('.ag-cm-turn-footer')) return conv1.querySelectorAll('.ag-cm-turn-footer');
-      return [];
-    };
-    h.api.setSessionCallsForTest([
-      { callId: 'c-10844', cascadeId: cid, status: 'final', stepIndex: 10844, timestamp: startTs + 50000, inputTokens: 429781, outputTokens: 5665, cacheReadTokens: 0, totalTokens: 435446 }
-    ]);
-    h.api.renderTurnFooterStatsForTest();
-    const detailNull = compactTb1.querySelector('.ag-cm-compact-footer-detail');
-    assert.ok(detailNull, '压缩轮次应渲染详情节点');
-    assert.equal(detailNull.textContent.includes('100.0%'), false, 'afterTokens=null 不得误算为 100.0% 释放');
-    assert.equal(detailNull.textContent.includes('0.0%'), false, '虚高估算被拒后不得显示 0.0% 释放');
-    assert.match(detailNull.textContent, /待同步|pending/i);
-
-    // 2. 若仅拿到缺少边界覆盖的远端尾部调用（如冷重载 50 轮后），不得误用远端高用量覆盖
-    const ignoredNonContiguous = h.api.enrichCompletedCompactionMetricsForTest(cid, {
-      calls: [{ stepIndex: 10919, inputTokens: 388542, outputTokens: 5713 }],
-      skipRender: true
-    });
-    assert.equal(ignoredNonContiguous, false, '未覆盖检查点边界的晚轮调用不得误回填');
-    assert.equal(h.api.getCompactionHistoryForTest(cid).at(-1).afterTokens, null);
-
-    // 3. 拿到覆盖检查点边界的首轮真实压缩后账单 (step 10848: 63473 + 35462 + 2376 = 101311) -> 准确回填且保持 completedAtMs 不变
-    const enriched = h.api.enrichCompletedCompactionMetricsForTest(cid, {
-      calls: [
-        { stepIndex: 10840, inputTokens: 2324, cacheReadTokens: 460022, outputTokens: 1539 },
-        { stepIndex: 10848, inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 2376 },
-        { stepIndex: 10854, inputTokens: 40869, cacheReadTokens: 84529, outputTokens: 551 }
-      ],
-      budget: 512000,
-      skipRender: true
-    });
-    assert.equal(enriched, true);
-    const histEnriched = h.api.getCompactionHistoryForTest(cid).at(-1);
-    assert.equal(histEnriched.afterTokens, 101311);
-    assert.equal(histEnriched.afterTokensSource, 'actual');
-    assert.equal(histEnriched.releasedTokens, 362574);
-    assert.equal(histEnriched.releasedPct, 78.2);
-    assert.equal(histEnriched.completedAtMs, frozenCompletedAt, '回填真实账单不得改写原始完成时间');
-
-    // 4. 锁定 actual 后，后续再次回填不再变更
-    const secondEnrich = h.api.enrichCompletedCompactionMetricsForTest(cid, {
-      directPostCompactActual: 394255,
-      skipRender: true
-    });
-    assert.equal(secondEnrich, false, '已锁定 actual 后不得被后续增长轮次覆盖');
-    assert.equal(h.api.getCompactionHistoryForTest(cid).at(-1).afterTokens, 101311);
-  } finally {
-    h.dispose();
-  }
-
-  // 5. 回归验证：DOM 尾标在 afterTokens=null 时显示待同步（绝不误将 Number(null)=0 算成 100% 释放），
-  //    且对 localStorage 已持久化的旧脏记录 (463885 -> 495833, 0 释放) 可在获得首轮账单后自动自愈
-  const legacyCid = 'b447790e-d903-44ef-b805-0dfced053c91';
-  const legacyHist = {
-    [legacyCid]: [{
-      cascadeId: legacyCid,
-      taskKey: `${legacyCid}:1797092481358`,
-      source: 'plugin_manual',
-      phase: 'completed',
-      terminalConfirmedBy: 'checkpoint_evidence',
-      startedAtMs: 1797092481358,
-      updatedAtMs: 1797092534142,
-      completedAtMs: 1797092534142,
-      settledTaskKey: `${legacyCid}:1797092481358`,
-      settledCheckpointIndex: 10844,
-      beforeTokens: 463885,
-      afterTokens: 495833,
-      releasedTokens: 0,
-      releasedPct: 0,
-      budget: 512000,
-      checkpointIndexBefore: 10614,
-      checkpointIndexAfter: 10844,
-      progressPct: 100,
-      detail: '',
-      events: []
-    }]
+function pendingCompactHistory(cp, completedAtMs) {
+  const taskKey = `${compactSessionId}:${cp}`;
+  return {
+    cascadeId: compactSessionId, taskKey, settledTaskKey: taskKey, source: 'plugin_manual',
+    phase: 'completed', terminalConfirmedBy: 'checkpoint_evidence',
+    startedAtMs: completedAtMs - 50000, completedAtMs, updatedAtMs: completedAtMs,
+    checkpointIndexBefore: cp - 100, checkpointIndexAfter: cp, settledCheckpointIndex: cp,
+    beforeTokens: 463885, afterTokens: null, releasedTokens: null, releasedPct: null, budget: 512000
   };
-  const h2 = createBatch03Harness({
-    pathname: `/c/${legacyCid}`,
-    localStorage: {
-      ag_show_turn_footer_stats: 'true',
-      ag_cm_compaction_history_v1: JSON.stringify(legacyHist)
-    }
+}
+
+function compactGenerator(stepIndex, inputTokens, outputTokens, status = 'final') {
+  return {
+    callId: `call-${stepIndex}`, stepIndices: [stepIndex], status, isStreaming: status === 'streaming',
+    chatModel: { model: 'test', usage: { inputTokens, outputTokens } }
+  };
+}
+
+function createCompactHarness(t, history = [pendingCompactHistory(200, Date.now() - 10000)]) {
+  const cid = compactSessionId;
+  const h = createBatch03Harness({
+    pathname: `/c/${cid}`,
+    localStorage: { ag_show_turn_footer_stats: 'true', ag_cm_compaction_history_v1: JSON.stringify({ [cid]: history }) }
   });
-  try {
-    // 构造压缩轮次 DOM 校验 pending 态与自愈后态
-    const conv = h2.makeEl('div');
-    const compactTurnWrap = h2.makeEl('article');
-    const compactEntity = h2.makeEl('span');
-    compactEntity.setAttribute('data-slash-command', 'compact');
-    compactEntity.textContent = 'compact';
-    compactTurnWrap.appendChild(compactEntity);
-    const compactTb = h2.makeEl('div');
-    compactTb.setAttribute('data-testid', 'cascade-system-message-toolbar');
-    const compactRow = h2.makeEl('div');
-    compactTb.appendChild(compactRow);
-    compactTurnWrap.appendChild(compactTb);
-    conv.appendChild(compactTurnWrap);
-    h2.body.appendChild(conv);
-    h2.sandbox.document.querySelectorAll = (sel) => {
-      if (sel.includes('cascade-system-message-toolbar')) return [compactTb];
-      if (sel.includes('.ag-cm-turn-footer')) return conv.querySelectorAll('.ag-cm-turn-footer');
-      return [];
-    };
-    compactTurnWrap.setAttribute('data-turn-index', '1');
-    h2.api.setSessionCallsForTest([
-      { callId: 'c-legacy-compact', cascadeId: legacyCid, status: 'final', stepIndex: 10844, timestamp: 1797092534142, inputTokens: 429781, outputTokens: 5665, cacheReadTokens: 0, totalTokens: 435446 }
-    ]);
-
-    // 先验证旧脏记录在获得首轮实测账单后完成自愈并保留原 completedAtMs
-    const healed = h2.api.enrichCompletedCompactionMetricsForTest(legacyCid, {
-      calls: [
-        { stepIndex: 10840, inputTokens: 2324, cacheReadTokens: 460022, outputTokens: 1539 },
-        { stepIndex: 10848, inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 2376 }
-      ],
-      budget: 512000
+  t.after(() => h.dispose());
+  const records = () => h.api.getCompactionHistoryForTest(cid);
+  const latest = () => records().at(-1);
+  const scanData = {
+    conversation: cid,
+    session: { lastCheckpointIndex: 200, inProgressCheckpointIndex: -1 },
+    latest: {
+      compacted: true, actual: null, postCompactEstimate: 5724,
+      postCompactSource: 'local_post_checkpoint_midpoint', checkpointIndex: 200, budget: 512000
+    }
+  };
+  const poll = async rows => {
+    h.sandbox.fetch = async url => ({
+      ok: true,
+      json: async () => url.includes('GetCascadeTrajectoryGeneratorMetadata') ? { generatorMetadata: rows } : {}
     });
-    assert.equal(healed, true, '旧版持久化 0 释放脏记录应能被首轮实测账单自动自愈');
-    const healedRec = h2.api.getCompactionHistoryForTest(legacyCid).at(-1);
-    assert.equal(healedRec.afterTokens, 101311);
-    assert.equal(healedRec.releasedTokens, 362574);
-    assert.equal(healedRec.releasedPct, 78.2);
-    assert.equal(healedRec.completedAtMs, 1797092534142);
+    await h.api.requestPollForTest();
+    assert.equal(h.api.snapshot().requestError, '');
+  };
+  return { ...h, cid, records, latest, scanData, poll };
+}
 
-    h2.api.renderTurnFooterStatsForTest();
-    const detailAfterHeal = compactTb.querySelector('.ag-cm-compact-footer-detail');
-    assert.ok(detailAfterHeal);
-    assert.match(detailAfterHeal.textContent, /78\.2%/);
-  } finally {
-    h2.dispose();
+function compactCall(cid, stepIndex, inputTokens, outputTokens, cacheReadTokens = 0) {
+  return { cascadeId: cid, callId: `call-${stepIndex}`, status: 'final', stepIndex, inputTokens, cacheReadTokens, outputTokens };
+}
+
+function mountCompactFooter(h, timestamp) {
+  const wrap = h.makeEl('article');
+  wrap.setAttribute('data-turn-index', '1');
+  const command = h.makeEl('span');
+  command.setAttribute('data-slash-command', 'compact');
+  command.textContent = 'compact';
+  wrap.appendChild(command);
+  const toolbar = h.makeEl('div');
+  toolbar.setAttribute('data-testid', 'cascade-system-message-toolbar');
+  toolbar.appendChild(h.makeEl('div'));
+  wrap.appendChild(toolbar);
+  h.body.appendChild(wrap);
+  h.sandbox.document.querySelectorAll = sel => {
+    if (sel.includes('cascade-system-message-toolbar')) return [toolbar];
+    if (sel.includes('.ag-cm-turn-footer')) return wrap.querySelectorAll('.ag-cm-turn-footer');
+    return [];
+  };
+  h.api.setSessionCallsForTest([
+    { ...compactCall(h.cid, 10844, 429781, 5665), timestamp, totalTokens: 435446 }
+  ]);
+  return () => {
+    h.api.renderTurnFooterStatsForTest();
+    const detail = toolbar.querySelector('.ag-cm-compact-footer-detail');
+    assert.ok(detail, '压缩轮次应渲染详情节点');
+    return detail.textContent;
+  };
+}
+
+test('Issue #258: 虚高宿主估算待同步，首笔实测回填后冻结', (t) => {
+  const h = createCompactHarness(t, []);
+  const { api, cid, latest } = h;
+  const startTs = Date.now() - 52000;
+  api.updateCompactionProgressForTest(cid, {
+    isNewTask: true, taskKey: `${cid}:${startTs}`, source: 'plugin_manual', phase: 'compacting',
+    startedAtMs: startTs, beforeTokens: 463885, budget: 512000, checkpointIndexBefore: 10614
+  }, '压缩上下文中');
+  const settled = api.reconcileCompactionCompletionForTest(cid, {
+    scannedCpIdx: 10844, inProgressCpIdx: -1, afterTokens: 495833,
+    budget: 512000, latestCompacted: true, skipRender: true
+  });
+  assert.equal(settled, true);
+  const pending = api.buildCompactionProgressSnapshotForTest();
+  assert.equal(pending.phase, 'completed');
+  assert.equal(pending.afterContextLabel, '--');
+  assert.ok(pending.completedAtMs > 0);
+  assert.equal(latest().afterTokens, null);
+  assert.equal(latest().releasedTokens, null);
+  const footer = mountCompactFooter(h, startTs + 50000);
+  const detail = footer();
+  assert.doesNotMatch(detail, /100\.0%|0\.0%/);
+  assert.match(detail, /待同步|pending/i);
+
+  const before = compactCall(cid, 10840, 2324, 1539, 460022);
+  const first = compactCall(cid, 10848, 63473, 2376, 35462);
+  const later = compactCall(cid, 10854, 40869, 551, 84529);
+  const enrich = calls => api.enrichCompletedCompactionMetricsForTest(cid, { calls, budget: 512000, skipRender: true });
+  assert.equal(enrich([compactCall(cid, 10919, 388542, 5713)]), false, '冷加载晚轮缺少边界');
+  assert.equal(latest().afterTokens, null);
+  assert.equal(enrich([compactCall(cid, null, 300000, 1), later]), false, '缺失的步号不能当作第 0 步');
+  assert.equal(enrich([before, first, later]), true);
+  assert.equal(latest().afterTokens, 101311);
+  assert.equal(latest().afterTokensSource, 'actual');
+  assert.equal(latest().releasedTokens, 362574);
+  assert.equal(latest().releasedPct, 78.2);
+  assert.equal(latest().completedAtMs, pending.completedAtMs);
+  assert.equal(enrich([before, compactCall(cid, 10854, 394000, 255)]), false);
+  assert.equal(latest().afterTokens, 101311);
+});
+
+test('Issue #258: 旧版历史的虚高读数在得到实测前显示待同步，校准后更新尾标', (t) => {
+  const completedAt = Date.now() - 3000;
+  const h = createCompactHarness(t, [{
+    ...pendingCompactHistory(10844, completedAt),
+    checkpointIndexBefore: 10614, afterTokens: 495833, releasedTokens: 0, releasedPct: 0, progressPct: 100
+  }]);
+  const { api, cid, latest } = h;
+  const footer = mountCompactFooter(h, completedAt);
+  assert.match(footer(), /待同步|pending/i);
+  const healed = api.enrichCompletedCompactionMetricsForTest(cid, {
+    calls: [compactCall(cid, 10840, 2324, 1539, 460022), compactCall(cid, 10848, 63473, 2376, 35462)],
+    budget: 512000
+  });
+  assert.equal(healed, true);
+  assert.equal(latest().afterTokens, 101311);
+  assert.equal(latest().releasedTokens, 362574);
+  assert.equal(latest().releasedPct, 78.2);
+  assert.equal(latest().completedAtMs, completedAt);
+  assert.match(footer(), /78\.2%/);
+});
+
+test('Issue #258: 刷新后按真实时间线回填连续压缩，首轮超过 32 步也可核对', (t) => {
+  const now = Date.now();
+  const { api, cid, records } = createCompactHarness(t, [
+    pendingCompactHistory(200, now - 100000), pendingCompactHistory(300, now - 10000)
+  ]);
+  const timeline = core.groupSessionCallsByTurns([], [
+    compactCall(cid, 196, 462346, 1539),
+    compactCall(cid, 240, 98935, 2376),
+    compactCall(cid, 296, 462346, 1539),
+    compactCall(cid, 304, 93000, 427)
+  ], { cascadeId: cid });
+  timeline.contextChangeEvents = [{ type: 'compaction', checkpointIndex: 200 }, { type: 'compaction', checkpointIndex: 300 }];
+  api.setSessionTimelineForTest(timeline);
+  api.enrichCompletedCompactionMetricsForTest(cid, { skipRender: true });
+  assert.deepEqual(Array.from(records(), r => [r.checkpointIndexAfter, r.afterTokens, r.completedAtMs]), [
+    [200, 101311, now - 100000], [300, 93427, now - 10000]
+  ]);
+});
+
+test('Issue #258: 旧尾标匹配时间最接近的压缩记录', (t) => {
+  const then = Date.now() - 100000;
+  const h = createCompactHarness(t, [
+    { ...pendingCompactHistory(10844, then), afterTokensSource: 'actual', afterTokens: 101311 },
+    { ...pendingCompactHistory(10944, then + 90000), afterTokensSource: 'actual', afterTokens: 300000 }
+  ]);
+  const render = mountCompactFooter(h, then);
+  assert.match(render(), /待同步|pending/i);
+  h.api.setSessionTimelineForTest({ cascadeId: h.cid, turns: [{
+    isCompactionTurn: true, turnIndex: 1, stepIndex: 10840, timestamp: then,
+    calls: [{ ...compactCall(h.cid, 10840, 462346, 1539), timestamp: then }]
+  }] });
+  assert.match(render(), /78\.2%/);
+});
+
+test('Issue #258: 扫描及时间线中的额外检查点也能阻止跨压缩借账', (t) => {
+  for (const useScan of [false, true]) {
+    const { api, cid, latest } = createCompactHarness(t);
+    const timeline = core.groupSessionCallsByTurns([], [
+      compactCall(cid, 196, 462346, 1539), compactCall(cid, 224, 98935, 2376)
+    ], { cascadeId: cid });
+    if (useScan) api.setComposerStateForTest({ route: cid, scan: { conversation: cid, session: { lastCheckpointIndex: 220 } } });
+    else timeline.contextChangeEvents = [{ type: 'compaction', checkpointIndex: 220 }];
+    api.setSessionTimelineForTest(timeline);
+    api.enrichCompletedCompactionMetricsForTest(cid, { skipRender: true });
+    assert.equal(latest().afterTokens, null);
   }
 });
+
+test('Issue #258: 同一会话后一次压缩的首轮不能借给前一条缺账记录', (t) => {
+  const now = Date.now();
+  const { api, cid, records } = createCompactHarness(t, [
+    pendingCompactHistory(200, now - 100000), pendingCompactHistory(300, now - 10000)
+  ]);
+  const timeline = core.groupSessionCallsByTurns([], [
+    compactCall(cid, 196, 462346, 1539), compactCall(cid, 304, 93000, 427)
+  ], { cascadeId: cid });
+  api.setSessionTimelineForTest(timeline);
+  api.enrichCompletedCompactionMetricsForTest(cid, { skipRender: true });
+  assert.deepEqual(Array.from(records(), r => r.afterTokens), [null, 93427]);
+});
+
+test('Issue #258: 稀疏调用池只能使用本会话边界后的近邻账单', (t) => {
+  const { api, cid, latest } = createCompactHarness(t);
+  const enrich = calls => api.enrichCompletedCompactionMetricsForTest(cid, { calls, skipRender: true });
+  const before = compactCall(cid, 196, 462346, 1539);
+  const near = compactCall(cid, 232, 98935, 2376);
+  assert.equal(enrich([before, compactCall(cid, 233, 120000, 11)]), false);
+  assert.equal(enrich([compactCall(otherCompactSessionId, 196, 462346, 1539), near]), false);
+  assert.equal(enrich([before, compactCall(otherCompactSessionId, 204, 93000, 427)]), false);
+  assert.equal(latest().afterTokens, null);
+  assert.equal(enrich([before, near]), true);
+  assert.equal(latest().afterTokens, 101311);
+});
+
+test('Issue #258: 稀疏轮询已知生成器基线时不跨索引缺口，零基线也有效', (t) => {
+  for (const baseline of [0, 5]) {
+    const { api, cid, latest } = createCompactHarness(t, [
+      { ...pendingCompactHistory(200, Date.now() - 10000), baselineGeneratorCount: baseline }
+    ]);
+    const first = { ...compactCall(cid, 204, 98935, 2376), generatorIndex: baseline };
+    const late = { ...compactCall(cid, 210, 130000, 1), generatorIndex: baseline + 2 };
+    const before = { ...compactCall(cid, 196, 462346, 1539), generatorIndex: baseline - 1 };
+    const enrich = calls => api.enrichCompletedCompactionMetricsForTest(cid, { calls, skipRender: true });
+    assert.equal(enrich([before, late]), false);
+    assert.equal(enrich([first, late]), true);
+    assert.equal(latest().afterTokens, 101311);
+  }
+});
+
+test('Issue #258: 有剩余量时尾标不得四舍五入显示全部释放', (t) => {
+  const then = Date.now() - 3000;
+  const h = createCompactHarness(t, [pendingCompactHistory(10844, then)]);
+  const render = mountCompactFooter(h, then);
+  h.api.enrichCompletedCompactionMetricsForTest(h.cid, {
+    calls: [compactCall(h.cid, 10840, 462346, 1539), compactCall(h.cid, 10848, 10, 2)]
+  });
+  assert.ok(h.latest().releasedPct < 100 && h.latest().releasedPct > 99.9);
+  assert.match(render(), />99\.9%/);
+});
+
+test('Issue #258: 真实时间线使用重试后的账单，包含读写缓存', (t) => {
+  const { api, cid, latest } = createCompactHarness(t);
+  const retry = compactGenerator(204, 500, 30);
+  retry.chatModel.retryInfos = [
+    { error: 'request failed' },
+    { usage: { inputTokens: 1000, cacheCreationInputTokens: 200, cacheReadTokens: 300, outputTokens: 4 } }
+  ];
+  const calls = [compactGenerator(196, 462346, 1539), retry].map(row => core.parseGeneratorCall(row, cid));
+  api.setSessionTimelineForTest(core.groupSessionCallsByTurns([], calls, { cascadeId: cid }));
+  api.enrichCompletedCompactionMetricsForTest(cid, { skipRender: true });
+  assert.equal(latest().afterTokens, 1504);
+  assert.equal(latest().afterTokensSource, 'actual');
+});
+
+test('Issue #258: 无基线时不显示释放率，实测未减少时显示零释放', (t) => {
+  for (const beforeTokens of [null, 50]) {
+    const completedAt = Date.now() - 1000;
+    const h = createCompactHarness(t, [{ ...pendingCompactHistory(10844, completedAt), beforeTokens }]);
+    const footer = mountCompactFooter(h, completedAt);
+    h.api.enrichCompletedCompactionMetricsForTest(h.cid, {
+      calls: [compactCall(h.cid, 10840, 49, 1), compactCall(h.cid, 10848, 91, 2)]
+    });
+    assert.equal(h.latest().afterTokens, 93);
+    assert.equal(h.latest().releasedPct, beforeTokens === null ? null : 0);
+    assert.match(footer(), beforeTokens === null ? /待同步|pending/i : /(?:已释放|released) 0 · 0\.0%/i);
+  }
+});
+
+test('Issue #258: 轮询首包与部分输出不能锁定实测，final 才落盘且耗时不变', async (t) => {
+  const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t);
+  api.setComposerStateForTest({ route: cid, scan: scanData, latest: scanData.latest });
+  const { completedAtMs, settledTaskKey } = latest();
+  const before = compactGenerator(196, 462346, 1539);
+  for (const output of [0, 37]) {
+    await poll([before, compactGenerator(204, 98935, output, 'streaming')]);
+    assert.equal(api.snapshot().latest.actual, 98935 + output);
+    assert.equal(latest().afterTokens, null);
+    assert.notEqual(latest().afterTokensSource, 'actual');
+  }
+  await poll([before, compactGenerator(204, 98935, 2376)]);
+  const persisted = JSON.parse(sandbox.localStorage.getItem('ag_cm_compaction_history_v1'))[cid].at(-1);
+  assert.equal(persisted.phase, 'completed');
+  assert.equal(persisted.afterTokensSource, 'actual');
+  assert.equal(persisted.afterTokens, 101311);
+  assert.equal(persisted.releasedTokens, 362574);
+  assert.equal(persisted.releasedPct, 78.2);
+  assert.equal(persisted.completedAtMs, completedAtMs);
+  assert.equal(persisted.settledTaskKey, settledTaskKey);
+});
+
+test('Issue #258: 时间线可补全轮询尚未结束的同一笔调用，不能串到同一步的另一笔', (t) => {
+  const { api, cid, latest } = createCompactHarness(t);
+  const before = compactCall(cid, 196, 462346, 1539);
+  const first = compactCall(cid, 204, 98935, 2376);
+  api.setSessionCallsForTest([before, { ...first, status: 'streaming', outputTokens: 0 }]);
+  const sync = call => {
+    api.setSessionTimelineForTest(core.groupSessionCallsByTurns([], [before, call], { cascadeId: cid }));
+    api.enrichCompletedCompactionMetricsForTest(cid, { skipRender: true });
+  };
+  sync({ ...first, callId: 'other', outputTokens: 501 });
+  assert.equal(latest().afterTokens, null);
+  sync(first);
+  assert.equal(latest().afterTokens, 101311);
+});
+
+test('Issue #258: 同批轮询只把首条成功实测入账，顶栏仍取最新调用', async (t) => {
+  const { api, cid, latest, poll, scanData } = createCompactHarness(t);
+  api.setComposerStateForTest({ route: cid, scan: scanData, latest: scanData.latest });
+  const failed = compactGenerator(202, 100000, 9);
+  failed.chatModel.error = 'request failed';
+  await poll([
+    compactGenerator(196, 462346, 1539),
+    { ...compactGenerator(201, 2000, 50), agentRole: 'subagent' },
+    failed,
+    { ...compactGenerator(203, 9000, 10), outcomeStatus: 'network' },
+    { ...compactGenerator(203, 9000, 10), cascadeId: otherCompactSessionId },
+    compactGenerator(204, 98935, 2376), compactGenerator(210, 170000, 500),
+    { ...compactGenerator(211, 8000, 20), cascadeId: otherCompactSessionId }
+  ]);
+  assert.equal(api.snapshot().latest.actual, 170500);
+  assert.equal(latest().afterTokens, 101311);
+});
+
+test('Issue #258: 首次压缩期间刷新，回来时首轮已结束，区分确知无检查点与未知', async (t) => {
+  for (const baseline of [-1, null]) {
+    const { api, latest, sandbox, scanData, poll } = createCompactHarness(t, [{
+      ...pendingCompactHistory(200, Date.now() - 10000), phase: 'compacting',
+      checkpointIndexBefore: baseline, checkpointIndexAfter: null, settledCheckpointIndex: null,
+      completedAtMs: null, settledTaskKey: null
+    }]);
+    sandbox.window.contextMeterAPI.scan = async () => ({ ok: true, data: {
+      ...scanData, session: { ...scanData.session, lastModelStepAt: 204 },
+      latest: { actual: 101311, compacted: false }, scannedAt: Date.now() + 1000
+    } });
+    await api.scanForTest();
+    await poll([compactGenerator(196, 462346, 1539), compactGenerator(204, 98935, 2376)]);
+    assert.equal(latest().afterTokens, baseline === -1 ? 101311 : null);
+  }
+});
+
+test('Issue #258: 压缩中刷新后沿用同一任务和压缩前基线', async (t) => {
+  const active = createCompactHarness(t, []);
+  const startedAtMs = Date.now() - 5000;
+  active.api.updateCompactionProgressForTest(active.cid, {
+    taskKey: 'reload', phase: 'compacting', isNewTask: true, source: 'plugin_manual',
+    startedAtMs, beforeTokens: 463885, baselineGeneratorCount: 1, checkpointIndexBefore: 100
+  });
+  const stored = JSON.parse(active.sandbox.localStorage.getItem('ag_cm_compaction_history_v1'));
+  const { api, records, latest, scanData, sandbox, poll } = createCompactHarness(t, stored[active.cid]);
+  const inProgress = {
+    conversation: active.cid, session: { lastCheckpointIndex: 100, inProgressCheckpointIndex: 200 }
+  };
+  for (const data of [inProgress, scanData]) {
+    sandbox.window.contextMeterAPI.scan = async () => ({ ok: true, data: { ...data, scannedAt: Date.now() + 1000 } });
+    await api.scanForTest();
+    assert.equal(api.snapshot().scanError, '');
+    assert.equal(records().length, 1);
+    assert.equal(latest().taskKey, 'reload');
+    assert.equal(latest().startedAtMs, startedAtMs);
+    assert.equal(latest().baselineGeneratorCount, 1);
+    assert.equal(latest().beforeTokens, 463885);
+  }
+  assert.equal(latest().phase, 'completed');
+  await poll([compactGenerator(196, 462346, 1539), compactGenerator(204, 98935, 2376)]);
+  assert.equal(latest().releasedPct, 78.2);
+});
+
+for (const wsFirst of [false, true]) {
+  test(`Issue #258: ${wsFirst ? 'WS' : 'scan'} 先到时，旧检查点与压缩前用量均不能占用实测`, async (t) => {
+    const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
+    const before = compactGenerator(196, 462346, 1539);
+    const previous = [compactGenerator(99, 40000, 20), compactGenerator(104, 100000, 20), before];
+    api.setComposerStateForTest({
+      route: cid, latest: { actual: 463885, model: 'test', budget: 512000 },
+      scan: { conversation: cid, session: { lastCheckpointIndex: 100, inProgressCheckpointIndex: -1 } },
+      sessionCalls: wsFirst ? previous.map(r => core.parseGeneratorCall(r, cid)) : []
+    });
+    api.beginCompactingTransitionForTest();
+    const sendWs = () => api.simulateHostWsMessageForTest({
+      payload: { update: { conversationId: cid, contextWindowUsage: {
+        estimatedTokensUsed: 495833, maxContextTokens: 512000, lastStepIndex: 202, estimatedAfterCompaction: true
+      } } }
+    });
+    if (wsFirst) sendWs();
+    sandbox.window.contextMeterAPI.scan = async () => ({
+      ok: true, data: { ...scanData, scannedAt: Date.now() + 1000 }
+    });
+    await api.scanForTest();
+    assert.equal(api.snapshot().scanError, '');
+    if (!wsFirst) sendWs();
+    assert.equal(latest().phase, 'completed');
+    assert.equal(latest().checkpointIndexAfter, 200);
+    assert.equal(latest().afterTokens, null);
+    assert.equal(latest().releasedTokens, null);
+    const { completedAtMs } = latest();
+    await poll([before, compactGenerator(204, 98935, 2376)]);
+    assert.equal(latest().afterTokens, 101311);
+    assert.equal(latest().completedAtMs, completedAtMs);
+  });
+}
