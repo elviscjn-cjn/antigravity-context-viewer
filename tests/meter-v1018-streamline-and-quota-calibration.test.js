@@ -283,10 +283,20 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         auxHidden: document.getElementById('aux-panel').hidden,
         auxCloseClicks: window.__auxCloseClicks
       };
-      // 切回完整模式 -> 再切回精简模式
+      // 切回完整模式 -> 校验 #fsp-root 恢复可见 -> 再切回精简模式
+      let afterFull = null;
       if (api && typeof api.setDisplayMode === 'function') {
         api.setDisplayMode('full', { persist: false });
+        if (typeof api.showPanel === 'function') api.showPanel('context');
         await new Promise(r => setTimeout(r, 150));
+        const fspRoot = hostNode?.shadowRoot?.getElementById('fsp-root') || null;
+        const panelEl = hostNode?.shadowRoot?.getElementById('panel') || null;
+        afterFull = {
+          hostHidden: Boolean(hostNode && hostNode.hidden),
+          fspRootExists: Boolean(fspRoot),
+          fspRootHidden: Boolean(fspRoot && fspRoot.hidden),
+          panelHidden: Boolean(panelEl && panelEl.hidden)
+        };
         api.setDisplayMode('compact', { persist: false });
       }
       await new Promise(r => setTimeout(r, 220));
@@ -296,12 +306,16 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
         occluded: occludedCheck(),
         shadowQsBars: hostNode?.shadowRoot ? hostNode.shadowRoot.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length : 0
       };
-      return { afterCompact1, afterCompact2 };
+      return { afterCompact1, afterFull, afterCompact2 };
     `);
     assert.equal(check.afterCompact1.hostHidden, true);
     assert.equal(check.afterCompact1.qsBars, 0);
     assert.equal(check.afterCompact1.shadowQsBars, 0);
     assert.equal(check.afterCompact1.occluded, 0);
+    assert.ok(check.afterFull, '切回完整模式后应返回可见性检查结果');
+    assert.equal(check.afterFull.hostHidden, false, '切回完整模式后宿主容器应可见');
+    assert.equal(check.afterFull.fspRootExists, true, '切回完整模式后 #fsp-root 应存在');
+    assert.equal(check.afterFull.fspRootHidden, false, '切回完整模式后 #fsp-root 必须恢复可见（不能残留 hidden=true）');
     assert.equal(check.afterCompact2.hostHidden, true);
     assert.equal(check.afterCompact2.qsBars, 0);
     assert.equal(check.afterCompact2.shadowQsBars, 0);
