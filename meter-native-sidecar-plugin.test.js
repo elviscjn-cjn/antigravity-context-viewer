@@ -183,7 +183,9 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     const rWin = relaunchDesktopHost({ platform: 'win32', stateDir: tmp, homeDir: tmp, cdpEnabled: true, proxySpec, _spawn: mockSpawn });
     assert.equal(rWin.ok, true);
     assert.equal(rWin.detachedViaWmi, true);
-    assert.ok(spawnCalls[0].args.join(' ').includes('Win32_Process'));
+    const dispatchPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-dispatch.ps1'), 'utf8');
+    assert.ok(dispatchPs.includes('FindWindowSW'), 'relaunch-dispatch.ps1 should prefer desktop explorer.exe ShellExecute');
+    assert.ok(dispatchPs.includes('Win32_Process'), 'relaunch-dispatch.ps1 should retain WMI Win32_Process fallback');
     const workerPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-worker.ps1'), 'utf8');
     assert.ok(workerPs.includes('$_.ExecutablePath -ieq $exe'));
 
@@ -2712,9 +2714,10 @@ test('relaunchDesktopHost (win32): avoids PowerShell 5.1 duplicate JSON keys and
     assert.equal(res.ok, true);
     assert.equal(res.detachedViaWmi, true);
     assert.equal(calls.length, 1);
-    assert.equal(calls[0].opts.detached, false, 'Windows WMI launcher powershell.exe must not use detached:true');
+    assert.equal(calls[0].opts.detached, false, 'Windows relaunch dispatcher powershell.exe must not use detached:true');
     assert.equal(calls[0].opts.windowsHide, true);
-    assert.ok(calls[0].args.join(' ').includes('Win32_Process'));
+    const dispatchPsFix = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-dispatch.ps1'), 'utf8');
+    assert.ok(dispatchPsFix.includes('Win32_Process'));
 
     const jobPath = path.join(tmp, 'launchers', 'relaunch-job.json');
     const job = JSON.parse(fs.readFileSync(jobPath, 'utf8'));
@@ -2774,4 +2777,103 @@ test('sidecar panel i18n and UI: all 20 locales include next-step action in noDe
   const uiJs = fs.readFileSync(path.join(__dirname, 'sidecars', 'panel', 'sidecar-ui.js'), 'utf8');
   assert.ok(uiJs.includes('__ANTIGRAVITY_SIDECAR_SEARCH__'), 'sidecar-ui.js should support host injected search string');
   assert.ok(uiJs.includes('window.sidecar.fetch'), 'sidecar-ui.js should prefer window.sidecar.fetch when available');
+});
+
+test('relaunchDesktopHost (win32): prefers explorer.exe ShellExecute + standalone node worker with WMI and startup ack fallback', () => {
+  const { spawnSync } = require('child_process');
+  const tmp = makeTmpDir('ag-win-relaunch-node-');
+  try {
+    const callsNode = [];
+    const resNode = relaunchDesktopHost({
+      platform: 'win32',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: 'D:\\Custom\\Antigravity.exe',
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      _nodePath: 'C:\\Program Files\\nodejs\\node.exe',
+      _existsSync: () => true,
+      _spawn: (cmd, args, opts) => {
+        callsNode.push({ cmd, args, opts });
+        return { unref() {} };
+      }
+    });
+    assert.equal(resNode.ok, true);
+    assert.equal(resNode.detachedViaExplorer, true);
+    assert.equal(resNode.detachedViaWmi, true);
+    assert.equal(resNode.workerRuntime, 'node');
+    assert.equal(callsNode.length, 1);
+    assert.ok(callsNode[0].args.join(' ').includes('relaunch-dispatch.ps1'));
+    const dispatchNode = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-dispatch.ps1'), 'utf8');
+    assert.ok(dispatchNode.includes('FindWindowSW'), 'dispatcher should try desktop explorer.exe ShellExecute first');
+    assert.ok(dispatchNode.includes('Win32_Process'), 'dispatcher should keep WMI Win32_Process.Create as fallback');
+    assert.ok(dispatchNode.includes('relaunch-worker.js'), 'dispatcher should run relaunch-worker.js via node.exe');
+    assert.ok(dispatchNode.includes('C:\\Program Files\\nodejs\\node.exe'), 'dispatcher should target standalone node.exe');
+    assert.ok(dispatchNode.includes('relaunch-ack.json'), 'dispatcher should verify startup ack file');
+    assert.ok(dispatchNode.includes('Wait-WorkerAck'), 'dispatcher should poll startup ack before skipping fallback');
+
+    const workerJsPath = path.join(tmp, 'launchers', 'relaunch-worker.js');
+    const jobJsonPath = path.join(tmp, 'launchers', 'relaunch-job.json');
+    assert.ok(fs.existsSync(workerJsPath), 'relaunch-worker.js should be written');
+    const workerJsSrc = fs.readFileSync(workerJsPath, 'utf8');
+    assert.ok(!workerJsSrc.includes('powershell.exe'), 'relaunch-worker.js should not invoke powershell.exe');
+    const syntaxCheck = spawnSync(process.execPath, ['--check', workerJsPath], { encoding: 'utf8', windowsHide: true });
+    assert.equal(syntaxCheck.status, 0, `relaunch-worker.js syntax error: ${syntaxCheck.stderr}`);
+
+    const job = JSON.parse(fs.readFileSync(jobJsonPath, 'utf8'));
+    assert.equal(job.ackPath, path.join(tmp, 'launchers', 'relaunch-ack.json'));
+
+    // Fallback when no standalone node.exe is available: uses relaunch-worker.ps1 + ack verification
+    const callsPs = [];
+    const resPs = relaunchDesktopHost({
+      platform: 'win32',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: 'D:\\Custom\\Antigravity.exe',
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      _nodePath: '',
+      _existsSync: () => true,
+      _spawn: (cmd, args, opts) => {
+        callsPs.push({ cmd, args, opts });
+        return { unref() {} };
+      }
+    });
+    assert.equal(resPs.ok, true);
+    assert.equal(resPs.workerRuntime, 'powershell');
+    const dispatchPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-dispatch.ps1'), 'utf8');
+    assert.ok(dispatchPs.includes('relaunch-worker.ps1'), 'fallback without standalone node should target relaunch-worker.ps1');
+    assert.ok(dispatchPs.includes('relaunch-ack.json'), 'PowerShell fallback path should also verify ack file');
+
+    // End-to-end execution of relaunch-worker.js on Windows against a harmless non-running dummy target:
+    // verifies ack write, DevToolsActivePort removal, and cleanup of job & ack files.
+    if (process.platform === 'win32') {
+      const dummyPortFile = path.join(tmp, 'DevToolsActivePort');
+      fs.writeFileSync(dummyPortFile, '12345\n/devtools/browser/test\n', 'utf8');
+      const e2eJobPath = path.join(tmp, 'launchers', 'relaunch-job-e2e.json');
+      const e2eAckPath = path.join(tmp, 'launchers', 'relaunch-ack-e2e.json');
+      fs.writeFileSync(e2eJobPath, JSON.stringify({
+        execPath: path.join(tmp, 'nonexistent-dummy-antigravity.exe'),
+        portFile: dummyPortFile,
+        ackPath: e2eAckPath,
+        baseArgs: ['--remote-debugging-port=0'],
+        proxyArgs: [],
+        proxyEnabled: false,
+        proxyUrl: '',
+        unsetEnv: ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS'],
+        managedProxyKeys: []
+      }, null, 2), 'utf8');
+      const runRes = spawnSync(process.execPath, [workerJsPath, e2eJobPath], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 10000
+      });
+      assert.equal(runRes.status, 0, `relaunch-worker.js failed: ${runRes.stderr}`);
+      assert.equal(fs.existsSync(dummyPortFile), false, 'relaunch-worker.js should remove stale DevToolsActivePort');
+      assert.equal(fs.existsSync(e2eJobPath), false, 'relaunch-worker.js should remove job file after completion');
+      assert.equal(fs.existsSync(e2eAckPath), false, 'relaunch-worker.js should clean up ack file after completion');
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

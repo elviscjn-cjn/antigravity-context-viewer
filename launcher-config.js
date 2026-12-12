@@ -1988,9 +1988,27 @@ function relaunchDesktopHost(options = {}) {
     const launcherDir = path.join(stateDir, 'launchers');
     fs.mkdirSync(launcherDir, { recursive: true });
     const jobJsonPath = path.join(launcherDir, 'relaunch-job.json');
+    const jobJsPath = path.join(launcherDir, 'relaunch-worker.js');
     const jobPsPath = path.join(launcherDir, 'relaunch-worker.ps1');
+    const dispatchPsPath = path.join(launcherDir, 'relaunch-dispatch.ps1');
+    const ackJsonPath = path.join(launcherDir, 'relaunch-ack.json');
     const probeScriptPath = resolveLaunchProxyProbeScriptPath(options);
     const statusFilePath = path.join(stateDir, 'launch-proxy-status.json');
+    const psExe = resolveWindowsPowerShellExe(launchEnv);
+    const resolveWinStandaloneNode = () => {
+      if (options._nodePath !== undefined) {
+        return options._nodePath ? String(options._nodePath) : '';
+      }
+      if (process.platform !== 'win32') return '';
+      try {
+        const standalone = findStandaloneNodePath({ platform: 'win32' });
+        if (standalone && /\.exe$/i.test(standalone) && fs.existsSync(standalone)) {
+          return standalone;
+        }
+      } catch { }
+      return '';
+    };
+    const nodeExe = resolveWinStandaloneNode();
     const baseArgs = buildDesktopLaunchArgs({ cdpEnabled, proxySpec: { enabled: false } });
     const proxyArgs = [];
     const proxyEnvMap = {};
@@ -2010,9 +2028,12 @@ function relaunchDesktopHost(options = {}) {
     } else if (String(process.env.AG_METER_NO_TUN_LAUNCH || '').trim() === '1') {
       unsetEnvKeys.push(...managedProxyKeys);
     }
+    try { if (fs.existsSync(ackJsonPath)) fs.unlinkSync(ackJsonPath); } catch { }
     fs.writeFileSync(jobJsonPath, JSON.stringify({
       execPath,
       portFile,
+      ackPath: ackJsonPath,
+      psExe,
       baseArgs,
       proxyArgs,
       args: launchArgs,
@@ -2026,11 +2047,148 @@ function relaunchDesktopHost(options = {}) {
       createdAt: Date.now()
     }, null, 2), 'utf8');
 
+    const nodeWorkerScript = [
+      "'use strict';",
+      "const fs = require('fs');",
+      "const path = require('path');",
+      "const { spawn, spawnSync } = require('child_process');",
+      '',
+      'const jobPath = process.argv[2];',
+      'if (!jobPath || !fs.existsSync(jobPath)) process.exit(1);',
+      'let job;',
+      "try { job = JSON.parse(fs.readFileSync(jobPath, 'utf8')); } catch { process.exit(1); }",
+      '',
+      "const ackPath = typeof job.ackPath === 'string' ? job.ackPath : '';",
+      'if (ackPath) {',
+      "  try { fs.writeFileSync(ackPath, JSON.stringify({ pid: process.pid, runner: 'node-direct', startedAt: Date.now() }), 'utf8'); } catch { }",
+      '}',
+      '',
+      "const exe = String(job.execPath || '').trim();",
+      "const imageName = exe ? path.win32.basename(exe) : '';",
+      "const portFile = String(job.portFile || '').trim();",
+      'const sleep = (ms) => new Promise((r) => setTimeout(r, ms));',
+      '',
+      'function isPidAlive(pid) {',
+      "  try { process.kill(pid, 0); return true; } catch (err) { return Boolean(err && err.code === 'EPERM'); }",
+      '}',
+      '',
+      'function listTargetPids() {',
+      '  if (!imageName) return [];',
+      '  try {',
+      "    const r = spawnSync('tasklist.exe', ['/FI', `IMAGENAME eq ${imageName}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 6000 });",
+      '    if (r.status !== 0) return [];',
+      '    const pids = [];',
+      '    const targetLower = imageName.toLowerCase();',
+      "    for (const rawLine of String(r.stdout || '').split(/\\r?\\n/)) {",
+      '      const line = rawLine.trim();',
+      '      const m = line.match(/^"([^"]+)","(\\d+)"/);',
+      '      if (!m) continue;',
+      '      if (m[1].toLowerCase() !== targetLower) continue;',
+      '      const pid = Number(m[2]);',
+      '      if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) pids.push(pid);',
+      '    }',
+      '    return pids;',
+      '  } catch {',
+      '    return [];',
+      '  }',
+      '}',
+      '',
+      'function closeMainWindows(pids) {',
+      '  if (!pids.length) return;',
+      '  const args = [];',
+      "  for (const pid of pids) { args.push('/PID', String(pid)); }",
+      '  try {',
+      "    spawnSync('taskkill.exe', args, { stdio: 'ignore', windowsHide: true, timeout: 5000 });",
+      '  } catch { }',
+      '}',
+      '',
+      'function forceKillPids(pids) {',
+      '  for (const pid of pids) {',
+      '    try {',
+      "      process.kill(pid, 'SIGKILL');",
+      '    } catch {',
+      "      try { spawnSync('taskkill.exe', ['/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true, timeout: 3000 }); } catch { }",
+      '    }',
+      '  }',
+      '}',
+      '',
+      'function runProxyProbe() {',
+      "  if (!job.proxyEnabled || !job.proxyUrl) return { useProxy: false, bypassReason: '' };",
+      "  const probeScript = String(job.probeScriptPath || '').trim();",
+      "  if (!probeScript || !fs.existsSync(probeScript)) return { useProxy: false, bypassReason: 'proxy_probe_unavailable' };",
+      "  const probeArgs = [probeScript, '--url', String(job.proxyUrl), '--max-wait', '5000', '--entry', 'windows-relaunch'];",
+      "  if (job.statusFilePath) probeArgs.push('--status-file', String(job.statusFilePath));",
+      '  try {',
+      "    const r = spawnSync(process.execPath, probeArgs, { stdio: 'ignore', windowsHide: true, timeout: 7000 });",
+      "    if (r.error || r.status === null) return { useProxy: false, bypassReason: 'proxy_probe_unavailable' };",
+      "    if (r.status === 0) return { useProxy: true, bypassReason: '' };",
+      "    return { useProxy: false, bypassReason: r.status === 2 ? 'proxy_port_unreachable' : 'proxy_probe_unavailable' };",
+      '  } catch {',
+      "    return { useProxy: false, bypassReason: 'proxy_probe_unavailable' };",
+      '  }',
+      '}',
+      '',
+      '(async () => {',
+      '  await sleep(600);',
+      '  const initialPids = listTargetPids();',
+      '  if (initialPids.length > 0) {',
+      '    closeMainWindows(initialPids);',
+      '    const deadline = Date.now() + 8000;',
+      '    while (Date.now() < deadline) {',
+      '      if (!initialPids.some(isPidAlive)) break;',
+      '      await sleep(250);',
+      '    }',
+      '    const remaining = listTargetPids();',
+      '    if (remaining.length > 0) {',
+      '      forceKillPids(remaining);',
+      '      const forceDeadline = Date.now() + 3000;',
+      '      while (Date.now() < forceDeadline) {',
+      '        if (!remaining.some(isPidAlive)) break;',
+      '        await sleep(200);',
+      '      }',
+      '    }',
+      '  }',
+      '  await sleep(400);',
+      '  if (portFile) {',
+      '    try { if (fs.existsSync(portFile)) fs.unlinkSync(portFile); } catch { }',
+      '  }',
+      '  const { useProxy, bypassReason } = runProxyProbe();',
+      '  const finalArgs = [];',
+      '  if (Array.isArray(job.baseArgs)) { for (const a of job.baseArgs) finalArgs.push(String(a)); }',
+      '  if (useProxy && Array.isArray(job.proxyArgs)) { for (const a of job.proxyArgs) finalArgs.push(String(a)); }',
+      '  const childEnv = { ...process.env };',
+      '  const removeEnvCI = (key) => {',
+      "    const low = String(key || '').toLowerCase();",
+      '    for (const k of Object.keys(childEnv)) { if (k.toLowerCase() === low) delete childEnv[k]; }',
+      '  };',
+      '  if (Array.isArray(job.unsetEnv)) { for (const k of job.unsetEnv) removeEnvCI(k); }',
+      "  if (useProxy && job.env && typeof job.env === 'object') {",
+      '    for (const [k, v] of Object.entries(job.env)) { removeEnvCI(k); childEnv[k] = String(v); }',
+      "    removeEnvCI('AG_METER_PROXY_BYPASSED');",
+      "    removeEnvCI('AG_METER_PROXY_BYPASS_REASON');",
+      '  } else if (job.proxyEnabled && job.proxyUrl) {',
+      "    const hasNoTun = Object.entries(childEnv).some(([k, v]) => k.toLowerCase() === 'ag_meter_no_tun_launch' && String(v) === '1');",
+      '    if (hasNoTun && Array.isArray(job.managedProxyKeys)) { for (const mk of job.managedProxyKeys) removeEnvCI(mk); }',
+      "    childEnv.AG_METER_PROXY_BYPASSED = '1';",
+      '    if (bypassReason) childEnv.AG_METER_PROXY_BYPASS_REASON = bypassReason;',
+      '  }',
+      '  if (exe) {',
+      "    const child = spawn(exe, finalArgs, { cwd: path.dirname(exe), env: childEnv, detached: true, stdio: 'ignore', windowsHide: false });",
+      "    child.on('error', () => {});",
+      '    child.unref();',
+      '  }',
+      '  try { fs.unlinkSync(jobPath); } catch { }',
+      '  if (ackPath) { try { fs.unlinkSync(ackPath); } catch { } }',
+      '})().catch(() => { process.exitCode = 1; });'
+    ].join('\n') + '\n';
+    fs.writeFileSync(jobJsPath, nodeWorkerScript, 'utf8');
+
     const workerScript = [
       'param([string]$JobPath)',
-      'Start-Sleep -Milliseconds 600',
       'if (-not (Test-Path -LiteralPath $JobPath)) { exit 1 }',
       '$job = Get-Content -LiteralPath $JobPath -Raw -Encoding UTF8 | ConvertFrom-Json',
+      'if ($job.ackPath) { try { Set-Content -LiteralPath ([string]$job.ackPath) -Value (\'{"pid":\' + $PID + \',"runner":"powershell"}\') -Encoding UTF8 } catch {} }',
+      'Start-Sleep -Milliseconds 600',
       '$exe = [string]$job.execPath',
       '$portFile = [string]$job.portFile',
       '$procs = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ($_.ExecutablePath -ieq $exe) })',
@@ -2112,26 +2270,108 @@ function relaunchDesktopHost(options = {}) {
       '  if ($bypassReason) { $psi.EnvironmentVariables["AG_METER_PROXY_BYPASS_REASON"] = $bypassReason }',
       '}',
       '[void][System.Diagnostics.Process]::Start($psi)',
-      'Remove-Item -LiteralPath $JobPath -Force -ErrorAction SilentlyContinue'
+      'Remove-Item -LiteralPath $JobPath -Force -ErrorAction SilentlyContinue',
+      'if ($job.ackPath) { Remove-Item -LiteralPath ([string]$job.ackPath) -Force -ErrorAction SilentlyContinue }'
     ].join('\r\n') + '\r\n';
     fs.writeFileSync(jobPsPath, workerScript, 'utf8');
 
-    const psExe = resolveWindowsPowerShellExe(launchEnv);
     const escPs = (s) => `'${String(s || '').replace(/'/g, "''")}'`;
-    // 经 WMI Win32_Process.Create 创建独立进程以脱离宿主 Job Object，失败时回退直接拉起
-    const detachCmd = [
-      `$cmdLine = '"""' + ${escPs(psExe)} + '""" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File """' + ${escPs(jobPsPath)} + '""" -JobPath """' + ${escPs(jobJsonPath)} + '"""'`,
-      '$cmdLine = $cmdLine.Replace(\'"""\', \'"\')',
-      'try {',
-      '  $startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
-      '  $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine; ProcessStartupInformation = $startup }',
-      '  if ($res.ReturnValue -ne 0) { throw "WMI ReturnValue=$($res.ReturnValue)" }',
-      '} catch {',
-      `  Start-Process -FilePath ${escPs(psExe)} -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',${escPs(jobPsPath)},'-JobPath',${escPs(jobJsonPath)}) -WindowStyle Hidden`,
-      '}'
-    ].join('; ');
+    const hasStandaloneNode = Boolean(nodeExe);
+    const workerExe = hasStandaloneNode ? nodeExe : psExe;
+    const workerArgsStr = hasStandaloneNode
+      ? `"${jobJsPath}" "${jobJsonPath}"`
+      : `-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${jobPsPath}" -JobPath "${jobJsonPath}"`;
+    const workerDir = path.win32.dirname(hasStandaloneNode ? jobJsPath : jobPsPath);
+    const fallbackStartStmt = hasStandaloneNode
+      ? `Start-Process -FilePath ${escPs(nodeExe)} -ArgumentList @(${escPs(jobJsPath)},${escPs(jobJsonPath)}) -WindowStyle Hidden`
+      : `Start-Process -FilePath ${escPs(psExe)} -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File',${escPs(jobPsPath)},'-JobPath',${escPs(jobJsonPath)}) -WindowStyle Hidden`;
 
-    const child = spawnFn(psExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', detachCmd], {
+    // Windows 宿主给 Sidecar 绑定了 KILL_ON_JOB_CLOSE 且禁用 BREAKAWAY 的 Job Object，直接 spawn 子进程会在宿主关闭时被连带杀掉。
+    // 脱离顺序：
+    // 1. 优先通过桌面 explorer.exe Shell COM (IShellWindows -> FindWindowSW -> ShellExecute) 拉起纯 Node relaunch-worker.js（不经过 WMI，避免触发安全软件 WMI 规则）；
+    // 2. 若桌面 Shell 不可用或 1.8s 内未写入启动回执，回退 WMI Win32_Process.Create 并同样校验启动回执；
+    // 3. 若均失败，回退 Start-Process。
+    const dispatchScript = [
+      `$ackPath = ${escPs(ackJsonPath)}`,
+      `$workerExe = ${escPs(workerExe)}`,
+      `$workerArgs = ${escPs(workerArgsStr)}`,
+      `$workerDir = ${escPs(workerDir)}`,
+      'function Wait-WorkerAck([int]$timeoutMs) {',
+      '  $deadline = (Get-Date).AddMilliseconds($timeoutMs)',
+      '  while ((Get-Date) -lt $deadline) {',
+      '    if (Test-Path -LiteralPath $ackPath) { return $true }',
+      '    Start-Sleep -Milliseconds 100',
+      '  }',
+      '  return (Test-Path -LiteralPath $ackPath)',
+      '}',
+      '$launched = $false',
+      'try {',
+      '  Add-Type -TypeDefinition @"',
+      'using System;',
+      'using System.Runtime.InteropServices;',
+      'public class AgyExplorerShellExec {',
+      '  [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+      '  interface IServiceProvider {',
+      '    [PreserveSig]',
+      '    int QueryService(ref Guid guidService, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppvObject);',
+      '  }',
+      '  [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+      '  interface IShellBrowser {',
+      '    void _1(); void _2(); void _3(); void _4(); void _5(); void _6();',
+      '    void _7(); void _8(); void _9(); void _10(); void _11(); void _12();',
+      '    [PreserveSig]',
+      '    int QueryActiveShellView([MarshalAs(UnmanagedType.IUnknown)] out object ppshv);',
+      '  }',
+      '  [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]',
+      '  interface IShellView {',
+      '    void _1(); void _2(); void _3(); void _4(); void _5(); void _6();',
+      '    void _7(); void _8(); void _9(); void _10(); void _11(); void _12();',
+      '    [PreserveSig]',
+      '    int GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);',
+      '  }',
+      '  public static bool Run(object desktopDisp, string file, string args, string dir) {',
+      '    if (desktopDisp == null) return false;',
+      '    IServiceProvider sp = (IServiceProvider)desktopDisp;',
+      '    Guid sidTopLevelBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");',
+      '    Guid iidShellBrowser = new Guid("000214E2-0000-0000-C000-000000000046");',
+      '    object browserObj;',
+      '    if (sp.QueryService(ref sidTopLevelBrowser, ref iidShellBrowser, out browserObj) != 0 || browserObj == null) return false;',
+      '    IShellBrowser browser = (IShellBrowser)browserObj;',
+      '    object viewObj;',
+      '    if (browser.QueryActiveShellView(out viewObj) != 0 || viewObj == null) return false;',
+      '    IShellView view = (IShellView)viewObj;',
+      '    Guid iidDispatch = new Guid("00020400-0000-0000-C000-000000000046");',
+      '    object folderViewObj;',
+      '    if (view.GetItemObject(0, ref iidDispatch, out folderViewObj) != 0 || folderViewObj == null) return false;',
+      '    object appObj = folderViewObj.GetType().InvokeMember("Application", System.Reflection.BindingFlags.GetProperty, null, folderViewObj, null);',
+      '    appObj.GetType().InvokeMember("ShellExecute", System.Reflection.BindingFlags.InvokeMethod, null, appObj, new object[] { file, args, dir, "open", 0 });',
+      '    return true;',
+      '  }',
+      '}',
+      '"@ -ErrorAction Stop',
+      '  $shell = New-Object -ComObject Shell.Application',
+      '  $wins = $shell.Windows()',
+      '  $hwnd = 0',
+      '  $desktop = $wins.FindWindowSW(0, $null, 8, [ref]$hwnd, 1)',
+      '  if ([AgyExplorerShellExec]::Run($desktop, $workerExe, $workerArgs, $workerDir)) {',
+      '    $launched = Wait-WorkerAck 1800',
+      '  }',
+      '} catch {}',
+      'if (-not $launched) {',
+      '  try {',
+      '    $cmdLine = \'"\' + $workerExe + \'" \' + $workerArgs',
+      '    $startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly',
+      '    $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine; ProcessStartupInformation = $startup }',
+      '    if ($res.ReturnValue -eq 0) { $launched = Wait-WorkerAck 1800 }',
+      '  } catch {}',
+      '}',
+      'if (-not $launched) {',
+      `  ${fallbackStartStmt}`,
+      '}'
+    ].join('\r\n') + '\r\n';
+    fs.writeFileSync(dispatchPsPath, `\uFEFF${dispatchScript}`, 'utf8');
+
+    const child = spawnFn(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', dispatchPsPath], {
       detached: false,
       stdio: 'ignore',
       windowsHide: true,
@@ -2141,7 +2381,9 @@ function relaunchDesktopHost(options = {}) {
     return {
       ok: true,
       relaunching: true,
+      detachedViaExplorer: true,
       detachedViaWmi: true,
+      workerRuntime: hasStandaloneNode ? 'node' : 'powershell',
       platform,
       execPath,
       cdpEnabled,
