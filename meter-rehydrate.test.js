@@ -1966,3 +1966,107 @@ test('Windows resolves short and long names of a protected directory consistentl
     env.cleanup();
   }
 });
+
+test('legacy migrated rehydrate can restore with skipPythonProbe or changed Python path (#259)', t => {
+  const env = createTmpIsolatedEnv('ag-rh-legacy-py-');
+  t.after(() => env.cleanup());
+  const pyCmd = process.platform === 'win32' ? 'C:\\Program Files\\Python312\\python.exe' : '/opt/homebrew/bin/python3';
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: pyCmd, version: '3.12' }) };
+  const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(script, '# original\n');
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+
+  const cfg = modulesCfg.loadModulesConfig(opts);
+  delete cfg.modules.rehydrate.configRootId;
+  delete cfg.modules.rehydrate.preexistingScriptBackupSha256;
+  cfg.modules.rehydrate.preexistingScriptBackupPath = script + '.pre-plugin.bak';
+  modulesCfg.saveModulesConfig(cfg, opts);
+
+  const moved = path.join(env.root, 'moved');
+  fs.renameSync(env.configDir, moved);
+  fs.symlinkSync(moved, env.configDir, process.platform === 'win32' ? 'junction' : 'dir');
+
+  // Foreign command targeting a different script path must still be rejected.
+  const json = path.join(env.configDir, 'hooks.json');
+  const savedHooks = fs.readFileSync(json, 'utf8');
+  const foreignHooks = JSON.parse(savedHooks);
+  foreignHooks[rehydrate.HOOK_NAME].PreInvocation[0].command =
+    rehydrate.buildHookCommand(pyCmd, path.join(env.root, 'other', 'hooks', rehydrate.SCRIPT_FILENAME));
+  fs.writeFileSync(json, JSON.stringify(foreignHooks, null, 2));
+  assert.equal(rehydrate.restoreRehydrate({ configDir: env.configDir, stateDir: env.stateDir, skipPythonProbe: true }).ok, false);
+
+  // Restoring the genuine migrated legacy installation without probing Python must succeed.
+  fs.writeFileSync(json, savedHooks);
+  const res = rehydrate.restoreRehydrate({ configDir: env.configDir, stateDir: env.stateDir, skipPythonProbe: true });
+  assert.equal(res.ok, true);
+  assert.equal(fs.readFileSync(script, 'utf8'), '# original\n');
+});
+
+test('rehydrate detects ancestor junction migration and protects retargeted legacy parent (#259)', t => {
+  const env = createTmpIsolatedEnv('ag-rh-parent-junc-');
+  t.after(() => env.cleanup());
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const realGemini = path.join(env.root, 'real-gemini');
+  const linkedGemini = path.join(env.root, 'linked-gemini');
+  const otherGemini = path.join(env.root, 'other-gemini');
+  fs.mkdirSync(path.join(realGemini, 'config'), { recursive: true });
+  fs.symlinkSync(realGemini, linkedGemini, linkType);
+
+  const configDir = path.join(linkedGemini, 'config');
+  assert.equal(rehydrate.resolveSafeConfigRoot(configDir).isSymlink, true);
+
+  const opts = { configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+
+  // Convert to legacy state (no configRootId), then retarget parent junction to another dir.
+  const cfg = modulesCfg.loadModulesConfig(opts);
+  delete cfg.modules.rehydrate.configRootId;
+  delete cfg.modules.rehydrate.preexistingScriptBackupSha256;
+  modulesCfg.saveModulesConfig(cfg, opts);
+
+  const otherScript = path.join(otherGemini, 'config', 'hooks', rehydrate.SCRIPT_FILENAME);
+  fs.mkdirSync(path.dirname(otherScript), { recursive: true });
+  fs.writeFileSync(otherScript, '# other owner\n');
+  fs.writeFileSync(path.join(otherGemini, 'config', 'hooks.json'), JSON.stringify({ [rehydrate.HOOK_NAME]: { enabled: true } }));
+
+  fs.renameSync(linkedGemini, path.join(env.root, 'old-linked-gemini'));
+  fs.symlinkSync(otherGemini, linkedGemini, linkType);
+
+  assert.equal(rehydrate.applyRehydrate(opts).ok, false);
+  assert.equal(rehydrate.disableRehydrate(opts).ok, false);
+  assert.equal(rehydrate.restoreRehydrate(opts).ok, false);
+  assert.equal(fs.readFileSync(otherScript, 'utf8'), '# other owner\n');
+});
+
+test('hasUnsafeChildPath handles Windows case/separator variants and failed first capture leaves .bak untouched (#259)', t => {
+  const env = createTmpIsolatedEnv('ag-rh-child-bak-');
+  t.after(() => env.cleanup());
+  const hooks = path.join(env.configDir, 'hooks');
+  const script = path.join(hooks, rehydrate.SCRIPT_FILENAME);
+  const bak = script + '.bak';
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(script, '# custom-v1\n');
+  fs.writeFileSync(bak, '# prior-archive\n');
+
+  const physicalRoot = fs.realpathSync.native(env.configDir);
+  if (process.platform === 'win32') {
+    const altCasePath = path.join(physicalRoot, 'hooks', rehydrate.SCRIPT_FILENAME).replace(/^[A-Z]:/, m => m.toLowerCase()).replace(/\\/g, '/');
+    assert.equal(rehydrate.hasUnsafeChildPath([altCasePath], physicalRoot, 'win32'), false);
+  }
+
+  const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
+  modulesCfg.loadModulesConfig(opts);
+  const rename = fs.renameSync;
+  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === path.join(env.stateDir, 'modules.json')) throw new Error('simulated baseline write fail');
+    return rename(from, to);
+  });
+  assert.match(rehydrate.applyRehydrate(opts).error, /simulated baseline write fail/);
+  blocked.mock.restore();
+
+  assert.equal(fs.readFileSync(bak, 'utf8'), '# prior-archive\n');
+  const historyFiles = fs.readdirSync(hooks).filter(f => f.startsWith(rehydrate.SCRIPT_FILENAME + '.bak.'));
+  assert.deepEqual(historyFiles, []);
+  assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+});

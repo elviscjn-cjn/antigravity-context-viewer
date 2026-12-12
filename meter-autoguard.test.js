@@ -888,3 +888,58 @@ test('meter-autoguard supports junction/symlinked configDir root while still blo
     cleanupTempEnv(env.root);
   }
 });
+
+test('AutoGuard preserves symlinkBlocked errorKey on archive links and restores migrated legacy installs without matching Node path (#259)', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  const nodeCmd = process.platform === 'win32' ? 'C:\\Program Files\\nodejs\\node.exe' : '/opt/homebrew/bin/node';
+  const installOpts = {
+    ...env.opts,
+    _nodeProbe: () => ({ ok: true, command: nodeCmd, version: process.version })
+  };
+  assert.equal(applyAutoGuard(installOpts).ok, true);
+
+  // 1. Archive .bak symlink during force restore must preserve errorKey = rehydrate.err.symlinkBlocked.
+  const archive = env.script + '.bak';
+  const outside = path.join(env.root, 'outside-bak');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, archive, env.linkType);
+  const blocked = restoreAutoGuard({ ...installOpts, force: true });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.errorKey, 'rehydrate.err.symlinkBlocked');
+  fs.renameSync(archive, path.join(env.root, 'detached-archive-link'));
+
+  // 2. Legacy migrated installation can be restored even when Node binary is missing or moved.
+  const record = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  delete record.modules.autoguard.configRootId;
+  delete record.modules.autoguard.preexistingScriptBackupSha256;
+  record.modules.autoguard.preexistingScriptBackupPath = path.join(env.configDir, 'hooks', SCRIPT_FILENAME + '.pre-plugin.bak');
+  fs.writeFileSync(env.modules, JSON.stringify(record));
+  const missingNodeOpts = {
+    ...env.opts,
+    _nodeProbe: () => ({ ok: false, command: null, version: null })
+  };
+  const restored = restoreAutoGuard(missingNodeOpts);
+  assert.equal(restored.ok, true);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+
+  // 3. Force-removing a legacy installation with missing .pre-plugin.bak must succeed cleanly.
+  const missingBakEnv = makeTempEnv();
+  t.after(() => cleanupTempEnv(missingBakEnv.root));
+  const mbScript = path.join(missingBakEnv.configDir, 'hooks', SCRIPT_FILENAME);
+  fs.mkdirSync(path.dirname(mbScript), { recursive: true });
+  fs.writeFileSync(mbScript, '/* original 2 */');
+  const mbOpts = {
+    stateDir: missingBakEnv.stateDir,
+    configDir: missingBakEnv.configDir,
+    _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
+  };
+  assert.equal(applyAutoGuard(mbOpts).ok, true);
+  const mbModules = path.join(missingBakEnv.stateDir, 'modules.json');
+  const mbRec = JSON.parse(fs.readFileSync(mbModules, 'utf8'));
+  delete mbRec.modules.autoguard.configRootId;
+  delete mbRec.modules.autoguard.preexistingScriptBackupSha256;
+  fs.writeFileSync(mbModules, JSON.stringify(mbRec));
+  fs.unlinkSync(mbScript + '.pre-plugin.bak');
+  assert.equal(restoreAutoGuard({ ...mbOpts, force: true }).ok, true);
+  assert.equal(fs.existsSync(mbScript), false);
+});

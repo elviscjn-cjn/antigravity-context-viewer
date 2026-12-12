@@ -19,7 +19,14 @@ const crypto = require('crypto');
 const childProcess = require('child_process');
 const { getStateDir } = require('./asar-engine');
 const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
-const { createHookPaths, hasUnsafeChildPath, readHooksJsonSafe, archiveScriptBackup } = require('./meter-rehydrate');
+const {
+  lstatIfPresent,
+  commandTargetsScript,
+  createHookPaths,
+  hasUnsafeChildPath,
+  readHooksJsonSafe,
+  archiveScriptBackup
+} = require('./meter-rehydrate');
 
 const HOOK_NAME = 'antigravity-auto-guard';
 const SCRIPT_FILENAME = 'auto_guard_hook.js';
@@ -462,11 +469,12 @@ function changeAutoGuard(options, nodeInfo, operation) {
     return result({ ok: false, errorKey: 'rehydrate.err.corruptModulesJson', error: CORRUPT_MODULES_CFG_ERR });
   }
   const sameInstallation = paths.matchesBaseline(modState, () => {
-    const groups = hooksRead.data[HOOK_NAME]?.PreToolUse;
-    const expected = buildAutoGuardHookCommand(nodeInfo?.command, paths.logicalScriptPath, platform);
+    const entry = hooksRead.data[HOOK_NAME];
+    const groups = entry?.PreToolUse;
     return {
-      registered: Array.isArray(groups) && groups.length === 1 && groups[0]?.hooks?.length === 1 &&
-        groups[0].hooks[0]?.command === expected,
+      registered: isPluginManagedHookEntry(entry) && Array.isArray(groups) && groups.length === 1 &&
+        groups[0]?.hooks?.length === 1 &&
+        commandTargetsScript(groups[0].hooks[0]?.command, paths.logicalScriptPath, platform),
       sha256: resolveBundledAutoGuardScript(options).sha256
     };
   });
@@ -476,13 +484,13 @@ function changeAutoGuard(options, nodeInfo, operation) {
   let original = null;
   if (operation !== executeDisableAutoGuard) {
     try {
-      paths.assertSafe(paths.hooksDir, paths.deployedScriptPath, paths.prePluginBak);
+      paths.assertSafe(paths.hooksDir, paths.deployedScriptPath, paths.deployedScriptPath + '.bak', paths.prePluginBak);
     } catch (err) {
       return result({ ok: false, errorKey: 'rehydrate.err.symlinkBlocked', error: err.message });
     }
     if (modState.preexistingScriptBackupPath) {
       original = paths.readBackup(modState);
-      if (!original && (!forceRemove || fs.existsSync(paths.prePluginBak))) {
+      if (!original && (!forceRemove || lstatIfPresent(paths.prePluginBak))) {
         return result({ ok: false, errorKey: 'rehydrate.err.missingBackup', error: '原始脚本备份缺失或内容不符，已中止操作' });
       }
     }
@@ -490,7 +498,7 @@ function changeAutoGuard(options, nodeInfo, operation) {
   try {
     return result(operation({ options, nodeInfo, paths, hooksRead, platform, modState, original, forceRemove }));
   } catch (err) {
-    return result({ ok: false, error: err.message });
+    return result({ ok: false, ...(err.errorKey ? { errorKey: err.errorKey } : {}), error: err.message });
   }
 }
 
@@ -518,7 +526,7 @@ function executeApplyAutoGuard({ options, nodeInfo, paths, hooksRead, platform, 
 
   const hasSavedBaseline = Boolean(prevModState.managed === true || prevModState.baselineCaptured === true);
   const scriptChanged = existingScriptShaBefore !== bundled.sha256;
-  if (!hasSavedBaseline && previousScript && fs.existsSync(prePluginBak)) {
+  if (!hasSavedBaseline && previousScript && lstatIfPresent(prePluginBak)) {
     return { ok: false, error: '已有未归属的脚本备份，保留原文件' };
   }
   paths.ensureHooksDir();
@@ -652,7 +660,7 @@ function executeRestoreAutoGuard({ options, paths, hooksRead, modState, original
   archiveScriptBackup(paths, archives);
   // A migrated legacy install can no longer prove ownership by its command
   // and deployed script once restore starts replacing them.
-  if (isManaged && paths.rootCheck.isSymlink && modState.configRootId == null) {
+  if (isManaged && modState.configRootId == null && (!modState.preexistingScriptBackupPath || original)) {
     writeAutoGuardModuleState(paths.baselineBinding(modState), options);
   }
   let changed = JSON.stringify(hooksObj) !== JSON.stringify(hooksRead.data);

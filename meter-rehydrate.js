@@ -485,6 +485,26 @@ function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
   return false;
 }
 
+function commandTargetsScript(command, logicalScriptPath, platform = process.platform) {
+  if (typeof command !== 'string' || !command.trim() || !logicalScriptPath) return false;
+  const cmd = command.trim();
+  const normScript = String(logicalScriptPath).replace(/\\/g, '/');
+  const expectedNorm = normalizePathForCompare(logicalScriptPath, platform);
+  const b64Match = cmd.match(/(?:b64decode|Buffer\.from)\('([A-Za-z0-9+/=]+)'/);
+  if (b64Match) {
+    try {
+      const decoded = Buffer.from(b64Match[1], 'base64').toString('utf8');
+      if (normalizePathForCompare(decoded, platform) === expectedNorm) return true;
+    } catch {}
+  }
+  if (platform === 'win32') {
+    const lowCmd = cmd.toLowerCase();
+    return lowCmd.endsWith(' ' + normScript.toLowerCase()) || lowCmd.endsWith(' "' + normScript.toLowerCase() + '"');
+  }
+  const quoted = quotePosixArg(normScript);
+  return cmd.endsWith(' ' + normScript) || cmd.endsWith(' ' + quoted);
+}
+
 // Only the configuration root may be redirected. Use native realpath for
 // Windows short names and project a missing suffix from its existing parent.
 function resolveSafeConfigRoot(configDir, options = {}) {
@@ -507,11 +527,28 @@ function resolveSafeConfigRoot(configDir, options = {}) {
     }
     const exists = ancestor === input;
     blocked.exists = exists;
-    blocked.isSymlink = entry.isSymbolicLink();
-    if (blocked.isSymlink) {
-      const dest = fs.readlinkSync(ancestor);
-      if (path.isAbsolute(dest) && isUnsafeConfigRootTarget(dest, platform)) return blocked;
+    let isRedirected = entry.isSymbolicLink();
+    let cur = ancestor;
+    while (true) {
+      let st = null;
+      if (cur === ancestor) {
+        st = entry;
+      } else {
+        try { st = lstatIfPresent(cur); } catch { break; }
+      }
+      if (st?.isSymbolicLink()) {
+        const isBenignDarwinAlias = platform === 'darwin' && (cur === '/var' || cur === '/tmp');
+        if (!isBenignDarwinAlias) {
+          isRedirected = true;
+          const dest = fs.readlinkSync(cur);
+          if (path.isAbsolute(dest) && isUnsafeConfigRootTarget(dest, platform)) return blocked;
+        }
+      }
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
     }
+    blocked.isSymlink = isRedirected;
     const realAncestor = fs.realpathSync.native(ancestor);
     const resolvedConfigDir = path.join(realAncestor, path.relative(ancestor, input));
     if (isUnsafeConfigRootTarget(resolvedConfigDir, platform)) return blocked;
@@ -527,18 +564,20 @@ function resolveSafeConfigRoot(configDir, options = {}) {
 
 function hasUnsafeChildPath(paths, resolvedConfigDir, platform = process.platform) {
   if (!resolvedConfigDir) return true;
+  const pathMod = platform === 'win32' ? path.win32 : path.posix;
   try {
     for (const p of paths) {
       if (!p || !isPathWithinRoot(p, resolvedConfigDir, platform)) return true;
-      const rel = path.relative(resolvedConfigDir, p);
+      const rel = pathMod.relative(resolvedConfigDir, p);
       if (!rel) return true;
+      const parts = rel.split(pathMod.sep).filter(Boolean);
       let current = resolvedConfigDir;
-      for (const part of rel.split(path.sep)) {
-        current = path.join(current, part);
+      for (let i = 0; i < parts.length; i++) {
+        current = pathMod.join(current, parts[i]);
         const entry = lstatIfPresent(current);
         if (!entry) break;
         if (entry.isSymbolicLink()) return true;
-        if (current !== p && !entry.isDirectory()) return true;
+        if (i < parts.length - 1 && !entry.isDirectory()) return true;
         const real = fs.realpathSync.native(current);
         if (!isPathWithinRoot(real, resolvedConfigDir, platform) ||
             normalizePathForCompare(real, platform) !== normalizePathForCompare(current, platform)) return true;
@@ -771,7 +810,7 @@ function writeFileAtomic(targetPath, content, mode, assertSafe) {
 }
 
 // Validate all rotation destinations before changing the script or hook JSON.
-function archiveScriptBackup(paths, contents) {
+function planArchiveScriptBackup(paths, contents) {
   if (!contents.length) return null;
   const bakPath = paths.deployedScriptPath + '.bak';
   paths.assertSafe(bakPath);
@@ -786,9 +825,18 @@ function archiveScriptBackup(paths, contents) {
     if (existing && !content.equals(existing)) throw new Error('历史备份名称冲突，已中止写入');
     if (!existing) history.set(dest, content);
   }
-  for (const [dest, content] of history) paths.write(dest, content, undefined, { exclusive: true });
-  if (!original?.equals(final)) paths.write(bakPath, final);
+  return { bakPath, original, final, history };
+}
+
+function commitArchiveScriptBackup(paths, plan) {
+  if (!plan) return null;
+  for (const [dest, content] of plan.history) paths.write(dest, content, undefined, { exclusive: true });
+  if (!plan.original?.equals(plan.final)) paths.write(plan.bakPath, plan.final);
   return paths.logicalScriptPath + '.bak';
+}
+
+function archiveScriptBackup(paths, contents) {
+  return commitArchiveScriptBackup(paths, planArchiveScriptBackup(paths, contents));
 }
 
 function getRehydrateCfgOpts(options = {}) {
@@ -983,10 +1031,11 @@ function changeRehydrate(options, pyInfo, operation) {
     return result({ ok: false, errorKey: 'rehydrate.err.corruptModulesJson', error: CORRUPT_MODULES_CFG_ERR });
   }
   const sameInstallation = paths.matchesBaseline(modState, () => {
-    const command = buildHookCommand(pyInfo?.command, paths.logicalScriptPath, platform);
-    const handlers = hooksRead.data[HOOK_NAME]?.PreInvocation;
+    const entry = hooksRead.data[HOOK_NAME];
+    const handlers = entry?.PreInvocation;
     return {
-      registered: Array.isArray(handlers) && handlers.length === 1 && handlers[0]?.command === command,
+      registered: isPluginManagedHookEntry(entry) && Array.isArray(handlers) && handlers.length === 1 &&
+        commandTargetsScript(handlers[0]?.command, paths.logicalScriptPath, platform),
       sha256: resolveBundledRehydrateScript(options).sha256
     };
   });
@@ -1036,7 +1085,7 @@ function executeApplyRehydrate({ options, pyInfo, paths, hooksRead, modState: pr
   const scriptChanged = !existing || sha256Buffer(existing) !== bundled.sha256;
   if (!hasSavedBaseline && existing && lstatIfPresent(prePluginBak)) throw new Error('已有未归属的脚本备份，保留原文件');
   paths.ensureHooksDir();
-  if (existing && scriptChanged) backupPath = archiveScriptBackup(paths, [existing]);
+  const archivePlan = existing && scriptChanged ? planArchiveScriptBackup(paths, [existing]) : null;
   if (!hasSavedBaseline) {
     paths.captureBaseline(existing, baseline => writeRehydrateModuleState({
       ...baseline,
@@ -1045,6 +1094,7 @@ function executeApplyRehydrate({ options, pyInfo, paths, hooksRead, modState: pr
       preexistingHook: hookExistedBefore ? hooksRead.data[HOOK_NAME] : null
     }, options));
   }
+  if (archivePlan) backupPath = commitArchiveScriptBackup(paths, archivePlan);
   if (scriptChanged) {
     paths.write(deployedScriptPath, bundled.content, 0o755);
   }
@@ -1446,9 +1496,11 @@ module.exports = {
   REHYDRATE_AUTHOR_INFO,
   sanitizeRehydrateRendererOptions,
   resolveGeminiConfigDir,
+  lstatIfPresent,
   isSymlinkPath,
   isPathWithinRoot,
   isUnsafeConfigRootTarget,
+  commandTargetsScript,
   resolveSafeConfigRoot,
   hasUnsafeChildPath,
   createHookPaths,
