@@ -914,6 +914,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
   try {
     fs.mkdirSync(isolatedDir, { recursive: true });
     const tokenFile = path.join(isolatedDir, 'antigravity-oauth-token');
+    const unifiedTokenFile = path.join(isolatedDir, 'antigravity-unified-oauth-token');
     const tokenPayload = {
       token: {
         access_token: cred.accessToken || '',
@@ -925,7 +926,9 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
       id_token_email: matchedAccount.email,
       id_token: cred.idToken || ''
     };
-    fs.writeFileSync(tokenFile, JSON.stringify(tokenPayload, null, 2), 'utf8');
+    const serializedTokenPayload = JSON.stringify(tokenPayload, null, 2);
+    fs.writeFileSync(tokenFile, serializedTokenPayload, 'utf8');
+    fs.writeFileSync(unifiedTokenFile, serializedTokenPayload, 'utf8');
 
     // 写入 keyring-marker 标记，完全强制禁用系统 OS Keyring 读写，回退纯文件存储
     const markerFile = path.join(isolatedDir, 'keyring-marker-disabled');
@@ -937,7 +940,8 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
       email: matchedAccount.email,
       accountRecord: matchedAccount,
       isolatedDir,
-      tokenFile
+      tokenFile,
+      unifiedTokenFile
     };
   } catch (err) {
     return {
@@ -1072,10 +1076,20 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const invokeLine = isWrapperScript
         ? `call "${launchTarget}" --model "${model}" ${extraArgsStr}`
         : `"${launchTarget}" --model "${model}" ${extraArgsStr}`;
+      const sanitizeBatValue = (val) => String(val || '').replace(/[\r\n"]/g, '').replace(/%/g, '%%');
+      const isolatedBatEnvLines = accProfile.isolated
+        ? [
+            `set "JETSKI_APP_DATA_DIR=${sanitizeBatValue(accProfile.isolatedDir)}"`,
+            `set "AG_CLI_ACCOUNT_EMAIL=${sanitizeBatValue(accProfile.email)}"`,
+            ...(accProfile.accountRecord?.credential?.accessToken
+              ? [`set "JETSKI_OAUTH_TOKEN=${sanitizeBatValue(accProfile.accountRecord.credential.accessToken)}"`]
+              : [])
+          ]
+        : [];
       const batContent = [
         '@echo off',
         'chcp 65001 >nul',
-        ...(accProfile.isolated ? [`set "JETSKI_APP_DATA_DIR=${accProfile.isolatedDir}"`] : []),
+        ...isolatedBatEnvLines,
         'if defined AG_CLI_PROBE_FILE (',
         '  > "%AG_CLI_PROBE_FILE%" echo %CD%',
         ')',

@@ -17,7 +17,7 @@ const POSIX_ONLY_COMMANDS = new Set([
 // 用户主动打开的交互终端或桌面客户端 GUI（不得隐藏窗口）
 const INTENTIONAL_VISIBLE_ALLOWLIST = [
   { file: 'cli.js', pattern: /spawn\(execPath,\s*\[\]|spawn\(target\.execPath,\s*launchArgs|spawn\(exePath,\s*proxyLaunchArgs|stdio:\s*'inherit'/ },
-  { file: 'launcher-config.js', pattern: /spawn\(targetExe,\s*args/ },
+  { file: 'launcher-config.js', pattern: /spawn\((?:targetExe,\s*args|exe,\s*finalArgs)/ },
   { file: 'meter-cli-companion.js', pattern: /spawn\(opts\.runTarget,\s*opts\.runArgs/ },
   { file: 'meter-cli-launcher.js', pattern: /spawn\(foundTerm\.full,\s*termArgs/ },
   { file: 'scripts/package-release.js', pattern: /stdio:\s*'inherit'/ }

@@ -1158,6 +1158,14 @@ test('8. PR #176: 真实鼠标按住第 4 槽子项 120ms 不跳回起点、单�
       return nonFirst ? '#' + nonFirst.id : null;
     })()`);
     assert.ok(subSel, '第 4 槽必须包含可点击的展开子项');
+    // 等待子菜单展开过渡到达终态位置，避免软件渲染首帧延迟导致采样落在展开中途
+    let prevRect = await getRect(subSel);
+    for (let i = 0; i < 12; i++) {
+      await new Promise(r => setTimeout(r, 40));
+      const curRect = await getRect(subSel);
+      if (prevRect && curRect && Math.hypot(curRect.cx - prevRect.cx, curRect.cy - prevRect.cy) < 0.4) break;
+      prevRect = curRect;
+    }
     const subHold = await holdAndRelease(subSel, 120);
     const driftMid = Math.hypot(subHold.mid.cx - subHold.before.cx, subHold.mid.cy - subHold.before.cy);
     const driftEnd = Math.hypot(subHold.endHold.cx - subHold.before.cx, subHold.endHold.cy - subHold.before.cy);

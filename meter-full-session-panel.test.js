@@ -829,13 +829,15 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
       assert.equal(r.outFs, null, `按 Esc 退出 ${r.id} 全屏失败`);
     }
 
-    // 5.3 跨图拖选联动 + _brush 禁区校验 + 搜索隐藏卡片抽屉提示条一键展开 + 排序 + H 键重点强调 + RTL/浅色
-    const interactRes = await cdp.eval(`(() => {
+    // 5.3 跨图拖选联动 + _brush 归属校验 + 搜索隐藏卡片抽屉提示条一键展开 + 排序 + H 键重点强调 + RTL/浅色
+    const interactRes = await cdp.eval(`(async () => {
       const sh = window.__fspShadow;
+      const waitFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       window.__fspCtrl.loadPreset('panorama');
       window.__fspCtrl.layout(true);
+      await waitFrame();
 
-      // 校验 _brush 归属：总览 0,1,2,3,4,6 允许拖选，5,7,8,9,10,11 禁止；timing-speed 禁止
+      // 校验 _brush 归属：总览 0,1,2,3,4,6 允许拖选，5,7,8,9,10,11 禁止；timing-speed 支持单选与范围拖选
       const ovCanvases = [...sh.querySelectorAll('[data-fsp-id="overview-kpi"] canvas[data-fsp-kidx]')];
       const ovBrushMap = {};
       for (const c of ovCanvases) {
@@ -932,7 +934,7 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
         assert.equal(interactRes.ovBrushMap[String(idx)], false, `总览 KPI 索引 ${idx} 必须 _brush === null`);
       }
     }
-    assert.equal(interactRes.timingAnyBrush, false, '耗时与速度卡所有 Canvas 必须无拖选框');
+    assert.equal(interactRes.timingAnyBrush, true, '耗时与速度卡 Canvas 应支持单选与划定范围框选');
     assert.equal(interactRes.linkedReqCount, 5, 'R2–R6 区间必须联动 5 笔请求');
     assert.notEqual(interactRes.spBefore, interactRes.spAfter, '按 H 键必须切换重点强调态');
     assert.equal(interactRes.hasHiddenTip, true, `3 卡预设搜隐藏卡片条目打开抽屉必须显示隐藏卡片提示条: ${JSON.stringify(interactRes.debugDrawer)}`);
@@ -1061,7 +1063,10 @@ test('5. 真实 Chromium: 五档断点坐标零重叠、11px 恒定表字、12�
 
     const timeCanvases = secondaryRes.fsCheck['timing-speed'].canvases;
     assert.ok(timeCanvases.some((c) => c.v === 'wfall') && timeCanvases.some((c) => c.v === 'spdist'), 'timing-speed FS 必须同时渲染 wfall 和 spdist');
-    assert.ok(timeCanvases.every((c) => c.brushKind === null), 'timing-speed 所有 Canvas 的 _brush 必须严格为 null');
+    const wfallCvMeta = timeCanvases.find((c) => c.v === 'wfall');
+    const spdistCvMeta = timeCanvases.find((c) => c.v === 'spdist');
+    assert.equal(wfallCvMeta.brushKind, 'wfallRows', 'timing-speed 的 wfall 画布应提供纵向多行范围框选');
+    assert.equal(spdistCvMeta.brushKind, 'spdist', 'timing-speed 的 spdist 画布应提供右侧速度曲线范围框选');
     assert.equal(secondaryRes.fsCheck['timing-speed'].histRows, 14, 'timing-speed FS 必须保留全部 14 行历史请求日志');
 
     assert.equal(secondaryRes.fsCheck['context-inspector'].hasSplit3, true, 'context-inspector FS 宽屏应展开 3 栏');

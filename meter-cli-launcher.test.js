@@ -560,20 +560,25 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.equal(resNoCred.ok, false);
     assert.equal(resNoCred.code, 'ACCOUNT_NO_CREDENTIALS');
 
-    // 4. 正常账号成功生成隔离 profile 与 token 文件
+    // 4. 正常账号成功生成隔离 profile 与双槽位 token 文件
     const resAlpha = await resolveCliAccountProfile('alpha@example.com', { stateDir, cliProfilesDir: profilesDir });
     assert.equal(resAlpha.ok, true);
     assert.equal(resAlpha.isolated, true);
     assert.equal(resAlpha.email, 'alpha@example.com');
     assert.ok(fs.existsSync(resAlpha.isolatedDir));
     assert.ok(fs.existsSync(resAlpha.tokenFile));
+    const unifiedTokenPath = path.join(resAlpha.isolatedDir, 'antigravity-unified-oauth-token');
+    assert.equal(path.resolve(resAlpha.unifiedTokenFile), path.resolve(unifiedTokenPath));
+    assert.ok(fs.existsSync(unifiedTokenPath), '隔离目录必须同步落盘 antigravity-unified-oauth-token 防止 unified 模式回落系统凭据');
     assert.ok(fs.existsSync(path.join(resAlpha.isolatedDir, 'keyring-marker-disabled')));
 
     const parsedToken = JSON.parse(fs.readFileSync(resAlpha.tokenFile, 'utf8'));
+    const parsedUnifiedToken = JSON.parse(fs.readFileSync(unifiedTokenPath, 'utf8'));
     assert.equal(parsedToken.token.access_token, 'mock_token_alpha');
     assert.equal(parsedToken.token.refresh_token, 'mock_refresh_alpha');
     assert.equal(parsedToken.id_token_email, 'alpha@example.com');
     assert.equal(parsedToken.auth_method, 'consumer');
+    assert.deepEqual(parsedUnifiedToken, parsedToken, 'unified 与 legacy 双槽位凭据文件结构必须完全一致');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -638,6 +643,32 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(parsedOut.account, 'isolated_user@gmail.com');
     assert.equal(parsedOut.keyringBypassed, true);
     assert.equal(parsedOut.args.includes('-keyring-unavailable'), false);
+
+    // 3. Windows runnerBat 同步导出 JETSKI_APP_DATA_DIR / AG_CLI_ACCOUNT_EMAIL / JETSKI_OAUTH_TOKEN
+    if (process.platform === 'win32') {
+      const spawnCalls = [];
+      const batLaunch = await launchCliSession({
+        platform: 'win32',
+        cliPath: fakeCli,
+        helperPath: path.join(tmpDir, 'missing-helper.exe'),
+        cwd: tmpDir,
+        account: 'isolated_user@gmail.com',
+        stateDir,
+        cliProfilesDir: profilesDir,
+        _spawn: (cmd, args, opts) => {
+          spawnCalls.push({ cmd, args, opts });
+          return { pid: 55123, unref() {} };
+        }
+      });
+      assert.equal(batLaunch.ok, true);
+      const runnerBatPath = spawnCalls[0]?.args?.[2];
+      assert.ok(runnerBatPath && fs.existsSync(runnerBatPath));
+      const batText = fs.readFileSync(runnerBatPath, 'utf8');
+      assert.ok(batText.includes(`set "JETSKI_APP_DATA_DIR=${batLaunch.isolatedDir}"`), 'runnerBat 必须导出 JETSKI_APP_DATA_DIR');
+      assert.ok(batText.includes('set "AG_CLI_ACCOUNT_EMAIL=isolated_user@gmail.com"'), 'runnerBat 必须导出 AG_CLI_ACCOUNT_EMAIL');
+      assert.ok(batText.includes('set "JETSKI_OAUTH_TOKEN=mock_token_iso"'), 'runnerBat 存在 accessToken 时必须导出 JETSKI_OAUTH_TOKEN');
+      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-unified-oauth-token')));
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

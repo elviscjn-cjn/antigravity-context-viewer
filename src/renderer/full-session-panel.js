@@ -216,6 +216,35 @@
     return Math.max(lo, Math.min(hi, v));
   }
 
+  /**
+   * 抗离群值双段自适应动态比例函数：
+   * 存在极端离群峰值时将 P90 内常规区间展开至 [0.16, 0.80]，超限离群软压缩至 [0.80, 1.00]。
+   */
+  function computeSortedP90(sortedPosVals) {
+    if (!Array.isArray(sortedPosVals) || !sortedPosVals.length) return 0;
+    const idx = Math.min(sortedPosVals.length - 1, Math.max(0, Math.floor((sortedPosVals.length - 1) * 0.9)));
+    const val = Number(sortedPosVals[idx]);
+    return Number.isFinite(val) && val > 0 ? val : 0;
+  }
+
+  function computeRobustPulseRatio(val, sortedPosVals) {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    if (!Array.isArray(sortedPosVals) || !sortedPosVals.length) return 0;
+    const len = sortedPosVals.length;
+    const maxV = Number(sortedPosVals[len - 1]);
+    if (!Number.isFinite(maxV) || maxV <= 0) return 0;
+    const p90 = computeSortedP90(sortedPosVals);
+    if (len >= 4 && p90 > 0 && maxV > p90 * 1.4) {
+      if (num <= p90) {
+        return 0.16 + 0.64 * Math.pow(clampNum(num / p90, 0, 1), 0.68);
+      }
+      const denom = Math.max(1e-6, Math.log1p(maxV - p90));
+      return clampNum(0.80 + 0.20 * (Math.log1p(num - p90) / denom), 0.80, 1);
+    }
+    return clampNum(0.15 + 0.85 * Math.pow(clampNum(num / maxV, 0, 1), 0.72), 0.15, 1);
+  }
+
   function escHtml(s) {
     return String(s ?? '')
       .replace(/&/g, '&amp;')
@@ -839,8 +868,13 @@
       qStr: '',
       qCat: 'all',
       qAct: 0,
-      brush: { on: false, skipAt: 0 },
+      brush: { on: false, x0: 0, y0: 0, x1: 0, y1: 0, moved: false, lbl: '', shift: false, skipAt: 0 },
       hover: { cv: null, x: 0, y: 0 },
+      unmatchedAlpha: 1,
+      lastAlphaStepMs: 0,
+      selectedMemCell: null,
+      selectedFmatCells: null,
+      activeTipCv: null,
       mrz: null,
       mdrag: null,
       custDrag: null,
@@ -1782,7 +1816,7 @@
         const valStr = String(k.val ?? '');
         nextVals[idx] = valStr;
         const changedFlash = Boolean(prevVals[idx] && prevVals[idx] !== valStr && idx !== 10);
-        const valCls = [k.tone || '', changedFlash ? 'fsp-fl' : ''].filter(Boolean).join(' ');
+        const valCls = [k.tone || '', changedFlash ? 'fsp-kpi-bump' : ''].filter(Boolean).join(' ');
         const lvAttr = idx === 10 ? ' data-fsp-lv="idle"' : '';
         return `<div class="${cls}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
       }).join('');
@@ -2396,7 +2430,7 @@
           + '</div>';
       }
 
-      // 6. 耗时与速度（所有 Canvas 严格禁用拖选）
+      // 6. 耗时与速度（支持瀑布图纵向多行与速度曲线横向双模交互）
       if (id === 'timing-speed') {
         const rs = getMatchedReqs();
         const sts = getMatchedSteps();
@@ -2553,7 +2587,7 @@
         const wrapH = tier === 'FS' ? 148 : (tier === 'L' ? 82 : 88);
         const p50Txt = eff.ttftP50 != null ? `P50 ${eff.ttftP50.toFixed(1)}s` : '—';
         const topCharts = `<div class="fsp-split2 fsp-eq" style="flex:none;height:${wrapH}px;margin-bottom:6px">`
-          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.wfallTitle'))}<span>${escHtml(tr('fsp.noBrush'))}</span></div><canvas style="height:${chH}px" data-fsp-v="wfall"></canvas></div>`
+          + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.wfallTitle'))}<span>${rs.length} R</span></div><canvas style="height:${chH}px" data-fsp-v="wfall"></canvas></div>`
           + `<div class="fsp-pane"><div class="fsp-phdr">${escHtml(tr('fsp.time.spdistTitle'))}<span>${escHtml(p50Txt)}</span></div><canvas style="height:${chH}px" data-fsp-v="spdist"></canvas></div>`
           + '</div>';
         return `${topCharts}<div class="fsp-split2">`
@@ -3159,12 +3193,14 @@
           return `<div class="fsp-bd">${tblHtml}</div>`;
         }
         const waveH = tier === 'FS' ? 112 : 62;
+        const activeAgent = getScopeVal('agent');
         const cardsHtml = `<div class="fsp-ag-cards">${agentStats.map((x) => {
           const dispName = x.ag.isMain ? tr('fsp.agentMain') : x.ag.name;
           const desc = x.latestReq
             ? tr('fsp.agent.recentReq', { req: `R${x.latestReq.n}`, tok: formatTokM(x.aTot) })
             : tr('fsp.agent.noReqs');
-          return `<div class="fsp-ag-card" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
+          const onCls = activeAgent === x.ag.name ? ' fsp-on' : '';
+          return `<div class="fsp-ag-card${onCls}" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
         }).join('')}</div>`;
         return `<canvas class="fsp-strip" style="height:${waveH}px" data-fsp-v="agmulti"></canvas><div class="fsp-bd">${tblHtml}${cardsHtml}</div>`;
       }
@@ -3332,7 +3368,7 @@
       // 请求明细与执行轨迹列表宽度拖动 DOM 复用保护：列档位与数据签名不变时不销毁重建列表 DOM
       if (id === 'request-cost' && cardMode !== 'sum') {
         const lv = ((tier === 'FS' && iw >= 900) || iw >= 940) ? 4 : (iw >= 700 ? 3 : (iw >= 550 ? 2 : (iw >= 420 ? 1 : 0)));
-        const pulseH = tier === 'FS' ? 104 : (tier === 'XL' ? 52 : ((tier === 'L' || (tier === 'M' && h >= 175)) ? 32 : 0));
+        const pulseH = tier === 'FS' ? 124 : (tier === 'XL' ? 72 : (tier === 'L' ? 56 : ((tier === 'M' && h >= 168) ? 46 : 0)));
         const showFoot = tier === 'XL' || tier === 'FS';
         const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), box.colIdx, box.rowLen, box.sp24].join('|');
         if (e._fspKey === reqSig) return;
@@ -3429,12 +3465,10 @@
           const p50Part = eff.ttftP50 != null ? `P50 ${p50Val}` : '—';
           const tpsPart = eff.avgTps != null ? `${Math.round(eff.avgTps)}t/s` : '';
           meta = mm.on
-            ? (w < 560 ? `<span class="fsp-fc">${mm.reqs.size}R</span>${tpsPart ? `·${escHtml(tpsPart)}` : ''}` : `<span class="fsp-fc">${mm.reqs.size}R</span> · ${escHtml(tr('fsp.noBrush'))}`)
+            ? `<span class="fsp-fc">${mm.reqs.size}R</span>${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`
             : (iw < 360
               ? `${escHtml(p50Val)}${tpsPart ? `·${escHtml(tpsPart)}` : ''}`
-              : (w < 560
-                ? `${escHtml(p50Part)}${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`
-                : `${escHtml(p50Part)} · ${escHtml(tr('fsp.noBrush'))}`));
+              : `${escHtml(p50Part)}${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`);
         } else if (id === 'context-inspector') {
           if (tier === 'S') {
             extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
@@ -3492,28 +3526,258 @@
       ctx.fillText(text, x, y);
     };
 
-    const drawSelBox = (ctx, x1, x2, y0, bh, pal) => {
-      if (x2 - x1 < 1.5) return;
-      ctx.fillStyle = pal.selFill;
-      ctx.fillRect(x1, y0, x2 - x1, bh);
-      ctx.strokeStyle = pal.selStroke;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(Math.round(x1) + 0.5, y0 + 0.5, Math.max(1, Math.round(x2 - x1) - 1), Math.max(1, bh - 1));
+    const stepUnmatchedAlpha = () => {
+      const target = getMatchState().on ? 0.22 : 1.0;
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const dt = st.lastAlphaStepMs > 0 ? clampNum(now - st.lastAlphaStepMs, 0, 80) : 16;
+      st.lastAlphaStepMs = now;
+      if (prefersReducedMotionNow()) {
+        st.unmatchedAlpha = target;
+        return target;
+      }
+      const diff = target - st.unmatchedAlpha;
+      if (Math.abs(diff) <= 0.008) {
+        st.unmatchedAlpha = target;
+      } else {
+        const factor = 1 - Math.exp(-Math.max(16, dt) / 52);
+        st.unmatchedAlpha += diff * factor;
+      }
+      return st.unmatchedAlpha;
     };
 
-    const drawBrushOverlay = (ctx, h, cv, y0, y1, pal) => {
-      if (!st.brush.on || st.brush.cv !== cv || !st.brush.moved) return;
-      const a = Math.min(st.brush.x0, st.brush.x1);
-      const b = Math.max(st.brush.x0, st.brush.x1);
+    const getDimAlpha = () => clampNum(st.unmatchedAlpha, 0.22, 1);
+
+    const fillRoundRect = (ctx, x, y, w, h, r = 2) => {
+      if (w <= 0 || h <= 0) return;
+      const rad = Math.min(r, w * 0.5, h * 0.5);
+      ctx.beginPath();
+      if (rad > 0.2 && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, rad);
+      } else {
+        ctx.rect(x, y, w, h);
+      }
+      ctx.fill();
+    };
+
+    const strokeRoundRect = (ctx, x, y, w, h, r = 2) => {
+      if (w <= 0 || h <= 0) return;
+      const rad = Math.min(r, w * 0.5, h * 0.5);
+      ctx.beginPath();
+      if (rad > 0.2 && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, rad);
+      } else {
+        ctx.rect(x, y, w, h);
+      }
+      ctx.stroke();
+    };
+
+    const drawHighlightBox = (ctx, x, y, w, h, pal, opts = {}) => {
+      const mode = opts.mode || 'hover';
+      const r = opts.radius != null ? opts.radius : 2.5;
+      if (w < 0.8 || h < 0.8) return;
+      ctx.save();
+      if (mode === 'selected') {
+        const pulseA = 0.78 + 0.22 * st.pulse;
+        ctx.fillStyle = pal.light ? 'rgba(37,99,235,0.14)' : 'rgba(127,171,255,0.16)';
+        fillRoundRect(ctx, x, y, w, h, r);
+        ctx.strokeStyle = pal.light
+          ? `rgba(37,99,235,${pulseA.toFixed(2)})`
+          : `rgba(147,197,253,${pulseA.toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        strokeRoundRect(ctx, x + 0.25, y + 0.25, Math.max(1, w - 0.5), Math.max(1, h - 0.5), r);
+      } else if (mode === 'brush') {
+        ctx.fillStyle = pal.light ? 'rgba(37,99,235,0.12)' : 'rgba(127,171,255,0.15)';
+        fillRoundRect(ctx, x, y, w, h, r);
+        ctx.strokeStyle = pal.light ? 'rgba(37,99,235,0.82)' : 'rgba(147,197,253,0.88)';
+        ctx.lineWidth = 1.25;
+        strokeRoundRect(ctx, x + 0.25, y + 0.25, Math.max(1, w - 0.5), Math.max(1, h - 0.5), r);
+      } else {
+        ctx.fillStyle = pal.light ? 'rgba(37,99,235,0.10)' : 'rgba(255,255,255,0.12)';
+        fillRoundRect(ctx, x, y, w, h, r);
+        ctx.strokeStyle = pal.light ? pal.b : 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = 1.5;
+        strokeRoundRect(ctx, x + 0.25, y + 0.25, Math.max(1, w - 0.5), Math.max(1, h - 0.5), r);
+      }
+      ctx.restore();
+    };
+
+    const ensureFloatTipEl = () => {
+      const root = qs('#fsp-root');
+      if (!root) return null;
+      let tip = qs('#fsp-ftip');
+      if (!tip && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        tip = document.createElement('div');
+        tip.id = 'fsp-ftip';
+        tip.className = 'fsp-float-tip';
+        tip.setAttribute('aria-hidden', 'true');
+        root.appendChild(tip);
+      }
+      return tip;
+    };
+
+    const hideFloatTip = () => {
+      st.activeTipCv = null;
+      const tip = qs('#fsp-ftip');
+      if (tip) tip.classList.remove('fsp-on');
+    };
+
+    const showFloatTip = (cv, X, Y, lines) => {
+      const root = qs('#fsp-root');
+      const tip = ensureFloatTipEl();
+      if (!root || !tip || !cv || !Array.isArray(lines) || !lines.length) return false;
+      if (typeof cv.getBoundingClientRect !== 'function' || typeof root.getBoundingClientRect !== 'function') return false;
+      const cvRect = cv.getBoundingClientRect();
+      const rootRect = root.getBoundingClientRect();
+      if (cvRect.width <= 0 || cvRect.height <= 0 || rootRect.width <= 0) return false;
+
+      const html = lines.map((l, i) => `<div class="${i === 0 ? 'fsp-ft-l' : 'fsp-ft-s'}">${escHtml(l)}</div>`).join('');
+      if (tip._lastHtml !== html) {
+        tip._lastHtml = html;
+        tip.innerHTML = html;
+      }
+      tip.classList.add('fsp-on');
+      st.activeTipCv = cv;
+
+      const rootW = Math.max(200, root.clientWidth || rootRect.width || 600);
+      const rootH = Math.max(120, root.scrollHeight || root.clientHeight || rootRect.height || 600);
+      const tipW = Math.max(60, tip.offsetWidth || 160);
+      const tipH = Math.max(24, tip.offsetHeight || (lines.length * 15 + 10));
+      const localCvLeft = cvRect.left - rootRect.left;
+      const localCvTop = cvRect.top - rootRect.top;
+      const anchorX = localCvLeft + X;
+      const anchorY = localCvTop + Y;
+
+      let left = anchorX + 12;
+      let top = anchorY - tipH / 2;
+      if (cvRect.height < 68) {
+        // 矮画布：置于画布上方或下方避免裁切与遮挡主体
+        left = anchorX - tipW * 0.35;
+        top = localCvTop - tipH - 6;
+        const panelTopLocal = (getPanelEl()?.getBoundingClientRect?.().top ?? rootRect.top) - rootRect.top;
+        if (top < Math.max(4, panelTopLocal + 4)) {
+          top = localCvTop + cvRect.height + 6;
+        }
+      } else {
+        if (left + tipW > rootW - 8) left = anchorX - tipW - 12;
+      }
+      left = clampNum(Math.round(left), 6, Math.max(6, rootW - tipW - 6));
+      top = clampNum(Math.round(top), 4, Math.max(4, rootH - tipH - 4));
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      return true;
+    };
+
+    const drawSelBox = (ctx, x1, x2, y0, bh, pal) => {
+      if (x2 - x1 < 1.5) return;
+      ctx.save();
       ctx.fillStyle = pal.selFill;
-      ctx.fillRect(a, y0, b - a, y1 - y0);
+      fillRoundRect(ctx, x1, y0, x2 - x1, bh, 2.5);
       ctx.strokeStyle = pal.selStroke;
       ctx.lineWidth = 1;
-      ctx.strokeRect(a + 0.5, y0 + 0.5, Math.max(1, b - a - 1), Math.max(1, y1 - y0 - 1));
-      if (h >= 14 && st.brush.lbl) {
-        ctx.font = '9px "Cascadia Mono", Consolas, monospace';
-        drawText(ctx, st.brush.lbl, Math.min(cv.clientWidth - 56, Math.max(2, a + 3)), Math.max(9, y0 + 10), 'left', pal.tipText);
+      strokeRoundRect(ctx, Math.round(x1) + 0.5, y0 + 0.5, Math.max(1, Math.round(x2 - x1) - 1), Math.max(1, bh - 1), 2.5);
+      ctx.restore();
+    };
+
+    const drawBrushBadge = (ctx, w, h, x, y, lbl, pal) => {
+      if (!lbl || h < 12) return;
+      ctx.save();
+      ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+      const tw = Math.ceil(ctx.measureText(lbl).width) + 10;
+      const th = 14;
+      const bx = clampNum(x, 2, Math.max(2, w - tw - 2));
+      const by = clampNum(y, 1, Math.max(1, h - th - 1));
+      ctx.fillStyle = pal.tipBg;
+      fillRoundRect(ctx, bx, by, tw, th, 4);
+      ctx.strokeStyle = pal.b;
+      ctx.lineWidth = 1;
+      strokeRoundRect(ctx, bx + 0.5, by + 0.5, tw - 1, th - 1, 4);
+      drawText(ctx, lbl, bx + 5, by + 10, 'left', pal.tipText);
+      ctx.restore();
+    };
+
+    const drawBrushOverlay = (ctx, h, cv, y0, y1, pal, opts = {}) => {
+      if (!st.brush.on || st.brush.cv !== cv || !st.brush.moved) return;
+      const mode = opts.mode || 'x';
+      const cw = cv.clientWidth || opts.w || 300;
+      ctx.save();
+      if (mode === 'cells') {
+        if (st.brush.lbl) {
+          drawBrushBadge(ctx, cw, h, Math.min(st.brush.x0, st.brush.x1) + 4, Math.max(y0 + 2, Math.min(st.brush.y0, st.brush.y1) - 16), st.brush.lbl, pal);
+        }
+        ctx.restore();
+        return;
       }
+      if (mode === 'y') {
+        const bx0 = opts.x0 != null ? opts.x0 : 0;
+        const bx1 = opts.x1 != null ? opts.x1 : cw;
+        const ya = clampNum(Math.min(st.brush.y0, st.brush.y1), y0, y1);
+        const yb = clampNum(Math.max(st.brush.y0, st.brush.y1), y0, y1);
+        const bh = Math.max(2, yb - ya);
+        ctx.fillStyle = pal.selFill;
+        fillRoundRect(ctx, bx0, ya, Math.max(2, bx1 - bx0), bh, 3);
+        ctx.strokeStyle = pal.b;
+        ctx.lineWidth = 1.2;
+        strokeRoundRect(ctx, bx0 + 0.5, ya + 0.5, Math.max(1, bx1 - bx0 - 1), Math.max(1, bh - 1), 3);
+        // 上下微亮手柄线
+        const midX = (bx0 + bx1) * 0.5;
+        const hw = Math.min(26, (bx1 - bx0) * 0.25);
+        ctx.fillStyle = pal.light ? pal.b : 'rgba(191,219,254,0.95)';
+        ctx.fillRect(midX - hw * 0.5, ya + 1.5, hw, 1.5);
+        ctx.fillRect(midX - hw * 0.5, yb - 3, hw, 1.5);
+        if (st.brush.lbl) drawBrushBadge(ctx, cw, h, bx0 + 4, ya + 4, st.brush.lbl, pal);
+        ctx.restore();
+        return;
+      }
+      if (mode === '2d') {
+        const minX = opts.minX != null ? opts.minX : 0;
+        const maxX = opts.maxX != null ? opts.maxX : cw;
+        const a = clampNum(Math.min(st.brush.x0, st.brush.x1), minX, maxX);
+        const b = clampNum(Math.max(st.brush.x0, st.brush.x1), minX, maxX);
+        const ya = clampNum(Math.min(st.brush.y0, st.brush.y1), y0, y1);
+        const yb = clampNum(Math.max(st.brush.y0, st.brush.y1), y0, y1);
+        const rw = Math.max(2, b - a);
+        const rh = Math.max(2, yb - ya);
+        ctx.fillStyle = pal.selFill;
+        fillRoundRect(ctx, a, ya, rw, rh, 3);
+        ctx.strokeStyle = pal.b;
+        ctx.lineWidth = 1.2;
+        strokeRoundRect(ctx, a + 0.5, ya + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1), 3);
+        // 四角微亮手柄角标
+        const arm = Math.min(6, rw * 0.35, rh * 0.35);
+        if (arm >= 2) {
+          ctx.strokeStyle = pal.light ? pal.b : 'rgba(219,234,254,0.96)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(a + 1, ya + arm); ctx.lineTo(a + 1, ya + 1); ctx.lineTo(a + arm, ya + 1);
+          ctx.moveTo(b - arm, ya + 1); ctx.lineTo(b - 1, ya + 1); ctx.lineTo(b - 1, ya + arm);
+          ctx.moveTo(a + 1, yb - arm); ctx.lineTo(a + 1, yb - 1); ctx.lineTo(a + arm, yb - 1);
+          ctx.moveTo(b - arm, yb - 1); ctx.lineTo(b - 1, yb - 1); ctx.lineTo(b - 1, yb - arm);
+          ctx.stroke();
+        }
+        if (st.brush.lbl) drawBrushBadge(ctx, cw, h, a + 4, ya + 4, st.brush.lbl, pal);
+        ctx.restore();
+        return;
+      }
+      // 1D 水平框选
+      const minX = opts.minX != null ? opts.minX : 0;
+      const maxX = opts.maxX != null ? opts.maxX : cw;
+      const a = clampNum(Math.min(st.brush.x0, st.brush.x1), minX, maxX);
+      const b = clampNum(Math.max(st.brush.x0, st.brush.x1), minX, maxX);
+      const rw = Math.max(2, b - a);
+      const rh = Math.max(2, y1 - y0);
+      ctx.fillStyle = pal.selFill;
+      fillRoundRect(ctx, a, y0, rw, rh, 3);
+      ctx.strokeStyle = pal.b;
+      ctx.lineWidth = 1.2;
+      strokeRoundRect(ctx, a + 0.5, y0 + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1), 3);
+      // 左右微亮手柄强调线
+      const hh = Math.min(18, rh * 0.45);
+      const cy = y0 + rh * 0.5;
+      ctx.fillStyle = pal.light ? pal.b : 'rgba(191,219,254,0.95)';
+      ctx.fillRect(a + 1.5, cy - hh * 0.5, 1.5, hh);
+      ctx.fillRect(b - 3, cy - hh * 0.5, 1.5, hh);
+      if (st.brush.lbl) drawBrushBadge(ctx, cw, h, a + 4, y0 + 3, st.brush.lbl, pal);
+      ctx.restore();
     };
 
     const drawTip = (ctx, w, h, X, Y, lines, pal) => {
@@ -3533,6 +3797,13 @@
       ctx.fill();
       ctx.stroke();
       lines.forEach((l, i) => drawText(ctx, l, bx + 6, by + 12 + i * 13, 'left', i ? pal.tipSub : pal.tipText));
+    };
+
+    let _currentDrawTipShown = false;
+    const showCanvasTip = (ctx, w, h, cv, X, Y, lines, pal) => {
+      _currentDrawTipShown = true;
+      if (showFloatTip(cv, X, Y, lines)) return;
+      drawTip(ctx, w, h, X, Y, lines, pal);
     };
 
     const drawReqBand = (ctx, y0, bh, x0, stepPx, per, gN, pal) => {
@@ -3594,13 +3865,30 @@
       const mr = getScopeVal('mrange');
       const [mr0, mr1] = mr ? mr.split('-').map(Number) : [-1, -1];
       const ec = emk('cat');
+      const dimA = getDimAlpha();
       const H = st.hover.cv === cv ? st.hover : null;
       let hit = null;
 
-      // 仅对最末端读写前沿页格与压缩阈值红格做自然呼吸脉动，历史已用格与空闲格保持沉稳静谧
+      // 多行网格连续折行框选区间计算
+      const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+      let brushMinIdx = -1;
+      let brushMaxIdx = -1;
+      if (isBrushingHere) {
+        const idxAt = (px, py) => {
+          const c = clampNum(Math.floor(((px - X0) / Math.max(1, mw)) * cols), 0, cols - 1);
+          const r = clampNum(Math.floor(((py - Y0) / Math.max(1, mh)) * rows), 0, rows - 1);
+          return clampNum(r * cols + c, 0, nCells - 1);
+        };
+        const i0 = idxAt(st.brush.x0, st.brush.y0);
+        const i1 = idxAt(st.brush.x1, st.brush.y1);
+        brushMinIdx = Math.min(i0, i1);
+        brushMaxIdx = Math.max(i0, i1);
+      }
+
       const t = st.animSec || (Date.now() / 1000);
       const threshPulse = 0.5 + 0.5 * Math.sin(t * 2.8);
       const headPulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+      const selCell = st.selectedMemCell;
 
       for (let i = 0; i < nCells; i++) {
         const r = Math.floor(i / cols);
@@ -3610,14 +3898,18 @@
         const k0 = i * unit;
         const k1 = k0 + unit;
         const inMr = Boolean(mr && k1 > mr0 && k0 < mr1);
+        const inBrush = isBrushingHere && i >= brushMinIdx && i <= brushMaxIdx;
         const isThreshCell = k0 <= threshK && k1 > threshK;
         const cellW = Math.max(0.8, cw - gap);
         const cellH = Math.max(0.8, ch - gap);
+        const isUsed = k0 < usedK;
 
-        if (k0 < usedK) {
+        if (isUsed) {
           const cat = catForK(k0);
-          const dim = (ec && ec !== cat.key) || (mr && !inMr);
-          ctx.fillStyle = hexToRgba(cat.color, dim ? 0.2 : 0.84);
+          const dim = isBrushingHere
+            ? !inBrush
+            : Boolean((ec && ec !== cat.key) || (mr && !inMr));
+          ctx.fillStyle = hexToRgba(cat.color, dim ? Math.min(0.84, dimA) : 0.86);
           ctx.fillRect(X, Y, cellW, cellH);
         } else {
           ctx.fillStyle = isThreshCell ? pal.threshFill : pal.emptyCell;
@@ -3628,13 +3920,18 @@
             ctx.strokeRect(X + 0.25, Y + 0.25, Math.max(0.5, cellW - 0.5), Math.max(0.5, cellH - 0.5));
           }
         }
-        if (inMr) {
-          ctx.strokeStyle = pal.selStroke;
-          ctx.lineWidth = 1;
+        if (inBrush) {
+          drawHighlightBox(ctx, X, Y, cellW, cellH, pal, { mode: 'brush', radius: 1 });
+        } else if (inMr) {
+          ctx.strokeStyle = pal.b;
+          ctx.lineWidth = 1.15;
           ctx.strokeRect(X, Y, Math.max(1, cellW), Math.max(1, cellH));
         }
+        if (!isBrushingHere && selCell && selCell.k0 === k0 && selCell.k1 === k1 && (ec === selCell.catKey || inMr)) {
+          drawHighlightBox(ctx, X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6, pal, { mode: 'selected', radius: 1.2 });
+        }
         if (isThreshCell) {
-          if (k0 < usedK) {
+          if (isUsed) {
             ctx.fillStyle = pal.threshFill;
             ctx.fillRect(X, Y, cellW, cellH);
           }
@@ -3644,8 +3941,7 @@
           ctx.lineWidth = 1.05;
           ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
         }
-        // v11 同款最末端读写前沿页格柔和白色呼吸描边
-        if (k0 < usedK && k1 >= usedK) {
+        if (isUsed && k1 >= usedK) {
           ctx.fillStyle = pal.light
             ? `rgba(37,99,235,${(0.14 + 0.22 * headPulse).toFixed(2)})`
             : `rgba(255,255,255,${(0.14 + 0.26 * headPulse).toFixed(2)})`;
@@ -3657,14 +3953,17 @@
           ctx.strokeRect(X - 0.3, Y - 0.3, cellW + 0.6, cellH + 0.6);
         }
         if (H && H.x >= X && H.x < X + cw && H.y >= Y && H.y < Y + ch) {
-          hit = { k0, k1, isThreshCell, cat: k0 < usedK ? catForK(k0) : null };
+          hit = { i, k0, k1, X, Y, cellW, cellH, isThreshCell, cat: isUsed ? catForK(k0) : null };
         }
       }
-      return { hit, limitK, usedK, threshK };
+      if (hit && hit.cat && !isBrushingHere) {
+        drawHighlightBox(ctx, hit.X - 0.4, hit.Y - 0.4, hit.cellW + 0.8, hit.cellH + 0.8, pal, { mode: 'hover', radius: 1.2 });
+      }
+      return { hit, limitK, usedK, threshK, cols, rows, unit, X0, Y0, mw, mh, nCells };
     };
 
     /**
-     * v11 样机级温润双层呼吸光点：柔和呼吸外晕 + 温润内晕 + 实心色核 + 亮白微芯
+     * 温润双层呼吸光点：柔和呼吸外晕 + 温润内晕 + 实心色核 + 亮白微芯
      */
     const drawGlowDot = (ctx, x, y, color, radius = 2.0, phaseOffset = 0, pal = null) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -3672,17 +3971,14 @@
       const breath = 0.5 + 0.5 * Math.sin((tm + phaseOffset) * 2.6);
       const isLight = Boolean(pal?.light);
       ctx.save();
-      // 外层柔光呼吸晕
       ctx.beginPath();
       ctx.arc(x, y, radius + 1.8 + breath * 2.1, 0, Math.PI * 2);
       ctx.fillStyle = hexToRgba(color, (isLight ? 0.12 : 0.14) + 0.18 * breath);
       ctx.fill();
-      // 内层温润晕环
       ctx.beginPath();
       ctx.arc(x, y, radius + 0.7 + breath * 0.85, 0, Math.PI * 2);
       ctx.fillStyle = hexToRgba(color, (isLight ? 0.22 : 0.26) + 0.22 * breath);
       ctx.fill();
-      // 实心色核 + 中心微亮芯
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fillStyle = color;
@@ -3708,7 +4004,7 @@
       return raw >= 1 ? 1 : (1 - Math.pow(1 - raw, 3));
     };
 
-    // 双时钟彻底解耦：墙上秒表时钟供「距上次请求」递增；时间轴偏移时钟在历史静置会话下恒为 0
+    // 双时钟解耦：墙上秒表时钟供「距上次请求」递增；时间轴偏移时钟在历史静置会话下恒为 0
     const getWallElapsedSec = () => {
       const elapsed = (Date.now() - (st.clockAnchorMs || Date.now())) / 1000;
       return Math.max(0, Number.isFinite(elapsed) ? elapsed : 0);
@@ -3737,7 +4033,6 @@
       if (span > 0 && span <= 2400) {
         return Math.max(90, Math.ceil(span * 1.04));
       }
-      // 跨小时/跨天长会话：聚焦最近连续活跃簇（最多 96 步，避免遇长隔夜断档拉空画布），优先囊括多轨活动
       const sorted = [...steps].sort((a, b) => (b.endRelSec ?? b.relSec) - (a.endRelSec ?? a.relSec));
       const recent = sorted.slice(0, Math.min(steps.length, 96));
       let clusterSpan = 0;
@@ -3758,7 +4053,7 @@
     };
 
     /**
-     * 自适应示波器与子代理波形活跃簇窗口：紧贴最近连续活跃簇（防跨小时停顿把波形挤成右边一条细线）
+     * 自适应示波器与子代理波形活跃簇窗口：紧贴最近连续活跃簇
      */
     const resolveEffectiveScopeWinSec = (ld) => {
       const asc = Array.isArray(ld?.asc) ? ld.asc : [];
@@ -3773,7 +4068,6 @@
         for (let i = latestIdx - 1; i >= Math.max(0, latestIdx - 24); i--) {
           const r = asc[i];
           const gap = Math.abs(prevStart - (r.relSec || 0));
-          // 相邻请求停顿超过 300s 且已集齐至少 6 次请求时截断为活跃簇，确保波形铺满整个示波横轴
           if (picked >= 6 && gap > 300) break;
           clusterFirst = r;
           prevStart = (r.relSec || 0) - Math.max(0.4, r.totalDurationSec || r.modelDurationSec || 1);
@@ -3801,7 +4095,7 @@
       vis.forEach((p, idx) => {
         const px = X(p.t);
         const py = Y(p.v);
-        pts.push([px, py]);
+        pts.push([px, py, p]);
         if (idx) ctx.lineTo(px, py);
         else ctx.moveTo(px, py);
       });
@@ -3831,12 +4125,12 @@
     const drawAgentSpark = (agentIdx, ctx, w, h, cv, pal) => {
       const ld = getLedger();
       const ag = ld.agents[agentIdx];
-      const isMini = cv.classList.contains('fsp-mini');
+      const isMini = cv.classList.contains('fsp-mini') || cv.classList.contains('fsp-ags');
       const win = resolveEffectiveScopeWinSec(ld);
       const shiftSec = getTimelineShiftSec();
-      const t = st.animSec;
       cv._brush = isMini ? null : { kind: 'time', x0: 0, pw: w, t0: -win, t1: 0 };
       cv._hit = ag && !isMini ? `agent:${ag.name}` : null;
+      cv._hitShift = null;
       if (!isMini) drawTimeBand(ctx, h, 0, w, -win, 0, pal);
       if (!ag) {
         if (!isMini) drawBrushOverlay(ctx, h, cv, 0, h, pal);
@@ -3885,16 +4179,19 @@
         }
         cv._axisLeft = LW;
         const mw = Math.max(40, w - LW);
-        const { hit } = drawMemGrid(ctx, LW, 0, mw, h, unit, rows, cv, pal);
-        cv._brush = { kind: 'mem', x0: LW, pw: mw, limitK };
+        const gridRes = drawMemGrid(ctx, LW, 0, mw, h, unit, rows, cv, pal);
+        const { hit, cols, nCells } = gridRes;
+        cv._brush = { kind: 'mem', x0: LW, y0: 0, pw: mw, ph: h, cols, rows, unit, nCells, limitK };
         cv._hit = hit?.cat ? `cat:${hit.cat.key}` : null;
-        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        cv._hitShift = hit?.cat ? `mrange:${hit.k0}-${hit.k1}` : null;
+        cv._hitMemCell = hit?.cat ? { k0: hit.k0, k1: hit.k1, catKey: hit.cat.key } : null;
+        drawBrushOverlay(ctx, h, cv, 0, h, pal, { mode: 'cells' });
         const H = st.hover.cv === cv ? st.hover : null;
         if (hit && H && !(st.brush.on && st.brush.cv === cv)) {
           const lbl = hit.isThreshCell
             ? tr('fsp.mem.compactThreshold')
-            : (hit.cat ? tr(`fsp.cat.${hit.cat.key}`) : tr('fsp.mem.free'));
-          drawTip(ctx, w, h, H.x, h / 2, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(5, '0')} · ${hit.k0}–${hit.k1}K`, lbl], pal);
+            : (hit.cat ? `${tr(`fsp.cat.${hit.cat.key}`)} · ${tr('fsp.mem.clickFocus')}` : tr('fsp.mem.free'));
+          showCanvasTip(ctx, w, h, cv, H.x, h / 2, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(5, '0')} · ${hit.k0}–${hit.k1}K`, lbl], pal);
         }
       },
 
@@ -3929,16 +4226,20 @@
           }
         }
         const mw = Math.max(36, w - LW);
-        const { hit } = drawMemGrid(ctx, LW, top, mw, Math.max(6, h - top), unit, rows, cv, pal);
-        cv._brush = sm ? null : { kind: 'mem', x0: LW, pw: mw, limitK };
+        const mh = Math.max(6, h - top);
+        const gridRes = drawMemGrid(ctx, LW, top, mw, mh, unit, rows, cv, pal);
+        const { hit, cols, nCells } = gridRes;
+        cv._brush = sm ? null : { kind: 'mem', x0: LW, y0: top, pw: mw, ph: mh, cols, rows, unit, nCells, limitK };
         cv._hit = !sm && hit?.cat ? `cat:${hit.cat.key}` : null;
-        if (!sm) drawBrushOverlay(ctx, h, cv, top, h, pal);
+        cv._hitShift = !sm && hit?.cat ? `mrange:${hit.k0}-${hit.k1}` : null;
+        cv._hitMemCell = !sm && hit?.cat ? { k0: hit.k0, k1: hit.k1, catKey: hit.cat.key } : null;
+        if (!sm) drawBrushOverlay(ctx, h, cv, top, h, pal, { mode: 'cells' });
         const H = st.hover.cv === cv ? st.hover : null;
         if (hit && !sm && H && !(st.brush.on && st.brush.cv === cv)) {
           const line2 = hit.isThreshCell
             ? tr('fsp.mem.compactThreshold')
             : (hit.cat ? `${tr(`fsp.cat.${hit.cat.key}`)} · ${tr('fsp.mem.clickFocus')}` : tr('fsp.mem.free'));
-          drawTip(ctx, w, h, H.x, H.y, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(6, '0')} · ${hit.k0}–${hit.k1}K`, line2], pal);
+          showCanvasTip(ctx, w, h, cv, H.x, H.y, [`0x${(hit.k0 * 1024).toString(16).toUpperCase().padStart(6, '0')} · ${hit.k0}–${hit.k1}K`, line2], pal);
         }
       },
 
@@ -3996,9 +4297,13 @@
         drawReqBand(ctx, 4, h - 16, x0, stepPx, per, gN, pal);
 
         const mm = getMatchState();
+        const dimA = getDimAlpha();
         const ec = emk('cat');
         const H = st.hover.cv === cv ? st.hover : null;
-        const hk = H && H.x > x0 && H.x < x0 + pw ? Math.floor((H.x - x0) / stepPx) : -1;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+        const hk = H && !isBrushingHere && H.x >= x0 && H.x < x0 + pw ? clampNum(Math.floor((H.x - x0) / stepPx), 0, gN - 1) : -1;
         const catItems = ld.contextStructure.items || [];
         const catSum = Math.max(1, catItems.reduce((a, x) => a + x.tokens, 0));
 
@@ -4006,7 +4311,6 @@
         const oY = yb + (subH >= 64 ? 46 : 40);
         const maxOut = Math.max(500, ...asc.map((r) => r.outputTokens));
 
-        // 480ms 从左向右柔和阻尼舒展，静置期历史柱与空白背景 100% 沉稳无扫描线
         let lastTopX = x0;
         let lastTopY = yb;
 
@@ -4018,13 +4322,15 @@
           const growEase = calcIntroGrowEase(k, gN);
           const hh = clampNum(q.contextTokens / limitTok, 0, 1) * H1 * growEase;
           const hn = Math.max(1, clampNum(q.freshInputTokens / limitTok, 0, 1) * H1 * growEase);
-          const okk = !mm.on || slice.some((r) => mm.reqs.has(r.n));
+          const inBrush = isBrushingHere && (xx + bw >= brA && xx <= brB);
+          const okk = isBrushingHere ? inBrush : (!mm.on || slice.some((r) => mm.reqs.has(r.n)));
           const isLatest = k === gN - 1;
-          const alpha = (okk ? 1 : 0.22) * (isLatest && ld.isLiveStreaming ? (0.78 + 0.22 * st.pulse) : 1);
+          const isSel = Boolean(st.selReqNum && slice.some((r) => r.n === st.selReqNum));
+          const alpha = (okk ? 1 : (isBrushingHere ? 0.26 : dimA)) * (isLatest && ld.isLiveStreaming ? (0.78 + 0.22 * st.pulse) : 1);
 
-          if ((st.selReqNum && slice.some((r) => r.n === st.selReqNum)) || k === hk) {
+          if (k === hk) {
             ctx.fillStyle = pal.selFill;
-            ctx.fillRect(xx - 1, 4, bw + 2, h - 16);
+            fillRoundRect(ctx, xx - 1.2, 4, bw + 2.4, h - 16, 2.5);
           }
 
           if (layered && catItems.length) {
@@ -4032,7 +4338,7 @@
             catItems.forEach((ci, idx) => {
               const segH = hh * (ci.tokens / catSum);
               if (segH < 0.2) return;
-              ctx.globalAlpha = alpha * (ec && ec !== ci.key ? 0.2 : 1);
+              ctx.globalAlpha = alpha * (ec && ec !== ci.key ? dimA : 1);
               ctx.fillStyle = pal.cats[idx] || ci.color;
               ctx.fillRect(xx, curY - segH, bw, segH);
               curY -= segH;
@@ -4057,6 +4363,15 @@
           ctx.fillStyle = pal.p;
           if (thH > 0) ctx.fillRect(xx, oY - thH, bw, thH);
           ctx.globalAlpha = 1;
+
+          if (isSel && !isBrushingHere) {
+            drawHighlightBox(ctx, xx - 1, Math.max(4, yb - hh - 1), bw + 2, Math.max(6, hh + 2), pal, { mode: 'selected', radius: 2 });
+          } else if (k === hk) {
+            drawHighlightBox(ctx, xx - 1, Math.max(4, yb - hh - 1), bw + 2, Math.max(6, hh + 2), pal, { mode: 'hover', radius: 2 });
+          } else if (inBrush && hh > 1) {
+            drawHighlightBox(ctx, xx - 0.4, Math.max(4, yb - hh), bw + 0.8, Math.max(2, hh), pal, { mode: 'brush', radius: 1.5 });
+          }
+
           if (isLatest) {
             lastTopX = xx + bw / 2;
             lastTopY = yb - hh;
@@ -4114,7 +4429,7 @@
         drawText(ctx, 'R1', x0, h - 2, 'left', pal.sub);
         drawText(ctx, `R${asc.length}`, x0 + pw, h - 2, 'right', pal.sub);
 
-        if (hk >= 0 && hk < gN && !(st.brush.on && st.brush.cv === cv)) {
+        if (hk >= 0 && hk < gN && !isBrushingHere) {
           const slice = asc.slice(hk * per, hk * per + per);
           const q = slice[slice.length - 1];
           cv._hit = `req:${q.n}`;
@@ -4125,13 +4440,13 @@
           ctx.lineTo(x0 + hk * stepPx + stepPx / 2, h - 12);
           ctx.stroke();
           ctx.setLineDash([]);
-          drawTip(ctx, w, h, H.x, Math.min(H.y, H1 / 2), [
+          showCanvasTip(ctx, w, h, cv, H.x, Math.min(H.y, H1 / 2), [
             `R${q.n} · S${q.stepIndex}`,
             `${tr('fsp.col.ctx')} ${formatTokK(q.contextTokens)} · +${formatTokK(q.freshInputTokens)}`,
             `${ttftLbl} ${q.ttftSec != null ? `${q.ttftSec.toFixed(1)}s` : '—'} · ${outLbl} ${q.outputTokens}`
           ], pal);
         }
-        drawBrushOverlay(ctx, h, cv, 4, h - 13, pal);
+        drawBrushOverlay(ctx, h, cv, 4, h - 13, pal, { minX: x0, maxX: x0 + pw });
       },
 
       reqpulse(ctx, w, h, cv, pal) {
@@ -4139,17 +4454,51 @@
         ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
         const costLbl = tr('fsp.col.cost');
         const durLbl = tr('fsp.col.dur');
-        const x0 = measureAxisLeft(ctx, [costLbl, durLbl], 36, w, 8);
+
+        // 统计正费用与正耗时有序序列用于抗离群双段比例映射与左侧基准刻度
+        const posCosts = asc
+          .map((r) => (r.isPriced && Number.isFinite(r.costUSD) && r.costUSD > 0 ? r.costUSD : 0))
+          .filter((v) => v > 0)
+          .sort((a, b) => a - b);
+        const posDurs = asc
+          .map((r) => (Number.isFinite(r.totalDurationSec) && r.totalDurationSec > 0 ? r.totalDurationSec : 0))
+          .filter((v) => v > 0)
+          .sort((a, b) => a - b);
+        const p90C = computeSortedP90(posCosts);
+        const maxC = posCosts.length ? posCosts[posCosts.length - 1] : 0;
+        const hasCostOutlier = posCosts.length >= 4 && p90C > 0 && maxC > p90C * 1.4;
+        const p90D = computeSortedP90(posDurs);
+        const maxD = posDurs.length ? posDurs[posDurs.length - 1] : 0;
+        const hasDurOutlier = posDurs.length >= 4 && p90D > 0 && maxD > p90D * 1.4;
+
+        const showRefScale = h >= 52;
+        const costRefStr = showRefScale && maxC > 0
+          ? (hasCostOutlier ? `P90 $${p90C.toFixed(p90C >= 1 ? 1 : 2)}` : `$${maxC.toFixed(maxC >= 1 ? 1 : 2)}`)
+          : '';
+        const durRefStr = showRefScale && maxD > 0
+          ? (hasDurOutlier ? `P90 ${p90D >= 10 ? Math.round(p90D) : p90D.toFixed(1)}s` : `${maxD >= 10 ? Math.round(maxD) : maxD.toFixed(1)}s`)
+          : '';
+
+        const axisLabels = [costLbl, durLbl, ...(costRefStr ? [costRefStr] : []), ...(durRefStr ? [durRefStr] : [])];
+        const x0 = measureAxisLeft(ctx, axisLabels, showRefScale ? 44 : 36, w, 8);
         cv._axisLeft = x0;
         const pw = Math.max(24, w - x0 - 8);
-        const mid = Math.floor(h * 0.48);
-        drawText(ctx, costLbl, x0 - 4, 10, 'right', pal.g);
-        drawText(ctx, durLbl, x0 - 4, mid + 11, 'right', pal.a);
+        const mid = Math.floor(h * 0.50);
+        const upMaxH = Math.max(6, mid - 3);
+        const dnMaxH = Math.max(6, h - mid - 3);
+
+        drawText(ctx, costLbl, x0 - 4, showRefScale ? 11 : 10, 'right', pal.g);
+        drawText(ctx, durLbl, x0 - 4, mid + (showRefScale ? 11 : 10), 'right', pal.a);
+        if (showRefScale) {
+          ctx.font = '7.5px "Cascadia Mono", Consolas, monospace';
+          if (costRefStr) drawText(ctx, costRefStr, x0 - 4, Math.min(mid - 3, 21), 'right', hexToRgba(pal.sub, 0.78));
+          if (durRefStr) drawText(ctx, durRefStr, x0 - 4, Math.min(h - 2, mid + 21), 'right', hexToRgba(pal.sub, 0.78));
+        }
         ctx.fillStyle = pal.grid;
         ctx.fillRect(x0, mid, pw, 1);
 
-        if (!asc.length) { cv._brush = null; cv._hit = null; return; }
-        const per = Math.max(1, Math.ceil(asc.length / Math.max(10, pw / 4)));
+        if (!asc.length) { cv._brush = null; cv._hit = null; cv._pulseGeom = null; return; }
+        const per = Math.max(1, Math.ceil(asc.length / Math.max(10, pw / 4.2)));
         const gN = Math.ceil(asc.length / per);
         const stepPx = pw / gN;
         cv._brush = { kind: 'req', x0, pw, st: stepPx, per };
@@ -4157,59 +4506,121 @@
         drawReqBand(ctx, 1, h - 2, x0, stepPx, per, gN, pal);
 
         const mm = getMatchState();
-        const mxC = Math.max(0.01, ...asc.map((r) => (r.isPriced && Number.isFinite(r.costUSD) ? r.costUSD : 0)));
-        const mxD = Math.max(5, ...asc.map((r) => r.totalDurationSec || 0));
+        const dimA = getDimAlpha();
         const H = st.hover.cv === cv ? st.hover : null;
-        const hk = H && H.x > x0 && H.x < x0 + pw ? Math.floor((H.x - x0) / stepPx) : -1;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+        const hk = H && !isBrushingHere && H.x >= x0 && H.x < x0 + pw ? clampNum(Math.floor((H.x - x0) / stepPx), 0, gN - 1) : -1;
+        const bw = Math.max(1.5, Math.min(14, stepPx - (stepPx >= 5 ? 1.4 : 0.8)));
+        const colPad = Math.max(0, (stepPx - bw) * 0.5);
+        const barGeoms = [];
+
         let lastX = x0;
-        let lastTopY = mid - 2;
+        let lastTopY = mid - 3;
         let lastBotY = mid + 4;
         let lastCostCol = pal.g;
 
         for (let k = 0; k < gN; k++) {
           const slice = asc.slice(k * per, k * per + per);
           const q = slice.reduce((best, r) => ((r.costUSD || 0) > (best.costUSD || 0) ? r : best), slice[0]);
-          const xx = x0 + k * stepPx;
-          const bw = Math.max(1.2, stepPx - 1);
+          const xx = x0 + k * stepPx + colPad;
           const growEase = calcIntroGrowEase(k, gN);
-          const okk = !mm.macroOn || slice.some((r) => mm.parentReqs.has(r.n));
+          const inBrush = isBrushingHere && (xx + bw >= brA && xx <= brB);
+          const okk = isBrushingHere ? inBrush : (!mm.macroOn || slice.some((r) => mm.parentReqs.has(r.n)));
           const isLatest = k === gN - 1;
-          ctx.globalAlpha = (okk ? 1 : 0.22) * (isLatest ? (0.80 + 0.20 * st.pulse) : 1);
-          const ch = (q.isPriced && Number.isFinite(q.costUSD) ? clampNum(q.costUSD / mxC, 0, 1) * (mid - 4) : 2) * growEase;
-          const costCol = q.isFailed || q.cacheBreak ? pal.x : pal.g;
-          ctx.fillStyle = costCol;
-          ctx.fillRect(xx, mid - ch - 1, bw, ch);
+          const isSel = Boolean(st.selReqNum && slice.some((r) => r.n === st.selReqNum));
+          const isHov = k === hk;
+          const hasSingleSel = Boolean(!isBrushingHere && !mm.macroOn && st.selReqNum);
 
-          const tot = Math.max(0.1, q.totalDurationSec);
-          const dh = clampNum(tot / mxD, 0, 1) * (h - mid - 4) * growEase;
-          const th = dh * ((q.ttftSec || 0) / tot);
-          const oh = dh * (Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0)) / tot);
+          // 选定态 / 悬停态背景胶囊带
+          if (isSel && !isBrushingHere) {
+            ctx.fillStyle = pal.light ? 'rgba(37,99,235,0.22)' : 'rgba(91,147,248,0.28)';
+            fillRoundRect(ctx, x0 + k * stepPx, 1, Math.max(bw + 2, stepPx), h - 2, 3);
+          } else if (isHov) {
+            ctx.fillStyle = pal.selFill;
+            fillRoundRect(ctx, x0 + k * stepPx, 1, Math.max(bw + 1, stepPx), h - 2, 3);
+          }
+
+          const barBaseAlpha = okk ? (hasSingleSel && !isSel && !isHov ? Math.max(0.46, dimA) : 1) : (isBrushingHere ? 0.24 : dimA);
+          ctx.globalAlpha = barBaseAlpha * (isLatest ? (0.84 + 0.16 * st.pulse) : 1);
+
+          // 上半：费用双段自适应比例柱
+          const isPricedPos = q.isPriced && Number.isFinite(q.costUSD) && q.costUSD > 0;
+          const costRatio = isPricedPos ? computeRobustPulseRatio(q.costUSD, posCosts) : 0;
+          const rawCh = isPricedPos ? Math.max(3, costRatio * upMaxH) : 2;
+          const ch = rawCh * growEase;
+          const costCol = isPricedPos ? (q.isFailed || q.cacheBreak ? pal.x : pal.g) : hexToRgba(pal.sub, 0.30);
+          const costTopY = mid - ch - 1;
+          ctx.fillStyle = costCol;
+          if (bw >= 3 && ch >= 4) fillRoundRect(ctx, xx, costTopY, bw, ch, 1.2);
+          else ctx.fillRect(xx, costTopY, bw, ch);
+
+          // 离群费用峰值顶帽（cap mark）
+          if (isPricedPos && hasCostOutlier && q.costUSD > p90C * 1.75 && ch >= 4) {
+            ctx.fillStyle = pal.light ? '#0f172a' : 'rgba(255,255,255,0.92)';
+            ctx.fillRect(xx, Math.max(1, costTopY - 0.5), bw, 1.5);
+          }
+
+          // 下半：耗时双段自适应比例柱
+          const totDur = Number.isFinite(q.totalDurationSec) && q.totalDurationSec > 0 ? q.totalDurationSec : 0;
+          const durRatio = totDur > 0 ? computeRobustPulseRatio(totDur, posDurs) : 0;
+          const rawDh = totDur > 0 ? Math.max(3, durRatio * dnMaxH) : 1.5;
+          const dh = rawDh * growEase;
+          const denomDur = Math.max(0.1, totDur || 0.1);
+          const th = dh * clampNum((q.ttftSec || 0) / denomDur, 0, 1);
+          const oh = dh * clampNum(Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0)) / denomDur, 0, 1 - th / Math.max(1e-6, dh));
+          const tlh = Math.max(0, dh - th - oh);
           ctx.fillStyle = pal.a;
-          ctx.fillRect(xx, mid + 2, bw, th);
+          if (th > 0.2) ctx.fillRect(xx, mid + 2, bw, th);
           ctx.fillStyle = pal.b;
-          ctx.fillRect(xx, mid + 2 + th, bw, oh);
+          if (oh > 0.2) ctx.fillRect(xx, mid + 2 + th, bw, oh);
           ctx.fillStyle = pal.t;
-          ctx.fillRect(xx, mid + 2 + th + oh, bw, Math.max(0, dh - th - oh));
+          if (tlh > 0.2) ctx.fillRect(xx, mid + 2 + th + oh, bw, tlh);
+
+          // 离群耗时峰值顶帽（cap mark）
+          if (totDur > 0 && hasDurOutlier && totDur > p90D * 1.75 && dh >= 4) {
+            ctx.fillStyle = pal.light ? '#0f172a' : 'rgba(255,255,255,0.92)';
+            ctx.fillRect(xx, Math.min(h - 2, mid + 2 + dh - 1), bw, 1.5);
+          }
+
           ctx.globalAlpha = 1;
+
+          // 选中态 / 悬停态 / 框选预高亮边框
+          const boxTop = Math.max(1, costTopY - 1);
+          const boxBot = Math.min(h - 1, mid + 2 + dh + 1);
+          if (isSel && !isBrushingHere) {
+            drawHighlightBox(ctx, xx - 1, boxTop, bw + 2, Math.max(6, boxBot - boxTop), pal, { mode: 'selected', radius: 2 });
+          } else if (isHov) {
+            drawHighlightBox(ctx, xx - 0.8, boxTop, bw + 1.6, Math.max(6, boxBot - boxTop), pal, { mode: 'hover', radius: 2 });
+          } else if (inBrush) {
+            drawHighlightBox(ctx, xx - 0.5, boxTop, bw + 1, Math.max(4, boxBot - boxTop), pal, { mode: 'brush', radius: 1.5 });
+          }
+
+          barGeoms.push({ n: q.n, costUSD: q.costUSD, durSec: totDur, costPx: rawCh, durPx: rawDh, upMaxH, dnMaxH });
+
           if (isLatest) {
             lastX = xx + bw * 0.5;
-            lastTopY = Math.max(3, mid - ch - 1);
+            lastTopY = Math.max(3, costTopY);
             lastBotY = Math.min(h - 3, mid + 2 + dh);
-            lastCostCol = costCol;
+            lastCostCol = isPricedPos ? costCol : pal.g;
           }
         }
+        cv._pulseGeom = { h, mid, upMaxH, dnMaxH, bars: barGeoms };
         drawGlowDot(ctx, lastX, lastTopY, lastCostCol, 1.8, 0.35, pal);
         drawGlowDot(ctx, lastX, lastBotY, pal.a, 1.6, 0.95, pal);
-        if (hk >= 0 && hk < gN && !(st.brush.on && st.brush.cv === cv)) {
+
+        if (hk >= 0 && hk < gN && !isBrushingHere) {
           const slice = asc.slice(hk * per, hk * per + per);
           const q = slice[slice.length - 1];
           cv._hit = `req:${q.n}`;
-          drawTip(ctx, w, h, H.x, h / 2, [
-            `R${q.n} · ${q.isPriced ? formatUsd(q.costUSD, 3) : tr('fsp.unpriced')}`,
-            `${durLbl} ${q.totalDurationSec.toFixed(1)}s`
+          const outSec = Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0));
+          showCanvasTip(ctx, w, h, cv, H.x, h / 2, [
+            `R${q.n} · ${q.isPriced ? formatUsd(q.costUSD, 3) : tr('fsp.unpriced')} · ${q.totalDurationSec.toFixed(1)}s`,
+            `${tr('fsp.col.ttft')} ${(q.ttftSec || 0).toFixed(1)}s · ${tr('fsp.col.out')} ${outSec.toFixed(1)}s · ${tr('fsp.col.tool')} ${(q.toolDurationSec || 0).toFixed(1)}s`
           ], pal);
         }
-        drawBrushOverlay(ctx, h, cv, 1, h - 1, pal);
+        drawBrushOverlay(ctx, h, cv, 1, h - 1, pal, { minX: x0, maxX: x0 + pw });
       },
 
       trace(ctx, w, h, cv, pal) {
@@ -4224,13 +4635,17 @@
         const pw = Math.max(40, w - x0 - RM);
         const win = resolveEffectiveTraceWinSec(ld, w);
         const shiftSec = getTimelineShiftSec();
-        const t = st.animSec;
         const pps = pw / win;
         const xe = x0 + pw;
         const laneH = Math.max(17, Math.floor((h - 24) / 6));
         const barH = Math.max(11, laneH - 5);
         const botY = laneH * 6;
         const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+        const brT0 = isBrushingHere ? (-win + clampNum((brA - x0) / Math.max(1, pw)) * win) : 0;
+        const brT1 = isBrushingHere ? (-win + clampNum((brB - x0) / Math.max(1, pw)) * win) : 0;
 
         cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
         laneLabels.forEach((lbl, idx) => {
@@ -4241,16 +4656,17 @@
         drawTimeBand(ctx, botY, x0, pw, -win, 0, pal);
 
         const mm = getMatchState();
+        const dimA = getDimAlpha();
+        const activeStepId = Number(getScopeVal('step') || 0);
         const busy = [0, 0, 0, 0, 0, 0];
         const lastLabelEndX = [-999, -999, -999, -999, -999, -999];
-        let hit = null;
+        let hitBar = null;
 
         ctx.save();
         ctx.beginPath();
         ctx.rect(x0, 0, pw, h);
         ctx.clip();
 
-        // 严格两遍绘制（Pass 1 绘制全部条块底色与最新步呼吸微光，Pass 2 按未遮挡可见净宽绘制文字），杜绝后绘色块盖断前块文字
         const orderedSteps = [...ld.steps].sort((a, b) => a.relSec - b.relSec || a.stepId - b.stepId);
         const visBars = [];
         const barsByLane = [[], [], [], [], [], []];
@@ -4265,20 +4681,21 @@
           const x1 = Math.max(x0, xe + startRel * pps);
           const barW = Math.max(2.2, x2 - x1);
           const barY = 2 + laneIdx * laneH;
-          const okk = !mm.on || mm.matchedSteps.has(s);
+          const inBrush = isBrushingHere && (endRel >= brT0 && startRel <= brT1);
+          const okk = isBrushingHere ? inBrush : (!mm.on || mm.matchedSteps.has(s));
           busy[laneIdx] += Math.max(0, Math.min(endRel, 0) - Math.max(startRel, -win));
           const col = s.isFailed ? pal.x : laneCols[laneIdx];
-          const bar = { s, laneIdx, x1, x2, endRel, barW, barY, okk, col };
+          const bar = { s, laneIdx, x1, x2, endRel, barW, barY, okk, inBrush, col };
           visBars.push(bar);
           barsByLane[laneIdx].push(bar);
           if (!latestBar || endRel >= latestBar.endRel) latestBar = bar;
         }
 
-        // Pass 1：仅绘制条块矩形，仅对最新一步或运行中步骤条叠加柔和呼吸微光描边，历史块保持沉稳静谧
+        // Pass 1：绘制步骤条块及选中/框选高亮
         for (const b of visBars) {
-          ctx.globalAlpha = (b.laneIdx > 3 ? 0.82 : 1) * (b.okk ? 1 : 0.22);
+          ctx.globalAlpha = (b.laneIdx > 3 ? 0.82 : 1) * (b.okk ? 1 : (isBrushingHere ? 0.25 : dimA));
           ctx.fillStyle = b.col;
-          ctx.fillRect(b.x1, b.barY, b.barW, barH);
+          fillRoundRect(ctx, b.x1, b.barY, b.barW, barH, 2);
           const isRunningOrLatest = b === latestBar || b.s.status === 'running' || (ld.isLiveStreaming && b.laneIdx === 0 && b.endRel >= -2);
           if (isRunningOrLatest && b.okk) {
             ctx.strokeStyle = pal.light
@@ -4289,13 +4706,21 @@
             ctx.fillStyle = `rgba(255,255,255,${(0.32 + 0.48 * st.pulse).toFixed(2)})`;
             ctx.fillRect(Math.max(b.x1, b.x2 - 2.2), b.barY, 2.2, barH);
           }
-          if (H && H.x >= b.x1 && H.x <= b.x1 + b.barW && H.y >= b.barY && H.y <= b.barY + barH) {
-            hit = b.s;
+          if (b.inBrush) {
+            drawHighlightBox(ctx, b.x1, b.barY, b.barW, barH, pal, { mode: 'brush', radius: 2 });
+          } else if (!isBrushingHere && activeStepId > 0 && b.s.stepId === activeStepId) {
+            drawHighlightBox(ctx, b.x1 - 0.5, b.barY - 0.5, b.barW + 1, barH + 1, pal, { mode: 'selected', radius: 2 });
+          }
+          if (H && !isBrushingHere && H.x >= b.x1 && H.x <= b.x1 + b.barW && H.y >= b.barY && H.y <= b.barY + barH) {
+            hitBar = b;
           }
         }
         ctx.globalAlpha = 1;
+        if (hitBar) {
+          drawHighlightBox(ctx, hitBar.x1 - 0.5, hitBar.barY - 0.5, hitBar.barW + 1, barH + 1, pal, { mode: 'hover', radius: 2 });
+        }
 
-        // Pass 2：按同泳道真实未被右侧或后绘块遮挡的可见净宽绘制条内文字并做精确省略裁切
+        // Pass 2：按同泳道未被遮挡可见净宽绘制条内文字并做省略裁切
         ctx.font = '9px "Cascadia Mono", Consolas, monospace';
         for (const b of visBars) {
           const laneList = barsByLane[b.laneIdx];
@@ -4341,7 +4766,6 @@
         ctx.globalAlpha = 1;
         ctx.restore();
 
-        // v11 同款右侧锚点基准线柔和呼吸（无竖向扫屏线）
         ctx.fillStyle = hexToRgba(pal.b, 0.35 + 0.40 * st.pulse);
         ctx.fillRect(xe - 1, 0, 1.5, botY);
 
@@ -4361,10 +4785,11 @@
         drawText(ctx, `-${(win / 60).toFixed(1)}m`, x0, h - 3, 'left', pal.sub);
         drawText(ctx, anchorText, xe, h - 3, 'right', pal.sub);
 
+        const hit = hitBar ? hitBar.s : null;
         cv._hit = hit ? `step:${hit.stepId}` : null;
-        drawBrushOverlay(ctx, h, cv, 2, botY, pal);
-        if (hit && !(st.brush.on && st.brush.cv === cv)) {
-          drawTip(ctx, w, h, H.x, H.y, [
+        drawBrushOverlay(ctx, h, cv, 2, botY, pal, { minX: x0, maxX: xe });
+        if (hit && !isBrushingHere) {
+          showCanvasTip(ctx, w, h, cv, H.x, H.y, [
             `S${hit.stepId} · ${laneLabels[Math.max(0, lanes.indexOf(hit.lane))]}`,
             hit.summary.slice(0, 36),
             hit.durationSec != null ? `${hit.durationSec.toFixed(1)}s` : '—'
@@ -4399,6 +4824,10 @@
         const y3 = tri ? ch * 2 + 5 : 0;
 
         cv._brush = sm ? null : { kind: 'time', x0: ax, pw, t0: tStart, t1: tEnd };
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+
         if (!sm) {
           drawTimeBand(ctx, usableH, ax, pw, tStart, tEnd, pal);
           const gridStepSec = win <= 240 ? 15 : (win <= 900 ? 60 : (win <= 2400 ? 180 : 300));
@@ -4416,6 +4845,7 @@
         }
 
         const mm = getMatchState();
+        const dimA = getDimAlpha();
         const X = (rel) => ax + clampNum((rel - tStart) / Math.max(1, tEnd - tStart), 0, 1) * pw;
         const visSamples = samples.filter((s) => (s.relSec - shiftSec) >= tStart - 2);
         const barW = Math.max(2.0, Math.min(4.8, pw / Math.max(28, visSamples.length * 0.65)));
@@ -4426,39 +4856,53 @@
         let tipRd = null;
         let tipOut = null;
         let tipBurn = null;
+        const plottedSamples = [];
+
         for (let si = 0; si < visSamples.length; si++) {
           const s = visSamples[si];
           const shiftedRel = s.relSec - shiftSec;
           const xx = X(shiftedRel);
           if (xx < ax) continue;
-          const okk = !mm.on || mm.reqs.has(s.reqNum);
+          const inBrush = isBrushingHere && (xx + barW >= brA && xx <= brB);
+          const okk = isBrushingHere ? inBrush : (!mm.on || mm.reqs.has(s.reqNum));
           const growEase = calcIntroGrowEase(si, visSamples.length);
           const isFrontier = latestReqNum != null && s.reqNum === latestReqNum;
-          ctx.globalAlpha = okk ? (isFrontier ? (0.82 + 0.18 * st.pulse) : 0.86) : 0.2;
+          const isSel = Boolean(!sm && !isBrushingHere && st.selReqNum && s.reqNum === st.selReqNum);
+          ctx.globalAlpha = okk ? (isFrontier ? (0.82 + 0.18 * st.pulse) : 0.88) : (isBrushingHere ? 0.22 : dimA);
+
+          let rdY = null; let outY = null; let burnY = null;
           if (s.readRateTokSec > 0) {
             const amp = isFrontier ? (0.94 + 0.08 * rdBreath) : 1;
             const hh = Math.max(2, Math.min(ch - 1, Math.sqrt(clampNum(s.readRateTokSec / pkRd, 0, 1)) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.t;
             ctx.fillRect(xx, y1 + ch - hh, barW, hh);
-            tipRd = { x: xx + barW * 0.5, y: y1 + ch - hh };
+            rdY = y1 + ch - hh;
+            tipRd = { x: xx + barW * 0.5, y: rdY };
           }
           if (s.outRateTokSec > 0) {
             const amp = isFrontier ? (0.94 + 0.08 * outBreath) : 1;
             const hh = Math.max(2, Math.min(ch - 1, clampNum(s.outRateTokSec / pkOut, 0, 1) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.a;
             ctx.fillRect(xx, sm ? usableH - hh : y2 + ch - hh, barW, hh);
-            tipOut = { x: xx + barW * 0.5, y: (sm ? usableH : y2 + ch) - hh };
+            outY = (sm ? usableH : y2 + ch) - hh;
+            tipOut = { x: xx + barW * 0.5, y: outY };
           }
           if (tri && s.costRateUsdMin > 0) {
             const amp = isFrontier ? (0.94 + 0.08 * burnBreath) : 1;
             const hh = Math.max(2, Math.min(ch - 1, clampNum(s.costRateUsdMin / pkBurn, 0, 1) * (ch - 2) * amp * growEase));
             ctx.fillStyle = pal.g;
             ctx.fillRect(xx, y3 + ch - hh, barW, hh);
-            tipBurn = { x: xx + barW * 0.5, y: y3 + ch - hh };
+            burnY = y3 + ch - hh;
+            tipBurn = { x: xx + barW * 0.5, y: burnY };
           }
+          ctx.globalAlpha = 1;
+          if (isSel) {
+            drawHighlightBox(ctx, xx - 1, 1, barW + 2, usableH - 2, pal, { mode: 'selected', radius: 2 });
+          }
+          plottedSamples.push({ s, cx: xx + barW * 0.5, rdY, outY, burnY });
         }
         ctx.globalAlpha = 1;
-        // 每通道最右前沿探针温润呼吸光点（无竖线扫屏）
+
         if (!sm) {
           drawGlowDot(ctx, Math.min(w - 3, tipRd ? tipRd.x : w - 3), tipRd ? tipRd.y : (y1 + ch - 2), pal.t, 1.6, 0.0, pal);
           drawGlowDot(ctx, Math.min(w - 3, tipOut ? tipOut.x : w - 3), tipOut ? tipOut.y : (y2 + ch - 2), pal.a, 1.6, 0.7, pal);
@@ -4486,7 +4930,6 @@
           drawText(ctx, 'READ', 0, y1 + ch * 0.5 + 3, 'left', pal.t);
           drawText(ctx, 'OUT', 0, y2 + ch * 0.5 + 3, 'left', pal.a);
         }
-        // 右侧实时/均值读数叠加轻薄底托，避免与靠近右端的高峰波形重叠发花
         const drawRightBadge = (txt, baselineY, color) => {
           const tw = Math.ceil(ctx.measureText(txt).width) + 6;
           ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.84)' : 'rgba(20,21,25,0.78)';
@@ -4515,36 +4958,67 @@
         }
 
         const H = st.hover.cv === cv ? st.hover : null;
-        cv._hit = H && H.x > ax ? (tri && H.y >= y3 ? 'tok:cost' : (H.y < y2 ? 'tok:cache' : 'tok:out')) : null;
-        drawBrushOverlay(ctx, h, cv, 0, usableH, pal);
-        if (H && H.x > ax && samples.length && !(st.brush.on && st.brush.cv === cv)) {
-          const tHov = tStart + ((H.x - ax) / pw) * (tEnd - tStart);
-          const near = samples.reduce((best, s) => (Math.abs(s.relSec - tHov) < Math.abs(best.relSec - tHov) ? s : best), samples[0]);
-          ctx.strokeStyle = pal.selStroke;
-          ctx.setLineDash([2, 2]);
-          ctx.beginPath();
-          ctx.moveTo(Math.round(H.x) + 0.5, 0);
-          ctx.lineTo(Math.round(H.x) + 0.5, usableH);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          drawTip(ctx, w, h, H.x, usableH / 2, [
-            `R${near.reqNum} · ${formatRelSec(near.relSec, tr('fsp.now'))}`,
-            `READ ${formatTokK(near.readRateTokSec)}/s · OUT ${Math.round(near.outRateTokSec)} t/s`,
-            `$/min $${(near.costRateUsdMin || 0).toFixed(3)}`
-          ], pal);
+        cv._hit = null;
+        if (H && !isBrushingHere) {
+          if (H.x <= ax && H.y <= usableH) {
+            const chanY = tri && H.y >= y3 ? y3 : (H.y < y2 ? y1 : y2);
+            drawHighlightBox(ctx, 0, chanY, Math.max(12, ax - 3), ch, pal, { mode: 'hover', radius: 2.5 });
+            cv._hit = tri && H.y >= y3 ? 'tok:cost' : (H.y < y2 ? 'tok:cache' : 'tok:out');
+          } else if (H.x > ax && plottedSamples.length) {
+            let near = plottedSamples[0];
+            let bestDx = Math.abs(near.cx - H.x);
+            for (let i = 1; i < plottedSamples.length; i++) {
+              const dx = Math.abs(plottedSamples[i].cx - H.x);
+              if (dx < bestDx) { bestDx = dx; near = plottedSamples[i]; }
+            }
+            if (bestDx <= 18) {
+              cv._hit = near.s.reqNum != null ? `req:${near.s.reqNum}` : (tri && H.y >= y3 ? 'tok:cost' : (H.y < y2 ? 'tok:cache' : 'tok:out'));
+              ctx.strokeStyle = pal.selStroke;
+              ctx.setLineDash([2, 2]);
+              ctx.beginPath();
+              ctx.moveTo(Math.round(near.cx) + 0.5, 0);
+              ctx.lineTo(Math.round(near.cx) + 0.5, usableH);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // 三通道高亮采样圆点
+              const drawSampleRing = (sx, sy, col) => {
+                if (sy == null) return;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
+                ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.92)' : 'rgba(14,15,18,0.88)';
+                ctx.fill();
+                ctx.strokeStyle = pal.light ? col : '#ffffff';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+                ctx.fillStyle = col;
+                ctx.fill();
+                ctx.restore();
+              };
+              drawSampleRing(near.cx, near.rdY, pal.t);
+              drawSampleRing(near.cx, near.outY, pal.a);
+              if (tri) drawSampleRing(near.cx, near.burnY, pal.g);
+              showCanvasTip(ctx, w, h, cv, near.cx, usableH / 2, [
+                `R${near.s.reqNum} · ${formatRelSec(near.s.relSec, tr('fsp.now'))}`,
+                `READ ${formatTokK(near.s.readRateTokSec)}/s · OUT ${Math.round(near.s.outRateTokSec)} t/s`,
+                `$/min $${(near.s.costRateUsdMin || 0).toFixed(3)}`
+              ], pal);
+            }
+          }
         }
+        drawBrushOverlay(ctx, h, cv, 0, usableH, pal, { minX: ax, maxX: w });
       },
 
       wfall(ctx, w, h, cv, pal) {
-        // 耗时与速度卡不启用画布拖选，顶部单行固定留作图例与 P50/P95 统计栏以避免压住柱形与时长数值
-        cv._brush = null;
         const pool = getMatchedReqs();
         const sm = h < 20 || cv.classList.contains('fsp-mini');
         const topH = sm ? 0 : 14;
         const plotH = Math.max(8, h - topH);
         const rows = sm ? 3 : Math.max(4, Math.min(18, Math.floor(plotH / 8)));
         const list = pool.slice(0, rows).reverse();
-        if (!list.length) { cv._hit = null; return; }
+        if (!list.length) { cv._brush = null; cv._hit = null; return; }
         ctx.font = '8px "Cascadia Mono", Consolas, monospace';
         const LW = sm ? 0 : measureAxisLeft(ctx, list.map((r) => `R${r.n}`), 30, w, 6);
         cv._axisLeft = LW;
@@ -4554,6 +5028,8 @@
         const rh = plotH / list.length;
         const mx = Math.max(5, ...list.map((r) => r.totalDurationSec || 1));
         const sc = Math.max(0.4, pw / mx);
+
+        cv._brush = sm ? null : { kind: 'wfallRows', topH, rh, rows: list.length, reqNums: list.map((r) => r.n) };
 
         const durs = pool.slice(0, 60).map((r) => r.totalDurationSec || 0).filter((v) => v > 0).sort((a, b) => a - b);
         const p50 = durs.length ? durs[Math.floor(durs.length * 0.5)] : 0;
@@ -4597,6 +5073,9 @@
         }
 
         const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brYa = isBrushingHere ? Math.min(st.brush.y0, st.brush.y1) : -1;
+        const brYb = isBrushingHere ? Math.max(st.brush.y0, st.brush.y1) : -1;
         let hitIdx = -1;
         let latestEndX = LW;
         let latestMidY = topH + rh * 0.5;
@@ -4613,12 +5092,25 @@
           const c = tlSec * sc * growEase;
           const totalW = a + b + c;
           const isLatest = idx === list.length - 1;
-          if (H && H.y >= rowTop && H.y < rowTop + rh) {
+          const isSel = Boolean(!sm && st.selReqNum && r.n === st.selReqNum);
+          const inBrush = isBrushingHere && (rowTop + rh >= brYa && rowTop <= brYb);
+
+          if (inBrush) {
+            drawHighlightBox(ctx, 0, rowTop, w, rh, pal, { mode: 'brush', radius: 2 });
+          } else if (isSel && !isBrushingHere) {
+            drawHighlightBox(ctx, 0, rowTop, w, rh, pal, { mode: 'selected', radius: 2 });
+          } else if (!sm && !isBrushingHere && H && H.y >= rowTop && H.y < rowTop + rh) {
             hitIdx = idx;
             ctx.fillStyle = pal.selFill;
-            ctx.fillRect(0, rowTop, w, rh);
+            fillRoundRect(ctx, 0, rowTop, w, rh, 2);
+            ctx.fillStyle = pal.b;
+            ctx.fillRect(0, rowTop + 0.5, 2, Math.max(2, rh - 1));
           }
-          ctx.globalAlpha = isLatest ? (0.86 + 0.14 * st.pulse) : 1;
+          if (!sm && !isBrushingHere && H && H.y >= rowTop && H.y < rowTop + rh) {
+            hitIdx = idx;
+          }
+
+          ctx.globalAlpha = (isBrushingHere && !inBrush ? 0.25 : 1) * (isLatest ? (0.86 + 0.14 * st.pulse) : 1);
           ctx.fillStyle = pal.a;
           ctx.fillRect(LW, y, a, bh);
           ctx.fillStyle = pal.b;
@@ -4631,18 +5123,19 @@
             latestMidY = y + bh / 2;
           }
           if (!sm && rh >= 6.5) {
-            drawText(ctx, `R${r.n}`, 0, y + bh - 0.5, 'left', r.isStreaming ? pal.b : pal.sub);
+            drawText(ctx, `R${r.n}`, 3, y + bh - 0.5, 'left', r.isStreaming || isSel ? pal.b : pal.sub);
             const durX = Math.min(w - maxDurW + 2, LW + totalW + 5);
             drawText(ctx, `${r.totalDurationSec.toFixed(1)}s`, durX, y + bh - 0.5, 'left', pal.text);
           }
         });
         drawGlowDot(ctx, latestEndX, latestMidY, pal.b, sm ? 1.5 : 1.9, 0.25, pal);
+        if (!sm) drawBrushOverlay(ctx, h, cv, topH, h, pal, { mode: 'y', x0: 0, x1: w });
         cv._hit = !sm && hitIdx >= 0 ? `req:${list[hitIdx].n}` : null;
-        if (!sm && hitIdx >= 0 && H) {
+        if (!sm && hitIdx >= 0 && H && !isBrushingHere) {
           const q = list[hitIdx];
           const outSec = Math.max(0, (q.modelDurationSec || 0) - (q.ttftSec || 0));
           const tlPrefix = q.toolDurEstimated && q.toolDurationSec > 0 ? tr('fsp.approxPrefix') : '';
-          drawTip(ctx, w, h, H.x, H.y, [
+          showCanvasTip(ctx, w, h, cv, H.x, H.y, [
             `R${q.n} · ${q.totalDurationSec.toFixed(1)}s`,
             `${tr('fsp.col.ttft')} ${(q.ttftSec || 0).toFixed(1)}s · ${tr('fsp.col.out')} ${outSec.toFixed(1)}s · ${tr('fsp.col.tool')} ${tlPrefix}${(q.toolDurationSec || 0).toFixed(1)}s`
           ], pal);
@@ -4650,35 +5143,55 @@
       },
 
       spdist(ctx, w, h, cv, pal) {
-        // 耗时与速度卡严禁拖选
-        cv._brush = null;
         const rs = getMatchedReqs();
         const mid = Math.floor(w * 0.46);
         const B = 14;
         const bins = new Array(B).fill(0);
+        const binReqs = Array.from({ length: B }, () => []);
         const mxT = 10;
         const ttList = rs.filter((r) => Number.isFinite(r.ttftSec) && r.ttftSec >= 0);
         for (const r of ttList) {
-          bins[Math.min(B - 1, Math.floor((r.ttftSec / mxT) * B))] += 1;
+          const bi = Math.min(B - 1, Math.floor((r.ttftSec / mxT) * B));
+          bins[bi] += 1;
+          binReqs[bi].push(r);
         }
         const bm = Math.max(1, ...bins);
         const bw = Math.max(2, (mid - 10) / B);
         ctx.font = '8px "Cascadia Mono", Consolas, monospace';
         drawText(ctx, tr('fsp.time.ttftDist'), 0, 8, 'left', pal.sub);
         drawText(ctx, tr('fsp.time.tpsCurve'), mid + 8, 8, 'left', pal.sub);
+
+        const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+        const activeFlag = getScopeVal('flag');
         const t = st.animSec;
         const peakBreath = 0.5 + 0.5 * Math.sin(t * 2.4);
+
+        let hitBinIdx = -1;
         bins.forEach((cnt, i) => {
-          const hh = (cnt / bm) * Math.max(8, h - 22);
+          const bx = i * bw;
+          const barW = Math.max(1.5, bw - 1.5);
+          const hh = cnt > 0 ? Math.max(3, (cnt / bm) * Math.max(8, h - 22)) : 0;
+          const by = h - 10 - hh;
           const isPeak = cnt > 0 && cnt === bm;
-          const baseCol = i >= B * 0.6 ? pal.a : pal.t;
-          ctx.fillStyle = isPeak ? hexToRgba(baseCol, 0.84 + 0.16 * peakBreath) : hexToRgba(baseCol, 0.80);
-          ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), hh);
+          const isSlowBin = (i / B) * mxT >= 6;
+          const baseCol = isSlowBin ? pal.a : pal.t;
+          const isHovBin = Boolean(!isBrushingHere && cnt > 0 && H && H.x >= bx && H.x < bx + bw && H.y >= 10 && H.y <= h - 10);
+          if (isHovBin) hitBinIdx = i;
+          const isSelBin = Boolean((activeFlag === 'slow_ttft' && isSlowBin && cnt > 0) || (st.selReqNum && binReqs[i].some((r) => r.n === st.selReqNum)));
+
+          ctx.fillStyle = isPeak ? hexToRgba(baseCol, 0.84 + 0.16 * peakBreath) : hexToRgba(baseCol, 0.82);
+          if (hh > 0) fillRoundRect(ctx, bx, by, barW, hh, 1.2);
           if (isPeak && hh > 2) {
-            ctx.fillStyle = pal.light
-              ? `rgba(255,255,255,${(0.10 + 0.16 * peakBreath).toFixed(2)})`
-              : `rgba(255,255,255,${(0.10 + 0.18 * peakBreath).toFixed(2)})`;
-            ctx.fillRect(i * bw, h - 10 - hh, Math.max(1, bw - 1.5), Math.min(hh, 2.5));
+            ctx.fillStyle = `rgba(255,255,255,${(0.10 + 0.18 * peakBreath).toFixed(2)})`;
+            ctx.fillRect(bx, by, barW, Math.min(hh, 2.5));
+          }
+          if (isSelBin) {
+            drawHighlightBox(ctx, bx - 0.6, by - 0.6, barW + 1.2, hh + 1.2, pal, { mode: 'selected', radius: 1.5 });
+          } else if (isHovBin) {
+            drawHighlightBox(ctx, bx - 0.6, by - 0.6, barW + 1.2, hh + 1.2, pal, { mode: 'hover', radius: 1.5 });
           }
         });
         drawText(ctx, '0s', 0, h - 1, 'left', pal.sub);
@@ -4686,8 +5199,10 @@
 
         const spReqs = rs.filter((r) => Number.isFinite(r.tps) && r.tps > 0).slice(0, 40).reverse();
         const sw = Math.max(20, w - mid - 10);
-        const H = st.hover.cv === cv ? st.hover : null;
+        cv._brush = spReqs.length >= 2 ? { kind: 'spdist', x0: mid + 8, pw: sw, spReqs: spReqs.map((r) => r.n) } : null;
+
         let hitReq = null;
+        let hitPt = null;
         if (spReqs.length > 1) {
           const spMin = Math.min(...spReqs.map((r) => r.tps));
           const spMax = Math.max(spMin + 10, ...spReqs.map((r) => r.tps));
@@ -4696,23 +5211,94 @@
           spReqs.forEach((r, i) => {
             const xx = mid + 8 + (i / (spReqs.length - 1)) * sw;
             const yy = h - 10 - clampNum((r.tps - spMin) / (spMax - spMin), 0, 1) * Math.max(8, h - 22);
-            spPts.push([xx, yy]);
+            spPts.push({ x: xx, y: yy, r });
             if (i) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy);
           });
           ctx.strokeStyle = pal.b;
           ctx.lineWidth = 1.4;
           ctx.stroke();
+
+          // 框选中实时点亮框内采样点 & 已选采样点常驻圆环
+          for (const pt of spPts) {
+            const inBr = isBrushingHere && pt.x >= Math.max(mid + 8, brA) && pt.x <= brB;
+            const isSelPt = Boolean(!isBrushingHere && st.selReqNum && pt.r.n === st.selReqNum);
+            if (inBr || isSelPt) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, isSelPt ? 4 : 3.2, 0, Math.PI * 2);
+              ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.92)' : 'rgba(14,15,18,0.88)';
+              ctx.fill();
+              ctx.strokeStyle = pal.b;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+              ctx.fillStyle = pal.b;
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
           const lastSp = spPts[spPts.length - 1];
-          drawGlowDot(ctx, Math.min(w - 2.5, lastSp[0]), lastSp[1], pal.b, 1.9, 0.4, pal);
+          drawGlowDot(ctx, Math.min(w - 2.5, lastSp.x), lastSp.y, pal.b, 1.9, 0.4, pal);
           drawText(ctx, `${Math.round(spMin)}`, mid + 8, h - 1, 'left', pal.sub);
           drawText(ctx, `${Math.round(spMax)} t/s`, w, h - 1, 'right', pal.b);
-          if (H && H.x >= mid + 8 && H.x <= w) {
+
+          if (!isBrushingHere && H && H.x >= mid + 8 && H.x <= w) {
             const idx = clampNum(Math.round(((H.x - (mid + 8)) / sw) * (spReqs.length - 1)), 0, spReqs.length - 1);
             hitReq = spReqs[idx];
-            drawTip(ctx, w, h, H.x, H.y, [`R${hitReq.n}`, `${Math.round(hitReq.tps)} t/s · TTFT ${hitReq.ttftSec != null ? `${hitReq.ttftSec.toFixed(1)}s` : '—'}`], pal);
+            hitPt = spPts[idx];
+            if (hitPt) {
+              ctx.strokeStyle = pal.selStroke;
+              ctx.setLineDash([2, 2]);
+              ctx.beginPath();
+              ctx.moveTo(Math.round(hitPt.x) + 0.5, 10);
+              ctx.lineTo(Math.round(hitPt.x) + 0.5, h - 10);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(hitPt.x, hitPt.y, 4.2, 0, Math.PI * 2);
+              ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.94)' : 'rgba(14,15,18,0.90)';
+              ctx.fill();
+              ctx.strokeStyle = pal.light ? pal.b : '#ffffff';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(hitPt.x, hitPt.y, 2, 0, Math.PI * 2);
+              ctx.fillStyle = pal.b;
+              ctx.fill();
+              ctx.restore();
+            }
+            showCanvasTip(ctx, w, h, cv, hitPt ? hitPt.x : H.x, hitPt ? hitPt.y : H.y, [
+              `R${hitReq.n}`,
+              `${Math.round(hitReq.tps)} t/s · ${tr('fsp.col.ttft')} ${hitReq.ttftSec != null ? `${hitReq.ttftSec.toFixed(1)}s` : '—'}`
+            ], pal);
           }
         }
-        cv._hit = hitReq ? `req:${hitReq.n}` : null;
+
+        if (hitBinIdx >= 0 && H && !isBrushingHere) {
+          const bStart = (hitBinIdx / B) * mxT;
+          const bEnd = ((hitBinIdx + 1) / B) * mxT;
+          const bReqs = binReqs[hitBinIdx];
+          if (bStart >= 6) {
+            cv._hit = 'flag:slow_ttft';
+          } else if (bReqs.length === 1) {
+            cv._hit = `req:${bReqs[0].n}`;
+          } else if (bReqs.length > 1) {
+            const nums = bReqs.map((r) => r.n);
+            cv._hit = `range:${Math.min(...nums)}-${Math.max(...nums)}`;
+          } else {
+            cv._hit = null;
+          }
+          showCanvasTip(ctx, w, h, cv, hitBinIdx * bw + bw * 0.5, H.y, [
+            `${tr('fsp.col.ttft')} ${bStart.toFixed(1)}–${hitBinIdx === B - 1 ? `${bStart.toFixed(1)}s+` : `${bEnd.toFixed(1)}s`}`,
+            `${bReqs.length} R`
+          ], pal);
+        } else {
+          cv._hit = hitReq ? `req:${hitReq.n}` : null;
+        }
+        drawBrushOverlay(ctx, h, cv, 10, h - 10, pal, { minX: mid + 8, maxX: w });
       },
 
       evline(ctx, w, h, cv, pal) {
@@ -4725,10 +5311,16 @@
         const limitTok = Math.max(1000, ld.contextLimit);
         const Y = (tok) => base - clampNum(tok / limitTok, 0, 1) * Math.max(6, base - 5);
         const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
         cv._brush = sm ? null : { kind: 'step', w, mx, maxStep };
 
         const t = st.animSec;
         const mm = getMatchState();
+        const dimA = getDimAlpha();
+        const activeStepId = Number(getScopeVal('step') || 0);
+        const activeEvType = getScopeVal('ev');
         if (!sm && mm.bounds && mm.bounds.sMin != null && mm.bounds.sMax != null) {
           drawSelBox(ctx, X(mm.bounds.sMin), X(Math.max(mm.bounds.sMin + 1, mm.bounds.sMax)), 0, base, pal);
         }
@@ -4766,7 +5358,6 @@
           ctx.fillStyle = hexToRgba(pal.t, 0.11);
           ctx.fill();
         }
-        // 仅选取最近一次关键事件节点叠加极轻柔缓慢的同心微呼吸光环
         let keyEvIdx = -1;
         for (let i = 0; i < ld.events.length; i++) {
           const ev = ld.events[i];
@@ -4781,8 +5372,17 @@
           }
         }
         const keyHaloBreath = 0.5 + 0.5 * Math.sin(t * 1.9);
+
+        // 先测悬停最近事件
         let near = null;
-        let nd = 10;
+        let nd = 11;
+        if (H && !sm && !isBrushingHere) {
+          ld.events.forEach((ev) => {
+            const xx = X(ev.stepIndex ?? 1);
+            if (Math.abs(H.x - xx) < nd) { nd = Math.abs(H.x - xx); near = { ev, xx }; }
+          });
+        }
+
         ld.events.forEach((ev, evIdx) => {
           const sn = ev.stepIndex ?? 1;
           const xx = X(sn);
@@ -4790,17 +5390,28 @@
             : (ev.type === 'injection' ? pal.b
               : (ev.type === 'error' || ev.type === 'retry' ? pal.x
                 : (ev.type === 'cache_break' ? pal.a : (ev.type === 'trim' ? pal.t : pal.sub))));
-          const okk = !mm.on || mm.evs.has(ev.id);
-          ctx.globalAlpha = okk ? 1 : 0.22;
+          const inBrush = isBrushingHere && xx >= brA && xx <= brB;
+          const okk = isBrushingHere ? inBrush : (!mm.on || mm.evs.has(ev.id));
+          const isHovEv = Boolean(near && near.ev === ev);
+          const isSelEv = Boolean(!sm && !isBrushingHere && ((activeStepId > 0 && ev.stepIndex === activeStepId) || (activeEvType && ev.type === activeEvType)));
+          const scale = isHovEv ? 1.35 : (inBrush ? 1.25 : 1);
+          ctx.globalAlpha = okk ? 1 : (isBrushingHere ? 0.24 : dimA);
           ctx.fillStyle = col;
           if (ev.type === 'compaction') {
             ctx.fillRect(xx - 0.5, 5, 1.2, Math.max(2, base - 5));
+            const triHalf = 4 * scale;
             ctx.beginPath();
-            ctx.moveTo(xx - 4, 3);
-            ctx.lineTo(xx + 4, 3);
-            ctx.lineTo(xx, 8.5);
+            ctx.moveTo(xx - triHalf, 3);
+            ctx.lineTo(xx + triHalf, 3);
+            ctx.lineTo(xx, 3 + 5.5 * scale);
             ctx.fill();
-            if (!sm && okk && evIdx === keyEvIdx) {
+            if (!sm && (isHovEv || isSelEv || inBrush)) {
+              ctx.beginPath();
+              ctx.arc(xx, 6.5, isHovEv ? 7 : 6, 0, Math.PI * 2);
+              ctx.strokeStyle = isHovEv ? (pal.light ? pal.b : 'rgba(255,255,255,0.92)') : pal.b;
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            } else if (!sm && okk && evIdx === keyEvIdx) {
               ctx.beginPath();
               ctx.arc(xx, 7.5, 4.2 + keyHaloBreath * 3.4, 0, Math.PI * 2);
               ctx.strokeStyle = hexToRgba(col, 0.16 + 0.28 * (1 - keyHaloBreath));
@@ -4809,18 +5420,28 @@
             }
           } else {
             const yy = (ev.type === 'injection' || ev.type === 'trim') ? base - 3 : base - 8;
-            if (!sm && okk && evIdx === keyEvIdx) {
+            const baseR = sm ? 1.6 : (h >= 60 ? 3 : 2.3);
+            const rDraw = baseR * scale;
+            if (!sm && (isHovEv || isSelEv || inBrush)) {
+              ctx.beginPath();
+              ctx.arc(xx, yy, rDraw + 2.6, 0, Math.PI * 2);
+              ctx.fillStyle = hexToRgba(col, 0.22);
+              ctx.fill();
+              ctx.strokeStyle = isHovEv ? (pal.light ? pal.b : 'rgba(255,255,255,0.92)') : pal.b;
+              ctx.lineWidth = 1.35;
+              ctx.stroke();
+            } else if (!sm && okk && evIdx === keyEvIdx) {
               ctx.beginPath();
               ctx.arc(xx, yy, 3.6 + keyHaloBreath * 3.4, 0, Math.PI * 2);
               ctx.strokeStyle = hexToRgba(col, 0.16 + 0.28 * (1 - keyHaloBreath));
               ctx.lineWidth = 0.9;
               ctx.stroke();
             }
+            ctx.fillStyle = col;
             ctx.beginPath();
-            ctx.arc(xx, yy, sm ? 1.6 : (h >= 60 ? 3 : 2.3), 0, Math.PI * 2);
+            ctx.arc(xx, yy, rDraw, 0, Math.PI * 2);
             ctx.fill();
           }
-          if (H && Math.abs(H.x - xx) < nd) { nd = Math.abs(H.x - xx); near = { ev, xx }; }
         });
         ctx.globalAlpha = 1;
         if (ld.asc.length) {
@@ -4829,7 +5450,7 @@
         }
         if (!sm) drawBrushOverlay(ctx, h, cv, 0, base, pal);
         cv._hit = near && !sm ? (near.ev.stepIndex != null ? `step:${near.ev.stepIndex}` : `ev:${near.ev.type}`) : null;
-        if (near && !sm && !(st.brush.on && st.brush.cv === cv)) {
+        if (near && !sm && !isBrushingHere) {
           ctx.strokeStyle = pal.selStroke;
           ctx.setLineDash([2, 2]);
           ctx.beginPath();
@@ -4838,7 +5459,7 @@
           ctx.stroke();
           ctx.setLineDash([]);
           const deltaTxt = near.ev.deltaTokens ? `${near.ev.deltaTokens > 0 ? '+' : ''}${formatTokK(near.ev.deltaTokens)}` : (near.ev.tokensSaved ? `-${formatTokK(near.ev.tokensSaved)}` : '');
-          drawTip(ctx, w, h, near.xx, h / 2, [
+          showCanvasTip(ctx, w, h, cv, near.xx, h / 2, [
             `${near.ev.stepIndex != null ? `S${near.ev.stepIndex} ` : ''}${formatEventDisplaySummary(near.ev).slice(0, 34)}`,
             deltaTxt || tr(`fsp.ev.${near.ev.type}`)
           ], pal);
@@ -4861,14 +5482,23 @@
         if (!files.length) {
           cv._brush = null;
           cv._hit = null;
+          cv._hitFmatCell = null;
           if (!sm) drawText(ctx, tr('fsp.emptyFiles'), LW + plotW / 2, h / 2, 'center', pal.sub);
           return;
         }
-        const cols = Math.min(files.length, Math.max(1, Math.min(files.length, Math.floor(plotW / (big ? 9 : 7)))));
-        const cw = plotW / cols;
+        const minCellW = sm ? 6 : (big ? 16 : 12);
+        const cols = Math.min(files.length, Math.max(1, Math.floor(plotW / minCellW)));
+        const slotW = plotW / cols;
+        const gapX = sm ? 1 : (slotW >= 14 ? 2 : 1.5);
+        const drawCellW = sm
+          ? Math.max(1.5, slotW - 1)
+          : (slotW <= 30 ? Math.max(9, slotW - gapX) : Math.min(slotW - 4, Math.max(28, Math.min(slotW * 0.68, 64))));
+        const cellOffX = (slotW - drawCellW) * 0.5;
         const rh = h / rows;
+        const gapY = sm ? 1 : (rh >= 10 ? 2 : 1);
+        const drawCellH = Math.max(2, rh - gapY);
+        const cellOffY = (rh - drawCellH) * 0.5;
         const fileList = files.slice(0, cols);
-        cv._brush = sm ? null : { kind: 'fmat', x0: LW, pw: plotW, cols, cw, fileNames: fileList.map((f) => f.basename) };
 
         const fileIdxMap = new Map(fileList.map((f, i) => [f.basename, i]));
         const maxStep = Math.max(1, ...ld.steps.map((s) => s.stepId), ...fileList.map((f) => f.lastStepIndex || 1));
@@ -4901,9 +5531,17 @@
         const t = st.animSec;
         const hotPulse = 0.5 + 0.5 * Math.sin(t * 2.5);
         const mm = getMatchState();
+        const dimA = getDimAlpha();
         const fsScope = getScopeVal('fset');
         const fset = fsScope ? new Set(fsScope.split(',')) : null;
-        // 定位最新时间片行及最高频活跃读写格（仅对其叠加 v11 同款柔和呼吸高亮细框，无任何扫屏线）
+        const activeFile = getScopeVal('file');
+        const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brX0 = isBrushingHere ? clampNum(Math.min(st.brush.x0, st.brush.x1), LW, LW + plotW) : -1;
+        const brX1 = isBrushingHere ? clampNum(Math.max(st.brush.x0, st.brush.x1), LW, LW + plotW) : -1;
+        const brY0 = isBrushingHere ? clampNum(Math.min(st.brush.y0, st.brush.y1), 0, h) : -1;
+        const brY1 = isBrushingHere ? clampNum(Math.max(st.brush.y0, st.brush.y1), 0, h) : -1;
+
         let latestActiveRow = -1;
         let hottestKey = -1;
         let hottestTot = 0;
@@ -4919,51 +5557,87 @@
             }
           }
         }
+
+        const activeCells = [];
+        let hitCell = null;
+        const cellRad = sm ? 0.5 : 2;
+        const selCellsSet = st.selectedFmatCells && (activeFile || fset) ? st.selectedFmatCells : null;
+
         for (let b = 0; b < rows; b++) {
+          const sStart = Math.round(minStep + (b / rows) * spanStep);
+          const sEnd = Math.max(sStart, Math.round(minStep + ((b + 1) / rows) * spanStep) - (b === rows - 1 ? 0 : 1));
           for (let f = 0; f < cols; f++) {
             const kCell = b * cols + f;
             const c = gridCnt.get(kCell);
-            const X = LW + f * cw;
-            const Y = b * rh;
-            const cellW = Math.max(1, cw - 1);
-            const cellH = Math.max(1, rh - 1);
+            const X = LW + f * slotW + cellOffX;
+            const Y = b * rh + cellOffY;
             const fn = fileList[f].basename;
-            const active = (!mm.on || mm.files.has(fn)) && (!fset || fset.has(fn));
-            if (!c) {
+            if (!c || (c[0] + c[1] + c[2]) <= 0) {
               ctx.fillStyle = pal.emptyCell;
-              ctx.fillRect(X, Y, cellW, cellH);
+              fillRoundRect(ctx, X, Y, drawCellW, drawCellH, cellRad);
               continue;
             }
             const tot = c[0] + c[1] + c[2];
             const col = c[0] ? pal.b : (c[1] ? pal.t : pal.p);
-            ctx.fillStyle = hexToRgba(col, clampNum(0.38 + tot * 0.20, 0.36, 1) * (active ? 1 : 0.22));
-            ctx.fillRect(X, Y, cellW, cellH);
-            if (c[0] && c[1]) {
+            const inBrushRect = isBrushingHere && !(X + drawCellW < brX0 || X > brX1 || Y + drawCellH < brY0 || Y > brY1);
+            const active = isBrushingHere
+              ? inBrushRect
+              : ((!mm.on || mm.files.has(fn)) && (!fset || fset.has(fn)));
+            ctx.fillStyle = hexToRgba(col, clampNum(0.42 + tot * 0.20, 0.40, 1) * (active ? 1 : (isBrushingHere ? 0.24 : dimA)));
+            fillRoundRect(ctx, X, Y, drawCellW, drawCellH, cellRad);
+            if (c[0] && c[1] && drawCellH >= 4) {
               ctx.fillStyle = pal.t;
-              ctx.fillRect(X, Y + rh - 2, cellW, 1.4);
+              ctx.fillRect(X + 1, Y + drawCellH - 1.8, Math.max(1, drawCellW - 2), 1.4);
             }
-            // 最新活跃时间片格或最高频修改格柔和白色/青色呼吸细框
-            const isFrontierHot = active && (b === latestActiveRow || kCell === hottestKey);
-            if (isFrontierHot && cellW >= 2 && cellH >= 2) {
+            const isFrontierHot = active && !isBrushingHere && (b === latestActiveRow || kCell === hottestKey);
+            if (isFrontierHot && drawCellW >= 3 && drawCellH >= 3) {
               ctx.strokeStyle = pal.light
                 ? hexToRgba(col, 0.45 + 0.50 * hotPulse)
-                : `rgba(255,255,255,${(0.32 + 0.58 * hotPulse).toFixed(2)})`;
-              ctx.lineWidth = 1;
-              ctx.strokeRect(X + 0.2, Y + 0.2, Math.max(1, cellW - 0.4), Math.max(1, cellH - 0.4));
+                : `rgba(255,255,255,${(0.32 + 0.52 * hotPulse).toFixed(2)})`;
+              ctx.lineWidth = 0.9;
+              strokeRoundRect(ctx, X + 0.25, Y + 0.25, Math.max(1, drawCellW - 0.5), Math.max(1, drawCellH - 0.5), cellRad);
+            }
+
+            const cellKey = `${fn}::${b}`;
+            const isSelectedCell = Boolean(!sm && !isBrushingHere && (
+              (selCellsSet && selCellsSet.has(cellKey))
+              || (!selCellsSet && (activeFile === fn || (fset && fset.has(fn))))
+            ));
+            if (inBrushRect) {
+              drawHighlightBox(ctx, X - 0.5, Y - 0.5, drawCellW + 1, drawCellH + 1, pal, { mode: 'brush', radius: cellRad + 0.5 });
+            } else if (isSelectedCell) {
+              drawHighlightBox(ctx, X - 0.6, Y - 0.6, drawCellW + 1.2, drawCellH + 1.2, pal, { mode: 'selected', radius: cellRad + 0.5 });
+            }
+
+            const cellRec = { fi: f, bi: b, fn, x: X, y: Y, w: drawCellW, h: drawCellH, c, sStart, sEnd };
+            activeCells.push(cellRec);
+            if (!sm && !isBrushingHere && H && H.x >= X - 1 && H.x <= X + drawCellW + 1 && H.y >= Y - 1 && H.y <= Y + drawCellH + 1) {
+              hitCell = cellRec;
             }
           }
         }
-        if (fset) {
-          let x1 = Infinity; let x2 = -Infinity;
-          fileList.forEach((fl, fi) => {
-            if (fset.has(fl.basename)) {
-              x1 = Math.min(x1, LW + fi * cw);
-              x2 = Math.max(x2, LW + (fi + 1) * cw);
-            }
-          });
-          if (x2 > x1) drawSelBox(ctx, x1, x2, 0, h, pal);
+
+        cv._brush = sm ? null : {
+          kind: 'fmat',
+          x0: LW,
+          y0: 0,
+          pw: plotW,
+          ph: h,
+          cols,
+          rows,
+          cw: slotW,
+          slotW,
+          fileNames: fileList.map((f) => f.basename),
+          activeCells,
+          minStep,
+          spanStep
+        };
+
+        if (hitCell && !sm && !isBrushingHere) {
+          drawHighlightBox(ctx, hitCell.x - 0.8, hitCell.y - 0.8, hitCell.w + 1.6, hitCell.h + 1.6, pal, { mode: 'hover', radius: cellRad + 0.5 });
         }
-        if (sm) { cv._hit = null; return; }
+
+        if (sm) { cv._hit = null; cv._hitFmatCell = null; return; }
 
         drawText(ctx, `S${minStep}`, 0, 8, 'left', pal.sub);
         drawText(ctx, nowLbl, 0, h - 2, 'left', pal.sub);
@@ -4971,17 +5645,15 @@
         drawText(ctx, `W ${wSum}`, w - RW + 6, 10, 'left', pal.b);
         drawText(ctx, `R ${rSum}`, w - RW + 6, 22, 'left', pal.t);
         drawText(ctx, `S ${sSum}`, w - RW + 6, 34, 'left', pal.p);
-        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        drawBrushOverlay(ctx, h, cv, 0, h, pal, { mode: '2d', minX: LW, maxX: LW + plotW });
 
-        const H = st.hover.cv === cv ? st.hover : null;
-        cv._hit = null;
-        if (H && H.x >= LW && H.x < LW + plotW && !(st.brush.on && st.brush.cv === cv)) {
-          const fi = clampNum(Math.floor((H.x - LW) / cw), 0, cols - 1);
-          const bi = clampNum(Math.floor(H.y / rh), 0, rows - 1);
-          const fl = fileList[fi];
-          const c = gridCnt.get(bi * cols + fi) || [0, 0, 0];
-          cv._hit = `file:${fl.basename}`;
-          drawTip(ctx, LW + plotW, h, H.x, H.y, [fl.basename, `W ${c[0]} · R ${c[1]} · S ${c[2]}`], pal);
+        cv._hit = hitCell ? `file:${hitCell.fn}` : null;
+        cv._hitFmatCell = hitCell ? { file: hitCell.fn, bi: hitCell.bi } : null;
+        if (hitCell && H && !isBrushingHere) {
+          showCanvasTip(ctx, w, h, cv, hitCell.x + hitCell.w * 0.5, hitCell.y + hitCell.h * 0.5, [
+            `${hitCell.fn} · S${hitCell.sStart}–S${hitCell.sEnd}`,
+            `W ${hitCell.c[0]} · R ${hitCell.c[1]} · S ${hitCell.c[2]}`
+          ], pal);
         }
       },
 
@@ -5002,6 +5674,12 @@
         cv._brush = sm || !n ? null : { kind: 'ticks', w, LW, sp, n, cmds: visCmds };
 
         const mm = getMatchState();
+        const dimA = getDimAlpha();
+        const activeCmd = getScopeVal('cmd');
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
+        const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
+
         if (!sm && mm.bounds && mm.bounds.sMin != null && mm.bounds.sMax != null) {
           let minX = Infinity;
           let maxX = -Infinity;
@@ -5016,7 +5694,6 @@
           if (maxX > minX) drawSelBox(ctx, minX, maxX, 0, h, pal);
         }
         if (!sm) {
-          // 优先保留大刻度，按垂直像素间距避让相邻刻度标签（|y - lastY| < 11 时跳过次级刻度文字）
           let lastLabelY = -999;
           const orderedMarks = [...marks].reverse();
           for (const [d, lbl] of orderedMarks) {
@@ -5032,56 +5709,70 @@
         const t = st.animSec;
         const alertPulse = 0.5 + 0.5 * Math.sin(t * 2.8);
         const H = st.hover.cv === cv ? st.hover : null;
-        let hit = null;
+        let hitRec = null;
         let newestX = w - sp * 0.5;
         let newestY = h - 4;
         for (let i = 0; i < n; i++) {
           const c = visCmds[i];
           const xx = w - (i + 1) * sp;
+          const bw = Math.max(1.5, sp - 2);
           const dur = c.durationSec != null ? c.durationSec : 0.4;
           const runBoost = c.status === 'running' ? (1 + 0.08 * Math.sin(t * 3.6)) : 1;
           const y = Y(dur * runBoost);
-          const okk = !mm.on || (c.stepId != null && mm.steps.has(c.stepId));
-          ctx.globalAlpha = (okk ? 1 : 0.22) * (c.status === 'running' ? (0.65 + 0.35 * st.pulse) : 1);
+          const inBrush = isBrushingHere && (xx + bw >= brA && xx <= brB);
+          const okk = isBrushingHere ? inBrush : (!mm.on || (c.stepId != null && mm.steps.has(c.stepId)));
+          const isSel = Boolean(!sm && !isBrushingHere && activeCmd && c.command === activeCmd);
+          ctx.globalAlpha = (okk ? 1 : (isBrushingHere ? 0.24 : dimA)) * (c.status === 'running' ? (0.65 + 0.35 * st.pulse) : 1);
           if (c.status === 'unknown') {
             ctx.fillStyle = hexToRgba(pal.a, 0.28);
-            ctx.fillRect(xx, y, sp - 2, h - y);
+            fillRoundRect(ctx, xx, y, bw, h - y, 1);
             ctx.strokeStyle = pal.a;
             ctx.lineWidth = 0.9;
-            ctx.strokeRect(xx + 0.3, y + 0.3, Math.max(1, sp - 2.6), Math.max(1, h - y - 0.6));
+            ctx.strokeRect(xx + 0.3, y + 0.3, Math.max(1, bw - 0.6), Math.max(1, h - y - 0.6));
           } else {
             const col = c.status === 'running' ? pal.a
               : (c.status === 'failed' ? pal.x
                 : (c.status === 'background' ? pal.sub : hexToRgba(pal.t, 0.88)));
             ctx.fillStyle = col;
-            ctx.fillRect(xx, y, sp - 2, h - y);
+            fillRoundRect(ctx, xx, y, bw, h - y, 1);
           }
           if (!sm && c.status === 'failed') {
             ctx.fillStyle = hexToRgba(pal.x, 0.45 + 0.55 * alertPulse);
-            ctx.fillRect(xx, Math.max(1, y - 3), sp - 2, 1.8);
+            ctx.fillRect(xx, Math.max(1, y - 3), bw, 1.8);
           }
           if (!sm && c.status === 'running') {
             ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
             drawText(ctx, `${dur.toFixed(1)}s`, Math.min(w, xx + sp), 8, 'right', pal.a);
           }
           ctx.globalAlpha = 1;
+          if (inBrush) {
+            drawHighlightBox(ctx, xx - 0.6, Math.max(1, y - 0.6), bw + 1.2, Math.max(3, h - y + 0.6), pal, { mode: 'brush', radius: 1.5 });
+          } else if (isSel) {
+            drawHighlightBox(ctx, xx - 0.8, Math.max(1, y - 0.8), bw + 1.6, Math.max(3, h - y + 0.8), pal, { mode: 'selected', radius: 1.5 });
+          }
           if (i === 0) {
-            newestX = xx + Math.max(1, (sp - 2) * 0.5);
+            newestX = xx + Math.max(1, bw * 0.5);
             newestY = Math.max(3, y);
           }
-          if (H && H.x >= xx && H.x < xx + sp) hit = c;
+          if (!sm && !isBrushingHere && H && H.x >= xx && H.x < xx + sp) {
+            hitRec = { c, xx, y, bw };
+          }
+        }
+        if (hitRec) {
+          drawHighlightBox(ctx, hitRec.xx - 0.8, Math.max(1, hitRec.y - 0.8), hitRec.bw + 1.6, Math.max(3, h - hitRec.y + 0.8), pal, { mode: 'hover', radius: 1.5 });
         }
         if (n > 0) {
           const newestCol = visCmds[0].status === 'failed' ? pal.x : (visCmds[0].status === 'running' ? pal.a : pal.t);
           drawGlowDot(ctx, newestX, newestY, newestCol, sm ? 1.5 : 1.9, 0.2, pal);
         }
-        if (!sm) drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        if (!sm) drawBrushOverlay(ctx, h, cv, 0, h, pal, { minX: LW, maxX: w });
+        const hit = hitRec ? hitRec.c : null;
         cv._hit = hit && !sm ? `cmd:${hit.command}` : null;
-        if (hit && !sm && H && !(st.brush.on && st.brush.cv === cv)) {
+        if (hit && !sm && H && !isBrushingHere) {
           const stLbl = hit.status === 'running' ? tr('fsp.status.running')
             : (hit.status === 'background' ? tr('fsp.status.background')
               : (hit.status === 'unknown' ? tr('fsp.status.unknownExit') : `exit ${hit.exitCode ?? 0}`));
-          drawTip(ctx, w, h, H.x, H.y, [hit.command.slice(0, 42), `${stLbl} · ${hit.durationSec != null ? `${hit.durationSec.toFixed(1)}s` : '—'}`], pal);
+          showCanvasTip(ctx, w, h, cv, hitRec.xx + hitRec.bw * 0.5, hitRec.y, [hit.command.slice(0, 42), `${stLbl} · ${hit.durationSec != null ? `${hit.durationSec.toFixed(1)}s` : '—'}`], pal);
         }
       },
 
@@ -5096,16 +5787,37 @@
         const pw = Math.max(24, w - x0 - 6);
         const win = resolveEffectiveScopeWinSec(ld);
         const shiftSec = getTimelineShiftSec();
-        const t = st.animSec;
         const lh = h / ags.length;
         cv._brush = { kind: 'time', x0, pw, t0: -win, t1: 0 };
         drawTimeBand(ctx, h, x0, pw, -win, 0, pal);
+
         const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        const activeAgent = getScopeVal('agent');
+        const dimA = getDimAlpha();
         let hitAg = null;
+        let hitAgIdx = -1;
+
         ags.forEach((ag, idx) => {
           const y0 = idx * lh;
           const col = ag.isMain ? pal.b : (idx % 2 === 1 ? pal.p : pal.t);
-          drawText(ctx, labels[idx], 0, y0 + lh / 2 + 3, 'left', col);
+          const isSel = Boolean(activeAgent && activeAgent === ag.name);
+          const isHov = Boolean(!isBrushingHere && H && H.y >= y0 && H.y < y0 + lh);
+          if (isHov) {
+            hitAg = ag;
+            hitAgIdx = idx;
+          }
+          if (isSel) {
+            drawHighlightBox(ctx, 0, y0 + 0.5, w, Math.max(4, lh - 1), pal, { mode: 'selected', radius: 2.5 });
+          } else if (isHov) {
+            ctx.fillStyle = pal.selFill;
+            fillRoundRect(ctx, 0, y0 + 0.5, w, Math.max(4, lh - 1), 2.5);
+            ctx.fillStyle = pal.b;
+            ctx.fillRect(0, y0 + 1, 2, Math.max(2, lh - 2));
+          }
+
+          ctx.globalAlpha = (!activeAgent || isSel || isHov) ? 1 : dimA;
+          drawText(ctx, labels[idx], 4, y0 + lh / 2 + 3, 'left', col);
           if (idx > 0) {
             ctx.fillStyle = pal.grid;
             ctx.fillRect(x0, y0, pw, 1);
@@ -5131,17 +5843,25 @@
             drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, col, 2.0, idx * 0.55, pal);
           }
           ctx.restore();
-          if (H && H.y >= y0 && H.y < y0 + lh) hitAg = ag;
+          ctx.globalAlpha = 1;
         });
+
         cv._hit = hitAg ? `agent:${hitAg.name}` : null;
-        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+        if (hitAg && H && !isBrushingHere) {
+          const agReqs = ld.asc.filter((r) => r.agentName === hitAg.name);
+          showCanvasTip(ctx, w, h, cv, H.x, hitAgIdx * lh + lh * 0.5, [
+            `${labels[hitAgIdx]} · ${agReqs.length} R`,
+            hitAg.modelShort || ''
+          ].filter(Boolean), pal);
+        }
+        drawBrushOverlay(ctx, h, cv, 0, h, pal, { minX: x0, maxX: x0 + pw });
       },
 
       ipclat(ctx, w, h, cv, pal) {
+        const ld = getLedger();
         const merged = [...st.ipcLatencySamples, ...st.liveTelemetrySamples]
           .sort((a, b) => a.tsMs - b.tsMs)
           .slice(-120);
-        const t = st.animSec;
         ctx.font = '8.5px "Cascadia Mono", Consolas, monospace';
         const x0 = measureAxisLeft(ctx, ['IPC', '16.7ms'], 38, w, 8);
         cv._axisLeft = x0;
@@ -5165,17 +5885,18 @@
         const nowMs = Date.now();
         const pts = merged.map((s, idx) => ({
           t: Math.max(-win, ((s.tsMs - nowMs) / 1000) - (merged.length - 1 - idx) * 0.01),
-          v: s.latencyMs
+          v: s.latencyMs,
+          seq: s.seq,
+          tsMs: s.tsMs
         }));
         if (pts.length === 0) {
-          pts.push({ t: -12, v: Math.max(0.5, st.lastCanvasDrawDurationMs || 1.2) }, { t: 0, v: Math.max(0.5, st.lastCanvasDrawDurationMs || 1.2) });
+          pts.push({ t: -12, v: Math.max(0.5, st.lastCanvasDrawDurationMs || 1.2), seq: st.refreshSeq, tsMs: nowMs - 12000 }, { t: 0, v: Math.max(0.5, st.lastCanvasDrawDurationMs || 1.2), seq: st.refreshSeq, tsMs: nowMs });
         } else if (pts.length === 1) {
-          pts.unshift({ t: Math.max(-win, pts[0].t - 10), v: pts[0].v });
+          pts.unshift({ t: Math.max(-win, pts[0].t - 10), v: pts[0].v, seq: pts[0].seq, tsMs: pts[0].tsMs - 10000 });
         }
-        // 保证末端连到当前时刻，实现每秒丝滑向左滚动推进
         const tailV = pts[pts.length - 1].v;
         if (pts[pts.length - 1].t < -0.2) {
-          pts.push({ t: 0, v: tailV });
+          pts.push({ t: 0, v: tailV, seq: pts[pts.length - 1].seq, tsMs: nowMs });
         }
         const maxV = Math.max(20, ...pts.map((p) => p.v));
         ctx.save();
@@ -5191,7 +5912,50 @@
         } else {
           drawText(ctx, `#${st.refreshSeq}`, w - 2, 10, 'right', pal.sub);
         }
-        drawBrushOverlay(ctx, h, cv, 0, h, pal);
+
+        const H = st.hover.cv === cv ? st.hover : null;
+        const isBrushingHere = Boolean(st.brush.on && st.brush.cv === cv && st.brush.moved);
+        if (H && !isBrushingHere && H.x >= x0 && endPt && Array.isArray(endPt.pts) && endPt.pts.length) {
+          const localX = H.x - x0;
+          let near = endPt.pts[0];
+          let bestDx = Math.abs(near[0] - localX);
+          for (let i = 1; i < endPt.pts.length; i++) {
+            const dx = Math.abs(endPt.pts[i][0] - localX);
+            if (dx < bestDx) { bestDx = dx; near = endPt.pts[i]; }
+          }
+          if (bestDx <= 22) {
+            const sx = x0 + near[0];
+            const sy = 2 + near[1];
+            const sampleMeta = near[2] || {};
+            ctx.strokeStyle = pal.selStroke;
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(Math.round(sx) + 0.5, 0);
+            ctx.lineTo(Math.round(sx) + 0.5, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
+            ctx.fillStyle = pal.light ? 'rgba(255,255,255,0.92)' : 'rgba(14,15,18,0.88)';
+            ctx.fill();
+            ctx.strokeStyle = pal.g;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+            ctx.restore();
+            let nearReq = null;
+            if (ld.asc.length) {
+              const targetRel = sampleMeta.t || 0;
+              nearReq = ld.asc.reduce((best, r) => (Math.abs(r.relSec - targetRel) < Math.abs(best.relSec - targetRel) ? r : best), ld.asc[0]);
+              cv._hit = nearReq ? `req:${nearReq.n}` : null;
+            }
+            showCanvasTip(ctx, w, h, cv, sx, sy, [
+              `IPC ${(sampleMeta.v || 0).toFixed(1)}ms · #${sampleMeta.seq || st.refreshSeq}`,
+              nearReq ? `R${nearReq.n} · ${formatRelSec(sampleMeta.t || 0, tr('fsp.now'))}` : formatRelSec(sampleMeta.t || 0, tr('fsp.now'))
+            ], pal);
+          }
+        }
+        drawBrushOverlay(ctx, h, cv, 0, h, pal, { minX: x0, maxX: w });
       },
 
       ticksAll(ctx, w, h, cv, pal) {
@@ -5227,7 +5991,6 @@
               : h / 2);
           pts.push([px, y]);
         }
-        // 分段荧光渐隐尾迹心电图
         if (pts.length >= 2) {
           if (typeof ctx.createLinearGradient === 'function') {
             const grad = ctx.createLinearGradient(0, 0, w, 0);
@@ -5263,7 +6026,8 @@
           if (allowBrush) drawBrushOverlay(ctx, h, cv, 0, h, pal);
           return;
         }
-        const vals = asc.slice(-30).map((r) => {
+        const recentReqs = asc.slice(-30);
+        const vals = recentReqs.map((r) => {
           if (ki === 0) return (r.contextTokens / Math.max(1, ld.contextLimit)) * 100;
           if (ki === 1) return Math.max(0, (ld.compactThreshold - r.contextTokens) / 1000);
           if (ki === 2) return r.costUSD || 0;
@@ -5298,7 +6062,6 @@
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
-        // 底部渐变填充随轻微错相呼吸柔和微漾 ±0.04 alpha
         const kpBreath = Math.sin((t + ki * 0.42) * 2.2);
         const topFillAlpha = clampNum(0.20 + 0.04 * kpBreath, 0.14, 0.26);
         if (typeof ctx.createLinearGradient === 'function') {
@@ -5310,22 +6073,93 @@
           ctx.fillStyle = hexToRgba(col, topFillAlpha * 0.6);
         }
         ctx.fill();
-        // v11 同款右端最新采样点温润双层呼吸光点（带错相，绝不画跑马灯彗星）
         const lastPt = kpPts[kpPts.length - 1];
         drawGlowDot(ctx, Math.max(2, lastPt[0] - 1.8), lastPt[1], col, 1.55, ki * 0.42, pal);
+
+        const H = allowBrush && st.hover.cv === cv ? st.hover : null;
+        if (H && !(st.brush.on && st.brush.cv === cv)) {
+          const idx = clampNum(Math.round((H.x / Math.max(1, w)) * (recentReqs.length - 1)), 0, recentReqs.length - 1);
+          const rq = recentReqs[idx];
+          const pt = kpPts[idx];
+          if (pt && rq) {
+            ctx.beginPath();
+            ctx.arc(pt[0], pt[1], 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = pal.light ? pal.b : '#ffffff';
+            ctx.fill();
+            const vDisp = ki === 0 || ki === 3 || ki === 9 ? `${vals[idx].toFixed(1)}%`
+              : (ki === 2 ? (rq.isPriced ? formatUsd(vals[idx], 3) : tr('fsp.unpriced'))
+                : (ki === 4 ? `${Math.round(vals[idx])} t/s`
+                  : (ki === 1 || ki === 6 ? `${vals[idx].toFixed(1)}K` : `${vals[idx].toFixed(1)}`)));
+            showCanvasTip(ctx, w, h, cv, pt[0], pt[1], [`R${rq.n} · ${vDisp}`, tr('fsp.kpi.brushTip')], pal);
+          }
+        }
         if (allowBrush) drawBrushOverlay(ctx, h, cv, 0, h, pal);
       };
+    }
+
+    function syncCanvasCursor(cv) {
+      if (!cv || !cv.style) return;
+      let curCursor = 'default';
+      if (st.brush.on && st.brush.cv === cv) {
+        curCursor = 'grabbing';
+      } else if (cv._hit) {
+        curCursor = 'pointer';
+      } else if (cv._brush) {
+        if (cv._brush.kind === 'spdist' && st.hover.cv === cv && st.hover.x < (cv._brush.x0 - 4)) {
+          curCursor = 'default';
+        } else {
+          curCursor = 'grab';
+        }
+      }
+      if (cv._fspCur !== curCursor) {
+        cv._fspCur = curCursor;
+        cv.style.cursor = curCursor;
+      }
+    }
+
+    function drawSingleCanvas(cv) {
+      if (!cv || !cv.isConnected) return;
+      const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 };
+      const rw = Math.round(rect.width || cv.clientWidth || 0);
+      const rh = Math.round(rect.height || cv.clientHeight || 0);
+      if (rw <= 0 || rh <= 0) return;
+      const pal = getPalette();
+      const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+      const W = Math.round(rw * dpr);
+      const H = Math.round(rh * dpr);
+      if (cv.width !== W || cv.height !== H) {
+        cv.width = W;
+        cv.height = H;
+      }
+      const ctx = cv.getContext?.('2d');
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, rw, rh);
+      const isHoverTarget = st.hover.cv === cv;
+      if (isHoverTarget) _currentDrawTipShown = false;
+      const vKey = cv.dataset.fspV || '';
+      const fn = DRAWERS[vKey];
+      if (fn) {
+        fn(ctx, rw, rh, cv, pal);
+      } else if (/^ag(\d+)$/.test(vKey)) {
+        drawAgentSpark(Number(vKey.slice(2)), ctx, rw, rh, cv, pal);
+      }
+      syncCanvasCursor(cv);
+      if (isHoverTarget && (!_currentDrawTipShown || st.brush.on)) {
+        hideFloatTip();
+      }
     }
 
     function drawAllCanvases(forceAll = false) {
       const root = qs('#fsp-root');
       if (!root) return;
       const tDrawStart = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      stepUnmatchedAlpha();
       const pal = getPalette();
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
       const canvases = Array.from(root.querySelectorAll('canvas[data-fsp-v]'));
 
-      // 滚动视口可见性裁剪：仅重绘处于滚动视口（含 ±48px 预热缓冲）内的 Canvas，确保 12 卡 30fps < 2ms/帧
+      // 滚动视口可见性裁剪：仅重绘处于滚动视口（含 ±48px 预热缓冲）内的 Canvas
       const panelEl = getPanelEl();
       const panelRect = panelEl?.getBoundingClientRect ? panelEl.getBoundingClientRect() : null;
       const winH = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 0;
@@ -5340,7 +6174,6 @@
       }
       const canCull = !forceAll && (visBottom - visTop > 20);
 
-      // 批量读取几何尺寸后再统一写回像素缓冲与光标，避免读写交替触发强制同步回流
       const measured = [];
       for (const cv of canvases) {
         const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0, top: 0, bottom: 0 };
@@ -5350,6 +6183,7 @@
         if (canCull && rect.bottom > 0 && (rect.bottom < visTop - 48 || rect.top > visBottom + 48)) continue;
         measured.push({ cv, rw, rh });
       }
+      _currentDrawTipShown = false;
       for (const item of measured) {
         const { cv, rw, rh } = item;
         const W = Math.round(rw * dpr);
@@ -5369,15 +6203,18 @@
         } else if (/^ag(\d+)$/.test(vKey)) {
           drawAgentSpark(Number(vKey.slice(2)), ctx, rw, rh, cv, pal);
         }
-        const curCursor = cv._brush ? 'crosshair' : (cv._hit ? 'pointer' : '');
-        if (cv._fspCur !== curCursor) {
-          cv._fspCur = curCursor;
-          cv.style.cursor = curCursor;
-        }
+        syncCanvasCursor(cv);
+      }
+      if (!st.hover.cv || st.brush.on || !_currentDrawTipShown) {
+        hideFloatTip();
       }
       const tDrawEnd = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.lastCanvasDrawDurationMs = Number(Math.max(0.05, tDrawEnd - tDrawStart).toFixed(2));
       st.lastViewportCanvasCount = measured.length;
+      const alphaTarget = getMatchState().on ? 0.22 : 1.0;
+      if (!prefersReducedMotionNow() && Math.abs(alphaTarget - st.unmatchedAlpha) > 0.008 && !st.disposed && st.mounted && typeof requestAnimationFrame === 'function') {
+        scheduleDraw();
+      }
     }
 
     function scheduleDraw(opts = null) {
@@ -6546,6 +7383,8 @@
       const reqNode = [...st.chain].reverse().find((c) => c.k === 'req');
       const stepNode = [...st.chain].reverse().find((c) => c.k === 'step');
       st.selReqNum = reqNode ? Number(reqNode.v) : (stepNode ? (stepById(stepNode.v)?.reqNum ?? null) : null);
+      if (!getScopeVal('cat') && !getScopeVal('mrange')) st.selectedMemCell = null;
+      if (!getScopeVal('file') && !getScopeVal('fset')) st.selectedFmatCells = null;
       renderDrawer();
       renderFilterBar();
       layout(false);
@@ -6598,6 +7437,33 @@
         toggleSort('req', col, 'desc');
       }
       if (shift && !fromDrawer) {
+        if (k === 'file') {
+          const curFiles = new Set();
+          if (st.winScope && st.winScope.k === 'fset') {
+            String(st.winScope.v || '').split(',').filter(Boolean).forEach((fn) => curFiles.add(fn));
+          }
+          st.chain.forEach((x) => { if (x.k === 'file' && x.v) curFiles.add(x.v); });
+          st.extras.forEach((x) => { if (x.k === 'file' && x.v) curFiles.add(x.v); });
+          if (curFiles.has(v)) curFiles.delete(v);
+          else curFiles.add(v);
+          st.chain = st.chain.filter((x) => x.k !== 'file');
+          st.extras = st.extras.filter((x) => x.k !== 'file');
+          if (curFiles.size === 0) {
+            if (st.winScope && st.winScope.k === 'fset') st.winScope = null;
+            st.selectedFmatCells = null;
+            if (!st.chain.length && !st.winScope && !st.extras.length) { st.drawerOpen = false; st.isolate = false; }
+          } else if (curFiles.size === 1) {
+            if (st.winScope && st.winScope.k === 'fset') st.winScope = null;
+            const onlyFile = Array.from(curFiles)[0];
+            st.chain.push({ k: 'file', v: onlyFile });
+            st.drawerOpen = true;
+          } else {
+            st.winScope = { k: 'fset', v: Array.from(curFiles).join(',') };
+            st.drawerOpen = true;
+          }
+          notifyChanged();
+          return;
+        }
         const ei = st.extras.findIndex((x) => x.k === k && x.v === v);
         if (ei >= 0) st.extras.splice(ei, 1);
         else {
@@ -6607,6 +7473,16 @@
         }
         notifyChanged();
         return;
+      }
+      if (k === 'file' && !fromDrawer && !fromSearch && st.winScope && st.winScope.k === 'fset') {
+        const curSet = String(st.winScope.v || '').split(',').filter(Boolean);
+        st.winScope = null;
+        if (curSet.length === 1 && curSet[0] === v) {
+          st.selectedFmatCells = null;
+          if (!st.chain.length) { st.drawerOpen = false; st.isolate = false; }
+          notifyChanged();
+          return;
+        }
       }
       if (FSP_WIN_KINDS.has(k) && !fromDrawer) {
         if (st.winScope && st.winScope.k === k && st.winScope.v === v) {
@@ -6722,14 +7598,14 @@
       if (!id || id === st.fsId) {
         st.fsId = null;
         renderFsBar();
-        layout(false);
+        layout(true);
         if (panelEl) panelEl.scrollTop = st.preFsScroll;
       } else {
         if (!st.fsId && panelEl) st.preFsScroll = panelEl.scrollTop;
         st.fsId = id;
         if (panelEl) panelEl.scrollTop = 0;
         renderFsBar();
-        layout(false);
+        layout(true);
       }
       renderDrawer();
     }
@@ -6980,6 +7856,87 @@
       }
     }
 
+    function computeMemBrushRange(g) {
+      const lim = g.limitK || 512;
+      const cols = Math.max(1, g.cols || 1);
+      const rows = Math.max(1, g.rows || 1);
+      const unit = Math.max(1, g.unit || 2);
+      const nCells = Math.max(1, g.nCells || Math.ceil(lim / unit));
+      const idxAt = (px, py) => {
+        const c = clampNum(Math.floor(((px - g.x0) / Math.max(1, g.pw)) * cols), 0, cols - 1);
+        const r = clampNum(Math.floor(((py - (g.y0 || 0)) / Math.max(1, g.ph || 1)) * rows), 0, rows - 1);
+        return clampNum(r * cols + c, 0, nCells - 1);
+      };
+      const i0 = idxAt(st.brush.x0, st.brush.y0);
+      const i1 = idxAt(st.brush.x1, st.brush.y1);
+      const minIdx = Math.min(i0, i1);
+      const maxIdx = Math.max(i0, i1);
+      const k1 = Math.max(0, minIdx * unit);
+      const k2 = Math.min(lim, (maxIdx + 1) * unit);
+      return { k1, k2, minIdx, maxIdx };
+    }
+
+    function computeFmatBrushSelection(g) {
+      const x0 = clampNum(Math.min(st.brush.x0, st.brush.x1), g.x0, g.x0 + g.pw);
+      const x1 = clampNum(Math.max(st.brush.x0, st.brush.x1), g.x0, g.x0 + g.pw);
+      const y0 = clampNum(Math.min(st.brush.y0, st.brush.y1), g.y0 || 0, (g.y0 || 0) + (g.ph || 1));
+      const y1 = clampNum(Math.max(st.brush.y0, st.brush.y1), g.y0 || 0, (g.y0 || 0) + (g.ph || 1));
+      const matchedFiles = [];
+      const fileSeen = new Set();
+      const matchedCellKeys = new Set();
+      const matchedRows = new Set();
+      const activeCells = Array.isArray(g.activeCells) ? g.activeCells : [];
+      for (const cell of activeCells) {
+        if (cell.x + cell.w >= x0 && cell.x <= x1 && cell.y + cell.h >= y0 && cell.y <= y1) {
+          if (!fileSeen.has(cell.fn)) {
+            fileSeen.add(cell.fn);
+            matchedFiles.push(cell.fn);
+          }
+          matchedCellKeys.add(`${cell.fn}::${cell.bi}`);
+          matchedRows.add(cell.bi);
+        }
+      }
+      // 纯水平拖线（垂直跨度 < 6px）未直接命中单行活跃格时，兜底收集横向覆盖的文件列
+      if (!matchedFiles.length && (y1 - y0) < 6 && Array.isArray(g.fileNames) && g.fileNames.length) {
+        const slotW = Math.max(1, g.slotW || g.cw || 1);
+        const f1 = clampNum(Math.floor((x0 - g.x0) / slotW), 0, g.fileNames.length - 1);
+        const f2 = clampNum(Math.floor((x1 - g.x0) / slotW), 0, g.fileNames.length - 1);
+        for (let fi = Math.min(f1, f2); fi <= Math.max(f1, f2); fi++) {
+          const fn = g.fileNames[fi];
+          if (fn && !fileSeen.has(fn)) {
+            fileSeen.add(fn);
+            matchedFiles.push(fn);
+          }
+        }
+      }
+      return { files: matchedFiles, cellKeys: matchedCellKeys, rows: matchedRows };
+    }
+
+    function computeWfallBrushRange(g) {
+      const reqNums = Array.isArray(g.reqNums) ? g.reqNums : [];
+      if (!reqNums.length) return null;
+      const ya = Math.min(st.brush.y0, st.brush.y1);
+      const yb = Math.max(st.brush.y0, st.brush.y1);
+      const i1 = clampNum(Math.floor((ya - (g.topH || 0)) / Math.max(1, g.rh || 1)), 0, reqNums.length - 1);
+      const i2 = clampNum(Math.floor((yb - (g.topH || 0)) / Math.max(1, g.rh || 1)), 0, reqNums.length - 1);
+      const picked = reqNums.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
+      if (!picked.length) return null;
+      return { r1: Math.min(...picked), r2: Math.max(...picked) };
+    }
+
+    function computeSpdistBrushRange(g) {
+      const spReqs = Array.isArray(g.spReqs) ? g.spReqs : [];
+      if (spReqs.length < 2) return null;
+      const a = clampNum(Math.min(st.brush.x0, st.brush.x1), g.x0, g.x0 + g.pw);
+      const b = clampNum(Math.max(st.brush.x0, st.brush.x1), g.x0, g.x0 + g.pw);
+      if (b - a < 2) return null;
+      const i1 = clampNum(Math.round(((a - g.x0) / Math.max(1, g.pw)) * (spReqs.length - 1)), 0, spReqs.length - 1);
+      const i2 = clampNum(Math.round(((b - g.x0) / Math.max(1, g.pw)) * (spReqs.length - 1)), 0, spReqs.length - 1);
+      const picked = spReqs.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
+      if (!picked.length) return null;
+      return { r1: Math.min(...picked), r2: Math.max(...picked) };
+    }
+
     function computeBrushPreview() {
       const g = st.brush.cv?._brush;
       if (!g) return '';
@@ -7000,9 +7957,7 @@
         return `${formatRelSec(t1, nowTxt)}~${formatRelSec(t2, nowTxt)}`;
       }
       if (g.kind === 'mem') {
-        const lim = g.limitK || 512;
-        const k1 = Math.max(0, Math.floor((clampNum((a - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
-        const k2 = Math.min(lim, Math.ceil((clampNum((b - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
+        const { k1, k2 } = computeMemBrushRange(g);
         return `${k1}K–${k2}K`;
       }
       if (g.kind === 'step') {
@@ -7021,9 +7976,16 @@
         return ss.length ? `S${Math.min(...ss)}–S${Math.max(...ss)}` : '';
       }
       if (g.kind === 'fmat' && g.cols > 0) {
-        const f1 = clampNum(Math.floor((a - g.x0) / Math.max(1, g.cw)), 0, g.cols - 1);
-        const f2 = clampNum(Math.floor((b - g.x0) / Math.max(1, g.cw)), 0, g.cols - 1);
-        return tr('fsp.filesCount', { n: Math.abs(f2 - f1) + 1 });
+        const sel = computeFmatBrushSelection(g);
+        return sel.files.length ? tr('fsp.filesCount', { n: sel.files.length }) : '';
+      }
+      if (g.kind === 'wfallRows') {
+        const rng = computeWfallBrushRange(g);
+        return rng ? `R${rng.r1}–R${rng.r2}` : '';
+      }
+      if (g.kind === 'spdist') {
+        const rng = computeSpdistBrushRange(g);
+        return rng ? `R${rng.r1}–R${rng.r2}` : '';
       }
       return '';
     }
@@ -7111,11 +8073,16 @@
       };
 
       const handleFspClick = (e) => {
-        if (st.brush.skipAt > 0 && performance.now() - st.brush.skipAt < 260) {
-          e.stopPropagation();
-          return;
-        }
         const target = e.target;
+        if (st.brush.skipAt > 0) {
+          const isBrushEl = Boolean(target?.closest?.('canvas[data-fsp-v], .fsp-k > div[data-fsp-kp]'));
+          const age = performance.now() - st.brush.skipAt;
+          st.brush.skipAt = 0;
+          if (isBrushEl && age < 260) {
+            e.stopPropagation();
+            return;
+          }
+        }
         if (st.mdragSkipAt && performance.now() - st.mdragSkipAt < 240 && target?.closest?.('#fsp-grid')) {
           e.stopPropagation();
           return;
@@ -7384,9 +8351,42 @@
           return;
         }
         const cv = target.closest?.('canvas[data-fsp-v]');
-        if (cv && cv._hit) {
-          e.stopPropagation();
-          applyAction(cv._hit, { fromDrawer: inDr, shift: e.shiftKey });
+        if (cv) {
+          if (typeof cv.getBoundingClientRect === 'function' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+            const cb = cv.getBoundingClientRect();
+            const cx = e.clientX - cb.left;
+            const cy = e.clientY - cb.top;
+            if (!st.hover.cv || st.hover.cv !== cv || Math.abs(st.hover.x - cx) > 1 || Math.abs(st.hover.y - cy) > 1) {
+              st.hover = { cv, x: cx, y: cy };
+              drawSingleCanvas(cv);
+            }
+          }
+          if (e.shiftKey && cv._hitShift) {
+            e.stopPropagation();
+            if (cv._hitMemCell) st.selectedMemCell = cv._hitMemCell;
+            applyAction(cv._hitShift, { fromDrawer: inDr, shift: false, openDrawer: true });
+            return;
+          }
+          if (cv._hit) {
+            e.stopPropagation();
+            if (cv._hitMemCell) {
+              const curCat = getScopeVal('cat');
+              st.selectedMemCell = curCat === cv._hitMemCell.catKey ? null : cv._hitMemCell;
+            }
+            if (cv._hitFmatCell) {
+              const key = `${cv._hitFmatCell.file}::${cv._hitFmatCell.bi}`;
+              if (e.shiftKey) {
+                const nextCells = new Set(st.selectedFmatCells || []);
+                if (nextCells.has(key)) nextCells.delete(key);
+                else nextCells.add(key);
+                st.selectedFmatCells = nextCells.size ? nextCells : null;
+              } else {
+                const curFile = getScopeVal('file');
+                st.selectedFmatCells = curFile === cv._hitFmatCell.file ? null : new Set([key]);
+              }
+            }
+            applyAction(cv._hit, { fromDrawer: inDr, shift: e.shiftKey });
+          }
         }
       };
 
@@ -7759,7 +8759,7 @@
         }
       };
 
-      // 画布区间拖选（12px 防误触阈值）
+      // 画布区间拖选（7px 灵敏防误触阈值，点击与划定范围无冲突分流）
       addL(grid, 'mousedown', (e) => {
         if (e.button || e.target.closest?.('[data-fsp-rz]') || e.target.closest?.('[data-fsp-drag]')) return;
         let cv = e.target.closest?.('canvas[data-fsp-v]');
@@ -7772,21 +8772,48 @@
         }
         if (!cv || !cv._brush) return;
         const b = cv.getBoundingClientRect();
-        st.brush = { on: true, cv, x0: e.clientX - b.left, x1: e.clientX - b.left, moved: false, lbl: '', shift: e.shiftKey, skipAt: st.brush.skipAt };
+        const localX = clampNum(e.clientX - b.left, 0, b.width);
+        const localY = clampNum(e.clientY - b.top, 0, b.height);
+        // spdist 左侧直方图区仅做点击单选，右侧速度曲线区支持按住横拉框选
+        if (cv._brush.kind === 'spdist' && localX < (cv._brush.x0 - 4)) return;
+        st.brush = {
+          on: true,
+          cv,
+          x0: localX,
+          y0: localY,
+          x1: localX,
+          y1: localY,
+          moved: false,
+          lbl: '',
+          shift: e.shiftKey,
+          skipAt: st.brush.skipAt
+        };
+        root.classList.add('fsp-brushing');
+        hideFloatTip();
+        syncCanvasCursor(cv);
       });
 
       const onWinMouseMove = (e) => {
         if (st.brush.on) {
-          if (!st.brush.cv?.isConnected) { st.brush.on = false; return; }
+          if (!st.brush.cv?.isConnected) {
+            st.brush.on = false;
+            root.classList.remove('fsp-brushing');
+            return;
+          }
           const b = st.brush.cv.getBoundingClientRect();
           st.brush.x1 = clampNum(e.clientX - b.left, 0, b.width);
-          if (Math.abs(st.brush.x1 - st.brush.x0) >= 12) {
+          st.brush.y1 = clampNum(e.clientY - b.top, 0, b.height);
+          const g = st.brush.cv._brush;
+          const dist = (g && (g.kind === 'fmat' || g.kind === 'mem' || g.kind === 'wfallRows'))
+            ? Math.hypot(st.brush.x1 - st.brush.x0, st.brush.y1 - st.brush.y0)
+            : Math.abs(st.brush.x1 - st.brush.x0);
+          if (dist >= 7) {
             st.brush.moved = true;
             try { window.getSelection?.()?.removeAllRanges?.(); } catch { }
           }
           if (st.brush.moved) {
             st.brush.lbl = computeBrushPreview();
-            scheduleDraw();
+            drawSingleCanvas(st.brush.cv);
           }
           return;
         }
@@ -7794,25 +8821,36 @@
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target];
         const cv = path.find((n) => n && n.tagName === 'CANVAS' && n.dataset?.fspV);
         if (!cv) {
-          if (st.hover.cv) { st.hover = { cv: null, x: 0, y: 0 }; scheduleDraw(); }
+          if (st.hover.cv) {
+            const prevCv = st.hover.cv;
+            st.hover = { cv: null, x: 0, y: 0 };
+            hideFloatTip();
+            drawSingleCanvas(prevCv);
+          }
           return;
         }
+        const prevCv = st.hover.cv;
         const b = cv.getBoundingClientRect();
         st.hover = { cv, x: e.clientX - b.left, y: e.clientY - b.top };
-        scheduleDraw();
+        if (prevCv && prevCv !== cv) drawSingleCanvas(prevCv);
+        drawSingleCanvas(cv);
       };
 
       const onWinMouseUp = () => {
         if (!st.brush.on) return;
-        const { moved, cv, x0, x1, shift } = st.brush;
+        const { moved, cv, x0, y0, x1, y1, shift } = st.brush;
         st.brush.on = false;
+        root.classList.remove('fsp-brushing');
         if (!moved || !cv?.isConnected) {
+          st.brush.skipAt = 0;
+          if (cv?.isConnected) drawSingleCanvas(cv);
           flushPendingUpdateIfIdle();
           return;
         }
         st.brush.skipAt = performance.now();
         const g = cv._brush;
         if (!g) {
+          drawSingleCanvas(cv);
           flushPendingUpdateIfIdle();
           return;
         }
@@ -7830,9 +8868,8 @@
           const t2 = g.t0 + clampNum((b - g.x0) / Math.max(1, g.pw)) * (g.t1 - g.t0);
           if (t2 - t1 >= 1.0) applyAction(`trange:${t1.toFixed(1)},${t2.toFixed(1)}`, { shift });
         } else if (g.kind === 'mem') {
-          const lim = g.limitK || 512;
-          const k1 = Math.max(0, Math.floor((clampNum((a - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
-          const k2 = Math.min(lim, Math.ceil((clampNum((b - g.x0) / Math.max(1, g.pw)) * lim) / 2) * 2);
+          const { k1, k2 } = computeMemBrushRange(g);
+          st.selectedMemCell = null;
           if (k2 > k1) applyAction(`mrange:${k1}-${k2}`, { shift });
         } else if (g.kind === 'step') {
           const s1 = Math.max(1, Math.round((a / Math.max(1, g.w)) * g.mx));
@@ -7847,11 +8884,27 @@
             if (sn != null) ss.push(sn);
           }
           if (ss.length) applyAction(`srange:${Math.min(...ss)}-${Math.max(...ss)}`, { shift });
-        } else if (g.kind === 'fmat' && Array.isArray(g.fileNames) && g.fileNames.length) {
-          const f1 = clampNum(Math.floor((a - g.x0) / Math.max(1, g.cw)), 0, g.fileNames.length - 1);
-          const f2 = clampNum(Math.floor((b - g.x0) / Math.max(1, g.cw)), 0, g.fileNames.length - 1);
-          const fs = g.fileNames.slice(Math.min(f1, f2), Math.max(f1, f2) + 1);
-          if (fs.length) applyAction(`fset:${fs.join(',')}`, { shift });
+        } else if (g.kind === 'fmat') {
+          const sel = computeFmatBrushSelection(g);
+          if (sel.files.length === 1) {
+            st.selectedFmatCells = sel.cellKeys.size ? sel.cellKeys : null;
+            applyAction(`file:${sel.files[0]}`, { shift });
+          } else if (sel.files.length >= 2) {
+            st.selectedFmatCells = sel.cellKeys.size ? sel.cellKeys : null;
+            applyAction(`fset:${sel.files.join(',')}`, { shift });
+          } else {
+            drawSingleCanvas(cv);
+          }
+        } else if (g.kind === 'wfallRows') {
+          const rng = computeWfallBrushRange(g);
+          if (rng && rng.r2 >= rng.r1) applyAction(`range:${rng.r1}-${rng.r2}`, { shift });
+          else drawSingleCanvas(cv);
+        } else if (g.kind === 'spdist') {
+          const rng = computeSpdistBrushRange(g);
+          if (rng && rng.r2 >= rng.r1) applyAction(`range:${rng.r1}-${rng.r2}`, { shift });
+          else drawSingleCanvas(cv);
+        } else {
+          drawSingleCanvas(cv);
         }
         flushPendingUpdateIfIdle();
       };
@@ -7977,10 +9030,10 @@
 
       const panelScrollEl = getPanelEl();
       if (panelScrollEl) {
-        addL(panelScrollEl, 'scroll', () => scheduleDraw(), { passive: true });
+        addL(panelScrollEl, 'scroll', () => { hideFloatTip(); scheduleDraw(); }, { passive: true });
       }
       if (typeof window !== 'undefined') {
-        addL(window, 'scroll', () => scheduleDraw(), { passive: true });
+        addL(window, 'scroll', () => { hideFloatTip(); scheduleDraw(); }, { passive: true });
         addL(window, 'pointermove', onWinPointerMove);
         addL(window, 'pointerup', onWinPointerUp);
         addL(window, 'pointercancel', onWinPointerUp);
@@ -8368,6 +9421,9 @@
         totals: getLedger().totals,
         listRebuildCount: st.listRebuildCount,
         pulse: st.pulse,
+        unmatchedAlpha: st.unmatchedAlpha,
+        selectedMemCell: st.selectedMemCell ? { ...st.selectedMemCell } : null,
+        selectedFmatCells: st.selectedFmatCells ? Array.from(st.selectedFmatCells) : [],
         animSec: st.animSec,
         motionMode: st.motionMode,
         motionFrameCount: st.motionFrameCount,
@@ -8395,6 +9451,7 @@
     FULL_PANEL_CARD_META,
     FULL_PANEL_BUILTIN_PRESETS,
     FSP_KPI_BRUSH_SET,
+    computeRobustPulseRatio,
     computeFullPanelLayout,
     computeCardTier,
     pickPanoramaTier,
