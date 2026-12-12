@@ -3512,7 +3512,7 @@ test('额度消耗节奏 UI：双轨20格渲染、分层紧凑与展开、顶栏
   // 主进程 settings 持久化往返
   const tmpSettingsDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ag-pace-settings-'));
   try {
-    assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, false);
+    assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, true);
     collector.savePluginSettings({ showComposerQuotaSummary: false }, tmpSettingsDir);
     assert.equal(collector.getPluginSettings(tmpSettingsDir).showComposerQuotaSummary, false);
   } finally {

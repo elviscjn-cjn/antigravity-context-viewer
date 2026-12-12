@@ -248,8 +248,8 @@
   let showTurnFooterStats = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_show_turn_footer_stats') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   const STATUS_PILL_STORAGE_KEY = 'ag_session_status_map_v1';
   const STATUS_PILL_MAX_ENTRIES = 1000;
@@ -295,19 +295,19 @@
   const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
     compact: Object.freeze({
       sessionStatusPill: false,
-      composerStatusBar: false,
+      composerStatusBar: true,
       topbarUsage: false,
       radialOrb: false,
       sessionFourViews: false,
-      profileHome: false
+      profileHome: true
     }),
     full: Object.freeze({
       sessionStatusPill: false,
-      composerStatusBar: false,
+      composerStatusBar: true,
       topbarUsage: true,
       radialOrb: false,
       sessionFourViews: false,
-      profileHome: false
+      profileHome: true
     })
   });
   function normalizeDisplayModePresets(raw) {
@@ -351,10 +351,10 @@
     }
     if (featureKey === 'topbarUsage') return Boolean(presetOn && topbarUsageStyle !== 'off');
     if (featureKey === 'sessionStatusPill') return Boolean(sessionStatusPillEnabled || presetOn);
-    if (featureKey === 'composerStatusBar') return Boolean(showComposerQuotaSummary || radialBottombarEnabled || presetOn);
+    if (featureKey === 'composerStatusBar') return Boolean(showComposerQuotaSummary || radialBottombarEnabled);
     if (featureKey === 'radialOrb') return Boolean((!radialOrbHidden && radialOrbEnabled) || presetOn);
     if (featureKey === 'sessionFourViews') return Boolean(sessionFourViewsEnabled || presetOn);
-    if (featureKey === 'profileHome') return Boolean(profileHomeEnabled || presetOn);
+    if (featureKey === 'profileHome') return Boolean(profileHomeEnabled);
     return Boolean(presetOn);
   }
 
@@ -524,8 +524,8 @@
   let fileLinkContextMenuEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_file_link_context_menu_enabled') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   const VALID_SIDEBAR_CONTEXT_MENU_MODES = new Set(['enhanced', 'compat', 'native']);
   function isSidebarContextMenuCompatSupported() {
@@ -537,7 +537,7 @@
   }
   function normalizeSidebarContextMenuMode(raw) {
     const v = String(raw || '').trim().toLowerCase();
-    return VALID_SIDEBAR_CONTEXT_MENU_MODES.has(v) ? v : 'native';
+    return VALID_SIDEBAR_CONTEXT_MENU_MODES.has(v) ? v : 'enhanced';
   }
   function resolveEffectiveSidebarContextMenuMode(raw) {
     const mode = normalizeSidebarContextMenuMode(raw);
@@ -548,7 +548,7 @@
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_context_menu_mode') : null;
       return resolveEffectiveSidebarContextMenuMode(saved);
-    } catch { return 'native'; }
+    } catch { return 'enhanced'; }
   })();
   const VALID_SHARE_BUTTON_POSITIONS = new Set(['off', 'top-right', 'top-left', 'bottom-right', 'bottom-left']);
   function normalizeShareButtonPosition(raw) {
@@ -582,8 +582,8 @@
       if (typeof boot?.sidebarQuickPinEnabled === 'boolean') return boot.sidebarQuickPinEnabled;
       if (typeof boot?.uiPreferences?.sidebarQuickPinEnabled === 'boolean') return boot.uiPreferences.sidebarQuickPinEnabled;
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_quick_pin_enabled') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   let sidebarAccountWidgetEnabled = (() => {
     try {
@@ -591,8 +591,8 @@
       if (typeof boot?.sidebarAccountWidgetEnabled === 'boolean') return boot.sidebarAccountWidgetEnabled;
       if (typeof boot?.uiPreferences?.sidebarAccountWidgetEnabled === 'boolean') return boot.uiPreferences.sidebarAccountWidgetEnabled;
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_sidebar_account_widget_enabled') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   let rightPaneNativePopoverBridgeCtrl = null;
   let lastComputedRightPaneSessionDetail = null;
@@ -1414,8 +1414,8 @@
   let showComposerQuotaSummary = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_show_composer_quota') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   let speedDisplayMode = (() => {
     try {
@@ -1964,8 +1964,8 @@
   let profileHomeEnabled = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_profile_home_enabled') : null;
-      return saved === 'true';
-    } catch { return false; }
+      return saved !== 'false';
+    } catch { return true; }
   })();
   let activeSessionViewTab = 'chat';
   let sessionViewsActiveRouteKey = '';
@@ -10978,7 +10978,7 @@
               syncAuxHeaderMerge(true);
             },
             onActiveChange: (isActive, meta = {}) => {
-              if (meta?.reason === 'native-tab-close' && meta?.hasOtherNativeTabs === false) {
+              if ((meta?.reason === 'native-tab-close' && meta?.hasOtherNativeTabs === false) || (meta?.reason === 'switch-to-compact' && meta?.hasOtherNativeTabs === false)) {
                 auxViewTab = 'plugin';
                 host.setAttribute('data-aux-view', 'plugin');
                 host.setAttribute('data-om-aux-mode', 'tab');
@@ -12882,12 +12882,12 @@
           box-shadow: none !important;
           backdrop-filter: none !important;
           -webkit-backdrop-filter: none !important;
-          padding: 0 !important;
-          margin: 2px 0 0 0 !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
+          padding: 1px 6px !important;
+          margin: 3px auto 0 auto !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
           row-gap: 2px !important;
-          column-gap: 4px !important;
+          column-gap: 6px !important;
           font-family: inherit !important;
-          font-size: 10px !important;
+          font-size: 10.5px !important;
           font-weight: 450 !important;
           line-height: 1 !important;
           color: var(--muted-foreground, #94a3b8) !important;
@@ -30441,6 +30441,55 @@
     const capSummary = getProductCapabilitySummary(product);
     const runtimePolicy = capSummary?.runtimePolicy || resolveRuntimeUnlockPolicyClient(product);
     const proxyInfo = describeActiveCloudCodeProxyPolicy(runtimePolicy);
+    const hasKnownPhysicalMeta = Boolean(
+      capSummary?.maxTokens
+      || capSummary?.maxOutputTokens != null
+      || capSummary?.modelTheoreticalMaxTokens != null
+    );
+    const pendingMetaNoteEl = el('ctx-cap-pending-meta-note');
+    if (pendingMetaNoteEl) {
+      pendingMetaNoteEl.hidden = hasKnownPhysicalMeta;
+      if (!hasKnownPhysicalMeta) {
+        const compactNote = t('models.cap.pendingMetaCompact');
+        if (compactNote && compactNote !== 'models.cap.pendingMetaCompact') {
+          pendingMetaNoteEl.textContent = compactNote;
+        }
+      }
+    }
+    const capRefCard = el('ctx-capability-ref');
+    if (capRefCard && typeof capRefCard.querySelectorAll === 'function') {
+      for (const metaCell of Array.from(capRefCard.querySelectorAll('[data-ctx-cap-meta="true"]') || [])) {
+        metaCell.hidden = !hasKnownPhysicalMeta;
+      }
+    }
+    const perModelProxyBar = el('ctx-per-model-proxy-bar');
+    if (perModelProxyBar) {
+      const isPerModelNow = getContextScopeMode() === 'per_model';
+      const proxyRunningNow = Boolean(lastCloudCodeContextStatus?.running || lastCloudCodeContextStatus?.enabled || lastCloudCodeContextStatus?.savedEnabled);
+      const staticDynamicNow = Boolean(runtimePolicy?.policyKnown && runtimePolicy?.runtimeMode === 'dynamic' && runtimePolicy?.policySource !== 'cloudcode_proxy');
+      perModelProxyBar.hidden = !(isPerModelNow && !proxyRunningNow && !staticDynamicNow);
+      const enableProxyBtn = el('btn-ctx-enable-cloudcode-proxy');
+      if (enableProxyBtn && !enableProxyBtn.__agProxyBtnBound) {
+        enableProxyBtn.__agProxyBtnBound = true;
+        enableProxyBtn.addEventListener('click', async () => {
+          if (enableProxyBtn.disabled) return;
+          enableProxyBtn.disabled = true;
+          try {
+            const api = window.contextMeterAPI;
+            await callBackendWithPriority({
+              ipcCall: typeof api?.saveCloudCodeContextConfig === 'function' ? () => api.saveCloudCodeContextConfig({ enabled: true }) : null,
+              liveRoute: '/cloudcode-context-save',
+              liveBody: { enabled: true }
+            });
+            await refreshCloudCodeContextStatus();
+            try { renderModelContextDashboard(); } catch { }
+            try { syncHostSettingsUi?.(); } catch { }
+          } finally {
+            enableProxyBtn.disabled = false;
+          }
+        });
+      }
+    }
     if (ctxCapWindowEl) {
       ctxCapWindowEl.textContent = capSummary?.maxTokens ? `${fmt(capSummary.maxTokens)} tokens` : t('models.cap.windowUnknown');
     }
@@ -30538,7 +30587,10 @@
       if (runtimePolicy?.diskVsRuntimeMismatch) {
         parts.push(t('models.cap.diskMismatchNote'));
       }
-      ctxCapFormulaEl.textContent = parts.join('; ');
+      ctxCapFormulaEl.textContent = parts
+        .map(p => String(p || '').trim().replace(/[。.;；\s]+$/g, ''))
+        .filter(Boolean)
+        .join('. ');
     }
     if (ctxRefSavedEl) {
       const targetSavedLabel = getContextScopeMode() === 'unified'
@@ -33629,7 +33681,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
     try { reqSortDropdownCtrl?.setLang?.(nextLang); } catch { }
     try { sidebarAccountCtrl?.render?.(true); } catch { }
-    try { conversationDetails?.setLang?.(nextLang); } catch { }
     try { projectMemoryCtrl?.setLang?.(nextLang); } catch { }
     try {
       const dailyCardBody = el('csb-card-daily-body');
@@ -42320,6 +42371,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       feedbackTone: accountsUiState.feedbackTone || 'idle',
       quotaIntervals: intervals,
       rawQuotaIntervals: Array.isArray(ov.quotaIntervals) ? ov.quotaIntervals : [],
+      accountUsageByScope: (ov.accountUsageByScope && typeof ov.accountUsageByScope === 'object') ? ov.accountUsageByScope : {},
       accountCalibrations,
       rules: {
         autoSwitchEnabled: Boolean(asCfg.enabled),
@@ -43223,6 +43275,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           settings: {
             themeMode: typeof currentThemeMode !== 'undefined' ? currentThemeMode : 'auto',
             activeTheme: host.getAttribute?.('data-theme') === 'dark' ? 'dark' : 'light',
+            composerGlowEnabled: Boolean(composerGlowConfig?.enabled),
             cliIconColorMode,
             topbarMode,
             mainCapsuleEnabled: Boolean(mainCapsuleEnabled),
@@ -43736,6 +43789,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             },
             onUiSync: () => { syncHostSettingsUi(); }
           });
+          return;
+        }
+        if (key === 'composerGlowEnabled') {
+          if (typeof applyComposerGlowConfig === 'function') {
+            applyComposerGlowConfig({ ...composerGlowConfig, enabled: Boolean(value) }, { persist: true });
+          }
+          syncHostSettingsUi();
           return;
         }
         if (key === 'codeCollapseEnabled') {
@@ -44476,6 +44536,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         return {
           accounts: accts,
           activeAccount: activeAcc,
+          accountUsageByScope: (ov.accountUsageByScope && typeof ov.accountUsageByScope === 'object') ? ov.accountUsageByScope : null,
           quotaView: liveQuotaView,
           planStatus: ANTIGRAVITY_TOKEN_DATA?.planStatus || null,
           planUiPrefs: planPageRedesignCtrl?.getPrefs?.() || ANTIGRAVITY_TOKEN_DATA?.planStatus?.planUiPrefs || null,
@@ -44906,7 +44967,6 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_TURN_BRANCH_MODULE */
   /* @INSERT_RIGHT_PANE_SESSION_MODULE */
   /* @INSERT_FULL_SESSION_PANEL_MODULE */
-  /* @INSERT_CONVERSATION_DETAILS_MODULE */
   /* @INSERT_COMPACT_RIGHT_PANE_MODULE */
 
   let fullSessionPanelCtrl = null;
@@ -45463,26 +45523,109 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     btn.setAttribute('aria-label', tip);
   }
 
+  let compactOverviewOpenedByModeSwitch = false;
+
+  function clearResidualAuxPanelOcclusion() {
+    try {
+      if (auxQuickSwitchCtrl) {
+        try { auxQuickSwitchCtrl.destroy?.(); } catch { }
+        auxQuickSwitchCtrl = null;
+      }
+      const roots = [shadow, document].filter(Boolean);
+      for (const root of roots) {
+        if (typeof root.querySelectorAll !== 'function') continue;
+        for (const node of Array.from(root.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar') || [])) {
+          try { node?.remove?.(); } catch { }
+        }
+      }
+      if (typeof document?.querySelectorAll === 'function') {
+        const auxBodies = Array.from(document.querySelectorAll('[data-side-panel-body="true"]') || []);
+        const auxEl = typeof findAuxSidebarContainer === 'function' ? findAuxSidebarContainer() : null;
+        const containers = new Set(auxBodies);
+        if (auxEl) containers.add(auxEl);
+        for (const container of containers) {
+          for (const child of Array.from(container.children || [])) {
+            if (!child || child === host || child.id === 'ag-context-meter') continue;
+            if (child.getAttribute?.('data-ag-ws-owned') === 'true') continue;
+            const hadPluginAttr = Boolean(
+              child.getAttribute?.('data-ag-aux-native-occluded')
+              || child.getAttribute?.('data-ag-aux-host-hidden')
+              || child.getAttribute?.('data-ag-aux-styled')
+              || child.getAttribute?.('data-om-aux-stage')
+            );
+            if (hadPluginAttr) {
+              child.removeAttribute?.('data-ag-aux-native-occluded');
+              child.removeAttribute?.('data-ag-aux-host-hidden');
+              child.removeAttribute?.('data-ag-aux-styled');
+              child.removeAttribute?.('data-om-aux-stage');
+            }
+            if (child.style) {
+              if (hadPluginAttr || child.style.visibility === 'hidden') child.style.visibility = '';
+              if (hadPluginAttr || child.style.pointerEvents === 'none') child.style.pointerEvents = '';
+              if (hadPluginAttr && child.style.display === 'none') child.style.display = '';
+              if (hadPluginAttr) {
+                child.style.flex = '';
+                child.style.width = '';
+                child.style.maxWidth = '';
+                child.style.minWidth = '';
+                child.style.height = '';
+                child.style.order = '';
+              }
+            }
+          }
+        }
+        for (const occ of Array.from(document.querySelectorAll('[data-ag-aux-native-occluded="true"]') || [])) {
+          occ?.removeAttribute?.('data-ag-aux-native-occluded');
+          if (occ?.style) {
+            if (occ.style.visibility === 'hidden') occ.style.visibility = '';
+            if (occ.style.pointerEvents === 'none') occ.style.pointerEvents = '';
+          }
+        }
+      }
+      const fspRoot = el('fsp-root');
+      if (fspRoot) fspRoot.hidden = true;
+      const panelEl = el('panel');
+      if (panelEl) panelEl.hidden = true;
+    } catch { }
+  }
+
   function revealCompactOverviewPaneIfClosed() {
     const cpApi = globalThis.__AGCompactRightPane;
-    const st = compactRightPaneCtrl?.getState?.();
-    const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
-    const ovOpen = Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
-    if (!st?.mounted || !ovOpen) {
-      try {
-        const ovToggle = cpApi?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
-        if (ovToggle && typeof ovToggle.click === 'function' && !ovOpen) {
-          ovToggle.click();
-        }
-      } catch { }
-      setTimeout(() => {
+    const isOverviewVisibleNow = () => {
+      const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
+      return Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
+    };
+    const ensureOverviewOpenAndMounted = () => {
+      if (displayMode !== 'compact' || state.disposed) return;
+      clearResidualAuxPanelOcclusion();
+      const st = compactRightPaneCtrl?.getState?.();
+      const ovOpen = isOverviewVisibleNow();
+      if (!ovOpen) {
+        try {
+          const ovToggle = cpApi?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
+          if (ovToggle && typeof ovToggle.click === 'function') {
+            compactOverviewOpenedByModeSwitch = true;
+            ovToggle.click();
+          }
+        } catch { }
+      }
+      if (!st?.mounted || !ovOpen) {
+        try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+      }
+    };
+    ensureOverviewOpenAndMounted();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
         if (displayMode === 'compact' && !state.disposed) {
-          try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+          ensureOverviewOpenAndMounted();
         }
-      }, 160);
-    } else {
-      try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
+      });
     }
+    setTimeout(() => {
+      if (displayMode === 'compact' && !state.disposed) {
+        ensureOverviewOpenAndMounted();
+      }
+    }, 120);
   }
 
   function switchToCompactModeAndReveal() {
@@ -45494,6 +45637,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function switchToFullModeAndReveal() {
+    try { compactRightPaneCtrl?.unmount?.(); } catch { }
+    if (compactOverviewOpenedByModeSwitch) {
+      compactOverviewOpenedByModeSwitch = false;
+      try {
+        const ovPanel = document.querySelector?.('[data-testid="overview-panel"]');
+        const ovOpen = Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
+        const ovToggle = globalThis.__AGCompactRightPane?.findOverviewToggleButton?.(document) || document.querySelector?.('[data-testid="toggle-overview-panel"]');
+        if (ovOpen && ovToggle && typeof ovToggle.click === 'function') {
+          ovToggle.click();
+        }
+      } catch { }
+    }
     setDisplayMode('full', { persist: true });
     try {
       host.hidden = false;
@@ -46131,12 +46286,35 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
 
     if (next === 'compact') {
-      // 精简只是显示预设：按 displayModePresets.compact 独立生效，默认保留状态胶囊与底部状态栏，用户可自由编辑增减
-      try { showPanel?.('none'); } catch { }
+      // 卸载完整面板前先通过原生辅助栏标签控制器正常关闭 Context Viewer 标签页与并排分栏，避免右侧辅助栏空壳残留死黑
+      const wasSplit = auxCoexistMode === 'split';
+      const nativeTabSt = nativeAuxTabCtrl?.getState?.() || null;
+      let closedViaNativeTab = false;
+      if (nativeAuxTabCtrl && (nativeTabSt?.active || nativeTabSt?.tabOpen || nativeTabSt?.hasStrip)) {
+        try {
+          nativeAuxTabCtrl.closeTab?.('switch-to-compact');
+          closedViaNativeTab = true;
+        } catch { }
+      }
+      if (wasSplit || (!closedViaNativeTab && (dockPosition === 'aux' || pinnedAuxDockActive || nativeAuxForceKeptOpen))) {
+        try { exitHostSidePanelMaximizedIfNeeded?.(); } catch { }
+        try {
+          const openAux = typeof findOpenNativeAuxSidebarOnly === 'function' ? findOpenNativeAuxSidebarOnly() : null;
+          const nativeInfoNow = window?.AGAuxQuickSwitch?.detectNativeAuxPanelStructure?.(openAux, document);
+          const hasOtherNativeTabs = Boolean(nativeInfoNow?.stripEl?.querySelectorAll?.('button[data-tab-id]:not([data-ag-ws-owned="true"]):not([data-tab-id="ag-aux-native-tab-context-meter"])')?.length);
+          if (!hasOtherNativeTabs) {
+            closeContextSidebarFromTurn?.();
+          }
+        } catch {
+          try { closeContextSidebarFromTurn?.(); } catch { }
+        }
+      }
+      try { showPanel?.('none', { immediate: true }); } catch { }
       try { unmountMainCapsule?.(); } catch { }
       try { unmountClassicTopbarStrip?.(); } catch { }
-      try { nativeAuxTabCtrl?.unmount?.(); } catch { }
-      try { restoreAllHostInlineLayoutStyles?.(); } catch { }
+      try { nativeAuxTabCtrl?.unmount?.({ preserveHostHidden: true }); } catch { }
+      try { restoreAllHostInlineLayoutStyles?.(null, { preserveNativeOcclusion: false }); } catch { }
+      clearResidualAuxPanelOcclusion();
       host.hidden = true;
       applyActiveModePresets();
       try {
@@ -49371,26 +49549,26 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"] {
         --om-st-accent: var(--ag-host-accent, var(--primary, #3274f6));
-        --om-st-bg: transparent;
-        --om-st-border: var(--border, rgba(255, 255, 255, 0.08));
+        --om-st-bg: color-mix(in srgb, var(--background, #18181b) 92%, transparent);
+        --om-st-border: var(--border, rgba(255, 255, 255, 0.1));
         --om-st-text: var(--foreground, #ececef);
         --om-st-muted: var(--muted-foreground, #9898a6);
         --om-st-hover: rgba(255, 255, 255, 0.08);
         --om-st-menu-bg: #1f2026;
         flex: 0 0 auto;
         width: max-content;
-        max-width: 100%;
+        max-width: calc(100% - 16px);
         min-width: 0;
         height: 36px;
         display: inline-flex;
         align-items: center;
         justify-content: flex-start;
         gap: 2px;
-        padding: 0 10px;
+        padding: 0 6px;
+        margin-top: 2px;
         box-sizing: border-box;
         background: transparent;
-        border-bottom: none;
-        box-shadow: none;
+        border-bottom: 0;
         position: absolute;
         top: 0;
         left: 0;
@@ -49402,19 +49580,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
       [data-om-session-tabs="true"][data-theme="light"],
       [data-om-session-tabs="true"][data-panel-tone="light"] {
-        --om-st-bg: transparent;
-        --om-st-border: var(--border, rgba(0, 0, 0, 0.08));
+        --om-st-bg: color-mix(in srgb, var(--background, #ffffff) 94%, transparent);
+        --om-st-border: var(--border, rgba(0, 0, 0, 0.09));
         --om-st-text: var(--foreground, #18181b);
         --om-st-muted: var(--muted-foreground, #63636e);
         --om-st-hover: rgba(0, 0, 0, 0.06);
         --om-st-menu-bg: #ffffff;
+        --om-st-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
       }
       .om-st-tablist {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        height: 100%;
+        height: 32px;
+        padding: 2px 4px;
+        box-sizing: border-box;
         min-width: 0;
+        background: var(--om-st-bg);
+        backdrop-filter: blur(12px) saturate(140%);
+        -webkit-backdrop-filter: blur(12px) saturate(140%);
+        border: 1px solid var(--om-st-border);
+        border-radius: 10px;
+        box-shadow: var(--om-st-shadow, 0 2px 10px rgba(0, 0, 0, 0.22));
       }
       .om-st-tab {
         appearance: none;
@@ -64313,214 +64500,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
 
   let pluginToggleGate = null;
 
-  let drawerEstimateCache;
-  let conversationDetails = null;
-  const mountConversationDetails = () => {
-    try { conversationDetails?.dispose?.(); } catch { }
-    conversationDetails = typeof createConversationDetails === 'function' ? createConversationDetails({
-      language: () => currentPanelLanguage,
-      t: (k, v) => t(k, v),
-      conversation(node) {
-        if (node) {
-          const idHost = node.closest?.('[data-cascade-id], [data-session-id], [data-conversation-id]');
-          const explicit = idHost?.getAttribute?.('data-cascade-id')
-            || idHost?.getAttribute?.('data-session-id')
-            || idHost?.getAttribute?.('data-conversation-id');
-          if (explicit) return explicit;
-          const paneHost = node.closest?.('[data-pane-id]');
-          const paneScopedId = paneHost?.querySelector?.('[data-cascade-id]')?.getAttribute?.('data-cascade-id');
-          if (paneScopedId) return paneScopedId;
-          const pane = discoverVisibleSessionPanes().find(p =>
-            p.paneEl?.contains?.(node)
-            || p.rootEl?.contains?.(node)
-            || p.titlebarEl?.contains?.(node)
-            || p.composerEl?.contains?.(node)
-          );
-          if (pane) return pane.sessionId || null;
-        }
-        return state.layout?.focusedIsBlankPane ? null : state.layout?.focusedPaneId || state.route || null;
-      },
-      context(sid) {
-        const cpApi = globalThis.__AGCompactRightPane;
-        const built = buildUnifiedSessionContextModel(sid, {
-          isPrimaryFocused: Boolean(!sid || (state.route && sameRouteId(sid, state.route)))
-        });
-        const pane = built.pane || (sid ? resolveSessionDataForPane(sid) : {});
-        const session = pane.scan?.session;
-        const canCompact = Boolean(sid && pane.isActiveRoute && !session?.isRemote && !compactSubmitInFlight && !hasActiveCompactionOrGeneration());
-        if (built.ctxModel && typeof cpApi?.buildConversationDetailsContextFromModel === 'function') {
-          return cpApi.buildConversationDetailsContextFromModel(built.ctxModel, {
-            threshold: autoCompactThreshold,
-            automatic: autoCompactEnabled,
-            canCompact
-          });
-        }
-        const db = pane.sessionTimeline?.contextFromDb;
-        const latest = pane.latest;
-        const isPostCompact = Boolean(latest?.compacted && latest?.actual == null && latest?.postCompactEstimate != null);
-        const used = isPostCompact
-          ? latest.postCompactEstimate
-          : (latest?.actual ?? db?.usedTokens ?? latest?.postCompactEstimate ?? latest?.estimate ?? pane.tokenUsage?.used);
-        const limit = latest?.budget ?? latest?.serviceLimit ?? db?.maxTokens ?? pane.tokenUsage?.limit;
-        let estimates = [];
-        if (session && !db?.groups?.length) {
-          if (drawerEstimateCache?.session !== session || drawerEstimateCache.latest !== latest || drawerEstimateCache.limit !== limit) {
-            drawerEstimateCache = { session, latest, limit, items: buildSessionCompositionBreakdown(session, latest, { budgetTokens: limit })?.items || [] };
-          }
-          estimates = drawerEstimateCache.items;
-        }
-        return {
-          used,
-          limit,
-          groups: db?.groups,
-          estimates,
-          threshold: autoCompactThreshold,
-          automatic: autoCompactEnabled,
-          canCompact
-        };
-      },
-      refreshContext(sid) {
-        if (!sid || !sameRouteId(sid, state.route) || state.timelineLoading) return;
-        const tlCur = state.sessionTimeline;
-        const tlOwned = Boolean(tlCur && (!tlCur.cascadeId || sameRouteId(tlCur.cascadeId, sid)));
-        const hasDbGroups = Boolean(tlOwned && Array.isArray(tlCur?.contextFromDb?.groups) && tlCur.contextFromDb.groups.length > 0);
-        if (!hasDbGroups) return fetchSessionTimeline(state.route, { force: Boolean(tlCur && !tlOwned) });
-      },
-      setThreshold(value) { return saveCompactPreferencesOverride({ enabled: value != null, threshold: value ?? autoCompactThreshold }); },
-      compact(sid) { return sid && sameRouteId(sid, state.route) ? requestOfficialCompact(false) : false; },
-      environment(sid) {
-        const scan = sid ? resolveSessionDataForPane(sid).scan : null;
-        return { remote: scan?.session?.isRemote === true, path: scan?.workspacePath || '' };
-      },
-      outputs(sid) {
-        const timeline = sid ? resolveSessionDataForPane(sid).sessionTimeline : null;
-        return (timeline?.fileActivities || []).filter(file => file.writeCount > 0).map(file => file.path).filter(Boolean);
-      },
-      openSettings: () => sidebarAccountCtrl?.triggerNativeSettingsOpen(),
-      overviewBridge: (() => {
-        let savedKind = 'context';
-        let collapsedTarget = null;
-        const getNativeOverviewBtn = () => document.querySelector('[data-testid="toggle-overview-panel"]');
-        const getNativeOverviewPanel = () => (
-          document.querySelector('[data-testid="overview-panel-host-gutter"]')
-          || document.querySelector('[data-testid="overview-panel"]')
-        );
-        const isNativeOverviewOpen = () => {
-          try {
-            const panel = getNativeOverviewPanel();
-            if (panel && Number(panel.getBoundingClientRect?.().width) > 20) return true;
-            const btn = getNativeOverviewBtn();
-            return Boolean(btn && btn.getAttribute('aria-pressed') === 'true');
-          } catch { return false; }
-        };
-        return {
-          isOpen() {
-            try {
-              if (isNativeOverviewOpen()) return true;
-              if (dockPosition !== 'aux' || auxViewTab === 'browser') return false;
-              if (!isAnyPanelOpen()) return false;
-              return Boolean(findOpenNativeAuxSidebarOnly() || pinnedAuxDockActive || nativeAuxForceKeptOpen);
-            } catch { return false; }
-          },
-          getWidth() {
-            try {
-              if (isNativeOverviewOpen()) {
-                const nativePanel = getNativeOverviewPanel();
-                const nw = Number(nativePanel?.getBoundingClientRect?.().width) || 0;
-                if (nw > 20) return nw;
-                return 320;
-              }
-              const auxEl = findAuxSidebarContainer();
-              const auxBox = auxEl ? (resolveAuxSizingContainer(auxEl) || auxEl) : null;
-              const w = Number(auxBox?.getBoundingClientRect?.().width) || 0;
-              if (w > 20) return w;
-              return Number(host?.getBoundingClientRect?.().width) || 0;
-            } catch { return 0; }
-          },
-          collapse() {
-            if (isNativeOverviewOpen()) {
-              collapsedTarget = 'native_overview';
-              const btn = getNativeOverviewBtn();
-              if (btn) {
-                isSyntheticOverviewAvoidance = true;
-                try {
-                  btn.click();
-                } finally {
-                  isSyntheticOverviewAvoidance = false;
-                }
-              }
-              return;
-            }
-            collapsedTarget = 'aux_dock';
-            savedKind = getCurrentOpenPanelKind() || 'context';
-            isSyntheticOverviewAvoidance = true;
-            try {
-              closeContextSidebarFromTurn();
-            } finally {
-              isSyntheticOverviewAvoidance = false;
-            }
-          },
-          restore() {
-            const target = collapsedTarget;
-            collapsedTarget = null;
-            if (target === 'native_overview') {
-              const btn = getNativeOverviewBtn();
-              if (btn && !isNativeOverviewOpen()) {
-                isSyntheticOverviewAvoidance = true;
-                try {
-                  btn.click();
-                } finally {
-                  isSyntheticOverviewAvoidance = false;
-                }
-              }
-              return;
-            }
-            isSyntheticOverviewAvoidance = true;
-            try {
-              void openContextSidebarForTurn(null).then(() => {
-                if (savedKind && savedKind !== 'context' && savedKind !== 'none') {
-                  try { showPanel(savedKind); } catch { }
-                }
-              }).finally(() => {
-                isSyntheticOverviewAvoidance = false;
-              });
-            } catch {
-              isSyntheticOverviewAvoidance = false;
-            }
-          },
-          onUserManualChange(cb) {
-            if (typeof cb !== 'function') return () => {};
-            overviewManualChangeListeners.add(cb);
-            const onDocClick = (ev) => {
-              if (isSyntheticOverviewAvoidance) return;
-              const hit = ev?.target?.closest?.('[data-testid="toggle-overview-panel"]');
-              if (hit) cb();
-            };
-            document.addEventListener('click', onDocClick, true);
-            return () => {
-              overviewManualChangeListeners.delete(cb);
-              document.removeEventListener('click', onDocClick, true);
-            };
-          }
-        };
-      })(),
-      async connectors() {
-        const api = window.contextMeterAPI;
-        const { result } = await callBackendWithPriority({
-          ipcCall: api?.getConnectorNames ? () => api.getConnectorNames() : null,
-          liveRoute: '/connector-names', liveBody: {}
-        });
-        return result || { ok: false };
-      }
-    }) : null;
-  };
-  mountConversationDetails();
-  const disposeConversationDetailsHook = () => {
-    try { conversationDetails?.dispose?.(); } catch { }
-    conversationDetails = null;
-  };
-  activeDisposers.add(disposeConversationDetailsHook);
-  earlyDisposeHooks.push(disposeConversationDetailsHook);
 
   let projectMemoryCtrl = null;
   const mountProjectMemory = () => {
@@ -66466,17 +66445,6 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         if (displayMode === 'compact') {
           try { syncCompactRightPaneAndTopbar({ force: true }); } catch { }
         }
-      }
-    });
-
-    // 注册 3.9：会话详情侧栏
-    pluginToggleGate.register('conversation-details', {
-      order: 39,
-      dispose: () => {
-        disposeConversationDetailsHook();
-      },
-      mount: () => {
-        mountConversationDetails();
       }
     });
 

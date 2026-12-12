@@ -351,35 +351,18 @@
         </div>
       </div>
 
+      <!-- 2.5 按模型分别设置时的本地上下文上限代理快捷开启条 -->
+      <div class="ctx-proxy-banner" id="ctx-per-model-proxy-bar" hidden>
+        <div class="ctx-proxy-banner-text">
+          <strong data-i18n="models.proxyBanner.title">按模型分别设置需开启本地上下文上限代理</strong>
+          <span data-i18n="models.proxyBanner.desc">开启后可按当前聊天模型动态下发各自上下文上限，不再受客户端固定 512K 限制</span>
+        </div>
+        <button type="button" class="unlock-btn unlock-btn-primary" id="btn-ctx-enable-cloudcode-proxy" data-i18n="models.proxyBanner.enableBtn">开启上下文上限代理</button>
+      </div>
+
       <!-- 3~5. 主从工作区（宽屏 per_model 下左右双栏主从排布，窄屏或统一模式下自动退化单列） -->
       <div class="ctx-models-workspace" id="ctx-models-workspace">
         <div class="ctx-models-sidebar-col" id="ctx-models-sidebar-col">
-      <!-- 3. 模型查看与切换条（仅在分别设置模式下呈现） -->
-      <div class="ctx-models-toolbar" id="ctx-models-toolbar" hidden>
-        <div class="ctx-header-model-ctrl">
-          <span id="ctx-model-selector-role" class="ctx-selector-role-lbl" data-i18n="panel.ctx.viewModel">查看模型</span>
-          <select id="ctx-model-select" class="ctx-model-select" aria-label="查看模型" data-i18n-aria="panel.ctx.viewModel"
-            style="display:none"></select>
-          <div id="ctx-model-dropdown-wrap" class="ag-dropdown-wrapper ctx-header-dropdown">
-            <div id="ctx-model-dropdown-trigger" class="ag-dropdown-trigger ctx-compact-trigger" tabindex="0"
-              title="按厂商查看不同模型的上下文设置" data-i18n-title="panel.ctx.viewModelTitle">
-              <span id="ctx-model-dropdown-label" class="ag-dropdown-label"
-                data-i18n="panel.ctx.loadingModels">正在读取模型…</span>
-              <div class="ag-dropdown-arrow">
-                <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.5"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M1 1l4 4 4-4" />
-                </svg>
-              </div>
-            </div>
-            <div id="ctx-model-dropdown-menu" class="ag-dropdown-menu ctx-model-dropdown-menu"></div>
-          </div>
-          <button id="btn-ctx-back-current" class="ctx-mini-link-btn" type="button" hidden title="回到当前会话正在使用的模型"
-            data-i18n="panel.ctx.backCurrent" data-i18n-title="panel.ctx.backCurrentTitle">回到当前模型</button>
-        </div>
-        <div class="ctx-selector-hint" data-i18n="panel.ctx.viewModelHint">仅查看模型配置与实测数据；切换聊天模型请在输入框右侧选择。</div>
-      </div>
-
       <!-- 4. 模型列表（按厂商分组，仅在分别设置模式下呈现） -->
       <div id="ctx-model-list" class="ctx-model-list" aria-label="按厂商分组的模型产品列表" data-i18n-aria="models.list.aria"
         hidden></div>
@@ -409,15 +392,11 @@
           </div>
         </div>
 
-        <!-- 主界面极简核心展示区：当前模式、当前模型、当前使用长度 -->
+        <!-- 主界面极简核心展示区：当前模式与目标设置状态 -->
         <div class="ctx-summary-highlight-grid" id="ctx-summary-highlight-grid">
           <div class="ctx-summary-item">
             <span class="ctx-summary-label" data-i18n="models.summary.mode">当前模式</span>
             <span class="ctx-summary-value" id="ctx-summary-mode" data-i18n="models.mode.unifiedTitle">所有模型统一设置</span>
-          </div>
-          <div class="ctx-summary-item">
-            <span class="ctx-summary-label" data-i18n="models.summary.model">当前模型</span>
-            <span class="ctx-summary-value" id="ctx-summary-model">—</span>
           </div>
           <div class="ctx-summary-item ctx-summary-item-length">
             <span class="ctx-summary-label" data-i18n="models.summary.length">目标设置与状态</span>
@@ -432,16 +411,17 @@
 
         <!-- 模型能力与当前生效参考（紧邻预算设置区，不隐藏） -->
         <div class="ctx-cap-ref-card" id="ctx-capability-ref">
+          <div class="ctx-cap-pending-meta-note" id="ctx-cap-pending-meta-note" hidden data-i18n="models.cap.pendingMetaCompact">物理窗口将在首次请求或开启上下文代理后自动同步</div>
           <div class="ctx-cap-ref-grid">
-            <div class="ctx-cap-item">
+            <div class="ctx-cap-item" data-ctx-cap-meta="true">
               <span class="ctx-cap-lbl" data-i18n="models.cap.window">模型总窗口</span>
               <span class="ctx-cap-val" id="ctx-cap-window">—</span>
             </div>
-            <div class="ctx-cap-item">
+            <div class="ctx-cap-item" data-ctx-cap-meta="true">
               <span class="ctx-cap-lbl" data-i18n="models.cap.output">最大输出</span>
               <span class="ctx-cap-val" id="ctx-cap-output">—</span>
             </div>
-            <div class="ctx-cap-item">
+            <div class="ctx-cap-item" data-ctx-cap-meta="true">
               <span class="ctx-cap-lbl" data-i18n="models.cap.modelMax">模型理论输入上限</span>
               <span class="ctx-cap-val" id="ctx-cap-model-max">—</span>
             </div>

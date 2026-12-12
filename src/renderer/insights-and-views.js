@@ -8541,7 +8541,7 @@
         } else if (/\bplus\b/.test(raw)) {
           meta = { specKey: 'plus', visualTier: 'pro', badgeLabel: 'PLUS', fullLabel: 'Google AI Plus', isPaid: true, unknown: false };
         } else if (/\bpro\b/.test(raw)) {
-          meta = { specKey: 'pro', visualTier: 'pro', badgeLabel: '1x PRO', fullLabel: 'Google AI Pro', isPaid: true, unknown: false };
+          meta = { specKey: 'pro', visualTier: 'pro', badgeLabel: 'PRO', fullLabel: 'Google AI Pro', isPaid: true, unknown: false };
         } else if (raw.includes('free') || raw.includes('standard')) {
           meta = { specKey: 'free', visualTier: 'free', badgeLabel: 'FREE', fullLabel: 'Free', isPaid: false, unknown: false };
         } else {

@@ -2213,7 +2213,8 @@ test('0.8.3 UI & restart & i18n regression: model selector moved into tab, detai
   const settingsPaneStart = html.indexOf('<div id="pane-ctx-settings"');
   assert.ok(settingsPaneStart >= 0 && modelsPaneStart > settingsPaneStart, '模型设置应已迁入设置页容器');
   const modelsPaneSlice = html.slice(modelsPaneStart, modelsPaneStart + 12000);
-  assert.equal(modelsPaneSlice.includes('ctx-model-dropdown-wrap'), true, '模型选择器应位于模型设置页内');
+  assert.equal(modelsPaneSlice.includes('ctx-model-dropdown-wrap'), false, '模型设置页冗余旧下拉选择器应已移除');
+  assert.equal(modelsPaneSlice.includes('ctx-model-list'), true, '模型设置页应直接渲染左侧模型列表');
   assert.equal(modelsPaneSlice.includes('ctx-card-details-drawer'), true, '实测预算与速度详情应位于下层折叠抽屉');
 
   const h = harness();

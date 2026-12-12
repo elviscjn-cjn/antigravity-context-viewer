@@ -2173,6 +2173,7 @@ test('Batch03 生产修复 17: P0-3 悬浮球零交集避让、440px/680px 断�
     assert.equal(h.sandbox.document.activeElement, ed, 'PR #121: 挂载底栏严禁抢走输入框焦点');
 
     // 关掉底栏开关 -> 立即隐藏；重开 -> 仍只有 1 条且焦点仍在编辑器
+    h.api.setComposerQuotaSummaryEnabledForTest(false);
     h.api.setRadialBottombarEnabledForTest(false);
     h.api.renderComposerStatusBarForTest();
     assert.equal(csb.hidden, true, 'PR #121: 关闭开关必须立刻隐藏底栏');
@@ -3225,7 +3226,7 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     body.appendChild(realModal);
 
     assert.equal(ctrl.syncModalMount(), true, '真实 Settings 弹窗必须单次同步成功挂载');
-    for (const navId of ['ag-cm-host-settings-nav', 'ag-cm-host-settings-compact-nav', 'ag-cm-host-settings-accounts-nav']) {
+    for (const navId of ['ag-cm-host-settings-nav', 'ag-cm-host-settings-accounts-nav', 'ag-cm-host-settings-models-nav']) {
       const nBtn = doc.getElementById(navId);
       assert.ok(nBtn, `必须挂载 ${navId}`);
       assert.equal(String(nBtn.innerHTML || '').includes('<svg'), false, `${navId} 严禁包含亮白前缀 SVG 图标`);

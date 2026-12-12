@@ -44,28 +44,28 @@ test('Issue #161: 全新空白状态目录 getPluginSettings 返回 19 项附加
     // 4. 下一句追问建议
     assert.equal(s.nextPromptEnabled, false);
 
-    // 5. 输入框底部常驻状态栏
-    assert.equal(s.showComposerQuotaSummary, false);
-    assert.equal(s.displayModePresets.compact.composerStatusBar, false);
-    assert.equal(s.displayModePresets.full.composerStatusBar, false);
+    // 5. 输入框底部常驻状态栏（生产力高频功能：默认开启）
+    assert.equal(s.showComposerQuotaSummary, true);
+    assert.equal(s.displayModePresets.compact.composerStatusBar, true);
+    assert.equal(s.displayModePresets.full.composerStatusBar, true);
 
-    // 6. 每轮助手回复尾部统计微标
-    assert.equal(s.showTurnFooterStats, false);
+    // 6. 每轮助手回复尾部统计微标（生产力高频功能：默认开启）
+    assert.equal(s.showTurnFooterStats, true);
 
-    // 7. 聊天长代码块自动折叠
-    assert.equal(s.codeCollapseEnabled, false);
-    assert.equal(codeCollapseMod.normalizePrefs(null).enabled, false);
-    assert.equal(codeCollapseMod.normalizePrefs({}).enabled, false);
+    // 7. 聊天长代码块自动折叠（生产力高频功能：默认开启，阈值 12 行）
+    assert.equal(s.codeCollapseEnabled, true);
+    assert.equal(codeCollapseMod.normalizePrefs(null).enabled, true);
+    assert.equal(codeCollapseMod.normalizePrefs({}).enabled, true);
 
     // 8. 会话内四视角切换横条
     assert.equal(s.sessionFourViewsEnabled, false);
     assert.equal(s.displayModePresets.full.sessionFourViews, false);
     assert.equal(s.displayModePresets.compact.sessionFourViews, false);
 
-    // 9. 个人 Token 用量主页与侧栏入口
-    assert.equal(s.profileHomeEnabled, false);
-    assert.equal(s.displayModePresets.full.profileHome, false);
-    assert.equal(s.displayModePresets.compact.profileHome, false);
+    // 9. 个人 Token 用量主页与侧栏入口（生产力高频功能：默认开启）
+    assert.equal(s.profileHomeEnabled, true);
+    assert.equal(s.displayModePresets.full.profileHome, true);
+    assert.equal(s.displayModePresets.compact.profileHome, true);
 
     // 10. 快捷悬浮圆环与顶/底栏径向展开
     assert.equal(s.radialOrbEnabled, false);
@@ -85,9 +85,9 @@ test('Issue #161: 全新空白状态目录 getPluginSettings 返回 19 项附加
     assert.equal(s.sidebarStatusIconEnabled, false);
     assert.equal(s.sidebarStatusFilterBarEnabled, false);
 
-    // 13. 侧栏会话右键菜单与对话文件链接右键菜单
-    assert.equal(s.sidebarContextMenuMode, 'native');
-    assert.equal(s.fileLinkContextMenuEnabled, false);
+    // 13. 侧栏会话右键菜单与对话文件链接右键菜单（生产力高频功能：默认增强与开启）
+    assert.equal(s.sidebarContextMenuMode, 'enhanced');
+    assert.equal(s.fileLinkContextMenuEnabled, true);
 
     // 14. 顶栏亮/暗/自动三态主题切换器
     assert.equal(s.showTopbarThemeSwitch, false);
@@ -112,9 +112,9 @@ test('Issue #161: 全新空白状态目录 getPluginSettings 返回 19 项附加
     // 18. 每轮消息分支到新聊天（默认 false）
     assert.equal(s.turnBranchEnabled, false);
 
-    // 19. 左侧栏快捷置顶小图钉与底部账号与额度快捷卡（默认 false）
-    assert.equal(s.sidebarQuickPinEnabled, false);
-    assert.equal(s.sidebarAccountWidgetEnabled, false);
+    // 19. 左侧栏快捷置顶小图钉与底部账号与额度快捷卡（生产力高频功能：默认开启）
+    assert.equal(s.sidebarQuickPinEnabled, true);
+    assert.equal(s.sidebarAccountWidgetEnabled, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

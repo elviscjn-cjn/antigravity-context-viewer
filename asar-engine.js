@@ -303,8 +303,53 @@ function normalizeTargetPathForCompare(targetPath) {
 }
 
 /**
- * 计算 8 位目标哈希：Windows 路径不区分大小写，统一使用 normalizeTargetPathForCompare
- * 避免同一 app.asar 因目录名或盘符大小写差异（如 antigravity vs Antigravity）分裂为两个 targetKey 引发双 watch 互抢。
+ * 计算旧版大小写敏感的 8 位目标哈希，用于在 Windows 升级迁移时回退识别既有原版备份与 target 记录。
+ */
+function computeLegacyCaseSensitiveAsarTargetKey(asarPath) {
+  if (!asarPath || typeof asarPath !== 'string') return 'default';
+  return crypto.createHash('sha256').update(path.resolve(asarPath)).digest('hex').slice(0, 8);
+}
+
+/**
+ * 解析目标 ASAR 对应的官方原版备份路径：优先命中规范 targetKey，未命中时回退检查旧版大小写敏感 targetKey。
+ */
+function resolveExistingBaseBackupPath(backupDir, hostVersion, asarPath, rawFs = getRawFs(), platform = process.platform) {
+  const targetKey = computeAsarTargetKey(asarPath, platform);
+  const legacyTargetKey = computeLegacyCaseSensitiveAsarTargetKey(asarPath);
+  const primaryPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-base.asar`);
+  if (rawFs.existsSync(primaryPath)) {
+    return {
+      backupPath: primaryPath,
+      primaryPath,
+      targetKey,
+      legacyTargetKey: legacyTargetKey !== targetKey ? legacyTargetKey : null,
+      usedLegacyFallback: false
+    };
+  }
+  if (legacyTargetKey && legacyTargetKey !== targetKey) {
+    const legacyPath = path.join(backupDir, `app-${hostVersion}-${legacyTargetKey}-base.asar`);
+    if (rawFs.existsSync(legacyPath)) {
+      return {
+        backupPath: legacyPath,
+        primaryPath,
+        targetKey,
+        legacyTargetKey,
+        usedLegacyFallback: true
+      };
+    }
+  }
+  return {
+    backupPath: primaryPath,
+    primaryPath,
+    targetKey,
+    legacyTargetKey: legacyTargetKey !== targetKey ? legacyTargetKey : null,
+    usedLegacyFallback: false
+  };
+}
+
+/**
+ * 计算 8 位目标哈希：Windows 路径不区分大小写，统一归一为小写再哈希
+ * 避免同一 app.asar 因目录名或盘符大小写差异分裂为两个 targetKey 引发双 watch 互抢。
  */
 function computeAsarTargetKey(asarPath, platform = process.platform) {
   if (!asarPath || typeof asarPath !== 'string') return 'default';
@@ -1160,6 +1205,8 @@ module.exports = {
   isIsolatedTestPath,
   normalizeTargetPathForCompare,
   computeAsarTargetKey,
+  computeLegacyCaseSensitiveAsarTargetKey,
+  resolveExistingBaseBackupPath,
   resolveUnpackedSource,
   normalizeAsarPathCandidate,
   resolveAsarFromPathOrDir,

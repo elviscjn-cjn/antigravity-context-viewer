@@ -221,9 +221,8 @@ test('typing-prediction-fx coalesces input + selectionchange + keyup into single
   );
 });
 
-test('main hostDomObserver, conversation-details, and project-memory short-circuit active editor typing mutations', () => {
+test('main hostDomObserver and project-memory short-circuit active editor typing mutations', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
-  const detailsSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'conversation-details.js'), 'utf8');
   const memSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'project-memory.js'), 'utf8');
 
   assert.match(
@@ -235,11 +234,6 @@ test('main hostDomObserver, conversation-details, and project-memory short-circu
     mainSrc,
     /__AG_METER_LAST_TYPING_AT__/,
     'main.js must record typing activity timestamp to defer non-urgent background scans while typing'
-  );
-  assert.match(
-    detailsSrc,
-    /__AG_METER_LAST_TYPING_AT__|isTypingActive/,
-    'conversation-details must avoid redundant recomputation during active typing bursts'
   );
   assert.match(
     memSrc,

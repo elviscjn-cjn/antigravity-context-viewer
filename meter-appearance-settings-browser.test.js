@@ -286,7 +286,7 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     // 1. 真实鼠标点击 Context Viewer 导航项 -> 进入外观与语言子页
     await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-nav')`);
     await waitFor(cdp, `!document.getElementById('ag-cm-host-settings-page').hidden`);
-    await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-page').shadowRoot.querySelector('[data-ag-ns-cat="appearance"]')`);
+    await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-flat-tab-visual')`);
     await waitFor(cdp, `!document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-sec-typing-fx').hidden`);
 
     const srExpr = `document.getElementById('ag-cm-host-settings-page').shadowRoot`;
@@ -382,7 +382,7 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     await cdp.send('Page.reload', {});
     await waitFor(cdp, `Boolean(document.getElementById('ag-cm-host-settings-nav') && document.getElementById('ag-cm-host-settings-page')?.shadowRoot)`);
     await clickCenter(cdp, `document.getElementById('ag-cm-host-settings-nav')`);
-    await clickCenter(cdp, `${srExpr}.querySelector('[data-ag-ns-cat="appearance"]')`);
+    await clickCenter(cdp, `${srExpr}.getElementById('ag-ns-flat-tab-visual')`);
     await waitFor(cdp, `!${srExpr}.getElementById('ag-ns-sec-typing-fx').hidden`);
 
     const restored = await cdp.evaluate(`(() => ({

@@ -24,6 +24,7 @@ const {
   abortAllAccountQuotaRefreshMotions,
   buildAccountQuotaBarsSpec,
   buildAccountsTokenCalibrationIndex,
+  resolveAccountBarTokenEstimate,
   formatHumanPoolTitle,
   SETTINGS_SUBPAGES,
   resolveSubpageForSection,
@@ -408,19 +409,14 @@ const {
  * 对齐宿主 Settings max-w-2xl mx-auto p-6，透明画布卡片与动态 Accent
  * ========================================================= */
 :host {
-  display: block !important;
+  display: block;
   position: relative;
-  box-sizing: border-box !important;
-  width: 100% !important;
-  height: 100% !important;
-  max-height: 100% !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  scrollbar-gutter: stable;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
   background: transparent;
   color: var(--foreground, #ececef);
   font-family: var(--ag-host-font-family, inherit);
@@ -619,7 +615,6 @@ const {
   border-radius: 10px;
   border: 1px solid var(--ag-ns-border);
   background: var(--ag-ns-surface-2, rgba(128, 128, 138, 0.05));
-  cursor: pointer;
   user-select: none;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
@@ -651,21 +646,22 @@ const {
   box-sizing: border-box;
 }
 
-/* 对齐宿主原生 Settings Browser 页：max-w-2xl (672px) 居中 + 24px 内边距 */
+/* 对齐宿主原生 Settings 内容页，统一边距与唯一外层滚动条 */
 .ag-ns-page {
   position: relative;
   width: 100%;
-  max-width: 672px;
+  max-width: 820px;
   margin: 0 auto;
-  padding: 24px 24px 56px;
+  padding: 28px 32px 36px;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
   color: var(--ag-ns-text-primary);
   background: transparent;
   font-family: inherit;
 }
 
-.ag-ns-page.is-accounts-wide {
-  max-width: 960px;
-}
+.ag-ns-page.is-accounts-wide { max-width: 960px; padding: 28px 32px 36px; }
 svg[hidden] {
   display: none !important;
 }
@@ -676,7 +672,63 @@ svg[hidden] {
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
+  margin: 0 0 18px;
+  padding-right: 42px;
+}
+.ag-ns-page[dir="rtl"] .ag-ns-header {
+  padding-right: 0;
+  padding-left: 42px;
+}
+.ag-ns-flat-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
   margin: 0 0 20px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-inset);
+}
+.ag-ns-flat-tab {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 96px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ag-ns-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.ag-ns-flat-tab:hover {
+  color: var(--ag-ns-text-primary);
+  background: var(--ag-ns-surface-subtle);
+}
+.ag-ns-flat-tab.is-active,
+.ag-ns-flat-tab[aria-selected="true"] {
+  color: var(--ag-ns-text-primary);
+  font-weight: 600;
+  background: var(--ag-ns-bg-btn);
+  border-color: var(--ag-ns-border-control);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+.ag-ns-flat-tab:active {
+  transform: scale(0.97);
+}
+.ag-ns-flat-tab:focus-visible {
+  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
+  outline-offset: 2px;
 }
 
 .ag-ns-title-wrap {
@@ -740,13 +792,15 @@ svg[hidden] {
   z-index: 60;
 }
 
-.ag-ns-row:first-child {
+.ag-ns-row:first-child,
+.ag-ns-shortcut-row:first-child {
   border-top: none;
   border-top-left-radius: 11px;
   border-top-right-radius: 11px;
 }
 
 .ag-ns-row:last-child,
+.ag-ns-shortcut-row:last-child,
 .ag-ns-collapse-body:last-child {
   border-bottom-left-radius: 11px;
   border-bottom-right-radius: 11px;
@@ -763,11 +817,24 @@ svg[hidden] {
   transition: background-color 120ms ease;
 }
 
-.ag-ns-row.is-switch-row {
+.ag-ns-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ag-ns-border-divider);
+  transition: background-color 120ms ease;
+}
+
+.ag-ns-row.is-switch-row,
+.ag-ns-shortcut-row.is-switch-row {
   cursor: pointer;
 }
 
-.ag-ns-row.is-switch-row:hover {
+.ag-ns-row.is-switch-row:hover,
+.ag-ns-shortcut-row.is-switch-row:hover {
   background: var(--ag-ns-bg-card-subtle);
 }
 
@@ -795,6 +862,11 @@ svg[hidden] {
 }
 
 .ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text {
+  flex: 1 1 220px;
+  min-width: min(220px, 100%);
+}
+
+.ag-ns-shortcut-row:not(.ag-ns-row-stack) > .ag-ns-row-text {
   flex: 1 1 220px;
   min-width: min(220px, 100%);
 }
@@ -2204,16 +2276,16 @@ svg[hidden] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   min-height: 13px;
-  padding-top: 1px;
+  padding-top: 2px;
   font-size: 10px;
-  line-height: 1.25;
+  line-height: 1.3;
   font-weight: 500;
   color: var(--ag-ns-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
 }
 .ag-ac-pool-est.is-muted {
   color: var(--ag-ns-text-muted);
@@ -2224,14 +2296,14 @@ svg[hidden] {
 }
 .ag-ac-pool-est-val {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ag-ac-pool-est-tag {
   flex-shrink: 0;
   font-size: 9.5px;
   color: var(--ag-ns-text-muted);
   opacity: 0.88;
+  white-space: nowrap;
 }
 
 .ag-ac-pool-left {
@@ -2974,6 +3046,33 @@ svg[hidden] {
   box-shadow: 0 0 0 1px var(--ag-ns-border-control), 0 0 0 3px color-mix(in srgb, var(--ag-ns-accent, var(--primary, #3274f6)) 62%, transparent) !important;
   transition: box-shadow 260ms ease !important;
 }
+.ag-ac-hero-api-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-inset);
+  color: var(--ag-ns-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.ag-ac-api-value-line {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ag-ns-text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.38;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ag-ac-api-value-line.is-zero {
+  color: var(--ag-ns-text-muted);
+}
 .ag-ns-group[hidden],
 .ag-ns-hub[hidden],
 #ag-ns-header-hub[hidden] {
@@ -2984,13 +3083,21 @@ svg[hidden] {
 
   function buildNativeSettingsPageHtml() {
     return `
-<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="hub">
+<section id="ag-ns-root" class="ag-ns-page" aria-label="Context Viewer 设置" data-i18n-aria="ns.settings.aria" data-ag-ns-view="flat" data-ag-ns-flat-active="panel">
   <header id="ag-ns-header-hub" class="ag-ns-header">
     <div class="ag-ns-title-wrap">
       <h1 id="ag-ns-title" class="ag-ns-title">Context Viewer</h1>
       <p id="ag-ns-subtitle" class="ag-ns-subtitle" data-i18n="hostSettings.subtitle">按功能分类浏览插件设置，或通过左侧搜索框直达任意开关与参数</p>
     </div>
   </header>
+
+  <nav id="ag-ns-flat-tabs" class="ag-ns-flat-tabs" role="tablist" aria-label="Context Viewer 设置分类" data-i18n-aria="ns.flatTabs.aria">
+    <button type="button" id="ag-ns-flat-tab-panel" class="ag-ns-flat-tab is-active" role="tab" aria-selected="true" data-ag-ns-flat-trigger="panel" data-i18n="ns.flatTab.panel">面板与顶栏</button>
+    <button type="button" id="ag-ns-flat-tab-sidebar" class="ag-ns-flat-tab" role="tab" aria-selected="false" data-ag-ns-flat-trigger="sidebar" data-i18n="ns.flatTab.sidebar">侧栏与对话</button>
+    <button type="button" id="ag-ns-flat-tab-visual" class="ag-ns-flat-tab" role="tab" aria-selected="false" data-ag-ns-flat-trigger="visual" data-i18n="ns.flatTab.visual">视觉与预测</button>
+    <button type="button" id="ag-ns-flat-tab-kernel" class="ag-ns-flat-tab" role="tab" aria-selected="false" data-ag-ns-flat-trigger="kernel" data-i18n="ns.flatTab.kernel">压缩与内核</button>
+    <button type="button" id="ag-ns-flat-tab-about" class="ag-ns-flat-tab" role="tab" aria-selected="false" data-ag-ns-flat-trigger="about" data-i18n="ns.flatTab.about">语言与关于</button>
+  </nav>
 
   <div id="ag-ns-subpage-bar" class="ag-ns-subpage-bar" hidden>
     <div class="ag-ns-subpage-nav">
@@ -3003,114 +3110,60 @@ svg[hidden] {
     <h1 id="ag-ns-subpage-title" class="ag-ns-title">Context Viewer</h1>
   </div>
 
-  <!-- 分类目录总览 -->
-  <div id="ag-ns-hub" class="ag-ns-hub">
+  <!-- 兼容占位目录（主视图已采用顶部扁平分段标签原地直出开关） -->
+  <div id="ag-ns-hub" class="ag-ns-hub" hidden>
     <div id="ag-ns-hub-list" class="ag-ns-hub-list" role="list">
-      <button type="button" id="ag-ns-cat-appearance" class="ag-ns-hub-item" data-ag-ns-cat="appearance" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.appearance.title">外观与语言</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.appearance.desc">客户端与插件主题、CLI 图标颜色、自定义指标色值、界面语言与品牌文字</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="appearance">6</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-topbar" class="ag-ns-hub-item" data-ag-ns-cat="topbar" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.topbar.title">顶栏与胶囊</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.topbar.desc">主窗五槽位胶囊、右上角用量呈现、读数字号、顶栏径向展开与悬浮圆环</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="topbar">5</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-session" class="ag-ns-hub-item" data-ag-ns-cat="session" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.session.title">会话与面板</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.session.desc">四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="session">9</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-bottombar" class="ag-ns-hub-item" data-ag-ns-cat="bottombar" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.bottombar.title">底栏与回复统计</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.bottombar.desc">底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="bottombar">7</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="accounts" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号与额度</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.accounts.desc">自动查询额度与间隔、每轮额度统计与看板直达</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="accounts">4</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-compaction" class="ag-ns-hub-item" data-ag-ns-cat="compaction" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.compaction.title">压缩与回答规则</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.compaction.desc">压缩后恢复、阈值自动发送压缩、Auto 智能审批护栏、提示词档位与中文会话标题</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="compaction">5</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-models" class="ag-ns-hub-item" data-ag-ns-cat="models" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.models.title">模型设置</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.models.desc">统一或分模型上下文上限、预设档位、能力参考与底座动态解锁状态</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-i18n="ns.cat.openIndependent">独立页</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="glow" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.glow.desc">聊天输入框边缘四色流光、样式、触发时机、流动速度、色彩预设与高级光学参数</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-i18n="ns.cat.openIndependent">独立页</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-network" class="ag-ns-hub-item" data-ag-ns-cat="network" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.network.title">网络与代理</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.network.desc">本地免 TUN 代理开关、代理地址配置与连通性测试</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="network">2</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
-      <button type="button" id="ag-ns-cat-updates" class="ag-ns-hub-item" data-ag-ns-cat="updates" role="listitem">
-        <span class="ag-ns-hub-item-main">
-          <span class="ag-ns-hub-item-title" data-i18n="ns.cat.updates.title">更新、恢复与诊断</span>
-          <span class="ag-ns-hub-item-desc" data-i18n="ns.cat.updates.desc">版本与在线更新、自动检查、测试版通道、安装路径、自动恢复、诊断导出与清理缓存</span>
-        </span>
-        <span class="ag-ns-hub-item-right">
-          <span class="ag-ns-hub-count" data-ag-ns-cat-count="updates">7</span>
-          <svg class="ag-ns-hub-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-      </button>
+      <button type="button" id="ag-ns-cat-appearance" class="ag-ns-hub-item" data-ag-ns-cat="about" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.about">语言与关于</span></button>
+      <button type="button" id="ag-ns-cat-topbar" class="ag-ns-hub-item" data-ag-ns-cat="panel" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.panel">面板与顶栏</span></button>
+      <button type="button" id="ag-ns-cat-session" class="ag-ns-hub-item" data-ag-ns-cat="sidebar" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.sidebar">侧栏与对话</span></button>
+      <button type="button" id="ag-ns-cat-bottombar" class="ag-ns-hub-item" data-ag-ns-cat="sidebar" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.sidebar">侧栏与对话</span></button>
+      <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="sidebar" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号与额度</span></button>
+      <button type="button" id="ag-ns-cat-compaction" class="ag-ns-hub-item" data-ag-ns-cat="kernel" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.kernel">压缩与内核</span></button>
+      <button type="button" id="ag-ns-cat-models" class="ag-ns-hub-item" data-ag-ns-cat="models" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.models.title">模型设置</span></button>
+      <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="visual" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span></button>
+      <button type="button" id="ag-ns-cat-network" class="ag-ns-hub-item" data-ag-ns-cat="kernel" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.network.title">网络与代理</span></button>
+      <button type="button" id="ag-ns-cat-updates" class="ag-ns-hub-item" data-ag-ns-cat="about" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.updates.title">更新与诊断</span></button>
     </div>
   </div>
 
-  <!-- 子页 1：外观与语言 -->
-  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" hidden>
+  <!-- 视觉与预测：输入框流光直达控制卡 -->
+  <div id="ag-ns-sec-composer-glow-inline" class="ag-ns-group" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="composerGlow.navLabel">输入框流光</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-composer-glow-inline" class="ag-ns-shortcut-row is-switch-row" data-switch-row="composerGlowEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-composerGlowEnabled" class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">开启输入框流光边框</div>
+          <div id="ag-ns-desc-composerGlowEnabled" class="ag-ns-row-desc" data-i18n="ns.cat.glow.desc">聊天输入框边缘四色流光、样式、触发时机、流动速度、色彩预设与高级光学参数</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-open-composer-glow-tuning" class="ag-ns-btn" data-ag-ns-cat="composer-glow" data-i18n="ns.flat.openGlowTuning">参数调优</button>
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-composerGlowEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="composerGlowEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-composerGlowEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="composerGlowEnabled" aria-labelledby="ag-ns-title-composerGlowEnabled" aria-describedby="ag-ns-desc-composerGlowEnabled"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 压缩与内核：实时压缩进度直达卡片 -->
+  <div id="ag-ns-sec-compact-progress-inline" class="ag-ns-group" data-ag-ns-subpage="compaction" data-ag-ns-flat-tab="kernel" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="compactProgress.navLabel">压缩进度</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-compact-progress-inline" class="ag-ns-shortcut-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="compactProgress.navLabel">压缩进度与阶段日志</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.flat.compactProgressDesc">实时查看自动或手动压缩各阶段进度、压缩前后可信上下文对比与阶段记录</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-ns-btn-open-compact-progress" class="ag-ns-btn" data-ag-ns-cat="compact-progress" data-i18n="ns.flat.openCompactProgress">查看实时进度</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 语言与关于：外观与主题 -->
+  <div id="ag-ns-sec-appearance" class="ag-ns-group" data-section-id="ui-slim-prefs-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.appearance">外观与主题</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-theme-mode" class="ag-ns-row">
@@ -3244,8 +3297,8 @@ svg[hidden] {
   </div>
 ` + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsHtml?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsHtml?.() || '') + `
 
-  <!-- 子页 2：顶栏与胶囊 -->
-  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" hidden>
+  <!-- 面板与顶栏：顶栏 -->
+  <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" data-ag-ns-flat-tab="panel">
     <h2 class="ag-ns-group-title" data-i18n="ns.group.topbar">顶栏</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-main-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="mainCapsuleEnabled">
@@ -3322,9 +3375,9 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 3：会话与面板 -->
-  <div id="ag-ns-sec-session" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" hidden>
-    <h2 class="ag-ns-group-title" data-i18n="ns.cat.session.title">会话与面板</h2>
+  <!-- 视觉与预测：视图与状态装饰 -->
+  <div id="ag-ns-sec-visual-overlays" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="visual" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.visualOverlays">视图与状态装饰</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-session-four-views-enabled" class="ag-ns-row is-switch-row" data-switch-row="sessionFourViewsEnabled">
         <div class="ag-ns-row-text">
@@ -3335,19 +3388,6 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sessionFourViewsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="sessionFourViewsEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-sessionFourViewsEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sessionFourViewsEnabled" aria-labelledby="ag-ns-title-sessionFourViewsEnabled" aria-describedby="ag-ns-desc-sessionFourViewsEnabled"></button>
-          </div>
-        </div>
-      </div>
-
-      <div id="ag-ns-row-profile-home-enabled" class="ag-ns-row is-switch-row" data-switch-row="profileHomeEnabled">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-profileHomeEnabled" class="ag-ns-row-title">个人 Token 用量主页</div>
-          <div id="ag-ns-desc-profileHomeEnabled" class="ag-ns-row-desc">在主内容区提供独立个人用量主页与左起热力图，关闭后隐藏全部入口并移除页面</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-profileHomeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="profileHomeEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-profileHomeEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="profileHomeEnabled" aria-labelledby="ag-ns-title-profileHomeEnabled" aria-describedby="ag-ns-desc-profileHomeEnabled"></button>
           </div>
         </div>
       </div>
@@ -3427,6 +3467,25 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-sidebarStatusRememberFilter" class="ag-ns-switch-state" data-ag-ns-sw-status="sidebarStatusRememberFilter" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-sidebarStatusRememberFilter" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="sidebarStatusRememberFilter" aria-labelledby="ag-ns-title-sidebarStatusRememberFilter" aria-describedby="ag-ns-desc-sidebarStatusRememberFilter"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 侧栏与对话：高频生产力功能 -->
+  <div id="ag-ns-sec-session" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="sidebar" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.flatTab.sidebar">侧栏与对话</h2>
+    <div class="ag-ns-card">
+      <div id="ag-ns-row-profile-home-enabled" class="ag-ns-row is-switch-row" data-switch-row="profileHomeEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-profileHomeEnabled" class="ag-ns-row-title">个人 Token 用量主页</div>
+          <div id="ag-ns-desc-profileHomeEnabled" class="ag-ns-row-desc">在主内容区提供独立个人用量主页与左起热力图，关闭后隐藏全部入口并移除页面</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-profileHomeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="profileHomeEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-profileHomeEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="profileHomeEnabled" aria-labelledby="ag-ns-title-profileHomeEnabled" aria-describedby="ag-ns-desc-profileHomeEnabled"></button>
           </div>
         </div>
       </div>
@@ -3565,7 +3624,13 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
+  <!-- 面板与顶栏：面板模式与停靠 -->
+  <div id="ag-ns-sec-panel-mode" class="ag-ns-group" data-group-area="session" data-ag-ns-subpage="session" data-ag-ns-flat-tab="panel">
+    <h2 class="ag-ns-group-title" data-i18n="ns.group.panelMode">面板模式与停靠</h2>
+    <div class="ag-ns-card">
       <div id="ag-ns-row-display-mode" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-displayMode" class="ag-ns-row-title">面板显示模式</div>
@@ -3719,8 +3784,8 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 子页 4：底栏与回复统计 -->
-  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar" data-ag-ns-subpage="bottombar" hidden>
+  <!-- 侧栏与对话：底栏与回复统计 -->
+  <div id="ag-ns-sec-bottombar" class="ag-ns-group" data-group-area="bottombar" data-ag-ns-subpage="bottombar" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.bottombar">底栏</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-show-composer-bar" class="ag-ns-row is-switch-row" data-switch-row="showComposerBar">
@@ -3766,7 +3831,7 @@ svg[hidden] {
   </div>
 
   <!-- 悬浮圆环（归属顶栏与胶囊子页） -->
-  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating" data-ag-ns-subpage="topbar" hidden>
+  <div id="ag-ns-sec-floating" class="ag-ns-group" data-group-area="floating" data-ag-ns-subpage="topbar" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.floating">悬浮圆环</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-radial-orb" class="ag-ns-row is-switch-row" data-switch-row="radialOrb">
@@ -3785,7 +3850,7 @@ svg[hidden] {
   </div>
 
   <!-- 统计显示（归属底栏与回复统计子页） -->
-  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats" data-ag-ns-subpage="bottombar" hidden>
+  <div id="ag-ns-sec-interaction" class="ag-ns-group" data-section-id="ctx-prefs-group-display" data-group-area="stats" data-ag-ns-subpage="bottombar" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.stats">统计显示</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-show-turn-footer" class="ag-ns-row is-switch-row" data-switch-row="showTurnFooter">
@@ -3844,7 +3909,7 @@ svg[hidden] {
   </div>
 
   <!-- 子页 5：账号与额度（额度查询与看板直达） -->
-  <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" hidden>
+  <div id="ag-ns-sec-quota-prefs" class="ag-ns-group" data-group-area="accounts" data-ag-ns-subpage="accounts" data-ag-ns-flat-tab="sidebar" hidden>
     <h2 class="ag-ns-group-title" data-i18n="accountsPage.navLabel">账号与额度</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-auto-quota-refresh" class="ag-ns-row is-switch-row" data-switch-row="autoQuotaRefreshEnabled">
@@ -3902,7 +3967,7 @@ svg[hidden] {
   </div>
 
   <!-- 实验功能 · 额外消耗额度（归属会话与面板子页） -->
-  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental" data-ag-ns-subpage="session" hidden>
+  <div id="ag-ns-sec-experimental" class="ag-ns-group" data-group-area="experimental" data-ag-ns-subpage="session" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.experimental">实验功能 · 额外消耗额度</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-next-prompt" class="ag-ns-row is-switch-row" data-switch-row="nextPromptEnabled">
@@ -3921,7 +3986,7 @@ svg[hidden] {
   </div>
 
   <!-- 客户端界面语言与品牌（归属外观与语言子页） -->
-  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card" data-ag-ns-subpage="appearance" hidden>
+  <div id="ag-ns-sec-i18n" class="ag-ns-group" data-section-id="client-brand-lang-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.i18n">客户端界面语言与品牌</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-client-lang" class="ag-ns-row ag-ns-row-stack">
@@ -3990,7 +4055,7 @@ svg[hidden] {
   </div>
 
   <!-- 子页 6：压缩与回答规则 -->
-  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card" data-ag-ns-subpage="compaction" hidden>
+  <div id="ag-ns-sec-enhance" class="ag-ns-group" data-section-id="rehydrate-hook-card" data-ag-ns-subpage="compaction" data-ag-ns-flat-tab="kernel" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.enhance">压缩恢复与回答规则</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-rehydrate" class="ag-ns-row ag-ns-row-stack">
@@ -4096,7 +4161,7 @@ svg[hidden] {
   </div>
 
   <!-- 子页 7：网络与代理 -->
-  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer" data-ag-ns-subpage="network" hidden>
+  <div id="ag-ns-sec-proxy" class="ag-ns-group" data-section-id="proxy-notun-drawer" data-ag-ns-subpage="network" data-ag-ns-flat-tab="kernel" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.proxy">免 TUN 代理与网络</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-proxy-enabled" class="ag-ns-row is-switch-row" data-switch-row="proxyEnabled">
@@ -4141,7 +4206,7 @@ svg[hidden] {
   </div>
 
   <!-- 子页 8：更新、恢复与诊断 -->
-  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card" data-ag-ns-subpage="updates" hidden>
+  <div id="ag-ns-sec-update" class="ag-ns-group" data-section-id="settings-about-update-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.update">版本更新与宿主路径</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-version-update" class="ag-ns-row ag-ns-row-stack">
@@ -4205,7 +4270,13 @@ svg[hidden] {
           </div>
         </div>
       </div>
+    </div>
+  </div>
 
+  <!-- 压缩与内核：常驻守护与宿主路径 -->
+  <div id="ag-ns-sec-host-guard" class="ag-ns-group" data-section-id="settings-host-guard-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="kernel" hidden>
+    <h2 class="ag-ns-group-title" data-i18n="ns.hostGuard.title">宿主更新后自动恢复</h2>
+    <div class="ag-ns-card">
       <!-- 自定义 Antigravity 安装路径 -->
       <div class="ag-ns-row ag-ns-row-stack" id="ag-ns-row-install-path">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
@@ -4255,8 +4326,8 @@ svg[hidden] {
     </div>
   </div>
 
-  <!-- 本地数据与诊断（归属更新、恢复与诊断子页） -->
-  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" hidden>
+  <!-- 本地数据与诊断（语言与关于） -->
+  <div id="ag-ns-sec-data" class="ag-ns-group" data-section-id="settings-diag-card" data-ag-ns-subpage="updates" data-ag-ns-flat-tab="about" hidden>
     <h2 class="ag-ns-group-title" data-i18n="ns.group.data">本地数据与诊断</h2>
     <div class="ag-ns-card">
       <div id="ag-ns-row-diagnostics" class="ag-ns-row ag-ns-row-stack">
@@ -4795,6 +4866,21 @@ svg[hidden] {
 
     var cbs = callbacks || {};
 
+    var flatTabBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-trigger]') : [];
+    for (var fi = 0; fi < flatTabBtns.length; fi++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var tabId = btn.getAttribute('data-ag-ns-flat-trigger');
+          if (!tabId) return;
+          if (typeof cbs.onNavigateCategory === 'function') {
+            cbs.onNavigateCategory(tabId);
+          } else {
+            setContextSettingsView(root, { view: 'flat', subpage: tabId });
+          }
+        });
+      })(flatTabBtns[fi]);
+    }
+
     var catBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat]') : [];
     for (var ci = 0; ci < catBtns.length; ci++) {
       (function (btn) {
@@ -4803,8 +4889,8 @@ svg[hidden] {
           if (!catId) return;
           if (typeof cbs.onNavigateCategory === 'function') {
             cbs.onNavigateCategory(catId);
-          } else if (catId !== 'glow') {
-            setContextSettingsView(root, { view: 'subpage', subpage: catId });
+          } else if (catId !== 'glow' && catId !== 'composer-glow' && catId !== 'compact-progress') {
+            setContextSettingsView(root, { view: 'flat', subpage: catId });
           }
         });
       })(catBtns[ci]);
@@ -6180,6 +6266,7 @@ svg[hidden] {
           <span id="ag-ac-hero-status-tag" class="ag-ac-mini-tag is-danger" hidden></span>
         </div>
         <div id="ag-ac-hero-email" class="ag-ac-hero-email">--</div>
+        <div id="ag-ac-hero-api-value" class="ag-ac-hero-api-value" hidden></div>
       </div>
     </div>
     <div id="ag-ac-hero-plan-pill" class="ag-ac-plan-pill">—</div>
@@ -6705,18 +6792,54 @@ svg[hidden] {
     return wk || 'primary';
   }
 
+  function formatCompactApiUsd(usd) {
+    var n = Number(usd);
+    if (!Number.isFinite(n) || n <= 0) return '$0.00';
+    if (n >= 1000) return '$' + (n / 1000).toFixed(2).replace(/\.00$/, '') + 'K';
+    if (n >= 100) return '$' + Math.round(n);
+    if (n >= 10) return '$' + n.toFixed(1).replace(/\.0$/, '');
+    return '$' + n.toFixed(2);
+  }
+
+  function formatExactApiUsd(usd) {
+    var n = Number(usd);
+    if (!Number.isFinite(n) || n <= 0) return '$0.00';
+    if (n >= 1000) return '$' + n.toFixed(0);
+    return '$' + n.toFixed(2);
+  }
+
+  function resolveUsageEntryForAccount(acc, usageByScope) {
+    if (!acc || !usageByScope || typeof usageByScope !== 'object') return null;
+    var candidates = [
+      String(acc.accountScopeKey || '').trim().toLowerCase(),
+      String(acc.email || '').trim().toLowerCase(),
+      String(acc.accountId || '').trim().toLowerCase()
+    ].filter(Boolean);
+    for (var i = 0; i < candidates.length; i++) {
+      if (usageByScope[candidates[i]]) return usageByScope[candidates[i]];
+    }
+    return null;
+  }
+
   /**
-   * 汇总账号自身校准缓存、活跃实时估算与历史消耗对照区间（rawQuotaIntervals），
-   * 支持按「本机已消耗百分比倒推满额池容 → 乘以当前剩余百分比」计算每个额度条的剩余 Token 预估，
-   * 并为同套餐等级（如 Pro / Ultra / Free）的未校准备用账号提供带明确标签的同套餐参考基线。
+   * 汇总账号自身校准缓存、活跃实时估算、历史消耗对照区间（rawQuotaIntervals）与本机账本周期汇总（accountUsageByScope）。
+   * 严禁跨账号或基于手动套餐档位借用池容，每个账号只能依据自身本机真实消耗倒推。
    */
   function buildAccountsTokenCalibrationIndex(accounts, data) {
     var byAccount = new Map(); // scopeKey -> Map<poolKey::winKey, { totalTokens, source, samples }>
-    var byTierBuckets = new Map(); // tierKey::poolKey::winKey -> number[]
-    var tierByScope = new Map();
+    var usageByScope = Object.create(null);
     var acctList = Array.isArray(accounts) ? accounts : [];
     var nowMs = Number.isFinite(Number(data?.nowMs)) ? Number(data.nowMs) : Date.now();
     var CAL_TTL = { '5h': 7 * 86400000, weekly: 21 * 86400000, primary: 14 * 86400000 };
+
+    if (data && data.accountUsageByScope && typeof data.accountUsageByScope === 'object') {
+      Object.keys(data.accountUsageByScope).forEach(function (k) {
+        var cleanK = String(k || '').trim().toLowerCase();
+        if (cleanK && data.accountUsageByScope[k] && typeof data.accountUsageByScope[k] === 'object') {
+          usageByScope[cleanK] = data.accountUsageByScope[k];
+        }
+      });
+    }
 
     var putAccountEntry = function (scopeKey, poolKey, winKey, totalTokens, source, samples, priority) {
       var cleanScope = String(scopeKey || '').trim().toLowerCase();
@@ -6733,13 +6856,6 @@ svg[hidden] {
       if (!prev || priority >= prev.priority) {
         accMap.set(subKey, { totalTokens: Math.round(tNum), source: source, samples: samples || 1, priority: priority });
       }
-      var tierKey = tierByScope.get(cleanScope);
-      if (tierKey && tierKey !== 'unknown') {
-        var tk = tierKey + '::' + subKey;
-        var arr = byTierBuckets.get(tk);
-        if (!arr) { arr = []; byTierBuckets.set(tk, arr); }
-        arr.push(Math.round(tNum));
-      }
     };
 
     for (var ai = 0; ai < acctList.length; ai++) {
@@ -6747,7 +6863,6 @@ svg[hidden] {
       if (!a) continue;
       var sc = String(a.accountScopeKey || a.email || '').trim().toLowerCase();
       if (!sc) continue;
-      tierByScope.set(sc, resolvePlanFilterKey(a));
       var pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
       for (var pi = 0; pi < pools.length; pi++) {
         var pl = pools[pi];
@@ -6755,7 +6870,7 @@ svg[hidden] {
         for (var bi = 0; bi < bkts.length; bi++) {
           var bk = bkts[bi];
           var te = bk?.tokenEstimate;
-          if (te && Number.isFinite(Number(te.estTotalTokens)) && te.estSource !== 'unreliable_cached') {
+          if (te && Number.isFinite(Number(te.estTotalTokens)) && te.estSource !== 'unreliable_cached' && te.estSource !== 'tier_ref') {
             var wk0 = normalizeEstWindowKey('', bk);
             putAccountEntry(sc, pl.poolKey, wk0, Number(te.estTotalTokens), te.estSource || 'calibrated', Number(te.sampleCount) || 1, 3);
           }
@@ -6773,6 +6888,7 @@ svg[hidden] {
         Object.keys(calMap).forEach(function (entryKey) {
           var entry = calMap[entryKey];
           if (!entry || typeof entry !== 'object') return;
+          if (entry.source === 'tier_ref') return;
           var tot = Number(entry.calibratedTotalTokens);
           if (!Number.isFinite(tot) || tot < 15000 || tot > 1e11) return;
           var parts = String(entryKey).split('::');
@@ -6820,17 +6936,7 @@ svg[hidden] {
       }
     });
 
-    // 3) 汇总各套餐等级（如 Pro / Ultra / Free）同池中位数，为同套餐未采样账号提供参考
-    var byTier = new Map();
-    byTierBuckets.forEach(function (arr, tk) {
-      if (!arr.length) return;
-      var sorted = arr.slice().sort(function (x, y) { return x - y; });
-      var mid = Math.floor(sorted.length / 2);
-      var med = sorted.length % 2 === 1 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
-      byTier.set(tk, { totalTokens: med, sampleAccounts: sorted.length });
-    });
-
-    return { byAccount: byAccount, byTier: byTier };
+    return { byAccount: byAccount, usageByScope: usageByScope };
   }
 
   function resolveAccountBarTokenEstimate(acc, barSpec, bucket, pool, calIndex, lang) {
@@ -6854,6 +6960,8 @@ svg[hidden] {
         tooltip: trLocal('额度已耗尽 (0%)', '額度已耗盡 (0%)', 'Quota exhausted (0%)'),
         estRemainingTokens: 0,
         estTotalTokens: null,
+        estRemainingApiUsd: 0,
+        estTotalApiUsd: null,
         source: 'exhausted',
         isMuted: true,
         isTierRef: false
@@ -6864,91 +6972,113 @@ svg[hidden] {
     var poolKey = String(pool?.poolKey || '').trim();
     var winKey = normalizeEstWindowKey(barSpec.barKey, bucket);
     var scopeKey = String(acc?.accountScopeKey || acc?.email || '').trim().toLowerCase();
-    var tierKey = resolvePlanFilterKey(acc);
+    var subKey = poolKey + '::' + winKey;
+    var usageEntry = resolveUsageEntryForAccount(acc, calIndex?.usageByScope);
+    var poolWin = usageEntry?.poolWindows?.[subKey] || null;
+    var avgUsdPerM = Number(
+      poolWin?.poolAvgUsdPerM
+      ?? usageEntry?.poolAvgUsdPerM?.[poolKey]
+      ?? usageEntry?.avgUsdPerMillionTokens
+    );
 
-    // 1. 优先桶内自带实时 tokenEstimate
-    var bEst = bucket?.tokenEstimate;
-    if (bEst && Number.isFinite(Number(bEst.estRemainingTokens)) && bEst.estSource !== 'unreliable_cached' && !barSpec.assumedReset) {
-      var remTok = Math.max(0, Math.round(Number(bEst.estRemainingTokens)));
-      var totTok = Number.isFinite(Number(bEst.estTotalTokens)) ? Math.round(Number(bEst.estTotalTokens)) : null;
-      var remShort = bEst.estRemainingShort || formatCompactEstTokens(remTok);
-      var totShort = totTok ? (bEst.estTotalShort || formatCompactEstTokens(totTok)) : '';
+    var buildFormattedResult = function (remTok, totTok, source, tooltipText, explicitRemUsd, explicitTotUsd) {
+      var hasExplicitRemUsd = explicitRemUsd !== null && explicitRemUsd !== undefined && Number.isFinite(Number(explicitRemUsd)) && Number(explicitRemUsd) >= 0;
+      var remUsd = hasExplicitRemUsd
+        ? Number(explicitRemUsd)
+        : (Number.isFinite(avgUsdPerM) && avgUsdPerM > 0 && Number.isFinite(remTok) ? (remTok / 1e6) * avgUsdPerM : null);
+      var hasExplicitTotUsd = explicitTotUsd !== null && explicitTotUsd !== undefined && Number.isFinite(Number(explicitTotUsd)) && Number(explicitTotUsd) > 0;
+      var totUsd = hasExplicitTotUsd
+        ? Number(explicitTotUsd)
+        : (Number.isFinite(avgUsdPerM) && avgUsdPerM > 0 && Number.isFinite(totTok) ? (totTok / 1e6) * avgUsdPerM : null);
+      var remShort = formatCompactEstTokens(remTok);
+      var totShort = totTok ? formatCompactEstTokens(totTok) : '';
+      var hasUsd = Number.isFinite(totUsd) && totUsd > 0 && Number.isFinite(remUsd) && remUsd >= 0;
+      var remUsdStr = hasUsd ? formatCompactApiUsd(remUsd) : '';
+      var totUsdStr = hasUsd ? formatCompactApiUsd(totUsd) : '';
       return {
-        text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remShort }),
-        tag: totShort ? ('/ ' + totShort) : '',
-        tooltip: totShort
-          ? trLocal('预估剩余约 {rem} Token · 倒推满额约 {tot}', '預估剩餘約 {rem} Token · 倒推滿額約 {tot}', 'Estimated remaining ~{rem} tokens (est. pool {tot})', { rem: remShort, tot: totShort })
-          : trLocal('预估剩余约 {rem} Token', '預估剩餘約 {rem} Token', 'Estimated remaining ~{rem} tokens', { rem: remShort }),
+        text: hasUsd
+          ? trLocal('约剩 {rem} · ≈{usd}', '約剩 {rem} · ≈{usd}', '~{rem} left · ≈{usd}', { rem: remShort, usd: remUsdStr })
+          : trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remShort }),
+        tag: totShort
+          ? (hasUsd
+            ? trLocal('/ {tot} (满池 ≈{usd})', '/ {tot} (滿池 ≈{usd})', '/ {tot} (pool ≈{usd})', { tot: totShort, usd: totUsdStr })
+            : ('/ ' + totShort))
+          : '',
+        tooltip: tooltipText + (hasUsd ? (' · ' + trLocal('剩余 API 价值 ≈{remUsd} / 满池 ≈{totUsd}', '剩餘 API 價值 ≈{remUsd} / 滿池 ≈{totUsd}', 'API value ≈{remUsd} left / ≈{totUsd} pool', { remUsd: remUsdStr, totUsd: totUsdStr })) : ''),
         estRemainingTokens: remTok,
         estTotalTokens: totTok,
-        source: bEst.estSource || 'bucket',
+        estRemainingApiUsd: hasUsd ? Number(remUsd.toFixed(2)) : null,
+        estTotalApiUsd: hasUsd ? Number(totUsd.toFixed(2)) : null,
+        source: source,
         isMuted: false,
         isTierRef: false
       };
+    };
+
+    // 优先级 1：该桶自带的本账号实测校准 tokenEstimate（非跨号推导且非 unreliable_cached）
+    var bEst = bucket?.tokenEstimate;
+    if (bEst && Number.isFinite(Number(bEst.estRemainingTokens)) && bEst.estSource !== 'unreliable_cached' && bEst.estSource !== 'tier_ref' && !barSpec.assumedReset) {
+      var remTok = Math.max(0, Math.round(Number(bEst.estRemainingTokens)));
+      var totTok = Number.isFinite(Number(bEst.estTotalTokens)) ? Math.round(Number(bEst.estTotalTokens)) : null;
+      var remShort1 = bEst.estRemainingShort || formatCompactEstTokens(remTok);
+      var totShort1 = totTok ? (bEst.estTotalShort || formatCompactEstTokens(totTok)) : '';
+      var tip1 = totShort1
+        ? trLocal('预估剩余约 {rem} Token · 倒推满额约 {tot}', '預估剩餘約 {rem} Token · 倒推滿額約 {tot}', 'Estimated remaining ~{rem} tokens (est. pool {tot})', { rem: remShort1, tot: totShort1 })
+        : trLocal('预估剩余约 {rem} Token', '預估剩餘約 {rem} Token', 'Estimated remaining ~{rem} tokens', { rem: remShort1 });
+      return buildFormattedResult(remTok, totTok, bEst.estSource || 'bucket', tip1, null, null);
     }
 
-    // 2. 该账号自身历史校准或历史消耗对照区间倒推
-    var subKey = poolKey + '::' + winKey;
+    // 优先级 2：该账号自身历史校准或连续配额下降对照区间倒推（rawQuotaIntervals）
     var accEntry = calIndex?.byAccount?.get(scopeKey)?.get(subKey) || null;
     if (accEntry && Number.isFinite(accEntry.totalTokens) && accEntry.totalTokens > 0) {
       var remOwn = Math.max(0, Math.round(accEntry.totalTokens * frac));
       var remOwnShort = formatCompactEstTokens(remOwn);
       var totOwnShort = formatCompactEstTokens(accEntry.totalTokens);
-      var isHist = accEntry.source === 'history_interval';
-      return {
-        text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remOwnShort }),
-        tag: '/ ' + totOwnShort,
-        tooltip: trLocal(
-          '基于本号历史消耗倒推（{n} 组样本）：约剩 {rem} Token · 满额约 {tot}',
-          '依歷史消耗倒推（{n} 組樣本）：約剩 {rem} Token · 滿額約 {tot}',
-          'Estimated from local history ({n} samples): ~{rem} left / ~{tot} pool',
-          { n: accEntry.samples, rem: remOwnShort, tot: totOwnShort }
-        ),
-        estRemainingTokens: remOwn,
-        estTotalTokens: accEntry.totalTokens,
-        source: accEntry.source,
-        isMuted: false,
-        isTierRef: false
-      };
+      var tip2 = trLocal(
+        '基于本号历史消耗倒推（{n} 组样本）：约剩 {rem} Token · 满额约 {tot}',
+        '依本號歷史消耗倒推（{n} 組樣本）：約剩 {rem} Token · 滿額約 {tot}',
+        'Estimated from own local history ({n} samples): ~{rem} left / ~{tot} pool',
+        { n: accEntry.samples, rem: remOwnShort, tot: totOwnShort }
+      );
+      return buildFormattedResult(remOwn, accEntry.totalTokens, accEntry.source, tip2, null, null);
     }
 
-    // 3. 同套餐等级（如 Pro / Ultra）其他已校准账号的历史池容参考
-    if (tierKey && tierKey !== 'unknown') {
-      var tierEntry = calIndex?.byTier?.get(tierKey + '::' + subKey) || null;
-      if (tierEntry && Number.isFinite(tierEntry.totalTokens) && tierEntry.totalTokens > 0) {
-        var remTier = Math.max(0, Math.round(tierEntry.totalTokens * frac));
-        var remTierShort = formatCompactEstTokens(remTier);
-        var totTierShort = formatCompactEstTokens(tierEntry.totalTokens);
-        var tierDisp = resolvePlanDisplayName(tierKey, { planUnknown: '' });
-        return {
-          text: trLocal('约剩 {rem}', '約剩 {rem}', '~{rem} left', { rem: remTierShort }),
-          tag: trLocal('{tier} 参考', '{tier} 參考', '{tier} ref', { tier: tierDisp }),
-          tooltip: trLocal(
-            '基于同级 {tier} 账号历史消耗倒推：约剩 {rem} Token · 满额约 {tot}',
-            '依同級 {tier} 歷史樣本倒推：約剩 {rem} Token · 滿額約 {tot}',
-            'Estimated from {tier} peer history ({n} acct): ~{rem} left / ~{tot} pool',
-            { tier: tierDisp, n: tierEntry.sampleAccounts, rem: remTierShort, tot: totTierShort }
-          ),
-          estRemainingTokens: remTier,
-          estTotalTokens: tierEntry.totalTokens,
-          source: 'tier_ref',
-          isMuted: false,
-          isTierRef: true
-        };
+    // 优先级 3：本周期账本直算（该账号当前周期窗口内本机真实消耗 Token 与 API 费用）
+    var pctNum = Number(barSpec.pct);
+    var usedFrac = (100 - pctNum) / 100;
+    if (!barSpec.assumedReset && pctNum > 0 && pctNum <= 98 && usedFrac >= 0.02 && poolWin) {
+      var winTok = Number(poolWin.windowLedgerTokens);
+      var winUsd = Number(poolWin.windowCostUsd);
+      if (Number.isFinite(winTok) && winTok >= 5000) {
+        var estTotWin = Math.round(winTok / usedFrac);
+        if (estTotWin >= 15000 && estTotWin <= 1e11) {
+          var estRemWin = Math.max(0, Math.round(estTotWin * frac));
+          var estTotUsdWin = (Number.isFinite(winUsd) && winUsd > 0) ? (winUsd / usedFrac) : null;
+          var estRemUsdWin = estTotUsdWin != null ? (estTotUsdWin * frac) : null;
+          var tip3 = trLocal(
+            '基于本周期账本真实消耗直算（已用 {used} / {usedPct}%）：约剩 {rem} Token · 满额约 {tot}',
+            '依本週期帳本真實消耗直算（已用 {used} / {usedPct}%）：約剩 {rem} Token · 滿額約 {tot}',
+            'Extrapolated from current-window local ledger ({used} used / {usedPct}%): ~{rem} left / ~{tot} pool',
+            { used: formatCompactEstTokens(winTok), usedPct: Math.round(usedFrac * 100), rem: formatCompactEstTokens(estRemWin), tot: formatCompactEstTokens(estTotWin) }
+          );
+          return buildFormattedResult(estRemWin, estTotWin, 'window_ledger', tip3, estRemUsdWin, estTotUsdWin);
+        }
       }
     }
 
-    // 4. 尚无可用历史消耗样本时不伪造数字
+    // 优先级 4：本账号在本机无有效消耗样本时诚实提示，绝不借用其他账号池容
     return {
-      text: trLocal('待历史样本倒推', '待歷史樣本倒推', 'Est. awaiting history'),
+      text: trLocal('待本机消耗后倒推', '待本機消耗後倒推', 'Awaiting local usage'),
       tag: '',
       tooltip: trLocal(
-        '本机产生有效额度消耗样本后自动倒推剩余 Token',
-        '本機產生有效額度消耗樣本後自動倒推剩餘 Token',
-        'Will extrapolate remaining tokens once local usage drops quota by >=2%'
+        '该账号在本机产生有效消耗并使额度下降 ≥2% 后，将仅依据本号数据倒推可用量与 API 价值',
+        '該帳號在本機產生有效消耗並使額度下降 ≥2% 後，將僅依本號資料倒推可用量與 API 價值',
+        'Will extrapolate tokens and API value strictly from this account once local usage drops quota by >=2%'
       ),
       estRemainingTokens: null,
       estTotalTokens: null,
+      estRemainingApiUsd: null,
+      estTotalApiUsd: null,
       source: 'uncalibrated',
       isMuted: true,
       isTierRef: false
@@ -8182,6 +8312,7 @@ svg[hidden] {
     var heroAv = byId(root, 'ag-ac-hero-avatar');
     var heroName = byId(root, 'ag-ac-hero-name');
     var heroEmail = byId(root, 'ag-ac-hero-email');
+    var heroApiValEl = byId(root, 'ag-ac-hero-api-value');
     var heroActiveTag = byId(root, 'ag-ac-hero-active-tag');
     var heroStatusTag = byId(root, 'ag-ac-hero-status-tag');
     var heroPlan = byId(root, 'ag-ac-hero-plan-pill');
@@ -8189,10 +8320,19 @@ svg[hidden] {
     var heroTierMeta = resolveSharedTierMeta(activeAcc, true);
     var heroShowPaidRing = isPaidPlanForAvatarRing(activeAcc, heroPlanMeta, heroTierMeta);
     var heroEmailText = activeAcc ? (hideEmail ? (activeAcc.maskedEmail || activeAcc.email || '--') : (activeAcc.email || activeAcc.maskedEmail || '--')) : '--';
+    var heroUsageObj = resolveUsageEntryForAccount(activeAcc, data.accountUsageByScope);
+    var hero7dUsd = Number(heroUsageObj?.rolling7dApiCostUsd || 0);
+    var heroTotUsd = Number(heroUsageObj?.totalApiCostUsd || 0);
+    var heroApiText = activeAcc
+      ? ((heroTotUsd > 0 || hero7dUsd > 0)
+        ? (nsT('accountsPage.heroApiValue', { d7: formatExactApiUsd(hero7dUsd), total: formatExactApiUsd(heroTotUsd) }, '7D API Value ~' + formatExactApiUsd(hero7dUsd) + ' · Total ~' + formatExactApiUsd(heroTotUsd)))
+        : (nsT('accountsPage.apiValueZero', null, 'API Value $0.00')))
+      : '';
     var heroSig = JSON.stringify([
       activeAcc?.accountId || activeAcc?.email || '',
       activeAcc?.name || '',
       heroEmailText,
+      heroApiText,
       activeAcc?.profilePictureUrl ? String(activeAcc.profilePictureUrl).slice(0, 64) : '',
       Boolean(activeAcc?.suspended),
       Boolean(activeAcc?.authInvalid),
@@ -8215,6 +8355,10 @@ svg[hidden] {
       }
       if (heroName) heroName.textContent = activeAcc ? (activeAcc.name || heroEmailText) : labels.emptyAccounts;
       if (heroEmail) heroEmail.textContent = heroEmailText;
+      if (heroApiValEl) {
+        heroApiValEl.hidden = !heroApiText;
+        heroApiValEl.textContent = heroApiText;
+      }
       if (heroActiveTag) {
         heroActiveTag.hidden = !activeAcc;
         heroActiveTag.textContent = labels.activeUse;
@@ -8409,6 +8553,7 @@ svg[hidden] {
       lang: labels.colActions + '|' + labels.activeUse,
       items: pageItems.map(function (acc) {
         var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
+        var uItem = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
         return [
           acc.accountId || acc.accountScopeKey || acc.email,
           acc.email,
@@ -8426,6 +8571,7 @@ svg[hidden] {
           acc.lastQuotaUpdatedAtMs || 0,
           acc.lastQuotaError || '',
           (acc.capabilities || []).join(','),
+          uItem ? (uItem.rolling7dApiCostUsd + ':' + uItem.totalApiCostUsd) : '',
           bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : ''); }).join('|')
         ];
       })
@@ -8559,6 +8705,19 @@ svg[hidden] {
             }
 
             idInfo.appendChild(tagRow);
+
+            var accUsageObj = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
+            var acc7dUsd = Number(accUsageObj?.rolling7dApiCostUsd || 0);
+            var accTotUsd = Number(accUsageObj?.totalApiCostUsd || 0);
+            var apiLine = doc.createElement('div');
+            var hasApiVal = accTotUsd > 0 || acc7dUsd > 0;
+            apiLine.className = 'ag-ac-api-value-line' + (hasApiVal ? '' : ' is-zero');
+            apiLine.setAttribute('data-ac-api-value', hasApiVal ? 'priced' : 'zero');
+            apiLine.textContent = hasApiVal
+              ? nsT('accountsPage.rowApiValue', { d7: formatExactApiUsd(acc7dUsd), total: formatExactApiUsd(accTotUsd) }, 'API Value 7D ~' + formatExactApiUsd(acc7dUsd) + ' · Total ~' + formatExactApiUsd(accTotUsd))
+              : nsT('accountsPage.apiValueZero', null, 'API Value $0.00');
+            idInfo.appendChild(apiLine);
+
             idCell.appendChild(idInfo);
 
             // ===== 中区：2 列紧凑多池配额条 =====
@@ -9858,66 +10017,74 @@ svg[hidden] {
     return null;
   }
 
+  var FLAT_TAB_IDS = Object.freeze(['panel', 'sidebar', 'visual', 'kernel', 'about']);
+  var LEGACY_SUBPAGE_TO_FLAT_TAB = Object.freeze({
+    panel: 'panel',
+    topbar: 'panel',
+    sidebar: 'sidebar',
+    session: 'sidebar',
+    bottombar: 'sidebar',
+    accounts: 'sidebar',
+    visual: 'visual',
+    glow: 'visual',
+    'composer-glow': 'visual',
+    kernel: 'kernel',
+    compaction: 'kernel',
+    network: 'kernel',
+    about: 'about',
+    appearance: 'about',
+    updates: 'about'
+  });
+
+  function resolveFlatTabForSettings(root, rawSubpage, targetId) {
+    if (targetId && root) {
+      var targetEl = byId(root, targetId);
+      var groupEl = targetEl && targetEl.closest ? targetEl.closest('[data-ag-ns-flat-tab]') : null;
+      var groupTab = groupEl && groupEl.getAttribute ? groupEl.getAttribute('data-ag-ns-flat-tab') : null;
+      if (groupTab && FLAT_TAB_IDS.indexOf(groupTab) !== -1) return groupTab;
+    }
+    var key = String(rawSubpage || '').trim().toLowerCase();
+    if (LEGACY_SUBPAGE_TO_FLAT_TAB[key]) return LEGACY_SUBPAGE_TO_FLAT_TAB[key];
+    return 'panel';
+  }
+
   function setContextSettingsView(root, opts) {
     var container = byId(root, 'ag-ns-root');
-    if (!container) return { view: 'hub', subpage: null };
+    if (!container) return { view: 'flat', subpage: 'panel' };
     var o = opts || {};
-    var view = o.view === 'subpage' && o.subpage ? 'subpage' : 'hub';
-    var subpage = view === 'subpage' ? String(o.subpage) : null;
-    var tr = typeof o.t === 'function' ? o.t : function (k) { return k; };
+    var prevActive = container.getAttribute('data-ag-ns-flat-active') || 'panel';
+    var nextFlatTab = (o.subpage || o.targetId)
+      ? resolveFlatTabForSettings(root, o.subpage, o.targetId)
+      : (o.view === 'hub' ? 'panel' : (FLAT_TAB_IDS.indexOf(prevActive) !== -1 ? prevActive : 'panel'));
 
-    container.setAttribute('data-ag-ns-view', view);
-    if (subpage) container.setAttribute('data-ag-ns-active-subpage', subpage);
-    else container.removeAttribute('data-ag-ns-active-subpage');
+    container.setAttribute('data-ag-ns-view', 'flat');
+    container.setAttribute('data-ag-ns-active-subpage', nextFlatTab);
+    container.setAttribute('data-ag-ns-flat-active', nextFlatTab);
 
     var headerHub = byId(root, 'ag-ns-header-hub');
     var hubEl = byId(root, 'ag-ns-hub');
     var subBar = byId(root, 'ag-ns-subpage-bar');
-    if (headerHub) headerHub.hidden = (view !== 'hub');
-    if (hubEl) hubEl.hidden = (view !== 'hub');
-    if (subBar) subBar.hidden = (view !== 'subpage');
+    if (headerHub) headerHub.hidden = false;
+    if (hubEl) hubEl.hidden = true;
+    if (subBar) subBar.hidden = true;
 
-    var groups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-subpage]') : [];
+    var tabBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-trigger]') : [];
+    for (var ti = 0; ti < tabBtns.length; ti++) {
+      var btn = tabBtns[ti];
+      var tid = btn.getAttribute('data-ag-ns-flat-trigger');
+      var isAct = (tid === nextFlatTab);
+      btn.classList?.toggle?.('is-active', isAct);
+      btn.setAttribute?.('aria-selected', isAct ? 'true' : 'false');
+    }
+
+    var groups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-tab], [data-ag-ns-subpage]') : [];
     for (var i = 0; i < groups.length; i++) {
       var g = groups[i];
-      var gSub = g.getAttribute('data-ag-ns-subpage');
-      g.hidden = !(view === 'subpage' && gSub === subpage);
+      var gFlat = g.getAttribute('data-ag-ns-flat-tab') || LEGACY_SUBPAGE_TO_FLAT_TAB[g.getAttribute('data-ag-ns-subpage') || ''] || 'panel';
+      g.hidden = (gFlat !== nextFlatTab);
     }
 
-    if (view === 'subpage') {
-      var catMeta = null;
-      for (var c = 0; c < SETTINGS_SUBPAGES.length; c++) {
-        if (SETTINGS_SUBPAGES[c].id === subpage) { catMeta = SETTINGS_SUBPAGES[c]; break; }
-      }
-      var rawTitle = catMeta ? tr(catMeta.titleKey) : subpage;
-      var subTitle = (rawTitle && rawTitle !== catMeta?.titleKey) ? rawTitle : subpage;
-      var brandRaw = tr('hostSettings.navLabel');
-      var brandTitle = (brandRaw && brandRaw !== 'hostSettings.navLabel') ? brandRaw : 'Context Viewer';
-      var bcEl = byId(root, 'ag-ns-breadcrumb');
-      var stEl = byId(root, 'ag-ns-subpage-title');
-      if (bcEl) bcEl.textContent = brandTitle + ' \u203a ' + subTitle;
-      if (stEl) stEl.textContent = subTitle;
-    }
-
-    // 同步分类项数量标签文案
-    var countEls = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-cat-count]') : [];
-    for (var k = 0; k < countEls.length; k++) {
-      var cid = countEls[k].getAttribute('data-ag-ns-cat-count');
-      var foundCat = null;
-      for (var m = 0; m < SETTINGS_SUBPAGES.length; m++) {
-        if (SETTINGS_SUBPAGES[m].id === cid) { foundCat = SETTINGS_SUBPAGES[m]; break; }
-      }
-      if (foundCat) {
-        var tmpl = tr('ns.cat.itemCount');
-        if (tmpl && tmpl !== 'ns.cat.itemCount') {
-          countEls[k].textContent = tmpl.replace('{count}', String(foundCat.itemCount));
-        } else {
-          countEls[k].textContent = String(foundCat.itemCount);
-        }
-      }
-    }
-
-    return { view: view, subpage: subpage };
+    return { view: 'flat', subpage: nextFlatTab };
   }
 
   // 搜索索引静态三语兜底文案（仅针对 host-settings.js 运行时增强按钮）
@@ -11225,6 +11392,7 @@ svg[hidden] {
     abortAllAccountQuotaRefreshMotions,
     buildAccountQuotaBarsSpec,
     buildAccountsTokenCalibrationIndex,
+    resolveAccountBarTokenEstimate,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,
@@ -11252,6 +11420,7 @@ if (typeof module !== 'undefined' && module.exports) {
     abortAllAccountQuotaRefreshMotions,
     buildAccountQuotaBarsSpec,
     buildAccountsTokenCalibrationIndex,
+    resolveAccountBarTokenEstimate,
     formatHumanPoolTitle,
     SETTINGS_SUBPAGES,
     resolveSubpageForSection,

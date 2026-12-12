@@ -459,7 +459,7 @@ test('2. 四档套餐切换材质映射（Free / Pro / Ultra 5x / Ultra 20x）�
   // 逐档切换验证：free -> pro -> ultra_5x -> ultra_20x
   const cases = [
     ['free', 'free', 'FREE', '0.2x'],
-    ['pro', 'pro', '1x PRO', '1x'],
+    ['pro', 'pro', 'PRO', '1x'],
     ['ultra_5x', 'ultra5', '5x ULTRA', '5x'],
     ['ultra_20x', 'ultra20', '20x ULTRA', '20x']
   ];
@@ -919,7 +919,7 @@ test('8. 指针拖拽惯性、行内实付保存/取消与高精度套餐下拉�
 
   assert.equal(optFree.badgeText, 'FREE');
   assert.match(optFree.priceText, /\$0\/月 · 免费/);
-  assert.equal(optPro.badgeText, '1x PRO');
+  assert.equal(optPro.badgeText, 'PRO');
   assert.match(optPro.priceText, /^\$\d+(?:\.\d{2})?\/月$/);
   assert.equal(optU5.badgeText, '5x ULTRA');
   assert.equal(optU5.badgeCls, 'ag-pt-badge-ultra5');
@@ -1238,7 +1238,7 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
     core
   );
   assert.equal(mPro.visualTier, 'pro');
-  assert.equal(mPro.badgeLabel, '1x PRO');
+  assert.equal(mPro.badgeLabel, 'PRO');
   assert.equal(mPro.isPaid, true);
 
   const mFree = redesign.resolveAccountVisualTierMeta(
@@ -1261,7 +1261,7 @@ test('12. 第三轮第 4 项：共享金属铁牌 API 准确区分付费与 Free
     core
   );
   assert.equal(mCrossAccPro.visualTier, 'pro');
-  assert.equal(mCrossAccPro.badgeLabel, '1x PRO');
+  assert.equal(mCrossAccPro.badgeLabel, 'PRO');
 
   const sharedCss = redesign.buildMetallicTierBadgeCss({
     scope: '',

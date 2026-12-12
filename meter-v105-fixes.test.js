@@ -539,9 +539,8 @@ test('账号与额度页回归：9 个账号刷新第 2 页账号后筛选 Pro/U
   const pro2Bar = pro2Row.querySelector('[data-bar-key="gemini:5h"]');
   const pro2Est = pro2Bar ? pro2Bar.querySelector('.ag-ac-pool-est') : null;
   assert.ok(pro2Est);
-  assert.equal(pro2Est.getAttribute('data-est-remaining-tokens'), '12000000', '同级 Pro 账号 80% 应按同套餐历史基线倒推 12M');
-  assert.match(pro2Est.textContent, /约剩 12M/);
-  assert.match(pro2Est.textContent, /Pro 参考/);
+  assert.equal(pro2Est.getAttribute('data-est-remaining-tokens'), null, '无本机实测消耗的备用号严禁跨账号借用其他 Pro 基线');
+  assert.match(pro2Est.textContent, /待本机消耗后倒推/);
 
   uiMod.abortAllAccountQuotaRefreshMotions(root);
 });
@@ -779,7 +778,7 @@ test('Issue #208 回归：8 个面板布尔开关顶层提交可持久化到 cus
     sidebarStatusReserveSpace: false,
     sidebarStatusFilterBarEnabled: false,
     sidebarStatusRememberFilter: false,
-    fileLinkContextMenuEnabled: false
+    fileLinkContextMenuEnabled: true
   };
   try {
     // 1. 初始默认值应与前端约定一致

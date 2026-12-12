@@ -1,7 +1,7 @@
 {
   "name": "context-viewer",
   "displayName": "AGY-Context",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "description": "Real-time context window usage, quota forecast, and multi-account switcher for Antigravity.",
   "logo": "assets/logo.png",
   "homepage": "https://github.com/elviscjn-cjn/antigravity-context-viewer",

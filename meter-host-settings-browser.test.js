@@ -672,19 +672,13 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg.shadowRoot;
       const settingsSelects = Array.from(sr.querySelectorAll('[data-ag-ns-select]'));
-      // 切到「账号与额度」子页确认旧「订阅与费用估算」卡片已移除
-      const backBtn = sr.getElementById('ag-ns-btn-back-hub');
-      if (backBtn) backBtn.click();
-      const accCatBtn = sr.getElementById('ag-ns-cat-accounts');
-      if (accCatBtn) accCatBtn.click();
       const hasBillingCard = Boolean(sr.getElementById('ag-ns-sec-billing') || sr.getElementById('ag-ns-sel-planTier'));
-      const accountsSubTitle = sr.getElementById('ag-ns-subpage-title')?.textContent?.trim() || '';
-
       // 切换到左栏同级「账号与额度」页验证历史阈值规则区四项监控额度下拉
       const accNav = document.getElementById('ag-cm-host-settings-accounts-nav');
       if (accNav) accNav.click();
       const accPg = document.getElementById('ag-cm-host-accounts-page');
       const accSr = accPg.shadowRoot;
+      const accountsSubTitle = accNav?.textContent?.trim() || '';
       const sec = accSr.getElementById('ag-ns-sec-accounts');
       if (sec) {
         sec.open = true;
@@ -756,16 +750,14 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
     await new Promise((r) => setTimeout(r, 80));
     const shotAutoSwitch = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, '04-native-settings-autoswitch-4targets.png'), Buffer.from(shotAutoSwitch.data, 'base64'));
-    // 切回 Context Viewer 更新子页并保持在底部，以便继续验证滚轮回顶与键盘导航
+    // 切回 Context Viewer 主页并切到语言与关于标签保持在底部，以便继续验证滚轮回顶与键盘导航
     await cdp.evaluate(`(() => {
       const nav = document.getElementById('ag-cm-host-settings-nav');
       if (nav) nav.click();
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg && pg.shadowRoot;
-      const backBtn = sr && sr.getElementById('ag-ns-btn-back-hub');
-      if (backBtn && !backBtn.hidden) backBtn.click();
-      const updCat = sr && sr.getElementById('ag-ns-cat-updates');
-      if (updCat) updCat.click();
+      const aboutTab = sr && sr.getElementById('ag-ns-flat-tab-about');
+      if (aboutTab) aboutTab.click();
       if (pg) pg.scrollTop = pg.scrollHeight;
     })()`);
     await new Promise((r) => setTimeout(r, 60));

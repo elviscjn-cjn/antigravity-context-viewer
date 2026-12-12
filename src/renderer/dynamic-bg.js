@@ -5019,7 +5019,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     const activeLang = (g && typeof g.__AG_PANEL_LANG__ === 'string') ? g.__AG_PANEL_LANG__ : 'zh-CN';
     const tr = (k) => resolveText(k, activeLang, tFn);
     return `
-  <div id="ag-ns-sec-dynamic-bg" class="ag-ns-group" data-section-id="dynamic-bg-card" data-ag-ns-subpage="appearance" hidden>
+  <div id="ag-ns-sec-dynamic-bg" class="ag-ns-group" data-section-id="dynamic-bg-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="dynamicBg.group.title">${tr('dynamicBg.group.title')}</h2>
     <div class="ag-ns-card">
       <div id="ag-dbg-row-enabled" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgEnabled">

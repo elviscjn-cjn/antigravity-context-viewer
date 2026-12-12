@@ -231,11 +231,11 @@ test('回复底部单次请求遥测微标：默认开启、多步汇总自动�
   try {
     const api = h.sandbox.__AGContextMeter;
 
-    // 1. #161 极简默认配置下默认关闭，显式开启后可正常渲染与交互
+    // 1. 默认开启，且可通过设置开关关闭
     const footerState = api.getTurnFooterStatsForTest();
-    assert.equal(footerState.enabled, false, 'showTurnFooterStats 默认必须为关闭');
+    assert.equal(footerState.enabled, true, 'showTurnFooterStats 默认必须为开启');
     const chk = h.elements.get('chk-show-turn-footer-stats');
-    assert.equal(chk.checked, false, '设置面板控件初始状态必须同步为未勾选');
+    assert.equal(chk.checked, true, '设置面板控件初始状态必须同步为已勾选');
     api.dispose?.();
     const h2 = harness({ ag_show_turn_footer_stats: 'true' });
     const api2 = h2.sandbox.__AGContextMeter;

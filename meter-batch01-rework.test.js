@@ -1077,7 +1077,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     assert.equal(sidebarCheck.activeAfterCancel, 'Demo Ultra', '登录取消必须保留原账号');
     assert.equal(sidebarCheck.confirmRemoved, true, '快捷切号菜单必须移除多余的底部二次确认条，支持单击直切');
     assert.equal(sidebarCheck.nameAfterSwitch, 'Dev Pro', '宿主确认切号后胶囊名称必须同步更新');
-    assert.equal(sidebarCheck.planAfterSwitch, '1x PRO', '宿主确认切号后 Google AI Pro 胶囊铁牌文案应为 1x PRO');
+    assert.equal(sidebarCheck.planAfterSwitch, 'PRO', '宿主确认切号后 Google AI Pro 胶囊铁牌文案应为 PRO');
     assert.equal(sidebarCheck.dualRingInfo.exists, true, 'Pro 标签右侧必须渲染双弧模型用量圆环');
     assert.equal(sidebarCheck.dualRingInfo.hidden, false, '已登录状态下双弧模型用量圆环必须可见');
     assert.equal(sidebarCheck.dualRingInfo.hasNativeTitle, false, '双弧圆环不得挂原生 title 与自绘短提示重叠');
@@ -1308,7 +1308,7 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
     })()`);
 
     assert.equal(accountsPageCheck.heroName, 'Dev Pro', '账号页首紧凑身份卡必须实时同步当前生效账号');
-    assert.equal(accountsPageCheck.heroPlan, '1x PRO', '账号设置页右上角必须复用侧栏铁牌档位文案');
+    assert.equal(accountsPageCheck.heroPlan, 'PRO', '账号设置页右上角必须复用侧栏铁牌档位文案');
     assert.equal(accountsPageCheck.heroPlanTier, 'pro', 'Pro 账号设置页铁牌必须正确标记 data-tier="pro"');
     assert.equal(accountsPageCheck.heroPlanHasMetallicBadge, true, '账号设置页右上角必须复用共享金属铁牌组件');
     assert.equal(accountsPageCheck.hasLegacySharedPoolsSec, false, '底部重复的共享额度池区块必须已移除');

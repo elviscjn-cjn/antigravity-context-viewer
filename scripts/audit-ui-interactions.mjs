@@ -857,8 +857,8 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
 
     for (const [navId, pageId, label] of [
       ['ag-cm-host-settings-nav', 'ag-cm-host-settings-page', '设置-Context Meter'],
-      ['ag-cm-host-settings-compact-nav', 'ag-cm-host-compact-progress-page', '设置-压缩进度'],
-      ['ag-cm-host-settings-accounts-nav', 'ag-cm-host-accounts-page', '设置-账号与额度']
+      ['ag-cm-host-settings-accounts-nav', 'ag-cm-host-accounts-page', '设置-账号与额度'],
+      ['ag-cm-host-settings-models-nav', 'ag-cm-host-models-page', '设置-模型设置']
     ]) {
       pageReports[label] = await cdp.evaluate(`(async () => {
         const nav = document.getElementById(${JSON.stringify(navId)});
@@ -882,12 +882,12 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
       const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       const allPageIds = [
         'ag-cm-host-settings-page',
-        'ag-cm-host-compact-progress-page',
-        'ag-cm-host-accounts-page'
+        'ag-cm-host-accounts-page',
+        'ag-cm-host-models-page'
       ];
       const navCases = [
         { navId: 'ag-cm-host-settings-nav', expectedPageId: 'ag-cm-host-settings-page', label: '点击 Context Meter 导航项' },
-        { navId: 'ag-cm-host-settings-compact-nav', expectedPageId: 'ag-cm-host-compact-progress-page', label: '点击 压缩进度 导航项' },
+        { navId: 'ag-cm-host-settings-models-nav', expectedPageId: 'ag-cm-host-models-page', label: '点击 模型设置 导航项' },
         { navId: 'ag-cm-host-settings-accounts-nav', expectedPageId: 'ag-cm-host-accounts-page', label: '点击 账号与额度 导航项' },
         { navId: '__HOST__', expectedPageId: null, label: '切回宿主原生设置项' },
         { navId: 'ag-cm-host-settings-accounts-nav', expectedPageId: 'ag-cm-host-accounts-page', label: '再次点回 账号与额度 导航项' }
@@ -1160,13 +1160,16 @@ export async function runFullUiAudit({ windowMode = 'normal' } = {}) {
           // 测试设置页自定义下拉菜单弹出可见与 Esc 关闭（如在分类目录页则先进入包含下拉菜单的子页）
           const ddTrig = nsRoot.querySelector('.ag-ns-dd-trigger');
           if (ddTrig) {
-            const subpageEl = ddTrig.closest('[data-ag-ns-subpage]');
+            const subpageEl = ddTrig.closest('[data-ag-ns-flat-tab], [data-ag-ns-subpage]');
+            const flatTabKey = subpageEl?.getAttribute?.('data-ag-ns-flat-tab') || '';
             const subpageKey = subpageEl?.getAttribute?.('data-ag-ns-subpage') || '';
             let openedSubpage = false;
-            if (subpageEl && subpageEl.hidden && subpageKey) {
-              const catBtn = nsRoot.querySelector('[data-ag-ns-cat="' + subpageKey + '"]');
-              if (catBtn) {
-                catBtn.click();
+            if (subpageEl && subpageEl.hidden) {
+              const tabBtn = flatTabKey
+                ? nsRoot.querySelector('[data-ag-ns-flat-trigger="' + flatTabKey + '"]')
+                : (subpageKey ? nsRoot.querySelector('[data-ag-ns-cat="' + subpageKey + '"]') : null);
+              if (tabBtn) {
+                tabBtn.click();
                 await sleep(60);
                 openedSubpage = true;
               }

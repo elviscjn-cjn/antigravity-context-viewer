@@ -4387,7 +4387,7 @@
     }).join('');
 
     return `
-  <div id="ag-ns-sec-typing-fx" class="ag-ns-group" data-section-id="typing-prediction-fx-card" data-ag-ns-subpage="appearance" hidden>
+  <div id="ag-ns-sec-typing-fx" class="ag-ns-group" data-section-id="typing-prediction-fx-card" data-ag-ns-subpage="appearance" data-ag-ns-flat-tab="visual" hidden>
     <h2 class="ag-ns-group-title" data-i18n="typingPredictionFx.group.title">${tr('typingPredictionFx.group.title')}</h2>
     <div class="ag-ns-card">
       <div id="ag-tfx-row-enabled" class="ag-ns-row is-switch-row" data-ag-tfx-switch-row="enabled">

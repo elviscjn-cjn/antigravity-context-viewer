@@ -6744,19 +6744,19 @@ function sanitizeDynamicBgPrefs(raw) {
 const DEFAULT_DISPLAY_MODE_PRESETS = Object.freeze({
   compact: Object.freeze({
     sessionStatusPill: false,
-    composerStatusBar: false,
+    composerStatusBar: true,
     topbarUsage: false,
     radialOrb: false,
     sessionFourViews: false,
-    profileHome: false
+    profileHome: true
   }),
   full: Object.freeze({
     sessionStatusPill: false,
-    composerStatusBar: false,
+    composerStatusBar: true,
     topbarUsage: true,
     radialOrb: false,
     sessionFourViews: false,
-    profileHome: false
+    profileHome: true
   })
 });
 
@@ -6941,13 +6941,13 @@ function getPluginSettings(options = {}) {
     capsuleMetricFontSize: resolvedCapsuleMetricFontSize,
     panelLanguage: hasExplicitPanelLanguage ? uiPrefs.panelLanguage : 'zh-CN',
     panelLanguageExplicit: hasExplicitPanelLanguage,
-    showTurnFooterStats: uiPrefs.showTurnFooterStats === true,
-    showComposerQuotaSummary: uiPrefs.showComposerQuotaSummary === true,
+    showTurnFooterStats: uiPrefs.showTurnFooterStats !== false,
+    showComposerQuotaSummary: uiPrefs.showComposerQuotaSummary !== false,
     simplifiedModelPickerEnabled: uiPrefs.simplifiedModelPickerEnabled === true,
     nextPromptEnabled: uiPrefs.nextPromptEnabled === true,
     sessionFourViewsEnabled: uiPrefs.sessionFourViewsEnabled === true,
-    profileHomeEnabled: uiPrefs.profileHomeEnabled === true,
-    codeCollapseEnabled: uiPrefs.codeCollapseEnabled === true,
+    profileHomeEnabled: uiPrefs.profileHomeEnabled !== false,
+    codeCollapseEnabled: uiPrefs.codeCollapseEnabled !== false,
     sessionStatusPillEnabled: uiPrefs.sessionStatusPillEnabled === true,
     rightPaneNativePopoverEntry: uiPrefs.rightPaneNativePopoverEntry !== false,
     rightPaneShowRecentTurns: uiPrefs.rightPaneShowRecentTurns !== false,
@@ -6968,17 +6968,17 @@ function getPluginSettings(options = {}) {
     compactModeToggleGuideSeen: uiPrefs.compactModeToggleGuideSeen === true,
     dualModeShowcaseV1017Seen: uiPrefs.dualModeShowcaseV1017Seen === true,
     showTopbarThemeSwitch: uiPrefs.showTopbarThemeSwitch === true,
-    fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled === true,
-    sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'enhanced' || uiPrefs.sidebarContextMenuMode === 'compat')
+    fileLinkContextMenuEnabled: uiPrefs.fileLinkContextMenuEnabled !== false,
+    sidebarContextMenuMode: (uiPrefs.sidebarContextMenuMode === 'native' || uiPrefs.sidebarContextMenuMode === 'compat')
       ? uiPrefs.sidebarContextMenuMode
-      : 'native',
+      : 'enhanced',
     shareButtonPosition: (uiPrefs.shareButtonPosition === 'top-right' || uiPrefs.shareButtonPosition === 'top-left' || uiPrefs.shareButtonPosition === 'bottom-right' || uiPrefs.shareButtonPosition === 'bottom-left')
       ? uiPrefs.shareButtonPosition
       : 'off',
     shareButtonShowLabel: uiPrefs.shareButtonShowLabel === true,
     turnBranchEnabled: uiPrefs.turnBranchEnabled === true,
-    sidebarQuickPinEnabled: uiPrefs.sidebarQuickPinEnabled === true,
-    sidebarAccountWidgetEnabled: uiPrefs.sidebarAccountWidgetEnabled === true,
+    sidebarQuickPinEnabled: uiPrefs.sidebarQuickPinEnabled !== false,
+    sidebarAccountWidgetEnabled: uiPrefs.sidebarAccountWidgetEnabled !== false,
     themeMode: (uiPrefs.themeMode === 'light' || uiPrefs.themeMode === 'dark') ? uiPrefs.themeMode : 'auto',
     displayMode: uiPrefs.displayMode === 'compact' ? 'compact' : 'full',
     displayModePresets: normalizeDisplayModePresets(uiPrefs.displayModePresets),
@@ -19040,6 +19040,269 @@ function archiveColdPricingLedger(overridePathOrDir, options = {}) {
   return res;
 }
 
+let cachedAccountApiUsageSummary = { sig: '', atMs: 0, value: null };
+
+function classifyLedgerCallQuotaPoolKey(call) {
+  if (!call || typeof call !== 'object') return null;
+  const raw = String(
+    call.model
+    || call.modelExactId
+    || call.modelLabel
+    || call.rawPlaceholderId
+    || ''
+  ).trim().toLowerCase();
+  if (!raw) return null;
+  if (/(claude|anthropic|opus|sonnet|haiku|gpt|openai|codex|\bo1\b|\bo3\b|\bo4\b|chatgpt)/i.test(raw)) {
+    return 'shared_3p_pool';
+  }
+  if (/(gemini|neon|hydrogen|carbon|flash|google)/i.test(raw)) {
+    return 'shared_gemini_main';
+  }
+  return null;
+}
+
+function resolveLedgerCallTimestampMs(call) {
+  if (!call || typeof call !== 'object') return 0;
+  const candidates = [call.timestampMs, call.tsMs, call.recordedAtMs, call.timestamp, call.recordedAt, call.createdAt, call.date];
+  for (const c of candidates) {
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) {
+      return c > 1e11 ? c : c * 1000;
+    }
+    if (typeof c === 'string' && c.trim()) {
+      const n = Number(c);
+      if (Number.isFinite(n) && n > 1e9) return n > 1e11 ? n : n * 1000;
+      const parsed = Date.parse(c);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return 0;
+}
+
+function resolveLedgerCallCostUsd(call) {
+  if (!call || typeof call !== 'object') return 0;
+  const direct = Number(call.costUsd ?? call.costUSD);
+  if (Number.isFinite(direct) && direct >= 0) return direct;
+  try {
+    const calc = calculateRequestApiCost(call);
+    if (calc && calc.isPriced && Number.isFinite(calc.costUSD) && calc.costUSD >= 0) {
+      return calc.costUSD;
+    }
+  } catch { }
+  return 0;
+}
+
+function computeAccountApiUsageSummary(accounts = [], options = {}) {
+  const nowMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : Date.now();
+  const targetDir = options.agDir || options.stateDir || options.targetDir || undefined;
+  const acctList = Array.isArray(accounts) ? accounts.filter(Boolean) : [];
+  const hasExplicitCalls = Array.isArray(options.calls) || (options.calls && typeof options.calls === 'object');
+
+  const ledgerPath = path.resolve(getPricingLedgerPath(targetDir));
+  const statSig = (filePath) => {
+    try {
+      if (!fs.existsSync(filePath)) return '0';
+      const st = fs.statSync(filePath);
+      return `${st.size}:${Math.round(st.mtimeMs)}`;
+    } catch { return '0'; }
+  };
+  const winSigParts = acctList.map(a => {
+    const sc = String(a.accountScopeKey || a.email || '').trim().toLowerCase();
+    const pools = Array.isArray(a.quotaSnapshot?.pools) ? a.quotaSnapshot.pools : [];
+    const rs = pools.map(p => (Array.isArray(p?.buckets) ? p.buckets.map(b => `${b.windowKey || b.windowShort || ''}:${b.resetAtMs || 0}`).join(',') : '')).join(';');
+    return `${sc}=${rs}`;
+  }).join('|');
+  const cacheSig = hasExplicitCalls
+    ? ''
+    : `${ledgerPath}|${statSig(ledgerPath)}|${statSig(ledgerPath.replace(/\.json$/i, '.sqlite'))}|${statSig(ledgerPath.replace(/\.json$/i, '.sqlite-wal'))}|${statSig(ledgerPath.replace(/\.json$/i, '.cold-archive.sqlite'))}|${Math.floor(nowMs / 30000)}|${winSigParts}`;
+
+  if (cacheSig && cachedAccountApiUsageSummary.sig === cacheSig && cachedAccountApiUsageSummary.value) {
+    return cachedAccountApiUsageSummary.value;
+  }
+
+  // 构建各账号各配额池/窗口的本周期时间窗 [windowStartMs, nowMs]
+  const accountWindowsByScope = new Map();
+  const scopeAliases = new Map();
+  const registerAlias = (rawKey, canonical) => {
+    const clean = String(rawKey || '').trim().toLowerCase();
+    if (clean && canonical) scopeAliases.set(clean, canonical);
+  };
+  for (const acc of acctList) {
+    const scopeKey = String(acc.accountScopeKey || acc.email || '').trim().toLowerCase();
+    if (!scopeKey) continue;
+    registerAlias(scopeKey, scopeKey);
+    if (acc.email) {
+      const normEmail = String(acc.email).trim().toLowerCase();
+      registerAlias(normEmail, scopeKey);
+      registerAlias(buildAccountScopeKey(normEmail), scopeKey);
+    }
+    const winMap = new Map();
+    const pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools : [];
+    for (const pl of pools) {
+      const poolKey = String(pl?.poolKey || '').trim();
+      if (!poolKey) continue;
+      const bkts = Array.isArray(pl?.buckets) ? pl.buckets : [];
+      for (const bk of bkts) {
+        const wkRaw = String(bk?.windowKey || bk?.windowShort || '').toLowerCase();
+        const winKey = (wkRaw === '5h' || wkRaw.endsWith(':5h')) ? '5h'
+          : ((wkRaw === 'weekly' || wkRaw === '7d' || wkRaw.endsWith(':7d')) ? 'weekly' : '');
+        if (!winKey) continue;
+        const durationMs = winKey === '5h' ? (5 * 3600 * 1000) : (7 * 86400 * 1000);
+        const resetAtMs = Number(bk?.resetAtMs);
+        const windowStartMs = (Number.isFinite(resetAtMs) && resetAtMs > nowMs && (resetAtMs - nowMs) <= durationMs + 3600 * 1000)
+          ? (resetAtMs - durationMs)
+          : (nowMs - durationMs);
+        winMap.set(`${poolKey}::${winKey}`, {
+          poolKey,
+          winKey,
+          windowStartMs,
+          windowEndMs: nowMs,
+          windowLedgerTokens: 0,
+          windowCostUsd: 0,
+          windowCallCount: 0
+        });
+      }
+    }
+    accountWindowsByScope.set(scopeKey, winMap);
+  }
+
+  let callsIterable = [];
+  if (hasExplicitCalls) {
+    callsIterable = Array.isArray(options.calls) ? options.calls : Object.values(options.calls);
+  } else {
+    try {
+      const ledger = loadPricingLedger(targetDir, { readOnly: true });
+      if (ledger && ledger.calls && typeof ledger.calls === 'object') {
+        callsIterable = Object.values(ledger.calls);
+      }
+    } catch {
+      callsIterable = [];
+    }
+  }
+
+  const todayDate = new Date(nowMs);
+  const todayStartMs = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate()).getTime();
+  const rolling7dStartMs = nowMs - (7 * 86400 * 1000);
+
+  const accAggMap = new Map();
+  const ensureAgg = (scopeKey) => {
+    let cur = accAggMap.get(scopeKey);
+    if (!cur) {
+      cur = {
+        accountScopeKey: scopeKey,
+        totalApiCostUsd: 0,
+        rolling7dApiCostUsd: 0,
+        todayApiCostUsd: 0,
+        totalTokens: 0,
+        rolling7dTokens: 0,
+        todayTokens: 0,
+        callCount: 0,
+        _poolTotTokens: Object.create(null),
+        _poolTotCostUsd: Object.create(null)
+      };
+      accAggMap.set(scopeKey, cur);
+    }
+    return cur;
+  };
+
+  // 先确保所有传入账号都有初始条目（无本机记录时为 0）
+  for (const scopeKey of accountWindowsByScope.keys()) {
+    ensureAgg(scopeKey);
+  }
+
+  for (const call of callsIterable) {
+    if (!call || typeof call !== 'object') continue;
+    if (call.accountAttributionConfidence === 'unattributed') continue;
+    const rawScope = String(call.accountScopeKey || call.accountEmail || call.email || '').trim().toLowerCase();
+    if (!rawScope || rawScope === 'unattributed') continue;
+    const canonicalScope = scopeAliases.get(rawScope)
+      || (rawScope.includes('@') ? scopeAliases.get(buildAccountScopeKey(rawScope)) : null)
+      || rawScope;
+
+    const u = getCallTokenBreakdown(call);
+    const tot = u.tot || (u.inp + u.cap + u.out);
+    const costUsd = resolveLedgerCallCostUsd(call);
+    if (tot <= 0 && costUsd <= 0) continue;
+
+    const tsMs = resolveLedgerCallTimestampMs(call);
+    const agg = ensureAgg(canonicalScope);
+    agg.totalTokens += tot;
+    agg.totalApiCostUsd += costUsd;
+    agg.callCount += 1;
+    if (tsMs >= rolling7dStartMs && tsMs <= nowMs + 60000) {
+      agg.rolling7dTokens += tot;
+      agg.rolling7dApiCostUsd += costUsd;
+    }
+    if (tsMs >= todayStartMs && tsMs <= nowMs + 60000) {
+      agg.todayTokens += tot;
+      agg.todayApiCostUsd += costUsd;
+    }
+
+    const poolKey = classifyLedgerCallQuotaPoolKey(call);
+    if (poolKey) {
+      agg._poolTotTokens[poolKey] = (agg._poolTotTokens[poolKey] || 0) + tot;
+      agg._poolTotCostUsd[poolKey] = (agg._poolTotCostUsd[poolKey] || 0) + costUsd;
+      const winMap = accountWindowsByScope.get(canonicalScope);
+      if (winMap && tsMs > 0) {
+        for (const winKey of ['5h', 'weekly']) {
+          const w = winMap.get(`${poolKey}::${winKey}`);
+          if (w && tsMs >= w.windowStartMs && tsMs <= w.windowEndMs + 60000) {
+            w.windowLedgerTokens += tot;
+            w.windowCostUsd += costUsd;
+            w.windowCallCount += 1;
+          }
+        }
+      }
+    }
+  }
+
+  const result = {};
+  for (const [scopeKey, agg] of accAggMap.entries()) {
+    const poolAvgUsdPerM = {};
+    for (const pk of Object.keys(agg._poolTotTokens)) {
+      const pTok = agg._poolTotTokens[pk] || 0;
+      const pUsd = agg._poolTotCostUsd[pk] || 0;
+      if (pTok > 0 && pUsd > 0) {
+        poolAvgUsdPerM[pk] = Number(((pUsd / pTok) * 1e6).toFixed(4));
+      }
+    }
+    const poolWindows = {};
+    const winMap = accountWindowsByScope.get(scopeKey);
+    if (winMap) {
+      for (const [subKey, w] of winMap.entries()) {
+        poolWindows[subKey] = {
+          poolKey: w.poolKey,
+          winKey: w.winKey,
+          windowStartMs: w.windowStartMs,
+          windowLedgerTokens: Math.round(w.windowLedgerTokens),
+          windowCostUsd: Number(w.windowCostUsd.toFixed(4)),
+          windowCallCount: w.windowCallCount,
+          poolAvgUsdPerM: poolAvgUsdPerM[w.poolKey] ?? null
+        };
+      }
+    }
+    result[scopeKey] = {
+      accountScopeKey: scopeKey,
+      totalApiCostUsd: Number(agg.totalApiCostUsd.toFixed(4)),
+      rolling7dApiCostUsd: Number(agg.rolling7dApiCostUsd.toFixed(4)),
+      todayApiCostUsd: Number(agg.todayApiCostUsd.toFixed(4)),
+      totalTokens: Math.round(agg.totalTokens),
+      rolling7dTokens: Math.round(agg.rolling7dTokens),
+      todayTokens: Math.round(agg.todayTokens),
+      callCount: agg.callCount,
+      avgUsdPerMillionTokens: (agg.totalTokens > 0 && agg.totalApiCostUsd > 0)
+        ? Number(((agg.totalApiCostUsd / agg.totalTokens) * 1e6).toFixed(4))
+        : null,
+      poolAvgUsdPerM,
+      poolWindows
+    };
+  }
+
+  if (cacheSig) {
+    cachedAccountApiUsageSummary = { sig: cacheSig, atMs: nowMs, value: result };
+  }
+  return result;
+}
+
 module.exports = {
   projectMemoryRequest,
   getInstalledMeterVersion,
@@ -19148,6 +19411,7 @@ module.exports = {
   pruneLedgerRepairBackups,
   cleanupUpgradeLedgerBackups,
   loadPricingLedger,
+  computeAccountApiUsageSummary,
   savePricingLedger,
   archiveColdPricingLedger,
   exportSqliteLedgerToJsonSync,

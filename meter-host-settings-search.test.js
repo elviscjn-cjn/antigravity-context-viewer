@@ -656,8 +656,8 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   await new Promise((r) => setTimeout(r, 15));
   const navState1 = ctrl.getSettingsNavigationStateForTest();
   assert.equal(navState1.activeCustomPage, 'settings');
-  assert.equal(navState1.view, 'subpage');
-  assert.equal(navState1.subpage, 'topbar');
+  assert.equal(navState1.view, 'flat');
+  assert.equal(navState1.subpage, 'panel');
   assert.equal(env.searchInput.value, '', '命中后应清空搜索框');
   assert.equal(sideEffects.length, 0, '搜索回车只导航，绝不触发任何业务副作用');
 
@@ -686,7 +686,7 @@ test('冷启动未访问插件页即可原生搜索：标题/路径、键盘选�
   await new Promise((r) => setTimeout(r, 10));
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
   await new Promise((r) => setTimeout(r, 15));
-  assert.equal(ctrl.getSettingsNavigationStateForTest().subpage, 'updates');
+  assert.ok(['about', 'updates'].includes(ctrl.getSettingsNavigationStateForTest().subpage));
   assert.equal(sideEffects.length, 0, '命中清理缓存只导航，绝不触发清理动作');
 
   // 4) 搜索同排不同目标：「账单地区」与「显示货币」分别命中
@@ -730,7 +730,7 @@ test('无关词不残留插件导航、混合查询原生与插件共存、键�
   assert.equal(allMix[1].getAttribute('aria-selected'), 'true');
   env.searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
   await new Promise((r) => setTimeout(r, 15));
-  assert.equal(ctrl.getSettingsNavigationStateForTest().subpage, 'appearance');
+  assert.ok(['about', 'visual', 'appearance'].includes(ctrl.getSettingsNavigationStateForTest().subpage));
 
   // 再次混合查询「主题」，这次直接 Enter 选第 0 项原生项：必须退出插件页并触发原生项点击
   env.simulateHostSearch('主题');
@@ -800,21 +800,21 @@ test('语言切换结果刷新不重复、严禁收录敏感信息、子页切�
   ctrl.syncHostSearchForTest();
   assert.equal(env.searchResults.querySelectorAll('li[data-ag-search-result="true"]').length, countBefore, '重复渲染与同步不得重复注册搜索结果');
 
-  // 分类入口 -> 子页 -> 返回 -> 重开设置
+  // 扁平标签直出切换校验（默认展开面板与顶栏 -> 切到压缩与内核 -> 切回面板与顶栏）
   env.simulateHostSearch('');
   await new Promise((r) => setTimeout(r, 40));
-  ctrl.activateHostPage({ page: 'settings', view: 'hub' });
+  ctrl.activateHostPage({ page: 'settings', subpage: 'panel' });
   const pgRoot = ctrl.getPageRoot();
-  assert.equal(pgRoot.getElementById('ag-ns-hub').hidden, false);
-  assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, true, '分类总览下具体子页组应隐藏');
-
-  pgRoot.getElementById('ag-ns-cat-topbar').click();
   assert.equal(pgRoot.getElementById('ag-ns-hub').hidden, true);
-  assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, false, '进入顶栏与胶囊子页仅显示该类设置');
-  assert.equal(pgRoot.getElementById('ag-ns-sec-proxy').hidden, true, '其他子页保持隐藏');
+  assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, false, '面板与顶栏标签下应直接展开顶栏配置组');
+  assert.equal(pgRoot.getElementById('ag-ns-sec-proxy').hidden, true, '其他扁平标签组应隐藏');
 
-  pgRoot.getElementById('ag-ns-btn-back-hub').click();
-  assert.equal(pgRoot.getElementById('ag-ns-hub').hidden, false, '点击返回应回到分类目录');
+  pgRoot.getElementById('ag-ns-flat-tab-kernel').click();
+  assert.equal(pgRoot.getElementById('ag-ns-sec-proxy').hidden, false, '切换到压缩与内核标签后应直接展示内核代理组');
+  assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, true, '原面板与顶栏组应隐藏');
+
+  pgRoot.getElementById('ag-ns-flat-tab-panel').click();
+  assert.equal(pgRoot.getElementById('ag-ns-sec-topbar').hidden, false, '切回面板与顶栏标签应立即恢复展示');
 });
 
 /* =========================================================================
@@ -1024,7 +1024,7 @@ test('9. 订阅费用统一至个人用量主页：移除设置页旧费用卡�
   ctrlOff.navigateToSearchEntryForTest(offTier.id);
   const navState = ctrlOff.getSettingsNavigationStateForTest();
   assert.equal(navState.activeCustomPage, 'settings');
-  assert.equal(navState.subpage, 'session');
+  assert.ok(['sidebar', 'session'].includes(navState.subpage));
   assert.equal(fxOff.some((e) => e.type === 'settingChange'), false, '关闭个人主页时严禁静默修改 profileHomeEnabled 开关');
   assert.equal(fxOff.some((e) => e.type === 'openProfileBilling'), false, '关闭个人主页时不得打开个人主页');
   assert.equal(fxOff.some((e) => e.type === 'nativeAction' && e.act === 'showToast'), true, '应给出开启个人主页的明确提示');

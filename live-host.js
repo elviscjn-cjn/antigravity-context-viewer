@@ -2308,9 +2308,17 @@ function createLiveRequestHandler({
           if (typeof mgr.hydrateMissingAvatars === 'function') {
             void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
           }
+          const overviewState = mgr.getOverviewState();
+          let accountUsageByScope = {};
+          try {
+            if (typeof collector.computeAccountApiUsageSummary === 'function') {
+              accountUsageByScope = collector.computeAccountApiUsageSummary(overviewState.accounts || []);
+            }
+          } catch { }
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({
-            ...mgr.getOverviewState(),
+            ...overviewState,
+            accountUsageByScope,
             openWindowCount: resolveOpenWindowCount()
           }));
           return;

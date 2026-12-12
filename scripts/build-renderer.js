@@ -48,7 +48,6 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'insights-and-views.js',
   'plugin-gate.js',
   'session-export.js',
-  'conversation-details.js',
   'project-memory.js'
 ]);
 
@@ -282,7 +281,6 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_MODEL_SPEED_COMPARE_MODULE */', () => modelSpeedCompare)
     .replace('  /* @INSERT_INSIGHTS_AND_VIEWS_MODULE */', () => insightsAndViews)
     .replace('  /* @INSERT_TURN_BRANCH_MODULE */', () => turnBranch)
-    .replace('  /* @INSERT_CONVERSATION_DETAILS_MODULE */', () => readOptionalRendererModule('conversation-details.js'))
     .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
     .replace('  /* @INSERT_FULL_SESSION_PANEL_MODULE */', () => fullSessionPanel)
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)

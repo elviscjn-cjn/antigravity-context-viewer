@@ -1236,7 +1236,7 @@ test('13. 双模式预设持久化（精简默认保留状态胶囊）与全项�
     // 1) 默认值：#161 极简默认配置下附加挂件均默认关闭，仅完整模式默认保留顶栏入口
     const init = collector.getPluginSettings({ targetDir: tmpDir });
     assert.equal(init.displayModePresets.compact.sessionStatusPill, false);
-    assert.equal(init.displayModePresets.compact.composerStatusBar, false);
+    assert.equal(init.displayModePresets.compact.composerStatusBar, true);
     assert.equal(init.displayModePresets.compact.topbarUsage, false);
     assert.equal(init.displayModePresets.compact.radialOrb, false);
     assert.equal(init.displayModePresets.full.radialOrb, false);

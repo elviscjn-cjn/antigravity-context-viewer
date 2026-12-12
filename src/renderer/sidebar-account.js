@@ -308,7 +308,7 @@ function createSidebarAccountController(deps = {}) {
       return { text: 'PLUS', fullText: 'Google AI Plus', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'plus', isPaid: true };
     }
     if (code === 'PRO' || /\bpro\b/.test(low)) {
-      return { text: '1x PRO', fullText: 'Google AI Pro', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'pro', isPaid: true };
+      return { text: 'PRO', fullText: 'Google AI Pro', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'pro', isPaid: true };
     }
     if (code === 'FREE' || low.includes('free') || low.includes('standard')) {
       return { text: 'FREE', fullText: 'Free', isUltra: false, unknown: false, visualTier: 'free', specKey: 'free', isPaid: false };
@@ -2048,6 +2048,7 @@ ${sharedTierBadgeCss}
   <div class="sa-pop-header">
     <span id="ag-sa-pop-title" class="sa-pop-title"></span>
     <span class="sa-pop-head-right">
+      <span id="ag-sa-pop-api-val" class="sa-pop-count" hidden style="font-variant-numeric:tabular-nums;"></span>
       <span id="ag-sa-pop-count" class="sa-pop-count">0</span>
     </span>
   </div>
@@ -2926,6 +2927,10 @@ ${sharedTierBadgeCss}
     lastDualQuota = dualQuota;
     const planInfo = activeAcc ? normalizePlanBadge(activeAcc, quotaView, planStatus) : { text: '', fullText: '', isUltra: false, unknown: true, visualTier: 'unknown', specKey: 'unknown', isPaid: false };
 
+    const usageMap = (st.accountUsageByScope && typeof st.accountUsageByScope === 'object') ? st.accountUsageByScope : null;
+    const activeUsage = activeAcc && usageMap
+      ? (usageMap[String(activeAcc.accountScopeKey || '').toLowerCase()] || usageMap[String(activeAcc.email || '').toLowerCase()] || null)
+      : null;
     const sig = JSON.stringify({
       menuOpen,
       quotaCardOpen,
@@ -2940,6 +2945,7 @@ ${sharedTierBadgeCss}
       hasFeedbackAction: Boolean(lastActionFeedbackAction),
       lang: t('sidebarAccount.quickSwitch'),
       uiLang: lastLang,
+      activeUsageUsd: activeUsage ? [Number(activeUsage.rolling7dApiCostUsd || 0).toFixed(2), Number(activeUsage.totalApiCostUsd || 0).toFixed(2)] : null,
       planBadge: [planInfo.text, planInfo.visualTier, planInfo.specKey, Boolean(planInfo.isPaid), matPrefs.platinumPreset, matPrefs.goldPreset],
       dualQuota: [
         dualQuota.hasAny,
@@ -3115,6 +3121,18 @@ ${sharedTierBadgeCss}
     }
     const actAdd = getPopEl('ag-sa-act-add');
     if (actAdd) actAdd.disabled = busy;
+    const popApiValEl = getPopEl('ag-sa-pop-api-val');
+    if (popApiValEl) {
+      const d7 = Number(activeUsage?.rolling7dApiCostUsd || 0);
+      const tot = Number(activeUsage?.totalApiCostUsd || 0);
+      if (activeAcc && (d7 > 0 || tot > 0)) {
+        const fmtUsd = (v) => (v >= 100 ? `$${Math.round(v)}` : `$${v.toFixed(1).replace(/\.0$/, '')}`);
+        popApiValEl.textContent = `7D ≈${fmtUsd(d7)} · ${fmtUsd(tot)}`;
+        popApiValEl.hidden = false;
+      } else {
+        popApiValEl.hidden = true;
+      }
+    }
 
     const listEl = getPopEl('ag-sa-list');
     const pillEl = getPopEl('ag-sa-hover-pill');

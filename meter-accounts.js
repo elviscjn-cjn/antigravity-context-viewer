@@ -2702,11 +2702,20 @@ async function fetchAccountQuotaViaCloudCode(accessToken, options = {}) {
         const paidTier = loadRes.json.paidTier;
         const currentTier = loadRes.json.currentTier;
         const allowedTiers = Array.isArray(loadRes.json.allowedTiers) ? loadRes.json.allowedTiers : [];
-        const fallbackAllowed = allowedTiers.find(t => t && (t.id === 'free-tier' || t.isDefault === true));
+        const isExplicitActiveAllowed = (t) => Boolean(
+          t && typeof t === 'object' && (t.isActive === true || t.selected === true || t.isSubscribed === true || t.entitled === true)
+        );
+        const activePaidAllowed = allowedTiers.find(t => isExplicitActiveAllowed(t) && /ultra|pro|plus/i.test(`${t.id || ''} ${t.name || ''}`));
+        const activeAnyAllowed = allowedTiers.find(t => isExplicitActiveAllowed(t));
+        const defaultAllowed = allowedTiers.find(t => t && t.isDefault === true);
+        const freeAllowed = allowedTiers.find(t => t && t.id === 'free-tier');
         rawTierId =
           pickTierSignal(paidTier)
           || pickTierSignal(currentTier)
-          || pickTierSignal(fallbackAllowed)
+          || pickTierSignal(activePaidAllowed)
+          || pickTierSignal(activeAnyAllowed)
+          || pickTierSignal(defaultAllowed)
+          || pickTierSignal(freeAllowed)
           || 'free-tier';
         break;
       } else if (loadRes.status === 401 || loadRes.status === 403) {
@@ -3537,7 +3546,14 @@ function createAccountsManager(options = {}) {
     const isPendingRestartTarget = Boolean(pendingTargetNorm && normRecEmail === pendingTargetNorm);
     const isPendingManualRestart = Boolean(isPendingRestartTarget && viewMeta.pendingManualRestart);
     const savedPlanOverride = readPerAccountPlanTierOverride(normRecEmail);
-    const rawTier = rec.tierName || rec.tierId || rec.quotaSnapshot?.planStatus?.tierName || null;
+    const snapTierSignal = rec.quotaSnapshot?.userTier?.name
+      || rec.quotaSnapshot?.userTier?.id
+      || rec.quotaSnapshot?.planStatus?.tierName
+      || rec.quotaSnapshot?.planStatus?.tierId
+      || rec.quotaSnapshot?.planStatus?.planName
+      || rec.quotaSnapshot?.planStatus?.teamsTier
+      || null;
+    const rawTier = rec.tierName || rec.tierId || snapTierSignal || null;
     const tierInfo = normalizeSubscriptionTierInfo(savedPlanOverride || rawTier);
     const tierName = tierInfo.tierName || rawTier || null;
     const resolvedMultiplier = (() => {
@@ -3898,14 +3914,34 @@ function createAccountsManager(options = {}) {
               if (cached) nextAvatar = cached;
             }
           }
-          const nextTierId = us.userTier?.id || us.planStatus?.planInfo?.teamsTier || null;
-          const nextTierName = us.userTier?.name || us.planStatus?.planInfo?.planName || null;
+          const planInfoObj = us.planStatus?.planInfo && typeof us.planStatus.planInfo === 'object' ? us.planStatus.planInfo : null;
+          const tierDescParts = [us.userTier?.id, us.userTier?.name, us.userTier?.description].filter(v => typeof v === 'string' && v.trim());
+          const joinedTierDesc = tierDescParts.join(' ');
+          const hasMultInTierDesc = /(?:(?:^|[^0-9])(20|5)\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*(20|5)(?:[x×]|[^0-9]|$))/i.test(joinedTierDesc);
+          const nextTierId = us.userTier?.id
+            || planInfoObj?.teamsTier
+            || us.planTierSummary?.tierId
+            || us.planStatus?.tierId
+            || null;
+          const nextTierName = (hasMultInTierDesc ? joinedTierDesc : null)
+            || us.userTier?.name
+            || planInfoObj?.planName
+            || us.planTierSummary?.tierName
+            || us.planStatus?.tierName
+            || (Number(planInfoObj?.monthlyPromptCredits) >= 25000 ? 'Google AI Ultra' : null)
+            || nextTierId
+            || null;
           const susSig = detectAccountSuspendedSignal(us);
           if (prevAcc) {
             if (nextName && prevAcc.name !== nextName) { prevAcc.name = nextName; dirty = true; }
             if (nextAvatar && prevAcc.profilePictureUrl !== nextAvatar) { prevAcc.profilePictureUrl = nextAvatar; dirty = true; }
             if (nextTierId && prevAcc.tierId !== nextTierId) { prevAcc.tierId = nextTierId; dirty = true; }
             if (nextTierName && prevAcc.tierName !== nextTierName) { prevAcc.tierName = nextTierName; dirty = true; }
+            const fallbackSnapTier = prevAcc.quotaSnapshot?.userTier?.name
+              || prevAcc.quotaSnapshot?.planStatus?.tierName
+              || prevAcc.quotaSnapshot?.planStatus?.planName
+              || null;
+            if (!prevAcc.tierName && fallbackSnapTier) { prevAcc.tierName = fallbackSnapTier; dirty = true; }
             if (susSig && !prevAcc.suspended) {
               prevAcc.suspended = true;
               prevAcc.suspendedReason = susSig.reason;
@@ -5675,8 +5711,24 @@ function createAccountsManager(options = {}) {
       if (hostQuotaResult.profilePictureUrl && typeof hostQuotaResult.profilePictureUrl === 'string') {
         rec.profilePictureUrl = hostQuotaResult.profilePictureUrl;
       }
-      const resolvedTierId = hostQuotaResult.userTier?.id || hostQuotaResult.planTierSummary?.tierId || hostQuotaResult.planStatus?.tierId || null;
-      const resolvedTierName = hostQuotaResult.userTier?.name || hostQuotaResult.planTierSummary?.tierName || hostQuotaResult.planStatus?.tierName || hostQuotaResult.snapshot?.planStatus?.tierName || null;
+      const hostTierParts = [hostQuotaResult.userTier?.id, hostQuotaResult.userTier?.name, hostQuotaResult.userTier?.description].filter(v => typeof v === 'string' && v.trim());
+      const hostJoinedDesc = hostTierParts.join(' ');
+      const hostHasMult = /(?:(?:^|[^0-9])(20|5)\s*(?:[x×](?:[^a-z0-9]|$)|倍)|ultra[_\-\s]*(20|5)(?:[x×]|[^0-9]|$))/i.test(hostJoinedDesc);
+      const resolvedTierId = hostQuotaResult.userTier?.id
+        || hostQuotaResult.planTierSummary?.tierId
+        || hostQuotaResult.planStatus?.tierId
+        || hostQuotaResult.planStatus?.planInfo?.teamsTier
+        || hostQuotaResult.snapshot?.planStatus?.tierId
+        || null;
+      const resolvedTierName = (hostHasMult ? hostJoinedDesc : null)
+        || hostQuotaResult.userTier?.name
+        || hostQuotaResult.planTierSummary?.tierName
+        || hostQuotaResult.planStatus?.tierName
+        || hostQuotaResult.planStatus?.planInfo?.planName
+        || hostQuotaResult.snapshot?.planStatus?.tierName
+        || hostQuotaResult.snapshot?.planStatus?.planName
+        || resolvedTierId
+        || null;
       if (resolvedTierId) rec.tierId = resolvedTierId;
       if (resolvedTierName) rec.tierName = resolvedTierName;
       const susSig = detectAccountSuspendedSignal(hostQuotaResult);

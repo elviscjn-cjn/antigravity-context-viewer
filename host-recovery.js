@@ -19,6 +19,8 @@ const {
   isIsolatedTestPath,
   resolveAsarTarget,
   computeAsarTargetKey,
+  computeLegacyCaseSensitiveAsarTargetKey,
+  resolveExistingBaseBackupPath,
   normalizeTargetPathForCompare
 } = require('./asar-engine');
 const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
@@ -91,15 +93,20 @@ function loadManifestForTarget(stateDir, asarPath) {
   const resolvedAsar = asarPath ? path.resolve(asarPath) : null;
   const targetCmp = resolvedAsar ? normalizeTargetPathForCompare(resolvedAsar) : null;
   const targetKey = resolvedAsar ? computeAsarTargetKey(resolvedAsar) : null;
+  const legacyTargetKey = resolvedAsar ? computeLegacyCaseSensitiveAsarTargetKey(resolvedAsar) : null;
   for (const candidate of [manifestPath, legacyPath]) {
     if (!fs.existsSync(candidate)) continue;
     try {
       const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
       if (!parsed || typeof parsed !== 'object') continue;
-      if (targetKey && parsed.targets && typeof parsed.targets === 'object' && parsed.targets[targetKey]) {
-        const scoped = parsed.targets[targetKey];
-        if (!targetCmp || !scoped.installed || normalizeTargetPathForCompare(scoped.installed) === targetCmp) {
-          return { manifestPath: candidate, manifest: { ...parsed, ...scoped, backupsByVersion: scoped.backupsByVersion || parsed.backupsByVersion || {} }, scopedTarget: true };
+      if (parsed.targets && typeof parsed.targets === 'object') {
+        const matchedScoped = (targetKey && parsed.targets[targetKey])
+          || (legacyTargetKey && legacyTargetKey !== targetKey && parsed.targets[legacyTargetKey])
+          || null;
+        if (matchedScoped) {
+          if (!targetCmp || !matchedScoped.installed || normalizeTargetPathForCompare(matchedScoped.installed) === targetCmp) {
+            return { manifestPath: candidate, manifest: { ...parsed, ...matchedScoped, backupsByVersion: matchedScoped.backupsByVersion || parsed.backupsByVersion || {} }, scopedTarget: true };
+          }
         }
       }
       const matchTarget = !targetCmp || !parsed.installed || normalizeTargetPathForCompare(parsed.installed) === targetCmp;
@@ -122,7 +129,7 @@ function isManifestExplicitlyUninstalled(manifest) {
   return false;
 }
 
-function checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey = null) {
+function checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey = null, legacyTargetKey = null) {
   if (disk && (disk.meter || disk.chinese || disk.proxy)) return true;
   if (manifestInfo && manifestInfo.manifest) {
     if (isManifestExplicitlyUninstalled(manifestInfo.manifest)) return false;
@@ -134,6 +141,9 @@ function checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey = n
       const entries = fs.readdirSync(backupDir);
       if (targetKey) {
         if (entries.some(name => name.endsWith(`-${targetKey}-base.asar`) && name.startsWith('app-'))) {
+          return true;
+        }
+        if (legacyTargetKey && legacyTargetKey !== targetKey && entries.some(name => name.endsWith(`-${legacyTargetKey}-base.asar`) && name.startsWith('app-'))) {
           return true;
         }
         // 多目标场景下若已存在明确的 targetKey，阻止误用其他目标目录的备份判定当前目标曾安装过
@@ -255,16 +265,20 @@ function backupHostAsarByVersion(options = {}) {
     return { ok: false, reason: 'target_already_patched', error: '当前 app.asar 已包含补丁痕迹，不覆盖纯净原版备份', backupPath: null };
   }
 
-  const targetKey = computeAsarTargetKey(asarPath);
   const backupDir = path.join(stateDir, 'backups');
   fs.mkdirSync(backupDir, { recursive: true });
-  const backupPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-base.asar`);
+  const resolvedBackup = resolveExistingBaseBackupPath(backupDir, hostVersion, asarPath, rawFs);
+  const targetKey = resolvedBackup.targetKey;
+  const backupPath = resolvedBackup.primaryPath;
   const currentSha = sha256File(asarPath, rawFs);
 
   let reused = false;
-  if (rawFs.existsSync(backupPath)) {
+  if (rawFs.existsSync(resolvedBackup.backupPath)) {
     try {
-      if (sha256File(backupPath, rawFs) === currentSha) {
+      if (sha256File(resolvedBackup.backupPath, rawFs) === currentSha) {
+        if (resolvedBackup.usedLegacyFallback && resolvedBackup.backupPath !== backupPath) {
+          rawFs.copyFileSync(resolvedBackup.backupPath, backupPath);
+        }
         reused = true;
       } else {
         rawFs.copyFileSync(asarPath, backupPath);
@@ -348,7 +362,8 @@ function inspectHostRecoveryState(options = {}) {
   const manifestInfo = loadManifestForTarget(stateDir, asarPath);
   const preflight = runPreflightChecks(asarPath, options);
   const hostVersion = preflight.hostVersion || null;
-  const hasPriorHistory = checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey);
+  const legacyTargetKey = asarPath ? computeLegacyCaseSensitiveAsarTargetKey(asarPath) : null;
+  const hasPriorHistory = checkHasPriorInstallHistory(stateDir, manifestInfo, disk, targetKey, legacyTargetKey);
   const savedModules = {
     meter: cfg.modules?.meter?.enabled !== false,
     chinese: cfg.modules?.chinese?.enabled === true,

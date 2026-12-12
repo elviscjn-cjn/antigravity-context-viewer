@@ -115,7 +115,7 @@
     return CODE_COLLAPSE_I18N[norm] || CODE_COLLAPSE_I18N.en;
   }
 
-  const DEFAULT_ENABLED = false;
+  const DEFAULT_ENABLED = true;
 
   function normalizePrefs(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};

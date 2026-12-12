@@ -2,6 +2,12 @@
 
 [简体中文](#简体中文) · [English](#english)
 
+## v1.0.18
+
+- [@c30w](https://github.com/c30w) · 归一化 Windows `targetKey` 路径大小写以防止同一宿主分裂出重复 `watch` / `live-host` 守护进程. [PR #248](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/248)
+- [@davidfu-dev](https://github.com/davidfu-dev) · 同步 VS Code 扩展最新能力矩阵、品牌图标、20 语言按需加载与精简 IDE 渲染包构建瘦身. [PR #249](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/249)
+- [@Cloudy0717](https://github.com/Cloudy0717) · 防止回复尾部遥测微标在窄栏被挤压为单字竖排并补充独立样式兜底注入. [PR #250](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/250)
+
 ## v1.0.17
 
 - [@Jia131313](https://github.com/Jia131313) · 在宿主或独立 `agy` 更新导致内核补丁漂移丢失时按已保存意图自动补回内核增强. [PR #240](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/240)
@@ -138,6 +144,9 @@
   <a href="https://github.com/EucalyZ" title="EucalyZ · v1.0.1–v1.0.17"><img src="https://github.com/EucalyZ.png?size=96" width="48" height="48" alt="@EucalyZ"></a>
   <a href="https://github.com/Blackwatch927" title="Blackwatch927 · v1.0.16–v1.0.17"><img src="https://github.com/Blackwatch927.png?size=96" width="48" height="48" alt="@Blackwatch927"></a>
   <a href="https://github.com/Jeffgithub0029" title="Jeffgithub0029 · v1.0.17"><img src="https://github.com/Jeffgithub0029.png?size=96" width="48" height="48" alt="@Jeffgithub0029"></a>
+  <a href="https://github.com/c30w" title="c30w · v1.0.18"><img src="https://github.com/c30w.png?size=96" width="48" height="48" alt="@c30w"></a>
+  <a href="https://github.com/davidfu-dev" title="davidfu-dev · v1.0.18"><img src="https://github.com/davidfu-dev.png?size=96" width="48" height="48" alt="@davidfu-dev"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717 · v1.0.18"><img src="https://github.com/Cloudy0717.png?size=96" width="48" height="48" alt="@Cloudy0717"></a>
 </p>
 
 ## 按版本索引
@@ -282,6 +291,9 @@ This list collects every community contributor credited in the GitHub Release no
   <a href="https://github.com/EucalyZ" title="EucalyZ · v1.0.1–v1.0.17"><img src="https://github.com/EucalyZ.png?size=96" width="48" height="48" alt="@EucalyZ"></a>
   <a href="https://github.com/Blackwatch927" title="Blackwatch927 · v1.0.16–v1.0.17"><img src="https://github.com/Blackwatch927.png?size=96" width="48" height="48" alt="@Blackwatch927"></a>
   <a href="https://github.com/Jeffgithub0029" title="Jeffgithub0029 · v1.0.17"><img src="https://github.com/Jeffgithub0029.png?size=96" width="48" height="48" alt="@Jeffgithub0029"></a>
+  <a href="https://github.com/c30w" title="c30w · v1.0.18"><img src="https://github.com/c30w.png?size=96" width="48" height="48" alt="@c30w"></a>
+  <a href="https://github.com/davidfu-dev" title="davidfu-dev · v1.0.18"><img src="https://github.com/davidfu-dev.png?size=96" width="48" height="48" alt="@davidfu-dev"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717 · v1.0.18"><img src="https://github.com/Cloudy0717.png?size=96" width="48" height="48" alt="@Cloudy0717"></a>
 </p>
 
 ## Index by release

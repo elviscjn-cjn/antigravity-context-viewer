@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getRawFs, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath, computeAsarTargetKey } = require('./asar-engine');
+const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getRawFs, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath, normalizeTargetPathForCompare, computeAsarTargetKey, resolveExistingBaseBackupPath } = require('./asar-engine');
 const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
 const { loadModulesConfig, saveModulesConfig, acquireFileLock, cleanupStaleBundleLockFile, getHostCoreBuildId } = require('./modules-config');
@@ -529,7 +529,7 @@ async function install(options = {}) {
         const isKnownInstallation = Boolean(
           previousManifest &&
           previousManifest.installed &&
-          path.resolve(previousManifest.installed) === path.resolve(installed)
+          normalizeTargetPathForCompare(previousManifest.installed) === normalizeTargetPathForCompare(installed)
         );
 
         // 若为未知的外部篡改文件（本地无安装记录且未显式指定合规备份），严格拒绝安装以保护文件
@@ -556,7 +556,7 @@ async function install(options = {}) {
           // 原位清洗未通过标准结构校验（例如 utils.js 源码被外部严重破坏），回退检查本地合规原版备份
           let matchedBackup = null;
           if (previousManifest) {
-            const isSameTarget = Boolean(previousManifest.installed && path.resolve(previousManifest.installed) === path.resolve(installed));
+            const isSameTarget = Boolean(previousManifest.installed && normalizeTargetPathForCompare(previousManifest.installed) === normalizeTargetPathForCompare(installed));
             if (isSameTarget) {
               if (previousManifest.backup && fs.existsSync(previousManifest.backup) && sha(fs.readFileSync(previousManifest.backup)) === previousManifest.originalSha256) {
                 matchedBackup = previousManifest.backup;
@@ -629,9 +629,10 @@ async function install(options = {}) {
     const snapshotFile = path.join(snapshotDir, `app-${version}-preinstall-${stamp}-${currentInstalledSha.slice(0, 8)}.asar`);
     rawFs.copyFileSync(installed, snapshotFile);
 
-    // 5. 建立长期官方原版备份（基于当前目标路径与宿主版本严格物理隔离，若旧备份已损坏则从安全基线重建）
-    const targetKey = computeAsarTargetKey(installed);
-    const backup = path.join(backupDir, `app-${version}-${targetKey}-base.asar`);
+    // 5. 建立长期官方原版备份（基于当前目标路径与宿主版本严格物理隔离，未命中规范名时自动回退继承旧版大小写敏感原版备份）
+    const resolvedBackup = resolveExistingBaseBackupPath(backupDir, version, installed, rawFs);
+    const targetKey = resolvedBackup.targetKey;
+    const backup = resolvedBackup.primaryPath;
 
     const isReadableAsar = (filePath) => {
       try {
@@ -645,7 +646,14 @@ async function install(options = {}) {
     };
 
     if (!isReadableAsar(backup)) {
-      if (sourceArchive !== installed && isReadableAsar(sourceArchive)) {
+      if (
+        resolvedBackup.usedLegacyFallback &&
+        resolvedBackup.backupPath !== backup &&
+        isReadableAsar(resolvedBackup.backupPath) &&
+        !extractAsarFile(resolvedBackup.backupPath, 'dist/utils.js').toString('utf8').includes('installContextMeter')
+      ) {
+        rawFs.copyFileSync(resolvedBackup.backupPath, backup);
+      } else if (sourceArchive !== installed && isReadableAsar(sourceArchive)) {
         rawFs.copyFileSync(sourceArchive, backup);
       } else if (!extractAsarFile(sourceArchive, 'dist/utils.js').toString('utf8').includes('installContextMeter')) {
         rawFs.copyFileSync(sourceArchive, backup);

@@ -948,8 +948,10 @@ function createHostSettingsController(deps = {}) {
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
+        overflow: hidden !important;
       }
-      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] {
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"]) {
         min-height: 0 !important;
         overflow: hidden !important;
       }
@@ -1584,7 +1586,7 @@ function createHostSettingsController(deps = {}) {
 
   function syncNavHighlightState(active, opts = {}) {
     const { clickedNativeBtn = null } = opts;
-    const isSettingsActive = Boolean(active && activeCustomPage === 'settings');
+    const isSettingsActive = Boolean(active && (activeCustomPage === 'settings' || activeCustomPage === 'compaction' || activeCustomPage === 'composer-glow'));
     const isCompactActive = Boolean(active && activeCustomPage === 'compaction');
     const isAccountsActive = Boolean(active && activeCustomPage === 'accounts');
     const isModelsActive = Boolean(active && activeCustomPage === 'models');
@@ -1820,6 +1822,15 @@ function createHostSettingsController(deps = {}) {
     const target = findTargetInRoot(root, opts.targetId || opts.section, opts.targetSelector);
     if (!target) return false;
     try {
+      if (pageName === 'settings' && typeof setContextSettingsView === 'function') {
+        const flatGroup = target.closest?.('[data-ag-ns-flat-tab]');
+        const flatTabId = flatGroup?.getAttribute?.('data-ag-ns-flat-tab');
+        if (flatTabId) {
+          activeSettingsView = 'flat';
+          activeSettingsSubpage = flatTabId;
+          setContextSettingsView(root, { view: 'flat', subpage: flatTabId, targetId: opts.targetId || opts.section || null, t });
+        }
+      }
       // 如果目标处于某个未展开的 <details> 内，自动展开它
       let cur = target.parentElement;
       while (cur) {
@@ -1903,6 +1914,9 @@ function createHostSettingsController(deps = {}) {
     if (catId === 'glow' || catId === 'composer-glow') {
       return activateHostPage({ page: 'composer-glow' });
     }
+    if (catId === 'compact-progress') {
+      return activateHostPage({ page: 'compaction' });
+    }
     activeSettingsView = 'subpage';
     activeSettingsSubpage = String(catId);
     savedPageScrollTop = 0;
@@ -1944,7 +1958,7 @@ function createHostSettingsController(deps = {}) {
     const isModels = activeCustomPage === 'models';
     const isGlow = activeCustomPage === 'composer-glow';
     const curPage = isCompact ? compactPageEl : (isAccounts ? accountsPageEl : (isModels ? modelsPageEl : (isGlow ? glowPageEl : pageEl)));
-    const curBtn = isCompact ? compactNavButtonEl : (isAccounts ? accountsNavButtonEl : (isModels ? modelsNavButtonEl : (isGlow ? glowNavButtonEl : navButtonEl)));
+    const curBtn = isAccounts ? accountsNavButtonEl : (isModels ? modelsNavButtonEl : navButtonEl);
     if (!curPage || curPage.isConnected === false || curPage.hidden) return false;
     if (typeof activeContentPane.contains === 'function' && !activeContentPane.contains(curPage)) return false;
     if (curBtn?.getAttribute?.('data-active') !== 'true') return false;
@@ -2264,7 +2278,7 @@ function createHostSettingsController(deps = {}) {
 
     const cssText = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
-      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+      : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
     const htmlText = typeof buildCompactionProgressPageHtml === 'function'
       ? buildCompactionProgressPageHtml()
       : `<section id="ag-cp-root" class="ag-ns-page"><h1>${t('compactProgress.navLabel')}</h1></section>`;
@@ -2337,7 +2351,7 @@ function createHostSettingsController(deps = {}) {
 
     const cssText = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
-      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+      : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
     const htmlText = typeof buildHostAccountsPageHtml === 'function'
       ? buildHostAccountsPageHtml()
       : `<section id="ag-ac-root" class="ag-ns-page"><h1>${t('accountsPage.navLabel')}</h1></section>`;
@@ -2451,6 +2465,62 @@ function createHostSettingsController(deps = {}) {
         font-family: inherit;
         font-size: 13px;
         line-height: 1.45;
+      }
+      #ag-md-root.ag-models-page {
+        max-width: 100% !important;
+        padding: 20px 28px 52px !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      #ag-md-root.ag-models-page > .ag-ns-header {
+        margin-bottom: 12px !important;
+      }
+      .ag-models-slot,
+      .ag-models-slot #pane-ctx-models,
+      .ag-models-slot .ctx-models-workspace,
+      .ag-models-slot .ctx-models-sidebar-col,
+      .ag-models-slot .ctx-models-detail-col {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+      }
+      .ag-models-slot .ctx-proxy-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 15px;
+        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--ag-ns-accent, #3274f6) 36%, var(--ag-ns-border, rgba(255, 255, 255, 0.12)));
+        background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 10%, var(--ag-ns-card-bg, rgba(255, 255, 255, 0.03)));
+      }
+      .ag-models-slot .ctx-proxy-banner-text {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+        flex: 1 1 260px;
+      }
+      .ag-models-slot .ctx-proxy-banner-text strong {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ag-ns-text, #ececef);
+      }
+      .ag-models-slot .ctx-proxy-banner-text span {
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.68));
+        line-height: 1.45;
+      }
+      .ag-models-slot .ctx-cap-pending-meta-note {
+        font-size: 12px;
+        color: var(--ag-ns-muted, rgba(255, 255, 255, 0.65));
+        line-height: 1.45;
+        margin-bottom: 8px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.08));
       }
       .ag-models-slot .ctx-models-workspace {
         display: flex;
@@ -3217,27 +3287,18 @@ function createHostSettingsController(deps = {}) {
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-sidebar-col {
           gap: 8px;
-          position: sticky;
-          top: 0;
-        }
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar {
-          padding: 8px 10px;
-        }
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar .ctx-selector-hint {
-          font-size: 11px;
-          line-height: 1.35;
-        }
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-toolbar .ag-dropdown-wrapper {
-          min-width: 0;
-          flex: 1 1 100%;
+          position: static;
+          height: auto !important;
+          max-height: none !important;
+          overflow: visible !important;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-model-list {
-          max-height: clamp(280px, calc(100vh - 370px), 470px);
-          overflow-y: auto;
-          padding-inline-end: 4px;
-          padding-bottom: 18px;
+          max-height: none !important;
+          height: auto !important;
+          overflow: visible !important;
+          padding-inline-end: 0;
+          padding-bottom: 12px;
           gap: 8px;
-          scrollbar-width: thin;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-model-group {
           padding: 8px 9px;
@@ -3430,7 +3491,7 @@ function createHostSettingsController(deps = {}) {
 
     const baseCss = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
-      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+      : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
     const cssText = `${baseCss}\n${buildHostModelsPageCss()}`;
     const htmlText = `
 <section id="ag-md-root" class="ag-ns-page ag-models-page" aria-label="${t('tab.models')}">
@@ -3503,7 +3564,7 @@ function createHostSettingsController(deps = {}) {
 
     const cssText = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
-      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+      : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
     const htmlText = typeof buildComposerGlowPageHtml === 'function'
       ? buildComposerGlowPageHtml()
       : `<section id="ag-cg-root" class="ag-ns-page"><h1>${t('composerGlow.navLabel')}</h1></section>`;
@@ -3612,7 +3673,7 @@ function createHostSettingsController(deps = {}) {
 
     const cssText = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
-      : ':host { display: block; width: 100%; height: 100%; overflow-y: auto; }';
+      : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
     const htmlText = typeof buildNativeSettingsPageHtml === 'function'
       ? buildNativeSettingsPageHtml()
       : `<section id="ag-ns-root" class="ag-ns-page"><h1>${getBrandLabel()}</h1></section>`;
@@ -4860,48 +4921,18 @@ function createHostSettingsController(deps = {}) {
       navItemEl = navButtonEl;
     }
 
-    let existingCompactBtn = null;
-    if (typeof navList.querySelector === 'function') {
-      existingCompactBtn = navList.querySelector(`#${NAV_COMPACT_ID}`) || null;
+    // 左侧导航栏收敛为 3 个一级入口（Context Viewer / 账号与额度 / 模型设置），移除独立的压缩进度与输入框流光侧栏项
+    for (const staleSelector of [`#${NAV_COMPACT_ID}`, `[${NAV_COMPACT_WRAPPER_ATTR}="true"]`, `#${NAV_GLOW_ID}`, `[${NAV_GLOW_WRAPPER_ATTR}="true"]`]) {
+      try {
+        for (const staleNode of Array.from(navList.querySelectorAll?.(staleSelector) || [])) {
+          staleNode?.remove?.();
+        }
+      } catch { }
     }
-    if (existingCompactBtn && existingCompactBtn.__agHsCtrlToken === controllerToken) {
-      compactNavButtonEl = existingCompactBtn;
-    } else {
-      if (existingCompactBtn && existingCompactBtn.__agHsCtrlToken !== controllerToken) {
-        const oldWrap = existingCompactBtn.parentElement?.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true'
-          ? existingCompactBtn.parentElement
-          : null;
-        try { (oldWrap || existingCompactBtn).remove?.(); } catch { }
-      }
-      if (!compactNavButtonEl || compactNavButtonEl.__agHsCtrlToken !== controllerToken) {
-        compactNavButtonEl = createCompactNavButton(anchorBtn);
-      }
-    }
-    bindNavButtonEvents(compactNavButtonEl, 'compaction');
-
-    if (useRowWrapper) {
-      if (
-        !compactNavItemEl ||
-        compactNavItemEl === compactNavButtonEl ||
-        compactNavItemEl.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) !== 'true'
-      ) {
-        const existingWrap = compactNavButtonEl.parentElement?.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true'
-          ? compactNavButtonEl.parentElement
-          : null;
-        compactNavItemEl = existingWrap || document.createElement('div');
-        compactNavItemEl.setAttribute?.(NAV_COMPACT_WRAPPER_ATTR, 'true');
-      }
-      const rowCls = String(anchorRow?.className || 'relative group/nav-item mx-2').trim();
-      if (compactNavItemEl.className !== rowCls) compactNavItemEl.className = rowCls;
-      if (compactNavButtonEl.parentElement !== compactNavItemEl) {
-        compactNavItemEl.appendChild(compactNavButtonEl);
-      }
-    } else {
-      if (compactNavItemEl && compactNavItemEl !== compactNavButtonEl && compactNavItemEl.getAttribute?.(NAV_COMPACT_WRAPPER_ATTR) === 'true') {
-        try { compactNavItemEl.remove?.(); } catch { }
-      }
-      compactNavItemEl = compactNavButtonEl;
-    }
+    compactNavButtonEl = null;
+    compactNavItemEl = null;
+    glowNavButtonEl = null;
+    glowNavItemEl = null;
 
     let existingAccountsBtn = null;
     if (typeof navList.querySelector === 'function') {
@@ -4989,73 +5020,22 @@ function createHostSettingsController(deps = {}) {
       modelsNavItemEl = modelsNavButtonEl;
     }
 
-    let existingGlowBtn = null;
-    if (typeof navList.querySelector === 'function') {
-      existingGlowBtn = navList.querySelector(`#${NAV_GLOW_ID}`) || null;
-    }
-    if (existingGlowBtn && existingGlowBtn.__agHsCtrlToken === controllerToken) {
-      glowNavButtonEl = existingGlowBtn;
-    } else {
-      if (existingGlowBtn && existingGlowBtn.__agHsCtrlToken !== controllerToken) {
-        const oldWrap = existingGlowBtn.parentElement?.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
-          ? existingGlowBtn.parentElement
-          : null;
-        try { (oldWrap || existingGlowBtn).remove?.(); } catch { }
-      }
-      if (!glowNavButtonEl || glowNavButtonEl.__agHsCtrlToken !== controllerToken) {
-        glowNavButtonEl = createComposerGlowNavButton(anchorBtn);
-      }
-    }
-    bindNavButtonEvents(glowNavButtonEl, 'composer-glow');
-
-    if (useRowWrapper) {
-      if (
-        !glowNavItemEl ||
-        glowNavItemEl === glowNavButtonEl ||
-        glowNavItemEl.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) !== 'true'
-      ) {
-        const existingWrap = glowNavButtonEl.parentElement?.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true'
-          ? glowNavButtonEl.parentElement
-          : null;
-        glowNavItemEl = existingWrap || document.createElement('div');
-        glowNavItemEl.setAttribute?.(NAV_GLOW_WRAPPER_ATTR, 'true');
-      }
-      const rowCls = String(anchorRow?.className || 'relative group/nav-item mx-2').trim();
-      if (glowNavItemEl.className !== rowCls) glowNavItemEl.className = rowCls;
-      if (glowNavButtonEl.parentElement !== glowNavItemEl) {
-        glowNavItemEl.appendChild(glowNavButtonEl);
-      }
-    } else {
-      if (glowNavItemEl && glowNavItemEl !== glowNavButtonEl && glowNavItemEl.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true') {
-        try { glowNavItemEl.remove?.(); } catch { }
-      }
-      glowNavItemEl = glowNavButtonEl;
-    }
-
-    removeDuplicateNavNodes(navButtonEl, navItemEl, compactNavButtonEl, compactNavItemEl, accountsNavButtonEl, accountsNavItemEl, modelsNavButtonEl, modelsNavItemEl, glowNavButtonEl, glowNavItemEl, navList);
+    removeDuplicateNavNodes(navButtonEl, navItemEl, null, null, accountsNavButtonEl, accountsNavItemEl, modelsNavButtonEl, modelsNavItemEl, null, null, navList);
 
     if (anchorRow && typeof anchorRow.after === 'function') {
       if (anchorRow.nextElementSibling !== navItemEl || navItemEl.parentElement !== navList) {
         anchorRow.after(navItemEl);
       }
-      if (navItemEl.nextElementSibling !== compactNavItemEl || compactNavItemEl.parentElement !== navList) {
-        navItemEl.after(compactNavItemEl);
-      }
-      if (compactNavItemEl.nextElementSibling !== accountsNavItemEl || accountsNavItemEl.parentElement !== navList) {
-        compactNavItemEl.after(accountsNavItemEl);
+      if (navItemEl.nextElementSibling !== accountsNavItemEl || accountsNavItemEl.parentElement !== navList) {
+        navItemEl.after(accountsNavItemEl);
       }
       if (accountsNavItemEl.nextElementSibling !== modelsNavItemEl || modelsNavItemEl.parentElement !== navList) {
         accountsNavItemEl.after(modelsNavItemEl);
       }
-      if (modelsNavItemEl.nextElementSibling !== glowNavItemEl || glowNavItemEl.parentElement !== navList) {
-        modelsNavItemEl.after(glowNavItemEl);
-      }
     } else {
       if (navItemEl.parentElement !== navList) navList.appendChild(navItemEl);
-      if (compactNavItemEl.parentElement !== navList) navList.appendChild(compactNavItemEl);
       if (accountsNavItemEl.parentElement !== navList) navList.appendChild(accountsNavItemEl);
       if (modelsNavItemEl.parentElement !== navList) navList.appendChild(modelsNavItemEl);
-      if (glowNavItemEl.parentElement !== navList) navList.appendChild(glowNavItemEl);
     }
     syncPluginNavTypography(anchorBtn);
 

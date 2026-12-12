@@ -907,43 +907,40 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
 
   ctrl.syncModalMount();
   const st1 = ctrl.getStateForTest();
-  assert.equal(st1.glowNavMounted, true);
-  assert.equal(st1.glowNavCountInDoc, 1);
+  assert.equal(st1.glowNavMounted, false);
+  assert.equal(st1.glowNavCountInDoc, 0);
 
-  // 核对顺序：浏览器 -> Context Meter -> 压缩进度 -> 账号与额度 -> 模型设置 -> 输入框流光，且整组在「项目列表」之前
+  // 核对顺序：浏览器 -> Context Viewer -> 账号与额度 -> 模型设置，且整组在「项目列表」之前
   const navOrder = settingsGroup.children.map((row) => row.firstElementChild?.id || row.id);
   assert.deepEqual(navOrder, [
     'settings-nav-item-Browser',
     'ag-cm-host-settings-nav',
-    'ag-cm-host-settings-compact-nav',
     'ag-cm-host-settings-accounts-nav',
-    'ag-cm-host-settings-models-nav',
-    'ag-cm-host-settings-glow-nav'
+    'ag-cm-host-settings-models-nav'
   ]);
   assert.equal(settingsGroup.nextElementSibling, projectsGroup);
 
-  // 点击输入框流光页并核对选中态
+  // 点击输入框流光页并核对选中态（左侧归属 Context Viewer 导航高亮）
   ctrl.activateHostPage({ page: 'composer-glow' });
   const st2 = ctrl.getStateForTest();
   assert.equal(st2.activeCustomPage, 'composer-glow');
   assert.equal(st2.glowPageHidden, false);
   assert.equal(st2.pageHidden, true);
-  assert.equal(env.doc.getElementById('ag-cm-host-settings-glow-nav').getAttribute('data-active'), 'true');
+  assert.equal(env.doc.getElementById('ag-cm-host-settings-nav').getAttribute('data-active'), 'true');
 
   // 切换语言 + 反复开关设置后入口依然唯一且文案同步
   lang = 'en';
   ctrl.renderPage();
-  assert.equal(env.doc.getElementById('ag-cm-host-settings-glow-nav').textContent.trim(), 'Composer Glow');
+  assert.equal(env.doc.getElementById('ag-cm-host-settings-accounts-nav').textContent.trim(), 'Accounts & Quota');
   modal.hidden = true;
   ctrl.syncModalMount();
   modal.hidden = false;
   ctrl.syncModalMount();
-  assert.equal(ctrl.getStateForTest().glowNavCountInDoc, 1);
+  assert.equal(ctrl.getStateForTest().glowNavCountInDoc, 0);
 
-  // 检查 Context Meter 主页 HTML 不包含输入框流光控件
+  // 检查 Context Viewer 主页 HTML 仅含快捷总开关行，不包含高级流光参数控件
   const mainPageHtml = settingsUi.buildNativeSettingsPageHtml();
   assert.equal(mainPageHtml.includes('ag-cg-'), false);
-  assert.equal(mainPageHtml.includes('composerGlow'), false);
 
   // 检查独立设置页 HTML：默认收起高级参数、布尔开关旁无「已开启/已关闭」、无硬编码紫色
   const glowHtml = settingsUi.buildComposerGlowPageHtml();

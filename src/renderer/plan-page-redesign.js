@@ -677,7 +677,7 @@
     return {
       specKey: 'pro',
       visualTier: 'pro',
-      badgeLabel: '1x PRO',
+      badgeLabel: 'PRO',
       badgeCls: 'ag-pt-badge-pro',
       multLabel: '1x',
       materialKey: 'pro',

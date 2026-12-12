@@ -2128,8 +2128,17 @@ function registerMeterIpcHandlers(ipcMain) {
       if (typeof mgr.hydrateMissingAvatars === 'function') {
         void mgr.hydrateMissingAvatars({ limit: 4, allowRemoteFetch: false }).catch(() => { });
       }
+      const overviewState = mgr.getOverviewState();
+      let accountUsageByScope = {};
+      try {
+        const collector = require('./meter-collector');
+        if (typeof collector.computeAccountApiUsageSummary === 'function') {
+          accountUsageByScope = collector.computeAccountApiUsageSummary(overviewState.accounts || []);
+        }
+      } catch { }
       return {
-        ...mgr.getOverviewState(),
+        ...overviewState,
+        accountUsageByScope,
         openWindowCount: Math.max(1, getActiveHubWindowOrigins().length)
       };
     } catch (e) {
