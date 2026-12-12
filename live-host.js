@@ -2152,7 +2152,7 @@ function createLiveRequestHandler({
           let accountSyncResult = null;
           let syncedAccountsOverview = null;
           try {
-            const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext } = require('./meter-accounts');
+            const { getSharedAccountsManager, deriveTrustedAutoSwitchQuotaContext, isNonLiveQuotaCacheResult } = require('./meter-accounts');
             const mgr = getSharedAccountsManager({
               origin: targetOrigin,
               getLiveOrigins: () => Array.from(allowedSet).filter(o => !selfBridgeOrigin || o !== selfBridgeOrigin),
@@ -2166,6 +2166,7 @@ function createLiveRequestHandler({
               getHostProcessPid: resolveHostPid
             });
             const switchInFlight = Boolean(mgr.isSwitchInFlight?.());
+            const isCachedQuota = typeof isNonLiveQuotaCacheResult === 'function' ? isNonLiveQuotaCacheResult(resData) : false;
             const isDiscardedOrInvalidIdentity = Boolean(
               resData?.staleDiscarded === true ||
               resData?.accountIdentityMismatch === true ||
@@ -2173,9 +2174,13 @@ function createLiveRequestHandler({
               resData?.errorKind === 'account_mismatch' ||
               resData?.errorKind === 'unverified_account'
             );
-            const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity)
+            const sourceEmail = (!switchInFlight && !isDiscardedOrInvalidIdentity && !isCachedQuota)
               ? (resData?.email || _raw?.planStatus?.email || _raw?.userStatus?.email || _raw?.email || resData?.planStatus?.email || null)
               : null;
+            const ovBeforeQuotaSync = !switchInFlight ? mgr.getOverviewState?.() : null;
+            if (!switchInFlight && !isDiscardedOrInvalidIdentity && !isCachedQuota && sourceEmail && ovBeforeQuotaSync?.pendingRestartTargetEmail) {
+              await mgr.detectCurrentActiveAccount();
+            }
             const activeDetectedEmail = !switchInFlight
               ? (sourceEmail || (await mgr.detectCurrentActiveAccount())?.email || null)
               : null;
@@ -2190,7 +2195,7 @@ function createLiveRequestHandler({
               trustCtx.syncState === 'account_mismatch' ||
               trustCtx.syncState === 'unverified_account'
             );
-            if (!switchInFlight && !shouldSkipAutoSwitchEval && trustCtx.trusted && trustCtx.email && resData?.snapshot) {
+            if (!switchInFlight && !shouldSkipAutoSwitchEval && !isCachedQuota && trustCtx.trusted && trustCtx.email && resData?.snapshot) {
               mgr.syncActiveHostQuotaSnapshot(resData, trustCtx.email);
               syncedAccountsOverview = mgr.getOverviewState();
             }

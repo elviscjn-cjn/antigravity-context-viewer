@@ -5435,3 +5435,569 @@ test('accounts atomic write: random suffix, EPERM/EBUSY/EACCES retry, cleanup on
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('快捷切号后左下角活跃账号即时同步：restartPending 随真实配额响应收口、缓存回包不回滚旧账号且前端自动对齐', async (t) => {
+  const tmpRoot = makeTempDir('acm-quick-switch-sync-');
+  const prevStateEnv = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = tmpRoot;
+  t.after(() => {
+    if (prevStateEnv === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateEnv;
+    collector.resetQuotaHostCacheForTest();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  });
+
+  const emailA = 'alpha-qs@example.com';
+  const emailB = 'beta-qs@example.com';
+  const scopeA = accountsMod.buildAccountScopeKey(emailA);
+  const scopeB = accountsMod.buildAccountScopeKey(emailB);
+  const futureExp = new Date(Date.now() + 3600000).toISOString();
+  const makeSnapForEmail = (email, frac) => ({
+    pools: [
+      {
+        poolKey: 'shared_gemini_main',
+        title: 'Gemini 4 Hydrogen / 3.8 Flash',
+        remainingFraction: frac,
+        percentText: `${Math.round(frac * 100)}%`,
+        primaryBucket: { windowKey: '5h', windowShort: '5h', remainingFraction: frac },
+        buckets: [
+          { bucketId: 'b5h', windowKey: '5h', windowShort: '5h', remainingFraction: frac },
+          { bucketId: 'b7d', windowKey: 'weekly', windowShort: '7d', remainingFraction: 0.9 }
+        ]
+      }
+    ],
+    syncState: 'fresh',
+    updatedAtMs: Date.now(),
+    fetchedAtMs: Date.now(),
+    email
+  });
+
+  // 1. 场景 A：待重启切号后，60ms 首轮探测 LS 尚未就绪（保留 A + pendingRestartTargetEmail=B），
+  //    随后 /quota 收到 B 的真实非缓存实时快照时必须立刻收口 restartPending 并把 B 标为活跃账号
+  const credStore = makeMockCredStore();
+  let currentHostEmail = emailA;
+  const mgrRestart = accountsMod.createAccountsManager({
+    stateDir: path.join(tmpRoot, 'state-restart'),
+    credentialStore: credStore,
+    getHostUserStatus: async () => (currentHostEmail ? { email: currentHostEmail } : null),
+    restartLanguageServers: async () => ({ ok: true })
+  });
+  mgrRestart.addAccountWithCredential({ email: emailA, name: 'Alpha', accessToken: 'tA', refreshToken: 'rA', expiresAt: futureExp });
+  mgrRestart.addAccountWithCredential({ email: emailB, name: 'Beta', accessToken: 'tB', refreshToken: 'rB', expiresAt: futureExp });
+  await mgrRestart.switchActiveAccount(emailA, { forceWhileBusy: true, assumeVerifiedInDryRun: true });
+
+  const swPending = await accountsMod.dispatchAccountsAction(mgrRestart, {
+    action: 'switch',
+    email: emailB,
+    deferRestart: true
+  }, {
+    requiresClientRestart: true,
+    deferRestart: true,
+    canAutoRestart: true,
+    allowManualRestartPending: true
+  });
+  assert.equal(swPending.ok, true);
+  assert.equal(swPending.restartPending, true);
+  assert.equal(swPending.overview.activeAccountEmail, emailA);
+  assert.equal(swPending.overview.pendingRestartTargetEmail, emailB);
+
+  // 模拟重启瞬间 LS 尚未就绪：detectCurrentActiveAccount 不清除 restartPending
+  currentHostEmail = '';
+  const bootDet = await mgrRestart.detectCurrentActiveAccount();
+  assert.equal(bootDet.email, emailA);
+  assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailA);
+  assert.equal(mgrRestart.getOverviewState().pendingRestartTargetEmail, emailB);
+
+  // 模拟重启前仍命中 A 的实时快照：不应误清 B 的待重启态
+  mgrRestart.syncActiveHostQuotaSnapshot({ ok: true, email: emailA, fetchedAtMs: Date.now(), snapshot: makeSnapForEmail(emailA, 0.8) }, emailA);
+  assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailA);
+  assert.equal(mgrRestart.getOverviewState().pendingRestartTargetEmail, emailB);
+
+  // 模拟重启完成、LS 上报 B 并经 meter-main IPC /quota 返回真实非缓存快照
+  currentHostEmail = emailB;
+  const { registerMeterIpcHandlers } = require('./meter-main');
+  const ipcHandlers = new Map();
+  registerMeterIpcHandlers({ handle: (ch, fn) => ipcHandlers.set(ch, fn) });
+  const getQuotaIpc = ipcHandlers.get('context-meter:get-quota');
+  const mgrMock = t.mock.method(accountsMod, 'getSharedAccountsManager', () => mgrRestart);
+  let mockedQuotaResult = {
+    ok: true,
+    error: null,
+    email: emailB,
+    accountScopeKey: scopeB,
+    identityVerified: true,
+    fetchedAtMs: Date.now(),
+    lastSuccessAtMs: Date.now(),
+    dataFreshness: 'host_default',
+    snapshot: makeSnapForEmail(emailB, 0.92),
+    _raw: { planStatus: { email: emailB } }
+  };
+  const fetchMock = t.mock.method(collector, 'fetchQuotaSnapshotFromHost', async () => mockedQuotaResult);
+  try {
+    const frame = { url: 'http://127.0.0.1:59321/chat' };
+    const ipcEvent = { senderFrame: frame, sender: { mainFrame: frame } };
+    const ipcRes = await getQuotaIpc(ipcEvent, { source: 'startup_initial' });
+    assert.equal(ipcRes.ok, true);
+    assert.equal(ipcRes.accountsOverview.activeAccountEmail, emailB, '收到目标账号真实 /quota 后不得再回退为旧账号 A');
+    assert.equal(ipcRes.accountsOverview.pendingRestartTargetEmail, null, '收到目标账号真实 /quota 后必须同步清除 pendingRestartTargetEmail');
+    assert.equal(ipcRes.accountsOverview.autoSwitchStatus.lastResult.restartPending, false);
+    assert.equal(ipcRes.accountsOverview.autoSwitchStatus.lastResult.verifiedEffective, true);
+    assert.equal(ipcRes.accountsOverview.accounts.find(a => a.email === emailB).isActive, true);
+    assert.equal(ipcRes.accountsOverview.accounts.find(a => a.email === emailA).isActive, false);
+
+    // 2. 场景 B：原地切号至 A 再切至 B 后，来自旧账号 A 的限流缓存 / TTL 缓存 / 退避缓存绝不得把活跃账号倒回 A
+    currentHostEmail = emailA;
+    await mgrRestart.switchActiveAccount(emailA, { forceWhileBusy: true, verifyTimeoutMs: 200 });
+    currentHostEmail = emailB;
+    await mgrRestart.switchActiveAccount(emailB, { forceWhileBusy: true, verifyTimeoutMs: 200 });
+    assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailB);
+
+    const gatedTrust = accountsMod.deriveTrustedAutoSwitchQuotaContext({
+      res: { ok: true, fromCacheOnly: true, dataFreshness: 'auto_quota_gated_cache', email: emailA, fetchedAtMs: Date.now(), snapshot: makeSnapForEmail(emailA, 0.4) },
+      activeEmail: emailA
+    });
+    assert.equal(gatedTrust.trusted, false);
+    assert.equal(gatedTrust.syncState, 'cached_only');
+
+    const backoffTrust = accountsMod.deriveTrustedAutoSwitchQuotaContext({
+      res: { ok: true, backoffActive: true, dataFreshness: 'backoff_cached', email: emailA, fetchedAtMs: Date.now(), snapshot: makeSnapForEmail(emailA, 0.4) },
+      activeEmail: emailA
+    });
+    assert.equal(backoffTrust.trusted, false);
+    assert.equal(backoffTrust.syncState, 'backoff_cached');
+
+    const staleCachePayloads = [
+      {
+        ok: true,
+        fromCacheOnly: true,
+        dataFreshness: 'auto_quota_gated_cache',
+        email: emailA,
+        accountScopeKey: scopeA,
+        identityVerified: true,
+        fetchedAtMs: Date.now(),
+        snapshot: makeSnapForEmail(emailA, 0.5),
+        _raw: { planStatus: { email: emailA } }
+      },
+      {
+        ok: true,
+        cacheHit: true,
+        dataFreshness: 'collector_ttl_cache',
+        email: emailA,
+        accountScopeKey: scopeA,
+        identityVerified: true,
+        fetchedAtMs: Date.now(),
+        snapshot: makeSnapForEmail(emailA, 0.5),
+        _raw: { planStatus: { email: emailA } }
+      }
+    ];
+    for (const stalePayload of staleCachePayloads) {
+      assert.equal(mgrRestart.syncActiveHostQuotaSnapshot(stalePayload, emailA), null, '直接传入缓存响应时不得覆写活跃账号');
+      mockedQuotaResult = stalePayload;
+      const cacheIpcRes = await getQuotaIpc(ipcEvent, { source: 'post_switch_sync' });
+      assert.equal(cacheIpcRes.accountsOverview, undefined, '命中旧账号缓存响应时 /quota 不得下发反向覆盖的 accountsOverview');
+      assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailB, '旧账号缓存响应不得把活跃账号写回 A');
+    }
+
+    // ide-bridge /quota 同样不得被旧账号缓存回写
+    const { createIdeBridge } = require('./ide-bridge');
+    const ideBridge = createIdeBridge({
+      discoverLiveDaemonHubs: () => [{ origin: 'https://127.0.0.1:59846', pid: 3001, csrfToken: 's', mtimeMs: 1 }],
+      inspectProcessCommandLines: async () => new Map([[3001, 'agy.exe --hub']]),
+      fetchQuotaSnapshotFromHost: async () => staleCachePayloads[1],
+      getPluginSettings: () => ({ panelLanguage: 'zh-CN' }),
+      getSharedAccountsManager: () => mgrRestart
+    });
+    await ideBridge.dispatch('/quota', { source: 'post_switch_sync' });
+    assert.equal(mgrRestart.getOverviewState().activeAccountEmail, emailB, 'ide-bridge /quota 命中旧账号 TTL 缓存时不得把活跃账号写回 A');
+  } finally {
+    fetchMock.mock.restore();
+    mgrMock.mock.restore();
+  }
+
+  // live-host /quota 真实 collector TTL 缓存不得覆盖已切走的新账号
+  const liveHost = require('./live-host');
+  let liveHostEmail = emailA;
+  const mgrLive = accountsMod.createAccountsManager({
+    stateDir: path.join(tmpRoot, 'state-live'),
+    credentialStore: makeMockCredStore(),
+    getHostUserStatus: async () => ({ email: liveHostEmail }),
+    restartLanguageServers: async () => ({ ok: true })
+  });
+  mgrLive.addAccountWithCredential({ email: emailA, name: 'Alpha', accessToken: 'tA', refreshToken: 'rA', expiresAt: futureExp });
+  mgrLive.addAccountWithCredential({ email: emailB, name: 'Beta', accessToken: 'tB', refreshToken: 'rB', expiresAt: futureExp });
+  await mgrLive.switchActiveAccount(emailA, { forceWhileBusy: true, verifyTimeoutMs: 200 });
+  collector.resetQuotaHostCacheForTest();
+  collector.resetSharedAutoQuotaGateForTest({ autoQuotaRefreshEnabled: true, autoQuotaRefreshIntervalMin: 15 });
+
+  const liveSecret = 'live-qs-secret';
+  let liveOrigin = '';
+  const makeQuotaRpcPair = (email, frac) => ({
+    userStatusRes: {
+      userStatus: {
+        email,
+        planStatus: { planInfo: { planName: 'Google AI Pro', teamsTier: 'TEAMS_TIER_PRO' } },
+        cascadeModelConfigData: {
+          clientModelConfigs: [{
+            label: 'Gemini 4 Hydrogen (High)',
+            modelOrAlias: { model: 'MODEL_PLACEHOLDER_M701' },
+            quotaInfo: { remainingFraction: frac, resetTime: '2026-12-20T00:00:00Z' }
+          }]
+        }
+      }
+    },
+    quotaSummaryRes: { response: { groups: [] } }
+  });
+  let liveRpcEmail = emailA;
+  const liveHandler = liveHost.createLiveRequestHandler({
+    api: { get origin() { return liveOrigin; }, get origins() { return [liveOrigin]; } },
+    secret: liveSecret,
+    getAllowedOrigins: () => [liveOrigin],
+    getRendererRpcFetcher: () => async () => makeQuotaRpcPair(liveRpcEmail, 0.75)
+  });
+  const liveServer = http.createServer(liveHandler);
+  await new Promise((resolve) => liveServer.listen(0, '127.0.0.1', resolve));
+  const livePort = liveServer.address().port;
+  liveOrigin = `http://127.0.0.1:${livePort}`;
+  const liveMgrMock = t.mock.method(accountsMod, 'getSharedAccountsManager', () => mgrLive);
+  try {
+    const postLive = async (route, body) => {
+      const resp = await fetch(`http://127.0.0.1:${livePort}${route}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-ag-context-token': liveSecret,
+          origin: liveOrigin
+        },
+        body: JSON.stringify({ origin: liveOrigin, ...body })
+      });
+      assert.equal(resp.status, 200, `live-host ${route} 应返回 200`);
+      return await resp.json();
+    };
+    const r1 = await postLive('/quota', { manual: true });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.data.email, emailA);
+
+    // 切号到 B，紧接着以 A 作用域发一次非强刷 /quota（命中 collector_ttl_cache 或 auto_quota_gated_cache）
+    liveRpcEmail = emailB;
+    liveHostEmail = emailB;
+    await mgrLive.switchActiveAccount(emailB, { forceWhileBusy: true, verifyTimeoutMs: 200 });
+    assert.equal(mgrLive.getOverviewState().activeAccountEmail, emailB);
+
+    const r2 = await postLive('/quota', { manual: false, force: false, expectedAccountScopeKey: scopeA, source: 'post_switch_sync' });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.data.fromCacheOnly === true || r2.data.cacheHit === true, true);
+    assert.equal(mgrLive.getOverviewState().activeAccountEmail, emailB, 'live-host /quota 命中 A 缓存时绝不得把活跃账号改回 A');
+  } finally {
+    liveMgrMock.mock.restore();
+    await new Promise((resolve) => liveServer.close(resolve));
+  }
+
+  // 3. 场景 C：验证渲染层 bundle（meter-renderer.js）
+  //    C1) 原地切号后主动重置 quotaState.accountScopeKey，且不受旧账号 gated 缓存倒灌；
+  //    C2) 重启后首轮拿到 pendingRestartTargetEmail 时，transport-ready 与兜底重核均能自动更新，无需手动再点一次左下角
+  const runRendererSwitchHarness = async ({
+    autoQuotaRefreshEnabled = true,
+    overviewSequence = [],
+    onSwitchAction = null,
+    onGetQuota = null,
+    useRealTimers = false
+  }) => {
+    const elements = new Map();
+    const makeEl = (tagName = 'div', id = '') => {
+      const attrs = new Map();
+      const evs = new Map();
+      const clsSet = new Set();
+      let innerHtmlStr = '';
+      const node = {
+        tagName: String(tagName || 'div').toUpperCase(),
+        nodeType: 1,
+        id: id || '',
+        style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; }, getPropertyPriority() { return ''; }, display: '' },
+        children: [], options: [], selectedOptions: [], hidden: false, disabled: false,
+        textContent: '', value: '', title: '', className: '', dataset: {},
+        parentElement: null, nextElementSibling: null, isConnected: true,
+        classList: {
+          add(c) { clsSet.add(c); node.className = Array.from(clsSet).join(' '); },
+          remove(c) { clsSet.delete(c); node.className = Array.from(clsSet).join(' '); },
+          toggle(c, f) { if (f === undefined ? !clsSet.has(c) : f) clsSet.add(c); else clsSet.delete(c); node.className = Array.from(clsSet).join(' '); },
+          contains(c) { return clsSet.has(c); }
+        },
+        addEventListener(k, fn) { if (!evs.has(k)) evs.set(k, []); evs.get(k).push(fn); },
+        removeEventListener(k, fn) { evs.get(k)?.splice?.(evs.get(k).indexOf(fn), 1); },
+        dispatchEvent(ev) { for (const fn of (evs.get(ev?.type) || [])) fn(ev || { type: '' }); },
+        click() { node.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} }); },
+        focus() {},
+        setAttribute(k, v) { attrs.set(k, String(v)); if (k === 'id') { node.id = String(v); elements.set(node.id, node); } },
+        getAttribute(k) { return attrs.get(k) ?? null; },
+        removeAttribute(k) { attrs.delete(k); },
+        appendChild(c) {
+          if (c) {
+            if (c.parentElement && c.parentElement !== node) {
+              const prevIdx = c.parentElement.children.indexOf(c);
+              if (prevIdx >= 0) c.parentElement.children.splice(prevIdx, 1);
+              c.parentElement.firstChild = c.parentElement.children[0] || null;
+            }
+            c.parentElement = node;
+            c.isConnected = node.isConnected;
+            if (!node.children.includes(c)) node.children.push(c);
+            else {
+              const curIdx = node.children.indexOf(c);
+              if (curIdx >= 0) { node.children.splice(curIdx, 1); node.children.push(c); }
+            }
+            node.firstChild = node.children[0] || null;
+            if (node.options && !node.options.includes(c)) node.options.push(c);
+          }
+          return c;
+        },
+        insertBefore(c, ref) {
+          if (!c) return c;
+          if (c.parentElement) {
+            const prevIdx = c.parentElement.children.indexOf(c);
+            if (prevIdx >= 0) c.parentElement.children.splice(prevIdx, 1);
+            c.parentElement.firstChild = c.parentElement.children[0] || null;
+          }
+          c.parentElement = node;
+          c.isConnected = node.isConnected;
+          const idx = ref ? node.children.indexOf(ref) : -1;
+          if (idx >= 0) {
+            node.children.splice(idx, 0, c);
+            c.nextElementSibling = ref;
+          } else {
+            node.children.push(c);
+          }
+          node.firstChild = node.children[0] || null;
+          return c;
+        },
+        replaceChildren(...items) { node.children = items.filter(Boolean); if (node.options) node.options = items.filter(Boolean); },
+        remove() {
+          if (node.parentElement) {
+            const i = node.parentElement.children.indexOf(node);
+            if (i >= 0) node.parentElement.children.splice(i, 1);
+            node.parentElement = null;
+          }
+          node.isConnected = false;
+        },
+        contains(other) { return other === node || node.children.includes(other); },
+        matches() { return false; }, closest() { return null; },
+        querySelector() { return null; }, querySelectorAll() { return []; },
+        getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 24, right: 100, bottom: 24 }; }
+      };
+      Object.defineProperty(node, 'innerHTML', {
+        get() { return innerHtmlStr; },
+        set(val) {
+          innerHtmlStr = String(val || '');
+          const ids = Array.from(innerHtmlStr.matchAll(/id=["']([^"']+)["']/g)).map(m => m[1]);
+          for (const childId of ids) {
+            if (!elements.has(childId)) {
+              const cNode = makeEl('div', childId);
+              node.appendChild(cNode);
+            }
+          }
+        }
+      });
+      if (id) elements.set(id, node);
+      return node;
+    };
+    const host = makeEl('div', 'ag-host');
+    const attachMockShadow = (targetNode) => {
+      const sr = {
+        getElementById(id) { return elements.get(id) || makeEl('div', id); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        appendChild(c) { return targetNode.appendChild(c); }
+      };
+      return sr;
+    };
+    host.attachShadow = () => attachMockShadow(host);
+    const bodyNode = makeEl('body', 'body');
+    const sidebarWrap = makeEl('div', 'native-sidebar-wrap');
+    const nativeSettingsBtn = makeEl('button', 'native-settings-btn');
+    nativeSettingsBtn.setAttribute('data-testid', 'settings-button');
+    sidebarWrap.appendChild(nativeSettingsBtn);
+    bodyNode.appendChild(sidebarWrap);
+
+    const winListeners = new Map();
+    let overviewIdx = 0;
+    let firstEl = true;
+    const sandbox = {
+      location: { protocol: 'https:', hostname: '127.0.0.1', pathname: '/c/11111111-1111-1111-1111-111111111111' },
+      document: {
+        body: bodyNode,
+        createElement: (tag) => {
+          if (firstEl) { firstEl = false; return host; }
+          const n = makeEl(tag);
+          n.ownerDocument = sandbox.document;
+          n.attachShadow = () => attachMockShadow(n);
+          return n;
+        },
+        createElementNS: (_ns, tag) => {
+          const n = makeEl(tag);
+          n.ownerDocument = sandbox.document;
+          return n;
+        },
+        getElementById: (id) => elements.get(id) || null,
+        documentElement: { appendChild() {}, classList: { add() {}, remove() {}, contains() { return false; } } },
+        addEventListener() {},
+        removeEventListener() {},
+        querySelector: (sel) => (String(sel).includes('settings-button') ? nativeSettingsBtn : null),
+        querySelectorAll: (sel) => (String(sel).includes('settings-button') ? [nativeSettingsBtn] : []),
+        hidden: false
+      },
+      window: {
+        __APP_CONFIG__: { csrfToken: 'qs-csrf' },
+        addEventListener(type, fn) { if (!winListeners.has(type)) winListeners.set(type, new Set()); winListeners.get(type).add(fn); },
+        removeEventListener(type, fn) { winListeners.get(type)?.delete(fn); },
+        dispatchEvent(ev = {}) {
+          const type = ev.type || ev;
+          for (const fn of Array.from(winListeners.get(type) || [])) fn(ev);
+        },
+        contextMeterAPI: {
+          getSettings: async () => ({
+            ok: true,
+            autoQuotaRefreshEnabled,
+            sidebarAccountWidgetEnabled: true,
+            uiPreferences: { autoQuotaRefreshEnabled, sidebarAccountWidgetEnabled: true }
+          }),
+          getQuota: async (opts) => (typeof onGetQuota === 'function' ? await onGetQuota(opts) : { ok: true, data: { ok: true, pools: [] } }),
+          getTokenHistory: async () => ({ ok: true, data: { totalTokens: 0, dailyMap: {} } }),
+          getAccountsOverview: async () => {
+            const cur = overviewSequence[Math.min(overviewIdx, Math.max(0, overviewSequence.length - 1))];
+            overviewIdx += 1;
+            return typeof cur === 'function' ? await cur(overviewIdx) : cur;
+          },
+          accountsAction: async (payload) => {
+            if (payload?.action === 'switch' && typeof onSwitchAction === 'function') {
+              return await onSwitchAction(payload);
+            }
+            if (payload?.action === 'preview_tools') return { ok: true, available: false, count: 0 };
+            return { ok: true };
+          }
+        }
+      },
+      matchMedia: () => ({ matches: false }),
+      __AGContextMeterCore: core,
+      AbortController,
+      Date,
+      CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail || null; } },
+      setTimeout: useRealTimers ? setTimeout : () => 1,
+      clearTimeout: useRealTimers ? clearTimeout : () => {},
+      setInterval: () => 1,
+      clearInterval() {},
+      fetch: async () => ({ ok: true, json: async () => ({ generatorMetadata: [] }) })
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(RENDERER_SOURCE, sandbox);
+    return { api: sandbox.__AGContextMeter, sandbox, elements, getOverviewCalls: () => overviewIdx };
+  };
+
+  const makeOverviewObj = (activeEmail, pendingTarget = null) => ({
+    ok: true,
+    activeAccountEmail: activeEmail,
+    activeAccountScopeKey: accountsMod.buildAccountScopeKey(activeEmail),
+    pendingRestartTargetEmail: pendingTarget,
+    pendingManualRestart: false,
+    switchInProgress: false,
+    accounts: [
+      { accountId: scopeA, accountScopeKey: scopeA, email: emailA, maskedEmail: emailA, name: 'Alpha', isActive: activeEmail === emailA, pendingRestartTarget: pendingTarget === emailA, hasRefreshToken: true },
+      { accountId: scopeB, accountScopeKey: scopeB, email: emailB, maskedEmail: emailB, name: 'Beta', isActive: activeEmail === emailB, pendingRestartTarget: pendingTarget === emailB, hasRefreshToken: true }
+    ],
+    autoSwitch: { enabled: false },
+    autoSwitchStatus: { state: 'disabled' },
+    quotaIntervals: []
+  });
+
+  // C1: 原地切号后，post_switch_sync 必须携带新账号 scopeB 且不被 A 缓存倒灌
+  const seenQuotaCallsC1 = [];
+  const h1 = await runRendererSwitchHarness({
+    overviewSequence: [makeOverviewObj(emailA)],
+    onGetQuota: async (opts) => {
+      seenQuotaCallsC1.push(opts);
+      if (opts?.source === 'post_switch_sync') {
+        return {
+          ok: true,
+          data: {
+            ok: true,
+            fromCacheOnly: true,
+            dataFreshness: 'auto_quota_gated_cache',
+            email: emailA,
+            accountScopeKey: scopeA,
+            fetchedAtMs: Date.now(),
+            snapshot: makeSnapForEmail(emailA, 0.35)
+          }
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          ok: true,
+          email: emailA,
+          accountScopeKey: scopeA,
+          fetchedAtMs: Date.now(),
+          snapshot: makeSnapForEmail(emailA, 0.88)
+        }
+      };
+    },
+    onSwitchAction: async () => ({
+      ok: true,
+      email: emailB,
+      accountScopeKey: scopeB,
+      verifiedEffective: true,
+      restartPending: false,
+      overview: makeOverviewObj(emailB)
+    })
+  });
+  try {
+    h1.api.setAccountsOverviewForTest(makeOverviewObj(emailA));
+    await h1.api.refreshQuotaForTest(true);
+    const swUiRes = await h1.api.triggerSmoothAccountSwitchForTest(emailB, { source: 'sidebar' });
+    assert.equal(swUiRes.ok, true);
+    await new Promise((r) => setTimeout(r, 30));
+    const postSwitchCall = seenQuotaCallsC1.find(c => c?.source === 'post_switch_sync');
+    assert.ok(postSwitchCall, '原地切号后应触发 post_switch_sync');
+    assert.equal(postSwitchCall.expectedAccountScopeKey, scopeB, 'post_switch_sync 必须携带新账号 scopeB 而非旧账号 scopeA');
+    assert.equal(h1.api.getAccountsTabStateForTest().activeEmail, emailB, '前端活跃账号必须保持为新账号 B');
+    assert.equal(h1.elements.get('ag-sa-name')?.textContent, 'Beta', '左下角昵称必须同步切换为 Beta');
+    assert.equal(h1.elements.get('ag-sa-sub')?.textContent, emailB, '左下角邮箱必须同步切换为 B');
+  } finally {
+    h1.api.dispose();
+  }
+
+  // C2: 重启首轮 60ms 拿到旧账号 A + pendingRestartTargetEmail=B 后，transport-ready 自动对账升级为 B
+  const h2 = await runRendererSwitchHarness({
+    overviewSequence: [makeOverviewObj(emailB, null)]
+  });
+  try {
+    h2.api.setAccountsOverviewForTest(makeOverviewObj(emailA, emailB));
+    assert.equal(h2.api.getAccountsTabStateForTest().activeEmail, emailA);
+    assert.equal(h2.elements.get('ag-sa-name')?.textContent, 'Alpha');
+    h2.sandbox.window.dispatchEvent({ type: 'ag-context-meter:transport-ready' });
+    for (let i = 0; i < 30; i += 1) {
+      if (h2.api.getAccountsTabStateForTest().activeEmail === emailB) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(h2.getOverviewCalls(), 1, 'transport-ready 遇到未核验的 pendingRestartTargetEmail 时必须重新拉取一次概览');
+    assert.equal(h2.api.getAccountsTabStateForTest().activeEmail, emailB, 'transport-ready 时若仍有 pendingRestartTargetEmail，无需点击左下角也必须自动刷新为 B');
+    assert.equal(h2.elements.get('ag-sa-name')?.textContent, 'Beta', 'transport-ready 对账后左下角昵称必须自动更新为 Beta');
+    assert.equal(h2.elements.get('ag-sa-sub')?.textContent, emailB, 'transport-ready 对账后左下角邮箱必须自动更新为 B');
+  } finally {
+    h2.api.dispose();
+  }
+
+  // C3: autoQuotaRefreshEnabled=false 且无 transport-ready 时，有界重启后重核定时器自动把 A 刷新为 B
+  const h3 = await runRendererSwitchHarness({
+    autoQuotaRefreshEnabled: false,
+    useRealTimers: true,
+    overviewSequence: [makeOverviewObj(emailA, emailB), makeOverviewObj(emailB, null)]
+  });
+  try {
+    for (let i = 0; i < 80; i += 1) {
+      if (h3.api.getAccountsTabStateForTest().activeEmail === emailB) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(h3.api.getAccountsTabStateForTest().activeEmail, emailB, '关闭自动查额度时，启动兜底重核也必须在重启就绪后自动切到新账号 B');
+    assert.equal(h3.elements.get('ag-sa-name')?.textContent, 'Beta', '兜底重核完成后左下角昵称必须自动更新为 Beta');
+    assert.equal(h3.elements.get('ag-sa-sub')?.textContent, emailB, '兜底重核完成后左下角邮箱必须自动更新为 B');
+  } finally {
+    h3.api.dispose();
+  }
+});

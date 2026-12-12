@@ -685,6 +685,37 @@ function maskEmail(email) {
   return `${local.slice(0, 2)}***${local.slice(-2)}@${domain}`;
 }
 
+const NON_LIVE_QUOTA_FRESHNESS_SET = new Set([
+  'auto_quota_gated_cache',
+  'collector_ttl_cache',
+  'backoff_cached',
+  'host_cache_fallback',
+  'stale_discarded',
+  'error_fallback',
+  'unverified_identity',
+  'account_mismatch'
+]);
+
+/**
+ * 判断配额响应是否来自本地缓存、限流回退或未校验身份响应，防止缓存旧账号覆写当前活跃账号。
+ */
+function isNonLiveQuotaCacheResult(res) {
+  if (!res || typeof res !== 'object') return false;
+  if (
+    res.fromCacheOnly === true
+    || res.cacheHit === true
+    || res.backoffActive === true
+    || res.staleDiscarded === true
+    || res.forceRefreshFallback === true
+    || res.accountIdentityMismatch === true
+    || res.identityVerified === false
+  ) {
+    return true;
+  }
+  const freshness = typeof res.dataFreshness === 'string' ? res.dataFreshness.trim() : '';
+  return Boolean(freshness && NON_LIVE_QUOTA_FRESHNESS_SET.has(freshness));
+}
+
 /**
  * 从宿主/采集器返回的额度响应派生自动切号可信上下文：
  * 仅当请求成功无错、快照明确处于 fresh、同次响应带有可验证的归属邮箱且与当前活跃账号一致、
@@ -715,6 +746,20 @@ function deriveTrustedAutoSwitchQuotaContext({ res = null, raw = null, activeEma
       trusted: false,
       syncState: 'host_cache_fallback',
       reason: 'quota_host_cache_fallback'
+    };
+  }
+  if (res.fromCacheOnly === true || res.dataFreshness === 'auto_quota_gated_cache') {
+    return {
+      trusted: false,
+      syncState: 'cached_only',
+      reason: 'quota_auto_gate_cached'
+    };
+  }
+  if (res.backoffActive === true || res.dataFreshness === 'backoff_cached') {
+    return {
+      trusted: false,
+      syncState: 'backoff_cached',
+      reason: 'quota_backoff_cached'
     };
   }
   if (res.accountIdentityMismatch === true || res.errorKind === 'account_mismatch') {
@@ -3714,6 +3759,58 @@ function createAccountsManager(options = {}) {
   }
 
   /**
+   * 当真实 GetUserStatus 或实时配额响应确认已切换到待生效目标账号时，
+   * 统一收敛 restartPending / verifiedEffective 与活跃会话，避免概览回退到旧账号。
+   */
+  function settlePendingRestartResult(store, targetEmailNorm, nowMs, settleOpts = {}) {
+    if (!store || !targetEmailNorm) return false;
+    const pending = store.autoSwitchStatus?.lastResult || null;
+    if (!pending?.restartPending) return false;
+    const pendingTarget = normalizeEmail(pending.toEmail || '');
+    if (!pendingTarget || pendingTarget !== targetEmailNorm) return false;
+
+    const evidence = settleOpts.evidence || 'account_switch_verified';
+    closeActiveAccountSessions(store, nowMs);
+    store.activeAccountEmail = targetEmailNorm;
+    if (store.accounts[targetEmailNorm]) {
+      store.accounts[targetEmailNorm].lastUsedAtMs = nowMs;
+    }
+    recordVerifiedAccountSession(store, {
+      email: targetEmailNorm,
+      nowMs,
+      source: 'desktop',
+      evidence,
+      forceNew: true
+    });
+    const maskedTarget = maskEmail(targetEmailNorm);
+    const noticeId = pending.noticeId || `as_verified_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+    store.autoSwitchStatus = {
+      ...(store.autoSwitchStatus || {}),
+      state: store.autoSwitch?.enabled ? 'cooldown' : 'disabled',
+      lastSwitchAtMs: nowMs,
+      blockedReason: null,
+      blockedMeta: null,
+      lastError: null,
+      lastResult: {
+        ...pending,
+        restartPending: false,
+        manualRestartRequired: false,
+        ok: true,
+        verifiedEffective: true,
+        verifiedAtMs: nowMs,
+        targetEmailMasked: maskedTarget,
+        noticeId,
+        noticeConsumedAtMs: null,
+        message: pending.trigger === 'auto_switch'
+          ? `已自动切换至 ${maskedTarget}，重启后已通过 GetUserStatus 核验生效。`
+          : `已切换至 ${maskedTarget}，客户端重启后已通过 GetUserStatus 核验生效。`
+      }
+    };
+    debounceState.clear();
+    return true;
+  }
+
+  /**
    * 检测当前客户端实际登录账号，并与内部状态及活跃会话窗口对齐
    */
   async function detectCurrentActiveAccount() {
@@ -3807,43 +3904,7 @@ function createAccountsManager(options = {}) {
         };
       }
       if (verified) {
-        closeActiveAccountSessions(switchStore, now);
-        switchStore.activeAccountEmail = targetEmailNorm;
-        if (switchStore.accounts[targetEmailNorm]) {
-          switchStore.accounts[targetEmailNorm].lastUsedAtMs = now;
-        }
-        recordVerifiedAccountSession(switchStore, {
-          email: targetEmailNorm,
-          nowMs: now,
-          source: 'desktop',
-          evidence: 'account_switch_verified',
-          forceNew: true
-        });
-        const maskedTarget = maskEmail(targetEmailNorm);
-        const noticeId = pending.noticeId || `as_verified_${now}_${Math.random().toString(36).slice(2, 6)}`;
-        switchStore.autoSwitchStatus = {
-          ...switchStore.autoSwitchStatus,
-          state: switchStore.autoSwitch?.enabled ? 'cooldown' : 'disabled',
-          lastSwitchAtMs: now,
-          blockedReason: null,
-          blockedMeta: null,
-          lastError: null,
-          lastResult: {
-            ...pending,
-            restartPending: false,
-            manualRestartRequired: false,
-            ok: true,
-            verifiedEffective: true,
-            verifiedAtMs: now,
-            targetEmailMasked: maskedTarget,
-            noticeId,
-            noticeConsumedAtMs: null,
-            message: pending.trigger === 'auto_switch'
-              ? `已自动切换至 ${maskedTarget}，重启后已通过 GetUserStatus 核验生效。`
-              : `已切换至 ${maskedTarget}，客户端重启后已通过 GetUserStatus 核验生效。`
-          }
-        };
-        debounceState.clear();
+        settlePendingRestartResult(switchStore, targetEmailNorm, now, { evidence: 'account_switch_verified' });
         saveStore(switchStore);
       } else {
         let rolledBack = Boolean(fromEmailNorm && hostEmail === fromEmailNorm);
@@ -5675,6 +5736,7 @@ function createAccountsManager(options = {}) {
      */
     function syncActiveHostQuotaSnapshot(hostQuotaResult, hostEmail, opts = {}) {
       if (isSwitchLockActive()) return null;
+      if (isNonLiveQuotaCacheResult(hostQuotaResult)) return null;
       const clean = normalizeEmail(hostEmail);
       if (!clean || !hostQuotaResult?.snapshot) return null;
       const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : (hostQuotaResult.fetchedAtMs || Date.now());
@@ -5739,17 +5801,20 @@ function createAccountsManager(options = {}) {
         rec.actionEpoch = Number(rec.actionEpoch || 0) + 1;
       }
       rec.lastUsedAtMs = nowMs;
-      if (accountSwitched) {
-        closeActiveAccountSessions(store, nowMs);
+      const settledPending = settlePendingRestartResult(store, clean, nowMs, { evidence: 'host_quota_sync' });
+      if (!settledPending) {
+        if (accountSwitched) {
+          closeActiveAccountSessions(store, nowMs);
+        }
+        recordVerifiedAccountSession(store, {
+          email: clean,
+          nowMs,
+          source: 'desktop',
+          evidence: 'host_quota_sync',
+          forceNew: accountSwitched
+        });
+        store.activeAccountEmail = clean;
       }
-      recordVerifiedAccountSession(store, {
-        email: clean,
-        nowMs,
-        source: 'desktop',
-        evidence: 'host_quota_sync',
-        forceNew: accountSwitched
-      });
-      store.activeAccountEmail = clean;
       saveStore(store);
       return sanitizeAccountForView(rec, store.activeAccountEmail);
     }
@@ -8569,6 +8634,7 @@ module.exports = {
   normalizeGoogleAvatarUrl,
   fetchAvatarDataUriViaNode,
   decodeJwtPicture,
+  isNonLiveQuotaCacheResult,
   deriveTrustedAutoSwitchQuotaContext,
   redactAccountDiagnosticEntry,
   appendAccountDiagnostic,

@@ -147490,7 +147490,11 @@ if (typeof module !== 'undefined' && module.exports) {
         syncHostAccentCssVar?.();
         void refreshHostAccentFromConfigBridge?.();
         if (typeof refreshAccountsOverview === 'function') {
-          void refreshAccountsOverview({ silent: true, refreshAllRemote: false });
+          const forceOverviewRefresh = Boolean(
+            accountsUiState.overview?.pendingRestartTargetEmail
+            || accountsUiState.overview?.switchInProgress
+          );
+          void refreshAccountsOverview({ silent: true, refreshAllRemote: false, force: forceOverviewRefresh });
         }
       }
     };
@@ -230163,6 +230167,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           const incomingSyncedOverview = resObj?.accountsOverview || resObj?.accountSyncResult?.overview || null;
           if (incomingSyncedOverview) {
             accountsUiState.overview = incomingSyncedOverview;
+            if (!incomingSyncedOverview.pendingRestartTargetEmail && !incomingSyncedOverview.switchInProgress && typeof clearPendingRestartReconcileTimer === 'function') {
+              clearPendingRestartReconcileTimer(true);
+            }
             renderAccountsOverviewSection();
           }
           if (resObj?.accountSyncResult) {
@@ -230410,8 +230417,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           }, retryDelayMs);
         }
         // 不要在每次手动刷新时并发扫荡非活跃账号；若后端未随 /quota 回传 accountsOverview，仅静默读一次本地总览
-        if (typeof refreshAccountsOverview === 'function' && !meta.skipAccountsOverviewRefresh && !accountsUiState.overview) {
-          void refreshAccountsOverview({ silent: true, refreshAllRemote: false });
+        if (
+          typeof refreshAccountsOverview === 'function'
+          && !meta.skipAccountsOverviewRefresh
+          && (!accountsUiState.overview || accountsUiState.overview?.pendingRestartTargetEmail)
+        ) {
+          void refreshAccountsOverview({
+            silent: true,
+            refreshAllRemote: false,
+            force: Boolean(accountsUiState.overview?.pendingRestartTargetEmail)
+          });
         }
         if (
           requestSucceeded &&
@@ -232039,6 +232054,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
   }
 
   let lastAccountsOverviewFetchAt = 0;
+  let pendingRestartReconcileTimer = null;
+  let pendingRestartReconcileAttempts = 0;
+  const PENDING_RESTART_RECONCILE_DELAYS_MS = [1800, 3200, 5000, 8000];
+
+  function clearPendingRestartReconcileTimer(resetAttempts = false) {
+    if (pendingRestartReconcileTimer) {
+      clearTimeout(pendingRestartReconcileTimer);
+      pendingRestartReconcileTimer = null;
+    }
+    if (resetAttempts) pendingRestartReconcileAttempts = 0;
+  }
+
+  function schedulePendingRestartReconcile(overviewData) {
+    if (state.disposed) return;
+    const stillPending = Boolean(overviewData?.pendingRestartTargetEmail || overviewData?.switchInProgress);
+    if (!stillPending) {
+      clearPendingRestartReconcileTimer(true);
+      return;
+    }
+    if (pendingRestartReconcileTimer || pendingRestartReconcileAttempts >= PENDING_RESTART_RECONCILE_DELAYS_MS.length) {
+      return;
+    }
+    const delayMs = PENDING_RESTART_RECONCILE_DELAYS_MS[pendingRestartReconcileAttempts];
+    pendingRestartReconcileAttempts += 1;
+    pendingRestartReconcileTimer = setTimeout(() => {
+      pendingRestartReconcileTimer = null;
+      if (state.disposed) return;
+      if (accountsUiState.overview?.pendingRestartTargetEmail || accountsUiState.overview?.switchInProgress) {
+        void refreshAccountsOverview({ silent: true, refreshAllRemote: false, force: true });
+      } else {
+        pendingRestartReconcileAttempts = 0;
+      }
+    }, delayMs);
+  }
+  activeDisposers.add(() => clearPendingRestartReconcileTimer(true));
 
   async function refreshAccountsOverview({ silent = true, refreshAllRemote = false, force = false } = {}) {
     if (state.disposed) return null;
@@ -232115,6 +232165,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
       }
       renderAccountsOverviewSection();
+      schedulePendingRestartReconcile(accountsUiState.overview);
       return accountsUiState.overview;
     } catch (e) {
       if (reqSeq === accountsUiState.mutationSeq) {
@@ -232286,7 +232337,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const res = await Promise.race([reqPromise, timeoutPromise]);
       accountsUiState.mutationSeq += 1;
       const out = res?.result || {};
-      if (out.overview) accountsUiState.overview = out.overview;
+      if (out.overview) {
+        accountsUiState.overview = out.overview;
+        if (!out.overview.pendingRestartTargetEmail && !out.overview.switchInProgress) {
+          clearPendingRestartReconcileTimer(true);
+        }
+      }
       if (out.cancelled) {
         accountsUiState.feedback = '';
         return out;
@@ -232302,7 +232358,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const isPendingRestartSwitch = !isOk && action === 'switch' && (out.pendingRestart === true || out.restartPending === true);
       accountsUiState.feedbackTone = isOk ? (isPartialOAuthQuotaWarn || out.restartPending ? 'info' : 'success') : (isPendingRestartSwitch ? 'info' : 'error');
       if (action === 'switch' && isOk && !out.restartPending) {
-        void syncQuotaFromHost(false, { manual: false, source: 'post_switch_sync', allowEmptyCacheOnAccountSwitch: true });
+        const switchedScopeKey = out.accountScopeKey || out.overview?.activeAccountScopeKey || null;
+        if (typeof resetQuotaState === 'function') {
+          resetQuotaState({ clearAccountScope: true });
+          if (switchedScopeKey) quotaState.accountScopeKey = switchedScopeKey;
+        }
+        const postSwitchOverview = out.overview || null;
+        const postSwitchActiveAcc = Array.isArray(postSwitchOverview?.accounts)
+          ? postSwitchOverview.accounts.find(a => a && a.isActive)
+          : null;
+        void syncQuotaFromHost(false, { manual: false, source: 'post_switch_sync', allowEmptyCacheOnAccountSwitch: true })
+          .then((syncedSnap) => {
+            if (state.disposed) return;
+            if (!syncedSnap && !quotaState.snapshot && postSwitchActiveAcc?.email && postSwitchActiveAcc?.quotaSnapshot && typeof syncActiveQuotaSnapshotFromOverview === 'function') {
+              syncActiveQuotaSnapshotFromOverview(postSwitchOverview, postSwitchActiveAcc.email);
+            }
+          })
+          .catch(() => { });
         void syncTokenHistoryFromHost(true);
       }
       return out;
@@ -233122,7 +233194,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'f8119f7999556448',
+    buildId: '00aa6bbb804099db',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -234797,6 +234869,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       accountsUiState?.loadError
       || accountsUiState?.feedbackTone === 'error'
       || !accountsUiState?.overview?.accounts?.length
+      || accountsUiState?.overview?.pendingRestartTargetEmail
+      || accountsUiState?.overview?.switchInProgress
     );
     if (needsAccountsRetry && typeof refreshAccountsOverview === 'function') {
       void refreshAccountsOverview({ silent: true, force: true });
