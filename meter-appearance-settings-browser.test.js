@@ -344,12 +344,13 @@ test('真 Chromium Shadow DOM E2E：外观与语言光束面板、色板改名�
     await clickCenter(cdp, `${srExpr}.getElementById('ag-tfx-toggle-advanced')`);
     assert.equal(await cdp.evaluate(`getComputedStyle(${srExpr}.getElementById('ag-tfx-advanced-body')).display`), 'none');
 
-    // 4. 动态光学背景：默认关闭锁死子控件 -> 点击总开关打开解锁 -> 切子开关/分段 -> 展开抽屉拖滑块 -> 重置保留开启
-    assert.equal(await cdp.evaluate(`${srExpr}.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled`), true);
+    // 4. 动态光学背景：默认关闭时彩色 Logo 独立保持可用、从属子控件锁死折叠 -> 点击总开关打开解锁 -> 切子开关/分段 -> 展开抽屉拖滑块 -> 重置保留开启
+    assert.equal(await cdp.evaluate(`${srExpr}.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled`), false);
+    assert.equal(await cdp.evaluate(`${srExpr}.getElementById('ag-dbg-scope-full').disabled`), true);
     await clickCenter(cdp, `${srExpr}.getElementById('ag-dbg-sw-dynamicBgEnabled')`);
     const dbgAfterEnable = await cdp.evaluate(`(() => ({
       cfg: window.__AGContextMeter.dynamicBg.getConfig(),
-      subDisabled: ${srExpr}.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled
+      subDisabled: ${srExpr}.getElementById('ag-dbg-scope-full').disabled
     }))()`);
     assert.equal(dbgAfterEnable.cfg.dynamicBgEnabled, true);
     assert.equal(dbgAfterEnable.subDisabled, false);

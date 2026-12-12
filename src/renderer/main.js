@@ -2432,7 +2432,76 @@
     if (cpRoot && !roots.includes(cpRoot)) roots.push(cpRoot);
     return roots;
   };
+  const syncHostChatCanvasBg = () => {
+    try {
+      if (typeof document === 'undefined' || typeof window?.getComputedStyle !== 'function') return '';
+      const isValidOpaqueColor = (val) => {
+        const s = String(val || '').trim();
+        if (!s || s === 'transparent' || s === 'none' || s === 'initial' || s === 'inherit') return false;
+        const m = s.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/i);
+        if (m && Number(m[1]) <= 0.02) return false;
+        return true;
+      };
+      const probeNodes = [
+        document.querySelector('[data-testid="conversation-view"]'),
+        document.querySelector('[data-testid="aux-pane-split"] > div:first-child'),
+        document.querySelector('main'),
+        document.body,
+        document.documentElement
+      ].filter(Boolean);
+      let sampled = '';
+      const dynActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
+      if (!dynActive) {
+        for (const node of probeNodes) {
+          const bg = window.getComputedStyle(node)?.backgroundColor;
+          if (isValidOpaqueColor(bg)) {
+            sampled = bg.trim();
+            break;
+          }
+        }
+      }
+      if (!sampled) {
+        const rootCssBg = String(window.getComputedStyle(document.documentElement)?.getPropertyValue?.('--background') || '').trim();
+        if (isValidOpaqueColor(rootCssBg)) sampled = rootCssBg;
+      }
+      if (!sampled && document.body) {
+        const bodyBg = String(window.getComputedStyle(document.body)?.backgroundColor || '').trim();
+        if (isValidOpaqueColor(bodyBg)) sampled = bodyBg;
+      }
+      if (sampled) {
+        setStylePropIfChanged(host, '--ag-host-chat-bg', sampled);
+        if (document.documentElement?.style) {
+          setStylePropIfChanged(document.documentElement, '--ag-host-chat-bg', sampled);
+        }
+      }
+      if (dynActive) {
+        setAttrIfChanged(host, 'data-dynbg-active', 'true');
+        const isFullScope = Boolean(
+          document.documentElement?.classList?.contains?.('ag-dynbg-scope-full')
+          || document.documentElement?.classList?.contains?.('ag-dynbg-full-immersive')
+        );
+        setAttrIfChanged(host, 'data-dynbg-scope', isFullScope ? 'full' : 'canvas');
+      } else {
+        removeAttrIfPresent(host, 'data-dynbg-active');
+        removeAttrIfPresent(host, 'data-dynbg-scope');
+      }
+      return sampled;
+    } catch {
+      return '';
+    }
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onDynBgActiveChanged = () => {
+      try { syncHostChatCanvasBg(); } catch { }
+    };
+    window.addEventListener('ag-dynbg-active-changed', onDynBgActiveChanged);
+    activeDisposers.add(() => {
+      try { window.removeEventListener('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
+    });
+  }
+
   const syncHostSettingsThemeAttrs = (targetNode = null) => {
+    if (!targetNode) syncHostChatCanvasBg();
     const targets = targetNode
       ? [targetNode]
       : [
@@ -2458,7 +2527,7 @@
       : (rawThemeAttr || (docThemeAttr === 'light' || docThemeAttr === 'dark' ? docThemeAttr : ''));
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
     const copyVars = [
-      '--ag-host-bg', '--ag-host-accent', '--ag-accent',
+      '--ag-host-bg', '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
       '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
       '--ag-custom-panel-bg', '--ag-custom-ring-used', '--ag-custom-ring-track',
       '--ag-custom-context-text', '--ag-custom-speed', '--ag-custom-token-total', '--ag-custom-token-accent',
@@ -5920,7 +5989,11 @@
         '.ag-ws-narrow-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;flex:0 0 auto;background:rgba(23,27,36,0.94);border-bottom:1px solid rgba(255,255,255,0.12);color:#e2e8f0;font-size:11px;line-height:1.3;z-index:55;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}',
         '.ag-ws-narrow-banner-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}',
         '.ag-ws-narrow-btn{height:22px;padding:0 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e4e4e7;font-size:11px;cursor:pointer;}',
-        '.ag-ws-narrow-btn:hover{background:rgba(255,255,255,0.16);color:#ffffff;}'
+        '.ag-ws-narrow-btn:hover{background:rgba(255,255,255,0.16);color:#ffffff;}',
+        /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合 */
+        '[data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),[data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),[data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),#ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){padding-left:0 !important;padding-right:0 !important;}',
+        'html:not(.ag-dynbg-active) [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]){background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
+        'html.ag-dynbg-active [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active #ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){background-color:transparent !important;background-image:none !important;}'
       ].join('\n');
       document.head.appendChild(st);
     } catch { }
@@ -6904,29 +6977,12 @@
           }
         }
       }
-      const fspGrid = el('fsp-grid');
-      if (fspGrid) {
-        const fspCards = Array.from(fspGrid.children || []);
-        if (next && pEl && !pEl.hidden) {
-          const viewTop = Number(pEl.scrollTop) || 0;
-          const viewH = Number(pEl.clientHeight) || 700;
-          const fspOffsetTop = Number(fspGrid.offsetTop) || 0;
-          const minVisY = viewTop - fspOffsetTop - 120;
-          const maxVisY = viewTop - fspOffsetTop + viewH + 120;
-          for (const card of fspCards) {
-            if (!card?.getAttribute?.('data-fsp-id') || card.style?.display === 'none') continue;
-            const topPx = Number.parseFloat(card.style?.top || '');
-            const hPx = Number.parseFloat(card.style?.height || '') || 220;
-            if (Number.isFinite(topPx) && (topPx + hPx < minVisY || topPx > maxVisY)) {
-              card.setAttribute?.('data-ag-drag-offscreen', 'true');
-            } else {
-              card.removeAttribute?.('data-ag-drag-offscreen');
-            }
-          }
+      const fspRoot = el('fsp-root');
+      if (fspRoot) {
+        if (next && !fspRoot.hidden) {
+          fspRoot.classList?.add?.('fsp-no-card-anim');
         } else {
-          for (const card of fspCards) {
-            card?.removeAttribute?.('data-ag-drag-offscreen');
-          }
+          fspRoot.classList?.remove?.('fsp-no-card-anim');
         }
       }
     } catch { }
@@ -6953,6 +7009,9 @@
     if (!pEl || pEl.hidden) return;
     const fspRoot = el('fsp-root');
     if (fspRoot && !fspRoot.hidden) {
+      fspRoot.classList?.add?.('fsp-no-card-anim');
+      const hasKnownW = Number.isFinite(Number(knownPluginW)) && Number(knownPluginW) > 0;
+      try { getFullSessionPanelCtrl()?.scheduleLightLayout?.(knownPluginW, { source: 'panel', immediate: hasKnownW }); } catch { }
       return;
     }
     const grid = el('ctx-bento-grid');
@@ -29894,6 +29953,25 @@
 
     const showRestart = needsRestartAfterApply || currentUnlockStatus?.status === 'patched_pending_restart';
     const isErrorStatus = currentUnlockStatus?.status === 'partial_match' || currentUnlockStatus?.status === 'failed';
+    const canRestartLsNow = Boolean(typeof window?.contextMeterAPI?.restartLanguageServers === 'function' || hasLiveHttpBridge());
+    const btnModelsRestartLs = el('btn-models-restart-ls');
+    const btnUnlockResultRestartLs = el('btn-unlock-result-restart-ls');
+    if (btnModelsRestartLs) {
+      btnModelsRestartLs.hidden = !(showRestart && canRestartLsNow);
+      btnModelsRestartLs.disabled = Boolean(isLsRestartBusy);
+      if (!btnModelsRestartLs._agLsBound) {
+        btnModelsRestartLs._agLsBound = true;
+        btnModelsRestartLs.addEventListener('click', () => { void triggerRestartLanguageServerFromSettings(); });
+      }
+    }
+    if (btnUnlockResultRestartLs) {
+      btnUnlockResultRestartLs.hidden = !(showRestart && canRestartLsNow);
+      btnUnlockResultRestartLs.disabled = Boolean(isLsRestartBusy);
+      if (!btnUnlockResultRestartLs._agLsBound) {
+        btnUnlockResultRestartLs._agLsBound = true;
+        btnUnlockResultRestartLs.addEventListener('click', () => { void triggerRestartLanguageServerFromSettings(); });
+      }
+    }
     if (btnRestartHost) {
       btnRestartHost.hidden = !showRestart || !hostSupportsRestart;
     }
@@ -29910,7 +29988,7 @@
       unlockResultManual.hidden = !(showRestart && !hostSupportsRestart);
     }
     if (unlockResultActions) {
-      const hasAction = (showRestart && hostSupportsRestart) || isErrorStatus;
+      const hasAction = (showRestart && (hostSupportsRestart || canRestartLsNow)) || isErrorStatus;
       unlockResultActions.hidden = !hasAction;
     }
     const btnEnhanceRestart = el('btn-enhance-restart-host');
@@ -35201,27 +35279,33 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     void refreshEnhanceStatus(true, { forceSyncDrafts: true, forceRefresh: true });
   });
 
-  btnApplyEnhancePrompt?.addEventListener('click', async () => {
-    if (isEnhanceBusy) return;
+  async function runEnhanceApplyWithRestart({ promptTier, chineseTitle, restartLanguageServer = true, showBusyToast = true } = {}) {
+    if (isEnhanceBusy) return { ok: false, busy: true };
     if (currentEnhanceStatus && currentEnhanceStatus.supported === false) {
       showEnhancePromptResult(false, () => t('enhance.status.unsupportedPlatform'));
-      return;
+      if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(t('enhance.status.unsupportedPlatform'));
+      return { ok: false, unsupported: true };
     }
-    const submittedTier = Number(selectedEnhanceTier);
-    const submittedTitle = enhanceTitleDirty ? Boolean(enhanceTitleDraft) : (enhanceChineseTitleCheck ? Boolean(enhanceChineseTitleCheck.checked) : Boolean(enhanceTitleDraft));
+    const submittedTier = [0, 1, 2, 3, 4].includes(Number(promptTier)) ? Number(promptTier) : Number(selectedEnhanceTier || 0);
+    const submittedTitle = Boolean(chineseTitle);
     isEnhanceBusy = true;
     syncEnhanceInteractiveDisabledState();
     if (btnApplyEnhancePrompt) {
       btnApplyEnhancePrompt.disabled = true;
-      btnApplyEnhancePrompt.textContent = t('enhance.btn.applyPromptBusy');
+      btnApplyEnhancePrompt.textContent = t('enhance.btn.applyAndRestartLsBusy');
     }
-    showEnhancePromptResult(true, () => t('enhance.btn.applyPromptBusy'));
+    syncHostSettingsUi?.();
+    if (showBusyToast && hostSettingsCtrl?.isHostPageSelected?.()) {
+      showNativeSettingsToast(t('enhance.btn.applyAndRestartLsBusy'));
+    }
+    showEnhancePromptResult(true, () => t('enhance.btn.applyAndRestartLsBusy'));
     try {
       await yieldForSettingsPaint();
       const res = await invokeEnhanceApi('apply', {
         promptTier: submittedTier,
         chineseTitle: submittedTitle,
-        restartLanguageServer: false
+        restartLanguageServer: Boolean(restartLanguageServer),
+        includeCli: false
       });
       if (!res || !res.ok) {
         const errPayload = res;
@@ -35230,50 +35314,68 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showEnhanceResultBox(false, resolveErr);
         if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
         await refreshEnhanceStatus(false);
-      } else {
-        const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
-          ? Number(res.appliedPromptTier)
-          : ([0, 1, 2, 3, 4].includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
-        const actualTitle = res.appliedChineseTitleEnabled !== undefined
-          ? Boolean(res.appliedChineseTitleEnabled)
-          : (res.status?.summary?.chineseTitleEnabled !== undefined ? Boolean(res.status.summary.chineseTitleEnabled) : submittedTitle);
-        const changedAny = res.changed !== false;
-        const needLsRestart = res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny;
-        hasPendingLsReload = needLsRestart;
-        enhanceTierDirty = false;
-        enhanceTitleDirty = false;
+        return res || { ok: false };
+      }
+      const actualTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier))
+        ? Number(res.appliedPromptTier)
+        : ([0, 1, 2, 3, 4].includes(Number(res.status?.summary?.promptTier)) ? Number(res.status.summary.promptTier) : submittedTier);
+      const actualTitle = res.appliedChineseTitleEnabled !== undefined
+        ? Boolean(res.appliedChineseTitleEnabled)
+        : (res.status?.summary?.chineseTitleEnabled !== undefined ? Boolean(res.status.summary.chineseTitleEnabled) : submittedTitle);
+      const changedAny = res.changed !== false;
+      const restartedLsOk = Boolean(res.restarted || res.languageServerRestart?.ok);
+      const needLsRestart = restartedLsOk ? false : (res.needsRestart !== undefined ? Boolean(res.needsRestart) : changedAny);
+      hasPendingLsReload = needLsRestart;
+      enhanceTierDirty = false;
+      enhanceTitleDirty = false;
+      selectedEnhanceTier = actualTier;
+      enhanceTitleDraft = actualTitle;
+      if (enhanceChineseTitleCheck) enhanceChineseTitleCheck.checked = actualTitle;
 
-        const resolveSuccess = (!changedAny && !needLsRestart)
-          ? () => t('enhance.result.alreadyApplied', {
+      const resolveSuccess = (!changedAny && !needLsRestart && !restartedLsOk)
+        ? () => t('enhance.result.alreadyApplied', {
+          tier: t(`enhance.tier.${actualTier}.short`),
+          title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
+        })
+        : (restartedLsOk
+          ? () => t('enhance.result.appliedAndRestartedLs', {
             tier: t(`enhance.tier.${actualTier}.short`),
             title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
           })
           : () => t('enhance.result.appliedNeedRestartLs', {
             tier: t(`enhance.tier.${actualTier}.short`),
             title: actualTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-          });
-        showEnhancePromptResult(true, resolveSuccess);
-        showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
-        if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
-        if (res.status) {
-          applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
-        } else {
-          await refreshEnhanceStatus(true, { forceSyncDrafts: true });
-        }
+          }));
+      showEnhancePromptResult(true, resolveSuccess);
+      showEnhanceResultBox(true, resolveSuccess, { needsLsRestart: needLsRestart, needsHostRestart: false });
+      if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveSuccess());
+      if (res.status) {
+        applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
+      } else {
+        await refreshEnhanceStatus(true, { forceSyncDrafts: true });
       }
+      return res;
     } catch (e) {
       const rawErr = e?.message;
       const resolveErr = () => t('enhance.result.fail', { err: translateBackendText(rawErr) || t('msg.unknownErr') });
       showEnhancePromptResult(false, resolveErr);
       showEnhanceResultBox(false, resolveErr);
       if (hostSettingsCtrl?.isHostPageSelected?.()) showNativeSettingsToast(resolveErr());
+      return { ok: false, error: rawErr };
     } finally {
       isEnhanceBusy = false;
       if (btnApplyEnhancePrompt) {
-        btnApplyEnhancePrompt.textContent = t('enhance.btn.applyPrompt');
+        btnApplyEnhancePrompt.textContent = t('enhance.btn.applyAndRestartLs');
       }
       syncEnhanceInteractiveDisabledState();
+      syncHostSettingsUi?.();
     }
+  }
+
+  btnApplyEnhancePrompt?.addEventListener('click', async () => {
+    const submittedTier = Number(selectedEnhanceTier);
+    const submittedTitle = enhanceTitleDirty ? Boolean(enhanceTitleDraft) : (enhanceChineseTitleCheck ? Boolean(enhanceChineseTitleCheck.checked) : Boolean(enhanceTitleDraft));
+    await runEnhanceApplyWithRestart({ promptTier: submittedTier, chineseTitle: submittedTitle, restartLanguageServer: true, showBusyToast: true });
   });
 
   [['prompt', chkPresetPrompt], ['title', chkPresetTitle], ['lang', chkPresetLang], ['ctx', chkPresetCtx], ['rehydrate', chkPresetRehydrate]].forEach(([key, box]) => {
@@ -35521,36 +35623,52 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
   });
 
-  btnEnhanceRestartLs?.addEventListener('click', async () => {
-    if (isLsRestartBusy) return;
+  async function triggerRestartLanguageServerFromSettings() {
+    if (isLsRestartBusy) return { ok: false, busy: true };
     isLsRestartBusy = true;
     if (btnEnhanceRestartLs) {
       btnEnhanceRestartLs.disabled = true;
       btnEnhanceRestartLs.textContent = t('enhance.btn.restartLsBusy');
     }
+    syncHostSettingsUi?.();
+    renderClientStatusBar?.();
     try {
       await yieldForSettingsPaint();
-      const res = await invokeEnhanceApi('restart-ls', {});
+      const res = await invokeEnhanceApi('restart-ls', { includeCli: false });
       if (!res || !res.ok) {
         const errPayload = res;
-        showEnhanceResultBox(false, () => t('enhance.result.lsRestartFail', { err: resolveSettingsErrorText(errPayload, 'msg.unknownErr') }));
-        return;
+        const resolveErr = () => t('enhance.result.lsRestartFail', { err: resolveSettingsErrorText(errPayload, 'msg.unknownErr') });
+        showEnhanceResultBox(false, resolveErr);
+        showNativeSettingsToast(resolveErr());
+        return res || { ok: false };
       }
       const killedCount = Array.isArray(res.killed) ? res.killed.length : (Number(res.killed) || 0);
       hasPendingLsReload = false;
       const hostRestartFlag = needsRestartAfterApply;
-      showEnhanceResultBox(true, () => t('enhance.result.lsRestarted', { killed: killedCount }), { needsLsRestart: false, needsHostRestart: hostRestartFlag });
-      await refreshEnhanceStatus(false);
+      const resolveOk = () => t('enhance.result.lsRestarted', { killed: killedCount });
+      showEnhanceResultBox(true, resolveOk, { needsLsRestart: false, needsHostRestart: hostRestartFlag });
+      showNativeSettingsToast(resolveOk());
+      await Promise.all([refreshEnhanceStatus(false), refreshUnlockStatus?.()]);
+      return res;
     } catch (e) {
       const rawErr = e?.message;
-      showEnhanceResultBox(false, () => t('enhance.result.lsRestartFail', { err: translateBackendText(rawErr) || t('msg.unknownErr') }));
+      const resolveErr = () => t('enhance.result.lsRestartFail', { err: translateBackendText(rawErr) || t('msg.unknownErr') });
+      showEnhanceResultBox(false, resolveErr);
+      showNativeSettingsToast(resolveErr());
+      return { ok: false, error: rawErr };
     } finally {
       isLsRestartBusy = false;
       if (btnEnhanceRestartLs) {
         btnEnhanceRestartLs.disabled = false;
         btnEnhanceRestartLs.textContent = t('enhance.btn.restartLs');
       }
+      syncHostSettingsUi?.();
+      renderClientStatusBar?.();
     }
+  }
+
+  btnEnhanceRestartLs?.addEventListener('click', () => {
+    void triggerRestartLanguageServerFromSettings();
   });
 
   btnEnhanceRestartHost?.addEventListener('click', openClientRestartConfirmFlow);
@@ -42378,11 +42496,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       toolsCount,
       feedbackText: accountsUiState.feedback || '',
       feedbackTone: accountsUiState.feedbackTone || 'idle',
+      pendingRestart: Boolean(ov.restartPending || ov.pendingRestartTarget),
+      pendingRestartText: ov.pendingRestartTarget?.email
+        ? t('accountsPage.pendingRestartTargetHint', { email: maskOn ? (ov.pendingRestartTarget.maskedEmail || ov.pendingRestartTarget.email) : ov.pendingRestartTarget.email })
+        : t('accountsPage.pendingRestartHint'),
       quotaIntervals: intervals,
       rawQuotaIntervals: Array.isArray(ov.quotaIntervals) ? ov.quotaIntervals : [],
       accountUsageByScope: (ov.accountUsageByScope && typeof ov.accountUsageByScope === 'object') ? ov.accountUsageByScope : {},
       accountCalibrations,
       rules: {
+        dirty: Boolean(isDraft),
         autoSwitchEnabled: Boolean(asCfg.enabled),
         needAutoQuotaText: t('accounts.needAutoQuotaEnabled'),
         autoSwitchTarget: encodeAutoSwitchTargetKey(asCfg.poolKey, asCfg.windowKey),
@@ -43015,6 +43138,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (hostSettingsModalOpen) {
           syncHostAccentCssVar?.({ force: true });
           void refreshHostAccentFromConfigBridge?.();
+          if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
+          if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
+          if (!currentRehydrateStatus && typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
         } else if (typeof closeColorPicker === 'function') {
           closeColorPicker();
         }
@@ -43071,6 +43197,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (typeof window?.contextMeterAPI?.openExternal === 'function') window.contextMeterAPI.openExternal(url);
           else if (hasLiveHttpBridge()) void callLiveBridgeJson('/open-external', { url }).catch(() => { try { window.open?.(url, '_blank'); } catch { } });
           else window.open?.(url, '_blank');
+        } else if (actionName === 'restartHost') {
+          openClientRestartConfirmFlow();
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) {
@@ -43078,14 +43206,24 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               return;
             }
             const draft = accountsUiState.autoSwitchDraft?.values || accountsUiState.overview?.autoSwitch || {};
+            const normTargets = normalizeRendererAutoSwitchTargets(draft);
+            const firstDec = normTargets.length ? decodeAutoSwitchTargetKey(normTargets[0], draft) : decodeAutoSwitchTargetKey('', draft);
             const cfg = {
               enabled: Boolean(draft.enabled),
-              poolKey: draft.poolKey || 'shared_gemini_main',
+              poolKey: firstDec.poolKey || draft.poolKey || 'shared_gemini_main',
               metricMode: draft.metricMode || 'remaining_pct',
-              windowKey: draft.windowKey || '5h',
+              windowKey: firstDec.windowKey || draft.windowKey || '5h',
+              targets: normTargets,
+              autoRestartClient: draft.autoRestartClient !== false,
               thresholdPct: Number(draft.thresholdPct ?? 10),
               candidates: Array.isArray(draft.candidates) ? draft.candidates : []
             };
+            if (cfg.targets.length === 0) {
+              accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.toggleNeedValidTarget');
+              syncHostSettingsUi();
+              showNativeSettingsToast(t('accounts.toggleNeedValidTarget'));
+              return;
+            }
             if (!(cfg.thresholdPct >= 1 && cfg.thresholdPct <= 95)) {
               accountsUiState.autoSwitchDraft.saveErrorDetail = t('accounts.ruleThreshold');
               syncHostSettingsUi();
@@ -43144,8 +43282,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const agUnread = !ag || ag.supported === false;
         const agStatus = ag?.status || '';
         const agEnabled = Boolean(ag?.enabled || agStatus === 'enabled');
-        const agBadgeText = agUnread ? t('autoguard.status.unread') : (agStatus === 'enabled' ? t('autoguard.status.enabled') : (agStatus === 'disabled' ? t('autoguard.status.disabled') : (agStatus === 'broken' ? t('autoguard.status.broken') : t('autoguard.status.notInstalled'))));
-        const agBadgeClass = agStatus === 'enabled' ? 'is-accent' : (agStatus === 'broken' ? 'is-warn' : '');
+        const agModeKey = ['smart', 'strict_auto', 'guard_only'].includes(ag?.mode) ? ag.mode : 'smart';
+        const agBadgeText = agUnread
+          ? t('autoguard.status.unread')
+          : (agEnabled
+            ? `${t('autoguard.status.enabled')} · ${t(`autoguard.mode.${agModeKey}`)}`
+            : (agStatus === 'disabled'
+              ? t('autoguard.status.disabled')
+              : (agStatus === 'broken' ? t('autoguard.status.broken') : t('autoguard.status.notInstalled'))));
+        const agBadgeClass = agEnabled ? 'is-accent' : (agStatus === 'broken' ? 'is-warn' : '');
 
 
         const enhSummary = currentEnhanceStatus?.summary || currentEnhanceStatus;
@@ -43414,6 +43559,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             })(),
             themeSyncError: Boolean(typeof getThemeSyncState === 'function' && getThemeSyncState()?.ok === false && !getThemeSyncState()?.unsupported),
             hasCustomInstallPath: Boolean(currentHostInstallPathState?.customPath),
+            savedCustomInstallPath: String(currentHostInstallPathState?.customPath || ''),
             hostInstallBusy: Boolean(isHostInstallPathBusy),
             hostInstallBadgeText: (() => {
               const st = currentHostInstallPathState;
@@ -43454,9 +43600,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             clientLangBadgeClass: currentChineseEnabled && !needsRestartAfterApply ? 'is-accent' : (needsRestartAfterApply ? 'is-warn' : ''),
             clientLangDescText: chineseStatusDesc?.textContent || t('settings.clientLang.detecting'),
             clientLangBusy: Boolean(isClientLangBusy),
+            clientLangAlreadyEffective: (selectedClientLanguage || (currentChineseEnabled ? 'zh-CN' : 'en')) === (currentChineseEnabled ? 'zh-CN' : 'en'),
+            clientLangPendingRestart: Boolean(needsRestartAfterApply),
             clientLangBtnText: isClientLangBusy ? t('mod.zh.submitting') : t('settings.clientLang.applyRestart'),
             clientLangFeedback: clientLangFeedbackState.text || '',
             clientLangFeedbackOk: clientLangFeedbackState.ok,
+            rehydrateEnabled: Boolean(rhEnabled),
             rehydrateBadgeText: rhBadgeText,
             rehydrateBadgeClass: rhBadgeClass,
             rehydrateHookText: rhHookText,
@@ -43482,7 +43631,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             autoGuardDisableRemove: agUnread || (!ag?.hookRegistered && !ag?.scriptInstalled),
             enhanceBadgeText: enhBadgeText,
             enhanceBadgeClass: enhBadgeClass,
+            enhanceBusy: Boolean(isEnhanceBusy),
+            enhanceUnsupported: Boolean(enhUnsupported),
+            enhancePendingLsRestart: Boolean(enhPendingLs),
+            enhanceRestartLsBusy: Boolean(isLsRestartBusy),
             proxyBadgeText: proxyBadge?.textContent || (currentProxyEnabled ? t('mod.proxy.badgeOk') : t('mod.proxy.badgeOff')),
+            proxyPendingRestart: (() => {
+              const txt = String(proxyBadge?.textContent || '').trim();
+              return Boolean(txt && (txt === t('mod.proxy.badgePendingRestart') || txt === t('mod.proxy.badgePendingOff')));
+            })(),
             proxyDynamicBadgeText: (() => {
               const txt = String(proxyBadge?.textContent || '').trim();
               if (!txt) return '';
@@ -43535,7 +43692,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           toastMessage: nsHostToastText || ''
         };
       },
-      onNativeSettingChange: (key, value) => {
+      onNativeSettingChange: (key, value, meta) => {
         if (key === 'typingPredictionFxPatch' && value && typeof value === 'object') {
           applyTypingPredictionFxConfig(value, { isPatch: true, persist: true, broadcast: true });
           return;
@@ -43554,6 +43711,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           hostInstallPathDraft = String(value || '');
           hostInstallPathDirty = true;
           hostInstallPathFeedback = { text: '', tone: 'idle' };
+          syncHostSettingsUi();
           return;
         }
         if (key === 'panelLanguage') {
@@ -43644,13 +43802,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'autoCompactEnabled') {
-          void saveCompactPreferencesOverride({ enabled: Boolean(value), threshold: autoCompactThreshold });
+          const wantEnable = Boolean(value);
+          const rhOn = Boolean(currentRehydrateStatus?.hookRegistered && currentRehydrateStatus?.hookEnabled);
+          if (wantEnable && !rhOn) {
+            showNativeSettingsToast(t('ns.autoCompact.needRehydrateHint'));
+          }
+          void saveCompactPreferencesOverride({ enabled: wantEnable, threshold: autoCompactThreshold });
           return;
         }
         if (key === 'autoCompactThreshold') {
           const parsedTh = Number(value);
           if (Number.isInteger(parsedTh) && parsedTh >= 50 && parsedTh <= 99) {
-            void saveCompactPreferencesOverride({ enabled: autoCompactEnabled, threshold: parsedTh });
+            void saveCompactPreferencesOverride({ enabled: autoCompactEnabled, threshold: parsedTh }).then((ok) => {
+              if (meta?.eventType === 'commit' && ok !== false) {
+                showNativeSettingsToast(t('ns.autoCompact.thresholdSaved', { pct: parsedTh }));
+              }
+            });
           }
           return;
         }
@@ -44069,29 +44236,41 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'enhanceChineseTitle') {
-          enhanceTitleDraft = Boolean(value);
+          const nextTitle = Boolean(value);
+          enhanceTitleDraft = nextTitle;
           enhanceTitleDirty = true;
           if (enhanceChineseTitleCheck) enhanceChineseTitleCheck.checked = enhanceTitleDraft;
           renderEnhanceSectionUI();
+          const curDiskTier = [0, 1, 2, 3, 4].includes(Number(currentEnhanceStatus?.summary?.promptTier ?? currentEnhanceStatus?.promptTier))
+            ? Number(currentEnhanceStatus?.summary?.promptTier ?? currentEnhanceStatus?.promptTier)
+            : Number(selectedEnhanceTier || 0);
+          void runEnhanceApplyWithRestart({ promptTier: curDiskTier, chineseTitle: nextTitle, restartLanguageServer: true, showBusyToast: true });
           return;
         }
         if (key === 'autoGuardMode') {
           const nextMode = ['smart', 'strict_auto', 'guard_only'].includes(value) ? value : 'smart';
+          const isCurrentlyEnabled = Boolean(currentAutoGuardStatus?.enabled || currentAutoGuardStatus?.status === 'enabled');
           currentAutoGuardStatus = { ...(currentAutoGuardStatus || {}), mode: nextMode };
           syncComposerAutoGuardPicker();
-          void runAutoGuardPresetEnable(nextMode).then((res) => {
-            showNativeSettingsToast(res?.ok ? t('autoguard.result.enabled') : (res?.error || t('msg.saveFail')));
-          });
+          syncHostSettingsUi();
+          if (isCurrentlyEnabled) {
+            void runAutoGuardPresetEnable(nextMode).then((res) => {
+              showNativeSettingsToast(res?.ok
+                ? t('autoguard.result.modeSwitched', { mode: t(`autoguard.mode.${nextMode}`) })
+                : (res?.error || t('msg.saveFail')));
+            });
+          }
           return;
         }
         if (key === 'proxyEnabled') {
           const hsRoot = hostSettingsCtrl?.getPageRoot?.();
           const proxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
           const nextProxyUrl = String(proxyInp?.value || '').trim();
-          if (inputProxyUrl && nextProxyUrl) {
+          const hasValidDraftUrl = /^(https?|socks5h?):\/\/\S+$/i.test(nextProxyUrl);
+          if (inputProxyUrl && hasValidDraftUrl) {
             inputProxyUrl.value = nextProxyUrl;
           }
-          void applyProxyModuleUpdate(Boolean(value), nextProxyUrl ? { proxyUrl: nextProxyUrl } : null).then(() => syncHostSettingsUi());
+          void applyProxyModuleUpdate(Boolean(value), hasValidDraftUrl ? { proxyUrl: nextProxyUrl } : null).then(() => syncHostSettingsUi());
           return;
         }
         if (key === 'proxyUrl') {
@@ -44241,40 +44420,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           hostSettingsCtrl?.renderPage?.();
         } else if (actionName === 'manualCompactNow') {
           void requestOfficialCompact(false);
+        } else if (actionName === 'restartLanguageServer') {
+          void triggerRestartLanguageServerFromSettings();
         } else if (actionName === 'enhanceApply') {
-          if (btnApplyEnhancePrompt) {
-            btnApplyEnhancePrompt.click();
-            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
-          } else {
-            showNativeSettingsToast(t('enhance.btn.applyPromptBusy'));
-            const subTier = Number(selectedEnhanceTier);
-            const subTitle = Boolean(enhanceTitleDraft);
-            void (async () => {
-              try {
-                const res = await invokeEnhanceApi('apply', { promptTier: subTier, chineseTitle: subTitle, restartLanguageServer: false });
-                if (!res || !res.ok) {
-                  showNativeSettingsToast(t('enhance.result.fail', { err: resolveSettingsErrorText(res, 'msg.unknownErr') }));
-                  await refreshEnhanceStatus(false);
-                } else {
-                  const actTier = [0, 1, 2, 3, 4].includes(Number(res.appliedPromptTier)) ? Number(res.appliedPromptTier) : subTier;
-                  const actTitle = res.appliedChineseTitleEnabled !== undefined ? Boolean(res.appliedChineseTitleEnabled) : subTitle;
-                  const chg = res.changed !== false;
-                  const needLs = res.needsRestart !== undefined ? Boolean(res.needsRestart) : chg;
-                  hasPendingLsReload = needLs;
-                  enhanceTierDirty = false;
-                  enhanceTitleDirty = false;
-                  if (res.status) applyEnhanceStatusPayload(res.status, { syncDrafts: true, forceSyncDrafts: true });
-                  else await refreshEnhanceStatus(true, { forceSyncDrafts: true });
-                  showNativeSettingsToast(t((!chg && !needLs) ? 'enhance.result.alreadyApplied' : 'enhance.result.appliedNeedRestartLs', {
-                    tier: t(`enhance.tier.${actTier}.short`),
-                    title: actTitle ? t('enhance.titleState.on') : t('enhance.titleState.off')
-                  }));
-                }
-              } catch (e) {
-                showNativeSettingsToast(t('enhance.result.fail', { err: translateBackendText(e?.message) || t('msg.unknownErr') }));
-              }
-            })();
-          }
+          const subTier = Number(selectedEnhanceTier);
+          const subTitle = Boolean(enhanceTitleDraft);
+          void runEnhanceApplyWithRestart({ promptTier: subTier, chineseTitle: subTitle, restartLanguageServer: true, showBusyToast: true });
         } else if (actionName === 'enhanceRestoreAll') {
           if (!nsEnhanceRestoreArmed) {
             nsEnhanceRestoreArmed = true;
@@ -44450,13 +44601,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             }
             return;
           }
-          if (activePage === 'compaction' || activeSub === 'compaction') {
+          if (activePage === 'compaction' || activeSub === 'compaction' || activeSub === 'kernel') {
             if (!currentUnlockStatus && !unlockStatusFetchError && typeof refreshUnlockStatus === 'function') {
               runCached('unlock', () => refreshUnlockStatus());
             }
-            if (typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
-            if (typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
-            if (typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
+            if (typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
+            if (typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
+            if (typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
+            runCached('modules', () => refreshModulesDisplay());
+            runCached('hostGuard', () => refreshHostGuardStatus());
+            runCached('hostInstallPath', () => refreshHostInstallPathStatus());
+            void refreshCloudCodeContextStatus().then(() => {
+              try { syncHostSettingsUi(); } catch { }
+            });
             return;
           }
           if (activeSub === 'network') {
@@ -44466,7 +44623,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             });
             return;
           }
-          if (activeSub === 'updates') {
+          if (activeSub === 'updates' || activeSub === 'about') {
             runCached('modules', () => refreshModulesDisplay());
             runCached('hostGuard', () => refreshHostGuardStatus());
             runCached('hostInstallPath', () => refreshHostInstallPathStatus());
@@ -44476,11 +44633,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             runCached('modules', () => refreshModulesDisplay());
             return;
           }
-          if (activeSub === 'topbar' || activeSub === 'bottombar' || activeSub === 'session') {
+          if (activeSub === 'topbar' || activeSub === 'bottombar' || activeSub === 'session' || activeSub === 'panel' || activeSub === 'sidebar' || activeSub === 'visual') {
+            if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
+            if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
             return;
           }
-          // 未指定具体子页时，只做短缓存的最小状态同步
+          // 未指定具体子页时，做最小状态同步并确保压缩与内核关键状态不卡读取中
           runCached('modules', () => refreshModulesDisplay());
+          if (typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
+          if (typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
+          if (typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
           if (typeof refreshAccountsOverview === 'function') runCached('accounts', () => refreshAccountsOverview({ silent: true }));
         };
       })(),
@@ -46337,6 +46499,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       closeCompactFullPanelOverlay();
       host.hidden = false;
+      const fspRootRestore = el('fsp-root');
+      if (fspRootRestore) fspRootRestore.hidden = false;
       try { syncAuxHostCoexistence?.(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
       applyActiveModePresets();
@@ -54201,7 +54365,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try {
         let panelResizeRaf = 0;
         panelResizeObserver = new ResizeObserver((entries) => {
-          if (state.disposed || wsActiveDragging) return;
+          if (state.disposed) return;
+          if (wsActiveDragging) return;
           let curW = 0;
           let curH = 0;
           for (const entry of (entries || [])) {
@@ -54212,7 +54377,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             panelResizeRaf = 0;
             if (state.disposed || wsActiveDragging) return;
             const becameNonZero = (lastObservedPanelBox.w === 0 || lastObservedPanelBox.h === 0) && curW > 0 && curH > 0;
-            const widthShifted = curW > 0 && Math.abs(curW - lastObservedPanelBox.w) >= 4;
+            const widthShifted = curW > 0 && Math.abs(curW - lastObservedPanelBox.w) >= 1;
             const deferredChart = Boolean(el('ctx-trend-card')?.getAttribute?.('data-om-deferred-chart') === 'true');
             lastObservedPanelBox = { w: curW, h: curH };
             const prevTier = state.ctxWidthTier;

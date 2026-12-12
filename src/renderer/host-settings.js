@@ -1745,6 +1745,19 @@ function createHostSettingsController(deps = {}) {
       return;
     }
     if (expandTarget === 'tfx-advanced') {
+      const pBody = findElInPage('ag-tfx-params-body');
+      const pBtn = findElInPage('ag-tfx-toggle-params');
+      const pLbl = findElInPage('ag-tfx-toggle-params-label');
+      const tfxSec = findElInPage('ag-ns-sec-typing-fx');
+      if (tfxSec) tfxSec.__agTfxParamsManualOpen = true;
+      if (pBody) pBody.hidden = false;
+      if (pBtn) {
+        pBtn.setAttribute?.('aria-expanded', 'true');
+        if (pLbl) {
+          const pCol = pBtn.getAttribute?.('data-label-collapse') || t('typingPredictionFx.params.collapse');
+          if (pCol && pCol !== 'typingPredictionFx.params.collapse') pLbl.textContent = pCol;
+        }
+      }
       const advBody = findElInPage('ag-tfx-advanced-body');
       const advBtn = findElInPage('ag-tfx-toggle-advanced');
       const advLbl = findElInPage('ag-tfx-toggle-advanced-label');
@@ -1759,6 +1772,19 @@ function createHostSettingsController(deps = {}) {
       return;
     }
     if (expandTarget === 'dbg-advanced') {
+      const pBody = findElInPage('ag-dbg-params-body');
+      const pBtn = findElInPage('ag-dbg-toggle-params');
+      const pLbl = findElInPage('ag-dbg-toggle-params-label');
+      const dbgSec = findElInPage('ag-ns-sec-dynamic-bg');
+      if (dbgSec) dbgSec.__agDbgParamsManualOpen = true;
+      if (pBody) pBody.hidden = false;
+      if (pBtn) {
+        pBtn.setAttribute?.('aria-expanded', 'true');
+        if (pLbl) {
+          const pCol = pBtn.getAttribute?.('data-label-collapse') || t('dynamicBg.params.collapse');
+          if (pCol && pCol !== 'dynamicBg.params.collapse') pLbl.textContent = pCol;
+        }
+      }
       const advBody = findElInPage('ag-dbg-advanced-body');
       const advBtn = findElInPage('ag-dbg-toggle-advanced');
       const advLbl = findElInPage('ag-dbg-toggle-advanced-label');
@@ -1857,11 +1883,38 @@ function createHostSettingsController(deps = {}) {
           setContextSettingsView(root, { view: 'flat', subpage: flatTabId, targetId: opts.targetId || opts.section || null, t });
         }
       }
-      // 如果目标处于某个未展开的 <details> 内，自动展开它
+      // 如果目标处于未展开的 <details> 或折叠参数区（打字光效/动态背景/高级参数/颜色区）内，自动逐层展开
       let cur = target.parentElement;
       while (cur) {
         if (String(cur.tagName || '').toUpperCase() === 'DETAILS' && !cur.open) {
           cur.open = true;
+        }
+        if (cur.id === 'ag-tfx-params-body' && cur.hidden) {
+          const tfxSec = root.getElementById ? root.getElementById('ag-ns-sec-typing-fx') : root.querySelector?.('#ag-ns-sec-typing-fx');
+          if (tfxSec) tfxSec.__agTfxParamsManualOpen = true;
+          cur.hidden = false;
+          const b = root.getElementById ? root.getElementById('ag-tfx-toggle-params') : root.querySelector?.('#ag-tfx-toggle-params');
+          const l = root.getElementById ? root.getElementById('ag-tfx-toggle-params-label') : root.querySelector?.('#ag-tfx-toggle-params-label');
+          if (b) {
+            b.setAttribute?.('aria-expanded', 'true');
+            if (l && b.getAttribute?.('data-label-collapse')) l.textContent = b.getAttribute('data-label-collapse');
+          }
+        } else if (cur.id === 'ag-tfx-advanced-body' && cur.hidden) {
+          expandTargetContainer('tfx-advanced');
+        } else if (cur.id === 'ag-dbg-params-body' && cur.hidden) {
+          const dbgSec = root.getElementById ? root.getElementById('ag-ns-sec-dynamic-bg') : root.querySelector?.('#ag-ns-sec-dynamic-bg');
+          if (dbgSec) dbgSec.__agDbgParamsManualOpen = true;
+          cur.hidden = false;
+          const b = root.getElementById ? root.getElementById('ag-dbg-toggle-params') : root.querySelector?.('#ag-dbg-toggle-params');
+          const l = root.getElementById ? root.getElementById('ag-dbg-toggle-params-label') : root.querySelector?.('#ag-dbg-toggle-params-label');
+          if (b) {
+            b.setAttribute?.('aria-expanded', 'true');
+            if (l && b.getAttribute?.('data-label-collapse')) l.textContent = b.getAttribute('data-label-collapse');
+          }
+        } else if (cur.id === 'ag-dbg-advanced-body' && cur.hidden) {
+          expandTargetContainer('dbg-advanced');
+        } else if (cur.id === 'ag-ns-colors-body' && cur.hidden) {
+          expandTargetContainer('colors');
         }
         cur = cur.parentElement;
       }

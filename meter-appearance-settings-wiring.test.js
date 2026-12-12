@@ -291,9 +291,10 @@ test('外观与语言设置页：通过 host-settings 真实 onChange/onAction �
   assert.equal(tfxAdvBody.hidden, true);
   assert.equal(tfxAdvBtn.getAttribute('aria-expanded'), 'false');
 
-  // 2. 动态光学背景：默认关闭时子控件锁死，开启总开关后全部解锁可点可拖
+  // 2. 动态光学背景：默认关闭时迎接界面彩色 Logo 独立可用，从属子控件锁死；开启总开关后全部解锁可点可拖
   assert.equal(dbgCfg.dynamicBgEnabled, false);
-  assert.equal(root.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled, true);
+  assert.equal(root.getElementById('ag-dbg-sw-dynamicBgColorLogo').disabled, false);
+  assert.equal(root.getElementById('ag-dbg-scope-full').disabled, true);
 
   root.getElementById('ag-dbg-sw-dynamicBgEnabled').dispatch('click');
   assert.equal(dbgCfg.dynamicBgEnabled, true);

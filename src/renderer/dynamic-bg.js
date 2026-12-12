@@ -387,6 +387,26 @@
       'zh-CN': '已恢复动态光学背景默认参数',
       'zh-TW': '已還原動態光學背景預設參數',
       en: 'Dynamic optical background defaults restored'
+    }),
+    'dynamicBg.params.title': Object.freeze({
+      'zh-CN': '动态背景显示与高级参数',
+      'zh-TW': '動態背景顯示與進階參數',
+      en: 'Dynamic background display and advanced options'
+    }),
+    'dynamicBg.params.desc': Object.freeze({
+      'zh-CN': '总开关关闭时自动收起范围、思考模式与光学滑块，开启后立即展开',
+      'zh-TW': '總開關關閉時自動收起範圍、思考模式與光學滑桿，開啟後立即展開',
+      en: 'Collapsed while disabled, expands automatically once dynamic background is enabled'
+    }),
+    'dynamicBg.params.expand': Object.freeze({
+      'zh-CN': '展开背景高级参数',
+      'zh-TW': '展開背景進階參數',
+      en: 'Expand Background Options'
+    }),
+    'dynamicBg.params.collapse': Object.freeze({
+      'zh-CN': '收起背景高级参数',
+      'zh-TW': '收起背景進階參數',
+      en: 'Collapse Background Options'
     })
   });
 
@@ -1188,10 +1208,11 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
   backdrop-filter: blur(14px) saturate(1.22);
   -webkit-backdrop-filter: blur(14px) saturate(1.22);
 }
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(18, 18, 22, 0.24) !important;
-  backdrop-filter: blur(14px) saturate(1.20);
-  -webkit-backdrop-filter: blur(14px) saturate(1.20);
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"],
+html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] {
+  background-color: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] .bg-sidebar,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
@@ -1200,6 +1221,10 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sideba
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-card,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] .bg-popover,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-[var(--"],
+html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] [data-side-panel-body],
+html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] .bg-background,
+html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] .bg-sidebar,
+html.ag-dynbg-active.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] [class*="bg-[var(--"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] [class*="shell-canvas"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar-inner"] {
   background-color: transparent !important;
@@ -1252,10 +1277,11 @@ html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrom
   backdrop-filter: blur(14px) saturate(1.26);
   -webkit-backdrop-filter: blur(14px) saturate(1.26);
 }
-html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"] {
-  background-color: rgba(255, 255, 255, 0.26) !important;
-  backdrop-filter: blur(14px) saturate(1.24);
-  -webkit-backdrop-filter: blur(14px) saturate(1.24);
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="right-sidebar"],
+html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-scope-full [data-ag-dynbg-chrome="right-sidebar"] {
+  background-color: transparent !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   background-color: rgba(255, 255, 255, 0.20) !important;
@@ -3385,6 +3411,14 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           } else if (el.hasAttribute('data-dynbg-thinking')) {
             el.removeAttribute('data-dynbg-thinking');
           }
+          if (active) {
+            if (el.getAttribute('data-dynbg-active') !== 'true') el.setAttribute('data-dynbg-active', 'true');
+            const scopeVal = (fullImmersive || cfg.dynamicBgScope === 'full') ? 'full' : 'canvas';
+            if (el.getAttribute('data-dynbg-scope') !== scopeVal) el.setAttribute('data-dynbg-scope', scopeVal);
+          } else {
+            if (el.hasAttribute('data-dynbg-active')) el.removeAttribute('data-dynbg-active');
+            if (el.hasAttribute('data-dynbg-scope')) el.removeAttribute('data-dynbg-scope');
+          }
         } catch { }
       }
       if (!active || !cfg.dynamicBgAmbientTint) {
@@ -5032,7 +5066,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
-      <div id="ag-dbg-row-color-logo" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgColorLogo" data-ag-dbg-subcontrol-row="true">
+      <div id="ag-dbg-row-color-logo" class="ag-ns-row is-switch-row" data-ag-dbg-switch-row="dynamicBgColorLogo">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgColorLogo" class="ag-ns-row-title" data-i18n="dynamicBg.colorLogo.title">${tr('dynamicBg.colorLogo.title')}</div>
           <div id="ag-dbg-desc-dynamicBgColorLogo" class="ag-ns-row-desc" data-i18n="dynamicBg.colorLogo.desc">${tr('dynamicBg.colorLogo.desc')}</div>
@@ -5042,6 +5076,22 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
+      <div id="ag-dbg-row-params-toggle" class="ag-ns-collapse-toggle-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="dynamicBg.params.title">${tr('dynamicBg.params.title')}</div>
+          <div class="ag-ns-row-desc" data-i18n="dynamicBg.params.desc">${tr('dynamicBg.params.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-dbg-toggle-params" class="ag-ns-btn" aria-expanded="false" aria-controls="ag-dbg-params-body" data-label-expand="${tr('dynamicBg.params.expand')}" data-label-collapse="${tr('dynamicBg.params.collapse')}">
+            <span id="ag-dbg-toggle-params-label" data-i18n="dynamicBg.params.expand">${tr('dynamicBg.params.expand')}</span>
+            <svg class="ag-ns-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="ag-dbg-params-body" class="ag-dbg-params-body" hidden>
       <div id="ag-dbg-row-scope" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgScope" class="ag-ns-row-title" data-i18n="dynamicBg.scope.title">${tr('dynamicBg.scope.title')}</div>
@@ -5279,6 +5329,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           </div>
         </div>
       </div>
+      </div>
     </div>
   </div>`;
   }
@@ -5348,6 +5399,24 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       sec.__agDbgPreviewCtrl = previewCtrl;
     }
 
+    const paramsBtn = findInRoot(root, 'ag-dbg-toggle-params');
+    const paramsBody = findInRoot(root, 'ag-dbg-params-body');
+    const paramsLbl = findInRoot(root, 'ag-dbg-toggle-params-label');
+    if (paramsBtn && paramsBody) {
+      paramsBtn.addEventListener?.('click', () => {
+        const nextOpen = Boolean(paramsBody.hidden);
+        sec.__agDbgParamsManualOpen = nextOpen;
+        paramsBody.hidden = !nextOpen;
+        paramsBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (paramsLbl) {
+          const expTxt = paramsBtn.getAttribute('data-label-expand') || 'Expand Background Options';
+          const colTxt = paramsBtn.getAttribute('data-label-collapse') || 'Collapse Background Options';
+          paramsLbl.textContent = nextOpen ? colTxt : expTxt;
+        }
+        sec.__agDbgPreviewCtrl?.syncVisibility?.();
+      });
+    }
+
     const advBtn = findInRoot(root, 'ag-dbg-toggle-advanced');
     const advBody = findInRoot(root, 'ag-dbg-advanced-body');
     const advLbl = findInRoot(root, 'ag-dbg-toggle-advanced-label');
@@ -5411,7 +5480,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     };
 
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgEnabled'), cfg.dynamicBgEnabled, false);
-    setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgColorLogo'), cfg.dynamicBgColorLogo, disabledSubs);
+    setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgColorLogo'), cfg.dynamicBgColorLogo, false);
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgAmbientTint'), cfg.dynamicBgAmbientTint, disabledSubs);
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgTranslucentBubbles'), cfg.dynamicBgTranslucentBubbles, disabledSubs);
     setSwitch(findInRoot(root, 'ag-dbg-sw-dynamicBgKeepInSettings'), cfg.dynamicBgKeepInSettings, disabledSubs);
@@ -5472,6 +5541,28 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       sec.__agDbgPreviewCtrl.setLocale?.(lang, tFn);
       sec.__agDbgPreviewCtrl.setConfig(cfg);
       sec.__agDbgPreviewCtrl.syncVisibility();
+    }
+
+    const paramsToggleRow = findInRoot(root, 'ag-dbg-row-params-toggle');
+    const paramsBtn = findInRoot(root, 'ag-dbg-toggle-params');
+    const paramsBody = findInRoot(root, 'ag-dbg-params-body');
+    const paramsLbl = findInRoot(root, 'ag-dbg-toggle-params-label');
+    if (cfg.dynamicBgEnabled && sec.__agDbgPrevEnabled === false) {
+      sec.__agDbgParamsManualOpen = false;
+    } else if (!cfg.dynamicBgEnabled && sec.__agDbgPrevEnabled === true) {
+      sec.__agDbgParamsManualOpen = false;
+    }
+    sec.__agDbgPrevEnabled = Boolean(cfg.dynamicBgEnabled);
+    const showParamsBody = Boolean(cfg.dynamicBgEnabled || sec.__agDbgParamsManualOpen);
+    if (paramsToggleRow) paramsToggleRow.hidden = Boolean(cfg.dynamicBgEnabled);
+    if (paramsBody) paramsBody.hidden = !showParamsBody;
+    if (paramsBtn) {
+      const pExpTxt = resolveText('dynamicBg.params.expand', lang, tFn);
+      const pColTxt = resolveText('dynamicBg.params.collapse', lang, tFn);
+      paramsBtn.setAttribute('data-label-expand', pExpTxt);
+      paramsBtn.setAttribute('data-label-collapse', pColTxt);
+      paramsBtn.setAttribute('aria-expanded', showParamsBody ? 'true' : 'false');
+      if (paramsLbl) paramsLbl.textContent = showParamsBody ? pColTxt : pExpTxt;
     }
 
     const advBtn = findInRoot(root, 'ag-dbg-toggle-advanced');

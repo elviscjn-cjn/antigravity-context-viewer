@@ -838,7 +838,8 @@ svg[hidden] {
   transition: background-color 120ms ease;
 }
 
-.ag-ns-shortcut-row {
+.ag-ns-shortcut-row,
+.ag-ns-collapse-toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2689,7 +2690,8 @@ svg[hidden] {
 }
 @media (max-width: 720px) {
   .ag-ns-page { padding: 18px 16px 44px; }
-  .ag-ns-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ag-ns-row,
+  .ag-ns-collapse-toggle-row { flex-direction: column; align-items: flex-start; gap: 10px; }
   .ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text { flex: 0 1 auto; min-width: 0; width: 100%; }
   .ag-ns-control { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
   .ag-ns-control-nowrap { flex-wrap: wrap; }
@@ -3137,6 +3139,91 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
+.ag-ns-row.is-sub-disabled {
+  opacity: 0.50;
+  transition: opacity 150ms ease;
+}
+.ag-ns-row.is-sub-disabled .ag-ns-control,
+.ag-ns-row.is-sub-disabled button,
+.ag-ns-row.is-sub-disabled input,
+.ag-ns-row.is-sub-disabled select {
+  cursor: not-allowed;
+}
+.ag-ns-unit-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ag-ns-border-control);
+  border-radius: 8px;
+  background: var(--ag-ns-bg-input);
+  padding: 0 8px 0 4px;
+  height: 30px;
+  gap: 2px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.ag-ns-unit-input-wrap:focus-within {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-control);
+}
+.ag-ns-unit-input-wrap .ag-ns-input {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  height: 28px;
+  min-height: 28px;
+  width: 52px;
+  padding: 0 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ag-ns-unit-suffix {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ag-ns-text-muted);
+  user-select: none;
+  flex-shrink: 0;
+}
+.ag-ns-btn-compact {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+.ag-ns-pill-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ag-ns-sub-note-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  margin-left: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ag-ns-border-card);
+  background: var(--ag-ns-bg-inset);
+  color: var(--ag-ns-text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  vertical-align: middle;
+}
+.ag-ac-restart-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ag-ns-accent, #3274f6) 42%, var(--ag-ns-border-card));
+  background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 10%, var(--ag-ns-bg-card));
+  font-size: 12px;
+  color: var(--ag-ns-text-primary);
+}
+.ag-ac-restart-bar[hidden] {
+  display: none !important;
+}
 ` + (typeof AG_UI_FEEDBACK_CSS === 'string' ? ('\n' + AG_UI_FEEDBACK_CSS) : '') + (resolveTypingPredictionFxHelper()?.buildTypingPredictionSettingsCss?.() || '') + (resolveDynamicBgHelper()?.buildDynamicBgSettingsCss?.() || '') + (typeof globalThis !== 'undefined' && typeof globalThis.AGPlanPageRedesign?.buildMetallicTierBadgeCss === 'function' ? ('\n' + globalThis.AGPlanPageRedesign.buildMetallicTierBadgeCss({ scope: '', lightScope: ':host([data-theme="light"]), :host([data-panel-tone="light"])' })) : '');
   }
 
@@ -3200,22 +3287,6 @@ svg[hidden] {
             <span id="ag-ns-status-composerGlowEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="composerGlowEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-composerGlowEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="composerGlowEnabled" aria-labelledby="ag-ns-title-composerGlowEnabled" aria-describedby="ag-ns-desc-composerGlowEnabled"></button>
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 压缩与内核：实时压缩进度直达卡片 -->
-  <div id="ag-ns-sec-compact-progress-inline" class="ag-ns-group" data-ag-ns-subpage="compaction" data-ag-ns-flat-tab="kernel" hidden>
-    <h2 class="ag-ns-group-title" data-i18n="compactProgress.navLabel">压缩进度</h2>
-    <div class="ag-ns-card">
-      <div id="ag-ns-row-compact-progress-inline" class="ag-ns-shortcut-row">
-        <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="compactProgress.navLabel">压缩进度与阶段日志</div>
-          <div class="ag-ns-row-desc" data-i18n="ns.flat.compactProgressDesc">实时查看自动或手动压缩各阶段进度、压缩前后可信上下文对比与阶段记录</div>
-        </div>
-        <div class="ag-ns-control">
-          <button type="button" id="ag-ns-btn-open-compact-progress" class="ag-ns-btn" data-ag-ns-cat="compact-progress" data-i18n="ns.flat.openCompactProgress">查看实时进度</button>
         </div>
       </div>
     </div>
@@ -3360,19 +3431,6 @@ svg[hidden] {
   <div id="ag-ns-sec-topbar" class="ag-ns-group" data-group-area="topbar" data-ag-ns-subpage="topbar" data-ag-ns-flat-tab="panel">
     <h2 class="ag-ns-group-title" data-i18n="ns.group.topbar">顶栏</h2>
     <div class="ag-ns-card">
-      <div id="ag-ns-row-main-capsule-enabled" class="ag-ns-row is-switch-row" data-switch-row="mainCapsuleEnabled">
-        <div class="ag-ns-row-text">
-          <div id="ag-ns-title-mainCapsuleEnabled" class="ag-ns-row-title">主窗五槽位胶囊</div>
-          <div id="ag-ns-desc-mainCapsuleEnabled" class="ag-ns-row-desc">在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面</div>
-        </div>
-        <div class="ag-ns-control">
-          <div class="ag-ns-switch-wrap">
-            <span id="ag-ns-status-mainCapsuleEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="mainCapsuleEnabled" aria-live="polite" hidden></span>
-            <button type="button" id="ag-ns-sw-mainCapsuleEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="mainCapsuleEnabled" aria-labelledby="ag-ns-title-mainCapsuleEnabled" aria-describedby="ag-ns-desc-mainCapsuleEnabled"></button>
-          </div>
-        </div>
-      </div>
-
       <div id="ag-ns-row-topbar-usage-style" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-topbarUsageStyle" class="ag-ns-row-title">右上角用量呈现</div>
@@ -4140,7 +4198,7 @@ svg[hidden] {
           <button type="button" id="ag-ns-btn-rehydrate-enable" class="ag-ns-btn" data-ag-ns-action="rehydrateEnable" data-i18n="rehydrate.btn.enable">开启</button>
           <button type="button" id="ag-ns-btn-rehydrate-disable" class="ag-ns-btn" data-ag-ns-action="rehydrateDisable" data-i18n="rehydrate.btn.disable">停用</button>
           <button type="button" id="ag-ns-btn-rehydrate-refresh" class="ag-ns-btn" data-ag-ns-action="rehydrateRefresh" data-i18n="models.btn.refreshStatus">刷新状态</button>
-          <button type="button" id="ag-ns-btn-open-compact-progress" class="ag-ns-btn" data-ag-ns-action="openCompactionProgress" data-i18n="compactProgress.btnOpen">查看压缩进度</button>
+          <button type="button" id="ag-ns-btn-open-compact-progress" class="ag-ns-btn" data-ag-ns-action="openCompactionProgress" data-i18n="ns.flat.openCompactProgress">查看实时进度</button>
         </div>
         <div id="ag-ns-rehydrate-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
       </div>
@@ -4151,7 +4209,10 @@ svg[hidden] {
           <div id="ag-ns-autocompact-desc" class="ag-ns-row-desc" data-i18n="ns.autoCompact.desc">默认关闭 · 独立于压缩后恢复，停用上方恢复卡时会同步关闭此开关</div>
         </div>
         <div class="ag-ns-control ag-ns-control-pair">
-          <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-label="自动压缩阈值百分比" />
+          <span class="ag-ns-unit-input-wrap" title="50–99%">
+            <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-label="自动压缩阈值百分比" />
+            <span class="ag-ns-unit-suffix" aria-hidden="true">%</span>
+          </span>
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-autoCompactEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="autoCompactEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-autoCompactEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="autoCompactEnabled" aria-labelledby="ag-ns-title-autoCompactEnabled" aria-describedby="ag-ns-autocompact-desc"></button>
@@ -4187,18 +4248,21 @@ svg[hidden] {
             <div class="ag-ns-row-title" data-i18n="enhance.prompt.title">回答与工具使用规则</div>
             <div id="ag-ns-enhance-desc" class="ag-ns-row-desc" data-i18n="ns.enhance.desc">调整语言服务提示模板档位并支持恢复官方默认</div>
           </div>
-          <span id="ag-ns-enhance-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
+          <div class="ag-ns-pill-actions">
+            <span id="ag-ns-enhance-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
+            <button type="button" id="ag-ns-btn-enhance-restart-ls" class="ag-ns-btn ag-ns-btn-compact" data-ag-ns-action="restartLanguageServer" data-i18n="enhance.btn.restartLsNow">立即重启语言服务</button>
+          </div>
         </div>
-        <div class="ag-ns-control" style="justify-content:space-between;width:100%">
+        <div class="ag-ns-control" style="justify-content:space-between;width:100%;flex-wrap:wrap;gap:8px">
           <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="enhancePromptTier">
-            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="0">0 · <span data-i18n="enhance.tier.0.short">原版</span></button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="1">1 · <span data-i18n="enhance.tier.1.short">基础</span></button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="2">2 · <span data-i18n="enhance.tier.2.short">精简</span></button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="3">3 · <span data-i18n="enhance.tier.3.short">深度</span></button>
-            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="4">4 · <span data-i18n="enhance.tier.4.short">极简</span></button>
+            <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="0"><span data-i18n="enhance.tier.0.short">0档·官方原版</span></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="1"><span data-i18n="enhance.tier.1.short">1档·仅去推销</span></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="2"><span data-i18n="enhance.tier.2.short">2档·原版精简</span></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="3"><span data-i18n="enhance.tier.3.short">3档·核心重写</span></button>
+            <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="4"><span data-i18n="enhance.tier.4.short">4档·精简+防幻觉</span></button>
           </div>
           <div class="ag-ns-control">
-            <button type="button" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyPrompt">应用提示词与标题设置</button>
+            <button type="button" id="ag-ns-btn-enhance-apply" class="ag-ns-btn is-primary" data-ag-ns-action="enhanceApply" data-i18n="enhance.btn.applyAndRestartLs">应用并重启语言服务</button>
             <button type="button" class="ag-ns-btn ag-ns-btn-danger" data-ag-ns-action="enhanceRestoreAll" data-i18n="enhance.restoreAll.btn">全部恢复官方默认</button>
           </div>
         </div>
@@ -4230,6 +4294,7 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <span id="ag-ns-proxy-badge" class="ag-ns-pill" hidden></span>
+          <button type="button" id="ag-ns-btn-proxy-restart-client" class="ag-ns-btn is-primary ag-ns-btn-compact" data-ag-ns-action="restartHost" data-i18n="ns.btn.restartClientNow" hidden>立即重启客户端</button>
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-proxyEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="proxyEnabled" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-proxyEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="proxyEnabled" aria-labelledby="ag-ns-title-proxyEnabled" aria-describedby="ag-ns-proxy-desc"></button>
@@ -5210,6 +5275,24 @@ svg[hidden] {
             cbs.onChange(key, inp.value, { sourceEl: inp, eventType: 'input' });
           }
         });
+        if (key === 'autoCompactThreshold') {
+          var commitCompactPct = function () {
+            var n = Number(inp.value);
+            var clamped = Number.isFinite(n) ? Math.max(50, Math.min(99, Math.round(n))) : 85;
+            if (String(clamped) !== String(inp.value)) inp.value = String(clamped);
+            if (typeof cbs.onChange === 'function') {
+              cbs.onChange(key, String(clamped), { sourceEl: inp, eventType: 'commit' });
+            }
+          };
+          inp.addEventListener('blur', commitCompactPct);
+          inp.addEventListener('keydown', function (ev) {
+            if (ev && ev.key === 'Enter') {
+              ev.preventDefault?.();
+              commitCompactPct();
+              inp.blur?.();
+            }
+          });
+        }
       })(inputs[inpIdx]);
     }
 
@@ -5577,28 +5660,49 @@ svg[hidden] {
       themeOrb.setAttribute('aria-pressed', activeThemeNow === 'dark' ? 'true' : 'false');
     }
 
-    // 派生禁用态：顶栏隐藏禁用顶栏径向、底栏关闭禁用底栏径向、自动查询额度关闭禁用间隔分段
-    var topbarHidden = settings.topbarMode === 'hidden' || settings.topbarUsageStyle === 'off';
+    // 统一父子从属置灰联动工具：同步 .is-sub-disabled 视觉降权、aria-disabled 与内部全部交互控件 disabled
+    var applySubRowDisabled = function (rowId, isDisabled, hintText) {
+      var rowEl = byId(root, rowId);
+      if (!rowEl) return;
+      rowEl.classList?.toggle?.('is-sub-disabled', Boolean(isDisabled));
+      rowEl.setAttribute?.('data-switch-disabled', isDisabled ? 'true' : 'false');
+      rowEl.setAttribute?.('aria-disabled', isDisabled ? 'true' : 'false');
+      if (isDisabled && hintText) rowEl.setAttribute?.('title', hintText);
+      else if (!isDisabled) rowEl.removeAttribute?.('title');
+      var ctrlNodes = rowEl.querySelectorAll ? rowEl.querySelectorAll('button, input, select') : [];
+      for (var ci = 0; ci < ctrlNodes.length; ci++) {
+        ctrlNodes[ci].disabled = Boolean(isDisabled);
+      }
+    };
+
+    // 派生禁用态：面板与顶栏 / 侧栏与对话全量父子从属关系
+    var topbarStyleNow = settings.topbarUsageStyle || (settings.mainCapsuleEnabled === false ? 'off' : 'capsule');
+    var topbarHidden = settings.topbarMode === 'hidden' || topbarStyleNow === 'off';
+    var capsuleFontDisabled = topbarHidden || topbarStyleNow !== 'capsule';
+    var statusPillOff = settings.sessionStatusPillEnabled === false;
+    var dockNotAux = settings.panelDockMode !== 'aux';
+    var isFullDisplayMode = settings.displayMode !== 'compact';
+    var sidebarIconOff = settings.sidebarStatusIconEnabled === false;
+    var sidebarFilterBarOff = sidebarIconOff || settings.sidebarStatusFilterBarEnabled === false;
     var composerOff = settings.showComposerBar === false;
+    var turnFooterOff = settings.showTurnFooter === false;
     var autoQuotaOff = settings.autoQuotaRefreshEnabled === false;
-    var intervalRow = container.querySelector ? container.querySelector('#ag-ns-row-autoQuotaRefreshIntervalMin') : null;
-    if (intervalRow) {
-      intervalRow.setAttribute('data-switch-disabled', autoQuotaOff ? 'true' : 'false');
-      intervalRow.style.opacity = autoQuotaOff ? '0.52' : '';
-      var intBtns = intervalRow.querySelectorAll ? intervalRow.querySelectorAll('.ag-ns-seg-btn') : [];
-      for (var ib = 0; ib < intBtns.length; ib++) {
-        intBtns[ib].disabled = autoQuotaOff;
-      }
-    }
-    var alignRow = container.querySelector ? container.querySelector('#ag-ns-row-composerBarAlign') : null;
-    if (alignRow) {
-      alignRow.setAttribute('data-switch-disabled', composerOff ? 'true' : 'false');
-      alignRow.style.opacity = composerOff ? '0.52' : '';
-      var alignBtns = alignRow.querySelectorAll ? alignRow.querySelectorAll('.ag-ns-seg-btn') : [];
-      for (var ab = 0; ab < alignBtns.length; ab++) {
-        alignBtns[ab].disabled = composerOff;
-      }
-    }
+    var shareBtnOff = !settings.shareButtonPosition || settings.shareButtonPosition === 'off';
+
+    applySubRowDisabled('ag-ns-row-capsule-metric-font-size', capsuleFontDisabled, nsT('ns.subDisabled.needCapsule', null, 'Applies to 5-slot capsule mode only'));
+    applySubRowDisabled('ag-ns-row-session-status-pill-lang', statusPillOff, nsT('ns.subDisabled.needStatusPill', null, 'Enable session status pill first'));
+    applySubRowDisabled('ag-ns-row-aux-coexist-mode', dockNotAux, nsT('ns.subDisabled.needAuxDock', null, 'Applies when docked to the right sidebar'));
+    applySubRowDisabled('ag-ns-row-aux-layout-shortcut', dockNotAux, nsT('ns.subDisabled.needAuxDock', null, 'Applies when docked to the right sidebar'));
+    var compactOnlyHint = nsT('ns.subDisabled.compactOnly', null, 'Compact mode only');
+    applySubRowDisabled('ag-ns-row-right-pane-native-popover-entry', isFullDisplayMode, compactOnlyHint);
+    applySubRowDisabled('ag-ns-row-right-pane-show-recent-turns', isFullDisplayMode, compactOnlyHint);
+    applySubRowDisabled('ag-ns-row-sidebar-status-reserve-space', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
+    applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
+    applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
+    applySubRowDisabled('ag-ns-row-composerBarAlign', composerOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
+    applySubRowDisabled('ag-ns-row-footer-contrast', turnFooterOff, nsT('ns.subDisabled.needTurnFooter', null, 'Enable per-turn footer stats first'));
+    applySubRowDisabled('ag-ns-row-autoQuotaRefreshIntervalMin', autoQuotaOff, nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first'));
+    applySubRowDisabled('ag-ns-row-share-button-show-label', shareBtnOff, nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden'));
 
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
     for (var j = 0; j < switches.length; j++) {
@@ -5610,8 +5714,13 @@ svg[hidden] {
         isOn = false;
       }
       var isBusy = Boolean(fb && fb.busy);
-      var derivedDisabled = (swKey === 'radialTopbar' && topbarHidden) || (swKey === 'radialBottombar' && composerOff);
-      if (swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff) derivedDisabled = true;
+      var derivedDisabled = (swKey === 'radialTopbar' && topbarHidden) || (swKey === 'radialBottombar' && composerOff)
+        || (swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff)
+        || (swKey === 'shareButtonShowLabel' && shareBtnOff)
+        || (swKey === 'sidebarStatusReserveSpace' && sidebarIconOff)
+        || (swKey === 'sidebarStatusFilterBarEnabled' && sidebarIconOff)
+        || (swKey === 'sidebarStatusRememberFilter' && sidebarFilterBarOff)
+        || ((swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') && isFullDisplayMode);
       sw.classList?.toggle?.('is-on', isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff));
       sw.setAttribute?.('aria-checked', (isOn && !(swKey === 'perTurnQuotaStatsEnabled' && autoQuotaOff)) ? 'true' : 'false');
       sw.disabled = Boolean(isBusy || (fb && fb.disabled) || derivedDisabled);
@@ -5621,6 +5730,10 @@ svg[hidden] {
       var swRow = sw.closest ? sw.closest('.ag-ns-row') : null;
       if (swRow) {
         swRow.setAttribute?.('data-switch-disabled', sw.disabled ? 'true' : 'false');
+        if (derivedDisabled) swRow.classList?.add?.('is-sub-disabled');
+        else if (swKey === 'radialTopbar' || swKey === 'radialBottombar' || swKey === 'perTurnQuotaStatsEnabled') {
+          swRow.classList?.remove?.('is-sub-disabled');
+        }
       }
 
       var stEl = container.querySelector ? container.querySelector('[data-ag-ns-sw-status="' + swKey + '"]') : null;
@@ -5637,14 +5750,14 @@ svg[hidden] {
         var showDynamicText = Boolean(fb && fb.text && (fb.busy || dynamicTone));
         var derivedHint = '';
         if (!showDynamicText && derivedDisabled) {
-          derivedHint = swKey === 'radialTopbar'
-            ? (status.radialTopbarDisabledHint || '顶栏入口已隐藏')
-            : (status.radialBottombarDisabledHint || '底栏状态条已关闭');
+          if (swKey === 'radialTopbar') derivedHint = status.radialTopbarDisabledHint || nsT('ns.radialTopbar.disabledHint', null, 'Topbar entry is hidden');
+          else if (swKey === 'radialBottombar') derivedHint = status.radialBottombarDisabledHint || nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off');
+          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') derivedHint = compactOnlyHint;
         }
         var finalText = showDynamicText ? String(fb.text) : derivedHint;
         stEl.textContent = finalText;
         stEl.hidden = !finalText;
-        stEl.setAttribute('data-tone', showDynamicText ? (fb.tone || 'busy') : (derivedHint ? 'warn' : 'idle'));
+        stEl.setAttribute('data-tone', showDynamicText ? (fb.tone || 'busy') : 'idle');
         if (stEl.id) {
           var describedIds = [baseDescId, finalText ? stEl.id : ''].filter(Boolean).join(' ');
           if (describedIds) sw.setAttribute?.('aria-describedby', describedIds);
@@ -5688,9 +5801,10 @@ svg[hidden] {
         btn.title = enTitle;
       }
     };
-    applyDisabledStateSync(capFontDecSync, capFontPx <= 8, nsT('ns.capsuleFont.minHint', null, 'Minimum font size reached (8px)'), nsT('ns.capsuleFont.decTitle', null, 'Decrease capsule metric font size'));
-    applyDisabledStateSync(capFontIncSync, capFontPx >= 14, nsT('ns.capsuleFont.maxHint', null, 'Maximum font size reached (14px)'), nsT('ns.capsuleFont.incTitle', null, 'Increase capsule metric font size'));
-    applyDisabledStateSync(capFontResetSync, capFontPx === 10, nsT('ns.capsuleFont.defaultHint', null, 'Already at default font size (10px)'), nsT('ns.capsuleFont.resetTitle', null, 'Reset to default (10px)'));
+    applyDisabledStateSync(capFontDecSync, capsuleFontDisabled || capFontPx <= 8, nsT('ns.capsuleFont.minHint', null, 'Minimum font size reached (8px)'), nsT('ns.capsuleFont.decTitle', null, 'Decrease capsule metric font size'));
+    applyDisabledStateSync(capFontIncSync, capsuleFontDisabled || capFontPx >= 14, nsT('ns.capsuleFont.maxHint', null, 'Maximum font size reached (14px)'), nsT('ns.capsuleFont.incTitle', null, 'Increase capsule metric font size'));
+    applyDisabledStateSync(capFontResetSync, capsuleFontDisabled || capFontPx === 10, nsT('ns.capsuleFont.defaultHint', null, 'Already at default font size (10px)'), nsT('ns.capsuleFont.resetTitle', null, 'Reset to default (10px)'));
+    if (capFontInpSync) capFontInpSync.disabled = capsuleFontDisabled;
     var capFontPreviewSync = byId(root, 'ag-ns-capsule-font-preview');
     if (capFontPreviewSync && capFontPreviewSync.style) {
       capFontPreviewSync.style.setProperty('--ag-ns-cap-preview-px', capFontPx + 'px');
@@ -5730,8 +5844,11 @@ svg[hidden] {
       }
     }
     var clearInstallBtn = byId(root, 'ag-ns-btn-clear-install-path');
+    var curInstallDraft = String((installPathInput ? installPathInput.value : settings.hostInstallPath) || '').trim();
+    var savedInstallPath = String(status.savedCustomInstallPath || '').trim();
+    var hasInstallDraftChange = curInstallDraft !== savedInstallPath && curInstallDraft.length > 0;
     if (clearInstallBtn) {
-      var clearDis = Boolean(status.hostInstallBusy || !status.hasCustomInstallPath);
+      var clearDis = Boolean(status.hostInstallBusy || (!status.hasCustomInstallPath && !curInstallDraft));
       clearInstallBtn.disabled = clearDis;
       if (clearDis) {
         var clearHint = status.hostInstallBusy
@@ -5745,7 +5862,10 @@ svg[hidden] {
       }
     }
     var saveInstallBtn = byId(root, 'ag-ns-btn-save-install-path');
-    if (saveInstallBtn) saveInstallBtn.disabled = Boolean(status.hostInstallBusy);
+    if (saveInstallBtn) {
+      saveInstallBtn.disabled = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
+      saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
+    }
     var browseInstallBtn = byId(root, 'ag-ns-btn-browse-install-path');
     if (browseInstallBtn) browseInstallBtn.disabled = Boolean(status.hostInstallBusy);
 
@@ -5940,8 +6060,10 @@ svg[hidden] {
     if (ccDecBtn) ccDecBtn.disabled = !ccEnabledNow || ccThresholdNow <= 3;
     if (ccIncBtn) ccIncBtn.disabled = !ccEnabledNow || ccThresholdNow >= 200;
     var ccThresholdRow = byId(root, 'ag-ns-row-code-collapse-threshold');
-    if (ccThresholdRow && ccThresholdRow.style) {
-      ccThresholdRow.style.opacity = ccEnabledNow ? '' : '0.55';
+    if (ccThresholdRow) {
+      ccThresholdRow.classList?.toggle?.('is-sub-disabled', !ccEnabledNow);
+      ccThresholdRow.setAttribute?.('aria-disabled', ccEnabledNow ? 'false' : 'true');
+      if (ccThresholdRow.style) ccThresholdRow.style.opacity = '';
     }
 
     var themeDesc = byId(root, 'ag-ns-theme-desc');
@@ -5959,8 +6081,14 @@ svg[hidden] {
     if (i18nDesc && status.clientLangDescText) i18nDesc.textContent = status.clientLangDescText;
     var applyClientLangBtn = byId(root, 'ag-ns-btn-apply-client-lang');
     if (applyClientLangBtn) {
-      applyClientLangBtn.disabled = Boolean(status.clientLangBusy);
-      if (status.clientLangBtnText) applyClientLangBtn.textContent = status.clientLangBtnText;
+      var langAlreadyEffective = Boolean(status.clientLangAlreadyEffective) && !Boolean(status.clientLangPendingRestart);
+      applyClientLangBtn.disabled = Boolean(status.clientLangBusy || langAlreadyEffective);
+      applyClientLangBtn.classList?.toggle?.('is-primary', !langAlreadyEffective && !status.clientLangBusy);
+      if (langAlreadyEffective) {
+        applyClientLangBtn.textContent = nsT('settings.clientLang.alreadyActive', null, 'Currently Active');
+      } else if (status.clientLangBtnText) {
+        applyClientLangBtn.textContent = status.clientLangBtnText;
+      }
     }
     var clientLangFb = byId(root, 'ag-ns-client-lang-feedback');
     if (clientLangFb) {
@@ -6024,10 +6152,64 @@ svg[hidden] {
       rhFbEl.setAttribute('data-tone', status.rehydrateFeedbackTone || 'idle');
     }
 
+    var autoCompactDescEl = byId(root, 'ag-ns-autocompact-desc');
+    if (autoCompactDescEl) {
+      if (status.rehydrateEnabled === false) {
+        autoCompactDescEl.textContent = nsT('ns.autoCompact.needRehydrateHint', null, 'Works best with the compaction recovery hook above, currently disabled');
+      } else {
+        autoCompactDescEl.textContent = nsT('ns.autoCompact.desc', null, 'Off by default');
+      }
+    }
+
+    var agBadge = byId(root, 'ag-ns-autoguard-badge');
+    if (agBadge && status.autoGuardBadgeText) {
+      agBadge.textContent = status.autoGuardBadgeText;
+      agBadge.className = 'ag-ns-pill ' + (status.autoGuardBadgeClass || '');
+    }
+    var btnAgEn = byId(root, 'ag-ns-btn-autoguard-enable');
+    var btnAgDis = byId(root, 'ag-ns-btn-autoguard-disable');
+    var btnAgRem = byId(root, 'ag-ns-btn-autoguard-remove');
+    if (btnAgEn) {
+      var agEnDis = Boolean(status.autoGuardBusy || status.autoGuardDisableEnable);
+      btnAgEn.disabled = agEnDis;
+      btnAgEn.classList?.toggle?.('is-primary', !agEnDis);
+      if (agEnDis) btnAgEn.title = nsT('ns.btn.alreadyActive', null, 'Already active');
+      else btnAgEn.removeAttribute?.('title');
+    }
+    if (btnAgDis) {
+      var agDisDis = Boolean(status.autoGuardBusy || status.autoGuardDisableDisable);
+      btnAgDis.disabled = agDisDis;
+      if (agDisDis) btnAgDis.title = nsT('autoguard.status.disabled', null, 'Disabled');
+      else btnAgDis.removeAttribute?.('title');
+    }
+    if (btnAgRem) {
+      var agRemDis = Boolean(status.autoGuardBusy || status.autoGuardDisableRemove);
+      btnAgRem.disabled = agRemDis;
+      if (agRemDis) btnAgRem.title = nsT('autoguard.status.notInstalled', null, 'Not installed');
+      else btnAgRem.removeAttribute?.('title');
+    }
+
     var enhBadge = byId(root, 'ag-ns-enhance-badge');
     if (enhBadge && status.enhanceBadgeText) {
       enhBadge.textContent = status.enhanceBadgeText;
       enhBadge.className = 'ag-ns-pill ' + (status.enhanceBadgeClass || '');
+    }
+    var enhApplyBtn = byId(root, 'ag-ns-btn-enhance-apply');
+    if (enhApplyBtn) {
+      enhApplyBtn.disabled = Boolean(status.enhanceBusy || status.enhanceUnsupported);
+      enhApplyBtn.textContent = status.enhanceBusy
+        ? nsT('enhance.btn.applyAndRestartLsBusy', null, 'Applying & Restarting…')
+        : nsT('enhance.btn.applyAndRestartLs', null, 'Apply & Restart LS');
+    }
+    var enhRestartLsBtn = byId(root, 'ag-ns-btn-enhance-restart-ls');
+    if (enhRestartLsBtn) {
+      var lsRestartBusy = Boolean(status.enhanceRestartLsBusy || status.enhanceBusy);
+      var lsPending = Boolean(status.enhancePendingLsRestart);
+      enhRestartLsBtn.disabled = Boolean(lsRestartBusy || status.enhanceUnsupported);
+      enhRestartLsBtn.classList?.toggle?.('is-primary', lsPending && !lsRestartBusy);
+      enhRestartLsBtn.textContent = status.enhanceRestartLsBusy
+        ? nsT('enhance.btn.restartLsBusy', null, 'Restarting LS…')
+        : nsT('enhance.btn.restartLsNow', null, 'Restart LS Now');
     }
 
     // 紧邻免 TUN 代理开关的胶囊只在动态/异常状态出现（待重启、未注入、运行生效差异），稳态不重复显示「已启用/未启用」
@@ -6041,6 +6223,10 @@ svg[hidden] {
         proxyBadge.hidden = true;
         proxyBadge.textContent = '';
       }
+    }
+    var proxyRestartBtn = byId(root, 'ag-ns-btn-proxy-restart-client');
+    if (proxyRestartBtn) {
+      proxyRestartBtn.hidden = !Boolean(status.proxyPendingRestart);
     }
     var proxyDesc = byId(root, 'ag-ns-proxy-desc');
     if (proxyDesc && status.proxyDescText) proxyDesc.textContent = status.proxyDescText;
@@ -6366,6 +6552,10 @@ svg[hidden] {
   </header>
 
   <div id="ag-ac-feedback" class="ag-ns-note-box" style="margin-bottom:12px" hidden></div>
+  <div id="ag-ac-pending-restart-bar" class="ag-ac-restart-bar" hidden>
+    <span id="ag-ac-pending-restart-text" data-i18n="accountsPage.pendingRestartHint">账号凭据已更新，重启客户端后立即生效</span>
+    <button type="button" id="ag-ac-btn-restart-client" class="ag-ns-btn is-primary ag-ns-btn-compact" data-ag-ac-action="restartHost" data-i18n="ns.btn.restartClientNow">立即重启客户端</button>
+  </div>
 
   <!-- 搜索、真实套餐筛选胶囊、高余量优先、隐藏邮箱与列表/卡片视图切换 -->
   <div class="ag-ac-toolbar">
@@ -6455,24 +6645,9 @@ svg[hidden] {
       </div>
 
       <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row ag-ns-row-stack">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;width:100%;">
-          <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
-            <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
-          </div>
-          <div class="ag-ns-control">
-            <select id="ag-ns-sel-autoSwitchTarget" class="ag-ns-select" data-ag-ns-select="autoSwitchTarget">
-              <option id="ag-ns-opt-legacy-target" value="" disabled hidden data-i18n="accounts.target.legacyPlaceholder">旧规则待重选 · 请选择具体监控额度</option>
-              <optgroup label="Gemini" data-i18n-label="accounts.target.groupGemini">
-                <option value="shared_gemini_main:5h" data-i18n="accounts.target.gemini5h">Gemini 5H 额度</option>
-                <option value="shared_gemini_main:7d" data-i18n="accounts.target.gemini7d">Gemini 7D 额度</option>
-              </optgroup>
-              <optgroup label="Claude / GPT" data-i18n-label="accounts.target.group3p">
-                <option value="shared_3p_pool:5h" data-i18n="accounts.target.claude5h">Claude / GPT 5H 额度</option>
-                <option value="shared_3p_pool:7d" data-i18n="accounts.target.claude7d">Claude / GPT 7D 额度</option>
-              </optgroup>
-            </select>
-          </div>
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
+          <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
         </div>
         <div class="ag-ns-control" style="width:100%;margin-top:6px;">
           <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-label="监控额度多选">
@@ -6506,7 +6681,10 @@ svg[hidden] {
             <option value="remaining_pct" data-i18n="accounts.modeRemaining">剩余额度低于或等于</option>
             <option value="used_pct" data-i18n="accounts.modeUsed">已用额度达到或超过</option>
           </select>
-          <input id="ag-ns-inp-autoSwitchThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="1" max="95" value="10" data-ag-ns-input="autoSwitchThreshold" />
+          <span class="ag-ns-unit-input-wrap" title="1–95%">
+            <input id="ag-ns-inp-autoSwitchThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="1" max="95" value="10" data-ag-ns-input="autoSwitchThreshold" />
+            <span class="ag-ns-unit-suffix" aria-hidden="true">%</span>
+          </span>
         </div>
       </div>
 
@@ -8468,6 +8646,15 @@ svg[hidden] {
         fbBox.hidden = true;
       }
     }
+    var pendingRestartBar = byId(root, 'ag-ac-pending-restart-bar');
+    if (pendingRestartBar) {
+      var showPendingBar = Boolean(data.pendingRestart);
+      pendingRestartBar.hidden = !showPendingBar;
+      var prTextEl = byId(root, 'ag-ac-pending-restart-text');
+      if (prTextEl && data.pendingRestartText) {
+        prTextEl.textContent = data.pendingRestartText;
+      }
+    }
 
     var btnRef = byId(root, 'ag-ac-btn-refresh');
     var btnAdd = byId(root, 'ag-ac-btn-add');
@@ -9273,6 +9460,23 @@ svg[hidden] {
             candWrap.appendChild(lbl);
           }
         }
+      }
+    }
+
+    var saveAsBtn = byId(root, 'ag-ns-btn-save-autoswitch');
+    if (saveAsBtn) {
+      var isRuleDirty = rules.dirty === true;
+      var hasRuleErr = rules.noteTone === 'error';
+      var canSaveRule = Boolean(!busy && (isRuleDirty || hasRuleErr));
+      saveAsBtn.disabled = !canSaveRule;
+      saveAsBtn.classList?.toggle?.('is-primary', canSaveRule);
+      saveAsBtn.textContent = canSaveRule
+        ? nsT('accounts.saveRule', null, 'Save Rule')
+        : nsT('ns.btn.saved', null, 'Saved');
+      if (!canSaveRule) {
+        saveAsBtn.title = nsT('ns.btn.saved', null, 'Saved');
+      } else {
+        saveAsBtn.removeAttribute?.('title');
       }
     }
 
@@ -10405,7 +10609,7 @@ svg[hidden] {
       label: extra.mainCapsuleTitle,
       description: extra.mainCapsuleDesc,
       subpage: 'topbar',
-      targetId: 'ag-ns-row-main-capsule-enabled',
+      targetId: 'ag-ns-row-topbar-usage-style',
       keywords: ['capsule', '5-slot', '五槽位', '顶栏胶囊', '主窗胶囊', 'IDE']
     });
     add({

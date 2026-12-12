@@ -775,16 +775,15 @@ test('主窗会话头「打开 IDE」左邻挂载（安全区 >=12px、无遮挡
       document.getElementById('ag-cm-host-settings-nav')?.click();
       await new Promise((r) => setTimeout(r, 120));
       const pgSr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
-      const sw =
-        pgSr?.querySelector('[data-switch-key="mainCapsuleEnabled"], #ag-ns-sw-mainCapsuleEnabled, [id*="capsule" i][role="switch"], [data-ag-ns-sw*="capsule" i]') ||
-        Array.from(pgSr?.querySelectorAll('[role="switch"]') || []).find((el) => /胶囊|capsule/i.test(el.closest('.ag-ns-row')?.textContent || ''));
-      if (!sw) return { foundSwitch: false };
-      const initialChecked = sw.getAttribute('aria-checked');
-      sw.click();
+      const offBtn = pgSr?.getElementById('ag-ns-btn-topbar-usage-off');
+      const capBtn = pgSr?.getElementById('ag-ns-btn-topbar-usage-capsule');
+      if (!offBtn || !capBtn) return { foundSwitch: false };
+      const initialChecked = capBtn.getAttribute('aria-checked');
+      offBtn.click();
       await new Promise((r) => setTimeout(r, 160));
       const afterOffHost = document.querySelector('[data-om-main-capsule-host]');
       const savedAfterOff = window.__savedSettingsCalls.slice(-3);
-      sw.click();
+      capBtn.click();
       await new Promise((r) => setTimeout(r, 160));
       const afterOnHost = document.querySelector('[data-om-main-capsule-host]');
       window.__toggleHostSettingsModal(false);

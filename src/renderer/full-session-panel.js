@@ -855,6 +855,18 @@
       trendGrowStartAt: 0,
       refreshSeq: 0,
       rafId: 0,
+      resizeObserver: null,
+      resizeRafId: 0,
+      resizeAnimClearTimer: null,
+      lastObservedStageW: 0,
+      lastPanelH: 720,
+      lastOverheadH: 96,
+      lastStagePadX: 0,
+      lastPanelToGridInset: 14,
+      pendingLightW: null,
+      pendingLightSource: 'stage',
+      isLiveResizing: false,
+      lastLightDrawAt: 0,
       lastDrawTs: 0,
       pulse: 0,
       motionMode: 'stopped',
@@ -5368,8 +5380,14 @@
       st.lastViewportCanvasCount = measured.length;
     }
 
-    function scheduleDraw() {
+    function scheduleDraw(opts = null) {
       if (st.disposed || st.rafId) return;
+      const isLight = Boolean(opts && opts.lightResize);
+      if (isLight) {
+        const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+        if (st.lastLightDrawAt && (now - st.lastLightDrawAt) < 80) return;
+        st.lastLightDrawAt = now;
+      }
       if (typeof requestAnimationFrame === 'function') {
         st.rafId = requestAnimationFrame(() => {
           st.rafId = 0;
@@ -6733,35 +6751,77 @@
     }
 
     // ==================== 布局主驱动 ====================
-    function layout(forceContent = false, _repass = false) {
+    function layout(forceContent = false, _repass = false, opts = null) {
       const root = qs('#fsp-root');
       const grid = qs('#fsp-grid');
       const stage = qs('#fsp-stage');
       if (!root || !grid) return null;
+      const isLightResize = Boolean(opts && opts.lightResize);
       const panelEl = getPanelEl();
-      const scopeBar = qs('#ctx-scope-bar');
-      const tabsBar = qs('#ctx-tabs-bar');
-      const topChrome = qs('#fsp-topchrome');
-      const hdrBar = panelEl?.querySelector?.('.panel-header-bar');
 
       const drawerDocked = qs('#fsp-drawer')?.classList?.contains('fsp-dock') ? 416 : 0;
-      const stageW = stage?.clientWidth || panelEl?.clientWidth || root.clientWidth || 420;
-      const rawGridW = grid.clientWidth || 0;
-      const contentW = Math.max(260, rawGridW > 0 ? rawGridW : (stageW - drawerDocked - 20));
-      const panelH = panelEl?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight - 60 : 720);
-      const overheadH = (hdrBar?.offsetHeight || 0) + (tabsBar?.offsetHeight || 0)
-        + (scopeBar && !scopeBar.hidden ? (scopeBar.offsetHeight || 0) : 0)
-        + (topChrome?.offsetHeight || 62) + 22;
+      let stageW = 0;
+      let contentW = 0;
+      let panelH = st.lastPanelH || 720;
+      let overheadH = st.lastOverheadH || 96;
+
+      if (isLightResize) {
+        const hintW = Number(opts?.knownWidth);
+        const wSrc = opts?.widthSource === 'panel' ? 'panel' : 'stage';
+        if (Number.isFinite(hintW) && hintW > 0) {
+          if (wSrc === 'panel') {
+            const inset = Number.isFinite(st.lastPanelToGridInset) ? st.lastPanelToGridInset : 14;
+            contentW = Math.max(260, hintW - drawerDocked - inset);
+            stageW = Math.max(260, contentW + drawerDocked + (st.lastStagePadX || 0));
+          } else {
+            const padX = Number.isFinite(st.lastStagePadX) ? st.lastStagePadX : 0;
+            stageW = hintW;
+            contentW = Math.max(260, stageW - drawerDocked - padX);
+          }
+        } else {
+          const rawGridW = grid.clientWidth || 0;
+          stageW = rawGridW > 0 ? (rawGridW + drawerDocked + (st.lastStagePadX || 0)) : (stage?.clientWidth || root.clientWidth || 420);
+          contentW = Math.max(260, rawGridW > 0 ? rawGridW : (stageW - drawerDocked - (st.lastStagePadX || 0)));
+        }
+        const previewTier = pickPanoramaTier(contentW, st.curTier);
+        if (st.lastLayoutWidth != null && previewTier === st.curTier && Math.abs(st.lastLayoutWidth - contentW) < 4) {
+          return null;
+        }
+      } else {
+        const scopeBar = qs('#ctx-scope-bar');
+        const tabsBar = qs('#ctx-tabs-bar');
+        const topChrome = qs('#fsp-topchrome');
+        const hdrBar = panelEl?.querySelector?.('.panel-header-bar');
+        const panelW = panelEl?.clientWidth || 0;
+        stageW = stage?.clientWidth || panelW || root.clientWidth || 420;
+        const rawGridW = grid.clientWidth || 0;
+        if (stageW > 0 && rawGridW > 0) {
+          const padDiff = stageW - drawerDocked - rawGridW;
+          if (padDiff >= 0 && padDiff <= 48) st.lastStagePadX = padDiff;
+        }
+        if (panelW > 0 && rawGridW > 0) {
+          const insetDiff = panelW - drawerDocked - rawGridW;
+          if (insetDiff >= 0 && insetDiff <= 64) st.lastPanelToGridInset = insetDiff;
+        }
+        contentW = Math.max(260, rawGridW > 0 ? rawGridW : (stageW - drawerDocked - (st.lastStagePadX || 0)));
+        panelH = panelEl?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight - 60 : 720);
+        overheadH = (hdrBar?.offsetHeight || 0) + (tabsBar?.offsetHeight || 0)
+          + (scopeBar && !scopeBar.hidden ? (scopeBar.offsetHeight || 0) : 0)
+          + (topChrome?.offsetHeight || 62) + 22;
+        st.lastPanelH = panelH;
+        st.lastOverheadH = overheadH;
+      }
       const availH = Math.max(320, panelH - overheadH);
 
       const ld = getLedger();
       const agentCfg = st.cardsCfg.find((c) => c.id === 'agent-collab');
       const explicitAgentVis = Boolean(st.modified && agentCfg?.vis);
 
-      // 记录换档视线锚点
+      // 记录换档视线锚点（轻量化拖拽帧跳过同步 getBoundingClientRect，避免读写交错强制回流）
       let anchor = null;
+      const prevTierBefore = st.curTier;
       const nextTierPreview = pickPanoramaTier(contentW, st.curTier);
-      if (st.curTier && nextTierPreview !== st.curTier && panelEl && panelEl.scrollTop > 0) {
+      if (!isLightResize && st.curTier && nextTierPreview !== st.curTier && panelEl && panelEl.scrollTop > 0) {
         const pt = panelEl.getBoundingClientRect?.().top || 0;
         for (const id of Object.keys(st.cardEls)) {
           const ce = st.cardEls[id];
@@ -6797,18 +6857,21 @@
         isRtl: Boolean(isRtl())
       });
 
+      const tierChanged = prevTierBefore !== res.tier;
       st.curTier = res.tier;
       st.lastBoxes = res.boxes;
       st.lastPanWs = res.panColWidths;
-      root.setAttribute('data-fsp-tier', res.tier);
-      root.setAttribute('data-fsp-active-preset', st.presetId);
-      root.setAttribute('dir', isRtl() ? 'rtl' : 'ltr');
+      if (root.getAttribute('data-fsp-tier') !== res.tier) root.setAttribute('data-fsp-tier', res.tier);
+      if (root.getAttribute('data-fsp-active-preset') !== st.presetId) root.setAttribute('data-fsp-active-preset', st.presetId);
+      const nextDir = isRtl() ? 'rtl' : 'ltr';
+      if (root.getAttribute('dir') !== nextDir) root.setAttribute('dir', nextDir);
 
-      const widthChanged = st.lastLayoutWidth != null && Math.abs(st.lastLayoutWidth - contentW) > 1;
-      const shouldSnapGeom = Boolean(forceContent || widthChanged || st.lastLayoutWidth == null);
+      const widthChanged = st.lastLayoutWidth != null && Math.abs(st.lastLayoutWidth - contentW) >= 1;
+      const shouldSnapGeom = Boolean(forceContent || widthChanged || st.lastLayoutWidth == null || st.isLiveResizing || isLightResize);
       const hadNoAnim = root.classList.contains('fsp-no-card-anim');
       if (shouldSnapGeom && !hadNoAnim) root.classList.add('fsp-no-card-anim');
       st.lastLayoutWidth = contentW;
+      st.lastObservedStageW = stageW;
 
       const used = new Set();
       for (const [id, box] of Object.entries(res.boxes)) {
@@ -6824,43 +6887,47 @@
         }
         if (elCard.style.display !== '') elCard.style.display = '';
         if (forceContent) elCard._fspKey = '';
-        paintCard(id, box);
+        // 轻量化拖拽帧仅在档位切换、卡模式变化或首次渲染时重绘卡内 HTML，平滑跟宽时零 DOM 重建
+        if (!isLightResize || tierChanged || !elCard._fspKey || elCard._fspLastMode !== box.mode) {
+          elCard._fspLastMode = box.mode;
+          paintCard(id, box);
+        }
       }
-      if (shouldSnapGeom && !hadNoAnim && !isPointerInteracting()) {
+      if (!isLightResize && shouldSnapGeom && !hadNoAnim && !isPointerInteracting() && !st.isLiveResizing) {
         void grid.offsetWidth;
         root.classList.remove('fsp-no-card-anim');
       }
-      const panelW = Math.round(root.clientWidth || panelEl?.clientWidth || contentW);
-      root.setAttribute('data-fsp-w', resolvePanelWidthBand(panelW));
+      const nextBand = resolvePanelWidthBand(Math.round(stageW || contentW));
+      if (root.getAttribute('data-fsp-w') !== nextBand) root.setAttribute('data-fsp-w', nextBand);
       const nextGridH = `${res.gridHeight}px`;
       if (grid.style.height !== nextGridH) grid.style.height = nextGridH;
       for (const id of Object.keys(st.cardEls)) {
         if (!used.has(id) && st.cardEls[id].style.display !== 'none') st.cardEls[id].style.display = 'none';
       }
-      const nextOverflow = res.gridHeight > availH;
-      const overflowChanged = st.lastOverflowState !== nextOverflow;
-      st.lastOverflowState = nextOverflow;
-      if (!_repass && (overflowChanged || forceContent)) {
-        const afterGridW = grid.clientWidth || 0;
-        if (afterGridW > 0 && Math.abs(afterGridW - contentW) > 2) {
-          return layout(forceContent, true);
+      if (!isLightResize) {
+        const nextOverflow = res.gridHeight > availH;
+        const overflowChanged = st.lastOverflowState !== nextOverflow;
+        st.lastOverflowState = nextOverflow;
+        if (!_repass && (overflowChanged || forceContent)) {
+          const afterGridW = grid.clientWidth || 0;
+          if (afterGridW > 0 && Math.abs(afterGridW - contentW) > 2) {
+            return layout(forceContent, true);
+          }
         }
+        if (anchor && used.has(anchor.id) && panelEl) {
+          const newTop = st.cardEls[anchor.id].getBoundingClientRect?.().top;
+          if (Number.isFinite(newTop)) panelEl.scrollTop += (newTop - anchor.top);
+        }
+        renderFilterBar();
+        const pb = qs('#fsp-pbar');
+        const auxBar = pb?.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
+        if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function') {
+          try { auxBar._requestAuxHeaderFit(); } catch { }
+        }
+        if (st.custOpen) renderCustPopover();
       }
-
-      if (anchor && used.has(anchor.id) && panelEl) {
-        const newTop = st.cardEls[anchor.id].getBoundingClientRect?.().top;
-        if (Number.isFinite(newTop)) panelEl.scrollTop += (newTop - anchor.top);
-      }
-
-      renderFilterBar();
-      const pb = qs('#fsp-pbar');
-      const auxBar = pb?.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
-      if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function') {
-        try { auxBar._requestAuxHeaderFit(); } catch { }
-      }
-      if (st.custOpen) renderCustPopover();
-      scheduleDraw();
-      syncMotionLifecycle();
+      scheduleDraw(isLightResize ? { lightResize: true } : null);
+      if (!isLightResize) syncMotionLifecycle();
       return res;
     }
 
@@ -7992,8 +8059,9 @@
       const isStreamingActive = Boolean(ld.isLiveStreaming || ld.runningCount > 0);
       // 无论是否流式，面板可见时一律由共享 rAF 驱动稳定 30fps（33ms 步长），隐藏/后台/减动效时立即停表 0% CPU
       st.motionMode = isStreamingActive ? 'active' : 'live';
+      const isResizingNow = Boolean(st.isLiveResizing || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true');
       const minStepMs = 33;
-      if (now - st.lastMotionFrameTs >= minStepMs) {
+      if (!isResizingNow && now - st.lastMotionFrameTs >= minStepMs) {
         st.lastMotionFrameTs = now;
         st.animSec = now / 1000;
         st.pulse = (Math.sin(st.animSec * Math.PI * 1.35) + 1) / 2;
@@ -8041,6 +8109,88 @@
       else stopLiveMotionLoop();
     }
 
+    function scheduleLightLayout(knownWidth = null, opts = null) {
+      if (st.disposed || !st.mounted) return;
+      const liveRoot = qs('#fsp-root');
+      const panelEl = getPanelEl();
+      if (!liveRoot || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
+      if (Number.isFinite(Number(knownWidth)) && Number(knownWidth) > 0) {
+        st.pendingLightW = Math.round(Number(knownWidth));
+        st.pendingLightSource = opts?.source === 'panel' ? 'panel' : 'stage';
+      }
+      st.isLiveResizing = true;
+      liveRoot.classList.add('fsp-no-card-anim');
+      if (st.resizeAnimClearTimer) clearTimeout(st.resizeAnimClearTimer);
+      st.resizeAnimClearTimer = setTimeout(() => {
+        st.resizeAnimClearTimer = null;
+        st.isLiveResizing = false;
+        st.pendingLightW = null;
+        st.lastLightDrawAt = 0;
+        if (st.disposed || !st.mounted) return;
+        const rNow = qs('#fsp-root');
+        const pNow = getPanelEl();
+        if (!isPointerInteracting()) rNow?.classList?.remove?.('fsp-no-card-anim');
+        if (rNow && !rNow.hidden && (!pNow || !pNow.hidden)) {
+          layout(false);
+        }
+      }, 120);
+      const applyFrame = () => {
+        st.resizeRafId = 0;
+        if (st.disposed || !st.mounted) return;
+        const rEl = qs('#fsp-root');
+        const pEl = getPanelEl();
+        if (!rEl || rEl.hidden || (pEl && pEl.hidden)) return;
+        const kw = st.pendingLightW;
+        const wSrc = st.pendingLightSource || 'stage';
+        st.pendingLightW = null;
+        layout(false, false, { lightResize: true, knownWidth: kw, widthSource: wSrc });
+      };
+      if (opts?.immediate === true) {
+        if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {
+          try { cancelAnimationFrame(st.resizeRafId); } catch { }
+          st.resizeRafId = 0;
+        }
+        applyFrame();
+        return;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        if (st.resizeRafId) return;
+        st.resizeRafId = requestAnimationFrame(applyFrame);
+      } else {
+        applyFrame();
+      }
+    }
+
+    function setupSelfResizeObserver() {
+      if (st.resizeObserver || typeof ResizeObserver === 'undefined') return;
+      const root = qs('#fsp-root');
+      const stage = qs('#fsp-stage');
+      if (!root) return;
+      try {
+        st.resizeObserver = new ResizeObserver((entries) => {
+          if (st.disposed || !st.mounted) return;
+          const liveRoot = qs('#fsp-root');
+          const panelEl = getPanelEl();
+          if (!liveRoot || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
+          // 插件分隔线主动拖拽期间由 scheduleDragLightLayoutSync 单通道喂入宽度，跳过 RO 避免双源 ping-pong
+          if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return;
+          let measuredW = 0;
+          if (Array.isArray(entries)) {
+            for (const entry of entries) {
+              const ew = Math.round(entry?.contentRect?.width || 0);
+              if (ew > measuredW) measuredW = ew;
+            }
+          }
+          if (measuredW <= 0) return;
+          if (Math.abs(measuredW - (st.lastObservedStageW || 0)) < 1) return;
+          scheduleLightLayout(measuredW, { source: 'stage' });
+        });
+        st.resizeObserver.observe(stage || root);
+      } catch {
+        st.resizeObserver = null;
+      }
+    }
+
     function mount() {
       if (st.mounted) return true;
       const root = qs('#fsp-root');
@@ -8049,6 +8199,7 @@
       st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.animSec = st.trendGrowStartAt / 1000;
       bindEvents();
+      setupSelfResizeObserver();
       renderPresetBar();
       renderGuideBar();
       renderFsBar();
@@ -8148,7 +8299,20 @@
 
     function dispose() {
       st.disposed = true;
+      st.isLiveResizing = false;
       stopLiveMotionLoop();
+      if (st.resizeAnimClearTimer) {
+        clearTimeout(st.resizeAnimClearTimer);
+        st.resizeAnimClearTimer = null;
+      }
+      if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.resizeRafId);
+        st.resizeRafId = 0;
+      }
+      if (st.resizeObserver) {
+        try { st.resizeObserver.disconnect(); } catch { }
+        st.resizeObserver = null;
+      }
       if (st.rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.rafId);
         st.rafId = 0;
@@ -8163,6 +8327,7 @@
       mount,
       updateData,
       layout,
+      scheduleLightLayout,
       refreshI18nAndTheme,
       loadPreset,
       setFullscreen,

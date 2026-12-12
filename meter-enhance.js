@@ -14,7 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile, execFileSync } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const contextUnlock = require('./meter-context-unlock');
 const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
@@ -1388,7 +1388,7 @@ async function checkLanguageServerRunningAsync(options = {}) {
  */
 const WINDOWS_LS_IMAGES = ['language_server.exe', 'language_server_windows_x64.exe', 'agy.exe'];
 
-function resolveAntigravityRoots() {
+function resolveAntigravityRoots(options = {}) {
   const roots = new Set();
   const add = (p) => {
     if (typeof p !== 'string' || !p.trim()) return;
@@ -1396,14 +1396,31 @@ function resolveAntigravityRoots() {
   };
   add(process.env.AG_APP_DIR);
   add(process.env.AG_HOST_DIR);
-  const localAppData = process.env.LOCALAPPDATA;
+  if (options && typeof options.hostDir === 'string') add(options.hostDir);
+  // 若当前进程由 Antigravity 宿主可执行文件拉起（主进程或内置 Sidecar），纳入其安装根目录以兼容非系统盘安装
+  try {
+    const execBase = path.basename(process.execPath || '').toLowerCase();
+    if (execBase.includes('antigravity')) {
+      add(path.dirname(process.execPath));
+    }
+  } catch {}
+  // 纳入已探测到的自定义安装路径目标二进制目录（兼容 D 盘等非系统盘安装场景）
+  try {
+    const resolvedTargets = resolveTargetBinaries({ ...options, platform: 'win32' });
+    for (const t of resolvedTargets) {
+      if (t && typeof t.path === 'string' && t.path.trim()) {
+        add(path.dirname(t.path));
+      }
+    }
+  } catch {}
+  const localAppData = (options && options.localAppData) || process.env.LOCALAPPDATA;
   if (localAppData) {
     add(path.join(localAppData, 'Programs', 'antigravity'));
     add(path.join(localAppData, 'Programs', 'Antigravity IDE'));
     add(path.join(localAppData, 'antigravity'));
     add(path.join(localAppData, 'Antigravity Tools'));
   }
-  const home = process.env.USERPROFILE || process.env.HOME;
+  const home = (options && options.homeDir) || process.env.USERPROFILE || process.env.HOME;
   if (home) {
     add(path.join(home, '.gemini', 'antigravity'));
     add(path.join(home, 'AppData', 'Local', 'Programs', 'antigravity'));
@@ -1485,6 +1502,54 @@ function selectWindowsTargetProcesses(images, roots, ancestors) {
     .filter(item => !ancestors.has(item.pid));
 }
 
+/**
+ * 在 Sidecar 插件模式下，language_server.exe 是当前进程的直接父进程；
+ * 仅针对桌面端 language_server 映像（绝不包含 agy.exe）拆出延迟终止列表，
+ * 以便 HTTP 响应安全返回后再触发平滑重启并由宿主自动拉起新进程。
+ */
+function partitionWindowsTargetProcesses(images, roots, ancestors) {
+  const wanted = new Set(images.map(i => i.toLowerCase()));
+  const matched = queryWindowsProcessesSync(WINDOWS_LS_IMAGES.filter(n => wanted.has(n.toLowerCase())))
+    .filter(item => wanted.has(item.name.toLowerCase()))
+    .filter(item => isPathUnderRoots(item.exePath, roots));
+  const immediate = [];
+  const deferredAncestorLs = [];
+  for (const item of matched) {
+    if (!ancestors.has(item.pid)) {
+      immediate.push(item);
+    } else if (item.name.toLowerCase() !== 'agy.exe') {
+      deferredAncestorLs.push(item);
+    }
+  }
+  return { immediate, deferredAncestorLs };
+}
+
+function scheduleDeferredWindowsPidTermination(pid) {
+  const numericPid = Number(pid);
+  if (!Number.isInteger(numericPid) || numericPid <= 0) return false;
+  try {
+    const timer = setTimeout(() => {
+      try {
+        execFile('taskkill.exe', ['/F', '/PID', String(numericPid)], {
+          encoding: 'utf8',
+          timeout: 4000,
+          windowsHide: true
+        }, (err) => {
+          if (err) {
+            try { process.kill(numericPid); } catch {}
+          }
+        });
+      } catch {
+        try { process.kill(numericPid); } catch {}
+      }
+    }, 250);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function terminateWindowsPid(pid) {
   try {
     execFileSync('taskkill.exe', ['/PID', String(pid)], {
@@ -1560,7 +1625,7 @@ function restartLanguageServers(options = {}) {
   const images = includeCli
     ? ['language_server.exe', 'language_server_windows_x64.exe', 'agy.exe']
     : ['language_server.exe', 'language_server_windows_x64.exe'];
-  const roots = resolveAntigravityRoots();
+  const roots = resolveAntigravityRoots(options);
   const ancestors = collectAncestorPids();
   const targets = selectWindowsTargetProcesses(images, roots, ancestors);
   const killed = [];
@@ -1600,9 +1665,9 @@ async function restartLanguageServersAsync(options = {}) {
   const images = includeCli
     ? ['language_server.exe', 'language_server_windows_x64.exe', 'agy.exe']
     : ['language_server.exe', 'language_server_windows_x64.exe'];
-  const roots = resolveAntigravityRoots();
+  const roots = resolveAntigravityRoots(options);
   const ancestors = collectAncestorPids();
-  const targets = selectWindowsTargetProcesses(images, roots, ancestors);
+  const { immediate: targets, deferredAncestorLs } = partitionWindowsTargetProcesses(images, roots, ancestors);
   const killed = [];
   await Promise.all(targets.map((target) => new Promise((resolve) => {
     const pid = String(target.pid);
@@ -1626,8 +1691,15 @@ async function restartLanguageServersAsync(options = {}) {
       });
     });
   })));
+  let deferred = false;
+  for (const target of deferredAncestorLs) {
+    if (scheduleDeferredWindowsPidTermination(target.pid)) {
+      killed.push(`${target.name}#${target.pid}:deferred`);
+      deferred = true;
+    }
+  }
   lsProcCache = { ts: 0, running: false, startTimeMs: null };
-  return { ok: true, killed, scannedRoots: roots.length, skippedSelfTree: ancestors.size };
+  return { ok: true, killed, deferred, scannedRoots: roots.length, skippedSelfTree: ancestors.size };
 }
 
 function getEnhanceBackupPath(targetPath, options = {}) {
@@ -1998,7 +2070,7 @@ function finalizeEnhanceStatus(platform, arch, binaries, procInfo, options = {})
     arch,
     binaries,
     promptTiersMeta: PROMPT_TIER_META,
-    hallucinationNote: '说明：「防幻觉/精简」仅验证补丁模板已安全写入客户端内核；模板本身不能保证模型在每次回答时不犯错，具体效果需结合真实会话验证。',
+    hallucinationNote: '说明：「防幻觉/精简」仅验证补丁模板已安全写入客户端内核. 模板本身不能保证模型在每次回答时不犯错，具体效果需结合真实会话验证.',
     savedConfig,
     summary: {
       installedCount: existing.length,
@@ -2030,7 +2102,7 @@ function finalizeEnhanceStatus(platform, arch, binaries, procInfo, options = {})
     }
   };
   if (platform === 'darwin') {
-    res.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退；默认关闭，建议还原并重装客户端后执行 codesign -vvv --deep --strict 验签。';
+    res.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退. 默认关闭，建议还原并重装客户端后执行 codesign -vvv --deep --strict 验签.';
   }
   return res;
 }
@@ -2062,7 +2134,7 @@ function getEnhanceStatus(options = {}) {
       summary: null
     };
     if (platform === 'darwin') {
-      out.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退；相关功能默认关闭，如已修改建议还原并重装官方客户端后执行 codesign -vvv --deep --strict 验签。';
+      out.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退. 相关功能默认关闭，如已修改建议还原并重装官方客户端后执行 codesign -vvv --deep --strict 验签.';
     }
     return out;
   }
@@ -2094,7 +2166,7 @@ async function getEnhanceStatusAsync(options = {}) {
       summary: null
     };
     if (platform === 'darwin') {
-      out.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退；相关功能默认关闭，如已修改建议还原并重装官方客户端后执行 codesign -vvv --deep --strict 验签。';
+      out.macosSignatureWarning = 'macOS 修改 language_server 二进制会破坏官方 Hardened Runtime 签名，运行中可能因 Code Signature Invalid 触发 SIGKILL 闪退. 相关功能默认关闭，如已修改建议还原并重装官方客户端后执行 codesign -vvv --deep --strict 验签.';
     }
     return out;
   }
@@ -2774,7 +2846,7 @@ async function applyEnhancePatchAsync(payload = {}, options = {}) {
   let restarted = false;
   let killedProcesses = [];
   if (restartRequested && !options.skipProcessCheck) {
-    const r = await restartLanguageServersAsync();
+    const r = await restartLanguageServersAsync({ ...options, includeCli: payload?.includeCli === true });
     restarted = r.ok;
     killedProcesses = r.killed || [];
     logs.push(
@@ -3042,6 +3114,7 @@ module.exports = {
   restoreAllEnhanceAsync,
   restartLanguageServers,
   restartLanguageServersAsync,
-  invalidateBinaryCache
+  invalidateBinaryCache,
+  _resolveAntigravityRootsForTest: resolveAntigravityRoots
 };
 

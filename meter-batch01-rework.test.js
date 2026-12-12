@@ -1247,27 +1247,28 @@ test('真 Chromium CDP 全闭环：底栏账号胶囊、#123/#124/#106、Accent 
       const candCount = candChips.length;
       const activeCandMarked = candChips.some((c) => (c.textContent || '').includes('当前'));
 
-      // P0 #123：旧规则空占位时，点击首项 shared_gemini_main:5h 强制派发 change；并在 mousedown 与 click 之间插入同步刷新仍不重建 DOM
-      const sel = sr.getElementById('ag-ns-sel-autoSwitchTarget');
+      // 验证 4 池多选芯片稳定交互与自定义口径下拉刷新不重建 DOM（已移除冗余 ag-ns-sel-autoSwitchTarget 下拉框）
+      const targetsWrap = sr.getElementById('ag-ns-autoswitch-targets');
       let changeCount = 0;
-      sel.addEventListener('change', () => { changeCount += 1; });
-      const trigger = sr.getElementById('ag-ns-sel-autoSwitchTarget-trigger');
-      const menu = sr.getElementById('ag-ns-sel-autoSwitchTarget-menu');
-      trigger.click();
-      const firstItemBefore = menu.querySelector('.ag-ns-dd-item[data-value="shared_gemini_main:5h"]');
+      targetsWrap.addEventListener('change', () => { changeCount += 1; });
+      const firstChk = targetsWrap.querySelector('input[value="shared_gemini_main:5h"]');
+      const fourthChk = targetsWrap.querySelector('input[value="shared_3p_pool:7d"]');
+      const metricTrigger = sr.getElementById('ag-ns-sel-autoSwitchMetric-trigger');
+      const metricMenu = sr.getElementById('ag-ns-sel-autoSwitchMetric-menu');
+      metricTrigger.click();
+      const firstItemBefore = metricMenu.querySelector('.ag-ns-dd-item[data-value="remaining_pct"]');
       firstItemBefore.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       window.__AGContextMeter.setAccountsOverviewForTest?.(window.__buildOverview());
-      const firstItemAfter = menu.querySelector('.ag-ns-dd-item[data-value="shared_gemini_main:5h"]');
+      const firstItemAfter = metricMenu.querySelector('.ag-ns-dd-item[data-value="remaining_pct"]');
       const sameDomNodeAfterRefresh = firstItemBefore === firstItemAfter;
       firstItemAfter.click();
+      if (!firstChk.checked) firstChk.click();
       await new Promise((r) => setTimeout(r, 80));
-      const valAfterFirst = sel.value;
-
-      // 继续选第 4 项验证完整四项切换
-      trigger.click();
-      menu.querySelector('.ag-ns-dd-item[data-value="shared_3p_pool:7d"]').click();
+      const valAfterFirst = targetsWrap.getAttribute('data-selected-targets') || (firstChk.checked ? 'shared_gemini_main:5h' : '');
+      if (firstChk.checked) firstChk.click();
+      if (!fourthChk.checked) fourthChk.click();
       await new Promise((r) => setTimeout(r, 80));
-      const valAfterFourth = sel.value;
+      const valAfterFourth = targetsWrap.getAttribute('data-selected-targets') || (fourthChk.checked ? 'shared_3p_pool:7d' : '');
 
       // 关闭 Settings 后验证悬浮圆球恢复 + dispose 后底栏原 Settings 按钮完整恢复
       document.getElementById('real-settings-backdrop').hidden = true;

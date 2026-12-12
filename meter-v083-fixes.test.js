@@ -1224,9 +1224,9 @@ test('异步刷新竞态不覆盖草稿、立即忙态反馈 (<100ms)、提交/�
     const t0 = Date.now();
     applyBtn.click();
     assert.equal(applyBtn.disabled, true);
-    assert.equal(applyBtn.textContent, '正在写入提示词…');
+    assert.equal(applyBtn.textContent, '正在应用并重启…');
     assert.equal(h.elements.get('enhance-prompt-result').style.display, 'block');
-    assert.equal(h.elements.get('enhance-prompt-result-text').textContent, '正在写入提示词…');
+    assert.equal(h.elements.get('enhance-prompt-result-text').textContent, '正在应用并重启…');
     assert.ok(Date.now() - t0 < 100);
 
     // 等待 yield 后真实发出请求，并验证防重复点击

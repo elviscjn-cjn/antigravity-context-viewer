@@ -1397,7 +1397,7 @@ function createLiveRequestHandler({
         }
         if (req.url === '/restart-language-servers') {
           const { restartLanguageServersAsync } = require('./meter-enhance');
-          const result = await restartLanguageServersAsync();
+          const result = await restartLanguageServersAsync({ includeCli: request?.includeCli === true });
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(result));
           return;
@@ -2324,7 +2324,7 @@ function createLiveRequestHandler({
           return;
         }
         if (req.url === '/accounts-action') {
-          const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
+          const { getSharedAccountsManager, dispatchAccountsAction, openExternalUrlWithOsFallback } = require('./meter-accounts');
           const targetOrigin = pickSafeLsOrigin(request?.origin);
           const fallbackOrigins = Array.from(allowedSet).filter(o => o !== targetOrigin && (!selfBridgeOrigin || o !== selfBridgeOrigin));
           const rendererRpcFetcher = targetOrigin && typeof getRendererRpcFetcher === 'function' ? getRendererRpcFetcher(targetOrigin) : undefined;
@@ -2354,6 +2354,7 @@ function createLiveRequestHandler({
               : requestHostRestart({ trigger: 'manual_switch', reason: 'account_switch', preferredCdpPort: boundCdpPort || null }))
             : undefined;
           const outRes = await dispatchAccountsAction(mgr, request || {}, {
+            openExternal: (targetUrl) => openExternalUrlWithOsFallback(targetUrl),
             restartClient,
             requiresClientRestart,
             canAutoRestart,

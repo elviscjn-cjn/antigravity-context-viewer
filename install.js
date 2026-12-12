@@ -645,6 +645,7 @@ async function install(options = {}) {
       }
     };
 
+    const sourceIsCleanHostAsar = !extractAsarFile(sourceArchive, 'dist/utils.js').toString('utf8').includes('installContextMeter');
     if (!isReadableAsar(backup)) {
       if (
         resolvedBackup.usedLegacyFallback &&
@@ -655,7 +656,13 @@ async function install(options = {}) {
         rawFs.copyFileSync(resolvedBackup.backupPath, backup);
       } else if (sourceArchive !== installed && isReadableAsar(sourceArchive)) {
         rawFs.copyFileSync(sourceArchive, backup);
-      } else if (!extractAsarFile(sourceArchive, 'dist/utils.js').toString('utf8').includes('installContextMeter')) {
+      } else if (sourceIsCleanHostAsar) {
+        rawFs.copyFileSync(sourceArchive, backup);
+      }
+    } else if (sourceArchive === installed && sourceIsCleanHostAsar) {
+      // 当目标路径出现纯净未打补丁的官方新版（或同版本热更新）ASAR 时，同步刷新该版本的纯净原版基线，防止后续恢复错用旧版本或旧构建
+      const backupSha = sha(rawFs.readFileSync(backup));
+      if (backupSha !== currentInstalledSha) {
         rawFs.copyFileSync(sourceArchive, backup);
       }
     }
@@ -925,11 +932,12 @@ async function install(options = {}) {
       }
 
       const isSameTargetManifest = Boolean(previousManifest?.installed && path.resolve(previousManifest.installed) === path.resolve(installed));
-      const previousInstalledBackup = (isSameTargetManifest && previousManifest?.previousInstalledBackup && fs.existsSync(previousManifest.previousInstalledBackup))
+      const isSameTargetAndVersion = Boolean(isSameTargetManifest && previousManifest?.version && previousManifest.version === version);
+      const previousInstalledBackup = (isSameTargetAndVersion && previousManifest?.previousInstalledBackup && fs.existsSync(previousManifest.previousInstalledBackup))
         ? previousManifest.previousInstalledBackup
         : path.join(backupDir, `pre-meter-${version}-${targetKey}.asar`);
 
-      if (isReadableAsar(backup) && !isReadableAsar(previousInstalledBackup)) {
+      if (isReadableAsar(backup) && (!isReadableAsar(previousInstalledBackup) || (sourceArchive === installed && sourceIsCleanHostAsar))) {
         try { rawFs.copyFileSync(backup, previousInstalledBackup); } catch { }
       }
       const previousInstalledSha256 = isReadableAsar(previousInstalledBackup) ? sha(rawFs.readFileSync(previousInstalledBackup)) : null;

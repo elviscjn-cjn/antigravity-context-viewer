@@ -2071,12 +2071,12 @@ function registerMeterIpcHandlers(ipcMain) {
     }
   });
 
-  ipcMain.handle('context-meter:restart-language-servers', async (event) => {
+  ipcMain.handle('context-meter:restart-language-servers', async (event, opts) => {
     const url = isLocalMainFrameSender(event);
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const { restartLanguageServersAsync } = require('./meter-enhance');
-      return await restartLanguageServersAsync();
+      return await restartLanguageServersAsync({ includeCli: opts?.includeCli === true });
     } catch (e) {
       return { ok: false, error: e.message };
     }
@@ -2151,7 +2151,7 @@ function registerMeterIpcHandlers(ipcMain) {
     if (!url) throw new Error('仅允许本机主聊天窗口');
     try {
       const collector = require('./meter-collector');
-      const { getSharedAccountsManager, dispatchAccountsAction } = require('./meter-accounts');
+      const { getSharedAccountsManager, dispatchAccountsAction, openExternalUrlWithOsFallback } = require('./meter-accounts');
       const senderAuthOpts = buildSenderOriginAuthOptions(event, url.origin);
       const resolveCsrfToken = createSenderCsrfResolver(event, url.origin);
       const rendererRpcFetcher = createSenderQuotaRpcFetcher(event, url.origin);
@@ -2175,7 +2175,14 @@ function registerMeterIpcHandlers(ipcMain) {
       const restartClient = (!deferRestart && canAutoRestart)
         ? () => handleRestartHost(event)
         : undefined;
+      const openExternal = (targetUrl) => {
+        if (shell && typeof shell.openExternal === 'function') {
+          return shell.openExternal(targetUrl);
+        }
+        return openExternalUrlWithOsFallback(targetUrl);
+      };
       return await dispatchAccountsAction(mgr, payload || {}, {
+        openExternal,
         restartClient,
         requiresClientRestart,
         canAutoRestart,

@@ -684,44 +684,41 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
         sec.open = true;
         sec.scrollIntoView({ block: 'start' });
       }
-      const sel = accSr.getElementById('ag-ns-sel-autoSwitchTarget');
+      const redundantTargetSel = accSr.getElementById('ag-ns-sel-autoSwitchTarget');
+      const targetsWrap = accSr.getElementById('ag-ns-autoswitch-targets');
       const oldPool = accSr.getElementById('ag-ns-sel-autoSwitchPool');
       const oldWin = accSr.getElementById('ag-ns-sel-autoSwitchWindow');
       const metricSel = accSr.getElementById('ag-ns-sel-autoSwitchMetric');
       const summaryEl = accSr.getElementById('ag-ns-autoswitch-live-summary');
       const accSelects = Array.from(accSr.querySelectorAll('[data-ag-ns-select]'));
       const enhancedSettings = settingsSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(sr.getElementById(s.id + '-trigger')));
-      const enhancedAccounts = accSelects.length === 2 && accSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(accSr.getElementById(s.id + '-trigger')));
-      const targetTrigger = accSr.getElementById('ag-ns-sel-autoSwitchTarget-trigger');
-      const targetMenu = accSr.getElementById('ag-ns-sel-autoSwitchTarget-menu');
-      targetTrigger.click();
-      const menuStyle = getComputedStyle(targetMenu);
+      const enhancedAccounts = accSelects.length === 1 && accSelects.every(s => getComputedStyle(s).display === 'none' && Boolean(accSr.getElementById(s.id + '-trigger')));
+      const chipInputs = Array.from(targetsWrap?.querySelectorAll?.('input[type="checkbox"]') || []);
+      const validOpts = chipInputs.map(i => i.value);
+      const allTexts = Array.from(targetsWrap?.querySelectorAll?.('.ag-ns-cand-chip') || []).map(c => c.textContent || '');
       const cardStyle = getComputedStyle(sec);
-      const menuRect = targetMenu.getBoundingClientRect();
-      const groupLabels = Array.from(targetMenu.querySelectorAll('.ag-ns-dd-group')).map(g => g.textContent.trim());
-      const menuValues = Array.from(targetMenu.querySelectorAll('.ag-ns-dd-item')).map(i => i.getAttribute('data-value'));
       const initialSummary = summaryEl ? summaryEl.textContent : '';
-      // 通过自定义下拉点击选择 Claude / GPT 7D 额度
-      const claude7dItem = targetMenu.querySelector('.ag-ns-dd-item[data-value="shared_3p_pool:7d"]');
-      if (claude7dItem) claude7dItem.click();
+      // 通过 4 池多选芯片切换为仅选 Claude / GPT 7D 额度
+      const g5hChk = targetsWrap?.querySelector?.('input[value="shared_gemini_main:5h"]');
+      const c7dChk = targetsWrap?.querySelector?.('input[value="shared_3p_pool:7d"]');
+      if (g5hChk && g5hChk.checked) g5hChk.click();
+      if (c7dChk && !c7dChk.checked) c7dChk.click();
       // 通过自定义下拉点击选择已用额度口径
       const metricTrigger = accSr.getElementById('ag-ns-sel-autoSwitchMetric-trigger');
       const metricMenu = accSr.getElementById('ag-ns-sel-autoSwitchMetric-menu');
       metricTrigger.click();
+      const menuStyle = getComputedStyle(metricMenu);
+      const menuRect = metricMenu.getBoundingClientRect();
       const usedItem = metricMenu.querySelector('.ag-ns-dd-item[data-value="used_pct"]');
       if (usedItem) usedItem.click();
-      const validOpts = Array.from(sel.options).filter(o => !o.disabled).map(o => o.value);
-      const allTexts = Array.from(sel.options).map(o => o.textContent || '');
       return {
         enhancedAll: enhancedSettings && enhancedAccounts,
+        hasRedundantTargetSel: Boolean(redundantTargetSel),
         hasBillingCard,
         accountsSubTitle,
         cardOverflow: cardStyle.overflow,
         menuBg: menuStyle.backgroundColor,
         menuHeight: Math.round(menuRect.height),
-        groupLabels,
-        menuValues,
-        triggerLabelAfter: targetTrigger.querySelector('.ag-ns-dd-label')?.textContent?.trim() || '',
         metricValueAfter: metricSel.value,
         hasOldPool: Boolean(oldPool),
         hasOldWin: Boolean(oldWin),
@@ -732,19 +729,17 @@ test('第 4 项浏览器实机布局回归：唯一滚动容器、滚轮顶到�
       };
     })()`);
     assert.equal(autoSwitchCheck.enhancedAll, true, '所有自定义 select 必须替换为自定义下拉组件');
+    assert.equal(autoSwitchCheck.hasRedundantTargetSel, false, '冗余单选下拉框 ag-ns-sel-autoSwitchTarget 必须已移除，统一由 4 池多选芯片控制');
     assert.equal(autoSwitchCheck.hasBillingCard, false, '插件设置页不得再显示「订阅与费用估算」卡片');
     assert.equal(autoSwitchCheck.accountsSubTitle, '账号与额度', '移除费用区后子页标题应统一改名为「账号与额度」');
     assert.equal(autoSwitchCheck.cardOverflow, 'visible', '设置卡片 overflow 必须为 visible 防止下拉菜单裁切');
     assert.equal(autoSwitchCheck.menuBg, 'rgb(30, 30, 34)', '暗色主题自定义下拉浮层必须为深色不透明背景而非系统白底');
-    assert.ok(autoSwitchCheck.menuHeight > 100, `自定义下拉菜单必须完整展开无裁切, 实得 height=${autoSwitchCheck.menuHeight}`);
-    assert.equal(autoSwitchCheck.groupLabels.length, 2, '监控额度菜单应呈现 2 个 optgroup 分组标题');
-    assert.deepEqual(autoSwitchCheck.menuValues, ['shared_gemini_main:5h', 'shared_gemini_main:7d', 'shared_3p_pool:5h', 'shared_3p_pool:7d'], '自定义下拉不得暴露 hidden/disabled 旧规则占位项');
-    assert.match(autoSwitchCheck.triggerLabelAfter, /Claude \/ GPT 7D 额度/);
+    assert.ok(autoSwitchCheck.menuHeight > 40, `自定义下拉菜单必须完整展开无裁切, 实得 height=${autoSwitchCheck.menuHeight}`);
     assert.equal(autoSwitchCheck.metricValueAfter, 'used_pct');
     assert.equal(autoSwitchCheck.hasOldPool, false, '旧 ag-ns-sel-autoSwitchPool 必须已移除');
     assert.equal(autoSwitchCheck.hasOldWin, false, '旧 ag-ns-sel-autoSwitchWindow 必须已移除');
     assert.deepEqual(autoSwitchCheck.validOpts, ['shared_gemini_main:5h', 'shared_gemini_main:7d', 'shared_3p_pool:5h', 'shared_3p_pool:7d']);
-    assert.equal(autoSwitchCheck.hasForbidden, false, '四项选择器不得残留 Argon / Carbon / 主窗口');
+    assert.equal(autoSwitchCheck.hasForbidden, false, '四项芯片不得残留 Argon / Carbon / 主窗口');
     assert.match(autoSwitchCheck.initialSummary, /Gemini 5H 额度.*已用 28%.*剩余 72%/);
     assert.match(autoSwitchCheck.updatedSummary, /Claude \/ GPT 7D 额度.*已用 ≥ 15%.*已用 25%.*剩余 75%/);
     await new Promise((r) => setTimeout(r, 80));

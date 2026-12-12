@@ -720,6 +720,26 @@
       'zh-TW': '已恢復打字預測光效預設參數',
       en: 'Typing prediction glow defaults restored'
     }),
+    'typingPredictionFx.params.title': Object.freeze({
+      'zh-CN': '光效与色板参数',
+      'zh-TW': '光效與色板參數',
+      en: 'Glow and palette parameters'
+    }),
+    'typingPredictionFx.params.desc': Object.freeze({
+      'zh-CN': '两个总开关均关闭时自动收起详细参数，开启任一开关后立即展开',
+      'zh-TW': '兩個總開關均關閉時自動收起詳細參數，開啟任一開關後立即展開',
+      en: 'Collapsed while both switches are off, expands automatically once enabled'
+    }),
+    'typingPredictionFx.params.expand': Object.freeze({
+      'zh-CN': '展开光效参数预览',
+      'zh-TW': '展開光效參數預覽',
+      en: 'Preview Glow Parameters'
+    }),
+    'typingPredictionFx.params.collapse': Object.freeze({
+      'zh-CN': '收起光效参数预览',
+      'zh-TW': '收起光效參數預覽',
+      en: 'Hide Glow Parameters'
+    }),
     'typingPredictionFx.preview.title': Object.freeze({
       'zh-CN': '实时效果预览',
       'zh-TW': '即時效果預覽',
@@ -4410,6 +4430,22 @@
         </div>
       </div>
 
+      <div id="ag-tfx-row-params-toggle" class="ag-ns-collapse-toggle-row">
+        <div class="ag-ns-row-text">
+          <div class="ag-ns-row-title" data-i18n="typingPredictionFx.params.title">${tr('typingPredictionFx.params.title')}</div>
+          <div class="ag-ns-row-desc" data-i18n="typingPredictionFx.params.desc">${tr('typingPredictionFx.params.desc')}</div>
+        </div>
+        <div class="ag-ns-control">
+          <button type="button" id="ag-tfx-toggle-params" class="ag-ns-btn" aria-expanded="false" aria-controls="ag-tfx-params-body" data-label-expand="${tr('typingPredictionFx.params.expand')}" data-label-collapse="${tr('typingPredictionFx.params.collapse')}">
+            <span id="ag-tfx-toggle-params-label" data-i18n="typingPredictionFx.params.expand">${tr('typingPredictionFx.params.expand')}</span>
+            <svg class="ag-ns-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="ag-tfx-params-body" class="ag-tfx-params-body" hidden>
       <div id="ag-tfx-row-trigger-mode" class="ag-ns-row" data-ag-tfx-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-tfx-title-triggerMode" class="ag-ns-row-title" data-i18n="typingPredictionFx.triggerMode.title">${tr('typingPredictionFx.triggerMode.title')}</div>
@@ -4548,6 +4584,7 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
   </div>`;
   }
@@ -4634,6 +4671,24 @@
           }
           onPatch({ palette: palId });
         }
+      });
+    }
+
+    const paramsBtn = findInRoot(root, 'ag-tfx-toggle-params');
+    const paramsBody = findInRoot(root, 'ag-tfx-params-body');
+    const paramsLbl = findInRoot(root, 'ag-tfx-toggle-params-label');
+    if (paramsBtn && paramsBody) {
+      paramsBtn.addEventListener?.('click', () => {
+        const nextOpen = Boolean(paramsBody.hidden);
+        sec.__agTfxParamsManualOpen = nextOpen;
+        paramsBody.hidden = !nextOpen;
+        paramsBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        if (paramsLbl) {
+          const expTxt = paramsBtn.getAttribute('data-label-expand') || 'Preview Glow Parameters';
+          const colTxt = paramsBtn.getAttribute('data-label-collapse') || 'Hide Glow Parameters';
+          paramsLbl.textContent = nextOpen ? colTxt : expTxt;
+        }
+        sec.__agTfxPreviewCtrl?.syncVisibility?.();
       });
     }
 
@@ -4757,6 +4812,29 @@
       }
       sec.__agTfxPreviewCtrl.setConfig(cfg);
       sec.__agTfxPreviewCtrl.syncVisibility();
+    }
+
+    const anyMasterOn = Boolean(cfg.enabled || cfg.predictEnabled);
+    const paramsToggleRow = findInRoot(root, 'ag-tfx-row-params-toggle');
+    const paramsBtn = findInRoot(root, 'ag-tfx-toggle-params');
+    const paramsBody = findInRoot(root, 'ag-tfx-params-body');
+    const paramsLbl = findInRoot(root, 'ag-tfx-toggle-params-label');
+    if (anyMasterOn && sec.__agTfxPrevAnyOn === false) {
+      sec.__agTfxParamsManualOpen = false;
+    } else if (!anyMasterOn && sec.__agTfxPrevAnyOn === true) {
+      sec.__agTfxParamsManualOpen = false;
+    }
+    sec.__agTfxPrevAnyOn = anyMasterOn;
+    const showParamsBody = anyMasterOn || Boolean(sec.__agTfxParamsManualOpen);
+    if (paramsToggleRow) paramsToggleRow.hidden = anyMasterOn;
+    if (paramsBody) paramsBody.hidden = !showParamsBody;
+    if (paramsBtn) {
+      const pExpTxt = resolveText('typingPredictionFx.params.expand', lang, tFn);
+      const pColTxt = resolveText('typingPredictionFx.params.collapse', lang, tFn);
+      paramsBtn.setAttribute('data-label-expand', pExpTxt);
+      paramsBtn.setAttribute('data-label-collapse', pColTxt);
+      paramsBtn.setAttribute('aria-expanded', showParamsBody ? 'true' : 'false');
+      if (paramsLbl) paramsLbl.textContent = showParamsBody ? pColTxt : pExpTxt;
     }
 
     const advBtn = findInRoot(root, 'ag-tfx-toggle-advanced');

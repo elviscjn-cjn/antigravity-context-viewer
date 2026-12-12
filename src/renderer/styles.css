@@ -49,7 +49,7 @@
       --ag-token-accent-default: var(--ag-host-accent, var(--primary, #3274f6));
 
       /* 0 级主题背景与一级/二级严格统一背景色 */
-      --ag-bg-panel-default: var(--ag-host-bg, var(--background, #181818));
+      --ag-bg-panel-default: var(--ag-host-chat-bg, var(--ag-host-bg, var(--background, #181818)));
       --ag-unified-bg: var(--ag-custom-panel-bg, var(--ag-bg-panel-default));
 
       --ag-float-bg: var(--ag-unified-bg);
@@ -249,7 +249,7 @@
       min-width: 0 !important;
       min-height: 0 !important;
       padding: 0 !important;
-      background: var(--ag-bg-panel);
+      background: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel)));
       border-left: none !important;
       border-right: none !important;
       border-bottom: 1px solid var(--ag-border-subtle);
@@ -497,9 +497,16 @@
       bottom: 0;
       left: 3px;
       width: 1px;
-      background: var(--ag-divider, rgba(255, 255, 255, 0.08));
+      background: var(--ag-divider, rgba(255, 255, 255, 0.06));
       transition: width 120ms ease, left 120ms ease, right 120ms ease, background-color 120ms ease;
       pointer-events: none;
+    }
+
+    :host([data-theme="light"]) .dock-aux-resizer::before,
+    :host([data-panel-tone="light"]) .dock-aux-resizer::before,
+    :host([data-theme="light"]) .dock-aux-inner-resizer::before,
+    :host([data-panel-tone="light"]) .dock-aux-inner-resizer::before {
+      background: rgba(0, 0, 0, 0.07);
     }
 
     .dock-aux-inner-resizer {
@@ -16985,9 +16992,7 @@
     }
 
     :host([data-pane-resizing="true"]) #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"],
-    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"],
-    :host([data-pane-resizing="true"]) #pane-ctx-session .fsp-card[data-ag-drag-offscreen="true"],
-    #panel[data-pane-resizing="true"] #pane-ctx-session .fsp-card[data-ag-drag-offscreen="true"] {
+    #panel[data-pane-resizing="true"] #pane-ctx-session .ctx-widget-card[data-ag-drag-offscreen="true"] {
       content-visibility: hidden !important;
       visibility: hidden !important;
     }
@@ -20121,7 +20126,8 @@
       min-width: 0;
       overflow: hidden;
       gap: 8px;
-      padding: 6px calc(14px + var(--ag-panel-sbw, 0px)) 6px 14px;
+      padding: 6px calc(8px + var(--ag-panel-sbw, 0px)) 6px 6px;
+      background: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel)));
       box-sizing: border-box;
     }
     .dock-aux-context-bar > .ag-aux-qs-bar {
@@ -20158,7 +20164,7 @@
     }
     :host([data-theme="light"]) .dock-aux-context-bar,
     :host([data-panel-tone="light"]) .dock-aux-context-bar {
-      background: #f4f5f7 !important;
+      background: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, #f4f5f7)) !important;
       border-bottom-color: rgba(15, 23, 42, 0.10) !important;
       color: #18181b;
     }
@@ -20326,22 +20332,92 @@
       padding: 12px 14px;
     }
     .ag-panel[data-header-merged="true"] .fsp-fb,
-    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-fb,
     :host([data-dock="page"]) #panel[data-panel-docked="true"] .fsp-fb {
       padding: 5px 14px;
     }
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-fb {
+      padding: 5px 8px 5px 6px;
+    }
     .ag-panel[data-header-merged="true"] .fsp-guide,
-    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-guide,
     :host([data-dock="page"]) #panel[data-panel-docked="true"] .fsp-guide,
     .ag-panel[data-header-merged="true"] .fsp-fsbar,
-    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-fsbar,
     :host([data-dock="page"]) #panel[data-panel-docked="true"] .fsp-fsbar {
       padding-inline: 14px;
     }
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-guide,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-fsbar {
+      padding-inline: 6px 8px;
+    }
     .ag-panel[data-header-merged="true"] .fsp-stage,
-    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-stage,
     :host([data-dock="page"]) #panel[data-panel-docked="true"] .fsp-stage {
       padding: 0 14px 12px;
+    }
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-stage {
+      padding: 0 8px 12px 6px;
+    }
+    /* 辅助栏面板外围底色严格跟随主会话背景色（常规深/浅主题零色差，含 #view-context 与 #pane-ctx-session 中间层） */
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"],
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] #view-context,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] #pane-ctx-session,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-root,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-stage,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host([data-dock="aux"]) #panel[data-panel-docked="true"] .panel-header-bar {
+      background: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel)));
+      background-color: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel)));
+    }
+    /* 开启动态光学背景时，右侧辅助栏外围及 #pane-ctx-session 全面透明化、顶栏与搜索区毛玻璃通透、卡片保持轻浮玻璃层次，消灭死黑竖条与实心黑盒 */
+    :host([data-dock="aux"][data-dynbg-active="true"]),
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"],
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] #view-context,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] #pane-ctx-session,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .ctx-tab-pane,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-root,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-stage,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-grid,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]),
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"],
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] #view-context,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] #pane-ctx-session,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .ctx-tab-pane,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-root,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-stage,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-grid {
+      background: transparent !important;
+      background-color: transparent !important;
+      border-color: transparent !important;
+    }
+    :host([data-dock="aux"][data-dynbg-active="true"]) .dock-aux-context-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .panel-header-bar,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) .dock-aux-context-bar,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .panel-header-bar {
+      background: rgba(18, 22, 32, 0.30) !important;
+      backdrop-filter: blur(14px) saturate(1.18);
+      -webkit-backdrop-filter: blur(14px) saturate(1.18);
+    }
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) .dock-aux-context-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) .dock-aux-context-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-topchrome,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .panel-header-bar,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .panel-header-bar {
+      background: rgba(255, 255, 255, 0.42) !important;
+      backdrop-filter: blur(14px) saturate(1.18);
+      -webkit-backdrop-filter: blur(14px) saturate(1.18);
+    }
+    :host([data-dock="aux"][data-dynbg-active="true"]) #panel[data-panel-docked="true"] .fsp-card,
+    :host-context(html.ag-dynbg-active):host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-card {
+      background: rgba(24, 27, 36, 0.58);
+      backdrop-filter: blur(10px) saturate(1.12);
+      -webkit-backdrop-filter: blur(10px) saturate(1.12);
+      border-color: rgba(255, 255, 255, 0.10);
+    }
+    :host([data-dock="aux"][data-dynbg-active="true"][data-theme="light"]) #panel[data-panel-docked="true"] .fsp-card,
+    :host([data-dock="aux"][data-dynbg-active="true"][data-panel-tone="light"]) #panel[data-panel-docked="true"] .fsp-card {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(15, 23, 42, 0.11);
     }
     #settings-models-card #pane-ctx-models {
       display: block;
@@ -20572,8 +20648,8 @@
       --fsp-p: #b79cf0;
       --fsp-m: #a3a3ad;
       --fsp-ln: rgba(255, 255, 255, 0.09);
-      --fsp-bg: var(--ag-bg-panel, #171718);
-      --fsp-chrome-bg: rgba(22, 22, 24, 0.97);
+      --fsp-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel, #171718)));
+      --fsp-chrome-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, rgba(22, 22, 24, 0.97)));
       --fsp-card-bg: #1d1d20;
       --fsp-card-fs-bg: #1a1b1e;
       --fsp-pop-bg: #18191c;
@@ -20614,8 +20690,8 @@
       --fsp-p: #7c3aed;
       --fsp-m: #475569;
       --fsp-ln: rgba(15, 23, 42, 0.12);
-      --fsp-bg: #f4f5f7;
-      --fsp-chrome-bg: rgba(248, 250, 252, 0.97);
+      --fsp-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, #f4f5f7));
+      --fsp-chrome-bg: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, rgba(248, 250, 252, 0.97)));
       --fsp-card-bg: #ffffff;
       --fsp-card-fs-bg: #ffffff;
       --fsp-pop-bg: #ffffff;
