@@ -1611,3 +1611,96 @@ test('8. 缺 Python 时一键安装：win32 下载解压路径、已就绪短路
     env.cleanup();
   }
 });
+
+test('10. 目录联结/目录软链接兼容 (#259)：合法本地 configDir 联结正常读写，子路径符号链接与危险目标仍被拦截', () => {
+  const env = createTmpIsolatedEnv('ag-rehydrate-junction-');
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = env.stateDir;
+
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const realConfigDir = path.join(env.root, 'migrated-drive', 'Antigravity', 'config');
+  const linkedConfigDir = path.join(env.root, 'home', '.gemini', 'config');
+  const danglingTarget = path.join(env.root, 'dangling-target');
+  const danglingConfigDir = path.join(env.root, 'home', '.gemini', 'dangling-config');
+  const outsideHooksDir = path.join(env.root, 'outside-hooks');
+
+  try {
+    fs.mkdirSync(realConfigDir, { recursive: true });
+    fs.mkdirSync(path.dirname(linkedConfigDir), { recursive: true });
+    fs.symlinkSync(realConfigDir, linkedConfigDir, linkType);
+
+    // 1. 纯规则单测：拒绝 UNC、根目录与受限系统目录，放行常规本地迁移目录
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\server\\share\\config', 'win32'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('\\\\?\\UNC\\server\\share\\config', 'win32'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('D:\\', 'win32'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('C:\\Windows', 'win32'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('C:\\Windows\\System32\\drivers', 'win32'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('D:\\Antigravity\\config', 'win32'), false);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/', 'linux'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/etc', 'linux'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/etc/antigravity', 'linux'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/usr/local', 'darwin'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/System/Library', 'darwin'), true);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/Users/alice/dotfiles/gemini-config', 'darwin'), false);
+    assert.equal(rehydrate.isUnsafeConfigRootTarget('/private/tmp/ag-test/config', 'darwin'), false);
+
+    // 2. 合法目录联结下：完整生命周期（status / apply / disable / restore）均正常工作
+    const mockPy = () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' });
+    const opts = { configDir: linkedConfigDir, stateDir: env.stateDir, _pythonProbe: mockPy };
+
+    const siblingHooks = {
+      herdr: { enabled: true, PreInvocation: [{ type: 'command', command: 'herdr check', timeout: 5 }] }
+    };
+    fs.writeFileSync(path.join(realConfigDir, 'hooks.json'), JSON.stringify(siblingHooks, null, 2), 'utf8');
+
+    const stBefore = rehydrate.getRehydrateStatus(opts);
+    assert.equal(stBefore.status, 'not_installed');
+    assert.equal(stBefore.hooksFileValid, true);
+    assert.deepEqual(stBefore.otherHookNames, ['herdr']);
+
+    const applyRes = rehydrate.applyRehydrate(opts);
+    assert.equal(applyRes.ok, true);
+    assert.equal(applyRes.status.status, 'enabled');
+    assert.equal(applyRes.status.hookRegistered, true);
+    assert.equal(applyRes.status.hookEnabled, true);
+    assert.equal(applyRes.status.scriptInstalled, true);
+    assert.equal(applyRes.status.scriptMatchesBundled, true);
+    assert.equal(fs.existsSync(path.join(realConfigDir, 'hooks', 'rehydrate_after_compact.py')), true);
+
+    const disableRes = rehydrate.disableRehydrate(opts);
+    assert.equal(disableRes.ok, true);
+    assert.equal(disableRes.status.status, 'disabled');
+
+    const restoreRes = rehydrate.restoreRehydrate(opts);
+    assert.equal(restoreRes.ok, true);
+    assert.equal(restoreRes.status.status, 'not_installed');
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(realConfigDir, 'hooks.json'), 'utf8')), siblingHooks);
+
+    // 3. 悬空目录联结必须拦截
+    fs.mkdirSync(danglingTarget, { recursive: true });
+    fs.symlinkSync(danglingTarget, danglingConfigDir, linkType);
+    fs.rmSync(danglingTarget, { recursive: true, force: true });
+    const danglingSt = rehydrate.getRehydrateStatus({ configDir: danglingConfigDir, stateDir: env.stateDir, _pythonProbe: mockPy });
+    assert.equal(danglingSt.status, 'corrupt_hooks_json');
+    assert.equal(danglingSt.errorKey, 'rehydrate.err.symlinkBlocked');
+
+    // 4. 联结目录内部子路径（hooks/ 子目录联结至外部）仍必须严格拦截
+    fs.mkdirSync(outsideHooksDir, { recursive: true });
+    const linkedHooksDir = path.join(realConfigDir, 'hooks');
+    if (fs.existsSync(linkedHooksDir)) fs.rmSync(linkedHooksDir, { recursive: true, force: true });
+    fs.symlinkSync(outsideHooksDir, linkedHooksDir, linkType);
+    const childLinkSt = rehydrate.getRehydrateStatus(opts);
+    assert.equal(childLinkSt.status, 'corrupt_hooks_json');
+    assert.equal(childLinkSt.errorKey, 'rehydrate.err.symlinkBlocked');
+    const childLinkApply = rehydrate.applyRehydrate(opts);
+    assert.equal(childLinkApply.ok, false);
+    assert.equal(childLinkApply.errorKey, 'rehydrate.err.symlinkBlocked');
+  } finally {
+    try { fs.unlinkSync(path.join(realConfigDir, 'hooks')); } catch {}
+    try { fs.unlinkSync(danglingConfigDir); } catch {}
+    try { fs.unlinkSync(linkedConfigDir); } catch {}
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});

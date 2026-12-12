@@ -19,6 +19,11 @@ const crypto = require('crypto');
 const childProcess = require('child_process');
 const { getStateDir } = require('./asar-engine');
 const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
+const {
+  isSymlinkPath,
+  resolveSafeConfigRoot,
+  hasUnsafeChildPath
+} = require('./meter-rehydrate');
 
 const HOOK_NAME = 'antigravity-auto-guard';
 const SCRIPT_FILENAME = 'auto_guard_hook.js';
@@ -251,26 +256,23 @@ function buildAutoGuardHookCommand(nodeCmd, deployedScriptPath, platform = proce
   return `call "${nodeBin}" ${runnerArgs}`;
 }
 
-function isSymlinkPath(targetPath) {
-  try {
-    return fs.lstatSync(targetPath).isSymbolicLink();
-  } catch {
-    return false;
+function readHooksJsonSafe(hooksJsonPath, guardPaths = [], rootCheck = null, platform = process.platform) {
+  if (rootCheck && !rootCheck.ok) {
+    return {
+      exists: Boolean(rootCheck.exists),
+      valid: false,
+      isSymlink: Boolean(rootCheck.isSymlink),
+      errorKey: rootCheck.errorKey || 'rehydrate.err.symlinkBlocked',
+      error: rootCheck.error || '检测到 ~/.gemini/config 或 hooks.json 为符号链接，出于安全考虑已中止读写'
+    };
   }
-}
-
-function hasAnySymlink(paths) {
-  return paths.some(p => isSymlinkPath(p));
-}
-
-function readHooksJsonSafe(hooksJsonPath, guardPaths = []) {
-  if (hasAnySymlink([...guardPaths, hooksJsonPath])) {
+  if (hasUnsafeChildPath([...guardPaths, hooksJsonPath], rootCheck?.resolvedConfigDir || null, platform)) {
     return {
       exists: true,
       valid: false,
       isSymlink: true,
       errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 ~/.gemini/config 或 hooks.json 为符号链接，出于安全考虑已中止读写'
+      error: '检测到 ~/.gemini/config 内部子路径或 hooks.json 为符号链接，出于安全考虑已中止读写'
     };
   }
   if (!fs.existsSync(hooksJsonPath)) {
@@ -418,13 +420,15 @@ function isPluginManagedHookEntry(entry) {
 }
 
 function buildAutoGuardStatus(options = {}, nodeInfo = null) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
   const bundled = resolveBundledAutoGuardScript(options);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   const modState = readAutoGuardModuleState(options);
   const modulesConfigValid = !modState._configCorrupted;
   const otherHookNames = hooksRead.valid
@@ -446,7 +450,11 @@ function buildAutoGuardStatus(options = {}, nodeInfo = null) {
 
   let scriptInstalled = false;
   let scriptMatchesBundled = false;
-  if (!hasAnySymlink([configDir, hooksDir, deployedScriptPath]) && fs.existsSync(deployedScriptPath)) {
+  if (
+    rootCheck.ok &&
+    !hasUnsafeChildPath([hooksDir, deployedScriptPath], rootCheck.resolvedConfigDir, platform) &&
+    fs.existsSync(deployedScriptPath)
+  ) {
     try {
       if (fs.statSync(deployedScriptPath).isFile()) {
         scriptInstalled = true;
@@ -520,12 +528,14 @@ async function getAutoGuardStatusAsync(options = {}) {
 }
 
 function executeApplyAutoGuard(options = {}, nodeInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
   }
@@ -558,7 +568,7 @@ function executeApplyAutoGuard(options = {}, nodeInfo) {
   }
 
   const prePluginBak = `${deployedScriptPath}.pre-plugin.bak`;
-  if (hasAnySymlink([deployedScriptPath, prePluginBak])) {
+  if (hasUnsafeChildPath([deployedScriptPath, prePluginBak], rootCheck.resolvedConfigDir, platform)) {
     return {
       ok: false,
       errorKey: 'rehydrate.err.symlinkBlocked',
@@ -668,12 +678,14 @@ async function applyAutoGuardAsync(options = {}) {
 }
 
 function executeDisableAutoGuard(options = {}, nodeInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
   }
@@ -718,12 +730,14 @@ async function disableAutoGuardAsync(options = {}) {
 }
 
 function executeRestoreAutoGuard(options = {}, nodeInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
   }
@@ -749,6 +763,15 @@ function executeRestoreAutoGuard(options = {}, nodeInfo) {
       writeAutoGuardModuleState({ enabled: false, managed: false, baselineCaptured: false }, options);
     }
     return { ok: true, changed: false, skippedUnmanaged: true, status: buildAutoGuardStatus(options, nodeInfo) };
+  }
+
+  if (hasUnsafeChildPath([deployedScriptPath, prePluginBak], rootCheck.resolvedConfigDir, platform)) {
+    return {
+      ok: false,
+      errorKey: 'rehydrate.err.symlinkBlocked',
+      error: '检测到 Auto Guard 脚本或备份文件为符号链接，已中止写入',
+      status: buildAutoGuardStatus(options, nodeInfo)
+    };
   }
 
   let changed = false;

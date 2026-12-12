@@ -605,3 +605,56 @@ test('renderer injects Auto (Hook) into composer permissions dropdown when nativ
   assert.equal(bodyEl.querySelector('[data-testid="ag-autoguard-fallback-trigger"]'), null);
   assert.equal(bodyEl.querySelector('#ag-autoguard-fallback-menu'), null);
 });
+
+test('meter-autoguard supports junction/symlinked configDir root while still blocking child symlinks (#259)', () => {
+  const env = makeTempEnv();
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const realConfigDir = path.join(env.root, 'migrated-data', 'config');
+  const linkedConfigDir = path.join(env.root, 'home-dotgemini', 'config');
+  const outsideHooksDir = path.join(env.root, 'outside-hooks');
+
+  try {
+    fs.mkdirSync(realConfigDir, { recursive: true });
+    fs.mkdirSync(path.dirname(linkedConfigDir), { recursive: true });
+    fs.symlinkSync(realConfigDir, linkedConfigDir, linkType);
+
+    const opts = {
+      stateDir: env.stateDir,
+      configDir: linkedConfigDir,
+      _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
+    };
+
+    const st0 = getAutoGuardStatus(opts);
+    assert.equal(st0.status, 'not_installed');
+    assert.equal(st0.hooksFileValid, true);
+
+    const applied = applyAutoGuard({ ...opts, mode: 'smart' });
+    assert.equal(applied.ok, true);
+    assert.equal(applied.status.status, 'enabled');
+    assert.equal(fs.existsSync(path.join(realConfigDir, 'hooks', SCRIPT_FILENAME)), true);
+
+    const disabled = disableAutoGuard(opts);
+    assert.equal(disabled.ok, true);
+    assert.equal(disabled.status.status, 'disabled');
+
+    const restored = restoreAutoGuard({ ...opts, force: true });
+    assert.equal(restored.ok, true);
+    assert.equal(getAutoGuardStatus(opts).status, 'not_installed');
+
+    // Child hooks/ junction inside migrated configDir must still be blocked
+    fs.mkdirSync(outsideHooksDir, { recursive: true });
+    const childHooksDir = path.join(realConfigDir, 'hooks');
+    if (fs.existsSync(childHooksDir)) fs.rmSync(childHooksDir, { recursive: true, force: true });
+    fs.symlinkSync(outsideHooksDir, childHooksDir, linkType);
+    const blockedStatus = getAutoGuardStatus(opts);
+    assert.equal(blockedStatus.status, 'corrupt_hooks_json');
+    assert.equal(blockedStatus.errorKey, 'rehydrate.err.symlinkBlocked');
+    const blockedApply = applyAutoGuard(opts);
+    assert.equal(blockedApply.ok, false);
+    assert.equal(blockedApply.errorKey, 'rehydrate.err.symlinkBlocked');
+  } finally {
+    try { fs.unlinkSync(path.join(realConfigDir, 'hooks')); } catch {}
+    try { fs.unlinkSync(linkedConfigDir); } catch {}
+    cleanupTempEnv(env.root);
+  }
+});

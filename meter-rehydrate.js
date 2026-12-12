@@ -389,14 +389,308 @@ function hasAnySymlink(paths) {
   return paths.some(p => isSymlinkPath(p));
 }
 
-function readHooksJsonSafe(hooksJsonPath, guardPaths = []) {
-  if (hasAnySymlink([...guardPaths, hooksJsonPath])) {
+function normalizePathForCompare(targetPath, platform = process.platform) {
+  const pathMod = platform === 'win32' ? path.win32 : path.posix;
+  let clean = String(targetPath || '');
+  if (platform === 'win32') {
+    clean = clean.replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, '');
+    clean = pathMod.resolve(clean);
+    const root = pathMod.parse(clean).root;
+    if (root && clean.toLowerCase() === root.toLowerCase()) {
+      return root.toLowerCase();
+    }
+    return clean.replace(/[\\/]+$/, '').toLowerCase();
+  }
+  clean = pathMod.resolve(clean);
+  return clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+}
+
+function isPathWithinRoot(targetPath, rootPath, platform = process.platform) {
+  if (!targetPath || !rootPath) return false;
+  const pathMod = platform === 'win32' ? path.win32 : path.posix;
+  const normRoot = normalizePathForCompare(rootPath, platform);
+  const normTarget = normalizePathForCompare(targetPath, platform);
+  if (normTarget === normRoot) return true;
+  const rel = pathMod.relative(normRoot, normTarget);
+  return Boolean(rel) && !rel.startsWith('..') && !pathMod.isAbsolute(rel);
+}
+
+function isUnsafeConfigRootTarget(realPath, platform = process.platform) {
+  const raw = String(realPath || '').trim();
+  if (!raw) return true;
+  if (platform === 'win32') {
+    if (/^\\\\\?\\UNC\\/i.test(raw) || /^\\\\\.\\/i.test(raw)) return true;
+    const stripped = raw.replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, '');
+    if (/^\\\\/.test(stripped) || /^\/\/[^/]/.test(stripped)) return true;
+    const parsed = path.win32.parse(stripped);
+    if (!parsed.root || normalizePathForCompare(stripped, 'win32') === normalizePathForCompare(parsed.root, 'win32')) {
+      return true;
+    }
+    const forbiddenWinDirs = [
+      process.env.SystemRoot,
+      process.env.WINDIR,
+      'C:\\Windows',
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+      'C:\\Program Files',
+      'C:\\Program Files (x86)'
+    ].filter(Boolean);
+    for (const dir of forbiddenWinDirs) {
+      if (isPathWithinRoot(stripped, dir, 'win32')) return true;
+    }
+    return false;
+  }
+  if (/^\/\//.test(raw)) return true;
+  const norm = normalizePathForCompare(raw, platform);
+  if (norm === '/') return true;
+  const forbiddenPosixDirs = [
+    '/etc',
+    '/private/etc',
+    '/usr',
+    '/bin',
+    '/sbin',
+    '/lib',
+    '/lib64',
+    '/boot',
+    '/dev',
+    '/proc',
+    '/sys',
+    '/System',
+    '/Library'
+  ];
+  for (const dir of forbiddenPosixDirs) {
+    if (isPathWithinRoot(norm, dir, platform)) return true;
+  }
+  return false;
+}
+
+/**
+ * 解析并校验 ~/.gemini/config 根目录：
+ * 允许用户将 config 根目录通过本地 NTFS 目录联结（Junction）或目录软链接迁至其他本地目录，
+ * 同时拒绝网络共享路径、磁盘根目录、受限系统目录及悬空链接。
+ */
+function resolveSafeConfigRoot(configDir, options = {}) {
+  const platform = options.platform || process.platform;
+  const resolvedInput = path.resolve(String(configDir || ''));
+  let lstat = null;
+  try {
+    lstat = fs.lstatSync(resolvedInput);
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') {
+      return {
+        ok: false,
+        exists: true,
+        isSymlink: false,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.corruptHooksJson',
+        error: '无法检查 ~/.gemini/config 目录状态，为保护现有 Hook 配置已中止读写'
+      };
+    }
+  }
+
+  if (lstat) {
+    const isLink = lstat.isSymbolicLink();
+    let targetStat = null;
+    try {
+      targetStat = fs.statSync(resolvedInput);
+    } catch {
+      return {
+        ok: false,
+        exists: true,
+        isSymlink: isLink,
+        resolvedConfigDir: null,
+        errorKey: isLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
+        error: isLink
+          ? '检测到 ~/.gemini/config 符号链接目标无效或不可访问，出于安全考虑已中止读写'
+          : '无法访问 ~/.gemini/config 目录，已中止读写'
+      };
+    }
+    if (!targetStat.isDirectory()) {
+      return {
+        ok: false,
+        exists: true,
+        isSymlink: isLink,
+        resolvedConfigDir: null,
+        errorKey: isLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
+        error: isLink
+          ? '检测到 ~/.gemini/config 符号链接未指向有效目录，出于安全考虑已中止读写'
+          : '~/.gemini/config 不是有效目录，为保护配置已中止操作'
+      };
+    }
+    let realConfigDir = null;
+    try {
+      realConfigDir = fs.realpathSync(resolvedInput);
+    } catch {
+      return {
+        ok: false,
+        exists: true,
+        isSymlink: isLink,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.symlinkBlocked',
+        error: '无法解析 ~/.gemini/config 真实目录路径，出于安全考虑已中止读写'
+      };
+    }
+    if (isUnsafeConfigRootTarget(realConfigDir, platform)) {
+      return {
+        ok: false,
+        exists: true,
+        isSymlink: true,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.symlinkBlocked',
+        error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
+      };
+    }
+    return {
+      ok: true,
+      exists: true,
+      isSymlink: isLink,
+      resolvedConfigDir: realConfigDir
+    };
+  }
+
+  // configDir 尚未创建时，向上查找最近已存在的父目录并验证真实落点边界
+  let anc = path.dirname(resolvedInput);
+  while (anc && anc !== path.dirname(anc)) {
+    let ancLstat = null;
+    try {
+      ancLstat = fs.lstatSync(anc);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') {
+        anc = path.dirname(anc);
+        continue;
+      }
+      return {
+        ok: false,
+        exists: false,
+        isSymlink: false,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.corruptHooksJson',
+        error: '无法检查 ~/.gemini/config 父目录状态，已中止读写'
+      };
+    }
+    const ancIsLink = ancLstat.isSymbolicLink();
+    let ancStat = null;
+    try {
+      ancStat = fs.statSync(anc);
+    } catch {
+      return {
+        ok: false,
+        exists: false,
+        isSymlink: ancIsLink,
+        resolvedConfigDir: null,
+        errorKey: ancIsLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
+        error: '检测到 ~/.gemini/config 父目录链接目标不可访问，出于安全考虑已中止读写'
+      };
+    }
+    if (!ancStat.isDirectory()) {
+      return {
+        ok: false,
+        exists: false,
+        isSymlink: ancIsLink,
+        resolvedConfigDir: null,
+        errorKey: ancIsLink ? 'rehydrate.err.symlinkBlocked' : 'rehydrate.err.corruptHooksJson',
+        error: '~/.gemini/config 的父路径不是有效目录，已中止操作'
+      };
+    }
+    let realAnc = null;
+    try {
+      realAnc = fs.realpathSync(anc);
+    } catch {
+      return {
+        ok: false,
+        exists: false,
+        isSymlink: true,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.symlinkBlocked',
+        error: '无法解析 ~/.gemini/config 父目录真实路径，出于安全考虑已中止读写'
+      };
+    }
+    const relTail = path.relative(anc, resolvedInput);
+    const projectedRealDir = path.join(realAnc, relTail);
+    if (isUnsafeConfigRootTarget(projectedRealDir, platform)) {
+      return {
+        ok: false,
+        exists: false,
+        isSymlink: true,
+        resolvedConfigDir: null,
+        errorKey: 'rehydrate.err.symlinkBlocked',
+        error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
+      };
+    }
+    return {
+      ok: true,
+      exists: false,
+      isSymlink: ancIsLink,
+      resolvedConfigDir: projectedRealDir
+    };
+  }
+
+  return {
+    ok: !isUnsafeConfigRootTarget(resolvedInput, platform),
+    exists: false,
+    isSymlink: false,
+    resolvedConfigDir: isUnsafeConfigRootTarget(resolvedInput, platform) ? null : resolvedInput,
+    ...(isUnsafeConfigRootTarget(resolvedInput, platform)
+      ? {
+          errorKey: 'rehydrate.err.symlinkBlocked',
+          error: '检测到 ~/.gemini/config 指向受限系统目录、根目录或网络路径，出于安全考虑已中止读写'
+        }
+      : {})
+  };
+}
+
+function hasUnsafeChildPath(paths, resolvedConfigDir, platform = process.platform) {
+  for (const p of paths) {
+    if (!p) continue;
+    if (isSymlinkPath(p)) return true;
+    if (resolvedConfigDir) {
+      if (fs.existsSync(p)) {
+        try {
+          const realChild = fs.realpathSync(p);
+          if (!isPathWithinRoot(realChild, resolvedConfigDir, platform)) return true;
+        } catch {
+          return true;
+        }
+      } else {
+        // 目标尚未创建时，向上校验最近已存在的父目录，防止越界路径逃逸出 resolvedConfigDir
+        const resolvedChild = path.resolve(p);
+        let parent = path.dirname(resolvedChild);
+        while (parent && parent !== path.dirname(parent) && !fs.existsSync(parent)) {
+          if (isSymlinkPath(parent)) return true;
+          parent = path.dirname(parent);
+        }
+        if (parent && fs.existsSync(parent)) {
+          try {
+            const realParent = fs.realpathSync(parent);
+            const projected = path.join(realParent, path.relative(parent, resolvedChild));
+            if (!isPathWithinRoot(projected, resolvedConfigDir, platform)) return true;
+          } catch {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function readHooksJsonSafe(hooksJsonPath, guardPaths = [], rootCheck = null, platform = process.platform) {
+  if (rootCheck && !rootCheck.ok) {
+    return {
+      exists: Boolean(rootCheck.exists),
+      valid: false,
+      isSymlink: Boolean(rootCheck.isSymlink),
+      errorKey: rootCheck.errorKey || 'rehydrate.err.symlinkBlocked',
+      error: rootCheck.error || '检测到 ~/.gemini/config 或 hooks.json 为符号链接，出于安全考虑已中止读写'
+    };
+  }
+  if (hasUnsafeChildPath([...guardPaths, hooksJsonPath], rootCheck?.resolvedConfigDir || null, platform)) {
     return {
       exists: true,
       valid: false,
       isSymlink: true,
       errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 ~/.gemini/config 或 hooks.json 为符号链接，出于安全考虑已中止读写'
+      error: '检测到 ~/.gemini/config 内部子路径或 hooks.json 为符号链接，出于安全考虑已中止读写'
     };
   }
   if (!fs.existsSync(hooksJsonPath)) {
@@ -547,13 +841,15 @@ function isPluginManagedHookEntry(entry) {
 }
 
 function buildRehydrateStatus(options = {}, pyInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
   const bundled = resolveBundledRehydrateScript(options);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   const modState = readRehydrateModuleState(options);
   const modulesConfigValid = !modState._configCorrupted;
   const otherHookNames = hooksRead.valid
@@ -579,7 +875,11 @@ function buildRehydrateStatus(options = {}, pyInfo) {
   let scriptInstalled = false;
   let deployedSha256 = null;
   let scriptMatchesBundled = false;
-  if (!hasAnySymlink([configDir, hooksDir, deployedScriptPath]) && fs.existsSync(deployedScriptPath)) {
+  if (
+    rootCheck.ok &&
+    !hasUnsafeChildPath([hooksDir, deployedScriptPath], rootCheck.resolvedConfigDir, platform) &&
+    fs.existsSync(deployedScriptPath)
+  ) {
     try {
       const st = fs.statSync(deployedScriptPath);
       if (st.isFile()) {
@@ -657,12 +957,14 @@ async function getRehydrateStatusAsync(options = {}) {
 }
 
 function executeApplyRehydrate(options = {}, pyInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return {
       ok: false,
@@ -706,7 +1008,7 @@ function executeApplyRehydrate(options = {}, pyInfo) {
   if (typeof prevModState.preexistingScriptBackupPath === 'string' && prevModState.preexistingScriptBackupPath) {
     guardBackups.push(prevModState.preexistingScriptBackupPath);
   }
-  if (hasAnySymlink(guardBackups)) {
+  if (hasUnsafeChildPath(guardBackups, rootCheck.resolvedConfigDir, platform)) {
     return {
       ok: false,
       errorKey: 'rehydrate.err.symlinkBlocked',
@@ -823,12 +1125,14 @@ async function applyRehydrateAsync(options = {}) {
 }
 
 function executeDisableRehydrate(options = {}, pyInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return {
       ok: false,
@@ -881,12 +1185,14 @@ async function disableRehydrateAsync(options = {}) {
 }
 
 function executeRestoreRehydrate(options = {}, pyInfo) {
+  const platform = options.platform || process.platform;
   const configDir = resolveGeminiConfigDir(options);
   const hooksDir = path.join(configDir, 'hooks');
   const hooksJsonPath = path.join(configDir, 'hooks.json');
   const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
 
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+  const rootCheck = resolveSafeConfigRoot(configDir, { platform });
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
   if (!hooksRead.valid) {
     return {
       ok: false,
@@ -930,7 +1236,7 @@ function executeRestoreRehydrate(options = {}, pyInfo) {
     };
   }
 
-  if (hasAnySymlink([bakCandidate, prePluginBak])) {
+  if (hasUnsafeChildPath([bakCandidate, prePluginBak], rootCheck.resolvedConfigDir, platform)) {
     return {
       ok: false,
       errorKey: 'rehydrate.err.symlinkBlocked',
@@ -1343,6 +1649,12 @@ module.exports = {
   REHYDRATE_AUTHOR_INFO,
   sanitizeRehydrateRendererOptions,
   resolveGeminiConfigDir,
+  isSymlinkPath,
+  hasAnySymlink,
+  isPathWithinRoot,
+  isUnsafeConfigRootTarget,
+  resolveSafeConfigRoot,
+  hasUnsafeChildPath,
   getManagedPythonDir,
   getPythonEmbedDownloadUrl,
   resolveBundledRehydrateScript,
