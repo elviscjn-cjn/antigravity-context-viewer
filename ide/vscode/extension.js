@@ -209,6 +209,7 @@ function createExtensionController(vscodeApi, options = {}) {
   let pinnedSessionId = null;
   let lastPanel = null;
   let lastSessionsPayload = {
+    connected: false,
     sessions: [],
     activeSessionId: null,
     workspaceUnmatched: false,
@@ -217,7 +218,17 @@ function createExtensionController(vscodeApi, options = {}) {
   let sidebarView = null;
   let editorPanel = null;
   let refreshTimer = null;
+  let refreshInFlight = null;
+  let pendingRefreshForce = false;
   let disposed = false;
+
+  const outputChannel = typeof vscodeApi.window?.createOutputChannel === 'function'
+    ? vscodeApi.window.createOutputChannel('Antigravity Context Viewer')
+    : null;
+
+  function logDiag(msg) {
+    try { outputChannel?.appendLine?.(`[${new Date().toISOString()}] ${String(msg)}`); } catch { }
+  }
 
   const statusBarItem = vscodeApi.window.createStatusBarItem(
     vscodeApi.StatusBarAlignment?.Right ?? 2,
@@ -246,28 +257,58 @@ function createExtensionController(vscodeApi, options = {}) {
     return list;
   }
 
-  function postSessionsToWebviews() {
-    const msg = {
+  function buildSessionsMessage() {
+    return {
       type: 'sessions-update',
+      connected: Boolean(lastSessionsPayload.connected),
       sessions: lastSessionsPayload.sessions || [],
       activeSessionId: getEffectiveSessionId(),
       pinnedSessionId,
       workspaceUnmatched: Boolean(lastSessionsPayload.workspaceUnmatched),
       noWorkspaceFolder: Boolean(lastSessionsPayload.noWorkspaceFolder)
     };
+  }
+
+  function postSessionsToWebviews() {
+    const msg = buildSessionsMessage();
     for (const wv of getActiveWebviews()) {
       try { wv.postMessage(msg); } catch { }
     }
+  }
+
+  function loadPanelLocaleBundle(rawLang) {
+    const clean = String(rawLang || '').trim();
+    if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(clean)) return null;
+    if (clean === 'en' || clean === 'zh-CN' || clean === 'zh-TW') return null;
+    const candidates = [
+      path.join(runtimeDir, 'locales', `${clean}.json`),
+      path.join(runtimeDir, 'src', 'renderer', 'locales', `${clean}.json`)
+    ];
+    for (const p of candidates) {
+      try {
+        if (fs.existsSync(p)) {
+          const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch { }
+    }
+    return null;
   }
 
   function renderWebviewContent(webview, viewMode = 'sidebar') {
     const nonce = crypto.randomBytes(16).toString('hex');
     const fileUri = filePath => webview.asWebviewUri(vscodeApi.Uri.file(filePath)).toString();
     const coreUri = fileUri(path.join(runtimeDir, 'meter-core.js'));
-    const rendererUri = fileUri(path.join(runtimeDir, 'meter-renderer.js'));
+    const ideRendererPath = path.join(runtimeDir, 'meter-renderer-ide.js');
+    const rendererPath = fs.existsSync(ideRendererPath)
+      ? ideRendererPath
+      : path.join(runtimeDir, 'meter-renderer.js');
+    const rendererUri = fileUri(rendererPath);
     const bootstrapUri = fileUri(path.join(extensionDir, 'webview-bootstrap.js'));
     const cfg = readConfiguration(vscodeApi);
     const curLang = lang();
+    const preloadedBundle = loadPanelLocaleBundle(curLang);
+    const preloadedPanelLocales = preloadedBundle ? { [curLang]: preloadedBundle } : null;
 
     webview.options = {
       enableScripts: true,
@@ -284,12 +325,14 @@ function createExtensionController(vscodeApi, options = {}) {
       rendererUri,
       nonce,
       lang: curLang,
+      preloadedPanelLocales,
       bootConfig: {
         version: pkgVersion,
         viewMode,
         lang: curLang,
         defaultPanel: lastPanel || cfg.defaultPanel,
         capabilities: bridge.capabilities || IDE_BRIDGE_CAPABILITIES,
+        connected: Boolean(lastSessionsPayload.connected),
         initialSessions: lastSessionsPayload.sessions || [],
         activeSessionId: getEffectiveSessionId(),
         pinnedSessionId,
@@ -319,6 +362,42 @@ function createExtensionController(vscodeApi, options = {}) {
         }
         return;
       }
+      if (msg.type === 'load-panel-locale' && msg.reqId) {
+        const bundle = loadPanelLocaleBundle(msg.lang);
+        await webview.postMessage({
+          type: 'bridge-result',
+          reqId: msg.reqId,
+          result: { ok: Boolean(bundle), lang: msg.lang, bundle: bundle || null }
+        });
+        return;
+      }
+      if (msg.type === 'webview-ready') {
+        try { webview.postMessage(buildSessionsMessage()); } catch { }
+        try {
+          webview.postMessage({
+            type: 'show-panel',
+            panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
+          });
+        } catch { }
+        if (!lastSessionsPayload.connected) {
+          void refreshAll({ force: false });
+        }
+        return;
+      }
+      if (msg.type === 'panel-changed') {
+        if (['context', 'quota', 'tokens'].includes(msg.panel)) {
+          lastPanel = msg.panel;
+          persistWorkspaceState();
+        }
+        return;
+      }
+      if (msg.type === 'retry-boot') {
+        const viewMode = webview === editorPanel?.webview ? 'panel' : 'sidebar';
+        logDiag(`Retrying webview boot (${viewMode})`);
+        renderWebviewContent(webview, viewMode);
+        void refreshAll({ force: true });
+        return;
+      }
       if (msg.type === 'select-session') {
         pinnedSessionId = typeof msg.sessionId === 'string' && msg.sessionId.trim() ? msg.sessionId.trim() : null;
         persistWorkspaceState();
@@ -334,6 +413,10 @@ function createExtensionController(vscodeApi, options = {}) {
         openDashboardPanel(lastPanel || readConfiguration(vscodeApi).defaultPanel);
         return;
       }
+      if (msg.type === 'export-session') {
+        void exportCurrentSession();
+        return;
+      }
       if (msg.type === 'open-external' && isAllowedExternalUrl(msg.url)) {
         try { await vscodeApi.env?.openExternal?.(vscodeApi.Uri.parse(msg.url)); } catch { }
       }
@@ -343,56 +426,76 @@ function createExtensionController(vscodeApi, options = {}) {
 
   async function refreshAll({ force = false } = {}) {
     if (disposed) return null;
-    const cfg = readConfiguration(vscodeApi);
-    const curLang = lang();
-    const wsPath = getWorkspacePath(vscodeApi);
-    try {
-      const sessionsRes = await bridge.dispatch('/ide-sessions', {
-        workspacePath: wsPath,
-        strictWorkspaceIsolation: true,
-        sessionId: pinnedSessionId || undefined
-      });
-      if (sessionsRes && Array.isArray(sessionsRes.sessions)) {
-        lastSessionsPayload = {
-          sessions: sessionsRes.sessions,
-          activeSessionId: sessionsRes.activeSessionId || null,
-          workspaceUnmatched: Boolean(sessionsRes.workspaceUnmatched),
-          noWorkspaceFolder: Boolean(sessionsRes.noWorkspaceFolder)
-        };
-        postSessionsToWebviews();
-      }
-    } catch { }
-
-    try {
-      const summary = await bridge.dispatch('/ide-status-summary', {
-        workspacePath: wsPath,
-        strictWorkspaceIsolation: true,
-        sessionId: pinnedSessionId || undefined,
-        force
-      });
-      if (cfg.showStatusBar) {
-        const sb = formatStatusBarState(summary, { ...cfg, lang: curLang });
-        statusBarItem.text = sb.text;
-        statusBarItem.tooltip = sb.tooltip;
-        if (vscodeApi.ThemeColor) {
-          statusBarItem.backgroundColor = sb.isWarning
-            ? new vscodeApi.ThemeColor('statusBarItem.warningBackground')
-            : undefined;
-        }
-        statusBarItem.show();
-      } else {
-        statusBarItem.hide();
-      }
-      return summary;
-    } catch {
-      if (cfg.showStatusBar) {
-        const sb = formatStatusBarState({ connected: false }, { ...cfg, lang: curLang });
-        statusBarItem.text = sb.text;
-        statusBarItem.tooltip = sb.tooltip;
-        statusBarItem.show();
-      }
-      return null;
+    if (refreshInFlight) {
+      if (force) pendingRefreshForce = true;
+      return refreshInFlight;
     }
+
+    const runRefresh = async () => {
+      const cfg = readConfiguration(vscodeApi);
+      const curLang = lang();
+      const wsPath = getWorkspacePath(vscodeApi);
+      try {
+        const sessionsRes = await bridge.dispatch('/ide-sessions', {
+          workspacePath: wsPath,
+          strictWorkspaceIsolation: true,
+          sessionId: pinnedSessionId || undefined
+        });
+        if (sessionsRes && Array.isArray(sessionsRes.sessions)) {
+          lastSessionsPayload = {
+            connected: Boolean(sessionsRes.connected),
+            sessions: sessionsRes.sessions,
+            activeSessionId: sessionsRes.activeSessionId || null,
+            workspaceUnmatched: Boolean(sessionsRes.workspaceUnmatched),
+            noWorkspaceFolder: Boolean(sessionsRes.noWorkspaceFolder)
+          };
+          postSessionsToWebviews();
+        }
+      } catch (err) {
+        logDiag(`refreshAll /ide-sessions failed: ${err?.message || err}`);
+      }
+
+      try {
+        const summary = await bridge.dispatch('/ide-status-summary', {
+          workspacePath: wsPath,
+          strictWorkspaceIsolation: true,
+          sessionId: pinnedSessionId || undefined,
+          force
+        });
+        if (cfg.showStatusBar) {
+          const sb = formatStatusBarState(summary, { ...cfg, lang: curLang });
+          statusBarItem.text = sb.text;
+          statusBarItem.tooltip = sb.tooltip;
+          if (vscodeApi.ThemeColor) {
+            statusBarItem.backgroundColor = sb.isWarning
+              ? new vscodeApi.ThemeColor('statusBarItem.warningBackground')
+              : undefined;
+          }
+          statusBarItem.show();
+        } else {
+          statusBarItem.hide();
+        }
+        return summary;
+      } catch (err) {
+        logDiag(`refreshAll /ide-status-summary failed: ${err?.message || err}`);
+        if (cfg.showStatusBar) {
+          const sb = formatStatusBarState({ connected: false }, { ...cfg, lang: curLang });
+          statusBarItem.text = sb.text;
+          statusBarItem.tooltip = sb.tooltip;
+          statusBarItem.show();
+        }
+        return null;
+      }
+    };
+
+    refreshInFlight = runRefresh().finally(() => {
+      refreshInFlight = null;
+      if (pendingRefreshForce && !disposed) {
+        pendingRefreshForce = false;
+        void refreshAll({ force: true });
+      }
+    });
+    return refreshInFlight;
   }
 
   function openDashboardPanel(targetPanel = null) {
@@ -413,6 +516,12 @@ function createExtensionController(vscodeApi, options = {}) {
       vscodeApi.ViewColumn?.Beside ?? 2,
       { enableScripts: true, retainContextWhenHidden: true }
     );
+    if (vscodeApi.Uri?.file) {
+      editorPanel.iconPath = {
+        light: vscodeApi.Uri.file(path.join(extensionDir, 'media', 'icon-light.png')),
+        dark: vscodeApi.Uri.file(path.join(extensionDir, 'media', 'icon-dark.png'))
+      };
+    }
     renderWebviewContent(editorPanel.webview, 'panel');
     wireWebviewMessages(editorPanel.webview, panelDisposables);
     editorPanel.onDidDispose(() => {
@@ -424,7 +533,7 @@ function createExtensionController(vscodeApi, options = {}) {
     if (panelName) {
       scheduleTimeout(() => {
         try { editorPanel?.webview?.postMessage({ type: 'show-panel', panel: panelName }); } catch { }
-      }, 60);
+      }, 300);
     }
     return editorPanel;
   }
@@ -537,6 +646,82 @@ function createExtensionController(vscodeApi, options = {}) {
     return res;
   }
 
+  async function exportCurrentSession() {
+    const curLang = lang();
+    let sessionId = getEffectiveSessionId();
+    if (!sessionId) {
+      await refreshAll({ force: true });
+      sessionId = getEffectiveSessionId();
+    }
+    if (!sessionId) {
+      vscodeApi.window?.showInformationMessage?.(t(curLang, 'export.noSession'));
+      return null;
+    }
+
+    const picked = await vscodeApi.window?.showQuickPick?.(
+      [
+        {
+          label: t(curLang, 'export.mdLabel'),
+          detail: t(curLang, 'export.mdDetail'),
+          format: 'md'
+        },
+        {
+          label: t(curLang, 'export.htmlLabel'),
+          detail: t(curLang, 'export.htmlDetail'),
+          format: 'html'
+        }
+      ],
+      { placeHolder: t(curLang, 'export.pickPlaceholder') }
+    );
+    if (!picked?.format) return null;
+
+    const res = await bridge.dispatch('/export-session', {
+      conversationId: sessionId,
+      format: picked.format,
+      returnContent: true
+    });
+    if (!res?.ok || typeof res.content !== 'string') {
+      vscodeApi.window?.showErrorMessage?.(t(curLang, 'export.failed', { err: res?.error || '' }));
+      return res;
+    }
+
+    if (picked.format === 'md') {
+      const doc = await vscodeApi.workspace?.openTextDocument?.({
+        language: 'markdown',
+        content: res.content
+      });
+      if (doc && typeof vscodeApi.window?.showTextDocument === 'function') {
+        await vscodeApi.window.showTextDocument(doc, { preview: false });
+      }
+      return { ok: true, format: 'md', openedInEditor: true };
+    }
+
+    if (typeof vscodeApi.window?.showSaveDialog === 'function') {
+      const defaultUri = vscodeApi.Uri?.file && getWorkspacePath(vscodeApi)
+        ? vscodeApi.Uri.file(path.join(getWorkspacePath(vscodeApi), res.suggestedFilename || 'session.html'))
+        : undefined;
+      const saveUri = await vscodeApi.window.showSaveDialog({
+        ...(defaultUri ? { defaultUri } : {}),
+        filters: { HTML: ['html'] }
+      });
+      if (!saveUri?.fsPath) {
+        return { ok: false, cancelled: true };
+      }
+      fs.writeFileSync(saveUri.fsPath, res.content, 'utf8');
+      vscodeApi.window?.showInformationMessage?.(t(curLang, 'export.saved', { path: saveUri.fsPath }));
+      return { ok: true, format: 'html', savedPath: saveUri.fsPath };
+    }
+
+    const htmlDoc = await vscodeApi.workspace?.openTextDocument?.({
+      language: 'html',
+      content: res.content
+    });
+    if (htmlDoc && typeof vscodeApi.window?.showTextDocument === 'function') {
+      await vscodeApi.window.showTextDocument(htmlDoc, { preview: false });
+    }
+    return { ok: true, format: 'html', openedInEditor: true };
+  }
+
   function resetPollingTimer() {
     if (refreshTimer) {
       timers.clearInterval(refreshTimer);
@@ -564,6 +749,13 @@ function createExtensionController(vscodeApi, options = {}) {
       }
     }
     subs.push(statusBarItem);
+    const initCfg = readConfiguration(vscodeApi);
+    if (initCfg.showStatusBar) {
+      const initSb = formatStatusBarState({ connected: false }, { ...initCfg, lang: lang() });
+      statusBarItem.text = initSb.text;
+      statusBarItem.tooltip = initSb.tooltip;
+      statusBarItem.show();
+    }
 
     const provider = {
       resolveWebviewView(webviewView) {
@@ -599,7 +791,7 @@ function createExtensionController(vscodeApi, options = {}) {
               panel: lastPanel || readConfiguration(vscodeApi).defaultPanel
             });
           } catch { }
-        }, 60);
+        }, 300);
         void refreshAll({ force: false });
       }
     };
@@ -626,6 +818,7 @@ function createExtensionController(vscodeApi, options = {}) {
     });
     regCmd('antigravityContextViewer.selectSession', () => selectSessionViaQuickPick());
     regCmd('antigravityContextViewer.switchAccount', () => switchAccountViaQuickPick());
+    regCmd('antigravityContextViewer.exportSession', () => exportCurrentSession());
 
     if (vscodeApi.workspace?.onDidChangeConfiguration) {
       subs.push(vscodeApi.workspace.onDidChangeConfiguration(ev => {
@@ -650,6 +843,7 @@ function createExtensionController(vscodeApi, options = {}) {
     try { statusBarItem.dispose?.(); } catch { }
     try { editorPanel?.dispose?.(); } catch { }
     try { bridge.dispose?.(); } catch { }
+    try { outputChannel?.dispose?.(); } catch { }
   }
 
   return {
@@ -661,6 +855,7 @@ function createExtensionController(vscodeApi, options = {}) {
     focusOrOpenPanel,
     selectSessionViaQuickPick,
     switchAccountViaQuickPick,
+    exportCurrentSession,
     dispose,
     getStateForTest: () => ({
       selectedSessionId: pinnedSessionId,
@@ -681,15 +876,23 @@ let activeController = null;
 
 function activate(context) {
   const vscode = require('vscode');
-  activeController = createExtensionController(vscode);
-  activeController.register(context);
-  context?.subscriptions?.push({
-    dispose: () => {
-      activeController?.dispose?.();
-      activeController = null;
-    }
-  });
-  return activeController;
+  try {
+    activeController = createExtensionController(vscode);
+    activeController.register(context);
+    context?.subscriptions?.push({
+      dispose: () => {
+        activeController?.dispose?.();
+        activeController = null;
+      }
+    });
+    return activeController;
+  } catch (err) {
+    try {
+      const ch = vscode?.window?.createOutputChannel?.('Antigravity Context Viewer');
+      ch?.appendLine?.(`Activation failed: ${err?.stack || err?.message || err}`);
+    } catch { }
+    return null;
+  }
 }
 
 function deactivate() {

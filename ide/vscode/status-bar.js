@@ -73,6 +73,9 @@ function formatStatusBarState(summary, config = {}) {
 
   const appName = t(lang, 'app.name');
   const verSuffix = summary.backendVersion ? ` (${summary.backendVersion})` : '';
+  const planTierName = typeof summary.planTierSummary === 'string'
+    ? summary.planTierSummary.trim()
+    : (summary.planTierSummary?.tierName || '');
   const lines = [
     `${appName}${verSuffix}`,
     summary.sessionTitle
@@ -88,15 +91,31 @@ function formatStatusBarState(summary, config = {}) {
     limitTokens !== null
       ? `${t(lang, 'status.context')}: ${formatCompactTokens(usedTokens)} / ${formatCompactTokens(limitTokens)} (${usagePct ?? '--'}%)`
       : `${t(lang, 'status.context')}: ${usedText} (${t(lang, 'status.limitUnknown')})`,
-    summary.planTierSummary?.tierName ? `${t(lang, 'status.plan')}: ${summary.planTierSummary.tierName}` : null
+    planTierName ? `${t(lang, 'status.plan')}: ${planTierName}` : null
   ].filter(Boolean);
 
   if (Array.isArray(summary.pools) && summary.pools.length > 0) {
     lines.push(t(lang, 'status.poolsHeader'));
     for (const pool of summary.pools) {
-      const cd = pool.countdownText ? ` · ${t(lang, 'status.reset')} ${pool.countdownText}` : '';
-      const win = pool.windowShort ? ` [${pool.windowShort}]` : '';
-      lines.push(`  - ${pool.title || pool.poolKey || 'Pool'}: ${pool.percentText || '--'}${win}${cd}`);
+      const title = pool.title || pool.poolKey || 'Pool';
+      const buckets = Array.isArray(pool.buckets) ? pool.buckets.filter(Boolean) : [];
+      if (buckets.length > 0) {
+        const bucketParts = buckets.map(b => {
+          const win = b.windowShort || b.windowKey || '';
+          const pct = (b.percentText && b.percentText !== '未知')
+            ? b.percentText
+            : (b.remainingFraction != null && Number.isFinite(Number(b.remainingFraction))
+                ? `${Math.round(Number(b.remainingFraction) * 100)}%`
+                : '--');
+          const cd = b.countdownText ? ` · ${t(lang, 'status.reset')} ${b.countdownText}` : '';
+          return `${win ? `${win} ` : ''}${pct}${cd}`;
+        });
+        lines.push(`  - ${title}: ${bucketParts.join(' | ')}`);
+      } else {
+        const cd = pool.countdownText ? ` · ${t(lang, 'status.reset')} ${pool.countdownText}` : '';
+        const win = pool.windowShort ? ` [${pool.windowShort}]` : '';
+        lines.push(`  - ${title}: ${pool.percentText || '--'}${win}${cd}`);
+      }
     }
   }
 

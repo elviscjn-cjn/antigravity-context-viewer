@@ -186,7 +186,13 @@ function getPanelLanguage() {
   return currentPanelLanguage;
 }
 
-const PANEL_LOCALE_BUNDLES = /* @INSERT_PANEL_LOCALES */ {};
+const PANEL_LOCALE_BUNDLES = Object.assign(
+  {},
+  /* @INSERT_PANEL_LOCALES */ {},
+  (typeof globalThis !== 'undefined' && globalThis.__AG_IDE_PANEL_LOCALES__ && typeof globalThis.__AG_IDE_PANEL_LOCALES__ === 'object')
+    ? globalThis.__AG_IDE_PANEL_LOCALES__
+    : null
+);
 const PANEL_LOCALIZED_DICT_CACHE = new Map();
 
 function lookupLocaleBundleValue(lang, key, enFallback = null) {

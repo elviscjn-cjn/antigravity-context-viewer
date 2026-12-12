@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { buildRenderer } = require('./build-renderer');
 
 const VSCODE_EXTENSION_FILES = [
   'package.json',
@@ -16,7 +17,10 @@ const VSCODE_EXTENSION_FILES = [
   'status-bar.js',
   'webview-html.js',
   'webview-bootstrap.js',
-  'media/icon.svg'
+  'media/icon.svg',
+  'media/logo.png',
+  'media/icon-dark.png',
+  'media/icon-light.png'
 ];
 
 const VSCODE_RUNTIME_FILES = [
@@ -30,33 +34,14 @@ const VSCODE_RUNTIME_FILES = [
   'meter-task-quota.js',
   'meter-file-reveal.js',
   'meter-session-export.js',
-  'meter-next-prompt.js',
   'meter-cli-launcher.js',
   'meter-cli-monitor.js',
-  'meter-cli-adapter.js',
-  'meter-cli-companion.js',
   'meter-cli-ui.js',
   'meter-context-unlock.js',
-  'meter-enhance.js',
-  'meter-rehydrate.js',
-  'meter-autoguard.js',
-  'meter-main.js',
-  'modular-installer.js',
-  'native-plugin-installer.js',
-  'launcher-config.js',
   'cloudcode-proxy.js',
-  'launch-proxy-probe.js',
-  'host-guard.js',
-  'host-recovery.js',
-  'live-i18n.js',
-  'autostart.js',
-  'cli.js',
-  'install.js',
-  'restore.js',
   'asar-engine.js',
   'modules-config.js',
   'macos-binary-utils.js',
-  'meter-renderer.js',
   'attachment_scan.py',
   'package.json'
 ];
@@ -105,6 +90,7 @@ function buildContentTypesXml() {
   <Default Extension=".js" ContentType="application/javascript" />
   <Default Extension=".py" ContentType="text/plain" />
   <Default Extension=".svg" ContentType="image/svg+xml" />
+  <Default Extension=".png" ContentType="image/png" />
   <Default Extension=".md" ContentType="text/markdown" />
   <Default Extension=".txt" ContentType="text/plain" />
   <Default Extension=".vsixmanifest" ContentType="text/xml" />
@@ -126,6 +112,11 @@ function buildVsixManifestXml(extPkg, nlsDefault = {}) {
   const description = escapeXml(rawDescription);
   const engine = escapeXml(extPkg.engines?.vscode || '^1.90.0');
   const categories = escapeXml((extPkg.categories || ['Visualization', 'Other']).join(','));
+  const iconRel = extPkg.icon ? String(extPkg.icon).replace(/^\/+/, '').replace(/\\/g, '/') : '';
+  const iconTag = iconRel ? `\n    <Icon>extension/${escapeXml(iconRel)}</Icon>` : '';
+  const iconAssetTag = iconRel
+    ? `\n    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/${escapeXml(iconRel)}" Addressable="true" />`
+    : '';
 
   return `<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
@@ -134,7 +125,7 @@ function buildVsixManifestXml(extPkg, nlsDefault = {}) {
     <DisplayName>${displayName}</DisplayName>
     <Description xml:space="preserve">${description}</Description>
     <Tags>antigravity,context,token,quota,ai</Tags>
-    <Categories>${categories}</Categories>
+    <Categories>${categories}</Categories>${iconTag}
     <Properties>
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="${engine}" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="" />
@@ -147,7 +138,7 @@ function buildVsixManifestXml(extPkg, nlsDefault = {}) {
   </Installation>
   <Dependencies />
   <Assets>
-    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />${iconAssetTag}
   </Assets>
 </PackageManifest>
 `;
@@ -303,6 +294,23 @@ function buildVsix(options = {}) {
     fs.copyFileSync(src, dst);
   }
 
+  const ideRendererPath = path.join(runtimeOutDir, 'meter-renderer-ide.js');
+  const ideRendererRes = buildRenderer({
+    rootDir,
+    target: 'ide',
+    targetFile: ideRendererPath
+  });
+
+  const localesSrcDir = path.join(rootDir, 'src', 'renderer', 'locales');
+  if (fs.existsSync(localesSrcDir)) {
+    const localesOutDir = path.join(runtimeOutDir, 'locales');
+    fs.mkdirSync(localesOutDir, { recursive: true });
+    for (const lf of fs.readdirSync(localesSrcDir).filter(f => f.endsWith('.json')).sort()) {
+      const parsed = JSON.parse(fs.readFileSync(path.join(localesSrcDir, lf), 'utf8'));
+      fs.writeFileSync(path.join(localesOutDir, lf), JSON.stringify(parsed), 'utf8');
+    }
+  }
+
   const contentTypesXml = buildContentTypesXml();
   const vsixManifestXml = buildVsixManifestXml(syncedExtPkg, nlsDefault);
   fs.writeFileSync(path.join(outDir, '[Content_Types].xml'), contentTypesXml, 'utf8');
@@ -328,7 +336,8 @@ function buildVsix(options = {}) {
     vsixPath,
     stageDir,
     entryCount: zipEntries.length,
-    bytes: vsixBuf.length
+    bytes: vsixBuf.length,
+    ideRendererBytes: ideRendererRes.bytes
   };
 }
 

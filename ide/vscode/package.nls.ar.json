@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: تحديث الآن",
   "cmd.selectSession": "Antigravity Context Viewer: اختيار جلسة",
   "cmd.switchAccount": "Antigravity Context Viewer: تبديل الحساب",
+  "cmd.exportSession": "Antigravity Context Viewer: تصدير الجلسة",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "فاصل التحديث بالملي ثانية لشريط الحالة والجلسات.",
   "config.showStatusBar": "عرض مؤشر Antigravity المباشر في شريط حالة VS Code.",

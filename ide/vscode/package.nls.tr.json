@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: Şimdi Yenile",
   "cmd.selectSession": "Antigravity Context Viewer: Oturum Seç",
   "cmd.switchAccount": "Antigravity Context Viewer: Hesap Değiştir",
+  "cmd.exportSession": "Antigravity Context Viewer: Oturumu Dışa Aktar",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "Durum çubuğu ve oturum güncellemeleri için milisaniye cinsinden yoklama aralığı.",
   "config.showStatusBar": "VS Code durum çubuğunda canlı Antigravity göstergesini göster.",

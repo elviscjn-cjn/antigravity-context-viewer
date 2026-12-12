@@ -5,6 +5,7 @@
   "publisher": "elviscjn-cjn",
   "version": "1.0.17",
   "license": "MIT",
+  "icon": "media/logo.png",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -43,7 +44,8 @@
     "commands": [
       {
         "command": "antigravityContextViewer.openDashboard",
-        "title": "%cmd.openDashboard%"
+        "title": "%cmd.openDashboard%",
+        "icon": "$(link-external)"
       },
       {
         "command": "antigravityContextViewer.openQuota",
@@ -55,7 +57,8 @@
       },
       {
         "command": "antigravityContextViewer.refresh",
-        "title": "%cmd.refresh%"
+        "title": "%cmd.refresh%",
+        "icon": "$(refresh)"
       },
       {
         "command": "antigravityContextViewer.selectSession",
@@ -63,9 +66,39 @@
       },
       {
         "command": "antigravityContextViewer.switchAccount",
-        "title": "%cmd.switchAccount%"
+        "title": "%cmd.switchAccount%",
+        "icon": "$(account)"
+      },
+      {
+        "command": "antigravityContextViewer.exportSession",
+        "title": "%cmd.exportSession%",
+        "icon": "$(export)"
       }
     ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "antigravityContextViewer.refresh",
+          "when": "view == antigravityContextViewer.sidebarView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "antigravityContextViewer.exportSession",
+          "when": "view == antigravityContextViewer.sidebarView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "antigravityContextViewer.openDashboard",
+          "when": "view == antigravityContextViewer.sidebarView",
+          "group": "navigation@3"
+        },
+        {
+          "command": "antigravityContextViewer.switchAccount",
+          "when": "view == antigravityContextViewer.sidebarView",
+          "group": "navigation@4"
+        }
+      ]
+    },
     "configuration": {
       "title": "%config.title%",
       "properties": {

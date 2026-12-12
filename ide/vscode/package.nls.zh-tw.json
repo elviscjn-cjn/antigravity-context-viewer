@@ -9,6 +9,7 @@
   "cmd.refresh": "Antigravity Context Viewer: 立即重新整理",
   "cmd.selectSession": "Antigravity Context Viewer: 選擇工作階段",
   "cmd.switchAccount": "Antigravity Context Viewer: 切換帳號",
+  "cmd.exportSession": "Antigravity Context Viewer: 匯出工作階段",
   "config.title": "Antigravity Context Viewer",
   "config.refreshIntervalMs": "狀態列與工作階段輪詢更新間隔（毫秒）。",
   "config.showStatusBar": "在 VS Code 狀態列顯示 Antigravity 即時上下文與額度。",

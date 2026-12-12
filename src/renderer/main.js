@@ -16786,8 +16786,8 @@
     }
 
     if (target === 'tokens') {
-      // 个人 Token 用量主页启用时统一路由至独立全页，不要再弹出第二个「本机已记录用量」居中浮层
-      if (typeof window?.__agContextMeterViews?.openProfileHome === 'function') {
+      // 个人 Token 用量主页启用时路由至独立全页，嵌入式 IDE 沿用内嵌面板
+      if (!isEmbeddedIdeHost() && typeof window?.__agContextMeterViews?.openProfileHome === 'function') {
         if (pTokens) pTokens.hidden = true;
         if (profileHomeEnabled) {
           const targetSubtab = activeTokenView === 'requests' || activeTokenView === 'models' || activeTokenView === 'cost'
@@ -33519,6 +33519,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       });
     } else if (opts.syncLocal === true) {
       syncPersistedPanelLanguageSnapshot(nextLang);
+    }
+    if (
+      typeof isEmbeddedIdeHost === 'function' &&
+      isEmbeddedIdeHost() &&
+      nextLang !== 'zh-CN' &&
+      nextLang !== 'zh-TW' &&
+      nextLang !== 'en' &&
+      !PANEL_LOCALE_BUNDLES[nextLang] &&
+      typeof window?.__AGContextMeterHostTransport?.loadPanelLocale === 'function'
+    ) {
+      try {
+        const loadedBundle = await window.__AGContextMeterHostTransport.loadPanelLocale(nextLang);
+        if (loadedBundle && typeof loadedBundle === 'object') {
+          PANEL_LOCALE_BUNDLES[nextLang] = loadedBundle;
+          PANEL_LOCALIZED_DICT_CACHE.delete(nextLang);
+        }
+      } catch { }
     }
     setPanelLanguageInternal(nextLang);
     try { if (typeof globalThis !== 'undefined') globalThis.__AG_PANEL_LANG__ = nextLang; } catch { }
@@ -66225,12 +66242,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
     }
   } catch { }
+  const isEmbeddedIde = typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost();
   refreshRegionPresetSelectOptions();
   renderEnhanceSectionUI();
-  initComposerAutoGuardIntegration();
-  // 热重载或卸载时移除全局监听与注入的 Auto 预设节点
-  activeDisposers.add(() => { try { disposeComposerAutoGuardIntegration(); } catch { } });
-  void refreshAutoGuardStatus();
+  if (!isEmbeddedIde) {
+    initComposerAutoGuardIntegration();
+    // 热重载或卸载时移除全局监听与注入的 Auto 预设节点
+    activeDisposers.add(() => { try { disposeComposerAutoGuardIntegration(); } catch { } });
+    void refreshAutoGuardStatus();
+  }
   if (typeof initSessionCockpitGrid === 'function') initSessionCockpitGrid();
   if (typeof initTrendPulseControls === 'function') initTrendPulseControls();
   if (typeof initContextInspectorControls === 'function') initContextInspectorControls();
@@ -66238,7 +66258,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   if (typeof initAgentCollabHubControls === 'function') initAgentCollabHubControls();
   if (typeof initAuditWidgetsControls === 'function') initAuditWidgetsControls();
   if (typeof initCrossSessionInsightsControls === 'function') initCrossSessionInsightsControls();
-  hostSettingsCtrl?.start?.({ watchDom: true });
+  if (!isEmbeddedIde) {
+    hostSettingsCtrl?.start?.({ watchDom: true });
+  }
   rendererBootCompleted = true;
   if (inheritedHotReloadState) {
     applyInheritedHotReloadState(inheritedHotReloadState);
@@ -66258,6 +66280,15 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     try { showPanel(pKind, { immediate: true }); } catch { }
   } else if (!state.disposed && dockPosition === 'aux' && !dockFallbackReason && auxViewTab !== 'browser' && !auxCollapsed && !isAnyPanelOpen() && isPluginAuxContentExpectedVisible()) {
     try { showPanel('context', { immediate: true }); } catch { }
+  } else if (isEmbeddedIde && !state.disposed && !isAnyPanelOpen()) {
+    const pKind = pendingAuxReopenShowPanel || 'context';
+    pendingAuxReopenShowPanel = null;
+    try { showPanel(pKind, { immediate: true }); } catch { }
+  }
+  if (isEmbeddedIde && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent('ag-context-meter:booted', { detail: { version: METER_RENDERER_VERSION } }));
+    } catch { }
   }
   // 官方 Plugins 一键关闭 / 一键启用统一门禁（集中管理全部常驻 UI 与后台轮询的卸载和恢复）
   async function fetchOfficialPluginStateBridge() {
@@ -66494,7 +66525,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
       || (typeof hasHostTransport === 'function' && hasHostTransport())
     );
-    if (hasPluginStateBridge) {
+    if (!isEmbeddedIde && hasPluginStateBridge) {
       pluginToggleGate.startPolling({
         fetchState: fetchOfficialPluginStateBridge,
         intervalMs: 5000,
@@ -66504,7 +66535,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     }
   }
 
-  ensureAuxHostResizeWatchdog();
+  if (!isEmbeddedIde) {
+    ensureAuxHostResizeWatchdog();
+  }
   __chartsReady = true;
   render();
   tick();

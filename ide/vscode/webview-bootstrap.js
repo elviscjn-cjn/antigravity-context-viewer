@@ -7,6 +7,15 @@
     const raw = document.getElementById('ag-ide-boot-config')?.textContent || '{}';
     bootConfig = JSON.parse(raw);
   } catch { }
+  try {
+    const rawLocales = document.getElementById('ag-ide-panel-locales')?.textContent || '';
+    if (rawLocales) {
+      const parsedLocales = JSON.parse(rawLocales);
+      if (parsedLocales && typeof parsedLocales === 'object') {
+        window.__AG_IDE_PANEL_LOCALES__ = Object.assign({}, window.__AG_IDE_PANEL_LOCALES__ || {}, parsedLocales);
+      }
+    }
+  } catch { }
 
   const localeStrings = bootConfig.i18n && typeof bootConfig.i18n === 'object' ? bootConfig.i18n : {};
   function msg(key, params) {
@@ -22,27 +31,29 @@
     ? bootConfig.pinnedSessionId.trim()
     : null;
   let currentSessions = Array.isArray(bootConfig.initialSessions) ? bootConfig.initialSessions : [];
+  let isConnected = Boolean(bootConfig.connected);
   let workspaceUnmatched = Boolean(bootConfig.workspaceUnmatched);
   let noWorkspaceFolder = Boolean(bootConfig.noWorkspaceFolder);
+  let desiredPanel = ['context', 'quota', 'tokens'].includes(bootConfig.defaultPanel)
+    ? bootConfig.defaultPanel
+    : 'context';
   let pendingReqSeq = 0;
   const pendingRequests = new Map();
-  let initialPanelOpened = false;
+  let bootSettled = false;
+  let bootWatcherTimer = null;
+  let domObserver = null;
+  let spinClearTimer = null;
 
   const EMBED_STYLE_CSS = `
     :host {
       position: relative !important;
-      display: flex !important;
-      align-items: center !important;
-      justify-content: flex-start !important;
-      gap: 4px !important;
+      display: block !important;
       width: 100% !important;
-      height: 36px !important;
-      padding: 0 8px !important;
+      height: 100% !important;
+      padding: 0 !important;
       margin: 0 !important;
-      border-bottom: 1px solid var(--ag-divider, rgba(255, 255, 255, 0.08));
       box-sizing: border-box !important;
-      overflow-x: auto !important;
-      overflow-y: hidden !important;
+      overflow: hidden !important;
     }
     #panel,
     #panel-tokens,
@@ -50,7 +61,7 @@
     #panel-tokens.requests-wide-view,
     #panel-quota {
       position: absolute !important;
-      top: 36px !important;
+      top: 0 !important;
       left: 0 !important;
       right: 0 !important;
       bottom: 0 !important;
@@ -61,14 +72,14 @@
       max-height: none !important;
       margin: 0 !important;
       border-radius: 0 !important;
-      border-left: none !important;
-      border-right: none !important;
-      border-bottom: none !important;
+      border: none !important;
       box-shadow: none !important;
       overflow-y: auto !important;
       overflow-x: hidden !important;
       transform: none !important;
+      --ag-bg-panel-default: var(--vscode-sideBar-background, var(--vscode-editor-background, #141416));
     }
+    #badge-overflow,
     #close,
     #close-tokens,
     #close-quota,
@@ -90,18 +101,129 @@
     #btn-apply-update,
     #btn-update-restart,
     #btn-quota-banner-restart,
-    #quota-accounts-section .quota-subcard {
+    #quota-accounts-section .quota-subcard,
+    #row-code-block-collapse,
+    #context-unlock-drawer,
+    #color-fxGlow,
+    #swatch-fxGlow,
+    #reset-fxGlow {
       display: none !important;
     }
     .switch-pill-btn:disabled {
       opacity: 0.42 !important;
       cursor: not-allowed !important;
     }
+    #pane-ctx-session .ctx-collab-main-split,
+    #pane-ctx-session .ctx-collab-receipt-split {
+      align-items: start;
+    }
+    #pane-ctx-session .ctx-collab-right-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #pane-ctx-session .ctx-collab-topology-list,
+    #pane-ctx-session .ctx-collab-swimlane,
+    #pane-ctx-session .ctx-collab-tasks,
+    #pane-ctx-session .ctx-collab-receipt-stream,
+    #pane-ctx-session .ctx-collab-receipt-detail {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      padding-right: 4px;
+    }
+    #pane-ctx-session .ctx-collab-topology-list {
+      max-height: 300px;
+    }
+    #pane-ctx-session .ctx-collab-swimlane {
+      max-height: 240px;
+    }
+    #pane-ctx-session .ctx-collab-tasks {
+      max-height: 200px;
+    }
+    #pane-ctx-session .ctx-collab-receipt-stream,
+    #pane-ctx-session .ctx-collab-receipt-detail {
+      max-height: 220px;
+    }
   `;
 
   function postToHost(payload) {
     if (vscode && typeof vscode.postMessage === 'function') {
       vscode.postMessage(payload);
+    }
+  }
+
+  function syncViewTabs(panelName) {
+    const clean = ['context', 'quota', 'tokens'].includes(panelName) ? panelName : 'context';
+    const tabs = document.querySelectorAll('#ag-ide-view-tabs [data-ide-panel]');
+    for (const btn of tabs) {
+      const active = btn.getAttribute('data-ide-panel') === clean;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+  }
+
+  function syncStatusDot() {
+    const dot = document.getElementById('ag-ide-status-dot');
+    if (!dot) return;
+    let state = 'waiting';
+    let label = msg('webview.statusWaiting');
+    if (isConnected) {
+      if ((workspaceUnmatched || noWorkspaceFolder) && (!Array.isArray(currentSessions) || currentSessions.length === 0)) {
+        state = 'unmatched';
+        label = msg('webview.statusUnmatched');
+      } else {
+        state = 'connected';
+        label = msg('webview.statusConnected');
+      }
+    }
+    dot.setAttribute('data-state', state);
+    dot.setAttribute('title', label);
+    dot.setAttribute('aria-label', label);
+  }
+
+  function isAnyMeterPanelVisible() {
+    const host = document.getElementById('ag-context-meter');
+    const root = host?.shadowRoot;
+    if (!root) return false;
+    return ['panel', 'panel-tokens', 'panel-quota'].some(id => {
+      const node = root.getElementById(id);
+      return Boolean(node && node.hidden === false);
+    });
+  }
+
+  function hideBootOverlay() {
+    bootSettled = true;
+    if (bootWatcherTimer) {
+      clearInterval(bootWatcherTimer);
+      bootWatcherTimer = null;
+    }
+    const overlay = document.getElementById('ag-ide-boot-overlay');
+    if (overlay) {
+      overlay.classList.remove('is-error');
+      overlay.hidden = true;
+    }
+  }
+
+  function showBootError(errText) {
+    if (bootSettled) return;
+    if (bootWatcherTimer) {
+      clearInterval(bootWatcherTimer);
+      bootWatcherTimer = null;
+    }
+    const overlay = document.getElementById('ag-ide-boot-overlay');
+    const textEl = document.getElementById('ag-ide-boot-text');
+    const retryEl = document.getElementById('ag-ide-boot-retry');
+    if (overlay) {
+      overlay.classList.add('is-error');
+      overlay.hidden = false;
+    }
+    if (textEl) {
+      textEl.textContent = errText || overlay?.getAttribute('data-error-text') || msg('webview.bootError');
+    }
+    if (retryEl) {
+      retryEl.hidden = false;
     }
   }
 
@@ -113,7 +235,13 @@
     if (!Array.isArray(currentSessions) || currentSessions.length === 0) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = msg('webview.noSession');
+      if (noWorkspaceFolder && !pinnedSessionId) {
+        opt.textContent = msg('webview.noFolder');
+      } else if (workspaceUnmatched && !pinnedSessionId) {
+        opt.textContent = msg('webview.noWorkspaceSession');
+      } else {
+        opt.textContent = msg('webview.noSession');
+      }
       sel.appendChild(opt);
       return;
     }
@@ -235,10 +363,15 @@
 
   function openMeterPanel(target) {
     const cleanTarget = ['context', 'quota', 'tokens'].includes(target) ? target : 'context';
+    desiredPanel = cleanTarget;
+    syncViewTabs(cleanTarget);
     if (typeof globalThis.__AGContextMeter?.showPanel === 'function') {
       try {
         globalThis.__AGContextMeter.showPanel(cleanTarget);
-        return true;
+        if (isAnyMeterPanelVisible()) {
+          hideBootOverlay();
+          return true;
+        }
       } catch { }
     }
     const host = document.getElementById('ag-context-meter');
@@ -254,23 +387,20 @@
     const btnNode = root.getElementById(btnId);
     if (panelNode && panelNode.hidden !== false && btnNode && typeof btnNode.click === 'function') {
       btnNode.click();
+    }
+    if (isAnyMeterPanelVisible()) {
+      hideBootOverlay();
       return true;
     }
-    return Boolean(panelNode && panelNode.hidden === false);
+    return false;
   }
 
   function ensurePanelVisible(target) {
-    const host = document.getElementById('ag-context-meter');
-    const root = host?.shadowRoot;
-    if (!root) return false;
-    const anyOpen = ['panel', 'panel-tokens', 'panel-quota'].some(id => {
-      const node = root.getElementById(id);
-      return Boolean(node && node.hidden === false);
-    });
-    if (!anyOpen) {
-      return openMeterPanel(target || bootConfig.defaultPanel || 'context');
+    if (isAnyMeterPanelVisible()) {
+      hideBootOverlay();
+      return true;
     }
-    return true;
+    return openMeterPanel(target || desiredPanel || bootConfig.defaultPanel || 'context');
   }
 
   function applyHostEmbedSetup() {
@@ -288,15 +418,14 @@
       styleEl.textContent = EMBED_STYLE_CSS;
       root.appendChild(styleEl);
     }
-    if (!initialPanelOpened && root) {
-      initialPanelOpened = true;
-      const targetPanel = bootConfig.defaultPanel || 'context';
-      setTimeout(() => {
-        ensurePanelVisible(targetPanel);
-      }, 40);
-      setTimeout(() => {
-        ensurePanelVisible(targetPanel);
-      }, 260);
+    if (mount && host.parentElement === mount && root && root.getElementById('ag-ide-embed-style')) {
+      if (domObserver) {
+        try { domObserver.disconnect(); } catch { }
+        domObserver = null;
+      }
+      if (!bootSettled && isAnyMeterPanelVisible()) {
+        hideBootOverlay();
+      }
     }
     return true;
   }
@@ -308,6 +437,47 @@
     getActiveRoute() {
       if (!currentSessionId) return null;
       return { activeId: currentSessionId, panes: [currentSessionId] };
+    },
+    loadPanelLocale(langCode) {
+      const clean = String(langCode || '').trim();
+      if (!/^[a-z]{2}(?:-[A-Z]{2})?$/.test(clean) || clean === 'en' || clean === 'zh-CN' || clean === 'zh-TW') {
+        return Promise.resolve(null);
+      }
+      const existing = window.__AG_IDE_PANEL_LOCALES__ && window.__AG_IDE_PANEL_LOCALES__[clean];
+      if (existing && typeof existing === 'object') {
+        return Promise.resolve(existing);
+      }
+      return new Promise((resolve) => {
+        const reqId = `locale_${++pendingReqSeq}_${Date.now()}`;
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          pendingRequests.delete(reqId);
+          resolve(null);
+        }, 8000);
+        pendingRequests.set(reqId, {
+          resolve: res => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            pendingRequests.delete(reqId);
+            const bundle = res && typeof res === 'object' ? (res.bundle || null) : null;
+            if (bundle && typeof bundle === 'object') {
+              window.__AG_IDE_PANEL_LOCALES__ = Object.assign({}, window.__AG_IDE_PANEL_LOCALES__ || {}, { [clean]: bundle });
+            }
+            resolve(bundle);
+          },
+          reject: () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            pendingRequests.delete(reqId);
+            resolve(null);
+          }
+        });
+        postToHost({ type: 'load-panel-locale', reqId, lang: clean });
+      });
     },
     invoke(route, body, opts) {
       return new Promise((resolve, reject) => {
@@ -367,6 +537,18 @@
     }
   };
 
+  window.addEventListener('ag-context-meter:booted', () => {
+    applyHostEmbedSetup();
+    openMeterPanel(desiredPanel);
+  });
+
+  window.addEventListener('error', ev => {
+    if (!bootSettled) {
+      const detail = ev?.message ? `${msg('webview.bootError')} (${ev.message})` : msg('webview.bootError');
+      showBootError(detail);
+    }
+  });
+
   window.addEventListener('message', event => {
     const data = event?.data;
     if (!data || typeof data !== 'object') return;
@@ -381,9 +563,11 @@
       if (Array.isArray(data.sessions)) currentSessions = data.sessions;
       if (data.pinnedSessionId !== undefined) pinnedSessionId = data.pinnedSessionId || null;
       if (data.activeSessionId !== undefined) currentSessionId = data.activeSessionId || null;
+      if (typeof data.connected === 'boolean') isConnected = data.connected;
       if (typeof data.workspaceUnmatched === 'boolean') workspaceUnmatched = data.workspaceUnmatched;
       if (typeof data.noWorkspaceFolder === 'boolean') noWorkspaceFolder = data.noWorkspaceFolder;
       renderSessionOptions();
+      syncStatusDot();
       try { globalThis.__AGContextMeter?.tick?.(); } catch { }
       return;
     }
@@ -392,7 +576,11 @@
       return;
     }
     if (data.type === 'ensure-panel') {
-      ensurePanelVisible(data.panel);
+      if (data.panel) {
+        desiredPanel = data.panel;
+        syncViewTabs(desiredPanel);
+      }
+      ensurePanelVisible(desiredPanel);
       return;
     }
     if (data.type === 'refresh') {
@@ -405,11 +593,14 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) ensurePanelVisible();
+    if (!document.hidden) ensurePanelVisible(desiredPanel);
   });
 
   document.addEventListener('DOMContentLoaded', () => {
     renderSessionOptions();
+    syncStatusDot();
+    syncViewTabs(desiredPanel);
+
     document.getElementById('ag-ide-session-bar')?.addEventListener('click', ev => {
       ev.stopPropagation();
     });
@@ -422,6 +613,15 @@
       }
       postToHost({ type: 'select-session', sessionId: nextPinned });
     });
+
+    for (const tabBtn of document.querySelectorAll('#ag-ide-view-tabs [data-ide-panel]')) {
+      tabBtn.addEventListener('click', () => {
+        const nextPanel = tabBtn.getAttribute('data-ide-panel') || 'context';
+        openMeterPanel(nextPanel);
+        postToHost({ type: 'panel-changed', panel: nextPanel });
+      });
+    }
+
     const filesBtn = document.getElementById('ag-ide-btn-files');
     const filesDrawer = document.getElementById('ag-ide-files-drawer');
     filesBtn?.addEventListener('click', () => {
@@ -433,7 +633,17 @@
         void refreshContextFilesDrawer();
       }
     });
-    document.getElementById('ag-ide-btn-refresh')?.addEventListener('click', () => {
+    document.getElementById('ag-ide-btn-export')?.addEventListener('click', () => {
+      postToHost({ type: 'export-session' });
+    });
+    const refreshBtn = document.getElementById('ag-ide-btn-refresh');
+    refreshBtn?.addEventListener('click', () => {
+      refreshBtn.classList.add('is-spinning');
+      if (spinClearTimer) clearTimeout(spinClearTimer);
+      spinClearTimer = setTimeout(() => {
+        refreshBtn.classList.remove('is-spinning');
+        spinClearTimer = null;
+      }, 750);
       postToHost({ type: 'refresh-all' });
       try { void globalThis.__AGContextMeter?.refreshQuotaForTest?.(true); } catch { }
       if (filesDrawer && !filesDrawer.hidden) {
@@ -449,7 +659,17 @@
       });
     }
 
-    const domObserver = new MutationObserver(() => {
+    const retryBtn = document.getElementById('ag-ide-boot-retry');
+    retryBtn?.addEventListener('click', () => {
+      const overlay = document.getElementById('ag-ide-boot-overlay');
+      const textEl = document.getElementById('ag-ide-boot-text');
+      if (overlay) overlay.classList.remove('is-error');
+      if (textEl) textEl.textContent = msg('webview.loading');
+      retryBtn.hidden = true;
+      postToHost({ type: 'retry-boot' });
+    });
+
+    domObserver = new MutationObserver(() => {
       applyHostEmbedSetup();
     });
     domObserver.observe(document.documentElement, { childList: true, subtree: true });
@@ -462,6 +682,20 @@
     }
 
     applyHostEmbedSetup();
+    postToHost({ type: 'webview-ready', viewMode: bootConfig.viewMode || 'sidebar' });
+
+    let bootTicks = 0;
+    bootWatcherTimer = setInterval(() => {
+      bootTicks += 1;
+      applyHostEmbedSetup();
+      if (ensurePanelVisible(desiredPanel)) {
+        hideBootOverlay();
+        return;
+      }
+      if (bootTicks >= 25) {
+        showBootError(msg('webview.bootError'));
+      }
+    }, 200);
     void refreshContextFilesDrawer();
   });
 })();

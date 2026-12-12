@@ -67,7 +67,18 @@ const IDE_BRIDGE_CAPABILITIES = Object.freeze({
   modules: false,
   restartHost: false,
   hotReload: false,
-  openDashboardBrowser: true
+  openDashboardBrowser: true,
+  hostGuard: false,
+  hostTheme: false,
+  hostInstallPath: false,
+  exportSession: true,
+  revealLocalFile: true,
+  openExternal: true,
+  launcherControl: false,
+  cloudCodeContextProxy: false,
+  nativeMigration: false,
+  pluginState: false,
+  autoguard: false
 });
 
 const UNSUPPORTED_IDE_ROUTES = Object.freeze([
@@ -86,6 +97,23 @@ const UNSUPPORTED_IDE_ROUTES = Object.freeze([
   '/rehydrate-disable',
   '/rehydrate-restore',
   '/rehydrate-install-python',
+  '/autoguard-status',
+  '/autoguard-apply',
+  '/autoguard-disable',
+  '/autoguard-restore',
+  '/host-guard-status',
+  '/host-guard-action',
+  '/host-theme',
+  '/host-install-path',
+  '/launcher-status',
+  '/launcher-configure',
+  '/launcher-relaunch',
+  '/native-mount-mode',
+  '/cloudcode-context-status',
+  '/cloudcode-context-save',
+  '/native-migration-status',
+  '/native-migration-restore-asar',
+  '/plugin-state',
   '/apply-update',
   '/restart-host',
   '/predict-next-prompt'
@@ -101,6 +129,10 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
   '/token-history',
   '/quota',
   '/record-calls',
+  '/record-task-quota',
+  '/connector-names',
+  '/personal-instructions',
+  '/project-memory',
   '/get-settings',
   '/save-settings',
   '/accounts-overview',
@@ -109,6 +141,10 @@ const SUPPORTED_IDE_ROUTES = Object.freeze([
   '/check-update',
   '/launch-cli',
   '/open-dashboard-browser',
+  '/export-session-meta',
+  '/export-session',
+  '/reveal-local-file',
+  '/open-external',
   '/context-env-inventory',
   '/read-context-item',
   '/reveal-context-item',
@@ -885,7 +921,16 @@ function summarizeQuotaSnapshot(quotaRes) {
       remainingFraction: p.remainingFraction ?? null,
       status: p.status || 'unknown',
       countdownText: p.countdownText || null,
-      windowShort: p.primaryBucket?.windowShort || null
+      windowShort: p.primaryBucket?.windowShort || null,
+      buckets: Array.isArray(p.buckets)
+        ? p.buckets.filter(Boolean).map(b => ({
+          windowKey: b.windowKey || null,
+          windowShort: b.windowShort || null,
+          percentText: b.percentText || null,
+          remainingFraction: b.remainingFraction ?? null,
+          countdownText: b.countdownText || null
+        }))
+        : []
     }))
   };
 }
@@ -1012,7 +1057,14 @@ function createIdeBridge(options = {}) {
     inspectProcessCommandLines: options.inspectProcessCommandLines,
     connect: options.connect,
     getSharedAccountsManager: options.getSharedAccountsManager || getSharedAccountsManager,
-    dispatchAccountsAction: options.dispatchAccountsAction || dispatchAccountsAction
+    dispatchAccountsAction: options.dispatchAccountsAction || dispatchAccountsAction,
+    mergeRendererTaskQuotaObservation: options.mergeRendererTaskQuotaObservation || null,
+    projectMemoryRequest: options.projectMemoryRequest || null,
+    getConnectorNames: options.getConnectorNames || null,
+    personalInstructions: options.personalInstructions || null,
+    getSessionExportMetaAsync: options.getSessionExportMetaAsync || null,
+    exportSessionTranscriptAsync: options.exportSessionTranscriptAsync || null,
+    revealLocalFileInManager: options.revealLocalFileInManager || null
   };
 
   const openExternal = typeof options.openExternal === 'function' ? options.openExternal : null;
@@ -1197,6 +1249,97 @@ function createIdeBridge(options = {}) {
       const changed = (resCall && typeof resCall === 'object') ? !!resCall.changed : !!resCall;
       if (changed) emitEvent({ type: 'usage-recorded', ts: Date.now() });
       return { ok: true, changed };
+    }
+
+    if (cleanRoute === '/record-task-quota') {
+      const payloadStr = JSON.stringify(request || {});
+      if (Buffer.byteLength(payloadStr, 'utf8') > 64 * 1024) {
+        return { ok: false, statusCode: 400, error: 'payload_too_large' };
+      }
+      const mergeTaskQuota = deps.mergeRendererTaskQuotaObservation
+        || require('./meter-collector').mergeRendererTaskQuotaObservation;
+      const out = mergeTaskQuota(request && typeof request === 'object' ? request : {});
+      if (out && out.ok === false && out.statusCode === undefined) {
+        return { statusCode: 400, ...out };
+      }
+      return out;
+    }
+
+    if (cleanRoute === '/connector-names') {
+      const getConnectors = deps.getConnectorNames || require('./meter-storage').getConnectorNames;
+      return await getConnectors();
+    }
+
+    if (cleanRoute === '/personal-instructions') {
+      const getPersonalInst = deps.personalInstructions || require('./meter-storage').personalInstructions;
+      return getPersonalInst(request);
+    }
+
+    if (cleanRoute === '/project-memory') {
+      const origin = await resolveOriginOrDefault(request);
+      if (!origin) {
+        return { ok: false, code: 'no-project' };
+      }
+      const reqProjectMem = deps.projectMemoryRequest || require('./meter-collector').projectMemoryRequest;
+      return await reqProjectMem(origin, request, {
+        projectMemoryLocal: true,
+        pluginMode: true
+      });
+    }
+
+    if (cleanRoute === '/export-session-meta') {
+      const getExportMeta = deps.getSessionExportMetaAsync
+        || require('./meter-session-export').getSessionExportMetaAsync;
+      const out = await getExportMeta(request?.conversationId || request?.sessionId || '');
+      return {
+        ...(out || {}),
+        backendVersion: PROJECT_VERSION,
+        backendSource: 'ide-bridge'
+      };
+    }
+
+    if (cleanRoute === '/export-session') {
+      const exportTranscript = deps.exportSessionTranscriptAsync
+        || require('./meter-session-export').exportSessionTranscriptAsync;
+      const out = await exportTranscript({ ...(request || {}), returnContent: true });
+      return {
+        ...(out || {}),
+        backendVersion: PROJECT_VERSION,
+        backendSource: 'ide-bridge'
+      };
+    }
+
+    if (cleanRoute === '/reveal-local-file') {
+      const revealFile = deps.revealLocalFileInManager || require('./meter-file-reveal').revealLocalFileInManager;
+      const rawUri = typeof request === 'string' ? request : (request?.uri || request?.path || '');
+      const out = revealFile(rawUri, {});
+      return {
+        ...(out || {}),
+        backendVersion: PROJECT_VERSION,
+        backendSource: 'ide-bridge'
+      };
+    }
+
+    if (cleanRoute === '/open-external') {
+      const rawUrl = String(typeof request === 'string' ? request : (request?.url || '')).trim();
+      let parsedUrl = null;
+      try { parsedUrl = new URL(rawUrl); } catch { }
+      if (!parsedUrl || (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:')) {
+        return { ok: false, error: '仅允许打开 http/https 外部链接' };
+      }
+      if (typeof openExternal === 'function') {
+        const opened = await openExternal(parsedUrl.href);
+        return {
+          ok: Boolean(opened !== false),
+          opened: Boolean(opened !== false),
+          url: parsedUrl.href
+        };
+      }
+      return {
+        ok: false,
+        opened: false,
+        error: '未配置外部链接打开回调'
+      };
     }
 
     if (cleanRoute === '/sync-pricing') {

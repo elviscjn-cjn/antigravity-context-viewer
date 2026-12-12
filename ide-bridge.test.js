@@ -983,3 +983,84 @@ test('buildIdeStatusSummary: 复用看板 latest.actual / budget 口径并保留
   assert.equal(compactedSummary.activePoolPct, 0);
   assert.equal(compactedSummary.lowQuotaWarning, true);
 });
+
+test('ide-bridge v1.0.16 同步路由: 会话导出/文件定位/外链打开/任务额度/记忆与桌面专属拦截', async () => {
+  const openedUrls = [];
+  const bridge = createIdeBridge({
+    workspacePath: 'C:\\Work\\Repo',
+    discoverLiveDaemonHubs: () => [{ origin: 'https://127.0.0.1:59836', pid: 2002, csrfToken: 'tok', mtimeMs: 1 }],
+    inspectProcessCommandLines: async () => new Map([[2002, 'agy.exe --hub --add-dir=C:\\Work\\Repo']]),
+    openExternal: async url => {
+      openedUrls.push(url);
+      return true;
+    },
+    getSessionExportMetaAsync: async id => ({ ok: true, conversationId: id, totalTurns: 3 }),
+    exportSessionTranscriptAsync: async req => ({
+      ok: true,
+      format: req.format || 'md',
+      content: `# Export ${req.conversationId}`,
+      suggestedFilename: 'demo.md'
+    }),
+    revealLocalFileInManager: raw => ({ ok: true, revealed: raw }),
+    mergeRendererTaskQuotaObservation: req => ({ ok: true, merged: req.taskId || 'ok' }),
+    getConnectorNames: async () => ({ ok: true, connectors: ['github'] }),
+    personalInstructions: req => ({ ok: true, query: req.scope || 'all' }),
+    projectMemoryRequest: async (origin, req, opts) => ({ ok: true, origin, action: req.action, pluginMode: opts.pluginMode })
+  });
+
+  const meta = await bridge.dispatch('/export-session-meta', { conversationId: 'conv-1' });
+  assert.equal(meta.ok, true);
+  assert.equal(meta.totalTurns, 3);
+  assert.equal(meta.backendSource, 'ide-bridge');
+
+  const exp = await bridge.dispatch('/export-session', { conversationId: 'conv-1', format: 'md' });
+  assert.equal(exp.ok, true);
+  assert.equal(exp.content, '# Export conv-1');
+  assert.equal(exp.backendSource, 'ide-bridge');
+
+  const rev = await bridge.dispatch('/reveal-local-file', { path: 'C:\\Work\\Repo\\README.md' });
+  assert.equal(rev.ok, true);
+  assert.equal(rev.revealed, 'C:\\Work\\Repo\\README.md');
+
+  const extOk = await bridge.dispatch('/open-external', { url: 'https://github.com/elviscjn-cjn/antigravity-context-viewer' });
+  assert.equal(extOk.ok, true);
+  assert.equal(extOk.opened, true);
+  assert.equal(openedUrls.length, 1);
+
+  const extBad = await bridge.dispatch('/open-external', { url: 'file:///C:/Windows/System32/calc.exe' });
+  assert.equal(extBad.ok, false);
+
+  const tqOk = await bridge.dispatch('/record-task-quota', { taskId: 't-1', tokens: 120 });
+  assert.equal(tqOk.ok, true);
+  assert.equal(tqOk.merged, 't-1');
+
+  const tqBig = await bridge.dispatch('/record-task-quota', { blob: 'x'.repeat(70 * 1024) });
+  assert.equal(tqBig.ok, false);
+  assert.equal(tqBig.statusCode, 400);
+
+  const conn = await bridge.dispatch('/connector-names', {});
+  assert.deepEqual(conn.connectors, ['github']);
+
+  const pi = await bridge.dispatch('/personal-instructions', { scope: 'workspace' });
+  assert.equal(pi.query, 'workspace');
+
+  const pm = await bridge.dispatch('/project-memory', { action: 'list' });
+  assert.equal(pm.ok, true);
+  assert.equal(pm.pluginMode, true);
+
+  for (const r of [
+    '/host-guard-status',
+    '/cloudcode-context-status',
+    '/native-migration-status',
+    '/plugin-state',
+    '/autoguard-status',
+    '/launcher-status'
+  ]) {
+    const blocked = await bridge.dispatch(r, {});
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.supported, false);
+    assert.equal(blocked.code, 'UNSUPPORTED_IN_IDE_HOST');
+  }
+
+  bridge.dispose();
+});
