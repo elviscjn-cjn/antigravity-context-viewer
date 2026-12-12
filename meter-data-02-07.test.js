@@ -1271,3 +1271,48 @@ test('个人用量分账号：采集端按账本归属产出 dailyByAccount / da
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测账单并锁定真实值 (#258)', () => {
+  // 1. 压缩刚完成时尚无有效压缩后用量 -> afterTokens/releasedTokens 保持 null（不误算 100% 或 0 释放）
+  const pending = core.reconcileCompactionTerminalState(
+    { taskKey: 'cp-258', phase: 'compacting', beforeTokens: 463885, startedAtMs: 1000 },
+    { taskKey: 'cp-258', phase: 'completed', afterTokens: null, afterTokensSource: null, checkpointIndexBefore: 10614, checkpointIndexAfter: 10844 },
+    5000
+  );
+  assert.equal(pending.ignored, false);
+  assert.equal(pending.record.phase, 'completed');
+  assert.equal(pending.record.completedAtMs, 5000);
+  assert.equal(pending.record.afterTokens, null);
+  assert.equal(pending.record.releasedTokens, null);
+
+  // 2. 首轮真实账单到达 -> allowMetricsEnrich=true 回填实测值且保持 completedAtMs 冻结不变
+  const enriched = core.reconcileCompactionTerminalState(
+    pending.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 101311, afterTokensSource: 'actual' },
+    9500
+  );
+  assert.equal(enriched.ignored, false);
+  assert.equal(enriched.record.completedAtMs, 5000, '回填账单不得改写原始冻结完成时间');
+  assert.equal(enriched.record.afterTokens, 101311);
+  assert.equal(enriched.record.afterTokensSource, 'actual');
+  assert.equal(enriched.record.releasedTokens, 362574);
+  assert.equal(enriched.record.releasedPct, 78.2);
+
+  // 3. 锁定 actual 后，后续估算值或重复相同回填均被忽略
+  const downgrade = core.reconcileCompactionTerminalState(
+    enriched.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 495833, afterTokensSource: 'host_estimate' },
+    11000
+  );
+  assert.equal(downgrade.ignored, true);
+  assert.equal(downgrade.reason, 'actual_metrics_already_locked');
+  assert.equal(downgrade.record.afterTokens, 101311);
+
+  const dup = core.reconcileCompactionTerminalState(
+    enriched.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 101311, afterTokensSource: 'actual' },
+    12000
+  );
+  assert.equal(dup.ignored, true);
+  assert.equal(dup.reason, 'metrics_unchanged');
+});

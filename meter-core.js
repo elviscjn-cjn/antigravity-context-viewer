@@ -1693,12 +1693,26 @@
       localMidpoint = (activeRange.chars > 0 && mid <= 0) ? 1 : mid;
     }
 
+    const prevBaselineTokens = (() => {
+      const cands = [options.beforeTokens, prev?.actual, (!prev?.compacted ? prev?.used : null)];
+      for (const c of cands) {
+        const n = number(c);
+        if (n !== null && n > 0) return n;
+      }
+      return null;
+    })();
+
     const hostUsed = number(hCwu?.estimatedTokensUsed ?? hCwu?.estimated_tokens_used);
     const hostStep = Number.isInteger(Number(hCwu?.lastStepIndex ?? hCwu?.last_step_index))
       ? Number(hCwu.lastStepIndex ?? hCwu.last_step_index)
       : -1;
     const hostAfterCompact = Boolean(hCwu?.estimatedAfterCompaction ?? hCwu?.estimated_after_compaction);
-    const canUseHostUsage = hostUsed !== null && hostUsed > 0 && (
+    const hostUsedImplausible = Boolean(
+      hostUsed !== null
+      && prevBaselineTokens !== null
+      && hostUsed >= prevBaselineTokens
+    );
+    const canUseHostUsage = hostUsed !== null && hostUsed > 0 && !hostUsedImplausible && (
       hostAfterCompact || (cpIdx >= 0 && hostStep >= cpIdx)
     );
 
@@ -1733,6 +1747,7 @@
       postCompactEstimate: estimatedUsed,
       postCompactRange: activeRange,
       postCompactSource: estimateSource,
+      hostEstimateRejected: hostUsedImplausible,
       compacted: true,
       checkpointIndex: resolvedCpIndex,
       checkpointCount: resolvedCpCount,
@@ -13415,6 +13430,14 @@
       if (prev.phase === 'completed') {
         if (nextPhase !== 'completed') return { record: prev, ignored: true, reason: 'completed_terminal_protected' };
         if (patch.allowMetricsEnrich !== true) return { record: prev, ignored: true, reason: 'already_completed' };
+        if (prev.afterTokensSource === 'actual' && patch.afterTokensSource !== 'actual') {
+          return { record: prev, ignored: true, reason: 'actual_metrics_already_locked' };
+        }
+        const incomingAfter = patch.afterTokens !== undefined ? patch.afterTokens : prev.afterTokens;
+        const incomingSource = patch.afterTokensSource !== undefined ? patch.afterTokensSource : (prev.afterTokensSource ?? null);
+        if (incomingAfter === prev.afterTokens && incomingSource === (prev.afterTokensSource ?? null)) {
+          return { record: prev, ignored: true, reason: 'metrics_unchanged' };
+        }
       }
       if (terminalPhases.has(prev.phase) && workingPhases.has(nextPhase)) {
         return { record: prev, ignored: true, reason: 'settled_task_ignores_working' };
@@ -13424,6 +13447,7 @@
       }
     }
 
+    const isCompletedEnrich = Boolean(prev && !isNewTask && prev.phase === 'completed' && patch.allowMetricsEnrich === true);
     const cleanPatch = { ...patch };
     delete cleanPatch.isNewTask;
     delete cleanPatch.allowCorrection;
@@ -13435,7 +13459,13 @@
       phase: nextPhase,
       updatedAtMs: nowMs
     };
-    if (Number.isFinite(Number(merged.beforeTokens)) && Number(merged.beforeTokens) > 0
+    if (isCompletedEnrich && Number(prev.completedAtMs) > 0) {
+      merged.completedAtMs = prev.completedAtMs;
+    }
+    if (merged.afterTokens == null) {
+      merged.releasedTokens = null;
+      merged.releasedPct = null;
+    } else if (merged.beforeTokens != null && Number.isFinite(Number(merged.beforeTokens)) && Number(merged.beforeTokens) > 0
       && Number.isFinite(Number(merged.afterTokens)) && Number(merged.afterTokens) >= 0) {
       const rel = Math.max(0, Number(merged.beforeTokens) - Number(merged.afterTokens));
       merged.releasedTokens = rel;
@@ -13443,7 +13473,7 @@
     }
     if (terminalPhases.has(nextPhase)) {
       if (!(Number(merged.completedAtMs) > 0)) merged.completedAtMs = nowMs;
-      merged.settledTaskKey = merged.taskKey || prev?.taskKey || null;
+      merged.settledTaskKey = prev?.settledTaskKey || merged.taskKey || prev?.taskKey || null;
     } else if (isNewTask) {
       merged.completedAtMs = null;
       merged.settledTaskKey = null;

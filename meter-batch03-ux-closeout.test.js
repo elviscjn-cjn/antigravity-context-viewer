@@ -3297,3 +3297,187 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     assert.equal(stEl.textContent, '');
   }
 });
+
+test('Issue #258: 超长会话压缩完成遇虚高宿主估算不锁死 0 释放，并在首轮真实账单到达后自动回填', () => {
+  const cid = 'a336689d-c892-43df-a7f4-9cebdcf42b80';
+  const h = createBatch03Harness({ pathname: `/c/${cid}`, localStorage: { ag_show_turn_footer_stats: 'true' } });
+  try {
+    const startTs = Date.now() - 52000;
+    h.api.updateCompactionProgressForTest(cid, {
+      isNewTask: true,
+      taskKey: `${cid}:${startTs}`,
+      source: 'plugin_manual',
+      phase: 'compacting',
+      startedAtMs: startTs,
+      beforeTokens: 463885,
+      budget: 512000,
+      checkpointIndexBefore: 10614
+    }, '压缩上下文中');
+
+    // 1. 压缩刚结束时仅拿到虚高的宿主估算 495833 >= 463885 -> 结案为 completed，但 afterTokens 置 null 等待同步（不锁死 0 释放）
+    const settled = h.api.reconcileCompactionCompletionForTest(cid, {
+      scannedCpIdx: 10844,
+      inProgressCpIdx: -1,
+      afterTokens: 495833,
+      budget: 512000,
+      latestCompacted: true,
+      skipRender: true
+    });
+    assert.equal(settled, true);
+    const snapPending = h.api.buildCompactionProgressSnapshotForTest();
+    assert.equal(snapPending.phase, 'completed');
+    assert.equal(snapPending.afterContextLabel, '--', '虚高估算被拒后压缩后用量应显示待同步占位而非 495.8K 或 0');
+    const frozenCompletedAt = snapPending.completedAtMs;
+    assert.ok(frozenCompletedAt > 0);
+    const histPending = h.api.getCompactionHistoryForTest(cid);
+    assert.equal(histPending[histPending.length - 1].afterTokens, null);
+    assert.equal(histPending[histPending.length - 1].releasedTokens, null);
+
+    // 1.5 验证 afterTokens=null 时 DOM 尾标显示待同步（绝不误将 Number(null)=0 算成 100.0% 释放）
+    const conv1 = h.makeEl('div');
+    const compactWrap1 = h.makeEl('article');
+    compactWrap1.setAttribute('data-turn-index', '1');
+    const compactEnt1 = h.makeEl('span');
+    compactEnt1.setAttribute('data-slash-command', 'compact');
+    compactEnt1.textContent = 'compact';
+    compactWrap1.appendChild(compactEnt1);
+    const compactTb1 = h.makeEl('div');
+    compactTb1.setAttribute('data-testid', 'cascade-system-message-toolbar');
+    compactTb1.appendChild(h.makeEl('div'));
+    compactWrap1.appendChild(compactTb1);
+    conv1.appendChild(compactWrap1);
+    h.body.appendChild(conv1);
+    h.sandbox.document.querySelectorAll = (sel) => {
+      if (sel.includes('cascade-system-message-toolbar')) return [compactTb1];
+      if (sel.includes('.ag-cm-turn-footer')) return conv1.querySelectorAll('.ag-cm-turn-footer');
+      return [];
+    };
+    h.api.setSessionCallsForTest([
+      { callId: 'c-10844', cascadeId: cid, status: 'final', stepIndex: 10844, timestamp: startTs + 50000, inputTokens: 429781, outputTokens: 5665, cacheReadTokens: 0, totalTokens: 435446 }
+    ]);
+    h.api.renderTurnFooterStatsForTest();
+    const detailNull = compactTb1.querySelector('.ag-cm-compact-footer-detail');
+    assert.ok(detailNull, '压缩轮次应渲染详情节点');
+    assert.equal(detailNull.textContent.includes('100.0%'), false, 'afterTokens=null 不得误算为 100.0% 释放');
+    assert.equal(detailNull.textContent.includes('0.0%'), false, '虚高估算被拒后不得显示 0.0% 释放');
+    assert.match(detailNull.textContent, /待同步|pending/i);
+
+    // 2. 若仅拿到缺少边界覆盖的远端尾部调用（如冷重载 50 轮后），不得误用远端高用量覆盖
+    const ignoredNonContiguous = h.api.enrichCompletedCompactionMetricsForTest(cid, {
+      calls: [{ stepIndex: 10919, inputTokens: 388542, outputTokens: 5713 }],
+      skipRender: true
+    });
+    assert.equal(ignoredNonContiguous, false, '未覆盖检查点边界的晚轮调用不得误回填');
+    assert.equal(h.api.getCompactionHistoryForTest(cid).at(-1).afterTokens, null);
+
+    // 3. 拿到覆盖检查点边界的首轮真实压缩后账单 (step 10848: 63473 + 35462 + 2376 = 101311) -> 准确回填且保持 completedAtMs 不变
+    const enriched = h.api.enrichCompletedCompactionMetricsForTest(cid, {
+      calls: [
+        { stepIndex: 10840, inputTokens: 2324, cacheReadTokens: 460022, outputTokens: 1539 },
+        { stepIndex: 10848, inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 2376 },
+        { stepIndex: 10854, inputTokens: 40869, cacheReadTokens: 84529, outputTokens: 551 }
+      ],
+      budget: 512000,
+      skipRender: true
+    });
+    assert.equal(enriched, true);
+    const histEnriched = h.api.getCompactionHistoryForTest(cid).at(-1);
+    assert.equal(histEnriched.afterTokens, 101311);
+    assert.equal(histEnriched.afterTokensSource, 'actual');
+    assert.equal(histEnriched.releasedTokens, 362574);
+    assert.equal(histEnriched.releasedPct, 78.2);
+    assert.equal(histEnriched.completedAtMs, frozenCompletedAt, '回填真实账单不得改写原始完成时间');
+
+    // 4. 锁定 actual 后，后续再次回填不再变更
+    const secondEnrich = h.api.enrichCompletedCompactionMetricsForTest(cid, {
+      directPostCompactActual: 394255,
+      skipRender: true
+    });
+    assert.equal(secondEnrich, false, '已锁定 actual 后不得被后续增长轮次覆盖');
+    assert.equal(h.api.getCompactionHistoryForTest(cid).at(-1).afterTokens, 101311);
+  } finally {
+    h.dispose();
+  }
+
+  // 5. 回归验证：DOM 尾标在 afterTokens=null 时显示待同步（绝不误将 Number(null)=0 算成 100% 释放），
+  //    且对 localStorage 已持久化的旧脏记录 (463885 -> 495833, 0 释放) 可在获得首轮账单后自动自愈
+  const legacyCid = 'b447790e-d903-44ef-b805-0dfced053c91';
+  const legacyHist = {
+    [legacyCid]: [{
+      cascadeId: legacyCid,
+      taskKey: `${legacyCid}:1797092481358`,
+      source: 'plugin_manual',
+      phase: 'completed',
+      terminalConfirmedBy: 'checkpoint_evidence',
+      startedAtMs: 1797092481358,
+      updatedAtMs: 1797092534142,
+      completedAtMs: 1797092534142,
+      settledTaskKey: `${legacyCid}:1797092481358`,
+      settledCheckpointIndex: 10844,
+      beforeTokens: 463885,
+      afterTokens: 495833,
+      releasedTokens: 0,
+      releasedPct: 0,
+      budget: 512000,
+      checkpointIndexBefore: 10614,
+      checkpointIndexAfter: 10844,
+      progressPct: 100,
+      detail: '',
+      events: []
+    }]
+  };
+  const h2 = createBatch03Harness({
+    pathname: `/c/${legacyCid}`,
+    localStorage: {
+      ag_show_turn_footer_stats: 'true',
+      ag_cm_compaction_history_v1: JSON.stringify(legacyHist)
+    }
+  });
+  try {
+    // 构造压缩轮次 DOM 校验 pending 态与自愈后态
+    const conv = h2.makeEl('div');
+    const compactTurnWrap = h2.makeEl('article');
+    const compactEntity = h2.makeEl('span');
+    compactEntity.setAttribute('data-slash-command', 'compact');
+    compactEntity.textContent = 'compact';
+    compactTurnWrap.appendChild(compactEntity);
+    const compactTb = h2.makeEl('div');
+    compactTb.setAttribute('data-testid', 'cascade-system-message-toolbar');
+    const compactRow = h2.makeEl('div');
+    compactTb.appendChild(compactRow);
+    compactTurnWrap.appendChild(compactTb);
+    conv.appendChild(compactTurnWrap);
+    h2.body.appendChild(conv);
+    h2.sandbox.document.querySelectorAll = (sel) => {
+      if (sel.includes('cascade-system-message-toolbar')) return [compactTb];
+      if (sel.includes('.ag-cm-turn-footer')) return conv.querySelectorAll('.ag-cm-turn-footer');
+      return [];
+    };
+    compactTurnWrap.setAttribute('data-turn-index', '1');
+    h2.api.setSessionCallsForTest([
+      { callId: 'c-legacy-compact', cascadeId: legacyCid, status: 'final', stepIndex: 10844, timestamp: 1797092534142, inputTokens: 429781, outputTokens: 5665, cacheReadTokens: 0, totalTokens: 435446 }
+    ]);
+
+    // 先验证旧脏记录在获得首轮实测账单后完成自愈并保留原 completedAtMs
+    const healed = h2.api.enrichCompletedCompactionMetricsForTest(legacyCid, {
+      calls: [
+        { stepIndex: 10840, inputTokens: 2324, cacheReadTokens: 460022, outputTokens: 1539 },
+        { stepIndex: 10848, inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 2376 }
+      ],
+      budget: 512000
+    });
+    assert.equal(healed, true, '旧版持久化 0 释放脏记录应能被首轮实测账单自动自愈');
+    const healedRec = h2.api.getCompactionHistoryForTest(legacyCid).at(-1);
+    assert.equal(healedRec.afterTokens, 101311);
+    assert.equal(healedRec.releasedTokens, 362574);
+    assert.equal(healedRec.releasedPct, 78.2);
+    assert.equal(healedRec.completedAtMs, 1797092534142);
+
+    h2.api.renderTurnFooterStatsForTest();
+    const detailAfterHeal = compactTb.querySelector('.ag-cm-compact-footer-detail');
+    assert.ok(detailAfterHeal);
+    assert.match(detailAfterHeal.textContent, /78\.2%/);
+  } finally {
+    h2.dispose();
+  }
+});

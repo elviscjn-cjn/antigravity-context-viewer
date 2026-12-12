@@ -6187,3 +6187,48 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   assert.equal(pollOnly.ttftSec, 9);
   assert.equal(pollOnly.outputTokens, 320);
 });
+
+test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算并回退本地中位估算 (#258)', () => {
+  const { analyzeSteps, buildPostCompactSummary, measure } = require('./meter-core');
+  const steps = [
+    { userInput: { userResponse: '超长会话第 37 次压缩' } },
+    { checkpoint: { sessionSummary: '压缩后工作摘要，仅数千字符。'.repeat(20) } }
+  ];
+  const session = analyzeSteps(steps);
+  const sysM = measure('System instructions '.repeat(120));
+  const defM = measure('Tool definitions '.repeat(120));
+
+  // 宿主推送虚高估算 495833 >= 压缩前实测 463885 -> 必须拒绝宿主估算并回退本地中位值
+  const inflated = buildPostCompactSummary({
+    session,
+    system: sysM,
+    definitions: defM,
+    previousLatest: { actual: 463885, budget: 512000, model: 'Gemini 4 Neon (XHigh)' },
+    hostContextWindowUsage: {
+      estimatedTokensUsed: 495833,
+      maxContextTokens: 512000,
+      lastStepIndex: 10844,
+      estimatedAfterCompaction: true
+    }
+  });
+  assert.equal(inflated.hostEstimateRejected, true);
+  assert.equal(inflated.postCompactSource, 'local_post_checkpoint_midpoint');
+  assert.ok(inflated.postCompactEstimate > 0 && inflated.postCompactEstimate < 463885);
+
+  // 正常压缩后宿主估算 42570 < 390914 -> 正常采信宿主估算
+  const normal = buildPostCompactSummary({
+    session,
+    system: sysM,
+    definitions: defM,
+    previousLatest: { actual: 390914, budget: 512000, model: 'Gemini 4 Neon (XHigh)' },
+    hostContextWindowUsage: {
+      estimatedTokensUsed: 42570,
+      maxContextTokens: 512000,
+      lastStepIndex: 317,
+      estimatedAfterCompaction: true
+    }
+  });
+  assert.equal(normal.hostEstimateRejected, false);
+  assert.equal(normal.postCompactSource, 'host_context_window_usage');
+  assert.equal(normal.postCompactEstimate, 42570);
+});
