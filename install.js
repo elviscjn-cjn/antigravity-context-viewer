@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getRawFs, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath } = require('./asar-engine');
+const { loadAsarEngine, builtinAsar, collectUnpackedPaths, getRawFs, getStateDir, getAppDataDir, isIsolatedTestPath, findAsarPath, computeAsarTargetKey } = require('./asar-engine');
 const { inspectMacAsarIntegrity, resignMacAppBundleIfNeeded, logMacBundleResignResult } = require('./macos-binary-utils');
 const { discoverAntigravityCdp, createCdpClient } = require('./local-api');
 const { loadModulesConfig, saveModulesConfig, acquireFileLock, cleanupStaleBundleLockFile, getHostCoreBuildId } = require('./modules-config');
@@ -630,7 +630,7 @@ async function install(options = {}) {
     rawFs.copyFileSync(installed, snapshotFile);
 
     // 5. 建立长期官方原版备份（基于当前目标路径与宿主版本严格物理隔离，若旧备份已损坏则从安全基线重建）
-    const targetKey = crypto.createHash('sha256').update(path.resolve(installed)).digest('hex').slice(0, 8);
+    const targetKey = computeAsarTargetKey(installed);
     const backup = path.join(backupDir, `app-${version}-${targetKey}-base.asar`);
 
     const isReadableAsar = (filePath) => {

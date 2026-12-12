@@ -255,7 +255,7 @@ function backupHostAsarByVersion(options = {}) {
     return { ok: false, reason: 'target_already_patched', error: '当前 app.asar 已包含补丁痕迹，不覆盖纯净原版备份', backupPath: null };
   }
 
-  const targetKey = crypto.createHash('sha256').update(path.resolve(asarPath)).digest('hex').slice(0, 8);
+  const targetKey = computeAsarTargetKey(asarPath);
   const backupDir = path.join(stateDir, 'backups');
   fs.mkdirSync(backupDir, { recursive: true });
   const backupPath = path.join(backupDir, `app-${hostVersion}-${targetKey}-base.asar`);

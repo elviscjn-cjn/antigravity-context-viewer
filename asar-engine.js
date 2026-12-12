@@ -303,11 +303,14 @@ function normalizeTargetPathForCompare(targetPath) {
 }
 
 /**
- * 计算与既有备份命名一致的 8 位目标哈希（保持与 app-<ver>-<key>-base.asar 兼容）
+ * 计算 8 位目标哈希：Windows 路径不区分大小写，统一使用 normalizeTargetPathForCompare
+ * 避免同一 app.asar 因目录名或盘符大小写差异（如 antigravity vs Antigravity）分裂为两个 targetKey 引发双 watch 互抢。
  */
-function computeAsarTargetKey(asarPath) {
+function computeAsarTargetKey(asarPath, platform = process.platform) {
   if (!asarPath || typeof asarPath !== 'string') return 'default';
-  return crypto.createHash('sha256').update(path.resolve(asarPath)).digest('hex').slice(0, 8);
+  const resolved = path.resolve(asarPath);
+  const keyInput = platform === 'win32' ? resolved.toLowerCase() : resolved;
+  return crypto.createHash('sha256').update(keyInput).digest('hex').slice(0, 8);
 }
 
 /**
