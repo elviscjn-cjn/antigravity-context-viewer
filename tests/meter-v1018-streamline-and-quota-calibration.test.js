@@ -374,12 +374,20 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
             {
               accountId: 'acc-a',
               accountScopeKey: 'demo_a@example.com',
-              email: 'demo_a@example.com',
+              email: 'maya.pro@example.com',
+              capabilities: ['Gemini 4 Neon', 'Claude 5.5', 'Gemini 4 Hydrogen'],
               name: 'Demo A',
               isActive: true,
               tierCode: 'PRO',
               tierName: 'Google AI Pro',
-              quotaSnapshot: { pools: [{ poolKey: 'shared_gemini_main', buckets: [{ windowKey: '5h', remainingFraction: 0.85 }] }] }
+              quotaSnapshot: {
+                pools: ['shared_gemini_main', 'shared_3p_pool'].map(poolKey => ({
+                  poolKey,
+                  buckets: ['5h', 'weekly'].map(windowKey => ({
+                    windowKey, remainingFraction: 0.85, resetAtMs: Date.now() + 7200000
+                  }))
+                }))
+              }
             }
           ],
           accountUsageByScope: {
@@ -428,6 +436,26 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
       const flatTabCount = settingsSr ? settingsSr.querySelectorAll('[data-ag-ns-flat-trigger]').length : 0;
       const hubHidden = settingsSr ? Boolean(settingsSr.getElementById('ag-ns-hub')?.hidden) : false;
 
+      const host = document.getElementById('ag-cm-host-settings-page');
+      const tabs = settingsSr.getElementById('ag-ns-flat-tabs');
+      const safeTop = host.getBoundingClientRect().top;
+      host.scrollTop = host.scrollHeight;
+      await new Promise(r => requestAnimationFrame(r));
+      const stickyTop = tabs.getBoundingClientRect().top - safeTop;
+      const activeTab = () => settingsSr.querySelector('[data-ag-ns-flat-trigger][aria-selected="true"]');
+      const step = key => activeTab().dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }));
+      step('ArrowRight');
+      const keyboardTab = activeTab().dataset.agNsFlatTrigger;
+      const movedFocus = settingsSr.activeElement === activeTab();
+      settingsSr.getElementById('ag-ns-root').dir = 'rtl';
+      step('ArrowLeft');
+      const rtlTab = activeTab().dataset.agNsFlatTrigger;
+      const focusStops = tabs.querySelectorAll('[tabindex="0"]').length;
+      const opaque = getComputedStyle(host).backgroundColor;
+      host.setAttribute('data-theme', 'light');
+      host.setAttribute('data-panel-tone', 'light');
+      const lightSurface = getComputedStyle(host).backgroundColor;
+
       // 2. 打开 账号与额度 页
       document.getElementById('ag-cm-host-settings-accounts-nav')?.click();
       await new Promise(r => setTimeout(r, 250));
@@ -438,6 +466,18 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
       const accRect = accPage?.getBoundingClientRect();
       const toggleRect = viewToggle?.getBoundingClientRect();
       const toggleNotClipped = Boolean(accRect && toggleRect && toggleRect.width > 0 && toggleRect.right <= accRect.right + 1);
+
+      const poolTitles = Array.from(accSr.querySelectorAll('.ag-ac-pool-name'), el => el.textContent);
+      const avatar = accSr.querySelector('.ag-ac-item .ag-ac-avatar-ring')?.getBoundingClientRect();
+      const roundAvatar = avatar?.width > 0 && Math.abs(avatar.width - avatar.height) < 1;
+      const noPoolClipping = [760, 590, 360].every(width => {
+        accPage.style.maxWidth = width + 'px';
+        return [...accSr.querySelectorAll('.ag-ac-pool-name, .ag-ac-id-email-text')].every(el => {
+          const a = el.getBoundingClientRect();
+          const owner = el.closest('.ag-ac-pool-capsule, .ag-ac-id-cell').getBoundingClientRect();
+          return a.width > 0 && el.scrollWidth <= el.clientWidth + 1 && a.right <= owner.right + 1 && a.left >= owner.left - 1;
+        });
+      });
 
       // 3. 打开 模型设置 页
       document.getElementById('ag-cm-host-settings-models-nav')?.click();
@@ -451,6 +491,8 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
       const customInpVisible = Boolean(customInpRect && customInpRect.width > 0 && customInpRect.height > 0);
 
       return {
+        stickyTop, keyboardTab, movedFocus, rtlTab, focusStops, opaque, lightSurface,
+        poolTitles, noPoolClipping, roundAvatar,
         navIds,
         settingsCheck,
         flatTabCount,
@@ -469,6 +511,16 @@ test('断言 4 (真 Chromium): Settings 仅 3 插件导航、唯一外层单滚�
       'ag-cm-host-settings-accounts-nav',
       'ag-cm-host-settings-models-nav'
     ], '宿主左侧栏应严格收敛为 3 个清晰一级插件导航项');
+    assert.ok(report.stickyTop >= 12 && report.stickyTop <= 20, '长页滚动后分类栏应停靠在安全区');
+    assert.equal(report.keyboardTab, 'sidebar');
+    assert.equal(report.movedFocus, true);
+    assert.equal(report.rtlTab, 'visual');
+    assert.equal(report.focusStops, 1);
+    assert.equal(report.opaque, 'rgb(24, 24, 24)');
+    assert.equal(report.lightSurface, 'rgb(255, 255, 255)');
+    assert.deepEqual(report.poolTitles, ['Gemini 5H', 'Claude / GPT 5H', 'Gemini 7D', 'Claude / GPT 7D']);
+    assert.equal(report.noPoolClipping, true);
+    assert.equal(report.roundAvatar, true);
     assert.equal(report.flatTabCount, 5);
     assert.equal(report.hubHidden, true);
     assert.equal(report.settingsCheck.pageOverflowY, 'auto');

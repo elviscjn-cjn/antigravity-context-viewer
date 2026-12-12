@@ -214,9 +214,9 @@
       compactionLineHost: '压缩线 {val} · 宿主阈值',
       compactionLineObs: '压缩线 ≈ {val} · 观测估算',
       compactionLineUnlearned: '压缩线：发生过一次确认压缩后显示',
-      nearCompactionTurns: '约 {n} 轮后自动压缩。较早的工具结果会被概括，重要信息请先让助手记下来。',
-      nearCompactionNoTurns: '即将自动压缩。较早的工具结果会被概括，重要信息请先让助手记下来。',
-      nearHardCapWarn: '已接近窗口上限，尚未学到压缩线，后续请求可能被拒绝。',
+      nearCompactionTurns: '约 {n} 轮后自动压缩. 较早的工具结果会被概括，重要信息请先让助手记下来.',
+      nearCompactionNoTurns: '即将自动压缩. 较早的工具结果会被概括，重要信息请先让助手记下来.',
+      nearHardCapWarn: '已接近窗口上限，尚未学到压缩线，后续请求可能被拒绝.',
       detailItemsCount: '{n} 项',
       detailDenomWindow: '分母：窗口上限 {val}',
       detailDenomUsed: '分母：当前已用 {val}',
@@ -263,7 +263,7 @@
       turnCompactingText: '正在自动压缩上下文…',
       turnCompactedBadge: '已压缩',
       turnCompactedReleased: '释放 {val}',
-      turnCompactedHoverHint: '压缩后第一轮的缓存命中率通常会明显下降，这是正常现象。',
+      turnCompactedHoverHint: '压缩后第一轮的缓存命中率通常会明显下降，这是正常现象.',
       overviewSwitchLabel: '精简',
       overviewSwitchToCompactTip: '开启右侧概览精简模式',
       overviewSwitchToFullTip: '当前为精简模式，点击切回完整模式',
@@ -272,8 +272,8 @@
       autoCompactOff: '自动',
       autoCompactMenuOff: '自动',
       autoCompactImmediateTag: '将立即压缩',
-      autoCompactHintOff: '设置越低，消耗上下文越少，会更早地总结较早的消息。',
-      autoCompactHintOn: '达到 {val} ({pct}%) 时自动发送 /compact 总结较早消息。',
+      autoCompactHintOff: '设置越低，消耗上下文越少，会更早地总结较早的消息.',
+      autoCompactHintOn: '达到 {val} ({pct}%) 时自动发送 /compact 总结较早消息.',
       autoCompactCustomLabel: '自定义…',
       autoCompactCustomRangeHint: '50-99%',
       autoCompactCustomPlaceholder: '82% 或 42万',
@@ -300,8 +300,8 @@
       ctxLenRestore: '还原底座',
       ctxLenRestart: '重启生效',
       ctxLenBusy: '处理中…',
-      ctxLenRestoredRestart: '已还原底座默认限制，重启客户端生效。',
-      ctxLenRestored: '已还原底座默认限制。',
+      ctxLenRestoredRestart: '已还原底座默认限制，重启客户端生效.',
+      ctxLenRestored: '已还原底座默认限制.',
       timeSoon: '即将',
       timeAgoMin: '{m} 分钟前',
       timeAgoHour: '{h} 小时前',
@@ -313,12 +313,12 @@
       durMin: '{m} 分钟',
       modeGuideBadge: '新入口',
       modeGuideTitle: '随时切换精简与完整视图',
-      modeGuideDesc: '点击右上角此图标，可在精简侧栏与完整看板间一键切换。',
+      modeGuideDesc: '点击右上角此图标，可在精简侧栏与完整看板间一键切换.',
       modeGuideGotIt: '知道了',
       modeGuideCloseAria: '关闭引导提示',
       headerSwitchFull: '完整模式',
       showcaseTitle: '选择适合你的会话监控模式',
-      showcaseSubtitle: '1.0.17 提供 12 卡实时动态完整面板与轻量精简模式，两种视图随时一键互切。',
+      showcaseSubtitle: '1.0.17 提供 12 卡实时动态完整面板与轻量精简模式，两种视图随时一键互切.',
       showcaseCloseAria: '关闭模式选择引导',
       showcaseCurrentBadge: '当前模式',
       showcaseCompactTitle: '精简模式',
@@ -335,7 +335,7 @@
       showcaseFullBullet3: '6 类画布跨图刷选联动，点击文件与规则即可原地预览源码',
       showcaseFullUseBtn: '使用完整模式',
       showcaseFullKeepBtn: '保持完整模式',
-      showcaseFooterHint: '随时可通过宿主顶栏切换图标、面板顶栏 [⇄ 精简/完整模式] 按钮或插件设置页互切。'
+      showcaseFooterHint: '随时可通过宿主顶栏切换图标、面板顶栏 [⇄ 精简/完整模式] 按钮或插件设置页互切.'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -393,9 +393,9 @@
       compactionLineHost: '壓縮線 {val} · 宿主閾值',
       compactionLineObs: '壓縮線 ≈ {val} · 觀測估算',
       compactionLineUnlearned: '壓縮線：發生過一次確認壓縮後顯示',
-      nearCompactionTurns: '約 {n} 輪後自動壓縮。較早的工具結果會被概括，重要資訊請先讓助手記下來。',
-      nearCompactionNoTurns: '即將自動壓縮。較早的工具結果會被概括，重要資訊請先讓助手記下來。',
-      nearHardCapWarn: '已接近視窗上限，尚未學到壓縮線，後續請求可能被拒絕。',
+      nearCompactionTurns: '約 {n} 輪後自動壓縮. 較早的工具結果會被概括，重要資訊請先讓助手記下來.',
+      nearCompactionNoTurns: '即將自動壓縮. 較早的工具結果會被概括，重要資訊請先讓助手記下來.',
+      nearHardCapWarn: '已接近視窗上限，尚未學到壓縮線，後續請求可能被拒絕.',
       detailItemsCount: '{n} 項',
       detailDenomWindow: '分母：視窗上限 {val}',
       detailDenomUsed: '分母：目前己用 {val}',
@@ -442,7 +442,7 @@
       turnCompactingText: '正在自動壓縮上下文…',
       turnCompactedBadge: '已壓縮',
       turnCompactedReleased: '釋放 {val}',
-      turnCompactedHoverHint: '壓縮後第一輪的快取命中率通常會明顯下降，這是正常現象。',
+      turnCompactedHoverHint: '壓縮後第一輪的快取命中率通常會明顯下降，這是正常現象.',
       overviewSwitchLabel: '精簡',
       overviewSwitchToCompactTip: '開啟右側概覽精簡模式',
       overviewSwitchToFullTip: '目前為精簡模式，點擊切回完整模式',
@@ -451,8 +451,8 @@
       autoCompactOff: '自動',
       autoCompactMenuOff: '自動',
       autoCompactImmediateTag: '將立即壓縮',
-      autoCompactHintOff: '設定越低，消耗上下文越少，會更早地總結較早的訊息。',
-      autoCompactHintOn: '達到 {val} ({pct}%) 時自動發送 /compact 總結較早訊息。',
+      autoCompactHintOff: '設定越低，消耗上下文越少，會更早地總結較早的訊息.',
+      autoCompactHintOn: '達到 {val} ({pct}%) 時自動發送 /compact 總結較早訊息.',
       autoCompactCustomLabel: '自訂…',
       autoCompactCustomRangeHint: '50-99%',
       autoCompactCustomPlaceholder: '82% 或 42萬',
@@ -479,8 +479,8 @@
       ctxLenRestore: '還原底座',
       ctxLenRestart: '重啟生效',
       ctxLenBusy: '處理中…',
-      ctxLenRestoredRestart: '已還原底座預設限制，重啟用戶端生效。',
-      ctxLenRestored: '已還原底座預設限制。',
+      ctxLenRestoredRestart: '已還原底座預設限制，重啟用戶端生效.',
+      ctxLenRestored: '已還原底座預設限制.',
       timeSoon: '即將',
       timeAgoMin: '{m} 分鐘前',
       timeAgoHour: '{h} 小時前',
@@ -492,12 +492,12 @@
       durMin: '{m} 分鐘',
       modeGuideBadge: '新入口',
       modeGuideTitle: '隨時切換精簡與完整檢視',
-      modeGuideDesc: '點擊右上角此圖示，可在精簡側欄與完整看板間一鍵切換。',
+      modeGuideDesc: '點擊右上角此圖示，可在精簡側欄與完整看板間一鍵切換.',
       modeGuideGotIt: '知道了',
       modeGuideCloseAria: '關閉引導提示',
       headerSwitchFull: '完整模式',
       showcaseTitle: '選擇適合你的工作階段監控模式',
-      showcaseSubtitle: '1.0.17 提供 12 卡即時動態完整面板與輕量精簡模式，兩種檢視隨時一鍵互切。',
+      showcaseSubtitle: '1.0.17 提供 12 卡即時動態完整面板與輕量精簡模式，兩種檢視隨時一鍵互切.',
       showcaseCloseAria: '關閉模式選擇引導',
       showcaseCurrentBadge: '目前模式',
       showcaseCompactTitle: '精簡模式',
@@ -514,7 +514,7 @@
       showcaseFullBullet3: '6 類畫布跨圖刷選聯動，點擊檔案與規則即可原地預覽原始碼',
       showcaseFullUseBtn: '使用完整模式',
       showcaseFullKeepBtn: '保持完整模式',
-      showcaseFooterHint: '隨時可透過宿主頂欄切換圖示、面板頂欄 [⇄ 精簡/完整模式] 按鈕或外掛設定頁互切。'
+      showcaseFooterHint: '隨時可透過宿主頂欄切換圖示、面板頂欄 [⇄ 精簡/完整模式] 按鈕或外掛設定頁互切.'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -3366,14 +3366,14 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-row {
       display: grid;
-      grid-template-columns: 9px minmax(0, 1fr) auto 44px;
+      grid-template-columns: 9px minmax(0, 1fr) 58px 46px;
+      font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 6px;
       padding: 3.5px 6px;
       margin: 0 -6px;
       border-radius: 6px;
       font-size: 11.5px;
-      font-variant-numeric: tabular-nums;
       outline: none;
       transition: background-color 110ms ease;
     }
@@ -3671,7 +3671,8 @@
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row {
       display: grid;
-      grid-template-columns: 9px minmax(0, 1fr) auto 42px;
+      grid-template-columns: 9px minmax(0, 1fr) 58px 46px;
+      font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 6px;
       padding: 3px 4px;
@@ -3731,7 +3732,8 @@
     }
     [data-ag-native-popover-compact="true"] .ag-cp-subrow {
       display: grid;
-      grid-template-columns: 7px minmax(0, 1fr) auto 40px;
+      grid-template-columns: 7px minmax(0, 1fr) 58px 46px;
+      font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 6px;
       color: var(--ag-cp-sub);
@@ -3785,7 +3787,8 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-subrow {
       display: grid;
-      grid-template-columns: 8px minmax(0, 1fr) auto 42px;
+      grid-template-columns: 8px minmax(0, 1fr) 58px 46px;
+      font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 6px;
       cursor: default;
@@ -4275,6 +4278,11 @@
       color: var(--ag-cp-muted);
       cursor: not-allowed;
       text-decoration: none;
+    }
+    #${COMPACT_ROOT_ID} [data-testid="ag-compact-quota-refresh"] {
+      min-inline-size: 8em;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-refresh-icon {
       display: inline-flex;
@@ -7134,7 +7142,7 @@
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
 
-      const fullBtn = mk('button', 'ag-cp-link-btn', `${copy.backToFull} ›`);
+      const fullBtn = mk('button', 'ag-cp-hdr-switch-btn', `⇄ ${copy.headerSwitchFull || copy.backToFull}`);
       fullBtn.type = 'button';
       fullBtn.setAttribute('data-testid', 'ag-compact-switch-full');
       fullBtn.title = copy.backToFullTitle;

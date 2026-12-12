@@ -22161,13 +22161,17 @@
         ? (data.lastSpeedEval?.badge?.text || t('composer.remoteChat'))
         : (isPendingQueued ? t('composer.speedQueued') : (isPendingWait ? t('composer.speedWaiting') : '—')));
 
-    const speedDisplayText = isolateRtlNumericSegments((data.loading && turnsCount === 0 && stepsCount === 0)
-      ? t('badge.reading')
-      : t('composer.speedTurns', {
-        turns: hasTurnsData ? turnsCount : '—',
-        steps: hasStepsData ? stepsCount : '—',
-        speed: speedStr
-      }));
+    const counts = { turns: turnsCount, steps: stepsCount, speed: speedStr };
+    const speedDisplayText = isolateRtlNumericSegments(
+      data.loading && !turnsCount && !stepsCount ? t('badge.reading')
+        : hasTurnsData && hasStepsData
+          ? t(speedStr === '—' ? 'composer.turnsSteps' : 'composer.speedTurns', counts)
+          : [
+              hasTurnsData ? t('composer.turnsShort', { n: turnsCount }) : '',
+              hasStepsData ? t('fsp.kpi.stepsN', { n: stepsCount }) : '',
+              speedStr === '—' ? '' : speedStr
+            ].filter(Boolean).join(' · ') || '—'
+    );
 
     // 2. 会话 Token 用量与缓存命中率（保留真实 0%，缺失显示 —）
     const csSummary = computeSessionCacheHitSummarySafe(paneCalls);
@@ -22190,10 +22194,8 @@
     }
     const hitPctStr = hitPct !== null ? `${hitPct}%` : '—';
     const compactTokensVal = hasRealUsageData ? formatReqCompactTokens(grandTotal) : '—';
-    const tokenCacheText = t('composer.tokenCache', {
-      tokens: compactTokensVal,
-      hit: hitPctStr
-    });
+    const tokenCacheText = hitPct === null ? compactTokensVal
+      : t('composer.tokenCache', { tokens: compactTokensVal, hit: hitPctStr });
     const tokenCacheTip = t('composer.tokenCacheTitle', {
       tokens: hasRealUsageData ? `${compactTokensVal} tok` : '—',
       hit: hitPctStr
@@ -24243,7 +24245,7 @@
         if (turnFooterHoverActiveBadge === badge && turnFooterHoverCardEl?.isConnected) {
           renderTurnFooterHoverCard(badge);
         }
-        const nextAria = `${text}。${titleLines.slice(1).join('；')}`;
+        const nextAria = `${text}. ${titleLines.slice(1).join('；')}`;
         if (badge.getAttribute('aria-label') !== nextAria) badge.setAttribute('aria-label', nextAria);
         badge.__agRenderSig = turnFooterSig;
 
@@ -25740,6 +25742,8 @@
   const ctxCapModelMaxEl = el('ctx-cap-model-max');
   const ctxCapClientPolicyEl = el('ctx-cap-client-policy');
   const ctxCapDefaultEl = el('ctx-cap-default');
+  const ctxCapPolicyNote = el('ctx-cap-policy-note');
+  const ctxCapStrategyNote = el('ctx-cap-strategy-note');
   const ctxCapRangeEl = el('ctx-cap-range');
   const ctxCapFormulaEl = el('ctx-cap-formula');
   const ctxRefSavedEl = el('ctx-ref-saved');
@@ -25878,6 +25882,7 @@
   let manualModelSelection = false;
   let ctxDraft = { mode: 'default', limitTokens: CTX_DEFAULT_TOKENS };
   let ctxDraftDirty = false;
+  let explicitMaxDraft = null;
   let lastAutoObservedBudget = 0;
   let needsRestartAfterApply = false;
   let unlockNeedsRestartAfterApply = false;
@@ -29982,7 +29987,7 @@
         } else if (prod.notice) {
           const noticeTag = document.createElement('span');
           noticeTag.className = 'ctx-product-row-notice-tag';
-          noticeTag.textContent = 'Notice';
+          noticeTag.textContent = t('models.notice.label');
           noticeTag.title = typeof prod.notice === 'string' ? prod.notice : JSON.stringify(prod.notice);
           left.appendChild(noticeTag);
         }
@@ -30501,6 +30506,8 @@
         ? `${fmt(capSummary.modelTheoreticalMaxTokens)} tokens`
         : t('models.cap.metaUnknown');
     }
+    if (ctxCapPolicyNote) ctxCapPolicyNote.textContent = '';
+    if (ctxCapStrategyNote) ctxCapStrategyNote.textContent = '';
     if (ctxCapClientPolicyEl) {
       if (!runtimePolicy || runtimePolicy.runtimeState === 'unknown') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyUnknown');
@@ -30513,22 +30520,23 @@
       } else if (proxyInfo) {
         if (runtimePolicy.runtimeMode === 'dynamic') {
           ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyDynamic')}`;
-        } else if (runtimePolicy.runtimeMode === 'percent') {
-          const resolvedTxt = capSummary?.currentStrategyDefaultBudget != null
-            ? ` (${fmt(capSummary.currentStrategyDefaultBudget)} tokens)`
-            : '';
-          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}${resolvedTxt}`;
+        } else if (runtimePolicy.runtimeMode === 'percent' && capSummary?.currentStrategyDefaultBudget != null) {
+          ctxCapClientPolicyEl.textContent = `${fmt(capSummary.currentStrategyDefaultBudget)} tokens`;
+          if (ctxCapPolicyNote) ctxCapPolicyNote.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
         } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
-          ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.policyFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) })}`;
+          ctxCapClientPolicyEl.textContent = `${fmt(runtimePolicy.currentClientLimitTokens)} tokens`;
+          if (ctxCapPolicyNote) ctxCapPolicyNote.textContent = `${proxyInfo.badgeLabel} · ${t('models.cap.fixedLabel')}`;
         } else {
           ctxCapClientPolicyEl.textContent = `${proxyInfo.badgeLabel} · ${proxyInfo.modeLabel}`;
         }
       } else if (runtimePolicy.runtimeMode === 'dynamic') {
         ctxCapClientPolicyEl.textContent = t('models.cap.policyDynamic');
       } else if (runtimePolicy.runtimeMode === 'fixed' && runtimePolicy.currentClientLimitTokens != null) {
-        ctxCapClientPolicyEl.textContent = t('models.cap.policyFixed', { limit: fmt(runtimePolicy.currentClientLimitTokens) });
+        ctxCapClientPolicyEl.textContent = `${fmt(runtimePolicy.currentClientLimitTokens)} tokens`;
+        if (ctxCapPolicyNote) ctxCapPolicyNote.textContent = t('models.cap.fixedLabel');
       } else {
-        ctxCapClientPolicyEl.textContent = t('models.cap.policyDefault');
+        ctxCapClientPolicyEl.textContent = `${fmt(runtimePolicy.currentClientLimitTokens ?? CTX_DEFAULT_TOKENS)} tokens`;
+        if (ctxCapPolicyNote) ctxCapPolicyNote.textContent = t('models.cap.defaultLabel');
       }
     }
     if (ctxCapDefaultEl) {
@@ -30543,7 +30551,8 @@
         } else {
           stratNote = t('models.cap.stratDefault');
         }
-        ctxCapDefaultEl.textContent = `${fmt(capSummary.currentStrategyDefaultBudget)} tokens${stratNote}`;
+        ctxCapDefaultEl.textContent = `${fmt(capSummary.currentStrategyDefaultBudget)} tokens`;
+        if (ctxCapStrategyNote) ctxCapStrategyNote.textContent = stratNote.trim().replace(/^[（(](.*)[）)]$/, '$1');
       } else if (runtimePolicy && !runtimePolicy.policyKnown) {
         ctxCapDefaultEl.textContent = t('models.cap.defaultUnknownPolicy');
       } else {
@@ -30934,7 +30943,12 @@
       }
     }
 
-    const btns = ctxPresetGrid?.children || [];
+    const btns = Array.from(ctxPresetGrid?.querySelectorAll?.('.ctx-preset-btn') || ctxPresetGrid?.children || []);
+    const fixedMatch = targetMode === 'fixed' && targetLimit != null && btns.some(btn =>
+      btn.dataset?.ctxMode === 'fixed' && Number(btn.dataset.ctxLimit) === targetLimit);
+    const preferMax = targetMode === 'fixed' && knownEnvMax != null && targetLimit === knownEnvMax
+      && policyKnown && knownModelMax != null && (ctxDraft === explicitMaxDraft || !fixedMatch);
+    let hasSelection = false;
     const applyPresetState = btn => {
       if (!btn) return;
       const bMode = btn.getAttribute?.('data-ctx-mode') || btn.dataset?.ctxMode;
@@ -30966,24 +30980,18 @@
       }
       if ('title' in btn) btn.title = disableReason;
 
-      const matched = !disabled && (
-        (bMode === 'model_max' && targetMode === 'fixed' && knownEnvMax != null && targetLimit === knownEnvMax) ||
-        (bMode === targetMode && (targetMode !== 'fixed' || bLim === targetLimit))
-      );
+      const matched = !disabled && (preferMax
+        ? bMode === 'model_max'
+        : bMode === targetMode && (targetMode !== 'fixed' || (targetLimit != null && bLim === targetLimit)));
+      if (matched) hasSelection = true;
       if (btn.classList) {
         if (matched) btn.classList.add('active');
         else btn.classList.remove('active');
       }
       btn.setAttribute?.('aria-pressed', String(Boolean(matched)));
     };
-    if (typeof ctxPresetGrid?.querySelectorAll === 'function') {
-      const list = ctxPresetGrid.querySelectorAll('.ctx-preset-btn');
-      if (list && typeof list.length === 'number') {
-        for (let i = 0; i < list.length; i++) applyPresetState(list[i]);
-      }
-    } else if (Array.isArray(btns)) {
-      for (const b of btns) applyPresetState(b);
-    }
+    btns.forEach(applyPresetState);
+    ctxCustomInput?.parentElement?.classList?.toggle?.('is-custom', targetMode === 'fixed' && !hasSelection);
 
     if (ctxCustomInput && 'value' in ctxCustomInput) {
       if (targetMode === 'dynamic') {
@@ -31245,6 +31253,7 @@
         return;
       }
       ctxDraft = { mode: 'fixed', limitTokens: cap.maxAdjustableTokens };
+      explicitMaxDraft = ctxDraft;
     } else {
       const lim = Number(rawLim || 512000);
       ctxDraft = { mode: 'fixed', limitTokens: lim };
@@ -60874,7 +60883,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const nt = document.createElement('span');
           nt.className = 'quota-chip-notice';
           nt.title = m.noticeText;
-          nt.textContent = m.noticeTitle || 'Notice';
+          nt.textContent = m.noticeTitle || t('models.notice.label');
           chip.appendChild(nt);
         }
         chipNodes.push(chip);
@@ -60905,7 +60914,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       ) {
         setQuotaHiddenIfChanged(curAlertEl, false);
         setQuotaAttrIfChanged(curAlertEl, 'data-kind', 'notice');
-        setQuotaTextIfChanged(curAlertEl, `Notice: ${view.currentModel.noticeText}`);
+        setQuotaTextIfChanged(curAlertEl, t('models.hint.notice', { text: view.currentModel.noticeText }));
       } else {
         setQuotaHiddenIfChanged(curAlertEl, true);
       }
@@ -62955,11 +62964,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       protocolEvidence: {
         checkedVersion: '2.32.1',
         rpcCountChecked: 375,
-        conclusion: '在已检查的 Antigravity 2.32.1 语言服务 375 个 RPC 和响应中，未发现明确的 Prompt Cache 续期或 TTL 接口，响应亦未见 cacheWriteTokens 或 cacheTtl；因此不展示虚构到期倒计时，缓存保活保持待验证/默认关闭。',
+        conclusion: '在已检查的 Antigravity 2.32.1 语言服务 375 个 RPC 和响应中，未发现明确的 Prompt Cache 续期或 TTL 接口，响应亦未见 cacheWriteTokens 或 cacheTtl；因此不展示虚构到期倒计时，缓存保活保持待验证/默认关闭.',
         minimalExperimentPlan: {
           targetModel: 'Gemini 4 Hydrogen (High)',
           totalRequestsPlanned: 5,
-          groupB: '实验组（3 次请求，含 1 次 "ok" 心跳）对比对照组（2 次请求，无保活），约 20K 固定只读前缀、预计总输出 60~150 tok，待维护者确认后再发实验请求。'
+          groupB: '实验组（3 次请求，含 1 次 "ok" 心跳）对比对照组（2 次请求，无保活），约 20K 固定只读前缀、预计总输出 60~150 tok，待维护者确认后再发实验请求.'
         }
       }
     };

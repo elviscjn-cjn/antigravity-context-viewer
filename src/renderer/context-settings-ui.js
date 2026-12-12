@@ -100,7 +100,7 @@ const {
       mainCapsuleTitle: '主窗五槽位胶囊',
       mainCapsuleDesc: '在主窗会话头打开 IDE 左侧显示五槽位指标胶囊，关闭后完全回到原生界面',
       topbarUsageStyleTitle: '右上角用量呈现',
-      topbarUsageStyleDesc: '在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI',
+      topbarUsageStyleDesc: '在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI',
       topbarUsageStyleCapsule: '五槽位胶囊',
       topbarUsageStyleClassic: '经典数字条',
       topbarUsageStyleOff: '隐藏',
@@ -197,7 +197,7 @@ const {
       mainCapsuleTitle: '主視窗五槽位膠囊',
       mainCapsuleDesc: '在主視窗工作階段頂部開啟 IDE 左側顯示五槽位指標膠囊，關閉後完全回到原生介面',
       topbarUsageStyleTitle: '右上角用量呈現',
-      topbarUsageStyleDesc: '在五槽位圖示膠囊與經典數字列間直接切換 · 經典列展示額度、上下文、速率、總量與 CLI',
+      topbarUsageStyleDesc: '在五槽位圖示膠囊與經典數字列間直接切換 · 經典列展示額度、上下文、速率、總量與 CLI',
       topbarUsageStyleCapsule: '五槽位膠囊',
       topbarUsageStyleClassic: '經典數字列',
       topbarUsageStyleOff: '隱藏',
@@ -652,7 +652,7 @@ const {
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
-  padding: 28px 32px 36px;
+  padding: 28px 40px 48px 24px;
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
@@ -661,7 +661,11 @@ const {
   font-family: inherit;
 }
 
-.ag-ns-page.is-accounts-wide { max-width: 960px; padding: 28px 32px 36px; }
+.ag-ns-page.is-accounts-wide {
+  max-width: 960px;
+  container: accounts / inline-size;
+}
+.ag-ns-page[dir="rtl"] { padding-inline: 24px 40px; }
 svg[hidden] {
   display: none !important;
 }
@@ -680,22 +684,38 @@ svg[hidden] {
   padding-left: 42px;
 }
 .ag-ns-flat-tabs {
-  display: flex;
-  align-items: center;
+  position: sticky;
+  top: 16px;
+  z-index: 65;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
-  flex-wrap: wrap;
   margin: 0 0 20px;
   padding: 4px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 1px solid var(--ag-ns-border-card);
-  background: var(--ag-ns-bg-inset);
+  background: color-mix(in srgb, var(--ag-ns-text-primary) 4%, var(--ag-hs-surface, var(--ag-ns-bg-content)));
+  box-shadow: 0 -18px 0 18px var(--ag-hs-surface, var(--ag-ns-bg-content)), 0 6px 10px -4px rgba(0, 0, 0, 0.16);
+}
+#ag-ns-root { container: preferences / inline-size; }
+#ag-ns-btn-open-composer-glow-tuning::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 3px;
+  border-block-end: 1.5px solid;
+  border-inline-end: 1.5px solid;
+  transform: rotate(-45deg);
+}
+[dir="rtl"] #ag-ns-btn-open-composer-glow-tuning::after { transform: rotate(45deg); }
+@container preferences (max-width: 500px) {
+  .ag-ns-flat-tabs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); }
 }
 .ag-ns-flat-tab {
   appearance: none;
-  flex: 1 1 auto;
-  min-width: 96px;
-  height: 32px;
-  padding: 0 12px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -703,8 +723,9 @@ svg[hidden] {
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -719,9 +740,9 @@ svg[hidden] {
 .ag-ns-flat-tab[aria-selected="true"] {
   color: var(--ag-ns-text-primary);
   font-weight: 600;
-  background: var(--ag-ns-bg-btn);
-  border-color: var(--ag-ns-border-control);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  background: color-mix(in srgb, var(--ag-ns-accent) 14%, var(--ag-hs-surface, var(--ag-ns-bg-content)));
+  border-color: color-mix(in srgb, var(--ag-ns-accent) 52%, transparent);
+  box-shadow: inset 0 -2px var(--ag-ns-accent);
 }
 .ag-ns-flat-tab:active {
   transform: scale(0.97);
@@ -884,7 +905,8 @@ svg[hidden] {
   font-weight: 400;
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .ag-ns-row-desc.is-error { color: var(--ag-ns-danger); }
@@ -1767,6 +1789,8 @@ svg[hidden] {
   border-radius: 999px;
   padding: 0;
   flex-shrink: 0;
+  aspect-ratio: 1;
+  align-self: center;
 }
 .ag-ac-avatar-ring.is-xs {
   margin-top: 1px;
@@ -1799,7 +1823,7 @@ svg[hidden] {
 }
 .ag-ac-avatar-ring.is-paid-ring .ag-ac-avatar-ring-gap {
   padding: 1.5px;
-  background: var(--ag-ns-bg-card, #18181b);
+  background: var(--ag-hs-surface, var(--ag-ns-bg-content));
 }
 .ag-ac-avatar-ring.is-xs.is-paid-ring .ag-ac-avatar-ring-gap {
   padding: 1.25px;
@@ -1808,7 +1832,8 @@ svg[hidden] {
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  flex: 0 0 36px;
+  flex: none;
+  aspect-ratio: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1819,8 +1844,8 @@ svg[hidden] {
   user-select: none;
   position: relative;
 }
-.ag-ac-avatar.is-sm { width: 28px; height: 28px; flex-basis: 28px; font-size: 11.5px; }
-.ag-ac-avatar.is-xs { width: 24px; height: 24px; flex-basis: 24px; font-size: 10.5px; margin-top: 0; }
+.ag-ac-avatar.is-sm { width: 28px; height: 28px; font-size: 11.5px; }
+.ag-ac-avatar.is-xs { width: 22px; height: 22px; font-size: 10.5px; margin-top: 0; }
 .ag-ac-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ag-ac-hero-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-ac-hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1959,10 +1984,23 @@ svg[hidden] {
   box-shadow: var(--ag-ns-seg-shadow);
 }
 
-/* 三区列表骨架：左区身份 | 中区双列多池配额 | 右区时间与精简图标操作 */
+.is-accounts-wide {
+  --ag-ac-columns: minmax(0, 1.1fr) minmax(0, 2fr) 122px;
+}
+#ag-ac-sort-high-quota {
+  position: relative;
+  margin-inline-start: 8px;
+}
+#ag-ac-sort-high-quota::before {
+  content: "";
+  position: absolute;
+  inset-block: 20%;
+  inset-inline-start: -7px;
+  border-inline-start: 1px solid var(--ag-ns-border-control);
+}
 .ag-ac-list-header {
   display: grid;
-  grid-template-columns: minmax(144px, 1.15fr) minmax(240px, 2.35fr) minmax(96px, auto);
+  grid-template-columns: var(--ag-ac-columns);
   align-items: center;
   gap: 10px;
   padding: 8px 14px;
@@ -1972,7 +2010,7 @@ svg[hidden] {
   color: var(--ag-ns-text-muted);
 }
 .ag-ac-col-right-head {
-  text-align: right;
+  text-align: end;
 }
 
 .ag-ac-rows { display: flex; flex-direction: column; }
@@ -2003,7 +2041,7 @@ svg[hidden] {
 
 .ag-ac-item-summary {
   display: grid;
-  grid-template-columns: minmax(144px, 1.15fr) minmax(240px, 2.35fr) minmax(96px, auto);
+  grid-template-columns: var(--ag-ac-columns);
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
@@ -2024,9 +2062,10 @@ svg[hidden] {
 
 /* 左区：账号身份 + 真实套餐徽标 + 精简模型能力标签 */
 .ag-ac-id-cell {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 .ag-ac-status-dot {
@@ -2041,8 +2080,10 @@ svg[hidden] {
 .ag-ac-status-dot.is-danger { background: var(--ag-ns-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ag-ns-danger) 20%, transparent); }
 .ag-ac-status-dot.is-warn { background: var(--ag-ns-warn); }
 
-.ag-ac-id-info { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 5px; }
+.ag-ac-id-info { display: contents; }
+.ag-ac-id-info > :not(.ag-ac-id-email-btn) { grid-column: 1 / -1; }
 .ag-ac-id-email-btn {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2054,16 +2095,17 @@ svg[hidden] {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 .ag-ac-id-email-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
 .ag-ac-item.is-active .ag-ac-id-email-btn {
   color: var(--ag-ns-accent-text);
 }
 .ag-ac-id-email-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+  white-space: normal;
+  line-height: 1.35;
 }
 .ag-ac-id-subname {
   font-size: 11px;
@@ -2097,8 +2139,10 @@ svg[hidden] {
 .ag-ac-mini-tag.is-danger { background: rgba(239, 68, 68, 0.14); color: var(--ag-ns-danger); border-color: rgba(239, 68, 68, 0.36); }
 .ag-ac-mini-tag.is-warn { background: rgba(245, 158, 11, 0.14); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.36); }
 .ag-ac-mini-tag.is-cap-argon { background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent); color: var(--ag-ns-accent-text); border-color: color-mix(in srgb, var(--ag-ns-accent-border) 36%, transparent); }
-.ag-ac-mini-tag.is-cap-claude { background: rgba(245, 158, 11, 0.12); color: var(--ag-ns-warn); border-color: rgba(245, 158, 11, 0.30); }
-.ag-ac-mini-tag.is-cap-gpt { background: rgba(16, 185, 129, 0.12); color: var(--ag-ns-ok); border-color: rgba(16, 185, 129, 0.30); }
+.ag-ac-mini-tag:is(.is-cap-claude, .is-cap-gpt) {
+  color: var(--ag-ns-text-secondary);
+  background: var(--ag-ns-bg-inset);
+}
 
 /* 中区：2 列紧凑多池配额胶囊网格 + 中部细进度条 + 下方剩余 Token 预估标注 */
 .ag-ac-pools-cell {
@@ -2115,13 +2159,15 @@ svg[hidden] {
   min-height: 44px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 4px;
   padding: 5px 8px 6px;
   border-radius: 8px;
   background: var(--ag-ns-bg-inset);
   border: 1px solid var(--ag-ns-border-divider);
-  overflow: hidden;
+  overflow: clip;
+  contain: paint;
+  container: pool / inline-size;
   font-size: 10.5px;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -2129,9 +2175,9 @@ svg[hidden] {
   transition: border-color 180ms ease, background-color 180ms ease;
 }
 .ag-ac-pool-top {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
   min-width: 0;
 }
@@ -2296,14 +2342,14 @@ svg[hidden] {
 }
 .ag-ac-pool-est-val {
   min-width: 0;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .ag-ac-pool-est-tag {
-  flex-shrink: 0;
+  max-width: 100%;
   font-size: 9.5px;
   color: var(--ag-ns-text-muted);
   opacity: 0.88;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ag-ac-pool-left {
@@ -2328,9 +2374,9 @@ svg[hidden] {
 .ag-ac-pool-name {
   font-weight: 600;
   color: var(--ag-ns-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
 }
 .ag-ac-pool-reset {
   position: relative;
@@ -2344,17 +2390,19 @@ svg[hidden] {
   white-space: nowrap;
   flex-shrink: 0;
 }
+.ag-ac-pool-reset[hidden] { display: none; }
 .ag-ac-pool-reset.is-soon { color: var(--ag-ns-warn); }
 .ag-ac-pool-pct {
   position: relative;
   z-index: 1;
   min-width: 26px;
-  text-align: right;
+  text-align: end;
   font-weight: 700;
   font-size: 10.5px;
   color: var(--ag-ns-ok);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   flex-shrink: 0;
 }
 .ag-ac-pool-pct[data-tone="warn"] { color: var(--ag-ns-warn); }
@@ -2401,15 +2449,18 @@ svg[hidden] {
   font-size: 11px;
   color: var(--ag-ns-text-muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: end;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .ag-ac-ops-cell {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
-  flex-wrap: nowrap;
-  min-width: 120px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 122px;
+  max-width: 100%;
 }
 .ag-ac-icon-btn {
   flex: 1 1 0;
@@ -2618,15 +2669,23 @@ svg[hidden] {
   }
 }
 
-@media (max-width: 920px) {
-  .ag-ac-list-header {
-    grid-template-columns: minmax(150px, 1fr) minmax(240px, 1.8fr) auto;
-  }
-  .ag-ac-item-summary {
-    grid-template-columns: minmax(150px, 1fr) minmax(240px, 1.8fr) auto;
-  }
-  .ag-ac-rows.is-cards,
-  .ag-ac-detail-grid { grid-template-columns: 1fr; }
+@container pool (max-width: 172px) {
+  .ag-ac-pool-top { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
+  .ag-ac-pools-cell:has(.ag-ac-pool-reset:not([hidden])) .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
+  .ag-ac-pool-reset { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+}
+@container pool (max-width: 130px) {
+  .ag-ac-pool-top { grid-template-columns: 1fr; }
+  .ag-ac-pool-pct { text-align: start; }
+}
+@container accounts (max-width: 675px) {
+  .ag-ac-rows.is-cards, .ag-ac-detail-grid { grid-template-columns: 1fr; }
+  .ag-ac-list-header { display: none; }
+  .ag-ac-item-summary { grid-template-columns: 1fr; }
+  .ag-ac-right-cell { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+}
+@container accounts (max-width: 348px) {
+  .ag-ac-pools-cell, .ag-ac-rows.is-cards .ag-ac-pools-cell { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .ag-ns-page { padding: 18px 16px 44px; }
@@ -3062,7 +3121,7 @@ svg[hidden] {
   line-height: 1.35;
 }
 .ag-ac-api-value-line {
-  margin-top: 3px;
+  text-wrap: pretty;
   font-size: 11px;
   color: var(--ag-ns-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -3317,7 +3376,7 @@ svg[hidden] {
       <div id="ag-ns-row-topbar-usage-style" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-topbarUsageStyle" class="ag-ns-row-title">右上角用量呈现</div>
-          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI</div>
+          <div id="ag-ns-desc-topbarUsageStyle" class="ag-ns-row-desc">在五槽位图标胶囊与经典数字条间直接切换 · 经典条展示额度、上下文、速率、总量与 CLI</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-seg" role="radiogroup" aria-labelledby="ag-ns-title-topbarUsageStyle" aria-describedby="ag-ns-desc-topbarUsageStyle" data-ag-ns-seg="topbarUsageStyle">
@@ -3942,7 +4001,7 @@ svg[hidden] {
       <div id="ag-ns-row-perTurnQuotaStatsEnabled" class="ag-ns-row is-switch-row" data-switch-row="perTurnQuotaStatsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-perTurnQuotaStatsEnabled" class="ag-ns-row-title" data-i18n="ns.perTurnQuota.title">每轮额度统计</div>
-          <div id="ag-ns-desc-perTurnQuotaStatsEnabled" class="ag-ns-row-desc" data-i18n="ns.perTurnQuota.desc">每轮对话前后刷新一次当前账号的额度，用来统计每轮和每天的用量。请求由 Antigravity 客户端自己发出，和你手动打开额度面板时一样。</div>
+          <div id="ag-ns-desc-perTurnQuotaStatsEnabled" class="ag-ns-row-desc" data-i18n="ns.perTurnQuota.desc">每轮对话前后刷新一次当前账号的额度，用来统计每轮和每天的用量. 请求由 Antigravity 客户端自己发出，和你手动打开额度面板时一样. </div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -4363,7 +4422,7 @@ svg[hidden] {
         <span data-i18n="ns.directBackupQuota.confirmTitle">确认开启「允许插件直接请求 Google 接口（有封号风险）」？</span>
         <span class="ag-ac-modal-badge-risk" data-i18n="ns.riskBadge">风险提示</span>
       </h3>
-      <p id="ag-ns-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmNextPromptBody">下一句预测会使用当前账号的额度直接请求 Google 模型接口，需要先开启「允许插件直接请求 Google 接口（有封号风险）」。Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限。确认后将同时开启这两个开关；取消则两个都保持关闭。</p>
+      <p id="ag-ns-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmNextPromptBody">下一句预测会使用当前账号的额度直接请求 Google 模型接口，需要先开启「允许插件直接请求 Google 接口（有封号风险）」. Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限. 确认后将同时开启这两个开关；取消则两个都保持关闭. </p>
       <div class="ag-ac-modal-actions">
         <button type="button" id="ag-ns-dq-confirm-cancel" class="ag-ns-btn" data-i18n="ns.directBackupQuota.confirmCancel">保持关闭</button>
         <button type="button" id="ag-ns-dq-confirm-ok" class="ag-ns-btn is-danger" data-i18n="ns.directBackupQuota.confirmOk">我已知晓风险，确认开启</button>
@@ -4869,6 +4928,18 @@ svg[hidden] {
     var flatTabBtns = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-flat-trigger]') : [];
     for (var fi = 0; fi < flatTabBtns.length; fi++) {
       (function (btn) {
+        btn.addEventListener('keydown', function (event) {
+          var key = event.key;
+          if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
+          var tabs = Array.from(flatTabBtns);
+          var rtl = container.getAttribute('dir') === 'rtl';
+          var step = (key === 'ArrowRight') !== rtl ? 1 : -1;
+          var next = key === 'Home' ? 0 : key === 'End' ? tabs.length - 1 : (tabs.indexOf(btn) + step + tabs.length) % tabs.length;
+          event.preventDefault();
+          event.stopPropagation();
+          tabs[next].click();
+          tabs[next].focus({ preventScroll: true });
+        });
         btn.addEventListener('click', function () {
           var tabId = btn.getAttribute('data-ag-ns-flat-trigger');
           if (!tabId) return;
@@ -6339,7 +6410,7 @@ svg[hidden] {
       <div id="ag-ac-row-perTurnQuotaStatsEnabled" class="ag-ns-row is-switch-row" data-switch-row="perTurnQuotaStatsEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ac-title-perTurnQuotaStatsEnabled" class="ag-ns-row-title" data-i18n="ns.perTurnQuota.title">每轮额度统计</div>
-          <div id="ag-ac-desc-perTurnQuotaStatsEnabled" class="ag-ns-row-desc" data-i18n="ns.perTurnQuota.desc">每轮对话前后刷新一次当前账号的额度，用来统计每轮和每天的用量。请求由 Antigravity 客户端自己发出，和你手动打开额度面板时一样。</div>
+          <div id="ag-ac-desc-perTurnQuotaStatsEnabled" class="ag-ns-row-desc" data-i18n="ns.perTurnQuota.desc">每轮对话前后刷新一次当前账号的额度，用来统计每轮和每天的用量. 请求由 Antigravity 客户端自己发出，和你手动打开额度面板时一样. </div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -6351,7 +6422,7 @@ svg[hidden] {
       <div id="ag-ac-row-directBackupAccountQuotaQueryEnabled" class="ag-ns-row is-switch-row" data-switch-row="directBackupAccountQuotaQueryEnabled">
         <div class="ag-ns-row-text">
           <div id="ag-ac-title-directBackupAccountQuotaQueryEnabled" class="ag-ns-row-title" data-i18n="ns.directBackupQuota.title">允许插件直接请求 Google 接口（有封号风险）</div>
-          <div id="ag-ac-desc-directBackupAccountQuotaQueryEnabled" class="ag-ns-row-desc" data-i18n="ns.directBackupQuota.desc">开启后，插件会自己请求 Google 的接口，用于：查询备用账号额度、用 Google 登录添加账号、下一句预测。Google 曾告知其他第三方工具，这类请求可能导致账号被标记。默认关闭，请自行判断是否开启。</div>
+          <div id="ag-ac-desc-directBackupAccountQuotaQueryEnabled" class="ag-ns-row-desc" data-i18n="ns.directBackupQuota.desc">开启后，插件会自己请求 Google 的接口，用于：查询备用账号额度、用 Google 登录添加账号、下一句预测. Google 曾告知其他第三方工具，这类请求可能导致账号被标记. 默认关闭，请自行判断是否开启. </div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -6373,7 +6444,7 @@ svg[hidden] {
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoSwitchEnabled" class="ag-ns-row-title" data-i18n="ns.autoSwitchMaster.title">启用阈值自动切号</div>
           <div id="ag-ns-desc-autoSwitchEnabled" class="ag-ns-row-desc" data-i18n="ns.autoSwitchMaster.desc">开启后按下方监控额度与阈值条件自动评估并切号</div>
-          <div id="ag-ns-autoswitch-backup-note" class="ag-ac-backup-note" data-i18n="accounts.autoSwitchBackupNote">备用账号的额度是上次使用时的记录，可能不准。</div>
+          <div id="ag-ns-autoswitch-backup-note" class="ag-ac-backup-note" data-i18n="accounts.autoSwitchBackupNote">备用账号的额度是上次使用时的记录，可能不准. </div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -6489,7 +6560,7 @@ svg[hidden] {
         <span data-i18n="ns.directBackupQuota.confirmTitle">确认开启「允许插件直接请求 Google 接口（有封号风险）」？</span>
         <span class="ag-ac-modal-badge-risk" data-i18n="ns.riskBadge">风险提示</span>
       </h3>
-      <p id="ag-ac-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmBody">开启后，插件会自己请求 Google 的接口（cloudcode-pa.googleapis.com / oauth2.googleapis.com），用于：查询备用账号额度、用 Google 登录添加账号、下一句预测。Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限。开启后仍受全局频率限制约束，是否确认承担风险并开启？</p>
+      <p id="ag-ac-dq-confirm-body" class="ag-ac-modal-body" data-i18n="ns.directBackupQuota.confirmBody">开启后，插件会自己请求 Google 的接口（cloudcode-pa.googleapis.com / oauth2.googleapis.com），用于：查询备用账号额度、用 Google 登录添加账号、下一句预测. Google 曾告知其他第三方工具，这类请求可能导致账号被标记或受限. 开启后仍受全局频率限制约束，是否确认承担风险并开启？</p>
       <div class="ag-ac-modal-actions">
         <button type="button" id="ag-ac-dq-confirm-cancel" class="ag-ns-btn" data-i18n="ns.directBackupQuota.confirmCancel">保持关闭</button>
         <button type="button" id="ag-ac-dq-confirm-ok" class="ag-ns-btn is-danger" data-i18n="ns.directBackupQuota.confirmOk">我已知晓风险，确认开启</button>
@@ -6503,7 +6574,7 @@ svg[hidden] {
       <h3 id="ag-ac-add-blocked-title" class="ag-ac-modal-title">
         <span data-i18n="accounts.addBlockedTitle">需要开启直接请求，或改用导入当前账号</span>
       </h3>
-      <p id="ag-ac-add-blocked-body" class="ag-ac-modal-body" data-i18n="accounts.addBlockedBody">用 Google 登录添加账号需要开启「允许插件直接请求 Google 接口（有封号风险）」。也可以先在 Antigravity 里登录这个账号，再点「导入当前账号」，不需要开启。</p>
+      <p id="ag-ac-add-blocked-body" class="ag-ac-modal-body" data-i18n="accounts.addBlockedBody">用 Google 登录添加账号需要开启「允许插件直接请求 Google 接口（有封号风险）」. 也可以先在 Antigravity 里登录这个账号，再点「导入当前账号」，不需要开启. </p>
       <div class="ag-ac-modal-actions">
         <button type="button" id="ag-ac-add-blocked-cancel" class="ag-ns-btn" data-i18n="accounts.addBlockedCancelBtn">取消</button>
         <button type="button" id="ag-ac-add-blocked-enable" class="ag-ns-btn" data-i18n="accounts.addBlockedEnableBtn">开启直接请求并登录</button>
@@ -7088,7 +7159,7 @@ svg[hidden] {
   /**
    * 提取单个账号的标准 2 列紧凑配额胶囊列表：
    * - 第 1 行左：Gemini 5H，第 1 行右：Claude / GPT 5H
-   * - 第 2 行左：Gemini 周配额，第 2 行右：Claude / GPT 周配额
+   * - 第 2 行左：Gemini 7D，第 2 行右：Claude / GPT 7D
    * - 第 3 行通栏：独立高阶池（如 Gemini 4 Argon / Carbon 等）
    */
   function buildAccountQuotaBarsSpec(acc, labels, barOpts) {
@@ -7223,12 +7294,12 @@ svg[hidden] {
 
     // 行 2：周配额并排（不要将 windowKey = "quota" 等来源不完整 bucket 误标成周配额）
     if (gem7d) {
-      bars.push(makeBar('gemini:7d', labels.poolGeminiWeekly || 'Gemini 周配额', gem7d, gemPool, { dotKind: 'gemini' }));
+      bars.push(makeBar('gemini:7d', labels.poolGeminiWeekly || 'Gemini 7D', gem7d, gemPool, { dotKind: 'gemini' }));
     } else if (gemInc || (gemPool && !gem5h && !gemPool.noPermission && gemPool.remainingFraction !== null && gemPool.remainingFraction !== undefined)) {
       bars.push(makeBar('gemini:incomplete', incompleteLabel, gemInc, gemPool, { dotKind: 'muted', isIncomplete: true, allowPoolFallback: true }));
     }
     if (p37d) {
-      bars.push(makeBar('3p:7d', labels.poolClaudeWeekly || 'Claude / GPT 周配额', p37d, p3Pool, { dotKind: '3p' }));
+      bars.push(makeBar('3p:7d', labels.poolClaudeWeekly || 'Claude / GPT 7D', p37d, p3Pool, { dotKind: '3p' }));
     } else if (p3Inc || (p3Pool && !p35h && !p3Pool.noPermission && p3Pool.remainingFraction !== null && p3Pool.remainingFraction !== undefined)) {
       bars.push(makeBar('3p:incomplete', incompleteLabel, p3Inc, p3Pool, { dotKind: 'muted', isIncomplete: true, allowPoolFallback: true }));
     }
@@ -7250,8 +7321,8 @@ svg[hidden] {
       var lbl = isDedicatedIncomplete
         ? incompleteLabel
         : (isArgon
-          ? (labels.poolArgonWeekly || 'Gemini 4 Argon 周配额')
-          : (isCarbon ? (labels.poolCarbonWeekly || 'Gemini 4 Carbon 周配额') : (formatHumanPoolTitle(pl.poolKey, pl.title) + ' ' + (labels.weeklyShort || '周配额'))));
+          ? (labels.poolArgonWeekly || 'Gemini 4 Argon 7D')
+          : (isCarbon ? (labels.poolCarbonWeekly || 'Gemini 4 Carbon 7D') : (formatHumanPoolTitle(pl.poolKey, pl.title) + ' ' + (labels.weeklyShort || '7D'))));
       bars.push(makeBar(pl.poolKey + (isDedicatedIncomplete ? ':incomplete' : ':dedicated'), lbl, bktPick, pl, {
         dotKind: isDedicatedIncomplete ? 'muted' : (isArgon ? 'argon' : 'gemini'),
         fullRow: true,
@@ -8241,13 +8312,13 @@ svg[hidden] {
       pendingRestartTag: '待重启生效',
       importToolsBtn: '导入 Tools',
       poolGemini5h: 'Gemini 5H',
-      poolGeminiWeekly: 'Gemini 周配额',
+      poolGeminiWeekly: 'Gemini 7D',
       poolClaude5h: 'Claude / GPT 5H',
-      poolClaudeWeekly: 'Claude / GPT 周配额',
-      poolArgonWeekly: 'Gemini 4 Argon 周配额',
-      poolCarbonWeekly: 'Gemini 4 Carbon 周配额',
+      poolClaudeWeekly: 'Claude / GPT 7D',
+      poolArgonWeekly: 'Gemini 4 Argon 7D',
+      poolCarbonWeekly: 'Gemini 4 Carbon 7D',
       quotaIncompleteLabel: '额度（来源不完整）',
-      weeklyShort: '周配额',
+      weeklyShort: '7D',
       confirmSwitchBody: '确认切换当前账号至 {email} 吗',
       confirmRemoveBody: '确认移除账号 {email} 吗，历史用量记录会保留',
       confirmRemoveActiveBody: '确认移除当前活跃账号 {email} 吗，不会自动退出客户端登录',
@@ -8781,7 +8852,7 @@ svg[hidden] {
                   cdTxt.textContent = bSpec.countdownText;
                   pReset.appendChild(cdTxt);
                 } else {
-                  pReset.textContent = '—';
+                  pReset.hidden = true;
                 }
                 topRow.appendChild(pReset);
 
@@ -10074,6 +10145,7 @@ svg[hidden] {
       var tid = btn.getAttribute('data-ag-ns-flat-trigger');
       var isAct = (tid === nextFlatTab);
       btn.classList?.toggle?.('is-active', isAct);
+      btn.tabIndex = isAct ? 0 : -1;
       btn.setAttribute?.('aria-selected', isAct ? 'true' : 'false');
     }
 

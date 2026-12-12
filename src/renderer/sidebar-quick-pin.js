@@ -71,7 +71,32 @@
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
-      /* 快捷图钉按钮沿用宿主 24x24 尺寸与柔和中性灰配色，显隐不影响标题容器宽度 */
+      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) {
+        transition: min-inline-size 130ms ease;
+        min-inline-size: 0;
+        justify-content: flex-end;
+      }
+      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) > :has(.agy-row-actions) {
+        min-inline-size: 80px;
+      }
+      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) .agy-row-actions {
+        padding-inline-start: 4px !important;
+        background: transparent !important;
+        mask-image: none !important;
+        -webkit-mask-image: none !important;
+      }
+      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > div.min-w-0 {
+        overflow: hidden;
+      }
+      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) span.truncate {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) { transition: none; }
+      }
       button[${QUICK_PIN_ATTR}="true"] {
         display: inline-flex;
         align-items: center;

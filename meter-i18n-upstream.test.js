@@ -135,7 +135,7 @@ test('上游词典合并一致性、版权署名及 2.34.0 核心界面翻译与
   assert.equal(engine.translate('Save rule to always allow running this command?'), '保存规则以始终允许运行此命令？');
   assert.equal(
     engine.translate('Recursively deleting the pre-existing directory C:\\temp\\foo permanently destroys files outside the workspace that cannot be locally recovered.'),
-    '递归删除已有目录 C:\\temp\\foo 将永久销毁工作区外且无法在本地恢复的文件。'
+    '递归删除已有目录 C:\\temp\\foo 将永久销毁工作区外且无法在本地恢复的文件.'
   );
   assert.equal(engine.translate('No (tell the agent what to do instead)'), '否（告诉智能体改为执行什么操作）');
   assert.equal(engine.translate('Split Right'), '向右分屏');

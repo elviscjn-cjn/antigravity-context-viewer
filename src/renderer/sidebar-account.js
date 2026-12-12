@@ -925,8 +925,8 @@ function createSidebarAccountController(deps = {}) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 3px 5px 3px 6px;
+  gap: 5px;
+  padding: 3px 3px 3px 4px;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -1122,7 +1122,7 @@ function createSidebarAccountController(deps = {}) {
 .sa-name-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 .sa-name {
@@ -1158,7 +1158,7 @@ ${sharedTierBadgeCss}
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
-  padding: 1.5px 6.5px;
+  padding: 1.5px 5px;
   line-height: 1.25;
   max-width: 112px;
   background: var(--t-badge-bg);
@@ -1166,6 +1166,13 @@ ${sharedTierBadgeCss}
   border: 1px solid var(--t-badge-bd, transparent);
   box-shadow: var(--t-inset), 0 1px 6px var(--t-glow);
 }
+.sa-plan.ag-plan-tier-badge.is-ultra {
+  font-size: 10px;
+  letter-spacing: 0.035em;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--sa-bg, #181818) 50%, transparent);
+}
+.sa-plan.ag-plan-tier-badge.is-ultra::before { opacity: 0.48; }
+.sa-name-row .sa-quota-ring-btn { margin-inline-start: 3px; }
 /* 双弧模型额度圆环按钮（展开态紧贴套餐徽章右侧，折叠态位于头像上方） */
 .sa-quota-ring-btn {
   appearance: none;

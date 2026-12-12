@@ -751,9 +751,9 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
 
     const globalResText = h.elements.get('enhance-global-result-text');
     const brandFeedback = h.elements.get('brand-apply-feedback');
-    assert.equal(globalResText.textContent, '已保存并应用：左上角品牌已更新为「反重力」。');
+    assert.equal(globalResText.textContent, '已保存并应用：左上角品牌已更新为「反重力」.');
     assert.equal(brandFeedback.style.display, 'block');
-    assert.equal(brandFeedback.textContent, '已保存并应用：左上角品牌已更新为「反重力」。');
+    assert.equal(brandFeedback.textContent, '已保存并应用：左上角品牌已更新为「反重力」.');
     assert.equal(h.elements.get('btn-enhance-restart-host').hidden, true);
 
     // 2. 保持反馈显示，切换面板语言到 EN：只改界面与反馈语言，不调用 toggleModule，不改宿主/品牌
@@ -772,7 +772,7 @@ test('设置页动态操作反馈三语支持与面板语言切换即时更新�
     await h.api.setPanelLanguage('zh-TW');
     await new Promise(r => setTimeout(r, 25));
     assert.equal(toggleCalls, callsBeforeEn);
-    assert.equal(globalResText.textContent, '已儲存並套用：左上角品牌已更新為「反重力」。');
+    assert.equal(globalResText.textContent, '已儲存並套用：左上角品牌已更新為「反重力」.');
 
     // 4. 在 EN 下测试「Antigravity」与「Hide」热更新结果，及未检测到节点时不假报已应用
     await h.api.setPanelLanguage('en');

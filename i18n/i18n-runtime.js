@@ -270,7 +270,7 @@
       if (/^Recursively\s+deleting\s+the\s+pre-existing\s+directory\s+(.+?)\s+permanently\s+destroys\s+files\s+outside\s+the\s+workspace\s+that\s+cannot\s+be\s+locally\s+recovered\.?$/i.test(trimmed)) {
         return trimmed.replace(
           /^Recursively\s+deleting\s+the\s+pre-existing\s+directory\s+(.+?)\s+permanently\s+destroys\s+files\s+outside\s+the\s+workspace\s+that\s+cannot\s+be\s+locally\s+recovered\.?$/i,
-          '递归删除已有目录 $1 将永久销毁工作区外且无法在本地恢复的文件。'
+          '递归删除已有目录 $1 将永久销毁工作区外且无法在本地恢复的文件.'
         );
       }
       if (/^Requesting permission to (access|execute|run|read|write|edit|modify|delete|use|download)\s+(.+)$/i.test(trimmed)) {

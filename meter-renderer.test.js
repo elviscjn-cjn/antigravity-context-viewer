@@ -2120,7 +2120,7 @@ test('插件面板三语言切换、持久化、动态文案、模型名保留�
   assert.equal(api.translateForTest('tab.session'), '当前会话');
   assert.equal(api.translateForTest('tab.models'), '模型设置');
   assert.equal(api.translateForTest('tab.speed'), '速度对比');
-  assert.equal(h.elements.get('status').textContent, '请求用量与会话累计分别统计；会话 token 数始终为本地估算。');
+  assert.equal(h.elements.get('status').textContent, '请求用量与会话累计分别统计；会话 token 数始终为本地估算.');
 
   // 打开上下文面板与设置页，验证客户端语言选项仅提供简体中文和 English（无虚假繁體中文客户端按钮）
   h.elements.get('badge').click();
@@ -2582,7 +2582,7 @@ test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async
     assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
     assert.equal(h.elements.get('btn-brand-hidden').textContent, '隱藏');
     assert.equal(h.elements.get('btn-brand-translated').textContent, '反重力');
-    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已儲存並套用：左上角品牌已隱藏。');
+    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已儲存並套用：左上角品牌已隱藏.');
 
     await api.setPanelLanguage('zh-CN');
     await h.flush();
@@ -2590,7 +2590,7 @@ test('0.8.3 设置页品牌选项与动态反馈单语言三态一致性', async
     assert.equal(h.elements.get('btn-brand-english').textContent, 'Antigravity');
     assert.equal(h.elements.get('btn-brand-hidden').textContent, '隐藏');
     assert.equal(h.elements.get('btn-brand-translated').textContent, '反重力');
-    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已保存并应用：左上角品牌已隐藏。');
+    assert.equal(api.translateForTest('enhance.brand.appliedHidden'), '已保存并应用：左上角品牌已隐藏.');
   } finally {
     api.dispose();
   }

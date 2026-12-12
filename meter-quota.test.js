@@ -1255,7 +1255,7 @@ test('实机回归保护：暗黑宿主切浅色不继承黑背景且过滤纯�
 
   api.setContextLatestForTest({ model: 'GPT-OSS 120B (Medium)', modelId: 'MODEL_OPENAI_GPT_OSS_120B_MEDIUM', actual: 1000, budget: 128000 });
   assert.equal(h.elements.get('quota-cur-alert').hidden, false);
-  assert.equal(h.elements.get('quota-cur-alert').textContent, 'Notice: GPT-OSS will be removed from Antigravity on November 18, 2026.');
+  assert.equal(h.elements.get('quota-cur-alert').textContent, '模型提示：GPT-OSS will be removed from Antigravity on November 18, 2026.');
 
   // 4. UI 展示回归：异常或过期校准不得渲染为“实耗差值校准”，缺失完整周期覆盖不误显虚构数字
   api.setContextLatestForTest(

@@ -944,7 +944,30 @@ function createHostSettingsController(deps = {}) {
         color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] {
+        --ag-hs-surface: #181818;
+        background-color: var(--ag-hs-surface) !important;
         overflow: hidden !important;
+      }
+      [data-ag-cm-host-open="true"]:has(> :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])),
+      [data-ag-cm-host-open="true"]:has([data-ag-cm-right-pane] > :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])) {
+        --ag-hs-surface: #fff;
+      }
+      [data-ag-cm-host-open="true"] button.no-focus-ring,
+      [data-ag-cm-host-open="true"] button[data-testid*="close" i],
+      [data-ag-cm-host-open="true"] button[aria-label*="Close" i],
+      [data-ag-cm-host-open="true"] button[aria-label*="关闭"],
+      [data-ag-cm-host-open="true"] button[aria-label*="關閉"],
+      [data-ag-cm-host-open="true"] button:has(svg.lucide-x) {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+      [data-ag-cm-host-open="true"] button[data-testid*="close" i]:not(.no-focus-ring):focus-visible,
+      [data-ag-cm-host-open="true"] button[aria-label*="Close" i]:not(.no-focus-ring):focus-visible,
+      [data-ag-cm-host-open="true"] button[aria-label*="关闭"]:not(.no-focus-ring):focus-visible,
+      [data-ag-cm-host-open="true"] button[aria-label*="關閉"]:not(.no-focus-ring):focus-visible {
+        outline: 1.5px solid color-mix(in srgb, var(--foreground, #ececef) 42%, transparent) !important;
+        outline-offset: 2px;
+        box-shadow: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] {
         min-height: 0 !important;
@@ -986,7 +1009,10 @@ function createHostSettingsController(deps = {}) {
         scrollbar-color: rgba(140, 140, 156, 0.30) transparent;
         padding: 0;
         margin: 0;
-        background: transparent;
+        isolation: isolate;
+        background-color: var(--ag-hs-surface, #181818);
+        overscroll-behavior: contain;
+        scroll-padding-block: 24px 32px;
         color: var(--foreground, #ececef);
         font-family: inherit;
         -webkit-font-smoothing: antialiased;
@@ -1843,7 +1869,8 @@ function createHostSettingsController(deps = {}) {
         const pRect = host.getBoundingClientRect();
         const tRect = target.getBoundingClientRect();
         if (pRect && tRect && pRect.height > 0) {
-          const offsetBias = Math.min(96, Math.round(pRect.height * 0.22));
+          const tabs = root.querySelector?.('#ag-ns-flat-tabs');
+          const offsetBias = Math.max(32, (tabs?.offsetHeight || 0) + 32);
           const nextTop = Math.max(0, Math.round((host.scrollTop || 0) + (tRect.top - pRect.top) - offsetBias));
           host.scrollTop = nextTop;
           if (pageName === 'settings') savedPageScrollTop = nextTop;
@@ -2063,6 +2090,20 @@ function createHostSettingsController(deps = {}) {
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-right-pane', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-host-open', 'true');
+    // 弹窗打开时 Radix 常自动聚焦右上角关闭按钮，切入插件页时主动释放该默认焦点以避免常驻焦点环
+    try {
+      const actEl = document.activeElement;
+      if (
+        actEl &&
+        actEl.tagName === 'BUTTON' &&
+        activeModal?.contains?.(actEl) &&
+        (actEl.classList?.contains?.('no-focus-ring') ||
+          actEl.querySelector?.('svg.lucide-x') ||
+          /close|关闭|關閉/i.test(String(actEl.getAttribute?.('aria-label') || '')))
+      ) {
+        actEl.blur?.();
+      }
+    } catch { }
     // 防止宿主右栏此前存在滚动偏移导致右上角原生关闭按钮或独立页首屏被顶出视口
     if (typeof activeContentPane.scrollTop === 'number' && activeContentPane.scrollTop !== 0) {
       savedNativePaneScrollTop = activeContentPane.scrollTop;
@@ -2468,7 +2509,7 @@ function createHostSettingsController(deps = {}) {
       }
       #ag-md-root.ag-models-page {
         max-width: 100% !important;
-        padding: 20px 28px 52px !important;
+        padding: 16px 40px 36px 24px !important;
         height: auto !important;
         max-height: none !important;
         overflow: visible !important;
@@ -2836,9 +2877,8 @@ function createHostSettingsController(deps = {}) {
       .ag-models-slot .ctx-product-row-name {
         font-weight: 500;
         color: var(--ag-ns-text);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
       }
       .ag-models-slot .ctx-product-row-val {
         font-size: 11px;
@@ -2975,7 +3015,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-summary-highlight-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
         gap: 10px;
         margin-bottom: 14px;
       }
@@ -2988,7 +3028,7 @@ function createHostSettingsController(deps = {}) {
         flex-direction: column;
         gap: 3px;
         min-width: 0;
-        overflow: hidden;
+        overflow-wrap: anywhere;
       }
       .ag-models-slot .ctx-summary-label,
       .ag-models-slot .ctx-cap-lbl {
@@ -3025,6 +3065,19 @@ function createHostSettingsController(deps = {}) {
         flex-direction: column;
         gap: 2px;
         min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .ag-models-slot .ctx-cap-val {
+        text-wrap: balance;
+      }
+      .ag-models-slot #ctx-cap-range {
+        white-space: nowrap;
+      }
+      .ag-models-slot .ctx-cap-note {
+        font-size: 11px;
+        color: var(--ag-ns-muted);
+        line-height: 1.4;
+        text-wrap: pretty;
       }
       .ag-models-slot .ctx-cap-item-wide {
         grid-column: 1 / -1;
@@ -3074,10 +3127,24 @@ function createHostSettingsController(deps = {}) {
       .ag-models-slot .ctx-preset-btn:hover {
         border-color: var(--ag-ns-accent, #3274f6);
       }
-      .ag-models-slot .ctx-preset-btn.active,
-      .ag-models-slot .ctx-preset-btn.is-active {
-        border-color: var(--ag-ns-accent, #3274f6);
-        background: color-mix(in srgb, var(--ag-ns-accent, #3274f6) 15%, transparent);
+      .ag-models-slot .ctx-preset-btn[aria-pressed="true"],
+      .ag-models-slot .ctx-custom-input-wrap.is-custom {
+        border-color: var(--ag-ns-accent);
+        background: color-mix(in srgb, var(--ag-ns-accent) 13%, var(--ag-ns-card-bg));
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-ns-accent) 48%, transparent);
+      }
+      .ag-models-slot .ctx-preset-btn[aria-pressed="true"] .ctx-preset-title::before {
+        content: "✓";
+        margin-inline-end: 5px;
+      }
+      .ag-models-slot .ctx-preset-btn:focus-visible {
+        outline: 2px solid var(--ag-ns-accent);
+        outline-offset: 2px;
+      }
+      .ag-models-slot .ctx-custom-input-wrap:focus-within {
+        outline: none;
+        box-shadow: none;
+        border-color: color-mix(in srgb, var(--ag-ns-text, #ececef) 30%, var(--ag-ns-border, rgba(255, 255, 255, 0.14)));
       }
       .ag-models-slot .ctx-preset-title {
         font-size: 13px;
@@ -3087,6 +3154,7 @@ function createHostSettingsController(deps = {}) {
       .ag-models-slot .ctx-preset-sub {
         font-size: 11.5px;
         color: var(--ag-ns-muted, rgba(255, 255, 255, 0.60));
+        text-wrap: balance;
       }
       .ag-models-slot .ctx-custom-row {
         display: flex;
@@ -3281,7 +3349,7 @@ function createHostSettingsController(deps = {}) {
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-models-workspace {
           display: grid;
-          grid-template-columns: minmax(252px, 276px) minmax(0, 1fr);
+          grid-template-columns: clamp(214px, 32%, 268px) minmax(0, 1fr);
           gap: 12px;
           align-items: start;
         }
@@ -3314,6 +3382,7 @@ function createHostSettingsController(deps = {}) {
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row-left {
           width: 100%;
           justify-content: space-between;
+          flex-wrap: wrap;
           gap: 6px;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-product-row-name {
@@ -3344,7 +3413,7 @@ function createHostSettingsController(deps = {}) {
           font-size: 11.5px;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-highlight-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
           gap: 6px;
           margin-bottom: 7px;
         }
@@ -3352,23 +3421,26 @@ function createHostSettingsController(deps = {}) {
           padding: 6px 9px;
           gap: 2px;
         }
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-item-length {
-          grid-column: 1 / -1;
-        }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-label,
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-lbl {
           font-size: 11px;
         }
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-value,
-        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-val {
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-summary-value {
           font-size: 12.5px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-val {
+          font-size: 12px;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-ref-card {
           padding: 7px 10px;
           margin-bottom: 6px;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-ref-grid {
-          gap: 4px 10px;
+          gap: 6px 8px;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.48fr);
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] #ctx-cap-range {
+          white-space: nowrap;
         }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-item-wide {
           padding-top: 4px;
@@ -3394,6 +3466,20 @@ function createHostSettingsController(deps = {}) {
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-title {
           font-size: 12px;
         }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-btn {
+          padding: 6px 10px;
+          gap: 2px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-grid {
+          gap: 6px;
+          margin-bottom: 7px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-detail-card {
+          padding: 10px 13px;
+        }
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-card-top {
+          margin-bottom: 6px;
+        }
         .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-preset-sub {
           font-size: 10.5px;
           line-height: 1.25;
@@ -3413,7 +3499,15 @@ function createHostSettingsController(deps = {}) {
           line-height: 1.35;
         }
       }
-      @media (max-width: 680px) {
+      @container (min-width: 600px) and (max-width: 725px) {
+        .ag-models-slot #pane-ctx-models[data-scope-mode="per_model"] .ctx-cap-ref-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @container (max-width: 450px) {
+        .ag-models-slot #ctx-cap-range {
+          white-space: normal;
+        }
         .ag-models-slot .ctx-scope-mode-toggle,
         .ag-models-slot .ctx-summary-highlight-grid,
         .ag-models-slot .ctx-cap-ref-grid,

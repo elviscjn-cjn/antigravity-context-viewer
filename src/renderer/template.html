@@ -322,9 +322,9 @@
         </div>
         <div id="ctx-restart-mismatch-note" class="ctx-status-subnote" hidden></div>
         <div id="ctx-manual-restart-note" class="ctx-manual-restart-note" hidden data-i18n="models.manualRestart">
-          请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity。</div>
+          请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity.</div>
         <div id="ctx-restart-confirm" class="ctx-restart-confirm" hidden>
-          <div class="ctx-restart-confirm-text" data-i18n="models.restartConfirm.text">重启会中断正在运行的任务。请先保存未保存的内容。</div>
+          <div class="ctx-restart-confirm-text" data-i18n="models.restartConfirm.text">重启会中断正在运行的任务. 请先保存未保存的内容.</div>
           <div class="ctx-restart-confirm-actions">
             <button id="btn-restart-cancel" class="unlock-btn unlock-btn-secondary" type="button"
               data-i18n="models.restartConfirm.cancel">取消</button>
@@ -341,12 +341,12 @@
           <button type="button" class="ctx-mode-tab-btn is-active" id="btn-ctx-mode-unified" data-mode="unified"
             role="radio" aria-checked="true">
             <span class="ctx-mode-tab-title" data-i18n="models.mode.unifiedTitle">所有模型统一设置</span>
-            <span class="ctx-mode-tab-desc" data-i18n="models.mode.unifiedDesc">设置一次，所有模型使用相同的上下文长度。</span>
+            <span class="ctx-mode-tab-desc" data-i18n="models.mode.unifiedDesc">设置一次，所有模型使用相同的上下文长度.</span>
           </button>
           <button type="button" class="ctx-mode-tab-btn" id="btn-ctx-mode-per-model" data-mode="per_model" role="radio"
             aria-checked="false">
             <span class="ctx-mode-tab-title" data-i18n="models.mode.perModelTitle">按模型分别设置</span>
-            <span class="ctx-mode-tab-desc" data-i18n="models.mode.perModelDesc">每个模型分别保存，使用哪个模型，就采用它的上下文长度。</span>
+            <span class="ctx-mode-tab-desc" data-i18n="models.mode.perModelDesc">每个模型分别保存，使用哪个模型，就采用它的上下文长度.</span>
           </button>
         </div>
       </div>
@@ -372,7 +372,7 @@
       <!-- 5. 选中模型的大卡片（主视图只展示当前模式、当前模型、当前使用长度；详细信息折叠至抽屉） -->
       <div id="ctx-model-card" class="ctx-detail-card">
         <div id="ctx-conflict-banner" class="ctx-conflict-banner" hidden>
-          <div class="ctx-conflict-title" data-i18n="models.conflict.title">这个模型的不同档位保存过不同长度，请选一个统一值。</div>
+          <div class="ctx-conflict-title" data-i18n="models.conflict.title">这个模型的不同档位保存过不同长度，请选一个统一值.</div>
           <div id="ctx-conflict-rows" class="ctx-conflict-rows"></div>
         </div>
 
@@ -428,14 +428,16 @@
             <div class="ctx-cap-item">
               <span class="ctx-cap-lbl" data-i18n="models.cap.clientPolicy">当前客户端限制</span>
               <span class="ctx-cap-val" id="ctx-cap-client-policy">—</span>
+              <span class="ctx-cap-note" id="ctx-cap-policy-note"></span>
             </div>
             <div class="ctx-cap-item">
               <span class="ctx-cap-lbl" data-i18n="models.cap.defaultCap">当前策略默认预算</span>
               <span class="ctx-cap-val" id="ctx-cap-default">—</span>
+              <span class="ctx-cap-note" id="ctx-cap-strategy-note"></span>
             </div>
             <div class="ctx-cap-item">
               <span class="ctx-cap-lbl" data-i18n="models.cap.range">当前可采纳输入范围</span>
-              <span class="ctx-cap-val" id="ctx-cap-range">16,384 – 2,097,152</span>
+              <bdi class="ctx-cap-val" dir="ltr" id="ctx-cap-range">16,384 – 2,097,152</bdi>
             </div>
             <div class="ctx-cap-item ctx-cap-item-wide">
               <span class="ctx-cap-lbl" data-i18n="models.cap.formulaLbl">来源与计算说明</span>
@@ -560,7 +562,7 @@
           </div>
         </div>
         <div id="ctx-limit-validation" class="ctx-validation-msg" data-i18n="models.validation.defaultRange">
-          可设置范围：16,384 – 2,097,152 tokens。</div>
+          可设置范围：16,384 – 2,097,152 tokens.</div>
 
         <div class="ctx-pref-actions">
           <button id="btn-save-model-ctx" class="unlock-btn unlock-btn-secondary" type="button"
@@ -574,8 +576,8 @@
         <div id="ctx-reset-notice" class="ctx-reset-notice" hidden></div>
 
         <div class="ctx-plain-help">
-          <div data-i18n="models.help.line1">保存：记住当前模型的设置。底座引擎：一次性解除 256K 限制并启用动态跟随。</div>
-          <div data-i18n="models.help.line2">各模型根据保存的设置独立生效，多会话与模型切换互不干扰。</div>
+          <div data-i18n="models.help.line1">保存：记住当前模型的设置. 底座引擎：一次性解除 256K 限制并启用动态跟随.</div>
+          <div data-i18n="models.help.line2">各模型根据保存的设置独立生效，多会话与模型切换互不干扰.</div>
         </div>
 
         <div id="unlock-result-box" class="unlock-result-box" style="display:none;">
@@ -587,7 +589,7 @@
               data-i18n="models.btn.retryApply">重新检测并应用</button>
           </div>
           <div id="unlock-result-manual" class="ctx-result-manual-note" hidden data-i18n="models.manualRestart">
-            请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity。</div>
+            请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity.</div>
         </div>
       </div>
 
@@ -604,23 +606,23 @@
             <div class="unlock-notice">
               <ol class="unlock-notice-list ctx-detail-ol">
                 <li data-i18n-html="models.details.li1"><strong>底座解锁与按模型请求注入的分工</strong>：客户端语言服务原版会对默认与回落预算实施 256,000
-                  tokens 钳位（256K 限制点），并允许远程实验覆写。底座解锁用于一次性开启「动态跟随（Dynamic）」默认策略并屏蔽远程实验覆写；每次发送消息时，插件再按当次请求实际选中的模型在请求参数
-                  <code>checkpointConfig.maxTokenLimit</code> 中写入你设定的预算。若设定超过 256,000 tokens，仍需底座处于「动态跟随」已解锁状态。
+                  tokens 钳位（256K 限制点），并允许远程实验覆写. 底座解锁用于一次性开启「动态跟随（Dynamic）」默认策略并屏蔽远程实验覆写；每次发送消息时，插件再按当次请求实际选中的模型在请求参数
+                  <code>checkpointConfig.maxTokenLimit</code> 中写入你设定的预算. 若设定超过 256,000 tokens，仍需底座处于「动态跟随」已解锁状态.
                 </li>
                 <li data-i18n-html="models.details.li2">
-                  <strong>多项安全检查点说明</strong>：客户端包含默认/钳位双检查点、远程实验覆写拦截点以及上下文窗口序列上限检查点；本插件只依赖本地偏好配合每次请求参数写入实现按模型隔离，不会在切换模型时反复改写宿主程序文件。
+                  <strong>多项安全检查点说明</strong>：客户端包含默认/钳位双检查点、远程实验覆写拦截点以及上下文窗口序列上限检查点；本插件只依赖本地偏好配合每次请求参数写入实现按模型隔离，不会在切换模型时反复改写宿主程序文件.
                 </li>
                 <li data-i18n-html="models.details.li3"><strong>恢复客户端默认 vs
                     按模型最大可用</strong>：「恢复客户端默认」仅清除请求级覆盖参数，把决定权交回当前语言服务的全局策略（若已开启「动态跟随」则走模型动态默认，无法逐模型单切回原版 256K
-                  钳位）；「按模型最大可用」则按 IDE 元数据公式 <code>maxTokens - maxOutputTokens</code> 计算并显式发送该整数上限。</li>
+                  钳位）；「按模型最大可用」则按 IDE 元数据公式 <code>maxTokens - maxOutputTokens</code> 计算并显式发送该整数上限.</li>
                 <li data-i18n-html="models.details.li4"><strong>几个数字的区别</strong>：
-                  <div>模型总窗口 / 最大输出：来自 IDE 模型目录与步骤元数据，不代表实际已分配配额。</div>
-                  <div>已保存：你为当前模型或统一模式保存的目标值。</div>
-                  <div>最近请求携带 / 后端实际采用：按当前会话与模型轮次严格隔离对照，尚无对应发送时显示「尚无本次验证」。</div>
-                  <div>服务端报错上限：仅当请求被服务端拒绝且报错给出明确数字时出现。</div>
+                  <div>模型总窗口 / 最大输出：来自 IDE 模型目录与步骤元数据，不代表实际已分配配额.</div>
+                  <div>已保存：你为当前模型或统一模式保存的目标值.</div>
+                  <div>最近请求携带 / 后端实际采用：按当前会话与模型轮次严格隔离对照，尚无对应发送时显示「尚无本次验证」.</div>
+                  <div>服务端报错上限：仅当请求被服务端拒绝且报错给出明确数字时出现.</div>
                 </li>
                 <li data-i18n-html="models.details.li5"><strong>工程范围与预设说明</strong>：128,000 / 256,000 / 512,000
-                  属于插件预设；合法自定义工程范围为 16,384 – 2,097,152 任意整数 tokens，真实超长请求能否被服务端接受取决于各模型自身配额与风控策略。</li>
+                  属于插件预设；合法自定义工程范围为 16,384 – 2,097,152 任意整数 tokens，真实超长请求能否被服务端接受取决于各模型自身配额与风控策略.</li>
               </ol>
             </div>
 
@@ -681,7 +683,7 @@
                   <div class="ctx-prefs-row-title" data-i18n="settings.displayMode.label">面板显示模式</div>
                   <div class="ctx-prefs-row-sub" id="panel-display-mode-desc"
                     data-i18n="settings.displayMode.desc">
-                    完整模式提供 12 卡动态仪器与源码预览，精简模式嵌入原生概览右栏。</div>
+                    完整模式提供 12 卡动态仪器与源码预览，精简模式嵌入原生概览右栏.</div>
                 </div>
                 <div class="ctx-prefs-row-ctl ctx-prefs-row-ctl-wrap">
                   <div id="panel-display-mode-segmented" class="ctx-segmented ctx-seg-pill" role="group"
@@ -784,7 +786,7 @@
                 <div class="ctx-prefs-row-main">
                   <div class="ctx-prefs-row-title" data-i18n="settings.speedMode.label">速度统计口径</div>
                   <div class="ctx-prefs-row-sub" data-i18n="settings.speedMode.desc">
-                    切换顶栏、详情卡片与每轮尾部微标的生成速度口径（纯流式扣除首字延迟；端到端包含首字等待）。</div>
+                    切换顶栏、详情卡片与每轮尾部微标的生成速度口径（纯流式扣除首字延迟；端到端包含首字等待）.</div>
                 </div>
                 <div class="ctx-prefs-row-ctl">
                   <div id="speed-mode-segmented" class="ctx-segmented ctx-seg-pill" role="group"
@@ -1042,42 +1044,42 @@
             <span id="enhance-global-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
           </div>
           <div class="ctx-settings-card-desc" data-i18n="enhance.preset.desc">
-            勾选为开，未勾选为关。安装默认全部关闭；只有磁盘上已经打开的项才会显示为开。确认前不会写入。
+            勾选为开，未勾选为关. 安装默认全部关闭；只有磁盘上已经打开的项才会显示为开. 确认前不会写入.
           </div>
           <div class="ctx-preset-checklist">
             <label class="ctx-preset-check-item">
               <input id="chk-rec-prompt" type="checkbox">
               <div class="ctx-preset-check-meta">
                 <strong data-i18n="enhance.preset.itemPrompt">系统提示词 4 档（极简防幻觉）</strong>
-                <span data-i18n="enhance.preset.itemPromptSub">精简模板套话并保留真实工具契约；仅作用于系统提示，不能保证模型永不犯错。</span>
+                <span data-i18n="enhance.preset.itemPromptSub">精简模板套话并保留真实工具契约；仅作用于系统提示，不能保证模型永不犯错.</span>
               </div>
             </label>
             <label class="ctx-preset-check-item">
               <input id="chk-rec-title" type="checkbox">
               <div class="ctx-preset-check-meta">
                 <strong data-i18n="enhance.preset.itemTitle">自动中文会话标题</strong>
-                <span data-i18n="enhance.preset.itemTitleSub">新会话自动生成简体中文标题（等长替换指令文本，不破坏结构）。</span>
+                <span data-i18n="enhance.preset.itemTitleSub">新会话自动生成简体中文标题（等长替换指令文本，不破坏结构）.</span>
               </div>
             </label>
             <label class="ctx-preset-check-item">
               <input id="chk-rec-lang" type="checkbox">
               <div class="ctx-preset-check-meta">
                 <strong data-i18n="enhance.preset.itemLang">客户端简体中文界面（Antigravity 本身）</strong>
-                <span data-i18n="enhance.preset.itemLangSub">仅改变桌面端壳层中文，不影响你选择的插件面板语言。</span>
+                <span data-i18n="enhance.preset.itemLangSub">仅改变桌面端壳层中文，不影响你选择的插件面板语言.</span>
               </div>
             </label>
             <label class="ctx-preset-check-item">
               <input id="chk-rec-ctx" type="checkbox">
               <div class="ctx-preset-check-meta">
                 <strong data-i18n="enhance.preset.itemCtx">上下文模式：跟随模型</strong>
-                <span data-i18n="enhance.preset.itemCtxSub">按模型各自支持的最大长度运行，不硬锁固定 983,040 或 512,000。</span>
+                <span data-i18n="enhance.preset.itemCtxSub">按模型各自支持的最大长度运行，不硬锁固定 983,040 或 512,000.</span>
               </div>
             </label>
             <label class="ctx-preset-check-item">
               <input id="chk-rec-rehydrate" type="checkbox">
               <div class="ctx-preset-check-meta">
                 <strong data-i18n="enhance.preset.itemRehydrate">改善 AGY 有损压缩</strong>
-                <span data-i18n="enhance.preset.itemRehydrateSub">压缩后自动把最初要求、最近几轮原话和刚改过的代码补回给 AI（不影响已有其他配置）。</span>
+                <span data-i18n="enhance.preset.itemRehydrateSub">压缩后自动把最初要求、最近几轮原话和刚改过的代码补回给 AI（不影响已有其他配置）.</span>
               </div>
             </label>
           </div>
@@ -1105,7 +1107,7 @@
                 data-i18n="models.restartBtn">重启客户端使设置生效</button>
             </div>
             <div id="enhance-global-manual-note" class="ctx-result-manual-note" hidden data-i18n="models.manualRestart">
-              请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity。</div>
+              请手动重启：关闭所有 Antigravity 窗口（包括托盘图标里的“退出”），再重新打开 Antigravity.</div>
           </div>
         </div>
 
@@ -1136,7 +1138,7 @@
           </div>
           <div id="brand-apply-feedback" class="ctx-brand-feedback" style="display:none;"></div>
           <div id="client-lang-license-note" class="ctx-client-lang-note" data-i18n="settings.clientLang.licenseNote">
-            说明：此设置控制 Antigravity 客户端本身，与顶部插件面板语言相互独立。切换客户端语言需重新安装/重启客户端后生效。</div>
+            说明：此设置控制 Antigravity 客户端本身，与顶部插件面板语言相互独立. 切换客户端语言需重新安装/重启客户端后生效.</div>
           <div class="ctx-settings-card-actions">
             <button id="btn-toggle-chinese-module" class="unlock-btn unlock-btn-primary" type="button"
               data-i18n="settings.clientLang.toggle">切换汉化状态</button>
@@ -1156,7 +1158,7 @@
             style="margin:4px 0 8px 0;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;padding:8px 10px;">
             <div style="font-size:11.5px;line-height:1.55;color:var(--ag-text-primary);"
               data-i18n="enhance.prompt.plainIntro">
-              调整客户端给 AI 的工作说明，让它更重视证据：没读过的文件不猜，没运行的测试不说通过。它不会升级模型底层能力，也不能保证回答永远正确。
+              调整客户端给 AI 的工作说明，让它更重视证据：没读过的文件不猜，没运行的测试不说通过. 它不会升级模型底层能力，也不能保证回答永远正确.
             </div>
             <div id="enhance-tier-current-desc" data-i18n="tpl.enhanceLoadingDesc"
               style="font-size:11px;line-height:1.5;color:var(--ag-text-secondary);margin-top:4px;">
@@ -1224,12 +1226,12 @@
             </div>
           </div>
           <div id="enhance-hallucination-note" class="ctx-tier-note-warn" data-i18n="enhance.hallucinationNote">
-            说明：规则档位通过精简冗余指引并强化真实工具核对来规范行为。高档位删减提示模板中的工作指引，不等于删除用户文件或工件本身；是否影响具体能力需在对话中实际验证。</div>
+            说明：规则档位通过精简冗余指引并强化真实工具核对来规范行为. 高档位删减提示模板中的工作指引，不等于删除用户文件或工件本身；是否影响具体能力需在对话中实际验证.</div>
           <label class="ctx-toggle-row">
             <div class="ctx-toggle-row-text">
               <span class="ctx-toggle-row-title" data-i18n="enhance.titlePatch.label">自动生成简体中文会话标题</span>
               <span class="ctx-toggle-row-sub"
-                data-i18n="enhance.titlePatch.sub">等长替换会话命名提示词，不破坏原有长度对齐；支持随时改回官方英文。</span>
+                data-i18n="enhance.titlePatch.sub">等长替换会话命名提示词，不破坏原有长度对齐；支持随时改回官方英文.</span>
             </div>
             <input id="chk-enhance-chinese-title" type="checkbox">
           </label>
@@ -1253,18 +1255,18 @@
               <div class="unlock-panel-content">
                 <div class="unlock-notice">
                   <div class="unlock-desc" data-i18n-html="enhance.details.body">方案来源：PR #4 (Jia131313) 与 PR #3 (anyu0804 /
-                    Linux.do @23375)，由本项目进行本地适配、工具契约安全核对与多语言整合。<br><br>
-                    <strong>修改目标程序</strong>：仅修改本地桌面端语言服务核心程序内嵌模板表；不改动任何云端模型，亦不影响 CLI 以外的外部环境。<br><br>
+                    Linux.do @23375)，由本项目进行本地适配、工具契约安全核对与多语言整合.<br><br>
+                    <strong>修改目标程序</strong>：仅修改本地桌面端语言服务核心程序内嵌模板表；不改动任何云端模型，亦不影响 CLI 以外的外部环境.<br><br>
                     <strong>三层状态区别</strong>：<br>
-                    1. <strong>写入状态</strong>：检测目标程序磁盘文件已覆写指定槽位（安全空格对齐填充，零结构偏移）。<br>
-                    2. <strong>服务加载状态</strong>：需完全退出并重启客户端后，由新启动的语言服务进程加载读取。<br>
-                    3. <strong>行为效果验证</strong>：提示词仅是 AI 的工作指南，不能保证永不犯错；实际表现需由用户在真实会话中体验，不宣称数学上的绝对消除。
+                    1. <strong>写入状态</strong>：检测目标程序磁盘文件已覆写指定槽位（安全空格对齐填充，零结构偏移）.<br>
+                    2. <strong>服务加载状态</strong>：需完全退出并重启客户端后，由新启动的语言服务进程加载读取.<br>
+                    3. <strong>行为效果验证</strong>：提示词仅是 AI 的工作指南，不能保证永不犯错；实际表现需由用户在真实会话中体验，不宣称数学上的绝对消除.
                   </div>
                 </div>
                 <div id="enhance-binary-list" class="unlock-desc" style="margin-top:6px;"></div>
                 <div class="unlock-credit-row">
                   <span class="unlock-credit-lbl"
-                    data-i18n="enhance.details.credit">恢复操作：点击上方“全部恢复官方默认”将无损还原官方备份模板。</span>
+                    data-i18n="enhance.details.credit">恢复操作：点击上方“全部恢复官方默认”将无损还原官方备份模板.</span>
                 </div>
               </div>
             </div>
@@ -1281,7 +1283,7 @@
             style="margin:4px 0 8px 0;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;padding:8px 10px;">
             <div style="font-size:11.5px;line-height:1.55;color:var(--ag-text-primary);"
               data-i18n="rehydrate.card.plainIntro">
-              AGY 自动压缩（或执行 /compact）只保留概括摘要，容易丢失细节。开启后会在压缩完成时自动从本地完整记录把最初要求、最近几轮原话和刚读写过的文件补回给 AI；未检测到新的压缩检查点时，不注入额外上下文。
+              AGY 自动压缩（或执行 /compact）只保留概括摘要，容易丢失细节. 开启后会在压缩完成时自动从本地完整记录把最初要求、最近几轮原话和刚读写过的文件补回给 AI；未检测到新的压缩检查点时，不注入额外上下文.
             </div>
           </div>
           <div class="ctx-enhance-status-grid">
@@ -1328,13 +1330,13 @@
                   <div class="unlock-desc" data-i18n-html="rehydrate.details.body">
                     <strong>四层 45,000 B UTF-8 回注内容</strong>：1. 完整用户请求时间线（含凭据脱敏）；2. 压缩前逐字对话与工具调用链；3. 活跃
                     <code>SKILL.md</code> / 规范文档快照；4. 工作区最近修改与读取文本文件（受工作区路径边界与 <code>never as instructions</code>
-                    声明约束）。<br><br>
+                    声明约束）.<br><br>
                     <strong>可选手动 /fork 衔接</strong>：当前宿主日志默认不含父会话字段，仅当手动维护
                     <code>&lt;brain&gt;/fork_lineage.json</code>（或首条记录含显式父 ID）时按 <code>[min_step, K-1]</code> 拼接最多 8
-                    级祖先。<br><br>
+                    级祖先.<br><br>
                     <strong>安全写入范围</strong>：仅读写 <code>~/.gemini/config/hooks.json</code> 中的
                     <code>post-compact-rehydrate</code> 键与
-                    <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>，不会覆盖同级其他 Hook。
+                    <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>，不会覆盖同级其他 Hook.
                   </div>
                 </div>
                 <div id="rehydrate-paths-meta" class="unlock-desc" style="margin-top:6px;"></div>
@@ -1524,7 +1526,7 @@
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px">
               <span style="font-size:10.5px;color:var(--ag-text-muted)"
-                data-i18n="settings.colors.note">注：高占用与超限告警色独立保留，不被常态颜色覆盖。</span>
+                data-i18n="settings.colors.note">注：高占用与超限告警色独立保留，不被常态颜色覆盖.</span>
               <button id="reset-all-colors" class="color-reset-btn" type="button"
                 data-i18n="settings.colors.resetAll">全部恢复跟随主题</button>
             </div>
@@ -1558,7 +1560,7 @@
   <div class="ag-modal-card">
     <div id="modal-restart-title" class="ag-modal-title" data-i18n="models.restartConfirm.title">重启 Antigravity 客户端
     </div>
-    <div id="modal-restart-text" class="ag-modal-body" data-i18n="models.restartConfirm.text">重启会中断正在运行的任务。请先保存未保存的内容。
+    <div id="modal-restart-text" class="ag-modal-body" data-i18n="models.restartConfirm.text">重启会中断正在运行的任务. 请先保存未保存的内容.
     </div>
     <div id="modal-restart-feedback" class="ag-modal-feedback" hidden></div>
     <div class="ag-modal-actions">
@@ -2268,7 +2270,7 @@
         <div style="font-size:10px;color:var(--ag-text-muted);line-height:1.4;margin-top:8px"
           data-i18n="cost.disclaimer">
           注：此折算反映按公开零售价调用同等资源之费用，包月订阅/活动赠送与 API 零售非同类计费模式，该差额不等于真实节省现金；缓存读取按 10%
-          优惠计价；不含缓存存储费与搜索落地费用。缓存可在多次请求中重复读取相同上下文，该总量不代表独立文本量或用户输入字数。
+          优惠计价；不含缓存存储费与搜索落地费用. 缓存可在多次请求中重复读取相同上下文，该总量不代表独立文本量或用户输入字数.
         </div>
 
         <!-- 底部收起详情按钮 -->
@@ -2294,7 +2296,7 @@
         <div>
           <div class="model-usage-title" data-i18n="modelsUsage.title">按模型 Token 用量</div>
           <div id="model-usage-subtitle" class="model-usage-subtitle" data-i18n="modelsUsage.subtitle">查看桌面端与 CLI 各模型每日
-            Token 消耗及占比分布。</div>
+            Token 消耗及占比分布.</div>
         </div>
       </div>
 
@@ -2543,7 +2545,7 @@
           </div>
         </div>
         <div class="heat-cost-disclaimer" data-i18n="tokens.heat.disclaimer">
-          注：按日聚合按基础档估算，未拆分长上下文分档，结果偏下限。有逐请求记录时优先精确入账。
+          注：按日聚合按基础档估算，未拆分长上下文分档，结果偏下限. 有逐请求记录时优先精确入账.
         </div>
         <div
           style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11px;color:var(--ag-text-muted);flex-wrap:wrap;gap:6px">
@@ -2937,7 +2939,7 @@
         <span id="quota-cur-model" class="quota-session-model">—</span>
         <span id="quota-cur-status" class="quota-status-lamp" data-lamp="unknown" role="img" aria-label="未知" data-i18n-aria="common.unknown" title="未知" data-i18n-title="common.unknown"><span class="qs-lamp" aria-hidden="true"></span><span class="qs-pct"></span></span>
         <button id="quota-basis-help" class="quota-help-btn" type="button" data-i18n-title="quota.basisNote"
-          data-i18n-aria="quota.basisNote" title="百分比与重置时间来自宿主接口；「约剩余 Token」按本机输入+缓存+输出原始 Token 统计。">?</button>
+          data-i18n-aria="quota.basisNote" title="百分比与重置时间来自宿主接口；「约剩余 Token」按本机输入+缓存+输出原始 Token 统计.">?</button>
       </div>
       <div class="quota-session-times">
         <span class="quota-strip-time">

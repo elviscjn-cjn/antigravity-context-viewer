@@ -9232,7 +9232,7 @@
     /* 精简主界面三项高亮网格 */
     .ctx-summary-highlight-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
       gap: 6px 10px;
       background: var(--ag-bg-subcard);
       border: 1px solid var(--ag-border-subcard);
@@ -9247,11 +9247,16 @@
       min-width: 0
     }
 
-    .ctx-summary-item-length {
-      grid-column: 1 / -1;
-      border-top: 1px dashed var(--ag-border-subtle);
-      padding-top: 6px;
-      margin-top: 2px
+    .ctx-cap-note {
+      color: var(--ag-text-muted);
+      font-size: 10px;
+      line-height: 1.4;
+    }
+
+    .ctx-cap-note:empty { display: none; }
+
+    .ctx-custom-input-wrap.is-custom {
+      box-shadow: inset 0 0 0 1px var(--ag-accent);
     }
 
     .ctx-summary-label {
