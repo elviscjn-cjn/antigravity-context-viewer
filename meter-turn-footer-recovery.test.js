@@ -3,7 +3,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
 const vm = require('node:vm');
 
 const core = require('./meter-core');
@@ -420,4 +423,280 @@ test('Issue #140 回归：时间线滞后（M > T）时不将上一轮模型与 
   );
   assert.equal(fallbackCompat[0], null);
   assert.equal(fallbackCompat[1]?.turnKey, 'fallback-1');
+});
+
+test('回复尾标 CSS 抗挤压契约：禁止按字符竖排折行，允许所在工具栏行自动换行且无底栏时也能注入样式', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src/renderer/main.js'), 'utf8');
+  const turnFooterBlock = mainSrc.match(/\.ag-cm-turn-footer\s*\{[\s\S]*?\}/)?.[0] || '';
+  assert.ok(turnFooterBlock.length > 0, '必须存在 .ag-cm-turn-footer 样式规则');
+  assert.match(turnFooterBlock, /white-space:\s*nowrap\s*!important;/, '尾标必须保持单行展示');
+  assert.match(turnFooterBlock, /flex:\s*0\s+0\s+auto\s*!important;/, '尾标禁止被同排兄弟节点压扁');
+  assert.match(turnFooterBlock, /text-overflow:\s*ellipsis\s*!important;/, '极窄边界下必须以省略号收口');
+  assert.doesNotMatch(turnFooterBlock, /overflow-wrap:\s*anywhere|word-break:\s*break-word/, '禁止按单字符强制断行导致竖排');
+  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]:has\(\.ag-cm-turn-footer\)/, '必须保护工具栏外层最小宽度');
+  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]\s*>\s*:has\(>\s*\.ag-cm-turn-footer\)/, '工具栏行必须允许安全换行');
+  assert.match(mainSrc, /if\s*\(typeof document\.getElementById === 'function' && !document\.getElementById\('ag-csb-host-styles'\)\)\s*\{\s*ensureComposerStatusBarStyles\(\);/, 'renderTurnFooterStats 必须确保样式已挂载');
+});
+
+test('真 Chromium E2E：同排存在宽工具条或窄分栏时回复尾标保持水平单行、不被压扁成单字竖排', { timeout: 45000 }, async (t) => {
+  const browserCandidates = [
+    process.env.AG_CM_TEST_BROWSER,
+    process.env.AG_TEST_BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ].filter(Boolean);
+  const browserBin = browserCandidates.find((p) => {
+    try { return fs.existsSync(p); } catch { return false; }
+  });
+  if (!browserBin) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+
+  const coreJs = fs.readFileSync(path.join(__dirname, 'meter-core.js'), 'utf8');
+  const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #181818; color: #ececef; }
+  .chat-col { width: 520px; padding: 16px; box-sizing: border-box; }
+  .chat-col.narrow { width: 240px; }
+  .flex { display: flex; }
+  .items-end { align-items: flex-end; }
+  .items-center { align-items: center; }
+  .gap-1 { gap: 4px; }
+  .gap-2 { gap: 8px; }
+  .agy-button-icon { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; }
+  .browser-step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div id="root">
+    <div data-testid="conversation-view">
+      <div class="chat-col">
+        <!-- 1. 正常宽栏 -->
+        <div data-testid="cascade-system-message-toolbar" id="tb-normal">
+          <div class="flex items-center gap-1">
+            <button type="button" class="agy-button-icon" aria-label="Copy">C</button>
+            <button type="button" class="agy-button-icon" aria-label="Good">G</button>
+          </div>
+        </div>
+        <!-- 2. 同排含未收敛的宽 Using browser 交互节点（含 role="button" + white-space: nowrap） -->
+        <div data-testid="cascade-system-message-toolbar" id="tb-browser-inside">
+          <div class="flex items-end gap-1">
+            <div class="browser-step" role="button">
+              <span>[H]</span>
+              <span>Using browser · Expand FAQ items e22 through e25 one by one and read each expanded region</span>
+            </div>
+          </div>
+        </div>
+        <!-- 3. 工具栏作为外层横排弹性容器的兄弟（含 min-width: 0） -->
+        <div class="flex items-end gap-2">
+          <div data-testid="cascade-system-message-toolbar" id="tb-browser-sibling" style="min-width: 0;">
+            <div class="flex items-center gap-1"></div>
+          </div>
+          <div class="browser-step">
+            <span>[H]</span>
+            <span>Using browser · Expand FAQ items e22 through e25 one by one and read each expanded region</span>
+          </div>
+        </div>
+      </div>
+      <!-- 4. 窄分栏（240px）多按钮挤压 -->
+      <div class="chat-col narrow">
+        <div data-testid="cascade-system-message-toolbar" id="tb-narrow">
+          <div class="flex items-center gap-1">
+            <button type="button" class="agy-button-icon" aria-label="Copy">C</button>
+            <button type="button" class="agy-button-icon" aria-label="Good">G</button>
+            <button type="button" class="agy-button-icon" aria-label="Bad">B</button>
+            <button type="button" class="agy-button-icon">F</button>
+            <button type="button" class="agy-button-icon">S</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    window.contextMeterAPI = {
+      getSettings: async () => ({ ok: true, uiPreferences: { panelLanguage: 'zh-CN', themeMode: 'dark', showTurnFooterStats: true } }),
+      saveSettings: async () => ({ ok: true }),
+      getPluginState: async () => ({ ok: true, pluginName: 'context-meter', enabled: true, explicit: true }),
+      getQuota: async () => ({ ok: true, data: { ok: true, snapshot: { syncState: 'fresh', pools: [] } } }),
+      getRuntimeInfo: async () => ({ ok: true, version: '1.0.16' }),
+      getAccountsOverview: async () => ({ ok: true, accounts: [], autoSwitch: { enabled: false } }),
+      getTokenHistory: async () => ({ ok: true, ledger: { records: [] } }),
+      scan: async () => ({ ok: true, session: null }),
+      getModulesStatus: async () => ({ ok: true, modules: {} }),
+      getHostGuardStatus: async () => ({ ok: true, status: 'disabled' }),
+      getContextUnlockStatus: async () => ({ ok: true }),
+      getEnhanceStatus: async () => ({ ok: true }),
+      getRehydrateStatus: async () => ({ ok: true }),
+      getAutoGuardStatus: async () => ({ ok: true }),
+      getTurnState: async () => ({ ok: true })
+    };
+  </script>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+</body>
+</html>`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/meter-core.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(coreJs);
+      return;
+    }
+    if (req.url === '/meter-renderer.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(source);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(html);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-turn-footer-browser-'));
+  const chromeProc = spawn(browserBin, [
+    '--headless=new',
+    '--disable-gpu',
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    'about:blank'
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let ws = null;
+  try {
+    const wsBase = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error(`Browser launch timeout: ${buf}`)), 10000);
+      const onData = (chunk) => {
+        buf += chunk.toString();
+        const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      chromeProc.stdout.on('data', onData);
+      chromeProc.stderr.on('data', onData);
+    });
+
+    const listRes = await fetch(wsBase.replace('ws://', 'http://').replace(/\/devtools\/.*/, '/json/list'));
+    const targets = await listRes.json();
+    const pageTarget = targets.find((x) => x.type === 'page') || targets[0];
+    assert.ok(pageTarget?.webSocketDebuggerUrl);
+
+    ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+
+    let seq = 0;
+    const pending = new Map();
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data || ''));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      }
+    });
+    const send = (method, params = {}) => {
+      const id = ++seq;
+      const p = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+      ws.send(JSON.stringify({ id, method, params }));
+      return p;
+    };
+    const evalJs = async (expression) => {
+      const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+      if (res?.exceptionDetails) throw new Error(JSON.stringify(res.exceptionDetails));
+      return res?.result?.value;
+    };
+
+    await send('Page.enable');
+    await send('Page.navigate', { url: `http://127.0.0.1:${port}/c/turn-footer-browser-test` });
+
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      const ready = await evalJs(`Boolean(window.__AGContextMeter?.setComposerStateForTest)`);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 80));
+    }
+
+    const calls = [1, 2, 3, 4].map((n) => ([
+      {
+        callId: `c-${n}-a`,
+        stepIndex: n * 2 - 1,
+        attributedModelLabel: 'Gemini 4 Hydrogen',
+        inputTokens: 30000,
+        cacheReadTokens: 20000,
+        outputTokens: 1200,
+        streamingTps: 103
+      },
+      {
+        callId: `c-${n}-b`,
+        stepIndex: n * 2,
+        attributedModelLabel: 'Gemini 4 Hydrogen',
+        inputTokens: 31100,
+        cacheReadTokens: 21000,
+        outputTokens: 2300,
+        streamingTps: 103
+      }
+    ]));
+    const tl = {
+      cascadeId: 'turn-footer-browser-test',
+      turns: calls.map((cList, idx) => ({
+        turnIndex: idx + 1,
+        stepIndex: idx * 2 + 1,
+        calls: cList
+      }))
+    };
+
+    const rects = await evalJs(`(() => {
+      const api = window.__AGContextMeter;
+      api.setTurnFooterStatsEnabledForTest(true);
+      api.setComposerStateForTest({
+        sessionCalls: ${JSON.stringify(calls.flat())},
+        sessionTimeline: ${JSON.stringify(tl)},
+        sessionStats: { usedTokens: 64600, limitTokens: 1000000, turnCount: 4, stepCount: 8 }
+      });
+      api.renderTurnFooterStatsForTest();
+      return ['tb-normal', 'tb-browser-inside', 'tb-browser-sibling', 'tb-narrow'].map((tbId) => {
+        const tb = document.getElementById(tbId);
+        const badge = tb.querySelector('.ag-cm-turn-footer');
+        const r = badge ? badge.getBoundingClientRect() : null;
+        const rowR = (tb.firstElementChild || tb).getBoundingClientRect();
+        return {
+          tbId,
+          found: Boolean(badge),
+          text: badge ? badge.textContent : '',
+          w: r ? Math.round(r.width) : 0,
+          h: r ? Math.round(r.height) : 0,
+          rowH: Math.round(rowR.height)
+        };
+      });
+    })()`);
+
+    for (const item of rects) {
+      assert.equal(item.found, true, `${item.tbId} 必须渲染 .ag-cm-turn-footer`);
+      assert.ok(item.w >= 120, `${item.tbId} 尾标宽度不得被压窄成竖排: w=${item.w}, text=${item.text}`);
+      assert.ok(item.h > 0 && item.h <= 26, `${item.tbId} 尾标必须保持单行高度: h=${item.h}, text=${item.text}`);
+    }
+  } finally {
+    try { ws?.close(); } catch { }
+    try { chromeProc.kill(); } catch { }
+    server.close();
+    await new Promise((r) => setTimeout(r, 150));
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+  }
 });

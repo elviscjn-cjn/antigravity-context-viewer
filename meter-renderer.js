@@ -48981,11 +48981,21 @@ try {
         @keyframes agCsbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         ${csbScopedCss}
         ${csbCloneCss}
-        .ag-cm-turn-footer {
-          display: inline-flex !important;
-          align-items: center !important;
+        [data-testid="cascade-system-message-toolbar"]:has(.ag-cm-turn-footer) {
+          max-width: 100% !important;
+          min-width: min(100%, 200px) !important;
+          height: auto !important;
+          max-height: none !important;
+        }
+        [data-testid="cascade-system-message-toolbar"] > :has(> .ag-cm-turn-footer),
+        [data-testid="cascade-system-message-toolbar"]:has(> .ag-cm-turn-footer) {
           flex-wrap: wrap !important;
-          gap: 3px !important;
+          row-gap: 4px !important;
+          height: auto !important;
+          max-height: none !important;
+        }
+        .ag-cm-turn-footer {
+          display: inline-block !important;
           font-size: 11px !important;
           line-height: 1.38 !important;
           padding: 1px 4px !important;
@@ -49001,12 +49011,12 @@ try {
           vertical-align: middle !important;
           min-width: 0 !important;
           max-width: 100% !important;
-          flex: 0 1 auto !important;
-          overflow: visible !important;
-          text-overflow: clip !important;
-          white-space: normal !important;
-          overflow-wrap: anywhere !important;
-          word-break: break-word !important;
+          flex: 0 0 auto !important;
+          overflow: hidden !important;
+          text-overflow: ellipsis !important;
+          white-space: nowrap !important;
+          overflow-wrap: normal !important;
+          word-break: normal !important;
           cursor: pointer !important;
           transition: opacity .12s ease, color .12s ease, background-color .12s ease, transform .1s ease !important;
         }
@@ -49133,6 +49143,7 @@ try {
         .ag-cm-turn-footer ~ button,
         .ag-cm-turn-footer ~ [role="button"] {
           flex-shrink: 0 !important;
+          max-width: 100% !important;
         }
       `;
       if (st.textContent !== nextStyleText) st.textContent = nextStyleText;
@@ -65221,6 +65232,9 @@ let activeCnyTimerId = null;
         existing.forEach(n => n.remove?.());
         existingDetails.forEach(n => n.remove?.());
         return;
+      }
+      if (typeof document.getElementById === 'function' && !document.getElementById('ag-csb-host-styles')) {
+        ensureComposerStatusBarStyles();
       }
 
       const cacheFn = typeof computeCacheHitSummary === 'function' ? computeCacheHitSummary : core?.computeCacheHitSummary;
@@ -233709,7 +233723,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '4288ba909ecc5dc7',
+    buildId: 'b18718066b2e3541',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
