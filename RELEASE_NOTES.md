@@ -12,25 +12,22 @@
 - **标准版** `antigravity-context-viewer_1.0.19_<os>_<arch>.zip`. 保持原有安装与使用方式.
 - **VS Code 扩展包** `antigravity-context-viewer_1.0.19.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用，并写入同一份 `checksums.txt`.
 
-### Antigravity 2.40.0 全面适配与 #251 根治
+### 新功能与体验改进
 
-- **全面适配 Antigravity 2.40.0 双槽位凭据存储与跨版本升级**. 完整支持 `2.40.0` `slottedTokenStorage` 双槽位（`gemini:antigravity` Classic 与 `gemini:antigravity-unified` Unified）及 `~/.gemini/antigravity-unified-session` 标志文件的凭据读写、导入、原子回滚与 `app_storage.json` 账号标识同步. 优化 `hostPid` 进程变更后的切号核验收敛与过期自愈，消除重启后卡死「待重启生效」. 同步修复跨宿主版本升级时 `install.js` 复用旧版原版备份的隐患，并核准 `2.40.0` `language_server.exe` 提示词档位、中文会话标题与上下文解锁全链路兼容.
-- **修复 Windows 添加账号 OAuth 链接截断报错（#251）**. Windows 端打开外部登录链接改用 `rundll32.exe url.dll,FileProtocolHandler` 并在异常时通过环境变量 `AG_OPEN_URL` 回退 PowerShell `Start-Process`，全面弃用会截断 `&` 查询参数的 `cmd /c start`，消除 Google 登录页缺失 `response_type` 报错.
+- **完整面板 12 张卡片图形比例、直觉手势、双模交互与文字去雾升级**. 「请求明细」顶部费用与耗时双向柱状图加高并采用抗离群值 P90 双段自适应比例，消除单笔异常大请求将常规请求压成平线的问题. 清除总览 KPI 与全面板蓝色文字背后的模糊发光阴影（`text-shadow`）并改用清晰微跳动反馈，同时新增矮画布防裁切悬浮提示层. 全局移除十字准星光标（`crosshair`），统一为命中元素手型单选（`pointer`）、空白区抓手（`grab`）与按住抓握框选（`grabbing`），静态诊断行恢复默认指针. 「文件」格子矩阵支持直觉单选每个活跃格子（含 `Shift` 多格组合与再点取消）及二维矩形框选，修复多行内存页格折行框选定位，为瀑布图与耗时速度分布图补齐单选加框选双模交互，并加入跨卡单选亮框与 `180ms` 非匹配平滑阻尼暗化过渡. 移除拖拽期间更新屏蔽与屏外隐藏，实现同帧实时自适应重排与 `ResizeObserver` 自驱动闭环.
+- **全量设置项交互重构与视觉参数智能折叠**. 修复 `Auto 智能审批护栏` 徽章读取卡滞并在已开启态支持点击档位切换、未安装态自动停用按钮. 消除「回答与工具使用规则」双重数字前缀，提供一键「应用并重启语言服务」与「立即重启语言服务」（默认排除独立 CLI 进程保障会话不断），并打通「自动生成简体中文会话标题」即拨生效. 合并冲突的「主窗五槽位胶囊」与「右上角用量呈现」为单一三态分段器并保持底层双向兼容，为「面板与顶栏」「侧栏与对话」补齐父子从属置灰联动，关闭「打字预测光效」或「动态光学背景」时自动折叠子参数并保留常驻「迎接界面彩色 Logo」开关. 补齐自动压缩阈值 `%` 单位、免 TUN 待重启一键「立即重启客户端」、界面语言「当前已生效」置灰防误触及「账号与额度」「模型设置」去重与即时保存校验.
 
-### 完整面板实时自适应与交界零色差融合
+### 性能优化与问题修复
 
-- **拖拽分栏与窗口缩放每帧实时自适应零虚空**. 移除拖拽期间对完整上下文面板的更新屏蔽与 `.fsp-card` 屏外强制隐藏，改为同帧同步流式重排与内置 `ResizeObserver` 自驱动闭环，拖拽过程中禁用卡片过渡延迟并在停止后平滑恢复. 拉宽或缩放窗口全程实时重排网格档位并同步拉伸重绘可见图表，消除拖拽右侧空白虚空与松手跳变，同时保持高频拖拽流畅度门禁全绿.
-- **交界紧凑对齐与常规/动态背景零色差融合**. 收紧辅助栏完整面板与主会话区交界留白至 `6px` 基准并保持顶栏、搜索栏与卡片左边缘严格垂直对齐. 常规深浅主题动态采样主会话画布色写入 `--ag-host-chat-bg`，实现面板外围底色与左侧会话零色差融合. 开启动态光学背景时外围画布全透明穿透，粘性顶栏切换半透毛玻璃质感，消除交界深黑竖带.
-
-### 全量设置项交互合理性重构
-
-- **压缩与内核交互闭环重构**. 修复 `Auto 智能审批护栏` 徽章卡死「读取中…」并在已开启态支持点击档位即刻切换生效，未安装态自动置灰停用与卸载按钮. 消除「回答与工具使用规则」双重数字前缀，主按钮升级为「应用并重启语言服务」并在徽章旁提供醒目「立即重启语言服务」按钮（默认排除独立 CLI 进程保护会话不中断），同时打通「自动生成简体中文会话标题」开关即拨即写入并重启生效. 移除顶部重复的压缩进度跳转空卡，给自动压缩阈值补齐内嵌 `%` 单位与失焦回车夹紧保存，为免 TUN 代理待重启态补齐一键「立即重启客户端」按钮，并在自动探测态自动置灰安装路径清除按钮.
-- **顶栏合并、父子从属置灰与视觉参数智能折叠**. 将冲突的「主窗五槽位胶囊」开关与「右上角用量呈现」合并为单一三态分段器并保持底层双向兼容. 为「面板与顶栏」「侧栏与对话」补齐全部父子从属置灰联动. 「打字预测光效」与「动态光学背景」在总开关关闭时自动折叠冗长子参数并保留独立常驻的「迎接界面彩色 Logo」开关，开启总开关或设置搜索直达子项时自动展开定位.
-- **语言与关于、账号与额度及模型设置细节完善**. 客户端界面语言在选中当前已生效语言时按钮自动置灰显示「当前已生效」防止误点重启. 「账号与额度」页移除与 4 池多选芯片重复的单选下拉框，补齐阈值 `%` 单位、规则无变更置灰「已保存」与待重启一键重启客户端条. 「模型设置」页状态条与反馈区补齐一键「立即重启语言服务」按钮.
+- **Antigravity 2.40.0 全面适配与多账号切号闭环（#251, #253, #242, PR #256, PR #257）**. 完整支持 `2.40.0` `slottedTokenStorage` 双槽位凭据（`gemini:antigravity` 与 `gemini:antigravity-unified` 及 `~/.gemini/antigravity-unified-session`）读写、导入、自动回滚与 `app_storage.json` 账号标识同步，优化 `hostPid` 变更后的切号核验收敛并修复跨宿主版本升级备份复用隐患（`#251`, `#253`）. Windows 端打开 OAuth 登录链接改用 `rundll32.exe` 与环境变量传递 PowerShell 回退方案，修复 `cmd /c start` 截断 `&` 查询参数导致的 `response_type` 缺失报错（`#251`）. 快捷切号后左下角活跃账号胶囊即时自动同步（`PR #257`）. 单账号独立 CLI 启动隔离目录同步落盘双槽位凭据并隔离环境变量，防止穿透回落读取全局默认账号（`#242`）. Windows 火绒与 Defender ASR 环境下重启客户端优先经桌面 `explorer.exe` `ShellExecute` 拉起独立 Node 重启 Worker 并附带启动回执与 WMI 降级（`PR #256`）.
+- **右上角原生顶栏零色差融合、`2.40.0` 三栏并排恢复与设置单滚动条修复（PR #255）**. 全主题（常规深浅色与动态光学背景）统一主工作区顶栏、右上角窗口按钮外包壳与辅助面板底色（`--ag-host-chat-bg` 实时采样与光学背景毛玻璃穿透），消除交界与右上角异色补丁. 完整恢复 `2.40.0` 新建标签页与内置浏览器的三栏并排布局、`0..46px` 三栏顶栏齐平、`[⇄ 互换]` 左右调换及分栏拖拽每帧实时自适应重排. 为全部插件设置页补齐 `[data-native-scrollbar]` 协同标注并压平外层重复滚动，消除设置弹窗双竖向滚动条. 修复精简模式切回完整模式时恢复 `#fsp-root` 可见性，消除内容区空白塌缩（`PR #255`）.
+- **免 TUN 上下文代理隧道修复（PR #254）**. 免 TUN 代理模式下上下文上限本地代理改用专属隧道 `Agent` 替代 `agent: false` 配 `createConnection`，修复在未开启 TUN 时被代理绕过导致探测超时的问题（`PR #254`）.
 
 ### 致谢
 
-- 感谢社区反馈 Issue `#251` 帮助定位 Windows OAuth 外部链接截断与 `Antigravity 2.40.0` 双槽位凭据兼容问题.
+- 感谢 @Blackwatch927 贡献免 TUN 上下文代理专属隧道 Agent 修复（`PR #254`）、精简模式切回完整模式恢复 `#fsp-root` 可见性（`PR #255`）以及 Windows 经 `explorer.exe` `ShellExecute` 拉起独立 Node 重启 Worker 修复（`PR #256`）.
+- 感谢 @Cloudy0717 贡献快捷切号后左下角活跃账号胶囊即时自动同步修复（`PR #257`）.
+- 感谢反馈 `#251`、`#253`、`#193` 帮助定位问题与验证修复的社区用户.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
@@ -45,25 +42,22 @@
 - **Standard Edition** `antigravity-context-viewer_1.0.19_<os>_<arch>.zip`. Preserves the standard installation flow.
 - **VS Code Extension** `antigravity-context-viewer_1.0.19.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt`.
 
-### Antigravity 2.40.0 Compatibility & Fix #251
+### New Features & UX Improvements
 
-- **Full Antigravity 2.40.0 dual-slot credential support and cross-version upgrade safety**. Added full read/write/import/rollback support for `2.40.0` `slottedTokenStorage` (`gemini:antigravity` Classic and `gemini:antigravity-unified` Unified) along with the `~/.gemini/antigravity-unified-session` flag file and `app_storage.json` last-login synchronization. Improved post-restart account convergence via `hostPid` tracking to prevent stale "Pending Restart" states, hardened `install.js` against reusing older host backups across host upgrades, and verified prompt tiers, Chinese session titles, and context unlock compatibility on `2.40.0` `language_server.exe`.
-- **Fixed Windows OAuth URL truncation on Add Account (#251)**. Replaced bare `cmd /c start` (which truncated `&` query parameters and triggered missing `response_type` errors) with `rundll32.exe url.dll,FileProtocolHandler` and an environment-variable-passed PowerShell `Start-Process` fallback.
+- **Full-panel 12-card robust scaling, intuitive pointer gestures, dual-mode selection, and de-fogged KPI typography**. Raised the Request Details dual-sided cost/latency bar charts with an outlier-resistant P90 piecewise adaptive scale so single large requests no longer flatten normal bars into thin lines. Removed blurry blue `text-shadow` glow from Overview KPIs and panel values in favor of crisp micro-bump feedback, and added a floating DOM tooltip layer (`#fsp-ftip`) to prevent clipping on compact canvases. Replaced all `crosshair` cursors across the panel with `pointer` on interactive targets, `grab` on brushable empty space, `grabbing` while dragging, and `default` on static diagnostics. Upgraded the Files matrix to support direct single-cell selection (including `Shift` multi-select and toggle-off) plus 2D marquee selection, fixed multi-row Memory Map wrap selection, added dual click + marquee selection to Waterfall and Speed Distribution, and introduced cross-card active highlighting with smooth `180ms` damping on non-matching items. Enabled frame-by-frame split-drag reflow driven by `ResizeObserver` without right-side blanks or jump-on-release.
+- **Comprehensive settings UX overhaul and smart FX collapsing**. Fixed the `Auto Approval Guard` badge stuck on reading, enabled instant tier switching when active, and disabled irrelevant actions when uninstalled. Removed duplicated numeric prefixes from prompt tiers, added one-click "Apply & Restart LS" and "Restart LS Now" buttons (excluding standalone CLI processes by default), and wired the Chinese session title toggle to take effect immediately. Consolidated the 5-slot capsule and topbar usage toggles into one unified three-way segmented control with full backward compatibility, added parent-child disabled dimming across Panel & Topbar and Sidebar & Chat controls, and collapsed Typing Prediction Glow and Dynamic Optical Background sub-parameters when off while keeping the Welcome Color Logo toggle permanently accessible. Added inline `%` suffixes, one-click "Restart Client Now" for pending no-TUN restarts, "Currently Active" guarding on matching host languages, and clean state gating in Accounts & Quota and Model Settings.
 
-### Real-Time Panel Reflow & Seamless Seam Integration
+### Performance & Fixes
 
-- **Frame-by-frame real-time reflow during panel dragging with zero right-side void**. Removed drag-time layout skipping and offscreen card hiding on the Full Session Panel, synchronizing split-drag frames directly into single-frame reflow alongside an internal `ResizeObserver` loop. Cards and visible Canvas charts now reflow and redraw continuously during drags and window resizes while keeping high-frequency drag layout counts tightly bounded.
-- **Tighter auxiliary seam and zero-delta background blending**. Tightened the auxiliary full-panel seam padding to `6px` with strict vertical alignment across the header, filter bar, and cards. Standard light and dark themes sample the live conversation canvas background into `--ag-host-chat-bg` for seamless zero-delta blending, while active Dynamic Optical Background renders the outer panel canvas transparent with frosted glass sticky headers.
-
-### Comprehensive Settings UX Overhaul
-
-- **Compaction & Core closed-loop interactions**. Fixed the `Auto Approval Guard` status badge stuck on "Reading…", enabled instant mode switching when already active, and disabled irrelevant controls when uninstalled. Removed duplicated numeric prefixes in prompt tier pills, upgraded the primary button to "Apply & Restart LS" alongside a dedicated "Restart LS Now" button (excluding standalone CLI processes by default), and wired the Chinese title toggle to apply and restart immediately. Removed the duplicate top compaction-progress card, added an inline `%` unit suffix with blur/Enter clamping to the auto-compact threshold, added a one-click "Restart Client Now" button for pending proxy restarts, and disabled clear/save actions when unchanged.
-- **Unified topbar selector, parent-child dimming, and smart FX collapsing**. Consolidated the conflicting 5-slot capsule toggle and topbar usage selector into one three-way segmented control with full backward compatibility. Added consistent parent-child disabled dimming across Panel & Topbar and Sidebar & Chat controls. Automatically collapsed Typing Prediction Glow and Dynamic Optical Background sub-parameters when disabled while keeping the Welcome Color Logo switch always visible, with automatic expansion on enable or settings search navigation.
-- **Language, Accounts, and Model Settings refinements**. Disabled the client language apply button as "Currently Active" when matching the live host language to prevent unnecessary restarts. Removed the redundant single-select dropdown in Accounts & Quota in favor of the 4-pool multi-select chips, added `%` unit suffix, dirty-state "Saved" button gating, and a pending-restart bar. Added one-click "Restart LS Now" actions next to Model Settings status and feedback bars.
+- **Full Antigravity 2.40.0 compatibility and multi-account switch loop (#251, #253, #242, PR #256, PR #257)**. Added complete read/write/import/rollback support for `2.40.0` `slottedTokenStorage` (`gemini:antigravity` and `gemini:antigravity-unified` plus `~/.gemini/antigravity-unified-session`) and `app_storage.json` synchronization, improved `hostPid` convergence after restart, and prevented reusing older host backups across upgrades (`#251`, `#253`). Replaced `cmd /c start` on Windows with `rundll32.exe url.dll,FileProtocolHandler` and an `AG_OPEN_URL` PowerShell fallback to eliminate `&` query parameter truncation and missing `response_type` OAuth errors (`#251`). Added immediate active-account sync on the bottom-left sidebar capsule after quick switching (`PR #257`). Synced dual-slot credentials and isolated environment variables inside standalone single-account CLI launch directories to prevent fallback to global default accounts (`#242`). Updated Windows client relaunch to spawn a detached Node worker via desktop `explorer.exe` `ShellExecute` with startup acknowledgement and WMI fallback for Huorong and Defender ASR environments (`PR #256`).
+- **Zero-delta native topbar integration, `2.40.0` three-column layout recovery, and single-scrollbar Settings (#255)**. Unified the main workspace topbar, top-right window control wrappers, and auxiliary panel canvas across standard light/dark themes (`--ag-host-chat-bg` live sampling) and Dynamic Optical Background frosted glass mode, eliminating mismatched rectangular patches. Restored full `2.40.0` three-column side-by-side support for New Tab and Built-in Browser, `0..46px` header alignment, `[⇄ Swap]` pane switching, and real-time split-drag reflow. Added `[data-native-scrollbar]` coordination across all plugin settings pages and flattened outer scroll containers to remove double vertical scrollbars. Restored `#fsp-root` visibility when switching from Compact Mode back to Full Mode (`PR #255`).
+- **Dedicated tunnel Agent for no-TUN CloudCode context proxy (PR #254)**. Switched the local CloudCode context proxy to a dedicated tunnel `Agent` instead of `agent: false` with `createConnection`, resolving proxy-bypass probe timeouts when TUN mode is disabled (`PR #254`).
 
 ### Credits
 
-- Thanks to the community report on Issue `#251` for helping isolate Windows OAuth URL truncation and `Antigravity 2.40.0` dual-slot credential compatibility.
+- Thanks to @Blackwatch927 for contributing the dedicated tunnel `Agent` fix for no-TUN CloudCode proxy (`PR #254`), `#fsp-root` visibility recovery when switching back from Compact Mode (`PR #255`), and the Windows `explorer.exe` `ShellExecute` detached relaunch worker fix (`PR #256`).
+- Thanks to @Cloudy0717 for contributing immediate sidebar active-account synchronization after quick account switching (`PR #257`).
+- Thanks to community users for reporting and helping verify `#251`, `#253`, and `#193`.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
