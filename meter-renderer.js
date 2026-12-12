@@ -70433,6 +70433,23 @@ let activeCnyTimerId = null;
     };
     setPaneVis(paneSettings, activeContextTab === 'settings');
     setPaneVis(paneSession, activeContextTab !== 'settings');
+    const fspRootEl = el('fsp-root');
+    if (fspRootEl && activeContextTab !== 'settings') {
+      const wasFspHidden = Boolean(fspRootEl.hidden);
+      fspRootEl.hidden = false;
+      if (wasFspHidden && fullSessionPanelCtrl && typeof fullSessionPanelCtrl.layout === 'function') {
+        try { fullSessionPanelCtrl.layout(false); } catch { }
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            try {
+              if (!state.disposed && !el('panel')?.hidden && el('fsp-root') && !el('fsp-root').hidden) {
+                fullSessionPanelCtrl?.layout?.(false);
+              }
+            } catch { }
+          });
+        }
+      }
+    }
     if (paneModels && activeContextTab === 'settings') {
       hostSettingsCtrl?.restoreModelsPaneHome?.();
       paneModels.hidden = false;
@@ -214188,7 +214205,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return Boolean(ovPanel && typeof ovPanel.getBoundingClientRect === 'function' && ovPanel.getBoundingClientRect().width > 20);
     };
     const ensureOverviewOpenAndMounted = () => {
-      if (displayMode !== 'compact' || state.disposed) return;
+      if (displayMode !== 'compact' || compactFullOverlayOpen || state.disposed) return;
       clearResidualAuxPanelOcclusion();
       const st = compactRightPaneCtrl?.getState?.();
       const ovOpen = isOverviewVisibleNow();
@@ -214920,6 +214937,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       closeCompactFullPanelOverlay();
       host.hidden = false;
+      try {
+        const fspRootEl = el('fsp-root');
+        if (fspRootEl && activeContextTab !== 'settings') {
+          fspRootEl.hidden = false;
+        }
+      } catch { }
       try { syncAuxHostCoexistence?.(); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
       applyActiveModePresets();
@@ -215106,9 +215129,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         compactFullOverlayCloseBar = bar;
       }
     } catch { }
+    try {
+      const fspRootEl = el('fsp-root');
+      if (fspRootEl && activeContextTab !== 'settings') {
+        fspRootEl.hidden = false;
+      }
+    } catch { }
     try { render?.(); } catch { }
     try { renderQuotaBoard?.(); } catch { }
     try { showPanel?.('context'); } catch { }
+    try { renderSessionBentoSections?.({ force: true }); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
     try { syncPanelSwitchCompactButton(); } catch { }
     return true;
@@ -233122,7 +233152,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'f8119f7999556448',
+    buildId: '38b8d55474d5d34b',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
