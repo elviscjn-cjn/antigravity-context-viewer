@@ -3708,3 +3708,122 @@ for (const wsFirst of [false, true]) {
     assert.equal(latest().completedAtMs, completedAtMs);
   });
 }
+
+test('Issue #258: 已知生成器基线期间夹杂子代理或非本会话行时，首笔主会话实测仍可回填', async (t) => {
+  const { api, cid, latest, poll, scanData } = createCompactHarness(t, [
+    { ...pendingCompactHistory(200, Date.now() - 10000), baselineGeneratorCount: 1 }
+  ]);
+  api.setComposerStateForTest({ route: cid, scan: scanData, latest: scanData.latest });
+  const failed = compactGenerator(202, 100000, 9);
+  failed.chatModel.error = 'request failed';
+  await poll([
+    compactGenerator(196, 462346, 1539),
+    { ...compactGenerator(201, 2000, 50), agentRole: 'subagent' },
+    failed,
+    { ...compactGenerator(203, 9000, 10), cascadeId: otherCompactSessionId },
+    compactGenerator(204, 98935, 2376),
+    compactGenerator(210, 170000, 500)
+  ]);
+  assert.equal(latest().afterTokens, 101311);
+  assert.equal(latest().afterTokensSource, 'actual');
+});
+
+test('Issue #258: 基线未知且 WS 先结案时，迟到的压缩前旧扫描不得把旧检查点写成新边界', async (t) => {
+  const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
+  const before = compactGenerator(196, 462346, 1539);
+  const oldCalls = [compactGenerator(99, 40000, 20), compactGenerator(104, 100000, 20), before]
+    .map(r => core.parseGeneratorCall(r, cid));
+  api.setComposerStateForTest({
+    route: cid,
+    latest: { actual: 463885, model: 'test', budget: 512000 },
+    scan: null,
+    sessionCalls: oldCalls
+  });
+  api.beginCompactingTransitionForTest();
+  assert.equal(latest().checkpointIndexBefore, null);
+
+  api.simulateHostWsMessageForTest({
+    payload: { update: { conversationId: cid, contextWindowUsage: {
+      estimatedTokensUsed: 495833, maxContextTokens: 512000, lastStepIndex: 202, estimatedAfterCompaction: true
+    } } }
+  });
+  assert.equal(latest().phase, 'completed');
+  assert.equal(latest().checkpointPending, true);
+
+  // Stale pre-compact scan arrives before disk flushes new checkpoint 200.
+  sandbox.window.contextMeterAPI.scan = async () => ({
+    ok: true,
+    data: {
+      conversation: cid,
+      session: { lastCheckpointIndex: 100, inProgressCheckpointIndex: -1, lastModelStepAt: 196 },
+      latest: { actual: 463885, compacted: false, budget: 512000 },
+      scannedAt: Date.now() + 1000
+    }
+  });
+  await api.scanForTest();
+  assert.equal(latest().checkpointPending, true, '旧扫描不应解除 checkpointPending');
+  assert.equal(latest().checkpointIndexAfter, 202, '旧检查点 100 不得覆写新边界');
+  assert.equal(latest().afterTokens, null, '不得借用压缩前 step 104 的旧账单');
+
+  // Authoritative post-compact scan arrives with checkpoint 200.
+  sandbox.window.contextMeterAPI.scan = async () => ({
+    ok: true,
+    data: { ...scanData, scannedAt: Date.now() + 2000 }
+  });
+  await api.scanForTest();
+  assert.equal(latest().checkpointPending, false);
+  assert.equal(latest().checkpointIndexAfter, 200);
+  await poll([before, compactGenerator(204, 98935, 2376)]);
+  assert.equal(latest().afterTokens, 101311);
+});
+
+for (const wsFirst of [false, true]) {
+  test(`Issue #258: ${wsFirst ? 'WS' : 'scan'} 先到时，虚高 WS 不回弹顶栏且合理估算可暂显并被实测锁定`, async (t) => {
+    // Part A: scan first -> inflated WS (lastStepIndex 202 > cp 200) must stay rejected on topbar ring.
+    if (!wsFirst) {
+      const { api, cid, scanData, sandbox } = createCompactHarness(t, []);
+      api.setComposerStateForTest({
+        route: cid,
+        latest: { actual: 463885, model: 'test', budget: 512000 },
+        scan: { conversation: cid, session: { lastCheckpointIndex: 100, inProgressCheckpointIndex: -1 } }
+      });
+      api.beginCompactingTransitionForTest();
+      sandbox.window.contextMeterAPI.scan = async () => ({ ok: true, data: { ...scanData, scannedAt: Date.now() + 1000 } });
+      await api.scanForTest();
+      api.simulateHostWsMessageForTest({
+        payload: { update: { conversationId: cid, contextWindowUsage: {
+          estimatedTokensUsed: 495833, maxContextTokens: 512000, lastStepIndex: 202, estimatedAfterCompaction: true
+        } } }
+      });
+      assert.equal(api.snapshot().latest.hostEstimateRejected, true);
+      assert.ok(api.snapshot().latest.postCompactEstimate < 463885);
+    }
+
+    // Part B: plausible host estimate (42570 < 463885) populates provisional host_estimate in both orders, then locks on actual.
+    const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
+    api.setComposerStateForTest({
+      route: cid,
+      latest: { actual: 463885, model: 'test', budget: 512000 },
+      scan: { conversation: cid, session: { lastCheckpointIndex: 100, inProgressCheckpointIndex: -1 } }
+    });
+    api.beginCompactingTransitionForTest();
+    const sendPlausibleWs = () => api.simulateHostWsMessageForTest({
+      payload: { update: { conversationId: cid, contextWindowUsage: {
+        estimatedTokensUsed: 42570, maxContextTokens: 512000, lastStepIndex: 202, estimatedAfterCompaction: true
+      } } }
+    });
+    if (wsFirst) sendPlausibleWs();
+    sandbox.window.contextMeterAPI.scan = async () => ({ ok: true, data: { ...scanData, scannedAt: Date.now() + 1000 } });
+    await api.scanForTest();
+    if (!wsFirst) sendPlausibleWs();
+    assert.equal(latest().phase, 'completed');
+    assert.equal(latest().checkpointPending, false);
+    assert.equal(latest().checkpointIndexAfter, 200);
+    assert.equal(latest().afterTokens, 42570);
+    assert.equal(latest().afterTokensSource, 'host_estimate');
+
+    await poll([compactGenerator(196, 462346, 1539), compactGenerator(204, 98935, 2376)]);
+    assert.equal(latest().afterTokens, 101311);
+    assert.equal(latest().afterTokensSource, 'actual');
+  });
+}

@@ -68313,7 +68313,19 @@ let activeCnyTimerId = null;
     const pending = { afterTokens: null, afterTokensSource: null };
     if (cpAfter < 0 || !(opts.latestCompacted || latest?.compacted)) return pending;
     if (latest?.hostEstimateRejected || latest?.postCompactSource === 'local_post_checkpoint_midpoint') return pending;
-    if (Number.isInteger(latest?.checkpointIndex) && latest.checkpointIndex !== cpAfter) return pending;
+    if (Number.isInteger(latest?.checkpointIndex) && latest.checkpointIndex !== cpAfter) {
+      const hCwu = (state.hostContextWindowUsage && sameRouteId(state.hostContextWindowUsage.cascadeId, state.route))
+        ? state.hostContextWindowUsage
+        : null;
+      const hostStep = hCwu?.estimatedAfterCompaction && Number.isInteger(hCwu.lastStepIndex) ? hCwu.lastStepIndex : -1;
+      const matchesCurrentHostCp = Boolean(
+        latest?.postCompactSource === 'host_context_window_usage'
+        && hostStep >= cpAfter
+        && hostStep - cpAfter <= 32
+        && latest.checkpointIndex === Math.max(cpAfter, hostStep)
+      );
+      if (!matchesCurrentHostCp) return pending;
+    }
     const value = positiveContextTokens(opts.afterTokens !== undefined ? opts.afterTokens : latest?.postCompactEstimate);
     return value && value < positiveContextTokens(beforeTokens)
       ? { afterTokens: value, afterTokensSource: 'host_estimate' } : pending;
@@ -68332,7 +68344,9 @@ let activeCnyTimerId = null;
     const scan = state.scan;
     const lastCheckpoint = !scan?.conversation || sameRouteId(scan.conversation, cid) ? scan?.session?.lastCheckpointIndex : null;
     const covered = grouped.length > 0 && tl.mainCallsCount === grouped.length && !tl.partial && !tl.truncated;
-    return { live, grouped, covered, checkpoints, lastCheckpoint };
+    const observedIndices = !explicitCalls && sameRouteId(cid, state.route) && state.observedGeneratorIndices instanceof Set
+      ? state.observedGeneratorIndices : null;
+    return { live, grouped, covered, checkpoints, lastCheckpoint, observedIndices };
   }
 
   function firstPostCompactBill(rec, end, pools) {
@@ -68374,11 +68388,16 @@ let activeCnyTimerId = null;
       if (!near) return null;
       if (indexed) {
         // A pre-checkpoint row can survive in the cache while the following
-        // page is missing. Do not skip an unobserved first call in that gap.
+        // page is missing. Do not skip an unobserved first call in that gap,
+        // while allowing observed subagent/cross-session/non-call generator rows.
+        const seen = new Set(pools.live.map(call => call.generatorIndex));
+        if (pools.observedIndices) {
+          for (const idx of pools.observedIndices) seen.add(idx);
+        }
         const gap = first.generatorIndex - baseline;
-        if (gap < 0 || gap > pools.live.length) return null;
+        const maxObservedSpan = Math.max(pools.live.length, pools.observedIndices ? pools.observedIndices.size : 0);
+        if (gap < 0 || gap > maxObservedSpan) return null;
         if (gap > 0) {
-          const seen = new Set(pools.live.map(call => call.generatorIndex));
           for (let i = baseline; i < first.generatorIndex; i++) if (!seen.has(i)) return null;
         }
       } else if (!boundary && !fromTimeline) return null;
@@ -68441,15 +68460,52 @@ let activeCnyTimerId = null;
     const rec = compactionProgressMap.get(routeKey) || null;
     if (!sameRouteId(routeKey, state.route)) return false;
     const activeTransition = Boolean(state.compacting && state.compacting.cascadeId === routeKey);
-    // A WS step is a hint. A later scan supplies the actual checkpoint boundary.
+    // A WS step is a hint. A later scan supplies the actual checkpoint boundary
+    // (requiring latestCompacted when checkpointIndexBefore was unknown), and a
+    // plausible host estimate may provisionally populate an empty completed pair.
     if (rec?.phase === 'completed') {
-      if (!rec.checkpointPending || !Number.isInteger(opts.scannedCpIdx)
-          || opts.scannedCpIdx <= (rec.checkpointIndexBefore ?? -1) || opts.inProgressCpIdx >= 0) return false;
-      const verified = { ...rec, checkpointPending: false, checkpointIndexAfter: opts.scannedCpIdx,
-        settledCheckpointIndex: opts.scannedCpIdx };
-      compactionProgressMap.set(routeKey, verified);
-      persistCompactionHistoryRecord(routeKey, verified);
-      return true;
+      const applyProvisional = (baseRec, cpIdx) => {
+        if (baseRec.afterTokens != null || baseRec.afterTokensSource != null) return baseRec;
+        const prov = resolveCompactionAfterMetrics({
+          beforeTokens: baseRec.beforeTokens,
+          cpAfter: cpIdx,
+          latest: opts.latest ?? state.latest,
+          opts
+        });
+        if (!prov.afterTokens) return baseRec;
+        const bTok = positiveContextTokens(baseRec.beforeTokens);
+        const rel = bTok ? Math.max(0, bTok - prov.afterTokens) : null;
+        const relPct = bTok
+          ? (compactionReleasePercent ? compactionReleasePercent(bTok, prov.afterTokens) : Number(((rel / bTok) * 100).toFixed(1)))
+          : null;
+        return { ...baseRec, ...prov, releasedTokens: rel, releasedPct: relPct, updatedAtMs: Date.now() };
+      };
+      if (rec.checkpointPending) {
+        if (!Number.isInteger(opts.scannedCpIdx) || opts.scannedCpIdx < 0 || opts.inProgressCpIdx >= 0) return false;
+        const hasKnownBaseline = Number.isInteger(rec.checkpointIndexBefore);
+        if (hasKnownBaseline ? opts.scannedCpIdx <= rec.checkpointIndexBefore : !opts.latestCompacted) return false;
+        const verified = applyProvisional({
+          ...rec, checkpointPending: false, checkpointIndexAfter: opts.scannedCpIdx,
+          settledCheckpointIndex: opts.scannedCpIdx
+        }, opts.scannedCpIdx);
+        compactionProgressMap.set(routeKey, verified);
+        persistCompactionHistoryRecord(routeKey, verified);
+        return true;
+      }
+      if (rec.afterTokens == null && rec.afterTokensSource == null && opts.latestCompacted) {
+        const cp = checkpointOf(rec);
+        const scanCp = state.scan && (!state.scan.conversation || sameRouteId(state.scan.conversation, routeKey))
+          ? state.scan.session?.lastCheckpointIndex : null;
+        if (cp >= 0 && (!Number.isInteger(scanCp) || scanCp === cp)) {
+          const enriched = applyProvisional(rec, cp);
+          if (enriched !== rec) {
+            compactionProgressMap.set(routeKey, enriched);
+            persistCompactionHistoryRecord(routeKey, enriched);
+            return true;
+          }
+        }
+      }
+      return false;
     }
     const recWorking = Boolean(rec && COMPACTION_WORKING_PHASES.has(rec.phase));
     const recCorrectable = Boolean(
@@ -226015,15 +226071,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         }
         : (state.scan?.preCompactLatest || candidateLatest || state.latest || null);
       const activeCompactRec = getCompactionProgressRecord(state.route);
+      const matchesActiveCompaction = Boolean(activeCompactRec && (
+        COMPACTION_WORKING_PHASES.has(activeCompactRec.phase)
+        || activeCompactRec.checkpointIndexAfter === effectiveCpIdx
+        || (scanCpIdx >= 0 && activeCompactRec.checkpointIndexAfter === scanCpIdx)
+      ));
       const compactedObj = buildPostCompactSummary({
         session: scanSession,
         postCheckpointAttachmentTotal: scanSession?.postCheckpointAttachmentTotal,
         system: scanSession?.groups?.system,
         definitions: scanSession?.groups?.definitions,
         previousLatest: baseRef,
-        beforeTokens: activeCompactRec && (COMPACTION_WORKING_PHASES.has(activeCompactRec.phase)
-            || activeCompactRec.checkpointIndexAfter === effectiveCpIdx)
-          ? activeCompactRec.beforeTokens : baseRef?.actual,
+        beforeTokens: matchesActiveCompaction ? (activeCompactRec.beforeTokens ?? baseRef?.actual) : baseRef?.actual,
         hostContextWindowUsage: hCwu,
         defaultBudgetFallback: resolveDefaultBudgetFallbackForCompaction(baseRef)
       });
@@ -226060,10 +226119,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (fromCache && nextCount < prevCount) {
         sessionSnapshotCache.delete(id);
         state.sessionCallsMap?.clear();
+        state.observedGeneratorIndices?.clear();
         if (!nextCount) Object.assign(state, { latest: null, displayedCallRecord: null, displayedCallSig: '', lastSpeedEval: null });
       }
       state.count = nextCount;
       if (!state.sessionCallsMap) state.sessionCallsMap = new Map();
+      if (!state.observedGeneratorIndices) state.observedGeneratorIndices = new Set();
       if (!state.syncedFinalMap) state.syncedFinalMap = new Map();
       if (!state.pendingFinalCalls) state.pendingFinalCalls = new Map();
       if (!state.quarantinedOversizeMap) state.quarantinedOversizeMap = new Map();
@@ -226089,6 +226150,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       );
       const modelConfigsList = state.cascadeModelConfigs || state.scan?.cascadeModelConfigs || [];
       for (let i = 0; i < rows.length; i++) {
+        state.observedGeneratorIndices.add(offset + i);
         if (rows[i]?.cascadeId && !sameRouteId(rows[i].cascadeId, id)) continue;
         const call = parseGeneratorCall ? parseGeneratorCall(rows[i], id, 'desktop', { cascadeModelConfigs: modelConfigsList }) : null;
         if (call && call.callId) {
@@ -226489,7 +226551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
           scannedCpIdx,
           inProgressCpIdx: scannedInProgressCpIdx,
           hostCompleted: scanConfirmedCompletion,
-          latest: result.data.latest,
+          latest: (result.data.latest?.compacted && state.latest?.compacted) ? state.latest : result.data.latest,
           budget: result.data.latest?.budget ?? result.data.latest?.serviceLimit ?? null,
           latestCompacted: Boolean(result.data.latest?.compacted),
           skipRender: true
@@ -232900,6 +232962,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         state.sessionCallsMap.clear();
         cachedSnap?.callsEntries.forEach(([k, v]) => state.sessionCallsMap.set(k, v));
       }
+      state.observedGeneratorIndices?.clear();
       if (state.expandedTurnKeys) state.expandedTurnKeys.clear();
       if (state.expandedTreeCats) state.expandedTreeCats.clear();
       Object.assign(state, {
@@ -233320,7 +233383,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '2f7f7a202361d72a',
+    buildId: '33a5b67d5d79140a',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
@@ -233971,6 +234034,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
         state.sessionCalls = customState.sessionCalls;
         if (!state.sessionCallsMap) state.sessionCallsMap = new Map();
         state.sessionCallsMap.clear();
+        state.observedGeneratorIndices?.clear();
         for (const c of customState.sessionCalls) {
           if (c && c.callId) state.sessionCallsMap.set(c.callId, c);
         }

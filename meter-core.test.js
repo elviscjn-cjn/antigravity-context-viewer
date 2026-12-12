@@ -6330,3 +6330,44 @@ test('空检查点无法提供正估算时保持待同步，避免显示全部�
   assert.equal(post.postCompactEstimate, null);
   assert.equal(post.percent, null);
 });
+
+test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上下文账单 (#258)', () => {
+  const { groupSessionCallsByTurns } = require('./meter-core');
+  const cid = 'stream-merge-bill';
+  const liveStreaming = parseGeneratorCall({
+    callId: 'c-first',
+    stepIndex: 204,
+    status: 'streaming',
+    isStreaming: true,
+    chatModel: { usage: { inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 0 } }
+  }, cid);
+  assert.equal(liveStreaming.status, 'streaming');
+  assert.equal(liveStreaming.contextActualTokens, null);
+
+  const finalTranscript = {
+    callId: 'c-first',
+    status: 'final',
+    stepIndex: 204,
+    inputTokens: 63473,
+    cacheReadTokens: 35462,
+    outputTokens: 2376
+  };
+  for (const rows of [[liveStreaming, finalTranscript], [finalTranscript, liveStreaming]]) {
+    const timeline = groupSessionCallsByTurns([], rows, { cascadeId: cid });
+    const merged = timeline.turns.flatMap(t => t.calls).find(c => c.callId === 'c-first');
+    assert.equal(merged.status, 'final');
+    assert.equal(merged.outputTokens, 2376);
+    assert.notEqual(merged.contextActualTokens, null);
+  }
+
+  // Duplicate transcript with the same input-only zero-output triplet must still keep pending null.
+  const pendingRpc = parseGeneratorCall({
+    callId: 'c-pending',
+    stepIndex: 210,
+    chatModel: { usage: { inputTokens: 50, outputTokens: 0 } }
+  }, cid);
+  const dupPending = { callId: 'c-pending', status: 'final', stepIndex: 210, inputTokens: 50, outputTokens: 0 };
+  const tlPending = groupSessionCallsByTurns([], [pendingRpc, dupPending], { cascadeId: cid });
+  const mergedPending = tlPending.turns.flatMap(t => t.calls).find(c => c.callId === 'c-pending');
+  assert.equal(mergedPending.contextActualTokens, null);
+});

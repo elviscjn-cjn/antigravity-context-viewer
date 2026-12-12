@@ -10842,13 +10842,23 @@
           ? prev.attributionConfidence
           : (next.attributionConfidence !== 'unidentified' ? next.attributionConfidence : prev.attributionConfidence);
 
+      const otherSrc = usageSrc === next ? prev : next;
+      const sameTripletForCtx = hasSameTokenTriplet(prev, next);
+      const mergedContextActual = usageSrc.contextActualTokens !== undefined
+        ? (usageSrc.contextActualTokens ?? (otherSrc.status === 'final' && sameTripletForCtx && otherSrc.contextActualTokens != null ? otherSrc.contextActualTokens : null))
+        : (otherSrc.status === 'final' && sameTripletForCtx && otherSrc.contextActualTokens !== undefined
+          ? otherSrc.contextActualTokens
+          : undefined);
+      const { contextActualTokens: _prevCtxActual, ...prevWithoutCtxActual } = prev;
       return {
-        ...prev,
+        ...prevWithoutCtxActual,
         ...usageSrc,
         // A matching transcript may have the same pricing counters but lack
-        // the more precise context bill received through the RPC.
-        ...(prev.contextActualTokens !== undefined || next.contextActualTokens !== undefined
-          ? { contextActualTokens: usageSrc.contextActualTokens ?? next.contextActualTokens ?? prev.contextActualTokens ?? null }
+        // the more precise context bill received through the RPC, whereas a
+        // stale streaming live row must never overwrite a completed transcript
+        // call with a null pending marker.
+        ...(mergedContextActual !== undefined
+          ? { contextActualTokens: mergedContextActual }
           : {}),
         callId: chosenCallId,
         cascadeId: prev.cascadeId || next.cascadeId || cascadeId || null,
