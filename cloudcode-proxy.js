@@ -446,6 +446,16 @@ async function openUpstreamProxySocket(targetUrl, proxyOptions = {}) {
   }
 }
 
+/**
+ * 为已建立的代理隧道套接字构造一次性 Agent。
+ * Node.js 在 agent: false 时会新建默认 Agent 并忽略 reqOpts.createConnection，导致绕过代理隧道回退直连。
+ */
+function createTunneledRequestAgent(transport, tunneledSocket) {
+  const tunnelAgent = new transport.Agent({ keepAlive: false, proxyEnv: {} });
+  tunnelAgent.createConnection = () => tunneledSocket;
+  return tunnelAgent;
+}
+
 function createCloudCodeContextProxy(options = {}) {
   const allowLoopbackUpstream = Boolean(
     options.allowLoopbackUpstreamForTest === true &&
@@ -629,15 +639,14 @@ function createCloudCodeContextProxy(options = {}) {
         port: targetPortNum,
         path: `${parsed.pathname}${parsed.search}`,
         method: 'POST',
-        agent: false,
+        agent: tunneledSocket ? createTunneledRequestAgent(transport, tunneledSocket) : false,
         headers: {
           Host: parsed.host,
           'Content-Type': 'application/json',
           'Content-Length': String(Buffer.byteLength(payload)),
           Connection: 'close'
         },
-        ...(isHttps ? { rejectUnauthorized: true } : {}),
-        ...(tunneledSocket ? { createConnection: () => tunneledSocket } : {})
+        ...(isHttps ? { rejectUnauthorized: true } : {})
       }, (res) => {
         const status = Number(res.statusCode || 0);
         res.resume();
@@ -752,9 +761,8 @@ function createCloudCodeContextProxy(options = {}) {
       path: `${targetUrl.pathname}${targetUrl.search}`,
       method: clientReq.method,
       headers: reqHeaders,
-      agent: false,
-      ...(isHttps ? { rejectUnauthorized: true } : {}),
-      ...(tunneledSocket ? { createConnection: () => tunneledSocket } : {})
+      agent: tunneledSocket ? createTunneledRequestAgent(transport, tunneledSocket) : false,
+      ...(isHttps ? { rejectUnauthorized: true } : {})
     };
 
     const upstreamReq = transport.request(reqOpts, (upstreamRes) => {
@@ -1277,6 +1285,7 @@ module.exports = {
   classifyCloudCodeUpstreamError,
   isValidUpstreamCloudCodeUrl,
   openUpstreamProxySocket,
+  createTunneledRequestAgent,
   parseContextOverrideSpec,
   resolveModelContextLimit,
   normalizeContextOverrides,
