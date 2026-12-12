@@ -876,6 +876,19 @@ function readRecordedAsarTargets(options = {}) {
       }
     }
   } catch {}
+  try {
+    const guardStatePath = path.join(stateDir, 'host-guard-state.json');
+    if (rawFs.existsSync(guardStatePath)) {
+      const guardState = JSON.parse(rawFs.readFileSync(guardStatePath, 'utf8'));
+      const guardStateTarget = guardState?.targetPath;
+      if (guardStateTarget) {
+        pushTarget(guardStateTarget, {
+          source: 'recorded_guard_state',
+          version: guardState?.hostDiskVersion || guardState?.hostRecordedVersion || null
+        });
+      }
+    }
+  } catch {}
   return results;
 }
 
@@ -1004,22 +1017,51 @@ function resolveAsarTarget(customPath = null, options = {}) {
     }
   }
 
-  // 若在 Electron 宿主运行时内部被调用，优先定位宿主自身捆绑的 resources/app.asar 或 Contents/Resources/app.asar
-  if (options.useElectronSelf !== false && process.versions && process.versions.electron && process.execPath) {
-    const execDir = path.dirname(process.execPath);
-    const hostCandidates = [
-      path.join(execDir, 'resources', 'app.asar'),
-      path.join(execDir, '..', 'Resources', 'app.asar')
-    ];
+  // 若在 Electron 宿主运行时内部被调用，优先定位宿主自身捆绑的 resources/app.asar、process.resourcesPath 或 __dirname 所在 app.asar
+  const hasElectronSelfContext = Boolean(
+    options.useElectronSelf !== false
+    && (
+      (process.versions && process.versions.electron)
+      || (typeof options.resourcesPath === 'string' && options.resourcesPath.trim())
+    )
+  );
+  if (hasElectronSelfContext) {
+    const hostCandidates = [];
+    const seenHost = new Set();
+    const pushHostCand = (cand) => {
+      if (!cand || typeof cand !== 'string' || !cand.trim()) return;
+      const abs = path.resolve(cand.trim());
+      const cmp = normalizeTargetPathForCompare(abs);
+      if (seenHost.has(cmp)) return;
+      seenHost.add(cmp);
+      hostCandidates.push(abs);
+    };
+    const resDir = (typeof options.resourcesPath === 'string' && options.resourcesPath.trim())
+      ? options.resourcesPath.trim()
+      : (typeof process.resourcesPath === 'string' && process.resourcesPath.trim() ? process.resourcesPath.trim() : '');
+    if (resDir) {
+      pushHostCand(path.join(resDir, 'app.asar'));
+    }
+    const selfDir = typeof options.selfDir === 'string' && options.selfDir.trim() ? options.selfDir.trim() : __dirname;
+    if (selfDir) {
+      const asarMatch = selfDir.match(/^(.+?[\\/][^\\/]+\.asar)(?:[\\/]|$)/i);
+      if (asarMatch?.[1]) {
+        pushHostCand(asarMatch[1]);
+      }
+    }
+    if (process.versions && process.versions.electron && process.execPath) {
+      const execDir = path.dirname(process.execPath);
+      pushHostCand(path.join(execDir, 'resources', 'app.asar'));
+      pushHostCand(path.join(execDir, '..', 'Resources', 'app.asar'));
+    }
     for (const hostAsar of hostCandidates) {
-      candidatesChecked.push({ path: path.resolve(hostAsar), source: 'electron_host_self' });
+      candidatesChecked.push({ path: hostAsar, source: 'electron_host_self' });
       if (rawFs.existsSync(hostAsar)) {
-        const resolved = path.resolve(hostAsar);
         return {
           ok: true,
-          asarPath: resolved,
+          asarPath: hostAsar,
           source: 'electron_host_self',
-          targetKey: computeAsarTargetKey(resolved),
+          targetKey: computeAsarTargetKey(hostAsar),
           recordedTargetMissing,
           recordedTargetPath,
           candidatesChecked,
@@ -1177,6 +1219,39 @@ function findAsarPath(customPath, options = {}) {
 }
 
 /**
+ * 组装返回给设置页的宿主安装路径状态负载，统一包含 resolved.found 与宿主版本号
+ */
+function buildHostInstallPathStatusPayload(customPath, resolved) {
+  const found = Boolean(resolved?.ok && resolved?.asarPath);
+  const effectiveAsarPath = found ? resolved.asarPath : null;
+  const effectiveSource = found ? (resolved.source || 'auto') : (resolved?.source || 'not_found');
+  let hostVersion = null;
+  if (effectiveAsarPath) {
+    try {
+      const inspected = inspectCustomAsarPath(effectiveAsarPath);
+      if (inspected?.ok && inspected.hostVersion) {
+        hostVersion = inspected.hostVersion;
+      }
+    } catch {}
+  }
+  return {
+    customPath: customPath || null,
+    effectiveAsarPath,
+    effectiveSource,
+    hostVersion,
+    resolved: {
+      ...(resolved || {}),
+      ok: found,
+      found,
+      asarPath: effectiveAsarPath,
+      source: effectiveSource
+    },
+    recordedTargetMissing: Boolean(resolved?.recordedTargetMissing),
+    recordedTargetPath: resolved?.recordedTargetPath || null
+  };
+}
+
+/**
  * 从源 ASAR 归档收集所有带有 unpacked 标记的 POSIX 相对路径集合，供重打包按原样保留
  */
 function collectUnpackedPaths(asarLib, archivePath) {
@@ -1220,5 +1295,6 @@ module.exports = {
   probeInstalledAsarPaths,
   probeWindowsFallbackAsarCandidates,
   resolveAsarTarget,
-  findAsarPath
+  findAsarPath,
+  buildHostInstallPathStatusPayload
 };

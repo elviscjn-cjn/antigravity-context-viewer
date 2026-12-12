@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · 사용 {used}% · 잔여 {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · 기간 정보 없음, 유효 데이터 대기 중",
   "accounts.liveMetricLegacy": "구형 규칙에 특정 대상이 지정되지 않았습니다. 후보 계정은 유지되며, 4개 대상 중 하나를 선택해 저장하세요.",
-  "accounts.candidatesLabel": "허용된 후보 계정:",
+  "accounts.candidatesLabel": "허용된 후보 계정",
   "accounts.saveRule": "규칙 저장",
   "accounts.manageBtn": "계정 관리",
   "accounts.editRulesBtn": "자동 전환 규칙 편집",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "동적 배경 표시 및 고급 매개변수",
   "dynamicBg.params.desc": "꺼져 있을 때 범위와 사고 모드 및 광학 슬라이더를 접어 두고 켜면 자동으로 펼칩니다",
   "dynamicBg.params.expand": "배경 고급 설정 펼치기",
-  "dynamicBg.params.collapse": "배경 고급 설정 접기"
+  "dynamicBg.params.collapse": "배경 고급 설정 접기",
+  "ns.installPath.autoDetectedLine": "현재 클라이언트 경로 자동 감지됨 · {path}",
+  "accountsPage.noCandidateSelectedWarn": "선택된 후보 계정 없음 · 자동 전환 비활성",
+  "accountsPage.candSelectedCount": "선택됨 {selected} · 전환 가능 {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "위의 사고 오로라 지속 시간을 고정 시간으로 설정하세요"
 }

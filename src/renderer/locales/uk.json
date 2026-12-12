@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Використано {used}% · Залишилося {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Вікно недоступне, очікуються дійсні дані",
   "accounts.liveMetricLegacy": "Застаріле правило не має конкретної цілі. Кандидати зберігаються; виберіть одну з 4 цілей і збережіть.",
-  "accounts.candidatesLabel": "Дозволені облікові записи кандидатів:",
+  "accounts.candidatesLabel": "Дозволені облікові записи кандидатів",
   "accounts.saveRule": "Зберегти правило",
   "accounts.manageBtn": "Керування обліковими записами",
   "accounts.editRulesBtn": "Редагувати правила автоматичного перемикання",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Відображення та розширені параметри динамічного фону",
   "dynamicBg.params.desc": "Згорнуто поки вимкнено, автоматично розгортається після увімкнення динамічного фону",
   "dynamicBg.params.expand": "Розгорнути параметри фону",
-  "dynamicBg.params.collapse": "Згорнути параметри фону"
+  "dynamicBg.params.collapse": "Згорнути параметри фону",
+  "ns.installPath.autoDetectedLine": "Шлях поточного клієнта визначено автоматично · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Не вибрано акаунт-кандидат · Автоперемикання неактивне",
+  "accountsPage.candSelectedCount": "Вибрано {selected} · Готово {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Встановіть вище тривалість сяйва мислення на Фіксований час"
 }

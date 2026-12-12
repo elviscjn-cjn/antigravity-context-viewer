@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · प्रयुक्त {used}% · शेष {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · विंडो अनुपलब्ध है, वैध डेटा की प्रतीक्षा है",
   "accounts.liveMetricLegacy": "विरासत नियम में एक विशिष्ट लक्ष्य का अभाव है। उम्मीदवार रखे गए हैं; 4 लक्ष्यों में से एक का चयन करें और सहेजें।",
-  "accounts.candidatesLabel": "उम्मीदवार खातों की अनुमति:",
+  "accounts.candidatesLabel": "उम्मीदवार खातों की अनुमति",
   "accounts.saveRule": "नियम सहेजें",
   "accounts.manageBtn": "खाते प्रबंधित करें",
   "accounts.editRulesBtn": "ऑटो-स्विच नियम संपादित करें",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "डायनामिक बैकग्राउंड प्रदर्शन और उन्नत विकल्प",
   "dynamicBg.params.desc": "बंद रहने पर संकुचित रहता है और डायनामिक बैकग्राउंड चालू करते ही खुल जाता है",
   "dynamicBg.params.expand": "बैकग्राउंड विकल्प खोलें",
-  "dynamicBg.params.collapse": "बैकग्राउंड विकल्प बंद करें"
+  "dynamicBg.params.collapse": "बैकग्राउंड विकल्प बंद करें",
+  "ns.installPath.autoDetectedLine": "वर्तमान क्लाइंट पथ स्वचालित रूप से पहचाना गया · {path}",
+  "accountsPage.noCandidateSelectedWarn": "कोई उम्मीदवार खाता चयनित नहीं · ऑटो-स्विच निष्क्रिय",
+  "accountsPage.candSelectedCount": "चयनित {selected} · तैयार {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "ऊपर थिंकिंग ऑरोरा अवधि को निश्चित अवधि पर सेट करें"
 }

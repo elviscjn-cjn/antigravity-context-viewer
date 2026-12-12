@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Verbraucht {used}% · Verbleibend {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Zeitfenster nicht verfügbar, warte auf gültige Daten",
   "accounts.liveMetricLegacy": "Der alten Regel fehlt ein spezifisches Ziel. Kandidaten bleiben erhalten; wählen Sie eines der 4 Ziele und speichern Sie.",
-  "accounts.candidatesLabel": "Zugelassene Kandidatenkonten:",
+  "accounts.candidatesLabel": "Zugelassene Kandidatenkonten",
   "accounts.saveRule": "Regel speichern",
   "accounts.manageBtn": "Konten verwalten",
   "accounts.editRulesBtn": "Auto-Wechsel-Regeln bearbeiten",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Dynamischer Hintergrund Anzeige und Erweiterte Optionen",
   "dynamicBg.params.desc": "Eingeklappt solange deaktiviert, öffnet sich automatisch nach dem Aktivieren",
   "dynamicBg.params.expand": "Hintergrundoptionen erweitern",
-  "dynamicBg.params.collapse": "Hintergrundoptionen einklappen"
+  "dynamicBg.params.collapse": "Hintergrundoptionen einklappen",
+  "ns.installPath.autoDetectedLine": "Aktueller Client-Pfad automatisch erkannt · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Kein Kandidat ausgewählt · Auto-Wechsel inaktiv",
+  "accountsPage.candSelectedCount": "Ausgewählt {selected} · Bereit {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Denk-Aurora-Dauer oben auf Feste Dauer stellen"
 }

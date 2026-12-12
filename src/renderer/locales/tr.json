@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Kullanılan {used}% · Kalan {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Pencere kullanılamıyor, geçerli veriler bekleniyor",
   "accounts.liveMetricLegacy": "Eski kuralın belirli bir hedefi yoktur. Adaylar tutulur; 4 hedeften birini seçin ve kaydedin.",
-  "accounts.candidatesLabel": "İzin verilen aday hesapları:",
+  "accounts.candidatesLabel": "İzin verilen aday hesapları",
   "accounts.saveRule": "Kuralı Kaydet",
   "accounts.manageBtn": "Hesapları Yönet",
   "accounts.editRulesBtn": "Otomatik Geçiş Kurallarını Düzenle",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Dinamik arka plan görünümü ve gelişmiş seçenekler",
   "dynamicBg.params.desc": "Kapalıyken daraltılır, dinamik arka plan açıldığında otomatik genişler",
   "dynamicBg.params.expand": "Arka Plan Seçeneklerini Aç",
-  "dynamicBg.params.collapse": "Arka Plan Seçeneklerini Kapat"
+  "dynamicBg.params.collapse": "Arka Plan Seçeneklerini Kapat",
+  "ns.installPath.autoDetectedLine": "Mevcut istemci yolu otomatik algılandı · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Aday hesap seçilmedi · Otomatik geçiş etkin değil",
+  "accountsPage.candSelectedCount": "Seçili {selected} · Hazır {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Yukarıdaki düşünme aurora süresini Sabit Süre olarak ayarlayın"
 }

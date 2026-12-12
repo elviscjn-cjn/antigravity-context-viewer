@@ -213,6 +213,11 @@
       'zh-TW': '設定思考極光最長停留秒數，範圍 3 至 120 秒，若本輪提前結束則同步平滑淡出',
       en: 'Maximum stay duration for thinking aurora from 3 to 120 seconds, fading out early if the turn finishes sooner'
     }),
+    'dynamicBg.thinkingDurationSec.disabledHint': Object.freeze({
+      'zh-CN': '需将上方思考极光持续时间设为限定时长',
+      'zh-TW': '需將上方思考極光持續時間設為限定時長',
+      en: 'Set Thinking aurora duration above to Fixed Duration'
+    }),
     'dynamicBg.preview.title': Object.freeze({
       'zh-CN': '实时效果预览',
       'zh-TW': '即時效果預覽',
@@ -4863,6 +4868,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 }
 .ag-dbg-range:disabled {
   opacity: 0.45;
+  filter: grayscale(0.9);
   cursor: not-allowed;
 }
 .ag-dbg-val {
@@ -4871,6 +4877,9 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   font-variant-numeric: tabular-nums;
   font-size: 12px;
   color: var(--ag-ns-text-secondary);
+}
+.ag-ns-row.is-sub-disabled .ag-dbg-val {
+  opacity: 0.6;
 }
 .ag-dbg-row-disabled {
   opacity: 0.48;
@@ -5158,7 +5167,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         </div>
       </div>
 
-      <div id="ag-dbg-row-thinking-duration-sec" class="ag-ns-row" data-ag-dbg-subcontrol-row="true" hidden>
+      <div id="ag-dbg-row-thinking-duration-sec" class="ag-ns-row" data-ag-dbg-subcontrol-row="true">
         <div class="ag-ns-row-text">
           <div id="ag-dbg-title-dynamicBgThinkingDurationSec" class="ag-ns-row-title" data-i18n="dynamicBg.thinkingDurationSec.title">${tr('dynamicBg.thinkingDurationSec.title')}</div>
           <div id="ag-dbg-desc-dynamicBgThinkingDurationSec" class="ag-ns-row-desc" data-i18n="dynamicBg.thinkingDurationSec.desc">${tr('dynamicBg.thinkingDurationSec.desc')}</div>
@@ -5504,8 +5513,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     }
 
     const durSecRow = findInRoot(root, 'ag-dbg-row-thinking-duration-sec');
+    const durSecDisabled = disabledSubs || cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds';
+    const durSecHint = resolveText('dynamicBg.thinkingDurationSec.disabledHint', lang, tFn);
     if (durSecRow) {
-      durSecRow.hidden = cfg.dynamicBgThinkingDurationMode !== 'fixed_seconds';
+      durSecRow.hidden = false;
+      durSecRow.classList?.toggle?.('is-sub-disabled', durSecDisabled);
+      durSecRow.setAttribute?.('aria-disabled', durSecDisabled ? 'true' : 'false');
+      if (durSecDisabled) {
+        durSecRow.title = durSecHint;
+        durSecRow.setAttribute?.('data-disabled-hint', durSecHint);
+      } else {
+        durSecRow.removeAttribute?.('title');
+        durSecRow.removeAttribute?.('data-disabled-hint');
+      }
     }
 
     const sliderSpecs = [
@@ -5521,9 +5541,19 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
     for (const sp of sliderSpecs) {
       const inp = findInRoot(root, `ag-dbg-sl-${sp.key}`);
       const valEl = findInRoot(root, `ag-dbg-val-${sp.key}`);
+      const sliderDisabled = sp.key === 'dynamicBgThinkingDurationSec' ? durSecDisabled : disabledSubs;
       if (inp) {
         inp.value = String(cfg[sp.key]);
-        inp.disabled = disabledSubs;
+        inp.disabled = sliderDisabled;
+        if (sp.key === 'dynamicBgThinkingDurationSec') {
+          if (sliderDisabled) {
+            inp.title = durSecHint;
+            inp.setAttribute?.('data-disabled-hint', durSecHint);
+          } else {
+            inp.removeAttribute?.('title');
+            inp.removeAttribute?.('data-disabled-hint');
+          }
+        }
       }
       if (valEl) valEl.textContent = sp.fmt(cfg[sp.key]);
     }

@@ -2340,7 +2340,8 @@ function registerMeterIpcHandlers(ipcMain) {
         getConfiguredCustomAsarPath,
         saveConfiguredCustomAsarPath,
         clearConfiguredCustomAsarPath,
-        inspectCustomAsarPath
+        inspectCustomAsarPath,
+        buildHostInstallPathStatusPayload
       } = require('./asar-engine');
       const action = String(payload?.action || 'get').trim().toLowerCase();
       if (action === 'browse') {
@@ -2359,27 +2360,39 @@ function registerMeterIpcHandlers(ipcMain) {
         }
         const picked = pickRes.filePaths[0];
         const inspected = inspectCustomAsarPath(picked);
-        return { ...inspected, selectedPath: picked };
+        return { ...inspected, inspection: inspected, selectedPath: picked };
       }
       if (action === 'set') {
-        const res = saveConfiguredCustomAsarPath(payload?.path || '');
+        const res = saveConfiguredCustomAsarPath(payload?.path || payload?.customPath || '');
         const resolved = resolveAsarTarget(null, {});
-        return { ...res, resolved };
+        const statusPayload = buildHostInstallPathStatusPayload(res?.ok ? res.customPath : getConfiguredCustomAsarPath(), resolved);
+        return {
+          ...statusPayload,
+          ...res,
+          resolved: statusPayload.resolved,
+          effectiveAsarPath: statusPayload.effectiveAsarPath,
+          effectiveSource: statusPayload.effectiveSource,
+          hostVersion: res?.hostVersion || statusPayload.hostVersion
+        };
       }
       if (action === 'clear') {
         const res = clearConfiguredCustomAsarPath();
         const resolved = resolveAsarTarget(null, {});
-        return { ...res, resolved };
+        const statusPayload = buildHostInstallPathStatusPayload(null, resolved);
+        return {
+          ...statusPayload,
+          ...res,
+          resolved: statusPayload.resolved,
+          effectiveAsarPath: statusPayload.effectiveAsarPath,
+          effectiveSource: statusPayload.effectiveSource,
+          hostVersion: statusPayload.hostVersion
+        };
       }
       const customPath = getConfiguredCustomAsarPath();
       const resolved = resolveAsarTarget(null, {});
       return {
         ok: true,
-        customPath: customPath || null,
-        effectiveAsarPath: resolved?.asarPath || null,
-        effectiveSource: resolved?.source || 'not_found',
-        recordedTargetMissing: Boolean(resolved?.recordedTargetMissing),
-        recordedTargetPath: resolved?.recordedTargetPath || null
+        ...buildHostInstallPathStatusPayload(customPath, resolved)
       };
     } catch (e) {
       return { ok: false, error: e.message };

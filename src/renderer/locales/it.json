@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Usato {used}% · Rimanente {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Finestra non disponibile, in attesa di dati validi",
   "accounts.liveMetricLegacy": "La regola legacy non ha un obiettivo specifico. I candidati vengono mantenuti; seleziona uno dei 4 bersagli e salva.",
-  "accounts.candidatesLabel": "Account candidati consentiti:",
+  "accounts.candidatesLabel": "Account candidati consentiti",
   "accounts.saveRule": "Salva regola",
   "accounts.manageBtn": "Gestisci account",
   "accounts.editRulesBtn": "Modifica le regole di cambio automatico",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Visualizzazione e opzioni avanzate sfondo dinamico",
   "dynamicBg.params.desc": "Compresso quando disattivato, si espande automaticamente attivando lo sfondo dinamico",
   "dynamicBg.params.expand": "Espandi opzioni sfondo",
-  "dynamicBg.params.collapse": "Comprimi opzioni sfondo"
+  "dynamicBg.params.collapse": "Comprimi opzioni sfondo",
+  "ns.installPath.autoDetectedLine": "Percorso del client attuale rilevato automaticamente · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Nessun account candidato selezionato · Cambio automatico inattivo",
+  "accountsPage.candSelectedCount": "Selezionati {selected} · Pronti {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Imposta sopra la durata dell’aurora di pensiero su Durata fissa"
 }

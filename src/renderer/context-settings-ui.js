@@ -3139,6 +3139,12 @@ svg[hidden] {
 #ag-ns-header-hub[hidden] {
   display: none !important;
 }
+.ag-ns-row-title-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .ag-ns-row.is-sub-disabled {
   opacity: 0.50;
   transition: opacity 150ms ease;
@@ -6691,7 +6697,7 @@ svg[hidden] {
       <div id="ag-ac-row-autoSwitchAutoRestart" class="ag-ns-row is-switch-row" data-switch-row="autoSwitchAutoRestart">
         <div class="ag-ns-row-text">
           <div id="ag-ns-title-autoSwitchAutoRestart" class="ag-ns-row-title" data-i18n="ns.autoSwitchAutoRestart.title">切号后自动重启客户端</div>
-          <div id="ag-ns-desc-autoSwitchAutoRestart" class="ag-ns-row-desc" data-i18n="ns.autoSwitchAutoRestart.desc">开启后在满足空闲单窗条件时自动重启客户端生效；关闭后切号仅写入凭据并提示手动重启</div>
+          <div id="ag-ns-desc-autoSwitchAutoRestart" class="ag-ns-row-desc" data-i18n="ns.autoSwitchAutoRestart.desc">开启后在满足空闲单窗条件时自动重启客户端生效. 关闭后切号仅写入凭据并提示手动重启</div>
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-switch-wrap">
@@ -6710,7 +6716,10 @@ svg[hidden] {
 
       <div id="ag-ac-row-autoSwitchCandidates" class="ag-ns-row ag-ns-row-stack">
         <div class="ag-ns-row-text">
-          <div id="ag-ac-cand-header" class="ag-ns-row-title" data-i18n="accounts.candidatesLabel">已登记账号候选池</div>
+          <div class="ag-ns-row-title-bar">
+            <div id="ag-ac-cand-header" class="ag-ns-row-title" data-i18n="accounts.candidatesLabel">允许切入的候选账号</div>
+            <span id="ag-ac-cand-status-pill" class="ag-ns-pill" hidden></span>
+          </div>
           <div id="ag-ns-autoswitch-candidates" class="ag-ns-cand-list"></div>
         </div>
         <div class="ag-ns-control">
@@ -9422,6 +9431,31 @@ svg[hidden] {
         cmdHintBox.hidden = true;
         cmdHintBox.style.display = 'none';
         cmdTextEl.textContent = '';
+      }
+    }
+
+    var candStatusPill = byId(root, 'ag-ac-cand-status-pill');
+    if (candStatusPill) {
+      var candListArr = Array.isArray(rules.candidates) ? rules.candidates : [];
+      var selectedCandCount = Number.isFinite(Number(rules.selectedCandidateCount))
+        ? Number(rules.selectedCandidateCount)
+        : candListArr.filter(function (c) { return Boolean(c && c.selected); }).length;
+      var switchableCandCount = Number.isFinite(Number(rules.switchableCandidateCount))
+        ? Number(rules.switchableCandidateCount)
+        : selectedCandCount;
+      if (Boolean(rules.autoSwitchEnabled) && selectedCandCount === 0) {
+        candStatusPill.hidden = false;
+        candStatusPill.className = 'ag-ns-pill is-warn';
+        candStatusPill.textContent = rules.noCandidateSelectedWarnText
+          || nsT('accountsPage.noCandidateSelectedWarn', null, 'No candidate selected · Auto-switch inactive');
+      } else if (selectedCandCount > 0) {
+        candStatusPill.hidden = false;
+        candStatusPill.className = 'ag-ns-pill' + (switchableCandCount > 0 ? ' is-accent' : '');
+        candStatusPill.textContent = rules.candSelectedCountText
+          || nsT('accountsPage.candSelectedCount', { selected: selectedCandCount, switchable: switchableCandCount }, 'Selected ' + selectedCandCount + ' · Ready ' + switchableCandCount);
+      } else {
+        candStatusPill.hidden = true;
+        candStatusPill.textContent = '';
       }
     }
 

@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · ใช้แล้ว {used}% · เหลือ {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · หน้าต่างไม่พร้อมใช้งาน กำลังรอข้อมูลที่ถูกต้อง",
   "accounts.liveMetricLegacy": "กฎเดิมไม่มีเป้าหมายที่เฉพาะเจาะจง ผู้สมัครจะถูกเก็บไว้; เลือกหนึ่งใน 4 เป้าหมายแล้วบันทึก",
-  "accounts.candidatesLabel": "บัญชีผู้สมัครที่ได้รับอนุญาต:",
+  "accounts.candidatesLabel": "บัญชีผู้สมัครที่ได้รับอนุญาต",
   "accounts.saveRule": "บันทึกกฎ",
   "accounts.manageBtn": "จัดการบัญชี",
   "accounts.editRulesBtn": "แก้ไขกฎการสลับอัตโนมัติ",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "การแสดงผลและตัวเลือกขั้นสูงของพื้นหลังไดนามิก",
   "dynamicBg.params.desc": "พับเก็บเมื่อปิดใช้งานและขยายอัตโนมัติทันทีที่เปิดพื้นหลังไดนามิก",
   "dynamicBg.params.expand": "ขยายตัวเลือกพื้นหลัง",
-  "dynamicBg.params.collapse": "พับตัวเลือกพื้นหลัง"
+  "dynamicBg.params.collapse": "พับตัวเลือกพื้นหลัง",
+  "ns.installPath.autoDetectedLine": "ตรวจพบเส้นทางไคลเอนต์ปัจจุบันอัตโนมัติ · {path}",
+  "accountsPage.noCandidateSelectedWarn": "ยังไม่ได้เลือกบัญชีสำรอง · การสลับอัตโนมัติยังไม่ทำงาน",
+  "accountsPage.candSelectedCount": "เลือกแล้ว {selected} · พร้อมสลับ {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "ตั้งค่าระยะเวลาแสงเหนือการคิดด้านบนเป็นระยะเวลาคงที่"
 }

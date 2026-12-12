@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · 使用済み {used}% · 残り {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · ウィンドウ未取得、有効データ待ち",
   "accounts.liveMetricLegacy": "旧形式ルールに具体的な対象が未設定です。候補アカウントは保持されます。4 つの対象から 1 つを選択して保存してください。",
-  "accounts.candidatesLabel": "切替候補として許可するアカウント:",
+  "accounts.candidatesLabel": "切替候補として許可するアカウント",
   "accounts.saveRule": "ルールを保存",
   "accounts.manageBtn": "アカウント管理",
   "accounts.editRulesBtn": "自動切替ルールを編集",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "動的背景の表示と詳細パラメーター",
   "dynamicBg.params.desc": "無効時は範囲や思考モードや光学スライダーを折りたたみ、有効化すると自動展開します",
   "dynamicBg.params.expand": "背景の詳細設定を展開",
-  "dynamicBg.params.collapse": "背景の詳細設定を閉じる"
+  "dynamicBg.params.collapse": "背景の詳細設定を閉じる",
+  "ns.installPath.autoDetectedLine": "現在のクライアントパスを自動検出 · {path}",
+  "accountsPage.noCandidateSelectedWarn": "候補アカウント未選択 · 自動切替は無効です",
+  "accountsPage.candSelectedCount": "選択済み {selected} · 切替可能 {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "上の思考オーロラ継続時間を固定時間に設定してください"
 }

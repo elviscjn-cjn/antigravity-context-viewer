@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Bekas {used}% · Tersisa {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Jendela tidak tersedia, menunggu data yang valid",
   "accounts.liveMetricLegacy": "Aturan lama tidak memiliki target khusus. Kandidat dipertahankan; pilih salah satu dari 4 target dan simpan.",
-  "accounts.candidatesLabel": "Akun kandidat diperbolehkan:",
+  "accounts.candidatesLabel": "Akun kandidat diperbolehkan",
   "accounts.saveRule": "Simpan Aturan",
   "accounts.manageBtn": "Kelola Akun",
   "accounts.editRulesBtn": "Edit Aturan Peralihan Otomatis",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Tampilan dan opsi lanjutan latar dinamis",
   "dynamicBg.params.desc": "Diciutkan saat nonaktif, terbuka otomatis begitu latar dinamis diaktifkan",
   "dynamicBg.params.expand": "Buka Opsi Latar",
-  "dynamicBg.params.collapse": "Tutup Opsi Latar"
+  "dynamicBg.params.collapse": "Tutup Opsi Latar",
+  "ns.installPath.autoDetectedLine": "Jalur klien saat ini terdeteksi otomatis · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Belum ada akun kandidat dipilih · Ganti otomatis tidak aktif",
+  "accountsPage.candSelectedCount": "Dipilih {selected} · Siap {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Atur durasi aurora berpikir di atas ke Durasi Tetap"
 }

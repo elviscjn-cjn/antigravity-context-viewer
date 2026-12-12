@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Wykorzystane {used}% · Pozostałe {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Okno niedostępne, oczekuje na prawidłowe dane",
   "accounts.liveMetricLegacy": "Starsza reguła nie ma określonego celu. Kandydaci zostają zatrzymani; wybierz jeden z 4 celów i zapisz.",
-  "accounts.candidatesLabel": "Dozwolone konta kandydatów:",
+  "accounts.candidatesLabel": "Dozwolone konta kandydatów",
   "accounts.saveRule": "Zapisz regułę",
   "accounts.manageBtn": "Zarządzaj kontami",
   "accounts.editRulesBtn": "Edytuj reguły automatycznego przełączania",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Wyświetlanie i zaawansowane opcje dynamicznego tła",
   "dynamicBg.params.desc": "Zwinięte gdy wyłączone, rozwija się automatycznie po włączeniu dynamicznego tła",
   "dynamicBg.params.expand": "Rozwiń opcje tła",
-  "dynamicBg.params.collapse": "Zwiń opcje tła"
+  "dynamicBg.params.collapse": "Zwiń opcje tła",
+  "ns.installPath.autoDetectedLine": "Automatycznie wykryto ścieżkę bieżącego klienta · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Nie wybrano konta kandydata · Auto-przełączanie nieaktywne",
+  "accountsPage.candSelectedCount": "Wybrano {selected} · Gotowe {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Ustaw powyżej czas trwania zorzy myślenia na Stały czas"
 }

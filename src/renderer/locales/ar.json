@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · نسبة {used} المستخدمة · نسبة {rem}% المتبقية",
   "accounts.liveMetricUnavailable": "{target} · {cond} · النافذة غير متاحة، في انتظار البيانات الصحيحة",
   "accounts.liveMetricLegacy": "تفتقر القاعدة القديمة إلى هدف محدد. يتم الاحتفاظ بالمرشحين. اختر أحد الأهداف الأربعة واحفظها.",
-  "accounts.candidatesLabel": "الحسابات المرشحة المسموح بها:",
+  "accounts.candidatesLabel": "الحسابات المرشحة المسموح بها",
   "accounts.saveRule": "حفظ القاعدة",
   "accounts.manageBtn": "إدارة الحسابات",
   "accounts.editRulesBtn": "تحرير قواعد التبديل التلقائي",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "خيارات العرض والإعدادات المتقدمة للخلفية الديناميكية",
   "dynamicBg.params.desc": "مطوي أثناء التعطيل ويتوسع تلقائياً عند تفعيل الخلفية الديناميكية",
   "dynamicBg.params.expand": "توسيع خيارات الخلفية",
-  "dynamicBg.params.collapse": "طي خيارات الخلفية"
+  "dynamicBg.params.collapse": "طي خيارات الخلفية",
+  "ns.installPath.autoDetectedLine": "تم التعرف تلقائياً على مسار العميل الحالي · {path}",
+  "accountsPage.noCandidateSelectedWarn": "لم يتم تحديد حساب مرشح · التبديل التلقائي غير نشط",
+  "accountsPage.candSelectedCount": "المحدد {selected} · الجاهز {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "اضبط مدة شفق التفكير أعلاه على مدة محددة"
 }

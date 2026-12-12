@@ -80,3 +80,65 @@ test('5.4 语言与关于、账号与额度、模型设置：防误点重启、�
   assert.match(TEMPLATE_SRC, /id="btn-models-restart-ls"[^>]*data-i18n="enhance\.btn\.restartLsNow"/, '模型设置页状态栏必须紧邻提供立即重启语言服务按钮');
   assert.match(TEMPLATE_SRC, /id="btn-unlock-result-restart-ls"[^>]*data-i18n="enhance\.btn\.restartLsNow"/, '模型设置页反馈框必须紧邻提供立即重启语言服务按钮');
 });
+
+test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、免TUN无空心句号/分号、极光限定时长从属置灰、0候选预警去冒号与Token卡零截字', () => {
+  const os = require('node:os');
+  const { resolveAsarTarget, buildHostInstallPathStatusPayload } = require('./asar-engine');
+  const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/i18n.js'), 'utf8');
+  const hostGuardSrc = fs.readFileSync(path.join(ROOT, 'host-guard.js'), 'utf8');
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
+
+  // 1.1a 自定义目录宿主路径自动探测闭环（process.resourcesPath & host-guard-state.json & 默认进入首屏自动刷新）
+  assert.match(MAIN_SRC, /未指定具体子页时[\s\S]{0,260}refreshHostInstallPathStatus\(\)/, '首次进入 Context Viewer 默认首屏必须主动刷新宿主安装路径状态');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-r2-hostpath-'));
+  try {
+    const resDir = path.join(tmpDir, 'CustomApp', 'resources');
+    const fakeAsar = path.join(resDir, 'app.asar');
+    const stateDir = path.join(tmpDir, 'state');
+    fs.mkdirSync(resDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(fakeAsar, 'dummy', 'utf8');
+
+    const byResources = resolveAsarTarget(null, { stateDir, resourcesPath: resDir, disableSystemProbe: true });
+    assert.equal(byResources.ok, true);
+    assert.equal(byResources.source, 'electron_host_self');
+    assert.equal(byResources.asarPath, fakeAsar);
+
+    const payload = buildHostInstallPathStatusPayload(null, byResources);
+    assert.equal(payload.resolved.found, true);
+    assert.equal(payload.effectiveAsarPath, fakeAsar);
+
+    fs.writeFileSync(path.join(stateDir, 'host-guard-state.json'), JSON.stringify({ targetPath: fakeAsar, hostDiskVersion: '2.40.0' }), 'utf8');
+    const byGuardState = resolveAsarTarget(null, { stateDir, useElectronSelf: false, disableSystemProbe: true });
+    assert.equal(byGuardState.ok, true);
+    assert.equal(byGuardState.source, 'recorded_guard_state');
+    assert.equal(byGuardState.asarPath, fakeAsar);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 1.1b 免 TUN 状态文案与 host-guard 说明无空心句号。与全角分号；
+  for (const key of ['mod.proxy.descActive', 'mod.proxy.descPendingRestart', 'mod.proxy.descPendingOff', 'mod.proxy.descOn', 'mod.proxy.descOff']) {
+    const line = i18nSrc.split(/\r?\n/).find((l) => l.includes(`'${key}':`));
+    assert.ok(line, `必须存在词条 ${key}`);
+    assert.equal(/[。；]/.test(line), false, `免 TUN 文案 ${key} 不得含空心句号或全角分号: ${line}`);
+  }
+  assert.equal(/安全窗口自动备份新版并恢复已启用插件；/.test(hostGuardSrc), false, 'host-guard note 不得含全角分号');
+
+  // 1.2 动态光学背景：极光限定时长父子从属置灰
+  assert.match(DYNAMIC_BG_SRC, /const durSecDisabled = disabledSubs \|\| cfg\.dynamicBgThinkingDurationMode !== 'fixed_seconds';/);
+  assert.match(DYNAMIC_BG_SRC, /durSecRow\.classList\?\.toggle\?\.\('is-sub-disabled', durSecDisabled\);/);
+  assert.match(DYNAMIC_BG_SRC, /const sliderDisabled = sp\.key === 'dynamicBgThinkingDurationSec' \? durSecDisabled : disabledSubs;/);
+
+  // 1.3 账号与额度：允许切入的候选账号去冒号 + 0 候选预警胶囊
+  const candLine = i18nSrc.split(/\r?\n/).find((l) => l.includes("'accounts.candidatesLabel':"));
+  assert.ok(candLine, '必须存在 accounts.candidatesLabel');
+  assert.equal(/[:：]'\s*[,}]/.test(candLine), false, `accounts.candidatesLabel 末尾不得带冒号: ${candLine}`);
+  assert.equal(TEMPLATE_SRC.includes('允许切入的候选账号：'), false, 'template.html 中候选账号标题不得带全角冒号');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ac-cand-status-pill" class="ag-ns-pill"/);
+  assert.match(CONTEXT_UI_SRC, /candStatusPill\.className = 'ag-ns-pill is-warn';/);
+
+  // 1.4 宽屏双列 Token 与费用卡片防第 4 行截字
+  assert.match(fspSrc, /\['token-breakdown', 220\]/, 'M/L 档位 token-breakdown 高度必须上调至 220px 防截字');
+  assert.match(fspSrc, /h <= 230 \? 54 : 64/, '紧凑高度下 scopeH 必须收紧至 54px 确保 4 行零裁切');
+});

@@ -2503,28 +2503,43 @@ function createLiveRequestHandler({
             resolveAsarTarget,
             getConfiguredCustomAsarPath,
             saveConfiguredCustomAsarPath,
-            clearConfiguredCustomAsarPath
+            clearConfiguredCustomAsarPath,
+            buildHostInstallPathStatusPayload
           } = require('./asar-engine');
           const action = String(request?.action || 'get').trim().toLowerCase();
           let out;
           if (action === 'browse') {
             out = { ok: false, supported: false, error: '当前热挂载桥接不支持原生目录选择器，请直接输入或粘贴安装路径' };
           } else if (action === 'set') {
-            const resSave = saveConfiguredCustomAsarPath(request?.path || '');
-            out = { ...resSave, resolved: resolveAsarTarget(null, {}) };
+            const resSave = saveConfiguredCustomAsarPath(request?.path || request?.customPath || '');
+            const resolved = resolveAsarTarget(null, {});
+            const statusPayload = buildHostInstallPathStatusPayload(resSave?.ok ? resSave.customPath : getConfiguredCustomAsarPath(), resolved);
+            out = {
+              ...statusPayload,
+              ...resSave,
+              resolved: statusPayload.resolved,
+              effectiveAsarPath: statusPayload.effectiveAsarPath,
+              effectiveSource: statusPayload.effectiveSource,
+              hostVersion: resSave?.hostVersion || statusPayload.hostVersion
+            };
           } else if (action === 'clear') {
             const resClr = clearConfiguredCustomAsarPath();
-            out = { ...resClr, resolved: resolveAsarTarget(null, {}) };
+            const resolved = resolveAsarTarget(null, {});
+            const statusPayload = buildHostInstallPathStatusPayload(null, resolved);
+            out = {
+              ...statusPayload,
+              ...resClr,
+              resolved: statusPayload.resolved,
+              effectiveAsarPath: statusPayload.effectiveAsarPath,
+              effectiveSource: statusPayload.effectiveSource,
+              hostVersion: statusPayload.hostVersion
+            };
           } else {
             const customPath = getConfiguredCustomAsarPath();
             const resolved = resolveAsarTarget(null, {});
             out = {
               ok: true,
-              customPath: customPath || null,
-              effectiveAsarPath: resolved?.asarPath || null,
-              effectiveSource: resolved?.source || 'not_found',
-              recordedTargetMissing: Boolean(resolved?.recordedTargetMissing),
-              recordedTargetPath: resolved?.recordedTargetPath || null
+              ...buildHostInstallPathStatusPayload(customPath, resolved)
             };
           }
           res.setHeader('Content-Type', 'application/json');

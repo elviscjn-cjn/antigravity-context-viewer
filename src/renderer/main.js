@@ -42523,6 +42523,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         liveSummaryText: combinedSummary,
         liveSummaryTone: (resolvedRuleNoteTone === 'error' ? 'warn' : (liveRuleSummary.tone || 'idle')),
         candidates: allCandidates,
+        selectedCandidateCount: selectedCount,
+        switchableCandidateCount: switchableCount,
+        noCandidateSelectedWarnText: t('accountsPage.noCandidateSelectedWarn'),
+        candSelectedCountText: t('accountsPage.candSelectedCount', { selected: selectedCount, switchable: switchableCount }),
         emptyCandidatesText: t('ns.autoSwitch.emptyCands')
       },
       labels: {
@@ -43564,24 +43568,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hostInstallBadgeText: (() => {
               const st = currentHostInstallPathState;
               if (!st) return '';
-              if (st.customPath) return st.resolved?.found ? t('ns.installPath.badgeCustom') : t('ns.installPath.badgeInvalid');
-              return st.resolved?.found ? t('ns.installPath.badgeAuto') : '';
+              const effAsar = String(st.resolved?.asarPath || st.effectiveAsarPath || '').trim();
+              const effFound = Boolean(effAsar && (st.resolved?.found === true || st.resolved?.ok === true || !st.resolved));
+              if (st.customPath) return effFound ? t('ns.installPath.badgeCustom') : t('ns.installPath.badgeInvalid');
+              return effFound ? t('ns.installPath.badgeAuto') : '';
             })(),
             hostInstallBadgeClass: (() => {
               const st = currentHostInstallPathState;
               if (!st) return '';
-              if (st.customPath && !st.resolved?.found) return 'is-warn';
+              const effAsar = String(st.resolved?.asarPath || st.effectiveAsarPath || '').trim();
+              const effFound = Boolean(effAsar && (st.resolved?.found === true || st.resolved?.ok === true || !st.resolved));
+              if (st.customPath && !effFound) return 'is-warn';
               if (st.customPath) return 'is-info';
-              return '';
+              return effFound ? 'is-accent' : '';
             })(),
             hostInstallDetectedText: (() => {
               const st = currentHostInstallPathState;
               if (!st) return '';
-              if (st.resolved?.found && st.resolved.asarPath) {
+              const effAsar = String(st.resolved?.asarPath || st.effectiveAsarPath || '').trim();
+              const effFound = Boolean(effAsar && (st.resolved?.found === true || st.resolved?.ok === true || !st.resolved));
+              if (effFound && effAsar) {
+                if (!st.customPath) {
+                  return t('ns.installPath.autoDetectedLine', { path: effAsar });
+                }
+                const effVer = st.hostVersion || currentHostGuardStatus?.hostDiskVersion || currentHostGuardStatus?.hostRecordedVersion || '--';
                 return t('ns.installPath.detectedLine', {
-                  path: st.resolved.asarPath,
-                  source: st.resolved.source || '--',
-                  ver: st.hostVersion || '--'
+                  path: effAsar,
+                  source: t('ns.installPath.badgeCustom'),
+                  ver: effVer
                 });
               }
               return t('ns.installPath.notFoundLine');
@@ -44640,6 +44654,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           // 未指定具体子页时，做最小状态同步并确保压缩与内核关键状态不卡读取中
           runCached('modules', () => refreshModulesDisplay());
+          runCached('hostGuard', () => refreshHostGuardStatus());
+          runCached('hostInstallPath', () => refreshHostInstallPathStatus());
           if (typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
           if (typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
           if (typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());

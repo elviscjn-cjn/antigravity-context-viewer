@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Utilisé {used} % · Restant {rem} %",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Fenêtre indisponible, en attente de données valides",
   "accounts.liveMetricLegacy": "L'ancienne règle n'a pas de cible précise. Les candidats sont conservés ; choisissez l'une des 4 cibles et enregistrez.",
-  "accounts.candidatesLabel": "Comptes candidats autorisés :",
+  "accounts.candidatesLabel": "Comptes candidats autorisés",
   "accounts.saveRule": "Enregistrer la règle",
   "accounts.manageBtn": "Gérer les comptes",
   "accounts.editRulesBtn": "Modifier les règles de bascule auto",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Affichage et options avancées du fond dynamique",
   "dynamicBg.params.desc": "Replié lorsque désactivé, se déplie automatiquement dès l’activation du fond dynamique",
   "dynamicBg.params.expand": "Afficher les options du fond",
-  "dynamicBg.params.collapse": "Masquer les options du fond"
+  "dynamicBg.params.collapse": "Masquer les options du fond",
+  "ns.installPath.autoDetectedLine": "Chemin du client actuel détecté automatiquement · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Aucun compte candidat sélectionné · Bascule auto inactive",
+  "accountsPage.candSelectedCount": "Sélectionnés {selected} · Prêts {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Réglez la durée de l’aurore de réflexion ci-dessus sur Durée fixe"
 }

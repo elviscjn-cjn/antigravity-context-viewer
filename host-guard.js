@@ -2855,7 +2855,7 @@ function getHostGuardOverview(options = {}) {
       officialEntryAutoRecover: true,
       companionEntrySupported: true,
       diskPatchPolicy: 'safe_window_auto_recover',
-      note: 'Windows 启用常驻恢复后，宿主官方更新覆盖或修复安装将在安全窗口自动备份新版并恢复已启用插件；若官方更新器先拉起未开调试端口的窗口，正常退出客户端后立即自动补做磁盘恢复'
+      note: 'Windows 启用常驻恢复后，宿主官方更新覆盖或修复安装将在安全窗口自动备份新版并恢复已启用插件. 若官方更新器先拉起未开调试端口的窗口，正常退出客户端后立即自动补做磁盘恢复'
     };
 
   return {

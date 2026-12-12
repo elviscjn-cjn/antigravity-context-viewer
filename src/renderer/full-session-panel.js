@@ -144,7 +144,7 @@
         [['request-cost', 254]],
         [['trend-pulse', 226]],
         [['execution-trace', 186]],
-        [['token-breakdown', 206], ['timing-speed', 224]],
+        [['token-breakdown', 220], ['timing-speed', 224]],
         [['context-inspector', 206], ['context-events', 206]],
         [['file-radar', 206], ['command-audit', 206]],
         [['agent-collab', 124]],
@@ -157,7 +157,7 @@
       mode: 'tab',
       colsv: [
         [['request-cost', -330], ['trend-pulse', 226], ['execution-trace', 186], ['agent-collab', 124]],
-        [['token-breakdown', 206], ['timing-speed', 224], ['context-inspector', 206], ['context-events', -206], ['file-radar', 206], ['command-audit', 206]]
+        [['token-breakdown', 220], ['timing-speed', 224], ['context-inspector', 206], ['context-events', -206], ['file-radar', 206], ['command-audit', 206]]
       ]
     },
     XL: {
@@ -2276,7 +2276,7 @@
         const rs = getMatchedReqs();
         const T = Math.max(1, eff.totalTokens);
         const pct = (v) => `${((v / T) * 100).toFixed(1)}%`;
-        const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : 64);
+        const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : (h <= 230 ? 54 : 64));
         const scopeStyle = cardMode === 'sum' ? '' : ` style="height:${scopeH}px"`;
         const topBar = `<canvas class="${stripCls}"${scopeStyle} data-fsp-v="scope"></canvas>`
           + `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i><i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;

@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · Gebruikt {used}% · Resterend {rem}%",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Venster niet beschikbaar, in afwachting van geldige gegevens",
   "accounts.liveMetricLegacy": "De oude regel mist een specifiek doel. Kandidaten blijven behouden; selecteer een van de 4 doelen en sla op.",
-  "accounts.candidatesLabel": "Kandidaat-accounts toegestaan:",
+  "accounts.candidatesLabel": "Kandidaat-accounts toegestaan",
   "accounts.saveRule": "Regel opslaan",
   "accounts.manageBtn": "Beheer accounts",
   "accounts.editRulesBtn": "Regels voor automatisch wisselen bewerken",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Weergave en geavanceerde opties dynamische achtergrond",
   "dynamicBg.params.desc": "Ingeklapt zolang uitgeschakeld, klapt automatisch uit zodra de achtergrond actief is",
   "dynamicBg.params.expand": "Achtergrondopties uitklappen",
-  "dynamicBg.params.collapse": "Achtergrondopties inklappen"
+  "dynamicBg.params.collapse": "Achtergrondopties inklappen",
+  "ns.installPath.autoDetectedLine": "Huidig clientpad automatisch gedetecteerd · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Geen kandidaat geselecteerd · Automatisch wisselen inactief",
+  "accountsPage.candSelectedCount": "Geselecteerd {selected} · Gereed {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Stel de denk-aurora-duur hierboven in op Vaste duur"
 }

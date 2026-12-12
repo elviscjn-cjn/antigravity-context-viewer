@@ -2044,7 +2044,7 @@
   "accounts.liveMetricSummary": "{target} · {cond} · {used}% đã sử dụng · {rem}% còn lại",
   "accounts.liveMetricUnavailable": "{target} · {cond} · Cửa sổ không có sẵn, đang chờ dữ liệu hợp lệ",
   "accounts.liveMetricLegacy": "Quy tắc cũ thiếu mục tiêu cụ thể. Ứng viên được giữ lại; chọn một trong 4 mục tiêu và lưu lại.",
-  "accounts.candidatesLabel": "Tài khoản ứng viên được phép:",
+  "accounts.candidatesLabel": "Tài khoản ứng viên được phép",
   "accounts.saveRule": "Lưu quy tắc",
   "accounts.manageBtn": "Quản lý tài khoản",
   "accounts.editRulesBtn": "Chỉnh sửa quy tắc tự động chuyển đổi",
@@ -5972,5 +5972,9 @@
   "dynamicBg.params.title": "Hiển thị và tùy chọn nâng cao nền động",
   "dynamicBg.params.desc": "Thu gọn khi đang tắt, tự động mở ngay khi bật nền động",
   "dynamicBg.params.expand": "Mở rộng tùy chọn nền",
-  "dynamicBg.params.collapse": "Thu gọn tùy chọn nền"
+  "dynamicBg.params.collapse": "Thu gọn tùy chọn nền",
+  "ns.installPath.autoDetectedLine": "Đã tự động nhận diện đường dẫn ứng dụng hiện tại · {path}",
+  "accountsPage.noCandidateSelectedWarn": "Chưa chọn tài khoản ứng viên · Tự động chuyển tạm ngưng",
+  "accountsPage.candSelectedCount": "Đã chọn {selected} · Sẵn sàng {switchable}",
+  "dynamicBg.thinkingDurationSec.disabledHint": "Đặt thời lượng cực quang suy nghĩ phía trên thành Thời lượng cố định"
 }
