@@ -427,11 +427,20 @@ async function openUpstreamProxySocket(targetUrl, proxyOptions = {}) {
       : await openHttpConnectTunnel(proxyParsed, targetUrl.hostname, targetPort, handshakeTimeoutMs);
 
     if (targetUrl.protocol === 'https:') {
+      const isTestMode = Boolean(
+        process.env.AG_METER_TEST_MODE === '1' ||
+        process.env.NODE_ENV === 'test' ||
+        process.env.NODE_TEST_CONTEXT
+      );
+      const testCa = isTestMode && proxyOptions && proxyOptions.tlsCaForTest
+        ? proxyOptions.tlsCaForTest
+        : undefined;
       return await new Promise((resolve, reject) => {
         const tlsSocket = tls.connect({
           socket: rawSocket,
           servername: targetUrl.hostname,
-          rejectUnauthorized: true
+          rejectUnauthorized: true,
+          ...(testCa ? { ca: testCa } : {})
         }, () => resolve(tlsSocket));
         tlsSocket.once('error', (err) => {
           try { rawSocket.destroy(); } catch { }
@@ -449,10 +458,24 @@ async function openUpstreamProxySocket(targetUrl, proxyOptions = {}) {
 /**
  * 为已建立的代理隧道套接字构造一次性 Agent。
  * Node.js 在 agent: false 时会新建默认 Agent 并忽略 reqOpts.createConnection，导致绕过代理隧道回退直连。
+ * 强制单次消费保护，避免同一个一次性 tunneledSocket 被意外重复复用。
  */
 function createTunneledRequestAgent(transport, tunneledSocket) {
   const tunnelAgent = new transport.Agent({ keepAlive: false, proxyEnv: {} });
-  tunnelAgent.createConnection = () => tunneledSocket;
+  let consumed = false;
+  tunnelAgent.createConnection = (_options, callback) => {
+    if (consumed) {
+      const err = new Error('tunneled_socket_already_consumed');
+      err.code = 'ERR_TUNNELED_SOCKET_CONSUMED';
+      if (typeof callback === 'function') {
+        callback(err);
+        return null;
+      }
+      throw err;
+    }
+    consumed = true;
+    return tunneledSocket;
+  };
   return tunnelAgent;
 }
 

@@ -1871,6 +1871,9 @@
       return saved === 'split' ? 'split' : 'tab';
     } catch { return 'tab'; }
   })();
+  if (auxCoexistMode === 'split' && auxViewTab === 'plugin') {
+    auxViewTab = 'both';
+  }
   const DEFAULT_AUX_LAYOUT_SHORTCUT = 'Ctrl+Alt+L';
   function normalizeAuxLayoutShortcut(raw) {
     const s = String(raw || '').trim();
@@ -6008,7 +6011,7 @@
     } catch { }
   }
 
-  function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, auxEl = null } = {}) {
+  function syncHostAuxTopRightFusionState({ active = false, splitSingle = false, topAligned = false, auxEl = null } = {}) {
     try {
       ensureHostWorkspaceStyles();
       const de = document?.documentElement;
@@ -6031,8 +6034,8 @@
         targetSingleScope.setAttribute('data-ag-aux-split-single', 'true');
       }
       const bar = el('dock-aux-context-bar');
-      const topAligned = Boolean(targetSingleScope);
-      if (topAligned) {
+      const isTopAligned = Boolean(nextOpen && (topAligned || targetSingleScope));
+      if (isTopAligned) {
         setAttrIfChanged(host, 'data-aux-top-aligned', 'true');
         if (bar) setAttrIfChanged(bar, 'data-aux-top-aligned', 'true');
       } else {
@@ -8132,9 +8135,9 @@
         minSess = Math.max(120, avail - minPlug);
       }
       const maxPlug = Math.max(minPlug, avail - minSess);
-      const rawPlug = Number.isFinite(Number(desiredPlugW))
+      const rawPlug = (desiredPlugW != null && desiredPlugW !== '' && Number.isFinite(Number(desiredPlugW)))
         ? Number(desiredPlugW)
-        : (Number.isFinite(Number(desiredAuxW)) ? Number(desiredAuxW) : Math.round(avail * 0.36));
+        : ((desiredAuxW != null && desiredAuxW !== '' && Number.isFinite(Number(desiredAuxW))) ? Number(desiredAuxW) : Math.round(avail * 0.36));
       const pluginW = Math.max(minPlug, Math.min(maxPlug, Math.round(rawPlug)));
       const sessionsW = avail - pluginW;
       return {
@@ -8166,14 +8169,14 @@
 
     const minAuxInner = minPlug + minBrw;
     const maxAuxInner = Math.max(minAuxInner, avail - minSess);
-    const rawAuxInner = Number.isFinite(Number(desiredAuxW))
+    const rawAuxInner = (desiredAuxW != null && desiredAuxW !== '' && Number.isFinite(Number(desiredAuxW)))
       ? Math.round(Number(desiredAuxW) - aSep)
       : Math.round(avail * 0.56);
     const auxInner = Math.max(minAuxInner, Math.min(maxAuxInner, rawAuxInner));
     const sessionsW = avail - auxInner;
 
     const maxPlugInAux = Math.max(minPlug, auxInner - minBrw);
-    const rawPlug = Number.isFinite(Number(desiredPlugW))
+    const rawPlug = (desiredPlugW != null && desiredPlugW !== '' && Number.isFinite(Number(desiredPlugW)))
       ? Math.round(Number(desiredPlugW))
       : Math.round(auxInner * 0.48);
     const pluginW = Math.max(minPlug, Math.min(maxPlugInAux, rawPlug));
@@ -8653,7 +8656,7 @@
   }
 
   function clampAuxWidthPx(rawWidth, opts = {}) {
-    const n = Number(rawWidth);
+    const n = (rawWidth != null && rawWidth !== '') ? Number(rawWidth) : NaN;
     if (!Number.isFinite(n)) return 420;
     const auxEl = opts.auxEl || findAuxSidebarContainer();
     const slotsInfo = auxEl ? resolveWorkspaceHorizontalSlots(auxEl) : null;
@@ -8673,7 +8676,7 @@
   }
 
   function clampAuxPluginSharePx(rawPx, totalAuxW = 760) {
-    const n = Number(rawPx);
+    const n = (rawPx != null && rawPx !== '') ? Number(rawPx) : NaN;
     const total = Number(totalAuxW) > 0 ? Number(totalAuxW) : 760;
     // 严格遵守 300px 插件 + 320px 浏览器基线：只要总宽足够，不允许把 Browser 压到 320px 以下
     const splitterReserve = auxOrder === 'browser-first' ? 1 : 0;
@@ -9192,34 +9195,15 @@
       } else if (node.getAttribute?.('data-ag-aux-orig-display') === 'none') {
         return false;
       }
-      // 跳过空置的宿主原生标签条（例如 data-active-tab-id="newTab__empty" 且无非插件原生标签），避免单插件并排被误判为三栏
-      if (node.matches?.('[data-side-panel-strip]')) {
-        const activeTabId = String(node.getAttribute?.('data-active-tab-id') || '').trim();
-        const hasOtherNativeTab = Boolean(
-          node.querySelector?.('button[data-tab-id]:not([data-ag-aux-native-tab="true"]), .agy-aux-tab:not([data-ag-aux-native-tab-wrap="true"])')
-        );
-        const stripTxt = String(node.textContent || '').replace(/[\s○◯•·.…]/g, '');
-        const isExplicitEmptyTab = /^(newtab__empty|empty|none)$/i.test(activeTabId);
-        if (!hasOtherNativeTab && (isExplicitEmptyTab || (!activeTabId && !stripTxt))) {
-          return false;
-        }
-      }
-      // 跳过 Antigravity 2.40+ 空白新标签启动页（side-panel-new-tab-view 且无真实打开的 Browser/Swarm/Terminal 内容），避免单插件并排误拉出多余空白中间列
-      if (node.matches?.('[data-side-panel-body]')) {
-        const hasNewTabLauncher = Boolean(node.querySelector?.('[data-testid="side-panel-new-tab-view"]'));
-        const hasRealHostContent = Boolean(
-          node.querySelector?.('webview, iframe, [data-testid*="browser-view" i], [data-testid*="terminal-view" i], [data-testid*="swarm" i]')
-        );
-        const stripSibling = node.parentElement?.querySelector?.(':scope > [data-side-panel-strip]');
-        const stripActiveTabId = String(stripSibling?.getAttribute?.('data-active-tab-id') || '').trim();
-        if (hasNewTabLauncher && !hasRealHostContent && (!stripActiveTabId || /^(newtab__empty|empty|none)$/i.test(stripActiveTabId))) {
-          return false;
-        }
+      // Antigravity 2.40+ 宿主辅助面板直系节点（原生标签条 [data-side-panel-strip] 与主体区 [data-side-panel-body]）
+      // 无论承载 side-panel-new-tab-view 启动器还是无 <webview>/<iframe> 标签的 Electron WcvBrowser、Terminal、Swarm 或 Review，均为合法并排宿主节点
+      if (node.matches?.('[data-side-panel-strip], [data-side-panel-body]')) {
+        return true;
       }
       // 跳过仅含极短加载省略号（如 "○ ..."）且不含 webview/iframe/输入框的孤立占位条
       const hasInteractiveHostView = Boolean(
-        node.matches?.('webview, iframe, input, [data-testid*="browser" i], [data-testid*="review" i], [data-testid*="terminal" i]')
-        || node.querySelector?.('webview, iframe, input, button, [role="textbox"], [data-testid*="browser" i], [data-testid*="review" i], [data-testid*="terminal" i]')
+        node.matches?.('webview, iframe, input, [data-testid*="browser" i], [data-active-tab-id], [data-testid*="review" i], [data-testid*="terminal" i]')
+        || node.querySelector?.('webview, iframe, input, button, [role="textbox"], [data-testid*="browser" i], [data-active-tab-id], [data-testid*="review" i], [data-testid*="terminal" i]')
       );
       if (hasInteractiveHostView) return true;
       const txt = String(node.textContent || '').replace(/[\s○◯•·.…]/g, '');
@@ -11088,9 +11072,11 @@
           try { nativeAuxTabCtrl.sync(auxEl, host, { lang: currentPanelLanguage || 'zh-CN', forceActive: auxViewTab !== 'browser' }); } catch { }
         }
         lastAuxCanTriPane = false;
+        const maxSplitSingle = auxCoexistMode === 'split' && auxViewTab !== 'browser';
         syncHostAuxTopRightFusionState({
           active: auxViewTab !== 'browser',
-          splitSingle: auxCoexistMode === 'split' && auxViewTab !== 'browser',
+          splitSingle: maxSplitSingle,
+          topAligned: maxSplitSingle,
           auxEl
         });
         try { if (typeof syncSessionFourViewsHost === 'function') syncSessionFourViewsHost(); } catch { }
@@ -11284,9 +11270,16 @@
         && !narrowTriPaneDegraded
         && !canTriPane
       );
+      const isSplitTopAlignedNow = Boolean(
+        auxCoexistMode === 'split'
+        && !showHostBrowser
+        && !auxCollapsed
+        && (canTriPane || isSplitSinglePluginNow || narrowTriPaneDegraded)
+      );
       syncHostAuxTopRightFusionState({
         active: !showHostBrowser && !auxCollapsed,
         splitSingle: isSplitSinglePluginNow,
+        topAligned: isSplitTopAlignedNow,
         auxEl
       });
 
@@ -11327,14 +11320,18 @@
           host.style.gridColumn = '';
           host.style.gridRow = '';
         }
-        mountHostNarrowBanner(auxEl);
+        const narrowBanner = mountHostNarrowBanner(auxEl);
+        if (narrowBanner?.style) {
+          narrowBanner.style.order = '2';
+        }
         for (const sib of hostSiblings) {
           revealHostSiblingIfHiddenByPlugin(sib);
           saveAuxSiblingOrigStyles(sib);
           if (sib.style) {
-            sib.style.flex = '1 1 auto';
-            sib.style.minHeight = '0';
-            sib.style.order = '2';
+            const isHeaderSib = isAuxHostStripHeader(sib);
+            sib.style.flex = isHeaderSib ? '0 0 auto' : '1 1 auto';
+            sib.style.minHeight = isHeaderSib ? '' : '0';
+            sib.style.order = '3';
             sib.style.gridColumn = '';
             sib.style.gridRow = '';
           }
@@ -11431,7 +11428,7 @@
               sib.style.minWidth = '0';
               sib.style.maxWidth = '100%';
               sib.style.height = isAutoRow ? 'auto' : '100%';
-              sib.style.minHeight = '0';
+              sib.style.minHeight = isAutoRow ? '' : '0';
               sib.style.overflow = 'hidden';
               sib.style.order = auxOrder === 'browser-first' ? '1' : '2';
               sib.style.gridColumn = '2';
@@ -11758,7 +11755,11 @@
     syncAuxContextBar?.({ skipCoexistenceRewrite: true });
     try { syncHostSettingsUi?.(); } catch { }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
-      void saveSettingsPayloadBridge({ auxCoexistMode: next, uiPreferences: { auxCoexistMode: next } });
+      void saveSettingsPayloadBridge({
+        auxCoexistMode: next,
+        auxViewTab,
+        uiPreferences: { auxCoexistMode: next, auxViewTab }
+      });
     }
     const postHealth = inspectAuxMountHealth();
     const logEntry = recordAuxSwitchDiagnostic({
@@ -12136,10 +12137,10 @@
       }
       const br = btn.getBoundingClientRect?.();
       if (!br || !(br.width > 0 && br.height > 0) || br.width > 120 || br.height > 64) continue;
-      // 仅计入与本顶栏在垂直方向真实相交且位于右缘区域内的宿主原生按钮
+      // 仅计入与本顶栏在垂直与水平方向均真实相交且位于右缘区域内的宿主原生按钮
       const vOverlap = Math.min(br.bottom, barRect.bottom) - Math.max(br.top, barRect.top);
       if (vOverlap < 6) continue;
-      if (br.left >= barRect.right - maxScanRight && br.right <= barRect.right + 24) {
+      if (br.left < barRect.right - 1 && br.left >= barRect.right - maxScanRight && br.right <= barRect.right + 24) {
         if (br.left < minBtnLeft) minBtnLeft = br.left;
       }
     }
@@ -12197,10 +12198,12 @@
       ? Math.max(0, Math.round(panelEl.offsetWidth - panelEl.clientWidth))
       : 0;
     const bw = Math.round(Number(bar.clientWidth || 0));
+    const rPre = bar.getBoundingClientRect();
+    const rRightBucket = rPre && rPre.width > 0 ? Math.round(rPre.right) : 0;
     const topAlignedFlag = bar.getAttribute('data-aux-top-aligned') === 'true' ? 1 : 0;
     const pbSig = pb ? `${pb.childElementCount || 0}:${(pb.textContent || '').length}` : '0';
     const acSig = ac ? `${ac.childElementCount || 0}:${(ac.textContent || '').length}` : '0';
-    const fk = `${bw}|${panelSbW}|${topAlignedFlag}|${qs && !qs.hidden ? 1 : 0}|${pbSig}|${acSig}|${currentPanelLanguage}|${dockPosition}|${auxCoexistMode}|${lastAuxCanTriPane ? 1 : 0}`;
+    const fk = `${bw}|${rRightBucket}|${panelSbW}|${topAlignedFlag}|${qs && !qs.hidden ? 1 : 0}|${pbSig}|${acSig}|${currentPanelLanguage}|${dockPosition}|${auxCoexistMode}|${auxOrder}|${lastAuxCanTriPane ? 1 : 0}`;
     if (bw > 0 && bar._lastAuxFitKey === fk) return;
 
     bar.style.paddingRight = '';
@@ -38895,7 +38898,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         autoHideTopbarOnDockedPanel = false;
         const savedAuxViewTab = settingsRes.auxViewTab || settingsRes.uiPreferences?.auxViewTab;
         if (savedAuxViewTab === 'browser' || savedAuxViewTab === 'plugin' || savedAuxViewTab === 'both') {
-          setAuxViewTab(savedAuxViewTab, { persist: false });
+          const normalizedSavedTab = (auxCoexistMode === 'split' && savedAuxViewTab === 'plugin') ? 'both' : savedAuxViewTab;
+          setAuxViewTab(normalizedSavedTab, { persist: false });
         }
         const savedAuxOrder = settingsRes.auxOrder || settingsRes.uiPreferences?.auxOrder;
         if (savedAuxOrder === 'plugin-first' || savedAuxOrder === 'browser-first') {
@@ -47554,7 +47558,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               showLayoutModeSwitch: true,
               compactForNativeTab: isNativeTabModeNow,
               onLayoutModeChange: (nextLayout) => {
-                if (nextLayout && nextLayout !== auxCoexistMode && typeof setAuxCoexistMode === 'function') {
+                if (nextLayout && (nextLayout !== auxCoexistMode || (nextLayout === 'split' && auxViewTab !== 'both')) && typeof setAuxCoexistMode === 'function') {
                   setAuxCoexistMode(nextLayout, { persist: true });
                 }
               },
@@ -47580,12 +47584,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             auxQuickSwitchCtrl.mount(bar, shadow || null);
           }
           const auxContainerForWidth = typeof findAuxSidebarContainer === 'function' ? findAuxSidebarContainer() : null;
-          const totalAuxAvailW = Math.round(Number(
-            auxContainerForWidth?.getBoundingClientRect?.()?.width
-            || auxContainerForWidth?.clientWidth
-            || window?.innerWidth
-            || 960
-          ));
+          const wsAvailW = typeof measureWorkspaceAvailableWidth === 'function'
+            ? Number(measureWorkspaceAvailableWidth(auxContainerForWidth) || 0)
+            : 0;
+          const totalAuxAvailW = Math.round(Math.max(
+            wsAvailW,
+            Number(auxContainerForWidth?.getBoundingClientRect?.()?.width || auxContainerForWidth?.clientWidth || 0),
+            Number(window?.innerWidth || 0)
+          ) || 960);
           auxQuickSwitchCtrl.sync({
             mode: auxViewTab || 'plugin',
             paneOrder: auxOrder || 'plugin-first',

@@ -871,3 +871,467 @@ test('真 Chromium 多档宽度几何与 Esc 闭环硬断言 (v1.0.17 第5批)',
 
   assert.deepEqual(cdp.exceptions, [], `测试全程不得抛出未捕获异常: ${JSON.stringify(cdp.exceptions)}`);
 });
+
+function buildMock240TriPaneHtml() {
+  const cid = '66666666-6666-4666-8666-666666666666';
+  return `<!doctype html>
+<html lang="zh-CN" data-theme="dark" class="dark">
+<head>
+<meta charset="utf-8" />
+<title>Antigravity 2.40.0 Tri-Pane Split Regression</title>
+<style>
+  :root {
+    --background: #181818;
+    --shell-canvas: #212121;
+    --foreground: #ececef;
+    --secondary-foreground: #a1a1aa;
+    --muted: rgba(255, 255, 255, 0.08);
+    --muted-foreground: #8e8e98;
+    --border: rgba(255, 255, 255, 0.12);
+    --primary: #7c3aed;
+    --strip-row-height: 46px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--background); color: var(--foreground);
+    font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  .agy-sheet {
+    position: relative; display: flex; width: 100%; height: 100%; overflow: hidden;
+    background: var(--shell-canvas);
+  }
+  [data-testid="aux-pane-split"] {
+    display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-width: 0;
+    background: var(--shell-canvas);
+  }
+  .chat-pane {
+    flex: 1 1 auto; min-width: 320px; display: flex; flex-direction: column;
+    background: var(--background); border-right: 1px solid var(--border);
+  }
+  .chat-header {
+    height: 46px; flex: 0 0 46px; display: flex; align-items: center; padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-body { flex: 1 1 auto; min-height: 0; }
+  [data-side-panel-open] {
+    display: flex; flex: 0 0 auto; width: 540px; height: 100%; min-width: 0;
+  }
+  [data-side-panel-focus-scope="true"] {
+    display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0;
+    background: var(--background);
+  }
+  [data-side-panel-strip="true"] {
+    display: flex; align-items: center; justify-content: flex-start; gap: 6px;
+    height: 46px; min-height: 46px; flex: 0 0 46px; padding: 4px 188px 0 8px;
+    border-bottom: 1px solid var(--border); background: var(--shell-canvas);
+  }
+  [data-side-panel-body="true"] {
+    position: relative; flex: 1 1 auto; min-height: 0; min-width: 0;
+    display: flex; flex-direction: column; overflow: hidden; background: var(--background);
+  }
+  [data-testid="side-panel-new-tab-view"] {
+    flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    color: #9ca3af; font-size: 13px;
+  }
+  .top-right-shell {
+    position: fixed; top: 0; right: 0; height: 46px; z-index: 90;
+    display: flex; align-items: center; gap: 2px; padding: 0 6px;
+    background: var(--shell-canvas);
+  }
+  .aux-btn-wrap, [data-testid="window-controls-reserve"], [data-testid="custom-window-controls"] {
+    display: inline-flex; align-items: center; gap: 2px; height: 46px;
+    background: var(--shell-canvas);
+  }
+  .tr-btn {
+    width: 32px; height: 32px; border: 0; border-radius: 6px;
+    background: var(--shell-canvas); color: #d4d4d8; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+  <div class="agy-sheet" data-side-panel-maximized="false">
+    <div data-testid="aux-pane-split">
+      <main class="chat-pane" data-testid="conversation-view" data-cascade-id="${cid}">
+        <div class="chat-header" id="main-chat-header">主会话顶栏</div>
+        <div class="chat-body"></div>
+      </main>
+      <aside id="host-side-panel" data-side-panel-open="true">
+        <div id="host-side-scope" data-side-panel-focus-scope="true">
+          <div id="host-side-strip" data-side-panel-strip="true" data-active-tab-id="newTab__empty">
+            <button id="host-plus-btn" type="button" data-testid="side-panel-new-tab-button" aria-label="New tab">+</button>
+          </div>
+          <div id="host-side-body" data-side-panel-body="true">
+            <div data-testid="side-panel-new-tab-view">
+              <button type="button" data-testid="new-tab-card-browser">Browser</button>
+              <button type="button" data-testid="new-tab-card-terminal">Terminal</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <div class="top-right-shell">
+      <div class="aux-btn-wrap">
+        <button class="tr-btn" type="button" data-testid="toggle-maximize-pane" aria-label="Maximize">⛶</button>
+        <button class="tr-btn" type="button" data-testid="toggle-aux-sidebar" aria-label="Toggle">◧</button>
+      </div>
+      <div data-testid="window-controls-reserve">
+        <div data-testid="custom-window-controls">
+          <button class="tr-btn" type="button" aria-label="Minimize">—</button>
+          <button class="tr-btn" type="button" aria-label="Maximize Window">□</button>
+          <button class="tr-btn" type="button" aria-label="Close">×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    try { window.history.replaceState({}, '', '/c/${cid}'); } catch { }
+    try {
+      localStorage.setItem('ag_dock_position', 'aux');
+      localStorage.setItem('ag_display_mode', 'full');
+      localStorage.setItem('ag_aux_coexist_mode', 'tab');
+      localStorage.setItem('ag_aux_order', 'plugin-first');
+    } catch { }
+    const nowMs = Date.now();
+    window.__persistedSettings = {
+      ok: true,
+      dockPosition: 'aux',
+      panelDockMode: 'aux',
+      displayMode: 'full',
+      auxCoexistMode: 'tab',
+      auxOrder: 'plugin-first',
+      uiPreferences: {
+        panelLanguage: 'zh-CN',
+        themeMode: 'dark',
+        dockPosition: 'aux',
+        panelDockMode: 'aux',
+        displayMode: 'full',
+        auxCoexistMode: 'tab',
+        auxOrder: 'plugin-first'
+      }
+    };
+    window.__switchHostBodyToWcvBrowserShell = () => {
+      const strip = document.getElementById('host-side-strip');
+      const body = document.getElementById('host-side-body');
+      strip.setAttribute('data-active-tab-id', 'browser-wcv-1');
+      body.innerHTML = '<div data-testid="wcv-browser-host-placeholder" style="flex:1;width:100%;height:100%;"></div>';
+    };
+    window.contextMeterAPI = {
+      getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.0.19', backendSource: 'electron-ipc', hostSupportsRestart: true }),
+      getSettings: async () => JSON.parse(JSON.stringify(window.__persistedSettings)),
+      saveSettings: async (patch) => {
+        if (patch && typeof patch === 'object') {
+          Object.assign(window.__persistedSettings, patch);
+          if (patch.uiPreferences) Object.assign(window.__persistedSettings.uiPreferences, patch.uiPreferences);
+        }
+        return { ok: true, uiPreferences: window.__persistedSettings.uiPreferences };
+      },
+      scan: async () => ({
+        ok: true,
+        data: {
+          found: true,
+          cascadeId: '${cid}',
+          title: '2.40.0 Tri-Pane Split Regression',
+          model: 'gemini-4-neon-high',
+          contextUsed: 128400,
+          contextLimit: 1000000,
+          inputTokens: 128400,
+          outputTokens: 6200,
+          cacheReadTokens: 110000,
+          turns: 2,
+          steps: 6
+        }
+      }),
+      getSessionTimeline: async () => ({
+        ok: true,
+        data: {
+          cascadeId: '${cid}',
+          revision: 1,
+          turns: [{
+            turnKey: 'turn-1',
+            turnIndex: 1,
+            preview: '验证 2.40.0 并排三栏与顶栏齐平',
+            calls: [{
+              callId: 'c1',
+              stepIndex: 1,
+              status: 'completed',
+              timestamp: nowMs - 10000,
+              durationMs: 1200,
+              ttftMs: 420,
+              model: 'gemini-4-neon-high',
+              inputTokens: 48000,
+              outputTokens: 1200,
+              cacheReadTokens: 40000,
+              estimatedCostUsd: 0.02
+            }]
+          }]
+        }
+      }),
+      getUsage: async () => ({ ok: true, data: { totalCalls: 1, totalInput: 48000, totalOutput: 1200, totalCostUsd: 0.02 } }),
+      getQuotaStatus: async () => ({ ok: true, pools: [], accounts: [] })
+    };
+  </script>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+</body>
+</html>`;
+}
+
+test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrowser 展开、互换、46px 齐平、右上角零色差与 540px 带重置单行预设栏',
+  { timeout: 60000 },
+  async (t) => {
+    const chromePath = findBrowserExecutable();
+    if (!chromePath) {
+      t.skip('未检测到本机 Chrome/Edge，跳过真实浏览器测试');
+      return;
+    }
+
+    const html = buildMock240TriPaneHtml();
+    const server = http.createServer((req, res) => {
+      if (req.url === '/meter-core.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end(CORE_CODE);
+        return;
+      }
+      if (req.url === '/meter-renderer.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end(RENDERER_CODE);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-240-tripane-'));
+
+    const child = spawn(chromePath, [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--remote-debugging-port=0',
+      '--window-size=1706,960',
+      `--user-data-dir=${userDataDir}`,
+      `http://127.0.0.1:${port}/`
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+    let cdp = null;
+    t.after(async () => {
+      try { cdp?.close(); } catch { }
+      try { child.kill('SIGKILL'); } catch { }
+      await new Promise((r) => server.close(r));
+      try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
+    });
+
+    const wsUrl = await new Promise((resolve, reject) => {
+      let buf = '';
+      const timer = setTimeout(() => reject(new Error('等待 Chrome DevTools 端口超时')), 15000);
+      const onData = (chunk) => {
+        buf += String(chunk);
+        const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      };
+      child.stderr.on('data', onData);
+      child.stdout.on('data', onData);
+      child.once('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Chrome 提前退出: ${code}`));
+      });
+    });
+
+    const dbgPort = new URL(wsUrl).port;
+    let pageWs = null;
+    for (let i = 0; i < 40; i++) {
+      const list = await fetch(`http://127.0.0.1:${dbgPort}/json/list`).then((r) => r.json());
+      const page = list.find((item) => item.type === 'page' && item.webSocketDebuggerUrl);
+      if (page) {
+        pageWs = page.webSocketDebuggerUrl;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(pageWs, '必须成功连接到 Headless Chromium 页面');
+
+    cdp = new CdpClient(pageWs);
+    await cdp.connect();
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1706, height: 960, deviceScaleFactor: 1, mobile: false });
+
+    const ready = await cdp.evaluate(`(async () => {
+      const start = Date.now();
+      while (Date.now() - start < 10000) {
+        const host = document.getElementById('ag-context-meter');
+        const sr = host && host.shadowRoot;
+        const bar = sr && sr.getElementById('dock-aux-context-bar');
+        const splitBtn = sr && sr.getElementById('ag-aux-qs-mode-split');
+        const pbar = sr && sr.getElementById('fsp-pbar');
+        if (host && bar && splitBtn && pbar && pbar.querySelectorAll('.fsp-pbtn').length >= 4) {
+          return true;
+        }
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      return false;
+    })()`);
+    assert.equal(ready, true, '2.40.0 Mock 页面内插件必须初始化完成');
+
+    // 1. 常规单栏宽度 540px 下：点击定制并修改状态使预设栏出现 [重置] 按钮，验证 [定制 12/12] 与 [?] 稳居同一行 (<=36px)
+    const tab540 = await cdp.evaluate(`(async () => {
+      const host = document.getElementById('ag-context-meter');
+      const sr = host.shadowRoot;
+      const pbar = sr.getElementById('fsp-pbar');
+      // 触发预设修改态：打开定制并取消勾选一张卡片，使 [重置] 与修改圆点同时渲染
+      const cbtn = pbar.querySelector('[data-fsp-act="opencust"]');
+      if (cbtn) cbtn.click();
+      await new Promise((r) => setTimeout(r, 80));
+      const firstToggle = sr.querySelector('#fsp-custpop button[data-fsp-ctog]');
+      if (firstToggle) firstToggle.click();
+      await new Promise((r) => setTimeout(r, 80));
+      if (cbtn) cbtn.click();
+      await new Promise((r) => setTimeout(r, 120));
+      const pRect = pbar.getBoundingClientRect();
+      const resetBtn = pbar.querySelector('[data-fsp-act="resetpreset"]');
+      const customBtn = pbar.querySelector('[data-fsp-act="opencust"]');
+      const guideBtn = pbar.querySelector('[data-fsp-act="toggleguide"]');
+      const sheetBg = getComputedStyle(document.querySelector('.agy-sheet')).backgroundColor;
+      const reserveBg = getComputedStyle(document.querySelector('[data-testid="window-controls-reserve"]')).backgroundColor;
+      const maxBtnBg = getComputedStyle(document.querySelector('[data-testid="toggle-maximize-pane"]')).backgroundColor;
+      return {
+        panelW: Math.round(sr.getElementById('panel').getBoundingClientRect().width),
+        pbarHeight: Math.round(pRect.height),
+        hasResetBtn: Boolean(resetBtn),
+        sameRow: Boolean(resetBtn && customBtn && guideBtn && Math.abs(customBtn.getBoundingClientRect().top - resetBtn.getBoundingClientRect().top) <= 2 && Math.abs(guideBtn.getBoundingClientRect().top - resetBtn.getBoundingClientRect().top) <= 2),
+        sheetBg,
+        reserveBg,
+        maxBtnBg
+      };
+    })()`);
+    assert.equal(tab540.hasResetBtn, true, '修改预设后必须显示 [重置] 按钮');
+    assert.ok(tab540.pbarHeight <= 36 && tab540.sameRow, `540px 单栏带 [重置] 按钮时预设栏必须稳居单行不掉行: ${JSON.stringify(tab540)}`);
+    assert.equal(tab540.sheetBg, 'rgb(24, 24, 24)', '辅助栏开启时 .agy-sheet 必须统一为主会话底色 rgb(24, 24, 24)');
+    assert.equal(tab540.reserveBg, 'rgba(0, 0, 0, 0)', '右上角 window-controls-reserve 常态背景必须完全透明');
+    assert.equal(tab540.maxBtnBg, 'rgba(0, 0, 0, 0)', '右上角最大化按钮常态背景必须完全透明');
+
+    // 2. 点击 [◫ 并排]：即使宿主是 2.40.0 newTab__empty + side-panel-new-tab-view（零 webview/iframe），也必须展开真三栏并排！
+    const splitPluginFirst = await cdp.evaluate(`(async () => {
+      const host = document.getElementById('ag-context-meter');
+      const sr = host.shadowRoot;
+      sr.getElementById('ag-aux-qs-mode-split').click();
+      await new Promise((r) => setTimeout(r, 220));
+      const scope = document.getElementById('host-side-scope');
+      const strip = document.getElementById('host-side-strip');
+      const body = document.getElementById('host-side-body');
+      const plusBtn = document.getElementById('host-plus-btn');
+      const bar = sr.getElementById('dock-aux-context-bar');
+      const swapBtn = sr.getElementById('ag-aux-qs-swap');
+      const innerResizer = sr.getElementById('dock-aux-inner-resizer');
+      const mainHdr = document.getElementById('main-chat-header');
+      return {
+        tripaneAttr: host.getAttribute('data-aux-tripane'),
+        gridModeAttr: scope.getAttribute('data-ag-aux-grid-mode'),
+        splitSingleAttr: scope.getAttribute('data-ag-aux-split-single'),
+        topAlignedAttr: bar.getAttribute('data-aux-top-aligned'),
+        swapHidden: Boolean(swapBtn.hidden),
+        swapDisabled: Boolean(swapBtn.disabled),
+        innerResizerHidden: Boolean(innerResizer.hidden),
+        stripDisplay: getComputedStyle(strip).display,
+        bodyDisplay: getComputedStyle(body).display,
+        plusVisible: plusBtn.getBoundingClientRect().width > 0 && plusBtn.getBoundingClientRect().height > 0,
+        hostRect: host.getBoundingClientRect().toJSON(),
+        stripRect: strip.getBoundingClientRect().toJSON(),
+        bodyRect: body.getBoundingClientRect().toJSON(),
+        barRect: bar.getBoundingClientRect().toJSON(),
+        barHeaderWrap: bar.getAttribute('data-header-wrap'),
+        barCompactVer: bar.getAttribute('data-compact-ver'),
+        barPadRightComputed: getComputedStyle(bar).paddingRight,
+        qsRect: bar.querySelector('.ag-aux-qs-bar')?.getBoundingClientRect().toJSON() || null,
+        acRect: bar.querySelector('.panel-header-actions')?.getBoundingClientRect().toJSON() || null,
+        mainHdrRect: mainHdr.getBoundingClientRect().toJSON(),
+        barInlinePaddingRight: bar.style.paddingRight || ''
+      };
+    })()`);
+    assert.equal(splitPluginFirst.tripaneAttr, 'true', `2.40.0 点击并排必须进入真三栏: ${JSON.stringify(splitPluginFirst)}`);
+    assert.equal(splitPluginFirst.gridModeAttr, 'true', '2.40.0 strip+body 并排必须启用 Grid 双行宿主列');
+    assert.equal(splitPluginFirst.splitSingleAttr, null, '三栏并排严禁挂 data-ag-aux-split-single 隐藏宿主标签栏');
+    assert.equal(splitPluginFirst.topAlignedAttr, 'true', '三栏并排下插件顶栏必须启用 data-aux-top-aligned="true"');
+    assert.equal(splitPluginFirst.swapHidden, false, '三栏并排下 [⇄ 互换] 按钮必须可见');
+    assert.equal(splitPluginFirst.swapDisabled, false, '三栏并排下 [⇄ 互换] 按钮必须可用');
+    assert.equal(splitPluginFirst.innerResizerHidden, false, '三栏并排下内部分隔拖拽线必须可见');
+    assert.notEqual(splitPluginFirst.stripDisplay, 'none', '三栏并排下宿主原生标签栏必须可见');
+    assert.notEqual(splitPluginFirst.bodyDisplay, 'none', '三栏并排下宿主 side-panel-new-tab-view 启动器主体必须可见');
+    assert.equal(splitPluginFirst.plusVisible, true, '宿主列 + 新建标签按钮必须可见可点');
+    assert.ok(splitPluginFirst.bodyRect.width >= 300, `宿主列宽度必须 >= 300px，实际=${splitPluginFirst.bodyRect.width}`);
+    assert.ok(splitPluginFirst.hostRect.width >= 280, `插件列宽度必须 >= 280px，实际=${splitPluginFirst.hostRect.width}`);
+    assert.ok(splitPluginFirst.hostRect.right <= splitPluginFirst.bodyRect.left + 2, 'plugin-first 下插件列必须在中间、宿主列在右侧');
+    assert.equal(Math.round(splitPluginFirst.barRect.top), 0, '插件顶栏必须从 y=0 起始');
+    assert.equal(Math.round(splitPluginFirst.barRect.height), 46, `插件顶栏高度必须为 46px 与主会话顶栏齐平: ${JSON.stringify({ hostW: splitPluginFirst.hostRect.width, barRect: splitPluginFirst.barRect, wrap: splitPluginFirst.barHeaderWrap, compactVer: splitPluginFirst.barCompactVer, padR: splitPluginFirst.barPadRightComputed, qsW: splitPluginFirst.qsRect?.width, acW: splitPluginFirst.acRect?.width })}`);
+    assert.equal(Math.round(splitPluginFirst.stripRect.top), 0, '宿主标签栏必须从 y=0 起始');
+    assert.equal(Math.round(splitPluginFirst.stripRect.height), 46, '宿主标签栏高度必须为 46px 与左侧齐平');
+    assert.equal(splitPluginFirst.barInlinePaddingRight, '', 'plugin-first 插件列在中间时顶栏不得浪费右上角避让内边距');
+
+    // 3. 点击 [⇄ 互换] 切到 browser-first：左会话 | 中宿主 | 右插件，且插件列靠最右时自动避让右上角 [⛶ ◧] [— □ ×] 零重叠
+    const splitBrowserFirst = await cdp.evaluate(`(async () => {
+      const host = document.getElementById('ag-context-meter');
+      const sr = host.shadowRoot;
+      sr.getElementById('ag-aux-qs-swap').click();
+      await new Promise((r) => setTimeout(r, 220));
+      const body = document.getElementById('host-side-body');
+      const bar = sr.getElementById('dock-aux-context-bar');
+      const outerLeft = document.querySelector('[data-ag-ws-splitter="outer-left"]');
+      const maxBtn = document.querySelector('[data-testid="toggle-maximize-pane"]');
+      const maxBtnRect = maxBtn.getBoundingClientRect();
+      const visibleBtns = Array.from(bar.querySelectorAll('button')).filter((b) => {
+        if (b.hidden) return false;
+        const cs = getComputedStyle(b);
+        const r = b.getBoundingClientRect();
+        return cs.display !== 'none' && r.width > 0 && r.height > 0;
+      });
+      const topRowOverlap = visibleBtns.some((b) => {
+        const r = b.getBoundingClientRect();
+        const vOv = Math.min(r.bottom, maxBtnRect.bottom) - Math.max(r.top, maxBtnRect.top);
+        return vOv > 2 && r.right > maxBtnRect.left;
+      });
+      return {
+        orderAttr: host.getAttribute('data-aux-order'),
+        outerLeftPresent: Boolean(outerLeft),
+        hostRect: host.getBoundingClientRect().toJSON(),
+        bodyRect: body.getBoundingClientRect().toJSON(),
+        barPaddingRightPx: parseFloat(getComputedStyle(bar).paddingRight) || 0,
+        topRowOverlap
+      };
+    })()`);
+    assert.equal(splitBrowserFirst.orderAttr, 'browser-first', '点击 [⇄ 互换] 后必须切换到 browser-first');
+    assert.equal(splitBrowserFirst.outerLeftPresent, true, 'browser-first 下必须挂载外左分隔线');
+    assert.ok(splitBrowserFirst.bodyRect.right <= splitBrowserFirst.hostRect.left + 2, 'browser-first 下宿主列必须在中间、插件列在最右侧');
+    assert.ok(splitBrowserFirst.barPaddingRightPx >= 140, `插件列靠最右时顶栏必须自动留出右上角避让 paddingRight，实际=${splitBrowserFirst.barPaddingRightPx}`);
+    assert.equal(splitBrowserFirst.topRowOverlap, false, 'browser-first 下插件顶栏按钮严禁与右上角 [⛶ ◧] [— □ ×] 发生任何重叠');
+
+    // 4. 模拟宿主切到 Electron WcvBrowser（DOM 无 webview/iframe 标签的空壳占位），再点 [⇄ 互换] 回到 plugin-first，依然稳稳三栏共存且无多余 paddingRight
+    const afterWcvAndSwapBack = await cdp.evaluate(`(async () => {
+      window.__switchHostBodyToWcvBrowserShell();
+      const host = document.getElementById('ag-context-meter');
+      const sr = host.shadowRoot;
+      sr.getElementById('ag-aux-qs-swap').click();
+      await new Promise((r) => setTimeout(r, 220));
+      const body = document.getElementById('host-side-body');
+      const bar = sr.getElementById('dock-aux-context-bar');
+      return {
+        orderAttr: host.getAttribute('data-aux-order'),
+        tripaneAttr: host.getAttribute('data-aux-tripane'),
+        bodyDisplay: getComputedStyle(body).display,
+        bodyWidth: Math.round(body.getBoundingClientRect().width),
+        barInlinePaddingRight: bar.style.paddingRight || ''
+      };
+    })()`);
+    assert.equal(afterWcvAndSwapBack.orderAttr, 'plugin-first', '再次点击 [⇄ 互换] 必须切回 plugin-first');
+    assert.equal(afterWcvAndSwapBack.tripaneAttr, 'true', 'WcvBrowser 无 webview/iframe 宿主下必须持续保持三栏并排');
+    assert.notEqual(afterWcvAndSwapBack.bodyDisplay, 'none', 'WcvBrowser 宿主主体必须保持可见');
+    assert.ok(afterWcvAndSwapBack.bodyWidth >= 300, `WcvBrowser 宿主列宽度必须 >= 300px，实际=${afterWcvAndSwapBack.bodyWidth}`);
+    assert.equal(afterWcvAndSwapBack.barInlinePaddingRight, '', '切回 plugin-first 后顶栏避让内边距必须即时清零');
+
+    assert.deepEqual(cdp.exceptions, [], `2.40.0 并排三栏回归全程不得抛出异常: ${JSON.stringify(cdp.exceptions)}`);
+  }
+);

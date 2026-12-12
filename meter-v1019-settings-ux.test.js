@@ -158,15 +158,21 @@ test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 
   assert.match(HOST_SETTINGS_SRC, /function markRightPaneAncestorsAndSuppressOverlaySbs\(/, '必须包含动态标记右栏中间层并压平残留右栏 overlay-scrollbar 的清理逻辑');
   assert.match(HOST_SETTINGS_SRC, /data-ag-cm-pane-ancestor/, '必须对 activeSplitRow 与 activeContentPane 之间的中间滚动层做精确标记并在还原时无损移除');
 
-  // 2. 全主题右上角零色差融合与并排单插件态 46px 空带折叠
+  // 2. 全主题右上角零色差融合、2.40.0 并排三栏完整宿主保留与 46px 顶栏齐平
   assert.match(MAIN_SRC, /html\[data-ag-aux-panel-open="true"\]:not\(\.ag-dynbg-active\)\s+\.agy-sheet/, '常规深浅色辅助栏开启态必须统一 .agy-sheet 顶栏背景色');
   assert.match(MAIN_SRC, /\[data-testid="window-controls-reserve"\]/, '必须消融宿主右上角 window-controls-reserve 实心矩形背景');
   assert.match(MAIN_SRC, /\[data-testid="custom-window-controls"\]/, '必须透明化 custom-window-controls 常态底色');
-  assert.match(MAIN_SRC, /\[data-ag-aux-split-single="true"\]\s*>\s*\[data-side-panel-strip\]/, '并排单插件态必须折叠空置的 46px 宿主原生标签条');
-  assert.match(MAIN_SRC, /side-panel-new-tab-view/, '单插件并排态必须跳过空新标签启动页 side-panel-new-tab-view，防止误拉出空第三栏');
+  assert.match(MAIN_SRC, /\[data-ag-aux-split-single="true"\]\s*>\s*\[data-side-panel-strip\]/, '无宿主内容的单插件并排态必须折叠空置的 46px 宿主原生标签条');
+  assert.match(MAIN_SRC, /node\.matches\?\.\('\[data-side-panel-strip\], \[data-side-panel-body\]'\)\)\s*\{\s*return true;/, 'isMeaningfulAuxHostSibling 必须完整保留 Antigravity 2.40+ 宿主 [data-side-panel-strip] 与 [data-side-panel-body]（含 side-panel-new-tab-view 与 WcvBrowser）');
+  assert.match(MAIN_SRC, /function syncHostAuxTopRightFusionState\(\{\s*active = false,\s*splitSingle = false,\s*topAligned = false,\s*auxEl = null\s*\}/, 'syncHostAuxTopRightFusionState 必须将三栏 46px 顶栏对齐 topAligned 与单栏折叠 splitSingle 解耦');
+  assert.match(MAIN_SRC, /br\.left < barRect\.right - 1 && br\.left >= barRect\.right - maxScanRight/, 'measureHostTopRightButtonOverlap 必须要求真实水平相交，避免 plugin-first 中间列误算相邻宿主按钮');
+  assert.match(MAIN_SRC, /\$\{auxCoexistMode\}\|\$\{auxOrder\}\|\$\{lastAuxCanTriPane/, 'syncAuxHeaderFit 缓存键必须包含 auxOrder，确保点击互换后即时重算右上角按钮避让');
+  assert.match(MAIN_SRC, /auxCoexistMode === 'split' && savedAuxViewTab === 'plugin'/, '启动水合遇到历史遗留 split+plugin 组合时必须自动归一为 both 防止并排死锁');
+  assert.match(MAIN_SRC, /saveSettingsPayloadBridge\(\{\s*auxCoexistMode:\s*next,\s*auxViewTab,/, '切换 auxCoexistMode 时必须同步持久化 auxViewTab 防止重启回退单栏');
+  assert.match(MAIN_SRC, /const wsAvailW = typeof measureWorkspaceAvailableWidth === 'function'/, 'syncAuxQuickSwitchAndMorphToolbar 必须传入工作区总可用宽而非未展开前的窄侧栏宽，防止启动误降级 both 为 plugin');
   assert.match(DYNAMIC_BG_SRC, /html\.ag-dynbg-active\s+\[data-testid="window-controls-reserve"\]/, '动态光学背景态必须同步透明化 window-controls-reserve 消除右上角暗块');
   assert.match(colorsSrc, /data-ag-aux-panel-open/, '原生 WCO 标题栏覆盖色在辅助栏开启态下必须优先跟随 --ag-host-chat-bg');
-  assert.match(stylesSrc, /\.dock-aux-context-bar\[data-aux-top-aligned="true"\]\s*\{[\s\S]{0,200}height:\s*46px;/, '并排单插件态顶栏必须上提至 46px 与左侧主会话顶栏齐平');
+  assert.match(stylesSrc, /\.dock-aux-context-bar\[data-aux-top-aligned="true"\]\s*\{[\s\S]{0,200}height:\s*46px;/, '并排三栏与单插件态顶栏必须上提至 46px 与左侧主会话顶栏齐平');
 
   // 3. 单栏态隐藏 [互换]，三栏并排态自动显示 [互换]
   const createEl = (tag) => {

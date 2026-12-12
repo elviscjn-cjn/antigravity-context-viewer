@@ -4,6 +4,7 @@ process.env.AG_METER_TEST_MODE = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -195,4 +196,239 @@ test('pr239-compat-3: 免 TUN 代理模式下 probeUpstream 与反代转发必�
   const ck = JSON.parse(parsed.models['claude-sonnet-5-5-medium'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue);
   assert.equal(ck.max_token_limit, '872000');
   assert.ok(connectTargets.length >= 3, 'probe、applyConfig 探测与业务请求均应走 CONNECT 隧道');
+});
+
+/**
+ * 纯 Node DER 编码生成带 DNS SAN 的自签名 X.509 v3 测试证书（零外部依赖）
+ */
+function createSelfSignedHostCert(hostname) {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const spkiDer = publicKey.export({ type: 'spki', format: 'der' });
+  const derLen = (len) => {
+    if (len < 0x80) return Buffer.from([len]);
+    const bytes = [];
+    let n = len;
+    while (n > 0) {
+      bytes.unshift(n & 0xff);
+      n >>= 8;
+    }
+    return Buffer.from([0x80 | bytes.length, ...bytes]);
+  };
+  const tlv = (tag, body) => Buffer.concat([Buffer.from([tag]), derLen(body.length), body]);
+  const seq = (...items) => tlv(0x30, Buffer.concat(items));
+  const set = (...items) => tlv(0x31, Buffer.concat(items));
+  const intBuf = (val) => {
+    let b = Buffer.isBuffer(val) ? val : Buffer.from([val]);
+    if (b[0] & 0x80) b = Buffer.concat([Buffer.from([0x00]), b]);
+    return tlv(0x02, b);
+  };
+  const bitStr = (buf) => tlv(0x03, Buffer.concat([Buffer.from([0x00]), buf]));
+  const oid = (nums) => {
+    const out = [nums[0] * 40 + nums[1]];
+    for (let i = 2; i < nums.length; i++) {
+      let v = nums[i];
+      const enc = [v & 0x7f];
+      v >>= 7;
+      while (v > 0) {
+        enc.unshift((v & 0x7f) | 0x80);
+        v >>= 7;
+      }
+      out.push(...enc);
+    }
+    return tlv(0x06, Buffer.from(out));
+  };
+  const utc = (d) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const str = String(d.getUTCFullYear()).slice(-2) +
+      pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) +
+      pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+    return tlv(0x17, Buffer.from(str, 'ascii'));
+  };
+
+  const sha256WithRsaAlg = seq(oid([1, 2, 840, 113549, 1, 1, 11]), Buffer.from([0x05, 0x00]));
+  const name = seq(set(seq(oid([2, 5, 4, 3]), tlv(0x0c, Buffer.from(hostname, 'utf8')))));
+  const now = new Date(Date.now() - 60000);
+  const later = new Date(Date.now() + 7 * 86400 * 1000);
+  const sanVal = seq(tlv(0x82, Buffer.from(hostname, 'ascii')));
+  const sanExt = seq(oid([2, 5, 29, 17]), tlv(0x04, sanVal));
+  const exts = tlv(0xa3, seq(sanExt));
+  const serial = crypto.randomBytes(8);
+  serial[0] = (serial[0] & 0x7f) || 0x01;
+
+  const tbs = seq(
+    tlv(0xa0, intBuf(2)),
+    intBuf(serial),
+    sha256WithRsaAlg,
+    name,
+    seq(utc(now), utc(later)),
+    name,
+    spkiDer,
+    exts
+  );
+  const sig = crypto.sign('sha256', tbs, privateKey);
+  const certDer = seq(tbs, sha256WithRsaAlg, bitStr(sig));
+  const b64 = certDer.toString('base64').match(/.{1,64}/g).join('\n');
+  return {
+    key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    cert: `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----\n`
+  };
+}
+
+test('pr239-compat-4: 一次性隧道 Agent 单次消费保护与 HTTPS TLS 上游经 CONNECT 隧道全链路回归', async (t) => {
+  // 1. 单次消费保护：同步二次调用抛错，经 Agent 回调二次调用安全通过 error 事件报错
+  const fakeSock = { destroyed: false };
+  const oneShotAgent = createTunneledRequestAgent(https, fakeSock);
+  assert.equal(oneShotAgent.createConnection(), fakeSock, '首次调用应返回一次性 tunneledSocket');
+  assert.throws(
+    () => oneShotAgent.createConnection(),
+    (err) => err && err.code === 'ERR_TUNNELED_SOCKET_CONSUMED' && /tunneled_socket_already_consumed/.test(err.message),
+    '二次同步调用必须拒绝复用已消耗的隧道套接字'
+  );
+  const cbErr = await new Promise((resolve) => {
+    const ret = oneShotAgent.createConnection({}, (err) => resolve(err));
+    assert.equal(ret, null);
+  });
+  assert.equal(cbErr?.code, 'ERR_TUNNELED_SOCKET_CONSUMED', '经 Agent 回调二次调用必须经回调返回防复用错误');
+
+  // 2. HTTPS TLS 上游经本地 HTTP CONNECT 隧道（含 SNI 与证书链校验）
+  const tlsHost = 'cloudcode-tls-tunnel.invalid';
+  const { key, cert } = createSelfSignedHostCert(tlsHost);
+  const observedSni = [];
+  const mockTlsUpstream = https.createServer({ key, cert }, (req, res) => {
+    observedSni.push(req.socket.servername || '');
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      if (req.url === '/v1internal:fetchAvailableModels') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          models: {
+            'claude-sonnet-5-5-medium': {
+              model: 'claude-sonnet-5-5-medium',
+              maxTokens: 1000000,
+              maxOutputTokens: 128000,
+              modelExperiments: {
+                experiments: {
+                  CASCADE_USE_EXPERIMENT_CHECKPOINTER: {
+                    stringValue: '{"max_token_limit":"256000"}'
+                  }
+                }
+              }
+            }
+          }
+        }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok-via-tls-tunnel');
+    });
+  });
+  await new Promise((r) => mockTlsUpstream.listen(0, '127.0.0.1', r));
+  const tlsUpstreamPort = mockTlsUpstream.address().port;
+
+  const connectTargets = [];
+  const activeSockets = new Set();
+  const mockConnectProxy = http.createServer((_req, res) => {
+    res.writeHead(405);
+    res.end();
+  });
+  mockConnectProxy.on('connect', (req, clientSocket, head) => {
+    connectTargets.push(req.url);
+    activeSockets.add(clientSocket);
+    clientSocket.once('close', () => activeSockets.delete(clientSocket));
+    const serverSocket = net.connect(tlsUpstreamPort, '127.0.0.1', () => {
+      activeSockets.add(serverSocket);
+      serverSocket.once('close', () => activeSockets.delete(serverSocket));
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head && head.length) serverSocket.write(head);
+      serverSocket.pipe(clientSocket);
+      clientSocket.pipe(serverSocket);
+    });
+    serverSocket.on('error', () => {
+      try { clientSocket.destroy(); } catch { }
+    });
+    clientSocket.on('error', () => {
+      try { serverSocket.destroy(); } catch { }
+    });
+  });
+  await new Promise((r) => mockConnectProxy.listen(0, '127.0.0.1', r));
+  const proxyPort = mockConnectProxy.address().port;
+
+  const trustedProxy = createCloudCodeContextProxy({
+    upstreamUrl: `https://${tlsHost}:443`,
+    probeTimeoutMs: 3000,
+    proxyOptions: {
+      proxyUrl: `http://127.0.0.1:${proxyPort}`,
+      noProxy: '',
+      tlsCaForTest: cert
+    },
+    setCloudCodeUrlFn: async () => ({ ok: true })
+  });
+
+  const untrustedProxy = createCloudCodeContextProxy({
+    upstreamUrl: `https://${tlsHost}:443`,
+    probeTimeoutMs: 3000,
+    proxyOptions: {
+      proxyUrl: `http://127.0.0.1:${proxyPort}`,
+      noProxy: ''
+    },
+    setCloudCodeUrlFn: async () => ({ ok: true })
+  });
+
+  t.after(async () => {
+    await trustedProxy.stop({ restoreUpstream: false });
+    await untrustedProxy.stop({ restoreUpstream: false });
+    for (const s of activeSockets) {
+      try { s.destroy(); } catch { }
+    }
+    await new Promise((r) => mockConnectProxy.close(() => r()));
+    try { mockTlsUpstream.closeAllConnections?.(); } catch { }
+    await new Promise((r) => mockTlsUpstream.close(() => r()));
+  });
+
+  // 2a. 未受信任的自签证书经 CONNECT 隧道必须被 rejectUnauthorized: true 拦截
+  const untrustedProbe = await untrustedProxy.probeUpstream();
+  assert.equal(untrustedProbe.ok, false, '自签 HTTPS 上游未配置可信 CA 时必须探测失败');
+  assert.equal(untrustedProbe.errorCode, 'cert_untrusted', `预期归类为 cert_untrusted，实际: ${JSON.stringify(untrustedProbe)}`);
+
+  // 2b. 受信任 HTTPS 上游经 CONNECT 隧道探测成功，且 SNI 与目标主机一致
+  const probe = await trustedProxy.probeUpstream();
+  assert.equal(probe.ok, true, `预期 HTTPS TLS 经 CONNECT 隧道探测成功，实际: ${JSON.stringify(probe)}`);
+  assert.equal(probe.httpStatus, 200);
+  assert.ok(connectTargets.includes(`${tlsHost}:443`), 'HTTPS probeUpstream 应经本地代理发起 CONNECT :443');
+  assert.ok(observedSni.includes(tlsHost), 'TLS 握手必须携带上游域名 SNI');
+
+  // 2c. 启用上下文代理并转发 fetchAvailableModels 经 CONNECT + TLS 隧道改写上下文上限
+  const applied = await trustedProxy.applyConfig({
+    enabled: true,
+    overrides: { '*': 'dynamic' },
+    syncLs: true
+  });
+  assert.equal(applied.ok, true, `预期启用 HTTPS 隧道上下文代理成功，实际: ${JSON.stringify(applied)}`);
+
+  const resp = await new Promise((resolve, reject) => {
+    const body = '{}';
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: applied.port,
+      path: '/v1internal:fetchAvailableModels',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': String(Buffer.byteLength(body))
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+
+  assert.equal(resp.status, 200);
+  const parsed = JSON.parse(resp.text);
+  const ck = JSON.parse(parsed.models['claude-sonnet-5-5-medium'].modelExperiments.experiments.CASCADE_USE_EXPERIMENT_CHECKPOINTER.stringValue);
+  assert.equal(ck.max_token_limit, '872000');
+  assert.ok(connectTargets.filter((x) => x === `${tlsHost}:443`).length >= 4, '未受信任探测、可信探测、applyConfig 探测与业务请求均应走 CONNECT :443 隧道');
 });

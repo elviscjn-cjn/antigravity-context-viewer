@@ -1498,7 +1498,7 @@
     function setLayoutModeAction(nextLayout) {
       if (disposed) return;
       const clean = nextLayout === 'split' ? 'split' : 'tab';
-      if (state.layoutMode === clean) return;
+      if (state.layoutMode === clean && !(clean === 'split' && state.mode !== 'both')) return;
       state.layoutMode = clean;
       if (clean === 'split') state.mode = 'both';
       else if (state.mode === 'both') state.mode = 'plugin';

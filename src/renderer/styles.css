@@ -20156,6 +20156,9 @@
       padding: 4px calc(8px + var(--ag-panel-sbw, 0px)) 0 6px;
       -webkit-app-region: drag;
     }
+    .dock-aux-context-bar[data-aux-top-aligned="true"][data-header-wrap="true"] {
+      padding-bottom: 4px;
+    }
     .dock-aux-context-bar[data-aux-top-aligned="true"] > *,
     .dock-aux-context-bar[data-aux-top-aligned="true"] button,
     .dock-aux-context-bar[data-aux-top-aligned="true"] a,
@@ -20372,7 +20375,7 @@
       padding: 5px 14px;
     }
     :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-pbar {
-      padding: 4px 8px 4px 6px;
+      padding: 4px 6px;
     }
     :host([data-dock="aux"]) #panel[data-panel-docked="true"] .fsp-fb {
       padding: 5px 8px 5px 6px;
@@ -20772,9 +20775,9 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 3px 4px;
+      gap: 3px 3px;
       min-height: 30px;
-      padding: 4px 8px;
+      padding: 4px 6px;
       border-bottom: 1px solid var(--fsp-ln);
       overflow: visible;
     }
@@ -20785,12 +20788,12 @@
       background: var(--fsp-btn-bg);
       border: 1px solid var(--fsp-ln);
       border-radius: 6px;
-      padding: 0 5px;
+      padding: 0 4px;
       height: 22px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
       flex: none;
       white-space: nowrap;
       transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
@@ -20799,17 +20802,17 @@
     .fsp-pbtn.fsp-on { background: rgba(91, 147, 248, 0.2); border-color: var(--fsp-b); color: var(--fsp-fg-strong); font-weight: 600; }
     .fsp-cntbadge { font: 10px/14px "Cascadia Mono", Consolas, monospace; color: var(--fsp-b); background: rgba(128, 128, 128, 0.12); padding: 0 3px; border-radius: 3px; }
     .fsp-moddot { width: 5px; height: 5px; border-radius: 50%; background: var(--fsp-a); display: inline-block; }
-    .fsp-px { color: var(--fsp-m); opacity: 0.42; margin-inline-start: 1px; padding: 0 2px; border-radius: 3px; line-height: 14px; transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease; }
+    .fsp-px { color: var(--fsp-m); opacity: 0.42; margin-inline-start: 0; padding: 0 1px; border-radius: 3px; line-height: 14px; transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease; }
     .fsp-pbtn:hover .fsp-px, .fsp-pbtn:focus-within .fsp-px { opacity: 0.9; }
     .fsp-px:hover { opacity: 1; color: #fff; background: rgba(240, 113, 103, 0.65); }
-    .fsp-psp { flex: 1 1 2px; min-width: 2px; }
+    .fsp-psp { flex: 1 1 0; min-width: 0; margin-inline: -1px; }
     .fsp-cbtn {
       font: 11px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
       color: var(--fsp-fg-strong);
       background: rgba(52, 165, 143, 0.14);
       border: 1px solid rgba(52, 165, 143, 0.42);
       border-radius: 6px;
-      padding: 0 7px;
+      padding: 0 6px;
       height: 22px;
       cursor: pointer;
       flex: none;
@@ -20826,7 +20829,7 @@
       background: none;
       border: 1px solid var(--fsp-ln);
       border-radius: 6px;
-      padding: 0 7px;
+      padding: 0 6px;
       height: 22px;
       cursor: pointer;
       flex: none;
