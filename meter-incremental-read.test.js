@@ -652,3 +652,93 @@ test('renderTurnFooterStats: 静止会话跨多轮询周期重复请求增量为
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('1MB 滑动块流式扫描：跨块边界行、CRLF 混排与被截断多字节 UTF-8 尾部续写精确解析', async () => {
+  clearIncrementalReadCachesForTest();
+  const dir = makeTempDir('ag-stream-1mb-');
+  const cid = '22222222-3333-4444-5555-666666666666';
+  const sessionLogDir = path.join(dir, 'brain', cid, '.system_generated', 'logs');
+  fs.mkdirSync(sessionLogDir, { recursive: true });
+  const trPath = path.join(sessionLogDir, 'transcript.jsonl');
+  try {
+    // 构造超过 1.35MB 的多行 transcript，确保跨 1MB 块边界并混排 LF 与 CRLF
+    const longPad = '上下文流式块边界校准文本🚀'.repeat(180);
+    const chunks = [];
+    let expectedTotalOutput = 0;
+    let expectedGrandTotal = 0;
+    const lineCount = 320;
+    for (let i = 0; i < lineCount; i++) {
+      const inpTok = 2000 + i;
+      const capTok = 1500;
+      const outTok = 100 + (i % 17);
+      expectedTotalOutput += outTok;
+      expectedGrandTotal += inpTok + capTok + outTok;
+      const lineObj = {
+        step_index: i + 1,
+        callId: `call_stream_${i}`,
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: new Date(Date.UTC(2026, 11, 10, 8, 0, i)).toISOString(),
+        model: 'gemini-4-neon',
+        input_tokens: inpTok,
+        cache_read_tokens: capTok,
+        output_tokens: outTok,
+        content: `第${i}行:${longPad}`
+      };
+      const eol = i % 3 === 0 ? '\r\n' : '\n';
+      chunks.push(JSON.stringify(lineObj) + eol);
+    }
+    const basePayload = Buffer.from(chunks.join(''), 'utf8');
+    assert.ok(basePayload.length > 1300 * 1024, `测试文件应大于 1.3MB 以跨越 1MB 块边界，实际 ${basePayload.length}`);
+    fs.writeFileSync(trPath, basePayload);
+
+    const tl1 = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
+    assert.equal(tl1.calls.length, lineCount);
+    assert.equal(tl1.calls.reduce((s, c) => s + c.outputTokens, 0), expectedTotalOutput);
+
+    // 模拟宿主正在流式写入最后一行，且恰好把一个 3 字节 UTF-8 汉字切断只写进前 2 个字节
+    const tailLineStr = JSON.stringify({
+      step_index: lineCount + 1,
+      callId: 'call_stream_split_utf8',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: new Date(Date.UTC(2026, 11, 10, 9, 0, 0)).toISOString(),
+      model: 'gemini-4-neon',
+      input_tokens: 3000,
+      cache_read_tokens: 2000,
+      output_tokens: 777,
+      content: '跨字节汉字完整性校验'
+    }) + '\n';
+    const tailBuf = Buffer.from(tailLineStr, 'utf8');
+    const hanIdx = tailLineStr.indexOf('汉');
+    const byteSplitPos = Buffer.byteLength(tailLineStr.slice(0, hanIdx), 'utf8') + 2; // 切断 3 字节 UTF-8 字符
+    fs.appendFileSync(trPath, tailBuf.subarray(0, byteSplitPos));
+
+    const tlMid = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
+    assert.equal(tlMid.calls.length, lineCount, '未闭合的半截行不应产出脏调用');
+
+    // 补齐剩余字节与换行符，验证多字节 UTF-8 拼接无 U+FFFD 损坏且增量解析成功
+    fs.appendFileSync(trPath, tailBuf.subarray(byteSplitPos));
+    const tlFinal = parseTranscriptForSessionTimeline(trPath, cid, null, 'desktop');
+    assert.equal(tlFinal.calls.length, lineCount + 1);
+    assert.equal(tlFinal.calls[lineCount].outputTokens, 777);
+    const lastPlannerStep = tlFinal.rawSteps[tlFinal.rawSteps.length - 1];
+    assert.equal(lastPlannerStep?.plannerResponse?.response, '跨字节汉字完整性校验');
+
+    // 同时验证全局账本扫描 collectTokenHistoryAsync 在跨 1MB 流式块下统计一致
+    const cliDir = path.join(dir, '_cli');
+    fs.mkdirSync(cliDir, { recursive: true });
+    const hist = await collector.collectTokenHistoryAsync({
+      agDir: dir,
+      agCliDir: cliDir,
+      skipWsl: true,
+      disableWorker: true,
+      allowHostOriginFallback: false,
+      allowDaemonFallback: false,
+      force: true
+    });
+    assert.equal(hist.summary?.grandTotalTokens, expectedGrandTotal + 3000 + 2000 + 777);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

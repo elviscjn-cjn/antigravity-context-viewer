@@ -1837,6 +1837,62 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.equal(res.motion.mHiddenB, res.motion.mHiddenA, `面板隐藏后动态引擎必须彻底休眠停止计数: ${JSON.stringify(res.motion)}`);
     assert.ok(res.motion.mResumed > res.motion.mHiddenB, `恢复可见后动态引擎必须重新唤醒: ${JSON.stringify(res.motion)}`);
 
+    // 断言静置轮询快速指纹短路零重算与详情抽屉 DOM 引用保持（不冲毁用户文字选区）
+    const idlePollRes = await cdp.eval(`(() => {
+      const baseInput = {
+        route: 'sess-idle-fast-poll',
+        sessionTitle: '静置轮询性能验证',
+        contextUsed: 42000,
+        contextBudget: 200000,
+        calls: [
+          { callId: 'c1', stepIndex: 1, model: 'gemini-4-neon', inputTokens: 2000, cacheReadTokens: 1000, outputTokens: 300, status: 'final', endedAtMs: 1700000001000 },
+          { callId: 'c2', stepIndex: 3, model: 'gemini-4-neon', inputTokens: 3500, cacheReadTokens: 2200, outputTokens: 480, status: 'final', endedAtMs: 1700000005000 }
+        ],
+        timeline: { turns: [{ turnIndex: 1, calls: [] }], commandExecutions: [], fileActivities: [], contextChangeEvents: [] },
+        latest: { actual: 42000, budget: 200000, model: 'gemini-4-neon', status: 'reported' }
+      };
+      window.__fspCtrl.updateData(baseInput);
+      window.__fspCtrl.applyAction('req:2', { openDrawer: true });
+      const dbEl = window.__fspShadow.querySelector('#fsp-drawer .fsp-db');
+      const firstChildBefore = dbEl ? dbEl.firstElementChild : null;
+      const stBefore = window.__fspCtrl.getState();
+      const rebuildBefore = stBefore.listRebuildCount || 0;
+      const buildCountBefore = stBefore.ledgerBuildCount || 0;
+
+      for (let i = 0; i < 6; i++) {
+        window.__fspCtrl.updateData({ ...baseInput, calls: [...baseInput.calls] });
+      }
+      const stIdle = window.__fspCtrl.getState();
+      const idleBuildCalls = (stIdle.ledgerBuildCount || 0) - buildCountBefore;
+      const firstChildAfterIdle = dbEl ? dbEl.firstElementChild : null;
+      const rebuildAfterIdle = stIdle.listRebuildCount || 0;
+
+      const nextInput = {
+        ...baseInput,
+        contextUsed: 48500,
+        calls: [
+          ...baseInput.calls,
+          { callId: 'c3', stepIndex: 5, model: 'gemini-4-neon', inputTokens: 4200, cacheReadTokens: 3000, outputTokens: 610, status: 'final', endedAtMs: 1700000009000 }
+        ]
+      };
+      window.__fspCtrl.updateData(nextInput);
+      const stAfter = window.__fspCtrl.getState();
+      return {
+        hasDrawerNode: Boolean(firstChildBefore),
+        sameDrawerDomRef: firstChildBefore === firstChildAfterIdle,
+        idleBuildCalls,
+        idleRebuildDelta: rebuildAfterIdle - rebuildBefore,
+        afterChangeBuildCalls: (stAfter.ledgerBuildCount || 0) - buildCountBefore,
+        reqCountAfterChange: stAfter.totals.reqCount
+      };
+    })()`);
+    assert.equal(idlePollRes.hasDrawerNode, true, '详情抽屉必须正常挂载内容节点');
+    assert.equal(idlePollRes.idleBuildCalls, 0, '静置会话连续 6 次轮询必须零次重跑 buildFullSessionLedger');
+    assert.equal(idlePollRes.idleRebuildDelta, 0, '静置会话连续 6 次轮询不得触发列表 DOM 重建');
+    assert.equal(idlePollRes.sameDrawerDomRef, true, '静置轮询不得重写抽屉 innerHTML 冲毁既有 DOM 引用与用户选区');
+    assert.equal(idlePollRes.afterChangeBuildCalls, 1, '新增请求到达后必须立即穿透指纹缓存重新构建账本');
+    assert.equal(idlePollRes.reqCountAfterChange, 3, '新增请求后统计总数必须更新为 3');
+
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
     }

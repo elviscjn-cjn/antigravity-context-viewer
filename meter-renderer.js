@@ -204938,6 +204938,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         dr.style.top = '';
         dr.style.height = '';
         dr.style.width = '';
+        st.lastDrawerHeadHtml = '';
+        st.lastDrawerCrumbHtml = '';
+        st.lastDrawerBodyHtml = '';
         return;
       }
       if (!canDock) {
@@ -204972,30 +204975,43 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const dcrumb = dr.querySelector('.fsp-dcrumb');
       const db = dr.querySelector('.fsp-db');
       if (dh) {
-        dh.innerHTML = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
+        const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
           + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
           + '<button type="button" data-fsp-fb="close">×</button>';
+        if (st.lastDrawerHeadHtml !== nextHeadHtml || dh.innerHTML === '') {
+          st.lastDrawerHeadHtml = nextHeadHtml;
+          dh.innerHTML = nextHeadHtml;
+        }
       }
       if (dmode) {
         const mm = getMatchState();
         const matchedStepCnt = mm.matchedSteps ? mm.matchedSteps.size : mm.steps.size;
-        dmode.textContent = mm.on ? tr('fsp.drawer.linkedMode', { r: mm.reqs.size, s: matchedStepCnt }) : tr('fsp.drawer.inspectMode');
+        const nextModeText = mm.on ? tr('fsp.drawer.linkedMode', { r: mm.reqs.size, s: matchedStepCnt }) : tr('fsp.drawer.inspectMode');
+        if (dmode.textContent !== nextModeText) dmode.textContent = nextModeText;
       }
       if (dcrumb) {
-        dcrumb.innerHTML = `<span class="fsp-dc" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
+        const nextCrumbHtml = `<span class="fsp-dc" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
           + (st.winScope ? `<span class="fsp-mu">›</span><span class="fsp-dc${!st.chain.length ? ' fsp-cur' : ''}" data-fsp-fb="winonly">◷ ${escHtml(formatScopeLabel(st.winScope))}</span>` : '')
           + st.chain.map((x, i) => `<span class="fsp-mu">›</span><span class="fsp-dc${i === st.chain.length - 1 ? ' fsp-cur' : ''}" data-fsp-fb="chto:${i}">${i + 1}.${escHtml(kindLabel(x.k))} ${escHtml(formatScopeLabel(x))}</span>`).join('');
+        if (st.lastDrawerCrumbHtml !== nextCrumbHtml || dcrumb.innerHTML === '') {
+          st.lastDrawerCrumbHtml = nextCrumbHtml;
+          dcrumb.innerHTML = nextCrumbHtml;
+        }
       }
       if (db) {
-        const prevScroll = db.scrollTop;
         const hiddenBanner = cardHidden
           ? `<div class="fsp-hcard-tip"><span>${escHtml(tr('fsp.drawer.hiddenCardTip', { card: cardTitle(tCid) }))}</span><span class="fsp-hacts"><button type="button" data-fsp-showcard="${escHtml(tCid)}">${escHtml(tr('fsp.drawer.expandOnPanel'))}</button><button type="button" data-fsp-fs="${escHtml(tCid)}">${escHtml(tr('fsp.drawer.openFs'))}</button></span></div>`
           : '';
-        db.innerHTML = hiddenBanner + buildDrawerDetailHtml(focus);
-        db.scrollTop = prevScroll;
-        mountDrawerCodePreview(dr);
-        scheduleDraw();
+        const nextBodyHtml = hiddenBanner + buildDrawerDetailHtml(focus);
+        if (st.lastDrawerBodyHtml !== nextBodyHtml || db.innerHTML === '') {
+          const prevScroll = db.scrollTop;
+          st.lastDrawerBodyHtml = nextBodyHtml;
+          db.innerHTML = nextBodyHtml;
+          db.scrollTop = prevScroll;
+          mountDrawerCodePreview(dr);
+          scheduleDraw();
+        }
       }
     }
 
@@ -206890,6 +206906,68 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       return true;
     }
 
+    function computeFastPollInputSig(input) {
+      if (!input || typeof input !== 'object' || input.nowMs != null) return '';
+      const tl = input.timeline && typeof input.timeline === 'object' ? input.timeline : null;
+      const latest = input.latest && typeof input.latest === 'object' ? input.latest : null;
+      const scan = input.scan && typeof input.scan === 'object' ? input.scan : null;
+      const calls = Array.isArray(input.calls) ? input.calls : null;
+      const summarizeCall = (c) => (c && typeof c === 'object')
+        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
+        : '';
+      const cLen = calls ? calls.length : -1;
+      const cEdge = calls && cLen > 0
+        ? `${summarizeCall(calls[0])}|${cLen > 1 ? summarizeCall(calls[cLen - 2]) : ''}|${summarizeCall(calls[cLen - 1])}`
+        : '';
+      const turns = Array.isArray(tl?.turns) ? tl.turns : null;
+      const lastTurnCalls = turns && turns.length > 0 && Array.isArray(turns[turns.length - 1]?.calls)
+        ? turns[turns.length - 1].calls
+        : null;
+      const tEdge = lastTurnCalls && lastTurnCalls.length > 0 ? summarizeCall(lastTurnCalls[lastTurnCalls.length - 1]) : '';
+      const traceNodes = Array.isArray(tl?.executionTrace?.nodes) ? tl.executionTrace.nodes : null;
+      const lastNode = traceNodes && traceNodes.length > 0 ? traceNodes[traceNodes.length - 1] : null;
+      const dbCtx = input.contextFromDb || tl?.contextFromDb || null;
+      const bd = input.breakdown || tl?.breakdown || null;
+      const envInv = input.contextInventory || tl?.contextEnvInventory || null;
+      const hUsage = input.hostContextWindowUsage || null;
+      const cmds = Array.isArray(tl?.commandExecutions) ? tl.commandExecutions : null;
+      const lastCmd = cmds && cmds.length > 0 ? cmds[cmds.length - 1] : null;
+      const files = Array.isArray(tl?.fileActivities) ? tl.fileActivities : null;
+      const lastFile = files && files.length > 0 ? files[files.length - 1] : null;
+      const evs = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : null;
+      const lastEv = evs && evs.length > 0 ? evs[evs.length - 1] : null;
+      return [
+        input.route || tl?.cascadeId || '',
+        input.sessionTitle || tl?.sessionTitle || scan?.session?.title || '',
+        input.contextUsed ?? '',
+        input.contextBudget ?? '',
+        hUsage?.used ?? hUsage?.usedTokens ?? '',
+        hUsage?.limit ?? hUsage?.maxTokens ?? '',
+        latest?.actual ?? '',
+        latest?.estimate ?? '',
+        latest?.postCompactEstimate ?? '',
+        latest?.budget ?? '',
+        latest?.serviceLimit ?? '',
+        latest?.model || '',
+        latest?.status || '',
+        Boolean(latest?.isStreaming),
+        cLen,
+        cEdge,
+        turns ? turns.length : -1,
+        tEdge,
+        Array.isArray(tl?.unlinkedSubagentCalls) ? tl.unlinkedSubagentCalls.length : -1,
+        cmds ? `${cmds.length}:${lastCmd?.id || ''}:${lastCmd?.status || ''}:${lastCmd?.exitCode ?? ''}` : '',
+        files ? `${files.length}:${lastFile?.path || ''}:${lastFile?.totalCount ?? ''}` : '',
+        evs ? `${evs.length}:${lastEv?.stepIndex ?? ''}:${lastEv?.afterTokens ?? ''}:${lastEv?.tokensSaved ?? ''}` : '',
+        traceNodes ? `${traceNodes.length}:${lastNode?.id || ''}:${lastNode?.status || ''}:${lastNode?.durationSec ?? ''}` : '',
+        dbCtx ? `${dbCtx.usedTokens ?? dbCtx.totalTokens ?? ''}:${dbCtx.maxTokens ?? ''}:${(dbCtx.categories || dbCtx.sections || []).length}` : '',
+        bd ? `${bd.totalTokens ?? bd.usedTokens ?? ''}:${(bd.categories || []).length}` : '',
+        envInv ? `${envInv.rules?.length || 0},${envInv.skills?.length || 0},${envInv.mcpServers?.length || 0},${envInv.memoryFiles?.length || 0}` : '',
+        scan?.session ? `${scan.session.steps ?? ''}:${scan.session.userMessages ?? ''}` : '',
+        Array.isArray(input.taskList) ? input.taskList.length : (Array.isArray(scan?.taskList) ? scan.taskList.length : -1)
+      ].join('§');
+    }
+
     function updateData(input = {}) {
       if (isPointerInteracting()) {
         st.pendingUpdateInput = input;
@@ -206897,9 +206975,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       }
       const core = getCore();
       if (!core || typeof core.buildFullSessionLedger !== 'function') return null;
+      const fastPollSig = computeFastPollInputSig(input);
+      if (
+        st.mounted
+        && st.ledger
+        && !st.ledger.isLiveStreaming
+        && !(st.ledger.runningCount > 0)
+        && fastPollSig
+        && fastPollSig === st.lastFastPollSig
+      ) {
+        const measuredMs = Number(input.ipcLatencyMs ?? input.latencyMs);
+        const latencyMs = Number.isFinite(measuredMs) && measuredMs > 0 ? Number(measuredMs.toFixed(1)) : 0.4;
+        st.refreshSeq += 1;
+        st.ipcLatencySamples.push({ tsMs: Date.now(), latencyMs, seq: st.refreshSeq });
+        if (st.ipcLatencySamples.length > 120) st.ipcLatencySamples.splice(0, st.ipcLatencySamples.length - 120);
+        updateStopwatchInPlace();
+        scheduleDraw();
+        syncMotionLifecycle();
+        return st.ledger;
+      }
+
       const tStart = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
       const nextLedger = core.buildFullSessionLedger(input);
+      st.ledgerBuildCount = (st.ledgerBuildCount || 0) + 1;
       const tEnd = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+      st.lastFastPollSig = fastPollSig;
       const measuredMs = Number(input.ipcLatencyMs ?? input.latencyMs);
       const latencyMs = Number.isFinite(measuredMs) && measuredMs > 0
         ? Number(measuredMs.toFixed(1))
@@ -206930,25 +207030,33 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       }
       if (nextRoute) st.lastRouteForPreview = nextRoute;
+      const wasMounted = st.mounted;
       st.ledger = nextLedger;
       st.ledgerSig = sig;
       st.clockAnchorMs = Date.now();
       st.lastStopwatchSec = -1;
-      if (dataChanged) {
+      if (dataChanged || !wasMounted) {
         st.lastDataChangeAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+        st.rxCacheKey = '';
+        st.mmCacheKey = '';
+        if (!st.mounted) mount();
+        renderFilterBar();
+        renderDrawer();
+        layout(false);
+      } else {
+        if (st.drawerOpen) renderDrawer();
+        updateStopwatchInPlace();
+        scheduleDraw();
       }
-      st.rxCacheKey = '';
-      st.mmCacheKey = '';
-      if (!st.mounted) mount();
-      renderFilterBar();
-      renderDrawer();
-      layout(false);
       syncMotionLifecycle();
       return nextLedger;
     }
 
     function refreshI18nAndTheme() {
       if (!st.mounted) return;
+      st.lastDrawerHeadHtml = '';
+      st.lastDrawerCrumbHtml = '';
+      st.lastDrawerBodyHtml = '';
       renderPresetBar();
       renderGuideBar();
       renderFsBar();
@@ -207042,6 +207150,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         scopedStats: getScopedStats(),
         totals: getLedger().totals,
         listRebuildCount: st.listRebuildCount,
+        ledgerBuildCount: st.ledgerBuildCount || 0,
         pulse: st.pulse,
         unmatchedAlpha: st.unmatchedAlpha,
         selectedMemCell: st.selectedMemCell ? { ...st.selectedMemCell } : null,
@@ -235851,7 +235960,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '109d9798376c69ac',
+    buildId: '3063e7ba1175533d',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

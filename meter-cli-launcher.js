@@ -985,6 +985,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
 
   if (accProfile.isolated) {
     env.JETSKI_APP_DATA_DIR = accProfile.isolatedDir;
+    env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1';
     env.AG_CLI_ACCOUNT_EMAIL = accProfile.email;
     if (accProfile.accountRecord?.credential?.accessToken) {
       env.JETSKI_OAUTH_TOKEN = accProfile.accountRecord.credential.accessToken;
@@ -1053,6 +1054,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         AG_CONTEXT_LIMIT: env.AG_CONTEXT_LIMIT,
         AG_CLI_SESSION_ID: env.AG_CLI_SESSION_ID,
         JETSKI_APP_DATA_DIR: env.JETSKI_APP_DATA_DIR,
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE,
         JETSKI_OAUTH_TOKEN: env.JETSKI_OAUTH_TOKEN,
         AG_CLI_ACCOUNT_EMAIL: env.AG_CLI_ACCOUNT_EMAIL
       }
@@ -1080,6 +1082,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const isolatedBatEnvLines = accProfile.isolated
         ? [
             `set "JETSKI_APP_DATA_DIR=${sanitizeBatValue(accProfile.isolatedDir)}"`,
+            'set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"',
             `set "AG_CLI_ACCOUNT_EMAIL=${sanitizeBatValue(accProfile.email)}"`,
             ...(accProfile.accountRecord?.credential?.accessToken
               ? [`set "JETSKI_OAUTH_TOKEN=${sanitizeBatValue(accProfile.accountRecord.credential.accessToken)}"`]
@@ -1346,6 +1349,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       ];
       if (accProfile.isolated) {
         envAssigns.push(`JETSKI_APP_DATA_DIR=${escapePosixArg(accProfile.isolatedDir)}`);
+        envAssigns.push('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
         envAssigns.push(`AG_CLI_ACCOUNT_EMAIL=${escapePosixArg(accProfile.email)}`);
         if (accProfile.accountRecord?.credential?.accessToken) {
           envAssigns.push(`JETSKI_OAUTH_TOKEN=${escapePosixArg(accProfile.accountRecord.credential.accessToken)}`);
@@ -1418,7 +1422,22 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const safeCwd = escapePosixArg(cwd);
       const safeCli = escapePosixArg(cliInfo.exePath);
       const safeArgs = cliArgs.map(escapePosixArg).join(' ');
-      const targetCommand = `cd ${safeCwd} && ${safeCli} ${safeArgs}`;
+      const linuxEnvExports = [
+        `TERM=${escapePosixArg(env.TERM)}`,
+        `COLORTERM=${escapePosixArg(env.COLORTERM)}`
+      ];
+      if (accProfile.isolated) {
+        linuxEnvExports.push(`JETSKI_APP_DATA_DIR=${escapePosixArg(accProfile.isolatedDir)}`);
+        linuxEnvExports.push('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+        linuxEnvExports.push(`AG_CLI_ACCOUNT_EMAIL=${escapePosixArg(accProfile.email)}`);
+        if (accProfile.accountRecord?.credential?.accessToken) {
+          linuxEnvExports.push(`JETSKI_OAUTH_TOKEN=${escapePosixArg(accProfile.accountRecord.credential.accessToken)}`);
+        }
+      }
+      for (const k of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY']) {
+        if (env[k]) linuxEnvExports.push(`${k}=${escapePosixArg(env[k])}`);
+      }
+      const targetCommand = `cd ${safeCwd} && export ${linuxEnvExports.join(' ')} && ${safeCli} ${safeArgs}`;
 
       let foundTerm = null;
       const pathDirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);

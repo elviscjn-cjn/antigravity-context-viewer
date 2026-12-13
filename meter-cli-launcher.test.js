@@ -619,6 +619,7 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(dryRes.keyringBypassed, true);
     assert.equal(dryRes.args.includes('-keyring-unavailable'), false);
     assert.equal(dryRes.env.JETSKI_APP_DATA_DIR, dryRes.isolatedDir);
+    assert.equal(dryRes.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, '1');
     assert.equal(dryRes.env.JETSKI_OAUTH_TOKEN, 'mock_token_iso');
     assert.equal(dryRes.env.AG_CLI_ACCOUNT_EMAIL, 'isolated_user@gmail.com');
 
@@ -665,10 +666,24 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
       assert.ok(runnerBatPath && fs.existsSync(runnerBatPath));
       const batText = fs.readFileSync(runnerBatPath, 'utf8');
       assert.ok(batText.includes(`set "JETSKI_APP_DATA_DIR=${batLaunch.isolatedDir}"`), 'runnerBat 必须导出 JETSKI_APP_DATA_DIR');
+      assert.ok(batText.includes('set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"'), 'runnerBat 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
       assert.ok(batText.includes('set "AG_CLI_ACCOUNT_EMAIL=isolated_user@gmail.com"'), 'runnerBat 必须导出 AG_CLI_ACCOUNT_EMAIL');
       assert.ok(batText.includes('set "JETSKI_OAUTH_TOKEN=mock_token_iso"'), 'runnerBat 存在 accessToken 时必须导出 JETSKI_OAUTH_TOKEN');
       assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-unified-oauth-token')));
     }
+
+    // 4. macOS AppleScript 同步导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+    const macLaunch = await launchCliSession({
+      platform: 'darwin',
+      _inspectAppleScript: true,
+      cliPath: fakeCli,
+      cwd: tmpDir,
+      account: 'isolated_user@gmail.com',
+      stateDir,
+      cliProfilesDir: profilesDir
+    });
+    assert.equal(macLaunch.ok, true);
+    assert.ok(macLaunch.shellCmd.includes('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1'), 'macOS shellCmd 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

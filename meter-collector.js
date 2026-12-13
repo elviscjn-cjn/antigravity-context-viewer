@@ -9566,16 +9566,144 @@ function assignDeterministicStepEventId(rec, stepStateMap) {
   return rec;
 }
 
-function readFdExactRange(fd, offset, length) {
+const TRANSCRIPT_STREAM_CHUNK_BYTES = 1024 * 1024;
+const TRANSCRIPT_MAX_SINGLE_LINE_BYTES = 32 * 1024 * 1024;
+
+function readFdExactRange(fd, offset, length, fsImpl = fs) {
   if (length <= 0) return Buffer.alloc(0);
   const buf = Buffer.allocUnsafe(length);
   let totalRead = 0;
   while (totalRead < length) {
-    const n = fs.readSync(fd, buf, totalRead, length - totalRead, offset + totalRead);
-    if (!n) break;
+    const n = fsImpl.readSync(fd, buf, totalRead, length - totalRead, offset + totalRead);
+    if (!n || n <= 0) break;
     totalRead += n;
   }
   return totalRead < length ? buf.subarray(0, totalRead) : buf;
+}
+
+/**
+ * 以固定 1MB 复用缓冲块按字节流式扫描换行符并逐行回调，将超大 JSONL 文件的解析峰值内存限制在常数级，
+ * 避免整文件 Buffer + UTF-8 大字符串 + split 行数组造成数百 MB 堆内存尖峰或超出 V8 字符串长度上限。
+ */
+function streamFdLinesSync(fd, startOffset, byteLength, onCommittedLine, options = {}) {
+  const fsImpl = options.fsImpl || fs;
+  const captureHeadBytes = Math.max(0, Number(options.captureHeadBytes || 0));
+  const captureAnchorBytes = Math.max(0, Number(options.captureAnchorBytes || 0));
+  const initialAnchor = Buffer.isBuffer(options.initialAnchorBuf) ? options.initialAnchorBuf : Buffer.alloc(0);
+  const initialPrefix = (Buffer.isBuffer(options.initialPrefixBuf) && options.initialPrefixBuf.length > 0)
+    ? options.initialPrefixBuf
+    : null;
+
+  if (!(byteLength > 0)) {
+    return {
+      bytesRead: 0,
+      committedBytes: 0,
+      hasNewline: false,
+      headSample: Buffer.alloc(0),
+      anchorBuf: initialAnchor,
+      tailBuf: initialPrefix || Buffer.alloc(0)
+    };
+  }
+
+  const chunkSize = Math.min(TRANSCRIPT_STREAM_CHUNK_BYTES, byteLength);
+  const readBuf = Buffer.allocUnsafe(chunkSize);
+  let bytesRead = 0;
+  let committedBytes = 0;
+  let hasNewline = false;
+  let headSample = null;
+  let anchorBuf = initialAnchor;
+  const carryChunks = initialPrefix ? [initialPrefix] : [];
+  let carryBytes = initialPrefix ? initialPrefix.length : 0;
+  let carryOverflowed = carryBytes > TRANSCRIPT_MAX_SINGLE_LINE_BYTES;
+
+  while (bytesRead < byteLength) {
+    const toRead = Math.min(chunkSize, byteLength - bytesRead);
+    const n = fsImpl.readSync(fd, readBuf, 0, toRead, startOffset + bytesRead);
+    if (!n || n <= 0) break;
+    const chunkOffsetInRange = bytesRead;
+    bytesRead += n;
+    const block = readBuf.subarray(0, n);
+
+    if (captureHeadBytes > 0 && headSample === null) {
+      headSample = Buffer.from(block.subarray(0, Math.min(captureHeadBytes, block.length)));
+    } else if (captureHeadBytes > 0 && headSample.length < captureHeadBytes) {
+      const need = captureHeadBytes - headSample.length;
+      headSample = Buffer.concat([headSample, block.subarray(0, Math.min(need, block.length))]);
+    }
+
+    let lineStart = 0;
+    let lastNlInBlock = -1;
+    let nlIdx = block.indexOf(0x0A, 0);
+    while (nlIdx !== -1) {
+      lastNlInBlock = nlIdx;
+      hasNewline = true;
+      if (!carryOverflowed) {
+        let lineStr = '';
+        if (carryBytes > 0) {
+          const tailSegLen = nlIdx - lineStart;
+          if (carryBytes + tailSegLen <= TRANSCRIPT_MAX_SINGLE_LINE_BYTES) {
+            if (tailSegLen > 0) carryChunks.push(Buffer.from(block.subarray(lineStart, nlIdx)));
+            const fullLineBuf = carryChunks.length === 1 ? carryChunks[0] : Buffer.concat(carryChunks, carryBytes + Math.max(0, tailSegLen));
+            const endPos = (fullLineBuf.length > 0 && fullLineBuf[fullLineBuf.length - 1] === 0x0D)
+              ? fullLineBuf.length - 1
+              : fullLineBuf.length;
+            lineStr = endPos > 0 ? fullLineBuf.toString('utf8', 0, endPos) : '';
+          }
+        } else {
+          const endPos = (nlIdx > lineStart && block[nlIdx - 1] === 0x0D) ? nlIdx - 1 : nlIdx;
+          if (endPos - lineStart <= TRANSCRIPT_MAX_SINGLE_LINE_BYTES) {
+            lineStr = endPos > lineStart ? block.toString('utf8', lineStart, endPos) : '';
+          }
+        }
+        onCommittedLine(lineStr);
+      }
+      carryChunks.length = 0;
+      carryBytes = 0;
+      carryOverflowed = false;
+      lineStart = nlIdx + 1;
+      nlIdx = block.indexOf(0x0A, lineStart);
+    }
+
+    if (lastNlInBlock >= 0) {
+      committedBytes = chunkOffsetInRange + lastNlInBlock + 1;
+      if (captureAnchorBytes > 0) {
+        const committedSlice = block.subarray(0, lastNlInBlock + 1);
+        if (committedSlice.length >= captureAnchorBytes) {
+          anchorBuf = Buffer.from(committedSlice.subarray(committedSlice.length - captureAnchorBytes));
+        } else if (anchorBuf.length > 0) {
+          const combined = Buffer.concat([anchorBuf, committedSlice]);
+          anchorBuf = Buffer.from(combined.subarray(Math.max(0, combined.length - captureAnchorBytes)));
+        } else {
+          anchorBuf = Buffer.from(committedSlice);
+        }
+      }
+    }
+
+    if (lineStart < block.length) {
+      const remLen = block.length - lineStart;
+      if (!carryOverflowed && carryBytes + remLen <= TRANSCRIPT_MAX_SINGLE_LINE_BYTES) {
+        carryChunks.push(Buffer.from(block.subarray(lineStart)));
+        carryBytes += remLen;
+      } else {
+        carryChunks.length = 0;
+        carryBytes = 0;
+        carryOverflowed = true;
+      }
+    }
+  }
+
+  const tailBuf = (!carryOverflowed && carryBytes > 0)
+    ? (carryChunks.length === 1 ? carryChunks[0] : Buffer.concat(carryChunks, carryBytes))
+    : Buffer.alloc(0);
+
+  return {
+    bytesRead,
+    committedBytes,
+    hasNewline,
+    headSample: headSample || Buffer.alloc(0),
+    anchorBuf,
+    tailBuf
+  };
 }
 
 /**
@@ -9628,12 +9756,15 @@ function loadIncrementalTranscriptRecords(jobPath, st, cacheMap = transcriptFile
     : Buffer.alloc(0);
 
   let bytesRead = 0;
-  let chunkBuf = Buffer.alloc(0);
-  let fullHeadCandidate = null;
-  let fullAnchorPrefix = null;
+  const newCommittedRecords = [];
+  let newCommittedStepState = committedStepState;
+  let newParsedOffset = startOffset;
+  let newCommittedLineCount = committedLineCount;
+  let tailBuf = Buffer.alloc(0);
 
   const fd = fs.openSync(jobPath, 'r');
   try {
+    let fullAnchorPrefix = null;
     if (canResume && cachedFile.parsedOffset > 0) {
       if (Buffer.isBuffer(cachedFile.headBuf) && cachedFile.headBuf.length > 0) {
         const curHead = readFdExactRange(fd, 0, cachedFile.headBuf.length);
@@ -9654,70 +9785,59 @@ function loadIncrementalTranscriptRecords(jobPath, st, cacheMap = transcriptFile
       }
     }
 
-    if (canResume) {
-      chunkBuf = readFdExactRange(fd, startOffset, st.size - startOffset);
-      bytesRead += chunkBuf.length;
-      if (newHeadBuf.length === 0 && startOffset === 0 && chunkBuf.length > 0) {
-        fullHeadCandidate = Buffer.from(chunkBuf.subarray(0, Math.min(256, chunkBuf.length)));
-      }
-    } else {
+    if (!canResume) {
       startOffset = 0;
       committedRecords = [];
       committedLineCount = 0;
       committedStepState = new Map();
       newHeadBuf = Buffer.alloc(0);
       newAnchorBuf = Buffer.alloc(0);
-      chunkBuf = readFdExactRange(fd, 0, st.size);
-      bytesRead += chunkBuf.length;
-      if (chunkBuf.length > 0) {
-        fullHeadCandidate = Buffer.from(chunkBuf.subarray(0, Math.min(256, chunkBuf.length)));
+      newParsedOffset = 0;
+      newCommittedLineCount = 0;
+    }
+
+    for (let i = 0; i < committedRecords.length; i++) {
+      newCommittedRecords.push(committedRecords[i]);
+    }
+    newCommittedStepState = committedStepState;
+
+    const streamRes = streamFdLinesSync(
+      fd,
+      startOffset,
+      Math.max(0, st.size - startOffset),
+      (lineStr) => {
+        const lineIdx = newCommittedLineCount++;
+        const rec = parseTranscriptLineRecord(lineStr, lineIdx, jobPath, brainMatch);
+        if (rec) {
+          assignDeterministicStepEventId(rec, newCommittedStepState);
+          newCommittedRecords.push(rec);
+        }
+      },
+      {
+        captureHeadBytes: (newHeadBuf.length === 0 && startOffset === 0) ? 256 : 0,
+        captureAnchorBytes: 32,
+        initialAnchorBuf: canResume ? (fullAnchorPrefix || newAnchorBuf) : Buffer.alloc(0)
       }
+    );
+
+    bytesRead += streamRes.bytesRead;
+    tailBuf = streamRes.tailBuf;
+    if (streamRes.hasNewline) {
+      newParsedOffset = startOffset + streamRes.committedBytes;
+      newAnchorBuf = streamRes.anchorBuf;
+      if (newHeadBuf.length === 0 && startOffset === 0 && streamRes.headSample.length > 0) {
+        newHeadBuf = streamRes.headSample;
+      }
+    } else if (!canResume && streamRes.headSample.length > 0) {
+      newHeadBuf = streamRes.headSample;
     }
   } finally {
     fs.closeSync(fd);
   }
 
-  const lastNl = chunkBuf.lastIndexOf(0x0A);
-  const newCommittedRecords = committedRecords.slice();
-  const newCommittedStepState = committedStepState;
-  let newParsedOffset = startOffset;
-  let newCommittedLineCount = committedLineCount;
-
-  if (lastNl >= 0) {
-    const committedText = chunkBuf.subarray(0, lastNl + 1).toString('utf8');
-    const trimmedText = committedText.endsWith('\r\n') ? committedText.slice(0, -2) : committedText.slice(0, -1);
-    const committedLines = trimmedText.split(/\r?\n/);
-    for (let i = 0; i < committedLines.length; i++) {
-      const rec = parseTranscriptLineRecord(committedLines[i], newCommittedLineCount + i, jobPath, brainMatch);
-      if (rec) {
-        assignDeterministicStepEventId(rec, newCommittedStepState);
-        newCommittedRecords.push(rec);
-      }
-    }
-    newParsedOffset = startOffset + lastNl + 1;
-    newCommittedLineCount += committedLines.length;
-    if (fullHeadCandidate) {
-      newHeadBuf = fullHeadCandidate;
-    } else if (newHeadBuf.length === 0 && startOffset === 0) {
-      newHeadBuf = Buffer.from(chunkBuf.subarray(0, Math.min(256, chunkBuf.length)));
-    }
-    const committedSlice = chunkBuf.subarray(0, lastNl + 1);
-    if (committedSlice.length >= 32) {
-      newAnchorBuf = Buffer.from(committedSlice.subarray(committedSlice.length - 32));
-    } else if (fullAnchorPrefix && fullAnchorPrefix.length > 0) {
-      const combined = Buffer.concat([fullAnchorPrefix, committedSlice]);
-      newAnchorBuf = Buffer.from(combined.subarray(Math.max(0, combined.length - 32)));
-    } else {
-      newAnchorBuf = Buffer.from(committedSlice);
-    }
-  } else if (!canResume && fullHeadCandidate) {
-    newHeadBuf = fullHeadCandidate;
-  }
-
-  const tailStart = lastNl >= 0 ? lastNl + 1 : 0;
   let fileRecords = newCommittedRecords;
-  if (tailStart < chunkBuf.length) {
-    const tailStr = chunkBuf.subarray(tailStart).toString('utf8');
+  if (tailBuf.length > 0) {
+    const tailStr = tailBuf.toString('utf8');
     const tailLines = tailStr.split(/\r?\n/);
     const tailRecords = [];
     const tailStepState = cloneStepStateMap(newCommittedStepState);
@@ -15951,42 +16071,43 @@ function parseTranscriptForSessionTimeline(transcriptPath, cascadeId, convDir, s
           dbMeta: o.dbMeta
         };
       }
-      // 2. 文件仅在尾部追加字节：仅从 cached.byteOffset 读取新增字节并增量解析新增行
+      // 2. 文件仅在尾部追加字节：以 1MB 块流式从 cached.byteOffset 读取新增字节并增量解析新增行
       if (cached && stat.size > cached.byteOffset) {
         const deltaBytes = stat.size - cached.byteOffset;
-        let deltaText = '';
+        const prevParsedLen = cached.parsedEvents.length;
+        let touchedAnyPrev = false;
+        let streamRes = null;
         let fd = null;
         try {
           fd = fsImpl.openSync(transcriptPath, 'r');
-          const buf = Buffer.allocUnsafe(deltaBytes);
-          let totalRead = 0;
-          while (totalRead < deltaBytes) {
-            const n = fsImpl.readSync(fd, buf, totalRead, deltaBytes - totalRead, cached.byteOffset + totalRead);
-            if (n <= 0) break;
-            totalRead += n;
-          }
-          deltaText = buf.subarray(0, totalRead).toString('utf8');
+          const leftoverPrefixBuf = cached.leftoverBuf && Buffer.isBuffer(cached.leftoverBuf) && cached.leftoverBuf.length > 0
+            ? cached.leftoverBuf
+            : (cached.leftover ? Buffer.from(String(cached.leftover), 'utf8') : null);
+          streamRes = streamFdLinesSync(
+            fd,
+            cached.byteOffset,
+            deltaBytes,
+            (lineStr) => {
+              const { touchedPrevEmission } = ingestTranscriptLinesIntoState(cached, [lineStr], cascadeId);
+              if (touchedPrevEmission) touchedAnyPrev = true;
+            },
+            { fsImpl, initialPrefixBuf: leftoverPrefixBuf }
+          );
         } catch {
-          deltaText = null;
+          streamRes = null;
         } finally {
           if (fd !== null) { try { fsImpl.closeSync(fd); } catch { } }
         }
-        if (deltaText !== null) {
+        if (streamRes !== null) {
           incrementalReadStats.transcriptIncrementalReads += 1;
           incrementalReadStats.transcriptLastBytesRead = deltaBytes;
-          const combined = (cached.leftover || '') + deltaText;
-          const endsWithNl = combined.endsWith('\n') || combined.endsWith('\r');
-          const parts = combined.split(/\r?\n/);
-          const nextLeftover = endsWithNl ? '' : (parts.pop() || '');
-          const prevParsedLen = cached.parsedEvents.length;
-          const { touchedPrevEmission } = ingestTranscriptLinesIntoState(cached, parts, cascadeId);
           cached.size = stat.size;
           cached.mtimeMs = stat.mtimeMs;
           cached.byteOffset = stat.size;
-          cached.leftover = nextLeftover;
+          cached.leftoverBuf = streamRes.tailBuf;
+          cached.leftover = streamRes.tailBuf.length > 0 ? streamRes.tailBuf.toString('utf8') : '';
           stateObj = cached;
-          // 仅当 db 未变且新行未改写既有事件去重标记时，直接增量追加输出数组，跳过重扫前 N 行
-          if (cached.dbSig === curDbSig && !touchedPrevEmission && cached.lastOutput) {
+          if (cached.dbSig === curDbSig && !touchedAnyPrev && cached.lastOutput) {
             startEventIdx = prevParsedLen;
             needRebuildOutputs = false;
           } else {
@@ -16008,57 +16129,125 @@ function parseTranscriptForSessionTimeline(transcriptPath, cascadeId, convDir, s
   }
 
   if (!stateObj) {
-    let content = '';
     let stat = null;
     try {
       if (canIncrementalIo) stat = fsImpl.statSync(transcriptPath);
-      content = fsImpl.readFileSync(transcriptPath, 'utf8');
     } catch {
       return { turns: [], calls: [], subagentLinks: [], rawSteps: [], toolEntries: [] };
     }
-    const byteLen = stat ? stat.size : Buffer.byteLength(content, 'utf8');
-    incrementalReadStats.transcriptFullReads += 1;
-    incrementalReadStats.transcriptLastBytesRead = byteLen;
-    const endsWithNl = content.endsWith('\n') || content.endsWith('\r');
-    const lines = content.split(/\r?\n/);
-    const leftover = (canIncrementalIo && !endsWithNl && lines.length > 0) ? (lines.pop() || '') : '';
-    stateObj = {
-      size: byteLen,
-      mtimeMs: stat ? stat.mtimeMs : 0,
-      byteOffset: byteLen,
-      leftover,
-      dbSig: curDbSig,
-      lineCount: 0,
-      parsedEvents: [],
-      stepUsageCounts: new Map(),
-      lastStepUsageByStep: new Map(),
-      explicitUserTurns: [],
-      fallbackUserTurns: [],
-      pendingInvokes: [],
-      calls: [],
-      subagentLinks: [],
-      rawSteps: [],
-      toolEntries: [],
-      toolResultsByStep: new Map(),
-      subagentReceipts: [],
-      stepUsageSeen: new Map(),
-      lastOutput: null
-    };
-    ingestTranscriptLinesIntoState(stateObj, lines, cascadeId);
-    // 如果文件不以换行结束但最后一行是完整 JSON，立即尝试解析而不丢失
-    if (leftover && leftover.trim()) {
+    if (canIncrementalIo && stat) {
+      const byteLen = stat.size;
+      const nextState = {
+        size: byteLen,
+        mtimeMs: stat.mtimeMs,
+        byteOffset: byteLen,
+        leftover: '',
+        leftoverBuf: Buffer.alloc(0),
+        dbSig: curDbSig,
+        lineCount: 0,
+        parsedEvents: [],
+        stepUsageCounts: new Map(),
+        lastStepUsageByStep: new Map(),
+        explicitUserTurns: [],
+        fallbackUserTurns: [],
+        pendingInvokes: [],
+        calls: [],
+        subagentLinks: [],
+        rawSteps: [],
+        toolEntries: [],
+        toolResultsByStep: new Map(),
+        subagentReceipts: [],
+        stepUsageSeen: new Map(),
+        lastOutput: null
+      };
+      let fd = null;
+      let streamRes = null;
       try {
-        JSON.parse(leftover);
-        ingestTranscriptLinesIntoState(stateObj, [leftover], cascadeId);
-        stateObj.leftover = '';
+        fd = fsImpl.openSync(transcriptPath, 'r');
+        streamRes = streamFdLinesSync(
+          fd,
+          0,
+          byteLen,
+          (lineStr) => {
+            ingestTranscriptLinesIntoState(nextState, [lineStr], cascadeId);
+          },
+          { fsImpl }
+        );
       } catch {
-        // 半截行留待下次增量拼接
+        return { turns: [], calls: [], subagentLinks: [], rawSteps: [], toolEntries: [] };
+      } finally {
+        if (fd !== null) { try { fsImpl.closeSync(fd); } catch { } }
       }
-    }
-    startEventIdx = 0;
-    needRebuildOutputs = true;
-    if (canIncrementalIo) {
+      incrementalReadStats.transcriptFullReads += 1;
+      incrementalReadStats.transcriptLastBytesRead = byteLen;
+      if (streamRes && streamRes.tailBuf.length > 0) {
+        const tailStr = streamRes.tailBuf.toString('utf8');
+        nextState.leftover = tailStr;
+        nextState.leftoverBuf = streamRes.tailBuf;
+        if (tailStr.trim()) {
+          try {
+            JSON.parse(tailStr);
+            ingestTranscriptLinesIntoState(nextState, [tailStr], cascadeId);
+            nextState.leftover = '';
+            nextState.leftoverBuf = Buffer.alloc(0);
+          } catch {
+            // 半截行保留原始字节留待下次增量拼接，防止多字节 UTF-8 被截断污染
+          }
+        }
+      }
+      stateObj = nextState;
+      startEventIdx = 0;
+      needRebuildOutputs = true;
       setBoundedMap(transcriptTimelineIncrementalCache, cacheKey, stateObj, MAX_TRANSCRIPT_TIMELINE_CACHE_ENTRIES);
+    } else {
+      let content = '';
+      try {
+        content = fsImpl.readFileSync(transcriptPath, 'utf8');
+      } catch {
+        return { turns: [], calls: [], subagentLinks: [], rawSteps: [], toolEntries: [] };
+      }
+      const byteLen = Buffer.byteLength(content, 'utf8');
+      incrementalReadStats.transcriptFullReads += 1;
+      incrementalReadStats.transcriptLastBytesRead = byteLen;
+      const endsWithNl = content.endsWith('\n') || content.endsWith('\r');
+      const lines = content.split(/\r?\n/);
+      const leftover = (!endsWithNl && lines.length > 0) ? (lines.pop() || '') : '';
+      stateObj = {
+        size: byteLen,
+        mtimeMs: 0,
+        byteOffset: byteLen,
+        leftover,
+        leftoverBuf: leftover ? Buffer.from(leftover, 'utf8') : Buffer.alloc(0),
+        dbSig: curDbSig,
+        lineCount: 0,
+        parsedEvents: [],
+        stepUsageCounts: new Map(),
+        lastStepUsageByStep: new Map(),
+        explicitUserTurns: [],
+        fallbackUserTurns: [],
+        pendingInvokes: [],
+        calls: [],
+        subagentLinks: [],
+        rawSteps: [],
+        toolEntries: [],
+        toolResultsByStep: new Map(),
+        subagentReceipts: [],
+        stepUsageSeen: new Map(),
+        lastOutput: null
+      };
+      ingestTranscriptLinesIntoState(stateObj, lines, cascadeId);
+      if (leftover && leftover.trim()) {
+        try {
+          JSON.parse(leftover);
+          ingestTranscriptLinesIntoState(stateObj, [leftover], cascadeId);
+          stateObj.leftover = '';
+          stateObj.leftoverBuf = Buffer.alloc(0);
+        } catch {
+          // 半截行留待下次增量拼接
+        }
+      }
+      startEventIdx = 0;
+      needRebuildOutputs = true;
     }
   }
 
