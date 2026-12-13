@@ -1072,6 +1072,7 @@ test('7. Windows 中文/带空格路径 .cmd UTF-8 编码、install 误传参数
         fs.writeFileSync(fakeCliCmd, `@echo off\r\n> "${outFile}" echo %CD%^|%*\r\n`, 'utf8');
 
         let capturedEnv = null;
+        let capturedArgs = null;
         const launchRes = await launchCliSession({
           stateDir: sb.stateDir,
           cwd: chineseCwd,
@@ -1081,12 +1082,14 @@ test('7. Windows 中文/带空格路径 .cmd UTF-8 编码、install 误传参数
           args: ['--title', '测试 标题'],
           _resolveHelperExecutable: () => ({ ok: false, helperPath: null, helperSha256: null }),
           _spawn: (_cmd, _args, opts) => {
+            capturedArgs = _args;
             capturedEnv = opts.env;
             return { pid: 12345, unref() {} };
           }
         });
         assert.equal(launchRes.ok, true);
-        const batPath = path.join(sb.stateDir, 'launch-cli-runner.cmd');
+        const batPath = capturedArgs?.[2];
+        assert.ok(batPath && fs.existsSync(batPath), 'Windows 启动必须生成唯一 launch-cli-runner-*.cmd 脚本');
         const batText = fs.readFileSync(batPath, 'utf8');
         assert.ok(batText.includes('chcp 65001 >nul'), 'Windows .cmd 启动脚本必须切换 UTF-8 代码页 chcp 65001');
         assert.ok(batText.includes('agy-测试 cli.cmd'), '不得因 ascii 编码破坏中文路径');

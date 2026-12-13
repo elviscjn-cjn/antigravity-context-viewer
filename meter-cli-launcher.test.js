@@ -561,13 +561,24 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.equal(resNoCred.ok, false);
     assert.equal(resNoCred.code, 'ACCOUNT_NO_CREDENTIALS');
 
-    // 4. 正常账号成功生成隔离 profile 与三槽位 token 文件（含影子 HOME/.gemini/antigravity-cli 与 POSIX 0600 权限）
-    const resAlpha = await resolveCliAccountProfile('alpha@example.com', { stateDir, cliProfilesDir: profilesDir, homeDir: tmpDir });
+    // 4. 正常账号成功生成隔离 profile、三槽位 0600 token 文件与原生 appDataSubdir（不篡改 HOME、不建 .ssh 软链）
+    const realSshDir = path.join(tmpDir, '.ssh');
+    fs.mkdirSync(realSshDir, { recursive: true });
+    const realSshKey = path.join(realSshDir, 'id_ed25519');
+    fs.writeFileSync(realSshKey, 'KEEP_SAFE_SSH_KEY', 'utf8');
+    const defaultProfilesDir = path.join(tmpDir, '.gemini', 'antigravity-cli', 'profiles');
+
+    const resAlpha = await resolveCliAccountProfile('alpha@example.com', {
+      stateDir,
+      cliProfilesDir: defaultProfilesDir,
+      homeDir: tmpDir
+    });
     assert.equal(resAlpha.ok, true);
     assert.equal(resAlpha.isolated, true);
     assert.equal(resAlpha.email, 'alpha@example.com');
+    assert.equal(resAlpha.appDataSubdir, 'antigravity-cli/profiles/alpha_example_com');
     assert.ok(fs.existsSync(resAlpha.isolatedDir));
-    assert.ok(fs.existsSync(resAlpha.isolatedCliDir));
+    assert.equal(fs.existsSync(path.join(resAlpha.isolatedDir, '.ssh')), false, '隔离目录严禁创建指向用户 .ssh 的软链');
     assert.ok(fs.existsSync(resAlpha.tokenFile));
     const unifiedTokenPath = path.join(resAlpha.isolatedDir, 'antigravity-unified-oauth-token');
     const standaloneTokenPath = path.join(resAlpha.isolatedDir, 'jetski-standalone-oauth-token');
@@ -576,8 +587,20 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.ok(fs.existsSync(unifiedTokenPath), '隔离目录必须同步落盘 antigravity-unified-oauth-token 防止 unified 模式回落系统凭据');
     assert.ok(fs.existsSync(standaloneTokenPath), '隔离目录必须同步落盘 jetski-standalone-oauth-token 兜底 standalone 槽位');
     assert.ok(fs.existsSync(path.join(resAlpha.isolatedDir, 'keyring-marker-disabled')));
-    for (const fn of ['antigravity-oauth-token', 'antigravity-unified-oauth-token', 'jetski-standalone-oauth-token', 'keyring-marker-disabled']) {
-      assert.ok(fs.existsSync(path.join(resAlpha.isolatedCliDir, fn)), `影子 CLI 目录必须落盘 ${fn}`);
+
+    // 验证若历史隔离目录残留 .ssh 目录联结/软链，仅解除链接本身，绝不触碰真实 .ssh 私钥
+    const legacyLinkPath = path.join(resAlpha.isolatedDir, '.ssh');
+    try {
+      fs.symlinkSync(realSshDir, legacyLinkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch {}
+    if (fs.existsSync(legacyLinkPath)) {
+      await resolveCliAccountProfile('alpha@example.com', {
+        stateDir,
+        cliProfilesDir: defaultProfilesDir,
+        homeDir: tmpDir
+      });
+      assert.equal(fs.existsSync(legacyLinkPath), false, '旧残留 .ssh 链接应被安全解绑');
+      assert.equal(fs.readFileSync(realSshKey, 'utf8'), 'KEEP_SAFE_SSH_KEY', '真实主目录 .ssh 私钥必须毫发无损');
     }
 
     const parsedToken = JSON.parse(fs.readFileSync(resAlpha.tokenFile, 'utf8'));
@@ -640,7 +663,7 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     const stateDir = path.join(tmpDir, 'state');
     fs.mkdirSync(stateDir, { recursive: true });
     const storeFile = path.join(stateDir, 'accounts_v1.json');
-    const profilesDir = path.join(tmpDir, 'cli-profiles');
+    const profilesDir = path.join(tmpDir, '.gemini', 'antigravity-cli', 'profiles');
     const fakeCli = path.join(tmpDir, process.platform === 'win32' ? 'agy.exe' : 'agy');
     fs.writeFileSync(fakeCli, 'stub', { mode: 0o755 });
 
@@ -655,10 +678,11 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     };
     fs.writeFileSync(storeFile, JSON.stringify(fakeStore), 'utf8');
 
-    // 1. launchCliSession dryRun 验证
+    // 1. launchCliSession dryRun 验证 (--app_data_dir 原生相对路径居首 + token 打码)
     const dryRes = await launchCliSession({
       cliPath: fakeCli,
       cwd: tmpDir,
+      homeDir: tmpDir,
       account: 'isolated_user@gmail.com',
       stateDir,
       cliProfilesDir: profilesDir,
@@ -667,6 +691,7 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(dryRes.ok, true);
     assert.equal(dryRes.account, 'isolated_user@gmail.com');
     assert.equal(dryRes.keyringBypassed, true);
+    assert.equal(dryRes.args[0], '--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com', 'cliArgs[0] 必须注入原生 --app_data_dir');
     assert.equal(dryRes.args.includes('-keyring-unavailable'), false);
     assert.equal(dryRes.env.JETSKI_APP_DATA_DIR, dryRes.isolatedDir);
     assert.equal(dryRes.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, '1');
@@ -695,52 +720,82 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(parsedOut.ok, true);
     assert.equal(parsedOut.account, 'isolated_user@gmail.com');
     assert.equal(parsedOut.keyringBypassed, true);
+    assert.equal(parsedOut.args[0], '--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com');
     assert.equal(parsedOut.env.JETSKI_OAUTH_TOKEN, '***_iso');
     assert.equal(parsedOut.args.includes('-keyring-unavailable'), false);
 
-    // 3. Windows runnerBat 走纯文件隔离与运行后自删，不写入明文 accessToken
+    // 3. Windows runnerBat 走原生 --app_data_dir、不改写 HOME/USERPROFILE、每次唯一文件名并自删、不含明文 token
     if (process.platform === 'win32') {
       const spawnCalls = [];
-      const batLaunch = await launchCliSession({
-        platform: 'win32',
-        cliPath: fakeCli,
-        helperPath: path.join(tmpDir, 'missing-helper.exe'),
-        cwd: tmpDir,
-        account: 'isolated_user@gmail.com',
-        stateDir,
-        cliProfilesDir: profilesDir,
-        _spawn: (cmd, args, opts) => {
-          spawnCalls.push({ cmd, args, opts });
-          return { pid: 55123, unref() {} };
-        }
-      });
-      assert.equal(batLaunch.ok, true);
-      const runnerBatPath = spawnCalls[0]?.args?.[2];
-      assert.ok(runnerBatPath && fs.existsSync(runnerBatPath));
-      const batText = fs.readFileSync(runnerBatPath, 'utf8');
-      assert.ok(batText.includes(`set "USERPROFILE=${batLaunch.isolatedDir}"`), 'runnerBat 必须设置隔离 USERPROFILE');
-      assert.ok(batText.includes(`set "JETSKI_APP_DATA_DIR=${batLaunch.isolatedDir}"`), 'runnerBat 必须导出 JETSKI_APP_DATA_DIR');
+      const [batLaunch1, batLaunch2] = await Promise.all([
+        launchCliSession({
+          platform: 'win32',
+          cliPath: fakeCli,
+          helperPath: path.join(tmpDir, 'missing-helper.exe'),
+          cwd: tmpDir,
+          homeDir: tmpDir,
+          account: 'isolated_user@gmail.com',
+          stateDir,
+          cliProfilesDir: profilesDir,
+          _spawn: (cmd, args, opts) => {
+            spawnCalls.push({ cmd, args, opts });
+            return { pid: 55123, unref() {} };
+          }
+        }),
+        launchCliSession({
+          platform: 'win32',
+          cliPath: fakeCli,
+          helperPath: path.join(tmpDir, 'missing-helper.exe'),
+          cwd: tmpDir,
+          homeDir: tmpDir,
+          account: 'isolated_user@gmail.com',
+          stateDir,
+          cliProfilesDir: profilesDir,
+          _spawn: (cmd, args, opts) => {
+            spawnCalls.push({ cmd, args, opts });
+            return { pid: 55124, unref() {} };
+          }
+        })
+      ]);
+      assert.equal(batLaunch1.ok, true);
+      assert.equal(batLaunch2.ok, true);
+      const runnerBatPath1 = spawnCalls[0]?.args?.[2];
+      const runnerBatPath2 = spawnCalls[1]?.args?.[2];
+      assert.ok(runnerBatPath1 && fs.existsSync(runnerBatPath1));
+      assert.ok(runnerBatPath2 && fs.existsSync(runnerBatPath2));
+      assert.notEqual(path.resolve(runnerBatPath1), path.resolve(runnerBatPath2), '并发启动两次 CLI 必须生成不同 runnerBat 路径防覆盖误删');
+
+      const batText = fs.readFileSync(runnerBatPath1, 'utf8');
+      assert.equal(batText.includes('set "USERPROFILE='), false, 'runnerBat 严禁篡改 USERPROFILE');
+      assert.equal(batText.includes('set "HOME='), false, 'runnerBat 严禁篡改 HOME');
+      assert.ok(batText.includes('"--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com"'), 'runnerBat 必须传递 --app_data_dir');
+      assert.ok(batText.includes(`set "JETSKI_APP_DATA_DIR=${batLaunch1.isolatedDir}"`), 'runnerBat 必须导出 JETSKI_APP_DATA_DIR');
       assert.ok(batText.includes('set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"'), 'runnerBat 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
       assert.ok(batText.includes('set "AG_CLI_ACCOUNT_EMAIL=isolated_user@gmail.com"'), 'runnerBat 必须导出 AG_CLI_ACCOUNT_EMAIL');
       assert.equal(batText.includes('mock_token_iso'), false, 'runnerBat 不得写入明文 accessToken');
       assert.ok(batText.includes('(goto) 2>nul & del /f /q "%~f0"'), 'runnerBat 必须包含运行后自删收尾指令');
-      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-oauth-token')));
-      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-unified-oauth-token')));
-      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'jetski-standalone-oauth-token')));
+      assert.ok(fs.existsSync(path.join(batLaunch1.isolatedDir, 'antigravity-oauth-token')));
+      assert.ok(fs.existsSync(path.join(batLaunch1.isolatedDir, 'antigravity-unified-oauth-token')));
+      assert.ok(fs.existsSync(path.join(batLaunch1.isolatedDir, 'jetski-standalone-oauth-token')));
+      assert.equal(fs.existsSync(path.join(batLaunch1.isolatedDir, '.ssh')), false, '隔离目录不得存在 .ssh 软链');
     }
 
-    // 4. macOS AppleScript 与 Linux shellCmd 同步导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 且不含明文 token
+    // 4. macOS AppleScript 与 Linux shellCmd 带原生 --app_data_dir、不改写 HOME 且不含明文 token
     const macLaunch = await launchCliSession({
       platform: 'darwin',
       _inspectAppleScript: true,
       cliPath: fakeCli,
       cwd: tmpDir,
+      homeDir: tmpDir,
       account: 'isolated_user@gmail.com',
       stateDir,
       cliProfilesDir: profilesDir
     });
     assert.equal(macLaunch.ok, true);
+    assert.equal(macLaunch.args[0], '--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com');
+    assert.ok(macLaunch.shellCmd.includes('--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com'), 'macOS shellCmd 必须携带 --app_data_dir');
     assert.ok(macLaunch.shellCmd.includes('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1'), 'macOS shellCmd 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+    assert.equal(/\bHOME=/.test(macLaunch.shellCmd), false, 'macOS shellCmd 严禁覆盖 HOME');
     assert.equal(macLaunch.shellCmd.includes('mock_token_iso'), false, 'macOS shellCmd 严禁包含明文 token');
     assert.equal(macLaunch.appleScript.includes('mock_token_iso'), false, 'macOS appleScript 严禁包含明文 token');
 
@@ -749,12 +804,16 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
       _inspectLinuxCommand: true,
       cliPath: fakeCli,
       cwd: tmpDir,
+      homeDir: tmpDir,
       account: 'isolated_user@gmail.com',
       stateDir,
       cliProfilesDir: profilesDir
     });
     assert.equal(linuxLaunch.ok, true);
+    assert.equal(linuxLaunch.args[0], '--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com');
+    assert.ok(linuxLaunch.shellCmd.includes('--app_data_dir=antigravity-cli/profiles/isolated_user_gmail_com'), 'Linux shellCmd 必须携带 --app_data_dir');
     assert.ok(linuxLaunch.shellCmd.includes('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1'), 'Linux shellCmd 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+    assert.equal(/\bHOME=/.test(linuxLaunch.shellCmd), false, 'Linux shellCmd 严禁覆盖 HOME');
     assert.equal(linuxLaunch.shellCmd.includes('mock_token_iso'), false, 'Linux shellCmd 严禁包含明文 token');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

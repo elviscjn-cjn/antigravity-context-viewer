@@ -907,6 +907,63 @@ function writeSecureTokenFile(filePath, content, options = {}) {
 }
 
 /**
+ * 若旧版隔离目录残留指向用户主目录的符号链接或 NTFS Junction，仅解除链接重解析点本身，绝不递归删除目标内容。
+ */
+function unlinkLegacyProfileSymlinksSafely(isolatedDir, options = {}) {
+  const fsImpl = options._fs || fs;
+  const platform = options._platform || options.platform || process.platform;
+  if (typeof fsImpl.lstatSync !== 'function') return;
+  const legacyLinks = [
+    path.join(isolatedDir, '.ssh'),
+    path.join(isolatedDir, '.agents'),
+    path.join(isolatedDir, '.gemini', 'config')
+  ];
+  for (const linkPath of legacyLinks) {
+    let lst = null;
+    try { lst = fsImpl.lstatSync(linkPath); } catch { lst = null; }
+    if (!lst || typeof lst.isSymbolicLink !== 'function' || !lst.isSymbolicLink()) continue;
+    if (platform === 'win32') {
+      try {
+        fsImpl.rmdirSync(linkPath);
+      } catch {
+        try { fsImpl.unlinkSync(linkPath); } catch {}
+      }
+    } else {
+      try { fsImpl.unlinkSync(linkPath); } catch {}
+    }
+  }
+}
+
+function computeGeminiRelativeAppDataSubdir(homeDir, isolatedDir) {
+  if (!homeDir || !isolatedDir) return null;
+  const geminiRoot = path.resolve(homeDir, '.gemini');
+  const rel = path.relative(geminiRoot, path.resolve(isolatedDir)).replace(/\\/g, '/');
+  if (!rel || rel.startsWith('.') || rel.startsWith('/') || rel.includes('..') || /^[a-zA-Z]:/.test(rel)) {
+    return null;
+  }
+  return rel;
+}
+
+function pruneStaleCliRunnerScripts(stateDir, options = {}) {
+  const fsImpl = options._fs || fs;
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : 3600 * 1000;
+  const nowMs = Date.now();
+  try {
+    const entries = fsImpl.readdirSync(stateDir);
+    for (const name of entries) {
+      if (!/^launch-cli-runner-.*\.cmd$/i.test(name)) continue;
+      const fullPath = path.join(stateDir, name);
+      try {
+        const st = fsImpl.statSync(fullPath);
+        if (st && st.isFile() && (nowMs - Number(st.mtimeMs || 0)) > maxAgeMs) {
+          fsImpl.unlinkSync(fullPath);
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
+/**
  * 解析并准备 CLI 独立运行账号与隔离 profile 凭据环境
  * 实现与桌面客户端账号完全隔离并行运行，互不覆盖凭据或干扰
  */
@@ -975,12 +1032,10 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
 
   const safeDirName = matchedAccount.email.toLowerCase().replace(/[@.]/g, '_');
   const isolatedDir = path.resolve(profilesBaseDir, safeDirName);
-  const isolatedGeminiDir = path.join(isolatedDir, '.gemini');
-  const isolatedCliDir = path.join(isolatedGeminiDir, 'antigravity-cli');
+  const appDataSubdir = computeGeminiRelativeAppDataSubdir(home, isolatedDir);
   try {
     ensureSecureProfileDir(isolatedDir, { _fs: fsImpl, _platform: runtimePlatform });
-    ensureSecureProfileDir(isolatedGeminiDir, { _fs: fsImpl, _platform: runtimePlatform });
-    ensureSecureProfileDir(isolatedCliDir, { _fs: fsImpl, _platform: runtimePlatform });
+    unlinkLegacyProfileSymlinksSafely(isolatedDir, { _fs: fsImpl, _platform: runtimePlatform });
 
     const tokenFile = path.join(isolatedDir, 'antigravity-oauth-token');
     const unifiedTokenFile = path.join(isolatedDir, 'antigravity-unified-oauth-token');
@@ -998,34 +1053,20 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
     };
     const serializedTokenPayload = JSON.stringify(tokenPayload, null, 2);
 
-    // 同步落盘三槽位凭据至隔离根目录与影子 HOME/.gemini/antigravity-cli，确保 CLI 与内置语言服务均走纯文件隔离读取
-    for (const dir of [isolatedDir, isolatedCliDir]) {
-      for (const name of ['antigravity-oauth-token', 'antigravity-unified-oauth-token', 'jetski-standalone-oauth-token']) {
-        writeSecureTokenFile(path.join(dir, name), serializedTokenPayload, { _fs: fsImpl, _platform: runtimePlatform });
-      }
-      writeSecureTokenFile(path.join(dir, 'keyring-marker-disabled'), '1', { _fs: fsImpl, _platform: runtimePlatform });
+    // 同步落盘三槽位 0600 凭据文件与 keyring 禁用标记，配合 CLI 原生 --app_data_dir 隔离数据目录而不触碰真实 HOME/USERPROFILE
+    for (const name of ['antigravity-oauth-token', 'antigravity-unified-oauth-token', 'jetski-standalone-oauth-token']) {
+      writeSecureTokenFile(path.join(isolatedDir, name), serializedTokenPayload, { _fs: fsImpl, _platform: runtimePlatform });
     }
+    writeSecureTokenFile(path.join(isolatedDir, 'keyring-marker-disabled'), '1', { _fs: fsImpl, _platform: runtimePlatform });
 
-    // 无损桥接用户主目录的全局规则/插件 (.gemini/config)、技能 (.agents)、SSH 密钥与初始 CLI 设置
-    const linkType = runtimePlatform === 'win32' ? 'junction' : 'dir';
-    for (const [srcRel, dstRel] of [
-      [path.join('.gemini', 'config'), path.join('.gemini', 'config')],
-      ['.agents', '.agents'],
-      ['.ssh', '.ssh']
-    ]) {
-      try {
-        const srcPath = path.join(home, srcRel);
-        const dstPath = path.join(isolatedDir, dstRel);
-        if (fsImpl.existsSync(srcPath) && !fsImpl.existsSync(dstPath) && typeof fsImpl.symlinkSync === 'function') {
-          fsImpl.symlinkSync(srcPath, dstPath, linkType);
-        }
-      } catch {}
-    }
     try {
       const srcSettings = path.join(cliAppDataDir, 'settings.json');
-      const dstSettings = path.join(isolatedCliDir, 'settings.json');
+      const dstSettings = path.join(isolatedDir, 'settings.json');
       if (fsImpl.existsSync(srcSettings) && !fsImpl.existsSync(dstSettings) && typeof fsImpl.copyFileSync === 'function') {
         fsImpl.copyFileSync(srcSettings, dstSettings);
+        if (runtimePlatform !== 'win32' && typeof fsImpl.chmodSync === 'function') {
+          try { fsImpl.chmodSync(dstSettings, 0o600); } catch {}
+        }
       }
     } catch {}
 
@@ -1035,7 +1076,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
       email: matchedAccount.email,
       accountRecord: matchedAccount,
       isolatedDir,
-      isolatedCliDir,
+      appDataSubdir,
       tokenFile,
       unifiedTokenFile,
       standaloneTokenFile
@@ -1077,21 +1118,22 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
     ? options.args.filter(a => typeof a === 'string' && a.trim().length > 0 && !/[\r\n\0]/.test(a))
     : [];
 
-  const cliArgs = ['--model', model, ...extraArgs];
+  const appDataCliFlag = (accProfile.isolated && accProfile.appDataSubdir)
+    ? `--app_data_dir=${accProfile.appDataSubdir}`
+    : null;
+  const cliArgs = [
+    ...(appDataCliFlag ? [appDataCliFlag] : []),
+    '--model',
+    model,
+    ...extraArgs
+  ];
   const env = buildCliProxyEnv(options.env || process.env, options);
-
-  const realHome = options.homeDir || process.env.USERPROFILE || os.homedir();
-  const realGitConfig = realHome ? path.join(realHome, '.gitconfig') : '';
-  const hasRealGitConfig = Boolean(realGitConfig && fs.existsSync(realGitConfig));
 
   if (accProfile.isolated) {
     env.JETSKI_APP_DATA_DIR = accProfile.isolatedDir;
     env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1';
     env.AG_CLI_ACCOUNT_EMAIL = accProfile.email;
-    if (hasRealGitConfig && !env.GIT_CONFIG_GLOBAL) {
-      env.GIT_CONFIG_GLOBAL = realGitConfig;
-    }
-    // 已通过 0600 隔离令牌文件与影子 HOME/.gemini/antigravity-cli 提供凭据，彻底剥离进程与命令行明文 JETSKI_OAUTH_TOKEN
+    // 已通过 0600 隔离令牌文件与原生 --app_data_dir 提供凭据，彻底剥离明文 JETSKI_OAUTH_TOKEN 且绝不篡改 HOME/USERPROFILE
     delete env.JETSKI_OAUTH_TOKEN;
   }
   // 跨平台恢复交互式 CLI 子进程环境的原生彩虹渐变 Logo 与颜色能力（隔离宿主环境的 NO_COLOR/dumb）
@@ -1174,22 +1216,24 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const stateDir = options.stateDir ? path.resolve(options.stateDir) : path.join(localBase, 'AntigravityContextMeter');
       const spawnFn = typeof options._spawn === 'function' ? options._spawn : spawn;
       fs.mkdirSync(stateDir, { recursive: true });
-      const runnerBat = path.join(stateDir, 'launch-cli-runner.cmd');
+      pruneStaleCliRunnerScripts(stateDir);
+      const runnerBat = path.join(
+        stateDir,
+        `launch-cli-runner-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.cmd`
+      );
       const probeFile = path.join(stateDir, 'last-cli-cwd.txt');
       try { if (fs.existsSync(probeFile)) fs.unlinkSync(probeFile); } catch {}
 
+      const sanitizeBatValue = (val) => String(val || '').replace(/[\r\n"]/g, '').replace(/%/g, '%%');
       const extraArgsStr = extraArgs.map(a => `"${String(a).replace(/"/g, '')}"`).join(' ');
+      const appDataFlagPrefix = appDataCliFlag ? `"${sanitizeBatValue(appDataCliFlag)}" ` : '';
       const launchTarget = cliInfo.cliPath || cliInfo.exePath;
       const isWrapperScript = /\.(cmd|bat)$/i.test(String(launchTarget));
       const invokeLine = isWrapperScript
-        ? `call "${launchTarget}" --model "${model}" ${extraArgsStr}`
-        : `"${launchTarget}" --model "${model}" ${extraArgsStr}`;
-      const sanitizeBatValue = (val) => String(val || '').replace(/[\r\n"]/g, '').replace(/%/g, '%%');
+        ? `call "${launchTarget}" ${appDataFlagPrefix}--model "${model}" ${extraArgsStr}`
+        : `"${launchTarget}" ${appDataFlagPrefix}--model "${model}" ${extraArgsStr}`;
       const isolatedBatEnvLines = accProfile.isolated
         ? [
-            ...(hasRealGitConfig ? [`if not defined GIT_CONFIG_GLOBAL set "GIT_CONFIG_GLOBAL=${sanitizeBatValue(realGitConfig)}"`] : []),
-            `set "USERPROFILE=${sanitizeBatValue(accProfile.isolatedDir)}"`,
-            `set "HOME=${sanitizeBatValue(accProfile.isolatedDir)}"`,
             `set "JETSKI_APP_DATA_DIR=${sanitizeBatValue(accProfile.isolatedDir)}"`,
             'set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"',
             `set "AG_CLI_ACCOUNT_EMAIL=${sanitizeBatValue(accProfile.email)}"`,
@@ -1199,13 +1243,11 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
       const batContent = [
         '@echo off',
         'chcp 65001 >nul',
-        'setlocal',
         ...isolatedBatEnvLines,
         'if defined AG_CLI_PROBE_FILE (',
         '  > "%AG_CLI_PROBE_FILE%" echo %CD%',
         ')',
         invokeLine,
-        'endlocal',
         '(goto) 2>nul & del /f /q "%~f0" >nul 2>&1'
       ].join('\r\n') + '\r\n';
       fs.writeFileSync(runnerBat, batContent, { encoding: 'utf8', mode: 0o600 });
@@ -1458,10 +1500,6 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         `COLORTERM=${escapePosixArg(env.COLORTERM)}`
       ];
       if (accProfile.isolated) {
-        if (hasRealGitConfig) {
-          envAssigns.push(`GIT_CONFIG_GLOBAL=${escapePosixArg(realGitConfig)}`);
-        }
-        envAssigns.push(`HOME=${escapePosixArg(accProfile.isolatedDir)}`);
         envAssigns.push(`JETSKI_APP_DATA_DIR=${escapePosixArg(accProfile.isolatedDir)}`);
         envAssigns.push('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
         envAssigns.push(`AG_CLI_ACCOUNT_EMAIL=${escapePosixArg(accProfile.email)}`);
@@ -1470,7 +1508,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         if (env[k]) envAssigns.push(`${k}=${escapePosixArg(env[k])}`);
       }
       const shellCmd = accProfile.isolated
-        ? `cd ${safeCwd} && (unset JETSKI_OAUTH_TOKEN && export ${envAssigns.join(' ')} && ${safeCli} ${safeArgs}); exec ${safeShell} -l`
+        ? `cd ${safeCwd} && unset JETSKI_OAUTH_TOKEN && export ${envAssigns.join(' ')} && ${safeCli} ${safeArgs}; exec ${safeShell} -l`
         : `cd ${safeCwd} && export ${envAssigns.join(' ')} && ${safeCli} ${safeArgs}; exec ${safeShell} -l`;
       const escapedScriptCmd = shellCmd.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
       const appleScript = `tell application "Terminal"\n  do script "${escapedScriptCmd}"\n  activate\nend tell`;
@@ -1540,10 +1578,6 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         `COLORTERM=${escapePosixArg(env.COLORTERM)}`
       ];
       if (accProfile.isolated) {
-        if (hasRealGitConfig) {
-          linuxEnvExports.push(`GIT_CONFIG_GLOBAL=${escapePosixArg(realGitConfig)}`);
-        }
-        linuxEnvExports.push(`HOME=${escapePosixArg(accProfile.isolatedDir)}`);
         linuxEnvExports.push(`JETSKI_APP_DATA_DIR=${escapePosixArg(accProfile.isolatedDir)}`);
         linuxEnvExports.push('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
         linuxEnvExports.push(`AG_CLI_ACCOUNT_EMAIL=${escapePosixArg(accProfile.email)}`);
@@ -1552,7 +1586,7 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
         if (env[k]) linuxEnvExports.push(`${k}=${escapePosixArg(env[k])}`);
       }
       const targetCommand = accProfile.isolated
-        ? `cd ${safeCwd} && (unset JETSKI_OAUTH_TOKEN && export ${linuxEnvExports.join(' ')} && ${safeCli} ${safeArgs})`
+        ? `cd ${safeCwd} && unset JETSKI_OAUTH_TOKEN && export ${linuxEnvExports.join(' ')} && ${safeCli} ${safeArgs}`
         : `cd ${safeCwd} && export ${linuxEnvExports.join(' ')} && ${safeCli} ${safeArgs}`;
 
       if (options._inspectLinuxCommand === true) {
