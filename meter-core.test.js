@@ -6418,3 +6418,157 @@ test('detectContextChangeEvents 与 buildFullSessionLedger 在高缓存命中会
   const afterReq = ledger.requests.find(r => r.callId === 'c-after');
   assert.equal(afterReq.contextTokens, 63473 + 35462);
 });
+
+test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚点拼接、33MB超长行行号一致、文件整体替换自愈与无换行尾行即时摄入', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const {
+    streamFdLinesSync,
+    loadIncrementalTranscriptRecords,
+    parseTranscriptForSessionTimeline,
+    clearIncrementalReadCachesForTest,
+    getIncrementalReadStats
+  } = require('./meter-collector');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-p1-stream-audit-'));
+  try {
+    clearIncrementalReadCachesForTest();
+    const cid = '77777777-8888-4999-aaaa-bbbbbbbbbbbb';
+    const convLogsDir = path.join(tmpDir, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(convLogsDir, { recursive: true });
+
+    // P1-1 (a): 统帅指定载荷 'A'*(1MB+10)+'\n'+'B'*(1MB+50)+'\n'，以及跨块尾换行落在块首 <32B 内 ('A'*(1MB+10)+'\n')
+    for (const [label, rawContent] of [
+      ['single-cross-chunk-lt32', `${'A'.repeat(1024 * 1024 + 10)}\n`],
+      ['double-cross-chunk-directive', `${'A'.repeat(1024 * 1024 + 10)}\n${'B'.repeat(1024 * 1024 + 50)}\n`],
+      ['double-cross-chunk-end-lt32', `${'A'.repeat(1024 * 1024 + 10)}\n${'B'.repeat(1024 * 1024 - 5)}\n`]
+    ]) {
+      const f1 = path.join(convLogsDir, `transcript-${label}.jsonl`);
+      const fileBuf = Buffer.from(rawContent, 'utf8');
+      fs.writeFileSync(f1, fileBuf);
+      const map1 = new Map();
+      const res1 = loadIncrementalTranscriptRecords(f1, fs.statSync(f1), map1);
+      assert.equal(res1.mode, 'full', `${label}: 首轮应为 full`);
+      const parsedOff = res1.cachedEntry.parsedOffset;
+      assert.equal(parsedOff, fileBuf.length, `${label}: parsedOffset 应等于已换行文件总字节数`);
+      assert.equal(
+        res1.cachedEntry.anchorBuf.equals(fileBuf.subarray(parsedOff - 32, parsedOff)),
+        true,
+        `${label}: anchorBuf 必须精确等于文件 [parsedOffset-32, parsedOffset) 的真实字节`
+      );
+
+      const appendedJson = JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: '2026-12-13T01:00:00Z',
+        step_index: 1,
+        model: 'gemini-3.8-flash',
+        input_tokens: 500,
+        output_tokens: 50,
+        cache_read_tokens: 0
+      }) + '\n';
+      fs.appendFileSync(f1, appendedJson, 'utf8');
+      const res2 = loadIncrementalTranscriptRecords(f1, fs.statSync(f1), map1);
+      assert.equal(res2.mode, 'incremental', `${label}: 追加行后锚点校验必须通过并走 incremental 而非回退 full`);
+      assert.equal(res2.records.length, 1);
+      assert.equal(res2.records[0].inp, 500);
+    }
+
+    // P1-2: 33MB 单行跨多块 + 后续 1 行正常 JSON，断言正常行 lineIdx === 1 且 oversizedLines 统计递增
+    const f2 = path.join(convLogsDir, 'transcript-33mb.jsonl');
+    const oneMbX = Buffer.alloc(1024 * 1024, 0x58); // 'X'
+    const validLine = JSON.stringify({
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-13T01:05:00Z',
+      model: 'gemini-3.8-flash',
+      input_tokens: 800,
+      output_tokens: 80,
+      cache_read_tokens: 0
+    }) + '\n';
+    const wfd = fs.openSync(f2, 'w');
+    try {
+      for (let i = 0; i < 33; i++) {
+        fs.writeSync(wfd, oneMbX);
+      }
+      fs.writeSync(wfd, Buffer.from('\n' + validLine, 'utf8'));
+    } finally {
+      fs.closeSync(wfd);
+    }
+
+    const rfd = fs.openSync(f2, 'r');
+    const observedLines = [];
+    let rawStreamRes = null;
+    try {
+      rawStreamRes = streamFdLinesSync(rfd, 0, fs.statSync(f2).size, (lineStr) => {
+        observedLines.push(lineStr);
+      });
+    } finally {
+      fs.closeSync(rfd);
+    }
+    assert.equal(rawStreamRes.oversizedLines, 1, '33MB 超长行应记录 oversizedLines === 1');
+    assert.equal(observedLines.length, 2, '超长行必须占位回调一次空字符串以保持行号一致');
+    assert.equal(observedLines[0], '');
+    const normalLineIdx = observedLines.findIndex((s) => s.includes('"input_tokens":800'));
+    assert.equal(normalLineIdx, 1, '33MB 单行后的正常 JSON 行 lineIdx 必须等于 1');
+
+    const map2 = new Map();
+    const res33 = loadIncrementalTranscriptRecords(f2, fs.statSync(f2), map2);
+    assert.equal(res33.cachedEntry.committedLineCount, 2);
+    assert.equal(res33.records.length, 1);
+    assert.equal(res33.records[0].eventId, `${cid}#1`, '无 stepIndex 记录的回退 eventId 必须稳定使用 lineIdx=1 (#1)');
+    assert.ok(getIncrementalReadStats().transcriptOversizedLines >= 2, 'incrementalReadStats.transcriptOversizedLines 应累加超长行计数');
+
+    // P1-3: 时间线增量缓存文件整体替换检测（3 行 A -> writeFileSync 覆写为更大的 5 行 B，输出只含 B 不含 A）
+    clearIncrementalReadCachesForTest();
+    const f3 = path.join(convLogsDir, 'transcript-timeline-replace.jsonl');
+    const linesA = [
+      JSON.stringify({ type: 'USER_INPUT', step_index: 0, content: 'A-turn-1', created_at: '2026-12-13T02:00:00Z' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 1, call_id: 'call-A-1', model: 'gemini-3.8-flash', input_tokens: 111, output_tokens: 11, created_at: '2026-12-13T02:00:02Z' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 2, call_id: 'call-A-2', model: 'gemini-3.8-flash', input_tokens: 222, output_tokens: 22, created_at: '2026-12-13T02:00:04Z' })
+    ].join('\n') + '\n';
+    fs.writeFileSync(f3, linesA, 'utf8');
+    const tlA = parseTranscriptForSessionTimeline(f3, cid, null, 'desktop');
+    assert.equal(tlA.calls.length, 2);
+    assert.deepEqual(tlA.calls.map(c => c.callId), ['call-A-1', 'call-A-2']);
+
+    const linesB = [
+      JSON.stringify({ type: 'USER_INPUT', step_index: 0, content: 'B-replaced-turn-1-with-longer-payload', created_at: '2026-12-13T03:00:00Z' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 1, call_id: 'call-B-1', model: 'gemini-3.8-pro', input_tokens: 1001, output_tokens: 101, created_at: '2026-12-13T03:00:02Z' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 2, call_id: 'call-B-2', model: 'gemini-3.8-pro', input_tokens: 2002, output_tokens: 202, created_at: '2026-12-13T03:00:04Z' }),
+      JSON.stringify({ type: 'USER_INPUT', step_index: 3, content: 'B-replaced-turn-2-extra', created_at: '2026-12-13T03:01:00Z' }),
+      JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 4, call_id: 'call-B-3', model: 'gemini-3.8-pro', input_tokens: 3003, output_tokens: 303, created_at: '2026-12-13T03:01:05Z' })
+    ].join('\n') + '\n';
+    assert.ok(Buffer.byteLength(linesB) > Buffer.byteLength(linesA), '文件 B 字节数必须大于文件 A');
+    fs.writeFileSync(f3, linesB, 'utf8');
+    const futureTs = (fs.statSync(f3).mtimeMs + 2000) / 1000;
+    fs.utimesSync(f3, futureTs, futureTs);
+
+    const tlB = parseTranscriptForSessionTimeline(f3, cid, null, 'desktop');
+    assert.deepEqual(tlB.calls.map(c => c.callId), ['call-B-1', 'call-B-2', 'call-B-3'], '覆写为更大文件 B 后必须丢弃旧缓存，仅含 B 的事件');
+    assert.equal(tlB.turns.some(t => String(t.preview || '').includes('A-turn-1')), false, '时间线输出严禁残留 A 的旧轮次');
+
+    // P1-4: 时间线增量路径与全量路径一致，对无结尾换行的合法 JSON 尾行立即摄入且后续补换行不重复
+    clearIncrementalReadCachesForTest();
+    const f4 = path.join(convLogsDir, 'transcript-timeline-tail.jsonl');
+    const tLine0 = JSON.stringify({ type: 'USER_INPUT', step_index: 0, content: 'tail-test-user', created_at: '2026-12-13T04:00:00Z' });
+    const tLine1NoNl = JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 1, call_id: 'call-tail-1', model: 'gemini-3.8-flash', input_tokens: 400, output_tokens: 40, created_at: '2026-12-13T04:00:02Z' });
+    const tLine2WithNl = JSON.stringify({ type: 'PLANNER_RESPONSE', step_index: 2, call_id: 'call-tail-2', model: 'gemini-3.8-flash', input_tokens: 600, output_tokens: 60, created_at: '2026-12-13T04:00:05Z' }) + '\n';
+
+    fs.writeFileSync(f4, tLine0 + '\n', 'utf8');
+    const step1 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
+    assert.equal(step1.calls.length, 0);
+
+    // 追加无结尾换行的合法 JSON 尾行 -> 增量路径应立即显示 call-tail-1
+    fs.appendFileSync(f4, tLine1NoNl, 'utf8');
+    const step2 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
+    assert.equal(getIncrementalReadStats().transcriptIncrementalReads, 1);
+    assert.deepEqual(step2.calls.map(c => c.callId), ['call-tail-1'], '增量路径应对无换行合法 JSON 尾行立即摄入');
+
+    // 宿主补上换行并继续追加下一行 -> 不重复计入 call-tail-1，且正常摄入 call-tail-2
+    fs.appendFileSync(f4, '\n' + tLine2WithNl, 'utf8');
+    const step3 = parseTranscriptForSessionTimeline(f4, cid, null, 'desktop');
+    assert.deepEqual(step3.calls.map(c => c.callId), ['call-tail-1', 'call-tail-2']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
