@@ -335,7 +335,12 @@
       showcaseFullBullet3: '6 类画布跨图刷选联动，点击文件与规则即可原地预览源码',
       showcaseFullUseBtn: '使用完整模式',
       showcaseFullKeepBtn: '保持完整模式',
-      showcaseFooterHint: '随时可通过宿主顶栏切换图标、面板顶栏 [⇄ 精简/完整模式] 按钮或插件设置页互切.'
+      showcaseFooterHint: '随时可通过宿主顶栏切换图标、面板顶栏 [⇄ 精简/完整模式] 按钮或插件设置页互切.',
+      weeklyPacingWarn: '{pace}x · 预计提前 {hours}h 耗尽',
+      cacheWarmPill: '缓存保温 {t}',
+      cacheExpiringPill: '<1m 即将冷失效',
+      cacheColdPill: '缓存已冷',
+      cacheColdRewarmTip: '缓存已冷 · 直接续聊需重热 ~{tok} 写缓存, 建议先 /compact 或复制交接词'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -514,7 +519,12 @@
       showcaseFullBullet3: '6 類畫布跨圖刷選聯動，點擊檔案與規則即可原地預覽原始碼',
       showcaseFullUseBtn: '使用完整模式',
       showcaseFullKeepBtn: '保持完整模式',
-      showcaseFooterHint: '隨時可透過宿主頂欄切換圖示、面板頂欄 [⇄ 精簡/完整模式] 按鈕或外掛設定頁互切.'
+      showcaseFooterHint: '隨時可透過宿主頂欄切換圖示、面板頂欄 [⇄ 精簡/完整模式] 按鈕或外掛設定頁互切.',
+      weeklyPacingWarn: '{pace}x · 預計提前 {hours}h 耗盡',
+      cacheWarmPill: '快取保溫 {t}',
+      cacheExpiringPill: '<1m 即將冷失效',
+      cacheColdPill: '快取已冷',
+      cacheColdRewarmTip: '快取已冷 · 直接續聊需重熱 ~{tok} 寫快取, 建議先 /compact 或複製交接詞'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -693,7 +703,12 @@
       showcaseFullBullet3: 'Cross-chart brush linking across 6 canvas types plus in-place source preview',
       showcaseFullUseBtn: 'Use Full mode',
       showcaseFullKeepBtn: 'Keep Full mode',
-      showcaseFooterHint: 'Switch anytime from the host top-bar icon, the panel header [⇄ Compact/Full] button, or Settings.'
+      showcaseFooterHint: 'Switch anytime from the host top-bar icon, the panel header [⇄ Compact/Full] button, or Settings.',
+      weeklyPacingWarn: '{pace}x · est. {hours}h early',
+      cacheWarmPill: 'Cache warm {t}',
+      cacheExpiringPill: '<1m cache expiring',
+      cacheColdPill: 'Cache cold',
+      cacheColdRewarmTip: 'Cache cold · continuing now re-warms ~{tok} cache write, consider /compact or copy handoff prompt'
     })
   });
 
@@ -2216,6 +2231,58 @@
     });
 
     const latestRec = rpDetail?.latestRecord || null;
+    const rawCalls = Array.isArray(input.calls) ? input.calls : [];
+    let lastDoneCall = null;
+    for (let ci = rawCalls.length - 1; ci >= 0; ci--) {
+      const c = rawCalls[ci];
+      if (c && !c.isStreaming) {
+        lastDoneCall = c;
+        break;
+      }
+    }
+    const cwNowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
+    const cwIsStreaming = Boolean(input.isStreaming || input.sessionTimeline?.isLiveStreaming);
+    const cwReadTokens = toFiniteNonNeg(
+      input.cacheReadTokens
+      ?? lastDoneCall?.cacheReadTokens
+      ?? lastDoneCall?.cacheTokens
+      ?? rpDetail?.cacheReadTokens
+      ?? latest?.cacheReadTokens
+      ?? latest?.cacheTokens
+    ) ?? 0;
+    const cwWriteTokens = toFiniteNonNeg(
+      input.cacheWriteTokens
+      ?? lastDoneCall?.cacheWriteTokens
+      ?? lastDoneCall?.cacheCreationInputTokens
+      ?? lastDoneCall?.cacheCreationTokens
+      ?? latest?.cacheWriteTokens
+      ?? latest?.cacheCreationInputTokens
+    ) ?? 0;
+    const cwCallCreatedMs = lastDoneCall?.created_at ? Date.parse(lastDoneCall.created_at) : NaN;
+    const cwLastCompletedAtMs = toPositive(
+      input.lastCompletedAtMs
+      ?? lastDoneCall?.completedAtMs
+      ?? lastDoneCall?.endedAtMs
+      ?? lastDoneCall?.timestamp
+      ?? (Number.isFinite(cwCallCreatedMs) ? cwCallCreatedMs : null)
+      ?? latestRec?.timestamp
+      ?? latest?.completedAtMs
+      ?? latest?.timestamp
+    ) ?? 0;
+    const cwInput = {
+      lastCompletedAtMs: cwLastCompletedAtMs,
+      contextTokens: usedTokens ?? 0,
+      cacheReadTokens: cwReadTokens,
+      cacheWriteTokens: cwWriteTokens,
+      isStreaming: cwIsStreaming,
+      ttlMs: Number.isFinite(Number(input.cacheTtlMs)) && Number(input.cacheTtlMs) > 0 ? Number(input.cacheTtlMs) : 300000
+    };
+    const cacheWarmth = formatCacheWarmthView(
+      evalPromptCacheWarmth({ ...cwInput, nowMs: cwNowMs }),
+      lang,
+      cwInput
+    );
+
     return {
       lang,
       theme,
@@ -2239,6 +2306,7 @@
       deferredItems,
       inventoryLists,
       forecast,
+      cacheWarmth,
       latestRequestMeta: latestRec ? {
         callId: latestRec.callId,
         stepIndex: latestRec.stepIndex,
@@ -2254,6 +2322,127 @@
   // =========================================================================
   // 4. 额度区数据归一化（单账号脱敏 + 单适用池 5H/7D + 条件化自动切号阈值）
   // =========================================================================
+
+  function evalWeeklyQuotaPacing(opts = {}) {
+    const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    if (core && typeof core.computeWeeklyQuotaPacing === 'function') {
+      return core.computeWeeklyQuotaPacing(opts);
+    }
+    const remNum = Number(opts?.remainingPct);
+    const resetNum = Number(opts?.resetAtMs);
+    const nowNum = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const cycleHours = Number.isFinite(Number(opts?.cycleHours)) && Number(opts.cycleHours) > 0 ? Number(opts.cycleHours) : 168;
+    if (opts?.remainingPct === null || opts?.remainingPct === undefined || opts?.remainingPct === '') {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    if (!Number.isFinite(remNum) || !Number.isFinite(resetNum) || !(resetNum > 0)) {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    const remainingPct = Math.max(0, Math.min(100, remNum));
+    const remHours = (resetNum - nowNum) / 3600000;
+    const elapsedHours = cycleHours - remHours;
+    const usedPct = 100 - remainingPct;
+    if (!(remHours > 0 && remHours < cycleHours) || elapsedHours < 6 || usedPct < 15 || remainingPct <= 0) {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    const idealUsedPct = (elapsedHours / cycleHours) * 100;
+    if (!(idealUsedPct > 0)) return { active: false, warnEarlyExhaust: false };
+    const paceMultiplier = Number((usedPct / idealUsedPct).toFixed(2));
+    const burnPctPerHour = usedPct / elapsedHours;
+    const hoursToExhaust = burnPctPerHour > 0 ? (remainingPct / burnPctPerHour) : Infinity;
+    const shortfallHours = remHours - hoursToExhaust;
+    const warnEarlyExhaust = Boolean(paceMultiplier >= 1.25 && shortfallHours >= 3);
+    return {
+      active: true,
+      warnEarlyExhaust,
+      paceMultiplier,
+      paceLabel: paceMultiplier.toFixed(1),
+      shortfallHours: Number(Math.max(0, shortfallHours).toFixed(2)),
+      shortfallHoursRounded: shortfallHours > 0 ? Math.max(1, Math.round(shortfallHours)) : 0
+    };
+  }
+
+  function evalPromptCacheWarmth(opts = {}) {
+    const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    if (core && typeof core.computePromptCacheWarmth === 'function') {
+      return core.computePromptCacheWarmth(opts);
+    }
+    const isStreaming = Boolean(opts?.isStreaming);
+    const contextTokens = Number(opts?.contextTokens || 0);
+    const rawRead = Number(opts?.cacheReadTokens || 0);
+    const rawWrite = Number(opts?.cacheWriteTokens || 0);
+    const cacheReadTokens = Number.isFinite(rawRead) ? Math.max(0, rawRead) : 0;
+    const cacheWriteTokens = Number.isFinite(rawWrite) ? Math.max(0, rawWrite) : 0;
+    const lastCompletedAtMs = Number(opts?.lastCompletedAtMs || 0);
+    const nowMs = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const ttlMs = Number.isFinite(Number(opts?.ttlMs)) && Number(opts.ttlMs) > 0 ? Number(opts.ttlMs) : 300000;
+    if (
+      isStreaming
+      || !(Number.isFinite(contextTokens) && contextTokens >= 30000)
+      || !((cacheReadTokens + cacheWriteTokens) > 0)
+      || !(Number.isFinite(lastCompletedAtMs) && lastCompletedAtMs > 0)
+    ) {
+      return {
+        active: false,
+        state: 'inactive',
+        remainingSec: 0,
+        elapsedMs: 0,
+        ttlMs,
+        mmss: '0:00',
+        warnRewarmPenalty: false,
+        contextTokens: Number.isFinite(contextTokens) ? Math.round(contextTokens) : 0
+      };
+    }
+    const elapsedMs = Math.max(0, nowMs - lastCompletedAtMs);
+    const remainingSec = Math.max(0, Math.ceil((ttlMs - elapsedMs) / 1000));
+    const state = remainingSec > 60 ? 'warm' : (remainingSec > 0 ? 'expiring' : 'cold');
+    const mins = Math.floor(remainingSec / 60);
+    const secs = remainingSec % 60;
+    return {
+      active: true,
+      state,
+      remainingSec,
+      elapsedMs,
+      ttlMs,
+      mmss: `${mins}:${String(secs).padStart(2, '0')}`,
+      warnRewarmPenalty: state === 'cold' && contextTokens >= 60000,
+      contextTokens: Math.round(contextTokens)
+    };
+  }
+
+  function formatCacheWarmthView(warmthRaw, lang = 'zh-CN', rawInput = null) {
+    const norm = resolveLang(lang);
+    const copy = getCopy(norm);
+    const w = warmthRaw && typeof warmthRaw === 'object' ? warmthRaw : { active: false, state: 'inactive', remainingSec: 0, mmss: '0:00', warnRewarmPenalty: false, contextTokens: 0 };
+    if (!w.active) {
+      return {
+        ...w,
+        text: '',
+        tooltip: '',
+        _input: rawInput || null
+      };
+    }
+    let text = '';
+    let tooltip = '';
+    if (w.state === 'warm') {
+      text = fmtTpl(copy.cacheWarmPill, { t: w.mmss });
+      tooltip = text;
+    } else if (w.state === 'expiring') {
+      text = copy.cacheExpiringPill;
+      tooltip = `${copy.cacheExpiringPill} (${w.mmss})`;
+    } else {
+      text = copy.cacheColdPill;
+      tooltip = w.warnRewarmPenalty
+        ? fmtTpl(copy.cacheColdRewarmTip, { tok: formatTokensDisplay(w.contextTokens, norm) })
+        : copy.cacheColdPill;
+    }
+    return {
+      ...w,
+      text,
+      tooltip,
+      _input: rawInput || null
+    };
+  }
 
   function resolveQuotaTone(pct) {
     if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'unknown';
@@ -2763,6 +2952,24 @@
         staleThresholdMs
       });
 
+      const weeklyPacing = (
+        winKey === 'weekly'
+        && hasData
+        && !isExhausted
+        && !isStale
+        && !accountMismatchWithView
+        && !isError
+        && !isUnauth
+      )
+        ? evalWeeklyQuotaPacing({ remainingPct: effectivePct, resetAtMs, nowMs })
+        : { active: false, warnEarlyExhaust: false };
+      const weeklyPacingText = weeklyPacing?.warnEarlyExhaust
+        ? fmtTpl(copy.weeklyPacingWarn, {
+          pace: weeklyPacing.paceLabel || weeklyPacing.paceMultiplier.toFixed(1),
+          hours: weeklyPacing.shortfallHoursRounded
+        })
+        : '';
+
       return {
         windowKey: winKey,
         shortTag,
@@ -2787,6 +2994,8 @@
         barColors,
         segments,
         forecast,
+        weeklyPacing,
+        weeklyPacingText,
         resetText,
         autoSwitchThresholdPct: asMatch.matched ? asMatch.thresholdPct : null,
         autoSwitchText: asMatch.matched ? fmtTpl(copy.quotaAutoSwitchHint, { pct: asMatch.thresholdPct }) : ''
@@ -3208,6 +3417,33 @@
     #${COMPACT_ROOT_ID} .ag-cp-chip.is-reported {
       color: var(--ag-cp-ok);
       border-color: color-mix(in srgb, var(--ag-cp-ok) 36%, transparent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cache-chip {
+      font-variant-numeric: tabular-nums;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cache-chip.is-warm {
+      color: var(--ag-cp-ok);
+      border-color: color-mix(in srgb, var(--ag-cp-ok) 34%, transparent);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cache-chip.is-expiring {
+      color: #FBBF24;
+      border-color: rgba(251, 191, 36, 0.42);
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-cache-chip.is-expiring {
+      color: #B45309;
+      border-color: rgba(180, 83, 9, 0.36);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cache-chip.is-cold {
+      color: var(--ag-cp-muted);
+      border-color: var(--ag-cp-line);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-cache-chip.is-cold.is-rewarm-warn {
+      color: #F59E0B;
+      border-color: rgba(245, 158, 11, 0.36);
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-cache-chip.is-cold.is-rewarm-warn {
+      color: #B45309;
+      border-color: rgba(180, 83, 9, 0.32);
     }
     #${COMPACT_ROOT_ID} .ag-cp-menu {
       position: absolute;
@@ -4131,10 +4367,24 @@
       font-weight: 600;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 2px 6px;
       font-size: 10.2px;
       color: var(--ag-cp-faint);
       line-height: 1.3;
       padding-left: 1px;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-q-pacing-warn {
+      color: #FBBF24;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-q-pacing-warn {
+      color: #B45309;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-tip {
       position: absolute;
@@ -5512,6 +5762,7 @@
     const remountBurstTimers = new Set();
     let remountBurstRaf = null;
     let cooldownTickTimer = null;
+    let cacheWarmthTickTimer = null;
     let pendingRestoreAfterViewerClose = null;
     let lastViewerBodyScrollTop = 0;
     let lastAutoFocusedViewerItemId = null;
@@ -5595,8 +5846,71 @@
       }, tickMs);
     }
 
+    function clearCacheWarmthTickTimer() {
+      if (cacheWarmthTickTimer) {
+        try { clearTimeout(cacheWarmthTickTimer); } catch { }
+        cacheWarmthTickTimer = null;
+      }
+    }
+
+    function updateCacheWarmthDomInPlace(nowMs = Date.now()) {
+      if (!rootEl || !rootEl.isConnected || !lastContextModel?.cacheWarmth?._input) return null;
+      const langNow = resolveLang(lastContextModel.lang || 'zh-CN');
+      const rawIn = lastContextModel.cacheWarmth._input;
+      const nextView = formatCacheWarmthView(
+        evalPromptCacheWarmth({ ...rawIn, nowMs }),
+        langNow,
+        rawIn
+      );
+      lastContextModel.cacheWarmth = nextView;
+      const chipNode = rootEl.querySelector?.('[data-testid="ag-compact-cache-warmth"]');
+      if (chipNode && nextView.active) {
+        chipNode.className = `ag-cp-chip ag-cp-cache-chip is-${nextView.state}${nextView.warnRewarmPenalty ? ' is-rewarm-warn' : ''}`;
+        chipNode.setAttribute('data-cache-state', nextView.state);
+        chipNode.textContent = nextView.text;
+        chipNode.title = nextView.tooltip;
+      }
+      const barWrapNode = rootEl.querySelector?.('[data-testid="ag-compact-bar-wrap"]');
+      if (barWrapNode && nextView.active) {
+        barWrapNode.title = nextView.tooltip;
+      }
+      return nextView;
+    }
+
+    function syncCacheWarmthTickTimer(ctxModel) {
+      clearCacheWarmthTickTimer();
+      if (disposed || !activeDesired) return;
+      if (!rootEl || !rootEl.isConnected || contextCollapsed) return;
+      if (doc && doc.hidden === true) return;
+      const cw = ctxModel?.cacheWarmth;
+      if (!cw || !cw.active || (cw.state !== 'warm' && cw.state !== 'expiring')) return;
+      const tickMs = Number(opts.cacheWarmthTickIntervalMs) > 0 ? Number(opts.cacheWarmthTickIntervalMs) : 1000;
+      cacheWarmthTickTimer = setTimeout(() => {
+        cacheWarmthTickTimer = null;
+        if (disposed || !activeDesired || (doc && doc.hidden === true)) return;
+        const updated = updateCacheWarmthDomInPlace(Date.now());
+        if (updated && (updated.state === 'warm' || updated.state === 'expiring')) {
+          syncCacheWarmthTickTimer(lastContextModel);
+        }
+      }, tickMs);
+    }
+
+    function onDocVisibilityChange() {
+      if (disposed || !activeDesired) {
+        clearCacheWarmthTickTimer();
+        return;
+      }
+      if (doc && doc.hidden === true) {
+        clearCacheWarmthTickTimer();
+        return;
+      }
+      updateCacheWarmthDomInPlace(Date.now());
+      syncCacheWarmthTickTimer(lastContextModel);
+    }
+
     function clearRemountTimers() {
       clearCooldownTickTimer();
+      clearCacheWarmthTickTimer();
       if (remountWatchTimer) {
         try { clearInterval(remountWatchTimer); } catch { }
         remountWatchTimer = null;
@@ -5685,6 +5999,7 @@
       addTrackedListener(doc, 'pointerdown', onDocPointerDown, true);
       addTrackedListener(doc, 'click', onDocClick, true);
       addTrackedListener(doc, 'keydown', onDocKeyDown, true);
+      addTrackedListener(doc, 'visibilitychange', onDocVisibilityChange, false);
     }
 
     function ensureStyle() {
@@ -5987,6 +6302,7 @@
         w.forecast?.depleteAtText || '',
         w.forecast?.resetAtText || '',
         w.forecast?.earlyByText || '',
+        w.weeklyPacingText || '',
         w.resetText,
         w.autoSwitchText
       ].join(':')).join('|');
@@ -6023,6 +6339,7 @@
         ctxModel?.forecast?.estimatedTurnsLeft,
         ctxModel?.forecast?.isNearCompaction ? 1 : 0,
         ctxModel?.forecast?.isNearWindowHardCap ? 1 : 0,
+        ctxModel?.cacheWarmth?.active ? `${ctxModel.cacheWarmth.state}:${ctxModel.cacheWarmth.mmss}:${ctxModel.cacheWarmth.warnRewarmPenalty ? 1 : 0}` : 'cw:0',
         rSig,
         dSig,
         invSig,
@@ -6105,6 +6422,7 @@
         const curViewerEl = rootEl.querySelector?.('[data-testid="ag-compact-file-viewer"]');
         if (curViewerEl && curViewerEl.getAttribute('data-cp-viewer-item-id') === activeViewer.itemId && rootEl.getAttribute('data-theme') === theme) {
           syncCooldownTickTimer(qModel);
+          syncCacheWarmthTickTimer(ctxModel);
           return { mounted: true, rendered: false, skipped: true, reason: 'file_viewer_open' };
         }
       }
@@ -6116,6 +6434,7 @@
       const sig = buildRenderSig(ctxModel, qModel);
       if (!renderOpts.force && sig === lastRenderSig && rootEl.childElementCount > 0) {
         syncCooldownTickTimer(qModel);
+        syncCacheWarmthTickTimer(ctxModel);
         return { mounted: true, rendered: false, skipped: true };
       }
       // 输入框编辑期间跳过后台非强制重绘，避免 replaceChildren 抢走键盘焦点
@@ -6124,6 +6443,7 @@
         const activeTag = String(activeEl?.tagName || '').toUpperCase();
         if (activeEl && (activeTag === 'INPUT' || activeTag === 'TEXTAREA') && typeof rootEl.contains === 'function' && rootEl.contains(activeEl)) {
           syncCooldownTickTimer(qModel);
+          syncCacheWarmthTickTimer(ctxModel);
           return { mounted: true, rendered: false, skipped: true, reason: 'input_focused' };
         }
         // 焦点位于精简面板内可交互项时保留焦点，避免后台 5s 刷新导致焦点丢失
@@ -6170,6 +6490,18 @@
           ? formatPctDisplay(ctxModel.usedPct, { lang })
           : copy.unknown;
         hdrRight.appendChild(mk('span', 'ag-cp-collapsed-pct', shortPct));
+      }
+      if (ctxModel.cacheWarmth?.active) {
+        const cw = ctxModel.cacheWarmth;
+        const cwChip = mk(
+          'span',
+          `ag-cp-chip ag-cp-cache-chip is-${cw.state}${cw.warnRewarmPenalty ? ' is-rewarm-warn' : ''}`,
+          cw.text
+        );
+        cwChip.setAttribute('data-testid', 'ag-compact-cache-warmth');
+        cwChip.setAttribute('data-cache-state', cw.state);
+        cwChip.title = cw.tooltip;
+        hdrRight.appendChild(cwChip);
       }
       const chipCls = ctxModel.usedSource === 'reported' ? 'ag-cp-chip is-reported' : 'ag-cp-chip';
       const chipTxt = ctxModel.usedSource === 'reported'
@@ -6247,6 +6579,10 @@
 
       // 3. 细分段条 + 可选压缩虚线
       const barWrap = mk('div', 'ag-cp-bar-wrap');
+      barWrap.setAttribute('data-testid', 'ag-compact-bar-wrap');
+      if (ctxModel.cacheWarmth?.active && ctxModel.cacheWarmth.tooltip) {
+        barWrap.title = ctxModel.cacheWarmth.tooltip;
+      }
       const bar = mk('div', 'ag-cp-bar');
       bar.setAttribute('role', 'img');
       bar.setAttribute('aria-label', `${pctText} ${usedStr} / ${limitStr}`);
@@ -6998,13 +7334,16 @@
           row.setAttribute('role', 'group');
 
           const rowAriaParts = [`${w.label} ${w.pctText}`];
+          if (w.weeklyPacingText) rowAriaParts.push(w.weeklyPacingText);
           if (w.forecast?.tooltipText) rowAriaParts.push(w.forecast.tooltipText);
           else if (w.resetText) rowAriaParts.push(w.resetText);
           row.setAttribute('aria-label', rowAriaParts.join(' · '));
           if (w.forecast?.tooltipText) {
-            row.title = w.forecast.tooltipText;
+            row.title = w.weeklyPacingText ? `${w.weeklyPacingText} · ${w.forecast.tooltipText}` : w.forecast.tooltipText;
           } else if (w.resetText) {
-            row.title = `${w.label} · ${w.resetText}`;
+            row.title = w.weeklyPacingText
+              ? `${w.label} · ${w.resetText} · ${w.weeklyPacingText}`
+              : `${w.label} · ${w.resetText}`;
           }
 
           const head = mk('div', 'ag-cp-q-head');
@@ -7060,7 +7399,14 @@
           }
 
           const subText = w.autoSwitchText ? `${w.resetText} · ${w.autoSwitchText}` : w.resetText;
-          row.appendChild(mk('span', 'ag-cp-q-sub', subText));
+          const subEl = mk('span', 'ag-cp-q-sub');
+          subEl.appendChild(mk('span', '', subText));
+          if (w.weeklyPacingText) {
+            const pwEl = mk('span', 'ag-cp-q-pacing-warn', w.weeklyPacingText);
+            pwEl.setAttribute('data-testid', `ag-compact-quota-pacing-${w.windowKey}`);
+            subEl.appendChild(pwEl);
+          }
+          row.appendChild(subEl);
 
           // 悬停或键盘聚焦详情浮层（超速：本地预计耗尽时刻/重置时刻/提前多久；正常：预计重置时剩余约 XX%）
           if (w.forecast?.hasDetail) {
@@ -7171,6 +7517,7 @@
       }
       if (highlightedKey) applyHighlightKey(highlightedKey);
       syncCooldownTickTimer(qModel);
+      syncCacheWarmthTickTimer(ctxModel);
 
       return { mounted: true, rendered: true, overviewPanel: mountedOverviewEl, scrollContainer: mountedScrollEl };
     }
@@ -7210,7 +7557,7 @@
         scrollContainerConnected: Boolean(mountedScrollEl && mountedScrollEl.isConnected),
         observerActive: Boolean(observer),
         trackedListenerCount: activeListeners.size,
-        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer),
+        remountTimerActive: Boolean(remountWatchTimer || remountBurstTimers.size > 0 || remountBurstRaf !== null || cooldownTickTimer || cacheWarmthTickTimer),
         instanceCount: doc?.querySelectorAll ? doc.querySelectorAll(`[data-ag-compact-right-pane="true"]`).length : 0,
         lastContextModel,
         lastQuotaModel
@@ -7231,7 +7578,7 @@
         return {
           observerCount: observer ? 1 : 0,
           listenerCount: activeListeners.size,
-          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0) + (cooldownTickTimer ? 1 : 0),
+          timerCount: (remountWatchTimer ? 1 : 0) + remountBurstTimers.size + (remountBurstRaf !== null ? 1 : 0) + (cooldownTickTimer ? 1 : 0) + (cacheWarmthTickTimer ? 1 : 0),
           mounted: Boolean(rootEl && rootEl.isConnected)
         };
       }
@@ -9074,6 +9421,7 @@
     resolveQuotaUsageTier,
     buildQuotaSegments,
     computeCompactQuotaDepletionForecast,
+    formatCacheWarmthView,
     computeMedian,
     buildCompactionBucketKey,
     createCompactionLineStore,

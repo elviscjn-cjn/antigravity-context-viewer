@@ -6808,3 +6808,142 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
   assert.equal(noRealTsRec.cacheBreak, true);
   assert.equal(noRealTsRec.cacheBreakReason, 'prefix_mutated', '缺失真实时间戳的合成记录不得与真实时间戳混算误报 idle_ttl');
 });
+
+test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与状态转换全覆盖', () => {
+  const { computeWeeklyQuotaPacing, computePromptCacheWarmth } = require('./meter-core');
+  const nowMs = 1_765_600_000_000;
+  const HOUR = 3_600_000;
+
+  // 1) 刚重置 < 6h (elapsed = 4h, rem = 164h) -> 不报警
+  const tooEarly = computeWeeklyQuotaPacing({
+    remainingPct: 75,
+    resetAtMs: nowMs + 164 * HOUR,
+    nowMs
+  });
+  assert.equal(tooEarly.active, false);
+  assert.equal(tooEarly.warnEarlyExhaust, false);
+
+  // 2) 已用 < 15% (elapsed = 48h, used = 10%) -> 不报警
+  const lowUsed = computeWeeklyQuotaPacing({
+    remainingPct: 90,
+    resetAtMs: nowMs + 120 * HOUR,
+    nowMs
+  });
+  assert.equal(lowUsed.active, false);
+  assert.equal(lowUsed.warnEarlyExhaust, false);
+
+  // 3) 健康配速 0.8x (elapsed = 84h = 半周, ideal = 50%, used = 40%, rem = 60%) -> active=true, warnEarlyExhaust=false
+  const healthy = computeWeeklyQuotaPacing({
+    remainingPct: 60,
+    resetAtMs: nowMs + 84 * HOUR,
+    nowMs
+  });
+  assert.equal(healthy.active, true);
+  assert.equal(healthy.warnEarlyExhaust, false);
+  assert.equal(healthy.paceMultiplier, 0.8);
+  assert.equal(healthy.shortfallHoursRounded, 0);
+
+  // 4) 超速 1.5x (elapsed = 56h = 1/3 周, ideal = 33.33%, used = 50%, remHours = 112h)
+  // burnRate = 50/56 %/h => hoursToExhaust = 56h => shortfallHours = 112 - 56 = 56h
+  const overPace = computeWeeklyQuotaPacing({
+    remainingPct: 50,
+    resetAtMs: nowMs + 112 * HOUR,
+    nowMs
+  });
+  assert.equal(overPace.active, true);
+  assert.equal(overPace.warnEarlyExhaust, true);
+  assert.equal(overPace.paceMultiplier, 1.5);
+  assert.equal(overPace.paceLabel, '1.5');
+  assert.equal(overPace.hoursToExhaust, 56);
+  assert.equal(overPace.shortfallHours, 56);
+  assert.equal(overPace.shortfallHoursRounded, 56);
+
+  // 5) remainingPct = 0 或已过重置时间 -> 安全返回 active=false
+  assert.deepEqual(
+    computeWeeklyQuotaPacing({ remainingPct: 0, resetAtMs: nowMs + 50 * HOUR, nowMs }),
+    { active: false, warnEarlyExhaust: false }
+  );
+  assert.deepEqual(
+    computeWeeklyQuotaPacing({ remainingPct: 40, resetAtMs: nowMs - 1000, nowMs }),
+    { active: false, warnEarlyExhaust: false }
+  );
+
+  // 6) computePromptCacheWarmth: <30k、流式中、零缓存、无完成时间均不展示
+  assert.equal(computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 30_000,
+    contextTokens: 29_999,
+    cacheReadTokens: 25_000,
+    cacheWriteTokens: 0,
+    isStreaming: false,
+    nowMs
+  }).active, false);
+  assert.equal(computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 30_000,
+    contextTokens: 80_000,
+    cacheReadTokens: 70_000,
+    cacheWriteTokens: 0,
+    isStreaming: true,
+    nowMs
+  }).active, false);
+  assert.equal(computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 30_000,
+    contextTokens: 80_000,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    isStreaming: false,
+    nowMs
+  }).active, false);
+
+  // 7) warm (剩余 252s -> 4:12) -> expiring (剩余 45s -> 0:45) -> cold (0s -> 0:00)
+  const warm = computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 48_000,
+    contextTokens: 84_000,
+    cacheReadTokens: 76_000,
+    cacheWriteTokens: 8_000,
+    isStreaming: false,
+    nowMs
+  });
+  assert.equal(warm.active, true);
+  assert.equal(warm.state, 'warm');
+  assert.equal(warm.remainingSec, 252);
+  assert.equal(warm.mmss, '4:12');
+  assert.equal(warm.warnRewarmPenalty, false);
+
+  const expiring = computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 255_000,
+    contextTokens: 84_000,
+    cacheReadTokens: 76_000,
+    cacheWriteTokens: 0,
+    isStreaming: false,
+    nowMs
+  });
+  assert.equal(expiring.active, true);
+  assert.equal(expiring.state, 'expiring');
+  assert.equal(expiring.remainingSec, 45);
+  assert.equal(expiring.mmss, '0:45');
+  assert.equal(expiring.warnRewarmPenalty, false);
+
+  const coldHeavy = computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 310_000,
+    contextTokens: 84_000,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 84_000,
+    isStreaming: false,
+    nowMs
+  });
+  assert.equal(coldHeavy.active, true);
+  assert.equal(coldHeavy.state, 'cold');
+  assert.equal(coldHeavy.remainingSec, 0);
+  assert.equal(coldHeavy.warnRewarmPenalty, true);
+
+  const coldLight = computePromptCacheWarmth({
+    lastCompletedAtMs: nowMs - 310_000,
+    contextTokens: 45_000,
+    cacheReadTokens: 40_000,
+    cacheWriteTokens: 0,
+    isStreaming: false,
+    nowMs
+  });
+  assert.equal(coldLight.state, 'cold');
+  assert.equal(coldLight.warnRewarmPenalty, false);
+});

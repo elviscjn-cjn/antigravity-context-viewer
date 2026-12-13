@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Wykryto zamaskowany symbol zastępczy; wklej pełny adres URL Webhooka",
   "ns.webhook.err.timeout": "Przekroczono limit czasu żądania (5s)",
   "ns.webhook.err.http_status": "Serwer zdalny zwrócił HTTP {code}",
-  "ns.webhook.err.network_error": "Połączenie sieciowe nie powiodło się; sprawdź adres URL i łączność"
+  "ns.webhook.err.network_error": "Połączenie sieciowe nie powiodło się; sprawdź adres URL i łączność",
+  "quota.weeklyPacingWarn": "{pace}x · wyczerpie się ~{hours}h wcześniej",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · wyczerpie się ~{hours}h wcześniej",
+  "compactRightPane.cacheWarmPill": "Cache ciepły {t}",
+  "compactRightPane.cacheExpiringPill": "<1m cache wygasa",
+  "compactRightPane.cacheColdPill": "Cache zimny",
+  "compactRightPane.cacheColdRewarmTip": "Cache zimny · kontynuacja przepisze ~{tok} do cache, rozważ /compact lub skopiuj prompt przekazania"
 }

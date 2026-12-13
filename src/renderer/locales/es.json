@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Marcador enmascarado detectado; pega la URL completa del Webhook",
   "ns.webhook.err.timeout": "Tiempo de espera agotado (5s)",
   "ns.webhook.err.http_status": "El servidor remoto devolvió HTTP {code}",
-  "ns.webhook.err.network_error": "Error de conexión de red; verifica la URL y la conectividad"
+  "ns.webhook.err.network_error": "Error de conexión de red; verifica la URL y la conectividad",
+  "quota.weeklyPacingWarn": "{pace}x · se agota ~{hours}h antes",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · se agota ~{hours}h antes",
+  "compactRightPane.cacheWarmPill": "Caché activa {t}",
+  "compactRightPane.cacheExpiringPill": "<1m caché por expirar",
+  "compactRightPane.cacheColdPill": "Caché fría",
+  "compactRightPane.cacheColdRewarmTip": "Caché fría · continuar ahora reescribirá ~{tok} en caché, se sugiere /compact o copiar prompt de traspaso"
 }

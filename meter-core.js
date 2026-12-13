@@ -16285,8 +16285,114 @@
     return ledger;
   }
 
+  /**
+   * V21-P1-1: 周限额线性配速比与提前耗尽预测 (Burn-Rate Pacing Forecast)
+   */
+  function computeWeeklyQuotaPacing(opts = {}) {
+    const remNum = Number(opts?.remainingPct);
+    const resetNum = Number(opts?.resetAtMs);
+    const nowNum = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const cycleHours = Number.isFinite(Number(opts?.cycleHours)) && Number(opts.cycleHours) > 0
+      ? Number(opts.cycleHours)
+      : 168;
+    if (opts?.remainingPct === null || opts?.remainingPct === undefined || opts?.remainingPct === '') {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    if (!Number.isFinite(remNum) || !Number.isFinite(resetNum) || !(resetNum > 0)) {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    const remainingPct = Math.max(0, Math.min(100, remNum));
+    const remHours = (resetNum - nowNum) / 3600000;
+    const elapsedHours = cycleHours - remHours;
+    const usedPct = 100 - remainingPct;
+    if (
+      !(remHours > 0 && remHours < cycleHours)
+      || elapsedHours < 6
+      || usedPct < 15
+      || remainingPct <= 0
+    ) {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    const idealUsedPct = (elapsedHours / cycleHours) * 100;
+    if (!(idealUsedPct > 0)) {
+      return { active: false, warnEarlyExhaust: false };
+    }
+    const paceMultiplier = Number((usedPct / idealUsedPct).toFixed(2));
+    const burnPctPerHour = usedPct / elapsedHours;
+    const hoursToExhaust = burnPctPerHour > 0 ? (remainingPct / burnPctPerHour) : Infinity;
+    const shortfallHours = remHours - hoursToExhaust;
+    const warnEarlyExhaust = Boolean(paceMultiplier >= 1.25 && shortfallHours >= 3);
+    return {
+      active: true,
+      warnEarlyExhaust,
+      paceMultiplier,
+      paceLabel: paceMultiplier.toFixed(1),
+      usedPct: Number(usedPct.toFixed(2)),
+      idealUsedPct: Number(idealUsedPct.toFixed(2)),
+      remHours: Number(remHours.toFixed(2)),
+      elapsedHours: Number(elapsedHours.toFixed(2)),
+      burnPctPerHour: Number(burnPctPerHour.toFixed(4)),
+      hoursToExhaust: Number(hoursToExhaust.toFixed(2)),
+      shortfallHours: Number(Math.max(0, shortfallHours).toFixed(2)),
+      shortfallHoursRounded: shortfallHours > 0 ? Math.max(1, Math.round(shortfallHours)) : 0
+    };
+  }
+
+  /**
+   * V21-P1-1: Prompt Cache 5m 保温余量计算与三档冷热状态判定
+   */
+  function computePromptCacheWarmth(opts = {}) {
+    const isStreaming = Boolean(opts?.isStreaming);
+    const contextTokens = Number(opts?.contextTokens || 0);
+    const rawRead = Number(opts?.cacheReadTokens || 0);
+    const rawWrite = Number(opts?.cacheWriteTokens || 0);
+    const cacheReadTokens = Number.isFinite(rawRead) ? Math.max(0, rawRead) : 0;
+    const cacheWriteTokens = Number.isFinite(rawWrite) ? Math.max(0, rawWrite) : 0;
+    const lastCompletedAtMs = Number(opts?.lastCompletedAtMs || 0);
+    const nowMs = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const ttlMs = Number.isFinite(Number(opts?.ttlMs)) && Number(opts.ttlMs) > 0
+      ? Number(opts.ttlMs)
+      : 300000;
+    if (
+      isStreaming
+      || !(Number.isFinite(contextTokens) && contextTokens >= 30000)
+      || !((cacheReadTokens + cacheWriteTokens) > 0)
+      || !(Number.isFinite(lastCompletedAtMs) && lastCompletedAtMs > 0)
+    ) {
+      return {
+        active: false,
+        state: 'inactive',
+        remainingSec: 0,
+        elapsedMs: 0,
+        ttlMs,
+        mmss: '0:00',
+        warnRewarmPenalty: false,
+        contextTokens: Number.isFinite(contextTokens) ? Math.round(contextTokens) : 0
+      };
+    }
+    const elapsedMs = Math.max(0, nowMs - lastCompletedAtMs);
+    const remainingSec = Math.max(0, Math.ceil((ttlMs - elapsedMs) / 1000));
+    const state = remainingSec > 60
+      ? 'warm'
+      : (remainingSec > 0 ? 'expiring' : 'cold');
+    const mins = Math.floor(remainingSec / 60);
+    const secs = remainingSec % 60;
+    return {
+      active: true,
+      state,
+      remainingSec,
+      elapsedMs,
+      ttlMs,
+      mmss: `${mins}:${String(secs).padStart(2, '0')}`,
+      warnRewarmPenalty: state === 'cold' && contextTokens >= 60000,
+      contextTokens: Math.round(contextTokens)
+    };
+  }
+
   const api = {
     FULL_PANEL_CARD_IDS,
+    computeWeeklyQuotaPacing,
+    computePromptCacheWarmth,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
     normalizeFullPanelEventType,

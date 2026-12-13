@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Maskierter Platzhalter erkannt; bitte die vollständige Webhook-URL einfügen",
   "ns.webhook.err.timeout": "Zeitüberschreitung der Anfrage (5s)",
   "ns.webhook.err.http_status": "Gegenstelle meldete HTTP {code}",
-  "ns.webhook.err.network_error": "Netzwerkverbindung fehlgeschlagen; bitte URL und Verbindung prüfen"
+  "ns.webhook.err.network_error": "Netzwerkverbindung fehlgeschlagen; bitte URL und Verbindung prüfen",
+  "quota.weeklyPacingWarn": "{pace}x · ca. {hours}h früher erschöpft",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · ca. {hours}h früher erschöpft",
+  "compactRightPane.cacheWarmPill": "Cache warm {t}",
+  "compactRightPane.cacheExpiringPill": "<1m Cache läuft ab",
+  "compactRightPane.cacheColdPill": "Cache kalt",
+  "compactRightPane.cacheColdRewarmTip": "Cache kalt · Fortsetzen schreibt ~{tok} neu in den Cache, vorher /compact oder Übergabe-Prompt kopieren empfohlen"
 }

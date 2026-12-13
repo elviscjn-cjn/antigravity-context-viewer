@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Marcador mascarado detectado; cole a URL completa do Webhook",
   "ns.webhook.err.timeout": "Tempo limite da requisição esgotado (5s)",
   "ns.webhook.err.http_status": "O servidor remoto retornou HTTP {code}",
-  "ns.webhook.err.network_error": "Falha na conexão de rede; verifique a URL e a conectividade"
+  "ns.webhook.err.network_error": "Falha na conexão de rede; verifique a URL e a conectividade",
+  "quota.weeklyPacingWarn": "{pace}x · esgota ~{hours}h antes",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · esgota ~{hours}h antes",
+  "compactRightPane.cacheWarmPill": "Cache ativo {t}",
+  "compactRightPane.cacheExpiringPill": "<1m cache expirando",
+  "compactRightPane.cacheColdPill": "Cache frio",
+  "compactRightPane.cacheColdRewarmTip": "Cache frio · continuar agora regrava ~{tok} no cache, considere /compact ou copiar prompt de transição"
 }

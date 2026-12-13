@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "マスク記号が含まれています。完全な Webhook URL を貼り付けてください",
   "ns.webhook.err.timeout": "リクエストがタイムアウトしました (5s)",
   "ns.webhook.err.http_status": "リモートが HTTP {code} を返しました",
-  "ns.webhook.err.network_error": "ネットワーク接続に失敗しました。URL と通信状態を確認してください"
+  "ns.webhook.err.network_error": "ネットワーク接続に失敗しました。URL と通信状態を確認してください",
+  "quota.weeklyPacingWarn": "{pace}x · 約 {hours}h 早く枯渇予測",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · 約 {hours}h 早く枯渇予測",
+  "compactRightPane.cacheWarmPill": "キャッシュ保持 {t}",
+  "compactRightPane.cacheExpiringPill": "<1m まもなくキャッシュ失効",
+  "compactRightPane.cacheColdPill": "キャッシュ失効",
+  "compactRightPane.cacheColdRewarmTip": "キャッシュ失効 · そのまま続行すると ~{tok} のキャッシュ再書込が発生します. 先に /compact または引き継ぎプロンプトのコピーを推奨"
 }

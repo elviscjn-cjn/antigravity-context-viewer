@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Maskert plassholder oppdaget; lim inn hele Webhook-URL-en på nytt",
   "ns.webhook.err.timeout": "Forespørselen fikk tidsavbrudd (5s)",
   "ns.webhook.err.http_status": "Ekstern tjener svarte med HTTP {code}",
-  "ns.webhook.err.network_error": "Nettverkstilkobling mislyktes; kontroller URL-en og nettverket"
+  "ns.webhook.err.network_error": "Nettverkstilkobling mislyktes; kontroller URL-en og nettverket",
+  "quota.weeklyPacingWarn": "{pace}x · anslått {hours}h tidlig tomt",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · anslått {hours}h tidlig tomt",
+  "compactRightPane.cacheWarmPill": "Hurtigbuffer varm {t}",
+  "compactRightPane.cacheExpiringPill": "<1m hurtigbuffer utløper",
+  "compactRightPane.cacheColdPill": "Hurtigbuffer kald",
+  "compactRightPane.cacheColdRewarmTip": "Hurtigbuffer kald · fortsetter du nå skrives ~{tok} på nytt til hurtigbuffer, vurder /compact eller kopier overleveringsinstruks"
 }

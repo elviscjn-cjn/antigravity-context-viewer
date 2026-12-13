@@ -2355,6 +2355,13 @@ svg[hidden] {
   opacity: 0.88;
   overflow-wrap: anywhere;
 }
+.ag-ac-pool-pacing-warn {
+  color: var(--ag-ns-warn);
+  font-size: 9.8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 .ag-ac-pool-left {
   position: relative;
@@ -7517,6 +7524,52 @@ svg[hidden] {
         isIncomplete: isInc
       };
       barObj.tokenEst = resolveAccountBarTokenEstimate(acc, barObj, bucket, pool, bOpts.calIndex || null, bOpts.lang || 'zh-CN');
+      if (
+        !isInc
+        && !assumedReset
+        && hasVal
+        && pct > 0
+        && winDurMs >= 6 * 86400000
+        && Number.isFinite(resetAtMs)
+        && resetAtMs > nowMs
+      ) {
+        var coreRef = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+        var pacingRes = null;
+        if (coreRef && typeof coreRef.computeWeeklyQuotaPacing === 'function') {
+          pacingRes = coreRef.computeWeeklyQuotaPacing({ remainingPct: pct, resetAtMs: resetAtMs, nowMs: nowMs });
+        } else {
+          var remH = (resetAtMs - nowMs) / 3600000;
+          var elapH = 168 - remH;
+          var usedP = 100 - pct;
+          if (remH > 0 && remH < 168 && elapH >= 6 && usedP >= 15) {
+            var idealP = (elapH / 168) * 100;
+            var pMult = Number((usedP / idealP).toFixed(2));
+            var burnH = usedP / elapH;
+            var hrsLeft = burnH > 0 ? (pct / burnH) : Infinity;
+            var shortH = remH - hrsLeft;
+            if (pMult >= 1.25 && shortH >= 3) {
+              pacingRes = {
+                active: true,
+                warnEarlyExhaust: true,
+                paceMultiplier: pMult,
+                paceLabel: pMult.toFixed(1),
+                shortfallHoursRounded: Math.max(1, Math.round(shortH))
+              };
+            }
+          }
+        }
+        if (pacingRes && pacingRes.warnEarlyExhaust) {
+          barObj.weeklyPacing = pacingRes;
+          barObj.pacingWarnText = nsT(
+            'quota.weeklyPacingWarn',
+            {
+              pace: pacingRes.paceLabel || pacingRes.paceMultiplier.toFixed(1),
+              hours: pacingRes.shortfallHoursRounded
+            },
+            '{pace}x · est. {hours}h early'
+          );
+        }
+      }
       return barObj;
     };
 
@@ -8970,7 +9023,7 @@ svg[hidden] {
           acc.lastQuotaError || '',
           (acc.capabilities || []).join(','),
           uItem ? (uItem.rolling7dApiCostUsd + ':' + uItem.totalApiCostUsd) : '',
-          bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : ''); }).join('|')
+          bars.map(function (b) { return b.barKey + ':' + (b.assumedReset ? 'reset' : (b.hasVal ? b.pct : 'u')) + ':' + b.countdownText + ':' + (b.tokenEst ? (b.tokenEst.text + '|' + b.tokenEst.tag) : '') + ':' + (b.pacingWarnText || ''); }).join('|')
         ];
       })
     });
@@ -9155,6 +9208,7 @@ svg[hidden] {
                 capEl.title = bSpec.label
                   + ' · ' + (bSpec.assumedReset ? (bSpec.displayText || labels.backupAssumedReset || '≈ 已重置') : (bSpec.hasVal ? (bSpec.pct + '%') : labels.quotaUnknown))
                   + (bSpec.countdownText ? (' · ' + bSpec.countdownText) : '')
+                  + (!lockZero && bSpec.pacingWarnText ? (' · ' + bSpec.pacingWarnText) : '')
                   + (bSpec.tokenEst && bSpec.tokenEst.tooltip ? ('\n' + bSpec.tokenEst.tooltip) : '');
 
                 var topRow = doc.createElement('div');
@@ -9202,28 +9256,38 @@ svg[hidden] {
                 track.appendChild(fill);
                 capEl.appendChild(track);
 
-                if (bSpec.tokenEst) {
+                var showPacingWarn = Boolean(!lockZero && bSpec.pacingWarnText);
+                if (bSpec.tokenEst || showPacingWarn) {
                   var estRow = doc.createElement('div');
                   estRow.className = 'ag-ac-pool-est'
-                    + (bSpec.tokenEst.isMuted ? ' is-muted' : '')
-                    + (bSpec.tokenEst.isTierRef ? ' is-tier-ref' : '');
-                  estRow.setAttribute('data-ac-token-est', bSpec.tokenEst.source || 'unknown');
-                  if (bSpec.tokenEst.estRemainingTokens != null) {
-                    estRow.setAttribute('data-est-remaining-tokens', String(bSpec.tokenEst.estRemainingTokens));
+                    + (bSpec.tokenEst && bSpec.tokenEst.isMuted ? ' is-muted' : '')
+                    + (bSpec.tokenEst && bSpec.tokenEst.isTierRef ? ' is-tier-ref' : '');
+                  if (bSpec.tokenEst) {
+                    estRow.setAttribute('data-ac-token-est', bSpec.tokenEst.source || 'unknown');
+                    if (bSpec.tokenEst.estRemainingTokens != null) {
+                      estRow.setAttribute('data-est-remaining-tokens', String(bSpec.tokenEst.estRemainingTokens));
+                    }
+                    if (bSpec.tokenEst.estTotalTokens != null) {
+                      estRow.setAttribute('data-est-total-tokens', String(bSpec.tokenEst.estTotalTokens));
+                    }
+                    if (bSpec.tokenEst.tooltip) estRow.title = bSpec.tokenEst.tooltip;
+                    var estValSpan = doc.createElement('span');
+                    estValSpan.className = 'ag-ac-pool-est-val';
+                    estValSpan.textContent = bSpec.tokenEst.text;
+                    estRow.appendChild(estValSpan);
+                    if (bSpec.tokenEst.tag && !showPacingWarn) {
+                      var estTagSpan = doc.createElement('span');
+                      estTagSpan.className = 'ag-ac-pool-est-tag';
+                      estTagSpan.textContent = bSpec.tokenEst.tag;
+                      estRow.appendChild(estTagSpan);
+                    }
                   }
-                  if (bSpec.tokenEst.estTotalTokens != null) {
-                    estRow.setAttribute('data-est-total-tokens', String(bSpec.tokenEst.estTotalTokens));
-                  }
-                  if (bSpec.tokenEst.tooltip) estRow.title = bSpec.tokenEst.tooltip;
-                  var estValSpan = doc.createElement('span');
-                  estValSpan.className = 'ag-ac-pool-est-val';
-                  estValSpan.textContent = bSpec.tokenEst.text;
-                  estRow.appendChild(estValSpan);
-                  if (bSpec.tokenEst.tag) {
-                    var estTagSpan = doc.createElement('span');
-                    estTagSpan.className = 'ag-ac-pool-est-tag';
-                    estTagSpan.textContent = bSpec.tokenEst.tag;
-                    estRow.appendChild(estTagSpan);
+                  if (showPacingWarn) {
+                    var pacingWarnSpan = doc.createElement('span');
+                    pacingWarnSpan.className = 'ag-ac-pool-pacing-warn';
+                    pacingWarnSpan.setAttribute('data-ac-pacing-warn', 'true');
+                    pacingWarnSpan.textContent = bSpec.pacingWarnText;
+                    estRow.appendChild(pacingWarnSpan);
                   }
                   capEl.appendChild(estRow);
                 }

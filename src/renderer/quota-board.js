@@ -1016,6 +1016,20 @@
         badges.push({ label: t('quota.current.tag'), shared: false, isCurrent: true });
       }
 
+      let weeklyPacingWarnText = '';
+      if (windowTag === '7d' && !noPermission && !unknown && !paceSuppressed && hasResetTime && resetAtMs > nowMs && pct > 0) {
+        const coreApi = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+        const pacing = coreApi && typeof coreApi.computeWeeklyQuotaPacing === 'function'
+          ? coreApi.computeWeeklyQuotaPacing({ remainingPct: pct, resetAtMs, nowMs })
+          : null;
+        if (pacing && pacing.warnEarlyExhaust) {
+          weeklyPacingWarnText = t('quota.weeklyPacingWarn', {
+            pace: pacing.paceLabel || pacing.paceMultiplier.toFixed(1),
+            hours: pacing.shortfallHoursRounded
+          });
+        }
+      }
+
       return {
         id: rowId,
         paletteId,
@@ -1040,6 +1054,7 @@
         timeSummary,
         resetSubtext,
         tokenCaption,
+        weeklyPacingWarnText,
         paceSuppressed
       };
     };
@@ -1427,7 +1442,10 @@
       qbToggleClass(d.digits, 'is-three-digits', totalHours >= 100);
 
       const remPct = Math.round(clamped);
-      const tipStr = formatExactTotalHoursTooltip(remainSec, remPct, resetAt);
+      const baseTipStr = formatExactTotalHoursTooltip(remainSec, remPct, resetAt);
+      const tipStr = row.committed?.weeklyPacingWarnText
+        ? `${baseTipStr} · ${row.committed.weeklyPacingWarnText}`
+        : baseTipStr;
       d.tooltip.textContent = tipStr;
       d.wrapper.title = tipStr;
       d.wrapper.setAttribute('aria-label', `${row.committed?.title || ''} ${t('quota.dial.aria', { time: `${left}:${right}` })} · ${tipStr}`);
@@ -1474,6 +1492,13 @@
 
       row.segGrid.setAttribute('aria-valuenow', data.pct === null ? '0' : String(Math.round(data.pct)));
       row.segGrid.setAttribute('aria-label', data.title || '');
+      if (data.weeklyPacingWarnText) {
+        row.segGrid.title = data.weeklyPacingWarnText;
+        if (row.pacingRailWrap) row.pacingRailWrap.title = data.weeklyPacingWarnText;
+      } else {
+        row.segGrid.title = '';
+        if (row.pacingRailWrap) row.pacingRailWrap.title = '';
+      }
       row.el.setAttribute('data-quota-state', data.noPermission ? 'no_permission' : (data.unknown ? 'unknown' : (spec.isRedAlert ? 'alert' : 'normal')));
       row.el.setAttribute('data-decile-step', String(spec.step));
       row.el.setAttribute('data-red-alert', spec.isRedAlert ? 'true' : 'false');

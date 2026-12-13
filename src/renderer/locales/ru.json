@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Обнаружена маска; вставьте полный URL Webhook заново",
   "ns.webhook.err.timeout": "Превышено время ожидания запроса (5s)",
   "ns.webhook.err.http_status": "Удалённый сервер вернул HTTP {code}",
-  "ns.webhook.err.network_error": "Ошибка сетевого подключения; проверьте URL и доступность сети"
+  "ns.webhook.err.network_error": "Ошибка сетевого подключения; проверьте URL и доступность сети",
+  "quota.weeklyPacingWarn": "{pace}x · исчерпается на ~{hours}h раньше",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · исчерпается на ~{hours}h раньше",
+  "compactRightPane.cacheWarmPill": "Кэш тёплый {t}",
+  "compactRightPane.cacheExpiringPill": "<1m кэш истекает",
+  "compactRightPane.cacheColdPill": "Кэш остыл",
+  "compactRightPane.cacheColdRewarmTip": "Кэш остыл · продолжение перезапишет ~{tok} в кэш, рекомендуется /compact или скопировать промпт передачи"
 }

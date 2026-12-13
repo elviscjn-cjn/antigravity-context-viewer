@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Espace réservé masqué détecté ; veuillez coller l'URL complète du Webhook",
   "ns.webhook.err.timeout": "Délai d'attente de la requête dépassé (5s)",
   "ns.webhook.err.http_status": "Le serveur distant a renvoyé HTTP {code}",
-  "ns.webhook.err.network_error": "Échec de la connexion réseau ; vérifiez l'URL et la connectivité"
+  "ns.webhook.err.network_error": "Échec de la connexion réseau ; vérifiez l'URL et la connectivité",
+  "quota.weeklyPacingWarn": "{pace}x · épuisé ~{hours}h plus tôt",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · épuisé ~{hours}h plus tôt",
+  "compactRightPane.cacheWarmPill": "Cache chaud {t}",
+  "compactRightPane.cacheExpiringPill": "<1m expiration du cache",
+  "compactRightPane.cacheColdPill": "Cache froid",
+  "compactRightPane.cacheColdRewarmTip": "Cache froid · continuer réécrira ~{tok} en cache, pensez à /compact ou à copier le prompt de passation"
 }

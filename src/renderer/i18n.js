@@ -5002,6 +5002,7 @@ const PANEL_I18N = {
   'ns.webhook.err.timeout': { 'zh-CN': "请求超时 (5s)", 'zh-TW': "請求逾時 (5s)", en: "Request timed out (5s)" },
   'ns.webhook.err.http_status': { 'zh-CN': "远端返回 HTTP {code}", 'zh-TW': "遠端傳回 HTTP {code}", en: "Remote returned HTTP {code}" },
   'ns.webhook.err.network_error': { 'zh-CN': "网络连接失败，请检查地址与网络连通性", 'zh-TW': "網路連線失敗，請檢查位址與網路連通性", en: "Network connection failed; please check the URL and connectivity" },
+  'quota.weeklyPacingWarn': { 'zh-CN': "{pace}x · 预计提前 {hours}h 耗尽", 'zh-TW': "{pace}x · 預計提前 {hours}h 耗盡", en: "{pace}x · est. {hours}h early" },
 };
 
 function tForLang(lang, key, vars = null) {

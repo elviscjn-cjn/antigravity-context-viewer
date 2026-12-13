@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Gemaskeerde plaatshouder gedetecteerd; plak de volledige Webhook-URL",
   "ns.webhook.err.timeout": "Time-out van verzoek (5s)",
   "ns.webhook.err.http_status": "Externe server retourneerde HTTP {code}",
-  "ns.webhook.err.network_error": "Netwerkverbinding mislukt; controleer de URL en verbinding"
+  "ns.webhook.err.network_error": "Netwerkverbinding mislukt; controleer de URL en verbinding",
+  "quota.weeklyPacingWarn": "{pace}x · ca. {hours}h eerder op",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · ca. {hours}h eerder op",
+  "compactRightPane.cacheWarmPill": "Cache warm {t}",
+  "compactRightPane.cacheExpiringPill": "<1m cache verloopt",
+  "compactRightPane.cacheColdPill": "Cache koud",
+  "compactRightPane.cacheColdRewarmTip": "Cache koud · nu doorgaan herschrijft ~{tok} cache, overweeg /compact of kopieer overdrachtsprompt"
 }

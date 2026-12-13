@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Placeholder tersamar terdeteksi; harap tempel URL Webhook lengkap",
   "ns.webhook.err.timeout": "Permintaan melewati batas waktu (5s)",
   "ns.webhook.err.http_status": "Server jarak jauh mengembalikan HTTP {code}",
-  "ns.webhook.err.network_error": "Koneksi jaringan gagal; periksa URL dan konektivitas"
+  "ns.webhook.err.network_error": "Koneksi jaringan gagal; periksa URL dan konektivitas",
+  "quota.weeklyPacingWarn": "{pace}x · habis ~{hours}h lebih awal",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · habis ~{hours}h lebih awal",
+  "compactRightPane.cacheWarmPill": "Cache hangat {t}",
+  "compactRightPane.cacheExpiringPill": "<1m cache segera kedaluwarsa",
+  "compactRightPane.cacheColdPill": "Cache dingin",
+  "compactRightPane.cacheColdRewarmTip": "Cache dingin · melanjutkan sekarang menulis ulang ~{tok} cache, disarankan /compact atau salin prompt serah terima"
 }

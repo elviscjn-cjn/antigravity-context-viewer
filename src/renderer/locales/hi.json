@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "मास्क किया गया प्लेसहोल्डर मिला; कृपया पूरा Webhook URL पेस्ट करें",
   "ns.webhook.err.timeout": "अनुरोध का समय समाप्त हो गया (5s)",
   "ns.webhook.err.http_status": "रिमोट सर्वर ने HTTP {code} लौटाया",
-  "ns.webhook.err.network_error": "नेटवर्क कनेक्शन विफल; कृपया URL और कनेक्टिविटी जाँचें"
+  "ns.webhook.err.network_error": "नेटवर्क कनेक्शन विफल; कृपया URL और कनेक्टिविटी जाँचें",
+  "quota.weeklyPacingWarn": "{pace}x · अनुमानित {hours}h पहले समाप्त",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · अनुमानित {hours}h पहले समाप्त",
+  "compactRightPane.cacheWarmPill": "कैश सक्रिय {t}",
+  "compactRightPane.cacheExpiringPill": "<1m कैश समाप्त होने वाला है",
+  "compactRightPane.cacheColdPill": "कैश ठंडा",
+  "compactRightPane.cacheColdRewarmTip": "कैश ठंडा · अभी जारी रखने पर ~{tok} कैश पुनः लिखा जाएगा, पहले /compact करें या हैंडऑफ़ प्रॉम्प्ट कॉपी करें"
 }

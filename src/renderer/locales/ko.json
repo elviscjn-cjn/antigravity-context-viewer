@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "마스킹된 자리 표시자가 감지되었습니다. 전체 Webhook URL을 다시 붙여넣어 주세요",
   "ns.webhook.err.timeout": "요청 시간 초과 (5s)",
   "ns.webhook.err.http_status": "원격 서버가 HTTP {code} 상태를 반환했습니다",
-  "ns.webhook.err.network_error": "네트워크 연결에 실패했습니다. URL과 연결 상태를 확인하세요"
+  "ns.webhook.err.network_error": "네트워크 연결에 실패했습니다. URL과 연결 상태를 확인하세요",
+  "quota.weeklyPacingWarn": "{pace}x · 약 {hours}h 조기 소진 예상",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · 약 {hours}h 조기 소진 예상",
+  "compactRightPane.cacheWarmPill": "캐시 유지 {t}",
+  "compactRightPane.cacheExpiringPill": "<1m 캐시 만료 임박",
+  "compactRightPane.cacheColdPill": "캐시 만료됨",
+  "compactRightPane.cacheColdRewarmTip": "캐시 만료됨 · 지금 이어서 대화하면 ~{tok} 캐시 재기록이 발생하므로 /compact 또는 인계 프롬프트 복사를 권장합니다"
 }

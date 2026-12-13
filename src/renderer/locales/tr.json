@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Maskelenmiş yer tutucu algılandı; lütfen tam Webhook URL'sini yapıştırın",
   "ns.webhook.err.timeout": "İstek zaman aşımına uğradı (5s)",
   "ns.webhook.err.http_status": "Uzak sunucu HTTP {code} döndürdü",
-  "ns.webhook.err.network_error": "Ağ bağlantısı başarısız; lütfen URL'yi ve bağlantıyı kontrol edin"
+  "ns.webhook.err.network_error": "Ağ bağlantısı başarısız; lütfen URL'yi ve bağlantıyı kontrol edin",
+  "quota.weeklyPacingWarn": "{pace}x · ~{hours}h erken tükenecek",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · ~{hours}h erken tükenecek",
+  "compactRightPane.cacheWarmPill": "Önbellek sıcak {t}",
+  "compactRightPane.cacheExpiringPill": "<1m önbellek doluyor",
+  "compactRightPane.cacheColdPill": "Önbellek soğuk",
+  "compactRightPane.cacheColdRewarmTip": "Önbellek soğuk · şimdi devam etmek ~{tok} önbellek yazımını tetikler, /compact veya devir istemini kopyalamayı düşünün"
 }

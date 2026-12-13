@@ -1941,3 +1941,180 @@ test('20. 发版前代码审查修复回归：切号未知态同步、观测并�
   assert.ok(mainSrc.includes("rec?.source !== 'plugin_manual'"), '手动 /compact 不得写入自动压缩观测学习');
   assert.ok(mainSrc.includes("if (featureKey === 'topbarUsage') return Boolean(presetOn && topbarUsageStyle !== 'off');"));
 });
+
+test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周限额 1.5x 配速微提示、账号卡片副标题与 21 语覆盖', async () => {
+  const settingsUiMod = require('./src/renderer/context-settings-ui.js');
+  const localesDir = path.join(__dirname, 'src/renderer/locales');
+  const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
+  assert.equal(localeFiles.length, 18, '扩展语言包应有 18 个（合计 21 种面板语言）');
+
+  // 1) 验证全部 21 种语言的缓存保温三态文案与周配速预警文案非空且无残留占位符
+  const prevLocalize = globalThis.__AG_LOCALIZE_DICT__;
+  const prevNormLang = globalThis.__AG_NORMALIZE_PANEL_LANG__;
+  const bundles = {};
+  for (const lf of localeFiles) {
+    bundles[lf.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+  }
+  const all21 = ['zh-CN', 'zh-TW', 'en', ...Object.keys(bundles)];
+  globalThis.__AG_NORMALIZE_PANEL_LANG__ = (l) => (all21.includes(l) ? l : 'zh-CN');
+  globalThis.__AG_LOCALIZE_DICT__ = (lang, triDict, ns) => {
+    if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en') return triDict[lang];
+    const b = bundles[lang] || {};
+    const out = {};
+    for (const [k, enVal] of Object.entries(triDict.en)) {
+      out[k] = b[`${ns}.${k}`] || enVal;
+    }
+    return out;
+  };
+  try {
+    for (const lang of all21) {
+      const vWarm = compactMod.formatCacheWarmthView(
+        { active: true, state: 'warm', remainingSec: 252, mmss: '4:12', warnRewarmPenalty: false, contextTokens: 84000 },
+        lang
+      );
+      assert.ok(vWarm.text.includes('4:12'), `${lang} warm 状态必须包含 4:12`);
+      assert.ok(!/\{\w+\}/.test(vWarm.text), `${lang} warm 不得残留占位符`);
+
+      const vExp = compactMod.formatCacheWarmthView(
+        { active: true, state: 'expiring', remainingSec: 42, mmss: '0:42', warnRewarmPenalty: false, contextTokens: 84000 },
+        lang
+      );
+      assert.ok(vExp.text.includes('<1m'), `${lang} expiring 状态必须包含 <1m`);
+
+      const vCold = compactMod.formatCacheWarmthView(
+        { active: true, state: 'cold', remainingSec: 0, mmss: '0:00', warnRewarmPenalty: true, contextTokens: 84000 },
+        lang
+      );
+      assert.ok(vCold.text.length > 0);
+      assert.ok(vCold.tooltip.includes('/compact'), `${lang} cold >=60k Tooltip 必须给出 /compact 决策建议`);
+      assert.ok(!/\{\w+\}/.test(vCold.tooltip), `${lang} cold Tooltip 不得残留占位符`);
+
+      const qOver = compactMod.buildCompactQuotaModel({
+        lang,
+        nowMs: 1_765_600_000_000,
+        quotaView: {
+          syncState: 'ok',
+          fetchedAtMs: 1_765_600_000_000 - 30_000,
+          activePool: {
+            key: 'gemini',
+            title: 'Gemini',
+            buckets: [
+              { windowKey: '5h', remainingFraction: 0.80, resetAtMs: 1_765_600_000_000 + 4 * 3600_000 },
+              { windowKey: 'weekly', remainingFraction: 0.50, resetAtMs: 1_765_600_000_000 + 112 * 3600_000 }
+            ]
+          }
+        }
+      });
+      assert.ok(qOver.windows[1].weeklyPacingText.includes('1.5x'), `${lang} 周限额 1.5x 超速应包含 1.5x`);
+      assert.ok(!/\{\w+\}/.test(qOver.windows[1].weeklyPacingText), `${lang} 周配速文案不得残留占位符`);
+    }
+
+    // 2) 账号卡片周配额池副标题：1.5x 超速生成 pacingWarnText，0.8x 健康配速为空
+    const fixedNow = 1_765_600_000_000;
+    const barsOver = settingsUiMod.buildAccountQuotaBarsSpec({
+      email: 'elvis@example.com',
+      quotaSnapshot: {
+        fetchedAtMs: fixedNow - 20_000,
+        pools: [{
+          poolKey: 'shared_gemini_main',
+          title: 'Gemini',
+          buckets: [
+            { windowKey: '5h', remainingFraction: 0.2, resetAtMs: fixedNow + 4 * 3600_000 },
+            { windowKey: 'weekly', remainingFraction: 0.5, resetAtMs: fixedNow + 112 * 3600_000 }
+          ]
+        }]
+      }
+    }, {}, { nowMs: fixedNow, lang: 'zh-CN' });
+    const bar5h = barsOver.find((b) => b.barKey === 'gemini:5h');
+    const bar7d = barsOver.find((b) => b.barKey === 'gemini:7d');
+    assert.equal(Boolean(bar5h?.pacingWarnText), false, '5H 池不应挂周配速微标');
+    assert.ok(bar7d?.pacingWarnText && bar7d.pacingWarnText.includes('1.5x'), '7D 超速池必须带 1.5x 微提示');
+
+    const barsHealthy = settingsUiMod.buildAccountQuotaBarsSpec({
+      email: 'healthy@example.com',
+      quotaSnapshot: {
+        fetchedAtMs: fixedNow - 20_000,
+        pools: [{
+          poolKey: 'shared_gemini_main',
+          title: 'Gemini',
+          buckets: [
+            { windowKey: 'weekly', remainingFraction: 0.6, resetAtMs: fixedNow + 84 * 3600_000 }
+          ]
+        }]
+      }
+    }, {}, { nowMs: fixedNow, lang: 'zh-CN' });
+    assert.equal(Boolean(barsHealthy[0]?.pacingWarnText), false, '0.8x 健康周配速不应展示多余警告文字');
+
+    // 3) 精简面板 DOM 胶囊渲染与非空转定时器生命周期（hidden 停表、cold 停表、unmount 归零）
+    const { doc, MockMutationObserver } = createMockDom();
+    const prevMO = global.MutationObserver;
+    global.MutationObserver = MockMutationObserver;
+    try {
+      const overview = doc.createElement('div');
+      overview.setAttribute('data-testid', 'overview-panel');
+      const scrollBox = doc.createElement('div');
+      scrollBox.className = 'flex flex-col overflow-y-auto divide-y divide-border';
+      overview.appendChild(scrollBox);
+      doc.body.appendChild(overview);
+
+      const ctrl = compactMod.createCompactRightPaneController({
+        document: doc,
+        cacheWarmthTickIntervalMs: 15
+      });
+
+      const realNow = Date.now();
+      const ctxWarm = compactMod.buildCompactContextModel({
+        lang: 'zh-CN',
+        theme: 'dark',
+        nowMs: realNow,
+        rpDetail: { sessionId: 's-cache', usedTokens: 84000, usedSource: 'reported', limitTokens: 200000, recentTurns: [] },
+        calls: [{ callId: 'c1', timestamp: realNow - 48_000, inputTokens: 8000, cacheReadTokens: 76000, isStreaming: false }],
+        cacheTtlMs: 50_000 // 剩 2 秒即冷失效，加速验证自动停表
+      });
+      const qHealthy = compactMod.buildCompactQuotaModel({
+        lang: 'zh-CN',
+        nowMs: realNow,
+        quotaView: {
+          syncState: 'ok',
+          fetchedAtMs: realNow - 10_000,
+          activePool: {
+            key: 'gemini',
+            title: 'Gemini',
+            buckets: [{ windowKey: 'weekly', remainingFraction: 0.5, resetAtMs: realNow + 112 * 3600_000 }]
+          }
+        }
+      });
+
+      ctrl.render(ctxWarm, qHealthy);
+      const chip = doc.querySelector('[data-testid="ag-compact-cache-warmth"]');
+      assert.ok(chip, '满足 >=30k 且有缓存时应挂载缓存保温微胶囊');
+      assert.equal(chip.getAttribute('data-cache-state'), 'expiring');
+      assert.equal(ctrl.getListenerStats().timerCount, 1, 'expiring 可见状态下仅挂 1 个单发 setTimeout');
+      const pacingBadge = doc.querySelector('[data-testid="ag-compact-quota-pacing-weekly"]');
+      assert.ok(pacingBadge && pacingBadge.textContent.includes('1.5x'), '周配额副标题应渲染 1.5x 提前耗尽微提示');
+
+      // 窗口隐藏时立即停表 (0 空转开销)
+      doc.hidden = true;
+      for (const fn of (doc._docListeners.get('visibilitychange') || [])) fn({ type: 'visibilitychange' });
+      assert.equal(ctrl.getListenerStats().timerCount, 0, 'document.hidden=true 时必须立即清除保温计时器');
+
+      // 恢复可见并将 ttl 设为已过期 => 原地切换为 cold 且不再重排任何定时器
+      ctxWarm.cacheWarmth._input.lastCompletedAtMs = Date.now() - 60_000;
+      doc.hidden = false;
+      for (const fn of (doc._docListeners.get('visibilitychange') || [])) fn({ type: 'visibilitychange' });
+      assert.equal(chip.getAttribute('data-cache-state'), 'cold');
+      assert.equal(chip.textContent, '缓存已冷');
+      assert.match(chip.title, /\/compact/);
+      assert.equal(ctrl.getListenerStats().timerCount, 0, '进入 cold 状态后必须保持 0 空转定时器');
+
+      ctrl.unmount();
+      assert.equal(ctrl.getListenerStats().timerCount, 0);
+      assert.equal(ctrl.getListenerStats().listenerCount, 0);
+    } finally {
+      global.MutationObserver = prevMO;
+    }
+  } finally {
+    globalThis.__AG_LOCALIZE_DICT__ = prevLocalize;
+    globalThis.__AG_NORMALIZE_PANEL_LANG__ = prevNormLang;
+  }
+});

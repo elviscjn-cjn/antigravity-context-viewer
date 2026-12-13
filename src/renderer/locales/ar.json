@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "تم اكتشاف عنصر نائب مقنّع؛ يرجى لصق عنوان URL الكامل لـ Webhook",
   "ns.webhook.err.timeout": "انتهت مهلة الطلب (5s)",
   "ns.webhook.err.http_status": "أعاد الخادم البعيد حالة HTTP {code}",
-  "ns.webhook.err.network_error": "فشل الاتصال بالشبكة؛ يرجى التحقق من العنوان والاتصال"
+  "ns.webhook.err.network_error": "فشل الاتصال بالشبكة؛ يرجى التحقق من العنوان والاتصال",
+  "quota.weeklyPacingWarn": "{pace}x · استنفاد مبكر بنحو {hours}h",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · استنفاد مبكر بنحو {hours}h",
+  "compactRightPane.cacheWarmPill": "ذاكرة دافئة {t}",
+  "compactRightPane.cacheExpiringPill": "<1m ستنتهي صلاحية الذاكرة",
+  "compactRightPane.cacheColdPill": "الذاكرة المؤقتة باردة",
+  "compactRightPane.cacheColdRewarmTip": "الذاكرة المؤقتة باردة · المتابعة الآن تعيد كتابة ~{tok} في الذاكرة المؤقتة، يُنصح بـ /compact أو نسخ ملخص التسليم"
 }

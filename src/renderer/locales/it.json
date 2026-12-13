@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "Rilevato segnaposto mascherato; incolla l'URL Webhook completo",
   "ns.webhook.err.timeout": "Richiesta scaduta (5s)",
   "ns.webhook.err.http_status": "Il server remoto ha restituito HTTP {code}",
-  "ns.webhook.err.network_error": "Connessione di rete non riuscita; verifica URL e connettività"
+  "ns.webhook.err.network_error": "Connessione di rete non riuscita; verifica URL e connettività",
+  "quota.weeklyPacingWarn": "{pace}x · esaurito ~{hours}h prima",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · esaurito ~{hours}h prima",
+  "compactRightPane.cacheWarmPill": "Cache calda {t}",
+  "compactRightPane.cacheExpiringPill": "<1m cache in scadenza",
+  "compactRightPane.cacheColdPill": "Cache fredda",
+  "compactRightPane.cacheColdRewarmTip": "Cache fredda · continuare ora riscrive ~{tok} in cache, consigliato /compact o copiare il prompt di passaggio"
 }

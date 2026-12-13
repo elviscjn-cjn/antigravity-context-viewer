@@ -6014,5 +6014,11 @@
   "ns.webhook.err.masked_without_existing": "ตรวจพบตัวยึดตำแหน่งแบบซ่อนข้อมูล โปรดวาง Webhook URL แบบเต็มอีกครั้ง",
   "ns.webhook.err.timeout": "คำขอหมดเวลา (5s)",
   "ns.webhook.err.http_status": "เซิร์ฟเวอร์ปลายทางตอบกลับ HTTP {code}",
-  "ns.webhook.err.network_error": "การเชื่อมต่อเครือข่ายล้มเหลว โปรดตรวจสอบ URL และการเชื่อมต่อ"
+  "ns.webhook.err.network_error": "การเชื่อมต่อเครือข่ายล้มเหลว โปรดตรวจสอบ URL และการเชื่อมต่อ",
+  "quota.weeklyPacingWarn": "{pace}x · คาดว่าจะหมดก่อน {hours}h",
+  "compactRightPane.weeklyPacingWarn": "{pace}x · คาดว่าจะหมดก่อน {hours}h",
+  "compactRightPane.cacheWarmPill": "แคชอุ่น {t}",
+  "compactRightPane.cacheExpiringPill": "<1m แคชใกล้หมดอายุ",
+  "compactRightPane.cacheColdPill": "แคชเย็นแล้ว",
+  "compactRightPane.cacheColdRewarmTip": "แคชเย็นแล้ว · หากคุยต่อทันทีจะต้องเขียนแคชใหม่ ~{tok} แนะนำให้ /compact หรือคัดลอกข้อความส่งต่องานก่อน"
 }
