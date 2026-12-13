@@ -372,6 +372,20 @@ public static class CliWindowPlacement {
 `;
 
 const LAUNCHER_VERSION = '0.8.4-helper-v2';
+const DEFAULT_CLI_MODEL = 'gemini-4-carbon-high';
+
+/**
+ * 规范化校验 CLI --model 参数：既支持精确 slug (如 gemini-4-carbon-high)，也支持官方显示名 (如 Gemini 4 Carbon (High))，
+ * 同时严格要求首字符为字母或数字并拒绝引号、百分号、换行与控制字符，杜绝命令行参数或环境变量注入。
+ */
+function sanitizeCliModelName(rawModel, fallback = DEFAULT_CLI_MODEL) {
+  if (typeof rawModel !== 'string') return fallback;
+  const trimmed = rawModel.trim();
+  if (!trimmed || trimmed.length > 80) return fallback;
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._() /-]*$/.test(trimmed)) return fallback;
+  if (trimmed.includes('--')) return fallback;
+  return trimmed;
+}
 
 // 会话与项目工作区对应关系的内存缓存
 const conversationWorkspaces = new Map();
@@ -944,6 +958,154 @@ function computeGeminiRelativeAppDataSubdir(homeDir, isolatedDir) {
   return rel;
 }
 
+const DEFAULT_ISOLATED_JETSKI_STATE_TEMPLATE = [
+  'post_onboarding: {',
+  '  completed_steps: POST_ONBOARDING_STEP_TYPE_MANAGER_WELCOME',
+  '  completed_steps: POST_ONBOARDING_STEP_TYPE_USAGE_MODE',
+  '  completed_steps: POST_ONBOARDING_STEP_TYPE_AGENT_CONFIGURATION',
+  '  completed_steps: POST_ONBOARDING_STEP_TYPE_ADD_WORKSPACE',
+  '}',
+  'installation_uuid: "__UUID__"',
+  'migrations: {',
+  '  key: 3',
+  '  value: MIGRATION_STATUS_COMPLETED',
+  '}',
+  'migrations: {',
+  '  key: 4',
+  '  value: MIGRATION_STATUS_COMPLETED',
+  '}',
+  'migrations: {',
+  '  key: 5',
+  '  value: MIGRATION_STATUS_COMPLETED',
+  '}',
+  'migrations: {',
+  '  key: 11',
+  '  value: MIGRATION_STATUS_COMPLETED',
+  '}',
+  ''
+].join('\n');
+
+/**
+ * 确保全新隔离 Profile 具备已完成 Onboarding 与基础迁移的 jetski_state.pbtxt（独立随机 installation_uuid），
+ * 防止交互式 TUI 首次启动阻塞在欢迎引导步骤。
+ */
+function ensureIsolatedProfileOnboardingState(cliAppDataDir, isolatedDir, options = {}) {
+  const fsImpl = options._fs || fs;
+  const runtimePlatform = options._platform || options.platform || process.platform;
+  const dstStatePath = path.join(isolatedDir, 'jetski_state.pbtxt');
+  try {
+    if (fsImpl.existsSync(dstStatePath)) return;
+    const crypto = require('crypto');
+    const newUuid = typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : crypto.randomBytes(16).toString('hex');
+    const srcStatePath = cliAppDataDir ? path.join(cliAppDataDir, 'jetski_state.pbtxt') : '';
+    let content = '';
+    if (srcStatePath && fsImpl.existsSync(srcStatePath) && typeof fsImpl.readFileSync === 'function') {
+      const raw = String(fsImpl.readFileSync(srcStatePath, 'utf8') || '');
+      if (raw.includes('post_onboarding')) {
+        content = /installation_uuid\s*:\s*"[^"]*"/.test(raw)
+          ? raw.replace(/installation_uuid\s*:\s*"[^"]*"/, `installation_uuid: "${newUuid}"`)
+          : `${raw.trimEnd()}\ninstallation_uuid: "${newUuid}"\n`;
+      }
+    }
+    if (!content) {
+      content = DEFAULT_ISOLATED_JETSKI_STATE_TEMPLATE.replace('__UUID__', newUuid);
+    }
+    writeSecureTokenFile(dstStatePath, content, { _fs: fsImpl, _platform: runtimePlatform });
+  } catch {}
+}
+
+/**
+ * 同步隔离 Profile 的 settings.json 并自动将目标工作区 cwd 加入隔离 trustedWorkspaces，
+ * 避免新工作区交互态被 Trust Workspace 确认框阻塞（绝不修改主目录 settings.json）。
+ */
+function syncIsolatedProfileSettings(cliAppDataDir, isolatedDir, targetCwd, options = {}) {
+  const fsImpl = options._fs || fs;
+  const runtimePlatform = options._platform || options.platform || process.platform;
+  const srcSettings = cliAppDataDir ? path.join(cliAppDataDir, 'settings.json') : '';
+  const dstSettings = path.join(isolatedDir, 'settings.json');
+  try {
+    let settingsObj = null;
+    if (fsImpl.existsSync(dstSettings) && typeof fsImpl.readFileSync === 'function') {
+      try { settingsObj = JSON.parse(fsImpl.readFileSync(dstSettings, 'utf8')); } catch { settingsObj = null; }
+    } else if (srcSettings && fsImpl.existsSync(srcSettings) && typeof fsImpl.readFileSync === 'function') {
+      try { settingsObj = JSON.parse(fsImpl.readFileSync(srcSettings, 'utf8')); } catch { settingsObj = null; }
+      if (!settingsObj && typeof fsImpl.copyFileSync === 'function') {
+        fsImpl.copyFileSync(srcSettings, dstSettings);
+        if (runtimePlatform !== 'win32' && typeof fsImpl.chmodSync === 'function') {
+          try { fsImpl.chmodSync(dstSettings, 0o600); } catch {}
+        }
+        return;
+      }
+    }
+    if (!settingsObj || typeof settingsObj !== 'object' || Array.isArray(settingsObj)) {
+      if (!targetCwd) return;
+      settingsObj = { allowNonWorkspaceAccess: true, trustedWorkspaces: [] };
+    }
+    let mutated = !fsImpl.existsSync(dstSettings);
+    if (settingsObj.allowNonWorkspaceAccess === undefined) {
+      settingsObj.allowNonWorkspaceAccess = true;
+      mutated = true;
+    }
+    if (targetCwd && typeof targetCwd === 'string' && targetCwd.trim()) {
+      const resolvedCwd = path.resolve(targetCwd.trim());
+      const existingList = Array.isArray(settingsObj.trustedWorkspaces)
+        ? settingsObj.trustedWorkspaces.filter((x) => typeof x === 'string' && x.trim())
+        : [];
+      const normTarget = runtimePlatform === 'win32' ? resolvedCwd.toLowerCase() : resolvedCwd;
+      const hasWorkspace = existingList.some((item) => {
+        const normItem = runtimePlatform === 'win32' ? path.resolve(item).toLowerCase() : path.resolve(item);
+        return normItem === normTarget;
+      });
+      if (!hasWorkspace) {
+        existingList.push(resolvedCwd);
+        settingsObj.trustedWorkspaces = existingList;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      writeSecureTokenFile(dstSettings, JSON.stringify(settingsObj, null, 2), { _fs: fsImpl, _platform: runtimePlatform });
+    }
+  } catch {}
+}
+
+/**
+ * 轻量只读检查隔离目录最新一份 CLI 日志末尾是否存在服务端 ToS 账号停用 403 记录。
+ */
+function inspectLatestIsolatedLogSuspension(isolatedDir, detectFn, options = {}) {
+  if (typeof detectFn !== 'function') return null;
+  const fsImpl = options._fs || fs;
+  try {
+    const logDir = path.join(isolatedDir, 'log');
+    if (!fsImpl.existsSync(logDir) || typeof fsImpl.readdirSync !== 'function') return null;
+    const files = fsImpl.readdirSync(logDir).filter((f) => /^cli-.*\.log$/i.test(f)).sort();
+    if (!files.length) return null;
+    const latestPath = path.join(logDir, files[files.length - 1]);
+    const st = fsImpl.statSync(latestPath);
+    if (!st || !st.isFile() || st.size <= 0) return null;
+    const minUpdatedMs = Number(options.minLogMtimeMs || 0);
+    if (minUpdatedMs > 0 && Number(st.mtimeMs || 0) < minUpdatedMs) return null;
+    let tailText = '';
+    if (typeof fsImpl.openSync === 'function' && typeof fsImpl.readSync === 'function' && typeof fsImpl.closeSync === 'function') {
+      const readLen = Math.min(16384, st.size);
+      const buf = Buffer.alloc(readLen);
+      const fd = fsImpl.openSync(latestPath, 'r');
+      try {
+        const bytes = fsImpl.readSync(fd, buf, 0, readLen, Math.max(0, st.size - readLen));
+        tailText = buf.subarray(0, bytes).toString('utf8');
+      } finally {
+        fsImpl.closeSync(fd);
+      }
+    } else if (typeof fsImpl.readFileSync === 'function') {
+      tailText = String(fsImpl.readFileSync(latestPath, 'utf8') || '').slice(-16384);
+    }
+    return detectFn(tailText);
+  } catch {
+    return null;
+  }
+}
+
 function pruneStaleCliRunnerScripts(stateDir, options = {}) {
   const fsImpl = options._fs || fs;
   const maxAgeMs = Number.isFinite(options.maxAgeMs) ? options.maxAgeMs : 3600 * 1000;
@@ -990,7 +1152,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
   }
 
   const queryRaw = targetAccount.trim();
-  const { getSharedAccountsManager, normalizeEmail } = require('./meter-accounts');
+  const { getSharedAccountsManager, normalizeEmail, detectAccountSuspendedSignal } = require('./meter-accounts');
   const mgr = getSharedAccountsManager({ stateDir: options.stateDir, forceNew: Boolean(options.stateDir) });
   const store = mgr.loadStore();
   const accounts = store.accounts || {};
@@ -1020,7 +1182,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
     };
   }
 
-  const cred = matchedAccount.credential || {};
+  let cred = { ...(matchedAccount.credential || {}) };
   if (!cred.accessToken && !cred.refreshToken) {
     return {
       ok: false,
@@ -1033,9 +1195,91 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
   const safeDirName = matchedAccount.email.toLowerCase().replace(/[@.]/g, '_');
   const isolatedDir = path.resolve(profilesBaseDir, safeDirName);
   const appDataSubdir = computeGeminiRelativeAppDataSubdir(home, isolatedDir);
+
+  if (options.allowSuspendedAccount !== true) {
+    const storeSusp = detectAccountSuspendedSignal(matchedAccount)
+      || detectAccountSuspendedSignal(matchedAccount.quotaError || matchedAccount.lastQuotaError || matchedAccount.authError);
+    const logSusp = !storeSusp
+      ? inspectLatestIsolatedLogSuspension(isolatedDir, detectAccountSuspendedSignal, {
+          _fs: fsImpl,
+          minLogMtimeMs: Number(matchedAccount.updatedAt || 0)
+        })
+      : null;
+    const suspHit = storeSusp || logSusp;
+    if (suspHit && suspHit.suspended) {
+      if (!storeSusp && !options._fs && typeof mgr.markAccountSuspended === 'function') {
+        try { mgr.markAccountSuspended(matchedAccount.email, suspHit.reason); } catch {}
+      }
+      return {
+        ok: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: `账号 ${matchedAccount.email} 已被服务端停用 (ToS HTTP 403)，无法发起模型对话，请切换其他可用账号`,
+        suspendedReason: suspHit.reason,
+        email: matchedAccount.email
+      };
+    }
+  }
+
+  const rawExpiresMs = cred.expiresAt
+    ? (typeof cred.expiresAt === 'number' ? cred.expiresAt : Date.parse(String(cred.expiresAt)))
+    : NaN;
+  const needsTokenRefresh = !cred.accessToken || (Number.isFinite(rawExpiresMs) && (rawExpiresMs - Date.now() < 5 * 60 * 1000));
+  const canAutoRefresh = options.autoRefreshToken !== false
+    && Boolean(cred.refreshToken)
+    && (
+      typeof options._refreshAccountToken === 'function'
+      || (
+        process.env.AG_METER_TEST_MODE !== '1'
+        && !options._fs
+        && !/^mock_/i.test(String(cred.refreshToken))
+        && !/^mock_/i.test(String(cred.accessToken || ''))
+      )
+    );
+  if (needsTokenRefresh && canAutoRefresh) {
+    try {
+      const refreshed = typeof options._refreshAccountToken === 'function'
+        ? await options._refreshAccountToken(matchedAccount.email, matchedAccount)
+        : await mgr.ensureFreshTokenForAccount(matchedAccount.email, { directQueryEnabled: true });
+      if (refreshed && typeof refreshed === 'object' && refreshed.accessToken) {
+        cred = {
+          ...cred,
+          ...refreshed,
+          refreshToken: refreshed.refreshToken || cred.refreshToken
+        };
+      }
+    } catch (refreshErr) {
+      const errSusp = detectAccountSuspendedSignal(refreshErr?.message || refreshErr);
+      if (errSusp?.suspended && options.allowSuspendedAccount !== true) {
+        return {
+          ok: false,
+          code: 'ACCOUNT_SUSPENDED',
+          error: `账号 ${matchedAccount.email} 已被服务端停用 (ToS HTTP 403)，无法发起模型对话，请切换其他可用账号`,
+          suspendedReason: errSusp.reason,
+          email: matchedAccount.email
+        };
+      }
+      const alreadyExpired = !cred.accessToken || (Number.isFinite(rawExpiresMs) && rawExpiresMs <= Date.now());
+      if (refreshErr?.isAuthInvalid && alreadyExpired) {
+        return {
+          ok: false,
+          code: 'ACCOUNT_AUTH_INVALID',
+          error: `账号 ${matchedAccount.email} 授权凭据已失效 (${refreshErr.message || 'invalid_grant'})，请先在多账号管理中重新登录授权`,
+          email: matchedAccount.email
+        };
+      }
+    }
+  }
+
   try {
     ensureSecureProfileDir(isolatedDir, { _fs: fsImpl, _platform: runtimePlatform });
     unlinkLegacyProfileSymlinksSafely(isolatedDir, { _fs: fsImpl, _platform: runtimePlatform });
+
+    const finalExpiresMs = cred.expiresAt
+      ? (typeof cred.expiresAt === 'number' ? cred.expiresAt : Date.parse(String(cred.expiresAt)))
+      : NaN;
+    const isoExpiry = Number.isFinite(finalExpiresMs)
+      ? new Date(finalExpiresMs).toISOString()
+      : new Date(Date.now() + 3600000).toISOString();
 
     const tokenFile = path.join(isolatedDir, 'antigravity-oauth-token');
     const unifiedTokenFile = path.join(isolatedDir, 'antigravity-unified-oauth-token');
@@ -1045,7 +1289,7 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
         access_token: cred.accessToken || '',
         token_type: 'Bearer',
         refresh_token: cred.refreshToken || '',
-        expiry: cred.expiresAt ? new Date(cred.expiresAt).toISOString() : new Date(Date.now() + 3600000).toISOString()
+        expiry: isoExpiry
       },
       auth_method: 'consumer',
       id_token_email: matchedAccount.email,
@@ -1059,22 +1303,14 @@ async function resolveCliAccountProfile(accountQuery, options = {}) {
     }
     writeSecureTokenFile(path.join(isolatedDir, 'keyring-marker-disabled'), '1', { _fs: fsImpl, _platform: runtimePlatform });
 
-    try {
-      const srcSettings = path.join(cliAppDataDir, 'settings.json');
-      const dstSettings = path.join(isolatedDir, 'settings.json');
-      if (fsImpl.existsSync(srcSettings) && !fsImpl.existsSync(dstSettings) && typeof fsImpl.copyFileSync === 'function') {
-        fsImpl.copyFileSync(srcSettings, dstSettings);
-        if (runtimePlatform !== 'win32' && typeof fsImpl.chmodSync === 'function') {
-          try { fsImpl.chmodSync(dstSettings, 0o600); } catch {}
-        }
-      }
-    } catch {}
+    ensureIsolatedProfileOnboardingState(cliAppDataDir, isolatedDir, { _fs: fsImpl, _platform: runtimePlatform });
+    syncIsolatedProfileSettings(cliAppDataDir, isolatedDir, options.cwd || null, { _fs: fsImpl, _platform: runtimePlatform });
 
     return {
       ok: true,
       isolated: true,
       email: matchedAccount.email,
-      accountRecord: matchedAccount,
+      accountRecord: { ...matchedAccount, credential: cred },
       isolatedDir,
       appDataSubdir,
       tokenFile,
@@ -1105,15 +1341,16 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
     return wsInfo;
   }
 
-  const accProfile = await resolveCliAccountProfile(options.account || options.email, options);
+  const accProfile = await resolveCliAccountProfile(options.account || options.email, {
+    ...options,
+    cwd: wsInfo.cwd
+  });
   if (!accProfile.ok) {
     return accProfile;
   }
 
   const cwd = wsInfo.cwd;
-  const model = (typeof options.model === 'string' && /^[a-zA-Z0-9._-]+$/.test(options.model.trim()))
-    ? options.model.trim()
-    : 'gemini-3.8-flash-high';
+  const model = sanitizeCliModelName(options.model, DEFAULT_CLI_MODEL);
   const extraArgs = Array.isArray(options.args)
     ? options.args.filter(a => typeof a === 'string' && a.trim().length > 0 && !/[\r\n\0]/.test(a))
     : [];
@@ -1677,6 +1914,8 @@ async function launchCliSession(options = {}, ownerHwnd = 0) {
 }
 
 module.exports = {
+  DEFAULT_CLI_MODEL,
+  sanitizeCliModelName,
   windowsTerminalPlacement,
   conversationWorkspaces,
   extractWorkspacePathFromUri,

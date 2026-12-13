@@ -414,7 +414,7 @@ function detectAccountSuspendedSignal(input) {
   if (typeof input === 'string') {
     const s = input.trim();
     if (!s) return null;
-    if (/(?:account[_\s-]?suspended|tos[_\s-]?violation|account[_\s-]?disabled|terms\s+of\s+service\s+violation|your\s+account\s+(?:has\s+been\s+)?(?:suspended|disabled)|账号已被停用|帳號已被停用|违反服务条款|違反服務條款)/i.test(s)) {
+    if (/(?:account[_\s-]?suspended|tos[_\s-]?violation|account[_\s-]?disabled|terms\s+of\s+service\s+violation|violation\s+of\s+terms\s+of\s+service|service\s+has\s+been\s+disabled\s+in\s+this\s+account|your\s+account\s+(?:has\s+been\s+)?(?:suspended|disabled)|账号已被停用|帳號已被停用|违反服务条款|違反服務條款)/i.test(s)) {
       return { suspended: true, reason: s.slice(0, 200) };
     }
     return null;

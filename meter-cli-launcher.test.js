@@ -1317,3 +1317,142 @@ test('DWM helper 进程缓存、瞬态关窗退出码 3 与并发单飞锁校验
     fs.rmSync(tmpState, { recursive: true, force: true });
   }
 });
+
+test('V21-P0-0: CLI 默认模型升级 gemini-4-carbon-high、ToS 403 停用前置拦截、临期 Token 自动预刷新与隔离 Onboarding/TrustedWorkspaces 同步', async () => {
+  const { DEFAULT_CLI_MODEL, sanitizeCliModelName } = require('./meter-cli-launcher');
+  const { detectAccountSuspendedSignal } = require('./meter-accounts');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v21-p0-0-'));
+  try {
+    // 1. 默认模型升级与显示名参数安全清洗
+    assert.equal(DEFAULT_CLI_MODEL, 'gemini-4-carbon-high');
+    assert.equal(sanitizeCliModelName(undefined), 'gemini-4-carbon-high');
+    assert.equal(sanitizeCliModelName('Gemini 4 Carbon (High)'), 'Gemini 4 Carbon (High)');
+    assert.equal(sanitizeCliModelName('--dangerously-skip-permissions'), 'gemini-4-carbon-high');
+    assert.equal(sanitizeCliModelName('bad"quote'), 'gemini-4-carbon-high');
+
+    // 2. Google 线上真机 ToS 403 停用原文精准命中
+    const tosErr = 'PERMISSION_DENIED (code 403): This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.';
+    const susp = detectAccountSuspendedSignal(tosErr);
+    assert.ok(susp && susp.suspended === true, '必须识别 Google 官方 service has been disabled in this account for violation of Terms of Service');
+
+    // 3. 构造主 CLI 目录与多账号状态库
+    const stateDir = path.join(tmpDir, 'state');
+    const cliAppDir = path.join(tmpDir, '.gemini', 'antigravity-cli');
+    const profilesDir = path.join(cliAppDir, 'profiles');
+    const targetWorkspace = path.join(tmpDir, 'workspace-new-v21');
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.mkdirSync(cliAppDir, { recursive: true });
+    fs.mkdirSync(targetWorkspace, { recursive: true });
+
+    const mainSettingsPath = path.join(cliAppDir, 'settings.json');
+    fs.writeFileSync(mainSettingsPath, JSON.stringify({
+      allowNonWorkspaceAccess: true,
+      trustedWorkspaces: [path.join(tmpDir, 'old-ws')]
+    }, null, 2), 'utf8');
+    fs.writeFileSync(path.join(cliAppDir, 'jetski_state.pbtxt'), [
+      'post_onboarding: {',
+      '  completed_steps: POST_ONBOARDING_STEP_TYPE_MANAGER_WELCOME',
+      '}',
+      'installation_uuid: "11111111-1111-4111-8111-111111111111"',
+      ''
+    ].join('\n'), 'utf8');
+
+    const fakeCli = path.join(tmpDir, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    fs.writeFileSync(fakeCli, 'stub', { mode: 0o755 });
+
+    const expiredIso = new Date(Date.now() - 600000).toISOString();
+    const storeFile = path.join(stateDir, 'accounts_v1.json');
+    fs.writeFileSync(storeFile, JSON.stringify({
+      version: 1,
+      accounts: {
+        'healthy@example.com': {
+          email: 'healthy@example.com',
+          credential: {
+            accessToken: 'expired_real_tok',
+            refreshToken: 'valid_real_refresh',
+            expiresAt: expiredIso
+          }
+        },
+        'banned@example.com': {
+          email: 'banned@example.com',
+          quotaError: tosErr,
+          credential: {
+            accessToken: 'banned_tok',
+            refreshToken: 'banned_ref'
+          }
+        },
+        'logbanned@example.com': {
+          email: 'logbanned@example.com',
+          credential: {
+            accessToken: 'logbanned_tok',
+            refreshToken: 'logbanned_ref'
+          }
+        }
+      }
+    }), 'utf8');
+
+    // 3a. store 中记录 ToS 403 的账号直接前置拦截返回 ACCOUNT_SUSPENDED
+    const bannedRes = await resolveCliAccountProfile('banned@example.com', {
+      stateDir,
+      homeDir: tmpDir,
+      cliAppDataDir: cliAppDir,
+      cliProfilesDir: profilesDir
+    });
+    assert.equal(bannedRes.ok, false);
+    assert.equal(bannedRes.code, 'ACCOUNT_SUSPENDED');
+
+    // 3b. 隔离目录最新 cli-*.log 中记录 ToS 403 的账号也被自动识别拦截
+    const logBannedLogDir = path.join(profilesDir, 'logbanned_example_com', 'log');
+    fs.mkdirSync(logBannedLogDir, { recursive: true });
+    fs.writeFileSync(path.join(logBannedLogDir, 'cli-20261213_115119.log'), `E1213 11:51:25 errorreport.go:287] ${tosErr}\n`, 'utf8');
+    const logBannedRes = await resolveCliAccountProfile('logbanned@example.com', {
+      stateDir,
+      homeDir: tmpDir,
+      cliAppDataDir: cliAppDir,
+      cliProfilesDir: profilesDir
+    });
+    assert.equal(logBannedRes.ok, false);
+    assert.equal(logBannedRes.code, 'ACCOUNT_SUSPENDED');
+
+    // 3c. 过期 Token 自动预刷新、同步独立 UUID 的 jetski_state.pbtxt 并将目标 cwd 注入隔离 trustedWorkspaces
+    let refreshCalled = 0;
+    const freshExp = new Date(Date.now() + 3600000).toISOString();
+    const dryLaunch = await launchCliSession({
+      cliPath: fakeCli,
+      cwd: targetWorkspace,
+      homeDir: tmpDir,
+      cliAppDataDir: cliAppDir,
+      cliProfilesDir: profilesDir,
+      stateDir,
+      account: 'healthy@example.com',
+      dryRun: true,
+      _refreshAccountToken: async (email) => {
+        refreshCalled += 1;
+        assert.equal(email, 'healthy@example.com');
+        return {
+          accessToken: 'refreshed_live_tok_9876',
+          refreshToken: 'valid_real_refresh',
+          expiresAt: freshExp
+        };
+      }
+    });
+    assert.equal(dryLaunch.ok, true);
+    assert.equal(refreshCalled, 1, '过期凭据在启动隔离 CLI 前必须触发预刷新');
+    assert.equal(dryLaunch.model, 'gemini-4-carbon-high', '未显式指定模型时默认采用 gemini-4-carbon-high');
+    assert.equal(dryLaunch.env.JETSKI_OAUTH_TOKEN, '***9876');
+
+    const writtenTok = JSON.parse(fs.readFileSync(path.join(dryLaunch.isolatedDir, 'antigravity-oauth-token'), 'utf8'));
+    assert.equal(writtenTok.token.access_token, 'refreshed_live_tok_9876');
+
+    const isoPbtxt = fs.readFileSync(path.join(dryLaunch.isolatedDir, 'jetski_state.pbtxt'), 'utf8');
+    assert.ok(isoPbtxt.includes('POST_ONBOARDING_STEP_TYPE_MANAGER_WELCOME'));
+    assert.equal(isoPbtxt.includes('11111111-1111-4111-8111-111111111111'), false, '隔离目录 installation_uuid 必须独立生成，不得复用主目录 UUID');
+
+    const isoSettings = JSON.parse(fs.readFileSync(path.join(dryLaunch.isolatedDir, 'settings.json'), 'utf8'));
+    assert.ok(isoSettings.trustedWorkspaces.includes(path.resolve(targetWorkspace)), '目标 cwd 必须自动合入隔离 settings.json trustedWorkspaces');
+    const mainSettingsAfter = JSON.parse(fs.readFileSync(mainSettingsPath, 'utf8'));
+    assert.equal(mainSettingsAfter.trustedWorkspaces.includes(path.resolve(targetWorkspace)), false, '主目录 settings.json 不得被污染');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
