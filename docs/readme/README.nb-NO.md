@@ -164,7 +164,7 @@ node cli.js status
 > - **Null eksterne avhengigheter**: Bruker den innebygde ASAR-motoren i ren Node.js ([`asar-engine.js`](../../asar-engine.js)); `npm install` er ikke nødvendig.
 > - **Omfang av `node cli.js live`**: Ikke-destruktiv CDP-hurtiginjeksjon (og hurtigtilkoblingen under installasjon) **laster kun frontend-visningslaget for å inspisere grensesnittoppsett og rendrede tekster**. Den kan ikke oppdatere kjørende hovedprosesskroker (`meter-main.js`), preload-broer (`preload`) eller nye bakgrunnsmoduler (`meter-enhance.js`). Behandle aldri `live`-injeksjon som fullstendig oppgraderingsverifisering.
 > - **Ikke tvangsavslutt vertsprosessen inne fra en samtaleøkt**: Avslutt aldri `Antigravity.exe` fra en aktiv Antigravity-økt; la brukeren lukke og starte klienten manuelt etter varig installasjon før `status` kontrolleres.
-> - **Grenser for lokalisering og kontekst**: Installereren verifiserer SHA-256-kontrollsummer for uendrede filer for å oppdage utilsiktede endringer fra andre oppdateringer. Visning av et oppdatert budsjett eller lastet oppdatering beviser ikke at en reell ekstra lang forespørsel blir godtatt av serveren.
+> - **Grenser for lokalisering og kontekst**: Installereren verifiserer SHA-256-kontrollsummer for uendrede filer for å oppdage utilsiktede endringer i andre programrettelser. Visning av et oppdatert budsjett eller lastet oppdatering beviser ikke at en reell ekstra lang forespørsel blir godtatt av serveren.
 
 ---
 
@@ -218,7 +218,7 @@ node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 
 # 7. Vis / bruk / gjenopprett systemutvidelser (prompt-nivå, kinesiske titler, klientspråk, merkevarevisning)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
