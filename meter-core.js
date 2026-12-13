@@ -15201,13 +15201,20 @@
       );
       if (contextTokens > 0) prevCtxByAgent.set(agentKey, contextTokens);
 
-      const tsMs = Number(c.endedAtMs || c.timestamp || c.startedAtMs || 0) || (nowMs - (mergedRawCalls.length - i) * 5000);
+      const rawStartMs = Number(c.startedAtMs || 0) || 0;
+      const rawEndMs = Number(c.endedAtMs || 0) || 0;
+      const rawTsMs = Number(c.timestamp || 0) || 0;
+      const hasRealTs = rawStartMs > 0 || rawEndMs > 0 || rawTsMs > 0;
+      const tsMs = (rawEndMs || rawTsMs || rawStartMs) || (nowMs - (mergedRawCalls.length - i) * 5000);
       const ttftSec = (c.ttftSec != null && Number.isFinite(Number(c.ttftSec)) && Number(c.ttftSec) >= 0) ? Number(c.ttftSec) : null;
       if (ttftSec != null) rawCoverage.ttftSec += 1;
       const streamingSec = (c.streamingSec != null && Number.isFinite(Number(c.streamingSec)) && Number(c.streamingSec) >= 0) ? Number(c.streamingSec) : null;
       const modelDurationSec = (c.durationSec != null && Number.isFinite(Number(c.durationSec)) && Number(c.durationSec) >= 0)
         ? Number(c.durationSec)
         : ((ttftSec != null && streamingSec != null) ? Number((ttftSec + streamingSec).toFixed(3)) : null);
+      const durMs = modelDurationSec != null ? Math.round(modelDurationSec * 1000) : 0;
+      const reqStartMs = rawStartMs > 0 ? rawStartMs : (rawEndMs > 0 && durMs > 0 ? Math.max(1, rawEndMs - durMs) : rawTsMs);
+      const reqEndMs = rawEndMs > 0 ? rawEndMs : (rawTsMs > 0 ? rawTsMs : (rawStartMs > 0 ? rawStartMs + durMs : 0));
       const tps = (c.streamingTps != null && Number.isFinite(Number(c.streamingTps)) && Number(c.streamingTps) > 0 && Number(c.streamingTps) <= 1500)
         ? Number(c.streamingTps)
         : ((c.tps != null && Number.isFinite(Number(c.tps)) && Number(c.tps) > 0 && Number(c.tps) <= 1500) ? Number(c.tps) : null);
@@ -15233,6 +15240,9 @@
         stepIndex,
         turnIndex,
         timestampMs: tsMs,
+        hasRealTs,
+        reqStartMs,
+        reqEndMs,
         relSec: Number(((tsMs - nowMs) / 1000).toFixed(2)),
         agentRole,
         agentName,
@@ -15291,18 +15301,22 @@
       const agentKey = `${r.agentRole}:${r.agentName}`;
       const prevSameAgentReq = prevReqByAgent.get(agentKey) || null;
       if (r.cacheBreak) {
+        const idleGapMs = (
+          prevSameAgentReq
+          && r.hasRealTs
+          && prevSameAgentReq.hasRealTs
+          && r.reqStartMs > 0
+          && prevSameAgentReq.reqEndMs > 0
+        )
+          ? (r.reqStartMs - prevSameAgentReq.reqEndMs)
+          : -1;
         if (prevSameAgentReq && r.model !== prevSameAgentReq.model) {
           r.cacheBreakReason = 'model_switch';
           r.cacheBreakIdleSec = null;
           r.cacheBreakPrevModel = prevSameAgentReq.model;
-        } else if (
-          prevSameAgentReq
-          && r.timestampMs > 0
-          && prevSameAgentReq.timestampMs > 0
-          && (r.timestampMs - prevSameAgentReq.timestampMs) >= 300000
-        ) {
+        } else if (idleGapMs >= 300000) {
           r.cacheBreakReason = 'idle_ttl';
-          r.cacheBreakIdleSec = Math.round((r.timestampMs - prevSameAgentReq.timestampMs) / 1000);
+          r.cacheBreakIdleSec = Math.round(idleGapMs / 1000);
           r.cacheBreakPrevModel = null;
         } else {
           r.cacheBreakReason = 'prefix_mutated';

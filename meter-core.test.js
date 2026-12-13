@@ -6753,4 +6753,58 @@ test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误�
   assert.equal(main5.cacheBreak, true);
   assert.equal(main5.cacheBreakReason, 'prefix_mutated');
   assert.equal(main5.cacheBreakIdleSec, null);
+
+  // V21-P0-1b: 真实空闲仅 90s (<300s) 但当前请求自身慢 TTFT + 长思考耗时 250s (endedAtMs - prev.endedAtMs = 340s >= 300s)
+  // 必须按 reqStartMs - prev.reqEndMs (90s) 判定为 prefix_mutated，绝不冤枉为 idle_ttl；且缺失真实时间戳时不误判 idle_ttl
+  const timingLedger = buildFullSessionLedger({
+    nowMs: t0 + 900000,
+    calls: [
+      {
+        callId: 'prev-req',
+        stepIndex: 1,
+        turnIndex: 1,
+        startedAtMs: t0 - 10000,
+        endedAtMs: t0,
+        agentRole: 'main',
+        model: 'claude-opus-5-5',
+        inputTokens: 4000,
+        cacheReadTokens: 96000,
+        outputTokens: 500,
+        status: 'completed'
+      },
+      {
+        callId: 'long-think-req',
+        stepIndex: 2,
+        turnIndex: 2,
+        startedAtMs: t0 + 90000,
+        endedAtMs: t0 + 340000,
+        durationSec: 250,
+        agentRole: 'main',
+        model: 'claude-opus-5-5',
+        inputTokens: 95000,
+        cacheReadTokens: 10000,
+        outputTokens: 4000,
+        status: 'completed'
+      },
+      {
+        callId: 'no-real-ts-req',
+        stepIndex: 3,
+        turnIndex: 3,
+        agentRole: 'main',
+        model: 'claude-opus-5-5',
+        inputTokens: 98000,
+        cacheReadTokens: 8000,
+        outputTokens: 600,
+        status: 'completed'
+      }
+    ]
+  });
+  const longThinkRec = timingLedger.requests.find((r) => r.callId === 'long-think-req');
+  assert.equal(longThinkRec.cacheBreak, true);
+  assert.equal(longThinkRec.cacheBreakReason, 'prefix_mutated', '空闲 90s + 自身长耗时 250s 绝不可误判为 idle_ttl');
+  assert.equal(longThinkRec.cacheBreakIdleSec, null);
+
+  const noRealTsRec = timingLedger.requests.find((r) => r.callId === 'no-real-ts-req');
+  assert.equal(noRealTsRec.cacheBreak, true);
+  assert.equal(noRealTsRec.cacheBreakReason, 'prefix_mutated', '缺失真实时间戳的合成记录不得与真实时间戳混算误报 idle_ttl');
 });

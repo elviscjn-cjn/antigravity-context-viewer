@@ -199211,7 +199211,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       if (r.retryCount > 0) tags.push(scopeLink('flag:retry', `<span class="fsp-wa">${escHtml(tr('fsp.flag.retryN', { n: r.retryCount }))}</span>`));
       if (r.cacheBreak) {
         const brTip = formatCacheBreakTip(r);
-        tags.push(scopeLink('flag:cache_break', `<span class="fsp-wa"${brTip ? ` title="${escHtml(brTip)}"` : ''}>${escHtml(tr('fsp.flag.cache_break'))}</span>`, brTip));
+        tags.push(scopeLink('flag:cache_break', `<span class="fsp-wa">${escHtml(tr('fsp.flag.cache_break'))}</span>`, brTip));
       }
       if (r.compactedFrom > 0) tags.push(scopeLink('flag:compacted', `<span class="fsp-ok">${escHtml(tr('fsp.flag.compacted'))}</span>`));
       return tags.join(' ') || '<span class="fsp-mu">—</span>';
@@ -204372,7 +204372,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
         if (flagList.length) {
           html += `<div class="fsp-tags">${flagList.map((f) => {
             const fTip = f === 'cache_break' ? formatCacheBreakTip(r) : '';
-            return scopeLink(`flag:${f}`, `<em${fTip ? ` title="${escHtml(fTip)}"` : ''}>${escHtml(tr(`fsp.flag.${f}`))}</em>`, fTip);
+            return scopeLink(`flag:${f}`, `<em>${escHtml(tr(`fsp.flag.${f}`))}</em>`, fTip);
           }).join('')}</div>`;
         }
         const reqKvRows = [
@@ -206988,7 +206988,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = AGStatusPi
       const scan = input.scan && typeof input.scan === 'object' ? input.scan : null;
       const calls = Array.isArray(input.calls) ? input.calls : null;
       const summarizeCall = (c) => (c && typeof c === 'object')
-        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.model || c.modelId || ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.costUSD ?? c.apiCostUsd ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
+        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.model || c.modelId || ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.costUSD ?? c.apiCostUsd ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.startedAtMs ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
         : '';
 
       const cLen = calls ? calls.length : -1;
@@ -236124,7 +236124,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: '9af5be170e8ccc95',
+    buildId: '377ad0289b6dadf6',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,
