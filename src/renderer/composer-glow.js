@@ -18,6 +18,7 @@
   const COMPOSER_GLOW_STYLE_TAG_ID = 'ag-composer-glow-styles';
   const COMPOSER_GLOW_STORAGE_KEY = 'ag_composer_glow_prefs_v1';
   const COMPOSER_GLOW_SEND_DEDUPE_MS = 360;
+  const COMPOSER_GLOW_LAYOUT_PULSE_MS = 360;
   const COMPOSER_GLOW_IME_GRACE_MS = 70;
   const COMPOSER_GLOW_SEND_DURATION_MS = 860;
   const COMPOSER_GLOW_IDLE_EPSILON = 0.001;
@@ -1143,7 +1144,7 @@
      单输入框光效实例
      ---------------------------------------------------------------------- */
   function createComposerGlowInstance(shell, controllerCtx) {
-    const { doc, win, getConfig, getIsLightTheme, getReducedMotion, getHostSendKeyPref, onWake, onFrameDrawn, getCanvasContextFactory } = controllerCtx;
+    const { doc, win, getConfig, getIsLightTheme, getReducedMotion, getHostSendKeyPref, onWake, onLayoutPulse, onFrameDrawn, getCanvasContextFactory } = controllerCtx;
 
     let disposed = false;
     let engine = 'webgl'; // 'webgl' | 'css-fallback'
@@ -1160,6 +1161,7 @@
     let fallbackHaloEl = null;
 
     let resizeObserver = null;
+    const observedLayoutNodes = new Set();
     let editorMutationObserver = null;
     let observedEditor = null;
 
@@ -1470,7 +1472,7 @@
       }
       const now = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const wasDirty = instState.geometryDirty;
-      syncStackingZIndex(!allowStackCache || wasDirty, now);
+      syncStackingZIndex(!allowStackCache ? true : (instState.lastStackSyncAt <= 0), now);
       if (!isElementVisiblyRendered(shell, win)) {
         instState.rect = { left: 0, top: 0, width: 0, height: 0, radius: 16 };
         instState.geometryDirty = false;
@@ -1515,12 +1517,17 @@
 
         const pw = Math.max(1, Math.round(cssW * dpr));
         const ph = Math.max(1, Math.round(cssH * dpr));
+        let canvasBufferCleared = false;
         if (canvas.width !== pw || canvas.height !== ph) {
           canvas.width = pw;
           canvas.height = ph;
+          canvasBufferCleared = true;
         }
         if (engine === 'webgl' && gl) {
           gl.viewport(0, 0, pw, ph);
+        }
+        if (canvasBufferCleared && engine === 'webgl' && instState.visibility > COMPOSER_GLOW_IDLE_EPSILON) {
+          instState.dirtyStaticFrame = true;
         }
       }
 
@@ -1531,6 +1538,43 @@
         syncFallbackStyles();
       }
       return true;
+    }
+
+    function isVisibleOrActivating() {
+      if (disposed || !shell || shell.isConnected === false) return false;
+      const cfg = getConfig();
+      if (!cfg.enabled) return false;
+      return Boolean(
+        instState.sendActive
+        || instState.visibility > COMPOSER_GLOW_IDLE_EPSILON
+        || computeTargetVisibilityRaw(cfg) > COMPOSER_GLOW_IDLE_EPSILON
+      );
+    }
+
+    function syncLayoutPositionFast(nowMsHint = null) {
+      if (!isVisibleOrActivating()) {
+        instState.geometryDirty = true;
+        return false;
+      }
+      const prevLeft = instState.rect.left;
+      const prevTop = instState.rect.top;
+      const prevW = instState.rect.width;
+      const prevH = instState.rect.height;
+      const prevCanvasW = canvas ? canvas.width : 0;
+      const prevCanvasH = canvas ? canvas.height : 0;
+      const ok = syncGeometry(false, nowMsHint, true);
+      if (!ok) return false;
+      const sizeResized = canvas && (canvas.width !== prevCanvasW || canvas.height !== prevCanvasH);
+      if (sizeResized && engine === 'webgl' && instState.visibility > COMPOSER_GLOW_IDLE_EPSILON) {
+        const ts = Number.isFinite(nowMsHint) ? nowMsHint : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        stepAndRender(ts, 0);
+      }
+      return (
+        Math.abs(instState.rect.left - prevLeft) > 0.25 ||
+        Math.abs(instState.rect.top - prevTop) > 0.25 ||
+        Math.abs(instState.rect.width - prevW) > 0.25 ||
+        Math.abs(instState.rect.height - prevH) > 0.25
+      );
     }
 
     function computeTargetVisibilityRaw(cfg) {
@@ -1918,6 +1962,7 @@
       }
       try { resizeObserver?.disconnect?.(); } catch { }
       try { editorMutationObserver?.disconnect?.(); } catch { }
+      observedLayoutNodes.clear();
       resizeObserver = null;
       editorMutationObserver = null;
       observedEditor = null;
@@ -1966,28 +2011,64 @@
     shell.addEventListener('click', onClickCapture, true);
     shell.addEventListener('submit', onSubmitCapture, true);
 
-    if (typeof ResizeObserver === 'function') {
-      resizeObserver = new ResizeObserver(() => {
+    function observeLayoutNode(node) {
+      if (!resizeObserver || !node || observedLayoutNodes.has(node) || observedLayoutNodes.size >= 56) return;
+      if (node.nodeType !== 1) return;
+      if (node.getAttribute?.('data-ag-composer-glow')) return;
+      const tag = String(node.tagName || '').toUpperCase();
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'HEAD' || tag === 'CANVAS') return;
+      try {
+        resizeObserver.observe(node);
+        observedLayoutNodes.add(node);
+      } catch { }
+    }
+
+    function rebindLayoutResizeObservers() {
+      if (!resizeObserver || disposed) return;
+      observeLayoutNode(shell);
+      // 沿完整工作区分栏祖先链向上观察至 body（覆盖 .monaco-workbench / split-view 等深层弹性容器），
+      // 并同步观察每层分栏容器的直接兄弟面板节点，确保点击文件展开/关闭右侧栏导致定宽输入框纯水平平移时同帧同步 (#264)
+      let prevAnc = shell;
+      let anc = shell.parentElement;
+      for (let depth = 0; anc && depth < 16 && anc !== doc.body && anc !== doc.documentElement; depth += 1) {
+        observeLayoutNode(anc);
+        const kids = anc.children;
+        if (kids && kids.length > 1 && kids.length <= 12) {
+          for (let i = 0; i < kids.length; i += 1) {
+            const sib = kids[i];
+            if (sib && sib !== prevAnc) observeLayoutNode(sib);
+          }
+        }
+        prevAnc = anc;
+        anc = anc.parentElement;
+      }
+      try {
+        const landmarks = doc.querySelectorAll
+          ? doc.querySelectorAll('[data-testid="sidebar"], [data-testid*="panel"], aside, [role="navigation"], [role="complementary"], .monaco-workbench, .monaco-workbench .part, .split-view-view')
+          : (doc.querySelector ? [doc.querySelector('[data-testid="sidebar"], aside, [role="navigation"]')].filter(Boolean) : []);
+        for (let i = 0; i < landmarks.length && i < 20; i += 1) {
+          observeLayoutNode(landmarks[i]);
+        }
+      } catch { }
+    }
+
+    const ResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+    if (typeof ResizeObserverCtor === 'function') {
+      resizeObserver = new ResizeObserverCtor(() => {
         if (disposed) return;
         instState.geometryDirty = true;
-        if (doc?.documentElement?.getAttribute?.('data-pane-resizing') === 'true') return;
         rebindEditorObserver();
-        if (instState.visibility > COMPOSER_GLOW_IDLE_EPSILON || computeTargetVisibilityRaw(getConfig()) > COMPOSER_GLOW_IDLE_EPSILON) {
-          syncGeometry(false);
-          onWake('resize_observer');
+        rebindLayoutResizeObservers();
+        if (isVisibleOrActivating()) {
+          syncLayoutPositionFast();
+          if (typeof onLayoutPulse === 'function') {
+            onLayoutPulse('resize_observer');
+          } else {
+            onWake('resize_observer');
+          }
         }
       });
-      try {
-        resizeObserver.observe(shell);
-        // 同时观察输入框上层布局容器与侧栏，确保拖动侧栏平移定宽输入框时也能即时同步
-        let anc = shell.parentElement;
-        for (let depth = 0; anc && depth < 4 && anc !== doc.body && anc !== doc.documentElement; depth += 1) {
-          resizeObserver.observe(anc);
-          anc = anc.parentElement;
-        }
-        const sidebarEl = doc.querySelector?.('[data-testid="sidebar"], aside, [role="navigation"]');
-        if (sidebarEl) resizeObserver.observe(sidebarEl);
-      } catch { }
+      rebindLayoutResizeObservers();
     }
 
     rebindEditorObserver();
@@ -1997,6 +2078,9 @@
     return {
       shell,
       syncGeometry,
+      syncLayoutPositionFast,
+      isVisibleOrActivating,
+      rebindLayoutResizeObservers,
       syncThemeAttr,
       markDirtyAndSync,
       refreshDomInputState,
@@ -2055,6 +2139,8 @@
 
     const instances = new Map(); // shellEl -> ComposerGlowInstance
     let rafId = null;
+    let layoutPulseRafId = null;
+    let layoutPulseUntilMs = 0;
     let throttleTimerId = null;
     let idleSleepTimerId = null;
     let idleSleeping = false;
@@ -2180,7 +2266,18 @@
       return Boolean(hostOverlayHidden && !(config.enabled && config.trigger === 'always'));
     }
 
+    function cancelLayoutPulse() {
+      layoutPulseUntilMs = 0;
+      if (layoutPulseRafId !== null) {
+        try {
+          (win?.cancelAnimationFrame || cancelAnimationFrame)(layoutPulseRafId);
+        } catch { }
+        layoutPulseRafId = null;
+      }
+    }
+
     function cancelLoop() {
+      cancelLayoutPulse();
       if (throttleTimerId !== null) {
         try {
           (win?.clearTimeout || clearTimeout)(throttleTimerId);
@@ -2324,12 +2421,104 @@
       }
     }
 
-    function onUserActivityWake() {
+    function anyInstanceVisibleForLayoutFollow() {
+      if (disposed || !config.enabled || isHostOverlayBlocking() || isDocumentHidden() || instances.size === 0) {
+        return false;
+      }
+      for (const inst of instances.values()) {
+        if (typeof inst.isVisibleOrActivating === 'function' && inst.isVisibleOrActivating()) return true;
+      }
+      return false;
+    }
+
+    function onLayoutPulseFrame(nowMs) {
+      layoutPulseRafId = null;
+      if (disposed || !anyInstanceVisibleForLayoutFollow()) {
+        layoutPulseUntilMs = 0;
+        return;
+      }
+      const ts = Number.isFinite(nowMs) ? nowMs : getNowMs();
+      let anyMoved = false;
+      for (const inst of instances.values()) {
+        if (inst.syncLayoutPositionFast(ts)) {
+          anyMoved = true;
+        }
+      }
+      if (anyMoved && (getReducedMotion() || idleSleeping)) {
+        wake('layout_pulse_moved');
+      }
+      if (ts < layoutPulseUntilMs && anyInstanceVisibleForLayoutFollow()) {
+        const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (rafFn) {
+          layoutPulseRafId = rafFn(onLayoutPulseFrame);
+        } else {
+          layoutPulseUntilMs = 0;
+        }
+      } else {
+        layoutPulseUntilMs = 0;
+      }
+    }
+
+    /**
+     * 事件触发式 360ms 短脉冲 rAF 贴合器 (#264)：
+     * 仅在宿主分栏 ResizeObserver、分栏过渡动画或工作区外部点击/快捷键触发时启动 360ms 按需逐帧同步，
+     * 满 360ms 或隐藏/关闭时自动归零，保持空闲与日常打字 0 常驻 rAF、0% 额外 CPU。
+     */
+    function startLayoutFollowPulse(reason = 'layout_pulse') {
+      if (disposed || !anyInstanceVisibleForLayoutFollow()) return;
+      const now = getNowMs();
+      for (const inst of instances.values()) {
+        inst.syncLayoutPositionFast(now);
+      }
+      layoutPulseUntilMs = Math.max(layoutPulseUntilMs, now + COMPOSER_GLOW_LAYOUT_PULSE_MS);
+      if (idleSleeping || rafId === null) {
+        wake(reason);
+      }
+      if (layoutPulseRafId === null) {
+        const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+        if (rafFn) {
+          layoutPulseRafId = rafFn(onLayoutPulseFrame);
+        }
+      }
+    }
+
+    function isTargetInsideAnyComposerShell(target) {
+      if (!target || instances.size === 0) return false;
+      for (const shell of instances.keys()) {
+        if (target === shell || (typeof shell.contains === 'function' && shell.contains(target))) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function onWorkspaceTransitionStart(e) {
+      if (disposed || !anyInstanceVisibleForLayoutFollow()) return;
+      const target = e?.target;
+      if (!target || target?.getAttribute?.('data-ag-composer-glow')) return;
+      if (isTargetInsideAnyComposerShell(target)) return;
+      const prop = typeof e?.propertyName === 'string' ? e.propertyName.trim() : '';
+      if (prop && !/^(?:width|min-width|max-width|height|min-height|max-height|flex|flex-basis|grid-template-columns|grid-template-rows|transform|translate|left|right|top|bottom|inset|margin|margin-left|margin-right|padding)$/i.test(prop)) {
+        return;
+      }
+      startLayoutFollowPulse('workspace_transition');
+    }
+
+    function onUserActivityWake(e) {
       if (disposed || isDocumentHidden()) return;
       touchUserInteraction();
       if (!config.enabled || isHostOverlayBlocking()) return;
       if (rafId === null && throttleTimerId === null && anyInstanceNeedsTick()) {
         scheduleNextFrame();
+      }
+      const evType = String(e?.type || '');
+      if (evType === 'pointerdown' || evType === 'click') {
+        const target = e?.target;
+        if (!target?.getAttribute?.('data-ag-composer-glow') && !isTargetInsideAnyComposerShell(target)) {
+          startLayoutFollowPulse('workspace_pointer');
+        }
+      } else if (evType === 'keydown' && (e?.ctrlKey || e?.metaKey || e?.altKey)) {
+        startLayoutFollowPulse('workspace_shortcut');
       }
     }
 
@@ -2379,12 +2568,14 @@
             getReducedMotion,
             getHostSendKeyPref: () => hostSendKeyPref,
             onWake: wake,
+            onLayoutPulse: startLayoutFollowPulse,
             onFrameDrawn: () => { metrics.drawCount += 1; },
             getCanvasContextFactory: () => canvasContextFactory
           });
           instances.set(shell, inst);
         } else {
           const existing = instances.get(shell);
+          existing.rebindLayoutResizeObservers?.();
           existing.syncGeometry();
           existing.rebindEditorObserver();
           existing.refreshDomInputState(false);
@@ -2414,7 +2605,10 @@
       for (const inst of instances.values()) {
         if (inst.syncGeometry(false)) anySynced = true;
       }
-      if (anySynced) wake('viewport_change');
+      if (anySynced) {
+        startLayoutFollowPulse('viewport_change');
+        wake('viewport_change');
+      }
     }
 
     function onVisibilityChange() {
@@ -2531,13 +2725,17 @@
       win.addEventListener?.('scroll', onWindowResizeOrScroll, true);
       doc.addEventListener?.('visibilitychange', onVisibilityChange);
       doc.addEventListener?.('click', onNativeSettingsClickCapture, true);
+      doc.addEventListener?.('click', onUserActivityWake, true);
       doc.addEventListener?.('keydown', onUserActivityWake, true);
       doc.addEventListener?.('pointerdown', onUserActivityWake, true);
       doc.addEventListener?.('focusin', onUserActivityWake, true);
       doc.addEventListener?.('pointermove', onPointerActivityWake, { passive: true });
+      doc.addEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
+      doc.addEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
 
-      if (typeof ResizeObserver === 'function' && doc.documentElement) {
-        rootResizeObserver = new ResizeObserver(() => {
+      const RootResizeObserverCtor = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+      if (typeof RootResizeObserverCtor === 'function' && doc.documentElement) {
+        rootResizeObserver = new RootResizeObserverCtor(() => {
           if (!disposed) onWindowResizeOrScroll();
         });
         try { rootResizeObserver.observe(doc.documentElement); } catch { }
@@ -2546,12 +2744,19 @@
       if (watchDocumentMutations && typeof MutationObserver === 'function' && (doc.body || doc.documentElement)) {
         docObserver = new MutationObserver((mutations) => {
           if (disposed) return;
+          let externalLayoutMutated = false;
           for (const m of mutations || []) {
             const target = m?.target;
             if (target?.getAttribute?.('data-ag-composer-glow')) continue;
             const changed = [...Array.from(m?.addedNodes || []), ...Array.from(m?.removedNodes || [])];
             if (changed.length > 0 && changed.every((n) => n?.getAttribute?.('data-ag-composer-glow'))) continue;
+            if (!isTargetInsideAnyComposerShell(target)) {
+              externalLayoutMutated = true;
+            }
             scheduleSyncTargets();
+            if (externalLayoutMutated) {
+              startLayoutFollowPulse('dom_layout_mutation');
+            }
             return;
           }
         });
@@ -2596,10 +2801,13 @@
         win?.removeEventListener?.('scroll', onWindowResizeOrScroll, true);
         doc?.removeEventListener?.('visibilitychange', onVisibilityChange);
         doc?.removeEventListener?.('click', onNativeSettingsClickCapture, true);
+        doc?.removeEventListener?.('click', onUserActivityWake, true);
         doc?.removeEventListener?.('keydown', onUserActivityWake, true);
         doc?.removeEventListener?.('pointerdown', onUserActivityWake, true);
         doc?.removeEventListener?.('focusin', onUserActivityWake, true);
         doc?.removeEventListener?.('pointermove', onPointerActivityWake);
+        doc?.removeEventListener?.('transitionrun', onWorkspaceTransitionStart, true);
+        doc?.removeEventListener?.('transitionstart', onWorkspaceTransitionStart, true);
       } catch { }
 
       if (reducedMotionMql) {
@@ -2623,7 +2831,8 @@
       const p50Ms = sorted.length ? sorted[Math.floor(sorted.length * 0.5)] : 0;
       const p95Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
       return {
-        rafRunning: rafId !== null || throttleTimerId !== null,
+        rafRunning: rafId !== null || throttleTimerId !== null || layoutPulseRafId !== null,
+        layoutPulseActive: layoutPulseRafId !== null,
         idleSleeping: Boolean(idleSleeping),
         rafCallbackCount: metrics.rafCallbackCount,
         drawCount: metrics.drawCount,
@@ -3218,6 +3427,7 @@
   const exported = {
     COMPOSER_GLOW_PAD_CSS,
     COMPOSER_GLOW_EDGE_FADE_CSS,
+    COMPOSER_GLOW_LAYOUT_PULSE_MS,
     COMPOSER_GLOW_STORAGE_KEY,
     COMPOSER_GLOW_PRESETS,
     COMPOSER_GLOW_BOUNDS,

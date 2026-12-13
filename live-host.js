@@ -532,7 +532,8 @@ function buildCdpTransportBootstrapScript({
             return reject(abortErr);
           }
           const reqId = bridgeId + ':' + (++seq);
-          const timeoutMs = Number.isFinite(Number(opts && opts.timeoutMs)) ? Math.max(1000, Number(opts.timeoutMs)) : 30000;
+          const defaultRouteTimeoutMs = routePath === '/apply-update' ? 300000 : (routePath === '/accounts-action' ? 130000 : 30000);
+          const timeoutMs = Number.isFinite(Number(opts && opts.timeoutMs)) ? Math.max(1000, Number(opts.timeoutMs)) : defaultRouteTimeoutMs;
           const entry = { resolve, reject, timer: null, signal: opts && opts.signal || null, onAbort: null };
           entry.timer = setTimeout(() => {
             if (!pending.has(reqId)) return;
@@ -692,7 +693,10 @@ function buildCdpSessionFetchScript(expectedOrigin, reqUrl, method, headers, bod
   })()`;
 }
 
-function defaultForwardLocalBridgeRequest(port, secret, routePath, origin, body = {}, timeoutMs = 28000) {
+function defaultForwardLocalBridgeRequest(port, secret, routePath, origin, body = {}, timeoutMs = undefined) {
+  const effectiveTimeoutMs = Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0
+    ? Number(timeoutMs)
+    : (routePath === '/apply-update' ? 300000 : (routePath === '/accounts-action' ? 130000 : 28000));
   return new Promise((resolve) => {
     try {
       const net = require('net');
@@ -730,7 +734,7 @@ function defaultForwardLocalBridgeRequest(port, secret, routePath, origin, body 
           }
         });
       });
-      req.setTimeout(timeoutMs, () => {
+      req.setTimeout(effectiveTimeoutMs, () => {
         req.destroy();
         resolve({ ok: false, transportError: 'CDP_BRIDGE_FORWARD_TIMEOUT' });
       });
@@ -3851,7 +3855,8 @@ async function startEmbeddedLiveHost(options = {}) {
           }
         });
       });
-      req.setTimeout(15000, () => { req.destroy(); reject(new Error(`Embedded live-host timeout: ${cleanRoute}`)); });
+      const embeddedTimeoutMs = cleanRoute === '/apply-update' ? 300000 : (cleanRoute === '/accounts-action' ? 130000 : 15000);
+      req.setTimeout(embeddedTimeoutMs, () => { req.destroy(); reject(new Error(`Embedded live-host timeout: ${cleanRoute}`)); });
       req.on('error', reject);
       req.end(payload);
     });

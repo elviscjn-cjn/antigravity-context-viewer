@@ -21,6 +21,8 @@
 
 ### 性能优化与问题修复
 
+- **更新安装与解压超时阈值提升及写盘完成自愈校验 (#263)**. 将应用内更新安装子进程与压缩包解压默认超时分别提升至 `180s` 与 `120s`, 支持通过环境变量 `AG_UPDATE_INSTALL_TIMEOUT_MS` 与 `AG_UPDATE_EXTRACT_TIMEOUT_MS` 自定义覆盖 (`30s ~ 30min`), 并同步放宽前端与本地桥接通道的 `/apply-update` 请求超时阈值. 新增超时与非零退出临界点的磁盘写盘成功自愈校验, 当低压 CPU 或 Windows Defender 实时扫描导致耗时较长但目标版本 `app.asar` 与 `installation.json` 已完成健康落盘及 SHA-256 核验时自动判定更新成功, 消除写盘成功后的误报超时假失败.
+- **工作区分栏展开与收起时输入框流光零滞留同步跟随 (#264)**. 扩展输入框流光组件对宿主深层工作区分栏祖先链与同级兄弟面板的共享 `ResizeObserver` 观测覆盖, 并新增事件触发式 `360ms` 按需短脉冲 `requestAnimationFrame` 几何贴合器, 在点击文件展开或关闭右侧编辑器栏及分栏过渡动画期间逐帧零像素滞留紧贴跟随, 过渡结束后自动归零以保持静置打字与空闲状态 `0%` 额外 CPU 开销.
 - **单账号独立 CLI 交互引导同步、令牌预刷新与默认模型升级 (#242)**. 修复单账号独立 `--app_data_dir` CLI 首次启动交互式对话时因缺少引导状态或工作区信任记录而停留在起始步骤的问题, 启动前自动预刷新临期 OAuth 令牌、同步 `onboarding` 完成状态与 `trustedWorkspaces` 信任工作区, 默认 CLI 启动模型升级为 `gemini-4-carbon-high`, 同时补充识别并拦截服务受限 (`ToS` 禁用) 账号.
 - **挪威语 Bokmål (`nb-NO`) 译文精修与多语言 CLI 文档参数校正 (PR #262)**. 精修 `nb-NO` 面板词典与 VS Code 扩展状态栏译文, 补全挪威语安装指南、CLI 命令与 VS Code 扩展文档 (`docs/readme/README.nb-NO.md`), 并统一修正全部 21 份多语言 README 中 `enhance` 命令示例的 `--title` 与 `--brand` 参数写法.
 - **设置搜索嵌套折叠区自动展开与掩码状态即时同步**. 修复通过设置搜索框跳转至 `<details>` 折叠面板自身 (如搜索 `Webhook` / `Telegram` / `Bark`) 时未自动展开目标折叠区的问题, 保存 Webhook 配置后即时刷新掩码回显与启用状态胶囊.
@@ -28,6 +30,8 @@
 ### 致谢
 
 - 感谢 @pinelliazz 精修挪威语 Bokmål (`nb-NO`) 面板与 VS Code 扩展译文、补全挪威语文档并指正 README `enhance` 命令示例参数 (`PR #262`).
+- 感谢 @songerzj 定位并提供应用内更新安装子进程在低压 CPU 与杀软扫描下的 `45s` 硬超时分析与验证方案 (`#263`).
+- 感谢 @RingoCrystal 反馈展开与关闭右侧编辑器栏时输入框流光位置滞留问题并提供截图复现 (`#264`).
 - 感谢 @Dabuguo9jiaru 提出自动切号与低额度预警远程通知需求并提供多账号独立 CLI 实测反馈 (`#242`).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
@@ -52,6 +56,8 @@
 
 ### Performance & Fixes
 
+- **Extended update installer/extractor timeouts and disk-verified self-healing (#263)**. Raised the default in-app update installer subprocess timeout to `180s` and archive extraction timeout to `120s`, added `AG_UPDATE_INSTALL_TIMEOUT_MS` and `AG_UPDATE_EXTRACT_TIMEOUT_MS` environment overrides (`30s ~ 30min`), and aligned frontend and local bridge `/apply-update` request timeouts. Added post-timeout disk self-healing verification so updates whose target `app.asar` and `installation.json` have already landed intact with matching SHA-256 checksums under heavy CPU or Windows Defender scans resolve cleanly as succeeded instead of reporting false timeout errors.
+- **Zero-lag composer glow tracking across workspace split-pane toggles (#264)**. Extended shared `ResizeObserver` coverage across the deep workbench split-view ancestor chain and sibling panes, paired with an on-demand `360ms` `requestAnimationFrame` geometry follow pulse triggered by workspace layout resizes, pane transitions, and file tree interactions so the composer glow tracks horizontal shifts and width transitions frame-accurately when opening or closing the right editor pane while dropping back to `0` idle `rAF` and `0%` extra CPU afterward.
 - **Isolated CLI interactive onboarding sync, token pre-refresh, and default model upgrade (#242)**. Fixed isolated `--app_data_dir` CLI interactive sessions stalling on first-run onboarding or workspace trust prompts by syncing completed `onboarding` state and `trustedWorkspaces`, pre-refreshing expiring OAuth tokens before launch, upgrading the default CLI model to `gemini-4-carbon-high`, and detecting ToS-disabled accounts.
 - **Norwegian Bokmål (`nb-NO`) translation refinements and 21-README `enhance` CLI flag fixes (PR #262)**. Refined `nb-NO` renderer dictionary strings and VS Code status bar labels, completed the Norwegian installation, CLI, and VS Code guide (`docs/readme/README.nb-NO.md`), and corrected `enhance` CLI flag examples to `--title` and `--brand` across all 21 localized README files.
 - **Nested `<details>` auto-expansion in settings search and immediate masked Webhook UI sync**. Fixed settings search navigation so jumping directly to a `<details>` element (such as `Webhook` / `Telegram` / `Bark`) automatically expands the target section, and ensured saving Webhook settings immediately refreshes the masked URL input and active status pill.
@@ -59,6 +65,8 @@
 ### Credits
 
 - Thanks to @pinelliazz for refining Norwegian Bokmål (`nb-NO`) panel and VS Code translations, completing the Norwegian README, and spotting the `enhance` CLI flag example typo (`PR #262`).
+- Thanks to @songerzj for diagnosing the `45s` update installer subprocess timeout under low-power CPU and real-time antivirus scanning and sharing a verified patch reference (`#263`).
+- Thanks to @RingoCrystal for reporting and illustrating the composer glow position lag when toggling the right editor pane (`#264`).
 - Thanks to @Dabuguo9jiaru for proposing remote auto-switch / low-quota notifications and providing real-device multi-account CLI feedback (`#242`).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 

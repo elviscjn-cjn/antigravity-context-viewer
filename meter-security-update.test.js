@@ -21,6 +21,11 @@ const { restore } = require('./restore');
 const {
   checkUpdateAsync,
   applyUpdateAsync,
+  DEFAULT_UPDATE_INSTALL_TIMEOUT_MS,
+  DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS,
+  resolveUpdateInstallTimeoutMs,
+  resolveUpdateExtractTimeoutMs,
+  verifyDiskInstallSucceededForTarget,
   resolveNodeRuntime,
   isAllowedDownloadRedirectUrl,
   isOfficialAssetDownloadUrl,
@@ -2267,5 +2272,125 @@ test('专项复核 17：更新浮层在应用内更新或 diskPendingRestart 时
     assert.equal(h.elements.get('global-restart-modal').hidden, false);
   } finally {
     h.sandbox.__AGContextMeter?.dispose();
+  }
+});
+
+test('Issue #263: 更新安装/解压默认超时提升至 180s/120s、环境变量夹取与超时临界写盘成功自愈校验', async () => {
+  // 1. 默认超时常量与 AG_UPDATE_INSTALL_TIMEOUT_MS / AG_UPDATE_EXTRACT_TIMEOUT_MS [30000, 1800000] 夹取核验
+  assert.ok(DEFAULT_UPDATE_INSTALL_TIMEOUT_MS >= 180000, '默认安装子进程超时应 >= 180000ms');
+  assert.equal(DEFAULT_UPDATE_INSTALL_TIMEOUT_MS, 180000);
+  assert.equal(DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS, 120000);
+
+  assert.equal(resolveUpdateInstallTimeoutMs({ env: {} }), 180000);
+  assert.equal(resolveUpdateInstallTimeoutMs({ env: { AG_UPDATE_INSTALL_TIMEOUT_MS: '5000' } }), 30000, '低于 30s 应夹取至 30000ms');
+  assert.equal(resolveUpdateInstallTimeoutMs({ env: { AG_UPDATE_INSTALL_TIMEOUT_MS: '240000' } }), 240000, '合法范围内应精确采用');
+  assert.equal(resolveUpdateInstallTimeoutMs({ env: { AG_UPDATE_INSTALL_TIMEOUT_MS: '9999999' } }), 1800000, '高于 30min 应夹取至 1800000ms');
+  assert.equal(resolveUpdateInstallTimeoutMs({ env: { AG_UPDATE_INSTALL_TIMEOUT_MS: 'invalid' } }), 180000, '非法值应回退默认 180000ms');
+  assert.equal(resolveUpdateInstallTimeoutMs({ _timeoutMs: 30, env: { AG_UPDATE_INSTALL_TIMEOUT_MS: '240000' } }), 30, '_timeoutMs 测试覆盖应优先');
+
+  assert.equal(resolveUpdateExtractTimeoutMs({ env: {} }), 120000);
+  assert.equal(resolveUpdateExtractTimeoutMs({ env: { AG_UPDATE_EXTRACT_TIMEOUT_MS: '1000' } }), 30000);
+  assert.equal(resolveUpdateExtractTimeoutMs({ env: { AG_UPDATE_EXTRACT_TIMEOUT_MS: '300000' } }), 300000);
+  assert.equal(resolveUpdateExtractTimeoutMs({ env: { AG_UPDATE_EXTRACT_TIMEOUT_MS: '5000000' } }), 1800000);
+
+  // 2. 超时临界点磁盘已实际完成目标版本写盘与 SHA256 校验时，自动自愈判定为更新成功
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-meter-selfheal-263-'));
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  const stateDir = path.join(tmpDir, 'state');
+  process.env.AG_METER_STATE_DIR = stateDir;
+  try {
+    fs.mkdirSync(stateDir, { recursive: true });
+    const targetAsar = path.join(tmpDir, 'app.asar');
+    const srcAsar = await createMockHostAsar(tmpDir, '2.40.0');
+    fs.copyFileSync(srcAsar, targetAsar);
+    await install({ path: targetAsar });
+    const manifestPath = path.join(stateDir, 'installation.json');
+
+    let targetOs = process.platform === 'win32' ? 'windows' : (process.platform === 'darwin' ? 'darwin' : 'linux');
+    let targetArch = process.arch === 'arm64' ? 'arm64' : 'amd64';
+    const pkgName = `antigravity-context-viewer_9.9.9_${targetOs}_${targetArch}.zip`;
+    const pkgBuf = Buffer.from('mock-self-heal-zip-263');
+    const pkgSha = sha256(pkgBuf);
+
+    const mockFetcher = async (url, opts = {}) => {
+      if (url.endsWith('/releases')) {
+        return JSON.stringify([{
+          tag_name: 'v9.9.9',
+          html_url: `https://github.com/${OFFICIAL_REPO}/releases/tag/v9.9.9`,
+          assets: [
+            { name: 'checksums.txt', browser_download_url: `https://github.com/${OFFICIAL_REPO}/releases/download/v9.9.9/checksums.txt` },
+            { name: pkgName, browser_download_url: `https://github.com/${OFFICIAL_REPO}/releases/download/v9.9.9/${pkgName}` }
+          ]
+        }]);
+      }
+      if (opts.streamTo) {
+        if (url.endsWith('checksums.txt')) {
+          await writeStreamAsync(opts.streamTo, `${pkgSha}  ${pkgName}\n`);
+        } else {
+          await writeStreamAsync(opts.streamTo, pkgBuf);
+        }
+      }
+    };
+
+    const mockExtractZip = async (_zipPath, extractDir) => {
+      fs.writeFileSync(path.join(extractDir, 'cli.js'), '// mock cli\n', 'utf8');
+      return { status: 0 };
+    };
+
+    // 模拟子进程在超时前已完成 ASAR 写盘与 installation.json (meterVersion=9.9.9 + 匹配 patchedSha256)，但在收尾阶段触发超时
+    const spawnerDiskDoneBeforeTimeout = () => {
+      const actualSha = sha256(fs.readFileSync(targetAsar));
+      const prevManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      fs.writeFileSync(manifestPath, JSON.stringify({
+        ...prevManifest,
+        installed: targetAsar,
+        meterVersion: '9.9.9',
+        patchedSha256: actualSha
+      }, null, 2), 'utf8');
+
+      const ee = new EventEmitter();
+      ee.stdout = new EventEmitter();
+      ee.stderr = new EventEmitter();
+      ee.kill = (sig) => {
+        setTimeout(() => ee.emit('close', null, sig), 5);
+      };
+      return ee;
+    };
+
+    const healedRes = await applyUpdateAsync({
+      version: '9.9.9',
+      currentVersion: '1.0.20',
+      allowBetaUpdates: false,
+      targetPath: targetAsar,
+      stateDir,
+      installationJsonPath: manifestPath,
+      diskOnly: true,
+      _requestGithubUrl: mockFetcher,
+      _extractZip: mockExtractZip,
+      _spawn: spawnerDiskDoneBeforeTimeout,
+      _timeoutMs: 25
+    });
+
+    assert.equal(healedRes.ok, true, '磁盘已完成健康写盘且 SHA256 吻合时应自动自愈判定为成功');
+    assert.equal(healedRes.diskInstalled, true);
+    assert.equal(healedRes.selfHealedDiskVerify, true);
+    assert.equal(healedRes.recoveredFromTimeout, true);
+    assert.equal(healedRes.installedVersion, '9.9.9');
+
+    // 反向校验：若 patchedSha256 与磁盘真实文件不一致（写盘未闭环/残损），绝不可误判自愈成功
+    fs.writeFileSync(manifestPath, JSON.stringify({
+      installed: targetAsar,
+      meterVersion: '9.9.9',
+      patchedSha256: '0'.repeat(64)
+    }), 'utf8');
+    assert.equal(
+      verifyDiskInstallSucceededForTarget('9.9.9', targetAsar, { stateDir, installationJsonPath: manifestPath }),
+      null,
+      'SHA256 不匹配时自愈校验必须拒绝放行'
+    );
+  } finally {
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

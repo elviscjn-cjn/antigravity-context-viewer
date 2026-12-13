@@ -5301,6 +5301,34 @@ function localizeBackendMessage(text) {
       : `Target binary is locked by a running background service and atomic swap failed (click Restart Antigravity or quit and retry): ${translateBackendText(fileLockSwapMatch[1])}`;
   }
 
+  // 模式化翻译：更新安装异常 / 热安装失败 / 子进程超时（兼容 180000ms 及 AG_UPDATE_INSTALL_TIMEOUT_MS 自定义毫秒值）
+  if (trimmed === '更新任务正在执行中，请勿重复操作') {
+    return currentPanelLanguage === 'zh-TW'
+      ? '更新任務正在執行中，請勿重複操作'
+      : 'An update is already in progress';
+  }
+  const hotInstallFailMatch = trimmed.match(/^热安装执行失败[:：]\s*(.+)$/);
+  if (hotInstallFailMatch) {
+    const inner = translateBackendText(hotInstallFailMatch[1]);
+    return currentPanelLanguage === 'zh-TW'
+      ? `熱安裝執行失敗：${inner}`
+      : `Hot installation failed: ${inner}`;
+  }
+  const updateInstallErrMatch = trimmed.match(/^更新安装异常[:：]\s*(.+)$/);
+  if (updateInstallErrMatch) {
+    const inner = translateBackendText(updateInstallErrMatch[1]);
+    return currentPanelLanguage === 'zh-TW'
+      ? `更新安裝異常：${inner}`
+      : `Update installation error: ${inner}`;
+  }
+  const installSubprocTimeoutMatch = trimmed.match(/^更新安装子进程执行超时\s*\((\d+)ms\)$/);
+  if (installSubprocTimeoutMatch) {
+    const msVal = installSubprocTimeoutMatch[1];
+    return currentPanelLanguage === 'zh-TW'
+      ? `更新安裝子程序執行逾時 (${msVal}ms)`
+      : `Update installer subprocess timed out (${msVal}ms)`;
+  }
+
   // 模式化翻译：上下文长度超限
   const ctxRangeMatch = trimmed.match(/^上下文长度超出工程可写范围\s*\((.+?)\)$/);
   if (ctxRangeMatch) {

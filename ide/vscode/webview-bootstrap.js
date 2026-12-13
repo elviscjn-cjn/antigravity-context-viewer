@@ -488,7 +488,8 @@
         }
         const reqId = `req_${++pendingReqSeq}_${Date.now()}`;
         let settled = false;
-        const timeoutMs = route === '/accounts-action' ? 130000 : 30000;
+        const defaultRouteTimeoutMs = route === '/apply-update' ? 300000 : (route === '/accounts-action' ? 130000 : 30000);
+        const timeoutMs = Number.isFinite(Number(opts?.timeoutMs)) ? Math.max(1000, Number(opts.timeoutMs)) : defaultRouteTimeoutMs;
         const timer = setTimeout(() => {
           if (settled) return;
           settled = true;

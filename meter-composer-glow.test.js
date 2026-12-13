@@ -1588,3 +1588,143 @@ test('深色主题流光在宿主层叠上下文内使用真透明 alpha 合成�
   assert.strictEqual(canvasEl.parentElement === sheet, true, '流光画布仍须挂载在 div.relative.z-0 内以防遮挡插件浮层');
   ctrl.dispose();
 });
+
+test('Issue #264: 展开/收起右侧栏导致定宽输入框横向偏移 300px 或动画伸缩时，流光同帧零滞留跟随且 400ms 后无残留 rAF', () => {
+  assert.equal(composerGlowMod.COMPOSER_GLOW_LAYOUT_PULSE_MS, 360);
+
+  // Mock ResizeObserver 记录所有被观察节点并支持按目标触发回调
+  const roInstances = [];
+  class MockResizeObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.targets = new Set();
+      roInstances.push(this);
+    }
+    observe(node) { this.targets.add(node); }
+    unobserve(node) { this.targets.delete(node); }
+    disconnect() { this.targets.clear(); }
+    notifyTarget(node) {
+      if (this.targets.has(node)) {
+        this.cb([{ target: node }]);
+      }
+    }
+  }
+
+  // 使用 reducedMotion: true 让稳态流光保持 0 常驻 rAF，从而精确校验 360ms 按需脉冲启动与 400ms 后彻底归零无泄漏
+  const env = createMockEnv({ reducedMotion: true, dpr: 1 });
+  let perfNow = 1000;
+  env.win.performance = { now: () => perfNow };
+  env.win.ResizeObserver = MockResizeObserver;
+
+  // 构造模拟宿主 7 层深层弹性工作区：.monaco-workbench -> splitRow -> [leftChatBranch (含 5 层嵌套到 shell), rightEditorSidebar]
+  const workbench = env.doc.createElement('div');
+  workbench.className = 'monaco-workbench';
+  const splitRow = env.doc.createElement('div');
+  splitRow.className = 'split-view-container';
+  const leftChatBranch = env.doc.createElement('div');
+  leftChatBranch.className = 'split-view-view chat-pane';
+  const rightEditorSidebar = env.doc.createElement('div');
+  rightEditorSidebar.className = 'split-view-view part editor-right-pane';
+
+  // 在 leftChatBranch 下嵌套 5 层容器（超过旧版 4 层限制），验证深层祖先链 + 同级兄弟分栏仍被完整观测
+  let curParent = leftChatBranch;
+  for (let i = 0; i < 5; i += 1) {
+    const layer = env.doc.createElement('div');
+    layer.className = `chat-nest-layer-${i}`;
+    curParent.appendChild(layer);
+    curParent = layer;
+  }
+
+  const shell = env.doc.createElement('div');
+  shell.id = 'antigravity.agentSidePanelInputBox';
+  shell.className = 'surface-composer';
+  shell.style.borderRadius = '20px';
+  shell.style.backgroundColor = 'rgb(30, 30, 32)';
+  shell._rect = { left: 100, top: 600, width: 520, height: 96, right: 620, bottom: 696 };
+  const editor = env.doc.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  editor.setAttribute('data-lexical-editor', 'true');
+  editor.textContent = 'hello world';
+  shell.appendChild(editor);
+  curParent.appendChild(shell);
+
+  const fileTreeItem = env.doc.createElement('div');
+  fileTreeItem.className = 'explorer-file-item';
+
+  splitRow.appendChild(leftChatBranch);
+  splitRow.appendChild(rightEditorSidebar);
+  workbench.appendChild(fileTreeItem);
+  workbench.appendChild(splitRow);
+  env.doc.body.appendChild(workbench);
+
+  const ctrl = composerGlowMod.createComposerGlowController({
+    document: env.doc,
+    window: env.win,
+    canvasContextFactory: () => env.makeMockGl(),
+    watchDocumentMutations: false,
+    initialConfig: { enabled: true, trigger: 'has-text', style: 'comet' }
+  });
+  ctrl.start();
+  try {
+    // 推进初始化渐显至稳定静止态（reducedMotion 下稳定收敛后 rAF 队列必须归零）
+    for (let i = 0; i < 60; i += 1) {
+      perfNow += 25;
+      env.stepFrames(1, 25);
+    }
+    assert.equal(env.getPendingRafCount(), 0, '稳态静止时应保持 0 常驻 rAF');
+    assert.equal(ctrl.getMetrics().layoutPulseActive, false);
+
+    const pad = composerGlowMod.COMPOSER_GLOW_PAD_CSS;
+    const inst = ctrl.getInstancesForTest()[0];
+    const canvasEl = inst.getCanvas();
+    const fallbackEl = inst.getFallbackEl();
+    assert.equal(canvasEl.style.left, `${100 - pad}px`, '初始 WebGL 画布 left 应对齐 100 - pad');
+
+    // 1. 验证兄弟分栏 rightEditorSidebar 已在深层祖先链 ResizeObserver 观测集合内
+    const observedRightPane = roInstances.some((ro) => ro.targets.has(rightEditorSidebar));
+    assert.equal(observedRightPane, true, '深层分栏祖先链的同级右侧栏节点必须被共享 ResizeObserver 观测');
+
+    // 2. 模拟展开右侧栏导致定宽输入框纯水平偏移 +300px（自身 width=520, height=96 完全不变）
+    shell._rect = { left: 400, top: 600, width: 520, height: 96, right: 920, bottom: 696 };
+    for (const ro of roInstances) ro.notifyTarget(rightEditorSidebar);
+
+    // 断言同一帧/同步通知返回瞬间，流光覆盖层已立刻更新到新 left 坐标（0 帧滞留！）
+    assert.equal(canvasEl.style.left, `${400 - pad}px`, '展开右侧栏触发 ResizeObserver 同帧内 WebGL 画布必须立即同步至新 left');
+    assert.equal(inst.getDebugState().rect.left, 400);
+    assert.equal(ctrl.getMetrics().layoutPulseActive, true, 'ResizeObserver 触发后应启动 360ms 按需脉冲 rAF 守护后续过渡帧');
+
+    // 切换到 CSS Fallback 模式同样验证同帧同步
+    ctrl.simulateContextLostForTest();
+    shell._rect = { left: 260, top: 600, width: 520, height: 96, right: 780, bottom: 696 };
+    for (const ro of roInstances) ro.notifyTarget(rightEditorSidebar);
+    assert.equal(fallbackEl.style.left, '260px', 'CSS 降级流光在同帧内也必须立即同步至新 left');
+    ctrl.simulateContextRestoredForTest();
+
+    // 3. 模拟用户点击文件/关闭右侧栏并触发 CSS width 过渡动画（逐帧位移 + 宽度伸缩紧贴跟随）
+    env.doc.dispatchEvent({ type: 'pointerdown', target: fileTreeItem });
+    env.doc.dispatchEvent({ type: 'transitionstart', target: rightEditorSidebar, propertyName: 'width' });
+    const keyframes = [
+      { left: 220, width: 540 },
+      { left: 160, width: 580 },
+      { left: 100, width: 640 }
+    ];
+    for (const kf of keyframes) {
+      shell._rect = { left: kf.left, top: 600, width: kf.width, height: 96, right: kf.left + kf.width, bottom: 696 };
+      perfNow += 16;
+      env.stepFrames(1, 16);
+      assert.equal(canvasEl.style.left, `${kf.left - pad}px`, `过渡动画帧 left=${kf.left} 必须零滞留紧贴`);
+      assert.equal(canvasEl.style.width, `${kf.width + pad * 2}px`, `过渡动画帧 width=${kf.width} 必须零滞留紧贴`);
+    }
+
+    // 4. 推进超过 400ms（满 360ms 脉冲窗口且静态帧重绘完毕），断言脉冲自动归零，无任何残留 rAF 泄漏
+    for (let elapsed = 0; elapsed < 440; elapsed += 20) {
+      perfNow += 20;
+      env.stepFrames(1, 20);
+    }
+    assert.equal(ctrl.getMetrics().layoutPulseActive, false, '400ms 后短脉冲贴合器必须自动停止归零');
+    assert.equal(env.getPendingRafCount(), 0, '400ms 后不得残留任何常驻或泄漏的 rAF');
+  } finally {
+    ctrl.dispose();
+  }
+  assert.equal(roInstances.every((ro) => ro.targets.size === 0), true, 'dispose 后所有 ResizeObserver 必须彻底解绑');
+});

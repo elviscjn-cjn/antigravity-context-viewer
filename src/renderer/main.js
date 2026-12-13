@@ -40164,7 +40164,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const out = await callBackendWithPriority({
           ipcCall: hasIpcApply ? () => window.contextMeterAPI.applyUpdate(updateRequest) : null,
           liveRoute: '/apply-update',
-          liveBody: updateRequest
+          liveBody: updateRequest,
+          liveFetchOpts: { timeoutMs: 300000 }
         });
         res = out.result;
       } else {

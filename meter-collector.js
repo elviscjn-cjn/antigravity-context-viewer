@@ -18620,15 +18620,137 @@ function sanitizeUpdateErrorText(raw) {
   return cleaned.slice(0, 220);
 }
 
+const DEFAULT_UPDATE_INSTALL_TIMEOUT_MS = 180000;
+const DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS = 120000;
+const MIN_UPDATE_SUBPROCESS_TIMEOUT_MS = 30000;
+const MAX_UPDATE_SUBPROCESS_TIMEOUT_MS = 1800000;
+
+/**
+ * 解析更新安装子进程超时阈值：
+ * 默认 180s (180000ms)，支持环境变量 AG_UPDATE_INSTALL_TIMEOUT_MS 在 [30s, 30min] 范围内覆盖，
+ * 并保留测试专用 options._timeoutMs 优先覆盖能力 (#263)。
+ */
+function resolveUpdateInstallTimeoutMs(options = {}) {
+  if (Number.isFinite(Number(options?._timeoutMs)) && Number(options._timeoutMs) > 0) {
+    return Number(options._timeoutMs);
+  }
+  const env = options?.env || process.env;
+  const raw = env && env.AG_UPDATE_INSTALL_TIMEOUT_MS;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+    const num = Number(String(raw).trim());
+    if (Number.isFinite(num)) {
+      return Math.max(MIN_UPDATE_SUBPROCESS_TIMEOUT_MS, Math.min(MAX_UPDATE_SUBPROCESS_TIMEOUT_MS, Math.round(num)));
+    }
+  }
+  return DEFAULT_UPDATE_INSTALL_TIMEOUT_MS;
+}
+
+/**
+ * 解析更新压缩包解压超时阈值：
+ * 默认 120s (120000ms)，支持环境变量 AG_UPDATE_EXTRACT_TIMEOUT_MS 在 [30s, 30min] 范围内覆盖，
+ * 并保留测试专用 options._extractTimeoutMs 优先覆盖能力 (#263)。
+ */
+function resolveUpdateExtractTimeoutMs(options = {}) {
+  if (Number.isFinite(Number(options?._extractTimeoutMs)) && Number(options._extractTimeoutMs) > 0) {
+    return Number(options._extractTimeoutMs);
+  }
+  const env = options?.env || process.env;
+  const raw = env && env.AG_UPDATE_EXTRACT_TIMEOUT_MS;
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+    const num = Number(String(raw).trim());
+    if (Number.isFinite(num)) {
+      return Math.max(MIN_UPDATE_SUBPROCESS_TIMEOUT_MS, Math.min(MAX_UPDATE_SUBPROCESS_TIMEOUT_MS, Math.round(num)));
+    }
+  }
+  return DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS;
+}
+
+/**
+ * 超时或非零退出临界点写盘成功自愈校验：
+ * 若安装子进程在超时/退出前已实际完成目标版本 ASAR 原子写盘与 installation.json 落盘，
+ * 且磁盘 app.asar 的实时 SHA-256 与 installation.json 的 patchedSha256 完全一致、核心模块完好，
+ * 则自动判定为磁盘更新成功，消除低压 CPU / Windows Defender 扫描尾段误报超时假失败 (#263)。
+ */
+function verifyDiskInstallSucceededForTarget(targetVersion, recordedInstalledPath, options = {}) {
+  try {
+    const expectedVer = String(targetVersion || '').trim();
+    if (!expectedVer) return null;
+    const crypto = require('crypto');
+    const { getStateDir } = require('./asar-engine');
+    const stateDir = options.stateDir || getStateDir();
+    const candidateManifests = [
+      options.installationJsonPath,
+      stateDir ? path.join(stateDir, 'installation.json') : null,
+      path.join(__dirname, 'installation.json')
+    ].filter(Boolean);
+
+    for (const manifestPath of candidateManifests) {
+      if (!fs.existsSync(manifestPath)) continue;
+      let manifest = null;
+      try {
+        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      } catch {
+        continue;
+      }
+      if (!manifest || String(manifest.meterVersion || '').trim() !== expectedVer) {
+        continue;
+      }
+      const manifestTarget = typeof manifest.installed === 'string' && manifest.installed.trim()
+        ? manifest.installed.trim()
+        : null;
+      const expectedAsar = recordedInstalledPath || options.targetPath || options.asarPath || manifestTarget;
+      if (!expectedAsar || !fs.existsSync(expectedAsar)) {
+        continue;
+      }
+      if (recordedInstalledPath && manifestTarget) {
+        try {
+          const normA = path.resolve(recordedInstalledPath).toLowerCase();
+          const normB = path.resolve(manifestTarget).toLowerCase();
+          if (normA !== normB) continue;
+        } catch {
+          continue;
+        }
+      }
+      const expectedPatchedSha = typeof manifest.patchedSha256 === 'string'
+        ? manifest.patchedSha256.trim().toLowerCase()
+        : '';
+      if (!/^[0-9a-f]{64}$/.test(expectedPatchedSha)) {
+        continue;
+      }
+      const actualDiskSha = crypto.createHash('sha256').update(fs.readFileSync(expectedAsar)).digest('hex').toLowerCase();
+      if (actualDiskSha !== expectedPatchedSha) {
+        continue;
+      }
+      if (options._skipModuleInspectForSelfHeal !== true) {
+        const diskMods = require('./modules-config').inspectDiskModules(expectedAsar);
+        if (!diskMods || diskMods.meter !== true) {
+          continue;
+        }
+      }
+      return {
+        verified: true,
+        installedVersion: expectedVer,
+        asarPath: expectedAsar,
+        patchedSha256: actualDiskSha,
+        manifestPath
+      };
+    }
+  } catch { }
+  return null;
+}
+
 /**
  * 解压官方更新 zip 安装包：
  * - Windows 优先显式调用 %SystemRoot%\System32\tar.exe (bsdtar)，避免 PATH 中 Git/MSYS2 GNU tar 抢占失败；
  * - 若 System32\tar.exe 不存在或执行失败，先清空半解压目录再回退 PowerShell Expand-Archive（经环境变量安全传参）；
  * - 若全部路径失败则清理半解压目录并返回脱敏错误摘要，确保不完整目录不进入安装流程。
  */
-function runUpdateExtractor(executable, args, options) {
+function runUpdateExtractor(executable, args, options = {}) {
+  const extractTimeoutMs = (Number.isFinite(Number(options?.timeout)) && Number(options.timeout) > 0)
+    ? Number(options.timeout)
+    : resolveUpdateExtractTimeoutMs(options);
   return new Promise(resolve => {
-    execFile(executable, args, { windowsHide: true, ...options, timeout: 45000, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
+    execFile(executable, args, { windowsHide: true, ...options, timeout: extractTimeoutMs, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
       resolve({ status: error ? (typeof error.code === 'number' ? error.code : null) : 0, error, stdout, stderr });
     });
   });
@@ -19095,54 +19217,99 @@ async function applyUpdateAsync(options = {}) {
     }
 
     const spawner = options._spawn || spawn;
-    const execRes = await new Promise((resolve, reject) => {
-      let child;
-      let stdout = '';
-      let stderr = '';
-      let timedOut = false;
-      const timeoutMs = options._timeoutMs || 45000;
-      const timer = setTimeout(() => {
-        timedOut = true;
-        if (child) {
-          try { child.kill('SIGKILL'); } catch { }
-          const closeGraceTimer = setTimeout(() => {
-            reject(new Error(`更新安装子进程执行超时 (${timeoutMs}ms)`));
-          }, 3000);
-          child.once('close', () => {
-            clearTimeout(closeGraceTimer);
-            reject(new Error(`更新安装子进程执行超时 (${timeoutMs}ms)`));
+    let execRes = null;
+    let subprocErr = null;
+    try {
+      execRes = await new Promise((resolve, reject) => {
+        let child;
+        let stdout = '';
+        let stderr = '';
+        let timedOut = false;
+        const timeoutMs = resolveUpdateInstallTimeoutMs(options);
+        const timer = setTimeout(() => {
+          timedOut = true;
+          const timeoutError = new Error(`更新安装子进程执行超时 (${timeoutMs}ms)`);
+          timeoutError.isInstallTimeout = true;
+          if (child) {
+            try { child.kill('SIGKILL'); } catch { }
+            const closeGraceTimer = setTimeout(() => {
+              reject(timeoutError);
+            }, 3000);
+            child.once('close', () => {
+              clearTimeout(closeGraceTimer);
+              reject(timeoutError);
+            });
+          } else {
+            reject(timeoutError);
+          }
+        }, timeoutMs);
+
+        try {
+          child = spawner(runtimeInfo.runtime, subArgs, {
+            cwd: extractDir,
+            env: { ...(runtimeInfo.env || {}), AG_EMIT_INSTALL_META: '1' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true
           });
-        } else {
-          reject(new Error(`更新安装子进程执行超时 (${timeoutMs}ms)`));
+        } catch (err) {
+          clearTimeout(timer);
+          return reject(err);
         }
-      }, timeoutMs);
 
-      try {
-        child = spawner(runtimeInfo.runtime, subArgs, {
-          cwd: extractDir,
-          env: { ...(runtimeInfo.env || {}), AG_EMIT_INSTALL_META: '1' },
-          stdio: ['ignore', 'pipe', 'pipe'],
-          windowsHide: true
+        child.stdout?.on('data', d => { stdout += d.toString('utf8'); });
+        child.stderr?.on('data', d => { stderr += d.toString('utf8'); });
+        child.on('error', err => {
+          clearTimeout(timer);
+          reject(err);
         });
-      } catch (err) {
-        clearTimeout(timer);
-        return reject(err);
+        child.on('close', (code, signal) => {
+          clearTimeout(timer);
+          if (timedOut) return;
+          resolve({ code, signal, stdout, stderr });
+        });
+      });
+    } catch (err) {
+      subprocErr = err;
+    }
+
+    if (subprocErr || !execRes || execRes.code !== 0) {
+      const selfHealed = verifyDiskInstallSucceededForTarget(targetRelease.version, recordedInstalledPath, options);
+      if (selfHealed && selfHealed.verified) {
+        cachedUpdateCheck = null;
+        cachedUpdateCheckAt = 0;
+        let healedLiveRuntimeDir = null;
+        if (options.diskOnly !== true) {
+          try {
+            healedLiveRuntimeDir = syncLiveRuntimeBundle(resolvedExtractRoot, {
+              version: targetRelease.version,
+              stateDir: options.stateDir
+            });
+          } catch { }
+        }
+        return {
+          ok: true,
+          diskInstalled: true,
+          downloaded: true,
+          liveInjected: false,
+          backendHotReloaded: false,
+          backendVersion: null,
+          backendSource: null,
+          hotReloadReport: null,
+          recoveredFromTimeout: Boolean(subprocErr?.isInstallTimeout),
+          selfHealedDiskVerify: true,
+          liveRuntimeDir: healedLiveRuntimeDir || null,
+          targetVersion: targetRelease.version,
+          version: targetRelease.version,
+          installedVersion: selfHealed.installedVersion,
+          diagnostics: {
+            checksums: checksumDl.diagnostics,
+            package: packageDl.diagnostics
+          }
+        };
       }
-
-      child.stdout?.on('data', d => { stdout += d.toString('utf8'); });
-      child.stderr?.on('data', d => { stderr += d.toString('utf8'); });
-      child.on('error', err => {
-        clearTimeout(timer);
-        reject(err);
-      });
-      child.on('close', (code, signal) => {
-        clearTimeout(timer);
-        if (timedOut) return;
-        resolve({ code, signal, stdout, stderr });
-      });
-    });
-
-    if (execRes.code !== 0) {
+      if (subprocErr) {
+        throw subprocErr;
+      }
       const detail = (execRes.stderr || execRes.stdout || `退出码 ${execRes.code}`).trim();
       return { ok: false, error: `热安装执行失败: ${detail}` };
     }
@@ -19778,6 +19945,11 @@ module.exports = {
   SUBSCRIPTION_ACQUISITION_PRESETS,
   checkUpdateAsync,
   applyUpdateAsync,
+  DEFAULT_UPDATE_INSTALL_TIMEOUT_MS,
+  DEFAULT_UPDATE_EXTRACT_TIMEOUT_MS,
+  resolveUpdateInstallTimeoutMs,
+  resolveUpdateExtractTimeoutMs,
+  verifyDiskInstallSucceededForTarget,
   getStagedLiveRuntime,
   extractUpdateZip,
   sanitizeUpdateErrorText,
