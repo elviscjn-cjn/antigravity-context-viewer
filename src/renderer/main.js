@@ -42736,6 +42736,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return '';
   }
 
+  let webhookUiFeedback = { busy: false, tone: 'idle', text: '' };
+
   function buildHostAccountsPageSnapshot() {
     const ov = accountsUiState.overview || { accounts: [], autoSwitch: {}, autoSwitchStatus: { state: 'disabled' }, quotaIntervals: [] };
     const accts = Array.isArray(ov.accounts) ? ov.accounts : [];
@@ -42883,6 +42885,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       rawQuotaIntervals: Array.isArray(ov.quotaIntervals) ? ov.quotaIntervals : [],
       accountUsageByScope: (ov.accountUsageByScope && typeof ov.accountUsageByScope === 'object') ? ov.accountUsageByScope : {},
       accountCalibrations,
+      webhookNotification: ov.webhookNotification || {
+        enabled: false,
+        provider: 'generic',
+        url: '',
+        maskedUrl: '',
+        hasUrl: false,
+        telegramChatId: '',
+        events: { switchSucceeded: true, switchFailed: true, quotaLow: true }
+      },
+      webhookTestState: { ...webhookUiFeedback },
       rules: {
         dirty: Boolean(isDraft),
         autoSwitchEnabled: Boolean(asCfg.enabled),
@@ -43582,6 +43594,43 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           else window.open?.(url, '_blank');
         } else if (actionName === 'restartHost') {
           openClientRestartConfirmFlow();
+        } else if (actionName === 'saveWebhook') {
+          void (async () => {
+            webhookUiFeedback = { busy: true, tone: 'info', text: t('prefs.saving') };
+            syncHostSettingsUi();
+            const out = await performAccountAction('update_webhook_config', { config: payload || {} });
+            if (out?.ok) {
+              if (out.overview) accountsUiState.overview = out.overview;
+              const acRoot = hostSettingsCtrl?.getAccountsPageRoot?.();
+              const acContainer = acRoot?.getElementById?.('ag-ac-root') || acRoot?.querySelector?.('#ag-ac-root');
+              if (acContainer?._agAcLocalState) acContainer._agAcLocalState.webhookDirty = false;
+              webhookUiFeedback = { busy: false, tone: 'ok', text: t('prefs.saved') };
+              showNativeSettingsToast(t('prefs.saved'));
+            } else {
+              const reason = translateBackendText(out?.error || t('accounts.actionFail'));
+              const errTxt = t('prefs.saveError', { reason });
+              webhookUiFeedback = { busy: false, tone: 'error', text: errTxt };
+              showNativeSettingsToast(errTxt);
+            }
+            renderAccountsOverviewSection();
+          })();
+        } else if (actionName === 'testWebhook') {
+          void (async () => {
+            webhookUiFeedback = { busy: true, tone: 'info', text: t('ns.webhook.testing') };
+            syncHostSettingsUi();
+            const out = await performAccountAction('test_webhook', { config: payload || {} });
+            if (out?.ok) {
+              const msg = t('ns.webhook.testOk', { code: out.statusCode || 200, ms: out.durationMs || 1 });
+              webhookUiFeedback = { busy: false, tone: 'ok', text: msg };
+              showNativeSettingsToast(msg);
+            } else {
+              const reason = translateBackendText(out?.error || t('accounts.actionFail'));
+              const msg = t('ns.webhook.testFail', { reason });
+              webhookUiFeedback = { busy: false, tone: 'error', text: msg };
+              showNativeSettingsToast(msg);
+            }
+            syncHostSettingsUi();
+          })();
         } else if (actionName === 'saveAutoSwitch') {
           void (async () => {
             if (autoSwitchSaving || accountsUiState.busy) {

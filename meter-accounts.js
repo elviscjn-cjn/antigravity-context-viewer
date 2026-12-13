@@ -7613,6 +7613,8 @@ function createAccountsManager(options = {}) {
             usedPct,
             displayRemPct: Math.round(remPct),
             displayUsedPct: Math.round(usedPct),
+            poolTitle: pool.title || poolKey,
+            resetAtIso: Number.isFinite(poolResetMs) ? new Date(poolResetMs).toISOString() : (pool.resetTimeIso || pool.resetTime || null),
             reason: null,
             poolKey,
             windowKey
@@ -7683,6 +7685,8 @@ function createAccountsManager(options = {}) {
       usedPct,
       displayRemPct: Math.round(remPct),
       displayUsedPct: Math.round(usedPct),
+      poolTitle: pool.title || poolKey,
+      resetAtIso: Number.isFinite(bucketResetMs) ? new Date(bucketResetMs).toISOString() : (targetBucket?.resetTimeIso || targetBucket?.resetTime || null),
       reason: null,
       poolKey,
       windowKey
@@ -7887,6 +7891,34 @@ function createAccountsManager(options = {}) {
     });
   }
 
+  const formatWebhookPoolLabel = (metric) => {
+    if (!metric) return null;
+    const baseTitle = metric.poolKey === 'shared_3p_pool'
+      ? 'Claude / GPT'
+      : (metric.poolKey === 'shared_gemini_main' ? 'Gemini' : (metric.poolTitle || metric.poolKey || 'Quota'));
+    const winStr = (metric.windowKey === 'weekly' || metric.windowKey === '7d') ? '7D' : '5H';
+    return `${baseTitle} ${winStr}`;
+  };
+
+  function dispatchAutoSwitchWebhook(eventInput, ctx = {}) {
+    try {
+      const { loadRawWebhookNotificationConfig } = require('./meter-collector');
+      const { sendWebhookNotification } = require('./meter-webhook');
+      const rawCfg = loadRawWebhookNotificationConfig(pluginSettingsDir);
+      if (!rawCfg || !rawCfg.enabled || !rawCfg.url) {
+        return Promise.resolve({ ok: true, skipped: true, reason: 'webhook_disabled' });
+      }
+      const sendOpts = {
+        ...(Number.isFinite(Number(ctx._webhookTimeoutMs)) ? { timeoutMs: Number(ctx._webhookTimeoutMs) } : {}),
+        ...(Number.isFinite(Number(ctx._webhookRetryDelayMs)) ? { retryDelayMs: Number(ctx._webhookRetryDelayMs) } : {}),
+        ...(Number.isFinite(Number(ctx._webhookCooldownMs)) ? { cooldownMs: Number(ctx._webhookCooldownMs) } : {})
+      };
+      return sendWebhookNotification(rawCfg, eventInput, sendOpts).catch(() => ({ ok: false, skipped: false }));
+    } catch {
+      return Promise.resolve({ ok: false, skipped: false });
+    }
+  }
+
   async function evaluateAutoSwitch(ctx = {}) {
     const nowMs = Number.isFinite(Number(ctx.nowMs)) ? Number(ctx.nowMs) : Date.now();
     const store = loadStore();
@@ -7987,6 +8019,8 @@ function createAccountsManager(options = {}) {
             targetKey: tgt.targetKey,
             poolKey: tgt.poolKey,
             windowKey: tgt.windowKey,
+            poolTitle: m.poolTitle || tgt.poolKey,
+            resetAtIso: m.resetAtIso || null,
             ok: true,
             remPct: tRem,
             usedPct: tUsed,
@@ -8039,6 +8073,23 @@ function createAccountsManager(options = {}) {
         const triggeredTargetKeys = triggeredMetrics.map(m => m.targetKey);
         const trigPoolKey = primaryTriggered.poolKey;
         const trigWindowKey = primaryTriggered.windowKey;
+        const trigPoolLabel = formatWebhookPoolLabel(primaryTriggered);
+        const trigResetAtIso = primaryTriggered.resetAtIso || null;
+
+        // 异步非阻塞触发低额度预警 Webhook（同 resetTime 周期或 30 分钟冷却窗口内仅发 1 次）
+        const quotaLowHookPromise = dispatchAutoSwitchWebhook({
+          event: 'quota_low',
+          rawAccountKey: activeEmail,
+          fromAccount: activeEmail,
+          poolKey: `${trigPoolKey}:${trigWindowKey}`,
+          poolLabel: trigPoolLabel,
+          remainingPct: remPct,
+          resetAtIso: trigResetAtIso,
+          nowMs
+        }, ctx);
+        if (ctx._awaitWebhookForTest === true) {
+          await quotaLowHookPromise;
+        }
 
         // 2. 冷却保护（优先检查，避免刚切完号又再次进入防抖）
         if (st.lastSwitchAtMs && (nowMs - st.lastSwitchAtMs) < cfg.cooldownSec * 1000) {
@@ -8373,6 +8424,19 @@ function createAccountsManager(options = {}) {
       };
       logAutoSwitchDiag(postStore, 'switch_failed_halted', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, reason: swRes.reason || 'switch_failed', error: swRes.error, ok: false, nowMs }, 0);
       saveStore(postStore);
+      const failHookPromise = dispatchAutoSwitchWebhook({
+        event: 'switch_failed',
+        fromAccount: activeEmail,
+        toAccount: chosen.email,
+        poolLabel: trigPoolLabel,
+        remainingPct: remPct,
+        resetAtIso: trigResetAtIso,
+        reason: swRes.error || swRes.reason || 'switch_failed',
+        nowMs
+      }, ctx);
+      if (ctx._awaitWebhookForTest === true) {
+        await failHookPromise;
+      }
       return { ok: false, action: 'switch_failed_halted', targetEmail: chosen.email, error: swRes.error };
     }
 
@@ -8380,6 +8444,19 @@ function createAccountsManager(options = {}) {
       debounceState.clear();
       const diagEvent = swRes.autoRestartDisabledByUser ? 'manual_restart_required' : 'restart_pending';
       logAutoSwitchDiag(postStore, diagEvent, { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, autoRestartDisabledByUser: Boolean(swRes.autoRestartDisabledByUser), nowMs }, 0);
+      const pendingOkHookPromise = dispatchAutoSwitchWebhook({
+        event: 'switch_succeeded',
+        fromAccount: activeEmail,
+        toAccount: chosen.email,
+        poolLabel: trigPoolLabel,
+        remainingPct: remPct,
+        resetAtIso: trigResetAtIso,
+        reason: swRes.autoRestartDisabledByUser ? 'pending_manual_restart' : 'restarting_client',
+        nowMs
+      }, ctx);
+      if (ctx._awaitWebhookForTest === true) {
+        await pendingOkHookPromise;
+      }
       return {
         ok: true,
         action: swRes.autoRestartDisabledByUser ? 'manual_restart_required' : 'restart_pending',
@@ -8404,6 +8481,19 @@ function createAccountsManager(options = {}) {
     logAutoSwitchDiag(postStore, 'switched', { poolKey: trigPoolKey, windowKey: trigWindowKey, targets: activeTargets, triggeredTargets: triggeredTargetKeys, nowMs }, 0);
     saveStore(postStore);
     debounceState.clear();
+    const okHookPromise = dispatchAutoSwitchWebhook({
+      event: 'switch_succeeded',
+      fromAccount: activeEmail,
+      toAccount: chosen.email,
+      poolLabel: trigPoolLabel,
+      remainingPct: remPct,
+      resetAtIso: trigResetAtIso,
+      reason: 'switched',
+      nowMs
+    }, ctx);
+    if (ctx._awaitWebhookForTest === true) {
+      await okHookPromise;
+    }
     return { ok: true, action: 'switched', fromEmail: activeEmail, toEmail: chosen.email, targetRemainingPct: chosen.remainingPct, triggeredTargets: triggeredTargetKeys, state: 'cooldown', switchResult: swRes };
   }
 
@@ -8610,6 +8700,13 @@ function createAccountsManager(options = {}) {
       autoSwitch: store.autoSwitch,
       autoSwitchStatus: effectiveAutoSwitchStatus,
       autoSwitchReadiness,
+      webhookNotification: (() => {
+        try {
+          return require('./meter-collector').getPluginSettings(pluginSettingsDir).webhookNotification;
+        } catch {
+          return require('./meter-webhook').toPublicWebhookConfig(null);
+        }
+      })(),
       keepalive: store.keepalive,
       keepaliveState: store.keepaliveState,
       quotaIntervals: (store.quotaIntervals || []).slice().reverse(),
@@ -8664,6 +8761,60 @@ function createAccountsManager(options = {}) {
     return avatarHydratePromise;
   }
 
+  function getWebhookConfig() {
+    const collectorMod = require('./meter-collector');
+    return {
+      ok: true,
+      webhookNotification: collectorMod.getPluginSettings(pluginSettingsDir).webhookNotification
+    };
+  }
+
+  function updateWebhookConfig(nextConfig = {}) {
+    const collectorMod = require('./meter-collector');
+    const saved = collectorMod.savePluginSettings({ webhookNotification: nextConfig }, pluginSettingsDir);
+    if (!saved.ok) {
+      return {
+        ok: false,
+        code: saved.code || 'invalid_webhook',
+        error: saved.error || 'Webhook 配置保存失败'
+      };
+    }
+    return {
+      ok: true,
+      webhookNotification: collectorMod.getPluginSettings(pluginSettingsDir).webhookNotification
+    };
+  }
+
+  async function testWebhookNotification(draftConfig = null, sendOpts = {}) {
+    const collectorMod = require('./meter-collector');
+    const webhookMod = require('./meter-webhook');
+    const rawExisting = collectorMod.loadRawWebhookNotificationConfig(pluginSettingsDir);
+    const incoming = (draftConfig && typeof draftConfig === 'object' && !Array.isArray(draftConfig))
+      ? { ...draftConfig, enabled: true }
+      : { enabled: true };
+    const merged = webhookMod.mergeWebhookConfigWithExisting(incoming, rawExisting);
+    if (!merged.ok) {
+      return { ok: false, code: merged.code || 'invalid_webhook', error: merged.error || 'Webhook 地址无效' };
+    }
+    const store = loadStore();
+    const activeEmail = normalizeEmail(store.activeAccountEmail || '');
+    const testRes = await webhookMod.sendWebhookNotification(merged.config, {
+      event: 'test_ping',
+      fromAccount: activeEmail || null,
+      nowMs: nowFn()
+    }, {
+      maxRetries: 0,
+      timeoutMs: Number.isFinite(Number(sendOpts.timeoutMs)) ? Number(sendOpts.timeoutMs) : 5000
+    });
+    return {
+      ok: Boolean(testRes.ok),
+      statusCode: testRes.statusCode || 0,
+      durationMs: testRes.durationMs || 0,
+      provider: testRes.provider || merged.config.provider,
+      error: testRes.error || null
+    };
+  }
+
   return {
     getPaths: () => ({
       storePath,
@@ -8696,6 +8847,9 @@ function createAccountsManager(options = {}) {
     evaluateAutoSwitchCandidateReadiness,
     updateAutoSwitchConfig,
     evaluateAutoSwitch,
+    getWebhookConfig,
+    updateWebhookConfig,
+    testWebhookNotification,
     updateKeepaliveConfig,
     stopKeepalive,
     evaluateKeepaliveTick,
@@ -9277,6 +9431,12 @@ async function dispatchAccountsAction(mgr, payload = {}, options = {}) {
       return { ...(await mgr.evaluateAutoSwitch(payload.context || {})), overview: mgr.getOverviewState() };
     case 'ack_auto_switch_notice':
       return { ...mgr.ackAutoSwitchNotice(payload.noticeId || null), overview: mgr.getOverviewState() };
+    case 'get_webhook_config':
+      return { ...mgr.getWebhookConfig(), overview: mgr.getOverviewState() };
+    case 'update_webhook_config':
+      return { ...mgr.updateWebhookConfig(payload.config || {}), overview: mgr.getOverviewState() };
+    case 'test_webhook':
+      return { ...(await mgr.testWebhookNotification(payload.config || null, payload.options || {})), overview: mgr.getOverviewState() };
     case 'update_keepalive': {
       if (payload?.config?.enabled === true && options.allowKeepaliveInTest !== true) {
         return {

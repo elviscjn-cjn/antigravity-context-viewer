@@ -46,6 +46,7 @@ const COMMON_FILES = [
   'meter-rehydrate.js',
   'meter-autoguard.js',
   'meter-accounts.js',
+  'meter-webhook.js',
   'meter-task-quota.js',
   'meter-next-prompt.js',
   'meter-session-export.js',

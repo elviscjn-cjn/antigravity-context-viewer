@@ -6730,6 +6730,65 @@ svg[hidden] {
           <button type="button" id="ag-ns-btn-save-autoswitch" class="ag-ns-btn is-primary" data-ag-ac-action="saveAutoSwitch" data-i18n="accounts.saveRule">保存切号规则</button>
         </div>
       </div>
+
+      <details id="ag-ac-webhook-details" class="ag-ac-subdetails" style="margin:6px 0 2px;border-top:1px solid var(--ag-ns-border,rgba(255,255,255,0.08));padding-top:6px;">
+        <summary style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 4px;font-size:12.5px;font-weight:600;user-select:none;">
+          <span data-i18n="ns.webhook.secTitle">切号与低额度 Webhook 通知</span>
+          <span id="ag-ac-webhook-pill" class="ag-ns-pill" data-i18n="prefs.stateOff">关闭</span>
+        </summary>
+        <div class="ag-ac-webhook-body" style="padding-top:4px;">
+          <div id="ag-ac-row-webhookEnabled" class="ag-ns-row is-switch-row" data-switch-row="webhookEnabled">
+            <div class="ag-ns-row-text">
+              <div id="ag-ns-title-webhookEnabled" class="ag-ns-row-title" data-i18n="ns.webhook.enableTitle">启用 Webhook 消息推送</div>
+              <div id="ag-ns-desc-webhookEnabled" class="ag-ns-row-desc" data-i18n="ns.webhook.enableDesc">自动切号完成、失败或监控池触及阈值时推送脱敏通知，不含任何令牌或完整邮箱</div>
+            </div>
+            <div class="ag-ns-control">
+              <div class="ag-ns-switch-wrap">
+                <button type="button" id="ag-ns-sw-webhookEnabled" class="ag-ns-switch" role="switch" aria-checked="false" aria-labelledby="ag-ns-title-webhookEnabled" aria-describedby="ag-ns-desc-webhookEnabled"></button>
+              </div>
+            </div>
+          </div>
+
+          <div id="ag-ac-row-webhookEndpoint" class="ag-ns-row ag-ns-row-stack">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;align-items:center;">
+              <select id="ag-ns-sel-webhookProvider" class="ag-ns-select" style="min-width:148px;">
+                <option value="generic" data-i18n="ns.webhook.provider.generic">通用 JSON POST</option>
+                <option value="bark" data-i18n="ns.webhook.provider.bark">Bark (iOS)</option>
+                <option value="telegram" data-i18n="ns.webhook.provider.telegram">Telegram Bot</option>
+                <option value="feishu" data-i18n="ns.webhook.provider.feishu">飞书机器人</option>
+                <option value="wecom" data-i18n="ns.webhook.provider.wecom">企业微信机器人</option>
+                <option value="discord" data-i18n="ns.webhook.provider.discord">Discord Webhook</option>
+              </select>
+              <input id="ag-ns-inp-webhookUrl" class="ag-ns-input" style="flex:1;min-width:220px;" type="url" autocomplete="off" spellcheck="false" data-i18n-placeholder="ns.webhook.urlPlaceholder" placeholder="https://..." />
+            </div>
+            <input id="ag-ns-inp-webhookChatId" class="ag-ns-input" style="margin-top:6px;max-width:280px;" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="ns.webhook.chatIdPlaceholder" placeholder="Telegram Chat ID" hidden />
+          </div>
+
+          <div id="ag-ac-row-webhookActions" class="ag-ns-row ag-ns-row-stack">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;">
+              <div class="ag-ns-cand-list" style="margin:0;">
+                <label id="ag-ns-lbl-wh-success" class="ag-ns-cand-chip is-checked">
+                  <input type="checkbox" id="ag-ns-chk-wh-success" checked />
+                  <span data-i18n="ns.webhook.evSuccess">切号成功</span>
+                </label>
+                <label id="ag-ns-lbl-wh-failed" class="ag-ns-cand-chip is-checked">
+                  <input type="checkbox" id="ag-ns-chk-wh-failed" checked />
+                  <span data-i18n="ns.webhook.evFailed">切号失败</span>
+                </label>
+                <label id="ag-ns-lbl-wh-low" class="ag-ns-cand-chip is-checked">
+                  <input type="checkbox" id="ag-ns-chk-wh-low" checked />
+                  <span data-i18n="ns.webhook.evQuotaLow">低额度预警</span>
+                </label>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button type="button" id="ag-ns-btn-test-webhook" class="ag-ns-btn" data-i18n="ns.webhook.testBtn">发送测试通知</button>
+                <button type="button" id="ag-ns-btn-save-webhook" class="ag-ns-btn is-primary" data-i18n="ns.webhook.saveBtn">保存通知设置</button>
+              </div>
+            </div>
+            <div id="ag-ac-webhook-status" class="ag-ns-row-desc" aria-live="polite" style="margin-top:6px;" hidden></div>
+          </div>
+        </div>
+      </details>
     </div>
   </details>
 
@@ -8378,12 +8437,13 @@ svg[hidden] {
       });
     }
 
-    // 账号页 4 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号 / 切号后自动重启）：补齐整行点击联动开关，消除假可点行
+    // 账号页 5 行开关（每轮额度统计 / 允许直接请求 Google 接口 / 启用阈值自动切号 / 切号后自动重启 / Webhook 通知）：补齐整行点击联动开关，消除假可点行
     var acSwitchRowPairs = [
       ['ag-ac-row-perTurnQuotaStatsEnabled', 'ag-ac-sw-perTurnQuotaStatsEnabled'],
       ['ag-ac-row-directBackupAccountQuotaQueryEnabled', 'ag-ac-sw-directBackupAccountQuotaQueryEnabled'],
       ['ag-ns-row-autoSwitchEnabled', 'ag-ns-sw-autoSwitchEnabled'],
-      ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart']
+      ['ag-ac-row-autoSwitchAutoRestart', 'ag-ns-sw-autoSwitchAutoRestart'],
+      ['ag-ac-row-webhookEnabled', 'ag-ns-sw-webhookEnabled']
     ];
     for (var srIdx = 0; srIdx < acSwitchRowPairs.length; srIdx++) {
       (function (pair) {
@@ -8422,6 +8482,73 @@ svg[hidden] {
           if (typeof cbs.onAction === 'function') cbs.onAction(act, null);
         });
       })(actionBtns[a]);
+    }
+
+    var whSw = byId(root, 'ag-ns-sw-webhookEnabled');
+    var whProv = byId(root, 'ag-ns-sel-webhookProvider');
+    var whUrl = byId(root, 'ag-ns-inp-webhookUrl');
+    var whChat = byId(root, 'ag-ns-inp-webhookChatId');
+    var whChkOk = byId(root, 'ag-ns-chk-wh-success');
+    var whChkFail = byId(root, 'ag-ns-chk-wh-failed');
+    var whChkLow = byId(root, 'ag-ns-chk-wh-low');
+    var whSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
+    var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
+
+    var readWebhookFormPayload = function () {
+      return {
+        enabled: whSw ? whSw.getAttribute('aria-checked') === 'true' : false,
+        provider: whProv ? String(whProv.value || 'generic') : 'generic',
+        url: whUrl ? String(whUrl.value || '').trim() : '',
+        telegramChatId: whChat ? String(whChat.value || '').trim() : '',
+        events: {
+          switchSucceeded: whChkOk ? Boolean(whChkOk.checked) : true,
+          switchFailed: whChkFail ? Boolean(whChkFail.checked) : true,
+          quotaLow: whChkLow ? Boolean(whChkLow.checked) : true
+        }
+      };
+    };
+
+    var markWebhookFormDirty = function () {
+      localState.webhookDirty = true;
+      if (whChat && whProv) {
+        whChat.hidden = String(whProv.value || '') !== 'telegram';
+      }
+    };
+
+    if (whSw) {
+      whSw.addEventListener('click', function () {
+        var nextOn = whSw.getAttribute('aria-checked') !== 'true';
+        whSw.classList.toggle('is-on', nextOn);
+        whSw.setAttribute('aria-checked', nextOn ? 'true' : 'false');
+        markWebhookFormDirty();
+      });
+    }
+    if (whProv) whProv.addEventListener('change', markWebhookFormDirty);
+    if (whUrl) whUrl.addEventListener('input', markWebhookFormDirty);
+    if (whChat) whChat.addEventListener('input', markWebhookFormDirty);
+    var whCheckPairs = [
+      [whChkOk, byId(root, 'ag-ns-lbl-wh-success')],
+      [whChkFail, byId(root, 'ag-ns-lbl-wh-failed')],
+      [whChkLow, byId(root, 'ag-ns-lbl-wh-low')]
+    ];
+    for (var wci = 0; wci < whCheckPairs.length; wci++) {
+      (function (pair) {
+        if (!pair[0]) return;
+        pair[0].addEventListener('change', function () {
+          if (pair[1] && pair[1].classList) pair[1].classList.toggle('is-checked', Boolean(pair[0].checked));
+          markWebhookFormDirty();
+        });
+      })(whCheckPairs[wci]);
+    }
+    if (whSaveBtn) {
+      whSaveBtn.addEventListener('click', function () {
+        if (typeof cbs.onAction === 'function') cbs.onAction('saveWebhook', readWebhookFormPayload());
+      });
+    }
+    if (whTestBtn) {
+      whTestBtn.addEventListener('click', function () {
+        if (typeof cbs.onAction === 'function') cbs.onAction('testWebhook', readWebhookFormPayload());
+      });
     }
   }
 
@@ -9516,6 +9643,64 @@ svg[hidden] {
       } else {
         saveAsBtn.removeAttribute?.('title');
       }
+    }
+
+    // 5.5 自动切号区内嵌折叠区：Webhook 通知（仅非编辑草稿态时回填表单，保留用户输入焦点与掩码防窥）
+    var whCfg = (data.webhookNotification && typeof data.webhookNotification === 'object')
+      ? data.webhookNotification
+      : { enabled: false, provider: 'generic', url: '', telegramChatId: '', events: { switchSucceeded: true, switchFailed: true, quotaLow: true } };
+    var whTestState = data.webhookTestState || { busy: false, tone: 'idle', text: '' };
+    var whPillEl = byId(root, 'ag-ac-webhook-pill');
+    if (whPillEl) {
+      var whOn = Boolean(whCfg.enabled);
+      whPillEl.textContent = whOn ? nsT('prefs.stateOn', null, 'On') : nsT('prefs.stateOff', null, 'Off');
+      whPillEl.className = 'ag-ns-pill ' + (whOn ? 'is-active' : 'is-idle');
+    }
+    if (!localState.webhookDirty) {
+      var rWhSw = byId(root, 'ag-ns-sw-webhookEnabled');
+      if (rWhSw) {
+        rWhSw.classList.toggle('is-on', Boolean(whCfg.enabled));
+        rWhSw.setAttribute('aria-checked', whCfg.enabled ? 'true' : 'false');
+      }
+      var rWhProv = byId(root, 'ag-ns-sel-webhookProvider');
+      if (rWhProv && rWhProv.value !== String(whCfg.provider || 'generic')) {
+        rWhProv.value = String(whCfg.provider || 'generic');
+      }
+      var rWhUrl = byId(root, 'ag-ns-inp-webhookUrl');
+      var dispWhUrl = String(whCfg.maskedUrl || whCfg.url || '');
+      if (rWhUrl && rWhUrl.value !== dispWhUrl) {
+        rWhUrl.value = dispWhUrl;
+      }
+      var rWhChat = byId(root, 'ag-ns-inp-webhookChatId');
+      if (rWhChat) {
+        var nextChat = String(whCfg.telegramChatId || '');
+        if (rWhChat.value !== nextChat) rWhChat.value = nextChat;
+        rWhChat.hidden = String(whCfg.provider || 'generic') !== 'telegram';
+      }
+      var evs = whCfg.events || {};
+      var syncWhChk = function (chkId, lblId, val) {
+        var cEl = byId(root, chkId);
+        var lEl = byId(root, lblId);
+        var bVal = val !== false;
+        if (cEl) cEl.checked = bVal;
+        if (lEl && lEl.classList) lEl.classList.toggle('is-checked', bVal);
+      };
+      syncWhChk('ag-ns-chk-wh-success', 'ag-ns-lbl-wh-success', evs.switchSucceeded);
+      syncWhChk('ag-ns-chk-wh-failed', 'ag-ns-lbl-wh-failed', evs.switchFailed);
+      syncWhChk('ag-ns-chk-wh-low', 'ag-ns-lbl-wh-low', evs.quotaLow);
+    }
+    var rWhTestBtn = byId(root, 'ag-ns-btn-test-webhook');
+    var rWhSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
+    if (rWhTestBtn) rWhTestBtn.disabled = Boolean(whTestState.busy);
+    if (rWhSaveBtn) rWhSaveBtn.disabled = Boolean(whTestState.busy);
+    var rWhStatus = byId(root, 'ag-ac-webhook-status');
+    if (rWhStatus) {
+      var stTxt = String(whTestState.text || '').trim();
+      rWhStatus.hidden = !stTxt;
+      if (rWhStatus.textContent !== stTxt) rWhStatus.textContent = stTxt;
+      rWhStatus.style.color = whTestState.tone === 'error'
+        ? 'var(--ag-ns-danger,#ef4444)'
+        : (whTestState.tone === 'ok' ? 'var(--ag-ns-success,#22c55e)' : '');
     }
 
     // 6. 页尾折叠区 2：本机消耗与共享账号额度对照（脏检查）
@@ -11392,6 +11577,27 @@ svg[hidden] {
       targetId: 'ag-ac-row-autoSwitchCandidates',
       expandTarget: 'ac-rules-details',
       keywords: ['candidates', 'save rule', '候选池', '备选账号', '保存切号规则']
+    });
+    add({
+      id: 'accountsPage.webhookNotification',
+      label: tx('ns.webhook.secTitle', '切号与低额度 Webhook 通知'),
+      description: tx('ns.webhook.enableDesc', ''),
+      sectionTitle: acPageTitle,
+      page: 'accounts',
+      subpage: null,
+      targetId: 'ag-ac-webhook-details',
+      expandTarget: 'ac-rules-details',
+      keywords: [
+        'webhook', 'bark', 'telegram', 'feishu', 'lark', 'wecom', 'discord',
+        'notify', 'notification', 'push',
+        tx('ns.webhook.enableTitle', ''),
+        tx('ns.webhook.testBtn', ''),
+        tx('ns.webhook.evSuccess', ''),
+        tx('ns.webhook.evFailed', ''),
+        tx('ns.webhook.evQuotaLow', ''),
+        tx('ns.webhook.provider.feishu', ''),
+        tx('ns.webhook.provider.wecom', '')
+      ]
     });
     add({
       id: 'accountsPage.quotaCompare',

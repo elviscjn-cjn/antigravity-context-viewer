@@ -29,6 +29,7 @@ const VSCODE_RUNTIME_FILES = [
   'meter-collector.js',
   'meter-core.js',
   'meter-accounts.js',
+  'meter-webhook.js',
   'meter-storage.js',
   'meter-proxy.js',
   'meter-task-quota.js',

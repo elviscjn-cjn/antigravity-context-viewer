@@ -6780,6 +6780,15 @@ function normalizeDisplayModePresets(raw) {
   return out;
 }
 
+function loadRawWebhookNotificationConfig(options = {}) {
+  const targetDir = typeof options === 'string'
+    ? options
+    : (options?.settingsPath || options?.targetDir || options?.agDir || options?.stateDir);
+  const settings = loadCustomPlanSettings(targetDir);
+  const { sanitizeStoredWebhookConfig } = require('./meter-webhook');
+  return sanitizeStoredWebhookConfig(settings?.uiPreferences?.webhookNotification);
+}
+
 function getPluginSettings(options = {}) {
   const targetDir = typeof options === 'string'
     ? options
@@ -6877,10 +6886,16 @@ function getPluginSettings(options = {}) {
   const sessionStatusStore = loadSessionStatusStore(targetDir);
   const resolvedSidebarStatusFilter = sanitizeSidebarStatusFilter(uiPrefs.sidebarStatusFilter);
   const resolvedQuotaBoardColorMode = uiPrefs.quotaBoardColorMode === 'progressive' ? 'progressive' : 'uniform';
+  const { toPublicWebhookConfig } = require('./meter-webhook');
+  const publicWebhookNotification = toPublicWebhookConfig(uiPrefs.webhookNotification);
+  const safeUiPrefs = uiPrefs.webhookNotification
+    ? { ...uiPrefs, webhookNotification: publicWebhookNotification }
+    : uiPrefs;
   return {
     ok: true,
     customPlan,
-    uiPreferences: uiPrefs,
+    uiPreferences: safeUiPrefs,
+    webhookNotification: publicWebhookNotification,
     contextPreferences,
     contextScopeMode: settings.contextScopeMode || 'unified',
     contextUnifiedPreference: settings.contextUnifiedPreference || { mode: 'default', limitTokens: null },
@@ -7576,6 +7591,22 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   if (payload.cloudCodeContextOverrides !== undefined) {
     topLevelUiPrefs.cloudCodeContextOverrides = payload.cloudCodeContextOverrides;
+  }
+  const rawWebhookPatch = payload.webhookNotification !== undefined
+    ? payload.webhookNotification
+    : payload.uiPreferences?.webhookNotification;
+  if (rawWebhookPatch !== undefined) {
+    if (rawWebhookPatch === null) {
+      const { DEFAULT_WEBHOOK_CONFIG, sanitizeStoredWebhookConfig } = require('./meter-webhook');
+      topLevelUiPrefs.webhookNotification = sanitizeStoredWebhookConfig(DEFAULT_WEBHOOK_CONFIG);
+    } else {
+      const { mergeWebhookConfigWithExisting } = require('./meter-webhook');
+      const whMerged = mergeWebhookConfigWithExisting(rawWebhookPatch, settings.uiPreferences?.webhookNotification);
+      if (!whMerged.ok) {
+        return { ok: false, code: whMerged.code || 'invalid_webhook', error: whMerged.error || 'Webhook 配置无效' };
+      }
+      topLevelUiPrefs.webhookNotification = whMerged.config;
+    }
   }
   const incomingUiPrefs = (payload.uiPreferences && typeof payload.uiPreferences === 'object' && !Array.isArray(payload.uiPreferences))
     ? { ...payload.uiPreferences, ...topLevelUiPrefs }
@@ -18365,6 +18396,7 @@ const LIVE_RUNTIME_FILES = [
   'meter-context-unlock.js',
   'meter-enhance.js',
   'meter-accounts.js',
+  'meter-webhook.js',
   'meter-task-quota.js',
   'meter-next-prompt.js',
   'meter-session-export.js',
@@ -19727,6 +19759,7 @@ module.exports = {
   resolveAccountCustomPlan,
   getPluginSettings,
   savePluginSettings,
+  loadRawWebhookNotificationConfig,
   DEFAULT_VIEW_PREFS,
   sanitizeDefaultViewPrefs,
   sanitizeSessionCockpitLayout,
