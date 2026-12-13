@@ -771,9 +771,9 @@ function resolveMacLauncherTarget(options = {}) {
 
 function buildMacLauncherInfoPlist(options = {}) {
   const target = resolveMacLauncherTarget(options);
-  let pkgVer = '1.0.21';
-  try { pkgVer = String(require('./package.json').version || '1.0.21'); } catch { }
-  const version = String(options.version || pkgVer).trim() || '1.0.21';
+  let pkgVer = '1.0.22';
+  try { pkgVer = String(require('./package.json').version || '1.0.22'); } catch { }
+  const version = String(options.version || pkgVer).trim() || '1.0.22';
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">

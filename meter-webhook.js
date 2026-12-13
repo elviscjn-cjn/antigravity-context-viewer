@@ -419,7 +419,7 @@ function buildSafeWebhookEventPayload(eventInput = {}) {
     resetAtIso,
     reason,
     timestampIso: new Date(nowMs).toISOString(),
-    appVersion: String(eventInput.appVersion || PROJECT_VERSION || '1.0.21')
+    appVersion: String(eventInput.appVersion || PROJECT_VERSION || '1.0.22')
   };
 }
 
