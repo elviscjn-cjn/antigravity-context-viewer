@@ -16164,7 +16164,7 @@ function parseTranscriptForSessionTimeline(transcriptPath, cascadeId, convDir, s
         }
         if (streamRes !== null) {
           incrementalReadStats.transcriptIncrementalReads += 1;
-          incrementalReadStats.transcriptLastBytesRead = verifyBytesRead + streamRes.bytesRead;
+          incrementalReadStats.transcriptLastBytesRead = streamRes.bytesRead;
           cached.size = stat.size;
           cached.mtimeMs = stat.mtimeMs;
           cached.ino = stat.ino ?? cached.ino ?? null;

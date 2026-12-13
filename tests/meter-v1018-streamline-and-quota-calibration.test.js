@@ -253,7 +253,7 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
       window.contextMeterAPI = {
         getSettings: async () => ({ ok: true, displayMode: 'full', panelDockMode: 'aux' }),
         saveSettings: async () => ({ ok: true }),
-        getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.0.18' }),
+        getRuntimeInfo: async () => ({ ok: true, backendVersion: '${require('../package.json').version}' }),
         scan: async () => ({ ok: true, session: { id: 's-mode-test' }, latest: { actual: 12000, budget: 200000 } }),
         getAccountsOverview: async () => ({ ok: true, accounts: [], accountUsageByScope: {} })
       };
@@ -264,7 +264,12 @@ test('断言 2 (真 Chromium): Full(标签页) <-> Compact <-> Full(并排) <-> 
   const harness = await launchBrowserHarness(t, html);
   if (!harness) return;
   try {
-    await new Promise((r) => setTimeout(r, 700));
+    for (let i = 0; i < 50; i++) {
+      const ready = await harness.client.evalJson('Boolean(document.getElementById("ag-context-meter") && (window.__AGContextMeterDebug || window.__AGContextMeter))');
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await new Promise((r) => setTimeout(r, 200));
     const check = await harness.client.evalJson(`
       const api = window.__AGContextMeterDebug || window.__AGContextMeter;
       const qsCheck = () => document.querySelectorAll('#ag-aux-quick-switch-bar, .ag-aux-qs-bar').length;
