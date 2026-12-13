@@ -2100,6 +2100,88 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.ok(v21HandoffRes.labelAfterNb.startsWith('Overlevering for ny økt kopiert ('));
     assert.ok(v21HandoffRes.nbPrompt.includes('# Overleveringsnotat for ny økt'));
 
+    // V22-P0-1: 验证 cacheWriteTokens=0 时保持原 4 行零干扰，cacheWriteTokens>0 时渲染 tok:cache_write 行与倍增微标并支持点击过滤
+    const v22CacheWriteRes = await cdp.eval(`(() => {
+      const shell = document.getElementById('panel-shell');
+      if (shell) shell.style.width = '1440px';
+      window.__mountCtrl(null);
+      const root = window.__fspShadow;
+      // 1) 喂入纯 Gemini 会话 (cacheWriteTokens=0)，确认 token-breakdown 第一张四维表无 tok:cache_write 行（恰好 4 行）
+      window.__fspCtrl.updateData({
+        route: 'v22-zero-write-route',
+        sessionTitle: 'Zero Cache Write Smoke',
+        contextUsed: 64000,
+        contextBudget: 200000,
+        calls: [
+          { callId: 'g1', stepIndex: 1, turnIndex: 1, timestamp: 1765600001000, agentRole: 'main', model: 'gemini-4-carbon-high', inputTokens: 12000, cacheReadTokens: 50000, outputTokens: 800, thinkingTokens: 200, status: 'completed' }
+        ],
+        timeline: { turns: [], fileActivities: [], commandExecutions: [], contextChangeEvents: [] },
+        latest: { actual: 64000, budget: 200000, model: 'gemini-4-carbon-high', status: 'reported' }
+      });
+      const zeroWriteRow = root.querySelector('#fsp-card-token-breakdown tr[data-fsp-f="tok:cache_write"]');
+      const firstTblZero = root.querySelector('#fsp-card-token-breakdown table');
+      const zeroWriteRowCount = firstTblZero ? firstTblZero.querySelectorAll('tbody tr').length : 0;
+
+      // 2) 喂入含非首轮隐性写缓存重算的会话 (R1 首轮写缓存, R2 纯命中 0 写缓存, R3/R4 非首轮隐性写缓存重算)
+      window.__fspCtrl.updateData({
+        route: 'v22-cache-write-route',
+        sessionTitle: 'Cache Rewrite Smoke',
+        contextUsed: 92000,
+        contextBudget: 200000,
+        calls: [
+          { callId: 'c1', stepIndex: 1, turnIndex: 1, timestamp: 1765600010000, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 1000, cacheCreationInputTokens: 48000, cacheReadTokens: 0, outputTokens: 600, status: 'completed' },
+          { callId: 'c2', stepIndex: 2, turnIndex: 1, timestamp: 1765600020000, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 800, cacheCreationInputTokens: 0, cacheReadTokens: 49000, outputTokens: 500, status: 'completed' },
+          { callId: 'c3', stepIndex: 3, turnIndex: 2, timestamp: 1765600030000, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 500, cacheCreationInputTokens: 32000, cacheReadTokens: 52000, outputTokens: 700, status: 'completed' },
+          { callId: 'c4', stepIndex: 4, turnIndex: 2, timestamp: 1765600040000, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 400, cacheCreationInputTokens: 30000, cacheReadTokens: 58000, outputTokens: 650, status: 'completed' }
+        ],
+        timeline: { turns: [], fileActivities: [], commandExecutions: [], contextChangeEvents: [] },
+        latest: { actual: 92000, budget: 200000, model: 'claude-sonnet-5-5', status: 'reported' }
+      });
+
+      const cwRow = root.querySelector('#fsp-card-token-breakdown tr[data-fsp-f="tok:cache_write"]');
+      const firstTblActive = root.querySelector('#fsp-card-token-breakdown table');
+      const activeRowCount = firstTblActive ? firstTblActive.querySelectorAll('tbody tr').length : 0;
+      const badgeEl = root.querySelector('[data-testid="fsp-cache-rewrite-badge"]');
+      const badgeTextZh = badgeEl ? badgeEl.textContent.trim() : '';
+      const badgeTitleZh = badgeEl ? (badgeEl.getAttribute('title') || '') : '';
+
+      // 点击 tok:cache_write 触发请求联动过滤 (4 笔请求中仅 R1/R3/R4 的 cacheWriteTokens > 0，R2 应被过滤掉)
+      cwRow.click();
+      const matchedReqRows = Array.from(root.querySelectorAll('#fsp-card-request-cost tbody tr[data-fsp-f^="req:"]'))
+        .map((tr) => tr.getAttribute('data-fsp-f'));
+
+      // 切换到挪威语 nb-NO 验证微标 21 语联动
+      currentPanelLanguage = 'nb-NO';
+      window.__fspCtrl.refreshI18nAndTheme();
+      const badgeElNb = root.querySelector('[data-testid="fsp-cache-rewrite-badge"]');
+      const badgeTextNb = badgeElNb ? badgeElNb.textContent.trim() : '';
+      currentPanelLanguage = 'zh-CN';
+      window.__fspCtrl.refreshI18nAndTheme();
+
+      // 清理筛选器防止影响后续检查
+      const clearBtn = root.querySelector('[data-fsp-act="clearall"]');
+      if (clearBtn) clearBtn.click();
+
+      return {
+        hasZeroWriteRow: Boolean(zeroWriteRow),
+        zeroWriteRowCount,
+        hasCwRow: Boolean(cwRow),
+        activeRowCount,
+        badgeTextZh,
+        badgeTitleZh,
+        badgeTextNb,
+        matchedReqRows
+      };
+    })()`);
+    assert.equal(v22CacheWriteRes.hasZeroWriteRow, false, 'cacheWriteTokens === 0 时不得渲染 tok:cache_write 行');
+    assert.equal(v22CacheWriteRes.zeroWriteRowCount, 4);
+    assert.equal(v22CacheWriteRes.hasCwRow, true, 'cacheWriteTokens > 0 时必须渲染 tok:cache_write 行');
+    assert.equal(v22CacheWriteRes.activeRowCount, 5);
+    assert.ok(v22CacheWriteRes.badgeTextZh.includes('写缓存倍增'), `应渲染写缓存倍增微标，实际为: ${v22CacheWriteRes.badgeTextZh}`);
+    assert.ok(v22CacheWriteRes.badgeTitleZh.includes('2 次非首轮请求'), `悬停提示应准确指明 2 次非首轮重算: ${v22CacheWriteRes.badgeTitleZh}`);
+    assert.ok(v22CacheWriteRes.badgeTextNb.includes('Hurtigbuffer omskrevet'), `nb-NO 微标译文应生效: ${v22CacheWriteRes.badgeTextNb}`);
+    assert.deepEqual(v22CacheWriteRes.matchedReqRows.sort(), ['req:1', 'req:3', 'req:4'], '点击 tok:cache_write 必须精准过滤出 cacheWriteTokens > 0 的请求');
+
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
     }

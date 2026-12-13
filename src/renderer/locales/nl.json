@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Cache warm {t}",
   "compactRightPane.cacheExpiringPill": "<1m cache verloopt",
   "compactRightPane.cacheColdPill": "Cache koud",
-  "compactRightPane.cacheColdRewarmTip": "Cache koud · nu doorgaan herschrijft ~{tok} cache, overweeg /compact of kopieer overdrachtsprompt"
+  "compactRightPane.cacheColdRewarmTip": "Cache koud · nu doorgaan herschrijft ~{tok} cache, overweeg /compact of kopieer overdrachtsprompt",
+  "fsp.tok.cacheWrite": "Cache schrijven",
+  "fsp.tok.cacheRewriteBadge": "Cache herschreven {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Wijzigingen in toolset of dynamische instructies halverwege de sessie veroorzaakten {n} niet-initiële cache-herschrijvingen (totaal {tok} · {ratio}x piekcontext tegen 1.25x tarief)"
 }

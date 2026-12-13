@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Cache chaud {t}",
   "compactRightPane.cacheExpiringPill": "<1m expiration du cache",
   "compactRightPane.cacheColdPill": "Cache froid",
-  "compactRightPane.cacheColdRewarmTip": "Cache froid · continuer réécrira ~{tok} en cache, pensez à /compact ou à copier le prompt de passation"
+  "compactRightPane.cacheColdRewarmTip": "Cache froid · continuer réécrira ~{tok} en cache, pensez à /compact ou à copier le prompt de passation",
+  "fsp.tok.cacheWrite": "Écriture du cache",
+  "fsp.tok.cacheRewriteBadge": "Réécriture cache {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Des variations d’outils ou d’instructions en cours de session ont déclenché {n} réécritures de cache non initiales (cumul {tok} · {ratio}x du pic au tarif 1.25x)"
 }

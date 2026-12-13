@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Cache ciepły {t}",
   "compactRightPane.cacheExpiringPill": "<1m cache wygasa",
   "compactRightPane.cacheColdPill": "Cache zimny",
-  "compactRightPane.cacheColdRewarmTip": "Cache zimny · kontynuacja przepisze ~{tok} do cache, rozważ /compact lub skopiuj prompt przekazania"
+  "compactRightPane.cacheColdRewarmTip": "Cache zimny · kontynuacja przepisze ~{tok} do cache, rozważ /compact lub skopiuj prompt przekazania",
+  "fsp.tok.cacheWrite": "Zapis pamięci podręcznej",
+  "fsp.tok.cacheRewriteBadge": "Nadpisanie cache {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Zmiany zestawu narzędzi lub dynamicznych instrukcji w trakcie sesji wywołały {n} niepoczątkowych zapisów cache (łącznie {tok} · {ratio}x szczytu kontekstu w stawce 1.25x)"
 }

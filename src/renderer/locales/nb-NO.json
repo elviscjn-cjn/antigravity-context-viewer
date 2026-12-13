@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Hurtigbuffer varm {t}",
   "compactRightPane.cacheExpiringPill": "<1m hurtigbuffer utløper",
   "compactRightPane.cacheColdPill": "Hurtigbuffer kald",
-  "compactRightPane.cacheColdRewarmTip": "Hurtigbuffer kald · fortsetter du nå skrives ~{tok} på nytt til hurtigbuffer, vurder /compact eller kopier overleveringsinstruks"
+  "compactRightPane.cacheColdRewarmTip": "Hurtigbuffer kald · fortsetter du nå skrives ~{tok} på nytt til hurtigbuffer, vurder /compact eller kopier overleveringsinstruks",
+  "fsp.tok.cacheWrite": "Hurtigbufferskriving",
+  "fsp.tok.cacheRewriteBadge": "Hurtigbuffer omskrevet {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Endringer i verktøysett eller dynamiske instrukser midt i økten utløste {n} ikke-initielle omskrivinger av hurtigbuffer (totalt {tok} · {ratio}x toppkontekst til 1.25x sats)"
 }

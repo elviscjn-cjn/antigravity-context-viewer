@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "ذاكرة دافئة {t}",
   "compactRightPane.cacheExpiringPill": "<1m ستنتهي صلاحية الذاكرة",
   "compactRightPane.cacheColdPill": "الذاكرة المؤقتة باردة",
-  "compactRightPane.cacheColdRewarmTip": "الذاكرة المؤقتة باردة · المتابعة الآن تعيد كتابة ~{tok} في الذاكرة المؤقتة، يُنصح بـ /compact أو نسخ ملخص التسليم"
+  "compactRightPane.cacheColdRewarmTip": "الذاكرة المؤقتة باردة · المتابعة الآن تعيد كتابة ~{tok} في الذاكرة المؤقتة، يُنصح بـ /compact أو نسخ ملخص التسليم",
+  "fsp.tok.cacheWrite": "كتابة التخزين المؤقت",
+  "fsp.tok.cacheRewriteBadge": "إعادة كتابة المؤقت {ratio}x",
+  "fsp.tok.cacheRewriteTip": "تغيرات الأدوات أو التعليمات الديناميكية منتصف الجلسة سببت {n} عمليات إعادة كتابة غير أولية للتخزين المؤقت (الإجمالي {tok} · {ratio}x من الذروة بسعر 1.25x)"
 }

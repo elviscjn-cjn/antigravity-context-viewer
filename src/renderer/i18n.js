@@ -5006,6 +5006,9 @@ const PANEL_I18N = {
   'fsp.handoff.btn': { 'zh-CN': "复制交接词", 'zh-TW': "複製交接詞", en: "Copy Handoff" },
   'fsp.handoff.tip': { 'zh-CN': "本地提取当前会话目标、核心文件、待办清单与最近报错，生成高信噪比新会话交接提示词", 'zh-TW': "本機擷取目前工作階段目標、核心檔案、待辦清單與最近報錯，產生高訊噪比新工作階段交接提示詞", en: "Locally extract session goal, top files, pending tasks, and latest errors into a compact handoff prompt for a new session" },
   'fsp.handoff.copied': { 'zh-CN': "已复制新会话交接词 ({n} 字符)", 'zh-TW': "已複製新工作階段交接詞 ({n} 字元)", en: "Copied session handoff ({n} chars)" },
+  'fsp.tok.cacheWrite': { 'zh-CN': "写缓存", 'zh-TW': "寫快取", en: "Cache Write" },
+  'fsp.tok.cacheRewriteBadge': { 'zh-CN': "写缓存倍增 {ratio}x", 'zh-TW': "寫快取倍增 {ratio}x", en: "Cache rewrite {ratio}x" },
+  'fsp.tok.cacheRewriteTip': { 'zh-CN': "中段工具集或动态指令变动导致 {n} 次非首轮请求重算写缓存 (累计 {tok} · 峰值上下文 {ratio}x，按 1.25x 计费)", 'zh-TW': "中段工具集或動態指令變動導致 {n} 次非首輪請求重算寫快取 (累計 {tok} · 峰值上下文 {ratio}x，依 1.25x 計費)", en: "Mid-session toolset or dynamic prompt shifts triggered {n} non-initial cache rewrites (total {tok} · {ratio}x peak context at 1.25x rate)" },
 };
 
 function tForLang(lang, key, vars = null) {

@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Кеш теплий {t}",
   "compactRightPane.cacheExpiringPill": "<1m кеш спливає",
   "compactRightPane.cacheColdPill": "Кеш охолов",
-  "compactRightPane.cacheColdRewarmTip": "Кеш охолов · продовження перезапише ~{tok} у кеш, радимо /compact або скопіювати промпт передачі"
+  "compactRightPane.cacheColdRewarmTip": "Кеш охолов · продовження перезапише ~{tok} у кеш, радимо /compact або скопіювати промпт передачі",
+  "fsp.tok.cacheWrite": "Запис кешу",
+  "fsp.tok.cacheRewriteBadge": "Перезапис кешу {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Зміни набору інструментів або динамічних інструкцій спричинили {n} непервинних перезаписів кешу (разом {tok} · {ratio}x від піку за тарифом 1.25x)"
 }

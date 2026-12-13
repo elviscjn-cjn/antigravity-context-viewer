@@ -14912,6 +14912,118 @@
     }).sort((a, b) => b.count - a.count || b.totalDurationSec - a.totalDurationSec);
   }
 
+  function decomposeRequestInputTokens(r) {
+    const cw = Math.max(0, Math.round(Number(r?.cacheWriteTokens ?? r?.cacheCreationInputTokens ?? 0) || 0));
+    const cr = Math.max(0, Math.round(Number(r?.cacheReadTokens ?? r?.cacheTokens ?? 0) || 0));
+    const out = Math.max(0, Math.round(Number(r?.outputTokens ?? 0) || 0));
+    const rawFresh = Math.max(0, Math.round(Number(r?.freshInputTokens ?? r?.inputTokens ?? 0) || 0));
+    let pureFresh = rawFresh;
+    let includesWriteInFresh = false;
+    if (r?.uncachedFreshTokens != null && Number.isFinite(Number(r.uncachedFreshTokens))) {
+      pureFresh = Math.max(0, Math.round(Number(r.uncachedFreshTokens)));
+      includesWriteInFresh = Boolean(r.freshInputIncludesCacheWrite || (cw > 0 && Math.abs(rawFresh - (pureFresh + cw)) <= 1));
+    } else if (r?.freshInputIncludesCacheWrite === true) {
+      pureFresh = Math.max(0, rawFresh - cw);
+      includesWriteInFresh = true;
+    } else if (cw > 0 && rawFresh >= cw) {
+      const tot = Number(r?.totalTokens || 0);
+      const ctx = Number(r?.contextTokens || 0);
+      const totMatchesCombined = tot > 0 && Math.abs((rawFresh + cr + out) - tot) <= 1 && Math.abs((rawFresh + cw + cr + out) - tot) > 1;
+      const ctxMatchesCombined = tot <= 0 && ctx > 0 && Math.abs((rawFresh + cr) - ctx) <= 1 && Math.abs((rawFresh + cw + cr) - ctx) > 1;
+      if (totMatchesCombined || ctxMatchesCombined) {
+        pureFresh = Math.max(0, rawFresh - cw);
+        includesWriteInFresh = true;
+      }
+    }
+    const cwCost = Number.isFinite(r?.cacheWriteCostUSD) ? r.cacheWriteCostUSD : 0;
+    let pureFreshCost = 0;
+    if (Number.isFinite(r?.uncachedFreshCostUSD)) {
+      pureFreshCost = r.uncachedFreshCostUSD;
+    } else if (Number.isFinite(r?.freshInputCostUSD)) {
+      pureFreshCost = (includesWriteInFresh && cwCost > 0 && r.freshInputCostUSD >= cwCost - 1e-6)
+        ? Math.max(0, r.freshInputCostUSD - cwCost)
+        : r.freshInputCostUSD;
+    }
+    return {
+      pureFresh,
+      cacheWrite: cw,
+      cacheRead: cr,
+      output: out,
+      pureFreshCost,
+      cacheWriteCost: cwCost,
+      includesWriteInFresh
+    };
+  }
+
+  /**
+   * V22-P0-1: 识别同代理非首轮隐性写缓存重算及全会话写缓存倍增告警
+   */
+  function computeMidSessionCacheRewriteAlert(ledgerOrInput = {}) {
+    let ordered = [];
+    if (Array.isArray(ledgerOrInput)) {
+      ordered = [...ledgerOrInput].sort((a, b) => (a?.n ?? a?.stepIndex ?? 0) - (b?.n ?? b?.stepIndex ?? 0));
+    } else if (Array.isArray(ledgerOrInput?.asc) && ledgerOrInput.asc.length > 0) {
+      ordered = ledgerOrInput.asc;
+    } else if (Array.isArray(ledgerOrInput?.requests) && ledgerOrInput.requests.length > 0) {
+      ordered = [...ledgerOrInput.requests].sort((a, b) => (a?.n ?? a?.stepIndex ?? 0) - (b?.n ?? b?.stepIndex ?? 0));
+    }
+    const seenAgent = new Set();
+    const rewriteReqNums = [];
+    let totalCacheWriteTokens = 0;
+    let maxReqCtx = 0;
+
+    for (let i = 0; i < ordered.length; i++) {
+      const r = ordered[i];
+      if (!r || typeof r !== 'object') continue;
+      const dec = decomposeRequestInputTokens(r);
+      totalCacheWriteTokens += dec.cacheWrite;
+      const rCtx = Math.max(0, Math.round(Number(r.contextTokens || (dec.pureFresh + dec.cacheWrite + dec.cacheRead) || 0)));
+      if (rCtx > maxReqCtx) maxReqCtx = rCtx;
+
+      const agentRole = r.agentRole === 'subagent' ? 'subagent' : 'main';
+      const agentName = agentRole === 'subagent'
+        ? String(r.agentName || r.subagentRole || r.subagentType || 'subagent').trim()
+        : 'main';
+      const agentKey = `${agentRole}:${agentName}`;
+      const isFirstForAgent = !seenAgent.has(agentKey);
+      seenAgent.add(agentKey);
+
+      const isSpike = Boolean(
+        !isFirstForAgent
+        && !r.cacheBreak
+        && !(Number(r.compactedFrom) > 0)
+        && dec.cacheWrite >= 18000
+        && dec.cacheWrite > Math.max(dec.pureFresh * 2, 18000)
+      );
+      r.cacheRewriteSpike = isSpike;
+      if (isSpike) {
+        rewriteReqNums.push(Number.isInteger(r.n) ? r.n : (i + 1));
+      }
+    }
+
+    const inputCtxUsed = (!Array.isArray(ledgerOrInput) && ledgerOrInput)
+      ? Math.max(0, Math.round(Number(ledgerOrInput.contextUsed || 0)))
+      : 0;
+    const peakContextTokens = Math.max(maxReqCtx, inputCtxUsed);
+    const rewriteMultiplier = peakContextTokens > 0
+      ? Number((totalCacheWriteTokens / peakContextTokens).toFixed(1))
+      : 0;
+    const warn = Boolean(
+      (peakContextTokens >= 25000 && totalCacheWriteTokens >= 60000 && rewriteMultiplier >= 2.2)
+      || rewriteReqNums.length >= 2
+    );
+
+    return {
+      active: totalCacheWriteTokens > 0,
+      warn,
+      rewriteMultiplier,
+      totalCacheWriteTokens,
+      peakContextTokens,
+      rewriteReqCount: rewriteReqNums.length,
+      rewriteReqNums
+    };
+  }
+
   function computeFullSessionScopedStats(ledger, reqNumSet = null, stepIdSet = null) {
     const allReqs = Array.isArray(ledger?.requests) ? ledger.requests : [];
     const allSteps = Array.isArray(ledger?.steps) ? ledger.steps : [];
@@ -14923,15 +15035,18 @@
       : (reqNumSet ? allCmds.filter((c) => c.reqNum != null && reqNumSet.has(c.reqNum)) : allCmds);
 
     let freshInputTokens = 0;
+    let cacheWriteTokens = 0;
     let cacheReadTokens = 0;
     let outputTokens = 0;
     let thinkingTokens = 0;
     let totalCostUSD = 0;
     let freshInputCostUSD = 0;
+    let cacheWriteCostUSD = 0;
     let cacheReadCostUSD = 0;
     let regularOutputCostUSD = 0;
     let thinkingCostUSD = 0;
     let pricedFreshTokens = 0;
+    let pricedCacheWriteTokens = 0;
     let pricedCacheTokens = 0;
     let pricedOutputTokens = 0;
     let cacheSavingsUSD = 0;
@@ -14948,22 +15063,28 @@
     const byModelMap = new Map();
 
     for (const r of matchedReqs) {
-      freshInputTokens += r.freshInputTokens;
-      cacheReadTokens += r.cacheReadTokens;
-      outputTokens += r.outputTokens;
-      thinkingTokens += r.thinkingTokens;
+      const dec = decomposeRequestInputTokens(r);
+      const rThink = Math.min(dec.output, Math.max(0, Math.round(Number(r.thinkingTokens || 0))));
+      const rTot = dec.pureFresh + dec.cacheWrite + dec.cacheRead + dec.output;
+      freshInputTokens += dec.pureFresh;
+      cacheWriteTokens += dec.cacheWrite;
+      cacheReadTokens += dec.cacheRead;
+      outputTokens += dec.output;
+      thinkingTokens += rThink;
       if (r.isPriced && Number.isFinite(r.costUSD)) {
         totalCostUSD += r.costUSD;
-        freshInputCostUSD += Number.isFinite(r.freshInputCostUSD) ? r.freshInputCostUSD : 0;
+        freshInputCostUSD += dec.pureFreshCost;
+        cacheWriteCostUSD += dec.cacheWriteCost;
         cacheReadCostUSD += Number.isFinite(r.cacheReadCostUSD) ? r.cacheReadCostUSD : 0;
         regularOutputCostUSD += Number.isFinite(r.regularOutputCostUSD) ? r.regularOutputCostUSD : 0;
         thinkingCostUSD += Number.isFinite(r.thinkingCostUSD) ? r.thinkingCostUSD : 0;
-        pricedFreshTokens += r.freshInputTokens;
-        pricedCacheTokens += r.cacheReadTokens;
-        pricedOutputTokens += r.outputTokens;
+        pricedFreshTokens += dec.pureFresh;
+        pricedCacheWriteTokens += dec.cacheWrite;
+        pricedCacheTokens += dec.cacheRead;
+        pricedOutputTokens += dec.output;
         cacheSavingsUSD += Number.isFinite(r.cacheSavingsUSD) ? r.cacheSavingsUSD : 0;
         pricedCount += 1;
-      } else if (r.totalTokens > 0) {
+      } else if (rTot > 0 || (r.totalTokens || 0) > 0) {
         unpricedCount += 1;
       }
       if (Number.isFinite(r.totalDurationSec) && r.totalDurationSec > 0) {
@@ -14984,26 +15105,27 @@
       const mk = r.model || 'Unknown';
       let mEntry = byModelMap.get(mk);
       if (!mEntry) {
-        mEntry = { model: mk, modelShort: r.modelShort || mk, reqCount: 0, freshInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, thinkingTokens: 0, totalTokens: 0, costUSD: 0, pricedCount: 0, unpricedCount: 0 };
+        mEntry = { model: mk, modelShort: r.modelShort || mk, reqCount: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0, thinkingTokens: 0, totalTokens: 0, costUSD: 0, pricedCount: 0, unpricedCount: 0 };
         byModelMap.set(mk, mEntry);
       }
       mEntry.reqCount += 1;
-      mEntry.freshInputTokens += r.freshInputTokens;
-      mEntry.cacheReadTokens += r.cacheReadTokens;
-      mEntry.outputTokens += r.outputTokens;
-      mEntry.thinkingTokens += r.thinkingTokens;
-      mEntry.totalTokens += r.totalTokens;
+      mEntry.freshInputTokens += dec.pureFresh;
+      mEntry.cacheWriteTokens += dec.cacheWrite;
+      mEntry.cacheReadTokens += dec.cacheRead;
+      mEntry.outputTokens += dec.output;
+      mEntry.thinkingTokens += rThink;
+      mEntry.totalTokens += rTot;
       if (r.isPriced && Number.isFinite(r.costUSD)) {
         mEntry.costUSD += r.costUSD;
         mEntry.pricedCount += 1;
-      } else if (r.totalTokens > 0) {
+      } else if (rTot > 0 || (r.totalTokens || 0) > 0) {
         mEntry.unpricedCount += 1;
       }
     }
 
     const regularOutputTokens = Math.max(0, outputTokens - thinkingTokens);
-    const totalTokens = freshInputTokens + cacheReadTokens + outputTokens;
-    const totalInputDenom = freshInputTokens + cacheReadTokens;
+    const totalTokens = freshInputTokens + cacheWriteTokens + cacheReadTokens + outputTokens;
+    const totalInputDenom = freshInputTokens + cacheWriteTokens + cacheReadTokens;
     const cacheHitPct = totalInputDenom > 0 ? Number(((cacheReadTokens / totalInputDenom) * 100).toFixed(1)) : null;
     const thinkingSharePct = outputTokens > 0 ? Number(((thinkingTokens / outputTokens) * 100).toFixed(1)) : 0;
 
@@ -15021,7 +15143,7 @@
     }
 
     const byModel = Array.from(byModelMap.values()).map((m) => {
-      const mInDenom = m.freshInputTokens + m.cacheReadTokens;
+      const mInDenom = m.freshInputTokens + m.cacheWriteTokens + m.cacheReadTokens;
       return {
         ...m,
         cacheHitPct: mInDenom > 0 ? Number(((m.cacheReadTokens / mInDenom) * 100).toFixed(1)) : null,
@@ -15036,6 +15158,7 @@
     }
 
     const effRateFresh = pricedFreshTokens > 0 ? Number(((freshInputCostUSD / pricedFreshTokens) * 1e6).toFixed(3)) : null;
+    const effRateCacheWrite = pricedCacheWriteTokens > 0 ? Number(((cacheWriteCostUSD / pricedCacheWriteTokens) * 1e6).toFixed(3)) : null;
     const effRateCache = pricedCacheTokens > 0 ? Number(((cacheReadCostUSD / pricedCacheTokens) * 1e6).toFixed(3)) : null;
     const effRateOut = pricedOutputTokens > 0 ? Number((((regularOutputCostUSD + thinkingCostUSD) / pricedOutputTokens) * 1e6).toFixed(3)) : null;
 
@@ -15044,6 +15167,7 @@
       stepCount: matchedSteps.length,
       fileCount: fileSet.size,
       freshInputTokens,
+      cacheWriteTokens,
       cacheReadTokens,
       outputTokens,
       regularOutputTokens,
@@ -15053,10 +15177,12 @@
       cacheHitPct,
       totalCostUSD: pricedCount > 0 ? Number(totalCostUSD.toFixed(6)) : null,
       freshInputCostUSD: pricedCount > 0 ? Number(freshInputCostUSD.toFixed(6)) : null,
+      cacheWriteCostUSD: pricedCount > 0 ? Number(cacheWriteCostUSD.toFixed(6)) : null,
       cacheReadCostUSD: pricedCount > 0 ? Number(cacheReadCostUSD.toFixed(6)) : null,
       regularOutputCostUSD: pricedCount > 0 ? Number(regularOutputCostUSD.toFixed(6)) : null,
       thinkingCostUSD: pricedCount > 0 ? Number(thinkingCostUSD.toFixed(6)) : null,
       effRateFresh,
+      effRateCacheWrite,
       effRateCache,
       effRateOut,
       cacheSavingsUSD: pricedCount > 0 ? Number(cacheSavingsUSD.toFixed(6)) : null,
@@ -15171,6 +15297,12 @@
       const isPriced = Boolean(calc.isPriced);
       const costUSD = isPriced && Number.isFinite(calc.costUSD) ? calc.costUSD : null;
       const cacheWriteRate = calc.matchedTier ? (calc.matchedTier.cacheWritePerMillion ?? calc.matchedTier.inputPerMillion) : 0;
+      const uncachedFreshCostUSD = isPriced && calc.matchedTier
+        ? Number(((freshIn * calc.matchedTier.inputPerMillion) / 1e6).toFixed(6))
+        : null;
+      const cacheWriteCostUSD = isPriced && calc.matchedTier
+        ? Number(((cacheWrite * cacheWriteRate) / 1e6).toFixed(6))
+        : null;
       const freshInputCostUSD = isPriced && calc.matchedTier
         ? Number((((freshIn * calc.matchedTier.inputPerMillion) + (cacheWrite * cacheWriteRate)) / 1e6).toFixed(6))
         : null;
@@ -15249,6 +15381,8 @@
         model: modelFull,
         modelShort,
         contextTokens,
+        uncachedFreshTokens: freshIn,
+        freshInputIncludesCacheWrite: true,
         freshInputTokens: nonCachedIn,
         cacheWriteTokens: cacheWrite,
         cacheReadTokens: cacheRead,
@@ -15266,6 +15400,8 @@
         toolDurEstimated: false,
         isPriced,
         costUSD,
+        uncachedFreshCostUSD,
+        cacheWriteCostUSD,
         freshInputCostUSD,
         cacheReadCostUSD,
         regularOutputCostUSD,
@@ -15281,6 +15417,7 @@
         cacheBreakReason: null,
         cacheBreakIdleSec: null,
         cacheBreakPrevModel: null,
+        cacheRewriteSpike: false,
         compactedFrom,
         errorMessage: String(c.errorMessage || c.error || '').trim(),
         flags
@@ -16181,25 +16318,33 @@
     const agents = agentNames.map((nm) => {
       const subReqs = asc.filter((r) => r.agentName === nm);
       let aIn = 0;
+      let aCw = 0;
       let aCa = 0;
       let aOut = 0;
       let aCost = 0;
       let aPriced = 0;
       let aDur = 0;
       for (const r of subReqs) {
-        aIn += r.freshInputTokens;
-        aCa += r.cacheReadTokens;
-        aOut += r.outputTokens;
+        const dec = decomposeRequestInputTokens(r);
+        aIn += dec.pureFresh;
+        aCw += dec.cacheWrite;
+        aCa += dec.cacheRead;
+        aOut += dec.output;
         if (r.isPriced && Number.isFinite(r.costUSD)) { aCost += r.costUSD; aPriced++; }
         aDur += r.totalDurationSec;
       }
-      const aTot = aIn + aCa + aOut;
+      const aTot = aIn + aCw + aCa + aOut;
+      const aInDenom = aIn + aCw + aCa;
       return {
         name: nm,
         isMain: nm === 'main',
         reqCount: subReqs.length,
+        freshInputTokens: aIn,
+        cacheWriteTokens: aCw,
+        cacheReadTokens: aCa,
+        outputTokens: aOut,
         totalTokens: aTot,
-        cacheHitPct: (aIn + aCa) > 0 ? Number(((aCa / (aIn + aCa)) * 100).toFixed(1)) : null,
+        cacheHitPct: aInDenom > 0 ? Number(((aCa / aInDenom) * 100).toFixed(1)) : null,
         durationSec: Number(aDur.toFixed(2)),
         costUSD: aPriced > 0 ? Number(aCost.toFixed(6)) : null,
         modelShort: subReqs.at(-1)?.modelShort || '—',
@@ -16279,7 +16424,8 @@
       toolExecEstimated,
       isLiveStreaming,
       idleSec,
-      runningCount
+      runningCount,
+      cacheRewriteAlert: computeMidSessionCacheRewriteAlert({ asc, contextUsed: latestCtxUsed })
     };
     ledger.totals = computeFullSessionScopedStats(ledger, null, null);
     return ledger;
@@ -17058,6 +17204,7 @@
     computeWeeklyQuotaPacing,
     computePromptCacheWarmth,
     buildSessionHandoffPrompt,
+    computeMidSessionCacheRewriteAlert,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
     normalizeFullPanelEventType,

@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Önbellek sıcak {t}",
   "compactRightPane.cacheExpiringPill": "<1m önbellek doluyor",
   "compactRightPane.cacheColdPill": "Önbellek soğuk",
-  "compactRightPane.cacheColdRewarmTip": "Önbellek soğuk · şimdi devam etmek ~{tok} önbellek yazımını tetikler, /compact veya devir istemini kopyalamayı düşünün"
+  "compactRightPane.cacheColdRewarmTip": "Önbellek soğuk · şimdi devam etmek ~{tok} önbellek yazımını tetikler, /compact veya devir istemini kopyalamayı düşünün",
+  "fsp.tok.cacheWrite": "Önbellek Yazma",
+  "fsp.tok.cacheRewriteBadge": "Önbellek yeniden yazma {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Oturum ortasında araç seti veya dinamik yönerge değişimleri {n} adet ilk olmayan önbellek yeniden yazımı tetikledi (toplam {tok} · zirve bağlamın {ratio}x katı, 1.25x tarife)"
 }

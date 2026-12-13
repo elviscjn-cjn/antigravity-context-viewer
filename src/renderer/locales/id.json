@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Cache hangat {t}",
   "compactRightPane.cacheExpiringPill": "<1m cache segera kedaluwarsa",
   "compactRightPane.cacheColdPill": "Cache dingin",
-  "compactRightPane.cacheColdRewarmTip": "Cache dingin · melanjutkan sekarang menulis ulang ~{tok} cache, disarankan /compact atau salin prompt serah terima"
+  "compactRightPane.cacheColdRewarmTip": "Cache dingin · melanjutkan sekarang menulis ulang ~{tok} cache, disarankan /compact atau salin prompt serah terima",
+  "fsp.tok.cacheWrite": "Tulis Cache",
+  "fsp.tok.cacheRewriteBadge": "Tulis ulang cache {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Perubahan set alat atau instruksi dinamis di tengah sesi memicu {n} penulisan ulang cache non-awal (total {tok} · {ratio}x puncak konteks dengan tarif 1.25x)"
 }

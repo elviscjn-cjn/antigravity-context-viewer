@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "कैश सक्रिय {t}",
   "compactRightPane.cacheExpiringPill": "<1m कैश समाप्त होने वाला है",
   "compactRightPane.cacheColdPill": "कैश ठंडा",
-  "compactRightPane.cacheColdRewarmTip": "कैश ठंडा · अभी जारी रखने पर ~{tok} कैश पुनः लिखा जाएगा, पहले /compact करें या हैंडऑफ़ प्रॉम्प्ट कॉपी करें"
+  "compactRightPane.cacheColdRewarmTip": "कैश ठंडा · अभी जारी रखने पर ~{tok} कैश पुनः लिखा जाएगा, पहले /compact करें या हैंडऑफ़ प्रॉम्प्ट कॉपी करें",
+  "fsp.tok.cacheWrite": "कैश लेखन",
+  "fsp.tok.cacheRewriteBadge": "कैश पुनर्लेखन {ratio}x",
+  "fsp.tok.cacheRewriteTip": "सत्र के बीच टूलसेट या गतिशील निर्देश बदलने से {n} गैर-प्रारंभिक कैश पुनर्लेखन हुए (कुल {tok} · शिखर संदर्भ का {ratio}x, 1.25x दर पर)"
 }

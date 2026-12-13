@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "แคชอุ่น {t}",
   "compactRightPane.cacheExpiringPill": "<1m แคชใกล้หมดอายุ",
   "compactRightPane.cacheColdPill": "แคชเย็นแล้ว",
-  "compactRightPane.cacheColdRewarmTip": "แคชเย็นแล้ว · หากคุยต่อทันทีจะต้องเขียนแคชใหม่ ~{tok} แนะนำให้ /compact หรือคัดลอกข้อความส่งต่องานก่อน"
+  "compactRightPane.cacheColdRewarmTip": "แคชเย็นแล้ว · หากคุยต่อทันทีจะต้องเขียนแคชใหม่ ~{tok} แนะนำให้ /compact หรือคัดลอกข้อความส่งต่องานก่อน",
+  "fsp.tok.cacheWrite": "เขียนแคช",
+  "fsp.tok.cacheRewriteBadge": "เขียนแคชซ้ำ {ratio}x",
+  "fsp.tok.cacheRewriteTip": "การเปลี่ยนชุดเครื่องมือหรือคำสั่งไดนามิกกลางเซสชันทำให้เกิดการเขียนแคชซ้ำที่ไม่ใช่รอบแรก {n} ครั้ง (รวม {tok} · {ratio}x ของบริบทสูงสุดในอัตรา 1.25x)"
 }

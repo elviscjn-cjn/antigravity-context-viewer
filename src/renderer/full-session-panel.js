@@ -1084,7 +1084,8 @@
         contextStructure: { source: 'none', isEstimated: true, usedTokens: 0, maxTokens: 512000, residentTokens: 0, dynamicTokens: 0, items: [], injectedItems: [], growthSources: [] },
         readSearchLogs: [], programStats: [], flowSamples: [], fieldCoverage: [],
         taskProgress: null, attachments: [], unreadableAttachments: 0, toolExecEstimated: false, isLiveStreaming: false, idleSec: null, runningCount: 0,
-        totals: { reqCount: 0, stepCount: 0, fileCount: 0, freshInputTokens: 0, cacheReadTokens: 0, outputTokens: 0, regularOutputTokens: 0, thinkingTokens: 0, totalTokens: 0, thinkingSharePct: 0, cacheHitPct: null, totalCostUSD: null, freshInputCostUSD: null, cacheReadCostUSD: null, regularOutputCostUSD: null, thinkingCostUSD: null, effRateFresh: null, effRateCache: null, effRateOut: null, cacheSavingsUSD: null, pricedCount: 0, unpricedCount: 0, hasAnyPriced: false, durationSec: 0, avgTps: null, ttftP50: null, ttftP95: null, ttftMax: null, latestTtft: null, failCmdCount: 0, failReqCount: 0, retryCount: 0, cacheBreakCount: 0, anomalyCount: 0, compactionCount: 0, unknownExitCmdCount: 0, byModel: [], programStats: [] }
+        cacheRewriteAlert: { active: false, warn: false, rewriteMultiplier: 0, totalCacheWriteTokens: 0, peakContextTokens: 0, rewriteReqCount: 0, rewriteReqNums: [] },
+        totals: { reqCount: 0, stepCount: 0, fileCount: 0, freshInputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0, regularOutputTokens: 0, thinkingTokens: 0, totalTokens: 0, thinkingSharePct: 0, cacheHitPct: null, totalCostUSD: null, freshInputCostUSD: null, cacheWriteCostUSD: null, cacheReadCostUSD: null, regularOutputCostUSD: null, thinkingCostUSD: null, effRateFresh: null, effRateCacheWrite: null, effRateCache: null, effRateOut: null, cacheSavingsUSD: null, pricedCount: 0, unpricedCount: 0, hasAnyPriced: false, durationSec: 0, avgTps: null, ttftP50: null, ttftP95: null, ttftMax: null, latestTtft: null, failCmdCount: 0, failReqCount: 0, retryCount: 0, cacheBreakCount: 0, anomalyCount: 0, compactionCount: 0, unknownExitCmdCount: 0, byModel: [], programStats: [] }
       };
     };
 
@@ -1172,7 +1173,8 @@
     };
 
     const chipMatchesReq = (c, r) => {
-      if (c.k === 'tok' || c.k === 'phase' || c.k === 'cat' || c.k === 'mrange') return true;
+      if (c.k === 'tok') return c.v === 'cache_write' ? (r.cacheWriteTokens || 0) > 0 : true;
+      if (c.k === 'phase' || c.k === 'cat' || c.k === 'mrange') return true;
       const x = rxOf(r.n);
       switch (c.k) {
         case 'req': return r.n === Number(c.v);
@@ -1214,7 +1216,12 @@
     };
 
     const chipMatchesStep = (c, s) => {
-      if (c.k === 'tok' || c.k === 'phase' || c.k === 'cat' || c.k === 'mrange') return true;
+      if (c.k === 'tok') {
+        if (c.v !== 'cache_write') return true;
+        const r = s.reqNum != null ? reqByNum(s.reqNum) : null;
+        return r ? (r.cacheWriteTokens || 0) > 0 : false;
+      }
+      if (c.k === 'phase' || c.k === 'cat' || c.k === 'mrange') return true;
       switch (c.k) {
         case 'req': return s.reqNum === Number(c.v);
         case 'range': return s.reqNum != null && inNumRange(c.v, s.reqNum);
@@ -1256,7 +1263,7 @@
       if (st.mmCache && st.mmCacheKey === key) return st.mmCache;
       st.mmCacheKey = key;
 
-      const all = allActiveNodes().filter((c) => c.k !== 'cat' && c.k !== 'mrange' && c.k !== 'tok' && c.k !== 'phase');
+      const all = allActiveNodes().filter((c) => c.k !== 'cat' && c.k !== 'mrange' && c.k !== 'phase' && !(c.k === 'tok' && c.v !== 'cache_write'));
       const macroForReq = st.isolate ? all : all.filter((c) => c.k !== 'req' && c.k !== 'step');
       const res = {
         on: all.length > 0,
@@ -1545,6 +1552,15 @@
       }
       if (node.k === 'ev') return tr(`fsp.ev.${node.v}`);
       if (node.k === 'agent') return node.v === 'main' ? tr('fsp.agentMain') : node.v;
+      if (node.k === 'tok') {
+        if (node.v === 'cache_write') return tr('fsp.tok.cacheWrite');
+        if (node.v === 'fresh') return tr('fsp.tok.fresh');
+        if (node.v === 'cache') return tr('fsp.tok.cache');
+        if (node.v === 'out') return tr('fsp.tok.regularOut');
+        if (node.v === 'thinking') return tr('fsp.tok.thinking');
+        if (node.v === 'cost') return tr('fsp.col.cost');
+        if (node.v === 'total') return tr('fsp.col.total');
+      }
       return String(node.v);
     };
 
@@ -2343,13 +2359,37 @@
         const pct = (v) => `${((v / T) * 100).toFixed(1)}%`;
         const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : (h <= 230 ? 54 : 64));
         const scopeStyle = cardMode === 'sum' ? '' : ` style="height:${scopeH}px"`;
+        const hasCacheWrite = (eff.cacheWriteTokens || 0) > 0;
+        const cwBarSeg = hasCacheWrite
+          ? `<i style="width:${(eff.cacheWriteTokens / T) * 100}%;background:#f59e0b"></i>`
+          : '';
         const topBar = `<canvas class="${stripCls}"${scopeStyle} data-fsp-v="scope"></canvas>`
-          + `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i><i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;
+          + `<div class="fsp-tb"><div class="fsp-bar"><i style="width:${(eff.freshInputTokens / T) * 100}%;background:var(--fsp-b)"></i>${cwBarSeg}<i style="width:${(eff.cacheReadTokens / T) * 100}%;background:var(--fsp-t)"></i><i style="width:${(eff.regularOutputTokens / T) * 100}%;background:var(--fsp-a)"></i><i style="width:${(eff.thinkingTokens / T) * 100}%;background:var(--fsp-p)"></i></div></div>`;
         const splitCols = (tier === 'FS' && iw >= 1120) ? 3 : ((tier === 'FS' || tier === 'XL') && iw >= 660 ? 2 : 1);
         const pw = splitCols === 3 ? (iw / 3 - 14) : (splitCols === 2 ? (iw / 2 - 12) : iw);
         const rich = pw >= 340 && (tier === 'L' || tier === 'XL' || tier === 'FS');
         const fmtRate = (rate) => (rate != null ? tr('fsp.tok.unitRatePerM', { rate: rate >= 1 ? rate.toFixed(1).replace(/\.0$/, '') : rate.toFixed(2) }) : tr('fsp.unpriced'));
         const fmtSubCost = (val) => (eff.hasAnyPriced && val != null ? val.toFixed(2) : escHtml(tr('fsp.unpriced')));
+
+        const rwAlert = hasCacheWrite
+          ? (mm.on && core && typeof core.computeMidSessionCacheRewriteAlert === 'function'
+            ? core.computeMidSessionCacheRewriteAlert({
+              requests: rs,
+              contextUsed: rs.reduce((mx, r) => Math.max(mx, r.contextTokens || 0), 0)
+            })
+            : ld.cacheRewriteAlert)
+          : null;
+        let rwBadgeHtml = '';
+        if (rwAlert && rwAlert.warn) {
+          const ratioStr = Number(rwAlert.rewriteMultiplier || 0).toFixed(1);
+          const badgeTxt = tr('fsp.tok.cacheRewriteBadge', { ratio: ratioStr });
+          const tipTxt = tr('fsp.tok.cacheRewriteTip', {
+            n: rwAlert.rewriteReqCount,
+            tok: formatTokM(rwAlert.totalCacheWriteTokens),
+            ratio: ratioStr
+          });
+          rwBadgeHtml = ` <span class="fsp-wa" data-testid="fsp-cache-rewrite-badge" title="${escHtml(tipTxt)}">${escHtml(badgeTxt)}</span>`;
+        }
 
         const t1Cols = [
           { key: 'type', label: tr('fsp.col.type') },
@@ -2364,6 +2404,12 @@
             cells: [`${dotSpan('b')}${escHtml(tr('fsp.tok.fresh'))}`, formatTokM(eff.freshInputTokens), pct(eff.freshInputTokens), ...(rich ? [escHtml(fmtRate(eff.effRateFresh))] : []), fmtSubCost(eff.freshInputCostUSD)],
             sv: [1, eff.freshInputTokens, eff.freshInputTokens / T, ...(rich ? [eff.effRateFresh ?? -1] : []), eff.freshInputCostUSD ?? -1]
           },
+          ...(hasCacheWrite ? [{
+            f: 'tok:cache_write',
+            warn: Boolean(rwAlert && rwAlert.warn),
+            cells: [`<i class="fsp-dot" style="background:#f59e0b"></i>${escHtml(tr('fsp.tok.cacheWrite'))}${rwBadgeHtml}`, formatTokM(eff.cacheWriteTokens), pct(eff.cacheWriteTokens), ...(rich ? [escHtml(fmtRate(eff.effRateCacheWrite))] : []), fmtSubCost(eff.cacheWriteCostUSD)],
+            sv: [1.5, eff.cacheWriteTokens, eff.cacheWriteTokens / T, ...(rich ? [eff.effRateCacheWrite ?? -1] : []), eff.cacheWriteCostUSD ?? -1]
+          }] : []),
           {
             f: 'tok:cache',
             cells: [`${dotSpan('t')}${escHtml(tr('fsp.tok.cache'))}`, formatTokM(eff.cacheReadTokens), pct(eff.cacheReadTokens), ...(rich ? [escHtml(fmtRate(eff.effRateCache))] : []), fmtSubCost(eff.cacheReadCostUSD)],
@@ -3155,16 +3201,22 @@
 
         const agentStats = ld.agents.map((ag, idx) => {
           const sub = rs.filter((r) => r.agentName === ag.name);
-          let aIn = 0; let aCa = 0; let aOut = 0; let aCost = 0; let aPriced = 0; let aDur = 0;
+          let aIn = 0; let aCw = 0; let aCa = 0; let aOut = 0; let aCost = 0; let aPriced = 0; let aDur = 0;
           for (const r of sub) {
-            aIn += r.freshInputTokens;
+            const cw = Math.max(0, Number(r.cacheWriteTokens || 0));
+            const pureIn = r.uncachedFreshTokens != null
+              ? Math.max(0, Number(r.uncachedFreshTokens))
+              : (r.freshInputIncludesCacheWrite ? Math.max(0, Number(r.freshInputTokens || 0) - cw) : Math.max(0, Number(r.freshInputTokens || 0)));
+            aIn += pureIn;
+            aCw += cw;
             aCa += r.cacheReadTokens;
             aOut += r.outputTokens;
             if (r.isPriced && Number.isFinite(r.costUSD)) { aCost += r.costUSD; aPriced++; }
             aDur += r.totalDurationSec;
           }
-          const aTot = aIn + aCa + aOut;
-          const aHit = (aIn + aCa) > 0 ? (aCa / (aIn + aCa)) * 100 : null;
+          const aTot = aIn + aCw + aCa + aOut;
+          const aInDenom = aIn + aCw + aCa;
+          const aHit = aInDenom > 0 ? (aCa / aInDenom) * 100 : null;
           const sharePct = totCost > 0 ? (aCost / totCost) * 100 : (aTot / totTok) * 100;
           const isRunning = sub.some((r) => r.isStreaming) || (ag.isMain && ld.isLiveStreaming);
           const colVar = ag.isMain ? 'b' : (idx % 2 === 1 ? 'p' : 't');
@@ -3365,6 +3417,12 @@
 
     function ensureCardEl(id) {
       if (!st.cardEls[id]) {
+        const existing = qs(`#fsp-card-${id}`);
+        if (existing) {
+          existing._fspKey = '';
+          st.cardEls[id] = existing;
+          return existing;
+        }
         const sec = document.createElement('section');
         sec.id = `fsp-card-${id}`;
         sec.className = 'fsp-card';
@@ -6783,6 +6841,9 @@
         const reqKvRows = [
           [tr('fsp.col.ctx'), escHtml(formatTokK(r.contextTokens)), 'cat:all'],
           [tr('fsp.col.fresh'), escHtml(formatTokK(r.freshInputTokens)), 'tok:fresh'],
+          ...((r.cacheWriteTokens || 0) > 0
+            ? [[tr('fsp.tok.cacheWrite'), escHtml(formatTokK(r.cacheWriteTokens)), 'tok:cache_write', r.cacheRewriteSpike ? 'fsp-wa' : '']]
+            : []),
           [tr('fsp.col.cache'), escHtml(formatTokK(r.cacheReadTokens)), 'tok:cache'],
           [tr('fsp.col.hit'), r.cacheHitPct != null ? `${r.cacheHitPct.toFixed(1)}%` : '—', 'flag:low_cache', r.cacheHitPct != null && r.cacheHitPct < 60 ? 'fsp-bad' : ''],
           [tr('fsp.col.out'), r.outputTokens.toLocaleString('en'), 'tok:out'],
@@ -7090,6 +7151,7 @@
       if (node.k === 'tok') {
         const metricMap = {
           fresh: (r) => r.freshInputTokens,
+          cache_write: (r) => r.cacheWriteTokens || 0,
           cache: (r) => r.cacheReadTokens,
           out: (r) => r.outputTokens,
           thinking: (r) => r.thinkingTokens,
@@ -7541,7 +7603,7 @@
       const v = parts.slice(1).join(':');
 
       if (k === 'tok' || k === 'phase') {
-        const col = k === 'tok' ? (v === 'total' ? 'cache' : v) : (v === 'out' ? 'tps' : v);
+        const col = k === 'tok' ? (v === 'total' ? 'cache' : (v === 'cache_write' ? 'fresh' : v)) : (v === 'out' ? 'tps' : v);
         toggleSort('req', col, 'desc');
       }
       if (shift && !fromDrawer) {

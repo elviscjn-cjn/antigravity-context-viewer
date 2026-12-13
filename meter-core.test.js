@@ -7054,3 +7054,123 @@ test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, gro
   assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'en' }).includes('# Session Handoff Brief'));
   assert.ok(buildSessionHandoffPrompt(null, { lang: 'en' }).length <= 1800);
 });
+
+test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across totals/byModel/agents and detects mid-session cache rewrite spikes', () => {
+  const {
+    parseGeneratorCall,
+    buildFullSessionLedger,
+    computeFullSessionScopedStats,
+    computeMidSessionCacheRewriteAlert
+  } = require('./meter-core');
+
+  const cid = '22222222-aaaa-4bbb-cccc-dddddddddddd';
+  // R1 (main 首轮正常写缓存 50k): 不应标为隐性重写
+  const c1 = parseGeneratorCall({
+    callId: 'cw-r1',
+    stepIndex: 1,
+    status: 'final',
+    chatModel: {
+      model: 'claude-sonnet-5-5',
+      usage: { inputTokens: 1200, cacheCreationInputTokens: 50000, cacheReadTokens: 0, outputTokens: 800, thinkingOutputTokens: 300 }
+    }
+  }, cid);
+  // R2 (main 非首轮，命中率 64.9% >= 45% 未触发 cacheBreak，但中段工具集变化导致 cacheWrite=32k >> fresh=400*2): 隐性重写 #1
+  const c2 = parseGeneratorCall({
+    callId: 'cw-r2',
+    stepIndex: 3,
+    status: 'final',
+    chatModel: {
+      model: 'claude-sonnet-5-5',
+      usage: { inputTokens: 400, cacheCreationInputTokens: 32000, cacheReadTokens: 60000, outputTokens: 900, thinkingOutputTokens: 200 }
+    }
+  }, cid);
+  // R3 (main 非首轮，命中率 68.0% >= 45%，再次发生大额 cacheWrite=30k >> fresh=600*2): 隐性重写 #2
+  const c3 = parseGeneratorCall({
+    callId: 'cw-r3',
+    stepIndex: 5,
+    status: 'final',
+    chatModel: {
+      model: 'claude-sonnet-5-5',
+      usage: { inputTokens: 600, cacheCreationInputTokens: 30000, cacheReadTokens: 65000, outputTokens: 700, thinkingOutputTokens: 100 }
+    }
+  }, cid);
+  // R4 (subagent 首轮写缓存 24k): 子代理独立首轮，不应误判为隐性重写
+  const c4 = {
+    ...parseGeneratorCall({
+      callId: 'cw-sub1',
+      stepIndex: 6,
+      status: 'final',
+      chatModel: {
+        model: 'claude-sonnet-5-5',
+        usage: { inputTokens: 500, cacheCreationInputTokens: 24000, cacheReadTokens: 0, outputTokens: 400 }
+      }
+    }, cid),
+    agentRole: 'subagent',
+    subagentRole: 'researcher'
+  };
+
+  const ledger = buildFullSessionLedger({ calls: [c1, c2, c3, c4], contextUsed: 95600 });
+  const tot = ledger.totals;
+
+  // 1. 单请求 totalTokens 累加 === ledger.totals.totalTokens，且互斥五维相加严格闭合
+  const sumReqTotal = ledger.requests.reduce((s, r) => s + r.totalTokens, 0);
+  assert.equal(tot.totalTokens, sumReqTotal, 'ledger.totals.totalTokens 必须与 sum(r.totalTokens) 严格相等');
+  assert.equal(tot.freshInputTokens, 1200 + 400 + 600 + 500);
+  assert.equal(tot.cacheWriteTokens, 50000 + 32000 + 30000 + 24000);
+  assert.equal(tot.cacheReadTokens, 0 + 60000 + 65000 + 0);
+  assert.equal(tot.outputTokens, 800 + 900 + 700 + 400);
+  assert.equal(
+    tot.freshInputTokens + tot.cacheWriteTokens + tot.cacheReadTokens + tot.outputTokens,
+    tot.totalTokens,
+    'fresh + cacheWrite + cacheRead + output 必须严格等于 totalTokens'
+  );
+
+  // 2. cacheHitPct 分母必须包含 cacheWriteTokens（在 totals、byModel、agents 三处全量一致）
+  const expectedInDenom = tot.freshInputTokens + tot.cacheWriteTokens + tot.cacheReadTokens;
+  const expectedHitPct = Number(((tot.cacheReadTokens / expectedInDenom) * 100).toFixed(1));
+  assert.equal(tot.cacheHitPct, expectedHitPct);
+  assert.equal(tot.byModel.length, 1);
+  assert.equal(tot.byModel[0].cacheWriteTokens, tot.cacheWriteTokens);
+  assert.equal(tot.byModel[0].totalTokens, tot.totalTokens);
+  assert.equal(tot.byModel[0].cacheHitPct, expectedHitPct);
+
+  const sumAgentTokens = ledger.agents.reduce((s, a) => s + a.totalTokens, 0);
+  assert.equal(sumAgentTokens, tot.totalTokens, '各代理 totalTokens 之和必须等于全账本 totalTokens');
+  const mainAg = ledger.agents.find((a) => a.isMain);
+  assert.equal(mainAg.cacheWriteTokens, 50000 + 32000 + 30000);
+  const mainDenom = (1200 + 400 + 600) + (50000 + 32000 + 30000) + (60000 + 65000);
+  assert.equal(mainAg.cacheHitPct, Number((((60000 + 65000) / mainDenom) * 100).toFixed(1)));
+
+  // 3. 五维费用闭合（含 cacheWriteCostUSD）
+  assert.ok(tot.cacheWriteCostUSD > 0);
+  assert.ok(tot.effRateCacheWrite > 0);
+  const fiveWayCost = (tot.freshInputCostUSD || 0)
+    + (tot.cacheWriteCostUSD || 0)
+    + (tot.cacheReadCostUSD || 0)
+    + (tot.regularOutputCostUSD || 0)
+    + (tot.thinkingCostUSD || 0);
+  assert.ok(Math.abs(fiveWayCost - tot.totalCostUSD) < 1e-4, `五维费用之和 ${fiveWayCost} 必须与 totalCostUSD ${tot.totalCostUSD} 严格闭合`);
+
+  // 4. 中途写缓存倍增微标检测：仅非首轮 R2、R3 命中，首轮 R1 与子代理首轮 R4 不误报
+  const alert = ledger.cacheRewriteAlert;
+  assert.equal(alert.active, true);
+  assert.equal(alert.warn, true);
+  assert.deepEqual(alert.rewriteReqNums, [2, 3]);
+  assert.equal(alert.rewriteReqCount, 2);
+  assert.equal(ledger.asc[0].cacheRewriteSpike, false);
+  assert.equal(ledger.asc[1].cacheRewriteSpike, true);
+  assert.equal(ledger.asc[2].cacheRewriteSpike, true);
+  assert.equal(ledger.asc[3].cacheRewriteSpike, false);
+
+  // 5. 仅首轮写缓存的健康会话不得误报 warn
+  const singleTurnAlert = computeMidSessionCacheRewriteAlert({ asc: [ledger.asc[0]], contextUsed: 51200 });
+  assert.equal(singleTurnAlert.active, true);
+  assert.equal(singleTurnAlert.warn, false);
+  assert.equal(singleTurnAlert.rewriteReqCount, 0);
+
+  // 6. 子集筛选同源重算闭合
+  const subStats = computeFullSessionScopedStats(ledger, new Set([2]), null);
+  assert.equal(subStats.freshInputTokens, 400);
+  assert.equal(subStats.cacheWriteTokens, 32000);
+  assert.equal(subStats.totalTokens, 400 + 32000 + 60000 + 900);
+});

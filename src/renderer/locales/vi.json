@@ -6023,5 +6023,8 @@
   "compactRightPane.cacheWarmPill": "Cache ấm {t}",
   "compactRightPane.cacheExpiringPill": "<1m cache sắp hết hạn",
   "compactRightPane.cacheColdPill": "Cache đã nguội",
-  "compactRightPane.cacheColdRewarmTip": "Cache đã nguội · tiếp tục ngay sẽ ghi lại ~{tok} vào cache, nên /compact hoặc sao chép prompt bàn giao"
+  "compactRightPane.cacheColdRewarmTip": "Cache đã nguội · tiếp tục ngay sẽ ghi lại ~{tok} vào cache, nên /compact hoặc sao chép prompt bàn giao",
+  "fsp.tok.cacheWrite": "Ghi bộ nhớ đệm",
+  "fsp.tok.cacheRewriteBadge": "Ghi lại đệm {ratio}x",
+  "fsp.tok.cacheRewriteTip": "Thay đổi bộ công cụ hoặc chỉ dẫn động giữa phiên đã kích hoạt {n} lần ghi lại bộ nhớ đệm không phải lượt đầu (tổng {tok} · {ratio}x đỉnh ngữ cảnh ở mức phí 1.25x)"
 }
