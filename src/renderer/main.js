@@ -5945,7 +5945,7 @@
         '[data-ag-ws-force-keep-open="true"]{display:flex !important;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;transform:none !important;clip-path:none !important;}',
         /* 三层滑动结构定宽对齐与面板最大化解锁 */
         '[data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}',
-        '.agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}',
+        '.agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"] > [data-split-overlaid="true"] ~ div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"][data-ag-has-overlaid="true"] > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}',
         /* 侧栏展开纯 GPU 合成层滑入过渡（仅动画 transform/opacity，不对 width 做布局过渡，避免全页每帧回流） */
         '@keyframes agWsAuxReveal{from{opacity:0;transform:translate3d(18px,0,0);}to{opacity:1;transform:translate3d(0,0,0);}}',
         '.ag-ws-aux-reveal-enter{animation:agWsAuxReveal 190ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}',
@@ -5996,13 +5996,13 @@
         '.ag-ws-narrow-banner-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}',
         '.ag-ws-narrow-btn{height:22px;padding:0 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e4e4e7;font-size:11px;cursor:pointer;}',
         '.ag-ws-narrow-btn:hover{background:rgba(255,255,255,0.16);color:#ffffff;}',
-        /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合 */
-        '[data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),[data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),[data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),#ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){padding-left:0 !important;padding-right:0 !important;}',
-        'html:not(.ag-dynbg-active) [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]){background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html.ag-dynbg-active [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active #ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){background-color:transparent !important;background-image:none !important;}',
+        /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合（零 Light DOM :has() 选择器，避免 Blink PDF TextLayer O(N^2) 样式重算） */
+        '[data-side-panel-body][data-ag-aux-meter-host="true"],[data-side-panel-focus-scope][data-ag-aux-meter-host="true"],[data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],#ag-native-aux-mount[data-ag-aux-meter-host="true"]{padding-left:0 !important;padding-right:0 !important;}',
+        'html:not(.ag-dynbg-active) [data-side-panel-body][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
+        'html.ag-dynbg-active [data-side-panel-body][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active #ag-native-aux-mount[data-ag-aux-meter-host="true"]{background-color:transparent !important;background-image:none !important;}',
         /* 常规深/浅色下辅助栏打开时，主工作区顶栏与右侧面板底色严格统一，彻底消除右上角 --shell-canvas 异色补丁块 */
         'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-aux-sidebar"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-maximize-pane"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
         'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
         /* 标签页模式保持宿主原生标签条按 --strip-row-height 撑满 46px，避免仅挂插件页签时高度塌陷与右上角按钮相交 */
         'html[data-ag-aux-panel-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
@@ -6030,6 +6030,38 @@
       if (typeof document?.querySelectorAll === 'function') {
         for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
           if (node !== targetSingleScope) node.removeAttribute('data-ag-aux-split-single');
+        }
+        const nextAuxAncestors = new Set();
+        if (nextOpen && host && host.isConnected && host.getAttribute?.('data-dock') === 'aux' && !host.hidden) {
+          let anc = host.parentElement;
+          let guard = 0;
+          while (anc && anc !== document.body && anc !== document.documentElement && guard < 12) {
+            if (
+              anc.id === 'ag-native-aux-mount'
+              || anc.hasAttribute?.('data-side-panel-body')
+              || anc.hasAttribute?.('data-side-panel-focus-scope')
+              || anc.hasAttribute?.('data-aux-pane-focus-scope')
+              || anc.hasAttribute?.('data-split-sized')
+            ) {
+              nextAuxAncestors.add(anc);
+            }
+            anc = anc.parentElement;
+            guard += 1;
+          }
+        }
+        for (const oldAnc of Array.from(document.querySelectorAll('[data-ag-aux-meter-host="true"]') || [])) {
+          if (!nextAuxAncestors.has(oldAnc)) oldAnc.removeAttribute('data-ag-aux-meter-host');
+        }
+        for (const anc of nextAuxAncestors) {
+          if (anc.getAttribute?.('data-ag-aux-meter-host') !== 'true') {
+            anc.setAttribute('data-ag-aux-meter-host', 'true');
+          }
+        }
+        for (const ctrl of Array.from(document.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], [data-testid="window-controls-reserve"]') || [])) {
+          const p = ctrl?.parentElement;
+          if (p && p.tagName === 'DIV' && p.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
+            p.setAttribute('data-ag-top-ctrl-wrap', 'true');
+          }
         }
       }
       if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
@@ -13466,14 +13498,14 @@
         @keyframes agCsbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         ${csbScopedCss}
         ${csbCloneCss}
-        [data-testid="cascade-system-message-toolbar"]:has(.ag-cm-turn-footer) {
+        [data-testid="cascade-system-message-toolbar"][data-ag-has-turn-footer="true"] {
           max-width: 100% !important;
           min-width: min(100%, 200px) !important;
           height: auto !important;
           max-height: none !important;
         }
-        [data-testid="cascade-system-message-toolbar"] > :has(> .ag-cm-turn-footer),
-        [data-testid="cascade-system-message-toolbar"]:has(> .ag-cm-turn-footer) {
+        [data-testid="cascade-system-message-toolbar"] > [data-ag-turn-footer-row="true"],
+        [data-testid="cascade-system-message-toolbar"][data-ag-turn-footer-row="true"] {
           flex-wrap: wrap !important;
           row-gap: 4px !important;
           height: auto !important;
@@ -16073,8 +16105,8 @@
               if (m.type === 'characterData' && !compactionMutated) return true;
             } else {
               if (elNode.getAttribute?.('data-ag-ws-owned') === 'true' || elNode.hasAttribute?.('data-ag-theme-wash') || elNode.closest?.('[data-ag-ws-owned="true"]')) return true;
-              if (elNode.id === 'ag-composer-status-bar' || elNode.id === 'ag-session-status-pill-host' || elNode.id === 'ag-status-pill-menu-host' || elNode.id === 'ag-theme-tri-switch-host' || elNode.id === 'ag-cm-host-settings-nav' || elNode.id === 'ag-cm-host-settings-page' || elNode.id === 'ag-cm-host-settings-accounts-nav' || elNode.id === 'ag-cm-host-accounts-page' || elNode.id === 'ag-sidebar-account-host' || elNode.id === 'ag-sidebar-account-popover-host' || elNode.className === 'ag-cm-turn-footer') return true;
-              if (elNode.closest?.('#ag-context-meter, #ag-composer-status-bar, #ag-session-status-pill-host, #ag-status-pill-menu-host, #ag-theme-tri-switch-host, .ag-cm-turn-footer, #ag-cm-host-settings-nav, #ag-cm-host-settings-page, #ag-cm-host-settings-accounts-nav, #ag-cm-host-accounts-page, #ag-sidebar-account-host, #ag-sidebar-account-popover-host')) return true;
+              if (elNode.id === 'ag-composer-status-bar' || elNode.id === 'ag-session-status-pill-host' || elNode.id === 'ag-status-pill-menu-host' || elNode.id === 'ag-theme-tri-switch-host' || elNode.id === 'ag-cm-host-settings-nav' || elNode.id === 'ag-cm-host-settings-page' || elNode.id === 'ag-cm-host-settings-accounts-nav' || elNode.id === 'ag-cm-host-accounts-page' || elNode.id === 'ag-sidebar-account-host' || elNode.id === 'ag-sidebar-account-popover-host' || elNode.className === 'ag-cm-turn-footer' || elNode.className === 'textLayer' || elNode.className === 'pdf-viewport' || elNode.className === 'annotationLayer' || elNode.className === 'page-container' || elNode.className === 'hiddenCanvasElement') return true;
+              if (elNode.closest?.('#ag-context-meter, #ag-composer-status-bar, #ag-session-status-pill-host, #ag-status-pill-menu-host, #ag-theme-tri-switch-host, .ag-cm-turn-footer, #ag-cm-host-settings-nav, #ag-cm-host-settings-page, #ag-cm-host-settings-accounts-nav, #ag-cm-host-accounts-page, #ag-sidebar-account-host, #ag-sidebar-account-popover-host, .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')) return true;
             }
             if (m.type === 'attributes' && (m.attributeName === 'hidden' || m.attributeName === 'aria-hidden') && elNode.getAttribute?.('data-ag-sidebar-orig-hidden') === 'true') return true;
             if (m.type === 'childList') {
@@ -23823,6 +23855,10 @@
       }
       const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined, footerOpts = {}) => {
         const row = tb.firstElementChild || tb;
+        const markToolbarFooterMounted = () => {
+          if (tb?.getAttribute?.('data-ag-has-turn-footer') !== 'true') tb?.setAttribute?.('data-ag-has-turn-footer', 'true');
+          if (row?.getAttribute?.('data-ag-turn-footer-row') !== 'true') row?.setAttribute?.('data-ag-turn-footer-row', 'true');
+        };
         const removeOld = () => {
           const old = row.querySelector?.('.ag-cm-turn-footer') || tb.querySelector?.('.ag-cm-turn-footer');
           if (old) {
@@ -23833,6 +23869,8 @@
           if (oldCtxBtn) oldCtxBtn.remove?.();
           const oldDetail = tb.querySelector?.('.ag-cm-compact-footer-detail');
           if (oldDetail) oldDetail.remove?.();
+          tb?.removeAttribute?.('data-ag-has-turn-footer');
+          row?.removeAttribute?.('data-ag-turn-footer-row');
         };
         const sidKey = paneSessionId !== undefined ? String(paneSessionId || '') : String(state.route || '');
         const turnKey = String(turnObj?.turnKey || '');
@@ -23855,6 +23893,7 @@
             badge.__agInstanceId = turnFooterInstanceId;
             row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
           }
+          markToolbarFooterMounted();
           ensureTurnContextButton(row, badge);
           const detailKey = sidKey
             ? `${sidKey}::${String(completedCompaction.taskKey || turnKey || 'compact')}`
@@ -24229,6 +24268,7 @@
           badge.__agInstanceId = turnFooterInstanceId;
           row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
         }
+        markToolbarFooterMounted();
         badge.__turnObj = turnObj;
         badge.__isLatestTurn = Boolean(footerOpts?.isLatestTurn);
         badge.__prevTurnObj = footerOpts?.prevTurnObj || null;

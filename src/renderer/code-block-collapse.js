@@ -16,6 +16,7 @@
   const CODE_COLLAPSE_BAR_ATTR = 'data-ag-code-collapse-bar';
   const CODE_COLLAPSE_ENHANCED_ATTR = 'data-ag-code-collapse-enhanced';
   const CODE_COLLAPSE_STATE_ATTR = 'data-ag-code-collapsed';
+  const CODE_COLLAPSE_PLAIN_ATTR = 'data-ag-code-plain';
   const CODE_COLLAPSE_USER_ATTR = 'data-ag-code-user-state';
   const CODE_COLLAPSE_LINES_ATTR = 'data-ag-code-lines';
   const CODE_COLLAPSE_IGNORE_ATTR = 'data-ag-code-collapse-ignore';
@@ -55,6 +56,13 @@
     'textarea',
     'input',
     '.monaco-editor',
+    '.textLayer',
+    '.pdf-viewport',
+    '.annotationLayer',
+    '.page-container',
+    '[data-testid="pdf-text-layer"]',
+    '[data-testid="pdf-viewport"]',
+    '[data-testid="page-container"]',
     '[data-testid="file-viewer"]',
     '[data-testid="overview-panel"]',
     '[data-testid="sidebar"]',
@@ -308,7 +316,7 @@
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
         -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
       }
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"]:not(:has(.code-block)) {
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
@@ -498,6 +506,7 @@
       if (preEl && typeof preEl.removeAttribute === 'function') {
         preEl.removeAttribute(CODE_COLLAPSE_ENHANCED_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_STATE_ATTR);
+        preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
       }
@@ -573,6 +582,12 @@
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
       } else {
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+      }
+      const hasInnerCodeBlock = Boolean(typeof preEl.querySelector === 'function' && preEl.querySelector('.code-block'));
+      if (hasInnerCodeBlock) {
+        preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
+      } else {
+        preEl.setAttribute(CODE_COLLAPSE_PLAIN_ATTR, 'true');
       }
       preEl.setAttribute(CODE_COLLAPSE_ENHANCED_ATTR, 'true');
       preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));

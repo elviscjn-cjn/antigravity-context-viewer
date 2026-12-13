@@ -1247,16 +1247,9 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色 */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色（零 Light DOM :has() 选择器） */
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.ag-csb-pane-clone) {
+html.ag-dynbg-active.ag-dynbg-light [data-ag-has-csb="true"] {
   background-color: transparent !important;
   background-image: none !important;
   backdrop-filter: none !important;
@@ -1264,8 +1257,8 @@ html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.a
   box-shadow: none !important;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)),
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) {
   background-color: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
@@ -1273,8 +1266,8 @@ html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome=
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
 html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > form {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > form {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
@@ -1330,9 +1323,7 @@ html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
 html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"],
 html.ag-dynbg-active [data-testid="window-controls-reserve"],
 html.ag-dynbg-active [data-testid="custom-window-controls"],
-html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),
-html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),
-html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),
+html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],
 html.ag-dynbg-active [data-side-panel-strip] {
   background: transparent !important;
   background-color: transparent !important;
@@ -1363,7 +1354,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
   --row-bg: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within {
   background-color: rgba(255, 255, 255, 0.11) !important;
   background-image: none !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
@@ -1372,7 +1363,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 8px rgba(0, 0, 0, 0.12) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:focus-within {
   background-color: rgba(255, 255, 255, 0.52) !important;
   background-image: none !important;
   border-color: rgba(15, 23, 42, 0.10) !important;
@@ -1383,7 +1374,7 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
 /* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行跳过第二层 backdrop-filter，避免 Chromium 侧栏图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:focus-within,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][data-ag-dynbg-glass="chip"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -1393,7 +1384,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions::after,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] [class*="bg-gradient-to-l"],
@@ -1405,21 +1396,21 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-side
   -webkit-mask-image: none !important;
   mask-image: none !important;
 }
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
   opacity: 0 !important;
   pointer-events: none !important;
   padding-left: 0 !important;
 }
 /* 思考毛玻璃期已置顶行非悬停态不常显图钉、时间标签自然对齐；悬停或聚焦时再隐藏时间标签让位给图钉/归档/更多动作区 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"] {
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:focus-within [data-ag-row-time="true"] {
   opacity: 0 !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions {
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
@@ -1427,7 +1418,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:
   color: rgba(248, 250, 252, 0.94) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions {
   color: rgba(15, 23, 42, 0.88) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions button {
@@ -1446,12 +1437,12 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
 /* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，不对父容器加 mask-image 误遮 .agy-row-actions */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-testid="conversation-title"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) span.truncate {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within span.truncate {
   padding-right: 76px !important;
 }
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-testid="conversation-title"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) span.truncate {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) span.truncate {
   padding-right: 22px !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="chip-subtle"] {
@@ -2586,6 +2577,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             const innerCard = (hasStatusBarInside || (Number.isFinite(rad) && rad < 4))
               ? findInnerRoundedCard(comp)
               : null;
+            if (hasStatusBarInside) {
+              if (comp.getAttribute?.('data-ag-has-csb') !== 'true') comp.setAttribute?.('data-ag-has-csb', 'true');
+            } else if (comp.getAttribute?.('data-ag-has-csb') === 'true') {
+              comp.removeAttribute?.('data-ag-has-csb');
+            }
             if (hasStatusBarInside || innerCard) {
               nextChromes.set(comp, 'composer-outer');
               nextSurfaces.add(comp);
@@ -2705,8 +2701,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               hops += 1;
             }
           };
-          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
+          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], [data-testid="window-controls-reserve"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
           for (const ab of explicitAuxBtns) {
+            if (ab?.parentElement?.tagName === 'DIV' && ab.parentElement.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
+              ab.parentElement.setAttribute?.('data-ag-top-ctrl-wrap', 'true');
+            }
             markTopRightButtonWrappers(ab);
           }
           const topRightBtns = doc.querySelectorAll('button, [role="button"]');

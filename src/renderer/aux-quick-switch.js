@@ -261,12 +261,13 @@
   `;
 
   const AUX_NATIVE_TAB_CSS = `
-    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限 */
-    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter),
+    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限（零 Light DOM :has() 选择器，避免 Blink PDF TextLayer O(N^2) 样式重算） */
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized][data-ag-aux-meter-host="true"],
     [data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}
     .agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),
-    [data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}
-    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"]:has(> [data-split-sized] [data-side-panel-open="false"]):not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
+    [data-testid="aux-pane-split"] > [data-split-overlaid="true"] ~ div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]),
+    [data-testid="aux-pane-split"][data-ag-has-overlaid="true"] > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"][data-ag-aux-hidden-closed="true"]:not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
     .ag-aux-native-tab-wrap {
       position: relative;
       display: inline-flex;
@@ -1284,6 +1285,27 @@
       updateTabVisuals();
       applyBodyOcclusion(info.bodyEl, hostNode, Boolean(active && tabOpen));
       syncPlusMenuLaunchers(info);
+      try {
+        const splitRoot = info.scopeEl?.closest?.('[data-testid="aux-pane-split"]');
+        if (splitRoot && Array.isArray( Array.from(splitRoot.children || []) )) {
+          let hasOverlaid = false;
+          for (const slot of Array.from(splitRoot.children || [])) {
+            if (slot?.getAttribute?.('data-split-overlaid') === 'true') hasOverlaid = true;
+            const sizedChild = slot?.querySelector?.(':scope > [data-split-sized]');
+            const closedInside = Boolean(sizedChild && sizedChild.querySelector?.('[data-side-panel-open="false"]'));
+            if (closedInside) {
+              if (slot.getAttribute?.('data-ag-aux-hidden-closed') !== 'true') slot.setAttribute?.('data-ag-aux-hidden-closed', 'true');
+            } else if (slot?.getAttribute?.('data-ag-aux-hidden-closed') === 'true') {
+              slot.removeAttribute?.('data-ag-aux-hidden-closed');
+            }
+          }
+          if (hasOverlaid) {
+            if (splitRoot.getAttribute?.('data-ag-has-overlaid') !== 'true') splitRoot.setAttribute?.('data-ag-has-overlaid', 'true');
+          } else if (splitRoot.getAttribute?.('data-ag-has-overlaid') === 'true') {
+            splitRoot.removeAttribute?.('data-ag-has-overlaid');
+          }
+        }
+      } catch { }
 
       return {
         ...info,

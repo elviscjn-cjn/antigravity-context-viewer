@@ -433,8 +433,8 @@ test('回复尾标 CSS 抗挤压契约：禁止按字符竖排折行，允许所
   assert.match(turnFooterBlock, /flex:\s*0\s+0\s+auto\s*!important;/, '尾标禁止被同排兄弟节点压扁');
   assert.match(turnFooterBlock, /text-overflow:\s*ellipsis\s*!important;/, '极窄边界下必须以省略号收口');
   assert.doesNotMatch(turnFooterBlock, /overflow-wrap:\s*anywhere|word-break:\s*break-word/, '禁止按单字符强制断行导致竖排');
-  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]:has\(\.ag-cm-turn-footer\)/, '必须保护工具栏外层最小宽度');
-  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]\s*>\s*:has\(>\s*\.ag-cm-turn-footer\)/, '工具栏行必须允许安全换行');
+  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]\[data-ag-has-turn-footer="true"\]/, '必须保护工具栏外层最小宽度（且不使用 Light DOM :has 选择器避免 PDF 查看器 O(N^2) 样式回溯）');
+  assert.match(mainSrc, /\[data-testid="cascade-system-message-toolbar"\]\s*>\s*\[data-ag-turn-footer-row="true"\]/, '工具栏行必须允许安全换行');
   assert.match(mainSrc, /if\s*\(typeof document\.getElementById === 'function' && !document\.getElementById\('ag-csb-host-styles'\)\)\s*\{\s*ensureComposerStatusBarStyles\(\);/, 'renderTurnFooterStats 必须确保样式已挂载');
 });
 

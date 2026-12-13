@@ -896,7 +896,13 @@
     'user-message',
     'input-area',
     'chat-input',
-    'ag-cm-turn-footer'
+    'ag-cm-turn-footer',
+    'textLayer',
+    'pdf-viewport',
+    'annotationLayer',
+    'pdf-tiled-canvas-layer',
+    'page-container',
+    'hiddenCanvasElement'
   ];
 
   var PROTECTED_ID_SET = {
@@ -959,7 +965,10 @@
     'command-output',
     'terminal-output',
     'app-update-button',
-    'manual-update-button'
+    'manual-update-button',
+    'pdf-text-layer',
+    'pdf-viewport',
+    'page-container'
   ];
 
   var PROTECTED_CLASS_SUBSTRS = [
@@ -1268,6 +1277,9 @@
       if (cur.getAttribute('data-testid') === 'user-message-content' ||
           cur.getAttribute('data-testid') === 'code-gutter' ||
           cur.getAttribute('data-testid') === 'code-gutter-diff' ||
+          cur.getAttribute('data-testid') === 'pdf-text-layer' ||
+          cur.getAttribute('data-testid') === 'pdf-viewport' ||
+          cur.getAttribute('data-testid') === 'page-container' ||
         cur.getAttribute('contenteditable') === 'true' ||
         cur.getAttribute('role') === 'textbox' ||
         cur.getAttribute('data-lexical-editor') === 'true' ||
@@ -1513,7 +1525,7 @@
     if (cls && CORE_CLASS_RE.test(cls)) return true;
     if (!el.closest) return false;
     try {
-      return Boolean(el.closest('pre, code, .markdown-body, [class*="markdown"], [data-testid*="message-content"], [data-testid*="assistant-message"], [class*="terminal-output"], [class*="tool-output"]'));
+      return Boolean(el.closest('pre, code, .markdown-body, [class*="markdown"], [data-testid*="message-content"], [data-testid*="assistant-message"], [class*="terminal-output"], [class*="tool-output"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]'));
     } catch (e) {
       return false;
     }
@@ -1676,9 +1688,11 @@
     if (hasAdjacentSlash(node)) return true;
 
     if (parent && parent.nodeType === 1) {
-      var pText = String(parent.textContent || '').trim();
-      if (pText && pText.length <= 260 && looksLikeFilePathOrUrl(pText)) {
-        return true;
+      if (!parent.childElementCount || parent.childElementCount <= 12) {
+        var pText = String(parent.textContent || '').trim();
+        if (pText && pText.length <= 260 && looksLikeFilePathOrUrl(pText)) {
+          return true;
+        }
       }
       // 若当前文本节点是内联包裹元素（如 <span>docs</span>）的唯一文本子节点，向上检查一层兄弟与合并文本
       var pTag = parent.tagName ? String(parent.tagName).toUpperCase() : '';
@@ -1686,7 +1700,7 @@
       if (isInlineWrapper && (!parent.children || parent.children.length === 0)) {
         if (hasAdjacentSlash(parent)) return true;
         var gp = parent.parentElement || parent.parentNode;
-        if (gp && gp.nodeType === 1 && (!doc || (gp !== doc.body && gp !== doc.documentElement))) {
+        if (gp && gp.nodeType === 1 && (!doc || (gp !== doc.body && gp !== doc.documentElement)) && (!gp.childElementCount || gp.childElementCount <= 12)) {
           var gpText = String(gp.textContent || '').trim();
           if (gpText && gpText.length <= 260 && looksLikeFilePathOrUrl(gpText)) {
             return true;
@@ -2226,6 +2240,9 @@
           var mutation = mutations[i];
           var mt = mutation.target;
           if (activeEditable && mt && (mt === activeEditable || (activeEditable.contains && activeEditable.contains(mt)))) {
+            continue;
+          }
+          if (mt && mt.nodeType === 1 && (isPluginOwnedNode(mt) || shouldIgnoreElement(mt))) {
             continue;
           }
           if (mutation.type === 'childList') {

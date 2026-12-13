@@ -950,8 +950,7 @@ function createHostSettingsController(deps = {}) {
         background-color: var(--ag-hs-surface) !important;
         overflow: hidden !important;
       }
-      [data-ag-cm-host-open="true"]:has(> :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])),
-      [data-ag-cm-host-open="true"]:has([data-ag-cm-right-pane] > :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])) {
+      [data-ag-cm-host-open="true"][data-ag-cm-host-tone="light"] {
         --ag-hs-surface: #fff;
       }
       [data-ag-cm-host-open="true"] button.no-focus-ring,
@@ -959,7 +958,7 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] button[aria-label*="Close" i],
       [data-ag-cm-host-open="true"] button[aria-label*="关闭"],
       [data-ag-cm-host-open="true"] button[aria-label*="關閉"],
-      [data-ag-cm-host-open="true"] button:has(svg.lucide-x) {
+      [data-ag-cm-host-open="true"] button[data-ag-cm-close-btn="true"] {
         outline: none !important;
         box-shadow: none !important;
       }
@@ -976,17 +975,13 @@ function createHostSettingsController(deps = {}) {
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"]),
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"]) {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] {
         min-height: 0 !important;
         overflow: hidden !important;
         scrollbar-width: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"]::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar {
         display: none !important;
         width: 0 !important;
         height: 0 !important;
@@ -1793,6 +1788,15 @@ function createHostSettingsController(deps = {}) {
         try { syncThemeTarget(glowPageEl); } catch { }
       }
     }
+    const visiblePage = [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl].find((n) => n && !n.hidden);
+    const isLightHostTone = Boolean(
+      visiblePage && (visiblePage.getAttribute?.('data-theme') === 'light' || visiblePage.getAttribute?.('data-panel-tone') === 'light')
+    );
+    for (const hostContainer of [activeModal, activeContentPane]) {
+      if (!hostContainer) continue;
+      if (isLightHostTone) hostContainer.setAttribute?.('data-ag-cm-host-tone', 'light');
+      else hostContainer.removeAttribute?.('data-ag-cm-host-tone');
+    }
   }
 
   function clearSearchFocusHighlight() {
@@ -2164,8 +2168,10 @@ function createHostSettingsController(deps = {}) {
     hostSelected = false;
     activeCustomPage = null;
     activeModal?.removeAttribute?.('data-ag-cm-host-open');
+    activeModal?.removeAttribute?.('data-ag-cm-host-tone');
     activeSplitRow?.removeAttribute?.('data-ag-cm-host-open');
     activeContentPane?.removeAttribute?.('data-ag-cm-host-open');
+    activeContentPane?.removeAttribute?.('data-ag-cm-host-tone');
     if (pageEl) {
       setHiddenSafe(pageEl, true);
     }
@@ -2225,6 +2231,15 @@ function createHostSettingsController(deps = {}) {
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-right-pane', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-host-open', 'true');
+    syncThemeToPageHost();
+    try {
+      for (const xIcon of Array.from(activeModal?.querySelectorAll?.('button svg.lucide-x') || [])) {
+        const btn = xIcon.closest?.('button');
+        if (btn && btn.getAttribute?.('data-ag-cm-close-btn') !== 'true') {
+          btn.setAttribute?.('data-ag-cm-close-btn', 'true');
+        }
+      }
+    } catch { }
     for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
       if (hostNode && hostNode.getAttribute?.('data-native-scrollbar') !== 'true') {
         hostNode.setAttribute?.('data-native-scrollbar', 'true');
@@ -5405,7 +5420,20 @@ function createHostSettingsController(deps = {}) {
           if (disposed) return;
           let shouldSchedule = false;
           for (const m of mutations || []) {
-            if (isPluginOwnedNode(m?.target)) continue;
+            const mt = m?.target;
+            if (isPluginOwnedNode(mt)) continue;
+            if (
+              mt
+              && (
+                mt.className === 'textLayer'
+                || mt.className === 'pdf-viewport'
+                || mt.className === 'annotationLayer'
+                || mt.className === 'page-container'
+                || mt.closest?.('.textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')
+              )
+            ) {
+              continue;
+            }
             const changedNodes = [
               ...Array.from(m?.addedNodes || []),
               ...Array.from(m?.removedNodes || [])

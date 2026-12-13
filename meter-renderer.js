@@ -42036,7 +42036,7 @@ try {
         '[data-ag-ws-force-keep-open="true"]{display:flex !important;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;transform:none !important;clip-path:none !important;}',
         /* 三层滑动结构定宽对齐与面板最大化解锁 */
         '[data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}',
-        '.agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}',
+        '.agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"] > [data-split-overlaid="true"] ~ div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]),[data-testid="aux-pane-split"][data-ag-has-overlaid="true"] > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}',
         /* 侧栏展开纯 GPU 合成层滑入过渡（仅动画 transform/opacity，不对 width 做布局过渡，避免全页每帧回流） */
         '@keyframes agWsAuxReveal{from{opacity:0;transform:translate3d(18px,0,0);}to{opacity:1;transform:translate3d(0,0,0);}}',
         '.ag-ws-aux-reveal-enter{animation:agWsAuxReveal 190ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}',
@@ -42087,13 +42087,13 @@ try {
         '.ag-ws-narrow-banner-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}',
         '.ag-ws-narrow-btn{height:22px;padding:0 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e4e4e7;font-size:11px;cursor:pointer;}',
         '.ag-ws-narrow-btn:hover{background:rgba(255,255,255,0.16);color:#ffffff;}',
-        /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合 */
-        '[data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),[data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),[data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),#ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){padding-left:0 !important;padding-right:0 !important;}',
-        'html:not(.ag-dynbg-active) [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html:not(.ag-dynbg-active) [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]){background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html.ag-dynbg-active [data-side-panel-body]:has(> #ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-side-panel-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active [data-aux-pane-focus-scope]:has(#ag-context-meter[data-dock="aux"]),html.ag-dynbg-active #ag-native-aux-mount:has(#ag-context-meter[data-dock="aux"]){background-color:transparent !important;background-image:none !important;}',
+        /* 消除右侧辅助栏挂载容器多余左内边距与异色底板，保持交界紧凑贴合与常规/动态背景零色差融合（零 Light DOM :has() 选择器，避免 Blink PDF TextLayer O(N^2) 样式重算） */
+        '[data-side-panel-body][data-ag-aux-meter-host="true"],[data-side-panel-focus-scope][data-ag-aux-meter-host="true"],[data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],#ag-native-aux-mount[data-ag-aux-meter-host="true"]{padding-left:0 !important;padding-right:0 !important;}',
+        'html:not(.ag-dynbg-active) [data-side-panel-body][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html:not(.ag-dynbg-active) [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
+        'html.ag-dynbg-active [data-side-panel-body][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-side-panel-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active [data-aux-pane-focus-scope][data-ag-aux-meter-host="true"],html.ag-dynbg-active #ag-native-aux-mount[data-ag-aux-meter-host="true"]{background-color:transparent !important;background-image:none !important;}',
         /* 常规深/浅色下辅助栏打开时，主工作区顶栏与右侧面板底色严格统一，彻底消除右上角 --shell-canvas 异色补丁块 */
         'html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) .agy-sheet,html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-testid="aux-pane-split"],html[data-ag-aux-panel-open="true"]:not(.ag-dynbg-active) [data-side-panel-strip]{background-color:var(--ag-host-chat-bg,var(--background)) !important;}',
-        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-aux-sidebar"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="toggle-maximize-pane"]),html[data-ag-aux-panel-open="true"] div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
+        'html[data-ag-aux-panel-open="true"] [data-testid="window-controls-reserve"],html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"],html[data-ag-aux-panel-open="true"] [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-testid="window-controls-reserve"],html.ag-dynbg-active [data-testid="custom-window-controls"],html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],html.ag-dynbg-active [data-side-panel-strip]{background:transparent !important;background-color:transparent !important;background-image:none !important;border-color:transparent !important;box-shadow:none !important;}',
         'html[data-ag-aux-panel-open="true"] [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html[data-ag-aux-panel-open="true"] [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-maximize-pane"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="toggle-aux-sidebar"]:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] button:not(:hover):not(:focus-visible),html.ag-dynbg-active [data-testid="custom-window-controls"] [role="button"]:not(:hover):not(:focus-visible){background:transparent !important;background-color:transparent !important;background-image:none !important;box-shadow:none !important;}',
         /* 标签页模式保持宿主原生标签条按 --strip-row-height 撑满 46px，避免仅挂插件页签时高度塌陷与右上角按钮相交 */
         'html[data-ag-aux-panel-open="true"] [data-side-panel-strip]{min-height:var(--strip-row-height,34px);}',
@@ -42121,6 +42121,38 @@ try {
       if (typeof document?.querySelectorAll === 'function') {
         for (const node of Array.from(document.querySelectorAll('[data-ag-aux-split-single="true"]') || [])) {
           if (node !== targetSingleScope) node.removeAttribute('data-ag-aux-split-single');
+        }
+        const nextAuxAncestors = new Set();
+        if (nextOpen && host && host.isConnected && host.getAttribute?.('data-dock') === 'aux' && !host.hidden) {
+          let anc = host.parentElement;
+          let guard = 0;
+          while (anc && anc !== document.body && anc !== document.documentElement && guard < 12) {
+            if (
+              anc.id === 'ag-native-aux-mount'
+              || anc.hasAttribute?.('data-side-panel-body')
+              || anc.hasAttribute?.('data-side-panel-focus-scope')
+              || anc.hasAttribute?.('data-aux-pane-focus-scope')
+              || anc.hasAttribute?.('data-split-sized')
+            ) {
+              nextAuxAncestors.add(anc);
+            }
+            anc = anc.parentElement;
+            guard += 1;
+          }
+        }
+        for (const oldAnc of Array.from(document.querySelectorAll('[data-ag-aux-meter-host="true"]') || [])) {
+          if (!nextAuxAncestors.has(oldAnc)) oldAnc.removeAttribute('data-ag-aux-meter-host');
+        }
+        for (const anc of nextAuxAncestors) {
+          if (anc.getAttribute?.('data-ag-aux-meter-host') !== 'true') {
+            anc.setAttribute('data-ag-aux-meter-host', 'true');
+          }
+        }
+        for (const ctrl of Array.from(document.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], [data-testid="window-controls-reserve"]') || [])) {
+          const p = ctrl?.parentElement;
+          if (p && p.tagName === 'DIV' && p.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
+            p.setAttribute('data-ag-top-ctrl-wrap', 'true');
+          }
         }
       }
       if (targetSingleScope && targetSingleScope.getAttribute?.('data-ag-aux-split-single') !== 'true') {
@@ -49557,14 +49589,14 @@ try {
         @keyframes agCsbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         ${csbScopedCss}
         ${csbCloneCss}
-        [data-testid="cascade-system-message-toolbar"]:has(.ag-cm-turn-footer) {
+        [data-testid="cascade-system-message-toolbar"][data-ag-has-turn-footer="true"] {
           max-width: 100% !important;
           min-width: min(100%, 200px) !important;
           height: auto !important;
           max-height: none !important;
         }
-        [data-testid="cascade-system-message-toolbar"] > :has(> .ag-cm-turn-footer),
-        [data-testid="cascade-system-message-toolbar"]:has(> .ag-cm-turn-footer) {
+        [data-testid="cascade-system-message-toolbar"] > [data-ag-turn-footer-row="true"],
+        [data-testid="cascade-system-message-toolbar"][data-ag-turn-footer-row="true"] {
           flex-wrap: wrap !important;
           row-gap: 4px !important;
           height: auto !important;
@@ -52164,8 +52196,8 @@ try {
               if (m.type === 'characterData' && !compactionMutated) return true;
             } else {
               if (elNode.getAttribute?.('data-ag-ws-owned') === 'true' || elNode.hasAttribute?.('data-ag-theme-wash') || elNode.closest?.('[data-ag-ws-owned="true"]')) return true;
-              if (elNode.id === 'ag-composer-status-bar' || elNode.id === 'ag-session-status-pill-host' || elNode.id === 'ag-status-pill-menu-host' || elNode.id === 'ag-theme-tri-switch-host' || elNode.id === 'ag-cm-host-settings-nav' || elNode.id === 'ag-cm-host-settings-page' || elNode.id === 'ag-cm-host-settings-accounts-nav' || elNode.id === 'ag-cm-host-accounts-page' || elNode.id === 'ag-sidebar-account-host' || elNode.id === 'ag-sidebar-account-popover-host' || elNode.className === 'ag-cm-turn-footer') return true;
-              if (elNode.closest?.('#ag-context-meter, #ag-composer-status-bar, #ag-session-status-pill-host, #ag-status-pill-menu-host, #ag-theme-tri-switch-host, .ag-cm-turn-footer, #ag-cm-host-settings-nav, #ag-cm-host-settings-page, #ag-cm-host-settings-accounts-nav, #ag-cm-host-accounts-page, #ag-sidebar-account-host, #ag-sidebar-account-popover-host')) return true;
+              if (elNode.id === 'ag-composer-status-bar' || elNode.id === 'ag-session-status-pill-host' || elNode.id === 'ag-status-pill-menu-host' || elNode.id === 'ag-theme-tri-switch-host' || elNode.id === 'ag-cm-host-settings-nav' || elNode.id === 'ag-cm-host-settings-page' || elNode.id === 'ag-cm-host-settings-accounts-nav' || elNode.id === 'ag-cm-host-accounts-page' || elNode.id === 'ag-sidebar-account-host' || elNode.id === 'ag-sidebar-account-popover-host' || elNode.className === 'ag-cm-turn-footer' || elNode.className === 'textLayer' || elNode.className === 'pdf-viewport' || elNode.className === 'annotationLayer' || elNode.className === 'page-container' || elNode.className === 'hiddenCanvasElement') return true;
+              if (elNode.closest?.('#ag-context-meter, #ag-composer-status-bar, #ag-session-status-pill-host, #ag-status-pill-menu-host, #ag-theme-tri-switch-host, .ag-cm-turn-footer, #ag-cm-host-settings-nav, #ag-cm-host-settings-page, #ag-cm-host-settings-accounts-nav, #ag-cm-host-accounts-page, #ag-sidebar-account-host, #ag-sidebar-account-popover-host, .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')) return true;
             }
             if (m.type === 'attributes' && (m.attributeName === 'hidden' || m.attributeName === 'aria-hidden') && elNode.getAttribute?.('data-ag-sidebar-orig-hidden') === 'true') return true;
             if (m.type === 'childList') {
@@ -65841,6 +65873,10 @@ let activeCnyTimerId = null;
       }
       const applyFooterToToolbar = (tb, turnObj, forceFallbackScope = false, paneSessionId = undefined, paneLatest = undefined, footerOpts = {}) => {
         const row = tb.firstElementChild || tb;
+        const markToolbarFooterMounted = () => {
+          if (tb?.getAttribute?.('data-ag-has-turn-footer') !== 'true') tb?.setAttribute?.('data-ag-has-turn-footer', 'true');
+          if (row?.getAttribute?.('data-ag-turn-footer-row') !== 'true') row?.setAttribute?.('data-ag-turn-footer-row', 'true');
+        };
         const removeOld = () => {
           const old = row.querySelector?.('.ag-cm-turn-footer') || tb.querySelector?.('.ag-cm-turn-footer');
           if (old) {
@@ -65851,6 +65887,8 @@ let activeCnyTimerId = null;
           if (oldCtxBtn) oldCtxBtn.remove?.();
           const oldDetail = tb.querySelector?.('.ag-cm-compact-footer-detail');
           if (oldDetail) oldDetail.remove?.();
+          tb?.removeAttribute?.('data-ag-has-turn-footer');
+          row?.removeAttribute?.('data-ag-turn-footer-row');
         };
         const sidKey = paneSessionId !== undefined ? String(paneSessionId || '') : String(state.route || '');
         const turnKey = String(turnObj?.turnKey || '');
@@ -65873,6 +65911,7 @@ let activeCnyTimerId = null;
             badge.__agInstanceId = turnFooterInstanceId;
             row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
           }
+          markToolbarFooterMounted();
           ensureTurnContextButton(row, badge);
           const detailKey = sidKey
             ? `${sidKey}::${String(completedCompaction.taskKey || turnKey || 'compact')}`
@@ -66247,6 +66286,7 @@ let activeCnyTimerId = null;
           badge.__agInstanceId = turnFooterInstanceId;
           row.prepend ? row.prepend(badge) : row.appendChild?.(badge);
         }
+        markToolbarFooterMounted();
         badge.__turnObj = turnObj;
         badge.__isLatestTurn = Boolean(footerOpts?.isLatestTurn);
         badge.__prevTurnObj = footerOpts?.prevTurnObj || null;
@@ -113474,8 +113514,7 @@ function createHostSettingsController(deps = {}) {
         background-color: var(--ag-hs-surface) !important;
         overflow: hidden !important;
       }
-      [data-ag-cm-host-open="true"]:has(> :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])),
-      [data-ag-cm-host-open="true"]:has([data-ag-cm-right-pane] > :is([data-theme="light"], [data-panel-tone="light"]):not([hidden])) {
+      [data-ag-cm-host-open="true"][data-ag-cm-host-tone="light"] {
         --ag-hs-surface: #fff;
       }
       [data-ag-cm-host-open="true"] button.no-focus-ring,
@@ -113483,7 +113522,7 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] button[aria-label*="Close" i],
       [data-ag-cm-host-open="true"] button[aria-label*="关闭"],
       [data-ag-cm-host-open="true"] button[aria-label*="關閉"],
-      [data-ag-cm-host-open="true"] button:has(svg.lucide-x) {
+      [data-ag-cm-host-open="true"] button[data-ag-cm-close-btn="true"] {
         outline: none !important;
         box-shadow: none !important;
       }
@@ -113500,17 +113539,13 @@ function createHostSettingsController(deps = {}) {
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"]),
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"]) {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] {
         min-height: 0 !important;
         overflow: hidden !important;
         scrollbar-width: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"]::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] > :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-split-row="true"] :has([data-ag-cm-right-pane="true"])::-webkit-scrollbar {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar {
         display: none !important;
         width: 0 !important;
         height: 0 !important;
@@ -114317,6 +114352,15 @@ function createHostSettingsController(deps = {}) {
         try { syncThemeTarget(glowPageEl); } catch { }
       }
     }
+    const visiblePage = [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl].find((n) => n && !n.hidden);
+    const isLightHostTone = Boolean(
+      visiblePage && (visiblePage.getAttribute?.('data-theme') === 'light' || visiblePage.getAttribute?.('data-panel-tone') === 'light')
+    );
+    for (const hostContainer of [activeModal, activeContentPane]) {
+      if (!hostContainer) continue;
+      if (isLightHostTone) hostContainer.setAttribute?.('data-ag-cm-host-tone', 'light');
+      else hostContainer.removeAttribute?.('data-ag-cm-host-tone');
+    }
   }
 
   function clearSearchFocusHighlight() {
@@ -114688,8 +114732,10 @@ function createHostSettingsController(deps = {}) {
     hostSelected = false;
     activeCustomPage = null;
     activeModal?.removeAttribute?.('data-ag-cm-host-open');
+    activeModal?.removeAttribute?.('data-ag-cm-host-tone');
     activeSplitRow?.removeAttribute?.('data-ag-cm-host-open');
     activeContentPane?.removeAttribute?.('data-ag-cm-host-open');
+    activeContentPane?.removeAttribute?.('data-ag-cm-host-tone');
     if (pageEl) {
       setHiddenSafe(pageEl, true);
     }
@@ -114749,6 +114795,15 @@ function createHostSettingsController(deps = {}) {
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-right-pane', 'true');
     activeContentPane?.setAttribute?.('data-ag-cm-host-open', 'true');
+    syncThemeToPageHost();
+    try {
+      for (const xIcon of Array.from(activeModal?.querySelectorAll?.('button svg.lucide-x') || [])) {
+        const btn = xIcon.closest?.('button');
+        if (btn && btn.getAttribute?.('data-ag-cm-close-btn') !== 'true') {
+          btn.setAttribute?.('data-ag-cm-close-btn', 'true');
+        }
+      }
+    } catch { }
     for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
       if (hostNode && hostNode.getAttribute?.('data-native-scrollbar') !== 'true') {
         hostNode.setAttribute?.('data-native-scrollbar', 'true');
@@ -117929,7 +117984,20 @@ function createHostSettingsController(deps = {}) {
           if (disposed) return;
           let shouldSchedule = false;
           for (const m of mutations || []) {
-            if (isPluginOwnedNode(m?.target)) continue;
+            const mt = m?.target;
+            if (isPluginOwnedNode(mt)) continue;
+            if (
+              mt
+              && (
+                mt.className === 'textLayer'
+                || mt.className === 'pdf-viewport'
+                || mt.className === 'annotationLayer'
+                || mt.className === 'page-container'
+                || mt.closest?.('.textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')
+              )
+            ) {
+              continue;
+            }
             const changedNodes = [
               ...Array.from(m?.addedNodes || []),
               ...Array.from(m?.removedNodes || [])
@@ -129752,16 +129820,9 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-ag-dynbg-chrome="topbar"] {
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
 }
-/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色 */
+/* 思考期间除了输入框外全部界面元素透明毛玻璃化；深色输入框保持原生实体质感，浅色仅对真正圆角输入框卡片轻透毛玻璃，避免对外层直角包装盒刷底色（零 Light DOM :has() 选择器） */
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer-outer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="composer"]:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light [data-testid="agent-input-box"]:has(.ag-csb-pane-clone),
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(#composer-status-bar),
-html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.ag-csb-pane-clone) {
+html.ag-dynbg-active.ag-dynbg-light [data-ag-has-csb="true"] {
   background-color: transparent !important;
   background-image: none !important;
   backdrop-filter: none !important;
@@ -129769,8 +129830,8 @@ html.ag-dynbg-active.ag-dynbg-light #antigravity\\.agentSidePanelInputBox:has(.a
   box-shadow: none !important;
 }
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)),
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]),
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) {
   background-color: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
@@ -129778,8 +129839,8 @@ html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome=
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
 html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not(:has(#composer-status-bar)):not(:has(.ag-csb-pane-clone)):not(:has([data-ag-dynbg-chrome="composer"])) > form {
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > div[class*="bg-"],
+html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > form {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
@@ -129835,9 +129896,7 @@ html.ag-dynbg-active [data-ag-dynbg-glass="aux-toggle-wrap"],
 html.ag-dynbg-active [data-ag-dynbg-wco-bar="true"],
 html.ag-dynbg-active [data-testid="window-controls-reserve"],
 html.ag-dynbg-active [data-testid="custom-window-controls"],
-html.ag-dynbg-active div:has(> [data-testid="toggle-aux-sidebar"]),
-html.ag-dynbg-active div:has(> [data-testid="toggle-maximize-pane"]),
-html.ag-dynbg-active div:has(> [data-testid="window-controls-reserve"]),
+html.ag-dynbg-active [data-ag-top-ctrl-wrap="true"],
 html.ag-dynbg-active [data-side-panel-strip] {
   background: transparent !important;
   background-color: transparent !important;
@@ -129868,7 +129927,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
   --row-bg: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within {
   background-color: rgba(255, 255, 255, 0.11) !important;
   background-image: none !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
@@ -129877,7 +129936,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 8px rgba(0, 0, 0, 0.12) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) {
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:focus-within {
   background-color: rgba(255, 255, 255, 0.52) !important;
   background-image: none !important;
   border-color: rgba(15, 23, 42, 0.10) !important;
@@ -129888,7 +129947,7 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
 /* 全窗口沉浸模式下左侧栏外层已启用 backdrop-filter，内部会话行跳过第二层 backdrop-filter，避免 Chromium 侧栏图标频闪 */
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"],
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:hover,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:has(:focus-visible),
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"]:focus-within,
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] [data-testid="conversation-row-sidebar"][data-ag-dynbg-glass="chip"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -129898,7 +129957,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] 
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions::after,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"] .agy-row-actions,
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] [class*="bg-gradient-to-l"],
@@ -129910,21 +129969,21 @@ html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-side
   -webkit-mask-image: none !important;
   mask-image: none !important;
 }
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions,
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) .agy-row-actions {
   opacity: 0 !important;
   pointer-events: none !important;
   padding-left: 0 !important;
 }
 /* 思考毛玻璃期已置顶行非悬停态不常显图钉、时间标签自然对齐；悬停或聚焦时再隐藏时间标签让位给图钉/归档/更多动作区 */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-ag-row-time="true"],
 html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:hover [data-ag-row-time="true"],
-html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-ag-row-time="true"] {
+html.ag-dynbg-active.ag-dynbg-full-immersive [data-testid="conversation-row-sidebar"]:focus-within [data-ag-row-time="true"] {
   opacity: 0 !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions {
   opacity: 1 !important;
   visibility: visible !important;
   pointer-events: auto !important;
@@ -129932,7 +129991,7 @@ html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:
   color: rgba(248, 250, 252, 0.94) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:hover .agy-row-actions,
-html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:has(:focus-visible) .agy-row-actions {
+html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation-row-sidebar"]:focus-within .agy-row-actions {
   color: rgba(15, 23, 42, 0.88) !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"] .agy-row-actions button {
@@ -129951,12 +130010,12 @@ html.ag-dynbg-active.ag-dynbg-thinking.ag-dynbg-light [data-testid="conversation
 /* 仅让标题文本叶子节点右侧留白截断以避让图钉/归档/更多三图标，不对父容器加 mask-image 误遮 .agy-row-actions */
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover [data-testid="conversation-title"],
 html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:hover span.truncate,
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) [data-testid="conversation-title"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:has(:focus-visible) span.truncate {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"]:focus-within span.truncate {
   padding-right: 76px !important;
 }
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) [data-testid="conversation-title"],
-html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:has(:focus-visible)) span.truncate {
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) [data-testid="conversation-title"],
+html.ag-dynbg-active.ag-dynbg-thinking [data-testid="conversation-row-sidebar"][data-pinned="true"]:not(:hover):not(:focus-within) span.truncate {
   padding-right: 22px !important;
 }
 html.ag-dynbg-active.ag-dynbg-thinking [data-ag-dynbg-glass="chip-subtle"] {
@@ -131091,6 +131150,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             const innerCard = (hasStatusBarInside || (Number.isFinite(rad) && rad < 4))
               ? findInnerRoundedCard(comp)
               : null;
+            if (hasStatusBarInside) {
+              if (comp.getAttribute?.('data-ag-has-csb') !== 'true') comp.setAttribute?.('data-ag-has-csb', 'true');
+            } else if (comp.getAttribute?.('data-ag-has-csb') === 'true') {
+              comp.removeAttribute?.('data-ag-has-csb');
+            }
             if (hasStatusBarInside || innerCard) {
               nextChromes.set(comp, 'composer-outer');
               nextSurfaces.add(comp);
@@ -131210,8 +131274,11 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
               hops += 1;
             }
           };
-          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
+          const explicitAuxBtns = doc.querySelectorAll('[data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], [data-testid="window-controls-reserve"], [data-testid*="toggle-side-panel" i], [data-testid*="toggle-aux-pane" i]');
           for (const ab of explicitAuxBtns) {
+            if (ab?.parentElement?.tagName === 'DIV' && ab.parentElement.getAttribute?.('data-ag-top-ctrl-wrap') !== 'true') {
+              ab.parentElement.setAttribute?.('data-ag-top-ctrl-wrap', 'true');
+            }
             markTopRightButtonWrappers(ab);
           }
           const topRightBtns = doc.querySelectorAll('button, [role="button"]');
@@ -138565,6 +138632,8 @@ if (typeof module !== 'undefined' && module.exports) {
 
   const QUICK_PIN_STYLE_ID = 'ag-sidebar-quick-pin-styles';
   const QUICK_PIN_ATTR = 'data-ag-quick-pin';
+  const QUICK_PIN_ROW_ATTR = 'data-ag-has-quick-pin';
+  const QUICK_PIN_WRAP_ATTR = 'data-ag-quick-pin-actions-wrap';
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
@@ -138622,31 +138691,31 @@ if (typeof module !== 'undefined' && module.exports) {
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] {
         transition: min-inline-size 130ms ease;
         min-inline-size: 0;
         justify-content: flex-end;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) > :has(.agy-row-actions) {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:is(:hover, :focus-within) > [${QUICK_PIN_WRAP_ATTR}="true"] {
         min-inline-size: 80px;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) .agy-row-actions {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:is(:hover, :focus-within) .agy-row-actions {
         padding-inline-start: 4px !important;
         background: transparent !important;
         mask-image: none !important;
         -webkit-mask-image: none !important;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > div.min-w-0 {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > div.min-w-0 {
         overflow: hidden;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) span.truncate {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] span.truncate {
         min-width: 0;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
       }
       @media (prefers-reduced-motion: reduce) {
-        ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) { transition: none; }
+        ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] { transition: none; }
       }
       button[${QUICK_PIN_ATTR}="true"] {
         display: inline-flex;
@@ -138941,6 +139010,16 @@ if (typeof module !== 'undefined' && module.exports) {
         actionsEl.appendChild(btn);
       }
 
+      if (row.getAttribute?.(QUICK_PIN_ROW_ATTR) !== 'true') {
+        row.setAttribute?.(QUICK_PIN_ROW_ATTR, 'true');
+      }
+      let wrapCur = actionsEl;
+      while (wrapCur && wrapCur.parentElement && wrapCur.parentElement !== row) {
+        wrapCur = wrapCur.parentElement;
+      }
+      if (wrapCur && wrapCur.parentElement === row && wrapCur.getAttribute?.(QUICK_PIN_WRAP_ATTR) !== 'true') {
+        wrapCur.setAttribute?.(QUICK_PIN_WRAP_ATTR, 'true');
+      }
       syncPinButtonState(btn, row);
       markRowTrailingTimeBadge(row, actionsEl);
       return btn;
@@ -138997,7 +139076,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (!m || m.type !== 'childList') return false;
       const target = m.target;
       if (target && typeof target.closest === 'function') {
-        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"]')) {
+        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')) {
           return false;
         }
       }
@@ -139080,6 +139159,12 @@ if (typeof module !== 'undefined' && module.exports) {
         const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
         for (const b of btns) {
           try { b.remove?.(); } catch { }
+        }
+        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_ROW_ATTR}="true"]`) || [])) {
+          try { n.removeAttribute?.(QUICK_PIN_ROW_ATTR); } catch { }
+        }
+        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_WRAP_ATTR}="true"]`) || [])) {
+          try { n.removeAttribute?.(QUICK_PIN_WRAP_ATTR); } catch { }
         }
       }
       removeQuickPinStyles(doc);
@@ -143688,6 +143773,7 @@ if (typeof module !== 'undefined' && module.exports) {
   const CODE_COLLAPSE_BAR_ATTR = 'data-ag-code-collapse-bar';
   const CODE_COLLAPSE_ENHANCED_ATTR = 'data-ag-code-collapse-enhanced';
   const CODE_COLLAPSE_STATE_ATTR = 'data-ag-code-collapsed';
+  const CODE_COLLAPSE_PLAIN_ATTR = 'data-ag-code-plain';
   const CODE_COLLAPSE_USER_ATTR = 'data-ag-code-user-state';
   const CODE_COLLAPSE_LINES_ATTR = 'data-ag-code-lines';
   const CODE_COLLAPSE_IGNORE_ATTR = 'data-ag-code-collapse-ignore';
@@ -143727,6 +143813,13 @@ if (typeof module !== 'undefined' && module.exports) {
     'textarea',
     'input',
     '.monaco-editor',
+    '.textLayer',
+    '.pdf-viewport',
+    '.annotationLayer',
+    '.page-container',
+    '[data-testid="pdf-text-layer"]',
+    '[data-testid="pdf-viewport"]',
+    '[data-testid="page-container"]',
     '[data-testid="file-viewer"]',
     '[data-testid="overview-panel"]',
     '[data-testid="sidebar"]',
@@ -143980,7 +144073,7 @@ if (typeof module !== 'undefined' && module.exports) {
         mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
         -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent 100%);
       }
-      pre[${CODE_COLLAPSE_STATE_ATTR}="true"]:not(:has(.code-block)) {
+      pre[${CODE_COLLAPSE_STATE_ATTR}="true"][${CODE_COLLAPSE_PLAIN_ATTR}="true"] {
         max-height: ${maxHeightRem.toFixed(2)}rem !important;
         overflow-y: hidden !important;
         position: relative !important;
@@ -144170,6 +144263,7 @@ if (typeof module !== 'undefined' && module.exports) {
       if (preEl && typeof preEl.removeAttribute === 'function') {
         preEl.removeAttribute(CODE_COLLAPSE_ENHANCED_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_STATE_ATTR);
+        preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_USER_ATTR);
         preEl.removeAttribute(CODE_COLLAPSE_LINES_ATTR);
       }
@@ -144245,6 +144339,12 @@ if (typeof module !== 'undefined' && module.exports) {
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
       } else {
         preEl.setAttribute(CODE_COLLAPSE_STATE_ATTR, 'true');
+      }
+      const hasInnerCodeBlock = Boolean(typeof preEl.querySelector === 'function' && preEl.querySelector('.code-block'));
+      if (hasInnerCodeBlock) {
+        preEl.removeAttribute(CODE_COLLAPSE_PLAIN_ATTR);
+      } else {
+        preEl.setAttribute(CODE_COLLAPSE_PLAIN_ATTR, 'true');
       }
       preEl.setAttribute(CODE_COLLAPSE_ENHANCED_ATTR, 'true');
       preEl.setAttribute(CODE_COLLAPSE_LINES_ATTR, String(totalLines));
@@ -162925,12 +163025,13 @@ function initCrossSessionInsightsControls() {
   `;
 
   const AUX_NATIVE_TAB_CSS = `
-    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限 */
-    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized]:has(#ag-context-meter),
+    /* 保持三层滑动内层容器与定宽外框同步贴齐右缘，并在面板最大化时解除外层右槽像素宽度上限（零 Light DOM :has() 选择器，避免 Blink PDF TextLayer O(N^2) 样式重算） */
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > div > [data-split-sized][data-ag-aux-meter-host="true"],
     [data-testid="aux-pane-split"][data-split-three-layer-slide] > div[data-ag-aux-sized="true"] > [data-split-sized]{width:100% !important;}
     .agy-sheet[data-side-panel-maximized="true"] [data-testid="aux-pane-split"] > div:not(:first-child):not([data-split-sash]):not([data-ag-ws-owned="true"]),
-    [data-testid="aux-pane-split"]:has(> [data-split-overlaid="true"]) > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}
-    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"]:has(> [data-split-sized] [data-side-panel-open="false"]):not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
+    [data-testid="aux-pane-split"] > [data-split-overlaid="true"] ~ div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]),
+    [data-testid="aux-pane-split"][data-ag-has-overlaid="true"] > div:not([data-split-overlaid="true"]):not([data-split-sash]):not([data-ag-ws-owned="true"]){width:100% !important;max-width:none !important;flex-basis:auto !important;}
+    [data-testid="aux-pane-split"][data-split-three-layer-slide] > [style*="visibility: hidden"][data-ag-aux-hidden-closed="true"]:not([data-ag-ws-force-keep-open="true"]){min-width:0 !important;max-width:0 !important;flex-basis:0 !important;}
     .ag-aux-native-tab-wrap {
       position: relative;
       display: inline-flex;
@@ -163948,6 +164049,27 @@ function initCrossSessionInsightsControls() {
       updateTabVisuals();
       applyBodyOcclusion(info.bodyEl, hostNode, Boolean(active && tabOpen));
       syncPlusMenuLaunchers(info);
+      try {
+        const splitRoot = info.scopeEl?.closest?.('[data-testid="aux-pane-split"]');
+        if (splitRoot && Array.isArray( Array.from(splitRoot.children || []) )) {
+          let hasOverlaid = false;
+          for (const slot of Array.from(splitRoot.children || [])) {
+            if (slot?.getAttribute?.('data-split-overlaid') === 'true') hasOverlaid = true;
+            const sizedChild = slot?.querySelector?.(':scope > [data-split-sized]');
+            const closedInside = Boolean(sizedChild && sizedChild.querySelector?.('[data-side-panel-open="false"]'));
+            if (closedInside) {
+              if (slot.getAttribute?.('data-ag-aux-hidden-closed') !== 'true') slot.setAttribute?.('data-ag-aux-hidden-closed', 'true');
+            } else if (slot?.getAttribute?.('data-ag-aux-hidden-closed') === 'true') {
+              slot.removeAttribute?.('data-ag-aux-hidden-closed');
+            }
+          }
+          if (hasOverlaid) {
+            if (splitRoot.getAttribute?.('data-ag-has-overlaid') !== 'true') splitRoot.setAttribute?.('data-ag-has-overlaid', 'true');
+          } else if (splitRoot.getAttribute?.('data-ag-has-overlaid') === 'true') {
+            splitRoot.removeAttribute?.('data-ag-has-overlaid');
+          }
+        }
+      } catch { }
 
       return {
         ...info,
@@ -237499,7 +237621,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'f525b472a2f8c8d8',
+    buildId: '7d2a70895ad8d837',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

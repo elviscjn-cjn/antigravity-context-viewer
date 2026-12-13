@@ -14,6 +14,8 @@
 
   const QUICK_PIN_STYLE_ID = 'ag-sidebar-quick-pin-styles';
   const QUICK_PIN_ATTR = 'data-ag-quick-pin';
+  const QUICK_PIN_ROW_ATTR = 'data-ag-has-quick-pin';
+  const QUICK_PIN_WRAP_ATTR = 'data-ag-quick-pin-actions-wrap';
   const ROW_SELECTOR = '[data-testid="conversation-row-sidebar"]';
   const ARCHIVE_BTN_SELECTOR = 'button[data-testid="conversation-archive-button"]';
   const KEBAB_BTN_SELECTOR = 'button[data-testid="conversation-kebab"]';
@@ -71,31 +73,31 @@
       ${ROW_SELECTOR}:hover .agy-row-actions {
         opacity: 1 !important;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] {
         transition: min-inline-size 130ms ease;
         min-inline-size: 0;
         justify-content: flex-end;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) > :has(.agy-row-actions) {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:is(:hover, :focus-within) > [${QUICK_PIN_WRAP_ATTR}="true"] {
         min-inline-size: 80px;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]):is(:hover, :focus-within) .agy-row-actions {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"]:is(:hover, :focus-within) .agy-row-actions {
         padding-inline-start: 4px !important;
         background: transparent !important;
         mask-image: none !important;
         -webkit-mask-image: none !important;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > div.min-w-0 {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > div.min-w-0 {
         overflow: hidden;
       }
-      ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) span.truncate {
+      ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] span.truncate {
         min-width: 0;
         overflow: hidden;
         white-space: nowrap;
         text-overflow: ellipsis;
       }
       @media (prefers-reduced-motion: reduce) {
-        ${ROW_SELECTOR}:has([${QUICK_PIN_ATTR}="true"]) > :has(.agy-row-actions) { transition: none; }
+        ${ROW_SELECTOR}[${QUICK_PIN_ROW_ATTR}="true"] > [${QUICK_PIN_WRAP_ATTR}="true"] { transition: none; }
       }
       button[${QUICK_PIN_ATTR}="true"] {
         display: inline-flex;
@@ -390,6 +392,16 @@
         actionsEl.appendChild(btn);
       }
 
+      if (row.getAttribute?.(QUICK_PIN_ROW_ATTR) !== 'true') {
+        row.setAttribute?.(QUICK_PIN_ROW_ATTR, 'true');
+      }
+      let wrapCur = actionsEl;
+      while (wrapCur && wrapCur.parentElement && wrapCur.parentElement !== row) {
+        wrapCur = wrapCur.parentElement;
+      }
+      if (wrapCur && wrapCur.parentElement === row && wrapCur.getAttribute?.(QUICK_PIN_WRAP_ATTR) !== 'true') {
+        wrapCur.setAttribute?.(QUICK_PIN_WRAP_ATTR, 'true');
+      }
       syncPinButtonState(btn, row);
       markRowTrailingTimeBadge(row, actionsEl);
       return btn;
@@ -446,7 +458,7 @@
       if (!m || m.type !== 'childList') return false;
       const target = m.target;
       if (target && typeof target.closest === 'function') {
-        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"]')) {
+        if (target.closest('#ag-context-meter, [data-ag-ws-owned="true"], [data-testid="conversation-view"], .textLayer, .pdf-viewport, .annotationLayer, .page-container, [data-testid="pdf-text-layer"], [data-testid="pdf-viewport"], [data-testid="page-container"]')) {
           return false;
         }
       }
@@ -529,6 +541,12 @@
         const btns = Array.from(doc.querySelectorAll(`button[${QUICK_PIN_ATTR}="true"]`) || []);
         for (const b of btns) {
           try { b.remove?.(); } catch { }
+        }
+        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_ROW_ATTR}="true"]`) || [])) {
+          try { n.removeAttribute?.(QUICK_PIN_ROW_ATTR); } catch { }
+        }
+        for (const n of Array.from(doc.querySelectorAll(`[${QUICK_PIN_WRAP_ATTR}="true"]`) || [])) {
+          try { n.removeAttribute?.(QUICK_PIN_WRAP_ATTR); } catch { }
         }
       }
       removeQuickPinStyles(doc);
