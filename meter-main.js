@@ -73,7 +73,8 @@ const MAIN_CAPABILITIES = {
   syncPricing: true,
   hostTheme: true,
   hostInstallPath: true,
-  cloudCodeContextProxy: true
+  cloudCodeContextProxy: true,
+  windowDrag: true
 };
 
 const {
@@ -539,20 +540,326 @@ function createSenderQuotaRpcFetcher(event, expectedOrigin) {
   };
 }
 
-function resolveTargetWindow(sender) {
+/**
+ * 校验 WebContents 是否匹配目标发送者（支持对象引用或数字 id 匹配）。
+ */
+function matchesSenderWebContents(candidate, sender) {
+  if (!candidate || !sender) return false;
+  if (candidate === sender) return true;
+  if (sender.id != null && candidate.id != null && candidate.id === sender.id) return true;
+  return false;
+}
+
+/**
+ * 递归扫描 BaseWindow / BrowserWindow 的 contentView 视图树，判断 sender 是否隶属于该窗口。
+ */
+function windowContainsSenderView(win, sender) {
+  if (!win || !sender || win.isDestroyed?.()) return false;
+  if (matchesSenderWebContents(win.webContents, sender)) return true;
+
+  const visited = new Set();
+  const stack = [];
+  const pushView = (v) => {
+    if (!v || typeof v !== 'object' || visited.has(v)) return;
+    visited.add(v);
+    stack.push(v);
+  };
+
   try {
-    const { BrowserWindow } = require('electron');
-    const direct = BrowserWindow.fromWebContents(sender);
-    if (direct && !direct.isDestroyed()) return direct;
+    if (win.contentView) pushView(win.contentView);
   } catch { }
   try {
-    const utils = require('./utils');
-    if (typeof utils.resolveHubWindowFromWebContents === 'function') {
+    if (typeof win.getBrowserViews === 'function') {
+      for (const bv of win.getBrowserViews() || []) pushView(bv);
+    }
+  } catch { }
+
+  while (stack.length > 0) {
+    const view = stack.pop();
+    try {
+      if (matchesSenderWebContents(view.webContents, sender)) return true;
+    } catch { }
+    try {
+      const children = view.children;
+      if (Array.isArray(children)) {
+        for (const child of children) pushView(child);
+      }
+    } catch { }
+    try {
+      if (view.contentView) pushView(view.contentView);
+    } catch { }
+  }
+  return false;
+}
+
+/**
+ * 按三层回退链从 IPC sender 反查所属宿主顶层窗口：
+ * 1) BrowserWindow.fromWebContents(sender)
+ * 2) 宿主内部 utils.resolveHubWindowFromWebContents(sender)
+ * 3) 通用 BaseWindow / BrowserWindow 视图树递归反查（兼容 2.35.2 ~ 2.40+ BaseWindow + WebContentsView 架构）
+ */
+function resolveTargetWindow(sender, deps = null) {
+  if (!sender) return null;
+  let electronMod = deps && deps.electron ? deps.electron : null;
+  if (!electronMod) {
+    try { electronMod = require('electron'); } catch { electronMod = null; }
+  }
+  const BrowserWindowCls = electronMod?.BrowserWindow;
+  const BaseWindowCls = electronMod?.BaseWindow;
+
+  try {
+    if (BrowserWindowCls && typeof BrowserWindowCls.fromWebContents === 'function') {
+      const direct = BrowserWindowCls.fromWebContents(sender);
+      if (direct && !direct.isDestroyed?.()) return direct;
+    }
+  } catch { }
+
+  try {
+    const utils = (deps && Object.prototype.hasOwnProperty.call(deps, 'hostUtils'))
+      ? deps.hostUtils
+      : require('./utils');
+    if (utils && typeof utils.resolveHubWindowFromWebContents === 'function') {
       const hubWin = utils.resolveHubWindowFromWebContents(sender);
       if (hubWin && !hubWin.isDestroyed?.()) return hubWin;
     }
   } catch { }
+
+  const candidateWins = new Set();
+  try {
+    if (BaseWindowCls && typeof BaseWindowCls.getAllWindows === 'function') {
+      for (const w of BaseWindowCls.getAllWindows() || []) {
+        if (w && !w.isDestroyed?.()) candidateWins.add(w);
+      }
+    }
+  } catch { }
+  try {
+    if (BrowserWindowCls && typeof BrowserWindowCls.getAllWindows === 'function') {
+      for (const w of BrowserWindowCls.getAllWindows() || []) {
+        if (w && !w.isDestroyed?.()) candidateWins.add(w);
+      }
+    }
+  } catch { }
+
+  for (const win of candidateWins) {
+    if (windowContainsSenderView(win, sender)) return win;
+  }
   return null;
+}
+
+/**
+ * 创建主进程窗口拖拽控制器（支持按 sender.id 隔离多窗口会话并可在单测中独立注入 mock 依赖）。
+ */
+function createWindowDragController(deps = {}) {
+  const sessions = new Map();
+  const destroyHookedSenders = new WeakSet();
+  const clampNum = (val, min, max) => Math.min(max, Math.max(min, val));
+
+  const getElectron = () => {
+    if (deps && deps.electron) return deps.electron;
+    try { return require('electron'); } catch { return null; }
+  };
+
+  const resolveWin = (sender) => {
+    if (typeof deps?.resolveTargetWindow === 'function') {
+      return deps.resolveTargetWindow(sender);
+    }
+    return resolveTargetWindow(sender, deps);
+  };
+
+  const checkLocalSender = (event) => {
+    if (typeof deps?.isLocalMainFrameSender === 'function') {
+      return deps.isLocalMainFrameSender(event);
+    }
+    return isLocalMainFrameSender(event);
+  };
+
+  const getSenderKey = (sender) => {
+    if (!sender) return null;
+    if (sender.id != null) return `id:${sender.id}`;
+    return sender;
+  };
+
+  const readCursorScreenPoint = (payload) => {
+    try {
+      const electronMod = getElectron();
+      if (electronMod?.screen && typeof electronMod.screen.getCursorScreenPoint === 'function') {
+        const pt = electronMod.screen.getCursorScreenPoint();
+        if (pt && Number.isFinite(Number(pt.x)) && Number.isFinite(Number(pt.y))) {
+          return { x: Number(pt.x), y: Number(pt.y), source: 'screen' };
+        }
+      }
+    } catch { }
+    const sx = Number(payload?.screenX);
+    const sy = Number(payload?.screenY);
+    if (Number.isFinite(sx) && Number.isFinite(sy)) {
+      return { x: sx, y: sy, source: 'renderer' };
+    }
+    return null;
+  };
+
+  const readWindowBounds = (win) => {
+    try {
+      const b = typeof win?.getBounds === 'function' ? win.getBounds() : null;
+      if (!b || typeof b !== 'object') return null;
+      const x = Number(b.x);
+      const y = Number(b.y);
+      const width = Number(b.width);
+      const height = Number(b.height);
+      if (![x, y, width, height].every(Number.isFinite)) return null;
+      return { x, y, width, height };
+    } catch {
+      return null;
+    }
+  };
+
+  const applyWindowBounds = (win, bounds) => {
+    if (!win || !bounds) return false;
+    if (typeof win.setBounds === 'function') {
+      win.setBounds({
+        x: Math.round(bounds.x),
+        y: Math.round(bounds.y),
+        width: Math.round(bounds.width),
+        height: Math.round(bounds.height)
+      });
+      return true;
+    }
+    if (typeof win.setPosition === 'function') {
+      win.setPosition(Math.round(bounds.x), Math.round(bounds.y));
+      return true;
+    }
+    return false;
+  };
+
+  const bindSenderDestroyCleanup = (sender, senderKey) => {
+    if (!sender || typeof sender !== 'object' || destroyHookedSenders.has(sender)) return;
+    if (typeof sender.once !== 'function') return;
+    destroyHookedSenders.add(sender);
+    try {
+      sender.once('destroyed', () => {
+        sessions.delete(senderKey);
+      });
+    } catch { }
+  };
+
+  const handleMove = (event, payload = {}) => {
+    if (!checkLocalSender(event)) return { ok: false, reason: 'forbidden' };
+    const senderKey = getSenderKey(event?.sender);
+    if (senderKey == null) return { ok: false, reason: 'no_sender' };
+    const session = sessions.get(senderKey);
+    if (!session) return { ok: false, reason: 'no_session' };
+
+    const win = session.win;
+    if (!win || win.isDestroyed?.() || win.isFullScreen?.()) {
+      sessions.delete(senderKey);
+      return { ok: false, reason: 'unavailable' };
+    }
+
+    const cursor = readCursorScreenPoint(payload);
+    if (!cursor) return { ok: false, reason: 'no_cursor' };
+
+    const dx = cursor.x - session.startCursor.x;
+    const dy = cursor.y - session.startCursor.y;
+
+    if (session.wasMaximized) {
+      if (Math.hypot(dx, dy) < 5) {
+        return { ok: true, skipped: true, maximized: true };
+      }
+      try { win.unmaximize?.(); } catch { }
+      const restored = readWindowBounds(win) || session.startBounds;
+      const ratioX = clampNum(
+        (session.startCursor.x - session.startBounds.x) / Math.max(1, session.startBounds.width),
+        0.08,
+        0.92
+      );
+      const anchorX = Math.round(cursor.x - restored.width * ratioX);
+      const anchorY = Math.round(cursor.y - clampNum(session.clientY || 18, 8, 36));
+      session.wasMaximized = false;
+      session.startCursor = { x: cursor.x, y: cursor.y };
+      session.startBounds = {
+        x: anchorX,
+        y: anchorY,
+        width: restored.width,
+        height: restored.height
+      };
+      applyWindowBounds(win, session.startBounds);
+      return { ok: true, unmaximized: true, bounds: { ...session.startBounds } };
+    }
+
+    const nextBounds = {
+      x: Math.round(session.startBounds.x + dx),
+      y: Math.round(session.startBounds.y + dy),
+      width: session.startBounds.width,
+      height: session.startBounds.height
+    };
+    applyWindowBounds(win, nextBounds);
+    return { ok: true, bounds: nextBounds };
+  };
+
+  const handleAction = (event, payload = {}) => {
+    if (!checkLocalSender(event)) return { ok: false, reason: 'forbidden' };
+    const sender = event?.sender;
+    const senderKey = getSenderKey(sender);
+    if (senderKey == null) return { ok: false, reason: 'no_sender' };
+
+    const action = String(payload?.action || '').trim().toLowerCase();
+    if (action === 'end') {
+      sessions.delete(senderKey);
+      return { ok: true };
+    }
+    if (action === 'move') {
+      return handleMove(event, payload);
+    }
+    if (action === 'start') {
+      const win = resolveWin(sender);
+      if (!win || win.isDestroyed?.() || win.isFullScreen?.()) {
+        sessions.delete(senderKey);
+        return { ok: false, reason: 'unavailable' };
+      }
+      const startCursor = readCursorScreenPoint(payload);
+      const startBounds = readWindowBounds(win);
+      if (!startCursor || !startBounds) {
+        sessions.delete(senderKey);
+        return { ok: false, reason: 'unavailable' };
+      }
+      const wasMaximized = Boolean(win.isMaximized?.());
+      const rawClientY = Number(payload?.clientY);
+      const clientY = Number.isFinite(rawClientY) ? rawClientY : 18;
+      sessions.set(senderKey, {
+        win,
+        startCursor: { x: startCursor.x, y: startCursor.y },
+        startBounds,
+        wasMaximized,
+        clientY
+      });
+      bindSenderDestroyCleanup(sender, senderKey);
+      return { ok: true, maximized: wasMaximized };
+    }
+    if (action === 'toggle-maximize') {
+      sessions.delete(senderKey);
+      const win = resolveWin(sender);
+      if (!win || win.isDestroyed?.() || win.isFullScreen?.()) {
+        return { ok: false, reason: 'unavailable' };
+      }
+      if (win.isMaximized?.()) {
+        try { win.unmaximize?.(); } catch { }
+      } else {
+        try { win.maximize?.(); } catch { }
+      }
+      return { ok: true, maximized: Boolean(win.isMaximized?.()) };
+    }
+    return { ok: false, reason: 'unknown_action' };
+  };
+
+  return {
+    handleAction,
+    handleMove,
+    getSessionCount: () => sessions.size,
+    hasSession: (sender) => {
+      const key = getSenderKey(sender);
+      return key != null && sessions.has(key);
+    },
+    clearAllSessions: () => sessions.clear()
+  };
 }
 
 const CAPTURED_CSRF_MAX_ENTRIES = 64;
@@ -2622,6 +2929,22 @@ function registerMeterIpcHandlers(ipcMain) {
       return { ok: false, error: e?.message || 'cloudcode_context_save_failed' };
     }
   });
+
+  const windowDragCtrl = createWindowDragController();
+  ipcMain.handle('context-meter:window-drag-action', async (event, payload = {}) => {
+    try {
+      return windowDragCtrl.handleAction(event, payload && typeof payload === 'object' ? payload : {});
+    } catch {
+      return { ok: false, reason: 'internal_error' };
+    }
+  });
+  if (typeof ipcMain.on === 'function') {
+    ipcMain.on('context-meter:window-drag-move', (event, payload = {}) => {
+      try {
+        windowDragCtrl.handleMove(event, payload && typeof payload === 'object' ? payload : {});
+      } catch { }
+    });
+  }
 }
 
 function getWindowWebContents(win) {
@@ -4101,3 +4424,5 @@ exports.parseNativeWindowHandleId = parseNativeWindowHandleId;
 exports.syncNativeThemeSourceForHost = syncNativeThemeSourceForHost;
 exports.syncWin11WindowFrameBorder = syncWin11WindowFrameBorder;
 exports.resetWin11DwmHelperStateForTest = resetWin11DwmHelperStateForTest;
+exports.resolveTargetWindow = resolveTargetWindow;
+exports.createWindowDragController = createWindowDragController;

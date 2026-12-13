@@ -588,7 +588,8 @@ test('浅色主题输入框回归：外层含状态条的无圆角容器打 comp
 
   const styleText = doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
   assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light\s+\[data-ag-dynbg-chrome="composer-outer"\][\s\S]*?background-color:\s*transparent\s*!important/);
-  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light\s+\.surface-composer:has\(#composer-status-bar\)/);
+  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light\s+\.surface-composer:not\(\[data-ag-dynbg-chrome="composer-outer"\]\):not\(\[data-ag-has-csb="true"\]\)/);
+  assert.doesNotMatch(styleText, /\.surface-composer:has\(#composer-status-bar\)/);
   ctrl.dispose();
 });
 

@@ -66854,7 +66854,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setPluginGateEnabledForTest: (en, meta) => pluginToggleGate?.setEnabled?.(en, meta),
     isPluginSuspendedForTest: () => Boolean(state.pluginSuspended),
     isDisposedForTest: () => Boolean(state.disposed),
+    getTopbarDragFallbackStateForTest: () => (topbarDragFallbackCtrl && typeof topbarDragFallbackCtrl.getState === 'function'
+      ? topbarDragFallbackCtrl.getState()
+      : { enabled: false, dragging: false, tempListenersBound: false }),
+    isSafeTopbarBlankDragEventForTest: (ev) => Boolean(topbarDragFallbackCtrl && typeof topbarDragFallbackCtrl.isSafeEvent === 'function' && topbarDragFallbackCtrl.isSafeEvent(ev)),
     dispose() {
+      try { topbarDragFallbackCtrl?.dispose?.(); } catch { }
+      topbarDragFallbackCtrl = null;
       try { pluginToggleGate?.destroy?.(); } catch { }
       clearAutoSwitchFloatingNotice();
       try { autoSwitchFloatingNoticeEl?.remove?.(); } catch { }
@@ -67001,7 +67007,378 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       activeDisposers.add(() => window?.removeEventListener?.('ag-context-meter:transport-ready', onHostTransportReady));
     }
   } catch { }
+  let topbarDragFallbackCtrl = null;
+  function createBaseWindowTopbarDragFallbackController({ isEmbeddedIde: embeddedIdeFlag = false } = {}) {
+    const TOPBAR_CONTAINER_SELECTOR = '[data-testid="title-menu-bar"], [data-testid="titlebar"], header[class*="title" i], [class*="@container/titlebar"]';
+    const TOPBAR_CONTROLS_PRESENCE_SELECTOR = '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], [data-testid="toggle-aux-sidebar"], [data-testid="toggle-maximize-pane"], #ag-om-main-capsule-host, #ag-classic-topbar-strip-host, #ag-topbar-ws-controls';
+    const WINDOW_CONTROLS_SELECTOR = '[data-testid="custom-window-controls"], [data-testid="window-controls-reserve"], [data-testid*="window-control" i], .window-controls-container';
+    const TOPBAR_NO_DRAG_SELECTOR = [
+      'button', 'a', 'input', 'select', 'textarea', 'label', 'summary',
+      '[role="button"]', '[role="tab"]', '[role="menuitem"]', '[role="menubar"]',
+      '[role="combobox"]', '[role="switch"]', '[role="slider"]', '[role="checkbox"]',
+      '[role="dialog"]', '[role="listbox"]', '[contenteditable="true"]', '[draggable="true"]',
+      '[data-no-drag]', '.no-drag',
+      '#ag-context-meter', '#ag-topbar-ws-controls', '#ag-om-main-capsule-host',
+      '#ag-classic-topbar-strip-host', '#ag-session-status-pill-host', '#ag-theme-tri-switch-host',
+      '.ag-aux-native-tab-wrap', '.ag-ws-host-splitter', '.ag-ws-sub-splitter',
+      '[data-split-sash]', '[data-testid="title-menu-bar-item"]'
+    ].join(', ');
+    const CONTENT_AREA_BLOCK_SELECTOR = '.monaco-editor, [role="textbox"], [data-testid*="message" i], [data-testid*="chat-input" i]';
+
+    const platStr = typeof navigator !== 'undefined' ? String(navigator.platform || navigator.userAgent || '') : '';
+    const isMacOs = /Mac|iPhone|iPad|Darwin/i.test(platStr);
+    const isStandaloneWeb = Boolean(typeof window !== 'undefined' && window.__AG_CM_STANDALONE_BROWSER__);
+    const hasDragApi = Boolean(typeof window !== 'undefined' && typeof window.contextMeterAPI?.windowDragAction === 'function');
+    const enabled = Boolean(!embeddedIdeFlag && !isMacOs && !isStandaloneWeb && hasDragApi && typeof window?.addEventListener === 'function');
+
+    let mounted = false;
+    let dragActive = false;
+    let tempListenersBound = false;
+    let dragSessionSeq = 0;
+    let moveRafId = 0;
+    let pendingMovePayload = null;
+
+    const getEventPath = (e) => {
+      try {
+        if (typeof e?.composedPath === 'function') {
+          const pathList = e.composedPath();
+          if (Array.isArray(pathList) && pathList.length > 0) return pathList;
+        }
+      } catch { }
+      const out = [];
+      let cur = e?.target || null;
+      let guard = 0;
+      while (cur && guard < 128) {
+        out.push(cur);
+        cur = cur.parentElement || cur.parentNode || null;
+        guard += 1;
+      }
+      return out;
+    };
+
+    const elementMatches = (node, selector) => {
+      if (!node || node.nodeType !== 1 || typeof node.matches !== 'function') return false;
+      try {
+        return Boolean(node.matches(selector));
+      } catch {
+        return false;
+      }
+    };
+
+    const readComputedAppRegion = (node) => {
+      if (!node || node.nodeType !== 1 || typeof window?.getComputedStyle !== 'function') return '';
+      try {
+        const cs = window.getComputedStyle(node);
+        if (!cs) return '';
+        const raw = cs.webkitAppRegion
+          || (typeof cs.getPropertyValue === 'function' ? (cs.getPropertyValue('-webkit-app-region') || cs.getPropertyValue('app-region')) : '');
+        return String(raw || '').trim().toLowerCase();
+      } catch {
+        return '';
+      }
+    };
+
+    const isSafeTopbarBlankDragEvent = (e) => {
+      if (!enabled || !e || state.pluginSuspended || state.disposed) return false;
+      if (e.button !== 0) return false;
+      if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return false;
+
+      const clientX = Number(e.clientX);
+      const clientY = Number(e.clientY);
+      if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return false;
+
+      const winW = Number(window.innerWidth) || 0;
+      // 避开窗口边缘系统级 Resize 缩放热区
+      if (clientY < 6 || clientX < 6 || (winW > 0 && clientX > winW - 6)) return false;
+
+      const pathNodes = getEventPath(e);
+      let matchedTopbarRoot = null;
+      let inTopbarBand = false;
+
+      // 优先检查事件路径中直接命中的顶栏容器
+      for (const node of pathNodes) {
+        if (!elementMatches(node, TOPBAR_CONTAINER_SELECTOR)) continue;
+        try {
+          const rect = node.getBoundingClientRect?.();
+          if (
+            rect
+            && rect.height >= 12
+            && rect.width > 0
+            && clientY >= Math.max(6, rect.top)
+            && clientY <= Math.min(72, rect.bottom)
+            && clientX >= rect.left
+            && clientX <= rect.right
+          ) {
+            matchedTopbarRoot = node;
+            inTopbarBand = true;
+            break;
+          }
+        } catch { }
+      }
+
+      // 若路径未命中顶栏容器，尝试查询文档中覆盖当前坐标的真实顶栏容器
+      if (!inTopbarBand && typeof document?.querySelectorAll === 'function') {
+        try {
+          const candidates = Array.from(document.querySelectorAll(TOPBAR_CONTAINER_SELECTOR) || []);
+          for (const node of candidates) {
+            const rect = node.getBoundingClientRect?.();
+            if (
+              rect
+              && rect.top <= 16
+              && rect.height >= 12
+              && rect.width > 0
+              && clientY >= Math.max(6, rect.top)
+              && clientY <= Math.min(72, rect.bottom)
+              && clientX >= rect.left
+              && clientX <= rect.right
+            ) {
+              matchedTopbarRoot = node;
+              inTopbarBand = true;
+              break;
+            }
+          }
+        } catch { }
+      }
+
+      // 兜底：若页面不存在上述顶栏容器选择器，仅在顶栏控件确实存在且 y <= 44 时放行
+      if (!inTopbarBand) {
+        let hasTopbarControls = false;
+        try {
+          hasTopbarControls = Boolean(document?.querySelector?.(TOPBAR_CONTROLS_PRESENCE_SELECTOR));
+        } catch { }
+        if (!hasTopbarControls || clientY > 44) return false;
+      }
+
+      // 避开右上角原生或自定义窗口控制按钮区域
+      let detectedRightControlsLeft = null;
+      let detectedRightControlsBottom = 0;
+      if (typeof document?.querySelectorAll === 'function') {
+        try {
+          const ctrlNodes = Array.from(document.querySelectorAll(WINDOW_CONTROLS_SELECTOR) || []);
+          for (const ctrl of ctrlNodes) {
+            const rect = ctrl.getBoundingClientRect?.();
+            if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+            if (
+              clientX >= rect.left - 2
+              && clientX <= rect.right + 2
+              && clientY >= rect.top - 2
+              && clientY <= rect.bottom + 2
+            ) {
+              return false;
+            }
+            if (winW <= 0 || (rect.left > winW * 0.5 && rect.right >= winW - 32)) {
+              if (detectedRightControlsLeft === null || rect.left < detectedRightControlsLeft) {
+                detectedRightControlsLeft = rect.left;
+              }
+              if (rect.bottom > detectedRightControlsBottom) {
+                detectedRightControlsBottom = rect.bottom;
+              }
+            }
+          }
+        } catch { }
+      }
+      if (detectedRightControlsLeft !== null) {
+        if (clientX >= detectedRightControlsLeft - 2 && clientY <= Math.max(48, detectedRightControlsBottom + 2)) {
+          return false;
+        }
+      } else if (winW > 0 && clientX >= winW - 140) {
+        return false;
+      }
+
+      // 遍历事件路径（从触发节点向上至顶栏根容器之前），过滤交互控件、插件 UI 与 no-drag 子元素
+      for (const node of pathNodes) {
+        if (matchedTopbarRoot && node === matchedTopbarRoot) break;
+        if (!node || node.nodeType !== 1) continue;
+        if (node === document.body || node === document.documentElement) break;
+        if (elementMatches(node, TOPBAR_NO_DRAG_SELECTOR)) return false;
+        if (node.getAttribute?.('data-ag-no-drag-surface') === 'true') return false;
+        if (!matchedTopbarRoot && elementMatches(node, CONTENT_AREA_BLOCK_SELECTOR)) return false;
+        if (readComputedAppRegion(node) === 'no-drag') return false;
+      }
+
+      return true;
+    };
+
+    const sendMovePayload = (payload) => {
+      if (!payload || !dragActive) return;
+      try {
+        const api = window?.contextMeterAPI;
+        if (typeof api?.windowDragMove === 'function') {
+          api.windowDragMove(payload);
+        } else if (typeof api?.windowDragAction === 'function') {
+          const p = api.windowDragAction(payload);
+          if (p && typeof p.catch === 'function') p.catch(() => { });
+        }
+      } catch { }
+    };
+
+    const flushPendingMove = () => {
+      moveRafId = 0;
+      const payload = pendingMovePayload;
+      pendingMovePayload = null;
+      if (payload && dragActive) {
+        sendMovePayload(payload);
+      }
+    };
+
+    const unbindTempListeners = () => {
+      if (!tempListenersBound) return;
+      tempListenersBound = false;
+      try { window?.removeEventListener?.('mousemove', onDragMouseMove); } catch { }
+      try { window?.removeEventListener?.('mouseup', onDragEnd); } catch { }
+      try { window?.removeEventListener?.('blur', onDragEnd); } catch { }
+      try { document?.removeEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    };
+
+    const finishDrag = ({ notifyEnd = true } = {}) => {
+      if (moveRafId && typeof cancelAnimationFrame === 'function') {
+        try { cancelAnimationFrame(moveRafId); } catch { }
+      }
+      moveRafId = 0;
+      pendingMovePayload = null;
+      unbindTempListeners();
+      if (!dragActive) return;
+      dragActive = false;
+      dragSessionSeq += 1;
+      if (notifyEnd) {
+        try {
+          const p = window?.contextMeterAPI?.windowDragAction?.({ action: 'end' });
+          if (p && typeof p.catch === 'function') p.catch(() => { });
+        } catch { }
+      }
+    };
+
+    const onDragMouseMove = (ev) => {
+      if (!dragActive) {
+        unbindTempListeners();
+        return;
+      }
+      if (typeof ev?.buttons === 'number' && (ev.buttons & 1) === 0) {
+        finishDrag({ notifyEnd: true });
+        return;
+      }
+      pendingMovePayload = {
+        action: 'move',
+        screenX: Number(ev?.screenX),
+        screenY: Number(ev?.screenY),
+        clientX: Number(ev?.clientX),
+        clientY: Number(ev?.clientY)
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        if (!moveRafId) {
+          moveRafId = requestAnimationFrame(flushPendingMove);
+        }
+      } else {
+        flushPendingMove();
+      }
+    };
+
+    const onDragEnd = () => {
+      finishDrag({ notifyEnd: true });
+    };
+
+    const onVisibilityChange = () => {
+      try {
+        if (document?.hidden) finishDrag({ notifyEnd: true });
+      } catch { }
+    };
+
+    const bindTempListeners = () => {
+      if (tempListenersBound) return;
+      tempListenersBound = true;
+      try { window?.addEventListener?.('mousemove', onDragMouseMove); } catch { }
+      try { window?.addEventListener?.('mouseup', onDragEnd); } catch { }
+      try { window?.addEventListener?.('blur', onDragEnd); } catch { }
+      try { document?.addEventListener?.('visibilitychange', onVisibilityChange); } catch { }
+    };
+
+    const onTopbarMouseDown = (e) => {
+      if (!isSafeTopbarBlankDragEvent(e)) return;
+      if (dragActive) finishDrag({ notifyEnd: true });
+      dragActive = true;
+      dragSessionSeq += 1;
+      const mySeq = dragSessionSeq;
+      bindTempListeners();
+      try {
+        const startRes = window?.contextMeterAPI?.windowDragAction?.({
+          action: 'start',
+          screenX: Number(e.screenX),
+          screenY: Number(e.screenY),
+          clientX: Number(e.clientX),
+          clientY: Number(e.clientY)
+        });
+        Promise.resolve(startRes).then((res) => {
+          if (mySeq !== dragSessionSeq || !dragActive) {
+            if (res && res.ok === true) {
+              try {
+                const p = window?.contextMeterAPI?.windowDragAction?.({ action: 'end' });
+                if (p && typeof p.catch === 'function') p.catch(() => { });
+              } catch { }
+            }
+            return;
+          }
+          if (!res || res.ok !== true) {
+            finishDrag({ notifyEnd: false });
+          }
+        }).catch(() => {
+          if (mySeq === dragSessionSeq && dragActive) {
+            finishDrag({ notifyEnd: false });
+          }
+        });
+      } catch {
+        finishDrag({ notifyEnd: false });
+      }
+    };
+
+    const onTopbarDblClick = (e) => {
+      if (!isSafeTopbarBlankDragEvent(e)) return;
+      if (dragActive) finishDrag({ notifyEnd: true });
+      try {
+        const p = window?.contextMeterAPI?.windowDragAction?.({ action: 'toggle-maximize' });
+        if (p && typeof p.catch === 'function') p.catch(() => { });
+      } catch { }
+    };
+
+    const mount = () => {
+      if (!enabled || mounted) return false;
+      mounted = true;
+      try {
+        window.addEventListener('mousedown', onTopbarMouseDown);
+        window.addEventListener('dblclick', onTopbarDblClick);
+      } catch {
+        mounted = false;
+        return false;
+      }
+      return true;
+    };
+
+    const dispose = () => {
+      finishDrag({ notifyEnd: true });
+      if (!mounted) return;
+      mounted = false;
+      try { window?.removeEventListener?.('mousedown', onTopbarMouseDown); } catch { }
+      try { window?.removeEventListener?.('dblclick', onTopbarDblClick); } catch { }
+    };
+
+    return {
+      mount,
+      dispose,
+      endDrag: () => finishDrag({ notifyEnd: true }),
+      isSafeEvent: isSafeTopbarBlankDragEvent,
+      getState: () => ({
+        enabled,
+        mounted,
+        dragging: dragActive,
+        tempListenersBound
+      })
+    };
+  }
+
   const isEmbeddedIde = typeof isEmbeddedIdeHost === 'function' && isEmbeddedIdeHost();
+  topbarDragFallbackCtrl = createBaseWindowTopbarDragFallbackController({ isEmbeddedIde });
+  if (topbarDragFallbackCtrl.mount()) {
+    activeDisposers.add(() => { try { topbarDragFallbackCtrl?.dispose?.(); } catch { } });
+  }
   refreshRegionPresetSelectOptions();
   renderEnhanceSectionUI();
   if (!isEmbeddedIde) {
@@ -67083,6 +67460,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       order: 10,
       dispose: () => {
         state.pluginSuspended = true;
+        try { topbarDragFallbackCtrl?.endDrag?.(); } catch { }
         try { clearQuotaTimers(); } catch { }
         try { clearAutoSwitchFloatingNotice(); } catch { }
         try { hideTurnFooterHoverCardImmediate(); } catch { }
