@@ -227,7 +227,7 @@ node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 
 # 7. 查看 / 应用 / 还原系统增强（提示词档位、中文标题、客户端语言与品牌展示）
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

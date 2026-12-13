@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. Ver / aplicar / restaurar mejoras del sistema (nivel de prompt, títulos en chino, idioma del cliente y marca)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

@@ -226,7 +226,7 @@ node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 
 # 7. View / apply / restore system enhancements (prompt tier, Chinese titles, client language, brand display)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. ดู / ใช้งาน / คืนค่าการเสริมประสิทธิภาพระบบ (ระดับพรอมต์ ชื่อภาษาจีน ภาษาไคลเอนต์ และการแสดงแบรนด์)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. 檢視／套用／還原系統增強（提示詞檔位、中文標題、用戶端語言與品牌顯示）
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

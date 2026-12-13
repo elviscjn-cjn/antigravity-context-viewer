@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. Xem / áp dụng / khôi phục nâng cao hệ thống (mức prompt, tiêu đề tiếng Trung, ngôn ngữ ứng dụng khách và hiển thị thương hiệu)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

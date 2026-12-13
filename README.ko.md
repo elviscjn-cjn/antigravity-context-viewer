@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. 시스템 강화 확인 / 적용 / 복원 (프롬프트 단계, 중국어 제목, 클라이언트 언어, 브랜드 표시)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 

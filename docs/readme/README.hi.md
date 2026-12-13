@@ -223,7 +223,7 @@ node cli.js install --path "<path-to-app.asar>"
 
 # 7. सिस्टम एन्हांसमेंट देखें / लागू करें / पुनर्स्थापित करें (प्रॉम्प्ट टियर, चीनी शीर्षक, क्लाइंट भाषा और ब्रांड प्रदर्शन)
 node cli.js enhance-status
-node cli.js enhance --tier 3 --chinese-title on --brand-title english
+node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
