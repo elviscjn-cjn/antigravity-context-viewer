@@ -1,0 +1,233 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/icon-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="../../assets/icon-light.png" />
+    <img src="../../assets/icon-dark.png" alt="Antigravity Context Viewer" width="64" valign="middle" />
+  </picture>
+  &nbsp;Antigravity Context Viewer
+</h1>
+
+<p align="center">
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
+</p>
+
+<p align="center">
+  <sub>
+    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="../../README.en.md">English</a> · <a href="../../README.ja.md">日本語</a> · <a href="../../README.ko.md">한국어</a> · <a href="../../README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.th.md">ไทย</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <b>Norsk bokmål</b>
+  </sub>
+</p>
+
+<h2 align="center">Full oversikt over hvert kontekstvindu, hver token og hver kvote i Antigravity.</h2>
+
+<p align="center">
+  Innebygd kontekstovervåking, kvoteoversikt for modeller, hastighetsmålinger, bruksstatistikk og innstillingsutvidelser for Antigravity-skrivebordsklienten.<br />
+  Null eksterne avhengigheter. Støtter både varig installasjon og ikke-destruktiv kjøretidsinjeksjon uten endringer på disk.
+</p>
+
+<h3 align="center">
+  <a href="#-hurtigstart-quick-start"><ins>Hurtigstart</ins></a>
+  &nbsp;·&nbsp;
+  <a href="#-ettklikksinstallasjon-for-ai-agenter-for-ai-agents"><ins>AI-ettklikksinstallasjon</ins></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Last ned Release →</ins></a>
+</h3>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/hero.webp" alt="Detaljert oversikt over kontekst og tokenbruk i Antigravity Context Viewer" width="960" />
+</p>
+
+## Hovedfunksjoner (Features)
+
+<table>
+<tr>
+<td width="46%" valign="middle">
+
+### Øktpanel og kontekstbudsjett per modell
+
+Inspiser tokensammensetning, ventetid, trender og kjøringsspor på ett sted med forhåndsdefinerte eller tilpassede oppsett. Konfigurer kontekstbudsjetter per modell, skill tydelig mellom lagrede målverdier og aktive servergrenser, og følg kontekstkomprimering i en egen visning.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-context.webp" alt="Øktpanel, kontekstbudsjett per modell og komprimeringsfremdrift" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Bruksoversikt, kvotepanel og hastighetsmålinger
+
+Følg skrivebords- og CLI-bruk totalt, i dag, denne måneden og i år med et 5-trinns aktivitetskart og egendefinerte farger per nivå. Overvåk sanntidskvoter for 5-timers- og ukevinduer med nedtelling til tilbakestilling direkte i topplinjen og panelet, og sammenlign utdatahastighet (tok/s) og tid til første token (TTFT) mellom modeller fra lokal historikk.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-usage-quota.webp" alt="Bruksoversikt, modellkvotepanel og hastighetssammenligning" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Modellanalyse, referansekostnad og hurtigbufferbesparelser
+
+Bryt ned nye inndata, lesinger fra hurtigbuffer og treffprosent per modell. Regn om registrert bruk til estimert API-referansekostnad ved siden av abonnementsprisen (kun som referanse, påvirker ikke faktisk fakturering), og gjennomgå sanntidsforespørsler samt besparelser fra gjenbruk av hurtigbuffer linje for linje.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-analytics-cost.webp?v=2" alt="Modellanalyse, API-referansekostnad, sanntidsforespørsler og hurtigbufferbesparelser" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Månedlige bruksvisualiseringer
+
+Tre innebygde visninger – daglig puls, ukentlig kurvefordeling og månedlig syklusskive – lar deg sammenligne daglige svingninger, ukentlig arbeidsrytme og månedlige brukstopper på én skjerm.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-monthly-charts.webp?v=2" alt="Daglig puls, ukentlig kurvefordeling og månedlig syklusskive" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Omgivelsesglød, radialmeny og raskere samtaler
+
+Tilpass skrivefeltet med en 4-fargers omgivelsesglød og åpne en radial hurtigmeny fra ringen i topplinjen. Bruk «Forgren til ny samtale» på ethvert svar for å utforske en ny retning uten å miste kontekst, og trykk `Tab` i skrivefeltet for å godta forslag til neste ledetekst.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-interactions.webp?v=2" alt="4-fargers glød rundt skrivefelt, radial hurtigmeny, samtaleavgrening og Tab-fullføring" width="100%" />
+</td>
+</tr>
+<tr>
+<td width="46%" valign="middle">
+
+### Innebygd innstillingssenter og flerkontokontroll
+
+Innstillingspaneler integreres direkte i Antigravitys eget sidefelt: utseende og språk, topplinje og statuspiller, bunnlinje og svarstatistikk, kvoteadministrasjon for flere kontoer, komprimerings- og svarregler, lokal proxy uten TUN samt oppdateringsgjenoppretting og diagnostikk.
+
+</td>
+<td width="54%">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-settings.webp?v=2" alt="Innebygd innstillingsmeny, språk, topplinje, flerkontoadministrasjon, komprimeringsregler og lokal proxy" width="100%" />
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Vis fullstendig grensesnittoversikt</b></summary>
+<br />
+<p align="center">
+  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/overview-grid.webp?v=2" alt="Full grensesnittoversikt for Antigravity Context Viewer" width="100%" />
+</p>
+</details>
+
+---
+
+## Virkeområde, plattformstøtte og grensesnittspråk
+
+- **Grenser for kontekst og proxy**: Faktisk kontekstkapasitet avhenger av modell-, klient- og servergrenser – ikke alle modeller kan utvides ubegrenset. Modellinnstillinger angir kun kontekstbudsjetter og bytter ikke aktiv samtalemodell. Proxy-modusen uten TUN ruter gjennom din egen lokale proxy og er ikke en gratis nettverkstjeneste.
+- **21 innebygde panelspråk**: Inkluderer **21 grensesnittspråk** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski, Norsk bokmål) med øyeblikkelig bytte og varig lagring på tvers av alle faner, diagrammer, kostnadsoversikter og innstillingsvisninger (`src/renderer/i18n.js`).
+- **Klientlokalisering og lisensattribusjon**: Skrivebordsklientens eget grensesnitt kan veksle mellom **forenklet kinesisk** og **original engelsk**. Klientoversettelsen bygger på [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization), med takk til aabbWei og bidragsyterne i antigravity-cn-community. Se [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) for full MIT-lisens og opphavsrettsmerknader.
+
+<details>
+<summary><b>macOS-signaturbeskyttelse og ikke-destruktiv kjøretidsmodus</b></summary>
+
+- **macOS `ElectronAsarIntegrity` og appsignering**: `node cli.js check` forhåndssjekker kodesignaturer og ASAR-integritet. For `.app`-pakker med `ElectronAsarIntegrity` eller utgiversignatur blokkerer `install` og `recover` diskendringer som standard og anbefaler ikke-destruktiv **`node cli.js watch`**, slik at den offisielle signaturen forblir urørt.
+- **macOS enkel Dock-ikon + LaunchAgent-modus**: Kjør `node cli.js launcher:remove` og aktiver bakgrunnsagenten med `node cli.js autostart:enable --live-only --no-launch --relaunch --keep-alive --force` for å beholde kun det offisielle `Antigravity`-ikonet i Dock.
+
+</details>
+
+---
+
+## 🤖 Ettklikksinstallasjon for AI-agenter (For AI Agents)
+
+Hvis du lar en AI-assistent installere dette arkivet, kan du skrive: **«Les `AGENTS.md` eller `README.md` i dette arkivet og installer denne kontekstviseren og tokenoversikten for meg.»**
+
+AI-agenten trenger kun å kjøre følgende kommandoer i rotmappen for en varig installasjon (**full omstart av klienten kreves ved oppdatering av hovedprosess, preload eller nye bakgrunnsmoduler**):
+
+```bash
+# 1. Oppdater ASAR varig og installer alle tilleggsmoduler
+node cli.js install
+
+# 2. Avslutt alle Antigravity-vinduer helt (inkludert «Avslutt» fra systemstatusfeltet) og åpne klienten på nytt
+
+# 3. Kontroller installasjon og modulstatus etter omstart
+node cli.js status
+```
+
+> [!IMPORTANT] **Kjørings- og verifiseringsgrenser for AI-agenter (se [`AGENTS.md`](../../AGENTS.md))**:
+> - **Null eksterne avhengigheter**: Bruker den innebygde ASAR-motoren i ren Node.js ([`asar-engine.js`](../../asar-engine.js)); `npm install` er ikke nødvendig.
+> - **Omfang av `node cli.js live`**: Ikke-destruktiv CDP-hurtiginjeksjon laster kun frontend-visningslaget for å inspisere oppsett og tekst; den oppdaterer ikke kjørende hovedprosesskroker (`meter-main.js`), preload-broer eller nye bakgrunnsmoduler.
+> - **Ikke tvangsavslutt vertsprosessen inne fra en samtaleøkt**: Avslutt aldri `Antigravity.exe` fra en aktiv Antigravity-økt; la brukeren lukke og starte klienten manuelt etter varig installasjon.
+
+---
+
+## 🚀 Hurtigstart (Quick Start)
+
+### Metode 1: Ettklikksskript
+
+- **Windows**:
+  - Installer / Oppdater: dobbeltklikk på [`install.bat`](../../install.bat)
+  - Avinstaller / Gjenopprett: dobbeltklikk på [`uninstall.bat`](../../uninstall.bat)
+- **macOS / Linux**:
+  - Installer / Oppdater: `./install.sh`
+  - Avinstaller / Gjenopprett: `./uninstall.sh`
+
+### Metode 2: CLI-kommandolinje
+
+```bash
+# 1. Forhåndssjekk av miljø (oppdager Node, Antigravity-bane, CDP-port og Python automatisk)
+node cli.js check
+
+# 2. Installer med én kommando (varig ASAR-installasjon + umiddelbar CDP-tilkobling til åpent vindu)
+node cli.js install
+
+# 3. Kun ikke-destruktiv CDP-injeksjon for gjeldende vindu
+node cli.js live
+node cli.js live --relaunch
+
+# 3b. Ikke-destruktiv bakgrunnsovervåking (anbefalt på macOS for å bevare offisiell signatur)
+node cli.js watch
+node cli.js stop-watch
+
+# 3c. Se etter og last ned oppdateringer
+node cli.js update --check-only
+node cli.js update
+
+# 4. Vis installasjonsstatus og kontekstbruk i sanntid
+node cli.js status
+
+# 5. Gjenopprett original app.asar tapsfritt fra sikkerhetskopi
+node cli.js restore
+
+# 6. Installer mot en egendefinert klientbane
+node cli.js install --path "<path-to-app.asar>"
+```
+
+---
+
+## 🧪 Automatiske tester (Testing)
+
+```bash
+npm test
+```
+
+Testene dekker tokendeduplisering, servergrenser, øktbytte, skrivefeil, proxykonfigurasjon, abonnementsinnstillinger, flerspråklig integritet og visningslagets tilstand.
+
+---
+
+## 🛡️ Sikkerhet og åpenhet rundt `cli-window-helper` (Security & Transparency)
+
+- **Formål**: Den valgfrie hjelpefilen `scripts/cli-window-helper.exe` på Windows (eneste kildekode: [scripts/cli-window-helper.cs](../../scripts/cli-window-helper.cs)) brukes kun til å sentrere og gi fokus til det nye konsollvinduet når `agy` CLI startes fra panelet. Den inneholder ingen nettverkslogikk, varig bakgrunnsprosess eller telemetri.
+- **Sporbar kildebygging**: Forhåndskompilerte `.exe`-filer spores ikke i Git. Filen kompileres direkte fra `scripts/cli-window-helper.cs` via Windows' innebygde `csc.exe` med SHA-256-kontroll. Hvis filen fjernes eller blokkeres av sikkerhetsprogramvare, faller `meter-cli-launcher.js` automatisk tilbake til standard `cmd.exe /d /k` uten funksjonstap.
+
+---
+
+## Forfatter
+
+[ELVISCHEN](https://github.com/elviscjn-cjn).

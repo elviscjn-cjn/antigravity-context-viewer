@@ -51,7 +51,7 @@ let _officialPluginStateCache = { path: null, sig: null, value: null };
 
 const SUPPORTED_NOTIFICATION_LANGS = Object.freeze([
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
 ]);
 
 const GUARD_NOTIFICATION_LOCALES = Object.freeze({
@@ -574,6 +574,32 @@ const GUARD_NOTIFICATION_LOCALES = Object.freeze({
       title: 'Wstrzymano automatyczny restart z portem debugowania',
       body: 'Dwie kolejne próby ponownego uruchomienia Antigravity z portem debugowania nie powiodły się, więc automatyczne przejmowanie zostało zatrzymane. Otwórz Antigravity ręcznie z portem debugowania lub zrestartuj usługę watch, aby wznowić.'
     }
+  },
+  'nb-NO': {
+    restart_required: {
+      title: 'Tillegg klart for automatisk gjenoppretting',
+      body: 'Antigravity {version} ble oppdatert. Avslutt og åpne Antigravity på nytt for å gjenopprette Context Viewer automatisk.'
+    },
+    ready_restart_required: {
+      title: 'Tillegg automatisk gjenopprettet',
+      body: 'Context Viewer er gjenopprettet for Antigravity {version}. Start Antigravity på nytt for å aktivere det.'
+    },
+    recovered: {
+      title: 'Context Viewer gjenopprettet',
+      body: 'Context Viewer er gjenopprettet for Antigravity {version}. Åpne eller start Antigravity på nytt for å ta det i bruk.'
+    },
+    incompatible: {
+      title: 'Ny versjon av Antigravity støttes ikke ennå',
+      body: 'Antigravity {version} er ennå ikke kompatibel med dette tillegget. Den originale klienten er bevart uendret; vent på en oppdatering av tillegget.'
+    },
+    locked_retry: {
+      title: 'Venter på at Antigravity lukkes',
+      body: 'Filene til Antigravity {version} er i bruk og uskadde. Lukk Antigravity og vent noen sekunder før du åpner den igjen.'
+    },
+    relaunch_stopped: {
+      title: 'Automatisk omstart med feilsøkingsport satt på pause',
+      body: 'To påfølgende forsøk på å starte Antigravity på nytt med feilsøkingsport mislyktes, så automatisk overtakelse ble stoppet. Åpne Antigravity manuelt med feilsøkingsport eller start watch-tjenesten på nytt for å fortsette.'
+    }
   }
 });
 
@@ -587,6 +613,7 @@ function normalizeNotificationLang(raw) {
   if (low.startsWith('zh-tw') || low.startsWith('zh-hk') || low.startsWith('zh-mo') || low.startsWith('zh-hant')) return 'zh-TW';
   if (low.startsWith('zh')) return 'zh-CN';
   if (low.startsWith('pt')) return 'pt-BR';
+  if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) return 'nb-NO';
   const base = low.split('-')[0];
   const prefixHit = SUPPORTED_NOTIFICATION_LANGS.find(code => code.toLowerCase() === base);
   return prefixHit || null;
@@ -3438,6 +3465,7 @@ module.exports = {
   resolveHostGuardPreference,
   checkHostInstallerRunning,
   isHostInstallerRunning,
+  normalizeNotificationLang,
   resolveNotificationLanguage,
   formatGuardNotification,
   ensureWindowsNotificationAppId,

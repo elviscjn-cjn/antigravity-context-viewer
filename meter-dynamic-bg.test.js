@@ -745,8 +745,8 @@ test('右栏分屏共存：aux-pane-split 打开右栏时主画布严格排除�
 
 test('20 语词条完整性、严格零中英文括号、设置页搜索索引与构建产物完整性', () => {
   const report = validateAllLocales();
-  assert.equal(report.ok, true, '20 语校验必须全量通过');
-  assert.equal(report.totalLanguages, 20);
+  assert.equal(report.ok, true, '21 语校验必须全量通过');
+  assert.equal(report.totalLanguages, 21);
 
   const keys = Object.keys(dynamicBgMod.DYNAMIC_BG_I18N);
   assert.ok(keys.length >= 35);

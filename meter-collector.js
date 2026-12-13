@@ -6793,7 +6793,7 @@ function getPluginSettings(options = {}) {
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);
   const validPanelLanguages = new Set([
     'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
   ]);
   const validQuickMenuStyles = new Set(['floating', 'topbar', 'bottombar', 'classic']);
   const defaultViewPrefs = sanitizeDefaultViewPrefs(uiPrefs.defaultViewPrefs, uiPrefs.savedHeatView);
@@ -7090,7 +7090,7 @@ function savePluginSettings(payload = {}, options = {}) {
   }
   const validPanelLanguages = new Set([
     'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
   ]);
   const validDockPositions = new Set(['flow', 'compact', 'fixed', 'aux', 'page', 'hide']);
   const validQuotaWindowModes = new Set(['auto', '5h', 'weekly', 'both']);

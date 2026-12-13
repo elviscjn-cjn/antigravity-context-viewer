@@ -116,16 +116,25 @@ function loadSidecarI18nDicts() {
   return {};
 }
 
-function resolveSidecarLanguageBundle(settingsObj) {
+export function resolveSidecarLanguageBundle(settingsObj) {
   const raw = String(
     settingsObj?.panelLanguage ||
     settingsObj?.uiPreferences?.panelLanguage ||
     'zh-CN'
   ).trim() || 'zh-CN';
   const dicts = loadSidecarI18nDicts();
+  const lowRaw = raw.toLowerCase().replace(/_/g, '-');
   const lang = Object.prototype.hasOwnProperty.call(dicts, raw)
     ? raw
-    : (raw.toLowerCase().startsWith('zh-tw') || raw.toLowerCase().startsWith('zh-hk') ? 'zh-TW' : (raw.toLowerCase().startsWith('zh') ? 'zh-CN' : (dicts[raw.split('-')[0]] ? raw.split('-')[0] : 'en')));
+    : (lowRaw.startsWith('zh-tw') || lowRaw.startsWith('zh-hk')
+      ? 'zh-TW'
+      : (lowRaw.startsWith('zh')
+        ? 'zh-CN'
+        : ((lowRaw === 'nb' || lowRaw.startsWith('nb-') || lowRaw === 'no' || lowRaw.startsWith('no-')) && dicts['nb-NO']
+          ? 'nb-NO'
+          : (lowRaw.startsWith('pt') && dicts['pt-BR']
+            ? 'pt-BR'
+            : (dicts[raw.split('-')[0]] ? raw.split('-')[0] : 'en')))));
   const baseEn = dicts.en || {};
   const target = dicts[lang] || baseEn;
   return {

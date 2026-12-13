@@ -1184,7 +1184,7 @@ test('all 20 panel languages localize every proxy status code without Chinese le
   vm.runInNewContext(`${i18nSrc}\n;globalThis.__exports = { PANEL_LANGUAGES, PROXY_STATUS_CODE_KEY_MAP, formatProxyStatusMessage, tForLang };`, sandbox);
 
   const { PANEL_LANGUAGES, PROXY_STATUS_CODE_KEY_MAP, formatProxyStatusMessage, tForLang } = sandbox.__exports;
-  assert.equal(PANEL_LANGUAGES.length, 20);
+  assert.equal(PANEL_LANGUAGES.length, 21);
 
   const samplePayloads = Object.keys(PROXY_STATUS_CODE_KEY_MAP).map((code) => ({
     code,

@@ -226,7 +226,7 @@ test('20 种语言与阿拉伯语 RTL: 所有 locale 包含完整 codeCollapse �
   }
   const localesDir = path.join(__dirname, 'src/renderer/locales');
   const localeFiles = fs.readdirSync(localesDir).filter(f => f.endsWith('.json'));
-  assert.equal(localeFiles.length, 17, '应存在 17 个扩展语言包');
+  assert.equal(localeFiles.length, 18, '应存在 18 个扩展语言包');
   for (const lf of localeFiles) {
     const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
     for (const k of requiredKeys) {

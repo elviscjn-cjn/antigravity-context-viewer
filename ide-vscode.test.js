@@ -27,7 +27,7 @@ const core = require('./meter-core');
 
 const EXPECTED_20_LOCALES = [
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
 ];
 
 test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐项目版本且无旧名称残留', () => {
@@ -37,6 +37,10 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
   assert.equal(resolveVscodeLang('pt-br'), 'pt-BR');
   assert.equal(resolveVscodeLang('ar-SA'), 'ar');
   assert.equal(resolveVscodeLang('ja'), 'ja');
+  assert.equal(resolveVscodeLang('nb'), 'nb-NO');
+  assert.equal(resolveVscodeLang('no'), 'nb-NO');
+  assert.equal(resolveVscodeLang('nb-no'), 'nb-NO');
+  assert.equal(resolveVscodeLang('no-NO'), 'nb-NO');
   assert.equal(resolveVscodeLang('unknown-xx'), 'en');
 
   const extPkgPath = path.join(__dirname, 'ide', 'vscode', 'package.json');
@@ -97,7 +101,8 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
     'th': 'th',
     'tr': 'tr',
     'nl': 'nl',
-    'pl': 'pl'
+    'pl': 'pl',
+    'nb-NO': 'nb'
   };
   for (const [code, fileSuffix] of Object.entries(vscodeLocaleMap)) {
     const nlsFile = path.join(__dirname, 'ide', 'vscode', `package.nls.${fileSuffix}.json`);

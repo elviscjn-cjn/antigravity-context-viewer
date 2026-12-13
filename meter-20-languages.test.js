@@ -32,7 +32,8 @@ const EXPECTED_20_LANGUAGES = [
   ['th', 'ไทย'],
   ['tr', 'Türkçe'],
   ['nl', 'Nederlands'],
-  ['pl', 'Polski']
+  ['pl', 'Polski'],
+  ['nb-NO', 'Norsk bokmål']
 ];
 
 function loadBuiltI18nRuntime() {
@@ -72,7 +73,7 @@ function loadBuiltI18nRuntime() {
 }
 
 test('1. 20 种面板语言注册表与设置页选择器严格匹配产品要求（自称与顺序完全一致）', () => {
-  assert.equal(PANEL_LANGUAGES.length, 20);
+  assert.equal(PANEL_LANGUAGES.length, 21);
   const actualPairs = PANEL_LANGUAGES.map((l) => [l.code, l.label]);
   assert.deepEqual(actualPairs, EXPECTED_20_LANGUAGES);
 
@@ -95,7 +96,7 @@ test('2. 20 种语言全量词典覆盖、非空校验、占位符一致性与�
     true,
     `存在未通过完整性校验的语言包: ${JSON.stringify(failedLangs, null, 2)}`
   );
-  assert.equal(report.totalLanguages, 20);
+  assert.equal(report.totalLanguages, 21);
   assert.ok(report.totalKeys >= 3500, `全量键数应覆盖主词典与子模块，当前 ${report.totalKeys}`);
 });
 
@@ -113,6 +114,9 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
   assert.equal(api.normalizePanelLanguage('en-US'), 'en');
   assert.equal(api.normalizePanelLanguage('pt_br'), 'pt-BR');
   assert.equal(api.normalizePanelLanguage('ar-SA'), 'ar');
+  assert.equal(api.normalizePanelLanguage('nb'), 'nb-NO');
+  assert.equal(api.normalizePanelLanguage('nb_no'), 'nb-NO');
+  assert.equal(api.normalizePanelLanguage('no-NO'), 'nb-NO');
 
   // 阿拉伯语 RTL 判定精确，其余 19 种为 LTR
   for (const [code] of EXPECTED_20_LANGUAGES) {
@@ -132,7 +136,7 @@ test('3. 旧版 3 种语言保存值及常见规范化变体升级迁移正确�
     }
     assert.equal(fs.existsSync(settingsPath), true, 'settingsPath 必须实际落盘到临时隔离目录，禁止写入用户真实配置');
     const savedJson = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    assert.equal(savedJson.uiPreferences?.panelLanguage, 'pl');
+    assert.equal(savedJson.uiPreferences?.panelLanguage, 'nb-NO');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -287,4 +291,46 @@ test('6. 全渲染层子模块 20 语彻底覆盖：精简上下文、精简图�
       assert.notEqual(copy.overviewSwitchToCompactTip, 'Switch to compact Overview mode', `[${code}] 切换图标提示应已翻译`);
     }
   }
+});
+
+test('7. Issue #252 挪威语 Bokmål (nb-NO) 全链路别名归一化、词典零缺失零冗余与通知/Sidecar/VS Code 一致性', async () => {
+  const { normalizeNotificationLang, GUARD_NOTIFICATION_LOCALES } = require('./host-guard');
+  const { buildSourceCatalog } = require('./scripts/check-locales');
+  const { pathToFileURL } = require('node:url');
+  const sidecarMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'main.mjs')).href);
+
+  // 1) host-guard 通知语言别名归一化与 6 条通知文案完整性
+  for (const alias of ['no', 'nb', 'nb-NO', 'no-NO', 'nb_no']) {
+    assert.equal(normalizeNotificationLang(alias), 'nb-NO', `normalizeNotificationLang(${alias}) 必须落到 nb-NO`);
+  }
+  const nbGuard = GUARD_NOTIFICATION_LOCALES['nb-NO'];
+  assert.ok(nbGuard, 'GUARD_NOTIFICATION_LOCALES 必须包含 nb-NO');
+  for (const key of ['restart_required', 'ready_restart_required', 'recovered', 'incompatible', 'locked_retry', 'relaunch_stopped']) {
+    assert.ok(nbGuard[key]?.title && nbGuard[key]?.body, `nb-NO 通知文案缺少 ${key}`);
+    assert.equal(/[åøæÅØÆ]/.test(`${nbGuard[key].title} ${nbGuard[key].body}`), true, `nb-NO 通知文案 ${key} 应保留地道挪威语字符`);
+  }
+
+  // 2) sidecar 面板语言包别名归一化
+  for (const alias of ['nb', 'no', 'nb-NO', 'no-NO']) {
+    const bundle = sidecarMod.resolveSidecarLanguageBundle({ panelLanguage: alias });
+    assert.equal(bundle.panelLanguage, 'nb-NO', `sidecar resolveSidecarLanguageBundle(${alias}) 必须落到 nb-NO`);
+    assert.equal(bundle.isRtl, false);
+    assert.ok(/[åøæÅØÆ]/.test(String(bundle.i18n['sidecar.noDebugBanner'] || '')), 'sidecar nb-NO 横幅应为地道挪威语');
+  }
+
+  // 3) nb-NO.json 与 en 基准键集合 100% 一致 (0 missing / 0 extra) 且 VS Code 双文件一致
+  const catalog = buildSourceCatalog();
+  const nbLocale = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'locales', 'nb-NO.json'), 'utf8'));
+  const enKeys = Object.keys(catalog.keyMap).sort();
+  const nbKeys = Object.keys(nbLocale).filter((k) => k !== '__phrases__').sort();
+  assert.deepEqual(nbKeys, enKeys, 'nb-NO.json 键集合必须与 en 100% 一致 (0 missing / 0 extra)');
+
+  const pkgDefault = JSON.parse(fs.readFileSync(path.join(ROOT, 'ide', 'vscode', 'package.nls.json'), 'utf8'));
+  const pkgNb = JSON.parse(fs.readFileSync(path.join(ROOT, 'ide', 'vscode', 'package.nls.nb.json'), 'utf8'));
+  const pkgNbNo = JSON.parse(fs.readFileSync(path.join(ROOT, 'ide', 'vscode', 'package.nls.nb-no.json'), 'utf8'));
+  assert.deepEqual(pkgNb, pkgNbNo, 'package.nls.nb.json 与 package.nls.nb-no.json 内容必须完全一致');
+  assert.deepEqual(Object.keys(pkgNb).sort(), Object.keys(pkgDefault).sort(), 'package.nls.nb.json 键集合必须等于 package.nls.json');
+
+  const api = loadBuiltI18nRuntime();
+  assert.equal(api.getPanelDateLocale('nb-NO'), 'nb-NO');
 });

@@ -1729,7 +1729,7 @@ test('cloudcode-proxy: failed re-save restores upstream, fallback restore retrie
       'sidecar.ctxProxyBootRetrying',
       'sidecar.ctxProxyRestoreFailed'
     ];
-    assert.equal(Object.keys(scI18n).length, 20);
+    assert.equal(Object.keys(scI18n).length, 21);
     for (const [lang, dict] of Object.entries(scI18n)) {
       for (const k of requiredKeys) {
         assert.ok(typeof dict[k] === 'string' && dict[k].trim().length > 0, `sidecar-i18n missing ${k} in ${lang}`);
@@ -2763,7 +2763,7 @@ test('relaunchDesktopHost (win32): avoids PowerShell 5.1 duplicate JSON keys and
 test('sidecar panel i18n and UI: all 20 locales include next-step action in noDebugBanner and sidecar-ui supports host fetch bridge', () => {
   const dicts = JSON.parse(fs.readFileSync(path.join(__dirname, 'sidecars', 'panel', 'sidecar-i18n.json'), 'utf8'));
   const langs = Object.keys(dicts);
-  assert.equal(langs.length, 20);
+  assert.equal(langs.length, 21);
   for (const lang of langs) {
     const bundle = dicts[lang];
     const banner = String(bundle['sidecar.noDebugBanner'] || '');

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * 20 种面板语言词典提取、组装与全量完整性校验工具
+ * 21 种面板语言词典提取、组装与全量完整性校验工具
  *
  * 用法：
  *   node scripts/check-locales.js --extract <outDir>
@@ -35,7 +35,8 @@ const PANEL_LANGUAGES = [
   { code: 'th', label: 'ไทย', rtl: false, nonLatinRe: /[\u0e00-\u0e7f]/ },
   { code: 'tr', label: 'Türkçe', rtl: false, nonLatinRe: null },
   { code: 'nl', label: 'Nederlands', rtl: false, nonLatinRe: null },
-  { code: 'pl', label: 'Polski', rtl: false, nonLatinRe: null }
+  { code: 'pl', label: 'Polski', rtl: false, nonLatinRe: null },
+  { code: 'nb-NO', label: 'Norsk bokmål', rtl: false, nonLatinRe: null }
 ];
 
 const EXTRA_LANGUAGES = PANEL_LANGUAGES.filter((l) => !['zh-CN', 'zh-TW', 'en'].includes(l.code));

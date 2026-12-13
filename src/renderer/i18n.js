@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块 0: 插件面板 20 种语言国际化 (zh-CN / zh-TW / en + 17 种全球语言包)
+// 模块 0: 插件面板 21 种语言国际化 (zh-CN / zh-TW / en + 18 种全球语言包)
 // =========================================================================
 const PANEL_LANGUAGES = Object.freeze([
   Object.freeze({ code: 'zh-CN', label: '简体中文', dateLocale: 'zh-CN', rtl: false }),
@@ -21,7 +21,8 @@ const PANEL_LANGUAGES = Object.freeze([
   Object.freeze({ code: 'th', label: 'ไทย', dateLocale: 'th-TH', rtl: false }),
   Object.freeze({ code: 'tr', label: 'Türkçe', dateLocale: 'tr-TR', rtl: false }),
   Object.freeze({ code: 'nl', label: 'Nederlands', dateLocale: 'nl-NL', rtl: false }),
-  Object.freeze({ code: 'pl', label: 'Polski', dateLocale: 'pl-PL', rtl: false })
+  Object.freeze({ code: 'pl', label: 'Polski', dateLocale: 'pl-PL', rtl: false }),
+  Object.freeze({ code: 'nb-NO', label: 'Norsk bokmål', dateLocale: 'nb-NO', rtl: false })
 ]);
 const VALID_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.map((l) => l.code));
 const RTL_PANEL_LANGUAGES = new Set(PANEL_LANGUAGES.filter((l) => l.rtl).map((l) => l.code));
@@ -108,6 +109,7 @@ function normalizePanelLanguageExact(lang) {
   if (lower === 'tr' || lower.startsWith('tr-')) return 'tr';
   if (lower === 'nl' || lower.startsWith('nl-')) return 'nl';
   if (lower === 'pl' || lower.startsWith('pl-')) return 'pl';
+  if (lower === 'nb' || lower === 'nb-no' || lower.startsWith('nb-') || lower === 'no' || lower.startsWith('no-')) return 'nb-NO';
   return null;
 }
 

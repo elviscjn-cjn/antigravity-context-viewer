@@ -639,7 +639,7 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
 
     const expectedLangs = [
       'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-      'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+      'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
     ];
     const picker = await cdp.evaluate(`(async () => {
       const tick = () => new Promise(r => setTimeout(r, 40));

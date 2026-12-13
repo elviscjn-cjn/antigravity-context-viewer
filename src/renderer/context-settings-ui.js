@@ -4174,6 +4174,7 @@ svg[hidden] {
             <option value="tr">Türkçe</option>
             <option value="nl">Nederlands</option>
             <option value="pl">Polski</option>
+            <option value="nb-NO">Norsk bokmål</option>
           </select>
         </div>
       </div>
@@ -10635,8 +10636,8 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-panel-lang',
       keywords: [
-        'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język',
-        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski'
+        'panel language', 'language', '语言', '面板语言', '語言', '言語', '언어', 'idioma', 'langue', 'Sprache', 'Язык', 'Мова', 'اللغة', 'भाषा', 'Bahasa', 'Ngôn ngữ', 'ภาษา', 'Dil', 'Taal', 'Język', 'Språk',
+        '简体中文', '繁體中文', 'English', '日本語', '한국어', 'Español', 'Français', 'Deutsch', 'Português', 'Italiano', 'Русский', 'Українська', 'العربية', 'हिन्दी', 'Bahasa Indonesia', 'Tiếng Việt', 'ไทย', 'Türkçe', 'Nederlands', 'Polski', 'Norsk bokmål', 'Norsk', 'Norwegian'
       ]
     });
 

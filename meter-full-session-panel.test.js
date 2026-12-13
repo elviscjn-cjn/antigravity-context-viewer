@@ -564,7 +564,7 @@ test('4. 20 种语言词典均含 12 张卡片新短标题及全部 fsp.* 词条
   }
 
   const localeFiles = fs.readdirSync(path.join(ROOT, 'src/renderer/locales')).filter((f) => f.endsWith('.json')).sort();
-  assert.equal(localeFiles.length, 17, '必须存在全部 17 个扩展语言包');
+  assert.equal(localeFiles.length, 18, '必须存在全部 18 个扩展语言包');
   const fspKeys = new Set();
   for (const m of I18N_SRC.matchAll(/'(fsp\.[a-zA-Z0-9_.-]+)':\s*\{/g)) fspKeys.add(m[1]);
   assert.ok(fspKeys.size >= 250, `应定义充足的 fsp.* 词条，实际 ${fspKeys.size}`);

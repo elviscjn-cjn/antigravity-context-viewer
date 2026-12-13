@@ -439,7 +439,7 @@ test('1. 第2项色板改名、兼容别名与 20 语言零括号全量校验', 
   // 全部 17 个 locale JSON 的 4 个预设名、分组名与新开关无括号且非空
   const localesDir = path.join(ROOT, 'src', 'renderer', 'locales');
   const files = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 17);
+  assert.equal(files.length, 18);
   for (const f of files) {
     const data = JSON.parse(fs.readFileSync(path.join(localesDir, f), 'utf8'));
     assert.equal(data['typingPredictionFx.palette.google'], 'Google', `${f} google`);

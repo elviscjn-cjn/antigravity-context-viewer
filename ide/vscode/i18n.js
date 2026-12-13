@@ -2,7 +2,7 @@
 
 const SUPPORTED_VSCODE_LOCALES = Object.freeze([
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+  'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
 ]);
 
 const RTL_LOCALES = new Set(['ar']);
@@ -1467,6 +1467,79 @@ const MESSAGES = {
     'export.htmlDetail': 'Zapisz interaktywny zapis HTML offline na dysku',
     'export.failed': 'Nie udało się wyeksportować sesji: {err}',
     'export.saved': 'Sesję wyeksportowano do {path}'
+  },
+  'nb-NO': {
+    'app.name': 'Antigravity Context Viewer',
+    'status.disconnected': 'Frakoblet',
+    'status.unknown': 'Ukjent',
+    'status.noFolder': 'Ingen mappe åpen',
+    'status.noWorkspaceSession': 'Ingen økt i arbeidsområdet',
+    'status.disconnectedTooltip': 'Antigravity Context Viewer\nIngen kjørende lokal Antigravity-tjeneste oppdaget\nKlikk for å åpne panelet',
+    'status.session': 'Økt',
+    'status.model': 'Modell',
+    'status.context': 'Kontekst',
+    'status.limitUnknown': 'ukjent grense',
+    'status.plan': 'Abonnement',
+    'status.poolsHeader': 'Modellkvotepuljer:',
+    'status.reset': 'Tilbakestill',
+    'status.clickOpen': 'Klikk for å åpne Antigravity Context Viewer',
+    'webview.selectSessionAria': 'Velg Antigravity-økt',
+    'webview.refreshTitle': 'Oppdater nåværende økt og kvote',
+    'webview.refreshBtn': 'Oppdater',
+    'webview.openTabTitle': 'Åpne fullt oversiktspanel i redigeringsfane',
+    'webview.openTabBtn': 'Fane',
+    'webview.noSession': 'Ingen aktiv økt (venter på Antigravity)',
+    'webview.noWorkspaceSession': 'Ingen økt for nåværende arbeidsområde',
+    'webview.noFolder': 'Åpne en mappe eller velg en økt',
+    'webview.autoTrackFmt': 'Følg automatisk ({title})',
+    'webview.currentSession': 'Nåværende økt',
+    'webview.filesTitle': 'Minne-, ferdighets- og MCP-filer',
+    'webview.filesEmpty': 'Ingen lesbare kontekstfiler funnet',
+    'webview.filesOpenHint': 'Åpne i VS Code-redigering',
+    'webview.filesCount': '{count} filer',
+    'webview.filesToggle': 'Kontekstfiler',
+    'session.currentWorkspace': 'Nåværende arbeidsområde',
+    'session.noneFound': 'Ingen byttbar Antigravity-økt funnet',
+    'session.autoTrack': 'Følg aktiv økt automatisk',
+    'session.unpinDesc': 'Opphev manuell festing',
+    'session.enabledDesc': 'Aktivert nå',
+    'session.autoTrackDetail': 'Følg siste aktive samtale i dette arbeidsområdet',
+    'session.pickPlaceholder': 'Velg en Antigravity-økt å overvåke',
+    'account.noneFound': 'Ingen lagrede kontoer funnet. Åpne Antigravity Context Viewer for å logge inn eller importere den aktive kontoen.',
+    'account.currentTag': 'Nåværende',
+    'account.modeNoCred': 'Oppdaget · Ingen legitimasjon',
+    'account.modeReauth': 'Ny innlogging kreves',
+    'account.modeOAuth': 'OAuth-autorisert',
+    'account.modeImported': 'Importert legitimasjon',
+    'account.pickPlaceholder': 'Velg en Antigravity-konto å bytte til (oppdaterer legitimasjon og laster vinduet på nytt)',
+    'account.alreadyActive': 'Denne kontoen er allerede aktiv.',
+    'account.missingCredMsg': 'Kontoen {label} mangler gyldig OAuth-legitimasjon og kan ikke byttes direkte. Logg inn med Google først for å lagre legitimasjon.',
+    'account.reauthBtn': 'Logg inn',
+    'account.switchConfirmMsg': 'Bytte til kontoen {email} og laste dette VS Code-vinduet på nytt?{activeNote}\nDette oppdaterer delt lokal Antigravity-legitimasjon på tvers av vinduer. Kontroller at ingen generering pågår.',
+    'account.switchActiveNote': ' (Nåværende: {activeEmail})',
+    'account.switchConfirmBtn': 'Bytt og last vinduet på nytt',
+    'account.reloadUnavailable': 'Kan ikke kjøre kommandoen for å laste VS Code-vinduet på nytt',
+    'account.reloadFailed': 'Kunne ikke laste VS Code-vinduet på nytt: {err}',
+    'file.openFailed': 'Kan ikke åpne kontekstfil: {err}',
+    'webview.exportBtn': 'Eksporter',
+    'webview.exportTitle': 'Eksporter nåværende økt til Markdown eller HTML',
+    'webview.tabContext': 'Kontekst',
+    'webview.tabQuota': 'Kvote',
+    'webview.tabTokens': 'Bruk',
+    'webview.loading': 'Laster inn oversiktspanel…',
+    'webview.bootError': 'Oversiktspanelet ble ikke ferdig lastet inn',
+    'webview.retryBtn': 'Prøv på nytt',
+    'webview.statusConnected': 'Tilkoblet Antigravity',
+    'webview.statusWaiting': 'Venter på lokal Antigravity-tjeneste',
+    'webview.statusUnmatched': 'Ingen samsvarende økt i dette arbeidsområdet',
+    'export.noSession': 'Ingen aktiv Antigravity-økt tilgjengelig for eksport.',
+    'export.pickPlaceholder': 'Velg eksportformat for nåværende økt',
+    'export.mdLabel': '$(markdown) Markdown (.md)',
+    'export.mdDetail': 'Åpne ren Markdown-utskrift i en ny VS Code-redigeringsfane',
+    'export.htmlLabel': '$(file-code) Frittstående HTML (.html)',
+    'export.htmlDetail': 'Lagre interaktiv HTML-utskrift for frakoblet bruk på disken',
+    'export.failed': 'Kunne ikke eksportere økt: {err}',
+    'export.saved': 'Økt eksportert til {path}'
   }
 };
 
@@ -1477,6 +1550,7 @@ function resolveVscodeLang(rawLang) {
   if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.startsWith('zh-hant')) return 'zh-TW';
   if (low === 'zh' || low === 'zh-cn' || low === 'zh-sg' || low.startsWith('zh-hans') || low.startsWith('zh-')) return 'zh-CN';
   if (low === 'pt-br' || low.startsWith('pt')) return 'pt-BR';
+  if (low === 'nb' || low.startsWith('nb-') || low === 'no' || low.startsWith('no-')) return 'nb-NO';
   const base = low.split('-')[0];
   const exact = SUPPORTED_VSCODE_LOCALES.find(c => c.toLowerCase() === low || c.toLowerCase() === base);
   return exact || 'en';

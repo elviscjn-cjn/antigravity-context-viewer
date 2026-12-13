@@ -525,7 +525,7 @@ test('修复3-全部20种语言通知文案完整、优先级回退正确且消�
 
   const all20 = [
     'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
-    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl'
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
   ];
   const kinds = ['restart_required', 'ready_restart_required', 'recovered', 'incompatible', 'locked_retry'];
   for (const lang of all20) {

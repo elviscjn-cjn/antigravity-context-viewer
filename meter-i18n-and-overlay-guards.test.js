@@ -83,7 +83,7 @@ test('侧栏窄布局与收起/悬停滑出态独立判断并在宿主重建节�
 test('20 语言词典完整性、无中文残留及客户端汉化跳过插件节点门禁', () => {
   const { bundles, exports: exp } = loadI18nContext();
   const langs17 = Object.keys(bundles).sort();
-  assert.equal(langs17.length, 17, '应有 17 个扩展语言 JSON 文件（共 20 种语言）');
+  assert.equal(langs17.length, 18, '应有 18 个扩展语言 JSON 文件（共 21 种语言）');
 
   const panelKeys = Object.keys(exp.PANEL_I18N);
   const allowedEmptyKeys = new Set([
@@ -163,7 +163,7 @@ test('设置搜索覆盖自定义回复指令及全部 20 语言并保持高亮�
   const { exports: exp } = loadI18nContext();
   const csMod = require(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'));
   const all20 = exp.PANEL_LANGUAGES.map(x => x.code);
-  assert.equal(all20.length, 20);
+  assert.equal(all20.length, 21);
 
   for (const lang of all20) {
     const idx = csMod.buildPluginSettingsSearchIndex({
