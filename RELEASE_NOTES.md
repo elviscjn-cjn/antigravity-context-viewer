@@ -1,65 +1,65 @@
-# v1.0.20
+# v1.0.21
 
-**简体中文** · [English](#v1020-en)
+**简体中文** · [English](#v1021-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.20_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.20_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.20_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.20.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.21_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.21_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.21_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.21.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或「从 VSIX 安装」使用, 并写入同一份 `checksums.txt`.
 
 ### 新功能与体验改进
 
-- **新增挪威语 Bokmål (`nb-NO`) 完整本地化, 界面语言扩展至 21 种 (#252)**. 全量覆盖渲染面板 `5854` 条词典词条与 `122` 条运行时短语、常驻守护系统通知、原生 Sidecar 面板、VS Code 扩展命令清单 (`package.nls.nb.json`、`package.nls.nb-no.json`、`package.nls.no.json`) 及多语言文档 (`docs/readme/README.nb-NO.md`), 完整支持 `nb`、`nb-NO`、`no`、`no-NO` 语言标识自动归一化与 `nb-NO` 本地日期格式.
-- **单账号独立 CLI 启动真隔离与凭据安全加固 (#242)**. 采用 `agy` 原生 `--app_data_dir` 相对子目录参数搭配 `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` 纯文件令牌存储, 在完全保留用户真实 `HOME` / `USERPROFILE` 与开发工具链环境的前提下, 于隔离目录以 `0700` / `0600` 最小权限同步落盘三槽位 OAuth 凭据文件 (含 `jetski-standalone-oauth-token`), 消除回落系统凭据管理器读取桌面活跃账号的串号问题. 移除 macOS / Linux 终端启动命令与 Windows 临时启动脚本中的明文令牌参数, `launch-cli --dry-run` 预览自动掩码为末尾 4 位指纹, Windows 启动批处理改用每次独立文件名并在运行后自动清理.
-- **多补丁共存纯监控安装参数放行 (#245)**. `node cli.js install` 正式支持 `--pure-meter-only` 参数并补充文档说明, 与第三方客户端定制包或其他补丁共存时可仅注入上下文监控核心钩子, 跳过免 TUN 代理与界面汉化钩子挂载.
+- **自动切号与低额度预警 Webhook 远程通知 (#242)**. 在「账号与额度 -> 自动切号」中新增 Webhook 通知配置面板, 原生内置 `Generic JSON`、`Bark`、`Telegram`、`飞书 (Feishu)`、`企业微信 (WeCom)` 与 `Discord` 6 种消息模板, 支持自动切号成功、无可用备选账号告警与低额度预警推送, 并提供一键发送真实测试通知与 21 种语言本地化错误提示. 全链路内置 SSRF 与隐私脱敏防护, 仅允许 `https://` 或本机回环 `http://` 地址, 严格拦截未压缩 IPv6、IPv4 映射 IPv6、云厂商元数据地址及 DNS 重绑定, 推送载荷全量剥离 OAuth 令牌、完整邮箱与本机路径, 界面 URL 密钥段自动掩码防窥并具备同重置周期与 30 分钟冷却防刷屏保护.
+- **零 Token 本地组装「复制新会话交接词」**. 在完整会话面板顶栏操作区新增一键「复制交接词」功能, 无需调用大模型且零额外 Token 消耗, 毫秒级从当前会话账本确定性提炼会话目标、当前上下文水位、核心读写文件 Top 8、已完成与待办任务清单及最近未解报错摘要, 输出高信噪比 Markdown 交接提示词 (`<= 1,800` 字符, 覆盖全部 21 种界面语言), 方便超长会话开启新窗口无损接力.
+- **周限额线性配速提前耗尽预测与 Prompt Cache 5 分钟保温状态提示**. 周限额进度与账号额度卡片新增线性消耗配速计算, 当周消耗速率达到 `1.25x` 以上且预计比重置时间提前 `>= 3` 小时耗尽时静默展示琥珀色预警微标, 配速健康时保持零干扰. 精简面板新增零常驻定时器的 Prompt Cache 5 分钟保温余量提示, 对 `>= 30k` 上下文会话实时指示保温中、即将冷失效与已冷三态 (窗口隐藏或进入冷态后零空转开销), 并在 `>= 60k` 上下文冷态悬停提示中给出写缓存重热代价与执行 `/compact` 或复制交接词的省额建议.
+- **同代理隔离 `cacheBreak` 判定与三类断缓存根因直指**. 按独立代理身份 (`agentRole:agentName`) 隔离追踪上下文与请求时序, 消除主代理高水位运行期间派生子代理首轮请求被跨代理误判为压缩或断缓存的问题. 严格按当前请求真实起点与同代理上轮结束点间隔判定 5 分钟空闲超时, 在完整面板 `cache_break` 标签悬停提示与请求详情抽屉中清晰区分模型/档位切换、空闲超时 (`>5m`) 与前缀/工具集变动三类断缓存根因及分类统计.
 
 ### 性能优化与问题修复
 
-- **超长会话压缩释放量实测回填与写缓存账单恒等式闭环 (#258, PR #261)**. 拦截高于压缩前上下文用量的虚高宿主估算值并自动回退本地中位估算, 在压缩检查点后首笔有效完成请求到达时按实测输入与读写缓存账单回填压缩后上下文并锁定终态, 修复超长会话压缩完成后永久显示「已释放 0 · 0.0%」的问题. 全链路闭合 `cacheCreationInputTokens` 写缓存与 `totalTokens`、缓存命中率分母、`cacheBreak` 断缓存判定及参考 API 费用计算, 消除高写缓存轮次总 Token 小于上下文占用或缓存命中率虚高的统计偏差.
-- **超大 `.jsonl` 账本 1MB 块流式增量解析与完整面板空闲轮询削峰**. 将大体积对话记录与时间线扫描升级为 1MB 固定复用缓冲块按字节流式逐行解析, 将数百 MB 对话文件的解析峰值内存收敛至常数级, 补齐跨块 32 字节滚动锚点校验、超 32MB 单行行号占位对齐、时间线缓存 `inode` 与首尾指纹替换自愈及无换行合法 JSON 尾行即时摄入. 完整面板空闲轮询升级为零分配 32 位 FNV-1a 全量滚动哈希短路机制, 在静置会话保持零重算的同时确保中间请求账单回填、任务步骤状态更新与主题语言切换零漏检即时刷新.
-- **支持 `~/.gemini/config` 目录联结 (NTFS Junction) 与目录软链接 (#259, PR #260)**. 修复将 `~/.gemini/config` 迁移至非系统盘并通过 Windows NTFS Junction 或目录符号链接挂载时, `Rehydrate` (改善有损压缩) 与 `AutoGuard` (智能审批护栏) 被误判为符号链接越界并误报 `hooks.json` 配置损坏的问题, 同时保留对配置目录内部子路径软链越界与 macOS 大小写不敏感 APFS 卷的安全校验.
+- **单账号独立 CLI 交互引导同步、令牌预刷新与默认模型升级 (#242)**. 修复单账号独立 `--app_data_dir` CLI 首次启动交互式对话时因缺少引导状态或工作区信任记录而停留在起始步骤的问题, 启动前自动预刷新临期 OAuth 令牌、同步 `onboarding` 完成状态与 `trustedWorkspaces` 信任工作区, 默认 CLI 启动模型升级为 `gemini-4-carbon-high`, 同时补充识别并拦截服务受限 (`ToS` 禁用) 账号.
+- **挪威语 Bokmål (`nb-NO`) 译文精修与多语言 CLI 文档参数校正 (PR #262)**. 精修 `nb-NO` 面板词典与 VS Code 扩展状态栏译文, 补全挪威语安装指南、CLI 命令与 VS Code 扩展文档 (`docs/readme/README.nb-NO.md`), 并统一修正全部 21 份多语言 README 中 `enhance` 命令示例的 `--title` 与 `--brand` 参数写法.
+- **设置搜索嵌套折叠区自动展开与掩码状态即时同步**. 修复通过设置搜索框跳转至 `<details>` 折叠面板自身 (如搜索 `Webhook` / `Telegram` / `Bark`) 时未自动展开目标折叠区的问题, 保存 Webhook 配置后即时刷新掩码回显与启用状态胶囊.
 
 ### 致谢
 
-- 感谢 @2730184513 贡献超长会话压缩后实测账单回填修复 (`PR #261`, `#258`) 以及 `~/.gemini/config` 目录联结与软链接兼容修复 (`PR #260`, `#259`).
-- 感谢 @pinelliazz 提出挪威语 Bokmål 本地化建议 (`#252`).
-- 感谢 @Dabuguo9jiaru (`#242`) 与 @uxhao-o (`#245`) 提供详尽的实机测试反馈与共存验证方案.
+- 感谢 @pinelliazz 精修挪威语 Bokmål (`nb-NO`) 面板与 VS Code 扩展译文、补全挪威语文档并指正 README `enhance` 命令示例参数 (`PR #262`).
+- 感谢 @Dabuguo9jiaru 提出自动切号与低额度预警远程通知需求并提供多账号独立 CLI 实测反馈 (`#242`).
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1020-en">
+<details id="v1021-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.20_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.20_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.20_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.20.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.21_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.21_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder; for manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.21_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.21.vsix`. Installable in Visual Studio Code via `code --install-extension` or "Install from VSIX...", included in `checksums.txt`.
 
 ### New Features & UX Improvements
 
-- **Full Norwegian Bokmål (`nb-NO`) localization across 21 UI languages (#252)**. Added complete translations for all `5,854` renderer dictionary keys and `122` runtime UI phrases, persistent watch-daemon system notifications, native Sidecar panel strings, VS Code extension command manifests (`package.nls.nb.json`, `package.nls.nb-no.json`, `package.nls.no.json`), and documentation (`docs/readme/README.nb-NO.md`), with automatic normalization for `nb`, `nb-NO`, `no`, and `no-NO` locale codes and native `nb-NO` date formatting.
-- **True multi-account CLI profile isolation and credential hardening (#242)**. Adopted `agy`'s native `--app_data_dir` relative profile subdirectory flag paired with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, writing three-slot OAuth token files (including `jetski-standalone-oauth-token`) with `0700` / `0600` permissions while preserving the user's real `HOME` / `USERPROFILE` and developer toolchains without OS keyring fallback. Stripped all plaintext OAuth tokens from macOS / Linux terminal launch commands and Windows runner scripts, masked `launch-cli --dry-run` token previews to trailing 4-character fingerprints, and switched Windows runner scripts to unique per-launch filenames with automatic post-run self-deletion.
-- **Coexistence-friendly `--pure-meter-only` CLI install flag (#245)**. Whitelisted and documented `node cli.js install --pure-meter-only` so users running custom client builds or third-party patches can inject context telemetry hooks alone while skipping proxy and localization hooks.
+- **SSRF-hardened, redacted `autoSwitch` and low-quota Webhook notifications (#242)**. Added a Webhook notification panel under "Accounts & Quotas -> Auto-Switch" with 6 built-in payload templates (`Generic JSON`, `Bark`, `Telegram`, `Feishu`, `WeCom`, and `Discord`) covering auto-switch completions, fallback exhaustion alerts, and low-quota warnings, complete with one-click live test delivery and localized error messages across all 21 UI languages. Enforced end-to-end SSRF and privacy protections: allowing only `https://` or loopback `http://` targets, blocking uncompressed IPv6, IPv4-mapped IPv6, cloud metadata endpoints, and DNS rebinding, stripping all OAuth tokens, full emails, and local paths from outgoing payloads, masking secret URL segments in settings UI, and deduplicating low-quota alerts per reset cycle with a 30-minute cooldown.
+- **Zero-token local "Copy Handoff Prompt" generator**. Added a one-click "Copy Handoff Prompt" action in the Full Session Panel header that deterministically distills the current session goal, context occupancy, Top 8 active read/write files, completed and pending task checklist items, and recent unresolved error summary into a concise Markdown handoff prompt (`<= 1,800` characters, localized across all 21 UI languages) with zero LLM calls and zero token cost.
+- **Weekly quota burn-rate pacing forecast and 5-minute Prompt Cache warmth HUD**. Added linear burn-rate pacing calculation (`computeWeeklyQuotaPacing`) to weekly quota bars and account cards, quietly surfacing a compact amber early-exhaustion warning only when burn pace reaches `>= 1.25x` with an estimated shortfall of `>= 3` hours while staying invisible at healthy paces. Added a zero-idle-timer 5-minute Prompt Cache warmth indicator (`computePromptCacheWarmth`) to the compact panel for `>= 30k` context sessions (`warm` / `expiring` / `cold`, halting updates automatically when hidden or cold), including cache re-warm write-cost hints on `>= 60k` cold sessions recommending `/compact` or copying a handoff prompt before continuing.
+- **Per-agent `cacheBreak` isolation and 3-way cache-break root-cause attribution**. Isolated context and request timing tracking per agent identity (`agentRole:agentName`) so spawned subagents starting fresh during high-context main-agent sessions are no longer misclassified as compactions or cache breaks. Measured 5-minute idle expiration strictly from the gap between the previous same-agent request end and current request start, exposing `model_switch`, `idle_ttl` (`>5m`), and `prefix_mutated` root causes and breakdown counts in Full Session Panel `cache_break` tooltips and request detail drawers.
 
 ### Performance & Fixes
 
-- **Post-compaction measured token backfill and `cacheCreationInputTokens` billing identity closure (#258, PR #261)**. Rejected inflated post-compaction host estimates that exceed pre-compaction context occupancy, falling back to local median estimates until the first valid completed post-checkpoint request backfills and locks actual measured context savings—fixing sessions stuck showing `0 · 0.0%` released after compaction. Closed the `cacheCreationInputTokens` accounting identity across `totalTokens`, cache hit rate denominators, `cacheBreak` detection, and reference API cost calculation.
-- **1MB chunked `.jsonl` streaming parser and FNV-1a full rolling-hash idle poll short-circuiting**. Upgraded large transcript and timeline readers to scan line-by-line in reusable 1MB byte chunks for constant peak memory on multi-hundred-MB logs, complete with cross-chunk 32-byte rolling anchors, `>32MB` oversized line index preservation, timeline `inode` + header/tail replacement self-healing, and immediate ingestion of trailing un-newlined valid JSON records. Upgraded Full Session Panel idle polling to a zero-allocation 32-bit FNV-1a rolling hash over all calls, turns, subagent links, task statuses, context inventory items, and compaction events, resetting cleanly on theme or language changes.
-- **NTFS Junction and directory symlink support for `~/.gemini/config` (#259, PR #260)**. Fixed false-positive `symlinkBlocked` rejections and bogus `hooks.json` corruption warnings in `Rehydrate` and `AutoGuard` when `~/.gemini/config` or an ancestor directory is mounted via a Windows NTFS Junction or directory symlink, while preserving child-path symlink escape checks and case-insensitive macOS APFS compatibility.
+- **Isolated CLI interactive onboarding sync, token pre-refresh, and default model upgrade (#242)**. Fixed isolated `--app_data_dir` CLI interactive sessions stalling on first-run onboarding or workspace trust prompts by syncing completed `onboarding` state and `trustedWorkspaces`, pre-refreshing expiring OAuth tokens before launch, upgrading the default CLI model to `gemini-4-carbon-high`, and detecting ToS-disabled accounts.
+- **Norwegian Bokmål (`nb-NO`) translation refinements and 21-README `enhance` CLI flag fixes (PR #262)**. Refined `nb-NO` renderer dictionary strings and VS Code status bar labels, completed the Norwegian installation, CLI, and VS Code guide (`docs/readme/README.nb-NO.md`), and corrected `enhance` CLI flag examples to `--title` and `--brand` across all 21 localized README files.
+- **Nested `<details>` auto-expansion in settings search and immediate masked Webhook UI sync**. Fixed settings search navigation so jumping directly to a `<details>` element (such as `Webhook` / `Telegram` / `Bark`) automatically expands the target section, and ensured saving Webhook settings immediately refreshes the masked URL input and active status pill.
 
 ### Credits
 
-- Thanks to @2730184513 for contributing the post-compaction measured token backfill fix (`PR #261`, `#258`) and `~/.gemini/config` NTFS Junction / directory symlink support (`PR #260`, `#259`).
-- Thanks to @pinelliazz for suggesting Norwegian Bokmål localization (`#252`).
-- Thanks to @Dabuguo9jiaru (`#242`) and @uxhao-o (`#245`) for detailed real-device testing feedback and patch-coexistence verification.
+- Thanks to @pinelliazz for refining Norwegian Bokmål (`nb-NO`) panel and VS Code translations, completing the Norwegian README, and spotting the `enhance` CLI flag example typo (`PR #262`).
+- Thanks to @Dabuguo9jiaru for proposing remote auto-switch / low-quota notifications and providing real-device multi-account CLI feedback (`#242`).
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
