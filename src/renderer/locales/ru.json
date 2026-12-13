@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Отправить тест",
   "ns.webhook.testing": "Отправка тестового уведомления...",
   "ns.webhook.testOk": "Тестовое уведомление доставлено (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Ошибка теста · {reason}"
+  "ns.webhook.testFail": "Ошибка теста · {reason}",
+  "ns.webhook.err.empty_url": "Сначала укажите корректный URL Webhook",
+  "ns.webhook.err.invalid_url": "Недопустимый формат URL Webhook",
+  "ns.webhook.err.https_required": "Удалённые URL Webhook должны использовать https://",
+  "ns.webhook.err.credentials_forbidden": "Встроенные учётные данные в URL Webhook запрещены",
+  "ns.webhook.err.ssrf_blocked_ip": "Целевой адрес попадает в запрещённый внутренний диапазон или метаданные облака",
+  "ns.webhook.err.masked_without_existing": "Обнаружена маска; вставьте полный URL Webhook заново",
+  "ns.webhook.err.timeout": "Превышено время ожидания запроса (5s)",
+  "ns.webhook.err.http_status": "Удалённый сервер вернул HTTP {code}",
+  "ns.webhook.err.network_error": "Ошибка сетевого подключения; проверьте URL и доступность сети"
 }

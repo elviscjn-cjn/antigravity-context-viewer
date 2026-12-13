@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Envoyer un test",
   "ns.webhook.testing": "Envoi de la notification de test...",
   "ns.webhook.testOk": "Notification de test livrée (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Échec du test · {reason}"
+  "ns.webhook.testFail": "Échec du test · {reason}",
+  "ns.webhook.err.empty_url": "Veuillez d'abord saisir une URL de Webhook valide",
+  "ns.webhook.err.invalid_url": "Format d'URL de Webhook invalide",
+  "ns.webhook.err.https_required": "Les URL de Webhook distantes doivent utiliser https://",
+  "ns.webhook.err.credentials_forbidden": "Les identifiants intégrés ne sont pas autorisés dans les URL de Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "L'adresse cible correspond à une plage interne ou de métadonnées cloud restreinte",
+  "ns.webhook.err.masked_without_existing": "Espace réservé masqué détecté ; veuillez coller l'URL complète du Webhook",
+  "ns.webhook.err.timeout": "Délai d'attente de la requête dépassé (5s)",
+  "ns.webhook.err.http_status": "Le serveur distant a renvoyé HTTP {code}",
+  "ns.webhook.err.network_error": "Échec de la connexion réseau ; vérifiez l'URL et la connectivité"
 }

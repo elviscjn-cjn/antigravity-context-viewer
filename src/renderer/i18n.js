@@ -4993,6 +4993,15 @@ const PANEL_I18N = {
   'ns.webhook.testing': { 'zh-CN': "正在发送测试通知...", 'zh-TW': "正在傳送測試通知...", en: "Sending test notification..." },
   'ns.webhook.testOk': { 'zh-CN': "测试通知已送达 (HTTP {code} · {ms}ms)", 'zh-TW': "測試通知已送達 (HTTP {code} · {ms}ms)", en: "Test notification delivered (HTTP {code} · {ms}ms)" },
   'ns.webhook.testFail': { 'zh-CN': "测试发送失败 · {reason}", 'zh-TW': "測試傳送失敗 · {reason}", en: "Test failed · {reason}" },
+  'ns.webhook.err.empty_url': { 'zh-CN': "请先填写有效的 Webhook 通知地址", 'zh-TW': "請先填寫有效的 Webhook 通知位址", en: "Please enter a valid Webhook URL first" },
+  'ns.webhook.err.invalid_url': { 'zh-CN': "Webhook 地址格式无效", 'zh-TW': "Webhook 位址格式無效", en: "Invalid Webhook URL format" },
+  'ns.webhook.err.https_required': { 'zh-CN': "远程 Webhook 地址必须使用 https:// 协议", 'zh-TW': "遠端 Webhook 位址必須使用 https:// 協定", en: "Remote Webhook URLs must use https://" },
+  'ns.webhook.err.credentials_forbidden': { 'zh-CN': "Webhook 地址不允许内嵌用户名或密码凭据", 'zh-TW': "Webhook 位址不允許內嵌使用者名稱或密碼憑證", en: "Embedded credentials are not allowed in Webhook URLs" },
+  'ns.webhook.err.ssrf_blocked_ip': { 'zh-CN': "目标地址命中受限内网或云元数据网段，已安全拦截", 'zh-TW': "目標位址命中受限內網或雲端中繼資料網段，已安全攔截", en: "Target address hits restricted internal or cloud metadata range" },
+  'ns.webhook.err.masked_without_existing': { 'zh-CN': "检测到掩码占位符，请重新粘贴完整的 Webhook 地址后再保存", 'zh-TW': "偵測到遮罩佔位符，請重新貼上完整的 Webhook 位址後再儲存", en: "Masked placeholder detected; please paste the full Webhook URL" },
+  'ns.webhook.err.timeout': { 'zh-CN': "请求超时 (5s)", 'zh-TW': "請求逾時 (5s)", en: "Request timed out (5s)" },
+  'ns.webhook.err.http_status': { 'zh-CN': "远端返回 HTTP {code}", 'zh-TW': "遠端傳回 HTTP {code}", en: "Remote returned HTTP {code}" },
+  'ns.webhook.err.network_error': { 'zh-CN': "网络连接失败，请检查地址与网络连通性", 'zh-TW': "網路連線失敗，請檢查位址與網路連通性", en: "Network connection failed; please check the URL and connectivity" },
 };
 
 function tForLang(lang, key, vars = null) {
@@ -5875,5 +5884,44 @@ function formatProxyStatusMessage(payload, fallbackKey = '', lang = currentPanel
     if (raw) return translateBackendText(raw);
   }
   return fallbackKey ? tr(fallbackKey) : '';
+}
+
+const WEBHOOK_ERROR_CODE_KEY_MAP = Object.freeze({
+  empty_url: 'ns.webhook.err.empty_url',
+  invalid_url: 'ns.webhook.err.invalid_url',
+  url_too_long: 'ns.webhook.err.invalid_url',
+  missing_host: 'ns.webhook.err.invalid_url',
+  invalid_ipv4: 'ns.webhook.err.invalid_url',
+  invalid_config: 'ns.webhook.err.invalid_url',
+  invalid_provider: 'ns.webhook.err.invalid_url',
+  invalid_webhook: 'ns.webhook.err.invalid_url',
+  https_required: 'ns.webhook.err.https_required',
+  invalid_protocol: 'ns.webhook.err.https_required',
+  credentials_forbidden: 'ns.webhook.err.credentials_forbidden',
+  ssrf_blocked_ip: 'ns.webhook.err.ssrf_blocked_ip',
+  metadata_host_forbidden: 'ns.webhook.err.ssrf_blocked_ip',
+  ip_obfuscation_forbidden: 'ns.webhook.err.ssrf_blocked_ip',
+  masked_without_existing: 'ns.webhook.err.masked_without_existing',
+  timeout: 'ns.webhook.err.timeout',
+  http_status: 'ns.webhook.err.http_status',
+  network_error: 'ns.webhook.err.network_error'
+});
+
+function resolveWebhookErrorText(out, langOpt = null) {
+  const tr = (k, vars = null) => (langOpt ? tForLang(langOpt, k, vars) : t(k, vars));
+  if (out && typeof out === 'object') {
+    const code = String(out.code || '').trim();
+    const mappedKey = code ? WEBHOOK_ERROR_CODE_KEY_MAP[code] : null;
+    if (mappedKey) {
+      if (mappedKey === 'ns.webhook.err.http_status') {
+        return tr(mappedKey, { code: Number(out.statusCode || 0) || 500 });
+      }
+      return tr(mappedKey);
+    }
+    if (out.error) {
+      return langOpt ? translateBackendText(out.error, langOpt) : translateBackendText(out.error);
+    }
+  }
+  return tr('accounts.actionFail');
 }
 

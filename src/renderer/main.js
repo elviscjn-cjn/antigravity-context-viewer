@@ -43607,12 +43607,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               webhookUiFeedback = { busy: false, tone: 'ok', text: t('prefs.saved') };
               showNativeSettingsToast(t('prefs.saved'));
             } else {
-              const reason = translateBackendText(out?.error || t('accounts.actionFail'));
+              const reason = resolveWebhookErrorText(out);
               const errTxt = t('prefs.saveError', { reason });
               webhookUiFeedback = { busy: false, tone: 'error', text: errTxt };
               showNativeSettingsToast(errTxt);
             }
             renderAccountsOverviewSection();
+            syncHostSettingsUi();
           })();
         } else if (actionName === 'testWebhook') {
           void (async () => {
@@ -43624,7 +43625,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               webhookUiFeedback = { busy: false, tone: 'ok', text: msg };
               showNativeSettingsToast(msg);
             } else {
-              const reason = translateBackendText(out?.error || t('accounts.actionFail'));
+              const reason = resolveWebhookErrorText(out);
               const msg = t('ns.webhook.testFail', { reason });
               webhookUiFeedback = { busy: false, tone: 'error', text: msg };
               showNativeSettingsToast(msg);

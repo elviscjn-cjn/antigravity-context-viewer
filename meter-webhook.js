@@ -89,37 +89,68 @@ function scrubSensitiveText(input, maxLen = 180) {
 }
 
 function isBlockedTargetIpAddress(ipRaw, allowLoopback = false) {
-  const ip = String(ipRaw || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const raw = String(ipRaw || '').trim();
+  if (!raw || raw.includes('%')) return true;
+  const ip = raw.toLowerCase().replace(/^\[|\]$/g, '');
   if (!ip) return true;
   if (ip === '127.0.0.1' || ip === '::1') {
     return !allowLoopback;
   }
   if (ip === '0.0.0.0' || ip === '::' || ip === '0:0:0:0:0:0:0:0') return true;
 
-  // IPv4-mapped IPv6 (e.g. ::ffff:169.254.169.254 or ::ffff:a9fe:a9fe)
-  if (ip.startsWith('::ffff:')) {
-    const tail = ip.slice(7);
-    if (net.isIP(tail) === 4) {
-      return isBlockedTargetIpAddress(tail, allowLoopback);
-    }
-    if (/^(?:0+:0+|a9fe:[0-9a-f]+|7f[0-9a-f]{2}:[0-9a-f]+)$/i.test(tail)) {
-      return !(allowLoopback && tail === '7f00:1');
-    }
-  }
-
   if (net.isIP(ip) === 4) {
     const parts = ip.split('.').map(Number);
     if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
     if (parts[0] === 0) return true; // 0.0.0.0/8
     if (parts[0] === 169 && parts[1] === 254) return true; // 169.254.0.0/16 云元数据与链路本地
+    if (parts[0] === 100 && parts[1] === 100 && parts[2] === 100 && parts[3] === 200) return true; // 阿里云 ECS 元数据 100.100.100.200
     if (parts[0] === 127) return !allowLoopback || ip !== '127.0.0.1';
     return false;
   }
 
   if (net.isIP(ip) === 6) {
-    // fe80::/10 链路本地与 :: 未指定地址
-    if (/^fe[89ab][0-9a-f]:/i.test(ip)) return true;
+    let normIp = ip;
+    try {
+      normIp = new URL(`http://[${ip}]/`).hostname.slice(1, -1).toLowerCase();
+    } catch {
+      return true;
+    }
+    if (normIp === '::1') return !allowLoopback;
+    if (normIp === '::') return true;
+    if (normIp === 'fd00:ec2::254') return true; // AWS IPv6 IMDSv2 云元数据地址
+    if (/^fe[89ab][0-9a-f]:/i.test(normIp)) return true; // fe80::/10 链路本地
+
+    // IPv4-mapped IPv6 (::ffff:w.x.y.z / ::ffff:hi16:lo16) 与已废弃 IPv4-compatible IPv6 (::hi16:lo16)
+    if (normIp.startsWith('::ffff:')) {
+      const tail = normIp.slice(7);
+      if (net.isIP(tail) === 4) {
+        return isBlockedTargetIpAddress(tail, allowLoopback);
+      }
+      const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(tail);
+      if (hexMatch) {
+        const hi = parseInt(hexMatch[1], 16);
+        const lo = parseInt(hexMatch[2], 16);
+        const mappedIpv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+        return isBlockedTargetIpAddress(mappedIpv4, allowLoopback);
+      }
+      return true;
+    }
+    const compatMatch = /^::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(normIp);
+    if (compatMatch) {
+      const hi = parseInt(compatMatch[1], 16);
+      const lo = parseInt(compatMatch[2], 16);
+      const compatIpv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isBlockedTargetIpAddress(compatIpv4, allowLoopback);
+    }
     return false;
+  }
+
+  if (ip.startsWith('::ffff:')) {
+    const tail = ip.slice(7);
+    if (net.isIP(tail) === 4) {
+      return isBlockedTargetIpAddress(tail, allowLoopback);
+    }
+    return true;
   }
 
   return false;
@@ -319,10 +350,7 @@ function mergeWebhookConfigWithExisting(incoming, existingRaw) {
     const candidate = String(incoming.url ?? '').trim();
     if (!candidate) {
       resolvedUrl = '';
-    } else if (
-      existing.url
-      && (isMaskedWebhookUrl(candidate) || candidate === maskWebhookUrl(existing.url))
-    ) {
+    } else if (existing.url && candidate === maskWebhookUrl(existing.url)) {
       resolvedUrl = existing.url;
     } else {
       if (isMaskedWebhookUrl(candidate)) {
@@ -604,6 +632,7 @@ function postSingleHttpJson(urlObj, isLoopback, headers, bodyStr, timeoutMs = 50
         const snippet = Buffer.concat(chunks).toString('utf8').slice(0, 200);
         finish({
           ok,
+          code: ok ? null : 'http_status',
           statusCode,
           retryable: statusCode === 429 || statusCode >= 500,
           error: ok ? null : `HTTP ${statusCode}${snippet ? ` · ${scrubSensitiveText(snippet, 80)}` : ''}`
@@ -613,16 +642,17 @@ function postSingleHttpJson(urlObj, isLoopback, headers, bodyStr, timeoutMs = 50
 
     req.setTimeout(timeoutMs, () => {
       req.destroy();
-      finish({ ok: false, statusCode: 0, retryable: true, error: '请求超时 (5s)' });
+      finish({ ok: false, code: 'timeout', statusCode: 0, retryable: true, error: 'Request timed out (5s)' });
     });
 
     req.on('error', (err) => {
       const isSsrf = err && err.code === 'ESSRFBLOCKED';
       finish({
         ok: false,
+        code: isSsrf ? 'ssrf_blocked_ip' : 'network_error',
         statusCode: 0,
         retryable: !isSsrf,
-        error: isSsrf ? '目标域名解析命中受限内网/元数据地址，已拦截' : scrubSensitiveText(err?.message || '网络连接失败', 100)
+        error: isSsrf ? 'SSRF target IP blocked' : scrubSensitiveText(err?.message || 'Network connection failed', 100)
       });
     });
 
@@ -686,6 +716,7 @@ async function sendWebhookNotification(configRaw, eventInput = {}, options = {})
       return {
         ok: lastRes.ok,
         skipped: false,
+        code: lastRes.ok ? null : (lastRes.code || 'network_error'),
         provider,
         event: safeData.event,
         statusCode: lastRes.statusCode,
@@ -701,12 +732,13 @@ async function sendWebhookNotification(configRaw, eventInput = {}, options = {})
   return {
     ok: false,
     skipped: false,
+    code: lastRes?.code || 'network_error',
     provider,
     event: safeData.event,
     statusCode: lastRes?.statusCode || 0,
     durationMs: lastRes?.durationMs || 0,
     attempts: maxRetries + 1,
-    error: lastRes?.error || '发送失败'
+    error: lastRes?.error || 'Network connection failed'
   };
 }
 
@@ -717,6 +749,7 @@ module.exports = {
   QUOTA_LOW_MIN_COOLDOWN_MS,
   maskEmailStrict,
   scrubSensitiveText,
+  isBlockedTargetIpAddress,
   validateWebhookTargetUrl,
   maskWebhookUrl,
   isMaskedWebhookUrl,

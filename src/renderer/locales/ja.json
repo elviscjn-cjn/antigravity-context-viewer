@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "テスト通知を送信",
   "ns.webhook.testing": "テスト通知を送信中...",
   "ns.webhook.testOk": "テスト通知を配信しました (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "テスト送信失敗 · {reason}"
+  "ns.webhook.testFail": "テスト送信失敗 · {reason}",
+  "ns.webhook.err.empty_url": "有効な Webhook URL を先に入力してください",
+  "ns.webhook.err.invalid_url": "Webhook URL の形式が無効です",
+  "ns.webhook.err.https_required": "リモートの Webhook URL には https:// が必要です",
+  "ns.webhook.err.credentials_forbidden": "Webhook URL に認証情報を埋め込むことはできません",
+  "ns.webhook.err.ssrf_blocked_ip": "宛先が制限された内部ネットワークまたはクラウドメタデータ範囲に該当するためブロックしました",
+  "ns.webhook.err.masked_without_existing": "マスク記号が含まれています。完全な Webhook URL を貼り付けてください",
+  "ns.webhook.err.timeout": "リクエストがタイムアウトしました (5s)",
+  "ns.webhook.err.http_status": "リモートが HTTP {code} を返しました",
+  "ns.webhook.err.network_error": "ネットワーク接続に失敗しました。URL と通信状態を確認してください"
 }

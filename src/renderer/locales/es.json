@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Enviar prueba",
   "ns.webhook.testing": "Enviando notificación de prueba...",
   "ns.webhook.testOk": "Notificación de prueba entregada (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Error en prueba · {reason}"
+  "ns.webhook.testFail": "Error en prueba · {reason}",
+  "ns.webhook.err.empty_url": "Introduce primero una URL de Webhook válida",
+  "ns.webhook.err.invalid_url": "Formato de URL de Webhook no válido",
+  "ns.webhook.err.https_required": "Las URL remotas de Webhook deben usar https://",
+  "ns.webhook.err.credentials_forbidden": "No se permiten credenciales incrustadas en la URL del Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "La dirección de destino pertenece a un rango interno o de metadatos en la nube restringido",
+  "ns.webhook.err.masked_without_existing": "Marcador enmascarado detectado; pega la URL completa del Webhook",
+  "ns.webhook.err.timeout": "Tiempo de espera agotado (5s)",
+  "ns.webhook.err.http_status": "El servidor remoto devolvió HTTP {code}",
+  "ns.webhook.err.network_error": "Error de conexión de red; verifica la URL y la conectividad"
 }

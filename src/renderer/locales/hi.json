@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "टेस्ट भेजें",
   "ns.webhook.testing": "टेस्ट सूचना भेजी जा रही है...",
   "ns.webhook.testOk": "टेस्ट सूचना पहुँची (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "टेस्ट विफल · {reason}"
+  "ns.webhook.testFail": "टेस्ट विफल · {reason}",
+  "ns.webhook.err.empty_url": "कृपया पहले एक मान्य Webhook URL दर्ज करें",
+  "ns.webhook.err.invalid_url": "अमान्य Webhook URL प्रारूप",
+  "ns.webhook.err.https_required": "रिमोट Webhook URL में https:// का उपयोग अनिवार्य है",
+  "ns.webhook.err.credentials_forbidden": "Webhook URL में एम्बेडेड क्रेडेंशियल की अनुमति नहीं है",
+  "ns.webhook.err.ssrf_blocked_ip": "लक्ष्य पता प्रतिबंधित आंतरिक या क्लाउड मेटाडेटा श्रेणी में आता है",
+  "ns.webhook.err.masked_without_existing": "मास्क किया गया प्लेसहोल्डर मिला; कृपया पूरा Webhook URL पेस्ट करें",
+  "ns.webhook.err.timeout": "अनुरोध का समय समाप्त हो गया (5s)",
+  "ns.webhook.err.http_status": "रिमोट सर्वर ने HTTP {code} लौटाया",
+  "ns.webhook.err.network_error": "नेटवर्क कनेक्शन विफल; कृपया URL और कनेक्टिविटी जाँचें"
 }

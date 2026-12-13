@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Kirim Tes",
   "ns.webhook.testing": "Mengirim notifikasi tes...",
   "ns.webhook.testOk": "Notifikasi tes terkirim (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Tes gagal · {reason}"
+  "ns.webhook.testFail": "Tes gagal · {reason}",
+  "ns.webhook.err.empty_url": "Harap masukkan URL Webhook yang valid terlebih dahulu",
+  "ns.webhook.err.invalid_url": "Format URL Webhook tidak valid",
+  "ns.webhook.err.https_required": "URL Webhook jarak jauh wajib menggunakan https://",
+  "ns.webhook.err.credentials_forbidden": "Kredensial tertanam tidak diizinkan dalam URL Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "Alamat tujuan berada pada rentang internal atau metadata cloud yang dibatasi",
+  "ns.webhook.err.masked_without_existing": "Placeholder tersamar terdeteksi; harap tempel URL Webhook lengkap",
+  "ns.webhook.err.timeout": "Permintaan melewati batas waktu (5s)",
+  "ns.webhook.err.http_status": "Server jarak jauh mengembalikan HTTP {code}",
+  "ns.webhook.err.network_error": "Koneksi jaringan gagal; periksa URL dan konektivitas"
 }

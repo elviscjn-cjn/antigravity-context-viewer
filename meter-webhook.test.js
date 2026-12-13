@@ -378,3 +378,163 @@ test('V21-P0-2 (3): 切号成功/失败/低额度全链路集成 —— 零 toke
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('V21-P0-2b (4): 非压缩 IPv6 回环/IPv4 映射地址与阿里云/AWS IPv6 云元数据 SSRF 拦截 + 掩码部分编辑防吞改动 + 21 语错误码零中文残留', async () => {
+  const vm = require('node:vm');
+
+  // 1. 刺 2：验证非缩写 IPv6 回环、IPv4-mapped IPv6、阿里云 100.100.100.200 与 AWS IPv6 fd00:ec2::254 全部精准拦截
+  const blockedTargetsNoLoopback = [
+    '0:0:0:0:0:0:0:1',
+    '0:0:0:0:0:ffff:169.254.169.254',
+    '0:0:0:0:0:ffff:a9fe:a9fe',
+    '0:0:0:0:0:ffff:7f00:1',
+    '::ffff:127.0.0.1',
+    '100.100.100.200',
+    '::ffff:100.100.100.200',
+    '0:0:0:0:0:ffff:6464:64c8',
+    'fd00:ec2::254',
+    'fd00:0ec2:0000:0000:0000:0000:0000:0254',
+    '::169.254.169.254'
+  ];
+  for (const ip of blockedTargetsNoLoopback) {
+    assert.equal(
+      webhook.isBlockedTargetIpAddress(ip, false),
+      true,
+      `allowLoopback=false 时必须拦截目标 IP: ${ip}`
+    );
+  }
+  // allowLoopback=true 时回环地址放行，但元数据地址依然必须拦截
+  assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:0:0:1', true), false);
+  assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:ffff:7f00:1', true), false);
+  assert.equal(webhook.isBlockedTargetIpAddress('0:0:0:0:0:ffff:169.254.169.254', true), true);
+  assert.equal(webhook.isBlockedTargetIpAddress('100.100.100.200', true), true);
+  assert.equal(webhook.isBlockedTargetIpAddress('fd00:ec2::254', true), true);
+
+  for (const badUrl of [
+    'https://100.100.100.200/latest/meta-data/',
+    'https://[fd00:ec2::254]/latest/meta-data/',
+    'https://[0:0:0:0:0:ffff:169.254.169.254]/hook',
+    'https://[0:0:0:0:0:ffff:7f00:1]/hook'
+  ]) {
+    const uCheck = webhook.validateWebhookTargetUrl(badUrl);
+    assert.equal(uCheck.ok, false, `URL 校验必须拦截: ${badUrl}`);
+    assert.equal(uCheck.code, 'ssrf_blocked_ip');
+  }
+
+  // 2. 刺 3：掩码部分编辑严禁静默吞掉用户改动沿用旧 URL
+  const oldFullUrl = 'https://api.telegram.org/bot123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11/sendMessage?chat_id=7788';
+  const existingStored = webhook.sanitizeStoredWebhookConfig({
+    enabled: true,
+    provider: 'telegram',
+    url: oldFullUrl
+  });
+  const exactMasked = webhook.maskWebhookUrl(oldFullUrl);
+  // 完全未改掩码原值 -> 保留旧 URL
+  const keepRes = webhook.mergeWebhookConfigWithExisting({
+    enabled: true,
+    provider: 'telegram',
+    url: exactMasked
+  }, existingStored);
+  assert.equal(keepRes.ok, true);
+  assert.equal(keepRes.config.url, oldFullUrl);
+
+  // 用户在掩码串基础上修改了域名或参数但仍残留 •••• -> 必须明确报错 masked_without_existing！
+  const editedMasked = exactMasked.replace('api.telegram.org', 'custom-proxy.example.com');
+  assert.notEqual(editedMasked, exactMasked);
+  const partialEditRes = webhook.mergeWebhookConfigWithExisting({
+    enabled: true,
+    provider: 'telegram',
+    url: editedMasked
+  }, existingStored);
+  assert.equal(partialEditRes.ok, false, '部分编辑掩码 URL 绝不可静默保存旧 URL');
+  assert.equal(partialEditRes.code, 'masked_without_existing');
+
+  // 3. 刺 1：真实 HTTP 状态异常 / 超时全链路结构化 code 透传 + 20 种非中语言 0 中文残留
+  const slowOrErrSrv = await createLocalWebhookServer((rec, res) => {
+    if (rec.url === '/timeout') {
+      // 故意不响应触发 timeout
+      return;
+    }
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+  });
+  try {
+    const httpErrRes = await webhook.sendWebhookNotification({
+      enabled: true,
+      provider: 'generic',
+      url: `${slowOrErrSrv.baseUrl}/status-403`
+    }, { event: 'test_ping' }, { maxRetries: 0 });
+    assert.equal(httpErrRes.ok, false);
+    assert.equal(httpErrRes.code, 'http_status');
+    assert.equal(httpErrRes.statusCode, 403);
+
+    const timeoutRes = await webhook.sendWebhookNotification({
+      enabled: true,
+      provider: 'generic',
+      url: `${slowOrErrSrv.baseUrl}/timeout`
+    }, { event: 'test_ping' }, { maxRetries: 0, timeoutMs: 80 });
+    assert.equal(timeoutRes.ok, false);
+    assert.equal(timeoutRes.code, 'timeout');
+  } finally {
+    await slowOrErrSrv.close();
+  }
+
+  // 加载 i18n.js 与 18 个 locales/*.json，遍历全部 20 种非中文语言（含 en / nb-NO / ar / de / fr 等）校验 9 类错误码
+  const i18nPath = path.join(__dirname, 'src', 'renderer', 'i18n.js');
+  const localesDir = path.join(__dirname, 'src', 'renderer', 'locales');
+  const localeBundles = {};
+  for (const fn of fs.readdirSync(localesDir)) {
+    if (fn.endsWith('.json')) {
+      localeBundles[fn.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(localesDir, fn), 'utf8'));
+    }
+  }
+  // 刺 5：校验 nb-NO.json 中 ns.webhook.enableDesc 使用地道技术复数 "uten tokens"
+  assert.ok(
+    localeBundles['nb-NO']['ns.webhook.enableDesc'].includes('uten tokens'),
+    'nb-NO.json ns.webhook.enableDesc 应统一使用 uten tokens'
+  );
+
+  const i18nCode = fs.readFileSync(i18nPath, 'utf8');
+  const ctx = {
+    Object, Array, String, Number, Boolean, Set, Map, RegExp, Math, JSON, Date, console,
+    currentPanelLanguage: 'en',
+    AG_LOCALE_BUNDLES: localeBundles,
+    window: { AG_LOCALE_BUNDLES: localeBundles },
+    globalThis: {}
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(`${i18nCode}\n;globalThis.__resolveWhErr = resolveWebhookErrorText; globalThis.__langs = PANEL_LANGUAGES;`, ctx);
+
+  const errorCodesToVerify = [
+    { code: 'empty_url' },
+    { code: 'invalid_url' },
+    { code: 'https_required' },
+    { code: 'credentials_forbidden' },
+    { code: 'ssrf_blocked_ip' },
+    { code: 'masked_without_existing' },
+    { code: 'timeout' },
+    { code: 'http_status', statusCode: 502 },
+    { code: 'network_error' }
+  ];
+  const nonCjkLangs = ctx.__langs
+    .map((l) => l.code)
+    .filter((c) => !['zh-CN', 'zh-TW', 'ja'].includes(c));
+  for (const langCode of nonCjkLangs) {
+    for (const sample of errorCodesToVerify) {
+      const msg = ctx.__resolveWhErr({ ok: false, ...sample, error: '启用 Webhook 通知前请先填写有效的通知地址' }, langCode);
+      assert.ok(msg && !msg.startsWith('ns.webhook.'), `${langCode} / ${sample.code} 必须解析出有效译文`);
+      assert.equal(/[\u4e00-\u9fff]/.test(msg), false, `${langCode} / ${sample.code} 严禁泄漏中文汉字: ${msg}`);
+    }
+  }
+
+  // 4. 刺 4：验证 host-settings.js focusAndScrollTarget 从 target 自身开始展开 <details> 且 main.js saveWebhook 调用 syncHostSettingsUi
+  const hostSettingsSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'host-settings.js'), 'utf8');
+  assert.ok(hostSettingsSrc.includes('let cur = target;'), 'focusAndScrollTarget 必须从 target 自身开始向上展开 <details>');
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'src', 'renderer', 'main.js'), 'utf8');
+  const saveWebhookBlock = mainSrc.slice(mainSrc.indexOf("actionName === 'saveWebhook'"), mainSrc.indexOf("actionName === 'testWebhook'"));
+  assert.ok(
+    saveWebhookBlock.includes('renderAccountsOverviewSection();') && saveWebhookBlock.lastIndexOf('syncHostSettingsUi();') > saveWebhookBlock.indexOf('renderAccountsOverviewSection();'),
+    'saveWebhook 完成后必须显式调用 syncHostSettingsUi() 即时刷新掩码与状态胶囊'
+  );
+});

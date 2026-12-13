@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Gửi thử",
   "ns.webhook.testing": "Đang gửi thông báo thử...",
   "ns.webhook.testOk": "Đã gửi thông báo thử (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Gửi thử thất bại · {reason}"
+  "ns.webhook.testFail": "Gửi thử thất bại · {reason}",
+  "ns.webhook.err.empty_url": "Vui lòng nhập URL Webhook hợp lệ trước",
+  "ns.webhook.err.invalid_url": "Định dạng URL Webhook không hợp lệ",
+  "ns.webhook.err.https_required": "URL Webhook từ xa bắt buộc phải dùng https://",
+  "ns.webhook.err.credentials_forbidden": "Không cho phép nhúng thông tin xác thực trong URL Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "Địa chỉ đích thuộc dải mạng nội bộ hoặc siêu dữ liệu đám mây bị hạn chế",
+  "ns.webhook.err.masked_without_existing": "Phát hiện ký tự che giấu; vui lòng dán lại toàn bộ URL Webhook",
+  "ns.webhook.err.timeout": "Yêu cầu đã hết thời gian chờ (5s)",
+  "ns.webhook.err.http_status": "Máy chủ từ xa trả về HTTP {code}",
+  "ns.webhook.err.network_error": "Kết nối mạng thất bại; vui lòng kiểm tra URL và kết nối"
 }

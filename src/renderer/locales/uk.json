@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Надіслати тест",
   "ns.webhook.testing": "Надсилання тестового сповіщення...",
   "ns.webhook.testOk": "Тестове сповіщення доставлено (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Помилка тесту · {reason}"
+  "ns.webhook.testFail": "Помилка тесту · {reason}",
+  "ns.webhook.err.empty_url": "Спочатку введіть дійсну URL-адресу Webhook",
+  "ns.webhook.err.invalid_url": "Недійсний формат URL-адреси Webhook",
+  "ns.webhook.err.https_required": "Віддалені URL-адреси Webhook мають використовувати https://",
+  "ns.webhook.err.credentials_forbidden": "Вбудовані облікові дані в URL-адресах Webhook заборонені",
+  "ns.webhook.err.ssrf_blocked_ip": "Цільова адреса належить до обмеженого внутрішнього діапазону або метаданих хмари",
+  "ns.webhook.err.masked_without_existing": "Виявлено замаскований заповнювач; вставте повну URL-адресу Webhook",
+  "ns.webhook.err.timeout": "Час очікування запиту вичерпано (5s)",
+  "ns.webhook.err.http_status": "Віддалений сервер повернув HTTP {code}",
+  "ns.webhook.err.network_error": "Помилка мережевого з'єднання; перевірте URL-адресу та підключення"
 }

@@ -1965,8 +1965,8 @@ function createHostSettingsController(deps = {}) {
           setContextSettingsView(root, { view: 'flat', subpage: flatTabId, targetId: opts.targetId || opts.section || null, t });
         }
       }
-      // 如果目标处于未展开的 <details> 或折叠参数区（打字光效/动态背景/高级参数/颜色区）内，自动逐层展开
-      let cur = target.parentElement;
+      // 如果目标自身或其祖先处于未展开的 <details> 或折叠参数区（打字光效/动态背景/高级参数/颜色区）内，自动逐层展开
+      let cur = target;
       while (cur) {
         if (String(cur.tagName || '').toUpperCase() === 'DETAILS' && !cur.open) {
           cur.open = true;

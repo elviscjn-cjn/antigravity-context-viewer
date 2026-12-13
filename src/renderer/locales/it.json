@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Invia test",
   "ns.webhook.testing": "Invio notifica di test...",
   "ns.webhook.testOk": "Notifica di test recapitata (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Test fallito · {reason}"
+  "ns.webhook.testFail": "Test fallito · {reason}",
+  "ns.webhook.err.empty_url": "Inserisci prima un URL Webhook valido",
+  "ns.webhook.err.invalid_url": "Formato URL Webhook non valido",
+  "ns.webhook.err.https_required": "Gli URL Webhook remoti devono usare https://",
+  "ns.webhook.err.credentials_forbidden": "Le credenziali incorporate non sono consentite negli URL Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "L'indirizzo di destinazione rientra in un intervallo interno o di metadati cloud limitato",
+  "ns.webhook.err.masked_without_existing": "Rilevato segnaposto mascherato; incolla l'URL Webhook completo",
+  "ns.webhook.err.timeout": "Richiesta scaduta (5s)",
+  "ns.webhook.err.http_status": "Il server remoto ha restituito HTTP {code}",
+  "ns.webhook.err.network_error": "Connessione di rete non riuscita; verifica URL e connettività"
 }

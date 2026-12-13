@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Wyślij test",
   "ns.webhook.testing": "Wysyłanie powiadomienia testowego...",
   "ns.webhook.testOk": "Powiadomienie testowe dostarczone (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Test nieudany · {reason}"
+  "ns.webhook.testFail": "Test nieudany · {reason}",
+  "ns.webhook.err.empty_url": "Najpierw wprowadź prawidłowy adres URL Webhooka",
+  "ns.webhook.err.invalid_url": "Nieprawidłowy format adresu URL Webhooka",
+  "ns.webhook.err.https_required": "Zdalne adresy URL Webhooka muszą używać protokołu https://",
+  "ns.webhook.err.credentials_forbidden": "Osadzone dane logowania nie są dozwolone w adresach URL Webhooka",
+  "ns.webhook.err.ssrf_blocked_ip": "Adres docelowy należy do zastrzeżonego zakresu wewnętrznego lub metadanych chmury",
+  "ns.webhook.err.masked_without_existing": "Wykryto zamaskowany symbol zastępczy; wklej pełny adres URL Webhooka",
+  "ns.webhook.err.timeout": "Przekroczono limit czasu żądania (5s)",
+  "ns.webhook.err.http_status": "Serwer zdalny zwrócił HTTP {code}",
+  "ns.webhook.err.network_error": "Połączenie sieciowe nie powiodło się; sprawdź adres URL i łączność"
 }

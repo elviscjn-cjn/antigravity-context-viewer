@@ -8808,6 +8808,7 @@ function createAccountsManager(options = {}) {
     });
     return {
       ok: Boolean(testRes.ok),
+      code: testRes.ok ? null : (testRes.code || 'network_error'),
       statusCode: testRes.statusCode || 0,
       durationMs: testRes.durationMs || 0,
       provider: testRes.provider || merged.config.provider,

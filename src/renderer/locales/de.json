@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Test senden",
   "ns.webhook.testing": "Testbenachrichtigung wird gesendet...",
   "ns.webhook.testOk": "Testbenachrichtigung zugestellt (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Test fehlgeschlagen · {reason}"
+  "ns.webhook.testFail": "Test fehlgeschlagen · {reason}",
+  "ns.webhook.err.empty_url": "Bitte zuerst eine gültige Webhook-URL eingeben",
+  "ns.webhook.err.invalid_url": "Ungültiges Webhook-URL-Format",
+  "ns.webhook.err.https_required": "Entfernte Webhook-URLs müssen https:// verwenden",
+  "ns.webhook.err.credentials_forbidden": "Eingebettete Zugangsdaten sind in Webhook-URLs nicht erlaubt",
+  "ns.webhook.err.ssrf_blocked_ip": "Zieladresse liegt in einem gesperrten internen oder Cloud-Metadaten-Bereich",
+  "ns.webhook.err.masked_without_existing": "Maskierter Platzhalter erkannt; bitte die vollständige Webhook-URL einfügen",
+  "ns.webhook.err.timeout": "Zeitüberschreitung der Anfrage (5s)",
+  "ns.webhook.err.http_status": "Gegenstelle meldete HTTP {code}",
+  "ns.webhook.err.network_error": "Netzwerkverbindung fehlgeschlagen; bitte URL und Verbindung prüfen"
 }

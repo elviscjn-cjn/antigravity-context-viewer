@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Test verzenden",
   "ns.webhook.testing": "Testmelding verzenden...",
   "ns.webhook.testOk": "Testmelding afgeleverd (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Test mislukt · {reason}"
+  "ns.webhook.testFail": "Test mislukt · {reason}",
+  "ns.webhook.err.empty_url": "Voer eerst een geldige Webhook-URL in",
+  "ns.webhook.err.invalid_url": "Ongeldige indeling van Webhook-URL",
+  "ns.webhook.err.https_required": "Externe Webhook-URL's moeten https:// gebruiken",
+  "ns.webhook.err.credentials_forbidden": "Ingebedde inloggegevens zijn niet toegestaan in Webhook-URL's",
+  "ns.webhook.err.ssrf_blocked_ip": "Doeladres valt binnen een afgeschermd intern of cloudmetadata-bereik",
+  "ns.webhook.err.masked_without_existing": "Gemaskeerde plaatshouder gedetecteerd; plak de volledige Webhook-URL",
+  "ns.webhook.err.timeout": "Time-out van verzoek (5s)",
+  "ns.webhook.err.http_status": "Externe server retourneerde HTTP {code}",
+  "ns.webhook.err.network_error": "Netwerkverbinding mislukt; controleer de URL en verbinding"
 }

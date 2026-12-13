@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "Enviar teste",
   "ns.webhook.testing": "Enviando notificação de teste...",
   "ns.webhook.testOk": "Notificação de teste entregue (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "Falha no teste · {reason}"
+  "ns.webhook.testFail": "Falha no teste · {reason}",
+  "ns.webhook.err.empty_url": "Insira primeiro uma URL de Webhook válida",
+  "ns.webhook.err.invalid_url": "Formato de URL de Webhook inválido",
+  "ns.webhook.err.https_required": "URLs remotas de Webhook devem usar https://",
+  "ns.webhook.err.credentials_forbidden": "Credenciais embutidas não são permitidas em URLs de Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "O endereço de destino atinge uma faixa interna ou de metadados de nuvem restrita",
+  "ns.webhook.err.masked_without_existing": "Marcador mascarado detectado; cole a URL completa do Webhook",
+  "ns.webhook.err.timeout": "Tempo limite da requisição esgotado (5s)",
+  "ns.webhook.err.http_status": "O servidor remoto retornou HTTP {code}",
+  "ns.webhook.err.network_error": "Falha na conexão de rede; verifique a URL e a conectividade"
 }

@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "테스트 알림 전송",
   "ns.webhook.testing": "테스트 알림 전송 중...",
   "ns.webhook.testOk": "테스트 알림 전달됨 (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "테스트 전송 실패 · {reason}"
+  "ns.webhook.testFail": "테스트 전송 실패 · {reason}",
+  "ns.webhook.err.empty_url": "먼저 유효한 Webhook URL을 입력하세요",
+  "ns.webhook.err.invalid_url": "잘못된 Webhook URL 형식입니다",
+  "ns.webhook.err.https_required": "원격 Webhook URL은 https://를 사용해야 합니다",
+  "ns.webhook.err.credentials_forbidden": "Webhook URL에 자격 증명을 포함할 수 없습니다",
+  "ns.webhook.err.ssrf_blocked_ip": "대상 주소가 제한된 내부망 또는 클라우드 메타데이터 대역에 해당하여 차단되었습니다",
+  "ns.webhook.err.masked_without_existing": "마스킹된 자리 표시자가 감지되었습니다. 전체 Webhook URL을 다시 붙여넣어 주세요",
+  "ns.webhook.err.timeout": "요청 시간 초과 (5s)",
+  "ns.webhook.err.http_status": "원격 서버가 HTTP {code} 상태를 반환했습니다",
+  "ns.webhook.err.network_error": "네트워크 연결에 실패했습니다. URL과 연결 상태를 확인하세요"
 }

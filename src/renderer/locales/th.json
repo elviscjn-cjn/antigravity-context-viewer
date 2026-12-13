@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "ส่งข้อความทดสอบ",
   "ns.webhook.testing": "กำลังส่งการแจ้งเตือนทดสอบ...",
   "ns.webhook.testOk": "ส่งการแจ้งเตือนทดสอบแล้ว (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "ส่งทดสอบล้มเหลว · {reason}"
+  "ns.webhook.testFail": "ส่งทดสอบล้มเหลว · {reason}",
+  "ns.webhook.err.empty_url": "โปรดกรอก Webhook URL ที่ถูกต้องก่อน",
+  "ns.webhook.err.invalid_url": "รูปแบบ Webhook URL ไม่ถูกต้อง",
+  "ns.webhook.err.https_required": "Webhook URL ระยะไกลต้องใช้โปรโตคอล https://",
+  "ns.webhook.err.credentials_forbidden": "ไม่อนุญาตให้ฝังข้อมูลรับรองไว้ใน Webhook URL",
+  "ns.webhook.err.ssrf_blocked_ip": "ที่อยู่ปลายทางตรงกับช่วงเครือข่ายภายในหรือข้อมูลเมตาของคลาวด์ที่ถูกจำกัด",
+  "ns.webhook.err.masked_without_existing": "ตรวจพบตัวยึดตำแหน่งแบบซ่อนข้อมูล โปรดวาง Webhook URL แบบเต็มอีกครั้ง",
+  "ns.webhook.err.timeout": "คำขอหมดเวลา (5s)",
+  "ns.webhook.err.http_status": "เซิร์ฟเวอร์ปลายทางตอบกลับ HTTP {code}",
+  "ns.webhook.err.network_error": "การเชื่อมต่อเครือข่ายล้มเหลว โปรดตรวจสอบ URL และการเชื่อมต่อ"
 }

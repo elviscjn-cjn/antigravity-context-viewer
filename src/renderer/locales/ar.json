@@ -6005,5 +6005,14 @@
   "ns.webhook.testBtn": "إرسال اختبار",
   "ns.webhook.testing": "جارٍ إرسال إشعار الاختبار...",
   "ns.webhook.testOk": "تم تسليم إشعار الاختبار (HTTP {code} · {ms}ms)",
-  "ns.webhook.testFail": "فشل الاختبار · {reason}"
+  "ns.webhook.testFail": "فشل الاختبار · {reason}",
+  "ns.webhook.err.empty_url": "يرجى إدخال عنوان URL صالح لـ Webhook أولاً",
+  "ns.webhook.err.invalid_url": "تنسيق عنوان URL لـ Webhook غير صالح",
+  "ns.webhook.err.https_required": "يجب أن تستخدم عناوين Webhook البعيدة بروتوكول https://",
+  "ns.webhook.err.credentials_forbidden": "لا يُسمح بتضمين بيانات الاعتماد داخل عنوان Webhook",
+  "ns.webhook.err.ssrf_blocked_ip": "عنوان الهدف يطابق نطاق شبكة داخلية أو بيانات وصفية سحابية محظورة",
+  "ns.webhook.err.masked_without_existing": "تم اكتشاف عنصر نائب مقنّع؛ يرجى لصق عنوان URL الكامل لـ Webhook",
+  "ns.webhook.err.timeout": "انتهت مهلة الطلب (5s)",
+  "ns.webhook.err.http_status": "أعاد الخادم البعيد حالة HTTP {code}",
+  "ns.webhook.err.network_error": "فشل الاتصال بالشبكة؛ يرجى التحقق من العنوان والاتصال"
 }
