@@ -134,7 +134,7 @@ const HARDCODED_ZH_ALLOWLIST = [
   {
     file: 'src/renderer/ctx-breakdown.js',
     pattern: /label:\s*\{\s*'zh-CN':/,
-    reason: '上下文拆解分类表，渲染时通过 __AG_TR__ 映射到 20 种语言并在 check-locales.js 注册短语'
+    reason: '上下文拆解分类表，渲染时通过 __AG_TR__ 映射到 21 种语言并在 check-locales.js 注册短语'
   },
   {
     file: 'src/renderer/typing-predictor.js',

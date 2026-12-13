@@ -143080,7 +143080,7 @@ if (typeof module !== 'undefined' && module.exports) {
  * 1. 检测聊天消息区中的 <pre> 代码块（兼容 Antigravity 原生 .md-code-surface > .code-block > .code-line
  *    行节点结构与标准 Markdown <pre><code> 结构），超过设定行数（默认 12 行）时折叠为紧凑预览。
  * 2. 在代码块底部文档流紧贴挂载操作栏，提供「展开/收起」与「复制」按钮，不与宿主右上角复制按钮重叠。
- * 3. 支持全部 20 种面板语言及阿拉伯语 RTL 布局，观察器限定在聊天消息区并避开输入框与插件面板，
+ * 3. 支持全部 21 种面板语言及阿拉伯语 RTL 布局，观察器限定在聊天消息区并避开输入框与插件面板，
  *    流式输出节流、打字突发退让、窗口隐藏暂停，仅以纯文本执行复制且不改动插件面板或文件查看器。
  */
 (function (rootScope) {
@@ -236062,7 +236062,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   earlyDisposeHooks.push(disposeProjectMemoryHook);
 
   globalThis.__AGContextMeter = {
-    buildId: 'a98206a5ae292e4f',
+    buildId: '318d97556ca67c80',
     version: METER_RENDERER_VERSION,
     runWithFeedback,
     showFeedbackToast,

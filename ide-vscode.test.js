@@ -114,6 +114,14 @@ test('vscode i18n 与 package.nls: 完整覆盖 20 种语言，版本号对齐�
     }
   }
 
+  // 校验挪威语 nb / nb-no / no 三份静态 NLS 清单内容完全一致且与默认 package.nls.json 键集合 100% 对齐
+  const nlsNb = JSON.parse(fs.readFileSync(path.join(__dirname, 'ide', 'vscode', 'package.nls.nb.json'), 'utf8'));
+  const nlsNbNo = JSON.parse(fs.readFileSync(path.join(__dirname, 'ide', 'vscode', 'package.nls.nb-no.json'), 'utf8'));
+  const nlsNo = JSON.parse(fs.readFileSync(path.join(__dirname, 'ide', 'vscode', 'package.nls.no.json'), 'utf8'));
+  assert.deepEqual(nlsNbNo, nlsNb, 'package.nls.nb-no.json 必须与 package.nls.nb.json 内容一致');
+  assert.deepEqual(nlsNo, nlsNb, 'package.nls.no.json 必须与 package.nls.nb.json 内容一致');
+  assert.deepEqual(Object.keys(nlsNo).sort(), [...nlsKeys].sort(), 'package.nls.no.json 键集合必须与 package.nls.json 100% 一致');
+
   // 运行时 20 语种均提供核心文案
   for (const code of EXPECTED_20_LOCALES) {
     assert.ok(t(code, 'status.disconnected').length > 0);
