@@ -220,8 +220,9 @@ node cli.js status
 # 5. Losslessly restore the original pre-install app.asar
 node cli.js restore
 
-# 6. Install to a custom client path
+# 6. Install to a custom client path (append --pure-meter-only when coexisting with custom builds/other patches to inject pure telemetry only, skipping proxy & localization hooks)
 node cli.js install --path "<path-to-app.asar>"
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 
 # 7. View / apply / restore system enhancements (prompt tier, Chinese titles, client language, brand display)
 node cli.js enhance-status

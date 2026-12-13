@@ -398,6 +398,7 @@ test('cli.js rejects --help, -h, and unknown args/commands with non-zero exit, p
 
   assert.equal(parseCliArgs([]).cmd, 'install');
   assert.equal(parseCliArgs(['--path', 'a.asar']).cmd, 'install');
+  assert.equal(parseCliArgs(['install', '--path', 'a.asar', '--pure-meter-only']).exitCode, 0);
   assert.equal(parseCliArgs(['status', '--port', '58321']).cmd, 'status');
   assert.equal(parseCliArgs(['proxy:set', 'http://127.0.0.1:7890', '--path', 'a.asar']).cmd, 'proxy:set');
   assert.equal(parseCliArgs(['--help']).showHelp, true);

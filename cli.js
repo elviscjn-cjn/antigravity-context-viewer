@@ -4605,7 +4605,7 @@ const CLI_BOOLEAN_FLAGS = new Set([
   '--clear', '--sync-cli-settings', '--no-open', '--relaunch', '--force-relaunch', '--no-launch', '--force-mac-asar', '--disk-only',
   '--check', '--check-only', '--beta', '--live', '--watch', '--install', '--quiet-no-window', '--silent', '--persistent', '--live-only', '--no-daemon', '--no-autostart', '--chinese', '--no-chinese', '--keep-alive', '--force',
   '--add-to-dock', '--keep-dock', '--no-relaunch', '--no-tun',
-  '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher'
+  '--sidecar-only', '--restore-asar', '--no-launcher', '--keep-launcher', '--pure-meter-only'
 ]);
 
 const CLI_KNOWN_COMMANDS = new Set([
@@ -4669,7 +4669,7 @@ function printUsage() {
   node cli.js update [--check] [--beta] [--live|--watch|--install] [--json]  在线检查并校验更新（免改盘同步热刷新，不误改 Git 仓库）
   node cli.js chinese:enable [--live]       开启客户端简体中文界面（--live 或 macOS 签名保护下自动走 CDP 免改盘注入）
   node cli.js chinese:disable [--live]      关闭客户端简体中文界面（免改盘模式下刷新或重启窗口恢复英文）
-  node cli.js install [--path <app.asar>] [--force-mac-asar]    持久化安装并热注入当前运行窗口
+  node cli.js install [--path <app.asar>] [--pure-meter-only] [--force-mac-asar]  持久化安装并热注入当前运行窗口
   node cli.js recover [--path <app.asar>] [--check-only] [--json]  检测并在宿主更新覆盖后自动备份恢复插件配置
   node cli.js status [--port <port>]        查看安装状态与当前对话实时上下文用量
   node cli.js check [--port <port>]         执行前置环境健康检查
@@ -4839,6 +4839,7 @@ async function main() {
         backup: customBackup,
         stateDir: resolvedStateDir || undefined,
         force: isForce,
+        pureMeterOnly: args.includes('--pure-meter-only'),
         allowIntegrityOverride: isForceMacAsar,
         hotInjectOptions,
         noHotInject: diskOnly

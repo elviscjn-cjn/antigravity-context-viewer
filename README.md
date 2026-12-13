@@ -221,8 +221,9 @@ node cli.js status
 # 5. 一键无损还原安装前的原始 app.asar
 node cli.js restore
 
-# 6. 指定自定义客户端路径安装
+# 6. 指定自定义客户端路径安装（与第三方改包/其他补丁共存时可追加 --pure-meter-only 仅注入纯监控，跳过代理与汉化钩子）
 node cli.js install --path "<path-to-app.asar>"
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 
 # 7. 查看 / 应用 / 还原系统增强（提示词档位、中文标题、客户端语言与品牌展示）
 node cli.js enhance-status
