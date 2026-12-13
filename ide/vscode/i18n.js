@@ -1481,7 +1481,7 @@ const MESSAGES = {
     'status.limitUnknown': 'ukjent grense',
     'status.plan': 'Abonnement',
     'status.poolsHeader': 'Modellkvotepuljer:',
-    'status.reset': 'Tilbakestill',
+    'status.reset': 'Tilbakestilling',
     'status.clickOpen': 'Klikk for å åpne Antigravity Context Viewer',
     'webview.selectSessionAria': 'Velg Antigravity-økt',
     'webview.refreshTitle': 'Oppdater nåværende økt og kvote',

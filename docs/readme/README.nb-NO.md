@@ -162,14 +162,15 @@ node cli.js status
 
 > [!IMPORTANT] **Kjørings- og verifiseringsgrenser for AI-agenter (se [`AGENTS.md`](../../AGENTS.md))**:
 > - **Null eksterne avhengigheter**: Bruker den innebygde ASAR-motoren i ren Node.js ([`asar-engine.js`](../../asar-engine.js)); `npm install` er ikke nødvendig.
-> - **Omfang av `node cli.js live`**: Ikke-destruktiv CDP-hurtiginjeksjon laster kun frontend-visningslaget for å inspisere oppsett og tekst; den oppdaterer ikke kjørende hovedprosesskroker (`meter-main.js`), preload-broer eller nye bakgrunnsmoduler.
-> - **Ikke tvangsavslutt vertsprosessen inne fra en samtaleøkt**: Avslutt aldri `Antigravity.exe` fra en aktiv Antigravity-økt; la brukeren lukke og starte klienten manuelt etter varig installasjon.
+> - **Omfang av `node cli.js live`**: Ikke-destruktiv CDP-hurtiginjeksjon (og hurtigtilkoblingen under installasjon) **laster kun frontend-visningslaget for å inspisere grensesnittoppsett og rendrede tekster**. Den kan ikke oppdatere kjørende hovedprosesskroker (`meter-main.js`), preload-broer (`preload`) eller nye bakgrunnsmoduler (`meter-enhance.js`). Behandle aldri `live`-injeksjon som fullstendig oppgraderingsverifisering.
+> - **Ikke tvangsavslutt vertsprosessen inne fra en samtaleøkt**: Avslutt aldri `Antigravity.exe` fra en aktiv Antigravity-økt; la brukeren lukke og starte klienten manuelt etter varig installasjon før `status` kontrolleres.
+> - **Grenser for lokalisering og kontekst**: Installereren verifiserer SHA-256-kontrollsummer for uendrede filer for å oppdage utilsiktede endringer i andre programrettelser. Visning av et oppdatert budsjett eller lastet oppdatering beviser ikke at en reell ekstra lang forespørsel blir godtatt av serveren.
 
 ---
 
 ## 🚀 Hurtigstart (Quick Start)
 
-### Metode 1: Ettklikksskript
+### Metode 1: Ettklikksskript (for vanlig manuell bruk)
 
 - **Windows**:
   - Installer / Oppdater: dobbeltklikk på [`install.bat`](../../install.bat)
@@ -184,18 +185,24 @@ node cli.js status
 # 1. Forhåndssjekk av miljø (oppdager Node, Antigravity-bane, CDP-port og Python automatisk)
 node cli.js check
 
-# 2. Installer med én kommando (varig ASAR-installasjon + umiddelbar CDP-tilkobling til åpent vindu)
+# 2. Installer med én kommando (varig ASAR-installasjon + umiddelbar CDP-tilkobling til kjørende vindu)
 node cli.js install
 
-# 3. Kun ikke-destruktiv CDP-injeksjon for gjeldende vindu
+# 3. Kun ikke-destruktiv CDP-injeksjon for kjørende vindu (starter automatisk med feilsøkingsport hvis lukket; ekstern terminal støtter --relaunch på v2.33.0+ hvis allerede åpen uten feilsøkingsport)
 node cli.js live
 node cli.js live --relaunch
 
-# 3b. Ikke-destruktiv bakgrunnsovervåking (anbefalt på macOS for å bevare offisiell signatur)
+# 3b. Ikke-destruktiv bakgrunnsovervåking (anbefalt på macOS; bevarer offisiell signatur; kobler automatisk til på nytt ved ny innlasting og avsluttes når klienten lukkes)
+#     Hvis chinese:enable --live er aktivert (eller --chinese sendes én gang), injiseres forenklet kinesisk grensesnitt automatisk via lokal CDP (inkludert innebygde plugin://-underrammer)
 node cli.js watch
+node cli.js watch --chinese
 node cli.js stop-watch
 
-# 3c. Se etter og last ned oppdateringer
+# 3d. Aktiver/deaktiver ikke-destruktiv klientoversettelse til forenklet kinesisk (bruker CDP-kjøretidsmodus under macOS-signaturbeskyttelse uten å endre app.asar)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
+
+# 3c. Se etter og last ned ikke-destruktive oppdateringer; watch plukker opp den verifiserte nye versjonen
 node cli.js update --check-only
 node cli.js update
 
@@ -205,9 +212,37 @@ node cli.js status
 # 5. Gjenopprett original app.asar tapsfritt fra sikkerhetskopi
 node cli.js restore
 
-# 6. Installer mot en egendefinert klientbane
+# 6. Installer til en egendefinert klientbane (legg til --pure-meter-only ved sameksistens med egendefinerte bygg/andre oppdateringer for å injisere ren telemetri uten proxy- og lokaliseringskroker)
 node cli.js install --path "<path-to-app.asar>"
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
+
+# 7. Vis / bruk / gjenopprett systemutvidelser (prompt-nivå, kinesiske titler, klientspråk, merkevarevisning)
+node cli.js enhance-status
+node cli.js enhance --tier 3 --title on --brand english
+node cli.js enhance-restore
 ```
+
+Hvis `cli.js` i en eldre tilleggsmappe ikke gjenkjenner `update`, last ned en utgivelsespakke som inneholder kommandoen fra [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), pakk den ut i en ny mappe og kjør `node cli.js watch` derfra. Tilleggsoppdateringer er uavhengige av Antigravity-klientoppdateringer. Hvis en macOS-signatur allerede er skadet, installer den offisielle klienten på nytt og bekreft at planlagte oppgaver kjører normalt før du bruker `watch`.
+
+### Metode 3: VS Code-utvidelse (.vsix)
+
+Foreløpig er bare **Visual Studio Code** testet og verifisert.
+
+- **Installer fra utgivelse**: Last ned `antigravity-context-viewer_<version>.vsix` fra [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), og kjør deretter:
+  ```bash
+  code --install-extension antigravity-context-viewer_<version>.vsix
+  ```
+  Eller velg **Install from VSIX...** fra menyen i Extensions-visningen i VS Code.
+- **Bygg fra kildekode**:
+  ```bash
+  node scripts/build-renderer.js
+  node scripts/build-vscode.js
+  ```
+  Den pakkede `.vsix`-filen skrives til `dist/vscode/`.
+- **Funksjonsgrenser**:
+  - Gir en indikator i VS Code-statuslinjen, sidefeltvisning i aktivitetsfeltet og et komplett oversiktspanel i en redigeringsfane for kontekstbruk, tokenhistorikk og modellkvoter, med øktisolering per arbeidsområde på tvers av vinduer, 21 grensesnittspråk og direkte åpning av lokale minnefiler, ferdigheter og MCP-instruksjoner i VS Code etter element-ID.
+  - Sanntidstelemetri for økt og kvote krever en kjørende lokal Antigravity-tjeneste; når tilkoblingen mangler eller ingen økt samsvarer med gjeldende arbeidsområde, forblir lokale kontekstfiler tilgjengelige.
+  - Funksjoner som kun gjelder skrivebordsklienten (endring av `app.asar`, lokalisering av skrivebordsklienten, automatisk kontobytte i bakgrunnen, lokal proxy uten TUN, kjerneforbedringer for systemprompt og opplåsing av kontekstlengde) er skjult og deaktivert i VS Code.
 
 ---
 
@@ -217,7 +252,7 @@ node cli.js install --path "<path-to-app.asar>"
 npm test
 ```
 
-Testene dekker tokendeduplisering, servergrenser, øktbytte, skrivefeil, proxykonfigurasjon, abonnementsinnstillinger, flerspråklig integritet og visningslagets tilstand.
+Testene dekker tokendeduplisering, håndtering av overskridelse på serversiden, øktbytte, lagringsfeil, proxykonfigurasjon, abonnementsinnstillinger, flerspråklig integritet og tilstanden i visningslaget. Tester for vedleggsskanning kan kjøres separat via `python -m unittest attachment_scan_test.py`. Automatiserte tester erstatter ikke reell installasjon og grensesnittverifisering inne i vertsklienten.
 
 ---
 
