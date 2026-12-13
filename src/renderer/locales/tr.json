@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Mevcut istemci yolu otomatik algılandı · {path}",
   "accountsPage.noCandidateSelectedWarn": "Aday hesap seçilmedi · Otomatik geçiş etkin değil",
   "accountsPage.candSelectedCount": "Seçili {selected} · Hazır {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Yukarıdaki düşünme aurora süresini Sabit Süre olarak ayarlayın"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Yukarıdaki düşünme aurora süresini Sabit Süre olarak ayarlayın",
+  "fsp.drawer.cacheBreakReason": "Önbellek Kopma Nedeni",
+  "fsp.flag.cacheBreakTipIdle": "Önbellek koptu: {min}m boşta kalma 5m TTL süresini aştı",
+  "fsp.flag.cacheBreakTipModel": "Önbellek koptu: model {from} yerine {to} olarak değişti",
+  "fsp.flag.cacheBreakTipPrefix": "Önbellek koptu: önek veya araç seti değişti",
+  "fsp.flag.reasonCatIdle": "Boşta >5m TTL",
+  "fsp.flag.reasonCatModel": "Model değişimi",
+  "fsp.flag.reasonCatPrefix": "Önek/araçlar değişti",
+  "fsp.flag.reasonIdle": "Boşta TTL ({min}m)",
+  "fsp.flag.reasonModel": "Model değişimi ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Önek/araçlar değişti"
 }

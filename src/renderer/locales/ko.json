@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "현재 클라이언트 경로 자동 감지됨 · {path}",
   "accountsPage.noCandidateSelectedWarn": "선택된 후보 계정 없음 · 자동 전환 비활성",
   "accountsPage.candSelectedCount": "선택됨 {selected} · 전환 가능 {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "위의 사고 오로라 지속 시간을 고정 시간으로 설정하세요"
+  "dynamicBg.thinkingDurationSec.disabledHint": "위의 사고 오로라 지속 시간을 고정 시간으로 설정하세요",
+  "fsp.drawer.cacheBreakReason": "캐시 단절 원인",
+  "fsp.flag.cacheBreakTipIdle": "캐시 단절: 유휴 {min}m 경과로 5m 유지 시간 초과",
+  "fsp.flag.cacheBreakTipModel": "캐시 단절: 모델이 {from}에서 {to}(으)로 전환됨",
+  "fsp.flag.cacheBreakTipPrefix": "캐시 단절: 프리픽스 또는 도구 구성이 변경됨",
+  "fsp.flag.reasonCatIdle": "유휴 >5m 만료",
+  "fsp.flag.reasonCatModel": "모델 전환",
+  "fsp.flag.reasonCatPrefix": "프리픽스/도구 변경",
+  "fsp.flag.reasonIdle": "유휴 만료 ({min}m)",
+  "fsp.flag.reasonModel": "모델 전환 ({from} → {to})",
+  "fsp.flag.reasonPrefix": "프리픽스/도구 변경"
 }

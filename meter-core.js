@@ -15138,7 +15138,7 @@
     const asc = [];
     const stepToReqNum = new Map();
     const turnToReqRange = new Map();
-    let prevCtx = 0;
+    const prevCtxByAgent = new Map();
     const rawCoverage = {
       promptTokens: 0,
       cacheReadTokens: 0,
@@ -15189,11 +15189,17 @@
       const retryCount = Math.max(Number(c.retryCount || 0) || 0, retryInfos.length);
       const retryReason = String(retryInfos.at(-1)?.reason || retryInfos.at(-1)?.message || c.retryReason || '').trim();
 
-      const compactedFrom = (i > 0 && prevCtx > 16000 && contextTokens > 0 && contextTokens < prevCtx * 0.55) ? prevCtx : 0;
+      const agentRole = c.agentRole === 'subagent' ? 'subagent' : 'main';
+      const agentName = agentRole === 'subagent'
+        ? String(c.subagentRole || c.subagentType || c.agentName || 'subagent').trim()
+        : 'main';
+      const agentKey = `${agentRole}:${agentName}`;
+      const prevAgentCtx = prevCtxByAgent.get(agentKey) || 0;
+      const compactedFrom = (prevAgentCtx > 16000 && contextTokens > 0 && contextTokens < prevAgentCtx * 0.55) ? prevAgentCtx : 0;
       const cacheBreak = Boolean(
-        !compactedFrom && i > 0 && prevCtx > 16000 && contextTokens > 16000 && cacheHitPct !== null && cacheHitPct < 45
+        !compactedFrom && prevAgentCtx > 16000 && contextTokens > 16000 && cacheHitPct !== null && cacheHitPct < 45
       );
-      if (contextTokens > 0) prevCtx = contextTokens;
+      if (contextTokens > 0) prevCtxByAgent.set(agentKey, contextTokens);
 
       const tsMs = Number(c.endedAtMs || c.timestamp || c.startedAtMs || 0) || (nowMs - (mergedRawCalls.length - i) * 5000);
       const ttftSec = (c.ttftSec != null && Number.isFinite(Number(c.ttftSec)) && Number(c.ttftSec) >= 0) ? Number(c.ttftSec) : null;
@@ -15206,10 +15212,6 @@
         ? Number(c.streamingTps)
         : ((c.tps != null && Number.isFinite(Number(c.tps)) && Number(c.tps) > 0 && Number(c.tps) <= 1500) ? Number(c.tps) : null);
 
-      const agentRole = c.agentRole === 'subagent' ? 'subagent' : 'main';
-      const agentName = agentRole === 'subagent'
-        ? String(c.subagentRole || c.subagentType || c.agentName || 'subagent').trim()
-        : 'main';
       const modelFull = String(c.modelLabel || c.actualModel || c.model || '').trim() || 'Unknown';
       const modelShort = modelFull.replace(/^Gemini\s+/i, 'G').replace(/^Claude\s+/i, 'C');
       const stepIndex = Number.isInteger(c.stepIndex) ? c.stepIndex : n;
@@ -15266,6 +15268,9 @@
         retryCount,
         retryReason,
         cacheBreak,
+        cacheBreakReason: null,
+        cacheBreakIdleSec: null,
+        cacheBreakPrevModel: null,
         compactedFrom,
         errorMessage: String(c.errorMessage || c.error || '').trim(),
         flags
@@ -15279,11 +15284,36 @@
       turnToReqRange.set(turnIndex, tr);
     }
 
-    // 为每次请求预计算同代理真实上下文净增量，供 steps 审计表与 growthSources 共用，杜绝把总上下文或缓存重传当单步增量
+    // 为每次请求预计算同代理真实上下文净增量与三类断缓存根因，供 steps 审计表、growthSources 与 FSP 诊断抽屉共用
     const prevReqByAgent = new Map();
     for (let i = 0; i < asc.length; i++) {
       const r = asc[i];
-      const prevSameAgentReq = prevReqByAgent.get(r.agentName) || null;
+      const agentKey = `${r.agentRole}:${r.agentName}`;
+      const prevSameAgentReq = prevReqByAgent.get(agentKey) || null;
+      if (r.cacheBreak) {
+        if (prevSameAgentReq && r.model !== prevSameAgentReq.model) {
+          r.cacheBreakReason = 'model_switch';
+          r.cacheBreakIdleSec = null;
+          r.cacheBreakPrevModel = prevSameAgentReq.model;
+        } else if (
+          prevSameAgentReq
+          && r.timestampMs > 0
+          && prevSameAgentReq.timestampMs > 0
+          && (r.timestampMs - prevSameAgentReq.timestampMs) >= 300000
+        ) {
+          r.cacheBreakReason = 'idle_ttl';
+          r.cacheBreakIdleSec = Math.round((r.timestampMs - prevSameAgentReq.timestampMs) / 1000);
+          r.cacheBreakPrevModel = null;
+        } else {
+          r.cacheBreakReason = 'prefix_mutated';
+          r.cacheBreakIdleSec = null;
+          r.cacheBreakPrevModel = null;
+        }
+      } else {
+        r.cacheBreakReason = null;
+        r.cacheBreakIdleSec = null;
+        r.cacheBreakPrevModel = null;
+      }
       const isCacheReread = Boolean(
         r.cacheBreak
         || (r.cacheReadTokens === 0 && prevSameAgentReq && prevSameAgentReq.contextTokens > 16000 && !(r.compactedFrom > 0))
@@ -15301,7 +15331,7 @@
       }
       r.isCacheReread = isCacheReread;
       r.netAddedTokens = Math.max(0, Math.round(netAdded));
-      prevReqByAgent.set(r.agentName, r);
+      prevReqByAgent.set(agentKey, r);
     }
 
     const reqByNumMap = new Map(asc.map((r) => [r.n, r]));

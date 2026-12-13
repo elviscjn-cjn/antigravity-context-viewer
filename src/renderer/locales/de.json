@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Aktueller Client-Pfad automatisch erkannt · {path}",
   "accountsPage.noCandidateSelectedWarn": "Kein Kandidat ausgewählt · Auto-Wechsel inaktiv",
   "accountsPage.candSelectedCount": "Ausgewählt {selected} · Bereit {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Denk-Aurora-Dauer oben auf Feste Dauer stellen"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Denk-Aurora-Dauer oben auf Feste Dauer stellen",
+  "fsp.drawer.cacheBreakReason": "Abbruchursache",
+  "fsp.flag.cacheBreakTipIdle": "Cache-Abbruch: {min}m Leerlauf überschritt 5m TTL",
+  "fsp.flag.cacheBreakTipModel": "Cache-Abbruch: Modellwechsel von {from} zu {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Cache-Abbruch: Präfix oder Toolset geändert",
+  "fsp.flag.reasonCatIdle": "Leerlauf >5m TTL",
+  "fsp.flag.reasonCatModel": "Modellwechsel",
+  "fsp.flag.reasonCatPrefix": "Präfix/Tools geändert",
+  "fsp.flag.reasonIdle": "Leerlauf-TTL ({min}m)",
+  "fsp.flag.reasonModel": "Modellwechsel ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Präfix/Tools geändert"
 }

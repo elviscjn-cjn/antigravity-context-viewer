@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Caminho do cliente atual detectado automaticamente · {path}",
   "accountsPage.noCandidateSelectedWarn": "Nenhuma conta candidata selecionada · Troca automática inativa",
   "accountsPage.candSelectedCount": "Selecionadas {selected} · Prontas {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Defina a duração da aurora de pensamento acima para Duração fixa"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Defina a duração da aurora de pensamento acima para Duração fixa",
+  "fsp.drawer.cacheBreakReason": "Causa da quebra",
+  "fsp.flag.cacheBreakTipIdle": "Quebra de cache: ociosidade de {min}m excedeu o TTL de 5m",
+  "fsp.flag.cacheBreakTipModel": "Quebra de cache: modelo alterado de {from} para {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Quebra de cache: prefixo ou ferramentas alterados",
+  "fsp.flag.reasonCatIdle": "Ociosidade >5m TTL",
+  "fsp.flag.reasonCatModel": "Troca de modelo",
+  "fsp.flag.reasonCatPrefix": "Prefixo/ferramentas alterados",
+  "fsp.flag.reasonIdle": "TTL ocioso ({min}m)",
+  "fsp.flag.reasonModel": "Troca de modelo ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefixo/ferramentas alterados"
 }

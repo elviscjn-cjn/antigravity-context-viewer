@@ -1511,7 +1511,7 @@
       return `<table class="fsp-tbl ${cls}"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
     }
 
-    const scopeLink = (f, html) => `<span class="fsp-lk" data-fsp-f="${escHtml(f)}">${html}</span>`;
+    const scopeLink = (f, html, title = '') => `<span class="fsp-lk" data-fsp-f="${escHtml(f)}"${title ? ` title="${escHtml(title)}"` : ''}>${html}</span>`;
     const dotSpan = (colorVar) => `<i class="fsp-dot" style="background:var(--fsp-${colorVar})"></i>`;
     const kindLabel = (k) => tr(`fsp.kind.${k}`);
 
@@ -1544,13 +1544,40 @@
       return String(node.v);
     };
 
+    const formatCacheBreakTip = (r) => {
+      if (!r || !r.cacheBreak) return '';
+      if (r.cacheBreakReason === 'idle_ttl') {
+        const min = Math.max(5, Math.round((r.cacheBreakIdleSec || 300) / 60));
+        return tr('fsp.flag.cacheBreakTipIdle', { min });
+      }
+      if (r.cacheBreakReason === 'model_switch') {
+        return tr('fsp.flag.cacheBreakTipModel', { from: r.cacheBreakPrevModel || '—', to: r.model || '—' });
+      }
+      return tr('fsp.flag.cacheBreakTipPrefix');
+    };
+
+    const formatCacheBreakShort = (r) => {
+      if (!r || !r.cacheBreak) return '';
+      if (r.cacheBreakReason === 'idle_ttl') {
+        const min = Math.max(5, Math.round((r.cacheBreakIdleSec || 300) / 60));
+        return tr('fsp.flag.reasonIdle', { min });
+      }
+      if (r.cacheBreakReason === 'model_switch') {
+        return tr('fsp.flag.reasonModel', { from: r.cacheBreakPrevModel || '—', to: r.model || '—' });
+      }
+      return tr('fsp.flag.reasonPrefix');
+    };
+
     const flagTagHtml = (r) => {
       const tags = [];
       if (r.isStreaming) tags.push(`<span class="fsp-ru">${escHtml(tr('fsp.stage.streaming'))}</span>`);
       if (r.isFailed) tags.push(scopeLink('flag:failed', `<span class="fsp-bad">${escHtml(tr('fsp.flag.failed'))}</span>`));
       if (r.isInterrupted) tags.push(scopeLink('flag:interrupted', `<span class="fsp-wa">${escHtml(tr('fsp.flag.interrupted'))}</span>`));
       if (r.retryCount > 0) tags.push(scopeLink('flag:retry', `<span class="fsp-wa">${escHtml(tr('fsp.flag.retryN', { n: r.retryCount }))}</span>`));
-      if (r.cacheBreak) tags.push(scopeLink('flag:cache_break', `<span class="fsp-wa">${escHtml(tr('fsp.flag.cache_break'))}</span>`));
+      if (r.cacheBreak) {
+        const brTip = formatCacheBreakTip(r);
+        tags.push(scopeLink('flag:cache_break', `<span class="fsp-wa"${brTip ? ` title="${escHtml(brTip)}"` : ''}>${escHtml(tr('fsp.flag.cache_break'))}</span>`, brTip));
+      }
       if (r.compactedFrom > 0) tags.push(scopeLink('flag:compacted', `<span class="fsp-ok">${escHtml(tr('fsp.flag.compacted'))}</span>`));
       return tags.join(' ') || '<span class="fsp-mu">—</span>';
     };
@@ -6707,8 +6734,13 @@
         let html = `<div class="fsp-dt"><b>R${r.n}</b><span class="fsp-mu">S${r.stepIndex} · ${escHtml(formatClock(r.timestampMs))} · ${scopeLink(`agent:${r.agentName}`, escHtml(r.agentName === 'main' ? tr('fsp.agentMain') : r.agentName))} · ${scopeLink(`model:${r.model}`, escHtml(r.modelShort))}</span><span class="fsp-nav">${pv ? `<span class="fsp-lk" data-fsp-f="req:${pv.n}" data-fsp-sib="1">‹ R${pv.n}</span>` : ''} ${nx ? `<span class="fsp-lk" data-fsp-f="req:${nx.n}" data-fsp-sib="1">R${nx.n} ›</span>` : ''}</span></div>`;
         if (pObj) html += `<div class="fsp-tags">${scopeLink(`prompt:${pObj.id}`, `<em>${escHtml(pObj.id)}: ${escHtml(pObj.title.slice(0, 32))}</em>`)}</div>`;
         const flagList = r.flags.filter((f) => f !== 'anomaly');
-        if (flagList.length) html += `<div class="fsp-tags">${flagList.map((f) => scopeLink(`flag:${f}`, `<em>${escHtml(tr(`fsp.flag.${f}`))}</em>`)).join('')}</div>`;
-        html += kv([
+        if (flagList.length) {
+          html += `<div class="fsp-tags">${flagList.map((f) => {
+            const fTip = f === 'cache_break' ? formatCacheBreakTip(r) : '';
+            return scopeLink(`flag:${f}`, `<em${fTip ? ` title="${escHtml(fTip)}"` : ''}>${escHtml(tr(`fsp.flag.${f}`))}</em>`, fTip);
+          }).join('')}</div>`;
+        }
+        const reqKvRows = [
           [tr('fsp.col.ctx'), escHtml(formatTokK(r.contextTokens)), 'cat:all'],
           [tr('fsp.col.fresh'), escHtml(formatTokK(r.freshInputTokens)), 'tok:fresh'],
           [tr('fsp.col.cache'), escHtml(formatTokK(r.cacheReadTokens)), 'tok:cache'],
@@ -6718,7 +6750,11 @@
           [tr('fsp.col.ttft'), r.ttftSec != null ? `${r.ttftSec.toFixed(1)}s` : '—', 'phase:ttft', (r.ttftSec || 0) > 6 ? 'fsp-wa' : ''],
           ['t/s', r.tps != null ? String(Math.round(r.tps)) : '—', 'phase:out'],
           [tr('fsp.col.cost'), r.isPriced ? escHtml(formatUsd(r.costUSD, 4)) : escHtml(tr('fsp.unpriced')), 'tok:cost']
-        ]);
+        ];
+        if (r.cacheBreak) {
+          reqKvRows.push([tr('fsp.drawer.cacheBreakReason'), escHtml(formatCacheBreakShort(r)), 'flag:cache_break', 'fsp-wa']);
+        }
+        html += kv(reqKvRows);
         html += `<h4>${escHtml(tr('fsp.drawer.phaseBar'))} (${r.totalDurationSec.toFixed(1)}s)</h4>`
           + `<div class="fsp-ph"><span data-fsp-f="phase:ttft" style="flex:${Math.max(r.ttftSec || 0, 0.01)};background:var(--fsp-a)">${r.ttftSec ? `${r.ttftSec.toFixed(1)}s` : ''}</span><span data-fsp-f="phase:out" style="flex:${Math.max(outD, 0.01)};background:var(--fsp-b)">${outD > 0.1 ? `${outD.toFixed(1)}s` : ''}</span><span data-fsp-f="phase:tool" style="flex:${Math.max(r.toolDurationSec, 0.01)};background:var(--fsp-t)">${r.toolDurationSec > 0 ? `${r.toolDurationSec.toFixed(1)}s` : ''}</span></div>`;
         if (pv) {
@@ -6934,6 +6970,22 @@
       // 8. flag
       if (node.k === 'flag') {
         let html = `<div class="fsp-dt"><b>${escHtml(tr(`fsp.flag.${node.v}`))}</b><span class="fsp-mu">${rs.length} R</span></div>${aggReqsKv(rs)}`;
+        if (node.v === 'cache_break' && rs.length) {
+          let idleCnt = 0;
+          let modelCnt = 0;
+          let prefixCnt = 0;
+          for (const brReq of rs) {
+            if (brReq.cacheBreakReason === 'idle_ttl') idleCnt++;
+            else if (brReq.cacheBreakReason === 'model_switch') modelCnt++;
+            else prefixCnt++;
+          }
+          html += `<h4>${escHtml(tr('fsp.drawer.cacheBreakReason'))}</h4>`
+            + kv([
+              [tr('fsp.flag.reasonCatIdle'), String(idleCnt), '', idleCnt > 0 ? 'fsp-wa' : ''],
+              [tr('fsp.flag.reasonCatModel'), String(modelCnt), '', modelCnt > 0 ? 'fsp-wa' : ''],
+              [tr('fsp.flag.reasonCatPrefix'), String(prefixCnt), '', prefixCnt > 0 ? 'fsp-wa' : '']
+            ]);
+        }
         const metricFn = node.v === 'slow_ttft' ? (r) => (r.ttftSec || 0) : (node.v === 'low_cache' ? (r) => (100 - (r.cacheHitPct ?? 100)) : (r) => r.totalDurationSec);
         const fmtFn = node.v === 'low_cache' ? (v) => `${v.toFixed(1)}%` : (v) => `${v.toFixed(1)}s`;
         html += `<h4>${escHtml(tr('fsp.drawer.slowestReqs'))}</h4>${reqBars(rs, metricFn, node.v === 'low_cache' || node.v === 'failed' ? pal.x : pal.a, fmtFn)}`;

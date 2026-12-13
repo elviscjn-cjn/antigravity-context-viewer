@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Automatycznie wykryto ścieżkę bieżącego klienta · {path}",
   "accountsPage.noCandidateSelectedWarn": "Nie wybrano konta kandydata · Auto-przełączanie nieaktywne",
   "accountsPage.candSelectedCount": "Wybrano {selected} · Gotowe {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Ustaw powyżej czas trwania zorzy myślenia na Stały czas"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Ustaw powyżej czas trwania zorzy myślenia na Stały czas",
+  "fsp.drawer.cacheBreakReason": "Przyczyna przerwania cache",
+  "fsp.flag.cacheBreakTipIdle": "Przerwanie cache: bezczynność {min}m przekroczyła 5m TTL",
+  "fsp.flag.cacheBreakTipModel": "Przerwanie cache: zmieniono model z {from} na {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Przerwanie cache: zmieniono prefiks lub zestaw narzędzi",
+  "fsp.flag.reasonCatIdle": "Bezczynność >5m TTL",
+  "fsp.flag.reasonCatModel": "Zmiana modelu",
+  "fsp.flag.reasonCatPrefix": "Zmieniono prefiks/narzędzia",
+  "fsp.flag.reasonIdle": "TTL bezczynności ({min}m)",
+  "fsp.flag.reasonModel": "Zmiana modelu ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Zmieniono prefiks/narzędzia"
 }

@@ -1983,6 +1983,48 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.equal(p15Res.idleDelta, 0, '数据完全不变时滚动哈希必须稳定短路 (+0)');
     assert.equal(p15Res.themeRefreshDelta, 1, 'refreshI18nAndTheme 必须清空签名使下次 updateData 刷新 (+1)');
 
+    // 7.9 (V21-P0-1) 同代理断缓存隔离、cache_break 标签悬停 title 与单请求/标记抽屉三类根因展示
+    const v21CbRes = await cdp.eval(`(() => {
+      const root = window.__fspShadow;
+      const panBtn = root.querySelector('[data-fsp-preset="panorama"]');
+      if (panBtn) panBtn.click();
+      const t0 = 1765600000000;
+      window.__fspCtrl.updateData({
+        route: 'sess-v21-p0-1-cb',
+        cascadeId: 'v21-p0-1-cb',
+        nowMs: t0 + 600000,
+        contextUsed: 108000,
+        contextBudget: 200000,
+        calls: [
+          { callId: 'm1', stepIndex: 1, turnIndex: 1, timestamp: t0, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 5000, cacheReadTokens: 95000, outputTokens: 500, status: 'completed' },
+          { callId: 's1', stepIndex: 2, turnIndex: 1, timestamp: t0 + 5000, agentRole: 'subagent', subagentRole: 'Researcher', model: 'gemini-4-flash', inputTokens: 22000, cacheReadTokens: 0, outputTokens: 300, status: 'completed' },
+          { callId: 'm2-idle', stepIndex: 3, turnIndex: 2, timestamp: t0 + 485000, agentRole: 'main', model: 'claude-sonnet-5-5', inputTokens: 102000, cacheReadTokens: 0, outputTokens: 500, status: 'completed' },
+          { callId: 'm3-model', stepIndex: 4, turnIndex: 2, timestamp: t0 + 500000, agentRole: 'main', model: 'claude-opus-5-5', inputTokens: 96000, cacheReadTokens: 8000, outputTokens: 600, status: 'completed' },
+          { callId: 'm4-prefix', stepIndex: 5, turnIndex: 2, timestamp: t0 + 520000, agentRole: 'main', model: 'claude-opus-5-5', inputTokens: 92000, cacheReadTokens: 16000, outputTokens: 600, status: 'completed' }
+        ],
+        timeline: { turns: [{ turnIndex: 1, calls: [] }, { turnIndex: 2, calls: [] }], commandExecutions: [], fileActivities: [], contextChangeEvents: [] },
+        latest: { actual: 108000, budget: 200000, model: 'claude-opus-5-5', status: 'reported' }
+      });
+
+      const breakSpans = Array.from(root.querySelectorAll('[data-fsp-f="flag:cache_break"] [title], [data-fsp-f="flag:cache_break"][title]'));
+      const titles = breakSpans.map((el) => el.getAttribute('title') || '').filter(Boolean);
+
+      // 打开 R3 (m2-idle) 单请求详情抽屉
+      window.__fspCtrl.applyAction('req:3', { openDrawer: true });
+      const drawerAfterReq = (root.querySelector('#fsp-drawer .fsp-db') || {}).textContent || '';
+
+      // 打开 flag:cache_break 断缓存过滤抽屉看三类分类统计
+      window.__fspCtrl.applyAction('flag:cache_break', { openDrawer: true });
+      const drawerAfterFlag = (root.querySelector('#fsp-drawer .fsp-db') || {}).textContent || '';
+
+      return { titles, drawerAfterReq, drawerAfterFlag };
+    })()`);
+    assert.ok(v21CbRes.titles.some((t) => t.includes('8m') && t.includes('5m')), `应包含空闲 8m 过期悬停说明, 实际: ${JSON.stringify(v21CbRes.titles)}`);
+    assert.ok(v21CbRes.titles.some((t) => t.includes('claude-sonnet-5-5') && t.includes('claude-opus-5-5')), `应包含模型切换悬停说明, 实际: ${JSON.stringify(v21CbRes.titles)}`);
+    assert.ok(v21CbRes.titles.some((t) => t.includes('前缀') || t.includes('prefix')), `应包含前缀变更悬停说明, 实际: ${JSON.stringify(v21CbRes.titles)}`);
+    assert.ok(v21CbRes.drawerAfterReq.includes('8m'), `R3 请求详情抽屉应显示空闲 8m 断缓存原因, 实际: ${v21CbRes.drawerAfterReq}`);
+    assert.ok(v21CbRes.drawerAfterFlag.includes('3 R'), `flag:cache_break 抽屉应仅统计主代理 3 次真断缓存（排除子代理首轮）, 实际: ${v21CbRes.drawerAfterFlag}`);
+
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
     }

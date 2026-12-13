@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Huidig clientpad automatisch gedetecteerd · {path}",
   "accountsPage.noCandidateSelectedWarn": "Geen kandidaat geselecteerd · Automatisch wisselen inactief",
   "accountsPage.candSelectedCount": "Geselecteerd {selected} · Gereed {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Stel de denk-aurora-duur hierboven in op Vaste duur"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Stel de denk-aurora-duur hierboven in op Vaste duur",
+  "fsp.drawer.cacheBreakReason": "Oorzaak cachebreuk",
+  "fsp.flag.cacheBreakTipIdle": "Cachebreuk: {min}m inactiviteit overschreed 5m TTL",
+  "fsp.flag.cacheBreakTipModel": "Cachebreuk: model gewijzigd van {from} naar {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Cachebreuk: prefix of toolset gewijzigd",
+  "fsp.flag.reasonCatIdle": "Inactief >5m TTL",
+  "fsp.flag.reasonCatModel": "Modelwissel",
+  "fsp.flag.reasonCatPrefix": "Prefix/tools gewijzigd",
+  "fsp.flag.reasonIdle": "Inactieve TTL ({min}m)",
+  "fsp.flag.reasonModel": "Modelwissel ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefix/tools gewijzigd"
 }

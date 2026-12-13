@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Ruta del cliente actual detectada automáticamente · {path}",
   "accountsPage.noCandidateSelectedWarn": "Sin cuenta candidata seleccionada · Cambio automático inactivo",
   "accountsPage.candSelectedCount": "Seleccionadas {selected} · Listas {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Cambia la duración de aurora de pensamiento arriba a Duración fija"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Cambia la duración de aurora de pensamiento arriba a Duración fija",
+  "fsp.drawer.cacheBreakReason": "Causa de ruptura",
+  "fsp.flag.cacheBreakTipIdle": "Ruptura de caché: inactividad de {min}m superó el TTL de 5m",
+  "fsp.flag.cacheBreakTipModel": "Ruptura de caché: modelo cambiado de {from} a {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Ruptura de caché: cambió el prefijo o las herramientas",
+  "fsp.flag.reasonCatIdle": "Inactividad >5m TTL",
+  "fsp.flag.reasonCatModel": "Cambio de modelo",
+  "fsp.flag.reasonCatPrefix": "Prefijo/herramientas cambiados",
+  "fsp.flag.reasonIdle": "TTL inactivo ({min}m)",
+  "fsp.flag.reasonModel": "Cambio de modelo ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefijo/herramientas cambiados"
 }

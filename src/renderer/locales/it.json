@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Percorso del client attuale rilevato automaticamente · {path}",
   "accountsPage.noCandidateSelectedWarn": "Nessun account candidato selezionato · Cambio automatico inattivo",
   "accountsPage.candSelectedCount": "Selezionati {selected} · Pronti {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Imposta sopra la durata dell’aurora di pensiero su Durata fissa"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Imposta sopra la durata dell’aurora di pensiero su Durata fissa",
+  "fsp.drawer.cacheBreakReason": "Causa interruzione",
+  "fsp.flag.cacheBreakTipIdle": "Interruzione cache: inattività di {min}m oltre il TTL di 5m",
+  "fsp.flag.cacheBreakTipModel": "Interruzione cache: modello cambiato da {from} a {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Interruzione cache: prefisso o set strumenti modificato",
+  "fsp.flag.reasonCatIdle": "Inattività >5m TTL",
+  "fsp.flag.reasonCatModel": "Cambio modello",
+  "fsp.flag.reasonCatPrefix": "Prefisso/strumenti modificati",
+  "fsp.flag.reasonIdle": "TTL inattivo ({min}m)",
+  "fsp.flag.reasonModel": "Cambio modello ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefisso/strumenti modificati"
 }

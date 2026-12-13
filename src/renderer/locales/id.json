@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Jalur klien saat ini terdeteksi otomatis · {path}",
   "accountsPage.noCandidateSelectedWarn": "Belum ada akun kandidat dipilih · Ganti otomatis tidak aktif",
   "accountsPage.candSelectedCount": "Dipilih {selected} · Siap {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Atur durasi aurora berpikir di atas ke Durasi Tetap"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Atur durasi aurora berpikir di atas ke Durasi Tetap",
+  "fsp.drawer.cacheBreakReason": "Penyebab Putus Cache",
+  "fsp.flag.cacheBreakTipIdle": "Cache terputus: diam {min}m melewati batas TTL 5m",
+  "fsp.flag.cacheBreakTipModel": "Cache terputus: model berganti dari {from} ke {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Cache terputus: prefiks atau perangkat berubah",
+  "fsp.flag.reasonCatIdle": "Diam >5m TTL",
+  "fsp.flag.reasonCatModel": "Ganti model",
+  "fsp.flag.reasonCatPrefix": "Prefiks/alat berubah",
+  "fsp.flag.reasonIdle": "TTL diam ({min}m)",
+  "fsp.flag.reasonModel": "Ganti model ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefiks/alat berubah"
 }

@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "現在のクライアントパスを自動検出 · {path}",
   "accountsPage.noCandidateSelectedWarn": "候補アカウント未選択 · 自動切替は無効です",
   "accountsPage.candSelectedCount": "選択済み {selected} · 切替可能 {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "上の思考オーロラ継続時間を固定時間に設定してください"
+  "dynamicBg.thinkingDurationSec.disabledHint": "上の思考オーロラ継続時間を固定時間に設定してください",
+  "fsp.drawer.cacheBreakReason": "キャッシュ切れ原因",
+  "fsp.flag.cacheBreakTipIdle": "キャッシュ切れ: アイドル {min}m が 5m 保持期限を超過",
+  "fsp.flag.cacheBreakTipModel": "キャッシュ切れ: モデルが {from} から {to} に変更",
+  "fsp.flag.cacheBreakTipPrefix": "キャッシュ切れ: プレフィックスまたはツール構成が変更",
+  "fsp.flag.reasonCatIdle": "アイドル >5m 期限切れ",
+  "fsp.flag.reasonCatModel": "モデル切り替え",
+  "fsp.flag.reasonCatPrefix": "プレフィックス/ツール変更",
+  "fsp.flag.reasonIdle": "アイドル期限切れ ({min}m)",
+  "fsp.flag.reasonModel": "モデル変更 ({from} → {to})",
+  "fsp.flag.reasonPrefix": "プレフィックス/ツール変更"
 }

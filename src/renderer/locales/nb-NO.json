@@ -5976,5 +5976,15 @@
     "20x Pro window": "20x Pro-vindu",
     "Official +25,000/mo": "Offisiell +25 000/mnd.",
     "$100/mo Cloud Credits": "$100/mnd. skykreditter"
-  }
+  },
+  "fsp.drawer.cacheBreakReason": "Årsak til hurtigbufferbrudd",
+  "fsp.flag.cacheBreakTipIdle": "Hurtigbufferbrudd: inaktiv i {min}m oversteg 5m levetid",
+  "fsp.flag.cacheBreakTipModel": "Hurtigbufferbrudd: modell byttet fra {from} til {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Hurtigbufferbrudd: prefiks eller verktøysett endret",
+  "fsp.flag.reasonCatIdle": "Inaktiv >5m utløpt",
+  "fsp.flag.reasonCatModel": "Modellbytte",
+  "fsp.flag.reasonCatPrefix": "Prefiks/verktøy endret",
+  "fsp.flag.reasonIdle": "Inaktiv utløpt ({min}m)",
+  "fsp.flag.reasonModel": "Modellbytte ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Prefiks/verktøy endret"
 }

@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Путь текущего клиента определён автоматически · {path}",
   "accountsPage.noCandidateSelectedWarn": "Не выбран кандидат · Автопереключение неактивно",
   "accountsPage.candSelectedCount": "Выбрано {selected} · Готово {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Установите выше длительность сияния размышления на Фиксированное время"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Установите выше длительность сияния размышления на Фиксированное время",
+  "fsp.drawer.cacheBreakReason": "Причина сброса кэша",
+  "fsp.flag.cacheBreakTipIdle": "Сброс кэша: простой {min}m превысил TTL 5m",
+  "fsp.flag.cacheBreakTipModel": "Сброс кэша: модель изменена с {from} на {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Сброс кэша: изменился префикс или набор инструментов",
+  "fsp.flag.reasonCatIdle": "Простой >5m TTL",
+  "fsp.flag.reasonCatModel": "Смена модели",
+  "fsp.flag.reasonCatPrefix": "Изменён префикс/инструменты",
+  "fsp.flag.reasonIdle": "TTL простоя ({min}m)",
+  "fsp.flag.reasonModel": "Смена модели ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Изменён префикс/инструменты"
 }

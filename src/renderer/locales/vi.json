@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Đã tự động nhận diện đường dẫn ứng dụng hiện tại · {path}",
   "accountsPage.noCandidateSelectedWarn": "Chưa chọn tài khoản ứng viên · Tự động chuyển tạm ngưng",
   "accountsPage.candSelectedCount": "Đã chọn {selected} · Sẵn sàng {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Đặt thời lượng cực quang suy nghĩ phía trên thành Thời lượng cố định"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Đặt thời lượng cực quang suy nghĩ phía trên thành Thời lượng cố định",
+  "fsp.drawer.cacheBreakReason": "Nguyên nhân đứt cache",
+  "fsp.flag.cacheBreakTipIdle": "Đứt cache: nghỉ {min}m vượt quá TTL 5m",
+  "fsp.flag.cacheBreakTipModel": "Đứt cache: đổi mô hình từ {from} sang {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Đứt cache: tiền tố hoặc bộ công cụ thay đổi",
+  "fsp.flag.reasonCatIdle": "Nghỉ >5m hết TTL",
+  "fsp.flag.reasonCatModel": "Chuyển mô hình",
+  "fsp.flag.reasonCatPrefix": "Đổi tiền tố/công cụ",
+  "fsp.flag.reasonIdle": "Hết TTL nghỉ ({min}m)",
+  "fsp.flag.reasonModel": "Đổi mô hình ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Đổi tiền tố/công cụ"
 }

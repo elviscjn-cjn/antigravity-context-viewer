@@ -6638,3 +6638,119 @@ test('P0-3 cacheCreationInputTokens 账单恒等式闭环: totalTokens、cacheHi
   assert.equal(rec.flags.includes('cache_break'), true);
   assert.equal(rec.flags.includes('low_cache'), true);
 });
+
+test('V21-P0-1: 同代理隔离 compactedFrom/cacheBreak 消除跨子代理误报，并准确推导三类 cacheBreakReason', () => {
+  const { buildFullSessionLedger } = require('./meter-core');
+  const t0 = 1765600000000;
+
+  const ledger = buildFullSessionLedger({
+    nowMs: t0 + 600000,
+    calls: [
+      // R1: 主代理 100k 高命中
+      {
+        callId: 'main-1',
+        stepIndex: 1,
+        turnIndex: 1,
+        timestamp: t0,
+        agentRole: 'main',
+        model: 'claude-sonnet-5-5',
+        inputTokens: 5000,
+        cacheReadTokens: 95000,
+        outputTokens: 600,
+        status: 'completed'
+      },
+      // R2: 派生子代理首轮 22k 零缓存命中 -> 不得误判为主代理 compactedFrom=100k 或 cacheBreak=true
+      {
+        callId: 'sub-1',
+        stepIndex: 2,
+        turnIndex: 1,
+        timestamp: t0 + 10000,
+        agentRole: 'subagent',
+        subagentRole: 'Codebase Researcher',
+        model: 'gemini-4-flash',
+        inputTokens: 22000,
+        cacheReadTokens: 0,
+        outputTokens: 400,
+        status: 'completed'
+      },
+      // R3: 主代理下一轮 102k 高命中 -> 仍与主代理 R1 (100k) 连续比较，不触发断缓存
+      {
+        callId: 'main-2',
+        stepIndex: 3,
+        turnIndex: 1,
+        timestamp: t0 + 25000,
+        agentRole: 'main',
+        model: 'claude-sonnet-5-5',
+        inputTokens: 2000,
+        cacheReadTokens: 100000,
+        outputTokens: 500,
+        status: 'completed'
+      },
+      // R4: 主代理间隔 420s (>300s) 后缓存冷失效 -> idle_ttl
+      {
+        callId: 'main-3-idle',
+        stepIndex: 4,
+        turnIndex: 2,
+        timestamp: t0 + 25000 + 420000,
+        agentRole: 'main',
+        model: 'claude-sonnet-5-5',
+        inputTokens: 103000,
+        cacheReadTokens: 0,
+        outputTokens: 500,
+        status: 'completed'
+      },
+      // R5: 主代理 15s 后切换模型至 claude-opus-5-5 -> model_switch
+      {
+        callId: 'main-4-model',
+        stepIndex: 5,
+        turnIndex: 2,
+        timestamp: t0 + 25000 + 435000,
+        agentRole: 'main',
+        model: 'claude-opus-5-5',
+        inputTokens: 95000,
+        cacheReadTokens: 10000,
+        outputTokens: 700,
+        status: 'completed'
+      },
+      // R6: 主代理 20s 后同模型低命中 -> prefix_mutated
+      {
+        callId: 'main-5-prefix',
+        stepIndex: 6,
+        turnIndex: 2,
+        timestamp: t0 + 25000 + 455000,
+        agentRole: 'main',
+        model: 'claude-opus-5-5',
+        inputTokens: 90000,
+        cacheReadTokens: 18000,
+        outputTokens: 600,
+        status: 'completed'
+      }
+    ]
+  });
+
+  const byId = new Map(ledger.requests.map((r) => [r.callId, r]));
+  const sub1 = byId.get('sub-1');
+  assert.equal(sub1.compactedFrom, 0, '子代理首轮 22k 不得跨代理继承主代理 100k 误报 compactedFrom');
+  assert.equal(sub1.cacheBreak, false, '子代理首轮不得误报 cacheBreak');
+  assert.equal(sub1.cacheBreakReason, null);
+
+  const main2 = byId.get('main-2');
+  assert.equal(main2.compactedFrom, 0);
+  assert.equal(main2.cacheBreak, false, '穿插子代理后主代理下一轮高命中仍应连续衔接');
+  assert.equal(main2.cacheBreakReason, null);
+
+  const main3 = byId.get('main-3-idle');
+  assert.equal(main3.cacheBreak, true);
+  assert.equal(main3.cacheBreakReason, 'idle_ttl');
+  assert.equal(main3.cacheBreakIdleSec, 420);
+
+  const main4 = byId.get('main-4-model');
+  assert.equal(main4.cacheBreak, true);
+  assert.equal(main4.cacheBreakReason, 'model_switch');
+  assert.equal(main4.cacheBreakPrevModel, 'claude-sonnet-5-5');
+
+  const main5 = byId.get('main-5-prefix');
+  assert.equal(main5.cacheBreak, true);
+  assert.equal(main5.cacheBreakReason, 'prefix_mutated');
+  assert.equal(main5.cacheBreakIdleSec, null);
+});

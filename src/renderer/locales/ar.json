@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "تم التعرف تلقائياً على مسار العميل الحالي · {path}",
   "accountsPage.noCandidateSelectedWarn": "لم يتم تحديد حساب مرشح · التبديل التلقائي غير نشط",
   "accountsPage.candSelectedCount": "المحدد {selected} · الجاهز {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "اضبط مدة شفق التفكير أعلاه على مدة محددة"
+  "dynamicBg.thinkingDurationSec.disabledHint": "اضبط مدة شفق التفكير أعلاه على مدة محددة",
+  "fsp.drawer.cacheBreakReason": "سبب انقطاع التخزين المؤقت",
+  "fsp.flag.cacheBreakTipIdle": "انقطاع التخزين المؤقت: الخمول لمدة {min}m تجاوز مهلة 5m",
+  "fsp.flag.cacheBreakTipModel": "انقطاع التخزين المؤقت: تغيّر النموذج من {from} إلى {to}",
+  "fsp.flag.cacheBreakTipPrefix": "انقطاع التخزين المؤقت: تغيّرت البادئة أو مجموعة الأدوات",
+  "fsp.flag.reasonCatIdle": "انتهاء مهلة الخمول >5m",
+  "fsp.flag.reasonCatModel": "تبديل النموذج",
+  "fsp.flag.reasonCatPrefix": "تغيّر البادئة/الأدوات",
+  "fsp.flag.reasonIdle": "انتهاء مهلة الخمول ({min}m)",
+  "fsp.flag.reasonModel": "تبديل النموذج ({from} → {to})",
+  "fsp.flag.reasonPrefix": "تغيّر البادئة/الأدوات"
 }

@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "वर्तमान क्लाइंट पथ स्वचालित रूप से पहचाना गया · {path}",
   "accountsPage.noCandidateSelectedWarn": "कोई उम्मीदवार खाता चयनित नहीं · ऑटो-स्विच निष्क्रिय",
   "accountsPage.candSelectedCount": "चयनित {selected} · तैयार {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "ऊपर थिंकिंग ऑरोरा अवधि को निश्चित अवधि पर सेट करें"
+  "dynamicBg.thinkingDurationSec.disabledHint": "ऊपर थिंकिंग ऑरोरा अवधि को निश्चित अवधि पर सेट करें",
+  "fsp.drawer.cacheBreakReason": "कैश ब्रेक कारण",
+  "fsp.flag.cacheBreakTipIdle": "कैश ब्रेक: {min}m निष्क्रियता 5m TTL से अधिक रही",
+  "fsp.flag.cacheBreakTipModel": "कैश ब्रेक: मॉडल {from} से {to} में बदला गया",
+  "fsp.flag.cacheBreakTipPrefix": "कैश ब्रेक: प्रीफ़िक्स या टूलसेट बदल गया",
+  "fsp.flag.reasonCatIdle": "निष्क्रियता >5m TTL",
+  "fsp.flag.reasonCatModel": "मॉडल बदलाव",
+  "fsp.flag.reasonCatPrefix": "प्रीफ़िक्स/टूल्स बदले",
+  "fsp.flag.reasonIdle": "निष्क्रिय TTL ({min}m)",
+  "fsp.flag.reasonModel": "मॉडल बदलाव ({from} → {to})",
+  "fsp.flag.reasonPrefix": "प्रीफ़िक्स/टूल्स बदले"
 }

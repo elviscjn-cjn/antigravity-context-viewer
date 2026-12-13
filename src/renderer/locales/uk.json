@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "Шлях поточного клієнта визначено автоматично · {path}",
   "accountsPage.noCandidateSelectedWarn": "Не вибрано акаунт-кандидат · Автоперемикання неактивне",
   "accountsPage.candSelectedCount": "Вибрано {selected} · Готово {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "Встановіть вище тривалість сяйва мислення на Фіксований час"
+  "dynamicBg.thinkingDurationSec.disabledHint": "Встановіть вище тривалість сяйва мислення на Фіксований час",
+  "fsp.drawer.cacheBreakReason": "Причина скидання кешу",
+  "fsp.flag.cacheBreakTipIdle": "Скидання кешу: простій {min}m перевищив TTL 5m",
+  "fsp.flag.cacheBreakTipModel": "Скидання кешу: модель змінено з {from} на {to}",
+  "fsp.flag.cacheBreakTipPrefix": "Скидання кешу: змінився префікс або набір інструментів",
+  "fsp.flag.reasonCatIdle": "Простій >5m TTL",
+  "fsp.flag.reasonCatModel": "Зміна моделі",
+  "fsp.flag.reasonCatPrefix": "Змінено префікс/інструменти",
+  "fsp.flag.reasonIdle": "TTL простою ({min}m)",
+  "fsp.flag.reasonModel": "Зміна моделі ({from} → {to})",
+  "fsp.flag.reasonPrefix": "Змінено префікс/інструменти"
 }

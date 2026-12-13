@@ -5976,5 +5976,15 @@
   "ns.installPath.autoDetectedLine": "ตรวจพบเส้นทางไคลเอนต์ปัจจุบันอัตโนมัติ · {path}",
   "accountsPage.noCandidateSelectedWarn": "ยังไม่ได้เลือกบัญชีสำรอง · การสลับอัตโนมัติยังไม่ทำงาน",
   "accountsPage.candSelectedCount": "เลือกแล้ว {selected} · พร้อมสลับ {switchable}",
-  "dynamicBg.thinkingDurationSec.disabledHint": "ตั้งค่าระยะเวลาแสงเหนือการคิดด้านบนเป็นระยะเวลาคงที่"
+  "dynamicBg.thinkingDurationSec.disabledHint": "ตั้งค่าระยะเวลาแสงเหนือการคิดด้านบนเป็นระยะเวลาคงที่",
+  "fsp.drawer.cacheBreakReason": "สาเหตุแคชขาด",
+  "fsp.flag.cacheBreakTipIdle": "แคชขาด: ว่าง {min}m เกินระยะเวลา TTL 5m",
+  "fsp.flag.cacheBreakTipModel": "แคชขาด: เปลี่ยนโมเดลจาก {from} เป็น {to}",
+  "fsp.flag.cacheBreakTipPrefix": "แคชขาด: พรีฟิกซ์หรือชุดเครื่องมือเปลี่ยนแปลง",
+  "fsp.flag.reasonCatIdle": "ว่างเกิน >5m TTL",
+  "fsp.flag.reasonCatModel": "สลับโมเดล",
+  "fsp.flag.reasonCatPrefix": "พรีฟิกซ์/เครื่องมือเปลี่ยน",
+  "fsp.flag.reasonIdle": "หมดอายุ TTL ({min}m)",
+  "fsp.flag.reasonModel": "สลับโมเดล ({from} → {to})",
+  "fsp.flag.reasonPrefix": "พรีฟิกซ์/เครื่องมือเปลี่ยน"
 }
