@@ -23732,9 +23732,18 @@
       const exact = completedRecords.find(r => checkpointOf(r) >= 0 && checkpointOf(r) === turnObj?.stepIndex);
       if (exact) return exact;
       if (callTs > 0) {
-        const distance = r => Math.abs(Number(r.completedAtMs || r.startedAtMs || 0) - callTs);
-        const nearest = completedRecords.sort((a, b) => distance(a) - distance(b))[0];
-        if (distance(nearest) <= 180000) return nearest;
+        let nearest = null;
+        let minDist = Infinity;
+        for (const r of completedRecords) {
+          const ref = Number(r.completedAtMs || r.startedAtMs || 0);
+          if (!(ref > 0)) continue;
+          const dist = Math.abs(ref - callTs);
+          if (dist < minDist) {
+            minDist = dist;
+            nearest = r;
+          }
+        }
+        if (nearest && minDist <= 180000) return nearest;
       }
       // Multiple unanchored records cannot be attributed to a specific footer.
       if (completedRecords.length === 1) return completedRecords[0];

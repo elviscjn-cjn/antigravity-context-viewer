@@ -697,7 +697,7 @@ test('Batch03 文案合规: 本批新增全部简中、繁中、英文词条严�
 // =========================================================================
 
 test('Batch03 硬验证补证 1: 原生 compact 命令节点粘贴还原、裸文本/字面量强拒发与 handoff 预留', () => checkCompactDispatch(false));
-test('Issue #258: 宿主点击时同步进入压缩，确认回调不得重建任务', () => checkCompactDispatch(true));
+test('压缩派发: 宿主点击时同步进入压缩，确认回调不得重建任务', () => checkCompactDispatch(true));
 
 async function checkCompactDispatch(hostStartsImmediately) {
   const routeId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -3386,7 +3386,7 @@ function mountCompactFooter(h, timestamp) {
   };
 }
 
-test('Issue #258: 虚高宿主估算待同步，首笔实测回填后冻结', (t) => {
+test('压缩派发: 虚高宿主估算待同步，首笔实测回填后冻结', (t) => {
   const h = createCompactHarness(t, []);
   const { api, cid, latest } = h;
   const startTs = Date.now() - 52000;
@@ -3427,7 +3427,7 @@ test('Issue #258: 虚高宿主估算待同步，首笔实测回填后冻结', (t
   assert.equal(latest().afterTokens, 101311);
 });
 
-test('Issue #258: 旧版历史的虚高读数在得到实测前显示待同步，校准后更新尾标', (t) => {
+test('压缩派发: 旧版历史的虚高读数在得到实测前显示待同步，校准后更新尾标', (t) => {
   const completedAt = Date.now() - 3000;
   const h = createCompactHarness(t, [{
     ...pendingCompactHistory(10844, completedAt),
@@ -3448,7 +3448,7 @@ test('Issue #258: 旧版历史的虚高读数在得到实测前显示待同步�
   assert.match(footer(), /78\.2%/);
 });
 
-test('Issue #258: 刷新后按真实时间线回填连续压缩，首轮超过 32 步也可核对', (t) => {
+test('压缩派发: 刷新后按真实时间线回填连续压缩，首轮超过 32 步也可核对', (t) => {
   const now = Date.now();
   const { api, cid, records } = createCompactHarness(t, [
     pendingCompactHistory(200, now - 100000), pendingCompactHistory(300, now - 10000)
@@ -3467,7 +3467,7 @@ test('Issue #258: 刷新后按真实时间线回填连续压缩，首轮超过 3
   ]);
 });
 
-test('Issue #258: 旧尾标匹配时间最接近的压缩记录', (t) => {
+test('压缩派发: 旧尾标匹配时间最接近的压缩记录', (t) => {
   const then = Date.now() - 100000;
   const h = createCompactHarness(t, [
     { ...pendingCompactHistory(10844, then), afterTokensSource: 'actual', afterTokens: 101311 },
@@ -3482,7 +3482,7 @@ test('Issue #258: 旧尾标匹配时间最接近的压缩记录', (t) => {
   assert.match(render(), /78\.2%/);
 });
 
-test('Issue #258: 扫描及时间线中的额外检查点也能阻止跨压缩借账', (t) => {
+test('压缩派发: 扫描及时间线中的额外检查点也能阻止跨压缩借账', (t) => {
   for (const useScan of [false, true]) {
     const { api, cid, latest } = createCompactHarness(t);
     const timeline = core.groupSessionCallsByTurns([], [
@@ -3496,7 +3496,7 @@ test('Issue #258: 扫描及时间线中的额外检查点也能阻止跨压缩�
   }
 });
 
-test('Issue #258: 同一会话后一次压缩的首轮不能借给前一条缺账记录', (t) => {
+test('压缩派发: 同一会话后一次压缩的首轮不能借给前一条缺账记录', (t) => {
   const now = Date.now();
   const { api, cid, records } = createCompactHarness(t, [
     pendingCompactHistory(200, now - 100000), pendingCompactHistory(300, now - 10000)
@@ -3509,7 +3509,7 @@ test('Issue #258: 同一会话后一次压缩的首轮不能借给前一条缺�
   assert.deepEqual(Array.from(records(), r => r.afterTokens), [null, 93427]);
 });
 
-test('Issue #258: 稀疏调用池只能使用本会话边界后的近邻账单', (t) => {
+test('压缩派发: 稀疏调用池只能使用本会话边界后的近邻账单', (t) => {
   const { api, cid, latest } = createCompactHarness(t);
   const enrich = calls => api.enrichCompletedCompactionMetricsForTest(cid, { calls, skipRender: true });
   const before = compactCall(cid, 196, 462346, 1539);
@@ -3522,7 +3522,7 @@ test('Issue #258: 稀疏调用池只能使用本会话边界后的近邻账单',
   assert.equal(latest().afterTokens, 101311);
 });
 
-test('Issue #258: 稀疏轮询已知生成器基线时不跨索引缺口，零基线也有效', (t) => {
+test('压缩派发: 稀疏轮询已知生成器基线时不跨索引缺口，零基线也有效', (t) => {
   for (const baseline of [0, 5]) {
     const { api, cid, latest } = createCompactHarness(t, [
       { ...pendingCompactHistory(200, Date.now() - 10000), baselineGeneratorCount: baseline }
@@ -3537,7 +3537,7 @@ test('Issue #258: 稀疏轮询已知生成器基线时不跨索引缺口，零�
   }
 });
 
-test('Issue #258: 有剩余量时尾标不得四舍五入显示全部释放', (t) => {
+test('压缩派发: 有剩余量时尾标不得四舍五入显示全部释放', (t) => {
   const then = Date.now() - 3000;
   const h = createCompactHarness(t, [pendingCompactHistory(10844, then)]);
   const render = mountCompactFooter(h, then);
@@ -3548,7 +3548,7 @@ test('Issue #258: 有剩余量时尾标不得四舍五入显示全部释放', (t
   assert.match(render(), />99\.9%/);
 });
 
-test('Issue #258: 真实时间线使用重试后的账单，包含读写缓存', (t) => {
+test('压缩派发: 真实时间线使用重试后的账单，包含读写缓存', (t) => {
   const { api, cid, latest } = createCompactHarness(t);
   const retry = compactGenerator(204, 500, 30);
   retry.chatModel.retryInfos = [
@@ -3562,7 +3562,7 @@ test('Issue #258: 真实时间线使用重试后的账单，包含读写缓存',
   assert.equal(latest().afterTokensSource, 'actual');
 });
 
-test('Issue #258: 无基线时不显示释放率，实测未减少时显示零释放', (t) => {
+test('压缩派发: 无基线时不显示释放率，实测未减少时显示零释放', (t) => {
   for (const beforeTokens of [null, 50]) {
     const completedAt = Date.now() - 1000;
     const h = createCompactHarness(t, [{ ...pendingCompactHistory(10844, completedAt), beforeTokens }]);
@@ -3576,7 +3576,7 @@ test('Issue #258: 无基线时不显示释放率，实测未减少时显示零�
   }
 });
 
-test('Issue #258: 轮询首包与部分输出不能锁定实测，final 才落盘且耗时不变', async (t) => {
+test('压缩派发: 轮询首包与部分输出不能锁定实测，final 才落盘且耗时不变', async (t) => {
   const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t);
   api.setComposerStateForTest({ route: cid, scan: scanData, latest: scanData.latest });
   const { completedAtMs, settledTaskKey } = latest();
@@ -3598,7 +3598,7 @@ test('Issue #258: 轮询首包与部分输出不能锁定实测，final 才落�
   assert.equal(persisted.settledTaskKey, settledTaskKey);
 });
 
-test('Issue #258: 时间线可补全轮询尚未结束的同一笔调用，不能串到同一步的另一笔', (t) => {
+test('压缩派发: 时间线可补全轮询尚未结束的同一笔调用，不能串到同一步的另一笔', (t) => {
   const { api, cid, latest } = createCompactHarness(t);
   const before = compactCall(cid, 196, 462346, 1539);
   const first = compactCall(cid, 204, 98935, 2376);
@@ -3613,7 +3613,7 @@ test('Issue #258: 时间线可补全轮询尚未结束的同一笔调用，不�
   assert.equal(latest().afterTokens, 101311);
 });
 
-test('Issue #258: 同批轮询只把首条成功实测入账，顶栏仍取最新调用', async (t) => {
+test('压缩派发: 同批轮询只把首条成功实测入账，顶栏仍取最新调用', async (t) => {
   const { api, cid, latest, poll, scanData } = createCompactHarness(t);
   api.setComposerStateForTest({ route: cid, scan: scanData, latest: scanData.latest });
   const failed = compactGenerator(202, 100000, 9);
@@ -3631,7 +3631,7 @@ test('Issue #258: 同批轮询只把首条成功实测入账，顶栏仍取最�
   assert.equal(latest().afterTokens, 101311);
 });
 
-test('Issue #258: 首次压缩期间刷新，回来时首轮已结束，区分确知无检查点与未知', async (t) => {
+test('压缩派发: 首次压缩期间刷新，回来时首轮已结束，区分确知无检查点与未知', async (t) => {
   for (const baseline of [-1, null]) {
     const { api, latest, sandbox, scanData, poll } = createCompactHarness(t, [{
       ...pendingCompactHistory(200, Date.now() - 10000), phase: 'compacting',
@@ -3648,7 +3648,7 @@ test('Issue #258: 首次压缩期间刷新，回来时首轮已结束，区分�
   }
 });
 
-test('Issue #258: 压缩中刷新后沿用同一任务和压缩前基线', async (t) => {
+test('压缩派发: 压缩中刷新后沿用同一任务和压缩前基线', async (t) => {
   const active = createCompactHarness(t, []);
   const startedAtMs = Date.now() - 5000;
   active.api.updateCompactionProgressForTest(active.cid, {
@@ -3676,7 +3676,7 @@ test('Issue #258: 压缩中刷新后沿用同一任务和压缩前基线', async
 });
 
 for (const wsFirst of [false, true]) {
-  test(`Issue #258: ${wsFirst ? 'WS' : 'scan'} 先到时，旧检查点与压缩前用量均不能占用实测`, async (t) => {
+  test(`压缩边界校验 (${wsFirst ? 'WS' : 'scan'} 先到): 旧检查点与压缩前用量均不能占用实测`, async (t) => {
     const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
     const before = compactGenerator(196, 462346, 1539);
     const previous = [compactGenerator(99, 40000, 20), compactGenerator(104, 100000, 20), before];
@@ -3709,7 +3709,7 @@ for (const wsFirst of [false, true]) {
   });
 }
 
-test('Issue #258: 已知生成器基线期间夹杂子代理或非本会话行时，首笔主会话实测仍可回填', async (t) => {
+test('压缩派发: 已知生成器基线期间夹杂子代理或非本会话行时，首笔主会话实测仍可回填', async (t) => {
   const { api, cid, latest, poll, scanData } = createCompactHarness(t, [
     { ...pendingCompactHistory(200, Date.now() - 10000), baselineGeneratorCount: 1 }
   ]);
@@ -3728,7 +3728,7 @@ test('Issue #258: 已知生成器基线期间夹杂子代理或非本会话行�
   assert.equal(latest().afterTokensSource, 'actual');
 });
 
-test('Issue #258: 基线未知且 WS 先结案时，迟到的压缩前旧扫描不得把旧检查点写成新边界', async (t) => {
+test('压缩派发: 基线未知且 WS 先结案时，迟到的压缩前旧扫描不得把旧检查点写成新边界', async (t) => {
   const { api, cid, latest, poll, scanData, sandbox } = createCompactHarness(t, []);
   const before = compactGenerator(196, 462346, 1539);
   const oldCalls = [compactGenerator(99, 40000, 20), compactGenerator(104, 100000, 20), before]
@@ -3778,7 +3778,7 @@ test('Issue #258: 基线未知且 WS 先结案时，迟到的压缩前旧扫描�
 });
 
 for (const wsFirst of [false, true]) {
-  test(`Issue #258: ${wsFirst ? 'WS' : 'scan'} 先到时，虚高 WS 不回弹顶栏且合理估算可暂显并被实测锁定`, async (t) => {
+  test(`压缩边界校验 (${wsFirst ? 'WS' : 'scan'} 先到): 虚高 WS 不回弹顶栏且合理估算可暂显并被实测锁定`, async (t) => {
     // Part A: scan first -> inflated WS (lastStepIndex 202 > cp 200) must stay rejected on topbar ring.
     if (!wsFirst) {
       const { api, cid, scanData, sandbox } = createCompactHarness(t, []);

@@ -6188,7 +6188,7 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   assert.equal(pollOnly.outputTokens, 320);
 });
 
-test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算并回退本地中位估算 (#258)', () => {
+test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算并回退本地中位估算', () => {
   const { analyzeSteps, buildPostCompactSummary, measure } = require('./meter-core');
   const steps = [
     { userInput: { userResponse: '超长会话第 37 次压缩' } },
@@ -6233,7 +6233,7 @@ test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算�
   assert.equal(normal.postCompactEstimate, 42570);
 });
 
-test('压缩后账单只接纳完成的有效输入，保留写缓存与最后一次重试的用量 (#258)', () => {
+test('压缩后账单只接纳完成的有效输入，保留写缓存与最后一次重试的用量', () => {
   const cid = 'context-bill';
   const usage = { inputTokens: 100, cacheCreationInputTokens: 200, cacheReadTokens: 30, outputTokens: 5 };
   const row = { stepIndex: 204, status: 'final', chatModel: { usage } };
@@ -6265,7 +6265,7 @@ test('压缩后账单只接纳完成的有效输入，保留写缓存与最后�
   assert.equal(parseGeneratorCall({ ...row, parentCascadeId: 'parent' }, cid).agentRole, 'subagent');
 });
 
-test('压缩后无错误文本的失败调用可跳过，流式重试仍保留首轮位置 (#258)', () => {
+test('压缩后无错误文本的失败调用可跳过，流式重试仍保留首轮位置', () => {
   const cid = 'retry-bill';
   const usage = { inputTokens: 43, outputTokens: 5 };
   const parse = (fields, model = { usage }) => parseGeneratorCall({ stepIndex: 205, ...fields, chatModel: model }, cid);
@@ -6297,7 +6297,7 @@ test('压缩后无错误文本的失败调用可跳过，流式重试仍保留�
   ]);
 });
 
-test('时间线保留压缩账单来源，重复来源不把待定记录补成实测 (#258)', () => {
+test('时间线保留压缩账单来源，重复来源不把待定记录补成实测', () => {
   const { groupSessionCallsByTurns } = require('./meter-core');
   const cid = 'timeline-bill';
   const usage = { inputTokens: 100, cacheWriteTokens: 200, outputTokens: 10 };
@@ -6318,7 +6318,7 @@ test('时间线保留压缩账单来源，重复来源不把待定记录补成�
   assert.equal(Object.hasOwn(calls.get('legacy'), 'contextActualTokens'), false);
 });
 
-test('空检查点无法提供正估算时保持待同步，避免显示全部释放 (#258)', () => {
+test('空检查点无法提供正估算时保持待同步，避免显示全部释放', () => {
   const { buildPostCompactSummary } = require('./meter-core');
   const session = analyzeSteps([{ userInput: { userResponse: 'hello' } }, { checkpoint: {} }]);
   const post = buildPostCompactSummary({
@@ -6331,7 +6331,7 @@ test('空检查点无法提供正估算时保持待同步，避免显示全部�
   assert.equal(post.percent, null);
 });
 
-test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上下文账单 (#258)', () => {
+test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上下文账单', () => {
   const { groupSessionCallsByTurns } = require('./meter-core');
   const cid = 'stream-merge-bill';
   const liveStreaming = parseGeneratorCall({
@@ -6370,4 +6370,51 @@ test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上�
   const tlPending = groupSessionCallsByTurns([], [pendingRpc, dupPending], { cascadeId: cid });
   const mergedPending = tlPending.turns.flatMap(t => t.calls).find(c => c.callId === 'c-pending');
   assert.equal(mergedPending.contextActualTokens, null);
+});
+
+test('detectContextChangeEvents 与 buildFullSessionLedger 在高缓存命中会话压缩时完整计入读写缓存并跳过失败调用', () => {
+  const { detectContextChangeEvents, buildFullSessionLedger, parseGeneratorCall } = require('./meter-core');
+  const cid = 'cache-heavy-compact';
+  const steps = [
+    { userInput: { userResponse: 'long work' }, createdAt: '2026-12-12T10:00:00Z' },
+    { plannerResponse: { response: 'before compact' }, createdAt: '2026-12-12T10:00:05Z' },
+    { checkpoint: { sessionSummary: 'summary after compact' }, createdAt: '2026-12-12T10:01:00Z' },
+    { plannerResponse: { response: 'after compact' }, createdAt: '2026-12-12T10:01:20Z' }
+  ];
+  const beforeCall = parseGeneratorCall({
+    callId: 'c-before',
+    stepIndex: 1,
+    status: 'final',
+    chatModel: { usage: { inputTokens: 2324, cacheReadTokens: 460022, outputTokens: 1539 } }
+  }, cid);
+  const failedPostCall = parseGeneratorCall({
+    callId: 'c-fail',
+    stepIndex: 3,
+    status: 'failed',
+    chatModel: { error: 'timeout', usage: { inputTokens: 462000, outputTokens: 0 } }
+  }, cid);
+  const afterCall = parseGeneratorCall({
+    callId: 'c-after',
+    stepIndex: 4,
+    status: 'final',
+    chatModel: { usage: { inputTokens: 63473, cacheCreationInputTokens: 35462, outputTokens: 2376 } }
+  }, cid);
+
+  const events = detectContextChangeEvents(steps, [beforeCall, failedPostCall, afterCall]);
+  const cpEv = events.find(e => e.type === 'compaction');
+  assert.ok(cpEv);
+  assert.equal(cpEv.beforeTokens, 463885);
+  assert.equal(cpEv.afterTokens, 101311);
+  assert.equal(cpEv.deltaTokens, 101311 - 463885);
+
+  const ledger = buildFullSessionLedger({
+    calls: [beforeCall, afterCall],
+    timeline: { contextChangeEvents: events }
+  });
+  const ledgerCp = ledger.events.find(e => e.type === 'compaction');
+  assert.ok(ledgerCp);
+  assert.equal(ledgerCp.deltaTokens, 101311 - 463885);
+  assert.equal(ledgerCp.tokensSaved, 362574);
+  const afterReq = ledger.requests.find(r => r.callId === 'c-after');
+  assert.equal(afterReq.contextTokens, 63473 + 35462);
 });

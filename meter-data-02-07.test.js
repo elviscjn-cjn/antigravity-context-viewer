@@ -1272,7 +1272,7 @@ test('个人用量分账号：采集端按账本归属产出 dailyByAccount / da
   }
 });
 
-test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测账单并锁定真实值 (#258)', () => {
+test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测账单并锁定真实值', () => {
   // 1. 压缩刚完成时尚无有效压缩后用量 -> afterTokens/releasedTokens 保持 null（不误算 100% 或 0 释放）
   const pending = core.reconcileCompactionTerminalState(
     { taskKey: 'cp-258', phase: 'compacting', beforeTokens: 463885, startedAtMs: 1000 },
@@ -1317,7 +1317,7 @@ test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测
   assert.equal(dup.reason, 'metrics_unchanged');
 });
 
-test('压缩回填仅修改同一任务的未确认账单，新任务不继承上次的终态 (#258)', () => {
+test('压缩回填仅修改同一任务的未确认账单，新任务不继承上次的终态', () => {
   const reduce = core.reconcileCompactionTerminalState;
   const first = {
     phase: 'completed', taskKey: 't1', settledTaskKey: 't1', completedAtMs: 5000,

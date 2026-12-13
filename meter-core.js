@@ -1808,10 +1808,20 @@
 
     const getCallContextTokens = (call) => {
       if (!call || typeof call !== 'object') return null;
-      const inp = number(call.totalInputTokens ?? call.inputTokens ?? call.totalTokens);
-      if (inp !== null) return Math.round(inp);
-      const out = number(call.outputTokens);
-      return out !== null ? Math.round(out) : null;
+      if (call.error || readFailureOutcome(call) || hasStreamingMarker(call)) return null;
+      const actual = readNonNegativeCount(call.contextActualTokens);
+      if (actual !== null && actual > 0) return actual;
+      const explicitTotalIn = number(call.totalInputTokens);
+      if (explicitTotalIn !== null && explicitTotalIn > 0) return Math.round(explicitTotalIn);
+      const fresh = readNonNegativeCount(call.inputTokens ?? call.input_tokens) || 0;
+      const cacheWrite = readNonNegativeCount(call.cacheCreationInputTokens ?? call.cacheWriteTokens ?? call.cacheWriteInputTokens) || 0;
+      const cacheRead = readNonNegativeCount(call.cacheReadTokens ?? call.cacheTokens ?? call.cache_read_tokens) || 0;
+      const out = readNonNegativeCount(call.outputTokens ?? call.output_tokens) || 0;
+      const inputSum = fresh + cacheWrite + cacheRead;
+      if (inputSum > 0) return inputSum + out;
+      const tot = number(call.totalTokens);
+      if (tot !== null && tot > 0) return Math.round(tot);
+      return out > 0 ? out : null;
     };
 
     const midpointTokens = (m) => {
@@ -1824,6 +1834,7 @@
 
     const findNextCallAtOrAfter = (stepIdx, tsMs = null) => {
       for (const c of safeCalls) {
+        if (getCallContextTokens(c) === null) continue;
         const cs = validStepInt(c.stepIndex);
         if (cs !== null && stepIdx >= 0 && cs > stepIdx) return c;
         if (cs === null && tsMs && Number(c.timestamp) > tsMs) return c;
@@ -1834,6 +1845,7 @@
     const findLastCallBefore = (stepIdx, tsMs = null) => {
       let last = null;
       for (const c of safeCalls) {
+        if (getCallContextTokens(c) === null) continue;
         const cs = validStepInt(c.stepIndex);
         if (cs !== null && stepIdx >= 0 && cs < stepIdx) {
           last = c;
@@ -5165,7 +5177,7 @@
     const responseTokens = Number(u.responseOutputTokens ?? row.responseTokens ?? (output - thinking > 0 ? output - thinking : output));
     const totalTokens = input + cached + output;
 
-    const { lastRetry, output: contextOutput, actual: measured } = readModelContextUsage(cm, row);
+    const { lastRetry, cacheWrite: contextCacheWrite, output: contextOutput, actual: measured } = readModelContextUsage(cm, row);
     const rawError = String(lastRetry?.error || cm.error || row.error || '').trim();
     const errorClassification = rawError
       ? classifyRequestError(rawError, {
@@ -5242,6 +5254,7 @@
       inputTokens: input,
       cacheTokens: cached,
       cacheReadTokens: cached,
+      ...(contextCacheWrite > 0 ? { cacheCreationInputTokens: contextCacheWrite } : {}),
       outputTokens: output,
       thinkingTokens: thinking,
       date: callDate,
@@ -5308,6 +5321,7 @@
       inputTokens: input,
       cacheTokens: cached,
       cacheReadTokens: cached,
+      ...(contextCacheWrite > 0 ? { cacheCreationInputTokens: contextCacheWrite } : {}),
       outputTokens: output,
       thinkingTokens: thinking,
       responseTokens,
@@ -15126,12 +15140,13 @@
       const c = mergedRawCalls[i];
       const n = i + 1;
       const freshIn = Math.max(0, Math.round(Number(c.inputTokens ?? c.input_tokens ?? 0)));
+      const cacheWrite = Math.max(0, Math.round(Number(c.cacheCreationInputTokens ?? c.cacheWriteTokens ?? c.cacheWriteInputTokens ?? 0)));
       const cacheRead = Math.max(0, Math.round(Number(c.cacheReadTokens ?? c.cacheTokens ?? c.cache_read_tokens ?? 0)));
       const output = Math.max(0, Math.round(Number(c.outputTokens ?? c.output_tokens ?? 0)));
       const thinking = Math.min(output, Math.max(0, Math.round(Number(c.thinkingTokens ?? c.thoughtsTokenCount ?? 0))));
       const regularOutput = Math.max(0, output - thinking);
       const totalTokens = freshIn + cacheRead + output;
-      const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? (freshIn + cacheRead) ?? 0)));
+      const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? (freshIn + cacheWrite + cacheRead) ?? 0)));
       const cacheHitPct = (freshIn + cacheRead) > 0 ? Number(((cacheRead / (freshIn + cacheRead)) * 100).toFixed(1)) : null;
 
       if (freshIn > 0 || cacheRead > 0 || contextTokens > 0) rawCoverage.promptTokens += 1;
@@ -15703,7 +15718,11 @@
         fromModel: ev?.fromModel ? String(ev.fromModel).trim() : null,
         toModel: ev?.toModel ? String(ev.toModel).trim() : null,
         deltaTokens: Number.isFinite(delta) ? Math.round(delta) : 0,
-        tokensSaved: Math.max(0, Math.round(Number(ev?.tokensSaved || 0)))
+        tokensSaved: ev?.tokensSaved > 0
+          ? Math.max(0, Math.round(Number(ev.tokensSaved)))
+          : ((normType === 'compaction' || normType === 'prune') && Number.isFinite(delta) && delta < 0
+            ? Math.abs(Math.round(delta))
+            : 0)
       };
     }).sort((a, b) => (b.stepIndex ?? -1) - (a.stepIndex ?? -1));
 
