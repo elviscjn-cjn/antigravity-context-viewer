@@ -836,7 +836,7 @@ test('AutoGuard archives user edits and preserves a recoverable original during 
   assert.equal(fs.readFileSync(archive, 'utf8'), '/* original */');
 });
 
-test('meter-autoguard supports junction/symlinked configDir root while still blocking child symlinks (#259)', () => {
+test('meter-autoguard supports junction/symlinked configDir root while still blocking child symlinks', () => {
   const env = makeTempEnv();
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
   const realConfigDir = path.join(env.root, 'migrated-data', 'config');
@@ -889,7 +889,7 @@ test('meter-autoguard supports junction/symlinked configDir root while still blo
   }
 });
 
-test('AutoGuard preserves symlinkBlocked errorKey on archive links and restores migrated legacy installs without matching Node path (#259)', t => {
+test('AutoGuard preserves symlinkBlocked errorKey on archive links and restores migrated legacy installs without matching Node path', t => {
   const env = makeLinkedAutoGuard(t, '/* original */');
   const nodeCmd = process.platform === 'win32' ? 'C:\\Program Files\\nodejs\\node.exe' : '/opt/homebrew/bin/node';
   const installOpts = {

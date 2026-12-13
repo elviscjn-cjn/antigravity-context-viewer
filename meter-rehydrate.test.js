@@ -1614,7 +1614,7 @@ test('8. 缺 Python 时一键安装：win32 下载解压路径、已就绪短路
   }
 });
 
-test('10. 目录联结/目录软链接兼容 (#259)：合法本地 configDir 联结正常读写，子路径符号链接与危险目标仍被拦截', () => {
+test('10. 目录联结/目录软链接兼容：合法本地 configDir 联结正常读写，子路径符号链接与危险目标仍被拦截', () => {
   const env = createTmpIsolatedEnv('ag-rehydrate-junction-');
   const prevStateDir = process.env.AG_METER_STATE_DIR;
   process.env.AG_METER_STATE_DIR = env.stateDir;
@@ -1708,7 +1708,7 @@ test('10. 目录联结/目录软链接兼容 (#259)：合法本地 configDir 联
   }
 });
 
-test('rehydrate checks file links and unreadable children before changing the baseline (#259)', (t) => {
+test('rehydrate checks file links and unreadable children before changing the baseline', (t) => {
   const env = createTmpIsolatedEnv('ag-hook-files-');
   const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
   const hooks = path.join(env.configDir, 'hooks');
@@ -1765,7 +1765,7 @@ test('rehydrate checks file links and unreadable children before changing the ba
   }
 });
 
-test('rehydrate restricts restore to the recorded backup name and contents (#259)', () => {
+test('rehydrate restricts restore to the recorded backup name and contents', () => {
   const env = createTmpIsolatedEnv('ag-rehydrate-ownership-');
   const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
   const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
@@ -1793,7 +1793,7 @@ test('rehydrate restricts restore to the recorded backup name and contents (#259
   }
 });
 
-test('rehydrate retries failed initial capture and restores a preinstalled copy after upgrade (#259)', t => {
+test('rehydrate retries failed initial capture and restores a preinstalled copy after upgrade', t => {
   const env = createTmpIsolatedEnv('ag-rh-capture-');
   t.after(() => env.cleanup());
   const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
@@ -1821,7 +1821,7 @@ test('rehydrate retries failed initial capture and restores a preinstalled copy 
   assert.deepEqual(fs.readFileSync(script), original);
 });
 
-test('rehydrate legacy installation can be disabled without a backup, but cannot restore (#259)', t => {
+test('rehydrate legacy installation can be disabled without a backup, but cannot restore', t => {
   const env = createTmpIsolatedEnv('ag-rh-legacy-');
   t.after(() => env.cleanup());
   const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
@@ -1839,7 +1839,7 @@ test('rehydrate legacy installation can be disabled without a backup, but cannot
   assert.equal(rehydrate.restoreRehydrate(opts).errorKey, 'rehydrate.err.missingBackup');
 });
 
-test('legacy rehydrate baseline follows migrated config only with matching command, bundle and backup (#259)', () => {
+test('legacy rehydrate baseline follows migrated config only with matching command, bundle and backup', () => {
   const env = createTmpIsolatedEnv('ag-rehydrate-legacy-');
   const opts = { configDir: env.configDir, stateDir: env.stateDir, _pythonProbe: () => ({ ok: true, command: 'python' }) };
   const script = path.join(env.configDir, 'hooks', rehydrate.SCRIPT_FILENAME);
@@ -1879,7 +1879,7 @@ test('legacy rehydrate baseline follows migrated config only with matching comma
   }
 });
 
-test('rehydrate does not transfer ownership when the same config link is retargeted (#259)', () => {
+test('rehydrate does not transfer ownership when the same config link is retargeted', () => {
   const env = createTmpIsolatedEnv('ag-rehydrate-retarget-');
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
   const configDir = path.join(env.root, 'logical-config');
@@ -1909,7 +1909,7 @@ test('rehydrate does not transfer ownership when the same config link is retarge
   }
 });
 
-test('config root policy compares complete segments and native directory identities (#259)', (t) => {
+test('config root policy compares complete segments and native directory identities', (t) => {
   assert.equal(rehydrate.isPathWithinRoot('/home/config/..data', '/home/config', 'linux'), true);
   assert.equal(rehydrate.isPathWithinRoot('/home/config-old', '/home/config', 'linux'), false);
   assert.equal(rehydrate.isUnsafeConfigRootTarget('/usr/..data', 'linux'), true);
@@ -1943,7 +1943,7 @@ test('config root policy compares complete segments and native directory identit
   }
 });
 
-test('Windows resolves short and long names of a protected directory consistently (#259)', { skip: process.platform !== 'win32' }, t => {
+test('Windows resolves short and long names of a protected directory consistently', { skip: process.platform !== 'win32' }, t => {
   const env = createTmpIsolatedEnv('ag-short-name-');
   const previous = process.env.ProgramData;
   try {
@@ -1967,7 +1967,7 @@ test('Windows resolves short and long names of a protected directory consistentl
   }
 });
 
-test('legacy migrated rehydrate can restore with skipPythonProbe or changed Python path (#259)', t => {
+test('legacy migrated rehydrate can restore with skipPythonProbe or changed Python path', t => {
   const env = createTmpIsolatedEnv('ag-rh-legacy-py-');
   t.after(() => env.cleanup());
   const pyCmd = process.platform === 'win32' ? 'C:\\Program Files\\Python312\\python.exe' : '/opt/homebrew/bin/python3';
@@ -2003,7 +2003,7 @@ test('legacy migrated rehydrate can restore with skipPythonProbe or changed Pyth
   assert.equal(fs.readFileSync(script, 'utf8'), '# original\n');
 });
 
-test('rehydrate detects ancestor junction migration and protects retargeted legacy parent (#259)', t => {
+test('rehydrate detects ancestor junction migration and protects retargeted legacy parent', t => {
   const env = createTmpIsolatedEnv('ag-rh-parent-junc-');
   t.after(() => env.cleanup());
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
@@ -2039,7 +2039,7 @@ test('rehydrate detects ancestor junction migration and protects retargeted lega
   assert.equal(fs.readFileSync(otherScript, 'utf8'), '# other owner\n');
 });
 
-test('hasUnsafeChildPath handles Windows case/separator variants and failed first capture leaves .bak untouched (#259)', t => {
+test('hasUnsafeChildPath handles Windows case/separator variants and failed first capture leaves .bak untouched', t => {
   const env = createTmpIsolatedEnv('ag-rh-child-bak-');
   t.after(() => env.cleanup());
   const hooks = path.join(env.configDir, 'hooks');
@@ -2069,4 +2069,51 @@ test('hasUnsafeChildPath handles Windows case/separator variants and failed firs
   const historyFiles = fs.readdirSync(hooks).filter(f => f.startsWith(rehydrate.SCRIPT_FILENAME + '.bak.'));
   assert.deepEqual(historyFiles, []);
   assert.equal(rehydrate.applyRehydrate(opts).ok, true);
+});
+
+test('hasUnsafeChildPath tolerates case-insensitive APFS spelling on darwin while rejecting target drift', t => {
+  const lstat = fs.lstatSync;
+  const realNative = fs.realpathSync.native;
+  t.mock.method(fs, 'lstatSync', (p, ...args) => {
+    if (String(p).startsWith('/Users/alice/.gemini/config')) {
+      return {
+        isSymbolicLink: () => false,
+        isDirectory: () => !String(p).endsWith('.py'),
+        isFile: () => String(p).endsWith('.py')
+      };
+    }
+    return lstat(p, ...args);
+  });
+  t.mock.method(fs.realpathSync, 'native', (p, ...args) => {
+    if (p === '/Users/alice/.gemini/config/hooks') return '/Users/alice/.gemini/config/Hooks';
+    if (p === '/Users/alice/.gemini/config/hooks/rehydrate_after_compact.py') {
+      return '/Users/alice/.gemini/config/Hooks/rehydrate_after_compact.py';
+    }
+    if (p === '/Users/alice/.gemini/config/escape') return '/Users/alice/outside/escape';
+    return realNative(p, ...args);
+  });
+  assert.equal(
+    rehydrate.hasUnsafeChildPath(
+      ['/Users/alice/.gemini/config/hooks/rehydrate_after_compact.py'],
+      '/Users/alice/.gemini/config',
+      'darwin'
+    ),
+    false
+  );
+  assert.equal(
+    rehydrate.hasUnsafeChildPath(
+      ['/Users/alice/.gemini/config/hooks/rehydrate_after_compact.py'],
+      '/Users/alice/.gemini/config',
+      'linux'
+    ),
+    true
+  );
+  assert.equal(
+    rehydrate.hasUnsafeChildPath(
+      ['/Users/alice/.gemini/config/escape'],
+      '/Users/alice/.gemini/config',
+      'darwin'
+    ),
+    true
+  );
 });

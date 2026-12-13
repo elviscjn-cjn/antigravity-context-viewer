@@ -579,8 +579,13 @@ function hasUnsafeChildPath(paths, resolvedConfigDir, platform = process.platfor
         if (entry.isSymbolicLink()) return true;
         if (i < parts.length - 1 && !entry.isDirectory()) return true;
         const real = fs.realpathSync.native(current);
-        if (!isPathWithinRoot(real, resolvedConfigDir, platform) ||
-            normalizePathForCompare(real, platform) !== normalizePathForCompare(current, platform)) return true;
+        const normReal = normalizePathForCompare(real, platform);
+        const normCur = normalizePathForCompare(current, platform);
+        const withinRoot = isPathWithinRoot(real, resolvedConfigDir, platform)
+          || (platform === 'darwin' && isPathWithinRoot(real.toLowerCase(), resolvedConfigDir.toLowerCase(), platform));
+        const sameTarget = normReal === normCur
+          || (platform === 'darwin' && normReal.toLowerCase() === normCur.toLowerCase());
+        if (!withinRoot || !sameTarget) return true;
       }
     }
     return false;
