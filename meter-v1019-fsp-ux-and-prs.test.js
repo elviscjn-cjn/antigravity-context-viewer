@@ -371,10 +371,16 @@ test('1. 抗离群比例函数 computeRobustPulseRatio、PR #256/#257 入口与 
     assert.equal(prof.isolated, true);
     assert.ok(fs.existsSync(prof.tokenFile), '传统槽位 antigravity-oauth-token 必须落盘');
     assert.ok(fs.existsSync(prof.unifiedTokenFile), '统一槽位 antigravity-unified-oauth-token 必须同步落盘');
+    assert.ok(fs.existsSync(prof.standaloneTokenFile), '独立槽位 jetski-standalone-oauth-token 必须同步落盘');
     assert.equal(
       fs.readFileSync(prof.tokenFile, 'utf8'),
       fs.readFileSync(prof.unifiedTokenFile, 'utf8'),
       '双槽位隔离凭据 payload 必须完全一致'
+    );
+    assert.equal(
+      fs.readFileSync(prof.tokenFile, 'utf8'),
+      fs.readFileSync(prof.standaloneTokenFile, 'utf8'),
+      'standalone 隔离凭据 payload 必须完全一致'
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

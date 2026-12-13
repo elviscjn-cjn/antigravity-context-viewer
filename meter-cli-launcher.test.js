@@ -560,25 +560,74 @@ test('CLI 启动模块 10: resolveCliAccountProfile 独立账号解析、凭据�
     assert.equal(resNoCred.ok, false);
     assert.equal(resNoCred.code, 'ACCOUNT_NO_CREDENTIALS');
 
-    // 4. 正常账号成功生成隔离 profile 与双槽位 token 文件
-    const resAlpha = await resolveCliAccountProfile('alpha@example.com', { stateDir, cliProfilesDir: profilesDir });
+    // 4. 正常账号成功生成隔离 profile 与三槽位 token 文件（含影子 HOME/.gemini/antigravity-cli 与 POSIX 0600 权限）
+    const resAlpha = await resolveCliAccountProfile('alpha@example.com', { stateDir, cliProfilesDir: profilesDir, homeDir: tmpDir });
     assert.equal(resAlpha.ok, true);
     assert.equal(resAlpha.isolated, true);
     assert.equal(resAlpha.email, 'alpha@example.com');
     assert.ok(fs.existsSync(resAlpha.isolatedDir));
+    assert.ok(fs.existsSync(resAlpha.isolatedCliDir));
     assert.ok(fs.existsSync(resAlpha.tokenFile));
     const unifiedTokenPath = path.join(resAlpha.isolatedDir, 'antigravity-unified-oauth-token');
+    const standaloneTokenPath = path.join(resAlpha.isolatedDir, 'jetski-standalone-oauth-token');
     assert.equal(path.resolve(resAlpha.unifiedTokenFile), path.resolve(unifiedTokenPath));
+    assert.equal(path.resolve(resAlpha.standaloneTokenFile), path.resolve(standaloneTokenPath));
     assert.ok(fs.existsSync(unifiedTokenPath), '隔离目录必须同步落盘 antigravity-unified-oauth-token 防止 unified 模式回落系统凭据');
+    assert.ok(fs.existsSync(standaloneTokenPath), '隔离目录必须同步落盘 jetski-standalone-oauth-token 兜底 standalone 槽位');
     assert.ok(fs.existsSync(path.join(resAlpha.isolatedDir, 'keyring-marker-disabled')));
+    for (const fn of ['antigravity-oauth-token', 'antigravity-unified-oauth-token', 'jetski-standalone-oauth-token', 'keyring-marker-disabled']) {
+      assert.ok(fs.existsSync(path.join(resAlpha.isolatedCliDir, fn)), `影子 CLI 目录必须落盘 ${fn}`);
+    }
 
     const parsedToken = JSON.parse(fs.readFileSync(resAlpha.tokenFile, 'utf8'));
     const parsedUnifiedToken = JSON.parse(fs.readFileSync(unifiedTokenPath, 'utf8'));
+    const parsedStandaloneToken = JSON.parse(fs.readFileSync(standaloneTokenPath, 'utf8'));
     assert.equal(parsedToken.token.access_token, 'mock_token_alpha');
     assert.equal(parsedToken.token.refresh_token, 'mock_refresh_alpha');
     assert.equal(parsedToken.id_token_email, 'alpha@example.com');
     assert.equal(parsedToken.auth_method, 'consumer');
     assert.deepEqual(parsedUnifiedToken, parsedToken, 'unified 与 legacy 双槽位凭据文件结构必须完全一致');
+    assert.deepEqual(parsedStandaloneToken, parsedToken, 'jetski-standalone 与 legacy 凭据文件结构必须完全一致');
+
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(resAlpha.isolatedDir).mode & 0o777, 0o700);
+      for (const fp of [resAlpha.tokenFile, unifiedTokenPath, standaloneTokenPath]) {
+        assert.equal(fs.statSync(fp).mode & 0o777, 0o600);
+      }
+    }
+
+    // 跨平台验证 POSIX 分支下 mkdirSync 0700 + writeFileSync 0600 + chmodSync 0600 严格执行
+    const chmodCalls = [];
+    const writeModes = [];
+    const mkdirModes = [];
+    const posixFsSpy = {
+      ...fs,
+      mkdirSync: (p, opts) => {
+        mkdirModes.push({ p, mode: opts?.mode });
+        return fs.mkdirSync(p, opts);
+      },
+      writeFileSync: (p, data, opts) => {
+        writeModes.push({ p, mode: opts?.mode });
+        return fs.writeFileSync(p, data, opts);
+      },
+      chmodSync: (p, mode) => {
+        chmodCalls.push({ p, mode });
+      }
+    };
+    const posixProfilesDir = path.join(tmpDir, 'cli-profiles-posix');
+    const resPosix = await resolveCliAccountProfile('alpha@example.com', {
+      stateDir,
+      cliProfilesDir: posixProfilesDir,
+      homeDir: tmpDir,
+      _platform: 'linux',
+      _fs: posixFsSpy
+    });
+    assert.equal(resPosix.ok, true);
+    assert.ok(mkdirModes.every((m) => m.mode === 0o700), 'POSIX 目录创建必须指定 mode 0700');
+    assert.ok(writeModes.every((w) => w.mode === 0o600), 'POSIX 凭据文件写入必须指定 mode 0600');
+    for (const fp of [resPosix.tokenFile, resPosix.unifiedTokenFile, resPosix.standaloneTokenFile]) {
+      assert.ok(chmodCalls.some((c) => path.resolve(c.p) === path.resolve(fp) && c.mode === 0o600), `POSIX 已存在文件必须执行 chmod 0600: ${fp}`);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -620,10 +669,11 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     assert.equal(dryRes.args.includes('-keyring-unavailable'), false);
     assert.equal(dryRes.env.JETSKI_APP_DATA_DIR, dryRes.isolatedDir);
     assert.equal(dryRes.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE, '1');
-    assert.equal(dryRes.env.JETSKI_OAUTH_TOKEN, 'mock_token_iso');
+    assert.equal(dryRes.env.JETSKI_OAUTH_TOKEN, '***_iso', 'dryRun 预览中的 JETSKI_OAUTH_TOKEN 必须打码为 ***<后4位>');
+    assert.equal(JSON.stringify(dryRes).includes('mock_token_iso'), false, 'dryRun 返回对象不得包含完整明文 mock token');
     assert.equal(dryRes.env.AG_CLI_ACCOUNT_EMAIL, 'isolated_user@gmail.com');
 
-    // 2. 通过 cli.js 命令行进程解析验证
+    // 2. 通过 cli.js 命令行进程解析验证（打印输出严禁泄露完整 mock token）
     const resCli = spawnSync(
       process.execPath,
       [
@@ -639,13 +689,15 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
       { cwd: __dirname, encoding: 'utf8', windowsHide: true }
     );
     assert.equal(resCli.status, 0, resCli.stderr);
+    assert.equal(resCli.stdout.includes('mock_token_iso'), false, 'cli.js launch-cli --dry-run 打印输出严禁包含完整 mock token');
     const parsedOut = JSON.parse(resCli.stdout.trim());
     assert.equal(parsedOut.ok, true);
     assert.equal(parsedOut.account, 'isolated_user@gmail.com');
     assert.equal(parsedOut.keyringBypassed, true);
+    assert.equal(parsedOut.env.JETSKI_OAUTH_TOKEN, '***_iso');
     assert.equal(parsedOut.args.includes('-keyring-unavailable'), false);
 
-    // 3. Windows runnerBat 同步导出 JETSKI_APP_DATA_DIR / AG_CLI_ACCOUNT_EMAIL / JETSKI_OAUTH_TOKEN
+    // 3. Windows runnerBat 走纯文件隔离与运行后自删，不写入明文 accessToken
     if (process.platform === 'win32') {
       const spawnCalls = [];
       const batLaunch = await launchCliSession({
@@ -665,14 +717,18 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
       const runnerBatPath = spawnCalls[0]?.args?.[2];
       assert.ok(runnerBatPath && fs.existsSync(runnerBatPath));
       const batText = fs.readFileSync(runnerBatPath, 'utf8');
+      assert.ok(batText.includes(`set "USERPROFILE=${batLaunch.isolatedDir}"`), 'runnerBat 必须设置隔离 USERPROFILE');
       assert.ok(batText.includes(`set "JETSKI_APP_DATA_DIR=${batLaunch.isolatedDir}"`), 'runnerBat 必须导出 JETSKI_APP_DATA_DIR');
       assert.ok(batText.includes('set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"'), 'runnerBat 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
       assert.ok(batText.includes('set "AG_CLI_ACCOUNT_EMAIL=isolated_user@gmail.com"'), 'runnerBat 必须导出 AG_CLI_ACCOUNT_EMAIL');
-      assert.ok(batText.includes('set "JETSKI_OAUTH_TOKEN=mock_token_iso"'), 'runnerBat 存在 accessToken 时必须导出 JETSKI_OAUTH_TOKEN');
+      assert.equal(batText.includes('mock_token_iso'), false, 'runnerBat 不得写入明文 accessToken');
+      assert.ok(batText.includes('(goto) 2>nul & del /f /q "%~f0"'), 'runnerBat 必须包含运行后自删收尾指令');
+      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-oauth-token')));
       assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'antigravity-unified-oauth-token')));
+      assert.ok(fs.existsSync(path.join(batLaunch.isolatedDir, 'jetski-standalone-oauth-token')));
     }
 
-    // 4. macOS AppleScript 同步导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
+    // 4. macOS AppleScript 与 Linux shellCmd 同步导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 且不含明文 token
     const macLaunch = await launchCliSession({
       platform: 'darwin',
       _inspectAppleScript: true,
@@ -684,6 +740,21 @@ test('CLI 启动模块 11: launchCliSession 与 cli.js launch-cli --account 隔�
     });
     assert.equal(macLaunch.ok, true);
     assert.ok(macLaunch.shellCmd.includes('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1'), 'macOS shellCmd 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+    assert.equal(macLaunch.shellCmd.includes('mock_token_iso'), false, 'macOS shellCmd 严禁包含明文 token');
+    assert.equal(macLaunch.appleScript.includes('mock_token_iso'), false, 'macOS appleScript 严禁包含明文 token');
+
+    const linuxLaunch = await launchCliSession({
+      platform: 'linux',
+      _inspectLinuxCommand: true,
+      cliPath: fakeCli,
+      cwd: tmpDir,
+      account: 'isolated_user@gmail.com',
+      stateDir,
+      cliProfilesDir: profilesDir
+    });
+    assert.equal(linuxLaunch.ok, true);
+    assert.ok(linuxLaunch.shellCmd.includes('AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1'), 'Linux shellCmd 必须导出 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+    assert.equal(linuxLaunch.shellCmd.includes('mock_token_iso'), false, 'Linux shellCmd 严禁包含明文 token');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

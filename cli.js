@@ -5860,7 +5860,7 @@ async function main() {
       readOnly: true
     });
   } else if (cmd === 'launch-cli') {
-    const { resolveCliExecutable, launchCliSession } = require('./meter-cli-launcher');
+    const { resolveCliExecutable, launchCliSession, maskLaunchCliResultForDisplay } = require('./meter-cli-launcher');
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5878,7 +5878,7 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    const launchRes = await launchCliSession({
+    const rawLaunchRes = await launchCliSession({
       cliPath: detectRes.cliPath,
       cwd: cwdArg || process.cwd(),
       model: modelArg || undefined,
@@ -5886,6 +5886,7 @@ async function main() {
       stateDir: getVal('--state-dir') || undefined,
       dryRun
     });
+    const launchRes = maskLaunchCliResultForDisplay(rawLaunchRes);
     if (wantJson) {
       console.log(JSON.stringify(launchRes, null, 2));
     } else if (launchRes.ok) {
