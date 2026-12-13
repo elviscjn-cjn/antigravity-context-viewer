@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { performance } = require('perf_hooks');
-const { collectTokenHistoryAsync } = require('../meter-collector');
+const { collectTokenHistoryAsync } = require('../lib/meter-collector');
 
 async function runBenchmark() {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-bench-transcripts-'));

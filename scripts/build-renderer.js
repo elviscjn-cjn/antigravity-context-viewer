@@ -17,7 +17,7 @@ const path = require('path');
 
 const rootDir = path.resolve(__dirname, '..');
 const srcDir = path.join(rootDir, 'src', 'renderer');
-const targetFile = path.join(rootDir, 'meter-renderer.js');
+const targetFile = path.join(rootDir, 'lib', 'meter-renderer.js');
 
 const TRUNCATION_PATTERN = /truncated for diff preview/i;
 
@@ -86,7 +86,9 @@ function buildRenderer(options = {}) {
   const effSrcDir = options.srcDir ? path.resolve(options.srcDir) : path.join(effRootDir, 'src', 'renderer');
   const effTargetFile = options.targetFile
     ? path.resolve(options.targetFile)
-    : path.join(effRootDir, isIdeTarget ? 'meter-renderer-ide.js' : 'meter-renderer.js');
+    : (process.env.AG_RENDERER_OUT
+      ? path.resolve(process.env.AG_RENDERER_OUT)
+      : path.join(effRootDir, isIdeTarget ? 'meter-renderer-ide.js' : path.join('lib', 'meter-renderer.js')));
 
   const shouldIncludeModule = (fileName) => !(isIdeTarget && IDE_EXCLUDED_RENDERER_MODULES.has(fileName));
 
@@ -149,10 +151,14 @@ function buildRenderer(options = {}) {
   const quotaBoard = readVerifiedRendererSource(effSrcDir, 'quota-board.js').trim();
   const readOptionalRendererModule = (fileName, fallbackDir = effSrcDir) => {
     if (!shouldIncludeModule(fileName)) return '';
-    const p1 = path.join(effSrcDir, fileName);
-    const p2 = path.join(fallbackDir, fileName);
-    const p3 = path.join(srcDir, fileName);
-    const target = fs.existsSync(p1) ? p1 : (fs.existsSync(p2) ? p2 : (fs.existsSync(p3) ? p3 : null));
+    const candidates = [
+      path.join(effSrcDir, fileName),
+      path.join(fallbackDir, fileName),
+      path.join(fallbackDir, 'lib', fileName),
+      path.join(rootDir, 'lib', fileName),
+      path.join(srcDir, fileName)
+    ];
+    const target = candidates.find((p) => fs.existsSync(p)) || null;
     if (!target) return '';
     const raw = fs.readFileSync(target, 'utf8');
     assertNoTruncationMarker(target, raw);

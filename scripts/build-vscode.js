@@ -286,7 +286,9 @@ function buildVsix(options = {}) {
   }
 
   for (const rel of VSCODE_RUNTIME_FILES) {
-    const src = path.join(rootDir, rel);
+    const flatSrc = path.join(rootDir, rel);
+    const libSrc = path.join(rootDir, 'lib', rel);
+    const src = fs.existsSync(flatSrc) ? flatSrc : (fs.existsSync(libSrc) ? libSrc : flatSrc);
     if (!fs.existsSync(src)) {
       throw new Error(`Missing VS Code runtime dependency file: ${src}`);
     }

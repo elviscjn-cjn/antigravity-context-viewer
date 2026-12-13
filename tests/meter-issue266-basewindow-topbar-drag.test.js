@@ -7,14 +7,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.resolve(__dirname, '..');
-const core = require(path.join(ROOT, 'meter-core.js'));
-const { generateMeterPreloadCode } = require(path.join(ROOT, 'modular-installer.js'));
+const core = require(path.join(ROOT, 'lib', 'meter-core.js'));
+const { generateMeterPreloadCode } = require(path.join(ROOT, 'lib', 'modular-installer.js'));
 const {
   resolveTargetWindow,
   createWindowDragController,
   registerMeterIpcHandlers,
   MAIN_CAPABILITIES
-} = require(path.join(ROOT, 'meter-main.js'));
+} = require(path.join(ROOT, 'lib', 'meter-main.js'));
 
 function createFakeLocalEvent(sender) {
   return {
@@ -288,7 +288,7 @@ test('Issue #266: maximized window ignores <5px jitter, unmaximizes beyond 5px w
 });
 
 function createRendererDragHarness({ platform = 'Win32', includeExplicitControlsRect = true, windowWidth = 1280 } = {}) {
-  const rendererSource = fs.readFileSync(path.join(ROOT, 'meter-renderer.js'), 'utf8');
+  const rendererSource = fs.readFileSync(path.join(ROOT, 'lib', 'meter-renderer.js'), 'utf8');
   const winListeners = new Map();
   const docListeners = new Map();
   const rafQueue = [];

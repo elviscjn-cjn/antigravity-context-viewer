@@ -17,22 +17,22 @@
 
 <p align="center">
   <sub>
-    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="../../README.en.md">English</a> · <a href="../../README.ja.md">日本語</a> · <a href="../../README.ko.md">한국어</a> · <a href="../../README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
     <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <b>Bahasa Indonesia</b> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.th.md">ไทย</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.nb-NO.md">Norsk bokmål</a>
   </sub>
 </p>
 
-<h2 align="center">Pantau setiap konteks dan token di Antigravity secara menyeluruh.</h2>
+<h2 align="center">Pantau setiap jendela konteks, token, dan kuota di Antigravity dalam sekali lihat.</h2>
 
 <p align="center">
-  Menghadirkan pemantauan konteks, dasbor kuota model, perbandingan kecepatan generasi, riwayat penggunaan, dan pengaturan bawaan terintegrasi untuk klien desktop Antigravity.<br />
-  Siap pakai tanpa dependensi eksternal — mendukung instalasi permanen maupun mode langsung tanpa mengubah file di disk.
+  Panel konteks dua mode, pusat penggunaan SQLite, papan kuota bersama, peralihan atomik multi-akun, dan ekstensi pengaturan bawaan untuk Antigravity Desktop & VS Code.<br />
+  Tanpa dependensi eksternal. Mendukung plugin native resmi tanpa memodifikasi `app.asar`, instalasi ASAR permanen, dan pemulihan otomatis pasca-pembaruan.
 </p>
 
 <h3 align="center">
-  <a href="#-mulai-cepat-quick-start"><ins>Instalasi Cepat</ins></a>
+  <a href="#-mulai-cepat-quick-start"><ins>Mulai Cepat</ins></a>
   &nbsp;·&nbsp;
-  <a href="#-instruksi-instalasi-sekali-klik-untuk-agen-ai-for-ai-agents"><ins>Instalasi Agen AI</ins></a>
+  <a href="#-instalasi-satu-klik-untuk-agen-ai-for-ai-agents"><ins>Instalasi AI</ins></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Unduh Release →</ins></a>
 </h3>
@@ -47,9 +47,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Panel Sesi & Pengaturan Konteks Model
+### Panel Konteks Dua Mode & Anggaran per Model
 
-Gabungkan rincian token, latensi, tren, dan jejak eksekusi dalam tata letak preset atau kustom. Atur anggaran konteks per model secara terpisah dengan perbedaan jelas antara pengaturan lokal dan batas aktual server, serta pantau progres kompresi konteks di tab tersendiri.
+Dimulai dengan **Panel Ringkasan Ringkas** yang bersih (hitung mundur Prompt Cache 5 menit, rincian 3 beban dasar permanen teratas, dan indikator laju mingguan) serta dapat diperluas sekali klik menjadi **Panel Sesi Penuh 12 Kartu** yang skalabel di tab layar penuh, bilah samping, dan tata letak 3 kolom. Mendukung klik/seleksi area lintas grafik, pengurutan ubin, pembuatan prompt serah terima lokal tanpa konsumsi token, serta pelacakan anggaran dan kompresi.
 
 </td>
 <td width="54%">
@@ -59,9 +59,9 @@ Gabungkan rincian token, latensi, tren, dan jejak eksekusi dalam tata letak pres
 <tr>
 <td width="46%" valign="middle">
 
-### Statistik Penggunaan, Dasbor Kuota & Perbandingan Kecepatan
+### Pusat Penggunaan, Buku Besar SQLite & Papan Kuota
 
-Pantau penggunaan desktop dan CLI secara total, harian, bulanan, dan tahunan dengan heatmap aktivitas 5 tingkat yang warnanya dapat disesuaikan per level. Bilah atas dan dasbor menampilkan sisa kuota bersama 5 jam dan mingguan beserta hitung mundur reset secara real-time, sekaligus membandingkan kecepatan output (tok/s) dan latensi token pertama (TTFT) dari riwayat lokal.
+Didukung `node:sqlite` untuk pemuatan riwayat besar secara instan tanpa OOM (Semua Waktu, Hari Ini, Bulan Ini, Tahun Ini untuk Desktop & CLI), peta panas 5 tingkat dengan warna khusus per sel, filter akun, saldo 5H/7D langsung, estimasi token konsumsi nyata, peringatan laju mingguan, serta tolok ukur `tok/s` dan `TTFT`.
 
 </td>
 <td width="54%">
@@ -71,9 +71,9 @@ Pantau penggunaan desktop dan CLI secara total, harian, bulanan, dan tahunan den
 <tr>
 <td width="46%" valign="middle">
 
-### Analitik per Model, Estimasi Biaya & Penghematan Cache
+### Analitik per Model, Biaya Referensi & Penghematan Cache
 
-Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Konversi pemakaian tercatat menjadi estimasi biaya API untuk dibandingkan dengan harga langganan (hanya sebagai referensi, bukan tagihan aktual). Periksa permintaan langsung dan penghematan dari penggunaan ulang cache secara detail.
+Memecah input baru, pembacaan cache, dan rasio hit per model. Mengonversi pemakaian menjadi estimasi biaya API referensi berdampingan dengan langganan multi-mata uang (hanya referensi), lengkap dengan audit permintaan langsung.
 
 </td>
 <td width="54%">
@@ -83,9 +83,9 @@ Rinci input baru, pembacaan cache, dan rasio hit (hit rate) per model. Konversi 
 <tr>
 <td width="46%" valign="middle">
 
-### Visualisasi Tren Bulanan
+### Visualisasi Tren Bulanan 3D
 
-Tiga tampilan grafik bawaan: grafik pulsa bulanan, grafik distribusi mingguan (ridgeline), dan diagram lingkaran bulanan. Bandingkan fluktuasi harian, sebaran aktivitas mingguan, dan puncak konsumsi dalam satu layar.
+Tiga tampilan bawaan — Denyut Harian, Punggung Bukit Mingguan, dan Dial Radial Bulanan — membandingkan fluktuasi harian, pola mingguan, dan puncak konsumsi bulanan di satu layar.
 
 </td>
 <td width="54%">
@@ -95,9 +95,9 @@ Tiga tampilan grafik bawaan: grafik pulsa bulanan, grafik distribusi mingguan (r
 <tr>
 <td width="46%" valign="middle">
 
-### Cahaya Ambien, Menu Radial & Obrolan Lebih Efisien
+### Peningkatan Produktivitas & Default yang Tenang
 
-Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan radial yang terbuka dari cincin bilah atas. Buat cabang ke obrolan baru dari balasan mana pun dalam satu klik sambil menjaga konteks sebelumnya, dan tekan `Tab` untuk menerima saran kalimat berikutnya.
+Lipat otomatis & salin teks polos untuk blok kode panjang (`>12` baris), pin cepat bilah samping, kapsul status sesi 9 kondisi dengan filter arsip, klik kanan tautan berkas untuk membuka di Explorer/Finder & pratinjau aman, ekspor sekali klik (`.md` / `.html` / `.pdf`), serta "Cabangkan ke Obrolan Baru". Efek visual opsional dan fitur lanjutan (kilau 4 warna, latar optik dinamis, prediksi ketik `Tab`, aturan lintas proyek, memori proyek yang dapat diedit per tanggal) mati secara default.
 
 </td>
 <td width="54%">
@@ -107,9 +107,9 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 <tr>
 <td width="46%" valign="middle">
 
-### Pusat Pengaturan Bawaan & Multi-Akun
+### Peralihan Akun Atomik, CLI Terisolasi & Webhook
 
-9 kategori pengaturan terintegrasi langsung ke menu pengaturan bawaan Antigravity: tampilan & bahasa, bilah atas 5 slot & kapsul, bilah bawah & statistik balasan, manajemen kuota multi-akun, aturan kompresi & jawaban, proksi lokal tanpa TUN, serta pemulihan pembaruan dan diagnostik.
+Sembilan kategori langsung di Pengaturan bawaan Antigravity dengan dukungan penuh **kredensial slot ganda `2.40.0` (`slottedTokenStorage`)** beserta rollback. Luncurkan instance `agy` CLI terisolasi per akun (`--app_data_dir`), atur notifikasi Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON), dan kelola proxy lokal tanpa TUN.
 
 </td>
 <td width="54%">
@@ -119,7 +119,7 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 </table>
 
 <details>
-<summary><b>Lihat ringkasan lengkap seluruh layar antarmuka</b></summary>
+<summary><b>Lihat gambaran lengkap antarmuka</b></summary>
 <br />
 <p align="center">
   <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/overview-grid.webp?v=2" alt="Ringkasan lengkap antarmuka Antigravity Context Viewer" width="100%" />
@@ -128,106 +128,103 @@ Kustomisasi efek cahaya ambien empat warna pada kotak input dan menu pintasan ra
 
 ---
 
-## Batasan Penggunaan, Kompatibilitas Platform & Bahasa Antarmuka
+## Batasan, Kompatibilitas Platform & Bahasa UI
 
-- **Batasan Konteks & Proksi**: Efek aktual pengaturan konteks bergantung pada batas model, klien, dan server — tidak berarti semua model dapat diperluas tanpa batas. Daftar model hanya mengatur anggaran konteks dan tidak menggantikan pemilihan model obrolan aktif di klien. Mode tanpa TUN membutuhkan proksi lokal yang aktif dan bukan layanan jaringan gratis.
-- **21 Bahasa Panel Plugin**: Panel dilengkapi **21 bahasa antarmuka bawaan** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski, Norsk bokmål) dengan peralihan instan dan penyimpanan permanen untuk seluruh tab, grafik, estimasi biaya, dan halaman pengaturan (`src/renderer/i18n.js`).
-- **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
-- **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Lokalisasi Klien & Lisensi**: Antarmuka klien desktop mendukung peralihan antara **Tionghoa Sederhana (简体中文)** dan **Inggris Asli**. Lokalisasi Tionghoa Antigravity berbasis [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (paket lokal Release `v2.34.0`) — terima kasih kepada aabbWei dan kontributor antigravity-cn-community. Teks lisensi MIT lengkap dan pemberitahuan hak cipta tersedia di [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Karena repositori kamus Tionghoa Tradisional eksternal `qqxpee/antigravity2-cn` tidak mencantumkan lisensi sumber terbuka, versi ini tidak menyertakan kamus klien Tionghoa Tradisional; opsi 繁體中文 hanya berlaku untuk panel plugin.
+- **Batas Konteks & Proxy**: Kapasitas aktual bergantung pada batas model, klien, dan server. Pengaturan model hanya mengatur anggaran tanpa mengganti model obrolan aktif. Proxy tanpa TUN menggunakan proxy lokal Anda.
+- **21 Bahasa UI Bawaan**: Panel desktop dan ekstensi VS Code menyertakan **21 bahasa** dengan pergantian instan di seluruh tab, grafik, dan pengaturan (`src/renderer/i18n.js`).
+- **Lokalisasi & Lisensi**: UI klien beralih antara Tionghoa Sederhana dan Inggris asli berdasarkan [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (`v2.34.0`–`v2.39.0+`). Lihat [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
 <details>
-<summary><b>Perlindungan Tanda Tangan macOS & Batasan Lokalisasi Runtime Tanpa Modifikasi Disk</b></summary>
+<summary><b>Kompatibilitas 2.34.0–2.40.0+ & Perlindungan Tanda Tangan macOS</b></summary>
 
-Saat ini verifikasi pada perangkat nyata terutama dilakukan di klien desktop Windows. Batasan kompatibilitas dan pemeriksaan integritas macOS adalah sebagai berikut:
+Edisi Standar, Plugin Native, dan VS Code terverifikasi di Windows, dengan daemon lintas platform dan mode non-destruktif untuk macOS & Linux:
 
-- **Jangkar Pemuatan Jendela 2.34.0 (`loadHubWindowUrl`)**: Telah diadaptasi dan diverifikasi melalui pengujian otomatis lintas platform untuk instalasi, pembaruan, dan pemulihan.
-- **macOS `ElectronAsarIntegrity` & Penandatanganan Bundel Aplikasi**: `node cli.js check` memeriksa tanda tangan dan integritas ASAR terlebih dahulu. Untuk `.app` dengan `ElectronAsarIntegrity` aktif atau bertanda tangan penerbit, `install` dan `recover` secara default memblokir modifikasi disk dan merekomendasikan mode tanpa modifikasi disk **`node cli.js watch`**. Mengubah `app.asar` memengaruhi verifikasi tanda tangan dan dapat menyebabkan klien atau `language_server` untuk tugas terjadwal gagal dijalankan.
-- **Batasan Lokalisasi Runtime CDP Tanpa Modifikasi Disk**: Lokalisasi runtime yang disuntikkan melalui `watch` / `live --chinese` / `chinese:enable --live` atau sakelar panel pengaturan Context Viewer sepenuhnya berjalan di lapisan render loopback CDP lokal tanpa mengubah `app.asar` maupun `language_server`. Secara default hanya disuntikkan ke jendela render utama dan sub-frame bawaan `plugin://` dalam daftar putih Antigravity (tidak memengaruhi plugin UI Marketplace pihak ketiga maupun MCP App kustom); **menu bilah atas bawaan Electron (File/Edit/View), menu baki sistem, dan dialog bawaan OS** tidak dapat diterjemahkan melalui CDP; setelah menonaktifkan lokalisasi runtime, muat ulang (`Cmd/Ctrl+R`) atau mulai ulang jendela untuk mengembalikan DOM bahasa Inggris asli; untuk menonaktifkan/menghapus sepenuhnya jalankan `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` sementara tanda tangan resmi tetap tidak berubah.
-- **Catatan Cakupan Perangkat Nyata**: Tidak tersedia Mac fisik selama pembangunan rilis ini, sehingga cold start nyata di macOS, perilaku tanda tangan sistem Keychain/TCC, dan interaksi `watch` di perangkat nyata masih menunggu konfirmasi komunitas. Dukungan khusus IDE sedang direncanakan dan dikembangkan.
+- **Kompatibilitas `2.34.0–2.40.0+`**: Mendukung `2.34.0` `loadHubWindowUrl`, izin gabungan & batas 5H `2.39.0`, peralihan slot ganda & 3 kolom `2.40.0`, pengecualian kelancaran PDF padat (Issue #265), seret aman DPI & klik ganda maksimalkan Windows `BaseWindow + WebContentsView` (Issue #266), dan prioritas `Interactive` macOS `LaunchAgent` (Issue #246).
+- **`ElectronAsarIntegrity` & Penandatanganan macOS**: `node cli.js check` memeriksa tanda tangan dan integritas ASAR. Pada `.app` bertanda tangan, gunakan **Mode Plugin Native Resmi** atau **`node cli.js watch`** tanpa mengubah `app.asar`.
+- **Batas Lokalisasi CDP Runtime**: Hanya berjalan di lapisan renderer CDP lokal tanpa menyentuh `app.asar`; menu sistem asli tetap dalam bahasa asli.
+- **Ikon Dock Tunggal macOS + LaunchAgent**: Jalankan `node cli.js launcher:remove` lalu `node cli.js autostart:enable --live-only --no-launch --relaunch --keep-alive --force`.
 
 </details>
 
 ---
 
-## 🤖 Instruksi Instalasi Sekali Klik untuk Agen AI (For AI Agents)
+## 🤖 Instalasi Satu Klik untuk Agen AI (For AI Agents)
 
-Jika Anda menyerahkan repositori ini kepada asisten AI untuk diinstal, cukup katakan: **“Baca `AGENTS.md` atau `README.md` di repositori ini, lalu bantu saya menginstal penampil konteks dan dasbor token ini”**.
+Jika menyerahkan repositori ini ke asisten AI, cukup katakan: **"Baca `AGENTS.md` atau `README.md` di repo ini dan pasang penampil konteks serta dasbor token ini untuk saya."**
 
-Agen AI cukup menjalankan perintah berikut di direktori root repositori untuk menyelesaikan instalasi permanen. **Restart penuh klien wajib dilakukan saat memutakhirkan proses utama, preload, atau modul baru**:
+Agen dapat memasang plugin native resmi (disarankan, tanpa mengubah disk) atau instalasi ASAR permanen. **Mulai ulang Antigravity sepenuhnya setelah pembaruan modul utama:**
 
 ```bash
-# 1. Tulis ASAR dan semua modul plugin secara permanen
+# Opsi A (Disarankan): Plugin native resmi (tanpa mengubah app.asar)
+node cli.js install-plugin
+
+# Opsi B: Instalasi ASAR permanen + penjaga pemulihan
 node cli.js install
 
-# 2. Tutup sepenuhnya semua jendela Antigravity (termasuk “Quit” di ikon baki sistem) lalu buka kembali
-
-# 3. Verifikasi status instalasi dan modul setelah restart
+# Tutup sepenuhnya Antigravity (termasuk baki sistem), buka lagi lalu verifikasi:
 node cli.js status
 ```
 
-> [!IMPORTANT] **Aturan Eksekusi & Verifikasi Agen AI (lihat [`AGENTS.md`](../../AGENTS.md))**:
-> - **Tanpa Dependensi Eksternal**: Menggunakan mesin bongkar/kemas ASAR asli Node.js bawaan ([`asar-engine.js`](../../asar-engine.js)), tidak perlu menjalankan `npm install`.
-> - **Cakupan Verifikasi `node cli.js live`**: Injeksi panas CDP tanpa modifikasi disk (serta hot-mount bawaan penginstal) **hanya memuat lapisan render frontend untuk memeriksa tata letak UI dan teks statis**; tidak dapat memperbarui hook proses utama (`meter-main.js`), jembatan `preload`, atau modul latar belakang baru (`meter-enhance.js`) pada proses yang sedang berjalan. Jangan jadikan `live` sebagai verifikasi pembaruan penuh.
-> - **Jangan Paksa Hentikan Proses Host dari Dalam Obrolan**: Saat dijalankan dari dalam sesi Antigravity, jangan pernah menutup atau menghentikan paksa `Antigravity.exe`; setelah instalasi permanen, pengguna harus keluar sepenuhnya dan memulai ulang klien secara manual sebelum memeriksa `status`.
-> - **Batasan Lokalisasi & Konteks**: Penginstal memeriksa SHA-256 file yang tidak dimodifikasi untuk mendeteksi perubahan tidak disengaja pada patch lain. Perubahan anggaran yang ditampilkan maupun pemuatan patch tidak berarti permintaan super panjang benar-benar disetujui oleh server.
+> [!IMPORTANT] **Aturan Eksekusi Agen AI (lihat [`AGENTS.md`](../../AGENTS.md))**:
+> - **Tanpa dependensi eksternal**: Mesin ASAR Node.js murni ([`lib/asar-engine.js`](../../lib/asar-engine.js)); tidak perlu `npm install`.
+> - **Cakupan `node cli.js live`**: Injeksi CDP hanya memuat ulang renderer frontend, bukan hook proses utama (`lib/meter-main.js`).
+> - **Jangan mematikan host secara paksa dari dalam obrolan**: Biarkan pengguna me-restart `Antigravity.exe` secara manual sebelum mengecek `status`.
+> - **Integritas & batas**: Memvalidasi SHA-256 berkas asli; perubahan anggaran tampilan tidak menjamin penerimaan server.
 
 ---
 
 ## 🚀 Mulai Cepat (Quick Start)
 
-### Metode 1: Skrip Sekali Klik (Cocok untuk Instalasi Manual Harian)
+### Opsi 1: Mode Plugin Native Resmi (Disarankan, Tanpa Modifikasi Disk)
 
-- **Windows**:
-  - Instal / Perbarui: Klik ganda [`install.bat`](../../install.bat)
-  - Copot / Pulihkan: Klik ganda [`uninstall.bat`](../../uninstall.bat)
-- **macOS / Linux**:
-  - Instal / Perbarui: `./install.sh`
-  - Copot / Pulihkan: `./uninstall.sh`
-
-### Metode 2: Manajer Baris Perintah CLI
+- **Instalasi Manual**: Unduh `antigravity-context-viewer_<version>_plugin.zip` dari [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), ekstrak `context-viewer` ke `~/.gemini/config/plugins/` dan aktifkan di **Customizations / Plugins**.
+- **Melalui CLI**:
 
 ```bash
-# 1. Pemeriksaan kesehatan lingkungan (mendeteksi otomatis Node, jalur instalasi Antigravity, port CDP, dan Python)
+node cli.js install-plugin
+node cli.js uninstall-plugin
+```
+
+### Opsi 2: Skrip Satu Klik (ASAR Permanen + Pemulihan Otomatis)
+
+- **Windows**: Klik ganda [`install.bat`](../../install.bat) atau [`uninstall.bat`](../../uninstall.bat).
+- **macOS / Linux**: Jalankan `./install.sh` ([`install.sh`](../../install.sh)) atau `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
+
+### Opsi 3: Manajer CLI
+
+```bash
 node cli.js check
-
-# 2. Instalasi sekali klik (injeksi ASAR permanen + hot-apply CDP instan pada jendela aktif)
+node cli.js install-plugin
+node cli.js uninstall-plugin
 node cli.js install
-
-# 3. Hot-attach CDP tanpa modifikasi disk hanya pada jendela yang sedang berjalan (otomatis meluncurkan klien dengan port debug jika belum berjalan; untuk v2.33.0+ yang sudah dibuka tanpa port, terminal eksternal mendukung --relaunch untuk membuka ulang dengan mulus)
+node cli.js restore
 node cli.js live
 node cli.js live --relaunch
-
-# 3b. Mode daemon latar belakang tanpa modifikasi disk (direkomendasikan untuk macOS, menjaga tanda tangan resmi; otomatis menempel ulang saat jendela dimuat ulang dan keluar otomatis saat ditutup)
-#     Jika chinese:enable --live telah diaktifkan secara permanen (atau argumen --chinese diberikan), otomatis menyuntikkan antarmuka Tionghoa Sederhana melalui CDP lokal (termasuk sub-frame bawaan plugin://)
-node cli.js watch
+node cli.js watch --live-only
 node cli.js watch --chinese
 node cli.js stop-watch
-
-# 3d. Aktifkan/nonaktifkan Tionghoa Sederhana klien tanpa modifikasi disk (otomatis memakai mode runtime CDP di bawah perlindungan tanda tangan macOS tanpa mengubah app.asar)
-node cli.js chinese:enable --live
-node cli.js chinese:disable --live
-
-# 3c. Periksa dan unduh pembaruan tanpa modifikasi disk; watch akan mengambil alih versi baru yang telah diverifikasi
+node cli.js status
+node cli.js usage
+node cli.js launch-cli --account <email>
 node cli.js update --check-only
 node cli.js update
-
-# 4. Lihat status instalasi saat ini dan penggunaan konteks sesi secara real-time
-node cli.js status
-
-# 5. Pulihkan app.asar asli sebelum instalasi tanpa kehilangan data
-node cli.js restore
-
-# 6. Instal dengan menentukan jalur klien kustom
-node cli.js install --path "<path-to-app.asar>"
-
-# 7. Lihat / terapkan / pulihkan peningkatan sistem (level prompt, judul Tionghoa, bahasa klien, dan tampilan merek)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 node cli.js enhance-status
 node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-Jika `cli.js` di folder plugin lama tidak mengenali perintah `update`, unduh paket plugin yang menyertakan perintah tersebut dari [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), ekstrak ke folder baru, lalu jalankan `node cli.js watch` dari sana. Pembaruan plugin terpisah dari pembaruan klien Antigravity. Jika tanda tangan macOS sudah rusak, pasang kembali klien resmi terlebih dahulu dan pastikan tugas terjadwal berjalan, baru gunakan `watch`.
+Jika `cli.js` lama tidak mengenali `update` atau `install-plugin`, unduh rilis terbaru dari [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
+
+### Opsi 4: Ekstensi VS Code (.vsix)
+
+Terverifikasi di **Visual Studio Code** dengan 21 bahasa dan isolasi ruang kerja ketat.
+
+- **Dari Release**: Unduh `antigravity-context-viewer_<version>.vsix` dan jalankan `code --install-extension antigravity-context-viewer_<version>.vsix`.
+- **Bangun dari Sumber**: `npm run build:renderer && node scripts/build-vscode.js` (keluaran di `dist/vscode/`).
+- **Batas Fitur**: Bilah status, bilah samping, tab editor penuh, ekspor sesi, dan pembukaan langsung file memori/skill/MCP lokal. Fitur khusus desktop disembunyikan.
 
 ---
 
@@ -237,7 +234,7 @@ Jika `cli.js` di folder plugin lama tidak mengenali perintah `update`, unduh pak
 npm test
 ```
 
-Pengujian mencakup deduplikasi token, pelampauan batas server, perpindahan sesi, kegagalan penyimpanan, konfigurasi proksi, pengaturan langganan, dan status lapisan render. Pengujian pemindaian lampiran dapat dijalankan terpisah melalui `python -m unittest attachment_scan_test.py`. Pengujian otomatis tidak menggantikan verifikasi instalasi dan antarmuka di dalam klien host.
+Jalankan `npm test` untuk seluruh paket regresi dan pemeriksaan kebersihan. Tes pemindai lampiran Python: `python -m unittest tests/attachment_scan_test.py`.
 
 ---
 
@@ -245,47 +242,46 @@ Pengujian mencakup deduplikasi token, pelampauan batas server, perpindahan sesi,
 
 ```text
 antigravity-context-viewer/
-├── assets/                                 # Ikon merek dan aset animasi promosi
-│   ├── icon-dark.png / icon-light.png      # Ikon adaptif tema gelap dan terang
-│   └── promo/                              # Gambar Hero README dan 6 demo fitur Animated WebP
-├── asar-engine.js                          # Mesin kemas/bongkar ASAR asli Node.js tanpa dependensi eksternal
-├── cli.js                                  # Antarmuka CLI terpadu (install / live / watch / status / check / restore / enhance*)
-├── install.js                              # Orkestrator injeksi ASAR dan hot-mount runtime
-├── restore.js                              # Orkestrator verifikasi cadangan asli dan pemulihan tanpa kehilangan
-├── meter-main.js                           # Hook jendela proses utama Electron dan saluran IPC baca-saja
-├── meter-core.js                           # Mesin estimasi konteks, statistik token, dan tokenisasi
-├── meter-context-unlock.js                 # Mesin penulisan ulang mode panjang konteks Desktop/CLI dan pemulihan aman
-├── meter-enhance.js                        # Mesin level prompt sistem 0~4, anti-halusinasi, dan penggantian judul Tionghoa sama panjang
-├── i18n/                                   # Kamus dan runtime Tionghoa Sederhana klien (zh-CN.json / i18n-runtime.js)
-├── unlock/                                 # Alat & dokumentasi unlock lintas platform PR #3 (language-server & agy-cli)
-├── meter-renderer.js                       # Bundel hasil build lapisan render
-├── src/renderer/                           # Kode sumber lapisan render
-├── scripts/                                # Skrip build, pengemasan rilis, dan benchmark
-├── meter-collector.js                      # Pembaca arsip sesi lokal dan pengumpul ekstraksi lampiran
-├── attachment_scan.py                      # Skrip inti analisis lampiran baca-saja segala format (Office / PDF / Code)
-├── AGENTS.md                               # Panduan instalasi & verifikasi sekali klik khusus Agen AI
-├── install.bat / install.sh                # Skrip masuk instalasi sekali klik
-└── uninstall.bat / .sh                     # Skrip masuk pencopotan & pemulihan sekali klik
+├── cli.js                                  # Pintu masuk CLI terpadu (kompatibel dengan lib/ & ZIP datar)
+├── package.json / plugin.json / mcp_config.json # Manifes paket dan plugin resmi
+├── AGENTS.md                               # Panduan instalasi & verifikasi untuk agen AI
+├── README.md / LICENSE / THIRD_PARTY_NOTICES.md # README utama, lisensi MIT & pemberitahuan pihak ketiga
+├── install.bat / install.sh / uninstall.*  # Skrip instalasi & pemulihan satu klik
+├── lib/                                    # 40 modul runtime internal (otomatis diratakan di rilis ZIP)
+│   ├── asar-engine.js                      # Mesin ASAR Node.js murni tanpa dependensi
+│   ├── install.js / restore.js / host-guard.js # Pemasang ASAR, pemulihan & penjaga pembaruan
+│   ├── native-plugin-installer.js / live-host.js / live-i18n.js # Plugin native, jembatan lokal & CDP i18n
+│   ├── meter-main.js / meter-core.js / meter-collector.js / meter-storage.js # Hook, penghitung & SQLite
+│   ├── meter-accounts.js / meter-webhook.js / meter-cli-launcher.js # Slot ganda, Webhook & CLI terisolasi
+│   ├── meter-session-export.js / meter-context-unlock.js / meter-enhance.js # Ekspor, buka kunci & peningkatan
+│   ├── meter-renderer.js                   # Bundel renderer terkompilasi (dari src/renderer/)
+│   └── attachment_scan.py                  # Penganalisis lampiran baca-saja (Office / PDF / Code)
+├── src/renderer/                           # Sumber renderer modular (ringkas, 12 kartu, 21 locales/)
+├── sidecars/panel/                         # Panel Sidecar resmi & pintu masuk MCP ringan
+├── ide/vscode/                             # Sumber ekstensi VS Code & 21 package.nls.*.json
+├── i18n/                                   # Kamus & mesin lokalisasi klien
+├── autoguard/ / rehydrate/ / unlock/       # Hook PreToolUse, rehidrasi & alat buka kunci
+├── scripts/                                # Build, pengemas 6-platform/plugin/VSIX & gerbang statis
+├── tests/                                  # Semua 143 tes regresi JS & tes Python
+├── assets/                                 # Ikon gelap/terang & aset merek
+└── docs/                                   # Desain, catatan rilis, kontributor & 20 bahasa di docs/readme/
 ```
 
 ---
 
-## 🛡️ Keamanan & Pembantu Jendela Asli (Security & Transparency)
+## 🛡️ Keamanan & Transparansi (Security & Transparency)
 
-- **Tujuan**: Komponen opsional dalam paket rilis Windows `scripts/cli-window-helper.exe` (satu-satunya sumber [scripts/cli-window-helper.cs](../../scripts/cli-window-helper.cs)) hanya digunakan saat meluncurkan `agy` CLI dengan satu klik dari pop-up plugin untuk menemukan jendela konsol baru, memusatkannya sesuai ruang kerja saat ini, dan mengaktifkan fokus latar depan; tidak mengandung logika jaringan, persistensi, maupun proses residen latar belakang.
-- **Sumber Build Terlacak (Nol Biner Prakompilasi di Git)**: `scripts/cli-window-helper.exe` prakompilasi telah dihapus dari pelacakan Git. Biner dalam artefak rilis hanya dibangun langsung dari `scripts/cli-window-helper.cs` dan diverifikasi SHA-256 melalui dua jalur:
-  1. GitHub Actions (`.github/workflows/release.yml`) mengompilasi langsung di runner `windows-latest` menggunakan `.NET Framework 4.0`, menghasilkan file checksum `.sha256`, lalu mengemasnya ke dalam ZIP Windows setelah verifikasi silang antar-job cocok;
-  2. Saat menjalankan `node scripts/package-release.js` atau `node cli.js install` secara lokal dari pohon sumber, `csc.exe` lokal dipanggil untuk mengompilasi ke direktori sementara sistem (tidak menulis ke pohon kerja dan tidak memakai sisa `.exe`).
-- **Toolchain & Perintah Kompilasi Ulang Manual**: Dikompilasi menggunakan `.NET Framework 4.0` bawaan Windows; Anda dapat mengaudit kode sumber dan mengompilasi ulang secara lokal kapan saja:
+- **Tujuan**: `scripts/cli-window-helper.exe` opsional (sumber tunggal [`scripts/cli-window-helper.cs`](../../scripts/cli-window-helper.cs)) hanya memposisikan dan memfokuskan jendela konsol `agy` CLI tanpa jaringan atau proses latar.
+- **Asal Build Terverifikasi**: Tanpa biner prabangun di Git; dikompilasi di GitHub Actions (`windows-latest`, `.NET Framework 4.0`) dengan verifikasi `.sha256`.
+- **Kompilasi Manual**:
   ```powershell
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
-- **Penjelasan Deteksi Antivirus**: Karena program ini adalah biner pembantu asli tanpa tanda tangan digital berukuran sekitar 15 KB yang memanggil `keybd_event`, `AttachThreadInput`, `AllowSetForegroundWindow`, `CreateToolhelp32Snapshot`, dan `Process.Start("cmd.exe")`, sebagian mesin antivirus mungkin memicu peringatan heuristik (catatan: kompilasi langsung di CI menjamin keterlacakan sumber, tetapi **tidak menjamin semua mesin antivirus berhenti memicu peringatan**).
-- **Fallback Opsional Tanpa Mematikan Antivirus**: Jika Anda tidak ingin menyimpan file `.exe` apa pun atau diblokir oleh perangkat lunak keamanan, tidak perlu mematikan antivirus atau membeli sertifikat tanda tangan; cukup hapus `cli-window-helper.exe` (di direktori instalasi `scripts/cli-window-helper.exe` atau `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`). Saat `meter-cli-launcher.js` mendeteksi helper tidak ada atau gagal, ia otomatis beralih meluncurkan konsol standar Windows `cmd.exe /d /k` secara langsung; peluncuran CLI dan fungsi obrolan berjalan sepenuhnya normal (hanya tanpa pemusatan otomatis atau fokus paksa ke depan).
+- **Peringatan Antivirus & Fallback Aman**: Hapus `scripts/cli-window-helper.exe` atau `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, maka `lib/meter-cli-launcher.js` otomatis menggunakan `cmd.exe /d /k`.
 
 ---
 
-## 🤝 Komunitas, Penghargaan & Dukungan (Community & Acknowledgements)
+## 🤝 Komunitas & Apresiasi (Community & Acknowledgements)
 
 - **[LINUX DO](https://linux.do/)**: Proyek ini mendukung dan menghargai komunitas LINUX DO — selamat datang untuk berdiskusi dan berbagi pengalaman.
 - **Pendekatan Awal Pembukaan Batas Konteks**: Terima kasih kepada **Linux.do @23375** atas analisis batas panjang konteks dan gagasan patch (<https://linux.do/t/topic/3117832>).
@@ -305,11 +301,12 @@ antigravity-context-viewer/
 - **Kontributor PR Siklus v0.9.4**: Terima kasih kepada **[@YL1N](https://github.com/YL1N)** ([PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)), **[@c30w](https://github.com/c30w)** ([PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)), **[@molo-wzq](https://github.com/molo-wzq)** ([PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)), **[@xavix-bit](https://github.com/xavix-bit)** ([PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)), **[@shingoxy](https://github.com/shingoxy)** ([PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)), **[@nanyeglm](https://github.com/nanyeglm)** ([PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)), **[@NearCai](https://github.com/NearCai)** ([PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)), **[@Suzukitakeko](https://github.com/Suzukitakeko)** ([PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)), **[@fanglaosi](https://github.com/fanglaosi)** ([PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)), **[@deity6](https://github.com/deity6)** ([PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)), **[@lzk1999](https://github.com/lzk1999)** ([PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)), dan **[@Boyi-Yu](https://github.com/Boyi-Yu)** ([PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
+- **Kontributor PR & Issue v1.0.2–v1.0.23**: Terima kasih kepada **[@NUTTCHGROUP](https://github.com/NUTTCHGROUP)** ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200) · [PR #220](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/220) · [PR #221](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/221) · [PR #222](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/222) · [PR #223](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/223)), **[@XiangYu-BD](https://github.com/XiangYu-BD)** ([PR #205](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/205)), **[@china-ztl](https://github.com/china-ztl)** ([PR #209](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/209)), **[@ofri-peretz](https://github.com/ofri-peretz)** ([PR #226](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/226)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #227](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/227)), **[@c30w](https://github.com/c30w)** ([PR #236](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/236) · [PR #248](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/248)), **[@Blackwatch927](https://github.com/Blackwatch927)** ([PR #239](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/239) · [PR #241](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/241) · [PR #254](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/254) · [PR #255](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/255) · [PR #256](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/256)), **[@Jia131313](https://github.com/Jia131313)** ([PR #240](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/240)), **[@EucalyZ](https://github.com/EucalyZ)** ([PR #243](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/243)), **[@Norman-w](https://github.com/Norman-w)** ([PR #247](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/247) · [Issue #246](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/246)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #249](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/249)), **[@Cloudy0717](https://github.com/Cloudy0717)** ([PR #250](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/250) · [PR #257](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/257)), **[@2730184513](https://github.com/2730184513)** ([PR #260](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/260) · [PR #261](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/261)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #262](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/262) · [Issue #252](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/252)), **[@M-Yi-M](https://github.com/M-Yi-M)** ([Issue #266](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/266)), **[@RingoCrystal](https://github.com/RingoCrystal)** ([Issue #264](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/264) · [Issue #265](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/265)), **[@songerzj](https://github.com/songerzj)** ([Issue #263](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/263)), **[@Dabuguo9jiaru](https://github.com/Dabuguo9jiaru)** ([Issue #242](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/242)), dan **[@xinluoxueyuan](https://github.com/xinluoxueyuan)** ([Issue #230](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/230)).
 - **Hulu Lokalisasi Antarmuka Klien**: Lokalisasi Tionghoa Antigravity didasarkan pada [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (Release `v2.34.0`), terima kasih kepada aabbWei dan para kontributor antigravity-cn-community. Lisensi dan pemberitahuan hak cipta tersedia di [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
-### 👥 Dinding Avatar Kontributor (Contributor Avatars)
+### 👥 Avatar Kontributor (Contributor Avatars)
 
-Diurutkan berdasarkan urutan PR pertama. Klik avatar untuk membuka profil GitHub terkait.
+Diurutkan berdasarkan PR atau kontribusi issue pertama. Klik avatar untuk mengunjungi profil GitHub.
 
 <p align="center">
   <a href="https://github.com/anyu0804" title="anyu0804"><img src="https://github.com/anyu0804.png?size=80" width="40" height="40" alt="anyu0804"></a>
@@ -379,6 +376,19 @@ Diurutkan berdasarkan urutan PR pertama. Klik avatar untuk membuka profil GitHub
   <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design"><img src="https://github.com/wenbaolu6666-design.png?size=80" width="40" height="40" alt="wenbaolu6666-design"></a>
   <a href="https://github.com/awasllll0317" title="awasllll0317"><img src="https://github.com/awasllll0317.png?size=80" width="40" height="40" alt="awasllll0317"></a>
   <a href="https://github.com/EucalyZ" title="EucalyZ"><img src="https://github.com/EucalyZ.png?size=80" width="40" height="40" alt="EucalyZ"></a>
+  <a href="https://github.com/NUTTCHGROUP" title="NUTTCHGROUP"><img src="https://github.com/NUTTCHGROUP.png?size=80" width="40" height="40" alt="NUTTCHGROUP"></a>
+  <a href="https://github.com/XiangYu-BD" title="XiangYu-BD"><img src="https://github.com/XiangYu-BD.png?size=80" width="40" height="40" alt="XiangYu-BD"></a>
+  <a href="https://github.com/china-ztl" title="china-ztl"><img src="https://github.com/china-ztl.png?size=80" width="40" height="40" alt="china-ztl"></a>
+  <a href="https://github.com/ofri-peretz" title="ofri-peretz"><img src="https://github.com/ofri-peretz.png?size=80" width="40" height="40" alt="ofri-peretz"></a>
+  <a href="https://github.com/Blackwatch927" title="Blackwatch927"><img src="https://github.com/Blackwatch927.png?size=80" width="40" height="40" alt="Blackwatch927"></a>
+  <a href="https://github.com/Norman-w" title="Norman-w"><img src="https://github.com/Norman-w.png?size=80" width="40" height="40" alt="Norman-w"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717"><img src="https://github.com/Cloudy0717.png?size=80" width="40" height="40" alt="Cloudy0717"></a>
+  <a href="https://github.com/2730184513" title="2730184513"><img src="https://github.com/2730184513.png?size=80" width="40" height="40" alt="2730184513"></a>
+  <a href="https://github.com/M-Yi-M" title="M-Yi-M"><img src="https://github.com/M-Yi-M.png?size=80" width="40" height="40" alt="M-Yi-M"></a>
+  <a href="https://github.com/RingoCrystal" title="RingoCrystal"><img src="https://github.com/RingoCrystal.png?size=80" width="40" height="40" alt="RingoCrystal"></a>
+  <a href="https://github.com/songerzj" title="songerzj"><img src="https://github.com/songerzj.png?size=80" width="40" height="40" alt="songerzj"></a>
+  <a href="https://github.com/Dabuguo9jiaru" title="Dabuguo9jiaru"><img src="https://github.com/Dabuguo9jiaru.png?size=80" width="40" height="40" alt="Dabuguo9jiaru"></a>
+  <a href="https://github.com/xinluoxueyuan" title="xinluoxueyuan"><img src="https://github.com/xinluoxueyuan.png?size=80" width="40" height="40" alt="xinluoxueyuan"></a>
 </p>
 
 ## Penulis

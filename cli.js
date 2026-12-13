@@ -16,6 +16,14 @@ const http = require('http');
 const crypto = require('crypto');
 const readline = require('readline');
 const { spawn, execFileSync } = require('child_process');
+const LIB_DIR = fs.existsSync(path.join(__dirname, 'lib', 'meter-core.js')) ? path.join(__dirname, 'lib') : __dirname;
+const resolveLibModule = (modName) => path.join(LIB_DIR, modName);
+const resolveBundleLibFile = (baseDir, filename) => {
+  const flatPath = path.join(baseDir, filename);
+  if (fs.existsSync(flatPath)) return flatPath;
+  const libPath = path.join(baseDir, 'lib', filename);
+  return fs.existsSync(libPath) ? libPath : flatPath;
+};
 const {
   loadAsarEngine,
   getStateDir,
@@ -24,9 +32,9 @@ const {
   resolveAsarTarget,
   computeAsarTargetKey,
   normalizeTargetPathForCompare
-} = require('./asar-engine');
-const { inspectMacAsarIntegrity } = require('./macos-binary-utils');
-const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS } = require('./local-api');
+} = require(resolveLibModule('asar-engine'));
+const { inspectMacAsarIntegrity } = require(resolveLibModule('macos-binary-utils'));
+const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS } = require(resolveLibModule('local-api'));
 const {
   install,
   findAsarPath,
@@ -38,13 +46,13 @@ const {
   getRendererBuildId,
   getHostCoreBuildId,
   getWatchBundleBuildId
-} = require('./install');
-const { restore, tryHotDispose } = require('./restore');
-const { resolvePython, syncLiveRuntimeBundle, getStagedLiveRuntime, OFFICIAL_REPO } = require('./meter-collector');
-const { compareVersions } = require('./meter-core');
-const { PROJECT_VERSION } = require('./modules-config');
-const { redactProxyUrl } = require('./meter-proxy');
-const { analyzeBinary, analyzeBinaryAsync, applyUnlock, restoreUnlock, detectCliBinary, AUTHOR_INFO } = require('./meter-context-unlock');
+} = require(resolveLibModule('install'));
+const { restore, tryHotDispose } = require(resolveLibModule('restore'));
+const { resolvePython, syncLiveRuntimeBundle, getStagedLiveRuntime, OFFICIAL_REPO } = require(resolveLibModule('meter-collector'));
+const { compareVersions } = require(resolveLibModule('meter-core'));
+const { PROJECT_VERSION } = require(resolveLibModule('modules-config'));
+const { redactProxyUrl } = require(resolveLibModule('meter-proxy'));
+const { analyzeBinary, analyzeBinaryAsync, applyUnlock, restoreUnlock, detectCliBinary, AUTHOR_INFO } = require(resolveLibModule('meter-context-unlock'));
 const {
   isAllowedPluginIframeUrl,
   buildEmptyRuntimeI18nProbe,
@@ -52,7 +60,7 @@ const {
   buildRuntimeI18nBundle,
   injectRuntimeI18nIntoTargets,
   probeRuntimeI18nTargets
-} = require('./live-i18n');
+} = require(resolveLibModule('live-i18n'));
 
 const asar = loadAsarEngine();
 
@@ -842,7 +850,7 @@ async function isAntigravityHostRunning(customPath = null, options = {}) {
   if (!target || !target.execPath) return false;
   if (target.platform === 'darwin') {
     try {
-      const { listMacProcessesSync } = require('./macos-binary-utils');
+      const { listMacProcessesSync } = require(resolveLibModule('macos-binary-utils'));
       const expectedExec = path.resolve(target.execPath);
       return listMacProcessesSync().some(p => p && p.path && path.resolve(p.path) === expectedExec);
     } catch {
@@ -954,8 +962,8 @@ function buildCleanHostLaunchEnv(baseEnv = process.env) {
 
 function resolveSavedProxyLaunchSpec(options = {}) {
   try {
-    const { loadModulesConfig } = require('./modules-config');
-    const { buildHostProxyLaunchSpec } = require('./meter-proxy');
+    const { loadModulesConfig } = require(resolveLibModule('modules-config'));
+    const { buildHostProxyLaunchSpec } = require(resolveLibModule('meter-proxy'));
     const cfg = loadModulesConfig(options.stateDir || null);
     const proxyCfg = cfg?.modules?.proxy || {};
     const shouldEnable = options.noTun === true || Boolean(proxyCfg.enabled);
@@ -1350,7 +1358,7 @@ function discoverHostOriginsWithoutCdp(options = {}) {
     hubs = options._discoverDaemonHubOrigins(options) || [];
   } else {
     try {
-      const { discoverDaemonHubOrigins } = require('./meter-accounts');
+      const { discoverDaemonHubOrigins } = require(resolveLibModule('meter-accounts'));
       hubs = discoverDaemonHubOrigins({
         ...(options.daemonDir ? { daemonDir: options.daemonDir } : {}),
         ...(options.homeDir ? { homeDir: options.homeDir } : {}),
@@ -1631,7 +1639,7 @@ function sampleTargetHostPids(target, options = {}) {
   if (!target || !target.execPath) return [];
   if (target.platform === 'darwin' && process.platform === 'darwin') {
     try {
-      const { listMacProcessesSync } = require('./macos-binary-utils');
+      const { listMacProcessesSync } = require(resolveLibModule('macos-binary-utils'));
       const expectedExec = path.resolve(target.execPath);
       return listMacProcessesSync()
         .filter(p => p && p.path && path.resolve(p.path) === expectedExec && Number.isInteger(p.pid) && p.pid > 0)
@@ -1836,7 +1844,7 @@ async function ensureLiveBridgeIfNeeded(liveSnapshot = null, options = {}) {
     ? liveRuntimeScript
     : (fs.existsSync(liveRuntimeScript) && !bundleRoot.toLowerCase().includes(os.tmpdir().toLowerCase())
       ? liveRuntimeScript
-      : path.join(bundleRoot, 'live-host.js'));
+      : resolveBundleLibFile(bundleRoot, 'live-host.js'));
 
   const knownCdpPort = parseExplicitPort(live.cdpPort ?? options.port ?? process.env.AG_CDP_PORT);
   const strictCdpPort = Boolean(options.strictPort && knownCdpPort);
@@ -2072,7 +2080,7 @@ async function detectRunningConversationsWithoutCdp(options = {}) {
     hubs = options._discoverDaemonHubOrigins(options) || [];
   } else {
     try {
-      const { discoverDaemonHubOrigins } = require('./meter-accounts');
+      const { discoverDaemonHubOrigins } = require(resolveLibModule('meter-accounts'));
       hubs = discoverDaemonHubOrigins({
         ...(options.daemonDir ? { daemonDir: options.daemonDir } : {}),
         ...(options.homeDir ? { homeDir: options.homeDir } : {}),
@@ -2144,7 +2152,7 @@ async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, conte
     if (hostRunning) {
       return { skipped: true, reason: 'host_running' };
     }
-    const { inspectHostRecoveryState, recoverHostInstallation } = require('./host-recovery');
+    const { inspectHostRecoveryState, recoverHostInstallation } = require(resolveLibModule('host-recovery'));
     const inspected = inspectHostRecoveryState({ asarPath: customPath, stateDir });
     if (inspected.state !== 'overwritten_by_host_update' && inspected.state !== 'stale_host_version') {
       return { skipped: true, state: inspected.state };
@@ -2172,7 +2180,7 @@ async function tryAutoRecoverBeforeLaunch(customPath = null, options = {}, conte
 }
 
 async function runWatchDaemon(options = {}) {
-  const { loadModulesConfig } = require('./modules-config');
+  const { loadModulesConfig } = require(resolveLibModule('modules-config'));
   const stateDir = options.stateDir || getStateDir();
   const rootDir = options.bundleDir ? path.resolve(options.bundleDir) : __dirname;
   const pidPath = getWatchPidPath(stateDir);
@@ -2180,7 +2188,7 @@ async function runWatchDaemon(options = {}) {
   const expectedScript = path.resolve(options.watchScript || __filename);
   const expectedVersion = options.expectedVersion || PROJECT_VERSION;
   const expectedRepo = options.expectedRepo || OFFICIAL_REPO;
-  const rendererFilePath = path.join(rootDir, 'meter-renderer.js');
+  const rendererFilePath = resolveBundleLibFile(rootDir, 'meter-renderer.js');
 
   const getRendererMtimeMs = () => {
     try {
@@ -2201,7 +2209,7 @@ async function runWatchDaemon(options = {}) {
   const startedAtIso = new Date().toISOString();
 
   const isPersistent = Boolean(options.persistent);
-  const hostGuard = isPersistent ? require('./host-guard') : null;
+  const hostGuard = isPersistent ? require(resolveLibModule('host-guard')) : null;
   const targetResolved = isPersistent
     ? resolveAsarTarget(options.customPath || null, { stateDir, platform: options.platform || process.platform })
     : null;
@@ -3470,7 +3478,7 @@ async function runWatchDaemon(options = {}) {
 
       let officialPluginEnabled = true;
       try {
-        const { readOfficialPluginEnabledState } = require('./host-guard');
+        const { readOfficialPluginEnabledState } = require(resolveLibModule('host-guard'));
         const officialPluginState = readOfficialPluginEnabledState({
           configPath: options.officialConfigPath,
           homeDir: options.homeDir
@@ -3845,7 +3853,7 @@ async function cmdStatus(customPath, cdpOptions = {}) {
   let hostRecovery = null;
   let hostGuardOverview = null;
   try {
-    const { inspectHostRecoveryState } = require('./host-recovery');
+    const { inspectHostRecoveryState } = require(resolveLibModule('host-recovery'));
     const rec = inspectHostRecoveryState({ asarPath: asarPath || customPath, stateDir: effectiveStateDir, ...cdpOptions });
     hostRecovery = {
       state: rec.state,
@@ -3862,7 +3870,7 @@ async function cmdStatus(customPath, cdpOptions = {}) {
     };
   } catch {}
   try {
-    const { getHostGuardOverview } = require('./host-guard');
+    const { getHostGuardOverview } = require(resolveLibModule('host-guard'));
     hostGuardOverview = getHostGuardOverview({ asarPath: asarPath || customPath, stateDir: effectiveStateDir, ...cdpOptions });
   } catch {}
   const effectiveWatcherPid = (watchPid && isPidAliveForUser(watchPid))
@@ -3928,7 +3936,7 @@ async function cmdCheck(customPath, cdpOptions = {}) {
   console.log(`  - Python 附件深度解析器: ${py || '未检测到（基础上下文统计不受影响）'}`);
   let hasPreflightBlocker = false;
   try {
-    const { inspectHostRecoveryState } = require('./host-recovery');
+    const { inspectHostRecoveryState } = require(resolveLibModule('host-recovery'));
     const rec = inspectHostRecoveryState({ asarPath, stateDir: cdpOptions.stateDir || getStateDir(), ...cdpOptions });
     const recLabel = rec.state === 'healthy'
       ? '正常'
@@ -4101,7 +4109,7 @@ async function cmdLive(customPath = null, cdpOptions = {}, options = {}) {
  * - 免改盘模式自动校验下载、暂存 live-runtime，并按需平滑热挂载 (--live) 或拉起新版守护 (--watch)
  */
 async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
-  const { checkUpdateAsync, applyUpdateAsync } = require('./meter-collector');
+  const { checkUpdateAsync, applyUpdateAsync } = require(resolveLibModule('meter-collector'));
   const checkFn = typeof options._checkUpdate === 'function' ? options._checkUpdate : checkUpdateAsync;
   const applyFn = typeof options._applyUpdate === 'function' ? options._applyUpdate : applyUpdateAsync;
   const checkOnly = Boolean(options.checkOnly);
@@ -4117,7 +4125,7 @@ async function cmdUpdate(customPath = null, cdpOptions = {}, options = {}) {
     let diskPatched = false;
     let macBlocked = false;
     try {
-      const inspectFn = options._inspectDiskModules || require('./modules-config').inspectDiskModules;
+      const inspectFn = options._inspectDiskModules || require(resolveLibModule('modules-config')).inspectDiskModules;
       const disk = inspectFn(customPath || null);
       diskPatched = Boolean(disk && (disk.meter || disk.chinese || disk.proxy));
       const asarToCheck = disk?.asarPath || customPath || null;
@@ -4387,7 +4395,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
     } else {
       let mounted = Boolean(initialLive.active);
       let i18nActive = Boolean(initialLive.i18nActive);
-      const { loadModulesConfig } = require('./modules-config');
+      const { loadModulesConfig } = require(resolveLibModule('modules-config'));
       const modCfg = loadModulesConfig(stateDir);
       const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
       if (!mounted || (desiredChineseEnabled && !i18nActive)) {
@@ -4491,7 +4499,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
 
   let mounted = Boolean(ready.active);
   let i18nActive = Boolean(ready.i18nActive);
-  const { loadModulesConfig } = require('./modules-config');
+  const { loadModulesConfig } = require(resolveLibModule('modules-config'));
   const modCfg = loadModulesConfig(stateDir);
   const desiredChineseEnabled = Boolean(modCfg?.modules?.chinese?.enabled && String(modCfg?.modules?.chinese?.language || '').toLowerCase() !== 'en');
   const settleDeadline = Date.now() + (options.mountWaitMs ?? 6000);
@@ -4875,13 +4883,13 @@ async function main() {
         console.warn(`   如需迁移为受管注册，请手动确认并执行: ${manifest.pluginRegistration.manualMigrationCommand}`);
       }
     }
-    const { loadModulesConfig, inspectDiskModules } = require('./modules-config');
+    const { loadModulesConfig, inspectDiskModules } = require(resolveLibModule('modules-config'));
     const cfg = loadModulesConfig(resolvedStateDir ? { stateDir: resolvedStateDir } : {});
     const {
       resolveHostGuardPreference,
       refreshHostGuardAfterUpgrade,
       getHostGuardOverview
-    } = require('./host-guard');
+    } = require(resolveLibModule('host-guard'));
     let guardFallbackError = null;
     const guardPref = resolveHostGuardPreference(cfg?.modules?.hostGuard, { platform: process.platform });
     if (guardPref.effectiveEnabled && !manifest.guardSync?.refresh?.refreshed && manifest.guardSync?.refresh?.ok !== false) {
@@ -4946,7 +4954,7 @@ async function main() {
     console.log(`运行中窗口热挂载状态: ${manifest.liveInjected ? (backendAligned ? '已即时生效（无需重启）' : '界面已挂载但后台需重启对齐') : '将在下次启动 Antigravity 时自动生效'}`);
     if (!diskOnly) {
       // 宿主/agy 更新会把内核换回官方原版：按已保存的意图补回中文标题等内核增强
-      const { reapplySavedEnhanceIfDrifted } = require('./host-recovery');
+      const { reapplySavedEnhanceIfDrifted } = require(resolveLibModule('host-recovery'));
       const enhRe = await reapplySavedEnhanceIfDrifted({ stateDir: resolvedStateDir || undefined });
       if (enhRe.reapplied) {
         console.log('   - 内核增强（中文标题/提示词档位）: 检测到客户端更新后补丁丢失，已按保存的配置重新写入');
@@ -4966,7 +4974,7 @@ async function main() {
       }));
     }
   } else if (cmd === 'recover') {
-    const { recoverHostInstallation } = require('./host-recovery');
+    const { recoverHostInstallation } = require(resolveLibModule('host-recovery'));
     const isCheckOnly = args.includes('--check-only');
     const wantJson = args.includes('--json');
     const isSilent = args.includes('--silent');
@@ -5073,7 +5081,7 @@ async function main() {
       console.log(`守护模式已停止 (${res.exitReason})，已清理临时桥接状态。`);
     }
   } else if (cmd === 'guard-status' || cmd === 'guard:enable' || cmd === 'guard:disable') {
-    const { getHostGuardOverview, enableHostGuard, disableHostGuard } = require('./host-guard');
+    const { getHostGuardOverview, enableHostGuard, disableHostGuard } = require(resolveLibModule('host-guard'));
     const stateDirIdx = args.indexOf('--state-dir');
     const customStateDir = stateDirIdx >= 0 ? args[stateDirIdx + 1] : null;
     const wantJson = args.includes('--json');
@@ -5137,7 +5145,7 @@ async function main() {
       console.log('当前没有正在运行的 watch 或 live-host 进程。');
     }
   } else if (cmd === 'autostart-status' || cmd === 'autostart:enable' || cmd === 'autostart:disable') {
-    const { getAutostartStatus, enableAutostart, disableAutostart } = require('./autostart');
+    const { getAutostartStatus, enableAutostart, disableAutostart } = require(resolveLibModule('autostart'));
     const isPersistent = args.includes('--persistent');
     const isLiveOnly = args.includes('--live-only');
     const isKeepAlive = args.includes('--keep-alive');
@@ -5195,7 +5203,7 @@ async function main() {
       getMacDockLauncherStatus,
       installMacDockLauncher,
       removeMacDockLauncher
-    } = require('./autostart');
+    } = require(resolveLibModule('autostart'));
     const getFlagVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
@@ -5282,8 +5290,8 @@ async function main() {
     let shouldDisableGlobalGuard = !customPath;
     if (customPath && res?.restored) {
       try {
-        const { loadModulesConfig } = require('./modules-config');
-        const { normalizeTargetPathForCompare } = require('./asar-engine');
+        const { loadModulesConfig } = require(resolveLibModule('modules-config'));
+        const { normalizeTargetPathForCompare } = require(resolveLibModule('asar-engine'));
         const cfg = loadModulesConfig({ stateDir: effectiveStateDir });
         const guardTarget = cfg?.modules?.hostGuard?.targetPath;
         if (!guardTarget || normalizeTargetPathForCompare(guardTarget) === normalizeTargetPathForCompare(res.restored)) {
@@ -5295,12 +5303,12 @@ async function main() {
     }
     if (shouldDisableGlobalGuard) {
       try {
-        const { stopHostGuardForUninstall } = require('./host-guard');
+        const { stopHostGuardForUninstall } = require(resolveLibModule('host-guard'));
         await stopHostGuardForUninstall({ stateDir: effectiveStateDir, asarPath: res?.restored || customPath || undefined });
       } catch {}
       await stopWatchDaemon({ stateDir: effectiveStateDir });
       try {
-        const { disableAutostart } = require('./autostart');
+        const { disableAutostart } = require(resolveLibModule('autostart'));
         const aRes = await disableAutostart({});
         if (!aRes.ok && aRes.supported !== false) {
           console.warn(`登录自启清理失败: ${aRes.reason || aRes.error || '请检查登录项'}`);
@@ -5312,7 +5320,7 @@ async function main() {
       }
     } else if (res?.restored) {
       try {
-        const { readTargetGuardLock, writeTargetGuardState, releaseTargetGuardLock } = require('./host-guard');
+        const { readTargetGuardLock, writeTargetGuardState, releaseTargetGuardLock } = require(resolveLibModule('host-guard'));
         const targetKey = computeAsarTargetKey(res.restored);
         const lock = readTargetGuardLock(effectiveStateDir, targetKey);
         if (lock?.pid && lock.pid !== process.pid && isPidAliveForUser(lock.pid)) {
@@ -5329,7 +5337,7 @@ async function main() {
     console.log(`已完成卸载还原: ${res.restored}`);
     if (restoreAll) {
       try {
-        const { restoreAllEnhance } = require('./meter-enhance');
+        const { restoreAllEnhance } = require(resolveLibModule('meter-enhance'));
         const eRes = restoreAllEnhance({});
         if (eRes.ok) {
           console.log('已同步恢复内核系统提示词、中文标题及上下文默认状态。');
@@ -5340,7 +5348,7 @@ async function main() {
         console.log(`内核还原异常: ${e.message}`);
       }
       try {
-        const { restoreCliAdapter } = require('./meter-cli-adapter');
+        const { restoreCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
         const cRes = restoreCliAdapter({});
         if (cRes.ok && cRes.scriptRestored) {
           console.log('已同步恢复 CLI 代理启动脚本与终端状态行配置。');
@@ -5349,7 +5357,7 @@ async function main() {
         console.log(`CLI 适配还原异常: ${e.message}`);
       }
       try {
-        const { restoreAutoGuard } = require('./meter-autoguard');
+        const { restoreAutoGuard } = require(resolveLibModule('meter-autoguard'));
         const gRes = restoreAutoGuard({});
         if (gRes.ok && gRes.changed) {
           console.log('已同步恢复 Auto 智能审批 Hook 配置。');
@@ -5416,11 +5424,11 @@ async function main() {
     }
     console.log(`${res.message || '恢复完成。'}`);
   } else if (cmd === 'enhance-status') {
-    const { getEnhanceStatus } = require('./meter-enhance');
+    const { getEnhanceStatus } = require(resolveLibModule('meter-enhance'));
     const st = getEnhanceStatus();
     console.log(JSON.stringify(st, null, 2));
   } else if (cmd === 'enhance') {
-    const { applyEnhancePatch } = require('./meter-enhance');
+    const { applyEnhancePatch } = require(resolveLibModule('meter-enhance'));
     const getFlag = (flag) => {
       const i = args.indexOf(flag);
       return i >= 0 ? args[i + 1] : undefined;
@@ -5432,7 +5440,7 @@ async function main() {
     const brandVal = getFlag('--brand');
     const langVal = getFlag('--lang');
     if (brandVal || langVal) {
-      const { loadModulesConfig, saveModulesConfig, normalizeBrandTitle, normalizeClientLanguage } = require('./modules-config');
+      const { loadModulesConfig, saveModulesConfig, normalizeBrandTitle, normalizeClientLanguage } = require(resolveLibModule('modules-config'));
       const cfg = loadModulesConfig();
       if (langVal) {
         const nl = normalizeClientLanguage(langVal, cfg.modules.chinese.enabled);
@@ -5458,12 +5466,12 @@ async function main() {
       console.log('内核增强应用完成。');
     }
   } else if (cmd === 'enhance-restore') {
-    const { restoreAllEnhance } = require('./meter-enhance');
+    const { restoreAllEnhance } = require(resolveLibModule('meter-enhance'));
     const res = restoreAllEnhance({});
     if (!res.ok) throw new Error(res.error);
     console.log('已还原官方原版系统提示词、英文会话标题与默认上下文上限。');
   } else if (cmd === 'rehydrate-status') {
-    const { getRehydrateStatus } = require('./meter-rehydrate');
+    const { getRehydrateStatus } = require(resolveLibModule('meter-rehydrate'));
     const st = getRehydrateStatus();
     console.log('改善 AGY 有损压缩 (Post-Compact Rehydration):');
     console.log(`   - 状态: ${st.status}`);
@@ -5471,27 +5479,27 @@ async function main() {
     console.log(`   - 恢复脚本: ${st.scriptInstalled ? '已部署' : '未部署'}`);
     console.log(`   - Python 3.10+: ${st.pythonReady ? `就绪 (${st.pythonVersion || '可用'})` : '未就绪'}`);
   } else if (cmd === 'rehydrate:enable') {
-    const { applyRehydrate } = require('./meter-rehydrate');
+    const { applyRehydrate } = require(resolveLibModule('meter-rehydrate'));
     const res = applyRehydrate();
     if (!res.ok) throw new Error(res.error);
     console.log('已开启「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:disable') {
-    const { disableRehydrate } = require('./meter-rehydrate');
+    const { disableRehydrate } = require(resolveLibModule('meter-rehydrate'));
     const res = disableRehydrate();
     if (!res.ok) throw new Error(res.error);
     console.log('已停用「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:remove') {
-    const { restoreRehydrate } = require('./meter-rehydrate');
+    const { restoreRehydrate } = require(resolveLibModule('meter-rehydrate'));
     const res = restoreRehydrate({ force: true });
     if (!res.ok) throw new Error(res.error);
     console.log('已卸载移除「改善 AGY 有损压缩」。');
   } else if (cmd === 'rehydrate:install-python') {
-    const { installPythonRuntimeAsync } = require('./meter-rehydrate');
+    const { installPythonRuntimeAsync } = require(resolveLibModule('meter-rehydrate'));
     const res = await installPythonRuntimeAsync();
     if (!res.ok) throw new Error(res.error);
     console.log(`Python 运行环境就绪: Python ${res.python?.version || '3.10+'} (${res.python?.executable || res.python?.command || ''})`);
   } else if (cmd === 'autoguard-status') {
-    const { getAutoGuardStatus } = require('./meter-autoguard');
+    const { getAutoGuardStatus } = require(resolveLibModule('meter-autoguard'));
     const st = getAutoGuardStatus();
     if (args.includes('--json')) {
       console.log(JSON.stringify(st, null, 2));
@@ -5503,24 +5511,24 @@ async function main() {
       console.log(`   - Node 运行时: ${st.nodeReady ? `就绪 (${st.nodeVersion || '可用'})` : '未就绪'}`);
     }
   } else if (cmd === 'autoguard:enable') {
-    const { applyAutoGuard } = require('./meter-autoguard');
+    const { applyAutoGuard } = require(resolveLibModule('meter-autoguard'));
     const modeIdx = args.indexOf('--mode');
     const modeVal = modeIdx >= 0 ? args[modeIdx + 1] : undefined;
     const res = applyAutoGuard(modeVal ? { mode: modeVal } : {});
     if (!res.ok) throw new Error(res.error);
     console.log(`已开启 Auto 智能审批护栏 (模式: ${res.status?.mode || 'smart'})。`);
   } else if (cmd === 'autoguard:disable') {
-    const { disableAutoGuard } = require('./meter-autoguard');
+    const { disableAutoGuard } = require(resolveLibModule('meter-autoguard'));
     const res = disableAutoGuard();
     if (!res.ok) throw new Error(res.error);
     console.log('已停用 Auto 智能审批护栏。');
   } else if (cmd === 'autoguard:remove') {
-    const { restoreAutoGuard } = require('./meter-autoguard');
+    const { restoreAutoGuard } = require(resolveLibModule('meter-autoguard'));
     const res = restoreAutoGuard({ force: true });
     if (!res.ok) throw new Error(res.error);
     console.log('已卸载移除 Auto 智能审批护栏。');
   } else if (cmd === 'modules') {
-    const { loadModulesConfig, detectAndMigrateLegacyConfigs } = require('./modules-config');
+    const { loadModulesConfig, detectAndMigrateLegacyConfigs } = require(resolveLibModule('modules-config'));
     const cfg = loadModulesConfig();
     const asarPath = findAsarPath(customPath);
     let asarUtils = '';
@@ -5551,7 +5559,7 @@ async function main() {
       console.log(`   - 迁移来源: ${cfg.modules.proxy.migratedFrom}`);
     }
   } else if (cmd === 'chinese:enable' || cmd === 'chinese:disable') {
-    const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
+    const { loadModulesConfig, saveModulesConfig } = require(resolveLibModule('modules-config'));
     const stateOpt = resolvedStateDir ? { stateDir: resolvedStateDir } : {};
     const cfg = loadModulesConfig(stateOpt);
     const enable = cmd === 'chinese:enable';
@@ -5623,15 +5631,15 @@ async function main() {
       console.log(`客户端界面汉化模块已${enable ? '开启' : '关闭'}并完成 ASAR 注入同步。`);
     }
   } else if (cmd === 'proxy:enable' || cmd === 'proxy:disable') {
-    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require('./modules-config');
-    const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require(resolveLibModule('modules-config'));
+    const { configureDesktopLaunchEntries, stripManagedProxyEnv, resolveEffectiveProxyLaunchSpec } = require(resolveLibModule('launcher-config'));
     const cfg = loadModulesConfig();
     const enable = cmd === 'proxy:enable';
     const proxyUrlFlagIdx = args.indexOf('--proxy-url');
     const rawFlagUrl = proxyUrlFlagIdx >= 0 ? String(args[proxyUrlFlagIdx + 1] || '').trim() : '';
     let resolvedProxyUrl = null;
     if (enable) {
-      const { parseAndValidateProxyUrl } = require('./meter-proxy');
+      const { parseAndValidateProxyUrl } = require(resolveLibModule('meter-proxy'));
       const targetRaw = rawFlagUrl || cfg.modules.proxy.proxyUrl || '';
       const check = parseAndValidateProxyUrl(targetRaw);
       if (!check.ok) {
@@ -5692,15 +5700,15 @@ async function main() {
   } else if (cmd === 'proxy:set') {
     const rawUrl = args[1] && !args[1].startsWith('-') ? args[1] : args[2];
     if (!rawUrl) throw new Error('请提供有效的代理地址，例如: node cli.js proxy:set http://127.0.0.1:7890');
-    const { parseAndValidateProxyUrl } = require('./meter-proxy');
+    const { parseAndValidateProxyUrl } = require(resolveLibModule('meter-proxy'));
     const check = parseAndValidateProxyUrl(rawUrl);
     if (!check.ok) {
       throw new Error(check.error || '代理地址格式错误，需包含有效协议(http/https/socks5)与端口(1-65535)');
     }
     const newUrl = check.value;
     const safeNewUrl = redactProxyUrl(newUrl) || `${check.protocol}//${check.hostname}:${check.port}`;
-    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require('./modules-config');
-    const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require('./launcher-config');
+    const { loadModulesConfig, saveModulesConfig, testProxyHealth, inspectDiskModules, clearLaunchProxyStatus } = require(resolveLibModule('modules-config'));
+    const { configureDesktopLaunchEntries, resolveEffectiveProxyLaunchSpec } = require(resolveLibModule('launcher-config'));
     const cfg = loadModulesConfig();
     let probe = null;
     if (cfg.modules.proxy.enabled) {
@@ -5734,7 +5742,7 @@ async function main() {
       console.log(`   - 提示: ${w}`);
     }
   } else if (cmd === 'proxy:test') {
-    const { loadModulesConfig, testProxyHealth } = require('./modules-config');
+    const { loadModulesConfig, testProxyHealth } = require(resolveLibModule('modules-config'));
     const cfg = loadModulesConfig();
     const urlToTest = args[1] && !args[1].startsWith('-') ? args[1] : cfg.modules.proxy.proxyUrl;
     const safeUrlToTest = redactProxyUrl(urlToTest) || '(未配置)';
@@ -5762,8 +5770,8 @@ async function main() {
       buildHostProxyLaunchSpec,
       createStandaloneNoTunLauncher,
       redactProxyUrl
-    } = require('./meter-proxy');
-    const { loadModulesConfig } = require('./modules-config');
+    } = require(resolveLibModule('meter-proxy'));
+    const { loadModulesConfig } = require(resolveLibModule('modules-config'));
     const getFlagVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined;
@@ -5816,7 +5824,7 @@ async function main() {
       console.log(`   - 本地代理: ${redactProxyUrl(res.proxyUrl)}`);
     }
   } else if (cmd === 'usage') {
-    const { queryCliUsage, formatCliUsageText } = require('./meter-cli-monitor');
+    const { queryCliUsage, formatCliUsageText } = require(resolveLibModule('meter-cli-monitor'));
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5842,7 +5850,7 @@ async function main() {
     }
     if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'monitor') {
-    const { runCliMonitor } = require('./meter-cli-monitor');
+    const { runCliMonitor } = require(resolveLibModule('meter-cli-monitor'));
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5861,7 +5869,7 @@ async function main() {
       readOnly: true
     });
   } else if (cmd === 'launch-cli') {
-    const { resolveCliExecutable, launchCliSession, maskLaunchCliResultForDisplay } = require('./meter-cli-launcher');
+    const { resolveCliExecutable, launchCliSession, maskLaunchCliResultForDisplay } = require(resolveLibModule('meter-cli-launcher'));
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5901,7 +5909,7 @@ async function main() {
     }
     if (!launchRes.ok) process.exitCode = 1;
   } else if (cmd === 'context-set') {
-    const { saveCliModelContextPreference, parseCliWindowString } = require('./meter-cli-monitor');
+    const { saveCliModelContextPreference, parseCliWindowString } = require(resolveLibModule('meter-cli-monitor'));
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5932,8 +5940,8 @@ async function main() {
     }
     if (!res.ok) process.exitCode = 1;
   } else if (cmd === 'context-status') {
-    const { resolveCliModelContextBudget } = require('./meter-cli-monitor');
-    const { getPluginSettings } = require('./meter-collector');
+    const { resolveCliModelContextBudget } = require(resolveLibModule('meter-cli-monitor'));
+    const { getPluginSettings } = require(resolveLibModule('meter-collector'));
     const getVal = (flag) => {
       const idx = args.indexOf(flag);
       return idx >= 0 ? args[idx + 1] : null;
@@ -5970,7 +5978,7 @@ async function main() {
       console.log(`   已保存按模型偏好数: ${Object.keys(report.contextPreferences).length}`);
     }
   } else if (cmd === 'ui' || cmd === 'dashboard') {
-    const { startCliUiServer } = require('./meter-cli-ui');
+    const { startCliUiServer } = require(resolveLibModule('meter-cli-ui'));
     const portArg = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) : undefined;
     const noOpen = args.includes('--no-open');
     const stateDirArg = args.includes('--state-dir') ? args[args.indexOf('--state-dir') + 1] : undefined;
@@ -5987,8 +5995,8 @@ async function main() {
       await new Promise(() => {});
     }
   } else if (cmd === 'statusline') {
-    const { scanCliSessions, formatCliStatusLine, resolveCliModelContextBudget } = require('./meter-cli-monitor');
-    const { getProcessSessionBinding, recordProcessSessionBinding } = require('./meter-cli-companion');
+    const { scanCliSessions, formatCliStatusLine, resolveCliModelContextBudget } = require(resolveLibModule('meter-cli-monitor'));
+    const { getProcessSessionBinding, recordProcessSessionBinding } = require(resolveLibModule('meter-cli-companion'));
     const stateDirArg = args.includes('--state-dir') ? args[args.indexOf('--state-dir') + 1] : undefined;
     const agDirArg = args.includes('--ag-dir') ? args[args.indexOf('--ag-dir') + 1] : undefined;
     const cliDirArg = args.includes('--cli-dir') ? args[args.indexOf('--cli-dir') + 1] : undefined;
@@ -6094,7 +6102,7 @@ async function main() {
     const line = formatCliStatusLine(currentSession);
     process.stdout.write(line + '\n');
   } else if (cmd === 'install-cli' || (cmd === 'install' && isCliTarget)) {
-    const { installCliAdapter } = require('./meter-cli-adapter');
+    const { installCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
     const res = installCliAdapter({ proxyScript: proxyArg });
     if (!res.ok) {
@@ -6105,7 +6113,7 @@ async function main() {
     console.log(`   - 状态行联动: ${res.statusLineConfigured ? `已注入 ${res.settingsPath}` : '未配置'}`);
     console.log(`   - 终端生效: ${formatCliInstallTerminalHint(process.platform)}`);
   } else if (cmd === 'restore-cli' || (cmd === 'restore' && isCliTarget)) {
-    const { restoreCliAdapter } = require('./meter-cli-adapter');
+    const { restoreCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
     const proxyArg = args.includes('--proxy-script') ? args[args.indexOf('--proxy-script') + 1] : undefined;
     const res = restoreCliAdapter({ proxyScript: proxyArg });
     if (!res.ok) {
@@ -6115,7 +6123,7 @@ async function main() {
     console.log(`   - 代理脚本还原: ${res.scriptRestored ? '已恢复官方原版/备份' : '无需变更'}`);
     console.log(`   - 状态行配置还原: ${res.statusLineRestored ? '已清理 settings.json' : '未配置'}`);
   } else if (cmd === 'status-cli') {
-    const { statusCliAdapter } = require('./meter-cli-adapter');
+    const { statusCliAdapter } = require(resolveLibModule('meter-cli-adapter'));
     const st = statusCliAdapter();
     console.log(`Antigravity CLI 启动链路与监控状态:`);
     console.log(`   - 代理入口: ${st.proxyScript || '未检测到'}`);
@@ -6129,7 +6137,7 @@ async function main() {
       }
     }
   } else if (cmd === 'install-plugin' || cmd === 'migrate-to-plugin') {
-    const { installNativePlugin } = require('./native-plugin-installer');
+    const { installNativePlugin } = require(resolveLibModule('native-plugin-installer'));
     const parseFlagValue = (flag) => {
       const idx = args.indexOf(flag);
       if (idx < 0) return undefined;
@@ -6171,7 +6179,7 @@ async function main() {
     }
     console.log(`   - 下一步: 打开 Antigravity 左侧 Customizations / Plugins -> Installed 启用 AGY-Context，并从桌面快捷方式或侧栏「重启客户端」启动生效.`);
   } else if (cmd === 'uninstall-plugin') {
-    const { uninstallNativePlugin } = require('./native-plugin-installer');
+    const { uninstallNativePlugin } = require(resolveLibModule('native-plugin-installer'));
     const parseUninstallFlag = (flag) => {
       const idx = args.indexOf(flag);
       if (idx < 0) return undefined;
@@ -6195,8 +6203,8 @@ async function main() {
     console.log(`   - 目录清理: ${res.removed ? '已移除' : (res.protectedReason ? `已跳过 (${res.protectedReason})` : '目录不存在')}`);
     console.log(`   - 快捷方式清理: ${res.launcherCleaned?.ok ? '已剥离受管启动参数' : '跳过'}`);
   } else if (cmd === 'plugin-status') {
-    const { inspectNativeMigrationStatus } = require('./native-plugin-installer');
-    const { inspectLauncherStatus } = require('./launcher-config');
+    const { inspectNativeMigrationStatus } = require(resolveLibModule('native-plugin-installer'));
+    const { inspectLauncherStatus } = require(resolveLibModule('launcher-config'));
     const parseStatusFlag = (flag) => {
       const idx = args.indexOf(flag);
       if (idx < 0) return undefined;

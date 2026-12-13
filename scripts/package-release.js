@@ -270,6 +270,22 @@ function getVersion() {
   return pkg.version || '0.8.5';
 }
 
+function resolveReleaseSourceFile(relative, helperPath) {
+  if (relative === 'scripts/cli-window-helper.exe' && helperPath) {
+    return path.resolve(helperPath);
+  }
+  const candidates = [
+    path.join(ROOT_DIR, relative),
+    path.join(ROOT_DIR, 'lib', relative),
+    path.join(ROOT_DIR, 'docs', 'readme', relative),
+    path.join(ROOT_DIR, 'scripts', 'installers', relative)
+  ];
+  for (const cand of candidates) {
+    if (fs.existsSync(cand)) return cand;
+  }
+  return candidates[0];
+}
+
 // Write ZIP metadata directly so timestamps, permissions and entry order do not
 // depend on the checkout filesystem or the OS archive tool.
 function createReleaseZip(fileList, helperPath, options = {}) {
@@ -287,8 +303,7 @@ function createReleaseZip(fileList, helperPath, options = {}) {
       const ov = fileOverrides[relative];
       raw = Buffer.isBuffer(ov) ? ov : Buffer.from(String(ov), 'utf8');
     } else {
-      const file = relative === 'scripts/cli-window-helper.exe' && helperPath
-        ? path.resolve(helperPath) : path.join(ROOT_DIR, relative);
+      const file = resolveReleaseSourceFile(relative, helperPath);
       if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
       raw = fs.readFileSync(file);
     }
@@ -354,7 +369,7 @@ function packagePluginBundle(version, options = {}) {
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
   const zipFilename = `antigravity-context-viewer_${version}_plugin.zip`;
   const zipPath = path.join(targetDistDir, zipFilename);
-  const { NATIVE_PLUGIN_FILES } = require('../native-plugin-installer');
+  const { NATIVE_PLUGIN_FILES } = require('../lib/native-plugin-installer');
   const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
@@ -373,7 +388,7 @@ function packageNativePluginBundle(version, options = {}) {
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
   const zipFilename = `antigravity-context-viewer_${version}_native-plugin.zip`;
   const zipPath = path.join(targetDistDir, zipFilename);
-  const { NATIVE_PLUGIN_FILES } = require('../native-plugin-installer');
+  const { NATIVE_PLUGIN_FILES } = require('../lib/native-plugin-installer');
   const nativeFileSet = new Set([...NATIVE_PLUGIN_FILES]);
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');

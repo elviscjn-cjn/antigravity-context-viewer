@@ -3303,6 +3303,8 @@ const PANEL_I18N = {
   'ns.hostGuard.recoveredOk': { 'zh-CN': '已完成宿主覆盖恢复，下次重启客户端生效', 'zh-TW': '已完成宿主覆蓋恢復，下次重啟用戶端生效', en: 'Host recovery complete; restart host to apply' },
   'ns.hostGuard.actionFail': { 'zh-CN': '操作未完成，请检查当前宿主状态', 'zh-TW': '操作未完成，請檢查目前宿主狀態', en: 'Action failed; check current host state' },
   'ns.hostGuard.statusDrift': { 'zh-CN': '配置已关闭但遗留进程', 'zh-TW': '設定已關閉但遺留程序', en: 'Disabled with stale daemon' },
+  'ns.hostGuard.statusPluginManaged': { 'zh-CN': '官方插件托管', 'zh-TW': '官方外掛託管', en: 'Managed by Plugin' },
+  'ns.hostGuard.pluginManagedNote': { 'zh-CN': '当前为官方原生插件模式，客户端更新后由宿主插件系统自动加载，无需外部恢复守护', 'zh-TW': '目前為官方原生外掛模式，用戶端更新後由宿主外掛系統自動載入，無需外部恢復守護', en: 'Running in official native plugin mode. Antigravity loads it automatically after updates without an external recovery daemon.' },
   'ns.hostGuard.legacyPromptDesc': { 'zh-CN': '旧版本检测到自动恢复当前处于关闭状态，无法判断是卸载导致还是手动关闭，请选择后续策略', 'zh-TW': '舊版本偵測到自動恢復目前處於關閉狀態，無法判斷是解除安裝導致還是手動關閉，請選擇後續策略', en: 'Auto-recovery was found disabled from an earlier version. Choose whether to turn it on or keep it off.' },
   'ns.hostGuard.legacyPromptEnable': { 'zh-CN': '开启自动恢复', 'zh-TW': '開啟自動恢復', en: 'Enable Auto-Recovery' },
   'ns.hostGuard.legacyPromptKeepOff': { 'zh-CN': '保持关闭', 'zh-TW': '保持關閉', en: 'Keep Off' },
@@ -5182,7 +5184,9 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '历史轮次边界与宿主轨迹不一致，已取消分支以防误建到最新一轮': { 'zh-TW': '歷史輪次邊界與宿主軌跡不一致，已取消分支以防誤建到最新一輪', en: 'Turn boundary mismatch with host trajectory; branching cancelled for safety' },
   '当前路由不在 Sidecar 面板允许调用白名单内': { 'zh-TW': '目前路由不在 Sidecar 面板允許呼叫白名單內', en: 'Route is not in the Sidecar panel allowlist' },
   '当前 IDE 宿主模式不支持该桌面端专属功能': { 'zh-TW': '目前 IDE 宿主模式不支援此桌面端專屬功能', en: 'This desktop-only feature is not supported in IDE host mode' },
-  '独立看板服务未就绪': { 'zh-TW': '獨立看板服務未就緒', en: 'Standalone dashboard service is not ready' }
+  '独立看板服务未就绪': { 'zh-TW': '獨立看板服務未就緒', en: 'Standalone dashboard service is not ready' },
+  '官方原生插件模式由 Antigravity 自动托管加载，无需启用外部 ASAR 恢复守护': { 'zh-TW': '官方原生外掛模式由 Antigravity 自動託管載入，無需啟用外部 ASAR 恢復守護', en: 'Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon' },
+  '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' }
 };
 
 function localizeBillingCycleLabel(cycle) {

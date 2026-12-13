@@ -14,12 +14,12 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const core = require(path.join(ROOT, 'meter-core'));
+const core = require(path.join(ROOT, 'lib', 'meter-core'));
 
 const FSP_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
 const STYLES_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/styles.css'), 'utf8');
 const TEMPLATE_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/template.html'), 'utf8');
-const CORE_SRC = fs.readFileSync(path.join(ROOT, 'meter-core.js'), 'utf8');
+const CORE_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'meter-core.js'), 'utf8');
 const I18N_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/i18n.js'), 'utf8');
 
 function findBrowserExecutable() {

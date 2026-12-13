@@ -43055,8 +43055,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return currentHostGuardStatus;
   }
 
+  function isNativePluginHostGuardStatus(hg) {
+    return Boolean(
+      hg?.nativePluginMode ||
+      hg?.managedByOfficialPlugin ||
+      hg?.backendSource === 'native-sidecar' ||
+      hg?.status === 'official_plugin_managed'
+    );
+  }
+
   async function runHostGuardToggleOrAction(action, payload = {}) {
     if (isHostGuardBusy) return null;
+    if (isNativePluginHostGuardStatus(currentHostGuardStatus) && (action === 'enable' || action === 'recover')) {
+      showNativeSettingsToast(t('ns.hostGuard.pluginManagedNote'));
+      await refreshHostGuardStatus();
+      return {
+        ok: false,
+        unsupportedInNativePlugin: true,
+        action: 'managed_by_official_plugin',
+        overview: currentHostGuardStatus
+      };
+    }
     isHostGuardBusy = true;
     syncHostSettingsUi();
     try {
@@ -43068,11 +43087,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (refreshed && refreshed.ok) currentHostGuardStatus = refreshed;
       }
       if (action === 'enable') {
-        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.toggledOn') : (res?.error || t('ns.hostGuard.actionFail')));
+        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.toggledOn') : (translateBackendText(res?.error) || t('ns.hostGuard.actionFail')));
       } else if (action === 'disable') {
-        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.toggledOff') : (res?.error || t('ns.hostGuard.actionFail')));
+        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.toggledOff') : (translateBackendText(res?.error) || t('ns.hostGuard.actionFail')));
       } else if (action === 'recover') {
-        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.recoveredOk') : (res?.error || res?.guidance || t('ns.hostGuard.actionFail')));
+        showNativeSettingsToast(res?.ok ? t('ns.hostGuard.recoveredOk') : (translateBackendText(res?.error || res?.guidance) || t('ns.hostGuard.actionFail')));
       }
       return res;
     } finally {
@@ -43898,6 +43917,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           : (ccTempPaused && ccStatus.bootRetryPending
             ? 'info'
             : (ccStatus?.enabled && ccStatus?.running ? 'ok' : ''));
+        const isNativePluginHostGuard = isNativePluginHostGuardStatus(currentHostGuardStatus);
 
         return {
           settings: {
@@ -43966,7 +43986,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
-            hostGuardEnabled: Boolean(currentHostGuardStatus?.enabled),
+            hostGuardEnabled: isNativePluginHostGuard ? false : Boolean(currentHostGuardStatus?.enabled),
             hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
             typingPredictionFx: { ...typingPredictionFxConfig },
             dynamicBg: { ...dynamicBgConfig }
@@ -44014,9 +44034,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               betaChannel: buildSwFb('allowBetaUpdates', allowBetaUpdates),
               hostGuardEnabled: {
                 busy: Boolean(isHostGuardBusy),
-                tone: isHostGuardBusy ? 'busy' : (!currentHostGuardStatus ? 'warn' : 'idle'),
-                text: isHostGuardBusy ? t('prefs.saving') : (!currentHostGuardStatus ? t('ns.hostGuard.statusReading') : ''),
-                disabled: Boolean(isHostGuardBusy || !currentHostGuardStatus)
+                tone: isHostGuardBusy ? 'busy' : (isNativePluginHostGuard ? 'info' : (!currentHostGuardStatus ? 'warn' : 'idle')),
+                text: isHostGuardBusy
+                  ? t('prefs.saving')
+                  : (isNativePluginHostGuard
+                    ? t('ns.hostGuard.statusPluginManaged')
+                    : (!currentHostGuardStatus ? t('ns.hostGuard.statusReading') : '')),
+                disabled: Boolean(isHostGuardBusy || !currentHostGuardStatus || isNativePluginHostGuard)
               },
               enhanceChineseTitle: enhTitleSwitchFb
             },
@@ -44143,6 +44167,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hostGuardDynamicBadgeText: (() => {
               const hg = currentHostGuardStatus;
               if (!hg) return '';
+              if (isNativePluginHostGuard) {
+                return hg.status === 'disabled_drift' ? t('ns.hostGuard.statusDrift') : '';
+              }
               if (hg.status === 'macos_signature_protected') return t('ns.hostGuard.statusSigned');
               if (hg.status === 'unknown_anchor_blocked' || hg.preflightBlocked) return t('ns.hostGuard.statusBlocked');
               if (hg.status === 'disabled_drift') return t('ns.hostGuard.statusDrift');
@@ -44152,6 +44179,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hostGuardBadgeClass: (() => {
               const hg = currentHostGuardStatus;
               if (!hg) return '';
+              if (isNativePluginHostGuard) {
+                return hg.status === 'disabled_drift' ? 'is-warn' : '';
+              }
               if (hg.preflightBlocked || hg.needsRecovery || hg.status === 'waiting_host_exit_for_recovery') return 'is-warn';
               if (hg.enabled) return 'is-accent';
               return '';
@@ -44159,6 +44189,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             hostGuardMetaText: (() => {
               const hg = currentHostGuardStatus;
               if (!hg) return '';
+              if (isNativePluginHostGuard) {
+                return [
+                  hg.hostDiskVersion ? `v${hg.hostDiskVersion}` : '',
+                  t('ns.hostGuard.pluginManagedNote')
+                ].filter(Boolean).join(' · ');
+              }
               const parts = [
                 hg.hostDiskVersion ? `v${hg.hostDiskVersion}` : '',
                 hg.autostartRegistered ? t('ns.hostGuard.autostartOn') : t('ns.hostGuard.autostartOff'),
@@ -44168,8 +44204,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               ].filter(Boolean);
               return parts.join(' · ');
             })(),
-            hostGuardShowRecover: Boolean(currentHostGuardStatus?.needsRecovery && !currentHostGuardStatus?.preflightBlocked && currentHostGuardStatus?.platform !== 'darwin'),
-            hostGuardLegacyPromptNeeded: Boolean(currentHostGuardStatus?.legacyDisabledPromptNeeded),
+            hostGuardShowRecover: isNativePluginHostGuard
+              ? false
+              : Boolean(currentHostGuardStatus?.needsRecovery && !currentHostGuardStatus?.preflightBlocked && currentHostGuardStatus?.platform !== 'darwin'),
+            hostGuardLegacyPromptNeeded: isNativePluginHostGuard
+              ? false
+              : Boolean(currentHostGuardStatus?.legacyDisabledPromptNeeded),
             hostGuardBusy: Boolean(isHostGuardBusy),
             cacheDescText: t('ns.clearCache.desc', { kb: estimateLocalCacheSizeKb() })
           },

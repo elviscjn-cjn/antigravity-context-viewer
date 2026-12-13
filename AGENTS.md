@@ -3,7 +3,7 @@
 ## Source changes
 
 - Edit renderer code in `src/renderer/`, then run `npm run build:renderer`.
-  `meter-renderer.js` is the generated bundle; include it with renderer changes.
+  `lib/meter-renderer.js` is the generated bundle; include it with renderer changes.
 - Run `npm test` after source changes. Tests use temporary directories for settings and usage data.
 - Keep local transcripts, installation manifests, backups and capture output outside the repository.
 - The runtime uses Node.js built-ins and the bundled ASAR engine. No `npm install` is needed.
@@ -37,7 +37,7 @@ Other commands:
 
 - Official releases starting from `1.0.0` (tag `v1.0.0`) increment the third segment as an integer and carry into the second segment after `99`:
   `1.0.0` -> `1.0.1` -> ... -> `1.0.9` -> `1.0.10` -> ... -> `1.0.99` -> `1.1.0`.
-- This 99-carry rule applies to release version bumps (`getNextReleaseVersion` in `meter-core.js`). Client version parsing (`parseSemver` / `compareVersions`) accepts any valid standard SemVer including historical `0.x` releases and prerelease tags.
+- This 99-carry rule applies to release version bumps (`getNextReleaseVersion` in `lib/meter-core.js`). Client version parsing (`parseSemver` / `compareVersions`) accepts any valid standard SemVer including historical `0.x` releases and prerelease tags.
 
 ## UI translation
 

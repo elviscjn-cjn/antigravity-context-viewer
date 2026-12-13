@@ -11,8 +11,8 @@ const http = require('node:http');
 const { spawn } = require('node:child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const collector = require(path.join(ROOT_DIR, 'meter-collector'));
-const asarEngine = require(path.join(ROOT_DIR, 'asar-engine'));
+const collector = require(path.join(ROOT_DIR, 'lib', 'meter-collector'));
+const asarEngine = require(path.join(ROOT_DIR, 'lib', 'asar-engine'));
 const contextSettingsUi = require(path.join(ROOT_DIR, 'src/renderer/context-settings-ui'));
 const planRedesign = require(path.join(ROOT_DIR, 'src/renderer/plan-page-redesign'));
 
@@ -92,12 +92,12 @@ async function launchBrowserHarness(t, html) {
     const urlPath = (req.url || '/').split('?')[0];
     if (urlPath === '/meter-core.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-      res.end(fs.readFileSync(path.join(ROOT_DIR, 'meter-core.js'), 'utf8'));
+      res.end(fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-core.js'), 'utf8'));
       return;
     }
     if (urlPath === '/meter-renderer.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-      res.end(fs.readFileSync(path.join(ROOT_DIR, 'meter-renderer.js'), 'utf8'));
+      res.end(fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-renderer.js'), 'utf8'));
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -162,7 +162,7 @@ async function launchBrowserHarness(t, html) {
 
 test('断言 1: conversation-details.js 已移除且点击顶栏三点完全保留宿主原生行为', async (t) => {
   assert.equal(fs.existsSync(path.join(ROOT_DIR, 'src/renderer/conversation-details.js')), false);
-  const rendererSrc = fs.readFileSync(path.join(ROOT_DIR, 'meter-renderer.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib', 'meter-renderer.js'), 'utf8');
   assert.equal(rendererSrc.includes('mountConversationDetails'), false);
   assert.equal(rendererSrc.includes('ag-ws-conversation-details-style'), false);
 

@@ -10,8 +10,8 @@ const os = require('os');
 const crypto = require('crypto');
 const assert = require('assert/strict');
 
-const { checkUpdateAsync, applyUpdateAsync } = require('../meter-collector');
-const { compareVersions } = require('../meter-core');
+const { checkUpdateAsync, applyUpdateAsync } = require('../lib/meter-collector');
+const { compareVersions } = require('../lib/meter-core');
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');

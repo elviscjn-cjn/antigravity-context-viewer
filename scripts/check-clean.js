@@ -38,8 +38,11 @@ const TEXT_EXTENSIONS = new Set([
 const CLI_OUTPUT_FILES = new Set([
   'cli.js',
   'install.js',
+  'lib/install.js',
   'restore.js',
+  'lib/restore.js',
   'native-plugin-installer.js',
+  'lib/native-plugin-installer.js',
   'install.bat',
   'uninstall.bat',
   'install.sh',
@@ -48,6 +51,10 @@ const CLI_OUTPUT_FILES = new Set([
   'uninstall-plugin.bat',
   'install-plugin.sh',
   'uninstall-plugin.sh',
+  'scripts/installers/install-plugin.bat',
+  'scripts/installers/uninstall-plugin.bat',
+  'scripts/installers/install-plugin.sh',
+  'scripts/installers/uninstall-plugin.sh',
   'scripts/package-release.js',
   'scripts/build-renderer.js'
 ]);
@@ -285,7 +292,7 @@ function walkSourceFiles(dir, relBase = '') {
     } else {
       const ext = path.extname(ent.name).toLowerCase();
       if (!TEXT_EXTENSIONS.has(ext)) continue;
-      if (rel === 'meter-renderer.js') continue;
+      if (rel === 'meter-renderer.js' || rel === 'lib/meter-renderer.js') continue;
       if (rel.endsWith('.test.js') || rel.endsWith('_test.py')) continue;
       out.push({ rel, full });
     }
@@ -366,9 +373,12 @@ function runCheckClean(options = {}) {
   const srcRes = aggregateScan(srcList, whitelist);
 
   // 2. Built meter-renderer.js
-  const rendererPath = path.join(rootDir, 'meter-renderer.js');
+  const libRendererPath = path.join(rootDir, 'lib', 'meter-renderer.js');
+  const flatRendererPath = path.join(rootDir, 'meter-renderer.js');
+  const rendererPath = fs.existsSync(libRendererPath) ? libRendererPath : flatRendererPath;
+  const rendererRel = fs.existsSync(libRendererPath) ? 'lib/meter-renderer.js' : 'meter-renderer.js';
   const rendererRes = fs.existsSync(rendererPath)
-    ? aggregateScan([{ rel: 'meter-renderer.js', full: rendererPath }], whitelist)
+    ? aggregateScan([{ rel: rendererRel, full: rendererPath }], whitelist)
     : { scannedFiles: 0, blocking: [], advisory: { 'comment-absolute-words': 0 } };
 
   // 3. Release packages (explicit zipPaths / --zip / --release-dir, or current version zips in dist/release)

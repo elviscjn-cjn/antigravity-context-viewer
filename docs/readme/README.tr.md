@@ -17,22 +17,22 @@
 
 <p align="center">
   <sub>
-    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="../../README.en.md">English</a> · <a href="../../README.ja.md">日本語</a> · <a href="../../README.ko.md">한국어</a> · <a href="../../README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
     <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.th.md">ไทย</a> · <b>Türkçe</b> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.nb-NO.md">Norsk bokmål</a>
   </sub>
 </p>
 
-<h2 align="center">Antigravity'deki her bağlamı ve Token'ı net biçimde takip edin.</h2>
+<h2 align="center">Antigravity’deki her bağlam penceresi, token ve kota tek bakışta.</h2>
 
 <p align="center">
-  Antigravity masaüstü uygulamasına bağlam izleme, model kota panosu, yanıt hızı karşılaştırması, geçmiş kullanım istatistikleri ve yerleşik ayar geliştirmeleri kazandırır.<br />
-  Kurulumdan hemen sonra kullanıma hazırdır, harici bağımlılık gerektirmez; hem kalıcı kurulumu hem de diske dokunmadan çalıştırma modunu tam destekler.
+  Antigravity Masaüstü ve VS Code için çift modlu bağlam panelleri, SQLite kullanım merkezi, paylaşımlı kota panosu, atomik çoklu hesap geçişi ve yerleşik ayar uzantıları.<br />
+  Harici bağımlılık yok. `app.asar` yamalamadan resmi yerel eklenti modunu, kalıcı ASAR kurulumunu ve güncelleme sonrası otomatik kurtarmayı destekler.
 </p>
 
 <h3 align="center">
-  <a href="#-hızlı-başlangıç-quick-start"><ins>Hızlı Kurulum</ins></a>
+  <a href="#-hızlı-başlangıç-quick-start"><ins>Hızlı Başlangıç</ins></a>
   &nbsp;·&nbsp;
-  <a href="#-ai-ajanları-için-tek-adımda-kurulum-komutları-for-ai-agents"><ins>AI ile Tek Tıkla Kurulum</ins></a>
+  <a href="#-yapay-zeka-ajanları-için-tek-tıkla-kurulum-for-ai-agents"><ins>Yapay Zeka Kurulumu</ins></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Release İndir →</ins></a>
 </h3>
@@ -47,9 +47,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Oturum Paneli ve Model Bağlam Ayarları
+### Çift Modlu Bağlam Paneli ve Model Bazlı Bütçeler
 
-En çok önem verdiğiniz Token dağılımını, yanıt süresini, eğilimleri ve yürütme izlerini hazır veya özel düzenlerde tek yerde toplayın. Her model için ayrı bağlam bütçesi kaydedin, kayıtlı ayarı sunucunun gerçek bütçesinden net biçimde ayırın ve bağlam sıkıştırma sürecini ayrı bir sekmede izleyin.
+Sade **Kompakt Özet Paneli** ile başlar (5 dk Prompt Cache geri sayımı, ilk 3 kalıcı temel yük dağılımı ve haftalık hız göstergesi) ve tek tıkla tam ekran sekme, yan panel ve 3 sütunlu düzene boşluksuz uyum sağlayan **12 kartlı Tam Oturum Paneline** genişler. Tek tık/alan seçimi grafik senkronizasyonu, kutucuk sıralama, token harcamadan yerel devir istemi üretimi ve sıkıştırma takibi içerir.
 
 </td>
 <td width="54%">
@@ -59,9 +59,9 @@ En çok önem verdiğiniz Token dağılımını, yanıt süresini, eğilimleri v
 <tr>
 <td width="46%" valign="middle">
 
-### Kullanım Özeti, Kota Panosu ve Hız Karşılaştırması
+### Kullanım Merkezi, SQLite Defteri ve Kota Panosu
 
-Masaüstü ve CLI kullanımını toplam, bugün, bu ay ve yıllık olarak görüntüleyin; 5 kademeli etkinlik ısı haritasında her hücrenin rengini bağımsız özelleştirin. Üst çubuk ve pano, paylaşımlı kota havuzunun 5 saatlik ve haftalık kalan miktarı ile sıfırlama geri sayımını canlı gösterir; yerel geçmişe göre modellerin üretim hızını (tok/s) ve ilk token gecikmesini (TTFT) karşılaştırır.
+Büyük geçmişleri OOM olmadan anında açan `node:sqlite` defteri (Tüm Zamanlar, Bugün, Bu Ay, Bu Yıl — Masaüstü & CLI), hücre bazlı özelleştirilebilir 5 seviyeli ısı haritası ve hesap filtresi. Canlı 5H/7D bakiyeleri, gerçek tüketime göre token tahmini, haftalık hız aşım uyarısı ve `tok/s` ile `TTFT` karşılaştırması sunar.
 
 </td>
 <td width="54%">
@@ -71,9 +71,9 @@ Masaüstü ve CLI kullanımını toplam, bugün, bu ay ve yıllık olarak görü
 <tr>
 <td width="46%" valign="middle">
 
-### Model Bazlı Analiz, Tahmini Maliyet ve Önbellek Kazancı
+### Model Analitiği, Referans Maliyet ve Önbellek Tasarrufu
 
-Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayrıntılı görün. Kayıtlı kullanımı tahmini API tutarına çevirip abonelik maliyetinizle kıyaslayın (yalnızca bilgilendirme amaçlıdır, gerçek faturalandırmayı yansıtmaz). Canlı istekleri ve önbellek yeniden kullanımından sağlanan tasarrufu tek tek inceleyin.
+Model başına yeni girdi, önbellek okuma ve isabet oranını ayırır. Kayıtlı kullanımı çoklu para birimli abonelikle kıyaslanan API referans maliyetine çevirir (yalnızca referans) ve istekleri tek tek denetler.
 
 </td>
 <td width="54%">
@@ -83,9 +83,9 @@ Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayr
 <tr>
 <td width="46%" valign="middle">
 
-### Aylık Eğilim Grafikleri
+### 3B Aylık Trend Görselleştirmeleri
 
-Üç yerleşik görselleştirme sunar: Aylık Aktivite Dalgası, Haftalık Dağılım Grafiği ve Aylık Döngü Kadranı. Günlük dalgalanmaları, haftalık çalışma ritmini ve ay içindeki yoğunluk zirvelerini tek ekranda karşılaştırın.
+Günlük Nabız, Haftalık Sırt Çizgisi ve Aylık Radyal Kadran görünümleriyle günlük dalgalanmaları, haftalık ritmi ve aylık zirveleri tek ekranda karşılaştırın.
 
 </td>
 <td width="54%">
@@ -95,9 +95,9 @@ Yeni girişleri, önbellek okumalarını ve isabet oranını her model için ayr
 <tr>
 <td width="46%" valign="middle">
 
-### Dört Renkli Işık Efekti, Radyal Hızlı Menü ve Akıcı Sohbet
+### Üretkenlik Araçları ve Dengeli Varsayılanlar
 
-Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı ve üst çubuktaki halkadan açılan radyal hızlı menü sunar. Herhangi bir yanıtta tek tıkla «Yeni Sohbete Dallan» diyerek mevcut bağlamı koruyup yeni bir konuya geçin, giriş kutusunda `Tab` tuşuna basarak sonraki cümle önerisini kabul edin.
+Uzun kod bloklarını (`>12` satır) otomatik daraltma ve düz metin kopyalama, yan çubuk hızlı sabitleme, arşiv filtreli 9 durumlu oturum kapsülleri, sohbet dosya bağlantılarında sağ tıkla Explorer/Finder’da gösterme ve güvenli önizleme, tek tıkla dışa aktarma (`.md` / `.html` / `.pdf`) ve "Yeni Sohbete Dallandır". Görsel efektler ve gelişmiş özellikler (4 renkli parlama, dinamik optik arka plan, `Tab` tahmini, proje kuralları ve tarihli proje belleği) ilk kurulumda kapalıdır.
 
 </td>
 <td width="54%">
@@ -107,9 +107,9 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 <tr>
 <td width="46%" valign="middle">
 
-### Yerleşik Ayar Merkezi ve Çoklu Hesap Araçları
+### Atomik Çoklu Hesap Geçişi, İzole CLI ve Webhook’lar
 
-9 ayar kategorisi doğrudan Antigravity'nin yerleşik ayarlar menüsüne entegre edilir: görünüm ve çoklu dil, 5 yuvalı üst çubuk ve durum rozetleri, alt çubuk ve yanıt istatistikleri, çoklu hesap kota yönetimi, sıkıştırma ve yanıt kuralları, TUN gerektirmeyen yerel proxy, güncelleme sonrası kurtarma ve tanılama araçları.
+Antigravity’nin yerleşik ayarlarına entegre 9 kategori ve geri alma destekli **Antigravity `2.40.0` çift yuvalı kimlik bilgisi (`slottedTokenStorage`)** atomik geçişi. Panelden hesap bazlı izole `agy` CLI (`--app_data_dir`) başlatın, Webhook bildirimleri (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) ve TUN’suz yerel proxy yönetin.
 
 </td>
 <td width="54%">
@@ -119,7 +119,7 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 </table>
 
 <details>
-<summary><b>Tüm özellik arayüzlerinin toplu önizlemesini aç</b></summary>
+<summary><b>Tam arayüz genel görünümünü aç</b></summary>
 <br />
 <p align="center">
   <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/overview-grid.webp?v=2" alt="Antigravity Context Viewer tüm arayüz genel görünümü" width="100%" />
@@ -128,106 +128,103 @@ Giriş kutusu çevresinde özelleştirilebilir dört renkli ambiyans ışığı 
 
 ---
 
-## Kullanım Sınırları, Platform Uyumluluğu ve Arayüz Dilleri
+## Kapsam, Platform Uyumluluğu ve Arayüz Dilleri
 
-- **Bağlam ve proxy sınırları**: Bağlam ayarlarının gerçek etkisi model, istemci ve sunucu sınırlarına bağlıdır; her modelin sınırsız genişletilebileceği anlamına gelmez. Model ayar listesi yalnızca bağlam bütçesini belirler, istemcideki aktif sohbet modelini değiştirmez. TUN gerektirmeyen mod çalışır durumda bir yerel proxy ister; ücretsiz bir ağ hizmeti değildir.
-- **Eklenti panelinde 21 dil**: Panel **21 yerleşik arayüz dili** sunar (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski, Norsk bokmål); anında değiştirilir ve tüm sekmeler, grafikler, maliyet tabloları ile ayar sayfaları için kalıcı olarak saklanır (`src/renderer/i18n.js`).
-- **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
-- **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **İstemci Çince yerelleştirmesi ve lisans bildirimi**: Masaüstü arayüz dili **Basitleştirilmiş Çince** ile **Orijinal İngilizce** arasında değiştirilebilir. Antigravity arayüz yerelleştirmesi [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) projesini temel alır (yerel araç paketi Release `v2.34.0`); aabbWei ve antigravity-cn-community katkı sahiplerine teşekkürler. Tam MIT lisansı ve telif hakkı bildirimleri [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) dosyasında bulunur. Harici Geleneksel Çince sözlük deposu `qqxpee/antigravity2-cn` açık kaynak lisansı beyan etmediği için bu sürümde istemci için Geleneksel Çince sözlüğü yer almaz; bu seçenek yalnızca eklenti paneline uygulanır.
+- **Bağlam ve Proxy Sınırları**: Gerçek kapasite model, istemci ve sunucu sınırlarına bağlıdır. Model ayarları yalnızca bütçeyi yapılandırır, aktif sohbet modelini değiştirmez. TUN’suz proxy kendi yerel proxy’nizi kullanır.
+- **21 Yerleşik Dil**: Hem masaüstü paneli hem VS Code uzantısı tüm sekmelerde, grafiklerde ve ayarlarda anında geçişli **21 dil** içerir (`src/renderer/i18n.js`).
+- **İstemci Yerelleştirme ve Lisans**: Masaüstü arayüzü [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (`v2.34.0`–`v2.39.0+`) temelinde Basitleştirilmiş Çince ve İngilizce arasında geçiş yapar. Ayrıntılar [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
 <details>
-<summary><b>macOS İmza Koruması ve Diske Dokunmadan Çalışma Zamanı Yerelleştirme Sınırları</b></summary>
+<summary><b>2.34.0–2.40.0+ Uyumluluk ve macOS İmza Koruması</b></summary>
 
-Şu anda ağırlıklı olarak fiziksel Windows masaüstü istemcisinde doğrulanmıştır. macOS uyumluluğu ve bütünlük doğrulama sınırları şöyledir:
+Standart, Yerel Eklenti ve VS Code sürümleri Windows’ta doğrulandı; macOS ve Linux için çapraz platform koruyucu ve disk değiştirmeyen çalışma modu sunulur:
 
-- **2.34.0 pencere yükleme çapası (`loadHubWindowUrl`)**: Uyumluluk güncellendi ve platformlar arası kurulum/yükseltme/geri yükleme otomatik testlerinden geçti.
-- **macOS `ElectronAsarIntegrity` ve uygulama paketi imzası**: `node cli.js check` imza ve ASAR bütünlüğünü önceden denetler. `ElectronAsarIntegrity` etkin veya yayıncı imzalı `.app` paketlerinde `install` ve `recover` varsayılan olarak diske yazmayı engeller ve diske dokunmayan **`node cli.js watch`** modunu önerir. `app.asar` dosyasını değiştirmek imza doğrulamasını bozar; istemcinin veya zamanlanmış görevlerdeki `language_server` sürecinin başlamamasına yol açabilir.
-- **CDP disk değiştirmeden yerelleştirme sınırları**: `watch` / `live --chinese` / `chinese:enable --live` veya Context Viewer ayar anahtarıyla enjekte edilen canlı yerelleştirme tamamen yerel loopback CDP işleme katmanında çalışır; `app.asar` ve `language_server` dosyalarına dokunmaz. Varsayılan olarak yalnızca ana işleme penceresine ve Antigravity'nin izinli `plugin://` alt çerçevelerine enjekte edilir (üçüncü taraf Marketplace UI eklentilerini veya özel MCP App'leri etkilemez); **Electron yerleşik üst menüleri (File/Edit/View), sistem tepsisi menüleri ve işletim sistemi iletişim kutuları** CDP üzerinden yerelleştirilemez; kapatıldığında orijinal İngilizce DOM'a dönmek için pencereyi yenileyin (`Cmd/Ctrl+R`) veya yeniden başlatın; tamamen kaldırmak için `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` komutunu çalıştırmanız yeterlidir ve resmi imza korunur.
-- **Fiziksel macOS kapsamı notu**: Bu derleme sırasında fiziksel bir macOS cihazı bulunmadığından, gerçek soğuk başlatma, Keychain/TCC sistem imza davranışı ve gerçek cihazda `watch` etkileşimi topluluk geri bildirimleriyle doğrulanmayı beklemektedir. IDE'ye özel destek planlama aşamasındadır.
+- **Antigravity `2.34.0–2.40.0+` Uyumluluğu**: `2.34.0` `loadHubWindowUrl`, `2.39.0` birleşik izin menüsü & 5H limiti, `2.40.0` çift yuvalı geçiş & 3 sütun, yoğun PDF akıcı kare muafiyeti (Issue #265), Windows `BaseWindow + WebContentsView` DPI güvenli sürükleme/çift tık büyütme (Issue #266) ve macOS `LaunchAgent` `Interactive` önceliği (Issue #246).
+- **macOS `ElectronAsarIntegrity` ve İmza**: `node cli.js check` imza ve ASAR bütünlüğünü denetler. İmzalı `.app` paketlerinde `app.asar`’a dokunmadan **Resmi Yerel Eklenti Modu** veya **`node cli.js watch`** kullanın.
+- **CDP Çalışma Zamanı Yerelleştirme Sınırları**: Yalnızca yerel CDP katmanında çalışır, `app.asar` değiştirilmez; yerel OS menüleri orijinal dilinde kalır.
+- **macOS Tek Dock Simgesi + LaunchAgent**: `node cli.js launcher:remove` ardından `node cli.js autostart:enable --live-only --no-launch --relaunch --keep-alive --force` çalıştırın.
 
 </details>
 
 ---
 
-## 🤖 AI Ajanları için Tek Adımda Kurulum Komutları (For AI Agents)
+## 🤖 Yapay Zeka Ajanları İçin Tek Tıkla Kurulum (For AI Agents)
 
-Bu depoyu bir AI asistanına kurdurmak için asistana şunu söylemeniz yeterlidir: **"Depodaki `AGENTS.md` veya `README.md` dosyasını oku ve bu bağlam görüntüleyici ile Token panosunu benim için kur."**
+Bu depoyu bir yapay zeka asistanına verirken şunu söylemeniz yeterli: **"Bu depodaki `AGENTS.md` veya `README.md` dosyasını oku ve bağlam görüntüleyici ile token panosunu kur."**
 
-AI ajanı, kalıcı kurulum için depo kök dizininde aşağıdaki komutları çalıştırmalıdır; **ana süreç / preload / yeni modül yükseltmelerinde istemcinin tamamen yeniden başlatılması zorunludur**:
+Ajan resmi yerel eklentiyi (önerilen, disk yaması yok) veya kalıcı ASAR kurulumunu yapabilir. **Ana işlem modülleri güncellendiğinde Antigravity’yi tamamen yeniden başlatın:**
 
 ```bash
-# 1. ASAR dosyasına ve tüm eklenti modüllerine kalıcı yazım
+# Seçenek A (Önerilen): Resmi yerel eklenti (app.asar değişmez)
+node cli.js install-plugin
+
+# Seçenek B: Kalıcı ASAR kurulumu + kurtarma koruyucusu
 node cli.js install
 
-# 2. Tüm Antigravity pencerelerinden tamamen çıkın (sistem tepsisi simgesindeki Çıkış dahil) ve yeniden açın
-
-# 3. Yeniden başlattıktan sonra kurulum ve modül çalışma durumunu doğrulayın
+# Antigravity’yi (sistem tepsisi dahil) tamamen kapatıp açın ve doğrulayın:
 node cli.js status
 ```
 
-> [!IMPORTANT] **AI Ajanı Yürütme ve Doğrulama Sınır Kuralları (bkz. [`AGENTS.md`](../../AGENTS.md))**:
-> - **Harici bağımlılık yok**: Yerleşik saf Node.js ASAR açma/paketleme motoru ([`asar-engine.js`](../../asar-engine.js)) içerir, `npm install` çalıştırmaya gerek yoktur.
-> - **`node cli.js live` doğrulama kapsamı**: CDP disk değiştirmeden sıcak enjeksiyon (ve kurucunun eklediği sıcak bağlama) **yalnızca ön yüz işleme katmanını yükler ve UI düzeni ile statik/işleme metinlerini kontrol etmek içindir**; çalışan süreçteki ana süreç kancalarını (`meter-main.js`), preload köprüsünü (`preload`) veya yeni arka plan modüllerini (`meter-enhance.js`) güncelleyemez. `live` enjeksiyonunu tam yükseltme doğrulaması olarak kullanmayın.
-> - **Sohbet içinden ana süreci zorla sonlandırmayın**: Antigravity oturumu içinden çalışırken `Antigravity.exe` sürecini asla kapatmayın veya öldürmeyin; kalıcı kurulumdan sonra istemciyi kullanıcı tamamen kapatıp yeniden açmalı, ardından `status` kontrol edilmelidir.
-> - **Yerelleştirme ve bağlam sınırları**: Kurucu, diğer yamalarda istenmeyen değişiklikleri tespit etmek için değiştirilmemiş dosyaların SHA-256 değerini kontrol eder. Görüntülenen bütçenin değişmesi veya yamanın yüklenmesi, gerçek çok uzun isteklerin sunucu tarafından kabul edileceği anlamına gelmez.
+> [!IMPORTANT] **Yapay Zeka Ajanı Kuralları ([`AGENTS.md`](../../AGENTS.md))**:
+> - **Harici bağımlılık yok**: Yerleşik saf Node.js ASAR motoru ([`lib/asar-engine.js`](../../lib/asar-engine.js)); `npm install` gerekmez.
+> - **`node cli.js live` kapsamı**: Yalnızca ön uç arayüzü günceller; `lib/meter-main.js` veya arka plan modüllerini yeniden yüklemez.
+> - **Sohbet içinden ana işlemi zorla kapatmayın**: `status` kontrolünden önce kullanıcının `Antigravity.exe`’yi elle yeniden başlatmasını bekleyin.
+> - **Bütünlük ve sınırlar**: Değiştirilmemiş dosyaların SHA-256 doğrulamasını yapar; bütçe görünümü sunucu onayını garanti etmez.
 
 ---
 
 ## 🚀 Hızlı Başlangıç (Quick Start)
 
-### Yöntem 1: Tek Tıkla Betikler (günlük manuel kurulum için ideal)
+### Seçenek 1: Resmi Yerel Eklenti Modu (Önerilen, Disk Yamasız)
 
-- **Windows**:
-  - Kur / Güncelle: [`install.bat`](../../install.bat) dosyasına çift tıklayın
-  - Kaldır / Geri Yükle: [`uninstall.bat`](../../uninstall.bat) dosyasına çift tıklayın
-- **macOS / Linux**:
-  - Kur / Güncelle: `./install.sh`
-  - Kaldır / Geri Yükle: `./uninstall.sh`
-
-### Yöntem 2: CLI Komut Satırı Yöneticisi
+- **Elle Kurulum**: [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) üzerinden `antigravity-context-viewer_<version>_plugin.zip` indirin, `context-viewer` klasörünü `~/.gemini/config/plugins/` içine çıkarın ve **Customizations / Plugins** altından etkinleştirin.
+- **CLI ile**:
 
 ```bash
-# 1. Ortam sağlık ön kontrolü (Node, Antigravity kurulum yolu, CDP portu ve Python'u otomatik algılar)
+node cli.js install-plugin
+node cli.js uninstall-plugin
+```
+
+### Seçenek 2: Tek Tıkla Betikler (Kalıcı ASAR + Otomatik Kurtarma)
+
+- **Windows**: [`install.bat`](../../install.bat) veya [`uninstall.bat`](../../uninstall.bat) dosyasına çift tıklayın.
+- **macOS / Linux**: `./install.sh` ([`install.sh`](../../install.sh)) veya `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)) çalıştırın.
+
+### Seçenek 3: CLI Yöneticisi
+
+```bash
 node cli.js check
-
-# 2. Tek komutla kurulum (ASAR kalıcı enjeksiyonu + açık pencereye CDP ile anında sıcak uygulama)
+node cli.js install-plugin
+node cli.js uninstall-plugin
 node cli.js install
-
-# 3. Yalnızca açık pencereye diski değiştirmeden CDP sıcak bağlama (istemci kapalıysa hata ayıklama portuyla otomatik başlatır; v2.33.0+ normal açılmışsa harici terminalde --relaunch ile düzgün yeniden başlatma desteklenir)
+node cli.js restore
 node cli.js live
 node cli.js live --relaunch
-
-# 3b. Disk değiştirmeyen arka plan izleyici modu (macOS için önerilir, resmi imzayı korur; pencere yenilenince otomatik yeniden bağlanır, kapanınca otomatik çıkar)
-#     chinese:enable --live ile kalıcı etkinleştirildiyse (veya tek seferlik --chinese eklendiyse) yerel CDP üzerinden Basitleştirilmiş Çince istemci arayüzünü (yerleşik plugin:// alt çerçeveleri dahil) otomatik enjekte eder
-node cli.js watch
+node cli.js watch --live-only
 node cli.js watch --chinese
 node cli.js stop-watch
-
-# 3d. Disk değiştirmeden Basitleştirilmiş Çince istemci arayüzünü aç/kapat (macOS imza koruması altında app.asar dosyasını değiştirmeden otomatik CDP çalışma zamanı modunu kullanır)
-node cli.js chinese:enable --live
-node cli.js chinese:disable --live
-
-# 3c. Disk değiştirmeyen güncellemeleri denetle ve indir; doğrulanan yeni sürümü watch devralır
+node cli.js status
+node cli.js usage
+node cli.js launch-cli --account <email>
 node cli.js update --check-only
 node cli.js update
-
-# 4. Mevcut kurulum durumunu ve canlı oturum bağlam kullanımını görüntüle
-node cli.js status
-
-# 5. Kurulum öncesi orijinal app.asar dosyasını kayıpsız geri yükle
-node cli.js restore
-
-# 6. Özel istemci yolu belirterek kurulum yap
-node cli.js install --path "<path-to-app.asar>"
-
-# 7. Sistem geliştirmelerini görüntüle / uygula / geri yükle (istem seviyesi, Çince başlık, istemci dili ve marka görünümü)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 node cli.js enhance-status
 node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-Eski eklenti klasöründeki `cli.js` dosyası `update` komutunu tanımıyorsa, bu komutu içeren eklenti paketini [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) sayfasından indirin, yeni bir klasöre çıkarın ve o klasörde `node cli.js watch` komutunu çalıştırın. Eklenti güncellemeleri Antigravity istemci güncellemelerinden bağımsızdır. macOS imzası zaten bozulmuşsa önce resmi istemciye geri dönüp zamanlanmış görevlerin çalıştığını doğrulayın, ardından `watch` kullanın.
+Eski bir `cli.js` `update` veya `install-plugin` komutunu tanımıyorsa [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) üzerinden en güncel paketi indirin.
+
+### Seçenek 4: VS Code Uzantısı (.vsix)
+
+**Visual Studio Code** üzerinde doğrulandı — 21 dil ve sıkı çalışma alanı izolasyonu.
+
+- **Release’ten Kurulum**: `antigravity-context-viewer_<version>.vsix` indirin ve `code --install-extension antigravity-context-viewer_<version>.vsix` çalıştırın.
+- **Kaynaktan Derleme**: `npm run build:renderer && node scripts/build-vscode.js` (çıktı `dist/vscode/`).
+- **Sınırlar**: Durum çubuğu, yan panel, tam editör sekmesi, oturum dışa aktarma ve yerel bellek/beceri/MCP dosyalarını doğrudan açma. Yalnızca masaüstüne özel işlevler gizlenir.
 
 ---
 
@@ -237,7 +234,7 @@ Eski eklenti klasöründeki `cli.js` dosyası `update` komutunu tanımıyorsa, b
 npm test
 ```
 
-Testler Token tekilleştirme, sunucu limit aşımı, oturum değiştirme, depolama hataları, proxy yapılandırması, abonelik ayarları ve işleme katmanı durumunu kapsar. Ek tarama testleri ayrıca `python -m unittest attachment_scan_test.py` komutuyla çalıştırılabilir. Otomatik testler, ana istemcideki kurulum ve arayüz doğrulamasının yerini almaz.
+Tüm regresyon paketini ve temizlik denetimini çalıştırmak için `npm test` komutunu kullanın. Python ek tarayıcı testleri: `python -m unittest tests/attachment_scan_test.py`.
 
 ---
 
@@ -245,47 +242,46 @@ Testler Token tekilleştirme, sunucu limit aşımı, oturum değiştirme, depola
 
 ```text
 antigravity-context-viewer/
-├── assets/                                 # Marka simgeleri ve tanıtım animasyon varlıkları
-│   ├── icon-dark.png / icon-light.png      # Koyu/açık tema uyumlu simgeler
-│   └── promo/                              # README Hero görseli ve 6 adet Animated WebP özellik tanıtımı
-├── asar-engine.js                          # Harici bağımlılıksız saf Node.js ASAR paketleme/açma motoru
-├── cli.js                                  # Birleşik komut satırı arayüzü (install / live / watch / status / check / restore / enhance*)
-├── install.js                              # ASAR enjeksiyon ve çalışma zamanı sıcak bağlama yöneticisi
-├── restore.js                              # Orijinal yedek doğrulama ve kayıpsız geri yükleme yöneticisi
-├── meter-main.js                           # Electron ana süreç pencere kancası ve salt okunur IPC kanalı
-├── meter-core.js                           # Bağlam tahmini, Token istatistiği ve belirteçleme motoru
-├── meter-context-unlock.js                 # Masaüstü/CLI bağlam uzunluğu modu yazma ve güvenli geri yükleme motoru
-├── meter-enhance.js                        # Sistem istemi 0~4 seviye, halüsinasyon önleme ve eşit uzunluklu Çince başlık motoru
-├── i18n/                                   # İstemci Basitleştirilmiş Çince sözlüğü ve çalışma zamanı (zh-CN.json / i18n-runtime.js)
-├── unlock/                                 # PR #3 platformlar arası kilit açma araçları ve belgeleri (language-server & agy-cli)
-├── meter-renderer.js                       # İşleme katmanı derleme çıktısı
-├── src/renderer/                           # İşleme katmanı kaynak kodu
-├── scripts/                                # Derleme, sürüm paketleme ve kıyaslama betikleri
-├── meter-collector.js                      # Yerel oturum arşivi okuyucu ve ek çıkarıcı toplayıcı
-├── attachment_scan.py                      # Tüm ek biçimleri için salt okunur analiz çekirdek betiği (Office / PDF / Code)
-├── AGENTS.md                               # AI ajanlarına özel tek tıkla kurulum ve doğrulama kılavuzu
-├── install.bat / install.sh                # Tek tıkla kurulum betikleri
-└── uninstall.bat / .sh                     # Tek tıkla kaldırma ve geri yükleme betikleri
+├── cli.js                                  # Birleşik CLI girişi (lib/ ve düz ZIP düzeniyle uyumlu)
+├── package.json / plugin.json / mcp_config.json # Paket ve resmi eklenti bildirimleri
+├── AGENTS.md                               # Yapay zeka ajanları için kurulum ve doğrulama kılavuzu
+├── README.md / LICENSE / THIRD_PARTY_NOTICES.md # Ana README, MIT lisansı ve üçüncü taraf bildirimleri
+├── install.bat / install.sh / uninstall.*  # Çapraz platform tek tıkla kurulum/geri yükleme betikleri
+├── lib/                                    # 40 dahili çalışma modülü (sürüm ZIP’lerinde otomatik düzleşir)
+│   ├── asar-engine.js                      # Bağımlılıksız saf Node.js ASAR motoru
+│   ├── install.js / restore.js / host-guard.js # ASAR kurucu, geri yükleme ve güncelleme koruyucusu
+│   ├── native-plugin-installer.js / live-host.js / live-i18n.js # Yerel eklenti, köprü ve CDP i18n
+│   ├── meter-main.js / meter-core.js / meter-collector.js / meter-storage.js # Kancalar, sayaç ve SQLite
+│   ├── meter-accounts.js / meter-webhook.js / meter-cli-launcher.js # Çift yuva, Webhook ve izole CLI
+│   ├── meter-session-export.js / meter-context-unlock.js / meter-enhance.js # Dışa aktarma, kilit açma, geliştirme
+│   ├── meter-renderer.js                   # Derlenmiş arayüz paketi (src/renderer/ kaynağından)
+│   └── attachment_scan.py                  # Salt okunur ek çözümleyici (Office / PDF / Code)
+├── src/renderer/                           # Modüler arayüz kaynakları (kompakt, 12 kart, 21 locales/)
+├── sidecars/panel/                         # Resmi Sidecar paneli ve hafif MCP girişi
+├── ide/vscode/                             # VS Code uzantı kaynağı ve 21 package.nls.*.json
+├── i18n/                                   # İstemci sözlüğü ve çalışma motoru
+├── autoguard/ / rehydrate/ / unlock/       # PreToolUse koruması, sıkıştırma sonrası geri yükleme ve kilit açma
+├── scripts/                                # Derleme, 6 platform/eklenti/VSIX paketleyici ve statik kapılar
+├── tests/                                  # Tüm 143 JS regresyon testi ve Python testleri
+├── assets/                                 # Koyu/açık simgeler ve marka varlıkları
+└── docs/                                   # Tasarım, sürüm notları, katkıda bulunanlar ve 20 dil docs/readme/
 ```
 
 ---
 
-## 🛡️ Güvenlik ve Yerel Pencere Yardımcısı (Security & Transparency)
+## 🛡️ Güvenlik ve Şeffaflık (Security & Transparency)
 
-- **Kullanım amacı**: Windows sürüm paketindeki isteğe bağlı `scripts/cli-window-helper.exe` bileşeni (tek kaynak dosyası [scripts/cli-window-helper.cs](../../scripts/cli-window-helper.cs)), yalnızca eklenti penceresinden tek tıkla `agy` CLI başlatıldığında yeni konsol penceresini bulmak, geçerli çalışma alanına göre ortalamak ve ön plana odaklamak için kullanılır; herhangi bir ağ iletişimi, kalıcılık veya arka plan çalışması içermez.
-- **İzlenebilir derleme kaynağı (Git'te önceden derlenmiş ikili dosya yok)**: Önceden derlenmiş `scripts/cli-window-helper.exe` kaynak depodan çıkarılmıştır. Sürüm çıktılarındaki ikili dosya yalnızca şu iki yolla `scripts/cli-window-helper.cs` kaynağından anlık derlenir ve SHA-256 ile doğrulanır:
-  1. GitHub Actions (`.github/workflows/release.yml`), `windows-latest` koşucusunda `.NET Framework 4.0` ile anlık derleme yapar, `.sha256` doğrulama dosyası üretir ve işler arası doğrulama eşleştikten sonra Windows ZIP paketine ekler;
-  2. Yerelde `node scripts/package-release.js` veya kaynak ağaçtan `node cli.js install` çalıştırıldığında yerel `csc.exe` doğrudan çağrılarak sistem geçici dizinine derlenir (çalışma ağacına yazmaz ve artık `.exe` kullanmaz).
-- **Araç zinciri ve manuel yeniden derleme komutu**: Windows ile yerleşik gelen `.NET Framework 4.0` üzerinde derlenir; kaynağı dilediğiniz zaman inceleyip yerelde yeniden derleyebilirsiniz:
+- **Amaç**: İsteğe bağlı `scripts/cli-window-helper.exe` (tek kaynak [`scripts/cli-window-helper.cs`](../../scripts/cli-window-helper.cs)) yalnızca yeni `agy` CLI penceresini ortalar ve odaklar; ağ veya arka plan işlemi içermez.
+- **Doğrulanabilir Derleme**: Git’te hazır ikili yoktur; GitHub Actions (`windows-latest`, `.NET Framework 4.0`) üzerinde `.sha256` doğrulamasıyla kaynaktan derlenir.
+- **Elle Yeniden Derleme**:
   ```powershell
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
-- **Yaygın güvenlik yazılımı uyarıları hakkında**: Yaklaşık 15 KB boyutunda dijital imzasız yerel bir yardımcı ikili olması ve `keybd_event`, `AttachThreadInput`, `AllowSetForegroundWindow`, `CreateToolhelp32Snapshot` ile `Process.Start("cmd.exe")` çağrılarını kullanması nedeniyle bazı antivirüs motorları sezgisel şüpheli uyarısı verebilir (not: CI üzerinde anlık derleme kaynak izlenebilirliği sağlar ancak **tüm antivirüs motorlarının uyarıyı durduracağını garanti etmez**).
-- **Antivirüsü kapatmadan isteğe bağlı geri düşüş**: Hiçbir `.exe` tutmak istemiyorsanız veya güvenlik yazılımı engelliyorsa antivirüsü kapatmanıza ya da kod imzalama sertifikası almanıza gerek yoktur; `cli-window-helper.exe` dosyasını (kurulum dizinindeki `scripts/cli-window-helper.exe` veya `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`) doğrudan silebilirsiniz. `meter-cli-launcher.js`, yardımcının eksik veya başarısız olduğunu algıladığında otomatik olarak standart Windows konsolunu (`cmd.exe /d /k`) başlatmaya düşer; CLI başlatma ve sohbet özellikleri eksiksiz çalışır (yalnızca pencere otomatik ortalanmaz veya öne zorlanmaz).
+- **Antivirüs Uyarıları ve Güvenli Geri Dönüş**: `scripts/cli-window-helper.exe` veya `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe` dosyasını silin; `lib/meter-cli-launcher.js` otomatik olarak `cmd.exe /d /k` kullanır.
 
 ---
 
-## 🤝 Topluluk, Katkı Sahipleri ve Destek (Community & Acknowledgements)
+## 🤝 Topluluk ve Teşekkürler (Community & Acknowledgements)
 
 - **[LINUX DO](https://linux.do/)**: Bu proje LINUX DO topluluğunu destekler ve takdir eder; tüm topluluk üyelerini fikir alışverişine bekleriz.
 - **Özgün bağlam kilit açma çözümü**: Bağlam uzunluğu sınırı analizi ve yama yaklaşımını paylaşan **Linux.do @23375** kullanıcısına teşekkürler (<https://linux.do/t/topic/3117832>).
@@ -305,11 +301,12 @@ antigravity-context-viewer/
 - **v0.9.4 dönemi PR katkı sahipleri**: **[@YL1N](https://github.com/YL1N)** ([PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)), **[@c30w](https://github.com/c30w)** ([PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)), **[@molo-wzq](https://github.com/molo-wzq)** ([PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)), **[@xavix-bit](https://github.com/xavix-bit)** ([PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)), **[@shingoxy](https://github.com/shingoxy)** ([PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)), **[@nanyeglm](https://github.com/nanyeglm)** ([PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)), **[@NearCai](https://github.com/NearCai)** ([PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)), **[@Suzukitakeko](https://github.com/Suzukitakeko)** ([PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)), **[@fanglaosi](https://github.com/fanglaosi)** ([PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)), **[@deity6](https://github.com/deity6)** ([PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)), **[@lzk1999](https://github.com/lzk1999)** ([PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)) ve **[@Boyi-Yu](https://github.com/Boyi-Yu)** ([PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)) kullanıcılarına teşekkürler.
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
+- **v1.0.2–v1.0.23 PR ve Issue Katkıda Bulunanlar**: **[@NUTTCHGROUP](https://github.com/NUTTCHGROUP)** ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200) · [PR #220](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/220) · [PR #221](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/221) · [PR #222](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/222) · [PR #223](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/223)), **[@XiangYu-BD](https://github.com/XiangYu-BD)** ([PR #205](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/205)), **[@china-ztl](https://github.com/china-ztl)** ([PR #209](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/209)), **[@ofri-peretz](https://github.com/ofri-peretz)** ([PR #226](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/226)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #227](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/227)), **[@c30w](https://github.com/c30w)** ([PR #236](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/236) · [PR #248](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/248)), **[@Blackwatch927](https://github.com/Blackwatch927)** ([PR #239](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/239) · [PR #241](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/241) · [PR #254](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/254) · [PR #255](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/255) · [PR #256](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/256)), **[@Jia131313](https://github.com/Jia131313)** ([PR #240](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/240)), **[@EucalyZ](https://github.com/EucalyZ)** ([PR #243](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/243)), **[@Norman-w](https://github.com/Norman-w)** ([PR #247](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/247) · [Issue #246](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/246)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #249](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/249)), **[@Cloudy0717](https://github.com/Cloudy0717)** ([PR #250](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/250) · [PR #257](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/257)), **[@2730184513](https://github.com/2730184513)** ([PR #260](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/260) · [PR #261](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/261)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #262](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/262) · [Issue #252](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/252)), **[@M-Yi-M](https://github.com/M-Yi-M)** ([Issue #266](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/266)), **[@RingoCrystal](https://github.com/RingoCrystal)** ([Issue #264](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/264) · [Issue #265](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/265)), **[@songerzj](https://github.com/songerzj)** ([Issue #263](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/263)), **[@Dabuguo9jiaru](https://github.com/Dabuguo9jiaru)** ([Issue #242](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/242)) ve **[@xinluoxueyuan](https://github.com/xinluoxueyuan)** ([Issue #230](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/230)) kullanıcılarına teşekkürler.
 - **İstemci arayüz yerelleştirme üst kaynağı**: Antigravity arayüz yerelleştirmesi [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (Release `v2.34.0`) projesine dayanır; aabbWei ve antigravity-cn-community katkı sahiplerine teşekkürler. Lisans ve telif hakkı bildirimleri için [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) dosyasına bakın.
 
-### 👥 Katkı Sahipleri Avatar Duvarı (Contributor Avatars)
+### 👥 Katkıda Bulunanlar (Contributor Avatars)
 
-İlk PR gönderim sırasına göre listelenmiştir. İlgili GitHub profiline gitmek için avatara tıklayın.
+İlk PR veya issue katkısına göre sıralıdır. GitHub profili için herhangi bir avatara tıklayın.
 
 <p align="center">
   <a href="https://github.com/anyu0804" title="anyu0804"><img src="https://github.com/anyu0804.png?size=80" width="40" height="40" alt="anyu0804"></a>
@@ -379,6 +376,19 @@ antigravity-context-viewer/
   <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design"><img src="https://github.com/wenbaolu6666-design.png?size=80" width="40" height="40" alt="wenbaolu6666-design"></a>
   <a href="https://github.com/awasllll0317" title="awasllll0317"><img src="https://github.com/awasllll0317.png?size=80" width="40" height="40" alt="awasllll0317"></a>
   <a href="https://github.com/EucalyZ" title="EucalyZ"><img src="https://github.com/EucalyZ.png?size=80" width="40" height="40" alt="EucalyZ"></a>
+  <a href="https://github.com/NUTTCHGROUP" title="NUTTCHGROUP"><img src="https://github.com/NUTTCHGROUP.png?size=80" width="40" height="40" alt="NUTTCHGROUP"></a>
+  <a href="https://github.com/XiangYu-BD" title="XiangYu-BD"><img src="https://github.com/XiangYu-BD.png?size=80" width="40" height="40" alt="XiangYu-BD"></a>
+  <a href="https://github.com/china-ztl" title="china-ztl"><img src="https://github.com/china-ztl.png?size=80" width="40" height="40" alt="china-ztl"></a>
+  <a href="https://github.com/ofri-peretz" title="ofri-peretz"><img src="https://github.com/ofri-peretz.png?size=80" width="40" height="40" alt="ofri-peretz"></a>
+  <a href="https://github.com/Blackwatch927" title="Blackwatch927"><img src="https://github.com/Blackwatch927.png?size=80" width="40" height="40" alt="Blackwatch927"></a>
+  <a href="https://github.com/Norman-w" title="Norman-w"><img src="https://github.com/Norman-w.png?size=80" width="40" height="40" alt="Norman-w"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717"><img src="https://github.com/Cloudy0717.png?size=80" width="40" height="40" alt="Cloudy0717"></a>
+  <a href="https://github.com/2730184513" title="2730184513"><img src="https://github.com/2730184513.png?size=80" width="40" height="40" alt="2730184513"></a>
+  <a href="https://github.com/M-Yi-M" title="M-Yi-M"><img src="https://github.com/M-Yi-M.png?size=80" width="40" height="40" alt="M-Yi-M"></a>
+  <a href="https://github.com/RingoCrystal" title="RingoCrystal"><img src="https://github.com/RingoCrystal.png?size=80" width="40" height="40" alt="RingoCrystal"></a>
+  <a href="https://github.com/songerzj" title="songerzj"><img src="https://github.com/songerzj.png?size=80" width="40" height="40" alt="songerzj"></a>
+  <a href="https://github.com/Dabuguo9jiaru" title="Dabuguo9jiaru"><img src="https://github.com/Dabuguo9jiaru.png?size=80" width="40" height="40" alt="Dabuguo9jiaru"></a>
+  <a href="https://github.com/xinluoxueyuan" title="xinluoxueyuan"><img src="https://github.com/xinluoxueyuan.png?size=80" width="40" height="40" alt="xinluoxueyuan"></a>
 </p>
 
 ## Yazar

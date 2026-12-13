@@ -311,29 +311,35 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      opacity: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ag-cm-turn-share-btn:not([data-ag-inherit-host-btn="true"]) {
       width: 24px;
       height: 24px;
       padding: 0;
       border: 0;
       border-radius: 6px;
       background: transparent;
-      color: var(--muted-foreground, currentColor);
-      opacity: 0.72;
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+      color: var(--secondary-foreground, var(--foreground, currentColor));
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .ag-cm-turn-share-btn:hover,
-    .ag-cm-turn-share-btn:focus-visible {
+    .ag-cm-turn-share-btn:not([data-ag-inherit-host-btn="true"]):hover,
+    .ag-cm-turn-share-btn:not([data-ag-inherit-host-btn="true"]):focus-visible {
       opacity: 1;
-      color: var(--ag-host-accent, var(--foreground, currentColor));
-      background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, rgba(128, 128, 128, 0.14));
+      color: var(--foreground, currentColor);
+      background: var(--accent, rgba(128, 128, 128, 0.14));
+      outline: none;
+    }
+    .ag-cm-turn-share-btn[data-ag-inherit-host-btn="true"]:focus-visible {
       outline: none;
     }
     .ag-cm-turn-share-btn svg {
       display: block;
-      width: 13.5px;
-      height: 13.5px;
+      width: 15.5px;
+      height: 15.5px;
+      stroke-width: 1.75;
     }
   `;
 
@@ -1144,17 +1150,29 @@
         if (!btnContainer) continue;
 
         let btn = tb.querySelector?.(`[${TURN_SHARE_BTN_ATTR}="true"]`) || null;
+        const inheritHostClass = Boolean(copyBtn && copyBtn.className);
+        const expectedClassName = inheritHostClass
+          ? `${copyBtn.className} ag-cm-turn-share-btn`
+          : 'ag-cm-turn-share-btn';
         if (!btn) {
           btn = doc.createElement('button');
           btn.type = 'button';
           btn.setAttribute(TURN_SHARE_BTN_ATTR, 'true');
           btn.setAttribute('data-ag-ws-owned', 'true');
           btn.setAttribute('data-testid', 'ag-turn-share-session');
-          btn.className = copyBtn && copyBtn.className
-            ? `${copyBtn.className} ag-cm-turn-share-btn`
-            : 'ag-cm-turn-share-btn';
+          btn.className = expectedClassName;
+          if (inheritHostClass) btn.setAttribute('data-ag-inherit-host-btn', 'true');
           btn.innerHTML = SHARE_ICON_SVG;
           btnContainer.appendChild?.(btn);
+        } else {
+          if (btn.className !== expectedClassName) btn.className = expectedClassName;
+          if (inheritHostClass) {
+            if (btn.getAttribute('data-ag-inherit-host-btn') !== 'true') {
+              btn.setAttribute('data-ag-inherit-host-btn', 'true');
+            }
+          } else if (btn.getAttribute('data-ag-inherit-host-btn')) {
+            btn.removeAttribute('data-ag-inherit-host-btn');
+          }
         }
         const turnOrder = i + 1;
         const isLast = i === totalVisible - 1;

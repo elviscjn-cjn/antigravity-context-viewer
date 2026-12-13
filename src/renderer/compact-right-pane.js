@@ -7979,9 +7979,11 @@
       const meta = [
         btn.getAttribute?.('aria-label') || '',
         btn.getAttribute?.('title') || '',
-        btn.getAttribute?.('data-testid') || ''
+        btn.getAttribute?.('data-testid') || '',
+        btn.hasAttribute?.('data-overview-panel-toggle') ? 'data-overview-panel-toggle' : '',
+        btn.getAttribute?.('data-overview-panel-toggle') || ''
       ].join(' ');
-      if (!/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle/i.test(meta)) continue;
+      if (!/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle/i.test(meta)) continue;
       if (typeof btn.getBoundingClientRect === 'function') {
         const r = btn.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;

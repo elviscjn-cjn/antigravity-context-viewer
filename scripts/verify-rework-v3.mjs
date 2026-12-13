@@ -49,7 +49,8 @@ export function findBrowserExecutable() {
 }
 
 export function getRendererBuildMeta() {
-  const rendererPath = path.join(REPO_ROOT, 'meter-renderer.js');
+  const libRenderer = path.join(REPO_ROOT, 'lib', 'meter-renderer.js');
+  const rendererPath = fs.existsSync(libRenderer) ? libRenderer : path.join(REPO_ROOT, 'meter-renderer.js');
   const raw = fs.readFileSync(rendererPath, 'utf8');
   const sha256 = crypto.createHash('sha256').update(raw).digest('hex');
   const m = raw.match(/buildId:\s*['"]([0-9a-fA-F_a-zA-Z-]+)['"]/);
@@ -916,8 +917,10 @@ export async function launchReworkBrowserSession(opts = {}) {
   const browserPath = findBrowserExecutable();
   assert.ok(browserPath, '本机必须存在 Chrome 或 Edge 用于隔离真 Chromium 验收');
 
-  const corePath = path.join(REPO_ROOT, 'meter-core.js');
-  const rendererPath = path.join(REPO_ROOT, 'meter-renderer.js');
+  const libCore = path.join(REPO_ROOT, 'lib', 'meter-core.js');
+  const libRenderer = path.join(REPO_ROOT, 'lib', 'meter-renderer.js');
+  const corePath = fs.existsSync(libCore) ? libCore : path.join(REPO_ROOT, 'meter-core.js');
+  const rendererPath = fs.existsSync(libRenderer) ? libRenderer : path.join(REPO_ROOT, 'meter-renderer.js');
   const coreCode = fs.readFileSync(corePath, 'utf8');
   const rendererCode = fs.readFileSync(rendererPath, 'utf8');
   const buildMeta = getRendererBuildMeta();

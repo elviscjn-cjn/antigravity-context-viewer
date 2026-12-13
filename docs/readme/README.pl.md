@@ -17,22 +17,22 @@
 
 <p align="center">
   <sub>
-    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="../../README.en.md">English</a> · <a href="../../README.ja.md">日本語</a> · <a href="../../README.ko.md">한국어</a> · <a href="../../README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
     <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.th.md">ไทย</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.nl.md">Nederlands</a> · <b>Polski</b> · <a href="README.nb-NO.md">Norsk bokmål</a>
   </sub>
 </p>
 
-<h2 align="center">Pełny wgląd w każdy kontekst i każdy Token w Antigravity.</h2>
+<h2 align="center">Każde okno kontekstu, token i limit w Antigravity na pierwszy rzut oka.</h2>
 
 <p align="center">
-  Dodaje do desktopowej aplikacji Antigravity monitorowanie kontekstu, panel limitów modeli, porównanie szybkości odpowiedzi, historię zużycia oraz rozszerzenia natywnych ustawień.<br />
-  Działa od razu po instalacji, bez zewnętrznych zależności, w trybie instalacji trwałej lub bez modyfikacji plików na dysku.
+  Dwutrybowe panele kontekstu, centrum użycia SQLite, tablica wspólnych limitów, atomowe przełączanie wielu kont i natywne ustawienia dla Antigravity Desktop i VS Code.<br />
+  Zero zewnętrznych zależności. Obsługuje oficjalną wtyczkę natywną bez modyfikacji `app.asar`, trwałą instalację ASAR oraz automatyczne odzyskiwanie po aktualizacjach.
 </p>
 
 <h3 align="center">
-  <a href="#-szybki-start-quick-start"><ins>Szybka instalacja</ins></a>
+  <a href="#-szybki-start-quick-start"><ins>Szybki start</ins></a>
   &nbsp;·&nbsp;
-  <a href="#-instrukcje-instalacji-dla-agentów-ai-for-ai-agents"><ins>Instalacja przez AI</ins></a>
+  <a href="#-instalacja-jednym-kliknięciem-dla-agentów-ai-for-ai-agents"><ins>Instalacja dla AI</ins></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Pobierz Release →</ins></a>
 </h3>
@@ -47,9 +47,9 @@
 <tr>
 <td width="46%" valign="middle">
 
-### Panel sesji i ustawienia kontekstu modeli
+### Dwutrybowy panel kontekstu i budżety modeli
 
-Zgromadź najważniejsze dane o strukturze Tokenów, czasie odpowiedzi, trendach i śladzie wykonania w gotowym lub własnym układzie. Zapisuj osobny budżet kontekstu dla każdego modelu, wyraźnie rozróżniaj ustawienie zapisane od rzeczywistego limitu serwera i śledź postęp kompresji kontekstu na dedykowanej karcie.
+Zaczyna od przejrzystego **Kompaktowego Panelu Przeglądu** (5-minutowe odliczanie Prompt Cache, Top 3 stałego narzutu bazowego i wskaźnik tempa tygodniowego) i jednym kliknięciem rozwija się w **responsywny 12-kartowy Pełny Panel Sesji** dopasowany bez pustych przestrzeni do pełnej karty, panelu bocznego i układu 3-kolumnowego. Obsługuje kliknięcia/zaznaczanie obszaru między wykresami, sortowanie kafelków, lokalne generowanie promptu przekazania bez zużycia tokenów oraz śledzenie budżetu i kompresji.
 
 </td>
 <td width="54%">
@@ -59,9 +59,9 @@ Zgromadź najważniejsze dane o strukturze Tokenów, czasie odpowiedzi, trendach
 <tr>
 <td width="46%" valign="middle">
 
-### Podsumowanie zużycia, panel limitów i porównanie szybkości
+### Centrum użycia, księga SQLite i tablica limitów
 
-Przeglądaj zużycie w aplikacji desktopowej i CLI łącznie, dziś, w tym miesiącu i w skali roku, wraz z 5-poziomową mapą aktywności, w której możesz dobrać kolor każdego kafelka osobno. Górny pasek i panel na żywo pokazują pozostały limit 5-godzinny oraz tygodniowy z odliczaniem do resetu, a na podstawie lokalnej historii porównują szybkość generowania (tok/s) i czas do pierwszego tokenu (TTFT).
+Napędzane przez `node:sqlite` do błyskawicznego wczytywania dużych historii bez OOM (Łącznie, Dziś, Ten miesiąc, Ten rok dla Desktop i CLI), z 5-poziomową mapą ciepła z kolorami na komórkę i filtrowaniem kont. Pokazuje limity 5H/7D na żywo, szacowanie tokenów z realnego zużycia, alerty tempa tygodniowego oraz porównania `tok/s` i `TTFT`.
 
 </td>
 <td width="54%">
@@ -71,9 +71,9 @@ Przeglądaj zużycie w aplikacji desktopowej i CLI łącznie, dziś, w tym miesi
 <tr>
 <td width="46%" valign="middle">
 
-### Statystyki modeli, szacunkowy koszt i korzyści z cache
+### Analityka modeli, koszt referencyjny i oszczędności cache
 
-Rozbijaj nowe wejścia, odczyty z pamięci podręcznej i współczynnik trafień cache osobno dla każdego modelu. Przeliczaj zużycie na szacunkowy koszt API i porównuj go z ceną subskrypcji (wyłącznie poglądowo, bez wpływu na rzeczywiste rozliczenia). Sprawdzaj na żywo pojedyncze żądania oraz oszczędności wynikające z ponownego wykorzystania cache.
+Rozbija nowe dane wejściowe, odczyty z pamięci podręcznej i trafialność per model. Przelicza użycie na orientacyjny koszt API obok subskrypcji wielowalutowej (wyłącznie orientacyjnie), z podglądem pojedynczych żądań.
 
 </td>
 <td width="54%">
@@ -83,9 +83,9 @@ Rozbijaj nowe wejścia, odczyty z pamięci podręcznej i współczynnik trafień
 <tr>
 <td width="46%" valign="middle">
 
-### Wykresy trendów miesięcznych
+### Miesięczne wizualizacje 3D
 
-Trzy wbudowane wizualizacje: miesięczna fala aktywności, tygodniowy wykres rozkładu oraz tarcza cyklu miesięcznego. Porównuj dzienne wahania, tygodniowy rytm pracy i szczyty zużycia na jednym ekranie.
+Trzy wbudowane widoki — Dzienny Puls, Tygodniowe Grzbiety i Miesięczna Tarcza Radialna — zestawiają dzienne wahania, rytm tygodnia i miesięczne szczyty na jednym ekranie.
 
 </td>
 <td width="54%">
@@ -95,9 +95,9 @@ Trzy wbudowane wizualizacje: miesięczna fala aktywności, tygodniowy wykres roz
 <tr>
 <td width="46%" valign="middle">
 
-### Czterokolorowa poświata, menu radialne i sprawniejsze rozmowy
+### Produktywność i stonowane ustawienia domyślne
 
-Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otwieraj szybkie menu radialne z pierścienia na górnym pasku. Przy dowolnej odpowiedzi kliknij «Rozgałęź do nowego czatu», aby zachować wcześniejszy kontekst i rozpocząć nowy wątek, a w polu tekstowym naciśnij `Tab`, aby zaakceptować podpowiedź kolejnego zdania.
+Automatyczne zwijanie i kopiowanie czystego tekstu dla długich bloków kodu (`>12` linii), szybkie przypinanie w pasku bocznym, 9-stanowe kapsuły statusu z filtrem archiwum, prawy klik na linkach plików do Eksploratora/Findera i bezpiecznego podglądu, eksport jednym kliknięciem (`.md` / `.html` / `.pdf`) oraz „Rozgałęź do nowego czatu”. Opcjonalne efekty wizualne i dodatki (4-kolorowa poświata, dynamiczne tło optyczne, podpowiedzi `Tab`, reguły międzyprojektowe, pamięć projektu edytowana datami) są domyślnie wyłączone.
 
 </td>
 <td width="54%">
@@ -107,9 +107,9 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 <tr>
 <td width="46%" valign="middle">
 
-### Natywne centrum ustawień i obsługa wielu kont
+### Atomowa zmiana kont, izolowane CLI i Webhooki
 
-9 kategorii ustawień integruje się bezpośrednio z natywnym menu ustawień Antigravity: wygląd i język, 5-gniazdowy górny pasek i pigułki statusu, dolny pasek ze statystykami odpowiedzi, zarządzanie limitami wielu kont, reguły kompresji i odpowiedzi, lokalne proxy bez TUN oraz przywracanie po aktualizacjach i diagnostyka.
+Dziewięć kategorii wbudowanych w natywne ustawienia Antigravity z pełnym wsparciem **dwuslotowych poświadczeń `2.40.0` (`slottedTokenStorage`)** i wycofywania zmian. Uruchamiaj izolowane per konto instancje `agy` CLI (`--app_data_dir`), konfiguruj powiadomienia Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) oraz lokalne proxy bez TUN.
 
 </td>
 <td width="54%">
@@ -119,7 +119,7 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 </table>
 
 <details>
-<summary><b>Rozwiń, aby zobaczyć przegląd wszystkich ekranów funkcji</b></summary>
+<summary><b>Pokaż pełny przegląd interfejsu</b></summary>
 <br />
 <p align="center">
   <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pl/overview-grid.webp?v=2" alt="Zbiorczy przegląd interfejsu Antigravity Context Viewer" width="100%" />
@@ -128,106 +128,103 @@ Skonfiguruj czterokolorową ambientową poświatę wokół pola wpisywania i otw
 
 ---
 
-## Zakres działania, zgodność platform i języki interfejsu
+## Zakres, zgodność platform i języki UI
 
-- **Granice kontekstu i proxy**: Rzeczywisty efekt ustawień kontekstu zależy od ograniczeń modelu, klienta i serwera; nie oznacza to możliwości nieskończonego rozszerzania każdego modelu. Lista ustawień modeli służy wyłącznie do określenia budżetu kontekstu i nie zastępuje wyboru aktywnego modelu czatu. Tryb bez TUN wymaga działającego lokalnego proxy i nie jest darmową usługą sieciową.
-- **21 języków panelu wtyczki**: Panel zawiera **21 wbudowanych języków interfejsu** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski, Norsk bokmål) z natychmiastowym przełączaniem i trwałym zapisem dla wszystkich kart, wykresów, zestawień kosztów oraz stron ustawień (`src/renderer/i18n.js`).
-- **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
-- **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Lokalizacja klienta i informacje licencyjne**: Interfejs desktopowy pozwala przełączać się między **chińskim uproszczonym** a **oryginalnym angielskim**. Chińskie tłumaczenie interfejsu Antigravity bazuje na projekcie [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (lokalny pakiet narzędzi Release `v2.34.0`) — podziękowania dla aabbWei oraz współtwórców antigravity-cn-community. Pełną treść licencji MIT i noty o prawach autorskich znajdziesz w [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Ponieważ zewnętrzne repozytorium słownika chińskiego tradycyjnego `qqxpee/antigravity2-cn` nie deklaruje licencji open source, to wydanie nie zawiera słownika tradycyjnego dla klienta — opcja ta działa wyłącznie w panelu samej wtyczki.
+- **Granice kontekstu i proxy**: Rzeczywista pojemność zależy od modelu, klienta i serwera. Ustawienia budżetu nie zmieniają aktywnego modelu czatu. Proxy bez TUN korzysta z Twojego lokalnego proxy.
+- **21 wbudowanych języków**: Panel desktopowy i rozszerzenie VS Code obsługują **21 języków** z natychmiastowym przełączaniem we wszystkich kartach, wykresach i ustawieniach (`src/renderer/i18n.js`).
+- **Lokalizacja i licencje**: Przełączanie między chińskim uproszczonym a angielskim opiera się na [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (`v2.34.0`–`v2.39.0+`). Zobacz [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
 <details>
-<summary><b>Ochrona podpisu macOS i granice lokalizacji na żywo bez modyfikacji dysku</b></summary>
+<summary><b>Zgodność 2.34.0–2.40.0+ i ochrona podpisu macOS</b></summary>
 
-Obecnie weryfikacja na sprzęcie dotyczy głównie desktopowego klienta Windows. Granice zgodności i weryfikacji integralności na macOS wyglądają następująco:
+Edycje standardowa, natywnej wtyczki i VS Code zweryfikowano w Windows, z wieloplatformowym demonem i trybem bez zmian na dysku dla macOS i Linux:
 
-- **Kotwica ładowania okna 2.34.0 (`loadHubWindowUrl`)**: Zaktualizowana i zweryfikowana przez międzyplatformowe testy automatyczne instalacji, aktualizacji i przywracania.
-- **macOS `ElectronAsarIntegrity` i podpis pakietu aplikacji**: `node cli.js check` wstępnie sprawdza podpis i integralność ASAR. Dla pakietów `.app` z `ElectronAsarIntegrity` lub podpisem wydawcy polecenia `install` i `recover` domyślnie blokują zapis na dysku i zalecają tryb bez modyfikacji dysku **`node cli.js watch`**. Modyfikacja `app.asar` narusza weryfikację podpisu i może uniemożliwić uruchomienie klienta lub procesu `language_server` w zadaniach cyklicznych.
-- **Ograniczenia lokalizacji CDP bez modyfikacji dysku**: Tłumaczenie w locie wstrzykiwane przez `watch` / `live --chinese` / `chinese:enable --live` lub przełącznik w ustawieniach Context Viewer działa wyłącznie w lokalnej warstwie renderującej loopback CDP, nie ruszając `app.asar` ani `language_server`. Domyślnie obejmuje tylko główne okno renderowania i podramy `plugin://` z białej listy Antigravity (bez wpływu na zewnętrzne wtyczki UI z Marketplace czy własne aplikacje MCP); **natywne górne menu Electrona (File/Edit/View), menu zasobnika systemowego i okna dialogowe systemu OS** nie mogą być tłumaczone przez CDP; po wyłączeniu odśwież okno (`Cmd/Ctrl+R`) lub uruchom je ponownie, aby przywrócić oryginalny angielski DOM; aby całkowicie wyłączyć lub odinstalować, uruchom `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` — oficjalny podpis pozostanie nienaruszony.
-- **Uwaga o braku testów na fizycznym macOS**: Podczas budowania tej wersji nie było dostępu do fizycznego komputera macOS; rzeczywisty zimny start, zachowanie podpisów Keychain/TCC oraz działanie `watch` na sprzęcie macOS wymagają jeszcze potwierdzenia od społeczności. Dedykowane wsparcie dla IDE jest w planach.
+- **Zgodność `2.34.0–2.40.0+`**: Wspiera `2.34.0` `loadHubWindowUrl`, `2.39.0` scalone uprawnienia i limit 5H, `2.40.0` przełączanie dwuslotowe i 3 kolumny, płynny wyjątek dla gęstych PDF (Issue #265), bezpieczne dla DPI przeciąganie/dwuklik maksymalizacji w Windows `BaseWindow + WebContentsView` (Issue #266) oraz priorytet `Interactive` macOS `LaunchAgent` (Issue #246).
+- **macOS `ElectronAsarIntegrity` i podpisywanie**: `node cli.js check` sprawdza podpis i integralność ASAR. Na podpisanych `.app` używaj **Oficjalnego Trybu Wtyczki Natywnej** lub **`node cli.js watch`** bez modyfikowania `app.asar`.
+- **Ograniczenia tłumaczenia CDP w locie**: Działa wyłącznie w lokalnej warstwie renderera CDP bez modyfikacji `app.asar`; natywne menu systemu pozostają bez zmian.
+- **Pojedyncza ikona Dock macOS + LaunchAgent**: Uruchom `node cli.js launcher:remove`, następnie `node cli.js autostart:enable --live-only --no-launch --relaunch --keep-alive --force`.
 
 </details>
 
 ---
 
-## 🤖 Instrukcje instalacji dla agentów AI (For AI Agents)
+## 🤖 Instalacja jednym kliknięciem dla agentów AI (For AI Agents)
 
-Jeśli powierzasz instalację tego repozytorium asystentowi AI, wystarczy napisać: **„Przeczytaj `AGENTS.md` lub `README.md` w tym repozytorium i zainstaluj dla mnie tę przeglądarkę kontekstu oraz panel Tokenów”**.
+Przekazując repozytorium asystentowi AI, powiedz: **„Przeczytaj `AGENTS.md` lub `README.md` w tym repozytorium i zainstaluj przeglądarkę kontekstu oraz panel tokenów.”**
 
-Agent AI musi jedynie wykonać poniższe polecenia w katalogu głównym repozytorium, aby przeprowadzić trwałą instalację; **przy aktualizacjach procesu głównego, preload lub nowych modułów wymagany jest pełny restart klienta**:
+Agent może zainstalować oficjalną wtyczkę natywną (zalecane, bez zmian na dysku) lub trwałą instalację ASAR. **Po aktualizacji modułów głównych uruchom ponownie cały klient Antigravity:**
 
 ```bash
-# 1. Trwały zapis do ASAR i wszystkich modułów wtyczki
+# Opcja A (Zalecana): Oficjalna wtyczka natywna (bez zmian w app.asar)
+node cli.js install-plugin
+
+# Opcja B: Trwała instalacja ASAR + strażnik odzyskiwania
 node cli.js install
 
-# 2. Całkowicie zamknij wszystkie okna Antigravity (w tym opcję „Zakończ” w zasobniku systemowym) i otwórz aplikację ponownie
-
-# 3. Po restarcie zweryfikuj stan instalacji i działania modułów
+# Zamknij całkowicie Antigravity (łącznie z zasobnikiem), uruchom ponownie i sprawdź:
 node cli.js status
 ```
 
-> [!IMPORTANT] **Zasady wykonywania i weryfikacji dla agentów AI (zob. [`AGENTS.md`](../../AGENTS.md))**:
-> - **Bez zewnętrznych zależności**: Zawiera wbudowany natywny silnik rozpakowywania i pakowania ASAR w czystym Node.js ([`asar-engine.js`](../../asar-engine.js)), więc nie trzeba uruchamiać `npm install`.
-> - **Zakres weryfikacji `node cli.js live`**: Wstrzykiwanie na gorąco przez CDP bez zmian na dysku (oraz podpinanie na gorąco z instalatora) **ładuje wyłącznie frontendową warstwę renderującą, służącą do sprawdzenia układu UI i statycznych/renderowanych tekstów**; nie aktualizuje hooków procesu głównego (`meter-main.js`), mostka preload (`preload`) ani nowych modułów w tle (`meter-enhance.js`) w działającym procesie. Nie traktuj trybu `live` jako pełnej weryfikacji aktualizacji.
-> - **Nie zabijaj procesu gospodarza z poziomu czatu**: Działając wewnątrz sesji Antigravity, nigdy nie zamykaj ani nie zabijaj `Antigravity.exe`; po trwałej instalacji użytkownik powinien samodzielnie zamknąć i ponownie uruchomić klienta, a dopiero potem należy sprawdzić `status`.
-> - **Granice lokalizacji i kontekstu**: Instalator weryfikuje SHA-256 niezmodyfikowanych plików, aby wykrywać przypadkowe zmiany w innych łatkach. Zmiana wyświetlanego budżetu lub załadowanie łatki nie oznacza, że bardzo długie żądania zostaną faktycznie zaakceptowane przez serwer.
+> [!IMPORTANT] **Zasady dla agentów AI (zobacz [`AGENTS.md`](../../AGENTS.md))**:
+> - **Zero zewnętrznych zależności**: Wbudowany czysty silnik ASAR w Node.js ([`lib/asar-engine.js`](../../lib/asar-engine.js)); `npm install` nie jest wymagane.
+> - **Zakres `node cli.js live`**: Wstrzyknięcie CDP aktualizuje tylko renderer UI i nie przeładowuje `lib/meter-main.js` ani modułów w tle.
+> - **Nie zamykaj procesu hosta z wnętrza czatu**: Pozwól użytkownikowi ręcznie zrestartować `Antigravity.exe` przed uruchomieniem `status`.
+> - **Integralność i limity**: Weryfikacja SHA-256 niezmodyfikowanych plików; wyświetlany budżet nie gwarantuje akceptacji po stronie serwera.
 
 ---
 
 ## 🚀 Szybki start (Quick Start)
 
-### Metoda 1: Skrypty jednego kliknięcia (wygodne do codziennej instalacji ręcznej)
+### Opcja 1: Oficjalny Tryb Wtyczki Natywnej (Zalecany, bez modyfikacji dysku)
 
-- **Windows**:
-  - Instalacja / Aktualizacja: kliknij dwukrotnie [`install.bat`](../../install.bat)
-  - Odinstalowanie / Przywrócenie: kliknij dwukrotnie [`uninstall.bat`](../../uninstall.bat)
-- **macOS / Linux**:
-  - Instalacja / Aktualizacja: `./install.sh`
-  - Odinstalowanie / Przywrócenie: `./uninstall.sh`
-
-### Metoda 2: Menedżer wiersza poleceń CLI
+- **Instalacja ręczna**: Pobierz `antigravity-context-viewer_<version>_plugin.zip` z [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), wypakuj `context-viewer` do `~/.gemini/config/plugins/` i włącz w **Customizations / Plugins**.
+- **Przez CLI**:
 
 ```bash
-# 1. Wstępna kontrola środowiska (automatycznie wykrywa Node, ścieżkę Antigravity, port CDP i Pythona)
+node cli.js install-plugin
+node cli.js uninstall-plugin
+```
+
+### Opcja 2: Skrypty jednego kliknięcia (Trwały ASAR + automatyczne odzyskiwanie)
+
+- **Windows**: Kliknij dwukrotnie [`install.bat`](../../install.bat) lub [`uninstall.bat`](../../uninstall.bat).
+- **macOS / Linux**: Uruchom `./install.sh` ([`install.sh`](../../install.sh)) lub `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
+
+### Opcja 3: Menedżer CLI
+
+```bash
 node cli.js check
-
-# 2. Instalacja jednym poleceniem (trwałe wstrzyknięcie do ASAR + natychmiastowe podpięcie przez CDP do otwartego okna)
+node cli.js install-plugin
+node cli.js uninstall-plugin
 node cli.js install
-
-# 3. Tylko podpięcie na gorąco przez CDP bez modyfikacji dysku dla bieżącego okna (automatycznie uruchamia klienta z portem debugowania, jeśli nie działa; w v2.33.0+ uruchomionym normalnie zewnętrzny terminal obsługuje --relaunch do płynnego restartu)
+node cli.js restore
 node cli.js live
 node cli.js live --relaunch
-
-# 3b. Tryb nadzoru w tle bez modyfikacji dysku (zalecany dla macOS, zachowuje oficjalny podpis; automatycznie podpina się po odświeżeniu okna i kończy pracę po zamknięciu)
-#     Jeśli wcześniej włączono trwale chinese:enable --live (lub podano jednorazowo --chinese), automatycznie wstrzykuje chiński uproszczony interfejs klienta (wraz z wbudowanymi podramkami plugin://) przez lokalne CDP
-node cli.js watch
+node cli.js watch --live-only
 node cli.js watch --chinese
 node cli.js stop-watch
-
-# 3d. Włącz/wyłącz chiński uproszczony interfejs klienta bez modyfikacji dysku (przy ochronie podpisu macOS automatycznie korzysta z trybu runtime CDP bez zmian w app.asar)
-node cli.js chinese:enable --live
-node cli.js chinese:disable --live
-
-# 3c. Sprawdź i pobierz aktualizacje bez modyfikacji dysku; watch przejmie zweryfikowaną nową wersję
+node cli.js status
+node cli.js usage
+node cli.js launch-cli --account <email>
 node cli.js update --check-only
 node cli.js update
-
-# 4. Wyświetl bieżący stan instalacji i użycie kontekstu aktywnej sesji na żywo
-node cli.js status
-
-# 5. Bezstratnie przywróć oryginalny plik app.asar sprzed instalacji
-node cli.js restore
-
-# 6. Zainstaluj pod niestandardową ścieżką klienta
-node cli.js install --path "<path-to-app.asar>"
-
-# 7. Wyświetl / zastosuj / przywróć ulepszenia systemowe (poziom promptu, chińskie tytuły, język klienta i prezentację marki)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 node cli.js enhance-status
 node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-Jeśli `cli.js` w starszym katalogu wtyczki nie rozpoznaje polecenia `update`, pobierz pakiet zawierający to polecenie ze strony [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), rozpakuj go do nowego katalogu i uruchom tam `node cli.js watch`. Aktualizacje wtyczki są niezależne od aktualizacji klienta Antigravity. Jeśli podpis na macOS jest już uszkodzony, najpierw przywróć oficjalnego klienta i upewnij się, że zadania cykliczne działają, zanim użyjesz `watch`.
+Jeśli starszy `cli.js` nie rozpoznaje `update` lub `install-plugin`, pobierz najnowsze wydanie z [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
+
+### Opcja 4: Rozszerzenie VS Code (.vsix)
+
+Zweryfikowane w **Visual Studio Code** — 21 języków i ścisła izolacja przestrzeni roboczych.
+
+- **Z Release**: Pobierz `antigravity-context-viewer_<version>.vsix` i wykonaj `code --install-extension antigravity-context-viewer_<version>.vsix`.
+- **Budowanie ze źródeł**: `npm run build:renderer && node scripts/build-vscode.js` (wynik w `dist/vscode/`).
+- **Granice**: Pasek stanu, widok boczny, pełna karta edytora, eksport sesji i bezpośrednie otwieranie lokalnych plików pamięci/umiejętności/MCP. Funkcje czysto desktopowe są ukryte.
 
 ---
 
@@ -237,7 +234,7 @@ Jeśli `cli.js` w starszym katalogu wtyczki nie rozpoznaje polecenia `update`, p
 npm test
 ```
 
-Testy obejmują deduplikację Tokenów, przekroczenia limitów serwera, przełączanie sesji, błędy zapisu, konfigurację proxy, ustawienia subskrypcji oraz stan warstwy renderującej. Testy skanowania załączników można uruchomić osobno poleceniem `python -m unittest attachment_scan_test.py`. Testy automatyczne nie zastępują weryfikacji instalacji i interfejsu w samym kliencie gospodarza.
+Uruchom `npm test` dla pełnego zestawu regresyjnego i audytu czystości. Testy skanera załączników Python: `python -m unittest tests/attachment_scan_test.py`.
 
 ---
 
@@ -245,47 +242,46 @@ Testy obejmują deduplikację Tokenów, przekroczenia limitów serwera, przełą
 
 ```text
 antigravity-context-viewer/
-├── assets/                                 # Ikony marki i animowane materiały promocyjne
-│   ├── icon-dark.png / icon-light.png      # Ikony dostosowane do motywu ciemnego/jasnego
-│   └── promo/                              # Grafika Hero dla README i 6 animacji Animated WebP prezentujących funkcje
-├── asar-engine.js                          # Czysty natywny silnik pakowania/rozpakowywania ASAR w Node.js bez zewnętrznych zależności
-├── cli.js                                  # Ujednolicony interfejs CLI (install / live / watch / status / check / restore / enhance*)
-├── install.js                              # Koordynator wstrzykiwania ASAR i podpinania na gorąco w czasie rzeczywistym
-├── restore.js                              # Koordynator weryfikacji kopii zapasowej i bezstratnego przywracania
-├── meter-main.js                           # Hook okna procesu głównego Electrona i kanał IPC tylko do odczytu
-├── meter-core.js                           # Silnik szacowania kontekstu, statystyk Tokenów i tokenizacji
-├── meter-context-unlock.js                 # Silnik zmiany trybu długości kontekstu Desktop/CLI i bezpiecznego przywracania
-├── meter-enhance.js                        # Silnik promptu systemowego poziomów 0~4, ochrony przed halucynacjami i równych długością chińskich tytułów
-├── i18n/                                   # Słownik chińskiego uproszczonego dla klienta i runtime (zh-CN.json / i18n-runtime.js)
-├── unlock/                                 # Wieloplatformowe narzędzia odblokowania i dokumentacja z PR #3 (language-server & agy-cli)
-├── meter-renderer.js                       # Zbudowany plik wyjściowy warstwy renderującej
-├── src/renderer/                           # Kod źródłowy warstwy renderującej
-├── scripts/                                # Skrypty budowania, pakowania wydań i benchmarków
-├── meter-collector.js                      # Czytnik lokalnych archiwów sesji i ekstraktor załączników
-├── attachment_scan.py                      # Główny skrypt analizy tylko do odczytu wszystkich formatów załączników (Office / PDF / Code)
-├── AGENTS.md                               # Dedykowany przewodnik instalacji jednym kliknięciem i weryfikacji dla agentów AI
-├── install.bat / install.sh                # Skrypty instalacji jednym kliknięciem
-└── uninstall.bat / .sh                     # Skrypty odinstalowania i przywracania jednym kliknięciem
+├── cli.js                                  # Zunifikowany punkt wejścia CLI (zgodny z lib/ i płaskimi ZIP)
+├── package.json / plugin.json / mcp_config.json # Manifesty pakietu i oficjalnej wtyczki
+├── AGENTS.md                               # Przewodnik instalacji i weryfikacji dla agentów AI
+├── README.md / LICENSE / THIRD_PARTY_NOTICES.md # Główny README, licencja MIT i noty stron trzecich
+├── install.bat / install.sh / uninstall.*  # Skrypty instalacji i przywracania jednym kliknięciem
+├── lib/                                    # 40 wewnętrznych modułów (automatycznie płaskie w wydaniach ZIP)
+│   ├── asar-engine.js                      # Bez-zależnościowy silnik ASAR w czystym Node.js
+│   ├── install.js / restore.js / host-guard.js # Instalator ASAR, przywracanie i strażnik aktualizacji
+│   ├── native-plugin-installer.js / live-host.js / live-i18n.js # Wtyczka natywna, most i CDP i18n
+│   ├── meter-main.js / meter-core.js / meter-collector.js / meter-storage.js # Haki, licznik i SQLite
+│   ├── meter-accounts.js / meter-webhook.js / meter-cli-launcher.js # Dwa sloty, Webhooki i izolowane CLI
+│   ├── meter-session-export.js / meter-context-unlock.js / meter-enhance.js # Eksport, odblokowanie i ulepszenia
+│   ├── meter-renderer.js                   # Zbudowany pakiet renderera (ze źródeł src/renderer/)
+│   └── attachment_scan.py                  # Analizator załączników tylko do odczytu (Office / PDF / Code)
+├── src/renderer/                           # Modułowe źródła renderera (kompakt, 12 kart, 21 locales/)
+├── sidecars/panel/                         # Oficjalny panel Sidecar i lekkie wejście MCP
+├── ide/vscode/                             # Rozszerzenie VS Code i 21 plików package.nls.*.json
+├── i18n/                                   # Słownik i silnik lokalizacji klienta
+├── autoguard/ / rehydrate/ / unlock/       # Haki PreToolUse, rehydracja i narzędzia odblokowujące
+├── scripts/                                # Budowanie, pakowanie 6 platform/wtyczki/VSIX i bramki statyczne
+├── tests/                                  # Wszystkie 143 testy regresyjne JS i testy Python
+├── assets/                                 # Ciemne/jasne ikony i zasoby marki
+└── docs/                                   # Projekty, opisy wydań, współtwórcy i 20 języków docs/readme/
 ```
 
 ---
 
-## 🛡️ Bezpieczeństwo i natywny program pomocniczy okna (Security & Transparency)
+## 🛡️ Bezpieczeństwo i przejrzystość (Security & Transparency)
 
-- **Przeznaczenie**: Opcjonalny komponent `scripts/cli-window-helper.exe` w pakiecie dla Windows (jedyny kod źródłowy: [scripts/cli-window-helper.cs](../../scripts/cli-window-helper.cs)) służy wyłącznie do zlokalizowania nowego okna konsoli, wyśrodkowania go względem bieżącej przestrzeni roboczej i przeniesienia fokusu na pierwszy plan podczas uruchamiania `agy` CLI z okna wtyczki; nie zawiera żadnej logiki sieciowej, trwałości ani działania w tle.
-- **Przejrzyste pochodzenie kompilacji (brak wstępnie skompilowanych binariów w Git)**: Wstępnie skompilowany plik `scripts/cli-window-helper.exe` został usunięty ze śledzenia Git. Plik binarny w paczkach wydań jest budowany na bieżąco z `scripts/cli-window-helper.cs` z weryfikacją SHA-256 wyłącznie na dwa sposoby:
-  1. GitHub Actions (`.github/workflows/release.yml`) kompiluje go na bieżąco na runnerze `windows-latest` przy użyciu `.NET Framework 4.0`, generuje plik sum kontrolnych `.sha256` i po weryfikacji zgodności między zadaniami dołącza do paczki Windows ZIP;
-  2. Podczas lokalnego uruchomienia `node scripts/package-release.js` lub `node cli.js install` z drzewa źródeł wywoływany jest bezpośrednio lokalny `csc.exe`, kompilujący plik do katalogu tymczasowego systemu (bez zapisywania w drzewie roboczym i bez używania pozostałych plików `.exe`).
-- **Zestaw narzędzi i polecenie ręcznej rekompilacji**: Kompilowany za pomocą wbudowanego w Windows `.NET Framework 4.0`; w dowolnym momencie możesz samodzielnie przejrzeć kod źródłowy i skompilować go lokalnie:
+- **Przeznaczenie**: Opcjonalny `scripts/cli-window-helper.exe` (jedyne źródło [`scripts/cli-window-helper.cs`](../../scripts/cli-window-helper.cs)) wyłącznie centruje i uaktywnia nowe okno konsoli `agy` CLI bez sieci ani działania w tle.
+- **Weryfikowalne pochodzenie**: Brak gotowych binariów w Git; kompilacja ze źródeł w GitHub Actions (`windows-latest`, `.NET Framework 4.0`) z weryfikacją `.sha256`.
+- **Ręczna rekompilacja**:
   ```powershell
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
-- **Informacja o alertach oprogramowania antywirusowego**: Ponieważ jest to niepodpisany cyfrowo natywny plik pomocniczy o rozmiarze ok. 15 KB wywołujący funkcje `keybd_event`, `AttachThreadInput`, `AllowSetForegroundWindow`, `CreateToolhelp32Snapshot` oraz `Process.Start("cmd.exe")`, niektóre silniki antywirusowe mogą zgłaszać heurystyczne ostrzeżenie (uwaga: kompilacja na bieżąco w CI zapewnia pełną identyfikowalność źródła, lecz **nie gwarantuje, że wszystkie programy antywirusowe przestaną zgłaszać alerty**).
-- **Opcjonalny tryb awaryjny bez wyłączania antywirusa**: Jeśli nie chcesz przechowywać żadnego pliku `.exe` lub jest on blokowany przez oprogramowanie zabezpieczające, nie musisz wyłączać antywirusa ani kupować certyfikatu podpisywania kodu — po prostu usuń `cli-window-helper.exe` (z `scripts/cli-window-helper.exe` w katalogu instalacji lub z `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`). Gdy `meter-cli-launcher.js` wykryje brak lub błąd programu pomocniczego, automatycznie przejdzie do bezpośredniego uruchamiania standardowej konsoli Windows `cmd.exe /d /k`; uruchamianie CLI i prowadzenie rozmów działają w pełni poprawnie (bez automatycznego wyśrodkowywania i wymuszania fokusu okna).
+- **Alerty antywirusowe i bezpieczny powrót**: Usuń `scripts/cli-window-helper.exe` lub `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, a `lib/meter-cli-launcher.js` automatycznie użyje `cmd.exe /d /k`.
 
 ---
 
-## 🤝 Społeczność, współtwórcy i wsparcie (Community & Acknowledgements)
+## 🤝 Społeczność i podziękowania (Community & Acknowledgements)
 
 - **[LINUX DO](https://linux.do/)**: Projekt wspiera i ceni społeczność LINUX DO — zapraszamy wszystkich członków do rozmów i wymiany doświadczeń.
 - **Pierwotna metoda odblokowania kontekstu**: Podziękowania dla **Linux.do @23375** za opublikowanie analizy limitu długości kontekstu i koncepcji łatki (<https://linux.do/t/topic/3117832>).
@@ -305,11 +301,12 @@ antigravity-context-viewer/
 - **Współtwórcy PR z cyklu v0.9.4**: Podziękowania dla **[@YL1N](https://github.com/YL1N)** ([PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)), **[@c30w](https://github.com/c30w)** ([PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)), **[@molo-wzq](https://github.com/molo-wzq)** ([PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)), **[@xavix-bit](https://github.com/xavix-bit)** ([PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)), **[@shingoxy](https://github.com/shingoxy)** ([PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)), **[@nanyeglm](https://github.com/nanyeglm)** ([PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)), **[@NearCai](https://github.com/NearCai)** ([PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)), **[@Suzukitakeko](https://github.com/Suzukitakeko)** ([PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)), **[@fanglaosi](https://github.com/fanglaosi)** ([PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)), **[@deity6](https://github.com/deity6)** ([PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)), **[@lzk1999](https://github.com/lzk1999)** ([PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)) oraz **[@Boyi-Yu](https://github.com/Boyi-Yu)** ([PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
+- **Współtwórcy PR i Issue v1.0.2–v1.0.23**: Podziękowania dla **[@NUTTCHGROUP](https://github.com/NUTTCHGROUP)** ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200) · [PR #220](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/220) · [PR #221](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/221) · [PR #222](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/222) · [PR #223](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/223)), **[@XiangYu-BD](https://github.com/XiangYu-BD)** ([PR #205](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/205)), **[@china-ztl](https://github.com/china-ztl)** ([PR #209](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/209)), **[@ofri-peretz](https://github.com/ofri-peretz)** ([PR #226](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/226)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #227](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/227)), **[@c30w](https://github.com/c30w)** ([PR #236](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/236) · [PR #248](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/248)), **[@Blackwatch927](https://github.com/Blackwatch927)** ([PR #239](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/239) · [PR #241](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/241) · [PR #254](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/254) · [PR #255](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/255) · [PR #256](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/256)), **[@Jia131313](https://github.com/Jia131313)** ([PR #240](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/240)), **[@EucalyZ](https://github.com/EucalyZ)** ([PR #243](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/243)), **[@Norman-w](https://github.com/Norman-w)** ([PR #247](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/247) · [Issue #246](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/246)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #249](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/249)), **[@Cloudy0717](https://github.com/Cloudy0717)** ([PR #250](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/250) · [PR #257](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/257)), **[@2730184513](https://github.com/2730184513)** ([PR #260](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/260) · [PR #261](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/261)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #262](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/262) · [Issue #252](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/252)), **[@M-Yi-M](https://github.com/M-Yi-M)** ([Issue #266](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/266)), **[@RingoCrystal](https://github.com/RingoCrystal)** ([Issue #264](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/264) · [Issue #265](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/265)), **[@songerzj](https://github.com/songerzj)** ([Issue #263](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/263)), **[@Dabuguo9jiaru](https://github.com/Dabuguo9jiaru)** ([Issue #242](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/242)) oraz **[@xinluoxueyuan](https://github.com/xinluoxueyuan)** ([Issue #230](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/230)).
 - **Źródło nadrzędne lokalizacji interfejsu klienta**: Chińskie tłumaczenie interfejsu Antigravity bazuje na [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (Release `v2.34.0`) — podziękowania dla aabbWei oraz współtwórców antigravity-cn-community. Informacje o licencji i prawach autorskich znajdują się w [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
-### 👥 Ściana awatarów współtwórców (Contributor Avatars)
+### 👥 Awatary współtwórców (Contributor Avatars)
 
-Uporządkowano według kolejności pierwszego zgłoszonego PR. Kliknij awatar, aby przejść do odpowiedniego profilu GitHub.
+Uporządkowane według pierwszego PR lub zgłoszenia Issue. Kliknij awatar, aby odwiedzić profil GitHub.
 
 <p align="center">
   <a href="https://github.com/anyu0804" title="anyu0804"><img src="https://github.com/anyu0804.png?size=80" width="40" height="40" alt="anyu0804"></a>
@@ -379,6 +376,19 @@ Uporządkowano według kolejności pierwszego zgłoszonego PR. Kliknij awatar, a
   <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design"><img src="https://github.com/wenbaolu6666-design.png?size=80" width="40" height="40" alt="wenbaolu6666-design"></a>
   <a href="https://github.com/awasllll0317" title="awasllll0317"><img src="https://github.com/awasllll0317.png?size=80" width="40" height="40" alt="awasllll0317"></a>
   <a href="https://github.com/EucalyZ" title="EucalyZ"><img src="https://github.com/EucalyZ.png?size=80" width="40" height="40" alt="EucalyZ"></a>
+  <a href="https://github.com/NUTTCHGROUP" title="NUTTCHGROUP"><img src="https://github.com/NUTTCHGROUP.png?size=80" width="40" height="40" alt="NUTTCHGROUP"></a>
+  <a href="https://github.com/XiangYu-BD" title="XiangYu-BD"><img src="https://github.com/XiangYu-BD.png?size=80" width="40" height="40" alt="XiangYu-BD"></a>
+  <a href="https://github.com/china-ztl" title="china-ztl"><img src="https://github.com/china-ztl.png?size=80" width="40" height="40" alt="china-ztl"></a>
+  <a href="https://github.com/ofri-peretz" title="ofri-peretz"><img src="https://github.com/ofri-peretz.png?size=80" width="40" height="40" alt="ofri-peretz"></a>
+  <a href="https://github.com/Blackwatch927" title="Blackwatch927"><img src="https://github.com/Blackwatch927.png?size=80" width="40" height="40" alt="Blackwatch927"></a>
+  <a href="https://github.com/Norman-w" title="Norman-w"><img src="https://github.com/Norman-w.png?size=80" width="40" height="40" alt="Norman-w"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717"><img src="https://github.com/Cloudy0717.png?size=80" width="40" height="40" alt="Cloudy0717"></a>
+  <a href="https://github.com/2730184513" title="2730184513"><img src="https://github.com/2730184513.png?size=80" width="40" height="40" alt="2730184513"></a>
+  <a href="https://github.com/M-Yi-M" title="M-Yi-M"><img src="https://github.com/M-Yi-M.png?size=80" width="40" height="40" alt="M-Yi-M"></a>
+  <a href="https://github.com/RingoCrystal" title="RingoCrystal"><img src="https://github.com/RingoCrystal.png?size=80" width="40" height="40" alt="RingoCrystal"></a>
+  <a href="https://github.com/songerzj" title="songerzj"><img src="https://github.com/songerzj.png?size=80" width="40" height="40" alt="songerzj"></a>
+  <a href="https://github.com/Dabuguo9jiaru" title="Dabuguo9jiaru"><img src="https://github.com/Dabuguo9jiaru.png?size=80" width="40" height="40" alt="Dabuguo9jiaru"></a>
+  <a href="https://github.com/xinluoxueyuan" title="xinluoxueyuan"><img src="https://github.com/xinluoxueyuan.png?size=80" width="40" height="40" alt="xinluoxueyuan"></a>
 </p>
 
 ## Autor

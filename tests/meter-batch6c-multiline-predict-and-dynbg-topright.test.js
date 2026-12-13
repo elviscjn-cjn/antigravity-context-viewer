@@ -20,7 +20,7 @@ const TFX_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/typing-prediction-
 const NP_ALIGN_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/next-prompt-alignment.js'), 'utf8');
 const DYNBG_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/dynamic-bg.js'), 'utf8');
 const COLORS_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/colors.js'), 'utf8');
-const MAIN_SRC = fs.readFileSync(path.join(ROOT, 'meter-main.js'), 'utf8');
+const MAIN_SRC = fs.readFileSync(path.join(ROOT, 'lib', 'meter-main.js'), 'utf8');
 
 function findBrowserExecutable() {
   const candidates = [

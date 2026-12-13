@@ -19,26 +19,33 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(PANEL_DIR, '..', '..');
+const resolvePluginModule = (filename) => {
+  const flatPath = join(PLUGIN_ROOT, filename);
+  if (existsSync(flatPath)) return flatPath;
+  const libPath = join(PLUGIN_ROOT, 'lib', filename);
+  return existsSync(libPath) ? libPath : flatPath;
+};
 
-const { getStateDir } = require(join(PLUGIN_ROOT, 'asar-engine.js'));
-const { PROJECT_VERSION } = require(join(PLUGIN_ROOT, 'modules-config.js'));
-const { getPluginSettings, savePluginSettings } = require(join(PLUGIN_ROOT, 'meter-collector.js'));
+const { getStateDir, isIsolatedTestPath } = require(resolvePluginModule('asar-engine.js'));
+const { PROJECT_VERSION, loadModulesConfig } = require(resolvePluginModule('modules-config.js'));
+const { getHostGuardOverview, disableHostGuard } = require(resolvePluginModule('host-guard.js'));
+const { getPluginSettings, savePluginSettings } = require(resolvePluginModule('meter-collector.js'));
 const {
   startEmbeddedLiveHost,
   inspectLiveCdpState,
   filterOwnedCdpPages,
   reinjectMissingCdpPagesIfNeeded
-} = require(join(PLUGIN_ROOT, 'live-host.js'));
-const { injectRuntimeI18nIntoTargets, resolveRuntimeChineseConfig } = require(join(PLUGIN_ROOT, 'live-i18n.js'));
-const { tryHotDispose } = require(join(PLUGIN_ROOT, 'restore.js'));
+} = require(resolvePluginModule('live-host.js'));
+const { injectRuntimeI18nIntoTargets, resolveRuntimeChineseConfig } = require(resolvePluginModule('live-i18n.js'));
+const { tryHotDispose } = require(resolvePluginModule('restore.js'));
 const {
   configureDesktopLaunchEntries,
   relaunchDesktopHost,
   resolveEffectiveProxyLaunchSpec,
   inspectLauncherStatus
-} = require(join(PLUGIN_ROOT, 'launcher-config.js'));
-const { DEFAULT_CONTEXT_OVERRIDE_SPEC, getSharedCloudCodeProxy } = require(join(PLUGIN_ROOT, 'cloudcode-proxy.js'));
-const { cleanupStaleAccountTempFiles } = require(join(PLUGIN_ROOT, 'meter-accounts.js'));
+} = require(resolvePluginModule('launcher-config.js'));
+const { DEFAULT_CONTEXT_OVERRIDE_SPEC, getSharedCloudCodeProxy } = require(resolvePluginModule('cloudcode-proxy.js'));
+const { cleanupStaleAccountTempFiles } = require(resolvePluginModule('meter-accounts.js'));
 
 const LEASE_FILENAME = '.sidecar-lease.json';
 const POLL_INTERVAL_MS = 2500;
@@ -70,6 +77,8 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/launcher-status',
   '/launcher-configure',
   '/native-mount-mode',
+  '/host-guard-status',
+  '/host-guard-action',
   '/runtime-info',
   '/check-update'
 ]);
@@ -378,6 +387,103 @@ export function createGracefulExitController({
 }
 
 /**
+ * 启动期自动检测并清理与官方原生插件冲突的旧版外置宿主守护、登录自启与失效会话锁，
+ * 避免双后台 CDP 抢注覆盖窗口 Token 导致 403 Forbidden。
+ */
+export async function reconcileConflictingExternalHostGuard(options = {}) {
+  const isTestMode = Boolean(
+    options.testMode === true ||
+    process.env.AG_METER_TEST_MODE === '1' ||
+    process.env.NODE_ENV === 'test' ||
+    Boolean(process.env.NODE_TEST_CONTEXT)
+  );
+  const stateDir = options.stateDir ? resolve(String(options.stateDir)) : getStateDir();
+  if (isTestMode && (options.reconcileHostGuardInTest !== true || !isIsolatedTestPath(stateDir))) {
+    return { ok: true, healed: false, skipped: true, reason: 'skipped_in_test_mode' };
+  }
+
+  const platform = options.platform || process.platform;
+  const overview = getHostGuardOverview({
+    stateDir,
+    platform,
+    isNativePlugin: true,
+    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+    ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+    ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+  });
+  const cfg = loadModulesConfig({ stateDir, platform });
+  const guardCfg = cfg?.modules?.hostGuard || null;
+  const hasConflict = Boolean(
+    overview?.daemonRunning ||
+    overview?.autostartRegistered ||
+    overview?.silentLauncherExists ||
+    guardCfg?.enabled === true ||
+    guardCfg?.preference === 'enabled'
+  );
+  if (!hasConflict) {
+    return { ok: true, healed: false, reason: 'clean', overview };
+  }
+
+  const disableRes = await disableHostGuard({
+    stateDir,
+    platform,
+    isNativePlugin: true,
+    resetToPluginDefault: true,
+    reason: 'native_sidecar_takeover',
+    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+    ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+    ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+  });
+
+  const stoppedSet = new Set(Array.isArray(disableRes?.stoppedPids) ? disableRes.stoppedPids.map(Number) : []);
+  if (disableRes?.watchStop?.pid) stoppedSet.add(Number(disableRes.watchStop.pid));
+
+  let liveSessionCleaned = false;
+  try {
+    const liveSessionFile = join(stateDir, '.live-session.json');
+    if (existsSync(liveSessionFile)) {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(readFileSync(liveSessionFile, 'utf8'));
+      } catch {
+        parsed = null;
+      }
+      const pid = Number(parsed?.pid || 0);
+      if (!pid || pid !== process.pid) {
+        let alive = false;
+        if (Number.isInteger(pid) && pid > 0) {
+          try {
+            process.kill(pid, 0);
+            alive = true;
+          } catch (e) {
+            alive = e?.code === 'EPERM';
+          }
+        }
+        if (!alive || stoppedSet.has(pid)) {
+          unlinkSync(liveSessionFile);
+          liveSessionCleaned = true;
+        }
+      }
+    }
+  } catch { }
+
+  return {
+    ok: Boolean(disableRes?.ok !== false),
+    healed: true,
+    reason: 'native_sidecar_takeover',
+    disableResult: disableRes,
+    liveSessionCleaned,
+    overview: disableRes?.overview || getHostGuardOverview({
+      stateDir,
+      platform,
+      isNativePlugin: true,
+      ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+      ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {})
+    })
+  };
+}
+
+/**
  * 创建并启动 Sidecar 运行时（主窗口协调 + 侧栏面板服务）
  */
 export async function bootNativeSidecarRuntime(options = {}) {
@@ -400,6 +506,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     lastLauncherSync: null,
     lastInjectError: null,
     lastPollAt: null,
+    healedExternalHostGuard: false,
     startedAt: Date.now()
   };
 
@@ -492,12 +599,29 @@ export async function bootNativeSidecarRuntime(options = {}) {
     });
   };
 
+  // 在拉起内嵌 live-host 与 CDP 注入循环前，自动清理历史遗留的冲突外置宿主守护与自启项
+  try {
+    const healRes = await reconcileConflictingExternalHostGuard({
+      testMode: isTestMode,
+      reconcileHostGuardInTest: options.reconcileHostGuardInTest === true,
+      ...(options.stateDir ? { stateDir: options.stateDir } : {}),
+      ...(options.platform ? { platform: options.platform } : {}),
+      ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+      ...(typeof options.autostartExec === 'function' ? { autostartExec: options.autostartExec } : {}),
+      ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+    });
+    if (healRes && healRes.healed) {
+      runtimeState.healedExternalHostGuard = true;
+    }
+  } catch { }
+
   embeddedHost = await startEmbeddedLiveHost({
     cdpPort: options.cdpPort || null,
     getNativeBridgeState,
     onSetNativeMountMode: setNativeMountMode,
     onConfigureLauncher: syncLauncherConfig,
     onRelaunchHost: triggerRelaunchHost,
+    ...(typeof options.autostartExec === 'function' ? { _hostGuardExec: options.autostartExec } : {}),
     cloudCodeProxy
   });
 

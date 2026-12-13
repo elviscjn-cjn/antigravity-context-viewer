@@ -11,9 +11,9 @@ const crypto = require('crypto');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('child_process');
 
-const { parseMachO64 } = require('../macos-binary-utils');
-const unlock = require('../meter-context-unlock');
-const enhance = require('../meter-enhance');
+const { parseMachO64 } = require('../lib/macos-binary-utils');
+const unlock = require('../lib/meter-context-unlock');
+const enhance = require('../lib/meter-enhance');
 
 function sha256File(p) {
   return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');

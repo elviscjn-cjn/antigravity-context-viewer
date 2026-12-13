@@ -15,8 +15,14 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(PANEL_DIR, '..', '..');
-const { getStateDir } = require(join(PLUGIN_ROOT, 'asar-engine.js'));
-const { PROJECT_VERSION } = require(join(PLUGIN_ROOT, 'modules-config.js'));
+const resolvePluginModule = (filename) => {
+  const flatPath = join(PLUGIN_ROOT, filename);
+  if (existsSync(flatPath)) return flatPath;
+  const libPath = join(PLUGIN_ROOT, 'lib', filename);
+  return existsSync(libPath) ? libPath : flatPath;
+};
+const { getStateDir } = require(resolvePluginModule('asar-engine.js'));
+const { PROJECT_VERSION } = require(resolvePluginModule('modules-config.js'));
 
 const LEASE_TTL_MS = 12_000;
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([

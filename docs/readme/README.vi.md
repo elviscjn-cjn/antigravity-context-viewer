@@ -17,39 +17,39 @@
 
 <p align="center">
   <sub>
-    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="../../README.en.md">English</a> · <a href="../../README.ja.md">日本語</a> · <a href="../../README.ko.md">한국어</a> · <a href="../../README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
+    <a href="../../README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a><br />
     <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a> · <a href="README.ar.md">العربية</a> · <a href="README.hi.md">हिन्दी</a> · <a href="README.id.md">Bahasa Indonesia</a> · <b>Tiếng Việt</b> · <a href="README.th.md">ไทย</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.nb-NO.md">Norsk bokmål</a>
   </sub>
 </p>
 
-<h2 align="center">Nắm trọn mọi ngữ cảnh và Token trên Antigravity.</h2>
+<h2 align="center">Nắm trọn mọi cửa sổ ngữ cảnh, token và hạn mức trong Antigravity chỉ trong một ánh nhìn.</h2>
 
 <p align="center">
-  Bổ sung theo dõi ngữ cảnh, bảng hạn mức mô hình, so sánh tốc độ phản hồi, lịch sử sử dụng và mở rộng cài đặt gốc cho Antigravity Desktop.<br />
-  Dùng ngay không cần cấu hình, không phụ thuộc thư viện ngoài, hỗ trợ trọn vẹn cả cài đặt bền vững lẫn chạy không ghi ổ đĩa.
+  Bảng ngữ cảnh hai chế độ, trung tâm sử dụng SQLite, bảng hạn mức dùng chung, chuyển đổi tài khoản nguyên tử và mở rộng cài đặt gốc cho Antigravity Desktop & VS Code.<br />
+  Không phụ thuộc bên ngoài. Hỗ trợ plugin gốc chính thức không sửa `app.asar`, cài đặt ASAR bền vững và tự khôi phục sau khi cập nhật.
 </p>
 
 <h3 align="center">
-  <a href="#-bắt-đầu-nhanh-quick-start"><ins>Cài đặt nhanh</ins></a>
+  <a href="#-bắt-đầu-nhanh-quick-start"><ins>Bắt đầu nhanh</ins></a>
   &nbsp;·&nbsp;
-  <a href="#-lệnh-cài-đặt-một-bước-cho-ai-agent-for-ai-agents"><ins>Cài đặt bằng AI</ins></a>
+  <a href="#-cài-đặt-một-chạm-cho-ai-agent-for-ai-agents"><ins>Cài đặt cho AI</ins></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Tải bản Release →</ins></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Tải Release →</ins></a>
 </h3>
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/hero.webp" alt="Tổng quan chi tiết ngữ cảnh và mức sử dụng của Antigravity Context Viewer" width="960" />
 </p>
 
-## Tính năng cốt lõi (Features)
+## Tính năng chính (Features)
 
 <table>
 <tr>
 <td width="46%" valign="middle">
 
-### Bảng phiên & Cài đặt ngữ cảnh mô hình
+### Bảng ngữ cảnh hai chế độ & ngân sách theo mô hình
 
-Tập hợp cấu trúc Token, thời gian phản hồi, xu hướng và nhật ký thực thi quan trọng nhất vào bố cục dựng sẵn hoặc tùy chỉnh. Lưu ngân sách ngữ cảnh riêng cho từng mô hình, tách bạch rõ mức đã lưu với ngân sách thực tế từ máy chủ và theo dõi tiến trình nén ngữ cảnh trên thẻ riêng.
+Khởi đầu bằng **Bảng Tổng quan Gọn nhẹ** sạch sẽ (đếm ngược 5 phút Prompt Cache, phân tích Top 3 chi phí nền cố định và chỉ báo tốc độ tuần) và mở rộng một chạm thành **Bảng Phiên Đầy đủ 12 thẻ** co giãn mượt trên tab toàn màn hình, thanh bên và bố cục 3 cột. Hỗ trợ chọn đơn/kéo vùng liên kết giữa các biểu đồ, sắp xếp ô vuông, tạo prompt bàn giao cục bộ không tốn token và theo dõi ngân sách/nén.
 
 </td>
 <td width="54%">
@@ -59,9 +59,9 @@ Tập hợp cấu trúc Token, thời gian phản hồi, xu hướng và nhật 
 <tr>
 <td width="46%" valign="middle">
 
-### Tổng quan mức dùng, Bảng hạn mức & So sánh tốc độ
+### Trung tâm sử dụng, sổ cái SQLite & bảng hạn mức
 
-Theo dõi mức dùng Desktop và CLI theo tổng tích lũy, hôm nay, tháng này và cả năm, đi kèm biểu đồ nhiệt hoạt động 5 mức tùy chỉnh màu riêng từng ô. Thanh trên cùng và bảng điều khiển cập nhật trực tiếp hạn mức 5 giờ, hạn mức tuần cùng bộ đếm ngược đặt lại, đồng thời so sánh tốc độ sinh token (tok/s) và độ trễ ký tự đầu tiên (TTFT) theo dữ liệu cục bộ.
+Dùng `node:sqlite` để mở tức thì lịch sử khổng lồ không lo OOM (Tất cả, Hôm nay, Tháng này, Năm nay cho Desktop & CLI), bản đồ nhiệt 5 mức tùy chỉnh từng ô và lọc theo tài khoản. Hiển thị số dư 5H/7D trực tiếp, ước tính token từ mức tiêu thụ thực, cảnh báo vượt tốc độ tuần và so sánh `tok/s` cùng `TTFT`.
 
 </td>
 <td width="54%">
@@ -71,9 +71,9 @@ Theo dõi mức dùng Desktop và CLI theo tổng tích lũy, hôm nay, tháng n
 <tr>
 <td width="46%" valign="middle">
 
-### Phân tích theo mô hình, Chi phí ước tính & Hiệu quả Cache
+### Phân tích theo mô hình, chi phí tham khảo & tiết kiệm cache
 
-Tách bạch đầu vào mới, lượt đọc cache và tỷ lệ trúng cache cho từng mô hình. Quy đổi mức dùng sang chi phí API ước tính để đối chiếu với gói đăng ký (chỉ mang tính tham khảo, không phải hóa đơn thực tế). Kiểm tra chi tiết từng yêu cầu thời gian thực và mức tiết kiệm nhờ tái sử dụng cache.
+Tách rõ đầu vào mới, đọc cache và tỷ lệ trúng theo từng mô hình. Quy đổi mức dùng thành chi phí API tham khảo so với gói đăng ký đa tiền tệ (chỉ tham khảo), kiểm tra từng yêu cầu trực tiếp.
 
 </td>
 <td width="54%">
@@ -83,9 +83,9 @@ Tách bạch đầu vào mới, lượt đọc cache và tỷ lệ trúng cache 
 <tr>
 <td width="46%" valign="middle">
 
-### Biểu đồ xu hướng theo tháng
+### Trực quan hóa xu hướng tháng 3D
 
-Tích hợp sẵn ba biểu đồ trực quan: Biểu đồ sóng hoạt động tháng, Biểu đồ phân bố theo tuần và Biểu đồ vòng chu kỳ tháng. So sánh nhanh biến động từng ngày, nhịp hoạt động theo tuần và các đỉnh tiêu thụ ngay trên một màn hình.
+Ba chế độ tích hợp — Xung Ngày, Sống Núi Tuần và Mặt Số Xuyên Tâm Tháng — so sánh biến động ngày, nhịp tuần và đỉnh tiêu thụ tháng trên một màn hình.
 
 </td>
 <td width="54%">
@@ -95,9 +95,9 @@ Tích hợp sẵn ba biểu đồ trực quan: Biểu đồ sóng hoạt động
 <tr>
 <td width="46%" valign="middle">
 
-### Viền sáng 4 màu, Menu nhanh dạng vòng & Hội thoại liền mạch
+### Tiện ích năng suất & mặc định tinh gọn
 
-Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở menu nhanh dạng vòng từ biểu tượng vòng tròn trên thanh trên cùng. Nhấp «Rẽ nhánh sang cuộc trò chuyện mới» tại bất kỳ phản hồi nào để giữ nguyên ngữ cảnh và mở hướng mới, nhấn `Tab` trong ô nhập để chấp nhận gợi ý câu tiếp theo.
+Tự thu gọn & sao chép văn bản thuần cho khối mã dài (`>12` dòng), ghim nhanh thanh bên, viên trạng thái 9 trạng thái kèm lọc lưu trữ, chuột phải liên kết tệp để mở trong Explorer/Finder & xem trước an toàn, xuất phiên một chạm (`.md` / `.html` / `.pdf`) và "Rẽ nhánh sang cuộc trò chuyện mới". Hiệu ứng tùy chọn và tính năng nâng cao (ánh sáng 4 màu, nền quang học động, dự đoán `Tab`, quy tắc xuyên dự án, bộ nhớ dự án sửa theo ngày) tắt mặc định.
 
 </td>
 <td width="54%">
@@ -107,9 +107,9 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 <tr>
 <td width="46%" valign="middle">
 
-### Cài đặt tích hợp gốc & Quản lý đa tài khoản
+### Chuyển tài khoản nguyên tử, CLI tách biệt & Webhook
 
-9 nhóm tùy chọn tích hợp thẳng vào trang cài đặt gốc của Antigravity: giao diện & đa ngôn ngữ, thanh trên cùng 5 khe & nhãn trạng thái, thanh đáy & thống kê phản hồi, quản lý hạn mức đa tài khoản, quy tắc nén & phản hồi, proxy cục bộ không cần TUN, cùng khôi phục sau cập nhật và chẩn đoán sự cố.
+Chín danh mục nhúng trực tiếp trong Cài đặt gốc Antigravity, hỗ trợ đầy đủ **thông tin đăng nhập hai khe `2.40.0` (`slottedTokenStorage`)** có rollback. Khởi chạy `agy` CLI cách ly theo tài khoản (`--app_data_dir`), thông báo Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) và proxy cục bộ không cần TUN.
 
 </td>
 <td width="54%">
@@ -119,7 +119,7 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 </table>
 
 <details>
-<summary><b>Xem ảnh tổng quan toàn bộ giao diện tính năng</b></summary>
+<summary><b>Xem tổng quan toàn bộ giao diện</b></summary>
 <br />
 <p align="center">
   <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/overview-grid.webp?v=2" alt="Tổng quan toàn bộ giao diện Antigravity Context Viewer" width="100%" />
@@ -128,106 +128,103 @@ Tùy chỉnh hiệu ứng ánh sáng viền 4 màu cho ô nhập liệu và mở
 
 ---
 
-## Phạm vi áp dụng, Tương thích nền tảng & Ngôn ngữ giao diện
+## Phạm vi, tương thích nền tảng & ngôn ngữ giao diện
 
-- **Giới hạn ngữ cảnh & proxy**: Hiệu quả thực tế của cài đặt ngữ cảnh phụ thuộc vào giới hạn của mô hình, ứng dụng khách và máy chủ — không đồng nghĩa mọi mô hình đều mở rộng vô hạn. Danh sách mô hình trong mục cài đặt chỉ dùng để cấu hình ngân sách ngữ cảnh, không thay thế việc chọn mô hình trò chuyện thực tế. Chế độ không cần TUN yêu cầu sẵn một proxy cục bộ đang hoạt động, không phải dịch vụ mạng miễn phí.
-- **21 ngôn ngữ trên bảng tiện ích**: Bảng điều khiển tích hợp sẵn **21 ngôn ngữ giao diện** (简体中文, 繁體中文, English, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Українська, العربية, हिन्दी, Bahasa Indonesia, Tiếng Việt, ไทย, Türkçe, Nederlands, Polski, Norsk bokmål), chuyển đổi tức thì và lưu lâu dài trên toàn bộ thẻ, biểu đồ, bảng chi phí và trang cài đặt (`src/renderer/i18n.js`).
-- **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
-- **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
-- **Bản địa hóa ứng dụng & giấy phép**: Giao diện Desktop hỗ trợ chuyển giữa **Tiếng Trung giản thể** và **Tiếng Anh gốc**. Bản dịch tiếng Trung của Antigravity dựa trên [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (bộ công cụ cục bộ Release `v2.34.0`); cảm ơn aabbWei và các đóng góp viên của antigravity-cn-community. Xem đầy đủ giấy phép MIT và thông báo bản quyền tại [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Do kho từ điển tiếng Trung phồn thể bên ngoài `qqxpee/antigravity2-cn` chưa công bố giấy phép mã nguồn mở, phiên bản này không đóng gói sẵn từ điển phồn thể cho ứng dụng khách — tùy chọn tiếng Trung phồn thể chỉ áp dụng cho bảng tiện ích.
+- **Giới hạn ngữ cảnh & proxy**: Dung lượng thực phụ thuộc mô hình, client và máy chủ. Cài đặt mô hình chỉ chỉnh ngân sách, không đổi mô hình chat. Proxy không TUN đi qua proxy cục bộ của bạn.
+- **21 ngôn ngữ tích hợp**: Cả bảng desktop và tiện ích VS Code hỗ trợ **21 ngôn ngữ** chuyển đổi tức thì trên mọi tab, biểu đồ và cài đặt (`src/renderer/i18n.js`).
+- **Bản địa hóa & giấy phép**: Chuyển đổi tiếng Trung giản thể và tiếng Anh gốc dựa trên [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (`v2.34.0`–`v2.39.0+`). Xem [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
 <details>
-<summary><b>Bảo vệ chữ ký macOS & Giới hạn bản địa hóa trực tiếp không ghi ổ đĩa</b></summary>
+<summary><b>Tương thích 2.34.0–2.40.0+ & bảo vệ chữ ký macOS</b></summary>
 
-Hiện bản dựng chủ yếu được kiểm chứng trên máy Windows Desktop thật. Phạm vi tương thích và kiểm tra toàn vẹn trên macOS như sau:
+Bản chuẩn, Plugin gốc và VS Code đã được kiểm chứng trên Windows, kèm daemon đa nền tảng và chế độ không sửa đĩa cho macOS & Linux:
 
-- **Điểm neo tải cửa sổ 2.34.0 (`loadHubWindowUrl`)**: Đã cập nhật tương thích và vượt qua bộ kiểm thử tự động cài đặt / nâng cấp / khôi phục đa nền tảng.
-- **macOS `ElectronAsarIntegrity` & chữ ký gói ứng dụng**: `node cli.js check` kiểm tra trước chữ ký và tính toàn vẹn ASAR. Với các gói `.app` bật `ElectronAsarIntegrity` hoặc có chữ ký nhà phát hành, `install` và `recover` mặc định chặn ghi đè lên ổ đĩa và khuyến nghị chế độ không ghi đĩa **`node cli.js watch`**. Chỉnh sửa `app.asar` sẽ làm hỏng xác thực chữ ký và có thể khiến ứng dụng hoặc tiến trình `language_server` của tác vụ định kỳ không khởi động được.
-- **Giới hạn bản địa hóa CDP không ghi đĩa**: Bản dịch trực tiếp tiêm qua `watch` / `live --chinese` / `chinese:enable --live` hoặc công tắc trong cài đặt Context Viewer chạy hoàn toàn trên lớp kết xuất CDP loopback cục bộ, không đụng tới `app.asar` hay `language_server`. Mặc định chỉ tiêm vào cửa sổ chính và các khung con `plugin://` nằm trong danh sách trắng của Antigravity (không ảnh hưởng plugin UI bên thứ ba từ Marketplace hay MCP App tùy chỉnh); **menu thanh trên gốc của Electron (File/Edit/View), menu khay hệ thống và hộp thoại gốc của hệ điều hành** không thể dịch qua CDP; sau khi tắt cần tải lại (`Cmd/Ctrl+R`) hoặc mở lại cửa sổ để khôi phục DOM tiếng Anh gốc; để gỡ hoàn toàn chỉ cần chạy `node cli.js chinese:disable --live && node cli.js stop-watch && node cli.js autostart:disable` mà vẫn giữ nguyên chữ ký chính thức.
-- **Lưu ý chưa kiểm thử trên máy macOS thật**: Quá trình đóng gói không có máy macOS vật lý, nên khởi động nguội, hành vi chữ ký Keychain/TCC và tương tác `watch` trên phần cứng thật vẫn cần cộng đồng xác minh thêm. Hỗ trợ riêng cho IDE đang được lên kế hoạch.
+- **Tương thích `2.34.0–2.40.0+`**: Hỗ trợ `2.34.0` `loadHubWindowUrl`, quyền gộp & giới hạn 5H `2.39.0`, chuyển hai khe & 3 cột `2.40.0`, miễn trừ mượt cho PDF học thuật dày đặc (Issue #265), kéo an toàn DPI & nhấp đúp phóng to trên Windows `BaseWindow + WebContentsView` (Issue #266) và ưu tiên `Interactive` cho macOS `LaunchAgent` (Issue #246).
+- **`ElectronAsarIntegrity` & chữ ký macOS**: `node cli.js check` kiểm tra chữ ký và toàn vẹn ASAR. Trên `.app` đã ký, hãy dùng **Chế độ Plugin Gốc Chính thức** hoặc **`node cli.js watch`** không chạm `app.asar`.
+- **Giới hạn bản địa hóa CDP runtime**: Chỉ chạy ở lớp renderer CDP cục bộ không sửa `app.asar`; menu gốc của hệ điều hành giữ nguyên ngôn ngữ gốc.
+- **Một biểu tượng Dock macOS + LaunchAgent**: Chạy `node cli.js launcher:remove` rồi `node cli.js autostart:enable --live-only --no-launch --relaunch --keep-alive --force`.
 
 </details>
 
 ---
 
-## 🤖 Lệnh cài đặt một bước cho AI Agent (For AI Agents)
+## 🤖 Cài đặt một chạm cho AI Agent (For AI Agents)
 
-Nếu bạn giao kho mã này cho trợ lý AI cài đặt, chỉ cần nói với AI: **"Hãy đọc `AGENTS.md` hoặc `README.md` trong kho mã và cài đặt trình xem ngữ cảnh cùng bảng điều khiển Token này cho tôi"**.
+Khi giao kho mã này cho trợ lý AI, chỉ cần nói: **"Đọc `AGENTS.md` hoặc `README.md` trong repo này và cài đặt trình xem ngữ cảnh cùng bảng token cho tôi."**
 
-AI Agent chỉ cần chạy các lệnh sau tại thư mục gốc của kho mã để cài đặt bền vững; **khi nâng cấp tiến trình chính / preload / mô-đun mới bắt buộc phải khởi động lại hoàn toàn ứng dụng khách**:
+Agent có thể cài plugin gốc chính thức (khuyên dùng, không sửa đĩa) hoặc cài ASAR bền vững. **Luôn khởi động lại hoàn toàn Antigravity sau khi nâng cấp mô-đun chính:**
 
 ```bash
-# 1. Ghi bền vững vào ASAR và toàn bộ mô-đun tiện ích
+# Cách A (Khuyên dùng): Plugin gốc chính thức (không sửa app.asar)
+node cli.js install-plugin
+
+# Cách B: Cài đặt ASAR bền vững + trình bảo vệ khôi phục
 node cli.js install
 
-# 2. Thoát hoàn toàn mọi cửa sổ Antigravity (kể cả lệnh Quit ở biểu tượng khay hệ thống) rồi mở lại
-
-# 3. Kiểm tra trạng thái cài đặt và hoạt động của các mô-đun sau khi khởi động lại
+# Thoát hoàn toàn Antigravity (kể cả khay hệ thống), mở lại rồi kiểm tra:
 node cli.js status
 ```
 
-> [!IMPORTANT] **Quy chuẩn thực thi và kiểm chứng cho AI Agent (xem [`AGENTS.md`](../../AGENTS.md))**:
-> - **Không cần phụ thuộc ngoài**: Tích hợp sẵn bộ giải nén/đóng gói ASAR thuần Node.js ([`asar-engine.js`](../../asar-engine.js)), không cần chạy `npm install`.
-> - **Phạm vi kiểm chứng của `node cli.js live`**: Tiêm nóng CDP không sửa đĩa (cũng như gắn nóng đi kèm trình cài đặt) **chỉ tải lớp giao diện kết xuất để kiểm tra bố cục UI và văn bản tĩnh/hiển thị**; không thể cập nhật hook tiến trình chính (`meter-main.js`), cầu nối preload (`preload`) hay mô-đun nền mới (`meter-enhance.js`) của tiến trình đang chạy. Tuyệt đối không coi tiêm nóng `live` là xác minh nâng cấp hoàn chỉnh.
-> - **Không buộc dừng tiến trình chủ trong cuộc trò chuyện**: Khi chạy bên trong phiên Antigravity, tuyệt đối không đóng hoặc kill `Antigravity.exe`; sau khi cài đặt bền vững, hãy để người dùng tự thoát hoàn toàn và mở lại ứng dụng khách rồi mới kiểm tra `status`.
-> - **Giới hạn bản địa hóa và ngữ cảnh**: Trình cài đặt kiểm tra SHA-256 của các tệp chưa sửa để phát hiện thay đổi ngoài ý muốn lên các bản vá khác. Việc thay đổi ngân sách hiển thị hay nạp bản vá không đồng nghĩa máy chủ chắc chắn chấp nhận yêu cầu siêu dài thực tế.
+> [!IMPORTANT] **Quy tắc thực thi cho AI Agent (xem [`AGENTS.md`](../../AGENTS.md))**:
+> - **Không phụ thuộc bên ngoài**: Tích hợp bộ máy ASAR thuần Node.js ([`lib/asar-engine.js`](../../lib/asar-engine.js)); không cần `npm install`.
+> - **Phạm vi `node cli.js live`**: Chỉ cập nhật lớp renderer để kiểm tra giao diện; không nạp lại `lib/meter-main.js` hay mô-đun nền.
+> - **Không buộc đóng tiến trình chủ từ trong phiên chat**: Để người dùng tự khởi động lại `Antigravity.exe` trước khi chạy `status`.
+> - **Toàn vẹn & giới hạn**: Xác thực SHA-256 tệp gốc; đổi ngân sách hiển thị không đảm bảo máy chủ chấp nhận.
 
 ---
 
 ## 🚀 Bắt đầu nhanh (Quick Start)
 
-### Cách 1: Kịch bản một chạm (phù hợp cài đặt thủ công hằng ngày)
+### Cách 1: Chế độ Plugin Gốc Chính thức (Khuyên dùng, không sửa đĩa)
 
-- **Windows**:
-  - Cài đặt / Cập nhật: Nhấp đúp chạy [`install.bat`](../../install.bat)
-  - Gỡ cài đặt / Khôi phục: Nhấp đúp chạy [`uninstall.bat`](../../uninstall.bat)
-- **macOS / Linux**:
-  - Cài đặt / Cập nhật: `./install.sh`
-  - Gỡ cài đặt / Khôi phục: `./uninstall.sh`
-
-### Cách 2: Trình quản lý dòng lệnh CLI
+- **Cài thủ công**: Tải `antigravity-context-viewer_<version>_plugin.zip` tại [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), giải nén `context-viewer` vào `~/.gemini/config/plugins/` và bật trong **Customizations / Plugins**.
+- **Qua CLI**:
 
 ```bash
-# 1. Kiểm tra sức khỏe môi trường (tự động phát hiện Node, đường dẫn Antigravity, cổng CDP và Python)
+node cli.js install-plugin
+node cli.js uninstall-plugin
+```
+
+### Cách 2: Script một chạm (ASAR bền vững + tự khôi phục)
+
+- **Windows**: Nhấp đúp [`install.bat`](../../install.bat) hoặc [`uninstall.bat`](../../uninstall.bat).
+- **macOS / Linux**: Chạy `./install.sh` ([`install.sh`](../../install.sh)) hoặc `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
+
+### Cách 3: Trình quản lý CLI
+
+```bash
 node cli.js check
-
-# 2. Cài đặt một chạm (tiêm bền vững vào ASAR + áp dụng nóng qua CDP cho cửa sổ đang chạy)
+node cli.js install-plugin
+node cli.js uninstall-plugin
 node cli.js install
-
-# 3. Chỉ gắn nóng qua CDP không sửa ổ đĩa cho cửa sổ đang chạy (tự mở kèm cổng gỡ lỗi nếu ứng dụng chưa chạy; với v2.33.0+ đã mở sẵn không có cổng gỡ lỗi, terminal ngoài hỗ trợ --relaunch để mở lại gọn gàng)
+node cli.js restore
 node cli.js live
 node cli.js live --relaunch
-
-# 3b. Chế độ nền không sửa ổ đĩa (khuyên dùng cho macOS, giữ nguyên chữ ký gốc; tự gắn lại khi làm mới cửa sổ và tự thoát khi đóng ứng dụng)
-#     Nếu đã bật bền vững bằng chinese:enable --live (hoặc thêm tham số --chinese cho lần chạy này), hệ thống sẽ tự tiêm giao diện tiếng Trung giản thể qua CDP cục bộ (gồm cả khung con plugin:// nội bộ)
-node cli.js watch
+node cli.js watch --live-only
 node cli.js watch --chinese
 node cli.js stop-watch
-
-# 3d. Bật/tắt giao diện tiếng Trung giản thể không sửa đĩa (tự chuyển sang chế độ CDP thời gian chạy khi macOS bật bảo vệ chữ ký, không sửa app.asar)
-node cli.js chinese:enable --live
-node cli.js chinese:disable --live
-
-# 3c. Kiểm tra và tải bản cập nhật không sửa đĩa, watch sẽ tiếp quản phiên bản mới sau khi xác thực
+node cli.js status
+node cli.js usage
+node cli.js launch-cli --account <email>
 node cli.js update --check-only
 node cli.js update
-
-# 4. Xem trạng thái cài đặt hiện tại và mức dùng ngữ cảnh phiên thời gian thực
-node cli.js status
-
-# 5. Khôi phục nguyên trạng tệp app.asar gốc trước khi cài đặt
-node cli.js restore
-
-# 6. Cài đặt với đường dẫn ứng dụng khách tùy chỉnh
-node cli.js install --path "<path-to-app.asar>"
-
-# 7. Xem / áp dụng / khôi phục nâng cao hệ thống (mức prompt, tiêu đề tiếng Trung, ngôn ngữ ứng dụng khách và hiển thị thương hiệu)
+node cli.js chinese:enable --live
+node cli.js chinese:disable --live
+node cli.js install --path "<path-to-app.asar>" --pure-meter-only
 node cli.js enhance-status
 node cli.js enhance --tier 3 --title on --brand english
 node cli.js enhance-restore
 ```
 
-Nếu `cli.js` trong thư mục tiện ích cũ không nhận lệnh `update`, hãy tải gói tiện ích mới có lệnh này từ [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), giải nén vào thư mục mới rồi chạy `node cli.js watch` tại đó. Cập nhật tiện ích độc lập với cập nhật ứng dụng Antigravity. Nếu chữ ký trên macOS đã bị hỏng, hãy cài lại ứng dụng khách chính thức và xác nhận tác vụ định kỳ chạy ổn định trước khi dùng `watch`.
+Nếu `cli.js` cũ không nhận `update` hay `install-plugin`, hãy tải bản mới nhất tại [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
+
+### Cách 4: Tiện ích VS Code (.vsix)
+
+Đã kiểm chứng trên **Visual Studio Code** với 21 ngôn ngữ và cách ly chặt chẽ theo workspace.
+
+- **Từ Release**: Tải `antigravity-context-viewer_<version>.vsix` và chạy `code --install-extension antigravity-context-viewer_<version>.vsix`.
+- **Biên dịch từ mã nguồn**: `npm run build:renderer && node scripts/build-vscode.js` (xuất tại `dist/vscode/`).
+- **Giới hạn**: Thanh trạng thái, thanh bên, tab đầy đủ, xuất phiên và mở trực tiếp tệp bộ nhớ/kỹ năng/MCP cục bộ. Tính năng riêng của desktop được ẩn.
 
 ---
 
@@ -237,7 +234,7 @@ Nếu `cli.js` trong thư mục tiện ích cũ không nhận lệnh `update`, h
 npm test
 ```
 
-Bộ kiểm thử bao phủ chống trùng lặp Token, vượt ngưỡng máy chủ, chuyển phiên, lỗi lưu trữ, cấu hình proxy, cài đặt gói đăng ký và trạng thái lớp kết xuất. Kiểm thử quét tệp đính kèm có thể chạy riêng bằng `python -m unittest attachment_scan_test.py`. Kiểm thử tự động không thay thế việc xác minh cài đặt và giao diện thực tế trên ứng dụng chủ.
+Chạy `npm test` cho toàn bộ bộ kiểm thử hồi quy và kiểm tra sạch mã. Kiểm thử bộ quét tệp đính kèm Python: `python -m unittest tests/attachment_scan_test.py`.
 
 ---
 
@@ -245,47 +242,46 @@ Bộ kiểm thử bao phủ chống trùng lặp Token, vượt ngưỡng máy c
 
 ```text
 antigravity-context-viewer/
-├── assets/                                 # Biểu tượng thương hiệu và tài nguyên ảnh động minh họa
-│   ├── icon-dark.png / icon-light.png      # Biểu tượng thích ứng giao diện tối/sáng
-│   └── promo/                              # Ảnh Hero README và 6 ảnh Animated WebP trình diễn tính năng
-├── asar-engine.js                          # Bộ đóng gói/giải nén ASAR thuần Node.js không phụ thuộc ngoài
-├── cli.js                                  # Giao diện dòng lệnh thống nhất (install / live / watch / status / check / restore / enhance*)
-├── install.js                              # Bộ điều phối tiêm ASAR và gắn nóng thời gian chạy
-├── restore.js                              # Bộ xác thực bản sao lưu gốc và khôi phục nguyên trạng
-├── meter-main.js                           # Hook cửa sổ tiến trình chính Electron và kênh IPC chỉ đọc
-├── meter-core.js                           # Bộ ước lượng ngữ cảnh, thống kê Token và tách từ
-├── meter-context-unlock.js                 # Bộ ghi lại chế độ độ dài ngữ cảnh Desktop/CLI và khôi phục an toàn
-├── meter-enhance.js                        # Bộ tinh chỉnh prompt hệ thống mức 0~4, chống ảo giác và thay thế đẳng dài tiêu đề tiếng Trung
-├── i18n/                                   # Từ điển tiếng Trung giản thể cho ứng dụng khách và runtime (zh-CN.json / i18n-runtime.js)
-├── unlock/                                 # Công cụ mở khóa đa nền tảng & tài liệu từ PR #3 (language-server & agy-cli)
-├── meter-renderer.js                       # Tệp đóng gói lớp kết xuất
-├── src/renderer/                           # Mã nguồn lớp kết xuất
-├── scripts/                                # Kịch bản dựng, đóng gói phát hành và benchmark
-├── meter-collector.js                      # Bộ đọc kho lưu trữ phiên cục bộ và trích xuất tệp đính kèm
-├── attachment_scan.py                      # Kịch bản lõi phân tích chỉ đọc mọi định dạng tệp đính kèm (Office / PDF / Code)
-├── AGENTS.md                               # Hướng dẫn cài đặt một chạm và kiểm chứng dành riêng cho AI Agent
-├── install.bat / install.sh                # Kịch bản cài đặt một chạm
-└── uninstall.bat / .sh                     # Kịch bản gỡ cài đặt và khôi phục một chạm
+├── cli.js                                  # Điểm vào CLI thống nhất (tương thích lib/ & ZIP phẳng)
+├── package.json / plugin.json / mcp_config.json # Tệp kê khai gói và plugin chính thức
+├── AGENTS.md                               # Hướng dẫn cài đặt & xác minh cho AI Agent
+├── README.md / LICENSE / THIRD_PARTY_NOTICES.md # README chính, giấy phép MIT & thông báo bên thứ ba
+├── install.bat / install.sh / uninstall.*  # Script cài đặt & khôi phục một chạm
+├── lib/                                    # 40 mô-đun runtime nội bộ (tự làm phẳng trong bản ZIP)
+│   ├── asar-engine.js                      # Bộ máy ASAR thuần Node.js không phụ thuộc
+│   ├── install.js / restore.js / host-guard.js # Trình cài ASAR, khôi phục & bảo vệ cập nhật
+│   ├── native-plugin-installer.js / live-host.js / live-i18n.js # Plugin gốc, cầu nối & CDP i18n
+│   ├── meter-main.js / meter-core.js / meter-collector.js / meter-storage.js # Hook, bộ đếm & SQLite
+│   ├── meter-accounts.js / meter-webhook.js / meter-cli-launcher.js # Hai khe, Webhook & CLI tách biệt
+│   ├── meter-session-export.js / meter-context-unlock.js / meter-enhance.js # Xuất, mở khóa & tăng cường
+│   ├── meter-renderer.js                   # Gói renderer đã biên dịch (từ src/renderer/)
+│   └── attachment_scan.py                  # Trình phân tích tệp đính kèm chỉ đọc (Office / PDF / Code)
+├── src/renderer/                           # Mã nguồn renderer mô-đun (gọn, 12 thẻ, 21 locales/)
+├── sidecars/panel/                         # Bảng Sidecar chính thức & điểm vào MCP nhẹ
+├── ide/vscode/                             # Mã nguồn VS Code & 21 tệp package.nls.*.json
+├── i18n/                                   # Từ điển & bộ máy bản địa hóa client
+├── autoguard/ / rehydrate/ / unlock/       # Hook PreToolUse, khôi phục sau nén & bộ công cụ mở khóa
+├── scripts/                                # Biên dịch, đóng gói 6 nền tảng/plugin/VSIX & kiểm định
+├── tests/                                  # Toàn bộ 143 kiểm thử hồi quy JS & kiểm thử Python
+├── assets/                                 # Biểu tượng sáng/tối & tài nguyên thương hiệu
+└── docs/                                   # Thiết kế, ghi chú phát hành, đóng góp & 20 ngôn ngữ docs/readme/
 ```
 
 ---
 
-## 🛡️ Bảo mật & Chương trình hỗ trợ cửa sổ gốc (Security & Transparency)
+## 🛡️ Bảo mật & Minh bạch (Security & Transparency)
 
-- **Mục đích sử dụng**: Thành phần tùy chọn `scripts/cli-window-helper.exe` trong gói phát hành Windows (mã nguồn duy nhất tại [scripts/cli-window-helper.cs](../../scripts/cli-window-helper.cs)) chỉ dùng để định vị cửa sổ console mới, căn giữa theo không gian làm việc hiện tại và đưa lên tiêu điểm tiền cảnh khi khởi chạy `agy` CLI từ cửa sổ bật lên của tiện ích; hoàn toàn không có logic kết nối mạng, lưu trú hay chạy ngầm.
-- **Nguồn dựng minh bạch (Không chứa tệp nhị phân biên dịch sẵn trong Git)**: Kho mã đã loại bỏ tệp biên dịch sẵn `scripts/cli-window-helper.exe` khỏi lịch sử theo dõi Git. Tệp nhị phân trong gói phát hành chỉ được biên dịch trực tiếp từ `scripts/cli-window-helper.cs` và kiểm tra SHA-256 theo một trong hai cách:
-  1. GitHub Actions (`.github/workflows/release.yml`) biên dịch trực tiếp trên runner `windows-latest` bằng `.NET Framework 4.0`, tạo tệp kiểm tra `.sha256` và đối chiếu khớp giữa các job trước khi đóng vào gói ZIP Windows;
-  2. Khi chạy cục bộ `node scripts/package-release.js` hoặc chạy `node cli.js install` từ cây mã nguồn, hệ thống gọi trực tiếp `csc.exe` cục bộ để biên dịch vào thư mục tạm của hệ điều hành (không ghi vào cây mã nguồn, không dùng `.exe` tồn dư).
-- **Chuỗi công cụ & lệnh tự biên dịch lại**: Dựa trên `.NET Framework 4.0` tích hợp sẵn trên Windows, bạn có thể kiểm tra mã nguồn và tự biên dịch lại bất cứ lúc nào:
+- **Mục đích**: Thành phần tùy chọn `scripts/cli-window-helper.exe` (mã nguồn duy nhất [`scripts/cli-window-helper.cs`](../../scripts/cli-window-helper.cs)) chỉ căn giữa và lấy tiêu điểm cửa sổ `agy` CLI mới, không mạng hay chạy nền.
+- **Nguồn gốc xác minh được**: Không lưu tệp nhị phân dựng sẵn trong Git; biên dịch từ nguồn trên GitHub Actions (`windows-latest`, `.NET Framework 4.0`) kèm `.sha256`.
+- **Biên dịch thủ công**:
   ```powershell
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
-- **Lưu ý về cảnh báo phần mềm diệt virus**: Vì đây là tệp nhị phân hỗ trợ gốc khoảng 15 KB chưa ký số và gọi các API `keybd_event`, `AttachThreadInput`, `AllowSetForegroundWindow`, `CreateToolhelp32Snapshot` cùng `Process.Start("cmd.exe")`, một số trình diệt virus có thể báo cảnh báo nghi ngờ theo phân tích hành vi (lưu ý: biên dịch trực tiếp trên CI đảm bảo nguồn gốc minh bạch, nhưng **không đảm bảo mọi phần mềm diệt virus đều ngừng báo cảnh báo**).
-- **Chế độ hạ cấp tùy chọn không cần tắt diệt virus**: Nếu bạn không muốn giữ bất kỳ tệp `.exe` nào hoặc tệp bị chặn, không cần tắt phần mềm bảo mật hay mua chứng chỉ ký số; chỉ cần xóa `cli-window-helper.exe` (tại `scripts/cli-window-helper.exe` trong thư mục cài đặt hoặc `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`). Khi `meter-cli-launcher.js` phát hiện helper bị thiếu hoặc lỗi, nó sẽ tự động chuyển sang mở trực tiếp console Windows chuẩn `cmd.exe /d /k`, mọi tính năng khởi chạy CLI và hội thoại vẫn hoạt động bình thường (chỉ không tự căn giữa hay ép cửa sổ lên trước).
+- **Cảnh báo diệt virus & dự phòng an toàn**: Xóa `scripts/cli-window-helper.exe` hoặc `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, `lib/meter-cli-launcher.js` sẽ tự chuyển sang `cmd.exe /d /k`.
 
 ---
 
-## 🤝 Cộng đồng, Ghi nhận đóng góp & Hỗ trợ (Community & Acknowledgements)
+## 🤝 Cộng đồng & Ghi nhận (Community & Acknowledgements)
 
 - **[LINUX DO](https://linux.do/)**: Dự án ủng hộ và đồng hành cùng cộng đồng LINUX DO, hoan nghênh mọi thành viên trao đổi và thảo luận.
 - **Giải pháp mở khóa ngữ cảnh gốc**: Cảm ơn **Linux.do @23375** đã công bố phân tích giới hạn độ dài ngữ cảnh và hướng vá lỗi (<https://linux.do/t/topic/3117832>).
@@ -305,11 +301,12 @@ antigravity-context-viewer/
 - **Đóng góp PR chu kỳ v0.9.4**: Cảm ơn **[@YL1N](https://github.com/YL1N)** ([PR #155](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/155) · [PR #168](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/168)), **[@c30w](https://github.com/c30w)** ([PR #167](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/167)), **[@molo-wzq](https://github.com/molo-wzq)** ([PR #165](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/165)), **[@xavix-bit](https://github.com/xavix-bit)** ([PR #163](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/163)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #159](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/159)), **[@shingoxy](https://github.com/shingoxy)** ([PR #157](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/157)), **[@nanyeglm](https://github.com/nanyeglm)** ([PR #148](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/148)), **[@NearCai](https://github.com/NearCai)** ([PR #130](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/130) · [PR #137](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/137) · [PR #138](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/138)), **[@Suzukitakeko](https://github.com/Suzukitakeko)** ([PR #132](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/132) · [PR #133](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/133)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #131](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/131)), **[@fanglaosi](https://github.com/fanglaosi)** ([PR #134](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/134)), **[@deity6](https://github.com/deity6)** ([PR #121](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/121)), **[@lzk1999](https://github.com/lzk1999)** ([PR #120](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/120)) và **[@Boyi-Yu](https://github.com/Boyi-Yu)** ([PR #169](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/169)).
 - **v0.9.6–v1.0.0 PR & Issue Contributors**: Thanks to **[@lautumn1990](https://github.com/lautumn1990)** ([PR #174](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/174) · [PR #176](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/176)), **[@feizaodemon](https://github.com/feizaodemon)** ([PR #177](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/177) · [PR #178](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/178)), **[@JacyWang1128](https://github.com/JacyWang1128)** ([PR #180](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/180)), **[@mbzmr](https://github.com/mbzmr)** ([PR #182](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/182) · [PR #183](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/183) · [PR #190](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/190)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #184](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/184) · [PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@Cshvee](https://github.com/Cshvee)** ([PR #185](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/185) · [Issue #186](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/186)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #187](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/187)), **[@Leo-John233](https://github.com/Leo-John233)**, and **[@wyl2607](https://github.com/wyl2607)**.
 - **v1.0.1 PR & Issue Contributors**: Thanks to **[@wenbaolu6666-design](https://github.com/wenbaolu6666-design)** ([PR #196](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/196) · [Issue #195](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/195)), **[@rikfish163-rgb](https://github.com/rikfish163-rgb)** ([PR #191](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/191)), **[@awasllll0317](https://github.com/awasllll0317)** ([Issue #192](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/192)), and **[@EucalyZ](https://github.com/EucalyZ)** ([Issue #193](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/193)).
+- **Người đóng góp PR & Issue v1.0.2–v1.0.23**: Cảm ơn **[@NUTTCHGROUP](https://github.com/NUTTCHGROUP)** ([PR #199](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/199) · [PR #200](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/200) · [PR #220](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/220) · [PR #221](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/221) · [PR #222](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/222) · [PR #223](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/223)), **[@XiangYu-BD](https://github.com/XiangYu-BD)** ([PR #205](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/205)), **[@china-ztl](https://github.com/china-ztl)** ([PR #209](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/209)), **[@ofri-peretz](https://github.com/ofri-peretz)** ([PR #226](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/226)), **[@keaihh0325](https://github.com/keaihh0325)** ([PR #227](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/227)), **[@c30w](https://github.com/c30w)** ([PR #236](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/236) · [PR #248](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/248)), **[@Blackwatch927](https://github.com/Blackwatch927)** ([PR #239](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/239) · [PR #241](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/241) · [PR #254](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/254) · [PR #255](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/255) · [PR #256](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/256)), **[@Jia131313](https://github.com/Jia131313)** ([PR #240](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/240)), **[@EucalyZ](https://github.com/EucalyZ)** ([PR #243](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/243)), **[@Norman-w](https://github.com/Norman-w)** ([PR #247](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/247) · [Issue #246](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/246)), **[@davidfu-dev](https://github.com/davidfu-dev)** ([PR #249](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/249)), **[@Cloudy0717](https://github.com/Cloudy0717)** ([PR #250](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/250) · [PR #257](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/257)), **[@2730184513](https://github.com/2730184513)** ([PR #260](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/260) · [PR #261](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/261)), **[@pinelliazz](https://github.com/pinelliazz)** ([PR #262](https://github.com/elviscjn-cjn/antigravity-context-viewer/pull/262) · [Issue #252](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/252)), **[@M-Yi-M](https://github.com/M-Yi-M)** ([Issue #266](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/266)), **[@RingoCrystal](https://github.com/RingoCrystal)** ([Issue #264](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/264) · [Issue #265](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/265)), **[@songerzj](https://github.com/songerzj)** ([Issue #263](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/263)), **[@Dabuguo9jiaru](https://github.com/Dabuguo9jiaru)** ([Issue #242](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/242)) và **[@xinluoxueyuan](https://github.com/xinluoxueyuan)** ([Issue #230](https://github.com/elviscjn-cjn/antigravity-context-viewer/issues/230)).
 - **Nguồn thượng nguồn bản địa hóa ứng dụng khách**: Bản dịch tiếng Trung của giao diện Antigravity dựa trên [Antigravity-Chinese-Localization](https://github.com/antigravity-cn-community/Antigravity-Chinese-Localization) (Release `v2.34.0`), cảm ơn aabbWei và các đóng góp viên của antigravity-cn-community. Xem thông báo giấy phép và bản quyền tại [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
 
-### 👥 Bức tường ảnh đại diện người đóng góp (Contributor Avatars)
+### 👥 Ảnh đại diện người đóng góp (Contributor Avatars)
 
-Sắp xếp theo thứ tự gửi PR đầu tiên. Nhấp vào ảnh đại diện để mở trang GitHub tương ứng.
+Sắp xếp theo PR hoặc đóng góp issue đầu tiên. Nhấp vào ảnh đại diện để mở trang GitHub.
 
 <p align="center">
   <a href="https://github.com/anyu0804" title="anyu0804"><img src="https://github.com/anyu0804.png?size=80" width="40" height="40" alt="anyu0804"></a>
@@ -379,6 +376,19 @@ Sắp xếp theo thứ tự gửi PR đầu tiên. Nhấp vào ảnh đại di�
   <a href="https://github.com/wenbaolu6666-design" title="wenbaolu6666-design"><img src="https://github.com/wenbaolu6666-design.png?size=80" width="40" height="40" alt="wenbaolu6666-design"></a>
   <a href="https://github.com/awasllll0317" title="awasllll0317"><img src="https://github.com/awasllll0317.png?size=80" width="40" height="40" alt="awasllll0317"></a>
   <a href="https://github.com/EucalyZ" title="EucalyZ"><img src="https://github.com/EucalyZ.png?size=80" width="40" height="40" alt="EucalyZ"></a>
+  <a href="https://github.com/NUTTCHGROUP" title="NUTTCHGROUP"><img src="https://github.com/NUTTCHGROUP.png?size=80" width="40" height="40" alt="NUTTCHGROUP"></a>
+  <a href="https://github.com/XiangYu-BD" title="XiangYu-BD"><img src="https://github.com/XiangYu-BD.png?size=80" width="40" height="40" alt="XiangYu-BD"></a>
+  <a href="https://github.com/china-ztl" title="china-ztl"><img src="https://github.com/china-ztl.png?size=80" width="40" height="40" alt="china-ztl"></a>
+  <a href="https://github.com/ofri-peretz" title="ofri-peretz"><img src="https://github.com/ofri-peretz.png?size=80" width="40" height="40" alt="ofri-peretz"></a>
+  <a href="https://github.com/Blackwatch927" title="Blackwatch927"><img src="https://github.com/Blackwatch927.png?size=80" width="40" height="40" alt="Blackwatch927"></a>
+  <a href="https://github.com/Norman-w" title="Norman-w"><img src="https://github.com/Norman-w.png?size=80" width="40" height="40" alt="Norman-w"></a>
+  <a href="https://github.com/Cloudy0717" title="Cloudy0717"><img src="https://github.com/Cloudy0717.png?size=80" width="40" height="40" alt="Cloudy0717"></a>
+  <a href="https://github.com/2730184513" title="2730184513"><img src="https://github.com/2730184513.png?size=80" width="40" height="40" alt="2730184513"></a>
+  <a href="https://github.com/M-Yi-M" title="M-Yi-M"><img src="https://github.com/M-Yi-M.png?size=80" width="40" height="40" alt="M-Yi-M"></a>
+  <a href="https://github.com/RingoCrystal" title="RingoCrystal"><img src="https://github.com/RingoCrystal.png?size=80" width="40" height="40" alt="RingoCrystal"></a>
+  <a href="https://github.com/songerzj" title="songerzj"><img src="https://github.com/songerzj.png?size=80" width="40" height="40" alt="songerzj"></a>
+  <a href="https://github.com/Dabuguo9jiaru" title="Dabuguo9jiaru"><img src="https://github.com/Dabuguo9jiaru.png?size=80" width="40" height="40" alt="Dabuguo9jiaru"></a>
+  <a href="https://github.com/xinluoxueyuan" title="xinluoxueyuan"><img src="https://github.com/xinluoxueyuan.png?size=80" width="40" height="40" alt="xinluoxueyuan"></a>
 </p>
 
 ## Tác giả

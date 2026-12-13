@@ -17,6 +17,10 @@ function resolveRuntimeDir(baseDir = __dirname) {
   if (fs.existsSync(path.join(packagedRuntime, 'ide-bridge.js'))) {
     return packagedRuntime;
   }
+  const repoLibRuntime = path.resolve(baseDir, '..', '..', 'lib');
+  if (fs.existsSync(path.join(repoLibRuntime, 'ide-bridge.js'))) {
+    return repoLibRuntime;
+  }
   return path.resolve(baseDir, '..', '..');
 }
 
@@ -282,7 +286,8 @@ function createExtensionController(vscodeApi, options = {}) {
     if (clean === 'en' || clean === 'zh-CN' || clean === 'zh-TW') return null;
     const candidates = [
       path.join(runtimeDir, 'locales', `${clean}.json`),
-      path.join(runtimeDir, 'src', 'renderer', 'locales', `${clean}.json`)
+      path.join(runtimeDir, 'src', 'renderer', 'locales', `${clean}.json`),
+      path.join(runtimeDir, '..', 'src', 'renderer', 'locales', `${clean}.json`)
     ];
     for (const p of candidates) {
       try {

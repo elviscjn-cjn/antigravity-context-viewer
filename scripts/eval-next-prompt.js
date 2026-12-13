@@ -17,7 +17,7 @@ const {
   buildPredictionContext,
   buildPredictionPrompts,
   predictNextPromptAsync
-} = require('../meter-next-prompt');
+} = require('../lib/meter-next-prompt');
 
 const EVAL_CASES = [
   // === 中文场景（9 条）===
