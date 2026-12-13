@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Cache dingin · melanjutkan sekarang menulis ulang ~{tok} cache, disarankan /compact atau salin prompt serah terima",
   "fsp.tok.cacheWrite": "Tulis Cache",
   "fsp.tok.cacheRewriteBadge": "Tulis ulang cache {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Perubahan set alat atau instruksi dinamis di tengah sesi memicu {n} penulisan ulang cache non-awal (total {tok} · {ratio}x puncak konteks dengan tarif 1.25x)"
+  "fsp.tok.cacheRewriteTip": "Perubahan set alat atau instruksi dinamis di tengah sesi memicu {n} penulisan ulang cache non-awal (total {tok} · {ratio}x puncak konteks dengan tarif 1.25x)",
+  "fsp.src.ballastSummary": "Basis tetap {ballast} ({pct}%) · Bersih +{net}",
+  "fsp.src.ballastHeavyBadge": "Basis berat {pct}%",
+  "fsp.src.ballastTopTip": "Item basis residen teratas: {items}",
+  "compactRightPane.ballastSummary": "Basis tetap {ballast} ({pct}%) · Bersih sesi +{net}",
+  "compactRightPane.ballastHeavyBadge": "Basis berat {pct}%",
+  "compactRightPane.ballastTopTip": "Item basis residen teratas: {items}"
 }

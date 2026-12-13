@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "कैश ठंडा · अभी जारी रखने पर ~{tok} कैश पुनः लिखा जाएगा, पहले /compact करें या हैंडऑफ़ प्रॉम्प्ट कॉपी करें",
   "fsp.tok.cacheWrite": "कैश लेखन",
   "fsp.tok.cacheRewriteBadge": "कैश पुनर्लेखन {ratio}x",
-  "fsp.tok.cacheRewriteTip": "सत्र के बीच टूलसेट या गतिशील निर्देश बदलने से {n} गैर-प्रारंभिक कैश पुनर्लेखन हुए (कुल {tok} · शिखर संदर्भ का {ratio}x, 1.25x दर पर)"
+  "fsp.tok.cacheRewriteTip": "सत्र के बीच टूलसेट या गतिशील निर्देश बदलने से {n} गैर-प्रारंभिक कैश पुनर्लेखन हुए (कुल {tok} · शिखर संदर्भ का {ratio}x, 1.25x दर पर)",
+  "fsp.src.ballastSummary": "स्थिर आधार {ballast} ({pct}%) · शुद्ध +{net}",
+  "fsp.src.ballastHeavyBadge": "भारी आधार {pct}%",
+  "fsp.src.ballastTopTip": "शीर्ष स्थायी आधार मदें: {items}",
+  "compactRightPane.ballastSummary": "स्थिर आधार {ballast} ({pct}%) · सत्र शुद्ध +{net}",
+  "compactRightPane.ballastHeavyBadge": "भारी आधार {pct}%",
+  "compactRightPane.ballastTopTip": "शीर्ष स्थायी आधार मदें: {items}"
 }

@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "แคชเย็นแล้ว · หากคุยต่อทันทีจะต้องเขียนแคชใหม่ ~{tok} แนะนำให้ /compact หรือคัดลอกข้อความส่งต่องานก่อน",
   "fsp.tok.cacheWrite": "เขียนแคช",
   "fsp.tok.cacheRewriteBadge": "เขียนแคชซ้ำ {ratio}x",
-  "fsp.tok.cacheRewriteTip": "การเปลี่ยนชุดเครื่องมือหรือคำสั่งไดนามิกกลางเซสชันทำให้เกิดการเขียนแคชซ้ำที่ไม่ใช่รอบแรก {n} ครั้ง (รวม {tok} · {ratio}x ของบริบทสูงสุดในอัตรา 1.25x)"
+  "fsp.tok.cacheRewriteTip": "การเปลี่ยนชุดเครื่องมือหรือคำสั่งไดนามิกกลางเซสชันทำให้เกิดการเขียนแคชซ้ำที่ไม่ใช่รอบแรก {n} ครั้ง (รวม {tok} · {ratio}x ของบริบทสูงสุดในอัตรา 1.25x)",
+  "fsp.src.ballastSummary": "ฐานคงที่ {ballast} ({pct}%) · สุทธิ +{net}",
+  "fsp.src.ballastHeavyBadge": "ฐานหนัก {pct}%",
+  "fsp.src.ballastTopTip": "รายการฐานประจำสูงสุด: {items}",
+  "compactRightPane.ballastSummary": "ฐานคงที่ {ballast} ({pct}%) · สุทธิเซสชัน +{net}",
+  "compactRightPane.ballastHeavyBadge": "ฐานหนัก {pct}%",
+  "compactRightPane.ballastTopTip": "รายการฐานประจำสูงสุด: {items}"
 }

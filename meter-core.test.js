@@ -7174,3 +7174,75 @@ test('V22-P0-1: buildFullSessionLedger closes cacheWriteTokens identity across t
   assert.equal(subStats.cacheWriteTokens, 32000);
   assert.equal(subStats.totalTokens, 400 + 32000 + 60000 + 900);
 });
+
+test('V22-P1-1: computeHarnessBallastRatio enforces >=30k absolute ballast floor to eliminate turn-1 false positives and ranks Top 3 resident items', () => {
+  const { computeHarnessBallastRatio, buildFullSessionLedger } = require('./meter-core');
+
+  // 1) 轻量新会话第 1 轮 (ballast=12k, used=14k, limit=200k -> shareOfUsedPct=85.7%)：绝对体量 <30k，绝不误报 heavyWarn
+  const lightTurn1 = computeHarnessBallastRatio({
+    residentTokens: 12000,
+    usedTokens: 14000,
+    limitTokens: 200000,
+    items: [
+      { key: 'system', label: 'System Prompt', tokens: 7000, resident: true },
+      { key: 'tools', label: 'Tools', tokens: 5000, resident: true },
+      { key: 'dialogue', label: 'Dialogue', tokens: 2000, resident: false }
+    ]
+  });
+  assert.equal(lightTurn1.active, true);
+  assert.equal(lightTurn1.ballastTokens, 12000);
+  assert.equal(lightTurn1.sessionNetTokens, 2000);
+  assert.equal(lightTurn1.shareOfUsedPct, 85.7);
+  assert.equal(lightTurn1.shareOfWindowPct, 6.0);
+  assert.equal(lightTurn1.heavyWarn, false, 'ballast < 30,000 时即使占比 85.7% 也绝不可误报 heavyWarn');
+
+  // 2) 重型底座会话 (ballast=44k, used=60k, limit=200k -> shareOfUsedPct=73.3%, shareOfWindowPct=22.0%)：精准报警并返回 Top 3
+  const heavy = computeHarnessBallastRatio({
+    residentTokens: 44000,
+    usedTokens: 60000,
+    limitTokens: 200000,
+    injectedItems: [
+      { name: 'mcp_figma_schema', category: 'tools', tokens: 18500 },
+      { name: 'AGENTS.md', category: 'rules', tokens: 11200 },
+      { name: 'frontend-design/SKILL.md', category: 'skills', tokens: 6400 },
+      { name: 'minor-rule.md', category: 'rules', tokens: 1900 },
+      { name: 'session-note', category: 'dialogue', tokens: 15000 } // 非 resident 分类必须排除
+    ],
+    items: [
+      { key: 'system', label: 'System Prompt', tokens: 6000, resident: true },
+      { key: 'tools', label: 'Tools', tokens: 18500, resident: true }
+    ]
+  });
+  assert.equal(heavy.active, true);
+  assert.equal(heavy.heavyWarn, true);
+  assert.equal(heavy.ballastTokens, 44000);
+  assert.equal(heavy.sessionNetTokens, 16000);
+  assert.equal(heavy.shareOfUsedPct, 73.3);
+  assert.equal(heavy.shareOfWindowPct, 22.0);
+  assert.deepEqual(
+    heavy.topBallastItems.map((x) => x.name),
+    ['mcp_figma_schema', 'AGENTS.md', 'frontend-design/SKILL.md'],
+    '应按 tokens 降序返回常驻分类 Top 3 并排除动态对话项'
+  );
+
+  // 3) 验证 buildFullSessionLedger 自动挂载 contextStructure.ballastSummary 与 residentTokens 同源一致
+  const ledger = buildFullSessionLedger({
+    contextUsed: 60000,
+    contextBudget: 200000,
+    contextFromDb: {
+      usedTokens: 60000,
+      maxTokens: 200000,
+      groups: [
+        { label: 'System Prompt', tokens: 10000, children: [] },
+        { label: 'MCP Tools', tokens: 22000, children: [{ label: 'mcp_github', tokens: 22000 }] },
+        { label: 'Rules', tokens: 12000, children: [{ label: 'AGENTS.md', tokens: 12000 }] },
+        { label: 'Chat Messages', tokens: 16000, children: [] }
+      ]
+    }
+  });
+  assert.ok(ledger.contextStructure.ballastSummary);
+  assert.equal(ledger.contextStructure.ballastSummary.ballastTokens, ledger.contextStructure.residentTokens);
+  assert.equal(ledger.contextStructure.ballastSummary.ballastTokens, 44000);
+  assert.equal(ledger.contextStructure.ballastSummary.sessionNetTokens, 16000);
+  assert.equal(ledger.contextStructure.ballastSummary.heavyWarn, true);
+});

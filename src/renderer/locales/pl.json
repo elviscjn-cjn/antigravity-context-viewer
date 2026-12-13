@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Cache zimny · kontynuacja przepisze ~{tok} do cache, rozważ /compact lub skopiuj prompt przekazania",
   "fsp.tok.cacheWrite": "Zapis pamięci podręcznej",
   "fsp.tok.cacheRewriteBadge": "Nadpisanie cache {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Zmiany zestawu narzędzi lub dynamicznych instrukcji w trakcie sesji wywołały {n} niepoczątkowych zapisów cache (łącznie {tok} · {ratio}x szczytu kontekstu w stawce 1.25x)"
+  "fsp.tok.cacheRewriteTip": "Zmiany zestawu narzędzi lub dynamicznych instrukcji w trakcie sesji wywołały {n} niepoczątkowych zapisów cache (łącznie {tok} · {ratio}x szczytu kontekstu w stawce 1.25x)",
+  "fsp.src.ballastSummary": "Stała baza {ballast} ({pct}%) · Netto +{net}",
+  "fsp.src.ballastHeavyBadge": "Ciężka baza {pct}%",
+  "fsp.src.ballastTopTip": "Największe stałe elementy bazy: {items}",
+  "compactRightPane.ballastSummary": "Stała baza {ballast} ({pct}%) · Netto sesji +{net}",
+  "compactRightPane.ballastHeavyBadge": "Ciężka baza {pct}%",
+  "compactRightPane.ballastTopTip": "Największe stałe elementy bazy: {items}"
 }

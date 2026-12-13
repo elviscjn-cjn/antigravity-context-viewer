@@ -1081,7 +1081,7 @@
         nowMs: Date.now(), firstActivityMs: 0, lastActivityMs: 0, timelineAnchorMs: Date.now(), isTimelineLiveAnchored: true, sessionSpanSec: 0,
         requests: [], asc: [], steps: [], commands: [], files: [], events: [], prompts: [],
         agents: [], hasSubagentActivity: false, contextUsed: 0, contextLimit: 512000, compactThreshold: 496640,
-        contextStructure: { source: 'none', isEstimated: true, usedTokens: 0, maxTokens: 512000, residentTokens: 0, dynamicTokens: 0, items: [], injectedItems: [], growthSources: [] },
+        contextStructure: { source: 'none', isEstimated: true, usedTokens: 0, maxTokens: 512000, residentTokens: 0, dynamicTokens: 0, items: [], injectedItems: [], growthSources: [], ballastSummary: { active: false, heavyWarn: false, ballastTokens: 0, sessionNetTokens: 0, effectiveUsed: 0, shareOfUsedPct: 0, shareOfWindowPct: null, topBallastItems: [] } },
         readSearchLogs: [], programStats: [], flowSamples: [], fieldCoverage: [],
         taskProgress: null, attachments: [], unreadableAttachments: 0, toolExecEstimated: false, isLiveStreaming: false, idleSec: null, runningCount: 0,
         cacheRewriteAlert: { active: false, warn: false, rewriteMultiplier: 0, totalCacheWriteTokens: 0, peakContextTokens: 0, rewriteReqCount: 0, rewriteReqNums: [] },
@@ -3564,13 +3564,45 @@
           }
           const actCat = emk('cat');
           const actMr = getScopeVal('mrange');
+          const cs = ld.contextStructure;
+          const core = getCore();
+          const bs = cs.ballastSummary || (core && typeof core.computeHarnessBallastRatio === 'function'
+            ? core.computeHarnessBallastRatio({
+              residentTokens: cs.residentTokens,
+              usedTokens: ld.contextUsed,
+              limitTokens: ld.contextLimit,
+              items: cs.items,
+              injectedItems: cs.injectedItems
+            })
+            : null);
+          let ballastMetaHtml = '';
+          if (bs && bs.active) {
+            const pctRound = Math.round(bs.shareOfUsedPct);
+            const summaryLine = tr('fsp.src.ballastSummary', {
+              ballast: formatTokK(bs.ballastTokens),
+              pct: pctRound,
+              net: formatTokK(bs.sessionNetTokens)
+            });
+            const topItemsText = (bs.topBallastItems || []).map((it) => {
+              const catLbl = tr(`fsp.cat.${it.category}`);
+              const dispName = (it.name === it.category && catLbl !== `fsp.cat.${it.category}`) ? catLbl : it.name;
+              return `${dispName} (${formatTokK(it.tokens)})`;
+            }).join(', ');
+            const tipTxt = topItemsText ? tr('fsp.src.ballastTopTip', { items: topItemsText }) : summaryLine;
+            const heavyBadgeHtml = bs.heavyWarn
+              ? ` <span class="fsp-wa" data-testid="fsp-ballast-heavy-badge" title="${escHtml(tipTxt)}">${escHtml(tr('fsp.src.ballastHeavyBadge', { pct: pctRound }))}</span>`
+              : '';
+            ballastMetaHtml = iw >= 420
+              ? `${escHtml(summaryLine)}${heavyBadgeHtml}`
+              : `${escHtml(formatTokK(ld.contextUsed))}/${escHtml(formatTokK(ld.contextLimit))}${heavyBadgeHtml}`;
+          }
           meta = actCat
             ? `<span class="fsp-fc">${escHtml(tr(`fsp.cat.${actCat}`))}</span>`
             : (actMr
               ? `<span class="fsp-fc">${escHtml(actMr)}K</span>`
-              : (iw >= 420
+              : (ballastMetaHtml || (iw >= 420
                 ? `${escHtml(tr('fsp.src.residentAttr'))} ${escHtml(formatTokK(ld.contextStructure.residentTokens))} · ${escHtml(formatTokK(ld.contextUsed))} / ${escHtml(formatTokK(ld.contextLimit))}`
-                : `${escHtml(formatTokK(ld.contextUsed))}/${escHtml(formatTokK(ld.contextLimit))}`));
+                : `${escHtml(formatTokK(ld.contextUsed))}/${escHtml(formatTokK(ld.contextLimit))}`)));
         } else if (id === 'context-events') {
           meta = iw < 360 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
         } else if (id === 'file-radar') {

@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Кэш остыл · продолжение перезапишет ~{tok} в кэш, рекомендуется /compact или скопировать промпт передачи",
   "fsp.tok.cacheWrite": "Запись кэша",
   "fsp.tok.cacheRewriteBadge": "Перезапись кэша {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Изменения набора инструментов или динамических инструкций вызвали {n} непервичных перезаписей кэша (всего {tok} · {ratio}x от пика по тарифу 1.25x)"
+  "fsp.tok.cacheRewriteTip": "Изменения набора инструментов или динамических инструкций вызвали {n} непервичных перезаписей кэша (всего {tok} · {ratio}x от пика по тарифу 1.25x)",
+  "fsp.src.ballastSummary": "База {ballast} ({pct}%) · Прирост +{net}",
+  "fsp.src.ballastHeavyBadge": "Тяжёлая база {pct}%",
+  "fsp.src.ballastTopTip": "Крупнейшие постоянные элементы базы: {items}",
+  "compactRightPane.ballastSummary": "База {ballast} ({pct}%) · Прирост сессии +{net}",
+  "compactRightPane.ballastHeavyBadge": "Тяжёлая база {pct}%",
+  "compactRightPane.ballastTopTip": "Крупнейшие постоянные элементы базы: {items}"
 }

@@ -5009,6 +5009,9 @@ const PANEL_I18N = {
   'fsp.tok.cacheWrite': { 'zh-CN': "写缓存", 'zh-TW': "寫快取", en: "Cache Write" },
   'fsp.tok.cacheRewriteBadge': { 'zh-CN': "写缓存倍增 {ratio}x", 'zh-TW': "寫快取倍增 {ratio}x", en: "Cache rewrite {ratio}x" },
   'fsp.tok.cacheRewriteTip': { 'zh-CN': "中段工具集或动态指令变动导致 {n} 次非首轮请求重算写缓存 (累计 {tok} · 峰值上下文 {ratio}x，按 1.25x 计费)", 'zh-TW': "中段工具集或動態指令變動導致 {n} 次非首輪請求重算寫快取 (累計 {tok} · 峰值上下文 {ratio}x，依 1.25x 計費)", en: "Mid-session toolset or dynamic prompt shifts triggered {n} non-initial cache rewrites (total {tok} · {ratio}x peak context at 1.25x rate)" },
+  'fsp.src.ballastSummary': { 'zh-CN': "固定底座 {ballast} ({pct}%) · 净增 {net}", 'zh-TW': "固定底座 {ballast} ({pct}%) · 淨增 {net}", en: "Fixed base {ballast} ({pct}%) · Net +{net}" },
+  'fsp.src.ballastHeavyBadge': { 'zh-CN': "底座偏重 {pct}%", 'zh-TW': "底座偏重 {pct}%", en: "Heavy base {pct}%" },
+  'fsp.src.ballastTopTip': { 'zh-CN': "常驻底座占用 Top: {items}", 'zh-TW': "常駐底座佔用 Top: {items}", en: "Top resident base items: {items}" },
 };
 
 function tForLang(lang, key, vars = null) {

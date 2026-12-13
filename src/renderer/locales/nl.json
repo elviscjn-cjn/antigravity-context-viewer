@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Cache koud · nu doorgaan herschrijft ~{tok} cache, overweeg /compact of kopieer overdrachtsprompt",
   "fsp.tok.cacheWrite": "Cache schrijven",
   "fsp.tok.cacheRewriteBadge": "Cache herschreven {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Wijzigingen in toolset of dynamische instructies halverwege de sessie veroorzaakten {n} niet-initiële cache-herschrijvingen (totaal {tok} · {ratio}x piekcontext tegen 1.25x tarief)"
+  "fsp.tok.cacheRewriteTip": "Wijzigingen in toolset of dynamische instructies halverwege de sessie veroorzaakten {n} niet-initiële cache-herschrijvingen (totaal {tok} · {ratio}x piekcontext tegen 1.25x tarief)",
+  "fsp.src.ballastSummary": "Vaste basis {ballast} ({pct}%) · Netto +{net}",
+  "fsp.src.ballastHeavyBadge": "Zware basis {pct}%",
+  "fsp.src.ballastTopTip": "Grootste vaste basisitems: {items}",
+  "compactRightPane.ballastSummary": "Vaste basis {ballast} ({pct}%) · Sessie netto +{net}",
+  "compactRightPane.ballastHeavyBadge": "Zware basis {pct}%",
+  "compactRightPane.ballastTopTip": "Grootste vaste basisitems: {items}"
 }

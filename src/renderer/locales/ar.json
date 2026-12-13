@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "الذاكرة المؤقتة باردة · المتابعة الآن تعيد كتابة ~{tok} في الذاكرة المؤقتة، يُنصح بـ /compact أو نسخ ملخص التسليم",
   "fsp.tok.cacheWrite": "كتابة التخزين المؤقت",
   "fsp.tok.cacheRewriteBadge": "إعادة كتابة المؤقت {ratio}x",
-  "fsp.tok.cacheRewriteTip": "تغيرات الأدوات أو التعليمات الديناميكية منتصف الجلسة سببت {n} عمليات إعادة كتابة غير أولية للتخزين المؤقت (الإجمالي {tok} · {ratio}x من الذروة بسعر 1.25x)"
+  "fsp.tok.cacheRewriteTip": "تغيرات الأدوات أو التعليمات الديناميكية منتصف الجلسة سببت {n} عمليات إعادة كتابة غير أولية للتخزين المؤقت (الإجمالي {tok} · {ratio}x من الذروة بسعر 1.25x)",
+  "fsp.src.ballastSummary": "قاعدة ثابتة {ballast} ({pct}%) · صافي +{net}",
+  "fsp.src.ballastHeavyBadge": "قاعدة ثقيلة {pct}%",
+  "fsp.src.ballastTopTip": "أكبر عناصر القاعدة المقيمة: {items}",
+  "compactRightPane.ballastSummary": "قاعدة ثابتة {ballast} ({pct}%) · صافي الجلسة +{net}",
+  "compactRightPane.ballastHeavyBadge": "قاعدة ثقيلة {pct}%",
+  "compactRightPane.ballastTopTip": "أكبر عناصر القاعدة المقيمة: {items}"
 }

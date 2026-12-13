@@ -2118,3 +2118,109 @@ test('V21-P1-1: 精简面板 Prompt Cache 5m 保温胶囊零空转刷新、周�
     globalThis.__AG_NORMALIZE_PANEL_LANG__ = prevNormLang;
   }
 });
+
+test('V22-P1-1: 精简面板开场固定底座税占比 (Harness Ballast Ratio) 轻量首轮防误报、重型底座微标/Top 3 Tooltip 与 21 语覆盖', () => {
+  const localesDir = path.join(__dirname, 'src/renderer/locales');
+  const localeFiles = fs.readdirSync(localesDir).filter((f) => f.endsWith('.json')).sort();
+  const prevLocalize = globalThis.__AG_LOCALIZE_DICT__;
+  const prevNormLang = globalThis.__AG_NORMALIZE_PANEL_LANG__;
+  const bundles = {};
+  for (const lf of localeFiles) {
+    bundles[lf.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+  }
+  const all21 = ['zh-CN', 'zh-TW', 'en', ...Object.keys(bundles)];
+  globalThis.__AG_NORMALIZE_PANEL_LANG__ = (l) => (all21.includes(l) ? l : 'zh-CN');
+  globalThis.__AG_LOCALIZE_DICT__ = (lang, triDict, ns) => {
+    if (lang === 'zh-CN' || lang === 'zh-TW' || lang === 'en') return triDict[lang];
+    const b = bundles[lang] || {};
+    const out = {};
+    for (const [k, enVal] of Object.entries(triDict.en)) {
+      out[k] = b[`${ns}.${k}`] || enVal;
+    }
+    return out;
+  };
+  try {
+    // 1) 21 语格式化无占位符残留校验
+    for (const lang of all21) {
+      const view = compactMod.formatBallastSummaryView({
+        active: true,
+        heavyWarn: true,
+        ballastTokens: 44000,
+        sessionNetTokens: 16000,
+        effectiveUsed: 60000,
+        shareOfUsedPct: 73.3,
+        shareOfWindowPct: 22.0,
+        topBallastItems: [
+          { name: 'mcp_figma', category: 'mcpTools', tokens: 20000 },
+          { name: 'AGENTS.md', category: 'memoryFiles', tokens: 14000 }
+        ]
+      }, lang);
+      assert.ok(view.summaryText.length > 0 && !/\{\w+\}/.test(view.summaryText), `${lang} summaryText 不得残留占位符`);
+      assert.ok(view.heavyBadgeText.includes('73%') && !/\{\w+\}/.test(view.heavyBadgeText), `${lang} heavyBadgeText 应含 73%`);
+      assert.ok(view.tooltip.includes('mcp_figma') && !/\{\w+\}/.test(view.tooltip), `${lang} tooltip 应包含 Top 常驻项`);
+    }
+
+    // 2) DOM 渲染核验：轻量首轮 (12k / 14k) 不挂载偏重微标，重型底座 (44k / 60k) 挂载偏重微标与合并 Tooltip
+    const { doc, MockMutationObserver } = createMockDom();
+    const prevMO = global.MutationObserver;
+    global.MutationObserver = MockMutationObserver;
+    try {
+      const overview = doc.createElement('div');
+      overview.setAttribute('data-testid', 'overview-panel');
+      const scrollBox = doc.createElement('div');
+      scrollBox.className = 'flex flex-col overflow-y-auto divide-y divide-border';
+      overview.appendChild(scrollBox);
+      doc.body.appendChild(overview);
+
+      const ctrl = compactMod.createCompactRightPaneController({ document: doc });
+      const qIdle = compactMod.buildCompactQuotaModel({ lang: 'zh-CN', quotaView: { syncState: 'idle', pools: [] } });
+
+      const ctxLight = compactMod.buildCompactContextModel({
+        lang: 'zh-CN',
+        rpDetail: { sessionId: 's-light', usedTokens: 14000, usedSource: 'reported', limitTokens: 200000, recentTurns: [] },
+        dbContext: {
+          usedTokens: 14000,
+          maxTokens: 200000,
+          groups: [
+            { label: 'System Prompt', tokens: 7000, children: [] },
+            { label: 'Rules', tokens: 5000, children: [{ label: 'AGENTS.md', tokens: 5000 }] },
+            { label: 'Chat Messages', tokens: 2000, children: [] }
+          ]
+        }
+      });
+      assert.equal(ctxLight.ballastSummary.heavyWarn, false);
+      ctrl.render(ctxLight, qIdle, { force: true });
+      assert.equal(doc.querySelector('[data-testid="ag-compact-ballast-badge"]'), null, '轻量首轮不得渲染偏重微标');
+      const barLight = doc.querySelector('[data-testid="ag-compact-bar-wrap"]');
+      assert.ok(barLight && barLight.title.includes('固定底座'), '拆解进度条 Tooltip 应展示固定底座与会话净增');
+
+      const ctxHeavy = compactMod.buildCompactContextModel({
+        lang: 'zh-CN',
+        rpDetail: { sessionId: 's-heavy', usedTokens: 60000, usedSource: 'reported', limitTokens: 200000, recentTurns: [] },
+        dbContext: {
+          usedTokens: 60000,
+          maxTokens: 200000,
+          groups: [
+            { label: 'System Prompt', tokens: 10000, children: [] },
+            { label: 'MCP Tools', tokens: 22000, children: [{ label: 'mcp_figma', tokens: 22000 }] },
+            { label: 'Rules', tokens: 12000, children: [{ label: 'AGENTS.md', tokens: 12000 }] },
+            { label: 'Chat Messages', tokens: 16000, children: [] }
+          ]
+        }
+      });
+      assert.equal(ctxHeavy.ballastSummary.heavyWarn, true);
+      ctrl.render(ctxHeavy, qIdle, { force: true });
+      const heavyBadge = doc.querySelector('[data-testid="ag-compact-ballast-badge"]');
+      assert.ok(heavyBadge, '重型底座 >=30k 应渲染偏重微标');
+      assert.equal(heavyBadge.textContent, '底座偏重 73%');
+      assert.ok(heavyBadge.title.includes('mcp_figma') && heavyBadge.title.includes('AGENTS.md'));
+
+      ctrl.dispose();
+    } finally {
+      global.MutationObserver = prevMO;
+    }
+  } finally {
+    globalThis.__AG_LOCALIZE_DICT__ = prevLocalize;
+    globalThis.__AG_NORMALIZE_PANEL_LANG__ = prevNormLang;
+  }
+});

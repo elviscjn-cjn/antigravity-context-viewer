@@ -14912,6 +14912,94 @@
     }).sort((a, b) => b.count - a.count || b.totalDurationSec - a.totalDurationSec);
   }
 
+  const RESIDENT_BALLAST_CATEGORIES = new Set([
+    'system', 'rules', 'skills', 'tools',
+    'systemTools', 'mcpTools', 'mcpInstructions', 'memoryFiles', 'injection'
+  ]);
+
+  /**
+   * V22-P1-1: 开场固定底座税占比与绝对体量防噪判定 (Harness Ballast Ratio)
+   */
+  function computeHarnessBallastRatio(opts = {}) {
+    const items = Array.isArray(opts?.items) ? opts.items : [];
+    const injectedItems = Array.isArray(opts?.injectedItems) ? opts.injectedItems : [];
+    let residentVal = opts?.residentTokens ?? opts?.ballastTokens;
+    if (residentVal === undefined || residentVal === null) {
+      residentVal = items.reduce((sum, it) => {
+        if (!it || typeof it !== 'object') return sum;
+        const catKey = String(it.category || it.key || '').trim();
+        if (it.resident === true || RESIDENT_BALLAST_CATEGORIES.has(catKey)) {
+          return sum + Math.max(0, Math.round(Number(it.tokens || 0) || 0));
+        }
+        return sum;
+      }, 0);
+    }
+    const ballastTokens = Math.max(0, Math.round(Number(residentVal || 0) || 0));
+    const rawUsed = Math.max(0, Math.round(Number(opts?.usedTokens ?? opts?.contextUsed ?? 0) || 0));
+    const effectiveUsed = Math.max(ballastTokens, rawUsed);
+    const sessionNetTokens = Math.max(0, effectiveUsed - ballastTokens);
+    const shareOfUsedPct = effectiveUsed > 0
+      ? Number(((ballastTokens / effectiveUsed) * 100).toFixed(1))
+      : 0;
+    const limitNum = Number(opts?.limitTokens ?? opts?.contextLimit ?? opts?.maxTokens ?? 0);
+    const shareOfWindowPct = (Number.isFinite(limitNum) && limitNum > 0)
+      ? Number(((ballastTokens / limitNum) * 100).toFixed(1))
+      : null;
+
+    const heavyWarn = Boolean(
+      ballastTokens >= 30000
+      && (
+        (shareOfWindowPct !== null && shareOfWindowPct >= 18)
+        || (effectiveUsed >= 45000 && shareOfUsedPct >= 40)
+      )
+    );
+
+    const injCandidates = [];
+    for (const x of injectedItems) {
+      if (!x || typeof x !== 'object') continue;
+      const cat = String(x.category || '').trim();
+      const tok = Math.max(0, Math.round(Number(x.tokens || 0) || 0));
+      const nm = String(x.name || x.label || '').trim();
+      if (!nm || !(tok > 0) || !RESIDENT_BALLAST_CATEGORIES.has(cat)) continue;
+      injCandidates.push({ name: nm, category: cat, tokens: tok });
+    }
+    injCandidates.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+
+    const topBallastItems = injCandidates.slice(0, 3);
+    if (topBallastItems.length < 3) {
+      const coveredCats = new Set(topBallastItems.map((it) => it.category));
+      const coveredNames = new Set(topBallastItems.map((it) => it.name.toLowerCase()));
+      const catFallbacks = [];
+      for (const it of items) {
+        if (!it || typeof it !== 'object') continue;
+        const cat = String(it.category || it.key || '').trim();
+        const tok = Math.max(0, Math.round(Number(it.tokens || 0) || 0));
+        if (!(tok > 0) || !(it.resident === true || RESIDENT_BALLAST_CATEGORIES.has(cat))) continue;
+        const nm = String(it.label || it.name || cat).trim();
+        if (!nm || coveredNames.has(nm.toLowerCase())) continue;
+        if (topBallastItems.length > 0 && coveredCats.has(cat)) continue;
+        catFallbacks.push({ name: nm, category: cat || 'system', tokens: tok });
+      }
+      catFallbacks.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+      for (const fb of catFallbacks) {
+        if (topBallastItems.length >= 3) break;
+        topBallastItems.push(fb);
+      }
+      topBallastItems.sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+    }
+
+    return {
+      active: Boolean(ballastTokens > 0 && effectiveUsed > 0),
+      heavyWarn,
+      ballastTokens,
+      sessionNetTokens,
+      effectiveUsed,
+      shareOfUsedPct,
+      shareOfWindowPct,
+      topBallastItems
+    };
+  }
+
   function decomposeRequestInputTokens(r) {
     const cw = Math.max(0, Math.round(Number(r?.cacheWriteTokens ?? r?.cacheCreationInputTokens ?? 0) || 0));
     const cr = Math.max(0, Math.round(Number(r?.cacheReadTokens ?? r?.cacheTokens ?? 0) || 0));
@@ -16087,6 +16175,13 @@
       }
     }
     contextStructure.injectedItems.sort((a, b) => b.tokens - a.tokens || (a.stepIndex ?? 999999) - (b.stepIndex ?? 999999));
+    contextStructure.ballastSummary = computeHarnessBallastRatio({
+      residentTokens: contextStructure.residentTokens,
+      usedTokens: latestCtxUsed,
+      limitTokens: contextLimit,
+      items: contextStructure.items,
+      injectedItems: contextStructure.injectedItems
+    });
 
     // 从真实步骤与请求派生上下文增长来源排行
     const classifyStepContextCat = (st) => {
@@ -17205,6 +17300,7 @@
     computePromptCacheWarmth,
     buildSessionHandoffPrompt,
     computeMidSessionCacheRewriteAlert,
+    computeHarnessBallastRatio,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
     normalizeFullPanelEventType,

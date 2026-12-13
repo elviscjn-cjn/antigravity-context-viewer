@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "캐시 만료됨 · 지금 이어서 대화하면 ~{tok} 캐시 재기록이 발생하므로 /compact 또는 인계 프롬프트 복사를 권장합니다",
   "fsp.tok.cacheWrite": "캐시 쓰기",
   "fsp.tok.cacheRewriteBadge": "캐시 재작성 {ratio}x",
-  "fsp.tok.cacheRewriteTip": "세션 중반 도구 세트 또는 동적 지침 변경으로 비초기 요청 {n}건에서 캐시 재작성 발생 (누적 {tok} · 최대 컨텍스트의 {ratio}x, 1.25x 과금)"
+  "fsp.tok.cacheRewriteTip": "세션 중반 도구 세트 또는 동적 지침 변경으로 비초기 요청 {n}건에서 캐시 재작성 발생 (누적 {tok} · 최대 컨텍스트의 {ratio}x, 1.25x 과금)",
+  "fsp.src.ballastSummary": "고정 베이스 {ballast} ({pct}%) · 순증 {net}",
+  "fsp.src.ballastHeavyBadge": "베이스 과다 {pct}%",
+  "fsp.src.ballastTopTip": "상주 베이스 상위 항목: {items}",
+  "compactRightPane.ballastSummary": "고정 베이스 {ballast} ({pct}%) · 세션 순증 {net}",
+  "compactRightPane.ballastHeavyBadge": "베이스 과다 {pct}%",
+  "compactRightPane.ballastTopTip": "상주 베이스 상위 항목: {items}"
 }

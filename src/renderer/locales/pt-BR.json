@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Cache frio · continuar agora regrava ~{tok} no cache, considere /compact ou copiar prompt de transição",
   "fsp.tok.cacheWrite": "Gravação de cache",
   "fsp.tok.cacheRewriteBadge": "Regravação cache {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Mudanças nas ferramentas ou instruções no meio da sessão geraram {n} regravações de cache não iniciais (total {tok} · {ratio}x do pico com tarifa 1.25x)"
+  "fsp.tok.cacheRewriteTip": "Mudanças nas ferramentas ou instruções no meio da sessão geraram {n} regravações de cache não iniciais (total {tok} · {ratio}x do pico com tarifa 1.25x)",
+  "fsp.src.ballastSummary": "Base fixa {ballast} ({pct}%) · Líquido +{net}",
+  "fsp.src.ballastHeavyBadge": "Base pesada {pct}%",
+  "fsp.src.ballastTopTip": "Principais itens residentes da base: {items}",
+  "compactRightPane.ballastSummary": "Base fixa {ballast} ({pct}%) · Líquido da sessão +{net}",
+  "compactRightPane.ballastHeavyBadge": "Base pesada {pct}%",
+  "compactRightPane.ballastTopTip": "Principais itens residentes da base: {items}"
 }

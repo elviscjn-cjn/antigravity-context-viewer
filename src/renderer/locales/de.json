@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "Cache kalt · Fortsetzen schreibt ~{tok} neu in den Cache, vorher /compact oder Übergabe-Prompt kopieren empfohlen",
   "fsp.tok.cacheWrite": "Cache-Schreiben",
   "fsp.tok.cacheRewriteBadge": "Cache-Neuschreibung {ratio}x",
-  "fsp.tok.cacheRewriteTip": "Änderungen an Tools oder dynamischen Anweisungen lösten {n} nicht-initiale Cache-Neuschreibungen aus (gesamt {tok} · {ratio}x des Spitzenkontexts zum 1.25x-Tarif)"
+  "fsp.tok.cacheRewriteTip": "Änderungen an Tools oder dynamischen Anweisungen lösten {n} nicht-initiale Cache-Neuschreibungen aus (gesamt {tok} · {ratio}x des Spitzenkontexts zum 1.25x-Tarif)",
+  "fsp.src.ballastSummary": "Feste Basis {ballast} ({pct}%) · Netto +{net}",
+  "fsp.src.ballastHeavyBadge": "Schwere Basis {pct}%",
+  "fsp.src.ballastTopTip": "Größte residente Basiselemente: {items}",
+  "compactRightPane.ballastSummary": "Feste Basis {ballast} ({pct}%) · Sitzungs-Netto +{net}",
+  "compactRightPane.ballastHeavyBadge": "Schwere Basis {pct}%",
+  "compactRightPane.ballastTopTip": "Größte residente Basiselemente: {items}"
 }

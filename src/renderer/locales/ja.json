@@ -6026,5 +6026,11 @@
   "compactRightPane.cacheColdRewarmTip": "キャッシュ失効 · そのまま続行すると ~{tok} のキャッシュ再書込が発生します. 先に /compact または引き継ぎプロンプトのコピーを推奨",
   "fsp.tok.cacheWrite": "キャッシュ書込",
   "fsp.tok.cacheRewriteBadge": "キャッシュ再書込 {ratio}x",
-  "fsp.tok.cacheRewriteTip": "途中のツール構成または動的指示の変化により非初回リクエスト {n} 件でキャッシュ再書込が発生 (累計 {tok} · ピークコンテキストの {ratio}x、1.25x 課金)"
+  "fsp.tok.cacheRewriteTip": "途中のツール構成または動的指示の変化により非初回リクエスト {n} 件でキャッシュ再書込が発生 (累計 {tok} · ピークコンテキストの {ratio}x、1.25x 課金)",
+  "fsp.src.ballastSummary": "固定ベース {ballast} ({pct}%) · 純増 {net}",
+  "fsp.src.ballastHeavyBadge": "ベース過大 {pct}%",
+  "fsp.src.ballastTopTip": "常駐ベース上位項目: {items}",
+  "compactRightPane.ballastSummary": "固定ベース {ballast} ({pct}%) · セッション純増 {net}",
+  "compactRightPane.ballastHeavyBadge": "ベース過大 {pct}%",
+  "compactRightPane.ballastTopTip": "常駐ベース上位項目: {items}"
 }

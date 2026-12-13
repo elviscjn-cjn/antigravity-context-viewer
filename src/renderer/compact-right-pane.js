@@ -340,7 +340,10 @@
       cacheWarmPill: '缓存保温 {t}',
       cacheExpiringPill: '<1m 即将冷失效',
       cacheColdPill: '缓存已冷',
-      cacheColdRewarmTip: '缓存已冷 · 直接续聊需重热 ~{tok} 写缓存, 建议先 /compact 或复制交接词'
+      cacheColdRewarmTip: '缓存已冷 · 直接续聊需重热 ~{tok} 写缓存, 建议先 /compact 或复制交接词',
+      ballastSummary: '固定底座 {ballast} ({pct}%) · 会话净增 {net}',
+      ballastHeavyBadge: '底座偏重 {pct}%',
+      ballastTopTip: '常驻底座占用 Top: {items}'
     }),
     'zh-TW': Object.freeze({
       sectionContext: '上下文',
@@ -524,7 +527,10 @@
       cacheWarmPill: '快取保溫 {t}',
       cacheExpiringPill: '<1m 即將冷失效',
       cacheColdPill: '快取已冷',
-      cacheColdRewarmTip: '快取已冷 · 直接續聊需重熱 ~{tok} 寫快取, 建議先 /compact 或複製交接詞'
+      cacheColdRewarmTip: '快取已冷 · 直接續聊需重熱 ~{tok} 寫快取, 建議先 /compact 或複製交接詞',
+      ballastSummary: '固定底座 {ballast} ({pct}%) · 工作階段淨增 {net}',
+      ballastHeavyBadge: '底座偏重 {pct}%',
+      ballastTopTip: '常駐底座佔用 Top: {items}'
     }),
     en: Object.freeze({
       sectionContext: 'Context',
@@ -708,7 +714,10 @@
       cacheWarmPill: 'Cache warm {t}',
       cacheExpiringPill: '<1m cache expiring',
       cacheColdPill: 'Cache cold',
-      cacheColdRewarmTip: 'Cache cold · continuing now re-warms ~{tok} cache write, consider /compact or copy handoff prompt'
+      cacheColdRewarmTip: 'Cache cold · continuing now re-warms ~{tok} cache write, consider /compact or copy handoff prompt',
+      ballastSummary: 'Fixed base {ballast} ({pct}%) · Session net +{net}',
+      ballastHeavyBadge: 'Heavy base {pct}%',
+      ballastTopTip: 'Top resident base items: {items}'
     })
   });
 
@@ -1803,6 +1812,21 @@
                 source: 'estimated'
               });
             }
+          } else if (children.length > 0) {
+            for (const ch of children) {
+              const cn = String(ch?.label || '').trim();
+              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+              if (cn) {
+                buckets.memoryFiles.children.push({
+                  key: `mem:db:${cn}`,
+                  label: cn,
+                  color: pal.memoryFiles,
+                  tokens: ct,
+                  count: 0,
+                  source: 'host_db'
+                });
+              }
+            }
           }
         } else if (low === 'plugins' || low === 'subagents') {
           buckets.injection.tokens += tok;
@@ -2283,6 +2307,36 @@
       cwInput
     );
 
+    const COMPACT_BALLAST_ROW_KEYS = new Set([
+      'system', 'systemTools', 'mcpTools', 'mcpInstructions', 'tools', 'memoryFiles', 'injection', 'skills'
+    ]);
+    let compactResidentSum = 0;
+    const compactBallastItems = [];
+    const compactBallastInjected = [];
+    for (const r of rows) {
+      if (!COMPACT_BALLAST_ROW_KEYS.has(r.key)) continue;
+      compactResidentSum += Math.max(0, r.tokens || 0);
+      compactBallastItems.push({ name: r.label, category: r.key, tokens: r.tokens || 0, resident: true });
+      if (Array.isArray(r.children)) {
+        for (const ch of r.children) {
+          const chTok = Math.max(0, Math.round(Number(ch.displayTokens ?? ch.tokens ?? 0) || 0));
+          if (chTok > 0 && ch.label) {
+            compactBallastInjected.push({ name: ch.label, category: r.key, tokens: chTok });
+          }
+        }
+      }
+    }
+    const ballastSummary = formatBallastSummaryView(
+      evalHarnessBallastRatio({
+        residentTokens: compactResidentSum,
+        usedTokens: usedTokens ?? effectiveUsedForScale ?? 0,
+        limitTokens,
+        items: compactBallastItems,
+        injectedItems: compactBallastInjected
+      }),
+      lang
+    );
+
     return {
       lang,
       theme,
@@ -2307,6 +2361,7 @@
       inventoryLists,
       forecast,
       cacheWarmth,
+      ballastSummary,
       latestRequestMeta: latestRec ? {
         callId: latestRec.callId,
         stepIndex: latestRec.stepIndex,
@@ -2441,6 +2496,85 @@
       text,
       tooltip,
       _input: rawInput || null
+    };
+  }
+
+  function evalHarnessBallastRatio(opts = {}) {
+    const core = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
+    if (core && typeof core.computeHarnessBallastRatio === 'function') {
+      return core.computeHarnessBallastRatio(opts);
+    }
+    const items = Array.isArray(opts?.items) ? opts.items : [];
+    const injectedItems = Array.isArray(opts?.injectedItems) ? opts.injectedItems : [];
+    const ballastTokens = Math.max(0, Math.round(Number(opts?.residentTokens || 0) || 0));
+    const rawUsed = Math.max(0, Math.round(Number(opts?.usedTokens || 0) || 0));
+    const effectiveUsed = Math.max(ballastTokens, rawUsed);
+    const sessionNetTokens = Math.max(0, effectiveUsed - ballastTokens);
+    const shareOfUsedPct = effectiveUsed > 0 ? Number(((ballastTokens / effectiveUsed) * 100).toFixed(1)) : 0;
+    const limitNum = Number(opts?.limitTokens || 0);
+    const shareOfWindowPct = (Number.isFinite(limitNum) && limitNum > 0) ? Number(((ballastTokens / limitNum) * 100).toFixed(1)) : null;
+    const heavyWarn = Boolean(
+      ballastTokens >= 30000
+      && ((shareOfWindowPct !== null && shareOfWindowPct >= 18) || (effectiveUsed >= 45000 && shareOfUsedPct >= 40))
+    );
+    const topBallastItems = [...injectedItems]
+      .filter((x) => x && x.name && Number(x.tokens) > 0)
+      .sort((a, b) => b.tokens - a.tokens)
+      .slice(0, 3);
+    if (topBallastItems.length < 3) {
+      const coveredCats = new Set(topBallastItems.map((x) => x.category));
+      for (const it of [...items].filter((x) => x && x.name && Number(x.tokens) > 0).sort((a, b) => b.tokens - a.tokens)) {
+        if (topBallastItems.length >= 3) break;
+        if (topBallastItems.length > 0 && coveredCats.has(it.category)) continue;
+        topBallastItems.push({ name: it.name, category: it.category || '', tokens: Math.round(Number(it.tokens)) });
+      }
+      topBallastItems.sort((a, b) => b.tokens - a.tokens);
+    }
+    return {
+      active: Boolean(ballastTokens > 0 && effectiveUsed > 0),
+      heavyWarn,
+      ballastTokens,
+      sessionNetTokens,
+      effectiveUsed,
+      shareOfUsedPct,
+      shareOfWindowPct,
+      topBallastItems
+    };
+  }
+
+  function formatBallastSummaryView(rawBallast, lang = 'zh-CN') {
+    const norm = resolveLang(lang);
+    const copy = getCopy(norm);
+    const b = rawBallast && typeof rawBallast === 'object'
+      ? rawBallast
+      : { active: false, heavyWarn: false, ballastTokens: 0, sessionNetTokens: 0, effectiveUsed: 0, shareOfUsedPct: 0, shareOfWindowPct: null, topBallastItems: [] };
+    if (!b.active) {
+      return {
+        ...b,
+        summaryText: '',
+        heavyBadgeText: '',
+        topTipText: '',
+        tooltip: ''
+      };
+    }
+    const pctRound = Math.round(b.shareOfUsedPct);
+    const summaryText = fmtTpl(copy.ballastSummary, {
+      ballast: formatTokensDisplay(b.ballastTokens, norm),
+      pct: pctRound,
+      net: formatTokensDisplay(b.sessionNetTokens, norm)
+    });
+    const heavyBadgeText = b.heavyWarn ? fmtTpl(copy.ballastHeavyBadge, { pct: pctRound }) : '';
+    const topItemsStr = (b.topBallastItems || [])
+      .map((it) => `${it.name} (${formatTokensDisplay(it.tokens, norm)})`)
+      .join(', ');
+    const topTipText = topItemsStr ? fmtTpl(copy.ballastTopTip, { items: topItemsStr }) : '';
+    const tooltip = [summaryText, b.heavyWarn && topTipText ? topTipText : ''].filter(Boolean).join(' · ');
+    return {
+      ...b,
+      summaryText,
+      heavyBadgeText,
+      topTipText,
+      tooltip
     };
   }
 
@@ -3444,6 +3578,33 @@
     #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-cache-chip.is-cold.is-rewarm-warn {
       color: #B45309;
       border-color: rgba(180, 83, 9, 0.32);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-amber-chip,
+    [data-ag-native-popover-compact="true"] .ag-cp-amber-chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 500;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      color: #F59E0B;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      align-self: center;
+    }
+    #${COMPACT_ROOT_ID}[data-theme="light"] .ag-cp-amber-chip,
+    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-amber-chip {
+      color: #B45309;
+      border-color: rgba(180, 83, 9, 0.34);
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-usage-left,
+    [data-ag-native-popover-compact="true"] .ag-cp-usage-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-menu {
       position: absolute;
@@ -5871,8 +6032,12 @@
         chipNode.title = nextView.tooltip;
       }
       const barWrapNode = rootEl.querySelector?.('[data-testid="ag-compact-bar-wrap"]');
-      if (barWrapNode && nextView.active) {
-        barWrapNode.title = nextView.tooltip;
+      if (barWrapNode) {
+        const mergedBarTip = [
+          lastContextModel?.ballastSummary?.active ? lastContextModel.ballastSummary.tooltip : '',
+          nextView.active ? nextView.tooltip : ''
+        ].filter(Boolean).join('\n');
+        if (mergedBarTip) barWrapNode.title = mergedBarTip;
       }
       return nextView;
     }
@@ -6562,26 +6727,42 @@
 
       // 2. 已使用 xx.x% + 已用 / 上限
       const fc = ctxModel.forecast;
+      const bs = ctxModel.ballastSummary;
       const usageToneCls = fc.isNearWindowHardCap ? ' is-bad' : (fc.isNearCompaction ? ' is-warn' : '');
       const usageRow = mk('div', `ag-cp-usage${usageToneCls}`);
+      if (bs?.active && bs.tooltip) {
+        usageRow.title = bs.tooltip;
+      }
       const pctText = ctxModel.usedPct !== null
         ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
         : `${copy.usedPrefix} ${copy.unknown}`;
       const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
       const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
+      const usageLeft = mk('span', 'ag-cp-usage-left');
       const pctNode = mk('span', 'ag-cp-usage-pct', pctText);
       pctNode.setAttribute('data-testid', 'ag-compact-used-pct');
+      usageLeft.appendChild(pctNode);
+      if (bs?.heavyWarn && bs.heavyBadgeText) {
+        const bBadge = mk('span', 'ag-cp-chip ag-cp-amber-chip', bs.heavyBadgeText);
+        bBadge.setAttribute('data-testid', 'ag-compact-ballast-badge');
+        bBadge.title = bs.tooltip;
+        usageLeft.appendChild(bBadge);
+      }
       const ratioNode = mk('span', 'ag-cp-usage-ratio', `${usedStr} / ${limitStr}`);
       ratioNode.setAttribute('data-testid', 'ag-compact-used-ratio');
-      usageRow.appendChild(pctNode);
+      usageRow.appendChild(usageLeft);
       usageRow.appendChild(ratioNode);
       ctxBody.appendChild(usageRow);
 
       // 3. 细分段条 + 可选压缩虚线
       const barWrap = mk('div', 'ag-cp-bar-wrap');
       barWrap.setAttribute('data-testid', 'ag-compact-bar-wrap');
-      if (ctxModel.cacheWarmth?.active && ctxModel.cacheWarmth.tooltip) {
-        barWrap.title = ctxModel.cacheWarmth.tooltip;
+      const barTips = [
+        bs?.active ? bs.tooltip : '',
+        ctxModel.cacheWarmth?.active ? ctxModel.cacheWarmth.tooltip : ''
+      ].filter(Boolean);
+      if (barTips.length > 0) {
+        barWrap.title = barTips.join('\n');
       }
       const bar = mk('div', 'ag-cp-bar');
       bar.setAttribute('role', 'img');
@@ -8998,18 +9179,33 @@
       const fc = ctxModel.forecast || {};
 
       // 1. 已使用 xx.x% + 已用 / 上限
+      const popBs = ctxModel.ballastSummary;
       const usageRow = mk('div', 'ag-cp-usage');
+      if (popBs?.active && popBs.tooltip) {
+        usageRow.title = popBs.tooltip;
+      }
       const pctText = ctxModel.usedPct !== null
         ? `${copy.usedPrefix} ${formatPctDisplay(ctxModel.usedPct, { lang })}`
         : `${copy.usedPrefix} ${copy.unknown}`;
       const usedStr = formatTokensDisplay(ctxModel.usedTokens, lang);
       const limitStr = formatTokensDisplay(ctxModel.limitTokens, lang);
-      usageRow.appendChild(mk('span', 'ag-cp-usage-pct', pctText));
+      const popLeft = mk('span', 'ag-cp-usage-left');
+      popLeft.appendChild(mk('span', 'ag-cp-usage-pct', pctText));
+      if (popBs?.heavyWarn && popBs.heavyBadgeText) {
+        const popBadge = mk('span', 'ag-cp-chip ag-cp-amber-chip', popBs.heavyBadgeText);
+        popBadge.setAttribute('data-testid', 'ag-popover-ballast-badge');
+        popBadge.title = popBs.tooltip;
+        popLeft.appendChild(popBadge);
+      }
+      usageRow.appendChild(popLeft);
       usageRow.appendChild(mk('span', 'ag-cp-usage-ratio', `${usedStr} / ${limitStr}`));
       frag.appendChild(usageRow);
 
       // 2. 彩色细分进度条 + 可选压缩线
       const barWrap = mk('div', 'ag-cp-bar-wrap');
+      if (popBs?.active && popBs.tooltip) {
+        barWrap.title = popBs.tooltip;
+      }
       const bar = mk('div', 'ag-cp-bar');
       bar.setAttribute('role', 'img');
       bar.setAttribute('aria-label', `${pctText} ${usedStr} / ${limitStr}`);
@@ -9422,6 +9618,7 @@
     buildQuotaSegments,
     computeCompactQuotaDepletionForecast,
     formatCacheWarmthView,
+    formatBallastSummaryView,
     computeMedian,
     buildCompactionBucketKey,
     createCompactionLineStore,
