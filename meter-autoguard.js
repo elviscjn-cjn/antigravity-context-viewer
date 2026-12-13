@@ -19,6 +19,14 @@ const crypto = require('crypto');
 const childProcess = require('child_process');
 const { getStateDir } = require('./asar-engine');
 const { loadModulesConfig, saveModulesConfig } = require('./modules-config');
+const {
+  lstatIfPresent,
+  commandTargetsScript,
+  createHookPaths,
+  hasUnsafeChildPath,
+  readHooksJsonSafe,
+  archiveScriptBackup
+} = require('./meter-rehydrate');
 
 const HOOK_NAME = 'antigravity-auto-guard';
 const SCRIPT_FILENAME = 'auto_guard_hook.js';
@@ -251,83 +259,13 @@ function buildAutoGuardHookCommand(nodeCmd, deployedScriptPath, platform = proce
   return `call "${nodeBin}" ${runnerArgs}`;
 }
 
-function isSymlinkPath(targetPath) {
-  try {
-    return fs.lstatSync(targetPath).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
-function hasAnySymlink(paths) {
-  return paths.some(p => isSymlinkPath(p));
-}
-
-function readHooksJsonSafe(hooksJsonPath, guardPaths = []) {
-  if (hasAnySymlink([...guardPaths, hooksJsonPath])) {
-    return {
-      exists: true,
-      valid: false,
-      isSymlink: true,
-      errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 ~/.gemini/config 或 hooks.json 为符号链接，出于安全考虑已中止读写'
-    };
-  }
-  if (!fs.existsSync(hooksJsonPath)) {
-    return { exists: false, valid: true, data: {} };
-  }
-  try {
-    const stat = fs.statSync(hooksJsonPath);
-    if (!stat.isFile()) {
-      return {
-        exists: true,
-        valid: false,
-        errorKey: 'rehydrate.err.corruptHooksJson',
-        error: 'hooks.json 不是常规文件，为保护配置已中止操作'
-      };
-    }
-    const raw = fs.readFileSync(hooksJsonPath, 'utf8').replace(/^\uFEFF/, '');
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {
-        exists: true,
-        valid: false,
-        errorKey: 'rehydrate.err.corruptHooksJson',
-        error: 'hooks.json 根节点必须为 JSON 对象，为保护现有 Hook 配置已中止写入'
-      };
-    }
-    return { exists: true, valid: true, data: parsed };
-  } catch {
-    return {
-      exists: true,
-      valid: false,
-      errorKey: 'rehydrate.err.corruptHooksJson',
-      error: 'hooks.json 格式损坏或无法解析，为保护现有其他 Hook 配置已中止写入'
-    };
-  }
-}
-
-function writeFileAtomic(targetPath, content, mode = undefined) {
-  const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = path.join(
-    dir,
-    `.${path.basename(targetPath)}.tmp_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-  );
-  try {
-    if (Buffer.isBuffer(content)) {
-      fs.writeFileSync(tmpPath, content);
-    } else {
-      fs.writeFileSync(tmpPath, content, 'utf8');
-    }
-    if (mode !== undefined && process.platform !== 'win32') {
-      try { fs.chmodSync(tmpPath, mode); } catch {}
-    }
-    fs.renameSync(tmpPath, targetPath);
-  } catch (err) {
-    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch {}
-    throw err;
-  }
+function openAutoGuardConfig(options) {
+  const platform = options.platform || process.platform;
+  const configDir = resolveGeminiConfigDir(options);
+  const paths = createHookPaths(configDir, SCRIPT_FILENAME, platform);
+  const { hooksJsonPath, hooksDir, deployedScriptPath, rootCheck } = paths;
+  const hooksRead = readHooksJsonSafe(hooksJsonPath, [hooksDir, deployedScriptPath], rootCheck, platform);
+  return { configDir, paths, hooksRead, platform };
 }
 
 function getAutoGuardCfgOpts(options = {}) {
@@ -418,13 +356,9 @@ function isPluginManagedHookEntry(entry) {
 }
 
 function buildAutoGuardStatus(options = {}, nodeInfo = null) {
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
+  const { configDir, paths, hooksRead, platform } = openAutoGuardConfig(options);
+  const { rootCheck, hooksDir, deployedScriptPath } = paths;
   const bundled = resolveBundledAutoGuardScript(options);
-
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
   const modState = readAutoGuardModuleState(options);
   const modulesConfigValid = !modState._configCorrupted;
   const otherHookNames = hooksRead.valid
@@ -446,7 +380,11 @@ function buildAutoGuardStatus(options = {}, nodeInfo = null) {
 
   let scriptInstalled = false;
   let scriptMatchesBundled = false;
-  if (!hasAnySymlink([configDir, hooksDir, deployedScriptPath]) && fs.existsSync(deployedScriptPath)) {
+  if (
+    rootCheck.ok &&
+    !hasUnsafeChildPath([hooksDir, deployedScriptPath], rootCheck.resolvedConfigDir, platform) &&
+    fs.existsSync(deployedScriptPath)
+  ) {
     try {
       if (fs.statSync(deployedScriptPath).isFile()) {
         scriptInstalled = true;
@@ -494,11 +432,11 @@ function buildAutoGuardStatus(options = {}, nodeInfo = null) {
     scriptMatchesBundled,
     bundledAvailable: Boolean(bundled.path),
     configDir,
-    hooksJsonPath,
+    hooksJsonPath: path.join(configDir, 'hooks.json'),
     hooksFileExists: hooksRead.exists,
     hooksFileValid: hooksRead.valid,
     modulesConfigValid,
-    deployedScriptPath,
+    deployedScriptPath: paths.logicalScriptPath,
     otherHookNames,
     nodeReady,
     nodeVersion: nodeInfo?.version || null,
@@ -519,22 +457,58 @@ async function getAutoGuardStatusAsync(options = {}) {
   return buildAutoGuardStatus(options, nodeInfo);
 }
 
-function executeApplyAutoGuard(options = {}, nodeInfo) {
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
+function changeAutoGuard(options, nodeInfo, operation) {
+  const { paths, hooksRead, platform } = openAutoGuardConfig(options);
+  const result = data => ({ ...data, status: buildAutoGuardStatus(options, nodeInfo) });
   if (!hooksRead.valid) {
-    return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
+    return result({ ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error });
   }
+  const modState = readAutoGuardModuleState(options);
+  const forceRemove = operation === executeRestoreAutoGuard && options.force === true;
+  if (modState._configCorrupted && !forceRemove) {
+    return result({ ok: false, errorKey: 'rehydrate.err.corruptModulesJson', error: CORRUPT_MODULES_CFG_ERR });
+  }
+  const sameInstallation = paths.matchesBaseline(modState, () => {
+    const entry = hooksRead.data[HOOK_NAME];
+    const groups = entry?.PreToolUse;
+    return {
+      registered: isPluginManagedHookEntry(entry) && Array.isArray(groups) && groups.length === 1 &&
+        groups[0]?.hooks?.length === 1 &&
+        commandTargetsScript(groups[0].hooks[0]?.command, paths.logicalScriptPath, platform),
+      sha256: resolveBundledAutoGuardScript(options).sha256
+    };
+  });
+  if (!sameInstallation) {
+    return result({ ok: false, errorKey: 'rehydrate.err.symlinkBlocked', error: 'Auto Guard 配置目录或备份路径与接管记录不一致，已中止修改' });
+  }
+  let original = null;
+  if (operation !== executeDisableAutoGuard) {
+    try {
+      paths.assertSafe(paths.hooksDir, paths.deployedScriptPath, paths.deployedScriptPath + '.bak', paths.prePluginBak);
+    } catch (err) {
+      return result({ ok: false, errorKey: 'rehydrate.err.symlinkBlocked', error: err.message });
+    }
+    if (modState.preexistingScriptBackupPath) {
+      original = paths.readBackup(modState);
+      if (!original && (!forceRemove || lstatIfPresent(paths.prePluginBak))) {
+        return result({ ok: false, errorKey: 'rehydrate.err.missingBackup', error: '原始脚本备份缺失或内容不符，已中止操作' });
+      }
+    }
+  }
+  try {
+    return result(operation({ options, nodeInfo, paths, hooksRead, platform, modState, original, forceRemove }));
+  } catch (err) {
+    return result({ ok: false, ...(err.errorKey ? { errorKey: err.errorKey } : {}), error: err.message });
+  }
+}
+
+function executeApplyAutoGuard({ options, nodeInfo, paths, hooksRead, platform, modState: prevModState, original }) {
+  const { hooksJsonPath, deployedScriptPath, prePluginBak } = paths;
   if (!nodeInfo || !nodeInfo.ok) {
     return {
       ok: false,
       errorKey: 'autoguard.err.noNode',
-      error: '未检测到 Node.js 运行时，无法启用 Auto 智能审批 Hook',
-      status: buildAutoGuardStatus(options, nodeInfo)
+      error: '未检测到 Node.js 运行时，无法启用 Auto 智能审批 Hook'
     };
   }
   const bundled = resolveBundledAutoGuardScript(options);
@@ -542,80 +516,38 @@ function executeApplyAutoGuard(options = {}, nodeInfo) {
     return {
       ok: false,
       errorKey: 'autoguard.err.missingBundledScript',
-      error: '未找到随包附带的 auto_guard_hook.js 脚本文件',
-      status: buildAutoGuardStatus(options, nodeInfo)
-    };
-  }
-
-  const prevModState = readAutoGuardModuleState(options);
-  if (prevModState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildAutoGuardStatus(options, nodeInfo)
-    };
-  }
-
-  const prePluginBak = `${deployedScriptPath}.pre-plugin.bak`;
-  if (hasAnySymlink([deployedScriptPath, prePluginBak])) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.symlinkBlocked',
-      error: '检测到 Auto Guard 脚本或备份文件为符号链接，已中止写入',
-      status: buildAutoGuardStatus(options, nodeInfo)
+      error: '未找到随包附带的 auto_guard_hook.js 脚本文件'
     };
   }
 
   const hookExistedBefore = hooksRead.exists && Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME);
-  let scriptExistedBefore = false;
-  let existingScriptShaBefore = null;
-  if (fs.existsSync(deployedScriptPath) && fs.statSync(deployedScriptPath).isFile()) {
-    scriptExistedBefore = true;
-    existingScriptShaBefore = sha256Buffer(fs.readFileSync(deployedScriptPath));
-  }
-
-  fs.mkdirSync(hooksDir, { recursive: true });
+  const previousScript = paths.readScript();
+  const existingScriptShaBefore = previousScript ? sha256Buffer(previousScript) : null;
 
   const hasSavedBaseline = Boolean(prevModState.managed === true || prevModState.baselineCaptured === true);
-  let nextManagedMeta;
-  if (hasSavedBaseline) {
-    nextManagedMeta = {
-      hadPreexistingHook: Boolean(prevModState.hadPreexistingHook),
-      preexistingHook: prevModState.preexistingHook || null,
-      hadPreexistingScript: Boolean(prevModState.hadPreexistingScript),
-      preexistingScriptBackupPath: prevModState.preexistingScriptBackupPath || null
-    };
-  } else {
-    let preexistingScriptBackupPath = null;
-    if (scriptExistedBefore && existingScriptShaBefore !== bundled.sha256) {
-      preexistingScriptBackupPath = prePluginBak;
-      writeFileAtomic(preexistingScriptBackupPath, fs.readFileSync(deployedScriptPath));
-    }
-    nextManagedMeta = {
-      hadPreexistingHook: Boolean(hookExistedBefore),
-      preexistingHook: hookExistedBefore ? JSON.parse(JSON.stringify(hooksRead.data[HOOK_NAME])) : null,
-      hadPreexistingScript: Boolean(scriptExistedBefore),
-      preexistingScriptBackupPath
-    };
-    writeAutoGuardModuleState({
+  const scriptChanged = existingScriptShaBefore !== bundled.sha256;
+  if (!hasSavedBaseline && previousScript && lstatIfPresent(prePluginBak)) {
+    return { ok: false, error: '已有未归属的脚本备份，保留原文件' };
+  }
+  paths.ensureHooksDir();
+  if (!hasSavedBaseline) {
+    paths.captureBaseline(previousScript, baseline => writeAutoGuardModuleState({
+      ...baseline,
       enabled: Boolean(prevModState.enabled),
-      managed: false,
-      baselineCaptured: true,
-      mode: prevModState.mode,
-      protectOutsideWorkspace: prevModState.protectOutsideWorkspace,
-      ...nextManagedMeta
-    }, options);
+      hadPreexistingHook: Boolean(hookExistedBefore),
+      preexistingHook: hookExistedBefore ? hooksRead.data[HOOK_NAME] : null
+    }, options));
   }
 
-  let scriptChanged = false;
-  if (!scriptExistedBefore || existingScriptShaBefore !== bundled.sha256) {
-    writeFileAtomic(deployedScriptPath, bundled.content, 0o755);
-    scriptChanged = true;
+  if (scriptChanged) {
+    if (hasSavedBaseline && previousScript && !original?.equals(previousScript)) {
+      archiveScriptBackup(paths, [previousScript]);
+    }
+    paths.write(deployedScriptPath, bundled.content, 0o755);
   }
 
   const hooksObj = { ...hooksRead.data };
-  const targetCmd = buildAutoGuardHookCommand(nodeInfo.command, deployedScriptPath, options.platform || process.platform);
+  const targetCmd = buildAutoGuardHookCommand(nodeInfo.command, paths.logicalScriptPath, platform);
   const nextEntry = {
     enabled: true,
     PreToolUse: [
@@ -634,7 +566,7 @@ function executeApplyAutoGuard(options = {}, nodeInfo) {
   const hookChanged = JSON.stringify(hooksObj[HOOK_NAME]) !== JSON.stringify(nextEntry);
   if (hookChanged || !hooksRead.exists) {
     hooksObj[HOOK_NAME] = nextEntry;
-    writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+    paths.write(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
   }
 
   const nextMode = options.mode !== undefined ? normalizeAutoGuardMode(options.mode) : prevModState.mode;
@@ -649,44 +581,26 @@ function executeApplyAutoGuard(options = {}, nodeInfo) {
     baselineCaptured: true,
     mode: nextMode,
     protectOutsideWorkspace: nextProtect,
-    ...nextManagedMeta
+    ...paths.baselineBinding(prevModState)
   }, options);
 
   return {
     ok: true,
-    changed: Boolean(scriptChanged || hookChanged || !hooksRead.exists || prevModState.managed !== true || settingsChanged),
-    status: buildAutoGuardStatus(options, nodeInfo)
+    changed: Boolean(scriptChanged || hookChanged || !hooksRead.exists || prevModState.managed !== true || settingsChanged)
   };
 }
 
 function applyAutoGuard(options = {}) {
-  return executeApplyAutoGuard(options, resolveNodeForHook(options));
+  return changeAutoGuard(options, resolveNodeForHook(options), executeApplyAutoGuard);
 }
 
 async function applyAutoGuardAsync(options = {}) {
-  return executeApplyAutoGuard(options, await resolveNodeForHookAsync(options));
+  return changeAutoGuard(options, await resolveNodeForHookAsync(options), executeApplyAutoGuard);
 }
 
-function executeDisableAutoGuard(options = {}, nodeInfo) {
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
-  if (!hooksRead.valid) {
-    return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
-  }
-  const modState = readAutoGuardModuleState(options);
-  if (modState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildAutoGuardStatus(options, nodeInfo)
-    };
-  }
-
+function executeDisableAutoGuard({ options, paths, hooksRead, modState }) {
+  const binding = modState.managed || modState.baselineCaptured
+    ? paths.baselineBinding(modState, { allowMissingBackup: true }) : {};
   let changed = false;
   if (hooksRead.exists && hooksRead.data[HOOK_NAME] && typeof hooksRead.data[HOOK_NAME] === 'object' && !Array.isArray(hooksRead.data[HOOK_NAME])) {
     const hooksObj = { ...hooksRead.data };
@@ -695,112 +609,98 @@ function executeDisableAutoGuard(options = {}, nodeInfo) {
         ...hooksObj[HOOK_NAME],
         enabled: false
       };
-      writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+      paths.write(paths.hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
       changed = true;
     }
   }
 
-  writeAutoGuardModuleState({ enabled: false }, options);
+  paths.assertSafe();
+  writeAutoGuardModuleState({ enabled: false, ...binding }, options);
 
   return {
     ok: true,
-    changed: Boolean(changed || modState.enabled === true),
-    status: buildAutoGuardStatus(options, nodeInfo)
+    changed: Boolean(changed || modState.enabled === true)
   };
 }
 
 function disableAutoGuard(options = {}) {
-  return executeDisableAutoGuard(options, resolveNodeForHook(options));
+  return changeAutoGuard(options, resolveNodeForHook(options), executeDisableAutoGuard);
 }
 
 async function disableAutoGuardAsync(options = {}) {
-  return executeDisableAutoGuard(options, await resolveNodeForHookAsync(options));
+  return changeAutoGuard(options, await resolveNodeForHookAsync(options), executeDisableAutoGuard);
 }
 
-function executeRestoreAutoGuard(options = {}, nodeInfo) {
-  const configDir = resolveGeminiConfigDir(options);
-  const hooksDir = path.join(configDir, 'hooks');
-  const hooksJsonPath = path.join(configDir, 'hooks.json');
-  const deployedScriptPath = path.join(hooksDir, SCRIPT_FILENAME);
-
-  const hooksRead = readHooksJsonSafe(hooksJsonPath, [configDir, hooksDir, deployedScriptPath]);
-  if (!hooksRead.valid) {
-    return { ok: false, errorKey: hooksRead.errorKey, error: hooksRead.error, status: buildAutoGuardStatus(options, nodeInfo) };
-  }
-
-  const forceRemove = Boolean(options && options.force === true);
-  const modState = readAutoGuardModuleState(options);
-  if (!forceRemove && modState._configCorrupted) {
-    return {
-      ok: false,
-      errorKey: 'rehydrate.err.corruptModulesJson',
-      error: CORRUPT_MODULES_CFG_ERR,
-      status: buildAutoGuardStatus(options, nodeInfo)
-    };
-  }
-
+function executeRestoreAutoGuard({ options, paths, hooksRead, modState, original, forceRemove }) {
+  const { deployedScriptPath, hooksJsonPath, prePluginBak } = paths;
   const isManaged = Boolean(modState.managed === true || modState.baselineCaptured === true);
-  const prePluginBak = typeof modState.preexistingScriptBackupPath === 'string' && modState.preexistingScriptBackupPath
-    ? modState.preexistingScriptBackupPath
-    : `${deployedScriptPath}.pre-plugin.bak`;
 
   if (!forceRemove && !isManaged) {
     if (modState.enabled !== false) {
       writeAutoGuardModuleState({ enabled: false, managed: false, baselineCaptured: false }, options);
     }
-    return { ok: true, changed: false, skippedUnmanaged: true, status: buildAutoGuardStatus(options, nodeInfo) };
+    return { ok: true, changed: false, skippedUnmanaged: true };
   }
 
-  let changed = false;
-  if (hooksRead.exists && Object.prototype.hasOwnProperty.call(hooksRead.data, HOOK_NAME)) {
-    const hooksObj = { ...hooksRead.data };
-    if (!forceRemove && modState.hadPreexistingHook && modState.preexistingHook && isPluginManagedHookEntry(hooksObj[HOOK_NAME])) {
-      hooksObj[HOOK_NAME] = modState.preexistingHook;
-      writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
-      changed = true;
-    } else if (forceRemove || isPluginManagedHookEntry(hooksObj[HOOK_NAME])) {
-      delete hooksObj[HOOK_NAME];
-      writeFileAtomic(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
-      changed = true;
-    }
+  const hooksObj = { ...hooksRead.data };
+  const hasHook = Object.prototype.hasOwnProperty.call(hooksObj, HOOK_NAME);
+  if (!forceRemove && modState.hadPreexistingHook && modState.preexistingHook) {
+    if (!hasHook || isPluginManagedHookEntry(hooksObj[HOOK_NAME])) hooksObj[HOOK_NAME] = modState.preexistingHook;
+  } else if (hasHook && (forceRemove || isPluginManagedHookEntry(hooksObj[HOOK_NAME]))) {
+    delete hooksObj[HOOK_NAME];
   }
-
-  if (fs.existsSync(deployedScriptPath) && !isSymlinkPath(deployedScriptPath)) {
-    if (!forceRemove && modState.hadPreexistingScript && fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak)) {
-      writeFileAtomic(deployedScriptPath, fs.readFileSync(prePluginBak), 0o755);
-    } else {
-      fs.unlinkSync(deployedScriptPath);
-    }
+  const current = paths.readScript();
+  const removeScript = forceRemove || !modState.hadPreexistingScript;
+  const restoreScript = !forceRemove && original && !current?.equals(original);
+  const archives = forceRemove && original ? [original] : [];
+  if ((removeScript || restoreScript) && current && !original?.equals(current) &&
+      sha256Buffer(current) !== resolveBundledAutoGuardScript(options).sha256) {
+    archives.push(current);
+  }
+  archiveScriptBackup(paths, archives);
+  // A migrated legacy install can no longer prove ownership by its command
+  // and deployed script once restore starts replacing them.
+  if (isManaged && modState.configRootId == null && (!modState.preexistingScriptBackupPath || original)) {
+    writeAutoGuardModuleState(paths.baselineBinding(modState), options);
+  }
+  let changed = JSON.stringify(hooksObj) !== JSON.stringify(hooksRead.data);
+  if (changed) paths.write(hooksJsonPath, JSON.stringify(hooksObj, null, 2) + '\n');
+  if (removeScript && current) {
+    paths.remove(deployedScriptPath);
+    changed = true;
+  } else if (restoreScript) {
+    paths.write(deployedScriptPath, original, 0o755);
     changed = true;
   }
 
-  try {
-    if (fs.existsSync(prePluginBak) && !isSymlinkPath(prePluginBak)) {
-      fs.unlinkSync(prePluginBak);
-    }
-  } catch {}
-
   if (!modState._configCorrupted) {
+    paths.assertSafe();
     writeAutoGuardModuleState({
       enabled: false,
       managed: false,
       baselineCaptured: false,
+      configRootId: null,
       hadPreexistingHook: false,
       preexistingHook: null,
       hadPreexistingScript: false,
-      preexistingScriptBackupPath: null
+      preexistingScriptBackupPath: null,
+      preexistingScriptBackupSha256: null
     }, options);
+    // Keep the original available if the metadata commit fails and the user retries.
+    if (original && paths.readBackup(modState)?.equals(original)) {
+      try { paths.remove(prePluginBak); changed = true; } catch {}
+    }
   }
 
-  return { ok: true, changed, status: buildAutoGuardStatus(options, nodeInfo) };
+  return { ok: true, changed };
 }
 
 function restoreAutoGuard(options = {}) {
-  return executeRestoreAutoGuard(options, resolveNodeForHook(options));
+  return changeAutoGuard(options, resolveNodeForHook(options), executeRestoreAutoGuard);
 }
 
 async function restoreAutoGuardAsync(options = {}) {
-  return executeRestoreAutoGuard(options, await resolveNodeForHookAsync(options));
+  return changeAutoGuard(options, await resolveNodeForHookAsync(options), executeRestoreAutoGuard);
 }
 
 module.exports = {

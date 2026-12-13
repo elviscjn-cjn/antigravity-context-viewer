@@ -605,3 +605,341 @@ test('renderer injects Auto (Hook) into composer permissions dropdown when nativ
   assert.equal(bodyEl.querySelector('[data-testid="ag-autoguard-fallback-trigger"]'), null);
   assert.equal(bodyEl.querySelector('#ag-autoguard-fallback-menu'), null);
 });
+
+function makeLinkedAutoGuard(t, originalScript) {
+  const env = makeTempEnv();
+  t.after(() => cleanupTempEnv(env.root));
+  const real = path.join(env.root, 'migrated');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.mkdirSync(path.join(real, 'hooks'), { recursive: true });
+  fs.symlinkSync(real, env.configDir, linkType);
+  const script = path.join(real, 'hooks', SCRIPT_FILENAME);
+  if (originalScript !== undefined) fs.writeFileSync(script, originalScript);
+  const opts = {
+    stateDir: env.stateDir,
+    configDir: env.configDir,
+    _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
+  };
+  return {
+    ...env, opts, real, linkType, script, backup: script + '.pre-plugin.bak',
+    json: path.join(real, 'hooks.json'), modules: path.join(env.stateDir, 'modules.json')
+  };
+}
+
+test('AutoGuard can retry first capture after a modules.json failure without adopting unrelated backups', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  getAutoGuardStatus(env.opts);
+  const rename = fs.renameSync;
+  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === env.modules) throw new Error('simulated metadata failure');
+    return rename(from, to);
+  });
+  assert.match(applyAutoGuard(env.opts).error, /simulated metadata failure/);
+  blocked.mock.restore();
+  assert.equal(fs.existsSync(env.backup), false);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  assert.equal(restoreAutoGuard(env.opts).ok, true);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+});
+
+test('AutoGuard does not roll back another file that replaced the backup during a failed save', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  getAutoGuardStatus(env.opts);
+  const rename = fs.renameSync;
+  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === env.modules) {
+      rename(env.backup, env.backup + '.moved');
+      fs.copyFileSync(env.script, env.backup);
+      throw new Error('simulated replacement');
+    }
+    return rename(from, to);
+  });
+  assert.match(applyAutoGuard(env.opts).error, /simulated replacement/);
+  blocked.mock.restore();
+  assert.equal(fs.readFileSync(env.backup, 'utf8'), '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, false);
+  assert.equal(fs.existsSync(env.json), false);
+});
+
+test('AutoGuard can disable an existing binding without a legacy backup, but cannot restore', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  const record = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  delete record.modules.autoguard.preexistingScriptBackupSha256;
+  fs.writeFileSync(env.modules, JSON.stringify(record));
+  fs.renameSync(env.backup, env.backup + '.moved');
+  assert.equal(disableAutoGuard(env.opts).ok, true);
+  assert.equal(getAutoGuardStatus(env.opts).status, 'disabled');
+  assert.equal(restoreAutoGuard(env.opts).errorKey, 'rehydrate.err.missingBackup');
+});
+
+test('AutoGuard default restore recovers a missing deployment and keeps a preinstalled bundled copy', t => {
+  const original = '/* original owner */';
+  const custom = makeLinkedAutoGuard(t, original);
+  assert.equal(applyAutoGuard(custom.opts).ok, true);
+  assert.equal(fs.readFileSync(custom.backup, 'utf8'), original);
+  fs.renameSync(custom.script, path.join(custom.root, 'detached.js'));
+  assert.equal(restoreAutoGuard(custom.opts).ok, true);
+  assert.equal(fs.readFileSync(custom.script, 'utf8'), original);
+  assert.equal(fs.existsSync(custom.backup), false);
+  assert.equal(restoreAutoGuard(custom.opts).skippedUnmanaged, true);
+
+  const bundled = fs.readFileSync(path.join(__dirname, 'autoguard', SCRIPT_FILENAME));
+  const same = makeLinkedAutoGuard(t, bundled);
+  assert.equal(applyAutoGuard(same.opts).ok, true);
+  same.opts.bundledScriptPath = path.join(same.root, 'v2.js');
+  fs.writeFileSync(same.opts.bundledScriptPath, '/* v2 */');
+  assert.equal(applyAutoGuard(same.opts).ok, true);
+  assert.equal(fs.readFileSync(same.script, 'utf8'), '/* v2 */');
+  assert.equal(restoreAutoGuard(same.opts).ok, true);
+  assert.deepEqual(fs.readFileSync(same.script), bundled);
+});
+
+test('AutoGuard keeps logical commands but never carries a baseline over to a different root', t => {
+  const env = makeLinkedAutoGuard(t);
+  const applied = applyAutoGuard(env.opts);
+  assert.equal(applied.ok, true);
+  const logicalScript = path.join(env.configDir, 'hooks', SCRIPT_FILENAME);
+  assert.equal(applied.status.deployedScriptPath, logicalScript);
+  assert.equal(applied.status.hooksJsonPath, path.join(env.configDir, 'hooks.json'));
+  assert.equal(applied.status.command, buildAutoGuardHookCommand('node', logicalScript));
+  const stateBefore = fs.readFileSync(env.modules);
+  const other = path.join(env.root, 'other-config');
+  const otherScript = path.join(other, 'hooks', SCRIPT_FILENAME);
+  const otherJson = path.join(other, 'hooks.json');
+  const otherHooks = JSON.stringify({ [HOOK_NAME]: { enabled: true } });
+  fs.mkdirSync(path.dirname(otherScript), { recursive: true });
+  fs.writeFileSync(otherScript, '/* other owner */');
+  fs.writeFileSync(otherJson, otherHooks);
+  fs.renameSync(env.configDir, path.join(env.root, 'previous-link'));
+  fs.symlinkSync(other, env.configDir, env.linkType);
+  for (const op of [applyAutoGuard, disableAutoGuard, restoreAutoGuard, opts => restoreAutoGuard({ ...opts, force: true })]) {
+    assert.equal(op(env.opts).ok, false);
+    assert.equal(fs.readFileSync(otherScript, 'utf8'), '/* other owner */');
+    assert.equal(fs.readFileSync(otherJson, 'utf8'), otherHooks);
+    assert.deepEqual(fs.readFileSync(env.modules), stateBefore);
+  }
+});
+
+test('AutoGuard refuses missing, changed or misdirected backups before touching hooks', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  const deployment = fs.readFileSync(env.script);
+  const json = fs.readFileSync(env.json);
+  const checkFiles = () => {
+    assert.deepEqual(fs.readFileSync(env.script), deployment);
+    assert.deepEqual(fs.readFileSync(env.json), json);
+  };
+  fs.renameSync(env.backup, path.join(env.root, 'detached.bak'));
+  assert.equal(restoreAutoGuard(env.opts).errorKey, 'rehydrate.err.missingBackup');
+  assert.equal(applyAutoGuard(env.opts).errorKey, 'rehydrate.err.missingBackup');
+  checkFiles();
+  fs.writeFileSync(env.backup, '/* replacement */');
+  assert.equal(restoreAutoGuard(env.opts).ok, false);
+  assert.equal(restoreAutoGuard({ ...env.opts, force: true }).ok, false);
+  assert.equal(fs.readFileSync(env.backup, 'utf8'), '/* replacement */');
+  checkFiles();
+  const state = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  state.modules.autoguard.preexistingScriptBackupPath = env.json;
+  fs.writeFileSync(env.modules, JSON.stringify(state));
+  assert.equal(applyAutoGuard(env.opts).errorKey, 'rehydrate.err.symlinkBlocked');
+  assert.equal(restoreAutoGuard(env.opts).errorKey, 'rehydrate.err.symlinkBlocked');
+  assert.equal(restoreAutoGuard({ ...env.opts, force: true }).errorKey, 'rehydrate.err.symlinkBlocked');
+  checkFiles();
+});
+
+test('AutoGuard leaves backups outside its ownership alone', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  fs.writeFileSync(env.backup, '/* unrelated */');
+  assert.equal(applyAutoGuard(env.opts).ok, false);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+  assert.equal(fs.existsSync(env.json), false);
+  assert.equal(fs.readFileSync(env.backup, 'utf8'), '/* unrelated */');
+  const fresh = makeLinkedAutoGuard(t);
+  assert.equal(applyAutoGuard(fresh.opts).ok, true);
+  fs.writeFileSync(fresh.backup, '/* unrelated */');
+  assert.equal(restoreAutoGuard({ ...fresh.opts, force: true }).ok, true);
+  assert.equal(fs.readFileSync(fresh.backup, 'utf8'), '/* unrelated */');
+});
+
+test('AutoGuard adopts a migrated legacy installation only with matching registration and script', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  const record = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  const legacy = record.modules.autoguard;
+  delete legacy.configRootId;
+  delete legacy.preexistingScriptBackupSha256;
+  legacy.preexistingScriptBackupPath = path.join(env.configDir, 'hooks', SCRIPT_FILENAME + '.pre-plugin.bak');
+  fs.writeFileSync(env.modules, JSON.stringify(record));
+  const registration = fs.readFileSync(env.json);
+  const installed = fs.readFileSync(env.script);
+  fs.writeFileSync(env.json, '{}');
+  assert.equal(disableAutoGuard(env.opts).ok, false);
+  fs.writeFileSync(env.json, registration);
+  fs.writeFileSync(env.script, '/* different installation */');
+  assert.equal(applyAutoGuard(env.opts).ok, false);
+  fs.writeFileSync(env.script, installed);
+  assert.equal(disableAutoGuard(env.opts).ok, true);
+  const bound = JSON.parse(fs.readFileSync(env.modules, 'utf8')).modules.autoguard;
+  assert.ok(bound.configRootId && bound.preexistingScriptBackupSha256);
+  assert.equal(restoreAutoGuard(env.opts).ok, true);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+});
+
+test('AutoGuard leaves the original available when restoring modules.json needs a retry', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  const hooks = { [HOOK_NAME]: { enabled: true, custom: 'existing' }, sibling: { enabled: false } };
+  fs.writeFileSync(env.json, JSON.stringify(hooks));
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  const legacy = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  delete legacy.modules.autoguard.configRootId;
+  delete legacy.modules.autoguard.preexistingScriptBackupSha256;
+  fs.writeFileSync(env.modules, JSON.stringify(legacy));
+  const rename = fs.renameSync;
+  const blocked = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === env.modules && fs.readFileSync(env.script, 'utf8') === '/* original */') {
+      throw new Error('simulated settings write failure');
+    }
+    return rename(from, to);
+  });
+  const failed = restoreAutoGuard(env.opts);
+  blocked.mock.restore();
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /simulated settings write failure/);
+  assert.equal(fs.readFileSync(env.backup, 'utf8'), '/* original */');
+  assert.equal(restoreAutoGuard(env.opts).ok, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(env.json, 'utf8')), hooks);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+  assert.equal(fs.existsSync(env.backup), false);
+});
+
+test('AutoGuard archives user edits and preserves a recoverable original during explicit removal', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  fs.writeFileSync(env.script, '/* user edit */');
+  assert.equal(applyAutoGuard(env.opts).ok, true);
+  const archive = env.script + '.bak';
+  assert.equal(fs.readFileSync(archive, 'utf8'), '/* user edit */');
+  const outside = path.join(env.root, 'outside');
+  fs.mkdirSync(outside);
+  fs.renameSync(archive, path.join(env.root, 'saved-edit'));
+  fs.symlinkSync(outside, archive, env.linkType);
+  const json = fs.readFileSync(env.json);
+  assert.equal(restoreAutoGuard({ ...env.opts, force: true }).ok, false);
+  assert.deepEqual(fs.readFileSync(env.json), json);
+  assert.deepEqual(fs.readdirSync(outside), []);
+  fs.renameSync(archive, path.join(env.root, 'detached-link'));
+  assert.equal(restoreAutoGuard({ ...env.opts, force: true }).ok, true);
+  assert.equal(fs.existsSync(env.script), false);
+  assert.equal(fs.existsSync(env.backup), false);
+  assert.equal(fs.readFileSync(archive, 'utf8'), '/* original */');
+});
+
+test('meter-autoguard supports junction/symlinked configDir root while still blocking child symlinks (#259)', () => {
+  const env = makeTempEnv();
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  const realConfigDir = path.join(env.root, 'migrated-data', 'config');
+  const linkedConfigDir = path.join(env.root, 'home-dotgemini', 'config');
+  const outsideHooksDir = path.join(env.root, 'outside-hooks');
+
+  try {
+    fs.mkdirSync(realConfigDir, { recursive: true });
+    fs.mkdirSync(path.dirname(linkedConfigDir), { recursive: true });
+    fs.symlinkSync(realConfigDir, linkedConfigDir, linkType);
+
+    const opts = {
+      stateDir: env.stateDir,
+      configDir: linkedConfigDir,
+      _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
+    };
+
+    const st0 = getAutoGuardStatus(opts);
+    assert.equal(st0.status, 'not_installed');
+    assert.equal(st0.hooksFileValid, true);
+
+    const applied = applyAutoGuard({ ...opts, mode: 'smart' });
+    assert.equal(applied.ok, true);
+    assert.equal(applied.status.status, 'enabled');
+    assert.equal(fs.existsSync(path.join(realConfigDir, 'hooks', SCRIPT_FILENAME)), true);
+
+    const disabled = disableAutoGuard(opts);
+    assert.equal(disabled.ok, true);
+    assert.equal(disabled.status.status, 'disabled');
+
+    const restored = restoreAutoGuard({ ...opts, force: true });
+    assert.equal(restored.ok, true);
+    assert.equal(getAutoGuardStatus(opts).status, 'not_installed');
+
+    // Child hooks/ junction inside migrated configDir must still be blocked
+    fs.mkdirSync(outsideHooksDir, { recursive: true });
+    const childHooksDir = path.join(realConfigDir, 'hooks');
+    if (fs.existsSync(childHooksDir)) fs.rmSync(childHooksDir, { recursive: true, force: true });
+    fs.symlinkSync(outsideHooksDir, childHooksDir, linkType);
+    const blockedStatus = getAutoGuardStatus(opts);
+    assert.equal(blockedStatus.status, 'corrupt_hooks_json');
+    assert.equal(blockedStatus.errorKey, 'rehydrate.err.symlinkBlocked');
+    const blockedApply = applyAutoGuard(opts);
+    assert.equal(blockedApply.ok, false);
+    assert.equal(blockedApply.errorKey, 'rehydrate.err.symlinkBlocked');
+  } finally {
+    try { fs.unlinkSync(path.join(realConfigDir, 'hooks')); } catch {}
+    try { fs.unlinkSync(linkedConfigDir); } catch {}
+    cleanupTempEnv(env.root);
+  }
+});
+
+test('AutoGuard preserves symlinkBlocked errorKey on archive links and restores migrated legacy installs without matching Node path (#259)', t => {
+  const env = makeLinkedAutoGuard(t, '/* original */');
+  const nodeCmd = process.platform === 'win32' ? 'C:\\Program Files\\nodejs\\node.exe' : '/opt/homebrew/bin/node';
+  const installOpts = {
+    ...env.opts,
+    _nodeProbe: () => ({ ok: true, command: nodeCmd, version: process.version })
+  };
+  assert.equal(applyAutoGuard(installOpts).ok, true);
+
+  // 1. Archive .bak symlink during force restore must preserve errorKey = rehydrate.err.symlinkBlocked.
+  const archive = env.script + '.bak';
+  const outside = path.join(env.root, 'outside-bak');
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, archive, env.linkType);
+  const blocked = restoreAutoGuard({ ...installOpts, force: true });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.errorKey, 'rehydrate.err.symlinkBlocked');
+  fs.renameSync(archive, path.join(env.root, 'detached-archive-link'));
+
+  // 2. Legacy migrated installation can be restored even when Node binary is missing or moved.
+  const record = JSON.parse(fs.readFileSync(env.modules, 'utf8'));
+  delete record.modules.autoguard.configRootId;
+  delete record.modules.autoguard.preexistingScriptBackupSha256;
+  record.modules.autoguard.preexistingScriptBackupPath = path.join(env.configDir, 'hooks', SCRIPT_FILENAME + '.pre-plugin.bak');
+  fs.writeFileSync(env.modules, JSON.stringify(record));
+  const missingNodeOpts = {
+    ...env.opts,
+    _nodeProbe: () => ({ ok: false, command: null, version: null })
+  };
+  const restored = restoreAutoGuard(missingNodeOpts);
+  assert.equal(restored.ok, true);
+  assert.equal(fs.readFileSync(env.script, 'utf8'), '/* original */');
+
+  // 3. Force-removing a legacy installation with missing .pre-plugin.bak must succeed cleanly.
+  const missingBakEnv = makeTempEnv();
+  t.after(() => cleanupTempEnv(missingBakEnv.root));
+  const mbScript = path.join(missingBakEnv.configDir, 'hooks', SCRIPT_FILENAME);
+  fs.mkdirSync(path.dirname(mbScript), { recursive: true });
+  fs.writeFileSync(mbScript, '/* original 2 */');
+  const mbOpts = {
+    stateDir: missingBakEnv.stateDir,
+    configDir: missingBakEnv.configDir,
+    _nodeProbe: () => ({ ok: true, command: 'node', version: process.version })
+  };
+  assert.equal(applyAutoGuard(mbOpts).ok, true);
+  const mbModules = path.join(missingBakEnv.stateDir, 'modules.json');
+  const mbRec = JSON.parse(fs.readFileSync(mbModules, 'utf8'));
+  delete mbRec.modules.autoguard.configRootId;
+  delete mbRec.modules.autoguard.preexistingScriptBackupSha256;
+  fs.writeFileSync(mbModules, JSON.stringify(mbRec));
+  fs.unlinkSync(mbScript + '.pre-plugin.bak');
+  assert.equal(restoreAutoGuard({ ...mbOpts, force: true }).ok, true);
+  assert.equal(fs.existsSync(mbScript), false);
+});
