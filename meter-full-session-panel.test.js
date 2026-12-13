@@ -1893,6 +1893,96 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.equal(idlePollRes.afterChangeBuildCalls, 1, '新增请求到达后必须立即穿透指纹缓存重新构建账本');
     assert.equal(idlePollRes.reqCountAfterChange, 3, '新增请求后统计总数必须更新为 3');
 
+    // P1-5: 断言中间调用回填 (calls[1].inputTokens)、任务状态原地变更 (taskList[0].status)、配置项 token 变更及 refreshI18nAndTheme 均零漏检穿透短路
+    const p15Res = await cdp.eval(`(() => {
+      const makeInput = () => ({
+        route: 'sess-p15-rolling-hash',
+        sessionTitle: 'P1-5 滚动哈希零漏检验证',
+        contextUsed: 64000,
+        contextBudget: 200000,
+        calls: [
+          { callId: 'c0', stepIndex: 1, model: 'gemini-4-neon', inputTokens: 1000, cacheReadTokens: 0, outputTokens: 100, status: 'final', endedAtMs: 1700000001000 },
+          { callId: 'c1', stepIndex: 2, model: 'gemini-4-neon', inputTokens: 2000, cacheReadTokens: 500, outputTokens: 120, status: 'final', endedAtMs: 1700000002000 },
+          { callId: 'c2', stepIndex: 3, model: 'gemini-4-neon', inputTokens: 3000, cacheReadTokens: 1000, outputTokens: 150, status: 'final', endedAtMs: 1700000003000 },
+          { callId: 'c3', stepIndex: 4, model: 'gemini-4-neon', inputTokens: 4000, cacheReadTokens: 1500, outputTokens: 180, status: 'final', endedAtMs: 1700000004000 },
+          { callId: 'c4', stepIndex: 5, model: 'gemini-4-neon', inputTokens: 5000, cacheReadTokens: 2000, outputTokens: 200, status: 'final', endedAtMs: 1700000005000 }
+        ],
+        taskList: [
+          { title: 'Step 1', status: 'in_progress' },
+          { title: 'Step 2', status: 'pending' },
+          { title: 'Step 3', status: 'pending' }
+        ],
+        contextInventory: {
+          totalTokens: 1200,
+          rules: [{ itemId: 'r1', name: 'AGENTS.md', tokens: 1200 }],
+          skills: [],
+          mcpServers: [],
+          memoryFiles: []
+        },
+        timeline: {
+          turns: [{ turnIndex: 1, calls: [] }],
+          commandExecutions: [],
+          fileActivities: [],
+          contextChangeEvents: [
+            { type: 'compaction', stepIndex: 2, beforeTokens: 180000, afterTokens: 0, tokensSaved: 0 },
+            { type: 'compaction', stepIndex: 4, beforeTokens: 160000, afterTokens: 64000, tokensSaved: 96000 }
+          ]
+        },
+        latest: { actual: 64000, budget: 200000, model: 'gemini-4-neon', status: 'reported' }
+      });
+
+      const base = makeInput();
+      window.__fspCtrl.updateData(base);
+      const b0 = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      // (a) 仅修改中间 calls[1].inputTokens（长度 5 与 calls[0]/calls[3]/calls[4] 完全不变）
+      const mutMidCall = makeInput();
+      mutMidCall.calls[1].inputTokens = 2888;
+      window.__fspCtrl.updateData(mutMidCall);
+      const bAfterMidCall = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      // (b) 仅修改 taskList[0].status = 'done'（长度 3 不变）
+      const mutTask = makeInput();
+      mutTask.calls[1].inputTokens = 2888;
+      mutTask.taskList[0].status = 'done';
+      window.__fspCtrl.updateData(mutTask);
+      const bAfterTask = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      // (c) 仅回填历史 contextChangeEvents[0].afterTokens（非末尾事件）
+      const mutHistEv = makeInput();
+      mutHistEv.calls[1].inputTokens = 2888;
+      mutHistEv.taskList[0].status = 'done';
+      mutHistEv.timeline.contextChangeEvents[0].afterTokens = 52000;
+      mutHistEv.timeline.contextChangeEvents[0].tokensSaved = 128000;
+      window.__fspCtrl.updateData(mutHistEv);
+      const bAfterHistEv = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      // (d) 完全不变再连续轮询 4 次 -> 短路必须生效 (+0)
+      for (let i = 0; i < 4; i++) {
+        const cloneSame = JSON.parse(JSON.stringify(mutHistEv));
+        window.__fspCtrl.updateData(cloneSame);
+      }
+      const bAfterIdle = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      // (e) refreshI18nAndTheme 后清掉 lastFastPollSig，相同数据下一次 updateData 必须重建 (+1)
+      window.__fspCtrl.refreshI18nAndTheme();
+      window.__fspCtrl.updateData(JSON.parse(JSON.stringify(mutHistEv)));
+      const bAfterThemeRefresh = window.__fspCtrl.getState().ledgerBuildCount || 0;
+
+      return {
+        midCallDelta: bAfterMidCall - b0,
+        taskDelta: bAfterTask - bAfterMidCall,
+        histEvDelta: bAfterHistEv - bAfterTask,
+        idleDelta: bAfterIdle - bAfterHistEv,
+        themeRefreshDelta: bAfterThemeRefresh - bAfterIdle
+      };
+    })()`);
+    assert.equal(p15Res.midCallDelta, 1, '修改中间 calls[1].inputTokens 必须穿透短路重建账本 (+1)');
+    assert.equal(p15Res.taskDelta, 1, '修改 taskList[0].status 必须穿透短路刷新 (+1)');
+    assert.equal(p15Res.histEvDelta, 1, '回填历史压缩事件 afterTokens 必须穿透短路刷新 (+1)');
+    assert.equal(p15Res.idleDelta, 0, '数据完全不变时滚动哈希必须稳定短路 (+0)');
+    assert.equal(p15Res.themeRefreshDelta, 1, 'refreshI18nAndTheme 必须清空签名使下次 updateData 刷新 (+1)');
+
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
     }

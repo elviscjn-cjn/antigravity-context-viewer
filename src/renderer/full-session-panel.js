@@ -9284,6 +9284,16 @@
       return true;
     }
 
+    function hashStr32(str, seed = 0x811c9dc5) {
+      let h = seed >>> 0;
+      const s = String(str ?? '');
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h >>> 0;
+    }
+
     function computeFastPollInputSig(input) {
       if (!input || typeof input !== 'object' || input.nowMs != null) return '';
       const tl = input.timeline && typeof input.timeline === 'object' ? input.timeline : null;
@@ -9291,29 +9301,118 @@
       const scan = input.scan && typeof input.scan === 'object' ? input.scan : null;
       const calls = Array.isArray(input.calls) ? input.calls : null;
       const summarizeCall = (c) => (c && typeof c === 'object')
-        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
+        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.model || c.modelId || ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.costUSD ?? c.apiCostUsd ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
         : '';
+
       const cLen = calls ? calls.length : -1;
-      const cEdge = calls && cLen > 0
-        ? `${summarizeCall(calls[0])}|${cLen > 1 ? summarizeCall(calls[cLen - 2]) : ''}|${summarizeCall(calls[cLen - 1])}`
-        : '';
+      let callsHash = 0x811c9dc5;
+      if (calls) {
+        for (let i = 0; i < cLen; i++) {
+          callsHash = hashStr32(summarizeCall(calls[i]), callsHash ^ 0x9e3779b9);
+        }
+      }
+
       const turns = Array.isArray(tl?.turns) ? tl.turns : null;
-      const lastTurnCalls = turns && turns.length > 0 && Array.isArray(turns[turns.length - 1]?.calls)
-        ? turns[turns.length - 1].calls
-        : null;
-      const tEdge = lastTurnCalls && lastTurnCalls.length > 0 ? summarizeCall(lastTurnCalls[lastTurnCalls.length - 1]) : '';
+      let turnsHash = 0x811c9dc5;
+      if (turns) {
+        for (let i = 0; i < turns.length; i++) {
+          const tr = turns[i];
+          turnsHash = hashStr32(`${tr?.turnIndex ?? i}:${tr?.stepIndex ?? ''}:${tr?.preview || ''}`, turnsHash ^ 0x9e3779b9);
+          const tCalls = Array.isArray(tr?.calls) ? tr.calls : null;
+          if (tCalls) {
+            for (let j = 0; j < tCalls.length; j++) {
+              turnsHash = hashStr32(summarizeCall(tCalls[j]), turnsHash ^ 0x85ebca6b);
+            }
+          }
+        }
+      }
+
+      const unlinkedSubCalls = Array.isArray(tl?.unlinkedSubagentCalls) ? tl.unlinkedSubagentCalls : null;
+      let subHash = 0x811c9dc5;
+      if (unlinkedSubCalls) {
+        for (let i = 0; i < unlinkedSubCalls.length; i++) {
+          subHash = hashStr32(summarizeCall(unlinkedSubCalls[i]), subHash ^ 0x9e3779b9);
+        }
+      }
+      const subLinks = Array.isArray(tl?.subagentLinks) ? tl.subagentLinks : null;
+      if (subLinks) {
+        for (let i = 0; i < subLinks.length; i++) {
+          const sl = subLinks[i];
+          subHash = hashStr32(`${sl?.childId || sl?.conversationId || ''}:${sl?.status || ''}:${sl?.totalTokens ?? ''}`, subHash ^ 0xc2b2ae35);
+          const sCalls = Array.isArray(sl?.calls) ? sl.calls : null;
+          if (sCalls) {
+            for (let j = 0; j < sCalls.length; j++) {
+              subHash = hashStr32(summarizeCall(sCalls[j]), subHash ^ 0x27d4eb2f);
+            }
+          }
+        }
+      }
+
       const traceNodes = Array.isArray(tl?.executionTrace?.nodes) ? tl.executionTrace.nodes : null;
-      const lastNode = traceNodes && traceNodes.length > 0 ? traceNodes[traceNodes.length - 1] : null;
+      let traceHash = 0x811c9dc5;
+      if (traceNodes) {
+        for (let i = 0; i < traceNodes.length; i++) {
+          const nd = traceNodes[i];
+          traceHash = hashStr32(`${nd?.id || ''}:${nd?.status || ''}:${nd?.durationSec ?? ''}`, traceHash ^ 0x9e3779b9);
+        }
+      }
+
       const dbCtx = input.contextFromDb || tl?.contextFromDb || null;
       const bd = input.breakdown || tl?.breakdown || null;
       const envInv = input.contextInventory || tl?.contextEnvInventory || null;
+      let envHash = 0x811c9dc5;
+      if (envInv && typeof envInv === 'object') {
+        envHash = hashStr32(`${envInv.totalTokens ?? ''}:${envInv.usedTokens ?? ''}`, envHash);
+        for (const group of [envInv.rules, envInv.skills, envInv.mcpServers, envInv.memoryFiles]) {
+          if (Array.isArray(group)) {
+            envHash = hashStr32(`#${group.length}`, envHash);
+            for (let i = 0; i < group.length; i++) {
+              const it = group[i];
+              envHash = hashStr32(`${it?.itemId || it?.id || it?.name || ''}:${it?.tokens ?? it?.estimatedTokens ?? ''}:${it?.chars ?? it?.bytes ?? ''}:${it?.enabled ?? ''}`, envHash ^ 0x9e3779b9);
+            }
+          }
+        }
+      }
+
       const hUsage = input.hostContextWindowUsage || null;
       const cmds = Array.isArray(tl?.commandExecutions) ? tl.commandExecutions : null;
-      const lastCmd = cmds && cmds.length > 0 ? cmds[cmds.length - 1] : null;
+      let cmdsHash = 0x811c9dc5;
+      if (cmds) {
+        for (let i = 0; i < cmds.length; i++) {
+          const cmd = cmds[i];
+          cmdsHash = hashStr32(`${cmd?.id || cmd?.stepIndex || i}:${cmd?.status || ''}:${cmd?.exitCode ?? ''}:${cmd?.durationSec ?? ''}`, cmdsHash ^ 0x9e3779b9);
+        }
+      }
+
       const files = Array.isArray(tl?.fileActivities) ? tl.fileActivities : null;
-      const lastFile = files && files.length > 0 ? files[files.length - 1] : null;
+      let filesHash = 0x811c9dc5;
+      if (files) {
+        for (let i = 0; i < files.length; i++) {
+          const fl = files[i];
+          filesHash = hashStr32(`${fl?.path || ''}:${fl?.totalCount ?? ''}:${fl?.addedLines ?? ''}:${fl?.removedLines ?? ''}:${fl?.hasError ? 1 : 0}`, filesHash ^ 0x9e3779b9);
+        }
+      }
+
       const evs = Array.isArray(tl?.contextChangeEvents) ? tl.contextChangeEvents : null;
-      const lastEv = evs && evs.length > 0 ? evs[evs.length - 1] : null;
+      let evsHash = 0x811c9dc5;
+      if (evs) {
+        for (let i = 0; i < evs.length; i++) {
+          const ev = evs[i];
+          evsHash = hashStr32(`${ev?.type || ''}:${ev?.stepIndex ?? ''}:${ev?.beforeTokens ?? ''}:${ev?.afterTokens ?? ''}:${ev?.deltaTokens ?? ''}:${ev?.tokensSaved ?? ''}:${ev?.afterSource || ''}`, evsHash ^ 0x9e3779b9);
+        }
+      }
+
+      const taskList = Array.isArray(input.taskList)
+        ? input.taskList
+        : (Array.isArray(scan?.taskList) ? scan.taskList : (Array.isArray(tl?.taskEvents) ? tl.taskEvents : null));
+      let tasksHash = 0x811c9dc5;
+      if (taskList) {
+        for (let i = 0; i < taskList.length; i++) {
+          const tk = taskList[i];
+          tasksHash = hashStr32(`${tk?.status || ''}:${tk?.title || tk?.label || tk?.summary || ''}`, tasksHash ^ 0x9e3779b9);
+        }
+      }
+
       return [
         input.route || tl?.cascadeId || '',
         input.sessionTitle || tl?.sessionTitle || scan?.session?.title || '',
@@ -9330,19 +9429,18 @@
         latest?.status || '',
         Boolean(latest?.isStreaming),
         cLen,
-        cEdge,
-        turns ? turns.length : -1,
-        tEdge,
-        Array.isArray(tl?.unlinkedSubagentCalls) ? tl.unlinkedSubagentCalls.length : -1,
-        cmds ? `${cmds.length}:${lastCmd?.id || ''}:${lastCmd?.status || ''}:${lastCmd?.exitCode ?? ''}` : '',
-        files ? `${files.length}:${lastFile?.path || ''}:${lastFile?.totalCount ?? ''}` : '',
-        evs ? `${evs.length}:${lastEv?.stepIndex ?? ''}:${lastEv?.afterTokens ?? ''}:${lastEv?.tokensSaved ?? ''}` : '',
-        traceNodes ? `${traceNodes.length}:${lastNode?.id || ''}:${lastNode?.status || ''}:${lastNode?.durationSec ?? ''}` : '',
+        callsHash.toString(36),
+        turns ? `${turns.length}:${turnsHash.toString(36)}` : '-1',
+        `${unlinkedSubCalls ? unlinkedSubCalls.length : -1}:${subLinks ? subLinks.length : -1}:${subHash.toString(36)}`,
+        cmds ? `${cmds.length}:${cmdsHash.toString(36)}` : '',
+        files ? `${files.length}:${filesHash.toString(36)}` : '',
+        evs ? `${evs.length}:${evsHash.toString(36)}` : '',
+        traceNodes ? `${traceNodes.length}:${traceHash.toString(36)}` : '',
         dbCtx ? `${dbCtx.usedTokens ?? dbCtx.totalTokens ?? ''}:${dbCtx.maxTokens ?? ''}:${(dbCtx.categories || dbCtx.sections || []).length}` : '',
         bd ? `${bd.totalTokens ?? bd.usedTokens ?? ''}:${(bd.categories || []).length}` : '',
-        envInv ? `${envInv.rules?.length || 0},${envInv.skills?.length || 0},${envInv.mcpServers?.length || 0},${envInv.memoryFiles?.length || 0}` : '',
+        envInv ? envHash.toString(36) : '',
         scan?.session ? `${scan.session.steps ?? ''}:${scan.session.userMessages ?? ''}` : '',
-        Array.isArray(input.taskList) ? input.taskList.length : (Array.isArray(scan?.taskList) ? scan.taskList.length : -1)
+        taskList ? `${taskList.length}:${tasksHash.toString(36)}` : '-1'
       ].join('§');
     }
 
@@ -9431,6 +9529,7 @@
     }
 
     function refreshI18nAndTheme() {
+      st.lastFastPollSig = '';
       if (!st.mounted) return;
       st.lastDrawerHeadHtml = '';
       st.lastDrawerCrumbHtml = '';
