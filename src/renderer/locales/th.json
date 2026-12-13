@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "เปิดรายละเอียดเซสชันในแผงขวา",
   "rightPaneSession.nativeEntryAria": "เปิดรายละเอียดเซสชัน Context Viewer ในแผงขวา",
   "rightPaneSession.emptyTurnsHint": "ยังไม่มีรายการคำขอที่ติดกันสำหรับเปรียบเทียบในเซสชันนี้",
+  "fsp.handoff.btn": "คัดลอกคำส่งต่อ",
+  "fsp.handoff.tip": "สกัดเป้าหมายเซสชัน ไฟล์หลัก งานที่ค้าง และข้อผิดพลาดล่าสุดในเครื่องเพื่อสร้างพรอมต์ส่งต่อสำหรับเซสชันใหม่",
+  "fsp.handoff.copied": "คัดลอกพรอมต์ส่งต่อเซสชันแล้ว ({n} อักขระ)",
   "__phrases__": {
     "Unknown error": "ข้อผิดพลาดที่ไม่รู้จัก",
     "Invalid settings payload": "เพย์โหลดการตั้งค่าไม่ถูกต้อง",

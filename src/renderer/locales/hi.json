@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "दाएं पैनल में सत्र विवरण खोलें",
   "rightPaneSession.nativeEntryAria": "दाएं पैनल में Context Viewer सत्र विवरण खोलें",
   "rightPaneSession.emptyTurnsHint": "इस सत्र में अभी तुलना योग्य क्रमिक अनुरोध नहीं हैं",
+  "fsp.handoff.btn": "हैंडऑफ़ कॉपी करें",
+  "fsp.handoff.tip": "नए सत्र के लिए संक्षिप्त हैंडऑफ़ प्रॉम्प्ट बनाने हेतु वर्तमान सत्र लक्ष्य, प्रमुख फ़ाइलें, लंबित कार्य और नवीनतम त्रुटियाँ स्थानीय रूप से निकालें",
+  "fsp.handoff.copied": "सत्र हैंडऑफ़ प्रॉम्प्ट कॉपी किया गया ({n} अक्षर)",
   "__phrases__": {
     "Unknown error": "अज्ञात त्रुटि",
     "Invalid settings payload": "अमान्य सेटिंग्स पेलोड",

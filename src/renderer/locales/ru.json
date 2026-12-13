@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Открыть детали сессии в правой панели",
   "rightPaneSession.nativeEntryAria": "Открыть детали сессии Context Viewer в правой панели",
   "rightPaneSession.emptyTurnsHint": "В этой сессии пока нет соседних запросов для сравнения",
+  "fsp.handoff.btn": "Копировать передачу",
+  "fsp.handoff.tip": "Локально извлекает цель сессии, ключевые файлы, оставшиеся задачи и последние ошибки в компактный промпт для новой сессии",
+  "fsp.handoff.copied": "Промпт передачи скопирован ({n} симв.)",
   "__phrases__": {
     "Unknown error": "Неизвестная ошибка",
     "Invalid settings payload": "Неверные полезные данные настроек",

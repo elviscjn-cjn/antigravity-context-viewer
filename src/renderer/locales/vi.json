@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Mở chi tiết phiên ở khung phải",
   "rightPaneSession.nativeEntryAria": "Mở chi tiết phiên Context Viewer ở khung phải",
   "rightPaneSession.emptyTurnsHint": "Chưa có bản ghi yêu cầu liền kề để so sánh trong phiên này",
+  "fsp.handoff.btn": "Sao chép bàn giao",
+  "fsp.handoff.tip": "Trích xuất cục bộ mục tiêu phiên, tệp chính, tác vụ còn lại và lỗi gần nhất thành prompt bàn giao gọn cho phiên mới",
+  "fsp.handoff.copied": "Đã sao chép prompt bàn giao phiên ({n} ký tự)",
   "__phrases__": {
     "Unknown error": "Lỗi không xác định",
     "Invalid settings payload": "Tải trọng cài đặt không hợp lệ",

@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Oturum detaylarını sağ panelde aç",
   "rightPaneSession.nativeEntryAria": "Context Viewer oturum detaylarını sağ panelde aç",
   "rightPaneSession.emptyTurnsHint": "Bu oturumda henüz karşılaştırılabilir ardışık istek kaydı yok",
+  "fsp.handoff.btn": "Devir İstemi Kopyala",
+  "fsp.handoff.tip": "Yeni bir oturum için oturum hedefini, öne çıkan dosyaları, bekleyen görevleri ve son hataları yerel olarak kompakt bir devir istemine çıkarır",
+  "fsp.handoff.copied": "Oturum devir istemi kopyalandı ({n} karakter)",
   "__phrases__": {
     "Unknown error": "Bilinmeyen hata",
     "Invalid settings payload": "Geçersiz ayar yükü",

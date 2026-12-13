@@ -926,6 +926,10 @@
       adHocInjectedItems: new Map(),
       previewFeedback: null,
       lastRouteForPreview: '',
+      lastHandoffPrompt: '',
+      handoffCopiedChars: 0,
+      handoffCopiedUntil: 0,
+      handoffFeedbackTimer: null,
       boundCleanups: []
     };
 
@@ -6312,6 +6316,36 @@
       return { width: popWidth, left, top, maxHeight };
     }
 
+    function writeHandoffToClipboard(text) {
+      const str = String(text || '');
+      if (!str) return false;
+      const fallbackExecCopy = () => {
+        try {
+          if (typeof document === 'undefined' || !document.body) return false;
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;';
+          document.body.appendChild(ta);
+          try {
+            ta.select();
+            return Boolean(typeof document.execCommand === 'function' && document.execCommand('copy'));
+          } finally {
+            ta.remove();
+          }
+        } catch {
+          return false;
+        }
+      };
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          void Promise.resolve(navigator.clipboard.writeText(str)).catch(() => { fallbackExecCopy(); });
+          return true;
+        }
+      } catch { }
+      return fallbackExecCopy();
+    }
+
     function renderPresetBar() {
       const pb = qs('#fsp-pbar');
       if (!pb) return;
@@ -6337,6 +6371,12 @@
         html += `<button class="fsp-gbtn fsp-rst" type="button" data-fsp-act="restorebuiltin">${escHtml(tr('fsp.preset.restoreBuiltin'))}</button>`;
       }
       html += '<span class="fsp-psp"></span>';
+      const handoffActive = st.handoffCopiedUntil > Date.now() && st.handoffCopiedChars > 0;
+      const handoffLabel = handoffActive
+        ? tr('fsp.handoff.copied', { n: st.handoffCopiedChars })
+        : tr('fsp.handoff.btn');
+      const handoffTip = tr('fsp.handoff.tip');
+      html += `<button class="fsp-gbtn fsp-handoff-btn${handoffActive ? ' fsp-handoff-ok' : ''}" type="button" data-fsp-act="copyhandoff" title="${escHtml(handoffTip)}">${escHtml(handoffLabel)}</button>`;
       html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
       const guideTip = st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn');
       html += `<button class="fsp-gbtn fsp-gbtn-icon${!st.guideHidden ? ' fsp-on' : ''}" type="button" data-fsp-act="toggleguide" aria-label="${escHtml(guideTip)}" title="${escHtml(guideTip)}" aria-expanded="${st.guideHidden ? 'false' : 'true'}">?</button>`;
@@ -8232,6 +8272,28 @@
               persistLayout(true);
             }
           } else if (act === 'rescan') { try { onTriggerRescan(); } catch { } }
+          else if (act === 'copyhandoff') {
+            const core = getCore();
+            if (core && typeof core.buildSessionHandoffPrompt === 'function') {
+              const promptText = core.buildSessionHandoffPrompt(getLedger(), {
+                lang: typeof getLang === 'function' ? getLang() : 'zh-CN'
+              });
+              writeHandoffToClipboard(promptText);
+              st.lastHandoffPrompt = promptText;
+              st.handoffCopiedChars = promptText.length;
+              st.handoffCopiedUntil = Date.now() + 2400;
+              if (st.handoffFeedbackTimer) {
+                clearTimeout(st.handoffFeedbackTimer);
+                st.handoffFeedbackTimer = null;
+              }
+              renderPresetBar();
+              st.handoffFeedbackTimer = setTimeout(() => {
+                st.handoffFeedbackTimer = null;
+                st.handoffCopiedUntil = 0;
+                if (st.mounted && !st.disposed) renderPresetBar();
+              }, 2450);
+            }
+          }
           else if (act === 'selall12') {
             if (st.presetId === 'panorama') loadPreset('panorama', { persist: true });
             else {
@@ -9622,6 +9684,10 @@
         clearTimeout(st.resizeAnimClearTimer);
         st.resizeAnimClearTimer = null;
       }
+      if (st.handoffFeedbackTimer) {
+        clearTimeout(st.handoffFeedbackTimer);
+        st.handoffFeedbackTimer = null;
+      }
       if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(st.resizeRafId);
         st.resizeRafId = 0;
@@ -9699,6 +9765,8 @@
         })(),
         deletedBuiltinPresets: [...st.deletedBuiltinPresets],
         visiblePresetIds: getVisiblePresets().map((p) => p.id),
+        lastHandoffPrompt: st.lastHandoffPrompt,
+        handoffCopiedChars: st.handoffCopiedChars,
         cardsCfg: st.cardsCfg.map((c) => ({ ...c })),
         customPresets: st.customPresets.map((p) => ({ ...p }))
       }),

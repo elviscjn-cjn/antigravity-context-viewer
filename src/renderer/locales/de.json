@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Sitzungsdetails rechts öffnen",
   "rightPaneSession.nativeEntryAria": "Context Viewer Sitzungsdetails im rechten Bereich öffnen",
   "rightPaneSession.emptyTurnsHint": "Noch keine vergleichbaren benachbarten Anfragen in dieser Sitzung",
+  "fsp.handoff.btn": "Übergabe kopieren",
+  "fsp.handoff.tip": "Extrahiert lokal Sitzungsziel, wichtigste Dateien, offene Aufgaben und letzte Fehler in einen kompakten Übergabe-Prompt für eine neue Sitzung",
+  "fsp.handoff.copied": "Übergabe-Prompt kopiert ({n} Zeichen)",
   "__phrases__": {
     "Unknown error": "Unbekannter Fehler",
     "Invalid settings payload": "Ungültige Einstellungsdaten",

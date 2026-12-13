@@ -2025,6 +2025,81 @@ test('7. 全场景真实 Chromium: 五档面板宽度定制面板零越界、方
     assert.ok(v21CbRes.drawerAfterReq.includes('8m'), `R3 请求详情抽屉应显示空闲 8m 断缓存原因, 实际: ${v21CbRes.drawerAfterReq}`);
     assert.ok(v21CbRes.drawerAfterFlag.includes('3 R'), `flag:cache_break 抽屉应仅统计主代理 3 次真断缓存（排除子代理首轮）, 实际: ${v21CbRes.drawerAfterFlag}`);
 
+    // 7.10 (V21-P1-2) 顶栏「复制交接词」data-fsp-act="copyhandoff" 零弹窗原位状态反馈与多语言模板联动
+    const v21HandoffRes = await cdp.eval(`(() => {
+      const root = window.__fspShadow;
+      currentPanelLanguage = 'zh-CN';
+      window.__fspCtrl.refreshI18nAndTheme();
+      window.__fspCtrl.updateData({
+        route: 'sess-v21-handoff',
+        sessionTitle: 'FSP Handoff Smoke',
+        contextUsed: 136000,
+        contextBudget: 200000,
+        taskList: [
+          { title: 'Done step A', status: 'done' },
+          { title: 'Next step B', status: 'in_progress' },
+          { title: 'Pending step C', status: 'pending' }
+        ],
+        calls: [
+          { callId: 'h1', stepIndex: 1, turnIndex: 1, timestamp: 1765600000000, agentRole: 'main', model: 'gemini-4-carbon-high', inputTokens: 135000, cacheReadTokens: 120000, outputTokens: 1000, status: 'completed' }
+        ],
+        timeline: {
+          turns: [{ turnIndex: 1, userSummary: 'Finish handoff button and run tests', calls: [] }],
+          fileActivities: [
+            { path: 'src/renderer/full-session-panel.js', readCount: 2, writeCount: 3, addedLines: 68, removedLines: 0 },
+            { path: 'README.md', readCount: 4, writeCount: 0, addedLines: 0, removedLines: 0 }
+          ],
+          commandExecutions: [
+            { stepIndex: 2, command: 'npm test', exitCode: 1, status: 'failed', outputPreview: '1 test failed' }
+          ],
+          contextChangeEvents: []
+        },
+        latest: { actual: 136000, budget: 200000, model: 'gemini-4-carbon-high', status: 'reported' }
+      });
+
+      const btnBefore = root.querySelector('#fsp-pbar [data-fsp-act="copyhandoff"]');
+      const labelBefore = btnBefore ? btnBefore.textContent.trim() : '';
+      const hasCbtnClass = btnBefore ? btnBefore.classList.contains('fsp-cbtn') : true;
+      btnBefore.click();
+
+      const btnAfterZh = root.querySelector('#fsp-pbar [data-fsp-act="copyhandoff"]');
+      const labelAfterZh = btnAfterZh ? btnAfterZh.textContent.trim() : '';
+      const hasOkClass = btnAfterZh ? btnAfterZh.classList.contains('fsp-handoff-ok') : false;
+      const stZh = window.__fspCtrl.getState();
+
+      // 切换到挪威语 nb-NO 验证 21 语联动
+      currentPanelLanguage = 'nb-NO';
+      window.__fspCtrl.refreshI18nAndTheme();
+      root.querySelector('#fsp-pbar [data-fsp-act="copyhandoff"]').click();
+      const labelAfterNb = (root.querySelector('#fsp-pbar [data-fsp-act="copyhandoff"]') || {}).textContent || '';
+      const stNb = window.__fspCtrl.getState();
+
+      // 恢复 zh-CN
+      currentPanelLanguage = 'zh-CN';
+      window.__fspCtrl.refreshI18nAndTheme();
+
+      return {
+        labelBefore,
+        hasCbtnClass,
+        labelAfterZh,
+        hasOkClass,
+        zhPrompt: stZh.lastHandoffPrompt,
+        zhChars: stZh.handoffCopiedChars,
+        labelAfterNb: labelAfterNb.trim(),
+        nbPrompt: stNb.lastHandoffPrompt
+      };
+    })()`);
+    assert.equal(v21HandoffRes.labelBefore, '复制交接词');
+    assert.equal(v21HandoffRes.hasCbtnClass, false, 'copyhandoff 按钮不得占用 .fsp-cbtn 以免干扰定制弹窗选择器');
+    assert.equal(v21HandoffRes.hasOkClass, true, '点击后应立即点亮 .fsp-handoff-ok 状态');
+    assert.ok(v21HandoffRes.zhChars > 100 && v21HandoffRes.zhChars <= 1800);
+    assert.equal(v21HandoffRes.labelAfterZh, `已复制新会话交接词 (${v21HandoffRes.zhChars} 字符)`);
+    assert.ok(v21HandoffRes.zhPrompt.includes('`src/renderer/full-session-panel.js` — modified (+68/-0)'));
+    assert.ok(v21HandoffRes.zhPrompt.includes('`README.md` — read-only'));
+    assert.ok(v21HandoffRes.zhPrompt.includes('[进行中] Next step B'));
+    assert.ok(v21HandoffRes.labelAfterNb.startsWith('Overlevering for ny økt kopiert ('));
+    assert.ok(v21HandoffRes.nbPrompt.includes('# Overleveringsnotat for ny økt'));
+
     if (process.env.AG_FSP_DUMP_REPORT === '1') {
       console.log('FSP_GEOM5_REPORT_JSON:' + JSON.stringify(res.byWidth));
     }

@@ -16389,10 +16389,675 @@
     };
   }
 
+  const SESSION_HANDOFF_TEMPLATES = Object.freeze({
+    'zh-CN': {
+      header: '# 新会话交接摘要',
+      session: '会话',
+      untitled: '未命名会话',
+      context: '上下文水位',
+      progress: '{turns} 轮 / {reqs} 次请求',
+      goalSection: '## 最近目标',
+      filesSection: '## 核心读写文件',
+      tasksSection: '## 任务进度与下一步待办',
+      donePrefix: '已完成 ({n})',
+      inProgressTag: '进行中',
+      pendingTag: '待办',
+      moreSuffix: '+{n} 项',
+      errorSection: '## 最近未解报错',
+      footer: '请基于以上交接现场直接推进下一步待办，无需重复已完成工作.'
+    },
+    'zh-TW': {
+      header: '# 新工作階段交接摘要',
+      session: '工作階段',
+      untitled: '未命名工作階段',
+      context: '上下文水位',
+      progress: '{turns} 輪 / {reqs} 次請求',
+      goalSection: '## 最近目標',
+      filesSection: '## 核心讀寫檔案',
+      tasksSection: '## 任務進度與下一步待辦',
+      donePrefix: '已完成 ({n})',
+      inProgressTag: '進行中',
+      pendingTag: '待辦',
+      moreSuffix: '+{n} 項',
+      errorSection: '## 最近未解報錯',
+      footer: '請基於以上交接現場直接推進下一步待辦，無需重複已完成工作.'
+    },
+    en: {
+      header: '# Session Handoff Brief',
+      session: 'Session',
+      untitled: 'Untitled Session',
+      context: 'Context',
+      progress: '{turns} turns / {reqs} requests',
+      goalSection: '## Latest Goal',
+      filesSection: '## Top Active Files',
+      tasksSection: '## Task Checklist & Next Steps',
+      donePrefix: 'Completed ({n})',
+      inProgressTag: 'IN PROGRESS',
+      pendingTag: 'NEXT',
+      moreSuffix: '+{n} more',
+      errorSection: '## Latest Unresolved Error',
+      footer: 'Continue directly with the pending tasks from this handoff state without repeating completed work.'
+    },
+    ja: {
+      header: '# 新規セッション引き継ぎ要約',
+      session: 'セッション',
+      untitled: '無題のセッション',
+      context: 'コンテキスト使用量',
+      progress: '{turns} ターン / {reqs} リクエスト',
+      goalSection: '## 直近の目標',
+      filesSection: '## 主要アクティブファイル',
+      tasksSection: '## タスク進捗と次のステップ',
+      donePrefix: '完了 ({n})',
+      inProgressTag: '進行中',
+      pendingTag: '未着手',
+      moreSuffix: '他 +{n} 件',
+      errorSection: '## 直近の未解決エラー',
+      footer: '完了済み作業は繰り返さず、上記の引き継ぎ状態から次の未完了タスクを直接進めてください。'
+    },
+    ko: {
+      header: '# 새 세션 인계 요약',
+      session: '세션',
+      untitled: '제목 없는 세션',
+      context: '컨텍스트 수위',
+      progress: '{turns}턴 / {reqs}회 요청',
+      goalSection: '## 최근 목표',
+      filesSection: '## 핵심 활성 파일',
+      tasksSection: '## 작업 현황 및 다음 할 일',
+      donePrefix: '완료 ({n})',
+      inProgressTag: '진행 중',
+      pendingTag: '대기',
+      moreSuffix: '+{n}개 더',
+      errorSection: '## 최근 미해결 오류',
+      footer: '완료된 작업을 반복하지 말고 위 인계 상태를 바탕으로 다음 할 일을 바로 진행해 주세요.'
+    },
+    es: {
+      header: '# Resumen de traspaso de sesión',
+      session: 'Sesión',
+      untitled: 'Sesión sin título',
+      context: 'Contexto',
+      progress: '{turns} turnos / {reqs} solicitudes',
+      goalSection: '## Último objetivo',
+      filesSection: '## Archivos clave activos',
+      tasksSection: '## Lista de tareas y siguientes pasos',
+      donePrefix: 'Completadas ({n})',
+      inProgressTag: 'EN CURSO',
+      pendingTag: 'SIGUIENTE',
+      moreSuffix: '+{n} más',
+      errorSection: '## Último error sin resolver',
+      footer: 'Continúa directamente con las tareas pendientes desde este estado sin repetir el trabajo completado.'
+    },
+    fr: {
+      header: '# Synthèse de passation de session',
+      session: 'Session',
+      untitled: 'Session sans titre',
+      context: 'Contexte',
+      progress: '{turns} tours / {reqs} requêtes',
+      goalSection: '## Dernier objectif',
+      filesSection: '## Fichiers clés actifs',
+      tasksSection: '## Tâches et prochaines étapes',
+      donePrefix: 'Terminées ({n})',
+      inProgressTag: 'EN COURS',
+      pendingTag: 'À SUIVRE',
+      moreSuffix: '+{n} de plus',
+      errorSection: '## Dernière erreur non résolue',
+      footer: 'Poursuivez directement les tâches restantes à partir de cet état sans répéter le travail terminé.'
+    },
+    de: {
+      header: '# Sitzungs-Übergabezusammenfassung',
+      session: 'Sitzung',
+      untitled: 'Unbenannte Sitzung',
+      context: 'Kontext',
+      progress: '{turns} Runden / {reqs} Anfragen',
+      goalSection: '## Letztes Ziel',
+      filesSection: '## Wichtigste aktive Dateien',
+      tasksSection: '## Aufgabenstatus & nächste Schritte',
+      donePrefix: 'Erledigt ({n})',
+      inProgressTag: 'IN ARBEIT',
+      pendingTag: 'OFFEN',
+      moreSuffix: '+{n} weitere',
+      errorSection: '## Letzter ungelöster Fehler',
+      footer: 'Fahren Sie direkt mit den offenen Aufgaben auf Basis dieser Übergabe fort, ohne erledigte Arbeit zu wiederholen.'
+    },
+    'pt-BR': {
+      header: '# Resumo de transferência de sessão',
+      session: 'Sessão',
+      untitled: 'Sessão sem título',
+      context: 'Contexto',
+      progress: '{turns} turnos / {reqs} requisições',
+      goalSection: '## Último objetivo',
+      filesSection: '## Principais arquivos ativos',
+      tasksSection: '## Tarefas e próximos passos',
+      donePrefix: 'Concluídas ({n})',
+      inProgressTag: 'EM ANDAMENTO',
+      pendingTag: 'PRÓXIMO',
+      moreSuffix: '+{n} mais',
+      errorSection: '## Último erro não resolvido',
+      footer: 'Continue diretamente com as tarefas pendentes a partir deste estado sem repetir o trabalho concluído.'
+    },
+    it: {
+      header: '# Riepilogo passaggio di sessione',
+      session: 'Sessione',
+      untitled: 'Sessione senza titolo',
+      context: 'Contesto',
+      progress: '{turns} turni / {reqs} richieste',
+      goalSection: '## Ultimo obiettivo',
+      filesSection: '## File principali attivi',
+      tasksSection: '## Stato attività e prossimi passi',
+      donePrefix: 'Completate ({n})',
+      inProgressTag: 'IN CORSO',
+      pendingTag: 'PROSSIMO',
+      moreSuffix: '+{n} altri',
+      errorSection: '## Ultimo errore irrisolto',
+      footer: 'Prosegui direttamente con le attività in sospeso da questo stato senza ripetere il lavoro completato.'
+    },
+    ru: {
+      header: '# Сводка передачи сессии',
+      session: 'Сессия',
+      untitled: 'Сессия без названия',
+      context: 'Контекст',
+      progress: '{turns} ходов / {reqs} запросов',
+      goalSection: '## Последняя цель',
+      filesSection: '## Ключевые файлы',
+      tasksSection: '## Задачи и следующие шаги',
+      donePrefix: 'Выполнено ({n})',
+      inProgressTag: 'В РАБОТЕ',
+      pendingTag: 'ДАЛЕЕ',
+      moreSuffix: 'ещё +{n}',
+      errorSection: '## Последняя нерешённая ошибка',
+      footer: 'Продолжайте выполнение оставшихся задач с этого состояния без повторения завершённой работы.'
+    },
+    uk: {
+      header: '# Зведення передачі сесії',
+      session: 'Сесія',
+      untitled: 'Сесія без назви',
+      context: 'Контекст',
+      progress: '{turns} кроків / {reqs} запитів',
+      goalSection: '## Остання ціль',
+      filesSection: '## Ключові файли',
+      tasksSection: '## Завдання та наступні кроки',
+      donePrefix: 'Виконано ({n})',
+      inProgressTag: 'У РОБОТІ',
+      pendingTag: 'ДАЛІ',
+      moreSuffix: 'ще +{n}',
+      errorSection: '## Остання невирішена помилка',
+      footer: 'Продовжуйте виконання наступних завдань із цього стану без повторення вже виконаної роботи.'
+    },
+    ar: {
+      header: '# ملخص تسليم الجلسة الجديدة',
+      session: 'الجلسة',
+      untitled: 'جلسة بدون عنوان',
+      context: 'السياق',
+      progress: '{turns} جولات / {reqs} طلبات',
+      goalSection: '## الهدف الأخير',
+      filesSection: '## الملفات النشطة الرئيسية',
+      tasksSection: '## قائمة المهام والخطوات التالية',
+      donePrefix: 'مكتمل ({n})',
+      inProgressTag: 'قيد التنفيذ',
+      pendingTag: 'التالي',
+      moreSuffix: '+{n} أخرى',
+      errorSection: '## آخر خطأ غير محلول',
+      footer: 'تابع مباشرة تنفيذ المهام المتبقية بناءً على حالة التسليم هذه دون تكرار العمل المكتمل.'
+    },
+    hi: {
+      header: '# नया सत्र हैंडऑफ़ सारांश',
+      session: 'सत्र',
+      untitled: 'शीर्षकहीन सत्र',
+      context: 'संदर्भ उपयोग',
+      progress: '{turns} टर्न / {reqs} अनुरोध',
+      goalSection: '## नवीनतम लक्ष्य',
+      filesSection: '## प्रमुख सक्रिय फ़ाइलें',
+      tasksSection: '## कार्य सूची और अगले कदम',
+      donePrefix: 'पूर्ण ({n})',
+      inProgressTag: 'प्रगति पर',
+      pendingTag: 'अगला',
+      moreSuffix: '+{n} और',
+      errorSection: '## नवीनतम अनसुलझी त्रुटि',
+      footer: 'पूर्ण किए गए कार्य को दोहराए बिना इस हैंडऑफ़ स्थिति से सीधे शेष कार्यों को आगे बढ़ाएं।'
+    },
+    id: {
+      header: '# Ringkasan Serah Terima Sesi',
+      session: 'Sesi',
+      untitled: 'Sesi Tanpa Judul',
+      context: 'Konteks',
+      progress: '{turns} giliran / {reqs} permintaan',
+      goalSection: '## Tujuan Terakhir',
+      filesSection: '## File Aktif Utama',
+      tasksSection: '## Daftar Tugas & Langkah Berikutnya',
+      donePrefix: 'Selesai ({n})',
+      inProgressTag: 'BERJALAN',
+      pendingTag: 'BERIKUTNYA',
+      moreSuffix: '+{n} lainnya',
+      errorSection: '## Error Belum Terselesaikan Terakhir',
+      footer: 'Lanjutkan langsung tugas berikutnya dari status serah terima ini tanpa mengulangi pekerjaan yang selesai.'
+    },
+    vi: {
+      header: '# Tóm tắt bàn giao phiên mới',
+      session: 'Phiên',
+      untitled: 'Phiên chưa đặt tên',
+      context: 'Ngữ cảnh',
+      progress: '{turns} lượt / {reqs} yêu cầu',
+      goalSection: '## Mục tiêu gần nhất',
+      filesSection: '## Tệp hoạt động chính',
+      tasksSection: '## Danh sách tác vụ & bước tiếp theo',
+      donePrefix: 'Đã xong ({n})',
+      inProgressTag: 'ĐANG LÀM',
+      pendingTag: 'TIẾP THEO',
+      moreSuffix: '+{n} mục nữa',
+      errorSection: '## Lỗi chưa xử lý gần nhất',
+      footer: 'Tiếp tục trực tiếp các công việc còn lại từ trạng thái bàn giao này mà không lặp lại phần đã hoàn tất.'
+    },
+    th: {
+      header: '# สรุปการส่งต่อเซสชันใหม่',
+      session: 'เซสชัน',
+      untitled: 'เซสชันไม่มีชื่อ',
+      context: 'บริบท',
+      progress: '{turns} รอบ / {reqs} คำขอ',
+      goalSection: '## เป้าหมายล่าสุด',
+      filesSection: '## ไฟล์หลักที่ใช้งาน',
+      tasksSection: '## รายการงานและขั้นตอนถัดไป',
+      donePrefix: 'เสร็จแล้ว ({n})',
+      inProgressTag: 'กำลังทำ',
+      pendingTag: 'ถัดไป',
+      moreSuffix: 'อีก +{n}',
+      errorSection: '## ข้อผิดพลาดล่าสุดที่ยังไม่แก้ไข',
+      footer: 'ดำเนินการงานที่ค้างอยู่ต่อจากสถานะส่งต่อนี้ได้ทันทีโดยไม่ต้องทำซ้ำงานที่เสร็จแล้ว'
+    },
+    tr: {
+      header: '# Yeni Oturum Devir Özeti',
+      session: 'Oturum',
+      untitled: 'Başlıksız Oturum',
+      context: 'Bağlam',
+      progress: '{turns} tur / {reqs} istek',
+      goalSection: '## Son Hedef',
+      filesSection: '## Öne Çıkan Aktif Dosyalar',
+      tasksSection: '## Görev Listesi ve Sonraki Adımlar',
+      donePrefix: 'Tamamlanan ({n})',
+      inProgressTag: 'DEVAM EDİYOR',
+      pendingTag: 'SIRADAKİ',
+      moreSuffix: '+{n} daha',
+      errorSection: '## Son Çözülmemiş Hata',
+      footer: 'Tamamlanan işleri tekrarlamadan bu devir durumundan doğrudan kalan görevlerle devam edin.'
+    },
+    nl: {
+      header: '# Sessie-overdrachtssamenvatting',
+      session: 'Sessie',
+      untitled: 'Naamloze sessie',
+      context: 'Context',
+      progress: '{turns} beurten / {reqs} verzoeken',
+      goalSection: '## Laatste doel',
+      filesSection: '## Belangrijkste actieve bestanden',
+      tasksSection: '## Takenlijst & volgende stappen',
+      donePrefix: 'Voltooid ({n})',
+      inProgressTag: 'BEZIG',
+      pendingTag: 'VOLGENDE',
+      moreSuffix: '+{n} meer',
+      errorSection: '## Laatste onopgeloste fout',
+      footer: 'Ga direct verder met de openstaande taken vanuit deze overdracht zonder afgerond werk te herhalen.'
+    },
+    pl: {
+      header: '# Podsumowanie przekazania sesji',
+      session: 'Sesja',
+      untitled: 'Sesja bez tytułu',
+      context: 'Kontekst',
+      progress: '{turns} tur / {reqs} żądań',
+      goalSection: '## Ostatni cel',
+      filesSection: '## Kluczowe aktywne pliki',
+      tasksSection: '## Lista zadań i kolejne kroki',
+      donePrefix: 'Ukończone ({n})',
+      inProgressTag: 'W TOKU',
+      pendingTag: 'NASTĘPNE',
+      moreSuffix: '+{n} więcej',
+      errorSection: '## Ostatni nierozwiązany błąd',
+      footer: 'Kontynuuj bezpośrednio pozostałe zadania na podstawie tego stanu bez powtarzania ukończonej pracy.'
+    },
+    'nb-NO': {
+      header: '# Overleveringsnotat for ny økt',
+      session: 'Økt',
+      untitled: 'Økt uten tittel',
+      context: 'Kontekst',
+      progress: '{turns} runder / {reqs} forespørsler',
+      goalSection: '## Siste mål',
+      filesSection: '## Viktigste aktive filer',
+      tasksSection: '## Oppgaveliste og neste steg',
+      donePrefix: 'Fullført ({n})',
+      inProgressTag: 'PÅGÅR',
+      pendingTag: 'NESTE',
+      moreSuffix: '+{n} til',
+      errorSection: '## Siste uløste feil',
+      footer: 'Fortsett direkte med gjenstående oppgaver basert på denne overleveringen uten å gjenta fullført arbeid.'
+    }
+  });
+
+  function normalizeHandoffLanguage(rawLang) {
+    const raw = String(rawLang || '').trim();
+    if (!raw) return 'zh-CN';
+    if (SESSION_HANDOFF_TEMPLATES[raw]) return raw;
+    const low = raw.toLowerCase().replace(/_/g, '-');
+    if (low === 'nb' || low === 'no' || low.startsWith('nb-') || low.startsWith('no-')) return 'nb-NO';
+    if (low === 'zh-tw' || low === 'zh-hk' || low === 'zh-mo' || low.includes('hant')) return 'zh-TW';
+    if (low === 'zh' || low.startsWith('zh-')) return 'zh-CN';
+    if (low === 'pt' || low.startsWith('pt-')) return 'pt-BR';
+    const base = low.split('-')[0];
+    if (SESSION_HANDOFF_TEMPLATES[base]) return base;
+    return 'en';
+  }
+
+  function sanitizeHandoffText(rawText, maxLen = 200) {
+    if (rawText === null || rawText === undefined) return '';
+    let s = String(rawText);
+    const urMatch = s.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
+    if (urMatch && urMatch[1]) {
+      s = urMatch[1];
+    }
+    s = s
+      .replace(/<SYSTEM_MESSAGE>[\s\S]*?<\/SYSTEM_MESSAGE>/gi, ' ')
+      .replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, ' ')
+      .replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, ' ')
+      .replace(/\b(?:Bearer\s+)?(?:ya29\.[A-Za-z0-9._-]+|sk-[A-Za-z0-9._-]{16,}|ghp_[A-Za-z0-9]{20,}|1\/\/[A-Za-z0-9._-]{20,})\b/g, '[REDACTED]')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!s) return '';
+    if (maxLen > 4 && s.length > maxLen) {
+      return s.slice(0, maxLen - 3).trimEnd() + '...';
+    }
+    return s;
+  }
+
+  function formatHandoffFilePath(rawPath, maxLen = 72) {
+    let p = String(rawPath || '').trim();
+    if (!p) return '';
+    p = p
+      .replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+[\\/]/i, '~/')
+      .replace(/^\/Users\/[^/]+\//, '~/')
+      .replace(/^\/home\/[^/]+\//, '~/')
+      .replace(/\\/g, '/');
+    if (p.length <= maxLen) return p;
+    const parts = p.split('/').filter(Boolean);
+    if (parts.length >= 3) {
+      const tail = `.../${parts.slice(-3).join('/')}`;
+      if (tail.length <= maxLen) return tail;
+    }
+    if (parts.length >= 2) {
+      const tail2 = `.../${parts.slice(-2).join('/')}`;
+      if (tail2.length <= maxLen) return tail2;
+    }
+    return '...' + p.slice(-(Math.max(12, maxLen - 3)));
+  }
+
+  function formatHandoffCompactTokens(val) {
+    const n = Math.max(0, Math.round(Number(val) || 0));
+    if (n >= 1000000) return `${(n / 1000000).toFixed(2).replace(/\.?0+$/, '')}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    return String(n);
+  }
+
+  /**
+   * V21-P1-2: 本地确定性组装「新会话交接词 (Session Handoff Prompt)」
+   * 不发起任何模型请求，输入已构建的 FullSessionLedger，输出高信噪比 Markdown (<= 1,800 字符)。
+   */
+  function buildSessionHandoffPrompt(inputLedger, options = {}) {
+    let ld = inputLedger && typeof inputLedger === 'object' ? inputLedger : {};
+    if (
+      !Array.isArray(ld.requests)
+      && !Array.isArray(ld.files)
+      && !Array.isArray(ld.fileActivities)
+      && (Array.isArray(ld.calls) || (ld.timeline && typeof ld.timeline === 'object'))
+    ) {
+      try { ld = buildFullSessionLedger(ld); } catch { }
+    }
+
+    const lang = normalizeHandoffLanguage(options?.lang);
+    const tpl = SESSION_HANDOFF_TEMPLATES[lang] || SESSION_HANDOFF_TEMPLATES.en;
+    const rawMaxChars = Number(options?.maxChars);
+    const maxChars = Number.isFinite(rawMaxChars) && rawMaxChars >= 160
+      ? Math.min(1800, Math.floor(rawMaxChars))
+      : 1800;
+
+    const requests = Array.isArray(ld.requests) ? ld.requests : [];
+    const prompts = Array.isArray(ld.prompts) ? ld.prompts : [];
+    const rawFiles = Array.isArray(ld.files)
+      ? ld.files
+      : (Array.isArray(ld.fileActivities) ? ld.fileActivities : []);
+    const commands = Array.isArray(ld.commands)
+      ? ld.commands
+      : (Array.isArray(ld.commandExecutions) ? ld.commandExecutions : []);
+
+    // 1. 提取最近一轮用户目标摘要
+    let latestGoalRaw = '';
+    if (prompts.length > 0) {
+      const sortedPrompts = [...prompts].sort((a, b) => (Number(b?.turnIndex) || 0) - (Number(a?.turnIndex) || 0));
+      for (const p of sortedPrompts) {
+        const cand = sanitizeHandoffText(p?.title || p?.userSummary || p?.preview || '', 400);
+        if (cand && !/^#\d+$/.test(cand)) {
+          latestGoalRaw = cand;
+          break;
+        }
+      }
+    }
+    if (!latestGoalRaw && typeof ld.lastUserPrompt === 'string') {
+      latestGoalRaw = sanitizeHandoffText(ld.lastUserPrompt, 400);
+    }
+
+    // 2. 会话标题与上下文水位
+    const rawTitle = sanitizeHandoffText(ld.sessionTitle || ld.title || '', 84)
+      || sanitizeHandoffText(latestGoalRaw, 64)
+      || sanitizeHandoffText(ld.route || '', 64)
+      || tpl.untitled;
+    const ctxUsed = Math.max(0, Math.round(Number(ld.contextUsed ?? requests[0]?.contextTokens ?? 0) || 0));
+    const ctxLimit = Math.max(0, Math.round(Number(ld.contextLimit ?? ld.contextBudget ?? 0) || 0));
+    const ctxPct = ctxLimit > 0 ? `${((ctxUsed / ctxLimit) * 100).toFixed(1)}%` : null;
+    const reqCount = requests.length || Math.max(0, Math.round(Number(ld.totals?.reqCount || 0)));
+    let turnCount = prompts.length;
+    if (!turnCount && requests.length > 0) {
+      const turnSet = new Set();
+      for (const r of requests) {
+        if (Number.isInteger(r?.turnIndex) && r.turnIndex > 0) turnSet.add(r.turnIndex);
+      }
+      turnCount = turnSet.size || (reqCount > 0 ? 1 : 0);
+    }
+    const latestModel = sanitizeHandoffText(requests[0]?.modelShort || requests[0]?.model || '', 36);
+
+    // 3. 核心读写文件按 writeCount * 3 + readCount 排序取 Top 8
+    const normalizedFiles = [];
+    const seenPaths = new Set();
+    for (const f of rawFiles) {
+      if (!f || typeof f !== 'object') continue;
+      const rawPath = String(f.path || f.basename || '').trim();
+      if (!rawPath) continue;
+      const dedupeKey = rawPath.replace(/\\/g, '/').toLowerCase();
+      if (seenPaths.has(dedupeKey)) continue;
+      seenPaths.add(dedupeKey);
+      const readCount = Math.max(0, Math.round(Number(f.readCount || 0)));
+      const writeCount = Math.max(0, Math.round(Number(f.writeCount || 0)));
+      const addedLines = Math.max(0, Math.round(Number(f.addedLines || 0)));
+      const removedLines = Math.max(0, Math.round(Number(f.removedLines || 0)));
+      const isModified = writeCount > 0 || f.primaryKind === 'write' || addedLines > 0 || removedLines > 0;
+      const score = (writeCount * 3) + readCount + (isModified && writeCount === 0 ? 3 : 0);
+      normalizedFiles.push({
+        shortPath: formatHandoffFilePath(rawPath, 72),
+        readCount,
+        writeCount,
+        addedLines,
+        removedLines,
+        isModified,
+        score,
+        lastStepIndex: Number.isInteger(f.lastStepIndex) ? f.lastStepIndex : -1
+      });
+    }
+    normalizedFiles.sort((a, b) => (
+      (b.score - a.score)
+      || (b.writeCount - a.writeCount)
+      || ((b.addedLines + b.removedLines) - (a.addedLines + a.removedLines))
+      || (b.lastStepIndex - a.lastStepIndex)
+      || a.shortPath.localeCompare(b.shortPath)
+    ));
+
+    // 4. 任务清单分类（已完成合并简列，in_progress 与 pending 单列为下一步待办）
+    const rawTaskItems = Array.isArray(ld.taskProgress?.items) && ld.taskProgress.items.length
+      ? ld.taskProgress.items
+      : (Array.isArray(ld.taskList) ? ld.taskList : []);
+    const doneTasks = [];
+    const inProgressTasks = [];
+    const pendingTasks = [];
+    for (const tk of rawTaskItems) {
+      if (!tk || typeof tk !== 'object') continue;
+      const title = sanitizeHandoffText(tk.title || tk.summary || '', 96);
+      if (!title) continue;
+      const st = String(tk.status || '').toLowerCase();
+      if (st === 'skipped') continue;
+      if (st === 'completed' || st === 'done' || st === 'shipped') {
+        doneTasks.push(title);
+      } else if (st === 'in_progress' || st === 'running') {
+        inProgressTasks.push(title);
+      } else {
+        pendingTasks.push(title);
+      }
+    }
+
+    // 5. 最近一次失败/未解报错摘要
+    let unresolvedCmd = null;
+    if (commands.length > 0) {
+      const orderedCmds = [...commands].sort((a, b) => (
+        ((b?.stepIndex ?? -1) - (a?.stepIndex ?? -1))
+        || ((Number(b?.timestampMs || b?.timestamp || 0)) - (Number(a?.timestampMs || a?.timestamp || 0)))
+      ));
+      const succeededLaterCmds = new Set();
+      for (const c of orderedCmds) {
+        const st = normalizeFullPanelCommandStatus(c);
+        const cmdKey = String(c?.command || '').trim();
+        if (!cmdKey) continue;
+        if (st === 'completed') {
+          succeededLaterCmds.add(cmdKey);
+        } else if (st === 'failed' && !succeededLaterCmds.has(cmdKey)) {
+          unresolvedCmd = c;
+          break;
+        }
+      }
+    }
+
+    let unresolvedReq = null;
+    if (requests.length > 0) {
+      const orderedReqs = [...requests].sort((a, b) => (Number(b?.n) || 0) - (Number(a?.n) || 0));
+      const agentSucceededLater = new Set();
+      for (const r of orderedReqs) {
+        const ag = `${r?.agentRole || 'main'}:${r?.agentName || 'main'}`;
+        const failed = Boolean(r?.isFailed || String(r?.status || '').toLowerCase() === 'failed');
+        if (!failed && String(r?.status || '').toLowerCase() === 'completed') {
+          agentSucceededLater.add(ag);
+        } else if (failed && !agentSucceededLater.has(ag)) {
+          unresolvedReq = r;
+          break;
+        }
+      }
+    }
+
+    const fmtVars = (template, vars) => String(template || '').replace(/\{(\w+)\}/g, (_, k) => (
+      vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : ''
+    ));
+
+    const budgetTiers = [
+      { fileCap: 8, goalCap: 220, cmdCap: 96, outCap: 130, inProgCap: 5, pendCap: 6, doneCap: 4, taskTitleCap: 84 },
+      { fileCap: 6, goalCap: 150, cmdCap: 72, outCap: 84, inProgCap: 4, pendCap: 4, doneCap: 3, taskTitleCap: 64 },
+      { fileCap: 4, goalCap: 100, cmdCap: 56, outCap: 56, inProgCap: 2, pendCap: 3, doneCap: 2, taskTitleCap: 48 },
+      { fileCap: 2, goalCap: 72, cmdCap: 44, outCap: 0, inProgCap: 1, pendCap: 2, doneCap: 1, taskTitleCap: 36 }
+    ];
+
+    const assembleWithTier = (tier) => {
+      const lines = [];
+      lines.push(tpl.header);
+      lines.push(`- ${tpl.session}: ${sanitizeHandoffText(rawTitle, 76)}`);
+      const ctxPart = ctxLimit > 0
+        ? `${formatHandoffCompactTokens(ctxUsed)} / ${formatHandoffCompactTokens(ctxLimit)} (${ctxPct})`
+        : formatHandoffCompactTokens(ctxUsed);
+      const progPart = fmtVars(tpl.progress, { turns: turnCount, reqs: reqCount });
+      lines.push(`- ${tpl.context}: ${ctxPart} · ${progPart}${latestModel ? ` · ${latestModel}` : ''}`);
+
+      if (latestGoalRaw && tier.goalCap > 0) {
+        lines.push('');
+        lines.push(tpl.goalSection);
+        lines.push(`- ${sanitizeHandoffText(latestGoalRaw, tier.goalCap)}`);
+      }
+
+      if (normalizedFiles.length > 0 && tier.fileCap > 0) {
+        lines.push('');
+        lines.push(tpl.filesSection);
+        const topFiles = normalizedFiles.slice(0, tier.fileCap);
+        for (const f of topFiles) {
+          const statusLabel = f.isModified
+            ? `modified (+${f.addedLines}/-${f.removedLines})`
+            : 'read-only';
+          lines.push(`- \`${f.shortPath}\` — ${statusLabel}`);
+        }
+      }
+
+      if (doneTasks.length > 0 || inProgressTasks.length > 0 || pendingTasks.length > 0) {
+        lines.push('');
+        lines.push(tpl.tasksSection);
+        if (doneTasks.length > 0 && tier.doneCap > 0) {
+          const shownDone = doneTasks.slice(0, tier.doneCap).map((s) => sanitizeHandoffText(s, 36));
+          const extraDone = doneTasks.length - shownDone.length;
+          const doneTail = extraDone > 0 ? ` (${fmtVars(tpl.moreSuffix, { n: extraDone })})` : '';
+          lines.push(`- [x] ${fmtVars(tpl.donePrefix, { n: doneTasks.length })}: ${shownDone.join(' · ')}${doneTail}`);
+        }
+        const shownInProg = inProgressTasks.slice(0, tier.inProgCap);
+        for (const tTitle of shownInProg) {
+          lines.push(`- [>] [${tpl.inProgressTag}] ${sanitizeHandoffText(tTitle, tier.taskTitleCap)}`);
+        }
+        const extraInProg = inProgressTasks.length - shownInProg.length;
+        if (extraInProg > 0) {
+          lines.push(`- [>] ... (${fmtVars(tpl.moreSuffix, { n: extraInProg })})`);
+        }
+        const shownPend = pendingTasks.slice(0, tier.pendCap);
+        for (const tTitle of shownPend) {
+          lines.push(`- [ ] [${tpl.pendingTag}] ${sanitizeHandoffText(tTitle, tier.taskTitleCap)}`);
+        }
+        const extraPend = pendingTasks.length - shownPend.length;
+        if (extraPend > 0) {
+          lines.push(`- [ ] ... (${fmtVars(tpl.moreSuffix, { n: extraPend })})`);
+        }
+      }
+
+      if (unresolvedCmd || unresolvedReq) {
+        lines.push('');
+        lines.push(tpl.errorSection);
+        if (unresolvedCmd) {
+          const cmdStr = sanitizeHandoffText(unresolvedCmd.command || unresolvedCmd.program || 'cmd', tier.cmdCap).replace(/`/g, "'");
+          const codeLabel = (unresolvedCmd.exitCode !== null && unresolvedCmd.exitCode !== undefined)
+            ? `exit ${unresolvedCmd.exitCode}`
+            : 'failed';
+          const outPrev = tier.outCap > 0
+            ? sanitizeHandoffText(unresolvedCmd.outputPreview || unresolvedCmd.error || '', tier.outCap)
+            : '';
+          lines.push(`- cmd (${codeLabel}): \`${cmdStr}\`${outPrev ? ` — ${outPrev}` : ''}`);
+        }
+        if (unresolvedReq) {
+          const rModel = sanitizeHandoffText(unresolvedReq.modelShort || unresolvedReq.model || 'model', 32);
+          const rErr = sanitizeHandoffText(unresolvedReq.error || unresolvedReq.errorMessage || 'request failed', 90);
+          lines.push(`- req #${unresolvedReq.n || '?'} (${rModel}): ${rErr}`);
+        }
+      }
+
+      lines.push('');
+      lines.push(tpl.footer);
+      return lines.join('\n');
+    };
+
+    let assembled = '';
+    for (const tier of budgetTiers) {
+      assembled = assembleWithTier(tier);
+      if (assembled.length <= maxChars) return assembled;
+    }
+    if (assembled.length > maxChars) {
+      return assembled.slice(0, Math.max(0, maxChars - 4)).trimEnd() + '\n...';
+    }
+    return assembled;
+  }
+
   const api = {
     FULL_PANEL_CARD_IDS,
     computeWeeklyQuotaPacing,
     computePromptCacheWarmth,
+    buildSessionHandoffPrompt,
     FULL_PANEL_CONTEXT_CATEGORIES,
     normalizeFullPanelCommandStatus,
     normalizeFullPanelEventType,

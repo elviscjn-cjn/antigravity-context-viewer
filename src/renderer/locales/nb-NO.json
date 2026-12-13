@@ -5853,6 +5853,9 @@
   "activitySubview.cum_3_desc": "Fordeling etter modell, hurtigbuffer, måned og uke med kumulativ trend",
   "activitySubview.cum_4_label": "Bruksnivåer",
   "activitySubview.cum_4_desc": "4 bruksnivåer med rangerte og kronologiske søyler",
+  "fsp.handoff.btn": "Kopier overlevering",
+  "fsp.handoff.tip": "Trekk ut øktmål, viktigste filer, gjenstående oppgaver og siste feil lokalt til en kompakt overleveringstekst for en ny økt",
+  "fsp.handoff.copied": "Overlevering for ny økt kopiert ({n} tegn)",
   "__phrases__": {
     "Unknown error": "Ukjent feil",
     "Invalid settings payload": "Ugyldig innstillingsnyttelast",

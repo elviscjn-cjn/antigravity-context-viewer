@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Sessiedetails openen in rechterpaneel",
   "rightPaneSession.nativeEntryAria": "Context Viewer sessiedetails openen in het rechterpaneel",
   "rightPaneSession.emptyTurnsHint": "Nog geen vergelijkbare opeenvolgende aanvragen in deze sessie",
+  "fsp.handoff.btn": "Overdracht kopiëren",
+  "fsp.handoff.tip": "Extraheer lokaal sessiedoel, belangrijkste bestanden, openstaande taken en laatste fouten naar een compacte overdrachtsprompt voor een nieuwe sessie",
+  "fsp.handoff.copied": "Overdrachtsprompt gekopieerd ({n} tekens)",
   "__phrases__": {
     "Unknown error": "Onbekende fout",
     "Invalid settings payload": "Ongeldige instellingenpayload",

@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "右ペインでセッション詳細を開く",
   "rightPaneSession.nativeEntryAria": "右ペインで Context Viewer セッション詳細を開く",
   "rightPaneSession.emptyTurnsHint": "比較可能な隣接リクエスト記録はまだありません",
+  "fsp.handoff.btn": "引き継ぎコピー",
+  "fsp.handoff.tip": "現在のセッション目標・主要ファイル・未完了タスク・最新エラーをローカル抽出し、新規セッション用の引き継ぎプロンプトを生成します",
+  "fsp.handoff.copied": "引き継ぎプロンプトをコピーしました ({n} 文字)",
   "__phrases__": {
     "Unknown error": "不明なエラー",
     "Invalid settings payload": "無効な設定ペイロードです",

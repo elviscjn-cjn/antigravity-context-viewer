@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "فتح تفاصيل الجلسة في اللوحة اليمنى",
   "rightPaneSession.nativeEntryAria": "فتح تفاصيل جلسة Context Viewer في اللوحة اليمنى",
   "rightPaneSession.emptyTurnsHint": "لا توجد طلبات متجاورة قابلة للمقارنة في هذه الجلسة بعد",
+  "fsp.handoff.btn": "نسخ ملخص التسليم",
+  "fsp.handoff.tip": "استخراج هدف الجلسة والملفات الرئيسية والمهام المتبقية وآخر الأخطاء محليًا في موجه تسليم موجز لجلسة جديدة",
+  "fsp.handoff.copied": "تم نسخ موجه تسليم الجلسة ({n} حرفًا)",
   "__phrases__": {
     "Unknown error": "خطأ غير معروف",
     "Invalid settings payload": "حمولة الإعدادات غير صالحة",

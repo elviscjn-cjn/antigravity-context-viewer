@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Buka detail sesi di panel kanan",
   "rightPaneSession.nativeEntryAria": "Buka detail sesi Context Viewer di panel kanan",
   "rightPaneSession.emptyTurnsHint": "Belum ada catatan permintaan berdekatan untuk dibandingkan",
+  "fsp.handoff.btn": "Salin Serah Terima",
+  "fsp.handoff.tip": "Ekstrak tujuan sesi, file utama, tugas tertunda, dan error terbaru secara lokal menjadi prompt serah terima ringkas untuk sesi baru",
+  "fsp.handoff.copied": "Prompt serah terima sesi disalin ({n} karakter)",
   "__phrases__": {
     "Unknown error": "Kesalahan tidak diketahui",
     "Invalid settings payload": "Pengaturan payload tidak valid",

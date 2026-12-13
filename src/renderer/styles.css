@@ -20853,6 +20853,8 @@
       background: rgba(91, 147, 248, 0.16);
     }
     .fsp-gbtn:hover { color: var(--fsp-fg-strong); border-color: var(--fsp-b); }
+    .fsp-gbtn.fsp-handoff-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .fsp-gbtn.fsp-handoff-ok { border-color: rgba(79, 203, 159, 0.65); color: var(--fsp-g); background: rgba(79, 203, 159, 0.14); }
     .fsp-rst { border-color: rgba(79, 203, 159, 0.55); color: var(--fsp-g); background: rgba(79, 203, 159, 0.10); }
     .fsp-rst:hover { border-color: var(--fsp-g); color: var(--fsp-fg-strong); background: rgba(79, 203, 159, 0.22); }
 

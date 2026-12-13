@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Apri dettagli sessione nel pannello destro",
   "rightPaneSession.nativeEntryAria": "Apri dettagli sessione di Context Viewer nel pannello destro",
   "rightPaneSession.emptyTurnsHint": "Nessuna richiesta adiacente confrontabile in questa sessione",
+  "fsp.handoff.btn": "Copia passaggio",
+  "fsp.handoff.tip": "Estrae localmente obiettivo della sessione, file principali, attività in sospeso e ultimi errori in un prompt compatto per una nuova sessione",
+  "fsp.handoff.copied": "Prompt di passaggio copiato ({n} caratteri)",
   "__phrases__": {
     "Unknown error": "Errore sconosciuto",
     "Invalid settings payload": "Payload delle impostazioni non valido",

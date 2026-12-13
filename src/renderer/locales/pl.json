@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Otwórz szczegóły sesji w prawym panelu",
   "rightPaneSession.nativeEntryAria": "Otwórz szczegóły sesji Context Viewer w prawym panelu",
   "rightPaneSession.emptyTurnsHint": "Brak porównywalnych sąsiednich żądań w tej sesji",
+  "fsp.handoff.btn": "Kopiuj przekazanie",
+  "fsp.handoff.tip": "Lokalnie wyodrębnia cel sesji, kluczowe pliki, oczekujące zadania i ostatnie błędy do zwięzłego promptu przekazania dla nowej sesji",
+  "fsp.handoff.copied": "Skopiowano prompt przekazania sesji ({n} zn.)",
   "__phrases__": {
     "Unknown error": "Nieznany błąd",
     "Invalid settings payload": "Nieprawidłowy ładunek ustawień",

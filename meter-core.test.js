@@ -6947,3 +6947,110 @@ test('V21-P1-1: computeWeeklyQuotaPacing 与 computePromptCacheWarmth 边界与�
   assert.equal(coldLight.state, 'cold');
   assert.equal(coldLight.warnRewarmPenalty, false);
 });
+
+test('V21-P1-2: buildSessionHandoffPrompt ranks Top 8 files by write*3+read, groups tasks, captures unresolved errors, redacts secrets, and enforces <=1800 chars across 21 languages', () => {
+  const { buildSessionHandoffPrompt } = require('./meter-core');
+
+  const files = [
+    { path: 'src/low-read.js', readCount: 1, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 1 (should be dropped outside Top 8)
+    { path: 'src/low-read-2.js', readCount: 2, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 2 (dropped outside Top 8)
+    { path: 'src/renderer/full-session-panel.js', readCount: 4, writeCount: 5, addedLines: 68, removedLines: 2 }, // score 19 (#1)
+    { path: 'meter-core.js', readCount: 5, writeCount: 4, addedLines: 320, removedLines: 0 }, // score 17 (#2)
+    { path: 'C:\\Users\\demo_user\\project\\src\\renderer\\i18n.js', readCount: 2, writeCount: 3, addedLines: 12, removedLines: 0 }, // score 11 (#3)
+    { path: 'docs/spec.md', readCount: 9, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 9 (#4, read-only)
+    { path: 'meter-core.test.js', readCount: 2, writeCount: 2, addedLines: 95, removedLines: 0 }, // score 8 (#5)
+    { path: 'src/renderer/styles.css', readCount: 1, writeCount: 2, addedLines: 4, removedLines: 0 }, // score 7 (#6)
+    { path: 'scripts/check-locales.js', readCount: 6, writeCount: 0, addedLines: 0, removedLines: 0 }, // score 6 (#7, read-only)
+    { path: 'scripts/check-clean.js', readCount: 5, writeCount: 0, addedLines: 0, removedLines: 0 } // score 5 (#8, read-only)
+  ];
+
+  const sampleLedger = {
+    sessionTitle: 'Implement V21-P1-2 Handoff Prompt',
+    contextUsed: 148200,
+    contextLimit: 200000,
+    requests: [
+      { n: 6, turnIndex: 3, modelShort: 'Gemini 4 Carbon', status: 'completed', contextTokens: 148200 },
+      { n: 5, turnIndex: 2, modelShort: 'Gemini 4 Carbon', status: 'completed', contextTokens: 120000 },
+      { n: 4, turnIndex: 1, modelShort: 'Gemini 4 Carbon', status: 'completed', contextTokens: 80000 }
+    ],
+    prompts: [
+      { turnIndex: 1, title: 'Initial audit of ledger schema' },
+      { turnIndex: 3, title: '<USER_REQUEST>Build zero-token Copy Handoff Prompt and wire it to FSP preset bar</USER_REQUEST><SYSTEM_MESSAGE>hook noise</SYSTEM_MESSAGE>' },
+      { turnIndex: 2, title: 'Verify locale bundles' }
+    ],
+    files,
+    taskList: [
+      { title: 'Audit buildFullSessionLedger schema', status: 'done' },
+      { title: 'Design 21-language handoff templates', status: 'completed' },
+      { title: 'Wire data-fsp-act=copyhandoff button', status: 'in_progress' },
+      { title: 'Run 4 static gates and unit tests', status: 'pending' },
+      { title: 'Optional skipped item', status: 'skipped' }
+    ],
+    commands: [
+      // Earlier failed command that later succeeded -> must NOT be reported as unresolved
+      { stepIndex: 10, command: 'node scripts/check-locales.js --check', exitCode: 1, status: 'failed', outputPreview: 'missing key' },
+      { stepIndex: 14, command: 'node scripts/check-locales.js --check', exitCode: 0, status: 'completed', outputPreview: 'ok' },
+      // Latest unresolved failure with sensitive token -> must be reported with token redacted
+      { stepIndex: 18, command: 'node --test meter-full-session-panel.test.js', exitCode: 1, status: 'failed', outputPreview: 'AssertionError with Bearer ya29.super_secret_oauth_token_12345' }
+    ]
+  };
+
+  const zhOut = buildSessionHandoffPrompt(sampleLedger, { lang: 'zh-CN' });
+  assert.ok(zhOut.length > 150 && zhOut.length <= 1800, `zh-CN output length=${zhOut.length}`);
+  assert.ok(zhOut.includes('# 新会话交接摘要'));
+  assert.ok(zhOut.includes('148.2k / 200k (74.1%)'));
+  assert.ok(zhOut.includes('3 轮 / 3 次请求'));
+  assert.ok(zhOut.includes('Build zero-token Copy Handoff Prompt and wire it to FSP preset bar'));
+  assert.ok(!zhOut.includes('hook noise'), 'SYSTEM_MESSAGE noise must be stripped');
+
+  // Top 8 ranking order & modified/read-only formatting
+  const idxFsp = zhOut.indexOf('`src/renderer/full-session-panel.js` — modified (+68/-2)');
+  const idxCore = zhOut.indexOf('`meter-core.js` — modified (+320/-0)');
+  const idxI18n = zhOut.indexOf('`~/project/src/renderer/i18n.js` — modified (+12/-0)');
+  const idxSpec = zhOut.indexOf('`docs/spec.md` — read-only');
+  assert.ok(idxFsp > 0 && idxCore > idxFsp && idxI18n > idxCore && idxSpec > idxI18n, 'Top files must be ordered by writeCount*3 + readCount with home path redacted');
+  assert.ok(!zhOut.includes('src/low-read.js') && !zhOut.includes('src/low-read-2.js'), 'Files beyond Top 8 must be excluded');
+
+  // Task grouping: done merged on 1 line, in_progress & pending highlighted individually
+  assert.ok(zhOut.includes('- [x] 已完成 (2): Audit buildFullSessionLedger schema · Design 21-language handoff templates'));
+  assert.ok(zhOut.includes('- [>] [进行中] Wire data-fsp-act=copyhandoff button'));
+  assert.ok(zhOut.includes('- [ ] [待办] Run 4 static gates and unit tests'));
+  assert.ok(!zhOut.includes('Optional skipped item'));
+
+  // Error section: resolved error ignored, unresolved error included with secret redacted
+  assert.ok(!zhOut.includes('missing key'), 'Resolved earlier failure must not be reported as unresolved');
+  assert.ok(zhOut.includes('`node --test meter-full-session-panel.test.js`'));
+  assert.ok(!zhOut.includes('ya29.super_secret_oauth_token_12345'), 'OAuth token in command preview must be redacted');
+  assert.ok(zhOut.includes('[REDACTED]'));
+
+  // Stress test budget enforcement <= 1800 chars across all 21 languages
+  const heavyLedger = {
+    ...sampleLedger,
+    sessionTitle: 'Heavy Long Session '.repeat(8),
+    prompts: [{ turnIndex: 9, title: 'Refactor and verify everything '.repeat(30) }],
+    files: Array.from({ length: 20 }, (_, i) => ({
+      path: `packages/module-${i}/deep/nested/subfolder/component-implementation-${i}.js`,
+      readCount: 10 + i,
+      writeCount: 5 + i,
+      addedLines: 120 + i,
+      removedLines: 30 + i
+    })),
+    taskList: [
+      ...Array.from({ length: 12 }, (_, i) => ({ title: `Completed milestone step number ${i} with detailed verification notes`, status: 'done' })),
+      ...Array.from({ length: 6 }, (_, i) => ({ title: `Active in-progress workstream ${i} touching core modules and renderer`, status: 'in_progress' })),
+      ...Array.from({ length: 14 }, (_, i) => ({ title: `Pending follow-up verification task ${i} for cross-platform release gates`, status: 'pending' }))
+    ]
+  };
+
+  const all21 = [
+    'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt-BR', 'it',
+    'ru', 'uk', 'ar', 'hi', 'id', 'vi', 'th', 'tr', 'nl', 'pl', 'nb-NO'
+  ];
+  for (const code of all21) {
+    const out = buildSessionHandoffPrompt(heavyLedger, { lang: code });
+    assert.ok(typeof out === 'string' && out.length > 200 && out.length <= 1800, `lang=${code} must be <= 1800 chars, got ${out.length}`);
+  }
+  assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'nb' }).includes('# Overleveringsnotat for ny økt'));
+  assert.ok(buildSessionHandoffPrompt(sampleLedger, { lang: 'en' }).includes('# Session Handoff Brief'));
+  assert.ok(buildSessionHandoffPrompt(null, { lang: 'en' }).length <= 1800);
+});

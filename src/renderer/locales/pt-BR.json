@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Abrir detalhes da sessão no painel direito",
   "rightPaneSession.nativeEntryAria": "Abrir detalhes da sessão do Context Viewer no painel direito",
   "rightPaneSession.emptyTurnsHint": "Ainda não há solicitações adjacentes comparáveis nesta sessão",
+  "fsp.handoff.btn": "Copiar transferência",
+  "fsp.handoff.tip": "Extrai localmente o objetivo da sessão, arquivos principais, tarefas pendentes e últimos erros em um prompt compacto para nova sessão",
+  "fsp.handoff.copied": "Prompt de transferência copiado ({n} caracteres)",
   "__phrases__": {
     "Unknown error": "Erro desconhecido",
     "Invalid settings payload": "Carga útil de configurações inválidas",

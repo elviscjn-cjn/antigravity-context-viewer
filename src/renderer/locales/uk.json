@@ -3843,6 +3843,9 @@
   "rightPaneSession.nativeEntryBtn": "Відкрити деталі сесії у правій панелі",
   "rightPaneSession.nativeEntryAria": "Відкрити деталі сесії Context Viewer у правій панелі",
   "rightPaneSession.emptyTurnsHint": "У цій сесії ще немає сусідніх запитів для порівняння",
+  "fsp.handoff.btn": "Копіювати передачу",
+  "fsp.handoff.tip": "Локально витягує ціль сесії, ключові файли, незавершені завдання та останні помилки у компактний промпт для нової сесії",
+  "fsp.handoff.copied": "Промпт передачі скопійовано ({n} симв.)",
   "__phrases__": {
     "Unknown error": "Невідома помилка",
     "Invalid settings payload": "Недійсне корисне навантаження налаштувань",
