@@ -260,7 +260,7 @@ function buildFixtureHtml({ chatBg = '#14171c', initialAuxW = 420 } = {}) {
     }
   };
   window.contextMeterAPI = {
-    getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.0.19', backendSource: 'electron-ipc' }),
+    getRuntimeInfo: async () => ({ ok: true, backendVersion: '${require('./package.json').version}', backendSource: 'electron-ipc' }),
     getSettings: async () => JSON.parse(JSON.stringify(window.__persistedSettings)),
     saveSettings: async (patch) => {
       window.__persistedSettings = {

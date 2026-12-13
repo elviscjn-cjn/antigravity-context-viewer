@@ -1017,7 +1017,7 @@ function buildMock240TriPaneHtml() {
       body.innerHTML = '<div data-testid="wcv-browser-host-placeholder" style="flex:1;width:100%;height:100%;"></div>';
     };
     window.contextMeterAPI = {
-      getRuntimeInfo: async () => ({ ok: true, backendVersion: '1.0.19', backendSource: 'electron-ipc', hostSupportsRestart: true }),
+      getRuntimeInfo: async () => ({ ok: true, backendVersion: '${require('./package.json').version}', backendSource: 'electron-ipc', hostSupportsRestart: true }),
       getSettings: async () => JSON.parse(JSON.stringify(window.__persistedSettings)),
       saveSettings: async (patch) => {
         if (patch && typeof patch === 'object') {
