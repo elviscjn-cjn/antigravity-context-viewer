@@ -1271,3 +1271,84 @@ test('个人用量分账号：采集端按账本归属产出 dailyByAccount / da
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('10 reconcileCompactionTerminalState 支持 allowMetricsEnrich 回填实测账单并锁定真实值 (#258)', () => {
+  // 1. 压缩刚完成时尚无有效压缩后用量 -> afterTokens/releasedTokens 保持 null（不误算 100% 或 0 释放）
+  const pending = core.reconcileCompactionTerminalState(
+    { taskKey: 'cp-258', phase: 'compacting', beforeTokens: 463885, startedAtMs: 1000 },
+    { taskKey: 'cp-258', phase: 'completed', afterTokens: null, afterTokensSource: null, checkpointIndexBefore: 10614, checkpointIndexAfter: 10844 },
+    5000
+  );
+  assert.equal(pending.ignored, false);
+  assert.equal(pending.record.phase, 'completed');
+  assert.equal(pending.record.completedAtMs, 5000);
+  assert.equal(pending.record.afterTokens, null);
+  assert.equal(pending.record.releasedTokens, null);
+
+  // 2. 首轮真实账单到达 -> allowMetricsEnrich=true 回填实测值且保持 completedAtMs 冻结不变
+  const enriched = core.reconcileCompactionTerminalState(
+    pending.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 101311, afterTokensSource: 'actual' },
+    9500
+  );
+  assert.equal(enriched.ignored, false);
+  assert.equal(enriched.record.completedAtMs, 5000, '回填账单不得改写原始冻结完成时间');
+  assert.equal(enriched.record.afterTokens, 101311);
+  assert.equal(enriched.record.afterTokensSource, 'actual');
+  assert.equal(enriched.record.releasedTokens, 362574);
+  assert.equal(enriched.record.releasedPct, 78.2);
+
+  // 3. 锁定 actual 后，后续估算值或重复相同回填均被忽略
+  const downgrade = core.reconcileCompactionTerminalState(
+    enriched.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 495833, afterTokensSource: 'host_estimate' },
+    11000
+  );
+  assert.equal(downgrade.ignored, true);
+  assert.equal(downgrade.reason, 'actual_metrics_already_locked');
+  assert.equal(downgrade.record.afterTokens, 101311);
+
+  const dup = core.reconcileCompactionTerminalState(
+    enriched.record,
+    { taskKey: 'cp-258', phase: 'completed', allowMetricsEnrich: true, afterTokens: 101311, afterTokensSource: 'actual' },
+    12000
+  );
+  assert.equal(dup.ignored, true);
+  assert.equal(dup.reason, 'metrics_unchanged');
+});
+
+test('压缩回填仅修改同一任务的未确认账单，新任务不继承上次的终态 (#258)', () => {
+  const reduce = core.reconcileCompactionTerminalState;
+  const first = {
+    phase: 'completed', taskKey: 't1', settledTaskKey: 't1', completedAtMs: 5000,
+    beforeTokens: 1000, afterTokens: null, afterTokensSource: null,
+    checkpointIndexBefore: 100, checkpointIndexAfter: 200, settledCheckpointIndex: 200, baselineGeneratorCount: 10
+  };
+  const bill = { phase: 'completed', taskKey: 't1', allowMetricsEnrich: true, afterTokens: 300, afterTokensSource: 'actual' };
+  assert.equal(reduce(first, { ...bill, taskKey: 't2' }).ignored, true);
+  assert.equal(reduce(first, { ...bill, afterTokens: 0 }).ignored, true);
+  const paid = reduce(first, { ...bill, completedAtMs: 9000, settledTaskKey: 'other' }, 9000).record;
+  assert.equal(paid.completedAtMs, 5000);
+  assert.equal(paid.settledTaskKey, 't1');
+  assert.equal(paid.releasedPct, 70);
+  const late = reduce(paid, { ...bill, afterTokens: 700 });
+  assert.equal(late.ignored, true);
+  assert.equal(late.record.afterTokens, 300);
+
+  const next = reduce(paid, { isNewTask: true, taskKey: 't2', phase: 'compacting', checkpointIndexBefore: 200 }, 10000).record;
+  for (const key of ['completedAtMs', 'settledTaskKey', 'settledCheckpointIndex', 'checkpointIndexAfter', 'baselineGeneratorCount',
+    'beforeTokens', 'afterTokens', 'afterTokensSource', 'releasedTokens', 'releasedPct']) {
+    assert.equal(next[key], null, key);
+  }
+  const done = reduce(next, { phase: 'completed', afterTokens: 93, afterTokensSource: 'actual' }, 11000).record;
+  assert.equal(done.settledTaskKey, 't2');
+  assert.equal(done.completedAtMs, 11000);
+  assert.equal(done.releasedPct, null);
+  const small = reduce({ ...next, beforeTokens: 50 }, { phase: 'completed', afterTokens: 93, afterTokensSource: 'actual' }).record;
+  assert.equal(small.releasedPct, 0);
+  for (const patch of [{ beforeTokens: null }, { beforeTokens: -10 }, { afterTokens: 0 }, { afterTokens: NaN }]) {
+    const incomplete = reduce({ ...paid, phase: 'compacting' }, { ...patch, phase: 'completed' }).record;
+    assert.equal(incomplete.releasedTokens, null);
+    assert.equal(incomplete.releasedPct, null);
+  }
+});

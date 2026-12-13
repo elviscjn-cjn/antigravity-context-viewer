@@ -795,10 +795,30 @@
     return calculateCacheHitStats(fresh, cached);
   }
 
+  function readNonNegativeCount(value) {
+    if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null;
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n >= 0 ? n : null;
+  }
+
+  // Context occupancy includes cache creation and uses only the last attempt.
+  // The pricing ledger below keeps its own input/cache/output counters.
+  function readModelContextUsage(model, row = null) {
+    const lastRetry = Array.isArray(model.retryInfos) ? model.retryInfos.at(-1) : null;
+    const usage = lastRetry ? lastRetry.usage : (model.usage ?? row);
+    const input = readNonNegativeCount(usage?.inputTokens ?? usage?.input_tokens);
+    const cacheWrite = readNonNegativeCount(usage?.cacheCreationInputTokens ?? usage?.cacheWriteTokens ?? usage?.cacheWriteInputTokens);
+    const cached = readNonNegativeCount(usage?.cacheReadTokens ?? usage?.cacheTokens ?? usage?.cache_read_tokens);
+    const output = readNonNegativeCount(usage?.outputTokens ?? usage?.output_tokens);
+    const inputTotal = (input || 0) + (cacheWrite || 0) + (cached || 0);
+    const actual = inputTotal > 0 ? inputTotal + (output || 0) : null;
+    return { lastRetry, usage, input, cacheWrite, cached, output, inputTotal, actual };
+  }
+
   function summarize(metadata, options = {}) {
     const m = metadata?.chatModel;
     if (!m) return null;
-    const lastRetry = (m.retryInfos || []).at(-1);
+    const { lastRetry, usage, input, cacheWrite, cached, output, inputTotal, actual: measured } = readModelContextUsage(m);
     const error = String(lastRetry?.error || m.error || '');
     const model = m.modelDisplayName || m.responseModel || m.model || options.currentModel || '';
     const modelRaw = String(m.model || m.modelOrAlias?.model || m.responseModel || m.modelDisplayName || options.currentModel || '').trim();
@@ -815,16 +835,12 @@
     const network = classification.kind === 'network_error';
     const serviceLimit = classification.serviceLimit || null;
 
-    const usage = lastRetry ? lastRetry.usage : m.usage;
-    const input = number(usage?.inputTokens);
-    const cacheWrite = number(usage?.cacheCreationInputTokens ?? usage?.cacheWriteTokens ?? usage?.cacheWriteInputTokens);
-    const cached = number(usage?.cacheReadTokens), output = number(usage?.outputTokens);
     const thinking = number(usage?.thinkingOutputTokens), responseTokens = number(usage?.responseOutputTokens);
-    const hasInput = (input || 0) + (cacheWrite || 0) + (cached || 0) > 0;
+    const hasInput = inputTotal > 0;
 
     // 解耦维度：错误发生时不强制归零已有上下文用量
     const prevContext = options.previousValidContext || null;
-    let actual = hasInput && !error ? (input || 0) + (cacheWrite || 0) + (cached || 0) + (output || 0) : null;
+    let actual = error ? null : measured;
     if (actual === null && prevContext && prevContext.actual != null && !exceeded) {
       actual = prevContext.actual;
     }
@@ -861,7 +877,7 @@
       isWarmingStream: isWarming,
       callId: m.responseId || null
     }, { mode: 'streaming', source: 'summarize', logAnomaly: false });
-    const speedInputTokens = hasInput ? ((input || 0) + (cacheWrite || 0) + (cached || 0)) : null;
+    const speedInputTokens = hasInput ? inputTotal : null;
     const safeStreamForScore = (isSettledStream && streamingTps != null && streamingTps <= MAX_REASONABLE_TPS) ? streamingTps : null;
     const speedExp = (!error && output != null && ttft != null && duration != null && safeStreamForScore != null)
       ? calculateExperienceScore({
@@ -912,7 +928,7 @@
 
     const usedVal = actual ?? (estimate > 0 ? estimate : null);
     const percentVal = actual !== null && budget > 0 && !exceeded ? (actual / budget * 100) : null;
-    const effectiveInputTotal = hasInput ? (input || 0) + (cacheWrite || 0) + (cached || 0) : (prevContext?.input || null);
+    const effectiveInputTotal = hasInput ? inputTotal : (prevContext?.input || null);
     const effectiveCached = hasInput ? (cached || 0) : (prevContext?.cached || 0);
     const effectiveUncached = hasInput
       ? (input || 0) + (cacheWrite || 0)
@@ -1690,21 +1706,34 @@
       const low = Number(activeRange.low) || 0;
       const high = Number(activeRange.high) || 0;
       const mid = Math.round((low + high) / 2);
-      localMidpoint = (activeRange.chars > 0 && mid <= 0) ? 1 : mid;
+      if (Number.isFinite(mid) && mid > 0) localMidpoint = mid;
     }
 
-    const hostUsed = number(hCwu?.estimatedTokensUsed ?? hCwu?.estimated_tokens_used);
+    const prevBaselineTokens = (() => {
+      const cands = [options.beforeTokens, prev?.actual, (!prev?.compacted ? prev?.used : null)];
+      for (const c of cands) {
+        const n = number(c);
+        if (n !== null && n > 0) return n;
+      }
+      return null;
+    })();
+
+    const rawHostUsed = number(hCwu?.estimatedTokensUsed ?? hCwu?.estimated_tokens_used);
+    const hostUsed = rawHostUsed === null ? null : Math.round(rawHostUsed);
     const hostStep = Number.isInteger(Number(hCwu?.lastStepIndex ?? hCwu?.last_step_index))
       ? Number(hCwu.lastStepIndex ?? hCwu.last_step_index)
       : -1;
     const hostAfterCompact = Boolean(hCwu?.estimatedAfterCompaction ?? hCwu?.estimated_after_compaction);
-    const canUseHostUsage = hostUsed !== null && hostUsed > 0 && (
+    const hostUsedImplausible = Boolean(
+      hostUsed !== null
+      && prevBaselineTokens !== null
+      && hostUsed >= prevBaselineTokens
+    );
+    const canUseHostUsage = hostUsed !== null && hostUsed > 0 && !hostUsedImplausible && (
       hostAfterCompact || (cpIdx >= 0 && hostStep >= cpIdx)
     );
 
-    const estimatedUsed = canUseHostUsage
-      ? Math.round(hostUsed)
-      : localMidpoint;
+    const estimatedUsed = canUseHostUsage ? hostUsed : localMidpoint;
     const estimateSource = canUseHostUsage
       ? 'host_context_window_usage'
       : (localMidpoint !== null ? 'local_post_checkpoint_midpoint' : 'unknown');
@@ -1733,6 +1762,7 @@
       postCompactEstimate: estimatedUsed,
       postCompactRange: activeRange,
       postCompactSource: estimateSource,
+      hostEstimateRejected: hostUsedImplausible,
       compacted: true,
       checkpointIndex: resolvedCpIndex,
       checkpointCount: resolvedCpCount,
@@ -5082,6 +5112,23 @@
     return '';
   }
 
+  // Some hosts report the outcome without error text. Only the last retry
+  // describes the current attempt. Streaming still takes precedence over usage.
+  function hasStreamingMarker(info) {
+    return info && (info.isStreaming || info.done === false || info.status === 'streaming' || info.outcomeStatus === 'streaming');
+  }
+
+  function readFailureOutcome(info) {
+    if (!info) return null;
+    for (const value of [info.outcomeStatus, info.status]) {
+      if (!value) continue;
+      const outcome = String(value).toLowerCase();
+      if (/^(?:failed|error|aborted)$/.test(outcome)) return 'failed';
+      if (/^(?:cancell?ed|exceeded|rate_limited|quota_exhausted|network|service_unavailable|auth_error)$/.test(outcome)) return outcome;
+    }
+    return null;
+  }
+
   function parseGeneratorCall(row, cascadeId = null, source = 'desktop', options = {}) {
     if (!row || typeof row !== 'object') return null;
     const cm = row.chatModel || {};
@@ -5118,7 +5165,7 @@
     const responseTokens = Number(u.responseOutputTokens ?? row.responseTokens ?? (output - thinking > 0 ? output - thinking : output));
     const totalTokens = input + cached + output;
 
-    const lastRetry = Array.isArray(cm.retryInfos) && cm.retryInfos.length ? cm.retryInfos[cm.retryInfos.length - 1] : null;
+    const { lastRetry, output: contextOutput, actual: measured } = readModelContextUsage(cm, row);
     const rawError = String(lastRetry?.error || cm.error || row.error || '').trim();
     const errorClassification = rawError
       ? classifyRequestError(rawError, {
@@ -5128,24 +5175,26 @@
       })
       : null;
 
-    const rawStepIdx = row.stepIndices?.[0] ?? row.stepIndex ?? row.step_index;
-    const parsedStepIdx = rawStepIdx !== undefined && rawStepIdx !== null && rawStepIdx !== '' ? Number(rawStepIdx) : NaN;
-    const stepIndex = Number.isInteger(parsedStepIdx) && parsedStepIdx >= 0 ? parsedStepIdx : null;
+    const stepIndex = readNonNegativeCount(row.stepIndices?.[0] ?? row.stepIndex ?? row.step_index);
 
     const callId = extractCallId(row, cascadeId, stepIndex ?? 0);
     if (!callId) return null;
 
     // 完成状态管理：依据完成标记或耗时证据判定 final，流式中或只有部分文本时判定 streaming
-    const hasExplicitFinish = Boolean(
-      row.status === 'final' ||
-      row.status === 'completed' ||
-      cm.finishReason ||
-      row.finishReason ||
-      row.done === true ||
-      (cm.streamingDuration != null && cm.timeToFirstToken != null)
-    );
+    const markers = [row, cm, lastRetry];
+    const hasExplicitFinish = markers.some(info => info && (
+      info.status === 'final' || info.status === 'completed' || info.finishReason || info.done === true
+    )) || (cm.streamingDuration != null && cm.timeToFirstToken != null);
     const hasUsage = totalTokens > 0;
-    const status = hasExplicitFinish || (hasUsage && !row.isStreaming && row.status !== 'streaming') ? 'final' : 'streaming';
+    const explicitlyStreaming = markers.some(hasStreamingMarker);
+    const failureOutcome = readFailureOutcome(lastRetry) || readFailureOutcome(cm) || readFailureOutcome(row);
+    const hasCompletedUsage = measured > 0 && contextOutput > 0;
+    const status = !explicitlyStreaming && (failureOutcome || hasExplicitFinish || hasUsage || hasCompletedUsage) ? 'final' : 'streaming';
+    // A partial input-only usage report cannot settle a compaction. An explicit
+    // zero output on a completed request is valid and distinct from missing usage.
+    const validOutcome = !rawError && !failureOutcome && markers.every(info => !info?.outcomeStatus || info.outcomeStatus === 'success');
+    const contextActualTokens = status === 'final' && validOutcome && contextOutput !== null
+      && (contextOutput > 0 || hasExplicitFinish) ? measured : null;
     const isEstimated = !hasUsage || output === 0;
 
     // 日期与时间戳：优先按真实创建时间转为本地日历日；RPC 缺失时间时显式标记 provisional 以便后续被权威时间校准覆盖
@@ -5231,7 +5280,7 @@
       if (durationSecRaw !== null && durationSecRaw > 0) speedFields.durationSec = Number(durationSecRaw.toFixed(4));
     }
 
-    let outcomeStatus = status === 'streaming' ? 'streaming' : 'success';
+    let outcomeStatus = status === 'streaming' ? 'streaming' : (failureOutcome || 'success');
     if (rawError) {
       outcomeStatus = (errorClassification && errorClassification.kind && errorClassification.kind !== 'none')
         ? errorClassification.kind
@@ -5245,6 +5294,7 @@
       callId,
       source,
       cascadeId,
+      ...(row.agentRole === 'subagent' || row.parentCascadeId ? { agentRole: 'subagent' } : {}),
       // 保留 executionId 供同轮费用与耗时聚合
       ...(row.executionId || cm.executionId ? { executionId: String(row.executionId || cm.executionId) } : {}),
       stepIndex,
@@ -5262,6 +5312,7 @@
       thinkingTokens: thinking,
       responseTokens,
       totalTokens,
+      contextActualTokens,
       hasInputCacheFields,
       status,
       outcomeStatus,
@@ -10509,6 +10560,14 @@
       : (splitDisp.baseLabel || bucket.modelLabel || modelExactId || null);
     const effort = splitDisp.effort ? formatEffortLabel(splitDisp.effort) : null;
     const cacheStats = computeCacheReadStats(raw);
+    // Older final records have no context bill field. Preserve that distinction
+    // from a known incomplete call, even when the UI defaults its status to final.
+    const streaming = hasStreamingMarker(raw);
+    const failureOutcome = readFailureOutcome(raw);
+    const contextActualTokens = raw.status === 'final' && !streaming && !failureOutcome && !raw.error
+      && (!raw.outcomeStatus || raw.outcomeStatus === 'success')
+      ? raw.contextActualTokens
+      : null;
 
     const rawError = String(raw.error || '').trim();
     const errorClassification = raw.errorClassification || (rawError
@@ -10519,7 +10578,7 @@
       })
       : null);
 
-    let outcomeStatus = raw.outcomeStatus || (raw.status === 'streaming' ? 'streaming' : 'success');
+    let outcomeStatus = streaming ? 'streaming' : (failureOutcome || raw.outcomeStatus || 'success');
     if (rawError && (!raw.outcomeStatus || raw.outcomeStatus === 'success')) {
       const k = errorClassification?.kind || 'failed';
       outcomeStatus = k === 'context_overflow' ? 'exceeded' : (k === 'network_error' ? 'network' : (k === 'unknown' || k === 'none' ? 'failed' : k));
@@ -10557,10 +10616,7 @@
     }
     if (!Number.isFinite(ts) || ts <= 0) ts = null;
 
-    const rawStep = raw.stepIndex ?? raw.step_index;
-    const stepIndex = rawStep !== undefined && rawStep !== null && rawStep !== '' && Number.isInteger(Number(rawStep)) && Number(rawStep) >= 0
-      ? Number(rawStep)
-      : null;
+    const stepIndex = readNonNegativeCount(raw.stepIndex ?? raw.step_index);
 
     const thinkingTokens = raw.thinkingTokens !== undefined && raw.thinkingTokens !== null && Number.isFinite(Number(raw.thinkingTokens))
       ? Math.max(0, Number(raw.thinkingTokens))
@@ -10577,7 +10633,7 @@
     );
 
     const streamingTpsRounded = streamingTps;
-    const expScore = raw.status === 'streaming'
+    const expScore = streaming
       ? { available: false, score: null, grade: null, ruleVersion: ELV91_SCORE_RULE_VERSION }
       : calculateExperienceScore({
         outputTokens: cacheStats.output,
@@ -10629,6 +10685,7 @@
       outputTokens: cacheStats.output,
       thinkingTokens,
       totalTokens: cacheStats.totalTokens,
+      ...(contextActualTokens !== undefined ? { contextActualTokens } : {}),
       hasInputCacheFields: cacheStats.hasInputCacheFields,
       cacheReadRatio: cacheStats.cacheReadRatio,
       cacheReadPct: cacheStats.cacheReadPct,
@@ -10647,7 +10704,7 @@
       scoreRuleVersion: expScore.ruleVersion || ELV91_SCORE_RULE_VERSION,
       eScore: raw.eScore !== undefined ? raw.eScore : expScore.score,
       eGrade: raw.eGrade !== undefined ? raw.eGrade : expScore.grade,
-      status: raw.status === 'streaming' ? 'streaming' : 'final',
+      status: streaming ? 'streaming' : 'final',
       outcomeStatus,
       ...(rawError ? { error: rawError, errorClassification } : {}),
       isEstimated: Boolean(raw.isEstimated),
@@ -10785,9 +10842,24 @@
           ? prev.attributionConfidence
           : (next.attributionConfidence !== 'unidentified' ? next.attributionConfidence : prev.attributionConfidence);
 
+      const otherSrc = usageSrc === next ? prev : next;
+      const sameTripletForCtx = hasSameTokenTriplet(prev, next);
+      const mergedContextActual = usageSrc.contextActualTokens !== undefined
+        ? (usageSrc.contextActualTokens ?? (otherSrc.status === 'final' && sameTripletForCtx && otherSrc.contextActualTokens != null ? otherSrc.contextActualTokens : null))
+        : (otherSrc.status === 'final' && sameTripletForCtx && otherSrc.contextActualTokens !== undefined
+          ? otherSrc.contextActualTokens
+          : undefined);
+      const { contextActualTokens: _prevCtxActual, ...prevWithoutCtxActual } = prev;
       return {
-        ...prev,
+        ...prevWithoutCtxActual,
         ...usageSrc,
+        // A matching transcript may have the same pricing counters but lack
+        // the more precise context bill received through the RPC, whereas a
+        // stale streaming live row must never overwrite a completed transcript
+        // call with a null pending marker.
+        ...(mergedContextActual !== undefined
+          ? { contextActualTokens: mergedContextActual }
+          : {}),
         callId: chosenCallId,
         cascadeId: prev.cascadeId || next.cascadeId || cascadeId || null,
         stepIndex: prev.stepIndex ?? next.stepIndex ?? null,
@@ -13399,6 +13471,15 @@
     };
   }
 
+  // Keep precision at the two endpoints. The footer can then distinguish a
+  // small positive change from zero and a small remainder from full release.
+  function compactionReleasePercent(before, after) {
+    if (!(before > 0 && after > 0)) return null;
+    const percent = Math.max(0, before - after) / before * 100;
+    const rounded = Number(percent.toFixed(1));
+    return rounded === 100 || rounded === 0 ? percent : rounded;
+  }
+
   /**
    * 压缩终态单调保护：已确认的 completed 不被迟到 cancelled / failed / working 覆写；
    * 仅在明确 isNewTask 且 taskKey 变化时开启新代次；允许晚到可信完成证据纠正非用户主动取消的 cancelled / waiting_checkpoint。
@@ -13408,13 +13489,25 @@
     const terminalPhases = new Set(['completed', 'cancelled', 'failed']);
     const prev = (prevRecord && typeof prevRecord === 'object') ? { ...prevRecord } : null;
     const patch = (incomingPatch && typeof incomingPatch === 'object') ? { ...incomingPatch } : {};
-    const nextPhase = patch.phase !== undefined ? patch.phase : (prev?.phase || 'idle');
-    const isNewTask = patch.isNewTask === true && (!prev || !patch.taskKey || patch.taskKey !== prev.taskKey);
+    const isNewTask = patch.isNewTask === true && (!prev || (patch.taskKey && patch.taskKey !== prev.taskKey));
+    const nextPhase = patch.phase !== undefined ? patch.phase : (isNewTask ? 'idle' : prev?.phase || 'idle');
 
     if (prev && !isNewTask) {
+      if (patch.taskKey && prev.taskKey && patch.taskKey !== prev.taskKey) {
+        return { record: prev, ignored: true, reason: 'different_task' };
+      }
       if (prev.phase === 'completed') {
         if (nextPhase !== 'completed') return { record: prev, ignored: true, reason: 'completed_terminal_protected' };
         if (patch.allowMetricsEnrich !== true) return { record: prev, ignored: true, reason: 'already_completed' };
+        if (patch.afterTokens === prev.afterTokens && patch.afterTokensSource === prev.afterTokensSource) {
+          return { record: prev, ignored: true, reason: 'metrics_unchanged' };
+        }
+        if (prev.afterTokensSource === 'actual') {
+          return { record: prev, ignored: true, reason: 'actual_metrics_already_locked' };
+        }
+        if (patch.afterTokensSource !== 'actual' || !(readNonNegativeCount(patch.afterTokens) > 0)) {
+          return { record: prev, ignored: true, reason: 'missing_actual_metrics' };
+        }
       }
       if (terminalPhases.has(prev.phase) && workingPhases.has(nextPhase)) {
         return { record: prev, ignored: true, reason: 'settled_task_ignores_working' };
@@ -13424,26 +13517,38 @@
       }
     }
 
+    const isCompletedEnrich = Boolean(prev && !isNewTask && prev.phase === 'completed' && patch.allowMetricsEnrich === true);
     const cleanPatch = { ...patch };
     delete cleanPatch.isNewTask;
     delete cleanPatch.allowCorrection;
     delete cleanPatch.allowMetricsEnrich;
 
     const merged = {
-      ...(prev || {}),
+      ...(isNewTask ? {
+        cascadeId: prev?.cascadeId, startedAtMs: nowMs,
+        completedAtMs: null, settledTaskKey: null, settledCheckpointIndex: null,
+        checkpointIndexBefore: null, checkpointIndexAfter: null, baselineGeneratorCount: null,
+        beforeTokens: null, afterTokens: null, afterTokensSource: null
+      } : prev),
       ...cleanPatch,
       phase: nextPhase,
       updatedAtMs: nowMs
     };
-    if (Number.isFinite(Number(merged.beforeTokens)) && Number(merged.beforeTokens) > 0
-      && Number.isFinite(Number(merged.afterTokens)) && Number(merged.afterTokens) >= 0) {
-      const rel = Math.max(0, Number(merged.beforeTokens) - Number(merged.afterTokens));
+    if (isCompletedEnrich && Number(prev.completedAtMs) > 0) {
+      merged.completedAtMs = prev.completedAtMs;
+    }
+    const before = readNonNegativeCount(merged.beforeTokens), after = readNonNegativeCount(merged.afterTokens);
+    if (before > 0 && after > 0) {
+      const rel = Math.max(0, before - after);
       merged.releasedTokens = rel;
-      merged.releasedPct = Number(((rel / Number(merged.beforeTokens)) * 100).toFixed(1));
+      merged.releasedPct = compactionReleasePercent(before, after);
+    } else {
+      merged.releasedTokens = null;
+      merged.releasedPct = null;
     }
     if (terminalPhases.has(nextPhase)) {
       if (!(Number(merged.completedAtMs) > 0)) merged.completedAtMs = nowMs;
-      merged.settledTaskKey = merged.taskKey || prev?.taskKey || null;
+      merged.settledTaskKey = (isCompletedEnrich && prev.settledTaskKey) || merged.taskKey || null;
     } else if (isNewTask) {
       merged.completedAtMs = null;
       merged.settledTaskKey = null;
@@ -16137,6 +16242,7 @@
     compareRequestRowsByE2eSpeed,
     resolveSessionSpeedByMode,
     reconcileCompactionTerminalState,
+    compactionReleasePercent,
     summarizeSessionCompactions,
     resolveTurnFooterModelAttribution,
     alignTurnFootersWithTurns,
@@ -16271,6 +16377,7 @@
     parseUserPlanStatus,
     extractCallId,
     parseGeneratorCall,
+    readFailureOutcome,
     extractModelString,
     normalizeTokenHistoryPayload,
     getLvlForRange,

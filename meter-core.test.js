@@ -6187,3 +6187,187 @@ test('summarizeTurnTiming: isolates shared executionId across consecutive user t
   assert.equal(pollOnly.ttftSec, 9);
   assert.equal(pollOnly.outputTokens, 320);
 });
+
+test('buildPostCompactSummary 拒绝高于压缩前用量的虚高宿主估算并回退本地中位估算 (#258)', () => {
+  const { analyzeSteps, buildPostCompactSummary, measure } = require('./meter-core');
+  const steps = [
+    { userInput: { userResponse: '超长会话第 37 次压缩' } },
+    { checkpoint: { sessionSummary: '压缩后工作摘要，仅数千字符。'.repeat(20) } }
+  ];
+  const session = analyzeSteps(steps);
+  const sysM = measure('System instructions '.repeat(120));
+  const defM = measure('Tool definitions '.repeat(120));
+
+  // 宿主推送虚高估算 495833 >= 压缩前实测 463885 -> 必须拒绝宿主估算并回退本地中位值
+  const inflated = buildPostCompactSummary({
+    session,
+    system: sysM,
+    definitions: defM,
+    previousLatest: { actual: 463885, budget: 512000, model: 'Gemini 4 Neon (XHigh)' },
+    hostContextWindowUsage: {
+      estimatedTokensUsed: 495833,
+      maxContextTokens: 512000,
+      lastStepIndex: 10844,
+      estimatedAfterCompaction: true
+    }
+  });
+  assert.equal(inflated.hostEstimateRejected, true);
+  assert.equal(inflated.postCompactSource, 'local_post_checkpoint_midpoint');
+  assert.ok(inflated.postCompactEstimate > 0 && inflated.postCompactEstimate < 463885);
+
+  // 正常压缩后宿主估算 42570 < 390914 -> 正常采信宿主估算
+  const normal = buildPostCompactSummary({
+    session,
+    system: sysM,
+    definitions: defM,
+    previousLatest: { actual: 390914, budget: 512000, model: 'Gemini 4 Neon (XHigh)' },
+    hostContextWindowUsage: {
+      estimatedTokensUsed: 42570,
+      maxContextTokens: 512000,
+      lastStepIndex: 317,
+      estimatedAfterCompaction: true
+    }
+  });
+  assert.equal(normal.hostEstimateRejected, false);
+  assert.equal(normal.postCompactSource, 'host_context_window_usage');
+  assert.equal(normal.postCompactEstimate, 42570);
+});
+
+test('压缩后账单只接纳完成的有效输入，保留写缓存与最后一次重试的用量 (#258)', () => {
+  const cid = 'context-bill';
+  const usage = { inputTokens: 100, cacheCreationInputTokens: 200, cacheReadTokens: 30, outputTokens: 5 };
+  const row = { stepIndex: 204, status: 'final', chatModel: { usage } };
+  const parsed = parseGeneratorCall(row, cid);
+  assert.equal(parsed.contextActualTokens, 335);
+  assert.equal(parsed.totalTokens, 135, '费用统计仍按原始 usage 记账');
+  assert.equal(summarize(row).actual, 335);
+
+  const retried = { ...row, chatModel: { usage, retryInfos: [{ error: 'timeout' }, { usage: { inputTokens: 89, outputTokens: 10 } }] } };
+  assert.equal(parseGeneratorCall(retried, cid).contextActualTokens, 99);
+  assert.equal(summarize(retried).actual, 99);
+  assert.equal(parseGeneratorCall({ stepIndex: 204, chatModel: { retryInfos: retried.chatModel.retryInfos } }, cid).contextActualTokens, 99);
+  const partial = { ...row, status: 'streaming', chatModel: { usage, streamingDuration: '1s', timeToFirstToken: '0.2s' } };
+  assert.equal(parseGeneratorCall(partial, cid).status, 'streaming');
+  assert.equal(parseGeneratorCall(partial, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ ...row, isStreaming: true }, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ ...row, status: 'failed' }, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ ...row, chatModel: { usage, error: 'timeout' } }, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ ...row, chatModel: { usage: { outputTokens: 9 } } }, cid).contextActualTokens, null);
+  const zero = { stepIndex: 205, chatModel: { usage: { inputTokens: 23, outputTokens: 0 } } };
+  assert.equal(parseGeneratorCall(zero, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ ...zero, status: 'final' }, cid).contextActualTokens, 23);
+  assert.equal(parseGeneratorCall({ ...row, chatModel: { usage: { inputTokens: 23, outputTokens: '' } } }, cid).contextActualTokens, null);
+  assert.equal(parseGeneratorCall({ stepIndex: 206, chatModel: { usage: { inputTokens: 23 } } }, cid).contextActualTokens, null);
+  for (const stepIndex of [' ', false, null]) {
+    assert.equal(parseGeneratorCall({ ...row, stepIndex }, cid).stepIndex, null);
+  }
+  assert.equal(parseGeneratorCall({ ...row, agentRole: 'subagent' }, cid).agentRole, 'subagent');
+  assert.equal(parseGeneratorCall({ ...row, parentCascadeId: 'parent' }, cid).agentRole, 'subagent');
+});
+
+test('压缩后无错误文本的失败调用可跳过，流式重试仍保留首轮位置 (#258)', () => {
+  const cid = 'retry-bill';
+  const usage = { inputTokens: 43, outputTokens: 5 };
+  const parse = (fields, model = { usage }) => parseGeneratorCall({ stepIndex: 205, ...fields, chatModel: model }, cid);
+  const states = call => [call.status, call.outcomeStatus, call.contextActualTokens];
+  for (const outcomeStatus of ['network', 'exceeded', 'canceled']) {
+    assert.deepEqual(states(parse({ outcomeStatus })), ['final', outcomeStatus, null]);
+  }
+  for (const key of ['status', 'outcomeStatus']) {
+    const failed = { [key]: 'failed' };
+    const streaming = { [key]: 'streaming' };
+    assert.deepEqual(states(parse(failed)), ['final', 'failed', null]);
+    assert.deepEqual(states(parse(failed, {})), ['final', 'failed', null]);
+    assert.deepEqual(states(parse({}, { ...failed, usage })), ['final', 'failed', null]);
+    assert.deepEqual(states(parse({}, { retryInfos: [{ ...failed, usage }] })), ['final', 'failed', null]);
+    assert.deepEqual(states(parse(streaming)), ['streaming', 'streaming', null]);
+    assert.deepEqual(states(parse({}, {
+      streamingDuration: '1s', timeToFirstToken: '0.2s', retryInfos: [failed, { ...streaming, usage }]
+    })), ['streaming', 'streaming', null]);
+    assert.deepEqual(states(parse({}, { retryInfos: [failed, { status: 'final', usage }] })), ['final', 'success', 48]);
+  }
+  const { groupSessionCallsByTurns } = require('./meter-core');
+  const timeline = groupSessionCallsByTurns([], [
+    { callId: 'failed', status: 'failed', stepIndex: 205, ...usage },
+    { callId: 'live', status: 'final', outcomeStatus: 'streaming', stepIndex: 206, ...usage },
+    { callId: 'canceled', status: 'final', outcomeStatus: 'canceled', stepIndex: 207, ...usage }
+  ], { cascadeId: cid });
+  assert.deepEqual(timeline.turns.flatMap(t => t.calls).map(states), [
+    ['final', 'failed', null], ['streaming', 'streaming', null], ['final', 'canceled', null]
+  ]);
+});
+
+test('时间线保留压缩账单来源，重复来源不把待定记录补成实测 (#258)', () => {
+  const { groupSessionCallsByTurns } = require('./meter-core');
+  const cid = 'timeline-bill';
+  const usage = { inputTokens: 100, cacheWriteTokens: 200, outputTokens: 10 };
+  const confirmed = parseGeneratorCall({ callId: 'paid', stepIndex: 204, chatModel: { usage } }, cid);
+  const pending = parseGeneratorCall({ callId: 'pending', stepIndex: 210, chatModel: { usage: { inputTokens: 50 } } }, cid);
+  const rows = [
+    { callId: 'paid', status: 'final', stepIndex: 204, inputTokens: 100, outputTokens: 10 },
+    confirmed, pending,
+    { callId: 'no-step', stepIndex: null, inputTokens: 123, outputTokens: 45 },
+    { callId: 'legacy', status: 'final', stepIndex: 214, inputTokens: 90, outputTokens: 10 }
+  ];
+  const timeline = groupSessionCallsByTurns([], rows, { cascadeId: cid });
+  const calls = new Map(timeline.turns.flatMap(t => t.calls).map(c => [c.callId, c]));
+  assert.equal(calls.get('paid').contextActualTokens, 310);
+  assert.equal(calls.get('pending').contextActualTokens, null);
+  assert.equal(calls.get('no-step').stepIndex, null);
+  assert.equal(calls.get('no-step').contextActualTokens, null);
+  assert.equal(Object.hasOwn(calls.get('legacy'), 'contextActualTokens'), false);
+});
+
+test('空检查点无法提供正估算时保持待同步，避免显示全部释放 (#258)', () => {
+  const { buildPostCompactSummary } = require('./meter-core');
+  const session = analyzeSteps([{ userInput: { userResponse: 'hello' } }, { checkpoint: {} }]);
+  const post = buildPostCompactSummary({
+    session, beforeTokens: 463885,
+    hostContextWindowUsage: { estimatedAfterCompaction: true, estimatedTokensUsed: 463885, maxContextTokens: 512000 }
+  });
+  assert.equal(post.hostEstimateRejected, true);
+  assert.equal(post.postCompactSource, 'unknown');
+  assert.equal(post.postCompactEstimate, null);
+  assert.equal(post.percent, null);
+});
+
+test('streaming 与已完成 transcript 合并时不得用 null 覆盖实测上下文账单 (#258)', () => {
+  const { groupSessionCallsByTurns } = require('./meter-core');
+  const cid = 'stream-merge-bill';
+  const liveStreaming = parseGeneratorCall({
+    callId: 'c-first',
+    stepIndex: 204,
+    status: 'streaming',
+    isStreaming: true,
+    chatModel: { usage: { inputTokens: 63473, cacheReadTokens: 35462, outputTokens: 0 } }
+  }, cid);
+  assert.equal(liveStreaming.status, 'streaming');
+  assert.equal(liveStreaming.contextActualTokens, null);
+
+  const finalTranscript = {
+    callId: 'c-first',
+    status: 'final',
+    stepIndex: 204,
+    inputTokens: 63473,
+    cacheReadTokens: 35462,
+    outputTokens: 2376
+  };
+  for (const rows of [[liveStreaming, finalTranscript], [finalTranscript, liveStreaming]]) {
+    const timeline = groupSessionCallsByTurns([], rows, { cascadeId: cid });
+    const merged = timeline.turns.flatMap(t => t.calls).find(c => c.callId === 'c-first');
+    assert.equal(merged.status, 'final');
+    assert.equal(merged.outputTokens, 2376);
+    assert.notEqual(merged.contextActualTokens, null);
+  }
+
+  // Duplicate transcript with the same input-only zero-output triplet must still keep pending null.
+  const pendingRpc = parseGeneratorCall({
+    callId: 'c-pending',
+    stepIndex: 210,
+    chatModel: { usage: { inputTokens: 50, outputTokens: 0 } }
+  }, cid);
+  const dupPending = { callId: 'c-pending', status: 'final', stepIndex: 210, inputTokens: 50, outputTokens: 0 };
+  const tlPending = groupSessionCallsByTurns([], [pendingRpc, dupPending], { cascadeId: cid });
+  const mergedPending = tlPending.turns.flatMap(t => t.calls).find(c => c.callId === 'c-pending');
+  assert.equal(mergedPending.contextActualTokens, null);
+});
