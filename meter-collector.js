@@ -16143,7 +16143,7 @@ function parseTranscriptForSessionTimeline(transcriptPath, cascadeId, convDir, s
               (lineStr) => {
                 if (cached.pendingTrailingNewline) {
                   cached.pendingTrailingNewline = false;
-                  if (lineStr === '') return;
+                  if (!lineStr.trim()) return;
                 }
                 const { touchedPrevEmission } = ingestTranscriptLinesIntoState(cached, [lineStr], cascadeId);
                 if (touchedPrevEmission) touchedAnyPrev = true;

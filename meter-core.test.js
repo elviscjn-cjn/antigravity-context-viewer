@@ -6239,7 +6239,7 @@ test('压缩后账单只接纳完成的有效输入，保留写缓存与最后�
   const row = { stepIndex: 204, status: 'final', chatModel: { usage } };
   const parsed = parseGeneratorCall(row, cid);
   assert.equal(parsed.contextActualTokens, 335);
-  assert.equal(parsed.totalTokens, 135, '费用统计仍按原始 usage 记账');
+  assert.equal(parsed.totalTokens, 335, 'totalTokens 与 contextActualTokens 统一纳入写缓存闭合恒等式');
   assert.equal(summarize(row).actual, 335);
 
   const retried = { ...row, chatModel: { usage, retryInfos: [{ error: 'timeout' }, { usage: { inputTokens: 89, outputTokens: 10 } }] } };
@@ -6571,4 +6571,70 @@ test('P1-1~P1-4 streamFdLinesSync 与时间线增量缓存加固: 跨1MB块锚�
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('P0-3 cacheCreationInputTokens 账单恒等式闭环: totalTokens、cacheHitPct 分母、cacheBreak 判定与 calculateRequestApiCost 计费一致', () => {
+  const {
+    parseGeneratorCall,
+    calculateRequestApiCost,
+    buildFullSessionLedger
+  } = require('./meter-core');
+
+  const cid = '88888888-9999-4aaa-bbbb-cccccccccccc';
+  const call1 = parseGeneratorCall({
+    callId: 'claude-prev',
+    stepIndex: 1,
+    status: 'final',
+    chatModel: {
+      model: 'claude-sonnet-5-5',
+      usage: { inputTokens: 5000, cacheReadTokens: 20000, outputTokens: 400 }
+    }
+  }, cid);
+  const call2 = parseGeneratorCall({
+    callId: 'claude-cache-write',
+    stepIndex: 2,
+    status: 'final',
+    chatModel: {
+      model: 'claude-sonnet-5-5',
+      usage: {
+        inputTokens: 20,
+        cacheCreationInputTokens: 80000,
+        cacheReadTokens: 10000,
+        outputTokens: 500
+      }
+    }
+  }, cid);
+
+  assert.equal(call2.cacheCreationInputTokens, 80000);
+  assert.equal(call2.totalTokens, 90520, 'parseGeneratorCall.totalTokens 必须纳入 cacheCreationInputTokens');
+
+  const costWithWrite = calculateRequestApiCost(call2);
+  const costWithoutWrite = calculateRequestApiCost({
+    model: 'claude-sonnet-5-5',
+    inputTokens: 20,
+    cacheReadTokens: 10000,
+    outputTokens: 500
+  });
+  assert.equal(costWithWrite.isPriced, true);
+  assert.equal(costWithWrite.cacheWriteTokens, 80000);
+  assert.equal(costWithWrite.totalTokens, 90520);
+  const expectedWriteRate = costWithWrite.matchedTier.cacheWritePerMillion ?? costWithWrite.matchedTier.inputPerMillion;
+  const expectedExtraUsd = (80000 * expectedWriteRate) / 1e6;
+  assert.ok(
+    Math.abs((costWithWrite.costUSD - costWithoutWrite.costUSD) - expectedExtraUsd) < 1e-5,
+    `calculateRequestApiCost 必须计入 80,000 cacheWrite 费用 (预期差 ${expectedExtraUsd}, 实际 ${costWithWrite.costUSD - costWithoutWrite.costUSD})`
+  );
+
+  const ledger = buildFullSessionLedger({ calls: [call1, call2] });
+  const rec = ledger.requests.find((r) => r.callId === 'claude-cache-write');
+  assert.ok(rec);
+  assert.equal(rec.contextTokens, 90020);
+  assert.equal(rec.cacheWriteTokens, 80000);
+  assert.equal(rec.freshInputTokens, 80020);
+  assert.equal(rec.freshInputTokens + rec.cacheReadTokens, rec.contextTokens, 'freshInputTokens + cacheReadTokens 必须严格等于 prompt contextTokens');
+  assert.equal(rec.totalTokens, 90520);
+  assert.equal(rec.cacheHitPct, 11.1);
+  assert.equal(rec.cacheBreak, true, 'prevCtx > 16000 且真实命中率 11.1% < 45% 时必须触发 cacheBreak');
+  assert.equal(rec.flags.includes('cache_break'), true);
+  assert.equal(rec.flags.includes('low_cache'), true);
 });

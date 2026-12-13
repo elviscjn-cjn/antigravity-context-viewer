@@ -4892,11 +4892,14 @@
     if (!modelKey || !tierRules || !tierRules.length) {
       return { costUSD: null, isPriced: false, modelKey: null, rawModel, reason: !rawModel ? '缺模型名称' : '未知模型或无官方公开费率' };
     }
-    const input = Number(req.inputTokens ?? req.input_tokens ?? req.input ?? 0);
-    const cache = Number(req.cacheTokens ?? req.cacheReadTokens ?? req.cache_read_tokens ?? req.cached ?? 0);
-    const output = Number(req.outputTokens ?? req.output_tokens ?? req.output ?? 0);
-    const thinking = Number(req.thinkingTokens ?? req.thinking_output_tokens ?? req.thinking ?? 0);
-    const totalPrompt = input + cache;
+    const input = Math.max(0, Number(req.inputTokens ?? req.input_tokens ?? req.input ?? 0) || 0);
+    const cacheWrite = req.uncachedInput != null
+      ? 0
+      : Math.max(0, Number(req.cacheCreationInputTokens ?? req.cacheWriteTokens ?? req.cacheWriteInputTokens ?? 0) || 0);
+    const cache = Math.max(0, Number(req.cacheTokens ?? req.cacheReadTokens ?? req.cache_read_tokens ?? req.cached ?? 0) || 0);
+    const output = Math.max(0, Number(req.outputTokens ?? req.output_tokens ?? req.output ?? 0) || 0);
+    const thinking = Math.max(0, Number(req.thinkingTokens ?? req.thinking_output_tokens ?? req.thinking ?? 0) || 0);
+    const totalPrompt = input + cacheWrite + cache;
 
     const reqDate = (() => {
       let d = '2026-11-08';
@@ -4932,10 +4935,12 @@
       matchedTier = tierRules[0];
     }
 
+    const cacheWriteRate = matchedTier.cacheWritePerMillion ?? matchedTier.inputPerMillion;
     const costInput = (input * matchedTier.inputPerMillion) / 1000000;
+    const costCacheWrite = (cacheWrite * cacheWriteRate) / 1000000;
     const costCache = (cache * matchedTier.cacheReadPerMillion) / 1000000;
     const costOutput = (output * matchedTier.outputPerMillion) / 1000000;
-    const totalCost = costInput + costCache + costOutput;
+    const totalCost = costInput + costCacheWrite + costCache + costOutput;
 
     return {
       costUSD: Number(totalCost.toFixed(6)),
@@ -4943,11 +4948,12 @@
       modelKey,
       matchedTier,
       inputTokens: input,
+      cacheWriteTokens: cacheWrite,
       cacheTokens: cache,
       cacheReadTokens: cache,
       outputTokens: output,
       thinkingTokens: thinking,
-      totalTokens: input + cache + output
+      totalTokens: totalPrompt + output
     };
   }
 
@@ -5146,9 +5152,11 @@
     const cm = row.chatModel || {};
     const u = cm.usage || {};
     const hasExplicitInput = u.inputTokens !== undefined || row.inputTokens !== undefined || row.input_tokens !== undefined;
+    const hasExplicitCacheWrite = u.cacheCreationInputTokens !== undefined || u.cacheWriteTokens !== undefined || u.cacheWriteInputTokens !== undefined
+      || row.cacheCreationInputTokens !== undefined || row.cacheWriteTokens !== undefined || row.cacheWriteInputTokens !== undefined;
     const hasExplicitCache = u.cacheReadTokens !== undefined || row.cacheTokens !== undefined || row.cacheReadTokens !== undefined || row.cache_read_tokens !== undefined;
     const hasExplicitOutput = u.outputTokens !== undefined || row.outputTokens !== undefined || row.output_tokens !== undefined;
-    const hasInputCacheFields = Boolean(hasExplicitInput || hasExplicitCache);
+    const hasInputCacheFields = Boolean(hasExplicitInput || hasExplicitCacheWrite || hasExplicitCache);
     const model = cm.modelDisplayName || cm.responseModel || cm.model || row.model || row.modelId || '';
     const modelKey = normalizeModelId(model);
     const cascadeConfigs = Array.isArray(options.cascadeModelConfigs) ? options.cascadeModelConfigs : [];
@@ -5171,11 +5179,14 @@
     });
 
     const input = hasExplicitInput ? (Number(u.inputTokens ?? row.inputTokens ?? row.input_tokens) || 0) : 0;
+    const cacheWrite = hasExplicitCacheWrite
+      ? (Number(u.cacheCreationInputTokens ?? u.cacheWriteTokens ?? u.cacheWriteInputTokens ?? row.cacheCreationInputTokens ?? row.cacheWriteTokens ?? row.cacheWriteInputTokens) || 0)
+      : 0;
     const cached = hasExplicitCache ? (Number(u.cacheReadTokens ?? row.cacheTokens ?? row.cacheReadTokens ?? row.cache_read_tokens) || 0) : 0;
     const output = hasExplicitOutput ? (Number(u.outputTokens ?? row.outputTokens ?? row.output_tokens) || 0) : 0;
     const thinking = Number(u.thinkingOutputTokens ?? row.thinkingTokens ?? row.thinking_output_tokens ?? 0);
     const responseTokens = Number(u.responseOutputTokens ?? row.responseTokens ?? (output - thinking > 0 ? output - thinking : output));
-    const totalTokens = input + cached + output;
+    const totalTokens = input + cacheWrite + cached + output;
 
     const { lastRetry, cacheWrite: contextCacheWrite, output: contextOutput, actual: measured } = readModelContextUsage(cm, row);
     const rawError = String(lastRetry?.error || cm.error || row.error || '').trim();
@@ -15142,14 +15153,16 @@
       const freshIn = Math.max(0, Math.round(Number(c.inputTokens ?? c.input_tokens ?? 0)));
       const cacheWrite = Math.max(0, Math.round(Number(c.cacheCreationInputTokens ?? c.cacheWriteTokens ?? c.cacheWriteInputTokens ?? 0)));
       const cacheRead = Math.max(0, Math.round(Number(c.cacheReadTokens ?? c.cacheTokens ?? c.cache_read_tokens ?? 0)));
+      const nonCachedIn = freshIn + cacheWrite;
+      const promptTokens = nonCachedIn + cacheRead;
       const output = Math.max(0, Math.round(Number(c.outputTokens ?? c.output_tokens ?? 0)));
       const thinking = Math.min(output, Math.max(0, Math.round(Number(c.thinkingTokens ?? c.thoughtsTokenCount ?? 0))));
       const regularOutput = Math.max(0, output - thinking);
-      const totalTokens = freshIn + cacheRead + output;
-      const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? (freshIn + cacheWrite + cacheRead) ?? 0)));
-      const cacheHitPct = (freshIn + cacheRead) > 0 ? Number(((cacheRead / (freshIn + cacheRead)) * 100).toFixed(1)) : null;
+      const totalTokens = promptTokens + output;
+      const contextTokens = Math.max(0, Math.round(Number(c.contextWindowTokens ?? promptTokens ?? 0)));
+      const cacheHitPct = promptTokens > 0 ? Number(((cacheRead / promptTokens) * 100).toFixed(1)) : null;
 
-      if (freshIn > 0 || cacheRead > 0 || contextTokens > 0) rawCoverage.promptTokens += 1;
+      if (promptTokens > 0 || contextTokens > 0) rawCoverage.promptTokens += 1;
       if (c.cacheReadTokens != null || c.cacheTokens != null || c.cache_read_tokens != null || cacheRead > 0) rawCoverage.cacheReadTokens += 1;
       if (output > 0 || c.outputTokens != null || c.output_tokens != null) rawCoverage.outputTokens += 1;
       if (c.thinkingTokens != null || c.thoughtsTokenCount != null || thinking > 0) rawCoverage.thinkingTokens += 1;
@@ -15157,7 +15170,10 @@
       const calc = calculateRequestApiCost(c);
       const isPriced = Boolean(calc.isPriced);
       const costUSD = isPriced && Number.isFinite(calc.costUSD) ? calc.costUSD : null;
-      const freshInputCostUSD = isPriced && calc.matchedTier ? Number(((freshIn * calc.matchedTier.inputPerMillion) / 1e6).toFixed(6)) : null;
+      const cacheWriteRate = calc.matchedTier ? (calc.matchedTier.cacheWritePerMillion ?? calc.matchedTier.inputPerMillion) : 0;
+      const freshInputCostUSD = isPriced && calc.matchedTier
+        ? Number((((freshIn * calc.matchedTier.inputPerMillion) + (cacheWrite * cacheWriteRate)) / 1e6).toFixed(6))
+        : null;
       const cacheReadCostUSD = isPriced && calc.matchedTier ? Number(((cacheRead * calc.matchedTier.cacheReadPerMillion) / 1e6).toFixed(6)) : null;
       const regularOutputCostUSD = isPriced && calc.matchedTier ? Number(((regularOutput * calc.matchedTier.outputPerMillion) / 1e6).toFixed(6)) : null;
       const thinkingCostUSD = isPriced && calc.matchedTier ? Number(((thinking * calc.matchedTier.outputPerMillion) / 1e6).toFixed(6)) : null;
@@ -15206,7 +15222,7 @@
       if (cacheBreak) flags.push('cache_break');
       if (compactedFrom > 0) flags.push('compacted');
       if (ttftSec != null && ttftSec > 6) flags.push('slow_ttft');
-      if (cacheHitPct != null && cacheHitPct < 90 && (freshIn + cacheRead) >= 4000) flags.push('low_cache');
+      if (cacheHitPct != null && cacheHitPct < 90 && promptTokens >= 4000) flags.push('low_cache');
       if (isFailed || isInterrupted || retryCount > 0 || cacheBreak) flags.push('anomaly');
 
       const rec = {
@@ -15221,7 +15237,8 @@
         model: modelFull,
         modelShort,
         contextTokens,
-        freshInputTokens: freshIn,
+        freshInputTokens: nonCachedIn,
+        cacheWriteTokens: cacheWrite,
         cacheReadTokens: cacheRead,
         outputTokens: output,
         thinkingTokens: thinking,
@@ -15258,7 +15275,7 @@
       const tr = turnToReqRange.get(turnIndex) || { min: n, max: n, firstStep: stepIndex, freshSum: 0 };
       tr.min = Math.min(tr.min, n);
       tr.max = Math.max(tr.max, n);
-      tr.freshSum += freshIn;
+      tr.freshSum += nonCachedIn;
       turnToReqRange.set(turnIndex, tr);
     }
 
