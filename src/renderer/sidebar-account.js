@@ -3128,11 +3128,15 @@ ${sharedTierBadgeCss}
     if (popApiValEl) {
       const d7 = Number(activeUsage?.rolling7dApiCostUsd || 0);
       const tot = Number(activeUsage?.totalApiCostUsd || 0);
+      const cyc = Number(activeUsage?.currentCycleApiCostUsd ?? d7);
+      const saveUsd = Number(activeUsage?.cacheSavingsUsd || 0);
       if (activeAcc && (d7 > 0 || tot > 0)) {
         const fmtUsd = (v) => (v >= 100 ? `$${Math.round(v)}` : `$${v.toFixed(1).replace(/\.0$/, '')}`);
         popApiValEl.textContent = `7D ≈${fmtUsd(d7)} · ${fmtUsd(tot)}`;
+        popApiValEl.title = `Cycle ≈${fmtUsd(cyc)} · 7D ≈${fmtUsd(d7)} · Total ≈${fmtUsd(tot)}${saveUsd > 0.01 ? ` · Cache saved ≈${fmtUsd(saveUsd)}` : ''}`;
         popApiValEl.hidden = false;
       } else {
+        popApiValEl.title = '';
         popApiValEl.hidden = true;
       }
     }

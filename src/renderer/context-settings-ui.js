@@ -7233,35 +7233,65 @@ svg[hidden] {
       });
     }
 
-    // 2) 后端历史消耗对照区间 rawQuotaIntervals：按「区间消耗总 Token ÷ 区间下降百分比」加权倒推满额池容
+    // 2) 后端历史消耗对照区间 rawQuotaIntervals：按「区间消耗总 Token ÷ 区间下降百分比」做抗离群加权稳健斜率倒推满额池容
     var rawIvs = Array.isArray(data?.rawQuotaIntervals) ? data.rawQuotaIntervals : [];
-    var ivAgg = new Map(); // scope::pool::win -> { sumTokens, sumUsedFrac, count, scope, poolKey, winKey }
+    var ivSamplesByKey = new Map(); // scope::pool::win -> Array<{ tokens, usedFrac, impliedTotal }>
+    var pushIvSample = function (ivScope, ivPool, ivWin, ivTokens, usedFrac) {
+      if (!ivScope || !ivPool) return;
+      if (!Number.isFinite(usedFrac) || usedFrac < 0.02 || usedFrac > 1.0) return;
+      if (!Number.isFinite(ivTokens) || ivTokens < 2000) return;
+      var impliedTotal = ivTokens / usedFrac;
+      if (!Number.isFinite(impliedTotal) || impliedTotal < 15000 || impliedTotal > 1e11) return;
+      var aggKey = ivScope + '::' + ivPool + '::' + ivWin;
+      var list = ivSamplesByKey.get(aggKey);
+      if (!list) {
+        list = [];
+        ivSamplesByKey.set(aggKey, list);
+      }
+      list.push({ scope: ivScope, poolKey: ivPool, winKey: ivWin, tokens: ivTokens, usedFrac: usedFrac, impliedTotal: impliedTotal });
+    };
     for (var ii = 0; ii < rawIvs.length; ii++) {
       var iv = rawIvs[ii];
       if (!iv || typeof iv !== 'object') continue;
       if (iv.isReliableContinuous === false || iv.hasSamplingGap === true || iv.splitReason) continue;
-      var dropPp = -Number(iv.deltaPp);
       var ivTokens = Number(iv.totalTokens);
-      if (!Number.isFinite(dropPp) || dropPp < 2 || dropPp > 100) continue;
-      if (!Number.isFinite(ivTokens) || ivTokens < 2000) continue;
-      var usedFrac = dropPp / 100;
-      var impliedTotal = ivTokens / usedFrac;
-      if (!Number.isFinite(impliedTotal) || impliedTotal < 15000 || impliedTotal > 1e11) continue;
       var ivScope = String(iv.accountScopeKey || iv.email || '').trim().toLowerCase();
       var ivPool = String(iv.poolKey || '').trim();
-      if (!ivScope || !ivPool) continue;
-      var ivWin = normalizeEstWindowKey(iv.windowKey || iv.windowShort, null);
-      var aggKey = ivScope + '::' + ivPool + '::' + ivWin;
-      var curAgg = ivAgg.get(aggKey) || { sumTokens: 0, sumUsedFrac: 0, count: 0, scope: ivScope, poolKey: ivPool, winKey: ivWin };
-      curAgg.sumTokens += ivTokens;
-      curAgg.sumUsedFrac += usedFrac;
-      curAgg.count += 1;
-      ivAgg.set(aggKey, curAgg);
+      if (!ivScope || !ivPool || !Number.isFinite(ivTokens) || ivTokens < 2000) continue;
+      if (iv.bucketDeltas && typeof iv.bucketDeltas === 'object') {
+        Object.keys(iv.bucketDeltas).forEach(function (bkWinKey) {
+          var bd = iv.bucketDeltas[bkWinKey];
+          if (!bd || typeof bd !== 'object') return;
+          var dFrac = (Number.isFinite(Number(bd.startRemainingFraction)) && Number.isFinite(Number(bd.endRemainingFraction)))
+            ? (Number(bd.startRemainingFraction) - Number(bd.endRemainingFraction))
+            : (-Number(bd.deltaPp) / 100);
+          pushIvSample(ivScope, ivPool, normalizeEstWindowKey(bkWinKey, null), ivTokens, dFrac);
+        });
+      } else {
+        var dropPp = -Number(iv.deltaPp);
+        var ivWin = normalizeEstWindowKey(iv.windowKey || iv.windowShort, null);
+        pushIvSample(ivScope, ivPool, ivWin, ivTokens, dropPp / 100);
+      }
     }
-    ivAgg.forEach(function (agg) {
-      if (agg.sumUsedFrac >= 0.02 && agg.sumTokens >= 2000) {
-        var estTotal = agg.sumTokens / agg.sumUsedFrac;
-        putAccountEntry(agg.scope, agg.poolKey, agg.winKey, estTotal, 'history_interval', agg.count, 1);
+    ivSamplesByKey.forEach(function (samples) {
+      if (!samples.length) return;
+      var inliers = samples;
+      if (samples.length >= 3) {
+        var sorted = samples.map(function (s) { return s.impliedTotal; }).sort(function (a, b) { return a - b; });
+        var mid = Math.floor(sorted.length / 2);
+        var med = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        var filtered = samples.filter(function (s) { return s.impliedTotal >= med / 3.5 && s.impliedTotal <= med * 3.5; });
+        if (filtered.length > 0) inliers = filtered;
+      }
+      var sumTokens = 0;
+      var sumUsedFrac = 0;
+      for (var si = 0; si < inliers.length; si++) {
+        sumTokens += inliers[si].tokens;
+        sumUsedFrac += inliers[si].usedFrac;
+      }
+      if (sumUsedFrac >= 0.02 && sumTokens >= 2000) {
+        var estTotal = sumTokens / sumUsedFrac;
+        putAccountEntry(inliers[0].scope, inliers[0].poolKey, inliers[0].winKey, estTotal, 'history_interval', inliers.length, 1);
       }
     });
 
@@ -7297,7 +7327,14 @@ svg[hidden] {
       };
     }
 
-    var frac = Math.max(0, Math.min(1, Number(barSpec.pct) / 100));
+    var hasPreciseBucketFrac = !barSpec.assumedReset
+      && bucket
+      && bucket.remainingFraction !== null
+      && bucket.remainingFraction !== undefined
+      && Number.isFinite(Number(bucket.remainingFraction));
+    var frac = hasPreciseBucketFrac
+      ? Math.max(0, Math.min(1, Number(bucket.remainingFraction)))
+      : Math.max(0, Math.min(1, Number(barSpec.pct) / 100));
     var poolKey = String(pool?.poolKey || '').trim();
     var winKey = normalizeEstWindowKey(barSpec.barKey, bucket);
     var scopeKey = String(acc?.accountScopeKey || acc?.email || '').trim().toLowerCase();
@@ -7372,10 +7409,10 @@ svg[hidden] {
       return buildFormattedResult(remOwn, accEntry.totalTokens, accEntry.source, tip2, null, null);
     }
 
-    // 优先级 3：本周期账本直算（该账号当前周期窗口内本机真实消耗 Token 与 API 费用）
+    // 优先级 3：本周期账本直算（该账号当前周期窗口内本机真实消耗 Token 与 API 费用；优先采用高精度浮点 remainingFraction）
     var pctNum = Number(barSpec.pct);
-    var usedFrac = (100 - pctNum) / 100;
-    if (!barSpec.assumedReset && pctNum > 0 && pctNum <= 98 && usedFrac >= 0.02 && poolWin) {
+    var usedFrac = hasPreciseBucketFrac ? (1 - frac) : ((100 - pctNum) / 100);
+    if (!barSpec.assumedReset && frac > 0 && usedFrac >= 0.02 && poolWin) {
       var winTok = Number(poolWin.windowLedgerTokens);
       var winUsd = Number(poolWin.windowCostUsd);
       if (Number.isFinite(winTok) && winTok >= 5000) {
@@ -9125,6 +9162,21 @@ svg[hidden] {
 
             var pTag = doc.createElement('span');
             applyAccountTierPill(pTag, 'ag-ac-mini-tag', acc, planMeta, Boolean(acc.isActive));
+            if (acc.tierSource) {
+              pTag.setAttribute('data-tier-source', String(acc.tierSource));
+              if (acc.tierLockedByOfficial) pTag.setAttribute('data-tier-locked', 'true');
+              var curLangTier = data.lang || 'zh-CN';
+              var srcHint = acc.tierLockedByOfficial
+                ? (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function' ? globalThis.__AG_TR__(curLangTier, '官方接口锁定档位', '官方介面鎖定檔位', 'Official API (Locked)') : 'Official API (Locked)')
+                : (acc.tierSource === 'official_ultra_manual_multiplier'
+                  ? (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function' ? globalThis.__AG_TR__(curLangTier, '官方 Ultra · 手动 5x/20x 参考', '官方 Ultra · 手動 5x/20x 參考', 'Official Ultra · Manual 5x/20x ref') : 'Official Ultra · Manual 5x/20x ref')
+                  : (acc.tierSource === 'manual_override'
+                    ? (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function' ? globalThis.__AG_TR__(curLangTier, '手动参考档位', '手動參考檔位', 'Manual reference tier') : 'Manual reference tier')
+                    : ''));
+              if (srcHint) {
+                pTag.title = (pTag.title ? (pTag.title + ' · ') : '') + srcHint;
+              }
+            }
             tagRow.appendChild(pTag);
 
             if (acc.suspended) {
@@ -9161,10 +9213,33 @@ svg[hidden] {
             var accUsageObj = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
             var acc7dUsd = Number(accUsageObj?.rolling7dApiCostUsd || 0);
             var accTotUsd = Number(accUsageObj?.totalApiCostUsd || 0);
+            var accCycleUsd = Number(accUsageObj?.currentCycleApiCostUsd ?? acc7dUsd);
+            var accCacheSaveUsd = Number(accUsageObj?.cacheSavingsUsd || 0);
             var apiLine = doc.createElement('div');
             var hasApiVal = accTotUsd > 0 || acc7dUsd > 0;
             apiLine.className = 'ag-ac-api-value-line' + (hasApiVal ? '' : ' is-zero');
             apiLine.setAttribute('data-ac-api-value', hasApiVal ? 'priced' : 'zero');
+            if (hasApiVal) {
+              apiLine.setAttribute('data-api-cycle-usd', String(Number(accCycleUsd.toFixed(2))));
+              if (accCacheSaveUsd > 0) apiLine.setAttribute('data-api-cache-savings-usd', String(Number(accCacheSaveUsd.toFixed(2))));
+              var curLangApi = data.lang || 'zh-CN';
+              var tipParts = [
+                (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                  ? globalThis.__AG_TR__(curLangApi, '本周期等价 API 价值 ≈' + formatExactApiUsd(accCycleUsd), '本週期等價 API 價值 ≈' + formatExactApiUsd(accCycleUsd), 'Current cycle API value ≈' + formatExactApiUsd(accCycleUsd))
+                  : ('Current cycle API value ≈' + formatExactApiUsd(accCycleUsd))),
+                (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                  ? globalThis.__AG_TR__(curLangApi, '累计等价 API 价值 ≈' + formatExactApiUsd(accTotUsd), '累計等價 API 價值 ≈' + formatExactApiUsd(accTotUsd), 'Lifetime API value ≈' + formatExactApiUsd(accTotUsd))
+                  : ('Lifetime API value ≈' + formatExactApiUsd(accTotUsd)))
+              ];
+              if (accCacheSaveUsd > 0.01) {
+                tipParts.push(
+                  typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                    ? globalThis.__AG_TR__(curLangApi, '缓存命中省下 ≈' + formatExactApiUsd(accCacheSaveUsd), '快取命中省下 ≈' + formatExactApiUsd(accCacheSaveUsd), 'Cache savings ≈' + formatExactApiUsd(accCacheSaveUsd))
+                    : ('Cache savings ≈' + formatExactApiUsd(accCacheSaveUsd))
+                );
+              }
+              apiLine.title = tipParts.join(' · ');
+            }
             apiLine.textContent = hasApiVal
               ? nsT('accountsPage.rowApiValue', { d7: formatExactApiUsd(acc7dUsd), total: formatExactApiUsd(accTotUsd) }, 'API Value 7D ~' + formatExactApiUsd(acc7dUsd) + ' · Total ~' + formatExactApiUsd(accTotUsd))
               : nsT('accountsPage.apiValueZero', null, 'API Value $0.00');
