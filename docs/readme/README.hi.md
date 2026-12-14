@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">इंस्टॉल</a> &nbsp; · &nbsp; <a href="#tour">फ़ीचर टूर</a> &nbsp; · &nbsp; <a href="#configure">कॉन्फ़िगरेशन</a> &nbsp; · &nbsp; <a href="#agents">AI सेटअप</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">रिलीज़</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/hero.webp" width="1040" alt="एक ही सेशन का कॉम्पैक्ट व्यू और बारह-कार्ड फुल स्टूडियो" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/hero.webp" width="1040" alt="एक ही सेशन का कॉम्पैक्ट व्यू और बारह-कार्ड फुल स्टूडियो" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 पाँच मिनट के कैश टाइमर और 97% सीमा के नीचे शेष जगह देखें। कॉन्टेक्स्ट एनाटॉमी में स्किल, नियम और फ़ाइल पढ़ें, टर्न स्ट्रीम में अंतराल चुनें और फुल स्टूडियो के बारह कार्ड कस्टमाइज़ कर लोकल हैंडऑफ़ कॉपी करें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-context.webp" width="960" alt="कॉन्टेक्स्ट से सीधे स्रोत तक ट्रेस करें" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-context.webp" width="960" alt="कॉन्टेक्स्ट से सीधे स्रोत तक ट्रेस करें" /></a></p>
 
 ### 02　अगले रीसेट से पहले कोटा जांचें
 
 5H और 7D पूल की तुलना करें और लोकल इतिहास से शेष टोकन व समाप्ति समय का अनुमान लगाएं। Pro और Ultra स्नैपशॉट, स्विच नियम तथा प्रथम-टोकन विलंब व स्ट्रीमिंग गति देखें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-usage-quota.webp" width="960" alt="अगले रीसेट से पहले कोटा जांचें" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-usage-quota.webp" width="960" alt="अगले रीसेट से पहले कोटा जांचें" /></a></p>
 
 ### 03　व्यस्त दिन से सीधे सेशन पर जाएं
 
 आठ-सप्ताह के कैलेंडर से दिन चुनें और प्रोजेक्ट, टूल, स्किल या कमांड से फ़िल्टर करें। टोकन संरचना, प्रतीक्षा व टूल समय, कैश लॉग, API संदर्भ मूल्य और अपनी सब्सक्रिप्शन कीमत की समीक्षा करें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-analytics-cost.webp" width="960" alt="व्यस्त दिन से सीधे सेशन पर जाएं" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-analytics-cost.webp" width="960" alt="व्यस्त दिन से सीधे सेशन पर जाएं" /></a></p>
 
 ### 04　महीने को तीन तरीकों से पढ़ें
 
 दैनिक बार से उछाल पहचानें, साप्ताहिक रिजलाइन से सप्ताह के दिनों की तुलना करें और वृत्ताकार डायल से सबसे व्यस्त दिन खोजें। हीटमैप के पाँचों रंग अलग-अलग सेट करें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-monthly-charts.webp" width="960" alt="महीने को तीन तरीकों से पढ़ें" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-monthly-charts.webp" width="960" alt="महीने को तीन तरीकों से पढ़ें" /></a></p>
 
 ### 05　उत्तर के भीतर से ही काम आगे बढ़ाएं
 
 लंबे कोड ब्लॉक समेटें, फ़ाइल खोलें या पूर्ण उत्तर से नई शाखा बनाएं। चुने हुए टर्न Markdown, PDF या HTML में निर्यात करें और cli-ui से समानांतर टर्मिनल सेशन देखें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-interactions.webp" width="960" alt="उत्तर के भीतर से ही काम आगे बढ़ाएं" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-interactions.webp" width="960" alt="उत्तर के भीतर से ही काम आगे बढ़ाएं" /></a></p>
 
 ### 06　अपना कार्यक्षेत्र व्यवस्थित करें
 
 कॉम्पैक्ट और फुल मोड के लिए अलग प्रीसेट सहेजें। होस्ट सेटिंग्स में मॉडल बजट, बिना TUN लोकल प्रॉक्सी, कॉम्पैक्शन के बाद रिकवरी, अपडेट रिकवरी और 21 भाषाएँ प्रबंधित करें।
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-settings.webp" width="960" alt="अपना कार्यक्षेत्र व्यवस्थित करें" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/feature-settings.webp" width="960" alt="अपना कार्यक्षेत्र व्यवस्थित करें" /></a></p>
 
 <details>
 <summary><b>पूर्ण हाई-रिज़ॉल्यूशन UI गैलरी खोलें</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/overview-grid.webp" width="100%" alt="सभी फ़ीचर दृश्य" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/hi/overview-grid.webp" width="100%" alt="सभी फ़ीचर दृश्य" /></a>
 
 </details>
 

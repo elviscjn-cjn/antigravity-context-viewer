@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">インストール</a> &nbsp; · &nbsp; <a href="#tour">機能ガイド</a> &nbsp; · &nbsp; <a href="#configure">設定早見表</a> &nbsp; · &nbsp; <a href="#agents">AI 導入</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">リリース</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/hero.webp" width="1040" alt="同一セッションのコンパクト表示と12カード・フルスタジオ" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/hero.webp" width="1040" alt="同一セッションのコンパクト表示と12カード・フルスタジオ" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@
 
 コンパクト概要で5分キャッシュタイマーと97%圧縮ラインまでの余力を確認。コンテキスト解剖でスキル・ルール・ファイル原文を読み、ターンストリームで区間を抽出。12カード・フルスタジオで配置変更やローカル引き継ぎプロンプト生成に対応。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-context.webp" width="960" alt="コンテキスト占有から原文まで追跡" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-context.webp" width="960" alt="コンテキスト占有から原文まで追跡" /></a></p>
 
 ### 02　リセットまでクォータが持つか確認
 
 5時間枠と7日間共有プールを比較。ローカル利用履歴から残トークンと枯渇時期を見積もります。Pro・Ultra のスナップショットや切替ルール、初回トークン遅延と出力速度を一覧比較。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-usage-quota.webp" width="960" alt="リセットまでクォータが持つか確認" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-usage-quota.webp" width="960" alt="リセットまでクォータが持つか確認" /></a></p>
 
 ### 03　1日の消費から該当セッションへ直行
 
 8週間カレンダーで日付を選び、プロジェクト・ツール・スキル・コマンドで絞り込み。トークン内訳と待機・生成・ツール実行時間を比較し、キャッシュ記録や API 参考価格、契約通貨の実払額を管理。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-analytics-cost.webp" width="960" alt="1日の消費から該当セッションへ直行" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-analytics-cost.webp" width="960" alt="1日の消費から該当セッションへ直行" /></a></p>
 
 ### 04　月次トレンドを3つの視点で読む
 
 日次パルス波形でピークを捉え、週次リッジラインで曜日傾向を比較し、円形ダイヤルで最忙日を特定。ヒートマップの5段階カラーはセルごとに調整できます。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-monthly-charts.webp" width="960" alt="月次トレンドを3つの視点で読む" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-monthly-charts.webp" width="960" alt="月次トレンドを3つの視点で読む" /></a></p>
 
 ### 05　会話の中からそのまま作業を継続
 
 長いコードブロックの折りたたみ、ローカルファイルの場所表示、完了済みターンからの会話分岐に対応。選択ターンを Markdown・PDF・HTML へ書き出し、cli-ui で並列ターミナルセッションも監視。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-interactions.webp" width="960" alt="会話の中からそのまま作業を継続" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-interactions.webp" width="960" alt="会話の中からそのまま作業を継続" /></a></p>
 
 ### 06　ワークスペースごとにパネルを最適化
 
 コンパクトとフルのプリセットを個別に保存。モデル別予算、TUN不要ローカルプロキシ、圧縮後メモリ復元、更新自動復旧、21言語切替をホスト設定から一元管理できます。
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-settings.webp" width="960" alt="ワークスペースごとにパネルを最適化" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/feature-settings.webp" width="960" alt="ワークスペースごとにパネルを最適化" /></a></p>
 
 <details>
 <summary><b>高精細 UI ギャラリーを開く</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/overview-grid.webp" width="100%" alt="全機能ビュー" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/ja/overview-grid.webp" width="100%" alt="全機能ビュー" /></a>
 
 </details>
 

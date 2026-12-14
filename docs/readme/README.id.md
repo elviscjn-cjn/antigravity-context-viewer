@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Instal</a> &nbsp; · &nbsp; <a href="#tour">Jelajahi</a> &nbsp; · &nbsp; <a href="#configure">Konfigurasi</a> &nbsp; · &nbsp; <a href="#agents">Setup AI</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Rilis</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/hero.webp" width="1040" alt="Tampilan Ringkas dan Studio Penuh untuk sesi yang sama" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/hero.webp" width="1040" alt="Tampilan Ringkas dan Studio Penuh untuk sesi yang sama" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@ Semua tangkapan layar menggunakan akun dan sesi fiktif. Klik gambar mana saja un
 
 Pantau timer cache lima menit dan sisa ruang di bawah 97%. Buka Anatomi Konteks untuk membaca keahlian, aturan, atau file, pilih rentang di Alur Giliran, dan sesuaikan dua belas kartu Studio Penuh beserta handoff lokal.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-context.webp" width="960" alt="Lacak permintaan hingga ke sumbernya" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-context.webp" width="960" alt="Lacak permintaan hingga ke sumbernya" /></a></p>
 
 ### 02　Periksa kuota sebelum reset berikutnya
 
 Bandingkan pool 5H dan 7D dengan perkiraan lokal sisa token dan waktu habis. Cek cuplikan akun Pro/Ultra, aturan pergantian, serta latensi token pertama dan kecepatan aliran.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-usage-quota.webp" width="960" alt="Periksa kuota sebelum reset berikutnya" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-usage-quota.webp" width="960" alt="Periksa kuota sebelum reset berikutnya" /></a></p>
 
 ### 03　Dari hari sibuk ke satu sesi spesifik
 
 Pilih tanggal di kalender delapan minggu lalu saring menurut proyek, alat, keahlian, atau perintah. Bandingkan komposisi token, durasi tunggu/alat, log cache, estimasi API, dan harga langganan Anda.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-analytics-cost.webp" width="960" alt="Dari hari sibuk ke satu sesi spesifik" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-analytics-cost.webp" width="960" alt="Dari hari sibuk ke satu sesi spesifik" /></a></p>
 
 ### 04　Baca tren bulanan lewat tiga sudut
 
 Batang harian untuk lonjakan, kurva mingguan untuk membandingkan hari, dan dial melingkar untuk menemukan hari tersibuk. Kelima warna peta panas dapat diatur sendiri.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-monthly-charts.webp" width="960" alt="Baca tren bulanan lewat tiga sudut" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-monthly-charts.webp" width="960" alt="Baca tren bulanan lewat tiga sudut" /></a></p>
 
 ### 05　Lanjutkan kerja langsung dari balasan
 
 Lipat blok kode panjang, buka lokasi file, atau buat cabang dari balasan selesai. Ekspor giliran pilihan ke Markdown, PDF, atau HTML dan pantau sesi terminal paralel lewat cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-interactions.webp" width="960" alt="Lanjutkan kerja langsung dari balasan" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-interactions.webp" width="960" alt="Lanjutkan kerja langsung dari balasan" /></a></p>
 
 ### 06　Atur ruang kerja sesuai kebiasaan
 
 Simpan preset terpisah untuk mode Ringkas dan Penuh. Kelola anggaran model, proxy lokal tanpa TUN, pemulihan pasca-kompaksi, pemulihan pasca-pembaruan, dan 21 bahasa di pengaturan host.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-settings.webp" width="960" alt="Atur ruang kerja sesuai kebiasaan" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/feature-settings.webp" width="960" alt="Atur ruang kerja sesuai kebiasaan" /></a></p>
 
 <details>
 <summary><b>Buka galeri antarmuka resolusi tinggi</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/overview-grid.webp" width="100%" alt="Semua tampilan fitur" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/id/overview-grid.webp" width="100%" alt="Semua tampilan fitur" /></a>
 
 </details>
 

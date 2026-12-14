@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">快速安装</a> &nbsp; · &nbsp; <a href="#tour">功能导览</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交给 AI 安装</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下载发行包</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/hero.webp" width="1040" alt="同一会话的精简概览和十二卡工作台" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/hero.webp" width="1040" alt="同一会话的精简概览和十二卡工作台" /></a></p>
 
 <a id="tour"></a>
 
@@ -39,44 +39,44 @@
 
 ### 01　从上下文占用追到原文
 
-精简概览显示 5 分钟缓存倒计时和距 97% 压缩线的余量. 打开上下文解剖查看技能、规则和文件原文. 在请求流谱中点选步骤或拖选区间. 十二卡工作台支持调整布局、联动筛选和本地生成交接提示词.
+精简概览与顶栏常驻遥测胶囊实时呈现 5 分钟缓存倒计时、TTFT 首字延迟、流式速度与距 97% 压缩线的余量. 打开上下文解剖直读技能、规则和文件原文. 在请求流谱中点选单步或拖选区间. 十二卡工作台支持自由定制卡片、联动筛选与本地生成交接提示词.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-context.webp" width="960" alt="从上下文占用追到原文" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-context.webp" width="960" alt="从上下文占用追到原文" /></a></p>
 
 ### 02　判断本周额度能否撑到重置
 
-对照共享池的 5H 和 7D 窗口. 本地消耗记录用于估算剩余 Token 和提前耗尽时间. 查看 Pro 与 Ultra 账号的快照和切换规则. 用首字延迟和输出速度比较模型.
+对照共享池的 5H 和 7D 双窗口. 结合本地消耗估算剩余 Token 和提前耗尽时间. 从左侧栏账号卡片一键展开多账号快捷切号浮窗. 查看 Pro 与 Ultra 方案快照与自动切号规则. 按多档日期窗口对比各模型首字延迟与流式速度.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-usage-quota.webp" width="960" alt="判断本周额度能否撑到重置" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-usage-quota.webp" width="960" alt="判断本周额度能否撑到重置" /></a></p>
 
 ### 03　从一天的用量定位到会话
 
-在八周热力图选择日期. 通过项目、工具、技能或命令筛选会话. 对照 Token 构成与等待、生成和工具耗时. 个人主页按模型列出缓存记录和 API 参考价值. 订阅实付金额可按币种填写.
+顶部五格指标条与四大周期汇总卡并列呈现累计、今日、本月与年度体量. 在跨会话汇总中按日期范围、项目、工具、技能或命令筛选会话. 在六大分析子页中核查按模型分布、API 参考价值、请求级明细台账、缓存记录与多币种订阅实付核算.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-analytics-cost.webp" width="960" alt="从一天的用量定位到会话" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-analytics-cost.webp" width="960" alt="从一天的用量定位到会话" /></a></p>
 
-### 04　换个角度读月度趋势
+### 04　五大周期多维读透 Token 活动
 
-脉冲波形显示每日起伏. 周际山脊按星期对齐. 月相刻盘标出峰值日. 活跃热力图的五档颜色可逐格设置.
+覆盖每天 52 周经典热力图、近 19 周热力加柱图与近四月日历, 每周趋势与七日拆解, 每月脉冲波形、周际山脊与月相刻盘三视图, 今年 12 个月年度全景以及累计总量全周期演进曲线. 活跃热力图五档色阶支持逐格独立自定义.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-monthly-charts.webp" width="960" alt="换个角度读月度趋势" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-monthly-charts.webp" width="960" alt="换个角度读月度趋势" /></a></p>
 
 ### 05　在对话中继续工作
 
-折叠长代码、定位文件或从已完成的回复分支. 选择轮次导出 Markdown、PDF 或 HTML. 用独立的 cli-ui 看板并排查看多个命令行会话.
+输入框支持四色极光流光与 Tab 实时打字幽灵预测. 左侧栏支持会话快捷置顶小图钉与九态实时状态胶囊. 折叠长代码块、右键定位本地文件或从任意回复一键分支. 支持精选轮次导出 Markdown、PDF 或 HTML, 并用独立 cli-ui 看板并排监控多命令行会话.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-interactions.webp" width="960" alt="在对话中继续工作" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-interactions.webp" width="960" alt="在对话中继续工作" /></a></p>
 
 ### 06　按工作区配置面板
 
 分别保存精简和完整模式的预设. 在宿主设置里管理模型预算、本地代理、压缩后记忆回注、更新恢复和界面语言. 桌面端专属能力及适用条件见下方说明.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/feature-settings.webp" width="960" alt="按工作区配置面板" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/feature-settings.webp" width="960" alt="按工作区配置面板" /></a></p>
 
 <details>
 <summary><b>展开高清界面总览</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-CN/overview-grid.webp" width="100%" alt="全部功能画面" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/zh-CN/overview-grid.webp" width="100%" alt="全部功能画面" /></a>
 
 </details>
 

@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Installer</a> &nbsp; · &nbsp; <a href="#tour">Utforsk</a> &nbsp; · &nbsp; <a href="#configure">Konfigurer</a> &nbsp; · &nbsp; <a href="#agents">AI-oppsett</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Utgivelser</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/hero.webp" width="1040" alt="Kompakt visning og Fullt studio for samme økt" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/hero.webp" width="1040" alt="Kompakt visning og Fullt studio for samme økt" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@ Alle skjermbilder bruker fiktive kontoer og økter. Klikk på et bilde for stør
 
 Følg femminutters cache-nedtelling og marginen under 97 %. Åpne Kontekstanatomi for å lese ferdigheter, regler og filer, velg intervall i Turstrøm og tilpass de tolv kortene med lokal overlevering.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-context.webp" width="960" alt="Spor en forespørsel tilbake til kilden" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-context.webp" width="960" alt="Spor en forespørsel tilbake til kilden" /></a></p>
 
 ### 02　Sjekk tempoet før neste tilbakestilling
 
 Sammenlign 5H- og 7D-kvoter med lokale anslag for gjenværende tokens. Se Pro- og Ultra-kontoer, bytteregler og sammenlign ventetid til første token med strømmehastighet.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-usage-quota.webp" width="960" alt="Sjekk tempoet før neste tilbakestilling" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-usage-quota.webp" width="960" alt="Sjekk tempoet før neste tilbakestilling" /></a></p>
 
 ### 03　Fra en travel dag til én økt
 
 Velg en dag i åtteukerskalenderen og filtrer etter prosjekt, verktøy, ferdighet eller kommando. Sammenlign tokensammensetning, vente- og verktøytid, cache-logg, API-anslag og faktisk abonnementspris.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-analytics-cost.webp" width="960" alt="Fra en travel dag til én økt" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-analytics-cost.webp" width="960" alt="Fra en travel dag til én økt" /></a></p>
 
 ### 04　Les måneden på tre måter
 
 Daglige stolper viser topper, ukentlige kurver sammenligner ukedager og den sirkulære kalenderen finner de mest aktive dagene. Alle fem varmekartfargene kan justeres hver for seg.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-monthly-charts.webp" width="960" alt="Les måneden på tre måter" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-monthly-charts.webp" width="960" alt="Les måneden på tre måter" /></a></p>
 
 ### 05　Jobb videre rett fra et svar
 
 Fold sammen lange kodeblokker, finn filer eller forgren fra en fullført tur. Eksporter valgte turer som Markdown, PDF eller HTML og følg parallelle terminaløkter i cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-interactions.webp" width="960" alt="Jobb videre rett fra et svar" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-interactions.webp" width="960" alt="Jobb videre rett fra et svar" /></a></p>
 
 ### 06　Tilpass arbeidsområdet ditt
 
 Lagre egne oppsett for Kompakt og Full modus. Administrer modellbudsjetter, lokal proxy uten TUN, gjenoppretting etter komprimering, oppdateringsvern og 21 språk i vertsinnstillingene.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-settings.webp" width="960" alt="Tilpass arbeidsområdet ditt" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/feature-settings.webp" width="960" alt="Tilpass arbeidsområdet ditt" /></a></p>
 
 <details>
 <summary><b>Åpne hele grensesnittgalleriet</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/overview-grid.webp" width="100%" alt="Alle funksjonsvisninger" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/nb-NO/overview-grid.webp" width="100%" alt="Alle funksjonsvisninger" /></a>
 
 </details>
 

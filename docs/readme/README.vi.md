@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Cài đặt</a> &nbsp; · &nbsp; <a href="#tour">Khám phá</a> &nbsp; · &nbsp; <a href="#configure">Cấu hình</a> &nbsp; · &nbsp; <a href="#agents">AI cài đặt</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Phát hành</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/hero.webp" width="1040" alt="Chế độ Gọn và Studio đầy đủ cho cùng một phiên" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/hero.webp" width="1040" alt="Chế độ Gọn và Studio đầy đủ cho cùng một phiên" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@ Mọi ảnh minh họa đều dùng tài khoản và phiên giả lập. Nhấn 
 
 Theo dõi bộ đếm đệm 5 phút và khoảng trống dưới mốc nén 97%. Mở Giải phẫu ngữ cảnh để đọc kỹ năng, quy tắc và tệp, kéo chọn khoảng trên Luồng lượt và tùy biến mười hai thẻ trong Studio đầy đủ cùng bàn giao cục bộ.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-context.webp" width="960" alt="Lần theo một yêu cầu tới tận nguồn" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-context.webp" width="960" alt="Lần theo một yêu cầu tới tận nguồn" /></a></p>
 
 ### 02　Kiểm tra nhịp dùng trước kỳ đặt lại
 
 So sánh nhóm 5H và 7D với ước tính cục bộ lượng token còn lại và thời điểm cạn. Xem ảnh chụp tài khoản Pro/Ultra, quy tắc chuyển đổi, độ trễ token đầu và tốc độ phát.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-usage-quota.webp" width="960" alt="Kiểm tra nhịp dùng trước kỳ đặt lại" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-usage-quota.webp" width="960" alt="Kiểm tra nhịp dùng trước kỳ đặt lại" /></a></p>
 
 ### 03　Đi từ một ngày cao điểm tới phiên cụ thể
 
 Chọn ngày trên lịch tám tuần rồi lọc theo dự án, công cụ, kỹ năng hay lệnh. Đối chiếu cơ cấu token, thời gian chờ/công cụ, lịch sử bộ nhớ đệm, giá trị API tham chiếu và mức phí gói bạn trả.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-analytics-cost.webp" width="960" alt="Đi từ một ngày cao điểm tới phiên cụ thể" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-analytics-cost.webp" width="960" alt="Đi từ một ngày cao điểm tới phiên cụ thể" /></a></p>
 
 ### 04　Đọc xu hướng tháng theo ba góc nhìn
 
 Cột hằng ngày phát hiện đỉnh, đường sóng theo tuần so sánh các thứ và mặt số tròn tìm ngày bận nhất. Tự chỉnh riêng từng màu trong 5 mức bản đồ nhiệt.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-monthly-charts.webp" width="960" alt="Đọc xu hướng tháng theo ba góc nhìn" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-monthly-charts.webp" width="960" alt="Đọc xu hướng tháng theo ba góc nhìn" /></a></p>
 
 ### 05　Làm việc ngay từ một phản hồi
 
 Thu gọn khối mã dài, mở vị trí tệp hoặc rẽ nhánh từ lượt đã xong. Xuất các lượt đã chọn ra Markdown, PDF hoặc HTML và theo dõi nhiều phiên terminal song song qua cli-ui.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-interactions.webp" width="960" alt="Làm việc ngay từ một phản hồi" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-interactions.webp" width="960" alt="Làm việc ngay từ một phản hồi" /></a></p>
 
 ### 06　Thiết lập không gian theo ý bạn
 
 Lưu cấu hình sẵn tách biệt cho chế độ Gọn và Đầy đủ. Quản lý giới hạn từng mô hình, proxy cục bộ không cần TUN, khôi phục sau nén, phục hồi sau cập nhật và 21 ngôn ngữ.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-settings.webp" width="960" alt="Thiết lập không gian theo ý bạn" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/feature-settings.webp" width="960" alt="Thiết lập không gian theo ý bạn" /></a></p>
 
 <details>
 <summary><b>Mở thư viện giao diện đầy đủ độ phân giải cao</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/overview-grid.webp" width="100%" alt="Toàn bộ màn hình tính năng" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/vi/overview-grid.webp" width="100%" alt="Toàn bộ màn hình tính năng" /></a>
 
 </details>
 

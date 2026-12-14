@@ -29,7 +29,7 @@
 
 <p align="center"><b><a href="#install">Kurulum</a> &nbsp; · &nbsp; <a href="#tour">Keşfet</a> &nbsp; · &nbsp; <a href="#configure">Yapılandır</a> &nbsp; · &nbsp; <a href="#agents">AI Kurulumu</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Sürümler</a></b></p>
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/hero.webp" width="1040" alt="Aynı oturum için Kompakt görünüm ve on iki kartlı Tam Stüdyo" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/hero.webp" width="1040" alt="Aynı oturum için Kompakt görünüm ve on iki kartlı Tam Stüdyo" /></a></p>
 
 <a id="tour"></a>
 
@@ -41,42 +41,42 @@ Tüm ekran görüntüleri kurgusal hesap ve oturumlar içerir. Büyütmek için 
 
 Beş dakikalık önbellek sayacını ve %97 sınırının altındaki boşluğu izleyin. Beceri, kural ve dosyaları okumak için Bağlam Anatomisi’ni açın, Tur Akışı’nda aralık seçin ve on iki kartı özelleştirip yerel devir kopyalayın.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-context.webp" width="960" alt="Bir isteği kaynağına kadar izleyin" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-context.webp" width="960" alt="Bir isteği kaynağına kadar izleyin" /></a></p>
 
 ### 02　Sıfırlamadan önce kotanızı kontrol edin
 
 5 saatlik ve haftalık havuzları yerel kalan token tahminleriyle kıyaslayın. Pro ve Ultra hesap anlık görüntülerini, geçiş kurallarını ve ilk token gecikmesi ile akış hızını karşılaştırın.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-usage-quota.webp" width="960" alt="Sıfırlamadan önce kotanızı kontrol edin" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-usage-quota.webp" width="960" alt="Sıfırlamadan önce kotanızı kontrol edin" /></a></p>
 
 ### 03　Yoğun bir günden tek oturuma inin
 
 Sekiz haftalık takvimden gün seçin ve proje, araç, beceri veya komuta göre filtreleyin. Token dağılımını bekleme/araç süreleri, önbellek kayıtları, API referans değeri ve abonelik ücretinizle birlikte inceleyin.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-analytics-cost.webp" width="960" alt="Yoğun bir günden tek oturuma inin" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-analytics-cost.webp" width="960" alt="Yoğun bir günden tek oturuma inin" /></a></p>
 
 ### 04　Ayı üç farklı bakışla okuyun
 
 Günlük çubuklarla zirveleri bulun, haftalık sırt grafiğiyle günleri kıyaslayın ve dairesel kadranla en yoğun günleri görün. Isı haritasının beş rengini ayrı ayrı ayarlayın.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-monthly-charts.webp" width="960" alt="Ayı üç farklı bakışla okuyun" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-monthly-charts.webp" width="960" alt="Ayı üç farklı bakışla okuyun" /></a></p>
 
 ### 05　Doğrudan bir yanıttan çalışmaya devam edin
 
 Uzun kod bloklarını katlayın, dosya konumunu açın veya tamamlanmış bir turdan yeni dal başlatın. Seçili turları Markdown, PDF veya HTML olarak dışa aktarın ve cli-ui ile paralel terminal oturumlarını izleyin.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-interactions.webp" width="960" alt="Doğrudan bir yanıttan çalışmaya devam edin" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-interactions.webp" width="960" alt="Doğrudan bir yanıttan çalışmaya devam edin" /></a></p>
 
 ### 06　Çalışma alanınızı kişiselleştirin
 
 Kompakt ve Tam mod için ayrı önayarlar kaydedin. Model bütçeleri, TUN gerektirmeyen yerel vekil, sıkıştırma sonrası kurtarma, güncelleme sonrası onarım ve 21 dili ana ayarlardan yönetin.
 
-<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-settings.webp" width="960" alt="Çalışma alanınızı kişiselleştirin" /></a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/feature-settings.webp" width="960" alt="Çalışma alanınızı kişiselleştirin" /></a></p>
 
 <details>
 <summary><b>Tam yüksek çözünürlüklü arayüz galerisini aç</b></summary>
 
-<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/overview-grid.webp" width="100%" alt="Tüm özellik görünümleri" /></a>
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26-3d/tr/overview-grid.webp" width="100%" alt="Tüm özellik görünümleri" /></a>
 
 </details>
 
