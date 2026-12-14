@@ -547,3 +547,84 @@ test('v1.0.29 macOS nodenv/n 版本管理器探测与 FSP/设置页中文 IME �
   assert.ok(fspSrc.includes('qComposing') && fspSrc.includes('keyCode === 229'), 'FSP #fsp-q 必须保护中文 IME 选词 Enter');
   assert.ok(setSrc.includes('_agComposing') && setSrc.includes('acSearchComposing'), '设置页自定义下拉与账号搜索框必须具备 IME 保护');
 });
+
+
+test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状态条与 FSP 高刷鼠标 rAF 合并契约', async () => {
+  const sandbox = makeSandboxDir('ag-v1029-wsl-state-');
+  try {
+    const fakeUsersRoot = path.join(sandbox, 'mnt', 'c', 'Users');
+    const winStateDir = path.join(fakeUsersRoot, 'WinOwner', 'AppData', 'Local', 'AntigravityContextMeter');
+    fs.mkdirSync(winStateDir, { recursive: true });
+    const fakeWslHome = path.join(sandbox, 'home', 'wsluser');
+    fs.mkdirSync(path.join(fakeWslHome, '.gemini', 'config', 'plugins', 'context-viewer'), { recursive: true });
+
+    // 1. WSL2 未设 AG_METER_STATE_DIR 时自动发现并推荐 Windows 宿主 stateDir
+    const autoRes = wslUtils.resolveWslSharedStateDir({
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/8_interop' },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeWslHome,
+      winUsersRoot: fakeUsersRoot
+    });
+    assert.equal(autoRes.source, 'wsl_windows_host_auto');
+    assert.equal(autoRes.bridgedToWindows, true);
+    assert.equal(autoRes.needsExportHint, true);
+    assert.ok(autoRes.stateDir.endsWith('/WinOwner/AppData/Local/AntigravityContextMeter'));
+
+    // 2. WSL2 显式设置 AG_METER_STATE_DIR 指向宿主目录后 needsExportHint=false
+    const explicitRes = wslUtils.resolveWslSharedStateDir({
+      platform: 'linux',
+      env: {
+        WSL_DISTRO_NAME: 'Ubuntu-24.04',
+        WSL_INTEROP: '/run/WSL/8_interop',
+        AG_METER_STATE_DIR: winStateDir.replace(/\\/g, '/')
+      },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeWslHome,
+      winUsersRoot: fakeUsersRoot
+    });
+    assert.equal(explicitRes.source, 'env_explicit');
+    assert.equal(explicitRes.bridgedToWindows, true);
+    assert.equal(explicitRes.needsExportHint, false);
+
+    // 3. macOS 非 WSL 返回平台默认目录且不触发 WSL 探测
+    const macRes = wslUtils.resolveWslSharedStateDir({
+      platform: 'darwin',
+      env: {},
+      homeDir: '/Users/alice'
+    });
+    assert.equal(macRes.source, 'platform_default');
+    assert.equal(macRes.stateDir, '/Users/alice/Library/Application Support/AntigravityContextMeter');
+    assert.equal(macRes.probe, null);
+
+    // 4. MCP resources/read 在 WSL2 下展示脱敏桥接状态条且不泄露 Windows 用户名
+    const htmlRes = await mcp.handleMcpJsonRpcMessage({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'resources/read',
+      params: { uri: mcp.MCP_ACCOUNTS_UI_URI }
+    }, {
+      accountsState: { accounts: [{ id: '1', email: 'u@example.com', tier: 'PRO', isActive: true, quotas: { gemini5hPct: 50 } }] },
+      platform: 'linux',
+      env: {
+        WSL_DISTRO_NAME: 'Ubuntu-24.04',
+        WSL_INTEROP: '/run/WSL/8_interop',
+        AG_METER_STATE_DIR: winStateDir.replace(/\\/g, '/')
+      },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeWslHome,
+      winUsersRoot: fakeUsersRoot
+    });
+    const html = htmlRes.result.contents[0].text;
+    assert.ok(html.includes('WSL2 host bridge:'), 'WSL2 下 MCP App HTML 应展示 WSL2 桥接状态条');
+    assert.ok(html.includes('>Ready<'), '全绿桥接态应显示 Ready 胶囊');
+    assert.ok(!html.includes('WinOwner'), 'HTML 状态条绝不得泄露 Windows 用户名');
+
+    // 5. FSP 高刷鼠标 rAF 合并与 #fsp-cpname IME 保护静态契约
+    const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+    assert.ok(fspSrc.includes('function scheduleSingleCanvasDraw'), 'FSP 应具备高刷鼠标 Canvas 单帧 rAF 合并调度器');
+    assert.ok(fspSrc.includes('e.target?.id === \'fsp-cpname\' && e.key === \'Enter\' && !e.isComposing'), '#fsp-cpname 回车保存应拦截中文 IME 选词');
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});

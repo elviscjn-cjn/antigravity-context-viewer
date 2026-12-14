@@ -897,6 +897,8 @@
       lastCulledCanvasCount: 0,
       cachedCanvases: null,
       canvasListDirty: true,
+      hoverRafId: 0,
+      hoverPendingMap: new Map(),
       animSec: 0,
       trendGrowStartAt: 0,
       refreshSeq: 0,
@@ -6259,9 +6261,9 @@
       }
     }
 
-    function drawSingleCanvas(cv) {
+    function drawSingleCanvas(cv, cachedRect = null) {
       if (!cv || !cv.isConnected) return;
-      const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 };
+      const rect = cachedRect || (cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0 });
       const rw = Math.round(rect.width || cv.clientWidth || 0);
       const rh = Math.round(rect.height || cv.clientHeight || 0);
       if (rw <= 0 || rh <= 0) return;
@@ -6290,6 +6292,28 @@
       if (isHoverTarget && (!_currentDrawTipShown || st.brush.on)) {
         hideFloatTip();
       }
+    }
+
+    function scheduleSingleCanvasDraw(cv, cachedRect = null) {
+      if (!cv || st.disposed) return;
+      if (typeof requestAnimationFrame !== 'function') {
+        drawSingleCanvas(cv, cachedRect);
+        return;
+      }
+      st.hoverPendingMap.set(cv, cachedRect || null);
+      if (st.hoverRafId) return;
+      st.hoverRafId = requestAnimationFrame(() => {
+        st.hoverRafId = 0;
+        if (st.disposed || !st.mounted) {
+          st.hoverPendingMap.clear();
+          return;
+        }
+        const batch = Array.from(st.hoverPendingMap.entries());
+        st.hoverPendingMap.clear();
+        for (const [targetCv, rectHint] of batch) {
+          drawSingleCanvas(targetCv, rectHint);
+        }
+      });
     }
 
     function getConnectedCanvases(root) {
@@ -8776,7 +8800,7 @@
           }
         }
         if (e.altKey || e.ctrlKey || e.metaKey) return;
-        if (e.target?.id === 'fsp-cpname' && e.key === 'Enter') {
+        if (e.target?.id === 'fsp-cpname' && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
           e.preventDefault();
           e.stopPropagation();
           qs('#fsp-custpop [data-fsp-act="savepreset"]')?.click?.();
@@ -9374,7 +9398,7 @@
           }
           if (st.brush.moved) {
             st.brush.lbl = computeBrushPreview();
-            drawSingleCanvas(st.brush.cv);
+            scheduleSingleCanvasDraw(st.brush.cv, b);
           }
           return;
         }
@@ -9386,15 +9410,20 @@
             const prevCv = st.hover.cv;
             st.hover = { cv: null, x: 0, y: 0 };
             hideFloatTip();
-            drawSingleCanvas(prevCv);
+            scheduleSingleCanvasDraw(prevCv);
           }
           return;
         }
         const prevCv = st.hover.cv;
         const b = cv.getBoundingClientRect();
-        st.hover = { cv, x: e.clientX - b.left, y: e.clientY - b.top };
-        if (prevCv && prevCv !== cv) drawSingleCanvas(prevCv);
-        drawSingleCanvas(cv);
+        const nextX = e.clientX - b.left;
+        const nextY = e.clientY - b.top;
+        if (prevCv === cv && Math.abs(st.hover.x - nextX) < 0.5 && Math.abs(st.hover.y - nextY) < 0.5) {
+          return;
+        }
+        st.hover = { cv, x: nextX, y: nextY };
+        if (prevCv && prevCv !== cv) scheduleSingleCanvasDraw(prevCv);
+        scheduleSingleCanvasDraw(cv, b);
       };
 
       const onWinMouseUp = () => {
@@ -10274,6 +10303,11 @@
         cancelAnimationFrame(st.rafId);
         st.rafId = 0;
       }
+      if (st.hoverRafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(st.hoverRafId);
+        st.hoverRafId = 0;
+      }
+      st.hoverPendingMap.clear();
       st.cachedCanvases = null;
       st.canvasListDirty = true;
       for (const fn of st.boundCleanups.splice(0)) {
