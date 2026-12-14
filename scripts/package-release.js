@@ -54,6 +54,7 @@ const COMMON_FILES = [
   'meter-file-reveal.js',
   'autostart.js',
   'macos-binary-utils.js',
+  'wsl-bridge-utils.js',
   'attachment_scan.py',
   'asar-engine.js',
   'modules-config.js',

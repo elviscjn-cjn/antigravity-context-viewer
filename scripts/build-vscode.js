@@ -44,6 +44,7 @@ const VSCODE_RUNTIME_FILES = [
   'asar-engine.js',
   'modules-config.js',
   'macos-binary-utils.js',
+  'wsl-bridge-utils.js',
   'attachment_scan.py',
   'package.json'
 ];
