@@ -380,3 +380,19 @@ test('2.40 兼容 5: sidecar-ui.js renderContext 正确解析 /scan 的 latest.u
   assert.equal(byId['ag-sc-ctx-bar'].children.length, 4, '应根据 session.groups 渲染 4 段上下文构成条');
   assert.equal(byId['ag-sc-ctx-legend'].children.length, 4, '应同步渲染 4 项图例');
 });
+
+test('2.40 兼容 6: #csb-group-daily 点击固定打开不被 mouseenter/focus 抢关，且侧栏手动刷新主动同步配额到主窗口', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  const sidecarMainSrc = fs.readFileSync(path.join(__dirname, '..', 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  assert.ok(
+    mainSrc.includes('let csbDailyPinned = false;')
+      && mainSrc.includes('if (csbDailyPinned && open)')
+      && mainSrc.includes('csbDailyPinned = true;'),
+    '#csb-group-daily 必须使用 csbDailyPinned 状态避免 mouseenter/focus 打开后立即被 click 关闭'
+  );
+  assert.ok(
+    mainSrc.includes('applySidecarQuotaSnapshot:') && sidecarMainSrc.includes('embeddedHost?.broadcastQuotaSnapshot'),
+    '侧栏手动刷新拿到有效快照后必须通过 CDP 推送给主窗口同步显示，且不打破自动查询 0 请求限制'
+  );
+});
+
