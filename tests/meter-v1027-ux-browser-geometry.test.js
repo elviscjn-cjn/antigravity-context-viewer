@@ -482,6 +482,19 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
       installInp.dispatchEvent(new Event('input', { bubbles: true }));
       const installAfterInputEnabled = !saveInstallBtn.disabled;
 
+      // 账号页搜索框 Escape 一键清空 + 视图切换 ArrowRight 键盘切到卡片视图
+      const acSearch = host.querySelector('#ag-ac-search');
+      acSearch.value = 'ultra';
+      acSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      acSearch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const acSearchClearedByEsc = acSearch.value === '';
+
+      const listViewBtn = host.querySelector('#ag-ac-view-toggle button[data-ac-view="list"]');
+      listViewBtn.focus();
+      listViewBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const cardsViewBtn = host.querySelector('#ag-ac-view-toggle button[data-ac-view="cards"]');
+      const acViewSwitchedToCards = cardsViewBtn.getAttribute('aria-checked') === 'true';
+
       return {
         brandBtnBefore,
         brandAfterArrow,
@@ -499,7 +512,9 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
         proxyEmptyHasHint,
         proxyAfterInputEnabled,
         installInitDisabled,
-        installAfterInputEnabled
+        installAfterInputEnabled,
+        acSearchClearedByEsc,
+        acViewSwitchedToCards
       };
     })()`);
 
@@ -520,6 +535,8 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
     assert.equal(res.proxyAfterInputEnabled, true, '输入代理地址后测试与应用按钮必须实时启用');
     assert.equal(res.installInitDisabled, true, '宿主路径无草稿变更时保存按钮必须禁用并附原因提示');
     assert.equal(res.installAfterInputEnabled, true, '输入自定义宿主路径后保存按钮必须实时启用');
+    assert.equal(res.acSearchClearedByEsc, true, '账号页搜索框按 Escape 必须一键清空');
+    assert.equal(res.acViewSwitchedToCards, true, '账号页视图切换按 ArrowRight 必须切至卡片视图并同步 aria-checked');
   } finally {
     cleanup();
   }

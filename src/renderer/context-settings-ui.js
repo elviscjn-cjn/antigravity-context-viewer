@@ -4883,6 +4883,7 @@ svg[hidden] {
         searchInput.className = 'ag-ns-dd-search-input';
         var tFnSearch = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
         searchInput.placeholder = tFnSearch ? tFnSearch(lang, 'common.searchPlaceholder') : 'Search...';
+        searchInput.setAttribute('aria-label', searchInput.placeholder);
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
         searchInput.addEventListener('input', function (ev) {
           renderMenuItems(ev.target ? ev.target.value : '', false);
@@ -4943,6 +4944,8 @@ svg[hidden] {
 
     function handleOpenKeydown(ev) {
       if (!wrap.classList?.contains?.('is-open')) return;
+      var isSearchTarget = Boolean(ev.target && ev.target.classList && ev.target.classList.contains('ag-ns-dd-search-input'));
+      var hasSearchVal = isSearchTarget && String(ev.target.value || '').length > 0;
       if (ev.key === 'ArrowDown') {
         ev.preventDefault?.();
         setKeyboardFocus(focusIdx < 0 ? 0 : focusIdx + 1);
@@ -4950,9 +4953,11 @@ svg[hidden] {
         ev.preventDefault?.();
         setKeyboardFocus(focusIdx <= 0 ? 0 : focusIdx - 1);
       } else if (ev.key === 'Home') {
+        if (hasSearchVal) return;
         ev.preventDefault?.();
         setKeyboardFocus(0);
       } else if (ev.key === 'End') {
+        if (hasSearchVal) return;
         ev.preventDefault?.();
         setKeyboardFocus(Math.max(0, visibleOpts.length - 1));
       } else if (ev.key === 'Enter') {
@@ -4961,6 +4966,11 @@ svg[hidden] {
         else if (visibleOpts.length === 1) selectEntry(visibleOpts[0]);
       } else if (ev.key === 'Escape') {
         ev.preventDefault?.();
+        if (hasSearchVal) {
+          ev.target.value = '';
+          renderMenuItems('', false);
+          return;
+        }
         closeMenu(true);
       } else if (ev.key === 'Tab') {
         closeMenu(false);
@@ -6757,7 +6767,7 @@ svg[hidden] {
   <div class="ag-ac-toolbar">
     <div class="ag-ac-search-wrap">
       <svg class="ag-ac-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 13.8 13.8"/></svg>
-      <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
+      <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" data-i18n-aria="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
     </div>
     <div id="ag-ac-plan-filters" class="ag-ac-filter-pills" role="tablist" aria-label="按套餐筛选" data-i18n-aria="accountsPage.filterAria"></div>
     <button type="button" id="ag-ac-btn-hide-email" class="ag-ns-btn" aria-pressed="false" data-ag-ac-toggle-hide-email="true" title="隐藏邮箱">
@@ -8206,6 +8216,16 @@ svg[hidden] {
         localState.page = 1;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
       });
+      searchEl.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          searchEl.value = '';
+          localState.searchQuery = '';
+          localState.page = 1;
+          if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        }
+      });
     }
 
     var resolveEventEl = function (ev) {
@@ -8225,6 +8245,22 @@ svg[hidden] {
         localState.viewMode = nextView;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
       });
+      viewToggle.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var k = String(e.key || '');
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        var btns = Array.from(viewToggle.querySelectorAll('button[data-ac-view]'));
+        var curBtn = resolveEventEl(e)?.closest?.('button[data-ac-view]');
+        var idx = btns.indexOf(curBtn);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault?.();
+        var nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+        var nextBtn = btns[nextIdx];
+        if (nextBtn) {
+          nextBtn.focus?.({ preventScroll: true });
+          nextBtn.click?.();
+        }
+      });
     }
 
     var hideEmailBtn = byId(root, 'ag-ac-btn-hide-email');
@@ -8238,6 +8274,18 @@ svg[hidden] {
 
     var filtersEl = byId(root, 'ag-ac-plan-filters');
     if (filtersEl) {
+      filtersEl.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var k = String(e.key || '');
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        var btns = Array.from(filtersEl.querySelectorAll('button:not([disabled])'));
+        var curBtn = resolveEventEl(e)?.closest?.('button');
+        var idx = btns.indexOf(curBtn);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault?.();
+        var nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+        btns[nextIdx]?.focus?.({ preventScroll: true });
+      });
       filtersEl.addEventListener('click', function (e) {
         var evEl = resolveEventEl(e);
         var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort]') : null;

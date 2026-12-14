@@ -307,6 +307,9 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /data-fsp-fs="overview-kpi" title="\$\{escHtml\(ovFsTitle\)\}" aria-label="\$\{escHtml\(ovFsTitle\)\}" aria-pressed="\$\{isFs \? 'true' : 'false'\}"/, 'Full Studio 概览卡全屏纯符号按钮必须具备 aria-label 与 aria-pressed');
   assert.match(FSP_SRC, /dr\.setAttribute\?\.\('aria-hidden', on \? 'false' : 'true'\);/, 'Full Studio 详情抽屉显隐必须同步 aria-hidden');
   assert.match(FSP_SRC, /st\._drawerReturnEl = curActive;[\s\S]{0,1400}retEl\.focus\?\.\(\{ preventScroll: true \}\);/, 'Full Studio 详情抽屉关闭后必须自动将焦点归还触发元素');
+  assert.match(FSP_SRC, /pop\.setAttribute\?\.\('aria-hidden', st\.custOpen \? 'false' : 'true'\);/, 'Full Studio 自定义弹层显隐必须同步 aria-hidden');
+  assert.match(FSP_SRC, /id="fsp-cpname"[^>]*aria-label="\$\{escHtml\(tr\('fsp\.cust\.savePh'\)\)\}"/, 'Full Studio 自定义预设输入框必须具备 aria-label');
+  assert.match(FSP_SRC, /if \(e\.target\?\.id === 'fsp-cpname' && e\.key === 'Enter'\)/, 'Full Studio 自定义预设输入框必须支持 Enter 快捷保存');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

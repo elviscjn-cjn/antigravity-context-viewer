@@ -92,5 +92,9 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /var commitCompactPct = function \(\) \{\s*var rawStr = String\(inp\.value \?\? ''\)\.trim\(\);\s*var n = rawStr === '' \? NaN : Number\(rawStr\);/, '自动压缩阈值清空失焦必须回退默认 85% 而非误钳为 50%');
   assert.match(CONTEXT_UI_SRC, /var commitAutoSwitchPct = function \(\) \{\s*var rawStr = String\(acThInput\.value \?\? ''\)\.trim\(\);\s*var n = rawStr === '' \? NaN : Number\(rawStr\);/, '账号页自动切号阈值清空失焦必须回退默认 10% 而非被 Number("")===0 误钳为 1%');
   assert.match(CONTEXT_UI_SRC, /itemEls\[focusIdx\]\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\);/, '自定义下拉键盘上下翻选必须自动滚入可视区');
-  assert.match(CONTEXT_UI_SRC, /else if \(ev\.key === 'Home'\)[\s\S]{0,200}else if \(ev\.key === 'End'\)[\s\S]{0,500}else if \(ev\.key === 'Tab'\)/, '自定义下拉必须支持 Home/End 快捷跳转与 Tab 自动收起');
+  assert.match(CONTEXT_UI_SRC, /else if \(ev\.key === 'Home'\)[\s\S]{0,200}else if \(ev\.key === 'End'\)[\s\S]{0,650}else if \(ev\.key === 'Tab'\)/, '自定义下拉必须支持 Home/End 快捷跳转、搜索中保光标与 Esc 先清词后关菜单及 Tab 自动收起');
+  assert.match(CONTEXT_UI_SRC, /searchInput\.setAttribute\('aria-label', searchInput\.placeholder\);/, '自定义下拉内置搜索框必须具备 aria-label');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ac-search"[^>]*data-i18n-aria="accountsPage\.searchPlaceholder"/, '账号页搜索框必须具备多语言 aria-label');
+  assert.match(CONTEXT_UI_SRC, /viewToggle\.addEventListener\('keydown',/, '账号页列表/卡片视图切换必须支持方向键键盘切换');
+  assert.match(CONTEXT_UI_SRC, /filtersEl\.addEventListener\('keydown',/, '账号页套餐筛选胶囊栏必须支持方向键键盘漫游');
 });

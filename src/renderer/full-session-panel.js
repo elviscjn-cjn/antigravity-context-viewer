@@ -6637,6 +6637,7 @@
       const pop = qs('#fsp-custpop');
       if (!pop) return;
       toggleCls(pop, 'fsp-on', Boolean(st.custOpen));
+      pop.setAttribute?.('aria-hidden', st.custOpen ? 'false' : 'true');
       if (!st.custOpen) return;
       const prevListScroll = pop.querySelector('.fsp-clist')?.scrollTop || 0;
       const prevInputVal = pop.querySelector('#fsp-cpname')?.value || '';
@@ -6656,10 +6657,13 @@
           + `<button type="button" class="fsp-ctoggle${c.vis ? ' fsp-on' : ''}" data-fsp-ctog="${escHtml(c.id)}" role="switch" aria-checked="${c.vis ? 'true' : 'false'}">`
           + `<i class="fsp-csq" aria-hidden="true"></i><b class="fsp-cname">${escHtml(cardTitle(c.id))}</b></button>`
           + `</div>`
-          + `<div class="fsp-spans">${spOpts.map(([v, l]) => `<button type="button" class="fsp-spb${c.vis && Math.abs(effSp - v) <= 1 ? ' fsp-on' : ''}" data-fsp-cspan="${escHtml(c.id)}:${v}">${escHtml(l)}</button>`).join('')}</div>`
+          + `<div class="fsp-spans">${spOpts.map(([v, l]) => {
+            const spOn = c.vis && Math.abs(effSp - v) <= 1;
+            return `<button type="button" class="fsp-spb${spOn ? ' fsp-on' : ''}" aria-pressed="${spOn ? 'true' : 'false'}" data-fsp-cspan="${escHtml(c.id)}:${v}">${escHtml(l)}</button>`;
+          }).join('')}</div>`
           + `</div>`;
       });
-      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32" value="${escHtml(prevInputVal)}"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
+      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" aria-label="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32" value="${escHtml(prevInputVal)}"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
       const restoreBuiltinTxt = tr('fsp.preset.restoreBuiltin');
       const hasDeletedBuiltin = Array.isArray(st.deletedBuiltinPresets) && st.deletedBuiltinPresets.length > 0;
       html += `<div class="fsp-cacts">`
@@ -8647,6 +8651,12 @@
       addL(root, 'click', handleFspClick);
       addL(root, 'keydown', (e) => {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target?.id === 'fsp-cpname' && e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          qs('#fsp-custpop [data-fsp-act="savepreset"]')?.click?.();
+          return;
+        }
         const sortTh = e.target?.closest?.('th[data-fsp-sort]');
         if (sortTh && (e.key === 'Enter' || e.key === ' ')) {
           const [tid, colKey] = String(sortTh.dataset.fspSort || '').split(':');
