@@ -1370,3 +1370,74 @@ test('v1.0.29 切片47：Agent Collab Hub 容器查询替换 @media、跨重绘�
   assert.ok(collabSrc.includes('function captureFocusSnapshot()') && collabSrc.includes('function restoreFocusSnapshot('));
   assert.ok(collabSrc.includes('function buildCollabDataSignature('));
 });
+
+test('v1.0.29 切片48：设置页 @container ag-ns-page 窄右栏自适应 + macOS resignMacAppBundleIfNeeded detritus 自愈 + MCP healthyBackupCount 与 logging/setLevel', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. 设置页启用 container-name: ag-ns-page 且 accounts 宽页双容器名共存
+  const settingsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.ok(settingsSrc.includes('container-name: ag-ns-page;'));
+  assert.ok(settingsSrc.includes('container-name: accounts ag-ns-page;'));
+  assert.ok(settingsSrc.includes('@container ag-ns-page (max-width: 560px)'));
+
+  // 2. macOS resignMacAppBundleIfNeeded 遇 detritus 自动 xattr -cr 并重试成功，遇 entitlements 降级纯净 ad-hoc
+  const calls = [];
+  let signTries = 0;
+  const resDetritus = macUtils.resignMacAppBundleIfNeeded(
+    '/Applications/Antigravity.app',
+    { isMacAppBundle: true, appBundlePath: '/Applications/Antigravity.app', signatureStatus: 'signed', teamIdentifier: 'TEAM1' },
+    {
+      _platform: 'darwin',
+      _execFileSync: (bin, args) => {
+        calls.push([bin, ...args]);
+        if (bin === 'codesign' && args.includes('--verify')) {
+          if (signTries === 0) throw new Error('invalid signature');
+          return '';
+        }
+        if (bin === 'codesign') {
+          signTries += 1;
+          if (signTries === 1) {
+            const e = new Error('resource fork, Finder information, or similar detritus not allowed');
+            e.stderr = e.message;
+            throw e;
+          }
+          return '';
+        }
+        return '';
+      }
+    }
+  );
+  assert.equal(resDetritus.ok, true);
+  assert.equal(resDetritus.recovered, true);
+  assert.ok(resDetritus.recoverySteps.includes('cleared_xattr_detritus'));
+  assert.ok(calls.some((c) => c[0] === 'xattr' && c[1] === '-cr'));
+
+  // 3. MCP healthyBackupCount 准确排除活跃/停用/失效账号，logging/setLevel 严格校验 RFC 5424 级别
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        { email: 'a@example.com', isActive: true, planTier: 'PRO', quota: { gemini5hPct: 40 } },
+        { email: 'b@example.com', isActive: false, suspended: true, planTier: 'PRO', quota: { gemini5hPct: 90 } },
+        { email: 'c@example.com', isActive: false, authInvalid: true, planTier: 'PRO', quota: { gemini5hPct: 90 } },
+        { email: 'd@example.com', isActive: false, planTier: 'PRO', quota: { gemini5hPct: 85 } },
+        { email: 'e@example.com', isActive: false, planTier: 'ULTRA', quota: { gemini5hPct: 95 } }
+      ]
+    }
+  });
+  assert.equal(snap.healthyBackupCount, 2, 'healthyBackupCount 应仅计入健康可用备选账号（排除 active/suspended/authInvalid）');
+
+  const logOk = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 301,
+    method: 'logging/setLevel',
+    params: { level: 'warning' }
+  });
+  assert.deepEqual(logOk.result, {});
+  const logBad = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 302,
+    method: 'logging/setLevel',
+    params: { level: 'verbose-invalid' }
+  });
+  assert.equal(logBad.error?.code, -32602);
+});
