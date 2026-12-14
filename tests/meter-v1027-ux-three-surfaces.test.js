@@ -1,0 +1,261 @@
+'use strict';
+
+/**
+ * v1.0.27 UX 自洽切片 2：原创三界面（Context Anatomy / Turn Stream / Full Studio）
+ * 覆盖：
+ * 1. Context Anatomy 容器查询（container-name: om-ctx）替换视口 @media，彻底解决大屏窄辅助栏错位挤压
+ * 2. Context Anatomy 时间线与柱条全键盘步进（ArrowLeft / ArrowRight / Home / End）及焦点环
+ * 3. Full Studio 320px~1600px 任意宽度与自定义列宽窄栏防溢出零虚空 + 抽屉窄栏防越界
+ * 4. Full Studio 全屏 12 卡 Alt+左右切换、抽屉 req/step `[` `]` 步进、预设栏方向键漫游与零 crosshair/零 :has( 门禁
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const CORE = require('../lib/meter-core');
+const CTX_INSP_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/context-inspector.js'), 'utf8');
+const FSP_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8');
+
+function loadFspExports() {
+  const ctx = {
+    console,
+    Math,
+    Date,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Set,
+    Map,
+    JSON,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    window: {},
+    document: {},
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    cancelAnimationFrame: (id) => clearTimeout(id),
+    setTimeout,
+    clearTimeout,
+    __AGContextMeterCore: CORE,
+    ...CORE
+  };
+  ctx.globalThis = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(FSP_SRC, ctx, { filename: 'full-session-panel.js' });
+  return ctx.__AGFullSessionPanel || ctx.window.__AGFullSessionPanel;
+}
+
+test('2.1 Context Anatomy：容器查询替换视口 @media，补齐窄栏 520px/360px 断点与高清焦点环', () => {
+  assert.match(CTX_INSP_SRC, /container-type:\s*inline-size;\s*container-name:\s*om-ctx;/, '.om-ctx-scroll 必须声明 om-ctx 内联容器查询上下文');
+  assert.equal(/@media\s*\(max-width:/.test(CTX_INSP_SRC), false, 'context-inspector.js 不得残留会导致大屏窄辅助栏失效的视口 @media (max-width: ...)');
+  assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 920px\)/, '必须使用 @container om-ctx (max-width: 920px) 控制双列退化单列');
+  assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 520px\)/, '必须提供 520px 窄栏 Donut 纵向堆叠与单列图例精修');
+  assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 360px\)/, '必须提供 360px 极窄栏 KPI 单列兜底');
+  assert.match(CTX_INSP_SRC, /\.om-ctx-tbar:focus-visible,[\s\S]{0,220}outline:\s*1\.5px solid var\(--om-accent\)/, '交互柱条与按钮必须具备清晰 :focus-visible 焦点环');
+});
+
+test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Home / End 键盘步进并同步详情卡', () => {
+  assert.match(CTX_INSP_SRC, /let navigateTimelineByKey = \(\) => false;/, '时间线必须定义统一的键盘步进导航器');
+  assert.match(CTX_INSP_SRC, /if \(key === 'ArrowLeft'\) nextIdx = Math\.max\(0, curIdx - 1\);[\s\S]{0,260}else if \(key === 'End'\) nextIdx = barEntries\.length - 1;/, '必须完整处理 ArrowLeft / ArrowRight / Home / End 四键');
+  assert.match(CTX_INSP_SRC, /target\.col\.scrollIntoView\?\.\(\{ inline: 'nearest', block: 'nearest' \}\)/, '键盘切步后必须自动滚入可视区');
+
+  // 在轻量仿真 DOM 环境下真实驱动时间线按键事件验证状态同步
+  function makeNode(tag) {
+    const attrs = new Map();
+    const classes = new Set();
+    const listeners = new Map();
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      style: {},
+      dataset: {},
+      children: [],
+      childNodes: [],
+      parentElement: null,
+      textContent: '',
+      title: '',
+      scrollLeft: 0,
+      focused: false,
+      scrolledIntoView: false,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatchEvent(ev) {
+        for (const fn of (listeners.get(ev.type) || [])) fn(ev);
+      },
+      appendChild(c) {
+        if (c && c.nodeType === 11) {
+          for (const sub of [...(c.children || [])]) this.appendChild(sub);
+          c.children = [];
+          c.childNodes = [];
+          return c;
+        }
+        c.parentElement = this;
+        this.children.push(c);
+        this.childNodes.push(c);
+        return c;
+      },
+      replaceChildren(...nodes) {
+        this.children = [];
+        this.childNodes = [];
+        for (const n of nodes) this.appendChild(n);
+      },
+      querySelector(sel) {
+        const all = this.querySelectorAll(sel);
+        return all[0] || null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          for (const c of (n.children || [])) {
+            if (sel.startsWith('#') && c.id === sel.slice(1)) out.push(c);
+            else if (sel.startsWith('[') && sel.endsWith(']')) {
+              const inner = sel.slice(1, -1);
+              const [ak, av] = inner.split('=');
+              const val = c.getAttribute?.(ak);
+              if (av ? val === av.replace(/^"|"$/g, '') : val !== null) out.push(c);
+            }
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      getRootNode() { return fakeDoc; },
+      cloneNode(deep = false) {
+        const c = makeNode(this.tagName);
+        c.textContent = this.textContent;
+        for (const [k, v] of attrs.entries()) c.setAttribute(k, v);
+        if (deep) {
+          for (const ch of this.children) {
+            if (typeof ch.cloneNode === 'function') c.appendChild(ch.cloneNode(true));
+          }
+        }
+        return c;
+      },
+      scrollIntoView() { this.scrolledIntoView = true; },
+      focus() { this.focused = true; },
+      classList: {
+        add(c) { classes.add(c); node.className = Array.from(classes).join(' '); },
+        remove(c) { classes.delete(c); node.className = Array.from(classes).join(' '); },
+        toggle(c, f) { if (f) classes.add(c); else classes.delete(c); node.className = Array.from(classes).join(' '); },
+        contains(c) { return classes.has(c); }
+      }
+    };
+    Object.defineProperty(node, 'ownerDocument', { get: () => fakeDoc });
+    return node;
+  }
+  const fakeDoc = {
+    nodeType: 9,
+    head: makeNode('head'),
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt ?? ''), children: [], childNodes: [] }),
+    createDocumentFragment: () => {
+      const frag = makeNode('#fragment');
+      frag.nodeType = 11;
+      return frag;
+    },
+    querySelector(sel) { return this.head.querySelector(sel); }
+  };
+  const ctx = {
+    console, Math, Date, Number, String, Boolean, Array, Object, Set, Map, JSON, RegExp,
+    parseInt, parseFloat, isNaN, isFinite, setTimeout, clearTimeout,
+    document: fakeDoc,
+    window: {},
+    __AGContextMeterCore: CORE,
+    t: (k) => k
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(CTX_INSP_SRC, ctx, { filename: 'context-inspector.js' });
+
+  const container = makeNode('div');
+  const now = Date.now();
+  const res = ctx.renderContextInspectorInto(container, {
+    lang: 'zh-CN',
+    timeline: {
+      turns: [
+        { turnIndex: 1, preview: 'Turn 1', calls: [{ stepIndex: 2, turnIndex: 1, timestamp: now - 30000, inputTokens: 12000, cacheReadTokens: 8000, outputTokens: 900 }] },
+        { turnIndex: 2, preview: 'Turn 2', calls: [{ stepIndex: 5, turnIndex: 2, timestamp: now - 20000, inputTokens: 18000, cacheReadTokens: 24000, outputTokens: 1100 }] },
+        { turnIndex: 3, preview: 'Turn 3', calls: [{ stepIndex: 9, turnIndex: 3, timestamp: now - 10000, inputTokens: 22000, cacheReadTokens: 42000, outputTokens: 1500 }] }
+      ]
+    },
+    modelLabel: 'Gemini 2.5 Pro',
+    usedTokens: 64000,
+    budgetTokens: 200000
+  });
+  assert.ok(res, 'renderContextInspectorInto 必须成功渲染');
+  const chart = container.querySelector('[data-om-ctx-timeline-chart="true"]');
+  const bars = container.querySelectorAll('[data-om-timeline-bar="true"]');
+  const stepCard = container.querySelector('[data-om-step-detail="true"]');
+  assert.ok(chart && bars.length === 3 && stepCard, '必须渲染出时间线图表、3 根柱条和单步详情卡');
+  assert.equal(stepCard.getAttribute('data-selected-step'), '9', '默认选中最新一步 step 9');
+
+  // ArrowLeft 退回到 step 5
+  let prevented = false;
+  chart.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(stepCard.getAttribute('data-selected-step'), '5', 'ArrowLeft 必须步进切换到 step 5');
+  assert.equal(bars[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(bars[1].scrolledIntoView, true);
+
+  // Home 跳至第一步 step 2，并把焦点移到目标柱条
+  bars[1].dispatchEvent({ type: 'keydown', key: 'Home', preventDefault() {}, stopPropagation() {} });
+  assert.equal(stepCard.getAttribute('data-selected-step'), '2', 'Home 必须直达首步 step 2');
+  assert.equal(bars[0].focused, true, '在柱条上按 Home 必须将焦点同步移到首根柱条');
+
+  // End 跳回末步 step 9
+  bars[0].dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {}, stopPropagation() {} });
+  assert.equal(stepCard.getAttribute('data-selected-step'), '9', 'End 必须直达末步 step 9');
+  assert.equal(bars[2].focused, true);
+});
+
+test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉防越界与键盘导航闭环', () => {
+  const fsp = loadFspExports();
+  assert.ok(fsp && typeof fsp.computeFullPanelLayout === 'function', '必须导出 computeFullPanelLayout');
+
+  // 逐档扫描 320px ~ 1600px（包含极端自定义列宽压缩）确保零右溢出与零右虚空
+  const widths = [320, 380, 460, 580, 680, 820, 1024, 1280, 1600];
+  for (const w of widths) {
+    const out = fsp.computeFullPanelLayout({
+      width: w,
+      availHeight: 720,
+      presetId: 'panorama',
+      cardsCfg: fsp.FULL_PANEL_CARD_META.map((m) => ({ id: m.id, vis: true, span24: 12 })),
+      panColShares: { M: [0.55, 0.45], L: [0.4, 0.35, 0.25] }
+    });
+    assert.ok(out && out.boxes, `宽度 ${w}px 必须返回有效布局`);
+    let maxRight = 0;
+    for (const [id, box] of Object.entries(out.boxes)) {
+      assert.ok(box.x >= -0.5, `宽度 ${w}px 卡片 ${id} 左坐标不得越界: ${box.x}`);
+      assert.ok(box.x + box.w <= w + 1.5, `宽度 ${w}px 卡片 ${id} 右边界不得超出容器宽 ${w}: ${box.x + box.w}`);
+      if (box.x + box.w > maxRight) maxRight = box.x + box.w;
+    }
+    assert.ok(Math.abs(w - maxRight) <= 4, `宽度 ${w}px 卡片总占宽必须填满容器零虚空 (maxRight=${maxRight})`);
+  }
+
+  // 抽屉窄栏钳制、键盘导航与零 crosshair / 零 :has( 门禁
+  assert.match(FSP_SRC, /const drW = Math\.min\(416,\s*Math\.max\(220,\s*Math\.min\(rootW - 8,\s*rootW\)\)\);/, '窄栏抽屉宽度必须受容器宽度钳制不越界');
+  assert.match(FSP_SRC, /e\.altKey && !e\.ctrlKey && !e\.metaKey && !inInput && st\.fsId && \(e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'\)/, '全屏单卡模式必须支持 Alt+ArrowLeft / Alt+ArrowRight 切换 12 卡');
+  assert.match(FSP_SRC, /!inInput && st\.drawerOpen && \(e\.key === '\[' \|\| e\.key === '\]'\)/, '抽屉聚焦 req/step 必须支持 [ / ] 快速前后步进');
+  assert.match(FSP_SRC, /addL\(pbar,\s*'keydown',/, '预设栏必须支持 ArrowLeft / ArrowRight / Home / End 键盘漫游');
+  assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');
+  assert.equal(/:has\(/.test(stripComments(FSP_SRC)), false, 'full-session-panel.js 不得引入 :has(');
+});

@@ -345,6 +345,11 @@
       }
       if (!changedLock) break;
     }
+    const outSum = out.reduce((a, b) => a + b, 0);
+    if (outSum > avail + 0.5 && outSum > 0) {
+      const scale = avail / outSum;
+      for (let i = 0; i < n; i++) out[i] = out[i] * scale;
+    }
     return out;
   }
 
@@ -7511,8 +7516,8 @@
         const rootEl = qs('#fsp-root');
         const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
         const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
-        const rootW = Math.max(260, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
-        const drW = Math.min(416, Math.max(260, rootW - 12));
+        const rootW = Math.max(220, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
+        const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
         const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
         const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
         const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
@@ -8621,6 +8626,20 @@
           if (root.contains(pbar)) return;
           handleFspClick(e);
         });
+        addL(pbar, 'keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          const btns = Array.from(pbar.querySelectorAll('button:not([disabled])'));
+          const curIdx = btns.indexOf(e.target?.closest?.('button'));
+          if (curIdx < 0 || btns.length < 2) return;
+          e.preventDefault();
+          const nextIdx = e.key === 'Home'
+            ? 0
+            : (e.key === 'End'
+              ? btns.length - 1
+              : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+          btns[nextIdx]?.focus?.({ preventScroll: true });
+        });
       }
       if (sr) {
         addL(sr, 'click', (e) => {
@@ -9243,6 +9262,44 @@
           e.preventDefault();
           toggleSpotlight();
           return;
+        }
+        // 全屏单卡模式 Alt+ArrowLeft / Alt+ArrowRight 顺滑切换 12 张卡
+        if (e.altKey && !e.ctrlKey && !e.metaKey && !inInput && st.fsId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          const idx = FULL_PANEL_CARD_META.findIndex((m) => m.id === st.fsId);
+          if (idx >= 0) {
+            e.preventDefault();
+            const delta = e.key === 'ArrowRight' ? 1 : -1;
+            const nextMeta = FULL_PANEL_CARD_META[(idx + delta + FULL_PANEL_CARD_META.length) % FULL_PANEL_CARD_META.length];
+            if (nextMeta && nextMeta.id !== st.fsId) setFullscreen(nextMeta.id);
+            return;
+          }
+        }
+        // 抽屉聚焦 req / step 时，[ / ] 快速切换上一笔/下一笔请求或步进
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && !inInput && st.drawerOpen && (e.key === '[' || e.key === ']')) {
+          const focus = activeFocusNode();
+          const ld = getLedger();
+          const dir = e.key === ']' ? 1 : -1;
+          if (focus && focus.k === 'req' && Array.isArray(ld?.requests) && ld.requests.length > 1) {
+            const asc = [...ld.requests].sort((a, b) => a.n - b.n);
+            const pos = asc.findIndex((r) => String(r.n) === String(focus.v));
+            const nextPos = pos >= 0 ? Math.max(0, Math.min(asc.length - 1, pos + dir)) : 0;
+            const nextReq = asc[nextPos];
+            if (nextReq && String(nextReq.n) !== String(focus.v)) {
+              e.preventDefault();
+              applyAction(`req:${nextReq.n}`, { fromDrawer: true, navSibling: true });
+              return;
+            }
+          } else if (focus && focus.k === 'step' && Array.isArray(ld?.steps) && ld.steps.length > 1) {
+            const asc = [...ld.steps].sort((a, b) => a.s - b.s);
+            const pos = asc.findIndex((s) => String(s.s) === String(focus.v));
+            const nextPos = pos >= 0 ? Math.max(0, Math.min(asc.length - 1, pos + dir)) : 0;
+            const nextStep = asc[nextPos];
+            if (nextStep && String(nextStep.s) !== String(focus.v)) {
+              e.preventDefault();
+              applyAction(`step:${nextStep.s}`, { fromDrawer: true, navSibling: true });
+              return;
+            }
+          }
         }
         if (e.key !== 'Escape') return;
         if (e.defaultPrevented || (consumedEscEvents && consumedEscEvents.has(e))) return;

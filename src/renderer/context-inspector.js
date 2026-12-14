@@ -370,7 +370,9 @@ function omCtxEnsureStyles(containerEl) {
       --om-surface: rgba(148, 163, 184, 0.06);
       --om-border: var(--border, rgba(148, 163, 184, 0.18));
       --om-text: var(--foreground, #ececef);
-      --om-muted: var(--muted-foreground, #94a3b8);
+      --om-muted: var(--muted-foreground, color-mix(in srgb, var(--om-text) 72%, transparent));
+      container-type: inline-size;
+      container-name: om-ctx;
       height: 100%;
       width: 100%;
       overflow-y: auto;
@@ -406,11 +408,28 @@ function omCtxEnsureStyles(containerEl) {
     .om-ctx-row-5 {
       grid-template-columns: minmax(0, 1fr);
     }
-    @media (max-width: 920px) {
+    @container om-ctx (max-width: 920px) {
       .om-ctx-row-1,
       .om-ctx-row-2,
       .om-ctx-row-3,
       .om-ctx-row-4 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @container om-ctx (max-width: 520px) {
+      .om-ctx-card {
+        padding: 10px 11px;
+        gap: 8px;
+      }
+      .om-ctx-donut-layout {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      .om-ctx-donut-svg {
+        align-self: center;
+      }
+      .om-ctx-legend-grid {
         grid-template-columns: minmax(0, 1fr);
       }
     }
@@ -447,9 +466,14 @@ function omCtxEnsureStyles(containerEl) {
       grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(180px, 1.4fr);
       gap: 8px;
     }
-    @media (max-width: 780px) {
+    @container om-ctx (max-width: 780px) {
       .om-ctx-kpi-strip {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @container om-ctx (max-width: 360px) {
+      .om-ctx-kpi-strip {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
     .om-ctx-kpi-box {
@@ -709,6 +733,15 @@ function omCtxEnsureStyles(containerEl) {
       background: color-mix(in srgb, var(--om-accent) 18%, transparent);
       outline: 1px solid color-mix(in srgb, var(--om-accent) 55%, transparent);
     }
+    .om-ctx-tbar:focus-visible,
+    .om-ctx-btn:focus-visible,
+    .om-ctx-seg-btn:focus-visible,
+    .om-ctx-og-item:focus-visible,
+    .om-ctx-tree-hdr:focus-visible,
+    .om-ctx-timeline-chart:focus-visible {
+      outline: 1.5px solid var(--om-accent);
+      outline-offset: 1px;
+    }
     .om-ctx-tbar-stack {
       width: 100%;
       display: flex;
@@ -918,7 +951,7 @@ function omCtxEnsureStyles(containerEl) {
       gap: 14px;
       min-width: 0;
     }
-    @media (max-width: 860px) {
+    @container om-ctx (max-width: 860px) {
       .om-ctx-cmd-split { grid-template-columns: minmax(0, 1fr); }
     }
     .om-ctx-prog-row {
@@ -1918,6 +1951,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const offset = rect && Number.isFinite(Number(ev?.clientX)) ? Math.max(0, Number(ev.clientX) - Number(rect.left || 0)) : 0;
       commitZoom(st.timelineZoom * Math.exp(-dy * 0.0015), offset);
     }, { passive: false });
+    let navigateTimelineByKey = () => false;
     chart.addEventListener('keydown', (ev) => {
       const key = String(ev?.key || '');
       if (!key) return;
@@ -1930,6 +1964,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       } else if (key === '-' || key === '_') {
         ev.preventDefault?.();
         commitZoom(st.timelineZoom / 1.25, 0);
+      } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End') {
+        if (navigateTimelineByKey(key, false)) {
+          ev.preventDefault?.();
+        }
       }
     });
     zoomBtn.addEventListener('click', () => {
@@ -2172,14 +2210,38 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           syncSelectedStepInPlace(pt.stepIndex);
         });
         col.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter' || ev.key === ' ') {
+          const key = String(ev?.key || '');
+          if (key === 'Enter' || key === ' ') {
             ev.preventDefault?.();
             syncSelectedStepInPlace(pt.stepIndex);
+          } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End') {
+            if (navigateTimelineByKey(key, true)) {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+            }
           }
         });
         barEntries.push({ col, pt });
         chart.appendChild(col);
       }
+      navigateTimelineByKey = (key, moveFocus) => {
+        if (!barEntries.length) return false;
+        let curIdx = barEntries.findIndex((item) => item.pt.stepIndex === st.selectedStepIdx);
+        if (curIdx < 0) curIdx = barEntries.length - 1;
+        let nextIdx = curIdx;
+        if (key === 'ArrowLeft') nextIdx = Math.max(0, curIdx - 1);
+        else if (key === 'ArrowRight') nextIdx = Math.min(barEntries.length - 1, curIdx + 1);
+        else if (key === 'Home') nextIdx = 0;
+        else if (key === 'End') nextIdx = barEntries.length - 1;
+        const target = barEntries[nextIdx];
+        if (!target) return false;
+        syncSelectedStepInPlace(target.pt.stepIndex);
+        try { target.col.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
+        if (moveFocus) {
+          try { target.col.focus?.({ preventScroll: true }); } catch { }
+        }
+        return true;
+      };
       applyTimelineZoom = (zoom) => {
         const w = barWidthFor(zoom);
         for (const item of barEntries) {
