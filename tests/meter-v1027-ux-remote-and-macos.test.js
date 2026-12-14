@@ -1291,3 +1291,80 @@ test('3.27 Issue #230: resignMacAppBundleIfNeeded 在 os.tmpdir 含 $ 沙箱目�
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
   }
 });
+
+test('3.28 Issue #242: MCP JSON-RPC 2.0 保留 falsy 合法 id (0/"")、Content-Length:0 后自动恢复及未刷新配额标 unknown', async () => {
+  const { PassThrough } = require('node:stream');
+  // 1) id=0 与 id="" 均属于合法请求 ID，不可误判为通知或覆盖成 null
+  const rZero = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 0, method: 'ping' });
+  assert.equal(rZero.id, 0);
+  const rEmpty = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: '', method: 'ping' });
+  assert.equal(rEmpty.id, '');
+
+  // 2) Content-Length: 0 空体帧返回 -32700 后不得卡死后续正常帧解析
+  const inStream = new PassThrough();
+  const outStream = new PassThrough();
+  const chunks = [];
+  outStream.on('data', (c) => chunks.push(c.toString('utf8')));
+  const transport = mcp.createMcpStdioTransport({ input: inStream, output: outStream });
+  const okReq = JSON.stringify({ jsonrpc: '2.0', id: 77, method: 'ping' });
+  inStream.write(`Content-Length: 0\r\n\r\nContent-Length: ${Buffer.byteLength(okReq, 'utf8')}\r\n\r\n${okReq}`);
+  await transport.flush();
+  const out = chunks.join('');
+  assert.ok(out.includes('-32700'), 'Content-Length: 0 空体应返回标准 -32700 解析错误');
+  assert.ok(out.includes('"id":77'), '空体帧之后紧随的正常帧必须被顺畅解析并回包');
+  transport.destroy();
+
+  // 3) 活跃账号配额尚未刷新（全 null）时 switchAdvisory.level 必须为 unknown 而非误报 healthy
+  const unrefreshed = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [{ email: 'fresh.import@example.com', isActive: true, planTier: 'Pro', quota: {} }]
+    }
+  });
+  assert.equal(unrefreshed.lowestActivePool, null);
+  assert.equal(unrefreshed.switchAdvisory.level, 'unknown');
+  assert.equal(unrefreshed.switchAdvisory.shouldSwitch, false);
+});
+
+test('3.29 Issue #230: os.tmpdir 沙箱验证 Mach-O 原子写盘防损坏零残留与 macOS language_server 精确进程识别', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-macos-macho-sandbox-'));
+  try {
+    const targetBin = path.join(sandboxRoot, 'language_server');
+    const origContent = Buffer.from('original-safe-binary');
+    fs.writeFileSync(targetBin, origContent);
+
+    // 1) 损坏的非 Mach-O 数据必须拒绝写入且原文件不受损、不留 .tmp_* 垃圾
+    assert.throws(() => {
+      macUtils.atomicWriteMachOBinarySync(targetBin, Buffer.from('not-a-macho'), { skipCodesign: true });
+    }, /Mach-O/);
+    assert.deepEqual(fs.readFileSync(targetBin), origContent);
+    assert.equal(fs.readdirSync(sandboxRoot).some((n) => n.includes('.tmp_')), false);
+
+    // 2) 构造最小合法 64-bit Mach-O buffer (MH_MAGIC_64 + 1 个空 LC_SEGMENT_64) 执行原子替换
+    const machoBuf = Buffer.alloc(32 + 72, 0);
+    machoBuf.writeUInt32LE(macUtils.MH_MAGIC_64, 0);
+    machoBuf.writeUInt32LE(macUtils.CPU_TYPE_ARM64, 4);
+    machoBuf.writeUInt32LE(1, 16); // ncmds = 1
+    machoBuf.writeUInt32LE(72, 20); // sizeofcmds = 72
+    machoBuf.writeUInt32LE(macUtils.LC_SEGMENT_64, 32);
+    machoBuf.writeUInt32LE(72, 36);
+    machoBuf.write('__DATA', 40, 'ascii');
+    const writeRes = macUtils.atomicWriteMachOBinarySync(targetBin, machoBuf, { skipCodesign: true });
+    assert.equal(writeRes.signatureMode, 'unchanged');
+    assert.equal(fs.readFileSync(targetBin).length, machoBuf.length);
+    assert.equal(fs.readdirSync(sandboxRoot).some((n) => n.includes('.tmp_')), false, '原子替换成功后不得残留任何 .tmp_* 临时文件');
+
+    // 3) parsePsOutput 与 isExactMacLanguageServerProcess 精准识别不误伤第三方进程
+    const psOut = [
+      '  412 Mon Dec 14 10:00:00 2026 /Applications/Antigravity.app/Contents/Resources/app/extensions/antigravity/bin/language_server_darwin_arm64',
+      '  998 Mon Dec 14 10:01:00 2026 /usr/local/bin/other_language_server'
+    ].join('\n');
+    const procs = macUtils.parsePsOutput(psOut);
+    assert.equal(procs.length, 2);
+    assert.equal(macUtils.isExactMacLanguageServerProcess(procs[0].path), true);
+    assert.equal(macUtils.isExactMacLanguageServerProcess(procs[1].path), false, '严禁按宽泛进程名误判第三方 language_server');
+  } finally {
+    fs.rmSync(sandboxRoot, { recursive: true, force: true });
+  }
+});

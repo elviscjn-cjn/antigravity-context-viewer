@@ -9422,6 +9422,53 @@
 
       const consumedEscEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
 
+      const cancelActivePointerGestures = () => {
+        let canceled = false;
+        if (st.mrz) {
+          st.mrz.cardEl?.classList?.remove('fsp-resizing');
+          root.classList.remove('fsp-no-card-anim');
+          st.mrz = null;
+          showMagGuides(null, null, null, 0, 0);
+          canceled = true;
+        }
+        if (st.custDrag) {
+          const cd = st.custDrag;
+          if (cd.longPressTimer) clearTimeout(cd.longPressTimer);
+          st.custDrag = null;
+          if (cd.rowEl) {
+            cd.rowEl.classList.remove('fsp-crow-dragging');
+            cd.rowEl.style.transform = '';
+          }
+          const pop = qs('#fsp-custpop');
+          pop?.classList?.remove('fsp-cust-dragging');
+          pop?.querySelectorAll?.('.fsp-crow-drop-before, .fsp-crow-drop-after')?.forEach?.((el) => {
+            el.classList.remove('fsp-crow-drop-before', 'fsp-crow-drop-after');
+          });
+          canceled = true;
+        }
+        if (st.mdrag) {
+          const { id, overId, longPressTimer } = st.mdrag;
+          if (longPressTimer) clearTimeout(longPressTimer);
+          st.mdrag = null;
+          hideDragGhost();
+          root.classList.remove('fsp-no-card-anim');
+          st.cardEls[id]?.classList?.remove('fsp-dragging');
+          if (overId) st.cardEls[overId]?.classList?.remove('fsp-dropover');
+          canceled = true;
+        }
+        if (st.brush.on) {
+          const bcv = st.brush.cv;
+          st.brush.on = false;
+          st.brush.moved = false;
+          st.brush.lbl = '';
+          root.classList.remove('fsp-brushing');
+          if (bcv?.isConnected) drawSingleCanvas(bcv);
+          canceled = true;
+        }
+        if (canceled) flushPendingUpdateIfIdle();
+        return canceled;
+      };
+
       function consumeEscape(ev) {
         if (ev && consumedEscEvents && consumedEscEvents.has(ev)) return true;
         const panelEl = getPanelEl();
@@ -9431,6 +9478,9 @@
           if (ev && consumedEscEvents) consumedEscEvents.add(ev);
           return true;
         };
+        if (cancelActivePointerGestures()) {
+          return markConsumed();
+        }
         const pop = qs('#fsp-qpop');
         if (pop?.classList?.contains('fsp-on')) {
           pop.classList.remove('fsp-on');
@@ -9551,6 +9601,7 @@
         addL(window, 'pointercancel', onWinPointerUp);
         addL(window, 'mousemove', onWinMouseMove);
         addL(window, 'mouseup', onWinMouseUp);
+        addL(window, 'blur', cancelActivePointerGestures);
         addL(window, 'keydown', onKeyDown);
       }
       if (typeof document !== 'undefined') {

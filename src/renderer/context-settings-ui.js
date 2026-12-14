@@ -5305,12 +5305,31 @@ svg[hidden] {
       });
     }
     var nsOwnerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    var trapModalFocusTab = function (modalEl, ev) {
+      if (!modalEl || modalEl.hidden || ev.key !== 'Tab') return false;
+      var focusables = Array.from(modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.hidden; });
+      if (!focusables.length) return false;
+      var cur = (root && root.activeElement) || nsOwnerDoc?.activeElement || null;
+      var idx = focusables.indexOf(cur);
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      var nextIdx = idx < 0
+        ? (ev.shiftKey ? focusables.length - 1 : 0)
+        : (idx + (ev.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+      try { focusables[nextIdx]?.focus?.({ preventScroll: true }); } catch { }
+      return true;
+    };
     if (nsOwnerDoc && typeof nsOwnerDoc.addEventListener === 'function') {
       nsOwnerDoc.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && nsDirectQueryModal && !nsDirectQueryModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeNsDirectQueryConfirm();
+        if (nsDirectQueryModal && !nsDirectQueryModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeNsDirectQueryConfirm();
+          } else if (ev.key === 'Tab') {
+            trapModalFocusTab(nsDirectQueryModal, ev);
+          }
         }
       }, true);
     }
@@ -8637,16 +8656,39 @@ svg[hidden] {
         if (ev.target === addBlockedModal) closeAddBlockedModal();
       });
     }
+    var trapAcModalFocusTab = function (modalEl, ev) {
+      if (!modalEl || modalEl.hidden || ev.key !== 'Tab') return false;
+      var focusables = Array.from(modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.hidden; });
+      if (!focusables.length) return false;
+      var cur = (root && root.activeElement) || ownerDoc?.activeElement || null;
+      var idx = focusables.indexOf(cur);
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      var nextIdx = idx < 0
+        ? (ev.shiftKey ? focusables.length - 1 : 0)
+        : (idx + (ev.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+      try { focusables[nextIdx]?.focus?.({ preventScroll: true }); } catch { }
+      return true;
+    };
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
       ownerDoc.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && directQueryModal && !directQueryModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeDirectQueryConfirm();
-        } else if (ev.key === 'Escape' && addBlockedModal && !addBlockedModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeAddBlockedModal();
+        if (directQueryModal && !directQueryModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeDirectQueryConfirm();
+          } else if (ev.key === 'Tab') {
+            trapAcModalFocusTab(directQueryModal, ev);
+          }
+        } else if (addBlockedModal && !addBlockedModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeAddBlockedModal();
+          } else if (ev.key === 'Tab') {
+            trapAcModalFocusTab(addBlockedModal, ev);
+          }
         }
       }, true);
     }

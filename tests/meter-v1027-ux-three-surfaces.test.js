@@ -349,6 +349,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(CTX_INSP_SRC, /card\.setAttribute\('role', 'button'\);\s*card\.setAttribute\('tabindex', '0'\);\s*card\.setAttribute\('aria-pressed', isSel \? 'true' : 'false'\);/, '通用检查器顺序切片卡片必须具备按钮语义与 aria-pressed');
   assert.match(FSP_SRC, /const sumbBtn = e\.target\?\.closest\?\.\('\.fsp-sumb\[data-fsp-open\]'\);/, 'Full Studio 窄屏摘要折叠条必须支持上下方向键与 Home/End 键盘漫游');
   assert.match(FSP_SRC, /if \(hadFocus && targetOpenId\)[\s\S]{0,140}\.fsp-sumb\[data-fsp-open="\$\{targetOpenId\}"\]`\)\?\.focus/, 'Full Studio 窄屏摘要条展开重绘后必须自动保焦');
+  assert.match(FSP_SRC, /const cancelActivePointerGestures = \(\) => \{[\s\S]{0,2600}if \(cancelActivePointerGestures\(\)\) \{\s*return markConsumed\(\);\s*\}/, 'Full Studio 拖拽/缩放/框选中途按 Esc 必须优先无副作用取消手势');
+  assert.match(FSP_SRC, /addL\(window, 'blur', cancelActivePointerGestures\);/, 'Full Studio 窗口失焦 (blur) 时必须自动清理拖拽/缩放/框选防止手势卡死');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');
