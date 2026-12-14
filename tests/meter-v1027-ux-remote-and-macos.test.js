@@ -300,3 +300,65 @@ test('3.4 Issue #230: macOS codesign 清理遗留旧入口并在命中 detritus 
   assert.equal(signAttempt, 2, '应在 xattr -cr 清理后自动完成第二次重签并验证通过');
   assert.ok(execLog.some((cmd) => cmd[0] === 'xattr' && cmd[1] === '-cr' && cmd[2] === bundle));
 });
+
+test('3.5 Issue #242: MCP Stdio 传输层支持 Content-Length 半包/粘包、NDJSON 逐行帧、通知零回包与非法 JSON 容错', async () => {
+  const { PassThrough } = require('node:stream');
+  const accountsState = buildMockAccountsState();
+
+  // 1) Content-Length 帧：故意把两条报文按半包 + 粘包拼接灌入
+  const inCL = new PassThrough();
+  const outCLChunks = [];
+  const outCL = new PassThrough();
+  outCL.on('data', (c) => outCLChunks.push(c));
+  const tCL = mcp.createMcpStdioTransport({ input: inCL, output: outCL, accountsState });
+
+  const frame = (obj) => {
+    const body = JSON.stringify(obj);
+    return `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n${body}`;
+  };
+  const payloadCL = frame({ jsonrpc: '2.0', id: 10, method: 'ping' })
+    + frame({ jsonrpc: '2.0', method: 'notifications/initialized' })
+    + frame({ jsonrpc: '2.0', id: 11, method: 'resources/read', params: { uri: mcp.MCP_ACCOUNTS_UI_URI } });
+
+  // 拆成 3 个不规则碎片模拟 TCP/pipe 半包与粘包
+  inCL.write(payloadCL.slice(0, 17));
+  inCL.write(payloadCL.slice(17, 69));
+  inCL.write(payloadCL.slice(69));
+  await tCL.flush();
+  tCL.destroy();
+
+  const rawCL = Buffer.concat(outCLChunks).toString('utf8');
+  const clBodies = [];
+  let cursor = 0;
+  while (cursor < rawCL.length) {
+    const sep = rawCL.indexOf('\r\n\r\n', cursor);
+    assert.ok(sep > cursor, 'Content-Length 响应头必须规范');
+    const lenM = rawCL.slice(cursor, sep).match(/Content-Length:\s*(\d+)/i);
+    assert.ok(lenM);
+    const len = Number(lenM[1]);
+    const buf = Buffer.from(rawCL.slice(sep + 4), 'utf8');
+    const bodyStr = buf.subarray(0, len).toString('utf8');
+    clBodies.push(JSON.parse(bodyStr));
+    cursor = sep + 4 + bodyStr.length;
+  }
+  assert.equal(clBodies.length, 2, 'notifications/initialized 必须零回包，其余两条各回一帧');
+  assert.equal(clBodies[0].id, 10);
+  assert.equal(clBodies[1].id, 11);
+  assert.match(clBodies[1].result.contents[0].text, /class="qtrack"/, '升级版 MCP App 面板必须渲染可视化余量进度条');
+  assert.match(clBodies[1].result.contents[0].text, /antigravity\.google\.com/, '升级版 MCP App 面板必须含 Remote Control 三步重连指引');
+
+  // 2) NDJSON 逐行帧 + 非法 JSON 容错返回 -32700
+  const inNd = new PassThrough();
+  const outNdChunks = [];
+  const outNd = new PassThrough();
+  outNd.on('data', (c) => outNdChunks.push(c));
+  const tNd = mcp.createMcpStdioTransport({ input: inNd, output: outNd, accountsState });
+  inNd.write('{bad json\n{"jsonrpc":"2.0","id":21,"method":"tools/list"}\n');
+  await tNd.flush();
+  tNd.destroy();
+  const ndLines = Buffer.concat(outNdChunks).toString('utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l));
+  assert.equal(ndLines.length, 2);
+  assert.equal(ndLines[0].error.code, -32700, '非法 JSON 必须返回标准 -32700 解析错误');
+  assert.equal(ndLines[1].id, 21);
+  assert.equal(ndLines[1].result.tools.length, 2);
+});

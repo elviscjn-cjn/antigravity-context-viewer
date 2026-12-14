@@ -1645,11 +1645,13 @@ function createHostSettingsController(deps = {}) {
     };
     const winObj = document?.defaultView || (typeof window !== 'undefined' ? window : null);
     const RO = winObj?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
-    const observeTarget = activeSplitRow || activeContentPane || activeModal;
-    if (RO && observeTarget) {
+    const observeTargets = Array.from(new Set([activeModal, activeSplitRow, activeContentPane].filter(Boolean)));
+    if (RO && observeTargets.length > 0) {
       try {
         rightPaneResizeObserver = new RO(scheduleRescan);
-        rightPaneResizeObserver.observe(observeTarget);
+        for (const t of observeTargets) {
+          try { rightPaneResizeObserver.observe(t); } catch { }
+        }
       } catch {
         rightPaneResizeObserver = null;
       }

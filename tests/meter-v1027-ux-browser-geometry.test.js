@@ -348,6 +348,23 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
       const whAfterInputSaveDisabled = whSaveBtn.disabled;
       const whAfterInputTestDisabled = whTestBtn.disabled;
 
+      // 代理地址空值禁用提示 -> 输入解禁；安装路径草稿变化实时点亮保存按钮
+      const proxyTestBtn = host.querySelector('#ag-ns-btn-test-proxy');
+      const proxyApplyBtn = host.querySelector('#ag-ns-btn-apply-proxy');
+      const proxyEmptyDisabled = proxyTestBtn.disabled && proxyApplyBtn.disabled;
+      const proxyEmptyHasHint = Boolean(proxyTestBtn.getAttribute('data-disabled-hint'));
+      const proxyInp = host.querySelector('#ag-ns-input-proxyUrl');
+      proxyInp.value = 'http://127.0.0.1:7897';
+      proxyInp.dispatchEvent(new Event('input', { bubbles: true }));
+      const proxyAfterInputEnabled = !proxyTestBtn.disabled && !proxyApplyBtn.disabled;
+
+      const saveInstallBtn = host.querySelector('#ag-ns-btn-save-install-path');
+      const installInitDisabled = saveInstallBtn.disabled && Boolean(saveInstallBtn.getAttribute('data-disabled-hint'));
+      const installInp = host.querySelector('#ag-ns-input-hostInstallPath');
+      installInp.value = 'D:/CustomAntigravity/resources/app.asar';
+      installInp.dispatchEvent(new Event('input', { bubbles: true }));
+      const installAfterInputEnabled = !saveInstallBtn.disabled;
+
       return {
         brandBtnBefore,
         brandBtnAfter,
@@ -359,7 +376,12 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
         whInitSaveHint,
         whInitTestDisabled,
         whAfterInputSaveDisabled,
-        whAfterInputTestDisabled
+        whAfterInputTestDisabled,
+        proxyEmptyDisabled,
+        proxyEmptyHasHint,
+        proxyAfterInputEnabled,
+        installInitDisabled,
+        installAfterInputEnabled
       };
     })()`);
 
@@ -374,6 +396,104 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
     assert.equal(res.whInitTestDisabled, true, 'Webhook 空 URL 时测试按钮必须禁用');
     assert.equal(res.whAfterInputSaveDisabled, false, '输入 URL 标脏后保存按钮必须立即点亮可用');
     assert.equal(res.whAfterInputTestDisabled, false, '输入非空 URL 后测试按钮必须立即可用');
+    assert.equal(res.proxyEmptyDisabled, true, '代理地址为空时测试与应用按钮必须禁用');
+    assert.equal(res.proxyEmptyHasHint, true, '代理禁用按钮必须提供 data-disabled-hint');
+    assert.equal(res.proxyAfterInputEnabled, true, '输入代理地址后测试与应用按钮必须实时启用');
+    assert.equal(res.installInitDisabled, true, '宿主路径无草稿变更时保存按钮必须禁用并附原因提示');
+    assert.equal(res.installAfterInputEnabled, true, '输入自定义宿主路径后保存按钮必须实时启用');
+  } finally {
+    cleanup();
+  }
+});
+
+test('4.3 真实 Chromium: 宿主设置弹窗动态缩放后 ResizeObserver 自动压制新挂右栏悬浮滚动条且绝不触碰左栏', async (t) => {
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 700px; background: #141416; color: #ececef; overflow: hidden; }
+  .settings-modal { width: 960px; height: 600px; display: flex; background: #181818; position: relative; }
+  .split-row { display: flex; width: 100%; height: 100%; min-height: 0; }
+  [data-testid="settings-sidebar"] { width: 210px; flex: 0 0 210px; height: 100%; overflow-y: auto; border-right: 1px solid #333; }
+  .right-mid { flex: 1 1 0%; min-width: 0; min-height: 0; display: flex; overflow-y: auto; }
+  .right-pane { flex: 1 1 0%; min-width: 0; min-height: 0; position: relative; overflow-y: auto; }
+  #left-sb { position: fixed; left: 196px; top: 20px; width: 6px; height: 260px; background: #888; }
+</style>
+<script src="/context-settings-ui.js"></script>
+<script src="/host-settings.js"></script>
+</head><body>
+  <div class="settings-modal" id="host-modal" role="dialog" aria-label="Settings">
+    <div class="split-row" id="host-split">
+      <div data-testid="settings-sidebar">
+        <div id="nav-list">
+          <button type="button" data-testid="settings-nav-item-General">General</button>
+          <button type="button" data-testid="settings-nav-item-Browser">Browser</button>
+        </div>
+      </div>
+      <div class="right-mid" id="right-mid">
+        <div class="right-pane" id="right-pane">
+          <div id="native-general" style="height:1400px;">General content</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="left-sb" data-testid="overlay-scrollbar"></div>
+  <script>
+    window.__ctrl = createHostSettingsController({
+      document,
+      window,
+      t: (k) => k,
+      getLang: () => 'zh-CN'
+    });
+    window.__ctrl.syncModalMount();
+    window.__ctrl.activateHostPage({ page: 'settings' });
+  </script>
+</body></html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const out = await cdp.eval(`(async () => {
+      const modal = document.getElementById('host-modal');
+      const rightMid = document.getElementById('right-mid');
+      const rpRect = rightMid.getBoundingClientRect();
+
+      // 模拟宿主在用户缩小窗口高度后动态往 body 上新挂一条落在右栏区域的 Radix 悬浮滚动条
+      const lateSb = document.createElement('div');
+      lateSb.id = 'late-right-radix-sb';
+      lateSb.setAttribute('data-radix-scroll-area-scrollbar', 'true');
+      lateSb.style.cssText = 'position:fixed;left:' + Math.round(rpRect.right - 8) + 'px;top:24px;width:6px;height:200px;background:#aaa;';
+      document.body.appendChild(lateSb);
+
+      // 触发弹窗高度变化，驱动 ResizeObserver 自动清扫
+      modal.style.height = '440px';
+      await new Promise((r) => setTimeout(r, 220));
+
+      return {
+        diag: window.__ctrl.getLastMountDiagnostic(),
+        state: window.__ctrl.getStateForTest(),
+        rpRect: { left: rpRect.left, right: rpRect.right, width: rpRect.width, height: rpRect.height },
+        lateSuppressedAttr: lateSb.getAttribute('data-ag-cm-overlay-sb-suppressed'),
+        lateDisplay: getComputedStyle(lateSb).display,
+        leftSuppressedAttr: document.getElementById('left-sb').getAttribute('data-ag-cm-overlay-sb-suppressed'),
+        leftDisplay: getComputedStyle(document.getElementById('left-sb')).display,
+        midRightPaneAttr: rightMid.getAttribute('data-ag-cm-right-pane'),
+        midOverflowY: getComputedStyle(rightMid).overflowY,
+        pageOverflowY: getComputedStyle(document.getElementById('ag-cm-host-settings-page')).overflowY
+      };
+    })()`);
+
+    assert.equal(out.lateSuppressedAttr, 'true', `缩放后动态挂载到 body 右栏区域的宿主滚动条必须被自动压制: ${JSON.stringify(out)}`);
+    assert.equal(out.lateDisplay, 'none', '被压制的右栏悬浮滚动条计算样式 display 必须为 none');
+    assert.equal(out.leftSuppressedAttr, null, '左侧导航栏滚动条绝不得被误压制');
+    assert.notEqual(out.leftDisplay, 'none', '左侧导航栏滚动条必须保持可见');
+    assert.equal(out.midRightPaneAttr, 'true', '右栏宿主容器必须标记 data-ag-cm-right-pane');
+    assert.equal(out.midOverflowY, 'hidden', '右栏宿主容器 overflow-y 必须被压平为 hidden');
+    assert.equal(out.pageOverflowY, 'auto', '外层插件设置页必须保持唯一 overflow-y: auto 滚动视口');
   } finally {
     cleanup();
   }

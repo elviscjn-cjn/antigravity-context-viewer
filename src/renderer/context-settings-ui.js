@@ -5295,6 +5295,23 @@ svg[hidden] {
             cbs.onChange(key, inp.value, { sourceEl: inp, eventType: 'input' });
           }
         });
+        if (key === 'proxyUrl') {
+          inp.addEventListener('input', function () {
+            if (typeof container._agNsSyncProxyUrlButtons === 'function') container._agNsSyncProxyUrlButtons();
+          });
+          inp.addEventListener('keydown', function (ev) {
+            if (ev && ev.key === 'Enter') {
+              ev.preventDefault?.();
+              var applyProxyBtn = byId(root, 'ag-ns-btn-apply-proxy');
+              if (applyProxyBtn && !applyProxyBtn.disabled) applyProxyBtn.click();
+            }
+          });
+        }
+        if (key === 'hostInstallPath') {
+          inp.addEventListener('input', function () {
+            if (typeof container._agNsSyncInstallPathButtons === 'function') container._agNsSyncInstallPathButtons();
+          });
+        }
         if (key === 'autoCompactThreshold') {
           var commitCompactPct = function () {
             var n = Number(inp.value);
@@ -5811,6 +5828,30 @@ svg[hidden] {
     if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
     }
+    var syncProxyUrlButtons = function () {
+      var curProxyVal = String((proxyInput ? proxyInput.value : settings.proxyUrl) || '').trim();
+      var proxyTestBtn = byId(root, 'ag-ns-btn-test-proxy');
+      var proxyApplyBtn = byId(root, 'ag-ns-btn-apply-proxy');
+      var isEmptyProxy = curProxyVal.length === 0;
+      var proxyBusy = Boolean(status.proxyBusy);
+      var emptyHint = nsT('ns.proxyUrl.desc', null, 'Enter a local HTTP or SOCKS5 proxy address');
+      var busyHint = nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait');
+      var disProxy = Boolean(proxyBusy || isEmptyProxy);
+      var disText = proxyBusy ? busyHint : emptyHint;
+      for (var pBtn of [proxyTestBtn, proxyApplyBtn]) {
+        if (!pBtn) continue;
+        pBtn.disabled = disProxy;
+        if (disProxy) {
+          pBtn.title = disText;
+          pBtn.setAttribute('data-disabled-hint', disText);
+        } else {
+          pBtn.removeAttribute('title');
+          pBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+    };
+    container._agNsSyncProxyUrlButtons = syncProxyUrlButtons;
+    syncProxyUrlButtons();
 
     // 同步五槽位胶囊读数字号控件与预览
     var capFontPxRaw = Number(settings.capsuleMetricFontSize);
@@ -5876,28 +5917,43 @@ svg[hidden] {
       }
     }
     var clearInstallBtn = byId(root, 'ag-ns-btn-clear-install-path');
-    var curInstallDraft = String((installPathInput ? installPathInput.value : settings.hostInstallPath) || '').trim();
-    var savedInstallPath = String(status.savedCustomInstallPath || '').trim();
-    var hasInstallDraftChange = curInstallDraft !== savedInstallPath && curInstallDraft.length > 0;
-    if (clearInstallBtn) {
-      var clearDis = Boolean(status.hostInstallBusy || (!status.hasCustomInstallPath && !curInstallDraft));
-      clearInstallBtn.disabled = clearDis;
-      if (clearDis) {
-        var clearHint = status.hostInstallBusy
-          ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
-          : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
-        clearInstallBtn.title = clearHint;
-        clearInstallBtn.setAttribute('data-disabled-hint', clearHint);
-      } else {
-        clearInstallBtn.removeAttribute('title');
-        clearInstallBtn.removeAttribute('data-disabled-hint');
-      }
-    }
     var saveInstallBtn = byId(root, 'ag-ns-btn-save-install-path');
-    if (saveInstallBtn) {
-      saveInstallBtn.disabled = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
-      saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
-    }
+    var syncInstallPathButtons = function () {
+      var curInstallDraft = String((installPathInput ? installPathInput.value : settings.hostInstallPath) || '').trim();
+      var savedInstallPath = String(status.savedCustomInstallPath || '').trim();
+      var hasInstallDraftChange = curInstallDraft !== savedInstallPath && curInstallDraft.length > 0;
+      if (clearInstallBtn) {
+        var clearDis = Boolean(status.hostInstallBusy || (!status.hasCustomInstallPath && !curInstallDraft));
+        clearInstallBtn.disabled = clearDis;
+        if (clearDis) {
+          var clearHint = status.hostInstallBusy
+            ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
+            : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
+          clearInstallBtn.title = clearHint;
+          clearInstallBtn.setAttribute('data-disabled-hint', clearHint);
+        } else {
+          clearInstallBtn.removeAttribute('title');
+          clearInstallBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+      if (saveInstallBtn) {
+        var saveDis = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
+        saveInstallBtn.disabled = saveDis;
+        saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
+        if (saveDis) {
+          var saveHint = status.hostInstallBusy
+            ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
+            : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
+          saveInstallBtn.title = saveHint;
+          saveInstallBtn.setAttribute('data-disabled-hint', saveHint);
+        } else {
+          saveInstallBtn.removeAttribute('title');
+          saveInstallBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+    };
+    container._agNsSyncInstallPathButtons = syncInstallPathButtons;
+    syncInstallPathButtons();
     var browseInstallBtn = byId(root, 'ag-ns-btn-browse-install-path');
     if (browseInstallBtn) browseInstallBtn.disabled = Boolean(status.hostInstallBusy);
 
@@ -6219,20 +6275,38 @@ svg[hidden] {
       var agEnDis = Boolean(status.autoGuardBusy || status.autoGuardDisableEnable);
       btnAgEn.disabled = agEnDis;
       btnAgEn.classList?.toggle?.('is-primary', !agEnDis);
-      if (agEnDis) btnAgEn.title = nsT('ns.btn.alreadyActive', null, 'Already active');
-      else btnAgEn.removeAttribute?.('title');
+      if (agEnDis) {
+        var agEnHint = nsT('ns.btn.alreadyActive', null, 'Already active');
+        btnAgEn.title = agEnHint;
+        btnAgEn.setAttribute('data-disabled-hint', agEnHint);
+      } else {
+        btnAgEn.removeAttribute?.('title');
+        btnAgEn.removeAttribute?.('data-disabled-hint');
+      }
     }
     if (btnAgDis) {
       var agDisDis = Boolean(status.autoGuardBusy || status.autoGuardDisableDisable);
       btnAgDis.disabled = agDisDis;
-      if (agDisDis) btnAgDis.title = nsT('autoguard.status.disabled', null, 'Disabled');
-      else btnAgDis.removeAttribute?.('title');
+      if (agDisDis) {
+        var agDisHint = nsT('autoguard.status.disabled', null, 'Disabled');
+        btnAgDis.title = agDisHint;
+        btnAgDis.setAttribute('data-disabled-hint', agDisHint);
+      } else {
+        btnAgDis.removeAttribute?.('title');
+        btnAgDis.removeAttribute?.('data-disabled-hint');
+      }
     }
     if (btnAgRem) {
       var agRemDis = Boolean(status.autoGuardBusy || status.autoGuardDisableRemove);
       btnAgRem.disabled = agRemDis;
-      if (agRemDis) btnAgRem.title = nsT('autoguard.status.notInstalled', null, 'Not installed');
-      else btnAgRem.removeAttribute?.('title');
+      if (agRemDis) {
+        var agRemHint = nsT('autoguard.status.notInstalled', null, 'Not installed');
+        btnAgRem.title = agRemHint;
+        btnAgRem.setAttribute('data-disabled-hint', agRemHint);
+      } else {
+        btnAgRem.removeAttribute?.('title');
+        btnAgRem.removeAttribute?.('data-disabled-hint');
+      }
     }
 
     var enhBadge = byId(root, 'ag-ns-enhance-badge');
