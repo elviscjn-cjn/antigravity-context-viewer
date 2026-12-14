@@ -433,6 +433,7 @@ function omCtxEnsureStyles(containerEl) {
     .om-split button[aria-pressed=true]{background:color-mix(in srgb,var(--om-blue) 14%,transparent);color:var(--om-text)}
     .om-matrix{background:none;border:none;gap:12px;grid-template-columns:56% 1fr}
     .om-ctx-timeline-chart{user-select:none;cursor:grab;touch-action:pan-y;margin-top:10px}
+    .om-ctx-timeline-chart.is-dragging,.om-ctx-timeline-chart.is-dragging .om-pulse{cursor:grabbing}
     .om-pulse{grid-template-columns:68px 1fr auto 65px;min-height:var(--om-row,29px);padding-block:3px}
     .om-pulse:active{cursor:grabbing}
     .om-ctx-step-fields,.om-ctx-segbar,.om-ctx-step-real,.om-range:not(:empty){margin-top:12px}
@@ -1529,7 +1530,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     };
     series.forEach((pt,i) => {
       const col = button(chart,'om-pulse',null,ev => {
-        if (!dragged || !ev.detail) select(i,i);
+        const isAlreadySingle = Array.isArray(st.selectedRange) && st.selectedRange[0] === i && st.selectedRange[1] === i;
+        if ((!dragged && !isAlreadySingle) || !ev.detail) select(i,i);
         dragged = false;
       });
       col.addEventListener('keydown', (ev) => {
@@ -1567,6 +1569,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         if (ev.button !== 0) return;
         anchor = i;
         dragged = false;
+        keyRangeAnchor = i;
+        chart.classList.add('is-dragging');
         chart.setPointerCapture?.(ev.pointerId);
         select(i,i);
       });
@@ -1584,7 +1588,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       dragged = true;
       select(anchor,pos);
     });
-    for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => { anchor = null; });
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => {
+      anchor = null;
+      chart.classList.remove('is-dragging');
+    });
     navigateTimelineByKey = (key, moveFocus, extendRange = false) => {
       if (!barEntries.length || !series.length) return false;
       let curIdx = series.findIndex((pt) => pt.stepIndex === st.selectedStepIdx);
@@ -1602,7 +1609,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const target = barEntries[nextIdx];
       if (!target) return false;
       if (extendRange) {
-        if (keyRangeAnchor === null) keyRangeAnchor = curIdx;
+        if (keyRangeAnchor === null) {
+          keyRangeAnchor = Array.isArray(st.selectedRange) && st.selectedRange.length === 2
+            ? (curIdx === st.selectedRange[1] ? st.selectedRange[0] : st.selectedRange[1])
+            : curIdx;
+        }
         select(keyRangeAnchor, nextIdx);
       } else {
         keyRangeAnchor = null;

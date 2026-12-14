@@ -1160,3 +1160,107 @@ test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切�
   assert.ok(fspSrc.includes('function syncDrawerGeometry('));
   assert.ok(fspSrc.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
 });
+
+test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock 重签自愈 + MCP 活跃停用/失效告警 + Anatomy 拖拽连贯手势', async () => {
+  const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
+
+  // 1. autostart.findStandaloneNodePath 在 darwin 常规 PATH 均缺合格 Node 时自动回退命中 nvm/fnm/keg-only
+  const nvmNode = '/Users/dev/.nvm/versions/node/v22.14.0/bin/node';
+  const foundViaFallback = autostart.findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: true,
+    _execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin:/bin', NVM_DIR: '/Users/dev/.nvm' },
+    _existsSync: (p) => p === '/Users/dev/.nvm/versions/node' || p === nvmNode,
+    _readdirSync: (d) => (d === '/Users/dev/.nvm/versions/node' ? ['v22.14.0', 'v18.20.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === nvmNode) return 'v22.14.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(foundViaFallback, nvmNode, 'darwin PATH 缺失时 autostart 应通过 macos-binary-utils 回退命中 nvm Node >= 22.4');
+
+  // 2. buildMacLauncherScript 包含 Volta / Homebrew opt / nvm / fnm / mise 运行时兜底探测
+  const launcherScript = autostart.buildMacLauncherScript({
+    nodePath: '/opt/homebrew/bin/node',
+    scriptPath: '/opt/acv/cli.js',
+    homeDir: '/Users/dev'
+  });
+  assert.ok(launcherScript.includes('$HOME/.volta/bin/node'));
+  assert.ok(launcherScript.includes('/opt/homebrew/opt/node/bin/node'));
+  assert.ok(launcherScript.includes('$HOME/.nvm/versions/node'));
+  assert.ok(launcherScript.includes('Application Support/fnm/node-versions'));
+
+  // 3. installMacDockLauncher 在 os.tmpdir 沙箱内命中 detritus 签名报错时自动 xattr -cr 并无 --deep 重签自愈
+  const sandboxDock = makeSandboxDir('ag-v1029-dock-recover-');
+  try {
+    const appDir = path.join(sandboxDock, 'Applications');
+    const calls = [];
+    let signTries = 0;
+    const prevTestMode = process.env.AG_METER_TEST_MODE;
+    process.env.AG_METER_TEST_MODE = '1';
+    try {
+      const dockRes = autostart.installMacDockLauncher({
+        platform: 'darwin',
+        homeDir: sandboxDock,
+        outDir: appDir,
+        nodePath: '/opt/homebrew/bin/node',
+        scriptPath: path.join(sandboxDock, 'cli.js'),
+        exec: (file, args) => {
+          calls.push([file, ...args]);
+          if (file === 'codesign') {
+            assert.equal(args.includes('--deep'), false, 'Dock 单壳启动器重签绝不能使用 --deep');
+            signTries += 1;
+            if (signTries === 1) {
+              const e = new Error('resource fork, Finder information, or similar detritus not allowed');
+              e.stderr = e.message;
+              throw e;
+            }
+          }
+          return '';
+        }
+      });
+      assert.equal(dockRes.ok, true);
+      assert.equal(dockRes.signed, true);
+      assert.equal(dockRes.signRecovered, true, '命中 detritus 自动 xattr -cr 重签成功后应标记 signRecovered=true');
+      assert.ok(calls.some((c) => c[0] === 'xattr' && c[1] === '-cr'), '应在首次 detritus 失败后触发 xattr -cr 清理');
+    } finally {
+      if (prevTestMode === undefined) delete process.env.AG_METER_TEST_MODE;
+      else process.env.AG_METER_TEST_MODE = prevTestMode;
+    }
+  } finally {
+    fs.rmSync(sandboxDock, { recursive: true, force: true });
+  }
+
+  // 4. MCP switchAdvisory 在活跃账号 suspended 或 authInvalid（即使缓存配额 90%）时严禁误报 healthy
+  const suspSnap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        { email: 'bad.active@example.com', isActive: true, suspended: true, planTier: 'PRO', quota: { gemini5hPct: 90, gemini7dPct: 90 } },
+        { email: 'ok.backup@example.com', isActive: false, planTier: 'PRO', quota: { gemini5hPct: 80, gemini7dPct: 80 } }
+      ]
+    }
+  });
+  assert.equal(suspSnap.switchAdvisory.level, 'critical');
+  assert.equal(suspSnap.switchAdvisory.shouldSwitch, true);
+  assert.equal(suspSnap.switchAdvisory.recommendedTargetIndex, 2);
+
+  const authSnap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        { email: 'expired.active@example.com', is_active: true, auth_invalid: true, plan_tier: 'ULTRA', quota: { gemini5hPct: 95 } },
+        { email: 'fresh.backup@example.com', is_active: false, plan_tier: 'PRO', quota: { gemini5hPct: 75 } }
+      ]
+    }
+  });
+  assert.equal(authSnap.switchAdvisory.level, 'critical');
+  assert.equal(authSnap.switchAdvisory.shouldSwitch, true);
+  assert.equal(authSnap.switchAdvisory.recommendedTargetIndex, 2);
+
+  // 5. Context Anatomy 拖拽连贯 grabbing 手势与键鼠区间锚点衔接契约
+  const ciSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-inspector.js'), 'utf8');
+  assert.ok(ciSrc.includes('.om-ctx-timeline-chart.is-dragging'));
+  assert.ok(ciSrc.includes("chart.classList.add('is-dragging')") && ciSrc.includes("chart.classList.remove('is-dragging')"));
+  assert.ok(ciSrc.includes('Array.isArray(st.selectedRange) && st.selectedRange.length === 2'));
+});
