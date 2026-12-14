@@ -47,6 +47,9 @@ Build the renderer and run tests before installing the translated version.
 
 ## Agent interaction guidelines
 
-- **Do not modify code unprompted**: The user edits code exclusively in their IDE. Do not edit files, refactor, or run build/install commands unless explicitly requested.
+- **Proactive GitHub issue & PR resolution on every turn**: Every time the user initiates a request or conversation turn, proactively check `elviscjn-cjn/antigravity-context-viewer` on GitHub for any new open Issues or Pull Requests without waiting to be reminded. Delegate code fixes and PR validations to a dedicated colored `gemini-4-neon-high` CLI tab and resolve/merge them promptly.
+- **PR task checklist badge (`- [x]`)**: Every Pull Request created or merged must include a Markdown task checklist (`- [ ]` / `- [x]`) in its description body (following `.github/pull_request_template.md`) so GitHub displays the circular task progress indicator in the PR list. If an incoming community PR lacks a checklist, append one before merging.
+- **Default local test client**: Always install verified Windows builds into `D:\AntigravityContextViewer\antigravity-test` (`D:\AntigravityContextViewer\antigravity-test\resources\app.asar`) without forcefully killing the running client, then remind the user to restart the test client to load disk changes.
+- **Do not modify code unprompted**: Outside authorized issue/PR resolution and requested tasks, do not edit files, refactor, or run build/install commands unprompted.
 - **Context-aware fast answers**: When a question involves project features or code logic, quickly read the relevant source code in the context to verify facts, then answer concisely in plain, direct language (白话). Avoid unnecessary deep searches or lengthy test runs.
 - **Pure conversational questions**: If a question does not involve code or project internals, answer immediately without inspecting files or running shell commands.
