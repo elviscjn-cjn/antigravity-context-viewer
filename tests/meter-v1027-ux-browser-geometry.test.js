@@ -1002,3 +1002,111 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     cleanup();
   }
 });
+
+test('4.5 真实 Chromium: Turn Stream (execution-trace) 320px/560px/1080px 容器查询零溢出、模式方向键、行展开保焦、IME/Esc 与等价轮询零重绘', async (t) => {
+  const traceSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'execution-trace.js'), 'utf8');
+  const html = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: #141416; color: #ececef; }
+  #host { width: 1080px; height: 640px; }
+</style></head>
+<body>
+  <div id="host"></div>
+  <script>${traceSrc}</script>
+  <script>
+    const sampleData = {
+      executionTrace: {
+        totalSpanSec: 12.5,
+        nodes: [
+          { id: 'n1', stepIndex: 1, turnIndex: 1, category: 'user', label: '用户输入', summary: 'Run build check', startOffsetSec: 0, durationSec: 0.4, tokens: 120, status: 'ok' },
+          { id: 'n2', stepIndex: 2, turnIndex: 1, category: 'assistant', label: '模型响应', summary: 'Analyzing bundle', startOffsetSec: 0.5, durationSec: 3.2, tokens: 1800, status: 'ok', detail: 'Token ya29.ABCDEFGHIJKLMN12345 should be redacted' },
+          { id: 'n3', stepIndex: 3, turnIndex: 1, category: 'tool', label: 'run_command', summary: 'npm test', argsSummary: 'cmd=npm test', outputSummary: 'PASS 100%', startOffsetSec: 4.0, durationSec: 4.5, tokens: 320, status: 'ok' },
+          { id: 'n4', stepIndex: 4, turnIndex: 2, category: 'subagent', label: 'research', summary: 'Subcall lookup', startOffsetSec: 9.0, durationSec: 2.8, tokens: 640, status: 'ok' }
+        ]
+      }
+    };
+    window.__traceData = sampleData;
+    window.__traceCtrl = window.renderExecutionTraceInto(document.getElementById('host'), sampleData, { lang: 'zh-CN' });
+  </script>
+</body>
+</html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const res = await cdp.eval(`(async () => {
+      const host = document.getElementById('host');
+      const widths = [];
+      for (const w of [320, 560, 1080]) {
+        host.style.width = w + 'px';
+        await new Promise((r) => setTimeout(r, 50));
+        const root = host.querySelector('.om-trace-root');
+        const tsDisplay = getComputedStyle(host.querySelector('.om-trace-ts')).display;
+        widths.push({
+          w,
+          overflowPx: Math.round((root.scrollWidth || 0) - (root.clientWidth || 0)),
+          tsDisplay
+        });
+      }
+
+      // 1. 模式分段器方向键切换并保焦
+      const durBtn = host.querySelector('[data-om-trace-mode="duration"]');
+      durBtn.focus();
+      durBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const modeAfterArrow = window.__traceCtrl.getState().mode;
+      const modeFocusPreserved = document.activeElement?.getAttribute?.('data-om-trace-mode') === 'turn';
+
+      // 2. 切回 duration 并测试流水行 Enter 展开保焦 + ArrowDown 跨行漫游 + Google Token 脱敏
+      host.querySelector('[data-om-trace-mode="duration"]').click();
+      const row2Hdr = host.querySelector('[data-om-trace-row="n2"] .om-trace-row-hdr');
+      row2Hdr.focus();
+      row2Hdr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const expandedRowFocusId = document.activeElement?.closest?.('[data-om-trace-row]')?.getAttribute?.('data-om-trace-row') || null;
+      const detailText = host.querySelector('[data-om-trace-detail="n2"]')?.textContent || '';
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const movedRowId = document.activeElement?.closest?.('[data-om-trace-row]')?.getAttribute?.('data-om-trace-row') || null;
+
+      // 3. 搜索框 IME 拼字期不误滤 + Esc 一键清空
+      const sInp = host.querySelector('[data-om-trace-search]');
+      const sAria = sInp.getAttribute('aria-label');
+      sInp.dispatchEvent(new Event('compositionstart'));
+      sInp.value = 'zzzz-no-match';
+      sInp.dispatchEvent(new Event('input'));
+      const countDuringIme = window.__traceCtrl.getState().totalCount;
+      sInp.dispatchEvent(new Event('compositionend'));
+      const countAfterIme = window.__traceCtrl.getState().totalCount;
+      sInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const countAfterEsc = window.__traceCtrl.getState().totalCount;
+
+      // 4. 等价轮询快照 update() 不重建 DOM（节点引用严格恒等）
+      const rowBeforePoll = host.querySelector('[data-om-trace-row="n1"]');
+      window.__traceCtrl.update(window.__traceData, { lang: 'zh-CN' });
+      const rowAfterPoll = host.querySelector('[data-om-trace-row="n1"]');
+      const pollPreservedDom = rowBeforePoll === rowAfterPoll;
+
+      return { widths, modeAfterArrow, modeFocusPreserved, expandedRowFocusId, detailText, movedRowId, sAria, countDuringIme, countAfterIme, countAfterEsc, pollPreservedDom };
+    })()`);
+
+    for (const item of res.widths) {
+      assert.ok(item.overflowPx <= 2, `Turn Stream 宽度 ${item.w}px 不得横向溢出: overflowPx=${item.overflowPx}`);
+    }
+    assert.equal(res.widths[0].tsDisplay, 'none', '320px 极窄栏下容器查询应隐藏时间戳列释放空间');
+    assert.equal(res.modeAfterArrow, 'turn', '模式按钮按 ArrowRight 应切换到 turn 模式');
+    assert.equal(res.modeFocusPreserved, true, '模式方向键切换后焦点应跟到新激活按钮');
+    assert.equal(res.expandedRowFocusId, 'n2', '流水行按 Enter 展开重绘后必须保留焦点在原行头');
+    assert.ok(res.detailText.includes('[REDACTED]') && !res.detailText.includes('ya29.'), 'Turn Stream 详情预览必须脱敏 ya29. OAuth 令牌');
+    assert.equal(res.movedRowId, 'n3', '流水行按 ArrowDown 应平滑移动焦点到下一行');
+    assert.ok(res.sAria && res.sAria.length > 0, '搜索框必须具备多语言 aria-label');
+    assert.equal(res.countDuringIme, 4, '中文 IME 拼字期不得提前触发过滤');
+    assert.equal(res.countAfterIme, 0, 'IME 拼字结束后应立即触发过滤');
+    assert.equal(res.countAfterEsc, 4, '搜索框按 Escape 应一键清空并恢复全量列表');
+    assert.equal(res.pollPreservedDom, true, '等价轮询快照 update() 必须零冗余重建 DOM');
+  } finally {
+    cleanup();
+  }
+});

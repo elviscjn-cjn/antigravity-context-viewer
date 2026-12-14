@@ -1351,3 +1351,13 @@ test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透
   const qpopRelocCount = (fspSrc.match(/positionOverlayInRoot\(openQPop,\s*qs\('#fsp-qbox'\)/g) || []).length;
   assert.ok(qpopRelocCount >= 2, `layout 与 scheduleLightLayout 均应重定位打开态 #fsp-qpop (actual=${qpopRelocCount})`);
 });
+
+test('v1.0.29 切片46：Turn Stream (execution-trace.js) 静态契约（容器查询/rAF拖选/blur清理/区间空态/减动效/OAuth脱敏）', () => {
+  const traceSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'execution-trace.js'), 'utf8');
+  assert.ok(traceSrc.includes('container-name: om-trace;') && traceSrc.includes('@container om-trace (max-width: 560px)'));
+  assert.ok(traceSrc.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(traceSrc.includes('scheduleBrushRender') && traceSrc.includes('cancelBrush') && traceSrc.includes("win?.addEventListener?.('blur', cancelBrush)"));
+  assert.ok(traceSrc.includes('st.query || st.range || st.mode === \'subcall\''));
+  assert.ok(traceSrc.includes('buildTraceDataSignature'));
+  assert.ok(traceSrc.includes('ya29\\.'));
+});
