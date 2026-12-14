@@ -1441,3 +1441,53 @@ test('v1.0.29 切片48：设置页 @container ag-ns-page 窄右栏自适应 + ma
   });
   assert.equal(logBad.error?.code, -32602);
 });
+
+test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP 状态健康备选计数/HTML展示 + macOS XDG ~/.config/nvm 探测', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP getRemoteSwitchStatus 与 HTML 面板均透出 totalAccounts 与 healthyBackupCount
+  const statusRes = await mcp.getRemoteSwitchStatus({
+    accountsState: {
+      accounts: [
+        { email: 'cur@example.com', isActive: true, planTier: 'PRO', quota: { gemini5hPct: 30 } },
+        { email: 'bak1@example.com', isActive: false, planTier: 'ULTRA', quota: { gemini5hPct: 90 } }
+      ]
+    }
+  });
+  assert.equal(statusRes.totalAccounts, 2);
+  assert.equal(statusRes.healthyBackupCount, 1);
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        { email: 'cur@example.com', isActive: true, planTier: 'PRO', quota: { gemini5hPct: 30 } },
+        { email: 'bak1@example.com', isActive: false, planTier: 'ULTRA', quota: { gemini5hPct: 90 } }
+      ]
+    }
+  });
+  const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
+  assert.ok(html.includes('1 healthy backup') && html.includes('(2 total)'), 'MCP App HTML 应展示健康备选池摘要');
+
+  // 2. macOS XDG ~/.config/nvm 与 $XDG_CONFIG_HOME/nvm 探测
+  const xdgNode = '/Users/dev/.config/nvm/versions/node/v22.15.0/bin/node';
+  const probedXdg = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    env: { PATH: '/usr/bin' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === '/Users/dev/.config/nvm/versions/node' || p === xdgNode,
+    _readdirSync: (d) => (d === '/Users/dev/.config/nvm/versions/node' ? ['v22.15.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === xdgNode) return 'v22.15.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(probedXdg.ok, true);
+  assert.equal(probedXdg.nodePath, xdgNode);
+  assert.equal(probedXdg.source, 'nvm');
+
+  // 3. FSP 预设栏保焦、#fsp-root pointerleave 清浮层与秒表节点缓存契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('let focusRestoreSel = \'\';') && fspSrc.includes('pb.querySelector?.(focusRestoreSel)'));
+  assert.ok(fspSrc.includes("addL(fspRootForLeave, 'pointerleave'"));
+  assert.ok(fspSrc.includes('st.idleStopwatchEl'));
+});

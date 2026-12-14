@@ -929,6 +929,7 @@
       clockAnchorMs: Date.now(),
       prevKpiVals: {},
       lastStopwatchSec: -1,
+      idleStopwatchEl: null,
       visObserver: null,
       listRebuildCount: 0,
       lastReqTableSig: '',
@@ -6539,6 +6540,19 @@
     function renderPresetBar() {
       const pb = qs('#fsp-pbar');
       if (!pb) return;
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      let focusRestoreSel = '';
+      if (curActive && pb.contains?.(curActive)) {
+        const presetIdAttr = curActive.getAttribute?.('data-fsp-preset');
+        const actAttr = curActive.getAttribute?.('data-fsp-act');
+        if (presetIdAttr) {
+          const escId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(presetIdAttr) : presetIdAttr.replace(/"/g, '\\"');
+          focusRestoreSel = `[data-fsp-preset="${escId}"]`;
+        } else if (actAttr) {
+          const escAct = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(actAttr) : actAttr.replace(/"/g, '\\"');
+          focusRestoreSel = `[data-fsp-act="${escAct}"]`;
+        }
+      }
       const allPresets = getVisiblePresets();
       const canDelete = allPresets.length > 1;
       const visCnt = st.cardsCfg.filter((c) => c.vis).length;
@@ -6571,6 +6585,12 @@
       const guideTip = st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn');
       html += `<button class="fsp-gbtn fsp-gbtn-icon${!st.guideHidden ? ' fsp-on' : ''}" type="button" data-fsp-act="toggleguide" aria-label="${escHtml(guideTip)}" title="${escHtml(guideTip)}" aria-expanded="${st.guideHidden ? 'false' : 'true'}">?</button>`;
       pb.innerHTML = html;
+      if (focusRestoreSel) {
+        const nextFocusEl = pb.querySelector?.(focusRestoreSel);
+        if (nextFocusEl) {
+          try { nextFocusEl.focus?.({ preventScroll: true }); } catch { }
+        }
+      }
       // 预设栏内容变化后通知外层合并顶栏重新核对单行/折行留白
       const auxBar = pb.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
       if (auxBar) {
@@ -9839,6 +9859,18 @@
         }
       };
 
+      const fspRootForLeave = qs('#fsp-root');
+      if (fspRootForLeave) {
+        addL(fspRootForLeave, 'pointerleave', () => {
+          if (st.brush.on || st.mrz || st.mdrag) return;
+          if (st.hover.cv || st.activeTipCv) {
+            const prevCv = st.hover.cv;
+            st.hover.cv = null;
+            hideFloatTip();
+            if (prevCv && prevCv.isConnected) scheduleSingleCanvasDraw(prevCv);
+          }
+        });
+      }
       const panelScrollEl = getPanelEl();
       if (panelScrollEl) {
         addL(panelScrollEl, 'scroll', () => {
@@ -9924,7 +9956,11 @@
       if (elapsedSec === st.lastStopwatchSec) return;
       st.lastStopwatchSec = elapsedSec;
       const txt = elapsedSec >= 60 ? `${Math.floor(elapsedSec / 60)}m${String(elapsedSec % 60).padStart(2, '0')}s` : `${elapsedSec}s`;
-      const node = qs('#fsp-root [data-fsp-lv="idle"]');
+      let node = st.idleStopwatchEl;
+      if (!node || !node.isConnected) {
+        node = qs('#fsp-root [data-fsp-lv="idle"]');
+        st.idleStopwatchEl = node || null;
+      }
       if (node && node.textContent !== txt) node.textContent = txt;
     }
 
@@ -10437,6 +10473,7 @@
       st.hoverPendingMap.clear();
       st.cachedCanvases = null;
       st.canvasListDirty = true;
+      st.idleStopwatchEl = null;
       st.searchBaseKey = '';
       st.searchBaseItems = null;
       for (const fn of st.boundCleanups.splice(0)) {
