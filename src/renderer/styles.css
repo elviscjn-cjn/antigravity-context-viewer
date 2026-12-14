@@ -115,8 +115,8 @@
     /* 融入宿主原生布局容器时参与正常 Flexbox 空间分配 */
     :host([data-dock="flow"]),
     :host([data-dock="compact"]),
-    :host([data-topbar-mode="full"]),
-    :host([data-topbar-mode="compact"]),
+    :host([data-topbar-mode="full"]:not([data-dock="aux"]):not([data-dock="page"])),
+    :host([data-topbar-mode="compact"]:not([data-dock="aux"]):not([data-dock="page"])),
     :host:not([data-dock]) {
       position: relative !important;
       top: auto !important;
@@ -187,8 +187,14 @@
       display: inline-flex !important;
     }
 
-    :host([data-dock="aux"]),
-    :host([data-dock="page"]) {
+    :host([data-dock="page"][data-session-studio-active="true"]) #btn-dock-page-back,
+    :host([data-dock="page"][data-session-studio-active="true"]) #dock-page-actions,
+    :host([data-session-four-views-visible="true"]) #btn-dock-page-back,
+    :host([data-session-four-views-visible="true"]) #dock-page-actions {
+      display: none !important;
+    }
+
+    :host([data-dock="aux"]) {
       position: static !important;
       top: auto !important;
       right: auto !important;
@@ -210,8 +216,24 @@
     }
 
     :host([data-dock="page"]) {
-      width: 100% !important;
-      max-width: 100% !important;
+      position: fixed !important;
+      display: flex !important;
+      flex-direction: column !important;
+      flex-wrap: nowrap !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      box-sizing: border-box !important;
+      background: var(--ag-custom-panel-bg, var(--ag-host-chat-bg, var(--ag-bg-panel)));
+      z-index: 40;
+    }
+
+    :host([data-dock="page"][data-session-studio-active="true"]) .ag-bar {
+      display: none !important;
     }
 
     :host([data-marketplace-active="true"]) .ag-bar,
@@ -628,10 +650,13 @@
       flex: 1 1 auto !important;
       width: 100% !important;
       max-width: 100% !important;
+      height: 100% !important;
       min-width: 0 !important;
       min-height: 0 !important;
       max-height: 100% !important;
-      overflow: auto;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
       margin-top: 0;
       border-radius: 0;
       border: none;
@@ -20103,24 +20128,41 @@
     .panel-header-actions.is-merged-into-aux-bar #close {
       display: none !important;
     }
+    :host([data-dock="page"]) .ag-panel[data-panel-docked="true"] > .panel-header-bar,
     .panel-header-bar[data-fsp-header-merged="true"] {
+      top: 0;
+      margin: 0;
       display: flex;
       align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
       overflow: visible;
-      gap: 4px 6px;
+      gap: 6px 8px;
       padding: 6px 14px;
-      min-height: 34px;
+      min-height: 36px;
       height: auto;
+      border-bottom: 1px solid var(--fsp-ln, rgba(255, 255, 255, 0.08));
+      box-sizing: border-box;
     }
     .panel-header-bar[data-fsp-header-merged="true"] > .panel-title {
       display: none !important;
     }
     .panel-header-bar[data-fsp-header-merged="true"] > .fsp-pbar.is-merged-into-panel-hdr {
-      display: contents;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 22px;
+      padding: 0;
+      border-bottom: 0;
+      gap: 4px 5px;
+      background: transparent;
     }
     .panel-header-bar[data-fsp-header-merged="true"] .fsp-psp {
-      display: none;
+      flex: 1 1 8px;
+      min-width: 0;
+      height: 0;
     }
     .panel-header-bar[data-fsp-header-merged="true"] .fsp-pbtn,
     .panel-header-bar[data-fsp-header-merged="true"] .fsp-cbtn,
@@ -20134,6 +20176,8 @@
     }
     .panel-header-bar[data-fsp-header-merged="true"] > .panel-header-actions {
       margin-inline-start: auto;
+      display: inline-flex;
+      align-items: center;
       flex: 0 0 auto;
       gap: 6px;
     }
@@ -20269,7 +20313,7 @@
       white-space: nowrap;
       flex-shrink: 0;
       box-sizing: border-box;
-      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      transition: background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
     }
     .panel-mode-switch-btn:hover,
     .panel-mode-switch-btn:focus-visible {
@@ -20279,6 +20323,7 @@
     }
     .panel-mode-switch-btn:active {
       background: rgba(79, 142, 247, 0.22);
+      transform: scale(0.97);
     }
     :host([data-theme="light"]) .panel-mode-switch-btn,
     :host([data-panel-tone="light"]) .panel-mode-switch-btn {
@@ -20796,10 +20841,10 @@
       gap: 2px;
       flex: none;
       white-space: nowrap;
-      transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
     }
-    .fsp-pbar button { transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
-    .fsp-pbar button:active { transform: scale(0.98); }
+    .fsp-pbar button { transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .fsp-pbar button:active { transform: scale(0.97); }
     .fsp-pbtn:hover { border-color: var(--fsp-b); color: var(--fsp-fg-strong); }
     .fsp-pbtn.fsp-on { background: rgba(91, 147, 248, 0.2); border-color: var(--fsp-b); color: var(--fsp-fg-strong); font-weight: 600; }
     .fsp-cntbadge { font: 10px/14px "Cascadia Mono", Consolas, monospace; color: var(--fsp-b); background: rgba(128, 128, 128, 0.12); padding: 0 3px; border-radius: 3px; }
@@ -21025,7 +21070,18 @@
     .fsp-magy { height: 1.5px; }
     .fsp-rzhud { position: absolute; pointer-events: none; z-index: 46; display: none; padding: 4px 8px; border-radius: 6px; background: var(--fsp-pop-bg); border: 1px solid var(--fsp-b); color: var(--fsp-fg-strong); font: 11px/15px "Cascadia Mono", Consolas, monospace; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); white-space: nowrap; }
 
-    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 4px; }
+    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 12px; scroll-padding-bottom: 12px; }
+    .fsp-bd.fsp-bd-scrollfade {
+      -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
+    }
+    .fsp-card.fsp-compact-tbl .fsp-tbl th,
+    .fsp-card.fsp-compact-tbl .fsp-tbl td { height: 17px; line-height: 15px; }
+    .fsp-card.fsp-compact-tbl .fsp-tb { margin: 2px 0 4px; }
+    .fsp-card.fsp-ov-compact .fsp-k { grid-auto-rows: minmax(0, 1fr); margin-top: 4px; }
+    .fsp-card.fsp-ov-compact .fsp-k > div { padding: 3px 5px 10px 7px; }
+    .fsp-card.fsp-ov-compact .fsp-k b { font-size: 16px; line-height: 18px; }
+    .fsp-card.fsp-ov-compact .fsp-k span { font-size: 10px; line-height: 14px; }
     .fsp-split2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; overflow: hidden; }
     .fsp-split2.fsp-wideL { grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); }
     .fsp-split2.fsp-eq { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -21056,17 +21112,17 @@
     .fsp-seg { display: flex; gap: 3px; }
     .fsp-seg i { width: 12px; height: 6px; border-radius: 2px; background: rgba(128, 128, 128, 0.22); display: block; }
     .fsp-k { display: grid; margin-top: 6px; border-top: 1px solid var(--fsp-ln); flex: 1; min-height: 0; }
-    .fsp-k > div { position: relative; padding: 4px 5px 15px 8px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .fsp-k > div { position: relative; padding: 4px 4px 13px 6px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-card.fsp-fs .fsp-k > div { padding-bottom: 26px; }
-    .fsp-k > div.fsp-f { border-inline-start: 0; padding-inline-start: 0; }
+    .fsp-k > div.fsp-f { border-inline-start: 0; padding-inline-start: 2px; }
     .fsp-k > div:hover { background: rgba(91, 147, 248, 0.09); transform: translateY(-0.5px); }
     .fsp-k > div.fsp-on { background: rgba(91, 147, 248, 0.15); box-shadow: inset 0 -2px 0 var(--fsp-b); }
     .fsp-k span, .fsp-k b, .fsp-k em { position: relative; display: block; pointer-events: none; overflow: hidden; text-overflow: ellipsis; text-shadow: none !important; filter: none !important; }
-    .fsp-k span { color: var(--fsp-m); font-size: 10.5px; line-height: 15px; }
+    .fsp-k span { color: var(--fsp-m); font-size: 10px; line-height: 14px; }
     .fsp-k b { font-size: 17px; line-height: 20px; font-weight: 600; color: var(--fsp-fg-strong); text-shadow: none !important; filter: none !important; transition: color 180ms ease; }
     .fsp-k b.fsp-kpi-bump { text-shadow: none !important; filter: none !important; animation: fspKpiBump 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     @keyframes fspKpiBump { 0% { opacity: 0.76; transform: translateY(-0.5px); } 100% { opacity: 1; transform: translateY(0); } }
-    .fsp-k em { font-style: normal; font-size: 10px; line-height: 14px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
+    .fsp-k em { font-style: normal; font-size: 9.5px; line-height: 13px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
     .fsp-k > div.fsp-scoped b, .fsp-k > div.fsp-on b { color: var(--fsp-b); text-shadow: none !important; }
     .fsp-k > div.fsp-scoped b.fsp-wa, .fsp-k > div.fsp-on b.fsp-wa { color: var(--fsp-a); }
     .fsp-k > div.fsp-scoped b.fsp-bad, .fsp-k > div.fsp-on b.fsp-bad { color: var(--fsp-x); }
@@ -21123,10 +21179,12 @@
     .fsp-li4 td:nth-child(3), .fsp-li4 th:nth-child(3) { text-align: start; }
     .fsp-log td:nth-child(2), .fsp-log th:nth-child(2) { text-align: start; }
     .fsp-log td:nth-child(3), .fsp-log th:nth-child(3) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .fsp-req .fsp-fl { text-align: start; padding-inline-start: 8px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .fsp-req.fsp-vz .fsp-fl { max-width: none; }
-    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { width: 1%; padding-inline-start: 7px; }
-    .fsp-req.fsp-vz .fsp-v { width: 99%; min-width: 64px; text-align: start; }
+    .fsp-req .fsp-fl { text-align: start; padding-inline-start: 8px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-req.fsp-vz .fsp-fl { max-width: 160px; }
+    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { padding-inline-start: 7px; }
+    .fsp-req.fsp-vz .fsp-v { width: 118px; min-width: 84px; max-width: 152px; text-align: start; padding-inline-start: 10px; }
+    .fsp-bar-track { width: 100%; height: 7px; border-radius: 3px; background: rgba(128, 128, 128, 0.13); overflow: hidden; }
+    .fsp-v-empty { display: block; text-align: center; }
     .fsp-sarr { display: inline-block; margin-inline-start: 2px; font-size: 9px; color: var(--fsp-b); }
     .fsp-sarr-spot { color: var(--fsp-a); }
     .fsp-emp { text-align: left !important; padding: 6px 0 !important; }
@@ -21371,10 +21429,47 @@
     .fsp-cacts button:hover { color: var(--fsp-fg-strong); border-color: var(--fsp-b); }
     .fsp-cacts button.fsp-act-hi { border-color: rgba(79, 203, 159, 0.5); color: var(--fsp-g); }
 
+    .fsp-drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 24;
+      background: rgba(8, 10, 14, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+    }
+    :host([data-theme="light"]) .fsp-drawer-backdrop,
+    :host([data-panel-tone="light"]) .fsp-drawer-backdrop {
+      background: rgba(15, 23, 42, 0.34);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .fsp-drawer-backdrop.fsp-on {
+      opacity: 1;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    @keyframes fspDrawerFloatIn {
+      from { opacity: 0; transform: translate3d(28px, 0, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes fspDrawerSheetIn {
+      from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
     .fsp-drawer { flex: none; display: none; flex-direction: column; background: var(--fsp-card-fs-bg); border-inline-start: 1px solid var(--fsp-b); }
-    .fsp-drawer.fsp-on.fsp-dock { display: flex; position: sticky; top: 64px; width: 416px; max-height: calc(100vh - 110px); z-index: 8; animation: fspDrawerIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
-    .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(416px, calc(100% - 12px)); height: 100%; z-index: 26; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.42); animation: fspDrawerIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
-    .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 12px 0 32px rgba(0, 0, 0, 0.42); }
+    .fsp-drawer.fsp-on.fsp-dock { display: flex; position: sticky; top: 64px; width: 416px; max-height: calc(100vh - 110px); z-index: 8; animation: fspDrawerIn 180ms cubic-bezier(0.32, 0.72, 0, 1); }
+    .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(400px, calc(100% - 12px)); height: 100%; z-index: 26; border-inline-start: 1px solid color-mix(in srgb, var(--fsp-b) 62%, var(--fsp-ln)); box-shadow: -16px 0 40px rgba(0, 0, 0, 0.48), -1px 0 0 rgba(255, 255, 255, 0.08); animation: fspDrawerFloatIn 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+    .fsp-drawer.fsp-on.fsp-sheet { display: flex; position: absolute; left: 10px; right: 10px; inset-inline-start: 10px; inset-inline-end: 10px; width: auto !important; z-index: 26; border: 1px solid color-mix(in srgb, var(--fsp-b) 56%, var(--fsp-ln)); border-radius: 10px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08); animation: fspDrawerSheetIn 200ms cubic-bezier(0.32, 0.72, 0, 1); }
+    :host([data-theme="light"]) .fsp-drawer.fsp-on.fsp-float,
+    :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-float { box-shadow: -14px 0 36px rgba(15, 23, 42, 0.16), -1px 0 0 rgba(15, 23, 42, 0.12); }
+    :host([data-theme="light"]) .fsp-drawer.fsp-on.fsp-sheet,
+    :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-sheet { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.12); }
+    .fsp-drawer button.fsp-dback { font-weight: 600; color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-b) 48%, var(--fsp-ln)); background: color-mix(in srgb, var(--fsp-b) 12%, var(--fsp-btn-bg)); padding: 0 8px; }
+    .fsp-drawer button.fsp-dback:hover { border-color: var(--fsp-b); background: color-mix(in srgb, var(--fsp-b) 20%, var(--fsp-btn-bg)); }
+    .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 16px 0 40px rgba(0, 0, 0, 0.48), 1px 0 0 rgba(255, 255, 255, 0.08); }
     @media (prefers-reduced-motion: reduce) {
       .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-kpi-bump, .fsp-k > div, .fsp-float-tip, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar {
         animation: none !important;
@@ -21586,7 +21681,7 @@
     #fsp-root .fsp-card:is(:hover,:focus-within,.fsp-fs) { border-color: color-mix(in srgb,var(--fsp-b) 56%,transparent); }
     #fsp-root .fsp-k b { letter-spacing: -.025em; font-weight: 650; }
     #fsp-root .fsp-k b, #fsp-root .fsp-card * { text-shadow: none !important; }
-    #fsp-pbar .fsp-pbtn { border-radius:7px; }
+    #fsp-pbar .fsp-pbtn { border-radius:6px; }
     #fsp-pbar .fsp-pbtn.fsp-on { background:color-mix(in srgb,var(--fsp-b) 16%,transparent);border-color:color-mix(in srgb,var(--fsp-b) 46%,transparent); }
     #fsp-custpop { box-sizing:border-box; border-radius:12px; padding:10px; }
     #fsp-custpop .fsp-crow.fsp-lit { background:color-mix(in srgb,var(--fsp-g) 7%,transparent); box-shadow:none; }

@@ -120,12 +120,39 @@
     }
   });
 
+  function resolveOverviewTwoRow(w, prevTwoRow) {
+    const width = Number(w) || 0;
+    if (typeof prevTwoRow === 'boolean') {
+      if (prevTwoRow && width < 1120 + FSP_HYSTERESIS_PX) return true;
+      if (!prevTwoRow && width >= 1120 - FSP_HYSTERESIS_PX) return false;
+    }
+    return width < 1120;
+  }
+
   function computeOverviewRequiredMinH(w, opts = {}) {
     const width = Number(w) || 0;
-    if (width < 560) return 204;
-    if (width < 920) return 204;
-    if (width < 1120) return 220;
-    return opts && opts.includePstrip ? 178 : 156;
+    const twoRow = resolveOverviewTwoRow(width, opts?.prevOvTwoRow);
+    if (!twoRow) return opts && opts.includePstrip ? 178 : 156;
+    // 单调不增：宽度变宽时最小高度绝不反跳上涨，杜绝 920px 附近滚动条乒乓死循环
+    if (width < 560) return 212;
+    return 208;
+  }
+
+  function resolveGrid24WidthBand(width, prevBand) {
+    const w = Number(width) || 0;
+    if (prevBand === 'narrow') {
+      if (w < 600 + FSP_HYSTERESIS_PX) return 'narrow';
+    } else if (prevBand === 'mid') {
+      if (w >= 600 - FSP_HYSTERESIS_PX && w < 920 + FSP_HYSTERESIS_PX) return 'mid';
+    } else if (prevBand === 'wide') {
+      if (w >= 920 - FSP_HYSTERESIS_PX && w < 1200 + FSP_HYSTERESIS_PX) return 'wide';
+    } else if (prevBand === 'full') {
+      if (w >= 1200 - FSP_HYSTERESIS_PX) return 'full';
+    }
+    if (w < 600) return 'narrow';
+    if (w < 920) return 'mid';
+    if (w < 1200) return 'wide';
+    return 'full';
   }
 
   const PAN_TEMPLATE_DEFS = {
@@ -410,9 +437,9 @@
     return 'S';
   }
 
-  function defaultCardMinH(id, totalCards, w) {
+  function defaultCardMinH(id, totalCards, w, ovOpts = null) {
     if (id === 'overview-kpi') {
-      const reqMin = computeOverviewRequiredMinH(w);
+      const reqMin = computeOverviewRequiredMinH(w, ovOpts || {});
       return totalCards <= 5 ? Math.max(reqMin, 198) : reqMin;
     }
     if (id === 'tech-drawer') return totalCards <= 5 ? 190 : 42;
@@ -423,15 +450,16 @@
     return totalCards <= 5 ? 260 : 210;
   }
 
-  function packGrid24Rows(visCards, width) {
+  function packGrid24Rows(visCards, width, prevBand = null) {
+    const band = resolveGrid24WidthBand(width, prevBand);
     const rows = [];
     let curRow = [];
     let acc = 0;
     for (const cfg of visCards) {
       let sp = clampNum(Math.round(cfg.span24 || 12), 6, 24);
-      if (width < 600) sp = 24;
-      else if (width < 920) sp = sp >= 18 ? 24 : 12;
-      else if (width < 1200 && sp < 8) sp = 8;
+      if (band === 'narrow') sp = 24;
+      else if (band === 'mid') sp = sp >= 18 ? 24 : 12;
+      else if (band === 'wide' && sp < 8) sp = 8;
       if (acc + sp > 24 && curRow.length) {
         rows.push(curRow);
         curRow = [];
@@ -526,6 +554,9 @@
     }
 
     const tier = pickPanoramaTier(w, opts.prevTier || null);
+    const grid24Band = resolveGrid24WidthBand(w, opts.prevGrid24Band || null);
+    const ovTwoRow = resolveOverviewTwoRow(w, opts.prevOvTwoRow);
+    const ovOpts = { prevOvTwoRow: ovTwoRow };
     const hideAgentAuto = presetId === 'panorama' && !forceGrid && !hasSubagentActivity && !explicitAgentVis;
 
     if (presetId === 'panorama' && !forceGrid) {
@@ -600,8 +631,8 @@
         if (bot > maxBottom) maxBottom = bot;
       };
 
-      const minOvH = computeOverviewRequiredMinH(fullW);
-      const oh = Math.max(minOvH, panCardH['overview-kpi'] || t0.ovh(fullW));
+      const minOvH = computeOverviewRequiredMinH(fullW, ovOpts);
+      const oh = Math.max(minOvH, panCardH['overview-kpi'] || computeOverviewRequiredMinH(fullW, ovOpts));
       put('overview-kpi', 0, ws.length, 0, oh, t0.mode === 'sum' ? 'tab' : t0.mode);
       let y = oh + FSP_GAP;
 
@@ -649,7 +680,7 @@
           put('tech-drawer', 0, 2, y, panCardH['tech-drawer'] || 36, t0.mode);
         }
       }
-      return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: ws };
+      return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: ws, grid24Band, ovTwoRow };
     }
 
     // 24 轨自定义与精简预设铺满引擎
@@ -657,12 +688,12 @@
     if (!vis.length && cardsCfg.length) vis = [cardsCfg[0]];
     let maxBottom = 0;
 
-    if (w < 600 && vis.length > 6) {
+    if (grid24Band === 'narrow' && vis.length > 6) {
       const fullCards = vis.slice(0, 3);
       const sumCards = vis.slice(3);
       const sumTotal = sumCards.reduce((a, c) => a + (openSummaryId === c.id ? openSummaryHeight(c.id) : 38) + FSP_GAP, -FSP_GAP);
       const baseFull = fullCards.map((c) => {
-        const minH = defaultCardMinH(c.id, vis.length, w);
+        const minH = defaultCardMinH(c.id, vis.length, w, ovOpts);
         return c.id === 'overview-kpi' ? Math.max(minH, c.customH || 0) : (c.customH || minH);
       });
       const extra = Math.max(0, vh - baseFull.reduce((a, b) => a + b + FSP_GAP, 0) - sumTotal);
@@ -683,19 +714,20 @@
         if (bot > maxBottom) maxBottom = bot;
         y += hh + FSP_GAP;
       }
-      return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: [w] };
+      return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: [w], grid24Band, ovTwoRow };
     }
 
-    const rows = packGrid24Rows(vis, w);
+    const rows = packGrid24Rows(vis, w, opts.prevGrid24Band || null);
     const unitW = (w - FSP_GAP * 23) / 24;
     const rowBase = rows.map((r) => Math.max(...r.map((x) => {
       const cardW = x.sp < 24 ? Math.max(160, unitW * x.sp + FSP_GAP * (x.sp - 1)) : w;
-      const minH = defaultCardMinH(x.cfg.id, vis.length, cardW);
+      const minH = defaultCardMinH(x.cfg.id, vis.length, cardW, ovOpts);
       return x.cfg.id === 'overview-kpi' ? Math.max(minH, x.cfg.customH || 0) : (x.cfg.customH || minH);
     })));
     const rowW = rows.map((r) => (r.some((x) => x.cfg.customH != null) ? 0 : Math.max(...r.map((x) => x.cfg.hWeight || 1.4))));
     const totalMin = rowBase.reduce((a, b) => a + b, 0) + FSP_GAP * Math.max(0, rows.length - 1);
-    let extra = Math.max(0, vh - totalMin);
+    const targetVh = Math.floor(vh);
+    let extra = Math.max(0, targetVh - totalMin);
     const rowH = [...rowBase];
     let actIdx = rows.map((_, i) => i).filter((i) => rowW[i] > 0);
     for (let pass = 0; pass < 3 && extra > 1 && actIdx.length; pass++) {
@@ -714,12 +746,12 @@
       extra -= usedE;
       actIdx = nextAct;
     }
-    // 消除浮点舍入导致的 1px 底部缝隙
-    const roundedH = rowH.map((h) => Math.round(h));
+    // 消除浮点舍入并严守 <= targetVh（一屏刚好放下绝不无故闪出假滚动条）
+    const roundedH = rowH.map((h) => Math.floor(h));
     if (rows.length > 0 && rowW.some((rw) => rw > 0)) {
       const sumRounded = roundedH.reduce((a, b) => a + b, 0) + FSP_GAP * Math.max(0, rows.length - 1);
-      const diff = Math.round(vh) - sumRounded;
-      if (Math.abs(diff) > 0 && Math.abs(diff) <= rows.length + 2) {
+      const diff = targetVh - sumRounded;
+      if (diff !== 0 && Math.abs(diff) <= rows.length + 3) {
         for (let i = rows.length - 1; i >= 0; i--) {
           if (rowW[i] > 0) {
             roundedH[i] = Math.max(120, roundedH[i] + diff);
@@ -730,7 +762,7 @@
     }
 
     let y = 0;
-    const cardMode = (w >= 1200 || vis.length <= 5) ? 'both' : 'tab';
+    const cardMode = (grid24Band === 'full' || vis.length <= 5) ? 'both' : 'tab';
     rows.forEach((row, ri) => {
       const hh = roundedH[ri];
       let cStart = 0;
@@ -756,7 +788,7 @@
       y += hh + FSP_GAP;
     });
 
-    return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: [w] };
+    return { tier, boxes, gridHeight: Math.round(maxBottom), panColWidths: [w], grid24Band, ovTwoRow };
   }
 
   function createFullSessionPanelController(deps = {}) {
@@ -885,6 +917,12 @@
       panColShares: {},
       panCardH: {},
       curTier: null,
+      curGrid24Band: null,
+      lastOvTwoRow: null,
+      roWidthHistory: [],
+      roOscLock: null,
+      layoutSeq: 0,
+      roTriggeredLayoutCount: 0,
       openSummaryId: null,
       fsId: null,
       preFsScroll: 0,
@@ -1656,6 +1694,7 @@
       const ld = getLedger();
       const cs = ld.contextStructure;
       const items = Array.isArray(cs?.items) ? cs.items : [];
+      if (!items.some((it) => Number(it?.tokens || 0) > 0)) return '';
       const activeCat = emk('cat');
       const estTag = cs?.isEstimated ? `<span class="fsp-est-tag">${escHtml(tr('fsp.estimatedBadge'))}</span>` : '';
       return `<div class="fsp-catbar">${estTag}${items.map((it) => {
@@ -1769,7 +1808,7 @@
           label: tr('fsp.kpi.cacheHit'),
           val: hitStr,
           sub: tr('fsp.kpi.breaksN', { n: tot.cacheBreakCount }),
-          ext: `${formatTokM(tot.cacheReadTokens)} / ${formatTokM(tot.freshInputTokens)}`,
+          ext: `${formatTokM(tot.cacheReadTokens)}/${formatTokM(tot.freshInputTokens)}`,
           tone: tot.cacheHitPct != null && tot.cacheHitPct < 60 ? 'fsp-wa' : '',
           col: 't',
           f: 'flag:low_cache',
@@ -1799,7 +1838,7 @@
           label: tr('fsp.kpi.totalTok'),
           val: formatTokM(tot.totalTokens),
           sub: isScoped ? `${tot.reqCount}/${ld.requests.length}` : tr('fsp.kpi.reqsN', { n: tot.reqCount }),
-          ext: `${tr('fsp.kpi.outShort')} ${formatTokK(tot.outputTokens)} · ${tr('fsp.kpi.thinkShort')} ${formatTokK(tot.thinkingTokens)}`,
+          ext: `${tr('fsp.kpi.outShort')}${formatTokK(tot.outputTokens)}·${tr('fsp.kpi.thinkShort')}${formatTokK(tot.thinkingTokens)}`,
           tone: '',
           col: 't',
           f: 'tok:total',
@@ -1818,8 +1857,10 @@
         {
           label: tr('fsp.kpi.ttftP50'),
           val: p50Str,
-          sub: isScoped ? p95Str : latestTtftStr,
-          ext: tot.ttftMax != null ? `${p95Str} · Max ${tot.ttftMax.toFixed(1)}s` : p95Str,
+          sub: latestTtftStr,
+          ext: (tot.ttftP95 != null && tot.ttftMax != null && Math.abs(tot.ttftMax - tot.ttftP95) >= 0.05)
+            ? `P95 ${tot.ttftP95.toFixed(1)}s/${tot.ttftMax.toFixed(1)}s`
+            : p95Str,
           tone: tot.ttftP50 != null && tot.ttftP50 > 6 ? 'fsp-wa' : '',
           col: 'a',
           f: 'phase:ttft',
@@ -1866,10 +1907,13 @@
       e.classList.remove('fsp-sum');
 
       const n = tier === 'S' ? 6 : 12;
-      const cols = w < 560 ? 3 : ((n === 6 || w < 1120) ? 6 : 12);
+      const twoRow = resolveOverviewTwoRow(w, st.lastOvTwoRow);
+      const cols = w < 560 ? 3 : ((n === 6 || twoRow) ? 6 : 12);
       const rowCnt = Math.ceil(n / cols);
-      const overhead = (tier === 'L' || tier === 'XL') ? (w < 860 ? 116 : 84) : 46;
-      const showSub3 = cardMode === 'fs' || ((tier === 'L' || tier === 'XL') && ((h - overhead) / rowCnt) >= 86);
+      const overhead = (tier === 'L' || tier === 'XL') ? (w < 860 ? 116 : 84) : 48;
+      const perRowH = (h - overhead) / Math.max(1, rowCnt);
+      const showSub3 = cardMode === 'fs' || ((tier === 'L' || tier === 'XL') && perRowH >= 86);
+      toggleCls(e, 'fsp-ov-compact', perRowH < 78);
       const cellW = iw / Math.max(1, cols);
       const cmapCls = tier === 'FS' ? 'fsp-cmap fsp-fscmap' : ((tier === 'L' || tier === 'XL') ? 'fsp-cmap fsp-tall' : 'fsp-cmap');
       const isFs = st.fsId === 'overview-kpi';
@@ -2023,6 +2067,8 @@
       const lv = ((tier === 'FS' && effW >= 900) || effW >= 940) ? 4 : (effW >= 700 ? 3 : (effW >= 550 ? 2 : (effW >= 420 ? 1 : 0)));
       // 超窄并排/窄栏（内宽 < 355px）隐藏最右标记列，保留核心数值列，避免标记文本竖向半字硬切；点击行可在抽屉查看完整标记
       const flagMinLv = effW < 355 ? 1 : 0;
+      const pool = getParentReqs();
+      const maxDur = Math.max(0.5, ...pool.map((x) => (Number.isFinite(x.totalDurationSec) && x.totalDurationSec > 0 ? x.totalDurationSec : 0)));
       const allCols = [
         { key: 'n', label: tr('fsp.col.req'), minLv: 0, render: (r) => `R${r.n}`, sv: (r) => r.n },
         { key: 'step', label: tr('fsp.col.step'), minLv: 2, render: (r) => `S${r.stepIndex}`, sv: (r) => r.stepIndex },
@@ -2070,19 +2116,24 @@
         {
           key: 'dist', label: tr('fsp.col.durBar'), minLv: 3, cls: 'fsp-v', noBar: true,
           render: (r) => {
-            const tot = Math.max(0.1, r.totalDurationSec);
-            const tt = r.ttftSec || 0;
-            const outD = Math.max(0, (r.modelDurationSec || 0) - tt);
-            const tlD = r.toolDurationSec || 0;
-            const wPct = Math.min(100, (tot / 32) * 100).toFixed(0);
-            return `<div style="width:${wPct}%"><div class="fsp-bar"><i style="width:${((tt / tot) * 100).toFixed(0)}%;background:var(--fsp-a)"></i><i style="width:${((outD / tot) * 100).toFixed(0)}%;background:var(--fsp-b)"></i><i style="width:${((tlD / tot) * 100).toFixed(0)}%;background:var(--fsp-t)"></i></div></div>`;
+            const rawTot = Number(r.totalDurationSec || 0);
+            if (!(rawTot > 0)) return '<span class="fsp-mu fsp-v-empty">—</span>';
+            const tot = Math.max(0.1, rawTot);
+            const tt = Math.max(0, Number(r.ttftSec || 0));
+            const outD = Math.max(0, Number(r.modelDurationSec || 0) - tt);
+            const tlD = Math.max(0, Number(r.toolDurationSec || 0));
+            const wPct = Math.max(8, Math.min(100, (tot / maxDur) * 100)).toFixed(0);
+            const hasParts = (tt + outD + tlD) > 0.01;
+            const segsHtml = hasParts
+              ? `<i style="width:${((tt / tot) * 100).toFixed(1)}%;background:var(--fsp-a)"></i><i style="width:${((outD / tot) * 100).toFixed(1)}%;background:var(--fsp-b)"></i><i style="width:${((tlD / tot) * 100).toFixed(1)}%;background:var(--fsp-t)"></i>`
+              : '<i style="width:100%;background:var(--fsp-b)"></i>';
+            return `<div class="fsp-bar-track"><div style="width:${wPct}%"><div class="fsp-bar">${segsHtml}</div></div></div>`;
           },
           sv: (r) => r.totalDurationSec
         },
         { key: 'flag', label: tr('fsp.col.flag'), minLv: flagMinLv, cls: 'fsp-fl', noBar: true, render: (r) => flagTagHtml(r), sv: (r) => r.flags.join(',') }
       ];
       const cols = allCols.filter((c) => c.minLv <= lv);
-      const pool = getParentReqs();
       const lim = tier === 'FS' ? 240 : (tier === 'XL' ? 160 : 90);
       const rows = pool.slice(0, lim).map((r) => ({
         f: `req:${r.n}`,
@@ -2410,7 +2461,8 @@
         const rs = getMatchedReqs();
         const T = Math.max(1, eff.totalTokens);
         const pct = (v) => `${((v / T) * 100).toFixed(1)}%`;
-        const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : (h <= 230 ? 54 : 64));
+        const compactTokH = h <= 276 && (tier === 'S' || tier === 'M');
+        const scopeH = tier === 'FS' ? 132 : ((tier === 'L' || tier === 'XL') ? 74 : (compactTokH ? 42 : 58));
         const scopeStyle = cardMode === 'sum' ? '' : ` style="height:${scopeH}px"`;
         const hasCacheWrite = (eff.cacheWriteTokens || 0) > 0;
         const cwBarSeg = hasCacheWrite
@@ -2509,7 +2561,8 @@
           emptyText: tr('fsp.emptyData')
         });
 
-        if (tier === 'S' && cardMode === 'tab') {
+        const useTokSingleTab = (tier === 'S' && cardMode === 'tab') || (splitCols === 1 && h <= 276 && (cardMode === 'tab' || tier === 'M'));
+        if (useTokSingleTab) {
           return `${topBar}<div class="fsp-bd">${(st.tabs[id] || 0) === 0 ? t1 : t2}</div>`;
         }
         if (splitCols === 1) {
@@ -3511,7 +3564,7 @@
       // 请求明细与执行轨迹列表宽度拖动 DOM 复用保护：列档位与数据签名不变时不销毁重建列表 DOM
       if (id === 'request-cost' && cardMode !== 'sum') {
         const lv = ((tier === 'FS' && iw >= 900) || iw >= 940) ? 4 : (iw >= 700 ? 3 : (iw >= 550 ? 2 : (iw >= 420 ? 1 : 0)));
-        const pulseH = tier === 'FS' ? 124 : (tier === 'XL' ? 72 : (tier === 'L' ? 56 : ((tier === 'M' && h >= 168) ? 46 : 0)));
+        const pulseH = tier === 'FS' ? 124 : (tier === 'XL' ? 72 : (tier === 'L' ? 56 : ((tier === 'M' && h >= 168) ? (h <= 255 ? 40 : 46) : 0)));
         const showFoot = tier === 'XL' || tier === 'FS';
         const reqSig = [lv, pulseH, showFoot, iw < 440, st.fv, st.sv, st.spotlight, st.selReqNum, st.fsId, st.ledgerSig, getLang(), isLightTheme(), box.colIdx, box.rowLen, box.sp24].join('|');
         if (e._fspKey === reqSig) return;
@@ -3583,7 +3636,9 @@
         let meta = '';
         let extraTabs = '';
         if (id === 'token-breakdown') {
-          if (tier === 'S') {
+          const tokUseTab = tier === 'S' || (h <= 276 && (cardMode === 'tab' || tier === 'M'));
+          toggleCls(e, 'fsp-compact-tbl', h <= 276 && tier !== 'FS' && tier !== 'XL');
+          if (tokUseTab) {
             extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const costStr = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
@@ -4483,12 +4538,15 @@
         }
 
         const n = asc.length;
+        const isSingleReq = n === 1;
         const per = Math.max(1, Math.ceil(n / Math.max(12, pw / 4.5)));
         const gN = Math.ceil(n / per);
         const stepPx = pw / gN;
+        const singleBw = isSingleReq ? Math.min(44, Math.max(20, Math.round(pw * 0.14))) : 0;
+        const singleX = isSingleReq ? Math.round(x0 + Math.min(28, Math.max(8, (pw - singleBw) * 0.12))) : x0;
         cv._brush = { kind: 'req', x0, pw, st: stepPx, per };
         cv._hit = null;
-        drawReqBand(ctx, 4, h - 16, x0, stepPx, per, gN, pal);
+        if (!isSingleReq) drawReqBand(ctx, 4, h - 16, x0, stepPx, per, gN, pal);
 
         const mm = getMatchState();
         const dimA = getDimAlpha();
@@ -4499,7 +4557,8 @@
         const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
         const hk = H && !isBrushingHere && H.x >= x0 && H.x < x0 + pw ? clampNum(Math.floor((H.x - x0) / stepPx), 0, gN - 1) : -1;
         const catItems = ld.contextStructure.items || [];
-        const catSum = Math.max(1, catItems.reduce((a, x) => a + x.tokens, 0));
+        const hasCatData = catItems.some((ci) => Number(ci?.tokens || 0) > 0);
+        const catSum = Math.max(1, catItems.reduce((a, x) => a + (Number(x?.tokens || 0)), 0));
 
         const tY = yb + (subH >= 64 ? 24 : 20);
         const oY = yb + (subH >= 64 ? 46 : 40);
@@ -4507,27 +4566,64 @@
 
         let lastTopX = x0;
         let lastTopY = yb;
+        let nonZeroBars = 0;
+        let minBarH = Infinity;
+        let maxBarH = 0;
+        let growComplete = true;
 
         for (let k = 0; k < gN; k++) {
           const slice = asc.slice(k * per, k * per + per);
-          const q = slice.reduce((best, r) => (r.contextTokens > best.contextTokens ? r : best), slice[0]);
-          const xx = x0 + k * stepPx;
-          const bw = Math.max(1.2, stepPx - 1.1);
+          const reqCtxOf = (r) => {
+            const direct = Number(r?.contextTokens || 0);
+            if (direct > 0) return direct;
+            return Math.max(0, Number(r?.freshInputTokens || 0) + Number(r?.cacheReadTokens || 0) + Number(r?.cacheWriteTokens || 0));
+          };
+          const q = slice.reduce((best, r) => (reqCtxOf(r) > reqCtxOf(best) ? r : best), slice[0]);
+          const qCtx = reqCtxOf(q);
+          const xx = isSingleReq ? singleX : (x0 + k * stepPx);
+          const bw = isSingleReq ? singleBw : Math.max(1.2, stepPx - 1.1);
           const growEase = calcIntroGrowEase(k, gN);
-          const hh = clampNum(q.contextTokens / limitTok, 0, 1) * H1 * growEase;
-          const hn = Math.max(1, clampNum(q.freshInputTokens / limitTok, 0, 1) * H1 * growEase);
+          if (growEase < 0.999) growComplete = false;
+          const rawHh = clampNum(qCtx / limitTok, 0, 1) * H1 * growEase;
+          const hh = qCtx > 0 ? Math.max(isSingleReq ? 6 : 2, rawHh) : (isSingleReq ? 4 : 0);
+          if (hh > 0.5) {
+            nonZeroBars += 1;
+            if (hh < minBarH) minBarH = hh;
+            if (hh > maxBarH) maxBarH = hh;
+          }
+          const hn = Math.min(hh, Math.max(1, clampNum((q.freshInputTokens || 0) / limitTok, 0, 1) * H1 * growEase));
           const inBrush = isBrushingHere && (xx + bw >= brA && xx <= brB);
           const okk = isBrushingHere ? inBrush : (!mm.on || slice.some((r) => mm.reqs.has(r.n)));
           const isLatest = k === gN - 1;
           const isSel = Boolean(st.selReqNum && slice.some((r) => r.n === st.selReqNum));
           const alpha = (okk ? 1 : (isBrushingHere ? 0.26 : dimA)) * (isLatest && ld.isLiveStreaming ? (0.78 + 0.22 * st.pulse) : 1);
 
+          if (isSingleReq && hh > 1) {
+            // 单请求柔和水平基线带：避免单柱右侧大面积视觉空洞，并将标签紧贴单柱
+            const bandTopY = Math.max(6, yb - hh);
+            const grad = ctx.createLinearGradient(xx + bw, 0, x0 + pw, 0);
+            grad.addColorStop(0, hexToRgba(pal.t, pal.light ? 0.14 : 0.16));
+            grad.addColorStop(1, hexToRgba(pal.t, 0.02));
+            ctx.fillStyle = grad;
+            ctx.fillRect(xx + bw, bandTopY, Math.max(0, x0 + pw - (xx + bw)), yb - bandTopY);
+            ctx.strokeStyle = hexToRgba(pal.t, 0.42);
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(xx + bw, bandTopY + 0.5);
+            ctx.lineTo(x0 + pw, bandTopY + 0.5);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+            const singleSummary = `R${q.n} · ${formatTokK(qCtx)}`;
+            drawText(ctx, singleSummary, Math.min(x0 + pw - 2, xx + bw + 8), Math.max(14, bandTopY - 4), 'left', pal.text);
+          }
+
           if (k === hk) {
             ctx.fillStyle = pal.selFill;
             fillRoundRect(ctx, xx - 1.2, 4, bw + 2.4, h - 16, 2.5);
           }
 
-          if (layered && catItems.length) {
+          if (layered && hasCatData) {
             let curY = yb;
             catItems.forEach((ci, idx) => {
               const segH = hh * (ci.tokens / catSum);
@@ -4620,8 +4716,33 @@
         ctx.font = '9px "Cascadia Mono", Consolas, monospace';
         drawText(ctx, ttftLbl, x0 - 6, tY - 2, 'right', pal.sub);
         drawText(ctx, outLbl, x0 - 6, oY - 2, 'right', pal.sub);
-        drawText(ctx, 'R1', x0, h - 2, 'left', pal.sub);
-        drawText(ctx, `R${asc.length}`, x0 + pw, h - 2, 'right', pal.sub);
+        if (isSingleReq) {
+          // 单请求态严禁左右重复打印两个 R1：主柱、绿点、下方迷你柱与 R1 标签严格垂直对齐同一中心 X
+          const singleCenterX = singleX + singleBw / 2;
+          drawText(ctx, 'R1', singleCenterX, h - 2, 'center', pal.sub);
+          cv._trendAxisLabels = ['R1'];
+          cv._singleReqGeom = {
+            centerX: singleCenterX,
+            mainCenterX: singleCenterX,
+            ttftCenterX: singleCenterX,
+            outCenterX: singleCenterX,
+            labelCenterX: singleCenterX,
+            dotX: lastTopX
+          };
+        } else {
+          drawText(ctx, 'R1', x0, h - 2, 'left', pal.sub);
+          drawText(ctx, `R${asc.length}`, x0 + pw, h - 2, 'right', pal.sub);
+          cv._trendAxisLabels = ['R1', `R${asc.length}`];
+          cv._singleReqGeom = null;
+        }
+        cv._trendBarStats = {
+          totalBars: gN,
+          nonZeroBars,
+          minBarH: Number.isFinite(minBarH) ? Number(minBarH.toFixed(1)) : 0,
+          maxBarH: Number(maxBarH.toFixed(1)),
+          hasCatData,
+          growComplete
+        };
 
         if (hk >= 0 && hk < gN && !isBrushingHere) {
           const slice = asc.slice(hk * per, hk * per + per);
@@ -4692,12 +4813,13 @@
         ctx.fillRect(x0, mid, pw, 1);
 
         if (!asc.length) { cv._brush = null; cv._hit = null; cv._pulseGeom = null; return; }
+        const isSinglePulse = asc.length === 1;
         const per = Math.max(1, Math.ceil(asc.length / Math.max(10, pw / 4.2)));
         const gN = Math.ceil(asc.length / per);
         const stepPx = pw / gN;
         cv._brush = { kind: 'req', x0, pw, st: stepPx, per };
         cv._hit = null;
-        drawReqBand(ctx, 1, h - 2, x0, stepPx, per, gN, pal);
+        if (!isSinglePulse) drawReqBand(ctx, 1, h - 2, x0, stepPx, per, gN, pal);
 
         const mm = getMatchState();
         const dimA = getDimAlpha();
@@ -4706,8 +4828,8 @@
         const brA = isBrushingHere ? Math.min(st.brush.x0, st.brush.x1) : -1;
         const brB = isBrushingHere ? Math.max(st.brush.x0, st.brush.x1) : -1;
         const hk = H && !isBrushingHere && H.x >= x0 && H.x < x0 + pw ? clampNum(Math.floor((H.x - x0) / stepPx), 0, gN - 1) : -1;
-        const bw = Math.max(1.5, Math.min(14, stepPx - (stepPx >= 5 ? 1.4 : 0.8)));
-        const colPad = Math.max(0, (stepPx - bw) * 0.5);
+        const bw = isSinglePulse ? Math.min(16, Math.max(10, Math.round(pw * 0.06))) : Math.max(1.5, Math.min(14, stepPx - (stepPx >= 5 ? 1.4 : 0.8)));
+        const colPad = isSinglePulse ? Math.min(20, Math.max(6, Math.round(pw * 0.05))) : Math.max(0, (stepPx - bw) * 0.5);
         const barGeoms = [];
 
         let lastX = x0;
@@ -4800,7 +4922,32 @@
             lastCostCol = isPricedPos ? costCol : pal.g;
           }
         }
-        cv._pulseGeom = { h, mid, upMaxH, dnMaxH, bars: barGeoms };
+        cv._pulseGeom = { h, mid, upMaxH, dnMaxH, bars: barGeoms, singleSummary: null };
+        if (isSinglePulse && asc[0]) {
+          const sq = asc[0];
+          // 单请求绘制清晰水平虚线导轨 + 紧凑数值摘要，杜绝孤零零悬浮光点
+          ctx.save();
+          ctx.strokeStyle = hexToRgba(lastCostCol, 0.36);
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(lastX + 4, lastTopY + 0.5);
+          ctx.lineTo(x0 + pw, lastTopY + 0.5);
+          ctx.stroke();
+          ctx.strokeStyle = hexToRgba(pal.a, 0.30);
+          ctx.beginPath();
+          ctx.moveTo(lastX + 4, lastBotY + 0.5);
+          ctx.lineTo(x0 + pw, lastBotY + 0.5);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const costPart = sq.isPriced && Number.isFinite(sq.costUSD) ? formatUsd(sq.costUSD, 3) : tr('fsp.unpriced');
+          const durPart = Number.isFinite(sq.totalDurationSec) && sq.totalDurationSec > 0 ? `${sq.totalDurationSec.toFixed(1)}s` : '';
+          const summaryTxt = durPart ? `R${sq.n} · ${costPart} · ${durPart}` : `R${sq.n} · ${costPart}`;
+          cv._pulseGeom.singleSummary = summaryTxt;
+          ctx.font = '9px "Cascadia Mono", Consolas, monospace';
+          const lblX = Math.min(x0 + pw - 4, lastX + Math.max(12, bw * 0.5 + 8));
+          drawText(ctx, summaryTxt, lblX, Math.max(11, Math.min(mid - 3, lastTopY + 3)), 'left', pal.text);
+          ctx.restore();
+        }
         drawGlowDot(ctx, lastX, lastTopY, lastCostCol, 1.8, 0.35, pal);
         drawGlowDot(ctx, lastX, lastBotY, pal.a, 1.6, 0.95, pal);
 
@@ -6642,14 +6789,17 @@
     function renderGuideBar() {
       const g = qs('#fsp-guide');
       if (!g) return;
-      toggleCls(g, 'fsp-hide', Boolean(st.guideHidden));
+      // 已切换至核心三视图等其他预设时自动收起首次引导横幅（除非用户手动点 ? 展开），避免文案自相矛盾并释放卡片空间
+      const shouldHide = Boolean(st.guideHidden || (!st.guideOpen && st.presetId !== 'panorama'));
+      toggleCls(g, 'fsp-hide', shouldHide);
       const guideBase = tr('fsp.guide.text');
       const hintExtra = tr('fsp.fb.idleHint');
       const guideFull = (hintExtra && hintExtra !== 'fsp.fb.idleHint' && !guideBase.includes(hintExtra))
         ? `${guideBase} · ${hintExtra}`
         : guideBase;
+      const showTry3Btn = st.presetId !== 'triad';
       g.innerHTML = `<span class="fsp-gt">${escHtml(guideFull)}</span>`
-        + `<button type="button" data-fsp-act="try3">${escHtml(tr('fsp.guide.try3'))}</button>`
+        + (showTry3Btn ? `<button type="button" data-fsp-act="try3">${escHtml(tr('fsp.guide.try3'))}</button>` : '')
         + `<button type="button" data-fsp-act="opencust">${escHtml(tr('fsp.guide.customize'))}</button>`
         + `<button type="button" class="fsp-gx" data-fsp-act="hideguide">${escHtml(tr('fsp.guide.dismiss'))}</button>`;
     }
@@ -7728,40 +7878,95 @@
       });
     }
 
+    function ensureDrawerBackdropEl() {
+      let bd = qs('#fsp-drawer-backdrop');
+      if (bd) return bd;
+      const stage = qs('#fsp-stage');
+      const dr = qs('#fsp-drawer');
+      if (!stage || typeof document === 'undefined') return null;
+      bd = document.createElement('div');
+      bd.id = 'fsp-drawer-backdrop';
+      bd.className = 'fsp-drawer-backdrop';
+      bd.setAttribute('aria-hidden', 'true');
+      if (dr && dr.parentNode === stage) stage.insertBefore(bd, dr);
+      else stage.appendChild(bd);
+      return bd;
+    }
+
     function syncDrawerGeometry(knownHostW = null) {
       const dr = qs('#fsp-drawer');
-      if (!dr || !st.drawerOpen || !dr.classList.contains('fsp-on')) return false;
+      const bd = ensureDrawerBackdropEl();
+      if (!dr || !st.drawerOpen || !dr.classList.contains('fsp-on')) {
+        if (bd) {
+          toggleCls(bd, 'fsp-on', false);
+          bd.setAttribute?.('aria-hidden', 'true');
+          bd.style.top = '';
+          bd.style.height = '';
+        }
+        return false;
+      }
       const panelEl = getPanelEl();
       const rootEl = qs('#fsp-root');
+      const stageEl = qs('#fsp-stage');
       const hintW = Number(knownHostW);
       const hostW = (Number.isFinite(hintW) && hintW > 0)
         ? hintW
         : (panelEl?.clientWidth || rootEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
       const canDock = hostW >= 1080;
+      const isSheet = !canDock && hostW < 720;
       toggleCls(dr, 'fsp-dock', canDock);
-      toggleCls(dr, 'fsp-float', !canDock);
+      toggleCls(dr, 'fsp-float', !canDock && !isSheet);
+      toggleCls(dr, 'fsp-sheet', isSheet);
       if (!canDock) {
-        const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
-        const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
+        const refRect = stageEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
+        const panelRect = panelEl?.getBoundingClientRect?.() || refRect;
         const measuredRootW = (Number.isFinite(hintW) && hintW > 0)
           ? Math.min(hintW, rootEl?.clientWidth || hintW)
-          : (rootEl?.clientWidth || rootRect.width || hostW);
-        const rootW = Math.max(220, Math.round(measuredRootW));
-        const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
-        const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
+          : (rootEl?.clientWidth || refRect.width || hostW);
+        const rootW = Math.max(240, Math.round(measuredRootW));
+        const localTop = Math.max(0, Math.round(panelRect.top - refRect.top));
         const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
         const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
-        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, rootRect.top) - 4));
-        const wStr = `${drW}px`;
-        const tStr = `${localTop}px`;
-        const hStr = `${drH}px`;
-        if (dr.style.width !== wStr) dr.style.width = wStr;
-        if (dr.style.top !== tStr) dr.style.top = tStr;
-        if (dr.style.height !== hStr) dr.style.height = hStr;
+        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, refRect.top) - 4));
+        const bdTopStr = `${localTop}px`;
+        const bdHStr = `${drH}px`;
+        if (isSheet) {
+          // hostW < 720 窄分屏升级为紧凑全幅 Sheet（四周留 10px 精致毛玻璃边距），彻底消灭左边缘竖切底层文字
+          const sheetTopStr = `${localTop + 8}px`;
+          const sheetHStr = `${Math.max(220, drH - 16)}px`;
+          if (dr.style.left !== '10px') dr.style.left = '10px';
+          if (dr.style.right !== '10px') dr.style.right = '10px';
+          if (dr.style.width !== 'auto') dr.style.width = 'auto';
+          if (dr.style.top !== sheetTopStr) dr.style.top = sheetTopStr;
+          if (dr.style.height !== sheetHStr) dr.style.height = sheetHStr;
+        } else {
+          // 720 <= hostW < 1080 中屏浮层抽屉 + 6px 毛玻璃遮罩虚化底层
+          const drW = Math.min(400, Math.max(300, Math.round(rootW * 0.52)));
+          const wStr = `${drW}px`;
+          if (dr.style.left) dr.style.left = '';
+          if (dr.style.right) dr.style.right = '';
+          if (dr.style.width !== wStr) dr.style.width = wStr;
+          if (dr.style.top !== bdTopStr) dr.style.top = bdTopStr;
+          if (dr.style.height !== bdHStr) dr.style.height = bdHStr;
+        }
+        if (bd) {
+          toggleCls(bd, 'fsp-on', true);
+          bd.setAttribute?.('aria-hidden', 'false');
+          if (bd.style.top !== bdTopStr) bd.style.top = bdTopStr;
+          if (bd.style.height !== bdHStr) bd.style.height = bdHStr;
+        }
       } else {
+        if (dr.style.left) dr.style.left = '';
+        if (dr.style.right) dr.style.right = '';
         if (dr.style.top) dr.style.top = '';
         if (dr.style.height) dr.style.height = '';
         if (dr.style.width) dr.style.width = '';
+        if (bd) {
+          toggleCls(bd, 'fsp-on', false);
+          bd.setAttribute?.('aria-hidden', 'true');
+          bd.style.top = '';
+          bd.style.height = '';
+        }
       }
       return canDock;
     }
@@ -7785,9 +7990,19 @@
       if (!on) {
         toggleCls(dr, 'fsp-dock', false);
         toggleCls(dr, 'fsp-float', false);
+        toggleCls(dr, 'fsp-sheet', false);
+        dr.style.left = '';
+        dr.style.right = '';
         dr.style.top = '';
         dr.style.height = '';
         dr.style.width = '';
+        const bd = qs('#fsp-drawer-backdrop');
+        if (bd) {
+          toggleCls(bd, 'fsp-on', false);
+          bd.setAttribute?.('aria-hidden', 'true');
+          bd.style.top = '';
+          bd.style.height = '';
+        }
         st.lastDrawerHeadHtml = '';
         st.lastDrawerCrumbHtml = '';
         st.lastDrawerBodyHtml = '';
@@ -7808,6 +8023,7 @@
       const targetCfg = tCid ? st.cardsCfg.find((c) => c.id === tCid) : null;
       const cardHidden = !st.fsId && Boolean(tCid) && (!targetCfg || targetCfg.vis === false || !st.lastBoxes[tCid]);
       const canIso = focus.k === 'req' || focus.k === 'step';
+      const isSheetMode = dr.classList.contains('fsp-sheet');
       const depthLbl = st.chain.length
         ? tr('fsp.drawer.depthN', { n: st.chain.length, kind: kindLabel(focus.k) })
         : `${tr('fsp.drawer.slice')} · ${kindLabel(focus.k)}`;
@@ -7817,7 +8033,10 @@
       const dcrumb = dr.querySelector('.fsp-dcrumb');
       const db = dr.querySelector('.fsp-db');
       if (dh) {
-        const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
+        const backBtnHtml = isSheetMode
+          ? `<button type="button" class="fsp-dback" data-fsp-fb="close" title="Esc">← ${escHtml(tr('fsp.fs.backShort'))}</button>`
+          : '';
+        const nextHeadHtml = `${backBtnHtml}<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
           + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" aria-pressed="${st.isolate ? 'true' : 'false'}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
           + '<button type="button" data-fsp-fb="close" aria-label="Close" title="Esc">×</button>';
@@ -8067,6 +8286,7 @@
       const panelEl = getPanelEl();
       if (panelEl) panelEl.scrollTop = 0;
       renderFsBar();
+      renderGuideBar();
       renderPresetBar();
       renderCustPopover();
       layout(false);
@@ -8191,9 +8411,25 @@
         }
         contentW = Math.max(260, rawGridW > 0 ? rawGridW : (stageW - drawerDocked - (st.lastStagePadX || 0)));
         panelH = panelEl?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight - 60 : 720);
-        overheadH = (hdrBar?.offsetHeight || 0) + (tabsBar?.offsetHeight || 0)
-          + (scopeBar && !scopeBar.hidden ? (scopeBar.offsetHeight || 0) : 0)
-          + (topChrome?.offsetHeight || 62) + 22;
+        let stagePadY = 12;
+        let topChromeMb = 8;
+        try {
+          if (typeof getComputedStyle === 'function') {
+            if (stage) {
+              const scs = getComputedStyle(stage);
+              stagePadY = (parseFloat(scs.paddingTop) || 0) + (parseFloat(scs.paddingBottom) || 0);
+            }
+            if (topChrome) {
+              const tcs = getComputedStyle(topChrome);
+              topChromeMb = parseFloat(tcs.marginBottom) || 0;
+            }
+          }
+        } catch { }
+        const hdrH = (hdrBar && !hdrBar.hidden && hdrBar.offsetHeight > 0) ? hdrBar.offsetHeight : 0;
+        const tabsH = (tabsBar && !tabsBar.hidden) ? (tabsBar.offsetHeight || 0) : 0;
+        const scopeH = (scopeBar && !scopeBar.hidden) ? (scopeBar.offsetHeight || 0) : 0;
+        const topChromeH = topChrome ? ((topChrome.offsetHeight || 0) + topChromeMb) : 62;
+        overheadH = hdrH + tabsH + scopeH + topChromeH + Math.ceil(stagePadY) + 4;
         st.lastPanelH = panelH;
         st.lastOverheadH = overheadH;
       }
@@ -8228,6 +8464,8 @@
         panColShares: st.panColShares,
         panCardH: st.panCardH,
         prevTier: st.curTier,
+        prevGrid24Band: st.curGrid24Band,
+        prevOvTwoRow: st.lastOvTwoRow,
         openSummaryId: st.openSummaryId,
         fsId: st.fsId,
         hasSubagentActivity: ld.hasSubagentActivity,
@@ -8245,6 +8483,9 @@
 
       const tierChanged = prevTierBefore !== res.tier;
       st.curTier = res.tier;
+      if (res.grid24Band) st.curGrid24Band = res.grid24Band;
+      if (typeof res.ovTwoRow === 'boolean') st.lastOvTwoRow = res.ovTwoRow;
+      st.layoutSeq += 1;
       st.lastBoxes = res.boxes;
       st.lastPanWs = res.panColWidths;
       if (root.getAttribute('data-fsp-tier') !== res.tier) root.setAttribute('data-fsp-tier', res.tier);
@@ -8307,13 +8548,31 @@
         renderFilterBar();
         const pb = qs('#fsp-pbar');
         const auxBar = pb?.parentElement?.id === 'dock-aux-context-bar' ? pb.parentElement : null;
-        if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function') {
+        if (auxBar && typeof auxBar._requestAuxHeaderFit === 'function' && (forceContent || widthChanged)) {
           try { auxBar._requestAuxHeaderFit(); } catch { }
         }
         if (st.custOpen) renderCustPopover();
         const openQPop = qs('#fsp-qpop');
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
+        }
+        // 为存在纵向溢出列表的卡片内滚区同步底边柔和渐隐遮罩，杜绝底边露出 3px 削头残影
+        for (const id of used) {
+          const cardNode = st.cardEls[id];
+          if (!cardNode) continue;
+          const bds = cardNode.querySelectorAll?.('.fsp-bd');
+          if (!bds) continue;
+          for (const bd of bds) {
+            const updateFade = () => {
+              const hasMore = (bd.scrollHeight - bd.clientHeight > 6) && (bd.scrollTop + bd.clientHeight < bd.scrollHeight - 4);
+              toggleCls(bd, 'fsp-bd-scrollfade', hasMore);
+            };
+            updateFade();
+            if (!bd._fspScrollFadeBound && typeof bd.addEventListener === 'function') {
+              bd._fspScrollFadeBound = true;
+              bd.addEventListener('scroll', updateFade, { passive: true });
+            }
+          }
         }
       }
       scheduleDraw(isLightResize ? { lightResize: true } : null);
@@ -8662,6 +8921,17 @@
             renderPresetBar();
             if (st.custOpen) renderCustPopover();
             persistLayout(true);
+          }
+          return;
+        }
+
+        if (target?.id === 'fsp-drawer-backdrop' || target?.closest?.('#fsp-drawer-backdrop')) {
+          e.stopPropagation();
+          if (st.drawerOpen) {
+            st.drawerOpen = false;
+            renderDrawer();
+            layout(false);
+            renderFilterBar();
           }
           return;
         }
@@ -10212,21 +10482,55 @@
           if (!liveRoot || liveRoot.hidden || (panelEl && panelEl.hidden)) return;
           // 插件分隔线主动拖拽期间由 scheduleDragLightLayoutSync 单通道喂入宽度，跳过 RO 避免双源 ping-pong
           if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return;
-          let measuredW = 0;
+          const liveStage = qs('#fsp-stage') || liveRoot;
+          let measuredW = Math.round(liveStage?.clientWidth || 0);
           let measuredH = 0;
           if (Array.isArray(entries)) {
             for (const entry of entries) {
-              const ew = Math.round(entry?.contentRect?.width || 0);
               const eh = Math.round(entry?.contentRect?.height || 0);
-              if (ew > measuredW) measuredW = ew;
               if (eh > measuredH) measuredH = eh;
+              if (measuredW <= 0) {
+                const ew = Math.round(entry?.borderBoxSize?.[0]?.inlineSize || entry?.contentRect?.width || 0);
+                if (ew > measuredW) measuredW = ew;
+              }
             }
           }
           if (measuredW <= 0) return;
+          const nowTs = Date.now();
+          // 乒乓振荡阻尼熔断：若 250ms 内出现 A -> B -> A 往复且 |A - B| <= 18px，锁定 Math.min(A, B) 彻底停止抽搐
+          if (st.roOscLock) {
+            if (nowTs < st.roOscLock.until && Math.abs(measuredW - st.roOscLock.w) <= 18) {
+              return;
+            }
+            if (nowTs >= st.roOscLock.until || Math.abs(measuredW - st.roOscLock.w) > 24) {
+              st.roOscLock = null;
+            }
+          }
           const wDiff = Math.abs(measuredW - (st.lastObservedStageW || 0));
           const hDiff = measuredH > 0 ? Math.abs(measuredH - (st.lastObservedStageH || 0)) : 0;
           if (measuredH > 0) st.lastObservedStageH = measuredH;
-          if (wDiff >= 1) {
+          if (wDiff >= 2) {
+            const hist = Array.isArray(st.roWidthHistory) ? st.roWidthHistory : [];
+            const recent = hist.filter((it) => (nowTs - it.t) <= 250);
+            recent.push({ w: measuredW, t: nowTs });
+            if (recent.length > 6) recent.splice(0, recent.length - 6);
+            st.roWidthHistory = recent;
+            if (recent.length >= 3) {
+              const a = recent[recent.length - 3].w;
+              const b = recent[recent.length - 2].w;
+              const c = recent[recent.length - 1].w;
+              if (Math.abs(a - c) <= 2 && Math.abs(a - b) >= 2 && Math.abs(a - b) <= 18) {
+                const lockW = Math.min(a, b);
+                st.roOscLock = { w: lockW, until: nowTs + 600 };
+                st.roWidthHistory = [];
+                if (Math.abs((st.lastObservedStageW || 0) - lockW) >= 2) {
+                  st.roTriggeredLayoutCount += 1;
+                  scheduleLightLayout(lockW, { source: 'stage' });
+                }
+                return;
+              }
+            }
+            st.roTriggeredLayoutCount += 1;
             scheduleLightLayout(measuredW, { source: 'stage' });
             return;
           }
@@ -10475,11 +10779,33 @@
         nextLedger.isLiveStreaming
       ].join('|');
       const dataChanged = sig !== st.ledgerSig;
-      const nextRoute = String(nextLedger.route || '');
-      if (st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute) {
+      const nextRoute = String(
+        input.conversationId
+        || input.sessionId
+        || input.scan?.cascadeId
+        || input.scan?.conversation
+        || input.timeline?.cascadeId
+        || nextLedger.route
+        || ''
+      ).trim();
+      const sessionChanged = Boolean(st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute);
+      if (sessionChanged) {
         st.previewCache.clear();
         st.previewCollapsedFiles.clear();
         st.previewFeedback = null;
+        // 切换会话时彻底清空跨会话脏筛选与抽屉状态，杜绝旧会话 R39 等筛选毒化新会话总览卡
+        st.chain = [];
+        st.winScope = null;
+        st.extras = [];
+        st.selectedFmatCells = null;
+        st.selectedMemCell = null;
+        st.selReqNum = null;
+        st.drawerOpen = false;
+        st.isolate = false;
+        st.q = '';
+        st.fv += 1;
+        const qInp = qs('#fsp-q');
+        if (qInp) qInp.value = '';
         st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       }
       if (nextRoute) st.lastRouteForPreview = nextRoute;
@@ -10488,7 +10814,36 @@
       st.ledgerSig = sig;
       st.clockAnchorMs = Date.now();
       st.lastStopwatchSec = -1;
-      if (dataChanged || !wasMounted) {
+      if (dataChanged || sessionChanged || !wasMounted) {
+        // 越界自愈保护：剥离在当前会话 requests/steps 中不存在的失效 req/step 筛选节点，绝不允许把总览卡毒化成 0 请求
+        const validReqNums = new Set((nextLedger.requests || []).map((r) => String(r.n)));
+        const validStepIds = new Set((nextLedger.steps || []).map((s) => String(s.stepId)));
+        const maxReqN = (nextLedger.requests || []).reduce((m, r) => Math.max(m, Number(r.n || 0)), 0);
+        const isValidScopeNode = (node) => {
+          if (!node) return false;
+          if (node.k === 'req') return validReqNums.has(String(node.v));
+          if (node.k === 'step') return validStepIds.has(String(node.v));
+          return true;
+        };
+        const beforeChainLen = st.chain.length;
+        const beforeHasWin = Boolean(st.winScope);
+        st.chain = st.chain.filter(isValidScopeNode);
+        st.extras = st.extras.filter(isValidScopeNode);
+        if (st.winScope && st.winScope.k === 'range') {
+          const [a, b] = String(st.winScope.v || '').split('-').map(Number);
+          if (!Number.isFinite(a) || !Number.isFinite(b) || maxReqN <= 0 || a > maxReqN) {
+            st.winScope = null;
+          }
+        } else if (st.winScope && (st.winScope.k === 'req' || st.winScope.k === 'step') && !isValidScopeNode(st.winScope)) {
+          st.winScope = null;
+        }
+        if (st.selReqNum != null && !validReqNums.has(String(st.selReqNum))) {
+          st.selReqNum = null;
+        }
+        if ((beforeChainLen > 0 || beforeHasWin) && st.chain.length === 0 && !st.winScope && st.extras.length === 0) {
+          st.drawerOpen = false;
+          st.isolate = false;
+        }
         st.lastDataChangeAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
         st.rxCacheKey = '';
         st.mmCacheKey = '';
@@ -10620,6 +10975,10 @@
         totals: getLedger().totals,
         listRebuildCount: st.listRebuildCount,
         ledgerBuildCount: st.ledgerBuildCount || 0,
+        layoutSeq: st.layoutSeq || 0,
+        roTriggeredLayoutCount: st.roTriggeredLayoutCount || 0,
+        curGrid24Band: st.curGrid24Band || null,
+        lastOvTwoRow: st.lastOvTwoRow,
         pulse: st.pulse,
         unmatchedAlpha: st.unmatchedAlpha,
         selectedMemCell: st.selectedMemCell ? { ...st.selectedMemCell } : null,
@@ -10662,6 +11021,8 @@
     formatUsd,
     computeRobustPulseRatio,
     computeFullPanelLayout,
+    computeOverviewRequiredMinH,
+    resolveGrid24WidthBand,
     computeCardTier,
     pickPanoramaTier,
     createFullSessionPanelController

@@ -2006,6 +2006,12 @@
   let sessionViewsLayoutObserver = null;
   let sessionViewsScrollListenersBound = false;
   let sessionViewsAppliedInset = null;
+  let studioSessionActive = false;
+  let prevDockStateBeforeStudio = null;
+  let pageDockLayoutObserver = null;
+  let pageDockObservedEls = [];
+  let pageDockWinResizeBound = false;
+  let pageDockHiddenConvEl = null;
   const SESSION_VIEWS_BAR_HEIGHT = 36;
   // 侧边上下文面板会把宿主会话层抬到 40；四视角常驻 UI 必须再高一层，
   // 否则打开上下文看板时四界面会被盖掉。仍低于上下文面板自身的浮层。
@@ -12145,15 +12151,7 @@
         auxHeaderResizeObs.observe(bar);
       } catch { }
     }
-    if (auxHeaderResizeObs) {
-      try {
-        const fspRoot = el('fsp-root');
-        if (fspRoot && !fspRoot._agAuxHeaderObserved) {
-          fspRoot._agAuxHeaderObserved = true;
-          auxHeaderResizeObs.observe(fspRoot);
-        }
-      } catch { }
-    }
+    // 不再监听 fspRoot：卡片区高度变化与顶栏折行解耦，彻底阻断顶栏与工作台互踢死循环
   }
 
   function measureHostTopRightButtonOverlap(barRect) {
@@ -12340,8 +12338,36 @@
     }
   }
 
+  function isSessionFourViewsBarVisible() {
+    return Boolean(
+      studioSessionActive
+      || (sessionFourViewsEnabled && sessionTabsHostEl && !sessionTabsHostEl.hidden && sessionTabsHostEl.isConnected !== false)
+      || document.documentElement?.getAttribute?.('data-om-session-tabs-visible') === 'true'
+    );
+  }
+
+  function syncFourViewsPageBackVisibility() {
+    const fourViewsVisible = isSessionFourViewsBarVisible();
+    if (host) {
+      if (fourViewsVisible) setAttrIfChanged(host, 'data-session-four-views-visible', 'true');
+      else removeAttrIfPresent(host, 'data-session-four-views-visible');
+    }
+    const showStandalonePageBack = Boolean((panelDockMode === 'page' || dockPosition === 'page') && !dockFallbackReason && !fourViewsVisible);
+    const pageActions = el('dock-page-actions');
+    if (pageActions) {
+      pageActions.hidden = !showStandalonePageBack;
+      pageActions.style.display = showStandalonePageBack ? 'block' : 'none';
+    }
+    const pageBackBtn = el('btn-dock-page-back');
+    if (pageBackBtn) {
+      pageBackBtn.hidden = !showStandalonePageBack;
+    }
+    return fourViewsVisible;
+  }
+
   function syncDockPositionUi(opts = {}) {
-    const formSig = `${topbarMode}|${panelDockMode}|${dockPosition}|${displayMode}|${autoHideTopbarOnDockedPanel ? 1 : 0}|${isTopbarHidden ? 1 : 0}|${dockFallbackReason || ''}|${currentPanelLanguage}`;
+    const fourViewsVisible = syncFourViewsPageBackVisibility();
+    const formSig = `${topbarMode}|${panelDockMode}|${dockPosition}|${displayMode}|${autoHideTopbarOnDockedPanel ? 1 : 0}|${isTopbarHidden ? 1 : 0}|${dockFallbackReason || ''}|${currentPanelLanguage}|${fourViewsVisible ? 1 : 0}|${studioSessionActive ? 1 : 0}`;
     const needFormUpdate = Boolean(opts?.force) || formSig !== lastDockPosFormSig;
     if (needFormUpdate) {
       lastDockPosFormSig = formSig;
@@ -12430,14 +12456,16 @@
           noteEl.textContent = '';
         }
       }
+      const showStandalonePageBack = Boolean((panelDockMode === 'page' || dockPosition === 'page') && !dockFallbackReason && !fourViewsVisible);
       const pageActions = el('dock-page-actions');
       if (pageActions) {
-        pageActions.style.display = (panelDockMode === 'page' || dockPosition === 'page') ? 'block' : 'none';
+        pageActions.hidden = !showStandalonePageBack;
+        pageActions.style.display = showStandalonePageBack ? 'block' : 'none';
       }
-      // “返回聊天”按钮仅在独立页面模式且未回退时显示
+      // “返回聊天”按钮仅在关闭四界面横条且处于独立页面模式且未回退时显示；四界面横条可见时彻底隐藏避免浪费 30px 废行
       const pageBackBtn = el('btn-dock-page-back');
       if (pageBackBtn) {
-        pageBackBtn.hidden = !((panelDockMode === 'page' || dockPosition === 'page') && !dockFallbackReason);
+        pageBackBtn.hidden = !showStandalonePageBack;
       }
       const wakeBtn = el('badge-dock-wake');
       if (wakeBtn) {
@@ -14544,19 +14572,16 @@
       removeTopbarWorkspaceControls();
     }
 
-    // 独立页面模式
+    // 独立页面模式 / 四界面完整工作台舞台精确定位（严禁 static 插入 convView.parentElement 挤压原生聊天或钻入宿主标题栏下）
     if (dockPosition === 'page') {
-      const editorEl = findEditorPageContainer();
-      if (editorEl) {
-        if (host.parentElement !== editorEl) {
-          if (editorEl.firstChild) editorEl.insertBefore(host, editorEl.firstChild);
-          else editorEl.appendChild(host);
+      const pageGeom = measurePageStageGeometry({ respectSessionTabs: true });
+      if (pageGeom) {
+        if (document.body && host.parentElement !== document.body) {
+          document.body.appendChild(host);
         }
         host.setAttribute('data-dock', 'page');
-        host.style.right = '';
-        host.style.top = '';
-        host.style.bottom = '';
-        host.style.position = 'static';
+        syncPageDockGeometry(pageGeom);
+        ensurePageDockLayoutObserver();
         syncDockPositionUi();
         syncDockedPanelsAttribute();
         ensureComposerStatusBarMounted();
@@ -14565,6 +14590,7 @@
       }
       dockFallbackReason = 'page';
     }
+    cleanupPageDockHostInlineStyles();
 
     // 常态 (flow) 与 缩略态 (compact)：
     // 始终内联锚定在会话标题栏右侧工具组内，宿主原生 ⋮ 的紧左侧！从左往右：插件 -> 宿主 ⋮ -> 打开 IDE
@@ -19122,8 +19148,14 @@
     }
   });
   el('btn-dock-page-back')?.addEventListener('click', () => {
+    if (studioSessionActive || activeSessionViewTab === 'studio') {
+      switchSessionViewTab('chat');
+      return;
+    }
     setPanelDockMode('popover', { persist: true });
     setDockPosition('flow', { persist: true });
+    showPanel('none', { immediate: true });
+    cleanupPageDockHostInlineStyles();
   });
   el('dock-aux-session-select')?.addEventListener('change', (ev) => {
     const val = String(ev?.target?.value || '').trim();
@@ -25353,9 +25385,14 @@
       return;
     }
     if (dockPosition === 'page' && !dockFallbackReason) {
+      if (studioSessionActive || activeSessionViewTab === 'studio') {
+        switchSessionViewTab('chat');
+        return;
+      }
       setPanelDockMode('popover', { persist: true });
       setDockPosition('flow', { persist: true });
       showPanel('none', { immediate: true });
+      cleanupPageDockHostInlineStyles();
       return;
     }
     if (pinnedAuxDockActive || nativeAuxForceKeptOpen) {
@@ -38140,12 +38177,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           closePanelPicker();
           return;
         }
+        if (studioSessionActive || activeSessionViewTab === 'studio') {
+          e.preventDefault?.();
+          e.stopPropagation?.();
+          switchSessionViewTab('chat');
+          hideContextTooltip();
+          closePanelPicker();
+          return;
+        }
         if (panelOpenNow && dockPosition === 'page' && !dockFallbackReason) {
           e.preventDefault?.();
           e.stopPropagation?.();
           setPanelDockMode('popover', { persist: true });
           setDockPosition('flow', { persist: true });
           showPanel('none', { immediate: true });
+          cleanupPageDockHostInlineStyles();
           syncHostStackingElevation(false);
           hideContextTooltip();
           closePanelPicker();
@@ -47250,8 +47296,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function closeCompactFullPanelOverlay() {
     compactFullOverlayOpen = false;
-    try { showPanel?.('none'); } catch { }
+    try { showPanel?.('none', { immediate: true }); } catch { }
     try { host?.removeAttribute?.('data-compact-full-overlay'); } catch { }
+    try { host?.removeAttribute?.('data-studio-stage-overlay'); } catch { }
+    try {
+      if (host?.style) {
+        host.style.position = '';
+        host.style.left = '';
+        host.style.top = '';
+        host.style.right = '';
+        host.style.bottom = '';
+        host.style.width = '';
+        host.style.height = '';
+        host.style.maxHeight = '';
+        host.style.zIndex = '';
+      }
+    } catch { }
     try { compactFullOverlayCloseBar?.remove?.(); } catch { }
     compactFullOverlayCloseBar = null;
     if (displayMode === 'compact') {
@@ -47262,7 +47322,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { syncPanelSwitchCompactButton(); } catch { }
   }
 
-  function toggleCompactFullPanelOverlay(forceNext) {
+  function toggleCompactFullPanelOverlay(forceNext, opts = {}) {
     if (displayMode !== 'compact') {
       // 完整模式下直接确保完整面板可见并聚焦当前会话视图
       closeCompactFullPanelOverlay();
@@ -47279,17 +47339,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     ensureCompactFullOverlayStyles();
     compactFullOverlayOpen = true;
+    const fromStudioTab = Boolean(opts?.fromStudioTab);
     try {
       if (host.parentElement !== document.body && document.body) {
         document.body.appendChild(host);
       }
-      host.setAttribute('data-compact-full-overlay', 'true');
-      host.setAttribute('data-display-mode', 'full');
-      host.setAttribute('data-dock', 'aux');
-      host.setAttribute('data-aux-view', 'plugin');
-      host.setAttribute('data-aux-collapsed', 'false');
-      host.hidden = false;
-      if (!compactFullOverlayCloseBar && document.body) {
+      if (fromStudioTab) {
+        host.removeAttribute('data-compact-full-overlay');
+        host.setAttribute('data-studio-stage-overlay', 'true');
+        host.setAttribute('data-display-mode', 'full');
+        host.setAttribute('data-dock', 'page');
+        host.hidden = false;
+        syncPageDockGeometry(opts?.stageGeom || measurePageStageGeometry({ respectSessionTabs: true }));
+      } else {
+        host.removeAttribute('data-studio-stage-overlay');
+        host.setAttribute('data-compact-full-overlay', 'true');
+        host.setAttribute('data-display-mode', 'full');
+        host.setAttribute('data-dock', 'aux');
+        host.setAttribute('data-aux-view', 'plugin');
+        host.setAttribute('data-aux-collapsed', 'false');
+        host.hidden = false;
+      }
+      if (!fromStudioTab && !compactFullOverlayCloseBar && document.body) {
         const bar = document.createElement('div');
         bar.id = 'ag-compact-full-overlay-bar';
         bar.setAttribute('data-testid', 'ag-compact-full-overlay-bar');
@@ -50333,7 +50404,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function normalizeSessionViewTabKey(raw) {
     const k = String(raw || 'chat').trim().toLowerCase();
-    if (k === 'trace' || k === 'stream') return k;
+    if (k === 'trace' || k === 'stream' || k === 'studio') return k;
     if (k === 'context') return 'context';
     if (k === 'collab' || k === 'squad') return 'collab';
     return 'chat';
@@ -50379,8 +50450,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         align-items: center;
         justify-content: flex-start;
         gap: 2px;
-        padding: 0 6px;
-        margin-top: 2px;
+        padding: 2px 6px 0;
+        margin-top: 0;
         box-sizing: border-box;
         background: transparent;
         border-bottom: 0;
@@ -50436,7 +50507,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         cursor: pointer;
         outline: none;
         white-space: nowrap;
-        transition: color 140ms ease, background-color 140ms ease;
+        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .om-st-tab:active {
+        transform: scale(0.97);
       }
       .om-st-tab:hover {
         color: var(--om-st-text);
@@ -50522,7 +50596,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         line-height: 1;
         cursor: pointer;
         outline: none;
-        transition: color 140ms ease, background-color 140ms ease;
+        transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .om-st-tab:active {
+        transform: scale(0.97);
       }
       .om-st-more-btn:hover,
       .om-st-more-btn[aria-expanded="true"] {
@@ -50746,7 +50823,210 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       setStylePropIfChanged(stage, 'width', px(geom.width));
       setStylePropIfChanged(stage, 'height', px(geom.stageHeight));
     }
+    if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
+      syncPageDockGeometry(geom);
+    }
     return true;
+  }
+
+  function isSessionTabsBarVisibleNow() {
+    if (!sessionTabsHostEl || !sessionTabsHostEl.isConnected) return false;
+    if (sessionTabsOverlayRootEl && sessionTabsOverlayRootEl.style?.display === 'none') return false;
+    return true;
+  }
+
+  function measurePageStageGeometry(opts = {}) {
+    const respectSessionTabs = opts.respectSessionTabs !== false;
+    const svGeom = measureSessionViewsGeometry();
+    if (svGeom && svGeom.width >= 24) {
+      const withTabs = respectSessionTabs && isSessionTabsBarVisibleNow();
+      const top = withTabs ? svGeom.stageTop : svGeom.barTop;
+      const bottom = Math.round(svGeom.convRect?.bottom || (top + svGeom.stageHeight));
+      const height = Math.max(180, bottom - top);
+      return {
+        left: svGeom.left,
+        top,
+        width: svGeom.width,
+        height,
+        barTop: svGeom.barTop,
+        stageTop: svGeom.stageTop,
+        stageHeight: svGeom.stageHeight,
+        convRect: svGeom.convRect || null,
+        fromSessionViews: true
+      };
+    }
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+    const mainRectInfo = typeof globalThis?.AGInsightsAndViews?.computeMainContentRect === 'function'
+      ? globalThis.AGInsightsAndViews.computeMainContentRect(document, window, null)
+      : null;
+    const minSafeTop = Number(mainRectInfo?.titleBarBottom || 0);
+    const editorEl = findEditorPageContainer();
+    let er = null;
+    try { er = editorEl?.getBoundingClientRect?.() || null; } catch { er = null; }
+    if (er && er.width >= 120 && er.height >= 120) {
+      const top = Math.max(minSafeTop, Math.round(er.top));
+      const bottom = Math.min(vh, Math.round(er.bottom));
+      return {
+        left: Math.max(0, Math.round(er.left)),
+        top,
+        width: Math.max(240, Math.round(er.width)),
+        height: Math.max(180, bottom - top),
+        barTop: top,
+        stageTop: top,
+        stageHeight: Math.max(180, bottom - top),
+        convRect: er,
+        fromSessionViews: false
+      };
+    }
+    if (mainRectInfo && mainRectInfo.width >= 120 && mainRectInfo.height >= 120) {
+      const top = Math.max(minSafeTop, Math.round(mainRectInfo.top || 0));
+      return {
+        left: Math.max(0, Math.round(mainRectInfo.left || 0)),
+        top,
+        width: Math.max(240, Math.round(mainRectInfo.width)),
+        height: Math.max(180, Math.round(vh - top)),
+        barTop: top,
+        stageTop: top,
+        stageHeight: Math.max(180, Math.round(vh - top)),
+        convRect: null,
+        fromSessionViews: false
+      };
+    }
+    return {
+      left: 0,
+      top: minSafeTop,
+      width: vw,
+      height: Math.max(180, vh - minSafeTop),
+      barTop: minSafeTop,
+      stageTop: minSafeTop,
+      stageHeight: Math.max(180, vh - minSafeTop),
+      convRect: null,
+      fromSessionViews: false
+    };
+  }
+
+  function syncPageDockGeometry(geomOverride = null) {
+    const isPageOrStudio = Boolean(
+      studioSessionActive
+      || (dockPosition === 'page' && !dockFallbackReason)
+      || host?.getAttribute?.('data-studio-stage-overlay') === 'true'
+    );
+    if (!isPageOrStudio || !host || !host.style) return false;
+    let rect = null;
+    if (geomOverride && typeof geomOverride.stageTop === 'number' && typeof geomOverride.stageHeight === 'number') {
+      const withTabs = isSessionTabsBarVisibleNow();
+      const top = withTabs ? geomOverride.stageTop : (geomOverride.barTop ?? geomOverride.stageTop);
+      const bottom = Math.round(geomOverride.convRect?.bottom || (geomOverride.stageTop + geomOverride.stageHeight));
+      rect = {
+        left: Math.max(0, Math.round(geomOverride.left)),
+        top: Math.max(0, Math.round(top)),
+        width: Math.max(240, Math.round(geomOverride.width)),
+        height: Math.max(180, Math.round(bottom - top))
+      };
+    } else {
+      const measured = measurePageStageGeometry({ respectSessionTabs: true });
+      if (!measured) return false;
+      rect = {
+        left: Math.max(0, Math.round(measured.left)),
+        top: Math.max(0, Math.round(measured.top)),
+        width: Math.max(240, Math.round(measured.width)),
+        height: Math.max(180, Math.round(measured.height))
+      };
+    }
+    const prevW = parseInt(host.style.width, 10) || 0;
+    const prevH = parseInt(host.style.height, 10) || 0;
+    setStylePropIfChanged(host, 'position', 'fixed');
+    setStylePropIfChanged(host, 'left', `${rect.left}px`);
+    setStylePropIfChanged(host, 'top', `${rect.top}px`);
+    setStylePropIfChanged(host, 'width', `${rect.width}px`);
+    setStylePropIfChanged(host, 'height', `${rect.height}px`);
+    setStylePropIfChanged(host, 'right', 'auto');
+    setStylePropIfChanged(host, 'bottom', 'auto');
+    setStylePropIfChanged(host, 'maxHeight', `${rect.height}px`);
+    setStylePropIfChanged(host, 'zIndex', String(CONTEXT_PANEL_STACK_LEVEL));
+    // 原地隐藏原生 convView（不改变其占位几何，彻底避免露半截原生聊天与四界面条漂移）
+    const anchor = findSessionFourViewsAnchor();
+    if (anchor?.convView) {
+      pageDockHiddenConvEl = anchor.convView;
+      sessionViewHiddenConvEl = anchor.convView;
+      try {
+        anchor.convView.setAttribute('data-om-session-chat-hidden', 'true');
+        anchor.convView.setAttribute('inert', '');
+        anchor.convView.setAttribute('aria-hidden', 'true');
+      } catch { }
+    }
+    if ((Math.abs(prevW - rect.width) >= 2 || Math.abs(prevH - rect.height) >= 2) && fullSessionPanelCtrl && typeof fullSessionPanelCtrl.layout === 'function') {
+      try {
+        const panelEl = el('panel');
+        if (panelEl && !panelEl.hidden) fullSessionPanelCtrl.layout(false);
+      } catch { }
+    }
+    return true;
+  }
+
+  function ensurePageDockLayoutObserver() {
+    if (typeof document === 'undefined') return;
+    if (!pageDockWinResizeBound && typeof window !== 'undefined') {
+      pageDockWinResizeBound = true;
+      const onWinResize = () => {
+        if (state.disposed) return;
+        if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
+          syncPageDockGeometry();
+        }
+      };
+      window.addEventListener('resize', onWinResize, { passive: true });
+      const dispose = () => {
+        try { window.removeEventListener('resize', onWinResize); } catch { }
+        pageDockWinResizeBound = false;
+      };
+      activeDisposers.add(dispose);
+      earlyDisposeHooks.push(dispose);
+    }
+    if (typeof ResizeObserver !== 'function') return;
+    const anchor = findSessionFourViewsAnchor();
+    const targets = [anchor?.parent, anchor?.convView, anchor?.headerEl].filter(Boolean);
+    const same = targets.length === pageDockObservedEls.length && targets.every((n, i) => n === pageDockObservedEls[i]);
+    if (same && pageDockLayoutObserver) return;
+    try { pageDockLayoutObserver?.disconnect?.(); } catch { }
+    pageDockLayoutObserver = null;
+    pageDockObservedEls = targets;
+    if (!targets.length) return;
+    try {
+      pageDockLayoutObserver = new ResizeObserver(() => {
+        if (state.disposed || wsActiveDragging) return;
+        if (studioSessionActive || (dockPosition === 'page' && !dockFallbackReason)) {
+          syncPageDockGeometry();
+        }
+      });
+      for (const t of targets) pageDockLayoutObserver.observe(t);
+    } catch {
+      pageDockLayoutObserver = null;
+    }
+  }
+
+  function cleanupPageDockHostInlineStyles() {
+    try { pageDockLayoutObserver?.disconnect?.(); } catch { }
+    pageDockLayoutObserver = null;
+    pageDockObservedEls = [];
+    if (host?.style && !compactFullOverlayOpen) {
+      if (host.style.position === 'fixed') host.style.position = '';
+      if (host.style.left) host.style.left = '';
+      if (host.style.top) host.style.top = '';
+      if (host.style.width) host.style.width = '';
+      if (host.style.height) host.style.height = '';
+      if (host.style.right === 'auto') host.style.right = '';
+      if (host.style.bottom === 'auto') host.style.bottom = '';
+      if (host.style.maxHeight) host.style.maxHeight = '';
+      if (host.style.zIndex === String(CONTEXT_PANEL_STACK_LEVEL)) host.style.zIndex = '';
+    }
+    if (pageDockHiddenConvEl && activeSessionViewTab === 'chat') {
+      clearSessionViewsChatOverlayState(pageDockHiddenConvEl);
+      if (sessionViewHiddenConvEl === pageDockHiddenConvEl) sessionViewHiddenConvEl = null;
+      pageDockHiddenConvEl = null;
+    } else if (activeSessionViewTab !== 'studio') {
+      pageDockHiddenConvEl = null;
+    }
   }
 
   function positionSessionViewsOverlay() {
@@ -50863,15 +51143,22 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function applySessionViewsContentInset(convView) {
-    try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
     const scroller = resolveSessionChatScroller(convView);
-    if (!scroller) return;
+    if (!scroller) {
+      try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+      try { syncFourViewsPageBackVisibility(); } catch { }
+      return;
+    }
     if (sessionViewsAppliedInset && sessionViewsAppliedInset.el === scroller) {
+      try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+      try { syncFourViewsPageBackVisibility(); } catch { }
       // 宿主重渲染可能覆盖内联样式，这里只做轻量校验，避免每次同步都触发重排
       if (String(scroller.style.paddingTop || '') === String(sessionViewsAppliedInset.appliedPadding || '')) return;
       sessionViewsAppliedInset = null;
     }
     releaseSessionViewsContentInset();
+    try { document.documentElement?.setAttribute?.('data-om-session-tabs-visible', 'true'); } catch { }
+    try { syncFourViewsPageBackVisibility(); } catch { }
     const hasRecordedOrig = scroller.hasAttribute?.('data-om-inset-orig-pt');
     const prevPadding = hasRecordedOrig
       ? (scroller.getAttribute('data-om-inset-orig-pt') || '')
@@ -50896,6 +51183,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function releaseSessionViewsContentInset() {
     try { document.documentElement?.removeAttribute?.('data-om-session-tabs-visible'); } catch { }
+    try { syncFourViewsPageBackVisibility(); } catch { }
     const rec = sessionViewsAppliedInset;
     sessionViewsAppliedInset = null;
     if (!rec || !rec.el) return;
@@ -52222,32 +52510,107 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch (err) { }
   }
 
-  function switchSessionViewTab(nextTabRaw, opts = {}) {
-    if (nextTabRaw === 'studio') {
-      closeSessionTabsMoreMenu();
-      // 独立工作台不能挂在已收起的辅助栏内。先恢复原生会话，关闭时仍由原有 Esc 路径接管。
-      switchSessionViewTab('chat');
-      if (displayMode === 'compact') {
-        toggleCompactFullPanelOverlay(true);
-      } else {
-        host.hidden = false;
-        setDockPosition('page', { persist: false });
-        switchContextTab('session');
-        showPanel('context');
-        renderSessionBentoSections({ force: true });
-      }
-      return getSessionFourViewsState();
+  function exitSessionStudioMode(opts = {}) {
+    const wasStudio = Boolean(studioSessionActive);
+    const wasCompactOverlay = Boolean(compactFullOverlayOpen);
+    const wasPageDock = Boolean(dockPosition === 'page' && !dockFallbackReason);
+    if (!wasStudio && !wasCompactOverlay && !wasPageDock) return false;
+    studioSessionActive = false;
+    try { host?.removeAttribute?.('data-session-studio-active'); } catch { }
+    try { host?.removeAttribute?.('data-studio-stage-overlay'); } catch { }
+    if (wasCompactOverlay) {
+      closeCompactFullPanelOverlay();
     }
+    const prev = prevDockStateBeforeStudio;
+    prevDockStateBeforeStudio = null;
+    try { showPanel('none', { immediate: true }); } catch { }
+    if (prev) {
+      const targetPanelDock = VALID_PANEL_DOCK_MODES.includes(prev.panelDockMode) && prev.panelDockMode !== 'page'
+        ? prev.panelDockMode
+        : 'popover';
+      if (prev.topbarMode && VALID_TOPBAR_MODES.includes(prev.topbarMode) && topbarMode !== prev.topbarMode) {
+        setTopbarMode(prev.topbarMode, { persist: false });
+      }
+      setPanelDockMode(targetPanelDock, { persist: false });
+      if (displayMode === 'compact') {
+        host.hidden = true;
+      } else if (typeof prev.hostHidden === 'boolean') {
+        host.hidden = prev.hostHidden;
+      }
+    } else if (wasPageDock) {
+      setPanelDockMode('popover', { persist: false });
+    }
+    cleanupPageDockHostInlineStyles();
+    syncFourViewsPageBackVisibility();
+    syncHostStackingElevation(false);
+    syncSessionViewsOverlayStacking(false);
+    return true;
+  }
+
+  function switchSessionViewTab(nextTabRaw, opts = {}) {
     const nextTab = normalizeSessionViewTabKey(nextTabRaw);
     const prevTab = activeSessionViewTab;
     closeSessionTabsMoreMenu();
     const anchor = findSessionFourViewsAnchor();
     if (!sessionFourViewsEnabled) {
+      exitSessionStudioMode();
       activeSessionViewTab = 'chat';
       restoreConversationScrollPositions(anchor?.convView || sessionViewHiddenConvEl);
       return { tab: 'chat', mounted: false };
     }
-    if (prevTab !== 'chat' && prevTab !== nextTab) {
+    if (nextTab === 'studio') {
+      cancelNativeSwarmMountAttempts();
+      try { restoreNativeSwarmView(); } catch { }
+      if (prevTab !== 'chat' && prevTab !== 'studio') {
+        try { sessionViewHandles[prevTab]?.setActive?.(false); } catch { }
+      }
+      if (!studioSessionActive) {
+        prevDockStateBeforeStudio = {
+          panelDockMode,
+          dockPosition,
+          topbarMode,
+          hostHidden: Boolean(host?.hidden)
+        };
+      }
+      activeSessionViewTab = 'studio';
+      studioSessionActive = true;
+      if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
+      for (const k of ['trace', 'context', 'stream', 'collab']) {
+        if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
+      }
+      if (anchor?.convView) {
+        sessionViewHiddenConvEl = anchor.convView;
+        pageDockHiddenConvEl = anchor.convView;
+        try {
+          anchor.convView.setAttribute('data-om-session-chat-hidden', 'true');
+          anchor.convView.setAttribute('inert', '');
+          anchor.convView.setAttribute('aria-hidden', 'true');
+        } catch { }
+      }
+      syncSessionTabsUiSelection();
+      const geom = positionSessionViewsOverlay() || measureSessionViewsGeometry();
+      if (displayMode === 'compact') {
+        toggleCompactFullPanelOverlay(true, { fromStudioTab: true, stageGeom: geom });
+      } else {
+        host.hidden = false;
+        host.setAttribute('data-session-studio-active', 'true');
+        setDockPosition('page', { persist: false });
+        syncFourViewsPageBackVisibility();
+        switchContextTab('session');
+        showPanel('context', { immediate: true });
+        syncPageDockGeometry(geom);
+        syncAuxHeaderMerge(false);
+        renderSessionBentoSections({ force: true });
+      }
+      syncSessionViewsOverlayStacking(false);
+      return getSessionFourViewsState();
+    }
+
+    // 切离 studio（或任意独立 page/精简工作台浮层）时先彻底卸载完整工作台，绝不软锁死目标页签
+    if (studioSessionActive || compactFullOverlayOpen || (dockPosition === 'page' && !dockFallbackReason)) {
+      exitSessionStudioMode();
+    }
+    if (prevTab !== 'chat' && prevTab !== 'studio' && prevTab !== nextTab) {
       try { sessionViewHandles[prevTab]?.setActive?.(false); } catch { }
     }
     activeSessionViewTab = nextTab;
@@ -52261,8 +52624,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
       }
       // 不触发位移：原生会话节点全程留在原位，只解除视觉覆盖与交互隔离，滚动位置自然保活
-      clearSessionViewsChatOverlayState(anchor?.convView || sessionViewHiddenConvEl);
+      clearSessionViewsChatOverlayState(anchor?.convView || sessionViewHiddenConvEl || pageDockHiddenConvEl);
       sessionViewHiddenConvEl = null;
+      pageDockHiddenConvEl = null;
       scheduleSessionViewsPosition();
     } else {
       if (anchor?.convView) {
@@ -52296,6 +52660,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 旧会话的 Swarm iframe 绑定了旧 conversationId，必须丢弃，且取消尚未完成的挂载重试
     cancelNativeSwarmMountAttempts();
     try { restoreNativeSwarmView(); } catch { }
+    if (studioSessionActive) {
+      exitSessionStudioMode();
+    }
     const anchor = findSessionFourViewsAnchor();
     for (const k of ['trace', 'context', 'stream', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
@@ -52323,6 +52690,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function unmountSessionFourViews() {
     cancelNativeSwarmMountAttempts();
     try { restoreNativeSwarmView(); } catch { }
+    if (studioSessionActive) {
+      exitSessionStudioMode();
+    }
     const anchor = findSessionFourViewsAnchor();
     for (const k of ['trace', 'context', 'stream', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
@@ -52376,6 +52746,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } else {
       syncSessionFourViewsHost();
     }
+    try { syncFourViewsPageBackVisibility(); } catch { }
     try { renderContextSettingsUI?.(); } catch { }
     try { hostSettingsCtrl?.sync?.(); } catch { }
     if (opts.persist !== false && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
@@ -52952,7 +53323,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     syncHostSettingsThemeAttrs?.();
     syncSessionTabsUiSelection();
-    if (activeSessionViewTab !== 'chat') {
+    if (activeSessionViewTab === 'studio') {
+      const geom = positionSessionViewsOverlay();
+      if (geom) syncPageDockGeometry(geom);
+    } else if (activeSessionViewTab !== 'chat') {
       renderSessionViewPane(activeSessionViewTab, { force: false });
     }
   }
@@ -66089,6 +66463,9 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getSessionFourViewsEnabled: () => sessionFourViewsEnabled,
     switchSessionViewTab: (tab, opts = {}) => switchSessionViewTab(tab, opts),
     getSessionFourViewsState: () => getSessionFourViewsState(),
+    getFullSessionPanelStateForTest: () => fullSessionPanelCtrl?.getState?.() || null,
+    renderSessionBentoSectionsForTest: (opts = {}) => renderSessionBentoSections({ force: true, ...(opts || {}) }),
+    triggerScanForTest: () => (typeof poll === 'function' ? poll() : null),
     simulateConversationSwitchForTest: (nextSessionId, opts = {}) => simulateConversationSwitchForTest(nextSessionId, opts),
     setSessionViewsDataForTest: (dataOverride) => {
       sessionViewsMockDataOverrideForTest = dataOverride || null;
