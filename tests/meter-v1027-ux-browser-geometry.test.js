@@ -857,7 +857,36 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         custEscReturned = Boolean(document.activeElement?.classList?.contains?.('fsp-cbtn'));
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned };
+      // 验证向下滚动后，滚出视口上方的 Canvas（rect.bottom < 0）被真实裁剪而非逃逸裁剪空转
+      const panelEl = document.getElementById('panel');
+      let scrollCullInfo = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.height = '420px';
+        panelEl.style.maxHeight = '420px';
+        panelEl.style.overflowY = 'auto';
+        window.__fspCtrl.layout(true);
+        await new Promise((r) => setTimeout(r, 90));
+        const totalCanvases = document.querySelectorAll('#fsp-root canvas[data-fsp-v]').length;
+        panelEl.scrollTop = Math.max(600, panelEl.scrollHeight - panelEl.clientHeight);
+        panelEl.dispatchEvent(new Event('scroll'));
+        await new Promise((r) => setTimeout(r, 120));
+        const stScrolled = window.__fspCtrl.getState();
+        const pRect = panelEl.getBoundingClientRect();
+        const visTop = Math.max(0, pRect.top);
+        const aboveCount = Array.from(document.querySelectorAll('#fsp-root canvas[data-fsp-v]')).filter((cv) => {
+          const r = cv.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.bottom < (visTop - 48);
+        }).length;
+        scrollCullInfo = {
+          totalCanvases,
+          aboveCount,
+          viewportCount: stScrolled.lastViewportCanvasCount,
+          culledCount: stScrolled.lastCulledCanvasCount
+        };
+        panelEl.scrollTop = 0;
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -887,6 +916,9 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.qExpAfterTab, 'false', '按 Tab 离开搜索框时必须自动收起弹层防止遮挡卡片');
     assert.equal(res.custFocusPreserved, true, '自定义卡片弹层内切换卡片开关重绘后必须保留焦点在原开关上');
     assert.equal(res.custEscReturned, true, '按 Esc 关闭自定义卡片弹层后焦点必须归还给 .fsp-cbtn');
+    assert.ok(res.scrollCullInfo && res.scrollCullInfo.aboveCount > 0, `矮视口向下滚动后应有滚出顶部的 Canvas: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.ok(res.scrollCullInfo.culledCount >= res.scrollCullInfo.aboveCount, `滚出视口上方（rect.bottom < 0）的 Canvas 必须全部被裁剪: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.ok(res.scrollCullInfo.viewportCount < res.scrollCullInfo.totalCanvases, `视口裁剪生效后实际绘制数必须严格小于总 Canvas 数: ${JSON.stringify(res.scrollCullInfo)}`);
   } finally {
     cleanup();
   }

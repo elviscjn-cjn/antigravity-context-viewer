@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * 轻量 MCP Stdio 保活入口 (sidecars/panel/mcp-entry.mjs)
+ * 轻量 MCP Stdio 保活与可选 Remote Control 桥接入口 (sidecars/panel/mcp-entry.mjs)
  * 职责：
- * 1. `tools/list` 返回空数组 `[]`，不向模型暴露工具定义；
- * 2. 在 Antigravity Desktop 上检测到 Sidecar 租约存活时保持静默保活；
- * 3. 当用户在 Customizations 中关闭插件开关导致 `stdin` 结束时，及时退出并释放资源。
+ * 1. 默认保活模式：`tools/list` 返回空数组 `[]`，不向模型暴露工具定义；
+ * 2. 显式开启 Remote Control 模式（`AG_METER_REMOTE_MCP=1` 或 `--remote-control`）：
+ *    自动桥接至 `lib/meter-mcp.js`，提供脱敏多账号配额查询、MCP App 面板与受控切号联动（默认仍 100% 只读）；
+ * 3. 当用户在 Customizations 中关闭插件开关导致 `stdin` 结束或管道断开时，及时退出并释放资源。
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -23,6 +24,29 @@ const resolvePluginModule = (filename) => {
 };
 const { getStateDir } = require(resolvePluginModule('asar-engine.js'));
 const { PROJECT_VERSION } = require(resolvePluginModule('modules-config.js'));
+
+let cachedRemoteMcpModule = null;
+function loadRemoteMcpModule() {
+  if (cachedRemoteMcpModule) return cachedRemoteMcpModule;
+  const modPath = resolvePluginModule('meter-mcp.js');
+  if (!existsSync(modPath)) return null;
+  cachedRemoteMcpModule = require(modPath);
+  return cachedRemoteMcpModule;
+}
+
+export function isRemoteControlMcpEnabled(env = process.env, argv = process.argv) {
+  const flagEnv = String(env?.AG_METER_REMOTE_MCP || '').trim().toLowerCase();
+  if (flagEnv === '1' || flagEnv === 'true' || flagEnv === 'yes') return true;
+  if (flagEnv === '0' || flagEnv === 'false' || flagEnv === 'no') return false;
+  return Array.isArray(argv) && argv.includes('--remote-control');
+}
+
+export function isRemoteSwitchAllowed(env = process.env, argv = process.argv) {
+  const flagEnv = String(env?.AG_METER_ALLOW_REMOTE_SWITCH || '').trim().toLowerCase();
+  if (flagEnv === '1' || flagEnv === 'true' || flagEnv === 'yes') return true;
+  if (flagEnv === '0' || flagEnv === 'false' || flagEnv === 'no') return false;
+  return Array.isArray(argv) && argv.includes('--allow-remote-switch');
+}
 
 const LEASE_TTL_MS = 12_000;
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
@@ -97,6 +121,10 @@ export function handleMcpJsonRpcMessage(msg) {
     return hasId ? { jsonrpc: '2.0', id, result: { resources: [] } } : null;
   }
 
+  if (method === 'resources/templates/list') {
+    return hasId ? { jsonrpc: '2.0', id, result: { resourceTemplates: [] } } : null;
+  }
+
   if (method === 'prompts/list') {
     return hasId ? { jsonrpc: '2.0', id, result: { prompts: [] } } : null;
   }
@@ -111,25 +139,68 @@ export function handleMcpJsonRpcMessage(msg) {
   return null;
 }
 
-const isDirectExecution = (() => {
-  if (!process.argv[1]) return false;
-  try {
-    return resolve(fileURLToPath(import.meta.url)).toLowerCase() === resolve(process.argv[1]).toLowerCase();
-  } catch {
-    return false;
+/**
+ * 统一入口消息调度：默认保活模式返回零工具；显式开启 enableRemoteControl 时桥接至 meter-mcp.js
+ */
+export async function dispatchMcpEntryMessage(msg, options = {}) {
+  const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
+    ? options.enableRemoteControl
+    : isRemoteControlMcpEnabled(options.env, options.argv);
+  if (remoteEnabled) {
+    const remoteMod = options.remoteMcpModule || loadRemoteMcpModule();
+    if (remoteMod && typeof remoteMod.handleMcpJsonRpcMessage === 'function') {
+      const allowRemoteSwitch = typeof options.allowRemoteSwitch === 'boolean'
+        ? options.allowRemoteSwitch
+        : isRemoteSwitchAllowed(options.env, options.argv);
+      return remoteMod.handleMcpJsonRpcMessage(msg, {
+        ...options,
+        allowRemoteSwitch
+      });
+    }
   }
-})();
+  return handleMcpJsonRpcMessage(msg);
+}
 
-if (isDirectExecution) {
+/**
+ * 创建可测试的 MCP Entry Stdio 运行时（默认保活零工具；开启 Remote Control 时启用双帧 meter-mcp 传输层）
+ */
+export function createMcpEntryTransport(options = {}) {
+  const input = options.input || process.stdin;
+  const output = options.output || process.stdout;
+  const remoteEnabled = typeof options.enableRemoteControl === 'boolean'
+    ? options.enableRemoteControl
+    : isRemoteControlMcpEnabled(options.env, options.argv);
+
+  if (remoteEnabled) {
+    const remoteMod = options.remoteMcpModule || loadRemoteMcpModule();
+    if (remoteMod && typeof remoteMod.createMcpStdioTransport === 'function') {
+      const allowRemoteSwitch = typeof options.allowRemoteSwitch === 'boolean'
+        ? options.allowRemoteSwitch
+        : isRemoteSwitchAllowed(options.env, options.argv);
+      return remoteMod.createMcpStdioTransport({
+        ...options,
+        input,
+        output,
+        allowRemoteSwitch
+      });
+    }
+  }
+
   let buffer = '';
+  let closed = false;
   const writeMsg = (obj) => {
-    if (!obj) return;
-    process.stdout.write(`${JSON.stringify(obj)}\n`);
+    if (closed || !obj) return;
+    try {
+      output.write(`${JSON.stringify(obj)}\n`);
+    } catch {
+      closed = true;
+      buffer = '';
+    }
   };
-
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', (chunk) => {
-    buffer += chunk;
+  const onData = (chunk) => {
+    if (closed) return;
+    buffer += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+    if (buffer.charCodeAt(0) === 0xfeff) buffer = buffer.slice(1);
     let newlineIdx;
     while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
       const line = buffer.slice(0, newlineIdx).trim();
@@ -146,13 +217,49 @@ if (isDirectExecution) {
         });
       }
     }
-  });
+  };
+  const onError = () => {
+    closed = true;
+    buffer = '';
+  };
+  input.on('data', onData);
+  input.on?.('error', onError);
+  output.on?.('error', onError);
+  return {
+    flush: () => Promise.resolve(),
+    destroy() {
+      closed = true;
+      buffer = '';
+      try { input.off?.('data', onData); } catch { }
+      try { input.off?.('error', onError); } catch { }
+      try { output.off?.('error', onError); } catch { }
+    }
+  };
+}
 
+const isDirectExecution = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return resolve(fileURLToPath(import.meta.url)).toLowerCase() === resolve(process.argv[1]).toLowerCase();
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectExecution) {
+  const transport = createMcpEntryTransport({
+    input: process.stdin,
+    output: process.stdout,
+    env: process.env,
+    argv: process.argv
+  });
   const gracefulExit = () => {
+    try { transport.destroy?.(); } catch { }
     process.exit(0);
   };
   process.stdin.on('end', gracefulExit);
   process.stdin.on('close', gracefulExit);
+  process.stdout.on('error', gracefulExit);
   process.once('SIGTERM', gracefulExit);
   process.once('SIGINT', gracefulExit);
 }

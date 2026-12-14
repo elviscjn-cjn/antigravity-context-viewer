@@ -768,71 +768,75 @@
 
     const tierLabel = (tier) => tr(`fsp.tier.${String(tier || 'M').toLowerCase()}`);
 
-    const getPalette = () => {
-      const light = Boolean(isLightTheme());
-      if (light) {
-        return {
-          light: true,
-          b: '#2563eb',
-          t: '#0d9488',
-          a: '#b45309',
-          g: '#059669',
-          x: '#dc2626',
-          p: '#7c3aed',
-          m: '#475569',
-          text: '#18181b',
-          sub: '#475569',
-          grid: 'rgba(15,23,42,0.12)',
-          gridStrong: 'rgba(15,23,42,0.24)',
-          emptyCell: 'rgba(15,23,42,0.085)',
-          emptyStroke: 'rgba(15,23,42,0.08)',
-          threshFill: 'rgba(220,38,38,0.20)',
-          threshStroke: 'rgba(220,38,38,0.88)',
-          laneBg: 'rgba(15,23,42,0.04)',
-          tipBg: 'rgba(255,255,255,0.97)',
-          tipBorder: 'rgba(37,99,235,0.45)',
-          tipText: '#0f172a',
-          tipSub: '#475569',
-          selFill: 'rgba(37,99,235,0.14)',
-          selStroke: 'rgba(37,99,235,0.68)',
-          barText: '#ffffff',
-          cats: ['#475569', '#64748b', '#7c3aed', '#8b5cf6', '#2563eb', '#b45309', '#0d9488', '#6d28d9']
-        };
-      }
-      return {
-        light: false,
-        b: '#5b93f8',
-        t: '#34a58f',
-        a: '#e0a83c',
-        g: '#4fcb9f',
-        x: '#f07167',
-        p: '#b79cf0',
-        m: '#a3a3ad',
-        text: '#ececef',
-        sub: '#a3a3ad',
-        grid: 'rgba(255,255,255,0.07)',
-        gridStrong: 'rgba(255,255,255,0.22)',
-        emptyCell: 'rgba(255,255,255,0.075)',
-        emptyStroke: 'rgba(255,255,255,0.06)',
-        threshFill: 'rgba(240,113,103,0.28)',
-        threshStroke: 'rgba(240,113,103,0.92)',
-        laneBg: 'rgba(255,255,255,0.035)',
-        tipBg: 'rgba(14,15,18,0.95)',
-        tipBorder: 'rgba(127,171,255,0.58)',
-        tipText: '#ffffff',
-        tipSub: '#c8c8d0',
-        selFill: 'rgba(127,171,255,0.14)',
-        selStroke: 'rgba(127,171,255,0.62)',
-        barText: 'rgba(14,15,17,0.9)',
-        cats: ['#6b7385', '#8d8d97', '#b79cf0', '#d6c6fb', '#5b93f8', '#e0a83c', '#34a58f', '#8f7ad6']
-      };
-    };
+    const PALETTE_LIGHT = Object.freeze({
+      light: true,
+      b: '#2563eb',
+      t: '#0d9488',
+      a: '#b45309',
+      g: '#059669',
+      x: '#dc2626',
+      p: '#7c3aed',
+      m: '#475569',
+      text: '#18181b',
+      sub: '#475569',
+      grid: 'rgba(15,23,42,0.12)',
+      gridStrong: 'rgba(15,23,42,0.24)',
+      emptyCell: 'rgba(15,23,42,0.085)',
+      emptyStroke: 'rgba(15,23,42,0.08)',
+      threshFill: 'rgba(220,38,38,0.20)',
+      threshStroke: 'rgba(220,38,38,0.88)',
+      laneBg: 'rgba(15,23,42,0.04)',
+      tipBg: 'rgba(255,255,255,0.97)',
+      tipBorder: 'rgba(37,99,235,0.45)',
+      tipText: '#0f172a',
+      tipSub: '#475569',
+      selFill: 'rgba(37,99,235,0.14)',
+      selStroke: 'rgba(37,99,235,0.68)',
+      barText: '#ffffff',
+      cats: Object.freeze(['#475569', '#64748b', '#7c3aed', '#8b5cf6', '#2563eb', '#b45309', '#0d9488', '#6d28d9'])
+    });
+    const PALETTE_DARK = Object.freeze({
+      light: false,
+      b: '#5b93f8',
+      t: '#34a58f',
+      a: '#e0a83c',
+      g: '#4fcb9f',
+      x: '#f07167',
+      p: '#b79cf0',
+      m: '#a3a3ad',
+      text: '#ececef',
+      sub: '#a3a3ad',
+      grid: 'rgba(255,255,255,0.07)',
+      gridStrong: 'rgba(255,255,255,0.22)',
+      emptyCell: 'rgba(255,255,255,0.075)',
+      emptyStroke: 'rgba(255,255,255,0.06)',
+      threshFill: 'rgba(240,113,103,0.28)',
+      threshStroke: 'rgba(240,113,103,0.92)',
+      laneBg: 'rgba(255,255,255,0.035)',
+      tipBg: 'rgba(14,15,18,0.95)',
+      tipBorder: 'rgba(127,171,255,0.58)',
+      tipText: '#ffffff',
+      tipSub: '#c8c8d0',
+      selFill: 'rgba(127,171,255,0.14)',
+      selStroke: 'rgba(127,171,255,0.62)',
+      barText: 'rgba(14,15,17,0.9)',
+      cats: Object.freeze(['#6b7385', '#8d8d97', '#b79cf0', '#d6c6fb', '#5b93f8', '#e0a83c', '#34a58f', '#8f7ad6'])
+    });
+    const getPalette = () => (isLightTheme() ? PALETTE_LIGHT : PALETTE_DARK);
 
+    const HEX_RGB_CACHE = new Map();
     const hexToRgba = (hex, a) => {
-      const clean = String(hex || '#888888').replace('#', '');
-      const n = parseInt(clean.length === 3 ? clean.split('').map((ch) => ch + ch).join('') : clean, 16);
-      if (!Number.isFinite(n)) return `rgba(128,128,128,${a})`;
-      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+      const key = String(hex || '#888888');
+      let rgb = HEX_RGB_CACHE.get(key);
+      if (!rgb) {
+        const clean = key.charCodeAt(0) === 35 ? key.slice(1) : key;
+        const expanded = clean.length === 3 ? (clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]) : clean;
+        const n = parseInt(expanded, 16);
+        rgb = Number.isFinite(n) ? `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}` : '128,128,128';
+        if (HEX_RGB_CACHE.size >= 128) HEX_RGB_CACHE.clear();
+        HEX_RGB_CACHE.set(key, rgb);
+      }
+      return `rgba(${rgb},${a})`;
     };
 
     const st = {
@@ -890,6 +894,9 @@
       lastTelemetrySampleAt: 0,
       lastCanvasDrawDurationMs: 0,
       lastViewportCanvasCount: 0,
+      lastCulledCanvasCount: 0,
+      cachedCanvases: null,
+      canvasListDirty: true,
       animSec: 0,
       trendGrowStartAt: 0,
       refreshSeq: 0,
@@ -1948,6 +1955,7 @@
       html += buildRzHandles('overview-kpi', cardMode);
       const tops = Array.from(e.querySelectorAll('.fsp-bd')).map((b) => b.scrollTop);
       e.innerHTML = html;
+      st.canvasListDirty = true;
       e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
     }
 
@@ -3456,6 +3464,7 @@
         if (e._fspKey !== ky) {
           e._fspKey = ky;
           paintOverviewCard(e, w, h, cardMode);
+          st.canvasListDirty = true;
         }
         return;
       }
@@ -3484,6 +3493,7 @@
           + (showFoot ? buildReqSummaryFoot(iw) : '')
           + buildRzHandles('request-cost', cardMode);
         e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
+        st.canvasListDirty = true;
         return;
       }
 
@@ -3647,6 +3657,7 @@
 
       html += buildRzHandles(id, cardMode);
       e.innerHTML = html;
+      st.canvasListDirty = true;
       e.querySelectorAll('.fsp-bd').forEach((b, i) => { if (tops[i]) b.scrollTop = tops[i]; });
     }
 
@@ -6281,6 +6292,22 @@
       }
     }
 
+    function getConnectedCanvases(root) {
+      if (!st.canvasListDirty && Array.isArray(st.cachedCanvases)) {
+        let allAlive = true;
+        for (let i = 0; i < st.cachedCanvases.length; i += 1) {
+          if (!st.cachedCanvases[i]?.isConnected) {
+            allAlive = false;
+            break;
+          }
+        }
+        if (allAlive) return st.cachedCanvases;
+      }
+      st.cachedCanvases = Array.from(root.querySelectorAll('canvas[data-fsp-v]'));
+      st.canvasListDirty = false;
+      return st.cachedCanvases;
+    }
+
     function drawAllCanvases(forceAll = false) {
       const root = qs('#fsp-root');
       if (!root) return;
@@ -6288,7 +6315,7 @@
       stepUnmatchedAlpha();
       const pal = getPalette();
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
-      const canvases = Array.from(root.querySelectorAll('canvas[data-fsp-v]'));
+      const canvases = getConnectedCanvases(root);
 
       // 滚动视口可见性裁剪：仅重绘处于滚动视口（含 ±48px 预热缓冲）内的 Canvas
       const panelEl = getPanelEl();
@@ -6306,12 +6333,18 @@
       const canCull = !forceAll && (visBottom - visTop > 20);
 
       const measured = [];
+      let culledCount = 0;
       for (const cv of canvases) {
         const rect = cv.getBoundingClientRect ? cv.getBoundingClientRect() : { width: 0, height: 0, top: 0, bottom: 0 };
         const rw = Math.round(rect.width || cv.clientWidth || 0);
         const rh = Math.round(rect.height || cv.clientHeight || 0);
         if (rw <= 0 || rh <= 0) continue;
-        if (canCull && rect.bottom > 0 && (rect.bottom < visTop - 48 || rect.top > visBottom + 48)) continue;
+        // 兼容向下滚动后滚出视口上方的负 rect.bottom，同时避免 jsdom 全 0 mock 误裁
+        const hasRectBounds = (rect.height > 0) || (rect.top !== 0) || (rect.bottom !== 0);
+        if (canCull && hasRectBounds && (rect.bottom < visTop - 48 || rect.top > visBottom + 48)) {
+          culledCount += 1;
+          continue;
+        }
         measured.push({ cv, rw, rh });
       }
       _currentDrawTipShown = false;
@@ -6342,6 +6375,7 @@
       const tDrawEnd = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       st.lastCanvasDrawDurationMs = Number(Math.max(0.05, tDrawEnd - tDrawStart).toFixed(2));
       st.lastViewportCanvasCount = measured.length;
+      st.lastCulledCanvasCount = culledCount;
       const alphaTarget = getMatchState().on ? 0.22 : 1.0;
       if (!prefersReducedMotionNow() && Math.abs(alphaTarget - st.unmatchedAlpha) > 0.008 && !st.disposed && st.mounted && typeof requestAnimationFrame === 'function') {
         scheduleDraw();
@@ -9770,6 +9804,10 @@
         st.animSec = now / 1000;
         st.pulse = (Math.sin(st.animSec * Math.PI * 1.35) + 1) / 2;
         st.motionFrameCount += 1;
+        if (st.rafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(st.rafId);
+          st.rafId = 0;
+        }
         drawAllCanvases(false);
         updateStopwatchInPlace();
         // 每满 1.0s 记录一次真实帧绘制微延迟心跳样本，驱动卡片 12 遥测折线持续向左滚动
@@ -10222,6 +10260,8 @@
         cancelAnimationFrame(st.rafId);
         st.rafId = 0;
       }
+      st.cachedCanvases = null;
+      st.canvasListDirty = true;
       for (const fn of st.boundCleanups.splice(0)) {
         try { fn(); } catch { }
       }
@@ -10277,6 +10317,7 @@
         motionFrameCount: st.motionFrameCount,
         lastCanvasDrawDurationMs: st.lastCanvasDrawDurationMs,
         lastViewportCanvasCount: st.lastViewportCanvasCount,
+        lastCulledCanvasCount: st.lastCulledCanvasCount,
         traceWinSec: st.traceWinSec,
         effectiveTraceWinSec: resolveEffectiveTraceWinSec(getLedger()),
         effectiveScopeWinSec: resolveEffectiveScopeWinSec(getLedger()),
