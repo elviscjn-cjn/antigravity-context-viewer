@@ -1766,3 +1766,80 @@ test('v1.0.29 切片53：双模式弹窗容器查询与模态焦点闭环 + MCP 
     fs.rmSync(sandboxHome, { recursive: true, force: true });
   }
 });
+
+test('v1.0.29 切片54：MCP resetAt 秒/毫秒时间戳归一与脏串拦截 + macOS Info.plist 空 ElectronAsarIntegrity 与作用域算法解析 + FSP 500Hz 心跳快速短路', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP readPoolResetAt / probeAccountsQuotaReadOnly 正确归一 Unix 秒、毫秒时间戳并过滤非法日期脏串
+  const nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
+  const resetSec = Math.floor((nowMs + 3600 * 1000) / 1000); // +1h (秒级)
+  const resetMs = nowMs + 7200 * 1000; // +2h (毫秒级)
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    nowMs,
+    accountsState: {
+      accounts: [
+        {
+          email: 'alice@example.com',
+          isActive: true,
+          planTier: 'PRO',
+          quota: {
+            gemini5hPct: 42,
+            gemini5hResetAt: resetSec,
+            claude5hPct: 80,
+            claude5hResetAt: String(resetMs),
+            gemini7dPct: 60,
+            gemini7dResetAt: 'not-a-date-ya29.SECRET'
+          }
+        }
+      ]
+    }
+  });
+  const acc = snap.accounts[0];
+  assert.equal(acc.quotas.gemini5hResetAt, new Date(resetSec * 1000).toISOString(), 'Unix 秒时间戳必须归一为 ISO 8601');
+  assert.equal(acc.quotas.claude5hResetAt, new Date(resetMs).toISOString(), '纯数字毫秒字符串必须归一为 ISO 8601');
+  assert.equal(acc.quotas.gemini7dResetAt, null, '非法日期脏串必须被过滤返回 null');
+  assert.equal(snap.soonestResetAt?.pool, 'gemini5h', 'soonestResetAt 必须正确参与排序并命中最近重置池');
+  const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
+  assert.ok(html.includes('11:00') && !html.includes('ya29.SECRET'), 'HTML 视图需渲染规范 HH:MM 且不泄露脏串');
+
+  // 2. macOS inspectMacAsarIntegrity 精准区分空 <dict/> 与带其它 algorithm 键的 Info.plist
+  const emptyIntegrityPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CustomCrypto</key><dict><key>algorithm</key><string>MD5</string></dict>
+  <key>ElectronAsarIntegrity</key><dict/>
+</dict></plist>`;
+  const rEmpty = macUtils.inspectMacAsarIntegrity('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    _existsSync: () => true,
+    _readFileSync: () => emptyIntegrityPlist,
+    _execFileSync: () => 'code object is not signed at all'
+  });
+  assert.equal(rEmpty.hasAsarIntegrity, false, '空 <dict/> 的 ElectronAsarIntegrity 不应误判为启用完整性校验');
+  assert.equal(rEmpty.integrityAlgorithm, null);
+  assert.equal(rEmpty.patchRisk, 'safe');
+
+  const scopedAlgPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>UnrelatedSection</key><dict><key>algorithm</key><string>WRONG-ALG</string></dict>
+  <key>ElectronAsarIntegrity</key><dict>
+    <key>Resources/app.asar</key><dict>
+      <key>algorithm</key><string>SHA256</string>
+      <key>hash</key><string>deadbeef</string>
+    </dict>
+  </dict>
+</dict></plist>`;
+  const rScoped = macUtils.inspectMacAsarIntegrity('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    _existsSync: () => true,
+    _readFileSync: () => scopedAlgPlist,
+    _execFileSync: () => 'Signature=adhoc\nflags=0x10200(adhoc,runtime)'
+  });
+  assert.equal(rScoped.hasAsarIntegrity, true);
+  assert.equal(rScoped.integrityAlgorithm, 'SHA256', '仅可在 ElectronAsarIntegrity 块内提取 algorithm，不得受上游无关 algorithm 键污染');
+
+  // 3. FSP 500Hz 高刷 rAF 快速短路、prefers-reduced-motion 缓存与休眠唤醒 dt 钳制契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('st.reducedMotionCached = Boolean(rmMq.matches)'), '需缓存 prefers-reduced-motion 状态');
+  assert.ok(fspSrc.includes('if (st.lastMotionFrameTs > 0 && (now - st.lastMotionFrameTs) < minStepMs)'), '高刷屏未满步长时需快速短路避免 DOM/账本轮询');
+  assert.ok(fspSrc.includes('st.animSec += clampNum((now - prevTs) / 1000, 0, 0.2)'), '需钳制单步相位增量防休眠唤醒波形跳变');
+});

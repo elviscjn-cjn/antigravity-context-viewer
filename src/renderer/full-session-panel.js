@@ -9924,13 +9924,23 @@
         if (typeof window.matchMedia === 'function') {
           try {
             const rmMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-            const onReducedMotionChange = () => syncMotionLifecycle();
+            st.reducedMotionCached = Boolean(rmMq.matches);
+            const onReducedMotionChange = (ev) => {
+              st.reducedMotionCached = Boolean(ev && typeof ev.matches === 'boolean' ? ev.matches : rmMq.matches);
+              syncMotionLifecycle();
+            };
             if (typeof rmMq.addEventListener === 'function') {
               rmMq.addEventListener('change', onReducedMotionChange);
-              st.boundCleanups.push(() => { try { rmMq.removeEventListener('change', onReducedMotionChange); } catch { } });
+              st.boundCleanups.push(() => {
+                st.reducedMotionCached = null;
+                try { rmMq.removeEventListener('change', onReducedMotionChange); } catch { }
+              });
             } else if (typeof rmMq.addListener === 'function') {
               rmMq.addListener(onReducedMotionChange);
-              st.boundCleanups.push(() => { try { rmMq.removeListener(onReducedMotionChange); } catch { } });
+              st.boundCleanups.push(() => {
+                st.reducedMotionCached = null;
+                try { rmMq.removeListener(onReducedMotionChange); } catch { }
+              });
             }
           } catch { }
         }
@@ -9957,6 +9967,7 @@
     }
 
     function prefersReducedMotionNow() {
+      if (typeof st.reducedMotionCached === 'boolean') return st.reducedMotionCached;
       try {
         return Boolean(typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       } catch {
@@ -10006,20 +10017,40 @@
     }
 
     function stepLiveMotionFrame() {
-      if (!shouldRunLiveMotion()) {
+      if (st.disposed || !st.mounted) {
         stopLiveMotionLoop();
         return;
       }
       const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      const minStepMs = 33;
+      // 500Hz/240Hz 高刷屏快速短路：未到 30fps 步长时不触发 DOM/matchMedia/账本查询，仅极轻预约下一帧
+      if (st.lastMotionFrameTs > 0 && (now - st.lastMotionFrameTs) < minStepMs) {
+        if (typeof requestAnimationFrame === 'function') {
+          st.motionRafId = requestAnimationFrame(() => {
+            st.motionRafId = 0;
+            stepLiveMotionFrame();
+          });
+        }
+        return;
+      }
+      if (!shouldRunLiveMotion()) {
+        stopLiveMotionLoop();
+        return;
+      }
       const ld = getLedger();
       const isStreamingActive = Boolean(ld.isLiveStreaming || ld.runningCount > 0);
       // 无论是否流式，面板可见时一律由共享 rAF 驱动稳定 30fps（33ms 步长），隐藏/后台/减动效时立即停表 0% CPU
       st.motionMode = isStreamingActive ? 'active' : 'live';
       const isResizingNow = Boolean(st.isLiveResizing || getPanelEl()?.getAttribute?.('data-pane-resizing') === 'true');
-      const minStepMs = 33;
-      if (!isResizingNow && now - st.lastMotionFrameTs >= minStepMs) {
+      if (!isResizingNow) {
+        const prevTs = st.lastMotionFrameTs;
         st.lastMotionFrameTs = now;
-        st.animSec = now / 1000;
+        if (prevTs > 0 && Number.isFinite(st.animSec)) {
+          // 钳制单步增量 <= 0.2s，防止休眠唤醒或后台切回前台时波形相位瞬间跳变
+          st.animSec += clampNum((now - prevTs) / 1000, 0, 0.2);
+        } else {
+          st.animSec = now / 1000;
+        }
         st.pulse = (Math.sin(st.animSec * Math.PI * 1.35) + 1) / 2;
         st.motionFrameCount += 1;
         if (st.rafId && typeof cancelAnimationFrame === 'function') {
