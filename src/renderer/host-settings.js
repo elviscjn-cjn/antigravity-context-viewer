@@ -1772,14 +1772,21 @@ function createHostSettingsController(deps = {}) {
     const isAccountsActive = Boolean(active && activeCustomPage === 'accounts');
     const isModelsActive = Boolean(active && activeCustomPage === 'models');
     const isGlowActive = Boolean(active && activeCustomPage === 'composer-glow');
+    const syncAriaCurrent = (el, on) => {
+      if (!el) return;
+      if (on) el.setAttribute?.('aria-current', 'page');
+      else el.removeAttribute?.('aria-current');
+    };
     if (navButtonEl) {
       navButtonEl.setAttribute('data-active', isSettingsActive ? 'true' : 'false');
       navButtonEl.setAttribute('aria-selected', isSettingsActive ? 'true' : 'false');
+      syncAriaCurrent(navButtonEl, isSettingsActive);
       if (!isSettingsActive) clearNavBtnActiveClasses(navButtonEl);
     }
     if (compactNavButtonEl) {
       compactNavButtonEl.setAttribute('data-active', isCompactActive ? 'true' : 'false');
       compactNavButtonEl.setAttribute('aria-selected', isCompactActive ? 'true' : 'false');
+      syncAriaCurrent(compactNavButtonEl, isCompactActive);
       if (!isCompactActive) clearNavBtnActiveClasses(compactNavButtonEl);
       const compactLbl = compactNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (compactLbl) compactLbl.textContent = t('compactProgress.navLabel');
@@ -1787,6 +1794,7 @@ function createHostSettingsController(deps = {}) {
     if (accountsNavButtonEl) {
       accountsNavButtonEl.setAttribute('data-active', isAccountsActive ? 'true' : 'false');
       accountsNavButtonEl.setAttribute('aria-selected', isAccountsActive ? 'true' : 'false');
+      syncAriaCurrent(accountsNavButtonEl, isAccountsActive);
       if (!isAccountsActive) clearNavBtnActiveClasses(accountsNavButtonEl);
       const accLbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (accLbl) accLbl.textContent = t('accountsPage.navLabel');
@@ -1794,6 +1802,7 @@ function createHostSettingsController(deps = {}) {
     if (modelsNavButtonEl) {
       modelsNavButtonEl.setAttribute('data-active', isModelsActive ? 'true' : 'false');
       modelsNavButtonEl.setAttribute('aria-selected', isModelsActive ? 'true' : 'false');
+      syncAriaCurrent(modelsNavButtonEl, isModelsActive);
       if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
       const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (mdLbl) mdLbl.textContent = t('tab.models');
@@ -1801,6 +1810,7 @@ function createHostSettingsController(deps = {}) {
     if (glowNavButtonEl) {
       glowNavButtonEl.setAttribute('data-active', isGlowActive ? 'true' : 'false');
       glowNavButtonEl.setAttribute('aria-selected', isGlowActive ? 'true' : 'false');
+      syncAriaCurrent(glowNavButtonEl, isGlowActive);
       if (!isGlowActive) clearNavBtnActiveClasses(glowNavButtonEl);
       const glowLbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (glowLbl) glowLbl.textContent = t('composerGlow.navLabel');

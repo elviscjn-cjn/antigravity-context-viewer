@@ -2136,6 +2136,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     stepCard.className = 'om-ctx-card om-ctx-step-detail';
     stepCard.setAttribute('data-om-ctx-card', 'step-detail');
     stepCard.setAttribute('data-om-step-detail', 'true');
+    stepCard.setAttribute('aria-live', 'polite');
 
     let brCmpVal = null;
 
@@ -2926,6 +2927,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (!cq) return true;
       return `${c.program || ''} ${c.command || ''}`.toLowerCase().includes(cq);
     });
+    if (st.cmdFilter !== 'all' || cq) {
+      cTitle.textContent = `${copy.cmdCardTitle} · ${visCmds.length}/${snap.commands.length}`;
+    }
     if (!visCmds.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';

@@ -97,4 +97,7 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /id="ag-ac-search"[^>]*data-i18n-aria="accountsPage\.searchPlaceholder"/, '账号页搜索框必须具备多语言 aria-label');
   assert.match(CONTEXT_UI_SRC, /viewToggle\.addEventListener\('keydown',/, '账号页列表/卡片视图切换必须支持方向键键盘切换');
   assert.match(CONTEXT_UI_SRC, /filtersEl\.addEventListener\('keydown',/, '账号页套餐筛选胶囊栏必须支持方向键键盘漫游');
+  assert.match(CONTEXT_UI_SRC, /id="ag-cp-bar-track"[^>]*aria-labelledby="ag-cp-stage-title"/, '压缩进度条必须通过 aria-labelledby 绑定阶段标题');
+  assert.match(CONTEXT_UI_SRC, /track\.setAttribute\('aria-valuetext', roundedPct \+ '%'\);/, '压缩进度条必须实时同步 aria-valuetext');
+  assert.match(HOST_SETTINGS_SRC, /el\.setAttribute\?\.\('aria-current', 'page'\);/, '宿主侧栏 5 个插件导航按钮激活时必须同步 aria-current="page"');
 });

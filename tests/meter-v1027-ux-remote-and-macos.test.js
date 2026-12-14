@@ -820,6 +820,14 @@ test('3.17 Issue #242 & #230: MCP 同分备选按高套餐档位优先排序 + m
   const snap = await mcp.probeAccountsQuotaReadOnly({ accountsState: tieState });
   assert.equal(snap.recommendedFallback.index, 3, '同分 100% 备选中必须优先推荐更高档位的 #3 Ultra 20x');
 
+  // 1.5) get_remote_switch_status 透出活跃账号最紧缺池 lowestActivePool
+  const statusRes = await mcp.getRemoteSwitchStatus({ accountsState: buildMockAccountsState(), nowMs: Date.parse('2026-12-14T10:00:00Z') });
+  assert.deepEqual(statusRes.lowestActivePool, {
+    pool: 'claude5h',
+    remainingPct: 8,
+    resetAt: '2026-12-14T12:00:00Z'
+  });
+
   // 2) macOS PATH 中包含 ~ 家目录缩写与双引号包裹目录时正确展开探测
   const voltaNode = '/Users/tester/.volta/bin/node';
   const probe = macUtils.probeMacStandaloneNodePath({

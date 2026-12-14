@@ -6571,7 +6571,7 @@ svg[hidden] {
           </div>
           <span id="ag-cp-stage-pill" class="ag-ns-pill">--</span>
         </div>
-        <div id="ag-cp-bar-track" class="ag-cp-bar-track" data-indeterminate="false" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div id="ag-cp-bar-track" class="ag-cp-bar-track" data-indeterminate="false" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="ag-cp-stage-title">
           <div id="ag-cp-bar-fill" class="ag-cp-bar-fill"></div>
         </div>
         <div class="ag-ns-grid-2">
@@ -6658,10 +6658,13 @@ svg[hidden] {
       track.setAttribute('data-indeterminate', indeterminate ? 'true' : 'false');
       if (indeterminate) {
         track.removeAttribute('aria-valuenow');
+        track.setAttribute('aria-valuetext', String(data.stagePill || data.stageTitle || ''));
         fill.style.width = '38%';
       } else {
         var pct = Number.isFinite(Number(data.progressPct)) ? Math.max(0, Math.min(100, Number(data.progressPct))) : 0;
-        track.setAttribute('aria-valuenow', String(Math.round(pct)));
+        var roundedPct = Math.round(pct);
+        track.setAttribute('aria-valuenow', String(roundedPct));
+        track.setAttribute('aria-valuetext', roundedPct + '%');
         fill.style.width = pct + '%';
       }
     }
@@ -6674,7 +6677,10 @@ svg[hidden] {
     setText('ag-cp-checkpoint', data.checkpointLabel || '--');
     setText('ag-cp-rehydrate', data.rehydrateLabel || '--');
     var manualBtn = byId(root, 'ag-cp-btn-manual-compact');
-    if (manualBtn) manualBtn.disabled = Boolean(data.active || data.manualDisabled);
+    if (manualBtn) {
+      manualBtn.disabled = Boolean(data.active || data.manualDisabled);
+      manualBtn.setAttribute('aria-busy', Boolean(data.active) ? 'true' : 'false');
+    }
     var evBox = byId(root, 'ag-cp-events');
     if (evBox) {
       var list = Array.isArray(data.events) ? data.events : [];

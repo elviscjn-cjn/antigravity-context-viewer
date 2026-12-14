@@ -297,6 +297,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(CTX_INSP_SRC, /data-om-tree-key/, 'Context Anatomy 树节点必须具备 data-om-tree-key 支持重绘保焦与方向键漫游');
   assert.match(CTX_INSP_SRC, /zoomBtn\.setAttribute\('aria-label', `\$\{copy\.zoomReset\} \(\$\{zTxt\}\)`\);/, 'Context Anatomy 缩放按钮必须同步动态 aria-label 与 aria-pressed');
   assert.match(CTX_INSP_SRC, /zoomBtn\.addEventListener\('keydown',/, 'Context Anatomy 缩放按钮必须支持 +/-/0 键盘直接缩放与复位');
+  assert.match(CTX_INSP_SRC, /stepCard\.setAttribute\('aria-live', 'polite'\);/, 'Context Anatomy 单步详情卡必须具备 aria-live="polite" 播报步进变更');
+  assert.match(CTX_INSP_SRC, /cTitle\.textContent = `\$\{copy\.cmdCardTitle\} · \$\{visCmds\.length\}\/\$\{snap\.commands\.length\}`;/, 'Context Anatomy 命令卡在过滤态必须实时展示命中比');
   assert.match(CTX_INSP_SRC, /cmdInp\.addEventListener\('compositionstart'/, 'Context Anatomy 命令搜索框必须具备 IME 组合输入保护');
   assert.match(CTX_INSP_SRC, /if \(ev && ev\.key === 'Escape' && st\.cmdQuery\)/, 'Context Anatomy 命令过滤框必须支持 Escape 一键清空');
   assert.match(CTX_INSP_SRC, /if \(ev && ev\.key === 'Escape' && \(searchInp\.value \|\| state\.inspectorSearchQuery\)\)/, '通用检查器搜索框必须支持 Escape 一键清空');
