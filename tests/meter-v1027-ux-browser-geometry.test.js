@@ -307,6 +307,14 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
       const afterEnd = detail.getAttribute('data-selected-step');
 
+      // 0) Shift+ArrowLeft 键盘区间框选（从 step 9 扩选到 step 5）与 Escape 复位单点
+      chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true, cancelable: true }));
+      const rangeCountAfterShift = document.querySelectorAll('[data-om-timeline-bar][aria-pressed="true"]').length;
+      const rangeTextAfterShift = (document.querySelector('.om-range')?.textContent || '').trim();
+      chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const rangeCountAfterEsc = document.querySelectorAll('[data-om-timeline-bar][aria-pressed="true"]').length;
+      const rangeTextAfterEsc = (document.querySelector('.om-range')?.textContent || '').trim();
+
       // 1) 命令过滤框输入触发 renderAll() 后不得丢焦、光标不跳回开头
       const cmdInp1 = document.querySelector('[data-om-ctx-cmd-search="true"]');
       cmdInp1.focus();
@@ -350,6 +358,8 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
 
       return {
         before, afterLeft, afterHome, afterEnd,
+        rangeCountAfterShift, rangeHasSummaryAfterShift: Boolean(rangeTextAfterShift),
+        rangeCountAfterEsc, rangeTextAfterEsc,
         cmdFocusKept, cmdValAfterInput, cmdCaretAfterInput,
         cmdFocusKeptAfterEsc, cmdValAfterEsc,
         segVal1, segPressed1, segVal2, segPressed2,
@@ -361,6 +371,10 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       afterLeft: '5',
       afterHome: '2',
       afterEnd: '9',
+      rangeCountAfterShift: 2,
+      rangeHasSummaryAfterShift: true,
+      rangeCountAfterEsc: 1,
+      rangeTextAfterEsc: '',
       cmdFocusKept: true,
       cmdValAfterInput: 'git',
       cmdCaretAfterInput: 3,

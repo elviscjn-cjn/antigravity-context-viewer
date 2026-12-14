@@ -270,3 +270,161 @@ test('v1.0.29 mcp-entry.mjs 默认零工具保活 + 显式 --remote-control 桥�
   });
   assert.ok(macGuide.includes('(macOS desktop host)'));
 });
+
+
+test('v1.0.29 WSL2 /etc/wsl.conf 自定义 automount.root 解析与沙箱挂载探测', () => {
+  const conf = [
+    '# comment line',
+    '[boot]',
+    'systemd=true',
+    'root=/ignored',
+    '[automount]',
+    '; semicolon comment',
+    'enabled = true',
+    'root = /win-drives/  # inline comment'
+  ].join('\n');
+  assert.equal(wslUtils.parseWslConfAutomountRoot(conf), '/win-drives/');
+  assert.equal(wslUtils.parseWslConfAutomountRoot('[boot]\nsystemd=true\n'), null);
+
+  const sandbox = makeSandboxDir('ag-v1029-wsl-conf-');
+  try {
+    const physicalRoot = path.join(sandbox, 'win-drives');
+    const winUser = path.join(physicalRoot, 'c', 'Users', 'DevWin');
+    fs.mkdirSync(path.join(winUser, 'AppData', 'Local', 'AntigravityContextMeter'), { recursive: true });
+    const mapVirtual = (p) => {
+      const s = String(p || '').replace(/\\/g, '/');
+      if (s === '/win-drives' || s.startsWith('/win-drives/')) {
+        return path.join(physicalRoot, s.slice('/win-drives'.length));
+      }
+      return p;
+    };
+    const virtualFs = {
+      existsSync: (p) => fs.existsSync(mapVirtual(p)),
+      statSync: (p) => fs.statSync(mapVirtual(p)),
+      readdirSync: (p) => fs.readdirSync(mapVirtual(p))
+    };
+    const res = wslUtils.probeWindowsHostPathsFromWsl({
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/5_interop' },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      wslConfContent: '[automount]\nroot = /win-drives/\n',
+      homeDir: '/home/dev',
+      fs: virtualFs
+    });
+    assert.equal(res.mountPrefix, '/win-drives');
+    assert.equal(res.discoverySource, 'mnt_users_scored');
+    assert.equal(res.winUserProfileWsl, '/win-drives/c/Users/DevWin');
+    assert.equal(res.winUserProfileWin, 'C:\\Users\\DevWin');
+    assert.equal(res.exists.winStateDir, true);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('v1.0.29 MCP prompts/list & prompts/get 脱敏模板、HTML 跨端运行态徽章与 macOS asdf/mise 直装回退', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP initialize 宣告 prompts 能力 + prompts/list + prompts/get 脱敏校验 + -32602 负向校验
+  const initRes = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-11-25' }
+  });
+  assert.deepEqual(initRes.result.capabilities.prompts, { listChanged: false });
+
+  const listRes = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 2, method: 'prompts/list' });
+  const promptNames = listRes.result.prompts.map((p) => p.name);
+  assert.deepEqual(promptNames, ['check_quota_and_switch_plan', 'wsl2_remote_bridge_guide']);
+
+  const mockMgr = {
+    async getPublicState() {
+      return {
+        accounts: [
+          {
+            id: 'a1',
+            email: 'secret.user@corp.com',
+            tier: 'PRO',
+            isActive: true,
+            access_token: 'ya29.super_secret_token_999',
+            quotas: { gemini5hPct: 5, gemini7dPct: 20, claude5hPct: 70 }
+          }
+        ]
+      };
+    }
+  };
+  const promptRes = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'prompts/get',
+    params: { name: 'check_quota_and_switch_plan', arguments: { refresh: 'false' } }
+  }, {
+    accountsManager: mockMgr,
+    platform: 'linux',
+    env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/11_interop' },
+    procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2'
+  });
+  const promptText = promptRes.result.messages[0].content.text;
+  assert.ok(promptText.includes('wsl2 (Ubuntu-24.04)'), 'Prompt 应透出脱敏 WSL2 运行态');
+  assert.ok(!promptText.includes('secret.user@corp.com'), 'Prompt 绝不得泄露明文邮箱');
+  assert.ok(!promptText.includes('ya29.super_secret_token_999'), 'Prompt 绝不得泄露 OAuth Token');
+
+  const badPrompt = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'prompts/get',
+    params: { name: 'unknown_prompt' }
+  });
+  assert.equal(badPrompt.error.code, -32602);
+
+  // 2. resources/read HTML 含跨端运行态徽章
+  const htmlRes = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'resources/read',
+    params: { uri: mcp.MCP_ACCOUNTS_UI_URI }
+  }, {
+    accountsManager: mockMgr,
+    platform: 'linux',
+    env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/11_interop' },
+    procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2'
+  });
+  const html = htmlRes.result.contents[0].text;
+  assert.ok(html.includes('WSL2 · Ubuntu-24.04'), 'MCP App HTML 应展示 WSL2 跨端运行态徽章');
+  assert.ok(!html.includes('secret.user@corp.com'), 'HTML 面板绝不得包含明文邮箱');
+
+  // 3. macOS parseNodeVersionTuple 容忍前导警告行 + asdf/mise shims 失败自动回退直装 installs 二进制
+  assert.deepEqual(
+    macUtils.parseNodeVersionTuple('dyld: warning: ignoring unexpected env\nv24.14.0\n'),
+    [24, 14, 0]
+  );
+
+  const probe = macUtils.probeMacStandaloneNodePath({
+    homeDir: '/Users/dev',
+    env: { PATH: '' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => [
+      '/Users/dev/.asdf/shims/node',
+      '/Users/dev/.asdf/installs/nodejs',
+      '/Users/dev/.asdf/installs/nodejs/22.12.0/bin/node',
+      '/Users/dev/.asdf/installs/nodejs/24.1.0/bin/node'
+    ].includes(p),
+    _readdirSync: (dir) => (dir === '/Users/dev/.asdf/installs/nodejs' ? ['22.12.0', '24.1.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === '/Users/dev/.asdf/shims/node') throw new Error('asdf shim missing PATH');
+      if (bin === '/Users/dev/.asdf/installs/nodejs/24.1.0/bin/node') return 'v24.1.0\n';
+      if (bin === '/Users/dev/.asdf/installs/nodejs/22.12.0/bin/node') return 'v22.12.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.source, 'asdf_install');
+  assert.equal(probe.nodePath, '/Users/dev/.asdf/installs/nodejs/24.1.0/bin/node');
+  assert.ok(probe.skippedCandidates.some((c) => c.path === '/Users/dev/.asdf/shims/node' && c.reason === 'exec_failed'));
+});
+
+test('v1.0.29 Context Anatomy Shadow DOM elementFromPoint 框选修复与 IME 防抖静态契约', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-inspector.js'), 'utf8');
+  assert.ok(src.includes('chart.getRootNode'), '时间线拖拽必须优先经 getRootNode().elementFromPoint 穿透 Shadow DOM');
+  assert.ok(src.includes('searchComposing'), '通用检查器搜索框必须具备中文 IME compositionstart/compositionend 保护');
+});
