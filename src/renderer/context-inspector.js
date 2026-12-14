@@ -1445,11 +1445,41 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     }
   }
 
-  function renderAll() {
+  function buildUpdateSignature(snap) {
+    const lastPt = snap.stepPoints.length ? snap.stepPoints[snap.stepPoints.length - 1] : null;
+    const dbView = snap.dbContextView;
+    const dbSig = dbView
+      ? `${dbView.total || 0}:${dbView.used || 0}:${Array.isArray(dbView.groups) ? dbView.groups.map((g) => `${g.key}=${g.tokens}`).join(',') : ''}`
+      : '';
+    return [
+      st.lang,
+      snap.version,
+      snap.modelLabel,
+      snap.usedTokens,
+      snap.budgetTokens,
+      snap.estimatedSum,
+      snap.turnsCount,
+      snap.stepsCount,
+      snap.repliesCount,
+      snap.totalTok,
+      snap.freshIn,
+      snap.cacheRead,
+      snap.outputTok,
+      snap.events.length,
+      snap.files.length,
+      snap.commands.length,
+      lastPt ? `${lastPt.stepIndex}:${lastPt.actualTokens}:${lastPt.outputTokens}:${lastPt.timestamp || ''}` : '',
+      dbSig
+    ].join('|');
+  }
+
+  function renderAll(prebuiltSnap = null) {
     if (st.disposed) return;
     const focusSnap = captureFocusSnapshot();
     const copy = omCtxGetCopy(st.lang);
-    const snap = omCtxBuildSnapshot(st.data, st.opts);
+    const snap = prebuiltSnap || omCtxBuildSnapshot(st.data, st.opts);
+    st._lastUpdateSig = buildUpdateSignature(snap);
+    st._renderCount = (st._renderCount || 0) + 1;
     const prevScrollTop = scrollRoot.scrollTop;
 
     const frag = doc.createDocumentFragment();
@@ -2934,13 +2964,20 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function update(nextData, nextOpts = {}) {
     if (st.disposed) return;
+    const prevActive = st.active;
     st.data = nextData;
     if (nextOpts && typeof nextOpts === 'object') {
       st.opts = { ...st.opts, ...nextOpts };
       if (nextOpts.lang) st.lang = omCtxResolveLang(nextOpts.lang);
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
-    if (st.active) renderAll();
+    if (!st.active) return;
+    const nextSnap = omCtxBuildSnapshot(st.data, st.opts);
+    const nextSig = buildUpdateSignature(nextSnap);
+    if (prevActive && nextOpts?.force !== true && st._lastUpdateSig === nextSig) {
+      return;
+    }
+    renderAll(nextSnap);
   }
 
   function cleanup() {
@@ -2971,7 +3008,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       timelineGroup: st.timelineGroup,
       timelineMetric: st.timelineMetric,
       selectedStepIdx: st.selectedStepIdx,
-      expandedCats: Array.from(st.expandedCats)
+      expandedCats: Array.from(st.expandedCats),
+      renderCount: st._renderCount || 0
     })
   };
 

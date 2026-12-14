@@ -1629,7 +1629,7 @@
       const spBadge = tier && tier !== 'XS' ? `<i class="fsp-spec${spCls}">${escHtml(tierLabel(tier))}</i>` : '';
       const fsTxt = isFs ? tr('fsp.fs.backShort') : '⛶';
       const fsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
-      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}">${escHtml(fsTxt)}</button></div>`;
+      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}" aria-label="${escHtml(fsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(fsTxt)}</button></div>`;
     };
 
     const buildRzHandles = (id, cardMode) => {
@@ -1839,7 +1839,8 @@
       const spinHtml = ld.isLiveStreaming || ld.runningCount > 0 ? '<span class="fsp-spin">⠋</span> ' : '';
       const spCls = tier === 'XL' ? ' fsp-s-xl' : (tier === 'FS' ? ' fsp-s-fs' : (tier === 'L' ? ' fsp-s-l' : ''));
       const spBadge = w > 390 ? `<i class="fsp-spec${spCls}">${escHtml(tierLabel(tier))}</i>` : '';
-      const fsBtn = `<button class="fsp-fsbtn" type="button" data-fsp-fs="overview-kpi" title="${escHtml(isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip'))}">${escHtml(isFs ? tr('fsp.fs.backShort') : '⛶')}</button>`;
+      const ovFsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
+      const fsBtn = `<button class="fsp-fsbtn" type="button" data-fsp-fs="overview-kpi" title="${escHtml(ovFsTitle)}" aria-label="${escHtml(ovFsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(isFs ? tr('fsp.fs.backShort') : '⛶')}</button>`;
 
       // 仅在会话存在真实任务清单时显示进度条
       let taskHtml = '';

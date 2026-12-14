@@ -223,6 +223,37 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
   bars[0].dispatchEvent({ type: 'keydown', key: 'End', preventDefault() {}, stopPropagation() {} });
   assert.equal(stepCard.getAttribute('data-selected-step'), '9', 'End 必须直达末步 step 9');
   assert.equal(bars[2].focused, true);
+
+  // 等价快照轮询 update() 必须零冗余全量重绘，数据变化时立即触发重绘
+  const baseRenderCount = res.getState().renderCount;
+  res.update({
+    lang: 'zh-CN',
+    timeline: {
+      turns: [
+        { turnIndex: 1, preview: 'Turn 1', calls: [{ stepIndex: 2, turnIndex: 1, timestamp: now - 30000, inputTokens: 12000, cacheReadTokens: 8000, outputTokens: 900 }] },
+        { turnIndex: 2, preview: 'Turn 2', calls: [{ stepIndex: 5, turnIndex: 2, timestamp: now - 20000, inputTokens: 18000, cacheReadTokens: 24000, outputTokens: 1100 }] },
+        { turnIndex: 3, preview: 'Turn 3', calls: [{ stepIndex: 9, turnIndex: 3, timestamp: now - 10000, inputTokens: 22000, cacheReadTokens: 42000, outputTokens: 1500 }] }
+      ]
+    },
+    modelLabel: 'Gemini 2.5 Pro',
+    usedTokens: 64000,
+    budgetTokens: 200000
+  });
+  assert.equal(res.getState().renderCount, baseRenderCount, '等价快照轮询不得触发冗余全量 DOM 重建');
+  res.update({
+    lang: 'zh-CN',
+    timeline: {
+      turns: [
+        { turnIndex: 1, preview: 'Turn 1', calls: [{ stepIndex: 2, turnIndex: 1, timestamp: now - 30000, inputTokens: 12000, cacheReadTokens: 8000, outputTokens: 900 }] },
+        { turnIndex: 2, preview: 'Turn 2', calls: [{ stepIndex: 5, turnIndex: 2, timestamp: now - 20000, inputTokens: 18000, cacheReadTokens: 24000, outputTokens: 1100 }] },
+        { turnIndex: 3, preview: 'Turn 3', calls: [{ stepIndex: 9, turnIndex: 3, timestamp: now - 10000, inputTokens: 22000, cacheReadTokens: 42000, outputTokens: 2100 }] }
+      ]
+    },
+    modelLabel: 'Gemini 2.5 Pro',
+    usedTokens: 65000,
+    budgetTokens: 200000
+  });
+  assert.equal(res.getState().renderCount, baseRenderCount + 1, '真实数据变化必须立即触发增量重绘');
 });
 
 test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉防越界与键盘导航闭环', () => {
@@ -270,6 +301,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /<div class="fsp-qcats" role="tablist">/, 'Full Studio 搜索分类栏必须具备 role="tablist" 语义');
   assert.match(FSP_SRC, /role="option" aria-selected="\$\{x\.idx === st\.qAct \? 'true' : 'false'\}"/, 'Full Studio 搜索候选项必须具备 role="option" 与 aria-selected');
   assert.match(FSP_SRC, /pop\.querySelector\?\.\('\.fsp-qi\.fsp-act'\)\?\.scrollIntoView\?\.\(\{ block: 'nearest' \}\)/, 'Full Studio 键盘上下翻选搜索结果必须自动滚入可视区');
+  assert.match(FSP_SRC, /data-fsp-fs="\$\{escHtml\(id\)\}" title="\$\{escHtml\(fsTitle\)\}" aria-label="\$\{escHtml\(fsTitle\)\}" aria-pressed="\$\{isFs \? 'true' : 'false'\}"/, 'Full Studio 卡片全屏纯符号按钮必须具备 aria-label 与 aria-pressed');
+  assert.match(FSP_SRC, /data-fsp-fs="overview-kpi" title="\$\{escHtml\(ovFsTitle\)\}" aria-label="\$\{escHtml\(ovFsTitle\)\}" aria-pressed="\$\{isFs \? 'true' : 'false'\}"/, 'Full Studio 概览卡全屏纯符号按钮必须具备 aria-label 与 aria-pressed');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

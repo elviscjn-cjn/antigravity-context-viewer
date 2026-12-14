@@ -8735,11 +8735,12 @@ svg[hidden] {
     var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var whPillLive = byId(root, 'ag-ac-webhook-pill');
 
-    // 自动切号阈值输入失焦/回车自动钳制至合法区间 1–95%
+    // 自动切号阈值输入失焦/回车自动钳制至合法区间 1–95%（空值安全回退默认 10%）
     var acThInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
     if (acThInput) {
       var commitAutoSwitchPct = function () {
-        var n = Number(acThInput.value);
+        var rawStr = String(acThInput.value ?? '').trim();
+        var n = rawStr === '' ? NaN : Number(rawStr);
         var clamped = Number.isFinite(n) ? Math.max(1, Math.min(95, Math.round(n))) : 10;
         if (String(clamped) !== String(acThInput.value)) acThInput.value = String(clamped);
         if (typeof cbs.onChange === 'function') {

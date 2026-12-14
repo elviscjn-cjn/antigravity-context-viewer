@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -75,6 +75,7 @@ class MiniCdp {
           reject(new Error(`CDP timeout: ${method}`));
         }
       }, timeoutMs);
+      timer.unref?.();
       this.pending.set(id, {
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); }
@@ -140,6 +141,9 @@ async function launchChromiumPage(html) {
   const proc = spawn(browserPath, [
     '--headless=new',
     '--disable-gpu',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-sync',
     '--no-first-run',
     '--no-default-browser-check',
     '--remote-debugging-port=0',
@@ -162,11 +166,18 @@ async function launchChromiumPage(html) {
   const cdpPort = new URL(wsBrowserUrl).port;
   let targetWs = null;
   for (let i = 0; i < 40; i++) {
-    const resp = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
-    const list = await resp.json();
-    const target = list.find((item) => item.type === 'page' && String(item.url || '').startsWith(pageUrl));
-    if (target?.webSocketDebuggerUrl) { targetWs = target.webSocketDebuggerUrl; break; }
+    try {
+      const resp = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, { signal: AbortSignal.timeout(2500) });
+      const list = await resp.json();
+      const target = list.find((item) => item.type === 'page' && String(item.url || '').startsWith(pageUrl));
+      if (target?.webSocketDebuggerUrl) { targetWs = target.webSocketDebuggerUrl; break; }
+    } catch { }
     await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!targetWs) {
+    try { proc.kill(); } catch { }
+    try { server.close(); } catch { }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
   }
   assert.ok(targetWs, '必须获取到测试页 CDP WebSocket');
   const cdp = new MiniCdp(targetWs);
@@ -181,7 +192,17 @@ async function launchChromiumPage(html) {
 
   const cleanup = () => {
     try { cdp.close(); } catch { }
-    try { proc.kill('SIGKILL'); } catch { }
+    try { proc.stdout?.destroy?.(); } catch { }
+    try { proc.stderr?.destroy?.(); } catch { }
+    try {
+      if (process.platform === 'win32' && proc.pid) {
+        spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 3000 });
+      } else {
+        proc.kill('SIGKILL');
+      }
+    } catch { }
+    try { proc.unref?.(); } catch { }
+    try { server.closeAllConnections?.(); } catch { }
     try { server.close(); } catch { }
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
   };

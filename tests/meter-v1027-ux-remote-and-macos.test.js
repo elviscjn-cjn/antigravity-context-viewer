@@ -750,3 +750,38 @@ test('3.14 Issue #242: MCP 内部未捕获异常转标准脱敏 -32603 防 Stdio
   assert.match(html, /class="table-wrap"/);
   assert.match(html, /\.table-wrap\s*\{[^}]*overflow-x:\s*auto/);
 });
+
+test('3.15 Issue #242: MCP 短邮箱脱敏零泄漏与 null/空串配额绝不误报 0%', async () => {
+  const edgeState = {
+    accounts: [
+      {
+        email: 'ab@company.org',
+        isActive: true,
+        planTier: 'Pro',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: null },
+          'shared_gemini_main:7d': '',
+          'shared_3p_pool:5h': null,
+          'shared_3p_pool:7d': false
+        }
+      },
+      {
+        email: 'x@short.io',
+        isActive: false,
+        planTier: 'Ultra',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: 80 }
+        }
+      }
+    ]
+  };
+  const snap = await mcp.probeAccountsQuotaReadOnly({ accountsState: edgeState });
+  assert.equal(snap.accounts[0].quotas.gemini5hPct, null, 'null 配额绝不得被 Number(null)===0 误报为 0%');
+  assert.equal(snap.accounts[0].quotas.gemini7dPct, null, '空字符串配额绝不得误报为 0%');
+  assert.equal(snap.accounts[0].quotas.claude5hPct, null, 'null 池对象绝不得误报为 0%');
+  assert.equal(snap.accounts[0].quotas.claude7dPct, null, 'boolean 值绝不得误报为 0%');
+  assert.equal(snap.summaryMarkdown.includes('ab@company.org'), false, '2 字符短邮箱绝不得在 summaryMarkdown 明文泄漏');
+  assert.equal(snap.summaryMarkdown.includes('x@short.io'), false, '1 字符短邮箱绝不得在 summaryMarkdown 明文泄漏');
+  assert.equal(JSON.stringify(snap).includes('ab@company.org'), false);
+  assert.equal(JSON.stringify(snap).includes('x@short.io'), false);
+});
