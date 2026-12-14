@@ -9212,10 +9212,33 @@ svg[hidden] {
             var accUsageObj = resolveUsageEntryForAccount(acc, tokenCalIndex?.usageByScope || data.accountUsageByScope);
             var acc7dUsd = Number(accUsageObj?.rolling7dApiCostUsd || 0);
             var accTotUsd = Number(accUsageObj?.totalApiCostUsd || 0);
+            var accCycleUsd = Number(accUsageObj?.currentCycleApiCostUsd ?? acc7dUsd);
+            var accCacheSaveUsd = Number(accUsageObj?.cacheSavingsUsd || 0);
             var apiLine = doc.createElement('div');
             var hasApiVal = accTotUsd > 0 || acc7dUsd > 0;
             apiLine.className = 'ag-ac-api-value-line' + (hasApiVal ? '' : ' is-zero');
             apiLine.setAttribute('data-ac-api-value', hasApiVal ? 'priced' : 'zero');
+            if (hasApiVal) {
+              apiLine.setAttribute('data-api-cycle-usd', String(Number(accCycleUsd.toFixed(2))));
+              if (accCacheSaveUsd > 0) apiLine.setAttribute('data-api-cache-savings-usd', String(Number(accCacheSaveUsd.toFixed(2))));
+              var curLangApi = data.lang || 'zh-CN';
+              var tipParts = [
+                (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                  ? globalThis.__AG_TR__(curLangApi, '本周期等价 API 价值 ≈' + formatExactApiUsd(accCycleUsd), '本週期等價 API 價值 ≈' + formatExactApiUsd(accCycleUsd), 'Current cycle API value ≈' + formatExactApiUsd(accCycleUsd))
+                  : ('Current cycle API value ≈' + formatExactApiUsd(accCycleUsd))),
+                (typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                  ? globalThis.__AG_TR__(curLangApi, '累计等价 API 价值 ≈' + formatExactApiUsd(accTotUsd), '累計等價 API 價值 ≈' + formatExactApiUsd(accTotUsd), 'Lifetime API value ≈' + formatExactApiUsd(accTotUsd))
+                  : ('Lifetime API value ≈' + formatExactApiUsd(accTotUsd)))
+              ];
+              if (accCacheSaveUsd > 0.01) {
+                tipParts.push(
+                  typeof globalThis !== 'undefined' && typeof globalThis.__AG_TR__ === 'function'
+                    ? globalThis.__AG_TR__(curLangApi, '缓存命中省下 ≈' + formatExactApiUsd(accCacheSaveUsd), '快取命中省下 ≈' + formatExactApiUsd(accCacheSaveUsd), 'Cache savings ≈' + formatExactApiUsd(accCacheSaveUsd))
+                    : ('Cache savings ≈' + formatExactApiUsd(accCacheSaveUsd))
+                );
+              }
+              apiLine.title = tipParts.join(' · ');
+            }
             apiLine.textContent = hasApiVal
               ? nsT('accountsPage.rowApiValue', { d7: formatExactApiUsd(acc7dUsd), total: formatExactApiUsd(accTotUsd) }, 'API Value 7D ~' + formatExactApiUsd(acc7dUsd) + ' · Total ~' + formatExactApiUsd(accTotUsd))
               : nsT('accountsPage.apiValueZero', null, 'API Value $0.00');
