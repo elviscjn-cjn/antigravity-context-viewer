@@ -749,7 +749,8 @@
   }
 
   function toFiniteNonNeg(v) {
-    if (v === null || v === undefined || v === '') return null;
+    if (v === null || v === undefined || typeof v === 'boolean') return null;
+    if (typeof v === 'string' && !v.trim()) return null;
     const n = Number(v);
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
@@ -757,6 +758,37 @@
   function toPositive(v) {
     const n = toFiniteNonNeg(v);
     return n !== null && n > 0 ? n : null;
+  }
+
+  function toEpochMs(v) {
+    if (v === null || v === undefined || typeof v === 'boolean') return null;
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v) || v <= 0) return null;
+      return v < 1e11 ? Math.round(v * 1000) : Math.round(v);
+    }
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (!s) return null;
+      const num = Number(s);
+      if (Number.isFinite(num) && num > 0) {
+        return num < 1e11 ? Math.round(num * 1000) : Math.round(num);
+      }
+      const parsed = Date.parse(s);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+    return null;
+  }
+
+  function normalizeCompactWindowKey(raw, bucketId = '') {
+    const low = String(raw || '').trim().toLowerCase();
+    if (low === 'weekly' || low === '7d' || low === '7day' || low === '7_day' || low === 'week') return 'weekly';
+    if (low === '5h' || low === 'five_hour' || low === 'five-hour' || low === '5hour' || low === '5_hour' || low === 'fivehour') return '5h';
+    const bid = String(bucketId || '').trim().toLowerCase();
+    if (bid) {
+      if (bid.includes('weekly') || bid.includes('7d') || bid.includes('7day')) return 'weekly';
+      if (bid.includes('5h') || bid.includes('five_hour') || bid.includes('five-hour') || bid.includes('5hour')) return '5h';
+    }
+    return '';
   }
 
   /**
@@ -946,9 +978,10 @@
   function formatResetCountdown(resetAtMs, nowMs, lang, fallbackCountdownText) {
     const norm = resolveLang(lang);
     const copy = getCopy(norm);
-    const ts = Number(resetAtMs);
-    if (Number.isFinite(ts) && ts > 0) {
-      const diffMs = Math.max(0, ts - nowMs);
+    const ts = toEpochMs(resetAtMs);
+    const safeNow = toEpochMs(nowMs) ?? Date.now();
+    if (ts !== null) {
+      const diffMs = Math.max(0, ts - safeNow);
       const totalMin = Math.ceil(diffMs / 60000);
       if (totalMin <= 0) {
         return copy.timeSoon;
@@ -2383,14 +2416,11 @@
     if (core && typeof core.computeWeeklyQuotaPacing === 'function') {
       return core.computeWeeklyQuotaPacing(opts);
     }
-    const remNum = Number(opts?.remainingPct);
-    const resetNum = Number(opts?.resetAtMs);
-    const nowNum = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
-    const cycleHours = Number.isFinite(Number(opts?.cycleHours)) && Number(opts.cycleHours) > 0 ? Number(opts.cycleHours) : 168;
-    if (opts?.remainingPct === null || opts?.remainingPct === undefined || opts?.remainingPct === '') {
-      return { active: false, warnEarlyExhaust: false };
-    }
-    if (!Number.isFinite(remNum) || !Number.isFinite(resetNum) || !(resetNum > 0)) {
+    const remNum = toFiniteNonNeg(opts?.remainingPct);
+    const resetNum = toEpochMs(opts?.resetAtMs) ?? toEpochMs(opts?.resetTimeIso ?? opts?.resetTime ?? opts?.reset_time);
+    const nowNum = toEpochMs(opts?.nowMs) ?? Date.now();
+    const cycleHours = toPositive(opts?.cycleHours) || 168;
+    if (remNum === null || resetNum === null) {
       return { active: false, warnEarlyExhaust: false };
     }
     const remainingPct = Math.max(0, Math.min(100, remNum));
@@ -2423,19 +2453,17 @@
       return core.computePromptCacheWarmth(opts);
     }
     const isStreaming = Boolean(opts?.isStreaming);
-    const contextTokens = Number(opts?.contextTokens || 0);
-    const rawRead = Number(opts?.cacheReadTokens || 0);
-    const rawWrite = Number(opts?.cacheWriteTokens || 0);
-    const cacheReadTokens = Number.isFinite(rawRead) ? Math.max(0, rawRead) : 0;
-    const cacheWriteTokens = Number.isFinite(rawWrite) ? Math.max(0, rawWrite) : 0;
-    const lastCompletedAtMs = Number(opts?.lastCompletedAtMs || 0);
-    const nowMs = Number.isFinite(Number(opts?.nowMs)) ? Number(opts.nowMs) : Date.now();
-    const ttlMs = Number.isFinite(Number(opts?.ttlMs)) && Number(opts.ttlMs) > 0 ? Number(opts.ttlMs) : 300000;
+    const contextTokens = toFiniteNonNeg(opts?.contextTokens) ?? 0;
+    const cacheReadTokens = toFiniteNonNeg(opts?.cacheReadTokens) ?? 0;
+    const cacheWriteTokens = toFiniteNonNeg(opts?.cacheWriteTokens) ?? 0;
+    const lastCompletedAtMs = toEpochMs(opts?.lastCompletedAtMs) ?? 0;
+    const nowMs = toEpochMs(opts?.nowMs) ?? Date.now();
+    const ttlMs = toPositive(opts?.ttlMs) || 300000;
     if (
       isStreaming
-      || !(Number.isFinite(contextTokens) && contextTokens >= 30000)
+      || !(contextTokens >= 30000)
       || !((cacheReadTokens + cacheWriteTokens) > 0)
-      || !(Number.isFinite(lastCompletedAtMs) && lastCompletedAtMs > 0)
+      || !(lastCompletedAtMs > 0)
     ) {
       return {
         active: false,
@@ -2579,8 +2607,8 @@
   }
 
   function resolveQuotaTone(pct) {
-    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'unknown';
-    const n = Number(pct);
+    const n = toFiniteNonNeg(pct);
+    if (n === null) return 'unknown';
     if (n < 10) return 'bad';
     if (n < 30) return 'warn';
     return 'ok';
@@ -2596,10 +2624,11 @@
    * - exhausted: 零余额（剩余 <= 0%）
    */
   function resolveQuotaUsageTier(remainingPct, opts = {}) {
-    if (opts.noPermission || remainingPct === null || remainingPct === undefined || !Number.isFinite(Number(remainingPct))) {
+    const n = toFiniteNonNeg(remainingPct);
+    if (opts.noPermission || n === null) {
       return 'unknown';
     }
-    const rem = Math.max(0, Math.min(100, Number(remainingPct)));
+    const rem = Math.max(0, Math.min(100, n));
     if (opts.isExhausted === true || rem <= 0.0001) return 'exhausted';
     const used = 100 - rem;
     if (used <= 5) return 'full';
@@ -2614,8 +2643,9 @@
    */
   function buildQuotaSegments(remainingPct, count = QUOTA_SEGMENT_COUNT) {
     const segCount = Math.max(1, Math.floor(Number(count) || QUOTA_SEGMENT_COUNT));
-    const hasVal = remainingPct !== null && remainingPct !== undefined && Number.isFinite(Number(remainingPct));
-    const rem = hasVal ? Math.max(0, Math.min(100, Number(remainingPct))) : 0;
+    const n = toFiniteNonNeg(remainingPct);
+    const hasVal = n !== null;
+    const rem = hasVal ? Math.max(0, Math.min(100, n)) : 0;
     const step = 100 / segCount;
     const out = [];
     for (let i = 0; i < segCount; i += 1) {
@@ -2662,55 +2692,84 @@
     return models.some(m => isClaudeModelSignal(`${m?.vendor || ''} ${m?.productKey || ''} ${m?.productLabel || ''} ${m?.label || ''}`));
   }
 
+  function isCarbonModelSignal(signalText) {
+    return /carbon|m670/i.test(String(signalText || ''));
+  }
+
+  function isArgonModelSignal(signalText) {
+    return /argon|m417|m668/i.test(String(signalText || ''));
+  }
+
+  function isCarbonPoolObj(pool) {
+    if (!pool || typeof pool !== 'object') return false;
+    const text = `${pool.key || ''} ${pool.poolKey || ''} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
+    return text.includes('carbon') || text.includes('m670');
+  }
+
+  function isArgonPoolObj(pool) {
+    if (!pool || typeof pool !== 'object') return false;
+    const text = `${pool.key || ''} ${pool.poolKey || ''} ${pool.shortTitle || ''} ${pool.title || ''}`.toLowerCase();
+    return text.includes('argon') || text.includes('m417') || text.includes('m668');
+  }
+
   function resolveCompactQuotaPool(view, activeModel) {
     const pools = Array.isArray(view?.pools) ? view.pools.filter(Boolean) : [];
     const modelSig = extractActiveModelSignal(activeModel);
     const curModelSig = extractActiveModelSignal(view?.currentModel);
     const effectiveSig = modelSig || curModelSig;
 
-    // 1. 当前活跃模型明确指向 Claude：强制匹配 Claude / 3p 额度池
+    // 1. 当前活跃模型明确指向独立池（Carbon / Argon）：优先精确匹配对应独立池，避免被 shared_gemini_main 抢占
+    if (effectiveSig && isCarbonModelSignal(effectiveSig)) {
+      const carbonPool = pools.find(isCarbonPoolObj);
+      if (carbonPool) return carbonPool;
+      if (view?.activePool && isCarbonPoolObj(view.activePool)) return view.activePool;
+    }
+    if (effectiveSig && isArgonModelSignal(effectiveSig)) {
+      const argonPool = pools.find(isArgonPoolObj);
+      if (argonPool) return argonPool;
+      if (view?.activePool && isArgonPoolObj(view.activePool)) return view.activePool;
+    }
+
+    // 2. 当前活跃模型明确指向 Claude：强制匹配 Claude / 3p 额度池
     if (effectiveSig && isClaudeModelSignal(effectiveSig)) {
       const claudeFromList = pools.find(isClaudePoolObj);
       if (claudeFromList) return claudeFromList;
       if (view?.activePool && isClaudePoolObj(view.activePool)) return view.activePool;
     }
 
-    // 2. 当前活跃模型明确指向 Gemini：优先匹配非 Claude 的 Gemini 池
+    // 3. 当前活跃模型明确指向常规 Gemini（非 Carbon/Argon）：优先匹配主 Gemini 池，排除独立池误抢占
     if (effectiveSig && isGeminiModelSignal(effectiveSig) && !isClaudeModelSignal(effectiveSig)) {
-      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && /gemini/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
+      const mainExact = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === 'shared_gemini_main');
+      if (mainExact) return mainExact;
+      const geminiFromList = pools.find(p => !isClaudePoolObj(p) && !isCarbonPoolObj(p) && !isArgonPoolObj(p) && /gemini/i.test(`${p.key || ''} ${p.poolKey || ''} ${p.title || ''}`));
       if (geminiFromList) return geminiFromList;
     }
 
-    // 3. 优先匹配 view.currentModel.poolKey 对应的真实额度池
+    // 4. 优先匹配 view.currentModel.poolKey 对应的真实额度池
     const currentPoolKey = String(view?.currentModel?.poolKey || '').trim().toLowerCase();
     if (currentPoolKey && pools.length > 0) {
       const byCurrent = pools.find(p => String(p.poolKey || p.key || '').trim().toLowerCase() === currentPoolKey);
       if (byCurrent) return byCurrent;
     }
 
-    // 4. 兜底使用 view.activePool 或 pools[0]
+    // 5. 兜底使用 view.activePool 或 pools[0]
     return view?.activePool || pools[0] || null;
   }
 
   function resolveBucketResetAtMs(bucket) {
     if (!bucket || typeof bucket !== 'object') return null;
-    const direct = Number(bucket.resetAtMs);
-    if (Number.isFinite(direct) && direct > 0) return direct;
-    const iso = bucket.resetTimeIso || bucket.resetTime || '';
-    if (iso) {
-      const parsed = Date.parse(iso);
-      if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-    return null;
+    return toEpochMs(bucket.resetAtMs)
+      ?? toEpochMs(bucket.resetTimeIso ?? bucket.resetTime ?? bucket.reset_time)
+      ?? null;
   }
 
   function resolveBucketWindowMs(bucket, windowKey) {
-    const paceWin = Number(bucket?.pace?.windowDurationMs);
-    if (Number.isFinite(paceWin) && paceWin > 0) return paceWin;
-    const explicitWin = Number(bucket?.windowDurationMs ?? bucket?.windowMs);
-    if (Number.isFinite(explicitWin) && explicitWin > 0) return explicitWin;
-    const norm = String(windowKey || bucket?.windowKey || bucket?.windowShort || '').toLowerCase();
-    if (norm === 'weekly' || norm === '7d') return QUOTA_WEEKLY_WINDOW_MS;
+    const paceWin = toPositive(bucket?.pace?.windowDurationMs);
+    if (paceWin !== null) return paceWin;
+    const explicitWin = toPositive(bucket?.windowDurationMs ?? bucket?.windowMs);
+    if (explicitWin !== null) return explicitWin;
+    const norm = normalizeCompactWindowKey(windowKey || bucket?.windowKey || bucket?.windowShort, bucket?.bucketId);
+    if (norm === 'weekly') return QUOTA_WEEKLY_WINDOW_MS;
     if (norm === '5h') return QUOTA_5H_WINDOW_MS;
     return null;
   }
@@ -2726,7 +2785,7 @@
   function computeCompactQuotaDepletionForecast(opts = {}) {
     const lang = resolveLang(opts.lang);
     const copy = getCopy(lang);
-    const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+    const nowMs = toEpochMs(opts.nowMs) ?? Date.now();
     const bucket = opts.bucket || null;
     const windowKey = opts.windowKey || bucket?.windowKey || '5h';
     const hasData = opts.hasData === true;
@@ -2734,7 +2793,7 @@
     const isUnauth = opts.isUnauth === true;
     const isError = opts.isError === true;
     const isStale = opts.isStale === true;
-    const fetchedAtMs = toPositive(opts.fetchedAtMs);
+    const fetchedAtMs = toEpochMs(opts.fetchedAtMs);
     const staleThresholdMs = toPositive(opts.staleThresholdMs) || QUOTA_DEFAULT_STALE_MS;
     const snapshotExpired = Boolean(fetchedAtMs && (nowMs - fetchedAtMs > staleThresholdMs));
 
@@ -2776,9 +2835,11 @@
       return emptyResult('none', 'no_data');
     }
 
-    const remRaw = opts.remainingPct !== undefined && opts.remainingPct !== null
-      ? Number(opts.remainingPct)
-      : (toFiniteNonNeg(bucket?.remainingFraction) !== null ? Number(bucket.remainingFraction) * 100 : null);
+    const optRem = toFiniteNonNeg(opts.remainingPct);
+    const bucketFrac = toFiniteNonNeg(bucket?.remainingFraction);
+    const remRaw = optRem !== null
+      ? optRem
+      : (bucketFrac !== null ? bucketFrac * 100 : null);
     if (remRaw === null || !Number.isFinite(remRaw)) {
       return emptyResult('none', 'no_data');
     }
@@ -2928,12 +2989,12 @@
 
   function doesAutoSwitchMatch(autoSwitchConfig, pool, windowKey) {
     if (!autoSwitchConfig || autoSwitchConfig.enabled !== true) return { matched: false, thresholdPct: null };
-    const normWin = windowKey === 'weekly' || windowKey === '7d' ? 'weekly' : '5h';
+    const normWin = normalizeCompactWindowKey(windowKey) || '5h';
     const poolKey = String(pool?.key || pool?.poolKey || '').toLowerCase();
     const targets = Array.isArray(autoSwitchConfig.targets) ? autoSwitchConfig.targets : [];
     for (const tgt of targets) {
       if (!tgt || tgt.enabled === false) continue;
-      const tWin = (tgt.windowKey === 'weekly' || tgt.windowKey === '7d') ? 'weekly' : '5h';
+      const tWin = normalizeCompactWindowKey(tgt.windowKey) || '5h';
       const tPool = String(tgt.poolKey || '').toLowerCase();
       if (tWin === normWin && (!tPool || !poolKey || tPool === poolKey || poolKey.includes(tPool) || tPool.includes(poolKey))) {
         const th = toFiniteNonNeg(tgt.thresholdPct ?? autoSwitchConfig.thresholdPct);
@@ -2942,7 +3003,7 @@
     }
     // 兼容单目标旧配置
     if (targets.length === 0) {
-      const cfgWin = (autoSwitchConfig.windowKey === 'weekly' || autoSwitchConfig.windowKey === '7d') ? 'weekly' : '5h';
+      const cfgWin = normalizeCompactWindowKey(autoSwitchConfig.windowKey) || '5h';
       const cfgPool = String(autoSwitchConfig.poolKey || '').toLowerCase();
       if (cfgWin === normWin && (!cfgPool || !poolKey || cfgPool === poolKey || poolKey.includes(cfgPool))) {
         const th = toFiniteNonNeg(autoSwitchConfig.thresholdPct);
@@ -2956,7 +3017,7 @@
     const lang = resolveLang(input.lang);
     const theme = input.theme === 'light' ? 'light' : 'dark';
     const copy = getCopy(lang);
-    const nowMs = Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : Date.now();
+    const nowMs = toEpochMs(input.nowMs) ?? Date.now();
     const view = input.quotaView || null;
     const autoQuotaEnabled = input.autoQuotaEnabled !== false;
     const refreshing = input.refreshing === true;
@@ -2978,12 +3039,12 @@
     const viewEmail = String(view?.accountEmail || view?.email || '').trim();
     const prevAccountScopeKey = String(input.prevAccountScopeKey || '').trim();
     const accountMismatchWithView = Boolean(
-      (input.accountScopeKey && viewAccountScopeKey && String(input.accountScopeKey).trim() !== viewAccountScopeKey)
+      (input.accountScopeKey && viewAccountScopeKey && String(input.accountScopeKey).trim().toLowerCase() !== viewAccountScopeKey.toLowerCase())
       || (input.accountEmail && viewEmail && String(input.accountEmail).trim().toLowerCase() !== viewEmail.toLowerCase())
     );
     const accountSwitched = Boolean(
       accountMismatchWithView
-      || (prevAccountScopeKey && accountScopeKey && prevAccountScopeKey !== accountScopeKey)
+      || (prevAccountScopeKey && accountScopeKey && prevAccountScopeKey.toLowerCase() !== accountScopeKey.toLowerCase())
     );
 
     const maskedAccount = maskAccountEmail(rawEmail);
@@ -2994,7 +3055,7 @@
 
     const syncState = String(view?.syncState || 'unknown');
     const errorKind = String(view?.errorKind || '').toLowerCase();
-    const fetchedAtMs = toPositive(view?.fetchedAtMs);
+    const fetchedAtMs = toEpochMs(view?.fetchedAtMs ?? view?.updatedAtMs);
     const staleThresholdMs = toPositive(input.staleThresholdMs ?? view?.staleThresholdMs) || QUOTA_DEFAULT_STALE_MS;
     const ageExpired = Boolean(fetchedAtMs && (nowMs - fetchedAtMs > staleThresholdMs));
     const isUnauth = Boolean(
@@ -3027,13 +3088,12 @@
 
     const findBucket = (want) => {
       const list = Array.isArray(pool?.buckets) ? pool.buckets : [];
-      if (want === '5h') {
-        return list.find(b => b && (b.windowKey === '5h' || String(b.windowShort || '').toLowerCase() === '5h')) || null;
-      }
-      return list.find(b => b && (b.windowKey === 'weekly' || b.windowKey === '7d' || String(b.windowShort || '').toLowerCase() === '7d')) || null;
+      const wantedNorm = normalizeCompactWindowKey(want);
+      return list.find(b => b && normalizeCompactWindowKey(b.windowKey || b.windowShort, b.bucketId) === wantedNorm) || null;
     };
 
     const prevWindowCycles = (input.prevWindowCycles && typeof input.prevWindowCycles === 'object') ? input.prevWindowCycles : null;
+    const poolNoPermission = Boolean(pool?.noPermission || String(pool?.status || '').trim().toLowerCase() === 'no_permission');
 
     const buildWindowRow = (winKey, shortTag) => {
       const b = findBucket(winKey);
@@ -3041,15 +3101,15 @@
       const pct = frac !== null ? Math.min(100, Math.max(0, frac * 100)) : null;
       const resetAtMs = resolveBucketResetAtMs(b);
       const windowMs = resolveBucketWindowMs(b, winKey);
-      const hasData = Boolean(b && pct !== null && !pool?.noPermission && !accountMismatchWithView);
+      const hasData = Boolean(b && pct !== null && !poolNoPermission && !accountMismatchWithView);
       const effectivePct = hasData ? pct : null;
       const usedPct = effectivePct !== null ? Math.max(0, Math.min(100, 100 - effectivePct)) : null;
       const isExhausted = Boolean(hasData && (b?.isExhausted === true || effectivePct <= 0.0001));
-      const tone = pool?.noPermission ? 'unknown' : resolveQuotaTone(effectivePct);
+      const tone = poolNoPermission ? 'unknown' : resolveQuotaTone(effectivePct);
       const toneText = isExhausted
         ? ''
         : (tone === 'bad' ? copy.quotaCritical : (tone === 'warn' ? copy.quotaLow : ''));
-      const usageTier = resolveQuotaUsageTier(effectivePct, { noPermission: Boolean(pool?.noPermission), isExhausted });
+      const usageTier = resolveQuotaUsageTier(effectivePct, { noPermission: poolNoPermission, isExhausted });
       const barColors = {
         dark: tierPaletteDark[usageTier] || tierPaletteDark.unknown,
         light: tierPaletteLight[usageTier] || tierPaletteLight.unknown
@@ -3062,11 +3122,13 @@
 
       // 检测周期重置（resetAtMs 推进或余量明显回弹）与跨账号切号，确保不沿用旧周期预测
       const prevWin = (!accountSwitched && prevWindowCycles) ? prevWindowCycles[winKey] : null;
+      const prevRemPct = toFiniteNonNeg(prevWin?.remainingPct);
+      const prevResetMs = toEpochMs(prevWin?.resetAtMs);
       const cycleResetDetected = Boolean(
         prevWin
         && (
-          (resetAtMs && prevWin.resetAtMs && (resetAtMs - prevWin.resetAtMs) > 60_000)
-          || (effectivePct !== null && prevWin.remainingPct !== null && (effectivePct - prevWin.remainingPct) >= 4)
+          (resetAtMs && prevResetMs && (resetAtMs - prevResetMs) > 60_000)
+          || (effectivePct !== null && prevRemPct !== null && (effectivePct - prevRemPct) >= 4)
         )
       );
 
@@ -3079,7 +3141,7 @@
         isStale: isStale || accountMismatchWithView,
         isError,
         isUnauth,
-        noPermission: Boolean(pool?.noPermission),
+        noPermission: poolNoPermission,
         nowMs,
         lang,
         fetchedAtMs,
@@ -3109,7 +3171,7 @@
         shortTag,
         label: `${poolTitle} ${shortTag}`,
         hasData,
-        noPermission: Boolean(pool?.noPermission),
+        noPermission: poolNoPermission,
         isExhausted,
         isClaudePool,
         poolTheme,
@@ -3118,7 +3180,7 @@
         resetAtMs,
         windowMs,
         cycleResetDetected,
-        pctText: pool?.noPermission
+        pctText: poolNoPermission
           ? copy.quotaNoPerm
           : (effectivePct !== null ? `${Math.round(effectivePct)}%` : copy.unknown),
         tone,
