@@ -924,6 +924,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
       ),
       getCachedSnapshotPart('launcher', SNAPSHOT_TTL_SLOW_MS, force, () => inspectLauncherFn())
     ]);
+    const quotaData = quotaRes?.data || quotaRes || null;
+    if (force && quotaData && quotaData.ok !== false && quotaData.snapshot && typeof embeddedHost?.broadcastQuotaSnapshot === 'function') {
+      void embeddedHost.broadcastQuotaSnapshot(quotaData).catch(() => { });
+    }
     const settingsData = settingsRes?.data || settingsRes || null;
     const langBundle = resolveSidecarLanguageBundle(settingsData);
     return {
@@ -935,7 +939,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
       i18n: langBundle.i18n,
       conversationId: convId || scanRes?.data?.conversation || scanRes?.data?.id || '',
       scan: scanRes?.data || scanRes || null,
-      quota: quotaRes?.data || quotaRes || null,
+      quota: quotaData,
       accounts: accountsRes || null,
       settings: settingsData,
       modules: modulesRes || null,
