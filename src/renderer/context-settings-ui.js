@@ -4792,6 +4792,8 @@ svg[hidden] {
         var lang = getUiLangHint();
         var emptyDiv = doc.createElement('div');
         emptyDiv.className = 'ag-ns-dd-empty';
+        emptyDiv.setAttribute('role', 'status');
+        emptyDiv.setAttribute('aria-live', 'polite');
         var tFnEmpty = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
         emptyDiv.textContent = tFnEmpty ? tFnEmpty(lang, 'common.noMatchingOptions') : 'No matching options';
         listBox.appendChild(emptyDiv);
@@ -5395,7 +5397,7 @@ svg[hidden] {
             if (typeof container._agNsSyncProxyUrlButtons === 'function') container._agNsSyncProxyUrlButtons();
           });
           inp.addEventListener('keydown', function (ev) {
-            if (ev && ev.key === 'Enter') {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
               ev.preventDefault?.();
               var applyProxyBtn = byId(root, 'ag-ns-btn-apply-proxy');
               if (applyProxyBtn && !applyProxyBtn.disabled) applyProxyBtn.click();
@@ -5419,7 +5421,7 @@ svg[hidden] {
           };
           inp.addEventListener('blur', commitCompactPct);
           inp.addEventListener('keydown', function (ev) {
-            if (ev && ev.key === 'Enter') {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
               ev.preventDefault?.();
               commitCompactPct();
               inp.blur?.();
@@ -8919,7 +8921,7 @@ svg[hidden] {
       };
       acThInput.addEventListener('blur', commitAutoSwitchPct);
       acThInput.addEventListener('keydown', function (ev) {
-        if (ev && ev.key === 'Enter') {
+        if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
           ev.preventDefault?.();
           commitAutoSwitchPct();
           acThInput.blur?.();

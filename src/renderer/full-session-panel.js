@@ -6400,6 +6400,14 @@
       st.lastCanvasDrawDurationMs = Number(Math.max(0.05, tDrawEnd - tDrawStart).toFixed(2));
       st.lastViewportCanvasCount = measured.length;
       st.lastCulledCanvasCount = culledCount;
+      // 刚完成全视口重绘，清掉已被本帧涵盖的待合并单卡悬停绘制避免同周期背靠背双画
+      if (st.hoverPendingMap.size > 0) {
+        for (const item of measured) st.hoverPendingMap.delete(item.cv);
+        if (st.hoverPendingMap.size === 0 && st.hoverRafId && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(st.hoverRafId);
+          st.hoverRafId = 0;
+        }
+      }
       const alphaTarget = getMatchState().on ? 0.22 : 1.0;
       if (!prefersReducedMotionNow() && Math.abs(alphaTarget - st.unmatchedAlpha) > 0.008 && !st.disposed && st.mounted && typeof requestAnimationFrame === 'function') {
         scheduleDraw();

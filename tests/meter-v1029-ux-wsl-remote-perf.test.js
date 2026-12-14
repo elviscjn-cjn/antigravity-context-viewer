@@ -628,3 +628,52 @@ test('v1.0.29 WSL2 共享 stateDir 一站式解析器、MCP HTML WSL2 桥接状�
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 });
+
+
+test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、macOS ANSI 版本容错与设置页全量 IME 契约', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP 同时传越界 targetIndex 与合法 targetMaskedEmail 必须拒绝，绝不悄悄回退误切
+  const accountsState = {
+    accounts: [
+      { id: '1', email: 'active@example.com', tier: 'PRO', isActive: true },
+      { id: '2', email: 'backup@example.com', tier: 'PRO', isActive: false }
+    ]
+  };
+  const outOfRange = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 99, targetMaskedEmail: 'ba***@example.com', confirm: true, dryRun: true },
+    { allowRemoteSwitch: true, accountsState }
+  );
+  assert.equal(outOfRange.ok, false);
+  assert.equal(outOfRange.code, 'TARGET_NOT_FOUND');
+
+  // 同时传冲突的 targetIndex 与 targetMaskedEmail 必须报 TARGET_MISMATCH
+  const mismatch = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 2, targetMaskedEmail: 'ac***@example.com', confirm: true, dryRun: true },
+    { allowRemoteSwitch: true, accountsState }
+  );
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.code, 'TARGET_MISMATCH');
+
+  // 2. WSLENV 透传解析与推荐合并值
+  const wslEnvEmpty = wslUtils.inspectWslEnvForwarding('');
+  assert.equal(wslEnvEmpty.hasStateDirPathForward, false);
+  assert.equal(wslEnvEmpty.recommendedWslEnvValue, 'AG_METER_STATE_DIR/p:AG_METER_WIN_USERPROFILE/p');
+
+  const wslEnvPartial = wslUtils.inspectWslEnvForwarding('GOPATH/p:AG_METER_STATE_DIR/u');
+  assert.equal(wslEnvPartial.hasStateDirPathForward, false);
+  assert.equal(wslEnvPartial.recommendedWslEnvValue, 'GOPATH/p:AG_METER_STATE_DIR/up:AG_METER_WIN_USERPROFILE/p');
+
+  const wslEnvOk = wslUtils.inspectWslEnvForwarding('AG_METER_STATE_DIR/p:AG_METER_WIN_USERPROFILE/p');
+  assert.equal(wslEnvOk.hasStateDirPathForward, true);
+  assert.equal(wslEnvOk.hasUserProfilePathForward, true);
+
+  // 3. macOS parseNodeVersionTuple 兼容 ANSI 颜色码与 prerelease 后缀
+  assert.deepEqual(macUtils.parseNodeVersionTuple('\x1b[32mv24.14.0-rc.1\x1b[0m\n'), [24, 14, 0]);
+
+  // 4. 设置页下拉空态 role="status" 与 3 处 Enter IME 保护静态契约
+  const setSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.ok(setSrc.includes("emptyDiv.setAttribute('role', 'status')"), '自定义下拉无匹配空态应声明 role="status"');
+  const imeEnterCount = (setSrc.match(/ev\.key === 'Enter' && !ev\.isComposing && ev\.keyCode !== 229/g) || []).length;
+  assert.ok(imeEnterCount >= 3, `设置页关键输入框回车提交应全部受 IME 保护 (actual=${imeEnterCount})`);
+});
