@@ -1633,8 +1633,7 @@ svg[hidden] {
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 .ag-ns-cand-chip:hover { border-color: var(--ag-ns-cand-checked-border); }
-.ag-ns-cand-chip.is-checked,
-.ag-ns-cand-chip:has(input[type="checkbox"]:checked) {
+.ag-ns-cand-chip.is-checked {
   background: var(--ag-ns-cand-checked-bg);
   border-color: var(--ag-ns-cand-checked-border);
 }
@@ -2682,7 +2681,7 @@ svg[hidden] {
 
 @container pool (max-width: 172px) {
   .ag-ac-pool-top { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
-  .ag-ac-pools-cell:has(.ag-ac-pool-reset:not([hidden])) .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
+  .ag-ac-pools-cell[data-has-reset="true"] .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
   .ag-ac-pool-reset { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @container pool (max-width: 130px) {
@@ -4135,7 +4134,10 @@ svg[hidden] {
             <button type="button" id="ag-ns-btn-client-zh" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh-CN">简体中文</button>
             <button type="button" id="ag-ns-btn-client-en" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="en">English</button>
           </div>
-          <button type="button" id="ag-ns-btn-apply-client-lang" class="ag-ns-btn is-primary" data-ag-ns-action="applyClientLang" data-i18n="settings.clientLang.applyRestart">应用并重启</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" id="ag-ns-btn-apply-client-lang" class="ag-ns-btn is-primary" data-ag-ns-action="applyClientLang" data-i18n="settings.clientLang.applyRestart">应用并重启</button>
+            <button type="button" id="ag-ns-btn-client-lang-restart-client" class="ag-ns-btn is-primary" data-ag-ns-action="restartHost" data-i18n="ns.btn.restartClientNow" hidden>立即重启客户端</button>
+          </div>
         </div>
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
@@ -4145,12 +4147,13 @@ svg[hidden] {
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
           <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
         </div>
-        <div class="ag-ns-control">
+        <div class="ag-ns-control" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="brandTitle">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="english" data-i18n="enhance.brand.english">Antigravity</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="hidden" data-i18n="enhance.brand.hidden">隐藏</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="translated" data-i18n="enhance.brand.translated">反重力</button>
           </div>
+          <button type="button" id="ag-ns-btn-brand-restart-client" class="ag-ns-btn is-primary" data-ag-ns-action="restartHost" data-i18n="ns.btn.restartClientNow" hidden>立即重启客户端</button>
         </div>
       </div>
 
@@ -5717,9 +5720,21 @@ svg[hidden] {
     applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
     applySubRowDisabled('ag-ns-row-composerBarAlign', composerOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
+    applySubRowDisabled('ag-ns-row-bar-font-scale', composerOff && turnFooterOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
     applySubRowDisabled('ag-ns-row-footer-contrast', turnFooterOff, nsT('ns.subDisabled.needTurnFooter', null, 'Enable per-turn footer stats first'));
     applySubRowDisabled('ag-ns-row-autoQuotaRefreshIntervalMin', autoQuotaOff, nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first'));
     applySubRowDisabled('ag-ns-row-share-button-show-label', shareBtnOff, nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden'));
+
+    // 自动压缩阈值输入框随 autoCompactEnabled 开关同步启用/置灰（保留行内开关可正常点击）
+    var autoCompactOn = settings.autoCompactEnabled === true;
+    var autoCompactInp = byId(root, 'ag-ns-inp-autoCompactThreshold');
+    if (autoCompactInp) {
+      autoCompactInp.disabled = !autoCompactOn;
+      var autoCompactWrap = autoCompactInp.closest ? autoCompactInp.closest('.ag-ns-unit-input-wrap') : autoCompactInp.parentElement;
+      if (autoCompactWrap && autoCompactWrap.classList) {
+        autoCompactWrap.classList.toggle('is-sub-disabled', !autoCompactOn);
+      }
+    }
 
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
     for (var j = 0; j < switches.length; j++) {
@@ -6106,6 +6121,20 @@ svg[hidden] {
       } else if (status.clientLangBtnText) {
         applyClientLangBtn.textContent = status.clientLangBtnText;
       }
+    }
+    var clientLangRestartBtn = byId(root, 'ag-ns-btn-client-lang-restart-client');
+    if (clientLangRestartBtn) {
+      clientLangRestartBtn.hidden = !Boolean(status.clientLangPendingRestart);
+      clientLangRestartBtn.disabled = Boolean(status.clientLangBusy);
+    }
+    var curBrandVal = String(settings.brandTitle || 'english');
+    if (container._agNsInitialBrandTitle === undefined) {
+      container._agNsInitialBrandTitle = curBrandVal;
+    }
+    var brandRestartBtn = byId(root, 'ag-ns-btn-brand-restart-client');
+    if (brandRestartBtn) {
+      var brandPending = Boolean(status.brandTitlePendingRestart) || (curBrandVal !== container._agNsInitialBrandTitle);
+      brandRestartBtn.hidden = !brandPending;
     }
     var clientLangFb = byId(root, 'ag-ns-client-lang-feedback');
     if (clientLangFb) {
@@ -8504,6 +8533,7 @@ svg[hidden] {
         var swEl = byId(root, pair[1]);
         if (!rowEl || !swEl) return;
         rowEl.addEventListener('click', function (ev) {
+          if (swEl.disabled || swEl.getAttribute('aria-busy') === 'true') return;
           var tNode = ev && ev.target;
           if (tNode === swEl) return;
           if (tNode && typeof tNode.closest === 'function') {
@@ -8546,6 +8576,28 @@ svg[hidden] {
     var whChkLow = byId(root, 'ag-ns-chk-wh-low');
     var whSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
     var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
+    var whPillLive = byId(root, 'ag-ac-webhook-pill');
+
+    // 自动切号阈值输入失焦/回车自动钳制至合法区间 1–95%
+    var acThInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
+    if (acThInput) {
+      var commitAutoSwitchPct = function () {
+        var n = Number(acThInput.value);
+        var clamped = Number.isFinite(n) ? Math.max(1, Math.min(95, Math.round(n))) : 10;
+        if (String(clamped) !== String(acThInput.value)) acThInput.value = String(clamped);
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchThreshold', String(clamped), { sourceEl: acThInput, eventType: 'commit' });
+        }
+      };
+      acThInput.addEventListener('blur', commitAutoSwitchPct);
+      acThInput.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Enter') {
+          ev.preventDefault?.();
+          commitAutoSwitchPct();
+          acThInput.blur?.();
+        }
+      });
+    }
 
     var readWebhookFormPayload = function () {
       return {
@@ -8561,11 +8613,55 @@ svg[hidden] {
       };
     };
 
+    var syncWebhookInteractiveButtons = function () {
+      var form = readWebhookFormPayload();
+      var testBusy = Boolean(localState.lastData && localState.lastData.webhookTestState && localState.lastData.webhookTestState.busy);
+      var hasErr = Boolean(localState.lastData && localState.lastData.webhookTestState && localState.lastData.webhookTestState.tone === 'error');
+      if (whPillLive) {
+        whPillLive.textContent = form.enabled ? nsT('prefs.stateOn', null, 'On') : nsT('prefs.stateOff', null, 'Off');
+        whPillLive.className = 'ag-ns-pill ' + (form.enabled ? 'is-active' : 'is-idle');
+      }
+      if (whTestBtn) {
+        var canTest = Boolean(!testBusy && form.url.length > 0);
+        whTestBtn.disabled = !canTest;
+        if (!canTest) {
+          var testDisHint = testBusy
+            ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+            : nsT('ns.webhook.urlPlaceholder', null, 'https://...');
+          whTestBtn.title = testDisHint;
+          whTestBtn.setAttribute('data-disabled-hint', testDisHint);
+        } else {
+          whTestBtn.removeAttribute?.('title');
+          whTestBtn.removeAttribute?.('data-disabled-hint');
+        }
+      }
+      if (whSaveBtn) {
+        var canSaveWh = Boolean(!testBusy && (localState.webhookDirty || hasErr));
+        whSaveBtn.disabled = !canSaveWh;
+        whSaveBtn.classList?.toggle?.('is-primary', canSaveWh);
+        whSaveBtn.textContent = canSaveWh
+          ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+          : nsT('ns.btn.saved', null, 'Saved');
+        if (!canSaveWh) {
+          var saveDisHint = testBusy
+            ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+            : nsT('ns.btn.saved', null, 'Saved');
+          whSaveBtn.title = saveDisHint;
+          whSaveBtn.setAttribute('data-disabled-hint', saveDisHint);
+        } else {
+          whSaveBtn.removeAttribute?.('title');
+          whSaveBtn.removeAttribute?.('data-disabled-hint');
+        }
+      }
+    };
+    localState.syncWebhookInteractiveButtons = syncWebhookInteractiveButtons;
+
     var markWebhookFormDirty = function () {
       localState.webhookDirty = true;
       if (whChat && whProv) {
         whChat.hidden = String(whProv.value || '') !== 'telegram';
       }
+      syncWebhookInteractiveButtons();
     };
 
     if (whSw) {
@@ -8595,6 +8691,8 @@ svg[hidden] {
     }
     if (whSaveBtn) {
       whSaveBtn.addEventListener('click', function () {
+        if (whSaveBtn.disabled) return;
+        localState.webhookSavePending = true;
         if (typeof cbs.onAction === 'function') cbs.onAction('saveWebhook', readWebhookFormPayload());
       });
     }
@@ -8639,7 +8737,9 @@ svg[hidden] {
       }
       if (acPerTurnRow) {
         acPerTurnRow.setAttribute('data-switch-disabled', !autoQuotaOn ? 'true' : 'false');
-        acPerTurnRow.style.opacity = !autoQuotaOn ? '0.52' : '';
+        acPerTurnRow.setAttribute('aria-disabled', !autoQuotaOn ? 'true' : 'false');
+        acPerTurnRow.classList?.toggle?.('is-sub-disabled', !autoQuotaOn);
+        if (acPerTurnRow.style) acPerTurnRow.style.opacity = '';
       }
     }
     var acDirectSw = byId(root, 'ag-ac-sw-directBackupAccountQuotaQueryEnabled');
@@ -9175,6 +9275,8 @@ svg[hidden] {
             var poolsCell = doc.createElement('div');
             poolsCell.className = 'ag-ac-pools-cell';
             var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
+            var hasAnyPoolReset = Array.isArray(bars) && bars.some(function (b) { return Boolean(b && b.countdownText); });
+            if (hasAnyPoolReset) poolsCell.setAttribute('data-has-reset', 'true');
 
             if (acc.suspended) {
               var susBanner = doc.createElement('div');
@@ -9714,6 +9816,14 @@ svg[hidden] {
       ? data.webhookNotification
       : { enabled: false, provider: 'generic', url: '', telegramChatId: '', events: { switchSucceeded: true, switchFailed: true, quotaLow: true } };
     var whTestState = data.webhookTestState || { busy: false, tone: 'idle', text: '' };
+    if (localState.webhookSavePending && !whTestState.busy) {
+      if (whTestState.tone === 'ok' || (whTestState.tone !== 'error' && data.webhookSaved === true)) {
+        localState.webhookDirty = false;
+        localState.webhookSavePending = false;
+      } else if (whTestState.tone === 'error') {
+        localState.webhookSavePending = false;
+      }
+    }
     var whPillEl = byId(root, 'ag-ac-webhook-pill');
     if (whPillEl) {
       var whOn = Boolean(whCfg.enabled);
@@ -9755,8 +9865,42 @@ svg[hidden] {
     }
     var rWhTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var rWhSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
-    if (rWhTestBtn) rWhTestBtn.disabled = Boolean(whTestState.busy);
-    if (rWhSaveBtn) rWhSaveBtn.disabled = Boolean(whTestState.busy);
+    var curWhUrlVal = String((byId(root, 'ag-ns-inp-webhookUrl')?.value || whCfg.maskedUrl || whCfg.url || '')).trim();
+    if (rWhTestBtn) {
+      var canTestWh = Boolean(!whTestState.busy && curWhUrlVal.length > 0);
+      rWhTestBtn.disabled = !canTestWh;
+      if (!canTestWh) {
+        var rTestHint = whTestState.busy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.webhook.urlPlaceholder', null, 'https://...');
+        rWhTestBtn.title = rTestHint;
+        rWhTestBtn.setAttribute('data-disabled-hint', rTestHint);
+      } else {
+        rWhTestBtn.removeAttribute?.('title');
+        rWhTestBtn.removeAttribute?.('data-disabled-hint');
+      }
+    }
+    if (rWhSaveBtn) {
+      var canSaveWhRender = Boolean(!whTestState.busy && (localState.webhookDirty || whTestState.tone === 'error'));
+      rWhSaveBtn.disabled = !canSaveWhRender;
+      rWhSaveBtn.classList?.toggle?.('is-primary', canSaveWhRender);
+      rWhSaveBtn.textContent = canSaveWhRender
+        ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+        : nsT('ns.btn.saved', null, 'Saved');
+      if (!canSaveWhRender) {
+        var rSaveHint = whTestState.busy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.btn.saved', null, 'Saved');
+        rWhSaveBtn.title = rSaveHint;
+        rWhSaveBtn.setAttribute('data-disabled-hint', rSaveHint);
+      } else {
+        rWhSaveBtn.removeAttribute?.('title');
+        rWhSaveBtn.removeAttribute?.('data-disabled-hint');
+      }
+    }
+    if (typeof localState.syncWebhookInteractiveButtons === 'function') {
+      localState.syncWebhookInteractiveButtons();
+    }
     var rWhStatus = byId(root, 'ag-ac-webhook-status');
     if (rWhStatus) {
       var stTxt = String(whTestState.text || '').trim();

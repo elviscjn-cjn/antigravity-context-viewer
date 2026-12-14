@@ -1,0 +1,55 @@
+'use strict';
+
+/**
+ * v1.0.27 UX 自洽切片 1：设置页全量开关交互自洽度与零双滚动条终极体检单测
+ * 覆盖：
+ * 1. 左上角品牌文字 / 客户端界面语言待重启就近一键重启客户端按钮显隐闭环
+ * 2. 底栏与回复尾标字号双父从属置灰、自动压缩阈值随开关禁用联动、账号页每轮统计标准 is-sub-disabled 拦截
+ * 3. Webhook 通知脏态检测（未改置灰「已保存」、空 URL 禁用测试、保存成功自动复位）与自动切号阈值钳制 1–95%
+ * 4. 设置弹窗单滚动条加固：Radix Viewport 阻断、插件页内部根容器 overflow: visible、缩放/ResizeObserver 实时压制悬浮滚动条且不触碰左栏
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const CONTEXT_UI_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/context-settings-ui.js'), 'utf8');
+const HOST_SETTINGS_SRC = fs.readFileSync(path.join(ROOT, 'src/renderer/host-settings.js'), 'utf8');
+
+test('1.1 就近重启入口：品牌文字与客户端语言待重启态均具备一键重启按钮且无头提示清零', () => {
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-btn-brand-restart-client"[^>]*data-ag-ns-action="restartHost"[^>]*data-i18n="ns\.btn\.restartClientNow"/, '品牌文字设置行必须内联提供立即重启客户端按钮');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-btn-client-lang-restart-client"[^>]*data-ag-ns-action="restartHost"[^>]*data-i18n="ns\.btn\.restartClientNow"/, '客户端界面语言行必须提供待重启态立即重启客户端按钮');
+  assert.match(CONTEXT_UI_SRC, /container\._agNsInitialBrandTitle === undefined[\s\S]{0,360}brandRestartBtn\.hidden = !brandPending;/, '品牌文字变更偏离初始基线或 pendingRestart 时必须立即显现重启按钮');
+  assert.match(CONTEXT_UI_SRC, /clientLangRestartBtn\.hidden = !Boolean\(status\.clientLangPendingRestart\);/, '客户端语言待重启态必须立即显现就近重启按钮');
+});
+
+test('1.2 全量父子从属禁用：字号双父联动、自动压缩阈值输入框联动、账号页整行点击禁用拦断', () => {
+  assert.match(CONTEXT_UI_SRC, /applySubRowDisabled\('ag-ns-row-bar-font-scale',\s*composerOff && turnFooterOff,/, '底栏与回复尾标同时关闭时必须置灰禁用字号档位行');
+  assert.match(CONTEXT_UI_SRC, /var autoCompactOn = settings\.autoCompactEnabled === true;[\s\S]{0,260}autoCompactInp\.disabled = !autoCompactOn;/, '自动压缩开关关闭时阈值输入框必须同步禁用');
+  assert.match(CONTEXT_UI_SRC, /acPerTurnRow\.classList\?\.toggle\?\.\('is-sub-disabled',\s*!autoQuotaOn\);/, '账号页每轮额度统计必须使用统一 is-sub-disabled 语义类');
+  assert.match(CONTEXT_UI_SRC, /rowEl\.addEventListener\('click',\s*function \(ev\) \{\s*if \(swEl\.disabled \|\| swEl\.getAttribute\('aria-busy'\) === 'true'\) return;/, '账号页整行点击代理必须拦断 disabled/busy 态开关');
+});
+
+test('1.3 账号页自动切号阈值钳制与 Webhook 通知脏态闭环', () => {
+  assert.match(CONTEXT_UI_SRC, /var commitAutoSwitchPct = function \(\) \{[\s\S]{0,260}Math\.max\(1,\s*Math\.min\(95,\s*Math\.round\(n\)\)\)/, '自动切号阈值必须在失焦与回车时自动钳制在 1–95%');
+  assert.match(CONTEXT_UI_SRC, /var syncWebhookInteractiveButtons = function \(\) \{[\s\S]{0,900}canTest = Boolean\(!testBusy && form\.url\.length > 0\)/, 'Webhook 空 URL 时必须禁用发送测试通知按钮');
+  assert.match(CONTEXT_UI_SRC, /canSaveWh = Boolean\(!testBusy && \(localState\.webhookDirty \|\| hasErr\)\)/, 'Webhook 保存按钮必须启用脏态检测，无未保存更改时置灰');
+  assert.match(CONTEXT_UI_SRC, /if \(localState\.webhookSavePending && !whTestState\.busy\)[\s\S]{0,220}localState\.webhookDirty = false;/, 'Webhook 保存成功后必须自动复位脏态');
+});
+
+test('1.4 设置弹窗零双滚动条终极加固：Radix Viewport 压制、单滚动视口锁死与 ResizeObserver 动态防重', () => {
+  assert.match(HOST_SETTINGS_SRC, /\[data-ag-cm-right-pane="true"\] \[data-radix-scroll-area-viewport\]/, '必须强制隐藏右栏内 Radix ScrollArea Viewport 的多余滚动条');
+  assert.match(HOST_SETTINGS_SRC, /#\$\{PAGE_ID\} > #ag-ns-root,[\s\S]{0,240}overflow-y:\s*visible !important;/, '5 个插件设置页内部根容器必须锁死 overflow-y: visible 防止嵌套双滚动条');
+  assert.match(HOST_SETTINGS_SRC, /function suppressRightPaneOverlayScrollbarsOnce\(\)/, '必须拆分独立悬浮滚动条清扫器支持缩放后重扫');
+  assert.match(HOST_SETTINGS_SRC, /body > \[data-radix-scroll-area-scrollbar\]/, '必须覆盖挂载在 body 下的 Radix 悬浮滚动条');
+  assert.match(HOST_SETTINGS_SRC, /rightPaneResizeObserver = new RO\(scheduleRescan\)/, '打开插件设置页期间必须监听尺寸变化自动重扫悬浮滚动条');
+  assert.match(HOST_SETTINGS_SRC, /function stopRightPaneScrollbarWatch\(\)/, '切回原生页或清理时必须完整断开 ResizeObserver 与 window resize 监听');
+
+  // 红线复查：严禁在修改后的两文件中引入任何 :has( 或 scrollbar-width: thin
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  assert.equal(/:has\(/.test(stripComments(CONTEXT_UI_SRC)), false, 'context-settings-ui.js 不得引入 :has(');
+  assert.equal(/:has\(/.test(stripComments(HOST_SETTINGS_SRC)), false, 'host-settings.js 不得引入 :has(');
+  assert.equal(/scrollbar-width:\s*thin/.test(HOST_SETTINGS_SRC), false, 'host-settings.js 不得引入 scrollbar-width: thin');
+});
