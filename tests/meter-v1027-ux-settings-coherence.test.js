@@ -120,4 +120,6 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /trapAcModalFocusTab\(directQueryModal, ev\);/, '账号页风险确认框 keydown 必须接入 Tab 焦点陷阱');
   assert.match(CONTEXT_UI_SRC, /trapAcModalFocusTab\(addBlockedModal, ev\);/, '账号页添加拦截确认框 keydown 必须接入 Tab 焦点陷阱');
   assert.match(CONTEXT_UI_SRC, /shortcutResetEl\.disabled = \(curShortcutVal === 'Ctrl\+Alt\+L'\);/, '布局切换快捷键为默认 Ctrl+Alt+L 时恢复默认按钮必须置灰禁用');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ac-feedback" class="ag-ns-note-box" role="status" aria-live="polite"/, '账号页反馈条必须具备 role="status" aria-live="polite"');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ac-page-summary" aria-live="polite" aria-atomic="true"/, '账号页分页摘要必须具备 aria-live="polite" 播报翻页与筛选变化');
 });

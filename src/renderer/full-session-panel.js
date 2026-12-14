@@ -9441,6 +9441,16 @@
         addL(qInp, 'focus', () => renderSearchPop(true));
         addL(qInp, 'keydown', (e) => {
           const pop = qs('#fsp-qpop');
+          if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const cIdx = Math.max(0, QCAT_KEYS.indexOf(st.qCat));
+            const nextIdx = (cIdx + (e.key === 'ArrowRight' ? 1 : -1) + QCAT_KEYS.length) % QCAT_KEYS.length;
+            st.qCat = QCAT_KEYS[nextIdx];
+            st.qAct = 0;
+            renderSearchPop(true);
+            return;
+          }
           if (e.key === 'Tab') {
             closeSearchPop();
             return;

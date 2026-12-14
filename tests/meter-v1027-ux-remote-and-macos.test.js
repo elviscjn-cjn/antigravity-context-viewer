@@ -1706,3 +1706,58 @@ test('3.36 Issue #242 & #230: MCP 拦截布尔 targetIndex 混淆 + soonestReset
   assert.equal(res.appBundlePath, '/Applications/Antigravity.app');
   assert.equal(seenArgs[0][seenArgs[0].length - 1], '/Applications/Antigravity.app');
 });
+
+test('3.37 Issue #242 & #230: MCP 热切直连指引与 HTML Soonest Reset 展示 + macOS nvm 循环别名防死锁与 Cellar 尾斜杠归一', async () => {
+  // 1) MCP 热切 (pendingRestart: false) 返回直接重连指引而非重启提示
+  const hotRes = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 3, confirm: true },
+    {
+      allowRemoteSwitch: true,
+      accountsState: buildMockAccountsState(),
+      switchAccount: async () => ({ ok: true, pendingRestart: false }),
+      sendWebhookNotification: async () => ({ ok: true })
+    }
+  );
+  assert.equal(hotRes.ok, true);
+  assert.equal(hotRes.pendingRestart, false);
+  assert.ok(hotRes.reconnectGuidance.includes('Desktop is now using'), '热切成功应给出直接重连指引而非要求重启');
+
+  // 2) HTML 面板顶部展示 Soonest pool reset 信息行
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    nowMs: Date.parse('2026-12-14T10:00:00Z'),
+    accountsState: buildMockAccountsState()
+  });
+  const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
+  assert.ok(html.includes('Soonest pool reset:'), 'MCP App HTML 顶部状态卡必须展示 Soonest pool reset');
+
+  // 3) macOS nvm 循环别名 (default -> loopA -> default) 不死循环且稳健降级命中最高版本 v24.2.0
+  const loopFiles = new Map([
+    ['/Users/dev/.nvm/alias/default', 'loopA\n'],
+    ['/Users/dev/.nvm/alias/loopA', 'default\n']
+  ]);
+  const existing = new Set([
+    ...loopFiles.keys(),
+    '/Users/dev/.nvm/versions/node',
+    '/Users/dev/.nvm/versions/node/v22.10.0/bin/node',
+    '/Users/dev/.nvm/versions/node/v24.2.0/bin/node'
+  ]);
+  const loopProbe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '' },
+    _existsSync: (p) => existing.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (d) => (String(d).replace(/\\/g, '/').endsWith('/versions/node') ? ['v22.10.0', 'v24.2.0'] : []),
+    _readFileSync: (p) => loopFiles.get(String(p).replace(/\\/g, '/')) || '',
+    _execFileSync: (bin) => (String(bin).includes('v24.2.0') ? 'v24.2.0\n' : 'v22.10.0\n')
+  });
+  assert.equal(loopProbe.ok, true);
+  assert.equal(loopProbe.version, 'v24.2.0', 'nvm 符号循环别名必须安全终止递归并降级选择最高版本');
+
+  // 4) preferStableMacNodeAlias 自动剥离尾斜杠后仍正确归一 Cellar 路径
+  const aliasRes = macUtils.preferStableMacNodeAlias('/opt/homebrew/Cellar/node@22/22.14.0/bin/node/', 'v22.14.0', {
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/opt/homebrew/opt/node@22/bin/node',
+    _execFileSync: () => 'v22.14.0\n'
+  });
+  assert.equal(aliasRes.nodePath, '/opt/homebrew/opt/node@22/bin/node');
+});

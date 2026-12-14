@@ -6790,7 +6790,7 @@ svg[hidden] {
     </div>
   </header>
 
-  <div id="ag-ac-feedback" class="ag-ns-note-box" style="margin-bottom:12px" hidden></div>
+  <div id="ag-ac-feedback" class="ag-ns-note-box" role="status" aria-live="polite" style="margin-bottom:12px" hidden></div>
   <div id="ag-ac-pending-restart-bar" class="ag-ac-restart-bar" hidden>
     <span id="ag-ac-pending-restart-text" data-i18n="accountsPage.pendingRestartHint">账号凭据已更新，重启客户端后立即生效</span>
     <button type="button" id="ag-ac-btn-restart-client" class="ag-ns-btn is-primary ag-ns-btn-compact" data-ag-ac-action="restartHost" data-i18n="ns.btn.restartClientNow">立即重启客户端</button>
@@ -6823,7 +6823,7 @@ svg[hidden] {
       </div>
       <div id="ag-ac-rows" class="ag-ac-rows"></div>
       <div id="ag-ac-pagination" class="ag-ac-pagination" hidden>
-        <span id="ag-ac-page-summary"></span>
+        <span id="ag-ac-page-summary" aria-live="polite" aria-atomic="true"></span>
         <div class="ag-ac-page-btns">
           <button type="button" id="ag-ac-page-prev" class="ag-ac-op-btn" data-i18n="accountsPage.pagePrev">上一页</button>
           <span id="ag-ac-page-num" style="font-variant-numeric:tabular-nums">1 / 1</span>

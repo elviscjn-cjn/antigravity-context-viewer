@@ -359,6 +359,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /qInpEl\.setAttribute\?\.\('aria-activedescendant', activeOptId\);/, 'Full Studio 搜索弹层必须同步 aria-activedescendant 指向当前高亮候选项');
   assert.match(FSP_SRC, /if \(e\.key === 'Tab'\) \{\s*closeSearchPop\(\);\s*return;\s*\}/, 'Full Studio 搜索框按 Tab 离开焦点必须自动收起搜索弹层');
   assert.match(FSP_SRC, /else if \(curActive\.dataset\?\.fspCspan\)/, 'Full Studio 自定义布局弹层重绘后必须跨重建恢复按钮或输入框焦点');
+  assert.match(tplSrc, /<span class="fsp-cnt" aria-live="polite" aria-atomic="true"><\/span>/, 'Full Studio 过滤命中统计必须具备 aria-live="polite" 实时播报');
+  assert.match(FSP_SRC, /QCAT_KEYS\.indexOf\(st\.qCat\)/, 'Full Studio 搜索框必须支持 Alt+ArrowLeft/ArrowRight 快捷切换搜索分类');
   assert.match(FSP_SRC, /qs\('#fsp-pbar \[data-fsp-act="toggleguide"\]'\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, '关闭新手引导条后必须将焦点归还给 ? 引导开关按钮');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
