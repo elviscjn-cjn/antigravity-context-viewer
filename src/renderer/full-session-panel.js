@@ -6354,6 +6354,7 @@
     function drawAllCanvases(forceAll = false) {
       const root = qs('#fsp-root');
       if (!root) return;
+      if (st.activeTipCv && !st.activeTipCv.isConnected) hideFloatTip();
       const tDrawStart = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       stepUnmatchedAlpha();
       const pal = getPalette();
@@ -9166,6 +9167,7 @@
       const onWinPointerMove = (e) => {
         if (st.mrz) {
           const { id, dir, startX, startY, cr, gr, pr, box, wsInit, otherR, otherB } = st.mrz;
+          const wasModifiedBeforeRz = Boolean(st.modified);
           let magX = null;
           let magY = null;
           const snapped = [];
@@ -9261,13 +9263,15 @@
           }
 
           layout(false);
-          renderPresetBar();
-          const nb = st.cardEls[id].getBoundingClientRect();
-          const cTier = computeCardTier(id, nb.width, nb.height, 'both');
+          if (!wasModifiedBeforeRz && st.modified) renderPresetBar();
+          const boxAfter = st.lastBoxes[id];
+          const nbW = boxAfter ? boxAfter.w : (st.cardEls[id]?.getBoundingClientRect?.().width || cr.width);
+          const nbH = boxAfter ? boxAfter.h : (st.cardEls[id]?.getBoundingClientRect?.().height || cr.height);
+          const cTier = computeCardTier(id, nbW, nbH, 'both');
           showMagGuides(
             magX,
             magY,
-            `${cardTitle(id)} · ${Math.round(nb.width)}×${Math.round(nb.height)}px · [${tierLabel(cTier)}]${snapped.length ? ` · 🧲 ${snapped.join('+')}` : ''}`,
+            `${cardTitle(id)} · ${Math.round(nbW)}×${Math.round(nbH)}px · [${tierLabel(cTier)}]${snapped.length ? ` · 🧲 ${snapped.join('+')}` : ''}`,
             e.clientX,
             e.clientY
           );

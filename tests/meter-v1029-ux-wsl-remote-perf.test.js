@@ -901,3 +901,90 @@ test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成�
     '宿主设置侧栏插件导航入口应支持上下方向键与 Home/End 漫游'
   );
 });
+
+
+test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探测 + macOS preserveEntitlements 降级自愈 + FSP 拖拽零回流契约', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP Markdown 与 HTML 面板按需渲染 Carbon / Argon 独立池
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        {
+          id: '1',
+          email: 'flagship@example.com',
+          isActive: true,
+          planTier: 'ULTRA',
+          quota_snapshot: {
+            pools: [
+              { pool_key: 'shared_gemini_main:5h', remaining_fraction: 0.72 },
+              { pool_key: 'shared_gemini_carbon:5h', remaining_fraction: 0.44, reset_time: '2026-12-15T10:00:00Z' },
+              { pool_key: 'shared_gemini_argon:5h', remaining_fraction: 0.88 }
+            ]
+          }
+        }
+      ]
+    }
+  });
+  assert.ok(snap.summaryMarkdown.includes('Carbon/Argon pools:'), 'Markdown 摘要应透出 Carbon/Argon 独立池汇总行');
+  assert.ok(snap.summaryMarkdown.includes('Carb5H 44%') && snap.summaryMarkdown.includes('Arg5H 88%'));
+  const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
+  assert.ok(html.includes('Carb 5H') && html.includes('44%'), 'MCP App HTML 应渲染 Carbon 5H 进度条');
+  assert.ok(html.includes('Arg 5H') && html.includes('88%'), 'MCP App HTML 应渲染 Argon 5H 进度条');
+
+  // 2. WSL2 支持非 C 盘 systemDrive (D:)
+  const sandbox = makeSandboxDir('ag-v1029-wsl-ddrive-');
+  try {
+    const physicalMnt = path.join(sandbox, 'mnt');
+    const winUser = path.join(physicalMnt, 'd', 'Users', 'DriveDUser');
+    fs.mkdirSync(path.join(winUser, 'AppData', 'Local', 'AntigravityContextMeter'), { recursive: true });
+    const mapVirt = (p) => {
+      const s = String(p || '').replace(/\\/g, '/');
+      if (s === '/mnt' || s.startsWith('/mnt/')) return path.join(physicalMnt, s.slice('/mnt'.length));
+      return p;
+    };
+    const res = wslUtils.probeWindowsHostPathsFromWsl({
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/3_interop', AG_METER_WIN_SYSTEM_DRIVE: 'D:' },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: '/home/dev',
+      fs: {
+        existsSync: (p) => fs.existsSync(mapVirt(p)),
+        statSync: (p) => fs.statSync(mapVirt(p)),
+        readdirSync: (p) => fs.readdirSync(mapVirt(p))
+      }
+    });
+    assert.equal(res.discoverySource, 'mnt_users_scored');
+    assert.equal(res.winUserProfileWsl, '/mnt/d/Users/DriveDUser');
+    assert.equal(res.winUserProfileWin, 'D:\\Users\\DriveDUser');
+    assert.equal(res.exists.winStateDir, true);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+
+  // 3. macOS resignMacAppBundleWithRecovery 在 preserveEntitlements 失败时自动降级纯净 ad-hoc 重签
+  const calls = [];
+  const resSign = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    _skipExistsCheck: true,
+    preserveEntitlements: true,
+    _execFileSync: (bin, args) => {
+      calls.push([bin, ...args]);
+      if (bin === 'codesign' && args.includes('--preserve-metadata=entitlements')) {
+        const err = new Error('code object is not signed at all (entitlements)');
+        err.stderr = 'code object is not signed at all';
+        throw err;
+      }
+      return '';
+    }
+  });
+  assert.equal(resSign.ok, true);
+  assert.equal(resSign.recovered, true);
+  assert.ok(resSign.recoverySteps.includes('fallback_without_preserve_entitlements'));
+  assert.ok(!calls.some((c) => c[0] === 'xattr'), 'entitlements 降级分支不应盲目跑 xattr');
+
+  // 4. FSP 僵尸浮层清理与拖拽仅首变刷新预设栏契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('if (st.activeTipCv && !st.activeTipCv.isConnected) hideFloatTip();'));
+  assert.ok(fspSrc.includes('if (!wasModifiedBeforeRz && st.modified) renderPresetBar();'));
+});
