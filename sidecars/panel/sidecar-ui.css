@@ -313,3 +313,36 @@ body[data-view-mode="full"] .ag-sc-grid {
   background: rgba(59, 130, 246, 0.12);
   color: var(--sc-fg);
 }
+
+#cv-model-panel { margin: 12px 0; font-size: 13px; }
+#cv-model-panel summary { cursor: pointer; padding: 8px 0; }
+
+#cv-model-panel [hidden] { display: none; }
+#cv-model-status, #cv-feedback { white-space: pre-line; overflow-wrap: anywhere; margin-block: 6px; }
+#cv-controls { border: none; padding: 0; margin: 0; min-width: 0; }
+.cv-provider { border-top: 1px solid var(--sc-border); padding-block: 6px; overflow-wrap: anywhere; }
+.cv-provider summary { font-weight: 600; }
+.cv-fields { display: grid; gap: 8px; min-width: 0; margin: 6px 0; }
+fieldset.cv-fields { border: 1px solid var(--sc-border); border-radius: 10px; padding: 10px; }
+.cv-field { display: grid; gap: 4px; min-width: 0; color: var(--sc-muted); font-size: 12px; }
+.cv-field .ag-sc-input { width: 100%; min-width: 0; }
+.cv-field .ag-sc-input:focus-visible { outline: 2px solid var(--sc-accent); }
+.cv-flags { display: flex; gap: 6px; flex-wrap: wrap; }
+.cv-check { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+#cv-controls button { margin: 5px 5px 0 0; }
+#cv-model-panel { margin: 0; }
+#cv-model-panel > summary { display: list-item; margin: 0; }
+#cv-model-panel details.cv-fields { display:block; border:1px solid var(--sc-border); border-radius:9px; padding:0 10px; }
+#cv-model-panel .cv-models .cv-field, #cv-model-panel .cv-flags { margin-bottom:9px; }
+#cv-model-panel .cv-provider .cv-provider { margin-left:10px; }
+.cv-endpoint { overflow-wrap:anywhere; }
+.cv-choice { width:100%; max-width:100%; margin-top:6px; }
+.cv-actions { display:flex; flex-wrap:wrap; margin-bottom:7px; }
+#cv-controls > button { background:var(--sc-accent); color:white; }
+.cv-results { max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--sc-border); border-radius: 8px; }
+.cv-results label { padding: 5px; gap: 8px; cursor: pointer; }
+.cv-results input { flex: none; accent-color: var(--sc-accent); }
+.cv-choice [disabled] { opacity: .65; }
+.cv-logo { width: 17px; height: 17px; flex: none; vertical-align: -3px; color: inherit; }
+.cv-models summary .cv-logo { margin-right: 7px; }
+.cv-results span { min-width: 0; overflow-wrap: anywhere; }
