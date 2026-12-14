@@ -742,3 +742,54 @@ test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路�
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('tip._cachedW') && fspSrc.includes('tip._lastLeft'), 'FSP showFloatTip 应缓存宽高与定位减少 30fps 悬停同步回流');
 });
+
+
+test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感知 + macOS AG_NODE_PATH + FSP 搜索索引缓存', () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. remaining_fraction 轻微越界 (1.05 -> 100%, -0.05 -> 0%) 绝不误判为 1%
+  const clamped = mcp.buildSanitizedAccountSummary({
+    email: 'carbon.pro@example.com',
+    isActive: true,
+    planTier: 'PRO',
+    quota_snapshot: {
+      pools: [
+        { pool_key: 'shared_gemini_main:5h', remaining_fraction: 1.05 },
+        { pool_key: 'shared_gemini_main:7d', remaining_fraction: -0.05 },
+        { pool_key: 'shared_gemini_carbon:5h', remaining_fraction: 0.68, reset_time: '2026-12-15T09:00:00Z' },
+        { pool_key: 'shared_gemini_argon:5h', remaining_fraction: 0.9 }
+      ]
+    }
+  }, 0);
+  assert.equal(clamped.quotas.gemini5hPct, 100, 'remaining_fraction=1.05 必须钳制为 100% 而非 1%');
+  assert.equal(clamped.quotas.gemini7dPct, 0, 'remaining_fraction=-0.05 必须钳制为 0%');
+  assert.equal(clamped.quotas.carbon5hPct, 68);
+  assert.equal(clamped.quotas.carbon5hResetAt, '2026-12-15T09:00:00Z');
+  assert.equal(clamped.quotas.argon5hPct, 90);
+
+  // 无 Carbon/Argon 数据时不产生多余键
+  const plain = mcp.buildSanitizedAccountSummary({
+    email: 'plain@example.com',
+    quotas: { gemini5hPct: 50 }
+  }, 0);
+  assert.equal('carbon5hPct' in plain.quotas, false);
+  assert.equal('argon5hPct' in plain.quotas, false);
+
+  // 2. macOS AG_NODE_PATH 显式覆盖优先于 PATH（且拒绝 Electron 宿主路径）
+  const agNodeProbe = macUtils.probeMacStandaloneNodePath({
+    homeDir: '/Users/dev',
+    env: { AG_NODE_PATH: '"~/custom-node/bin/node"', PATH: '/opt/homebrew/bin' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === '/Users/dev/custom-node/bin/node' || p === '/opt/homebrew/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: (bin) => (bin === '/Users/dev/custom-node/bin/node' ? 'v24.14.0\n' : 'v22.14.0\n')
+  });
+  assert.equal(agNodeProbe.ok, true);
+  assert.equal(agNodeProbe.source, 'env_ag_node_path');
+  assert.equal(agNodeProbe.nodePath, '/Users/dev/custom-node/bin/node');
+
+  // 3. FSP 搜索索引预计算缓存与 hideFloatTip 缓存复位静态契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('function getCachedSearchBase()'), 'FSP 搜索弹层应缓存预计算的搜索索引基表');
+  assert.ok(fspSrc.includes('tip._cachedW = 0;'), 'hideFloatTip 隐藏时应复位宽高缓存防止窄栏缩放残留旧尺寸');
+});
