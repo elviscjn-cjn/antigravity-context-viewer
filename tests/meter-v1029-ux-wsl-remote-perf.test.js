@@ -1605,3 +1605,41 @@ test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落�
   const crpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
   assert.ok(crpSrc.includes('.ag-dms-close:focus-visible') && crpSrc.includes('.ag-dms-close:active'));
 });
+
+test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软链 lstat 兜底清理 + FSP 拉伸 HUD 零回流缓存', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP tools/list 返回标准 Tool Annotations（只读工具标 readOnlyHint:true，切号标 readOnlyHint:false）
+  const toolsReadOnly = mcp.getMcpToolDefinitions({ allowRemoteSwitch: false });
+  assert.equal(toolsReadOnly.length, 2);
+  for (const td of toolsReadOnly) {
+    assert.equal(td.annotations?.readOnlyHint, true, `${td.name} 必须声明 readOnlyHint:true`);
+    assert.equal(td.annotations?.destructiveHint, false);
+    assert.equal(td.annotations?.idempotentHint, true);
+  }
+  const toolsFull = mcp.getMcpToolDefinitions({ allowRemoteSwitch: true });
+  const swTool = toolsFull.find((t) => t.name === 'request_account_switch');
+  assert.ok(swTool);
+  assert.equal(swTool.annotations?.readOnlyHint, false, 'request_account_switch 必须声明 readOnlyHint:false');
+
+  // 2. macOS resignMacAppBundleWithRecovery 通过 lstat 捕获并清理 existsSync 返回 false 的悬空坏软链
+  const unlinked = [];
+  const resBrokenLink = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    _skipExistsCheck: true,
+    staleEntryNames: ['launch'],
+    activeEntryName: 'launch-antigravity-meter',
+    _existsSync: () => false, // 模拟悬空 symlink 在 existsSync 下返回 false
+    _lstatSync: (p) => (String(p).replace(/\\/g, '/').endsWith('/Contents/MacOS/launch') ? { isSymbolicLink: () => true } : (() => { throw new Error('ENOENT'); })()),
+    _unlinkSync: (p) => { unlinked.push(String(p).replace(/\\/g, '/')); },
+    _execFileSync: () => ''
+  });
+  assert.equal(resBrokenLink.ok, true);
+  assert.equal(resBrokenLink.recovered, true);
+  assert.ok(resBrokenLink.recoverySteps.includes('removed_stale_entry:launch'));
+  assert.ok(unlinked.some((p) => p.endsWith('/Contents/MacOS/launch')), '必须清理悬空坏软链防止 codesign 报 unsealed contents');
+
+  // 3. FSP showMagGuides 缓存宽度与位置写入去重契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('hd._cachedW = hd.offsetWidth || 160') && fspSrc.includes('hd._lastLeft !== localX'));
+});

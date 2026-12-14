@@ -8314,15 +8314,32 @@
       }
       if (hd) {
         if (hudText) {
-          hd.style.display = 'block';
-          hd.textContent = hudText;
-          const hdW = hd.offsetWidth || 160;
+          if (hd.style.display !== 'block') hd.style.display = 'block';
+          const prevLen = hd._lastHudLen || 0;
+          if (hd.textContent !== hudText) {
+            hd.textContent = hudText;
+            if (!hd._cachedW || Math.abs(hudText.length - prevLen) >= 3) {
+              hd._cachedW = hd.offsetWidth || 160;
+              hd._lastHudLen = hudText.length;
+            }
+          }
+          const hdW = hd._cachedW || 160;
           const localX = clampNum(Math.round(cx - rootRect.left + 12), 8, Math.max(8, rootW - hdW - 8));
           const localY = Math.max(8, Math.round(cy - rootRect.top - 30));
-          hd.style.left = `${localX}px`;
-          hd.style.top = `${localY}px`;
+          if (hd._lastLeft !== localX) {
+            hd._lastLeft = localX;
+            hd.style.left = `${localX}px`;
+          }
+          if (hd._lastTop !== localY) {
+            hd._lastTop = localY;
+            hd.style.top = `${localY}px`;
+          }
         } else {
-          hd.style.display = 'none';
+          if (hd.style.display !== 'none') hd.style.display = 'none';
+          hd._cachedW = 0;
+          hd._lastHudLen = 0;
+          hd._lastLeft = null;
+          hd._lastTop = null;
         }
       }
     }
