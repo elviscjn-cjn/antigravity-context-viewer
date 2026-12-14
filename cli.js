@@ -1454,9 +1454,14 @@ async function queryLiveWindow(options = {}) {
         const quotaState = (!light && typeof window.__AGContextMeter?.getModelQuotaStateForTest === 'function')
           ? window.__AGContextMeter.getModelQuotaStateForTest()
           : null;
+        const pluginSuspended = Boolean(
+          window.__AGContextMeter?.isPluginSuspended?.()
+          || window.__AGContextMeterPluginGate?.isSuspended?.()
+        );
         return {
           active: Boolean(window.__AGContextMeter),
           domMounted: Boolean(document.getElementById('ag-context-meter')),
+          pluginSuspended,
           version: window.__AGContextMeter?.version || null,
           rendererBuildId: window.__AGContextMeterHotReloadContext?.rendererBuildId || null,
           hasIpcBridge: Boolean(window.contextMeterAPI?.scan && window.contextMeterAPI?.saveSettings && window.contextMeterAPI?.launchCli && window.contextMeterAPI?.getContextUnlockStatus),
@@ -3545,7 +3550,7 @@ async function runWatchDaemon(options = {}) {
         );
         const needsInject = Boolean(
           !live.active ||
-          live.domMounted === false ||
+          (live.domMounted === false && !live.pluginSuspended) ||
           live.version !== expectedVersion ||
           rendererBuildMismatched ||
           (live.effectiveBackendVersion && live.effectiveBackendVersion !== expectedVersion) ||
