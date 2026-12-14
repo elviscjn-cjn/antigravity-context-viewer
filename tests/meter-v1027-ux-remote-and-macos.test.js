@@ -1,0 +1,302 @@
+'use strict';
+
+/**
+ * v1.0.27 社区议题攻坚单测：
+ * - Issue #242: Remote Control 多账号额度只读探针、MCP App (ui://) 与受控切号 + Webhook 通知联动
+ * - Issue #230: macOS 多级独立 Node 探测 (nvm/fnm/Volta/Homebrew/pkg) 与 codesign 残余清理/xattr 自愈重签
+ */
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const mcp = require('../lib/meter-mcp');
+const macUtils = require('../lib/macos-binary-utils');
+
+function buildMockAccountsState() {
+  return {
+    autoSwitchEnabled: true,
+    webhookEnabled: true,
+    webhookNotification: {
+      enabled: true,
+      provider: 'bark',
+      url: 'https://api.day.app/demo-token'
+    },
+    accounts: [
+      {
+        email: 'primary.user@example.com',
+        isActive: true,
+        planTier: 'Pro',
+        access_token: 'mock-access-secret-111',
+        refresh_token: 'mock-refresh-secret-111',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: 12, resetAt: '2026-12-14T12:00:00Z' },
+          'shared_gemini_main:7d': { remainingPct: 40, resetAt: '2026-12-20T00:00:00Z' },
+          'shared_3p_pool:5h': { remainingPct: 8, resetAt: '2026-12-14T12:00:00Z' },
+          'shared_3p_pool:7d': { remainingPct: 30, resetAt: '2026-12-20T00:00:00Z' }
+        }
+      },
+      {
+        email: 'suspended.backup@example.com',
+        isActive: false,
+        suspended: true,
+        planTier: 'Ultra',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: 100 },
+          'shared_gemini_main:7d': { remainingPct: 100 }
+        }
+      },
+      {
+        email: 'healthy.backup@example.com',
+        isActive: false,
+        planTier: 'Pro',
+        client_secret: 'mock-client-secret-333',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: 95, resetAt: '2026-12-14T15:00:00Z' },
+          'shared_gemini_main:7d': { remainingPct: 88, resetAt: '2026-12-21T00:00:00Z' },
+          'shared_3p_pool:5h': { remainingPct: 90, resetAt: '2026-12-14T15:00:00Z' },
+          'shared_3p_pool:7d': { remainingPct: 85, resetAt: '2026-12-21T00:00:00Z' }
+        }
+      },
+      {
+        email: 'reauth.backup@example.com',
+        isActive: false,
+        authInvalid: true,
+        planTier: 'Free',
+        quota: {
+          'shared_gemini_main:5h': { remainingPct: 100 }
+        }
+      }
+    ]
+  };
+}
+
+test('3.1 Issue #242: MCP 协议握手、默认只读工具面与全链路零明文邮箱/零凭据泄漏', async () => {
+  const accountsState = buildMockAccountsState();
+
+  const initRes = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, { accountsState });
+  assert.equal(initRes.result.protocolVersion, mcp.MCP_PROTOCOL_VERSION);
+  assert.equal(initRes.result.serverInfo.name, mcp.MCP_SERVER_NAME);
+
+  // 默认只读模式不得暴露写入切号工具
+  const listDefault = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { accountsState });
+  const toolNamesDefault = listDefault.result.tools.map((t) => t.name);
+  assert.deepEqual(toolNamesDefault, ['get_accounts_quota', 'get_remote_switch_status']);
+
+  // 调用只读配额工具并校验推荐备选与脱敏红线
+  const quotaRes = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: 'get_accounts_quota', arguments: {} }
+  }, { accountsState });
+  assert.equal(quotaRes.result.isError, false);
+  const textOut = quotaRes.result.content[0].text;
+  const sc = quotaRes.result.structuredContent;
+  assert.equal(sc.totalAccounts, 4);
+  assert.equal(sc.activeAccount.index, 1);
+  assert.equal(sc.recommendedFallback.index, 3, '必须跳过当前活跃、已停用与需重登账号，精准推荐 #3 健康备选');
+  assert.ok(sc.recommendedFallback.compositeScore >= 85);
+
+  // 红线断言：零明文邮箱、零敏感凭据字样
+  for (const forbidden of [
+    'primary.user@example.com',
+    'suspended.backup@example.com',
+    'healthy.backup@example.com',
+    'reauth.backup@example.com',
+    'mock-access-secret-111',
+    'mock-refresh-secret-111',
+    'mock-client-secret-333',
+    'access_token',
+    'refresh_token',
+    'client_secret'
+  ]) {
+    assert.equal(textOut.includes(forbidden), false, `输出严禁包含敏感信息: ${forbidden}`);
+  }
+
+  // 读取 MCP App ui:// 资源
+  const resList = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 4, method: 'resources/list' }, { accountsState });
+  assert.equal(resList.result.resources[0].uri, mcp.MCP_ACCOUNTS_UI_URI);
+  const resRead = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'resources/read',
+    params: { uri: mcp.MCP_ACCOUNTS_UI_URI }
+  }, { accountsState });
+  const html = resRead.result.contents[0].text;
+  assert.match(html, /Remote Account Pool/);
+  assert.equal(html.includes('primary.user@example.com'), false, 'MCP App HTML 视图严禁包含明文邮箱');
+  assert.equal(html.includes('healthy.backup@example.com'), false, 'MCP App HTML 视图严禁包含备选明文邮箱');
+});
+
+test('3.2 Issue #242: 受控远程切号门禁、dryRun 预演与自动 Webhook 通知联动', async () => {
+  const accountsState = buildMockAccountsState();
+  const switchCalls = [];
+  const webhookCalls = [];
+
+  // 1) 未开启 allowRemoteSwitch 必须拒绝
+  const denied = await mcp.executeRemoteAccountSwitch({ targetIndex: 3, confirm: true }, { accountsState });
+  assert.equal(denied.ok, false);
+  assert.equal(denied.code, 'REMOTE_SWITCH_DISABLED');
+
+  // 2) 开启后未传 confirm: true 必须拒绝
+  const noConfirm = await mcp.executeRemoteAccountSwitch({ targetIndex: 3 }, { accountsState, allowRemoteSwitch: true });
+  assert.equal(noConfirm.ok, false);
+  assert.equal(noConfirm.code, 'CONFIRMATION_REQUIRED');
+
+  // 3) 试图切向已停用或已活跃账号必须拒绝
+  const susBlocked = await mcp.executeRemoteAccountSwitch({ targetIndex: 2, confirm: true }, { accountsState, allowRemoteSwitch: true });
+  assert.equal(susBlocked.ok, false);
+  assert.equal(susBlocked.code, 'TARGET_SUSPENDED');
+  const activeBlocked = await mcp.executeRemoteAccountSwitch({ targetIndex: 1, confirm: true }, { accountsState, allowRemoteSwitch: true });
+  assert.equal(activeBlocked.ok, false);
+  assert.equal(activeBlocked.code, 'ALREADY_ACTIVE');
+
+  // 4) dryRun 预演零副作用
+  const preview = await mcp.executeRemoteAccountSwitch({ targetIndex: 3, confirm: true, dryRun: true }, {
+    accountsState,
+    allowRemoteSwitch: true,
+    switchAccount: async () => { switchCalls.push('should-not-run'); return { ok: true }; }
+  });
+  assert.equal(preview.ok, true);
+  assert.equal(preview.dryRun, true);
+  assert.equal(switchCalls.length, 0);
+  assert.match(preview.reconnectGuidance, /antigravity\.google\.com/);
+
+  // 5) 正式授权切号 + 自动 Webhook 通知联动
+  const res = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 9,
+    method: 'tools/call',
+    params: { name: 'request_account_switch', arguments: { targetIndex: 3, confirm: true } }
+  }, {
+    accountsState,
+    allowRemoteSwitch: true,
+    switchAccount: async (email, opts) => {
+      switchCalls.push({ email, opts });
+      return { ok: true, pendingRestart: true };
+    },
+    sendWebhookNotification: async (cfg, ev) => {
+      webhookCalls.push({ cfg, ev });
+      return { ok: true };
+    }
+  });
+  assert.equal(res.result.isError, false);
+  const sc = res.result.structuredContent;
+  assert.equal(sc.ok, true);
+  assert.equal(sc.switched, true);
+  assert.equal(sc.pendingRestart, true);
+  assert.equal(sc.webhookNotified, true);
+  assert.equal(switchCalls.length, 1);
+  assert.equal(switchCalls[0].email, 'healthy.backup@example.com');
+  assert.equal(webhookCalls.length, 1);
+  assert.equal(webhookCalls[0].ev.eventType, 'switch_succeeded');
+  assert.equal(JSON.stringify(sc).includes('healthy.backup@example.com'), false, '切号回执必须全程掩码脱敏');
+});
+
+test('3.3 Issue #230: macOS 多级独立 Node 探测跳过损坏/旧版并精准命中 nvm/fnm 高版本', () => {
+  const existing = new Set([
+    '/usr/local/bin/node',
+    '/opt/homebrew/bin/node',
+    '/Users/tester/.nvm/versions/node',
+    '/Users/tester/.nvm/versions/node/v20.11.0/bin/node',
+    '/Users/tester/.nvm/versions/node/v24.14.0/bin/node'
+  ]);
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: {
+      PATH: '/usr/local/bin:/opt/homebrew/bin:/usr/bin'
+    },
+    _existsSync: (p) => existing.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (dir) => {
+      if (String(dir).replace(/\\/g, '/') === '/Users/tester/.nvm/versions/node') {
+        return ['v20.11.0', 'v24.14.0'];
+      }
+      return [];
+    },
+    _execFileSync: (bin, args) => {
+      assert.deepEqual(args, ['-v']);
+      const norm = String(bin).replace(/\\/g, '/');
+      if (norm === '/usr/local/bin/node') {
+        const err = new Error('dyld: Library not loaded: /usr/local/opt/icu4c/lib/libicui18n.73.dylib');
+        err.stderr = err.message;
+        throw err;
+      }
+      if (norm === '/opt/homebrew/bin/node') return 'v18.19.0\n';
+      if (norm === '/Users/tester/.nvm/versions/node/v24.14.0/bin/node') return 'v24.14.0\n';
+      if (norm === '/Users/tester/.nvm/versions/node/v20.11.0/bin/node') return 'v20.11.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+
+  assert.equal(probe.ok, true);
+  assert.equal(probe.nodePath, '/Users/tester/.nvm/versions/node/v24.14.0/bin/node');
+  assert.equal(probe.version, 'v24.14.0');
+  assert.equal(probe.source, 'nvm');
+  assert.equal(probe.skippedCandidates.length, 2, '应记录跳过的损坏 /usr/local/bin/node 与过旧 /opt/homebrew/bin/node');
+  assert.equal(probe.skippedCandidates[0].reason, 'exec_failed');
+  assert.equal(probe.skippedCandidates[1].reason, 'version_too_old');
+
+  // 当前 execPath 本身是非 Electron 的合格 Node 时应优先直接复用
+  const direct = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Users/tester/.volta/bin/node',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/Users/tester/.volta/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: () => 'v22.14.0\n'
+  });
+  assert.equal(direct.ok, true);
+  assert.equal(direct.source, 'current_exec');
+  assert.equal(direct.nodePath, '/Users/tester/.volta/bin/node');
+});
+
+test('3.4 Issue #230: macOS codesign 清理遗留旧入口并在命中 detritus 报错时自动 xattr -cr 自愈重签', () => {
+  const bundle = '/Users/tester/Applications/Antigravity (Context Meter).app';
+  const staleLaunch = path.join(bundle, 'Contents', 'MacOS', 'launch');
+  const activeEntry = path.join(bundle, 'Contents', 'MacOS', 'launch-antigravity-meter');
+  const codeSigDir = path.join(bundle, 'Contents', '_CodeSignature');
+  const files = new Set([bundle, staleLaunch, activeEntry, codeSigDir]);
+  const execLog = [];
+  let signAttempt = 0;
+
+  const res = macUtils.resignMacAppBundleWithRecovery(bundle, {
+    _platform: 'darwin',
+    staleEntryNames: ['launch', '../evil', 'launch-antigravity-meter'],
+    activeEntryName: 'launch-antigravity-meter',
+    cleanCodeSignatureDir: true,
+    _existsSync: (p) => files.has(p),
+    _unlinkSync: (p) => { files.delete(p); },
+    _rmSync: (p) => { files.delete(p); },
+    _execFileSync: (bin, args) => {
+      execLog.push([bin, ...args]);
+      if (bin === 'codesign' && args.includes('--sign')) {
+        signAttempt += 1;
+        if (signAttempt === 1) {
+          const err = new Error('resource fork, Finder information, or similar detritus not allowed');
+          err.stderr = err.message;
+          throw err;
+        }
+        return '';
+      }
+      if (bin === 'xattr') return '';
+      if (bin === 'codesign' && args.includes('--verify')) return '';
+      return '';
+    }
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.recovered, true);
+  assert.equal(res.verified, true);
+  assert.equal(files.has(staleLaunch), false, '必须安全清理遗留旧 launch 入口');
+  assert.equal(files.has(activeEntry), true, '绝不得删除当前活跃入口 launch-antigravity-meter');
+  assert.equal(files.has(codeSigDir), false, '必须清理旧 _CodeSignature 防止签名冲突');
+  assert.ok(res.recoverySteps.includes('removed_stale_entry:launch'));
+  assert.ok(res.recoverySteps.includes('removed_stale_codesignature_dir'));
+  assert.ok(res.recoverySteps.includes('cleared_xattr_detritus'));
+  assert.equal(signAttempt, 2, '应在 xattr -cr 清理后自动完成第二次重签并验证通过');
+  assert.ok(execLog.some((cmd) => cmd[0] === 'xattr' && cmd[1] === '-cr' && cmd[2] === bundle));
+});
