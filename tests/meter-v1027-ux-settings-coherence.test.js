@@ -105,4 +105,9 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   }
   const dashSrc2 = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-grid.js'), 'utf8');
   assert.match(dashSrc2, /moveCockpitWidgetStep\(wId, -1\);[\s\S]{0,160}\.ctx-widget-drag-handle`\) \|\| handle\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, '驾驶舱卡片键盘移动后必须保持拖拽手柄焦点不丢');
+  assert.match(dashSrc2, /upBtn\.disabled = isFirst;[\s\S]{0,260}restoreMgrFocus\(w\.id, 'up'\);/, '驾驶舱卡片管理弹层上移按钮必须具备首项禁用与移动后焦点跟随');
+  assert.match(dashSrc2, /downBtn\.disabled = isLast;[\s\S]{0,260}restoreMgrFocus\(w\.id, 'down'\);/, '驾驶舱卡片管理弹层下移按钮必须具备末项禁用与移动后焦点跟随');
+  assert.match(CONTEXT_UI_SRC, /id="ag-cg-root" class="ag-ns-page" aria-labelledby="ag-cg-title"/, 'Composer Glow 页面必须通过 aria-labelledby 绑定多语言标题');
+  assert.match(CONTEXT_UI_SRC, /id="ag-cg-sw-enabled"[^>]*aria-labelledby="ag-cg-title-enabled"/, 'Composer Glow 开关必须使用多语言 aria-labelledby');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-autoswitch-targets"[^>]*aria-labelledby="ag-ns-title-autoSwitchTarget"/, '账号页监控额度分组必须使用多语言 aria-labelledby');
 });

@@ -846,6 +846,7 @@ test('3.17 Issue #242 & #230: MCP 同分备选按高套餐档位优先排序 + m
   assert.equal(statusWithRefresh.result.structuredContent.lowestActivePool.pool, 'claude5h');
   const panelHtml = mcp.renderRemoteAccountsMcpAppHtml(statusWithRefresh.result.structuredContent);
   assert.match(panelHtml, /Lowest active pool: claude5h · 8%/, 'MCP App HTML 面板必须直出活跃账号最紧缺池');
+  assert.match(panelHtml, /@media \(prefers-color-scheme: light\)/, 'MCP App HTML 面板必须自适应手机端浅色主题');
 
   // 2) macOS PATH 中包含 ~ 家目录缩写与双引号包裹目录时正确展开探测
   const voltaNode = '/Users/tester/.volta/bin/node';

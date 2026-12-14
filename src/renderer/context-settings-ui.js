@@ -4230,7 +4230,7 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control ag-ns-control-pair">
           <span class="ag-ns-unit-input-wrap" title="50–99%">
-            <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-label="自动压缩阈值百分比" />
+            <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-labelledby="ag-ns-title-autoCompactEnabled" />
             <span class="ag-ns-unit-suffix" aria-hidden="true">%</span>
           </span>
           <div class="ag-ns-switch-wrap">
@@ -6719,7 +6719,7 @@ svg[hidden] {
   // =========================================================================
   function buildHostAccountsPageHtml() {
     return `
-<section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度">
+<section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度" data-i18n-aria="accountsPage.navLabel">
   <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
   <div id="ag-ac-hero-card" class="ag-ac-hero-card">
     <div class="ag-ac-hero-left">
@@ -6858,11 +6858,11 @@ svg[hidden] {
 
       <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row ag-ns-row-stack">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
+          <div id="ag-ns-title-autoSwitchTarget" class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
         </div>
         <div class="ag-ns-control" style="width:100%;margin-top:6px;">
-          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-label="监控额度多选">
+          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-labelledby="ag-ns-title-autoSwitchTarget">
             <label class="ag-ns-cand-chip is-checked" data-target-key="shared_gemini_main:5h">
               <input type="checkbox" value="shared_gemini_main:5h" checked />
               <span data-i18n="accounts.target.gemini5h">Gemini 5H 额度</span>
@@ -10240,7 +10240,7 @@ svg[hidden] {
 
   function buildComposerGlowPageHtml() {
     return `
-<section id="ag-cg-root" class="ag-ns-page" aria-label="输入框流光">
+<section id="ag-cg-root" class="ag-ns-page" aria-labelledby="ag-cg-title">
   <header class="ag-ns-header">
     <div class="ag-ns-title-wrap">
       <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
@@ -10274,21 +10274,21 @@ svg[hidden] {
     <div class="ag-ns-card">
       <div id="ag-cg-row-enabled" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
+          <div id="ag-cg-title-enabled" class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
         </div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-label="启用输入框流光"></button>
+          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-labelledby="ag-cg-title-enabled"></button>
         </div>
       </div>
 
       <div id="ag-cg-row-disable-halo" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="disableHalo" data-ag-cg-subcontrol-row="true">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
+          <div id="ag-cg-title-disable-halo" class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.disableHalo.desc">隐藏外围柔和光晕，仅保留边缘四色光线线条</div>
         </div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-label="去除光晕"></button>
+          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-labelledby="ag-cg-title-disable-halo"></button>
         </div>
       </div>
 
@@ -10478,11 +10478,11 @@ svg[hidden] {
 
         <div id="ag-cg-row-typing-pulse" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
+            <div id="ag-cg-title-typing-pulse" class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
           </div>
           <div class="ag-ns-control">
-            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-label="打字微脉冲"></button>
+            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-labelledby="ag-cg-title-typing-pulse"></button>
           </div>
         </div>
 

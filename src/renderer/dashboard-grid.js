@@ -2818,9 +2818,29 @@ function renderCockpitWidgetManagerPopover() {
   list.replaceChildren();
   const layout = getCockpitLayout();
 
-  for (const w of layout.widgets) {
+  const restoreMgrFocus = (wId, preferDir) => {
+    const liveList = el('ctx-widget-mgr-list');
+    if (!liveList) return;
+    const altDir = preferDir === 'up' ? 'down' : 'up';
+    const candidates = [
+      liveList.querySelector?.(`[data-mgr-move="${wId}:${preferDir}"]:not([disabled])`),
+      liveList.querySelector?.(`[data-mgr-move="${wId}:${altDir}"]:not([disabled])`),
+      liveList.querySelector?.(`[data-mgr-widget="${wId}"]`)
+    ];
+    for (const target of candidates) {
+      if (target && typeof target.focus === 'function') {
+        try { target.focus({ preventScroll: true }); } catch { }
+        return;
+      }
+    }
+  };
+
+  for (let wIdx = 0; wIdx < layout.widgets.length; wIdx += 1) {
+    const w = layout.widgets[wIdx];
     const def = COCKPIT_WIDGET_DEFS.find(d => d.id === w.id);
     if (!def) continue;
+    const isFirst = wIdx === 0;
+    const isLast = wIdx === layout.widgets.length - 1;
     const row = document.createElement('div');
     row.className = 'ctx-widget-mgr-row';
     row.setAttribute('data-mgr-order-id', w.id);
@@ -2852,18 +2872,28 @@ function renderCockpitWidgetManagerPopover() {
     upBtn.className = 'ctx-widget-mini-btn';
     upBtn.textContent = '↑';
     upBtn.title = t('session.widget.moveUp');
+    upBtn.setAttribute('aria-label', `${t(def.titleKey)} · ${t('session.widget.moveUp')}`);
+    upBtn.setAttribute('data-mgr-move', `${w.id}:up`);
+    upBtn.disabled = isFirst;
     upBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      if (upBtn.disabled) return;
       moveCockpitWidgetStep(w.id, -1, true);
+      restoreMgrFocus(w.id, 'up');
     });
     const downBtn = document.createElement('button');
     downBtn.type = 'button';
     downBtn.className = 'ctx-widget-mini-btn';
     downBtn.textContent = '↓';
     downBtn.title = t('session.widget.moveDown');
+    downBtn.setAttribute('aria-label', `${t(def.titleKey)} · ${t('session.widget.moveDown')}`);
+    downBtn.setAttribute('data-mgr-move', `${w.id}:down`);
+    downBtn.disabled = isLast;
     downBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      if (downBtn.disabled) return;
       moveCockpitWidgetStep(w.id, 1, true);
+      restoreMgrFocus(w.id, 'down');
     });
     mvWrap.appendChild(upBtn);
     mvWrap.appendChild(downBtn);
