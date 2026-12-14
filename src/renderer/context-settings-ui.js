@@ -4745,6 +4745,7 @@ svg[hidden] {
       for (var i = 0; i < itemEls.length; i++) {
         itemEls[i].classList?.toggle?.('is-focus', i === focusIdx);
       }
+      try { itemEls[focusIdx]?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
     function renderMenuItems(filterKw, forceRebuild) {
@@ -4948,6 +4949,12 @@ svg[hidden] {
       } else if (ev.key === 'ArrowUp') {
         ev.preventDefault?.();
         setKeyboardFocus(focusIdx <= 0 ? 0 : focusIdx - 1);
+      } else if (ev.key === 'Home') {
+        ev.preventDefault?.();
+        setKeyboardFocus(0);
+      } else if (ev.key === 'End') {
+        ev.preventDefault?.();
+        setKeyboardFocus(Math.max(0, visibleOpts.length - 1));
       } else if (ev.key === 'Enter') {
         ev.preventDefault?.();
         if (focusIdx >= 0 && visibleOpts[focusIdx]) selectEntry(visibleOpts[focusIdx]);
@@ -4955,6 +4962,8 @@ svg[hidden] {
       } else if (ev.key === 'Escape') {
         ev.preventDefault?.();
         closeMenu(true);
+      } else if (ev.key === 'Tab') {
+        closeMenu(false);
       }
     }
 

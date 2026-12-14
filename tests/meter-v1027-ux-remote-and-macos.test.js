@@ -806,3 +806,32 @@ test('3.16 Issue #242 & #230: safeMaskEmail 极短/畸形输入永不返明文 +
   assert.equal(res.reason, 'bundle_not_found');
   assert.ok(res.manualCmd.includes(`'/Users/o'\\''neil/$HOME/Antigravity \`v2\`.app'`), `含 $/反引号/单引号的路径必须用 POSIX 单引号安全转义: ${res.manualCmd}`);
 });
+
+test('3.17 Issue #242 & #230: MCP 同分备选按高套餐档位优先排序 + macOS PATH 引号与 ~ 家目录展开', async () => {
+  // 1) 同分 100% 满血备选中，优先推荐 Ultra > Pro > Free
+  const tieState = {
+    accounts: [
+      { email: 'active.one@example.com', isActive: true, planTier: 'Pro', quota: { 'shared_gemini_main:5h': { remainingPct: 5 } } },
+      { email: 'free.full@example.com', isActive: false, planTier: 'Free', quota: { 'shared_gemini_main:5h': { remainingPct: 100 } } },
+      { email: 'ultra.full@example.com', isActive: false, planTier: 'Ultra 20x', quota: { 'shared_gemini_main:5h': { remainingPct: 100 } } },
+      { email: 'pro.full@example.com', isActive: false, planTier: 'Pro', quota: { 'shared_gemini_main:5h': { remainingPct: 100 } } }
+    ]
+  };
+  const snap = await mcp.probeAccountsQuotaReadOnly({ accountsState: tieState });
+  assert.equal(snap.recommendedFallback.index, 3, '同分 100% 备选中必须优先推荐更高档位的 #3 Ultra 20x');
+
+  // 2) macOS PATH 中包含 ~ 家目录缩写与双引号包裹目录时正确展开探测
+  const voltaNode = '/Users/tester/.volta/bin/node';
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '"~/.volta/bin":"/usr/bin"' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === voltaNode,
+    _readdirSync: () => [],
+    _execFileSync: () => 'v22.15.0\n'
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.source, 'env_path');
+  assert.equal(probe.nodePath, voltaNode);
+});

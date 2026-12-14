@@ -2040,7 +2040,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     zoomBtn.title = copy.zoomHint;
     zoomBtn.setAttribute('data-om-timeline-zoom', 'true');
     const setZoomLabel = () => {
-      zoomBtn.textContent = `×${(Math.round(st.timelineZoom * 10) / 10).toFixed(1)}`;
+      const zTxt = `×${(Math.round(st.timelineZoom * 10) / 10).toFixed(1)}`;
+      zoomBtn.textContent = zTxt;
+      zoomBtn.setAttribute('aria-label', `${copy.zoomReset} (${zTxt})`);
+      zoomBtn.setAttribute('aria-pressed', st.timelineZoom > 1.001 ? 'true' : 'false');
     };
     setZoomLabel();
     tlControls.appendChild(zoomBtn);
@@ -2113,6 +2116,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     });
     zoomBtn.addEventListener('click', () => {
       commitZoom(1, 0);
+    });
+    zoomBtn.addEventListener('keydown', (ev) => {
+      const k = String(ev?.key || '');
+      if (k === '+' || k === '=') {
+        ev.preventDefault?.();
+        commitZoom(st.timelineZoom * 1.25, 0);
+      } else if (k === '-' || k === '_') {
+        ev.preventDefault?.();
+        commitZoom(st.timelineZoom / 1.25, 0);
+      } else if (k === '0') {
+        ev.preventDefault?.();
+        commitZoom(1, 0);
+      }
     });
 
     // 3C. 常驻单步详情检查卡（原地刷新，不销毁既有节点引用与焦点）
