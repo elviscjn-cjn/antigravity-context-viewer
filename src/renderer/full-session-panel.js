@@ -1513,7 +1513,7 @@
           if (row.warn) rowClasses.push('fsp-warnrow');
           else if (row.hot) rowClasses.push('fsp-hotrow');
           if (row.cls) rowClasses.push(row.cls);
-          const trAttr = `${rowClasses.length ? ` class="${rowClasses.join(' ')}"` : ''}${row.f ? ` data-fsp-f="${escHtml(row.f)}"` : ''}`;
+          const trAttr = `${rowClasses.length ? ` class="${rowClasses.join(' ')}"` : ''}${row.f ? ` data-fsp-f="${escHtml(row.f)}" tabindex="0"` : ''}`;
           const tds = row.cells.map((cellHtml, j) => {
             const col = columns[j] || {};
             const act = j === ci;
@@ -7550,7 +7550,7 @@
         const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
           + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
-          + '<button type="button" data-fsp-fb="close">×</button>';
+          + '<button type="button" data-fsp-fb="close" aria-label="Close" title="Esc">×</button>';
         if (st.lastDrawerHeadHtml !== nextHeadHtml || dh.innerHTML === '') {
           st.lastDrawerHeadHtml = nextHeadHtml;
           dh.innerHTML = nextHeadHtml;
@@ -7563,9 +7563,9 @@
         if (dmode.textContent !== nextModeText) dmode.textContent = nextModeText;
       }
       if (dcrumb) {
-        const nextCrumbHtml = `<span class="fsp-dc" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
-          + (st.winScope ? `<span class="fsp-mu">›</span><span class="fsp-dc${!st.chain.length ? ' fsp-cur' : ''}" data-fsp-fb="winonly">◷ ${escHtml(formatScopeLabel(st.winScope))}</span>` : '')
-          + st.chain.map((x, i) => `<span class="fsp-mu">›</span><span class="fsp-dc${i === st.chain.length - 1 ? ' fsp-cur' : ''}" data-fsp-fb="chto:${i}">${i + 1}.${escHtml(kindLabel(x.k))} ${escHtml(formatScopeLabel(x))}</span>`).join('');
+        const nextCrumbHtml = `<span class="fsp-dc" role="button" tabindex="0" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
+          + (st.winScope ? `<span class="fsp-mu">›</span><span class="fsp-dc${!st.chain.length ? ' fsp-cur' : ''}" role="button" tabindex="0" data-fsp-fb="winonly">◷ ${escHtml(formatScopeLabel(st.winScope))}</span>` : '')
+          + st.chain.map((x, i) => `<span class="fsp-mu">›</span><span class="fsp-dc${i === st.chain.length - 1 ? ' fsp-cur' : ''}" role="button" tabindex="0" data-fsp-fb="chto:${i}">${i + 1}.${escHtml(kindLabel(x.k))} ${escHtml(formatScopeLabel(x))}</span>`).join('');
         if (st.lastDrawerCrumbHtml !== nextCrumbHtml || dcrumb.innerHTML === '') {
           st.lastDrawerCrumbHtml = nextCrumbHtml;
           dcrumb.innerHTML = nextCrumbHtml;
@@ -8634,6 +8634,33 @@
             e.stopPropagation();
             toggleSort(tid, colKey);
           }
+          return;
+        }
+        const fRow = e.target?.closest?.('tr[data-fsp-f]');
+        if (fRow) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            applyAction(fRow.dataset.fspF, { fromDrawer: Boolean(fRow.closest?.('#fsp-drawer')), shift: e.shiftKey });
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const tbody = fRow.parentElement;
+            const rows = tbody ? Array.from(tbody.querySelectorAll('tr[data-fsp-f]')) : [];
+            const idx = rows.indexOf(fRow);
+            if (idx >= 0 && rows.length > 1) {
+              e.preventDefault();
+              const next = Math.max(0, Math.min(rows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+              rows[next]?.focus?.({ preventScroll: true });
+            }
+            return;
+          }
+        }
+        const crumbEl = e.target?.closest?.('.fsp-dc[data-fsp-fb]');
+        if (crumbEl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          crumbEl.click();
           return;
         }
         const fsBtn = e.target?.closest?.('#fsp-fsbar button');

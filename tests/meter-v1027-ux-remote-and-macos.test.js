@@ -89,7 +89,7 @@ test('3.1 Issue #242: MCP 协议握手、默认只读工具面与全链路零明
     id: 3,
     method: 'tools/call',
     params: { name: 'get_accounts_quota', arguments: {} }
-  }, { accountsState });
+  }, { accountsState, nowMs: Date.parse('2026-12-14T10:00:00Z') });
   assert.equal(quotaRes.result.isError, false);
   const textOut = quotaRes.result.content[0].text;
   const sc = quotaRes.result.structuredContent;
@@ -97,6 +97,10 @@ test('3.1 Issue #242: MCP 协议握手、默认只读工具面与全链路零明
   assert.equal(sc.activeAccount.index, 1);
   assert.equal(sc.recommendedFallback.index, 3, '必须跳过当前活跃、已停用与需重登账号，精准推荐 #3 健康备选');
   assert.ok(sc.recommendedFallback.compositeScore >= 85);
+  assert.equal(sc.soonestResetAt.index, 1, '应识别出最早重置的池位于 #1 账号');
+  assert.equal(sc.soonestResetAt.resetAt, '2026-12-14T12:00:00Z');
+  assert.match(sc.summaryMarkdown, /\| # \| Account \| Plan \|/, '必须输出紧凑 Markdown 表格摘要便于手机端直读');
+  assert.equal(sc.summaryMarkdown.includes('primary.user@example.com'), false, 'Markdown 摘要严禁出现明文邮箱');
 
   // 红线断言：零明文邮箱、零敏感凭据字样
   for (const forbidden of [

@@ -340,8 +340,11 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
       const barFontDisabled = host.querySelector('#ag-ns-row-bar-font-scale').classList.contains('is-sub-disabled');
       const autoCompactInpDisabled = host.querySelector('#ag-ns-inp-autoCompactThreshold').disabled;
 
-      // 切换品牌文字后，就近重启按钮立刻显现
-      host.querySelector('[data-ag-ns-seg="brandTitle"] button[data-val="hidden"]').click();
+      // 切换品牌文字后，就近重启按钮立刻显现；同时验证分段器支持 WAI-ARIA ArrowRight/Home 键盘切换
+      const brandEnglishBtn = host.querySelector('[data-ag-ns-seg="brandTitle"] button[data-val="english"]');
+      brandEnglishBtn.focus();
+      brandEnglishBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const brandAfterArrow = window.__lastBrand || null;
       const brandBtnAfter = host.querySelector('#ag-ns-btn-brand-restart-client').hidden;
 
       // 账号页每轮统计从属禁用、Webhook 初始禁用提示与输入后解锁
@@ -377,6 +380,7 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
 
       return {
         brandBtnBefore,
+        brandAfterArrow,
         brandBtnAfter,
         clientLangRestartHidden,
         barFontDisabled,
@@ -396,6 +400,7 @@ test('4.2 真实 Chromium: 设置页极矮视口单滚动条 ResizeObserver 动�
     })()`);
 
     assert.equal(res.brandBtnBefore, true, '初始未改品牌文字时重启按钮应隐藏');
+    assert.equal(res.brandAfterArrow, 'hidden', '在分段器上按 ArrowRight 必须直接切换到下一选项 hidden');
     assert.equal(res.brandBtnAfter, false, '切换品牌文字后就近重启客户端按钮必须立即显现');
     assert.equal(res.clientLangRestartHidden, false, '客户端语言待重启态时就近重启按钮必须显现');
     assert.equal(res.barFontDisabled, true, '底栏与回复尾标同关时字号行必须置灰禁用');
@@ -629,7 +634,18 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
       const sortThAfter = sortKey ? document.querySelector('th[data-fsp-sort="' + sortKey + '"]') : null;
       const sortAfter = sortThAfter ? sortThAfter.getAttribute('aria-sort') : null;
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter };
+      // 在表格可点击行上按 Enter 打开详情抽屉，并验证面包屑与关闭按钮无障碍属性
+      const firstRow = document.querySelector('tr[data-fsp-f]');
+      const rowTabIdx = firstRow ? firstRow.getAttribute('tabindex') : null;
+      if (firstRow) {
+        firstRow.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      const drawerOpen = document.getElementById('fsp-drawer')?.classList?.contains('fsp-on') || false;
+      const crumbRole = document.querySelector('#fsp-drawer .fsp-dc')?.getAttribute('role') || null;
+      const closeAria = document.querySelector('#fsp-drawer button[data-fsp-fb="close"]')?.getAttribute('aria-label') || null;
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -642,6 +658,10 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.fsAfterLeft, res.fsInit, 'Alt+ArrowLeft 必须切回原全屏卡');
     assert.equal(res.sortTabIdx, '0', '可排序表头必须可键盘聚焦 tabindex="0"');
     assert.notEqual(res.sortAfter, res.sortBefore, `表头按 Enter 必须切换 aria-sort 状态 (before=${res.sortBefore}, after=${res.sortAfter})`);
+    assert.equal(res.rowTabIdx, '0', '可交互表格行必须具备 tabindex="0"');
+    assert.equal(res.drawerOpen, true, '聚焦表格行按 Enter 必须直接打开详情抽屉');
+    assert.equal(res.crumbRole, 'button', '抽屉面包屑必须具备 role="button"');
+    assert.equal(res.closeAria, 'Close', '抽屉关闭按钮必须具备 aria-label="Close"');
   } finally {
     cleanup();
   }

@@ -5074,6 +5074,31 @@ svg[hidden] {
             cbs.onChange(key, val, { sourceEl: btn });
           }
         });
+        // WAI-ARIA Radiogroup 标准键盘漫游：ArrowLeft/ArrowRight/ArrowUp/ArrowDown/Home/End 直接切换分段选项
+        group.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          var k = String(e.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'Home' && k !== 'End') return;
+          var btn = e.target && e.target.closest ? e.target.closest('.ag-ns-seg-btn') : null;
+          if (!btn || !group.contains(btn)) return;
+          var enabledBtns = Array.from(group.querySelectorAll('.ag-ns-seg-btn')).filter(function (b) { return b && !b.disabled && !b.hidden; });
+          var curIdx = enabledBtns.indexOf(btn);
+          if (curIdx < 0 || enabledBtns.length < 2) return;
+          var rtl = container.getAttribute('dir') === 'rtl';
+          var nextIdx = curIdx;
+          if (k === 'Home') nextIdx = 0;
+          else if (k === 'End') nextIdx = enabledBtns.length - 1;
+          else {
+            var forward = (k === 'ArrowRight' && !rtl) || (k === 'ArrowLeft' && rtl) || k === 'ArrowDown';
+            nextIdx = (curIdx + (forward ? 1 : -1) + enabledBtns.length) % enabledBtns.length;
+          }
+          var nextBtn = enabledBtns[nextIdx];
+          if (!nextBtn || nextBtn === btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          nextBtn.focus({ preventScroll: true });
+          nextBtn.click();
+        });
       })(segGroups[i]);
     }
 
@@ -10440,6 +10465,22 @@ svg[hidden] {
     for (var sg = 0; sg < segGroups.length; sg++) {
       (function (groupEl) {
         var propName = groupEl.getAttribute('data-ag-cg-seg');
+        groupEl.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          var k = String(e.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          var curBtn = e.target && e.target.closest ? e.target.closest('button[data-val]') : null;
+          if (!curBtn || !groupEl.contains(curBtn)) return;
+          var enabledBtns = Array.from(groupEl.querySelectorAll('button[data-val]')).filter(function (b) { return b && !b.disabled; });
+          var curIdx = enabledBtns.indexOf(curBtn);
+          if (curIdx < 0 || enabledBtns.length < 2) return;
+          var nextIdx = k === 'Home' ? 0 : (k === 'End' ? enabledBtns.length - 1 : (curIdx + (k === 'ArrowRight' ? 1 : -1) + enabledBtns.length) % enabledBtns.length);
+          var nextBtn = enabledBtns[nextIdx];
+          if (!nextBtn || nextBtn === curBtn) return;
+          e.preventDefault();
+          nextBtn.focus({ preventScroll: true });
+          nextBtn.click();
+        });
         var btns = groupEl.querySelectorAll ? Array.from(groupEl.querySelectorAll('button[data-val]')) : [];
         for (var bi = 0; bi < btns.length; bi++) {
           (function (btn) {
