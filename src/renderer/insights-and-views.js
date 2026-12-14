@@ -1291,33 +1291,6 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-range-bars {
-      display: flex;
-      align-items: flex-end;
-      gap: 4px;
-      height: 136px;
-      padding-top: 8px;
-      overflow-x: auto;
-      min-width: 0;
-    }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-range-col {
-      flex: 1 1 0;
-      min-width: 14px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 4px;
-      height: 100%;
-    }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-range-pair {
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      gap: 2px;
-      height: 98px;
-      width: 100%;
-    }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-day-heat-wrap {
       display: flex;
       align-items: stretch;
@@ -2820,7 +2793,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-tick { position: absolute; transform: translateY(-50%); white-space: nowrap; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-rail-l .ag-ci-usage-tick { right: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-rail-r .ag-ci-usage-tick { left: 0; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-canvas { grid-area: 1 / 2; position: relative; min-width: 0; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-canvas { grid-area: 1 / 2; position: relative; min-width: 0; box-sizing: border-box; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-line {
       position: absolute;
       left: 0;
@@ -2833,10 +2806,14 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-cols {
       position: absolute;
       inset: 0;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
       display: flex;
       align-items: flex-end;
       gap: 8px;
       padding: 0 4px;
+      margin: 0;
       overflow: visible;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-col {
@@ -2847,6 +2824,10 @@
       flex-direction: column;
       justify-content: flex-end;
       align-items: center;
+      gap: 0;
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-bars {
       display: flex;
@@ -2855,6 +2836,9 @@
       gap: 3px;
       width: 100%;
       height: 100%;
+      padding: 0;
+      margin: 0;
+      box-sizing: border-box;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-usage-bar {
       width: 10px;
@@ -7534,11 +7518,16 @@
       for (const pct of [100, 75, 50, 25, 0]) {
         const line = doc.createElement('span');
         line.className = `ag-ci-usage-line${pct === 0 ? ' ag-ci-usage-line-base' : ''}`;
-        line.style.bottom = `${pct}%`;
+        line.setAttribute('data-usage-pct', String(pct));
+        if (pct === 100) {
+          line.style.top = '0';
+        } else {
+          line.style.bottom = `${pct}%`;
+        }
         usageCanvas.appendChild(line);
       }
       const usageCols = doc.createElement('div');
-      usageCols.className = 'ag-ci-usage-cols ag-ci-range-bars';
+      usageCols.className = 'ag-ci-usage-cols';
       usageCols.setAttribute('data-bar-count', String(usage7d.length));
       for (const item of usage7d) {
         const col = doc.createElement('div');
@@ -7547,7 +7536,7 @@
         if (item.date === ledger.todayStr) col.setAttribute('data-today', 'true');
         const tipText = `${item.date}\n${copy.chart7dTokensLegend} ${formatCompactCount(item.tokens)}\n${copy.chart7dCostLegend} ${formatUsdShort(item.costUSD)}`;
         const pair = doc.createElement('div');
-        pair.className = 'ag-ci-usage-bars ag-ci-range-pair';
+        pair.className = 'ag-ci-usage-bars';
         const bTok = doc.createElement('span');
         bTok.className = 'ag-ci-7d-bar-tok ag-ci-usage-bar ag-ci-usage-tokens';
         bTok.setAttribute('data-date', item.date);
