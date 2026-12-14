@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Analisi del contesto",
+  "deck.stream": "Flusso richieste",
+  "deck.studio": "Studio completo",
+  "deck.headroom": "Margine di compressione",
+  "deck.ballast": "Carico di base",
+  "deck.live": "Conversazione attiva",
+  "deck.ledger": "Contenuti inseriti",
+  "deck.lens": "Testo originale",
   "prefs.saving": "Salvataggio...",
   "prefs.saved": "Salvato",
   "prefs.stateOn": "Attivo",

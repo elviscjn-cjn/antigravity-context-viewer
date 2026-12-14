@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Bağlam analizi",
+  "deck.stream": "İstek akışı",
+  "deck.studio": "Tam çalışma alanı",
+  "deck.headroom": "Sıkıştırmaya kalan",
+  "deck.ballast": "Temel yük",
+  "deck.live": "Canlı diyalog",
+  "deck.ledger": "İçerik listesi",
+  "deck.lens": "Kaynak metin",
   "prefs.saving": "Kaydediliyor...",
   "prefs.saved": "Kaydedildi",
   "prefs.stateOn": "Açık",

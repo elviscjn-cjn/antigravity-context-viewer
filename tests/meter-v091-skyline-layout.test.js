@@ -1030,29 +1030,22 @@ test('布局卡片碰撞接线：缩放与拖动预览实时让位，松手写�
   assert.match(GRID_SOURCE, /clearGesturePushPreview\(drag\);/);
 });
 
-test('默认侧栏宽栏编排：Token｜耗时同行；当前上下文+时间线左列叠放、浏览器右列跨两张并底边对齐；事件｜文件同行；命令与 Swarm 通栏', () => {
+test('默认宽栏按宽度排版，卡片标识不触发特殊跨行', () => {
   const api = harness().sandbox.__AGContextMeter;
   const ids = ['token-breakdown', 'timing-speed', 'overview-kpi', 'trend-pulse', 'context-inspector', 'context-events', 'file-radar', 'command-audit', 'agent-collab'];
   const hs = [200, 240, 300, 260, 400, 180, 220, 350, 300];
-  const out = Array.from(api.packSidebarDefaultBoxesForTest(hs.map(h => ({ w: 300, h })), ids, 810, 10));
+  const out = Array.from(api.packSidebarDefaultBoxesForTest(hs.map((h,i) => ({ w: i>=7 ? 810 : 400, h })), ids, 810, 10));
   const by = Object.fromEntries(ids.map((id, i) => [id, out[i]]));
   assert.equal(by['token-breakdown'].x, 0);
   assert.equal(by['timing-speed'].x, 410);
   assert.equal(by['token-breakdown'].y, by['timing-speed'].y);
   assert.equal(by['token-breakdown'].rowHeight, 240, '同行行底对齐');
-  // 第二段：左列叠放，右列浏览器顶边与当前上下文对齐
   assert.equal(by['overview-kpi'].y, 250);
-  assert.equal(by['overview-kpi'].x, 0);
-  assert.equal(by['trend-pulse'].x, 0);
-  assert.equal(by['trend-pulse'].y, 250 + 300 + 10);
-  assert.equal(by['context-inspector'].x, 410);
-  assert.equal(by['context-inspector'].y, 250);
-  // 左列 300+10+260=570 > 右列 400：浏览器拉到与时间线同一底边
-  assert.equal(by['context-inspector'].y + by['context-inspector'].rowHeight, by['trend-pulse'].y + by['trend-pulse'].rowHeight);
-  // 第三行
-  assert.equal(by['context-events'].y, 250 + 570 + 10);
-  assert.equal(by['file-radar'].x, 410);
-  assert.equal(by['file-radar'].y, by['context-events'].y);
+  assert.equal(by['trend-pulse'].x, 410);
+  assert.equal(by['trend-pulse'].y, by['overview-kpi'].y);
+  assert.ok(by['context-inspector'].y > by['trend-pulse'].y);
+  const swapped = api.packSidebarDefaultBoxesForTest(hs.map((h,i) => ({w:i>=7 ? 810 : 400,h})),ids.slice().reverse(),810,10);
+  assert.equal(JSON.stringify(swapped),JSON.stringify(out));
   // 通栏
   assert.equal(by['command-audit'].x, 0);
   assert.equal(by['command-audit'].w, 810);
@@ -1065,7 +1058,7 @@ test('默认侧栏宽栏编排：Token｜耗时同行；当前上下文+时间�
   }
 });
 
-test('默认布局窄栏单列 -> 宽栏 DSH 两列 -> 窄栏回单列，且有 activeCustomId 时不误入默认重排', () => {
+test('默认布局窄栏单列 -> 宽栏两列 -> 窄栏回单列，且有 activeCustomId 时不误入默认重排', () => {
   assert.match(GRID_SOURCE, /function isSidebarDefaultArrangement\(items\)\s*\{[\s\S]{0,220}layout\.activeCustomId\) return false;/);
   assert.match(GRID_SOURCE, /panelRootEl\.setAttribute\?\.\('data-sidebar-responsive-default',\s*'true'\)/);
   assert.ok(GRID_SOURCE.includes('const widthCss = `${place.w}px`;'));
@@ -1363,16 +1356,16 @@ test('侧栏宽度自动重排回归：已有旧自定义布局(span=12,wr=1)、
   h1.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h1, 'token-breakdown').x, 0, '从单列拖到 608px (<614px) 必须受滞回保护保持单列');
 
-  // 拖宽跨过 614px 到 740px：自动两列并排并保持用户顺序（timing-speed 左、token-breakdown 右；overview+trend 叠左、inspector 跨右；agent-collab 通栏）
+  // 拖宽跨过 614px 到 740px：自动两列并排并保持用户顺序（timing-speed 左、token-breakdown 右；overview 与 trend 并排；agent-collab 通栏）
   h1.grid.clientWidth = h1.grid.offsetWidth = 740;
   h1.sandbox.applyCockpitLayoutToDom();
   assert.equal(c(h1, 'timing-speed').x, 0);
   assert.ok(c(h1, 'token-breakdown').x > 360, '740px 下 token-breakdown 必须与 timing-speed 同行并排在右列');
   assert.equal(c(h1, 'timing-speed').y, c(h1, 'token-breakdown').y);
   assert.equal(c(h1, 'overview-kpi').x, 0);
-  assert.equal(c(h1, 'trend-pulse').x, 0);
-  assert.ok(c(h1, 'context-inspector').x > 360, 'context-inspector 必须与 overview+trend 并排在右列');
-  assert.equal(c(h1, 'context-inspector').y, c(h1, 'overview-kpi').y);
+  assert.ok(c(h1, 'trend-pulse').x > 360);
+  assert.equal(c(h1, 'trend-pulse').y, c(h1, 'overview-kpi').y);
+  assert.ok(c(h1, 'context-inspector').y > c(h1, 'overview-kpi').y);
   assert.equal(c(h1, 'agent-collab').w, 740, 'Swarm 卡必须跨列通栏');
   assert.equal(c(h1, 'command-audit').w, 740, '命令执行卡必须跨列通栏');
 

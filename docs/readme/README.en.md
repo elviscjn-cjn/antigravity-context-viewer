@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Every context window, token, and quota in Antigravity—at a glance.</h2>
+<h2 align="center">See what fills your context window</h2>
 
-<p align="center">
-  Dual-mode context panels, SQLite usage hub, shared-pool quota boards, atomic multi-account switching, and native settings extensions for Antigravity Desktop & VS Code.<br />
-  Zero external dependencies. Supports official native plugins without patching app.asar, standard persistent ASAR installs, and persistent update guard recovery.
-</p>
+<p align="center">Inspect individual requests in Antigravity. Track token usage, quota and model speed in a local ledger.</p>
 
-<h3 align="center">
-  <a href="#-quick-start"><ins>Quick Start</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-one-click-install-for-ai-agents"><ins>AI One-Click Install</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Download Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Install</a> &nbsp; · &nbsp; <a href="#tour">Explore</a> &nbsp; · &nbsp; <a href="#configure">Configure</a> &nbsp; · &nbsp; <a href="#agents">Agent setup</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/hero.webp" alt="Antigravity Context Viewer detailed context and usage overview" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/hero.webp" width="1040" alt="Compact view and Full Studio for the same session" /></a></p>
 
-## Features
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Feature tour
 
-### Dual-Mode Context Panel & Per-Model Budgets
+All screenshots use fictional accounts and sessions. Open any image for a larger view.
 
-Starts with a clean, ready-to-use **Compact Overview Panel** (5-minute Prompt Cache warm countdown, Top 3 permanent baseline overhead breakdown, and weekly pace indicator) and expands with one click into a **12-card responsive Full Session Panel** that scales seamlessly across full-screen tabs, side panes, and 3-column layouts. Includes single-click and brush-select cross-chart linking, custom square-tile reordering, zero-token local handoff prompt generation for fresh chats, and per-model context budget & compaction tracking.
+### 01　Trace a request to its source
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-context.webp" alt="Session Panel, per-model context budgets, and compaction progress demo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Check the five-minute cache timer and headroom below the 97% mark. Open Context Anatomy to read a skill, rule or file. Select a step or drag across Turn Stream. Customize the twelve cards in Full Studio and copy a handoff for your next chat.
 
-### Usage Hub, SQLite Ledger & Shared-Pool Quota Board
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-context.webp" width="960" alt="Trace a request to its source" /></a></p>
 
-Powered by a `node:sqlite` ledger for instant, OOM-free loading of massive histories across All-Time, Today, This Month, and This Year (Desktop + CLI), with 5-level per-cell heatmap palette customization and per-account filtering. Tracks live 5H/7D shared-pool balances, real-consumption token estimates, weekly overspeed pacing alerts, and streaming/end-to-end throughput (`tok/s`) & Time to First Token (`TTFT`) benchmarks.
+### 02　Check your pace before the next reset
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-usage-quota.webp" alt="Usage overview, model quota board, and speed benchmarks demo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Compare 5H and 7D pools. Local usage history helps estimate remaining tokens and time to depletion. Check Pro and Ultra snapshots, review account rules and compare first-token latency with streaming speed.
 
-### Per-Model Analytics, Reference Cost & Cache Savings
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-usage-quota.webp" width="960" alt="Check your pace before the next reset" /></a></p>
 
-Breaks down fresh input, cache reads, and hit rates per model. Converts recorded usage into reference API cost estimates alongside multi-currency subscription tracking (for reference only, not actual billing), with live per-request inspection and cache reuse savings.
+### 03　Go from a busy day to a single session
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-analytics-cost.webp?v=2" alt="Per-model analytics, reference API cost, live requests, and cache savings demo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Choose a day in the eight-week calendar, then filter the archive by project, tool, skill or command. Compare token composition with time spent waiting, streaming or running tools. Review cache records, API estimates and your subscription price in the selected currency.
 
-### 3D Monthly Usage Visualizations
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-analytics-cost.webp" width="960" alt="Go from a busy day to a single session" /></a></p>
 
-Three built-in views—Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial—let you compare daily swings, weekly activity patterns, and monthly peak consumption on a single screen.
+### 04　Read a month three ways
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-monthly-charts.webp?v=2" alt="Daily Pulse, Weekly Ridgeline, and Monthly Radial Dial visualizations demo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Use daily bars to spot spikes, weekly ridgelines to compare weekdays and the circular calendar to find peak days. Adjust each of the five heatmap colors independently.
 
-### Productivity Enhancements & Restrained Defaults
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-monthly-charts.webp" width="960" alt="Read a month three ways" /></a></p>
 
-Built-in auto-collapse & plain-text copy for long code blocks (`>12` lines), quick sidebar pin buttons, 9-state session status pills with archive filters, right-click reveal-in-Explorer/Finder and controlled preview for conversation file links, one-click session export (`.md` / `.html` / `.pdf`), and "Branch to New Chat" on any turn. Optional visual effects and advanced tools (4-color split-aware composer glow, dynamic optical backgrounds, typing-prediction stardust FX with `Tab` inline completion, cross-project response rules, and date-editable project-level agent memory) stay off by default on first install and enable on demand.
+### 05　Work directly from a reply
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-interactions.webp?v=2" alt="Ambient composer glow, radial quick menu, branch to new chat, and Tab prompt completion demo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Fold long code blocks, locate a file or branch from a completed reply. Export selected turns as Markdown, PDF or HTML. Open cli-ui to follow parallel terminal sessions.
 
-### Multi-Account Atomic Switching, Isolated CLI & Webhooks
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-interactions.webp" width="960" alt="Work directly from a reply" /></a></p>
 
-Nine native settings categories embedded in Antigravity Settings with full **Antigravity `2.40.0` dual-slot credential (`slottedTokenStorage`)** atomic account switching and rollback. Launch account-isolated `agy` CLI instances directly from the panel (`--app_data_dir` isolation prevents cross-account leakage), configure automated switch & low-quota Webhook alerts (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON), and manage TUN-free local proxies.
+### 06　Set up your workspace
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-settings.webp?v=2" alt="Native settings sidebar, appearance and languages, top-bar capsules, multi-account management, compaction rules, and local proxy demo" width="100%" />
-</td>
-</tr>
-</table>
+Save separate presets for Compact and Full modes. Manage model budgets, the local proxy, post-compaction recovery, update recovery and language in host settings. See the platform notes below for desktop requirements.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/feature-settings.webp" width="960" alt="Set up your workspace" /></a></p>
 
 <details>
-<summary><b>View full UI overview</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/overview-grid.webp?v=2" alt="Antigravity Context Viewer full UI overview" width="100%" />
-</p>
+<summary><b>Open the full interface gallery</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/en/overview-grid.webp" width="100%" alt="All feature views" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Architecture and configuration
+
+| Task | Where to look | Source and limits |
+| --- | --- | --- |
+| Inspect a request | Session header → Context Anatomy or Turn Stream | Current session data and available source text. Cache time is an estimate. |
+| Review usage | Usage profile and Context Summary | Local SQLite ledger. API reference values are estimates, not charges. |
+| Check quota | Settings → Accounts & Quota | Client snapshots may be stale for inactive accounts. Automatic switching depends on client support. |
+| Set a budget | Settings → Models → Per-Model Separate Settings | The local CloudCode proxy applies overrides within client and server limits. |
+| Recover context | Settings → Context Viewer → Compaction & Core | Rehydrate uses Python to restore up to 45 KB from local history. |
+| Change the interface | Settings → Context Viewer → Language & About | Choose among 21 panel languages. Use dark, light or system appearance. |
 
 ## Scope, Platform Compatibility & UI Languages
 
@@ -148,7 +113,9 @@ Standard, Native Plugin, and VS Code editions are verified on Windows desktop, w
 
 ---
 
-## 🤖 One-Click Install for AI Agents
+<a id="agents"></a>
+
+## One-Click Install for AI Agents
 
 If you hand this repository to an AI assistant, simply say: **"Read `AGENTS.md` or `README.md` in this repo and install this context viewer and token dashboard for me."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Quick Start
+<a id="install"></a>
 
-### Option 1: Official Native Plugin Mode (Recommended, Zero Disk Patching)
+## Quick Start
+
+Choose one route. Start with the native plugin for desktop usage tracking.
+
+<details open>
+<summary><b>01　Native plugin · Leave app.asar unchanged</b></summary>
 
 - **Manual Install**: Download `antigravity-context-viewer_<version>_plugin.zip` from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extract the `context-viewer` folder into `~/.gemini/config/plugins/`, and enable it under **Customizations / Plugins** in Antigravity.
 - **One-Command CLI Install / Uninstall**: Run in the repository root or extracted folder:
@@ -188,12 +160,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Option 2: One-Click Scripts (Standard ASAR Install + Persistent Update Recovery)
+</details>
+
+<details>
+<summary><b>02　Installer scripts · Persistent ASAR install and recovery</b></summary>
 
 - **Windows**: Double-click [`install.bat`](../../install.bat) to install/update, or [`uninstall.bat`](../../uninstall.bat) to restore. Includes automatic persistent recovery after official host updates.
 - **macOS / Linux**: Run `./install.sh` ([`install.sh`](../../install.sh)) to install/update, or `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)) to restore.
 
-### Option 3: CLI Manager
+</details>
+
+<details>
+<summary><b>03　CLI · Check, attach or restore</b></summary>
 
 ```bash
 # 1. Preflight check (Node, Antigravity path, CDP port, Python)
@@ -234,7 +212,10 @@ node cli.js enhance-restore
 
 If an older `cli.js` does not recognize `update` or `install-plugin`, download the latest release from [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extract it, and run from the new directory. Plugin updates are independent of Antigravity updates. If a macOS signature was previously modified, reinstall the official app first.
 
-### Option 4: VS Code Extension (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Inspect the current workspace</b></summary>
 
 Verified on **Visual Studio Code** with 21 UI languages and strict per-workspace session isolation.
 
@@ -242,9 +223,12 @@ Verified on **Visual Studio Code** with 21 UI languages and strict per-workspace
 - **Build from Source**: Run `npm run build:renderer && node scripts/build-vscode.js`; output is placed in `dist/vscode/`.
 - **Feature Boundaries**: Provides a status bar indicator, Activity Bar sidebar, and full editor-tab dashboard for context, token history, quotas, session export, and direct opening of local memory/skill/MCP files. Desktop-only features (`app.asar` patching, desktop localization, auto account switching, TUN-free proxy, kernel enhance, context unlock) are excluded.
 
+</details>
+
+
 ---
 
-## 🧪 Testing
+## Testing
 
 ```bash
 npm test
@@ -254,7 +238,7 @@ Run `npm test` to execute the full regression suite and release hygiene check co
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```text
 antigravity-context-viewer/
@@ -285,7 +269,7 @@ antigravity-context-viewer/
 
 ---
 
-## 🛡️ Security & Transparency
+## Security & Transparency
 
 - **Purpose**: The optional `scripts/cli-window-helper.exe` in Windows releases (single source [`scripts/cli-window-helper.cs`](../../scripts/cli-window-helper.cs)) only locates, centers, and focuses the newly opened `agy` CLI console window. It contains no networking, persistence, or background logic.
 - **Verifiable Provenance (No Prebuilt Binaries in Git)**: No prebuilt `.exe` is tracked in Git. Release binaries are compiled directly from source on `windows-latest` via `.github/workflows/release.yml` (`.NET Framework 4.0`) with `.sha256` verification, or compiled into OS temp dir on local packaging/install.
@@ -297,7 +281,7 @@ antigravity-context-viewer/
 
 ---
 
-## 🤝 Community & Acknowledgements
+## Community & Acknowledgements
 
 - **[LINUX DO](https://linux.do/)**: This project supports and appreciates the LINUX DO community. Everyone is welcome to discuss and share ideas.
 - **Original Context Unlock Approach**: Thanks to **Linux.do @23375** for publishing the context length limit analysis and patching approach (<https://linux.do/t/topic/3117832>).

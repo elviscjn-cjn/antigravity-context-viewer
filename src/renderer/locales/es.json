@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Anatomía del contexto",
+  "deck.stream": "Flujo de turnos",
+  "deck.studio": "Estudio completo",
+  "deck.headroom": "Margen de compresión",
+  "deck.ballast": "Carga base",
+  "deck.live": "Diálogo activo",
+  "deck.ledger": "Contenido inyectado",
+  "deck.lens": "Texto original",
   "prefs.saving": "Guardando...",
   "prefs.saved": "Guardado",
   "prefs.stateOn": "Activado",

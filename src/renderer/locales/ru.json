@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Анализ контекста",
+  "deck.stream": "Поток запросов",
+  "deck.studio": "Полная панель",
+  "deck.headroom": "Запас до сжатия",
+  "deck.ballast": "Базовая нагрузка",
+  "deck.live": "Ход диалога",
+  "deck.ledger": "Состав контекста",
+  "deck.lens": "Исходный текст",
   "prefs.saving": "Сохранение...",
   "prefs.saved": "Сохранено",
   "prefs.stateOn": "Вкл.",

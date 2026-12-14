@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Analyse du contexte",
+  "deck.stream": "Flux des requêtes",
+  "deck.studio": "Atelier complet",
+  "deck.headroom": "Marge avant compression",
+  "deck.ballast": "Charge de base",
+  "deck.live": "Dialogue en cours",
+  "deck.ledger": "Contenu injecté",
+  "deck.lens": "Texte source",
   "prefs.saving": "Enregistrement...",
   "prefs.saved": "Enregistré",
   "prefs.stateOn": "Activé",

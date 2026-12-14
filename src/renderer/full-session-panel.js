@@ -6376,10 +6376,10 @@
         : rootRect;
       // 使用不包含纵向滚动条的内容可用宽度 rootEl.clientWidth 计算定位，防止窄栏压盖滚动条
       const measuredRootW = Number(rootEl.clientWidth || 0) || Number(panelEl?.clientWidth || 0) || Number(rootRect.width || 0) || 420;
-      const rootW = Math.max(220, Math.round(measuredRootW));
+      const rootW = Math.max(1, Math.floor(measuredRootW));
       const isNarrow = rootW < 460;
       const marginX = isNarrow ? 10 : 14;
-      const maxAvailW = Math.max(200, rootW - marginX * 2);
+      const maxAvailW = Math.max(1, rootW - marginX * 2);
       const popWidth = isNarrow
         ? maxAvailW
         : Math.min(preferredW, Math.max(Math.min(minW, maxAvailW), maxAvailW));
@@ -6388,7 +6388,7 @@
       const btnLocalRight = btnRect && btnRect.width > 0 ? (btnRect.right - rootRect.left) : (rootW - marginX);
       const btnLocalBottom = btnRect && btnRect.height > 0 ? (btnRect.bottom - rootRect.top) : 30;
       const minTopInPanel = Math.max(6, Math.round(panelRect.top - rootRect.top + 6));
-      const top = Math.max(minTopInPanel, Math.round(btnLocalBottom + 6));
+      let top = Math.max(minTopInPanel, Math.round(btnLocalBottom + 6));
       const rawLeft = align === 'right'
         ? (isRtl() ? btnLocalLeft : (btnLocalRight - popWidth))
         : (isRtl() ? (btnLocalRight - popWidth) : btnLocalLeft);
@@ -6397,7 +6397,10 @@
         : clampNum(Math.round(rawLeft), marginX, Math.max(marginX, rootW - popWidth - marginX));
       const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
       const panelVisBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
-      const maxHeight = Math.max(220, Math.round(panelVisBottom - (rootRect.top + top) - 12));
+      const bottom = Math.min(panelVisBottom, rootRect.bottom || vpBottom) - rootRect.top - 8;
+      if (bottom - top < 280) top = Math.max(minTopInPanel, 6 - rootRect.top);
+      const maxHeight = Math.max(1, Math.floor(bottom - top));
+      popEl.setAttribute('data-short',String(maxHeight < 340));
       popEl.style.maxWidth = `${maxAvailW}px`;
       popEl.style.width = `${popWidth}px`;
       popEl.style.left = `${left}px`;
@@ -9426,6 +9429,11 @@
         const wSrc = st.pendingLightSource || 'stage';
         st.pendingLightW = null;
         layout(false, false, { lightResize: true, knownWidth: kw, widthSource: wSrc });
+        if (st.custOpen) {
+          const pop = qs('#fsp-custpop');
+          const geo = positionOverlayInRoot(pop,qs('#fsp-pbar .fsp-cbtn'));
+          pop?.setAttribute('data-compact',String(geo.width < 430));
+        }
       };
       if (opts?.immediate === true) {
         if (st.resizeRafId && typeof cancelAnimationFrame === 'function') {

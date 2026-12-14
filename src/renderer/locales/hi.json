@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "संदर्भ विश्लेषण",
+  "deck.stream": "अनुरोध प्रवाह",
+  "deck.studio": "पूरा कार्यक्षेत्र",
+  "deck.headroom": "संपीड़न से पहले शेष",
+  "deck.ballast": "मूल भार",
+  "deck.live": "सक्रिय संवाद",
+  "deck.ledger": "सामग्री सूची",
+  "deck.lens": "मूल पाठ",
   "prefs.saving": "सहेजा जा रहा है...",
   "prefs.saved": "सहेजा गया",
   "prefs.stateOn": "पर",

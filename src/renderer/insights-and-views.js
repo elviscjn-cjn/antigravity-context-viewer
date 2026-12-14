@@ -1350,24 +1350,19 @@
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 10%, transparent);
       font-size: 11.5px;
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg {
-      width: 96px;
-      height: 96px;
-      flex: 0 0 96px;
-    }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-legend {
-      flex: 1 1 160px;
-      min-width: 0;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 8px 12px;
-    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-breakdown{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:6%;min-height:128px}
+    .ag-ci-spectrum{display:grid;gap:12px;min-width:0;padding:14px 0;text-align:start;direction:ltr}
+    .ag-ci-spectrum strong{font:600 21px/1.1 "Segoe UI Variable",system-ui;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+    .ag-ci-spectrum.is-mini{width:58px;gap:6px}
+    .ag-ci-spectrum.is-mini strong{font-size:12px}
+    .ag-ci-tracks{display:flex;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:3px}
+    .ag-ci-spectrum.is-waterfall .ag-ci-tracks{flex-direction:column;gap:4px;background:repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),color-mix(in srgb,currentColor 9%,transparent) calc(25% - 1px) 25%)}
+    .ag-ci-tracks .ag-ci-slice{display:block;height:14px;outline:none!important;box-shadow:inset -1px 0 #0003;transition:filter 120ms ease}
+    .is-waterfall .ag-ci-slice,.is-mini .ag-ci-slice{height:8px;border-radius:2px}
+    .ag-ci-slice:is(:hover,:focus-visible){filter:brightness(1.25);box-shadow:0 0 0 2px currentColor}
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-values{display:grid;min-width:0;gap:3px}
+    #${INSIGHTS_FULLPAGE_ID} [data-om-ci-row="2"]>div{container-type:inline-size}
+    @container (max-width:340px){#${INSIGHTS_FULLPAGE_ID} .ag-ci-breakdown{grid-template-columns:1fr;gap:0}}
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item {
       display: flex;
       align-items: center;
@@ -2897,37 +2892,10 @@
       outline: 1.5px solid var(--ag-chart-outline);
       outline-offset: 1px;
     }
-    .ag-ci-donut-arc,
-    .ag-ci-donut-arc:focus,
-    .ag-ci-donut-arc:focus-visible,
     circle[data-ag-chart-hover],
     circle[data-ag-chart-hover]:focus,
     circle[data-ag-chart-hover]:focus-visible {
       outline: none !important;
-    }
-    .ag-ci-donut-arc {
-      cursor: default;
-      transform-origin: 50px 50px;
-      transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ag-ci-donut-arc:hover,
-    .ag-ci-donut-arc.is-active {
-      stroke-width: 10.2;
-      filter: brightness(1.13) drop-shadow(0 0 4px currentColor);
-      transform: scale(1.028);
-    }
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc:hover,
-    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-donut-arc.is-active {
-      filter: saturate(1.12) drop-shadow(0 1px 3px color-mix(in srgb, currentColor 42%, transparent));
-    }
-    .ag-ci-donut-arc:focus-visible {
-      stroke-width: 10.6;
-      filter: brightness(1.15) drop-shadow(0 0 4.5px currentColor);
-      transform: scale(1.03);
-    }
-    .ag-ci-donut-val,
-    .ag-ci-donut-sub {
-      transition: opacity 140ms ease;
     }
     circle[data-ag-chart-hover]:is(:hover, :focus-visible) { stroke-width: 12; }
     #ag-ci-hover-tip {
@@ -2954,12 +2922,7 @@
       box-shadow: 0 8px 26px rgba(15, 23, 42, 0.16);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-row { display: flex; align-items: center; gap: 16px; min-height: 136px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 118px; height: 118px; flex: none; color: var(--ag-ci-text, #f2f2f4); overflow: visible; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg circle,
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg path { transition: opacity 160ms ease, filter 180ms ease, stroke-width 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 150ms ease; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-legend { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 10.5px; color: var(--ag-ci-muted, #9b9ba6); border-bottom: 1px dashed color-mix(in srgb, var(--ag-ci-line, rgba(255,255,255,.08)) 75%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item:last-child { border-bottom: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2967,10 +2930,10 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-label { gap: 6px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-4 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: 276px; min-height: 276px; padding: 10px 12px; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: auto; min-height: 0; padding: 10px 12px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-head { flex: none; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-note { margin-left: auto; text-align: right; white-space: nowrap; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 1px; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-empty { padding-top: 10px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-row {
       position: relative;
@@ -3127,7 +3090,6 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-crumb { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 14px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-project { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 8.5px; line-height: 1.5; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--ag-ci-muted, #9b9ba6) 15%, transparent); color: var(--ag-ci-text, #f2f2f4); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-body { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1 1 auto; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-body .ag-ci-donut-svg { width: 58px; height: 58px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metrics { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 9.5px; line-height: 1.5; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-label { flex: none; color: var(--ag-ci-muted, #9b9ba6); white-space: nowrap; }
@@ -3150,13 +3112,13 @@
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-heat-card { grid-column: 1 / -1; min-height: 190px; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-grid-2x3 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-card { min-height: 72px; }
-      #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: 256px; min-height: 256px; }
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: auto; min-height: 0; }
     }
     @media (max-width: 980px) {
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-first { grid-template-columns: minmax(0, 1fr); }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-heat-card { grid-column: auto; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-grid-2 { grid-template-columns: minmax(0, 1fr); }
-      #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: 244px; min-height: 244px; }
+      #${INSIGHTS_FULLPAGE_ID} .ag-ci-tally-card { height: auto; min-height: 0; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-head-actions { justify-content: flex-start; }
     }
     @media (max-width: 700px) {
@@ -3167,8 +3129,6 @@
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-grid { grid-template-columns: minmax(0, 1fr); }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-range-input { width: 102px; }
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-head-actions { gap: 5px; }
-      #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-row { align-items: flex-start; gap: 12px; }
-      #${INSIGHTS_FULLPAGE_ID} .ag-ci-donut-svg { width: 96px; height: 96px; }
     }
     @media (max-width: 480px) {
       #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-grid-2x3 { grid-template-columns: minmax(0, 1fr); }
@@ -4696,7 +4656,7 @@
         totalTtftMs += tMs;
         ttftCount += 1;
       }
-      const tps = Number(readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? readRecNum(sr, 'streamingTps') ?? 0);
+      const tps = Number(readRecNum(sr, 'streamingTps') ?? readRecNum(sr, 'tps') ?? sr.tokensPerSec ?? 0);
       if (tps > 0) {
         tpsSum += tps;
         tpsCount += 1;
@@ -6646,219 +6606,34 @@
       return 1;
     }
 
-    /**
-     * 构建圆角胶囊环形图中心弧路径（供 stroke-linecap="round" 绘制圆润分段弧）。
-     */
-    function buildDonutStrokeArcPath(cx, cy, r, startAngle, endAngle) {
-      const span = endAngle - startAngle;
-      if (span >= Math.PI * 2 - 1e-4) {
-        return [
-          `M ${cx} ${(cy - r).toFixed(3)}`,
-          `A ${r} ${r} 0 1 1 ${cx} ${(cy + r).toFixed(3)}`,
-          `A ${r} ${r} 0 1 1 ${cx} ${(cy - r).toFixed(3)}`
-        ].join(' ');
+    // 轨道按原始数值分配长度。耗时按先后累积偏移，键盘与鼠标共用提示。
+    function createSpectrum(segments, centerText, { waterfall = false, mini = false } = {}) {
+      const scale = doc.createElement('div');
+      scale.className = 'ag-ci-spectrum' + (waterfall ? ' is-waterfall' : '') + (mini ? ' is-mini' : '');
+      const total = segments.reduce((n,x) => n + Math.max(0,x.value),0);
+      const title = doc.createElement('strong');
+      title.textContent = centerText;
+      scale.appendChild(title);
+      const bars = doc.createElement('div');
+      bars.className = 'ag-ci-tracks';
+      let offset = 0;
+      for (const item of segments) {
+        if (!(item.value > 0)) continue;
+        const part = doc.createElement('i');
+        const share = 100 * item.value / total;
+        part.className = 'ag-ci-slice';
+        part.style.width = share + '%';
+        if (waterfall) part.style.marginInlineStart = offset + '%';
+        part.style.background = item.color;
+        part.setAttribute('data-seg-label',item.label);
+        const format = waterfall ? formatDurationCompact : formatCompactCount;
+        setChartHoverDetails(part, item.label + '\n' + format(item.value) + ' · ' + Math.round(share) + '%', { focusable: !mini });
+        bars.appendChild(part);
+        offset += share;
       }
-      let sAng = startAngle;
-      let eAng = endAngle;
-      if (eAng - sAng < 0.004) {
-        const mid = (sAng + eAng) / 2;
-        sAng = mid - 0.002;
-        eAng = mid + 0.002;
-      }
-      const x1 = cx + r * Math.cos(sAng);
-      const y1 = cy + r * Math.sin(sAng);
-      const x2 = cx + r * Math.cos(eAng);
-      const y2 = cy + r * Math.sin(eAng);
-      const largeArc = (eAng - sAng) > Math.PI ? 1 : 0;
-      return `M ${x1.toFixed(3)} ${y1.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`;
+      scale.appendChild(bars);
+      return scale;
     }
-
-    function createDonutSvg(segments, centerText, centerSub, opts = {}) {
-      const ns = 'http://www.w3.org/2000/svg';
-      const mkSvg = (tag, attrs = {}) => {
-        const el = typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, tag) : doc.createElement(tag);
-        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-        return el;
-      };
-      const formatVal = typeof opts.formatValue === 'function' ? opts.formatValue : formatCompactCount;
-      const focusable = opts.focusable !== false;
-      const svg = mkSvg('svg', { class: 'ag-ci-donut-svg', viewBox: '0 0 100 100', role: 'img', 'aria-label': centerText || '--' });
-      const r = 38;
-      const strokeW = 8.6;
-      // 外层柔润暗底轨
-      svg.appendChild(mkSvg('circle', {
-        cx: 50, cy: 50, r, fill: 'none',
-        stroke: 'rgba(148,163,184,0.13)', 'stroke-width': strokeW,
-        'pointer-events': 'none', 'aria-hidden': 'true'
-      }));
-      // 内圈极细高光装饰环，增加仪表层次感
-      svg.appendChild(mkSvg('circle', {
-        cx: 50, cy: 50, r: 29.8, fill: 'none',
-        stroke: 'rgba(148,163,184,0.20)', 'stroke-width': 0.75,
-        'pointer-events': 'none', 'aria-hidden': 'true'
-      }));
-
-      const activeSegs = (segments || []).filter((x) => Math.max(0, Number(x?.value || 0)) > 0);
-      const total = activeSegs.reduce((s, x) => s + Math.max(0, Number(x.value || 0)), 0);
-      const segCount = activeSegs.length;
-      // 多段时预留半圆端帽半径 + 呼吸净空，让各色圆角弧段错落有致不黏连
-      const capRad = (strokeW / 2) / r;
-      const gapRad = segCount > 1 ? (2.6 / r) : 0;
-      const idealInset = segCount > 1 ? (capRad + gapRad / 2) : 0;
-
-      let angle = -Math.PI / 2;
-      if (total > 0) {
-        for (const seg of activeSegs) {
-          const v = Math.max(0, Number(seg.value || 0));
-          const span = (v / total) * Math.PI * 2;
-          const endAngle = angle + span;
-          const pct = Math.round((v / total) * 100);
-          let drawStart = angle;
-          let drawEnd = endAngle;
-          if (segCount > 1) {
-            if (span > idealInset * 2 + 0.012) {
-              drawStart = angle + idealInset;
-              drawEnd = endAngle - idealInset;
-            } else {
-              const mid = angle + span / 2;
-              const miniHalf = Math.max(0.002, Math.min(0.018, span * 0.12));
-              drawStart = mid - miniHalf;
-              drawEnd = mid + miniHalf;
-            }
-          }
-          const arc = mkSvg('path', {
-            class: 'ag-ci-donut-arc',
-            d: buildDonutStrokeArcPath(50, 50, r, drawStart, drawEnd),
-            fill: 'none',
-            stroke: seg.color,
-            'stroke-width': strokeW,
-            'stroke-linecap': 'round',
-            'pointer-events': 'visibleStroke'
-          });
-          arc.style.color = seg.color;
-          if (seg.label) arc.setAttribute('data-seg-label', seg.label);
-          arc.setAttribute('data-seg-pct', String(pct));
-          const valText = typeof seg.formattedValue === 'string' ? seg.formattedValue : formatVal(v);
-          arc.setAttribute('data-seg-val', valText);
-          const tipText = `${seg.label || 'Token'}\n${valText} · ${pct}%`;
-          setChartHoverDetails(arc, tipText, { focusable });
-          svg.appendChild(arc);
-          angle = endAngle;
-        }
-      }
-      const defaultMain = centerText || '--';
-      const defaultSub = centerSub || '';
-      const txt = mkSvg('text', {
-        class: 'ag-ci-donut-val',
-        x: 50, y: defaultSub ? 47.5 : 54,
-        'text-anchor': 'middle', fill: 'currentColor',
-        'font-size': '13.5', 'font-weight': '600',
-        'letter-spacing': '-0.02em',
-        'data-default-text': defaultMain,
-        'pointer-events': 'none', 'aria-hidden': 'true'
-      });
-      txt.textContent = defaultMain;
-      svg.appendChild(txt);
-      if (defaultSub) {
-        const subT = mkSvg('text', {
-          class: 'ag-ci-donut-sub',
-          x: 50, y: 61.5,
-          'text-anchor': 'middle', fill: 'currentColor', opacity: '0.62',
-          'font-size': '9', 'font-weight': '500',
-          'data-default-text': defaultSub,
-          'pointer-events': 'none', 'aria-hidden': 'true'
-        });
-        subT.textContent = defaultSub;
-        svg.appendChild(subT);
-      }
-      return svg;
-    }
-
-    function bindDonutHover(svg, legend) {
-      if (!svg || !legend) return;
-      const arcs = Array.from(svg.querySelectorAll?.('[data-seg-label]') || []);
-      const hitTargets = Array.from(legend.querySelectorAll?.('.ag-ci-legend-hit[data-seg-label]') || []);
-      const rows = Array.from(legend.querySelectorAll?.('.ag-ci-legend-item[data-seg-row]') || []);
-      const valEl = svg.querySelector?.('.ag-ci-donut-val');
-      const subEl = svg.querySelector?.('.ag-ci-donut-sub');
-      if (!arcs.length || !hitTargets.length) return;
-      const apply = (label) => {
-        let matchedArc = null;
-        for (const arc of arcs) {
-          const isMatch = Boolean(label && arc.getAttribute('data-seg-label') === label);
-          if (isMatch) matchedArc = arc;
-          arc.classList?.toggle?.('is-active', isMatch);
-          arc.style.opacity = !label || isMatch ? '1' : '0.24';
-        }
-        for (const row of rows) row.style.opacity = !label || row.getAttribute('data-seg-row') === label ? '1' : '0.42';
-        if (valEl) {
-          if (matchedArc) {
-            const segVal = matchedArc.getAttribute('data-seg-val') || valEl.getAttribute('data-default-text') || '--';
-            valEl.textContent = segVal;
-          } else {
-            valEl.textContent = valEl.getAttribute('data-default-text') || '--';
-          }
-        }
-        if (subEl) {
-          if (matchedArc) {
-            const pct = matchedArc.getAttribute('data-seg-pct') || '0';
-            subEl.textContent = `${pct}%`;
-          } else {
-            subEl.textContent = subEl.getAttribute('data-default-text') || '';
-          }
-        }
-      };
-      for (const target of [...arcs, ...hitTargets]) {
-        const segLabel = target.getAttribute('data-seg-label') || '';
-        target.addEventListener('mouseenter', () => apply(segLabel));
-        target.addEventListener('mouseleave', () => apply(''));
-        target.addEventListener('focusin', () => apply(segLabel));
-        target.addEventListener('focusout', () => apply(''));
-      }
-    }
-
-    function createMiniContextRing(usedTok, budgetTok) {
-      const ns = 'http://www.w3.org/2000/svg';
-      const mkSvg = (tag, attrs = {}) => {
-        const el = typeof doc.createElementNS === 'function' ? doc.createElementNS(ns, tag) : doc.createElement(tag);
-        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-        return el;
-      };
-      const pct = budgetTok > 0 ? Math.min(100, Math.max(0, (usedTok / budgetTok) * 100)) : 0;
-      const box = doc.createElement('div');
-      box.className = 'ag-ci-sc-ring-box';
-      const svg = mkSvg('svg', { viewBox: '0 0 40 40', width: 44, height: 44, 'aria-hidden': 'true' });
-      const r = 16;
-      const circ = 2 * Math.PI * r;
-      svg.appendChild(mkSvg('circle', { cx: 20, cy: 20, r, fill: 'none', stroke: 'rgba(128,128,128,0.18)', 'stroke-width': 3.5 }));
-      const strokeCol = pct >= 85 ? '#ef4444' : (pct >= 65 ? '#f59e0b' : 'var(--ag-host-accent, var(--primary, #3274f6))');
-      svg.appendChild(mkSvg('circle', {
-        cx: 20, cy: 20, r, fill: 'none', stroke: strokeCol, 'stroke-width': 3.5, 'stroke-linecap': 'round',
-        'stroke-dasharray': circ.toFixed(2),
-        'stroke-dashoffset': (circ * (1 - pct / 100)).toFixed(2),
-        transform: 'rotate(-90 20 20)'
-      }));
-      const lbl = doc.createElement('span');
-      lbl.className = 'ag-ci-sc-ring-txt';
-      lbl.textContent = budgetTok > 0 ? `${pct.toFixed(pct >= 10 ? 0 : 1)}%` : '--';
-      box.appendChild(svg);
-      box.appendChild(lbl);
-      return { box, pct };
-    }
-
-    /**
-     * 当前会话上下文总览卡：把会话内四视角同一份真实数据搬进「详细上下文」，
-     * 对应 Current Context（分类组成）/ Context Events（压缩注入事件）/ Browser（条目详情）三段。
-     */
-    const SESSION_CTX_CATEGORY_META = [
-      { key: 'system', color: '#3B82F6', labelKey: 'sessionCtxCatSystem' },
-      { key: 'tools', color: '#F59E0B', labelKey: 'sessionCtxCatTools' },
-      { key: 'user', color: '#10B981', labelKey: 'sessionCtxCatUser' },
-      { key: 'injection', color: '#14B8A6', labelKey: 'sessionCtxCatInjection' },
-      { key: 'skills', color: '#F97316', labelKey: 'sessionCtxCatSkills' },
-      { key: 'assistant', color: '#3274f6', labelKey: 'sessionCtxCatAssistant' },
-      { key: 'toolResults', color: '#06B6D4', labelKey: 'sessionCtxCatToolResults' }
-    ];
 
     function normalizeSessionCtxCategoryKey(rawKey) {
       const k = String(rawKey || '').toLowerCase();
@@ -7343,6 +7118,9 @@
         acc.tools += Number(s.toolCount || 0);
         acc.turns += Number(s.turnCount ?? s.turns ?? s.callCount ?? 0);
         acc.duration += Number(s.durationMs || 0);
+        acc.toolMs += Number(s.toolDurationMs || 0);
+        const rate = Number(s.streamingTps ?? s.tps ?? 0);
+        if (rate > 0) { acc.rates += rate; acc.samples++; }
         acc.ttft += Number(s.ttftMs || 0);
         if (Number(s.ttftMs || 0) > 0) acc.ttftSessions += 1;
         acc.calls += Number(s.callCount || 0);
@@ -7350,7 +7128,7 @@
         if (Number(s.cacheReadTokens || 0) > 0 || Number(s.inputTokens || 0) > 0) acc.cacheMeasured += 1;
         if (s.archived || s.isArchived) acc.archived += 1;
         return acc;
-      }, { tokens: 0, input: 0, cache: 0, output: 0, cost: 0, tools: 0, turns: 0, duration: 0, ttft: 0, ttftSessions: 0, calls: 0, priced: 0, cacheMeasured: 0, archived: 0 });
+      }, { tokens: 0, input: 0, cache: 0, output: 0, cost: 0, tools: 0, turns: 0, duration: 0, toolMs: 0, rates: 0, samples: 0, ttft: 0, ttftSessions: 0, calls: 0, priced: 0, cacheMeasured: 0, archived: 0 });
       const scopedSessions = enrichedSessions.filter(filterSession);
       const statSessions = enrichedSessions.filter((s) => {
         if (!s) return false;
@@ -7430,13 +7208,15 @@
       // 1A. 左 2x3 KPI 卡
       const kpiGrid = doc.createElement('div');
       kpiGrid.className = 'ag-ci-kpi-grid-2x3 ag-ci-kpis';
+      const scopedTps = statsActive ? statTotals.rates / Math.max(1,statTotals.samples) : Number(summary.avgTps || 0);
+      const avgTtftMs = statsActive ? statTotals.ttft / Math.max(1,statTotals.ttftSessions) : Number(summary.avgTtftMs || 0);
       const kpis = [
-        ['sessions', copy.kpiSessions, String(kpiSessions), `${copy.kpiArchivedSub} ${kpiArchived}`],
+        ['sessions', copy.kpiSessions + ' / ' + copy.kpiModelCallsSub, String(kpiSessions) + " / " + formatCompactCount(statsActive ? statTotals.calls : summary.totalCalls || 0), `${copy.kpiArchivedSub} ${kpiArchived}`],
         ['tokens', copy.kpiTokens, formatCompactCount(kpiTokens), `${kpiTurns} ${copy.kpiTurnsSub}`],
         ['cost', copy.kpiApiCost, kpiCostLabel, `${kpiPriced} ${copy.kpiPricedSub}`],
         ['cache', copy.kpiCacheHit, kpiCachePct !== null && kpiCachePct !== undefined ? `${kpiCachePct}%` : '--', `${kpiCacheMeasured} ${copy.kpiComputedSub}`],
-        ['tools', copy.kpiToolCalls, formatCompactCount(kpiTools), summary.toolExecMsTotal > 0 ? formatDurationCompact(summary.toolExecMsTotal) : '--'],
-        ['active', copy.kpiActiveTime, kpiActiveLabel, `${statsActive ? statTotals.calls : (summary.totalCalls ?? 0)} ${copy.kpiModelCallsSub}`]
+        ['speed', copy.distAvgTps, scopedTps > 0 ? scopedTps.toFixed(1) + ' tok/s' : '—', copy.kpiToolCalls + ' ' + formatCompactCount(kpiTools)],
+        ['ttft', copy.distAvgTtft, avgTtftMs > 0 ? formatDurationCompact(avgTtftMs) : '—', copy.kpiActiveTime + ' ' + kpiActiveLabel]
       ];
       for (const [kKey, lbl, val, subTxt] of kpis) {
         const card = doc.createElement('div');
@@ -7725,7 +7505,7 @@
       shell.appendChild(row1);
 
       // ================================================================
-      // 第 2 行：等高双分析卡（左 Token 统计环形图 | 右 耗时统计环形图）
+      // 第 2 行：用量光谱与耗时瀑布
       // ================================================================
       const row2 = doc.createElement('div');
       row2.className = 'ag-ci-grid-2';
@@ -7757,11 +7537,11 @@
         { label: copy.distOutput, value: tokOutput, color: '#3b82f6' }
       ];
       const tokBody = doc.createElement('div');
-      tokBody.className = 'ag-ci-donut-row';
-      const tokSvg = createDonutSvg(tokSegs, formatCompactCount(tokTotal), 'Token');
+      tokBody.className = 'ag-ci-breakdown';
+      const tokSvg = createSpectrum(tokSegs, formatCompactCount(tokTotal));
       tokBody.appendChild(tokSvg);
       const tokLeg = doc.createElement('div');
-      tokLeg.className = 'ag-ci-donut-legend';
+      tokLeg.className = 'ag-ci-values';
       const totMix = Math.max(1, tokInput + tokCache + tokOutput);
       for (const s of tokSegs) {
         const it = doc.createElement('div');
@@ -7792,7 +7572,6 @@
         tokLeg.appendChild(it);
       }
       tokBody.appendChild(tokLeg);
-      bindDonutHover(tokSvg, tokLeg);
       tokCard.appendChild(tokBody);
       row2.appendChild(tokCard);
 
@@ -7807,9 +7586,6 @@
       timeTitle.textContent = copy.timingStatsTitle;
       const tpsBadge = doc.createElement('span');
       tpsBadge.className = 'ag-ci-subtitle';
-      const scopedTps = statsActive && statTotals.duration > 0
-        ? statTotals.tokens / (statTotals.duration / 1000)
-        : Number(summary.avgTps || 0);
       tpsBadge.textContent = scopedTps > 0 ? `${scopedTps.toFixed(1)} tok/s` : '-- tok/s';
       timeHdr.appendChild(timeTitle);
       timeHdr.appendChild(tpsBadge);
@@ -7817,10 +7593,7 @@
 
       const timeTotalMs = statsActive ? statTotals.duration : Number(summary.activeTimeMs || 0);
       const timeTtftMs = statsActive ? statTotals.ttft : Number(summary.totalTtftMs || 0);
-      const timeToolMs = statsActive ? 0 : Number(summary.toolExecMsTotal || 0);
-      const avgTtftMs = statsActive
-        ? (statTotals.ttftSessions > 0 ? statTotals.ttft / statTotals.ttftSessions : 0)
-        : Number(summary.avgTtftMs || 0);
+      const timeToolMs = statsActive ? statTotals.toolMs : Number(summary.toolExecMsTotal || 0);
       const genMs = Math.max(0, timeTotalMs - timeTtftMs - timeToolMs);
       const realTimeSegs = [
         { label: copy.timingWaitLabel, value: timeTtftMs, color: '#f59e0b' },
@@ -7828,17 +7601,12 @@
         { label: copy.timingToolLabel, value: timeToolMs, color: '#10b981' }
       ].filter((x) => x.value > 0);
       const timeBody = doc.createElement('div');
-      timeBody.className = 'ag-ci-donut-row';
+      timeBody.className = 'ag-ci-breakdown';
       const realTimeTotalMs = realTimeSegs.reduce((acc, x) => acc + Math.max(0, Number(x.value || 0)), 0);
-      const timeSvg = createDonutSvg(
-        realTimeSegs,
-        timeTotalMs > 0 ? formatDurationCompact(timeTotalMs) : '--',
-        '',
-        { formatValue: formatDurationCompact }
-      );
+      const timeSvg = createSpectrum(realTimeSegs, timeTotalMs > 0 ? formatDurationCompact(timeTotalMs) : '--', { waterfall:true });
       timeBody.appendChild(timeSvg);
       const timeLeg = doc.createElement('div');
-      timeLeg.className = 'ag-ci-donut-legend';
+      timeLeg.className = 'ag-ci-values';
       if (!realTimeSegs.length) {
         const em = doc.createElement('div');
         em.className = 'ag-ci-subtitle';
@@ -7886,7 +7654,6 @@
         }
       }
       timeBody.appendChild(timeLeg);
-      bindDonutHover(timeSvg, timeLeg);
       timeCard.appendChild(timeBody);
       row2.appendChild(timeCard);
       shell.appendChild(row2);
@@ -7927,19 +7694,19 @@
         units: { sessions: copy.unitSessions },
         onSelect: (name) => pickAndRender('projects', name)
       }));
-      rankGrid.appendChild(renderRankCard(copy.rankSkillsTitle, skillRows, copy.rankEmpty, {
-        kind: 'skills',
-        selected: selectedSkillFilter || null,
-        summary: `${skillRows.length} ${copy.unitSkills} · ${formatCompactCount(skillLoadTotal)} ${copy.unitTimes}`,
-        units: { sessions: copy.unitSessions },
-        onSelect: (name) => pickAndRender('skills', name)
-      }));
       rankGrid.appendChild(renderRankCard(copy.rankToolsTitle, toolRows, copy.rankEmpty, {
         kind: 'tools',
         selected: selectedToolFilter || null,
         summary: `${toolRows.length} ${copy.unitTools} · ${formatCompactCount(toolCallTotal)} ${copy.unitTimes}`,
         units: { sessions: copy.unitSessions },
         onSelect: (name) => pickAndRender('tools', name)
+      }));
+      rankGrid.appendChild(renderRankCard(copy.rankSkillsTitle, skillRows, copy.rankEmpty, {
+        kind: 'skills',
+        selected: selectedSkillFilter || null,
+        summary: `${skillRows.length} ${copy.unitSkills} · ${formatCompactCount(skillLoadTotal)} ${copy.unitTimes}`,
+        units: { sessions: copy.unitSessions },
+        onSelect: (name) => pickAndRender('skills', name)
       }));
       rankGrid.appendChild(renderRankCard(copy.rankCommandsTitle, commandRows, copy.rankEmpty, {
         kind: 'commands',
@@ -8231,13 +7998,13 @@
 
           const body = doc.createElement('div');
           body.className = 'ag-ci-sc-body';
-          const ringSegs = [
+          const mixSegments = [
             { label: copy.distInput, value: Number(s.inputTokens || 0), color: '#10b981' },
             { label: copy.distCache, value: Number(s.cacheReadTokens || 0), color: '#06b6d4' },
             { label: copy.distOutput, value: Number(s.outputTokens || 0), color: '#3b82f6' }
           ].filter((x) => x.value > 0);
           const ctxPct = Number(s.ctxBudget || 0) > 0 ? Math.min(100, Math.round((Number(s.ctxUsed || 0) / Number(s.ctxBudget)) * 100)) : null;
-          body.appendChild(createDonutSvg(ringSegs, formatCompactCount(Number(s.totalTokens || 0)), ctxPct !== null ? `${ctxPct}%` : '', { focusable: false }));
+          body.appendChild(createSpectrum(mixSegments, ctxPct !== null ? ctxPct+'%' : formatCompactCount(Number(s.totalTokens || 0)), { mini:true }));
           const metrics = doc.createElement('div');
           metrics.className = 'ag-ci-sc-metrics';
           const turnsNum = Number(s.turnCount ?? s.turns ?? s.callCount ?? 0);

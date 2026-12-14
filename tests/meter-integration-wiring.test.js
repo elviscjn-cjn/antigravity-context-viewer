@@ -601,7 +601,7 @@ test('四视角层级：横条独立根恒在上方；舞台只在「非对话�
   const elevAt = src.indexOf('function syncHostStackingElevation(elevate)');
   assert.match(src.slice(elevAt, elevAt + 700), /syncSessionViewsOverlayStacking\(Boolean\(elevate\)\);/);
   const switchAt = src.indexOf('function switchSessionViewTab(nextTabRaw');
-  assert.match(src.slice(switchAt, switchAt + 900), /activeSessionViewTab = nextTab;\s*syncSessionTabsUiSelection\(\);\s*syncSessionViewsOverlayStacking\(\);/);
+  assert.match(src.slice(switchAt, src.indexOf('return getSessionFourViewsState();\n  }',switchAt)), /activeSessionViewTab = nextTab;\s*syncSessionTabsUiSelection\(\);\s*syncSessionViewsOverlayStacking\(\);/);
   // 让位结束后原样恢复被临时透明的原生底色
   assert.match(src, /stageYieldBgNodes\.clear\(\);/);
   // 浮层顶边避开横条；状态栏浮卡底边避开输入框

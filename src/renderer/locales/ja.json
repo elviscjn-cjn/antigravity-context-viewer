@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "コンテキスト解析",
+  "deck.stream": "リクエスト推移",
+  "deck.studio": "全体パネル",
+  "deck.headroom": "圧縮までの余裕",
+  "deck.ballast": "常駐部分",
+  "deck.live": "会話の推移",
+  "deck.ledger": "挿入内容一覧",
+  "deck.lens": "原文表示",
   "prefs.saving": "保存中...",
   "prefs.saved": "保存済み",
   "prefs.stateOn": "オン",

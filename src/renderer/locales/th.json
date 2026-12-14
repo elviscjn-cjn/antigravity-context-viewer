@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "วิเคราะห์บริบท",
+  "deck.stream": "ลำดับคำขอ",
+  "deck.studio": "พื้นที่ทำงานเต็มรูปแบบ",
+  "deck.headroom": "พื้นที่ก่อนบีบอัด",
+  "deck.ballast": "โหลดพื้นฐาน",
+  "deck.live": "บทสนทนาปัจจุบัน",
+  "deck.ledger": "รายการเนื้อหา",
+  "deck.lens": "ข้อความต้นฉบับ",
   "prefs.saving": "กำลังบันทึก...",
   "prefs.saved": "บันทึกแล้ว",
   "prefs.stateOn": "เปิด",

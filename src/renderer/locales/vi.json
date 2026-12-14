@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Phân tích ngữ cảnh",
+  "deck.stream": "Luồng yêu cầu",
+  "deck.studio": "Toàn bộ bảng",
+  "deck.headroom": "Dung lượng trước khi nén",
+  "deck.ballast": "Tải nền",
+  "deck.live": "Hội thoại hiện tại",
+  "deck.ledger": "Danh sách nội dung",
+  "deck.lens": "Văn bản gốc",
   "prefs.saving": "Đang lưu...",
   "prefs.saved": "Đã lưu",
   "prefs.stateOn": "Bật",

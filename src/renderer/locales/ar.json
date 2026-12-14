@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "تحليل السياق",
+  "deck.stream": "تدفق الطلبات",
+  "deck.studio": "مساحة العمل الكاملة",
+  "deck.headroom": "المتبقي قبل الضغط",
+  "deck.ballast": "الحمل الأساسي",
+  "deck.live": "المحادثة الجارية",
+  "deck.ledger": "سجل المحتوى",
+  "deck.lens": "النص الأصلي",
   "prefs.saving": "جارٍ الحفظ...",
   "prefs.saved": "تم الحفظ",
   "prefs.stateOn": "على",

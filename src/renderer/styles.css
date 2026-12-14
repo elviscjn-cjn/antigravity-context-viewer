@@ -21575,3 +21575,28 @@
     @media (prefers-reduced-motion: reduce) {
       .fsp-root *, .fsp-root *::after { animation: none !important; transition: none !important; }
     }
+
+    /* 工作台的预设轨与卡片共用色阶，窄栏保留单行入口。 */
+    #fsp-root .fsp-card {
+      border-radius: 12px;
+      border-color: color-mix(in srgb,var(--fsp-fg-strong) 13%,transparent);
+      font-variant-numeric: tabular-nums;
+      box-shadow: inset 0 1px color-mix(in srgb,var(--fsp-fg-strong) 4%,transparent);
+    }
+    #fsp-root .fsp-card:is(:hover,:focus-within,.fsp-fs) { border-color: color-mix(in srgb,var(--fsp-b) 56%,transparent); }
+    #fsp-root .fsp-k b { letter-spacing: -.025em; font-weight: 650; }
+    #fsp-root .fsp-k b, #fsp-root .fsp-card * { text-shadow: none !important; }
+    #fsp-pbar .fsp-pbtn { border-radius:7px; }
+    #fsp-pbar .fsp-pbtn.fsp-on { background:color-mix(in srgb,var(--fsp-b) 16%,transparent);border-color:color-mix(in srgb,var(--fsp-b) 46%,transparent); }
+    #fsp-custpop { box-sizing:border-box; border-radius:12px; padding:10px; }
+    #fsp-custpop .fsp-crow.fsp-lit { background:color-mix(in srgb,var(--fsp-g) 7%,transparent); box-shadow:none; }
+    #fsp-custpop .fsp-ctoggle.fsp-on .fsp-csq { box-shadow:none; border-radius:4px; }
+    #fsp-custpop .fsp-cacts, #fsp-custpop .fsp-spans { flex-wrap:wrap; }
+    #fsp-custpop[data-short="true"] { overflow-y:auto; }
+    #fsp-custpop[data-short="true"] > * { flex:none; }
+    #fsp-custpop[data-short="true"] .fsp-clist { max-height:none; overflow:visible; }
+    @media (prefers-reduced-motion:no-preference) { #fsp-pbar { scroll-behavior:smooth; } }
+
+    #fsp-pbar:has([data-fsp-act="resetpreset"]) { column-gap:2px; }
+    #fsp-pbar:has([data-fsp-act="resetpreset"]) .fsp-pbtn { gap:1px; padding-inline:3px; }
+    #fsp-pbar:has([data-fsp-act="resetpreset"]) .fsp-pbtn:not(.fsp-on) .fsp-cntbadge { display:none; }

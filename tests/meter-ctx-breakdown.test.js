@@ -195,7 +195,7 @@ function walkElements(root, visit) {
   }
 }
 
-test('上下文 Tab 当前上下文卡：官方分组堆叠条、hover 弱化与点击展开子项', () => {
+test('上下文解剖：双轨用量与逐项负载占比、展开和收起', () => {
   const fsMod = require('node:fs');
   const pathMod = require('node:path');
   const vm = require('node:vm');
@@ -225,54 +225,21 @@ test('上下文 Tab 当前上下文卡：官方分组堆叠条、hover 弱化与
   const ctrl = sandbox.__renderInspector(container, data, { lang: 'zh-CN', active: true });
   assert.ok(ctrl && typeof ctrl.update === 'function');
 
-  function collect() {
-    const found = { segs: [], legend: [], header: null, kids: null };
-    let card = null;
-    walkElements(container, (el) => {
-      if (el.getAttribute('data-om-ctx-card') === 'current-context') card = el;
-    });
-    assert.ok(card, '当前上下文卡存在');
-    const visit = (el) => {
-      const cls = String(el.className || '');
-      if (cls.includes('om-ctx-og-legend')) found.legendHost = el;
-      if (cls.includes('om-ctx-og-item')) found.legend.push(el);
-      if (cls === 'om-ctx-seg') found.segs.push(el);
-      if (cls.includes('om-ctx-card-title') && (!found.header)) found.header = el.textContent;
-      if (el.getAttribute('data-om-og-kids')) found.kids = el;
-      for (const child of el.children || []) if (child && child.nodeType !== 3) visit(child);
-    };
-    visit(card);
+  const findClass = cls => {
+    const found = [];
+    walkElements(container, el => { if (el.className === cls) found.push(el); });
     return found;
-  }
-
-  let seen = collect();
-  assert.equal(seen.segs.length, 8, '八个官方分段各占一段');
-  assert.equal(seen.legend.length, 8, '图例与分段一一对应');
-  assert.match(seen.header || '', /320\.9k \/ 512\.0k/i, '标题显示真实已用与窗口');
-  const messagesItem = seen.legend.find(el => el.getAttribute('data-om-og-key') === 'messages');
-  assert.ok(messagesItem);
-  assert.match(textOf(messagesItem), /对话消息/);
-  assert.match(textOf(messagesItem), /86\.4%/);
-
-  messagesItem.dispatch('mouseenter');
-  seen = collect();
-  const dimmed = seen.segs.filter(el => el.classList.contains('is-dim'));
-  const hit = seen.segs.filter(el => el.classList.contains('is-hit'));
-  assert.equal(dimmed.length, 7, '非命中分段弱化');
-  assert.equal(hit.length, 1, '命中分段高亮');
-  assert.equal(hit[0].getAttribute('data-om-og-key'), 'messages');
-  messagesItem.dispatch('mouseleave');
-
-  messagesItem.dispatch('click');
-  seen = collect();
-  assert.ok(seen.kids, '点击图例展开子项列表');
-  assert.equal(seen.kids.getAttribute('data-om-og-kids'), 'messages');
-  assert.equal(seen.kids.children.length, 4);
-  assert.match(textOf(seen.kids.children[0]), /CHECKPOINT/);
-
-  const reopened = seen.legend.find(el => el.getAttribute('data-om-og-key') === 'messages');
-  reopened.dispatch('click');
-  assert.equal(collect().kids, null, '再次点击收起子项');
+  };
+  assert.deepEqual(findClass('om-scale').map(el => el.getAttribute('data-track')), ['context','cache']);
+  assert.equal(findClass('om-load').length,8);
+  assert.match(textOf(findClass('om-readout')[0]), /320\.9k \/ 512\.0k/i);
+  const messages = () => findClass('om-load').find(el => textOf(el).includes('对话消息'));
+  assert.match(messages().title,/86\.35%/);
+  messages().dispatch('click');
+  assert.equal(findClass('om-source').length,4);
+  assert.match(textOf(findClass('om-source')[0]),/CHECKPOINT/);
+  messages().dispatch('click');
+  assert.equal(findClass('om-source').length,0);
 
   const legacy = doc.createElement('div');
   doc.body.appendChild(legacy);
@@ -281,8 +248,8 @@ test('上下文 Tab 当前上下文卡：官方分组堆叠条、hover 弱化与
     breakdown: { items: [{ key: 'system', tokens: 300 }, { key: 'assistant', tokens: 700 }] }
   }, { lang: 'zh-CN', active: true });
   let legacyLegend = 0;
-  walkElements(legacy, (el) => { if (String(el.className || '').includes('om-ctx-og-item')) legacyLegend += 1; });
-  assert.equal(legacyLegend, 0, '无真实分段时退回既有 7 分类 chips');
+  walkElements(legacy, (el) => { if (el.className === 'om-load') legacyLegend += 1; });
+  assert.equal(legacyLegend, 2, '无真实分段时显示有数据的两个分类');
 });
 
 function loadInspectorSandbox() {
@@ -411,7 +378,7 @@ test('ctx-breakdown treemap：面积守恒、不越界、不重叠、键完整',
   assert.equal(Math.round(single[0].h), 50);
 });
 
-test('上下文浏览器：官方分段列表、子项分页与 treemap 切换', () => {
+test('注入清单：分段、分页与原文联动', () => {
   const { doc, sandbox } = loadInspectorSandbox();
   const container = doc.createElement('div');
   doc.body.appendChild(container);
@@ -426,7 +393,7 @@ test('上下文浏览器：官方分段列表、子项分页与 treemap 切换',
     ]
   };
   sandbox.__renderInspector(container, {
-    dbContext,
+    dbContext, sourceItems: [{label:'step-1: GENERIC',fullSnippet:'<demo>source</demo>'}],
     timeline: { turns: [], fileActivities: [], commandExecutions: [] },
     breakdown: { items: [] }
   }, { lang: 'zh-CN', active: true });
@@ -436,51 +403,24 @@ test('上下文浏览器：官方分段列表、子项分页与 treemap 切换',
     walkElements(container, (el) => { if (pred(el)) hits.push(el); });
     return hits;
   }
-  const browserCard = findAll((el) => el.getAttribute('data-om-ctx-card') === 'browser')[0];
-  assert.ok(browserCard, '浏览器卡存在');
-  const official = findAll((el) => el.getAttribute('data-om-browser-official') === 'true')[0];
-  assert.ok(official, '官方分段区存在');
-
-  const groupRows = findAll((el) => el.getAttribute('data-om-official-group'));
-  assert.equal(groupRows.length, 3, '三个官方分组各一行');
-
-  const messagesRow = findAll((el) => el.getAttribute('data-om-official-group') === 'messages')[0];
-  const messagesHdr = findAll((el) => el.className === 'om-ctx-tree-hdr' && el.getAttribute('aria-expanded') === 'false')
+  assert.equal(findAll(el => el.className === 'om-load').length,3);
+  const messagesHdr = findAll((el) => el.className === 'om-load')
     .find((el) => textOf(el).includes('对话消息'));
   assert.ok(messagesHdr, '对话消息分组可展开');
-  messagesHdr.dispatch('click');
-  let kidRows = findAll((el) => el.className === 'om-ctx-official-kid');
+  if (messagesHdr.getAttribute('aria-expanded') !== 'true') messagesHdr.dispatch('click');
+  let kidRows = findAll((el) => el.className === 'om-source');
   assert.equal(kidRows.length, 40, '默认展开 40 条子项');
   const more = findAll((el) => el.getAttribute('data-om-official-more') === 'messages')[0];
   assert.ok(more, '超过上限出现显示更多');
   assert.match(textOf(more), /20/);
   more.dispatch('click');
-  kidRows = findAll((el) => el.className === 'om-ctx-official-kid');
+  kidRows = findAll((el) => el.className === 'om-source');
   assert.equal(kidRows.length, 60, '显示更多后补齐剩余子项');
 
-  const treemapBtn = findAll((el) => el.className.includes('om-ctx-seg-btn') && textOf(el) === '方块图')[0];
-  assert.ok(treemapBtn, '存在方块图切换');
-  treemapBtn.dispatch('click');
-  const cells = findAll((el) => el.getAttribute('data-om-treemap-key'));
-  assert.equal(cells.length, 3, 'treemap 三块');
-  const map = findAll((el) => el.getAttribute('data-om-browser-treemap') === 'true')[0];
-  assert.ok(map, 'treemap 容器存在');
-  const bigCell = cells.find((el) => el.getAttribute('data-om-treemap-key') === 'messages');
-  assert.ok(bigCell);
-  assert.match(bigCell.style.width || '', /%$/, '按百分比定位');
-  bigCell.dispatch('click');
-  kidRows = findAll((el) => el.className === 'om-ctx-official-kid');
-  assert.ok(kidRows.length >= 40, '点击方块展开该组子项');
-
-  const plain = doc.createElement('div');
-  doc.body.appendChild(plain);
-  sandbox.__renderInspector(plain, {
-    timeline: { turns: [], fileActivities: [], commandExecutions: [] },
-    breakdown: { items: [{ key: 'system', tokens: 100 }] }
-  }, { lang: 'zh-CN', active: true });
-  let officialInPlain = 0;
-  walkElements(plain, (el) => { if (el.getAttribute('data-om-browser-official') === 'true') officialInPlain += 1; });
-  assert.equal(officialInPlain, 0, '无真实分段时不出现官方区块');
+  kidRows.at(-1).dispatch('click');
+  assert.match(textOf(findAll(el => el.className === 'om-lens')[0]),/<demo>source<\/demo>/);
+  assert.equal(findAll(el => el.tagName === 'DEMO').length,0);
+  assert.equal(findAll(el => el.className === 'om-ctx-treemap').length,0);
 });
 
 test('单步明细卡：选中请求展示该步官方分段与子项', () => {

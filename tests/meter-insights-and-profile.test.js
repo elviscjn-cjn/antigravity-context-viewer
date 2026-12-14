@@ -490,12 +490,12 @@ test('3. 全页「详细上下文」接通真实本地账本（桌面 + CLI）�
 
   // 校验 6 大 KPI 全部非 0 真实数据
   const kpiVal = (key) => pageEl.querySelector(`[data-kpi-key="${key}"] .ag-ci-kpi-val`)?.textContent;
-  assert.equal(kpiVal('sessions'), '2');
+  assert.equal(kpiVal('sessions'), '2 / 34');
   assert.equal(kpiVal('tokens'), '1.25M');
   assert.equal(kpiVal('cost'), '$2.35');
   assert.equal(kpiVal('cache'), '72.7%');
-  assert.equal(kpiVal('tools'), '27');
-  assert.notEqual(kpiVal('active'), '--');
+  assert.match(kpiVal('speed'), /tok\/s/);
+  assert.match(kpiVal('ttft'), /[0-9]/);
 
   // 自定义日期范围：控件渲染 + 应用后进入 custom 且三个预设都不高亮 + 清除回预设
   const customWrap = pageEl.querySelector('[data-ag-ci-custom-range="true"]');
@@ -625,8 +625,8 @@ test('3c. 统计作用域隔离：技能/工具/命令只筛会话，Token 与�
   const pageEl = ctrl.getPageEl();
   const readStats = () => ({
     kpi: [...pageEl.querySelectorAll('.ag-ci-kpi-val')].map((e) => e.textContent),
-    token: pageEl.querySelector('[data-om-ci-card="token-stats"] .ag-ci-donut-svg text')?.textContent,
-    timing: pageEl.querySelector('[data-om-ci-card="timing-stats"] .ag-ci-donut-svg text')?.textContent,
+    token: pageEl.querySelector('[data-om-ci-card="token-stats"] .ag-ci-spectrum strong')?.textContent,
+    timing: pageEl.querySelector('[data-om-ci-card="timing-stats"] .ag-ci-spectrum strong')?.textContent,
     tokenLegend: [...pageEl.querySelectorAll('[data-om-ci-card="token-stats"] .ag-ci-legend-item')].map((e) => e.textContent),
     timingLegend: [...pageEl.querySelectorAll('[data-om-ci-card="timing-stats"] .ag-ci-legend-item')].map((e) => e.textContent)
   });

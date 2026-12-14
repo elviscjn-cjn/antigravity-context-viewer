@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Kontextanalyse",
+  "deck.stream": "Anfragen",
+  "deck.studio": "Arbeitsbereich",
+  "deck.headroom": "Puffer bis zur Komprimierung",
+  "deck.ballast": "Grundlast",
+  "deck.live": "Dialogverlauf",
+  "deck.ledger": "Inhaltsverzeichnis",
+  "deck.lens": "Quelltext",
   "prefs.saving": "Wird gespeichert…",
   "prefs.saved": "Gespeichert",
   "prefs.stateOn": "Ein",

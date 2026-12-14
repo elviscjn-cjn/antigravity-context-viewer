@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Analisis konteks",
+  "deck.stream": "Alur permintaan",
+  "deck.studio": "Studio lengkap",
+  "deck.headroom": "Sisa sebelum kompresi",
+  "deck.ballast": "Beban dasar",
+  "deck.live": "Percakapan aktif",
+  "deck.ledger": "Daftar muatan",
+  "deck.lens": "Teks asal",
   "prefs.saving": "Menyimpan...",
   "prefs.saved": "Disimpan",
   "prefs.stateOn": "Aktif",

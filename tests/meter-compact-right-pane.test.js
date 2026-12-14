@@ -1299,7 +1299,7 @@ test('14. 设置侧栏选中插件项不压暗原生项字色，且全项目所�
   }
 });
 
-test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验小字号圆润字体与3处圆角分段环形图', async () => {
+test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验小字号圆润字体与分段光谱和耗时瀑布', async () => {
   // 1) 真实定时验证冷却从 2s -> 1s -> 0s 自动恢复可点击，不卡死在 2s
   const { doc, MockMutationObserver } = createMockDom();
   const prevMO = global.MutationObserver;
@@ -1379,11 +1379,15 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     assert.ok(src.includes('"SF Pro Rounded"') && src.includes('"HarmonyOS Sans SC"'), `${rel} 必须使用全项目统一圆润无衬线字体栈`);
   }
 
-  // 3) 3 处用量统计环形图全部升级为圆角弧端 + 内圈装饰环（不再是平头硬切环）
+  // 3) 会话与汇总各自使用轨道，独立审计组件仍检查弧端。
+  const inspector = fs.readFileSync(path.join(__dirname,'../src/renderer/context-inspector.js'),'utf8');
+  const hub = fs.readFileSync(path.join(__dirname,'../src/renderer/insights-and-views.js'),'utf8');
+  assert.match(inspector,/om-pressure/);
+  assert.match(hub,/ag-ci-spectrum/);
+  assert.match(hub,/is-waterfall/);
+  assert.doesNotMatch(inspector+hub,/createDonutSvg|omCtxBuildDonutSvg/);
   for (const rel of [
-    'src/renderer/insights-and-views.js',
-    'src/renderer/audit-widgets.js',
-    'src/renderer/context-inspector.js'
+    'src/renderer/audit-widgets.js'
   ]) {
     const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
     assert.ok(src.includes("'stroke-linecap', 'round'") || src.includes("'stroke-linecap': 'round'"), `${rel} 环形图必须启用圆角弧端 stroke-linecap="round"`);

@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "컨텍스트 분석",
+  "deck.stream": "요청 흐름",
+  "deck.studio": "전체 작업대",
+  "deck.headroom": "압축 전 여유",
+  "deck.ballast": "기본 부하",
+  "deck.live": "진행 중인 대화",
+  "deck.ledger": "삽입 내역",
+  "deck.lens": "원문 보기",
   "prefs.saving": "저장 중...",
   "prefs.saved": "저장됨",
   "prefs.stateOn": "켜짐",

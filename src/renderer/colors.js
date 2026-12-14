@@ -1445,6 +1445,14 @@ function applyTheme(opts = {}) {
   if (host.getAttribute?.('data-theme') !== activeTheme) {
     host.setAttribute('data-theme', activeTheme);
   }
+  // 会话视图在宿主外层独立挂载，切换主题时只更新颜色，保留当前拖选和原文位置。
+  if (themeChanged) {
+    try {
+      sessionTabsHostEl?.setAttribute('data-theme', activeTheme);
+      sessionViewHandles.context?.setTheme?.(activeTheme);
+      sessionViewHandles.stream?.setTheme?.(activeTheme);
+    } catch { }
+  }
   const hostBg = getHostZeroLevelBg(activeTheme === 'light');
   host.style.setProperty('--ag-host-bg', hostBg);
   const btns = [el('theme-toggle'), el('theme-toggle-tokens')].filter(Boolean);

@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Kontekstanalyse",
+  "deck.stream": "Forespørsler",
+  "deck.studio": "Fullt arbeidsområde",
+  "deck.headroom": "Margin før komprimering",
+  "deck.ballast": "Grunnlast",
+  "deck.live": "Aktiv samtale",
+  "deck.ledger": "Innholdsliste",
+  "deck.lens": "Kildetekst",
   "personalInstructions.title": "Tilpassede svarinstruksjoner",
   "personalInstructions.hint": "Angi svarspråk, tone eller format for alle lokale prosjekter på denne datamaskinen.",
   "personalInstructions.edit": "Rediger instruksjoner",

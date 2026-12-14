@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Contextanalyse",
+  "deck.stream": "Verzoekstroom",
+  "deck.studio": "Volledige studio",
+  "deck.headroom": "Ruimte tot compressie",
+  "deck.ballast": "Basislast",
+  "deck.live": "Actief gesprek",
+  "deck.ledger": "Inhoudslijst",
+  "deck.lens": "Brontekst",
   "prefs.saving": "Opslaan...",
   "prefs.saved": "Opgeslagen",
   "prefs.stateOn": "Aan",

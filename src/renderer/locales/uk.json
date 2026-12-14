@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Аналіз контексту",
+  "deck.stream": "Потік запитів",
+  "deck.studio": "Повна панель",
+  "deck.headroom": "Запас до стиснення",
+  "deck.ballast": "Базове навантаження",
+  "deck.live": "Перебіг розмови",
+  "deck.ledger": "Склад контексту",
+  "deck.lens": "Вихідний текст",
   "prefs.saving": "Збереження...",
   "prefs.saved": "Збережено",
   "prefs.stateOn": "Увімкнено",

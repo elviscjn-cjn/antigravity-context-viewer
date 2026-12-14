@@ -5963,6 +5963,7 @@ svg[hidden] {
     setTextById('ag-ns-preset-tab-compact', extraCopy.modePresetsTabCompact);
     setTextById('ag-ns-preset-tab-full', extraCopy.modePresetsTabFull);
     setTextById('ag-ns-btn-mode-presets-reset', extraCopy.modePresetsReset);
+    setTextById('ag-ns-btn-capsule-font-reset', extraCopy.modePresetsReset);
     setTextById('ag-ns-preset-name-sessionStatusPill', extraCopy.modePresetsItemStatusPill);
     setTextById('ag-ns-preset-desc-sessionStatusPill', extraCopy.modePresetsItemStatusPillDesc);
     setTextById('ag-ns-preset-name-composerStatusBar', extraCopy.modePresetsItemComposerBar);

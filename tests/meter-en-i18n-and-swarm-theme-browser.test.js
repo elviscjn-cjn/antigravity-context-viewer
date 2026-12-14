@@ -852,7 +852,10 @@ test('第四项真 Chromium 验收：宿主开启中文汉化时插件切 Englis
       return { stageText };
     })()`);
     assert.ok(!/插件提示|版本信息|模型额度|打开设置/.test(contextAudit.stageText), 'Context 页不应出现被宿主汉化污染的中文标签');
-    const leakedContext = extractUnexpectedChinese(contextAudit.stageText, allowedUserChinese);
+    // 解剖台默认显示选中轮次的用户原文。只排除夹具注入的这一条，仍检查全部系统文案。
+    const turnPreview = '检查右侧内容区空白自愈与四态切换';
+    assert.ok(contextAudit.stageText.includes(turnPreview));
+    const leakedContext = extractUnexpectedChinese(contextAudit.stageText, [...allowedUserChinese, turnPreview]);
     assert.deepEqual(leakedContext, [], `会话 Context 在 English 下不应出现非用户中文残留: ${leakedContext.join(', ')}`);
     report.checks.context = { leakedChinese: leakedContext };
     report.shots.context = await saveScreenshotIfConfigured(cdp, shotDir, 'en-03-session-context.png');

@@ -1,4 +1,12 @@
 {
+  "deck.anatomy": "Analiza kontekstu",
+  "deck.stream": "Przebieg żądań",
+  "deck.studio": "Pełny panel",
+  "deck.headroom": "Zapas przed kompresją",
+  "deck.ballast": "Stałe obciążenie",
+  "deck.live": "Bieżąca rozmowa",
+  "deck.ledger": "Lista treści",
+  "deck.lens": "Tekst źródłowy",
   "prefs.saving": "Zapisywanie...",
   "prefs.saved": "Zapisano",
   "prefs.stateOn": "Włączone",

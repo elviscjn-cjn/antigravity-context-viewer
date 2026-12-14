@@ -1,5 +1,5 @@
 // =========================================================================
-// 模块 3B: 上下文解剖台 · 独立五行业务全视角视图 (renderContextInspectorInto) + 兼容旧驾驶舱组件
+// 模块 3B: 上下文解剖台 · 分层负载与请求泳道 (renderContextInspectorInto) + 兼容旧驾驶舱组件
 // =========================================================================
 
 const INSPECTOR_SOURCE_LABEL_KEYS = {
@@ -389,276 +389,68 @@ function omCtxEnsureStyles(containerEl) {
       flex-direction: column;
       gap: 12px;
     }
-    .om-ctx-row {
-      display: grid;
-      gap: 12px;
-      width: 100%;
-      min-width: 0;
+    .om-ctx-scroll{container:deck / inline-size;--om-mint:#5dd9b7;--om-blue:#87b2ff;--om-gold:#f6bc71;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+    .om-ctx-scroll[data-theme=light]{--om-mint:#00795e;--om-blue:#245fc8;--om-gold:#985400;--om-bg:var(--background,#f8fafc);--om-text:var(--foreground,#142338);--om-muted:#546377;--om-card:var(--card,#fff)}
+    .om-ctx-scroll *{box-sizing:border-box;min-width:0}
+    .om-ctx-scroll>*{flex:none}
+    .om-ctx-scroll button{cursor:pointer;font-family:inherit}
+    .om-ctx-scroll button:focus-visible{outline:2px solid var(--om-blue);outline-offset:-2px}
+    .om-beam,.om-split,.om-ctx-card,.om-audit{background:var(--om-card);border:1px solid var(--om-border);border-radius:12px}
+    .om-beam{display:grid;grid-template-columns:auto 1fr minmax(124px,16%);gap:24px;align-items:center;padding:18px 20px;background:linear-gradient(112deg,color-mix(in srgb,var(--om-blue) 9%,transparent),transparent 60%),var(--om-card)}
+    .om-ctx-subtle,.om-label small,.om-scale-key,.om-rates,.om-facts,.om-ctx-step-fields,.om-band,.om-audit{color:var(--om-muted);font-size:11.5px}
+    .om-readout{font:16px Consolas,monospace;letter-spacing:-.04em;margin:4px 0 8px}
+    .om-readout strong{font-size:29px;font-weight:600}
+    .om-room,.om-window{font-size:11px;display:block}
+    .om-room[data-alert=true],.om-notch{color:var(--om-gold)}
+    .om-window[data-warm=true],.om-range{color:var(--om-mint)}
+    .om-scale-key,.om-ctx-card-hdr,.om-ctx-step-fields,.om-band,.om-ctx-og-kid,.om-rates>div,.om-facts>div{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+    .om-scale-key{justify-content:flex-start;gap:4px 13px;padding-inline-end:32px}
+    .om-scale,.om-ctx-segbar,.om-micro,.om-ctx-tbar-stack{display:flex;background:color-mix(in srgb,var(--om-muted) 14%,transparent);height:7px;position:relative;border-radius:2px}
+    .om-scale{height:10px;margin-top:7px;direction:ltr}
+    .om-scale[data-track=context]{margin-bottom:16px}
+    .om-scale::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),var(--om-bg) calc(5% - 1px) 5%);opacity:.52}
+    .om-line{position:absolute;left:97%;top:-21px;transform:translateX(-50%);font:11px Consolas,monospace;color:var(--om-gold)}
+    .om-line::after{content:'';background:currentColor;width:1px;height:17px;display:block;margin:4px auto}
+    .om-rates>div,.om-facts>div,.om-ctx-og-kid{padding:5px 0;border-bottom:1px solid var(--om-border)}
+    .om-rates b,.om-facts b,.om-ctx-step-fields strong,.om-band b{color:var(--om-text)}
+    .om-split,.om-ctx-row-4{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+    .om-split{grid-template-columns:47% 1fr;background:linear-gradient(90deg,var(--om-surface) 47%,transparent 47%),var(--om-card)}
+    .om-ledger,.om-lens,.om-ctx-card{padding:16px}
+    .om-lens,.om-ctx-step-detail{position:sticky;top:0;overflow-wrap:anywhere}
+    .om-lens h3{font-size:15px;margin:14px 0 2px;color:var(--om-blue)}
+    .om-lens pre,.om-ctx-step-box{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--om-surface);padding:14px;border-radius:7px;margin:12px 0 0}
+    .om-lens pre{font:12px/1.7 Consolas,monospace;border-inline-start:2px solid var(--om-mint)}
+    .om-ctx-card-title{font-size:14px;font-weight:600;letter-spacing:-.015em}
+    .om-band{margin:16px 6px 6px;padding-bottom:5px;border-bottom:1px solid var(--om-border)}
+    .om-load,.om-source,.om-pulse{width:100%;display:grid;align-items:center;gap:9px;background:none;border:0;border-radius:6px;color:inherit;font-size:12px;padding:7px 6px;text-align:start;font-variant-numeric:tabular-nums}
+    .om-load{grid-template-columns:1.55fr 22px 1fr 66px}
+    .om-source{grid-template-columns:1fr auto;padding-inline-start:24px;color:var(--om-muted)}
+    .om-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .om-split button b{text-align:end;font-weight:550}
+    .om-split button:hover{background:var(--om-surface)}
+    .om-split button[aria-pressed=true]{background:color-mix(in srgb,var(--om-blue) 14%,transparent);color:var(--om-text)}
+    .om-matrix{background:none;border:none;gap:12px;grid-template-columns:56% 1fr}
+    .om-ctx-timeline-chart{user-select:none;cursor:grab;touch-action:pan-y;margin-top:10px}
+    .om-pulse{grid-template-columns:68px 1fr auto 65px;min-height:var(--om-row,29px);padding-block:3px}
+    .om-pulse:active{cursor:grabbing}
+    .om-ctx-step-fields,.om-ctx-segbar,.om-ctx-step-real,.om-range:not(:empty){margin-top:12px}
+    .om-audit{padding:10px 16px}
+    .om-audit summary{cursor:pointer;word-spacing:2px;color:var(--om-text)}
+    .om-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:2px 18px;margin:12px 0}
+    .om-ctx-row-4{gap:12px}
+    .om-ctx-list,.om-ctx-cmd-split{margin-top:10px}
+    @container deck (max-width:780px){
+      .om-beam{grid-template-columns:1fr auto;gap:12px}
+      .om-ruler{grid-column:1/-1;grid-row:2}
+      .om-split,.om-ctx-row-4{grid-template-columns:100%;background:var(--om-card)}
+      .om-matrix{background:none}
+      .om-lens,.om-ctx-step-detail{position:static}
     }
-    .om-ctx-row-1 {
-      grid-template-columns: minmax(0, 1fr) 260px;
-    }
-    .om-ctx-row-2,
-    .om-ctx-row-3,
-    .om-ctx-row-4 {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .om-ctx-row-5 {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    @media (max-width: 920px) {
-      .om-ctx-row-1,
-      .om-ctx-row-2,
-      .om-ctx-row-3,
-      .om-ctx-row-4 {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-    .om-ctx-card {
-      background: var(--om-card);
-      border: 1px solid var(--om-border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-width: 0;
-    }
-    .om-ctx-card-hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .om-ctx-card-title {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--om-text);
-    }
-    .om-ctx-subtle {
-      font-size: 11px;
-      color: var(--om-muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .om-ctx-kpi-strip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(180px, 1.4fr);
-      gap: 8px;
-    }
-    @media (max-width: 780px) {
-      .om-ctx-kpi-strip {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    .om-ctx-kpi-box {
-      background: var(--om-surface);
-      border: 1px solid var(--om-border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      min-width: 0;
-    }
-    .om-ctx-kpi-num {
-      font-size: 17px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: var(--om-text);
-      line-height: 1.2;
-    }
-    .om-ctx-kpi-lbl {
-      font-size: 10.5px;
-      color: var(--om-muted);
-      margin-top: 2px;
-    }
-    .om-ctx-ev-counts {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 4px;
-      font-size: 11px;
-      font-variant-numeric: tabular-nums;
-    }
-    .om-ctx-meta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding-top: 6px;
-      border-top: 1px solid rgba(148, 163, 184, 0.12);
-    }
-    .om-ctx-chip-list {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      min-width: 0;
-    }
-    .om-ctx-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: var(--om-surface);
-      border: 1px solid var(--om-border);
-      font-size: 11px;
-      color: var(--om-text);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .om-ctx-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 2px;
-      display: inline-block;
-      flex-shrink: 0;
-    }
-    .om-ctx-info-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11.5px;
-      padding: 4px 0;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-    }
-    .om-ctx-info-row:last-of-type { border-bottom: none; }
-    .om-ctx-btn {
-      appearance: none;
-      border: 1px solid var(--om-border);
-      background: var(--om-surface);
-      color: var(--om-text);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 11.5px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: border-color 140ms ease, background-color 140ms ease;
-    }
-    .om-ctx-btn:hover {
-      border-color: var(--om-accent);
-      background: color-mix(in srgb, var(--om-accent) 14%, transparent);
-    }
-    .om-ctx-btn-primary {
-      border-color: color-mix(in srgb, var(--om-accent) 48%, transparent);
-      background: color-mix(in srgb, var(--om-accent) 18%, transparent);
-    }
-    .om-ctx-donut-layout {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      min-width: 0;
-    }
-    .om-ctx-donut-svg {
-      width: 82px;
-      height: 82px;
-      flex: 0 0 82px;
-    }
-    .om-ctx-legend-grid {
-      flex: 1 1 auto;
-      min-width: 0;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px 12px;
-    }
-    .om-ctx-legend-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      min-width: 0;
-      font-size: 11px;
-    }
-    .om-ctx-legend-left {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .om-ctx-segbar {
-      width: 100%;
-      height: 8px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.16);
-      overflow: hidden;
-      display: flex;
-    }
-    .om-ctx-seg {
-      height: 100%;
-      min-width: 2px;
-    }
-    .om-ctx-seg.is-dim {
-      opacity: 0.35;
-    }
-    .om-ctx-seg.is-hit {
-      filter: brightness(1.18);
-    }
-    .om-ctx-og-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 8px;
-      margin-top: 8px;
-    }
-    .om-ctx-og-item {
-      appearance: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 2px 6px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      background: var(--om-surface);
-      color: var(--om-text);
-      font-size: 11px;
-      cursor: pointer;
-      font-variant-numeric: tabular-nums;
-    }
-    .om-ctx-og-item.is-open {
-      border-color: color-mix(in srgb, var(--om-accent) 55%, transparent);
-    }
-    .om-ctx-og-item.is-dim {
-      opacity: 0.35;
-    }
-    .om-ctx-og-item.is-hit {
-      filter: brightness(1.18);
-    }
-    .om-ctx-og-kids {
-      margin: 6px 0 0;
-      padding: 0;
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .om-ctx-og-kid {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 11px;
-      color: var(--om-muted);
-      min-width: 0;
-    }
-    .om-ctx-og-kid span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .om-ctx-og-kid b {
-      color: var(--om-text);
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .om-ctx-left-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      min-width: 0;
+    @container deck (max-width:380px){
+      .om-beam{grid-template-columns:100%}
+      .om-rates{display:flex;gap:8px;flex-wrap:wrap}
+      .om-load{grid-template-columns:1fr 20px 36px 56px}
+      .om-pulse{grid-template-columns:56px 1fr auto 54px;font-size:11px}
     }
     .om-ctx-seg-group {
       display: inline-flex;
@@ -684,220 +476,11 @@ function omCtxEnsureStyles(containerEl) {
       color: var(--om-text);
       font-weight: 600;
     }
-    .om-ctx-timeline-chart {
-      display: flex;
-      align-items: flex-end;
-      gap: 3px;
-      height: 112px;
-      padding: 8px 4px 2px;
-      border-bottom: 1px solid var(--om-border);
-      overflow-x: auto;
-    }
-    .om-ctx-tbar {
-      flex: 1 0 10px;
-      max-width: 24px;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      align-items: center;
-      cursor: pointer;
-      padding: 0 1px;
-      border-radius: 3px;
-    }
-    .om-ctx-tbar.is-selected {
-      background: color-mix(in srgb, var(--om-accent) 18%, transparent);
-      outline: 1px solid color-mix(in srgb, var(--om-accent) 55%, transparent);
-    }
-    .om-ctx-tbar-stack {
-      width: 100%;
-      display: flex;
-      flex-direction: column-reverse;
-      border-radius: 2px 2px 0 0;
-      overflow: hidden;
-      min-height: 3px;
-    }
-    .om-ctx-tbar-lbl {
-      font-size: 9px;
-      color: var(--om-muted);
-      margin-top: 2px;
-      font-variant-numeric: tabular-nums;
-    }
-    .om-ctx-tbar-mark {
-      display: block;
-      flex: 0 0 auto;
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: #F59E0B;
-      margin-bottom: 1px;
-    }
-    .om-ctx-zoom-btn {
-      font-variant-numeric: tabular-nums;
-      min-width: 40px;
-    }
-    .om-ctx-step-real {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      margin-top: 6px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--om-border);
-    }
-    .om-ctx-step-fields {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 11px;
-      font-variant-numeric: tabular-nums;
-    }
-    .om-ctx-step-box {
-      padding: 6px 8px;
-      border-radius: 6px;
-      background: var(--om-surface);
-      font-size: 11.5px;
-      color: var(--om-text);
-      word-break: break-word;
-    }
-    .om-ctx-tree {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      max-height: 410px;
-      overflow-y: auto;
-    }
-    .om-ctx-official {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      margin-top: 8px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--om-border);
-    }
-    .om-ctx-official-hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .om-ctx-official-badge {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--om-text);
-    }
-    .om-ctx-official-node {
-      display: flex;
-      flex-direction: column;
-    }
-    .om-ctx-official-kids {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding: 2px 0 4px 14px;
-    }
-    .om-ctx-official-kid {
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 11px;
-      color: var(--om-muted);
-      min-width: 0;
-    }
-    .om-ctx-official-kid span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .om-ctx-official-kid b {
-      color: var(--om-text);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .om-ctx-official-more {
-      align-self: flex-start;
-    }
-    .om-ctx-treemap {
-      position: relative;
-      width: 100%;
-      height: 150px;
-      margin: 4px 0;
-      border: 1px solid var(--om-border);
-      border-radius: 6px;
-      overflow: hidden;
-      background: var(--om-surface);
-    }
-    .om-ctx-treemap-cell {
-      position: absolute;
-      padding: 2px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      overflow: hidden;
-      cursor: pointer;
-      display: flex;
-      align-items: flex-start;
-      justify-content: flex-start;
-      background: transparent;
-    }
-    .om-ctx-treemap-lbl {
-      font-size: 10px;
-      color: var(--om-text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .om-ctx-tree-node {
-      border: 1px solid var(--om-border);
-      border-radius: 7px;
-      overflow: hidden;
-    }
-    .om-ctx-tree-hdr {
-      width: 100%;
-      appearance: none;
-      border: none;
-      background: var(--om-surface);
-      color: var(--om-text);
-      padding: 7px 10px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      cursor: pointer;
-      font-size: 11.5px;
-      text-align: left;
-    }
-    .om-ctx-tree-hdr:hover {
-      background: rgba(148, 163, 184, 0.12);
-    }
-    .om-ctx-tree-body {
-      padding: 6px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      border-top: 1px solid var(--om-border);
-    }
-    .om-ctx-tree-entry {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 11px;
-      color: var(--om-muted);
-    }
-    .om-ctx-tree-entry-txt {
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--om-text);
-    }
     .om-ctx-list {
       display: flex;
       flex-direction: column;
       gap: 4px;
-      max-height: 240px;
-      overflow-y: auto;
+
     }
     .om-ctx-list-row {
       display: flex;
@@ -918,7 +501,7 @@ function omCtxEnsureStyles(containerEl) {
       gap: 14px;
       min-width: 0;
     }
-    @media (max-width: 860px) {
+    @container deck (max-width: 680px) {
       .om-ctx-cmd-split { grid-template-columns: minmax(0, 1fr); }
     }
     .om-ctx-prog-row {
@@ -944,8 +527,7 @@ function omCtxEnsureStyles(containerEl) {
       display: flex;
       flex-direction: column;
       gap: 3px;
-      max-height: 260px;
-      overflow-y: auto;
+
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 11px;
     }
@@ -1069,7 +651,7 @@ function omCtxBuildSnapshot(data, opts = {}) {
     latest?.actual ?? latest?.postCompactEstimate ?? src.contextUsed ?? breakdown?.actualTotal ?? estimatedSum ?? 0
   );
   const budgetTokens = Number(
-    latest?.budget ?? latest?.serviceLimit ?? src.contextBudget ?? 200000
+    latest?.budget ?? latest?.serviceLimit ?? src.contextBudget ?? 0
   );
 
   // Event 4-type counts
@@ -1105,7 +687,10 @@ function omCtxBuildSnapshot(data, opts = {}) {
     : Array.from(progMap.entries()).map(([program, count]) => ({ program, count })).sort((a, b) => b.count - a.count);
 
   // Totals & cache & latency (real exportable dimensions only)
-  const totals = tl?.sessionTokenTotals || {};
+  const totals = tl?.sessionTokenTotals || src.sessionTokenTotals || {};
+  const cacheWrite = Number(totals.cacheWriteTokens ?? allCalls.reduce((s,c) => s + Number(c.cacheWriteTokens || 0),0));
+  const toolsPerStep = new Map();
+  for (const n of traceNodes) if (n?.category === 'tool') toolsPerStep.set(n.stepIndex,(toolsPerStep.get(n.stepIndex)||0)+1);
   const freshIn = Number(totals.freshInputTokens ?? totals.inputTokens ?? allCalls.reduce((s, c) => s + Number(c.inputTokens || 0), 0));
   const cacheRead = Number(totals.cacheReadTokens ?? allCalls.reduce((s, c) => s + Number(c.cacheReadTokens || 0), 0));
   const outputTok = Number(totals.outputTokens ?? allCalls.reduce((s, c) => s + Number(c.outputTokens || 0), 0));
@@ -1120,8 +705,8 @@ function omCtxBuildSnapshot(data, opts = {}) {
   let tpsSum = 0;
   let tpsCnt = 0;
   for (const c of allCalls) {
-    const ttft = Number(c?.ttftSec || 0);
-    const dur = Number(c?.durationSec || 0);
+    const ttft = Number(c?.ttftSec ?? (c?.ttftMs || 0)/1000);
+    const dur = Number(c?.durationSec ?? (c?.durationMs || 0)/1000);
     const stream = Number(c?.streamingSec || (dur > ttft ? dur - ttft : 0));
     if (ttft > 0) waitSec += ttft;
     if (stream > 0) genSec += stream;
@@ -1137,24 +722,25 @@ function omCtxBuildSnapshot(data, opts = {}) {
 
   // Build timeline step points
   const stepPoints = allCalls.map((c, idx) => {
-    const prevActual = idx > 0 ? Number(allCalls[idx - 1]?.totalInputTokens ?? allCalls[idx - 1]?.inputTokens ?? 0) : 0;
+    const prevActual = idx > 0 ? Number(allCalls[idx - 1]?.totalInputTokens ?? (Number(allCalls[idx - 1]?.inputTokens || 0) + Number(allCalls[idx - 1]?.cacheReadTokens || 0))) : 0;
     const curActual = Number(c.totalInputTokens ?? ((Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0)) || c.totalTokens || 0));
     const stepCacheDenom = Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0);
     return {
-      idx,
+      idx, tools: toolsPerStep.get(c.stepIndex) || c.toolCount || 0,
+      cacheBreakReason: c.cacheBreakReason, compacted: c.compacted,
       turnIndex: Number(c._turnNum || c.turnIndex || 1),
       stepIndex: c.stepIndex != null ? Number(c.stepIndex) : idx + 1,
       actualTokens: curActual,
       deltaTokens: curActual - prevActual,
       outputTokens: Number(c.outputTokens || 0),
       cacheHitPct: stepCacheDenom > 0 ? Math.round((Number(c.cacheReadTokens || 0) / stepCacheDenom) * 1000) / 10 : null,
-      timestamp: c.timestamp || null,
+      timestamp: c.timestamp || c.endedAtMs || c.startedAtMs || null,
       userSummary: String(c._turnPreview || turns.find(tr => tr.turnIndex === c._turnNum)?.preview || ''),
       replySummary: String(c.responsePreview || c.summary || c.modelLabel || ''),
       inputTokens: Number(c.inputTokens || 0),
       cacheReadTokens: Number(c.cacheReadTokens || 0),
-      durationSec: Number(c.durationSec || 0) || null,
-      ttftSec: Number(c.ttftSec || 0) || null,
+      durationSec: Number(c.durationSec ?? (c.durationMs || 0)/1000) || null,
+      ttftSec: Number(c.ttftSec ?? (c.ttftMs || 0)/1000) || null,
       tps: Number(c.streamingTps ?? c.tps ?? 0) || null
     };
   });
@@ -1184,7 +770,7 @@ function omCtxBuildSnapshot(data, opts = {}) {
     categories,
     dbContextView,
     contextByStep: Array.isArray(src.contextByStep) ? src.contextByStep : (Array.isArray(tl?.contextByStep) ? tl.contextByStep : []),
-    totalTok,
+    totalTok, cacheWrite,
     freshIn,
     cacheRead,
     outputTok,
@@ -1202,92 +788,6 @@ function omCtxBuildSnapshot(data, opts = {}) {
   };
 }
 
-function omCtxBuildDonutSvg(doc, slices, centerTop, centerBot) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = doc.createElementNS(NS, 'svg');
-  svg.setAttribute('class', 'om-ctx-donut-svg');
-  svg.setAttribute('viewBox', '0 0 84 84');
-  const r = 31;
-  const strokeW = 8;
-  const circ = 2 * Math.PI * r;
-
-  const track = doc.createElementNS(NS, 'circle');
-  track.setAttribute('cx', '42');
-  track.setAttribute('cy', '42');
-  track.setAttribute('r', String(r));
-  track.setAttribute('fill', 'none');
-  track.setAttribute('stroke', 'rgba(148, 163, 184, 0.14)');
-  track.setAttribute('stroke-width', String(strokeW));
-  svg.appendChild(track);
-
-  const innerRing = doc.createElementNS(NS, 'circle');
-  innerRing.setAttribute('cx', '42');
-  innerRing.setAttribute('cy', '42');
-  innerRing.setAttribute('r', '23.8');
-  innerRing.setAttribute('fill', 'none');
-  innerRing.setAttribute('stroke', 'rgba(148, 163, 184, 0.20)');
-  innerRing.setAttribute('stroke-width', '0.7');
-  svg.appendChild(innerRing);
-
-  const activeSlices = (slices || []).filter((x) => Math.max(0, Number(x?.val || 0)) > 0);
-  const sum = activeSlices.reduce((s, x) => s + Math.max(0, Number(x.val || 0)), 0);
-  if (sum > 0 && activeSlices.length > 0) {
-    const multi = activeSlices.length > 1;
-    const trimPx = multi ? (strokeW + 2.2) : 0;
-    let off = 0;
-    for (const sl of activeSlices) {
-      const v = Math.max(0, Number(sl.val || 0));
-      const segLen = (v / sum) * circ;
-      const drawLen = multi
-        ? (segLen > trimPx + 0.6 ? segLen - trimPx : 0.4)
-        : segLen;
-      const drawOff = multi
-        ? (segLen > trimPx + 0.6 ? off + trimPx / 2 : off + segLen / 2 - 0.2)
-        : off;
-      const arc = doc.createElementNS(NS, 'circle');
-      arc.setAttribute('cx', '42');
-      arc.setAttribute('cy', '42');
-      arc.setAttribute('r', String(r));
-      arc.setAttribute('fill', 'none');
-      arc.setAttribute('stroke', sl.color);
-      arc.setAttribute('stroke-width', String(strokeW));
-      arc.setAttribute('stroke-linecap', 'round');
-      arc.setAttribute('stroke-dasharray', `${drawLen.toFixed(2)} ${circ.toFixed(2)}`);
-      arc.setAttribute('stroke-dashoffset', (-drawOff).toFixed(2));
-      arc.setAttribute('transform', 'rotate(-90 42 42)');
-      svg.appendChild(arc);
-      off += segLen;
-    }
-  }
-
-  const t1 = doc.createElementNS(NS, 'text');
-  t1.setAttribute('x', '42');
-  t1.setAttribute('y', '40.5');
-  t1.setAttribute('text-anchor', 'middle');
-  t1.setAttribute('fill', 'var(--foreground, #ececef)');
-  t1.setAttribute('font-size', '11.8');
-  t1.setAttribute('font-weight', '600');
-  t1.setAttribute('letter-spacing', '-0.02em');
-  t1.textContent = centerTop;
-  svg.appendChild(t1);
-
-  const t2 = doc.createElementNS(NS, 'text');
-  t2.setAttribute('x', '42');
-  t2.setAttribute('y', '52.5');
-  t2.setAttribute('text-anchor', 'middle');
-  t2.setAttribute('fill', 'var(--muted-foreground, #94a3b8)');
-  t2.setAttribute('font-size', '8.2');
-  t2.setAttribute('font-weight', '500');
-  t2.textContent = centerBot;
-  svg.appendChild(t2);
-
-  return svg;
-}
-
-/**
- * 统一契约：将完整 5 行业务「上下文」视图渲染到任意独立滚动容器。
- * 布局说明见下。
- */
 function renderContextInspectorInto(containerEl, data, opts = {}) {
   if (!containerEl) return null;
   const doc = containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -1312,9 +812,6 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     timelineZoom: 1,
     selectedStepIdx: null,
     browserMode: 'total',    // 'total' | 'delta'
-    brOfficialView: 'rows',  // 'rows' | 'treemap'
-    brExpandedGroups: new Set(),
-    brFocusGroup: null,
     brChildCap: 40,
     expandedCats: new Set(),
     expandedGroupKey: null,
@@ -1332,504 +829,17 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function renderAll() {
     if (st.disposed) return;
-    const copy = omCtxGetCopy(st.lang);
+    scrollRoot.setAttribute('data-theme',st.opts.theme || 'dark');
+    const copy = { ...omCtxGetCopy(st.lang) };
+    if (typeof t === 'function') Object.assign(copy,{
+      headroom:t('deck.headroom'), ballast:t('deck.ballast'), live:t('deck.live'),
+      ledger:t('deck.ledger'), lens:t('deck.lens'), stream:t('deck.stream')
+    });
     const snap = omCtxBuildSnapshot(st.data, st.opts);
     const prevScrollTop = scrollRoot.scrollTop;
 
     const frag = doc.createDocumentFragment();
 
-    // =========================================================
-    // 第 1 行：左通栏「上下文统计」概览卡 + 右「紧凑插件信息卡」
-    // =========================================================
-    const row1 = doc.createElement('div');
-    row1.className = 'om-ctx-row om-ctx-row-1';
-    row1.setAttribute('data-om-ctx-row', '1');
-
-    const ovCard = doc.createElement('section');
-    ovCard.className = 'om-ctx-card';
-    ovCard.setAttribute('data-om-ctx-card', 'overview');
-    const ovHdr = doc.createElement('div');
-    ovHdr.className = 'om-ctx-card-hdr';
-    const ovTitle = doc.createElement('div');
-    ovTitle.className = 'om-ctx-card-title';
-    ovTitle.textContent = copy.overviewTitle;
-    ovHdr.appendChild(ovTitle);
-    ovCard.appendChild(ovHdr);
-
-    // Sub-row 1: 4 KPIs + Context Events 4 counts
-    const kpiStrip = doc.createElement('div');
-    kpiStrip.className = 'om-ctx-kpi-strip';
-    const kpiDefs = [
-      [copy.turns, snap.turnsCount],
-      [copy.steps, snap.stepsCount],
-      [copy.skillsLoaded, snap.skillsCount],
-      [copy.modelReplies, snap.repliesCount]
-    ];
-    for (const [lbl, val] of kpiDefs) {
-      const box = doc.createElement('div');
-      box.className = 'om-ctx-kpi-box';
-      const n = doc.createElement('div');
-      n.className = 'om-ctx-kpi-num';
-      n.textContent = String(val);
-      const l = doc.createElement('div');
-      l.className = 'om-ctx-kpi-lbl';
-      l.textContent = lbl;
-      box.appendChild(n);
-      box.appendChild(l);
-      kpiStrip.appendChild(box);
-    }
-    const evBox = doc.createElement('div');
-    evBox.className = 'om-ctx-kpi-box';
-    const evLbl = doc.createElement('div');
-    evLbl.className = 'om-ctx-kpi-lbl';
-    evLbl.textContent = copy.ctxEvents;
-    const evRow = doc.createElement('div');
-    evRow.className = 'om-ctx-ev-counts';
-    for (const [elbl, eVal, eCol] of [
-      [copy.evInject, snap.evCounts.inject, '#10B981'],
-      [copy.evWrite, snap.evCounts.write, '#0EA5E9'],
-      [copy.evCompact, snap.evCounts.compact, '#F59E0B'],
-      [copy.evRefresh, snap.evCounts.refresh, '#64748B']
-    ]) {
-      const sp = doc.createElement('span');
-      sp.style.color = eVal > 0 ? eCol : 'var(--om-muted)';
-      sp.textContent = `${elbl} ${eVal}`;
-      evRow.appendChild(sp);
-    }
-    evBox.appendChild(evLbl);
-    evBox.appendChild(evRow);
-    kpiStrip.appendChild(evBox);
-    ovCard.appendChild(kpiStrip);
-
-    // Sub-row 2: 输入输出
-    const ioRow = doc.createElement('div');
-    ioRow.className = 'om-ctx-meta-row';
-    const ioLeft = doc.createElement('div');
-    ioLeft.className = 'om-ctx-chip-list';
-    const ioTitle = doc.createElement('span');
-    ioTitle.className = 'om-ctx-subtle';
-    ioTitle.textContent = copy.ioTitle;
-    ioLeft.appendChild(ioTitle);
-    for (const [cLbl, cVal, cCol] of [
-      [copy.ioUser, snap.userMsgCount, '#10B981'],
-      [copy.ioModel, snap.repliesCount, 'var(--om-accent)'],
-      [copy.ioBlocks, snap.modelBlocksCount, '#06B6D4']
-    ]) {
-      const chip = doc.createElement('span');
-      chip.className = 'om-ctx-chip';
-      const dot = doc.createElement('i');
-      dot.className = 'om-ctx-dot';
-      dot.style.background = cCol;
-      chip.appendChild(dot);
-      chip.appendChild(doc.createTextNode(`${cLbl} ${cVal}`));
-      ioLeft.appendChild(chip);
-    }
-    const ioTotal = doc.createElement('span');
-    ioTotal.className = 'om-ctx-subtle';
-    ioTotal.textContent = String(snap.userMsgCount + snap.repliesCount);
-    ioRow.appendChild(ioLeft);
-    ioRow.appendChild(ioTotal);
-    ovCard.appendChild(ioRow);
-
-    // Sub-row 3: 工具调用高频胶囊
-    const toolRow = doc.createElement('div');
-    toolRow.className = 'om-ctx-meta-row';
-    const toolChips = doc.createElement('div');
-    toolChips.className = 'om-ctx-chip-list';
-    const toolTitle = doc.createElement('span');
-    toolTitle.className = 'om-ctx-subtle';
-    toolTitle.textContent = copy.toolsTitle;
-    toolChips.appendChild(toolTitle);
-    const topToolSlice = snap.topTools.slice(0, 5);
-    const shownToolCount = topToolSlice.reduce((s, x) => s + x.count, 0);
-    for (const it of topToolSlice) {
-      const chip = doc.createElement('span');
-      chip.className = 'om-ctx-chip';
-      const dot = doc.createElement('i');
-      dot.className = 'om-ctx-dot';
-      dot.style.background = '#F59E0B';
-      chip.appendChild(dot);
-      chip.appendChild(doc.createTextNode(`${it.name} ${it.count}`));
-      toolChips.appendChild(chip);
-    }
-    if (snap.totalToolCalls > shownToolCount) {
-      const oth = doc.createElement('span');
-      oth.className = 'om-ctx-chip';
-      oth.textContent = `${copy.othersLabel} ${snap.totalToolCalls - shownToolCount}`;
-      toolChips.appendChild(oth);
-    }
-    const toolTot = doc.createElement('span');
-    toolTot.className = 'om-ctx-subtle';
-    toolTot.textContent = String(snap.totalToolCalls);
-    toolRow.appendChild(toolChips);
-    toolRow.appendChild(toolTot);
-    ovCard.appendChild(toolRow);
-
-    // Sub-row 4: 命令执行高频胶囊 + 当前 Agent / 子 Agent 两计数
-    const cmdOvRow = doc.createElement('div');
-    cmdOvRow.className = 'om-ctx-meta-row';
-    const cmdChips = doc.createElement('div');
-    cmdChips.className = 'om-ctx-chip-list';
-    const cmdOvTitle = doc.createElement('span');
-    cmdOvTitle.className = 'om-ctx-subtle';
-    cmdOvTitle.textContent = copy.commandsTitle;
-    cmdChips.appendChild(cmdOvTitle);
-    const topProgSlice = snap.topPrograms.slice(0, 4);
-    const shownProgCount = topProgSlice.reduce((s, x) => s + x.count, 0);
-    for (const pr of topProgSlice) {
-      const chip = doc.createElement('span');
-      chip.className = 'om-ctx-chip';
-      const dot = doc.createElement('i');
-      dot.className = 'om-ctx-dot';
-      dot.style.background = '#10B981';
-      chip.appendChild(dot);
-      chip.appendChild(doc.createTextNode(`${pr.program} ${pr.count}`));
-      cmdChips.appendChild(chip);
-    }
-    if (snap.totalCommands > shownProgCount) {
-      const oth = doc.createElement('span');
-      oth.className = 'om-ctx-chip';
-      oth.textContent = `${copy.othersLabel} ${snap.totalCommands - shownProgCount}`;
-      cmdChips.appendChild(oth);
-    }
-    const agWrap = doc.createElement('span');
-    agWrap.className = 'om-ctx-subtle';
-    agWrap.textContent = `${copy.mainAgent} 1 · ${copy.subAgent} ${snap.subagentCount}`;
-    cmdOvRow.appendChild(cmdChips);
-    cmdOvRow.appendChild(agWrap);
-    ovCard.appendChild(cmdOvRow);
-
-    // Right compact Plugin Info Card (ZERO external brands / ads)
-    const infoCard = doc.createElement('section');
-    infoCard.className = 'om-ctx-card';
-    infoCard.setAttribute('data-om-ctx-card', 'plugin-info');
-    const infoHdr = doc.createElement('div');
-    infoHdr.className = 'om-ctx-card-hdr';
-    const infoTitle = doc.createElement('div');
-    infoTitle.className = 'om-ctx-card-title';
-    infoTitle.textContent = copy.pluginInfoTitle;
-    infoHdr.appendChild(infoTitle);
-    infoCard.appendChild(infoHdr);
-
-    const verRow = doc.createElement('div');
-    verRow.className = 'om-ctx-info-row';
-    const verK = doc.createElement('span');
-    verK.className = 'om-ctx-subtle';
-    verK.textContent = copy.pluginVersion;
-    const verV = doc.createElement('strong');
-    verV.textContent = `Antigravity Context Viewer ${snap.version}`;
-    verRow.appendChild(verK);
-    verRow.appendChild(verV);
-    infoCard.appendChild(verRow);
-
-    const modRow = doc.createElement('div');
-    modRow.className = 'om-ctx-info-row';
-    const modK = doc.createElement('span');
-    modK.className = 'om-ctx-subtle';
-    modK.textContent = copy.pluginBudget;
-    const modV = doc.createElement('span');
-    modV.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px;font-weight:500;';
-    modV.textContent = `${snap.modelLabel} · ${omCtxShort(snap.budgetTokens)}`;
-    modRow.appendChild(modK);
-    modRow.appendChild(modV);
-    infoCard.appendChild(modRow);
-
-    const infoActions = doc.createElement('div');
-    infoActions.style.cssText = 'display:flex;gap:8px;margin-top:auto;flex-wrap:wrap;';
-    const budgetBtn = doc.createElement('button');
-    budgetBtn.type = 'button';
-    budgetBtn.className = 'om-ctx-btn';
-    budgetBtn.setAttribute('data-om-ctx-action', 'open-budget');
-    budgetBtn.textContent = copy.openBudget;
-    budgetBtn.addEventListener('click', () => st.opts.onOpenBudget?.());
-    const setBtn = doc.createElement('button');
-    setBtn.type = 'button';
-    setBtn.className = 'om-ctx-btn om-ctx-btn-primary';
-    setBtn.setAttribute('data-om-ctx-action', 'open-settings');
-    setBtn.textContent = copy.openSettings;
-    setBtn.addEventListener('click', () => st.opts.onOpenSettings?.());
-    infoActions.appendChild(budgetBtn);
-    infoActions.appendChild(setBtn);
-    infoCard.appendChild(infoActions);
-
-    row1.appendChild(ovCard);
-    row1.appendChild(infoCard);
-    frag.appendChild(row1);
-
-    // =========================================================
-    // 第 2 行：等高双卡 — 左「Token 统计」 / 右「耗时统计」
-    // =========================================================
-    const row2 = doc.createElement('div');
-    row2.className = 'om-ctx-row om-ctx-row-2';
-    row2.setAttribute('data-om-ctx-row', '2');
-
-    // Left: Token stats
-    const tokCard = doc.createElement('section');
-    tokCard.className = 'om-ctx-card';
-    tokCard.setAttribute('data-om-ctx-card', 'token-stats');
-    const tokHdr = doc.createElement('div');
-    tokHdr.className = 'om-ctx-card-hdr';
-    const tokT = doc.createElement('div');
-    tokT.className = 'om-ctx-card-title';
-    tokT.textContent = copy.tokenStatsTitle;
-    const tokHit = doc.createElement('span');
-    tokHit.className = 'om-ctx-subtle';
-    tokHit.textContent = snap.cacheHitPct != null ? `${copy.cacheHit} ${snap.cacheHitPct}%` : `${copy.cacheHit} --`;
-    tokHdr.appendChild(tokT);
-    tokHdr.appendChild(tokHit);
-    tokCard.appendChild(tokHdr);
-
-    const tokSlices = snap.categories.some(c => c.tokens > 0)
-      ? snap.categories.map(c => ({ label: copy.cats[c.key], color: c.color, val: c.tokens }))
-      : [
-        { label: copy.cats.user, color: '#10B981', val: snap.freshIn },
-        { label: copy.cats.injection, color: '#F59E0B', val: snap.cacheRead },
-        { label: copy.cats.assistant, color: 'var(--ag-host-accent, var(--primary, #3274f6))', val: snap.outputTok }
-      ];
-    const tokSum = Math.max(1, tokSlices.reduce((s, x) => s + x.val, 0));
-    const tokBody = doc.createElement('div');
-    tokBody.className = 'om-ctx-donut-layout';
-    tokBody.appendChild(omCtxBuildDonutSvg(doc, tokSlices, omCtxShort(snap.totalTok), copy.totalUsage));
-    const tokLegend = doc.createElement('div');
-    tokLegend.className = 'om-ctx-legend-grid';
-    for (const sl of tokSlices) {
-      const item = doc.createElement('div');
-      item.className = 'om-ctx-legend-item';
-      const lft = doc.createElement('span');
-      lft.className = 'om-ctx-legend-left';
-      const dot = doc.createElement('i');
-      dot.className = 'om-ctx-dot';
-      dot.style.background = sl.color;
-      lft.appendChild(dot);
-      lft.appendChild(doc.createTextNode(sl.label));
-      const rgt = doc.createElement('span');
-      rgt.className = 'om-ctx-subtle';
-      const pct = sl.val > 0 ? `${((sl.val / tokSum) * 100).toFixed(1)}%` : '0%';
-      rgt.textContent = `${omCtxShort(sl.val)} · ${pct}`;
-      item.appendChild(lft);
-      item.appendChild(rgt);
-      tokLegend.appendChild(item);
-    }
-    tokBody.appendChild(tokLegend);
-    tokCard.appendChild(tokBody);
-
-    // Right: Latency stats (strictly real exportable dimensions only)
-    const latCard = doc.createElement('section');
-    latCard.className = 'om-ctx-card';
-    latCard.setAttribute('data-om-ctx-card', 'latency-stats');
-    const latHdr = doc.createElement('div');
-    latHdr.className = 'om-ctx-card-hdr';
-    const latT = doc.createElement('div');
-    latT.className = 'om-ctx-card-title';
-    latT.textContent = copy.latencyStatsTitle;
-    const latSpeed = doc.createElement('span');
-    latSpeed.className = 'om-ctx-subtle';
-    latSpeed.textContent = snap.avgTps != null ? `${copy.outputSpeed} ${snap.avgTps} tok/s` : `${copy.outputSpeed} --`;
-    latHdr.appendChild(latT);
-    latHdr.appendChild(latSpeed);
-    latCard.appendChild(latHdr);
-
-    const latDims = [];
-    if (snap.waitSec > 0) latDims.push({ label: copy.latWait, color: '#3B82F6', val: snap.waitSec });
-    if (snap.genSec > 0) latDims.push({ label: copy.latGen, color: 'var(--ag-host-accent, var(--primary, #3274f6))', val: snap.genSec });
-    if (snap.toolSec > 0) latDims.push({ label: copy.latTool, color: '#10B981', val: snap.toolSec });
-    const latTotalSec = latDims.reduce((s, d) => s + d.val, 0);
-
-    if (latDims.length) {
-      const latBody = doc.createElement('div');
-      latBody.className = 'om-ctx-donut-layout';
-      latBody.appendChild(omCtxBuildDonutSvg(doc, latDims, omCtxDur(latTotalSec), copy.activeTime));
-      const latLegend = doc.createElement('div');
-      latLegend.className = 'om-ctx-legend-grid';
-      for (const dim of latDims) {
-        const item = doc.createElement('div');
-        item.className = 'om-ctx-legend-item';
-        const lft = doc.createElement('span');
-        lft.className = 'om-ctx-legend-left';
-        const dot = doc.createElement('i');
-        dot.className = 'om-ctx-dot';
-        dot.style.background = dim.color;
-        lft.appendChild(dot);
-        lft.appendChild(doc.createTextNode(dim.label));
-        const rgt = doc.createElement('span');
-        rgt.className = 'om-ctx-subtle';
-        const pct = latTotalSec > 0 ? `${((dim.val / latTotalSec) * 100).toFixed(1)}%` : '0%';
-        rgt.textContent = `${omCtxDur(dim.val)} · ${pct}`;
-        item.appendChild(lft);
-        item.appendChild(rgt);
-        latLegend.appendChild(item);
-      }
-      latBody.appendChild(latLegend);
-      latCard.appendChild(latBody);
-
-      const phaseBar = doc.createElement('div');
-      phaseBar.className = 'om-ctx-segbar';
-      for (const dim of latDims) {
-        const seg = doc.createElement('div');
-        seg.className = 'om-ctx-seg';
-        seg.style.width = `${Math.max(2, (dim.val / latTotalSec) * 100).toFixed(1)}%`;
-        seg.style.background = dim.color;
-        phaseBar.appendChild(seg);
-      }
-      latCard.appendChild(phaseBar);
-    } else {
-      const em = doc.createElement('div');
-      em.className = 'om-ctx-subtle';
-      em.style.padding = '18px 0';
-      em.textContent = copy.latUnavailable;
-      latCard.appendChild(em);
-    }
-
-    row2.appendChild(tokCard);
-    row2.appendChild(latCard);
-    frag.appendChild(row2);
-
-    // =========================================================
-    // 第 3 行：左右分栏联动 — 左三叠（当前上下文 / 上下文时间线 / 单步详情卡）+ 右「上下文浏览器」
-    // =========================================================
-    const row3 = doc.createElement('div');
-    row3.className = 'om-ctx-row om-ctx-row-3';
-    row3.setAttribute('data-om-ctx-row', '3');
-
-    const leftStack = doc.createElement('div');
-    leftStack.className = 'om-ctx-left-stack';
-
-    // 3A. 当前上下文卡
-    const curCard = doc.createElement('section');
-    curCard.className = 'om-ctx-card';
-    curCard.setAttribute('data-om-ctx-card', 'current-context');
-    const dbView = snap.dbContextView;
-    const headerUsed = dbView ? (dbView.used || snap.usedTokens) : snap.usedTokens;
-    const headerMax = dbView ? (dbView.max || snap.budgetTokens) : snap.budgetTokens;
-    const curPct = headerMax > 0 ? Math.min(100, Math.round((headerUsed / headerMax) * 1000) / 10) : 0;
-    const curHdr = doc.createElement('div');
-    curHdr.className = 'om-ctx-card-hdr';
-    const curTitle = doc.createElement('div');
-    curTitle.className = 'om-ctx-card-title';
-    curTitle.textContent = `${copy.currentCtxTitle} · ${omCtxShort(headerUsed)} / ${omCtxShort(headerMax)}`;
-    const curPctEl = doc.createElement('strong');
-    curPctEl.style.fontVariantNumeric = 'tabular-nums';
-    curPctEl.textContent = `${curPct}% ${copy.usedLabel}`;
-    curHdr.appendChild(curTitle);
-    curHdr.appendChild(curPctEl);
-    curCard.appendChild(curHdr);
-
-    const curBar = doc.createElement('div');
-    curBar.className = 'om-ctx-segbar';
-    const curLeg = doc.createElement('div');
-    curLeg.className = 'om-ctx-chip-list';
-
-    function renderOfficialCompositionInto(barEl, legEl, cardEl, view) {
-      const groupSum = Math.max(1, view.total || view.used || 0);
-      const segEls = new Map();
-      const itemEls = new Map();
-      const applyHover = (key) => {
-        for (const [k, el] of segEls) {
-          el.classList.toggle('is-dim', Boolean(key) && k !== key);
-          el.classList.toggle('is-hit', Boolean(key) && k === key);
-        }
-        for (const [k, el] of itemEls) {
-          el.classList.toggle('is-dim', Boolean(key) && k !== key);
-          el.classList.toggle('is-hit', Boolean(key) && k === key);
-        }
-      };
-      barEl.replaceChildren();
-      for (const g of view.groups) {
-        if (!(g.tokens > 0)) continue;
-        const seg = doc.createElement('div');
-        seg.className = 'om-ctx-seg';
-        seg.style.width = `${Math.max(1.2, (g.tokens / groupSum) * 100).toFixed(1)}%`;
-        seg.style.background = g.color;
-        seg.setAttribute('data-om-og-key', g.key);
-        seg.title = `${g.displayLabel} · ${omCtxShort(g.tokens)} · ${g.pct}%`;
-        segEls.set(g.key, seg);
-        barEl.appendChild(seg);
-      }
-      legEl.className = 'om-ctx-og-legend';
-      legEl.replaceChildren();
-      for (const g of view.groups) {
-        const item = doc.createElement('button');
-        item.type = 'button';
-        item.className = `om-ctx-og-item${st.expandedGroupKey === g.key ? ' is-open' : ''}`;
-        item.setAttribute('data-om-og-key', g.key);
-        item.setAttribute('aria-expanded', st.expandedGroupKey === g.key ? 'true' : 'false');
-        const dot = doc.createElement('i');
-        dot.className = 'om-ctx-dot';
-        dot.style.background = g.color;
-        item.appendChild(dot);
-        item.appendChild(doc.createTextNode(`${g.displayLabel} ${omCtxShort(g.tokens)} ${g.pct}%`));
-        item.addEventListener('mouseenter', () => applyHover(g.key));
-        item.addEventListener('mouseleave', () => applyHover(null));
-        item.addEventListener('focus', () => applyHover(g.key));
-        item.addEventListener('blur', () => applyHover(null));
-        item.addEventListener('click', () => {
-          st.expandedGroupKey = st.expandedGroupKey === g.key ? null : g.key;
-          renderAll();
-        });
-        itemEls.set(g.key, item);
-        legEl.appendChild(item);
-      }
-      const expanded = st.expandedGroupKey ? view.groups.find(g => g.key === st.expandedGroupKey) : null;
-      if (expanded && expanded.children.length) {
-        const list = doc.createElement('ul');
-        list.className = 'om-ctx-og-kids';
-        list.setAttribute('data-om-og-kids', expanded.key);
-        for (const kid of expanded.children) {
-          const li = doc.createElement('li');
-          li.className = 'om-ctx-og-kid';
-          const name = doc.createElement('span');
-          name.textContent = kid.label;
-          name.title = kid.label;
-          const val = doc.createElement('b');
-          val.textContent = `${omCtxShort(kid.tokens)} · ${kid.pct}%`;
-          li.appendChild(name);
-          li.appendChild(val);
-          list.appendChild(li);
-        }
-        cardEl.appendChild(list);
-      }
-    }
-
-    if (dbView && dbView.groups.length) {
-      renderOfficialCompositionInto(curBar, curLeg, curCard, dbView);
-    } else {
-      const catSum = Math.max(1, snap.estimatedSum);
-      for (const c of snap.categories) {
-        if (c.tokens <= 0) continue;
-        const seg = doc.createElement('div');
-        seg.className = 'om-ctx-seg';
-        seg.style.width = `${Math.max(1.5, (c.tokens / catSum) * 100).toFixed(1)}%`;
-        seg.style.background = c.color;
-        curBar.appendChild(seg);
-      }
-      for (const c of snap.categories) {
-        const chip = doc.createElement('span');
-        chip.className = 'om-ctx-chip';
-        const dot = doc.createElement('i');
-        dot.className = 'om-ctx-dot';
-        dot.style.background = c.color;
-        const pct = snap.estimatedSum > 0 ? Math.round((c.tokens / snap.estimatedSum) * 100) : 0;
-        chip.appendChild(dot);
-        chip.appendChild(doc.createTextNode(`${copy.cats[c.key]} ${omCtxShort(c.tokens)} ${pct}%`));
-        curLeg.appendChild(chip);
-      }
-    }
-    curCard.appendChild(curBar);
-    curCard.appendChild(curLeg);
-    leftStack.appendChild(curCard);
-
-    // 3B. 上下文时间线（按步/按轮 + 总量/增量 + 点击联动单步卡）
-    const tlCard = doc.createElement('section');
-    tlCard.className = 'om-ctx-card';
-    tlCard.setAttribute('data-om-ctx-card', 'timeline');
-    const tlHdr = doc.createElement('div');
-    tlHdr.className = 'om-ctx-card-hdr';
-    const tlTitle = doc.createElement('div');
-    tlTitle.className = 'om-ctx-card-title';
-    tlTitle.textContent = copy.timelineTitle;
-
-    const tlControls = doc.createElement('div');
-    tlControls.style.cssText = 'display:inline-flex;gap:6px;flex-wrap:wrap;';
     const mkSeg = (pairs, curVal, onPick) => {
       const grp = doc.createElement('div');
       grp.className = 'om-ctx-seg-group';
@@ -1843,6 +853,178 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       }
       return grp;
     };
+    const node = (tag, cls, text, parent) => {
+      const n = doc.createElement(tag);
+      n.className = cls;
+      if (text != null) n.textContent = String(text);
+      parent?.appendChild(n);
+      return n;
+    };
+    const button = (parent, cls, title, fn) => {
+      const b = node('button', cls, title, parent);
+      b.type = 'button';
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const tr = (key, fallback) => typeof t === 'function' ? t(key) : fallback;
+    const exact = n => Number(n || 0).toLocaleString(st.lang);
+    const db = snap.dbContextView;
+    const used = db?.used || snap.usedTokens;
+    const limit = db?.max || snap.budgetTokens;
+    const pct = (v, base) => Math.min(100, Math.max(0, base ? 100 * v / base : 0));
+    const groups = db?.groups?.length ? db.groups : snap.categories.filter(c => c.tokens || c.entries.length)
+      .map(c => ({ ...c, displayLabel: copy.cats[c.key], children: c.entries }));
+    const fixed = g => ['system','tools','plugins','mcp','rules','skills','subagents','injection'].includes(g.key);
+    const sum = rows => rows.reduce((s, r) => s + r.tokens, 0);
+    const base = groups.filter(fixed);
+    const live = groups.filter(g => !fixed(g));
+    const beam = node('section', 'om-beam', null, frag);
+    beam.setAttribute('data-om-ctx-card', 'current-context');
+    const dial = node('div', 'om-pressure', null, beam);
+    node('span', 'om-ctx-subtle', snap.modelLabel + '  /  ' + copy.currentCtxTitle, dial);
+    const readout = node('div', 'om-readout', null, dial);
+    node('strong', '', omCtxShort(used), readout).title = exact(used);
+    node('span', '', ' / ' + (limit ? omCtxShort(limit) : '—'), readout);
+    const margin = Math.floor(limit * 0.97) - used;
+    const room = node('span', 'om-room', copy.headroom + '  ' + (limit ? (margin < 0 ? '−' : '') + omCtxShort(Math.abs(margin)) : '—'), dial);
+    room.setAttribute('data-alert', String(limit > 0 && margin <= 0));
+    const timer = node('span', 'om-window', null, dial);
+    const last = snap.stepPoints.at(-1)?.timestamp ?? st.data?.latest?.timestamp;
+    const timestamp = Number(last) || Date.parse(last);
+    const updateTimer = () => {
+      const elapsed = Math.floor((Date.now() - timestamp) / 1000);
+      const left = Number.isFinite(elapsed) && elapsed >= 0 ? Math.max(0, 300 - elapsed) : null;
+      timer.textContent = 'Prompt Cache 5m  ≈ ' + (left == null ? '—' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2,'0'));
+      timer.setAttribute('data-warm', String(left > 0));
+    };
+    updateTimer();
+    if (st.timer) clearInterval(st.timer);
+    if (doc.defaultView && st.active && timestamp) st.timer = setInterval(updateTimer, 1000);
+    const ruler = node('div', 'om-ruler', null, beam);
+    const track = (rows, total, pressure) => {
+      const key = node('div', 'om-scale-key', null, ruler);
+      const strip = node('div', 'om-scale', null, ruler);
+      strip.setAttribute('data-track', pressure ? 'context' : 'cache');
+      for (const [label, amount, color] of rows) {
+        const entry = node('span', '', label + '  ', key);
+        node('b', '', omCtxShort(amount), entry).style.color = color;
+        const mark = node('i', '', null, strip);
+        mark.style.width = pct(amount, total) + '%';
+        mark.style.background = color;
+        mark.title = entry.title = label + '  ' + exact(amount) + '  /  ' + pct(amount, total).toFixed(1) + '%';
+      }
+      if (pressure) node('b', 'om-line', '97%', strip);
+    };
+    const mint = 'var(--om-mint)', blue = 'var(--om-blue)', gold = 'var(--om-gold)';
+    track([[(db ? '' : '≈ ') + copy.ballast, sum(base), blue], [copy.live, sum(live), mint]], limit, true);
+    track([[tr('fsp.tok.cache',copy.cacheHit), snap.cacheRead, mint],
+      [tr('fsp.tok.fresh',copy.ioUser), snap.freshIn, blue], [copy.outputTok,snap.outputTok,gold]],
+      snap.cacheRead + snap.freshIn + snap.outputTok, false);
+    const stats = node('div', 'om-rates', null, beam);
+    const delays = snap.stepPoints.map(p => p.ttftSec).filter(v => v > 0).sort((a,b) => a-b);
+    const mid = Math.floor(delays.length / 2);
+    const median = delays.length ? (delays[mid] + delays[Math.floor((delays.length-1)/2)]) / 2 : null;
+    for (const [label, value] of [[copy.cacheHit,snap.cacheHitPct == null ? '—' : snap.cacheHitPct+'%'],
+      ['tok/s', snap.avgTps ?? '—'], ['TTFT P50', median ? omCtxDur(median) : '—']]) {
+      const line = node('div', '', null, stats);
+      node('span','',label,line);
+      node('b','',value,line);
+    }
+
+    const split = node('section', 'om-split', null, frag);
+    const ledger = node('div','om-ledger',null,split);
+    const lens = node('div','om-lens',null,split);
+    const entries = [...snap.categories.flatMap(c => c.entries), ...(st.data?.breakdown?.sequentialSlices || []),
+      ...snap.files, ...(st.data?.sourceItems || []), ...(st.data?.dbContext?.groups || []).flatMap(g => [g,...(g.children || [])])];
+    const sourceOf = e => e?.fullSnippet || e?.content || e?.text || e?.preview || e?.snippet || '';
+    const nameOf = e => e?.label || e?.name || e?.path || e?.filePath || '';
+    const lookup = new Map();
+    for (const e of entries) if (nameOf(e) && sourceOf(e)) lookup.set(nameOf(e), e);
+    const showSource = (e, id, label) => {
+      st.chosen = id;
+      lens.replaceChildren();
+      node('div','om-ctx-card-title',copy.lens,lens);
+      node('h3','',label,lens);
+      const match = lookup.get(label);
+      const raw = sourceOf(e) || sourceOf(match);
+      node('div','om-ctx-subtle', exact(e.tokens ?? e.median) + ' Token  /  ' + pct(e.tokens ?? e.median,used).toFixed(2) + '%', lens);
+      const safe = typeof sanitizeCompositionPreview === 'function' && raw ? sanitizeCompositionPreview(String(raw), String(raw).length) : raw;
+      node('pre','',safe || copy.emptySection,lens);
+      for (const b of ledger.querySelectorAll('[data-source]')) b.setAttribute('aria-pressed',String(b.getAttribute('data-source') === id));
+    };
+    const ledgerHead = node('div','om-ctx-card-hdr',null,ledger);
+    node('div','om-ctx-card-title',copy.ledger,ledgerHead);
+    ledgerHead.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.browserMode, v => { st.browserMode = v; renderAll(); }));
+    const candidates = [];
+    if (!st.chosen && !st.expandedCats.size && !st.initialized) {
+      const first = groups.find(g => g.children?.some(e => sourceOf(e) || lookup.has(nameOf(e))));
+      if (first) st.expandedCats.add(first.key + '/' + (first.label || first.displayLabel));
+      st.initialized = true;
+    }
+    const previous = snap.contextByStep.at(-2)?.groups;
+    for (const [name, rows] of [[copy.ballast,base],[copy.live,live]]) {
+      const hdr = node('div','om-band',null,ledger);
+      node('span','',name,hdr);
+      node('b','',exact(sum(rows)),hdr);
+      for (const g of rows) {
+        const id = g.key + '/' + (g.label || g.displayLabel);
+        const kids = g.children || [];
+        const open = st.expandedCats.has(id);
+        const line = button(ledger,'om-load',null,() => {
+          if (kids.length) {
+            if (open) st.expandedCats.delete(id);
+            else st.expandedCats.add(id);
+            st.chosen = open ? id : id + '/0';
+            renderAll();
+          } else showSource(g,id,g.displayLabel);
+        });
+        line.setAttribute('data-source',id);
+        if (kids.length) line.setAttribute('aria-expanded',String(open));
+        const prev = previous?.find(x => x.label === g.label);
+        const delta = db ? (previous ? g.tokens - (prev?.tokens || 0) : null) : g.deltaTokens;
+        const value = st.browserMode === 'delta' ? delta : g.tokens;
+        node('span','om-label',(kids.length ? (open ? '−  ' : '+  ') : '   ') + g.displayLabel,line);
+        node('small','',g.count || kids.length || '·',line);
+        const bar = node('span','om-micro',null,line);
+        const fill = node('i','',null,bar);
+        fill.style.width = pct(Math.abs(value),used) + '%';
+        fill.style.background = value < 0 ? gold : fixed(g) ? blue : mint;
+        node('b','',value == null ? '—' : exact(value),line);
+        line.title = g.displayLabel + '  ' + pct(g.tokens,used).toFixed(2) + '%';
+        candidates.push([g,id,g.displayLabel]);
+        if (!open) continue;
+        kids.slice(0,st.brChildCap).forEach((kid,i) => {
+          const key = id + '/' + i;
+          const label = nameOf(kid) || g.displayLabel;
+          const pick = button(ledger,'om-source',null,() => showSource(kid,key,label));
+          pick.setAttribute('data-source',key);
+          node('span','om-label',label,pick).title = label;
+          node('b','',exact(kid.tokens ?? kid.median),pick);
+          candidates.push([kid,key,label]);
+        });
+        if (kids.length > st.brChildCap) {
+          button(ledger,'om-ctx-seg-btn',copy.officialShowMore + ' (' + (kids.length-st.brChildCap) + ')',() => {
+            st.brChildCap += 40;
+            renderAll();
+          }).setAttribute('data-om-official-more',g.key);
+        }
+      }
+    }
+    const chosen = candidates.find(([,id]) => id === st.chosen) ||
+      candidates.find(([e,,name]) => sourceOf(e) || lookup.has(name)) || candidates[0];
+    if (chosen) showSource(...chosen);
+    else node('span','om-ctx-subtle',copy.emptySection,lens);
+    const tlCard = doc.createElement('section');
+    tlCard.className = 'om-ctx-card';
+    tlCard.setAttribute('data-om-ctx-card', 'timeline');
+    const tlHdr = doc.createElement('div');
+    tlHdr.className = 'om-ctx-card-hdr';
+    const tlTitle = doc.createElement('div');
+    tlTitle.className = 'om-ctx-card-title';
+    tlTitle.textContent = copy.stream;
+
+    const tlControls = doc.createElement('div');
+    tlControls.style.cssText = 'display:inline-flex;gap:6px;flex-wrap:wrap;';
     tlControls.appendChild(mkSeg([['step', copy.byStep], ['turn', copy.byTurn]], st.timelineGroup, (v) => {
       st.timelineGroup = v;
       st.selectedStepIdx = null;
@@ -1878,7 +1060,18 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     if (st.timelineGroup === 'turn') {
       const byTurn = new Map();
       for (const p of snap.stepPoints) {
-        byTurn.set(p.turnIndex, p);
+        const prev = byTurn.get(p.turnIndex);
+        const entry = { ...p };
+        for (const key of ['durationSec','outputTokens','inputTokens','cacheReadTokens','tools','deltaTokens']) {
+          entry[key] = (prev?.[key] || 0) + (p[key] || 0);
+        }
+        entry.streamSec = (prev?.streamSec || 0) + (p.tps > 0 ? p.outputTokens / p.tps : 0);
+        entry.measuredOut = (prev?.measuredOut || 0) + (p.tps > 0 ? p.outputTokens : 0);
+        entry.tps = entry.streamSec ? entry.measuredOut / entry.streamSec : null;
+        entry.cacheHitPct = Math.round(pct(entry.cacheReadTokens,entry.inputTokens + entry.cacheReadTokens)*10)/10;
+        entry.compacted = p.compacted || prev?.compacted || snap.events.some(e => e.type === 'compact' && e.stepIndex === p.stepIndex);
+        entry.cacheBreakReason ||= prev?.cacheBreakReason;
+        byTurn.set(p.turnIndex,entry);
       }
       series = Array.from(byTurn.values());
     }
@@ -1912,7 +1105,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     };
     chart.addEventListener('wheel', (ev) => {
       const dy = Number(ev?.deltaY || 0);
-      if (!dy || ev?.shiftKey) return;
+      if (!dy || ev?.shiftKey || ev?.ctrlKey === false) return;
       ev.preventDefault?.();
       const rect = typeof chart.getBoundingClientRect === 'function' ? chart.getBoundingClientRect() : null;
       const offset = rect && Number.isFinite(Number(ev?.clientX)) ? Math.max(0, Number(ev.clientX) - Number(rect.left || 0)) : 0;
@@ -1942,7 +1135,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     stepCard.setAttribute('data-om-ctx-card', 'step-detail');
     stepCard.setAttribute('data-om-step-detail', 'true');
 
-    let brCmpVal = null;
+    const brCmpVal = node('div','om-ctx-subtle',null,ledger);
 
     const renderStepCardInPlace = (activePt) => {
       stepCard.setAttribute('data-selected-step', activePt ? String(activePt.stepIndex) : '');
@@ -2076,362 +1269,94 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         brCmpVal.textContent = `${copy.estTotal} ${omCtxShort(snap.estimatedSum)} · ${copy.actualTotal} ${omCtxShort(targetActual)}`;
       }
     };
-
-    const syncSelectedStepInPlace = (nextStepIdx) => {
-      st.selectedStepIdx = nextStepIdx;
-      for (const item of barEntries) {
-        const isSel = item.pt.stepIndex === nextStepIdx;
-        item.col.classList.toggle('is-selected', isSel);
-        item.col.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-      }
-      const nextPt = series.find(p => p.stepIndex === nextStepIdx) || series[series.length - 1] || null;
-      renderStepCardInPlace(nextPt);
+    const matrix = node('div','om-split om-matrix');
+    const range = node('div','om-range');
+    tlCard.append(chart,range);
+    matrix.append(tlCard,stepCard);
+    const values = series.map(p => st.timelineValueMetric === 'duration' ? p.durationSec :
+      st.timelineValueMetric === 'tps' ? p.tps : st.timelineMetric === 'delta' ? p.deltaTokens : p.actualTokens);
+    const peak = values.reduce((a,b) => Math.max(a,Math.abs(b || 0)),1);
+    const compact = new Set(snap.events.filter(e => /compact/i.test(e.type)).map(e => Number(e.stepIndex)));
+    let anchor = null;
+    let dragged = false;
+    const select = (start, end) => {
+      const lo = Math.min(start,end), hi = Math.max(start,end);
+      st.selectedStepIdx = series[end]?.stepIndex;
+      for (const [i,b] of barEntries.entries()) b.setAttribute('aria-pressed',String(i >= lo && i <= hi));
+      const selected = series.slice(lo,hi+1);
+      range.textContent = selected.length > 1 ? 'S' + selected[0].stepIndex + ' – S' + selected.at(-1).stepIndex +
+        '   /   ' + copy.outputTok + ' ' + exact(selected.reduce((n,p) => n+p.outputTokens,0)) +
+        '   /   ' + omCtxDur(selected.reduce((n,p) => n+(p.durationSec || 0),0)) : '';
+      renderStepCardInPlace(series[end]);
     };
-    st.syncSelectedStepInPlace = syncSelectedStepInPlace;
-
-    if (!series.length) {
-      const em = doc.createElement('div');
-      em.className = 'om-ctx-subtle';
-      em.textContent = copy.emptySection;
-      chart.appendChild(em);
-    } else {
-      const MAX_BARS = 160;
-      const shown = series.slice(-MAX_BARS);
-      const metricValue = (pt) => {
-        if (st.timelineValueMetric === 'duration') return Math.max(0, Number(pt.durationSec || 0));
-        if (st.timelineValueMetric === 'tps') return Math.max(0, Number(pt.tps || 0));
-        return Math.abs(st.timelineMetric === 'delta' ? pt.deltaTokens : pt.actualTokens);
-      };
-      const maxV = Math.max(1, ...shown.map(metricValue));
-      const compactSteps = new Set();
-      for (const evt of (Array.isArray(snap.events) ? snap.events : [])) {
-        const type = String(evt?.type || evt?.kind || '').toLowerCase();
-        if (!type.includes('compact')) continue;
-        const idx = Number(evt?.stepIndex ?? evt?.step ?? NaN);
-        if (Number.isFinite(idx)) compactSteps.add(idx);
-      }
-      const barW = barWidthFor(st.timelineZoom);
-      for (const pt of shown) {
-        const value = metricValue(pt);
-        const hPct = Math.max(6, Math.round((value / maxV) * 86));
-        const isSel = st.selectedStepIdx === pt.stepIndex;
-        const col = doc.createElement('div');
-        col.className = `om-ctx-tbar om-ctx-bar${isSel ? ' is-selected' : ''}`;
-        col.setAttribute('data-om-timeline-bar', 'true');
-        col.setAttribute('data-om-step-idx', String(pt.stepIndex));
-        col.setAttribute('data-step-index', String(pt.stepIndex));
-        col.setAttribute('role', 'button');
-        col.setAttribute('tabindex', '0');
-        col.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-        col.style.flex = `0 0 ${barW}px`;
-        col.style.maxWidth = `${barW}px`;
-
-        const stack = doc.createElement('div');
-        stack.className = 'om-ctx-tbar-stack';
-        stack.style.height = `${hPct}%`;
-        if (st.timelineValueMetric === 'tokens') {
-          const denom = Math.max(1, pt.inputTokens + pt.cacheReadTokens + pt.outputTokens);
-          for (const [scol, sv] of [
-            ['#10B981', pt.inputTokens],
-            ['#06B6D4', pt.cacheReadTokens],
-            ['var(--ag-host-accent, var(--primary, #3274f6))', pt.outputTokens]
-          ]) {
-            if (sv <= 0) continue;
-            const seg = doc.createElement('div');
-            seg.style.height = `${Math.max(8, Math.round((sv / denom) * 100))}%`;
-            seg.style.background = scol;
-            stack.appendChild(seg);
-          }
-          if (!stack.childNodes.length) {
-            const seg = doc.createElement('div');
-            seg.style.height = '100%';
-            seg.style.background = 'var(--ag-host-accent, var(--primary, #3274f6))';
-            stack.appendChild(seg);
-          }
-        } else {
-          const seg = doc.createElement('div');
-          seg.style.height = '100%';
-          seg.style.background = st.timelineValueMetric === 'duration' ? '#F59E0B' : '#0EA5E9';
-          stack.appendChild(seg);
-        }
-
-        const lbl = doc.createElement('span');
-        lbl.className = 'om-ctx-tbar-lbl';
-        lbl.textContent = st.timelineGroup === 'turn' ? `T${pt.turnIndex}` : String(pt.stepIndex);
-
-        col.appendChild(stack);
-        if (compactSteps.has(pt.stepIndex)) {
-          const mark = doc.createElement('i');
-          mark.className = 'om-ctx-tbar-mark';
-          mark.setAttribute('data-om-bar-mark', 'compact');
-          mark.title = copy.markCompact;
-          col.appendChild(mark);
-        }
-        col.appendChild(lbl);
-        col.addEventListener('click', () => {
-          syncSelectedStepInPlace(pt.stepIndex);
-        });
-        col.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter' || ev.key === ' ') {
-            ev.preventDefault?.();
-            syncSelectedStepInPlace(pt.stepIndex);
-          }
-        });
-        barEntries.push({ col, pt });
-        chart.appendChild(col);
-      }
-      applyTimelineZoom = (zoom) => {
-        const w = barWidthFor(zoom);
-        for (const item of barEntries) {
-          if (item && item.col && item.col.style) {
-            item.col.style.flex = `0 0 ${w}px`;
-            item.col.style.maxWidth = `${w}px`;
-          }
-        }
-      };
-    }
-    tlCard.appendChild(chart);
-    leftStack.appendChild(tlCard);
-
-    const activePt = series.find(p => p.stepIndex === st.selectedStepIdx) || series[series.length - 1] || null;
-    renderStepCardInPlace(activePt);
-    leftStack.appendChild(stepCard);
-
-    // 3D. 右侧「上下文浏览器」
-    function renderOfficialBrowserInto(host, view) {
-      const hdr = doc.createElement('div');
-      hdr.className = 'om-ctx-official-hdr';
-      const badge = doc.createElement('span');
-      badge.className = 'om-ctx-official-badge';
-      badge.textContent = `${copy.officialTitle} · ${view.groups.length}`;
-      hdr.appendChild(badge);
-      hdr.appendChild(mkSeg([['rows', copy.officialRows], ['treemap', copy.officialTreemap]], st.brOfficialView, (v) => {
-        st.brOfficialView = v;
-        renderAll();
-      }));
-      host.appendChild(hdr);
-
-      const total = Math.max(1, view.total || view.used || 0);
-      const appendChildren = (group, parentEl) => {
-        const cap = Math.max(1, Number(st.brChildCap) || 40);
-        const kids = group.children.slice(0, cap);
-        const list = doc.createElement('div');
-        list.className = 'om-ctx-official-kids';
-        for (const kid of kids) {
-          const row = doc.createElement('div');
-          row.className = 'om-ctx-official-kid';
-          const name = doc.createElement('span');
-          name.textContent = kid.label;
-          name.title = kid.label;
-          const val = doc.createElement('b');
-          val.textContent = `${omCtxShort(kid.tokens)} · ${kid.pct}%`;
-          row.appendChild(name);
-          row.appendChild(val);
-          list.appendChild(row);
-        }
-        if (group.children.length > kids.length) {
-          const more = doc.createElement('button');
-          more.type = 'button';
-          more.className = 'om-ctx-seg-btn om-ctx-official-more';
-          more.setAttribute('data-om-official-more', group.key);
-          more.textContent = `${copy.officialShowMore} (${group.children.length - kids.length})`;
-          more.addEventListener('click', () => {
-            st.brChildCap = cap + 40;
-            renderAll();
-          });
-          list.appendChild(more);
-        }
-        parentEl.appendChild(list);
-      };
-
-      if (st.brOfficialView === 'treemap') {
-        const mod = omCtxResolveBreakdownModule();
-        const rects = mod && typeof mod.layoutTreemap === 'function'
-          ? mod.layoutTreemap(view.groups.map(g => ({ key: g.key, tokens: g.tokens })), { width: 320, height: 150 })
-          : [];
-        const mapBox = doc.createElement('div');
-        mapBox.className = 'om-ctx-treemap';
-        mapBox.setAttribute('data-om-browser-treemap', 'true');
-        for (const rect of rects) {
-          const group = view.groups.find(g => g.key === rect.key);
-          if (!group) continue;
-          const cell = doc.createElement('button');
-          cell.type = 'button';
-          cell.className = 'om-ctx-treemap-cell';
-          cell.setAttribute('data-om-treemap-key', rect.key);
-          cell.style.left = `${((rect.x / 320) * 100).toFixed(2)}%`;
-          cell.style.top = `${((rect.y / 150) * 100).toFixed(2)}%`;
-          cell.style.width = `${((rect.w / 320) * 100).toFixed(2)}%`;
-          cell.style.height = `${((rect.h / 150) * 100).toFixed(2)}%`;
-          cell.style.borderColor = group.color;
-          cell.style.background = `color-mix(in srgb, ${group.color} 30%, transparent)`;
-          cell.title = `${group.displayLabel} · ${omCtxShort(group.tokens)} · ${group.pct}%`;
-          if (rect.w * rect.h > 1200) {
-            const lbl = doc.createElement('span');
-            lbl.className = 'om-ctx-treemap-lbl';
-            lbl.textContent = `${group.displayLabel} ${group.pct}%`;
-            cell.appendChild(lbl);
-          }
-          cell.addEventListener('click', () => {
-            st.brFocusGroup = st.brFocusGroup === rect.key ? null : rect.key;
-            renderAll();
-          });
-          mapBox.appendChild(cell);
-        }
-        host.appendChild(mapBox);
-        const focused = st.brFocusGroup ? view.groups.find(g => g.key === st.brFocusGroup) : null;
-        if (focused && focused.children.length) appendChildren(focused, host);
-        return;
-      }
-
-      for (const group of view.groups) {
-        const isOpen = st.brExpandedGroups.has(group.key);
-        const node = doc.createElement('div');
-        node.className = 'om-ctx-official-node';
-        node.setAttribute('data-om-official-group', group.key);
-        const row = doc.createElement('button');
-        row.type = 'button';
-        row.className = 'om-ctx-tree-hdr';
-        row.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        const left = doc.createElement('span');
-        left.className = 'om-ctx-legend-left';
-        const dot = doc.createElement('i');
-        dot.className = 'om-ctx-dot';
-        dot.style.background = group.color;
-        left.appendChild(dot);
-        left.appendChild(doc.createTextNode(`${group.displayLabel} · ${group.children.length} ${copy.itemsSuffix}`));
-        const right = doc.createElement('span');
-        right.className = 'om-ctx-subtle';
-        right.textContent = `${omCtxShort(group.tokens)} · ${Math.round((group.tokens / total) * 1000) / 10}% ${isOpen ? '▴' : '▾'}`;
-        row.appendChild(left);
-        row.appendChild(right);
-        row.addEventListener('click', () => {
-          if (st.brExpandedGroups.has(group.key)) st.brExpandedGroups.delete(group.key);
-          else st.brExpandedGroups.add(group.key);
-          renderAll();
-        });
-        node.appendChild(row);
-        if (isOpen && group.children.length) appendChildren(group, node);
-        host.appendChild(node);
-      }
-    }
-
-    const browserCard = doc.createElement('section');
-    browserCard.className = 'om-ctx-card';
-    browserCard.setAttribute('data-om-ctx-card', 'browser');
-    const brHdr = doc.createElement('div');
-    brHdr.className = 'om-ctx-card-hdr';
-    const brTitle = doc.createElement('div');
-    brTitle.className = 'om-ctx-card-title';
-    brTitle.textContent = copy.browserTitle;
-    brHdr.appendChild(brTitle);
-    brHdr.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.browserMode, (v) => {
-      st.browserMode = v;
-      renderAll();
-    }));
-    browserCard.appendChild(brHdr);
-
-    const brCompare = doc.createElement('div');
-    brCompare.className = 'om-ctx-card-hdr';
-    const brReqLbl = doc.createElement('span');
-    brReqLbl.className = 'om-ctx-subtle';
-    brReqLbl.textContent = copy.currentReq;
-    brCmpVal = doc.createElement('span');
-    brCmpVal.className = 'om-ctx-subtle';
-    const initialActual = activePt && activePt.actualTokens > 0 ? activePt.actualTokens : snap.usedTokens;
-    brCmpVal.textContent = `${copy.estTotal} ${omCtxShort(snap.estimatedSum)} · ${copy.actualTotal} ${omCtxShort(initialActual)}`;
-    brCompare.appendChild(brReqLbl);
-    brCompare.appendChild(brCmpVal);
-    browserCard.appendChild(brCompare);
-
-    const brBar = curBar.cloneNode(true);
-    browserCard.appendChild(brBar);
-
-    if (snap.dbContextView && snap.dbContextView.groups.length) {
-      const officialHost = doc.createElement('div');
-      officialHost.className = 'om-ctx-official';
-      officialHost.setAttribute('data-om-browser-official', 'true');
-      renderOfficialBrowserInto(officialHost, snap.dbContextView);
-      browserCard.appendChild(officialHost);
-    }
-
-    const treeBox = doc.createElement('div');
-    treeBox.className = 'om-ctx-tree';
-    treeBox.setAttribute('data-om-ctx-browser-tree', 'true');
-    for (const c of snap.categories) {
-      const isOpen = st.expandedCats.has(c.key);
-      const node = doc.createElement('div');
-      node.className = 'om-ctx-tree-node';
-      node.setAttribute('data-om-ctx-tree-cat', c.key);
-
-      const hdr = doc.createElement('button');
-      hdr.type = 'button';
-      hdr.className = 'om-ctx-tree-hdr';
-      hdr.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-
-      const lft = doc.createElement('span');
-      lft.className = 'om-ctx-legend-left';
-      const dot = doc.createElement('i');
-      dot.className = 'om-ctx-dot';
-      dot.style.background = c.color;
-      lft.appendChild(dot);
-      lft.appendChild(doc.createTextNode(`${copy.cats[c.key]} · ${c.count} ${copy.itemsSuffix}`));
-
-      const rgt = doc.createElement('span');
-      rgt.className = 'om-ctx-subtle';
-      const pct = snap.estimatedSum > 0 ? Math.round((c.tokens / snap.estimatedSum) * 100) : 0;
-      const deltaTxt = c.deltaTokens ? ` ${c.deltaTokens > 0 ? '+' : ''}${omCtxShort(c.deltaTokens)}` : '';
-      rgt.textContent = st.browserMode === 'delta'
-        ? `${deltaTxt || '0'} · ${omCtxShort(c.tokens)} ${isOpen ? '▴' : '▾'}`
-        : `${omCtxShort(c.tokens)} · ${pct}%${deltaTxt} ${isOpen ? '▴' : '▾'}`;
-
-      hdr.appendChild(lft);
-      hdr.appendChild(rgt);
-      hdr.addEventListener('click', () => {
-        if (st.expandedCats.has(c.key)) st.expandedCats.delete(c.key);
-        else st.expandedCats.add(c.key);
-        renderAll();
+    series.forEach((pt,i) => {
+      const col = button(chart,'om-pulse',null,ev => {
+        if (!dragged || !ev.detail) select(i,i);
+        dragged = false;
       });
-      node.appendChild(hdr);
+      barEntries.push(col);
+      col.setAttribute('data-om-timeline-bar','true');
+      col.setAttribute('data-step-index',String(pt.stepIndex));
+      col.setAttribute('data-om-step-idx',String(pt.stepIndex));
+      node('span','',st.timelineGroup === 'turn' ? 'T' + pt.turnIndex : 'T' + pt.turnIndex + ' / S' + pt.stepIndex,col);
+      const rail = node('span','om-ctx-tbar-stack',null,col);
+      const v = values[i];
+      const ink = node('i','',null,rail);
+      ink.style.width = pct(Math.abs(v),peak) + '%';
+      const cold = pt.cacheBreakReason || (i && series[i-1].cacheHitPct > 50 && pt.cacheHitPct != null && pt.cacheHitPct < 10);
+      ink.style.background = v < 0 || cold ? gold : pt.tools ? blue : mint;
+      if (compact.has(pt.stepIndex) || pt.compacted) node('span','om-notch',copy.markCompact,col).setAttribute('data-om-bar-mark','compact');
+      else node('span','om-notch',cold ? '↯' : pt.tools ? '×'+pt.tools : '',col);
+      node('b','',v == null ? '—' : st.timelineValueMetric === 'duration' ? omCtxDur(v) :
+        st.timelineValueMetric === 'tps' ? v.toFixed(1) : exact(v),col);
+      col.title = [pt.userSummary, pt.tools ? copy.toolsTitle + ' ' + pt.tools : copy.mainAgent,
+        copy.cacheHit + ' ' + (pt.cacheHitPct ?? '—') + '%'].join(' · ');
+      col.addEventListener('pointerdown',ev => {
+        if (ev.button !== 0) return;
+        anchor = i;
+        dragged = false;
+        chart.setPointerCapture?.(ev.pointerId);
+        select(i,i);
+      });
+    });
+    chart.addEventListener('pointermove',ev => {
+      if (anchor === null) return;
+      const hit = doc.elementFromPoint?.(ev.clientX,ev.clientY)?.closest?.('[data-step-index]');
+      const pos = barEntries.indexOf(hit);
+      if (pos < 0 || series[pos].stepIndex === st.selectedStepIdx) return;
+      dragged = true;
+      select(anchor,pos);
+    });
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => { anchor = null; });
+    applyTimelineZoom = z => { chart.style.setProperty?.('--om-row',Math.round(29*z)+'px'); };
+    applyTimelineZoom(st.timelineZoom);
+    st.syncSelectedStepInPlace = idx => {
+      const pos = series.findIndex(p => p.stepIndex === idx);
+      if (pos >= 0) select(pos,pos);
+      else renderStepCardInPlace(null);
+    };
+    st.syncSelectedStepInPlace(st.selectedStepIdx);
+    if (!series.length) node('div','om-ctx-subtle',copy.emptySection,chart);
+    if (st.opts.stream) frag.replaceChildren(beam,matrix,split);
+    else frag.appendChild(matrix);
 
-      if (isOpen) {
-        const body = doc.createElement('div');
-        body.className = 'om-ctx-tree-body';
-        const ents = Array.isArray(c.entries) ? c.entries : [];
-        if (!ents.length) {
-          const em = doc.createElement('div');
-          em.className = 'om-ctx-subtle';
-          em.textContent = copy.emptySection;
-          body.appendChild(em);
-        } else {
-          for (const e of ents.slice(0, 20)) {
-            const row = doc.createElement('div');
-            row.className = 'om-ctx-tree-entry';
-            const txt = doc.createElement('span');
-            txt.className = 'om-ctx-tree-entry-txt';
-            txt.textContent = `${e.stepIndex != null ? `S${e.stepIndex} · ` : ''}${e.preview || e.label || copy.cats[c.key]}`;
-            const val = doc.createElement('span');
-            val.className = 'om-ctx-subtle';
-            val.textContent = omCtxShort(e.tokens || 0);
-            row.appendChild(txt);
-            row.appendChild(val);
-            body.appendChild(row);
-          }
-        }
-        node.appendChild(body);
-      }
-
-      treeBox.appendChild(node);
+    const audit = node('details','om-audit',null,frag);
+    const counts = [[copy.turns,snap.turnsCount],[copy.steps,snap.stepsCount],[copy.toolsTitle,snap.totalToolCalls],
+      [copy.commandsTitle,snap.totalCommands],[copy.subAgent,snap.subagentCount],[copy.totalUsage,exact(snap.totalTok)]];
+    node('summary','',counts.map(([k,v]) => k+' '+v).join('   ·   '),audit);
+    const flags = node('div','om-facts',null,audit);
+    for (const [name,value] of [...counts,[copy.skillsLoaded,snap.skillsCount],[copy.modelReplies,snap.repliesCount],
+      [copy.ioUser,snap.userMsgCount],[copy.ioBlocks,snap.modelBlocksCount],[copy.evInject,snap.evCounts.inject],
+      [copy.evWrite,snap.evCounts.write],[copy.evCompact,snap.evCounts.compact],[copy.evRefresh,snap.evCounts.refresh],
+      [tr('fsp.tok.cacheWrite',copy.evWrite),exact(snap.cacheWrite)],[copy.latWait,omCtxDur(snap.waitSec)],
+      [copy.latGen,omCtxDur(snap.genSec)],[copy.latTool,omCtxDur(snap.toolSec)],[copy.pluginVersion,snap.version],
+      ...snap.topTools.map(x => [x.name,x.count])]) {
+      const pair = node('div','',null,flags);
+      node('span','',name,pair);
+      node('b','',value,pair);
     }
-    browserCard.appendChild(treeBox);
-
-    row3.appendChild(leftStack);
-    row3.appendChild(browserCard);
-    frag.appendChild(row3);
-
-    // =========================================================
-    // 第 4 行：左右双卡 — 左「上下文事件」 / 右「文件活动」
-    // =========================================================
+    button(audit,'om-ctx-seg-btn',copy.openBudget,() => st.opts.onOpenBudget?.());
+    button(audit,'om-ctx-seg-btn',copy.openSettings,() => st.opts.onOpenSettings?.());
     const row4 = doc.createElement('div');
     row4.className = 'om-ctx-row om-ctx-row-4';
     row4.setAttribute('data-om-ctx-row', '4');
@@ -2600,7 +1525,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     // Left summary + top programs horizontal proportion bars
     const cmdLeft = doc.createElement('div');
     cmdLeft.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-    const totalCmdDur = snap.commands.reduce((s, c) => s + Number(c?.durationSec || 0), 0);
+    const totalCmdDur = snap.commands.reduce((s, c) => s + Number(c?.durationSec ?? (c?.durationMs || 0)/1000), 0);
     const failRate = snap.commands.length > 0 ? Math.round(((snap.cmdSummary.failedCount || 0) / snap.commands.length) * 1000) / 10 : 0;
     const sumGrid = doc.createElement('div');
     sumGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;';
@@ -2706,6 +1631,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   }
 
   function setActive(active) {
+    if (st.active === Boolean(active)) return;
+    if (!active && st.timer) clearInterval(st.timer);
     st.active = Boolean(active);
     if (st.active && !st.disposed) renderAll();
   }
@@ -2717,6 +1644,14 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function update(nextData, nextOpts = {}) {
     if (st.disposed) return;
+    if (nextData?.route !== st.data?.route) {
+      st.initialized = false;
+      st.chosen = null;
+      st.expandedCats.clear();
+      st.selectedStepIdx = null;
+      st.brChildCap = 40;
+      scrollRoot.scrollTop = 0;
+    }
     st.data = nextData;
     if (nextOpts && typeof nextOpts === 'object') {
       st.opts = { ...st.opts, ...nextOpts };
@@ -2728,6 +1663,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function cleanup() {
     if (st.disposed) return;
+    if (st.timer) clearInterval(st.timer);
     st.disposed = true;
     st.active = false;
     if (containerEl.__omCtxCtrl === handle) {
@@ -2738,6 +1674,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   const handle = {
     update,
     setActive,
+    setTheme(theme) {
+      if (st.disposed) return;
+      st.opts = { ...st.opts, theme };
+      scrollRoot.setAttribute('data-theme', theme);
+    },
     setLang,
     cleanup,
     destroy: cleanup,

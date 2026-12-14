@@ -1000,6 +1000,9 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_MODELS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
       }
+      :is(#${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_GLOW_ID}):is([data-theme="light"], [data-panel-tone="light"]) {
+        --ag-hs-surface: #fff;
+      }
       #${PAGE_ID}[hidden],
       #${PAGE_COMPACT_ID}[hidden],
       #${PAGE_ACCOUNTS_ID}[hidden],

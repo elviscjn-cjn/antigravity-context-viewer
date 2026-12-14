@@ -5,8 +5,8 @@
  * 验收覆盖：
  * 1. 两处「近 7 天用量与估算费用」柱状图（详细上下文全页 & 个人用量主页）：
  *    短柱内部 → 同柱上方空白 → 同日两柱间空白 → 相邻柱内部
- * 2. Token 统计与耗时统计圆环：
- *    弧段内部（无白色外接方框，沿弧段反馈）→ 圆心空洞 → 外接矩形四角 → 相邻弧段
+ * 2. Token 统计与耗时统计光谱：
+ *    轨段内部（无白色外接方框，沿轨段反馈）→ 轨道上方留白 → 外接矩形四角 → 相邻轨段
  *    并核对耗时图提示与图例使用一致的时长和占比（不出现 320.73M 这类 Token 单位）
  * 3. 耗时统计与 Token 统计右侧图例：
  *    图例名称 → 行中空白（含 1920x1080 加宽窗口）→ 右侧数值
@@ -233,8 +233,8 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
   const report = {
     viewport: { width, height },
     insightsBars: {},
-    tokenDonut: {},
-    timingDonut: {},
+    tokenSpectrum: {},
+    timingSpectrum: {},
     timingLegend: {},
     tokenLegend: {},
     keyboardFocus: {},
@@ -364,9 +364,9 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     };
 
     // =========================================================================
-    // 2. Token 统计圆环 & 耗时统计圆环
+    // 2. Token 统计光谱 & 耗时统计光谱
     // =========================================================================
-    const getDonutProbePoints = async (cardKey) => {
+    const getSpectrumProbePoints = async (cardKey) => {
       await cdp.evaluate(`(() => {
         const card = document.querySelector('#ag-context-insights-page [data-om-ci-card="${cardKey}"]');
         if (card) card.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -375,27 +375,16 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       return cdp.evaluate(`(() => {
         const card = document.querySelector('#ag-context-insights-page [data-om-ci-card="${cardKey}"]');
         if (!card) return null;
-        const svg = card.querySelector('.ag-ci-donut-svg');
+        const svg = card.querySelector('.ag-ci-spectrum');
         const svgRect = svg.getBoundingClientRect();
         const cx = svgRect.left + svgRect.width / 2;
-        const cy = svgRect.top + svgRect.height / 2;
-        const rMid = svgRect.width * 0.38;
-        const arcs = Array.from(svg.querySelectorAll('path.ag-ci-donut-arc'));
-        const segPoints = [];
-        // 沿 360 度每隔 2 度扫描，取每个弧段所有命中角度的中点，避免落在弧段交界取整边缘
-        for (const arc of arcs) {
-          const label = arc.getAttribute('data-seg-label');
-          const hits = [];
-          for (let deg = 0; deg < 360; deg += 2) {
-            const rad = (deg - 90) * Math.PI / 180;
-            const px = cx + rMid * Math.cos(rad);
-            const py = cy + rMid * Math.sin(rad);
-            if (document.elementFromPoint(px, py) === arc) {
-              hits.push({ label, x: px, y: py, tipAttr: arc.getAttribute('data-tip') });
-            }
-          }
-          if (hits.length) segPoints.push(hits[Math.floor(hits.length / 2)]);
-        }
+        const cy = svgRect.top + 4;
+        const segPoints = Array.from(svg.querySelectorAll('.ag-ci-slice')).map(mark => {
+          const r = mark.getBoundingClientRect();
+          const x = r.left + r.width/2, y = r.top + r.height/2;
+          if (document.elementFromPoint(x,y) !== mark) throw Error('轨道命中偏差');
+          return {label: mark.getAttribute('data-seg-label'),x,y,tipAttr:mark.getAttribute('data-tip')};
+        });
         const legendRows = Array.from(card.querySelectorAll('.ag-ci-legend-item[data-seg-row]')).map((row) => {
           const rRow = row.getBoundingClientRect();
           const lbl = row.querySelector('.ag-ci-legend-label');
@@ -422,78 +411,78 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
       })()`);
     };
 
-    // --- 2A. Token 统计圆环 ---
-    const tokGeo = await getDonutProbePoints('token-stats');
-    assert.ok(tokGeo && tokGeo.segPoints.length >= 2, 'Token 统计圆环应至少有 2 个可命中弧段');
+    // --- 2A. Token 统计光谱 ---
+    const tokGeo = await getSpectrumProbePoints('token-stats');
+    assert.ok(tokGeo && tokGeo.segPoints.length >= 2, 'Token 统计光谱应至少有 2 个可命中轨段');
     const tokArc1 = tokGeo.segPoints[0];
     const tokArc2 = tokGeo.segPoints[1];
 
-    await smoothMove(ptNeighborInside, tokArc1, 5, `[${width}x${height}] Token 圆环：弧段 1（无白方框，沿弧反馈）`);
+    await smoothMove(ptNeighborInside, tokArc1, 5, `[${width}x${height}] Token 光谱：轨段 1（无白方框，沿轨反馈）`);
     const pTok1 = await probePoint(cdp, tokArc1.x, tokArc1.y);
     await clickMouse(cdp, tokArc1.x, tokArc1.y);
     const pTok1AfterClick = await probePoint(cdp, tokArc1.x, tokArc1.y);
-    await captureFrame(`[${width}x${height}] Token 圆环：${tokArc1.label} 弧段（无白色方框）`, 6);
-    assert.equal(pTok1.hitTag, 'path', 'Token 圆环必须命中 path 弧段');
-    assert.equal(pTok1.outlineStyle, 'none', 'Token 圆环悬浮不得出现外接矩形方框');
-    assert.equal(pTok1AfterClick.outlineStyle, 'none', 'Token 圆环点击聚焦后不得出现白色外接方框');
+    await captureFrame(`[${width}x${height}] Token 光谱：${tokArc1.label} 轨段（无白色方框）`, 6);
+    assert.equal(pTok1.hitTag, 'i', 'Token 光谱必须命中 i 轨段');
+    assert.equal(pTok1.outlineStyle, 'none', 'Token 光谱悬浮不得出现外接矩形方框');
+    assert.equal(pTok1AfterClick.outlineStyle, 'none', 'Token 光谱点击聚焦后不得出现白色外接方框');
     assert.equal(pTok1.tipVisible, true);
 
-    await smoothMove(tokArc1, tokGeo.center, 4, `[${width}x${height}] Token 圆环：移入圆心空洞（清除提示）`);
+    await smoothMove(tokArc1, tokGeo.center, 4, `[${width}x${height}] Token 光谱：移入轨道上方留白（清除提示）`);
     const pTokCenter = await probePoint(cdp, tokGeo.center.x, tokGeo.center.y);
-    await captureFrame(`[${width}x${height}] Token 圆环：圆心空洞（提示已清除）`, 5);
-    assert.equal(pTokCenter.tipHostTag, null, 'Token 圆环圆心空洞不得命中弧段');
-    assert.equal(pTokCenter.tipVisible, false, 'Token 圆环圆心空洞必须清除提示');
+    await captureFrame(`[${width}x${height}] Token 光谱：轨道上方留白（提示已清除）`, 5);
+    assert.equal(pTokCenter.tipHostTag, null, 'Token 光谱轨道上方留白不得命中轨段');
+    assert.equal(pTokCenter.tipVisible, false, 'Token 光谱轨道上方留白必须清除提示');
 
     await moveMouse(cdp, tokGeo.cornerTL.x, tokGeo.cornerTL.y);
     const pTokCorner = await probePoint(cdp, tokGeo.cornerTL.x, tokGeo.cornerTL.y);
-    assert.equal(pTokCorner.tipHostTag, null, 'Token 圆环外接矩形四角不得命中弧段');
-    assert.equal(pTokCorner.tipVisible, false, 'Token 圆环外接矩形四角必须清除提示');
+    assert.equal(pTokCorner.tipHostTag, null, 'Token 光谱外接矩形四角不得命中轨段');
+    assert.equal(pTokCorner.tipVisible, false, 'Token 光谱外接矩形四角必须清除提示');
 
-    await smoothMove(tokGeo.center, tokArc2, 4, `[${width}x${height}] Token 圆环：移入相邻弧段（切换数据）`);
+    await smoothMove(tokGeo.center, tokArc2, 4, `[${width}x${height}] Token 光谱：移入相邻轨段（切换数据）`);
     const pTok2 = await probePoint(cdp, tokArc2.x, tokArc2.y);
-    await captureFrame(`[${width}x${height}] Token 圆环：切换至 ${tokArc2.label}`, 6);
-    assert.equal(pTok2.hitTag, 'path');
+    await captureFrame(`[${width}x${height}] Token 光谱：切换至 ${tokArc2.label}`, 6);
+    assert.equal(pTok2.hitTag, 'i');
     assert.equal(pTok2.hitSegLabel, tokArc2.label);
     assert.equal(pTok2.tipVisible, true);
-    assert.notEqual(pTok2.tipText, pTok1.tipText, '移到相邻弧段必须切换提示数据');
+    assert.notEqual(pTok2.tipText, pTok1.tipText, '移到相邻轨段必须切换提示数据');
 
-    report.tokenDonut = {
+    report.tokenSpectrum = {
       arc1: { ...pTok1, outlineAfterClick: pTok1AfterClick.outlineStyle, clickActionTriggered: false },
       centerHole: pTokCenter,
       cornerBlank: pTokCorner,
       arc2: pTok2
     };
 
-    // --- 2B. 耗时统计圆环 + 单位一致性核对 ---
-    const timeGeo = await getDonutProbePoints('timing-stats');
-    assert.ok(timeGeo && timeGeo.segPoints.length >= 2, '耗时统计圆环应至少有 2 个可命中弧段');
+    // --- 2B. 耗时统计光谱 + 单位一致性核对 ---
+    const timeGeo = await getSpectrumProbePoints('timing-stats');
+    assert.ok(timeGeo && timeGeo.segPoints.length >= 2, '耗时统计光谱应至少有 2 个可命中轨段');
     const timeArc1 = timeGeo.segPoints[0];
     const timeArc2 = timeGeo.segPoints[1];
 
-    await smoothMove(tokArc2, timeArc1, 5, `[${width}x${height}] 耗时圆环：${timeArc1.label} 弧段（核对时长与占比单位）`);
+    await smoothMove(tokArc2, timeArc1, 5, `[${width}x${height}] 耗时光谱：${timeArc1.label} 轨段（核对时长与占比单位）`);
     const pTime1 = await probePoint(cdp, timeArc1.x, timeArc1.y);
     await clickMouse(cdp, timeArc1.x, timeArc1.y);
     const pTime1Click = await probePoint(cdp, timeArc1.x, timeArc1.y);
-    await captureFrame(`[${width}x${height}] 耗时圆环：${pTime1.tipText.replace(/\n/g, ' ')}（无白方框）`, 7);
-    assert.equal(pTime1.hitTag, 'path');
-    assert.equal(pTime1.outlineStyle, 'none', '耗时圆环不得出现白色外接方框');
-    assert.equal(pTime1Click.outlineStyle, 'none', '耗时圆环点击后不得出现白色外接方框');
+    await captureFrame(`[${width}x${height}] 耗时光谱：${pTime1.tipText.replace(/\n/g, ' ')}（无白方框）`, 7);
+    assert.equal(pTime1.hitTag, 'i');
+    assert.equal(pTime1.outlineStyle, 'none', '耗时光谱不得出现白色外接方框');
+    assert.equal(pTime1Click.outlineStyle, 'none', '耗时光谱点击后不得出现白色外接方框');
     assert.equal(pTime1.tipVisible, true);
     // 严格核对单位：必须含时长单位 (h/m/s) 和百分比 %，不得出现 Token 单位 M/B/K
-    assert.match(pTime1.tipText, /\d+(?:\.\d+)?\s*(?:h|m|s)/i, `耗时圆环提示应使用时长单位，实际: ${pTime1.tipText}`);
-    assert.match(pTime1.tipText, /\d+%/, `耗时圆环提示应包含占比百分比，实际: ${pTime1.tipText}`);
-    assert.doesNotMatch(pTime1.tipText, /\d+(?:\.\d+)?[MBK]\b/, `耗时圆环提示绝不能把毫秒格式化成 M/B/K，实际: ${pTime1.tipText}`);
+    assert.match(pTime1.tipText, /\d+(?:\.\d+)?\s*(?:h|m|s)/i, `耗时光谱提示应使用时长单位，实际: ${pTime1.tipText}`);
+    assert.match(pTime1.tipText, /\d+%/, `耗时光谱提示应包含占比百分比，实际: ${pTime1.tipText}`);
+    assert.doesNotMatch(pTime1.tipText, /\d+(?:\.\d+)?[MBK]\b/, `耗时光谱提示绝不能把毫秒格式化成 M/B/K，实际: ${pTime1.tipText}`);
 
     const matchedLegend = timeGeo.legendRows.find((r) => r.label === timeArc1.label);
     assert.ok(matchedLegend, '耗时统计右侧图例应包含对应指标');
     assert.ok(
       pTime1.tipText.includes(matchedLegend.valText),
-      `耗时圆环提示(${pTime1.tipText})必须与右侧图例(${matchedLegend.valText})使用一致的时长和占比`
+      `耗时光谱提示(${pTime1.tipText})必须与右侧图例(${matchedLegend.valText})使用一致的时长和占比`
     );
 
-    await smoothMove(timeArc1, timeGeo.center, 4, `[${width}x${height}] 耗时圆环：移入圆心空洞（清除提示）`);
+    await smoothMove(timeArc1, timeGeo.center, 4, `[${width}x${height}] 耗时光谱：移入轨道上方留白（清除提示）`);
     const pTimeCenter = await probePoint(cdp, timeGeo.center.x, timeGeo.center.y);
-    await captureFrame(`[${width}x${height}] 耗时圆环：圆心空洞（提示已清除）`, 5);
+    await captureFrame(`[${width}x${height}] 耗时光谱：轨道上方留白（提示已清除）`, 5);
     assert.equal(pTimeCenter.tipHostTag, null);
     assert.equal(pTimeCenter.tipVisible, false);
 
@@ -502,15 +491,15 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     assert.equal(pTimeCorner.tipHostTag, null);
     assert.equal(pTimeCorner.tipVisible, false);
 
-    await smoothMove(timeGeo.center, timeArc2, 4, `[${width}x${height}] 耗时圆环：移入相邻弧段（切换数据）`);
+    await smoothMove(timeGeo.center, timeArc2, 4, `[${width}x${height}] 耗时光谱：移入相邻轨段（切换数据）`);
     const pTime2 = await probePoint(cdp, timeArc2.x, timeArc2.y);
-    await captureFrame(`[${width}x${height}] 耗时圆环：切换至 ${pTime2.tipText.replace(/\n/g, ' ')}`, 6);
-    assert.equal(pTime2.hitTag, 'path');
+    await captureFrame(`[${width}x${height}] 耗时光谱：切换至 ${pTime2.tipText.replace(/\n/g, ' ')}`, 6);
+    assert.equal(pTime2.hitTag, 'i');
     assert.equal(pTime2.hitSegLabel, timeArc2.label);
     assert.equal(pTime2.tipVisible, true);
     assert.notEqual(pTime2.tipText, pTime1.tipText);
 
-    report.timingDonut = {
+    report.timingSpectrum = {
       arc1: { ...pTime1, outlineAfterClick: pTime1Click.outlineStyle, legendValueText: matchedLegend.valText, clickActionTriggered: false },
       centerHole: pTimeCenter,
       cornerBlank: pTimeCorner,
@@ -576,7 +565,7 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     // =========================================================================
     const kbResult = await cdp.evaluate(`(() => {
       const bar = document.querySelector('#ag-context-insights-page .ag-ci-usage-bar[tabindex="0"]');
-      const arc = document.querySelector('#ag-context-insights-page [data-om-ci-card="timing-stats"] path.ag-ci-donut-arc[tabindex="0"]');
+      const arc = document.querySelector('#ag-context-insights-page [data-om-ci-card="timing-stats"] .ag-ci-slice[tabindex="0"]');
       const leg = document.querySelector('#ag-context-insights-page [data-om-ci-card="timing-stats"] .ag-ci-legend-label[tabindex="0"]');
       const tipEl = () => document.getElementById('ag-ci-hover-tip');
 
@@ -598,9 +587,9 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
     })()`);
     assert.equal(kbResult.barFocused, true, '柱体必须保留键盘焦点');
     assert.ok(kbResult.barTip.length > 0, '柱体键盘聚焦时必须显示当前数据项提示');
-    assert.equal(kbResult.arcFocused, true, '圆环弧段必须保留键盘焦点');
-    assert.equal(kbResult.arcOutline, 'none', '圆环弧段键盘聚焦不得出现白色方框');
-    assert.ok(kbResult.arcTip.length > 0, '圆环弧段键盘聚焦时必须显示当前数据项提示');
+    assert.equal(kbResult.arcFocused, true, '光谱轨段必须保留键盘焦点');
+    assert.equal(kbResult.arcOutline, 'none', '光谱轨段键盘聚焦不得出现白色方框');
+    assert.ok(kbResult.arcTip.length > 0, '光谱轨段键盘聚焦时必须显示当前数据项提示');
     assert.equal(kbResult.legFocused, true, '图例名称必须保留键盘焦点');
     assert.ok(kbResult.legTip.length > 0, '图例名称键盘聚焦时必须显示当前数据项提示');
     report.keyboardFocus = kbResult;
@@ -704,7 +693,7 @@ async function runGeometryAuditAtViewport(verifyMod, { width, height, recordDir 
   return report;
 }
 
-test('真 Chromium 双窗口宽度验证：柱状图/圆环/图例悬浮与点击命中区域严格贴合实际图形', { timeout: 120000 }, async () => {
+test('真 Chromium 双窗口宽度验证：柱状图/光谱/图例悬浮与点击命中区域严格贴合实际图形', { timeout: 120000 }, async () => {
   const verifyMod = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'verify-rework-v3.mjs')).href);
   const recordDir = process.env.AG_CHART_RECORD_DIR || '';
   if (recordDir) fs.mkdirSync(recordDir, { recursive: true });
@@ -725,5 +714,56 @@ test('真 Chromium 双窗口宽度验证：柱状图/圆环/图例悬浮与点�
       JSON.stringify({ buildMeta: verifyMod.getRendererBuildMeta(), viewport1280: r1280, viewport1920: r1920 }, null, 2),
       'utf8'
     );
+  }
+});
+
+test('会话检视台切换主题、跨步拖选与收起辅助栏后打开独立工作台', { timeout: 45000 }, async () => {
+  const verify = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'verify-rework-v3.mjs')).href);
+  const session = await verify.launchReworkBrowserSession({ width: 1440, height: 960 });
+  const { cdp } = session;
+  try {
+    await verify.seedRichSessionForStage4(cdp);
+    await cdp.evaluate(`(() => {
+      const api = window.__AGContextMeter;
+      api.setSessionFourViewsEnabled(true);
+      api.setDisplayMode('full');
+      api.showPanel('none');
+      window.__setAuxSidebarOpenForTest(false);
+      api.switchSessionViewTab('context', { forceRender: true });
+    })()`);
+    for (const theme of ['light', 'dark']) {
+      await cdp.evaluate(`window.__AGContextMeter.setThemeModeAndSyncForTest('${theme}')`);
+      await sleep(450);
+      const geo = await cdp.evaluate(`(() => {
+        const view = document.querySelector('[data-om-session-view=context] .om-ctx-scroll');
+        return [view.dataset.theme, view.querySelectorAll('[data-track]').length, view.clientWidth > 0, view.scrollWidth - view.clientWidth];
+      })()`);
+      assert.deepEqual(geo, [theme, 2, true, 0]);
+    }
+    await cdp.evaluate("document.querySelector('[data-om-tab=stream]').click()");
+    await sleep(300);
+    const points = await cdp.evaluate(`Array.from(document.querySelectorAll('[data-om-session-view=stream] .om-pulse'), node => {
+      const r = node.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })`);
+    assert.equal(points.length, 3);
+    const mouse = (type, pt) => cdp.send('Input.dispatchMouseEvent', {
+      type, ...pt, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1
+    });
+    await mouse('mousePressed', points[0]);
+    await mouse('mouseMoved', points[1]);
+    await mouse('mouseMoved', points[2]);
+    await mouse('mouseReleased', points[2]);
+    assert.equal(await cdp.evaluate(`document.querySelectorAll('[data-om-session-view=stream] .om-pulse[aria-pressed=true]').length`), 3);
+    await cdp.evaluate("document.querySelector('[data-om-tab=studio]').click()");
+    await sleep(650);
+    const studio = await cdp.evaluate(`(() => {
+      const host = document.querySelector('#ag-context-meter');
+      const root = host.shadowRoot.getElementById('fsp-root');
+      return [host.dataset.dock, root.offsetWidth > 0, root.offsetHeight > 0];
+    })()`);
+    assert.deepEqual(studio, ['page', true, true]);
+  } finally {
+    await session.close();
   }
 });

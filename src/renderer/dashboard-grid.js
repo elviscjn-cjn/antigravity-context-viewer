@@ -172,7 +172,6 @@ const COCKPIT_PRESET_LAYOUTS = Object.freeze({
     id: 'cockpit',
     labelKey: 'session.preset.cockpit',
     // 默认侧栏按内容编排：窄栏即下列阅读顺序单列；
-    // 宽栏由 packSidebarDefaultBoxes 排成 Token｜耗时 → 当前上下文+时间线｜浏览器（跨两张） → 事件｜文件 → 命令（通栏）→ Swarm（通栏）
     items: [
       { id: 'token-breakdown', span: 6, height: 'standard', visible: true },
       { id: 'timing-speed', span: 6, height: 'standard', visible: true },
@@ -1144,152 +1143,13 @@ function packSkylineBoxes(boxes, containerWidth, gap = 10, { fillSlivers = true,
   return out;
 }
 
-/**
- * 默认侧栏宽栏编排（双列内容关系）：
- *   第一行  Token 统计 ｜ 耗时统计（同行顶边对齐、行底对齐）
- *   第二段  左列：当前上下文 → 上下文时间线 ｜ 右列：上下文浏览器（跨左列两张卡的高度）
- *   第三行  上下文事件 ｜ 文件活动
- *   其后    命令执行、Swarm 等通栏卡依次排下
- * boxes 与 ids 同序（ids 为卡片 id），只在默认预设且用户未改顺序时使用；缺卡时自动退化为相邻卡片对齐。
- */
-const SIDEBAR_DEFAULT_PAIR_ROWS = Object.freeze([
-  ['token-breakdown', 'timing-speed'],
-  ['context-events', 'file-radar']
-]);
-const SIDEBAR_DEFAULT_STACK = Object.freeze({ left: ['overview-kpi', 'trend-pulse'], right: ['context-inspector'] });
-const SIDEBAR_DEFAULT_SEQUENCE = Object.freeze(['pair0', 'stack', 'pair1']);
-
+// 默认与自定义布局共用排版规则，卡片名称不参与几何计算。
 function packSidebarDefaultBoxes(boxes, ids, containerWidth, gap = 10) {
-  const container = Number(containerWidth) || 0;
-  const list = Array.isArray(boxes) ? boxes : [];
-  const out = new Array(list.length);
-  if (container <= 0 || !list.length) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0, rowHeight: 0 }));
-  const indexOf = new Map((ids || []).map((id, i) => [id, i]));
-  const colW = Math.floor((container - gap) / 2);
-  const rightX = container - colW;
-  const h = (i) => Math.max(1, Math.ceil(Number(list[i]?.h) || 0));
-  const used = new Set();
-  let y = 0;
-  const placeRow = (idxs) => {
-    const present = idxs.filter(i => i !== undefined);
-    if (!present.length) return;
-    if (present.length === 1) {
-      const i = present[0];
-      out[i] = { x: 0, y, w: container, h: h(i), rowHeight: h(i) };
-      used.add(i);
-      y += h(i) + gap;
-      return;
-    }
-    const rowH = Math.max(...present.map(h));
-    out[present[0]] = { x: 0, y, w: colW, h: h(present[0]), rowHeight: rowH };
-    out[present[1]] = { x: rightX, y, w: colW, h: h(present[1]), rowHeight: rowH };
-    present.forEach(i => used.add(i));
-    y += rowH + gap;
-  };
-  for (const step of SIDEBAR_DEFAULT_SEQUENCE) {
-    if (step === 'stack') {
-      const left = SIDEBAR_DEFAULT_STACK.left.map(id => indexOf.get(id)).filter(i => i !== undefined);
-      const right = SIDEBAR_DEFAULT_STACK.right.map(id => indexOf.get(id)).filter(i => i !== undefined);
-      if (!left.length && !right.length) continue;
-      if (!left.length || !right.length) { placeRow([...left, ...right].slice(0, 2)); continue; }
-      let ly = y;
-      const leftPlaced = [];
-      for (const i of left) { out[i] = { x: 0, y: ly, w: colW, h: h(i), rowHeight: h(i) }; leftPlaced.push(i); used.add(i); ly += h(i) + gap; }
-      let ry = y;
-      for (const i of right) { out[i] = { x: rightX, y: ry, w: colW, h: h(i), rowHeight: h(i) }; used.add(i); ry += h(i) + gap; }
-      const bottom = Math.max(ly, ry);
-      // 两列底边对齐：较短一列的最后一张卡拉到同一底边
-      const leftLast = leftPlaced[leftPlaced.length - 1];
-      const rightLast = right[right.length - 1];
-      if (ly < bottom) out[leftLast].rowHeight = out[leftLast].h + (bottom - ly);
-      if (ry < bottom) out[rightLast].rowHeight = out[rightLast].h + (bottom - ry);
-      y = bottom;
-      continue;
-    }
-    const pair = SIDEBAR_DEFAULT_PAIR_ROWS[step === 'pair0' ? 0 : 1].map(id => indexOf.get(id));
-    placeRow(pair);
-  }
-  for (let i = 0; i < list.length; i++) {
-    if (used.has(i)) continue;
-    out[i] = { x: 0, y, w: container, h: h(i), rowHeight: h(i) };
-    y += h(i) + gap;
-  }
-  return out;
+  return packCustomResponsiveBoxes(boxes, ids, containerWidth, gap);
 }
 
-/**
- * 自定义顺序宽栏响应式装箱：严格遵循用户设置的卡片顺序，适合并排的卡片按双列自动并排，需要宽度的卡片跨列通栏；
- * 当用户顺序中连续出现「当前上下文 + 时间线 + 上下文浏览器」三张半宽卡时，自动采用左 2 右 1 跨行底边对齐（贴合 DSH 效果）。
- */
 function packCustomResponsiveBoxes(boxes, ids, containerWidth, gap = 10, { fillSlivers = true, equalizeRows = true } = {}) {
-  const container = Number(containerWidth) || 0;
-  const safeGap = Number.isFinite(Number(gap)) ? Math.max(0, Number(gap)) : 10;
-  const list = Array.isArray(boxes) ? boxes : [];
-  if (container <= 0 || !list.length) return list.map(() => ({ x: 0, y: 0, w: 0, h: 0, rowHeight: 0 }));
-  const idList = Array.isArray(ids) ? ids : [];
-  const halfW = Math.floor((container - safeGap) / 2);
-  const rightX = container - halfW;
-  const isHalfLike = (i) => {
-    const bw = Math.round(Number(list[i]?.w) || container);
-    return bw > 0 && bw <= halfW + 24 && bw >= halfW - 40;
-  };
-  const hOf = (i) => Math.max(1, Math.ceil(Number(list[i]?.h) || 0));
-
-  // 检查是否包含连续的 overview-kpi + trend-pulse + context-inspector 三张半宽卡
-  let stackStart = -1;
-  for (let i = 0; i <= idList.length - 3; i++) {
-    if (
-      idList[i] === 'overview-kpi'
-      && idList[i + 1] === 'trend-pulse'
-      && idList[i + 2] === 'context-inspector'
-      && isHalfLike(i) && isHalfLike(i + 1) && isHalfLike(i + 2)
-    ) {
-      stackStart = i;
-      break;
-    }
-  }
-  if (stackStart < 0) {
-    return packSkylineBoxes(list, container, safeGap, { fillSlivers, equalizeRows, singleColumn: false });
-  }
-
-  const out = new Array(list.length);
-  let cursorY = 0;
-  const placeSegment = (startIdx, endIdx) => {
-    if (endIdx <= startIdx) return;
-    const subBoxes = list.slice(startIdx, endIdx).map((b) => ({
-      ...b,
-      alignBelow: Number.isInteger(b?.alignBelow) && b.alignBelow >= startIdx && b.alignBelow < endIdx
-        ? (b.alignBelow - startIdx)
-        : null
-    }));
-    const placed = packSkylineBoxes(subBoxes, container, safeGap, { fillSlivers, equalizeRows, singleColumn: false });
-    let segMaxB = 0;
-    for (let k = 0; k < placed.length; k++) {
-      const p = placed[k];
-      out[startIdx + k] = { ...p, y: cursorY + p.y };
-      segMaxB = Math.max(segMaxB, p.y + (p.rowHeight || p.h));
-    }
-    if (segMaxB > 0) cursorY += segMaxB + safeGap;
-  };
-
-  placeSegment(0, stackStart);
-
-  // 左列叠放 overview-kpi + trend-pulse，右列 context-inspector 跨两张并底边对齐
-  const i0 = stackStart;
-  const i1 = stackStart + 1;
-  const i2 = stackStart + 2;
-  const h0 = hOf(i0);
-  const h1 = hOf(i1);
-  const h2 = hOf(i2);
-  const leftTotal = h0 + safeGap + h1;
-  const blockH = Math.max(leftTotal, h2);
-  out[i0] = { x: 0, y: cursorY, w: halfW, h: h0, rowHeight: h0 };
-  out[i1] = { x: 0, y: cursorY + h0 + safeGap, w: halfW, h: h1, rowHeight: leftTotal < blockH ? (h1 + (blockH - leftTotal)) : h1 };
-  out[i2] = { x: rightX, y: cursorY, w: halfW, h: h2, rowHeight: equalizeRows ? blockH : h2 };
-  cursorY += blockH + safeGap;
-
-  placeSegment(stackStart + 3, list.length);
-  return out;
+  return packSkylineBoxes(boxes, containerWidth, gap, { fillSlivers, equalizeRows, singleColumn: false });
 }
 
 /** 当前可见卡片是否仍是默认预设的侧栏编排（用户未拖动换位、未改宽度、未切自定义分组）；否则沿用通用排版，不改写用户布局 */

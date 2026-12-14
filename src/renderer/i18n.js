@@ -285,6 +285,14 @@ try {
 } catch { }
 
 const PANEL_I18N = {
+  'deck.anatomy': { 'zh-CN': '上下文解剖', 'zh-TW': '上下文剖析', en: 'Context Anatomy' },
+  'deck.stream': { 'zh-CN': '请求流谱', 'zh-TW': '請求流', en: 'Turn Stream' },
+  'deck.studio': { 'zh-CN': '完整工作台', 'zh-TW': '完整工作台', en: 'Full Studio' },
+  'deck.headroom': { 'zh-CN': '压缩前余量', 'zh-TW': '壓縮前餘量', en: 'Headroom' },
+  'deck.ballast': { 'zh-CN': '常驻底座', 'zh-TW': '常駐基底', en: 'Base load' },
+  'deck.live': { 'zh-CN': '动态对话', 'zh-TW': '動態對話', en: 'Live trajectory' },
+  'deck.ledger': { 'zh-CN': '注入清单', 'zh-TW': '注入清單', en: 'Payload ledger' },
+  'deck.lens': { 'zh-CN': '原文透视', 'zh-TW': '原文檢視', en: 'Source lens' },
   'personalInstructions.title': { 'zh-CN': '自定义回复指令', 'zh-TW': '自訂回覆指令', en: 'Custom reply instructions' },
   'personalInstructions.hint': { 'zh-CN': '为这台电脑上的所有本地项目设置回复语言、语气或格式.', 'zh-TW': '為這台電腦上的所有本機專案設定回覆語言、語氣或格式.', en: 'Set the reply language, tone, or format for all local projects on this computer.' },
   'personalInstructions.edit': { 'zh-CN': '编辑指令', 'zh-TW': '編輯指令', en: 'Edit instructions' },

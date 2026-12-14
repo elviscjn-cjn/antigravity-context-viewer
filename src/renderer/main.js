@@ -1976,9 +1976,9 @@
   let sessionViewsActiveRouteKey = '';
   let sessionTabsHostEl = null;
   let sessionViewsStageEl = null;
-  const sessionViewContainers = { trace: null, context: null, collab: null };
-  const sessionViewHandles = { trace: null, context: null, collab: null };
-  const sessionViewRenderedDataSig = { trace: '', context: '', collab: '' };
+  const sessionViewContainers = { trace: null, context: null, stream: null, collab: null };
+  const sessionViewHandles = { trace: null, context: null, stream: null, collab: null };
+  const sessionViewRenderedDataSig = { trace: '', context: '', stream: '', collab: '' };
   const sessionViewSavedScrolls = new Map();
   let sessionViewHiddenConvEl = null;
   let sessionTabsMoreOpen = false;
@@ -42994,6 +42994,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         needAutoQuotaEnabled: t('accounts.needAutoQuotaEnabled'),
         autoOffClickRefresh: t('quota.autoOffClickRefresh'),
         backupLastRecordTag: t('accounts.backupLastRecordTag'),
+        backupLastRecordNoData: t('accounts.backupLastRecordTag', { age: '—' }),
         backupAssumedReset: t('accounts.backupAssumedReset'),
         backupRefreshNeedDirect: t('accounts.backupRefreshNeedDirect'),
         planUnknown: t('accountsPage.planUnknown'),
@@ -50268,7 +50269,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function normalizeSessionViewTabKey(raw) {
     const k = String(raw || 'chat').trim().toLowerCase();
-    if (k === 'trace') return 'trace';
+    if (k === 'trace' || k === 'stream') return k;
     if (k === 'context') return 'context';
     if (k === 'collab' || k === 'squad') return 'collab';
     return 'chat';
@@ -50388,15 +50389,31 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         font-weight: 600;
         background: color-mix(in srgb, var(--om-st-accent) 14%, transparent);
       }
-      .om-st-tab[aria-selected="true"]::after {
-        content: "";
-        position: absolute;
-        left: 8px;
-        right: 8px;
-        bottom: -4px;
-        height: 2px;
+      .om-st-tablist {
         border-radius: 999px;
-        background: var(--om-st-accent);
+        overflow-x: auto;
+        scrollbar-width: none;
+        overscroll-behavior-x: contain;
+        background: color-mix(in srgb,var(--om-st-text) 5%,var(--om-st-bg));
+      }
+      .om-st-tablist .om-st-tab {
+        flex: none;
+        border-radius: 999px;
+        font-size: 12px;
+        height: 25px;
+        padding: 0 10px;
+      }
+      .om-st-tablist .om-st-tab[aria-selected="true"] {
+        box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--om-st-accent) 24%,transparent);
+      }
+      .om-st-tab[data-om-tab="studio"]::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        margin-inline-end: 6px;
+        background: conic-gradient(currentColor 0 0) 0 0/4px 4px;
+        mask: repeating-linear-gradient(90deg,black 0 4px,transparent 4px 6px),repeating-linear-gradient(black 0 4px,transparent 4px 6px);
+        mask-composite: intersect;
       }
       .om-st-tab-ico {
         display: inline-flex;
@@ -51491,6 +51508,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       timeline: tl,
       tl,
       breakdown: effectiveBreakdown,
+      sourceItems: [breakdown,transcriptModel.breakdown].flatMap(b =>
+        [...(b?.items || []).flatMap(c => c.entries || []), ...(b?.sequentialSlices || [])]),
       dbContext,
       contextByStep: Array.isArray(rawTl?.contextByStep) ? rawTl.contextByStep : [],
       sessionStats: state.sessionStats || tl?.sessionStats || null,
@@ -51555,7 +51574,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (typeof renderExecutionTraceInto === 'function') return renderExecutionTraceInto;
       if (typeof win.renderExecutionTraceInto === 'function') return win.renderExecutionTraceInto;
       if (typeof win.AGExecutionTrace?.renderExecutionTraceInto === 'function') return win.AGExecutionTrace.renderExecutionTraceInto;
-    } else if (tabKey === 'context') {
+    } else if (tabKey === 'context' || tabKey === 'stream') {
       if (typeof renderContextInspectorInto === 'function') return renderContextInspectorInto;
       if (typeof win.renderContextInspectorInto === 'function') return win.renderContextInspectorInto;
       if (typeof win.AGContextInspector?.renderContextInspectorInto === 'function') return win.AGContextInspector.renderContextInspectorInto;
@@ -51568,12 +51587,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderSessionViewPane(tabKey, { force = false } = {}) {
-    if (!['trace', 'context', 'collab'].includes(tabKey)) return null;
+    if (!['trace', 'context', 'stream', 'collab'].includes(tabKey)) return null;
     // 编队标签只承载同会话的官方 Swarm（见 startNativeSwarmMountAttempts），不先渲染自制 Fleet 再切换
     if (tabKey === 'collab') return null;
     const container = sessionViewContainers[tabKey];
     if (!container) return null;
     const { data, opts, dataSig } = buildSessionFourViewsPayload();
+    opts.stream = tabKey === 'stream';
     if (!force && sessionViewRenderedDataSig[tabKey] === dataSig && sessionViewHandles[tabKey]) {
       try { sessionViewHandles[tabKey]?.setActive?.(true); } catch { }
       return sessionViewHandles[tabKey];
@@ -51617,9 +51637,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
+  function sessionRailLabels() {
+    return { ...resolveSessionFourViewsCopy(currentPanelLanguage), context: t('deck.anatomy'),
+      stream: t('deck.stream'), studio: t('deck.studio') };
+  }
+
   function syncSessionTabsUiSelection() {
     if (!sessionTabsHostEl) return;
-    const copy = resolveSessionFourViewsCopy(currentPanelLanguage);
+    const copy = sessionRailLabels();
     const tablist = sessionTabsHostEl.querySelector('.om-st-tablist');
     if (tablist) tablist.setAttribute('aria-label', copy.tabsAria);
     for (const btn of Array.from(sessionTabsHostEl.querySelectorAll('.om-st-tab'))) {
@@ -52134,6 +52159,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function switchSessionViewTab(nextTabRaw, opts = {}) {
+    if (nextTabRaw === 'studio') {
+      closeSessionTabsMoreMenu();
+      // 独立工作台不能挂在已收起的辅助栏内。先恢复原生会话，关闭时仍由原有 Esc 路径接管。
+      switchSessionViewTab('chat');
+      if (displayMode === 'compact') {
+        toggleCompactFullPanelOverlay(true);
+      } else {
+        host.hidden = false;
+        setDockPosition('page', { persist: false });
+        switchContextTab('session');
+        showPanel('context');
+        renderSessionBentoSections({ force: true });
+      }
+      return getSessionFourViewsState();
+    }
     const nextTab = normalizeSessionViewTabKey(nextTabRaw);
     const prevTab = activeSessionViewTab;
     closeSessionTabsMoreMenu();
@@ -52153,7 +52193,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       cancelNativeSwarmMountAttempts();
       try { restoreNativeSwarmView(); } catch { }
       if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
-      for (const k of ['trace', 'context', 'collab']) {
+      for (const k of ['trace', 'context', 'stream', 'collab']) {
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
       }
       // 不触发位移：原生会话节点全程留在原位，只解除视觉覆盖与交互隔离，滚动位置自然保活
@@ -52173,7 +52213,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         sessionViewsStageEl.hidden = false;
         try { positionSessionViewsOverlay(); } catch { }
       }
-      for (const k of ['trace', 'context', 'collab']) {
+      for (const k of ['trace', 'context', 'stream', 'collab']) {
         if (sessionViewContainers[k]) sessionViewContainers[k].hidden = k !== nextTab;
       }
       if (nextTab === 'collab') {
@@ -52193,7 +52233,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     cancelNativeSwarmMountAttempts();
     try { restoreNativeSwarmView(); } catch { }
     const anchor = findSessionFourViewsAnchor();
-    for (const k of ['trace', 'context', 'collab']) {
+    for (const k of ['trace', 'context', 'stream', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
       try { sessionViewHandles[k]?.cleanup?.(); } catch { }
       sessionViewHandles[k] = null;
@@ -52220,7 +52260,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     cancelNativeSwarmMountAttempts();
     try { restoreNativeSwarmView(); } catch { }
     const anchor = findSessionFourViewsAnchor();
-    for (const k of ['trace', 'context', 'collab']) {
+    for (const k of ['trace', 'context', 'stream', 'collab']) {
       try { sessionViewHandles[k]?.setActive?.(false); } catch { }
       try { sessionViewHandles[k]?.cleanup?.(); } catch { }
       sessionViewHandles[k] = null;
@@ -52663,7 +52703,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           stale.remove?.();
         }
       } catch { }
-      const copy = resolveSessionFourViewsCopy(currentPanelLanguage);
+      const copy = sessionRailLabels();
       const bar = document.createElement('div');
       bar.id = 'ag-om-session-tabs';
       bar.setAttribute('data-om-session-tabs', 'true');
@@ -52676,7 +52716,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       tablist.setAttribute('role', 'tablist');
       tablist.setAttribute('aria-label', copy.tabsAria);
 
-      const tabDefs = ['chat', 'trace', 'context', 'collab'];
+      const tabDefs = ['chat', 'context', 'stream', 'studio', 'trace', 'collab'];
       for (const k of tabDefs) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -52712,9 +52752,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       tablist.addEventListener('keydown', (ev) => {
         if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
         ev.preventDefault?.();
-        const curIdx = tabDefs.indexOf(activeSessionViewTab);
+        const curIdx = tabDefs.indexOf(ev.target?.getAttribute?.('data-om-tab') || activeSessionViewTab);
         const nextIdx = (curIdx + (ev.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
-        switchSessionViewTab(tabDefs[nextIdx]);
+        if (tabDefs[nextIdx] !== 'studio') switchSessionViewTab(tabDefs[nextIdx]);
         tablist.querySelector?.(`[data-om-tab="${tabDefs[nextIdx]}"]`)?.focus?.();
       });
 
@@ -52773,7 +52813,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       stage.setAttribute('data-om-session-views-stage', 'true');
       stage.setAttribute('data-ag-ws-owned', 'true');
       stage.hidden = true;
-      for (const k of ['trace', 'context', 'collab']) {
+      for (const k of ['trace', 'context', 'stream', 'collab']) {
         const pane = document.createElement('div');
         pane.id = `ag-om-session-view-${k}`;
         pane.setAttribute('data-om-session-view', k);
