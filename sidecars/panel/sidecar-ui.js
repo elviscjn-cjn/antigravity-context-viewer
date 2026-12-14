@@ -171,9 +171,18 @@
 
   function renderContext(scan) {
     const latest = scan?.latest || scan || {};
-    const used = Number(latest?.inp ?? latest?.contextTokens ?? latest?.usedTokens ?? latest?.totalTokens ?? 0);
-    const limit = Number(latest?.cap ?? latest?.contextLimit ?? latest?.maxTokens ?? latest?.windowLimit ?? 0);
-    const pct = limit > 0 ? Math.min(100, Math.max(0, (used / limit) * 100)) : 0;
+    const used = Number(
+      latest?.used ?? latest?.actual ?? latest?.inp ?? latest?.input
+      ?? latest?.contextTokens ?? latest?.usedTokens ?? latest?.totalTokens ?? 0
+    );
+    const limit = Number(
+      latest?.budget ?? latest?.cap ?? latest?.contextLimit
+      ?? latest?.serviceLimit ?? latest?.maxTokens ?? latest?.windowLimit ?? 0
+    );
+    const pctRaw = Number(latest?.percent);
+    const pct = limit > 0
+      ? Math.min(100, Math.max(0, Number.isFinite(pctRaw) ? pctRaw : (used / limit) * 100))
+      : 0;
     els.ctxModel.textContent = latest?.modelLabel || latest?.model || st('sidecar.waitingSession', null, 'Waiting for active session');
     els.ctxPct.textContent = limit > 0 ? `${pct.toFixed(1)}%` : '--%';
     els.ctxRatio.textContent = limit > 0 ? `${fmtNum(used)} / ${fmtNum(limit)}` : '-- / --';
@@ -182,6 +191,16 @@
     clearChildren(els.ctxLegend);
 
     const sessionTotal = scan?.session?.total || null;
+    const sessionGroups = scan?.session?.groups || null;
+    const groupEst = (g) => {
+      if (!g || typeof g !== 'object') return 0;
+      const low = Number(g.low);
+      const high = Number(g.high);
+      if (Number.isFinite(low) && Number.isFinite(high) && (low > 0 || high > 0)) {
+        return Math.round((low + high) / 2);
+      }
+      return Number(g.tokens || g.high || g.low || 0) || 0;
+    };
     const rawSegs = [];
     if (sessionTotal && typeof sessionTotal === 'object') {
       const msgVal = Number(sessionTotal.user || 0) + Number(sessionTotal.assistant || 0);
@@ -191,6 +210,16 @@
       if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#3b82f6' });
       if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#f97316' });
       if (mcpVal > 0) rawSegs.push({ label: 'MCP', val: mcpVal, color: '#14b8a6' });
+      if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#eab308' });
+    }
+    if (rawSegs.length === 0 && sessionGroups && typeof sessionGroups === 'object') {
+      const msgVal = groupEst(sessionGroups.user) + groupEst(sessionGroups.assistant) + groupEst(sessionGroups.thinking);
+      const sysToolVal = groupEst(sessionGroups.tools);
+      const defVal = groupEst(sessionGroups.definitions);
+      const sysPromptVal = groupEst(sessionGroups.system);
+      if (msgVal > 0) rawSegs.push({ label: st('sidecar.segMessages', null, 'Messages'), val: msgVal, color: '#3b82f6' });
+      if (sysToolVal > 0) rawSegs.push({ label: st('sidecar.segTools', null, 'Tools'), val: sysToolVal, color: '#f97316' });
+      if (defVal > 0) rawSegs.push({ label: 'MCP', val: defVal, color: '#14b8a6' });
       if (sysPromptVal > 0) rawSegs.push({ label: st('sidecar.segSystem', null, 'System prompt'), val: sysPromptVal, color: '#eab308' });
     }
     const segments = rawSegs.length > 0

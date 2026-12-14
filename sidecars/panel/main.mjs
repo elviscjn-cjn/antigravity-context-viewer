@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -413,66 +413,138 @@ export async function reconcileConflictingExternalHostGuard(options = {}) {
   });
   const cfg = loadModulesConfig({ stateDir, platform });
   const guardCfg = cfg?.modules?.hostGuard || null;
+  const readLiveSessionConflict = () => {
+    const liveSessionFile = join(stateDir, '.live-session.json');
+    if (!existsSync(liveSessionFile)) return null;
+    let parsed = null;
+    try {
+      parsed = JSON.parse(readFileSync(liveSessionFile, 'utf8'));
+    } catch {
+      parsed = null;
+    }
+    const pid = Number(parsed?.pid || 0);
+    if (pid && pid === process.pid) return null;
+    let alive = false;
+    if (Number.isInteger(pid) && pid > 0) {
+      try {
+        process.kill(pid, 0);
+        alive = true;
+      } catch (e) {
+        alive = e?.code === 'EPERM';
+      }
+    }
+    return { liveSessionFile, parsed, pid, alive };
+  };
+
+  const requestExternalLiveHostShutdown = (sessionInfo) => new Promise((resolveDone) => {
+    const port = Number(sessionInfo?.port || 0);
+    const token = typeof sessionInfo?.token === 'string' ? sessionInfo.token.trim() : '';
+    const originCandidate = Array.isArray(sessionInfo?.origins) && sessionInfo.origins[0]
+      ? String(sessionInfo.origins[0])
+      : (typeof sessionInfo?.origin === 'string' && sessionInfo.origin.trim() ? sessionInfo.origin.trim() : (port > 0 ? `http://127.0.0.1:${port}` : ''));
+    if (!Number.isInteger(port) || port <= 0 || port > 65535 || !token || !originCandidate) {
+      resolveDone(false);
+      return;
+    }
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolveDone(ok);
+    };
+    try {
+      const payload = JSON.stringify({ reason: 'native_sidecar_takeover' });
+      const req = httpRequest({
+        hostname: '127.0.0.1',
+        port,
+        path: '/shutdown',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          'Origin': originCandidate,
+          'X-AG-Context-Token': token
+        }
+      }, (res) => {
+        res.resume();
+        finish(res.statusCode === 200);
+      });
+      req.setTimeout(1200, () => {
+        try { req.destroy(); } catch { }
+        finish(false);
+      });
+      req.on('error', () => finish(false));
+      req.end(payload);
+    } catch {
+      finish(false);
+    }
+  });
+
+  const liveSessionInfo = readLiveSessionConflict();
   const hasConflict = Boolean(
+    overview?.daemonRunning ||
+    overview?.autostartRegistered ||
+    overview?.silentLauncherExists ||
+    guardCfg?.enabled === true ||
+    guardCfg?.preference === 'enabled' ||
+    Boolean(liveSessionInfo)
+  );
+  if (!hasConflict) {
+    return { ok: true, healed: false, reason: 'clean', overview };
+  }
+
+  const hasHostGuardConflict = Boolean(
     overview?.daemonRunning ||
     overview?.autostartRegistered ||
     overview?.silentLauncherExists ||
     guardCfg?.enabled === true ||
     guardCfg?.preference === 'enabled'
   );
-  if (!hasConflict) {
-    return { ok: true, healed: false, reason: 'clean', overview };
-  }
-
-  const disableRes = await disableHostGuard({
-    stateDir,
-    platform,
-    isNativePlugin: true,
-    resetToPluginDefault: true,
-    reason: 'native_sidecar_takeover',
-    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
-    ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
-    ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
-  });
+  const disableRes = hasHostGuardConflict
+    ? await disableHostGuard({
+      stateDir,
+      platform,
+      isNativePlugin: true,
+      resetToPluginDefault: true,
+      reason: 'native_sidecar_takeover',
+      ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+      ...(typeof options.autostartExec === 'function' ? { exec: options.autostartExec } : {}),
+      ...(typeof options._execFileSync === 'function' ? { _execFileSync: options._execFileSync } : {})
+    })
+    : { ok: true, stoppedPids: [], watchStop: null, overview };
 
   const stoppedSet = new Set(Array.isArray(disableRes?.stoppedPids) ? disableRes.stoppedPids.map(Number) : []);
   if (disableRes?.watchStop?.pid) stoppedSet.add(Number(disableRes.watchStop.pid));
 
   let liveSessionCleaned = false;
+  let externalLiveHostStopped = false;
   try {
-    const liveSessionFile = join(stateDir, '.live-session.json');
-    if (existsSync(liveSessionFile)) {
-      let parsed = null;
-      try {
-        parsed = JSON.parse(readFileSync(liveSessionFile, 'utf8'));
-      } catch {
-        parsed = null;
+    const latestLiveSession = readLiveSessionConflict();
+    if (latestLiveSession) {
+      let stoppedByShutdown = false;
+      if (latestLiveSession.alive && !stoppedSet.has(latestLiveSession.pid) && latestLiveSession.parsed) {
+        stoppedByShutdown = await requestExternalLiveHostShutdown(latestLiveSession.parsed);
+        if (stoppedByShutdown) {
+          externalLiveHostStopped = true;
+          stoppedSet.add(latestLiveSession.pid);
+        }
       }
-      const pid = Number(parsed?.pid || 0);
-      if (!pid || pid !== process.pid) {
-        let alive = false;
-        if (Number.isInteger(pid) && pid > 0) {
-          try {
-            process.kill(pid, 0);
-            alive = true;
-          } catch (e) {
-            alive = e?.code === 'EPERM';
-          }
-        }
-        if (!alive || stoppedSet.has(pid)) {
-          unlinkSync(liveSessionFile);
+      if (!latestLiveSession.alive || stoppedSet.has(latestLiveSession.pid) || stoppedByShutdown) {
+        try {
+          unlinkSync(latestLiveSession.liveSessionFile);
           liveSessionCleaned = true;
-        }
+        } catch { }
       }
     }
   } catch { }
 
   return {
     ok: Boolean(disableRes?.ok !== false),
-    healed: true,
+    healed: Boolean(hasHostGuardConflict || liveSessionCleaned || externalLiveHostStopped),
     reason: 'native_sidecar_takeover',
     disableResult: disableRes,
     liveSessionCleaned,
+    externalLiveHostStopped,
     overview: disableRes?.overview || getHostGuardOverview({
       stateDir,
       platform,
@@ -830,7 +902,10 @@ export async function bootNativeSidecarRuntime(options = {}) {
           )
         : Promise.resolve({ ok: false, waitingForConversation: true }),
       getCachedSnapshotPart('quota', SNAPSHOT_TTL_SLOW_MS, force, () =>
-        embeddedHost.invokeLocal('/quota', { force }).catch(e => ({ ok: false, error: e.message }))
+        embeddedHost.invokeLocal('/quota', {
+          force,
+          ...(force ? { manual: true, source: 'sidecar_manual_refresh' } : { source: 'sidecar_snapshot' })
+        }).catch(e => ({ ok: false, error: e.message }))
       ),
       getCachedSnapshotPart('accounts', SNAPSHOT_TTL_MEDIUM_MS, force, () =>
         embeddedHost.invokeLocal('/accounts-overview', {}).catch(e => ({ ok: false, error: e.message }))
