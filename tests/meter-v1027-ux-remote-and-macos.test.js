@@ -1566,3 +1566,44 @@ test('3.33 Issue #230: os.tmpdir 沙箱验证 atomicWriteMachOBinaryAsync 与 re
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
   }
 });
+
+test('3.34 Issue #242 & #230: MCP 同综合分优先避开局部 0% 耗尽池账号 + macOS NVM_DIR/VOLTA_HOME 引号与 ~ 展开探测', async () => {
+  // 1) 两个备选均分同为 50%，#2 的 5H 池已 0% 耗尽，#3 均衡为 50%/50%，必须优先推荐 #3
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        { email: 'active@example.com', isActive: true, planTier: 'Pro', quota: { 'shared_gemini_main:5h': { remainingPct: 5 } } },
+        { email: 'depleted5h@example.com', isActive: false, planTier: 'Ultra', quota: { 'shared_gemini_main:5h': { remainingPct: 0 }, 'shared_gemini_main:7d': { remainingPct: 100 } } },
+        { email: 'balanced@example.com', isActive: false, planTier: 'Pro', quota: { 'shared_gemini_main:5h': { remainingPct: 50 }, 'shared_gemini_main:7d': { remainingPct: 50 } } }
+      ]
+    }
+  });
+  assert.equal(snap.recommendedFallback.index, 3, '同综合分时必须优先推荐最低单池余量更高 (50% vs 0%) 的均衡账号，避开 5H 耗尽号');
+
+  // 2) macOS NVM_DIR 带双引号与 ~ 前缀、VOLTA_HOME 带单引号与 ~ 前缀均正常展开探测
+  const nvmProbe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '', NVM_DIR: '"~/custom-nvm"' },
+    _existsSync: (p) => ['/Users/dev/custom-nvm/versions/node', '/Users/dev/custom-nvm/versions/node/v22.14.0/bin/node'].includes(String(p).replace(/\\/g, '/')),
+    _readdirSync: () => ['v22.14.0'],
+    _execFileSync: () => 'v22.14.0\n'
+  });
+  assert.equal(nvmProbe.ok, true);
+  assert.equal(nvmProbe.source, 'nvm');
+  assert.equal(nvmProbe.nodePath, '/Users/dev/custom-nvm/versions/node/v22.14.0/bin/node');
+
+  const voltaProbe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '', VOLTA_HOME: "'~/.volta-alt'" },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/Users/dev/.volta-alt/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: () => 'v22.15.0\n'
+  });
+  assert.equal(voltaProbe.ok, true);
+  assert.equal(voltaProbe.source, 'volta');
+  assert.equal(voltaProbe.nodePath, '/Users/dev/.volta-alt/bin/node');
+});

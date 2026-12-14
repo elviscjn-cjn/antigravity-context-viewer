@@ -654,6 +654,14 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         <div id="fsp-topchrome" class="fsp-topchrome">
           <div id="fsp-pbar" class="fsp-pbar"></div>
           <div id="fsp-guide" class="fsp-guide fsp-hide"></div>
+          <div id="fsp-fb" class="fsp-fb">
+            <div id="fsp-qbox" class="fsp-qbox">
+              <input id="fsp-q" class="fsp-q" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fsp-qpop" />
+              <button id="fsp-qclear" class="fsp-qclear" type="button" aria-label="Reset">×</button>
+            </div>
+            <div class="fsp-scopes"></div>
+            <span class="fsp-cnt"></span>
+          </div>
           <div id="fsp-fsbar" class="fsp-fsbar"></div>
           <div id="fsp-fbar" class="fsp-fbar"></div>
         </div>
@@ -796,7 +804,25 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         );
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved };
+      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，Esc 关闭清除
+      const qInp = document.getElementById('fsp-q');
+      let qExpOpen = null;
+      let qDescOpen = null;
+      let qExpClosed = null;
+      let qDescClosed = 'unset';
+      if (qInp) {
+        qInp.focus();
+        qInp.dispatchEvent(new Event('focus', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        qExpOpen = qInp.getAttribute('aria-expanded');
+        qDescOpen = qInp.getAttribute('aria-activedescendant');
+        qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        qExpClosed = qInp.getAttribute('aria-expanded');
+        qDescClosed = qInp.getAttribute('aria-activedescendant');
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -818,6 +844,10 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.kpiMovedTo, '1', 'KPI 指标格按 ArrowRight 必须把焦点平滑移到下一格');
     assert.equal(res.tabListRole, 'tablist', '卡片头 Tab 栏必须具备 role="tablist"');
     assert.equal(res.tabFocusPreserved, true, '卡片头 Tab 按 ArrowRight 切换重绘后必须自动保焦到新激活 Tab');
+    assert.equal(res.qExpOpen, 'true', '聚焦 #fsp-q 展开搜索弹层后 aria-expanded 必须为 true');
+    assert.ok(res.qDescOpen && res.qDescOpen.startsWith('fsp-qi-'), `搜索弹层展开后 aria-activedescendant 必须指向有效候选项 ID: ${res.qDescOpen}`);
+    assert.equal(res.qExpClosed, 'false', '按 Escape 收起搜索弹层后 aria-expanded 必须复位为 false');
+    assert.equal(res.qDescClosed, null, '按 Escape 收起搜索弹层后必须清除 aria-activedescendant');
   } finally {
     cleanup();
   }

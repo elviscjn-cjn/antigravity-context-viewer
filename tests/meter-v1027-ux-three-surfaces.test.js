@@ -355,7 +355,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   const tplSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/template.html'), 'utf8');
   assert.match(tplSrc, /id="fsp-q"[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*aria-controls="fsp-qpop"/, 'Full Studio 搜索输入框必须具备完整 WAI-ARIA combobox 语义');
   assert.match(tplSrc, /id="fsp-qpop" class="fsp-qpop" role="listbox"/, 'Full Studio 搜索候选项容器必须具备 role="listbox"');
-  assert.match(FSP_SRC, /function closeSearchPop\(\)[\s\S]{0,160}aria-expanded', 'false'/, 'Full Studio 关闭搜索弹层必须同步 #fsp-q 的 aria-expanded="false"');
+  assert.match(FSP_SRC, /function closeSearchPop\(\)[\s\S]{0,220}aria-expanded', 'false'/, 'Full Studio 关闭搜索弹层必须同步 #fsp-q 的 aria-expanded="false"');
+  assert.match(FSP_SRC, /qInpEl\.setAttribute\?\.\('aria-activedescendant', activeOptId\);/, 'Full Studio 搜索弹层必须同步 aria-activedescendant 指向当前高亮候选项');
   assert.match(FSP_SRC, /qs\('#fsp-pbar \[data-fsp-act="toggleguide"\]'\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, '关闭新手引导条后必须将焦点归还给 ? 引导开关按钮');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
