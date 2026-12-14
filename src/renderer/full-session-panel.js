@@ -9521,6 +9521,7 @@
       }
 
       st.consumeEscape = consumeEscape;
+      st.cancelActivePointerGestures = cancelActivePointerGestures;
 
       // 快捷键：/、Ctrl+K、H 重点强调、Esc 逐层回退
       const onKeyDown = (e) => {
@@ -10112,6 +10113,7 @@
     function dispose() {
       st.disposed = true;
       st.isLiveResizing = false;
+      try { st.cancelActivePointerGestures?.(); } catch { }
       stopLiveMotionLoop();
       if (st.resizeAnimClearTimer) {
         clearTimeout(st.resizeAnimClearTimer);

@@ -119,4 +119,5 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /trapModalFocusTab\(nsDirectQueryModal, ev\);/, '主设置页风险确认框 keydown 必须接入 Tab 焦点陷阱');
   assert.match(CONTEXT_UI_SRC, /trapAcModalFocusTab\(directQueryModal, ev\);/, '账号页风险确认框 keydown 必须接入 Tab 焦点陷阱');
   assert.match(CONTEXT_UI_SRC, /trapAcModalFocusTab\(addBlockedModal, ev\);/, '账号页添加拦截确认框 keydown 必须接入 Tab 焦点陷阱');
+  assert.match(CONTEXT_UI_SRC, /shortcutResetEl\.disabled = \(curShortcutVal === 'Ctrl\+Alt\+L'\);/, '布局切换快捷键为默认 Ctrl+Alt+L 时恢复默认按钮必须置灰禁用');
 });

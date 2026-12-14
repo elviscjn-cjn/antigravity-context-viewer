@@ -5447,6 +5447,8 @@ svg[hidden] {
           parts.push(mainKey);
           var combo = parts.join('+');
           scInp.value = combo;
+          var pairedReset = container.querySelector ? container.querySelector('[data-ag-ns-shortcut-reset="' + key + '"]') : null;
+          if (pairedReset) pairedReset.disabled = (combo === 'Ctrl+Alt+L');
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, combo, { sourceEl: scInp, eventType: 'shortcut' });
           }
@@ -5461,6 +5463,7 @@ svg[hidden] {
         btn.addEventListener('click', function () {
           var targetInp = container.querySelector ? container.querySelector('[data-ag-ns-shortcut="' + key + '"]') : null;
           if (targetInp) targetInp.value = 'Ctrl+Alt+L';
+          btn.disabled = true;
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, 'Ctrl+Alt+L', { sourceEl: btn, eventType: 'shortcut-reset' });
           }
@@ -6227,10 +6230,15 @@ svg[hidden] {
     setTextById('ag-ns-title-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetTitle);
     setTextById('ag-ns-desc-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
+    var shortcutResetEl = byId(root, 'ag-ns-btn-reset-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
       if (typeof settings.auxLayoutShortcut === 'string' && settings.auxLayoutShortcut && root.activeElement !== shortcutInpEl) {
         if (shortcutInpEl.value !== settings.auxLayoutShortcut) shortcutInpEl.value = settings.auxLayoutShortcut;
+      }
+      if (shortcutResetEl) {
+        var curShortcutVal = String(shortcutInpEl.value || settings.auxLayoutShortcut || 'Ctrl+Alt+L').trim() || 'Ctrl+Alt+L';
+        shortcutResetEl.disabled = (curShortcutVal === 'Ctrl+Alt+L');
       }
     }
     var ccEnabledNow = settings.codeCollapseEnabled === true;

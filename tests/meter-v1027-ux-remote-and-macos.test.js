@@ -1368,3 +1368,85 @@ test('3.29 Issue #230: os.tmpdir 沙箱验证 Mach-O 原子写盘防损坏零残
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
   }
 });
+
+test('3.30 Issue #242: MCP 支持 resources/templates/list 标准握手查询且 Markdown 表格自动转义管道符 |', async () => {
+  const tplRes = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 42,
+    method: 'resources/templates/list'
+  });
+  assert.equal(tplRes.id, 42);
+  assert.deepEqual(tplRes.result, { resourceTemplates: [] });
+
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [{
+        email: 'pipe.user@example.com',
+        isActive: true,
+        planTier: 'Pro | Team',
+        quota: { 'shared_gemini_main:5h': { remainingPct: 80 } }
+      }]
+    }
+  });
+  assert.ok(snap.summaryMarkdown.includes('Pro \\| Team'), 'Markdown 表格单元格中的竖线 | 必须转义为 \\| 防止破坏列对齐');
+});
+
+test('3.31 Issue #230: macOS 自定义 ASDF_DATA_DIR/MISE_DATA_DIR 探测与 parseMachO64 畸形头拦截及 __rodata 映射', () => {
+  // 1) 自定义 MISE_DATA_DIR 支持 ~ 展开并优先命中
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '', MISE_DATA_DIR: '~/custom-mise' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/Users/dev/custom-mise/shims/node',
+    _readdirSync: () => [],
+    _execFileSync: () => 'v22.16.0\n'
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.source, 'mise');
+  assert.equal(probe.nodePath, '/Users/dev/custom-mise/shims/node');
+
+  // 2) parseMachO64 严格拒收 Fat Universal、越界 segment 与非法 cmdsize
+  const fatBuf = Buffer.alloc(64, 0);
+  fatBuf.writeUInt32LE(macUtils.FAT_MAGIC, 0);
+  assert.equal(macUtils.parseMachO64(fatBuf), null, 'Fat Universal 二进制必须被 parseMachO64 拒收');
+
+  const badCmdBuf = Buffer.alloc(64, 0);
+  badCmdBuf.writeUInt32LE(macUtils.MH_MAGIC_64, 0);
+  badCmdBuf.writeUInt32LE(1, 16);
+  badCmdBuf.writeUInt32LE(16, 20);
+  badCmdBuf.writeUInt32LE(macUtils.LC_UUID, 32);
+  badCmdBuf.writeUInt32LE(6, 36); // 非法 cmdsize (<8 且非 4 字节对齐)
+  assert.equal(macUtils.parseMachO64(badCmdBuf), null, '畸形 cmdsize 必须返回 null');
+
+  // 3) 合法 64-bit Mach-O 含 __rodata 节区：验证 getMachODataSearchRanges 与 VA <-> fileOffset 双向映射
+  const segCmdSize = 72 + 80;
+  const totalLen = 32 + segCmdSize + 64;
+  const roBuf = Buffer.alloc(totalLen, 0);
+  roBuf.writeUInt32LE(macUtils.MH_MAGIC_64, 0);
+  roBuf.writeUInt32LE(macUtils.CPU_TYPE_ARM64, 4);
+  roBuf.writeUInt32LE(1, 16);
+  roBuf.writeUInt32LE(segCmdSize, 20);
+  roBuf.writeUInt32LE(macUtils.LC_SEGMENT_64, 32);
+  roBuf.writeUInt32LE(segCmdSize, 36);
+  roBuf.write('__TEXT', 40, 'ascii');
+  roBuf.writeBigUInt64LE(0x100000000n, 56); // vmaddr
+  roBuf.writeBigUInt64LE(BigInt(totalLen), 64); // vmsize
+  roBuf.writeBigUInt64LE(0n, 72); // fileoff
+  roBuf.writeBigUInt64LE(BigInt(totalLen), 80); // filesize
+  roBuf.writeUInt32LE(1, 96); // nsects = 1
+  const sectStart = 32 + 72;
+  const dataOff = 32 + segCmdSize;
+  roBuf.write('__rodata', sectStart, 'ascii');
+  roBuf.write('__TEXT', sectStart + 16, 'ascii');
+  roBuf.writeBigUInt64LE(0x100000000n + BigInt(dataOff), sectStart + 32); // addr
+  roBuf.writeBigUInt64LE(48n, sectStart + 40); // size
+  roBuf.writeUInt32LE(dataOff, sectStart + 48); // offset
+  const parsed = macUtils.parseMachO64(roBuf);
+  assert.ok(parsed);
+  assert.equal(parsed.arch, 'arm64');
+  assert.equal(parsed.fileOffsetToVA(dataOff + 10), 0x100000000n + BigInt(dataOff + 10));
+  assert.equal(parsed.vaToFileOffset(0x100000000n + BigInt(dataOff + 10)), dataOff + 10);
+  const ranges = macUtils.getMachODataSearchRanges(roBuf);
+  assert.deepEqual(ranges, [{ start: dataOff, end: dataOff + 48 }]);
+});
