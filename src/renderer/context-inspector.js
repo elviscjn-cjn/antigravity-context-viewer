@@ -1387,6 +1387,14 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     if (segGroup) {
       return { kind: 'seg', group: segGroup, val: segVal || '' };
     }
+    const treeKey = activeEl.getAttribute?.('data-om-tree-key');
+    if (treeKey) {
+      return { kind: 'tree', key: treeKey };
+    }
+    const treemapKey = activeEl.getAttribute?.('data-om-treemap-key');
+    if (treemapKey) {
+      return { kind: 'treemap', key: treemapKey };
+    }
     return null;
   }
 
@@ -1413,6 +1421,26 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         || candidates[0];
       if (targetBtn) {
         try { targetBtn.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'tree' && focusSnap.key) {
+      const nodes = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-tree-key]'))
+        : [];
+      const targetTree = nodes.find((el) => el.getAttribute?.('data-om-tree-key') === focusSnap.key);
+      if (targetTree) {
+        try { targetTree.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'treemap' && focusSnap.key) {
+      const cells = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-treemap-key]'))
+        : [];
+      const targetCell = cells.find((el) => el.getAttribute?.('data-om-treemap-key') === focusSnap.key);
+      if (targetCell) {
+        try { targetCell.focus?.({ preventScroll: true }); } catch { }
       }
     }
   }
@@ -2353,7 +2381,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       hdr.appendChild(mkSeg([['rows', copy.officialRows], ['treemap', copy.officialTreemap]], st.brOfficialView, (v) => {
         st.brOfficialView = v;
         renderAll();
-      }));
+      }, 'official-view'));
       host.appendChild(hdr);
 
       const total = Math.max(1, view.total || view.used || 0);
@@ -2438,6 +2466,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         const row = doc.createElement('button');
         row.type = 'button';
         row.className = 'om-ctx-tree-hdr';
+        row.setAttribute('data-om-tree-key', `official:${group.key}`);
         row.addEventListener('keydown', (ev) => {
           const k = String(ev?.key || '');
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
@@ -2523,7 +2552,18 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const hdr = doc.createElement('button');
       hdr.type = 'button';
       hdr.className = 'om-ctx-tree-hdr';
+      hdr.setAttribute('data-om-tree-key', `cat:${c.key}`);
       hdr.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      hdr.addEventListener('keydown', (ev) => {
+        const k = String(ev?.key || '');
+        if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+        const allHdrs = treeBox.querySelectorAll ? Array.from(treeBox.querySelectorAll('.om-ctx-tree-hdr')) : [];
+        const idx = allHdrs.indexOf(hdr);
+        if (idx < 0 || allHdrs.length < 2) return;
+        ev.preventDefault?.();
+        const next = k === 'Home' ? 0 : (k === 'End' ? allHdrs.length - 1 : Math.max(0, Math.min(allHdrs.length - 1, idx + (k === 'ArrowDown' ? 1 : -1))));
+        allHdrs[next]?.focus?.({ preventScroll: true });
+      });
 
       const lft = doc.createElement('span');
       lft.className = 'om-ctx-legend-left';

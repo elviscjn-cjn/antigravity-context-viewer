@@ -5364,7 +5364,8 @@ svg[hidden] {
         }
         if (key === 'autoCompactThreshold') {
           var commitCompactPct = function () {
-            var n = Number(inp.value);
+            var rawStr = String(inp.value ?? '').trim();
+            var n = rawStr === '' ? NaN : Number(rawStr);
             var clamped = Number.isFinite(n) ? Math.max(50, Math.min(99, Math.round(n))) : 85;
             if (String(clamped) !== String(inp.value)) inp.value = String(clamped);
             if (typeof cbs.onChange === 'function') {
@@ -5474,7 +5475,8 @@ svg[hidden] {
     var capFontReset = byId(root, 'ag-ns-btn-capsule-font-reset');
     var capFontPreview = byId(root, 'ag-ns-capsule-font-preview');
     var applyCapsuleFontUiAndEmit = function (rawPx, sourceEl, evType) {
-      var n = Number(rawPx);
+      var rawStr = String(rawPx ?? '').trim();
+      var n = rawStr === '' ? NaN : Number(rawStr);
       if (!Number.isFinite(n)) n = 10;
       var clamped = Math.max(8, Math.min(14, Math.round(n)));
       if (capFontInp) capFontInp.value = String(clamped);
@@ -5488,13 +5490,17 @@ svg[hidden] {
     };
     if (capFontInp) {
       capFontInp.addEventListener('input', function () {
-        var v = Number(capFontInp.value);
+        var rawStr = String(capFontInp.value ?? '').trim();
+        var v = rawStr === '' ? NaN : Number(rawStr);
         if (Number.isFinite(v) && v >= 8 && v <= 14) {
           applyCapsuleFontUiAndEmit(v, capFontInp, 'input');
         }
       });
       capFontInp.addEventListener('change', function () {
         applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'change');
+      });
+      capFontInp.addEventListener('blur', function () {
+        applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'blur');
       });
     }
     if (capFontDec) {
@@ -5519,23 +5525,30 @@ svg[hidden] {
     var codeCollapseDec = byId(root, 'ag-ns-btn-code-collapse-dec');
     var codeCollapseInc = byId(root, 'ag-ns-btn-code-collapse-inc');
     var applyCodeCollapseThresholdUi = function (rawLines, sourceEl, evType) {
-      var n = Number(rawLines);
+      var rawStr = String(rawLines ?? '').trim();
+      var n = rawStr === '' ? NaN : Number(rawStr);
       if (!Number.isFinite(n)) n = 12;
       var clamped = Math.max(3, Math.min(200, Math.round(n)));
       if (codeCollapseThresholdInp) codeCollapseThresholdInp.value = String(clamped);
+      if (codeCollapseDec) codeCollapseDec.disabled = clamped <= 3;
+      if (codeCollapseInc) codeCollapseInc.disabled = clamped >= 200;
       if (typeof cbs.onChange === 'function') {
         cbs.onChange('codeCollapseThresholdLines', clamped, { sourceEl: sourceEl, eventType: evType });
       }
     };
     if (codeCollapseThresholdInp) {
       codeCollapseThresholdInp.addEventListener('input', function () {
-        var v = Number(codeCollapseThresholdInp.value);
+        var rawStr = String(codeCollapseThresholdInp.value ?? '').trim();
+        var v = rawStr === '' ? NaN : Number(rawStr);
         if (Number.isFinite(v) && v >= 3 && v <= 200) {
           applyCodeCollapseThresholdUi(v, codeCollapseThresholdInp, 'input');
         }
       });
       codeCollapseThresholdInp.addEventListener('change', function () {
         applyCodeCollapseThresholdUi(codeCollapseThresholdInp.value, codeCollapseThresholdInp, 'change');
+      });
+      codeCollapseThresholdInp.addEventListener('blur', function () {
+        applyCodeCollapseThresholdUi(codeCollapseThresholdInp.value, codeCollapseThresholdInp, 'blur');
       });
     }
     if (codeCollapseDec) {
@@ -6183,8 +6196,12 @@ svg[hidden] {
       }
     }
     var ccEnabledNow = settings.codeCollapseEnabled === true;
-    var ccThresholdNow = Number.isFinite(Number(settings.codeCollapseThresholdLines))
-      ? Math.max(3, Math.min(200, Math.round(Number(settings.codeCollapseThresholdLines))))
+    var ccRawStr = settings.codeCollapseThresholdLines === undefined || settings.codeCollapseThresholdLines === null
+      ? ''
+      : String(settings.codeCollapseThresholdLines).trim();
+    var ccParsed = ccRawStr === '' ? NaN : Number(ccRawStr);
+    var ccThresholdNow = Number.isFinite(ccParsed)
+      ? Math.max(3, Math.min(200, Math.round(ccParsed)))
       : 12;
     var ccThresholdInp = byId(root, 'ag-ns-input-codeCollapseThreshold');
     if (ccThresholdInp) {

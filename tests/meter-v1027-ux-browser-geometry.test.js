@@ -58,12 +58,27 @@ class MiniCdp {
         }
       } catch { }
     });
+    this.ws.addEventListener('close', () => {
+      for (const [, p] of this.pending.entries()) {
+        try { p.reject(new Error('CDP WebSocket closed')); } catch { }
+      }
+      this.pending.clear();
+    });
   }
   async connect() { await this.ready; }
-  send(method, params = {}) {
+  send(method, params = {}, timeoutMs = 15000) {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error(`CDP timeout: ${method}`));
+        }
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); resolve(v); },
+        reject: (e) => { clearTimeout(timer); reject(e); }
+      });
       this.ws.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -289,11 +304,24 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       const segVal2 = segAfter2 ? segAfter2.getAttribute('data-om-seg-val') : null;
       const segPressed2 = segAfter2 ? segAfter2.getAttribute('aria-pressed') : null;
 
+      // 3) 上下文浏览器分类树节点 ArrowDown 漫游 + 点击展开触发 renderAll() 后焦点精准留在同一节点
+      const firstTreeHdr = document.querySelector('[data-om-tree-key]');
+      firstTreeHdr.focus();
+      firstTreeHdr.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const secondTreeHdr = document.activeElement;
+      const movedTreeKey = secondTreeHdr ? secondTreeHdr.getAttribute('data-om-tree-key') : null;
+      const treeMoved = Boolean(movedTreeKey && movedTreeKey !== firstTreeHdr.getAttribute('data-om-tree-key'));
+      secondTreeHdr.click();
+      const afterExpandEl = document.activeElement;
+      const treeFocusKeptAfterExpand = Boolean(afterExpandEl && afterExpandEl.getAttribute('data-om-tree-key') === movedTreeKey);
+      const treeExpandedAfterClick = afterExpandEl ? afterExpandEl.getAttribute('aria-expanded') : null;
+
       return {
         before, afterLeft, afterHome, afterEnd,
         cmdFocusKept, cmdValAfterInput, cmdCaretAfterInput,
         cmdFocusKeptAfterEsc, cmdValAfterEsc,
-        segVal1, segPressed1, segVal2, segPressed2
+        segVal1, segPressed1, segVal2, segPressed2,
+        treeMoved, treeFocusKeptAfterExpand, treeExpandedAfterClick
       };
     })()`);
     assert.deepEqual(kbd, {
@@ -309,7 +337,10 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       segVal1: 'duration',
       segPressed1: 'true',
       segVal2: 'tps',
-      segPressed2: 'true'
+      segPressed2: 'true',
+      treeMoved: true,
+      treeFocusKeptAfterExpand: true,
+      treeExpandedAfterClick: 'true'
     });
   } finally {
     cleanup();

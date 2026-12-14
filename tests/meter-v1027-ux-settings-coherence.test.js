@@ -84,3 +84,10 @@ test('1.6 全量 Composer Glow 滑块 aria-labelledby/aria-valuetext、自动切
   assert.match(dashSrc, /closeCockpitWidgetManager\(\{ restoreFocus: true \}\);/, '驾驶舱卡片管理弹层按 Escape 关闭后必须将焦点归还触发按钮');
   assert.match(dashSrc, /el\('btn-ctx-widget-mgr'\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, 'closeCockpitWidgetManager restoreFocus 必须安全聚焦 #btn-ctx-widget-mgr');
 });
+
+test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number("") === 0 误钳下界）与代码块折叠按钮边界禁用', () => {
+  assert.match(CONTEXT_UI_SRC, /var applyCapsuleFontUiAndEmit = function \(rawPx, sourceEl, evType\) \{\s*var rawStr = String\(rawPx \?\? ''\)\.trim\(\);\s*var n = rawStr === '' \? NaN : Number\(rawStr\);/, '五槽位胶囊字号清空失焦必须回退默认 10px 而非被 Number("")===0 误钳为 8px');
+  assert.match(CONTEXT_UI_SRC, /var applyCodeCollapseThresholdUi = function \(rawLines, sourceEl, evType\) \{\s*var rawStr = String\(rawLines \?\? ''\)\.trim\(\);\s*var n = rawStr === '' \? NaN : Number\(rawStr\);/, '代码块自动折叠行数清空失焦必须回退默认 12 行而非被 Number("")===0 误钳为 3 行');
+  assert.match(CONTEXT_UI_SRC, /if \(codeCollapseDec\) codeCollapseDec\.disabled = clamped <= 3;\s*if \(codeCollapseInc\) codeCollapseInc\.disabled = clamped >= 200;/, '代码块自动折叠步进按钮必须在到达 3/200 边界时即时同步 disabled 态');
+  assert.match(CONTEXT_UI_SRC, /var commitCompactPct = function \(\) \{\s*var rawStr = String\(inp\.value \?\? ''\)\.trim\(\);\s*var n = rawStr === '' \? NaN : Number\(rawStr\);/, '自动压缩阈值清空失焦必须回退默认 85% 而非误钳为 50%');
+});

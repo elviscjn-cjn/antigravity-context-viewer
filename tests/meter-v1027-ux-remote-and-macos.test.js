@@ -715,3 +715,38 @@ test('3.13 Issue #230: macOS nvm alias/default 优先、FNM_MULTISHELL_PATH 与�
   assert.equal(envHit.source, 'nvm_env');
   assert.equal(envHit.nodePath, nvmEnvBin);
 });
+
+test('3.14 Issue #242: MCP 内部未捕获异常转标准脱敏 -32603 防 Stdio 挂死 + 手机端 HTML 响应式表格横滑容器', async () => {
+  const { PassThrough } = require('node:stream');
+  const inStream = new PassThrough();
+  const outChunks = [];
+  const outStream = new PassThrough();
+  outStream.on('data', (c) => outChunks.push(c));
+
+  const transport = mcp.createMcpStdioTransport({
+    input: inStream,
+    output: outStream,
+    accountsManager: {
+      async getPublicState() {
+        throw new Error('backend crashed for secret.owner@example.com with ya29.secretLeakToken99999999');
+      }
+    }
+  });
+  inStream.write('{"jsonrpc":"2.0","id":91,"method":"tools/call","params":{"name":"get_accounts_quota","arguments":{}}}\n');
+  inStream.write('{"jsonrpc":"2.0","id":92,"method":"ping"}\n');
+  await transport.flush();
+  transport.destroy();
+
+  const lines = Buffer.concat(outChunks).toString('utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2, '内部异常后必须返回标准 -32603 响应且不阻断后续帧');
+  assert.equal(lines[0].id, 91);
+  assert.equal(lines[0].error.code, -32603);
+  assert.equal(lines[0].error.message.includes('secret.owner@example.com'), false, '-32603 错误消息严禁泄漏明文邮箱');
+  assert.equal(lines[0].error.message.includes('ya29.secretLeakToken'), false, '-32603 错误消息严禁泄漏 OAuth 令牌');
+  assert.equal(lines[1].id, 92);
+
+  // 手机端窄屏 HTML 必须包含 .table-wrap 横向滚动容器
+  const html = mcp.renderRemoteAccountsMcpAppHtml({ accounts: [] });
+  assert.match(html, /class="table-wrap"/);
+  assert.match(html, /\.table-wrap\s*\{[^}]*overflow-x:\s*auto/);
+});
