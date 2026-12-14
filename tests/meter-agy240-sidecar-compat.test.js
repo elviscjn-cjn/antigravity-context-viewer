@@ -387,8 +387,8 @@ test('2.40 兼容 6: #csb-group-daily 点击固定打开不被 mouseenter/focus 
   assert.ok(
     mainSrc.includes('let csbDailyPinned = false;')
       && mainSrc.includes('if (csbDailyPinned && open)')
-      && mainSrc.includes('csbDailyPinned = true;'),
-    '#csb-group-daily 必须使用 csbDailyPinned 状态避免 mouseenter/focus 打开后立即被 click 关闭'
+      && mainSrc.includes("updateAndShowCsbMiniCard('daily', csbDailyBtn);\n        csbDailyPinned = true;"),
+    '#csb-group-daily 必须在 updateAndShowCsbMiniCard 之后设置 csbDailyPinned = true，避免被 closeAllCsbMiniCards 立即复位'
   );
   assert.ok(
     mainSrc.includes('applySidecarQuotaSnapshot:') && sidecarMainSrc.includes('embeddedHost?.broadcastQuotaSnapshot'),
