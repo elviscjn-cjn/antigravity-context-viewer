@@ -83,7 +83,30 @@ export function isSidecarLeaseActive({ leasePath = '', nowMs = Date.now(), isAli
   }
 }
 
+const VALID_LOG_LEVELS = new Set(['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency']);
+
+function scrubEntryErrorToken(text) {
+  return String(text || '')
+    .replace(/\b(?:ya29\.[A-Za-z0-9._-]{8,}|1\/\/[A-Za-z0-9._-]{8,}|GOCSPX-[A-Za-z0-9._-]{6,}|sk-[A-Za-z0-9_-]{10,}|Bearer\s+[A-Za-z0-9._-]{8,})\b/gi, '[REDACTED]')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]')
+    .slice(0, 120);
+}
+
 export function handleMcpJsonRpcMessage(msg) {
+  if (Array.isArray(msg)) {
+    if (msg.length === 0) {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request: empty batch' } };
+    }
+    if (msg.length > 50) {
+      return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request: batch size exceeds limit (50)' } };
+    }
+    const out = [];
+    for (const item of msg) {
+      const r = handleMcpJsonRpcMessage(item);
+      if (r) out.push(r);
+    }
+    return out.length ? out : null;
+  }
   if (!msg || typeof msg !== 'object') return null;
   const { id, method, params } = msg;
   const hasId = id !== undefined && id !== null;
@@ -113,6 +136,14 @@ export function handleMcpJsonRpcMessage(msg) {
     return hasId ? { jsonrpc: '2.0', id, result: {} } : null;
   }
 
+  if (method === 'logging/setLevel') {
+    const lvl = typeof params?.level === 'string' ? params.level.trim().toLowerCase() : '';
+    if (!VALID_LOG_LEVELS.has(lvl)) {
+      return hasId ? { jsonrpc: '2.0', id, error: { code: -32602, message: 'Invalid params: unsupported logging level' } } : null;
+    }
+    return hasId ? { jsonrpc: '2.0', id, result: {} } : null;
+  }
+
   if (method === 'tools/list') {
     return hasId ? { jsonrpc: '2.0', id, result: { tools: [] } } : null;
   }
@@ -133,7 +164,7 @@ export function handleMcpJsonRpcMessage(msg) {
     return {
       jsonrpc: '2.0',
       id,
-      error: { code: -32601, message: `Method not found: ${String(method || '')}` }
+      error: { code: -32601, message: `Method not found: ${scrubEntryErrorToken(method)}` }
     };
   }
   return null;
@@ -186,51 +217,140 @@ export function createMcpEntryTransport(options = {}) {
     }
   }
 
-  let buffer = '';
+  const maxFrameBytes = Math.max(4096, Number(options.maxFrameBytes) || 1024 * 1024);
+  const maxBufferBytes = maxFrameBytes + 4096;
+  let buffer = Buffer.alloc(0);
+  let detectedFraming = 'ndjson';
   let closed = false;
-  const writeMsg = (obj) => {
+  const writeMsg = (obj, mode = detectedFraming) => {
     if (closed || !obj) return;
     try {
-      output.write(`${JSON.stringify(obj)}\n`);
+      const json = JSON.stringify(obj);
+      if (mode === 'content-length') {
+        const byteLen = Buffer.byteLength(json, 'utf8');
+        output.write(`Content-Length: ${byteLen}\r\n\r\n${json}`);
+      } else {
+        output.write(`${json}\n`);
+      }
     } catch {
       closed = true;
-      buffer = '';
+      buffer = Buffer.alloc(0);
     }
   };
-  const processLine = (rawLine) => {
-    const line = String(rawLine || '').replace(/^\uFEFF/, '').trim();
+  const processRawJson = (rawText, mode) => {
+    const line = String(rawText || '').replace(/^\uFEFF/, '').trim();
     if (!line) return;
     try {
       const msg = JSON.parse(line);
-      writeMsg(handleMcpJsonRpcMessage(msg));
+      writeMsg(handleMcpJsonRpcMessage(msg), mode);
     } catch {
       writeMsg({
         jsonrpc: '2.0',
         id: null,
         error: { code: -32700, message: 'Parse error' }
-      });
+      }, mode);
+    }
+  };
+  const findHeaderSep = (buf) => {
+    const crlf = buf.indexOf('\r\n\r\n');
+    const lf = buf.indexOf('\n\n');
+    if (crlf !== -1 && (lf === -1 || crlf < lf)) return { idx: crlf, len: 4 };
+    if (lf !== -1) return { idx: lf, len: 2 };
+    return { idx: -1, len: 0 };
+  };
+  const drainBuffer = () => {
+    while (!closed && buffer.length > 0) {
+      if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+        buffer = buffer.subarray(3);
+      }
+      let lead = 0;
+      while (lead < buffer.length && (buffer[lead] === 0x0d || buffer[lead] === 0x0a)) lead += 1;
+      if (lead > 0) buffer = buffer.subarray(lead);
+      if (buffer.length === 0) break;
+
+      const headSlice = buffer.subarray(0, Math.min(64, buffer.length)).toString('ascii');
+      if (/^(Content-Length|Content-Type)\s*:/i.test(headSlice)) {
+        const sep = findHeaderSep(buffer);
+        if (sep.idx === -1) {
+          if (buffer.length > maxBufferBytes) {
+            buffer = Buffer.alloc(0);
+            writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, 'content-length');
+          }
+          break;
+        }
+        const headerText = buffer.subarray(0, sep.idx).toString('ascii');
+        let parsedLen = null;
+        let headerInvalid = false;
+        for (const hLine of headerText.split(/\r?\n/)) {
+          if (!/^Content-Length\s*:/i.test(hLine)) continue;
+          const strictMatch = hLine.match(/^Content-Length\s*:\s*(\d+)\s*$/i);
+          if (!strictMatch) {
+            headerInvalid = true;
+            break;
+          }
+          const val = Number(strictMatch[1]);
+          if (parsedLen !== null && parsedLen !== val) {
+            headerInvalid = true;
+            break;
+          }
+          parsedLen = val;
+        }
+        const bodyLen = (!headerInvalid && parsedLen !== null) ? parsedLen : -1;
+        if (!Number.isFinite(bodyLen) || bodyLen < 0 || bodyLen > maxFrameBytes) {
+          buffer = Buffer.alloc(0);
+          writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Content-Length header' } }, 'content-length');
+          break;
+        }
+        const totalLen = sep.idx + sep.len + bodyLen;
+        if (buffer.length < totalLen) break;
+        const bodyText = buffer.subarray(sep.idx + sep.len, totalLen).toString('utf8');
+        buffer = buffer.subarray(totalLen);
+        detectedFraming = 'content-length';
+        processRawJson(bodyText, 'content-length');
+        continue;
+      }
+
+      const nlIdx = buffer.indexOf(0x0a);
+      if (nlIdx === -1) {
+        if (buffer.length > maxFrameBytes) {
+          buffer = Buffer.alloc(0);
+          writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, 'ndjson');
+        }
+        break;
+      }
+      if (nlIdx > maxFrameBytes) {
+        buffer = buffer.subarray(nlIdx + 1);
+        writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, 'ndjson');
+        continue;
+      }
+      const lineText = buffer.subarray(0, nlIdx).toString('utf8');
+      buffer = buffer.subarray(nlIdx + 1);
+      detectedFraming = 'ndjson';
+      processRawJson(lineText, 'ndjson');
     }
   };
   const onData = (chunk) => {
     if (closed) return;
-    buffer += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
-    if (buffer.charCodeAt(0) === 0xfeff) buffer = buffer.slice(1);
-    let newlineIdx;
-    while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, newlineIdx);
-      buffer = buffer.slice(newlineIdx + 1);
-      processLine(line);
-    }
+    const bufChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+    buffer = buffer.length ? Buffer.concat([buffer, bufChunk]) : bufChunk;
+    drainBuffer();
   };
   const onEnd = () => {
-    if (closed || !buffer) return;
-    const rem = buffer;
-    buffer = '';
-    processLine(rem);
+    if (closed || buffer.length === 0) return;
+    if (buffer.length > maxFrameBytes) {
+      buffer = Buffer.alloc(0);
+      writeMsg({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Payload exceeds maximum frame size' } }, detectedFraming);
+      return;
+    }
+    const rem = buffer.toString('utf8').replace(/^\uFEFF/, '').trim();
+    buffer = Buffer.alloc(0);
+    if (rem && !/^(Content-Length|Content-Type)\s*:/i.test(rem)) {
+      processRawJson(rem, detectedFraming);
+    }
   };
   const onError = () => {
     closed = true;
-    buffer = '';
+    buffer = Buffer.alloc(0);
   };
   input.on('data', onData);
   input.on?.('end', onEnd);
@@ -240,7 +360,7 @@ export function createMcpEntryTransport(options = {}) {
     flush: () => Promise.resolve(),
     destroy() {
       closed = true;
-      buffer = '';
+      buffer = Buffer.alloc(0);
       try { input.off?.('data', onData); } catch { }
       try { input.off?.('end', onEnd); } catch { }
       try { input.off?.('error', onError); } catch { }

@@ -1843,3 +1843,71 @@ test('v1.0.29 切片54：MCP resetAt 秒/毫秒时间戳归一与脏串拦截 + 
   assert.ok(fspSrc.includes('if (st.lastMotionFrameTs > 0 && (now - st.lastMotionFrameTs) < minStepMs)'), '高刷屏未满步长时需快速短路避免 DOM/账本轮询');
   assert.ok(fspSrc.includes('st.animSec += clampNum((now - prevTs) / 1000, 0, 0.2)'), '需钳制单步相位增量防休眠唤醒波形跳变');
 });
+
+test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱敏/批处理 + macOS resignIfNeeded 二级 entitlements 降级 + 速度对比页容器查询', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+  const entryMod = await import(pathToFileURL(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs')).href);
+
+  // 1. mcp-entry 默认保活模式支持 Content-Length 帧（含多字节 UTF-8）、logging/setLevel、批量请求与未知方法脱敏
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const chunks = [];
+  output.on('data', (c) => chunks.push(c.toString('utf8')));
+  const tr = entryMod.createMcpEntryTransport({ input, output, enableRemoteControl: false });
+
+  const sendFramed = (obj) => {
+    const body = JSON.stringify(obj);
+    input.write(`Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n${body}`);
+  };
+  sendFramed({ jsonrpc: '2.0', id: 5501, method: 'initialize', params: { protocolVersion: '2025-03-26', clientInfo: { name: '中文客户端' } } });
+  sendFramed({ jsonrpc: '2.0', id: 5502, method: 'logging/setLevel', params: { level: 'warning' } });
+  sendFramed({ jsonrpc: '2.0', id: 5503, method: 'unknown/ya29.SECRETTOKEN123456' });
+  sendFramed([
+    { jsonrpc: '2.0', id: 5504, method: 'ping' },
+    { jsonrpc: '2.0', id: 5505, method: 'tools/list' }
+  ]);
+  await tr.flush();
+  const rawOut = chunks.join('');
+  assert.ok(rawOut.includes('Content-Length:') && rawOut.includes('"id":5501') && rawOut.includes('context-meter-host'), '默认保活模式必须正确响应 Content-Length 帧');
+  assert.ok(rawOut.includes('"id":5502') && rawOut.includes('"result":{}'), '默认保活模式需支持 logging/setLevel');
+  assert.ok(rawOut.includes('"id":5503') && !rawOut.includes('ya29.SECRETTOKEN'), '保活模式未知方法报错必须脱敏 OAuth 令牌');
+  assert.ok(rawOut.includes('"id":5504') && rawOut.includes('"tools":[]'), '保活模式需支持 JSON-RPC 批量请求且保持零工具面');
+  tr.destroy();
+
+  // 2. macOS resignMacAppBundleIfNeeded 命中 detritus -> xattr -cr 后二次命中 entitlements 报错自动二级降级
+  const calls = [];
+  let signAttempt = 0;
+  const r2 = macUtils.resignMacAppBundleIfNeeded('/Applications/Antigravity.app', {
+    isMacAppBundle: true,
+    appBundlePath: '/Applications/Antigravity.app',
+    signatureStatus: 'signed',
+    teamIdentifier: 'EQHXZ8M8AV'
+  }, {
+    _platform: 'darwin',
+    _execFileSync: (bin, args) => {
+      calls.push([bin, ...args]);
+      if (bin === 'codesign' && args[0] === '--verify') {
+        if (signAttempt < 3) throw new Error('a sealed resource is missing or invalid');
+        return '';
+      }
+      if (bin === 'codesign' && args[0] === '--force') {
+        signAttempt += 1;
+        if (signAttempt === 1) throw new Error('resource fork, Finder information, or similar detritus not allowed');
+        if (signAttempt === 2) throw new Error('entitlements could not be preserved');
+        return '';
+      }
+      if (bin === 'xattr') return '';
+      return '';
+    }
+  });
+  assert.equal(r2.ok, true, 'xattr 清场后二次遇 entitlements 报错应二级降级重签成功');
+  assert.equal(r2.recovered, true);
+  assert.ok(r2.recoverySteps.includes('cleared_xattr_detritus'));
+  assert.ok(r2.recoverySteps.includes('fallback_without_preserve_entitlements_after_detritus'));
+  assert.ok(calls.some((c) => c[0] === 'codesign' && c[1] === '--force' && !c.includes('--preserve-metadata=entitlements')));
+
+  // 3. 模型速度对比页启用 @container ag-spd-root 窄容器自适应与减动效契约
+  const spdSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'model-speed-compare.js'), 'utf8');
+  assert.ok(spdSrc.includes('container-name: ag-spd-root;') && spdSrc.includes('@container ag-spd-root (max-width: 820px)'));
+  assert.ok(spdSrc.includes('prefers-reduced-motion: reduce'));
+});
