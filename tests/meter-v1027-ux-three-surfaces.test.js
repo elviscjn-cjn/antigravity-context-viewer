@@ -61,7 +61,7 @@ test('2.1 Context Anatomy：容器查询替换视口 @media，补齐窄栏 520px
   assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 920px\)/, '必须使用 @container om-ctx (max-width: 920px) 控制双列退化单列');
   assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 520px\)/, '必须提供 520px 窄栏 Donut 纵向堆叠与单列图例精修');
   assert.match(CTX_INSP_SRC, /@container om-ctx \(max-width: 360px\)/, '必须提供 360px 极窄栏 KPI 单列兜底');
-  assert.match(CTX_INSP_SRC, /\.om-ctx-tbar:focus-visible,[\s\S]{0,220}outline:\s*1\.5px solid var\(--om-accent\)/, '交互柱条与按钮必须具备清晰 :focus-visible 焦点环');
+  assert.match(CTX_INSP_SRC, /\.om-ctx-tbar:focus-visible,[\s\S]{0,320}outline:\s*1\.5px solid var\(--om-accent\)/, '交互柱条与按钮必须具备清晰 :focus-visible 焦点环');
 });
 
 test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Home / End 键盘步进并同步详情卡', () => {
@@ -254,6 +254,13 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /e\.altKey && !e\.ctrlKey && !e\.metaKey && !inInput && st\.fsId && \(e\.key === 'ArrowLeft' \|\| e\.key === 'ArrowRight'\)/, '全屏单卡模式必须支持 Alt+ArrowLeft / Alt+ArrowRight 切换 12 卡');
   assert.match(FSP_SRC, /!inInput && st\.drawerOpen && \(e\.key === '\[' \|\| e\.key === '\]'\)/, '抽屉聚焦 req/step 必须支持 [ / ] 快速前后步进');
   assert.match(FSP_SRC, /addL\(pbar,\s*'keydown',/, '预设栏必须支持 ArrowLeft / ArrowRight / Home / End 键盘漫游');
+  assert.match(FSP_SRC, /data-fsp-sort="\$\{escHtml\(tableId\)\}:\$\{escHtml\(col\.key\)\}" tabindex="0"/, '可排序表头必须具备 tabindex="0" 可键盘聚焦');
+  assert.match(FSP_SRC, /aria-sort="\$\{isSort \? \(sortCfg\.dir === 'asc' \? 'ascending' : 'descending'\) : 'none'\}"/, '可排序表头必须输出规范 aria-sort 状态');
+  assert.match(FSP_SRC, /const sortTh = e\.target\?\.closest\?\.\('th\[data-fsp-sort\]'\);[\s\S]{0,320}toggleSort\(tid, colKey\);/, '可排序表头必须支持 Enter / Space 键盘触发排序');
+  assert.match(FSP_SRC, /const fsBtn = e\.target\?\.closest\?\.\('#fsp-fsbar button'\);/, '全屏单卡切换条必须支持左右方向键键盘漫游');
+  assert.match(CTX_INSP_SRC, /\.om-ctx-treemap-cell:focus-visible,/, 'Context Anatomy 方块图单元格必须具备 :focus-visible 焦点环');
+  assert.match(CTX_INSP_SRC, /cell\.setAttribute\('aria-pressed',\s*st\.brFocusGroup === rect\.key \? 'true' : 'false'\);/, '方块图单元格必须输出 aria-pressed 状态');
+  assert.match(CTX_INSP_SRC, /const allHdrs = host\.querySelectorAll \? Array\.from\(host\.querySelectorAll\('\.om-ctx-tree-hdr'\)\) : \[\];/, 'Context Anatomy 树节点必须支持 ArrowUp / ArrowDown 焦点漫游');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

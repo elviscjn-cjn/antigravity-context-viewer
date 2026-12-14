@@ -738,6 +738,7 @@ function omCtxEnsureStyles(containerEl) {
     .om-ctx-seg-btn:focus-visible,
     .om-ctx-og-item:focus-visible,
     .om-ctx-tree-hdr:focus-visible,
+    .om-ctx-treemap-cell:focus-visible,
     .om-ctx-timeline-chart:focus-visible {
       outline: 1.5px solid var(--om-accent);
       outline-offset: 1px;
@@ -2321,6 +2322,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           cell.type = 'button';
           cell.className = 'om-ctx-treemap-cell';
           cell.setAttribute('data-om-treemap-key', rect.key);
+          cell.setAttribute('aria-pressed', st.brFocusGroup === rect.key ? 'true' : 'false');
           cell.style.left = `${((rect.x / 320) * 100).toFixed(2)}%`;
           cell.style.top = `${((rect.y / 150) * 100).toFixed(2)}%`;
           cell.style.width = `${((rect.w / 320) * 100).toFixed(2)}%`;
@@ -2354,6 +2356,16 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         const row = doc.createElement('button');
         row.type = 'button';
         row.className = 'om-ctx-tree-hdr';
+        row.addEventListener('keydown', (ev) => {
+          const k = String(ev?.key || '');
+          if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+          const allHdrs = host.querySelectorAll ? Array.from(host.querySelectorAll('.om-ctx-tree-hdr')) : [];
+          const idx = allHdrs.indexOf(row);
+          if (idx < 0 || allHdrs.length < 2) return;
+          ev.preventDefault?.();
+          const next = k === 'Home' ? 0 : (k === 'End' ? allHdrs.length - 1 : Math.max(0, Math.min(allHdrs.length - 1, idx + (k === 'ArrowDown' ? 1 : -1))));
+          allHdrs[next]?.focus?.({ preventScroll: true });
+        });
         row.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         const left = doc.createElement('span');
         left.className = 'om-ctx-legend-left';

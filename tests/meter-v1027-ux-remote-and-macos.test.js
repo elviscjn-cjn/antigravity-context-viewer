@@ -362,3 +362,45 @@ test('3.5 Issue #242: MCP Stdio 传输层支持 Content-Length 半包/粘包、N
   assert.equal(ndLines[1].id, 21);
   assert.equal(ndLines[1].result.tools.length, 2);
 });
+
+test('3.6 Issue #230: Homebrew Cellar 路径自动归一到同前缀稳定入口，版本不一致时安全保留原路径', () => {
+  // 1) Apple Silicon Cellar -> /opt/homebrew/bin/node (同版本自动归一)
+  const armRes = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/opt/homebrew/Cellar/node/24.14.0/bin/node',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => ['/opt/homebrew/Cellar/node/24.14.0/bin/node', '/opt/homebrew/bin/node'].includes(String(p).replace(/\\/g, '/')),
+    _readdirSync: () => [],
+    _execFileSync: () => 'v24.14.0\n'
+  });
+  assert.equal(armRes.ok, true);
+  assert.equal(armRes.nodePath, '/opt/homebrew/bin/node');
+  assert.equal(armRes.resolvedFromCellar, '/opt/homebrew/Cellar/node/24.14.0/bin/node');
+
+  // 2) Intel node@22 Cellar -> /usr/local/opt/node@22/bin/node (避免命中 /usr/local/bin/node 的其他版本)
+  const kegRes = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/usr/local/Cellar/node@22/22.14.0/bin/node',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => [
+      '/usr/local/Cellar/node@22/22.14.0/bin/node',
+      '/usr/local/opt/node@22/bin/node',
+      '/usr/local/bin/node'
+    ].includes(String(p).replace(/\\/g, '/')),
+    _readdirSync: () => [],
+    _execFileSync: (bin) => (String(bin).replace(/\\/g, '/') === '/usr/local/bin/node' ? 'v24.0.0\n' : 'v22.14.0\n')
+  });
+  assert.equal(kegRes.ok, true);
+  assert.equal(kegRes.nodePath, '/usr/local/opt/node@22/bin/node');
+  assert.equal(kegRes.resolvedFromCellar, '/usr/local/Cellar/node@22/22.14.0/bin/node');
+
+  // 3) 稳定入口指向不同版本时绝不错误切换
+  const mismatch = macUtils.preferStableMacNodeAlias('/opt/homebrew/Cellar/node/24.14.0/bin/node', 'v24.14.0', {
+    _existsSync: () => true,
+    _execFileSync: () => 'v22.9.0\n'
+  });
+  assert.equal(mismatch.nodePath, '/opt/homebrew/Cellar/node/24.14.0/bin/node');
+  assert.equal(mismatch.resolvedFromCellar, null);
+});

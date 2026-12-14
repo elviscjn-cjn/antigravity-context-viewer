@@ -104,6 +104,16 @@ async function launchChromiumPage(html) {
       res.end(fs.readFileSync(path.join(ROOT, 'src/renderer/host-settings.js'), 'utf8'));
       return;
     }
+    if (urlPath === '/full-session-panel.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(ROOT, 'src/renderer/full-session-panel.js'), 'utf8'));
+      return;
+    }
+    if (urlPath === '/styles.css') {
+      res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(ROOT, 'src/renderer/styles.css'), 'utf8'));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(html);
   });
@@ -494,6 +504,144 @@ test('4.3 真实 Chromium: 宿主设置弹窗动态缩放后 ResizeObserver 自�
     assert.equal(out.midRightPaneAttr, 'true', '右栏宿主容器必须标记 data-ag-cm-right-pane');
     assert.equal(out.midOverflowY, 'hidden', '右栏宿主容器 overflow-y 必须被压平为 hidden');
     assert.equal(out.pageOverflowY, 'auto', '外层插件设置页必须保持唯一 overflow-y: auto 滚动视口');
+  } finally {
+    cleanup();
+  }
+});
+
+test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排序表头 Enter 键盘排序与 320px/640px/1180px 零溢出自适应', async (t) => {
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN" class="dark"><head><meta charset="utf-8" />
+<link rel="stylesheet" href="/styles.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1400px; height: 900px; background: #14171c; color: #ececef; overflow: hidden; }
+  #panel { width: 1180px; height: 860px; overflow-y: auto; overflow-x: hidden; position: relative; }
+  #pane-ctx-session { width: 100%; min-height: 100%; }
+</style>
+<script src="/core.js"></script>
+<script src="/full-session-panel.js"></script>
+</head><body>
+  <div id="panel" data-display-mode="full">
+    <div id="pane-ctx-session">
+      <div id="fsp-root" class="fsp-root">
+        <div id="fsp-topchrome" class="fsp-topchrome">
+          <div id="fsp-pbar" class="fsp-pbar"></div>
+          <div id="fsp-guide" class="fsp-guide fsp-hide"></div>
+          <div id="fsp-fsbar" class="fsp-fsbar"></div>
+          <div id="fsp-fbar" class="fsp-fbar"></div>
+        </div>
+        <div id="fsp-stage" class="fsp-stage">
+          <div id="fsp-grid" class="fsp-grid"></div>
+        </div>
+        <aside id="fsp-drawer" class="fsp-drawer">
+          <div class="fsp-dh"></div>
+          <div class="fsp-dmode"></div>
+          <div class="fsp-dcrumb"></div>
+          <div class="fsp-db"></div>
+        </aside>
+        <div id="fsp-custpop" class="fsp-custpop"></div>
+        <div id="fsp-qpop" class="fsp-qpop"></div>
+        <div id="fsp-tip" class="fsp-tip"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const fsp = window.__AGFullSessionPanel;
+    const now = Date.now();
+    const ctrl = fsp.createFullSessionPanelController({
+      getShadowRoot: () => document,
+      getPanelEl: () => document.getElementById('panel'),
+      getHostEl: () => document.getElementById('panel'),
+      t: (k) => k,
+      getLang: () => 'zh-CN'
+    });
+    ctrl.mount();
+    ctrl.updateData({
+      scan: {
+        session: {
+          id: 'fsp-kbd-bench',
+          title: 'FSP Keyboard Bench',
+          model: 'gemini-2.5-pro',
+          contextUsed: 92000,
+          contextLimit: 200000,
+          requests: [
+            { stepIndex: 2, turnIndex: 1, timestamp: now - 30000, model: 'gemini-2.5-pro', inputTokens: 20000, cacheReadTokens: 12000, outputTokens: 1200, thinkingTokens: 300, durationSec: 4.5, ttftSec: 0.7 },
+            { stepIndex: 4, turnIndex: 2, timestamp: now - 18000, model: 'gemini-2.5-pro', inputTokens: 36000, cacheReadTokens: 40000, outputTokens: 2100, thinkingTokens: 500, durationSec: 8.2, ttftSec: 0.9 },
+            { stepIndex: 6, turnIndex: 3, timestamp: now - 6000, model: 'gemini-2.5-pro', inputTokens: 28000, cacheReadTokens: 64000, outputTokens: 1800, thinkingTokens: 400, durationSec: 6.1, ttftSec: 0.8 }
+          ]
+        }
+      }
+    });
+    window.__fspCtrl = ctrl;
+  </script>
+</body></html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const res = await cdp.eval(`(async () => {
+      const panel = document.getElementById('panel');
+      const widthChecks = [];
+      for (const w of [320, 640, 1180]) {
+        panel.style.width = w + 'px';
+        await new Promise((r) => setTimeout(r, 120));
+        const stage = document.getElementById('fsp-stage');
+        const cards = Array.from(document.querySelectorAll('#fsp-grid .fsp-card')).filter((c) => !c.hidden);
+        const stageRect = stage.getBoundingClientRect();
+        let maxOverflow = 0;
+        for (const c of cards) {
+          const r = c.getBoundingClientRect();
+          const ov = r.right - stageRect.right;
+          if (ov > maxOverflow) maxOverflow = ov;
+        }
+        widthChecks.push({ w, cardCount: cards.length, maxOverflow: Math.round(maxOverflow) });
+      }
+
+      // 进入全屏单卡模式并用 Alt+ArrowRight / Alt+ArrowLeft 切换全屏卡
+      const reqCardHdr = document.querySelector('.fsp-card[data-fsp-id="request-cost"] .fsp-h');
+      reqCardHdr.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 60));
+      const fsInit = document.querySelector('#fsp-fsbar .fsp-fspill.fsp-on')?.getAttribute('data-fsp-fsgo') || null;
+      const fsInitAria = document.querySelector('#fsp-fsbar .fsp-fspill.fsp-on')?.getAttribute('aria-pressed') || null;
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 60));
+      const fsAfterRight = document.querySelector('#fsp-fsbar .fsp-fspill.fsp-on')?.getAttribute('data-fsp-fsgo') || null;
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 60));
+      const fsAfterLeft = document.querySelector('#fsp-fsbar .fsp-fspill.fsp-on')?.getAttribute('data-fsp-fsgo') || null;
+
+      // 在 request-cost 表格表头上按 Enter 触发键盘排序并验证 aria-sort 更新
+      const sortTh = document.querySelector('th[data-fsp-sort]');
+      const sortTabIdx = sortTh ? sortTh.getAttribute('tabindex') : null;
+      const sortBefore = sortTh ? sortTh.getAttribute('aria-sort') : null;
+      const sortKey = sortTh ? sortTh.getAttribute('data-fsp-sort') : null;
+      if (sortTh) {
+        sortTh.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      const sortThAfter = sortKey ? document.querySelector('th[data-fsp-sort="' + sortKey + '"]') : null;
+      const sortAfter = sortThAfter ? sortThAfter.getAttribute('aria-sort') : null;
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter };
+    })()`);
+
+    for (const chk of res.widthChecks) {
+      assert.ok(chk.cardCount >= 4, `宽度 ${chk.w}px 必须渲染出可见卡片`);
+      assert.ok(chk.maxOverflow <= 2, `宽度 ${chk.w}px 卡片不得向右溢出 stage: maxOverflow=${chk.maxOverflow}px`);
+    }
+    assert.equal(res.fsInit, 'request-cost', '双击标题必须进入 request-cost 单卡全屏');
+    assert.equal(res.fsInitAria, 'true', '全屏激活药丸必须设置 aria-pressed="true"');
+    assert.notEqual(res.fsAfterRight, res.fsInit, 'Alt+ArrowRight 必须切换到下一张全屏卡');
+    assert.equal(res.fsAfterLeft, res.fsInit, 'Alt+ArrowLeft 必须切回原全屏卡');
+    assert.equal(res.sortTabIdx, '0', '可排序表头必须可键盘聚焦 tabindex="0"');
+    assert.notEqual(res.sortAfter, res.sortBefore, `表头按 Enter 必须切换 aria-sort 状态 (before=${res.sortBefore}, after=${res.sortAfter})`);
   } finally {
     cleanup();
   }

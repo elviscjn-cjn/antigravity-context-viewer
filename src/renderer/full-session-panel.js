@@ -1494,9 +1494,12 @@
         const arrow = isSort
           ? `<span class="fsp-sarr">${sortCfg.dir === 'desc' ? '▼' : '▲'}</span>`
           : (isEmph && st.spotlight ? '<span class="fsp-sarr fsp-sarr-spot">✦</span>' : '');
-        const attr = tableId ? ` data-fsp-sort="${escHtml(tableId)}:${escHtml(col.key)}"` : '';
+        const attr = tableId ? ` data-fsp-sort="${escHtml(tableId)}:${escHtml(col.key)}" tabindex="0"` : '';
+        const ariaSort = tableId
+          ? ` aria-sort="${isSort ? (sortCfg.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"`
+          : '';
         const colCls = [col.cls || '', isEmph ? 'fsp-emph' : ''].filter(Boolean).join(' ');
-        return `<th${colCls ? ` class="${colCls}"` : ''}${attr} title="${escHtml(tr('fsp.sortTip', { col: col.label }))}">${escHtml(col.label)}${arrow}</th>`;
+        return `<th${colCls ? ` class="${colCls}"` : ''}${attr}${ariaSort} title="${escHtml(tr('fsp.sortTip', { col: col.label }))}">${escHtml(col.label)}${arrow}</th>`;
       }).join('');
 
       let tbody = '';
@@ -6511,7 +6514,7 @@
       }
       fb.innerHTML = `<button id="fsp-fsback" type="button" data-fsp-act="exitfs">${escHtml(tr('fsp.fs.backFull'))}</button>`
         + `<span class="fsp-mu">${escHtml(tr('fsp.fs.switchLabel'))}</span>`
-        + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}">${escHtml(tr(m.titleKey))}</button>`).join('')
+        + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}" aria-pressed="${st.fsId === m.id ? 'true' : 'false'}">${escHtml(tr(m.titleKey))}</button>`).join('')
         + `<span class="fsp-fstag">${escHtml(tr('fsp.fs.specTag'))}</span>`;
     }
 
@@ -8621,6 +8624,34 @@
 
       // 点击委托：#fsp-root 与 #fsp-pbar（合并入顶栏后独立于 #fsp-root）共用处理函数
       addL(root, 'click', handleFspClick);
+      addL(root, 'keydown', (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const sortTh = e.target?.closest?.('th[data-fsp-sort]');
+        if (sortTh && (e.key === 'Enter' || e.key === ' ')) {
+          const [tid, colKey] = String(sortTh.dataset.fspSort || '').split(':');
+          if (tid && colKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSort(tid, colKey);
+          }
+          return;
+        }
+        const fsBtn = e.target?.closest?.('#fsp-fsbar button');
+        if (fsBtn && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          const fsBar = qs('#fsp-fsbar');
+          const btns = fsBar ? Array.from(fsBar.querySelectorAll('button:not([disabled])')) : [];
+          const curIdx = btns.indexOf(fsBtn);
+          if (curIdx >= 0 && btns.length > 1) {
+            e.preventDefault();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? btns.length - 1
+                : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+            btns[nextIdx]?.focus?.({ preventScroll: true });
+          }
+        }
+      });
       if (pbar) {
         addL(pbar, 'click', (e) => {
           if (root.contains(pbar)) return;
