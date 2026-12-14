@@ -907,4 +907,18 @@ test('3.19 Issue #230: macOS Node 探测支持带 v 前缀 minVersion 与重复�
   });
   assert.equal(probe.ok, false, 'v22.10.0 低于带 v 前缀的 minVersion v22.12.0 必须跳过');
   assert.equal(execCalls.length, 1, '重复尾斜杠 PATH 条目必须严格去重，只探测执行一次 -v');
+
+  // 验证清理遗留入口或 _CodeSignature 遇 EACCES 时在 recoverySteps 留痕且不中断重签
+  const resignRes = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    staleEntryNames: ['launch'],
+    cleanCodeSignatureDir: true,
+    _existsSync: () => true,
+    _unlinkSync: () => { throw new Error('EACCES'); },
+    _rmSync: () => { throw new Error('EACCES'); },
+    _execFileSync: () => ''
+  });
+  assert.equal(resignRes.ok, true);
+  assert.ok(resignRes.recoverySteps.includes('stale_remove_failed:launch'));
+  assert.ok(resignRes.recoverySteps.includes('codesignature_remove_failed'));
 });

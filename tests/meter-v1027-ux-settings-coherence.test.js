@@ -110,4 +110,6 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /id="ag-cg-root" class="ag-ns-page" aria-labelledby="ag-cg-title"/, 'Composer Glow 页面必须通过 aria-labelledby 绑定多语言标题');
   assert.match(CONTEXT_UI_SRC, /id="ag-cg-sw-enabled"[^>]*aria-labelledby="ag-cg-title-enabled"/, 'Composer Glow 开关必须使用多语言 aria-labelledby');
   assert.match(CONTEXT_UI_SRC, /id="ag-ns-autoswitch-targets"[^>]*aria-labelledby="ag-ns-title-autoSwitchTarget"/, '账号页监控额度分组必须使用多语言 aria-labelledby');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-swatch-cliIcon"[^>]*aria-labelledby="ag-ns-title-cliIconColorMode"/, 'CLI 图标色块必须绑定多语言 aria-labelledby');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-capsule-font-preview"[^>]*aria-labelledby="ag-ns-title-capsuleMetricFontSize"/, '胶囊字号预览区必须绑定多语言 aria-labelledby');
 });
