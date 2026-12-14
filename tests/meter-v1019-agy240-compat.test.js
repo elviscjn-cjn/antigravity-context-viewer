@@ -175,6 +175,7 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     fs.writeFileSync(unifiedFlagPath, '', 'utf8');
 
     const { store: credStore, winSlots } = createFakeWinSlottedCredStore({ homeDir, appDataDir });
+    const initialWriterId = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v';
     const unifiedCredA = {
       token: {
         access_token: 'acc_unified_a',
@@ -183,7 +184,9 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
         expiry: new Date(Date.now() + 3600000).toISOString()
       },
       auth_method: 'consumer',
-      id_token_email: 'alpha@example.com'
+      unified: true,
+      id_token_email: 'alpha@example.com',
+      writer_id: initialWriterId
     };
     winSlots.set('antigravity-unified', unifiedCredA);
 
@@ -228,6 +231,8 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(fs.existsSync(unifiedFlagPath), false, '切换到 Classic 后必须移除 -unified-session 标志文件');
     assert.equal(winSlots.has('antigravity-unified'), false, '切换到 Classic 后必须清理 antigravity-unified 槽位');
     assert.equal(winSlots.get('antigravity')?.id_token_email, 'beta@example.com');
+    assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'unified'), false, 'Classic 槽位不应附加 unified 字段');
+    assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'writer_id'), false, 'Classic 槽位不应附加 writer_id 字段');
     const syncedAppStorage = JSON.parse(fs.readFileSync(appStoragePath, 'utf8'));
     assert.equal(syncedAppStorage['agy.onboarding.lastLoginUsername'], 'beta@example.com');
     assert.equal(syncedAppStorage['agy.theme'], 'dark');
@@ -272,6 +277,8 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     assert.equal(swToB.restartPending, true);
     assert.equal(fs.existsSync(unifiedFlagPath), false);
     assert.equal(winSlots.get('antigravity')?.id_token_email, 'beta@example.com');
+    assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'unified'), false, 'Classic 槽位不应附加 unified 字段');
+    assert.equal(Object.prototype.hasOwnProperty.call(winSlots.get('antigravity'), 'writer_id'), false, 'Classic 槽位不应附加 writer_id 字段');
 
     // 模拟 2.40.0 客户端重启并切换至 B（新 PID + GetUserStatus 返回 beta）
     currentHostPid = 41002;
@@ -293,7 +300,11 @@ test('Antigravity 2.40.0 双槽位 slottedTokenStorage: Unified 激活态切 Cla
     });
     assert.equal(swToA.ok, true);
     assert.equal(fs.existsSync(unifiedFlagPath), true, '切回 Unified 账号后必须置位 -unified-session 标志文件');
-    assert.equal(winSlots.get('antigravity-unified')?.id_token_email, 'alpha@example.com');
+    const writtenUnifiedA = winSlots.get('antigravity-unified');
+    assert.equal(writtenUnifiedA?.id_token_email, 'alpha@example.com');
+    assert.equal(writtenUnifiedA?.unified, true, '切回 Unified 账号必须写入 unified: true');
+    assert.match(String(writtenUnifiedA?.writer_id || ''), /^[A-Za-z0-9_-]{43}$/, '切回 Unified 账号必须写入 43 字符 base64url writer_id');
+    assert.equal(writtenUnifiedA?.writer_id, initialWriterId, '从原生 Unified 凭据导入的合法 writer_id 应在切回时保留');
     assert.equal(winSlots.has('antigravity'), false);
 
     // 4. 模拟客户端已更换全新 hostPid 重启完毕，但仍回报 beta（非目标 alpha），验证 getOverviewState 与 detectCurrentActiveAccount 自动收敛清除待重启，不再永久卡死
