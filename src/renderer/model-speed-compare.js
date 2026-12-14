@@ -6,7 +6,7 @@
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '2.1.0';
+  const STYLE_VERSION = '2.2.0';
   const COMPACT_BREAKPOINT_PX = 760;
 
   // 高对比非紫色调色板，避免任何紫色字面量
@@ -2860,6 +2860,8 @@
       align-items: center;
       gap: 2px;
       padding: 2px;
+      box-sizing: border-box;
+      overflow: hidden;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
       border-radius: 7px;
@@ -2867,10 +2869,11 @@
     }
     .ag-spd-seg-indicator {
       position: absolute;
+      top: 0;
       left: 0;
-      top: 2px;
-      bottom: 2px;
-      width: 1px;
+      width: 0;
+      height: 0;
+      box-sizing: border-box;
       border-radius: 5px;
       background: var(--spd-tab-bg);
       border: 1px solid var(--spd-tab-border);
@@ -2878,13 +2881,13 @@
       pointer-events: none;
       z-index: 0;
       opacity: 0;
-      transform-origin: 0 50%;
-      will-change: transform, opacity;
-      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+      will-change: transform, width, height, opacity;
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
     }
     .ag-spd-seg-btn {
       position: relative;
       z-index: 1;
+      box-sizing: border-box;
       border: 1px solid transparent;
       background: transparent;
       color: var(--spd-text-sec);
@@ -5239,6 +5242,9 @@
       return days.length ? days : [today];
     }
 
+    /**
+     * 同步单个分段按钮组的选中滑块几何位置与尺寸（使用真实像素宽高 + translate3d，彻底杜绝 scaleX 拉伸边框与圆角畸变）。
+     */
     function syncSegmentedIndicator(segEl, immediate = false) {
       if (!segEl || typeof segEl.querySelector !== 'function') return;
       const activeBtn = segEl.querySelector('.ag-spd-seg-btn.is-active');
@@ -5248,7 +5254,9 @@
         return;
       }
       const left = Number(activeBtn.offsetLeft || 0);
+      const top = Number(activeBtn.offsetTop || 0);
       const width = Number(activeBtn.offsetWidth || 0);
+      const height = Number(activeBtn.offsetHeight || 0);
       if (width <= 0) {
         segEl.classList.remove('has-indicator');
         if (ind) ind.style.opacity = '0';
@@ -5264,7 +5272,19 @@
       if (immediate) {
         ind.style.transition = 'none';
       }
-      ind.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0) scaleX(${width.toFixed(1)})`;
+      ind.style.width = `${width.toFixed(1)}px`;
+      if (height > 0) {
+        ind.style.top = '0';
+        ind.style.bottom = '';
+        ind.style.height = `${height.toFixed(1)}px`;
+        ind.style.transform = `translate3d(${left.toFixed(1)}px, ${top.toFixed(1)}px, 0)`;
+      } else {
+        // 兼容极简 DOM 测试桩（仅提供 offsetWidth 无 offsetHeight 时回退垂直撑满）
+        ind.style.top = '2px';
+        ind.style.bottom = '2px';
+        ind.style.height = 'auto';
+        ind.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
+      }
       ind.style.opacity = '1';
       if (immediate) {
         try { void ind.offsetWidth; } catch { }
@@ -5272,8 +5292,20 @@
       }
     }
 
-    function syncAllSegmentedIndicators(immediate = false) {
-      rootEl.querySelectorAll('.ag-spd-seg').forEach((seg) => syncSegmentedIndicator(seg, immediate));
+    function syncAllSegmentedIndicators(immediate = false, scopeEl = rootEl) {
+      if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return;
+      scopeEl.querySelectorAll('.ag-spd-seg').forEach((seg) => syncSegmentedIndicator(seg, immediate));
+    }
+
+    function scheduleSegmentedIndicatorSync(immediate = true, scopeEl = rootEl) {
+      if (disposed) return;
+      const targetScope = scopeEl || rootEl;
+      if (typeof queueMicrotask === 'function') {
+        queueMicrotask(() => {
+          if (disposed) return;
+          syncAllSegmentedIndicators(immediate, targetScope);
+        });
+      }
     }
 
     function renderHeaderBasisOnly() {
@@ -8143,6 +8175,8 @@
       else if (v === 'effort') renderEffortScaling();
       else if (v === 'releasebars') renderReleaseBars();
       else if (v === 'scorecard') renderScorecard();
+      syncAllSegmentedIndicators(true, wsEl);
+      scheduleSegmentedIndicatorSync(true, wsEl);
     }
 
     function renderAll(opts = {}) {
@@ -8163,6 +8197,7 @@
       renderHeroOverview();
       attachInteractiveBars();
       syncAllSegmentedIndicators(true);
+      scheduleSegmentedIndicatorSync(true);
       if (state.libOpen) renderLibraryModal();
       if (opts.preservePicker && activePopoverType === 'picker' && activePopoverEl) {
         activePopoverEl.setAttribute('data-theme', state.theme);
@@ -8225,6 +8260,8 @@
       renderDeepDiveShell();
       renderWorkspace();
       attachInteractiveBars();
+      syncAllSegmentedIndicators(true);
+      scheduleSegmentedIndicatorSync(true);
     }
 
     function setGroup(groupId) {
@@ -8489,12 +8526,19 @@
       }
     };
 
+    const onDeepCollapseTransitionEnd = (ev) => {
+      if (disposed || !state.deepDiveOpen) return;
+      if (ev?.target && ev.target !== deepCollapseEl) return;
+      syncAllSegmentedIndicators(true, wsEl);
+    };
+
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('input', onRootInput);
     rootEl.addEventListener('keydown', onRootKeyDown);
     rootEl.addEventListener('mouseover', onRootMouseOver);
     rootEl.addEventListener('mouseout', onRootMouseOut);
+    deepCollapseEl?.addEventListener?.('transitionend', onDeepCollapseTransitionEnd);
     win?.addEventListener?.('resize', onWindowResize);
     win?.addEventListener?.('keydown', onKeyDown);
     activeGlobalListeners += 2;
@@ -8542,6 +8586,7 @@
       rootEl.removeEventListener('keydown', onRootKeyDown);
       rootEl.removeEventListener('mouseover', onRootMouseOver);
       rootEl.removeEventListener('mouseout', onRootMouseOut);
+      deepCollapseEl?.removeEventListener?.('transitionend', onDeepCollapseTransitionEnd);
       win?.removeEventListener?.('resize', onWindowResize);
       win?.removeEventListener?.('keydown', onKeyDown);
       activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);

@@ -981,6 +981,9 @@ svg[hidden] {
   position: absolute;
   top: 0;
   left: 0;
+  width: 0;
+  height: 0;
+  box-sizing: border-box;
   border-radius: 999px;
   background: var(--ag-ns-bg-seg-active);
   box-shadow: var(--ag-ns-seg-shadow);
