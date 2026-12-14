@@ -826,10 +826,11 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         );
       }
 
-      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，Esc 关闭，ArrowDown 复开，Tab 收起
+      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，IME 拼字期 Enter 不误提交，Esc 关闭，ArrowDown 复开，Tab 收起
       const qInp = document.getElementById('fsp-q');
       let qExpOpen = null;
       let qDescOpen = null;
+      let qImeSafe = false;
       let qExpClosed = null;
       let qDescClosed = 'unset';
       let qExpReopened = null;
@@ -840,6 +841,12 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         await new Promise((r) => setTimeout(r, 50));
         qExpOpen = qInp.getAttribute('aria-expanded');
         qDescOpen = qInp.getAttribute('aria-activedescendant');
+        qInp.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+        qInp.value = 'ceshi';
+        qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        qImeSafe = qInp.value === 'ceshi' && qInp.getAttribute('aria-expanded') === 'true';
+        qInp.value = '';
+        qInp.dispatchEvent(new Event('compositionend', { bubbles: true }));
         qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await new Promise((r) => setTimeout(r, 50));
         qExpClosed = qInp.getAttribute('aria-expanded');
@@ -900,7 +907,7 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         panelEl.scrollTop = 0;
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo };
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -924,6 +931,7 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.tabFocusPreserved, true, '卡片头 Tab 按 ArrowRight 切换重绘后必须自动保焦到新激活 Tab');
     assert.equal(res.qExpOpen, 'true', '聚焦 #fsp-q 展开搜索弹层后 aria-expanded 必须为 true');
     assert.ok(res.qDescOpen && res.qDescOpen.startsWith('fsp-qi-'), `搜索弹层展开后 aria-activedescendant 必须指向有效候选项 ID: ${res.qDescOpen}`);
+    assert.equal(res.qImeSafe, true, '中文 IME 拼字期敲 Enter 不得误提交并清空搜索词');
     assert.equal(res.qExpClosed, 'false', '按 Escape 收起搜索弹层后 aria-expanded 必须复位为 false');
     assert.equal(res.qDescClosed, null, '按 Escape 收起搜索弹层后必须清除 aria-activedescendant');
     assert.equal(res.qExpReopened, 'true', '搜索弹层关闭时按 ArrowDown 必须主动展开弹层');

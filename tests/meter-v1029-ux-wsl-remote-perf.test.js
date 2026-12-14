@@ -428,3 +428,122 @@ test('v1.0.29 Context Anatomy Shadow DOM elementFromPoint 框选修复与 IME �
   assert.ok(src.includes('chart.getRootNode'), '时间线拖拽必须优先经 getRootNode().elementFromPoint 穿透 Shadow DOM');
   assert.ok(src.includes('searchComposing'), '通用检查器搜索框必须具备中文 IME compositionstart/compositionend 保护');
 });
+
+
+test('v1.0.29 WSL2 脱敏 wslBridge 诊断接入 MCP 与 executeRemoteAccountSwitch 透传 runtimeEnv', async () => {
+  const sandbox = makeSandboxDir('ag-v1029-wsl-diag-');
+  try {
+    const fakeUsersRoot = path.join(sandbox, 'mnt', 'c', 'Users');
+    const fakeWslHome = path.join(sandbox, 'home', 'dev');
+    const winUser = path.join(fakeUsersRoot, 'PrivateWinUser');
+    const winStateDir = path.join(winUser, 'AppData', 'Local', 'AntigravityContextMeter');
+    fs.mkdirSync(winStateDir, { recursive: true });
+    fs.mkdirSync(path.join(winUser, 'AppData', 'Roaming', 'Antigravity'), { recursive: true });
+    fs.mkdirSync(path.join(fakeWslHome, '.gemini', 'config', 'plugins', 'context-viewer'), { recursive: true });
+
+    const mockMgr = {
+      async getPublicState() {
+        return {
+          accounts: [
+            { id: '1', email: 'active@example.com', tier: 'PRO', isActive: true, quotas: { gemini5hPct: 10 } },
+            { id: '2', email: 'backup@example.com', tier: 'PRO', isActive: false, quotas: { gemini5hPct: 95 } }
+          ]
+        };
+      }
+    };
+
+    const status = await mcp.getRemoteSwitchStatus({
+      accountsManager: mockMgr,
+      platform: 'linux',
+      env: {
+        WSL_DISTRO_NAME: 'Ubuntu-24.04',
+        WSL_INTEROP: '/run/WSL/42_interop',
+        AG_METER_STATE_DIR: winStateDir.replace(/\\/g, '/')
+      },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeWslHome,
+      winUsersRoot: fakeUsersRoot
+    });
+
+    assert.ok(status.wslBridge, 'WSL2 环境下 getRemoteSwitchStatus 应附带脱敏 wslBridge 健康摘要');
+    assert.equal(status.wslBridge.isWsl, true);
+    assert.equal(status.wslBridge.hasWinStateDir, true);
+    assert.equal(status.wslBridge.stateDirBridged, true);
+    assert.equal(status.wslBridge.hasWslPlugin, true);
+    assert.equal(status.wslBridge.ready, true);
+    const serialized = JSON.stringify(status);
+    assert.ok(!serialized.includes('PrivateWinUser'), 'wslBridge 脱敏摘要绝不得暴露 Windows 用户名隐私');
+
+    // dryRun 与真实切号均应透传 runtimeEnv 生成 WSL2 跨端指引
+    const dryRes = await mcp.executeRemoteAccountSwitch(
+      { targetIndex: 2, confirm: true, dryRun: true },
+      {
+        allowRemoteSwitch: true,
+        accountsManager: mockMgr,
+        platform: 'linux',
+        env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/42_interop' },
+        procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2'
+      }
+    );
+    assert.equal(dryRes.ok, true);
+    assert.ok(dryRes.reconnectGuidance.includes('WSL2/Ubuntu-24.04'));
+
+    const execRes = await mcp.executeRemoteAccountSwitch(
+      { targetIndex: 2, confirm: true },
+      {
+        allowRemoteSwitch: true,
+        accountsManager: mockMgr,
+        switchAccount: async () => ({ ok: true, pendingRestart: false }),
+        platform: 'darwin',
+        env: {}
+      }
+    );
+    assert.equal(execRes.ok, true);
+    assert.ok(execRes.reconnectGuidance.includes('(macOS desktop host)'));
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
+test('v1.0.29 macOS nodenv/n 版本管理器探测与 FSP/设置页中文 IME 防误提交契约', () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  const nodenvProbe = macUtils.probeMacStandaloneNodePath({
+    homeDir: '/Users/dev',
+    env: { PATH: '' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => [
+      '/Users/dev/.nodenv/shims/node',
+      '/Users/dev/.nodenv/versions',
+      '/Users/dev/.nodenv/versions/22.10.0/bin/node',
+      '/Users/dev/.nodenv/versions/24.2.0/bin/node'
+    ].includes(p),
+    _readdirSync: (dir) => (dir === '/Users/dev/.nodenv/versions' ? ['22.10.0', '24.2.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === '/Users/dev/.nodenv/shims/node') throw new Error('shim failed');
+      if (bin === '/Users/dev/.nodenv/versions/24.2.0/bin/node') return 'v24.2.0\n';
+      if (bin === '/Users/dev/.nodenv/versions/22.10.0/bin/node') return 'v22.10.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(nodenvProbe.ok, true);
+  assert.equal(nodenvProbe.source, 'nodenv_version');
+  assert.equal(nodenvProbe.nodePath, '/Users/dev/.nodenv/versions/24.2.0/bin/node');
+
+  const nProbe = macUtils.probeMacStandaloneNodePath({
+    homeDir: '/Users/dev',
+    env: { PATH: '', N_PREFIX: '~/n-home' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === '/Users/dev/n-home/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: (bin) => (bin === '/Users/dev/n-home/bin/node' ? 'v22.14.0\n' : '')
+  });
+  assert.equal(nProbe.ok, true);
+  assert.equal(nProbe.source, 'n_prefix');
+  assert.equal(nProbe.nodePath, '/Users/dev/n-home/bin/node');
+
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const setSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'context-settings-ui.js'), 'utf8');
+  assert.ok(fspSrc.includes('qComposing') && fspSrc.includes('keyCode === 229'), 'FSP #fsp-q 必须保护中文 IME 选词 Enter');
+  assert.ok(setSrc.includes('_agComposing') && setSrc.includes('acSearchComposing'), '设置页自定义下拉与账号搜索框必须具备 IME 保护');
+});

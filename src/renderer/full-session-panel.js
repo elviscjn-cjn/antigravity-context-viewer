@@ -9470,13 +9470,27 @@
         flushPendingUpdateIfIdle();
       };
 
-      // 搜索框交互
+      // 搜索框交互（含中文 IME 拼字保护，避免选词 Enter 误触发提交或每击键重建搜索索引）
       const qInp = qs('#fsp-q');
       const qClear = qs('#fsp-qclear');
       if (qInp) {
-        addL(qInp, 'input', () => { st.qStr = qInp.value; st.qAct = 0; renderSearchPop(true); });
+        let qComposing = false;
+        addL(qInp, 'compositionstart', () => { qComposing = true; });
+        addL(qInp, 'compositionend', () => {
+          qComposing = false;
+          st.qStr = qInp.value;
+          st.qAct = 0;
+          renderSearchPop(true);
+        });
+        addL(qInp, 'input', (e) => {
+          if (qComposing || e?.isComposing) return;
+          st.qStr = qInp.value;
+          st.qAct = 0;
+          renderSearchPop(true);
+        });
         addL(qInp, 'focus', () => renderSearchPop(true));
         addL(qInp, 'keydown', (e) => {
+          if (qComposing || e?.isComposing || e?.keyCode === 229) return;
           const pop = qs('#fsp-qpop');
           if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
             e.preventDefault();

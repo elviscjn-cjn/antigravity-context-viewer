@@ -4885,7 +4885,13 @@ svg[hidden] {
         searchInput.placeholder = tFnSearch ? tFnSearch(lang, 'common.searchPlaceholder') : 'Search...';
         searchInput.setAttribute('aria-label', searchInput.placeholder);
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
+        searchInput.addEventListener('compositionstart', function () { searchInput._agComposing = true; });
+        searchInput.addEventListener('compositionend', function (ev) {
+          searchInput._agComposing = false;
+          renderMenuItems(ev.target ? ev.target.value : '', false);
+        });
         searchInput.addEventListener('input', function (ev) {
+          if (searchInput._agComposing || ev?.isComposing) return;
           renderMenuItems(ev.target ? ev.target.value : '', false);
         });
         searchInput.addEventListener('keydown', handleOpenKeydown);
@@ -4944,6 +4950,7 @@ svg[hidden] {
 
     function handleOpenKeydown(ev) {
       if (!wrap.classList?.contains?.('is-open')) return;
+      if (ev?.isComposing || ev?.keyCode === 229 || ev?.target?._agComposing) return;
       var isSearchTarget = Boolean(ev.target && ev.target.classList && ev.target.classList.contains('ag-ns-dd-search-input'));
       var hasSearchVal = isSearchTarget && String(ev.target.value || '').length > 0;
       if (ev.key === 'ArrowDown') {
@@ -8283,7 +8290,18 @@ svg[hidden] {
 
     var searchEl = byId(root, 'ag-ac-search');
     if (searchEl) {
-      searchEl.addEventListener('input', function () {
+      var acSearchComposing = false;
+      searchEl.addEventListener('compositionstart', function () {
+        acSearchComposing = true;
+      });
+      searchEl.addEventListener('compositionend', function () {
+        acSearchComposing = false;
+        localState.searchQuery = String(searchEl.value || '').trim();
+        localState.page = 1;
+        if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+      });
+      searchEl.addEventListener('input', function (ev) {
+        if (acSearchComposing || ev?.isComposing) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
