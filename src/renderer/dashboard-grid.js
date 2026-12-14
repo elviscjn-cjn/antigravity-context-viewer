@@ -3852,6 +3852,17 @@ function initSessionCockpitGrid() {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault?.();
           applyCockpitPreset(pid, { persist: true });
+        } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End') {
+          const btns = Array.from(presetTrack.querySelectorAll?.('[data-cockpit-preset]:not([disabled])') || []);
+          const curIdx = btns.indexOf(btn);
+          if (curIdx < 0 || btns.length < 2) return;
+          ev.preventDefault?.();
+          const nextIdx = ev.key === 'Home'
+            ? 0
+            : (ev.key === 'End'
+              ? btns.length - 1
+              : (curIdx + (ev.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+          btns[nextIdx]?.focus?.({ preventScroll: true });
         }
       });
       activeDisposers.add(() => clearPDrag({ restoreOriginal: false }));

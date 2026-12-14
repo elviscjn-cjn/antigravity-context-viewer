@@ -5906,7 +5906,7 @@ svg[hidden] {
       var acThStr = String(settings.autoCompactThreshold);
       if (acThInput.value !== acThStr) acThInput.value = acThStr;
     }
-    if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy);
+    if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy || !autoCompactOn);
 
     var colorKeys = ['panelBg', 'ringUsed', 'ringTrack', 'contextText', 'speedText', 'tokenTotal', 'tokenAccent', 'cliIcon'];
     for (var c = 0; c < colorKeys.length; c++) {
