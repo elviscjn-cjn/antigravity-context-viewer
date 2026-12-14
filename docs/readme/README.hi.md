@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity में हर कॉन्टेक्स्ट विंडो, टोकन और कोटा एक नज़र में।</h2>
+<h2 align="center">देखें कि आपकी कॉन्टेक्स्ट विंडो किससे भरी है</h2>
 
-<p align="center">
-  Antigravity डेस्कटॉप और VS Code के लिए ड्यूल-मोड कॉन्टेक्स्ट पैनल, SQLite उपयोग हब, साझा कोटा बोर्ड, एटॉमिक मल्टी-अकाउंट स्विचिंग और नेटिव सेटिंग्स एक्सटेंशन।<br />
-  शून्य बाहरी निर्भरता। बिना `app.asar` बदले आधिकारिक नेटिव प्लगइन, स्थायी ASAR इंस्टॉल और अपडेट के बाद स्वचालित रिकवरी का समर्थन।
-</p>
+<p align="center">Antigravity में हर अनुरोध की जांच करें और लोकल लेजर में टोकन उपयोग, कोटा और मॉडल गति ट्रैक करें।</p>
 
-<h3 align="center">
-  <a href="#-त्वरित-शुरुआत-quick-start"><ins>त्वरित शुरुआत</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-ai-एजेंट्स-के-लिए-वन-क्लिक-इंस्टॉल-for-ai-agents"><ins>AI वन-क्लिक इंस्टॉल</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Release डाउनलोड करें →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">इंस्टॉल</a> &nbsp; · &nbsp; <a href="#tour">फ़ीचर टूर</a> &nbsp; · &nbsp; <a href="#configure">कॉन्फ़िगरेशन</a> &nbsp; · &nbsp; <a href="#agents">AI सेटअप</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">रिलीज़</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/hero.webp" alt="Antigravity Context Viewer विस्तृत कॉन्टेक्स्ट और उपयोग अवलोकन" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/hero.webp" width="1040" alt="एक ही सेशन का कॉम्पैक्ट व्यू और बारह-कार्ड फुल स्टूडियो" /></a></p>
 
-## मुख्य विशेषताएँ (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## फ़ीचर टूर
 
-### ड्यूल-मोड कॉन्टेक्स्ट पैनल और मॉडल-वार बजट
+सभी स्क्रीनशॉट काल्पनिक खातों और सेशन का उपयोग करते हैं। बड़ा देखने के लिए किसी भी चित्र पर क्लिक करें।
 
-डिफ़ॉल्ट रूप से साफ़ **कॉम्पैक्ट ओवरव्यू पैनल** (5-मिनट Prompt Cache वार्म काउंटडाउन, टॉप 3 स्थायी बेसलाइन ब्रेकडाउन और साप्ताहिक पेस बैज) के साथ शुरू होता है और एक क्लिक में **12-कार्ड रिस्पॉन्सिव फुल सेशन पैनल** में बदल जाता है जो फुल-स्क्रीन टैब, साइड पेन और 3-कॉलम लेआउट में बिना खाली स्थान के स्केल होता है। सिंगल/ब्रश-सिलेक्ट क्रॉस-चार्ट लिंकिंग, टाइल रीऑर्डरिंग, बिना टोकन खर्च किए लोकल हैंडऑफ प्रॉम्प्ट और प्रति-मॉडल बजट व कॉम्पैक्शन ट्रैकिंग शामिल है।
+### 01　कॉन्टेक्स्ट से सीधे स्रोत तक ट्रेस करें
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-context.webp" alt="सेशन पैनल, मॉडल कॉन्टेक्स्ट सेटिंग्स और संपीड़न प्रगति डेमो" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+पाँच मिनट के कैश टाइमर और 97% सीमा के नीचे शेष जगह देखें। कॉन्टेक्स्ट एनाटॉमी में स्किल, नियम और फ़ाइल पढ़ें, टर्न स्ट्रीम में अंतराल चुनें और फुल स्टूडियो के बारह कार्ड कस्टमाइज़ कर लोकल हैंडऑफ़ कॉपी करें।
 
-### उपयोग हब, SQLite लेज़र और साझा-पूल कोटा बोर्ड
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-context.webp" width="960" alt="कॉन्टेक्स्ट से सीधे स्रोत तक ट्रेस करें" /></a></p>
 
-`node:sqlite` लेज़र विशाल इतिहास को बिना OOM तुरंत लोड करता है (कुल, आज, इस महीने, इस वर्ष — डेस्कटॉप व CLI), 5-स्तरीय हीटमैप के प्रति-सेल रंग अनुकूलन और खाता फ़िल्टर के साथ। लाइव 5H/7D कोटा, वास्तविक खपत से टोकन अनुमान, साप्ताहिक ओवरस्पीड अलर्ट और `tok/s` व `TTFT` बेंचमार्क दिखाता है।
+### 02　अगले रीसेट से पहले कोटा जांचें
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-usage-quota.webp" alt="उपयोग आँकड़े, मॉडल कोटा डैशबोर्ड और स्पीड तुलना डेमो" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+5H और 7D पूल की तुलना करें और लोकल इतिहास से शेष टोकन व समाप्ति समय का अनुमान लगाएं। Pro और Ultra स्नैपशॉट, स्विच नियम तथा प्रथम-टोकन विलंब व स्ट्रीमिंग गति देखें।
 
-### मॉडल-वार विश्लेषण, API संदर्भ लागत और कैश बचत
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-usage-quota.webp" width="960" alt="अगले रीसेट से पहले कोटा जांचें" /></a></p>
 
-प्रति मॉडल नया इनपुट, कैश रीड और हिट रेट अलग करता है। दर्ज उपयोग को बहु-मुद्रा सब्सक्रिप्शन के साथ अनुमानित API संदर्भ लागत में बदलता है (केवल संदर्भ के लिए), प्रति-अनुरोध लाइव जांच के साथ।
+### 03　व्यस्त दिन से सीधे सेशन पर जाएं
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-analytics-cost.webp?v=2" alt="मॉडल-वार विश्लेषण, संदर्भ API लागत, लाइव अनुरोध और कैश रिकॉर्ड डेमो" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+आठ-सप्ताह के कैलेंडर से दिन चुनें और प्रोजेक्ट, टूल, स्किल या कमांड से फ़िल्टर करें। टोकन संरचना, प्रतीक्षा व टूल समय, कैश लॉग, API संदर्भ मूल्य और अपनी सब्सक्रिप्शन कीमत की समीक्षा करें।
 
-### मासिक 3D ट्रेंड विज़ुअलाइज़ेशन
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-analytics-cost.webp" width="960" alt="व्यस्त दिन से सीधे सेशन पर जाएं" /></a></p>
 
-तीन अंतर्निहित दृश्य — दैनिक पल्स, साप्ताहिक रिजलाइन और मासिक रेडियल डायल — एक ही स्क्रीन पर दैनिक उतार-चढ़ाव, साप्ताहिक पैटर्न और मासिक पीक की तुलना करते हैं।
+### 04　महीने को तीन तरीकों से पढ़ें
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-monthly-charts.webp?v=2" alt="मासिक पल्स ग्राफ़, साप्ताहिक रिजलाइन चार्ट और सर्कुलर मंथली डायल डेमो" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+दैनिक बार से उछाल पहचानें, साप्ताहिक रिजलाइन से सप्ताह के दिनों की तुलना करें और वृत्ताकार डायल से सबसे व्यस्त दिन खोजें। हीटमैप के पाँचों रंग अलग-अलग सेट करें।
 
-### उत्पादकता उपकरण और संयमित डिफ़ॉल्ट
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-monthly-charts.webp" width="960" alt="महीने को तीन तरीकों से पढ़ें" /></a></p>
 
-लंबे कोड ब्लॉक (`>12` पंक्तियाँ) का ऑटो-कोलैप्स व प्लेन-टेक्स्ट कॉपी, साइडबार क्विक पिन, 9-स्टेट सेशन स्टेटस पिल व आर्काइव फ़िल्टर, चैट फ़ाइल लिंक पर राइट-क्लिक Explorer/Finder लोकेट व सुरक्षित प्रीव्यू, एक-क्लिक एक्सपोर्ट (`.md` / `.html` / `.pdf`) और "नई चैट में ब्रांच करें"। वैकल्पिक विज़ुअल इफ़ेक्ट्स (4-रंग ग्लो, डायनामिक ऑप्टिकल बैकग्राउंड, `Tab` प्रेडिक्शन, क्रॉस-प्रोजेक्ट नियम और दिनांक-संपादन योग्य प्रोजेक्ट मेमोरी) पहली बार इंस्टॉल पर बंद रहते हैं।
+### 05　उत्तर के भीतर से ही काम आगे बढ़ाएं
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-interactions.webp?v=2" alt="इनपुट एम्बिएंट ग्लो, रेडियल शॉर्टकट मेनू, नई चैट ब्रांच और Tab सुझाव डेमो" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+लंबे कोड ब्लॉक समेटें, फ़ाइल खोलें या पूर्ण उत्तर से नई शाखा बनाएं। चुने हुए टर्न Markdown, PDF या HTML में निर्यात करें और cli-ui से समानांतर टर्मिनल सेशन देखें।
 
-### एटॉमिक मल्टी-अकाउंट स्विचिंग, आइसोलेटेड CLI और Webhooks
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-interactions.webp" width="960" alt="उत्तर के भीतर से ही काम आगे बढ़ाएं" /></a></p>
 
-Antigravity की नेटिव सेटिंग्स में 9 श्रेणियाँ और **Antigravity `2.40.0` ड्यूल-स्लॉट क्रेडेंशियल (`slottedTokenStorage`)** एटॉमिक स्विचिंग व रोलबैक का पूर्ण समर्थन। पैनल से प्रति-खाता आइसोलेटेड `agy` CLI (`--app_data_dir`) लॉन्च करें, ऑटो-स्विच व लो-कोटा Webhook अलर्ट (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) और TUN-मुक्त लोकल प्रॉक्सी प्रबंधित करें।
+### 06　अपना कार्यक्षेत्र व्यवस्थित करें
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/feature-settings.webp?v=2" alt="नेटिव सेटिंग्स मेनू, दिखावट व भाषा, टॉप बार कैप्सूल, मल्टी-अकाउंट, संपीड़न नियम और प्रॉक्सी डेमो" width="100%" />
-</td>
-</tr>
-</table>
+कॉम्पैक्ट और फुल मोड के लिए अलग प्रीसेट सहेजें। होस्ट सेटिंग्स में मॉडल बजट, बिना TUN लोकल प्रॉक्सी, कॉम्पैक्शन के बाद रिकवरी, अपडेट रिकवरी और 21 भाषाएँ प्रबंधित करें।
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/feature-settings.webp" width="960" alt="अपना कार्यक्षेत्र व्यवस्थित करें" /></a></p>
 
 <details>
-<summary><b>पूर्ण UI ओवरव्यू देखें</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/hi/overview-grid.webp?v=2" alt="Antigravity Context Viewer पूर्ण इंटरफ़ेस अवलोकन" width="100%" />
-</p>
+<summary><b>पूर्ण हाई-रिज़ॉल्यूशन UI गैलरी खोलें</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/hi/overview-grid.webp" width="100%" alt="सभी फ़ीचर दृश्य" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## आर्किटेक्चर और त्वरित कॉन्फ़िगरेशन
+
+| कार्य | कहाँ देखें | स्रोत और सीमाएँ |
+| --- | --- | --- |
+| अनुरोध जांचें | सेशन हेडर → कॉन्टेक्स्ट एनाटॉमी / टर्न स्ट्रीम | वर्तमान सेशन डेटा और उपलब्ध स्रोत पाठ। कैश समय अनुमानित है। |
+| उपयोग समीक्षा | उपयोग प्रोफ़ाइल और कॉन्टेक्स्ट सारांश | लोकल SQLite लेजर। API संदर्भ मान अनुमान हैं, वास्तविक बिल नहीं। |
+| कोटा जांचें | सेटिंग्स → अकाउंट और कोटा | क्लाइंट स्नैपशॉट पर आधारित; निष्क्रिय खातों का डेटा पुराना हो सकता है। |
+| बजट तय करें | सेटिंग्स → मॉडल → प्रति-मॉडल सेटिंग | लोकल CloudCode प्रॉक्सी क्लाइंट व सर्वर सीमा के भीतर ओवरराइड लागू करता है। |
+| संदर्भ पुनर्प्राप्ति | सेटिंग्स → Context Viewer → कॉम्पैक्शन और कोर | Rehydrate लोकल इतिहास से अधिकतम 45 KB लौटाने हेतु Python का उपयोग करता है। |
+| इंटरफ़ेस बदलें | सेटिंग्स → Context Viewer → भाषा और परिचय | 21 पैनल भाषाएँ और डार्क, लाइट या सिस्टम थीम। |
 
 ## दायरा, प्लेटफ़ॉर्म संगतता और UI भाषाएँ
 
@@ -148,7 +113,9 @@ Antigravity की नेटिव सेटिंग्स में 9 श्�
 
 ---
 
-## 🤖 AI एजेंट्स के लिए वन-क्लिक इंस्टॉल (For AI Agents)
+<a id="agents"></a>
+
+## AI एजेंट्स के लिए वन-क्लिक इंस्टॉल (For AI Agents)
 
 यदि आप यह रिपॉजिटरी किसी AI सहायक को देते हैं, तो बस कहें: **"इस रिपॉजिटरी में `AGENTS.md` या `README.md` पढ़ें और मेरे लिए यह कॉन्टेक्स्ट व्यूअर व टोकन डैशबोर्ड इंस्टॉल करें।"**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 त्वरित शुरुआत (Quick Start)
+<a id="install"></a>
 
-### विकल्प 1: आधिकारिक नेटिव प्लगइन मोड (अनुशंसित, बिना डिस्क पैच)
+## त्वरित शुरुआत (Quick Start)
+
+कोई एक तरीका चुनें। बिना फ़ाइल बदले डेस्कटॉप उपयोग देखने के लिए नेटिव प्लगइन सबसे अच्छा है।
+
+<details open>
+<summary><b>01　नेटिव प्लगइन · app.asar को बिना बदले इंस्टॉल</b></summary>
 
 - **मैन्युअल इंस्टॉल**: [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) से `antigravity-context-viewer_<version>_plugin.zip` डाउनलोड करें, `context-viewer` को `~/.gemini/config/plugins/` में निकालें और **Customizations / Plugins** में सक्षम करें।
 - **CLI के माध्यम से**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### विकल्प 2: वन-क्लिक स्क्रिप्ट्स (स्थायी ASAR + स्वचालित रिकवरी)
+</details>
+
+<details>
+<summary><b>02　इंस्टॉलर स्क्रिप्ट · स्थायी ASAR इंस्टॉल और अपडेट रिकवरी</b></summary>
 
 - **Windows**: इंस्टॉल/अपडेट के लिए [`install.bat`](../../install.bat) या रीस्टोर के लिए [`uninstall.bat`](../../uninstall.bat) डबल-क्लिक करें।
 - **macOS / Linux**: `./install.sh` ([`install.sh`](../../install.sh)) या `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)) चलाएँ।
 
-### विकल्प 3: CLI मैनेजर
+</details>
+
+<details>
+<summary><b>03　CLI · जांच, अस्थायी अटैच या रीस्टोर</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 यदि पुराना `cli.js` `update` या `install-plugin` नहीं पहचानता, तो [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) से नवीनतम पैकेज डाउनलोड करें।
 
-### विकल्प 4: VS Code एक्सटेंशन (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · एडिटर में वर्तमान वर्कस्पेस जांचें</b></summary>
 
 **Visual Studio Code** पर सत्यापित — 21 भाषाएँ और सख्त वर्कस्पेस आइसोलेशन।
 
 - **Release से इंस्टॉल**: `antigravity-context-viewer_<version>.vsix` डाउनलोड करें और `code --install-extension antigravity-context-viewer_<version>.vsix` चलाएँ।
 - **स्रोत से बिल्ड**: `npm run build:renderer && node scripts/build-vscode.js` (आउटपुट `dist/vscode/` में)।
 - **सीमाएँ**: स्टेटस बार, साइडबार, एडिटर टैब, सेशन एक्सपोर्ट और लोकल मेमोरी/स्किल/MCP फ़ाइलों को सीधे खोलने की सुविधा। केवल डेस्कटॉप वाली सुविधाएँ छिपी रहती हैं।
+
+</details>
+
 
 ---
 

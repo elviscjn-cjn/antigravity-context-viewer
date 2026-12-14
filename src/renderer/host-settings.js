@@ -3346,7 +3346,9 @@ function createHostSettingsController(deps = {}) {
         color: var(--ag-ns-text, #ececef);
         font-size: 13px;
         font-variant-numeric: tabular-nums;
-        width: 180px;
+        width: 290px;
+        min-width: 180px;
+        max-width: 100%;
       }
       .ag-models-slot .ctx-input-unit {
         font-size: 11.5px;

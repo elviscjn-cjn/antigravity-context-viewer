@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">即時掌握 Antigravity 的每一筆上下文與 Token.</h2>
+<h2 align="center">看清每一輪請求佔用了多少上下文</h2>
 
-<p align="center">
-  為 Antigravity 桌面用戶端與 VS Code 補齊雙形態上下文面板、SQLite 用量主頁、共享池額度看板、多帳號原子切換與原生設定整合.<br />
-  開箱即用，無需外部相依，支援官方原生外掛免改碟執行、標準 ASAR 持久化安裝與常駐守護自動恢復.
-</p>
+<p align="center">在 Antigravity 工作階段查看原文與快取命中. 從本地帳本追蹤用量、額度與模型速度.</p>
 
-<h3 align="center">
-  <a href="#-快速開始-quick-start"><ins>快速安裝</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-給-ai-代理的一鍵安裝指令-for-ai-agents"><ins>AI 一鍵安裝</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>下載 Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">快速安裝</a> &nbsp; · &nbsp; <a href="#tour">功能導覽</a> &nbsp; · &nbsp; <a href="#configure">配置速查</a> &nbsp; · &nbsp; <a href="#agents">交給 AI 安裝</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">下載發行包</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/hero.webp" alt="Antigravity Context Viewer 詳細上下文與用量總覽" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/hero.webp" width="1040" alt="同一工作階段的精簡概覽與十二卡工作台" /></a></p>
 
-## 核心功能 (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## 功能導覽
 
-### 雙形態上下文面板與模型預算設定
+演示圖使用虛構帳號與工作階段. 點擊圖片可檢視大圖.
 
-預設提供清爽開箱即用的精簡概覽面板（含 5 分鐘 Prompt Cache 保溫倒數、開場底座稅占比 Top 3 常駐項拆解與週限額配速微標），並可一鍵切換至 12 卡自適應完整上下文面板（Full Session Panel），在全螢幕分頁、右側欄與三欄並排下即時無虛空縮放. 支援單選與框選跨圖聯動、方形點亮磁磚自訂排序、本機不耗 Token 一鍵產生新工作階段交接提示詞，以及依模型儲存上下文預算與壓縮實測追蹤.
+### 01　從上下文佔用追到原文
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-context.webp" alt="工作階段面板、模型上下文設定與壓縮進度示範" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+精簡概覽顯示 5 分鐘快取倒數與距 97% 壓縮線的餘量. 開啟上下文解剖檢視技能、規則與檔案原文. 在請求流譜點選步驟或拖選區間. 十二卡工作台支援自訂版面、連動篩選與本地產生交接提示詞.
 
-### 個人用量主頁、SQLite 帳本與額度看板
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-context.webp" width="960" alt="從上下文佔用追到原文" /></a></p>
 
-基於 `node:sqlite` 大帳本實現海量紀錄秒開與記憶體平穩，依累計、今日、本月與年度檢視桌面端與 CLI 用量，內建 5 階活躍熱力圖並支援逐格自訂配色與分帳號獨立篩選. 即時顯示共享額度池 5H / 7D 餘量、真實消耗倒推 Token 預估與週限額超速配速預警，同時依據本機紀錄對比各模型串流／端到端輸出速度（`tok/s`）與首字延遲（`TTFT`）.
+### 02　判斷本週額度能否撐到重置
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-usage-quota.webp" alt="個人用量總覽、模型額度看板與速度對比示範" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+對照共享池的 5H 與 7D 視窗. 本地消耗紀錄用於估算剩餘 Token 與提前耗盡時間. 檢視 Pro 與 Ultra 帳號快照和切換規則. 以首字延遲與串流速度比較模型.
 
-### 模型用量拆解、費用估算與快取效益
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-usage-quota.webp" width="960" alt="判斷本週額度能否撐到重置" /></a></p>
 
-按模型細分新增輸入、快取讀取與命中率. 依紀錄用量換算 API 參考價值並與多幣別訂閱成本對照（僅供參考，非實際帳單），支援逐筆檢視即時請求與快取重用節省.
+### 03　從一天的用量定位到工作階段
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-analytics-cost.webp?v=2" alt="模型用量拆解、API 參考費用、即時請求與快取紀錄示範" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+在八週熱力圖點選日期. 透過專案、工具、技能或命令篩選工作階段. 對照 Token 構成與等待、生成和工具耗時. 個人主頁按模型列出快取紀錄與 API 參考價值. 訂閱實付金額可按幣別填寫.
 
-### 月度三維趨勢視覺化
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-analytics-cost.webp" width="960" alt="從一天的用量定位到工作階段" /></a></p>
 
-內建每日脈衝波形、每週分布山脊圖與月相刻盤三種統計視圖. 一覽每日用量起伏、每週活躍規律與單月高消耗尖峰.
+### 04　換個角度讀月度趨勢
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-monthly-charts.webp?v=2" alt="月度趨勢視覺化：每日脈衝折線圖、每週分布山脊圖與月度循環刻盤示範" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+脈衝波形顯示每日起伏. 週際山脊按星期對齊. 月相刻盤標出峰值日. 活躍熱力圖五檔顏色可逐格設定.
 
-### 生產力增強與克制預設策略
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-monthly-charts.webp" width="960" alt="換個角度讀月度趨勢" /></a></p>
 
-開箱提供長程式碼區塊（`>12` 行）自動折疊與純文字複製、側欄快捷釘選小圖釘、9 態工作階段狀態膠囊與封存篩選、對話檔案連結右鍵在檔案總管／Finder 定位與受控預覽、一鍵匯出工作階段（`.md` / `.html` / `.pdf`）以及任意回覆處「分支到新聊天」. 可選視覺特效與進階增強（四色輸入框流光分欄即時跟隨、動態光學背景、打字預測星塵光效與 `Tab` 內嵌續寫、跨專案個人回覆指令與按日期可編輯專案級 Agent 記憶）首次安裝預設關閉不打擾，按需一鍵開啟.
+### 05　在對話中繼續工作
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-interactions.webp?v=2" alt="四色輸入框氛圍流光、環形快捷選單、分支到新聊天與下一句輸入建議示範" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+折疊長程式碼、定位檔案或從已完成回覆分支. 選擇輪次匯出 Markdown、PDF 或 HTML. 用獨立的 cli-ui 看板並排檢視多個命令列工作階段.
 
-### 多帳號原子切換、單號隔離 CLI 與遠端通知
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-interactions.webp" width="960" alt="在對話中繼續工作" /></a></p>
 
-9 大設定分類直接整合進 Antigravity 原生設定目錄，完整適配 Antigravity `2.40.0` 雙槽位憑證（`slottedTokenStorage`）原子切換與異常回滾. 支援從面板依指定帳號獨立隔離一鍵啟動 `agy` CLI（`--app_data_dir` 隔離不串號），並內建自動切換與低額度預警 Webhook 遠端通知（企業微信、飛書、釘釘、Telegram、Bark、Discord、Generic JSON）及免 TUN 本機代理.
+### 06　按工作區配置面板
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/feature-settings.webp?v=2" alt="原生設定中心、外觀語系、頂欄膠囊、多帳號管理、壓縮規則與本機代理示範" width="100%" />
-</td>
-</tr>
-</table>
+分別儲存精簡與完整模式的預設. 在宿主設定管理模型預算、本地代理、壓縮後記憶回注、更新恢復與介面語言. 桌面端專屬能力與適用條件見下方說明.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/feature-settings.webp" width="960" alt="按工作區配置面板" /></a></p>
 
 <details>
-<summary><b>展開檢視完整功能介面總覽</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/zh-TW/overview-grid.webp?v=2" alt="Antigravity Context Viewer 全套介面總覽" width="100%" />
-</p>
+<summary><b>展開高清介面總覽</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/zh-TW/overview-grid.webp" width="100%" alt="全部功能畫面" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## 架構與配置速查
+
+| 要檢視或調整的內容 | 入口 | 資料來源與邊界 |
+| --- | --- | --- |
+| 單次請求 | 工作階段頂欄 → 上下文解剖 / 請求流譜 | 使用本次工作階段請求與可用原文. 快取倒數為估算值. |
+| 歷史用量 | 個人主頁 → 上下文彙總 | 本地 SQLite 帳本. API 參考價值不代表實際扣款. |
+| 額度與帳號 | 設定 → 帳號與額度 | 以用戶端回傳快照為準. 備用帳號資料可能滯後. 自動切換受用戶端限制. |
+| 模型預算 | 設定 → 模型 → 依模型分別設定 | 本地 CloudCode 代理依模型套用配置. 實際上限由用戶端與伺服器決定. |
+| 壓縮恢復 | 設定 → Context Viewer → 壓縮與核心 | Rehydrate 從本地紀錄回注最多 45 KB. 需可用 Python 環境. |
+| 介面 | 設定 → Context Viewer → 語言與關於 | 面板支援 21 種語言. 可選深色、淺色或跟隨宿主. |
 
 ## 使用邊界、平台相容性與介面語言
 
@@ -148,7 +113,9 @@
 
 ---
 
-## 🤖 給 AI 代理的一鍵安裝指令 (For AI Agents)
+<a id="agents"></a>
+
+## 給 AI 代理的一鍵安裝指令 (For AI Agents)
 
 如果你將本倉庫交給 AI 助手安裝，只需對 AI 說：**「讀取倉庫裡的 `AGENTS.md` 或 `README.md`，幫我安裝這個上下文檢視器與 Token 看板」**.
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 快速開始 (Quick Start)
+<a id="install"></a>
 
-### 方式一：官方原生外掛模式（免改碟首選）
+## 快速開始 (Quick Start)
+
+選擇一種方式即可. 只想在桌面端檢視用量時優先選原生外掛.
+
+<details open>
+<summary><b>01　原生外掛 · 保持 app.asar 原樣</b></summary>
 
 - **手動解壓安裝**：前往 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下載 `antigravity-context-viewer_<版本號>_plugin.zip`，將其中的 `context-viewer` 資料夾解壓至 `~/.gemini/config/plugins/`，並在 Antigravity 左側 `Customizations / Plugins` 啟用.
 - **命令列一鍵安裝與解除安裝**：在倉庫根目錄或解壓目錄執行：
@@ -188,12 +160,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### 方式二：一鍵指令碼（標準 ASAR 持久化安裝 + 宿主更新自動恢復）
+</details>
+
+<details>
+<summary><b>02　安裝腳本 · 持久安裝與更新恢復</b></summary>
 
 - **Windows**：安裝／更新雙擊執行 [`install.bat`](../../install.bat)；解除安裝／還原雙擊執行 [`uninstall.bat`](../../uninstall.bat). 宿主官方更新後由常駐守護在安全視窗自動備份新版並恢復外掛.
 - **macOS / Linux**：安裝／更新執行 `./install.sh`（[`install.sh`](../../install.sh)）；解除安裝／還原執行 `./uninstall.sh`（[`uninstall.sh`](../../uninstall.sh)）.
 
-### 方式三：CLI 命令列管理器
+</details>
+
+<details>
+<summary><b>03　命令列 · 預檢、臨時掛載與還原</b></summary>
 
 ```bash
 # 1. 環境健康預檢（自動偵測 Node、Antigravity 路徑、CDP 連接埠與 Python）
@@ -234,13 +212,19 @@ node cli.js enhance-restore
 
 如果舊版外掛目錄裡的 `cli.js` 不認識 `update` 或 `install-plugin`，請從 [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) 下載最新版本解壓後執行. 外掛更新與 Antigravity 用戶端更新彼此獨立. macOS 簽章若已受損，請先換回官方用戶端後再使用原生外掛或 `watch`.
 
-### 方式四：VS Code 擴充套件（.vsix）
+</details>
+
+<details>
+<summary><b>04　VS Code · 在編輯器中檢視工作區</b></summary>
 
 已在 **Visual Studio Code** 完成實測，支援 21 種介面語言與多視窗工作區嚴格隔離.
 
 - **從 Release 安裝**：下載 `antigravity-context-viewer_<版本號>.vsix` 並執行 `code --install-extension antigravity-context-viewer_<版本號>.vsix`，或在 VS Code 擴充功能面板選擇「從 VSIX 安裝」.
 - **從原始碼建置**：執行 `npm run build:renderer && node scripts/build-vscode.js`，產出的 `.vsix` 位於 `dist/vscode/`.
 - **功能邊界**：支援於 VS Code 狀態列、左側活動列視圖與獨立編輯器分頁檢視目前工作區的 Antigravity 上下文、Token 歷史與模型額度，支援工作階段匯出與按編號開啟本機記憶、技能與 MCP 文件. 僅適用桌面用戶端之功能在 VS Code 擴充套件中不顯示亦不執行.
+
+</details>
+
 
 ---
 

@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Pantau setiap jendela konteks, token, dan kuota di Antigravity dalam sekali lihat.</h2>
+<h2 align="center">Lihat apa yang memenuhi jendela konteks Anda</h2>
 
-<p align="center">
-  Panel konteks dua mode, pusat penggunaan SQLite, papan kuota bersama, peralihan atomik multi-akun, dan ekstensi pengaturan bawaan untuk Antigravity Desktop & VS Code.<br />
-  Tanpa dependensi eksternal. Mendukung plugin native resmi tanpa memodifikasi `app.asar`, instalasi ASAR permanen, dan pemulihan otomatis pasca-pembaruan.
-</p>
+<p align="center">Periksa tiap permintaan di Antigravity dan pantau token, kuota, serta kecepatan model dalam buku besar lokal.</p>
 
-<h3 align="center">
-  <a href="#-mulai-cepat-quick-start"><ins>Mulai Cepat</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-instalasi-satu-klik-untuk-agen-ai-for-ai-agents"><ins>Instalasi AI</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Unduh Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Instal</a> &nbsp; · &nbsp; <a href="#tour">Jelajahi</a> &nbsp; · &nbsp; <a href="#configure">Konfigurasi</a> &nbsp; · &nbsp; <a href="#agents">Setup AI</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Rilis</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/hero.webp" alt="Ringkasan detail konteks dan penggunaan Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/hero.webp" width="1040" alt="Tampilan Ringkas dan Studio Penuh untuk sesi yang sama" /></a></p>
 
-## Fitur Utama (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Tur fitur
 
-### Panel Konteks Dua Mode & Anggaran per Model
+Semua tangkapan layar menggunakan akun dan sesi fiktif. Klik gambar mana saja untuk memperbesar.
 
-Dimulai dengan **Panel Ringkasan Ringkas** yang bersih (hitung mundur Prompt Cache 5 menit, rincian 3 beban dasar permanen teratas, dan indikator laju mingguan) serta dapat diperluas sekali klik menjadi **Panel Sesi Penuh 12 Kartu** yang skalabel di tab layar penuh, bilah samping, dan tata letak 3 kolom. Mendukung klik/seleksi area lintas grafik, pengurutan ubin, pembuatan prompt serah terima lokal tanpa konsumsi token, serta pelacakan anggaran dan kompresi.
+### 01　Lacak permintaan hingga ke sumbernya
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-context.webp" alt="Demo Panel Sesi, pengaturan konteks model, dan progres kompresi" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Pantau timer cache lima menit dan sisa ruang di bawah 97%. Buka Anatomi Konteks untuk membaca keahlian, aturan, atau file, pilih rentang di Alur Giliran, dan sesuaikan dua belas kartu Studio Penuh beserta handoff lokal.
 
-### Pusat Penggunaan, Buku Besar SQLite & Papan Kuota
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-context.webp" width="960" alt="Lacak permintaan hingga ke sumbernya" /></a></p>
 
-Didukung `node:sqlite` untuk pemuatan riwayat besar secara instan tanpa OOM (Semua Waktu, Hari Ini, Bulan Ini, Tahun Ini untuk Desktop & CLI), peta panas 5 tingkat dengan warna khusus per sel, filter akun, saldo 5H/7D langsung, estimasi token konsumsi nyata, peringatan laju mingguan, serta tolok ukur `tok/s` dan `TTFT`.
+### 02　Periksa kuota sebelum reset berikutnya
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-usage-quota.webp" alt="Demo statistik penggunaan pribadi, dasbor kuota model, dan perbandingan kecepatan" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Bandingkan pool 5H dan 7D dengan perkiraan lokal sisa token dan waktu habis. Cek cuplikan akun Pro/Ultra, aturan pergantian, serta latensi token pertama dan kecepatan aliran.
 
-### Analitik per Model, Biaya Referensi & Penghematan Cache
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-usage-quota.webp" width="960" alt="Periksa kuota sebelum reset berikutnya" /></a></p>
 
-Memecah input baru, pembacaan cache, dan rasio hit per model. Mengonversi pemakaian menjadi estimasi biaya API referensi berdampingan dengan langganan multi-mata uang (hanya referensi), lengkap dengan audit permintaan langsung.
+### 03　Dari hari sibuk ke satu sesi spesifik
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-analytics-cost.webp?v=2" alt="Demo analitik per model, estimasi biaya API, permintaan langsung, dan catatan cache" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Pilih tanggal di kalender delapan minggu lalu saring menurut proyek, alat, keahlian, atau perintah. Bandingkan komposisi token, durasi tunggu/alat, log cache, estimasi API, dan harga langganan Anda.
 
-### Visualisasi Tren Bulanan 3D
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-analytics-cost.webp" width="960" alt="Dari hari sibuk ke satu sesi spesifik" /></a></p>
 
-Tiga tampilan bawaan — Denyut Harian, Punggung Bukit Mingguan, dan Dial Radial Bulanan — membandingkan fluktuasi harian, pola mingguan, dan puncak konsumsi bulanan di satu layar.
+### 04　Baca tren bulanan lewat tiga sudut
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-monthly-charts.webp?v=2" alt="Demo grafik pulsa bulanan, grafik distribusi mingguan, dan diagram lingkaran bulanan" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Batang harian untuk lonjakan, kurva mingguan untuk membandingkan hari, dan dial melingkar untuk menemukan hari tersibuk. Kelima warna peta panas dapat diatur sendiri.
 
-### Peningkatan Produktivitas & Default yang Tenang
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-monthly-charts.webp" width="960" alt="Baca tren bulanan lewat tiga sudut" /></a></p>
 
-Lipat otomatis & salin teks polos untuk blok kode panjang (`>12` baris), pin cepat bilah samping, kapsul status sesi 9 kondisi dengan filter arsip, klik kanan tautan berkas untuk membuka di Explorer/Finder & pratinjau aman, ekspor sekali klik (`.md` / `.html` / `.pdf`), serta "Cabangkan ke Obrolan Baru". Efek visual opsional dan fitur lanjutan (kilau 4 warna, latar optik dinamis, prediksi ketik `Tab`, aturan lintas proyek, memori proyek yang dapat diedit per tanggal) mati secara default.
+### 05　Lanjutkan kerja langsung dari balasan
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-interactions.webp?v=2" alt="Demo cahaya ambien kotak input, menu pintasan radial, cabang obrolan baru, dan saran kalimat via Tab" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Lipat blok kode panjang, buka lokasi file, atau buat cabang dari balasan selesai. Ekspor giliran pilihan ke Markdown, PDF, atau HTML dan pantau sesi terminal paralel lewat cli-ui.
 
-### Peralihan Akun Atomik, CLI Terisolasi & Webhook
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-interactions.webp" width="960" alt="Lanjutkan kerja langsung dari balasan" /></a></p>
 
-Sembilan kategori langsung di Pengaturan bawaan Antigravity dengan dukungan penuh **kredensial slot ganda `2.40.0` (`slottedTokenStorage`)** beserta rollback. Luncurkan instance `agy` CLI terisolasi per akun (`--app_data_dir`), atur notifikasi Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON), dan kelola proxy lokal tanpa TUN.
+### 06　Atur ruang kerja sesuai kebiasaan
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/feature-settings.webp?v=2" alt="Demo menu pengaturan bawaan, tampilan bahasa, kapsul bilah atas, multi-akun, aturan kompresi, dan proksi" width="100%" />
-</td>
-</tr>
-</table>
+Simpan preset terpisah untuk mode Ringkas dan Penuh. Kelola anggaran model, proxy lokal tanpa TUN, pemulihan pasca-kompaksi, pemulihan pasca-pembaruan, dan 21 bahasa di pengaturan host.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/feature-settings.webp" width="960" alt="Atur ruang kerja sesuai kebiasaan" /></a></p>
 
 <details>
-<summary><b>Lihat gambaran lengkap antarmuka</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/id/overview-grid.webp?v=2" alt="Ringkasan lengkap antarmuka Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Buka galeri antarmuka resolusi tinggi</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/id/overview-grid.webp" width="100%" alt="Semua tampilan fitur" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Arsitektur dan referensi cepat
+
+| Tugas | Lokasi menu | Sumber data & batasan |
+| --- | --- | --- |
+| Periksa permintaan | Tajuk sesi → Anatomi Konteks / Alur Giliran | Data sesi berjalan dan teks sumber tersedia. Waktu cache bersifat perkiraan. |
+| Tinjau penggunaan | Profil penggunaan & Ringkasan Konteks | Buku besar SQLite lokal. Nilai referensi API bukan tagihan asli. |
+| Cek kuota | Pengaturan → Akun & Kuota | Berdasarkan cuplikan klien; akun tidak aktif bisa tertinggal. |
+| Atur anggaran | Pengaturan → Model → Pengaturan Per Model | Proxy lokal CloudCode menerapkan batas dalam cakupan klien dan server. |
+| Pulihkan konteks | Pengaturan → Context Viewer → Kompaksi & Inti | Rehydrate memakai Python untuk memulihkan hingga 45 KB dari riwayat lokal. |
+| Ubah antarmuka | Pengaturan → Context Viewer → Bahasa & Tentang | 21 bahasa panel serta tema gelap, terang, atau mengikuti sistem. |
 
 ## Batasan, Kompatibilitas Platform & Bahasa UI
 
@@ -148,7 +113,9 @@ Edisi Standar, Plugin Native, dan VS Code terverifikasi di Windows, dengan daemo
 
 ---
 
-## 🤖 Instalasi Satu Klik untuk Agen AI (For AI Agents)
+<a id="agents"></a>
+
+## Instalasi Satu Klik untuk Agen AI (For AI Agents)
 
 Jika menyerahkan repositori ini ke asisten AI, cukup katakan: **"Baca `AGENTS.md` atau `README.md` di repo ini dan pasang penampil konteks serta dasbor token ini untuk saya."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Mulai Cepat (Quick Start)
+<a id="install"></a>
 
-### Opsi 1: Mode Plugin Native Resmi (Disarankan, Tanpa Modifikasi Disk)
+## Mulai Cepat (Quick Start)
+
+Pilih salah satu jalur saja. Untuk pelacakan desktop tanpa menyentuh file inti, mulai dari plugin bawaan.
+
+<details open>
+<summary><b>01　Plugin bawaan · Membiarkan app.asar tetap utuh</b></summary>
 
 - **Instalasi Manual**: Unduh `antigravity-context-viewer_<version>_plugin.zip` dari [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), ekstrak `context-viewer` ke `~/.gemini/config/plugins/` dan aktifkan di **Customizations / Plugins**.
 - **Melalui CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Opsi 2: Skrip Satu Klik (ASAR Permanen + Pemulihan Otomatis)
+</details>
+
+<details>
+<summary><b>02　Skrip penginstal · Instalasi ASAR permanen & pemulihan</b></summary>
 
 - **Windows**: Klik ganda [`install.bat`](../../install.bat) atau [`uninstall.bat`](../../uninstall.bat).
 - **macOS / Linux**: Jalankan `./install.sh` ([`install.sh`](../../install.sh)) atau `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
 
-### Opsi 3: Manajer CLI
+</details>
+
+<details>
+<summary><b>03　CLI · Periksa, pasang sementara, atau pulihkan</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Jika `cli.js` lama tidak mengenali `update` atau `install-plugin`, unduh rilis terbaru dari [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
 
-### Opsi 4: Ekstensi VS Code (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Periksa ruang kerja aktif di editor</b></summary>
 
 Terverifikasi di **Visual Studio Code** dengan 21 bahasa dan isolasi ruang kerja ketat.
 
 - **Dari Release**: Unduh `antigravity-context-viewer_<version>.vsix` dan jalankan `code --install-extension antigravity-context-viewer_<version>.vsix`.
 - **Bangun dari Sumber**: `npm run build:renderer && node scripts/build-vscode.js` (keluaran di `dist/vscode/`).
 - **Batas Fitur**: Bilah status, bilah samping, tab editor penuh, ekspor sesi, dan pembukaan langsung file memori/skill/MCP lokal. Fitur khusus desktop disembunyikan.
+
+</details>
+
 
 ---
 

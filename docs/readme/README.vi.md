@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Nắm trọn mọi cửa sổ ngữ cảnh, token và hạn mức trong Antigravity chỉ trong một ánh nhìn.</h2>
+<h2 align="center">Thấy rõ điều gì đang lấp đầy cửa sổ ngữ cảnh</h2>
 
-<p align="center">
-  Bảng ngữ cảnh hai chế độ, trung tâm sử dụng SQLite, bảng hạn mức dùng chung, chuyển đổi tài khoản nguyên tử và mở rộng cài đặt gốc cho Antigravity Desktop & VS Code.<br />
-  Không phụ thuộc bên ngoài. Hỗ trợ plugin gốc chính thức không sửa `app.asar`, cài đặt ASAR bền vững và tự khôi phục sau khi cập nhật.
-</p>
+<p align="center">Kiểm tra từng yêu cầu trong Antigravity và theo dõi token, hạn mức cùng tốc độ mô hình trên sổ cái cục bộ.</p>
 
-<h3 align="center">
-  <a href="#-bắt-đầu-nhanh-quick-start"><ins>Bắt đầu nhanh</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-cài-đặt-một-chạm-cho-ai-agent-for-ai-agents"><ins>Cài đặt cho AI</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Tải Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Cài đặt</a> &nbsp; · &nbsp; <a href="#tour">Khám phá</a> &nbsp; · &nbsp; <a href="#configure">Cấu hình</a> &nbsp; · &nbsp; <a href="#agents">AI cài đặt</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Phát hành</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/hero.webp" alt="Tổng quan chi tiết ngữ cảnh và mức sử dụng của Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/hero.webp" width="1040" alt="Chế độ Gọn và Studio đầy đủ cho cùng một phiên" /></a></p>
 
-## Tính năng chính (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Khám phá tính năng
 
-### Bảng ngữ cảnh hai chế độ & ngân sách theo mô hình
+Mọi ảnh minh họa đều dùng tài khoản và phiên giả lập. Nhấn vào ảnh để xem kích thước lớn.
 
-Khởi đầu bằng **Bảng Tổng quan Gọn nhẹ** sạch sẽ (đếm ngược 5 phút Prompt Cache, phân tích Top 3 chi phí nền cố định và chỉ báo tốc độ tuần) và mở rộng một chạm thành **Bảng Phiên Đầy đủ 12 thẻ** co giãn mượt trên tab toàn màn hình, thanh bên và bố cục 3 cột. Hỗ trợ chọn đơn/kéo vùng liên kết giữa các biểu đồ, sắp xếp ô vuông, tạo prompt bàn giao cục bộ không tốn token và theo dõi ngân sách/nén.
+### 01　Lần theo một yêu cầu tới tận nguồn
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-context.webp" alt="Minh họa Bảng phiên, cài đặt ngữ cảnh mô hình và tiến trình nén" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Theo dõi bộ đếm đệm 5 phút và khoảng trống dưới mốc nén 97%. Mở Giải phẫu ngữ cảnh để đọc kỹ năng, quy tắc và tệp, kéo chọn khoảng trên Luồng lượt và tùy biến mười hai thẻ trong Studio đầy đủ cùng bàn giao cục bộ.
 
-### Trung tâm sử dụng, sổ cái SQLite & bảng hạn mức
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-context.webp" width="960" alt="Lần theo một yêu cầu tới tận nguồn" /></a></p>
 
-Dùng `node:sqlite` để mở tức thì lịch sử khổng lồ không lo OOM (Tất cả, Hôm nay, Tháng này, Năm nay cho Desktop & CLI), bản đồ nhiệt 5 mức tùy chỉnh từng ô và lọc theo tài khoản. Hiển thị số dư 5H/7D trực tiếp, ước tính token từ mức tiêu thụ thực, cảnh báo vượt tốc độ tuần và so sánh `tok/s` cùng `TTFT`.
+### 02　Kiểm tra nhịp dùng trước kỳ đặt lại
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-usage-quota.webp" alt="Minh họa tổng quan mức dùng cá nhân, bảng hạn mức mô hình và so sánh tốc độ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+So sánh nhóm 5H và 7D với ước tính cục bộ lượng token còn lại và thời điểm cạn. Xem ảnh chụp tài khoản Pro/Ultra, quy tắc chuyển đổi, độ trễ token đầu và tốc độ phát.
 
-### Phân tích theo mô hình, chi phí tham khảo & tiết kiệm cache
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-usage-quota.webp" width="960" alt="Kiểm tra nhịp dùng trước kỳ đặt lại" /></a></p>
 
-Tách rõ đầu vào mới, đọc cache và tỷ lệ trúng theo từng mô hình. Quy đổi mức dùng thành chi phí API tham khảo so với gói đăng ký đa tiền tệ (chỉ tham khảo), kiểm tra từng yêu cầu trực tiếp.
+### 03　Đi từ một ngày cao điểm tới phiên cụ thể
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-analytics-cost.webp?v=2" alt="Minh họa phân tích theo mô hình, chi phí API ước tính, yêu cầu thời gian thực và nhật ký cache" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Chọn ngày trên lịch tám tuần rồi lọc theo dự án, công cụ, kỹ năng hay lệnh. Đối chiếu cơ cấu token, thời gian chờ/công cụ, lịch sử bộ nhớ đệm, giá trị API tham chiếu và mức phí gói bạn trả.
 
-### Trực quan hóa xu hướng tháng 3D
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-analytics-cost.webp" width="960" alt="Đi từ một ngày cao điểm tới phiên cụ thể" /></a></p>
 
-Ba chế độ tích hợp — Xung Ngày, Sống Núi Tuần và Mặt Số Xuyên Tâm Tháng — so sánh biến động ngày, nhịp tuần và đỉnh tiêu thụ tháng trên một màn hình.
+### 04　Đọc xu hướng tháng theo ba góc nhìn
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-monthly-charts.webp?v=2" alt="Minh họa biểu đồ sóng hoạt động tháng, phân bố theo tuần và vòng chu kỳ tháng" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Cột hằng ngày phát hiện đỉnh, đường sóng theo tuần so sánh các thứ và mặt số tròn tìm ngày bận nhất. Tự chỉnh riêng từng màu trong 5 mức bản đồ nhiệt.
 
-### Tiện ích năng suất & mặc định tinh gọn
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-monthly-charts.webp" width="960" alt="Đọc xu hướng tháng theo ba góc nhìn" /></a></p>
 
-Tự thu gọn & sao chép văn bản thuần cho khối mã dài (`>12` dòng), ghim nhanh thanh bên, viên trạng thái 9 trạng thái kèm lọc lưu trữ, chuột phải liên kết tệp để mở trong Explorer/Finder & xem trước an toàn, xuất phiên một chạm (`.md` / `.html` / `.pdf`) và "Rẽ nhánh sang cuộc trò chuyện mới". Hiệu ứng tùy chọn và tính năng nâng cao (ánh sáng 4 màu, nền quang học động, dự đoán `Tab`, quy tắc xuyên dự án, bộ nhớ dự án sửa theo ngày) tắt mặc định.
+### 05　Làm việc ngay từ một phản hồi
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-interactions.webp?v=2" alt="Minh họa viền sáng 4 màu ô nhập, menu nhanh dạng vòng, rẽ nhánh hội thoại và gợi ý câu tiếp theo" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Thu gọn khối mã dài, mở vị trí tệp hoặc rẽ nhánh từ lượt đã xong. Xuất các lượt đã chọn ra Markdown, PDF hoặc HTML và theo dõi nhiều phiên terminal song song qua cli-ui.
 
-### Chuyển tài khoản nguyên tử, CLI tách biệt & Webhook
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-interactions.webp" width="960" alt="Làm việc ngay từ một phản hồi" /></a></p>
 
-Chín danh mục nhúng trực tiếp trong Cài đặt gốc Antigravity, hỗ trợ đầy đủ **thông tin đăng nhập hai khe `2.40.0` (`slottedTokenStorage`)** có rollback. Khởi chạy `agy` CLI cách ly theo tài khoản (`--app_data_dir`), thông báo Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) và proxy cục bộ không cần TUN.
+### 06　Thiết lập không gian theo ý bạn
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/feature-settings.webp?v=2" alt="Minh họa cài đặt tích hợp gốc, giao diện ngôn ngữ, thanh trên cùng, quản lý đa tài khoản, quy tắc nén và proxy cục bộ" width="100%" />
-</td>
-</tr>
-</table>
+Lưu cấu hình sẵn tách biệt cho chế độ Gọn và Đầy đủ. Quản lý giới hạn từng mô hình, proxy cục bộ không cần TUN, khôi phục sau nén, phục hồi sau cập nhật và 21 ngôn ngữ.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/feature-settings.webp" width="960" alt="Thiết lập không gian theo ý bạn" /></a></p>
 
 <details>
-<summary><b>Xem tổng quan toàn bộ giao diện</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/vi/overview-grid.webp?v=2" alt="Tổng quan toàn bộ giao diện Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Mở thư viện giao diện đầy đủ độ phân giải cao</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/vi/overview-grid.webp" width="100%" alt="Toàn bộ màn hình tính năng" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Kiến trúc và bảng tra cứu nhanh
+
+| Tác vụ | Vị trí mở | Nguồn dữ liệu và giới hạn |
+| --- | --- | --- |
+| Soi một yêu cầu | Thanh đầu phiên → Giải phẫu ngữ cảnh / Luồng lượt | Dữ liệu phiên hiện tại và văn bản nguồn khả dụng. Thời gian đệm là ước tính. |
+| Xem lịch sử dùng | Trang cá nhân & Tổng hợp ngữ cảnh | Sổ cái SQLite cục bộ. Giá trị API tham chiếu không phải hóa đơn thật. |
+| Kiểm tra hạn mức | Cài đặt → Tài khoản & Hạn mức | Theo ảnh chụp từ ứng dụng; tài khoản không hoạt động có thể cũ. |
+| Đặt ngân sách | Cài đặt → Mô hình → Thiết lập riêng từng mô hình | Proxy cục bộ CloudCode áp dụng trong phạm vi ứng dụng và máy chủ. |
+| Khôi phục ngữ cảnh | Cài đặt → Context Viewer → Nén & Lõi | Rehydrate dùng Python để nạp lại tối đa 45 KB từ lịch sử cục bộ. |
+| Đổi giao diện | Cài đặt → Context Viewer → Ngôn ngữ & Giới thiệu | 21 ngôn ngữ bảng điều khiển cùng giao diện tối, sáng hoặc theo hệ thống. |
 
 ## Phạm vi, tương thích nền tảng & ngôn ngữ giao diện
 
@@ -148,7 +113,9 @@ Bản chuẩn, Plugin gốc và VS Code đã được kiểm chứng trên Windo
 
 ---
 
-## 🤖 Cài đặt một chạm cho AI Agent (For AI Agents)
+<a id="agents"></a>
+
+## Cài đặt một chạm cho AI Agent (For AI Agents)
 
 Khi giao kho mã này cho trợ lý AI, chỉ cần nói: **"Đọc `AGENTS.md` hoặc `README.md` trong repo này và cài đặt trình xem ngữ cảnh cùng bảng token cho tôi."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Bắt đầu nhanh (Quick Start)
+<a id="install"></a>
 
-### Cách 1: Chế độ Plugin Gốc Chính thức (Khuyên dùng, không sửa đĩa)
+## Bắt đầu nhanh (Quick Start)
+
+Chỉ cần chọn một cách cài. Nếu chỉ xem mức dùng trên máy tính mà không sửa tệp gốc, hãy ưu tiên plugin gốc.
+
+<details open>
+<summary><b>01　Plugin gốc · Giữ nguyên app.asar</b></summary>
 
 - **Cài thủ công**: Tải `antigravity-context-viewer_<version>_plugin.zip` tại [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), giải nén `context-viewer` vào `~/.gemini/config/plugins/` và bật trong **Customizations / Plugins**.
 - **Qua CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Cách 2: Script một chạm (ASAR bền vững + tự khôi phục)
+</details>
+
+<details>
+<summary><b>02　Kịch bản cài đặt · Cài ASAR lâu dài & tự phục hồi</b></summary>
 
 - **Windows**: Nhấp đúp [`install.bat`](../../install.bat) hoặc [`uninstall.bat`](../../uninstall.bat).
 - **macOS / Linux**: Chạy `./install.sh` ([`install.sh`](../../install.sh)) hoặc `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
 
-### Cách 3: Trình quản lý CLI
+</details>
+
+<details>
+<summary><b>03　CLI · Kiểm tra, gắn tạm hoặc khôi phục</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Nếu `cli.js` cũ không nhận `update` hay `install-plugin`, hãy tải bản mới nhất tại [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
 
-### Cách 4: Tiện ích VS Code (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Xem không gian làm việc ngay trong trình soạn thảo</b></summary>
 
 Đã kiểm chứng trên **Visual Studio Code** với 21 ngôn ngữ và cách ly chặt chẽ theo workspace.
 
 - **Từ Release**: Tải `antigravity-context-viewer_<version>.vsix` và chạy `code --install-extension antigravity-context-viewer_<version>.vsix`.
 - **Biên dịch từ mã nguồn**: `npm run build:renderer && node scripts/build-vscode.js` (xuất tại `dist/vscode/`).
 - **Giới hạn**: Thanh trạng thái, thanh bên, tab đầy đủ, xuất phiên và mở trực tiếp tệp bộ nhớ/kỹ năng/MCP cục bộ. Tính năng riêng của desktop được ẩn.
+
+</details>
+
 
 ---
 

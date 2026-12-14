@@ -3192,7 +3192,7 @@ const PANEL_I18N = {
   'ns.cat.topbar.title': { 'zh-CN': '顶栏与胶囊', 'zh-TW': '頂欄與膠囊', en: 'Top Bar & Capsule' },
   'ns.cat.topbar.desc': { 'zh-CN': '主窗五槽位胶囊、右上角用量呈现、读数字号、顶栏径向展开与悬浮圆环', 'zh-TW': '主視窗五槽位膠囊、右上角用量呈現、讀數字級、頂欄徑向展開與懸浮圓環', en: '5-slot capsule, top-right usage style, metric font size, topbar radial and floating orb' },
   'ns.cat.session.title': { 'zh-CN': '会话与面板', 'zh-TW': '會話與面板', en: 'Session & Panels' },
-  'ns.cat.session.desc': { 'zh-CN': '四视角切换、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测', 'zh-TW': '四視角切換、個人用量主頁、狀態膠囊、面板停靠位置、輔助欄快捷鍵與下一句預測', en: 'Four-view tabs, token profile home, status pill, dock position, layout shortcut and next-prompt' },
+  'ns.cat.session.desc': { 'zh-CN': '会话内检视视图、个人用量主页、状态胶囊、面板停靠位置、辅助栏快捷键与下一句预测', 'zh-TW': '工作階段檢視頁籤、個人用量主頁、狀態膠囊、面板停靠位置、輔助欄快捷鍵與下一句預測', en: 'In-session telemetry views, token profile home, status pill, dock position, layout shortcut and next-prompt' },
   'ns.cat.bottombar.title': { 'zh-CN': '底栏与回复统计', 'zh-TW': '底欄與回覆統計', en: 'Bottom Bar & Reply Stats' },
   'ns.cat.bottombar.desc': { 'zh-CN': '底栏状态条、底栏径向展开、对齐方式、每轮回复尾标、速率口径、字号与对比度', 'zh-TW': '底欄狀態列、底欄徑向展開、對齊方式、每輪回覆尾標、速率口徑、字級與對比度', en: 'Composer status bar, alignment, radial menu, turn footer, speed metric, scale and contrast' },
   'ns.cat.accounts.title': { 'zh-CN': '账号与额度', 'zh-TW': '帳號與額度', en: 'Accounts & Quota' },

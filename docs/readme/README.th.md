@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">เห็นทุกหน้าต่างบริบท โทเค็น และโควตาใน Antigravity ได้ในพริบตาเดียว</h2>
+<h2 align="center">เห็นชัดว่าอะไรกำลังเติมเต็มหน้าต่างบริบทของคุณ</h2>
 
-<p align="center">
-  แผงบริบทสองโหมด ศูนย์สถิติการใช้งานบน SQLite กระดานโควตารวม สลับหลายบัญชีแบบอะตอมมิก และส่วนขยายการตั้งค่าดั้งเดิมสำหรับ Antigravity Desktop และ VS Code<br />
-  ไร้การพึ่งพาภายนอก รองรับปลั๊กอินเนทีฟอย่างเป็นทางการโดยไม่แก้ `app.asar` การติดตั้ง ASAR ถาวร และการกู้คืนอัตโนมัติหลังอัปเดต
-</p>
+<p align="center">ตรวจสอบคำขอทีละรายการใน Antigravity และติดตามโทเคน โควตา และความเร็วโมเดลในสมุดบัญชีบนเครื่อง</p>
 
-<h3 align="center">
-  <a href="#-เริ่มต้นอย่างรวดเร็ว-quick-start"><ins>เริ่มต้นอย่างรวดเร็ว</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-ติดตั้งคลิกเดียวสำหรับ-ai-agent-for-ai-agents"><ins>ติดตั้งสำหรับ AI</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>ดาวน์โหลด Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">ติดตั้ง</a> &nbsp; · &nbsp; <a href="#tour">สำรวจฟีเจอร์</a> &nbsp; · &nbsp; <a href="#configure">คู่มือตั้งค่า</a> &nbsp; · &nbsp; <a href="#agents">ให้ AI ติดตั้ง</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">เวอร์ชันล่าสุด</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/hero.webp" alt="ภาพรวมบริบทและสถิติการใช้งานโดยละเอียดของ Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/hero.webp" width="1040" alt="มุมมองกะทัดรัดและสตูดิโอเต็มรูปแบบของเซสชันเดียวกัน" /></a></p>
 
-## ฟีเจอร์หลัก (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## สำรวจฟีเจอร์
 
-### แผงบริบทสองโหมดและงบประมาณต่อโมเดล
+ภาพตัวอย่างทั้งหมดใช้บัญชีและเซสชันจำลอง คลิกที่ภาพเพื่อขยายดูขนาดเต็ม
 
-เริ่มต้นด้วย **แผงสรุปแบบกะทัดรัด** ที่สะอาดตา (นับถอยหลัง 5 นาทีของ Prompt Cache แยก 3 รายการต้นทุนพื้นฐานหลัก และตัวบ่งชี้จังหวะรายสัปดาห์) และขยายได้ในคลิกเดียวเป็น **แผงเซสชันเต็มรูปแบบ 12 การ์ด** ที่ปรับขนาดได้ลื่นไหลทั้งแท็บเต็มจอ แถบข้าง และ 3 คอลัมน์ รองรับการคลิก/ลากคลุมเชื่อมโยงข้ามกราฟ จัดเรียงไทล์ สร้างพรอมต์ส่งต่องานในเครื่องโดยไม่เปลืองโทเค็น และติดตามงบประมาณกับการบีบอัด
+### 01　ตามรอยคำขอจากบริบทไปจนถึงต้นฉบับ
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-context.webp" alt="ตัวอย่างแผงเซสชัน การตั้งค่าบริบทโมเดล และความคืบหน้าการบีบอัด" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+จับตาตัวนับแคชห้านาทีและพื้นที่ว่างก่อนถึงเส้นบีบอัด 97% เปิดกายวิภาคบริบทเพื่ออ่านทักษะ กฎ และไฟล์ เลือกช่วงเวลาบนสตรีมคำขอ และปรับแต่งทั้งสิบสองการ์ดพร้อมคำสั่งส่งต่อในเครื่อง
 
-### ศูนย์สถิติ บัญชี SQLite และกระดานโควตา
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-context.webp" width="960" alt="ตามรอยคำขอจากบริบทไปจนถึงต้นฉบับ" /></a></p>
 
-ขับเคลื่อนด้วย `node:sqlite` เปิดประวัติขนาดใหญ่ได้ทันทีโดยไม่เกิด OOM (ทั้งหมด วันนี้ เดือนนี้ ปีนี้ ทั้ง Desktop และ CLI) พร้อมแผนที่ความร้อน 5 ระดับปรับสีทีละช่องและกรองตามบัญชี แสดงโควตา 5H/7D แบบเรียลไทม์ ประมาณการโทเค็นจากการใช้จริง เตือนการใช้เกินจังหวะรายสัปดาห์ และเทียบความเร็ว `tok/s` กับ `TTFT`
+### 02　เช็กโควตาก่อนถึงรอบรีเซ็ตถัดไป
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-usage-quota.webp" alt="ตัวอย่างหน้าหลักการใช้งานส่วนตัว แผงโควตาโมเดล และเทียบความเร็ว" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+เปรียบเทียบโควตา 5H และ 7D พร้อมประมาณการโทเคนคงเหลือและเวลาหมดจากประวัติในเครื่อง ตรวจดูบัญชี Pro/Ultra กฎการสลับบัญชี และเทียบความหน่วงคำแรกกับความเร็วสตรีม
 
-### วิเคราะห์รายโมเดล ค่าใช้จ่ายอ้างอิง และการประหยัดแคช
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-usage-quota.webp" width="960" alt="เช็กโควตาก่อนถึงรอบรีเซ็ตถัดไป" /></a></p>
 
-แยกอินพุตใหม่ การอ่านแคช และอัตราการ命中ต่อโมเดล แปลงการใช้งานเป็นค่า API อ้างอิงเทียบกับแผนสมัครสมาชิกหลายสกุลเงิน (เพื่ออ้างอิงเท่านั้น) พร้อมตรวจคำขอสดทีละรายการ
+### 03　จากวันที่งานหนักสู่เซสชันเป้าหมาย
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-analytics-cost.webp?v=2" alt="ตัวอย่างสถิติแยกตามโมเดล ค่าใช้จ่าย API ประเมิน คำขอเรียลไทม์ และบันทึกแคช" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+เลือกวันบนปฏิทินแปดสัปดาห์แล้วกรองตามโปรเจกต์ เครื่องมือ ทักษะ หรือคำสั่ง เทียบสัดส่วนโทเคน เวลารอและเครื่องมือ บันทึกแคช มูลค่าอ้างอิง API และราคาแพ็กเกจที่จ่ายจริง
 
-### กราฟแนวโน้มรายเดือนแบบ 3 มิติ
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-analytics-cost.webp" width="960" alt="จากวันที่งานหนักสู่เซสชันเป้าหมาย" /></a></p>
 
-สามมุมมองในตัว — ชีพจรรายวัน สันเขารายสัปดาห์ และหน้าปัดวงกลมรายเดือน — เทียบความผันผวนรายวัน จังหวะรายสัปดาห์ และจุดสูงสุดรายเดือนในหน้าจอเดียว
+### 04　อ่านแนวโน้มรายเดือนได้สามมุมมอง
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-monthly-charts.webp?v=2" alt="ตัวอย่างกราฟคลื่นกิจกรรมรายเดือน การกระจายรายสัปดาห์ และหน้าปัดวงรอบรายเดือน" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+กราฟแท่งรายวันหาจุดพีค เส้นสันเขารายสัปดาห์เทียบวันในสัปดาห์ และหน้าปัดวงกลมชี้สามวันที่ใช้งานสูงสุด ปรับสีแผนที่ความร้อนทั้งห้าระดับแยกอิสระ
 
-### เครื่องมือเพิ่มประสิทธิภาพและค่าเริ่มต้นที่ไม่รบกวน
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-monthly-charts.webp" width="960" alt="อ่านแนวโน้มรายเดือนได้สามมุมมอง" /></a></p>
 
-พับโค้ดยาว (`>12` บรรทัด) อัตโนมัติพร้อมคัดลอกข้อความล้วน ปักหมุดด่วนในแถบข้าง แคปซูลสถานะเซสชัน 9 สถานะพร้อมตัวกรองไฟล์เก็บถาวร คลิกขวาลิงก์ไฟล์เพื่อเปิดใน Explorer/Finder และพรีวิวปลอดภัย ส่งออกเซสชันคลิกเดียว (`.md` / `.html` / `.pdf`) และ "แตกแขนงเป็นแชตใหม่" เอฟเฟกต์เสริมและฟีเจอร์ขั้นสูง (แสงเรือง 4 สี พื้นหลังออปติคอล การเดาคำ `Tab` กฎข้ามโปรเจกต์ หน่วยความจำโปรเจกต์แก้ตามวันที่) ปิดเป็นค่าเริ่มต้น
+### 05　ทำงานต่อได้ทันทีจากในบทสนทนา
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-interactions.webp?v=2" alt="ตัวอย่างแสงล้อมรอบช่องพิมพ์ เมนูทางลัดแบบวงกลม การแยกแชท และคำแนะนำประโยคถัดไป" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+พับบล็อกโค้ดยาว เปิดตำแหน่งไฟล์ หรือแตกแขนงจากรอบที่เสร็จสิ้น ส่งออกรอบที่เลือกเป็น Markdown, PDF หรือ HTML และติดตามหลายเซสชันเทอร์มินัลพร้อมกันด้วย cli-ui
 
-### สลับบัญชีแบบอะตอมมิก CLI แยกบัญชี และ Webhook
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-interactions.webp" width="960" alt="ทำงานต่อได้ทันทีจากในบทสนทนา" /></a></p>
 
-9 หมวดการตั้งค่าฝังในหน้าตั้งค่าดั้งเดิมของ Antigravity รองรับ **ข้อมูลประจำตัวสองช่อง `2.40.0` (`slottedTokenStorage`)** พร้อม rollback เปิด `agy` CLI แยกตามบัญชี (`--app_data_dir`) ตั้งแจ้งเตือน Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) และพร็อกซีในเครื่องแบบไม่ต้องใช้ TUN
+### 06　ตั้งค่าพื้นที่ทำงานให้เข้ามือ
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/feature-settings.webp?v=2" alt="ตัวอย่างหน้าตั้งค่าเนทีฟ รูปลักษณ์ภาษา แถบด้านบน การจัดการหลายบัญชี กฎการบีบอัด และพร็อกซีในเครื่อง" width="100%" />
-</td>
-</tr>
-</table>
+บันทึกพรีเซ็ตแยกสำหรับโหมดกะทัดรัดและโหมดเต็มรูปแบบ จัดการงบบริบทแยกตามโมเดล พร็อกซีในเครื่องแบบไม่ต้องเปิด TUN การกู้คืนหลังบีบอัด การฟื้นคืนหลังอัปเดต และ 21 ภาษา
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/feature-settings.webp" width="960" alt="ตั้งค่าพื้นที่ทำงานให้เข้ามือ" /></a></p>
 
 <details>
-<summary><b>ดูภาพรวมอินเทอร์เฟซทั้งหมด</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/th/overview-grid.webp?v=2" alt="ภาพรวมอินเทอร์เฟซทั้งหมดของ Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>เปิดแกลเลอรีอินเทอร์เฟซความละเอียดสูงทั้งหมด</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/th/overview-grid.webp" width="100%" alt="ภาพรวมทุกฟีเจอร์" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## สถาปัตยกรรมและคู่มือตั้งค่าฉบับย่อ
+
+| รายการ | ตำแหน่งเมนู | แหล่งข้อมูลและขอบเขต |
+| --- | --- | --- |
+| ตรวจคำขอเดี่ยว | หัวเซสชัน → กายวิภาคบริบท / สตรีมคำขอ | ใช้ข้อมูลเซสชันปัจจุบันและต้นฉบับที่เข้าถึงได้ ตัวนับแคชเป็นค่าประมาณ |
+| ดูประวัติใช้งาน | โปรไฟล์การใช้งานและสรุปบริบท | ฐานข้อมูล SQLite ในเครื่อง มูลค่า API เป็นค่าอ้างอิงไม่ใช่ยอดเรียกเก็บจริง |
+| ตรวจโควตา | การตั้งค่า → บัญชีและโควตา | อ้างอิงข้อมูลจากไคลเอนต์ บัญชีที่ไม่ได้ใช้งานอาจอัปเดตล่าช้า |
+| ตั้งงบโมเดล | การตั้งค่า → โมเดล → ตั้งค่าแยกตามโมเดล | พร็อกซี CloudCode ในเครื่องปรับค่าภายใต้ขอบเขตไคลเอนต์และเซิร์ฟเวอร์ |
+| กู้คืนบริบท | การตั้งค่า → Context Viewer → การบีบอัดและแกนหลัก | Rehydrate ใช้ Python กู้คืนข้อมูลในเครื่องสูงสุด 45 KB |
+| ปรับหน้าตาและภาษา | การตั้งค่า → Context Viewer → ภาษาและเกี่ยวกับ | รองรับ 21 ภาษา พร้อมธีมมืด สว่าง หรือตามระบบ |
 
 ## ขอบเขตการใช้งาน ความเข้ากันได้ และภาษา
 
@@ -148,7 +113,9 @@
 
 ---
 
-## 🤖 ติดตั้งคลิกเดียวสำหรับ AI Agent (For AI Agents)
+<a id="agents"></a>
+
+## ติดตั้งคลิกเดียวสำหรับ AI Agent (For AI Agents)
 
 หากมอบรีโพนี้ให้ผู้ช่วย AI เพียงบอกว่า: **"อ่าน `AGENTS.md` หรือ `README.md` ในรีโพนี้แล้วติดตั้งตัวดูบริบทและแดชบอร์ดโทเค็นให้ฉัน"**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 เริ่มต้นอย่างรวดเร็ว (Quick Start)
+<a id="install"></a>
 
-### วิธีที่ 1: โหมดปลั๊กอินเนทีฟอย่างเป็นทางการ (แนะนำ ไม่แก้ไฟล์ดิสก์)
+## เริ่มต้นอย่างรวดเร็ว (Quick Start)
+
+เลือกเพียงหนึ่งวิธี หากต้องการดูการใช้งานบนเดสก์ท็อปโดยไม่แก้ไฟล์หลัก แนะนำเริ่มจากปลั๊กอินเนทีฟ
+
+<details open>
+<summary><b>01　ปลั๊กอินเนทีฟ · ไม่แก้ไขไฟล์ app.asar</b></summary>
 
 - **ติดตั้งด้วยตนเอง**: ดาวน์โหลด `antigravity-context-viewer_<version>_plugin.zip` จาก [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) แตกโฟลเดอร์ `context-viewer` ไปยัง `~/.gemini/config/plugins/` แล้วเปิดใช้ใน **Customizations / Plugins**
 - **ผ่าน CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### วิธีที่ 2: สคริปต์คลิกเดียว (ASAR ถาวร + กู้คืนอัตโนมัติ)
+</details>
+
+<details>
+<summary><b>02　สคริปต์ติดตั้ง · ติดตั้ง ASAR ถาวรพร้อมฟื้นคืนหลังอัปเดต</b></summary>
 
 - **Windows**: ดับเบิลคลิก [`install.bat`](../../install.bat) หรือ [`uninstall.bat`](../../uninstall.bat)
 - **macOS / Linux**: รัน `./install.sh` ([`install.sh`](../../install.sh)) หรือ `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh))
 
-### วิธีที่ 3: ตัวจัดการ CLI
+</details>
+
+<details>
+<summary><b>03　CLI · ตรวจสอบ เชื่อมต่อชั่วคราว หรือคืนค่าเดิม</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 หาก `cli.js` รุ่นเก่าไม่รู้จัก `update` หรือ `install-plugin` ให้ดาวน์โหลดรุ่นล่าสุดจาก [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases)
 
-### วิธีที่ 4: ส่วนขยาย VS Code (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · ตรวจสอบพื้นที่ทำงานปัจจุบันในเอดิเตอร์</b></summary>
 
 ทดสอบจริงบน **Visual Studio Code** รองรับ 21 ภาษาและแยกเซสชันตามเวิร์กสเปซอย่างเคร่งครัด
 
 - **ติดตั้งจาก Release**: ดาวน์โหลด `antigravity-context-viewer_<version>.vsix` แล้วรัน `code --install-extension antigravity-context-viewer_<version>.vsix`
 - **บิลด์จากซอร์ส**: `npm run build:renderer && node scripts/build-vscode.js` (ผลลัพธ์ใน `dist/vscode/`)
 - **ขอบเขต**: แถบสถานะ แถบข้าง แท็บเต็มจอ ส่งออกเซสชัน และเปิดไฟล์หน่วยความจำ/ทักษะ/MCP ในเครื่องโดยตรง ฟีเจอร์เฉพาะเดสก์ท็อปจะถูกซ่อน
+
+</details>
+
 
 ---
 

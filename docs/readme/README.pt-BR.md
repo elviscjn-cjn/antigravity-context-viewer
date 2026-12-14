@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Cada janela de contexto, token e cota no Antigravity em um só olhar.</h2>
+<h2 align="center">Veja o que preenche sua janela de contexto</h2>
 
-<p align="center">
-  Painéis de contexto de modo duplo, central de uso em SQLite, painel de cotas compartilhadas, troca atômica de múltiplas contas e ajustes nativos para Antigravity Desktop e VS Code.<br />
-  Sem dependências externas. Compatível com plugin nativo oficial sem alterar `app.asar`, instalação persistente ASAR e recuperação automática após atualizações.
-</p>
+<p align="center">Inspecione requisições individuais no Antigravity e acompanhe tokens, cotas e velocidade de modelos em um registro local.</p>
 
-<h3 align="center">
-  <a href="#-início-rápido-quick-start"><ins>Início Rápido</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-instalação-em-um-clique-para-agentes-de-ia-for-ai-agents"><ins>Instalação por IA</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Baixar Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Instalar</a> &nbsp; · &nbsp; <a href="#tour">Explorar</a> &nbsp; · &nbsp; <a href="#configure">Configurar</a> &nbsp; · &nbsp; <a href="#agents">Setup por IA</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/hero.webp" alt="Visão geral detalhada de contexto e uso do Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/hero.webp" width="1040" alt="Visão compacta e Estúdio completo da mesma sessão" /></a></p>
 
-## Recursos Principais (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Tour de recursos
 
-### Painel de contexto duplo e orçamentos por modelo
+Todas as capturas usam contas e sessões fictícias. Clique em qualquer imagem para ampliar.
 
-Inicia com um **Painel de Visão Geral Compacto** limpo (contagem de 5 min do Prompt Cache, Top 3 de carga base permanente e ritmo semanal) e expande em um clique para um **Painel de Sessão Completo de 12 cartões** responsivo em aba inteira, painel lateral e 3 colunas sem espaços vazios. Suporta seleção simples e em faixa sincronizada, reordenação de blocos, geração local sem custo de tokens de prompts de passagem e rastreamento de compactação.
+### 01　Rastreie uma requisição até a origem
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-context.webp" alt="Demonstração do Painel de sessão, configurações de contexto por modelo e progresso da compactação" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Acompanhe o temporizador de cache de cinco minutos e a folga abaixo dos 97%. Abra a Anatomia do contexto para ler habilidades, regras e arquivos, selecione trechos no Fluxo de turnos e personalize os doze cartões com handoff local.
 
-### Central de uso, livro-razão SQLite e painel de cotas
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-context.webp" width="960" alt="Rastreie uma requisição até a origem" /></a></p>
 
-Impulsionado por `node:sqlite` para abertura instantânea sem OOM de históricos extensos (Total, Hoje, Este mês, Este ano em Desktop e CLI), com mapa de calor de 5 níveis personalizável por célula e filtro por conta. Exibe saldos 5H/7D em tempo real, estimativa de tokens por consumo real, alertas de ritmo semanal e benchmarks de `tok/s` e `TTFT`.
+### 02　Verifique seu ritmo antes do reset
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-usage-quota.webp" alt="Demonstração da visão de uso pessoal, painel de cotas e comparativo de velocidade" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Compare pools de 5H e 7D com estimativas locais de tokens restantes e esgotamento. Veja contas Pro e Ultra, regras de troca e compare latência inicial com velocidade de streaming.
 
-### Análise por modelo, custo de referência e economia de cache
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-usage-quota.webp" width="960" alt="Verifique seu ritmo antes do reset" /></a></p>
 
-Detalha entrada nova, leituras de cache e taxa de acerto por modelo. Converte o uso registrado em custo estimado de API comparado à assinatura em múltiplas moedas (apenas referência), com auditoria por requisição.
+### 03　De um dia movimentado a uma sessão
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-analytics-cost.webp?v=2" alt="Demonstração da análise por modelo, custo de referência de API, requisições em tempo real e cache" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Escolha um dia no calendário de oito semanas e filtre por projeto, ferramenta, habilidade ou comando. Compare tokens, tempo de espera e ferramentas, histórico de cache, referência API e preço pago na assinatura.
 
-### Visualizações mensais 3D
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-analytics-cost.webp" width="960" alt="De um dia movimentado a uma sessão" /></a></p>
 
-Três visões integradas — Pulso Diário, Crista Semanal e Mostrador Radial Mensal — para comparar oscilações diárias, padrões semanais e picos mensais em uma só tela.
+### 04　Leia o mês de três maneiras
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-monthly-charts.webp?v=2" alt="Demonstração dos gráficos mensais: curva diária, distribuição semanal (ridgeline) e mostrador cíclico" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Barras diárias para picos, curvas semanais por dia da semana e mostrador circular para os dias mais intensos. Ajuste cada uma das cinco cores do mapa de calor.
 
-### Produtividade e padrões discretos
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-monthly-charts.webp" width="960" alt="Leia o mês de três maneiras" /></a></p>
 
-Recolhimento automático e cópia em texto simples para blocos de código longos (`>12` linhas), fixação rápida na barra lateral, cápsulas de status em 9 estados com filtro de arquivo, clique direito em links de arquivos para abrir no Explorador/Finder e prévia controlada, exportação em um clique (`.md` / `.html` / `.pdf`) e "Ramificar para novo chat". Efeitos visuais e extras avançados (brilho de 4 cores adaptável, fundos ópticos dinâmicos, partículas de previsão e autocompletar com `Tab`, regras entre projetos e memória editável por data) vêm desativados por padrão.
+### 05　Continue o trabalho direto da resposta
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-interactions.webp?v=2" alt="Demonstração do brilho ambiente de quatro cores, menu rápido radial, ramificação de chat e sugestão de entrada" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Recolha blocos longos de código, localize arquivos ou ramifique a partir de um turno concluído. Exporte turnos em Markdown, PDF ou HTML e acompanhe sessões CLI paralelas no cli-ui.
 
-### Troca atômica multicontas, CLI isolado e Webhooks
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-interactions.webp" width="960" alt="Continue o trabalho direto da resposta" /></a></p>
 
-Nove categorias integradas às configurações nativas do Antigravity com suporte completo a **credenciais de slot duplo `2.40.0` (`slottedTokenStorage`)** com rollback. Inicie sessões `agy` CLI isoladas por conta (`--app_data_dir`), configure notificações Webhook (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) e gerencie proxies locais sem TUN.
+### 06　Configure seu espaço de trabalho
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/feature-settings.webp?v=2" alt="Demonstração das configurações nativas, aparência, cápsulas, gestão multi-conta, compactação e proxy" width="100%" />
-</td>
-</tr>
-</table>
+Salve predefinições independentes para os modos Compacto e Completo. Gerencie limites por modelo, proxy local sem TUN, recuperação pós-compactação, restauração pós-atualização e 21 idiomas.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/feature-settings.webp" width="960" alt="Configure seu espaço de trabalho" /></a></p>
 
 <details>
-<summary><b>Ver visão geral completa da interface</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/pt-BR/overview-grid.webp?v=2" alt="Visão geral completa das interfaces do Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Abrir galeria completa da interface</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/pt-BR/overview-grid.webp" width="100%" alt="Todas as telas de recursos" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Arquitetura e referência rápida
+
+| Tarefa | Onde encontrar | Fonte e limites |
+| --- | --- | --- |
+| Inspecionar pedido | Cabeçalho da sessão → Anatomia do contexto / Fluxo de turnos | Dados da sessão atual e textos disponíveis. O tempo de cache é estimado. |
+| Revisar histórico | Perfil de uso e Resumo de contexto | Registro SQLite local. Valores API de referência não representam cobrança real. |
+| Conferir cotas | Configurações → Contas e Cotas | Instantâneos do cliente; contas inativas podem defasar. |
+| Definir orçamento | Configurações → Modelos → Configuração por modelo | O proxy local CloudCode aplica limites respeitando cliente e servidor. |
+| Recuperar contexto | Configurações → Context Viewer → Compactação e núcleo | Rehydrate usa Python para restaurar até 45 KB do histórico local. |
+| Mudar interface | Configurações → Context Viewer → Idioma e sobre | 21 idiomas de painel e aparência escura, clara ou do sistema. |
 
 ## Escopo, compatibilidade e idiomas
 
@@ -148,7 +113,9 @@ Edições padrão, plugin nativo e VS Code verificadas no Windows, com daemon mu
 
 ---
 
-## 🤖 Instalação em um clique para agentes de IA (For AI Agents)
+<a id="agents"></a>
+
+## Instalação em um clique para agentes de IA (For AI Agents)
 
 Ao entregar este repositório a um assistente de IA, diga: **"Leia `AGENTS.md` ou `README.md` neste repositório e instale este visualizador de contexto e painel de tokens."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Início Rápido (Quick Start)
+<a id="install"></a>
 
-### Opção 1: Modo Plugin Nativo Oficial (Recomendado, sem alterar disco)
+## Início Rápido (Quick Start)
+
+Escolha apenas uma rota. Para acompanhamento no desktop sem modificar arquivos, comece pelo plugin nativo.
+
+<details open>
+<summary><b>01　Plugin nativo · Mantém app.asar intacto</b></summary>
 
 - **Instalação manual**: Baixe `antigravity-context-viewer_<version>_plugin.zip` em [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), extraia `context-viewer` para `~/.gemini/config/plugins/` e ative em **Customizations / Plugins**.
 - **Via CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Opção 2: Scripts em um clique (ASAR persistente + recuperação automática)
+</details>
+
+<details>
+<summary><b>02　Scripts de instalação · Instalação ASAR persistente e recuperação</b></summary>
 
 - **Windows**: Clique duas vezes em [`install.bat`](../../install.bat) ou [`uninstall.bat`](../../uninstall.bat).
 - **macOS / Linux**: Execute `./install.sh` ([`install.sh`](../../install.sh)) ou `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
 
-### Opção 3: Gerenciador CLI
+</details>
+
+<details>
+<summary><b>03　CLI · Verificar, anexar ou restaurar</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Se um `cli.js` antigo não reconhecer `update` ou `install-plugin`, baixe a versão mais recente em [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
 
-### Opção 4: Extensão VS Code (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Inspecionar o workspace atual</b></summary>
 
 Verificada no **Visual Studio Code** com 21 idiomas e isolamento rigoroso por workspace.
 
 - **Via Release**: Baixe `antigravity-context-viewer_<version>.vsix` e execute `code --install-extension antigravity-context-viewer_<version>.vsix`.
 - **Compilar do código-fonte**: `npm run build:renderer && node scripts/build-vscode.js` (saída em `dist/vscode/`).
 - **Limites**: Barra de status, barra lateral, aba completa, exportação de sessões e abertura direta de arquivos locais de memória/habilidades/MCP. Recursos exclusivos do desktop ficam ocultos.
+
+</details>
+
 
 ---
 

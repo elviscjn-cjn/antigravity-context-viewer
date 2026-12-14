@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity のコンテキスト、トークン、クォータを一目で把握。</h2>
+<h2 align="center">コンテキストウィンドウの中身をひと目で把握</h2>
 
-<p align="center">
-  Antigravity デスクトップと VS Code 向けに、デュアルモードのコンテキストパネル、SQLite 利用履歴ハブ、共有クォータボード、マルチアカウント切替、ネイティブ設定拡張を提供。<br />
-  外部依存なし。`app.asar` を書き換えない公式ネイティブプラグイン、標準 ASAR 永続インストール、更新後の常駐ガード自動復旧に対応。
-</p>
+<p align="center">Antigravity の各リクエスト原文とキャッシュヒットを検証。ローカル台帳でトークン、クォータ、モデル速度を追跡します。</p>
 
-<h3 align="center">
-  <a href="#-クイックスタート-quick-start"><ins>クイックスタート</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-ai-エージェント向けワンクリック導入-for-ai-agents"><ins>AI ワンクリック導入</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Release をダウンロード →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">インストール</a> &nbsp; · &nbsp; <a href="#tour">機能ガイド</a> &nbsp; · &nbsp; <a href="#configure">設定早見表</a> &nbsp; · &nbsp; <a href="#agents">AI 導入</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">リリース</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/hero.webp" alt="Antigravity Context Viewer 詳細コンテキストと使用量オーバービュー" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/hero.webp" width="1040" alt="同一セッションのコンパクト表示と12カード・フルスタジオ" /></a></p>
 
-## 主な機能 (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## 機能ガイド
 
-### デュアルモード・コンテキストパネルとモデル別予算設定
+スクリーンショットは架空のアカウントとセッションを使用しています。画像をクリックすると拡大表示できます。
 
-起動直後からすっきり使える **コンパクト概要パネル**（5分間の Prompt Cache 保温カウントダウン、常駐ベースライン上位3項目の内訳、週間ペース表示）と、ワンクリックで切替可能な **12カード応答型フルセッションパネル** を搭載。全画面タブ・右ペイン・3ペイン並列で余白なく滑らかにスケールし、単一選択／範囲選択によるグラフ連動、タイル並び替え、トークン消費なしのローカル引き継ぎプロンプト生成、モデル別予算・圧縮追跡に対応。
+### 01　コンテキスト占有から原文まで追跡
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-context.webp" alt="セッションパネル、モデル別コンテキスト設定、圧縮進捗のデモ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+コンパクト概要で5分キャッシュタイマーと97%圧縮ラインまでの余力を確認。コンテキスト解剖でスキル・ルール・ファイル原文を読み、ターンストリームで区間を抽出。12カード・フルスタジオで配置変更やローカル引き継ぎプロンプト生成に対応。
 
-### 利用統計ハブ・SQLite 台帳・共有クォータボード
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-context.webp" width="960" alt="コンテキスト占有から原文まで追跡" /></a></p>
 
-`node:sqlite` 台帳により大容量履歴も OOM なしで瞬時に表示。累計・今日・今月・今年のデスクトップ＆CLI 利用量を追跡し、5段階ヒートマップのセル別配色カスタマイズやアカウント別フィルタに対応。5時間／7日間共有プールの残量、実消費からのトークン逆算推定、週間ペース超過警告、さらにモデル別のストリーミング／E2E 出力速度（`tok/s`）と初回トークン遅延（`TTFT`）を比較できます。
+### 02　リセットまでクォータが持つか確認
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-usage-quota.webp" alt="使用量ホーム、クォータボード、速度ベンチマークのデモ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+5時間枠と7日間共有プールを比較。ローカル利用履歴から残トークンと枯渇時期を見積もります。Pro・Ultra のスナップショットや切替ルール、初回トークン遅延と出力速度を一覧比較。
 
-### モデル別分析・API 参考コスト・キャッシュ節減
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-usage-quota.webp" width="960" alt="リセットまでクォータが持つか確認" /></a></p>
 
-モデルごとに新規入力・キャッシュ読み取り・ヒット率を分解表示。記録済み利用量から API 参考コストを算出し多通貨サブスクリプション費用と比較（参考値であり実請求には影響しません）。リアルタイムリクエストとキャッシュ再利用による節減額を1件ずつ確認できます。
+### 03　1日の消費から該当セッションへ直行
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-analytics-cost.webp?v=2" alt="モデル別アナリティクス、API 参考コスト、リアルタイムリクエストとキャッシュ節約のデモ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+8週間カレンダーで日付を選び、プロジェクト・ツール・スキル・コマンドで絞り込み。トークン内訳と待機・生成・ツール実行時間を比較し、キャッシュ記録や API 参考価格、契約通貨の実払額を管理。
 
-### 月間 3D トレンド可視化
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-analytics-cost.webp" width="960" alt="1日の消費から該当セッションへ直行" /></a></p>
 
-日次パルス波形、週次リッジライン、月間ラジアルダイヤルの3つのビューを内蔵。日々の変動、週ごとの稼働リズム、月間のピーク消費を1画面で比較できます。
+### 04　月次トレンドを3つの視点で読む
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-monthly-charts.webp?v=2" alt="デイリーパルス、ウィークリーリッジライン、マンスリーラジアルダイヤルのデモ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+日次パルス波形でピークを捉え、週次リッジラインで曜日傾向を比較し、円形ダイヤルで最忙日を特定。ヒートマップの5段階カラーはセルごとに調整できます。
 
-### 生産性強化と控えめなデフォルト設計
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-monthly-charts.webp" width="960" alt="月次トレンドを3つの視点で読む" /></a></p>
 
-12行超のコードブロック自動折りたたみ＆プレーンテキストコピー、サイドバーのワンクリック固定ピン、9状態のセッションステータスとアーカイブフィルタ、会話内ファイルリンクの右クリック Explorer/Finder 表示＆安全プレビュー、セッション一括エクスポート（`.md` / `.html` / `.pdf`）、任意応答からの「新しいチャットに分岐」を標準搭載。4色入力欄グロウ、動的光学背景、予測入力パーティクル＆`Tab` 補完、クロスプロジェクト指示、日付編集可能なプロジェクトメモリなどの高度な装飾・機能は初回オフで邪魔せず、必要に応じて有効化できます。
+### 05　会話の中からそのまま作業を継続
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-interactions.webp?v=2" alt="コンポーザーグロー演出、ラジアルクイックメニュー、チャット分岐、Tab プロンプト補完のデモ" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+長いコードブロックの折りたたみ、ローカルファイルの場所表示、完了済みターンからの会話分岐に対応。選択ターンを Markdown・PDF・HTML へ書き出し、cli-ui で並列ターミナルセッションも監視。
 
-### マルチアカウント原子切替・分離 CLI 起動・Webhook 通知
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-interactions.webp" width="960" alt="会話の中からそのまま作業を継続" /></a></p>
 
-9つの設定カテゴリを Antigravity ネイティブ設定に統合し、**Antigravity `2.40.0` デュアルスロット資格情報（`slottedTokenStorage`）** での原子切替とロールバックに対応。パネルから指定アカウントごとに `--app_data_dir` で完全分離した `agy` CLI を起動でき、自動切替・残量低下の Webhook 通知（WeCom、Feishu、DingTalk、Telegram、Bark、Discord、Generic JSON）と TUN 不要ローカルプロキシも内蔵しています。
+### 06　ワークスペースごとにパネルを最適化
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/feature-settings.webp?v=2" alt="ネイティブ設定サイドバー、外観と言語、トップバーカプセル、マルチアカウント管理、圧縮ルール、ローカルプロキシのデモ" width="100%" />
-</td>
-</tr>
-</table>
+コンパクトとフルのプリセットを個別に保存。モデル別予算、TUN不要ローカルプロキシ、圧縮後メモリ復元、更新自動復旧、21言語切替をホスト設定から一元管理できます。
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/feature-settings.webp" width="960" alt="ワークスペースごとにパネルを最適化" /></a></p>
 
 <details>
-<summary><b>全機能 UI オーバービューを開く</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/ja/overview-grid.webp?v=2" alt="Antigravity Context Viewer 全機能 UI オーバービュー" width="100%" />
-</p>
+<summary><b>高精細 UI ギャラリーを開く</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/ja/overview-grid.webp" width="100%" alt="全機能ビュー" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## 構成と設定早見表
+
+| 確認・調整項目 | 入口 | データ元と境界 |
+| --- | --- | --- |
+| 単一リクエスト | セッションヘッダー → コンテキスト解剖 / ターンストリーム | 現在セッションの記録と参照可能な原文を使用。キャッシュ残時間は推定値。 |
+| 利用履歴 | 利用プロフィール / コンテキスト要約 | ローカル SQLite 台帳。API 参考値は見積りであり実請求ではありません。 |
+| クォータとアカウント | 設定 → アカウントとクォータ | クライアント取得値に準拠。非アクティブアカウントは遅延する場合あり。 |
+| モデル別予算 | 設定 → モデル → モデル別設定 | ローカル CloudCode プロキシがクライアント・サーバー上限の範囲で適用。 |
+| 圧縮後の復元 | 設定 → Context Viewer → 圧縮とコア | Rehydrate が Python 経由でローカル履歴から最大 45 KB を復元。 |
+| 表示言語・外観 | 設定 → Context Viewer → 言語と概要 | 21言語から選択可能。ダーク・ライト・システム連動に対応。 |
 
 ## 利用範囲・プラットフォーム互換性・UI 言語
 
@@ -148,7 +113,9 @@ Windows デスクトップで標準版・ネイティブプラグイン版・VS 
 
 ---
 
-## 🤖 AI エージェント向けワンクリック導入 (For AI Agents)
+<a id="agents"></a>
+
+## AI エージェント向けワンクリック導入 (For AI Agents)
 
 AI アシスタントに導入を任せる場合は、**「リポジトリの `AGENTS.md` または `README.md` を読んで、このコンテキストビューアーとトークンダッシュボードを導入して」** と伝えるだけです。
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 クイックスタート (Quick Start)
+<a id="install"></a>
 
-### 方法 1：公式ネイティブプラグインモード（非破壊・最推奨）
+## クイックスタート (Quick Start)
+
+環境に合わせて1つ選択してください。デスクトップでの利用確認のみなら公式ネイティブプラグインが最適です。
+
+<details open>
+<summary><b>01　ネイティブプラグイン · app.asar を変更せず導入</b></summary>
 
 - **手動導入**：[GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) から `antigravity-context-viewer_<version>_plugin.zip` をダウンロードし、`context-viewer` フォルダを `~/.gemini/config/plugins/` に展開後、Antigravity の **Customizations / Plugins** で有効化します。
 - **CLI ワンコマンド導入・削除**：
@@ -188,12 +160,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### 方法 2：ワンクリックスクリプト（標準 ASAR 永続導入＋更新後自動復旧）
+</details>
+
+<details>
+<summary><b>02　インストールスクリプト · 永続導入と更新後自動復旧</b></summary>
 
 - **Windows**：導入／更新は [`install.bat`](../../install.bat)、復元は [`uninstall.bat`](../../uninstall.bat) をダブルクリック。クライアント更新後も常駐ガードが安全なタイミングで自動復旧します。
 - **macOS / Linux**：導入／更新は `./install.sh`（[`install.sh`](../../install.sh)）、復元は `./uninstall.sh`（[`uninstall.sh`](../../uninstall.sh)）。
 
-### 方法 3：CLI マネージャー
+</details>
+
+<details>
+<summary><b>03　CLI · 事前診断・一時アタッチ・復元</b></summary>
 
 ```bash
 # 1. 環境チェック
@@ -234,13 +212,19 @@ node cli.js enhance-restore
 
 古い `cli.js` が `update` や `install-plugin` に対応していない場合は、[GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) から最新版を展開して実行してください。プラグインの更新は Antigravity 本体の更新と独立しています。
 
-### 方法 4：VS Code 拡張機能（.vsix）
+</details>
+
+<details>
+<summary><b>04　VS Code · エディター内でワークスペースを検査</b></summary>
 
 **Visual Studio Code** で実機検証済み。21 言語とワークスペース単位のセッション分離に対応しています。
 
 - **Release から導入**：`antigravity-context-viewer_<version>.vsix` を取得し、`code --install-extension antigravity-context-viewer_<version>.vsix` を実行するか、VS Code 拡張パネルの「VSIX からインストール」を選択します。
 - **ソースからビルド**：`npm run build:renderer && node scripts/build-vscode.js` を実行すると `dist/vscode/` に生成されます。
 - **機能境界**：ステータスバー、アクティビティバー、エディタタブからコンテキスト・トークン履歴・クォータ・セッション出力・ローカルメモリ/スキル/MCP ファイル直接表示を利用できます。デスクトップ専用機能（`app.asar` パッチ、自動アカウント切替、TUN 不要プロキシ等）は含まれません。
+
+</details>
+
 
 ---
 

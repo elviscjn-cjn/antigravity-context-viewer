@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Elk contextvenster, elk token en elk quotum in Antigravity in één oogopslag.</h2>
+<h2 align="center">Zie direct wat je contextvenster vult</h2>
 
-<p align="center">
-  Dual-mode contextpanelen, SQLite-gebruikscentrum, gedeeld quotumbord, atomair schakelen tussen accounts en native instellingen voor Antigravity Desktop & VS Code.<br />
-  Geen externe afhankelijkheden. Ondersteunt de officiële native plugin zonder `app.asar` aan te passen, permanente ASAR-installatie en automatisch herstel na updates.
-</p>
+<p align="center">Inspecteer losse verzoeken in Antigravity en volg tokenverbruik, quota en modelsnelheid in een lokaal logboek.</p>
 
-<h3 align="center">
-  <a href="#-snelstart-quick-start"><ins>Snelstart</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-installatie-met-één-klik-voor-ai-agents-for-ai-agents"><ins>AI-installatie</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Release downloaden →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Installeren</a> &nbsp; · &nbsp; <a href="#tour">Ontdekken</a> &nbsp; · &nbsp; <a href="#configure">Configureren</a> &nbsp; · &nbsp; <a href="#agents">AI-installatie</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Releases</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/hero.webp" alt="Antigravity Context Viewer gedetailleerd overzicht van context en gebruik" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/hero.webp" width="1040" alt="Compacte weergave en Volledige studio voor dezelfde sessie" /></a></p>
 
-## Belangrijkste functies (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Functieoverzicht
 
-### Dual-mode contextpaneel & budgetten per model
+Alle schermafbeeldingen gebruiken fictieve accounts en sessies. Klik op een afbeelding om te vergroten.
 
-Begint met een helder **Compact Overzichtspaneel** (5-min Prompt Cache-aftelling, Top 3 permanente basislast en wekelijkse tempo-indicator) en schakelt met één klik uit naar een **responsief Volledig Sessiepaneel met 12 kaarten** voor volledig scherm, zijpaneel en 3-koloms weergave. Inclusief gesynchroniseerde klik-/sleepselectie tussen grafieken, tegelsortering, lokale overdrachtsprompt zonder tokenverbruik en compressietracking.
+### 01　Volg een verzoek terug naar de bron
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-context.webp" alt="Overzicht van Sessiepaneel, modelcontextinstellingen en compressievoortgang" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Houd de cachetimer van vijf minuten en de ruimte onder 97% in het oog. Open Contextanatomie voor vaardigheden, regels en bestanden, selecteer intervallen in Beurtstroom en pas de twaalf kaarten met lokale overdracht aan.
 
-### Gebruikscentrum, SQLite-grootboek & quotumbord
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-context.webp" width="960" alt="Volg een verzoek terug naar de bron" /></a></p>
 
-Aangedreven door `node:sqlite` voor direct laden van grote geschiedenissen zonder OOM (Totaal, Vandaag, Deze maand, Dit jaar voor Desktop & CLI), 5-niveaus heatmap met kleur per vakje en accountfilter. Toont live 5H/7D-saldi, tokeninschatting uit echt verbruik, wekelijkse tempowaarschuwingen en `tok/s`- en `TTFT`-benchmarks.
+### 02　Check je tempo vóór de volgende reset
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-usage-quota.webp" alt="Overzicht van persoonlijk gebruik, modelquotumdashboard en snelheidsvergelijking" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Vergelijk 5H- en 7D-pools met lokale schattingen voor resterende tokens en uitputting. Bekijk Pro- en Ultra-accounts, wisselregels en vergelijk eerste-tokenlatentie met streamsnelheid.
 
-### Modelanalyse, referentiekosten & cachebesparing
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-usage-quota.webp" width="960" alt="Check je tempo vóór de volgende reset" /></a></p>
 
-Splitst nieuwe invoer, cachelezingen en hitrate per model. Rekent verbruik om naar API-referentiekosten naast meervoudige valuta-abonnementen (alleen ter indicatie), met directe inspectie per aanvraag.
+### 03　Van een drukke dag naar één sessie
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-analytics-cost.webp?v=2" alt="Overzicht van modelstatistieken, API-kostenindicatie, realtime verzoeken en cachelogboek" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Kies een dag in de achtwekenkalender en filter op project, tool, vaardigheid of opdracht. Vergelijk tokensamenstelling, wacht- en tooltijden, cachelogs, API-schattingen en je werkelijke abonnementsprijs.
 
-### 3D maandelijkse trendvisualisaties
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-analytics-cost.webp" width="960" alt="Van een drukke dag naar één sessie" /></a></p>
 
-Drie ingebouwde weergaven — Dagelijkse Puls, Wekelijkse Noklijn en Maandelijkse Radiale Wijzerplaat — vergelijken dagelijkse schommelingen, weekritme en maandpieken op één scherm.
+### 04　Lees de maand op drie manieren
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-monthly-charts.webp?v=2" alt="Overzicht van maandelijkse activiteitengolf, wekelijkse verdelingsgrafiek en maandcyclus-wijzerplaat" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Dagelijkse balken tonen pieken, wekelijkse curves vergelijken weekdagen en de cirkelwijzerplaat markeert je drukste dagen. Stel alle vijf heatmap-kleuren afzonderlijk in.
 
-### Productiviteit & rustige standaardinstellingen
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-monthly-charts.webp" width="960" alt="Lees de maand op drie manieren" /></a></p>
 
-Automatisch inklappen & platte-tekst kopiëren voor lange codeblokken (`>12` regels), snel vastpinnen in de zijbalk, 9-status sessiecapsules met archieffilter, rechtermuisklik op bestandslinks voor Verkenner/Finder & veilige voorvertoning, één-klik export (`.md` / `.html` / `.pdf`) en "Vertak naar nieuwe chat". Optionele effecten en geavanceerde functies (4-kleurengloed, dynamische optische achtergrond, `Tab`-voorspelling, projectoverstijgende regels en datumbewerkbaar projectgeheugen) staan standaard uit.
+### 05　Werk direct verder vanuit een antwoord
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-interactions.webp?v=2" alt="Overzicht van vierkleurige invoergloed, radiaal snelmenu, aftakken naar nieuwe chat en zinsuggestie" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Vouw lange codeblokken in, open bestandslocaties of vertak vanaf een voltooide beurt. Exporteer gekozen beurten als Markdown, PDF of HTML en volg parallelle terminalsessies in cli-ui.
 
-### Atomair multi-account wisselen, geïsoleerde CLI & Webhooks
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-interactions.webp" width="960" alt="Werk direct verder vanuit een antwoord" /></a></p>
 
-Negen categorieën rechtstreeks in Antigravity-instellingen met volledige ondersteuning voor **Antigravity `2.40.0` dual-slot gegevens (`slottedTokenStorage`)** inclusief rollback. Start account-geïsoleerde `agy` CLI-sessies (`--app_data_dir`), stel Webhook-meldingen in (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) en beheer lokale proxy’s zonder TUN.
+### 06　Richt je werkruimte naar wens in
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/feature-settings.webp?v=2" alt="Overzicht van native instellingenmenu, uiterlijk en taal, bovenbalk, multi-accountbeheer, compressieregels en lokale proxy" width="100%" />
-</td>
-</tr>
-</table>
+Bewaar aparte presets voor Compact en Volledig. Beheer modelbudgetten, lokale proxy zonder TUN, herstel na compressie, updateherstel en 21 talen vanuit de hostinstellingen.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/feature-settings.webp" width="960" alt="Richt je werkruimte naar wens in" /></a></p>
 
 <details>
-<summary><b>Volledig UI-overzicht weergeven</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/nl/overview-grid.webp?v=2" alt="Volledig interface-overzicht van Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Volledige HD-interfacegalerij openen</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nl/overview-grid.webp" width="100%" alt="Alle functieweergaven" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Architectuur en configuratie-overzicht
+
+| Taak | Waar te vinden | Bron en grenzen |
+| --- | --- | --- |
+| Verzoek inspecteren | Sessiekop → Contextanatomie / Beurtstroom | Huidige sessiedata en beschikbare bronnen. Cachetijd is een schatting. |
+| Verbruik bekijken | Gebruiksprofiel en Contextoverzicht | Lokaal SQLite-logboek. API-referentiewaarden zijn geen echte facturen. |
+| Quotum controleren | Instellingen → Accounts & Quotum | Gebaseerd op clientmomentopnamen; inactieve accounts kunnen achterlopen. |
+| Budget instellen | Instellingen → Modellen → Per model instellen | Lokale CloudCode-proxy past limieten toe binnen client- en servergrenzen. |
+| Context herstellen | Instellingen → Context Viewer → Compressie & Kern | Rehydrate gebruikt Python om tot 45 KB uit lokaal archief te herstellen. |
+| Interface wijzigen | Instellingen → Context Viewer → Taal & Over | 21 paneeltalen en donkere, lichte of systeemweergave. |
 
 ## Bereik, platformcompatibiliteit & UI-talen
 
@@ -148,7 +113,9 @@ Standaard-, Native Plugin- en VS Code-edities zijn geverifieerd op Windows, met 
 
 ---
 
-## 🤖 Installatie met één klik voor AI-agents (For AI Agents)
+<a id="agents"></a>
+
+## Installatie met één klik voor AI-agents (For AI Agents)
 
 Geef deze repository aan een AI-assistent met: **"Lees `AGENTS.md` of `README.md` in deze repo en installeer deze contextviewer en tokendashboard voor mij."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Snelstart (Quick Start)
+<a id="install"></a>
 
-### Optie 1: Officiële Native Plugin-modus (Aanbevolen, geen schijfwijziging)
+## Snelstart (Quick Start)
+
+Kies één route. Begin met de native plug-in als je het desktopgebruik wilt volgen zonder bestanden te patchen.
+
+<details open>
+<summary><b>01　Native plug-in · Laat app.asar ongewijzigd</b></summary>
 
 - **Handmatige installatie**: Download `antigravity-context-viewer_<version>_plugin.zip` via [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), pak `context-viewer` uit in `~/.gemini/config/plugins/` en schakel in via **Customizations / Plugins**.
 - **Via CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Optie 2: Eén-klikscripts (Permanente ASAR + automatisch herstel)
+</details>
+
+<details>
+<summary><b>02　Installatiescripts · Blijvende ASAR-installatie en herstel</b></summary>
 
 - **Windows**: Dubbelklik [`install.bat`](../../install.bat) of [`uninstall.bat`](../../uninstall.bat).
 - **macOS / Linux**: Voer `./install.sh` ([`install.sh`](../../install.sh)) of `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)) uit.
 
-### Optie 3: CLI-beheerder
+</details>
+
+<details>
+<summary><b>03　CLI · Controleren, live koppelen of herstellen</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Herkent een oudere `cli.js` geen `update` of `install-plugin`, download dan de nieuwste release via [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
 
-### Optie 4: VS Code-extensie (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Huidige werkruimte in de editor inspecteren</b></summary>
 
 Geverifieerd in **Visual Studio Code** met 21 talen en strikte workspace-isolatie.
 
 - **Uit Release**: Download `antigravity-context-viewer_<version>.vsix` en voer `code --install-extension antigravity-context-viewer_<version>.vsix` uit.
 - **Vanuit broncode**: `npm run build:renderer && node scripts/build-vscode.js` (uitvoer in `dist/vscode/`).
 - **Grenzen**: Statusbalk, zijbalk, volledig editortabblad, sessie-export en direct openen van lokale geheugen-/skill-/MCP-bestanden. Desktop-specifieke opties zijn uitgesloten.
+
+</details>
+
 
 ---
 

@@ -144,7 +144,7 @@
         [['request-cost', 254]],
         [['trend-pulse', 226]],
         [['execution-trace', 186]],
-        [['token-breakdown', 220], ['timing-speed', 224]],
+        [['token-breakdown', 248], ['timing-speed', 224]],
         [['context-inspector', 206], ['context-events', 206]],
         [['file-radar', 206], ['command-audit', 206]],
         [['agent-collab', 124]],
@@ -157,7 +157,7 @@
       mode: 'tab',
       colsv: [
         [['request-cost', -330], ['trend-pulse', 226], ['execution-trace', 186], ['agent-collab', 124]],
-        [['token-breakdown', 220], ['timing-speed', 224], ['context-inspector', 206], ['context-events', -206], ['file-radar', 206], ['command-audit', 206]]
+        [['token-breakdown', 248], ['timing-speed', 224], ['context-inspector', 206], ['context-events', -206], ['file-radar', 206], ['command-audit', 206]]
       ]
     },
     XL: {

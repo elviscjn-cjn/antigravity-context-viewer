@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Antigravity’deki her bağlam penceresi, token ve kota tek bakışta.</h2>
+<h2 align="center">Bağlam pencerenizi neyin doldurduğunu görün</h2>
 
-<p align="center">
-  Antigravity Masaüstü ve VS Code için çift modlu bağlam panelleri, SQLite kullanım merkezi, paylaşımlı kota panosu, atomik çoklu hesap geçişi ve yerleşik ayar uzantıları.<br />
-  Harici bağımlılık yok. `app.asar` yamalamadan resmi yerel eklenti modunu, kalıcı ASAR kurulumunu ve güncelleme sonrası otomatik kurtarmayı destekler.
-</p>
+<p align="center">Antigravity içindeki her isteği inceleyin; token tüketimi, kota ve model hızlarını yerel kayıttan izleyin.</p>
 
-<h3 align="center">
-  <a href="#-hızlı-başlangıç-quick-start"><ins>Hızlı Başlangıç</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-yapay-zeka-ajanları-için-tek-tıkla-kurulum-for-ai-agents"><ins>Yapay Zeka Kurulumu</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Release İndir →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Kurulum</a> &nbsp; · &nbsp; <a href="#tour">Keşfet</a> &nbsp; · &nbsp; <a href="#configure">Yapılandır</a> &nbsp; · &nbsp; <a href="#agents">AI Kurulumu</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Sürümler</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/hero.webp" alt="Antigravity Context Viewer ayrıntılı bağlam ve kullanım genel görünümü" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/hero.webp" width="1040" alt="Aynı oturum için Kompakt görünüm ve on iki kartlı Tam Stüdyo" /></a></p>
 
-## Temel Özellikler (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Özellik turu
 
-### Çift Modlu Bağlam Paneli ve Model Bazlı Bütçeler
+Tüm ekran görüntüleri kurgusal hesap ve oturumlar içerir. Büyütmek için herhangi bir görsele tıklayın.
 
-Sade **Kompakt Özet Paneli** ile başlar (5 dk Prompt Cache geri sayımı, ilk 3 kalıcı temel yük dağılımı ve haftalık hız göstergesi) ve tek tıkla tam ekran sekme, yan panel ve 3 sütunlu düzene boşluksuz uyum sağlayan **12 kartlı Tam Oturum Paneline** genişler. Tek tık/alan seçimi grafik senkronizasyonu, kutucuk sıralama, token harcamadan yerel devir istemi üretimi ve sıkıştırma takibi içerir.
+### 01　Bir isteği kaynağına kadar izleyin
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-context.webp" alt="Oturum Paneli, model bağlam ayarları ve sıkıştırma ilerlemesi görünümü" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Beş dakikalık önbellek sayacını ve %97 sınırının altındaki boşluğu izleyin. Beceri, kural ve dosyaları okumak için Bağlam Anatomisi’ni açın, Tur Akışı’nda aralık seçin ve on iki kartı özelleştirip yerel devir kopyalayın.
 
-### Kullanım Merkezi, SQLite Defteri ve Kota Panosu
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-context.webp" width="960" alt="Bir isteği kaynağına kadar izleyin" /></a></p>
 
-Büyük geçmişleri OOM olmadan anında açan `node:sqlite` defteri (Tüm Zamanlar, Bugün, Bu Ay, Bu Yıl — Masaüstü & CLI), hücre bazlı özelleştirilebilir 5 seviyeli ısı haritası ve hesap filtresi. Canlı 5H/7D bakiyeleri, gerçek tüketime göre token tahmini, haftalık hız aşım uyarısı ve `tok/s` ile `TTFT` karşılaştırması sunar.
+### 02　Sıfırlamadan önce kotanızı kontrol edin
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-usage-quota.webp" alt="Kullanım özeti, model kota panosu ve hız karşılaştırması görünümü" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+5 saatlik ve haftalık havuzları yerel kalan token tahminleriyle kıyaslayın. Pro ve Ultra hesap anlık görüntülerini, geçiş kurallarını ve ilk token gecikmesi ile akış hızını karşılaştırın.
 
-### Model Analitiği, Referans Maliyet ve Önbellek Tasarrufu
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-usage-quota.webp" width="960" alt="Sıfırlamadan önce kotanızı kontrol edin" /></a></p>
 
-Model başına yeni girdi, önbellek okuma ve isabet oranını ayırır. Kayıtlı kullanımı çoklu para birimli abonelikle kıyaslanan API referans maliyetine çevirir (yalnızca referans) ve istekleri tek tek denetler.
+### 03　Yoğun bir günden tek oturuma inin
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-analytics-cost.webp?v=2" alt="Model bazlı analiz, tahmini API maliyeti, canlı istekler ve önbellek kayıtları görünümü" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Sekiz haftalık takvimden gün seçin ve proje, araç, beceri veya komuta göre filtreleyin. Token dağılımını bekleme/araç süreleri, önbellek kayıtları, API referans değeri ve abonelik ücretinizle birlikte inceleyin.
 
-### 3B Aylık Trend Görselleştirmeleri
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-analytics-cost.webp" width="960" alt="Yoğun bir günden tek oturuma inin" /></a></p>
 
-Günlük Nabız, Haftalık Sırt Çizgisi ve Aylık Radyal Kadran görünümleriyle günlük dalgalanmaları, haftalık ritmi ve aylık zirveleri tek ekranda karşılaştırın.
+### 04　Ayı üç farklı bakışla okuyun
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-monthly-charts.webp?v=2" alt="Aylık aktivite dalgası, haftalık dağılım grafiği ve aylık döngü kadranı görünümü" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Günlük çubuklarla zirveleri bulun, haftalık sırt grafiğiyle günleri kıyaslayın ve dairesel kadranla en yoğun günleri görün. Isı haritasının beş rengini ayrı ayrı ayarlayın.
 
-### Üretkenlik Araçları ve Dengeli Varsayılanlar
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-monthly-charts.webp" width="960" alt="Ayı üç farklı bakışla okuyun" /></a></p>
 
-Uzun kod bloklarını (`>12` satır) otomatik daraltma ve düz metin kopyalama, yan çubuk hızlı sabitleme, arşiv filtreli 9 durumlu oturum kapsülleri, sohbet dosya bağlantılarında sağ tıkla Explorer/Finder’da gösterme ve güvenli önizleme, tek tıkla dışa aktarma (`.md` / `.html` / `.pdf`) ve "Yeni Sohbete Dallandır". Görsel efektler ve gelişmiş özellikler (4 renkli parlama, dinamik optik arka plan, `Tab` tahmini, proje kuralları ve tarihli proje belleği) ilk kurulumda kapalıdır.
+### 05　Doğrudan bir yanıttan çalışmaya devam edin
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-interactions.webp?v=2" alt="Dört renkli giriş kutusu ışığı, radyal hızlı menü, yeni sohbete dallanma ve sonraki cümle önerisi görünümü" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Uzun kod bloklarını katlayın, dosya konumunu açın veya tamamlanmış bir turdan yeni dal başlatın. Seçili turları Markdown, PDF veya HTML olarak dışa aktarın ve cli-ui ile paralel terminal oturumlarını izleyin.
 
-### Atomik Çoklu Hesap Geçişi, İzole CLI ve Webhook’lar
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-interactions.webp" width="960" alt="Doğrudan bir yanıttan çalışmaya devam edin" /></a></p>
 
-Antigravity’nin yerleşik ayarlarına entegre 9 kategori ve geri alma destekli **Antigravity `2.40.0` çift yuvalı kimlik bilgisi (`slottedTokenStorage`)** atomik geçişi. Panelden hesap bazlı izole `agy` CLI (`--app_data_dir`) başlatın, Webhook bildirimleri (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) ve TUN’suz yerel proxy yönetin.
+### 06　Çalışma alanınızı kişiselleştirin
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/feature-settings.webp?v=2" alt="Yerleşik ayarlar menüsü, görünüm ve dil, üst çubuk, çoklu hesap yönetimi, sıkıştırma kuralları ve yerel proxy görünümü" width="100%" />
-</td>
-</tr>
-</table>
+Kompakt ve Tam mod için ayrı önayarlar kaydedin. Model bütçeleri, TUN gerektirmeyen yerel vekil, sıkıştırma sonrası kurtarma, güncelleme sonrası onarım ve 21 dili ana ayarlardan yönetin.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/feature-settings.webp" width="960" alt="Çalışma alanınızı kişiselleştirin" /></a></p>
 
 <details>
-<summary><b>Tam arayüz genel görünümünü aç</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/tr/overview-grid.webp?v=2" alt="Antigravity Context Viewer tüm arayüz genel görünümü" width="100%" />
-</p>
+<summary><b>Tam yüksek çözünürlüklü arayüz galerisini aç</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/tr/overview-grid.webp" width="100%" alt="Tüm özellik görünümleri" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Mimari ve hızlı yapılandırma
+
+| Görev | Nerede bulunur | Veri kaynağı ve sınırlar |
+| --- | --- | --- |
+| İsteği incele | Oturum başlığı → Bağlam Anatomisi / Tur Akışı | Güncel oturum verileri ve erişilebilir kaynak metinler. Önbellek süresi tahmindir. |
+| Kullanımı gözden geçir | Kullanım profili ve Bağlam Özeti | Yerel SQLite kaydı. API referans değerleri tahmindir, fatura değildir. |
+| Kotayı kontrol et | Ayarlar → Hesaplar ve Kota | İstemci anlık görüntülerine dayanır; pasif hesaplar gecikmeli olabilir. |
+| Bütçe belirle | Ayarlar → Modeller → Model Bazlı Ayarlar | Yerel CloudCode vekili istemci ve sunucu sınırları içinde uygular. |
+| Bağlamı kurtar | Ayarlar → Context Viewer → Sıkıştırma ve Çekirdek | Rehydrate, yerel geçmişten 45 KB’a kadar geri yüklemek için Python kullanır. |
+| Arayüzü değiştir | Ayarlar → Context Viewer → Dil ve Hakkında | 21 panel dili ve koyu, açık veya sistem teması. |
 
 ## Kapsam, Platform Uyumluluğu ve Arayüz Dilleri
 
@@ -148,7 +113,9 @@ Standart, Yerel Eklenti ve VS Code sürümleri Windows’ta doğrulandı; macOS 
 
 ---
 
-## 🤖 Yapay Zeka Ajanları İçin Tek Tıkla Kurulum (For AI Agents)
+<a id="agents"></a>
+
+## Yapay Zeka Ajanları İçin Tek Tıkla Kurulum (For AI Agents)
 
 Bu depoyu bir yapay zeka asistanına verirken şunu söylemeniz yeterli: **"Bu depodaki `AGENTS.md` veya `README.md` dosyasını oku ve bağlam görüntüleyici ile token panosunu kur."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Hızlı Başlangıç (Quick Start)
+<a id="install"></a>
 
-### Seçenek 1: Resmi Yerel Eklenti Modu (Önerilen, Disk Yamasız)
+## Hızlı Başlangıç (Quick Start)
+
+Tek bir yöntem seçmeniz yeterli. Masaüstünde dosya değiştirmeden takip için yerel eklentiyle başlayın.
+
+<details open>
+<summary><b>01　Yerel eklenti · app.asar dosyasını değiştirmez</b></summary>
 
 - **Elle Kurulum**: [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) üzerinden `antigravity-context-viewer_<version>_plugin.zip` indirin, `context-viewer` klasörünü `~/.gemini/config/plugins/` içine çıkarın ve **Customizations / Plugins** altından etkinleştirin.
 - **CLI ile**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Seçenek 2: Tek Tıkla Betikler (Kalıcı ASAR + Otomatik Kurtarma)
+</details>
+
+<details>
+<summary><b>02　Kurulum betikleri · Kalıcı ASAR kurulumu ve kurtarma</b></summary>
 
 - **Windows**: [`install.bat`](../../install.bat) veya [`uninstall.bat`](../../uninstall.bat) dosyasına çift tıklayın.
 - **macOS / Linux**: `./install.sh` ([`install.sh`](../../install.sh)) veya `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)) çalıştırın.
 
-### Seçenek 3: CLI Yöneticisi
+</details>
+
+<details>
+<summary><b>03　CLI · Kontrol, geçici bağlanma veya geri yükleme</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Eski bir `cli.js` `update` veya `install-plugin` komutunu tanımıyorsa [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases) üzerinden en güncel paketi indirin.
 
-### Seçenek 4: VS Code Uzantısı (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Geçerli çalışma alanını editörde incele</b></summary>
 
 **Visual Studio Code** üzerinde doğrulandı — 21 dil ve sıkı çalışma alanı izolasyonu.
 
 - **Release’ten Kurulum**: `antigravity-context-viewer_<version>.vsix` indirin ve `code --install-extension antigravity-context-viewer_<version>.vsix` çalıştırın.
 - **Kaynaktan Derleme**: `npm run build:renderer && node scripts/build-vscode.js` (çıktı `dist/vscode/`).
 - **Sınırlar**: Durum çubuğu, yan panel, tam editör sekmesi, oturum dışa aktarma ve yerel bellek/beceri/MCP dosyalarını doğrudan açma. Yalnızca masaüstüne özel işlevler gizlenir.
+
+</details>
+
 
 ---
 

@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Full oversikt over hvert kontekstvindu, hver token og hver kvote i Antigravity.</h2>
+<h2 align="center">Se hva som fyller kontekstvinduet ditt</h2>
 
-<p align="center">
-  To-modus kontekstpaneler, SQLite-bruksoversikt, delte kvotetavler, atomisk bytte mellom flere kontoer og innebygde innstillingsutvidelser for Antigravity Desktop og VS Code.<br />
-  Null eksterne avhengigheter. Støtter offisiell innfødt plugin uten endringer på disk, standard vedvarende ASAR-installasjon og automatisk gjenoppretting etter oppdateringer.
-</p>
+<p align="center">Inspiser enkeltforespørsler i Antigravity og følg tokenbruk, kvoter og modellhastighet i en lokal logg.</p>
 
-<h3 align="center">
-  <a href="#-hurtigstart-quick-start"><ins>Hurtigstart</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-ettklikksinstallasjon-for-ai-agenter-for-ai-agents"><ins>AI-ettklikksinstallasjon</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Last ned Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Installer</a> &nbsp; · &nbsp; <a href="#tour">Utforsk</a> &nbsp; · &nbsp; <a href="#configure">Konfigurer</a> &nbsp; · &nbsp; <a href="#agents">AI-oppsett</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Utgivelser</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/hero.webp" alt="Detaljert oversikt over kontekst og tokenbruk i Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/hero.webp" width="1040" alt="Kompakt visning og Fullt studio for samme økt" /></a></p>
 
-## Hovedfunksjoner (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Funksjonsoversikt
 
-### To-modus kontekstpanel og budsjetter per modell
+Alle skjermbilder bruker fiktive kontoer og økter. Klikk på et bilde for større visning.
 
-Starter med et rent og klart **Kompakt oversiktspanel** (5-minutters nedtelling for varm Prompt Cache, topp 3 permanente grunnlagsbidrag og ukentlig forbrukstakt) og kan utvides med ett klikk til et **responsivt 12-korts fulløktpanel** som skalerer sømløst i fullskjermsfaner, sidepaneler og tre-kolonners visning. Støtter klikk- og merkingskobling på tvers av grafer, egendefinert flisrekkefølge, lokal overleveringsprompt uten tokenforbruk samt budsjett- og komprimeringssporing per modell.
+### 01　Spor en forespørsel tilbake til kilden
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-context.webp" alt="Øktpanel, kontekstbudsjett per modell og komprimeringsfremdrift" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Følg femminutters cache-nedtelling og marginen under 97 %. Åpne Kontekstanatomi for å lese ferdigheter, regler og filer, velg intervall i Turstrøm og tilpass de tolv kortene med lokal overlevering.
 
-### Bruksoversikt, SQLite-regnskap og kvotetavle
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-context.webp" width="960" alt="Spor en forespørsel tilbake til kilden" /></a></p>
 
-Drevet av `node:sqlite` for øyeblikkelig lasting av store historikker uten minneproblemer på tvers av Totalt, I dag, Denne måneden og I år (skrivebord og CLI), med 5-trinns aktivitetskart med fargevalg per nivå og kontofiltrering. Overvåker 5-timers- og 7-dagerskvoter, reelt forbruksestimat, varsler for høy ukentlig takt samt sammenligning av strømme-/ende-til-ende-hastighet (`tok/s`) og tid til første token (`TTFT`).
+### 02　Sjekk tempoet før neste tilbakestilling
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-usage-quota.webp" alt="Bruksoversikt, modellkvotepanel og hastighetssammenligning" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Sammenlign 5H- og 7D-kvoter med lokale anslag for gjenværende tokens. Se Pro- og Ultra-kontoer, bytteregler og sammenlign ventetid til første token med strømmehastighet.
 
-### Modellanalyse, referansekostnad og hurtigbufferbesparelser
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-usage-quota.webp" width="960" alt="Sjekk tempoet før neste tilbakestilling" /></a></p>
 
-Bryter ned nye inndata, hurtigbufferlesinger og treffrate per modell. Regner om registrert bruk til estimert API-referansekostnad mot abonnement i flere valutaer (kun referanse, ikke faktisk fakturering), med detaljert forespørselslogg og beregnet hurtigbufferbesparelse.
+### 03　Fra en travel dag til én økt
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-analytics-cost.webp?v=2" alt="Modellanalyse, API-referansekostnad, sanntidsforespørsler og hurtigbufferbesparelser" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Velg en dag i åtteukerskalenderen og filtrer etter prosjekt, verktøy, ferdighet eller kommando. Sammenlign tokensammensetning, vente- og verktøytid, cache-logg, API-anslag og faktisk abonnementspris.
 
-### Månedlige 3D-trendvisualiseringer
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-analytics-cost.webp" width="960" alt="Fra en travel dag til én økt" /></a></p>
 
-Tre innebygde visninger — Daglig puls, Ukentlig kurvefordeling og Månedlig syklusskive — lar deg sammenligne daglige svingninger, ukentlig arbeidsrytme og månedlige forbrukstopper på én skjerm.
+### 04　Les måneden på tre måter
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-monthly-charts.webp?v=2" alt="Daglig puls, ukentlig kurvefordeling og månedlig syklusskive" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Daglige stolper viser topper, ukentlige kurver sammenligner ukedager og den sirkulære kalenderen finner de mest aktive dagene. Alle fem varmekartfargene kan justeres hver for seg.
 
-### Produktivitetsverktøy og tilbakeholdne standardvalg
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-monthly-charts.webp" width="960" alt="Les måneden på tre måter" /></a></p>
 
-Automatisk sammenslåing og ren tekstkopiering for lange kodeblokker (`>12` linjer), hurtigfesting i sidefeltet, 9-tilstands øktkapsler med arkivfilter, høyreklikk på fillenker for å åpne i Utforsker/Finder og kontrollert forhåndsvisning, ettklikkseksport (`.md` / `.html` / `.pdf`) samt «Forgren til ny samtale». Valgfrie visuelle effekter og avanserte verktøy (4-fargers glød som følger delte paneler, dynamisk optisk bakgrunn, skriveprediksjon med stjernestøv og `Tab`-fullføring, regler på tvers av prosjekter og datoredigerbart prosjektminne) er slått av som standard ved første installasjon.
+### 05　Jobb videre rett fra et svar
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-interactions.webp?v=2" alt="4-fargers glød rundt skrivefelt, radial hurtigmeny, samtaleavgrening og Tab-fullføring" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Fold sammen lange kodeblokker, finn filer eller forgren fra en fullført tur. Eksporter valgte turer som Markdown, PDF eller HTML og følg parallelle terminaløkter i cli-ui.
 
-### Atomisk flerkontobytte, isolert CLI og Webhook-varsler
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-interactions.webp" width="960" alt="Jobb videre rett fra et svar" /></a></p>
 
-Ni innstillingskategorier direkte i Antigravitys egne innstillinger, med full støtte for **Antigravity `2.40.0` to-spors legitimasjon (`slottedTokenStorage`)** med atomisk bytte og tilbakerulling. Start kontoisolerte `agy` CLI-økter direkte fra panelet (`--app_data_dir`), sett opp Webhook-varsler ved automatisk bytte eller lav kvote (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) og bruk lokal proxy uten TUN.
+### 06　Tilpass arbeidsområdet ditt
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/feature-settings.webp?v=2" alt="Innebygd innstillingsmeny, språk, topplinje, flerkontoadministrasjon, komprimeringsregler og lokal proxy" width="100%" />
-</td>
-</tr>
-</table>
+Lagre egne oppsett for Kompakt og Full modus. Administrer modellbudsjetter, lokal proxy uten TUN, gjenoppretting etter komprimering, oppdateringsvern og 21 språk i vertsinnstillingene.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/feature-settings.webp" width="960" alt="Tilpass arbeidsområdet ditt" /></a></p>
 
 <details>
-<summary><b>Vis fullstendig grensesnittoversikt</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/en/overview-grid.webp?v=2" alt="Full grensesnittoversikt for Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Åpne hele grensesnittgalleriet</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/nb-NO/overview-grid.webp" width="100%" alt="Alle funksjonsvisninger" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Arkitektur og hurtigreferanse
+
+| Oppgave | Hvor du finner det | Kilde og begrensninger |
+| --- | --- | --- |
+| Inspiser forespørsel | Øktoverskrift → Kontekstanatomi / Turstrøm | Gjeldende øktdata og tilgjengelig kildetekst. Cache-tid er et anslag. |
+| Se historikk | Forbruksprofil og Kontekstsammendrag | Lokal SQLite-logg. Referanseverdier for API er ikke faktiske kostnader. |
+| Sjekk kvoter | Innstillinger → Kontoer og kvoter | Klientøyeblikksbilder; inaktive kontoer kan henge etter. |
+| Sett budsjett | Innstillinger → Modeller → Innstillinger per modell | Lokal CloudCode-proxy gjelder innenfor klient- og servergrenser. |
+| Gjenopprett kontekst | Innstillinger → Context Viewer → Komprimering og kjerne | Rehydrate bruker Python til å gjenopprette opptil 45 KB fra lokal logg. |
+| Endre grensesnitt | Innstillinger → Context Viewer → Språk og om | 21 panelspråk samt mørkt, lyst eller systemtema. |
 
 ## Bruksområde, plattformkompatibilitet og grensesnittspråk
 
@@ -148,7 +113,9 @@ Standard-, innfødt plugin- og VS Code-utgaver er verifisert på Windows, med kr
 
 ---
 
-## 🤖 Ettklikksinstallasjon for AI-agenter (For AI Agents)
+<a id="agents"></a>
+
+## Ettklikksinstallasjon for AI-agenter (For AI Agents)
 
 Hvis du overlater installasjonen til en AI-assistent, si bare: **"Les `AGENTS.md` eller `README.md` i dette repositoriet og installer kontekstviseren og tokendashbordet for meg."**
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Hurtigstart (Quick Start)
+<a id="install"></a>
 
-### Alternativ 1: Offisiell innfødt plugin-modus (Anbefalt, ingen diskendring)
+## Hurtigstart (Quick Start)
+
+Velg én vei. Start med det innebygde tillegget hvis du vil følge skrivebordsbruken uten å endre filer.
+
+<details open>
+<summary><b>01　Innebygd tillegg · Lar app.asar være urørt</b></summary>
 
 - **Manuell installasjon**: Last ned `antigravity-context-viewer_<version>_plugin.zip` fra [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), pakk ut `context-viewer` til `~/.gemini/config/plugins/` og aktiver den under **Customizations / Plugins** i Antigravity.
 - **Ettkommandos CLI-installasjon / avinstallering**:
@@ -188,12 +160,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Alternativ 2: Ettklikksskript (Standard ASAR + automatisk gjenoppretting)
+</details>
+
+<details>
+<summary><b>02　Installasjonsskript · Varig ASAR-installasjon og gjenoppretting</b></summary>
 
 - **Windows**: Dobbeltklikk [`install.bat`](../../install.bat) for installasjon/oppdatering eller [`uninstall.bat`](../../uninstall.bat) for gjenoppretting. Bakgrunnsvakten gjenoppretter automatisk etter offisielle klientoppdateringer.
 - **macOS / Linux**: Kjør `./install.sh` ([`install.sh`](../../install.sh)) eller `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
 
-### Alternativ 3: CLI-verktøy
+</details>
+
+<details>
+<summary><b>03　CLI · Sjekk, koble til midlertidig eller gjenopprett</b></summary>
 
 ```bash
 # 1. Miljøkontroll
@@ -234,13 +212,19 @@ node cli.js enhance-restore
 
 Hvis en eldre `cli.js` ikke kjenner igjen `update` eller `install-plugin`, last ned nyeste utgivelse fra [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), pakk den ut i en ny mappe og kjør derfra. Pluginoppdateringer er uavhengige av Antigravity-oppdateringer.
 
-### Alternativ 4: VS Code-utvidelse (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Inspiser gjeldende arbeidsområde i redigeringsprogrammet</b></summary>
 
 Verifisert på **Visual Studio Code** med 21 grensesnittspråk og streng arbeidsområdeisolasjon.
 
 - **Installer fra Release**: Last ned `antigravity-context-viewer_<version>.vsix` og kjør `code --install-extension antigravity-context-viewer_<version>.vsix`, eller velg **Install from VSIX...** i VS Code.
 - **Bygg fra kildekode**: Kjør `npm run build:renderer && node scripts/build-vscode.js`; pakken lagres i `dist/vscode/`.
 - **Funksjonsgrenser**: Tilbyr statuslinjeindikator, sidefeltvisning, full redigeringsfane, økteksport og direkte åpning av lokale minne-/ferdighets-/MCP-filer. Skrivebordsspesifikke funksjoner er ekskludert.
+
+</details>
+
 
 ---
 

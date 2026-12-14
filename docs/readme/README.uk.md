@@ -8,10 +8,11 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub Stars" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat&amp;color=08C" alt="Total Downloads" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
+  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+  <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
 </p>
 
@@ -22,111 +23,75 @@
   </sub>
 </p>
 
-<h2 align="center">Кожне контекстне вікно, токен і квота в Antigravity — з першого погляду.</h2>
+<h2 align="center">Бачте, чим заповнене вікно контексту</h2>
 
-<p align="center">
-  Дворежимні панелі контексту, центр статистики на SQLite, панель спільних квот, атомарне перемикання акаунтів і нативні налаштування для Antigravity Desktop та VS Code.<br />
-  Без зовнішніх залежностей. Підтримує офіційний нативний плагін без зміни `app.asar`, постійну інсталяцію ASAR та автовідновлення після оновлень.
-</p>
+<p align="center">Перевіряйте окремі запити в Antigravity та відстежуйте токени, квоти й швидкість моделей у локальному журналі.</p>
 
-<h3 align="center">
-  <a href="#-швидкий-старт-quick-start"><ins>Швидкий старт</ins></a>
-  &nbsp;·&nbsp;
-  <a href="#-встановлення-в-один-клік-для-ші-агентів-for-ai-agents"><ins>Встановлення для ШІ</ins></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><ins>Завантажити Release →</ins></a>
-</h3>
+<p align="center"><b><a href="#install">Встановлення</a> &nbsp; · &nbsp; <a href="#tour">Огляд</a> &nbsp; · &nbsp; <a href="#configure">Налаштування</a> &nbsp; · &nbsp; <a href="#agents">ШІ-установка</a> &nbsp; · &nbsp; <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases">Релізи</a></b></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/hero.webp" alt="Детальний огляд контексту та використання Antigravity Context Viewer" width="960" />
-</p>
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/hero.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/hero.webp" width="1040" alt="Компактний огляд і Повна студія з 12 карток для однієї сесії" /></a></p>
 
-## Основні можливості (Features)
+<a id="tour"></a>
 
-<table>
-<tr>
-<td width="46%" valign="middle">
+## Огляд можливостей
 
-### Дворежимна панель контексту й бюджети моделей
+Усі знімки використовують вигадані акаунти та сесії. Натисніть на зображення для збільшення.
 
-Починається з чистої **Компактної оглядової панелі** (5-хвилинний таймер Prompt Cache, Топ-3 базових витрат і темп тижневої квоти) та одним кліком розгортається в **адаптивну 12-карткову Повну панель сесії** для повноекранних вкладок, бічної панелі й 3-колонкового макета. Підтримує клік та виділення рамкою між графіками, сортування плиток, локальну генерацію промпта передачі без витрати токенів і відстеження стиснення.
+### 01　Від обсягу контексту до першоджерела
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-context.webp" alt="Панель сесії, налаштування контексту моделей і прогрес стиснення" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Стежте за 5-хвилинним таймером кешу та запасом до порогу стиснення 97%. Відкривайте Анатомію контексту для читання навичок, правил і файлів, обирайте інтервали в Потоці кроків і налаштовуйте 12 карток Повної студії.
 
-### Центр статистики, книга SQLite та панель квот
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-context.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-context.webp" width="960" alt="Від обсягу контексту до першоджерела" /></a></p>
 
-На базі `node:sqlite` миттєво відкриває великі архіви без OOM (Весь час, Сьогодні, Місяць, Рік для Desktop і CLI) з 5-рівневою тепловою картою з налаштуванням кольорів та фільтром за акаунтами. Показує залишки 5H/7D, оцінку токенів за реальним споживанням, попередження про темп і бенчмарки `tok/s` та `TTFT`.
+### 02　Перевірте запас квоти до скидання
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-usage-quota.webp" alt="Особиста статистика витрат, дашборд квот моделей і порівняння швидкості" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Порівнюйте 5-годинні й тижневі пули з локальною оцінкою залишку токенів. Переглядайте знімки Pro/Ultra, правила перемикання та порівнюйте затримку першого токена зі швидкістю виводу.
 
-### Аналітика за моделями, оцінка API та економія кешу
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-usage-quota.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-usage-quota.webp" width="960" alt="Перевірте запас квоти до скидання" /></a></p>
 
-Розкладає новий ввід, читання з кешу та частку влучань за моделями. Конвертує обсяг у довідкову вартість API поруч із мультивалютною підпискою (лише для довідки) з аудитом кожного запиту.
+### 03　Від насиченого дня до окремої сесії
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-analytics-cost.webp?v=2" alt="Аналітика за моделями, орієнтовна вартість API, живі запити й кеш" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Оберіть день на 8-тижневому календарі та фільтруйте архів за проєктом, інструментом, навичкою чи командою. Порівнюйте склад токенів, час очікування й інструментів, журнал кешу, оцінку API та фактичну ціну підписки.
 
-### 3D-візуалізація місячних трендів
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-analytics-cost.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-analytics-cost.webp" width="960" alt="Від насиченого дня до окремої сесії" /></a></p>
 
-Три вбудовані види — Щоденний пульс, Тижневі хребти та Місячний радіальний циферблат — дають змогу порівняти добові коливання, тижневий ритм і місячні піки на одному екрані.
+### 04　Три способи читати місячну динаміку
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-monthly-charts.webp?v=2" alt="Імпульсний графік місяця, тижневий риджлайн-графік і кругова діаграма активності" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Щоденні стовпці виявляють піки, тижневі гребені порівнюють дні тижня, а круговий циферблат показує найактивніші дати. Усі п’ять кольорів теплової карти налаштовуються окремо.
 
-### Інструменти продуктивності та стримані типові налаштування
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-monthly-charts.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-monthly-charts.webp" width="960" alt="Три способи читати місячну динаміку" /></a></p>
 
-Автозгортання та копіювання чистого тексту для довгих блоків коду (`>12` рядків), швидке закріплення в бічній панелі, 9-статусні капсули сесій із фільтром архіву, ПКМ по посиланнях на файли для відкриття в Провіднику/Finder і безпечного перегляду, експорт в один клік (`.md` / `.html` / `.pdf`) і «Розгалужити в новий чат». Візуальні ефекти й розширені опції (4-колірне сяйво, динамічний оптичний фон, передбачення `Tab`, міжпроєктні правила й пам’ять проєкту за датами) типово вимкнені.
+### 05　Працюйте безпосередньо з відповіді
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-interactions.webp?v=2" alt="Атмосферне підсвічування поля введення, радіальне меню, розгалуження чату та підказки за Tab" width="100%" />
-</td>
-</tr>
-<tr>
-<td width="46%" valign="middle">
+Згортайте довгі блоки коду, відкривайте файли у провіднику або відгалужуйте нову розмову від завершеного ходу. Експортуйте ходи в Markdown, PDF чи HTML і відстежуйте паралельні CLI-сесії у cli-ui.
 
-### Атомарна зміна акаунтів, ізольований CLI та Webhooks
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-interactions.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-interactions.webp" width="960" alt="Працюйте безпосередньо з відповіді" /></a></p>
 
-Дев’ять категорій у нативних налаштуваннях Antigravity із повною підтримкою **двослотових облікових даних `2.40.0` (`slottedTokenStorage`)** і відкатом. Запуск ізольованих за акаунтом `agy` CLI (`--app_data_dir`), Webhook-сповіщення (WeCom, Feishu, DingTalk, Telegram, Bark, Discord, Generic JSON) і локальний проксі без TUN.
+### 06　Налаштуйте простір під себе
 
-</td>
-<td width="54%">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/feature-settings.webp?v=2" alt="Нативне меню налаштувань, оформлення, верхня панель, мультиакаунт, правила стиснення та проксі" width="100%" />
-</td>
-</tr>
-</table>
+Зберігайте окремі пресети для Компактного та Повного режимів. Керуйте лімітами моделей, локальним проксі без TUN, відновленням після стиснення, захистом оновлень і 21 мовою.
+
+<p align="center"><a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-settings.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/feature-settings.webp" width="960" alt="Налаштуйте простір під себе" /></a></p>
 
 <details>
-<summary><b>Показати повний огляд інтерфейсу</b></summary>
-<br />
-<p align="center">
-  <img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.2/uk/overview-grid.webp?v=2" alt="Повний огляд інтерфейсу Antigravity Context Viewer" width="100%" />
-</p>
+<summary><b>Відкрити повну галерею інтерфейсу</b></summary>
+
+<a href="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/overview-grid.webp"><img src="https://raw.githubusercontent.com/elviscjn-cjn/antigravity-context-viewer/promo-assets/v1.0.26/uk/overview-grid.webp" width="100%" alt="Усі екрани функцій" /></a>
+
 </details>
 
----
+<a id="configure"></a>
+
+## Архітектура та швидкий довідник
+
+| Завдання | Де відкрити | Джерело даних і межі |
+| --- | --- | --- |
+| Перевірка запиту | Заголовок сесії → Анатомія контексту / Потік кроків | Дані поточної сесії та доступні джерела. Таймер кешу оціночний. |
+| Історія витрат | Профіль витрат і Зведення контексту | Локальний SQLite-журнал. Оцінка API не є фактичним рахунком. |
+| Квоти й акаунти | Налаштування → Акаунти й квоти | За знімками клієнта; неактивні акаунти можуть оновлюватися із затримкою. |
+| Бюджет моделі | Налаштування → Моделі → Окремо за моделями | Локальний проксі CloudCode діє в межах обмежень клієнта та сервера. |
+| Відновлення контексту | Налаштування → Context Viewer → Стиснення та ядро | Rehydrate через Python відновлює до 45 КБ із локальної історії. |
+| Інтерфейс | Налаштування → Context Viewer → Мова та про плагін | 21 мова панелі та темна, світла або системна тема. |
 
 ## Межі використання, сумісність і мови
 
@@ -148,7 +113,9 @@
 
 ---
 
-## 🤖 Встановлення в один клік для ШІ-агентів (For AI Agents)
+<a id="agents"></a>
+
+## Встановлення в один клік для ШІ-агентів (For AI Agents)
 
 Передаючи репозиторій ШІ-асистенту, скажіть: **«Прочитай `AGENTS.md` або `README.md` у цьому репозиторії та встанови переглядач контексту й панель токенів»**.
 
@@ -173,9 +140,14 @@ node cli.js status
 
 ---
 
-## 🚀 Швидкий старт (Quick Start)
+<a id="install"></a>
 
-### Варіант 1: Офіційний нативний плагін (Рекомендовано, без зміни диска)
+## Швидкий старт (Quick Start)
+
+Оберіть один зручний спосіб. Для обліку на десктопі без змін файлів почніть із нативного плагіна.
+
+<details open>
+<summary><b>01　Нативний плагін · Залишає app.asar без змін</b></summary>
 
 - **Ручне встановлення**: Завантажте `antigravity-context-viewer_<version>_plugin.zip` з [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases), розпакуйте `context-viewer` у `~/.gemini/config/plugins/` та увімкніть у **Customizations / Plugins**.
 - **Через CLI**:
@@ -185,12 +157,18 @@ node cli.js install-plugin
 node cli.js uninstall-plugin
 ```
 
-### Варіант 2: Скрипти в один клік (ASAR + автовідновлення)
+</details>
+
+<details>
+<summary><b>02　Скрипти встановлення · Постійна ASAR-установка та відновлення</b></summary>
 
 - **Windows**: Запустіть [`install.bat`](../../install.bat) або [`uninstall.bat`](../../uninstall.bat).
 - **macOS / Linux**: Виконайте `./install.sh` ([`install.sh`](../../install.sh)) або `./uninstall.sh` ([`uninstall.sh`](../../uninstall.sh)).
 
-### Варіант 3: CLI-менеджер
+</details>
+
+<details>
+<summary><b>03　CLI · Перевірка, тимчасове підключення або відкат</b></summary>
 
 ```bash
 node cli.js check
@@ -218,13 +196,19 @@ node cli.js enhance-restore
 
 Якщо старий `cli.js` не розпізнає `update` чи `install-plugin`, завантажте актуальний реліз із [GitHub Releases](https://github.com/elviscjn-cjn/antigravity-context-viewer/releases).
 
-### Варіант 4: Розширення VS Code (.vsix)
+</details>
+
+<details>
+<summary><b>04　VS Code · Перегляд поточного робочого простору</b></summary>
 
 Перевірено у **Visual Studio Code** — 21 мова та сувора ізоляція робочих просторів.
 
 - **Із Release**: Завантажте `antigravity-context-viewer_<version>.vsix` та виконайте `code --install-extension antigravity-context-viewer_<version>.vsix`.
 - **Збірка з вихідного коду**: `npm run build:renderer && node scripts/build-vscode.js` (результат у `dist/vscode/`).
 - **Межі**: Рядок стану, бічна панель, вкладка редактора, експорт сесій та пряме відкриття локальних файлів пам’яті/навичок/MCP. Суто десктопні функції приховані.
+
+</details>
+
 
 ---
 
