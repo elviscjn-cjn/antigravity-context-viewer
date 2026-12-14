@@ -1694,6 +1694,7 @@
       const ld = getLedger();
       const cs = ld.contextStructure;
       const items = Array.isArray(cs?.items) ? cs.items : [];
+      if (!items.some((it) => Number(it?.tokens || 0) > 0)) return '';
       const activeCat = emk('cat');
       const estTag = cs?.isEstimated ? `<span class="fsp-est-tag">${escHtml(tr('fsp.estimatedBadge'))}</span>` : '';
       return `<div class="fsp-catbar">${estTag}${items.map((it) => {
@@ -1807,7 +1808,7 @@
           label: tr('fsp.kpi.cacheHit'),
           val: hitStr,
           sub: tr('fsp.kpi.breaksN', { n: tot.cacheBreakCount }),
-          ext: `${formatTokM(tot.cacheReadTokens)} / ${formatTokM(tot.freshInputTokens)}`,
+          ext: `${formatTokM(tot.cacheReadTokens)}/${formatTokM(tot.freshInputTokens)}`,
           tone: tot.cacheHitPct != null && tot.cacheHitPct < 60 ? 'fsp-wa' : '',
           col: 't',
           f: 'flag:low_cache',
@@ -1837,7 +1838,7 @@
           label: tr('fsp.kpi.totalTok'),
           val: formatTokM(tot.totalTokens),
           sub: isScoped ? `${tot.reqCount}/${ld.requests.length}` : tr('fsp.kpi.reqsN', { n: tot.reqCount }),
-          ext: `${tr('fsp.kpi.outShort')} ${formatTokK(tot.outputTokens)} · ${tr('fsp.kpi.thinkShort')} ${formatTokK(tot.thinkingTokens)}`,
+          ext: `${tr('fsp.kpi.outShort')}${formatTokK(tot.outputTokens)}·${tr('fsp.kpi.thinkShort')}${formatTokK(tot.thinkingTokens)}`,
           tone: '',
           col: 't',
           f: 'tok:total',
@@ -1856,8 +1857,10 @@
         {
           label: tr('fsp.kpi.ttftP50'),
           val: p50Str,
-          sub: isScoped ? p95Str : latestTtftStr,
-          ext: tot.ttftMax != null ? `${p95Str} · Max ${tot.ttftMax.toFixed(1)}s` : p95Str,
+          sub: latestTtftStr,
+          ext: (tot.ttftP95 != null && tot.ttftMax != null && Math.abs(tot.ttftMax - tot.ttftP95) >= 0.05)
+            ? `P95 ${tot.ttftP95.toFixed(1)}s/${tot.ttftMax.toFixed(1)}s`
+            : p95Str,
           tone: tot.ttftP50 != null && tot.ttftP50 > 6 ? 'fsp-wa' : '',
           col: 'a',
           f: 'phase:ttft',
@@ -2064,6 +2067,8 @@
       const lv = ((tier === 'FS' && effW >= 900) || effW >= 940) ? 4 : (effW >= 700 ? 3 : (effW >= 550 ? 2 : (effW >= 420 ? 1 : 0)));
       // 超窄并排/窄栏（内宽 < 355px）隐藏最右标记列，保留核心数值列，避免标记文本竖向半字硬切；点击行可在抽屉查看完整标记
       const flagMinLv = effW < 355 ? 1 : 0;
+      const pool = getParentReqs();
+      const maxDur = Math.max(0.5, ...pool.map((x) => (Number.isFinite(x.totalDurationSec) && x.totalDurationSec > 0 ? x.totalDurationSec : 0)));
       const allCols = [
         { key: 'n', label: tr('fsp.col.req'), minLv: 0, render: (r) => `R${r.n}`, sv: (r) => r.n },
         { key: 'step', label: tr('fsp.col.step'), minLv: 2, render: (r) => `S${r.stepIndex}`, sv: (r) => r.stepIndex },
@@ -2111,19 +2116,24 @@
         {
           key: 'dist', label: tr('fsp.col.durBar'), minLv: 3, cls: 'fsp-v', noBar: true,
           render: (r) => {
-            const tot = Math.max(0.1, r.totalDurationSec);
-            const tt = r.ttftSec || 0;
-            const outD = Math.max(0, (r.modelDurationSec || 0) - tt);
-            const tlD = r.toolDurationSec || 0;
-            const wPct = Math.min(100, (tot / 32) * 100).toFixed(0);
-            return `<div style="width:${wPct}%"><div class="fsp-bar"><i style="width:${((tt / tot) * 100).toFixed(0)}%;background:var(--fsp-a)"></i><i style="width:${((outD / tot) * 100).toFixed(0)}%;background:var(--fsp-b)"></i><i style="width:${((tlD / tot) * 100).toFixed(0)}%;background:var(--fsp-t)"></i></div></div>`;
+            const rawTot = Number(r.totalDurationSec || 0);
+            if (!(rawTot > 0)) return '<span class="fsp-mu fsp-v-empty">—</span>';
+            const tot = Math.max(0.1, rawTot);
+            const tt = Math.max(0, Number(r.ttftSec || 0));
+            const outD = Math.max(0, Number(r.modelDurationSec || 0) - tt);
+            const tlD = Math.max(0, Number(r.toolDurationSec || 0));
+            const wPct = Math.max(8, Math.min(100, (tot / maxDur) * 100)).toFixed(0);
+            const hasParts = (tt + outD + tlD) > 0.01;
+            const segsHtml = hasParts
+              ? `<i style="width:${((tt / tot) * 100).toFixed(1)}%;background:var(--fsp-a)"></i><i style="width:${((outD / tot) * 100).toFixed(1)}%;background:var(--fsp-b)"></i><i style="width:${((tlD / tot) * 100).toFixed(1)}%;background:var(--fsp-t)"></i>`
+              : '<i style="width:100%;background:var(--fsp-b)"></i>';
+            return `<div class="fsp-bar-track"><div style="width:${wPct}%"><div class="fsp-bar">${segsHtml}</div></div></div>`;
           },
           sv: (r) => r.totalDurationSec
         },
         { key: 'flag', label: tr('fsp.col.flag'), minLv: flagMinLv, cls: 'fsp-fl', noBar: true, render: (r) => flagTagHtml(r), sv: (r) => r.flags.join(',') }
       ];
       const cols = allCols.filter((c) => c.minLv <= lv);
-      const pool = getParentReqs();
       const lim = tier === 'FS' ? 240 : (tier === 'XL' ? 160 : 90);
       const rows = pool.slice(0, lim).map((r) => ({
         f: `req:${r.n}`,
@@ -4556,15 +4566,32 @@
 
         let lastTopX = x0;
         let lastTopY = yb;
+        let nonZeroBars = 0;
+        let minBarH = Infinity;
+        let maxBarH = 0;
+        let growComplete = true;
 
         for (let k = 0; k < gN; k++) {
           const slice = asc.slice(k * per, k * per + per);
-          const q = slice.reduce((best, r) => (r.contextTokens > best.contextTokens ? r : best), slice[0]);
+          const reqCtxOf = (r) => {
+            const direct = Number(r?.contextTokens || 0);
+            if (direct > 0) return direct;
+            return Math.max(0, Number(r?.freshInputTokens || 0) + Number(r?.cacheReadTokens || 0) + Number(r?.cacheWriteTokens || 0));
+          };
+          const q = slice.reduce((best, r) => (reqCtxOf(r) > reqCtxOf(best) ? r : best), slice[0]);
+          const qCtx = reqCtxOf(q);
           const xx = isSingleReq ? singleX : (x0 + k * stepPx);
           const bw = isSingleReq ? singleBw : Math.max(1.2, stepPx - 1.1);
           const growEase = calcIntroGrowEase(k, gN);
-          const hh = Math.max(isSingleReq ? 4 : 0, clampNum(q.contextTokens / limitTok, 0, 1) * H1 * growEase);
-          const hn = Math.max(1, clampNum(q.freshInputTokens / limitTok, 0, 1) * H1 * growEase);
+          if (growEase < 0.999) growComplete = false;
+          const rawHh = clampNum(qCtx / limitTok, 0, 1) * H1 * growEase;
+          const hh = qCtx > 0 ? Math.max(isSingleReq ? 6 : 2, rawHh) : (isSingleReq ? 4 : 0);
+          if (hh > 0.5) {
+            nonZeroBars += 1;
+            if (hh < minBarH) minBarH = hh;
+            if (hh > maxBarH) maxBarH = hh;
+          }
+          const hn = Math.min(hh, Math.max(1, clampNum((q.freshInputTokens || 0) / limitTok, 0, 1) * H1 * growEase));
           const inBrush = isBrushingHere && (xx + bw >= brA && xx <= brB);
           const okk = isBrushingHere ? inBrush : (!mm.on || slice.some((r) => mm.reqs.has(r.n)));
           const isLatest = k === gN - 1;
@@ -4572,7 +4599,7 @@
           const alpha = (okk ? 1 : (isBrushingHere ? 0.26 : dimA)) * (isLatest && ld.isLiveStreaming ? (0.78 + 0.22 * st.pulse) : 1);
 
           if (isSingleReq && hh > 1) {
-            // 单请求柔和水平基线带：避免单柱右侧大面积视觉空洞
+            // 单请求柔和水平基线带：避免单柱右侧大面积视觉空洞，并将标签紧贴单柱
             const bandTopY = Math.max(6, yb - hh);
             const grad = ctx.createLinearGradient(xx + bw, 0, x0 + pw, 0);
             grad.addColorStop(0, hexToRgba(pal.t, pal.light ? 0.14 : 0.16));
@@ -4587,7 +4614,7 @@
             ctx.stroke();
             ctx.setLineDash([]);
             ctx.font = '9px "Cascadia Mono", Consolas, monospace';
-            const singleSummary = `R${q.n} · ${formatTokK(q.contextTokens)}`;
+            const singleSummary = `R${q.n} · ${formatTokK(qCtx)}`;
             drawText(ctx, singleSummary, Math.min(x0 + pw - 2, xx + bw + 8), Math.max(14, bandTopY - 4), 'left', pal.text);
           }
 
@@ -4690,14 +4717,32 @@
         drawText(ctx, ttftLbl, x0 - 6, tY - 2, 'right', pal.sub);
         drawText(ctx, outLbl, x0 - 6, oY - 2, 'right', pal.sub);
         if (isSingleReq) {
-          // 单请求态严禁左右重复打印两个 R1：只在单柱中心绘制唯一 R1 标签
-          drawText(ctx, 'R1', singleX + singleBw / 2, h - 2, 'center', pal.sub);
+          // 单请求态严禁左右重复打印两个 R1：主柱、绿点、下方迷你柱与 R1 标签严格垂直对齐同一中心 X
+          const singleCenterX = singleX + singleBw / 2;
+          drawText(ctx, 'R1', singleCenterX, h - 2, 'center', pal.sub);
           cv._trendAxisLabels = ['R1'];
+          cv._singleReqGeom = {
+            centerX: singleCenterX,
+            mainCenterX: singleCenterX,
+            ttftCenterX: singleCenterX,
+            outCenterX: singleCenterX,
+            labelCenterX: singleCenterX,
+            dotX: lastTopX
+          };
         } else {
           drawText(ctx, 'R1', x0, h - 2, 'left', pal.sub);
           drawText(ctx, `R${asc.length}`, x0 + pw, h - 2, 'right', pal.sub);
           cv._trendAxisLabels = ['R1', `R${asc.length}`];
+          cv._singleReqGeom = null;
         }
+        cv._trendBarStats = {
+          totalBars: gN,
+          nonZeroBars,
+          minBarH: Number.isFinite(minBarH) ? Number(minBarH.toFixed(1)) : 0,
+          maxBarH: Number(maxBarH.toFixed(1)),
+          hasCatData,
+          growComplete
+        };
 
         if (hk >= 0 && hk < gN && !isBrushingHere) {
           const slice = asc.slice(hk * per, hk * per + per);
@@ -6752,8 +6797,9 @@
       const guideFull = (hintExtra && hintExtra !== 'fsp.fb.idleHint' && !guideBase.includes(hintExtra))
         ? `${guideBase} · ${hintExtra}`
         : guideBase;
+      const showTry3Btn = st.presetId !== 'triad';
       g.innerHTML = `<span class="fsp-gt">${escHtml(guideFull)}</span>`
-        + `<button type="button" data-fsp-act="try3">${escHtml(tr('fsp.guide.try3'))}</button>`
+        + (showTry3Btn ? `<button type="button" data-fsp-act="try3">${escHtml(tr('fsp.guide.try3'))}</button>` : '')
         + `<button type="button" data-fsp-act="opencust">${escHtml(tr('fsp.guide.customize'))}</button>`
         + `<button type="button" class="fsp-gx" data-fsp-act="hideguide">${escHtml(tr('fsp.guide.dismiss'))}</button>`;
     }
@@ -7867,8 +7913,10 @@
         ? hintW
         : (panelEl?.clientWidth || rootEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
       const canDock = hostW >= 1080;
+      const isSheet = !canDock && hostW < 720;
       toggleCls(dr, 'fsp-dock', canDock);
-      toggleCls(dr, 'fsp-float', !canDock);
+      toggleCls(dr, 'fsp-float', !canDock && !isSheet);
+      toggleCls(dr, 'fsp-sheet', isSheet);
       if (!canDock) {
         const refRect = stageEl?.getBoundingClientRect?.() || rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
         const panelRect = panelEl?.getBoundingClientRect?.() || refRect;
@@ -7876,27 +7924,40 @@
           ? Math.min(hintW, rootEl?.clientWidth || hintW)
           : (rootEl?.clientWidth || refRect.width || hostW);
         const rootW = Math.max(240, Math.round(measuredRootW));
-        // 窄/半屏自适应抽屉宽度：58% 且钳制在 [268, 400]，仅 <460px 极窄屏才铺满
-        const drW = rootW < 460
-          ? Math.max(240, rootW - 12)
-          : Math.min(400, Math.max(268, Math.round(rootW * 0.58)));
         const localTop = Math.max(0, Math.round(panelRect.top - refRect.top));
         const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
         const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
         const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, refRect.top) - 4));
-        const wStr = `${drW}px`;
-        const tStr = `${localTop}px`;
-        const hStr = `${drH}px`;
-        if (dr.style.width !== wStr) dr.style.width = wStr;
-        if (dr.style.top !== tStr) dr.style.top = tStr;
-        if (dr.style.height !== hStr) dr.style.height = hStr;
+        const bdTopStr = `${localTop}px`;
+        const bdHStr = `${drH}px`;
+        if (isSheet) {
+          // hostW < 720 窄分屏升级为紧凑全幅 Sheet（四周留 10px 精致毛玻璃边距），彻底消灭左边缘竖切底层文字
+          const sheetTopStr = `${localTop + 8}px`;
+          const sheetHStr = `${Math.max(220, drH - 16)}px`;
+          if (dr.style.left !== '10px') dr.style.left = '10px';
+          if (dr.style.right !== '10px') dr.style.right = '10px';
+          if (dr.style.width !== 'auto') dr.style.width = 'auto';
+          if (dr.style.top !== sheetTopStr) dr.style.top = sheetTopStr;
+          if (dr.style.height !== sheetHStr) dr.style.height = sheetHStr;
+        } else {
+          // 720 <= hostW < 1080 中屏浮层抽屉 + 6px 毛玻璃遮罩虚化底层
+          const drW = Math.min(400, Math.max(300, Math.round(rootW * 0.52)));
+          const wStr = `${drW}px`;
+          if (dr.style.left) dr.style.left = '';
+          if (dr.style.right) dr.style.right = '';
+          if (dr.style.width !== wStr) dr.style.width = wStr;
+          if (dr.style.top !== bdTopStr) dr.style.top = bdTopStr;
+          if (dr.style.height !== bdHStr) dr.style.height = bdHStr;
+        }
         if (bd) {
           toggleCls(bd, 'fsp-on', true);
           bd.setAttribute?.('aria-hidden', 'false');
-          if (bd.style.top !== tStr) bd.style.top = tStr;
-          if (bd.style.height !== hStr) bd.style.height = hStr;
+          if (bd.style.top !== bdTopStr) bd.style.top = bdTopStr;
+          if (bd.style.height !== bdHStr) bd.style.height = bdHStr;
         }
       } else {
+        if (dr.style.left) dr.style.left = '';
+        if (dr.style.right) dr.style.right = '';
         if (dr.style.top) dr.style.top = '';
         if (dr.style.height) dr.style.height = '';
         if (dr.style.width) dr.style.width = '';
@@ -7929,6 +7990,9 @@
       if (!on) {
         toggleCls(dr, 'fsp-dock', false);
         toggleCls(dr, 'fsp-float', false);
+        toggleCls(dr, 'fsp-sheet', false);
+        dr.style.left = '';
+        dr.style.right = '';
         dr.style.top = '';
         dr.style.height = '';
         dr.style.width = '';
@@ -7959,6 +8023,7 @@
       const targetCfg = tCid ? st.cardsCfg.find((c) => c.id === tCid) : null;
       const cardHidden = !st.fsId && Boolean(tCid) && (!targetCfg || targetCfg.vis === false || !st.lastBoxes[tCid]);
       const canIso = focus.k === 'req' || focus.k === 'step';
+      const isSheetMode = dr.classList.contains('fsp-sheet');
       const depthLbl = st.chain.length
         ? tr('fsp.drawer.depthN', { n: st.chain.length, kind: kindLabel(focus.k) })
         : `${tr('fsp.drawer.slice')} · ${kindLabel(focus.k)}`;
@@ -7968,7 +8033,10 @@
       const dcrumb = dr.querySelector('.fsp-dcrumb');
       const db = dr.querySelector('.fsp-db');
       if (dh) {
-        const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
+        const backBtnHtml = isSheetMode
+          ? `<button type="button" class="fsp-dback" data-fsp-fb="close" title="Esc">← ${escHtml(tr('fsp.fs.backShort'))}</button>`
+          : '';
+        const nextHeadHtml = `${backBtnHtml}<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
           + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" aria-pressed="${st.isolate ? 'true' : 'false'}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
           + '<button type="button" data-fsp-fb="close" aria-label="Close" title="Esc">×</button>';
@@ -8487,6 +8555,24 @@
         const openQPop = qs('#fsp-qpop');
         if (openQPop && openQPop.classList.contains('fsp-on')) {
           positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
+        }
+        // 为存在纵向溢出列表的卡片内滚区同步底边柔和渐隐遮罩，杜绝底边露出 3px 削头残影
+        for (const id of used) {
+          const cardNode = st.cardEls[id];
+          if (!cardNode) continue;
+          const bds = cardNode.querySelectorAll?.('.fsp-bd');
+          if (!bds) continue;
+          for (const bd of bds) {
+            const updateFade = () => {
+              const hasMore = (bd.scrollHeight - bd.clientHeight > 6) && (bd.scrollTop + bd.clientHeight < bd.scrollHeight - 4);
+              toggleCls(bd, 'fsp-bd-scrollfade', hasMore);
+            };
+            updateFade();
+            if (!bd._fspScrollFadeBound && typeof bd.addEventListener === 'function') {
+              bd._fspScrollFadeBound = true;
+              bd.addEventListener('scroll', updateFade, { passive: true });
+            }
+          }
         }
       }
       scheduleDraw(isLightResize ? { lightResize: true } : null);
@@ -10693,11 +10779,33 @@
         nextLedger.isLiveStreaming
       ].join('|');
       const dataChanged = sig !== st.ledgerSig;
-      const nextRoute = String(nextLedger.route || '');
-      if (st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute) {
+      const nextRoute = String(
+        input.conversationId
+        || input.sessionId
+        || input.scan?.cascadeId
+        || input.scan?.conversation
+        || input.timeline?.cascadeId
+        || nextLedger.route
+        || ''
+      ).trim();
+      const sessionChanged = Boolean(st.lastRouteForPreview && nextRoute && st.lastRouteForPreview !== nextRoute);
+      if (sessionChanged) {
         st.previewCache.clear();
         st.previewCollapsedFiles.clear();
         st.previewFeedback = null;
+        // 切换会话时彻底清空跨会话脏筛选与抽屉状态，杜绝旧会话 R39 等筛选毒化新会话总览卡
+        st.chain = [];
+        st.winScope = null;
+        st.extras = [];
+        st.selectedFmatCells = null;
+        st.selectedMemCell = null;
+        st.selReqNum = null;
+        st.drawerOpen = false;
+        st.isolate = false;
+        st.q = '';
+        st.fv += 1;
+        const qInp = qs('#fsp-q');
+        if (qInp) qInp.value = '';
         st.trendGrowStartAt = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
       }
       if (nextRoute) st.lastRouteForPreview = nextRoute;
@@ -10706,16 +10814,33 @@
       st.ledgerSig = sig;
       st.clockAnchorMs = Date.now();
       st.lastStopwatchSec = -1;
-      if (dataChanged || !wasMounted) {
-        // 清理在新会话请求集中已失效的僵尸 req 筛选，杜绝跨会话/少请求时 KPI 全变无费率与 0
+      if (dataChanged || sessionChanged || !wasMounted) {
+        // 越界自愈保护：剥离在当前会话 requests/steps 中不存在的失效 req/step 筛选节点，绝不允许把总览卡毒化成 0 请求
         const validReqNums = new Set((nextLedger.requests || []).map((r) => String(r.n)));
+        const validStepIds = new Set((nextLedger.steps || []).map((s) => String(s.stepId)));
+        const maxReqN = (nextLedger.requests || []).reduce((m, r) => Math.max(m, Number(r.n || 0)), 0);
+        const isValidScopeNode = (node) => {
+          if (!node) return false;
+          if (node.k === 'req') return validReqNums.has(String(node.v));
+          if (node.k === 'step') return validStepIds.has(String(node.v));
+          return true;
+        };
         const beforeChainLen = st.chain.length;
-        st.chain = st.chain.filter((node) => node.k !== 'req' || validReqNums.has(String(node.v)));
-        st.extras = st.extras.filter((node) => node.k !== 'req' || validReqNums.has(String(node.v)));
+        const beforeHasWin = Boolean(st.winScope);
+        st.chain = st.chain.filter(isValidScopeNode);
+        st.extras = st.extras.filter(isValidScopeNode);
+        if (st.winScope && st.winScope.k === 'range') {
+          const [a, b] = String(st.winScope.v || '').split('-').map(Number);
+          if (!Number.isFinite(a) || !Number.isFinite(b) || maxReqN <= 0 || a > maxReqN) {
+            st.winScope = null;
+          }
+        } else if (st.winScope && (st.winScope.k === 'req' || st.winScope.k === 'step') && !isValidScopeNode(st.winScope)) {
+          st.winScope = null;
+        }
         if (st.selReqNum != null && !validReqNums.has(String(st.selReqNum))) {
           st.selReqNum = null;
         }
-        if (beforeChainLen > 0 && st.chain.length === 0 && !st.winScope) {
+        if ((beforeChainLen > 0 || beforeHasWin) && st.chain.length === 0 && !st.winScope && st.extras.length === 0) {
           st.drawerOpen = false;
           st.isolate = false;
         }

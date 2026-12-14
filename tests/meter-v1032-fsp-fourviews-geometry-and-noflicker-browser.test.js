@@ -115,6 +115,7 @@ class MiniCdp {
 
 function buildMockSessions() {
   const cid = 'a1032a10-32a1-4032-8a32-a1032a103200';
+  const singleCid = 'b1032b10-32b1-4032-8b32-b1032b103201';
   const nowMs = Date.now();
   const makeRichCalls = (count) => {
     const calls = [];
@@ -125,7 +126,8 @@ function buildMockSessions() {
       const out = 380 + ((i * 211) % 980);
       const think = i % 3 === 0 ? Math.round(out * 0.42) : 0;
       const ttft = 0.7 + ((i * 19) % 24) * 0.12;
-      const modelDur = ttft + 1.4 + ((i * 13) % 15) * 0.25;
+      const streamSec = 1.4 + ((i * 13) % 15) * 0.25;
+      const modelDur = ttft + streamSec;
       const toolDur = i % 2 === 0 ? 0.9 + ((i * 7) % 9) * 0.22 : 0;
       const model = i % 7 === 0 ? 'gemini-4-hydrogen-medium' : 'gemini-4-neon-high';
       const cost = (fresh * 2.5 + cacheRead * 0.25 + out * 12) / 1e6;
@@ -137,8 +139,9 @@ function buildMockSessions() {
         timestamp: nowMs - (count - i + 1) * 18000,
         model,
         modelLabel: model === 'gemini-4-hydrogen-medium' ? 'G4 Hydrogen' : 'Gemini 4 Neon',
+        contextWindowTokens: ctx,
         contextTokens: ctx,
-        inputTokens: ctx,
+        inputTokens: fresh,
         freshInputTokens: fresh,
         cacheReadTokens: cacheRead,
         outputTokens: out,
@@ -148,6 +151,8 @@ function buildMockSessions() {
         isPriced: true,
         ttftSec: Number(ttft.toFixed(2)),
         ttftMs: Math.round(ttft * 1000),
+        streamingSec: Number(streamSec.toFixed(2)),
+        durationSec: Number(modelDur.toFixed(2)),
         modelDurationSec: Number(modelDur.toFixed(2)),
         modelDurationMs: Math.round(modelDur * 1000),
         toolDurationSec: Number(toolDur.toFixed(2)),
@@ -155,7 +160,7 @@ function buildMockSessions() {
         totalDurationSec: Number((modelDur + toolDur).toFixed(2)),
         durationMs: Math.round((modelDur + toolDur) * 1000),
         elapsedMs: Math.round((modelDur + toolDur) * 1000),
-        tps: Number((out / Math.max(0.4, modelDur - ttft)).toFixed(1)),
+        tps: Number((out / Math.max(0.4, streamSec)).toFixed(1)),
         cacheHitPct: Number(((cacheRead / Math.max(1, ctx)) * 100).toFixed(1)),
         toolCalls: i % 2 === 0 ? [{ name: i % 4 === 0 ? 'run_command' : 'read_file', durationSec: Number(toolDur.toFixed(2)), status: 'ok' }] : []
       });
@@ -175,6 +180,17 @@ function buildMockSessions() {
       calls: slice
     });
   }
+  const richGroups = {
+    system: { low: 8200, high: 8200 },
+    definitions: { low: 14600, high: 14600 },
+    rules: { low: 6400, high: 6400 },
+    skills: { low: 4200, high: 4200 },
+    user: { low: 18400, high: 18400 },
+    assistant: { low: 29600, high: 29600 },
+    tools: { low: 62500, high: 62500 },
+    files: { low: 95800, high: 95800 },
+    thinking: { low: 20300, high: 20300 }
+  };
   const richScan = {
     found: true,
     cascadeId: cid,
@@ -183,6 +199,7 @@ function buildMockSessions() {
     modelLabel: 'Gemini 4 Neon',
     contextUsed: richCalls[richCalls.length - 1].contextTokens,
     contextLimit: 1000000,
+    groups: richGroups,
     inputTokens: richCalls.reduce((a, c) => a + c.inputTokens, 0),
     freshInputTokens: richCalls.reduce((a, c) => a + c.freshInputTokens, 0),
     cacheReadTokens: richCalls.reduce((a, c) => a + c.cacheReadTokens, 0),
@@ -192,26 +209,27 @@ function buildMockSessions() {
     steps: 80,
     requests: richCalls,
     files: [
-      { path: 'src/renderer/main.js', basename: 'main.js', edited: true, linesAdded: 148, linesRemoved: 36, testStatus: 'tested_pass' },
-      { path: 'src/renderer/full-session-panel.js', basename: 'full-session-panel.js', edited: true, linesAdded: 190, linesRemoved: 48, testStatus: 'tested_pass' },
-      { path: 'src/renderer/styles.css', basename: 'styles.css', edited: true, linesAdded: 82, linesRemoved: 22, testStatus: 'tested_pass' }
+      { path: 'src/renderer/main.js', basename: 'main.js', edited: true, writeCount: 4, readCount: 8, addedLines: 148, removedLines: 36, lastStepIndex: 72, testStatus: 'tested_ok' },
+      { path: 'src/renderer/full-session-panel.js', basename: 'full-session-panel.js', edited: true, writeCount: 6, readCount: 11, addedLines: 190, removedLines: 48, lastStepIndex: 76, testStatus: 'tested_ok' },
+      { path: 'src/renderer/styles.css', basename: 'styles.css', edited: true, writeCount: 3, readCount: 5, addedLines: 82, removedLines: 22, lastStepIndex: 78, testStatus: 'tested_ok' }
     ],
     commands: [
-      { command: 'npm run build:renderer', program: 'npm', durationSec: 1.8, status: 'ok', exitCode: 0, stepIndex: 12 },
-      { command: 'node --test tests/meter-full-session-panel.test.js', program: 'node', durationSec: 4.2, status: 'ok', exitCode: 0, stepIndex: 28 }
+      { command: 'npm run build:renderer', program: 'npm', durationSec: 1.8, status: 'completed', exitCode: 0, stepIndex: 12 },
+      { command: 'node --test tests/meter-full-session-panel.test.js', program: 'node', durationSec: 4.2, status: 'completed', exitCode: 0, stepIndex: 28 }
     ]
   };
 
   const singleCall = {
-    callId: 'req-1',
+    callId: 'single-req-1',
     stepIndex: 2,
     turnIndex: 1,
     status: 'completed',
     timestamp: nowMs - 8000,
     model: 'gemini-4-neon-high',
     modelLabel: 'Gemini 4 Neon',
+    contextWindowTokens: 32400,
     contextTokens: 32400,
-    inputTokens: 32400,
+    inputTokens: 4800,
     freshInputTokens: 4800,
     cacheReadTokens: 27600,
     outputTokens: 640,
@@ -221,6 +239,8 @@ function buildMockSessions() {
     isPriced: true,
     ttftSec: 1.1,
     ttftMs: 1100,
+    streamingSec: 2.3,
+    durationSec: 3.4,
     modelDurationSec: 3.4,
     modelDurationMs: 3400,
     toolDurationSec: 0.6,
@@ -232,15 +252,27 @@ function buildMockSessions() {
     cacheHitPct: 85.2,
     toolCalls: [{ name: 'read_file', durationSec: 0.6, status: 'ok' }]
   };
+  const singleGroups = {
+    system: { low: 7800, high: 7800 },
+    definitions: { low: 11200, high: 11200 },
+    rules: { low: 4600, high: 4600 },
+    skills: { low: 2400, high: 2400 },
+    user: { low: 1800, high: 1800 },
+    assistant: { low: 1400, high: 1400 },
+    tools: { low: 1200, high: 1200 },
+    files: { low: 1600, high: 1600 },
+    thinking: { low: 400, high: 400 }
+  };
   const singleScan = {
     found: true,
-    cascadeId: cid,
+    cascadeId: singleCid,
     title: '单请求会话 · 1R 验证',
     model: 'gemini-4-neon-high',
     modelLabel: 'Gemini 4 Neon',
     contextUsed: 32400,
     contextLimit: 1000000,
-    inputTokens: 32400,
+    groups: singleGroups,
+    inputTokens: 4800,
     freshInputTokens: 4800,
     cacheReadTokens: 27600,
     outputTokens: 640,
@@ -248,7 +280,7 @@ function buildMockSessions() {
     turns: 1,
     steps: 2,
     requests: [singleCall],
-    files: [{ path: 'src/renderer/main.js', basename: 'main.js', edited: false, testStatus: 'tested_pass' }],
+    files: [{ path: 'src/renderer/main.js', basename: 'main.js', edited: false, readCount: 1, lastStepIndex: 2, testStatus: 'read_only' }],
     commands: []
   };
   const singleTurns = [{
@@ -258,7 +290,49 @@ function buildMockSessions() {
     calls: [singleCall]
   }];
 
-  return { cid, richScan, richTurns, singleScan, singleTurns };
+  const richContextFromDb = {
+    usedTokens: richCalls[richCalls.length - 1].contextTokens,
+    maxTokens: 512000,
+    groups: [
+      { key: 'system', label: 'System Prompt', tokens: 8200 },
+      { key: 'tools', label: 'Tool Definitions', tokens: 14600 },
+      { key: 'rules', label: 'Rules & Plugins', tokens: 6400 },
+      { key: 'skills', label: 'Skills', tokens: 4200 },
+      {
+        key: 'chat',
+        label: 'Chat Messages',
+        tokens: 185000,
+        children: [
+          { label: 'User & Assistant Dialogue', tokens: 42000 },
+          { label: 'read_file & source files', tokens: 78500 },
+          { label: 'tool command outputs', tokens: 48200 },
+          { label: 'thinking traces', tokens: 16300 }
+        ]
+      }
+    ]
+  };
+  const singleContextFromDb = {
+    usedTokens: 32400,
+    maxTokens: 512000,
+    groups: [
+      { key: 'system', label: 'System Prompt', tokens: 7800 },
+      { key: 'tools', label: 'Tool Definitions', tokens: 11200 },
+      { key: 'rules', label: 'Rules & Plugins', tokens: 4600 },
+      { key: 'skills', label: 'Skills', tokens: 2400 },
+      {
+        key: 'chat',
+        label: 'Chat Messages',
+        tokens: 6400,
+        children: [
+          { label: 'User & Assistant Dialogue', tokens: 3200 },
+          { label: 'read_file src/renderer/main.js', tokens: 1600 },
+          { label: 'tool outputs', tokens: 1200 },
+          { label: 'thinking', tokens: 400 }
+        ]
+      }
+    ]
+  };
+  return { cid, singleCid, richScan, richTurns, richContextFromDb, singleScan, singleTurns, singleContextFromDb };
 }
 
 function buildMockHostHtml(mockData) {
@@ -501,9 +575,12 @@ function buildMockHostHtml(mockData) {
     getSessionTimeline: async () => ({
       ok: true,
       data: {
-        cascadeId: window.__MOCK_DATA.cid,
+        cascadeId: window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleCid : window.__MOCK_DATA.cid,
         revision: window.__ACTIVE_DATASET === 'single' ? 99 : 40,
-        turns: JSON.parse(JSON.stringify(window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleTurns : window.__MOCK_DATA.richTurns))
+        turns: JSON.parse(JSON.stringify(window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleTurns : window.__MOCK_DATA.richTurns)),
+        contextFromDb: JSON.parse(JSON.stringify(window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleContextFromDb : window.__MOCK_DATA.richContextFromDb)),
+        commandExecutions: JSON.parse(JSON.stringify(window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleScan.commands : window.__MOCK_DATA.richScan.commands)),
+        fileActivities: JSON.parse(JSON.stringify(window.__ACTIVE_DATASET === 'single' ? window.__MOCK_DATA.singleScan.files : window.__MOCK_DATA.richScan.files))
       }
     }),
     getTokenHistory: async () => ({ ok: true, loading: false, summary: { grandTotalTokens: 4820000 }, dailyMap: {}, dailyModelMap: {} }),
@@ -605,10 +682,13 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
 
   let cdp = null;
   const cleanup = async () => {
+    try { await cdp?.send('Browser.close', {}, 2000); } catch { }
     try { cdp?.close(); } catch { }
+    try { child.stderr?.destroy?.(); } catch { }
     try { child.kill('SIGKILL'); } catch { }
+    try { child.unref?.(); } catch { }
     await new Promise((r) => setTimeout(r, 150));
-    try { server.close(); } catch { }
+    try { server.closeAllConnections?.(); server.close(); } catch { }
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
   };
 
@@ -642,11 +722,11 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
 
     // 等待渲染器、四界面条与首轮数据挂载就绪
     let bootOk = false;
+    let lastBootDiag = null;
     const bootDeadline = Date.now() + 14000;
     while (Date.now() < bootDeadline) {
       try {
-        const ok = await cdp.eval(`(() => {
-          if (document.readyState !== 'complete') return false;
+        const diag = await cdp.eval(`(() => {
           const api = window.__AGContextMeter;
           if (api && typeof api.setSessionFourViewsEnabled === 'function') {
             try { api.setSessionFourViewsEnabled(true, { persist: false }); } catch {}
@@ -654,13 +734,24 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
           const host = document.getElementById('ag-context-meter');
           const tabs = document.querySelector('[data-om-session-tabs="true"]');
           const studioBtn = tabs?.querySelector('.om-st-tab[data-om-tab="studio"]');
-          return Boolean(host?.shadowRoot && studioBtn && api && tabs.getBoundingClientRect().width > 80);
+          const tabsRect = tabs ? tabs.getBoundingClientRect() : null;
+          return {
+            readyState: document.readyState,
+            hasApi: Boolean(api),
+            hasHost: Boolean(host),
+            hasShadow: Boolean(host?.shadowRoot),
+            hasTabs: Boolean(tabs),
+            hasStudioBtn: Boolean(studioBtn),
+            tabsW: tabsRect ? Math.round(tabsRect.width) : 0,
+            ok: Boolean(document.readyState === 'complete' && host?.shadowRoot && studioBtn && api && tabsRect && tabsRect.width > 80)
+          };
         })()`);
-        if (ok) { bootOk = true; break; }
-      } catch { }
+        lastBootDiag = diag;
+        if (diag?.ok) { bootOk = true; break; }
+      } catch (e) { lastBootDiag = { evalErr: String(e?.message || e) }; }
       await new Promise((r) => setTimeout(r, 100));
     }
-    assert.equal(bootOk, true, '插件渲染器与四界面条必须成功挂载');
+    assert.equal(bootOk, true, `插件渲染器与四界面条必须成功挂载 (diag=${JSON.stringify(lastBootDiag)}, exceptions=${JSON.stringify(cdp.exceptions)})`);
 
     // 通过内置测试入口注入 40 条请求会话数据，确保所有卡片、趋势图、请求明细均有高保真真实数据
     await cdp.eval(`(async () => {
@@ -671,16 +762,25 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
         scan: {
           found: true,
           conversation: d.cid,
+          cascadeId: d.cid,
+          groups: d.richScan.groups,
           session: d.richScan,
           requests: d.richScan.requests,
           files: d.richScan.files,
           commands: d.richScan.commands
         },
         sessionCalls: d.richScan.requests,
-        sessionTimeline: { cascadeId: d.cid, revision: 40, turns: d.richTurns },
+        sessionTimeline: {
+          cascadeId: d.cid,
+          revision: 40,
+          turns: d.richTurns,
+          contextFromDb: d.richContextFromDb,
+          commandExecutions: d.richScan.commands,
+          fileActivities: d.richScan.files
+        },
         allTurns: d.richTurns
       });
-      await new Promise(r => setTimeout(r, 220));
+      await new Promise(r => setTimeout(r, 240));
     })()`);
 
     // 先把原生对话滚到 scrollTop = 260，并记录进入 studio 前的四界面条位置与标题栏位置
@@ -706,7 +806,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     // ==================== 场景 1: 点击四界面条「完整工作台」====================
     await cdp.eval(`(async () => {
       document.querySelector('.om-st-tab[data-om-tab="studio"]').click();
-      await new Promise(r => setTimeout(r, 320));
+      await new Promise(r => setTimeout(r, 620));
     })()`);
 
     const studioGeom = await cdp.eval(`(() => {
@@ -722,6 +822,11 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       const hostRect = host.getBoundingClientRect();
       const handoffBtn = sr.querySelector('[data-fsp-act="copyhandoff"]');
       const handoffRect = handoffBtn ? handoffBtn.getBoundingClientRect() : null;
+      const pageActions = sr.getElementById('dock-page-actions');
+      const pageBackBtn = sr.getElementById('btn-dock-page-back');
+      const verEl = sr.getElementById('v');
+      const reqDistBars = sr.querySelectorAll('[data-fsp-id="request-cost"] td.fsp-v .fsp-bar');
+      const firstDistCell = sr.querySelector('[data-fsp-id="request-cost"] td.fsp-v');
       const panelCs = getComputedStyle(panel);
       return {
         studioActiveAttr: studioBtn?.getAttribute('data-active'),
@@ -729,6 +834,13 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
         dockAttr: host.getAttribute('data-dock'),
         panelHidden: panel.hidden,
         scrollbarGutter: panelCs.scrollbarGutter || '',
+        versionText: verEl ? String(verEl.textContent || '').trim() : '',
+        pageActionsDisplay: pageActions ? getComputedStyle(pageActions).display : 'none',
+        pageActionsHeight: pageActions ? Math.round(pageActions.getBoundingClientRect().height) : 0,
+        pageBackDisplay: pageBackBtn ? getComputedStyle(pageBackBtn).display : 'none',
+        pageBackHeight: pageBackBtn ? Math.round(pageBackBtn.getBoundingClientRect().height) : 0,
+        reqDistBarCount: reqDistBars.length,
+        reqDistCellW: firstDistCell ? Math.round(firstDistCell.getBoundingClientRect().width) : 0,
         hdrBottom: Math.round(hdrRect.bottom),
         barTop: Math.round(barRect.top),
         barBottom: Math.round(barRect.bottom),
@@ -750,6 +862,13 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(studioGeom.studioActiveAttr, 'true', '完整工作台页签必须高亮 data-active="true"');
     assert.equal(studioGeom.studioAriaSelected, 'true', '完整工作台页签必须 aria-selected="true"');
     assert.equal(studioGeom.panelHidden, false, '完整工作台 #panel 必须可见');
+    assert.equal(studioGeom.versionText, '1.0.32', `顶栏版本号必须显示为 1.0.32，实测="${studioGeom.versionText}"`);
+    assert.equal(studioGeom.pageActionsDisplay, 'none', '四界面横条可见时 #dock-page-actions 必须彻底隐藏');
+    assert.equal(studioGeom.pageActionsHeight, 0, '四界面横条可见时 #dock-page-actions 占位高度必须为 0px');
+    assert.equal(studioGeom.pageBackDisplay, 'none', '四界面横条可见时 #btn-dock-page-back 必须彻底隐藏');
+    assert.equal(studioGeom.pageBackHeight, 0, '四界面横条可见时 #btn-dock-page-back 占位高度必须为 0px');
+    assert.ok(studioGeom.reqDistBarCount >= 5, `宽屏全景请求明细「耗时占比」列必须真实渲染进度条，实测=${studioGeom.reqDistBarCount}`);
+    assert.ok(studioGeom.reqDistCellW >= 80 && studioGeom.reqDistCellW <= 165, `「耗时占比」列宽应紧凑无 220px 空白断带，实测=${studioGeom.reqDistCellW}px`);
     assert.ok(Math.abs(studioGeom.barTop - beforeStudio.barTop) <= 1, `点击完整工作台后四界面条位移必须为 0px: before=${beforeStudio.barTop}, after=${studioGeom.barTop}`);
     assert.equal(studioGeom.overlapWithHeaderPx, 0, `完整工作台与 44px 宿主标题栏重叠面积必须为 0px，实测=${studioGeom.overlapWithHeaderPx}px`);
     assert.ok(studioGeom.hostTop >= studioGeom.barBottom - 1, `完整工作台顶边(${studioGeom.hostTop}) 必须 >= 四界面条底边(${studioGeom.barBottom})`);
@@ -766,7 +885,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     // ==================== 场景 2: 宽屏 + 920px + 600px 三档宽度逐一点击预设 0 抽搐 ====================
     const presets = ['panorama', 'triad', 'debug', 'cost_perf'];
 
-    // 2a. 宽屏核心三视图先测一屏稳定无假滚动条并截 02
+    // 2a. 宽屏核心三视图先测一屏稳定无假滚动条、趋势主图 40 根柱饱满非空、12 格副文案零截断与零重复行并截 02
     const triadWideCheck = await cdp.eval(`(async () => {
       const host = document.getElementById('ag-context-meter');
       const sr = host.shadowRoot;
@@ -775,19 +894,55 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       const beforeRo = api.getFullSessionPanelStateForTest?.()?.roTriggeredLayoutCount || 0;
       const btn = sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]');
       btn.click();
-      await new Promise(r => setTimeout(r, 380));
+      await new Promise(r => setTimeout(r, 620));
       const afterRo = api.getFullSessionPanelStateForTest?.()?.roTriggeredLayoutCount || 0;
+      const trendCv = sr.querySelector('canvas[data-fsp-v="trend"]');
+      const catPills = Array.from(sr.querySelectorAll('[data-fsp-id="trend-pulse"] .fsp-catpill'));
+      const nonZeroCatPills = catPills.filter((p) => {
+        const b = p.querySelector('b');
+        const txt = String(b?.textContent || '').trim();
+        return txt && txt !== '0' && txt !== '0.0K';
+      }).length;
+      const truncatedKpis = [];
+      let ttftDuplicateP95 = false;
+      const ovCells = Array.from(sr.querySelectorAll('[data-fsp-id="overview-kpi"] .fsp-k > div'));
+      ovCells.forEach((cell, idx) => {
+        const lines = Array.from(cell.querySelectorAll('span, em'));
+        for (const ln of lines) {
+          if (ln.scrollWidth > ln.clientWidth + 1) {
+            truncatedKpis.push({ idx, tag: ln.tagName, text: ln.textContent, scrollW: ln.scrollWidth, clientW: ln.clientWidth });
+          }
+        }
+        if (idx === 8) {
+          const spans = Array.from(cell.querySelectorAll('span')).map((x) => String(x.textContent || ''));
+          const emTxt = String(cell.querySelector('em')?.textContent || '');
+          const p95Lines = [...spans, emTxt].filter((t) => /P95/i.test(t));
+          if (p95Lines.length > 1) ttftDuplicateP95 = true;
+        }
+      });
+      const try3BtnInTriad = Boolean(sr.querySelector('#fsp-guide [data-fsp-act="try3"]'));
       return {
         roDelta: afterRo - beforeRo,
         scrollH: panel.scrollHeight,
         clientH: panel.clientHeight,
         overflowDelta: panel.scrollHeight - panel.clientHeight,
-        activePreset: sr.getElementById('fsp-root').getAttribute('data-fsp-active-preset')
+        activePreset: sr.getElementById('fsp-root').getAttribute('data-fsp-active-preset'),
+        trendBarStats: trendCv?._trendBarStats || null,
+        catPillCount: catPills.length,
+        nonZeroCatPills,
+        truncatedKpis,
+        ttftDuplicateP95,
+        try3BtnInTriad
       };
     })()`);
     assert.equal(triadWideCheck.activePreset, 'triad', '必须成功切到核心三视图预设');
     assert.ok(triadWideCheck.roDelta <= 3, `宽屏切换核心三视图 RO 布局次数必须有界收敛 <= 3，实测=${triadWideCheck.roDelta}`);
     assert.ok(triadWideCheck.overflowDelta <= 2, `核心三视图下严禁出现多余假滚动条: scrollH=${triadWideCheck.scrollH}, clientH=${triadWideCheck.clientH}`);
+    assert.ok(triadWideCheck.trendBarStats && triadWideCheck.trendBarStats.totalBars >= 40 && triadWideCheck.trendBarStats.nonZeroBars === triadWideCheck.trendBarStats.totalBars && triadWideCheck.trendBarStats.growComplete, `上下文趋势主图 R1~R40 必须 100% 饱满渲染且动画收敛: ${JSON.stringify(triadWideCheck.trendBarStats)}`);
+    assert.ok(triadWideCheck.nonZeroCatPills >= 6, `上下文趋势图例必须显示真实非 0 分类数值，实测 nonZero=${triadWideCheck.nonZeroCatPills}/${triadWideCheck.catPillCount}`);
+    assert.equal(triadWideCheck.ttftDuplicateP95, false, '首字延迟 P50 格严禁连续出现重复 P95 行');
+    assert.deepEqual(triadWideCheck.truncatedKpis, [], `常规宽屏 12 格 KPI 副文案必须 0 残词截断，实测截断=${JSON.stringify(triadWideCheck.truncatedKpis)}`);
+    assert.equal(triadWideCheck.try3BtnInTriad, false, '已在核心三视图预设时，引导条严禁再渲染“试试核心三视图”按钮');
 
     if (screenshotDir) {
       await cdp.screenshotTo(path.join(screenshotDir, '02-宽屏完整工作台-核心三视图预设-一屏稳定零抽搐.png'));
@@ -860,16 +1015,23 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       const dr = sr.getElementById('fsp-drawer');
       const bd = sr.getElementById('fsp-drawer-backdrop');
       const rootW = Math.round(rootEl.getBoundingClientRect().width);
-      const drW = Math.round(dr.getBoundingClientRect().width);
+      const drRect = dr.getBoundingClientRect();
+      const rootRect = rootEl.getBoundingClientRect();
+      const drW = Math.round(drRect.width);
       const bdCs = getComputedStyle(bd);
+      const backBtn = dr.querySelector('.fsp-dh .fsp-dback');
       return {
         rootW,
         drOn: dr.classList.contains('fsp-on'),
         drFloat: dr.classList.contains('fsp-float'),
+        drSheet: dr.classList.contains('fsp-sheet'),
         drW,
+        drLeftOffset: Math.round(drRect.left - rootRect.left),
         drRatio: Number((drW / Math.max(1, rootW)).toFixed(3)),
+        hasSheetBackBtn: Boolean(backBtn),
         bdOn: bd.classList.contains('fsp-on'),
         bdOpacity: bdCs.opacity,
+        bdBackdropFilter: bdCs.backdropFilter || bdCs.webkitBackdropFilter || '',
         bdPointerEvents: bdCs.pointerEvents,
         ovClippedCells
       };
@@ -877,10 +1039,12 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
 
     assert.ok(Math.abs(narrowCheck.rootW - 620) <= 6, `分屏窄态主区宽度应约 620px，实测=${narrowCheck.rootW}`);
     assert.equal(narrowCheck.drOn, true, '点击请求行后详情抽屉必须打开');
-    assert.equal(narrowCheck.drFloat, true, '620px 窄态下详情抽屉必须启用 fsp-float');
-    assert.ok(narrowCheck.drW >= 268 && narrowCheck.drW <= 400 && narrowCheck.drRatio <= 0.62, `620px 窄态抽屉宽度应自适应 ~58% 绝不糊死 70%: drW=${narrowCheck.drW}, ratio=${narrowCheck.drRatio}`);
-    assert.equal(narrowCheck.bdOn, true, 'fsp-float 抽屉必须同步激活背板遮罩');
+    assert.equal(narrowCheck.drSheet, true, 'hostW < 720 窄分屏下详情抽屉必须升级为紧凑全幅 Sheet (fsp-sheet)');
+    assert.ok(narrowCheck.drLeftOffset >= 8 && narrowCheck.drLeftOffset <= 14 && narrowCheck.drW >= narrowCheck.rootW - 26, `620px 窄态全幅 Sheet 抽屉必须四周留 10px 精致边距覆盖舞台零左缘切字: leftOffset=${narrowCheck.drLeftOffset}, drW=${narrowCheck.drW}, rootW=${narrowCheck.rootW}`);
+    assert.equal(narrowCheck.hasSheetBackBtn, true, '窄屏全幅 Sheet 头部最左侧必须提供醒目 ← 返回按钮');
+    assert.equal(narrowCheck.bdOn, true, 'Sheet 抽屉必须同步激活毛玻璃背板遮罩');
     assert.equal(narrowCheck.bdOpacity, '1', '背板遮罩必须可见 opacity=1');
+    assert.ok(narrowCheck.bdBackdropFilter.includes('blur(6px)'), `背板遮罩必须启用 blur(6px) 柔和虚化，实测="${narrowCheck.bdBackdropFilter}"`);
     assert.equal(narrowCheck.bdPointerEvents, 'auto', '背板遮罩必须可点击关闭');
     assert.equal(narrowCheck.ovClippedCells, 0, '会话就绪 KPI 卡片主数值严禁被底边硬裁切');
 
@@ -888,7 +1052,7 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await cdp.screenshotTo(path.join(screenshotDir, '03-分屏窄态620px-打开详情抽屉-遮罩层级清晰零腰斩.png'));
     }
 
-    // 验证点击背板遮罩关闭抽屉 + 再次打开按 Esc 只关抽屉不误关工作台 + 620px 下 Token 与费用卡片无硬裁切
+    // 验证点击背板遮罩关闭抽屉 + 再次打开按 Esc 只关抽屉不误关工作台 + 780px 中屏浮层 blur(6px) + 620px 下 Token 与费用卡片无硬裁切
     const drawerDismissCheck = await cdp.eval(`(async () => {
       const sr = document.getElementById('ag-context-meter').shadowRoot;
       const dr = sr.getElementById('fsp-drawer');
@@ -898,76 +1062,142 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await new Promise(r => setTimeout(r, 140));
       const closedByBackdrop = !dr.classList.contains('fsp-on') && !bd.classList.contains('fsp-on');
 
-      // 再点另一条请求行重开抽屉并派发 Esc
+      // 再点另一条请求行（R39）重开抽屉并验证 ← 返回按钮关闭，再打开后验证 Esc 关闭（保留 R39 在 chain 中用于紧接着的跨会话清空验证）
       const reqRows = sr.querySelectorAll('[data-fsp-id="request-cost"] tbody tr[data-fsp-f]');
       (reqRows[1] || reqRows[0]).click();
       await new Promise(r => setTimeout(r, 180));
       const reopened = dr.classList.contains('fsp-on');
+      const backBtn = dr.querySelector('.fsp-dh .fsp-dback');
+      backBtn?.click();
+      await new Promise(r => setTimeout(r, 140));
+      const closedByBackBtn = !dr.classList.contains('fsp-on') && !panel.hidden;
+
+      // 测 780px 中屏浮层抽屉（720 <= hostW < 1080）：fsp-float + blur(6px)
+      window.__setAuxSidebarWidth(420); // 1440 - 240 - 420 = 780px
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(r => setTimeout(r, 240));
+      const reqRowsMid = sr.querySelectorAll('[data-fsp-id="request-cost"] tbody tr[data-fsp-f]');
+      (reqRowsMid[2] || reqRowsMid[0]).click();
+      await new Promise(r => setTimeout(r, 200));
+      const midFloatOk = dr.classList.contains('fsp-float') && !dr.classList.contains('fsp-sheet');
+      const midBlur = getComputedStyle(bd).backdropFilter || getComputedStyle(bd).webkitBackdropFilter || '';
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await new Promise(r => setTimeout(r, 180));
       const closedByEsc = !dr.classList.contains('fsp-on') && !panel.hidden;
 
-      // 在 620px 窄态切换「成本与耗时」展开 Token 与费用卡片，核验紧凑双标签切换或可滚内部容器（杜绝底部模型名半截裁切）
+      // 切回 620px 窄态切换「成本与耗时」展开 Token 与费用卡片，核验紧凑双标签切换或可滚内部容器
+      window.__setAuxSidebarWidth(580);
+      window.dispatchEvent(new Event('resize'));
+      await new Promise(r => setTimeout(r, 200));
       sr.querySelector('#fsp-pbar button[data-fsp-preset="cost_perf"]').click();
       await new Promise(r => setTimeout(r, 220));
       const tokCard = sr.querySelector('[data-fsp-id="token-breakdown"]');
       const tokBd = tokCard?.querySelector('.fsp-bd');
       const tokTabsCount = tokCard ? tokCard.querySelectorAll('.fsp-tabs button').length : 0;
       const tokBdOverflowY = tokBd ? getComputedStyle(tokBd).overflowY : '';
-      return { closedByBackdrop, reopened, closedByEsc, tokTabsCount, tokBdOverflowY };
+      return { closedByBackdrop, reopened, closedByBackBtn, midFloatOk, midBlur, closedByEsc, tokTabsCount, tokBdOverflowY };
     })()`);
     assert.equal(drawerDismissCheck.closedByBackdrop, true, '点击半透明背板遮罩必须一键关闭详情抽屉');
     assert.equal(drawerDismissCheck.reopened, true, '再次点击请求行必须重新打开详情抽屉');
+    assert.equal(drawerDismissCheck.closedByBackBtn, true, '点击窄屏 Sheet 头部 ← 返回按钮必须关闭抽屉且保持工作台打开');
+    assert.equal(drawerDismissCheck.midFloatOk, true, '780px 中屏浮层抽屉必须启用 fsp-float');
+    assert.ok(drawerDismissCheck.midBlur.includes('blur(6px)'), `中屏浮层抽屉背板必须启用 blur(6px)，实测="${drawerDismissCheck.midBlur}"`);
     assert.equal(drawerDismissCheck.closedByEsc, true, '按 Esc 必须优先关闭详情抽屉且保持完整工作台打开');
     assert.ok(drawerDismissCheck.tokTabsCount >= 2 || drawerDismissCheck.tokBdOverflowY === 'auto', `620px 窄态下 Token 与费用卡片必须启用双标签切换或内部滚动保护: tabs=${drawerDismissCheck.tokTabsCount}, overflowY=${drawerDismissCheck.tokBdOverflowY}`);
 
-    // ==================== 场景 4: 单请求会话 1R 趋势单标签 + reqpulse 导轨摘要 + 顶栏协调性 ====================
+    // ==================== 场景 4: 跨会话脏筛选自动清空 + 单请求会话 1R 趋势主副图 X 轴对齐 + 顶栏协调性 ====================
     const singleReqCheck = await cdp.eval(`(async () => {
       window.__setAuxSidebarWidth(0);
-      window.__setDataset('single');
       window.dispatchEvent(new Event('resize'));
+      await new Promise(r => setTimeout(r, 200));
+      const sr = document.getElementById('ag-context-meter').shadowRoot;
       const api = window.__AGContextMeter;
       const d = window.__MOCK_DATA;
+
+      // 先在 40R 会话里真实制造脏筛选（点击请求 R39 + 填入搜索词），再切换到全新的 1R 会话 singleCid
+      sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]').click();
+      await new Promise(r => setTimeout(r, 240));
+      const r39Row = sr.querySelector('[data-fsp-id="request-cost"] tbody tr[data-fsp-f="req:39"]');
+      r39Row?.click();
+      await new Promise(r => setTimeout(r, 160));
+      const preSwitchSt = api.getFullSessionPanelStateForTest?.() || {};
+      const preSwitchChainLen = Array.isArray(preSwitchSt.chain) ? preSwitchSt.chain.length : 0;
+
+      // 切换至全新的 1R 单请求会话 singleCid（同步更新宿主 DOM cascadeId 与路由，真实还原会话切换）
+      window.__setDataset('single');
+      const convEl = document.querySelector('[data-testid="conversation-view"]');
+      if (convEl) convEl.setAttribute('data-cascade-id', d.singleCid);
+      try { window.history.replaceState({}, '', '/c/' + d.singleCid); } catch { }
       api.setComposerStateForTest({
-        route: d.cid,
+        route: d.singleCid,
         scan: {
           found: true,
-          conversation: d.cid,
+          conversation: d.singleCid,
+          cascadeId: d.singleCid,
+          groups: d.singleScan.groups,
           session: d.singleScan,
           requests: d.singleScan.requests,
           files: d.singleScan.files,
           commands: d.singleScan.commands
         },
         sessionCalls: d.singleScan.requests,
-        sessionTimeline: { cascadeId: d.cid, revision: 99, turns: d.singleTurns },
+        sessionTimeline: {
+          cascadeId: d.singleCid,
+          revision: 99,
+          turns: d.singleTurns,
+          contextFromDb: d.singleContextFromDb,
+          commandExecutions: d.singleScan.commands,
+          fileActivities: d.singleScan.files
+        },
         allTurns: d.singleTurns
       });
       api.renderSessionBentoSectionsForTest?.();
-      await new Promise(r => setTimeout(r, 260));
-      const sr = document.getElementById('ag-context-meter').shadowRoot;
-      sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]').click();
-      await new Promise(r => setTimeout(r, 340));
+      await new Promise(r => setTimeout(r, 180));
+      if (sr.getElementById('panel')?.hidden) {
+        document.querySelector('.om-st-tab[data-om-tab="studio"]')?.click();
+        await new Promise(r => setTimeout(r, 220));
+      }
+      sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]')?.click();
+      await new Promise(r => setTimeout(r, 640));
 
       const trendCv = sr.querySelector('canvas[data-fsp-v="trend"]');
       const pulseCv = sr.querySelector('canvas[data-fsp-v="reqpulse"]');
       const pbarBtns = Array.from(sr.querySelectorAll('#fsp-pbar button'));
       const fspSt = api.getFullSessionPanelStateForTest?.() || {};
+      const ovText = String(sr.querySelector('[data-fsp-id="overview-kpi"]')?.textContent || '');
       const btnStyles = pbarBtns.map((b) => {
         const cs = getComputedStyle(b);
         const r = b.getBoundingClientRect();
         return { radius: cs.borderRadius, h: Math.round(r.height), w: Math.round(r.width) };
       });
       return {
+        preSwitchChainLen,
         trendLabels: trendCv?._trendAxisLabels || null,
+        singleReqGeom: trendCv?._singleReqGeom || null,
         pulseSummary: pulseCv?._pulseGeom?.singleSummary || null,
         staleChainLen: Array.isArray(fspSt.chain) ? fspSt.chain.length : -1,
+        winScopeNull: fspSt.winScope == null,
+        drawerOpen: Boolean(fspSt.drawerOpen),
+        ovHasZeroLinkedPoison: ovText.includes('已联动 0 请求') || ovText.includes('无费率'),
         btnCount: btnStyles.length,
         allRadius6: btnStyles.every((x) => x.radius === '6px'),
         allHeight22: btnStyles.every((x) => Math.abs(x.h - 22) <= 1)
       };
     })()`);
-    assert.equal(singleReqCheck.staleChainLen, 0, '切入 1R 单请求会话后必须自动清除前会话僵尸 req 筛选，保证 KPI 正常显示');
+    assert.ok(singleReqCheck.preSwitchChainLen >= 1, '切换会话前应先成功挂上 40R 会话的 R39 筛选以真实复现跨会话场景');
+    assert.equal(singleReqCheck.staleChainLen, 0, '切入 1R 新会话后必须自动彻底清空前会话 R39 脏筛选');
+    assert.equal(singleReqCheck.winScopeNull, true, '切入新会话后 winScope 必须自动清空');
+    assert.equal(singleReqCheck.drawerOpen, false, '切入新会话后旧会话详情抽屉必须自动关闭');
+    assert.equal(singleReqCheck.ovHasZeroLinkedPoison, false, '1R 会话总览卡严禁被旧筛选毒化成「已联动 0 请求 / 无费率」');
     assert.deepEqual(singleReqCheck.trendLabels, ['R1'], `单请求 1R 趋势图横轴严禁双 R1，必须仅 ['R1']，实测=${JSON.stringify(singleReqCheck.trendLabels)}`);
+    assert.ok(
+      singleReqCheck.singleReqGeom
+      && singleReqCheck.singleReqGeom.mainCenterX === singleReqCheck.singleReqGeom.ttftCenterX
+      && singleReqCheck.singleReqGeom.mainCenterX === singleReqCheck.singleReqGeom.outCenterX
+      && singleReqCheck.singleReqGeom.mainCenterX === singleReqCheck.singleReqGeom.labelCenterX
+      && Math.abs(singleReqCheck.singleReqGeom.dotX - singleReqCheck.singleReqGeom.mainCenterX) <= 0.5,
+      `单请求 1R 趋势主图绿点/主柱与下方迷你柱/标签 X 中心必须严格对齐: ${JSON.stringify(singleReqCheck.singleReqGeom)}`
+    );
     assert.ok(singleReqCheck.pulseSummary && singleReqCheck.pulseSummary.includes('R1'), `单请求 1R 请求明细迷你图必须渲染导轨数值摘要，实测=${singleReqCheck.pulseSummary}`);
     assert.equal(singleReqCheck.allRadius6, true, '预设顶栏所有按钮必须统一 6px 圆角');
     assert.equal(singleReqCheck.allHeight22, true, '预设顶栏所有按钮必须统一 22px 高度');
@@ -979,24 +1209,36 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     // ==================== 场景 5: 从完整工作台依次点击 时间线 -> 请求流谱 -> 上下文解剖 -> 对话（零卡死零残留） ====================
     await cdp.eval(`(async () => {
       window.__setDataset('rich');
-      const api = window.__AGContextMeter;
+      const convEl = document.querySelector('[data-testid="conversation-view"]');
       const d = window.__MOCK_DATA;
+      if (convEl) convEl.setAttribute('data-cascade-id', d.cid);
+      try { window.history.replaceState({}, '', '/c/' + d.cid); } catch { }
+      const api = window.__AGContextMeter;
       api.setComposerStateForTest({
         route: d.cid,
         scan: {
           found: true,
           conversation: d.cid,
+          cascadeId: d.cid,
+          groups: d.richScan.groups,
           session: d.richScan,
           requests: d.richScan.requests,
           files: d.richScan.files,
           commands: d.richScan.commands
         },
         sessionCalls: d.richScan.requests,
-        sessionTimeline: { cascadeId: d.cid, revision: 41, turns: d.richTurns },
+        sessionTimeline: {
+          cascadeId: d.cid,
+          revision: 41,
+          turns: d.richTurns,
+          contextFromDb: d.richContextFromDb,
+          commandExecutions: d.richScan.commands,
+          fileActivities: d.richScan.files
+        },
         allTurns: d.richTurns
       });
       api.renderSessionBentoSectionsForTest?.();
-      await new Promise(r => setTimeout(r, 240));
+      await new Promise(r => setTimeout(r, 260));
     })()`);
 
     // 切到时间线 (trace)
@@ -1090,18 +1332,21 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
       await new Promise(r => setTimeout(r, 280));
       const sr = host.shadowRoot;
       sr.querySelector('#fsp-pbar button[data-fsp-preset="triad"]').click();
-      await new Promise(r => setTimeout(r, 320));
+      await new Promise(r => setTimeout(r, 640));
       const hdrRect = document.querySelector('[data-testid="conversation-header"]').getBoundingClientRect();
       const hostRect = host.getBoundingClientRect();
+      const trendCv = sr.querySelector('canvas[data-fsp-v="trend"]');
       return {
         theme: host.getAttribute('data-theme'),
         overlapPx: Math.max(0, Math.round(hdrRect.bottom - hostRect.top)),
-        preset: sr.getElementById('fsp-root').getAttribute('data-fsp-active-preset')
+        preset: sr.getElementById('fsp-root').getAttribute('data-fsp-active-preset'),
+        trendBarStats: trendCv?._trendBarStats || null
       };
     })()`);
     assert.equal(lightCheck.theme, 'light');
     assert.equal(lightCheck.overlapPx, 0, '浅色主题下完整工作台同样必须与标题栏 0px 重叠');
     assert.equal(lightCheck.preset, 'triad');
+    assert.ok(lightCheck.trendBarStats && lightCheck.trendBarStats.nonZeroBars === lightCheck.trendBarStats.totalBars && lightCheck.trendBarStats.growComplete, `浅色主题核心三视图趋势图 40 根柱必须全部饱满渲染: ${JSON.stringify(lightCheck.trendBarStats)}`);
 
     if (screenshotDir) {
       await cdp.screenshotTo(path.join(screenshotDir, '06-浅色主题完整工作台-核心三视图整体协调性.png'));

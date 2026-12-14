@@ -187,7 +187,10 @@
       display: inline-flex !important;
     }
 
-    :host([data-dock="page"][data-session-studio-active="true"]) #btn-dock-page-back {
+    :host([data-dock="page"][data-session-studio-active="true"]) #btn-dock-page-back,
+    :host([data-dock="page"][data-session-studio-active="true"]) #dock-page-actions,
+    :host([data-session-four-views-visible="true"]) #btn-dock-page-back,
+    :host([data-session-four-views-visible="true"]) #dock-page-actions {
       display: none !important;
     }
 
@@ -21067,7 +21070,11 @@
     .fsp-magy { height: 1.5px; }
     .fsp-rzhud { position: absolute; pointer-events: none; z-index: 46; display: none; padding: 4px 8px; border-radius: 6px; background: var(--fsp-pop-bg); border: 1px solid var(--fsp-b); color: var(--fsp-fg-strong); font: 11px/15px "Cascadia Mono", Consolas, monospace; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35); white-space: nowrap; }
 
-    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 8px; scroll-padding-bottom: 8px; }
+    .fsp-bd { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: 12px; scroll-padding-bottom: 12px; }
+    .fsp-bd.fsp-bd-scrollfade {
+      -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 14px), transparent 100%);
+    }
     .fsp-card.fsp-compact-tbl .fsp-tbl th,
     .fsp-card.fsp-compact-tbl .fsp-tbl td { height: 17px; line-height: 15px; }
     .fsp-card.fsp-compact-tbl .fsp-tb { margin: 2px 0 4px; }
@@ -21105,17 +21112,17 @@
     .fsp-seg { display: flex; gap: 3px; }
     .fsp-seg i { width: 12px; height: 6px; border-radius: 2px; background: rgba(128, 128, 128, 0.22); display: block; }
     .fsp-k { display: grid; margin-top: 6px; border-top: 1px solid var(--fsp-ln); flex: 1; min-height: 0; }
-    .fsp-k > div { position: relative; padding: 4px 5px 15px 8px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .fsp-k > div { position: relative; padding: 4px 4px 13px 6px; border-inline-start: 1px solid var(--fsp-ln); min-width: 0; white-space: nowrap; overflow: hidden; display: flex; flex-direction: column; cursor: pointer; transition: background-color 160ms ease, box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-card.fsp-fs .fsp-k > div { padding-bottom: 26px; }
-    .fsp-k > div.fsp-f { border-inline-start: 0; padding-inline-start: 0; }
+    .fsp-k > div.fsp-f { border-inline-start: 0; padding-inline-start: 2px; }
     .fsp-k > div:hover { background: rgba(91, 147, 248, 0.09); transform: translateY(-0.5px); }
     .fsp-k > div.fsp-on { background: rgba(91, 147, 248, 0.15); box-shadow: inset 0 -2px 0 var(--fsp-b); }
     .fsp-k span, .fsp-k b, .fsp-k em { position: relative; display: block; pointer-events: none; overflow: hidden; text-overflow: ellipsis; text-shadow: none !important; filter: none !important; }
-    .fsp-k span { color: var(--fsp-m); font-size: 10.5px; line-height: 15px; }
+    .fsp-k span { color: var(--fsp-m); font-size: 10px; line-height: 14px; }
     .fsp-k b { font-size: 17px; line-height: 20px; font-weight: 600; color: var(--fsp-fg-strong); text-shadow: none !important; filter: none !important; transition: color 180ms ease; }
     .fsp-k b.fsp-kpi-bump { text-shadow: none !important; filter: none !important; animation: fspKpiBump 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     @keyframes fspKpiBump { 0% { opacity: 0.76; transform: translateY(-0.5px); } 100% { opacity: 1; transform: translateY(0); } }
-    .fsp-k em { font-style: normal; font-size: 10px; line-height: 14px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
+    .fsp-k em { font-style: normal; font-size: 9.5px; line-height: 13px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
     .fsp-k > div.fsp-scoped b, .fsp-k > div.fsp-on b { color: var(--fsp-b); text-shadow: none !important; }
     .fsp-k > div.fsp-scoped b.fsp-wa, .fsp-k > div.fsp-on b.fsp-wa { color: var(--fsp-a); }
     .fsp-k > div.fsp-scoped b.fsp-bad, .fsp-k > div.fsp-on b.fsp-bad { color: var(--fsp-x); }
@@ -21172,10 +21179,12 @@
     .fsp-li4 td:nth-child(3), .fsp-li4 th:nth-child(3) { text-align: start; }
     .fsp-log td:nth-child(2), .fsp-log th:nth-child(2) { text-align: start; }
     .fsp-log td:nth-child(3), .fsp-log th:nth-child(3) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .fsp-req .fsp-fl { text-align: start; padding-inline-start: 8px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .fsp-req.fsp-vz .fsp-fl { max-width: none; }
-    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { width: 1%; padding-inline-start: 7px; }
-    .fsp-req.fsp-vz .fsp-v { width: 99%; min-width: 64px; text-align: start; }
+    .fsp-req .fsp-fl { text-align: start; padding-inline-start: 8px; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-req.fsp-vz .fsp-fl { max-width: 160px; }
+    .fsp-req.fsp-vz td, .fsp-req.fsp-vz th { padding-inline-start: 7px; }
+    .fsp-req.fsp-vz .fsp-v { width: 118px; min-width: 84px; max-width: 152px; text-align: start; padding-inline-start: 10px; }
+    .fsp-bar-track { width: 100%; height: 7px; border-radius: 3px; background: rgba(128, 128, 128, 0.13); overflow: hidden; }
+    .fsp-v-empty { display: block; text-align: center; }
     .fsp-sarr { display: inline-block; margin-inline-start: 2px; font-size: 9px; color: var(--fsp-b); }
     .fsp-sarr-spot { color: var(--fsp-a); }
     .fsp-emp { text-align: left !important; padding: 6px 0 !important; }
@@ -21425,8 +21434,8 @@
       inset: 0;
       z-index: 24;
       background: rgba(8, 10, 14, 0.68);
-      backdrop-filter: blur(3px);
-      -webkit-backdrop-filter: blur(3px);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
       opacity: 0;
       pointer-events: none;
       transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -21434,8 +21443,8 @@
     :host([data-theme="light"]) .fsp-drawer-backdrop,
     :host([data-panel-tone="light"]) .fsp-drawer-backdrop {
       background: rgba(15, 23, 42, 0.34);
-      backdrop-filter: blur(3px);
-      -webkit-backdrop-filter: blur(3px);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
     }
     .fsp-drawer-backdrop.fsp-on {
       opacity: 1;
@@ -21446,11 +21455,20 @@
       from { opacity: 0; transform: translate3d(28px, 0, 0); }
       to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
+    @keyframes fspDrawerSheetIn {
+      from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
     .fsp-drawer { flex: none; display: none; flex-direction: column; background: var(--fsp-card-fs-bg); border-inline-start: 1px solid var(--fsp-b); }
     .fsp-drawer.fsp-on.fsp-dock { display: flex; position: sticky; top: 64px; width: 416px; max-height: calc(100vh - 110px); z-index: 8; animation: fspDrawerIn 180ms cubic-bezier(0.32, 0.72, 0, 1); }
     .fsp-drawer.fsp-on.fsp-float { display: flex; position: absolute; inset-inline-end: 0; top: 0; width: min(400px, calc(100% - 12px)); height: 100%; z-index: 26; border-inline-start: 1px solid color-mix(in srgb, var(--fsp-b) 62%, var(--fsp-ln)); box-shadow: -16px 0 40px rgba(0, 0, 0, 0.48), -1px 0 0 rgba(255, 255, 255, 0.08); animation: fspDrawerFloatIn 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+    .fsp-drawer.fsp-on.fsp-sheet { display: flex; position: absolute; left: 10px; right: 10px; inset-inline-start: 10px; inset-inline-end: 10px; width: auto !important; z-index: 26; border: 1px solid color-mix(in srgb, var(--fsp-b) 56%, var(--fsp-ln)); border-radius: 10px; overflow: hidden; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08); animation: fspDrawerSheetIn 200ms cubic-bezier(0.32, 0.72, 0, 1); }
     :host([data-theme="light"]) .fsp-drawer.fsp-on.fsp-float,
     :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-float { box-shadow: -14px 0 36px rgba(15, 23, 42, 0.16), -1px 0 0 rgba(15, 23, 42, 0.12); }
+    :host([data-theme="light"]) .fsp-drawer.fsp-on.fsp-sheet,
+    :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-sheet { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.12); }
+    .fsp-drawer button.fsp-dback { font-weight: 600; color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-b) 48%, var(--fsp-ln)); background: color-mix(in srgb, var(--fsp-b) 12%, var(--fsp-btn-bg)); padding: 0 8px; }
+    .fsp-drawer button.fsp-dback:hover { border-color: var(--fsp-b); background: color-mix(in srgb, var(--fsp-b) 20%, var(--fsp-btn-bg)); }
     .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 16px 0 40px rgba(0, 0, 0, 0.48), 1px 0 0 rgba(255, 255, 255, 0.08); }
     @media (prefers-reduced-motion: reduce) {
       .fsp-card, .fsp-custpop.fsp-on, .fsp-qpop.fsp-on, .fsp-drawer.fsp-on, .fsp-k b.fsp-kpi-bump, .fsp-k > div, .fsp-float-tip, .fsp-run, .fsp-run.fsp-live, .fsp-req tbody tr:first-child .fsp-bar {
