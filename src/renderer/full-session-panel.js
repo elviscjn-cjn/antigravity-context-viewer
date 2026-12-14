@@ -8563,7 +8563,17 @@
         const tabBtn = target.closest?.('[data-fsp-tab]');
         if (tabBtn) { e.stopPropagation(); st.tabs[tabBtn.dataset.fspTab] = Number(tabBtn.dataset.fspTi) || 0; layout(false); return; }
         const openBtn = target.closest?.('[data-fsp-open]');
-        if (openBtn) { e.stopPropagation(); st.openSummaryId = st.openSummaryId === openBtn.dataset.fspOpen ? null : openBtn.dataset.fspOpen; layout(false); return; }
+        if (openBtn) {
+          e.stopPropagation();
+          const targetOpenId = openBtn.dataset.fspOpen;
+          const hadFocus = (getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null)) === openBtn;
+          st.openSummaryId = st.openSummaryId === targetOpenId ? null : targetOpenId;
+          layout(false);
+          if (hadFocus && targetOpenId) {
+            try { qs(`.fsp-sumb[data-fsp-open="${targetOpenId}"]`)?.focus?.({ preventScroll: true }); } catch { }
+          }
+          return;
+        }
 
         const pvBtn = target.closest?.('[data-fsp-pv-act]');
         if (pvBtn) {
@@ -8790,6 +8800,21 @@
           e.preventDefault();
           e.stopPropagation();
           applyAction(roleBtnScope.dataset.fspF, { fromDrawer: Boolean(roleBtnScope.closest?.('#fsp-drawer')), shift: e.shiftKey });
+          return;
+        }
+        const sumbBtn = e.target?.closest?.('.fsp-sumb[data-fsp-open]');
+        if (sumbBtn && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+          const allSumb = Array.from(root.querySelectorAll('.fsp-sumb[data-fsp-open]'));
+          const sIdx = allSumb.indexOf(sumbBtn);
+          if (sIdx >= 0 && allSumb.length > 1) {
+            e.preventDefault();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? allSumb.length - 1
+                : (sIdx + (e.key === 'ArrowDown' ? 1 : -1) + allSumb.length) % allSumb.length);
+            allSumb[nextIdx]?.focus?.({ preventScroll: true });
+          }
           return;
         }
         const crumbEl = e.target?.closest?.('.fsp-dc[data-fsp-fb]');

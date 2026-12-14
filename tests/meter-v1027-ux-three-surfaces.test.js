@@ -345,6 +345,10 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /const shouldSyncFocus = Boolean\(curActive && liveRoot && liveRoot\.contains\?\.\(curActive\)\);[\s\S]{0,650}focusCardId[\s\S]{0,140}\.fsp-fsbtn`\)\?\.focus/, 'Full Studio 进出单卡全屏必须保持键盘焦点闭环不掉回 body');
   assert.match(CTX_INSP_SRC, /@media \(prefers-reduced-motion: reduce\)/, 'Context Anatomy 必须支持 prefers-reduced-motion 减弱动态效果');
   assert.match(CTX_INSP_SRC, /const ogKey = activeEl\.getAttribute\?\.\('data-om-og-key'\);[\s\S]{0,2400}focusSnap\.kind === 'ogItem'/, 'Context Anatomy 官方图例项展开重绘后必须跨重绘保焦');
+  assert.match(CTX_INSP_SRC, /row\.className = 'ctx-tree-entry';\s*row\.setAttribute\('role', 'button'\);\s*row\.setAttribute\('tabindex', '0'\);/, '通用检查器树记录行必须具备 role="button" tabindex="0" 可键盘聚焦');
+  assert.match(CTX_INSP_SRC, /card\.setAttribute\('role', 'button'\);\s*card\.setAttribute\('tabindex', '0'\);\s*card\.setAttribute\('aria-pressed', isSel \? 'true' : 'false'\);/, '通用检查器顺序切片卡片必须具备按钮语义与 aria-pressed');
+  assert.match(FSP_SRC, /const sumbBtn = e\.target\?\.closest\?\.\('\.fsp-sumb\[data-fsp-open\]'\);/, 'Full Studio 窄屏摘要折叠条必须支持上下方向键与 Home/End 键盘漫游');
+  assert.match(FSP_SRC, /if \(hadFocus && targetOpenId\)[\s\S]{0,140}\.fsp-sumb\[data-fsp-open="\$\{targetOpenId\}"\]`\)\?\.focus/, 'Full Studio 窄屏摘要条展开重绘后必须自动保焦');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

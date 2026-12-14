@@ -3318,6 +3318,20 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         }
         hdr.appendChild(left);
         hdr.appendChild(right);
+        hdr.addEventListener('keydown', (ev) => {
+          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+          if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+          const allHdrs = treeListEl.querySelectorAll ? Array.from(treeListEl.querySelectorAll('.ctx-tree-node-hdr')) : [];
+          const idx = allHdrs.indexOf(hdr);
+          if (idx < 0 || allHdrs.length < 2) return;
+          ev.preventDefault();
+          const nextIdx = ev.key === 'Home'
+            ? 0
+            : (ev.key === 'End'
+              ? allHdrs.length - 1
+              : (idx + (ev.key === 'ArrowDown' ? 1 : -1) + allHdrs.length) % allHdrs.length);
+          allHdrs[nextIdx]?.focus?.({ preventScroll: true });
+        });
         hdr.addEventListener('click', () => {
           if (!state.expandedTreeCats) state.expandedTreeCats = new Set();
           if (state.expandedTreeCats.has(key)) state.expandedTreeCats.delete(key);
@@ -3341,6 +3355,8 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
             for (const ent of list.slice(0, 24)) {
               const row = document.createElement('div');
               row.className = 'ctx-tree-entry';
+              row.setAttribute('role', 'button');
+              row.setAttribute('tabindex', '0');
               const pEl = document.createElement('span');
               pEl.className = 'ctx-tree-entry-preview';
               const safePrev = typeof sanitizeCompositionPreview === 'function' ? sanitizeCompositionPreview(ent.preview || ent.label, 96) : (ent.preview || ent.label);
@@ -3372,6 +3388,24 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
               }
               row.appendChild(pEl);
               row.appendChild(metaWrap);
+              row.addEventListener('keydown', (ev) => {
+                if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+                if (ev.target && ev.target !== row && ev.target.closest?.('button')) return;
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault();
+                  row.click();
+                  return;
+                }
+                if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                  const rows = body.querySelectorAll ? Array.from(body.querySelectorAll('.ctx-tree-entry[tabindex="0"]')) : [];
+                  const rIdx = rows.indexOf(row);
+                  if (rIdx >= 0 && rows.length > 1) {
+                    ev.preventDefault();
+                    const nextIdx = Math.max(0, Math.min(rows.length - 1, rIdx + (ev.key === 'ArrowDown' ? 1 : -1)));
+                    rows[nextIdx]?.focus?.({ preventScroll: true });
+                  }
+                }
+              });
               row.addEventListener('click', () => {
                 state.ctxFocusedTreeCat = key;
                 state.inspectorSelectedEntry = ent;
@@ -3432,6 +3466,9 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         const isSel = state.inspectorSelectedSliceId === sl.id;
         card.className = `ctx-slice-card${isSel ? ' is-selected' : ''}`;
         card.setAttribute('data-slice-id', sl.id || `slice-${i}`);
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
 
         const top = document.createElement('div');
         top.className = 'ctx-slice-top';
@@ -3471,6 +3508,27 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
 
         card.appendChild(top);
         card.appendChild(sub);
+        card.addEventListener('keydown', (ev) => {
+          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            card.click();
+            return;
+          }
+          if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) {
+            const cards = slicesListEl.querySelectorAll ? Array.from(slicesListEl.querySelectorAll('.ctx-slice-card[tabindex="0"]')) : [];
+            const cIdx = cards.indexOf(card);
+            if (cIdx >= 0 && cards.length > 1) {
+              ev.preventDefault();
+              const nextIdx = ev.key === 'Home'
+                ? 0
+                : (ev.key === 'End'
+                  ? cards.length - 1
+                  : (cIdx + (ev.key === 'ArrowDown' ? 1 : -1) + cards.length) % cards.length);
+              cards[nextIdx]?.focus?.({ preventScroll: true });
+            }
+          }
+        });
         card.addEventListener('click', () => {
           state.inspectorSelectedSliceId = sl.id;
           state.inspectorSelectedEntry = sl;

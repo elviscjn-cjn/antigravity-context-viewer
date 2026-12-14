@@ -1221,3 +1221,73 @@ test('3.25 Issue #230: macOS inspectMacAsarIntegrity 在 os.tmpdir 沙箱中安�
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
   }
 });
+
+test('3.26 Issue #242: MCP JSON-RPC 2.0 对非法 params / arguments 严格返回 -32602 Invalid params', async () => {
+  const r1 = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'resources/read',
+    params: {}
+  });
+  assert.equal(r1.error.code, -32602);
+
+  const r2 = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: { name: 'get_accounts_quota', arguments: ['not-an-object'] }
+  });
+  assert.equal(r2.error.code, -32602);
+
+  const r3 = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 3,
+    method: 'tools/call',
+    params: { name: '' }
+  });
+  assert.equal(r3.error.code, -32602);
+});
+
+test('3.27 Issue #230: resignMacAppBundleIfNeeded 在 os.tmpdir 含 $ 沙箱目录中对 manualCmd 做 POSIX 单引号转义并完成重签校验', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-macos-ifneeded-'));
+  try {
+    const appDir = path.join(sandboxRoot, 'My$App.app');
+    fs.mkdirSync(path.join(appDir, 'Contents'), { recursive: true });
+    const mockIntegrity = {
+      isMacAppBundle: true,
+      appBundlePath: appDir,
+      signatureStatus: 'signed',
+      teamIdentifier: 'TEAM123456'
+    };
+
+    // 1) 首次校验已有效时跳过重签
+    const validRes = macUtils.resignMacAppBundleIfNeeded(appDir, mockIntegrity, {
+      _platform: 'darwin',
+      _execFileSync: () => ''
+    });
+    assert.equal(validRes.ok, true);
+    assert.equal(validRes.attempted, false);
+    assert.equal(validRes.alreadyValid, true);
+
+    // 2) 签名失效后执行 ad-hoc 重签与校验，且 manualCmd 必须采用单引号防 $App 被 shell 展开
+    let verifyCalls = 0;
+    const resignRes = macUtils.resignMacAppBundleIfNeeded(appDir, mockIntegrity, {
+      _platform: 'darwin',
+      _execFileSync: (bin, args) => {
+        if (bin === 'codesign' && args.includes('--verify')) {
+          verifyCalls += 1;
+          if (verifyCalls === 1) throw new Error('a sealed resource is missing or invalid');
+        }
+        return '';
+      }
+    });
+    assert.equal(resignRes.ok, true);
+    assert.equal(resignRes.attempted, true);
+    assert.equal(resignRes.signatureStatus, 'adhoc');
+    assert.ok(resignRes.manualCmd.includes(`'${appDir}'`), '含 $ 字符的路径在 manualCmd 中必须使用 POSIX 单引号安全转义');
+  } finally {
+    fs.rmSync(sandboxRoot, { recursive: true, force: true });
+  }
+});
