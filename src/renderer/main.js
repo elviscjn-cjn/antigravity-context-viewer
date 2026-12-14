@@ -10847,7 +10847,7 @@
     if (auxSelfHealState.hostResizeObserver || typeof ResizeObserver !== 'function') return;
     try {
       auxSelfHealState.hostResizeObserver = new ResizeObserver((entries) => {
-        if (state.disposed || wsActiveDragging) return;
+        if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
         for (const entry of entries) {
           const w = Math.round(entry?.contentRect?.width || host.clientWidth || 0);
           const h = Math.round(entry?.contentRect?.height || host.clientHeight || 0);
@@ -10873,7 +10873,7 @@
       });
       auxSelfHealState.hostResizeObserver.observe(host);
       const onWindowResizeZeroGuard = () => {
-        if (state.disposed || wsActiveDragging) return;
+        if (state.disposed || state.pluginSuspended || wsActiveDragging) return;
         if (!isPluginAuxContentExpectedVisible() || auxSelfHealState.active || auxSelfHealState.fallbackVisible) return;
         const hNow = inspectAuxMountHealth();
         if (!hNow.healthy && hNow.condZeroSize) {
@@ -14256,6 +14256,7 @@
   }
 
   function ensureComposerStatusBarMounted(opts = {}) {
+    if (state.disposed || state.pluginSuspended) return [];
     try {
       const csbBar = el('composer-status-bar');
       if (!csbBar) return [];
@@ -65361,7 +65362,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   }
 
   function applyInheritedHotReloadState(saved) {
-    if (!saved || typeof saved !== 'object' || state.disposed) return;
+    if (!saved || typeof saved !== 'object' || state.disposed || state.pluginSuspended) return;
     if (saved.updateState && typeof saved.updateState === 'object') {
       const us = saved.updateState;
       if (us.targetVersion) updateTargetVersion = us.targetVersion;
@@ -65483,8 +65484,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     showFeedbackToast,
     ensureUiFeedbackStyles,
     showPanel: target => showPanel(target),
+    isPluginSuspended: () => Boolean(state.pluginSuspended || pluginToggleGate?.isSuspended?.()),
     ensureAlive: () => {
       if (state.disposed) return false;
+      if (state.pluginSuspended || pluginToggleGate?.isSuspended?.()) return true;
       const dockAttr = host.getAttribute?.('data-dock') || '';
       const firstSibling = host.parentElement?.firstElementChild || host.parentElement?.children?.[0] || null;
       const displacedInFlow = !isRealBrowserDomRuntime()
@@ -67048,7 +67051,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getPluginGate: () => pluginToggleGate,
     registerPluginModule: (id, hooks) => pluginToggleGate?.register?.(id, hooks),
     setPluginGateEnabledForTest: (en, meta) => pluginToggleGate?.setEnabled?.(en, meta),
-    isPluginSuspendedForTest: () => Boolean(state.pluginSuspended),
+    isPluginSuspendedForTest: () => Boolean(state.pluginSuspended || pluginToggleGate?.isSuspended?.()),
     isDisposedForTest: () => Boolean(state.disposed),
     getTopbarDragFallbackStateForTest: () => (topbarDragFallbackCtrl && typeof topbarDragFallbackCtrl.getState === 'function'
       ? topbarDragFallbackCtrl.getState()
@@ -67058,6 +67061,13 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       try { topbarDragFallbackCtrl?.dispose?.(); } catch { }
       topbarDragFallbackCtrl = null;
       try { pluginToggleGate?.destroy?.(); } catch { }
+      try {
+        if (typeof window !== 'undefined' && '__AGContextMeterOfficialPluginState' in window) {
+          delete window.__AGContextMeterOfficialPluginState;
+        }
+      } catch {
+        try { if (typeof window !== 'undefined') window.__AGContextMeterOfficialPluginState = null; } catch { }
+      }
       clearAutoSwitchFloatingNotice();
       try { autoSwitchFloatingNoticeEl?.remove?.(); } catch { }
       autoSwitchFloatingNoticeEl = null;
@@ -67841,12 +67851,29 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       }
     });
 
-    // 仅在存在真实后端桥接时启动轻量 2s 只读轮询哨兵，避免纯离线单测产生多余定时器
+    // 仅在存在真实后端桥接时启动轻量只读轮询哨兵，避免纯离线单测产生多余定时器
     const hasPluginStateBridge = Boolean(
       (typeof window !== 'undefined' && typeof window.contextMeterAPI?.getPluginState === 'function')
       || (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge())
       || (typeof hasHostTransport === 'function' && hasHostTransport())
     );
+    // 消费主进程/CDP 同步注入的官方插件开关启动快照，实现 enabled:false 时首帧 0ms 零闪现同步挂起，并清理全局变量避免污染后续离线单测或热重载
+    const bootPluginState = (typeof window !== 'undefined'
+      && window.__AGContextMeterOfficialPluginState
+      && typeof window.__AGContextMeterOfficialPluginState === 'object')
+      ? window.__AGContextMeterOfficialPluginState
+      : null;
+    if (bootPluginState) {
+      try { delete window.__AGContextMeterOfficialPluginState; } catch {
+        try { window.__AGContextMeterOfficialPluginState = null; } catch { }
+      }
+    }
+    if (!isEmbeddedIde && bootPluginState && bootPluginState.enabled === false) {
+      pluginToggleGate.setEnabled(false, {
+        reason: 'boot_official_config_disabled',
+        source: bootPluginState
+      });
+    }
     if (!isEmbeddedIde && hasPluginStateBridge) {
       pluginToggleGate.startPolling({
         fetchState: fetchOfficialPluginStateBridge,
