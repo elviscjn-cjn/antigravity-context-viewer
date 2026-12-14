@@ -930,7 +930,35 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         drawerResizeCheck = { wideDock, narrowFloat, narrowDrWidth, restoredDock };
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo, drawerResizeCheck };
+      // 实测搜索弹层 #fsp-qpop 在 1180px 展开后缩窄至 340px 时自动钳制宽度不溢出右边界
+      let qpopResizeCheck = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.width = '1180px';
+        window.__fspCtrl.layout(false);
+        const qInputEl = document.getElementById('fsp-q');
+        const qPopEl = document.getElementById('fsp-qpop');
+        if (qInputEl && qPopEl) {
+          qInputEl.focus();
+          window.__fspCtrl.renderSearchPop(true);
+          await new Promise((r) => setTimeout(r, 30));
+          const wideQPopW = Math.round(qPopEl.getBoundingClientRect().width);
+          panelEl.style.width = '340px';
+          window.__fspCtrl.layout(false);
+          await new Promise((r) => setTimeout(r, 40));
+          const pRectNow = panelEl.getBoundingClientRect();
+          const qRectNow = qPopEl.getBoundingClientRect();
+          qpopResizeCheck = {
+            wideQPopW,
+            narrowQPopW: Math.round(qRectNow.width),
+            overflowPx: Math.round(qRectNow.right - pRectNow.right)
+          };
+          window.__fspCtrl.consumeEscape({});
+          panelEl.style.width = '1180px';
+          window.__fspCtrl.layout(false);
+        }
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo, drawerResizeCheck, qpopResizeCheck };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -968,6 +996,8 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.drawerResizeCheck?.narrowFloat, true, '缩窄到 360px 时抽屉必须自动退出 fsp-dock 转为 fsp-float 防止挤压 12 卡');
     assert.ok(res.drawerResizeCheck?.narrowDrWidth > 0 && res.drawerResizeCheck.narrowDrWidth <= 360, `360px 窄屏浮层抽屉宽度必须受容器钳制不溢出: ${res.drawerResizeCheck?.narrowDrWidth}`);
     assert.equal(res.drawerResizeCheck?.restoredDock, true, '重新拉宽到 1200px 时抽屉必须自动恢复 fsp-dock 停靠态');
+    assert.ok(res.qpopResizeCheck && res.qpopResizeCheck.narrowQPopW > 0 && res.qpopResizeCheck.narrowQPopW <= 340, `340px 窄屏搜索弹层宽度必须实时跟窄: ${JSON.stringify(res.qpopResizeCheck)}`);
+    assert.ok(res.qpopResizeCheck.overflowPx <= 2, `340px 窄屏搜索弹层不得向右溢出面板: ${JSON.stringify(res.qpopResizeCheck)}`);
   } finally {
     cleanup();
   }

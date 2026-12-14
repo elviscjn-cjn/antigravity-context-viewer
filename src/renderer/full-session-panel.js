@@ -8242,6 +8242,10 @@
           try { auxBar._requestAuxHeaderFit(); } catch { }
         }
         if (st.custOpen) renderCustPopover();
+        const openQPop = qs('#fsp-qpop');
+        if (openQPop && openQPop.classList.contains('fsp-on')) {
+          positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
+        }
       }
       scheduleDraw(isLightResize ? { lightResize: true } : null);
       if (!isLightResize) syncMotionLifecycle();
@@ -10039,6 +10043,10 @@
           const pop = qs('#fsp-custpop');
           const geo = positionOverlayInRoot(pop,qs('#fsp-pbar .fsp-cbtn'));
           pop?.setAttribute('data-compact',String(geo.width < 430));
+        }
+        const openQPop = qs('#fsp-qpop');
+        if (openQPop && openQPop.classList.contains('fsp-on')) {
+          positionOverlayInRoot(openQPop, qs('#fsp-qbox'), { preferredW: 440, minW: 260, align: 'left' });
         }
       };
       if (opts?.immediate === true) {

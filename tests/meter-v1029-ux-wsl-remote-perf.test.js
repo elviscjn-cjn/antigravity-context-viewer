@@ -1264,3 +1264,90 @@ test('v1.0.29 切片44：autostart 接通 macOS 多级版本管理器与 Dock �
   assert.ok(ciSrc.includes("chart.classList.add('is-dragging')") && ciSrc.includes("chart.classList.remove('is-dragging')"));
   assert.ok(ciSrc.includes('Array.isArray(st.selectedRange) && st.selectedRange.length === 2'));
 });
+
+test('v1.0.29 切片45：macOS 原生启动器 detritus 重签自愈与状态透出 + MCP refresh="false" 严格解析 + FSP 搜索弹层实时跟宽契约', async () => {
+  const { installNativeMacLauncherApp } = require(path.join(ROOT, 'lib', 'launcher-config.js'));
+
+  // 1. os.tmpdir 沙箱测试 installNativeMacLauncherApp：spawnSync 返回非零 status+detritus 时触发 xattr -cr 并无 --deep 重签成功
+  const sandboxNative = makeSandboxDir('ag-v1029-native-mac-sign-');
+  try {
+    const appDir = path.join(sandboxNative, 'Applications');
+    const stateDir = path.join(sandboxNative, 'state');
+    const calls = [];
+    let codesignTries = 0;
+    const res = installNativeMacLauncherApp({
+      platform: 'darwin',
+      homeDir: sandboxNative,
+      stateDir,
+      macLauncherDir: appDir,
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      allowInTest: true,
+      _execFileSync: (file, args) => {
+        calls.push([file, ...args]);
+        if (file === 'codesign') {
+          assert.equal(args.includes('--deep'), false, '原生壳启动器重签禁止使用 --deep');
+          codesignTries += 1;
+          if (codesignTries === 1) {
+            return { status: 1, stdout: '', stderr: 'resource fork, Finder information, or similar detritus not allowed' };
+          }
+          return { status: 0, stdout: '', stderr: '' };
+        }
+        return { status: 0, stdout: '', stderr: '' };
+      }
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.signed, true);
+    assert.equal(res.signRecovered, true);
+    assert.equal(res.signWarning, null);
+    assert.ok(calls.some((c) => c[0] === 'xattr' && c[1] === '-cr'), '命中 detritus 失败时必须执行 xattr -cr 清理');
+
+    // 非可恢复签名失败应如实透出 signed=false 与 signWarning，不再静默吞错
+    const resFail = installNativeMacLauncherApp({
+      platform: 'darwin',
+      homeDir: sandboxNative,
+      stateDir,
+      macLauncherDir: appDir,
+      cdpEnabled: true,
+      proxySpec: { enabled: false },
+      allowInTest: true,
+      _execFileSync: (file) => {
+        if (file === 'codesign') return { status: 1, stdout: '', stderr: 'Permission denied' };
+        return { status: 0, stdout: '', stderr: '' };
+      }
+    });
+    assert.equal(resFail.ok, true);
+    assert.equal(resFail.signed, false);
+    assert.equal(resFail.signRecovered, false);
+    assert.match(String(resFail.signWarning || ''), /Permission denied/);
+  } finally {
+    fs.rmSync(sandboxNative, { recursive: true, force: true });
+  }
+
+  // 2. MCP tools/call 传入 refresh:"false" / "0" 不得触发 refresh:true 网络刷新
+  const seenRefreshFlags = [];
+  const mockMgr = {
+    getPublicState: async ({ refresh }) => {
+      seenRefreshFlags.push(Boolean(refresh));
+      return { accounts: [{ email: 'u@example.com', isActive: true, planTier: 'PRO', quota: { gemini5hPct: 80 } }] };
+    }
+  };
+  await mcp.handleMcpJsonRpcMessage(
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_accounts_quota', arguments: { refresh: 'false' } } },
+    { accountsManager: mockMgr }
+  );
+  await mcp.handleMcpJsonRpcMessage(
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_remote_switch_status', arguments: { refresh: '0' } } },
+    { accountsManager: mockMgr }
+  );
+  await mcp.handleMcpJsonRpcMessage(
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_accounts_quota', arguments: { refresh: 'true' } } },
+    { accountsManager: mockMgr }
+  );
+  assert.deepEqual(seenRefreshFlags, [false, false, true], 'refresh:"false"/"0" 必须严格解析为 false，仅 true/"true" 触发刷新');
+
+  // 3. FSP 搜索弹层 #fsp-qpop 在 layout 与 scheduleLightLayout 中同步重定位契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  const qpopRelocCount = (fspSrc.match(/positionOverlayInRoot\(openQPop,\s*qs\('#fsp-qbox'\)/g) || []).length;
+  assert.ok(qpopRelocCount >= 2, `layout 与 scheduleLightLayout 均应重定位打开态 #fsp-qpop (actual=${qpopRelocCount})`);
+});
