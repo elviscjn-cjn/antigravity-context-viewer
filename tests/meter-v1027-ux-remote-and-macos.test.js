@@ -625,3 +625,93 @@ test('3.11 Issue #230: macOS Homebrew keg-only node@24/node@22 稳定入口自�
   assert.equal(probe.nodePath, '/opt/homebrew/opt/node@24/bin/node');
   assert.equal(probe.version, 'v24.3.0');
 });
+
+test('3.12 Issue #242: MCP JSON-RPC 2.0 批量请求数组、空/超限批量拦截与空账号池 Markdown 占位行', async () => {
+  const accountsState = buildMockAccountsState();
+
+  // 1) 空批量返回 -32600
+  const emptyBatch = await mcp.handleMcpJsonRpcMessage([], { accountsState });
+  assert.equal(emptyBatch.error.code, -32600);
+
+  // 2) 超过 32 条批量拒绝防放大
+  const hugeBatch = Array.from({ length: 33 }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'ping' }));
+  const tooBig = await mcp.handleMcpJsonRpcMessage(hugeBatch, { accountsState });
+  assert.equal(tooBig.error.code, -32600);
+
+  // 3) 正常混合批量（含通知）：通知零回包，其余顺序返回
+  const mixed = await mcp.handleMcpJsonRpcMessage([
+    { jsonrpc: '2.0', id: 'b1', method: 'ping' },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 'b2', method: 'tools/list' }
+  ], { accountsState });
+  assert.ok(Array.isArray(mixed));
+  assert.equal(mixed.length, 2);
+  assert.equal(mixed[0].id, 'b1');
+  assert.equal(mixed[1].id, 'b2');
+
+  // 4) 全为通知的批量返回 null
+  const onlyNotify = await mcp.handleMcpJsonRpcMessage([
+    { jsonrpc: '2.0', method: 'notifications/initialized' }
+  ], { accountsState });
+  assert.equal(onlyNotify, null);
+
+  // 5) 空账号池 summaryMarkdown 包含可读占位行
+  const emptySnap = await mcp.probeAccountsQuotaReadOnly({ accountsState: { accounts: [] } });
+  assert.match(emptySnap.summaryMarkdown, /No registered local accounts/);
+});
+
+test('3.13 Issue #230: macOS nvm alias/default 优先、FNM_MULTISHELL_PATH 与含空格目录稳定探测', () => {
+  // 1) nvm alias/default 指向 22 时优先命中 v22.14.0（而非更高版本 v24.1.0）
+  const nvmFiles = new Set([
+    '/Users/tester/.nvm/alias/default',
+    '/Users/tester/.nvm/versions/node',
+    '/Users/tester/.nvm/versions/node/v22.14.0/bin/node',
+    '/Users/tester/.nvm/versions/node/v24.1.0/bin/node'
+  ]);
+  const nvmPref = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => nvmFiles.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (dir) => (String(dir).replace(/\\/g, '/') === '/Users/tester/.nvm/versions/node' ? ['v22.14.0', 'v24.1.0'] : []),
+    _readFileSync: () => '22\n',
+    _execFileSync: (bin) => (String(bin).includes('v22.14.0') ? 'v22.14.0\n' : 'v24.1.0\n')
+  });
+  assert.equal(nvmPref.ok, true);
+  assert.equal(nvmPref.source, 'nvm');
+  assert.equal(nvmPref.nodePath, '/Users/tester/.nvm/versions/node/v22.14.0/bin/node');
+
+  // 2) 用户主目录含空格（Application Support/fnm）与 FNM_MULTISHELL_PATH 探测
+  const spacedPath = '/Users/Alice Smith/Library/Application Support/fnm/node-versions/v22.16.0/installation/bin/node';
+  const fnmSpaced = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/Alice Smith',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => [
+      '/Users/Alice Smith/Library/Application Support/fnm/node-versions',
+      spacedPath
+    ].includes(String(p).replace(/\\/g, '/')),
+    _readdirSync: (dir) => (String(dir).replace(/\\/g, '/') === '/Users/Alice Smith/Library/Application Support/fnm/node-versions' ? ['v22.16.0'] : []),
+    _execFileSync: (bin) => (String(bin).replace(/\\/g, '/') === spacedPath ? 'v22.16.0\n' : '')
+  });
+  assert.equal(fnmSpaced.ok, true);
+  assert.equal(fnmSpaced.source, 'fnm');
+  assert.equal(fnmSpaced.nodePath, spacedPath);
+
+  // 3) 存在 NVM_BIN 环境变量时优先命中 nvm_env
+  const nvmEnvBin = '/Users/tester/.nvm/versions/node/v22.18.0/bin/node';
+  const envHit = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin', NVM_BIN: '/Users/tester/.nvm/versions/node/v22.18.0/bin' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === nvmEnvBin,
+    _readdirSync: () => [],
+    _execFileSync: () => 'v22.18.0\n'
+  });
+  assert.equal(envHit.ok, true);
+  assert.equal(envHit.source, 'nvm_env');
+  assert.equal(envHit.nodePath, nvmEnvBin);
+});

@@ -2720,10 +2720,13 @@ function revealAndScrollToCockpitWidget(widgetId, { flash = true } = {}) {
   return card;
 }
 
-function closeCockpitWidgetManager() {
+function closeCockpitWidgetManager(opts = {}) {
   if (el('btn-ctx-widget-mgr')?.getAttribute('aria-expanded') !== 'true') return;
   cockpitManagerOpen = false;
   renderCockpitWidgetManagerPopover();
+  if (opts && opts.restoreFocus) {
+    try { el('btn-ctx-widget-mgr')?.focus?.({ preventScroll: true }); } catch { }
+  }
 }
 
 function positionCockpitWidgetManagerPopover() {
@@ -3875,6 +3878,13 @@ function initSessionCockpitGrid() {
       if (!cockpitManagerOpen) return;
       const inMgr = e?.target?.closest?.('#ctx-widget-mgr-wrap');
       if (!inMgr) closeCockpitWidgetManager();
+    });
+    shadow.addEventListener('keydown', (e) => {
+      if (e?.key !== 'Escape' || !cockpitManagerOpen) return;
+      if (typeof cancelCockpitManagerDrag === 'function') return;
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      closeCockpitWidgetManager({ restoreFocus: true });
     });
   }
 

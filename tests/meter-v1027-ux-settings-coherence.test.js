@@ -65,3 +65,22 @@ test('1.5 模板按钮语义与设置页弹窗焦点闭环：零无 type 按钮�
   assert.match(CONTEXT_UI_SRC, /menu\.style\.maxHeight = Math\.max\(120, Math\.min\(260, availDirSpace\)\) \+ 'px';/, '设置页自定义下拉在矮窗下必须动态限制 maxHeight 防止裁切');
   assert.match(CONTEXT_UI_SRC, /nsDqModal\._agLastTrigger = sw;/, '主设置页风险确认框关闭后必须还原原触发开关焦点');
 });
+
+test('1.6 全量 Composer Glow 滑块 aria-labelledby/aria-valuetext、自动切号规则标签绑定与驾驶舱管理弹层 Esc 焦点闭环', () => {
+  const sliderIds = [
+    'ag-cg-speed', 'ag-cg-brightness', 'ag-cg-sharpness',
+    'ag-cg-weight-blue', 'ag-cg-weight-green', 'ag-cg-weight-yellow', 'ag-cg-weight-red',
+    'ag-cg-period', 'ag-cg-arc', 'ag-cg-line-width', 'ag-cg-intensity'
+  ];
+  for (const sid of sliderIds) {
+    assert.match(CONTEXT_UI_SRC, new RegExp(`id="${sid}"[^>]*aria-labelledby="ag-cg-title-[^"]+"`), `${sid} 滑块必须通过 aria-labelledby 绑定多语言标题`);
+  }
+  assert.match(CONTEXT_UI_SRC, /speedInp\.setAttribute\('aria-valuetext', speedTxt\);/, '渲染 Composer Glow 时必须实时同步流动速度滑块 aria-valuetext');
+  assert.match(CONTEXT_UI_SRC, /intInp\.setAttribute\('aria-valuetext', intTxt\);/, '渲染 Composer Glow 时必须实时同步外晕强度滑块 aria-valuetext');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-inp-autoSwitchThreshold"[^>]*aria-labelledby="ag-ns-title-autoSwitchRule"/, '自动切号阈值输入框必须绑定 aria-labelledby');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-sel-autoSwitchMetric"[^>]*aria-labelledby="ag-ns-title-autoSwitchRule"/, '自动切号口径选择框必须绑定 aria-labelledby');
+
+  const dashSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-grid.js'), 'utf8');
+  assert.match(dashSrc, /closeCockpitWidgetManager\(\{ restoreFocus: true \}\);/, '驾驶舱卡片管理弹层按 Escape 关闭后必须将焦点归还触发按钮');
+  assert.match(dashSrc, /el\('btn-ctx-widget-mgr'\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, 'closeCockpitWidgetManager restoreFocus 必须安全聚焦 #btn-ctx-widget-mgr');
+});
