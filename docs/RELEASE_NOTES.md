@@ -1,22 +1,24 @@
-# v1.0.31
+# v1.0.32
 
-**简体中文** · [English](#v1031-en)
+**简体中文** · [English](#v1032-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.31_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.31_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.31_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.31.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.32_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.32_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.32_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.32.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **彻底根治官方 Plugins 开关关闭后插件 UI 反复闪现抽搐死循环 Bug**. 当客户端已安装标准版 ASAR 补丁且 `~/.gemini/config/config.json` 中 `plugins["context-viewer"].enabled` 或旧键 `plugins["context-meter"].enabled` 为 `false` 时, 主进程 `getMeterSource`, 应用内热重载 `tryInAppHotReloadAfterUpdate` 与 CDP 热注 `tryHotInjectDetailed` 现在会在启动引导阶段同步注入官方开关快照 `window.__AGContextMeterOfficialPluginState`. 渲染器在同一同步宏任务内消费该快照并直接进入 `pluginToggleGate` 挂起态, 实现浏览器首帧绘制前 0ms 零闪现并清理启动快照防污染.
-- **全链路探活识别挂起态并消除窗口聚焦强行重注**. 渲染器新增 `window.__AGContextMeter.isPluginSuspended()` 并加固 `ensureAlive()` 在挂起态下返回 `true` 且绝不重新挂载 `#ag-context-meter`, 同时为 `ensureAuxHostResizeWatchdog`, `ensureComposerStatusBarMounted` 与 `applyInheritedHotReloadState` 补齐挂起守卫. 主进程 `runEnsureMeterInjected`, `live-host` 的 `inspectPageInjectionState` 与 `cli.js` 的 `queryLiveWindow` / `runWatchDaemon` 探活均已识别 `isPluginSuspended` 挂起态为健康存活并跳过重注. 同步将 `app.on('activate')`, `app.on('second-instance')` 与 `modular-installer` 的 `focusHook` 从 `{ force: true }` 改为 `{ force: false }`, 在挂起期间完全杜绝聚焦与路由事件触发反复重注, 用户重新在 Customizations / Plugins 开启后依然可通过轮询哨兵无缝恢复全部 UI.
-- **新增专项自动化回归测试**. 新增 `tests/meter-v1031-plugin-gate-suspend-no-reinject-flicker.test.js`, 使用隔离临时目录完整覆盖 `enabled: false` 同步零首帧挂起, 连续触发 `focus` / `show` / `restore` / `did-navigate-in-page` / `dom-ready` / `did-navigate` / `activate` / `second-instance` 与 `live-host` 探活零重复重注, 重新开启无缝恢复, 整页刷新按新配置注入及旧键 `context-meter` 兼容场景.
+- **彻底根治完整工作台顶部被宿主标题栏遮挡, 底部漏原生聊天与无法切去其他视图卡死 Bug**. 将四界面条的 `studio` (`完整工作台`) 正式纳入四界面统一状态机, 保留进入前用户原有停靠偏好 (`popover` / `aux`), 激活 `studio` 时同步高亮页签并原地保活隐藏底层 `conversation-view`. 全面重构 `page` / `studio` 舞台几何定位, 以精确 `fixed` 舞台紧贴四界面条下沿并严丝合缝铺满至会话底边, 与 44px 宿主标题栏保持 0px 重叠, 顶排 `复制交接词` 等按钮完整无削头, 四界面条 0px 跳动. 从 `完整工作台` 点击 `时间线`, `请求流谱`, `上下文解剖`, `编队` 或 `对话` 时立即干净退出完整工作台并无缝切换, 切回 `对话` 原位保留 `scrollTop`.
+- **彻底根治切换预设 (`核心三视图` / `执行排障` / `成本与耗时`) 无限抽搐死循环**. 为 `#panel` 启用 `scrollbar-gutter: stable` 锁定滚动条槽宽, 在 `layout()` 中精确扣除 `#fsp-stage` 上下内边距与安全余量避免 `核心三视图` 出现假滚动条. 修正 `computeOverviewRequiredMinH(w)` 在 920px 处的反单调跳涨, 为 600px / 920px / 1120px / 1200px 全断点补齐 ±16px 迟滞保护 (`Hysteresis`). 统一 `setupSelfResizeObserver` 的 `stage.clientWidth` 盒模型口径并加入 250ms 乒乓振荡阻尼熔断器, 同时移除 `auxHeaderResizeObs` 对 `fspRoot` 的无意义交叉监听, 彻底阻断双环路重排死循环.
+- **重构 620px 窄分屏详情抽屉与卡片防裁切**. 窄屏 `fsp-float` 抽屉自适应钳制宽度至约 58% (`[268px, 400px]`), 新增深浅主题适配的半透明毛玻璃背板遮罩 (`#fsp-drawer-backdrop`) 支持点击空白或按 `Esc` 一键关闭. 补齐 `token-breakdown` / `overview-kpi` / `request-cost` 紧凑高度下的标签切换与内部滚动保护, 自动清理跨会话僵尸 `req` 筛选, 并修复分层趋势图在分类审计未就绪时主图区空白的隐蔽缺陷.
+- **单请求 `1R` 图表空态与顶栏排版协调升级**. 单请求态 `上下文趋势` 仅绘唯一居中 `R1` 标签并增加柔和水平参考基线带, `请求明细` 迷你图增加水平虚线导轨与紧凑数值摘要. 统一预设顶栏 6px 圆角, 22px 按钮高度, 精准 `cubic-bezier(0.23, 1, 0.32, 1)` 过渡与 `:active` `scale(0.97)` 按压反馈, 切至非全景预设时自动收起冗余引导横幅.
+- **新增真机级无头 Chromium 全场景回归测试**. 新增 `tests/meter-v1032-fsp-fourviews-geometry-and-noflicker-browser.test.js` 并接入 `npm test`, 覆盖宽屏与 920px / 620px / 600px 分屏临界断点, 40R 与 1R 会话, 深浅双主题与全页签往返点击硬断言.
 
 ### 致谢
 
@@ -24,21 +26,23 @@
 
 </details>
 
-<details id="v1031-en">
+<details id="v1032-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.31_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.31_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.31_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.31.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.32_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.32_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.32_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.32.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Eliminate repeated UI reinjection flicker loop when the official Plugins toggle is disabled**. When the Standard ASAR patch is installed while `plugins["context-viewer"].enabled` or legacy `plugins["context-meter"].enabled` is `false` in `~/.gemini/config/config.json`, main-process `getMeterSource`, in-app hot reload `tryInAppHotReloadAfterUpdate`, and CDP hot injection `tryHotInjectDetailed` now synchronously inject the official plugin state snapshot `window.__AGContextMeterOfficialPluginState`. The renderer consumes and clears that bootstrap snapshot in the same synchronous turn to suspend via `pluginToggleGate` before first paint with zero frame flash.
-- **Make all liveness probes suspend-aware and stop forced reinjection on focus events**. Adds `window.__AGContextMeter.isPluginSuspended()`, hardens `ensureAlive()` to return `true` without re-docking `#ag-context-meter` while suspended, and guards `ensureAuxHostResizeWatchdog`, `ensureComposerStatusBarMounted`, and `applyInheritedHotReloadState` against suspended remounts. Updates `runEnsureMeterInjected`, `live-host` `inspectPageInjectionState`, and `cli.js` `queryLiveWindow` / `runWatchDaemon` to treat suspended instances as alive and skip reinjection. Changes `app.on('activate')`, `app.on('second-instance')`, and `modular-installer` `focusHook` from `{ force: true }` to `{ force: false }` while keeping polling active so re-enabling in Customizations / Plugins resumes all UI seamlessly.
-- **Add dedicated regression test coverage**. Adds `tests/meter-v1031-plugin-gate-suspend-no-reinject-flicker.test.js` using isolated temp directories to verify zero-flash synchronous suspend on `enabled: false`, zero reinjections across repeated window, route, and `live-host` probes, seamless resume when re-enabled, `did-finish-load` full refresh alignment, and legacy `context-meter` key compatibility.
+- **Fix Full Session Workbench top clipping, bottom native chat leak, and tab-switch soft lock**. Integrates `studio` into the unified four-views state machine while preserving the user's prior dock preference (`popover` / `aux`). Replaces flow-pushing `page` mounting with exact fixed stage geometry aligned directly below the four-views rail down to the conversation bottom with 0px header overlap, 0px rail jump, and in-place hidden `conversation-view`. Switching from `studio` to `trace`, `stream`, `context`, `collab`, or `chat` now exits cleanly and restores `scrollTop` on return to `chat`.
+- **Eliminate infinite layout flicker loop across preset switches**. Locks scrollbar width via `scrollbar-gutter: stable`, subtracts exact `#fsp-stage` vertical padding in `layout()` so `triad` fits cleanly in one viewport, fixes the non-monotonic `computeOverviewRequiredMinH(w)` jump at 920px, adds ±16px hysteresis across 600/920/1120/1200px breakpoints, aligns `setupSelfResizeObserver` to `stage.clientWidth` with a 250ms ping-pong oscillation circuit breaker, and decouples `auxHeaderResizeObs` from `fspRoot`.
+- **Upgrade narrow-split detail drawer and card overflow safety**. Clamps `fsp-float` drawer width adaptively to ~58% (`[268px, 400px]`) with a blurred scrim backdrop (`#fsp-drawer-backdrop`) supporting click-outside and `Esc` dismissal. Prevents vertical text clipping in compact cards, prunes stale cross-session `req` filters on ledger updates, and falls back layered trend charts cleanly when category tokens are all zero.
+- **Refine 1R single-request charts and preset header bar polish**. Removes duplicate `R1 ... R1` axis labels on single-request trend charts, adds reference guide bands and compact summaries to single-request `reqpulse`, unifies 6px radius / 22px height / `cubic-bezier(0.23, 1, 0.32, 1)` press feedback across header controls, and auto-hides the redundant guide banner on non-panorama presets.
+- **Add full-scene headless Chromium regression coverage**. Adds `tests/meter-v1032-fsp-fourviews-geometry-and-noflicker-browser.test.js` wired into `npm test`, asserting geometry, 0-flicker convergence across wide/920px/600px widths, 620px drawer backdrop dismissal, 1R rendering, and light/dark round-trip tab switching.
 
 ### Credits
 
