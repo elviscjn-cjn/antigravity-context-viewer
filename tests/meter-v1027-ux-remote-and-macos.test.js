@@ -459,3 +459,38 @@ test('3.7 Issue #242: targetMaskedEmail 唯一匹配、同掩码歧义安全拦�
   assert.ok(statusRes.result.structuredContent.soonestResetAt);
   assert.match(statusRes.result.structuredContent.summaryMarkdown, /Recommended fallback/);
 });
+
+test('3.8 Issue #230: 非可恢复 codesign 错误不盲目调用 xattr 且全失效 Node 探测安全降级', () => {
+  const bundle = '/Users/tester/Applications/Antigravity (Context Meter).app';
+  const calls = [];
+  const failRes = macUtils.resignMacAppBundleWithRecovery(bundle, {
+    _platform: 'darwin',
+    _existsSync: () => true,
+    _execFileSync: (bin, args) => {
+      calls.push([bin, ...args]);
+      const err = new Error('Permission denied');
+      err.stderr = 'Permission denied';
+      throw err;
+    }
+  });
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.recovered, false);
+  assert.equal(failRes.verified, false);
+  assert.match(failRes.error, /Permission denied/);
+  assert.match(failRes.manualCmd, /xattr -cr/);
+  assert.equal(calls.some((c) => c[0] === 'xattr'), false, '非 detritus 错误绝不得盲目执行 xattr 重试');
+
+  const noNode = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/usr/local/bin/node',
+    _readdirSync: () => { throw new Error('EACCES'); },
+    _execFileSync: () => 'v16.20.2\n'
+  });
+  assert.equal(noNode.ok, false);
+  assert.equal(noNode.nodePath, null);
+  assert.equal(noNode.skippedCandidates.length, 1);
+  assert.equal(noNode.skippedCandidates[0].reason, 'version_too_old');
+});

@@ -4913,8 +4913,13 @@ svg[hidden] {
         if (rect && rect.height > 0) {
           var spaceBelow = viewBottom - rect.bottom;
           var spaceAbove = rect.top - viewTop;
-          if (spaceBelow < 240 && spaceAbove > spaceBelow) wrap.classList?.add?.('open-up');
+          var openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+          if (openUp) wrap.classList?.add?.('open-up');
           else wrap.classList?.remove?.('open-up');
+          var availDirSpace = Math.floor((openUp ? spaceAbove : spaceBelow) - 14);
+          if (Number.isFinite(availDirSpace) && availDirSpace > 0) {
+            menu.style.maxHeight = Math.max(120, Math.min(260, availDirSpace)) + 'px';
+          }
           if (rect.left + Math.max(rect.width, 200) > viewRight - 10) wrap.classList?.add?.('align-right');
           else wrap.classList?.remove?.('align-right');
         }
@@ -5239,7 +5244,9 @@ svg[hidden] {
             if (lastSettings.directBackupAccountQuotaQueryEnabled !== true) {
               var nsDqModal = byId(root, 'ag-ns-direct-query-confirm');
               if (nsDqModal) {
+                nsDqModal._agLastTrigger = sw;
                 nsDqModal.hidden = false;
+                try { byId(root, 'ag-ns-dq-confirm-cancel')?.focus?.({ preventScroll: true }); } catch { }
                 return;
               }
             }
@@ -5253,7 +5260,12 @@ svg[hidden] {
 
     var nsDirectQueryModal = byId(root, 'ag-ns-direct-query-confirm');
     var closeNsDirectQueryConfirm = function () {
-      if (nsDirectQueryModal) nsDirectQueryModal.hidden = true;
+      if (nsDirectQueryModal) {
+        nsDirectQueryModal.hidden = true;
+        var prevTrig = nsDirectQueryModal._agLastTrigger;
+        nsDirectQueryModal._agLastTrigger = null;
+        try { if (prevTrig && prevTrig.isConnected !== false) prevTrig.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var nsDqCancelBtn = byId(root, 'ag-ns-dq-confirm-cancel');
     if (nsDqCancelBtn) {

@@ -9276,6 +9276,7 @@
           st.custOpen = false;
           renderPresetBar();
           renderCustPopover();
+          try { qs('#fsp-pbar .fsp-cbtn')?.focus?.({ preventScroll: true }); } catch { }
           return markConsumed();
         }
         if (st.guideOpen && !st.guideHidden) {

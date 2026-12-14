@@ -62,4 +62,6 @@ test('1.5 模板按钮语义与设置页弹窗焦点闭环：零无 type 按钮�
   }
   assert.match(CONTEXT_UI_SRC, /var restoreModalTriggerFocus = function \(\)/, '账号页风险确认框关闭后必须自动还原触发元素焦点');
   assert.match(CONTEXT_UI_SRC, /presetTabWrap\.addEventListener\('keydown',/, '双模式预设 Tab 必须支持 ArrowLeft / ArrowRight 键盘切换');
+  assert.match(CONTEXT_UI_SRC, /menu\.style\.maxHeight = Math\.max\(120, Math\.min\(260, availDirSpace\)\) \+ 'px';/, '设置页自定义下拉在矮窗下必须动态限制 maxHeight 防止裁切');
+  assert.match(CONTEXT_UI_SRC, /nsDqModal\._agLastTrigger = sw;/, '主设置页风险确认框关闭后必须还原原触发开关焦点');
 });
