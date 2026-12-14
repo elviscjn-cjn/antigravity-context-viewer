@@ -869,3 +869,22 @@ test('3.18 Issue #242: MCP Stdio 传输层遇 EPIPE 写失败或流 error 事件
   outStream.emit('error', new Error('broken output pipe'));
   transport.destroy();
 });
+
+test('3.19 Issue #230: macOS Node 探测支持带 v 前缀 minVersion 与重复尾斜杠 PATH 严格去重不重复执行 -v', () => {
+  const execCalls = [];
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    minVersion: 'v22.12.0',
+    env: { PATH: '/opt/homebrew/bin/:/opt/homebrew/bin:/opt/homebrew/bin//' },
+    _existsSync: (p) => String(p).replace(/\\/g, '/') === '/opt/homebrew/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: (bin) => {
+      execCalls.push(bin);
+      return 'v22.10.0\n';
+    }
+  });
+  assert.equal(probe.ok, false, 'v22.10.0 低于带 v 前缀的 minVersion v22.12.0 必须跳过');
+  assert.equal(execCalls.length, 1, '重复尾斜杠 PATH 条目必须严格去重，只探测执行一次 -v');
+});

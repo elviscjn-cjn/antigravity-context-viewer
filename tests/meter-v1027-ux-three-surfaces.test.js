@@ -254,6 +254,14 @@ test('2.2 Context Anatomy：时间线与柱条支持 ArrowLeft / ArrowRight / Ho
     budgetTokens: 200000
   });
   assert.equal(res.getState().renderCount, baseRenderCount + 1, '真实数据变化必须立即触发增量重绘');
+
+  // 新建空白会话（0 轮 0 步）稳健渲染且零 NaN/Infinity
+  const emptyContainer = makeNode('div');
+  const emptyRes = ctx.renderContextInspectorInto(emptyContainer, { lang: 'zh-CN', timeline: { turns: [] }, usedTokens: 0, budgetTokens: 0 });
+  assert.ok(emptyRes, '空白会话下 Context Anatomy 必须稳健渲染不抛错');
+  const collectText = (n) => `${n.textContent || ''} ${(n.children || []).map(collectText).join(' ')}`;
+  const emptyTxt = collectText(emptyContainer);
+  assert.equal(/\bNaN\b|\bInfinity\b/.test(emptyTxt), false, '空白会话渲染文本绝不得出现 NaN 或 Infinity');
 });
 
 test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉防越界与键盘导航闭环', () => {
@@ -317,6 +325,9 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /pop\.setAttribute\?\.\('aria-hidden', st\.custOpen \? 'false' : 'true'\);/, 'Full Studio 自定义弹层显隐必须同步 aria-hidden');
   assert.match(FSP_SRC, /id="fsp-cpname"[^>]*aria-label="\$\{escHtml\(tr\('fsp\.cust\.savePh'\)\)\}"/, 'Full Studio 自定义预设输入框必须具备 aria-label');
   assert.match(FSP_SRC, /if \(e\.target\?\.id === 'fsp-cpname' && e\.key === 'Enter'\)/, 'Full Studio 自定义预设输入框必须支持 Enter 快捷保存');
+  assert.match(FSP_SRC, /data-fsp-fb="spot" aria-pressed="\$\{st\.spotlight \? 'true' : 'false'\}"/, 'Full Studio 重点强调开关必须具备 aria-pressed');
+  assert.match(FSP_SRC, /data-fsp-fb="dr" aria-expanded="\$\{st\.drawerOpen \? 'true' : 'false'\}"/, 'Full Studio 抽屉切换按钮必须具备 aria-expanded');
+  assert.match(FSP_SRC, /#fsp-custpop \.fsp-ctoggle\[data-fsp-ctog\][\s\S]{0,420}reorderCardByIndex\(curIdx, nextIdx\)/, 'Full Studio 卡片自定义弹层必须支持 Alt+ArrowUp/ArrowDown 无鼠标重排并保焦');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');
