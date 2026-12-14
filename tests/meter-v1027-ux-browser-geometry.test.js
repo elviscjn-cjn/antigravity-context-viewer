@@ -1110,3 +1110,119 @@ test('4.5 真实 Chromium: Turn Stream (execution-trace) 320px/560px/1080px 容�
     cleanup();
   }
 });
+
+test('4.6 真实 Chromium: Agent Collab Hub 320px/520px/1080px 容器查询零溢出、子页签方向键保焦、搜索输入不丢焦光标与等价轮询零重绘', async (t) => {
+  const collabSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'agent-collab-hub.js'), 'utf8');
+  const html = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: #141416; color: #ececef; }
+  #host { width: 1080px; height: 680px; }
+</style></head>
+<body>
+  <div id="host"></div>
+  <script>${collabSrc}</script>
+  <script>
+    const sampleData = {
+      agentCollabHub: {
+        mainAgent: { title: 'Coordinator', totalTokens: 42000, inputTokens: 20000, cacheReadTokens: 16000, outputTokens: 6000, modelLabel: 'Gemini 4', turnCount: 5, stepCount: 12, durationSec: 18 },
+        subagents: [
+          { id: 'sub-1', role: 'researcher', title: 'Researcher', totalTokens: 15000, inputTokens: 8000, cacheReadTokens: 4000, outputTokens: 3000, modelLabel: 'Gemini 4', turnCount: 2, stepCount: 6, ctxPct: 18, durationSec: 8, parentStepIndex: 3 }
+        ],
+        collaborationTimeline: [
+          { stepIndex: 3, role: 'researcher', detail: 'Dispatched repo scan', totalTokens: 4200, status: 'completed', kind: 'subagent' },
+          { stepIndex: 5, role: 'main', detail: 'Merged findings into patch', totalTokens: 3100, status: 'completed', kind: 'main_call' }
+        ],
+        delegatedTasks: [
+          { id: 't1', role: 'researcher', title: 'Audit macOS scripts', status: 'completed' },
+          { id: 't2', role: 'researcher', title: 'Check MCP schema', status: 'in_progress' }
+        ],
+        interactionReceipts: [
+          { id: 'r1', fromAgent: 'main', toAgent: 'researcher', stepIndex: 3, kind: 'delegate', summary: 'Scan macOS binary utils', detail: 'Full delegation payload' },
+          { id: 'r2', fromAgent: 'researcher', toAgent: 'main', stepIndex: 6, kind: 'report', summary: 'Found trailing slash issue', detail: 'Detailed report body' }
+        ]
+      }
+    };
+    window.__collabData = sampleData;
+    window.__collabCtrl = window.renderAgentCollabInto(document.getElementById('host'), sampleData, { lang: 'zh-CN' });
+  </script>
+</body>
+</html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const res = await cdp.eval(`(async () => {
+      const host = document.getElementById('host');
+      const widths = [];
+      for (const w of [320, 520, 1080]) {
+        host.style.width = w + 'px';
+        await new Promise((r) => setTimeout(r, 50));
+        const sc = host.querySelector('.om-collab-scroll');
+        const ovCols = getComputedStyle(host.querySelector('.om-collab-ov-grid')).gridTemplateColumns.split(' ').length;
+        const statCols = getComputedStyle(host.querySelector('.om-collab-stat-grid')).gridTemplateColumns.split(' ').length;
+        widths.push({
+          w,
+          overflowPx: Math.round((sc.scrollWidth || 0) - (sc.clientWidth || 0)),
+          ovCols,
+          statCols
+        });
+      }
+
+      // 1. 子页签方向键切换 overview -> board 并保焦
+      const ovTab = host.querySelector('[data-om-collab-subtab="overview"]');
+      ovTab.focus();
+      ovTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const activeSubTab = document.activeElement?.getAttribute?.('data-om-collab-subtab') || null;
+      const boardVisible = !host.querySelector('[data-om-collab-pane="board"]').hidden;
+
+      // 2. 在 board 页搜索框连续打字必须跨重绘保焦与光标，且 Esc 清空
+      const cSearch = host.querySelector('[data-om-collab-search="cross"]');
+      cSearch.focus();
+      cSearch.value = 'repo';
+      cSearch.setSelectionRange(4, 4);
+      cSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      const searchFocusAfterType = document.activeElement?.getAttribute?.('data-om-collab-search') === 'cross';
+      const searchCursorAfterType = document.activeElement?.selectionStart;
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const searchValAfterEsc = host.querySelector('[data-om-collab-search="cross"]')?.value;
+
+      // 3. 切到 members 子页签并用 Enter 键盘激活 Agent 卡片
+      host.querySelector('[data-om-collab-subtab="members"]').click();
+      const subCard = host.querySelector('[data-om-collab-node="researcher"]');
+      subCard.focus();
+      subCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const selectedRole = window.__collabCtrl.getState().selectedAgentId;
+      const cardFocusPreserved = document.activeElement?.getAttribute?.('data-om-collab-node') === 'researcher';
+
+      // 4. 等价轮询快照 update() 不重建 DOM
+      const bannerBefore = host.querySelector('.om-collab-banner');
+      window.__collabCtrl.update(window.__collabData, { lang: 'zh-CN' });
+      const bannerAfter = host.querySelector('.om-collab-banner');
+      const pollPreservedDom = bannerBefore === bannerAfter;
+
+      return { widths, activeSubTab, boardVisible, searchFocusAfterType, searchCursorAfterType, searchValAfterEsc, selectedRole, cardFocusPreserved, pollPreservedDom };
+    })()`);
+
+    for (const item of res.widths) {
+      assert.ok(item.overflowPx <= 2, `Agent Collab Hub 宽度 ${item.w}px 不得横向溢出: overflowPx=${item.overflowPx}`);
+    }
+    assert.equal(res.widths[0].ovCols, 1, '320px 窄栏下容器查询必须切为单列');
+    assert.equal(res.widths[0].statCols, 2, '320px 窄栏下统计卡必须切为 2x2 防挤压');
+    assert.equal(res.widths[2].ovCols, 2, '1080px 宽屏下概览应为双列');
+    assert.equal(res.activeSubTab, 'board', '子页签按 ArrowRight 应切换并保焦到 board');
+    assert.equal(res.boardVisible, true);
+    assert.equal(res.searchFocusAfterType, true, '跨 Agent 搜索框打字重绘后绝不能失焦');
+    assert.equal(res.searchCursorAfterType, 4, '跨 Agent 搜索框打字重绘后光标位置应保持在 4');
+    assert.equal(res.searchValAfterEsc, '', '搜索框按 Escape 应一键清空');
+    assert.equal(res.selectedRole, 'researcher', 'Agent 卡片按 Enter 应选中对应角色');
+    assert.equal(res.cardFocusPreserved, true, 'Agent 卡片按 Enter 重绘后应保焦');
+    assert.equal(res.pollPreservedDom, true, '等价轮询快照 update() 必须零冗余重建 DOM');
+  } finally {
+    cleanup();
+  }
+});

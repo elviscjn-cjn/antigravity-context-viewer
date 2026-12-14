@@ -1361,3 +1361,12 @@ test('v1.0.29 切片46：Turn Stream (execution-trace.js) 静态契约（容器�
   assert.ok(traceSrc.includes('buildTraceDataSignature'));
   assert.ok(traceSrc.includes('ya29\\.'));
 });
+
+test('v1.0.29 切片47：Agent Collab Hub 容器查询替换 @media、跨重绘搜索/节点保焦、IME/Esc 与零冗余轮询契约', () => {
+  const collabSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'agent-collab-hub.js'), 'utf8');
+  assert.ok(collabSrc.includes('container-name: om-collab;') && collabSrc.includes('@container om-collab (max-width: 900px)'));
+  assert.ok(!/@media\s*\(max-width:/i.test(collabSrc), 'agent-collab-hub 视口 @media(max-width) 应全部升级为容器查询 @container om-collab');
+  assert.ok(collabSrc.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.ok(collabSrc.includes('function captureFocusSnapshot()') && collabSrc.includes('function restoreFocusSnapshot('));
+  assert.ok(collabSrc.includes('function buildCollabDataSignature('));
+});
