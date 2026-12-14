@@ -340,6 +340,11 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /class="fsp-px" role="button" tabindex="-1" aria-label="\$\{escHtml\(tr\('fsp\.preset\.delTip'\)\)\}"/, 'Full Studio 预设删除纯符号按钮必须具备本地化 aria-label');
   assert.match(FSP_SRC, /const hbar = \(pct, col, leftHtml, rightHtml, f\) => `<div class="fsp-hr"\$\{f \? ` role="button" tabindex="0" data-fsp-f="\$\{escHtml\(f\)\}"` : ''\}>/, 'Full Studio 抽屉内可下钻水平进度条必须支持键盘聚焦与激活');
   assert.match(FSP_SRC, /if \(e\.key === 'Delete' \|\| e\.key === 'Backspace'\)[\s\S]{0,360}#fsp-pbar \.fsp-pbtn\.fsp-on/, 'Full Studio 预设栏必须支持 Delete/Backspace 快捷删除预设并安全保焦');
+  assert.match(FSP_SRC, /class="fsp-pin\$\{st\.isolate \? ' fsp-on' : ''\}" aria-pressed="\$\{st\.isolate \? 'true' : 'false'\}" data-fsp-fb="iso"/, 'Full Studio 抽屉隔离按钮必须同步 aria-pressed');
+  assert.match(FSP_SRC, /aria-expanded="\$\{isExpanded \? 'true' : 'false'\}" data-fsp-pv-act="toggle-file-pv"/, 'Full Studio 源码预览折叠按钮必须同步 aria-expanded');
+  assert.match(FSP_SRC, /const shouldSyncFocus = Boolean\(curActive && liveRoot && liveRoot\.contains\?\.\(curActive\)\);[\s\S]{0,650}focusCardId[\s\S]{0,140}\.fsp-fsbtn`\)\?\.focus/, 'Full Studio 进出单卡全屏必须保持键盘焦点闭环不掉回 body');
+  assert.match(CTX_INSP_SRC, /@media \(prefers-reduced-motion: reduce\)/, 'Context Anatomy 必须支持 prefers-reduced-motion 减弱动态效果');
+  assert.match(CTX_INSP_SRC, /const ogKey = activeEl\.getAttribute\?\.\('data-om-og-key'\);[\s\S]{0,2400}focusSnap\.kind === 'ogItem'/, 'Context Anatomy 官方图例项展开重绘后必须跨重绘保焦');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

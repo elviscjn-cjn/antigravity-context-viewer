@@ -1016,6 +1016,12 @@ function omCtxEnsureStyles(containerEl) {
       box-shadow: none;
       border-color: var(--om-border);
     }
+    @media (prefers-reduced-motion: reduce) {
+      .om-ctx-scroll *, .om-ctx-scroll *::before, .om-ctx-scroll *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   `;
   target.appendChild(st);
 }
@@ -1395,6 +1401,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     if (treemapKey) {
       return { kind: 'treemap', key: treemapKey };
     }
+    const ogKey = activeEl.getAttribute?.('data-om-og-key');
+    if (ogKey) {
+      return { kind: 'ogItem', key: ogKey };
+    }
     return null;
   }
 
@@ -1441,6 +1451,16 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const targetCell = cells.find((el) => el.getAttribute?.('data-om-treemap-key') === focusSnap.key);
       if (targetCell) {
         try { targetCell.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'ogItem' && focusSnap.key) {
+      const ogItems = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-og-key]'))
+        : [];
+      const targetOg = ogItems.find((el) => el.getAttribute?.('data-om-og-key') === focusSnap.key);
+      if (targetOg) {
+        try { targetOg.focus?.({ preventScroll: true }); } catch { }
       }
     }
   }
@@ -1908,6 +1928,20 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         item.addEventListener('mouseleave', () => applyHover(null));
         item.addEventListener('focus', () => applyHover(g.key));
         item.addEventListener('blur', () => applyHover(null));
+        item.addEventListener('keydown', (ev) => {
+          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+          const allOg = legEl.querySelectorAll ? Array.from(legEl.querySelectorAll('[data-om-og-key]')) : [];
+          const idx = allOg.indexOf(item);
+          if (idx < 0 || allOg.length < 2) return;
+          ev.preventDefault();
+          const nextIdx = ev.key === 'Home'
+            ? 0
+            : (ev.key === 'End'
+              ? allOg.length - 1
+              : (idx + (ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : -1) + allOg.length) % allOg.length);
+          allOg[nextIdx]?.focus?.({ preventScroll: true });
+        });
         item.addEventListener('click', () => {
           st.expandedGroupKey = st.expandedGroupKey === g.key ? null : g.key;
           renderAll();

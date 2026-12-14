@@ -1142,3 +1142,82 @@ test('3.23 Issue #230: macOS fnm aliases/default 优先探测与 os.tmpdir 真�
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
   }
 });
+
+test('3.24 Issue #242: MCP 远程切号抛出异常时自动推送脱敏 switch_failed Webhook 并记录 lastSwitchEvent 状态', async () => {
+  const webhookCalls = [];
+  const switchEvents = [];
+  const res = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 3, confirm: true },
+    {
+      allowRemoteSwitch: true,
+      accountsState: buildMockAccountsState(),
+      switchAccount: async () => {
+        throw new Error('EBUSY locked by primary.user@example.com with token ya29.secret_token_9876543210');
+      },
+      sendWebhookNotification: async (cfg, payload) => {
+        webhookCalls.push(payload);
+        return { ok: true };
+      },
+      onSwitchEvent: (ev) => switchEvents.push(ev)
+    }
+  );
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'SWITCH_EXCEPTION');
+  assert.equal(res.webhookNotified, true, '切号抛出异常时必须同步推送 switch_failed Webhook 通知');
+  assert.equal(webhookCalls.length, 1);
+  assert.equal(webhookCalls[0].eventType, 'switch_failed');
+  assert.equal(res.error.includes('ya29.secret_token_9876543210'), false, '异常错误文本严禁泄漏明文 OAuth 令牌');
+  assert.equal(switchEvents.length, 1);
+  assert.equal(switchEvents[0].status, 'exception');
+
+  const status = await mcp.getRemoteSwitchStatus({
+    accountsState: buildMockAccountsState(),
+    lastSwitchEvent: switchEvents[0]
+  });
+  assert.equal(status.lastSwitchEvent.status, 'exception');
+  assert.equal(status.lastSwitchEvent.webhookNotified, true);
+  assert.equal(JSON.stringify(status).includes('ya29.secret_token_9876543210'), false);
+});
+
+test('3.25 Issue #230: macOS inspectMacAsarIntegrity 在 os.tmpdir 沙箱中安全拦截不可解码 bplist00 并支持 plutil XML 转码识别', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-macos-plist-sandbox-'));
+  try {
+    const appDir = path.join(sandboxRoot, 'BinaryPlist.app');
+    const contentsDir = path.join(appDir, 'Contents');
+    fs.mkdirSync(contentsDir, { recursive: true });
+    const plistPath = path.join(contentsDir, 'Info.plist');
+    fs.writeFileSync(plistPath, 'bplist00\x00\x01mockbinaryplist', 'utf8');
+
+    // 1) plutil 不可用或转码失败时，即使 codesign 返回 unsigned 也绝不可误放行 safe
+    const unknownRes = macUtils.inspectMacAsarIntegrity(appDir, {
+      _platform: 'darwin',
+      _execFileSync: (bin) => {
+        if (bin === 'plutil') throw new Error('ENOENT');
+        return 'code object is not signed at all';
+      }
+    });
+    assert.equal(unknownRes.plistFormat, 'binary');
+    assert.equal(unknownRes.hasAsarIntegrity, null, '无法解码的 bplist00 必须置 hasAsarIntegrity=null 防误判');
+    assert.equal(unknownRes.patchRisk, 'unknown_signature', '不可解码二进制 plist 严禁误放行 safe');
+    assert.equal(unknownRes.recommendedEntry, 'node cli.js watch');
+
+    // 2) plutil 成功转为 XML 且含 ElectronAsarIntegrity 时精准识别 blocked_integrity
+    const decodedRes = macUtils.inspectMacAsarIntegrity(appDir, {
+      _platform: 'darwin',
+      _execFileSync: (bin) => {
+        if (bin === 'plutil') {
+          return '<?xml version="1.0"?><plist version="1.0"><dict><key>ElectronAsarIntegrity</key><dict><key>algorithm</key><string>SHA256</string></dict></dict></plist>';
+        }
+        return 'TeamIdentifier=EQHXZ8M8AV\nAuthority=Developer ID Application';
+      }
+    });
+    assert.equal(decodedRes.plistFormat, 'binary');
+    assert.equal(decodedRes.hasAsarIntegrity, true);
+    assert.equal(decodedRes.integrityAlgorithm, 'SHA256');
+    assert.equal(decodedRes.patchRisk, 'blocked_integrity');
+  } finally {
+    fs.rmSync(sandboxRoot, { recursive: true, force: true });
+  }
+});

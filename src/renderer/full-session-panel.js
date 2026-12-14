@@ -6992,7 +6992,7 @@
         const hlRange = extractRecentFileLineRange(fl);
         let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
         html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions">`
-          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
+          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
           + (hasPath && revealLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
           + (hasPath && isIdeBridgeFn() && openSessionFileInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-file" data-fsp-pv-path="${escHtml(filePathStr)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
           + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
@@ -7574,7 +7574,7 @@
       const db = dr.querySelector('.fsp-db');
       if (dh) {
         const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
-          + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
+          + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" aria-pressed="${st.isolate ? 'true' : 'false'}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
           + '<button type="button" data-fsp-fb="close" aria-label="Close" title="Esc">×</button>';
         if (st.lastDrawerHeadHtml !== nextHeadHtml || dh.innerHTML === '') {
@@ -7831,6 +7831,10 @@
 
     function setFullscreen(id) {
       const panelEl = getPanelEl();
+      const prevFsId = st.fsId;
+      const liveRoot = qs('#fsp-root');
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      const shouldSyncFocus = Boolean(curActive && liveRoot && liveRoot.contains?.(curActive));
       if (!id || id === st.fsId) {
         st.fsId = null;
         renderFsBar();
@@ -7844,6 +7848,12 @@
         layout(true);
       }
       renderDrawer();
+      if (shouldSyncFocus) {
+        const focusCardId = st.fsId || prevFsId;
+        if (focusCardId) {
+          try { qs(`.fsp-card[data-fsp-id="${focusCardId}"] .fsp-fsbtn`)?.focus?.({ preventScroll: true }); } catch { }
+        }
+      }
     }
 
     function setCardSpanSmart(cid, sp) {

@@ -766,10 +766,15 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
       const crumbRole = document.querySelector('#fsp-drawer .fsp-dc')?.getAttribute('role') || null;
       const closeAria = document.querySelector('#fsp-drawer button[data-fsp-fb="close"]')?.getAttribute('aria-label') || null;
 
-      // 退出全屏回到总览，验证 KPI 指标格 role="button" + ArrowRight 键盘焦点漫游，以及卡片头 .fsp-tabs 键盘切换保焦
+      // 退出全屏回到总览，验证进出单卡全屏焦点闭环、KPI 指标格 role="button" + ArrowRight 键盘焦点漫游，以及卡片头 .fsp-tabs 键盘切换保焦
       document.querySelector('#fsp-drawer button[data-fsp-fb="close"]')?.click();
-      document.querySelector('.fsp-card.fsp-fs .fsp-fsbtn')?.click();
+      const fsExitBtn = document.querySelector('.fsp-card.fsp-fs .fsp-fsbtn');
+      if (fsExitBtn) {
+        fsExitBtn.focus();
+        fsExitBtn.click();
+      }
       await new Promise((r) => setTimeout(r, 80));
+      const focusAfterExitFs = document.activeElement?.getAttribute?.('data-fsp-fs') || null;
       const kpi0 = document.querySelector('.fsp-k > div[data-fsp-kp="0"]');
       const kpi0Role = kpi0 ? kpi0.getAttribute('role') : null;
       let kpiMovedTo = null;
@@ -791,7 +796,7 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         );
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved };
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -808,6 +813,7 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.drawerOpen, true, '聚焦表格行按 Enter 必须直接打开详情抽屉');
     assert.equal(res.crumbRole, 'button', '抽屉面包屑必须具备 role="button"');
     assert.equal(res.closeAria, 'Close', '抽屉关闭按钮必须具备 aria-label="Close"');
+    assert.equal(res.focusAfterExitFs, 'request-cost', '从全屏退出时焦点必须归还原卡片全屏按钮而非掉回 body');
     assert.equal(res.kpi0Role, 'button', '总览 KPI 指标格必须具备 role="button"');
     assert.equal(res.kpiMovedTo, '1', 'KPI 指标格按 ArrowRight 必须把焦点平滑移到下一格');
     assert.equal(res.tabListRole, 'tablist', '卡片头 Tab 栏必须具备 role="tablist"');
