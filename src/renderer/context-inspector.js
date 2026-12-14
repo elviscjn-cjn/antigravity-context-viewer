@@ -1867,12 +1867,30 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     const mkSeg = (pairs, curVal, onPick) => {
       const grp = doc.createElement('div');
       grp.className = 'om-ctx-seg-group';
+      grp.setAttribute('role', 'group');
+      const segBtns = [];
       for (const [val, txt] of pairs) {
         const b = doc.createElement('button');
         b.type = 'button';
-        b.className = `om-ctx-seg-btn${curVal === val ? ' is-active' : ''}`;
+        const isAct = curVal === val;
+        b.className = `om-ctx-seg-btn${isAct ? ' is-active' : ''}`;
+        b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
         b.textContent = txt;
         b.addEventListener('click', () => onPick(val));
+        b.addEventListener('keydown', (ev) => {
+          const k = String(ev?.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          const idx = segBtns.indexOf(b);
+          if (idx < 0 || segBtns.length < 2) return;
+          ev.preventDefault?.();
+          const nextIdx = k === 'Home' ? 0 : (k === 'End' ? segBtns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + segBtns.length) % segBtns.length);
+          const nextBtn = segBtns[nextIdx];
+          if (nextBtn) {
+            try { nextBtn.focus?.({ preventScroll: true }); } catch { }
+            nextBtn.click?.();
+          }
+        });
+        segBtns.push(b);
         grp.appendChild(b);
       }
       return grp;
@@ -2649,10 +2667,20 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     cmdInp.type = 'search';
     cmdInp.className = 'om-ctx-input';
     cmdInp.placeholder = copy.cmdSearchPlaceholder;
+    cmdInp.setAttribute('aria-label', copy.cmdSearchPlaceholder);
     cmdInp.value = st.cmdQuery;
     cmdInp.addEventListener('input', () => {
       st.cmdQuery = String(cmdInp.value || '');
       renderAll();
+    });
+    cmdInp.addEventListener('keydown', (ev) => {
+      if (ev && ev.key === 'Escape' && st.cmdQuery) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        st.cmdQuery = '';
+        cmdInp.value = '';
+        renderAll();
+      }
     });
     cTools.appendChild(cmdInp);
     cTools.appendChild(mkSeg([

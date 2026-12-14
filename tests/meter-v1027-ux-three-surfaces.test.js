@@ -261,6 +261,8 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(CTX_INSP_SRC, /\.om-ctx-treemap-cell:focus-visible,/, 'Context Anatomy 方块图单元格必须具备 :focus-visible 焦点环');
   assert.match(CTX_INSP_SRC, /cell\.setAttribute\('aria-pressed',\s*st\.brFocusGroup === rect\.key \? 'true' : 'false'\);/, '方块图单元格必须输出 aria-pressed 状态');
   assert.match(CTX_INSP_SRC, /const allHdrs = host\.querySelectorAll \? Array\.from\(host\.querySelectorAll\('\.om-ctx-tree-hdr'\)\) : \[\];/, 'Context Anatomy 树节点必须支持 ArrowUp / ArrowDown 焦点漫游');
+  assert.match(CTX_INSP_SRC, /b\.setAttribute\('aria-pressed', isAct \? 'true' : 'false'\);/, 'Context Anatomy 分段切换按钮必须具备 aria-pressed 语义并支持方向键漫游');
+  assert.match(CTX_INSP_SRC, /if \(ev && ev\.key === 'Escape' && st\.cmdQuery\)/, 'Context Anatomy 命令过滤框必须支持 Escape 一键清空');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

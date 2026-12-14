@@ -494,3 +494,32 @@ test('3.8 Issue #230: 非可恢复 codesign 错误不盲目调用 xattr 且全�
   assert.equal(noNode.skippedCandidates.length, 1);
   assert.equal(noNode.skippedCandidates[0].reason, 'version_too_old');
 });
+
+test('3.9 Issue #242: MCP App HTML 面板防 XSS 转义与空账号列表稳健渲染', async () => {
+  const xssState = {
+    accounts: [
+      {
+        email: 'safe.user@example.com',
+        isActive: true,
+        planTier: '<script>alert("xss")</script>'
+      }
+    ]
+  };
+  const xssRead = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 41,
+    method: 'resources/read',
+    params: { uri: mcp.MCP_ACCOUNTS_UI_URI }
+  }, { accountsState: xssState });
+  const html = xssRead.result.contents[0].text;
+  assert.equal(html.includes('<script>alert("xss")</script>'), false, 'HTML 面板必须严格转义脚本标签防止 XSS');
+  assert.match(html, /&lt;script&gt;alert\(&quot;xss&quot;\)&lt;\/script&gt;/);
+
+  const emptyRead = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 42,
+    method: 'resources/read',
+    params: { uri: mcp.MCP_ACCOUNTS_UI_URI }
+  }, { accountsState: { accounts: [] } });
+  assert.match(emptyRead.result.contents[0].text, /No registered local accounts/);
+});
