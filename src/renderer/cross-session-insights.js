@@ -29,16 +29,20 @@ function buildEffectiveCrossSessionInsights() {
   for (const [dk, rec] of Object.entries(fallbackDailyMap)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !rec) continue;
     if (!mergedDaily[dk]) {
-      const inp = Number(rec.input || 0) + Number(rec.cache || 0);
+      const rawIn = Number(rec.input || 0);
+      const rawCw = Math.max(0, Number(rec.cacheWrite || rec.cacheCreation || rec.cacheCreationTokens || 0) || 0);
+      const rawCache = Number(rec.cache || 0);
+      const inp = rawIn + rawCw + rawCache;
       mergedDaily[dk] = {
         tokens: Number(rec.total || 0),
-        input: Number(rec.input || 0),
-        cache: Number(rec.cache || 0),
+        input: rawIn,
+        cacheWrite: rawCw,
+        cache: rawCache,
         output: Number(rec.output || 0),
         costUSD: 0,
         calls: Number(rec.steps || 0),
         sessions: 0,
-        cacheReadPct: inp > 0 ? Math.round((Number(rec.cache || 0) / inp) * 1000) / 10 : 0
+        cacheReadPct: inp > 0 ? Math.round((rawCache / inp) * 1000) / 10 : 0
       };
     }
   }
@@ -416,8 +420,8 @@ function renderCrossSessionInsightsSection() {
 
       const bar = document.createElement('div');
       bar.className = 'csi-archive-bar';
-      const ratios = sa.compositionRatios || { inputPct: 0, cachePct: 0, outputPct: 0 };
-      for (const [col, pct] of [['#10B981', ratios.inputPct], ['#FB923C', ratios.cachePct], ['var(--ag-host-accent, var(--primary, #3274f6))', ratios.outputPct]]) {
+      const ratios = sa.compositionRatios || { inputPct: 0, cacheWritePct: 0, cachePct: 0, outputPct: 0 };
+      for (const [col, pct] of [['#10B981', ratios.inputPct], ['#A855F7', ratios.cacheWritePct], ['#FB923C', ratios.cachePct], ['var(--ag-host-accent, var(--primary, #3274f6))', ratios.outputPct]]) {
         if (!(pct > 0)) continue;
         const seg = document.createElement('div');
         seg.style.cssText = `width:${Math.max(2, pct)}%;background:${col};height:100%;`;

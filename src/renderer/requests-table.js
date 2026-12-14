@@ -202,8 +202,46 @@
    * - 今天显示 HH:MM:SS，非今天显示 MM-DD HH:MM
    * - provisional 时间前加 "≈"，悬停提示中标明来源
    */
+  function rtFiniteNumOrNull(val) {
+    if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val === 'string' && !val.trim()) return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function rtExtractCacheWrite(rec) {
+    const raw = rec?.cacheCreationInputTokens
+      ?? rec?.cache_creation_input_tokens
+      ?? rec?.cache_creation_tokens
+      ?? rec?.cacheWriteTokens
+      ?? rec?.cacheCreationTokens
+      ?? rec?.cacheWrite
+      ?? null;
+    const num = rtFiniteNumOrNull(raw);
+    return {
+      hasCacheWrite: num !== null,
+      cacheWrite: num !== null ? Math.max(0, num) : 0
+    };
+  }
+
+  function rtResolveTimestampMs(rec) {
+    const candidates = [rec?.timestampMs, rec?.tsMs, rec?.recordedAtMs, rec?.timestamp];
+    for (const c of candidates) {
+      const n = rtFiniteNumOrNull(c);
+      if (n !== null && n > 0) {
+        return n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+      }
+    }
+    const iso = rec?.created_at || rec?.createdAt || rec?.recordedAt || '';
+    if (typeof iso === 'string' && iso.trim()) {
+      const parsed = Date.parse(iso.trim());
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return NaN;
+  }
+
   function formatTableTime(rec, nowDate = new Date(), lang = 'zh-CN') {
-    const rawTs = Number(rec?.timestamp) || (rec?.created_at ? Date.parse(rec.created_at) : NaN);
+    const rawTs = rtResolveTimestampMs(rec);
     if (!Number.isFinite(rawTs) || rawTs <= 0) {
       return { text: '—', fullText: '—', tooltip: '', isProvisional: false, ts: 0 };
     }
@@ -272,13 +310,11 @@
    * 动态计算单条记录的费用、单价明细及缓存节省金额
    */
   function computeRecordCostDetail(rec, options = {}) {
-    const inp = Math.max(0, Number(rec?.inputTokens ?? 0) || 0);
-    const cacheRead = Math.max(0, Number(rec?.cacheReadTokens ?? rec?.cacheTokens ?? 0) || 0);
-    const rawCacheWrite = rec?.cacheCreationInputTokens ?? rec?.cacheWriteTokens ?? null;
-    const hasCacheWrite = rawCacheWrite !== null && rawCacheWrite !== undefined && Number.isFinite(Number(rawCacheWrite));
-    const cacheWrite = hasCacheWrite ? Math.max(0, Number(rawCacheWrite)) : 0;
-    const outp = Math.max(0, Number(rec?.outputTokens ?? 0) || 0);
-    const thinking = Math.max(0, Number(rec?.thinkingTokens ?? 0) || 0);
+    const inp = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens) ?? 0);
+    const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens) ?? 0);
+    const { hasCacheWrite, cacheWrite } = rtExtractCacheWrite(rec);
+    const outp = Math.max(0, rtFiniteNumOrNull(rec?.outputTokens ?? rec?.output_tokens) ?? 0);
+    const thinking = Math.max(0, rtFiniteNumOrNull(rec?.thinkingTokens ?? rec?.thinking_tokens) ?? 0);
 
     const calcFn = typeof options.calculateCost === 'function' ? options.calculateCost : null;
     let calc = null;
@@ -287,11 +323,13 @@
         calc = calcFn({
           ...rec,
           inputTokens: inp,
+          cacheCreationInputTokens: cacheWrite,
+          cacheWriteTokens: cacheWrite,
           cacheReadTokens: cacheRead,
           cacheTokens: cacheRead,
           outputTokens: outp,
           thinkingTokens: thinking,
-          totalTokens: inp + cacheRead + outp
+          totalTokens: inp + cacheWrite + cacheRead + outp
         });
       } catch {
         calc = null;
@@ -299,22 +337,30 @@
     }
 
     const tier = calc?.matchedTier || null;
-    if (calc?.isPriced && Number.isFinite(Number(calc.costUSD))) {
-      const inputUnit = Number(tier?.inputPerMillion ?? 0);
-      const cacheUnit = Number(tier?.cacheReadPerMillion ?? 0);
-      const outputUnit = Number(tier?.outputPerMillion ?? 0);
-      const inputCost = (inp * inputUnit) / 1e6;
-      const cacheCost = (cacheRead * cacheUnit) / 1e6;
-      const outputCost = (outp * outputUnit) / 1e6;
-      const savedUSD = Math.max(0, (cacheRead * Math.max(0, inputUnit - cacheUnit)) / 1e6);
+    const calcCostNum = calc?.isPriced ? rtFiniteNumOrNull(calc.costUSD) : null;
+    if (calcCostNum !== null) {
+      const inputUnit = rtFiniteNumOrNull(tier?.inputPerMillion) ?? 0;
+      const cacheWriteUnit = rtFiniteNumOrNull(tier?.cacheWritePerMillion) ?? inputUnit;
+      const cacheUnit = rtFiniteNumOrNull(tier?.cacheReadPerMillion) ?? 0;
+      const outputUnit = rtFiniteNumOrNull(tier?.outputPerMillion) ?? 0;
+      const inputCost = rtFiniteNumOrNull(calc.inputCostUSD) ?? ((inp * inputUnit) / 1e6);
+      const cacheWriteCost = rtFiniteNumOrNull(calc.cacheWriteCostUSD) ?? ((cacheWrite * cacheWriteUnit) / 1e6);
+      const cacheCost = rtFiniteNumOrNull(calc.cacheReadCostUSD) ?? ((cacheRead * cacheUnit) / 1e6);
+      const outputCost = rtFiniteNumOrNull(calc.outputCostUSD) ?? ((outp * outputUnit) / 1e6);
+      const calcSaved = rtFiniteNumOrNull(calc.cacheSavingsUSD);
+      const savedUSD = calcSaved !== null
+        ? Math.max(0, calcSaved)
+        : Math.max(0, (cacheRead * Math.max(0, inputUnit - cacheUnit)) / 1e6);
       return {
         isPriced: true,
-        costUSD: Math.max(0, Number(calc.costUSD)),
+        costUSD: Math.max(0, calcCostNum),
         savedUSD,
         inputUnit,
+        cacheWriteUnit,
         cacheUnit,
         outputUnit,
         inputCost,
+        cacheWriteCost,
         cacheCost,
         outputCost,
         inp,
@@ -326,15 +372,19 @@
       };
     }
 
-    if (rec?.isPriced && rec.costUSD != null && Number.isFinite(Number(rec.costUSD))) {
+    const recCostNum = rec?.isPriced ? rtFiniteNumOrNull(rec.costUSD) : null;
+    if (recCostNum !== null) {
+      const recSaved = rtFiniteNumOrNull(rec.cacheSavingsUSD);
       return {
         isPriced: true,
-        costUSD: Math.max(0, Number(rec.costUSD)),
-        savedUSD: 0,
+        costUSD: Math.max(0, recCostNum),
+        savedUSD: recSaved !== null ? Math.max(0, recSaved) : 0,
         inputUnit: null,
+        cacheWriteUnit: null,
         cacheUnit: null,
         outputUnit: null,
         inputCost: null,
+        cacheWriteCost: null,
         cacheCost: null,
         outputCost: null,
         inp,
@@ -351,9 +401,11 @@
       costUSD: null,
       savedUSD: 0,
       inputUnit: null,
+      cacheWriteUnit: null,
       cacheUnit: null,
       outputUnit: null,
       inputCost: null,
+      cacheWriteCost: null,
       cacheCost: null,
       outputCost: null,
       inp,
@@ -366,14 +418,16 @@
   }
 
   function resolveCacheHitInfo(rec) {
-    const inp = Math.max(0, Number(rec?.inputTokens ?? 0) || 0);
-    const cacheRead = Math.max(0, Number(rec?.cacheReadTokens ?? rec?.cacheTokens ?? 0) || 0);
-    const totalIn = inp + cacheRead;
+    const inp = Math.max(0, rtFiniteNumOrNull(rec?.inputTokens ?? rec?.input_tokens) ?? 0);
+    const { cacheWrite } = rtExtractCacheWrite(rec);
+    const cacheRead = Math.max(0, rtFiniteNumOrNull(rec?.cacheReadTokens ?? rec?.cache_read_tokens ?? rec?.cacheTokens) ?? 0);
+    const totalIn = inp + cacheWrite + cacheRead;
     if (totalIn <= 0) {
       return { known: false, pct: null, text: '—', tone: 'none', isZero: false };
     }
-    const rawPct = rec?.cacheReadPct != null && Number.isFinite(Number(rec.cacheReadPct))
-      ? Math.max(0, Math.min(100, Number(rec.cacheReadPct)))
+    const prePct = rtFiniteNumOrNull(rec?.cacheReadPct);
+    const rawPct = prePct !== null
+      ? Math.max(0, Math.min(100, prePct))
       : (cacheRead / totalIn) * 100;
     const rounded = Math.round(rawPct);
     const isZero = rawPct <= 0.0001;
@@ -1369,15 +1423,17 @@
       const acctScope = state.accountScope || 'all';
       const stFilter = state.statusFilter || 'all';
 
+      const acctScopeNorm = String(acctScope || '').trim().toLowerCase();
       const scoped = records.filter((rec) => {
         if (!rec || typeof rec !== 'object') return false;
-        const rSrc = rec.source === 'cli' ? 'cli' : 'desktop';
+        const rSrc = String(rec.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop';
         if (srcFilter === 'desktop' && rSrc !== 'desktop') return false;
         if (srcFilter === 'cli' && rSrc !== 'cli') return false;
-        if (acctScope === 'unattributed') {
-          if (rec.accountScopeKey) return false;
-        } else if (acctScope && acctScope !== 'all') {
-          if (rec.accountScopeKey !== acctScope) return false;
+        const recScopeNorm = String(rec.accountScopeKey || '').trim().toLowerCase();
+        if (acctScopeNorm === 'unattributed') {
+          if (recScopeNorm) return false;
+        } else if (acctScopeNorm && acctScopeNorm !== 'all') {
+          if (recScopeNorm !== acctScopeNorm) return false;
         }
         return true;
       });
@@ -1423,8 +1479,8 @@
 
       for (const rec of rows) {
         const c = costCache.get(rec) || computeRecordCostDetail(rec, options);
-        totalTokens += (c.inp + c.cacheRead + c.outp);
-        totalInputAll += (c.inp + c.cacheRead);
+        totalTokens += (c.inp + c.cacheWrite + c.cacheRead + c.outp);
+        totalInputAll += (c.inp + c.cacheWrite + c.cacheRead);
         totalCacheReadAll += c.cacheRead;
         if (c.isPriced && c.costUSD != null) totalCost += c.costUSD;
         totalSaved += c.savedUSD || 0;
@@ -1526,7 +1582,7 @@
       secBase.appendChild(idRow);
 
       addKv(secBase, rtT('reqTable.fullTime'), timeInfo.isProvisional ? `≈${timeInfo.fullText}` : timeInfo.fullText, timeInfo.tooltip);
-      addKv(secBase, rtT('reqTable.source'), rec?.source === 'cli' ? 'CLI' : rtT('reqTable.sourceDesktop'));
+      addKv(secBase, rtT('reqTable.source'), String(rec?.source || '').trim().toLowerCase() === 'cli' ? 'CLI' : rtT('reqTable.sourceDesktop'));
       addKv(secBase, rtT('reqTable.colAccount'), acctInfo.masked, acctInfo.email || acctInfo.masked);
       addKv(secBase, rtT('reqTable.colSession'), getSessionTitle(rec), getSessionTitle(rec));
       grid.appendChild(secBase);
@@ -1560,6 +1616,15 @@
           ? `${formatUsdUnit(costDetail.inputUnit)} · ${formatUsd3(costDetail.inputCost)}`
           : '—'
       );
+      if (costDetail.hasCacheWrite && costDetail.cacheWrite > 0) {
+        addKv(
+          secCost,
+          rtT('reqTable.cacheWrite'),
+          costDetail.isPriced && costDetail.cacheWriteUnit != null
+            ? `${formatUsdUnit(costDetail.cacheWriteUnit)} · ${formatUsd3(costDetail.cacheWriteCost)}`
+            : '—'
+        );
+      }
       addKv(
         secCost,
         rtT('turnHover.cacheRead'),
@@ -1646,7 +1711,7 @@
       const timeTxt = doc.createElement('span');
       timeTxt.textContent = timeInfo.text;
       timeWrap.appendChild(timeTxt);
-      if (rec?.source === 'cli') {
+      if (String(rec?.source || '').trim().toLowerCase() === 'cli') {
         const cliTag = doc.createElement('span');
         cliTag.className = 'rt-tag rt-tag-cli';
         cliTag.textContent = 'CLI';
@@ -1723,7 +1788,7 @@
       const tdInput = doc.createElement('td');
       tdInput.setAttribute('data-col', 'input');
       tdInput.className = 'is-num';
-      const totalIn = costDetail.inp + costDetail.cacheRead;
+      const totalIn = costDetail.inp + costDetail.cacheWrite + costDetail.cacheRead;
       const inStack = doc.createElement('div');
       inStack.className = 'rt-cell-stack is-right';
       const inMain = doc.createElement('div');

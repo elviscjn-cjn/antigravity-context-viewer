@@ -609,14 +609,33 @@
       specKey = planStatusOrKey.trim().toLowerCase();
     } else if (planStatusOrKey && typeof planStatusOrKey === 'object') {
       const ps = planStatusOrKey;
-      const ov = (ps.planTierOverride && ps.planTierOverride !== 'auto') ? ps.planTierOverride : '';
+      const ovRaw = (ps.planTierOverride && ps.planTierOverride !== 'auto') ? String(ps.planTierOverride).trim().toLowerCase() : '';
+      const isOfficialLocked = Boolean(ps.tierLockedByOfficial);
+      // 先求官方真实档位，若官方已锁定明确具体档位则严禁手选 planTierOverride 越权覆盖
+      let officialSpec = '';
       if (core && typeof core.resolvePlanSpecKey === 'function') {
-        specKey = core.resolvePlanSpecKey(ov || ps.tierKey, ps.multiplier, ov || ps.tierName);
+        officialSpec = String(core.resolvePlanSpecKey(ps.tierKey, ps.multiplier, ps.tierName) || '').trim().toLowerCase();
       } else {
-        specKey = String(ov || ps.tierSpecKey || ps.tierKey || '').trim().toLowerCase();
+        officialSpec = String(ps.tierSpecKey || ps.tierKey || '').trim().toLowerCase();
       }
-      if (specKey === 'ultra' && Number(ps.multiplier) === 5) specKey = 'ultra_5x';
-      if (specKey === 'ultra' && Number(ps.multiplier) === 20) specKey = 'ultra_20x';
+      if (officialSpec === 'ultra' && Number(ps.multiplier) === 5) officialSpec = 'ultra_5x';
+      if (officialSpec === 'ultra' && Number(ps.multiplier) === 20) officialSpec = 'ultra_20x';
+      if (isOfficialLocked && officialSpec && officialSpec !== 'unknown') {
+        if (officialSpec === 'ultra' && (ovRaw === 'ultra_5x' || ovRaw === 'ultra5' || ovRaw === 'ultra_20x' || ovRaw === 'ultra20')) {
+          specKey = ovRaw;
+        } else {
+          specKey = officialSpec;
+        }
+      } else {
+        const ov = ovRaw;
+        if (core && typeof core.resolvePlanSpecKey === 'function') {
+          specKey = core.resolvePlanSpecKey(ov || ps.tierKey, ps.multiplier, ov || ps.tierName);
+        } else {
+          specKey = String(ov || ps.tierSpecKey || ps.tierKey || '').trim().toLowerCase();
+        }
+        if (specKey === 'ultra' && Number(ps.multiplier) === 5) specKey = 'ultra_5x';
+        if (specKey === 'ultra' && Number(ps.multiplier) === 20) specKey = 'ultra_20x';
+      }
     }
 
     if (specKey === 'free') {
@@ -722,16 +741,69 @@
       return '';
     };
 
+    const parseAccountOfficialSpec = (accountObj) => {
+      if (!accountObj || typeof accountObj !== 'object') return '';
+      const accMult = accountObj.multiplier ?? accountObj.planMultiplier ?? accountObj.quotaMultiplier ?? accountObj.quota_multiplier ?? accountObj.tier_multiplier;
+      const snapTier = accountObj.quotaSnapshot && typeof accountObj.quotaSnapshot === 'object'
+        ? (accountObj.quotaSnapshot.tierCode || accountObj.quotaSnapshot.tierName || accountObj.quotaSnapshot.userTier?.name || accountObj.quotaSnapshot.user_tier?.name || accountObj.quotaSnapshot.paid_tier?.name || '')
+        : '';
+      // 按权威优先级逐字段解析，绝不把所有字段拼接成单字符串，防止降级后历史残留字样串档
+      const orderedCandidates = [
+        accountObj.tierSpecKey,
+        accountObj.tierCode,
+        snapTier,
+        accountObj.tierName,
+        accountObj.planLabel,
+        accountObj.tierId,
+        typeof accountObj.userTier === 'string' ? accountObj.userTier : (accountObj.userTier?.name || accountObj.userTier?.id || ''),
+        typeof accountObj.user_tier === 'string' ? accountObj.user_tier : (accountObj.user_tier?.name || accountObj.user_tier?.id || ''),
+        typeof accountObj.paid_tier === 'string' ? accountObj.paid_tier : (accountObj.paid_tier?.name || accountObj.paid_tier?.id || '')
+      ];
+      for (const cand of orderedCandidates) {
+        const hit = parseSpecFromText(cand, accMult);
+        if (hit) return hit;
+      }
+      return '';
+    };
+
+    const allowUltraMultiplierRefine = (officialSpec, overrideRaw) => {
+      if (officialSpec !== 'ultra') return officialSpec;
+      const ovSpec = parseSpecFromText(overrideRaw, null);
+      if (ovSpec === 'ultra_5x' || ovSpec === 'ultra_20x') return ovSpec;
+      return officialSpec;
+    };
+
     let specKey = '';
-    if (sameAccountAsPlan) {
+    const accLockedOfficial = Boolean(acc && acc.tierLockedByOfficial);
+    if (accLockedOfficial) {
+      const accOfficialSpec = parseAccountOfficialSpec(acc);
+      if (accOfficialSpec) {
+        const refOv = (acc.planTierOverride && acc.planTierOverride !== 'auto')
+          ? acc.planTierOverride
+          : (sameAccountAsPlan && ps.planTierOverride && ps.planTierOverride !== 'auto' ? ps.planTierOverride : '');
+        specKey = allowUltraMultiplierRefine(accOfficialSpec, refOv);
+      }
+    }
+
+    if (!specKey && sameAccountAsPlan) {
       const ov = (ps.planTierOverride && ps.planTierOverride !== 'auto') ? ps.planTierOverride : '';
-      specKey = parseSpecFromText(ov, ps.multiplier)
-        || parseSpecFromText(ps.tierSpecKey, ps.multiplier)
+      const psOfficialSpec = parseSpecFromText(ps.tierSpecKey, ps.multiplier)
         || parseSpecFromText(ps.tierKey, ps.multiplier)
-        || parseSpecFromText(ps.tierName, ps.multiplier);
-      if (!specKey && core && typeof core.resolvePlanSpecKey === 'function') {
-        const coreSpec = String(core.resolvePlanSpecKey(ov || ps.tierKey, ps.multiplier, ov || ps.tierName) || '').trim().toLowerCase();
-        if (coreSpec && coreSpec !== 'unknown') specKey = coreSpec;
+        || parseSpecFromText(ps.tierName, ps.multiplier)
+        || ((core && typeof core.resolvePlanSpecKey === 'function')
+          ? (() => {
+              const cs = String(core.resolvePlanSpecKey(ps.tierKey, ps.multiplier, ps.tierName) || '').trim().toLowerCase();
+              return (cs && cs !== 'unknown') ? cs : '';
+            })()
+          : '');
+      if (ps.tierLockedByOfficial && psOfficialSpec) {
+        specKey = allowUltraMultiplierRefine(psOfficialSpec, ov);
+      } else {
+        specKey = parseSpecFromText(ov, ps.multiplier) || psOfficialSpec;
+        if (!specKey && core && typeof core.resolvePlanSpecKey === 'function') {
+          const coreSpec = String(core.resolvePlanSpecKey(ov || ps.tierKey, ps.multiplier, ov || ps.tierName) || '').trim().toLowerCase();
+          if (coreSpec && coreSpec !== 'unknown') specKey = coreSpec;
+        }
       }
       if (specKey === 'ultra' && Number(ps.multiplier) === 5) specKey = 'ultra_5x';
       if (specKey === 'ultra' && Number(ps.multiplier) === 20) specKey = 'ultra_20x';
@@ -740,18 +812,7 @@
     if (!specKey && acc) {
       const accOv = (acc.planTierOverride && acc.planTierOverride !== 'auto') ? acc.planTierOverride : '';
       const accMult = acc.multiplier ?? acc.planMultiplier;
-      const accRaw = [
-        accOv,
-        acc.tierSpecKey,
-        acc.planLabel,
-        acc.tierName,
-        acc.tierCode,
-        acc.tierId,
-        typeof acc.userTier === 'string' ? acc.userTier : (acc.userTier?.name || acc.userTier?.id || '')
-      ].filter(Boolean).join(' ');
-      specKey = parseSpecFromText(accOv, accMult)
-        || parseSpecFromText(acc.tierSpecKey, accMult)
-        || parseSpecFromText(accRaw, accMult);
+      specKey = parseSpecFromText(accOv, accMult) || parseAccountOfficialSpec(acc);
     }
 
     if (!specKey) {
