@@ -44,8 +44,11 @@ class MiniCdp {
     this.seq = 0;
     this.pending = new Map();
     this.ready = new Promise((resolve, reject) => {
-      this.ws.addEventListener('open', () => resolve(), { once: true });
-      this.ws.addEventListener('error', (err) => reject(err), { once: true });
+      const t = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), 8000);
+      t.unref?.();
+      this.ws.addEventListener('open', () => { clearTimeout(t); resolve(); }, { once: true });
+      this.ws.addEventListener('error', (err) => { clearTimeout(t); reject(err); }, { once: true });
+      this.ws.addEventListener('close', () => { clearTimeout(t); reject(new Error('CDP WebSocket closed before open')); }, { once: true });
     });
     this.ws.addEventListener('message', (ev) => {
       try {

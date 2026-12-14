@@ -7502,12 +7502,22 @@
       if (!dr) return;
       const focus = activeFocusNode();
       const on = Boolean(st.drawerOpen && focus);
+      const wasOn = Boolean(st._wasDrawerOpen);
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      if (!wasOn && on) {
+        const rootEl = qs('#fsp-root');
+        if (curActive && rootEl?.contains?.(curActive) && !dr.contains?.(curActive)) {
+          st._drawerReturnEl = curActive;
+        }
+      }
+      st._wasDrawerOpen = on;
       const panelEl = getPanelEl();
       const hostW = (panelEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
       const canDock = on && hostW >= 1080;
       toggleCls(dr, 'fsp-on', on);
       toggleCls(dr, 'fsp-dock', canDock);
       toggleCls(dr, 'fsp-float', on && !canDock);
+      dr.setAttribute?.('aria-hidden', on ? 'false' : 'true');
       if (!on) {
         dr.style.top = '';
         dr.style.height = '';
@@ -7515,6 +7525,15 @@
         st.lastDrawerHeadHtml = '';
         st.lastDrawerCrumbHtml = '';
         st.lastDrawerBodyHtml = '';
+        if (wasOn && st._drawerReturnEl) {
+          const retEl = st._drawerReturnEl;
+          st._drawerReturnEl = null;
+          const focusInsideClosedDrawer = Boolean(curActive && dr.contains?.(curActive));
+          const focusDroppedToBody = !curActive || curActive === document?.body || curActive === document?.documentElement;
+          if ((focusInsideClosedDrawer || focusDroppedToBody) && retEl.isConnected !== false) {
+            try { retEl.focus?.({ preventScroll: true }); } catch { }
+          }
+        }
         return;
       }
       if (!canDock) {

@@ -785,3 +785,24 @@ test('3.15 Issue #242: MCP 短邮箱脱敏零泄漏与 null/空串配额绝不�
   assert.equal(JSON.stringify(snap).includes('ab@company.org'), false);
   assert.equal(JSON.stringify(snap).includes('x@short.io'), false);
 });
+
+test('3.16 Issue #242 & #230: safeMaskEmail 极短/畸形输入永不返明文 + macOS manualCmd POSIX 元字符安全转义', () => {
+  assert.equal(mcp.safeMaskEmail(''), '--');
+  const maskedNoAt = mcp.safeMaskEmail('not-an-email');
+  assert.notEqual(maskedNoAt, 'not-an-email');
+  assert.ok(maskedNoAt.includes('***'));
+  for (const addr of ['a@x.io', 'ab@x.io', 'a+tag@sub.example.com']) {
+    const masked = mcp.safeMaskEmail(addr);
+    assert.notEqual(masked, addr, `safeMaskEmail 绝不得返回明文邮箱: ${addr}`);
+    assert.ok(masked.includes('*'), `safeMaskEmail 必须包含掩码星号: ${masked}`);
+  }
+
+  const trickyPath = `/Users/o'neil/$HOME/Antigravity \`v2\`.app`;
+  const res = macUtils.resignMacAppBundleWithRecovery(trickyPath, {
+    _platform: 'darwin',
+    _existsSync: () => false
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'bundle_not_found');
+  assert.ok(res.manualCmd.includes(`'/Users/o'\\''neil/$HOME/Antigravity \`v2\`.app'`), `含 $/反引号/单引号的路径必须用 POSIX 单引号安全转义: ${res.manualCmd}`);
+});
