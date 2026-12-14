@@ -804,12 +804,14 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         );
       }
 
-      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，Esc 关闭清除
+      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，Esc 关闭，ArrowDown 复开，Tab 收起
       const qInp = document.getElementById('fsp-q');
       let qExpOpen = null;
       let qDescOpen = null;
       let qExpClosed = null;
       let qDescClosed = 'unset';
+      let qExpReopened = null;
+      let qExpAfterTab = null;
       if (qInp) {
         qInp.focus();
         qInp.dispatchEvent(new Event('focus', { bubbles: true }));
@@ -820,9 +822,15 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         await new Promise((r) => setTimeout(r, 50));
         qExpClosed = qInp.getAttribute('aria-expanded');
         qDescClosed = qInp.getAttribute('aria-activedescendant');
+        qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        qExpReopened = qInp.getAttribute('aria-expanded');
+        qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        qExpAfterTab = qInp.getAttribute('aria-expanded');
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed };
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -848,6 +856,8 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.ok(res.qDescOpen && res.qDescOpen.startsWith('fsp-qi-'), `搜索弹层展开后 aria-activedescendant 必须指向有效候选项 ID: ${res.qDescOpen}`);
     assert.equal(res.qExpClosed, 'false', '按 Escape 收起搜索弹层后 aria-expanded 必须复位为 false');
     assert.equal(res.qDescClosed, null, '按 Escape 收起搜索弹层后必须清除 aria-activedescendant');
+    assert.equal(res.qExpReopened, 'true', '搜索弹层关闭时按 ArrowDown 必须主动展开弹层');
+    assert.equal(res.qExpAfterTab, 'false', '按 Tab 离开搜索框时必须自动收起弹层防止遮挡卡片');
   } finally {
     cleanup();
   }

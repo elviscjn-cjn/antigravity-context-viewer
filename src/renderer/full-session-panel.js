@@ -9414,10 +9414,27 @@
         addL(qInp, 'focus', () => renderSearchPop(true));
         addL(qInp, 'keydown', (e) => {
           const pop = qs('#fsp-qpop');
+          if (e.key === 'Tab') {
+            closeSearchPop();
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!pop?.classList?.contains('fsp-on')) {
+              renderSearchPop(true);
+              return;
+            }
+            const items = Array.from(pop?.querySelectorAll?.('.fsp-qi') || []);
+            if (items.length) {
+              st.qAct = e.key === 'ArrowDown'
+                ? (st.qAct + 1) % items.length
+                : (st.qAct - 1 + items.length) % items.length;
+              renderSearchPop(true);
+            }
+            return;
+          }
           const items = Array.from(pop?.querySelectorAll?.('.fsp-qi') || []);
-          if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) { st.qAct = (st.qAct + 1) % items.length; renderSearchPop(true); } }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { st.qAct = (st.qAct - 1 + items.length) % items.length; renderSearchPop(true); } }
-          else if (e.key === 'Enter') {
+          if (e.key === 'Enter') {
             e.preventDefault();
             const act = items[st.qAct];
             if (act) {

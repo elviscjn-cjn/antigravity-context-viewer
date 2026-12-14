@@ -1607,3 +1607,51 @@ test('3.34 Issue #242 & #230: MCP 同综合分优先避开局部 0% 耗尽池账
   assert.equal(voltaProbe.source, 'volta');
   assert.equal(voltaProbe.nodePath, '/Users/dev/.volta-alt/bin/node');
 });
+
+test('3.35 Issue #242 & #230: MCP initialize 版本协商与 UTF-8 BOM Stdio 兼容 + macOS resign .app 尾斜杠归一', async () => {
+  const { PassThrough } = require('node:stream');
+  // 1) initialize 协商支持 2025-03-26，未知版本回退 2024-11-05
+  const init2025 = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-03-26' }
+  });
+  assert.equal(init2025.result.protocolVersion, '2025-03-26');
+  const initUnknown = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'initialize',
+    params: { protocolVersion: '2099-01-01' }
+  });
+  assert.equal(initUnknown.result.protocolVersion, mcp.MCP_PROTOCOL_VERSION);
+
+  // 2) Stdio 首部携带 UTF-8 BOM (0xEF 0xBB 0xBF) 仍能无损解析 NDJSON 帧
+  const inStream = new PassThrough();
+  const outStream = new PassThrough();
+  const chunks = [];
+  outStream.on('data', (c) => chunks.push(c.toString('utf8')));
+  const transport = mcp.createMcpStdioTransport({ input: inStream, output: outStream });
+  inStream.write(Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from('{"jsonrpc":"2.0","id":88,"method":"ping"}\n', 'utf8')
+  ]));
+  await transport.flush();
+  transport.destroy();
+  assert.ok(chunks.join('').includes('"id":88'), '带 UTF-8 BOM 前导的 Stdio 帧必须自动剥离 BOM 并正常回包');
+
+  // 3) resignMacAppBundleWithRecovery 自动剥离 .app/ 多余尾斜杠避免 codesign 报 bundle format unrecognized
+  const seenSignArgs = [];
+  const res = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app///', {
+    _platform: 'darwin',
+    _existsSync: () => true,
+    _execFileSync: (bin, args) => {
+      if (bin === 'codesign') seenSignArgs.push(args);
+      return '';
+    }
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.appBundlePath, '/Applications/Antigravity.app');
+  assert.equal(seenSignArgs[0][seenSignArgs[0].length - 1], '/Applications/Antigravity.app', '传给 codesign 的 .app 路径不得携带多余尾斜杠');
+  assert.ok(res.manualCmd.includes('"/Applications/Antigravity.app"'));
+});
