@@ -3775,17 +3775,22 @@
       if (cvRect.width <= 0 || cvRect.height <= 0 || rootRect.width <= 0) return false;
 
       const html = lines.map((l, i) => `<div class="${i === 0 ? 'fsp-ft-l' : 'fsp-ft-s'}">${escHtml(l)}</div>`).join('');
-      if (tip._lastHtml !== html) {
+      const htmlChanged = tip._lastHtml !== html;
+      if (htmlChanged) {
         tip._lastHtml = html;
         tip.innerHTML = html;
       }
-      tip.classList.add('fsp-on');
+      if (!tip.classList.contains('fsp-on')) tip.classList.add('fsp-on');
       st.activeTipCv = cv;
 
       const rootW = Math.max(200, root.clientWidth || rootRect.width || 600);
       const rootH = Math.max(120, root.scrollHeight || root.clientHeight || rootRect.height || 600);
-      const tipW = Math.max(60, tip.offsetWidth || 160);
-      const tipH = Math.max(24, tip.offsetHeight || (lines.length * 15 + 10));
+      if (htmlChanged || !tip._cachedW || !tip._cachedH) {
+        tip._cachedW = Math.max(60, tip.offsetWidth || 160);
+        tip._cachedH = Math.max(24, tip.offsetHeight || (lines.length * 15 + 10));
+      }
+      const tipW = tip._cachedW;
+      const tipH = tip._cachedH;
       const localCvLeft = cvRect.left - rootRect.left;
       const localCvTop = cvRect.top - rootRect.top;
       const anchorX = localCvLeft + X;
@@ -3806,8 +3811,14 @@
       }
       left = clampNum(Math.round(left), 6, Math.max(6, rootW - tipW - 6));
       top = clampNum(Math.round(top), 4, Math.max(4, rootH - tipH - 4));
-      tip.style.left = `${left}px`;
-      tip.style.top = `${top}px`;
+      if (tip._lastLeft !== left) {
+        tip._lastLeft = left;
+        tip.style.left = `${left}px`;
+      }
+      if (tip._lastTop !== top) {
+        tip._lastTop = top;
+        tip.style.top = `${top}px`;
+      }
       return true;
     };
 

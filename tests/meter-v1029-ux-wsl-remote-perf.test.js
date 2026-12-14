@@ -677,3 +677,68 @@ test('v1.0.29 MCP 双目标冲突/越界拦截、WSLENV 路径透传解析、mac
   const imeEnterCount = (setSrc.match(/ev\.key === 'Enter' && !ev\.isComposing && ev\.keyCode !== 229/g) || []).length;
   assert.ok(imeEnterCount >= 3, `设置页关键输入框回车提交应全部受 IME 保护 (actual=${imeEnterCount})`);
 });
+
+
+test('v1.0.29 MCP snake_case remaining_fraction/reset_time 兼容、WSL2 长路径前缀与 macOS Homebrew opt 兜底', () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP snake_case quota_snapshot + remaining_fraction (0..1) + reset_time + plan_tier 完整兼容
+  const s1 = mcp.buildSanitizedAccountSummary({
+    email: 'snake.case@example.com',
+    is_active: true,
+    plan_tier: 'PRO',
+    quota_snapshot: {
+      pools: [
+        { pool_key: 'shared_gemini_main:five_hour', remaining_fraction: 0.17, reset_time: '2026-12-15T05:00:00Z' },
+        { pool_key: 'shared_gemini_main:7d', remaining_fraction: 0.42, reset_time: '2026-12-20T00:00:00Z' },
+        { pool_key: 'shared_3p_pool:five_hour', remaining_fraction: 0.85, reset_time: '2026-12-15T06:00:00Z' }
+      ]
+    }
+  }, 0);
+  assert.equal(s1.isActive, true);
+  assert.equal(s1.planTier, 'PRO');
+  assert.equal(s1.quotas.gemini5hPct, 17);
+  assert.equal(s1.quotas.gemini7dPct, 42);
+  assert.equal(s1.quotas.claude5hPct, 85);
+  assert.equal(s1.quotas.gemini5hResetAt, '2026-12-15T05:00:00Z');
+  assert.equal(s1.minPoolPct, 17);
+
+  // 扁平 quotas + tier 同样精准识别
+  const s2 = mcp.buildSanitizedAccountSummary({
+    email: 'flat.quota@example.com',
+    isActive: false,
+    tier: 'ULTRA',
+    quotas: { gemini5hPct: 91, gemini5hResetAt: '2026-12-15T07:00:00Z', claude5hPct: 100 }
+  }, 1);
+  assert.equal(s2.planTier, 'ULTRA');
+  assert.equal(s2.quotas.gemini5hPct, 91);
+  assert.equal(s2.quotas.gemini5hResetAt, '2026-12-15T07:00:00Z');
+  assert.equal(s2.quotas.claude5hPct, 100);
+
+  // 2. WSL2 Windows 长路径 \\?\C:\、\\?\UNC\wsl.localhost\ 与首尾引号兼容
+  assert.equal(
+    wslUtils.windowsPathToWslPath('"\\\\?\\C:\\Users\\Alice\\AppData\\Local"'),
+    '/mnt/c/Users/Alice/AppData/Local'
+  );
+  assert.equal(
+    wslUtils.windowsPathToWslPath('\\\\?\\UNC\\wsl.localhost\\Ubuntu-24.04\\home\\alice\\.gemini'),
+    '/home/alice/.gemini'
+  );
+
+  // 3. macOS unversioned Homebrew opt/node 兜底（brew unlink node 场景）
+  const hbOpt = macUtils.probeMacStandaloneNodePath({
+    homeDir: '/Users/dev',
+    env: { PATH: '' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === '/opt/homebrew/opt/node/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: (bin) => (bin === '/opt/homebrew/opt/node/bin/node' ? 'v24.14.0\n' : '')
+  });
+  assert.equal(hbOpt.ok, true);
+  assert.equal(hbOpt.source, 'homebrew_arm64_opt');
+  assert.equal(hbOpt.nodePath, '/opt/homebrew/opt/node/bin/node');
+
+  // 4. FSP showFloatTip 宽高与定位缓存契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('tip._cachedW') && fspSrc.includes('tip._lastLeft'), 'FSP showFloatTip 应缓存宽高与定位减少 30fps 悬停同步回流');
+});
