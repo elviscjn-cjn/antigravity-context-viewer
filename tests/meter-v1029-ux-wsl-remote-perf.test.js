@@ -793,3 +793,111 @@ test('v1.0.29 MCP remaining_fraction 浮点越界钳制与 Carbon/Argon 池感�
   assert.ok(fspSrc.includes('function getCachedSearchBase()'), 'FSP 搜索弹层应缓存预计算的搜索索引基表');
   assert.ok(fspSrc.includes('tip._cachedW = 0;'), 'hideFloatTip 隐藏时应复位宽高缓存防止窄栏缩放残留旧尺寸');
 });
+
+
+test('v1.0.29 MCP Carbon/Argon 独立池告警闭环 + WSL2 同步计划生成器 + macOS 相对 PATH 安全拦截 + 宿主设置侧栏方向键漫游', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. Carbon 独立池余量 8% 时即使主 Gemini 池 95%，也必须触发 critical 告警并跟踪 carbon5h 最早重置
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    nowMs: Date.parse('2026-12-15T00:00:00Z'),
+    accountsState: {
+      accounts: [
+        {
+          id: '1',
+          email: 'carbon.main@example.com',
+          isActive: true,
+          planTier: 'PRO',
+          quota_snapshot: {
+            pools: [
+              { pool_key: 'shared_gemini_main:5h', remaining_fraction: 0.95, reset_time: '2026-12-15T05:00:00Z' },
+              { pool_key: 'shared_gemini_carbon:5h', remaining_fraction: 0.08, reset_time: '2026-12-15T02:30:00Z' }
+            ]
+          }
+        },
+        {
+          id: '2',
+          email: 'carbon.bak@example.com',
+          isActive: false,
+          planTier: 'PRO',
+          quota_snapshot: {
+            pools: [
+              { pool_key: 'shared_gemini_main:5h', remaining_fraction: 1.0 },
+              { pool_key: 'shared_gemini_carbon:5h', remaining_fraction: 0.9 }
+            ]
+          }
+        }
+      ]
+    }
+  });
+  assert.equal(snap.lowestActivePool.pool, 'carbon5h');
+  assert.equal(snap.lowestActivePool.remainingPct, 8);
+  assert.equal(snap.switchAdvisory.level, 'critical');
+  assert.equal(snap.switchAdvisory.shouldSwitch, true);
+  assert.equal(snap.soonestResetAt.pool, 'carbon5h');
+  assert.equal(snap.soonestResetAt.resetAt, '2026-12-15T02:30:00Z');
+
+  // 2. WSL2 buildWslPluginSyncPlan 在 os.tmpdir 沙箱中准确区分 bridge_state_dir / install_in_wsl / synced
+  const sandbox = makeSandboxDir('ag-v1029-wsl-plan-');
+  try {
+    const fakeUsers = path.join(sandbox, 'mnt', 'c', 'Users');
+    const winStateDir = path.join(fakeUsers, 'AliceWin', 'AppData', 'Local', 'AntigravityContextMeter');
+    const fakeHome = path.join(sandbox, 'home', 'alice');
+    fs.mkdirSync(winStateDir, { recursive: true });
+    fs.mkdirSync(fakeHome, { recursive: true });
+
+    const planUnbridged = wslUtils.buildWslPluginSyncPlan(null, {
+      platform: 'linux',
+      env: { WSL_DISTRO_NAME: 'Ubuntu-24.04', WSL_INTEROP: '/run/WSL/1_interop' },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeHome,
+      winUsersRoot: fakeUsers
+    });
+    assert.equal(planUnbridged.action, 'bridge_state_dir');
+    assert.equal(planUnbridged.ready, false);
+    assert.ok(planUnbridged.steps.length === 2);
+
+    fs.mkdirSync(path.join(fakeHome, '.gemini', 'config', 'plugins', 'context-viewer'), { recursive: true });
+    const planSynced = wslUtils.buildWslPluginSyncPlan(null, {
+      platform: 'linux',
+      env: {
+        WSL_DISTRO_NAME: 'Ubuntu-24.04',
+        WSL_INTEROP: '/run/WSL/1_interop',
+        AG_METER_STATE_DIR: winStateDir.replace(/\\/g, '/')
+      },
+      procVersion: 'Linux version 6.6.36-microsoft-standard-WSL2',
+      homeDir: fakeHome,
+      winUsersRoot: fakeUsers
+    });
+    assert.equal(planSynced.action, 'synced');
+    assert.equal(planSynced.ready, true);
+    assert.deepEqual(planSynced.steps, []);
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+
+  // 3. macOS PATH 含相对路径 "." / "./bin" 绝不执行当前目录 ./node
+  const executed = [];
+  const safeProbe = macUtils.probeMacStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    env: { PATH: '.:./bin:/opt/homebrew/bin' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === './node' || p === 'node' || p === './bin/node' || p === '/opt/homebrew/bin/node',
+    _readdirSync: () => [],
+    _execFileSync: (bin) => {
+      executed.push(bin);
+      return 'v24.14.0\n';
+    }
+  });
+  assert.equal(safeProbe.ok, true);
+  assert.equal(safeProbe.nodePath, '/opt/homebrew/bin/node');
+  assert.ok(executed.every((p) => p.startsWith('/')), `禁止探测执行相对路径 node: ${JSON.stringify(executed)}`);
+
+  // 4. 宿主设置侧栏 5 枚插件 Tab 补齐 ArrowDown/ArrowUp/Home/End 键盘漫游
+  const hsSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'host-settings.js'), 'utf8');
+  assert.ok(
+    hsSrc.includes("key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End'") && hsSrc.includes('.ag-cm-host-nav-item:not([disabled])'),
+    '宿主设置侧栏插件导航入口应支持上下方向键与 Home/End 漫游'
+  );
+});
