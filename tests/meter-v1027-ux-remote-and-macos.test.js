@@ -408,3 +408,54 @@ test('3.6 Issue #230: Homebrew Cellar 路径自动归一到同前缀稳定入口
   assert.equal(mismatch.nodePath, '/opt/homebrew/Cellar/node/24.14.0/bin/node');
   assert.equal(mismatch.resolvedFromCellar, null);
 });
+
+test('3.7 Issue #242: targetMaskedEmail 唯一匹配、同掩码歧义安全拦截与切号失败自动发送 switch_failed Webhook', async () => {
+  // 1) 多账号共享相同掩码前缀时拒绝按 maskedEmail 模糊切换，要求改用 targetIndex
+  const ambiguousState = {
+    accounts: [
+      { email: 'active.one@example.com', isActive: true },
+      { email: 'dev.alpha@example.com', isActive: false },
+      { email: 'dev.beta@example.com', isActive: false }
+    ]
+  };
+  const sharedMask = mcp.safeMaskEmail('dev.alpha@example.com');
+  assert.equal(sharedMask, mcp.safeMaskEmail('dev.beta@example.com'));
+  const ambigRes = await mcp.executeRemoteAccountSwitch(
+    { targetMaskedEmail: sharedMask, confirm: true },
+    { accountsState: ambiguousState, allowRemoteSwitch: true }
+  );
+  assert.equal(ambigRes.ok, false);
+  assert.equal(ambigRes.code, 'AMBIGUOUS_MASKED_TARGET');
+
+  // 2) 唯一掩码匹配且底层切号失败时，自动推送 switch_failed 脱敏 Webhook 且不泄漏明文令牌
+  const baseState = buildMockAccountsState();
+  const whEvents = [];
+  const failRes = await mcp.executeRemoteAccountSwitch(
+    { targetMaskedEmail: mcp.safeMaskEmail('healthy.backup@example.com'), confirm: true },
+    {
+      accountsState: baseState,
+      allowRemoteSwitch: true,
+      switchAccount: async () => ({ ok: false, error: 'credential store locked ya29.mockTokenValue1234567890' }),
+      sendWebhookNotification: async (_cfg, ev) => {
+        whEvents.push(ev);
+        return { ok: true };
+      }
+    }
+  );
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.code, 'SWITCH_FAILED');
+  assert.equal(failRes.webhookNotified, true);
+  assert.equal(whEvents.length, 1);
+  assert.equal(whEvents[0].eventType, 'switch_failed');
+  assert.equal(JSON.stringify(failRes).includes('ya29.mockTokenValue'), false, '失败回执严禁泄漏 OAuth 令牌');
+  assert.equal(JSON.stringify(failRes).includes('healthy.backup@example.com'), false, '失败回执严禁泄漏明文邮箱');
+
+  // 3) get_remote_switch_status 透出脱敏 summaryMarkdown 与 soonestResetAt
+  const statusRes = await mcp.handleMcpJsonRpcMessage(
+    { jsonrpc: '2.0', id: 33, method: 'tools/call', params: { name: 'get_remote_switch_status', arguments: {} } },
+    { accountsState: baseState, nowMs: Date.parse('2026-12-14T10:00:00Z') }
+  );
+  assert.equal(statusRes.result.isError, false);
+  assert.ok(statusRes.result.structuredContent.soonestResetAt);
+  assert.match(statusRes.result.structuredContent.summaryMarkdown, /Recommended fallback/);
+});

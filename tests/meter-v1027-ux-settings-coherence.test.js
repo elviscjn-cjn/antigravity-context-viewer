@@ -53,3 +53,13 @@ test('1.4 设置弹窗零双滚动条终极加固：Radix Viewport 压制、单�
   assert.equal(/:has\(/.test(stripComments(HOST_SETTINGS_SRC)), false, 'host-settings.js 不得引入 :has(');
   assert.equal(/scrollbar-width:\s*thin/.test(HOST_SETTINGS_SRC), false, 'host-settings.js 不得引入 scrollbar-width: thin');
 });
+
+test('1.5 模板按钮语义与设置页弹窗焦点闭环：零无 type 按钮、零无 aria-label 符号按钮、风险确认框自动聚焦与焦点还原', () => {
+  const tplSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/template.html'), 'utf8');
+  assert.match(tplSrc, /id="fsp-qclear"[^>]*aria-label="清除"[^>]*data-i18n-aria="fsp\.reset"/, '搜索清除 × 按钮必须具备 aria-label 与 data-i18n-aria');
+  for (const id of ['btn-dock-flow', 'btn-dock-compact', 'btn-dock-aux', 'btn-dock-page']) {
+    assert.match(tplSrc, new RegExp(`id="${id}"[^>]*type="button"`), `${id} 必须显式声明 type="button"`);
+  }
+  assert.match(CONTEXT_UI_SRC, /var restoreModalTriggerFocus = function \(\)/, '账号页风险确认框关闭后必须自动还原触发元素焦点');
+  assert.match(CONTEXT_UI_SRC, /presetTabWrap\.addEventListener\('keydown',/, '双模式预设 Tab 必须支持 ArrowLeft / ArrowRight 键盘切换');
+});

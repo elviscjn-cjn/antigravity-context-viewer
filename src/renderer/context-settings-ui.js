@@ -5116,6 +5116,19 @@ svg[hidden] {
     if (presetEditor) {
       var presetTabWrap = presetEditor.querySelector('[data-ag-ns-preset-tabs="true"]');
       if (presetTabWrap) {
+        presetTabWrap.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          var tabBtn = e.target && e.target.closest ? e.target.closest('[data-preset-mode]') : null;
+          if (!tabBtn) return;
+          var allTabs = Array.from(presetTabWrap.querySelectorAll('[data-preset-mode]')).filter(function (b) { return b && !b.disabled; });
+          var curIdx = allTabs.indexOf(tabBtn);
+          if (curIdx < 0 || allTabs.length < 2) return;
+          e.preventDefault();
+          var nextIdx = e.key === 'Home' ? 0 : (e.key === 'End' ? allTabs.length - 1 : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + allTabs.length) % allTabs.length);
+          allTabs[nextIdx]?.focus?.({ preventScroll: true });
+          allTabs[nextIdx]?.click?.();
+        });
         presetTabWrap.addEventListener('click', function (e) {
           var tabBtn = e.target && e.target.closest ? e.target.closest('[data-preset-mode]') : null;
           if (!tabBtn) return;
@@ -8437,19 +8450,35 @@ svg[hidden] {
     var directQueryModal = byId(root, 'ag-ac-direct-query-confirm');
     var addBlockedModal = byId(root, 'ag-ac-add-blocked-modal');
     var pendingDirectConfirmAction = '';
+    var lastModalTriggerEl = null;
+    var restoreModalTriggerFocus = function () {
+      var prev = lastModalTriggerEl;
+      lastModalTriggerEl = null;
+      try { if (prev && prev.isConnected !== false) prev.focus?.({ preventScroll: true }); } catch { }
+    };
     var closeDirectQueryConfirm = function () {
       pendingDirectConfirmAction = '';
       if (directQueryModal) directQueryModal.hidden = true;
+      restoreModalTriggerFocus();
     };
-    var openDirectQueryConfirm = function (afterAction) {
+    var openDirectQueryConfirm = function (afterAction, triggerEl) {
       pendingDirectConfirmAction = String(afterAction || '');
-      if (directQueryModal) directQueryModal.hidden = false;
+      lastModalTriggerEl = triggerEl || root.activeElement || null;
+      if (directQueryModal) {
+        directQueryModal.hidden = false;
+        try { byId(root, 'ag-ac-dq-confirm-cancel')?.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var closeAddBlockedModal = function () {
       if (addBlockedModal) addBlockedModal.hidden = true;
+      restoreModalTriggerFocus();
     };
-    var openAddBlockedModal = function () {
-      if (addBlockedModal) addBlockedModal.hidden = false;
+    var openAddBlockedModal = function (triggerEl) {
+      lastModalTriggerEl = triggerEl || root.activeElement || null;
+      if (addBlockedModal) {
+        addBlockedModal.hidden = false;
+        try { byId(root, 'ag-ac-add-blocked-cancel')?.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var directQuerySw = byId(root, 'ag-ac-sw-directBackupAccountQuotaQueryEnabled');
     if (directQuerySw) {
