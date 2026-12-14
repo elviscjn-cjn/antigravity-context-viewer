@@ -830,7 +830,26 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         qExpAfterTab = qInp.getAttribute('aria-expanded');
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab };
+      // 验证 #fsp-custpop 开关卡片重绘后精准保焦不掉回 body，Esc 归还给 .fsp-cbtn
+      let custFocusPreserved = false;
+      let custEscReturned = false;
+      const cbtn = document.querySelector('#fsp-pbar .fsp-cbtn');
+      if (cbtn) {
+        cbtn.click();
+        await new Promise((r) => setTimeout(r, 50));
+        const tog = document.querySelector('#fsp-custpop .fsp-ctoggle[data-fsp-ctog="agent-collab"]');
+        if (tog) {
+          tog.focus();
+          tog.click();
+          await new Promise((r) => setTimeout(r, 50));
+          custFocusPreserved = document.activeElement?.getAttribute?.('data-fsp-ctog') === 'agent-collab';
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 50));
+        custEscReturned = Boolean(document.activeElement?.classList?.contains?.('fsp-cbtn'));
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -858,6 +877,8 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.qDescClosed, null, '按 Escape 收起搜索弹层后必须清除 aria-activedescendant');
     assert.equal(res.qExpReopened, 'true', '搜索弹层关闭时按 ArrowDown 必须主动展开弹层');
     assert.equal(res.qExpAfterTab, 'false', '按 Tab 离开搜索框时必须自动收起弹层防止遮挡卡片');
+    assert.equal(res.custFocusPreserved, true, '自定义卡片弹层内切换卡片开关重绘后必须保留焦点在原开关上');
+    assert.equal(res.custEscReturned, true, '按 Esc 关闭自定义卡片弹层后焦点必须归还给 .fsp-cbtn');
   } finally {
     cleanup();
   }

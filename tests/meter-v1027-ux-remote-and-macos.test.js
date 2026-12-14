@@ -1655,3 +1655,54 @@ test('3.35 Issue #242 & #230: MCP initialize 版本协商与 UTF-8 BOM Stdio 兼
   assert.equal(seenSignArgs[0][seenSignArgs[0].length - 1], '/Applications/Antigravity.app', '传给 codesign 的 .app 路径不得携带多余尾斜杠');
   assert.ok(res.manualCmd.includes('"/Applications/Antigravity.app"'));
 });
+
+test('3.36 Issue #242 & #230: MCP 拦截布尔 targetIndex 混淆 + soonestResetAt 优先追踪已消耗池 + macOS resignIfNeeded 尾斜杠归一', async () => {
+  // 1) targetIndex: true 不得经 Number(true)===1 误放行成账号 #1
+  const boolRes = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: true, confirm: true },
+    { allowRemoteSwitch: true, accountsState: buildMockAccountsState() }
+  );
+  assert.equal(boolRes.ok, false);
+  assert.equal(boolRes.code, 'INVALID_TARGET_INDEX');
+
+  // 2) soonestResetAt 优先报告已消耗 (<100%) 池的最早重置时间，避免被 100% 满血池的更早重置时间遮蔽
+  const baseNow = Date.parse('2026-12-14T10:00:00Z');
+  const snap = await mcp.probeAccountsQuotaReadOnly({
+    nowMs: baseNow,
+    accountsState: {
+      accounts: [
+        {
+          email: 'full100@example.com',
+          isActive: false,
+          planTier: 'Pro',
+          quota: { 'shared_gemini_main:5h': { remainingPct: 100, resetAt: '2026-12-14T11:00:00Z' } }
+        },
+        {
+          email: 'used20@example.com',
+          isActive: true,
+          planTier: 'Pro',
+          quota: { 'shared_3p_pool:5h': { remainingPct: 20, resetAt: '2026-12-14T13:00:00Z' } }
+        }
+      ]
+    }
+  });
+  assert.equal(snap.soonestResetAt.pool, 'claude5h', '应优先报告已消耗池 (20%) 的重置时间而非 100% 满血池');
+  assert.equal(snap.soonestResetAt.resetAt, '2026-12-14T13:00:00Z');
+
+  // 3) resignMacAppBundleIfNeeded 对带尾斜杠的 macIntegrity.appBundlePath 同样归一去尾斜杠
+  const seenArgs = [];
+  const res = macUtils.resignMacAppBundleIfNeeded('/Applications/Antigravity.app/', {
+    isMacAppBundle: true,
+    appBundlePath: '/Applications/Antigravity.app///',
+    signatureStatus: 'adhoc'
+  }, {
+    _platform: 'darwin',
+    _execFileSync: (bin, args) => {
+      seenArgs.push(args);
+      return '';
+    }
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.appBundlePath, '/Applications/Antigravity.app');
+  assert.equal(seenArgs[0][seenArgs[0].length - 1], '/Applications/Antigravity.app');
+});

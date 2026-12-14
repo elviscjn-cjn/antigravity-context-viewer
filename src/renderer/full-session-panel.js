@@ -6641,7 +6641,25 @@
       pop.setAttribute?.('aria-hidden', st.custOpen ? 'false' : 'true');
       if (!st.custOpen) return;
       const prevListScroll = pop.querySelector('.fsp-clist')?.scrollTop || 0;
-      const prevInputVal = pop.querySelector('#fsp-cpname')?.value || '';
+      const prevInputEl = pop.querySelector('#fsp-cpname');
+      const prevInputVal = prevInputEl?.value || '';
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      let restoreSel = '';
+      let inputSelStart = null;
+      let inputSelEnd = null;
+      if (curActive && pop.contains?.(curActive)) {
+        if (curActive.id === 'fsp-cpname') {
+          restoreSel = '#fsp-cpname';
+          if (typeof curActive.selectionStart === 'number') inputSelStart = curActive.selectionStart;
+          if (typeof curActive.selectionEnd === 'number') inputSelEnd = curActive.selectionEnd;
+        } else if (curActive.dataset?.fspCtog) {
+          restoreSel = `.fsp-ctoggle[data-fsp-ctog="${curActive.dataset.fspCtog}"]`;
+        } else if (curActive.dataset?.fspCspan) {
+          restoreSel = `.fsp-spb[data-fsp-cspan="${curActive.dataset.fspCspan}"]`;
+        } else if (curActive.dataset?.fspAct) {
+          restoreSel = `[data-fsp-act="${curActive.dataset.fspAct}"]`;
+        }
+      }
       const btn = qs('#fsp-pbar .fsp-cbtn');
       const geom = positionOverlayInRoot(pop, btn, { preferredW: 448, minW: 260, align: 'right' });
       pop.setAttribute('data-compact', geom.width < 430 ? 'true' : 'false');
@@ -6676,6 +6694,15 @@
       pop.innerHTML = html;
       const listEl = pop.querySelector('.fsp-clist');
       if (listEl && prevListScroll > 0) listEl.scrollTop = prevListScroll;
+      if (restoreSel) {
+        const nextFocusEl = pop.querySelector(restoreSel);
+        if (nextFocusEl) {
+          try { nextFocusEl.focus?.({ preventScroll: true }); } catch { }
+          if (restoreSel === '#fsp-cpname' && inputSelStart != null && inputSelEnd != null && typeof nextFocusEl.setSelectionRange === 'function') {
+            try { nextFocusEl.setSelectionRange(inputSelStart, inputSelEnd); } catch { }
+          }
+        }
+      }
     }
 
     const QCAT_KEYS = ['all', 'prompt', 'skill', 'file', 'cmd', 'ev', 'req'];
