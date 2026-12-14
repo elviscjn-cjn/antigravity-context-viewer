@@ -8708,11 +8708,18 @@
       justify-content: center;
       transition: background-color 120ms ease, color 120ms ease;
     }
-    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:hover,
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:hover {
+      color: var(--ag-dms-fg);
+      border-color: var(--ag-dms-border-strong);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:active {
+      transform: scale(0.95);
+    }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-close:focus-visible {
       color: var(--ag-dms-fg);
       border-color: var(--ag-dms-border-strong);
-      outline: none;
+      outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 2px;
     }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-grid {
       display: grid;

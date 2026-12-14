@@ -1556,3 +1556,52 @@ test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(a
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('const wasInFsBar = Boolean(curActive && curActive.closest?.(\'#fsp-fsbar\'))'));
 });
+
+test('v1.0.29 切片51：macOS 拦截短命 fnm_multishells 易失路径并落到持久化 fnm Node + MCP 报错反射脱敏与非法 targetMaskedEmail 拦截 + 展示弹窗关闭焦点环', async () => {
+  const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
+
+  // 1. autostart 跳过易失 ~/Library/Caches/fnm_multishells/<pid>/bin/node，自动落到持久化 fnm/node-versions
+  const volatileFnm = '/Users/dev/Library/Caches/fnm_multishells/8812_1734162000/bin/node';
+  const persistentFnm = '/Users/dev/Library/Application Support/fnm/node-versions/v22.14.0/installation/bin/node';
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath(volatileFnm), true);
+  assert.equal(autostart.isVolatileOrThirdPartyCacheNodePath(persistentFnm), false);
+
+  const picked = autostart.findStandaloneNodePath({
+    platform: 'darwin',
+    homeDir: '/Users/dev',
+    _isElectron: false,
+    _execPath: volatileFnm,
+    env: {
+      PATH: '/Users/dev/Library/Caches/fnm_multishells/8812_1734162000/bin:/usr/bin',
+      FNM_MULTISHELL_PATH: '/Users/dev/Library/Caches/fnm_multishells/8812_1734162000'
+    },
+    _existsSync: (p) => p === volatileFnm || p === '/Users/dev/Library/Application Support/fnm/node-versions' || p === persistentFnm,
+    _readdirSync: (d) => (d === '/Users/dev/Library/Application Support/fnm/node-versions' ? ['v22.14.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === persistentFnm || bin === volatileFnm) return 'v22.14.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(picked, persistentFnm, 'macOS LaunchAgent Node 探测必须跳过 fnm_multishells 临时软链并落到持久化 fnm 安装路径');
+
+  // 2. MCP 报错消息绝不原样反射 OAuth 令牌，并严格拦截非字符串 targetMaskedEmail
+  const badUri = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 401,
+    method: 'resources/read',
+    params: { uri: 'ui://bad?token=ya29.SUPERSECRETTOKEN123456' }
+  });
+  assert.equal(badUri.error?.code, -32002);
+  assert.ok(!String(badUri.error?.message || '').includes('ya29.SUPERSECRETTOKEN'), '未知 URI 报错必须脱敏 OAuth 令牌');
+
+  const badType = await mcp.executeRemoteAccountSwitch(
+    { targetMaskedEmail: { bad: true }, confirm: true },
+    { allowRemoteSwitch: true, accountsState: { accounts: [{ email: 'a@example.com', isActive: false }] } }
+  );
+  assert.equal(badType.ok, false);
+  assert.equal(badType.code, 'INVALID_TARGET_EMAIL');
+
+  // 3. 双模式展示弹窗关闭按钮具备可见 :focus-visible 焦点环与 :active 反馈
+  const crpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
+  assert.ok(crpSrc.includes('.ag-dms-close:focus-visible') && crpSrc.includes('.ag-dms-close:active'));
+});
