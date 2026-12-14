@@ -233,13 +233,48 @@
     setTimeout(() => { try { input.remove(); } catch { } }, 60000);
   }
 
+  function qbFiniteNumOrNull(val) {
+    if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val === 'string' && !val.trim()) return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function qbNormalizeEpochMsOrNull(val) {
+    if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val) || val <= 0) return null;
+      return val < 1e11 ? Math.round(val * 1000) : Math.round(val);
+    }
+    if (typeof val === 'string') {
+      const s = val.trim();
+      if (!s) return null;
+      const num = Number(s);
+      if (Number.isFinite(num) && num > 0) {
+        return num < 1e11 ? Math.round(num * 1000) : Math.round(num);
+      }
+      const parsed = Date.parse(s);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+    return null;
+  }
+
+  function qbNormalizeWindowTag(raw) {
+    const low = String(raw || '').trim().toLowerCase();
+    if (!low) return '';
+    if (low === '5h' || low === 'five_hour' || low === 'five-hour' || low === '5hour' || low === '5_hour' || low === 'fivehour') return '5h';
+    if (low === '7d' || low === 'weekly' || low === '7day' || low === '7_day' || low === 'week') return '7d';
+    if (low === '24h' || low === 'daily' || low === '1d') return '24h';
+    return low;
+  }
+
   function qbFormatWindowDisplayTag(raw) {
     const clean = String(raw || '').trim();
     if (!clean) return '';
-    const low = clean.toLowerCase();
-    if (low === '5h') return '5H';
-    if (low === '7d' || low === 'weekly') return '7D';
-    if (low === '24h' || low === 'daily') return '24H';
+    const norm = qbNormalizeWindowTag(clean);
+    if (norm === '5h') return '5H';
+    if (norm === '7d') return '7D';
+    if (norm === '24h') return '24H';
     if (/^\d+[hdw]$/i.test(clean)) return clean.toUpperCase();
     return clean;
   }
@@ -489,10 +524,11 @@
    * - 真实 pct <= 10 触发红警；pct > 10 且 < 10.5 (如 10.1%) 即使上游 percentText 已被取整为 "10%"，也必须显示 10.1% 等有区别精度
    */
   function qbFormatBoundaryAwarePercent(pct, upstreamPercentText) {
-    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    const pctNum = qbFiniteNumOrNull(pct);
+    if (pctNum === null) {
       return t('quota.time.unknown');
     }
-    const clamped = qbClamp(Number(pct), 0, 100);
+    const clamped = qbClamp(pctNum, 0, 100);
     if (clamped <= 0) return '0%';
     if (clamped < 0.1) return '<0.1%';
     if (clamped < 1) return `${clamped.toFixed(1)}%`;
@@ -533,13 +569,14 @@
       }
       return { ...QB_NO_PERMISSION_SPEC, surfaceTone: 'dark' };
     }
-    if (opts.unknown || pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    const pctNum = qbFiniteNumOrNull(pct);
+    if (opts.unknown || pctNum === null) {
       if (isLight) {
         return { ...QB_UNKNOWN_SPEC, surfaceTone: 'light', digitColor: '#52525B', pillText: '#52525B', pillBg: 'rgba(82, 82, 91, 0.08)', pillBorder: 'rgba(82, 82, 91, 0.22)' };
       }
       return { ...QB_UNKNOWN_SPEC, surfaceTone: 'dark' };
     }
-    const clamped = qbClamp(Number(pct), 0, 100);
+    const clamped = qbClamp(pctNum, 0, 100);
     const step = getDecileStep(clamped);
 
     if (step === 1) {
@@ -617,10 +654,11 @@
    * 精确 20 格分解 (78% -> 15 满格 + 第 16 格 60% 左对齐宽；极小非零保留至少 6% 可见宽)
    */
   function computeCellSpec(pct) {
-    if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    const pctNum = qbFiniteNumOrNull(pct);
+    if (pctNum === null) {
       return { activeCells: 0, fullCells: 0, tailRatio: 0 };
     }
-    const clamped = qbClamp(Number(pct), 0, 100);
+    const clamped = qbClamp(pctNum, 0, 100);
     if (clamped <= 0) {
       return { activeCells: 0, fullCells: 0, tailRatio: 0 };
     }
@@ -700,17 +738,19 @@
    */
   function qbComputePaceLabel(pct, benchmarkPct, opts = {}) {
     if (opts.noPermission) return t('quota.state.no_permission');
-    if (opts.unknown || pct === null || pct === undefined || !Number.isFinite(Number(pct))) {
+    const pctNum = qbFiniteNumOrNull(pct);
+    if (opts.unknown || pctNum === null) {
       return t('quota.state.unknown');
     }
-    const rawPct = qbClamp(Number(pct), 0, 100);
+    const rawPct = qbClamp(pctNum, 0, 100);
     if (rawPct <= 0) return t('quota.board.paceExhausted');
     if (rawPct <= 10) return t('quota.board.paceRedAlert');
-    if (benchmarkPct === null || benchmarkPct === undefined || !Number.isFinite(Number(benchmarkPct))) {
+    const benchNum = qbFiniteNumOrNull(benchmarkPct);
+    if (benchNum === null) {
       return t('quota.board.paceNoBaseline');
     }
     const p = Math.round(rawPct);
-    const b = Math.round(qbClamp(Number(benchmarkPct), 0, 100));
+    const b = Math.round(qbClamp(benchNum, 0, 100));
     const diff = p - b;
     if (diff >= 10) return `${t('quota.pace.surplus')} +${diff}%`;
     if (diff >= -4) return diff === 0 ? t('quota.pace.balanced') : `${t('quota.pace.balanced')} ${diff > 0 ? '+' : ''}${diff}%`;
@@ -885,10 +925,21 @@
    */
   function buildQuotaBoardItemsFromView(view, nowMs, opts = {}) {
     const pools = Array.isArray(view?.pools) ? view.pools.filter(Boolean) : [];
+    const safeNowMs = qbNormalizeEpochMsOrNull(nowMs) ?? Date.now();
     const paceSuppressed = Boolean(opts.paceSuppressed);
     const coreRef = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : (globalThis.__AGContextMeterCore || null);
 
-    const isGeminiPool = (p) => {
+    // 独立池（Carbon / Argon）不得抢占 Gemini 主池位置，固定进入 extraPools 独立展示
+    const isStandaloneGeminiVariant = (p) => {
+      const pk = String(p?.poolKey || '').toLowerCase();
+      if (pk.includes('carbon') || pk.includes('argon') || pk.includes('m670') || pk.includes('m417') || pk.includes('m668')) return true;
+      return (p?.buckets || []).some(b => {
+        const bid = String(b?.bucketId || '').toLowerCase();
+        return bid.includes('carbon') || bid.includes('argon') || bid.includes('m670') || bid.includes('m417') || bid.includes('m668');
+      });
+    };
+    const isGeminiMainPool = (p) => {
+      if (isStandaloneGeminiVariant(p)) return false;
       const pk = String(p?.poolKey || '').toLowerCase();
       if (pk === 'shared_gemini_main' || pk.includes('gemini')) return true;
       return (p?.buckets || []).some(b => String(b?.bucketId || '').toLowerCase().includes('gemini'));
@@ -902,18 +953,27 @@
       });
     };
 
-    const geminiPool = pools.find(isGeminiPool) || null;
-    const sharedPool = pools.find(p => p !== geminiPool && isShared3pPool(p)) || null;
+    const geminiPool = pools.find(p => String(p?.poolKey || '').toLowerCase() === 'shared_gemini_main')
+      || pools.find(isGeminiMainPool)
+      || null;
+    const sharedPool = pools.find(p => p !== geminiPool && String(p?.poolKey || '').toLowerCase() === 'shared_3p_pool')
+      || pools.find(p => p !== geminiPool && isShared3pPool(p))
+      || null;
     const extraPools = pools.filter(p => p !== geminiPool && p !== sharedPool);
 
     const findBucketByWindow = (pool, targetWin) => {
       if (!pool || !Array.isArray(pool.buckets)) return null;
+      const wantedTag = qbNormalizeWindowTag(targetWin);
       return pool.buckets.find(b => {
-        const wk = String(b?.windowKey || '').toLowerCase();
-        const ws = String(b?.windowShort || '').toLowerCase();
+        const wk = qbNormalizeWindowTag(b?.windowKey);
+        const ws = qbNormalizeWindowTag(b?.windowShort);
         const bid = String(b?.bucketId || '').toLowerCase();
-        if (targetWin === 'weekly') return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
-        if (targetWin === '5h') return wk === '5h' || ws === '5h' || bid.includes('5h');
+        if (wantedTag === '7d') {
+          return wk === '7d' || ws === '7d' || bid.includes('weekly') || bid.includes('7d') || bid.includes('7day');
+        }
+        if (wantedTag === '5h') {
+          return wk === '5h' || ws === '5h' || bid.includes('5h') || bid.includes('five_hour') || bid.includes('five-hour') || bid.includes('5hour');
+        }
         return false;
       }) || null;
     };
@@ -932,10 +992,10 @@
       defaultTotalSec,
       isCurrentPool
     }) => {
-      const noPermission = Boolean(pool?.noPermission);
-      const rawFrac = (!noPermission && bucket && bucket.remainingFraction !== null && bucket.remainingFraction !== undefined && Number.isFinite(Number(bucket.remainingFraction)))
-        ? qbClamp(Number(bucket.remainingFraction), 0, 1)
-        : null;
+      const normWindowTag = qbNormalizeWindowTag(windowTag) || String(windowTag || '').toLowerCase();
+      const noPermission = Boolean(pool?.noPermission || String(pool?.status || '').trim().toLowerCase() === 'no_permission');
+      const rawFracNum = !noPermission ? qbFiniteNumOrNull(bucket?.remainingFraction) : null;
+      const rawFrac = rawFracNum !== null ? qbClamp(rawFracNum, 0, 1) : null;
       const unknown = !noPermission && rawFrac === null;
       const pct = rawFrac === null ? null : rawFrac * 100;
       const percentText = noPermission
@@ -947,19 +1007,26 @@
           ? coreRef.inferQuotaWindowDurationMs(bucket.windowKey, bucket.bucketId)
           : defaultTotalSec * 1000)
         : defaultTotalSec * 1000;
-      const totalSec = Math.max(1, Math.round((Number(inferredDurationMs) || defaultTotalSec * 1000) / 1000));
+      const totalSec = Math.max(1, Math.round((qbFiniteNumOrNull(inferredDurationMs) || defaultTotalSec * 1000) / 1000));
 
-      const hasResetTime = Boolean(!noPermission && bucket?.hasResetTime && Number.isFinite(Number(bucket.resetAtMs)));
-      const resetAtMs = hasResetTime ? Number(bucket.resetAtMs) : null;
-      const remainMs = hasResetTime ? Math.max(0, resetAtMs - nowMs) : null;
+      const parsedResetAtMs = !noPermission && bucket && bucket.hasResetTime !== false
+        ? (qbNormalizeEpochMsOrNull(bucket.resetAtMs)
+          ?? qbNormalizeEpochMsOrNull(bucket.resetTimeIso ?? bucket.resetTime ?? bucket.reset_time))
+        : null;
+      const hasResetTime = Boolean(parsedResetAtMs !== null);
+      const resetAtMs = hasResetTime ? parsedResetAtMs : null;
+      const remainMs = hasResetTime ? Math.max(0, resetAtMs - safeNowMs) : null;
       const remainSec = remainMs === null ? null : Math.floor(remainMs / 1000);
       const cleanResetAt = hasResetTime ? qbNormalizeResetTimeText(bucket?.resetTimeText) : '';
       const resetAt = cleanResetAt || null;
 
       let benchmarkPct = null;
       if (!noPermission && !unknown && !paceSuppressed && hasResetTime && totalSec > 0) {
-        if (bucket?.pace && bucket.pace.available && Number.isFinite(Number(bucket.pace.timeRemaining))) {
-          benchmarkPct = qbClamp(Number(bucket.pace.timeRemaining) * 100, 0, 100);
+        const paceTimeRem = bucket?.pace && bucket.pace.available
+          ? qbFiniteNumOrNull(bucket.pace.timeRemaining)
+          : null;
+        if (paceTimeRem !== null) {
+          benchmarkPct = qbClamp(paceTimeRem * 100, 0, 100);
         } else {
           benchmarkPct = qbClamp((remainSec / totalSec) * 100, 0, 100);
         }
@@ -984,7 +1051,7 @@
         const remainPctInt = Math.round(qbClamp((remainSec / totalSec) * 100, 0, 100));
         if (remainMs <= 0) {
           resetSubtext = `${t('quota.resetPassReason')} · ${t('quota.pace.timeLeft', { pct: remainPctInt })}`;
-        } else if (windowTag === '7d' && totalHoursFloor >= 1) {
+        } else if (normWindowTag === '7d' && totalHoursFloor >= 1) {
           resetSubtext = t('quota.board.resetSubtextWeekly', {
             countdown: compactCountdown,
             hours: totalHoursFloor,
@@ -1010,17 +1077,17 @@
       const tokenCaption = qbStripParensForDisplay(rawTokenCaption);
 
       // 清理所有行级「同池共用」徽标，仅保留大写 5H/7D 周期标签与当前使用标记，内部 windowKey 沿用原协议
-      const displayWindowTag = qbFormatWindowDisplayTag(windowTag);
+      const displayWindowTag = qbFormatWindowDisplayTag(normWindowTag || windowTag);
       const badges = [{ label: displayWindowTag, shared: false }];
       if (isCurrentPool) {
         badges.push({ label: t('quota.current.tag'), shared: false, isCurrent: true });
       }
 
       let weeklyPacingWarnText = '';
-      if (windowTag === '7d' && !noPermission && !unknown && !paceSuppressed && hasResetTime && resetAtMs > nowMs && pct > 0) {
+      if (normWindowTag === '7d' && !noPermission && !unknown && !paceSuppressed && hasResetTime && resetAtMs > safeNowMs && pct > 0) {
         const coreApi = typeof globalThis !== 'undefined' ? globalThis.__AGContextMeterCore : null;
         const pacing = coreApi && typeof coreApi.computeWeeklyQuotaPacing === 'function'
-          ? coreApi.computeWeeklyQuotaPacing({ remainingPct: pct, resetAtMs, nowMs })
+          ? coreApi.computeWeeklyQuotaPacing({ remainingPct: pct, resetAtMs, nowMs: safeNowMs })
           : null;
         if (pacing && pacing.warnEarlyExhaust) {
           weeklyPacingWarnText = t('quota.weeklyPacingWarn', {
@@ -1038,7 +1105,7 @@
         groupSubtitle,
         poolKey: pool?.poolKey || null,
         bucketId: bucket?.bucketId || null,
-        windowKey: windowTag === '7d' ? 'weekly' : '5h',
+        windowKey: normWindowTag === '7d' ? 'weekly' : (normWindowTag === '5h' ? '5h' : (normWindowTag === '24h' ? 'daily' : (bucket?.windowKey || '5h'))),
         title,
         badges,
         pct,
@@ -1130,13 +1197,19 @@
       const epTitle = qbStripParensForDisplay(ep.title || ep.poolKey || t('quota.board.extraGroupTitle'));
       const epIsShared = Boolean((ep.models || []).length > 1);
       const sortedBuckets = [...epBuckets].sort((a, b) => {
-        const order = w => (w === 'weekly' ? 0 : (w === '5h' ? 1 : 2));
-        return order(a?.windowKey) - order(b?.windowKey);
+        const order = bk => {
+          const tag = qbNormalizeWindowTag(bk?.windowKey || bk?.windowShort);
+          return tag === '7d' ? 0 : (tag === '5h' ? 1 : 2);
+        };
+        return order(a) - order(b);
       });
       for (let bIdx = 0; bIdx < sortedBuckets.length; bIdx++) {
         const b = sortedBuckets[bIdx];
-        const isWeekly = b?.windowKey === 'weekly' || b?.windowShort === '7d';
-        const winTag = b?.windowShort || (isWeekly ? '7d' : (b?.windowKey === '5h' ? '5h' : '24h'));
+        const bTag = qbNormalizeWindowTag(b?.windowKey || b?.windowShort);
+        const bidLow = String(b?.bucketId || '').toLowerCase();
+        const isWeekly = bTag === '7d' || bidLow.includes('weekly') || bidLow.includes('7d') || bidLow.includes('7day');
+        const is5h = bTag === '5h' || bidLow.includes('5h') || bidLow.includes('five_hour') || bidLow.includes('five-hour');
+        const winTag = isWeekly ? '7d' : (is5h ? '5h' : (b?.windowShort || '24h'));
         const rowId = `${epGroupId}-${b?.bucketId || b?.windowKey || bIdx}`;
         items.push(buildRowItem({
           rowId,
@@ -1149,7 +1222,7 @@
           isShared: epIsShared,
           pool: ep,
           bucket: b,
-          defaultTotalSec: isWeekly ? 7 * 86400 : 5 * 3600,
+          defaultTotalSec: isWeekly ? 7 * 86400 : (is5h ? 5 * 3600 : 86400),
           isCurrentPool: Boolean(currentPoolKey && ep.poolKey === currentPoolKey)
         }));
       }
