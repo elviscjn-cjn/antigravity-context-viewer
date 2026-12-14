@@ -862,7 +862,8 @@ test('2. 真实无头 Chromium 全场景逐点点击验收: 四界面 studio 零
     assert.equal(studioGeom.studioActiveAttr, 'true', '完整工作台页签必须高亮 data-active="true"');
     assert.equal(studioGeom.studioAriaSelected, 'true', '完整工作台页签必须 aria-selected="true"');
     assert.equal(studioGeom.panelHidden, false, '完整工作台 #panel 必须可见');
-    assert.equal(studioGeom.versionText, '1.0.32', `顶栏版本号必须显示为 1.0.32，实测="${studioGeom.versionText}"`);
+    const pkgVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    assert.equal(studioGeom.versionText, pkgVersion, `顶栏版本号必须显示为 ${pkgVersion}，实测="${studioGeom.versionText}"`);
     assert.equal(studioGeom.pageActionsDisplay, 'none', '四界面横条可见时 #dock-page-actions 必须彻底隐藏');
     assert.equal(studioGeom.pageActionsHeight, 0, '四界面横条可见时 #dock-page-actions 占位高度必须为 0px');
     assert.equal(studioGeom.pageBackDisplay, 'none', '四界面横条可见时 #btn-dock-page-back 必须彻底隐藏');

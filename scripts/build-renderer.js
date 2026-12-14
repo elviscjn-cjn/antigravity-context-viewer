@@ -208,6 +208,17 @@ function buildRenderer(options = {}) {
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
   const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
   const pluginGate = readOptionalRendererModule('plugin-gate.js');
+  let externalModelsUi = readOptionalRendererModule('external-models-ui.js');
+  const modelIconsLib = require(path.join(rootDir, 'lib', 'model-icons.js'));
+  if (externalModelsUi && modelIconsLib?.MODEL_ICON_SPRITE) {
+    externalModelsUi = externalModelsUi.replace(
+      "/* @INSERT_MODEL_ICON_SPRITE */ ''",
+      () => JSON.stringify(modelIconsLib.MODEL_ICON_SPRITE)
+    );
+  }
+  const modelIconsRuntimeBlock = (!isIdeTarget && modelIconsLib?.installModelIcons && modelIconsLib?.MODEL_ICON_SPRITE)
+    ? `const __CV_MODEL_ICON_SPRITE__ = ${JSON.stringify(modelIconsLib.MODEL_ICON_SPRITE)};\n  const __cvInstallModelIcons = ${modelIconsLib.installModelIcons.toString()};`
+    : `const __CV_MODEL_ICON_SPRITE__ = '';\n  const __cvInstallModelIcons = null;`;
   let mainTemplate = readVerifiedRendererSource(effSrcDir, 'main.js');
   if (!mainTemplate.trim()) throw new Error('Renderer entry point is empty: ' + path.join(effSrcDir, 'main.js'));
   const hostTransportDir = fs.existsSync(path.join(effSrcDir, 'host-transport.js')) ? effSrcDir : srcDir;
@@ -290,6 +301,8 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_RIGHT_PANE_SESSION_MODULE */', () => rightPaneSession)
     .replace('  /* @INSERT_FULL_SESSION_PANEL_MODULE */', () => fullSessionPanel)
     .replace('  /* @INSERT_COMPACT_RIGHT_PANE_MODULE */', () => compactRightPane)
+    .replace('  /* @INSERT_EXTERNAL_MODELS_UI_MODULE */', () => externalModelsUi)
+    .replace('  /* @INSERT_MODEL_ICONS_RUNTIME */', () => modelIconsRuntimeBlock)
     .replace('  /* @INSERT_HEATMAP_MODULE */', () => heatmap)
     .replace('__AG_ANTIGRAVITY_COLOR_SVG_DATA_URI__', () => antigravitySvgDataUri);
 

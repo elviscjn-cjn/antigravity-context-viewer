@@ -3854,7 +3854,10 @@ function createHostSettingsController(deps = {}) {
     const baseCss = typeof buildNativeSettingsPageCss === 'function'
       ? buildNativeSettingsPageCss()
       : ':host { display: block; width: 100%; height: auto; overflow: visible; }';
-    const cssText = `${baseCss}\n${buildHostModelsPageCss()}`;
+    const extModelsCss = typeof buildExternalModelsCenterCss === 'function'
+      ? buildExternalModelsCenterCss()
+      : '';
+    const cssText = `${baseCss}\n${buildHostModelsPageCss()}\n${extModelsCss}`;
     const htmlText = `
 <section id="ag-md-root" class="ag-ns-page ag-models-page" aria-label="${t('tab.models')}">
   <header class="ag-ns-header">

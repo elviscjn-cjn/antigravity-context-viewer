@@ -31721,6 +31721,12 @@
     renderModelListGroup(products);
     renderModelDetailCard(currentProd);
     renderPresetSelectionUI();
+    try {
+      if (typeof externalModelsCtrl !== 'undefined' && externalModelsCtrl) {
+        externalModelsCtrl.render();
+        void externalModelsCtrl.load(false);
+      }
+    } catch { }
   }
 
   function recordObservationFromSummary(summary, convoId, opts = {}) {
@@ -34296,6 +34302,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { sidebarQuickPinCtrl?.setLang?.(nextLang); } catch { }
     try { codeBlockCollapseCtrl?.setLang?.(nextLang); } catch { }
     try { rightPaneNativePopoverBridgeCtrl?.setLang?.(nextLang); } catch { }
+    try { externalModelsCtrl?.render?.(); } catch { }
+    try { modelPickerIconsHandle?.repaint?.(); } catch { }
     try { syncOverviewModeToggle?.(); } catch { }
     try { syncCompactRightPaneAndTopbar?.({ force: true }); } catch { }
     try { window?.AGPresetBoardUpgrades?.setLang?.(nextLang); } catch { }
@@ -40473,6 +40481,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   /* @INSERT_HEATMAP_MODULE */
+  /* @INSERT_EXTERNAL_MODELS_UI_MODULE */
+  /* @INSERT_MODEL_ICONS_RUNTIME */
   /* @INSERT_DASHBOARD_GRID_MODULE */
   /* @INSERT_NEXT_PROMPT_MODULE */
   /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */
@@ -45795,7 +45805,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_FULL_SESSION_PANEL_MODULE */
   /* @INSERT_COMPACT_RIGHT_PANE_MODULE */
 
-  let fullSessionPanelCtrl = null;
+  var fullSessionPanelCtrl = null;
   let fullPanelLayoutPersistTimer = null;
   function persistFullPanelLayoutDebounced(payload) {
     if (fullPanelLayoutPersistTimer) {
@@ -50967,7 +50977,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function ensurePageDockLayoutObserver() {
     if (typeof document === 'undefined') return;
-    if (!pageDockWinResizeBound && typeof window !== 'undefined') {
+    if (!pageDockWinResizeBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       pageDockWinResizeBound = true;
       const onWinResize = () => {
         if (state.disposed) return;
@@ -52120,10 +52130,23 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function currentSwarmConversationId() {
+    const isUuidLike = (v) => /^[0-9a-f-]{8,}$/i.test(String(v || '').trim());
+    try {
+      const domViews = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function'
+        ? Array.from(document.querySelectorAll('[data-testid="conversation-view"][data-cascade-id]'))
+        : [];
+      const focused = domViews.find((v) => v.getAttribute('data-focused') === 'true') || domViews[0];
+      const domId = String(focused?.getAttribute?.('data-cascade-id') || '').trim();
+      if (isUuidLike(domId)) return domId;
+    } catch (err) { }
+    try {
+      const routeKey = String(sessionViewsActiveRouteKey || '').trim();
+      if (isUuidLike(routeKey)) return routeKey;
+    } catch (err) { }
     try {
       const st = (typeof state !== 'undefined' && state) || {};
       const id = String(st.activeConversationId || st.conversationId || st.route || '').trim();
-      if (/^[0-9a-f-]{8,}$/i.test(id)) return id;
+      if (isUuidLike(id)) return id;
     } catch (err) { }
     try {
       const m = /\/c\/([0-9a-f-]{8,})/i.exec(String(location.pathname || ''));
@@ -52272,31 +52295,476 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (m) {
         m.lastThemeSig = `${themeName}|${bg}|${cssVariables['--primary'] || ''}`;
       }
+      // 同步刷新官方原生空态或磁盘摘要视图的主题色板
+      try {
+        const collabPane = sessionViewContainers.collab;
+        const emptyEl = collabPane?.querySelector?.('.om-swarm-official-empty, .om-swarm-disk-board');
+        if (emptyEl && emptyEl.style) {
+          emptyEl.setAttribute('data-theme', themeName);
+          emptyEl.style.setProperty('--sw-bg', bg);
+          emptyEl.style.setProperty('--sw-fg', cssVariables['--foreground'] || (isDark ? '#f1f1f4' : '#1c1917'));
+          emptyEl.style.setProperty('--sw-fg-muted', cssVariables['--muted-foreground'] || (isDark ? '#9a9aa6' : '#63646b'));
+          emptyEl.style.setProperty('--sw-card', cssVariables['--card'] || (isDark ? '#1c1c20' : '#ffffff'));
+          emptyEl.style.setProperty('--sw-border', cssVariables['--border'] || (isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'));
+          emptyEl.style.setProperty('--sw-primary', cssVariables['--primary'] || (isDark ? '#60a5fa' : '#2563eb'));
+          emptyEl.style.background = bg;
+          emptyEl.style.colorScheme = themeName;
+        }
+      } catch { }
       return true;
     } catch {
       return false;
     }
   }
 
-  function tryMountNativeSwarmView() {
+  let cachedSwarmPluginUrl = '';
+  function stripSwarmSessionParamsKeepAuth(rawUrl) {
+    const str = String(rawUrl || '').trim();
+    if (!str) return '';
     try {
-      // 已挂载的 iframe 不属于当前会话（例如会话切换漏掉了清理）时先丢弃，不复用旧会话的编队
+      const u = new URL(str);
+      u.searchParams.delete('conversationId');
+      u.searchParams.delete('theme');
+      u.hash = '';
+      return u.toString();
+    } catch {
+      return str.split('?')[0];
+    }
+  }
+  let lastSwarmRenderedConvId = '';
+  let swarmColdstartStyleInjected = false;
+
+  function ensureSwarmOfficialEmptyStyles(doc) {
+    if (swarmColdstartStyleInjected || !doc) return;
+    if (doc.getElementById('om-swarm-official-empty-style')) {
+      swarmColdstartStyleInjected = true;
+      return;
+    }
+    try {
+      const style = doc.createElement('style');
+      style.id = 'om-swarm-official-empty-style';
+      style.textContent = `
+        @keyframes omSwarmPulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.42; transform: scale(0.84); }
+        }
+        .om-swarm-official-empty {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          min-height: 260px;
+          flex: 1 1 auto;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          padding: 32px 24px;
+          box-sizing: border-box;
+          text-align: center;
+          background: var(--sw-bg, #141416);
+          color: var(--sw-fg, #f1f1f4);
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          user-select: none;
+        }
+        .om-swarm-official-icon {
+          width: 52px;
+          height: 52px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 14px;
+          background: color-mix(in srgb, var(--sw-fg, #f1f1f4) 6%, transparent);
+          border: 1px solid var(--sw-border, rgba(255, 255, 255, 0.1));
+          color: var(--sw-fg-muted, #9a9aa6);
+          margin-bottom: 2px;
+        }
+        .om-swarm-official-title {
+          font-size: 14px;
+          font-weight: 600;
+          line-height: 1.4;
+          letter-spacing: -0.01em;
+          color: var(--sw-fg, #f1f1f4);
+          margin: 0;
+        }
+        .om-swarm-official-hint {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 12px;
+          line-height: 1.4;
+          color: var(--sw-fg-muted, #9a9aa6);
+          margin: 0;
+        }
+        .om-swarm-official-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          background: #10b981;
+          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+          animation: omSwarmPulse 2s ease-in-out infinite;
+          flex: none;
+        }
+        .om-swarm-disk-board {
+          width: 100%;
+          height: 100%;
+          flex: 1 1 auto;
+          padding: 20px 24px;
+          box-sizing: border-box;
+          overflow-y: auto;
+          background: var(--sw-bg, #141416);
+          color: var(--sw-fg, #f1f1f4);
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .om-swarm-disk-card {
+          max-width: 680px;
+          margin: 0 auto;
+          padding: 16px 18px;
+          border-radius: 12px;
+          border: 1px solid var(--sw-border, rgba(255,255,255,0.1));
+          background: var(--sw-card, #1c1c20);
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .om-swarm-disk-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .om-swarm-disk-title {
+          font-size: 15px;
+          font-weight: 600;
+          color: var(--sw-fg, #f1f1f4);
+        }
+        .om-swarm-disk-meta {
+          font-size: 12px;
+          color: var(--sw-fg-muted, #9a9aa6);
+        }
+        .om-swarm-disk-members {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+          gap: 8px;
+        }
+        .om-swarm-disk-member {
+          padding: 9px 11px;
+          border-radius: 8px;
+          border: 1px solid var(--sw-border, rgba(255,255,255,0.08));
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 12px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .om-swarm-official-dot { animation: none; }
+        }
+      `;
+      (doc.head || doc.documentElement).appendChild(style);
+      swarmColdstartStyleInjected = true;
+    } catch { }
+  }
+
+  /**
+   * 渲染官方 1:1 像素级 Swarm 原生空态（对齐 builtin/plugins/swarm/sidecars/swarm_board）。
+   */
+  function renderOfficialSwarmEmptyState(pane, isDarkArg, cssVarsArg) {
+    if (!pane) return;
+    const doc = pane.ownerDocument || document;
+    ensureSwarmOfficialEmptyStyles(doc);
+    const isDark = typeof isDarkArg === 'boolean' ? isDarkArg : resolveEffectiveSwarmDarkMode();
+    const cssVars = cssVarsArg || collectHostSwarmThemeVariables(isDark);
+    const themeName = isDark ? 'dark' : 'light';
+    const bg = cssVars['--background'] || (isDark ? '#141416' : '#f7f7f8');
+    const fg = cssVars['--foreground'] || (isDark ? '#f1f1f4' : '#1c1917');
+    const fgMuted = cssVars['--muted-foreground'] || (isDark ? '#9a9aa6' : '#63646b');
+    const border = cssVars['--border'] || (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.08)');
+    const primary = cssVars['--primary'] || (isDark ? '#60a5fa' : '#2563eb');
+
+    pane.hidden = false;
+    pane.replaceChildren();
+    const wrap = doc.createElement('div');
+    wrap.className = 'om-swarm-official-empty';
+    wrap.setAttribute('data-om-swarm-state', 'official-empty');
+    wrap.setAttribute('data-testid', 'swarm-official-empty-state');
+    wrap.setAttribute('data-theme', themeName);
+    wrap.setAttribute('role', 'status');
+    wrap.style.setProperty('--sw-bg', bg);
+    wrap.style.setProperty('--sw-fg', fg);
+    wrap.style.setProperty('--sw-fg-muted', fgMuted);
+    wrap.style.setProperty('--sw-border', border);
+    wrap.style.setProperty('--sw-primary', primary);
+    wrap.style.background = bg;
+    wrap.style.colorScheme = themeName;
+
+    const iconBox = doc.createElement('div');
+    iconBox.className = 'om-swarm-official-icon';
+    iconBox.setAttribute('aria-hidden', 'true');
+    iconBox.innerHTML = `<svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="16" cy="7.5" r="3.2" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="7.5" cy="22.5" r="3.2" stroke="currentColor" stroke-width="1.8" />
+      <circle cx="24.5" cy="22.5" r="3.2" stroke="currentColor" stroke-width="1.8" />
+      <path d="M14.2 10.2L9.3 19.6M17.8 10.2L22.7 19.6M11 22.5H21" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.5 2.5" stroke-linecap="round" />
+      <circle cx="16" cy="17" r="2.2" fill="#F59E0B" />
+    </svg>`;
+
+    const title = doc.createElement('div');
+    title.className = 'om-swarm-official-title';
+    title.setAttribute('data-testid', 'swarm-empty-title');
+    title.textContent = 'No Swarm in this conversation';
+
+    const hint = doc.createElement('div');
+    hint.className = 'om-swarm-official-hint';
+    hint.setAttribute('data-testid', 'swarm-empty-hint');
+    const dot = doc.createElement('span');
+    dot.className = 'om-swarm-official-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const hintText = doc.createElement('span');
+    hintText.textContent = 'Watching for a swarm';
+    hint.appendChild(dot);
+    hint.appendChild(hintText);
+
+    wrap.appendChild(iconBox);
+    wrap.appendChild(title);
+    wrap.appendChild(hint);
+    pane.appendChild(wrap);
+  }
+
+  /**
+   * 离线/纯浏览器降级编队看板：当磁盘确认 hasSwarm=true 但无可达 sidecar iframe 时，展示真实磁盘成员与消息摘要。
+   */
+  function renderSwarmDiskFallbackBoard(pane, status, isDarkArg, cssVarsArg) {
+    if (!pane) return;
+    const doc = pane.ownerDocument || document;
+    ensureSwarmOfficialEmptyStyles(doc);
+    const isDark = typeof isDarkArg === 'boolean' ? isDarkArg : resolveEffectiveSwarmDarkMode();
+    const cssVars = cssVarsArg || collectHostSwarmThemeVariables(isDark);
+    const themeName = isDark ? 'dark' : 'light';
+    const bg = cssVars['--background'] || (isDark ? '#141416' : '#f7f7f8');
+    const fg = cssVars['--foreground'] || (isDark ? '#f1f1f4' : '#1c1917');
+    const fgMuted = cssVars['--muted-foreground'] || (isDark ? '#9a9aa6' : '#63646b');
+    const cardBg = cssVars['--card'] || (isDark ? '#1c1c20' : '#ffffff');
+    const border = cssVars['--border'] || (isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.08)');
+    const summary = status?.boardSummary || { title: 'Swarm', memberCount: 0, messageCount: 0, members: [] };
+
+    pane.hidden = false;
+    pane.replaceChildren();
+    const wrap = doc.createElement('div');
+    wrap.className = 'om-swarm-disk-board';
+    wrap.setAttribute('data-om-swarm-state', 'disk-summary');
+    wrap.setAttribute('data-testid', 'swarm-disk-board-fallback');
+    wrap.setAttribute('data-theme', themeName);
+    wrap.style.setProperty('--sw-bg', bg);
+    wrap.style.setProperty('--sw-fg', fg);
+    wrap.style.setProperty('--sw-fg-muted', fgMuted);
+    wrap.style.setProperty('--sw-card', cardBg);
+    wrap.style.setProperty('--sw-border', border);
+
+    const card = doc.createElement('div');
+    card.className = 'om-swarm-disk-card';
+    const head = doc.createElement('div');
+    head.className = 'om-swarm-disk-head';
+    const titleEl = doc.createElement('div');
+    titleEl.className = 'om-swarm-disk-title';
+    titleEl.textContent = summary.title || 'Swarm';
+    const metaEl = doc.createElement('div');
+    metaEl.className = 'om-swarm-disk-meta';
+    metaEl.textContent = `${summary.memberCount || 0} members · ${summary.messageCount || 0} messages`;
+    head.appendChild(titleEl);
+    head.appendChild(metaEl);
+    card.appendChild(head);
+
+    if (Array.isArray(summary.members) && summary.members.length > 0) {
+      const list = doc.createElement('div');
+      list.className = 'om-swarm-disk-members';
+      for (const m of summary.members) {
+        const item = doc.createElement('div');
+        item.className = 'om-swarm-disk-member';
+        const nm = doc.createElement('strong');
+        nm.textContent = m.name || 'worker';
+        const st = doc.createElement('span');
+        st.style.color = fgMuted;
+        st.textContent = m.status || 'active';
+        item.appendChild(nm);
+        item.appendChild(st);
+        list.appendChild(item);
+      }
+      card.appendChild(list);
+    }
+    wrap.appendChild(card);
+    pane.appendChild(wrap);
+  }
+
+  async function fetchSwarmSessionStatus(convId) {
+    try {
+      const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+      const wrapped = await callBackendWithPriority({
+        ipcCall: typeof api?.getSwarmSessionStatus === 'function'
+          ? () => api.getSwarmSessionStatus({ conversationId: convId || '' })
+          : null,
+        liveRoute: '/api/swarm-session-status',
+        liveBody: { conversationId: convId || '' }
+      });
+      const res = (wrapped && typeof wrapped === 'object' && Object.prototype.hasOwnProperty.call(wrapped, 'result'))
+        ? wrapped.result
+        : wrapped;
+      if (res && typeof res === 'object' && res.ok !== false) return res;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function mountNativeSwarmIframeWithUrl(slotUrl, opts = {}) {
+    if (!slotUrl || !sessionViewsStageEl || activeSessionViewTab !== 'collab') return false;
+    const doc = sessionViewsStageEl.ownerDocument || document;
+    const convId = String(opts.convId || currentSwarmConversationId() || '').trim();
+    const slotId = opts.slotId || 'swarm/swarm_board';
+    const wv = opts.hostSlotEl || null;
+    const revealOnLoad = opts.revealOnLoad === true;
+    const dark = resolveEffectiveSwarmDarkMode();
+    const initThemeName = dark ? 'dark' : 'light';
+    const initThemeVars = collectHostSwarmThemeVariables(dark);
+    const initBg = initThemeVars['--background'] || (dark ? '#141416' : '#f7f7f8');
+    let frameUrl = slotUrl;
+    try {
+      const u = new URL(slotUrl);
+      if (convId) u.searchParams.set('conversationId', convId);
+      u.searchParams.set('theme', initThemeName);
+      frameUrl = u.toString();
+    } catch (err) { }
+
+    const logDiag = (payload) => {
+      try {
+        if (window.contextMeterAPI && typeof window.contextMeterAPI.probeDiag === 'function') {
+          window.contextMeterAPI.probeDiag(payload).catch(() => { });
+        }
+      } catch (err) { }
+    };
+
+    const holder = doc.createElement('div');
+    holder.setAttribute('data-om-native-swarm', 'true');
+    holder.setAttribute('data-theme', initThemeName);
+    holder.style.cssText = `position:absolute;inset:0;display:flex;flex-direction:column;background:${initBg};color-scheme:${initThemeName};z-index:2;overflow:hidden;${revealOnLoad ? 'opacity:0;pointer-events:none;transition:opacity 180ms cubic-bezier(0.23,1,0.32,1);' : ''}`;
+    const frame = doc.createElement('iframe');
+    frame.setAttribute('data-om-swarm-frame', 'true');
+    frame.setAttribute('data-theme', initThemeName);
+    frame.setAttribute('title', 'Swarm');
+    frame.setAttribute('src', frameUrl);
+    frame.style.cssText = `border:0;width:100%;height:100%;flex:1 1 auto;display:block;background:${initBg};color-scheme:${initThemeName};`;
+
+    const themeTimers = [];
+    const scheduleThemeSync = () => {
+      pushThemeToNativeSwarmFrame({ frame, holder });
+      for (const delayMs of [50, 220, 600]) {
+        const tid = setTimeout(() => {
+          if (nativeSwarmMount && nativeSwarmMount.frame === frame) {
+            pushThemeToNativeSwarmFrame({ frame, holder });
+          }
+        }, delayMs);
+        themeTimers.push(tid);
+      }
+    };
+    frame.addEventListener('load', () => {
+      try { scheduleThemeSync(); } catch { }
+      if (revealOnLoad && nativeSwarmMount && nativeSwarmMount.frame === frame) {
+        try {
+          holder.style.opacity = '1';
+          holder.style.pointerEvents = 'auto';
+          const cp = sessionViewContainers.collab;
+          if (cp) cp.hidden = true;
+        } catch { }
+      }
+      try {
+        const r = frame.getBoundingClientRect();
+        logDiag({ mount: 'frame-load', slotId, convId, url: frameUrl.slice(0, 200), rect: { w: Math.round(r.width), h: Math.round(r.height) } });
+      } catch (err) { logDiag({ mount: 'frame-load', slotId, convId, url: frameUrl.slice(0, 200) }); }
+    });
+    holder.appendChild(frame);
+    sessionViewsStageEl.appendChild(holder);
+
+    let nativeSlotHidden = null;
+    try {
+      if (wv && wv.getAttribute && wv.getAttribute('data-sidecar-id')) {
+        nativeSlotHidden = { el: wv, prev: wv.style.display };
+        try { wv.setAttribute('data-om-swarm-hidden', '1'); } catch (err) { }
+        wv.style.display = 'none';
+      }
+    } catch (err) { }
+
+    nativeSwarmMount = { mode: 'iframe', holder, frame, slotId, slotUrl: frameUrl, convId, nativeSlotHidden, themeTimers, lastThemeSig: '' };
+    lastSwarmRenderedConvId = convId;
+    try { scheduleThemeSync(); } catch { }
+    const collabPane = sessionViewContainers.collab;
+    if (collabPane && !revealOnLoad) collabPane.hidden = true;
+    try {
+      const r = frame.getBoundingClientRect();
+      logDiag({ mount: 'ok', mode: 'iframe', slotId, convId, url: frameUrl.slice(0, 200), rect: { w: Math.round(r.width), h: Math.round(r.height) } });
+    } catch (err) { logDiag({ mount: 'ok', mode: 'iframe', slotId, convId, url: frameUrl.slice(0, 200) }); }
+    ensureNativeSwarmWatchTimer();
+    return true;
+  }
+
+  function ensureNativeSwarmWatchTimer() {
+    try {
+      if (nativeSwarmWatchTimer) clearInterval(nativeSwarmWatchTimer);
+      nativeSwarmWatchTimer = setInterval(() => {
+        try {
+          if (state.disposed || activeSessionViewTab !== 'collab') {
+            clearInterval(nativeSwarmWatchTimer);
+            nativeSwarmWatchTimer = null;
+            return;
+          }
+          const nowConv = currentSwarmConversationId();
+          const m = nativeSwarmMount;
+          const mountedConv = m?.convId || lastSwarmRenderedConvId || '';
+          if (nowConv && nowConv !== mountedConv) {
+            restoreNativeSwarmView();
+            startNativeSwarmMountAttempts();
+            return;
+          }
+          if (m && m.mode === 'iframe') {
+            if (m.holder.parentNode !== sessionViewsStageEl) sessionViewsStageEl.appendChild(m.holder);
+            if (m.nativeSlotHidden && m.nativeSlotHidden.el && m.nativeSlotHidden.el.style.display !== 'none') {
+              m.nativeSlotHidden.el.style.display = 'none';
+            }
+          }
+          const nowDark = resolveEffectiveSwarmDarkMode();
+          const nowVars = collectHostSwarmThemeVariables(nowDark);
+          const nowSig = `${nowDark ? 'dark' : 'light'}|${nowVars['--background'] || ''}|${nowVars['--primary'] || ''}`;
+          if (m && nowSig !== m.lastThemeSig) {
+            pushThemeToNativeSwarmFrame({ frame: m.frame, holder: m.holder, isDark: nowDark });
+          } else if (!m) {
+            pushThemeToNativeSwarmFrame({ isDark: nowDark });
+          }
+        } catch (err) { }
+      }, 800);
+    } catch (err) { }
+  }
+
+  function tryMountNativeSwarmView(explicitUrl = null, opts = {}) {
+    try {
+      const convId = currentSwarmConversationId();
       if (nativeSwarmMount && nativeSwarmMount.convId && nativeSwarmMount.convId !== currentSwarmConversationId()) {
         restoreNativeSwarmView();
       }
       if (nativeSwarmMount) return true;
       if (activeSessionViewTab !== 'collab' || !sessionViewsStageEl) return false;
+
+      if (explicitUrl) {
+        return mountNativeSwarmIframeWithUrl(explicitUrl, { ...opts, convId });
+      }
+
       const doc = sessionViewsStageEl.ownerDocument || document;
-      // 宿主官方契约：插件面板挂在 [data-testid="sidecar-iframe-slot"]，带 data-sidecar-id / data-sidecar-url / data-visible
       const findSidecarSlot = () => {
         const slots = Array.from(doc.querySelectorAll('[data-testid="sidecar-iframe-slot"]'));
         if (!slots.length) return null;
-        const hit = slots.find((el) => {
+        return slots.find((el) => {
           const id = String(el.getAttribute('data-sidecar-id') || '');
           const url = String(el.getAttribute('data-sidecar-url') || '');
           return /^swarm(\/|$)/i.test(id) || /swarm/i.test(url);
-        });
-        return hit || null;
+        }) || null;
       };
       const findWebview = () => {
         const slot = findSidecarSlot();
@@ -52307,7 +52775,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return /swarm/i.test(s);
         }) || null;
       };
-      let wv = findWebview();
+      const wv = findWebview();
       try {
         if (!window.__omSwarmProbeSent) {
           window.__omSwarmProbeSent = true;
@@ -52317,128 +52785,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
         }
       } catch (err) { }
-      if (!wv) {
-        const tabBtn = doc.querySelector('[data-tab-id^="swarm" i], button[title*="Swarm" i]');
-        if (tabBtn && typeof tabBtn.click === 'function') {
-          try { tabBtn.click(); } catch (err) { }
-          setTimeout(tryMountNativeSwarmView, 260);
-          return false;
+
+      if (wv) {
+        const slotId = wv.getAttribute ? wv.getAttribute('data-sidecar-id') : null;
+        const innerFrame = (wv.querySelector && wv.querySelector('iframe')) || null;
+        const slotUrl = String(
+          (wv.getAttribute && (wv.getAttribute('data-sidecar-url') || wv.getAttribute('src'))) ||
+          (innerFrame && innerFrame.getAttribute && innerFrame.getAttribute('src')) || ''
+        );
+        if (slotUrl) {
+          if (/^plugin:\/\//i.test(slotUrl)) cachedSwarmPluginUrl = stripSwarmSessionParamsKeepAuth(slotUrl);
+          return mountNativeSwarmIframeWithUrl(slotUrl, { hostSlotEl: wv, slotId, convId });
         }
       }
-      if (!wv) return false;
-      const slotId = wv.getAttribute ? wv.getAttribute('data-sidecar-id') : null;
-      const innerFrame = (wv.querySelector && wv.querySelector('iframe')) || null;
-      const slotUrl = String(
-        (wv.getAttribute && (wv.getAttribute('data-sidecar-url') || wv.getAttribute('src'))) ||
-        (innerFrame && innerFrame.getAttribute && innerFrame.getAttribute('src')) || ''
-      );
-      const logDiag = (payload) => {
-        try {
-          if (window.contextMeterAPI && typeof window.contextMeterAPI.probeDiag === 'function') {
-            window.contextMeterAPI.probeDiag(payload).catch(() => { });
-          }
-        } catch (err) { }
-      };
-      if (!slotUrl) { logDiag({ mount: 'fail', reason: 'no-slot-url', slotId }); return false; }
-      // 把 iframe 绑定到「当前会话」，而不是槽里预热的旧 conversationId
-      const resolveCurrentConvId = () => {
-        try {
-          const st = (typeof state !== 'undefined' && state) || {};
-          const id = String(st.activeConversationId || st.conversationId || st.route || '').trim();
-          if (/^[0-9a-f-]{8,}$/i.test(id)) return id;
-        } catch (err) { }
-        try {
-          const m = /\/c\/([0-9a-f-]{8,})/i.exec(String(location.pathname || ''));
-          if (m) return m[1];
-        } catch (err) { }
-        return '';
-      };
-      const convId = resolveCurrentConvId();
-      const dark = resolveEffectiveSwarmDarkMode();
-      const initThemeName = dark ? 'dark' : 'light';
-      const initThemeVars = collectHostSwarmThemeVariables(dark);
-      const initBg = initThemeVars['--background'] || (dark ? '#141416' : '#f7f7f8');
-      let frameUrl = slotUrl;
-      try {
-        const u = new URL(slotUrl);
-        if (convId) u.searchParams.set('conversationId', convId);
-        u.searchParams.set('theme', initThemeName);
-        frameUrl = u.toString();
-      } catch (err) { }
-      // 不搬宿主节点（宿主 React 会收回或重挂，表现为空白），用同一个 plugin:// URL 自建 iframe
-      const holder = doc.createElement('div');
-      holder.setAttribute('data-om-native-swarm', 'true');
-      holder.setAttribute('data-theme', initThemeName);
-      holder.style.cssText = `position:absolute;inset:0;display:flex;flex-direction:column;background:${initBg};color-scheme:${initThemeName};z-index:2;overflow:hidden;`;
-      const frame = doc.createElement('iframe');
-      frame.setAttribute('data-om-swarm-frame', 'true');
-      frame.setAttribute('data-theme', initThemeName);
-      frame.setAttribute('title', 'Swarm');
-      frame.setAttribute('src', frameUrl);
-      frame.style.cssText = `border:0;width:100%;height:100%;flex:1 1 auto;display:block;background:${initBg};color-scheme:${initThemeName};`;
-      const themeTimers = [];
-      const scheduleThemeSync = () => {
-        pushThemeToNativeSwarmFrame({ frame, holder });
-        for (const delayMs of [50, 220, 600]) {
-          const tid = setTimeout(() => {
-            if (nativeSwarmMount && nativeSwarmMount.frame === frame) {
-              pushThemeToNativeSwarmFrame({ frame, holder });
-            }
-          }, delayMs);
-          themeTimers.push(tid);
-        }
-      };
-      frame.addEventListener('load', () => {
-        try { scheduleThemeSync(); } catch { }
-        try {
-          const r = frame.getBoundingClientRect();
-          logDiag({ mount: 'frame-load', slotId, convId, url: frameUrl.slice(0, 200), rect: { w: Math.round(r.width), h: Math.round(r.height) } });
-        } catch (err) { logDiag({ mount: 'frame-load', slotId, convId, url: frameUrl.slice(0, 200) }); }
-      });
-      holder.appendChild(frame);
-      sessionViewsStageEl.appendChild(holder);
-      // 关掉右侧原生辅助栏里的 Swarm 面板显示（只动 display，不动数据；切走标签恢复）
-      let nativeSlotHidden = null;
-      try {
-        if (wv && wv.getAttribute && wv.getAttribute('data-sidecar-id')) {
-          nativeSlotHidden = { el: wv, prev: wv.style.display };
-          try { wv.setAttribute('data-om-swarm-hidden', '1'); } catch (err) { }
-          wv.style.display = 'none';
-        }
-      } catch (err) { }
-      nativeSwarmMount = { mode: 'iframe', holder, frame, slotId, slotUrl: frameUrl, convId, nativeSlotHidden, themeTimers, lastThemeSig: '' };
-      try { scheduleThemeSync(); } catch { }
-      const collabPane = sessionViewContainers.collab;
-      if (collabPane) collabPane.hidden = true;
-      try {
-        const r = frame.getBoundingClientRect();
-        logDiag({ mount: 'ok', mode: 'iframe', slotId, convId, url: frameUrl.slice(0, 200), rect: { w: Math.round(r.width), h: Math.round(r.height) } });
-      } catch (err) { logDiag({ mount: 'ok', mode: 'iframe', slotId, convId, url: frameUrl.slice(0, 200) }); }
-      try {
-        if (nativeSwarmWatchTimer) clearInterval(nativeSwarmWatchTimer);
-        nativeSwarmWatchTimer = setInterval(() => {
-          try {
-            const m = nativeSwarmMount;
-            if (!m || m.mode !== 'iframe') { clearInterval(nativeSwarmWatchTimer); nativeSwarmWatchTimer = null; return; }
-            if (m.holder.parentNode !== sessionViewsStageEl) sessionViewsStageEl.appendChild(m.holder);
-            if (m.nativeSlotHidden && m.nativeSlotHidden.el && m.nativeSlotHidden.el.style.display !== 'none') m.nativeSlotHidden.el.style.display = 'none';
-            const nowDark = resolveEffectiveSwarmDarkMode();
-            const nowVars = collectHostSwarmThemeVariables(nowDark);
-            const nowSig = `${nowDark ? 'dark' : 'light'}|${nowVars['--background'] || ''}|${nowVars['--primary'] || ''}`;
-            if (nowSig !== m.lastThemeSig) pushThemeToNativeSwarmFrame({ frame: m.frame, holder: m.holder, isDark: nowDark });
-          } catch (err) { }
-        }, 1200);
-      } catch (err) { }
-      return true;
+
+      return false;
     } catch (err) {
       return false;
     }
   }
 
-  // ── 编队标签：稳定加载态 + 同步优先挂载 + 有界重试（取代「先渲染自制 Fleet、90ms 后再切」） ──
+  // ── 编队标签：冷启动零预点底层直连 + 官方 1:1 原生空态 ──
   let swarmMountAttemptToken = 0;
   let swarmMountAttemptTimers = [];
-  const SWARM_MOUNT_RETRY_DELAYS_MS = [0, 120, 260, 500, 900, 1500, 2400];
+  const SWARM_MOUNT_RETRY_DELAYS_MS = [0, 140, 320, 700, 1400];
 
   function cancelNativeSwarmMountAttempts() {
     swarmMountAttemptToken += 1;
@@ -52452,7 +52822,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const copy = resolveSessionFourViewsCopy(currentPanelLanguage);
     let ph = pane.querySelector?.('[data-om-swarm-state]');
     if (!kind) { if (ph) ph.remove?.(); return; }
-    if (!ph) {
+    if (kind === 'official-empty') {
+      renderOfficialSwarmEmptyState(pane);
+      return;
+    }
+    if (!ph || ph.className !== 'om-st-fallback-empty') {
       pane.replaceChildren();
       ph = document.createElement('div');
       ph.className = 'om-st-fallback-empty';
@@ -52463,22 +52837,86 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     ph.textContent = kind === 'loading' ? copy.swarmLoading : copy.swarmUnavailable;
   }
 
-  function startNativeSwarmMountAttempts() {
+  function startNativeSwarmMountAttempts(explicitConvId = '') {
     cancelNativeSwarmMountAttempts();
     const token = swarmMountAttemptToken;
-    if (nativeSwarmMount) { setSwarmCollabPlaceholder(null); return; }
+    const explicitClean = /^[0-9a-f-]{8,}$/i.test(String(explicitConvId || '').trim())
+      ? String(explicitConvId).trim()
+      : '';
+    const convId = explicitClean || currentSwarmConversationId();
+    if (nativeSwarmMount && (!nativeSwarmMount.convId || nativeSwarmMount.convId === convId)) {
+      setSwarmCollabPlaceholder(null);
+      return;
+    }
+    if (nativeSwarmMount) {
+      restoreNativeSwarmView();
+    }
+
+    // 1. 同步检查宿主 DOM 是否已有现成 sidecar-iframe-slot 或内存已缓存有效 plugin:// URL
+    let mountedSync = false;
+    try { mountedSync = tryMountNativeSwarmView() === true; } catch { mountedSync = false; }
+    if (mountedSync) {
+      setSwarmCollabPlaceholder(null);
+      return;
+    }
+
+    // 2. 冷启动尚未点击右侧官方 Swarm 插件：直接调用主进程/Live 底层磁盘与 GetSidecars 桥接
+    const pane = sessionViewContainers.collab;
     setSwarmCollabPlaceholder('loading');
-    const attempt = (idx) => {
+    lastSwarmRenderedConvId = convId;
+
+    void fetchSwarmSessionStatus(convId).then((res) => {
       if (token !== swarmMountAttemptToken || state.disposed || activeSessionViewTab !== 'collab') return;
-      let ok = false;
-      try { ok = tryMountNativeSwarmView() === true; } catch { ok = false; }
-      if (ok) { setSwarmCollabPlaceholder(null); return; }
-      const next = idx + 1;
-      if (next >= SWARM_MOUNT_RETRY_DELAYS_MS.length) { setSwarmCollabPlaceholder('unavailable'); return; }
-      const tm = setTimeout(() => attempt(next), SWARM_MOUNT_RETRY_DELAYS_MS[next] - SWARM_MOUNT_RETRY_DELAYS_MS[idx]);
-      swarmMountAttemptTimers.push(tm);
-    };
-    attempt(0); // 第一次同步执行，避免额外延时
+      if (res && res.ok) {
+        lastSwarmRenderedConvId = convId;
+        const isElectronRuntime = Boolean(typeof window !== 'undefined' && window.contextMeterAPI && !window.__AG_CM_STANDALONE_BROWSER__);
+        const directUrl = (isElectronRuntime && (res.pluginUrl || cachedSwarmPluginUrl))
+          ? (res.pluginUrl || cachedSwarmPluginUrl)
+          : (res.baseUrl || res.pluginUrl || cachedSwarmPluginUrl || '');
+        if (isElectronRuntime && res.pluginUrl && /^plugin:\/\//i.test(res.pluginUrl)) {
+          cachedSwarmPluginUrl = stripSwarmSessionParamsKeepAuth(res.pluginUrl);
+        }
+        if (res.hasSwarm === false) {
+          // 0 卡顿秒显官方原生空态（官方图标 + No Swarm in this conversation + Watching for a swarm）
+          renderOfficialSwarmEmptyState(pane);
+          ensureNativeSwarmWatchTimer();
+          return;
+        }
+        if (res.hasSwarm === true) {
+          if (directUrl) {
+            const ok = mountNativeSwarmIframeWithUrl(directUrl, {
+              convId,
+              slotId: res.sidecarId || 'swarm/swarm_board',
+              revealOnLoad: false
+            });
+            if (ok) {
+              setSwarmCollabPlaceholder(null);
+              return;
+            }
+          }
+          renderSwarmDiskFallbackBoard(pane, res);
+          ensureNativeSwarmWatchTimer();
+          return;
+        }
+      }
+
+      // 3. 桥接不可用时的温和有界重试兜底（兼容不带后端的旧测试夹具）
+      const attempt = (idx) => {
+        if (token !== swarmMountAttemptToken || state.disposed || activeSessionViewTab !== 'collab') return;
+        let ok = false;
+        try { ok = tryMountNativeSwarmView() === true; } catch { ok = false; }
+        if (ok) { setSwarmCollabPlaceholder(null); return; }
+        const next = idx + 1;
+        if (next >= SWARM_MOUNT_RETRY_DELAYS_MS.length) {
+          renderOfficialSwarmEmptyState(pane);
+          ensureNativeSwarmWatchTimer();
+          return;
+        }
+        const tm = setTimeout(() => attempt(next), SWARM_MOUNT_RETRY_DELAYS_MS[next] - SWARM_MOUNT_RETRY_DELAYS_MS[idx]);
+        swarmMountAttemptTimers.push(tm);
+      };
+      attempt(0); // 第一次同步执行
+    });
   }
 
   function restoreNativeSwarmView() {
@@ -52656,7 +53094,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return getSessionFourViewsState();
   }
 
-  function resetSessionViewsForConversationSwitch(nextRouteKey) {
+  function resetSessionViewsForConversationSwitch(nextRouteKey, opts = {}) {
+    const wasCollab = activeSessionViewTab === 'collab';
+    const keepCollab = Boolean(wasCollab && opts && opts.keepCollabTab === true);
     // 旧会话的 Swarm iframe 绑定了旧 conversationId，必须丢弃，且取消尚未完成的挂载重试
     cancelNativeSwarmMountAttempts();
     try { restoreNativeSwarmView(); } catch { }
@@ -52670,12 +53110,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       sessionViewHandles[k] = null;
       sessionViewRenderedDataSig[k] = '';
       try { sessionViewContainers[k]?.replaceChildren?.(); } catch { }
-      if (sessionViewContainers[k]) sessionViewContainers[k].hidden = true;
+      if (sessionViewContainers[k]) sessionViewContainers[k].hidden = !(keepCollab && k === 'collab');
+    }
+    sessionViewsActiveRouteKey = String(nextRouteKey || '');
+    sessionViewSavedScrolls.clear();
+    if (keepCollab) {
+      activeSessionViewTab = 'collab';
+      if (sessionViewsStageEl) sessionViewsStageEl.hidden = false;
+      syncSessionTabsUiSelection();
+      scheduleSessionViewsPosition();
+      startNativeSwarmMountAttempts(nextRouteKey);
+      return;
     }
     if (sessionViewsStageEl) sessionViewsStageEl.hidden = true;
     activeSessionViewTab = 'chat';
-    sessionViewsActiveRouteKey = String(nextRouteKey || '');
-    sessionViewSavedScrolls.clear();
     if (anchor?.convView) {
       clearSessionViewsChatOverlayState(anchor.convView);
     }
@@ -53272,7 +53720,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (navBtn && sessionFourViewsEnabled && !state.disposed) {
             const nextSid = String(navBtn.getAttribute?.('data-session-id') || '').trim();
             if (nextSid && nextSid !== sessionViewsActiveRouteKey) {
-              resetSessionViewsForConversationSwitch(nextSid);
+              resetSessionViewsForConversationSwitch(nextSid, { keepCollabTab: activeSessionViewTab === 'collab' });
             } else {
               setTimeout(() => { if (!state.disposed) syncSessionFourViewsHost(); }, 40);
               setTimeout(() => { if (!state.disposed) syncSessionFourViewsHost(); }, 180);
@@ -53315,7 +53763,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     applySessionViewsContentInset(anchor.convView);
 
     if (sessionViewsActiveRouteKey && anchor.routeKey && anchor.routeKey !== sessionViewsActiveRouteKey) {
-      resetSessionViewsForConversationSwitch(anchor.routeKey);
+      resetSessionViewsForConversationSwitch(anchor.routeKey, { keepCollabTab: activeSessionViewTab === 'collab' });
       scheduleSessionViewsPosition();
     } else if (!sessionViewsActiveRouteKey) {
       sessionViewsActiveRouteKey = anchor.routeKey || 'default';
@@ -53372,7 +53820,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (titleEl) titleEl.textContent = String(opts.title);
     }
     state.route = nextId;
-    resetSessionViewsForConversationSwitch(nextId);
+    resetSessionViewsForConversationSwitch(nextId, { keepCollabTab: opts.keepCollabTab === true });
     syncSessionFourViewsHost();
     try {
       dynamicBgCtrl?.updateHostSignal?.(
@@ -53383,6 +53831,123 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     } catch { }
     return getSessionFourViewsState();
   }
+
+  // ── 外部模型配置中心控制器 + 原生模型选择器品牌图标与底栏快捷入口 ──
+  let cachedExternalModelBrandMeta = [];
+  let modelPickerIconsHandle = null;
+
+  async function callCustomModelsBackend(payload = {}) {
+    const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+    const wrapped = await callBackendWithPriority({
+      ipcCall: typeof api?.customModels === 'function' ? () => api.customModels(payload) : null,
+      liveRoute: '/api/custom-models',
+      liveBody: payload
+    });
+    const res = (wrapped && typeof wrapped === 'object' && Object.prototype.hasOwnProperty.call(wrapped, 'result'))
+      ? wrapped.result
+      : wrapped;
+    if (res && Array.isArray(res.brandMeta)) {
+      cachedExternalModelBrandMeta = res.brandMeta;
+    }
+    return res;
+  }
+
+  const externalModelsCtrl = typeof createExternalModelsController === 'function'
+    ? createExternalModelsController({
+      callCustomModelsApi: callCustomModelsBackend,
+      onRestartLanguageServer: async () => {
+        try {
+          const api = typeof window !== 'undefined' ? window.contextMeterAPI : null;
+          await callBackendWithPriority({
+            ipcCall: typeof api?.restartLanguageServers === 'function' ? () => api.restartLanguageServers() : null,
+            liveRoute: '/restart-language-servers',
+            liveBody: {}
+          });
+          setTimeout(() => { void externalModelsCtrl?.load?.(true); }, 1500);
+        } catch { }
+      },
+      getContainer: () => {
+        const inHost = hostSettingsCtrl?.findElInPage?.('ext-models-center');
+        const target = inHost || el('ext-models-center');
+        if (target && typeof buildExternalModelsCenterCss === 'function') {
+          try {
+            const rootNode = typeof target.getRootNode === 'function' ? target.getRootNode() : null;
+            if (rootNode && rootNode !== document && typeof rootNode.querySelector === 'function' && !rootNode.querySelector('#ag-ext-models-center-style')) {
+              const styleTag = document.createElement('style');
+              styleTag.id = 'ag-ext-models-center-style';
+              styleTag.textContent = buildExternalModelsCenterCss();
+              rootNode.appendChild(styleTag);
+            }
+          } catch { }
+        }
+        return target;
+      }
+    })
+    : null;
+
+  function ensureRendererModelPickerIconsInstalled() {
+    if (modelPickerIconsHandle || typeof __cvInstallModelIcons !== 'function' || !__CV_MODEL_ICON_SPRITE__) return;
+    if (typeof document === 'undefined' || typeof DOMParser !== 'function') return;
+    if (typeof window !== 'undefined' && window.__CV_MODEL_ICONS_HANDLE__ && typeof window.__CV_MODEL_ICONS_HANDLE__.refresh === 'function') {
+      modelPickerIconsHandle = window.__CV_MODEL_ICONS_HANDLE__;
+      if (cachedExternalModelBrandMeta.length) {
+        try { modelPickerIconsHandle.refresh(cachedExternalModelBrandMeta); } catch { }
+      }
+      return;
+    }
+    try {
+      modelPickerIconsHandle = __cvInstallModelIcons(
+        __CV_MODEL_ICON_SPRITE__,
+        () => cachedExternalModelBrandMeta,
+        {
+          getFooterCopy: () => ({
+            label: t('extModels.pickerFooterLabel'),
+            configure: t('extModels.pickerFooterBtn')
+          }),
+          onQuickEffort: ({ slot, effort }) => {
+            void callCustomModelsBackend({ saveQuickEffort: { slot, effort } });
+          },
+          onOpenSettings: () => {
+            try { openPluginModelsTab(); } catch { }
+            setTimeout(() => {
+              try {
+                const target = hostSettingsCtrl?.findElInPage?.('ext-models-center') || el('ext-models-center');
+                target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+              } catch { }
+            }, 120);
+          }
+        }
+      );
+      try { if (typeof window !== 'undefined') window.__CV_MODEL_ICONS_HANDLE__ = modelPickerIconsHandle; } catch { }
+      activeDisposers.add(() => {
+        try { modelPickerIconsHandle?.dispose?.(); } catch { }
+        try { if (typeof window !== 'undefined' && window.__CV_MODEL_ICONS_HANDLE__ === modelPickerIconsHandle) delete window.__CV_MODEL_ICONS_HANDLE__; } catch { }
+        modelPickerIconsHandle = null;
+      });
+    } catch { }
+  }
+
+  const onOpenExtModelsEvent = () => {
+    try { openPluginModelsTab(); } catch { }
+    setTimeout(() => {
+      try {
+        const target = hostSettingsCtrl?.findElInPage?.('ext-models-center') || el('ext-models-center');
+        target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      } catch { }
+    }, 120);
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('cv:open-external-models-settings', onOpenExtModelsEvent);
+    activeDisposers.add(() => {
+      try { window.removeEventListener('cv:open-external-models-settings', onOpenExtModelsEvent); } catch { }
+    });
+  }
+  ensureRendererModelPickerIconsInstalled();
+  setTimeout(() => {
+    if (!state.disposed && externalModelsCtrl) {
+      void externalModelsCtrl.load(false);
+    }
+  }, 600);
 
   ensureRendererTaskQuotaTracker();
   syncReqSortDropdownMount();
@@ -67250,6 +67815,18 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getHostSettingsStateForTest: () => (hostSettingsCtrl ? hostSettingsCtrl.getStateForTest() : null),
     syncHostSettingsForTest: () => (hostSettingsCtrl ? hostSettingsCtrl.syncModalMount() : false),
     openHostComposerGlowPage: (opts = {}) => (hostSettingsCtrl ? hostSettingsCtrl.openHostComposerGlowPage(opts) : { ok: false }),
+    openExternalModelsCenter: (opts = {}) => {
+      const res = openPluginModelsTab(opts);
+      void externalModelsCtrl?.load?.(true);
+      return res;
+    },
+    getExternalModelsState: () => (externalModelsCtrl ? externalModelsCtrl.getState() : null),
+    repaintModelPickerIcons: (list) => {
+      if (Array.isArray(list)) cachedExternalModelBrandMeta = list;
+      ensureRendererModelPickerIconsInstalled();
+      modelPickerIconsHandle?.refresh?.(cachedExternalModelBrandMeta);
+      return cachedExternalModelBrandMeta.length;
+    },
     getComposerBarAlign: () => composerBarAlign,
     setComposerBarAlign: (val, opts = {}) => {
       if (!['center', 'right', 'spread'].includes(val)) return composerBarAlign;

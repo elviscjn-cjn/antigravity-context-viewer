@@ -288,7 +288,14 @@
       orchTimelineTitle: '编排交接时间线',
       orchLocateTrace: '在轨迹中定位',
       orchRoleCalls: '对应调用',
-      orchModelUnrecorded: '未记录'
+      orchModelUnrecorded: '未记录',
+      billingAllModels: '全部模型',
+      billingBuiltinModels: '内置模型',
+      billingExternalModels: '外部模型',
+      billingUnpriced: '未定价',
+      billingPeak: '高峰',
+      billingOffPeak: '低峰',
+      billingLongContext: '长上下文'
     }),
     'zh-TW': Object.freeze({
       sidebarNavLabel: '上下文彙總',
@@ -514,7 +521,14 @@
       orchTimelineTitle: '編排交接時間線',
       orchLocateTrace: '在軌跡中定位',
       orchRoleCalls: '對應呼叫',
-      orchModelUnrecorded: '未記錄'
+      orchModelUnrecorded: '未記錄',
+      billingAllModels: '全部模型',
+      billingBuiltinModels: '內建模型',
+      billingExternalModels: '外部模型',
+      billingUnpriced: '未定價',
+      billingPeak: '尖峰',
+      billingOffPeak: '離峰',
+      billingLongContext: '長上下文'
     }),
     en: Object.freeze({
       sidebarNavLabel: 'Context Summary',
@@ -740,7 +754,14 @@
       orchTimelineTitle: 'Orchestration Handoff Timeline',
       orchLocateTrace: 'Locate in Trace',
       orchRoleCalls: 'Calls',
-      orchModelUnrecorded: 'Unrecorded'
+      orchModelUnrecorded: 'Unrecorded',
+      billingAllModels: 'All models',
+      billingBuiltinModels: 'Built-in',
+      billingExternalModels: 'External models',
+      billingUnpriced: 'Unpriced',
+      billingPeak: 'Peak',
+      billingOffPeak: 'Off-peak',
+      billingLongContext: 'Long context'
     })
   });
 
@@ -4876,6 +4897,9 @@
       accountScopeKeys,
       accountScopeApplied: accountScopedDaily ? accountScope : 'all',
       recentRequestLogs: recentLogs,
+      billingRows: rawPayload.billingRows || closureTokenData.billingRows || extRaw.billingRows,
+      billingRevision:rawPayload.revision||closureTokenData.revision||'',
+
       speedRecords,
       speedAggregateBuckets,
       speedMissingCallBuckets,
@@ -6967,7 +6991,7 @@
         for (const key of (Array.isArray(ledger.accountScopeKeys) ? ledger.accountScopeKeys : [])) {
           if (!key || seenKeys.has(key)) continue;
           seenKeys.add(key);
-          entries.push([key, key === 'unattributed' ? (copy.unattributedAccount || '无法归属的历史') : key]);
+          entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed') : key]);
         }
         if (entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed')) {
           const selectItems = [
@@ -8771,6 +8795,44 @@
         source: profileSourceFilter,
         accountScope: profileAccountScope
       });
+      const groupLabels = [
+        copy.billingAllModels || 'All models',
+        copy.billingBuiltinModels || 'Built-in',
+        copy.billingExternalModels || 'External models',
+        copy.billingUnpriced || 'Unpriced',
+        copy.billingPeak || 'Peak',
+        copy.billingOffPeak || 'Off-peak',
+        copy.billingLongContext || 'Long context'
+      ];
+      const billingTab=['cost','requests','models'].includes(profileSubtab);
+      const group=profileAccountScope==='external'?'external':profileAccountScope==='all'?'all':'builtin';
+      const matchesBilling=(source,account,kind)=>
+        (profileSourceFilter==='all'||profileSourceFilter===(source==='cli'?'cli':'desktop'))&&
+        (profileAccountScope==='all'||profileAccountScope==='external'||profileAccountScope.toLowerCase()===(account||'unattributed'))&&
+        (group==='all'||group===kind);
+      const rows=Array.isArray(ledger.billingRows)?ledger.billingRows.filter(r=>matchesBilling(r.source,r.account,r.group)):null;
+      const money=v=>v>0&&v<.01?(v<.000001?'<$0.000001':'$'+v.toFixed(6)):formatUsdShort(v);
+      const byName=new Map();
+      if(billingTab&&rows){
+        const daily={};
+        for(const r of rows){
+          const day=daily[r.date]??={total:0,costUSD:0,missing:0};
+          day.total+=r.total;day.costUSD+=r.costUSD;day.missing+=r.missing;
+          const key=r.group+'|'+r.label;
+          if(!byName.has(key))byName.set(key,{model:r.label,group:r.group,input:0,cache:0,costUSD:0,missing:0});
+          const m=byName.get(key);
+          m.input+=r.input;m.cache+=r.cache;m.costUSD+=r.costUSD;m.missing+=r.missing;
+          m.hitPct=m.input+m.cache?Math.round(m.cache/(m.input+m.cache)*1000)/10:null;
+        }
+        if(group!=='all')ledger.allDailyMap=daily;
+        else {
+          ledger.allDailyMap={...ledger.allDailyMap};
+          for(const [date,day] of Object.entries(daily)){
+            const old=ledger.allDailyMap[date];
+            ledger.allDailyMap[date]={...day,total:old?.total??day.total};
+          }
+        }
+      }
       const metrics = computeProfileHomeMetrics(ledger, { lang });
       const todayKeyEarly = ledger.todayStr;
       const todayRecEarly = ledger.allDailyMap?.[todayKeyEarly];
@@ -8864,6 +8926,7 @@
       destroyProfilePlanEditor();
       if (hoverTipTarget && profileEl?.contains?.(hoverTipTarget)) hideHoverTip();
       const cache = metrics.cacheOverview;
+      if(billingTab&&rows)cache.byModel=[...byName.values()].sort((a,b)=>b.costUSD-a.costUSD);
       const heatModel = buildLeftToRightHeatmapModel(ledger.allDailyMap, {
         firstUseDate: ledger.firstUseDate,
         todayStr: ledger.todayStr,
@@ -8879,23 +8942,24 @@
       const allDailyEntries = Object.entries(ledger.allDailyMap || {}).filter(([dk]) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && dk <= todayKey);
       const sumPeriod = (pred) => {
         let tok = 0;
-        let usd = 0;
+        let usd = 0, missing=0;
         let activeDays = 0;
         for (const [dk, rec] of allDailyEntries) {
           if (!pred(dk)) continue;
           const tVal = Number(rec?.total ?? rec?.tokens ?? 0);
           const cVal = Number(rec?.costUSD ?? 0);
           tok += tVal;
-          usd += cVal;
+          usd += cVal;missing+=rec.missing||0;
           if (tVal > 0) activeDays += 1;
         }
-        return { tokens: tok, costUSD: usd, activeDays: Math.max(1, activeDays) };
+        return { tokens: tok, costUSD: usd, missing, activeDays: Math.max(1, activeDays) };
       };
       const periodAll = {
         tokens: ledger.summary.totalTokens || sumPeriod(() => true).tokens,
         costUSD: ledger.summary.apiCostUSD || sumPeriod(() => true).costUSD,
         activeDays: Math.max(1, ledger.summary.activeDaysCount || sumPeriod(() => true).activeDays)
       };
+      if(billingTab&&rows)Object.assign(periodAll,sumPeriod(()=>true));
       const periodToday = sumPeriod((dk) => dk === todayKey);
       const periodMonth = sumPeriod((dk) => dk.startsWith(monthPrefix));
       const periodYear = sumPeriod((dk) => dk.startsWith(yearPrefix));
@@ -8919,6 +8983,7 @@
         profileAccountScope,
         profileHeatmapRange,
         profileHeatmapMode,
+        ledger.billingRevision,
         ledger.summary.totalTokens || 0,
         ledger.summary.sessionCount || 0,
         ledger.todayStr || '',
@@ -9088,8 +9153,8 @@
         sb.addEventListener('click', () => { profileSourceFilter = srcK; renderProfileHome(); });
         srcSeg.appendChild(sb);
       }
-      const scopeItems = [{ value: 'all', label: copy.allAccounts }];
-      const seenScopeOpts = new Set();
+      const scopeItems = [{ value: 'all', label: copy.allAccounts },{value:'external',label:groupLabels[2]}];
+      const seenScopeOpts = new Set(['external']);
       for (const ac of (Array.isArray(ledger.accounts) ? ledger.accounts : [])) {
         const key = String(ac?.accountScopeKey || ac?.accountId || ac?.email || '').trim();
         if (!key || seenScopeOpts.has(key)) continue;
@@ -9141,7 +9206,7 @@
           tbl.className = 'ag-ph-table';
           const thead = doc.createElement('thead');
           const hr = doc.createElement('tr');
-          for (const h of [copy.profileInsightTopModel, copy.distInput, copy.distCache, copy.kpiCacheHit]) {
+          for (const h of [copy.profileInsightTopModel, copy.distInput, copy.distCache, copy.kpiCacheHit,copy.profileSubtabs.cost]) {
             const th = doc.createElement('th');
             th.textContent = h;
             hr.appendChild(th);
@@ -9151,7 +9216,7 @@
           const tbody = doc.createElement('tbody');
           for (const m of cache.byModel) {
             const tr = doc.createElement('tr');
-            for (const cVal of [m.model, formatCompactCount(m.input || 0), formatCompactCount(m.cache || 0), m.hitPct !== null ? `${m.hitPct}%` : '--']) {
+            for (const cVal of [m.group&&group==='all'?m.model+' · '+groupLabels[m.group==='external'?2:1]:m.model, formatCompactCount(m.input || 0), formatCompactCount(m.cache || 0), m.hitPct !== null ? `${m.hitPct}%` : '--',m.costUSD==null?'--':money(m.costUSD)+(m.missing?' + '+groupLabels[3]:'')]) {
               const td = doc.createElement('td');
               td.textContent = cVal;
               tr.appendChild(td);
@@ -9176,7 +9241,7 @@
         cCard.setAttribute('data-om-ph-subview', 'cost');
         const cTitle = doc.createElement('div');
         cTitle.className = 'ag-ph-card-title';
-        cTitle.textContent = `${copy.profileSubtabs.cost} · ${formatUsdShort(periodAll.costUSD)}`;
+        cTitle.textContent = `${copy.profileSubtabs.cost} · ${money(periodAll.costUSD)}`;
         cCard.appendChild(cTitle);
         const list = doc.createElement('div');
         list.className = 'ag-ph-kv-list';
@@ -9193,7 +9258,7 @@
           kEl.textContent = lbl;
           const vEl = doc.createElement('span');
           vEl.className = 'ag-ph-kv-val';
-          vEl.textContent = `${formatUsdShort(p.costUSD)} · ${formatCompactCount(p.tokens)} tok`;
+          vEl.textContent = `${money(p.costUSD)}${p.missing?' + '+p.missing+' '+groupLabels[3]:''} · ${formatCompactCount(p.tokens)} tok`;
           row.appendChild(kEl);
           row.appendChild(vEl);
           list.appendChild(row);
@@ -9236,7 +9301,7 @@
         rTitle.className = 'ag-ph-card-title';
         rTitle.textContent = copy.profileSubtabs.requests;
         rCard.appendChild(rTitle);
-        const logs = Array.isArray(ledger.recentRequestLogs) ? ledger.recentRequestLogs.slice(0, 30) : [];
+        const logs = Array.isArray(ledger.recentRequestLogs) ? ledger.recentRequestLogs.filter(r=>matchesBilling(r.source,r.accountScopeKey,r.externalModel?'external':'builtin')).slice(0, 30) : [];
         if (!logs.length) {
           const em = doc.createElement('div');
           em.className = 'ag-ph-kv-key';
@@ -9253,7 +9318,9 @@
             kEl.textContent = `${lg.modelLabel || lg.model || '--'} · ${lg.date || ''}`;
             const vEl = doc.createElement('span');
             vEl.className = 'ag-ph-kv-val';
-            vEl.textContent = `${formatCompactCount(lg.totalTokens ?? lg.total ?? 0)} tok · ${formatUsdShort(lg.costUSD || 0)}`;
+            const tags=(lg.priceRules||[]).map(x=>groupLabels[x==='peak'?4:x==='off-peak'?5:6]);
+            if(tags.length)kEl.textContent+=' · '+tags.join(' / ');
+            vEl.textContent = `${formatCompactCount(lg.totalTokens ?? lg.total ?? 0)} tok · ${lg.costUSD==null?groupLabels[3]:money(lg.costUSD)}`;
             row.appendChild(kEl);
             row.appendChild(vEl);
             list.appendChild(row);
@@ -10327,6 +10394,7 @@
             profileAccountScope,
             profileHeatmapRange,
             profileHeatmapMode,
+            quickLedger.billingRevision,
             quickLedger.summary.totalTokens || 0,
             quickLedger.summary.sessionCount || 0,
             quickLedger.todayStr || '',

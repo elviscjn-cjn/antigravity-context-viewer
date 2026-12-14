@@ -80,7 +80,9 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/host-guard-status',
   '/host-guard-action',
   '/runtime-info',
-  '/check-update'
+  '/check-update',
+  '/custom-models',
+  '/swarm-session-status'
 ]);
 
 function timingSafeStrEq(a, b) {
@@ -586,7 +588,19 @@ export async function bootNativeSidecarRuntime(options = {}) {
   const panelFallbackState = { firstMissingPanelAt: null };
   const instanceId = crypto.randomBytes(8).toString('hex');
   const ownedLsAddress = options.lsAddress !== undefined ? options.lsAddress : process.env.ANTIGRAVITY_LS_ADDRESS;
-  const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy();
+  const models = require(resolvePluginModule('custom-models.js'));
+  let customModels = {};
+  let modelsEnabled = false;
+  if (!isTestMode && !options.cloudCodeProxy) {
+    try {
+      customModels = models.readConfig();
+      modelsEnabled = models.createModels(customModels).enabled;
+    } catch {
+      customModels = {};
+      console.warn('Invalid Context Viewer model settings. Check JSON and file permissions.');
+    }
+  }
+  const cloudCodeProxy = options.cloudCodeProxy || getSharedCloudCodeProxy({ customModels });
   let embeddedHost = null;
   let pollTimer = null;
   let leaseTimer = null;
@@ -698,19 +712,19 @@ export async function bootNativeSidecarRuntime(options = {}) {
   });
 
   // 后台异步恢复已保存的 CloudCode 上下文上限代理：检测失败不修改持久化开关，不拖慢侧栏启动；连接失败/超时有限次重试
-  if ((!isTestMode || options.enableBootRestoreForTest === true) && savedSettings?.cloudCodeContextProxyEnabled === true) {
+  if ((!isTestMode || options.enableBootRestoreForTest === true) && (modelsEnabled || savedSettings?.cloudCodeContextProxyEnabled === true)) {
     if (typeof cloudCodeProxy.startBootRestore === 'function') {
       const savedOverrides = savedSettings.cloudCodeContextOverrides;
       const hasSavedOverrides = savedOverrides && typeof savedOverrides === 'object' && !Array.isArray(savedOverrides) && Object.keys(savedOverrides).length > 0;
       bootRestoreTask = cloudCodeProxy.startBootRestore({
-        overrides: hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
+        overrides: !savedSettings?.cloudCodeContextProxyEnabled ? {} : hasSavedOverrides ? savedOverrides : { '*': DEFAULT_CONTEXT_OVERRIDE_SPEC },
         syncLs: true,
         ...(Array.isArray(options.cloudCodeBootRetryDelaysMs) ? { retryDelaysMs: options.cloudCodeBootRetryDelaysMs } : {}),
         isCancelled: () => {
           if (shuttingDown) return true;
           try {
             const latest = getPluginSettings();
-            return latest?.cloudCodeContextProxyEnabled !== true;
+            return !modelsEnabled && latest?.cloudCodeContextProxyEnabled !== true;
           } catch {
             return false;
           }
@@ -963,6 +977,66 @@ export async function bootNativeSidecarRuntime(options = {}) {
     if (pathname === '/api/snapshot') {
       return await buildSidecarSnapshot(payload || {});
     }
+    if (pathname === '/api/custom-models') {
+      if (isTestMode && !options.modelSettingsFile) return { ok: false };
+      try {
+        const catalog = require(resolvePluginModule('provider-catalog.js'));
+        if (payload?.detect) {
+          try { return { ok:true, entries:await catalog.detect(payload.detect,options.modelSettingsFile) }; }
+          catch (err) { return { ok:false, error:err.message }; }
+        }
+        const config = payload?.saveQuickEffort
+          ? models.saveQuickEffort(payload.saveQuickEffort.slot, payload.saveQuickEffort.effort, options.modelSettingsFile)
+          : (payload?.save
+            ? models.saveConfig(payload.save, options.modelSettingsFile)
+            : models.panelConfig(models.readConfig(options.modelSettingsFile)));
+        if (payload?.save || payload?.saveQuickEffort) {
+          const fullConfig = models.readConfig(options.modelSettingsFile);
+          cloudCodeProxy.updateCustomModels?.(fullConfig);
+          modelsEnabled = models.createModels(fullConfig).enabled;
+          const current = cloudCodeProxy.getStatus();
+          if (modelsEnabled && !current.languageServerConnected) {
+            await cloudCodeProxy.applyConfig?.({
+              enabled: true,
+              overrides: current.overrides || {},
+              syncLs: true
+            });
+          } else if (!modelsEnabled && current.running && !getPluginSettings()?.cloudCodeContextProxyEnabled) {
+            await cloudCodeProxy.applyConfig?.({ enabled: false, syncLs: true });
+          }
+          clearSnapshotSubCache();
+        }
+        const fullAfter = models.readConfig(options.modelSettingsFile);
+        const status = cloudCodeProxy.getStatus();
+        const lsAttached = Boolean(status.languageServerConnected);
+        return {
+          ok: true,
+          config,
+          prices: require(resolvePluginModule('model-pricing.js')).rates,
+          presets: catalog.presets,
+          status: status.customModels || [],
+          brandMeta: models.extractCustomModelBrandMeta ? models.extractCustomModelBrandMeta(fullAfter) : [],
+          connected: lsAttached,
+          lsAttached,
+          needsLsRestart: Boolean(modelsEnabled && !lsAttached),
+          modelsEnabled
+        };
+      } catch {
+        return { ok: false, error: 'Check provider, URL, API key, file permissions and unique slots. Disable existing slots instead of deleting them.' };
+      }
+    }
+    if (pathname === '/api/swarm-session-status') {
+      try {
+        const { getSwarmSessionStatus } = require(resolvePluginModule('swarm-native-bridge.js'));
+        return await getSwarmSessionStatus({
+          conversationId: payload?.conversationId || '',
+          ...(payload?.appDataDirs ? { appDataDirs: payload.appDataDirs } : {}),
+          ...(payload?.force ? { force: true } : {})
+        });
+      } catch (err) {
+        return { ok: false, hasSwarm: false, sidecarFound: false, error: err?.message || 'swarm_status_failed' };
+      }
+    }
     if (pathname === '/api/invoke') {
       const route = String(payload?.route || '').trim();
       if (!route || !ALLOWED_SIDECAR_INVOKE_ROUTES.has(route)) {
@@ -1019,7 +1093,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
 
     sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();
