@@ -2228,3 +2228,97 @@ test('V22-P1-1: 精简面板开场固定底座税占比 (Harness Ballast Ratio) 
     globalThis.__AG_NORMALIZE_PANEL_LANG__ = prevNormLang;
   }
 });
+
+test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 pane-titlebar-toolbar 右侧，排除左侧栏/窗口控制区并在原生出现后自动迁移', () => {
+  const { doc } = createMockDom();
+
+  // 1) 只有左侧栏与窗口控制按钮区时绝不误挂载
+  const sidebar = doc.createElement('aside');
+  const sidebarBtn = doc.createElement('button');
+  sidebarBtn.setAttribute('aria-label', 'Sidebar Toggle');
+  sidebarBtn.getBoundingClientRect = () => ({ left: 16, top: 12, width: 28, height: 24 });
+  sidebar.appendChild(sidebarBtn);
+  doc.body.appendChild(sidebar);
+
+  const winCtrlHeader = doc.createElement('header');
+  const winCtrls = doc.createElement('div');
+  winCtrls.className = 'window-controls-container';
+  const minBtn = doc.createElement('button');
+  minBtn.setAttribute('aria-label', 'Minimize');
+  const closeBtn = doc.createElement('button');
+  closeBtn.setAttribute('aria-label', 'Close Window');
+  winCtrls.appendChild(minBtn);
+  winCtrls.appendChild(closeBtn);
+  winCtrlHeader.appendChild(winCtrls);
+  doc.body.appendChild(winCtrlHeader);
+
+  assert.equal(compactMod.findOverviewToggleButton(doc), null);
+  assert.equal(compactMod.findFallbackToolbarAnchor(doc), null, '仅有左侧栏与窗口控制按钮时不得命中兜底锚点');
+
+  let mode = 'full';
+  const ctrl = compactMod.createOverviewModeToggleController({
+    document: doc,
+    onToggleDisplayMode: () => { mode = mode === 'compact' ? 'full' : 'compact'; }
+  });
+  const rNone = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark', force: true });
+  assert.equal(rNone.mounted, false);
+
+  // 2) 空会话页出现 [data-testid="pane-titlebar-toolbar"] 但宿主 D2d 未渲染原生概览按钮：应兜底挂在工具栏右侧且位于窗口控制前
+  const toolbar = doc.createElement('div');
+  toolbar.setAttribute('data-testid', 'pane-titlebar-toolbar');
+  toolbar.getBoundingClientRect = () => ({ left: 820, top: 10, width: 160, height: 28 });
+  const moreBtn = doc.createElement('button');
+  moreBtn.setAttribute('aria-label', 'More Actions');
+  moreBtn.getBoundingClientRect = () => ({ left: 920, top: 12, width: 24, height: 24 });
+  toolbar.appendChild(moreBtn);
+  doc.body.appendChild(toolbar);
+
+  const fbAnchor = compactMod.findFallbackToolbarAnchor(doc);
+  assert.ok(fbAnchor && fbAnchor.parent === toolbar && fbAnchor.kind === 'pane-titlebar-toolbar');
+
+  const rFallback = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark', force: true });
+  assert.equal(rFallback.mounted, true);
+  assert.equal(rFallback.fallback, true);
+  const toggleBtn = ctrl.getButtonEl();
+  assert.ok(toggleBtn && toggleBtn.parentElement === toolbar);
+  assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'fallback');
+
+  // 点击切换模式在兜底态下正常工作
+  toggleBtn.click();
+  assert.equal(mode, 'compact');
+  const rFallbackCompact = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(rFallbackCompact.mounted, true);
+  assert.equal(rFallbackCompact.fallback, true);
+  assert.equal(toggleBtn.getAttribute('data-active'), 'true');
+
+  // 3) 用户发消息后宿主渲染出原生 [data-testid="toggle-overview-panel"]：下次 sync 自动无缝迁移至原生按钮正左侧
+  const ovBtn = doc.createElement('button');
+  ovBtn.setAttribute('data-testid', 'toggle-overview-panel');
+  ovBtn.getBoundingClientRect = () => ({ left: 890, top: 12, width: 24, height: 24 });
+  toolbar.insertBefore(ovBtn, moreBtn);
+
+  const rMigrated = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(rMigrated.mounted, true);
+  assert.equal(rMigrated.fallback, false);
+  assert.equal(toggleBtn.nextSibling, ovBtn, '原生概览按钮出现后必须自动迁移到其正左侧');
+  assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'overview');
+  assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 1);
+
+  // 4) 切回新空会话导致原生 ovBtn 销毁：再次同步无缝回落到工具栏兜底位不失踪
+  ovBtn.remove();
+  const rBackToFb = ctrl.sync({ displayMode: mode, lang: 'zh-CN', theme: 'dark' });
+  assert.equal(rBackToFb.mounted, true);
+  assert.equal(rBackToFb.fallback, true);
+  assert.equal(toggleBtn.getAttribute('data-ag-mount-kind'), 'fallback');
+
+  // 5) main.js 顶栏唤醒选择器补齐 2.40.0 的 [data-testid="toggle-overview-panel"] 与 [data-overview-panel-toggle]
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
+  assert.ok(
+    mainSrc.includes('[data-testid="toggle-overview-panel"], [data-overview-panel-toggle], [data-testid="overview-panel-overview-toggle"]'),
+    'src/renderer/main.js 顶栏唤醒选择器须包含 2.40.0 的 toggle-overview-panel 与 data-overview-panel-toggle'
+  );
+
+  ctrl.dispose();
+  assert.equal(ctrl.getListenerStats().listenerCount, 0);
+  assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 0);
+});

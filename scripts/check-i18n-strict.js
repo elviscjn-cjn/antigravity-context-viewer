@@ -103,7 +103,7 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/compact-right-pane.js',
-    pattern: /unitWan|unitYi|unitMatch|deferred|5H\|7D|labelTxt|切换概览面板|插件\|外掛/,
+    pattern: /unitWan|unitYi|unitMatch|deferred|5H\|7D|labelTxt|切换概览面板|插件\|外掛|最小化\|最大化|toggle-sidebar\|sidebar-toggle/,
     reason: '中文数字单位解析、宿主按钮与概览分组标题的 DOM 识别匹配正则'
   },
   {

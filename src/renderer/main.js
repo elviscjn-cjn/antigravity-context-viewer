@@ -46741,7 +46741,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           // 尝试唤醒宿主原生「概览」按钮；如仍无法挂载，用户可直接点顶栏「完整」兜底切回
           try {
-            const ovToggle = document.querySelector?.('[data-testid="overview-panel-overview-toggle"], button[aria-label*="Overview" i], button[aria-label*="概览" i]');
+            const ovToggle = document.querySelector?.('[data-testid="toggle-overview-panel"], [data-overview-panel-toggle], [data-testid="overview-panel-overview-toggle"], button[aria-label*="Overview" i], button[aria-label*="概览" i]');
             if (ovToggle && typeof ovToggle.click === 'function') ovToggle.click();
           } catch { }
         },

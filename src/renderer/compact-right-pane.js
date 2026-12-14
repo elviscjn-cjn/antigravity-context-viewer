@@ -6348,9 +6348,10 @@
       const meta = [
         btn.getAttribute?.('aria-label') || '',
         btn.getAttribute?.('title') || '',
-        btn.getAttribute?.('data-testid') || ''
+        btn.getAttribute?.('data-testid') || '',
+        btn.hasAttribute?.('data-overview-panel-toggle') ? 'data-overview-panel-toggle' : ''
       ].join(' ');
-      if (/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|概览|概覽|ag-overview-mode-toggle/i.test(meta)) {
+      if (/切换概览面板|切換概覽面板|toggle overview|overview panel|overview-panel-overview-toggle|toggle-overview-panel|data-overview-panel-toggle|概览|概覽|ag-overview-mode-toggle/i.test(meta)) {
         scheduleFastRemountBurst();
       }
     }
@@ -7994,11 +7995,131 @@
     return null;
   }
 
+  /**
+   * 判断节点是否为系统窗口控制按钮或窗口控制区容器（最小化/最大化/还原/关闭）。
+   */
+  function isWindowControlNode(el) {
+    if (!el) return false;
+    const meta = [
+      el.getAttribute?.('aria-label') || '',
+      el.getAttribute?.('title') || '',
+      el.getAttribute?.('data-testid') || '',
+      el.className || ''
+    ].join(' ');
+    return /最小化|最大化|还原窗口|恢复窗口|关闭窗口|minimize|maximize|unmaximize|restore\s*window|close\s*window|window-control|titlebar-controls|titlebar-min|titlebar-max|titlebar-close|titlebar-restore|traffic-lights/i.test(meta);
+  }
+
+  /**
+   * 判断节点或其祖先是否位于左侧栏、窗口控制区或插件自有区域，防止兜底锚点误插。
+   */
+  function isExcludedToolbarAncestor(el) {
+    let cur = el;
+    while (cur) {
+      if (cur.nodeType === 9) break;
+      const tag = String(cur.tagName || '').toUpperCase();
+      if (tag === 'NAV' || tag === 'ASIDE') return true;
+      if (
+        cur.hasAttribute?.('data-ag-ws-owned')
+        || cur.id === 'ag-context-meter'
+        || cur.id === 'ag-compact-right-pane-root'
+        || cur.id === 'ag-compact-topbar-strip-host'
+        || cur.id === 'ag-om-main-capsule-host'
+        || cur.id === 'ag-classic-topbar-strip-host'
+      ) return true;
+      const tid = String(cur.getAttribute?.('data-testid') || '');
+      const cls = String(cur.className || '');
+      if (/(sidebar|window-controls|titlebar-controls|traffic-lights)/i.test(`${tid} ${cls}`)) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /**
+   * Antigravity 2.40.0 空会话 / dropdown 无内容态兜底挂载锚点：
+   * 当宿主组件 D2d 返回 null 不渲染原生「切换概览面板」按钮时，定位主工作区顶栏右侧工具栏
+   * （优先 [data-testid="pane-titlebar-toolbar"]，次选顶栏右侧非窗口控制按钮簇），
+   * 严格排除左侧栏、窗口最小化/最大化/关闭按钮区与插件自有节点。
+   */
+  function findFallbackToolbarAnchor(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+
+    const isVisibleInTopRightZone = (el) => {
+      if (!el || el.hidden || el.getAttribute?.('aria-hidden') === 'true') return false;
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return false;
+        if (r.left < 220 && r.width > 0) return false;
+        if (r.top > 120 && r.height > 0) return false;
+      }
+      return true;
+    };
+
+    // 1. 首选主工作区显式会话顶栏工具栏 [data-testid="pane-titlebar-toolbar"]
+    const toolbars = Array.from(doc.querySelectorAll('[data-testid="pane-titlebar-toolbar"]'));
+    for (const tb of toolbars) {
+      if (!tb || tb === doc.body || tb === doc.documentElement) continue;
+      if (isExcludedToolbarAncestor(tb)) continue;
+      if (!isVisibleInTopRightZone(tb)) continue;
+      let beforeNode = null;
+      for (const ch of Array.from(tb.children || [])) {
+        if (!ch || ch.id === OVERVIEW_MODE_TOGGLE_ID) continue;
+        if (isWindowControlNode(ch)) {
+          beforeNode = ch;
+          break;
+        }
+      }
+      return { parent: tb, beforeNode, kind: 'pane-titlebar-toolbar' };
+    }
+
+    // 2. 次选顶栏容器内的主工作区右侧非窗口控制按钮簇
+    const headerCandidates = Array.from(doc.querySelectorAll('header, [role="banner"]'));
+    const topRightButtons = [];
+    for (const hdr of headerCandidates) {
+      if (!hdr || isExcludedToolbarAncestor(hdr)) continue;
+      const btns = Array.from(hdr.querySelectorAll('button, [role="button"]'));
+      for (const btn of btns) {
+        if (!btn || btn.id === OVERVIEW_MODE_TOGGLE_ID) continue;
+        if (isExcludedToolbarAncestor(btn) || isWindowControlNode(btn)) continue;
+        const meta = [
+          btn.getAttribute?.('aria-label') || '',
+          btn.getAttribute?.('title') || '',
+          btn.getAttribute?.('data-testid') || ''
+        ].join(' ');
+        if (/toggle-sidebar|sidebar-toggle|左侧栏|侧边栏/i.test(meta)) continue;
+        if (!isVisibleInTopRightZone(btn)) continue;
+        const parent = btn.parentElement;
+        if (!parent || parent === doc.body || parent === doc.documentElement) continue;
+        if (isExcludedToolbarAncestor(parent) || isWindowControlNode(parent)) continue;
+        const r = typeof btn.getBoundingClientRect === 'function' ? btn.getBoundingClientRect() : null;
+        topRightButtons.push({ btn, parent, left: r ? Number(r.left || 0) : 0 });
+      }
+    }
+    if (topRightButtons.length > 0) {
+      topRightButtons.sort((a, b) => b.left - a.left);
+      const chosen = topRightButtons[0];
+      let beforeNode = null;
+      for (const ch of Array.from(chosen.parent.children || [])) {
+        if (!ch || ch.id === OVERVIEW_MODE_TOGGLE_ID) continue;
+        if (isWindowControlNode(ch)) {
+          beforeNode = ch;
+          break;
+        }
+      }
+      return { parent: chosen.parent, beforeNode, kind: 'header-right-cluster' };
+    }
+
+    return null;
+  }
+
   function createOverviewModeToggleController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let btnEl = null;
     let disposed = false;
     let lastSig = '';
+    let mountMode = '';
+    let mountedRefBtn = null;
     const activeListeners = new Set();
 
     function ensureStyle() {
@@ -8033,8 +8154,14 @@
       const theme = params.theme === 'light' ? 'light' : 'dark';
       const sig = `${mode}|${lang}|${theme}`;
 
-      // 已稳定挂载且签名未变化时直接跳过全页按钮查找与布局读取
-      if (btnEl && btnEl.isConnected && btnEl.parentElement && btnEl.nextSibling && sig === lastSig && btnEl.childElementCount > 0) {
+      // 已稳定挂在原生「切换概览面板」按钮正左侧且签名未变化时直接跳过全页按钮查找与布局读取
+      if (
+        mountMode === 'overview'
+        && btnEl && btnEl.isConnected && btnEl.parentElement
+        && mountedRefBtn && mountedRefBtn.isConnected
+        && btnEl.nextSibling === mountedRefBtn
+        && sig === lastSig && btnEl.childElementCount > 0
+      ) {
         return { mounted: true, skipped: true };
       }
       const nowMs = Date.now();
@@ -8043,7 +8170,25 @@
       }
 
       const ovBtn = findOverviewToggleButton(doc);
-      if (!ovBtn || !ovBtn.parentElement) {
+      let targetParent = null;
+      let targetBefore = null;
+      let nextMountMode = '';
+      if (ovBtn && ovBtn.parentElement) {
+        targetParent = ovBtn.parentElement;
+        targetBefore = ovBtn;
+        nextMountMode = 'overview';
+      } else {
+        const fbAnchor = findFallbackToolbarAnchor(doc);
+        if (fbAnchor && fbAnchor.parent) {
+          targetParent = fbAnchor.parent;
+          targetBefore = fbAnchor.beforeNode && fbAnchor.beforeNode.parentElement === fbAnchor.parent
+            ? fbAnchor.beforeNode
+            : null;
+          nextMountMode = 'fallback';
+        }
+      }
+
+      if (!targetParent) {
         lastMissAt = nowMs;
         unmount();
         return { mounted: false, reason: 'overview_toggle_not_found' };
@@ -8073,16 +8218,26 @@
         }
       }
 
-      if (btnEl.parentElement !== ovBtn.parentElement || btnEl.nextSibling !== ovBtn) {
+      const alreadyInPlace = targetBefore
+        ? (btnEl.parentElement === targetParent && btnEl.nextSibling === targetBefore)
+        : (btnEl.parentElement === targetParent && btnEl.isConnected);
+      if (!alreadyInPlace) {
         try {
-          ovBtn.parentElement.insertBefore(btnEl, ovBtn);
+          if (targetBefore && targetBefore.parentElement === targetParent) {
+            targetParent.insertBefore(btnEl, targetBefore);
+          } else {
+            targetParent.appendChild(btnEl);
+          }
         } catch {
           return { mounted: false };
         }
       }
+      mountMode = nextMountMode;
+      mountedRefBtn = nextMountMode === 'overview' ? ovBtn : null;
+      btnEl.setAttribute('data-ag-mount-kind', nextMountMode);
 
       if (sig === lastSig && btnEl.childElementCount > 0) {
-        return { mounted: true, skipped: true };
+        return { mounted: true, skipped: true, fallback: nextMountMode === 'fallback' };
       }
       lastSig = sig;
       btnEl.setAttribute('data-theme', theme);
@@ -8162,12 +8317,14 @@
       if (typeof btnEl.replaceChildren === 'function') btnEl.replaceChildren(iconNode);
       else { btnEl.innerHTML = ''; btnEl.appendChild(iconNode); }
 
-      return { mounted: true, rendered: true, displayMode: mode };
+      return { mounted: true, rendered: true, displayMode: mode, fallback: nextMountMode === 'fallback' };
     }
 
     function unmount() {
       clearListeners();
       lastSig = '';
+      mountMode = '';
+      mountedRefBtn = null;
       if (btnEl) {
         try { btnEl.remove(); } catch { }
         btnEl = null;
@@ -9634,6 +9791,7 @@
     renderContextFileViewerDom,
     findOverviewMountTarget,
     findOverviewToggleButton,
+    findFallbackToolbarAnchor,
     createCompactRightPaneController,
     createCompactTopbarController,
     createOverviewModeToggleController,
