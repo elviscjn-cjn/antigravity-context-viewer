@@ -288,7 +288,14 @@
       orchTimelineTitle: '编排交接时间线',
       orchLocateTrace: '在轨迹中定位',
       orchRoleCalls: '对应调用',
-      orchModelUnrecorded: '未记录'
+      orchModelUnrecorded: '未记录',
+      billingAllModels: '全部模型',
+      billingBuiltinModels: '内置模型',
+      billingExternalModels: '外部模型',
+      billingUnpriced: '未定价',
+      billingPeak: '高峰',
+      billingOffPeak: '低峰',
+      billingLongContext: '长上下文'
     }),
     'zh-TW': Object.freeze({
       sidebarNavLabel: '上下文彙總',
@@ -514,7 +521,14 @@
       orchTimelineTitle: '編排交接時間線',
       orchLocateTrace: '在軌跡中定位',
       orchRoleCalls: '對應呼叫',
-      orchModelUnrecorded: '未記錄'
+      orchModelUnrecorded: '未記錄',
+      billingAllModels: '全部模型',
+      billingBuiltinModels: '內建模型',
+      billingExternalModels: '外部模型',
+      billingUnpriced: '未定價',
+      billingPeak: '尖峰',
+      billingOffPeak: '離峰',
+      billingLongContext: '長上下文'
     }),
     en: Object.freeze({
       sidebarNavLabel: 'Context Summary',
@@ -740,7 +754,14 @@
       orchTimelineTitle: 'Orchestration Handoff Timeline',
       orchLocateTrace: 'Locate in Trace',
       orchRoleCalls: 'Calls',
-      orchModelUnrecorded: 'Unrecorded'
+      orchModelUnrecorded: 'Unrecorded',
+      billingAllModels: 'All models',
+      billingBuiltinModels: 'Built-in',
+      billingExternalModels: 'External models',
+      billingUnpriced: 'Unpriced',
+      billingPeak: 'Peak',
+      billingOffPeak: 'Off-peak',
+      billingLongContext: 'Long context'
     })
   });
 
@@ -6970,7 +6991,7 @@
         for (const key of (Array.isArray(ledger.accountScopeKeys) ? ledger.accountScopeKeys : [])) {
           if (!key || seenKeys.has(key)) continue;
           seenKeys.add(key);
-          entries.push([key, key==='external'? (lang==='zh-CN'?'外部模型':lang==='zh-TW'?'外部模型':'External models') : key === 'unattributed' ? (copy.unattributedAccount || '无法归属的历史') : key]);
+          entries.push([key, key === 'external' ? (copy.billingExternalModels || 'External models') : key === 'unattributed' ? (copy.unattributedAccount || 'Unattributed') : key]);
         }
         if (entries.length > 1 || (entries.length === 1 && entries[0][0] !== 'unattributed')) {
           const selectItems = [
@@ -8774,9 +8795,15 @@
         source: profileSourceFilter,
         accountScope: profileAccountScope
       });
-      const groupLabels=lang==='zh-CN'?['全部模型','内置模型','外部模型','未定价','高峰','低峰','长上下文']:
-        lang==='zh-TW'?['全部模型','內建模型','外部模型','未定價','尖峰','離峰','長上下文']:
-        ['All models','Built-in','External','Unpriced','Peak','Off-peak','Long context'];
+      const groupLabels = [
+        copy.billingAllModels || 'All models',
+        copy.billingBuiltinModels || 'Built-in',
+        copy.billingExternalModels || 'External models',
+        copy.billingUnpriced || 'Unpriced',
+        copy.billingPeak || 'Peak',
+        copy.billingOffPeak || 'Off-peak',
+        copy.billingLongContext || 'Long context'
+      ];
       const billingTab=['cost','requests','models'].includes(profileSubtab);
       const group=profileAccountScope==='external'?'external':profileAccountScope==='all'?'all':'builtin';
       const matchesBilling=(source,account,kind)=>

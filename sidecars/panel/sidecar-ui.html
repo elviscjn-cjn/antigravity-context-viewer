@@ -94,14 +94,14 @@ SOFTWARE.
 
       <section class="ag-sc-card" id="cv-provider-card">
           <details id="cv-model-panel">
-            <summary class="ag-sc-card-hd">自定义模型配置</summary>
+            <summary class="ag-sc-card-hd" data-i18n="sidecar.cm.title">Custom Model Settings</summary>
 
             <fieldset id="cv-controls" disabled>
-              <label><input type="checkbox" id="cv-model-enabled"> 启用自定义模型</label>
-              <div class="ag-sc-row-desc">密钥以明文保存在本机。已保存的模型可停用，编号会保留。</div>
+              <label><input type="checkbox" id="cv-model-enabled"> <span data-i18n="sidecar.cm.enable">Enable custom models</span></label>
+              <div class="ag-sc-row-desc" data-i18n="sidecar.cm.keyNote">API keys are stored locally in plain text. Saved models can be disabled while keeping their slot IDs.</div>
               <div id="cv-providers"></div>
             </fieldset>
-            <details><summary>最近调用与缓存</summary><div id="cv-model-status" class="ag-sc-row-desc"></div></details>
+            <details><summary data-i18n="sidecar.cm.recentUsage">Recent Calls &amp; Cache</summary><div id="cv-model-status" class="ag-sc-row-desc"></div></details>
             <div id="cv-feedback" role="status" aria-live="polite"></div>
           </details>
       </section>

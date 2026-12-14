@@ -39,7 +39,7 @@ async function build() {
     const key = 'ElectronAsarIntegrity.Resources/app\\.asar.hash';
     const get = k => run('plutil', ['-extract', k, 'raw', plist]).toString().trim();
     const set = (k,v) => run('plutil', ['-replace', k, '-string', v, plist]);
-    if (get('CFBundleShortVersionString') !== '2.40.0' || get(key) !== hash(file)) throw Error('Unexpected baseline');
+    if (!/^2\.4\d\.\d+$/.test(get('CFBundleShortVersionString')) || get(key) !== hash(file)) throw Error('Unexpected baseline');
     const dir = path.join(work, 'src');
     const unpackedPaths = collectUnpackedPaths(asar, file);
     asar.extractAll(file, dir);

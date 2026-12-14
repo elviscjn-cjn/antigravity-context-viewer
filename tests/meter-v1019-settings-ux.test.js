@@ -141,7 +141,7 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   // 1.4 宽屏双列 Token 与费用卡片防第 4 行截字（v1.0.26 起已进一步上调至 >= 220px）
   const tbMatches = [...fspSrc.matchAll(/\['token-breakdown',\s*(\d+)\]/g)].map((m) => Number(m[1]));
   assert.ok(tbMatches.length >= 2 && tbMatches.every((h) => h >= 220), `M/L 档位 token-breakdown 高度必须 >= 220px 防截字 (actual=${tbMatches.join(',')})`);
-  assert.match(fspSrc, /h <= 230 \? 54 : 64/, '紧凑高度下 scopeH 必须收紧至 54px 确保 4 行零裁切');
+  assert.match(fspSrc, /h <= 230 \? 54 : 64|compactTokH \? 42 : 58/, '紧凑高度下 scopeH 必须收紧至 <= 54px 确保 4 行零裁切');
 });
 
 test('5.6 设置单滚动条根治、右上角全主题零色差融合、并排 46px 顶栏齐平与 Shadow DOM 细滚动条回归', () => {

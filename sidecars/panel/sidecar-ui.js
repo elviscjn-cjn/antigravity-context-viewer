@@ -202,37 +202,40 @@
     const deepBases=()=>presets.find(p=>p.preset==='deepseek')?.bases||{};
     const officialDeep=url=>Object.values(deepBases()).includes(url);
     const longGPT=id=>/^(?:openai\/)?gpt-(?:5\.[6-9]|6)(?:[.-]|$)/i.test(id) && !/image/i.test(id);
-    const labels={none:'关闭',minimal:'最小',low:'低',medium:'中',high:'高',xhigh:'超高',max:'最大'};
+    const effortKeys = ['none','minimal','low','medium','high','xhigh','max'];
+    const effortFallbacks = {none:'Off',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max'};
+    const getEffortLabels = () => Object.fromEntries(effortKeys.map(k => [k, st('sidecar.cm.effort.'+k, null, effortFallbacks[k])]));
     function addProvider(p = {}, preset) {
+      const labels = getEffortLabels();
       const card = node(preset?list:custom,'details','','cv-provider');
-      const title = node(card,'summary',p.name||preset?.name||p.id||'新提供商');
+      const title = node(card,'summary',p.name||preset?.name||p.id||st('sidecar.cm.newProvider',null,'New provider'));
       card.open = !preset && !p.id;
       card.dataset.destination = JSON.stringify([p.protocol,p.baseUrl]);
       if(preset) card.dataset.preset=preset.preset;
       if(p.deepseek)card.dataset.deepseek='1';
       if(p.id) card.dataset.saved='1';
       const fields = node(card,'div','','cv-fields');
-      const id = input(fields,'id','提供商 ID',p.id|| (preset?'official_'+preset.preset:'custom_'+crypto.randomUUID().slice(0,8)));
+      const id = input(fields,'id',st('sidecar.cm.providerId',null,'Provider ID'),p.id|| (preset?'official_'+preset.preset:'custom_'+crypto.randomUUID().slice(0,8)));
       id.readOnly=!!p.id;
 
-      const name = input(fields,'name','提供商名称',p.name||preset?.name||p.id);
+      const name = input(fields,'name',st('sidecar.cm.providerName',null,'Provider Name'),p.name||preset?.name||p.id);
       name.oninput=()=>{title.textContent=name.value.trim()||id.value;};
       const choices = preset?.preset==='openai'?{responses:'Responses',chat:'Chat Completions'}:
         preset?.preset==='deepseek'?protocols:preset?{[preset.protocol]:protocols[preset.protocol]}:protocols;
-      const protocol = input(fields,'protocol','协议',p.protocol||preset?.protocol||'responses','text',choices);
-      const base = input(fields,'baseUrl','API 基础地址',p.baseUrl||preset?.baseUrl,'url');
+      const protocol = input(fields,'protocol',st('sidecar.cm.protocol',null,'Protocol'),p.protocol||preset?.protocol||'responses','text',choices);
+      const base = input(fields,'baseUrl',st('sidecar.cm.baseUrl',null,'API Base URL'),p.baseUrl||preset?.baseUrl,'url');
       base.placeholder = 'https://example.com/v1';
       const key = input(fields,'apiKey','API Key','', 'password');
-      key.placeholder = p.id?'留空沿用原密钥':'请输入密钥';
-      input(fields,'enabled','启用提供商',p.enabled!==false,'checkbox');
-      const lan = input(fields,'allowLanHttp','允许局域网 HTTP 明文传输',p.allowLanHttp,'checkbox');
+      key.placeholder = p.id?st('sidecar.cm.keyKeep',null,'Leave blank to keep existing key'):st('sidecar.cm.keyEnter',null,'Enter API key');
+      input(fields,'enabled',st('sidecar.cm.enableProvider',null,'Enable provider'),p.enabled!==false,'checkbox');
+      const lan = input(fields,'allowLanHttp',st('sidecar.cm.allowLanHttp',null,'Allow plaintext LAN HTTP'),p.allowLanHttp,'checkbox');
       const endpoint=node(fields,'div','','ag-sc-row-desc cv-endpoint');
-      if(preset?.preset==='openai')node(fields,'div','部分模型仅在 Responses 下支持工具调用。','ag-sc-row-desc');
+      if(preset?.preset==='openai')node(fields,'div',st('sidecar.cm.openaiToolsNote',null,'Some models only support tool calls over Responses API.'),'ag-sc-row-desc');
       const actions=node(card,'div','','cv-actions');
       const hint=node(card,'div','','ag-sc-row-desc');
       const choicesList=document.createElement('div');
       choicesList.className='cv-choice';
-      choicesList.setAttribute('aria-label','检测到的模型');
+      choicesList.setAttribute('aria-label',st('sidecar.cm.detectedModels',null,'Detected models'));
       const models = node(card,'div','','cv-models');
       let detection=0;
       function closeChoices(){
@@ -268,37 +271,37 @@
               else addModel({...model,enabled:true});
             }
           }
-          count.textContent='共 '+items.length+' 个，已选 '+items.filter(x=>x.box.checked).length+' 个';
+          count.textContent=st('sidecar.cm.detectCount',{total:items.length,selected:items.filter(x=>x.box.checked).length},`${items.length} total, ${items.filter(x=>x.box.checked).length} selected`);
         }
-        for(const [title,value] of [['全选',true],['取消全选',false]])action(toolbar,title,()=>{
+        for(const [titleTxt,value] of [[st('sidecar.cm.selectAll',null,'Select All'),true],[st('sidecar.cm.deselectAll',null,'Deselect All'),false]])action(toolbar,titleTxt,()=>{
           for(const {box} of items)box.checked=value;
           update();
         });
-        action(toolbar,'完成',closeChoices);
+        action(toolbar,st('sidecar.cm.done',null,'Done'),closeChoices);
         results.onchange=update;
         update();
         card.insertBefore(choicesList,models);
         update();
       }
-      action(actions,'自动检测',async e=>{
+      action(actions,st('sidecar.cm.autoDetect',null,'Auto Detect'),async e=>{
         const btn=e.currentTarget;
         btn.disabled=true;
         closeChoices();
         const request=detection;
-        hint.textContent='正在读取模型目录…';
+        hint.textContent=st('sidecar.cm.detectingCatalog',null,'Loading model catalog…');
         try {
           const provider={...read(fields),preset:preset?.preset};
           const result=await apiPost('/api/custom-models',{detect:provider});
           if(request!==detection)return;
           if(!result.ok)throw Error(result.error);
-          if(JSON.stringify(provider)!==JSON.stringify({...read(fields),preset:preset?.preset}))throw Error('配置已变化，请重新检测');
+          if(JSON.stringify(provider)!==JSON.stringify({...read(fields),preset:preset?.preset}))throw Error(st('sidecar.cm.configChangedRedetect',null,'Settings changed, please detect again'));
           const entries=result.entries;
           showChoices(entries);
-          hint.textContent='勾选添加，取消勾选移除。点击「保存配置」后生效。';
-        }catch(err){if(request===detection)hint.textContent=err.message||'检测失败';}
+          hint.textContent=st('sidecar.cm.detectHint',null,'Check to add, uncheck to remove. Save settings to apply.');
+        }catch(err){if(request===detection)hint.textContent=err.message||st('sidecar.cm.detectFailed',null,'Detection failed');}
         finally{btn.disabled=false;}
       });
-      if(preset)action(actions,'恢复预设',()=>{
+      if(preset)action(actions,st('sidecar.cm.restorePreset',null,'Restore Presets'),()=>{
         base.value=preset.baseUrl;
         protocol.value=preset.protocol;
         resetDestination();
@@ -312,7 +315,7 @@
             slot:current.dataset.slot!=null?Number(current.dataset.slot):undefined,
             enabled:prior.enabled??false,roles:['orchestrator','executor'].filter(k=>prior[k])});
         }
-        hint.textContent='已恢复官方地址与模型规格，保留启用状态和额外模型。';
+        hint.textContent=st('sidecar.cm.presetRestored',null,'Restored official URL and model specs while preserving enabled state and extra models.');
       });
       function refresh() {
         if (!/^http:\/\//i.test(base.value)) lan.checked = false;
@@ -320,7 +323,7 @@
         const path={responses:'responses',chat:'chat/completions',claude:url===deepBases().claude?'v1/messages':'messages'};
         endpoint.textContent=url+'/'+path[protocol.value];
         const changed = !(officialDeep(p.baseUrl)&&officialDeep(base.value)) && (p.baseUrl!==base.value.trim() || (p.protocol!==protocol.value && !(preset?.preset==='openai' && base.value===preset.baseUrl)));
-        key.placeholder = changed?'新地址或协议需填写密钥':'留空沿用原密钥';
+        key.placeholder = changed?st('sidecar.cm.keyRequiredNew',null,'API key required for new URL or protocol'):st('sidecar.cm.keyKeep',null,'Leave blank to keep existing key');
         lan.parentElement.hidden = !base.value.startsWith('http://');
         for (const el of models.querySelectorAll('[data-protocol]')) {
           el.hidden = !el.dataset.protocol.split(' ').includes(protocol.value);
@@ -330,7 +333,7 @@
         closeChoices();
         if (key.value && !keepKey && !(preset?.preset==='openai' && base.value===preset.baseUrl && document.activeElement===protocol)) {
           key.value = '';
-          message.textContent = '目标已变更，请重新输入密钥';
+          message.textContent = st('sidecar.cm.destChangedReenterKey',null,'Destination changed, please re-enter API key');
         }
         lan.checked = false;
         refresh();
@@ -344,7 +347,7 @@
       key.oninput=closeChoices;
       function removeModel(row){
         const modelId=row.querySelector('[name=id]').value.trim();
-        const undo=action(card,'撤销移除 '+(modelId||'草稿'),()=>{
+        const undo=action(card,st('sidecar.cm.undoRemove',{name:modelId||st('sidecar.cm.draft',null,'draft')},`Undo remove ${modelId||'draft'}`),()=>{
           removed.delete(row);
           models.append(row);
           undo.remove();
@@ -362,14 +365,15 @@
           return Object.fromEntries(entries.map(([k,v])=>[k.slice(6),v]));
       }
       function addModel(m={},open=false) {
+        const curLabels = getEffortLabels();
         const row = node(models,'details','','cv-fields');
         row.open=open||!m.id;
         const summary=node(row,'summary');
         const logo=node(summary,'span');
-        const caption=node(summary,'span',m.label||m.upstreamId||m.id||'新增模型');
+        const caption=node(summary,'span',m.label||m.upstreamId||m.id||st('sidecar.cm.addModelTitle',null,'New model'));
         modelLogo(logo,m.upstreamId||m.id);
         row.oninput=e=>{
-          caption.textContent=row.querySelector('[name=label]').value||modelId.value||'新增模型';
+          caption.textContent=row.querySelector('[name=label]').value||modelId.value||st('sidecar.cm.addModelTitle',null,'New model');
           if(e.target===modelId){
             modelLogo(logo,modelId.value);
             closeChoices();
@@ -377,12 +381,12 @@
         };
         if(m.slot!=null) row.dataset.slot = m.slot;
         if(m.slot!=null)row.dataset.originalId=m.id;
-        const modelId=input(row,'id','模型 ID',m.upstreamId||m.id);
-        input(row,'label','显示名称',m.label);
-        const context=input(row,'context','上下文长度',m.context,'number');
+        const modelId=input(row,'id',st('sidecar.cm.modelId',null,'Model ID'),m.upstreamId||m.id);
+        input(row,'label',st('sidecar.cm.displayName',null,'Display Name'),m.label);
+        const context=input(row,'context',st('sidecar.cm.contextLength',null,'Context Length'),m.context,'number');
         context.placeholder='128000';
-        const mode=input(row,'','GPT 上下文模式','','text',{'272000':'272K（默认）','1050000':'1.05M（长上下文）',custom:'自定义'});
-        const warning=node(row,'div','超过 272K 可能按双倍价格计费，请确认节点支持长上下文。','ag-sc-row-desc');
+        const mode=input(row,'',st('sidecar.cm.gptCtxMode',null,'GPT Context Mode'),'','text',{'272000':st('sidecar.cm.gptCtx272',null,'272K (default)'),'1050000':st('sidecar.cm.gptCtx1m',null,'1.05M (long context)'),custom:st('sidecar.cm.custom',null,'Custom')});
+        const warning=node(row,'div',st('sidecar.cm.gptCtxWarn',null,'Above 272K may incur 2x pricing. Verify endpoint supports long context.'),'ag-sc-row-desc');
         function syncContext(){
           const gpt=longGPT(modelId.value.trim());
           mode.parentElement.hidden=warning.hidden=!gpt;
@@ -396,14 +400,14 @@
         context.onchange=syncContext;
         modelId.oninput=syncContext;
         syncContext();
-        input(row,'output','最大输出',m.output,'number').placeholder = '8192';
+        input(row,'output',st('sidecar.cm.maxOutput',null,'Max Output'),m.output,'number').placeholder = '8192';
 
-        const options={'':'服务商默认',...labels};
+        const options={'':st('sidecar.cm.providerDefault',null,'Provider default'),...curLabels};
         if(m.effort && !Object.hasOwn(options,m.effort))options[m.effort]=m.effort;
-        input(row,'effort','默认思考等级',m.effort,'text',options);
-        node(row,'div','原生菜单可选等级（勾选至少两项，含默认等级）');
+        input(row,'effort',st('sidecar.cm.defaultEffort',null,'Default Thinking Effort'),m.effort,'text',options);
+        node(row,'div',st('sidecar.cm.levelsHint',null,'Native picker effort levels (select at least 2 including default)'));
         const levels=node(row,'div','','cv-flags');
-        for(const [id,label] of Object.entries(labels))
+        for(const [id,label] of Object.entries(curLabels))
           input(levels,'level_'+id,label,m.levels?.includes(id),'checkbox');
         const pricing=node(row,'details','','cv-pricing');
         const priceTitle=node(pricing,'summary');
@@ -414,27 +418,38 @@
           pricing.replaceChildren(priceTitle);
           function mark(custom){
             pricing.dataset.custom=custom?'1':'';
-            priceTitle.textContent='API 价格 · '+(custom?'自定义':defaults?'参考价':'未定价');
+            const tag = custom ? st('sidecar.cm.custom',null,'Custom') : (defaults ? st('sidecar.cm.priceRef',null,'Reference') : st('sidecar.cm.priceUnset',null,'Unpriced'));
+            priceTitle.textContent=st('sidecar.cm.apiPricing',null,'API Pricing')+' · '+tag;
           }
           mark(!!override);
-          node(pricing,'div','美元 / 百万 Token · 采用当前费率重估历史。缓存单价留空按输入价。','ag-sc-row-desc');
+          node(pricing,'div',st('sidecar.cm.pricingNote',null,'USD / 1M tokens · Re-estimates history using current rates. Leave cache blank to use input rate.'),'ag-sc-row-desc');
           const fields=node(pricing,'div','','cv-fields');
-          for(const [k,title] of Object.entries({input:'输入',output:'输出',cache:'缓存读取',write:'缓存写入',threshold:'输入阈值（含缓存，留空关闭）',inputFactor:'超过阈值的输入倍率',outputFactor:'超过阈值的输出倍率',peakFactor:'指定时段倍率'})){
-            const el=input(fields,'price_'+k,title,values[k],'number');
+          const priceFieldLabels = {
+            input: st('sidecar.cm.priceInput',null,'Input'),
+            output: st('sidecar.cm.priceOutput',null,'Output'),
+            cache: st('sidecar.cm.priceCache',null,'Cache Read'),
+            write: st('sidecar.cm.priceWrite',null,'Cache Write'),
+            threshold: st('sidecar.cm.priceThreshold',null,'Input threshold (incl. cache, blank to disable)'),
+            inputFactor: st('sidecar.cm.priceInputFactor',null,'Over-threshold input multiplier'),
+            outputFactor: st('sidecar.cm.priceOutputFactor',null,'Over-threshold output multiplier'),
+            peakFactor: st('sidecar.cm.pricePeakFactor',null,'Scheduled window multiplier')
+          };
+          for(const [k,titleTxt] of Object.entries(priceFieldLabels)){
+            const el=input(fields,'price_'+k,titleTxt,values[k],'number');
             el.min='0';el.step=k==='threshold'?'1':'any';
             if(k.endsWith('Factor'))el.placeholder='1';
           }
-          input(fields,'price_scope','长上下文计费范围',values.scope||'whole','text',{whole:'整笔请求',excess:'仅超出输入（按比例分摊）'});
-          input(fields,'price_windows','计价时段 UTC，逗号分隔',values.windows).placeholder='01:00-04:00,06:00-10:00';
-          input(fields,'price_workdays','限周一至周五，排除中国假期（2026–2027）',values.workdays,'checkbox');
-          if(defaults?.windows)node(pricing,'div','DeepSeek 默认高峰为北京时间 09:00–12:00、14:00–18:00。','ag-sc-row-desc');
+          input(fields,'price_scope',st('sidecar.cm.priceScope',null,'Long-context billing scope'),values.scope||'whole','text',{whole:st('sidecar.cm.scopeWhole',null,'Whole request'),excess:st('sidecar.cm.scopeExcess',null,'Excess input only (pro-rated)')});
+          input(fields,'price_windows',st('sidecar.cm.priceWindows',null,'UTC billing windows (comma-separated)'),values.windows).placeholder='01:00-04:00,06:00-10:00';
+          input(fields,'price_workdays',st('sidecar.cm.priceWorkdays',null,'Mon–Fri only, excluding CN holidays (2026–2027)'),values.workdays,'checkbox');
+          if(defaults?.windows)node(pricing,'div',st('sidecar.cm.deepseekPeakNote',null,'DeepSeek default peak hours: Beijing time 09:00–12:00, 14:00–18:00.'),'ag-sc-row-desc');
           fields.oninput=()=>mark(true);
-          action(pricing,'恢复参考价',()=>priceFields());
+          action(pricing,st('sidecar.cm.restoreRefPrice',null,'Restore Reference Price'),()=>priceFields());
         }
         priceFields(m.pricing);
         modelId.addEventListener('change',()=>{if(!pricing.dataset.custom)priceFields();});
-        input(row,'tools','允许工具调用',m.tools!==false,'checkbox');
-        const budget=input(row,'budget','思考预算',m.budget,'number');
+        input(row,'tools',st('sidecar.cm.allowTools',null,'Allow tool calls'),m.tools!==false,'checkbox');
+        const budget=input(row,'budget',st('sidecar.cm.thinkingBudget',null,'Thinking Budget'),m.budget,'number');
         budget.parentElement.dataset.protocol='claude';
         if(modelId.value==='claude-opus-4-5-20251101'){
           const choices=node(row,'datalist');
@@ -442,25 +457,25 @@
           for(const n of [5000,13000,18000])node(choices,'option').value=n;
           budget.setAttribute('list',choices.id);
         }
-        const thinking=input(row,'thinking','DeepSeek 深度思考',m.thinking==null?'':String(m.thinking),'text',{'':'默认',true:'开启',false:'关闭'});
+        const thinking=input(row,'thinking',st('sidecar.cm.deepseekThinking',null,'DeepSeek Thinking'),m.thinking==null?'':String(m.thinking),'text',{'':st('sidecar.cm.default',null,'Default'),true:st('sidecar.cm.on',null,'On'),false:st('sidecar.cm.off',null,'Off')});
         function updateThinking(){
           thinking.parentElement.hidden=!(p.deepseek||preset?.preset==='deepseek'||/deepseek/i.test(modelId.value));
         }
         modelId.addEventListener('input',updateThinking);
         updateThinking();
-        input(row,'codex','Codex 兼容模式',m.codex,'checkbox').parentElement.dataset.protocol='responses';
+        input(row,'codex',st('sidecar.cm.codexCompat',null,'Codex compatibility mode'),m.codex,'checkbox').parentElement.dataset.protocol='responses';
         const flags = node(row,'div','','cv-flags');
-        input(flags,'enabled','启用',m.enabled!==false,'checkbox');
-        input(flags,'vision','图片',m.vision,'checkbox');
-        input(flags,'orchestrator','编排器',m.roles?.includes('orchestrator'),'checkbox');
-        input(flags,'executor','执行器',m.roles?.includes('executor'),'checkbox');
-        action(row,'移除模型',()=>{closeChoices();removeModel(row);});
+        input(flags,'enabled',st('sidecar.cm.flagEnabled',null,'Enabled'),m.enabled!==false,'checkbox');
+        input(flags,'vision',st('sidecar.cm.flagVision',null,'Vision'),m.vision,'checkbox');
+        input(flags,'orchestrator',st('sidecar.cm.flagOrchestrator',null,'Orchestrator'),m.roles?.includes('orchestrator'),'checkbox');
+        input(flags,'executor',st('sidecar.cm.flagExecutor',null,'Executor'),m.roles?.includes('executor'),'checkbox');
+        action(row,st('sidecar.cm.removeModel',null,'Remove Model'),()=>{closeChoices();removeModel(row);});
         refresh();
       }
       for(const m of p.models||[])addModel(m);
       refresh();
-      action(card,'＋ 手动添加模型',()=>{closeChoices();addModel();});
-      if(!p.id&&!preset)action(card,'移除草稿',()=>card.remove());
+      action(card,'+ '+st('sidecar.cm.manualAddModel',null,'Add Model'),()=>{closeChoices();addModel();});
+      if(!p.id&&!preset)action(card,st('sidecar.cm.removeDraft',null,'Remove Draft'),()=>card.remove());
       refresh();
     }
     function render(config){
@@ -469,9 +484,9 @@
       list.replaceChildren();
       for(const preset of presets)addProvider(config.providers.find(x=>x.preset===preset.preset)||{},preset);
       custom=node(list,'details','','cv-provider');
-      node(custom,'summary','自定义提供商');
+      node(custom,'summary',st('sidecar.cm.customProviders',null,'Custom Providers'));
       for(const p of config.providers.filter(x=>!x.preset))addProvider(p);
-      action(custom,'＋ 添加自定义提供商',()=>addProvider());
+      action(custom,'+ '+st('sidecar.cm.addCustomProvider',null,'Add Custom Provider'),()=>addProvider());
       controls.disabled = false;
     }
     function read(container){
@@ -480,7 +495,7 @@
         if(!el.name||el.parentElement.hidden)continue;
         if(el.type==='checkbox')out[el.name]=el.checked;
         else if(el.value.trim())out[el.name]=el.type==='number'?Number(el.value):el.value.trim();
-        if(!el.validity.valid)throw Error('请检查地址和数字范围');
+        if(!el.validity.valid)throw Error(st('sidecar.cm.errInvalidUrlOrNum',null,'Please check URL and number ranges'));
       }
       return out;
     }
@@ -494,11 +509,11 @@
         presets=result.presets||presets;
         render(result.config);
         message.textContent='';
-      }catch{loaded=false;message.textContent='读取失败，请检查配置后重新展开';}
+      }catch{loaded=false;message.textContent=st('sidecar.cm.errLoadFailed',null,'Failed to load settings. Check config and expand again.');}
     };
 
     modelPanel.open=true;
-    action(controls,'保存配置',async()=>{
+    action(controls,st('sidecar.cm.saveConfig',null,'Save Settings'),async()=>{
       if(controls.disabled)return;
       try {
         const providers=Array.from(list.querySelectorAll('[data-destination]'),card=>{
@@ -506,32 +521,32 @@
           if(card.dataset.deepseek)p.deepseek=true;
           if(card.dataset.preset)p.preset=card.dataset.preset;
           if(card.dataset.preset&&!card.dataset.saved&&!p.apiKey&&!card.querySelector('.cv-models [name=enabled]:checked'))return null;
-          if (!p.id || !p.baseUrl) throw Error('请填写提供商 ID 和地址');
-          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)) throw Error('提供商 ID 仅允许 1–64 个字母、数字、下划线或连字符');
+          if (!p.id || !p.baseUrl) throw Error(st('sidecar.cm.errNeedIdAndUrl',null,'Provider ID and Base URL are required'));
+          if (!/^[a-zA-Z0-9_-]{1,64}$/.test(p.id)) throw Error(st('sidecar.cm.errInvalidId',null,'Provider ID allows 1–64 letters, digits, underscores or hyphens'));
           const sameOfficial = (officialDeep(p.baseUrl)&&officialDeep(JSON.parse(card.dataset.destination)[1])) || p.preset==='openai' && p.baseUrl==='https://api.openai.com/v1' && JSON.parse(card.dataset.destination)[1]===p.baseUrl;
           if (!sameOfficial && card.dataset.destination !== JSON.stringify([p.protocol,p.baseUrl]) && !p.apiKey)
-            throw Error(p.id+' 需要填写密钥');
+            throw Error(st('sidecar.cm.errNeedKey',{id:p.id},`${p.id} requires an API key`));
           p.models=Array.from(card.querySelector('.cv-models').children,row=>{
             const m=read(row);
             const pricing=customRates(row,m);
             if(pricing)m.pricing=pricing;
             if(row.dataset.slot==null&&!m.enabled&&card.dataset.preset)return null;
-            if(!m.id)throw Error(p.id+' 缺少模型 ID');
+            if(!m.id)throw Error(st('sidecar.cm.errNeedModelId',{id:p.id},`${p.id} is missing a Model ID`));
             if(row.dataset.originalId && row.dataset.originalId!==m.id){
               m.upstreamId=m.id;
               m.id=row.dataset.originalId;
             }
             if(row.dataset.slot!=null)m.slot=Number(row.dataset.slot);
-            m.levels=Object.keys(labels).filter(k=>m['level_'+k]);
+            m.levels=effortKeys.filter(k=>m['level_'+k]);
             for(const k of Object.keys(m))if(k.startsWith('level_'))delete m[k];
-            if(m.levels.length===1)throw Error('请选择至少两个可选等级，或全部取消以使用固定等级');
+            if(m.levels.length===1)throw Error(st('sidecar.cm.errMinTwoLevels',null,'Select at least 2 effort levels, or deselect all for fixed effort'));
             m.roles=['orchestrator','executor'].filter(role=>m[role]);
             delete m.orchestrator;
             delete m.executor;
             if(m.thinking!=null)m.thinking=m.thinking==='true';
             return m;
           }).filter(Boolean);
-          if(!p.models.length&&!p.preset&&!card.dataset.saved)throw Error('请至少启用一个模型');
+          if(!p.models.length&&!p.preset&&!card.dataset.saved)throw Error(st('sidecar.cm.errNeedOneModel',null,'Please enable at least one model'));
           return p;
         }).filter(Boolean);
         controls.disabled=true;
@@ -540,10 +555,10 @@
         prices=result.prices||prices;
         presets=result.presets||presets;
         render(result.config);
-        message.textContent = !result.modelsEnabled ? '已保存，自定义模型已停用'
-          : result.connected ? '已保存，目录已连接，生成链路需单独验证'
-          : '已保存，尚未连接语言服务，请检查代理后重试';
-      }catch(err){message.textContent=err.message || '保存失败';}
+        message.textContent = !result.modelsEnabled ? st('sidecar.cm.savedDisabled',null,'Saved · custom models disabled')
+          : result.connected ? st('sidecar.cm.savedConnected',null,'Saved · catalog connected')
+          : st('sidecar.cm.savedPendingLs',null,'Saved · Language Server not connected yet');
+      }catch(err){message.textContent=err.message || st('sidecar.cm.saveFailed',null,'Save failed');}
       finally{controls.disabled=false;}
     });
   }
@@ -870,20 +885,21 @@
     const stats = document.getElementById('cv-model-status');
     if (stats) stats.textContent = (cc.customModels || []).map(m => {
       const u = m.usage;
-      if (m.conflict) return m.name + ' · 模型编号冲突';
-      if (!m.enabled) return m.name + ' · 已停用';
-      if (!cc.languageServerConnected) return m.name + ' · 未连接语言服务 ' + (cc.lastErrorCode || '');
+      if (m.conflict) return m.name + ' · ' + st('sidecar.cm.statusConflict', null, 'Slot conflict');
+      if (!m.enabled) return m.name + ' · ' + st('sidecar.cm.statusDisabled', null, 'Disabled');
+      if (!cc.languageServerConnected) return m.name + ' · ' + st('sidecar.cm.statusNoLs', null, 'LS disconnected') + (cc.lastErrorCode ? ' ' + cc.lastErrorCode : '');
       const attempt = m.lastAttempt;
-      if (attempt?.state === 'pending') return m.name + ' · 已收到生成请求，等待响应';
-      if (attempt?.state === 'failed') return m.name + (attempt.providerStatus
-        ? ' · 提供商返回 HTTP ' + attempt.providerStatus : ' · 生成失败，请检查连接或请求格式');
-      if (attempt?.state === 'cancelled') return m.name + ' · 请求已取消';
-      if (!u && attempt?.state === 'completed') return m.name + ' · 已完成，提供商未返回用量';
-      if (!u) return m.name + (m.catalogReady ? ' · 已写入模型目录' : ' · 已连接，等待目录刷新')
-        + (m.rolesReady ? ' · 已写入角色列表' : '') + ' · 尚未收到生成请求';
+      if (attempt?.state === 'pending') return m.name + ' · ' + st('sidecar.cm.statusPending', null, 'Generation request pending');
+      if (attempt?.state === 'failed') return m.name + ' · ' + (attempt.providerStatus
+        ? st('sidecar.cm.statusHttpErr', { status: attempt.providerStatus }, `Provider HTTP ${attempt.providerStatus}`)
+        : st('sidecar.cm.statusGenFailed', null, 'Generation failed, check connection or request format'));
+      if (attempt?.state === 'cancelled') return m.name + ' · ' + st('sidecar.cm.statusCancelled', null, 'Request cancelled');
+      if (!u && attempt?.state === 'completed') return m.name + ' · ' + st('sidecar.cm.statusDoneNoUsage', null, 'Completed, provider returned no usage');
+      if (!u) return m.name + ' · ' + (m.catalogReady ? st('sidecar.cm.statusCatalogReady', null, 'In model catalog') : st('sidecar.cm.statusWaitCatalog', null, 'Connected, waiting for catalog refresh'))
+        + (m.rolesReady ? ' · ' + st('sidecar.cm.statusRolesReady', null, 'In role list') : '') + ' · ' + st('sidecar.cm.statusNoGenYet', null, 'No generation requests yet');
       const rate = u.promptTokenCount && u.cachedContentTokenCount != null
         ? (100 * u.cachedContentTokenCount / u.promptTokenCount).toFixed(1) + '%' : '—';
-      return m.name + ' · 最近输入 ' + u.promptTokenCount + ' · 输出 ' + u.candidatesTokenCount + ' · 缓存 ' + rate;
+      return m.name + ' · ' + st('sidecar.cm.statusUsageLine', { inp: u.promptTokenCount, out: u.candidatesTokenCount, cache: rate }, `In ${u.promptTokenCount} · Out ${u.candidatesTokenCount} · Cache ${rate}`);
     }).join('\n');
     const ccRunning = Boolean(cc.enabled && cc.running && cc.savedEnabled !== false);
     const ccTempPaused = Boolean(cc.savedEnabled && !cc.enabled);

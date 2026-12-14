@@ -80,7 +80,9 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/host-guard-status',
   '/host-guard-action',
   '/runtime-info',
-  '/check-update'
+  '/check-update',
+  '/custom-models',
+  '/swarm-session-status'
 ]);
 
 function timingSafeStrEq(a, b) {
@@ -983,10 +985,12 @@ export async function bootNativeSidecarRuntime(options = {}) {
           try { return { ok:true, entries:await catalog.detect(payload.detect,options.modelSettingsFile) }; }
           catch (err) { return { ok:false, error:err.message }; }
         }
-        const config = payload?.save
-          ? models.saveConfig(payload.save, options.modelSettingsFile)
-          : models.panelConfig(models.readConfig(options.modelSettingsFile));
-        if (payload?.save) {
+        const config = payload?.saveQuickEffort
+          ? models.saveQuickEffort(payload.saveQuickEffort.slot, payload.saveQuickEffort.effort, options.modelSettingsFile)
+          : (payload?.save
+            ? models.saveConfig(payload.save, options.modelSettingsFile)
+            : models.panelConfig(models.readConfig(options.modelSettingsFile)));
+        if (payload?.save || payload?.saveQuickEffort) {
           const fullConfig = models.readConfig(options.modelSettingsFile);
           cloudCodeProxy.updateCustomModels?.(fullConfig);
           modelsEnabled = models.createModels(fullConfig).enabled;
@@ -1002,10 +1006,35 @@ export async function bootNativeSidecarRuntime(options = {}) {
           }
           clearSnapshotSubCache();
         }
+        const fullAfter = models.readConfig(options.modelSettingsFile);
         const status = cloudCodeProxy.getStatus();
-        return { ok: true, config, prices:require(resolvePluginModule('model-pricing.js')).rates, presets:catalog.presets, connected: status.languageServerConnected, modelsEnabled };
+        const lsAttached = Boolean(status.languageServerConnected);
+        return {
+          ok: true,
+          config,
+          prices: require(resolvePluginModule('model-pricing.js')).rates,
+          presets: catalog.presets,
+          status: status.customModels || [],
+          brandMeta: models.extractCustomModelBrandMeta ? models.extractCustomModelBrandMeta(fullAfter) : [],
+          connected: lsAttached,
+          lsAttached,
+          needsLsRestart: Boolean(modelsEnabled && !lsAttached),
+          modelsEnabled
+        };
       } catch {
         return { ok: false, error: 'Check provider, URL, API key, file permissions and unique slots. Disable existing slots instead of deleting them.' };
+      }
+    }
+    if (pathname === '/api/swarm-session-status') {
+      try {
+        const { getSwarmSessionStatus } = require(resolvePluginModule('swarm-native-bridge.js'));
+        return await getSwarmSessionStatus({
+          conversationId: payload?.conversationId || '',
+          ...(payload?.appDataDirs ? { appDataDirs: payload.appDataDirs } : {}),
+          ...(payload?.force ? { force: true } : {})
+        });
+      } catch (err) {
+        return { ok: false, hasSwarm: false, sidecarFound: false, error: err?.message || 'swarm_status_failed' };
       }
     }
     if (pathname === '/api/invoke') {
@@ -1064,7 +1093,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
     }
 
     sidecarApp.api('/api/health', (data) => dispatchPanelApi('/api/health', data), 'GET');
-    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
+    for (const apiPath of ['/api/snapshot', '/api/custom-models', '/api/swarm-session-status', '/api/invoke', '/api/mount-mode', '/api/relaunch', '/api/configure-launcher']) {
       sidecarApp.api(apiPath, (data) => dispatchPanelApi(apiPath, data), 'POST');
     }
     await sidecarApp.run();

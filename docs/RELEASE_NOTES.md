@@ -1,51 +1,53 @@
-# v1.0.32
+# v1.0.33
 
-**简体中文** · [English](#v1032-en)
+**简体中文** · [English](#v1033-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.32_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.32_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.32_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.32.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.33_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.33_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.33_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.33.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **彻底根治完整工作台顶部被宿主标题栏遮挡, 底部漏原生聊天与无法切去其他视图卡死 Bug**. 将四界面条的 `studio` (`完整工作台`) 正式纳入四界面统一状态机, 保留进入前用户原有停靠偏好 (`popover` / `aux`), 激活 `studio` 时同步高亮页签并原地保活隐藏底层 `conversation-view`. 全面重构 `page` / `studio` 舞台几何定位, 以精确 `fixed` 舞台紧贴四界面条下沿并严丝合缝铺满至会话底边, 与 44px 宿主标题栏保持 0px 重叠, 顶排 `复制交接词` 等按钮完整无削头, 四界面条 0px 跳动. 从 `完整工作台` 点击 `时间线`, `请求流谱`, `上下文解剖`, `编队` 或 `对话` 时立即干净退出完整工作台并无缝切换, 切回 `对话` 原位保留 `scrollTop`.
-- **彻底根治切换预设 (`核心三视图` / `执行排障` / `成本与耗时`) 无限抽搐死循环**. 为 `#panel` 启用 `scrollbar-gutter: stable` 锁定滚动条槽宽, 在 `layout()` 中精确扣除 `#fsp-stage` 上下内边距与安全余量避免 `核心三视图` 出现假滚动条. 修正 `computeOverviewRequiredMinH(w)` 在 920px 处的反单调跳涨, 为 600px / 920px / 1120px / 1200px 全断点补齐 ±16px 迟滞保护 (`Hysteresis`). 统一 `setupSelfResizeObserver` 的 `stage.clientWidth` 盒模型口径并加入 250ms 乒乓振荡阻尼熔断器, 同时移除 `auxHeaderResizeObs` 对 `fspRoot` 的无意义交叉监听, 彻底阻断双环路重排死循环.
-- **重构 620px 窄分屏详情抽屉与卡片防裁切**. 窄屏 `fsp-float` 抽屉自适应钳制宽度至约 58% (`[268px, 400px]`), 新增深浅主题适配的半透明毛玻璃背板遮罩 (`#fsp-drawer-backdrop`) 支持点击空白或按 `Esc` 一键关闭. 补齐 `token-breakdown` / `overview-kpi` / `request-cost` 紧凑高度下的标签切换与内部滚动保护, 自动清理跨会话僵尸 `req` 筛选, 并修复分层趋势图在分类审计未就绪时主图区空白的隐蔽缺陷.
-- **单请求 `1R` 图表空态与顶栏排版协调升级**. 单请求态 `上下文趋势` 仅绘唯一居中 `R1` 标签并增加柔和水平参考基线带, `请求明细` 迷你图增加水平虚线导轨与紧凑数值摘要. 统一预设顶栏 6px 圆角, 22px 按钮高度, 精准 `cubic-bezier(0.23, 1, 0.32, 1)` 过渡与 `:active` `scale(0.97)` 按压反馈, 切至非全景预设时自动收起冗余引导横幅.
-- **新增真机级无头 Chromium 全场景回归测试**. 新增 `tests/meter-v1032-fsp-fourviews-geometry-and-noflicker-browser.test.js` 并接入 `npm test`, 覆盖宽屏与 920px / 620px / 600px 分屏临界断点, 40R 与 1R 会话, 深浅双主题与全页签往返点击硬断言.
+- **打通 Windows 及跨平台标准版/插件版/Live 外部模型全链路**. 为 `dist/languageServer.js` 增加成对标记按需安全挂载与无损还原, 默认关闭外部模型时 100% 零拦截零修改启动参数. 同步补全 `install.js`, `restore.js`, `native-plugin-installer.js`, `package-release.js`, `build-vscode.js` 与 `LIVE_RUNTIME_FILES` 全清单, 并在 `meter-main.js` 与 `live-host.js` 完整贯通 `customModels` 读写与热更新桥接.
+- **自动品牌图标引擎与多档思考强度原生化**. 升级 `lib/model-icons.js` 内置 11+1 矢量品牌图标, 通过「模型家族 + 接入服务商」双层匹配自动覆盖触发器按钮, `effortGroup` 行, 普通菜单行与角色菜单行. 在 `lib/provider-catalog.js` 与 `lib/custom-models.js` 中为 DeepSeek, OpenAI, Claude 等模型默认激活多档原生 Thinking effort 子菜单与 `iconDetails`, 支持单槽位内联思考强度切换胶囊与模型选择菜单底部原生「外部模型」快捷配置入口.
+- **主设置页「模型设置」外部模型配置中心与 21 国语言对齐**. 全新设计 `src/renderer/external-models-ui.js`, 提供服务商分段胶囊, 紧凑双列配置表单, 自动检测筛选, 圆角模型卡片展开抽屉与默认折叠 API 计费面板, 全程零嵌套双滚动条. 彻底清零 84 处 i18n 违规并将全部新文案对齐 21 国语言, 同时修复 `meter-collector.js` 测试隔离路径与增量历史索引偏移问题.
+- **彻底根治 Swarm 小蜜蜂冷启动状态同步 Bug**. 新建 `lib/swarm-native-bridge.js` 直接读取会话底层 `brain/.system_generated/swarm` 磁盘真源（兼容平面 UUID, `v1/<realm>/<actor>/<convId>` 与 worker 子会话反查）, 并在主进程主动调用 Language Server `GetSidecars` 幂等注册 `customScheme.extensionAuthorities`（绝不清空既有条目）唤醒 `plugin://` 路由. 无 Swarm 会话冷启动无需点击官方右侧插件即 0ms 呈现 1:1 官方空态（官方图标 + `No Swarm in this conversation` + `Watching for a swarm`）, 有 Swarm 会话冷启动直挂显示编队看板, 停留在 Swarm 页签跨会话切换实时同步且零旧画面残留.
+- **新增无头 Chromium 端到端验收测试**. 新增 `tests/meter-v1033-external-models-and-swarm-coldstart-browser.test.js` 并接入 `npm test`, 覆盖按需 LS 挂载/卸载还原, 品牌图标深浅双色渲染, 零双滚动条配置中心, 外部模型独立计费隔离与 Swarm 冷启动跨会话直连.
 
 ### 致谢
 
+- 外部模型本地路由与独立 API 用量计费基础实现合并自社区 PR #283. 感谢 AizawaHikaru233 的贡献.
 - Antigravity 界面汉化基于 Antigravity-Chinese-Localization. 感谢 aabbWei 与 antigravity-cn-community 贡献者.
 
 </details>
 
-<details id="v1032-en">
+<details id="v1033-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.32_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.32_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.32_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.32.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.33_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.33_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.33_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.33.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Fix Full Session Workbench top clipping, bottom native chat leak, and tab-switch soft lock**. Integrates `studio` into the unified four-views state machine while preserving the user's prior dock preference (`popover` / `aux`). Replaces flow-pushing `page` mounting with exact fixed stage geometry aligned directly below the four-views rail down to the conversation bottom with 0px header overlap, 0px rail jump, and in-place hidden `conversation-view`. Switching from `studio` to `trace`, `stream`, `context`, `collab`, or `chat` now exits cleanly and restores `scrollTop` on return to `chat`.
-- **Eliminate infinite layout flicker loop across preset switches**. Locks scrollbar width via `scrollbar-gutter: stable`, subtracts exact `#fsp-stage` vertical padding in `layout()` so `triad` fits cleanly in one viewport, fixes the non-monotonic `computeOverviewRequiredMinH(w)` jump at 920px, adds ±16px hysteresis across 600/920/1120/1200px breakpoints, aligns `setupSelfResizeObserver` to `stage.clientWidth` with a 250ms ping-pong oscillation circuit breaker, and decouples `auxHeaderResizeObs` from `fspRoot`.
-- **Upgrade narrow-split detail drawer and card overflow safety**. Clamps `fsp-float` drawer width adaptively to ~58% (`[268px, 400px]`) with a blurred scrim backdrop (`#fsp-drawer-backdrop`) supporting click-outside and `Esc` dismissal. Prevents vertical text clipping in compact cards, prunes stale cross-session `req` filters on ledger updates, and falls back layered trend charts cleanly when category tokens are all zero.
-- **Refine 1R single-request charts and preset header bar polish**. Removes duplicate `R1 ... R1` axis labels on single-request trend charts, adds reference guide bands and compact summaries to single-request `reqpulse`, unifies 6px radius / 22px height / `cubic-bezier(0.23, 1, 0.32, 1)` press feedback across header controls, and auto-hides the redundant guide banner on non-panorama presets.
-- **Add full-scene headless Chromium regression coverage**. Adds `tests/meter-v1032-fsp-fourviews-geometry-and-noflicker-browser.test.js` wired into `npm test`, asserting geometry, 0-flicker convergence across wide/920px/600px widths, 620px drawer backdrop dismissal, 1R rendering, and light/dark round-trip tab switching.
+- **Complete Windows and cross-platform external models pipeline across Standard, Plugin, and Live modes**. Adds paired-tag on-demand hook injection and byte-exact restoration for `dist/languageServer.js` with zero interception and zero argument mutation when disabled. Syncs all release, installer, restore, live, and VS Code packaging manifests and wires end-to-end `customModels` IPC and Live HTTP routes.
+- **Automatic provider and family brand icons with native Thinking effort controls**. Upgrades `lib/model-icons.js` with 11+1 vector brand icons matched by model family and provider fallback across the model trigger, effort-group rows, regular items, and role rows. Activates multi-tier Thinking effort submenus and native `iconDetails` by default in `lib/provider-catalog.js` and `lib/custom-models.js`, adds inline effort switcher pills for single-slot models, and mounts a native External Models footer shortcut in the picker.
+- **Zero-nested-scroll External Models Center and 21-language strict i18n parity**. Introduces `src/renderer/external-models-ui.js` in Settings -> Models with segmented provider tabs, compact two-column forms, model cards with expandable effort/pricing drawers, and zero nested scrollbars. Resolves all 84 strict i18n violations across 21 languages and fixes `meter-collector.js` isolated path handling and incremental history indexing.
+- **Eliminate Swarm cold-start state sync failure without pre-clicking the official sidebar**. Adds `lib/swarm-native-bridge.js` to read `brain/.system_generated/swarm` directly (supporting flat UUID, `v1/<realm>/<actor>/<convId>`, and worker reverse lookup) and invoke Language Server `GetSidecars` to idempotently register `customScheme.extensionAuthorities` without clearing existing entries. Cold-starting a non-Swarm conversation renders the 1:1 native empty state (`No Swarm in this conversation` / `Watching for a swarm`) immediately; active Swarm conversations mount the board directly and stay synchronized across conversation switches with zero stale frame leakage.
+- **Add headless Chromium end-to-end acceptance suite**. Adds `tests/meter-v1033-external-models-and-swarm-coldstart-browser.test.js` to `npm test`, verifying on-demand LS hook round-trip, dark/light picker brand icons, zero-nested-scroll settings UI, external billing isolation, and Swarm cold-start cross-session switching.
 
 ### Credits
 
+- External model local routing and independent API usage billing foundation merged from community PR #283. Thanks to AizawaHikaru233.
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
