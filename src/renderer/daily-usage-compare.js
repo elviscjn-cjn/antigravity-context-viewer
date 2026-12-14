@@ -20,27 +20,56 @@
   const MAX_CHECKPOINTS_PER_DAY = 320;
   const WINDOWS = ['5h', 'weekly'];
 
+  function isFiniteNum(v) {
+    return v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+  }
+  function normalizeMsOrNull(v) {
+    if (!isFiniteNum(v)) return null;
+    const n = Number(v);
+    if (n <= 0) return null;
+    return (n > 1e9 && n < 1e11) ? Math.trunc(n * 1000) : Math.trunc(n);
+  }
   function pad2(n) { return n < 10 ? `0${n}` : String(n); }
-  function localDayKey(ts) {
+  function localDayKey(ts, tzOffsetMinutes = null) {
+    if (isFiniteNum(tzOffsetMinutes)) {
+      const shifted = new Date(Number(ts) + Number(tzOffsetMinutes) * 60000);
+      return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
+    }
     const d = new Date(Number(ts));
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
-  function localDayStartMs(ts) {
+  function localDayStartMs(ts, tzOffsetMinutes = null) {
+    if (isFiniteNum(tzOffsetMinutes)) {
+      const tzMin = Number(tzOffsetMinutes);
+      const shifted = new Date(Number(ts) + tzMin * 60000);
+      return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - tzMin * 60000;
+    }
     const d = new Date(Number(ts));
     return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   }
-  function previousDayKey(ts) {
-    const start = localDayStartMs(ts);
-    return localDayKey(start - 12 * 3600 * 1000);
+  function previousDayKey(ts, tzOffsetMinutes = null) {
+    const start = localDayStartMs(ts, tzOffsetMinutes);
+    return localDayKey(start - 12 * 3600 * 1000, tzOffsetMinutes);
   }
 
   function createEmptyState() {
     return { schemaVersion: 1, accounts: {} };
   }
 
+  function resolveExistingAccountKey(state, accountKey) {
+    if (!state?.accounts || !accountKey) return accountKey;
+    if (Object.prototype.hasOwnProperty.call(state.accounts, accountKey)) return accountKey;
+    const targetLower = String(accountKey).trim().toLowerCase();
+    for (const k of Object.keys(state.accounts)) {
+      if (k.trim().toLowerCase() === targetLower) return k;
+    }
+    return accountKey;
+  }
+
   function ensureAccount(state, accountKey) {
-    if (!state.accounts[accountKey]) state.accounts[accountKey] = { last: {}, days: {} };
-    return state.accounts[accountKey];
+    const resolvedKey = resolveExistingAccountKey(state, accountKey);
+    if (!state.accounts[resolvedKey]) state.accounts[resolvedKey] = { last: {}, days: {} };
+    return state.accounts[resolvedKey];
   }
   function ensureDay(acct, dayKey) {
     if (!acct.days[dayKey]) acct.days[dayKey] = { quota: {}, estimated: false, samples: 0, checkpoints: [] };
@@ -65,12 +94,18 @@
       if (!pool || pool.noPermission) continue;
       for (const wk of WINDOWS) {
         const b = pool.buckets?.[wk];
-        if (!b || b.remainingFraction === null || b.remainingFraction === undefined) continue;
+        if (!b || !isFiniteNum(b.remainingFraction)) continue;
         const key = `${poolKey}|${wk}`;
         const prev = acct.last[key];
-        const cur = { ts, frac: Number(b.remainingFraction), resetAtMs: b.resetAtMs ?? null };
+        const curResetMs = normalizeMsOrNull(b.resetAtMs)
+          ?? (typeof (b.resetTimeIso || b.resetTime || b.reset_time) === 'string'
+            ? normalizeMsOrNull(Date.parse(String(b.resetTimeIso || b.resetTime || b.reset_time)))
+            : null);
+        const cur = { ts, frac: Number(b.remainingFraction), resetAtMs: curResetMs };
         if (prev && ts > prev.ts) {
-          const sameWindow = (prev.resetAtMs == null || cur.resetAtMs == null || Math.abs(prev.resetAtMs - cur.resetAtMs) < 60 * 1000);
+          const prevResetMs = normalizeMsOrNull(prev.resetAtMs);
+          const resetPassedBetween = prevResetMs !== null && prevResetMs > prev.ts && prevResetMs <= cur.ts;
+          const sameWindow = !resetPassedBetween && (prevResetMs === null || curResetMs === null || Math.abs(prevResetMs - curResetMs) < 60 * 1000);
           const drop = prev.frac - cur.frac;
           if (sameWindow && drop > 1e-9) {
             const pp = drop * 100;
@@ -190,7 +225,7 @@
     const day = ensureDay(acct, dayKey);
     const point = {
       t: Number(ts) - localDayStartMs(ts),
-      tokens: Number.isFinite(Number(tokens?.total)) ? Number(tokens.total) : null,
+      tokens: isFiniteNum(tokens?.total) ? Number(tokens.total) : null,
       q5: sumQuota(day, '5h').pp,
       q7: sumQuota(day, 'weekly').pp
     };
@@ -204,7 +239,7 @@
 
   /** 按当天经过毫秒数线性插值；早于首个检查点（或无检查点）返回 null */
   function valueAtTimeOfDay(checkpoints, field, tod) {
-    const pts = (checkpoints || []).filter(p => p && Number.isFinite(Number(p[field])));
+    const pts = (checkpoints || []).filter(p => p && isFiniteNum(p[field]));
     if (!pts.length || tod < pts[0].t) return null;
     for (let i = pts.length - 1; i >= 0; i--) {
       if (pts[i].t <= tod) {
@@ -235,16 +270,23 @@
    * 生成今日 / 昨日同时刻 / 昨日全天对比。
    * tokensByDay：账本 dailyMap（{ 'YYYY-MM-DD': { input, cache, output, total } }）
    */
-  function buildDailyComparison(state, accountKey, nowMs, tokensByDay = {}) {
-    const acct = state?.accounts?.[accountKey] || null;
-    const todayKey = localDayKey(nowMs);
-    const yKey = previousDayKey(nowMs);
-    const tod = nowMs - localDayStartMs(nowMs);
+  function buildDailyComparison(state, accountKey, nowMs, tokensByDay = {}, options = {}) {
+    const tzOffsetMinutes = isFiniteNum(options?.tzOffsetMinutes) ? Number(options.tzOffsetMinutes) : null;
+    const resolvedAcctKey = resolveExistingAccountKey(state, accountKey);
+    const acct = state?.accounts?.[resolvedAcctKey] || null;
+    const todayKey = localDayKey(nowMs, tzOffsetMinutes);
+    const yKey = previousDayKey(nowMs, tzOffsetMinutes);
+    const dayStartMs = localDayStartMs(nowMs, tzOffsetMinutes);
+    const tod = nowMs - dayStartMs;
     const todayRec = acct?.days?.[todayKey] || null;
     const yRec = acct?.days?.[yKey] || null;
     const tokToday = tokensByDay?.[todayKey] || null;
     const tokYFull = tokensByDay?.[yKey] || null;
-    const todayTokens = tokToday && Number.isFinite(Number(tokToday.total)) ? Number(tokToday.total) : (tokToday ? (Number(tokToday.input || 0) + Number(tokToday.cache || 0) + Number(tokToday.output || 0)) : 0);
+    const todayCacheWrite = tokToday ? Math.max(0, Number(tokToday.cacheWrite ?? tokToday.cacheCreation ?? tokToday.cacheCreationTokens ?? 0) || 0) : 0;
+    const yCacheWrite = tokYFull ? Math.max(0, Number(tokYFull.cacheWrite ?? tokYFull.cacheCreation ?? tokYFull.cacheCreationTokens ?? 0) || 0) : 0;
+    const todayTokens = tokToday && isFiniteNum(tokToday.total)
+      ? Number(tokToday.total)
+      : (tokToday ? (Number(tokToday.input || 0) + todayCacheWrite + Number(tokToday.cache || 0) + Number(tokToday.output || 0)) : 0);
     const q5 = sumQuota(todayRec, '5h');
     const q7 = sumQuota(todayRec, 'weekly');
     const ySameTok = valueAtTimeOfDay(yRec?.checkpoints, 'tokens', tod);
@@ -252,11 +294,13 @@
     const ySame7 = valueAtTimeOfDay(yRec?.checkpoints, 'q7', tod);
     const yFull5 = sumQuota(yRec, '5h');
     const yFull7 = sumQuota(yRec, 'weekly');
-    const yFullTokens = tokYFull ? Number(tokYFull.total ?? (Number(tokYFull.input || 0) + Number(tokYFull.cache || 0) + Number(tokYFull.output || 0))) : null;
-    // 额度效率只用与额度记账同一时段的 Token：今日累计减去当天首个检查点时的累计（首个检查点即开始记账时）
-    const firstCp = (todayRec?.checkpoints || []).find(p => Number.isFinite(Number(p?.tokens)));
+    const yFullTokens = tokYFull
+      ? (isFiniteNum(tokYFull.total) ? Number(tokYFull.total) : (Number(tokYFull.input || 0) + yCacheWrite + Number(tokYFull.cache || 0) + Number(tokYFull.output || 0)))
+      : null;
+    // 额度效率只用与额度记账同一时段的 Token：今日累计减去当天首个有效 Token 检查点时的累计（严防 null 被 Number(null) 误判为 0）
+    const firstCp = (todayRec?.checkpoints || []).find(p => p && isFiniteNum(p.tokens));
     const tokensSinceTracked = firstCp ? Math.max(0, todayTokens - Number(firstCp.tokens)) : todayTokens;
-    const yFirstCp = (yRec?.checkpoints || []).find(p => Number.isFinite(Number(p?.tokens)));
+    const yFirstCp = (yRec?.checkpoints || []).find(p => p && isFiniteNum(p.tokens));
     const yTokensTracked = Number.isFinite(yFullTokens) ? (yFirstCp ? Math.max(0, yFullTokens - Number(yFirstCp.tokens)) : yFullTokens) : null;
     const pools = {};
     for (const pk of new Set([...Object.keys(todayRec?.quota || {}), ...Object.keys(yRec?.quota || {})])) {
@@ -275,6 +319,7 @@
       today: {
         tokens: todayTokens,
         input: tokToday ? Number(tokToday.input || 0) : 0,
+        cacheWrite: todayCacheWrite,
         output: tokToday ? Number(tokToday.output || 0) : 0,
         cache: tokToday ? Number(tokToday.cache || 0) : 0,
         q5: q5.pp,
@@ -282,7 +327,7 @@
         estimated: Boolean(q5.estimated || q7.estimated),
         samples: todayRec?.samples || 0,
         // 当天首次记账时刻（距零点毫秒）；晚于零点说明此前的额度消耗未被观察到，界面需明示
-        trackedSinceMs: Number.isFinite(todayRec?.firstTs) ? todayRec.firstTs - localDayStartMs(nowMs) : null
+        trackedSinceMs: isFiniteNum(todayRec?.firstTs) ? Number(todayRec.firstTs) - dayStartMs : null
       },
       yesterdaySameTime: {
         tokens: ySameTok ? ySameTok.value : null,
