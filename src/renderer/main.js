@@ -25827,8 +25827,8 @@
       if (csbDailyPinned && open) {
         closeAllCsbMiniCards();
       } else {
-        csbDailyPinned = true;
         updateAndShowCsbMiniCard('daily', csbDailyBtn);
+        csbDailyPinned = true;
         if (!quotaState.snapshot && !quotaInFlightEntry) {
           void syncQuotaFromHost(false, {
             manual: false,
