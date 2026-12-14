@@ -2560,7 +2560,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     brHdr.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.browserMode, (v) => {
       st.browserMode = v;
       renderAll();
-    }));
+    }, 'browser-mode'));
     browserCard.appendChild(brHdr);
 
     const brCompare = doc.createElement('div');
@@ -2693,12 +2693,15 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     evCardHdr.appendChild(mkSeg(evTypes.map(tp => [tp, tp === 'all' ? copy.filterAll : tp]), st.eventFilter, (v) => {
       st.eventFilter = v;
       renderAll();
-    }));
+    }, 'event-filter'));
     evCard.appendChild(evCardHdr);
 
     const evList = doc.createElement('div');
     evList.className = 'om-ctx-list';
     const visEv = snap.events.filter(e => st.eventFilter === 'all' || String(e?.type || '') === st.eventFilter);
+    if (st.eventFilter !== 'all') {
+      evCardTitle.textContent = `${copy.eventsCardTitle} · ${visEv.length}/${snap.events.length}`;
+    }
     if (!visEv.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';
@@ -2742,7 +2745,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.fileFilter, (v) => {
       st.fileFilter = v;
       renderAll();
-    }));
+    }, 'file-filter'));
     fileCard.appendChild(fHdr);
 
     const fileList = doc.createElement('div');
@@ -2754,6 +2757,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (st.fileFilter === 'search') return Number(f.searchCount || 0) > 0;
       return true;
     });
+    if (st.fileFilter !== 'all') {
+      const totalFilesCnt = snap.fileSummary.uniqueFiles || snap.files.length;
+      fTitle.textContent = `${copy.filesCardTitle} · ${visFiles.length}/${totalFilesCnt} ${copy.filesSuffix} +${snap.fileSummary.totalAddedLines || 0} -${snap.fileSummary.totalRemovedLines || 0}`;
+    }
     if (!visFiles.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';

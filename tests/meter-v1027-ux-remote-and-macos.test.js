@@ -843,3 +843,29 @@ test('3.17 Issue #242 & #230: MCP 同分备选按高套餐档位优先排序 + m
   assert.equal(probe.source, 'env_path');
   assert.equal(probe.nodePath, voltaNode);
 });
+
+test('3.18 Issue #242: MCP Stdio 传输层遇 EPIPE 写失败或流 error 事件优雅停机不崩溃', async () => {
+  const { PassThrough } = require('node:stream');
+  const inStream = new PassThrough();
+  const outStream = new PassThrough();
+  let writeAttempts = 0;
+  outStream.write = () => {
+    writeAttempts += 1;
+    const err = new Error('write EPIPE');
+    err.code = 'EPIPE';
+    throw err;
+  };
+  const transport = mcp.createMcpStdioTransport({
+    input: inStream,
+    output: outStream,
+    accountsState: buildMockAccountsState()
+  });
+  inStream.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\n{"jsonrpc":"2.0","id":2,"method":"ping"}\n');
+  await transport.flush();
+  assert.equal(writeAttempts, 1, '首次 EPIPE 写失败后应自动关闭传输层，不再重复写坏管道');
+
+  // 触发 error 事件不得导致未捕获异常
+  inStream.emit('error', new Error('broken input pipe'));
+  outStream.emit('error', new Error('broken output pipe'));
+  transport.destroy();
+});
