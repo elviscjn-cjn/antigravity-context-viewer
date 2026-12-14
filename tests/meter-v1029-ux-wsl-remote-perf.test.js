@@ -1643,3 +1643,126 @@ test('v1.0.29 切片52：MCP 2025+ Tool Annotations 语义 + macOS 悬空坏软�
   const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
   assert.ok(fspSrc.includes('hd._cachedW = hd.offsetWidth || 160') && fspSrc.includes('hd._lastLeft !== localX'));
 });
+
+test('v1.0.29 切片53：双模式弹窗容器查询与模态焦点闭环 + MCP 严格 Content-Length 与异常隔离 + macOS 失效 LaunchAgent Node 自愈', async () => {
+  const autostart = require(path.join(ROOT, 'lib', 'autostart.js'));
+
+  // 1. UI 容器查询与无障碍键盘闭环源码契约（双模式弹窗 + 项目记忆弹窗）
+  const crpSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'compact-right-pane.js'), 'utf8');
+  assert.ok(crpSrc.includes('container-name: ag-dms-dialog;') && crpSrc.includes('@container ag-dms-dialog (max-width: 620px)'), '双模式弹窗需启用容器查询');
+  assert.ok(crpSrc.includes('.ag-dms-btn:focus-visible') && crpSrc.includes('getDialogFocusables') && crpSrc.includes('restorePrevFocus'), '双模式弹窗需支持按钮焦点环、Tab 焦点陷阱与关闭焦点归还');
+  const pmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'project-memory.js'), 'utf8');
+  assert.ok(pmSrc.includes('container-name:ag-ws-memory') && pmSrc.includes('@container ag-ws-memory (max-width:560px)') && pmSrc.includes('prefers-reduced-motion:reduce'));
+
+  // 2. MCP 传输层拒绝脏尾随字符 Content-Length 与冲突重复头，且内部异常不静默吞包而是返回脱敏 -32603
+  const input1 = new PassThrough();
+  const output1 = new PassThrough();
+  const chunks1 = [];
+  output1.on('data', (c) => chunks1.push(c.toString('utf8')));
+  const tr1 = mcp.createMcpStdioTransport({ input: input1, output: output1 });
+  input1.write('Content-Length: 12abc\r\n\r\n{"jsonrpc":"2.0"}');
+  await tr1.flush();
+  const out1 = chunks1.join('');
+  assert.ok(out1.includes('-32600') && out1.includes('Invalid Content-Length header'), '必须拦截带非数字尾随字符的畸形 Content-Length');
+  tr1.destroy();
+
+  const input2 = new PassThrough();
+  const output2 = new PassThrough();
+  const chunks2 = [];
+  output2.on('data', (c) => chunks2.push(c.toString('utf8')));
+  const tr2 = mcp.createMcpStdioTransport({ input: input2, output: output2 });
+  input2.write('Content-Length: 10\r\nContent-Length: 20\r\n\r\n{"jsonrpc":"2.0"}');
+  await tr2.flush();
+  assert.ok(chunks2.join('').includes('-32600'), '必须拦截数值冲突的重复 Content-Length 头');
+  tr2.destroy();
+
+  const input3 = new PassThrough();
+  const output3 = new PassThrough();
+  const chunks3 = [];
+  output3.on('data', (c) => chunks3.push(c.toString('utf8')));
+  const tr3 = mcp.createMcpStdioTransport({
+    input: input3,
+    output: output3,
+    accountsManager: {
+      getPublicState: async () => {
+        throw new Error('boom token=ya29.SECRETLEAK999');
+      }
+    }
+  });
+  input3.write(JSON.stringify({ jsonrpc: '2.0', id: 5301, method: 'tools/call', params: { name: 'get_accounts_quota', arguments: {} } }) + '\n');
+  await tr3.flush();
+  const out3 = chunks3.join('');
+  assert.ok(out3.includes('"id":5301') && out3.includes('-32603'), '异常请求必须回包脱敏 -32603 避免客户端挂死');
+  assert.ok(!out3.includes('ya29.SECRETLEAK999'), '异常回包绝不可泄露 OAuth 令牌');
+  tr3.destroy();
+
+  // 3. macOS LaunchAgent 旧 plist 含失效 Homebrew Cellar / 易失 fnm_multishells 时在 os.tmpdir 沙箱原地自愈
+  const sandboxHome = makeSandboxDir('ag-v1029-autostart-heal-');
+  const prevTestMode = process.env.AG_METER_TEST_MODE;
+  process.env.AG_METER_TEST_MODE = '1';
+  try {
+    const laDir = path.join(sandboxHome, 'Library', 'LaunchAgents');
+    fs.mkdirSync(laDir, { recursive: true });
+    const plistFile = path.join(laDir, `${autostart.LABEL}.plist`);
+    const staleCellarNode = '/opt/homebrew/Cellar/node/22.9.0/bin/node';
+    const healthyBrewNode = '/opt/homebrew/bin/node';
+    const legacyPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${autostart.LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${staleCellarNode}</string>
+    <string>/Users/tester/cli.js</string>
+    <string>watch</string>
+    <string>--chinese</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/bin:/bin</string>
+  </dict>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>AbandonProcessGroup</key>
+  <true/>
+</dict>
+</plist>`;
+    fs.writeFileSync(plistFile, legacyPlist, 'utf8');
+
+    assert.equal(
+      autostart.isStaleLaunchAgentNodePath(staleCellarNode, { _existsSync: (p) => p === healthyBrewNode }),
+      true,
+      '磁盘不存在的旧 Homebrew Cellar 路径应判为失效'
+    );
+    assert.equal(
+      autostart.isStaleLaunchAgentNodePath('/Users/tester/Library/Caches/fnm_multishells/1234/bin/node'),
+      true,
+      '易失 fnm_multishells 路径应判为失效'
+    );
+
+    const launchctlCalls = [];
+    const enableRes = await autostart.enableAutostart({
+      platform: 'darwin',
+      homeDir: sandboxHome,
+      nodePath: healthyBrewNode,
+      _existsSync: (p) => p === healthyBrewNode,
+      exec: (cmd, args) => {
+        launchctlCalls.push([cmd, ...args]);
+        return '';
+      }
+    });
+    assert.equal(enableRes.ok, true);
+    assert.notEqual(enableRes.action, 'already_enabled', '失效 Cellar Node 路径必须触发原地自愈而非误报 already_enabled');
+    const healedPlist = fs.readFileSync(plistFile, 'utf8');
+    const healedArgs = autostart.readLaunchAgentProgramArguments(healedPlist);
+    assert.deepEqual(healedArgs, [healthyBrewNode, '/Users/tester/cli.js', 'watch', '--chinese'], '原地自愈必须替换 Node 并保留原有全部参数');
+    assert.ok(healedPlist.includes('/opt/homebrew/bin:/usr/bin:/bin'), '原地自愈应同步在 EnvironmentVariables.PATH 补齐新 Node 目录');
+    assert.ok(launchctlCalls.some((c) => c[0] === 'launchctl' && c[1] === 'bootstrap'));
+  } finally {
+    if (prevTestMode === undefined) delete process.env.AG_METER_TEST_MODE;
+    else process.env.AG_METER_TEST_MODE = prevTestMode;
+    fs.rmSync(sandboxHome, { recursive: true, force: true });
+  }
+});
