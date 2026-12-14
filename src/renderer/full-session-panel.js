@@ -6743,7 +6743,7 @@
       positionOverlayInRoot(pop, box, { preferredW: 440, minW: 260, align: 'left' });
       const items = buildSearchIndex(st.qStr, st.qCat);
       if (st.qAct >= items.length) st.qAct = Math.max(0, items.length - 1);
-      let html = `<div class="fsp-qcats">${QCAT_KEYS.map((ck) => `<span class="fsp-qcat${st.qCat === ck ? ' fsp-on' : ''}" data-fsp-qcat="${ck}">${escHtml(tr(`fsp.search.cat.${ck}`))}</span>`).join('')}</div>`;
+      let html = `<div class="fsp-qcats" role="tablist">${QCAT_KEYS.map((ck) => `<span class="fsp-qcat${st.qCat === ck ? ' fsp-on' : ''}" role="tab" tabindex="-1" aria-selected="${st.qCat === ck ? 'true' : 'false'}" data-fsp-qcat="${ck}">${escHtml(tr(`fsp.search.cat.${ck}`))}</span>`).join('')}</div>`;
       const grouped = new Map();
       items.forEach((it, idx) => {
         if (!grouped.has(it.grp)) grouped.set(it.grp, []);
@@ -6751,14 +6751,15 @@
       });
       for (const [gk, arr] of grouped.entries()) {
         html += `<div class="fsp-qsec">${escHtml(tr(`fsp.search.cat.${gk}`))} (${arr.length})</div>`;
-        html += arr.map((x) => `<div class="fsp-qi${x.idx === st.qAct ? ' fsp-act' : ''}" data-fsp-qi="${escHtml(x.f)}"><span class="fsp-qtag">${escHtml(x.tag)}</span><span class="fsp-qn">${highlightMatch(x.title, st.qStr)}</span><span class="fsp-qm">${highlightMatch(x.meta, st.qStr)}</span></div>`).join('');
+        html += arr.map((x) => `<div class="fsp-qi${x.idx === st.qAct ? ' fsp-act' : ''}" role="option" aria-selected="${x.idx === st.qAct ? 'true' : 'false'}" data-fsp-qi="${escHtml(x.f)}"><span class="fsp-qtag">${escHtml(x.tag)}</span><span class="fsp-qn">${highlightMatch(x.title, st.qStr)}</span><span class="fsp-qm">${highlightMatch(x.meta, st.qStr)}</span></div>`).join('');
       }
       if (!items.length && st.qStr.trim()) {
-        html += `<div class="fsp-qi fsp-act" data-fsp-qi="q:${escHtml(st.qStr.trim())}"><span class="fsp-qtag">${escHtml(tr('fsp.search.fullText'))}</span><span class="fsp-qn">${escHtml(st.qStr.trim())}</span><span class="fsp-qm">Enter</span></div>`;
+        html += `<div class="fsp-qi fsp-act" role="option" aria-selected="true" data-fsp-qi="q:${escHtml(st.qStr.trim())}"><span class="fsp-qtag">${escHtml(tr('fsp.search.fullText'))}</span><span class="fsp-qn">${escHtml(st.qStr.trim())}</span><span class="fsp-qm">Enter</span></div>`;
       }
       html += `<div class="fsp-qfoot"><span>${escHtml(tr('fsp.search.footHint'))}</span><span>Esc</span></div>`;
       pop.innerHTML = html;
       pop.classList.add('fsp-on');
+      try { pop.querySelector?.('.fsp-qi.fsp-act')?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
     function buildDrawerDetailHtml(node) {

@@ -1364,8 +1364,62 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   scrollRoot.setAttribute('data-om-view-scroll', 'context');
   containerEl.replaceChildren(scrollRoot);
 
+  function captureFocusSnapshot() {
+    if (st._pendingFocusSeg) {
+      const pending = st._pendingFocusSeg;
+      st._pendingFocusSeg = null;
+      return { kind: 'seg', group: pending.group, val: pending.val };
+    }
+    const rootNode = typeof scrollRoot.getRootNode === 'function' ? scrollRoot.getRootNode() : null;
+    const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement || null;
+    if (!activeEl) return null;
+    const isInside = typeof scrollRoot.contains === 'function' ? scrollRoot.contains(activeEl) : false;
+    if (!isInside) return null;
+    if (activeEl.getAttribute?.('data-om-ctx-cmd-search') === 'true') {
+      return {
+        kind: 'cmdSearch',
+        selStart: typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null,
+        selEnd: typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null
+      };
+    }
+    const segGroup = activeEl.getAttribute?.('data-om-seg-group');
+    const segVal = activeEl.getAttribute?.('data-om-seg-val');
+    if (segGroup) {
+      return { kind: 'seg', group: segGroup, val: segVal || '' };
+    }
+    return null;
+  }
+
+  function restoreFocusSnapshot(focusSnap) {
+    if (!focusSnap || typeof scrollRoot.querySelector !== 'function') return;
+    if (focusSnap.kind === 'cmdSearch') {
+      const nextInp = scrollRoot.querySelector('[data-om-ctx-cmd-search="true"]');
+      if (!nextInp) return;
+      try { nextInp.focus?.({ preventScroll: true }); } catch { }
+      if (focusSnap.selStart != null && focusSnap.selEnd != null && typeof nextInp.setSelectionRange === 'function') {
+        const maxLen = String(nextInp.value || '').length;
+        const s = Math.max(0, Math.min(maxLen, focusSnap.selStart));
+        const e = Math.max(s, Math.min(maxLen, focusSnap.selEnd));
+        try { nextInp.setSelectionRange(s, e); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'seg' && focusSnap.group) {
+      const candidates = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll(`[data-om-seg-group="${focusSnap.group}"]`))
+        : [];
+      const targetBtn = candidates.find((el) => el.getAttribute?.('data-om-seg-val') === focusSnap.val)
+        || candidates.find((el) => el.getAttribute?.('aria-pressed') === 'true')
+        || candidates[0];
+      if (targetBtn) {
+        try { targetBtn.focus?.({ preventScroll: true }); } catch { }
+      }
+    }
+  }
+
   function renderAll() {
     if (st.disposed) return;
+    const focusSnap = captureFocusSnapshot();
     const copy = omCtxGetCopy(st.lang);
     const snap = omCtxBuildSnapshot(st.data, st.opts);
     const prevScrollTop = scrollRoot.scrollTop;
@@ -1864,7 +1918,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
     const tlControls = doc.createElement('div');
     tlControls.style.cssText = 'display:inline-flex;gap:6px;flex-wrap:wrap;';
-    const mkSeg = (pairs, curVal, onPick) => {
+    const mkSeg = (pairs, curVal, onPick, segGroupKey = '') => {
       const grp = doc.createElement('div');
       grp.className = 'om-ctx-seg-group';
       grp.setAttribute('role', 'group');
@@ -1875,8 +1929,15 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         const isAct = curVal === val;
         b.className = `om-ctx-seg-btn${isAct ? ' is-active' : ''}`;
         b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        if (segGroupKey) {
+          b.setAttribute('data-om-seg-group', segGroupKey);
+          b.setAttribute('data-om-seg-val', String(val));
+        }
         b.textContent = txt;
-        b.addEventListener('click', () => onPick(val));
+        b.addEventListener('click', () => {
+          if (segGroupKey) st._pendingFocusSeg = { group: segGroupKey, val: String(val) };
+          onPick(val);
+        });
         b.addEventListener('keydown', (ev) => {
           const k = String(ev?.key || '');
           if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
@@ -1886,6 +1947,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           const nextIdx = k === 'Home' ? 0 : (k === 'End' ? segBtns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + segBtns.length) % segBtns.length);
           const nextBtn = segBtns[nextIdx];
           if (nextBtn) {
+            if (segGroupKey) {
+              st._pendingFocusSeg = { group: segGroupKey, val: String(pairs[nextIdx]?.[0] ?? '') };
+            }
             try { nextBtn.focus?.({ preventScroll: true }); } catch { }
             nextBtn.click?.();
           }
@@ -1899,11 +1963,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.timelineGroup = v;
       st.selectedStepIdx = null;
       renderAll();
-    }));
+    }, 'timeline-group'));
     tlControls.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.timelineMetric, (v) => {
       st.timelineMetric = v;
       renderAll();
-    }));
+    }, 'timeline-metric'));
     tlControls.appendChild(mkSeg([
       ['tokens', copy.metricTokens],
       ['duration', copy.metricDuration],
@@ -1911,7 +1975,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.timelineValueMetric, (v) => {
       st.timelineValueMetric = v;
       renderAll();
-    }));
+    }, 'timeline-value'));
     const zoomBtn = doc.createElement('button');
     zoomBtn.type = 'button';
     zoomBtn.className = 'om-ctx-seg-btn om-ctx-zoom-btn';
@@ -2668,8 +2732,18 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     cmdInp.className = 'om-ctx-input';
     cmdInp.placeholder = copy.cmdSearchPlaceholder;
     cmdInp.setAttribute('aria-label', copy.cmdSearchPlaceholder);
+    cmdInp.setAttribute('data-om-ctx-cmd-search', 'true');
     cmdInp.value = st.cmdQuery;
-    cmdInp.addEventListener('input', () => {
+    cmdInp.addEventListener('compositionstart', () => {
+      st.cmdComposing = true;
+    });
+    cmdInp.addEventListener('compositionend', () => {
+      st.cmdComposing = false;
+      st.cmdQuery = String(cmdInp.value || '');
+      renderAll();
+    });
+    cmdInp.addEventListener('input', (ev) => {
+      if (st.cmdComposing || ev?.isComposing) return;
       st.cmdQuery = String(cmdInp.value || '');
       renderAll();
     });
@@ -2691,7 +2765,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.cmdFilter, (v) => {
       st.cmdFilter = v;
       renderAll();
-    }));
+    }, 'cmd-filter'));
     cHdr.appendChild(cTitle);
     cHdr.appendChild(cTools);
     cmdCard.appendChild(cHdr);
@@ -2805,6 +2879,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
     scrollRoot.replaceChildren(frag);
     scrollRoot.scrollTop = prevScrollTop;
+    restoreFocusSnapshot(focusSnap);
   }
 
   function setActive(active) {
@@ -3449,6 +3524,15 @@ function initContextInspectorControls() {
     searchInp.addEventListener('input', () => {
       state.inspectorSearchQuery = searchInp.value || '';
       renderSessionBentoSections();
+    });
+    searchInp.addEventListener('keydown', (ev) => {
+      if (ev && ev.key === 'Escape' && (searchInp.value || state.inspectorSearchQuery)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        searchInp.value = '';
+        state.inspectorSearchQuery = '';
+        renderSessionBentoSections();
+      }
     });
   }
 

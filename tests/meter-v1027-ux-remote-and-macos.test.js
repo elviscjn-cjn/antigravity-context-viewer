@@ -523,3 +523,105 @@ test('3.9 Issue #242: MCP App HTML 面板防 XSS 转义与空账号列表稳健�
   }, { accountsState: { accounts: [] } });
   assert.match(emptyRead.result.contents[0].text, /No registered local accounts/);
 });
+
+test('3.10 Issue #242: MCP Stdio 超大无换行帧防 OOM 拒绝与并发切号互斥拦截 (SWITCH_IN_PROGRESS)', async () => {
+  const { PassThrough } = require('node:stream');
+  const accountsState = buildMockAccountsState();
+
+  // 1) NDJSON 无换行超长恶意载荷触发 maxFrameBytes 防护并清空缓冲，随后正常请求仍可继续处理
+  const inStream = new PassThrough();
+  const outChunks = [];
+  const outStream = new PassThrough();
+  outStream.on('data', (c) => outChunks.push(c));
+  const transport = mcp.createMcpStdioTransport({
+    input: inStream,
+    output: outStream,
+    accountsState,
+    maxFrameBytes: 512
+  });
+  inStream.write('x'.repeat(700)); // 无换行且超过 512 字节
+  inStream.write('\n{"jsonrpc":"2.0","id":77,"method":"ping"}\n');
+  await transport.flush();
+  transport.destroy();
+
+  const lines = Buffer.concat(outChunks).toString('utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2, '超限载荷应返回一条 -32600 错误，随后正常 ping 帧应恢复处理');
+  assert.equal(lines[0].error.code, -32600);
+  assert.match(lines[0].error.message, /maximum frame size/i);
+  assert.equal(lines[1].id, 77);
+
+  // 2) 并发切号互斥锁：第一个切号在途时，第二个并发切号必须被 SWITCH_IN_PROGRESS 拦截，结束后锁自动释放
+  const sharedLock = { inFlight: false };
+  let releaseFirst;
+  const firstPending = new Promise((resolve) => { releaseFirst = resolve; });
+  let invoked = 0;
+
+  const p1 = mcp.executeRemoteAccountSwitch(
+    { targetIndex: 3, confirm: true },
+    {
+      accountsState,
+      allowRemoteSwitch: true,
+      switchLock: sharedLock,
+      switchAccount: async () => {
+        invoked += 1;
+        await firstPending;
+        return { ok: true, pendingRestart: true };
+      },
+      sendWebhookNotification: async () => ({ ok: true })
+    }
+  );
+  const p2 = mcp.executeRemoteAccountSwitch(
+    { targetIndex: 3, confirm: true },
+    {
+      accountsState,
+      allowRemoteSwitch: true,
+      switchLock: sharedLock,
+      switchAccount: async () => {
+        invoked += 1;
+        return { ok: true };
+      }
+    }
+  );
+
+  const r2 = await p2;
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'SWITCH_IN_PROGRESS');
+  releaseFirst();
+  const r1 = await p1;
+  assert.equal(r1.ok, true);
+  assert.equal(invoked, 1, '并发切号期间底层 switchAccount 绝不得被重复执行');
+  assert.equal(sharedLock.inFlight, false, '切号结束后必须释放并发锁');
+});
+
+test('3.11 Issue #230: macOS Homebrew keg-only node@24/node@22 稳定入口自动按主版本降序探测', () => {
+  const existing = new Set([
+    '/opt/homebrew/opt',
+    '/opt/homebrew/opt/node@20/bin/node',
+    '/opt/homebrew/opt/node@22/bin/node',
+    '/opt/homebrew/opt/node@24/bin/node'
+  ]);
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/tester',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '/usr/bin' },
+    _existsSync: (p) => existing.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (dir) => {
+      if (String(dir).replace(/\\/g, '/') === '/opt/homebrew/opt') {
+        return ['openssl@3', 'node@20', 'node@22', 'node@24'];
+      }
+      return [];
+    },
+    _execFileSync: (bin) => {
+      const norm = String(bin).replace(/\\/g, '/');
+      if (norm.includes('node@24')) return 'v24.3.0\n';
+      if (norm.includes('node@22')) return 'v22.14.0\n';
+      if (norm.includes('node@20')) return 'v20.18.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.source, 'homebrew_arm64_keg');
+  assert.equal(probe.nodePath, '/opt/homebrew/opt/node@24/bin/node');
+  assert.equal(probe.version, 'v24.3.0');
+});

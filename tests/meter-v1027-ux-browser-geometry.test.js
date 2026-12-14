@@ -248,7 +248,7 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       }
     }
 
-    // 真实键盘事件步进验证
+    // 真实键盘事件步进 + 重绘后焦点/光标保持实测（命令过滤框连续输入 + Escape 清空 + 分段器连续 ArrowRight 不掉焦）
     const kbd = await cdp.eval(`(() => {
       const chart = document.querySelector('[data-om-ctx-timeline-chart="true"]');
       const detail = document.querySelector('[data-om-step-detail="true"]');
@@ -259,9 +259,58 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       const afterHome = detail.getAttribute('data-selected-step');
       chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
       const afterEnd = detail.getAttribute('data-selected-step');
-      return { before, afterLeft, afterHome, afterEnd };
+
+      // 1) 命令过滤框输入触发 renderAll() 后不得丢焦、光标不跳回开头
+      const cmdInp1 = document.querySelector('[data-om-ctx-cmd-search="true"]');
+      cmdInp1.focus();
+      cmdInp1.value = 'git';
+      cmdInp1.setSelectionRange(3, 3);
+      cmdInp1.dispatchEvent(new Event('input', { bubbles: true }));
+      const activeAfterInput = document.activeElement;
+      const cmdFocusKept = Boolean(activeAfterInput && activeAfterInput.getAttribute('data-om-ctx-cmd-search') === 'true');
+      const cmdValAfterInput = activeAfterInput ? activeAfterInput.value : '';
+      const cmdCaretAfterInput = activeAfterInput ? activeAfterInput.selectionStart : -1;
+
+      // Escape 清空后焦点仍留在搜索框
+      activeAfterInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const activeAfterEsc = document.activeElement;
+      const cmdFocusKeptAfterEsc = Boolean(activeAfterEsc && activeAfterEsc.getAttribute('data-om-ctx-cmd-search') === 'true');
+      const cmdValAfterEsc = activeAfterEsc ? activeAfterEsc.value : 'ERR';
+
+      // 2) 分段器连续按两次 ArrowRight（tokens -> duration -> tps），验证重绘后焦点丝滑跟随
+      const segStart = document.querySelector('[data-om-seg-group="timeline-value"][data-om-seg-val="tokens"]');
+      segStart.focus();
+      segStart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const segAfter1 = document.activeElement;
+      const segVal1 = segAfter1 ? segAfter1.getAttribute('data-om-seg-val') : null;
+      const segPressed1 = segAfter1 ? segAfter1.getAttribute('aria-pressed') : null;
+      segAfter1.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const segAfter2 = document.activeElement;
+      const segVal2 = segAfter2 ? segAfter2.getAttribute('data-om-seg-val') : null;
+      const segPressed2 = segAfter2 ? segAfter2.getAttribute('aria-pressed') : null;
+
+      return {
+        before, afterLeft, afterHome, afterEnd,
+        cmdFocusKept, cmdValAfterInput, cmdCaretAfterInput,
+        cmdFocusKeptAfterEsc, cmdValAfterEsc,
+        segVal1, segPressed1, segVal2, segPressed2
+      };
     })()`);
-    assert.deepEqual(kbd, { before: '9', afterLeft: '5', afterHome: '2', afterEnd: '9' });
+    assert.deepEqual(kbd, {
+      before: '9',
+      afterLeft: '5',
+      afterHome: '2',
+      afterEnd: '9',
+      cmdFocusKept: true,
+      cmdValAfterInput: 'git',
+      cmdCaretAfterInput: 3,
+      cmdFocusKeptAfterEsc: true,
+      cmdValAfterEsc: '',
+      segVal1: 'duration',
+      segPressed1: 'true',
+      segVal2: 'tps',
+      segPressed2: 'true'
+    });
   } finally {
     cleanup();
   }
