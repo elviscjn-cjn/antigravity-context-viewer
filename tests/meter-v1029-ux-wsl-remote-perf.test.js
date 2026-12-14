@@ -1911,3 +1911,61 @@ test('v1.0.29 切片55：mcp-entry 默认保活模式 Content-Length 双帧/脱�
   assert.ok(spdSrc.includes('container-name: ag-spd-root;') && spdSrc.includes('@container ag-spd-root (max-width: 820px)'));
   assert.ok(spdSrc.includes('prefers-reduced-motion: reduce'));
 });
+
+test('v1.0.29 切片56：热力图全 8 处 @container om-hm-wrap 升级 + MCP JSON-RPC 2.0 通知零回包与 params 校验 + macOS Volta image/XDG_DATA_HOME/相对 AG_NODE_PATH 拦截', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. 热力图根容器启用 @container om-hm-wrap 且 8 处窄屏媒体查询全部升级为容器查询
+  const hmSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'heatmap.js'), 'utf8');
+  assert.ok(hmSrc.includes('container-name: om-hm-wrap;'), '热力图根容器必须声明 container-name: om-hm-wrap');
+  const containerMatches = hmSrc.match(/@container\s+om-hm-wrap\s*\(max-width:/g) || [];
+  assert.ok(containerMatches.length >= 8, `热力图需至少 8 处 @container om-hm-wrap 响应式断点，实际 ${containerMatches.length}`);
+  assert.ok(!/@media\s*\(\s*max-width:\s*(?:900|820|780|720|680|520)px\s*\)/.test(hmSrc), '热力图不应残留旧视口宽度 @media 断点');
+
+  // 2. MCP 无 id 通知按 JSON-RPC 2.0 必须零回包且不触发副作用，initialize 拒绝非对象 params
+  let probed = false;
+  const notifMethods = ['initialize', 'tools/list', 'resources/list', 'resources/templates/list', 'resources/read', 'prompts/list', 'prompts/get', 'tools/call'];
+  for (const method of notifMethods) {
+    const res = await mcp.handleMcpJsonRpcMessage(
+      { jsonrpc: '2.0', method, params: { name: 'get_accounts_quota', uri: mcp.MCP_ACCOUNTS_UI_URI } },
+      { accountsManager: { getPublicState: async () => { probed = true; return { accounts: [] }; } } }
+    );
+    assert.equal(res, null, `无 id 的 ${method} 通知必须返回 null`);
+  }
+  assert.equal(probed, false, '无 id 通知不得触发多余的账号探测 I/O');
+
+  const badInit = await mcp.handleMcpJsonRpcMessage({ jsonrpc: '2.0', id: 5601, method: 'initialize', params: ['bad'] });
+  assert.equal(badInit?.error?.code, -32602, 'initialize 传入数组 params 必须返回 -32602');
+
+  // 3. macOS 拦截相对 AG_NODE_PATH，支持 Volta tools/image/node 回退与 XDG_DATA_HOME/mise|fnm 探测
+  const voltaImgBin = '/Users/dev/.volta/tools/image/node/22.15.0/bin/node';
+  const rVolta = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '',
+    env: { AG_NODE_PATH: './evil-node', PATH: '', VOLTA_HOME: '/Users/dev/.volta' },
+    _existsSync: (p) => p === '/Users/dev/.volta/tools/image/node' || p === voltaImgBin || p === './evil-node',
+    _readdirSync: (d) => (d === '/Users/dev/.volta/tools/image/node' ? ['22.15.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === './evil-node') throw new Error('must not execute relative AG_NODE_PATH');
+      if (bin === voltaImgBin) return 'v22.15.0\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(rVolta.ok, true);
+  assert.equal(rVolta.nodePath, voltaImgBin, '相对 AG_NODE_PATH 必须被拦截并正确回退到 Volta tools/image/node 真实二进制');
+  assert.equal(rVolta.source, 'volta_image');
+
+  const xdgMiseBin = '/Users/dev/custom-data/mise/installs/node/22.16.0/bin/node';
+  const rXdg = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '',
+    env: { PATH: '', XDG_DATA_HOME: '/Users/dev/custom-data' },
+    _existsSync: (p) => p === '/Users/dev/custom-data/mise/installs/node' || p === xdgMiseBin,
+    _readdirSync: (d) => (d === '/Users/dev/custom-data/mise/installs/node' ? ['22.16.0'] : []),
+    _execFileSync: (bin) => (bin === xdgMiseBin ? 'v22.16.0\n' : (() => { throw new Error('ENOENT'); })())
+  });
+  assert.equal(rXdg.ok, true);
+  assert.equal(rXdg.nodePath, xdgMiseBin, '必须支持 XDG_DATA_HOME/mise 目录下的 Node 探测');
+});
