@@ -3968,9 +3968,11 @@ function initSessionCockpitGrid() {
       if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
         moveCockpitWidgetStep(wId, -1);
+        try { (grid.querySelector?.(`[data-widget-id="${wId}"] .ctx-widget-drag-handle`) || handle)?.focus?.({ preventScroll: true }); } catch { }
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
         e.preventDefault();
         moveCockpitWidgetStep(wId, 1);
+        try { (grid.querySelector?.(`[data-widget-id="${wId}"] .ctx-widget-drag-handle`) || handle)?.focus?.({ preventScroll: true }); } catch { }
       }
     });
 

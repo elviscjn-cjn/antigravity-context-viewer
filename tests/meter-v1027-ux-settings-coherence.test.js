@@ -100,4 +100,9 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /id="ag-cp-bar-track"[^>]*aria-labelledby="ag-cp-stage-title"/, '压缩进度条必须通过 aria-labelledby 绑定阶段标题');
   assert.match(CONTEXT_UI_SRC, /track\.setAttribute\('aria-valuetext', roundedPct \+ '%'\);/, '压缩进度条必须实时同步 aria-valuetext');
   assert.match(HOST_SETTINGS_SRC, /el\.setAttribute\?\.\('aria-current', 'page'\);/, '宿主侧栏 5 个插件导航按钮激活时必须同步 aria-current="page"');
+  for (const ck of ['panelBg', 'ringUsed', 'ringTrack', 'contextText', 'speedText', 'tokenTotal', 'tokenAccent']) {
+    assert.match(CONTEXT_UI_SRC, new RegExp(`data-ag-ns-swatch="${ck}"[^>]*aria-labelledby="ag-ns-color-name-${ck}"`), `颜色色块 ${ck} 必须绑定多语言 aria-labelledby 替代硬编码中文 aria-label`);
+  }
+  const dashSrc2 = fs.readFileSync(path.join(ROOT, 'src/renderer/dashboard-grid.js'), 'utf8');
+  assert.match(dashSrc2, /moveCockpitWidgetStep\(wId, -1\);[\s\S]{0,160}\.ctx-widget-drag-handle`\) \|\| handle\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, '驾驶舱卡片键盘移动后必须保持拖拽手柄焦点不丢');
 });

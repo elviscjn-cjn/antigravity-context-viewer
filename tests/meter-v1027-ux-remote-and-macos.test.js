@@ -827,6 +827,25 @@ test('3.17 Issue #242 & #230: MCP 同分备选按高套餐档位优先排序 + m
     remainingPct: 8,
     resetAt: '2026-12-14T12:00:00Z'
   });
+  // 验证 get_remote_switch_status 支持 refresh 参数透传且 HTML 面板渲染 Lowest active pool
+  let refreshObserved = false;
+  const statusWithRefresh = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    id: 99,
+    method: 'tools/call',
+    params: { name: 'get_remote_switch_status', arguments: { refresh: true } }
+  }, {
+    accountsManager: {
+      async getPublicState(opts) {
+        refreshObserved = Boolean(opts?.refresh);
+        return buildMockAccountsState();
+      }
+    }
+  });
+  assert.equal(refreshObserved, true, 'get_remote_switch_status 必须透传 refresh: true 参数');
+  assert.equal(statusWithRefresh.result.structuredContent.lowestActivePool.pool, 'claude5h');
+  const panelHtml = mcp.renderRemoteAccountsMcpAppHtml(statusWithRefresh.result.structuredContent);
+  assert.match(panelHtml, /Lowest active pool: claude5h · 8%/, 'MCP App HTML 面板必须直出活跃账号最紧缺池');
 
   // 2) macOS PATH 中包含 ~ 家目录缩写与双引号包裹目录时正确展开探测
   const voltaNode = '/Users/tester/.volta/bin/node';
