@@ -1450,3 +1450,119 @@ test('3.31 Issue #230: macOS 自定义 ASDF_DATA_DIR/MISE_DATA_DIR 探测与 par
   const ranges = macUtils.getMachODataSearchRanges(roBuf);
   assert.deepEqual(ranges, [{ start: dataOff, end: dataOff + 48 }]);
 });
+
+test('3.32 Issue #242: os.tmpdir 沙箱文件数据源端到端驱动 MCP Stdio 握手/查询/切号/无障碍 HTML 闭环', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { PassThrough } = require('node:stream');
+  const sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-mcp-sandbox-'));
+  try {
+    const dbPath = path.join(sandboxDir, 'mock-accounts.json');
+    fs.writeFileSync(dbPath, JSON.stringify(buildMockAccountsState(), null, 2), 'utf8');
+
+    const sandboxManager = {
+      async getPublicState() {
+        return JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      },
+      async switchAccount(email) {
+        const cur = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+        for (const a of cur.accounts) {
+          a.pendingRestartTarget = (a.email === email);
+        }
+        fs.writeFileSync(dbPath, JSON.stringify(cur, null, 2), 'utf8');
+        return { ok: true, pendingRestart: true };
+      }
+    };
+
+    const inStream = new PassThrough();
+    const outStream = new PassThrough();
+    const outLines = [];
+    outStream.on('data', (c) => outLines.push(c.toString('utf8')));
+
+    const transport = mcp.createMcpStdioTransport({
+      input: inStream,
+      output: outStream,
+      allowRemoteSwitch: true,
+      accountsManager: sandboxManager,
+      sendWebhookNotification: async () => ({ ok: true })
+    });
+
+    const sendLine = (obj) => inStream.write(`${JSON.stringify(obj)}\n`);
+    sendLine({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+    sendLine({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'request_account_switch', arguments: { targetIndex: 3, confirm: true } } });
+    sendLine({ jsonrpc: '2.0', id: 3, method: 'resources/read', params: { uri: mcp.MCP_ACCOUNTS_UI_URI } });
+    await transport.flush();
+    transport.destroy();
+
+    const fullOut = outLines.join('');
+    assert.ok(fullOut.includes('"id":1') && fullOut.includes('"id":2') && fullOut.includes('"id":3'));
+    assert.ok(fullOut.includes('role=\\"progressbar\\"'), 'MCP App HTML 配额条必须包含 role="progressbar" 无障碍语义');
+    assert.ok(fullOut.includes('role=\\"region\\"') && fullOut.includes('tabindex=\\"0\\"'), 'MCP App HTML 表格横滑容器必须可键盘聚焦');
+    assert.ok(fullOut.includes('PENDING_RESTART'), '沙箱切号后 HTML 面板必须立刻反映 PENDING_RESTART 状态');
+    assert.equal(fullOut.includes('healthy.backup@example.com'), false, '全链路 Stdio 输出严禁出现明文邮箱');
+
+    const persisted = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+    assert.equal(persisted.accounts[2].pendingRestartTarget, true, '沙箱 JSON 必须完成受控切号落盘');
+  } finally {
+    fs.rmSync(sandboxDir, { recursive: true, force: true });
+  }
+});
+
+test('3.33 Issue #230: os.tmpdir 沙箱验证 atomicWriteMachOBinaryAsync 与 resignMachOFileSync/Async 临时 plist 零残留', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-macos-async-macho-'));
+  try {
+    const targetBin = path.join(sandboxRoot, 'language_server_async');
+    const machoBuf = Buffer.alloc(32 + 72, 0);
+    machoBuf.writeUInt32LE(macUtils.MH_MAGIC_64, 0);
+    machoBuf.writeUInt32LE(macUtils.CPU_TYPE_ARM64, 4);
+    machoBuf.writeUInt32LE(1, 16);
+    machoBuf.writeUInt32LE(72, 20);
+    machoBuf.writeUInt32LE(macUtils.LC_SEGMENT_64, 32);
+    machoBuf.writeUInt32LE(72, 36);
+    machoBuf.write('__DATA', 40, 'ascii');
+
+    // 1) 异步合法写盘成功且零 .tmp_ 残留
+    const wRes = await macUtils.atomicWriteMachOBinaryAsync(targetBin, machoBuf, { skipCodesign: true });
+    assert.equal(wRes.signatureMode, 'unchanged');
+    assert.equal(fs.existsSync(targetBin), true);
+    assert.equal(fs.readdirSync(sandboxRoot).some((f) => f.includes('.tmp_')), false);
+
+    // 2) resignMachOFileSync 保留 entitlements 并在签名失败时自动清掉临时 ag-ent-*.plist
+    const capturedEntPaths = [];
+    assert.throws(() => {
+      macUtils.resignMachOFileSync(targetBin, targetBin, {
+        _execFileSync: (bin, args) => {
+          if (args.includes('-d')) {
+            return '<?xml version="1.0"?><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>';
+          }
+          const entIdx = args.indexOf('--entitlements');
+          if (entIdx >= 0) capturedEntPaths.push(args[entIdx + 1]);
+          throw new Error('simulated codesign failure');
+        }
+      });
+    }, /simulated codesign failure/);
+    assert.equal(capturedEntPaths.length, 1);
+    assert.equal(fs.existsSync(capturedEntPaths[0]), false, 'resignMachOFileSync 失败后 finally 必须彻底删除临时 entitlements plist');
+
+    // 3) resignMachOFileAsync 成功保留 entitlements 并清理临时 plist
+    const asyncEntPaths = [];
+    const asyncRes = await macUtils.resignMachOFileAsync(targetBin, targetBin, {
+      _execFile: (bin, args, opts, cb) => {
+        if (args.includes('-d')) {
+          return cb(null, '<?xml version="1.0"?><plist version="1.0"><dict/></plist>', '');
+        }
+        const entIdx = args.indexOf('--entitlements');
+        if (entIdx >= 0) asyncEntPaths.push(args[entIdx + 1]);
+        cb(null, '', '');
+      }
+    });
+    assert.equal(asyncRes.ok, true);
+    assert.equal(asyncRes.entitlementsPreserved, true);
+    assert.equal(asyncEntPaths.length, 1);
+    assert.equal(fs.existsSync(asyncEntPaths[0]), false, 'resignMachOFileAsync 完成后 finally 必须彻底删除临时 entitlements plist');
+  } finally {
+    fs.rmSync(sandboxRoot, { recursive: true, force: true });
+  }
+});

@@ -233,6 +233,7 @@
             <div id="fsp-qbox" class="fsp-qbox">
               <svg class="fsp-mu" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
               <input id="fsp-q" class="fsp-q" type="search" autocomplete="off"
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fsp-qpop"
                 placeholder="搜文件/提示词/Skill/命令 (/)" data-i18n-placeholder="fsp.search.placeholder" />
               <button id="fsp-qclear" class="fsp-qclear" type="button" title="清除" data-i18n-title="fsp.reset" aria-label="清除" data-i18n-aria="fsp.reset">×</button>
             </div>
@@ -258,7 +259,7 @@
         <div id="fsp-magx" class="fsp-magx"></div>
         <div id="fsp-magy" class="fsp-magy"></div>
         <div id="fsp-rzhud" class="fsp-rzhud"></div>
-        <div id="fsp-qpop" class="fsp-qpop"></div>
+        <div id="fsp-qpop" class="fsp-qpop" role="listbox"></div>
         <div id="fsp-custpop" class="fsp-custpop"></div>
         <div id="fsp-ftip" class="fsp-float-tip" aria-hidden="true"></div>
       </div>

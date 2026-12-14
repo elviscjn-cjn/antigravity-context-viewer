@@ -6740,12 +6740,21 @@
       return `${escHtml(s.slice(0, idx))}<mark>${escHtml(s.slice(idx, idx + lq.length))}</mark>${escHtml(s.slice(idx + lq.length))}`;
     };
 
+    function closeSearchPop() {
+      const pop = qs('#fsp-qpop');
+      pop?.classList?.remove('fsp-on');
+      qs('#fsp-q')?.setAttribute?.('aria-expanded', 'false');
+    }
+
     function renderSearchPop(forceOpen = false) {
       const pop = qs('#fsp-qpop');
       const box = qs('#fsp-qbox');
       if (!pop || !box) return;
       toggleCls(box, 'fsp-has', Boolean(st.qStr));
-      if (!forceOpen && !pop.classList.contains('fsp-on')) return;
+      if (!forceOpen && !pop.classList.contains('fsp-on')) {
+        qs('#fsp-q')?.setAttribute?.('aria-expanded', 'false');
+        return;
+      }
       positionOverlayInRoot(pop, box, { preferredW: 440, minW: 260, align: 'left' });
       const items = buildSearchIndex(st.qStr, st.qCat);
       if (st.qAct >= items.length) st.qAct = Math.max(0, items.length - 1);
@@ -6765,6 +6774,7 @@
       html += `<div class="fsp-qfoot"><span>${escHtml(tr('fsp.search.footHint'))}</span><span>Esc</span></div>`;
       pop.innerHTML = html;
       pop.classList.add('fsp-on');
+      qs('#fsp-q')?.setAttribute?.('aria-expanded', 'true');
       try { pop.querySelector?.('.fsp-qi.fsp-act')?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
@@ -8397,7 +8407,11 @@
           else if (act === 'try3') loadPreset('triad', { persist: true });
           else if (act === 'opencust') { st.custOpen = !st.custOpen; renderPresetBar(); renderCustPopover(); }
           else if (act === 'closecust') { st.custOpen = false; renderPresetBar(); renderCustPopover(); }
-          else if (act === 'hideguide') { st.guideHidden = true; st.guideOpen = false; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
+          else if (act === 'hideguide') {
+            st.guideHidden = true; st.guideOpen = false;
+            renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true);
+            try { qs('#fsp-pbar [data-fsp-act="toggleguide"]')?.focus?.({ preventScroll: true }); } catch { }
+          }
           else if (act === 'toggleguide') { st.guideHidden = !st.guideHidden; st.guideOpen = !st.guideHidden; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
           else if (act === 'resetpreset') loadPreset(st.presetId, { persist: true });
           else if (act === 'restorebuiltin') {
@@ -8519,7 +8533,7 @@
           st.qStr = '';
           const qInp = qs('#fsp-q');
           if (qInp) qInp.value = '';
-          qs('#fsp-qpop')?.classList?.remove('fsp-on');
+          closeSearchPop();
           applyAction(f, { fromDrawer: false, openDrawer: true, fromSearch: true });
           return;
         }
@@ -8555,7 +8569,7 @@
           return;
         }
 
-        if (!target.closest?.('#fsp-qbox') && !target.closest?.('#fsp-qpop')) qs('#fsp-qpop')?.classList?.remove('fsp-on');
+        if (!target.closest?.('#fsp-qbox') && !target.closest?.('#fsp-qpop')) closeSearchPop();
         if (!target.closest?.('#fsp-custpop') && !target.closest?.('.fsp-cbtn') && st.custOpen) {
           st.custOpen = false; renderPresetBar(); renderCustPopover();
         }
@@ -9398,17 +9412,17 @@
             const act = items[st.qAct];
             if (act) {
               const f = act.dataset.fspQi;
-              st.qStr = ''; qInp.value = ''; pop?.classList?.remove('fsp-on');
+              st.qStr = ''; qInp.value = ''; closeSearchPop();
               applyAction(f, { openDrawer: true, fromSearch: true });
             } else if (st.qStr.trim()) {
               const v = st.qStr.trim();
-              st.qStr = ''; qInp.value = ''; pop?.classList?.remove('fsp-on');
+              st.qStr = ''; qInp.value = ''; closeSearchPop();
               applyAction(`q:${v}`, { openDrawer: true, fromSearch: true });
             }
           } else if (e.key === 'Escape') {
             e.stopPropagation();
             if (st.qStr) { st.qStr = ''; qInp.value = ''; renderSearchPop(true); }
-            else { pop?.classList?.remove('fsp-on'); qInp.blur(); }
+            else { closeSearchPop(); qInp.blur(); }
           }
         });
       }
@@ -9483,7 +9497,7 @@
         }
         const pop = qs('#fsp-qpop');
         if (pop?.classList?.contains('fsp-on')) {
-          pop.classList.remove('fsp-on');
+          closeSearchPop();
           return markConsumed();
         }
         const activeEl = getShadowRoot()?.activeElement || document?.activeElement;
@@ -9508,6 +9522,7 @@
           renderPresetBar();
           layout(false);
           persistLayout(true);
+          try { qs('#fsp-pbar [data-fsp-act="toggleguide"]')?.focus?.({ preventScroll: true }); } catch { }
           return markConsumed();
         }
         if (st.drawerOpen && st.chain.length > 1) { st.chain.pop(); notifyChanged(); return markConsumed(); }

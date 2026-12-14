@@ -352,6 +352,11 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /const cancelActivePointerGestures = \(\) => \{[\s\S]{0,2600}if \(cancelActivePointerGestures\(\)\) \{\s*return markConsumed\(\);\s*\}/, 'Full Studio 拖拽/缩放/框选中途按 Esc 必须优先无副作用取消手势');
   assert.match(FSP_SRC, /addL\(window, 'blur', cancelActivePointerGestures\);/, 'Full Studio 窗口失焦 (blur) 时必须自动清理拖拽/缩放/框选防止手势卡死');
   assert.match(FSP_SRC, /function dispose\(\) \{\s*st\.disposed = true;\s*st\.isLiveResizing = false;\s*try \{ st\.cancelActivePointerGestures\?\.\(\); \} catch \{ \}/, 'Full Studio dispose 卸载时必须同步中止未结束拖拽与框选手势');
+  const tplSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/template.html'), 'utf8');
+  assert.match(tplSrc, /id="fsp-q"[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*aria-controls="fsp-qpop"/, 'Full Studio 搜索输入框必须具备完整 WAI-ARIA combobox 语义');
+  assert.match(tplSrc, /id="fsp-qpop" class="fsp-qpop" role="listbox"/, 'Full Studio 搜索候选项容器必须具备 role="listbox"');
+  assert.match(FSP_SRC, /function closeSearchPop\(\)[\s\S]{0,160}aria-expanded', 'false'/, 'Full Studio 关闭搜索弹层必须同步 #fsp-q 的 aria-expanded="false"');
+  assert.match(FSP_SRC, /qs\('#fsp-pbar \[data-fsp-act="toggleguide"\]'\)\?\.focus\?\.\(\{ preventScroll: true \}\);/, '关闭新手引导条后必须将焦点归还给 ? 引导开关按钮');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');
