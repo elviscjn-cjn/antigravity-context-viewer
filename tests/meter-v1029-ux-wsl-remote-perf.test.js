@@ -1491,3 +1491,68 @@ test('v1.0.29 切片49：FSP 预设栏跨重绘保焦与移出清浮层 + MCP �
   assert.ok(fspSrc.includes("addL(fspRootForLeave, 'pointerleave'"));
   assert.ok(fspSrc.includes('st.idleStopwatchEl'));
 });
+
+test('v1.0.29 切片50：MCP 对象字典型 pools 兼容 + macOS 复合 flags(adhoc,runtime) 与稳定正式版优先排序 + FSP 全屏条保焦契约', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+
+  // 1. MCP readPoolPct / readPoolResetAt 支持对象字典型 quota.pools
+  const dictSnap = await mcp.probeAccountsQuotaReadOnly({
+    accountsState: {
+      accounts: [
+        {
+          email: 'dict@example.com',
+          isActive: true,
+          planTier: 'PRO',
+          quota_snapshot: {
+            pools: {
+              'shared_gemini_main:5h': { remaining_fraction: 0.62, reset_time: '2026-12-15T12:00:00Z' },
+              'shared_3p_pool:7d': { remaining_fraction: 0.45, reset_time: '2026-12-20T00:00:00Z' }
+            }
+          }
+        }
+      ]
+    }
+  });
+  assert.equal(dictSnap.accounts[0].quotas.gemini5hPct, 62);
+  assert.equal(dictSnap.accounts[0].quotas.gemini5hResetAt, '2026-12-15T12:00:00Z');
+  assert.equal(dictSnap.accounts[0].quotas.claude7dPct, 45);
+
+  // 2. macOS inspectMacAsarIntegrity 准确识别复合 flags=0x10200(adhoc,runtime)
+  const sandboxFlags = makeSandboxDir('ag-v1029-mac-flags-');
+  try {
+    const fakeApp = path.join(sandboxFlags, 'Antigravity.app');
+    fs.mkdirSync(path.join(fakeApp, 'Contents'), { recursive: true });
+    fs.writeFileSync(path.join(fakeApp, 'Contents', 'Info.plist'), '<?xml version="1.0"?><plist><dict></dict></plist>', 'utf8');
+    const info = macUtils.inspectMacAsarIntegrity(fakeApp, {
+      _platform: 'darwin',
+      _execFileSync: () => 'CodeDirectory v=20500 size=512 flags=0x10200(adhoc,runtime) hashes=12+2\nSignature=adhoc\n'
+    });
+    assert.equal(info.signatureStatus, 'adhoc');
+    assert.equal(info.hardenedRuntime, true, '复合 flags=0x10200(adhoc,runtime) 必须识别 hardenedRuntime=true');
+  } finally {
+    fs.rmSync(sandboxFlags, { recursive: true, force: true });
+  }
+
+  // 3. macOS probeMacStandaloneNodePath 同版本号正式版优先于 -rc 预发布版
+  const stableVerNode = '/Users/dev/.nvm/versions/node/v22.14.0/bin/node';
+  const rcVerNode = '/Users/dev/.nvm/versions/node/v22.14.0-rc.1/bin/node';
+  const probedStable = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    env: { PATH: '/usr/bin', NVM_DIR: '/Users/dev/.nvm' },
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+    _existsSync: (p) => p === '/Users/dev/.nvm/versions/node' || p === stableVerNode || p === rcVerNode,
+    _readdirSync: (d) => (d === '/Users/dev/.nvm/versions/node' ? ['v22.14.0-rc.1', 'v22.14.0'] : []),
+    _execFileSync: (bin) => {
+      if (bin === stableVerNode) return 'v22.14.0\n';
+      if (bin === rcVerNode) return 'v22.14.0-rc.1\n';
+      throw new Error('ENOENT');
+    }
+  });
+  assert.equal(probedStable.ok, true);
+  assert.equal(probedStable.nodePath, stableVerNode, '同主次补丁版本下正式版应优先于 prerelease (-rc)');
+
+  // 4. FSP 全屏条切卡保焦契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('const wasInFsBar = Boolean(curActive && curActive.closest?.(\'#fsp-fsbar\'))'));
+});

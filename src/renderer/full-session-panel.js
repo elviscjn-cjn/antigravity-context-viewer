@@ -8035,11 +8035,21 @@
       if (persist) persistLayout(true);
     }
 
+    function focusFsBarPill(fsId) {
+      if (!fsId) return false;
+      const pill = qs(`#fsp-fsbar .fsp-fspill[data-fsp-fsgo="${fsId}"]`);
+      if (!pill) return false;
+      try { pill.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
+      try { pill.focus?.({ preventScroll: true }); } catch { }
+      return true;
+    }
+
     function setFullscreen(id) {
       const panelEl = getPanelEl();
       const prevFsId = st.fsId;
       const liveRoot = qs('#fsp-root');
       const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      const wasInFsBar = Boolean(curActive && curActive.closest?.('#fsp-fsbar'));
       const shouldSyncFocus = Boolean(curActive && liveRoot && liveRoot.contains?.(curActive));
       if (!id || id === st.fsId) {
         st.fsId = null;
@@ -8055,6 +8065,7 @@
       }
       renderDrawer();
       if (shouldSyncFocus) {
+        if (wasInFsBar && focusFsBarPill(st.fsId)) return;
         const focusCardId = st.fsId || prevFsId;
         if (focusCardId) {
           try { qs(`.fsp-card[data-fsp-id="${focusCardId}"] .fsp-fsbtn`)?.focus?.({ preventScroll: true }); } catch { }
@@ -9054,6 +9065,7 @@
               : (e.key === 'End'
                 ? btns.length - 1
                 : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+            try { btns[nextIdx]?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
             btns[nextIdx]?.focus?.({ preventScroll: true });
           }
         }
