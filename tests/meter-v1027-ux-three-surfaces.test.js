@@ -328,6 +328,12 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /data-fsp-fb="spot" aria-pressed="\$\{st\.spotlight \? 'true' : 'false'\}"/, 'Full Studio 重点强调开关必须具备 aria-pressed');
   assert.match(FSP_SRC, /data-fsp-fb="dr" aria-expanded="\$\{st\.drawerOpen \? 'true' : 'false'\}"/, 'Full Studio 抽屉切换按钮必须具备 aria-expanded');
   assert.match(FSP_SRC, /#fsp-custpop \.fsp-ctoggle\[data-fsp-ctog\][\s\S]{0,420}reorderCardByIndex\(curIdx, nextIdx\)/, 'Full Studio 卡片自定义弹层必须支持 Alt+ArrowUp/ArrowDown 无鼠标重排并保焦');
+  assert.match(FSP_SRC, /class="\$\{cls\}" role="button" tabindex="0" aria-pressed="\$\{isOn \? 'true' : 'false'\}" data-fsp-f="\$\{escHtml\(k\.f\)\}" data-fsp-kp="\$\{idx\}"/, 'Full Studio 总览 KPI 指标格必须具备 role="button" tabindex="0" 与 aria-pressed');
+  assert.match(FSP_SRC, /class="fsp-catpill\$\{onCls\}" role="button" tabindex="0" aria-pressed="\$\{isCatOn \? 'true' : 'false'\}"/, 'Full Studio 分类图例胶囊必须具备 role="button" tabindex="0" 与 aria-pressed');
+  assert.match(FSP_SRC, /class="fsp-ppill\$\{curP === p\.id \? ' fsp-on' : ''\}" role="button" tabindex="0" aria-pressed="\$\{curP === p\.id \? 'true' : 'false'\}"/, 'Full Studio 近期 Prompt 胶囊必须具备 role="button" tabindex="0" 与 aria-pressed');
+  assert.match(FSP_SRC, /<span class="fsp-tabs" role="tablist">/, 'Full Studio 卡片头内嵌 Tab 栏必须具备 role="tablist" 与 role="tab"');
+  assert.match(FSP_SRC, /const cardTabBtn = e\.target\?\.closest\?\.\('\.fsp-tabs \[role="tab"\]'\);/, 'Full Studio 卡片头 Tab 必须支持 ArrowLeft/ArrowRight/Home/End 键盘切换并保焦');
+  assert.match(FSP_SRC, /const kpiCell = e\.target\?\.closest\?\.\('\.fsp-k > div\[data-fsp-kp\]'\);/, 'Full Studio KPI 指标格必须支持键盘方向键漫游与 Enter/Space 筛选激活');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

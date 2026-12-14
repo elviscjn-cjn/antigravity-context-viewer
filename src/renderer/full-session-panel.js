@@ -1530,7 +1530,7 @@
       return `<table class="fsp-tbl ${cls}"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
     }
 
-    const scopeLink = (f, html, title = '') => `<span class="fsp-lk" data-fsp-f="${escHtml(f)}"${title ? ` title="${escHtml(title)}"` : ''}>${html}</span>`;
+    const scopeLink = (f, html, title = '') => `<span class="fsp-lk" role="button" tabindex="0" data-fsp-f="${escHtml(f)}"${title ? ` title="${escHtml(title)}"` : ''}>${html}</span>`;
     const dotSpan = (colorVar) => `<i class="fsp-dot" style="background:var(--fsp-${colorVar})"></i>`;
     const kindLabel = (k) => tr(`fsp.kind.${k}`);
 
@@ -1618,8 +1618,9 @@
       const estTag = cs?.isEstimated ? `<span class="fsp-est-tag">${escHtml(tr('fsp.estimatedBadge'))}</span>` : '';
       return `<div class="fsp-catbar">${estTag}${items.map((it) => {
         const nm = tr(`fsp.cat.${it.key}`);
-        const onCls = activeCat === it.key ? ' fsp-on' : '';
-        return `<span class="fsp-catpill${onCls}" data-fsp-f="cat:${escHtml(it.key)}"><i class="fsp-dot" style="background:${it.color}"></i>${escHtml(nm)} <b>${escHtml(formatTokK(it.tokens))}</b> <span class="fsp-mu">${it.pct.toFixed(0)}%</span></span>`;
+        const isCatOn = activeCat === it.key;
+        const onCls = isCatOn ? ' fsp-on' : '';
+        return `<span class="fsp-catpill${onCls}" role="button" tabindex="0" aria-pressed="${isCatOn ? 'true' : 'false'}" data-fsp-f="cat:${escHtml(it.key)}"><i class="fsp-dot" style="background:${it.color}"></i>${escHtml(nm)} <b>${escHtml(formatTokK(it.tokens))}</b> <span class="fsp-mu">${it.pct.toFixed(0)}%</span></span>`;
       }).join('')}</div>`;
     };
 
@@ -1874,7 +1875,7 @@
         const changedFlash = Boolean(prevVals[idx] && prevVals[idx] !== valStr && idx !== 10);
         const valCls = [k.tone || '', changedFlash ? 'fsp-kpi-bump' : ''].filter(Boolean).join(' ');
         const lvAttr = idx === 10 ? ' data-fsp-lv="idle"' : '';
-        return `<div class="${cls}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
+        return `<div class="${cls}" role="button" tabindex="0" aria-pressed="${isOn ? 'true' : 'false'}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
       }).join('');
       st.prevKpiVals = nextVals;
       html += '</div>';
@@ -1883,7 +1884,7 @@
         const curP = getScopeVal('prompt');
         html += `<div class="fsp-pstrip"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
           const rng = p.reqStart != null ? `R${p.reqStart}-${p.reqEnd}` : '';
-          return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
+          return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" role="button" tabindex="0" aria-pressed="${curP === p.id ? 'true' : 'false'}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
         }).join('')}</div>`;
       } else if (tier === 'FS') {
         const pRows = ld.prompts.map((p) => {
@@ -3519,7 +3520,7 @@
         st.listRebuildCount += 1;
         const winSec = resolveEffectiveTraceWinSec(ld, iw);
         const zoomTabs = ((tier === 'L' || tier === 'XL' || tier === 'FS') && iw >= 400)
-          ? `<span class="fsp-tabs">${[[0, tr('fsp.win.auto')], [120, '2m'], [480, '8m'], [1500, '25m'], [-1, tr('fsp.all')]].map(([v, l]) => `<button type="button" data-fsp-trwin="${v}" class="${st.traceWinSec === v ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`
+          ? `<span class="fsp-tabs" role="tablist">${[[0, tr('fsp.win.auto')], [120, '2m'], [480, '8m'], [1500, '25m'], [-1, tr('fsp.all')]].map(([v, l]) => `<button type="button" role="tab" aria-selected="${st.traceWinSec === v ? 'true' : 'false'}" data-fsp-trwin="${v}" class="${st.traceWinSec === v ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`
           : '';
         const useTall = h >= 210 && (tier === 'L' || tier === 'XL');
         const tlCls = tier === 'FS' ? 'fsp-tl fsp-fstl' : (useTall ? 'fsp-tl fsp-tall' : 'fsp-tl');
@@ -3538,7 +3539,7 @@
         let extraTabs = '';
         if (id === 'token-breakdown') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const costStr = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
           const savePct = eff.hasAnyPriced && (eff.totalCostUSD + eff.cacheSavingsUSD) > 0
@@ -3557,7 +3558,7 @@
           const showTabs = tier === 'S' || iw < 660 || (tier !== 'XL' && tier !== 'FS');
           if (showTabs) {
             const tList = tier === 'S' ? [tr('fsp.tab.phase'), tr('fsp.tab.tool'), tr('fsp.tab.req')] : [tr('fsp.tab.tool'), tr('fsp.tab.req')];
-            extraTabs = `<span class="fsp-tabs">${tList.map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${tList.map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const p50Val = eff.ttftP50 != null ? `${eff.ttftP50.toFixed(1)}s` : '—';
           const p50Part = eff.ttftP50 != null ? `P50 ${p50Val}` : '—';
@@ -3569,7 +3570,7 @@
               : `${escHtml(p50Part)}${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`);
         } else if (id === 'context-inspector') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const actCat = emk('cat');
           const actMr = getScopeVal('mrange');
@@ -3616,7 +3617,7 @@
           meta = iw < 360 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
         } else if (id === 'file-radar') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const fSub = ld.files.filter((f) => !mm.on || mm.files.has(f.basename));
           const untested = fSub.filter((f) => f.testStatus === 'untested' || f.testStatus === 'tested_fail').length;
@@ -3625,7 +3626,7 @@
             : (untested > 0 ? `<span class="fsp-wa">${escHtml(tr('fsp.file.untestedN', { n: untested }))}</span>` : `<span class="fsp-ok">${escHtml(tr('fsp.file.allTested'))}</span>`) + (iw > 260 ? ` · ${ld.files.length}` : '');
         } else if (id === 'command-audit') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.recent'), tr('fsp.tab.program')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.recent'), tr('fsp.tab.program')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const cSub = getMatchedCommands();
           const fCnt = cSub.filter((c) => c.status === 'failed').length;
@@ -3636,8 +3637,8 @@
           meta = escHtml(tr('fsp.agent.activeSub', { n: ld.agents.length, cost: eff.hasAnyPriced ? formatUsd(subCost, 2) : tr('fsp.unpriced') }));
         } else if (id === 'tech-drawer') {
           const expAct = tier === 'S'
-            ? `<span class="fsp-lk" data-fsp-techexp="1">${escHtml(tr('fsp.expand'))}</span>`
-            : `<span class="fsp-lk" data-fsp-techexp="0">${escHtml(tr('fsp.collapse'))}</span>`;
+            ? `<span class="fsp-lk" role="button" tabindex="0" aria-expanded="false" data-fsp-techexp="1">${escHtml(tr('fsp.expand'))}</span>`
+            : `<span class="fsp-lk" role="button" tabindex="0" aria-expanded="true" data-fsp-techexp="0">${escHtml(tr('fsp.collapse'))}</span>`;
           const srcLbl = ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge');
           meta = `<canvas class="fsp-hb" data-fsp-v="hb"></canvas> ${iw > 420 ? `${escHtml(srcLbl)} · #${st.refreshSeq} · ` : `#${st.refreshSeq} · `}${escHtml(summaryBriefText('tech-drawer'))} · ${expAct}`;
         }
@@ -8709,6 +8710,77 @@
             }
             return;
           }
+        }
+        const cardTabBtn = e.target?.closest?.('.fsp-tabs [role="tab"]');
+        if (cardTabBtn && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          const tabList = cardTabBtn.closest('.fsp-tabs');
+          const tabs = tabList ? Array.from(tabList.querySelectorAll('[role="tab"]:not([disabled])')) : [];
+          const curIdx = tabs.indexOf(cardTabBtn);
+          if (curIdx >= 0 && tabs.length > 1) {
+            e.preventDefault();
+            e.stopPropagation();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? tabs.length - 1
+                : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
+            const nextBtn = tabs[nextIdx];
+            if (nextBtn) {
+              const tabCardId = nextBtn.dataset.fspTab;
+              const tabTi = nextBtn.dataset.fspTi;
+              const trWin = nextBtn.dataset.fspTrwin;
+              nextBtn.click();
+              const focusSel = tabCardId
+                ? `.fsp-tabs [data-fsp-tab="${tabCardId}"][data-fsp-ti="${tabTi}"]`
+                : (trWin !== undefined ? `.fsp-tabs [data-fsp-trwin="${trWin}"]` : '');
+              if (focusSel) {
+                try { qs(focusSel)?.focus?.({ preventScroll: true }); } catch { }
+              }
+            }
+          }
+          return;
+        }
+        const kpiCell = e.target?.closest?.('.fsp-k > div[data-fsp-kp]');
+        if (kpiCell) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (kpiCell.dataset.fspF) {
+              applyAction(kpiCell.dataset.fspF, { fromDrawer: false, shift: e.shiftKey });
+              try { qs(`.fsp-k > div[data-fsp-kp="${kpiCell.dataset.fspKp}"]`)?.focus?.({ preventScroll: true }); } catch { }
+            }
+            return;
+          }
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+            const kGrid = kpiCell.parentElement;
+            const cells = kGrid ? Array.from(kGrid.querySelectorAll('div[data-fsp-kp]')) : [];
+            const idx = cells.indexOf(kpiCell);
+            if (idx >= 0 && cells.length > 1) {
+              e.preventDefault();
+              const nextIdx = e.key === 'Home'
+                ? 0
+                : (e.key === 'End'
+                  ? cells.length - 1
+                  : (idx + (e.key === 'ArrowRight' ? 1 : -1) + cells.length) % cells.length);
+              cells[nextIdx]?.focus?.({ preventScroll: true });
+            }
+            return;
+          }
+        }
+        const techExpEl = e.target?.closest?.('.fsp-lk[data-fsp-techexp]');
+        if (techExpEl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          techExpEl.click();
+          try { qs('.fsp-lk[data-fsp-techexp]')?.focus?.({ preventScroll: true }); } catch { }
+          return;
+        }
+        const roleBtnScope = e.target?.closest?.('[role="button"][data-fsp-f]');
+        if (roleBtnScope && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyAction(roleBtnScope.dataset.fspF, { fromDrawer: Boolean(roleBtnScope.closest?.('#fsp-drawer')), shift: e.shiftKey });
+          return;
         }
         const crumbEl = e.target?.closest?.('.fsp-dc[data-fsp-fb]');
         if (crumbEl && (e.key === 'Enter' || e.key === ' ')) {

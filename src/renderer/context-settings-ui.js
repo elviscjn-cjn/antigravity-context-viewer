@@ -3482,10 +3482,10 @@ svg[hidden] {
               </span>
             </div>
             <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-capsuleMetricFontSize">
-              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="减小五槽位胶囊读数字号">−</button>
+              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="-" aria-describedby="ag-ns-title-capsuleMetricFontSize">−</button>
               <input type="number" id="ag-ns-input-capsuleMetricFontSize" class="ag-ns-px-input" min="8" max="14" step="1" value="10" aria-labelledby="ag-ns-title-capsuleMetricFontSize" />
               <span class="ag-ns-px-unit">px</span>
-              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="增大五槽位胶囊读数字号">+</button>
+              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="+" aria-describedby="ag-ns-title-capsuleMetricFontSize">+</button>
             </div>
             <button type="button" id="ag-ns-btn-capsule-font-reset" class="ag-ns-btn">恢复默认</button>
           </div>
@@ -6780,9 +6780,9 @@ svg[hidden] {
       <svg id="ag-ac-eye-icon" class="ag-ac-eye-open" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.9"/></svg>
       <span id="ag-ac-btn-hide-email-lbl" data-i18n="accountsPage.hideEmail">隐藏邮箱</span>
     </button>
-    <div class="ag-ns-seg" role="radiogroup" id="ag-ac-view-toggle" aria-label="视图切换">
-      <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-ac-view="list" data-i18n="accountsPage.viewList">列表</button>
-      <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-ac-view="cards" data-i18n="accountsPage.viewCards">卡片</button>
+    <div class="ag-ns-seg" role="radiogroup" id="ag-ac-view-toggle" aria-labelledby="ag-ac-view-list ag-ac-view-cards">
+      <button type="button" id="ag-ac-view-list" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-ac-view="list" data-i18n="accountsPage.viewList">列表</button>
+      <button type="button" id="ag-ac-view-cards" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-ac-view="cards" data-i18n="accountsPage.viewCards">卡片</button>
     </div>
   </div>
 

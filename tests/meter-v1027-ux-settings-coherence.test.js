@@ -112,4 +112,7 @@ test('1.7 数字步进与阈值输入框空值安全回退默认值（防 Number
   assert.match(CONTEXT_UI_SRC, /id="ag-ns-autoswitch-targets"[^>]*aria-labelledby="ag-ns-title-autoSwitchTarget"/, '账号页监控额度分组必须使用多语言 aria-labelledby');
   assert.match(CONTEXT_UI_SRC, /id="ag-ns-swatch-cliIcon"[^>]*aria-labelledby="ag-ns-title-cliIconColorMode"/, 'CLI 图标色块必须绑定多语言 aria-labelledby');
   assert.match(CONTEXT_UI_SRC, /id="ag-ns-capsule-font-preview"[^>]*aria-labelledby="ag-ns-title-capsuleMetricFontSize"/, '胶囊字号预览区必须绑定多语言 aria-labelledby');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-btn-capsule-font-dec"[^>]*aria-label="-"[^>]*aria-describedby="ag-ns-title-capsuleMetricFontSize"/, '胶囊字号减小按钮必须使用通用符号标签并关联多语言标题');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ns-btn-capsule-font-inc"[^>]*aria-label="\+"[^>]*aria-describedby="ag-ns-title-capsuleMetricFontSize"/, '胶囊字号增大按钮必须使用通用符号标签并关联多语言标题');
+  assert.match(CONTEXT_UI_SRC, /id="ag-ac-view-toggle"[^>]*aria-labelledby="ag-ac-view-list ag-ac-view-cards"/, '账号页列表/卡片视图切换必须通过 aria-labelledby 联动多语言按钮文案');
 });

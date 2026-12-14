@@ -766,7 +766,32 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
       const crumbRole = document.querySelector('#fsp-drawer .fsp-dc')?.getAttribute('role') || null;
       const closeAria = document.querySelector('#fsp-drawer button[data-fsp-fb="close"]')?.getAttribute('aria-label') || null;
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria };
+      // 退出全屏回到总览，验证 KPI 指标格 role="button" + ArrowRight 键盘焦点漫游，以及卡片头 .fsp-tabs 键盘切换保焦
+      document.querySelector('#fsp-drawer button[data-fsp-fb="close"]')?.click();
+      document.querySelector('.fsp-card.fsp-fs .fsp-fsbtn')?.click();
+      await new Promise((r) => setTimeout(r, 80));
+      const kpi0 = document.querySelector('.fsp-k > div[data-fsp-kp="0"]');
+      const kpi0Role = kpi0 ? kpi0.getAttribute('role') : null;
+      let kpiMovedTo = null;
+      if (kpi0) {
+        kpi0.focus();
+        kpi0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        kpiMovedTo = document.activeElement?.getAttribute?.('data-fsp-kp') || null;
+      }
+      const firstTab = document.querySelector('.fsp-tabs [role="tab"]');
+      const tabListRole = firstTab?.closest?.('.fsp-tabs')?.getAttribute?.('role') || null;
+      let tabFocusPreserved = false;
+      if (firstTab) {
+        firstTab.focus();
+        firstTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 60));
+        tabFocusPreserved = Boolean(
+          document.activeElement?.getAttribute?.('role') === 'tab'
+          && document.activeElement?.getAttribute?.('aria-selected') === 'true'
+        );
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -783,6 +808,10 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.drawerOpen, true, '聚焦表格行按 Enter 必须直接打开详情抽屉');
     assert.equal(res.crumbRole, 'button', '抽屉面包屑必须具备 role="button"');
     assert.equal(res.closeAria, 'Close', '抽屉关闭按钮必须具备 aria-label="Close"');
+    assert.equal(res.kpi0Role, 'button', '总览 KPI 指标格必须具备 role="button"');
+    assert.equal(res.kpiMovedTo, '1', 'KPI 指标格按 ArrowRight 必须把焦点平滑移到下一格');
+    assert.equal(res.tabListRole, 'tablist', '卡片头 Tab 栏必须具备 role="tablist"');
+    assert.equal(res.tabFocusPreserved, true, '卡片头 Tab 按 ArrowRight 切换重绘后必须自动保焦到新激活 Tab');
   } finally {
     cleanup();
   }

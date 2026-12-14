@@ -922,3 +922,115 @@ test('3.19 Issue #230: macOS Node 探测支持带 v 前缀 minVersion 与重复�
   assert.ok(resignRes.recoverySteps.includes('stale_remove_failed:launch'));
   assert.ok(resignRes.recoverySteps.includes('codesignature_remove_failed'));
 });
+
+test('3.20 Issue #242: MCP Stdio 兼容 Content-Type 前置头/LF 分隔、onEnd 超限拦截与长驻会话切号状态自动闭环', async () => {
+  const { PassThrough } = require('node:stream');
+  const inStream = new PassThrough();
+  const outStream = new PassThrough();
+  const chunks = [];
+  outStream.on('data', (c) => chunks.push(c.toString('utf8')));
+
+  const transport = mcp.createMcpStdioTransport({
+    input: inStream,
+    output: outStream,
+    maxFrameBytes: 512,
+    allowRemoteSwitch: true,
+    accountsState: buildMockAccountsState(),
+    switchAccount: async () => ({ ok: true, pendingRestart: true }),
+    sendWebhookNotification: async () => ({ ok: true })
+  });
+
+  // 1) Content-Type 前置于 Content-Length，且使用 LF (\n\n) 分隔
+  const req1 = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 101,
+    method: 'tools/call',
+    params: { name: 'request_account_switch', arguments: { targetIndex: 3, confirm: true } }
+  });
+  const frame1 = `Content-Type: application/vscode-jsonrpc; charset=utf-8\nContent-Length: ${Buffer.byteLength(req1, 'utf8')}\n\n${req1}`;
+  inStream.write(frame1);
+
+  // 2) 紧接着查询 get_remote_switch_status，应自动读到上一次脱敏切号记录
+  const req2 = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 102,
+    method: 'tools/call',
+    params: { name: 'get_remote_switch_status', arguments: {} }
+  });
+  const frame2 = `Content-Length: ${Buffer.byteLength(req2, 'utf8')}\r\n\r\n${req2}`;
+  inStream.write(frame2);
+
+  await transport.flush();
+  const rawOut = chunks.join('');
+  assert.ok(rawOut.includes('"id":101'), 'Content-Type 前置头 + LF 分隔帧必须被正确解析并回包');
+  assert.ok(rawOut.includes('"id":102'), '后续状态查询帧必须回包');
+  assert.ok(rawOut.includes('"status":"pending_restart"'), '长驻会话切号后 get_remote_switch_status 必须自动包含 lastSwitchEvent 状态闭环');
+  assert.equal(rawOut.includes('healthy.backup@example.com'), false, 'lastSwitchEvent 中严禁泄漏明文邮箱');
+
+  // 3) 尾帧无换行且超过 maxFrameBytes 时，onEnd 必须返回 -32600 拒绝而非绕过上限
+  const chunks2 = [];
+  const in2 = new PassThrough();
+  const out2 = new PassThrough();
+  out2.on('data', (c) => chunks2.push(c.toString('utf8')));
+  const t2 = mcp.createMcpStdioTransport({ input: in2, output: out2, maxFrameBytes: 300 });
+  in2.write(`{"jsonrpc":"2.0","id":1,"method":"ping","pad":"${'x'.repeat(360)}"}`);
+  in2.end();
+  await t2.flush();
+  const out2Str = chunks2.join('');
+  assert.ok(out2Str.includes('-32600'), 'onEnd 尾帧超过 maxFrameBytes 必须返回 -32600 防 OOM 绕过');
+
+  transport.destroy();
+  t2.destroy();
+});
+
+test('3.21 Issue #230: macOS nvm 符号别名链式解析 (default -> lts/* -> lts/jod) 防环与 sealed resource 重试自动清 _CodeSignature', () => {
+  // 1) nvm alias/default -> lts/* -> lts/jod -> v22.14.0（同时有更高版本 v24.0.0，应优先命中默认别名 v22.14.0）
+  const files = new Map([
+    ['/Users/dev/.nvm/alias/default', 'lts/*\n'],
+    ['/Users/dev/.nvm/alias/lts/*', 'lts/jod\n'],
+    ['/Users/dev/.nvm/alias/lts/jod', 'v22.14.0\n']
+  ]);
+  const existing = new Set([
+    ...files.keys(),
+    '/Users/dev/.nvm/versions/node',
+    '/Users/dev/.nvm/versions/node/v22.14.0/bin/node',
+    '/Users/dev/.nvm/versions/node/v24.0.0/bin/node'
+  ]);
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/dev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '' },
+    _existsSync: (p) => existing.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (d) => (String(d).replace(/\\/g, '/') === '/Users/dev/.nvm/versions/node' ? ['v22.14.0', 'v24.0.0'] : []),
+    _readFileSync: (p) => files.get(String(p).replace(/\\/g, '/')) || '',
+    _execFileSync: (bin) => (String(bin).includes('v22.14.0') ? 'v22.14.0\n' : 'v24.0.0\n')
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.version, 'v22.14.0', '应通过 nvm default -> lts/* -> lts/jod 链式解析优先选中 v22.14.0');
+
+  // 2) 首次签名命中 sealed resource 报错且未传 cleanCodeSignatureDir 时，重试前应自动清理脏 _CodeSignature 目录并留痕
+  let signAttempt = 0;
+  const rmCalls = [];
+  const resign = macUtils.resignMacAppBundleWithRecovery('/Applications/Antigravity.app', {
+    _platform: 'darwin',
+    _existsSync: () => true,
+    _rmSync: (p) => { rmCalls.push(String(p).replace(/\\/g, '/')); },
+    _execFileSync: (bin, args) => {
+      if (bin === 'codesign' && args.includes('--sign')) {
+        signAttempt += 1;
+        if (signAttempt === 1) {
+          const e = new Error('sealed resource is missing or invalid');
+          e.stderr = 'sealed resource is missing or invalid';
+          throw e;
+        }
+      }
+      return '';
+    }
+  });
+  assert.equal(resign.ok, true);
+  assert.equal(resign.recovered, true);
+  assert.ok(resign.recoverySteps.includes('cleared_xattr_detritus'));
+  assert.ok(resign.recoverySteps.includes('removed_stale_codesignature_dir_on_retry'));
+  assert.ok(rmCalls.some((p) => p.endsWith('/Contents/_CodeSignature')), '重试路径必须自动清理脏 _CodeSignature 目录');
+});
