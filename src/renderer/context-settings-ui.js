@@ -1633,8 +1633,7 @@ svg[hidden] {
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 .ag-ns-cand-chip:hover { border-color: var(--ag-ns-cand-checked-border); }
-.ag-ns-cand-chip.is-checked,
-.ag-ns-cand-chip:has(input[type="checkbox"]:checked) {
+.ag-ns-cand-chip.is-checked {
   background: var(--ag-ns-cand-checked-bg);
   border-color: var(--ag-ns-cand-checked-border);
 }
@@ -2682,7 +2681,7 @@ svg[hidden] {
 
 @container pool (max-width: 172px) {
   .ag-ac-pool-top { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
-  .ag-ac-pools-cell:has(.ag-ac-pool-reset:not([hidden])) .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
+  .ag-ac-pools-cell[data-has-reset="true"] .ag-ac-pool-top { min-block-size: 30px; align-content: start; }
   .ag-ac-pool-reset { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }
 @container pool (max-width: 130px) {
@@ -3356,7 +3355,7 @@ svg[hidden] {
           <div id="ag-ns-cli-custom-swatch-wrap" class="ag-ns-color-item" data-ag-ns-color-pick="cliIcon" hidden style="padding:4px 8px;min-height:30px;gap:8px;cursor:pointer;">
             <span class="ag-ns-color-hex" data-ag-ns-color-hex="cliIcon">#3274F6</span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="cliIcon" value="#3274f6" tabindex="-1" aria-hidden="true" />
-            <button type="button" id="ag-ns-swatch-cliIcon" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="cliIcon" aria-label="选择 CLI 图标自定义颜色"></button>
+            <button type="button" id="ag-ns-swatch-cliIcon" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="cliIcon" aria-labelledby="ag-ns-title-cliIconColorMode"></button>
           </div>
         </div>
       </div>
@@ -3380,59 +3379,59 @@ svg[hidden] {
         <div class="ag-ns-color-grid">
           <div class="ag-ns-color-item" data-ag-ns-color-pick="panelBg">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="ns.colors.panelBg">面板背景</span>
+              <span id="ag-ns-color-name-panelBg" class="ag-ns-color-name" data-i18n="ns.colors.panelBg">面板背景</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="panelBg">#181818</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="panelBg" value="#181818" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="panelBg" aria-label="选择面板背景颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="panelBg" aria-labelledby="ag-ns-color-name-panelBg"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="ringUsed">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.ringUsed">圆环已用部分</span>
+              <span id="ag-ns-color-name-ringUsed" class="ag-ns-color-name" data-i18n="settings.colors.ringUsed">圆环已用部分</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="ringUsed">#E6E6EB</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="ringUsed" value="#e6e6eb" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="ringUsed" aria-label="选择圆环已用颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="ringUsed" aria-labelledby="ag-ns-color-name-ringUsed"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="ringTrack">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.ringTrack">圆环轨道</span>
+              <span id="ag-ns-color-name-ringTrack" class="ag-ns-color-name" data-i18n="settings.colors.ringTrack">圆环轨道</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="ringTrack">#52525B</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="ringTrack" value="#52525b" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="ringTrack" aria-label="选择圆环轨道颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="ringTrack" aria-labelledby="ag-ns-color-name-ringTrack"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="contextText">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.contextText">上下文用量文字</span>
+              <span id="ag-ns-color-name-contextText" class="ag-ns-color-name" data-i18n="settings.colors.contextText">上下文用量文字</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="contextText">#ECECEF</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="contextText" value="#ececef" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="contextText" aria-label="选择上下文文字颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="contextText" aria-labelledby="ag-ns-color-name-contextText"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="speedText">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.speedText">输出速度</span>
+              <span id="ag-ns-color-name-speedText" class="ag-ns-color-name" data-i18n="settings.colors.speedText">输出速度</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="speedText">#38BDF8</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="speedText" value="#38bdf8" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="speedText" aria-label="选择输出速度颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="speedText" aria-labelledby="ag-ns-color-name-speedText"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="tokenTotal">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.tokenTotal">累计 token 用量</span>
+              <span id="ag-ns-color-name-tokenTotal" class="ag-ns-color-name" data-i18n="settings.colors.tokenTotal">累计 token 用量</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="tokenTotal">#3274F6</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="tokenTotal" value="#3274f6" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="tokenTotal" aria-label="选择累计用量颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="tokenTotal" aria-labelledby="ag-ns-color-name-tokenTotal"></button>
           </div>
           <div class="ag-ns-color-item" data-ag-ns-color-pick="tokenAccent">
             <span class="ag-ns-color-meta">
-              <span class="ag-ns-color-name" data-i18n="settings.colors.tokenAccent">其他 token 指标</span>
+              <span id="ag-ns-color-name-tokenAccent" class="ag-ns-color-name" data-i18n="settings.colors.tokenAccent">其他 token 指标</span>
               <span class="ag-ns-color-hex" data-ag-ns-color-hex="tokenAccent">#38BDF8</span>
             </span>
             <input type="color" class="ag-ns-color-input" data-ag-ns-color="tokenAccent" value="#38bdf8" tabindex="-1" aria-hidden="true" />
-            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="tokenAccent" aria-label="选择其他指标颜色"></button>
+            <button type="button" class="ag-ns-color-swatch-btn" data-ag-ns-swatch="tokenAccent" aria-labelledby="ag-ns-color-name-tokenAccent"></button>
           </div>
         </div>
         <div class="ag-ns-color-actions">
@@ -3468,7 +3467,7 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control">
           <div class="ag-ns-px-control">
-            <div id="ag-ns-capsule-font-preview" class="ag-ns-px-preview" aria-label="五槽位胶囊字号即时预览" style="--ag-ns-cap-preview-px: 10px;">
+            <div id="ag-ns-capsule-font-preview" class="ag-ns-px-preview" aria-labelledby="ag-ns-title-capsuleMetricFontSize" style="--ag-ns-cap-preview-px: 10px;">
               <span class="ag-ns-px-preview-slot">
                 <span class="ag-ns-px-preview-icon" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17a8 8 0 1 1 14 0"/><path d="M12 13l4-4"/></svg>
@@ -3483,10 +3482,10 @@ svg[hidden] {
               </span>
             </div>
             <div class="ag-ns-px-stepper" role="group" aria-labelledby="ag-ns-title-capsuleMetricFontSize">
-              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="减小五槽位胶囊读数字号">−</button>
+              <button type="button" id="ag-ns-btn-capsule-font-dec" class="ag-ns-px-step-btn" aria-label="-" aria-describedby="ag-ns-title-capsuleMetricFontSize">−</button>
               <input type="number" id="ag-ns-input-capsuleMetricFontSize" class="ag-ns-px-input" min="8" max="14" step="1" value="10" aria-labelledby="ag-ns-title-capsuleMetricFontSize" />
               <span class="ag-ns-px-unit">px</span>
-              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="增大五槽位胶囊读数字号">+</button>
+              <button type="button" id="ag-ns-btn-capsule-font-inc" class="ag-ns-px-step-btn" aria-label="+" aria-describedby="ag-ns-title-capsuleMetricFontSize">+</button>
             </div>
             <button type="button" id="ag-ns-btn-capsule-font-reset" class="ag-ns-btn">恢复默认</button>
           </div>
@@ -4135,7 +4134,10 @@ svg[hidden] {
             <button type="button" id="ag-ns-btn-client-zh" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="zh-CN">简体中文</button>
             <button type="button" id="ag-ns-btn-client-en" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="en">English</button>
           </div>
-          <button type="button" id="ag-ns-btn-apply-client-lang" class="ag-ns-btn is-primary" data-ag-ns-action="applyClientLang" data-i18n="settings.clientLang.applyRestart">应用并重启</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" id="ag-ns-btn-apply-client-lang" class="ag-ns-btn is-primary" data-ag-ns-action="applyClientLang" data-i18n="settings.clientLang.applyRestart">应用并重启</button>
+            <button type="button" id="ag-ns-btn-client-lang-restart-client" class="ag-ns-btn is-primary" data-ag-ns-action="restartHost" data-i18n="ns.btn.restartClientNow" hidden>立即重启客户端</button>
+          </div>
         </div>
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
@@ -4145,12 +4147,13 @@ svg[hidden] {
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
           <div id="ag-ns-brand-desc" class="ag-ns-row-desc" data-i18n="ns.brand.desc">仅作用于宿主左上角品牌位，不影响插件面板语言</div>
         </div>
-        <div class="ag-ns-control">
+        <div class="ag-ns-control" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="ag-ns-seg" role="radiogroup" data-ag-ns-seg="brandTitle">
             <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-val="english" data-i18n="enhance.brand.english">Antigravity</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="hidden" data-i18n="enhance.brand.hidden">隐藏</button>
             <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-val="translated" data-i18n="enhance.brand.translated">反重力</button>
           </div>
+          <button type="button" id="ag-ns-btn-brand-restart-client" class="ag-ns-btn is-primary" data-ag-ns-action="restartHost" data-i18n="ns.btn.restartClientNow" hidden>立即重启客户端</button>
         </div>
       </div>
 
@@ -4227,7 +4230,7 @@ svg[hidden] {
         </div>
         <div class="ag-ns-control ag-ns-control-pair">
           <span class="ag-ns-unit-input-wrap" title="50–99%">
-            <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-label="自动压缩阈值百分比" />
+            <input id="ag-ns-inp-autoCompactThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="50" max="99" value="85" data-ag-ns-input="autoCompactThreshold" aria-labelledby="ag-ns-title-autoCompactEnabled" />
             <span class="ag-ns-unit-suffix" aria-hidden="true">%</span>
           </span>
           <div class="ag-ns-switch-wrap">
@@ -4742,6 +4745,7 @@ svg[hidden] {
       for (var i = 0; i < itemEls.length; i++) {
         itemEls[i].classList?.toggle?.('is-focus', i === focusIdx);
       }
+      try { itemEls[focusIdx]?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
     function renderMenuItems(filterKw, forceRebuild) {
@@ -4879,6 +4883,7 @@ svg[hidden] {
         searchInput.className = 'ag-ns-dd-search-input';
         var tFnSearch = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
         searchInput.placeholder = tFnSearch ? tFnSearch(lang, 'common.searchPlaceholder') : 'Search...';
+        searchInput.setAttribute('aria-label', searchInput.placeholder);
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
         searchInput.addEventListener('input', function (ev) {
           renderMenuItems(ev.target ? ev.target.value : '', false);
@@ -4910,8 +4915,13 @@ svg[hidden] {
         if (rect && rect.height > 0) {
           var spaceBelow = viewBottom - rect.bottom;
           var spaceAbove = rect.top - viewTop;
-          if (spaceBelow < 240 && spaceAbove > spaceBelow) wrap.classList?.add?.('open-up');
+          var openUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+          if (openUp) wrap.classList?.add?.('open-up');
           else wrap.classList?.remove?.('open-up');
+          var availDirSpace = Math.floor((openUp ? spaceAbove : spaceBelow) - 14);
+          if (Number.isFinite(availDirSpace) && availDirSpace > 0) {
+            menu.style.maxHeight = Math.max(120, Math.min(260, availDirSpace)) + 'px';
+          }
           if (rect.left + Math.max(rect.width, 200) > viewRight - 10) wrap.classList?.add?.('align-right');
           else wrap.classList?.remove?.('align-right');
         }
@@ -4934,19 +4944,36 @@ svg[hidden] {
 
     function handleOpenKeydown(ev) {
       if (!wrap.classList?.contains?.('is-open')) return;
+      var isSearchTarget = Boolean(ev.target && ev.target.classList && ev.target.classList.contains('ag-ns-dd-search-input'));
+      var hasSearchVal = isSearchTarget && String(ev.target.value || '').length > 0;
       if (ev.key === 'ArrowDown') {
         ev.preventDefault?.();
         setKeyboardFocus(focusIdx < 0 ? 0 : focusIdx + 1);
       } else if (ev.key === 'ArrowUp') {
         ev.preventDefault?.();
         setKeyboardFocus(focusIdx <= 0 ? 0 : focusIdx - 1);
+      } else if (ev.key === 'Home') {
+        if (hasSearchVal) return;
+        ev.preventDefault?.();
+        setKeyboardFocus(0);
+      } else if (ev.key === 'End') {
+        if (hasSearchVal) return;
+        ev.preventDefault?.();
+        setKeyboardFocus(Math.max(0, visibleOpts.length - 1));
       } else if (ev.key === 'Enter') {
         ev.preventDefault?.();
         if (focusIdx >= 0 && visibleOpts[focusIdx]) selectEntry(visibleOpts[focusIdx]);
         else if (visibleOpts.length === 1) selectEntry(visibleOpts[0]);
       } else if (ev.key === 'Escape') {
         ev.preventDefault?.();
+        if (hasSearchVal) {
+          ev.target.value = '';
+          renderMenuItems('', false);
+          return;
+        }
         closeMenu(true);
+      } else if (ev.key === 'Tab') {
+        closeMenu(false);
       }
     }
 
@@ -5071,6 +5098,31 @@ svg[hidden] {
             cbs.onChange(key, val, { sourceEl: btn });
           }
         });
+        // WAI-ARIA Radiogroup 标准键盘漫游：ArrowLeft/ArrowRight/ArrowUp/ArrowDown/Home/End 直接切换分段选项
+        group.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          var k = String(e.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'Home' && k !== 'End') return;
+          var btn = e.target && e.target.closest ? e.target.closest('.ag-ns-seg-btn') : null;
+          if (!btn || !group.contains(btn)) return;
+          var enabledBtns = Array.from(group.querySelectorAll('.ag-ns-seg-btn')).filter(function (b) { return b && !b.disabled && !b.hidden; });
+          var curIdx = enabledBtns.indexOf(btn);
+          if (curIdx < 0 || enabledBtns.length < 2) return;
+          var rtl = container.getAttribute('dir') === 'rtl';
+          var nextIdx = curIdx;
+          if (k === 'Home') nextIdx = 0;
+          else if (k === 'End') nextIdx = enabledBtns.length - 1;
+          else {
+            var forward = (k === 'ArrowRight' && !rtl) || (k === 'ArrowLeft' && rtl) || k === 'ArrowDown';
+            nextIdx = (curIdx + (forward ? 1 : -1) + enabledBtns.length) % enabledBtns.length;
+          }
+          var nextBtn = enabledBtns[nextIdx];
+          if (!nextBtn || nextBtn === btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          nextBtn.focus({ preventScroll: true });
+          nextBtn.click();
+        });
       })(segGroups[i]);
     }
 
@@ -5088,6 +5140,19 @@ svg[hidden] {
     if (presetEditor) {
       var presetTabWrap = presetEditor.querySelector('[data-ag-ns-preset-tabs="true"]');
       if (presetTabWrap) {
+        presetTabWrap.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          var tabBtn = e.target && e.target.closest ? e.target.closest('[data-preset-mode]') : null;
+          if (!tabBtn) return;
+          var allTabs = Array.from(presetTabWrap.querySelectorAll('[data-preset-mode]')).filter(function (b) { return b && !b.disabled; });
+          var curIdx = allTabs.indexOf(tabBtn);
+          if (curIdx < 0 || allTabs.length < 2) return;
+          e.preventDefault();
+          var nextIdx = e.key === 'Home' ? 0 : (e.key === 'End' ? allTabs.length - 1 : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + allTabs.length) % allTabs.length);
+          allTabs[nextIdx]?.focus?.({ preventScroll: true });
+          allTabs[nextIdx]?.click?.();
+        });
         presetTabWrap.addEventListener('click', function (e) {
           var tabBtn = e.target && e.target.closest ? e.target.closest('[data-preset-mode]') : null;
           if (!tabBtn) return;
@@ -5198,7 +5263,9 @@ svg[hidden] {
             if (lastSettings.directBackupAccountQuotaQueryEnabled !== true) {
               var nsDqModal = byId(root, 'ag-ns-direct-query-confirm');
               if (nsDqModal) {
+                nsDqModal._agLastTrigger = sw;
                 nsDqModal.hidden = false;
+                try { byId(root, 'ag-ns-dq-confirm-cancel')?.focus?.({ preventScroll: true }); } catch { }
                 return;
               }
             }
@@ -5212,7 +5279,12 @@ svg[hidden] {
 
     var nsDirectQueryModal = byId(root, 'ag-ns-direct-query-confirm');
     var closeNsDirectQueryConfirm = function () {
-      if (nsDirectQueryModal) nsDirectQueryModal.hidden = true;
+      if (nsDirectQueryModal) {
+        nsDirectQueryModal.hidden = true;
+        var prevTrig = nsDirectQueryModal._agLastTrigger;
+        nsDirectQueryModal._agLastTrigger = null;
+        try { if (prevTrig && prevTrig.isConnected !== false) prevTrig.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var nsDqCancelBtn = byId(root, 'ag-ns-dq-confirm-cancel');
     if (nsDqCancelBtn) {
@@ -5233,12 +5305,31 @@ svg[hidden] {
       });
     }
     var nsOwnerDoc = container.ownerDocument || (typeof document !== 'undefined' ? document : null);
+    var trapModalFocusTab = function (modalEl, ev) {
+      if (!modalEl || modalEl.hidden || ev.key !== 'Tab') return false;
+      var focusables = Array.from(modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.hidden; });
+      if (!focusables.length) return false;
+      var cur = (root && root.activeElement) || nsOwnerDoc?.activeElement || null;
+      var idx = focusables.indexOf(cur);
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      var nextIdx = idx < 0
+        ? (ev.shiftKey ? focusables.length - 1 : 0)
+        : (idx + (ev.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+      try { focusables[nextIdx]?.focus?.({ preventScroll: true }); } catch { }
+      return true;
+    };
     if (nsOwnerDoc && typeof nsOwnerDoc.addEventListener === 'function') {
       nsOwnerDoc.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && nsDirectQueryModal && !nsDirectQueryModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeNsDirectQueryConfirm();
+        if (nsDirectQueryModal && !nsDirectQueryModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeNsDirectQueryConfirm();
+          } else if (ev.key === 'Tab') {
+            trapModalFocusTab(nsDirectQueryModal, ev);
+          }
         }
       }, true);
     }
@@ -5292,9 +5383,27 @@ svg[hidden] {
             cbs.onChange(key, inp.value, { sourceEl: inp, eventType: 'input' });
           }
         });
+        if (key === 'proxyUrl') {
+          inp.addEventListener('input', function () {
+            if (typeof container._agNsSyncProxyUrlButtons === 'function') container._agNsSyncProxyUrlButtons();
+          });
+          inp.addEventListener('keydown', function (ev) {
+            if (ev && ev.key === 'Enter') {
+              ev.preventDefault?.();
+              var applyProxyBtn = byId(root, 'ag-ns-btn-apply-proxy');
+              if (applyProxyBtn && !applyProxyBtn.disabled) applyProxyBtn.click();
+            }
+          });
+        }
+        if (key === 'hostInstallPath') {
+          inp.addEventListener('input', function () {
+            if (typeof container._agNsSyncInstallPathButtons === 'function') container._agNsSyncInstallPathButtons();
+          });
+        }
         if (key === 'autoCompactThreshold') {
           var commitCompactPct = function () {
-            var n = Number(inp.value);
+            var rawStr = String(inp.value ?? '').trim();
+            var n = rawStr === '' ? NaN : Number(rawStr);
             var clamped = Number.isFinite(n) ? Math.max(50, Math.min(99, Math.round(n))) : 85;
             if (String(clamped) !== String(inp.value)) inp.value = String(clamped);
             if (typeof cbs.onChange === 'function') {
@@ -5338,6 +5447,8 @@ svg[hidden] {
           parts.push(mainKey);
           var combo = parts.join('+');
           scInp.value = combo;
+          var pairedReset = container.querySelector ? container.querySelector('[data-ag-ns-shortcut-reset="' + key + '"]') : null;
+          if (pairedReset) pairedReset.disabled = (combo === 'Ctrl+Alt+L');
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, combo, { sourceEl: scInp, eventType: 'shortcut' });
           }
@@ -5352,6 +5463,7 @@ svg[hidden] {
         btn.addEventListener('click', function () {
           var targetInp = container.querySelector ? container.querySelector('[data-ag-ns-shortcut="' + key + '"]') : null;
           if (targetInp) targetInp.value = 'Ctrl+Alt+L';
+          btn.disabled = true;
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, 'Ctrl+Alt+L', { sourceEl: btn, eventType: 'shortcut-reset' });
           }
@@ -5404,7 +5516,8 @@ svg[hidden] {
     var capFontReset = byId(root, 'ag-ns-btn-capsule-font-reset');
     var capFontPreview = byId(root, 'ag-ns-capsule-font-preview');
     var applyCapsuleFontUiAndEmit = function (rawPx, sourceEl, evType) {
-      var n = Number(rawPx);
+      var rawStr = String(rawPx ?? '').trim();
+      var n = rawStr === '' ? NaN : Number(rawStr);
       if (!Number.isFinite(n)) n = 10;
       var clamped = Math.max(8, Math.min(14, Math.round(n)));
       if (capFontInp) capFontInp.value = String(clamped);
@@ -5418,13 +5531,17 @@ svg[hidden] {
     };
     if (capFontInp) {
       capFontInp.addEventListener('input', function () {
-        var v = Number(capFontInp.value);
+        var rawStr = String(capFontInp.value ?? '').trim();
+        var v = rawStr === '' ? NaN : Number(rawStr);
         if (Number.isFinite(v) && v >= 8 && v <= 14) {
           applyCapsuleFontUiAndEmit(v, capFontInp, 'input');
         }
       });
       capFontInp.addEventListener('change', function () {
         applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'change');
+      });
+      capFontInp.addEventListener('blur', function () {
+        applyCapsuleFontUiAndEmit(capFontInp.value, capFontInp, 'blur');
       });
     }
     if (capFontDec) {
@@ -5449,23 +5566,30 @@ svg[hidden] {
     var codeCollapseDec = byId(root, 'ag-ns-btn-code-collapse-dec');
     var codeCollapseInc = byId(root, 'ag-ns-btn-code-collapse-inc');
     var applyCodeCollapseThresholdUi = function (rawLines, sourceEl, evType) {
-      var n = Number(rawLines);
+      var rawStr = String(rawLines ?? '').trim();
+      var n = rawStr === '' ? NaN : Number(rawStr);
       if (!Number.isFinite(n)) n = 12;
       var clamped = Math.max(3, Math.min(200, Math.round(n)));
       if (codeCollapseThresholdInp) codeCollapseThresholdInp.value = String(clamped);
+      if (codeCollapseDec) codeCollapseDec.disabled = clamped <= 3;
+      if (codeCollapseInc) codeCollapseInc.disabled = clamped >= 200;
       if (typeof cbs.onChange === 'function') {
         cbs.onChange('codeCollapseThresholdLines', clamped, { sourceEl: sourceEl, eventType: evType });
       }
     };
     if (codeCollapseThresholdInp) {
       codeCollapseThresholdInp.addEventListener('input', function () {
-        var v = Number(codeCollapseThresholdInp.value);
+        var rawStr = String(codeCollapseThresholdInp.value ?? '').trim();
+        var v = rawStr === '' ? NaN : Number(rawStr);
         if (Number.isFinite(v) && v >= 3 && v <= 200) {
           applyCodeCollapseThresholdUi(v, codeCollapseThresholdInp, 'input');
         }
       });
       codeCollapseThresholdInp.addEventListener('change', function () {
         applyCodeCollapseThresholdUi(codeCollapseThresholdInp.value, codeCollapseThresholdInp, 'change');
+      });
+      codeCollapseThresholdInp.addEventListener('blur', function () {
+        applyCodeCollapseThresholdUi(codeCollapseThresholdInp.value, codeCollapseThresholdInp, 'blur');
       });
     }
     if (codeCollapseDec) {
@@ -5717,9 +5841,21 @@ svg[hidden] {
     applySubRowDisabled('ag-ns-row-sidebar-status-filter-bar-enabled', sidebarIconOff, nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first'));
     applySubRowDisabled('ag-ns-row-sidebar-status-remember-filter', sidebarFilterBarOff, nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first'));
     applySubRowDisabled('ag-ns-row-composerBarAlign', composerOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
+    applySubRowDisabled('ag-ns-row-bar-font-scale', composerOff && turnFooterOff, nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off'));
     applySubRowDisabled('ag-ns-row-footer-contrast', turnFooterOff, nsT('ns.subDisabled.needTurnFooter', null, 'Enable per-turn footer stats first'));
     applySubRowDisabled('ag-ns-row-autoQuotaRefreshIntervalMin', autoQuotaOff, nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first'));
     applySubRowDisabled('ag-ns-row-share-button-show-label', shareBtnOff, nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden'));
+
+    // 自动压缩阈值输入框随 autoCompactEnabled 开关同步启用/置灰（保留行内开关可正常点击）
+    var autoCompactOn = settings.autoCompactEnabled === true;
+    var autoCompactInp = byId(root, 'ag-ns-inp-autoCompactThreshold');
+    if (autoCompactInp) {
+      autoCompactInp.disabled = !autoCompactOn;
+      var autoCompactWrap = autoCompactInp.closest ? autoCompactInp.closest('.ag-ns-unit-input-wrap') : autoCompactInp.parentElement;
+      if (autoCompactWrap && autoCompactWrap.classList) {
+        autoCompactWrap.classList.toggle('is-sub-disabled', !autoCompactOn);
+      }
+    }
 
     var switches = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-switch]') : [];
     for (var j = 0; j < switches.length; j++) {
@@ -5796,6 +5932,30 @@ svg[hidden] {
     if (proxyInput && typeof settings.proxyUrl === 'string' && root.activeElement !== proxyInput) {
       if (proxyInput.value !== settings.proxyUrl) proxyInput.value = settings.proxyUrl;
     }
+    var syncProxyUrlButtons = function () {
+      var curProxyVal = String((proxyInput ? proxyInput.value : settings.proxyUrl) || '').trim();
+      var proxyTestBtn = byId(root, 'ag-ns-btn-test-proxy');
+      var proxyApplyBtn = byId(root, 'ag-ns-btn-apply-proxy');
+      var isEmptyProxy = curProxyVal.length === 0;
+      var proxyBusy = Boolean(status.proxyBusy);
+      var emptyHint = nsT('ns.proxyUrl.desc', null, 'Enter a local HTTP or SOCKS5 proxy address');
+      var busyHint = nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait');
+      var disProxy = Boolean(proxyBusy || isEmptyProxy);
+      var disText = proxyBusy ? busyHint : emptyHint;
+      for (var pBtn of [proxyTestBtn, proxyApplyBtn]) {
+        if (!pBtn) continue;
+        pBtn.disabled = disProxy;
+        if (disProxy) {
+          pBtn.title = disText;
+          pBtn.setAttribute('data-disabled-hint', disText);
+        } else {
+          pBtn.removeAttribute('title');
+          pBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+    };
+    container._agNsSyncProxyUrlButtons = syncProxyUrlButtons;
+    syncProxyUrlButtons();
 
     // 同步五槽位胶囊读数字号控件与预览
     var capFontPxRaw = Number(settings.capsuleMetricFontSize);
@@ -5861,28 +6021,43 @@ svg[hidden] {
       }
     }
     var clearInstallBtn = byId(root, 'ag-ns-btn-clear-install-path');
-    var curInstallDraft = String((installPathInput ? installPathInput.value : settings.hostInstallPath) || '').trim();
-    var savedInstallPath = String(status.savedCustomInstallPath || '').trim();
-    var hasInstallDraftChange = curInstallDraft !== savedInstallPath && curInstallDraft.length > 0;
-    if (clearInstallBtn) {
-      var clearDis = Boolean(status.hostInstallBusy || (!status.hasCustomInstallPath && !curInstallDraft));
-      clearInstallBtn.disabled = clearDis;
-      if (clearDis) {
-        var clearHint = status.hostInstallBusy
-          ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
-          : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
-        clearInstallBtn.title = clearHint;
-        clearInstallBtn.setAttribute('data-disabled-hint', clearHint);
-      } else {
-        clearInstallBtn.removeAttribute('title');
-        clearInstallBtn.removeAttribute('data-disabled-hint');
-      }
-    }
     var saveInstallBtn = byId(root, 'ag-ns-btn-save-install-path');
-    if (saveInstallBtn) {
-      saveInstallBtn.disabled = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
-      saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
-    }
+    var syncInstallPathButtons = function () {
+      var curInstallDraft = String((installPathInput ? installPathInput.value : settings.hostInstallPath) || '').trim();
+      var savedInstallPath = String(status.savedCustomInstallPath || '').trim();
+      var hasInstallDraftChange = curInstallDraft !== savedInstallPath && curInstallDraft.length > 0;
+      if (clearInstallBtn) {
+        var clearDis = Boolean(status.hostInstallBusy || (!status.hasCustomInstallPath && !curInstallDraft));
+        clearInstallBtn.disabled = clearDis;
+        if (clearDis) {
+          var clearHint = status.hostInstallBusy
+            ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
+            : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
+          clearInstallBtn.title = clearHint;
+          clearInstallBtn.setAttribute('data-disabled-hint', clearHint);
+        } else {
+          clearInstallBtn.removeAttribute('title');
+          clearInstallBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+      if (saveInstallBtn) {
+        var saveDis = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
+        saveInstallBtn.disabled = saveDis;
+        saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
+        if (saveDis) {
+          var saveHint = status.hostInstallBusy
+            ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
+            : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
+          saveInstallBtn.title = saveHint;
+          saveInstallBtn.setAttribute('data-disabled-hint', saveHint);
+        } else {
+          saveInstallBtn.removeAttribute('title');
+          saveInstallBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+    };
+    container._agNsSyncInstallPathButtons = syncInstallPathButtons;
+    syncInstallPathButtons();
     var browseInstallBtn = byId(root, 'ag-ns-btn-browse-install-path');
     if (browseInstallBtn) browseInstallBtn.disabled = Boolean(status.hostInstallBusy);
 
@@ -5891,7 +6066,7 @@ svg[hidden] {
       var acThStr = String(settings.autoCompactThreshold);
       if (acThInput.value !== acThStr) acThInput.value = acThStr;
     }
-    if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy);
+    if (acThInput) acThInput.disabled = Boolean(status.autoCompactBusy || !autoCompactOn);
 
     var colorKeys = ['panelBg', 'ringUsed', 'ringTrack', 'contextText', 'speedText', 'tokenTotal', 'tokenAccent', 'cliIcon'];
     for (var c = 0; c < colorKeys.length; c++) {
@@ -6056,15 +6231,24 @@ svg[hidden] {
     setTextById('ag-ns-title-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetTitle);
     setTextById('ag-ns-desc-sidebarAccountWidgetEnabled', extraCopy.sidebarAccountWidgetDesc);
     var shortcutInpEl = byId(root, 'ag-ns-input-auxLayoutShortcut');
+    var shortcutResetEl = byId(root, 'ag-ns-btn-reset-auxLayoutShortcut');
     if (shortcutInpEl) {
       shortcutInpEl.setAttribute('aria-label', extraCopy.auxLayoutShortcutAria);
       if (typeof settings.auxLayoutShortcut === 'string' && settings.auxLayoutShortcut && root.activeElement !== shortcutInpEl) {
         if (shortcutInpEl.value !== settings.auxLayoutShortcut) shortcutInpEl.value = settings.auxLayoutShortcut;
       }
+      if (shortcutResetEl) {
+        var curShortcutVal = String(shortcutInpEl.value || settings.auxLayoutShortcut || 'Ctrl+Alt+L').trim() || 'Ctrl+Alt+L';
+        shortcutResetEl.disabled = (curShortcutVal === 'Ctrl+Alt+L');
+      }
     }
     var ccEnabledNow = settings.codeCollapseEnabled === true;
-    var ccThresholdNow = Number.isFinite(Number(settings.codeCollapseThresholdLines))
-      ? Math.max(3, Math.min(200, Math.round(Number(settings.codeCollapseThresholdLines))))
+    var ccRawStr = settings.codeCollapseThresholdLines === undefined || settings.codeCollapseThresholdLines === null
+      ? ''
+      : String(settings.codeCollapseThresholdLines).trim();
+    var ccParsed = ccRawStr === '' ? NaN : Number(ccRawStr);
+    var ccThresholdNow = Number.isFinite(ccParsed)
+      ? Math.max(3, Math.min(200, Math.round(ccParsed)))
       : 12;
     var ccThresholdInp = byId(root, 'ag-ns-input-codeCollapseThreshold');
     if (ccThresholdInp) {
@@ -6107,6 +6291,20 @@ svg[hidden] {
       } else if (status.clientLangBtnText) {
         applyClientLangBtn.textContent = status.clientLangBtnText;
       }
+    }
+    var clientLangRestartBtn = byId(root, 'ag-ns-btn-client-lang-restart-client');
+    if (clientLangRestartBtn) {
+      clientLangRestartBtn.hidden = !Boolean(status.clientLangPendingRestart);
+      clientLangRestartBtn.disabled = Boolean(status.clientLangBusy);
+    }
+    var curBrandVal = String(settings.brandTitle || 'english');
+    if (container._agNsInitialBrandTitle === undefined) {
+      container._agNsInitialBrandTitle = curBrandVal;
+    }
+    var brandRestartBtn = byId(root, 'ag-ns-btn-brand-restart-client');
+    if (brandRestartBtn) {
+      var brandPending = Boolean(status.brandTitlePendingRestart) || (curBrandVal !== container._agNsInitialBrandTitle);
+      brandRestartBtn.hidden = !brandPending;
     }
     var clientLangFb = byId(root, 'ag-ns-client-lang-feedback');
     if (clientLangFb) {
@@ -6191,20 +6389,38 @@ svg[hidden] {
       var agEnDis = Boolean(status.autoGuardBusy || status.autoGuardDisableEnable);
       btnAgEn.disabled = agEnDis;
       btnAgEn.classList?.toggle?.('is-primary', !agEnDis);
-      if (agEnDis) btnAgEn.title = nsT('ns.btn.alreadyActive', null, 'Already active');
-      else btnAgEn.removeAttribute?.('title');
+      if (agEnDis) {
+        var agEnHint = nsT('ns.btn.alreadyActive', null, 'Already active');
+        btnAgEn.title = agEnHint;
+        btnAgEn.setAttribute('data-disabled-hint', agEnHint);
+      } else {
+        btnAgEn.removeAttribute?.('title');
+        btnAgEn.removeAttribute?.('data-disabled-hint');
+      }
     }
     if (btnAgDis) {
       var agDisDis = Boolean(status.autoGuardBusy || status.autoGuardDisableDisable);
       btnAgDis.disabled = agDisDis;
-      if (agDisDis) btnAgDis.title = nsT('autoguard.status.disabled', null, 'Disabled');
-      else btnAgDis.removeAttribute?.('title');
+      if (agDisDis) {
+        var agDisHint = nsT('autoguard.status.disabled', null, 'Disabled');
+        btnAgDis.title = agDisHint;
+        btnAgDis.setAttribute('data-disabled-hint', agDisHint);
+      } else {
+        btnAgDis.removeAttribute?.('title');
+        btnAgDis.removeAttribute?.('data-disabled-hint');
+      }
     }
     if (btnAgRem) {
       var agRemDis = Boolean(status.autoGuardBusy || status.autoGuardDisableRemove);
       btnAgRem.disabled = agRemDis;
-      if (agRemDis) btnAgRem.title = nsT('autoguard.status.notInstalled', null, 'Not installed');
-      else btnAgRem.removeAttribute?.('title');
+      if (agRemDis) {
+        var agRemHint = nsT('autoguard.status.notInstalled', null, 'Not installed');
+        btnAgRem.title = agRemHint;
+        btnAgRem.setAttribute('data-disabled-hint', agRemHint);
+      } else {
+        btnAgRem.removeAttribute?.('title');
+        btnAgRem.removeAttribute?.('data-disabled-hint');
+      }
     }
 
     var enhBadge = byId(root, 'ag-ns-enhance-badge');
@@ -6383,7 +6599,7 @@ svg[hidden] {
           </div>
           <span id="ag-cp-stage-pill" class="ag-ns-pill">--</span>
         </div>
-        <div id="ag-cp-bar-track" class="ag-cp-bar-track" data-indeterminate="false" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div id="ag-cp-bar-track" class="ag-cp-bar-track" data-indeterminate="false" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="ag-cp-stage-title">
           <div id="ag-cp-bar-fill" class="ag-cp-bar-fill"></div>
         </div>
         <div class="ag-ns-grid-2">
@@ -6470,10 +6686,13 @@ svg[hidden] {
       track.setAttribute('data-indeterminate', indeterminate ? 'true' : 'false');
       if (indeterminate) {
         track.removeAttribute('aria-valuenow');
+        track.setAttribute('aria-valuetext', String(data.stagePill || data.stageTitle || ''));
         fill.style.width = '38%';
       } else {
         var pct = Number.isFinite(Number(data.progressPct)) ? Math.max(0, Math.min(100, Number(data.progressPct))) : 0;
-        track.setAttribute('aria-valuenow', String(Math.round(pct)));
+        var roundedPct = Math.round(pct);
+        track.setAttribute('aria-valuenow', String(roundedPct));
+        track.setAttribute('aria-valuetext', roundedPct + '%');
         fill.style.width = pct + '%';
       }
     }
@@ -6486,7 +6705,10 @@ svg[hidden] {
     setText('ag-cp-checkpoint', data.checkpointLabel || '--');
     setText('ag-cp-rehydrate', data.rehydrateLabel || '--');
     var manualBtn = byId(root, 'ag-cp-btn-manual-compact');
-    if (manualBtn) manualBtn.disabled = Boolean(data.active || data.manualDisabled);
+    if (manualBtn) {
+      manualBtn.disabled = Boolean(data.active || data.manualDisabled);
+      manualBtn.setAttribute('aria-busy', Boolean(data.active) ? 'true' : 'false');
+    }
     var evBox = byId(root, 'ag-cp-events');
     if (evBox) {
       var list = Array.isArray(data.events) ? data.events : [];
@@ -6525,7 +6747,7 @@ svg[hidden] {
   // =========================================================================
   function buildHostAccountsPageHtml() {
     return `
-<section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度">
+<section id="ag-ac-root" class="ag-ns-page is-accounts-wide" aria-label="账号与额度" data-i18n-aria="accountsPage.navLabel">
   <!-- 页首：当前账号与 Google 会员等级紧凑身份卡（搜索、筛选、翻页时常驻可见） -->
   <div id="ag-ac-hero-card" class="ag-ac-hero-card">
     <div class="ag-ac-hero-left">
@@ -6569,7 +6791,7 @@ svg[hidden] {
     </div>
   </header>
 
-  <div id="ag-ac-feedback" class="ag-ns-note-box" style="margin-bottom:12px" hidden></div>
+  <div id="ag-ac-feedback" class="ag-ns-note-box" role="status" aria-live="polite" style="margin-bottom:12px" hidden></div>
   <div id="ag-ac-pending-restart-bar" class="ag-ac-restart-bar" hidden>
     <span id="ag-ac-pending-restart-text" data-i18n="accountsPage.pendingRestartHint">账号凭据已更新，重启客户端后立即生效</span>
     <button type="button" id="ag-ac-btn-restart-client" class="ag-ns-btn is-primary ag-ns-btn-compact" data-ag-ac-action="restartHost" data-i18n="ns.btn.restartClientNow">立即重启客户端</button>
@@ -6579,16 +6801,16 @@ svg[hidden] {
   <div class="ag-ac-toolbar">
     <div class="ag-ac-search-wrap">
       <svg class="ag-ac-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 13.8 13.8"/></svg>
-      <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
+      <input type="search" id="ag-ac-search" class="ag-ac-search-input" data-i18n-placeholder="accountsPage.searchPlaceholder" data-i18n-aria="accountsPage.searchPlaceholder" placeholder="搜索账号名、邮箱或备注" autocomplete="off" />
     </div>
     <div id="ag-ac-plan-filters" class="ag-ac-filter-pills" role="tablist" aria-label="按套餐筛选" data-i18n-aria="accountsPage.filterAria"></div>
     <button type="button" id="ag-ac-btn-hide-email" class="ag-ns-btn" aria-pressed="false" data-ag-ac-toggle-hide-email="true" title="隐藏邮箱">
       <svg id="ag-ac-eye-icon" class="ag-ac-eye-open" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.9"/></svg>
       <span id="ag-ac-btn-hide-email-lbl" data-i18n="accountsPage.hideEmail">隐藏邮箱</span>
     </button>
-    <div class="ag-ns-seg" role="radiogroup" id="ag-ac-view-toggle" aria-label="视图切换">
-      <button type="button" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-ac-view="list" data-i18n="accountsPage.viewList">列表</button>
-      <button type="button" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-ac-view="cards" data-i18n="accountsPage.viewCards">卡片</button>
+    <div class="ag-ns-seg" role="radiogroup" id="ag-ac-view-toggle" aria-labelledby="ag-ac-view-list ag-ac-view-cards">
+      <button type="button" id="ag-ac-view-list" class="ag-ns-seg-btn is-active" role="radio" aria-checked="true" data-ac-view="list" data-i18n="accountsPage.viewList">列表</button>
+      <button type="button" id="ag-ac-view-cards" class="ag-ns-seg-btn" role="radio" aria-checked="false" data-ac-view="cards" data-i18n="accountsPage.viewCards">卡片</button>
     </div>
   </div>
 
@@ -6602,7 +6824,7 @@ svg[hidden] {
       </div>
       <div id="ag-ac-rows" class="ag-ac-rows"></div>
       <div id="ag-ac-pagination" class="ag-ac-pagination" hidden>
-        <span id="ag-ac-page-summary"></span>
+        <span id="ag-ac-page-summary" aria-live="polite" aria-atomic="true"></span>
         <div class="ag-ac-page-btns">
           <button type="button" id="ag-ac-page-prev" class="ag-ac-op-btn" data-i18n="accountsPage.pagePrev">上一页</button>
           <span id="ag-ac-page-num" style="font-variant-numeric:tabular-nums">1 / 1</span>
@@ -6664,11 +6886,11 @@ svg[hidden] {
 
       <div id="ag-ac-row-autoSwitchTarget" class="ag-ns-row ag-ns-row-stack">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
+          <div id="ag-ns-title-autoSwitchTarget" class="ag-ns-row-title" data-i18n="accounts.quotaTargetLabel">监控额度</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchTarget.desc">可多选 Gemini 或 Claude / GPT 的 5H 与 7D 额度，任一达阈值即切号，候选需全达标</div>
         </div>
         <div class="ag-ns-control" style="width:100%;margin-top:6px;">
-          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-label="监控额度多选">
+          <div id="ag-ns-autoswitch-targets" class="ag-ns-cand-list" role="group" aria-labelledby="ag-ns-title-autoSwitchTarget">
             <label class="ag-ns-cand-chip is-checked" data-target-key="shared_gemini_main:5h">
               <input type="checkbox" value="shared_gemini_main:5h" checked />
               <span data-i18n="accounts.target.gemini5h">Gemini 5H 额度</span>
@@ -6691,16 +6913,16 @@ svg[hidden] {
 
       <div id="ag-ac-row-autoSwitchRule" class="ag-ns-row">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="ns.autoSwitchRule.title">触发口径与阈值百分比</div>
+          <div id="ag-ns-title-autoSwitchRule" class="ag-ns-row-title" data-i18n="ns.autoSwitchRule.title">触发口径与阈值百分比</div>
           <div class="ag-ns-row-desc" data-i18n="ns.autoSwitchRule.desc">修改规则后请点击保存规则</div>
         </div>
         <div class="ag-ns-control ag-ns-control-pair">
-          <select id="ag-ns-sel-autoSwitchMetric" class="ag-ns-select" data-ag-ns-select="autoSwitchMetric">
+          <select id="ag-ns-sel-autoSwitchMetric" class="ag-ns-select" data-ag-ns-select="autoSwitchMetric" aria-labelledby="ag-ns-title-autoSwitchRule">
             <option value="remaining_pct" data-i18n="accounts.modeRemaining">剩余额度低于或等于</option>
             <option value="used_pct" data-i18n="accounts.modeUsed">已用额度达到或超过</option>
           </select>
           <span class="ag-ns-unit-input-wrap" title="1–95%">
-            <input id="ag-ns-inp-autoSwitchThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="1" max="95" value="10" data-ag-ns-input="autoSwitchThreshold" />
+            <input id="ag-ns-inp-autoSwitchThreshold" class="ag-ns-input ag-ns-input-sm" type="number" min="1" max="95" value="10" data-ag-ns-input="autoSwitchThreshold" aria-labelledby="ag-ns-title-autoSwitchRule" />
             <span class="ag-ns-unit-suffix" aria-hidden="true">%</span>
           </span>
         </div>
@@ -8065,6 +8287,16 @@ svg[hidden] {
         localState.page = 1;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
       });
+      searchEl.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Escape' && (searchEl.value || localState.searchQuery)) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          searchEl.value = '';
+          localState.searchQuery = '';
+          localState.page = 1;
+          if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+        }
+      });
     }
 
     var resolveEventEl = function (ev) {
@@ -8084,6 +8316,22 @@ svg[hidden] {
         localState.viewMode = nextView;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
       });
+      viewToggle.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var k = String(e.key || '');
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        var btns = Array.from(viewToggle.querySelectorAll('button[data-ac-view]'));
+        var curBtn = resolveEventEl(e)?.closest?.('button[data-ac-view]');
+        var idx = btns.indexOf(curBtn);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault?.();
+        var nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+        var nextBtn = btns[nextIdx];
+        if (nextBtn) {
+          nextBtn.focus?.({ preventScroll: true });
+          nextBtn.click?.();
+        }
+      });
     }
 
     var hideEmailBtn = byId(root, 'ag-ac-btn-hide-email');
@@ -8097,6 +8345,18 @@ svg[hidden] {
 
     var filtersEl = byId(root, 'ag-ac-plan-filters');
     if (filtersEl) {
+      filtersEl.addEventListener('keydown', function (e) {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        var k = String(e.key || '');
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+        var btns = Array.from(filtersEl.querySelectorAll('button:not([disabled])'));
+        var curBtn = resolveEventEl(e)?.closest?.('button');
+        var idx = btns.indexOf(curBtn);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault?.();
+        var nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+        btns[nextIdx]?.focus?.({ preventScroll: true });
+      });
       filtersEl.addEventListener('click', function (e) {
         var evEl = resolveEventEl(e);
         var sortBtn = evEl && evEl.closest ? evEl.closest('[data-ac-sort]') : null;
@@ -8347,19 +8607,35 @@ svg[hidden] {
     var directQueryModal = byId(root, 'ag-ac-direct-query-confirm');
     var addBlockedModal = byId(root, 'ag-ac-add-blocked-modal');
     var pendingDirectConfirmAction = '';
+    var lastModalTriggerEl = null;
+    var restoreModalTriggerFocus = function () {
+      var prev = lastModalTriggerEl;
+      lastModalTriggerEl = null;
+      try { if (prev && prev.isConnected !== false) prev.focus?.({ preventScroll: true }); } catch { }
+    };
     var closeDirectQueryConfirm = function () {
       pendingDirectConfirmAction = '';
       if (directQueryModal) directQueryModal.hidden = true;
+      restoreModalTriggerFocus();
     };
-    var openDirectQueryConfirm = function (afterAction) {
+    var openDirectQueryConfirm = function (afterAction, triggerEl) {
       pendingDirectConfirmAction = String(afterAction || '');
-      if (directQueryModal) directQueryModal.hidden = false;
+      lastModalTriggerEl = triggerEl || root.activeElement || null;
+      if (directQueryModal) {
+        directQueryModal.hidden = false;
+        try { byId(root, 'ag-ac-dq-confirm-cancel')?.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var closeAddBlockedModal = function () {
       if (addBlockedModal) addBlockedModal.hidden = true;
+      restoreModalTriggerFocus();
     };
-    var openAddBlockedModal = function () {
-      if (addBlockedModal) addBlockedModal.hidden = false;
+    var openAddBlockedModal = function (triggerEl) {
+      lastModalTriggerEl = triggerEl || root.activeElement || null;
+      if (addBlockedModal) {
+        addBlockedModal.hidden = false;
+        try { byId(root, 'ag-ac-add-blocked-cancel')?.focus?.({ preventScroll: true }); } catch { }
+      }
     };
     var directQuerySw = byId(root, 'ag-ac-sw-directBackupAccountQuotaQueryEnabled');
     if (directQuerySw) {
@@ -8426,16 +8702,39 @@ svg[hidden] {
         if (ev.target === addBlockedModal) closeAddBlockedModal();
       });
     }
+    var trapAcModalFocusTab = function (modalEl, ev) {
+      if (!modalEl || modalEl.hidden || ev.key !== 'Tab') return false;
+      var focusables = Array.from(modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        .filter(function (el) { return !el.hidden; });
+      if (!focusables.length) return false;
+      var cur = (root && root.activeElement) || ownerDoc?.activeElement || null;
+      var idx = focusables.indexOf(cur);
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      var nextIdx = idx < 0
+        ? (ev.shiftKey ? focusables.length - 1 : 0)
+        : (idx + (ev.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+      try { focusables[nextIdx]?.focus?.({ preventScroll: true }); } catch { }
+      return true;
+    };
     if (ownerDoc && typeof ownerDoc.addEventListener === 'function') {
       ownerDoc.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Escape' && directQueryModal && !directQueryModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeDirectQueryConfirm();
-        } else if (ev.key === 'Escape' && addBlockedModal && !addBlockedModal.hidden) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeAddBlockedModal();
+        if (directQueryModal && !directQueryModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeDirectQueryConfirm();
+          } else if (ev.key === 'Tab') {
+            trapAcModalFocusTab(directQueryModal, ev);
+          }
+        } else if (addBlockedModal && !addBlockedModal.hidden) {
+          if (ev.key === 'Escape') {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            closeAddBlockedModal();
+          } else if (ev.key === 'Tab') {
+            trapAcModalFocusTab(addBlockedModal, ev);
+          }
         }
       }, true);
     }
@@ -8542,6 +8841,7 @@ svg[hidden] {
         var swEl = byId(root, pair[1]);
         if (!rowEl || !swEl) return;
         rowEl.addEventListener('click', function (ev) {
+          if (swEl.disabled || swEl.getAttribute('aria-busy') === 'true') return;
           var tNode = ev && ev.target;
           if (tNode === swEl) return;
           if (tNode && typeof tNode.closest === 'function') {
@@ -8584,6 +8884,29 @@ svg[hidden] {
     var whChkLow = byId(root, 'ag-ns-chk-wh-low');
     var whSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
     var whTestBtn = byId(root, 'ag-ns-btn-test-webhook');
+    var whPillLive = byId(root, 'ag-ac-webhook-pill');
+
+    // 自动切号阈值输入失焦/回车自动钳制至合法区间 1–95%（空值安全回退默认 10%）
+    var acThInput = byId(root, 'ag-ns-inp-autoSwitchThreshold');
+    if (acThInput) {
+      var commitAutoSwitchPct = function () {
+        var rawStr = String(acThInput.value ?? '').trim();
+        var n = rawStr === '' ? NaN : Number(rawStr);
+        var clamped = Number.isFinite(n) ? Math.max(1, Math.min(95, Math.round(n))) : 10;
+        if (String(clamped) !== String(acThInput.value)) acThInput.value = String(clamped);
+        if (typeof cbs.onChange === 'function') {
+          cbs.onChange('autoSwitchThreshold', String(clamped), { sourceEl: acThInput, eventType: 'commit' });
+        }
+      };
+      acThInput.addEventListener('blur', commitAutoSwitchPct);
+      acThInput.addEventListener('keydown', function (ev) {
+        if (ev && ev.key === 'Enter') {
+          ev.preventDefault?.();
+          commitAutoSwitchPct();
+          acThInput.blur?.();
+        }
+      });
+    }
 
     var readWebhookFormPayload = function () {
       return {
@@ -8599,11 +8922,55 @@ svg[hidden] {
       };
     };
 
+    var syncWebhookInteractiveButtons = function () {
+      var form = readWebhookFormPayload();
+      var testBusy = Boolean(localState.lastData && localState.lastData.webhookTestState && localState.lastData.webhookTestState.busy);
+      var hasErr = Boolean(localState.lastData && localState.lastData.webhookTestState && localState.lastData.webhookTestState.tone === 'error');
+      if (whPillLive) {
+        whPillLive.textContent = form.enabled ? nsT('prefs.stateOn', null, 'On') : nsT('prefs.stateOff', null, 'Off');
+        whPillLive.className = 'ag-ns-pill ' + (form.enabled ? 'is-active' : 'is-idle');
+      }
+      if (whTestBtn) {
+        var canTest = Boolean(!testBusy && form.url.length > 0);
+        whTestBtn.disabled = !canTest;
+        if (!canTest) {
+          var testDisHint = testBusy
+            ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+            : nsT('ns.webhook.urlPlaceholder', null, 'https://...');
+          whTestBtn.title = testDisHint;
+          whTestBtn.setAttribute('data-disabled-hint', testDisHint);
+        } else {
+          whTestBtn.removeAttribute?.('title');
+          whTestBtn.removeAttribute?.('data-disabled-hint');
+        }
+      }
+      if (whSaveBtn) {
+        var canSaveWh = Boolean(!testBusy && (localState.webhookDirty || hasErr));
+        whSaveBtn.disabled = !canSaveWh;
+        whSaveBtn.classList?.toggle?.('is-primary', canSaveWh);
+        whSaveBtn.textContent = canSaveWh
+          ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+          : nsT('ns.btn.saved', null, 'Saved');
+        if (!canSaveWh) {
+          var saveDisHint = testBusy
+            ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+            : nsT('ns.btn.saved', null, 'Saved');
+          whSaveBtn.title = saveDisHint;
+          whSaveBtn.setAttribute('data-disabled-hint', saveDisHint);
+        } else {
+          whSaveBtn.removeAttribute?.('title');
+          whSaveBtn.removeAttribute?.('data-disabled-hint');
+        }
+      }
+    };
+    localState.syncWebhookInteractiveButtons = syncWebhookInteractiveButtons;
+
     var markWebhookFormDirty = function () {
       localState.webhookDirty = true;
       if (whChat && whProv) {
         whChat.hidden = String(whProv.value || '') !== 'telegram';
       }
+      syncWebhookInteractiveButtons();
     };
 
     if (whSw) {
@@ -8633,6 +9000,8 @@ svg[hidden] {
     }
     if (whSaveBtn) {
       whSaveBtn.addEventListener('click', function () {
+        if (whSaveBtn.disabled) return;
+        localState.webhookSavePending = true;
         if (typeof cbs.onAction === 'function') cbs.onAction('saveWebhook', readWebhookFormPayload());
       });
     }
@@ -8677,7 +9046,9 @@ svg[hidden] {
       }
       if (acPerTurnRow) {
         acPerTurnRow.setAttribute('data-switch-disabled', !autoQuotaOn ? 'true' : 'false');
-        acPerTurnRow.style.opacity = !autoQuotaOn ? '0.52' : '';
+        acPerTurnRow.setAttribute('aria-disabled', !autoQuotaOn ? 'true' : 'false');
+        acPerTurnRow.classList?.toggle?.('is-sub-disabled', !autoQuotaOn);
+        if (acPerTurnRow.style) acPerTurnRow.style.opacity = '';
       }
     }
     var acDirectSw = byId(root, 'ag-ac-sw-directBackupAccountQuotaQueryEnabled');
@@ -9251,6 +9622,8 @@ svg[hidden] {
             var poolsCell = doc.createElement('div');
             poolsCell.className = 'ag-ac-pools-cell';
             var bars = buildAccountQuotaBarsSpec(acc, labels, { directQueryEnabled: directQueryOn, nowMs: data.nowMs, calIndex: tokenCalIndex, lang: data.lang || 'zh-CN' });
+            var hasAnyPoolReset = Array.isArray(bars) && bars.some(function (b) { return Boolean(b && b.countdownText); });
+            if (hasAnyPoolReset) poolsCell.setAttribute('data-has-reset', 'true');
 
             if (acc.suspended) {
               var susBanner = doc.createElement('div');
@@ -9790,6 +10163,14 @@ svg[hidden] {
       ? data.webhookNotification
       : { enabled: false, provider: 'generic', url: '', telegramChatId: '', events: { switchSucceeded: true, switchFailed: true, quotaLow: true } };
     var whTestState = data.webhookTestState || { busy: false, tone: 'idle', text: '' };
+    if (localState.webhookSavePending && !whTestState.busy) {
+      if (whTestState.tone === 'ok' || (whTestState.tone !== 'error' && data.webhookSaved === true)) {
+        localState.webhookDirty = false;
+        localState.webhookSavePending = false;
+      } else if (whTestState.tone === 'error') {
+        localState.webhookSavePending = false;
+      }
+    }
     var whPillEl = byId(root, 'ag-ac-webhook-pill');
     if (whPillEl) {
       var whOn = Boolean(whCfg.enabled);
@@ -9831,8 +10212,42 @@ svg[hidden] {
     }
     var rWhTestBtn = byId(root, 'ag-ns-btn-test-webhook');
     var rWhSaveBtn = byId(root, 'ag-ns-btn-save-webhook');
-    if (rWhTestBtn) rWhTestBtn.disabled = Boolean(whTestState.busy);
-    if (rWhSaveBtn) rWhSaveBtn.disabled = Boolean(whTestState.busy);
+    var curWhUrlVal = String((byId(root, 'ag-ns-inp-webhookUrl')?.value || whCfg.maskedUrl || whCfg.url || '')).trim();
+    if (rWhTestBtn) {
+      var canTestWh = Boolean(!whTestState.busy && curWhUrlVal.length > 0);
+      rWhTestBtn.disabled = !canTestWh;
+      if (!canTestWh) {
+        var rTestHint = whTestState.busy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.webhook.urlPlaceholder', null, 'https://...');
+        rWhTestBtn.title = rTestHint;
+        rWhTestBtn.setAttribute('data-disabled-hint', rTestHint);
+      } else {
+        rWhTestBtn.removeAttribute?.('title');
+        rWhTestBtn.removeAttribute?.('data-disabled-hint');
+      }
+    }
+    if (rWhSaveBtn) {
+      var canSaveWhRender = Boolean(!whTestState.busy && (localState.webhookDirty || whTestState.tone === 'error'));
+      rWhSaveBtn.disabled = !canSaveWhRender;
+      rWhSaveBtn.classList?.toggle?.('is-primary', canSaveWhRender);
+      rWhSaveBtn.textContent = canSaveWhRender
+        ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+        : nsT('ns.btn.saved', null, 'Saved');
+      if (!canSaveWhRender) {
+        var rSaveHint = whTestState.busy
+          ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
+          : nsT('ns.btn.saved', null, 'Saved');
+        rWhSaveBtn.title = rSaveHint;
+        rWhSaveBtn.setAttribute('data-disabled-hint', rSaveHint);
+      } else {
+        rWhSaveBtn.removeAttribute?.('title');
+        rWhSaveBtn.removeAttribute?.('data-disabled-hint');
+      }
+    }
+    if (typeof localState.syncWebhookInteractiveButtons === 'function') {
+      localState.syncWebhookInteractiveButtons();
+    }
     var rWhStatus = byId(root, 'ag-ac-webhook-status');
     if (rWhStatus) {
       var stTxt = String(whTestState.text || '').trim();
@@ -9951,7 +10366,7 @@ svg[hidden] {
 
   function buildComposerGlowPageHtml() {
     return `
-<section id="ag-cg-root" class="ag-ns-page" aria-label="输入框流光">
+<section id="ag-cg-root" class="ag-ns-page" aria-labelledby="ag-cg-title">
   <header class="ag-ns-header">
     <div class="ag-ns-title-wrap">
       <h1 id="ag-cg-title" class="ag-ns-title" data-i18n="composerGlow.heading">输入框流光</h1>
@@ -9985,21 +10400,21 @@ svg[hidden] {
     <div class="ag-ns-card">
       <div id="ag-cg-row-enabled" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="enabled">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
+          <div id="ag-cg-title-enabled" class="ag-ns-row-title" data-i18n="composerGlow.enabled.title">启用输入框流光</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.enabled.desc">开启后在聊天输入框边缘显示四色流光，关闭后立即停止渲染并保留当前参数</div>
         </div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-label="启用输入框流光"></button>
+          <button type="button" id="ag-cg-sw-enabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="enabled" aria-labelledby="ag-cg-title-enabled"></button>
         </div>
       </div>
 
       <div id="ag-cg-row-disable-halo" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="disableHalo" data-ag-cg-subcontrol-row="true">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
+          <div id="ag-cg-title-disable-halo" class="ag-ns-row-title" data-i18n="composerGlow.disableHalo.title">去除光晕</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.disableHalo.desc">隐藏外围柔和光晕，仅保留边缘四色光线线条</div>
         </div>
         <div class="ag-ns-control">
-          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-label="去除光晕"></button>
+          <button type="button" id="ag-cg-sw-disable-halo" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-cg-switch="disableHalo" aria-labelledby="ag-cg-title-disable-halo"></button>
         </div>
       </div>
 
@@ -10034,33 +10449,33 @@ svg[hidden] {
 
       <div id="ag-cg-row-speed" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.speed.title">流动速度</div>
+          <div id="ag-cg-title-speed" class="ag-ns-row-title" data-i18n="composerGlow.speed.title">流动速度</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.speed.desc">调节光带沿输入框循环流动的快慢，往右更快，范围 0.25 至 4.00 倍</div>
         </div>
         <div class="ag-ns-control ag-cg-range-wrap">
-          <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" />
+          <input type="range" id="ag-cg-speed" class="ag-cg-range" min="0.25" max="4.0" step="0.05" value="1.0" aria-labelledby="ag-cg-title-speed" aria-valuetext="1.00x" />
           <span id="ag-cg-val-speed" class="ag-cg-val">1.00x</span>
         </div>
       </div>
 
       <div id="ag-cg-row-brightness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.brightness.title">光效亮度</div>
+          <div id="ag-cg-title-brightness" class="ag-ns-row-title" data-i18n="composerGlow.brightness.title">光效亮度</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.brightness.desc">调节核心彩色细线与贴边高光亮度，保留色彩层次不发白，范围 0.50 至 2.20 倍</div>
         </div>
         <div class="ag-ns-control ag-cg-range-wrap">
-          <input type="range" id="ag-cg-brightness" class="ag-cg-range" data-ag-cg-slider="brightness" min="0.50" max="2.20" step="0.05" value="1.35" />
+          <input type="range" id="ag-cg-brightness" class="ag-cg-range" data-ag-cg-slider="brightness" min="0.50" max="2.20" step="0.05" value="1.35" aria-labelledby="ag-cg-title-brightness" aria-valuetext="1.35x" />
           <span id="ag-cg-val-brightness" class="ag-cg-val">1.35x</span>
         </div>
       </div>
 
       <div id="ag-cg-row-sharpness" class="ag-ns-row" data-ag-cg-subcontrol-row="true">
         <div class="ag-ns-row-text">
-          <div class="ag-ns-row-title" data-i18n="composerGlow.sharpness.title">边缘锐利度</div>
+          <div id="ag-cg-title-sharpness" class="ag-ns-row-title" data-i18n="composerGlow.sharpness.title">边缘锐利度</div>
           <div class="ag-ns-row-desc" data-i18n="composerGlow.sharpness.desc">控制核心线宽、边缘过渡与外晕收束程度，调高边界更清晰利落，范围 0 至 100%</div>
         </div>
         <div class="ag-ns-control ag-cg-range-wrap">
-          <input type="range" id="ag-cg-sharpness" class="ag-cg-range" data-ag-cg-slider="sharpness" min="0.00" max="1.00" step="0.05" value="0.72" />
+          <input type="range" id="ag-cg-sharpness" class="ag-cg-range" data-ag-cg-slider="sharpness" min="0.00" max="1.00" step="0.05" value="0.72" aria-labelledby="ag-cg-title-sharpness" aria-valuetext="72%" />
           <span id="ag-cg-val-sharpness" class="ag-cg-val">72%</span>
         </div>
       </div>
@@ -10111,89 +10526,89 @@ svg[hidden] {
           <div class="ag-cg-slider-grid">
             <div class="ag-cg-slider-field" data-ag-cg-weight-field="blue">
               <div class="ag-cg-slider-head">
-                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#4285F4"></span><span data-i18n="composerGlow.color.blue">谷歌蓝</span></span>
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#4285F4"></span><span id="ag-cg-title-weight-blue" data-i18n="composerGlow.color.blue">谷歌蓝</span></span>
                 <span id="ag-cg-pct-blue" class="ag-cg-val">54%</span>
               </div>
-              <input type="range" id="ag-cg-weight-blue" class="ag-cg-range" data-ag-cg-weight="blue" min="0" max="100" step="1" value="54" />
+              <input type="range" id="ag-cg-weight-blue" class="ag-cg-range" data-ag-cg-weight="blue" min="0" max="100" step="1" value="54" aria-labelledby="ag-cg-title-weight-blue" aria-valuetext="54%" />
             </div>
 
             <div class="ag-cg-slider-field" data-ag-cg-weight-field="green">
               <div class="ag-cg-slider-head">
-                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#34A853"></span><span data-i18n="composerGlow.color.green">谷歌绿</span></span>
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#34A853"></span><span id="ag-cg-title-weight-green" data-i18n="composerGlow.color.green">谷歌绿</span></span>
                 <span id="ag-cg-pct-green" class="ag-cg-val">18%</span>
               </div>
-              <input type="range" id="ag-cg-weight-green" class="ag-cg-range" data-ag-cg-weight="green" min="0" max="100" step="1" value="18" />
+              <input type="range" id="ag-cg-weight-green" class="ag-cg-range" data-ag-cg-weight="green" min="0" max="100" step="1" value="18" aria-labelledby="ag-cg-title-weight-green" aria-valuetext="18%" />
             </div>
 
             <div class="ag-cg-slider-field" data-ag-cg-weight-field="yellow">
               <div class="ag-cg-slider-head">
-                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#FBBC05"></span><span data-i18n="composerGlow.color.yellow">谷歌黄</span></span>
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#FBBC05"></span><span id="ag-cg-title-weight-yellow" data-i18n="composerGlow.color.yellow">谷歌黄</span></span>
                 <span id="ag-cg-pct-yellow" class="ag-cg-val">9%</span>
               </div>
-              <input type="range" id="ag-cg-weight-yellow" class="ag-cg-range" data-ag-cg-weight="yellow" min="0" max="100" step="1" value="9" />
+              <input type="range" id="ag-cg-weight-yellow" class="ag-cg-range" data-ag-cg-weight="yellow" min="0" max="100" step="1" value="9" aria-labelledby="ag-cg-title-weight-yellow" aria-valuetext="9%" />
             </div>
 
             <div class="ag-cg-slider-field" data-ag-cg-weight-field="red">
               <div class="ag-cg-slider-head">
-                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#EA4335"></span><span data-i18n="composerGlow.color.red">谷歌红</span></span>
+                <span class="ag-cg-color-label"><span class="ag-cg-swatch" style="background:#EA4335"></span><span id="ag-cg-title-weight-red" data-i18n="composerGlow.color.red">谷歌红</span></span>
                 <span id="ag-cg-pct-red" class="ag-cg-val">19%</span>
               </div>
-              <input type="range" id="ag-cg-weight-red" class="ag-cg-range" data-ag-cg-weight="red" min="0" max="100" step="1" value="19" />
+              <input type="range" id="ag-cg-weight-red" class="ag-cg-range" data-ag-cg-weight="red" min="0" max="100" step="1" value="19" aria-labelledby="ag-cg-title-weight-red" aria-valuetext="19%" />
             </div>
           </div>
         </div>
 
         <div id="ag-cg-row-period" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
+            <div id="ag-cg-title-period" class="ag-ns-row-title" data-i18n="composerGlow.period.title">环绕周期</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.period.desc">光带沿输入框完整环绕一圈所需时间，与流动速度联动，范围 0.8 至 16.0 秒</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="0.8" max="16.0" step="0.1" value="3.8" />
+            <input type="range" id="ag-cg-period" class="ag-cg-range" data-ag-cg-slider="periodSec" min="0.8" max="16.0" step="0.1" value="3.8" aria-labelledby="ag-cg-title-period" aria-valuetext="3.8s" />
             <span id="ag-cg-val-period" class="ag-cg-val">3.8s</span>
           </div>
         </div>
 
         <div id="ag-cg-row-arc" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
+            <div id="ag-cg-title-arc" class="ag-ns-row-title" data-i18n="composerGlow.arc.title">光带占比</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.arc.desc">彗星光带覆盖周长的比例，仅彗星样式生效，切回时保留原值</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" />
+            <input type="range" id="ag-cg-arc" class="ag-cg-range" data-ag-cg-slider="arcRatio" min="0.15" max="0.85" step="0.01" value="0.74" aria-labelledby="ag-cg-title-arc" aria-valuetext="74%" />
             <span id="ag-cg-val-arc" class="ag-cg-val">74%</span>
           </div>
         </div>
 
         <div id="ag-cg-row-line-width" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
+            <div id="ag-cg-title-line-width" class="ag-ns-row-title" data-i18n="composerGlow.lineWidth.title">灯丝线宽</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.lineWidth.desc">输入框边缘高光灯丝芯的粗细，范围 1.0 至 4.0 像素</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-line-width" class="ag-cg-range" data-ag-cg-slider="lineWidth" min="1.0" max="4.0" step="0.1" value="1.7" />
+            <input type="range" id="ag-cg-line-width" class="ag-cg-range" data-ag-cg-slider="lineWidth" min="1.0" max="4.0" step="0.1" value="1.7" aria-labelledby="ag-cg-title-line-width" aria-valuetext="1.7px" />
             <span id="ag-cg-val-line-width" class="ag-cg-val">1.7px</span>
           </div>
         </div>
 
         <div id="ag-cg-row-intensity" class="ag-ns-row" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.intensity.title">外晕强度</div>
+            <div id="ag-cg-title-intensity" class="ag-ns-row-title" data-i18n="composerGlow.intensity.title">外晕强度</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.intensity.desc">控制外围光晕亮度与扩散范围，调低收紧贴边，设为 0 仅保留光线，范围 0.0 至 2.0 倍</div>
           </div>
           <div class="ag-ns-control ag-cg-range-wrap">
-            <input type="range" id="ag-cg-intensity" class="ag-cg-range" data-ag-cg-slider="glowIntensity" min="0.0" max="2.0" step="0.02" value="0.92" />
+            <input type="range" id="ag-cg-intensity" class="ag-cg-range" data-ag-cg-slider="glowIntensity" min="0.0" max="2.0" step="0.02" value="0.92" aria-labelledby="ag-cg-title-intensity" aria-valuetext="0.92x" />
             <span id="ag-cg-val-intensity" class="ag-cg-val">0.92x</span>
           </div>
         </div>
 
         <div id="ag-cg-row-typing-pulse" class="ag-ns-row is-switch-row" data-ag-cg-switch-row="typingPulse" data-ag-cg-subcontrol-row="true" style="padding:12px 0;">
           <div class="ag-ns-row-text">
-            <div class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
+            <div id="ag-cg-title-typing-pulse" class="ag-ns-row-title" data-i18n="composerGlow.typingPulse.title">打字微脉冲</div>
             <div class="ag-ns-row-desc" data-i18n="composerGlow.typingPulse.desc">键入内容时为流光叠加轻微提速与柔光呼吸反馈</div>
           </div>
           <div class="ag-ns-control">
-            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-label="打字微脉冲"></button>
+            <button type="button" id="ag-cg-sw-typing-pulse" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-cg-switch="typingPulse" aria-labelledby="ag-cg-title-typing-pulse"></button>
           </div>
         </div>
 
@@ -10298,6 +10713,22 @@ svg[hidden] {
     for (var sg = 0; sg < segGroups.length; sg++) {
       (function (groupEl) {
         var propName = groupEl.getAttribute('data-ag-cg-seg');
+        groupEl.addEventListener('keydown', function (e) {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          var k = String(e.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          var curBtn = e.target && e.target.closest ? e.target.closest('button[data-val]') : null;
+          if (!curBtn || !groupEl.contains(curBtn)) return;
+          var enabledBtns = Array.from(groupEl.querySelectorAll('button[data-val]')).filter(function (b) { return b && !b.disabled; });
+          var curIdx = enabledBtns.indexOf(curBtn);
+          if (curIdx < 0 || enabledBtns.length < 2) return;
+          var nextIdx = k === 'Home' ? 0 : (k === 'End' ? enabledBtns.length - 1 : (curIdx + (k === 'ArrowRight' ? 1 : -1) + enabledBtns.length) % enabledBtns.length);
+          var nextBtn = enabledBtns[nextIdx];
+          if (!nextBtn || nextBtn === curBtn) return;
+          e.preventDefault();
+          nextBtn.focus({ preventScroll: true });
+          nextBtn.click();
+        });
         var btns = groupEl.querySelectorAll ? Array.from(groupEl.querySelectorAll('button[data-val]')) : [];
         for (var bi = 0; bi < btns.length; bi++) {
           (function (btn) {
@@ -10465,77 +10896,93 @@ svg[hidden] {
       var ck = keys[kIdx];
       var inp = byId(root, 'ag-cg-weight-' + ck);
       var pctEl = byId(root, 'ag-cg-pct-' + ck);
+      var pctTxt = normW.percents[ck] + '%';
       if (inp) {
         if (root.activeElement !== inp) inp.value = String(cfg.weights[ck]);
         inp.disabled = disabledAll;
+        inp.setAttribute('aria-valuetext', pctTxt);
       }
-      if (pctEl) pctEl.textContent = normW.percents[ck] + '%';
+      if (pctEl) pctEl.textContent = pctTxt;
     }
 
     var speedInp = byId(root, 'ag-cg-speed');
     var speedVal = byId(root, 'ag-cg-val-speed');
     var flowSpeed = Math.round((3.8 / Math.max(0.8, cfg.periodSec)) * 100) / 100;
+    var speedTxt = flowSpeed.toFixed(2) + 'x';
     if (speedInp) {
       if (root.activeElement !== speedInp) {
         speedInp.value = String(Math.min(4.0, Math.max(0.25, flowSpeed)));
       }
       speedInp.disabled = disabledAll;
+      speedInp.setAttribute('aria-valuetext', speedTxt);
     }
-    if (speedVal) speedVal.textContent = flowSpeed.toFixed(2) + 'x';
+    if (speedVal) speedVal.textContent = speedTxt;
 
     var periodInp = byId(root, 'ag-cg-period');
     var periodVal = byId(root, 'ag-cg-val-period');
+    var periodTxt = cfg.periodSec.toFixed(1) + 's';
     if (periodInp) {
       if (root.activeElement !== periodInp) periodInp.value = String(cfg.periodSec);
       periodInp.disabled = disabledAll;
+      periodInp.setAttribute('aria-valuetext', periodTxt);
     }
-    if (periodVal) periodVal.textContent = cfg.periodSec.toFixed(1) + 's';
+    if (periodVal) periodVal.textContent = periodTxt;
 
     var arcRow = byId(root, 'ag-cg-row-arc');
     var arcInp = byId(root, 'ag-cg-arc');
     var arcVal = byId(root, 'ag-cg-val-arc');
     var arcDisabled = disabledAll || !isComet;
+    var arcTxt = Math.round(cfg.arcRatio * 100) + '%';
     if (arcRow) arcRow.classList?.toggle?.('ag-cg-section-disabled', arcDisabled);
     if (arcInp) {
       if (root.activeElement !== arcInp) arcInp.value = String(cfg.arcRatio);
       arcInp.disabled = arcDisabled;
+      arcInp.setAttribute('aria-valuetext', arcTxt);
     }
-    if (arcVal) arcVal.textContent = Math.round(cfg.arcRatio * 100) + '%';
+    if (arcVal) arcVal.textContent = arcTxt;
 
     var brightInp = byId(root, 'ag-cg-brightness');
     var brightVal = byId(root, 'ag-cg-val-brightness');
+    var brightTxt = cfg.brightness.toFixed(2) + 'x';
     if (brightInp) {
       if (root.activeElement !== brightInp) brightInp.value = String(cfg.brightness);
       brightInp.disabled = disabledAll;
+      brightInp.setAttribute('aria-valuetext', brightTxt);
     }
-    if (brightVal) brightVal.textContent = cfg.brightness.toFixed(2) + 'x';
+    if (brightVal) brightVal.textContent = brightTxt;
 
     var sharpInp = byId(root, 'ag-cg-sharpness');
     var sharpVal = byId(root, 'ag-cg-val-sharpness');
+    var sharpTxt = Math.round(cfg.sharpness * 100) + '%';
     if (sharpInp) {
       if (root.activeElement !== sharpInp) sharpInp.value = String(cfg.sharpness);
       sharpInp.disabled = disabledAll;
+      sharpInp.setAttribute('aria-valuetext', sharpTxt);
     }
-    if (sharpVal) sharpVal.textContent = Math.round(cfg.sharpness * 100) + '%';
+    if (sharpVal) sharpVal.textContent = sharpTxt;
 
     var lwInp = byId(root, 'ag-cg-line-width');
     var lwVal = byId(root, 'ag-cg-val-line-width');
+    var lwTxt = cfg.lineWidth.toFixed(1) + 'px';
     if (lwInp) {
       if (root.activeElement !== lwInp) lwInp.value = String(cfg.lineWidth);
       lwInp.disabled = disabledAll;
+      lwInp.setAttribute('aria-valuetext', lwTxt);
     }
-    if (lwVal) lwVal.textContent = cfg.lineWidth.toFixed(1) + 'px';
+    if (lwVal) lwVal.textContent = lwTxt;
 
     var intRow = byId(root, 'ag-cg-row-intensity');
     var intInp = byId(root, 'ag-cg-intensity');
     var intVal = byId(root, 'ag-cg-val-intensity');
     var intDisabled = disabledAll || cfg.disableHalo;
+    var intTxt = cfg.glowIntensity.toFixed(2) + 'x';
     if (intRow) intRow.classList?.toggle?.('ag-cg-section-disabled', intDisabled);
     if (intInp) {
       if (root.activeElement !== intInp) intInp.value = String(cfg.glowIntensity);
       intInp.disabled = intDisabled;
+      intInp.setAttribute('aria-valuetext', intTxt);
     }
-    if (intVal) intVal.textContent = cfg.glowIntensity.toFixed(2) + 'x';
+    if (intVal) intVal.textContent = intTxt;
 
     // 同步实时预览舞台主题、配置与启停态
     var previewStage = byId(root, 'ag-cg-preview-stage');

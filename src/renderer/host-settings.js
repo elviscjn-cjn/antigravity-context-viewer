@@ -98,6 +98,9 @@ function createHostSettingsController(deps = {}) {
   let savedHiddenNodes = [];
   let markedRightPaneAncestors = [];
   let hiddenRightOverlayScrollbars = [];
+  let rightPaneResizeObserver = null;
+  let rightPaneResizeListener = null;
+  let rightPaneResizeDebounceTimer = null;
   let savedPageScrollTop = 0;
   let savedCompactPageScrollTop = 0;
   let savedAccountsPageScrollTop = 0;
@@ -975,13 +978,17 @@ function createHostSettingsController(deps = {}) {
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-radix-scroll-area-viewport],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] [data-radix-scroll-area-viewport] {
         min-height: 0 !important;
         overflow: hidden !important;
         scrollbar-width: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"]::-webkit-scrollbar,
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar {
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"]::-webkit-scrollbar,
+      [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-radix-scroll-area-viewport]::-webkit-scrollbar,
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] [data-radix-scroll-area-viewport]::-webkit-scrollbar {
         display: none !important;
         width: 0 !important;
         height: 0 !important;
@@ -989,13 +996,21 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-testid="overlay-scrollbar"],
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-overlay-scrollbar-track],
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] [data-radix-scroll-area-scrollbar],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-testid="overlay-scrollbar"],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-overlay-scrollbar-track],
-      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] > [data-radix-scroll-area-scrollbar],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] [data-testid="overlay-scrollbar"],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] [data-overlay-scrollbar-track],
+      [data-ag-cm-host-open="true"] [data-ag-cm-pane-ancestor="true"] [data-radix-scroll-area-scrollbar],
       [data-ag-cm-overlay-sb-suppressed="true"] {
         display: none !important;
         opacity: 0 !important;
         pointer-events: none !important;
+      }
+      #${PAGE_ID} > #ag-ns-root,
+      #${PAGE_COMPACT_ID} > #ag-cp-root,
+      #${PAGE_ACCOUNTS_ID} > #ag-ac-root,
+      #${PAGE_MODELS_ID} > .ag-models-slot,
+      #${PAGE_GLOW_ID} > #ag-cg-root {
+        overflow-y: visible !important;
+        max-height: none !important;
       }
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_MODELS_ID}):not(#${PAGE_GLOW_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
@@ -1541,7 +1556,24 @@ function createHostSettingsController(deps = {}) {
     return null;
   }
 
+  function stopRightPaneScrollbarWatch() {
+    if (rightPaneResizeDebounceTimer) {
+      try { clearTimeout(rightPaneResizeDebounceTimer); } catch { }
+      rightPaneResizeDebounceTimer = null;
+    }
+    if (rightPaneResizeObserver) {
+      try { rightPaneResizeObserver.disconnect(); } catch { }
+      rightPaneResizeObserver = null;
+    }
+    if (rightPaneResizeListener) {
+      const winObj = document?.defaultView || (typeof window !== 'undefined' ? window : null);
+      try { winObj?.removeEventListener?.('resize', rightPaneResizeListener); } catch { }
+      rightPaneResizeListener = null;
+    }
+  }
+
   function clearRightPaneAncestorsAndOverlaySbs() {
+    stopRightPaneScrollbarWatch();
     for (const node of markedRightPaneAncestors) {
       try { node?.removeAttribute?.('data-ag-cm-pane-ancestor'); } catch { }
     }
@@ -1550,6 +1582,39 @@ function createHostSettingsController(deps = {}) {
       try { sb?.removeAttribute?.('data-ag-cm-overlay-sb-suppressed'); } catch { }
     }
     hiddenRightOverlayScrollbars = [];
+  }
+
+  function suppressRightPaneOverlayScrollbarsOnce() {
+    if (!activeContentPane) return;
+    if (typeof document?.querySelectorAll !== 'function' || typeof activeContentPane.getBoundingClientRect !== 'function') return;
+    try {
+      const rpRect = activeContentPane.getBoundingClientRect();
+      if (!rpRect || rpRect.width <= 0 || rpRect.height <= 0) return;
+      const sbSel = '[data-testid="overlay-scrollbar"], [data-overlay-scrollbar-track], [data-radix-scroll-area-scrollbar]';
+      const candidates = new Set();
+      for (const sb of Array.from(document.querySelectorAll('body > [data-testid="overlay-scrollbar"], body > [data-overlay-scrollbar-track], body > [data-radix-scroll-area-scrollbar]') || [])) {
+        if (sb) candidates.add(sb);
+      }
+      if (activeModal && typeof activeModal.querySelectorAll === 'function') {
+        for (const sb of Array.from(activeModal.querySelectorAll(sbSel) || [])) {
+          if (!sb) continue;
+          if (activeSidebar && typeof activeSidebar.contains === 'function' && activeSidebar.contains(sb)) continue;
+          candidates.add(sb);
+        }
+      }
+      for (const sb of candidates) {
+        if (!sb || sb.getAttribute?.('data-orientation') === 'horizontal') continue;
+        if (sb.getAttribute?.('data-ag-cm-overlay-sb-suppressed') === 'true') continue;
+        const sr = sb.getBoundingClientRect?.();
+        if (!sr || sr.width <= 0 || sr.height <= 0) continue;
+        const inRightX = sr.left >= rpRect.left - 8 && sr.right <= rpRect.right + 16;
+        const inRightY = sr.bottom > rpRect.top && sr.top < rpRect.bottom;
+        if (inRightX && inRightY) {
+          sb.setAttribute?.('data-ag-cm-overlay-sb-suppressed', 'true');
+          hiddenRightOverlayScrollbars.push(sb);
+        }
+      }
+    } catch { }
   }
 
   function markRightPaneAncestorsAndSuppressOverlaySbs() {
@@ -1565,25 +1630,38 @@ function createHostSettingsController(deps = {}) {
       cur = cur.parentElement;
       depth += 1;
     }
-    // 清理挂在 body 上且落在右栏区域的宿主悬浮滚动条，绝不触碰左侧导航栏的滚动条
-    if (typeof document?.querySelectorAll === 'function' && typeof activeContentPane.getBoundingClientRect === 'function') {
-      try {
-        const rpRect = activeContentPane.getBoundingClientRect();
-        if (rpRect && rpRect.width > 0 && rpRect.height > 0) {
-          const portalSbs = Array.from(document.querySelectorAll('body > [data-testid="overlay-scrollbar"], body > [data-overlay-scrollbar-track]') || []);
-          for (const sb of portalSbs) {
-            if (!sb || sb.getAttribute?.('data-orientation') === 'horizontal') continue;
-            const sr = sb.getBoundingClientRect?.();
-            if (!sr || sr.width <= 0 || sr.height <= 0) continue;
-            const inRightX = sr.left >= rpRect.left - 8 && sr.right <= rpRect.right + 16;
-            const inRightY = sr.bottom > rpRect.top && sr.top < rpRect.bottom;
-            if (inRightX && inRightY) {
-              sb.setAttribute?.('data-ag-cm-overlay-sb-suppressed', 'true');
-              hiddenRightOverlayScrollbars.push(sb);
-            }
-          }
+    // 清理挂在 body 与弹窗右栏区域的宿主悬浮滚动条，绝不触碰左侧导航栏的滚动条
+    suppressRightPaneOverlayScrollbarsOnce();
+
+    // 窗口缩放或弹窗高度变化时自动重扫，防止宿主重新挂载第二条悬浮滚动条
+    const scheduleRescan = () => {
+      if (!hostSelected || !activeContentPane) return;
+      if (rightPaneResizeDebounceTimer) {
+        try { clearTimeout(rightPaneResizeDebounceTimer); } catch { }
+      }
+      rightPaneResizeDebounceTimer = setTimeout(() => {
+        rightPaneResizeDebounceTimer = null;
+        if (hostSelected && activeContentPane) {
+          suppressRightPaneOverlayScrollbarsOnce();
         }
-      } catch { }
+      }, 60);
+    };
+    const winObj = document?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const RO = winObj?.ResizeObserver || (typeof ResizeObserver !== 'undefined' ? ResizeObserver : null);
+    const observeTargets = Array.from(new Set([activeModal, activeSplitRow, activeContentPane].filter(Boolean)));
+    if (RO && observeTargets.length > 0) {
+      try {
+        rightPaneResizeObserver = new RO(scheduleRescan);
+        for (const t of observeTargets) {
+          try { rightPaneResizeObserver.observe(t); } catch { }
+        }
+      } catch {
+        rightPaneResizeObserver = null;
+      }
+    }
+    if (winObj && typeof winObj.addEventListener === 'function') {
+      rightPaneResizeListener = scheduleRescan;
+      try { winObj.addEventListener('resize', rightPaneResizeListener, { passive: true }); } catch { }
     }
   }
 
@@ -1697,14 +1775,21 @@ function createHostSettingsController(deps = {}) {
     const isAccountsActive = Boolean(active && activeCustomPage === 'accounts');
     const isModelsActive = Boolean(active && activeCustomPage === 'models');
     const isGlowActive = Boolean(active && activeCustomPage === 'composer-glow');
+    const syncAriaCurrent = (el, on) => {
+      if (!el) return;
+      if (on) el.setAttribute?.('aria-current', 'page');
+      else el.removeAttribute?.('aria-current');
+    };
     if (navButtonEl) {
       navButtonEl.setAttribute('data-active', isSettingsActive ? 'true' : 'false');
       navButtonEl.setAttribute('aria-selected', isSettingsActive ? 'true' : 'false');
+      syncAriaCurrent(navButtonEl, isSettingsActive);
       if (!isSettingsActive) clearNavBtnActiveClasses(navButtonEl);
     }
     if (compactNavButtonEl) {
       compactNavButtonEl.setAttribute('data-active', isCompactActive ? 'true' : 'false');
       compactNavButtonEl.setAttribute('aria-selected', isCompactActive ? 'true' : 'false');
+      syncAriaCurrent(compactNavButtonEl, isCompactActive);
       if (!isCompactActive) clearNavBtnActiveClasses(compactNavButtonEl);
       const compactLbl = compactNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (compactLbl) compactLbl.textContent = t('compactProgress.navLabel');
@@ -1712,6 +1797,7 @@ function createHostSettingsController(deps = {}) {
     if (accountsNavButtonEl) {
       accountsNavButtonEl.setAttribute('data-active', isAccountsActive ? 'true' : 'false');
       accountsNavButtonEl.setAttribute('aria-selected', isAccountsActive ? 'true' : 'false');
+      syncAriaCurrent(accountsNavButtonEl, isAccountsActive);
       if (!isAccountsActive) clearNavBtnActiveClasses(accountsNavButtonEl);
       const accLbl = accountsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (accLbl) accLbl.textContent = t('accountsPage.navLabel');
@@ -1719,6 +1805,7 @@ function createHostSettingsController(deps = {}) {
     if (modelsNavButtonEl) {
       modelsNavButtonEl.setAttribute('data-active', isModelsActive ? 'true' : 'false');
       modelsNavButtonEl.setAttribute('aria-selected', isModelsActive ? 'true' : 'false');
+      syncAriaCurrent(modelsNavButtonEl, isModelsActive);
       if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
       const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (mdLbl) mdLbl.textContent = t('tab.models');
@@ -1726,6 +1813,7 @@ function createHostSettingsController(deps = {}) {
     if (glowNavButtonEl) {
       glowNavButtonEl.setAttribute('data-active', isGlowActive ? 'true' : 'false');
       glowNavButtonEl.setAttribute('aria-selected', isGlowActive ? 'true' : 'false');
+      syncAriaCurrent(glowNavButtonEl, isGlowActive);
       if (!isGlowActive) clearNavBtnActiveClasses(glowNavButtonEl);
       const glowLbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');
       if (glowLbl) glowLbl.textContent = t('composerGlow.navLabel');

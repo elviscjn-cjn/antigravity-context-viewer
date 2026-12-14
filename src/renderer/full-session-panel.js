@@ -345,6 +345,11 @@
       }
       if (!changedLock) break;
     }
+    const outSum = out.reduce((a, b) => a + b, 0);
+    if (outSum > avail + 0.5 && outSum > 0) {
+      const scale = avail / outSum;
+      for (let i = 0; i < n; i++) out[i] = out[i] * scale;
+    }
     return out;
   }
 
@@ -1489,9 +1494,12 @@
         const arrow = isSort
           ? `<span class="fsp-sarr">${sortCfg.dir === 'desc' ? '▼' : '▲'}</span>`
           : (isEmph && st.spotlight ? '<span class="fsp-sarr fsp-sarr-spot">✦</span>' : '');
-        const attr = tableId ? ` data-fsp-sort="${escHtml(tableId)}:${escHtml(col.key)}"` : '';
+        const attr = tableId ? ` data-fsp-sort="${escHtml(tableId)}:${escHtml(col.key)}" tabindex="0"` : '';
+        const ariaSort = tableId
+          ? ` aria-sort="${isSort ? (sortCfg.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"`
+          : '';
         const colCls = [col.cls || '', isEmph ? 'fsp-emph' : ''].filter(Boolean).join(' ');
-        return `<th${colCls ? ` class="${colCls}"` : ''}${attr} title="${escHtml(tr('fsp.sortTip', { col: col.label }))}">${escHtml(col.label)}${arrow}</th>`;
+        return `<th${colCls ? ` class="${colCls}"` : ''}${attr}${ariaSort} title="${escHtml(tr('fsp.sortTip', { col: col.label }))}">${escHtml(col.label)}${arrow}</th>`;
       }).join('');
 
       let tbody = '';
@@ -1505,7 +1513,7 @@
           if (row.warn) rowClasses.push('fsp-warnrow');
           else if (row.hot) rowClasses.push('fsp-hotrow');
           if (row.cls) rowClasses.push(row.cls);
-          const trAttr = `${rowClasses.length ? ` class="${rowClasses.join(' ')}"` : ''}${row.f ? ` data-fsp-f="${escHtml(row.f)}"` : ''}`;
+          const trAttr = `${rowClasses.length ? ` class="${rowClasses.join(' ')}"` : ''}${row.f ? ` data-fsp-f="${escHtml(row.f)}" tabindex="0"` : ''}`;
           const tds = row.cells.map((cellHtml, j) => {
             const col = columns[j] || {};
             const act = j === ci;
@@ -1522,7 +1530,7 @@
       return `<table class="fsp-tbl ${cls}"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
     }
 
-    const scopeLink = (f, html, title = '') => `<span class="fsp-lk" data-fsp-f="${escHtml(f)}"${title ? ` title="${escHtml(title)}"` : ''}>${html}</span>`;
+    const scopeLink = (f, html, title = '') => `<span class="fsp-lk" role="button" tabindex="0" data-fsp-f="${escHtml(f)}"${title ? ` title="${escHtml(title)}"` : ''}>${html}</span>`;
     const dotSpan = (colorVar) => `<i class="fsp-dot" style="background:var(--fsp-${colorVar})"></i>`;
     const kindLabel = (k) => tr(`fsp.kind.${k}`);
 
@@ -1610,8 +1618,9 @@
       const estTag = cs?.isEstimated ? `<span class="fsp-est-tag">${escHtml(tr('fsp.estimatedBadge'))}</span>` : '';
       return `<div class="fsp-catbar">${estTag}${items.map((it) => {
         const nm = tr(`fsp.cat.${it.key}`);
-        const onCls = activeCat === it.key ? ' fsp-on' : '';
-        return `<span class="fsp-catpill${onCls}" data-fsp-f="cat:${escHtml(it.key)}"><i class="fsp-dot" style="background:${it.color}"></i>${escHtml(nm)} <b>${escHtml(formatTokK(it.tokens))}</b> <span class="fsp-mu">${it.pct.toFixed(0)}%</span></span>`;
+        const isCatOn = activeCat === it.key;
+        const onCls = isCatOn ? ' fsp-on' : '';
+        return `<span class="fsp-catpill${onCls}" role="button" tabindex="0" aria-pressed="${isCatOn ? 'true' : 'false'}" data-fsp-f="cat:${escHtml(it.key)}"><i class="fsp-dot" style="background:${it.color}"></i>${escHtml(nm)} <b>${escHtml(formatTokK(it.tokens))}</b> <span class="fsp-mu">${it.pct.toFixed(0)}%</span></span>`;
       }).join('')}</div>`;
     };
 
@@ -1621,7 +1630,7 @@
       const spBadge = tier && tier !== 'XS' ? `<i class="fsp-spec${spCls}">${escHtml(tierLabel(tier))}</i>` : '';
       const fsTxt = isFs ? tr('fsp.fs.backShort') : '⛶';
       const fsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
-      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}">${escHtml(fsTxt)}</button></div>`;
+      return `<div class="fsp-h" data-fsp-hid="${escHtml(id)}" data-fsp-drag="${escHtml(id)}"><b data-fsp-drag="${escHtml(id)}">${escHtml(cardTitle(id))}</b>${spBadge}<span class="fsp-me">${metaHtml}</span>${extraHtml}<button class="fsp-fsbtn" type="button" data-fsp-fs="${escHtml(id)}" title="${escHtml(fsTitle)}" aria-label="${escHtml(fsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(fsTxt)}</button></div>`;
     };
 
     const buildRzHandles = (id, cardMode) => {
@@ -1831,7 +1840,8 @@
       const spinHtml = ld.isLiveStreaming || ld.runningCount > 0 ? '<span class="fsp-spin">⠋</span> ' : '';
       const spCls = tier === 'XL' ? ' fsp-s-xl' : (tier === 'FS' ? ' fsp-s-fs' : (tier === 'L' ? ' fsp-s-l' : ''));
       const spBadge = w > 390 ? `<i class="fsp-spec${spCls}">${escHtml(tierLabel(tier))}</i>` : '';
-      const fsBtn = `<button class="fsp-fsbtn" type="button" data-fsp-fs="overview-kpi" title="${escHtml(isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip'))}">${escHtml(isFs ? tr('fsp.fs.backShort') : '⛶')}</button>`;
+      const ovFsTitle = isFs ? tr('fsp.fs.backTip') : tr('fsp.fs.enterTip');
+      const fsBtn = `<button class="fsp-fsbtn" type="button" data-fsp-fs="overview-kpi" title="${escHtml(ovFsTitle)}" aria-label="${escHtml(ovFsTitle)}" aria-pressed="${isFs ? 'true' : 'false'}">${escHtml(isFs ? tr('fsp.fs.backShort') : '⛶')}</button>`;
 
       // 仅在会话存在真实任务清单时显示进度条
       let taskHtml = '';
@@ -1865,7 +1875,7 @@
         const changedFlash = Boolean(prevVals[idx] && prevVals[idx] !== valStr && idx !== 10);
         const valCls = [k.tone || '', changedFlash ? 'fsp-kpi-bump' : ''].filter(Boolean).join(' ');
         const lvAttr = idx === 10 ? ' data-fsp-lv="idle"' : '';
-        return `<div class="${cls}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
+        return `<div class="${cls}" role="button" tabindex="0" aria-pressed="${isOn ? 'true' : 'false'}" data-fsp-f="${escHtml(k.f)}" data-fsp-kp="${idx}"${hasBrush ? ' data-fsp-brush="1"' : ''} title="${escHtml(tipTxt)}"><canvas class="fsp-kbg" data-fsp-v="kp${idx}"></canvas><span>${escHtml(k.label)}</span><b class="${valCls}"${lvAttr}>${escHtml(valStr)}</b><span>${escHtml(k.sub)}</span>${showSub3 ? `<em>${escHtml(k.ext)}</em>` : ''}</div>`;
       }).join('');
       st.prevKpiVals = nextVals;
       html += '</div>';
@@ -1874,7 +1884,7 @@
         const curP = getScopeVal('prompt');
         html += `<div class="fsp-pstrip"><span class="fsp-mu">${escHtml(tr('fsp.ov.recentPrompts'))}</span>${ld.prompts.slice(0, 6).map((p) => {
           const rng = p.reqStart != null ? `R${p.reqStart}-${p.reqEnd}` : '';
-          return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
+          return `<span class="fsp-ppill${curP === p.id ? ' fsp-on' : ''}" role="button" tabindex="0" aria-pressed="${curP === p.id ? 'true' : 'false'}" data-fsp-f="prompt:${escHtml(p.id)}"><b>${escHtml(p.id)}</b> ${escHtml(p.title.slice(0, 16))} <span class="fsp-mu">${escHtml(rng)}</span></span>`;
         }).join('')}</div>`;
       } else if (tier === 'FS') {
         const pRows = ld.prompts.map((p) => {
@@ -3283,7 +3293,7 @@
             ? tr('fsp.agent.recentReq', { req: `R${x.latestReq.n}`, tok: formatTokM(x.aTot) })
             : tr('fsp.agent.noReqs');
           const onCls = activeAgent === x.ag.name ? ' fsp-on' : '';
-          return `<div class="fsp-ag-card${onCls}" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
+          return `<div class="fsp-ag-card${onCls}" role="button" tabindex="0" aria-pressed="${onCls ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
         }).join('')}</div>`;
         return `<canvas class="fsp-strip" style="height:${waveH}px" data-fsp-v="agmulti"></canvas><div class="fsp-bd">${tblHtml}${cardsHtml}</div>`;
       }
@@ -3510,7 +3520,7 @@
         st.listRebuildCount += 1;
         const winSec = resolveEffectiveTraceWinSec(ld, iw);
         const zoomTabs = ((tier === 'L' || tier === 'XL' || tier === 'FS') && iw >= 400)
-          ? `<span class="fsp-tabs">${[[0, tr('fsp.win.auto')], [120, '2m'], [480, '8m'], [1500, '25m'], [-1, tr('fsp.all')]].map(([v, l]) => `<button type="button" data-fsp-trwin="${v}" class="${st.traceWinSec === v ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`
+          ? `<span class="fsp-tabs" role="tablist">${[[0, tr('fsp.win.auto')], [120, '2m'], [480, '8m'], [1500, '25m'], [-1, tr('fsp.all')]].map(([v, l]) => `<button type="button" role="tab" aria-selected="${st.traceWinSec === v ? 'true' : 'false'}" data-fsp-trwin="${v}" class="${st.traceWinSec === v ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`
           : '';
         const useTall = h >= 210 && (tier === 'L' || tier === 'XL');
         const tlCls = tier === 'FS' ? 'fsp-tl fsp-fstl' : (useTall ? 'fsp-tl fsp-tall' : 'fsp-tl');
@@ -3529,7 +3539,7 @@
         let extraTabs = '';
         if (id === 'token-breakdown') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.type'), tr('fsp.tab.model')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const costStr = eff.hasAnyPriced ? formatUsd(eff.totalCostUSD, 2) : tr('fsp.unpriced');
           const savePct = eff.hasAnyPriced && (eff.totalCostUSD + eff.cacheSavingsUSD) > 0
@@ -3548,7 +3558,7 @@
           const showTabs = tier === 'S' || iw < 660 || (tier !== 'XL' && tier !== 'FS');
           if (showTabs) {
             const tList = tier === 'S' ? [tr('fsp.tab.phase'), tr('fsp.tab.tool'), tr('fsp.tab.req')] : [tr('fsp.tab.tool'), tr('fsp.tab.req')];
-            extraTabs = `<span class="fsp-tabs">${tList.map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${tList.map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const p50Val = eff.ttftP50 != null ? `${eff.ttftP50.toFixed(1)}s` : '—';
           const p50Part = eff.ttftP50 != null ? `P50 ${p50Val}` : '—';
@@ -3560,7 +3570,7 @@
               : `${escHtml(p50Part)}${tpsPart ? ` · ${escHtml(tpsPart)}` : ''}`);
         } else if (id === 'context-inspector') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.growth'), tr('fsp.tab.injected')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const actCat = emk('cat');
           const actMr = getScopeVal('mrange');
@@ -3607,7 +3617,7 @@
           meta = iw < 360 ? escHtml(tr('fsp.brief.events', { n: getMatchedEvents().length, cmp: eff.compactionCount })) : buildEventHeaderLinks();
         } else if (id === 'file-radar') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.changed'), tr('fsp.tab.read')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const fSub = ld.files.filter((f) => !mm.on || mm.files.has(f.basename));
           const untested = fSub.filter((f) => f.testStatus === 'untested' || f.testStatus === 'tested_fail').length;
@@ -3616,7 +3626,7 @@
             : (untested > 0 ? `<span class="fsp-wa">${escHtml(tr('fsp.file.untestedN', { n: untested }))}</span>` : `<span class="fsp-ok">${escHtml(tr('fsp.file.allTested'))}</span>`) + (iw > 260 ? ` · ${ld.files.length}` : '');
         } else if (id === 'command-audit') {
           if (tier === 'S') {
-            extraTabs = `<span class="fsp-tabs">${[tr('fsp.tab.recent'), tr('fsp.tab.program')].map((l, i) => `<button type="button" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
+            extraTabs = `<span class="fsp-tabs" role="tablist">${[tr('fsp.tab.recent'), tr('fsp.tab.program')].map((l, i) => `<button type="button" role="tab" aria-selected="${(st.tabs[id] || 0) === i ? 'true' : 'false'}" data-fsp-tab="${id}" data-fsp-ti="${i}" class="${(st.tabs[id] || 0) === i ? 'fsp-on' : ''}">${escHtml(l)}</button>`).join('')}</span>`;
           }
           const cSub = getMatchedCommands();
           const fCnt = cSub.filter((c) => c.status === 'failed').length;
@@ -3627,8 +3637,8 @@
           meta = escHtml(tr('fsp.agent.activeSub', { n: ld.agents.length, cost: eff.hasAnyPriced ? formatUsd(subCost, 2) : tr('fsp.unpriced') }));
         } else if (id === 'tech-drawer') {
           const expAct = tier === 'S'
-            ? `<span class="fsp-lk" data-fsp-techexp="1">${escHtml(tr('fsp.expand'))}</span>`
-            : `<span class="fsp-lk" data-fsp-techexp="0">${escHtml(tr('fsp.collapse'))}</span>`;
+            ? `<span class="fsp-lk" role="button" tabindex="0" aria-expanded="false" data-fsp-techexp="1">${escHtml(tr('fsp.expand'))}</span>`
+            : `<span class="fsp-lk" role="button" tabindex="0" aria-expanded="true" data-fsp-techexp="0">${escHtml(tr('fsp.collapse'))}</span>`;
           const srcLbl = ld.contextStructure.isEstimated ? tr('fsp.estimatedBadge') : tr('fsp.hostDbBadge');
           meta = `<canvas class="fsp-hb" data-fsp-v="hb"></canvas> ${iw > 420 ? `${escHtml(srcLbl)} · #${st.refreshSeq} · ` : `#${st.refreshSeq} · `}${escHtml(summaryBriefText('tech-drawer'))} · ${expAct}`;
         }
@@ -6451,10 +6461,10 @@
         const cnt = act ? visCnt : (p.items?.length || 0);
         const pName = p.nameKey ? tr(p.nameKey) : p.name;
         const pDesc = p.descKey ? tr(p.descKey) : (p.desc || '');
-        html += `<button class="fsp-pbtn${act ? ' fsp-on' : ''}" type="button" data-fsp-preset="${escHtml(p.id)}" title="${escHtml(pDesc)}">`
+        html += `<button class="fsp-pbtn${act ? ' fsp-on' : ''}" type="button" aria-pressed="${act ? 'true' : 'false'}" data-fsp-preset="${escHtml(p.id)}" title="${escHtml(pDesc)}">`
           + `${escHtml(pName)}<span class="fsp-cntbadge">${cnt}</span>`
           + (act && st.modified ? '<i class="fsp-moddot"></i>' : '')
-          + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
+          + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" aria-label="${escHtml(tr('fsp.preset.delTip'))}" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
           + '</button>';
       }
       if (st.modified) {
@@ -6470,7 +6480,7 @@
         : tr('fsp.handoff.btn');
       const handoffTip = tr('fsp.handoff.tip');
       html += `<button class="fsp-gbtn fsp-handoff-btn${handoffActive ? ' fsp-handoff-ok' : ''}" type="button" data-fsp-act="copyhandoff" title="${escHtml(handoffTip)}">${escHtml(handoffLabel)}</button>`;
-      html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
+      html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" aria-expanded="${st.custOpen ? 'true' : 'false'}" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
       const guideTip = st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn');
       html += `<button class="fsp-gbtn fsp-gbtn-icon${!st.guideHidden ? ' fsp-on' : ''}" type="button" data-fsp-act="toggleguide" aria-label="${escHtml(guideTip)}" title="${escHtml(guideTip)}" aria-expanded="${st.guideHidden ? 'false' : 'true'}">?</button>`;
       pb.innerHTML = html;
@@ -6509,7 +6519,7 @@
       }
       fb.innerHTML = `<button id="fsp-fsback" type="button" data-fsp-act="exitfs">${escHtml(tr('fsp.fs.backFull'))}</button>`
         + `<span class="fsp-mu">${escHtml(tr('fsp.fs.switchLabel'))}</span>`
-        + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}">${escHtml(tr(m.titleKey))}</button>`).join('')
+        + FULL_PANEL_CARD_META.map((m) => `<button type="button" class="fsp-fspill${st.fsId === m.id ? ' fsp-on' : ''}" data-fsp-fsgo="${escHtml(m.id)}" aria-pressed="${st.fsId === m.id ? 'true' : 'false'}">${escHtml(tr(m.titleKey))}</button>`).join('')
         + `<span class="fsp-fstag">${escHtml(tr('fsp.fs.specTag'))}</span>`;
     }
 
@@ -6595,27 +6605,27 @@
       const spotTitle = (idleTipExtra && idleTipExtra !== 'fsp.fb.idleHint')
         ? `${spotBaseTip} · ${idleTipExtra}`
         : spotBaseTip;
-      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" title="${escHtml(spotTitle)}"><span aria-hidden="true">✦ </span>${escHtml(tr('fsp.spotlight.btn'))}</button>`;
+      const spotBtn = `<button type="button" class="fsp-spotbtn${st.spotlight ? ' fsp-on' : ''}" data-fsp-fb="spot" aria-pressed="${st.spotlight ? 'true' : 'false'}" title="${escHtml(spotTitle)}"><span aria-hidden="true">✦ </span>${escHtml(tr('fsp.spotlight.btn'))}</button>`;
       const hasAny = Boolean(st.winScope || st.chain.length || st.extras.length);
 
       let pathHtml = '';
       if (hasAny) {
-        pathHtml = `<span class="fsp-droot" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`;
+        pathHtml = `<span class="fsp-droot" role="button" tabindex="0" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`;
         if (st.winScope) {
-          pathHtml += `<span class="fsp-dsep">›</span><span class="fsp-wchip" data-fsp-fb="winopen"><i>◷ ${escHtml(kindLabel(st.winScope.k))}</i><b>${escHtml(formatScopeLabel(st.winScope))}</b><span class="fsp-x" data-fsp-fb="winrm">×</span></span>`;
+          pathHtml += `<span class="fsp-dsep">›</span><span class="fsp-wchip" role="button" tabindex="0" data-fsp-fb="winopen"><i>◷ ${escHtml(kindLabel(st.winScope.k))}</i><b>${escHtml(formatScopeLabel(st.winScope))}</b><span class="fsp-x" role="button" tabindex="0" aria-label="${escHtml(tr('fsp.close'))}" data-fsp-fb="winrm">×</span></span>`;
         }
         st.chain.forEach((c, idx) => {
           const isCur = idx === st.chain.length - 1;
-          pathHtml += `<span class="fsp-dsep">›</span><span class="fsp-dnode${isCur ? ' fsp-cur' : ''}" data-fsp-fb="chto:${idx}"><i>${idx + 1}·${escHtml(kindLabel(c.k))}</i>${escHtml(formatScopeLabel(c))}<span class="fsp-x" data-fsp-fb="chrm:${idx}">×</span></span>`;
+          pathHtml += `<span class="fsp-dsep">›</span><span class="fsp-dnode${isCur ? ' fsp-cur' : ''}" role="button" tabindex="0" data-fsp-fb="chto:${idx}"><i>${idx + 1}·${escHtml(kindLabel(c.k))}</i>${escHtml(formatScopeLabel(c))}<span class="fsp-x" role="button" tabindex="0" aria-label="${escHtml(tr('fsp.close'))}" data-fsp-fb="chrm:${idx}">×</span></span>`;
         });
         st.extras.forEach((c, idx) => {
-          pathHtml += `<span class="fsp-dsep">+</span><span class="fsp-dnode fsp-ext" data-fsp-fb="exrm:${idx}"><i>${escHtml(kindLabel(c.k))}</i>${escHtml(formatScopeLabel(c))}<span class="fsp-x">×</span></span>`;
+          pathHtml += `<span class="fsp-dsep">+</span><span class="fsp-dnode fsp-ext" role="button" tabindex="0" data-fsp-fb="exrm:${idx}"><i>${escHtml(kindLabel(c.k))}</i>${escHtml(formatScopeLabel(c))}<span class="fsp-x" aria-hidden="true">×</span></span>`;
         });
       }
 
       const sortBtn = sortStr ? `<button type="button" class="fsp-spill" data-fsp-fb="clrsort">${escHtml(tr('fsp.sortPill', { s: sortStr }))} ×</button>` : '';
       const rstBtn = hasAny ? `<button type="button" class="fsp-fbtn" data-fsp-fb="root">${escHtml(tr('fsp.reset'))}</button>` : '';
-      const drBtn = (st.chain.length || st.winScope) ? `<button type="button" class="fsp-fbtn fsp-dbtn" data-fsp-fb="dr">${escHtml(tr('fsp.drawer.btn'))} ${st.drawerOpen ? '▾' : '▸'}</button>` : '';
+      const drBtn = (st.chain.length || st.winScope) ? `<button type="button" class="fsp-fbtn fsp-dbtn" data-fsp-fb="dr" aria-expanded="${st.drawerOpen ? 'true' : 'false'}">${escHtml(tr('fsp.drawer.btn'))} ${st.drawerOpen ? '▾' : '▸'}</button>` : '';
       const hasActiveFilters = Boolean(pathHtml || sortBtn);
       fb.setAttribute('data-fsp-idle', hasActiveFilters ? 'false' : 'true');
       sc.innerHTML = spotBtn + (hasActiveFilters ? (pathHtml + sortBtn + rstBtn + drBtn) : '');
@@ -6631,9 +6641,28 @@
       const pop = qs('#fsp-custpop');
       if (!pop) return;
       toggleCls(pop, 'fsp-on', Boolean(st.custOpen));
+      pop.setAttribute?.('aria-hidden', st.custOpen ? 'false' : 'true');
       if (!st.custOpen) return;
       const prevListScroll = pop.querySelector('.fsp-clist')?.scrollTop || 0;
-      const prevInputVal = pop.querySelector('#fsp-cpname')?.value || '';
+      const prevInputEl = pop.querySelector('#fsp-cpname');
+      const prevInputVal = prevInputEl?.value || '';
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      let restoreSel = '';
+      let inputSelStart = null;
+      let inputSelEnd = null;
+      if (curActive && pop.contains?.(curActive)) {
+        if (curActive.id === 'fsp-cpname') {
+          restoreSel = '#fsp-cpname';
+          if (typeof curActive.selectionStart === 'number') inputSelStart = curActive.selectionStart;
+          if (typeof curActive.selectionEnd === 'number') inputSelEnd = curActive.selectionEnd;
+        } else if (curActive.dataset?.fspCtog) {
+          restoreSel = `.fsp-ctoggle[data-fsp-ctog="${curActive.dataset.fspCtog}"]`;
+        } else if (curActive.dataset?.fspCspan) {
+          restoreSel = `.fsp-spb[data-fsp-cspan="${curActive.dataset.fspCspan}"]`;
+        } else if (curActive.dataset?.fspAct) {
+          restoreSel = `[data-fsp-act="${curActive.dataset.fspAct}"]`;
+        }
+      }
       const btn = qs('#fsp-pbar .fsp-cbtn');
       const geom = positionOverlayInRoot(pop, btn, { preferredW: 448, minW: 260, align: 'right' });
       pop.setAttribute('data-compact', geom.width < 430 ? 'true' : 'false');
@@ -6650,10 +6679,13 @@
           + `<button type="button" class="fsp-ctoggle${c.vis ? ' fsp-on' : ''}" data-fsp-ctog="${escHtml(c.id)}" role="switch" aria-checked="${c.vis ? 'true' : 'false'}">`
           + `<i class="fsp-csq" aria-hidden="true"></i><b class="fsp-cname">${escHtml(cardTitle(c.id))}</b></button>`
           + `</div>`
-          + `<div class="fsp-spans">${spOpts.map(([v, l]) => `<button type="button" class="fsp-spb${c.vis && Math.abs(effSp - v) <= 1 ? ' fsp-on' : ''}" data-fsp-cspan="${escHtml(c.id)}:${v}">${escHtml(l)}</button>`).join('')}</div>`
+          + `<div class="fsp-spans">${spOpts.map(([v, l]) => {
+            const spOn = c.vis && Math.abs(effSp - v) <= 1;
+            return `<button type="button" class="fsp-spb${spOn ? ' fsp-on' : ''}" aria-pressed="${spOn ? 'true' : 'false'}" data-fsp-cspan="${escHtml(c.id)}:${v}">${escHtml(l)}</button>`;
+          }).join('')}</div>`
           + `</div>`;
       });
-      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32" value="${escHtml(prevInputVal)}"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
+      html += `</div><div class="fsp-csave"><input id="fsp-cpname" type="text" placeholder="${escHtml(tr('fsp.cust.savePh'))}" aria-label="${escHtml(tr('fsp.cust.savePh'))}" maxlength="32" value="${escHtml(prevInputVal)}"><button type="button" data-fsp-act="savepreset">${escHtml(tr('fsp.cust.saveBtn'))}</button></div>`;
       const restoreBuiltinTxt = tr('fsp.preset.restoreBuiltin');
       const hasDeletedBuiltin = Array.isArray(st.deletedBuiltinPresets) && st.deletedBuiltinPresets.length > 0;
       html += `<div class="fsp-cacts">`
@@ -6665,6 +6697,15 @@
       pop.innerHTML = html;
       const listEl = pop.querySelector('.fsp-clist');
       if (listEl && prevListScroll > 0) listEl.scrollTop = prevListScroll;
+      if (restoreSel) {
+        const nextFocusEl = pop.querySelector(restoreSel);
+        if (nextFocusEl) {
+          try { nextFocusEl.focus?.({ preventScroll: true }); } catch { }
+          if (restoreSel === '#fsp-cpname' && inputSelStart != null && inputSelEnd != null && typeof nextFocusEl.setSelectionRange === 'function') {
+            try { nextFocusEl.setSelectionRange(inputSelStart, inputSelEnd); } catch { }
+          }
+        }
+      }
     }
 
     const QCAT_KEYS = ['all', 'prompt', 'skill', 'file', 'cmd', 'ev', 'req'];
@@ -6729,16 +6770,29 @@
       return `${escHtml(s.slice(0, idx))}<mark>${escHtml(s.slice(idx, idx + lq.length))}</mark>${escHtml(s.slice(idx + lq.length))}`;
     };
 
+    function closeSearchPop() {
+      const pop = qs('#fsp-qpop');
+      pop?.classList?.remove('fsp-on');
+      const inp = qs('#fsp-q');
+      if (inp) {
+        inp.setAttribute?.('aria-expanded', 'false');
+        inp.removeAttribute?.('aria-activedescendant');
+      }
+    }
+
     function renderSearchPop(forceOpen = false) {
       const pop = qs('#fsp-qpop');
       const box = qs('#fsp-qbox');
       if (!pop || !box) return;
       toggleCls(box, 'fsp-has', Boolean(st.qStr));
-      if (!forceOpen && !pop.classList.contains('fsp-on')) return;
+      if (!forceOpen && !pop.classList.contains('fsp-on')) {
+        qs('#fsp-q')?.setAttribute?.('aria-expanded', 'false');
+        return;
+      }
       positionOverlayInRoot(pop, box, { preferredW: 440, minW: 260, align: 'left' });
       const items = buildSearchIndex(st.qStr, st.qCat);
       if (st.qAct >= items.length) st.qAct = Math.max(0, items.length - 1);
-      let html = `<div class="fsp-qcats">${QCAT_KEYS.map((ck) => `<span class="fsp-qcat${st.qCat === ck ? ' fsp-on' : ''}" data-fsp-qcat="${ck}">${escHtml(tr(`fsp.search.cat.${ck}`))}</span>`).join('')}</div>`;
+      let html = `<div class="fsp-qcats" role="tablist">${QCAT_KEYS.map((ck) => `<span class="fsp-qcat${st.qCat === ck ? ' fsp-on' : ''}" role="tab" tabindex="-1" aria-selected="${st.qCat === ck ? 'true' : 'false'}" data-fsp-qcat="${ck}">${escHtml(tr(`fsp.search.cat.${ck}`))}</span>`).join('')}</div>`;
       const grouped = new Map();
       items.forEach((it, idx) => {
         if (!grouped.has(it.grp)) grouped.set(it.grp, []);
@@ -6746,21 +6800,29 @@
       });
       for (const [gk, arr] of grouped.entries()) {
         html += `<div class="fsp-qsec">${escHtml(tr(`fsp.search.cat.${gk}`))} (${arr.length})</div>`;
-        html += arr.map((x) => `<div class="fsp-qi${x.idx === st.qAct ? ' fsp-act' : ''}" data-fsp-qi="${escHtml(x.f)}"><span class="fsp-qtag">${escHtml(x.tag)}</span><span class="fsp-qn">${highlightMatch(x.title, st.qStr)}</span><span class="fsp-qm">${highlightMatch(x.meta, st.qStr)}</span></div>`).join('');
+        html += arr.map((x) => `<div id="fsp-qi-${x.idx}" class="fsp-qi${x.idx === st.qAct ? ' fsp-act' : ''}" role="option" aria-selected="${x.idx === st.qAct ? 'true' : 'false'}" data-fsp-qi="${escHtml(x.f)}"><span class="fsp-qtag">${escHtml(x.tag)}</span><span class="fsp-qn">${highlightMatch(x.title, st.qStr)}</span><span class="fsp-qm">${highlightMatch(x.meta, st.qStr)}</span></div>`).join('');
       }
       if (!items.length && st.qStr.trim()) {
-        html += `<div class="fsp-qi fsp-act" data-fsp-qi="q:${escHtml(st.qStr.trim())}"><span class="fsp-qtag">${escHtml(tr('fsp.search.fullText'))}</span><span class="fsp-qn">${escHtml(st.qStr.trim())}</span><span class="fsp-qm">Enter</span></div>`;
+        html += `<div id="fsp-qi-fulltext" class="fsp-qi fsp-act" role="option" aria-selected="true" data-fsp-qi="q:${escHtml(st.qStr.trim())}"><span class="fsp-qtag">${escHtml(tr('fsp.search.fullText'))}</span><span class="fsp-qn">${escHtml(st.qStr.trim())}</span><span class="fsp-qm">Enter</span></div>`;
       }
       html += `<div class="fsp-qfoot"><span>${escHtml(tr('fsp.search.footHint'))}</span><span>Esc</span></div>`;
       pop.innerHTML = html;
       pop.classList.add('fsp-on');
+      const qInpEl = qs('#fsp-q');
+      if (qInpEl) {
+        qInpEl.setAttribute?.('aria-expanded', 'true');
+        const activeOptId = items.length ? `fsp-qi-${st.qAct}` : (st.qStr.trim() ? 'fsp-qi-fulltext' : '');
+        if (activeOptId) qInpEl.setAttribute?.('aria-activedescendant', activeOptId);
+        else qInpEl.removeAttribute?.('aria-activedescendant');
+      }
+      try { pop.querySelector?.('.fsp-qi.fsp-act')?.scrollIntoView?.({ block: 'nearest' }); } catch { }
     }
 
     function buildDrawerDetailHtml(node) {
       const ld = getLedger();
       const pal = getPalette();
-      const kv = (pairs) => `<div class="fsp-kv">${pairs.map(([k, v, f, cls]) => `<div${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span>${escHtml(k)}</span><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
-      const hbar = (pct, col, leftHtml, rightHtml, f) => `<div class="fsp-hr"${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span class="fsp-hr-l">${leftHtml}</span><div class="fsp-hb2"><i style="width:${(clampNum(pct, 0, 1) * 100).toFixed(1)}%;background:${col}"></i></div><span class="fsp-hr-r">${rightHtml}</span></div>`;
+      const kv = (pairs) => `<div class="fsp-kv">${pairs.map(([k, v, f, cls]) => `<div${f ? ` role="button" tabindex="0" data-fsp-f="${escHtml(f)}"` : ''}><span>${escHtml(k)}</span><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
+      const hbar = (pct, col, leftHtml, rightHtml, f) => `<div class="fsp-hr"${f ? ` role="button" tabindex="0" data-fsp-f="${escHtml(f)}"` : ''}><span class="fsp-hr-l">${leftHtml}</span><div class="fsp-hb2"><i style="width:${(clampNum(pct, 0, 1) * 100).toFixed(1)}%;background:${col}"></i></div><span class="fsp-hr-r">${rightHtml}</span></div>`;
       const miniHist = (vals, col, fmtMax) => {
         const clean = vals.filter((v) => Number.isFinite(v) && v >= 0);
         if (!clean.length) return '';
@@ -6980,7 +7042,7 @@
         const hlRange = extractRecentFileLineRange(fl);
         let html = `<div class="fsp-dt"><b>${escHtml(fl.basename)}</b><span class="fsp-mu">${escHtml(fl.primaryKind)}</span></div>`;
         html += `<div class="fsp-pv-bar" data-testid="fsp-file-actions">`
-          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
+          + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn${isExpanded ? ' fsp-on' : ''}" aria-expanded="${isExpanded ? 'true' : 'false'}" data-fsp-pv-act="toggle-file-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-toggle-preview">${escHtml(isExpanded ? tr('fsp.preview.hideSource') : tr('fsp.preview.showSource'))}</button>` : '')
           + (hasPath && revealLocalFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="reveal-file" data-fsp-pv-path="${escHtml(filePathStr)}" data-testid="fsp-file-reveal">${escHtml(tr('fsp.preview.reveal'))}</button>` : '')
           + (hasPath && isIdeBridgeFn() && openSessionFileInIdeFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="open-ide-file" data-fsp-pv-path="${escHtml(filePathStr)}">${escHtml(tr('fsp.preview.openInEditor'))}</button>` : '')
           + (readSessionFileFn ? `<button type="button" class="fsp-pv-btn" data-fsp-pv-act="copy-pv" data-fsp-pv-key="${escHtml(pvKey)}" data-testid="fsp-file-copy">${escHtml(tr('fsp.preview.copy'))}</button>` : '')
@@ -7495,12 +7557,22 @@
       if (!dr) return;
       const focus = activeFocusNode();
       const on = Boolean(st.drawerOpen && focus);
+      const wasOn = Boolean(st._wasDrawerOpen);
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      if (!wasOn && on) {
+        const rootEl = qs('#fsp-root');
+        if (curActive && rootEl?.contains?.(curActive) && !dr.contains?.(curActive)) {
+          st._drawerReturnEl = curActive;
+        }
+      }
+      st._wasDrawerOpen = on;
       const panelEl = getPanelEl();
       const hostW = (panelEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
       const canDock = on && hostW >= 1080;
       toggleCls(dr, 'fsp-on', on);
       toggleCls(dr, 'fsp-dock', canDock);
       toggleCls(dr, 'fsp-float', on && !canDock);
+      dr.setAttribute?.('aria-hidden', on ? 'false' : 'true');
       if (!on) {
         dr.style.top = '';
         dr.style.height = '';
@@ -7508,14 +7580,23 @@
         st.lastDrawerHeadHtml = '';
         st.lastDrawerCrumbHtml = '';
         st.lastDrawerBodyHtml = '';
+        if (wasOn && st._drawerReturnEl) {
+          const retEl = st._drawerReturnEl;
+          st._drawerReturnEl = null;
+          const focusInsideClosedDrawer = Boolean(curActive && dr.contains?.(curActive));
+          const focusDroppedToBody = !curActive || curActive === document?.body || curActive === document?.documentElement;
+          if ((focusInsideClosedDrawer || focusDroppedToBody) && retEl.isConnected !== false) {
+            try { retEl.focus?.({ preventScroll: true }); } catch { }
+          }
+        }
         return;
       }
       if (!canDock) {
         const rootEl = qs('#fsp-root');
         const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
         const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
-        const rootW = Math.max(260, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
-        const drW = Math.min(416, Math.max(260, rootW - 12));
+        const rootW = Math.max(220, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
+        const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
         const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
         const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
         const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
@@ -7543,9 +7624,9 @@
       const db = dr.querySelector('.fsp-db');
       if (dh) {
         const nextHeadHtml = `<span class="fsp-mu">${escHtml(depthLbl)}</span><b>${escHtml(formatScopeLabel(focus))}</b><span class="fsp-dsp"></span>`
-          + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
+          + (canIso ? `<button type="button" class="fsp-pin${st.isolate ? ' fsp-on' : ''}" aria-pressed="${st.isolate ? 'true' : 'false'}" data-fsp-fb="iso">${escHtml(st.isolate ? tr('fsp.drawer.isolated') : tr('fsp.drawer.isolate'))}</button>` : '')
           + (st.chain.length > 1 ? `<button type="button" data-fsp-fb="up">${escHtml(tr('fsp.drawer.up'))}</button>` : '')
-          + '<button type="button" data-fsp-fb="close">×</button>';
+          + '<button type="button" data-fsp-fb="close" aria-label="Close" title="Esc">×</button>';
         if (st.lastDrawerHeadHtml !== nextHeadHtml || dh.innerHTML === '') {
           st.lastDrawerHeadHtml = nextHeadHtml;
           dh.innerHTML = nextHeadHtml;
@@ -7558,9 +7639,9 @@
         if (dmode.textContent !== nextModeText) dmode.textContent = nextModeText;
       }
       if (dcrumb) {
-        const nextCrumbHtml = `<span class="fsp-dc" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
-          + (st.winScope ? `<span class="fsp-mu">›</span><span class="fsp-dc${!st.chain.length ? ' fsp-cur' : ''}" data-fsp-fb="winonly">◷ ${escHtml(formatScopeLabel(st.winScope))}</span>` : '')
-          + st.chain.map((x, i) => `<span class="fsp-mu">›</span><span class="fsp-dc${i === st.chain.length - 1 ? ' fsp-cur' : ''}" data-fsp-fb="chto:${i}">${i + 1}.${escHtml(kindLabel(x.k))} ${escHtml(formatScopeLabel(x))}</span>`).join('');
+        const nextCrumbHtml = `<span class="fsp-dc" role="button" tabindex="0" data-fsp-fb="root">${escHtml(tr('fsp.all'))}</span>`
+          + (st.winScope ? `<span class="fsp-mu">›</span><span class="fsp-dc${!st.chain.length ? ' fsp-cur' : ''}" role="button" tabindex="0" data-fsp-fb="winonly">◷ ${escHtml(formatScopeLabel(st.winScope))}</span>` : '')
+          + st.chain.map((x, i) => `<span class="fsp-mu">›</span><span class="fsp-dc${i === st.chain.length - 1 ? ' fsp-cur' : ''}" role="button" tabindex="0" data-fsp-fb="chto:${i}">${i + 1}.${escHtml(kindLabel(x.k))} ${escHtml(formatScopeLabel(x))}</span>`).join('');
         if (st.lastDrawerCrumbHtml !== nextCrumbHtml || dcrumb.innerHTML === '') {
           st.lastDrawerCrumbHtml = nextCrumbHtml;
           dcrumb.innerHTML = nextCrumbHtml;
@@ -7800,6 +7881,10 @@
 
     function setFullscreen(id) {
       const panelEl = getPanelEl();
+      const prevFsId = st.fsId;
+      const liveRoot = qs('#fsp-root');
+      const curActive = getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null);
+      const shouldSyncFocus = Boolean(curActive && liveRoot && liveRoot.contains?.(curActive));
       if (!id || id === st.fsId) {
         st.fsId = null;
         renderFsBar();
@@ -7813,6 +7898,12 @@
         layout(true);
       }
       renderDrawer();
+      if (shouldSyncFocus) {
+        const focusCardId = st.fsId || prevFsId;
+        if (focusCardId) {
+          try { qs(`.fsp-card[data-fsp-id="${focusCardId}"] .fsp-fsbtn`)?.focus?.({ preventScroll: true }); } catch { }
+        }
+      }
     }
 
     function setCardSpanSmart(cid, sp) {
@@ -8356,7 +8447,11 @@
           else if (act === 'try3') loadPreset('triad', { persist: true });
           else if (act === 'opencust') { st.custOpen = !st.custOpen; renderPresetBar(); renderCustPopover(); }
           else if (act === 'closecust') { st.custOpen = false; renderPresetBar(); renderCustPopover(); }
-          else if (act === 'hideguide') { st.guideHidden = true; st.guideOpen = false; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
+          else if (act === 'hideguide') {
+            st.guideHidden = true; st.guideOpen = false;
+            renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true);
+            try { qs('#fsp-pbar [data-fsp-act="toggleguide"]')?.focus?.({ preventScroll: true }); } catch { }
+          }
           else if (act === 'toggleguide') { st.guideHidden = !st.guideHidden; st.guideOpen = !st.guideHidden; renderGuideBar(); renderPresetBar(); layout(false); persistLayout(true); }
           else if (act === 'resetpreset') loadPreset(st.presetId, { persist: true });
           else if (act === 'restorebuiltin') {
@@ -8478,7 +8573,7 @@
           st.qStr = '';
           const qInp = qs('#fsp-q');
           if (qInp) qInp.value = '';
-          qs('#fsp-qpop')?.classList?.remove('fsp-on');
+          closeSearchPop();
           applyAction(f, { fromDrawer: false, openDrawer: true, fromSearch: true });
           return;
         }
@@ -8514,7 +8609,7 @@
           return;
         }
 
-        if (!target.closest?.('#fsp-qbox') && !target.closest?.('#fsp-qpop')) qs('#fsp-qpop')?.classList?.remove('fsp-on');
+        if (!target.closest?.('#fsp-qbox') && !target.closest?.('#fsp-qpop')) closeSearchPop();
         if (!target.closest?.('#fsp-custpop') && !target.closest?.('.fsp-cbtn') && st.custOpen) {
           st.custOpen = false; renderPresetBar(); renderCustPopover();
         }
@@ -8522,7 +8617,17 @@
         const tabBtn = target.closest?.('[data-fsp-tab]');
         if (tabBtn) { e.stopPropagation(); st.tabs[tabBtn.dataset.fspTab] = Number(tabBtn.dataset.fspTi) || 0; layout(false); return; }
         const openBtn = target.closest?.('[data-fsp-open]');
-        if (openBtn) { e.stopPropagation(); st.openSummaryId = st.openSummaryId === openBtn.dataset.fspOpen ? null : openBtn.dataset.fspOpen; layout(false); return; }
+        if (openBtn) {
+          e.stopPropagation();
+          const targetOpenId = openBtn.dataset.fspOpen;
+          const hadFocus = (getShadowRoot()?.activeElement || (typeof document !== 'undefined' ? document.activeElement : null)) === openBtn;
+          st.openSummaryId = st.openSummaryId === targetOpenId ? null : targetOpenId;
+          layout(false);
+          if (hadFocus && targetOpenId) {
+            try { qs(`.fsp-sumb[data-fsp-open="${targetOpenId}"]`)?.focus?.({ preventScroll: true }); } catch { }
+          }
+          return;
+        }
 
         const pvBtn = target.closest?.('[data-fsp-pv-act]');
         if (pvBtn) {
@@ -8619,10 +8724,205 @@
 
       // 点击委托：#fsp-root 与 #fsp-pbar（合并入顶栏后独立于 #fsp-root）共用处理函数
       addL(root, 'click', handleFspClick);
+      addL(root, 'keydown', (e) => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          const ctog = e.target?.closest?.('#fsp-custpop .fsp-ctoggle[data-fsp-ctog]');
+          if (ctog) {
+            const cid = ctog.dataset.fspCtog;
+            const curIdx = st.cardsCfg.findIndex((c) => c.id === cid);
+            const nextIdx = curIdx + (e.key === 'ArrowUp' ? -1 : 1);
+            if (curIdx >= 0 && nextIdx >= 0 && nextIdx < st.cardsCfg.length) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (reorderCardByIndex(curIdx, nextIdx)) {
+                try { qs(`#fsp-custpop .fsp-ctoggle[data-fsp-ctog="${cid}"]`)?.focus?.({ preventScroll: true }); } catch { }
+              }
+            }
+            return;
+          }
+        }
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.target?.id === 'fsp-cpname' && e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          qs('#fsp-custpop [data-fsp-act="savepreset"]')?.click?.();
+          return;
+        }
+        const fbChip = e.target?.closest?.('#fsp-fbar [role="button"][data-fsp-fb]');
+        if (fbChip && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          fbChip.click();
+          return;
+        }
+        const sortTh = e.target?.closest?.('th[data-fsp-sort]');
+        if (sortTh && (e.key === 'Enter' || e.key === ' ')) {
+          const [tid, colKey] = String(sortTh.dataset.fspSort || '').split(':');
+          if (tid && colKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSort(tid, colKey);
+          }
+          return;
+        }
+        const fRow = e.target?.closest?.('tr[data-fsp-f]');
+        if (fRow) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            applyAction(fRow.dataset.fspF, { fromDrawer: Boolean(fRow.closest?.('#fsp-drawer')), shift: e.shiftKey });
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const tbody = fRow.parentElement;
+            const rows = tbody ? Array.from(tbody.querySelectorAll('tr[data-fsp-f]')) : [];
+            const idx = rows.indexOf(fRow);
+            if (idx >= 0 && rows.length > 1) {
+              e.preventDefault();
+              const next = Math.max(0, Math.min(rows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+              rows[next]?.focus?.({ preventScroll: true });
+            }
+            return;
+          }
+        }
+        const cardTabBtn = e.target?.closest?.('.fsp-tabs [role="tab"]');
+        if (cardTabBtn && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          const tabList = cardTabBtn.closest('.fsp-tabs');
+          const tabs = tabList ? Array.from(tabList.querySelectorAll('[role="tab"]:not([disabled])')) : [];
+          const curIdx = tabs.indexOf(cardTabBtn);
+          if (curIdx >= 0 && tabs.length > 1) {
+            e.preventDefault();
+            e.stopPropagation();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? tabs.length - 1
+                : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
+            const nextBtn = tabs[nextIdx];
+            if (nextBtn) {
+              const tabCardId = nextBtn.dataset.fspTab;
+              const tabTi = nextBtn.dataset.fspTi;
+              const trWin = nextBtn.dataset.fspTrwin;
+              nextBtn.click();
+              const focusSel = tabCardId
+                ? `.fsp-tabs [data-fsp-tab="${tabCardId}"][data-fsp-ti="${tabTi}"]`
+                : (trWin !== undefined ? `.fsp-tabs [data-fsp-trwin="${trWin}"]` : '');
+              if (focusSel) {
+                try { qs(focusSel)?.focus?.({ preventScroll: true }); } catch { }
+              }
+            }
+          }
+          return;
+        }
+        const kpiCell = e.target?.closest?.('.fsp-k > div[data-fsp-kp]');
+        if (kpiCell) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (kpiCell.dataset.fspF) {
+              applyAction(kpiCell.dataset.fspF, { fromDrawer: false, shift: e.shiftKey });
+              try { qs(`.fsp-k > div[data-fsp-kp="${kpiCell.dataset.fspKp}"]`)?.focus?.({ preventScroll: true }); } catch { }
+            }
+            return;
+          }
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+            const kGrid = kpiCell.parentElement;
+            const cells = kGrid ? Array.from(kGrid.querySelectorAll('div[data-fsp-kp]')) : [];
+            const idx = cells.indexOf(kpiCell);
+            if (idx >= 0 && cells.length > 1) {
+              e.preventDefault();
+              const nextIdx = e.key === 'Home'
+                ? 0
+                : (e.key === 'End'
+                  ? cells.length - 1
+                  : (idx + (e.key === 'ArrowRight' ? 1 : -1) + cells.length) % cells.length);
+              cells[nextIdx]?.focus?.({ preventScroll: true });
+            }
+            return;
+          }
+        }
+        const techExpEl = e.target?.closest?.('.fsp-lk[data-fsp-techexp]');
+        if (techExpEl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          techExpEl.click();
+          try { qs('.fsp-lk[data-fsp-techexp]')?.focus?.({ preventScroll: true }); } catch { }
+          return;
+        }
+        const roleBtnScope = e.target?.closest?.('[role="button"][data-fsp-f]');
+        if (roleBtnScope && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyAction(roleBtnScope.dataset.fspF, { fromDrawer: Boolean(roleBtnScope.closest?.('#fsp-drawer')), shift: e.shiftKey });
+          return;
+        }
+        const sumbBtn = e.target?.closest?.('.fsp-sumb[data-fsp-open]');
+        if (sumbBtn && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+          const allSumb = Array.from(root.querySelectorAll('.fsp-sumb[data-fsp-open]'));
+          const sIdx = allSumb.indexOf(sumbBtn);
+          if (sIdx >= 0 && allSumb.length > 1) {
+            e.preventDefault();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? allSumb.length - 1
+                : (sIdx + (e.key === 'ArrowDown' ? 1 : -1) + allSumb.length) % allSumb.length);
+            allSumb[nextIdx]?.focus?.({ preventScroll: true });
+          }
+          return;
+        }
+        const crumbEl = e.target?.closest?.('.fsp-dc[data-fsp-fb]');
+        if (crumbEl && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          e.stopPropagation();
+          crumbEl.click();
+          return;
+        }
+        const fsBtn = e.target?.closest?.('#fsp-fsbar button');
+        if (fsBtn && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+          const fsBar = qs('#fsp-fsbar');
+          const btns = fsBar ? Array.from(fsBar.querySelectorAll('button:not([disabled])')) : [];
+          const curIdx = btns.indexOf(fsBtn);
+          if (curIdx >= 0 && btns.length > 1) {
+            e.preventDefault();
+            const nextIdx = e.key === 'Home'
+              ? 0
+              : (e.key === 'End'
+                ? btns.length - 1
+                : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+            btns[nextIdx]?.focus?.({ preventScroll: true });
+          }
+        }
+      });
       if (pbar) {
         addL(pbar, 'click', (e) => {
           if (root.contains(pbar)) return;
           handleFspClick(e);
+        });
+        addL(pbar, 'keydown', (e) => {
+          if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            const pbtn = e.target?.closest?.('.fsp-pbtn[data-fsp-preset]');
+            const delSpan = pbtn?.querySelector?.('[data-fsp-delpreset]');
+            if (delSpan) {
+              e.preventDefault();
+              e.stopPropagation();
+              delSpan.click();
+              try { qs('#fsp-pbar .fsp-pbtn.fsp-on')?.focus?.({ preventScroll: true }); } catch { }
+            }
+            return;
+          }
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          const btns = Array.from(pbar.querySelectorAll('button:not([disabled])'));
+          const curIdx = btns.indexOf(e.target?.closest?.('button'));
+          if (curIdx < 0 || btns.length < 2) return;
+          e.preventDefault();
+          const nextIdx = e.key === 'Home'
+            ? 0
+            : (e.key === 'End'
+              ? btns.length - 1
+              : (curIdx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+          btns[nextIdx]?.focus?.({ preventScroll: true });
         });
       }
       if (sr) {
@@ -9144,25 +9444,52 @@
         addL(qInp, 'focus', () => renderSearchPop(true));
         addL(qInp, 'keydown', (e) => {
           const pop = qs('#fsp-qpop');
+          if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const cIdx = Math.max(0, QCAT_KEYS.indexOf(st.qCat));
+            const nextIdx = (cIdx + (e.key === 'ArrowRight' ? 1 : -1) + QCAT_KEYS.length) % QCAT_KEYS.length;
+            st.qCat = QCAT_KEYS[nextIdx];
+            st.qAct = 0;
+            renderSearchPop(true);
+            return;
+          }
+          if (e.key === 'Tab') {
+            closeSearchPop();
+            return;
+          }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!pop?.classList?.contains('fsp-on')) {
+              renderSearchPop(true);
+              return;
+            }
+            const items = Array.from(pop?.querySelectorAll?.('.fsp-qi') || []);
+            if (items.length) {
+              st.qAct = e.key === 'ArrowDown'
+                ? (st.qAct + 1) % items.length
+                : (st.qAct - 1 + items.length) % items.length;
+              renderSearchPop(true);
+            }
+            return;
+          }
           const items = Array.from(pop?.querySelectorAll?.('.fsp-qi') || []);
-          if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) { st.qAct = (st.qAct + 1) % items.length; renderSearchPop(true); } }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { st.qAct = (st.qAct - 1 + items.length) % items.length; renderSearchPop(true); } }
-          else if (e.key === 'Enter') {
+          if (e.key === 'Enter') {
             e.preventDefault();
             const act = items[st.qAct];
             if (act) {
               const f = act.dataset.fspQi;
-              st.qStr = ''; qInp.value = ''; pop?.classList?.remove('fsp-on');
+              st.qStr = ''; qInp.value = ''; closeSearchPop();
               applyAction(f, { openDrawer: true, fromSearch: true });
             } else if (st.qStr.trim()) {
               const v = st.qStr.trim();
-              st.qStr = ''; qInp.value = ''; pop?.classList?.remove('fsp-on');
+              st.qStr = ''; qInp.value = ''; closeSearchPop();
               applyAction(`q:${v}`, { openDrawer: true, fromSearch: true });
             }
           } else if (e.key === 'Escape') {
             e.stopPropagation();
             if (st.qStr) { st.qStr = ''; qInp.value = ''; renderSearchPop(true); }
-            else { pop?.classList?.remove('fsp-on'); qInp.blur(); }
+            else { closeSearchPop(); qInp.blur(); }
           }
         });
       }
@@ -9176,6 +9503,53 @@
 
       const consumedEscEvents = typeof WeakSet === 'function' ? new WeakSet() : null;
 
+      const cancelActivePointerGestures = () => {
+        let canceled = false;
+        if (st.mrz) {
+          st.mrz.cardEl?.classList?.remove('fsp-resizing');
+          root.classList.remove('fsp-no-card-anim');
+          st.mrz = null;
+          showMagGuides(null, null, null, 0, 0);
+          canceled = true;
+        }
+        if (st.custDrag) {
+          const cd = st.custDrag;
+          if (cd.longPressTimer) clearTimeout(cd.longPressTimer);
+          st.custDrag = null;
+          if (cd.rowEl) {
+            cd.rowEl.classList.remove('fsp-crow-dragging');
+            cd.rowEl.style.transform = '';
+          }
+          const pop = qs('#fsp-custpop');
+          pop?.classList?.remove('fsp-cust-dragging');
+          pop?.querySelectorAll?.('.fsp-crow-drop-before, .fsp-crow-drop-after')?.forEach?.((el) => {
+            el.classList.remove('fsp-crow-drop-before', 'fsp-crow-drop-after');
+          });
+          canceled = true;
+        }
+        if (st.mdrag) {
+          const { id, overId, longPressTimer } = st.mdrag;
+          if (longPressTimer) clearTimeout(longPressTimer);
+          st.mdrag = null;
+          hideDragGhost();
+          root.classList.remove('fsp-no-card-anim');
+          st.cardEls[id]?.classList?.remove('fsp-dragging');
+          if (overId) st.cardEls[overId]?.classList?.remove('fsp-dropover');
+          canceled = true;
+        }
+        if (st.brush.on) {
+          const bcv = st.brush.cv;
+          st.brush.on = false;
+          st.brush.moved = false;
+          st.brush.lbl = '';
+          root.classList.remove('fsp-brushing');
+          if (bcv?.isConnected) drawSingleCanvas(bcv);
+          canceled = true;
+        }
+        if (canceled) flushPendingUpdateIfIdle();
+        return canceled;
+      };
+
       function consumeEscape(ev) {
         if (ev && consumedEscEvents && consumedEscEvents.has(ev)) return true;
         const panelEl = getPanelEl();
@@ -9185,9 +9559,12 @@
           if (ev && consumedEscEvents) consumedEscEvents.add(ev);
           return true;
         };
+        if (cancelActivePointerGestures()) {
+          return markConsumed();
+        }
         const pop = qs('#fsp-qpop');
         if (pop?.classList?.contains('fsp-on')) {
-          pop.classList.remove('fsp-on');
+          closeSearchPop();
           return markConsumed();
         }
         const activeEl = getShadowRoot()?.activeElement || document?.activeElement;
@@ -9202,6 +9579,7 @@
           st.custOpen = false;
           renderPresetBar();
           renderCustPopover();
+          try { qs('#fsp-pbar .fsp-cbtn')?.focus?.({ preventScroll: true }); } catch { }
           return markConsumed();
         }
         if (st.guideOpen && !st.guideHidden) {
@@ -9211,6 +9589,7 @@
           renderPresetBar();
           layout(false);
           persistLayout(true);
+          try { qs('#fsp-pbar [data-fsp-act="toggleguide"]')?.focus?.({ preventScroll: true }); } catch { }
           return markConsumed();
         }
         if (st.drawerOpen && st.chain.length > 1) { st.chain.pop(); notifyChanged(); return markConsumed(); }
@@ -9224,6 +9603,7 @@
       }
 
       st.consumeEscape = consumeEscape;
+      st.cancelActivePointerGestures = cancelActivePointerGestures;
 
       // 快捷键：/、Ctrl+K、H 重点强调、Esc 逐层回退
       const onKeyDown = (e) => {
@@ -9247,6 +9627,44 @@
           toggleSpotlight();
           return;
         }
+        // 全屏单卡模式 Alt+ArrowLeft / Alt+ArrowRight 顺滑切换 12 张卡
+        if (e.altKey && !e.ctrlKey && !e.metaKey && !inInput && st.fsId && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          const idx = FULL_PANEL_CARD_META.findIndex((m) => m.id === st.fsId);
+          if (idx >= 0) {
+            e.preventDefault();
+            const delta = e.key === 'ArrowRight' ? 1 : -1;
+            const nextMeta = FULL_PANEL_CARD_META[(idx + delta + FULL_PANEL_CARD_META.length) % FULL_PANEL_CARD_META.length];
+            if (nextMeta && nextMeta.id !== st.fsId) setFullscreen(nextMeta.id);
+            return;
+          }
+        }
+        // 抽屉聚焦 req / step 时，[ / ] 快速切换上一笔/下一笔请求或步进
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && !inInput && st.drawerOpen && (e.key === '[' || e.key === ']')) {
+          const focus = activeFocusNode();
+          const ld = getLedger();
+          const dir = e.key === ']' ? 1 : -1;
+          if (focus && focus.k === 'req' && Array.isArray(ld?.requests) && ld.requests.length > 1) {
+            const asc = [...ld.requests].sort((a, b) => a.n - b.n);
+            const pos = asc.findIndex((r) => String(r.n) === String(focus.v));
+            const nextPos = pos >= 0 ? Math.max(0, Math.min(asc.length - 1, pos + dir)) : 0;
+            const nextReq = asc[nextPos];
+            if (nextReq && String(nextReq.n) !== String(focus.v)) {
+              e.preventDefault();
+              applyAction(`req:${nextReq.n}`, { fromDrawer: true, navSibling: true });
+              return;
+            }
+          } else if (focus && focus.k === 'step' && Array.isArray(ld?.steps) && ld.steps.length > 1) {
+            const asc = [...ld.steps].sort((a, b) => a.s - b.s);
+            const pos = asc.findIndex((s) => String(s.s) === String(focus.v));
+            const nextPos = pos >= 0 ? Math.max(0, Math.min(asc.length - 1, pos + dir)) : 0;
+            const nextStep = asc[nextPos];
+            if (nextStep && String(nextStep.s) !== String(focus.v)) {
+              e.preventDefault();
+              applyAction(`step:${nextStep.s}`, { fromDrawer: true, navSibling: true });
+              return;
+            }
+          }
+        }
         if (e.key !== 'Escape') return;
         if (e.defaultPrevented || (consumedEscEvents && consumedEscEvents.has(e))) return;
         if (consumeEscape(e)) {
@@ -9266,6 +9684,7 @@
         addL(window, 'pointercancel', onWinPointerUp);
         addL(window, 'mousemove', onWinMouseMove);
         addL(window, 'mouseup', onWinMouseUp);
+        addL(window, 'blur', cancelActivePointerGestures);
         addL(window, 'keydown', onKeyDown);
       }
       if (typeof document !== 'undefined') {
@@ -9781,6 +10200,7 @@
     function dispose() {
       st.disposed = true;
       st.isLiveResizing = false;
+      try { st.cancelActivePointerGestures?.(); } catch { }
       stopLiveMotionLoop();
       if (st.resizeAnimClearTimer) {
         clearTimeout(st.resizeAnimClearTimer);

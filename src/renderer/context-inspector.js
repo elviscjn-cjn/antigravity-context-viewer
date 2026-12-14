@@ -370,7 +370,9 @@ function omCtxEnsureStyles(containerEl) {
       --om-surface: rgba(148, 163, 184, 0.06);
       --om-border: var(--border, rgba(148, 163, 184, 0.18));
       --om-text: var(--foreground, #ececef);
-      --om-muted: var(--muted-foreground, #94a3b8);
+      --om-muted: var(--muted-foreground, color-mix(in srgb, var(--om-text) 72%, transparent));
+      container-type: inline-size;
+      container-name: deck om-ctx;
       height: 100%;
       width: 100%;
       overflow-y: auto;
@@ -389,7 +391,7 @@ function omCtxEnsureStyles(containerEl) {
       flex-direction: column;
       gap: 12px;
     }
-    .om-ctx-scroll{container:deck / inline-size;--om-mint:#5dd9b7;--om-blue:#87b2ff;--om-gold:#f6bc71;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+    .om-ctx-scroll{--om-mint:#5dd9b7;--om-blue:#87b2ff;--om-gold:#f6bc71;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
     .om-ctx-scroll[data-theme=light]{--om-mint:#00795e;--om-blue:#245fc8;--om-gold:#985400;--om-bg:var(--background,#f8fafc);--om-text:var(--foreground,#142338);--om-muted:#546377;--om-card:var(--card,#fff)}
     .om-ctx-scroll *{box-sizing:border-box;min-width:0}
     .om-ctx-scroll>*{flex:none}
@@ -452,6 +454,25 @@ function omCtxEnsureStyles(containerEl) {
       .om-load{grid-template-columns:1fr 20px 36px 56px}
       .om-pulse{grid-template-columns:56px 1fr auto 54px;font-size:11px}
     }
+    .om-ctx-kpi-box {
+      background: var(--om-surface);
+      border: 1px solid var(--om-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      min-width: 0;
+    }
+    .om-ctx-kpi-num {
+      font-size: 17px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--om-text);
+      line-height: 1.2;
+    }
+    .om-ctx-kpi-lbl {
+      font-size: 10.5px;
+      color: var(--om-muted);
+      margin-top: 2px;
+    }
     .om-ctx-seg-group {
       display: inline-flex;
       align-items: center;
@@ -475,6 +496,16 @@ function omCtxEnsureStyles(containerEl) {
       background: color-mix(in srgb, var(--om-accent) 20%, transparent);
       color: var(--om-text);
       font-weight: 600;
+    }
+    .om-pulse:focus-visible,
+    .om-load:focus-visible,
+    .om-source:focus-visible,
+    .om-ctx-tbar:focus-visible,
+    .om-ctx-btn:focus-visible,
+    .om-ctx-seg-btn:focus-visible,
+    .om-ctx-timeline-chart:focus-visible {
+      outline: 1.5px solid var(--om-accent);
+      outline-offset: 1px;
     }
     .om-ctx-list {
       display: flex;
@@ -563,6 +594,12 @@ function omCtxEnsureStyles(containerEl) {
       outline: none;
       box-shadow: none;
       border-color: var(--om-border);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .om-ctx-scroll *, .om-ctx-scroll *::before, .om-ctx-scroll *::after {
+        animation: none !important;
+        transition: none !important;
+      }
     }
   `;
   target.appendChild(st);
@@ -827,28 +864,185 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
   scrollRoot.setAttribute('data-om-view-scroll', 'context');
   containerEl.replaceChildren(scrollRoot);
 
-  function renderAll() {
+  function captureFocusSnapshot() {
+    if (st._pendingFocusSeg) {
+      const pending = st._pendingFocusSeg;
+      st._pendingFocusSeg = null;
+      return { kind: 'seg', group: pending.group, val: pending.val };
+    }
+    const rootNode = typeof scrollRoot.getRootNode === 'function' ? scrollRoot.getRootNode() : null;
+    const activeEl = (rootNode && rootNode.activeElement) || doc.activeElement || null;
+    if (!activeEl) return null;
+    const isInside = typeof scrollRoot.contains === 'function' ? scrollRoot.contains(activeEl) : false;
+    if (!isInside) return null;
+    if (activeEl.getAttribute?.('data-om-ctx-cmd-search') === 'true') {
+      return {
+        kind: 'cmdSearch',
+        selStart: typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null,
+        selEnd: typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null
+      };
+    }
+    const segGroup = activeEl.getAttribute?.('data-om-seg-group');
+    const segVal = activeEl.getAttribute?.('data-om-seg-val');
+    if (segGroup) {
+      return { kind: 'seg', group: segGroup, val: segVal || '' };
+    }
+    const treeKey = activeEl.getAttribute?.('data-om-tree-key');
+    if (treeKey) {
+      return { kind: 'tree', key: treeKey };
+    }
+    const treemapKey = activeEl.getAttribute?.('data-om-treemap-key');
+    if (treemapKey) {
+      return { kind: 'treemap', key: treemapKey };
+    }
+    const ogKey = activeEl.getAttribute?.('data-om-og-key');
+    if (ogKey) {
+      return { kind: 'ogItem', key: ogKey };
+    }
+    return null;
+  }
+
+  function restoreFocusSnapshot(focusSnap) {
+    if (!focusSnap || typeof scrollRoot.querySelector !== 'function') return;
+    if (focusSnap.kind === 'cmdSearch') {
+      const nextInp = scrollRoot.querySelector('[data-om-ctx-cmd-search="true"]');
+      if (!nextInp) return;
+      try { nextInp.focus?.({ preventScroll: true }); } catch { }
+      if (focusSnap.selStart != null && focusSnap.selEnd != null && typeof nextInp.setSelectionRange === 'function') {
+        const maxLen = String(nextInp.value || '').length;
+        const s = Math.max(0, Math.min(maxLen, focusSnap.selStart));
+        const e = Math.max(s, Math.min(maxLen, focusSnap.selEnd));
+        try { nextInp.setSelectionRange(s, e); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'seg' && focusSnap.group) {
+      const candidates = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll(`[data-om-seg-group="${focusSnap.group}"]`))
+        : [];
+      const targetBtn = candidates.find((el) => el.getAttribute?.('data-om-seg-val') === focusSnap.val)
+        || candidates.find((el) => el.getAttribute?.('aria-pressed') === 'true')
+        || candidates[0];
+      if (targetBtn) {
+        try { targetBtn.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'tree' && focusSnap.key) {
+      const nodes = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-tree-key]'))
+        : [];
+      const targetTree = nodes.find((el) => el.getAttribute?.('data-om-tree-key') === focusSnap.key);
+      if (targetTree) {
+        try { targetTree.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'treemap' && focusSnap.key) {
+      const cells = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-treemap-key]'))
+        : [];
+      const targetCell = cells.find((el) => el.getAttribute?.('data-om-treemap-key') === focusSnap.key);
+      if (targetCell) {
+        try { targetCell.focus?.({ preventScroll: true }); } catch { }
+      }
+      return;
+    }
+    if (focusSnap.kind === 'ogItem' && focusSnap.key) {
+      const ogItems = typeof scrollRoot.querySelectorAll === 'function'
+        ? Array.from(scrollRoot.querySelectorAll('[data-om-og-key]'))
+        : [];
+      const targetOg = ogItems.find((el) => el.getAttribute?.('data-om-og-key') === focusSnap.key);
+      if (targetOg) {
+        try { targetOg.focus?.({ preventScroll: true }); } catch { }
+      }
+    }
+  }
+
+  function buildUpdateSignature(snap) {
+    const lastPt = snap.stepPoints.length ? snap.stepPoints[snap.stepPoints.length - 1] : null;
+    const dbView = snap.dbContextView;
+    const dbSig = dbView
+      ? `${dbView.total || 0}:${dbView.used || 0}:${Array.isArray(dbView.groups) ? dbView.groups.map((g) => `${g.key}=${g.tokens}`).join(',') : ''}`
+      : '';
+    return [
+      st.lang,
+      st.data?.route || '',
+      st.opts?.theme || 'dark',
+      st.opts?.stream ? '1' : '0',
+      snap.version,
+      snap.modelLabel,
+      snap.usedTokens,
+      snap.budgetTokens,
+      snap.estimatedSum,
+      snap.turnsCount,
+      snap.stepsCount,
+      snap.repliesCount,
+      snap.totalTok,
+      snap.freshIn,
+      snap.cacheRead,
+      snap.outputTok,
+      snap.events.length,
+      snap.files.length,
+      snap.commands.length,
+      lastPt ? `${lastPt.stepIndex}:${lastPt.actualTokens}:${lastPt.outputTokens}:${lastPt.timestamp || ''}` : '',
+      dbSig
+    ].join('|');
+  }
+
+  function renderAll(prebuiltSnap = null) {
     if (st.disposed) return;
-    scrollRoot.setAttribute('data-theme',st.opts.theme || 'dark');
+    const focusSnap = captureFocusSnapshot();
+    scrollRoot.setAttribute('data-theme', st.opts.theme || 'dark');
     const copy = { ...omCtxGetCopy(st.lang) };
-    if (typeof t === 'function') Object.assign(copy,{
-      headroom:t('deck.headroom'), ballast:t('deck.ballast'), live:t('deck.live'),
-      ledger:t('deck.ledger'), lens:t('deck.lens'), stream:t('deck.stream')
+    if (typeof t === 'function') Object.assign(copy, {
+      headroom: t('deck.headroom'), ballast: t('deck.ballast'), live: t('deck.live'),
+      ledger: t('deck.ledger'), lens: t('deck.lens'), stream: t('deck.stream')
     });
-    const snap = omCtxBuildSnapshot(st.data, st.opts);
+    const snap = prebuiltSnap || omCtxBuildSnapshot(st.data, st.opts);
+    st._lastUpdateSig = buildUpdateSignature(snap);
+    st._renderCount = (st._renderCount || 0) + 1;
     const prevScrollTop = scrollRoot.scrollTop;
 
     const frag = doc.createDocumentFragment();
 
-    const mkSeg = (pairs, curVal, onPick) => {
+    const mkSeg = (pairs, curVal, onPick, segGroupKey = '') => {
       const grp = doc.createElement('div');
       grp.className = 'om-ctx-seg-group';
+      grp.setAttribute('role', 'group');
+      const segBtns = [];
       for (const [val, txt] of pairs) {
         const b = doc.createElement('button');
         b.type = 'button';
-        b.className = `om-ctx-seg-btn${curVal === val ? ' is-active' : ''}`;
+        const isAct = curVal === val;
+        b.className = `om-ctx-seg-btn${isAct ? ' is-active' : ''}`;
+        b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        if (segGroupKey) {
+          b.setAttribute('data-om-seg-group', segGroupKey);
+          b.setAttribute('data-om-seg-val', String(val));
+        }
         b.textContent = txt;
-        b.addEventListener('click', () => onPick(val));
+        b.addEventListener('click', () => {
+          if (segGroupKey) st._pendingFocusSeg = { group: segGroupKey, val: String(val) };
+          onPick(val);
+        });
+        b.addEventListener('keydown', (ev) => {
+          const k = String(ev?.key || '');
+          if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+          const idx = segBtns.indexOf(b);
+          if (idx < 0 || segBtns.length < 2) return;
+          ev.preventDefault?.();
+          const nextIdx = k === 'Home' ? 0 : (k === 'End' ? segBtns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + segBtns.length) % segBtns.length);
+          const nextBtn = segBtns[nextIdx];
+          if (nextBtn) {
+            if (segGroupKey) {
+              st._pendingFocusSeg = { group: segGroupKey, val: String(pairs[nextIdx]?.[0] ?? '') };
+            }
+            try { nextBtn.focus?.({ preventScroll: true }); } catch { }
+            nextBtn.click?.();
+          }
+        });
+        segBtns.push(b);
         grp.appendChild(b);
       }
       return grp;
@@ -954,7 +1148,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     };
     const ledgerHead = node('div','om-ctx-card-hdr',null,ledger);
     node('div','om-ctx-card-title',copy.ledger,ledgerHead);
-    ledgerHead.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.browserMode, v => { st.browserMode = v; renderAll(); }));
+    ledgerHead.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.browserMode, v => { st.browserMode = v; renderAll(); }, 'browser-mode'));
+    const bindLedgerTreeKeys = (btn) => {
+      btn.addEventListener('keydown', (ev) => {
+        const k = String(ev?.key || '');
+        if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+        const allItems = ledger.querySelectorAll ? Array.from(ledger.querySelectorAll('[data-om-tree-key]')) : [];
+        const idx = allItems.indexOf(btn);
+        if (idx < 0 || allItems.length < 2) return;
+        ev.preventDefault?.();
+        const next = k === 'Home' ? 0 : (k === 'End' ? allItems.length - 1 : Math.max(0, Math.min(allItems.length - 1, idx + (k === 'ArrowDown' ? 1 : -1))));
+        allItems[next]?.focus?.({ preventScroll: true });
+      });
+    };
     const candidates = [];
     if (!st.chosen && !st.expandedCats.size && !st.initialized) {
       const first = groups.find(g => g.children?.some(e => sourceOf(e) || lookup.has(nameOf(e))));
@@ -979,7 +1185,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           } else showSource(g,id,g.displayLabel);
         });
         line.setAttribute('data-source',id);
+        line.setAttribute('data-om-tree-key','ledger:' + id);
         if (kids.length) line.setAttribute('aria-expanded',String(open));
+        bindLedgerTreeKeys(line);
         const prev = previous?.find(x => x.label === g.label);
         const delta = db ? (previous ? g.tokens - (prev?.tokens || 0) : null) : g.deltaTokens;
         const value = st.browserMode === 'delta' ? delta : g.tokens;
@@ -998,6 +1206,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           const label = nameOf(kid) || g.displayLabel;
           const pick = button(ledger,'om-source',null,() => showSource(kid,key,label));
           pick.setAttribute('data-source',key);
+          pick.setAttribute('data-om-tree-key','source:' + key);
+          bindLedgerTreeKeys(pick);
           node('span','om-label',label,pick).title = label;
           node('b','',exact(kid.tokens ?? kid.median),pick);
           candidates.push([kid,key,label]);
@@ -1029,11 +1239,11 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       st.timelineGroup = v;
       st.selectedStepIdx = null;
       renderAll();
-    }));
+    }, 'timeline-group'));
     tlControls.appendChild(mkSeg([['total', copy.modeTotal], ['delta', copy.modeDelta]], st.timelineMetric, (v) => {
       st.timelineMetric = v;
       renderAll();
-    }));
+    }, 'timeline-metric'));
     tlControls.appendChild(mkSeg([
       ['tokens', copy.metricTokens],
       ['duration', copy.metricDuration],
@@ -1041,14 +1251,17 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.timelineValueMetric, (v) => {
       st.timelineValueMetric = v;
       renderAll();
-    }));
+    }, 'timeline-value'));
     const zoomBtn = doc.createElement('button');
     zoomBtn.type = 'button';
     zoomBtn.className = 'om-ctx-seg-btn om-ctx-zoom-btn';
     zoomBtn.title = copy.zoomHint;
     zoomBtn.setAttribute('data-om-timeline-zoom', 'true');
     const setZoomLabel = () => {
-      zoomBtn.textContent = `×${(Math.round(st.timelineZoom * 10) / 10).toFixed(1)}`;
+      const zTxt = `×${(Math.round(st.timelineZoom * 10) / 10).toFixed(1)}`;
+      zoomBtn.textContent = zTxt;
+      zoomBtn.setAttribute('aria-label', `${copy.zoomReset} (${zTxt})`);
+      zoomBtn.setAttribute('aria-pressed', st.timelineZoom > 1.001 ? 'true' : 'false');
     };
     setZoomLabel();
     tlControls.appendChild(zoomBtn);
@@ -1111,6 +1324,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       const offset = rect && Number.isFinite(Number(ev?.clientX)) ? Math.max(0, Number(ev.clientX) - Number(rect.left || 0)) : 0;
       commitZoom(st.timelineZoom * Math.exp(-dy * 0.0015), offset);
     }, { passive: false });
+    let navigateTimelineByKey = () => false;
     chart.addEventListener('keydown', (ev) => {
       const key = String(ev?.key || '');
       if (!key) return;
@@ -1123,10 +1337,27 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       } else if (key === '-' || key === '_') {
         ev.preventDefault?.();
         commitZoom(st.timelineZoom / 1.25, 0);
+      } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
+        if (navigateTimelineByKey(key, false)) {
+          ev.preventDefault?.();
+        }
       }
     });
     zoomBtn.addEventListener('click', () => {
       commitZoom(1, 0);
+    });
+    zoomBtn.addEventListener('keydown', (ev) => {
+      const k = String(ev?.key || '');
+      if (k === '+' || k === '=') {
+        ev.preventDefault?.();
+        commitZoom(st.timelineZoom * 1.25, 0);
+      } else if (k === '-' || k === '_') {
+        ev.preventDefault?.();
+        commitZoom(st.timelineZoom / 1.25, 0);
+      } else if (k === '0') {
+        ev.preventDefault?.();
+        commitZoom(1, 0);
+      }
     });
 
     // 3C. 常驻单步详情检查卡（原地刷新，不销毁既有节点引用与焦点）
@@ -1134,6 +1365,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     stepCard.className = 'om-ctx-card om-ctx-step-detail';
     stepCard.setAttribute('data-om-ctx-card', 'step-detail');
     stepCard.setAttribute('data-om-step-detail', 'true');
+    stepCard.setAttribute('aria-live', 'polite');
 
     const brCmpVal = node('div','om-ctx-subtle',null,ledger);
 
@@ -1294,6 +1526,15 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         if (!dragged || !ev.detail) select(i,i);
         dragged = false;
       });
+      col.addEventListener('keydown', (ev) => {
+        const key = String(ev?.key || '');
+        if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
+          if (navigateTimelineByKey(key, true)) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+          }
+        }
+      });
       barEntries.push(col);
       col.setAttribute('data-om-timeline-bar','true');
       col.setAttribute('data-step-index',String(pt.stepIndex));
@@ -1328,6 +1569,24 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       select(anchor,pos);
     });
     for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => { anchor = null; });
+    navigateTimelineByKey = (key, moveFocus) => {
+      if (!barEntries.length || !series.length) return false;
+      let curIdx = series.findIndex((pt) => pt.stepIndex === st.selectedStepIdx);
+      if (curIdx < 0) curIdx = barEntries.length - 1;
+      let nextIdx = curIdx;
+      if (key === 'ArrowLeft' || key === 'ArrowUp') nextIdx = Math.max(0, curIdx - 1);
+      else if (key === 'ArrowRight' || key === 'ArrowDown') nextIdx = Math.min(barEntries.length - 1, curIdx + 1);
+      else if (key === 'Home') nextIdx = 0;
+      else if (key === 'End') nextIdx = barEntries.length - 1;
+      const target = barEntries[nextIdx];
+      if (!target) return false;
+      select(nextIdx, nextIdx);
+      try { target.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
+      if (moveFocus) {
+        try { target.focus?.({ preventScroll: true }); } catch { }
+      }
+      return true;
+    };
     applyTimelineZoom = z => { chart.style.setProperty?.('--om-row',Math.round(29*z)+'px'); };
     applyTimelineZoom(st.timelineZoom);
     st.syncSelectedStepInPlace = idx => {
@@ -1375,12 +1634,15 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     evCardHdr.appendChild(mkSeg(evTypes.map(tp => [tp, tp === 'all' ? copy.filterAll : tp]), st.eventFilter, (v) => {
       st.eventFilter = v;
       renderAll();
-    }));
+    }, 'event-filter'));
     evCard.appendChild(evCardHdr);
 
     const evList = doc.createElement('div');
     evList.className = 'om-ctx-list';
     const visEv = snap.events.filter(e => st.eventFilter === 'all' || String(e?.type || '') === st.eventFilter);
+    if (st.eventFilter !== 'all') {
+      evCardTitle.textContent = `${copy.eventsCardTitle} · ${visEv.length}/${snap.events.length}`;
+    }
     if (!visEv.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';
@@ -1424,7 +1686,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.fileFilter, (v) => {
       st.fileFilter = v;
       renderAll();
-    }));
+    }, 'file-filter'));
     fileCard.appendChild(fHdr);
 
     const fileList = doc.createElement('div');
@@ -1436,6 +1698,10 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (st.fileFilter === 'search') return Number(f.searchCount || 0) > 0;
       return true;
     });
+    if (st.fileFilter !== 'all') {
+      const totalFilesCnt = snap.fileSummary.uniqueFiles || snap.files.length;
+      fTitle.textContent = `${copy.filesCardTitle} · ${visFiles.length}/${totalFilesCnt} ${copy.filesSuffix} +${snap.fileSummary.totalAddedLines || 0} -${snap.fileSummary.totalRemovedLines || 0}`;
+    }
     if (!visFiles.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';
@@ -1500,10 +1766,30 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     cmdInp.type = 'search';
     cmdInp.className = 'om-ctx-input';
     cmdInp.placeholder = copy.cmdSearchPlaceholder;
+    cmdInp.setAttribute('aria-label', copy.cmdSearchPlaceholder);
+    cmdInp.setAttribute('data-om-ctx-cmd-search', 'true');
     cmdInp.value = st.cmdQuery;
-    cmdInp.addEventListener('input', () => {
+    cmdInp.addEventListener('compositionstart', () => {
+      st.cmdComposing = true;
+    });
+    cmdInp.addEventListener('compositionend', () => {
+      st.cmdComposing = false;
       st.cmdQuery = String(cmdInp.value || '');
       renderAll();
+    });
+    cmdInp.addEventListener('input', (ev) => {
+      if (st.cmdComposing || ev?.isComposing) return;
+      st.cmdQuery = String(cmdInp.value || '');
+      renderAll();
+    });
+    cmdInp.addEventListener('keydown', (ev) => {
+      if (ev && ev.key === 'Escape' && st.cmdQuery) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        st.cmdQuery = '';
+        cmdInp.value = '';
+        renderAll();
+      }
     });
     cTools.appendChild(cmdInp);
     cTools.appendChild(mkSeg([
@@ -1514,7 +1800,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     ], st.cmdFilter, (v) => {
       st.cmdFilter = v;
       renderAll();
-    }));
+    }, 'cmd-filter'));
     cHdr.appendChild(cTitle);
     cHdr.appendChild(cTools);
     cmdCard.appendChild(cHdr);
@@ -1589,6 +1875,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (!cq) return true;
       return `${c.program || ''} ${c.command || ''}`.toLowerCase().includes(cq);
     });
+    if (st.cmdFilter !== 'all' || cq) {
+      cTitle.textContent = `${copy.cmdCardTitle} · ${visCmds.length}/${snap.commands.length}`;
+    }
     if (!visCmds.length) {
       const em = doc.createElement('div');
       em.className = 'om-ctx-subtle';
@@ -1628,6 +1917,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
     scrollRoot.replaceChildren(frag);
     scrollRoot.scrollTop = prevScrollTop;
+    restoreFocusSnapshot(focusSnap);
   }
 
   function setActive(active) {
@@ -1644,7 +1934,9 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
 
   function update(nextData, nextOpts = {}) {
     if (st.disposed) return;
-    if (nextData?.route !== st.data?.route) {
+    const prevActive = st.active;
+    const routeChanged = nextData?.route !== st.data?.route;
+    if (routeChanged) {
       st.initialized = false;
       st.chosen = null;
       st.expandedCats.clear();
@@ -1658,7 +1950,13 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       if (nextOpts.lang) st.lang = omCtxResolveLang(nextOpts.lang);
       if (typeof nextOpts.active === 'boolean') st.active = nextOpts.active;
     }
-    if (st.active) renderAll();
+    if (!st.active) return;
+    const nextSnap = omCtxBuildSnapshot(st.data, st.opts);
+    const nextSig = buildUpdateSignature(nextSnap);
+    if (prevActive && nextOpts?.force !== true && st._lastUpdateSig === nextSig) {
+      return;
+    }
+    renderAll(nextSnap);
   }
 
   function cleanup() {
@@ -1695,7 +1993,8 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       timelineGroup: st.timelineGroup,
       timelineMetric: st.timelineMetric,
       selectedStepIdx: st.selectedStepIdx,
-      expandedCats: Array.from(st.expandedCats)
+      expandedCats: Array.from(st.expandedCats),
+      renderCount: st._renderCount || 0
     })
   };
 
@@ -1943,6 +2242,20 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         }
         hdr.appendChild(left);
         hdr.appendChild(right);
+        hdr.addEventListener('keydown', (ev) => {
+          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+          if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+          const allHdrs = treeListEl.querySelectorAll ? Array.from(treeListEl.querySelectorAll('.ctx-tree-node-hdr')) : [];
+          const idx = allHdrs.indexOf(hdr);
+          if (idx < 0 || allHdrs.length < 2) return;
+          ev.preventDefault();
+          const nextIdx = ev.key === 'Home'
+            ? 0
+            : (ev.key === 'End'
+              ? allHdrs.length - 1
+              : (idx + (ev.key === 'ArrowDown' ? 1 : -1) + allHdrs.length) % allHdrs.length);
+          allHdrs[nextIdx]?.focus?.({ preventScroll: true });
+        });
         hdr.addEventListener('click', () => {
           if (!state.expandedTreeCats) state.expandedTreeCats = new Set();
           if (state.expandedTreeCats.has(key)) state.expandedTreeCats.delete(key);
@@ -1966,6 +2279,8 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
             for (const ent of list.slice(0, 24)) {
               const row = document.createElement('div');
               row.className = 'ctx-tree-entry';
+              row.setAttribute('role', 'button');
+              row.setAttribute('tabindex', '0');
               const pEl = document.createElement('span');
               pEl.className = 'ctx-tree-entry-preview';
               const safePrev = typeof sanitizeCompositionPreview === 'function' ? sanitizeCompositionPreview(ent.preview || ent.label, 96) : (ent.preview || ent.label);
@@ -1997,6 +2312,24 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
               }
               row.appendChild(pEl);
               row.appendChild(metaWrap);
+              row.addEventListener('keydown', (ev) => {
+                if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+                if (ev.target && ev.target !== row && ev.target.closest?.('button')) return;
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault();
+                  row.click();
+                  return;
+                }
+                if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+                  const rows = body.querySelectorAll ? Array.from(body.querySelectorAll('.ctx-tree-entry[tabindex="0"]')) : [];
+                  const rIdx = rows.indexOf(row);
+                  if (rIdx >= 0 && rows.length > 1) {
+                    ev.preventDefault();
+                    const nextIdx = Math.max(0, Math.min(rows.length - 1, rIdx + (ev.key === 'ArrowDown' ? 1 : -1)));
+                    rows[nextIdx]?.focus?.({ preventScroll: true });
+                  }
+                }
+              });
               row.addEventListener('click', () => {
                 state.ctxFocusedTreeCat = key;
                 state.inspectorSelectedEntry = ent;
@@ -2057,6 +2390,9 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         const isSel = state.inspectorSelectedSliceId === sl.id;
         card.className = `ctx-slice-card${isSel ? ' is-selected' : ''}`;
         card.setAttribute('data-slice-id', sl.id || `slice-${i}`);
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
 
         const top = document.createElement('div');
         top.className = 'ctx-slice-top';
@@ -2096,6 +2432,27 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
 
         card.appendChild(top);
         card.appendChild(sub);
+        card.addEventListener('keydown', (ev) => {
+          if (!ev || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            card.click();
+            return;
+          }
+          if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) {
+            const cards = slicesListEl.querySelectorAll ? Array.from(slicesListEl.querySelectorAll('.ctx-slice-card[tabindex="0"]')) : [];
+            const cIdx = cards.indexOf(card);
+            if (cIdx >= 0 && cards.length > 1) {
+              ev.preventDefault();
+              const nextIdx = ev.key === 'Home'
+                ? 0
+                : (ev.key === 'End'
+                  ? cards.length - 1
+                  : (cIdx + (ev.key === 'ArrowDown' ? 1 : -1) + cards.length) % cards.length);
+              cards[nextIdx]?.focus?.({ preventScroll: true });
+            }
+          }
+        });
         card.addEventListener('click', () => {
           state.inspectorSelectedSliceId = sl.id;
           state.inspectorSelectedEntry = sl;
@@ -2288,6 +2645,15 @@ function initContextInspectorControls() {
     searchInp.addEventListener('input', () => {
       state.inspectorSearchQuery = searchInp.value || '';
       renderSessionBentoSections();
+    });
+    searchInp.addEventListener('keydown', (ev) => {
+      if (ev && ev.key === 'Escape' && (searchInp.value || state.inspectorSearchQuery)) {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        searchInp.value = '';
+        state.inspectorSearchQuery = '';
+        renderSessionBentoSections();
+      }
     });
   }
 
