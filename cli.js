@@ -3478,13 +3478,21 @@ async function runWatchDaemon(options = {}) {
 
       let officialPluginEnabled = true;
       try {
-        const { readOfficialPluginEnabledState } = require(resolveLibModule('host-guard'));
-        const officialPluginState = readOfficialPluginEnabledState({
-          configPath: options.officialConfigPath,
-          homeDir: options.homeDir
-        });
-        if (officialPluginState && officialPluginState.enabled === false) {
-          officialPluginEnabled = false;
+        const defaultStateDir = getStateDir();
+        const isIsolatedStateDir = Boolean(
+          options.stateDir &&
+          defaultStateDir &&
+          path.resolve(String(options.stateDir)) !== path.resolve(String(defaultStateDir))
+        );
+        if (options.officialConfigPath || options.homeDir || !isIsolatedStateDir) {
+          const { readOfficialPluginEnabledState } = require(resolveLibModule('host-guard'));
+          const officialPluginState = readOfficialPluginEnabledState({
+            configPath: options.officialConfigPath,
+            homeDir: options.homeDir
+          });
+          if (officialPluginState && officialPluginState.enabled === false) {
+            officialPluginEnabled = false;
+          }
         }
       } catch {}
 

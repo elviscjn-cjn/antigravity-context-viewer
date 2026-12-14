@@ -6240,6 +6240,7 @@ svg[hidden] {
       if (shortcutResetEl) {
         var curShortcutVal = String(shortcutInpEl.value || settings.auxLayoutShortcut || 'Ctrl+Alt+L').trim() || 'Ctrl+Alt+L';
         shortcutResetEl.disabled = (curShortcutVal === 'Ctrl+Alt+L');
+        shortcutResetEl.title = shortcutResetEl.disabled ? `${extraCopy.auxLayoutShortcutTitle} (Ctrl+Alt+L)` : '';
       }
     }
     var ccEnabledNow = settings.codeCollapseEnabled === true;

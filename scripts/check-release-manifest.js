@@ -36,7 +36,8 @@ const mandatoryRuntimeModules = [
   'meter-storage.js',
   'meter-task-quota.js',
   'meter-next-prompt.js',
-  'meter-webhook.js'
+  'meter-webhook.js',
+  'meter-mcp.js'
 ];
 for (const file of mandatoryRuntimeModules) {
   if (!required.includes(file)) throw new Error('Missing mandatory runtime module in install additions. ' + file);

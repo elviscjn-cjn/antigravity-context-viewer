@@ -138,8 +138,9 @@ test('5.5 第2轮终审4项细节回归：自定义安装目录自动探测、�
   assert.match(CONTEXT_UI_SRC, /id="ag-ac-cand-status-pill" class="ag-ns-pill"/);
   assert.match(CONTEXT_UI_SRC, /candStatusPill\.className = 'ag-ns-pill is-warn';/);
 
-  // 1.4 宽屏双列 Token 与费用卡片防第 4 行截字
-  assert.match(fspSrc, /\['token-breakdown', 220\]/, 'M/L 档位 token-breakdown 高度必须上调至 220px 防截字');
+  // 1.4 宽屏双列 Token 与费用卡片防第 4 行截字（v1.0.26 起已进一步上调至 >= 220px）
+  const tbMatches = [...fspSrc.matchAll(/\['token-breakdown',\s*(\d+)\]/g)].map((m) => Number(m[1]));
+  assert.ok(tbMatches.length >= 2 && tbMatches.every((h) => h >= 220), `M/L 档位 token-breakdown 高度必须 >= 220px 防截字 (actual=${tbMatches.join(',')})`);
   assert.match(fspSrc, /h <= 230 \? 54 : 64/, '紧凑高度下 scopeH 必须收紧至 54px 确保 4 行零裁切');
 });
 

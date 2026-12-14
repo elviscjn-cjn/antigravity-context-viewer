@@ -46427,6 +46427,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     dualModeShowcaseCtrl = cpApi.createDualModeShowcaseController({
       document,
       onChooseMode: (nextMode) => {
+        dualModeShowcaseForcedOpen = false;
         markDualModeShowcaseSeen(`choose_${nextMode}`);
         if (nextMode === 'compact') {
           switchToCompactModeAndReveal();
@@ -46435,6 +46436,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       },
       onDismiss: (reason) => {
+        dualModeShowcaseForcedOpen = false;
         markDualModeShowcaseSeen(reason || 'dismiss');
       }
     });
@@ -46447,9 +46449,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return dualModeShowcaseCtrl;
   }
 
+  let dualModeShowcaseForcedOpen = false;
   function syncDualModeShowcase(opts = {}) {
     if (state.disposed) return { visible: false };
     const cpApi = globalThis.__AGCompactRightPane;
+    const blockingSurfaceOpen = Boolean(
+      (typeof sessionViewsFullPageActive === 'function' && sessionViewsFullPageActive())
+      || document?.querySelector?.('[data-testid="settings-sidebar"], #ag-context-insights-page:not([hidden]), #ag-profile-home-page:not([hidden])')
+    );
     const inConversationUi = Boolean(
       opts.overviewMounted
       || overviewModeToggleCtrl?.getButtonEl?.()
@@ -46457,12 +46464,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     );
     const shouldAutoShow = Boolean(
       inConversationUi
+      && !blockingSurfaceOpen
       && !state.pluginSuspended
       && compactModeToggleGuideLoaded
       && !dualModeShowcaseV1017Seen
     );
-    const isAlreadyForcedOpen = Boolean(dualModeShowcaseCtrl?.isVisible?.());
-    if (!shouldAutoShow && !isAlreadyForcedOpen) return { visible: false };
+    const isAlreadyForcedOpen = Boolean(dualModeShowcaseForcedOpen && dualModeShowcaseCtrl?.isVisible?.());
+    if (!shouldAutoShow && !isAlreadyForcedOpen) {
+      if (dualModeShowcaseCtrl?.isVisible?.()) {
+        try { dualModeShowcaseCtrl.unmount?.(); } catch { }
+      }
+      return { visible: false };
+    }
     const ctrl = ensureDualModeShowcaseCtrl();
     if (!ctrl) return { visible: false };
     const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
@@ -46482,6 +46495,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (state.disposed) return { visible: false };
     const ctrl = ensureDualModeShowcaseCtrl();
     if (!ctrl) return { visible: false };
+    dualModeShowcaseForcedOpen = true;
     const themeNow = (typeof resolveTheme === 'function' ? resolveTheme() : (host.getAttribute?.('data-theme') || 'dark')) === 'light'
       ? 'light'
       : 'dark';
@@ -52690,6 +52704,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     // 避免 fixed 覆盖层压住全页，同时不改变原生会话列任何几何。
     const tabsRoot = ensureSessionTabsOverlayRoot() || overlayRoot;
     if (sessionViewsFullPageActive()) {
+      try { syncDualModeShowcase(); } catch { }
       try { overlayRoot.style.display = 'none'; } catch { }
       try { tabsRoot.style.display = 'none'; } catch { }
       return;
