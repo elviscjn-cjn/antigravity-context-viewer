@@ -3936,10 +3936,16 @@
 
     function filterSessions(sessions = []) {
       const q = searchQuery.trim().toLowerCase();
+      const normScope = String(accountScope || 'all').trim().toLowerCase();
       return (Array.isArray(sessions) ? sessions : []).filter((s) => {
         if (!s) return false;
         if (!includeArchived && s.archived) return false;
-        if (accountScope !== 'all' && String(s.accountScopeKey || '') !== accountScope) return false;
+        if (normScope !== 'all') {
+          const keys = Array.isArray(s.accountScopeKeys) && s.accountScopeKeys.length
+            ? s.accountScopeKeys.map((k) => String(k || '').trim().toLowerCase())
+            : (s.accountScopeKey ? [String(s.accountScopeKey).trim().toLowerCase()] : []);
+          if (!keys.includes(normScope)) return false;
+        }
         if (projectFilter !== 'all' && String(s.project || '') !== projectFilter) return false;
         if (q && !String(s.title || s.sessionId || '').toLowerCase().includes(q)) return false;
         return true;
@@ -3963,6 +3969,26 @@
     }
 
     return { openPage, closePage, setFilters, filterSessions, getState };
+  }
+
+  function ivFiniteNumOrNull(val) {
+    if (val === null || val === undefined || typeof val === 'boolean') return null;
+    if (typeof val === 'string' && !val.trim()) return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function ivExtractCacheWrite(rec) {
+    const raw = rec?.cacheWrite
+      ?? rec?.cacheCreation
+      ?? rec?.cacheCreationTokens
+      ?? rec?.cacheCreationInputTokens
+      ?? rec?.cache_creation_input_tokens
+      ?? rec?.cache_creation_tokens
+      ?? rec?.cacheWriteTokens
+      ?? null;
+    const n = ivFiniteNumOrNull(raw);
+    return n !== null ? Math.max(0, n) : 0;
   }
 
   function formatCompactCount(val) {
@@ -4279,6 +4305,7 @@
       if (!mapObj || typeof mapObj !== 'object' || accountScope === 'all') return null;
       if (Object.prototype.hasOwnProperty.call(mapObj, accountScope)) return mapObj[accountScope];
       const normScope = accountScope.trim().toLowerCase();
+      const matchedLowKeys = new Set([normScope]);
       for (const ac of (Array.isArray(accountInfo.accounts) ? accountInfo.accounts : [])) {
         if (!ac || typeof ac !== 'object') continue;
         const emailLow = String(ac.email || '').trim().toLowerCase();
@@ -4286,6 +4313,14 @@
         if ((emailLow && emailLow === normScope) || (sk && sk.toLowerCase() === normScope)) {
           if (sk && Object.prototype.hasOwnProperty.call(mapObj, sk)) return mapObj[sk];
           if (emailLow && Object.prototype.hasOwnProperty.call(mapObj, emailLow)) return mapObj[emailLow];
+          if (sk) matchedLowKeys.add(sk.toLowerCase());
+          if (emailLow) matchedLowKeys.add(emailLow);
+        }
+      }
+      // 大小写无关遍历兜底，防止 mapObj 存大写 ACCT_... 而筛选器传小写 acct_... 漏单
+      for (const k of Object.keys(mapObj)) {
+        if (matchedLowKeys.has(String(k || '').trim().toLowerCase())) {
+          return mapObj[k];
         }
       }
       return null;
@@ -4301,10 +4336,20 @@
     const accountScopedDaily = accountScope !== 'all'
       ? (accountScopedDailyFromCsi || accountScopedDailyFromUsage || ((accountAggSource || usageByAccountMap) ? {} : null))
       : null;
-    const accountScopeKeys = Array.from(new Set([
-      ...(acctAggAll ? Object.keys(acctAggAll) : []),
-      ...(usageByAccountMap ? Object.keys(usageByAccountMap) : [])
-    ]));
+    const accountScopeKeys = (() => {
+      const seenLow = new Set();
+      const out = [];
+      for (const rawK of [
+        ...(acctAggAll ? Object.keys(acctAggAll) : []),
+        ...(usageByAccountMap ? Object.keys(usageByAccountMap) : [])
+      ]) {
+        const low = String(rawK || '').trim().toLowerCase();
+        if (!low || seenLow.has(low)) continue;
+        seenLow.add(low);
+        out.push(rawK);
+      }
+      return out;
+    })();
     const globalModelBySource = nonEmptyObj(rawPayload.dailyModelMapBySource)
       || nonEmptyObj(closureTokenData.dailyModelMapBySource)
       || null;
@@ -4338,14 +4383,16 @@
       const dRec = effectiveBaseDaily?.[dk] || null;
       const iRec = effectiveInsightDaily?.[dk] || null;
       const input = Number(dRec?.input ?? iRec?.input ?? 0);
+      const cacheWrite = Math.max(ivExtractCacheWrite(dRec), ivExtractCacheWrite(iRec));
       const cache = Number(dRec?.cache ?? iRec?.cache ?? 0);
       const output = Number(dRec?.output ?? iRec?.output ?? 0);
-      const total = Math.max(Number(dRec?.total ?? iRec?.tokens ?? 0), input + cache + output);
+      const total = Math.max(Number(dRec?.total ?? iRec?.tokens ?? 0), input + cacheWrite + cache + output);
       const exactDayCost = Number(iRec?.costUSD ?? dRec?.costUSD ?? 0);
       mergedDaily[dk] = {
         total,
         tokens: total,
         input,
+        cacheWrite,
         cache,
         output,
         steps: Number(dRec?.steps ?? iRec?.calls ?? 0),
@@ -4391,6 +4438,7 @@
     const filteredDaily = {};
     let totalTokens = 0;
     let totalInput = 0;
+    let totalCacheWrite = 0;
     let totalCache = 0;
     let totalOutput = 0;
     let totalCalls = 0;
@@ -4405,6 +4453,7 @@
       if (rec.total > 0) activeDaysCount += 1;
       totalTokens += rec.total;
       totalInput += rec.input;
+      totalCacheWrite += rec.cacheWrite || 0;
       totalCache += rec.cache;
       totalOutput += rec.output;
       totalCalls += rec.calls || rec.steps || 0;
@@ -4441,19 +4490,22 @@
             modelLabel: String(log.modelLabel || log.model || ''),
             totalTokens: 0,
             inputTokens: 0,
+            cacheWriteTokens: 0,
             cacheReadTokens: 0,
             outputTokens: 0,
             costUSD: 0,
             callCount: 0,
-            source: log.source === 'cli' ? 'cli' : 'desktop'
+            source: String(log.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop'
           };
           byCid.set(cid, cur);
         }
         const inp = Number(log.inputTokens ?? log.input ?? 0);
+        const cw = ivExtractCacheWrite(log);
         const cap = Number(log.cacheReadTokens ?? log.cache ?? 0);
         const out = Number(log.outputTokens ?? log.output ?? 0);
-        cur.totalTokens += Math.max(Number(log.totalTokens ?? log.total ?? 0), inp + cap + out);
+        cur.totalTokens += Math.max(Number(log.totalTokens ?? log.total ?? 0), inp + cw + cap + out);
         cur.inputTokens += inp;
+        cur.cacheWriteTokens += cw;
         cur.cacheReadTokens += cap;
         cur.outputTokens += out;
         cur.costUSD += Number(log.costUSD || 0);
@@ -4464,7 +4516,7 @@
         }
       }
       sessions = Array.from(byCid.values()).map((s) => {
-        const inpTot = s.inputTokens + s.cacheReadTokens;
+        const inpTot = s.inputTokens + s.cacheWriteTokens + s.cacheReadTokens;
         return {
           ...s,
           cacheReadPct: inpTot > 0 ? Number(((s.cacheReadTokens / inpTot) * 100).toFixed(1)) : 0
@@ -4472,6 +4524,8 @@
       });
     }
 
+    const normSourceFilter = String(sourceFilter || 'all').trim().toLowerCase();
+    const normAccountScope = String(accountScope || 'all').trim().toLowerCase();
     sessions = sessions.map((s) => ({
       ...s,
       sessionId: s.sessionId || s.cascadeId || '',
@@ -4484,13 +4538,13 @@
     })).filter((s) => {
       if (cutoffStr && s.date && s.date < cutoffStr) return false;
       if (untilStr && s.date && s.date > untilStr) return false;
-      if (sourceFilter !== 'all' && s.source && s.source !== sourceFilter) return false;
-      if (accountScope !== 'all') {
-        // 会话存档带 accountScopeKeys（可能跨账号）：严格按归属过滤；旧数据只有单个 accountScopeKey 时沿用旧规则
+      if (normSourceFilter !== 'all' && s.source && String(s.source).trim().toLowerCase() !== normSourceFilter) return false;
+      if (normAccountScope !== 'all') {
+        // 会话存档带 accountScopeKeys（可能跨账号）：大小写无关严格按归属过滤
         const keys = Array.isArray(s.accountScopeKeys) && s.accountScopeKeys.length
-          ? s.accountScopeKeys.map(String)
-          : (s.accountScopeKey ? [String(s.accountScopeKey)] : null);
-        if (keys && !keys.includes(accountScope)) return false;
+          ? s.accountScopeKeys.map((k) => String(k || '').trim().toLowerCase())
+          : (s.accountScopeKey ? [String(s.accountScopeKey).trim().toLowerCase()] : null);
+        if (keys && !keys.includes(normAccountScope)) return false;
       }
       return true;
     });
@@ -4503,6 +4557,7 @@
     if (!accountScopedDaily && totalTokens === 0 && Number(rawSum.grandTotalTokens || rawSum.totalTokens || 0) > 0 && dateRange === 'all') {
       totalTokens = Number(rawSum.grandTotalTokens || rawSum.totalTokens || 0);
       totalInput = Number(rawSum.totalInputTokens || 0);
+      totalCacheWrite = Number(rawSum.totalCacheCreationTokens ?? rawSum.totalCacheWriteTokens ?? 0);
       totalCache = Number(rawSum.totalCacheTokens || 0);
       totalOutput = Number(rawSum.totalOutputTokens || 0);
     }
@@ -4524,7 +4579,7 @@
       apiCostUSD = sessions.reduce((acc, s) => acc + Number(s.costUSD || 0), 0);
     }
 
-    const totalInPlusCache = totalInput + totalCache;
+    const totalInPlusCache = totalInput + totalCacheWrite + totalCache;
     const cacheHitPct = totalInPlusCache > 0
       ? Number(((totalCache / totalInPlusCache) * 100).toFixed(1))
       : (rawSum.cacheReadStats?.cacheReadPct ?? null);
@@ -4812,9 +4867,9 @@
       liveLatest: liveState.latest || null,
       account: ((accountScope && accountScope !== 'all' && Array.isArray(accountInfo.accounts))
         ? (accountInfo.accounts.find((a) => a && (
-            String(a.accountScopeKey || '') === accountScope
-            || String(a.accountId || '') === accountScope
-            || String(a.email || '').trim().toLowerCase() === accountScope.trim().toLowerCase()
+            String(a.accountScopeKey || '').trim().toLowerCase() === normAccountScope
+            || String(a.accountId || '').trim().toLowerCase() === normAccountScope
+            || String(a.email || '').trim().toLowerCase() === normAccountScope
           )) || accountInfo.activeAccount || null)
         : (accountInfo.activeAccount || null)),
       accounts: accountInfo.accounts || [],
@@ -4842,6 +4897,7 @@
         totalTurnsCount,
         totalTokens,
         inputTokens: totalInput,
+        cacheWriteTokens: totalCacheWrite,
         cacheReadTokens: totalCache,
         outputTokens: totalOutput,
         totalCalls,
@@ -4914,39 +4970,53 @@
 
   function computeCacheOverviewMetrics(ledger, opts = {}) {
     const sum = ledger?.summary || {};
-    const totalCacheRead = Number(sum.cacheReadTokens || 0);
-    const totalUncachedInput = Number(sum.inputTokens || 0);
-    const totalInput = totalCacheRead + totalUncachedInput;
+    const totalCacheRead = Math.max(0, ivFiniteNumOrNull(sum.cacheReadTokens) ?? 0);
+    const totalCacheWrite = Math.max(0, ivFiniteNumOrNull(sum.cacheWriteTokens) ?? 0);
+    const totalUncachedInput = Math.max(0, ivFiniteNumOrNull(sum.inputTokens) ?? 0);
+    const totalNonCacheReadInput = totalUncachedInput + totalCacheWrite;
+    const totalInput = totalCacheRead + totalNonCacheReadInput;
     const globalHitPct = totalInput > 0 ? Number(((totalCacheRead / totalInput) * 100).toFixed(1)) : sum.cacheHitPct;
 
     let sessionHitPct = null;
-    if (ledger?.liveLatest && Number.isFinite(Number(ledger.liveLatest.cacheHitPct))) {
-      sessionHitPct = Number(Number(ledger.liveLatest.cacheHitPct).toFixed(1));
-    } else if (Array.isArray(ledger?.sessions) && ledger.sessions.length && Number.isFinite(Number(ledger.sessions[0].cacheReadPct))) {
-      sessionHitPct = Number(Number(ledger.sessions[0].cacheReadPct).toFixed(1));
+    const liveHitNum = ivFiniteNumOrNull(ledger?.liveLatest?.cacheHitPct);
+    const firstSessHitNum = Array.isArray(ledger?.sessions) && ledger.sessions.length
+      ? ivFiniteNumOrNull(ledger.sessions[0]?.cacheReadPct)
+      : null;
+    if (liveHitNum !== null) {
+      sessionHitPct = Number(liveHitNum.toFixed(1));
+    } else if (firstSessHitNum !== null) {
+      sessionHitPct = Number(firstSessHitNum.toFixed(1));
     }
 
-    // 预估节省费用 = 缓存读取 Token * (标准输入单价 - 缓存读取单价)
+    // 优先采用后端逐模型精确计算的 cacheSavingsUSD；缺失时按参考单价估算
+    const exactSavedUsd = ivFiniteNumOrNull(ledger?.costEstimate?.cacheSavingsUSD);
     const tier = ledger?.referenceCost?.matchedTier || null;
-    const inPerM = Number(tier?.inputPerMillion) > 0 ? Number(tier.inputPerMillion) : 1.25;
-    const cachePerM = Number(tier?.cacheReadPerMillion) >= 0 && tier?.cacheReadPerMillion !== undefined
-      ? Number(tier.cacheReadPerMillion)
-      : inPerM * 0.1;
-    const savedUsd = totalCacheRead > 0 ? Math.max(0, (totalCacheRead / 1e6) * Math.max(0, inPerM - cachePerM)) : 0;
+    const rawInPerM = ivFiniteNumOrNull(tier?.inputPerMillion);
+    const inPerM = (rawInPerM !== null && rawInPerM > 0) ? rawInPerM : 1.25;
+    const rawCachePerM = ivFiniteNumOrNull(tier?.cacheReadPerMillion);
+    const cachePerM = (rawCachePerM !== null && rawCachePerM >= 0) ? rawCachePerM : inPerM * 0.1;
+    const savedUsd = (exactSavedUsd !== null && exactSavedUsd > 0)
+      ? exactSavedUsd
+      : (totalCacheRead > 0 ? Math.max(0, (totalCacheRead / 1e6) * Math.max(0, inPerM - cachePerM)) : 0);
 
-    // 按模型聚合缓存命中表现
+    // 按模型聚合缓存命中表现（含写缓存分母）
     const byModelMap = new Map();
-    const ingestModelRec = (modelKey, inp, cap, out) => {
+    const ingestModelRec = (modelKey, inp, cw, cap, out) => {
       const k = String(modelKey || '').trim();
       if (!k) return;
       const resolved = resolveProfileModelDisplayLabel(k, ledger?.modelMetaByKey, opts?.lang);
       const label = resolved.label;
-      const cur = byModelMap.get(label) || { model: label, isUnattributed: resolved.isUnattributed, input: 0, cache: 0, output: 0, total: 0 };
+      const cur = byModelMap.get(label) || { model: label, isUnattributed: resolved.isUnattributed, input: 0, cacheWrite: 0, cache: 0, output: 0, total: 0 };
       if (resolved.isUnattributed) cur.isUnattributed = true;
-      cur.input += Number(inp || 0);
-      cur.cache += Number(cap || 0);
-      cur.output += Number(out || 0);
-      cur.total += Number(inp || 0) + Number(cap || 0) + Number(out || 0);
+      const nIn = Math.max(0, ivFiniteNumOrNull(inp) ?? 0);
+      const nCw = Math.max(0, ivFiniteNumOrNull(cw) ?? 0);
+      const nCap = Math.max(0, ivFiniteNumOrNull(cap) ?? 0);
+      const nOut = Math.max(0, ivFiniteNumOrNull(out) ?? 0);
+      cur.input += nIn;
+      cur.cacheWrite += nCw;
+      cur.cache += nCap;
+      cur.output += nOut;
+      cur.total += nIn + nCw + nCap + nOut;
       byModelMap.set(label, cur);
     };
 
@@ -4954,25 +5024,25 @@
       if (!dayModels || typeof dayModels !== 'object') continue;
       for (const [mk, rec] of Object.entries(dayModels)) {
         if (!rec || typeof rec !== 'object') continue;
-        ingestModelRec(mk, rec.input, rec.cache, rec.output);
+        ingestModelRec(mk, rec.input, ivExtractCacheWrite(rec), rec.cache, rec.output);
       }
     }
     if (byModelMap.size === 0 && Array.isArray(ledger?.sessions)) {
       for (const s of ledger.sessions) {
         if (!s?.modelLabel) continue;
-        ingestModelRec(s.modelLabel, s.inputTokens, s.cacheReadTokens, s.outputTokens);
+        ingestModelRec(s.modelLabel, s.inputTokens, ivExtractCacheWrite(s), s.cacheReadTokens, s.outputTokens);
       }
     }
 
     const byModel = Array.from(byModelMap.values())
       .map((m) => {
-        const denom = m.input + m.cache;
+        const denom = m.input + m.cacheWrite + m.cache;
         return {
           ...m,
           hitPct: denom > 0 ? Number(((m.cache / denom) * 100).toFixed(1)) : null
         };
       })
-      .filter((m) => m.input + m.cache > 0)
+      .filter((m) => (m.input + m.cacheWrite + m.cache) > 0)
       .sort((a, b) => (b.cache - a.cache) || (b.total - a.total))
       .slice(0, 6);
 
@@ -4980,10 +5050,11 @@
       globalHitPct,
       sessionHitPct,
       totalCacheRead,
+      totalCacheWrite,
       totalUncachedInput,
       totalInput,
       cacheSharePct: totalInput > 0 ? Number(((totalCacheRead / totalInput) * 100).toFixed(1)) : 0,
-      uncachedSharePct: totalInput > 0 ? Number(((totalUncachedInput / totalInput) * 100).toFixed(1)) : 0,
+      uncachedSharePct: totalInput > 0 ? Number(((totalNonCacheReadInput / totalInput) * 100).toFixed(1)) : 0,
       savedUsd,
       savedUsdLabel: formatUsdShort(savedUsd),
       byModel
@@ -5059,7 +5130,7 @@
       for (const [mk, rec] of Object.entries(dayModels)) {
         const resolved = resolveProfileModelDisplayLabel(mk, ledger?.modelMetaByKey, opts?.lang);
         const label = resolved.label;
-        const val = Number(rec?.total || 0) || (Number(rec?.input || 0) + Number(rec?.cache || 0) + Number(rec?.output || 0));
+        const val = Number(rec?.total || 0) || (Number(rec?.input || 0) + ivExtractCacheWrite(rec) + Number(rec?.cache || 0) + Number(rec?.output || 0));
         if (val > 0) modelTotals.set(label, (modelTotals.get(label) || 0) + val);
       }
     }
@@ -9359,7 +9430,7 @@
         cacheTitle.textContent = copy.profileCacheTitle;
         cacheCard.appendChild(cacheTitle);
 
-        const totalInputInclCache = Number(cache.totalUncachedInput || 0) + Number(cache.totalCacheRead || 0);
+        const totalInputInclCache = Number(cache.totalInput || (Number(cache.totalUncachedInput || 0) + Number(cache.totalCacheWrite || 0) + Number(cache.totalCacheRead || 0)));
         const cacheGrid = doc.createElement('div');
         cacheGrid.className = 'ag-ph-cache-grid';
         const cacheItems = [
