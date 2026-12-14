@@ -609,6 +609,9 @@ const {
 @media (max-width: 620px) {
   .ag-ns-presets-grid { grid-template-columns: 1fr; }
 }
+@container ag-ns-page (max-width: 560px) {
+  .ag-ns-presets-grid { grid-template-columns: 1fr; }
+}
 .ag-ns-preset-item {
   display: flex;
   align-items: center;
@@ -659,6 +662,8 @@ const {
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
+  container-type: inline-size;
+  container-name: ag-ns-page;
   color: var(--ag-ns-text-primary);
   background: transparent;
   font-family: inherit;
@@ -666,7 +671,8 @@ const {
 
 .ag-ns-page.is-accounts-wide {
   max-width: 960px;
-  container: accounts / inline-size;
+  container-type: inline-size;
+  container-name: accounts ag-ns-page;
 }
 .ag-ns-page[dir="rtl"] { padding-inline: 24px 40px; }
 svg[hidden] {
@@ -2697,6 +2703,16 @@ svg[hidden] {
 @container accounts (max-width: 348px) {
   .ag-ac-pools-cell, .ag-ac-rows.is-cards .ag-ac-pools-cell { grid-template-columns: 1fr; }
 }
+@container ag-ns-page (max-width: 560px) {
+  .ag-ns-row,
+  .ag-ns-collapse-toggle-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .ag-ns-row:not(.ag-ns-row-stack) > .ag-ns-row-text { flex: 0 1 auto; min-width: 0; width: 100%; }
+  .ag-ns-control { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .ag-ns-control-nowrap { flex-wrap: wrap; }
+  .ag-ns-input { width: 100%; max-width: 280px; }
+  .ag-ns-color-grid,
+  .ag-ns-grid-2 { grid-template-columns: 1fr; }
+}
 @media (max-width: 720px) {
   .ag-ns-page { padding: 18px 16px 44px; }
   .ag-ns-row,
@@ -2989,6 +3005,10 @@ svg[hidden] {
 .ag-ns-seg-btn:disabled {
   cursor: not-allowed;
   opacity: 0.52;
+}
+@container ag-ns-page (max-width: 560px) {
+  .ag-cg-slider-grid { grid-template-columns: 1fr; }
+  .ag-cg-range-wrap { width: 100%; min-width: 0; }
 }
 @media (max-width: 720px) {
   .ag-cg-slider-grid { grid-template-columns: 1fr; }
@@ -4792,6 +4812,8 @@ svg[hidden] {
         var lang = getUiLangHint();
         var emptyDiv = doc.createElement('div');
         emptyDiv.className = 'ag-ns-dd-empty';
+        emptyDiv.setAttribute('role', 'status');
+        emptyDiv.setAttribute('aria-live', 'polite');
         var tFnEmpty = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
         emptyDiv.textContent = tFnEmpty ? tFnEmpty(lang, 'common.noMatchingOptions') : 'No matching options';
         listBox.appendChild(emptyDiv);
@@ -4885,7 +4907,13 @@ svg[hidden] {
         searchInput.placeholder = tFnSearch ? tFnSearch(lang, 'common.searchPlaceholder') : 'Search...';
         searchInput.setAttribute('aria-label', searchInput.placeholder);
         searchInput.addEventListener('click', function (ev) { ev?.stopPropagation?.(); });
+        searchInput.addEventListener('compositionstart', function () { searchInput._agComposing = true; });
+        searchInput.addEventListener('compositionend', function (ev) {
+          searchInput._agComposing = false;
+          renderMenuItems(ev.target ? ev.target.value : '', false);
+        });
         searchInput.addEventListener('input', function (ev) {
+          if (searchInput._agComposing || ev?.isComposing) return;
           renderMenuItems(ev.target ? ev.target.value : '', false);
         });
         searchInput.addEventListener('keydown', handleOpenKeydown);
@@ -4944,6 +4972,7 @@ svg[hidden] {
 
     function handleOpenKeydown(ev) {
       if (!wrap.classList?.contains?.('is-open')) return;
+      if (ev?.isComposing || ev?.keyCode === 229 || ev?.target?._agComposing) return;
       var isSearchTarget = Boolean(ev.target && ev.target.classList && ev.target.classList.contains('ag-ns-dd-search-input'));
       var hasSearchVal = isSearchTarget && String(ev.target.value || '').length > 0;
       if (ev.key === 'ArrowDown') {
@@ -5388,7 +5417,7 @@ svg[hidden] {
             if (typeof container._agNsSyncProxyUrlButtons === 'function') container._agNsSyncProxyUrlButtons();
           });
           inp.addEventListener('keydown', function (ev) {
-            if (ev && ev.key === 'Enter') {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
               ev.preventDefault?.();
               var applyProxyBtn = byId(root, 'ag-ns-btn-apply-proxy');
               if (applyProxyBtn && !applyProxyBtn.disabled) applyProxyBtn.click();
@@ -5412,7 +5441,7 @@ svg[hidden] {
           };
           inp.addEventListener('blur', commitCompactPct);
           inp.addEventListener('keydown', function (ev) {
-            if (ev && ev.key === 'Enter') {
+            if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
               ev.preventDefault?.();
               commitCompactPct();
               inp.blur?.();
@@ -8307,7 +8336,18 @@ svg[hidden] {
 
     var searchEl = byId(root, 'ag-ac-search');
     if (searchEl) {
-      searchEl.addEventListener('input', function () {
+      var acSearchComposing = false;
+      searchEl.addEventListener('compositionstart', function () {
+        acSearchComposing = true;
+      });
+      searchEl.addEventListener('compositionend', function () {
+        acSearchComposing = false;
+        localState.searchQuery = String(searchEl.value || '').trim();
+        localState.page = 1;
+        if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
+      });
+      searchEl.addEventListener('input', function (ev) {
+        if (acSearchComposing || ev?.isComposing) return;
         localState.searchQuery = String(searchEl.value || '').trim();
         localState.page = 1;
         if (localState.lastData) renderHostAccountsPage(root, localState.lastData, { forceRows: true });
@@ -8925,7 +8965,7 @@ svg[hidden] {
       };
       acThInput.addEventListener('blur', commitAutoSwitchPct);
       acThInput.addEventListener('keydown', function (ev) {
-        if (ev && ev.key === 'Enter') {
+        if (ev && ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) {
           ev.preventDefault?.();
           commitAutoSwitchPct();
           acThInput.blur?.();

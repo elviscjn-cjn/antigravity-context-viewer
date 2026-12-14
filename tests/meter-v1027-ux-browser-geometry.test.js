@@ -307,6 +307,14 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
       const afterEnd = detail.getAttribute('data-selected-step');
 
+      // 0) Shift+ArrowLeft 键盘区间框选（从 step 9 扩选到 step 5）与 Escape 复位单点
+      chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true, cancelable: true }));
+      const rangeCountAfterShift = document.querySelectorAll('[data-om-timeline-bar][aria-pressed="true"]').length;
+      const rangeTextAfterShift = (document.querySelector('.om-range')?.textContent || '').trim();
+      chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const rangeCountAfterEsc = document.querySelectorAll('[data-om-timeline-bar][aria-pressed="true"]').length;
+      const rangeTextAfterEsc = (document.querySelector('.om-range')?.textContent || '').trim();
+
       // 1) 命令过滤框输入触发 renderAll() 后不得丢焦、光标不跳回开头
       const cmdInp1 = document.querySelector('[data-om-ctx-cmd-search="true"]');
       cmdInp1.focus();
@@ -350,6 +358,8 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
 
       return {
         before, afterLeft, afterHome, afterEnd,
+        rangeCountAfterShift, rangeHasSummaryAfterShift: Boolean(rangeTextAfterShift),
+        rangeCountAfterEsc, rangeTextAfterEsc,
         cmdFocusKept, cmdValAfterInput, cmdCaretAfterInput,
         cmdFocusKeptAfterEsc, cmdValAfterEsc,
         segVal1, segPressed1, segVal2, segPressed2,
@@ -361,6 +371,10 @@ test('4.1 真实 Chromium: Context Anatomy 在 1680px 大屏下的 320px~1080px 
       afterLeft: '5',
       afterHome: '2',
       afterEnd: '9',
+      rangeCountAfterShift: 2,
+      rangeHasSummaryAfterShift: true,
+      rangeCountAfterEsc: 1,
+      rangeTextAfterEsc: '',
       cmdFocusKept: true,
       cmdValAfterInput: 'git',
       cmdCaretAfterInput: 3,
@@ -812,10 +826,11 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         );
       }
 
-      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，Esc 关闭，ArrowDown 复开，Tab 收起
+      // 验证 #fsp-q WAI-ARIA 1.2 Combobox：聚焦展开同步 aria-expanded + aria-activedescendant，IME 拼字期 Enter 不误提交，Esc 关闭，ArrowDown 复开，Tab 收起
       const qInp = document.getElementById('fsp-q');
       let qExpOpen = null;
       let qDescOpen = null;
+      let qImeSafe = false;
       let qExpClosed = null;
       let qDescClosed = 'unset';
       let qExpReopened = null;
@@ -826,6 +841,12 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         await new Promise((r) => setTimeout(r, 50));
         qExpOpen = qInp.getAttribute('aria-expanded');
         qDescOpen = qInp.getAttribute('aria-activedescendant');
+        qInp.dispatchEvent(new Event('compositionstart', { bubbles: true }));
+        qInp.value = 'ceshi';
+        qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        qImeSafe = qInp.value === 'ceshi' && qInp.getAttribute('aria-expanded') === 'true';
+        qInp.value = '';
+        qInp.dispatchEvent(new Event('compositionend', { bubbles: true }));
         qInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await new Promise((r) => setTimeout(r, 50));
         qExpClosed = qInp.getAttribute('aria-expanded');
@@ -857,7 +878,87 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         custEscReturned = Boolean(document.activeElement?.classList?.contains?.('fsp-cbtn'));
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned };
+      // 验证向下滚动后，滚出视口上方的 Canvas（rect.bottom < 0）被真实裁剪而非逃逸裁剪空转
+      const panelEl = document.getElementById('panel');
+      let scrollCullInfo = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.height = '420px';
+        panelEl.style.maxHeight = '420px';
+        panelEl.style.overflowY = 'auto';
+        window.__fspCtrl.layout(true);
+        await new Promise((r) => setTimeout(r, 90));
+        const totalCanvases = document.querySelectorAll('#fsp-root canvas[data-fsp-v]').length;
+        panelEl.scrollTop = Math.max(600, panelEl.scrollHeight - panelEl.clientHeight);
+        panelEl.dispatchEvent(new Event('scroll'));
+        await new Promise((r) => setTimeout(r, 120));
+        const stScrolled = window.__fspCtrl.getState();
+        const pRect = panelEl.getBoundingClientRect();
+        const visTop = Math.max(0, pRect.top);
+        const aboveCount = Array.from(document.querySelectorAll('#fsp-root canvas[data-fsp-v]')).filter((cv) => {
+          const r = cv.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.bottom < (visTop - 48);
+        }).length;
+        scrollCullInfo = {
+          totalCanvases,
+          aboveCount,
+          viewportCount: stScrolled.lastViewportCanvasCount,
+          culledCount: stScrolled.lastCulledCanvasCount
+        };
+        panelEl.scrollTop = 0;
+      }
+
+      // 实测抽屉在 1200px 宽屏停靠 (fsp-dock) -> 实时缩窄到 360px 切浮层 (fsp-float 且宽度不溢出) -> 拉回 1200px 恢复停靠
+      let drawerResizeCheck = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.width = '1200px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        window.__fspCtrl.applyAction('req:1', { fromDrawer: false, openDrawer: true });
+        await new Promise((r) => setTimeout(r, 40));
+        const drEl = document.querySelector('#fsp-drawer');
+        const wideDock = Boolean(drEl?.classList?.contains('fsp-dock'));
+        panelEl.style.width = '360px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        const narrowFloat = Boolean(drEl?.classList?.contains('fsp-float') && !drEl?.classList?.contains('fsp-dock'));
+        const narrowDrWidth = Math.round(drEl?.getBoundingClientRect?.().width || 0);
+        panelEl.style.width = '1200px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        const restoredDock = Boolean(drEl?.classList?.contains('fsp-dock') && !drEl?.classList?.contains('fsp-float'));
+        window.__fspCtrl.consumeEscape({});
+        drawerResizeCheck = { wideDock, narrowFloat, narrowDrWidth, restoredDock };
+      }
+
+      // 实测搜索弹层 #fsp-qpop 在 1180px 展开后缩窄至 340px 时自动钳制宽度不溢出右边界
+      let qpopResizeCheck = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.width = '1180px';
+        window.__fspCtrl.layout(false);
+        const qInputEl = document.getElementById('fsp-q');
+        const qPopEl = document.getElementById('fsp-qpop');
+        if (qInputEl && qPopEl) {
+          qInputEl.focus();
+          window.__fspCtrl.renderSearchPop(true);
+          await new Promise((r) => setTimeout(r, 30));
+          const wideQPopW = Math.round(qPopEl.getBoundingClientRect().width);
+          panelEl.style.width = '340px';
+          window.__fspCtrl.layout(false);
+          await new Promise((r) => setTimeout(r, 40));
+          const pRectNow = panelEl.getBoundingClientRect();
+          const qRectNow = qPopEl.getBoundingClientRect();
+          qpopResizeCheck = {
+            wideQPopW,
+            narrowQPopW: Math.round(qRectNow.width),
+            overflowPx: Math.round(qRectNow.right - pRectNow.right)
+          };
+          window.__fspCtrl.consumeEscape({});
+          panelEl.style.width = '1180px';
+          window.__fspCtrl.layout(false);
+        }
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo, drawerResizeCheck, qpopResizeCheck };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -881,12 +982,246 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.equal(res.tabFocusPreserved, true, '卡片头 Tab 按 ArrowRight 切换重绘后必须自动保焦到新激活 Tab');
     assert.equal(res.qExpOpen, 'true', '聚焦 #fsp-q 展开搜索弹层后 aria-expanded 必须为 true');
     assert.ok(res.qDescOpen && res.qDescOpen.startsWith('fsp-qi-'), `搜索弹层展开后 aria-activedescendant 必须指向有效候选项 ID: ${res.qDescOpen}`);
+    assert.equal(res.qImeSafe, true, '中文 IME 拼字期敲 Enter 不得误提交并清空搜索词');
     assert.equal(res.qExpClosed, 'false', '按 Escape 收起搜索弹层后 aria-expanded 必须复位为 false');
     assert.equal(res.qDescClosed, null, '按 Escape 收起搜索弹层后必须清除 aria-activedescendant');
     assert.equal(res.qExpReopened, 'true', '搜索弹层关闭时按 ArrowDown 必须主动展开弹层');
     assert.equal(res.qExpAfterTab, 'false', '按 Tab 离开搜索框时必须自动收起弹层防止遮挡卡片');
     assert.equal(res.custFocusPreserved, true, '自定义卡片弹层内切换卡片开关重绘后必须保留焦点在原开关上');
     assert.equal(res.custEscReturned, true, '按 Esc 关闭自定义卡片弹层后焦点必须归还给 .fsp-cbtn');
+    assert.ok(res.scrollCullInfo && res.scrollCullInfo.aboveCount > 0, `矮视口向下滚动后应有滚出顶部的 Canvas: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.ok(res.scrollCullInfo.culledCount >= res.scrollCullInfo.aboveCount, `滚出视口上方（rect.bottom < 0）的 Canvas 必须全部被裁剪: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.ok(res.scrollCullInfo.viewportCount < res.scrollCullInfo.totalCanvases, `视口裁剪生效后实际绘制数必须严格小于总 Canvas 数: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.equal(res.drawerResizeCheck?.wideDock, true, '1200px 宽屏打开抽屉必须进入 fsp-dock 停靠态');
+    assert.equal(res.drawerResizeCheck?.narrowFloat, true, '缩窄到 360px 时抽屉必须自动退出 fsp-dock 转为 fsp-float 防止挤压 12 卡');
+    assert.ok(res.drawerResizeCheck?.narrowDrWidth > 0 && res.drawerResizeCheck.narrowDrWidth <= 360, `360px 窄屏浮层抽屉宽度必须受容器钳制不溢出: ${res.drawerResizeCheck?.narrowDrWidth}`);
+    assert.equal(res.drawerResizeCheck?.restoredDock, true, '重新拉宽到 1200px 时抽屉必须自动恢复 fsp-dock 停靠态');
+    assert.ok(res.qpopResizeCheck && res.qpopResizeCheck.narrowQPopW > 0 && res.qpopResizeCheck.narrowQPopW <= 340, `340px 窄屏搜索弹层宽度必须实时跟窄: ${JSON.stringify(res.qpopResizeCheck)}`);
+    assert.ok(res.qpopResizeCheck.overflowPx <= 2, `340px 窄屏搜索弹层不得向右溢出面板: ${JSON.stringify(res.qpopResizeCheck)}`);
+  } finally {
+    cleanup();
+  }
+});
+
+test('4.5 真实 Chromium: Turn Stream (execution-trace) 320px/560px/1080px 容器查询零溢出、模式方向键、行展开保焦、IME/Esc 与等价轮询零重绘', async (t) => {
+  const traceSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'execution-trace.js'), 'utf8');
+  const html = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: #141416; color: #ececef; }
+  #host { width: 1080px; height: 640px; }
+</style></head>
+<body>
+  <div id="host"></div>
+  <script>${traceSrc}</script>
+  <script>
+    const sampleData = {
+      executionTrace: {
+        totalSpanSec: 12.5,
+        nodes: [
+          { id: 'n1', stepIndex: 1, turnIndex: 1, category: 'user', label: '用户输入', summary: 'Run build check', startOffsetSec: 0, durationSec: 0.4, tokens: 120, status: 'ok' },
+          { id: 'n2', stepIndex: 2, turnIndex: 1, category: 'assistant', label: '模型响应', summary: 'Analyzing bundle', startOffsetSec: 0.5, durationSec: 3.2, tokens: 1800, status: 'ok', detail: 'Token ya29.ABCDEFGHIJKLMN12345 should be redacted' },
+          { id: 'n3', stepIndex: 3, turnIndex: 1, category: 'tool', label: 'run_command', summary: 'npm test', argsSummary: 'cmd=npm test', outputSummary: 'PASS 100%', startOffsetSec: 4.0, durationSec: 4.5, tokens: 320, status: 'ok' },
+          { id: 'n4', stepIndex: 4, turnIndex: 2, category: 'subagent', label: 'research', summary: 'Subcall lookup', startOffsetSec: 9.0, durationSec: 2.8, tokens: 640, status: 'ok' }
+        ]
+      }
+    };
+    window.__traceData = sampleData;
+    window.__traceCtrl = window.renderExecutionTraceInto(document.getElementById('host'), sampleData, { lang: 'zh-CN' });
+  </script>
+</body>
+</html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const res = await cdp.eval(`(async () => {
+      const host = document.getElementById('host');
+      const widths = [];
+      for (const w of [320, 560, 1080]) {
+        host.style.width = w + 'px';
+        await new Promise((r) => setTimeout(r, 50));
+        const root = host.querySelector('.om-trace-root');
+        const tsDisplay = getComputedStyle(host.querySelector('.om-trace-ts')).display;
+        widths.push({
+          w,
+          overflowPx: Math.round((root.scrollWidth || 0) - (root.clientWidth || 0)),
+          tsDisplay
+        });
+      }
+
+      // 1. 模式分段器方向键切换并保焦
+      const durBtn = host.querySelector('[data-om-trace-mode="duration"]');
+      durBtn.focus();
+      durBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const modeAfterArrow = window.__traceCtrl.getState().mode;
+      const modeFocusPreserved = document.activeElement?.getAttribute?.('data-om-trace-mode') === 'turn';
+
+      // 2. 切回 duration 并测试流水行 Enter 展开保焦 + ArrowDown 跨行漫游 + Google Token 脱敏
+      host.querySelector('[data-om-trace-mode="duration"]').click();
+      const row2Hdr = host.querySelector('[data-om-trace-row="n2"] .om-trace-row-hdr');
+      row2Hdr.focus();
+      row2Hdr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const expandedRowFocusId = document.activeElement?.closest?.('[data-om-trace-row]')?.getAttribute?.('data-om-trace-row') || null;
+      const detailText = host.querySelector('[data-om-trace-detail="n2"]')?.textContent || '';
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      const movedRowId = document.activeElement?.closest?.('[data-om-trace-row]')?.getAttribute?.('data-om-trace-row') || null;
+
+      // 3. 搜索框 IME 拼字期不误滤 + Esc 一键清空
+      const sInp = host.querySelector('[data-om-trace-search]');
+      const sAria = sInp.getAttribute('aria-label');
+      sInp.dispatchEvent(new Event('compositionstart'));
+      sInp.value = 'zzzz-no-match';
+      sInp.dispatchEvent(new Event('input'));
+      const countDuringIme = window.__traceCtrl.getState().totalCount;
+      sInp.dispatchEvent(new Event('compositionend'));
+      const countAfterIme = window.__traceCtrl.getState().totalCount;
+      sInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const countAfterEsc = window.__traceCtrl.getState().totalCount;
+
+      // 4. 等价轮询快照 update() 不重建 DOM（节点引用严格恒等）
+      const rowBeforePoll = host.querySelector('[data-om-trace-row="n1"]');
+      window.__traceCtrl.update(window.__traceData, { lang: 'zh-CN' });
+      const rowAfterPoll = host.querySelector('[data-om-trace-row="n1"]');
+      const pollPreservedDom = rowBeforePoll === rowAfterPoll;
+
+      return { widths, modeAfterArrow, modeFocusPreserved, expandedRowFocusId, detailText, movedRowId, sAria, countDuringIme, countAfterIme, countAfterEsc, pollPreservedDom };
+    })()`);
+
+    for (const item of res.widths) {
+      assert.ok(item.overflowPx <= 2, `Turn Stream 宽度 ${item.w}px 不得横向溢出: overflowPx=${item.overflowPx}`);
+    }
+    assert.equal(res.widths[0].tsDisplay, 'none', '320px 极窄栏下容器查询应隐藏时间戳列释放空间');
+    assert.equal(res.modeAfterArrow, 'turn', '模式按钮按 ArrowRight 应切换到 turn 模式');
+    assert.equal(res.modeFocusPreserved, true, '模式方向键切换后焦点应跟到新激活按钮');
+    assert.equal(res.expandedRowFocusId, 'n2', '流水行按 Enter 展开重绘后必须保留焦点在原行头');
+    assert.ok(res.detailText.includes('[REDACTED]') && !res.detailText.includes('ya29.'), 'Turn Stream 详情预览必须脱敏 ya29. OAuth 令牌');
+    assert.equal(res.movedRowId, 'n3', '流水行按 ArrowDown 应平滑移动焦点到下一行');
+    assert.ok(res.sAria && res.sAria.length > 0, '搜索框必须具备多语言 aria-label');
+    assert.equal(res.countDuringIme, 4, '中文 IME 拼字期不得提前触发过滤');
+    assert.equal(res.countAfterIme, 0, 'IME 拼字结束后应立即触发过滤');
+    assert.equal(res.countAfterEsc, 4, '搜索框按 Escape 应一键清空并恢复全量列表');
+    assert.equal(res.pollPreservedDom, true, '等价轮询快照 update() 必须零冗余重建 DOM');
+  } finally {
+    cleanup();
+  }
+});
+
+test('4.6 真实 Chromium: Agent Collab Hub 320px/520px/1080px 容器查询零溢出、子页签方向键保焦、搜索输入不丢焦光标与等价轮询零重绘', async (t) => {
+  const collabSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'agent-collab-hub.js'), 'utf8');
+  const html = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>
+  html, body { margin: 0; padding: 0; background: #141416; color: #ececef; }
+  #host { width: 1080px; height: 680px; }
+</style></head>
+<body>
+  <div id="host"></div>
+  <script>${collabSrc}</script>
+  <script>
+    const sampleData = {
+      agentCollabHub: {
+        mainAgent: { title: 'Coordinator', totalTokens: 42000, inputTokens: 20000, cacheReadTokens: 16000, outputTokens: 6000, modelLabel: 'Gemini 4', turnCount: 5, stepCount: 12, durationSec: 18 },
+        subagents: [
+          { id: 'sub-1', role: 'researcher', title: 'Researcher', totalTokens: 15000, inputTokens: 8000, cacheReadTokens: 4000, outputTokens: 3000, modelLabel: 'Gemini 4', turnCount: 2, stepCount: 6, ctxPct: 18, durationSec: 8, parentStepIndex: 3 }
+        ],
+        collaborationTimeline: [
+          { stepIndex: 3, role: 'researcher', detail: 'Dispatched repo scan', totalTokens: 4200, status: 'completed', kind: 'subagent' },
+          { stepIndex: 5, role: 'main', detail: 'Merged findings into patch', totalTokens: 3100, status: 'completed', kind: 'main_call' }
+        ],
+        delegatedTasks: [
+          { id: 't1', role: 'researcher', title: 'Audit macOS scripts', status: 'completed' },
+          { id: 't2', role: 'researcher', title: 'Check MCP schema', status: 'in_progress' }
+        ],
+        interactionReceipts: [
+          { id: 'r1', fromAgent: 'main', toAgent: 'researcher', stepIndex: 3, kind: 'delegate', summary: 'Scan macOS binary utils', detail: 'Full delegation payload' },
+          { id: 'r2', fromAgent: 'researcher', toAgent: 'main', stepIndex: 6, kind: 'report', summary: 'Found trailing slash issue', detail: 'Detailed report body' }
+        ]
+      }
+    };
+    window.__collabData = sampleData;
+    window.__collabCtrl = window.renderAgentCollabInto(document.getElementById('host'), sampleData, { lang: 'zh-CN' });
+  </script>
+</body>
+</html>`;
+
+  const session = await launchChromiumPage(html);
+  if (!session) {
+    t.skip('未检测到本机 Chrome/Edge 可执行文件');
+    return;
+  }
+  const { cdp, cleanup } = session;
+  try {
+    const res = await cdp.eval(`(async () => {
+      const host = document.getElementById('host');
+      const widths = [];
+      for (const w of [320, 520, 1080]) {
+        host.style.width = w + 'px';
+        await new Promise((r) => setTimeout(r, 50));
+        const sc = host.querySelector('.om-collab-scroll');
+        const ovCols = getComputedStyle(host.querySelector('.om-collab-ov-grid')).gridTemplateColumns.split(' ').length;
+        const statCols = getComputedStyle(host.querySelector('.om-collab-stat-grid')).gridTemplateColumns.split(' ').length;
+        widths.push({
+          w,
+          overflowPx: Math.round((sc.scrollWidth || 0) - (sc.clientWidth || 0)),
+          ovCols,
+          statCols
+        });
+      }
+
+      // 1. 子页签方向键切换 overview -> board 并保焦
+      const ovTab = host.querySelector('[data-om-collab-subtab="overview"]');
+      ovTab.focus();
+      ovTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      const activeSubTab = document.activeElement?.getAttribute?.('data-om-collab-subtab') || null;
+      const boardVisible = !host.querySelector('[data-om-collab-pane="board"]').hidden;
+
+      // 2. 在 board 页搜索框连续打字必须跨重绘保焦与光标，且 Esc 清空
+      const cSearch = host.querySelector('[data-om-collab-search="cross"]');
+      cSearch.focus();
+      cSearch.value = 'repo';
+      cSearch.setSelectionRange(4, 4);
+      cSearch.dispatchEvent(new Event('input', { bubbles: true }));
+      const searchFocusAfterType = document.activeElement?.getAttribute?.('data-om-collab-search') === 'cross';
+      const searchCursorAfterType = document.activeElement?.selectionStart;
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      const searchValAfterEsc = host.querySelector('[data-om-collab-search="cross"]')?.value;
+
+      // 3. 切到 members 子页签并用 Enter 键盘激活 Agent 卡片
+      host.querySelector('[data-om-collab-subtab="members"]').click();
+      const subCard = host.querySelector('[data-om-collab-node="researcher"]');
+      subCard.focus();
+      subCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const selectedRole = window.__collabCtrl.getState().selectedAgentId;
+      const cardFocusPreserved = document.activeElement?.getAttribute?.('data-om-collab-node') === 'researcher';
+
+      // 4. 等价轮询快照 update() 不重建 DOM
+      const bannerBefore = host.querySelector('.om-collab-banner');
+      window.__collabCtrl.update(window.__collabData, { lang: 'zh-CN' });
+      const bannerAfter = host.querySelector('.om-collab-banner');
+      const pollPreservedDom = bannerBefore === bannerAfter;
+
+      return { widths, activeSubTab, boardVisible, searchFocusAfterType, searchCursorAfterType, searchValAfterEsc, selectedRole, cardFocusPreserved, pollPreservedDom };
+    })()`);
+
+    for (const item of res.widths) {
+      assert.ok(item.overflowPx <= 2, `Agent Collab Hub 宽度 ${item.w}px 不得横向溢出: overflowPx=${item.overflowPx}`);
+    }
+    assert.equal(res.widths[0].ovCols, 1, '320px 窄栏下容器查询必须切为单列');
+    assert.equal(res.widths[0].statCols, 2, '320px 窄栏下统计卡必须切为 2x2 防挤压');
+    assert.equal(res.widths[2].ovCols, 2, '1080px 宽屏下概览应为双列');
+    assert.equal(res.activeSubTab, 'board', '子页签按 ArrowRight 应切换并保焦到 board');
+    assert.equal(res.boardVisible, true);
+    assert.equal(res.searchFocusAfterType, true, '跨 Agent 搜索框打字重绘后绝不能失焦');
+    assert.equal(res.searchCursorAfterType, 4, '跨 Agent 搜索框打字重绘后光标位置应保持在 4');
+    assert.equal(res.searchValAfterEsc, '', '搜索框按 Escape 应一键清空');
+    assert.equal(res.selectedRole, 'researcher', 'Agent 卡片按 Enter 应选中对应角色');
+    assert.equal(res.cardFocusPreserved, true, 'Agent 卡片按 Enter 重绘后应保焦');
+    assert.equal(res.pollPreservedDom, true, '等价轮询快照 update() 必须零冗余重建 DOM');
   } finally {
     cleanup();
   }

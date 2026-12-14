@@ -433,6 +433,7 @@ function omCtxEnsureStyles(containerEl) {
     .om-split button[aria-pressed=true]{background:color-mix(in srgb,var(--om-blue) 14%,transparent);color:var(--om-text)}
     .om-matrix{background:none;border:none;gap:12px;grid-template-columns:56% 1fr}
     .om-ctx-timeline-chart{user-select:none;cursor:grab;touch-action:pan-y;margin-top:10px}
+    .om-ctx-timeline-chart.is-dragging,.om-ctx-timeline-chart.is-dragging .om-pulse{cursor:grabbing}
     .om-pulse{grid-template-columns:68px 1fr auto 65px;min-height:var(--om-row,29px);padding-block:3px}
     .om-pulse:active{cursor:grabbing}
     .om-ctx-step-fields,.om-ctx-segbar,.om-ctx-step-real,.om-range:not(:empty){margin-top:12px}
@@ -1379,8 +1380,13 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         ev.preventDefault?.();
         commitZoom(st.timelineZoom / 1.25, 0);
       } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
-        if (navigateTimelineByKey(key, false)) {
+        if (navigateTimelineByKey(key, false, Boolean(ev?.shiftKey))) {
           ev.preventDefault?.();
+        }
+      } else if (key === 'Escape' && st.selectedRange && st.selectedRange[0] !== st.selectedRange[1]) {
+        if (navigateTimelineByKey('Escape', false, false)) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
         }
       }
     });
@@ -1555,6 +1561,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     const select = (start, end) => {
       const lo = Math.min(start,end), hi = Math.max(start,end);
       st.selectedStepIdx = series[end]?.stepIndex;
+      st.selectedRange = [lo, hi];
       for (const [i,b] of barEntries.entries()) b.setAttribute('aria-pressed',String(i >= lo && i <= hi));
       const selected = series.slice(lo,hi+1);
       range.textContent = selected.length > 1 ? 'S' + selected[0].stepIndex + ' – S' + selected.at(-1).stepIndex +
@@ -1564,13 +1571,19 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
     };
     series.forEach((pt,i) => {
       const col = button(chart,'om-pulse',null,ev => {
-        if (!dragged || !ev.detail) select(i,i);
+        const isAlreadySingle = Array.isArray(st.selectedRange) && st.selectedRange[0] === i && st.selectedRange[1] === i;
+        if ((!dragged && !isAlreadySingle) || !ev.detail) select(i,i);
         dragged = false;
       });
       col.addEventListener('keydown', (ev) => {
         const key = String(ev?.key || '');
         if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End') {
-          if (navigateTimelineByKey(key, true)) {
+          if (navigateTimelineByKey(key, true, Boolean(ev?.shiftKey))) {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+          }
+        } else if (key === 'Escape' && st.selectedRange && st.selectedRange[0] !== st.selectedRange[1]) {
+          if (navigateTimelineByKey('Escape', true, false)) {
             ev.preventDefault?.();
             ev.stopPropagation?.();
           }
@@ -1597,23 +1610,38 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         if (ev.button !== 0) return;
         anchor = i;
         dragged = false;
+        keyRangeAnchor = i;
+        chart.classList.add('is-dragging');
         chart.setPointerCapture?.(ev.pointerId);
         select(i,i);
       });
     });
+    let keyRangeAnchor = null;
     chart.addEventListener('pointermove',ev => {
       if (anchor === null) return;
-      const hit = doc.elementFromPoint?.(ev.clientX,ev.clientY)?.closest?.('[data-step-index]');
+      const rootNode = typeof chart.getRootNode === 'function' ? chart.getRootNode() : null;
+      const rawHit = (typeof rootNode?.elementFromPoint === 'function'
+        ? rootNode.elementFromPoint(ev.clientX, ev.clientY)
+        : null) || doc.elementFromPoint?.(ev.clientX, ev.clientY);
+      const hit = rawHit?.closest?.('[data-step-index]');
       const pos = barEntries.indexOf(hit);
       if (pos < 0 || series[pos].stepIndex === st.selectedStepIdx) return;
       dragged = true;
       select(anchor,pos);
     });
-    for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => { anchor = null; });
-    navigateTimelineByKey = (key, moveFocus) => {
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) chart.addEventListener(event,() => {
+      anchor = null;
+      chart.classList.remove('is-dragging');
+    });
+    navigateTimelineByKey = (key, moveFocus, extendRange = false) => {
       if (!barEntries.length || !series.length) return false;
       let curIdx = series.findIndex((pt) => pt.stepIndex === st.selectedStepIdx);
       if (curIdx < 0) curIdx = barEntries.length - 1;
+      if (key === 'Escape') {
+        keyRangeAnchor = null;
+        select(curIdx, curIdx);
+        return true;
+      }
       let nextIdx = curIdx;
       if (key === 'ArrowLeft' || key === 'ArrowUp') nextIdx = Math.max(0, curIdx - 1);
       else if (key === 'ArrowRight' || key === 'ArrowDown') nextIdx = Math.min(barEntries.length - 1, curIdx + 1);
@@ -1621,7 +1649,17 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       else if (key === 'End') nextIdx = barEntries.length - 1;
       const target = barEntries[nextIdx];
       if (!target) return false;
-      select(nextIdx, nextIdx);
+      if (extendRange) {
+        if (keyRangeAnchor === null) {
+          keyRangeAnchor = Array.isArray(st.selectedRange) && st.selectedRange.length === 2
+            ? (curIdx === st.selectedRange[1] ? st.selectedRange[0] : st.selectedRange[1])
+            : curIdx;
+        }
+        select(keyRangeAnchor, nextIdx);
+      } else {
+        keyRangeAnchor = null;
+        select(nextIdx, nextIdx);
+      }
       try { target.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } catch { }
       if (moveFocus) {
         try { target.focus?.({ preventScroll: true }); } catch { }
@@ -2683,7 +2721,17 @@ function initContextInspectorControls() {
   const searchInp = el('inp-inspector-search');
   if (searchInp && !searchInp._inspectorBound) {
     searchInp._inspectorBound = true;
-    searchInp.addEventListener('input', () => {
+    let searchComposing = false;
+    searchInp.addEventListener('compositionstart', () => {
+      searchComposing = true;
+    });
+    searchInp.addEventListener('compositionend', () => {
+      searchComposing = false;
+      state.inspectorSearchQuery = searchInp.value || '';
+      renderSessionBentoSections();
+    });
+    searchInp.addEventListener('input', (ev) => {
+      if (searchComposing || ev?.isComposing) return;
       state.inspectorSearchQuery = searchInp.value || '';
       renderSessionBentoSections();
     });
@@ -2706,6 +2754,22 @@ function initContextInspectorControls() {
       if (!btn) return;
       state.inspectorAsstSubFilter = btn.getAttribute('data-asst-sub') || 'all';
       renderSessionBentoSections();
+    });
+    asstWrap.addEventListener('keydown', (ev) => {
+      const k = String(ev?.key || '');
+      if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return;
+      const btn = ev?.target?.closest?.('[data-asst-sub]');
+      if (!btn) return;
+      const btns = Array.from(asstWrap.querySelectorAll?.('[data-asst-sub]:not([disabled])') || []);
+      const idx = btns.indexOf(btn);
+      if (idx < 0 || btns.length < 2) return;
+      ev.preventDefault?.();
+      const nextIdx = k === 'Home' ? 0 : (k === 'End' ? btns.length - 1 : (idx + (k === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length);
+      const nextBtn = btns[nextIdx];
+      if (nextBtn) {
+        try { nextBtn.focus?.({ preventScroll: true }); } catch { }
+        nextBtn.click?.();
+      }
     });
   }
 

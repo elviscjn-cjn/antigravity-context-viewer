@@ -3120,6 +3120,8 @@ function omHmEnsureStyles(containerEl) {
       gap: 10px;
       width: 100%;
       min-width: 0;
+      container-type: inline-size;
+      container-name: om-hm-wrap;
       box-sizing: border-box;
       color: var(--om-hm-text);
       font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -5043,10 +5045,10 @@ function omHmEnsureStyles(containerEl) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
     }
-    @media (max-width: 900px) {
+    @container om-hm-wrap (max-width: 820px) {
       .om-v-d2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
-    @media (max-width: 520px) {
+    @container om-hm-wrap (max-width: 480px) {
       .om-v-d2-grid { grid-template-columns: 1fr; }
     }
     .om-v-d2-card {
@@ -5160,7 +5162,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-v-card-sel);
       border-color: color-mix(in srgb, var(--om-v-accent) 45%, transparent);
     }
-    @media (max-width: 680px) {
+    @container om-hm-wrap (max-width: 640px) {
       .om-v-w1-row {
         grid-template-columns: 1fr auto;
       }
@@ -5376,7 +5378,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 10px;
       margin-top: 10px;
     }
-    @media (max-width: 720px) {
+    @container om-hm-wrap (max-width: 680px) {
       .om-v-y1-trio { grid-template-columns: 1fr; }
     }
     .om-v-y1-card {
@@ -5408,7 +5410,7 @@ function omHmEnsureStyles(containerEl) {
       grid-template-columns: 5fr 7fr;
       gap: 10px;
     }
-    @media (max-width: 780px) {
+    @container om-hm-wrap (max-width: 740px) {
       .om-v-y2-grid { grid-template-columns: 1fr; }
     }
     .om-v-y2-left {
@@ -5477,7 +5479,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 8px;
       margin-bottom: 10px;
     }
-    @media (max-width: 820px) {
+    @container om-hm-wrap (max-width: 780px) {
       .om-v-c2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .om-v-c2-card {
@@ -5505,7 +5507,7 @@ function omHmEnsureStyles(containerEl) {
     .om-v-c3-cards.is-cols-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    @media (max-width: 720px) {
+    @container om-hm-wrap (max-width: 680px) {
       .om-v-c3-cards, .om-v-c3-cards.is-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .om-v-c3-card {
@@ -5564,7 +5566,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 8px;
       margin-bottom: 10px;
     }
-    @media (max-width: 720px) {
+    @container om-hm-wrap (max-width: 680px) {
       .om-v-c4-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .om-v-c4-bcard {

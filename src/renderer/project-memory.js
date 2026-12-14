@@ -571,7 +571,7 @@ function createProjectMemory(deps) {
 }
 
 const projectMemoryCss = `
-.ag-ws-memory{box-sizing:border-box;color:var(--foreground,CanvasText);background:var(--background,Canvas);border:1px solid var(--border,#8884);font:inherit;position:fixed;inset:0;margin:auto;padding:20px;border-radius:15px;width:min(1040px,94vw);height:min(640px,85dvh);box-shadow:0 12px 45px #0003}
+.ag-ws-memory{box-sizing:border-box;container-type:inline-size;container-name:ag-ws-memory;color:var(--foreground,CanvasText);background:var(--background,Canvas);border:1px solid var(--border,#8884);font:inherit;position:fixed;inset:0;margin:auto;padding:20px;border-radius:15px;width:min(1040px,94vw);height:min(640px,85dvh);box-shadow:0 12px 45px #0003}
 .ag-ws-memory::backdrop{background:#0005}
 .ag-ws-memory .ag-ws-line,.ag-ws-memory .ag-ws-tabs,.ag-ws-memory-setting .ag-ws-tabs{display:flex;align-items:center;gap:6px}
 .ag-ws-memory .ag-ws-line{justify-content:space-between}
@@ -605,4 +605,6 @@ const projectMemoryCss = `
 .ag-ws-memory-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;isolation:isolate;position:relative;padding:14px 16px;border-bottom:1px solid var(--border,#8883);outline:none}
 .ag-ws-memory-setting p{font-size:13px;margin:3px 0}
 .ag-ws-memory-setting small{display:block}
-@media(max-width:600px){.ag-ws-memory-body{grid-template-columns:1fr;grid-template-rows:minmax(110px,35%) 1fr}.ag-ws-notes{border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border,#8884);padding-bottom:10px}}`;
+@container ag-ws-memory (max-width:560px){.ag-ws-memory-body{grid-template-columns:1fr;grid-template-rows:minmax(110px,35%) 1fr}.ag-ws-notes{border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border,#8884);padding-bottom:10px}}
+@media(max-width:600px){.ag-ws-memory-body{grid-template-columns:1fr;grid-template-rows:minmax(110px,35%) 1fr}.ag-ws-notes{border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border,#8884);padding-bottom:10px}}
+@media(prefers-reduced-motion:reduce){.ag-ws-check::after{transition:none}}`;

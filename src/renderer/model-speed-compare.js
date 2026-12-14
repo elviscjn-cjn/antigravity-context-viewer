@@ -2725,6 +2725,8 @@
       display: flex;
       flex-direction: column;
       gap: 9px;
+      container-type: inline-size;
+      container-name: ag-spd-root;
       color: var(--spd-text);
       font-size: 11.5px;
       line-height: 1.42;
@@ -3122,8 +3124,18 @@
       align-items: start;
     }
     .ag-spd-root[data-layout="compact"] .ag-spd-split { grid-template-columns: 1fr; }
+    @container ag-spd-root (max-width: 820px) {
+      .ag-spd-split { grid-template-columns: 1fr; }
+    }
     @media (max-width: 1060px) {
       .ag-spd-split { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ag-spd-bar-fill,
+      .ag-spd-date-fill,
+      .ag-spd-date-thumb,
+      .ag-spd-wf-ttft,
+      .ag-spd-wf-gen { transition: none !important; }
     }
     .ag-spd-plot {
       background: var(--spd-plot);

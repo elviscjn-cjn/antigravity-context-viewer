@@ -329,7 +329,7 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /st\._drawerReturnEl = curActive;[\s\S]{0,1400}retEl\.focus\?\.\(\{ preventScroll: true \}\);/, 'Full Studio 详情抽屉关闭后必须自动将焦点归还触发元素');
   assert.match(FSP_SRC, /pop\.setAttribute\?\.\('aria-hidden', st\.custOpen \? 'false' : 'true'\);/, 'Full Studio 自定义弹层显隐必须同步 aria-hidden');
   assert.match(FSP_SRC, /id="fsp-cpname"[^>]*aria-label="\$\{escHtml\(tr\('fsp\.cust\.savePh'\)\)\}"/, 'Full Studio 自定义预设输入框必须具备 aria-label');
-  assert.match(FSP_SRC, /if \(e\.target\?\.id === 'fsp-cpname' && e\.key === 'Enter'\)/, 'Full Studio 自定义预设输入框必须支持 Enter 快捷保存');
+  assert.match(FSP_SRC, /if \(e\.target\?\.id === 'fsp-cpname' && e\.key === 'Enter'[^)]*\)/, 'Full Studio 自定义预设输入框必须支持 Enter 快捷保存');
   assert.match(FSP_SRC, /data-fsp-fb="spot" aria-pressed="\$\{st\.spotlight \? 'true' : 'false'\}"/, 'Full Studio 重点强调开关必须具备 aria-pressed');
   assert.match(FSP_SRC, /data-fsp-fb="dr" aria-expanded="\$\{st\.drawerOpen \? 'true' : 'false'\}"/, 'Full Studio 抽屉切换按钮必须具备 aria-expanded');
   assert.match(FSP_SRC, /#fsp-custpop \.fsp-ctoggle\[data-fsp-ctog\][\s\S]{0,420}reorderCardByIndex\(curIdx, nextIdx\)/, 'Full Studio 卡片自定义弹层必须支持 Alt+ArrowUp/ArrowDown 无鼠标重排并保焦');
