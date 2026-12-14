@@ -197,32 +197,43 @@ export function createMcpEntryTransport(options = {}) {
       buffer = '';
     }
   };
+  const processLine = (rawLine) => {
+    const line = String(rawLine || '').replace(/^\uFEFF/, '').trim();
+    if (!line) return;
+    try {
+      const msg = JSON.parse(line);
+      writeMsg(handleMcpJsonRpcMessage(msg));
+    } catch {
+      writeMsg({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Parse error' }
+      });
+    }
+  };
   const onData = (chunk) => {
     if (closed) return;
     buffer += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
     if (buffer.charCodeAt(0) === 0xfeff) buffer = buffer.slice(1);
     let newlineIdx;
     while ((newlineIdx = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, newlineIdx).trim();
+      const line = buffer.slice(0, newlineIdx);
       buffer = buffer.slice(newlineIdx + 1);
-      if (!line) continue;
-      try {
-        const msg = JSON.parse(line);
-        writeMsg(handleMcpJsonRpcMessage(msg));
-      } catch {
-        writeMsg({
-          jsonrpc: '2.0',
-          id: null,
-          error: { code: -32700, message: 'Parse error' }
-        });
-      }
+      processLine(line);
     }
+  };
+  const onEnd = () => {
+    if (closed || !buffer) return;
+    const rem = buffer;
+    buffer = '';
+    processLine(rem);
   };
   const onError = () => {
     closed = true;
     buffer = '';
   };
   input.on('data', onData);
+  input.on?.('end', onEnd);
   input.on?.('error', onError);
   output.on?.('error', onError);
   return {
@@ -231,6 +242,7 @@ export function createMcpEntryTransport(options = {}) {
       closed = true;
       buffer = '';
       try { input.off?.('data', onData); } catch { }
+      try { input.off?.('end', onEnd); } catch { }
       try { input.off?.('error', onError); } catch { }
       try { output.off?.('error', onError); } catch { }
     }
@@ -253,13 +265,27 @@ if (isDirectExecution) {
     env: process.env,
     argv: process.argv
   });
-  const gracefulExit = () => {
+  let exiting = false;
+  const finishExit = () => {
+    if (exiting) return;
+    exiting = true;
     try { transport.destroy?.(); } catch { }
     process.exit(0);
   };
-  process.stdin.on('end', gracefulExit);
-  process.stdin.on('close', gracefulExit);
-  process.stdout.on('error', gracefulExit);
-  process.once('SIGTERM', gracefulExit);
-  process.once('SIGINT', gracefulExit);
+  const gracefulExitAfterFlush = () => {
+    if (exiting) return;
+    const guard = setTimeout(finishExit, 3000);
+    if (typeof guard.unref === 'function') guard.unref();
+    Promise.resolve(transport.flush?.())
+      .catch(() => { })
+      .finally(() => {
+        clearTimeout(guard);
+        finishExit();
+      });
+  };
+  process.stdin.on('end', gracefulExitAfterFlush);
+  process.stdin.on('close', gracefulExitAfterFlush);
+  process.stdout.on('error', finishExit);
+  process.once('SIGTERM', finishExit);
+  process.once('SIGINT', finishExit);
 }

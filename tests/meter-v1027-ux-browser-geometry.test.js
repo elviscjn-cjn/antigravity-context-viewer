@@ -907,7 +907,30 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
         panelEl.scrollTop = 0;
       }
 
-      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo };
+      // 实测抽屉在 1200px 宽屏停靠 (fsp-dock) -> 实时缩窄到 360px 切浮层 (fsp-float 且宽度不溢出) -> 拉回 1200px 恢复停靠
+      let drawerResizeCheck = null;
+      if (panelEl && window.__fspCtrl) {
+        panelEl.style.width = '1200px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        window.__fspCtrl.applyAction('req:1', { fromDrawer: false, openDrawer: true });
+        await new Promise((r) => setTimeout(r, 40));
+        const drEl = document.querySelector('#fsp-drawer');
+        const wideDock = Boolean(drEl?.classList?.contains('fsp-dock'));
+        panelEl.style.width = '360px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        const narrowFloat = Boolean(drEl?.classList?.contains('fsp-float') && !drEl?.classList?.contains('fsp-dock'));
+        const narrowDrWidth = Math.round(drEl?.getBoundingClientRect?.().width || 0);
+        panelEl.style.width = '1200px';
+        window.__fspCtrl.layout(false);
+        await new Promise((r) => setTimeout(r, 40));
+        const restoredDock = Boolean(drEl?.classList?.contains('fsp-dock') && !drEl?.classList?.contains('fsp-float'));
+        window.__fspCtrl.consumeEscape({});
+        drawerResizeCheck = { wideDock, narrowFloat, narrowDrWidth, restoredDock };
+      }
+
+      return { widthChecks, fsInit, fsInitAria, fsAfterRight, fsAfterLeft, sortTabIdx, sortBefore, sortAfter, rowTabIdx, drawerOpen, crumbRole, closeAria, focusAfterExitFs, kpi0Role, kpiMovedTo, tabListRole, tabFocusPreserved, qExpOpen, qDescOpen, qImeSafe, qExpClosed, qDescClosed, qExpReopened, qExpAfterTab, custFocusPreserved, custEscReturned, scrollCullInfo, drawerResizeCheck };
     })()`);
 
     for (const chk of res.widthChecks) {
@@ -941,6 +964,10 @@ test('4.4 真实 Chromium: Full Studio 12 卡全屏 Alt+方向键轮换、可排
     assert.ok(res.scrollCullInfo && res.scrollCullInfo.aboveCount > 0, `矮视口向下滚动后应有滚出顶部的 Canvas: ${JSON.stringify(res.scrollCullInfo)}`);
     assert.ok(res.scrollCullInfo.culledCount >= res.scrollCullInfo.aboveCount, `滚出视口上方（rect.bottom < 0）的 Canvas 必须全部被裁剪: ${JSON.stringify(res.scrollCullInfo)}`);
     assert.ok(res.scrollCullInfo.viewportCount < res.scrollCullInfo.totalCanvases, `视口裁剪生效后实际绘制数必须严格小于总 Canvas 数: ${JSON.stringify(res.scrollCullInfo)}`);
+    assert.equal(res.drawerResizeCheck?.wideDock, true, '1200px 宽屏打开抽屉必须进入 fsp-dock 停靠态');
+    assert.equal(res.drawerResizeCheck?.narrowFloat, true, '缩窄到 360px 时抽屉必须自动退出 fsp-dock 转为 fsp-float 防止挤压 12 卡');
+    assert.ok(res.drawerResizeCheck?.narrowDrWidth > 0 && res.drawerResizeCheck.narrowDrWidth <= 360, `360px 窄屏浮层抽屉宽度必须受容器钳制不溢出: ${res.drawerResizeCheck?.narrowDrWidth}`);
+    assert.equal(res.drawerResizeCheck?.restoredDock, true, '重新拉宽到 1200px 时抽屉必须自动恢复 fsp-dock 停靠态');
   } finally {
     cleanup();
   }

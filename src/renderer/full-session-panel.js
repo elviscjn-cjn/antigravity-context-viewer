@@ -909,6 +909,7 @@
       resizeRafId: 0,
       resizeAnimClearTimer: null,
       lastObservedStageW: 0,
+      lastObservedStageH: 0,
       lastPanelH: 720,
       lastOverheadH: 96,
       lastStagePadX: 0,
@@ -7669,6 +7670,44 @@
       });
     }
 
+    function syncDrawerGeometry(knownHostW = null) {
+      const dr = qs('#fsp-drawer');
+      if (!dr || !st.drawerOpen || !dr.classList.contains('fsp-on')) return false;
+      const panelEl = getPanelEl();
+      const rootEl = qs('#fsp-root');
+      const hintW = Number(knownHostW);
+      const hostW = (Number.isFinite(hintW) && hintW > 0)
+        ? hintW
+        : (panelEl?.clientWidth || rootEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
+      const canDock = hostW >= 1080;
+      toggleCls(dr, 'fsp-dock', canDock);
+      toggleCls(dr, 'fsp-float', !canDock);
+      if (!canDock) {
+        const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
+        const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
+        const measuredRootW = (Number.isFinite(hintW) && hintW > 0)
+          ? Math.min(hintW, rootEl?.clientWidth || hintW)
+          : (rootEl?.clientWidth || rootRect.width || hostW);
+        const rootW = Math.max(220, Math.round(measuredRootW));
+        const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
+        const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
+        const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
+        const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
+        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, rootRect.top) - 4));
+        const wStr = `${drW}px`;
+        const tStr = `${localTop}px`;
+        const hStr = `${drH}px`;
+        if (dr.style.width !== wStr) dr.style.width = wStr;
+        if (dr.style.top !== tStr) dr.style.top = tStr;
+        if (dr.style.height !== hStr) dr.style.height = hStr;
+      } else {
+        if (dr.style.top) dr.style.top = '';
+        if (dr.style.height) dr.style.height = '';
+        if (dr.style.width) dr.style.width = '';
+      }
+      return canDock;
+    }
+
     function renderDrawer() {
       const dr = qs('#fsp-drawer');
       if (!dr) return;
@@ -7683,14 +7722,11 @@
         }
       }
       st._wasDrawerOpen = on;
-      const panelEl = getPanelEl();
-      const hostW = (panelEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 800));
-      const canDock = on && hostW >= 1080;
       toggleCls(dr, 'fsp-on', on);
-      toggleCls(dr, 'fsp-dock', canDock);
-      toggleCls(dr, 'fsp-float', on && !canDock);
       dr.setAttribute?.('aria-hidden', on ? 'false' : 'true');
       if (!on) {
+        toggleCls(dr, 'fsp-dock', false);
+        toggleCls(dr, 'fsp-float', false);
         dr.style.top = '';
         dr.style.height = '';
         dr.style.width = '';
@@ -7708,24 +7744,7 @@
         }
         return;
       }
-      if (!canDock) {
-        const rootEl = qs('#fsp-root');
-        const rootRect = rootEl?.getBoundingClientRect?.() || { top: 0, width: hostW };
-        const panelRect = panelEl?.getBoundingClientRect?.() || rootRect;
-        const rootW = Math.max(220, Math.round(rootEl?.clientWidth || rootRect.width || hostW));
-        const drW = Math.min(416, Math.max(220, Math.min(rootW - 8, rootW)));
-        const localTop = Math.max(0, Math.round(panelRect.top - rootRect.top));
-        const vpBottom = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : (panelRect.top + 720);
-        const visBottom = panelRect.bottom > panelRect.top ? Math.min(panelRect.bottom, vpBottom) : vpBottom;
-        const drH = Math.max(240, Math.round(visBottom - Math.max(panelRect.top, rootRect.top) - 4));
-        dr.style.width = `${drW}px`;
-        dr.style.top = `${localTop}px`;
-        dr.style.height = `${drH}px`;
-      } else {
-        dr.style.top = '';
-        dr.style.height = '';
-        dr.style.width = '';
-      }
+      syncDrawerGeometry();
 
       const tCid = FSP_TARGET_CARD_OF[focus.k];
       const targetCfg = tCid ? st.cardsCfg.find((c) => c.id === tCid) : null;
@@ -8053,6 +8072,10 @@
       const isLightResize = Boolean(opts && opts.lightResize);
       const panelEl = getPanelEl();
 
+      // 实时同步抽屉停靠/浮层模式与窄屏钳制宽度，防止从宽屏拖窄时旧 fsp-dock 416px 挤压 12 卡
+      if (st.drawerOpen) {
+        syncDrawerGeometry(isLightResize ? opts?.knownWidth : null);
+      }
       const drawerDocked = qs('#fsp-drawer')?.classList?.contains('fsp-dock') ? 416 : 0;
       let stageW = 0;
       let contentW = 0;
@@ -9814,10 +9837,18 @@
 
       const panelScrollEl = getPanelEl();
       if (panelScrollEl) {
-        addL(panelScrollEl, 'scroll', () => { hideFloatTip(); scheduleDraw(); }, { passive: true });
+        addL(panelScrollEl, 'scroll', () => {
+          hideFloatTip();
+          if (st.drawerOpen) syncDrawerGeometry();
+          scheduleDraw();
+        }, { passive: true });
       }
       if (typeof window !== 'undefined') {
-        addL(window, 'scroll', () => { hideFloatTip(); scheduleDraw(); }, { passive: true });
+        addL(window, 'scroll', () => {
+          hideFloatTip();
+          if (st.drawerOpen) syncDrawerGeometry();
+          scheduleDraw();
+        }, { passive: true });
         addL(window, 'pointermove', onWinPointerMove);
         addL(window, 'pointerup', onWinPointerUp);
         addL(window, 'pointercancel', onWinPointerUp);
@@ -9825,6 +9856,19 @@
         addL(window, 'mouseup', onWinMouseUp);
         addL(window, 'blur', cancelActivePointerGestures);
         addL(window, 'keydown', onKeyDown);
+        if (typeof window.matchMedia === 'function') {
+          try {
+            const rmMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const onReducedMotionChange = () => syncMotionLifecycle();
+            if (typeof rmMq.addEventListener === 'function') {
+              rmMq.addEventListener('change', onReducedMotionChange);
+              st.boundCleanups.push(() => { try { rmMq.removeEventListener('change', onReducedMotionChange); } catch { } });
+            } else if (typeof rmMq.addListener === 'function') {
+              rmMq.addListener(onReducedMotionChange);
+              st.boundCleanups.push(() => { try { rmMq.removeListener(onReducedMotionChange); } catch { } });
+            }
+          } catch { }
+        }
       }
       if (typeof document !== 'undefined') {
         addL(document, 'visibilitychange', () => syncMotionLifecycle());
@@ -10027,15 +10071,28 @@
           // 插件分隔线主动拖拽期间由 scheduleDragLightLayoutSync 单通道喂入宽度，跳过 RO 避免双源 ping-pong
           if (panelEl?.getAttribute?.('data-pane-resizing') === 'true') return;
           let measuredW = 0;
+          let measuredH = 0;
           if (Array.isArray(entries)) {
             for (const entry of entries) {
               const ew = Math.round(entry?.contentRect?.width || 0);
+              const eh = Math.round(entry?.contentRect?.height || 0);
               if (ew > measuredW) measuredW = ew;
+              if (eh > measuredH) measuredH = eh;
             }
           }
           if (measuredW <= 0) return;
-          if (Math.abs(measuredW - (st.lastObservedStageW || 0)) < 1) return;
-          scheduleLightLayout(measuredW, { source: 'stage' });
+          const wDiff = Math.abs(measuredW - (st.lastObservedStageW || 0));
+          const hDiff = measuredH > 0 ? Math.abs(measuredH - (st.lastObservedStageH || 0)) : 0;
+          if (measuredH > 0) st.lastObservedStageH = measuredH;
+          if (wDiff >= 1) {
+            scheduleLightLayout(measuredW, { source: 'stage' });
+            return;
+          }
+          if (hDiff >= 2 && (st.fsId || st.drawerOpen)) {
+            if (st.drawerOpen) syncDrawerGeometry();
+            if (st.fsId) layout(false);
+            else scheduleDraw();
+          }
         });
         st.resizeObserver.observe(stage || root);
       } catch {

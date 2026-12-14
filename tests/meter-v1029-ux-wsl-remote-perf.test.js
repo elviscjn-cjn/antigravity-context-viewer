@@ -988,3 +988,175 @@ test('v1.0.29 MCP HTML/Markdown Carbon/Argon 展示 + WSL2 非 C 盘系统盘探
   assert.ok(fspSrc.includes('if (st.activeTipCv && !st.activeTipCv.isConnected) hideFloatTip();'));
   assert.ok(fspSrc.includes('if (!wasModifiedBeforeRz && st.modified) renderPresetBar();'));
 });
+
+test('v1.0.29 切片43：FSP 抽屉自适应停靠/浮层 + MCP snake_case 切号防护与短管道刷新 + macOS 尾斜杠与版本归一沙箱验证', async () => {
+  const macUtils = require(path.join(ROOT, 'lib', 'macos-binary-utils.js'));
+  const { PassThrough } = require('stream');
+
+  // 1. MCP executeRemoteAccountSwitch 必须识别 snake_case is_active / auth_invalid 防止误切
+  const snakeState = {
+    accounts: [
+      { email: 'active.snake@example.com', is_active: true, plan_tier: 'PRO' },
+      { email: 'bad.auth@example.com', is_active: false, auth_invalid: true, plan_tier: 'PRO' },
+      {
+        email: 'good.backup@example.com',
+        is_active: false,
+        auth_invalid: false,
+        plan_tier: 'ULTRA',
+        quota_snapshot: {
+          pools: [
+            { pool_key: 'shared_gemini_main:5h', remaining_fraction: 0.9 },
+            { pool_key: 'shared_gemini_carbon:7d', remaining_fraction: 0.65, reset_time: '2026-12-20T08:00:00Z' }
+          ]
+        }
+      }
+    ]
+  };
+  const errActive = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 1, confirm: true },
+    { allowRemoteSwitch: true, accountsState: snakeState, switchAccount: async () => ({ ok: true }) }
+  );
+  assert.equal(errActive.ok, false);
+  assert.equal(errActive.code, 'ALREADY_ACTIVE', 'snake_case is_active:true 必须拦截重复切号');
+
+  const errAuth = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 2, confirm: true },
+    { allowRemoteSwitch: true, accountsState: snakeState, switchAccount: async () => ({ ok: true }) }
+  );
+  assert.equal(errAuth.ok, false);
+  assert.equal(errAuth.code, 'TARGET_AUTH_INVALID', 'snake_case auth_invalid:true 必须拦截失效账号');
+
+  const dryOk = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 3, confirm: true, dryRun: true },
+    { allowRemoteSwitch: true, accountsState: snakeState }
+  );
+  assert.equal(dryOk.ok, true);
+  assert.ok(dryOk.fromMaskedEmail && dryOk.fromMaskedEmail.includes('***'), '应从 snake_case is_active 识别脱敏来源账号');
+
+  // 2. MCP App HTML 补齐 Carb 7D 进度条展示 + notifications/cancelled 静默返回 null + onEnd UTF-8 BOM 无尾换行容错
+  const snapC7 = await mcp.probeAccountsQuotaReadOnly({ accountsState: snakeState });
+  const htmlC7 = mcp.renderRemoteAccountsMcpAppHtml(snapC7);
+  assert.ok(htmlC7.includes('Carb 7D') && htmlC7.includes('65%'), 'MCP App HTML 应渲染 Carbon 7D 进度条');
+
+  const cancelResp = await mcp.handleMcpJsonRpcMessage({
+    jsonrpc: '2.0',
+    method: 'notifications/cancelled',
+    params: { requestId: 99, reason: 'User cancelled' }
+  });
+  assert.equal(cancelResp, null, 'notifications/cancelled 必须静默返回 null');
+
+  const inBom = new PassThrough();
+  const outBom = new PassThrough();
+  const outChunks = [];
+  outBom.on('data', (c) => outChunks.push(c.toString('utf8')));
+  const trBom = mcp.createMcpStdioTransport({ input: inBom, output: outBom });
+  // 发送带 UTF-8 BOM 且无尾换行的单帧后立即关闭流，验证 onEnd 正确剥离 BOM 并回包
+  const bomEnded = new Promise((resolve) => inBom.once('end', resolve));
+  inBom.end(Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 77, method: 'ping' }), 'utf8')
+  ]));
+  await bomEnded;
+  await trBom.flush();
+  trBom.destroy();
+  const bomParsed = JSON.parse(outChunks.join('').trim());
+  assert.equal(bomParsed.id, 77);
+  assert.deepEqual(bomParsed.result, {});
+
+  // 3. mcp-entry.mjs 保活模式无尾换行尾帧 + 退出前 flush 契约验证
+  const entryMod = await import('file://' + path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs').replace(/\\/g, '/'));
+  const keepIn = new PassThrough();
+  const keepOut = new PassThrough();
+  const keepChunks = [];
+  keepOut.on('data', (c) => keepChunks.push(c.toString('utf8')));
+  const keepTr = entryMod.createMcpEntryTransport({ input: keepIn, output: keepOut, enableRemoteControl: false });
+  const keepEnded = new Promise((resolve) => keepIn.once('end', resolve));
+  keepIn.end(Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 88, method: 'tools/list' }), 'utf8')
+  ]));
+  await keepEnded;
+  await keepTr.flush();
+  keepTr.destroy();
+  const keepResp = JSON.parse(keepChunks.join('').trim());
+  assert.equal(keepResp.id, 88);
+  assert.deepEqual(keepResp.result, { tools: [] });
+  const entrySrc = fs.readFileSync(path.join(ROOT, 'sidecars', 'panel', 'mcp-entry.mjs'), 'utf8');
+  assert.ok(entrySrc.includes('gracefulExitAfterFlush') && entrySrc.includes('transport.flush?.()'), 'stdin end 时应等待 flush 完成后再退出');
+
+  // 4. macOS os.tmpdir 沙箱验证：inspectMacAsarIntegrity 带尾斜杠 .app/ 不漏报 + preferStableMacNodeAlias ANSI/多行语义比对 + xattr 后 entitlements 二次降级自愈
+  const sandboxMac = makeSandboxDir('ag-v1029-mac-trailing-');
+  try {
+    const fakeApp = path.join(sandboxMac, 'Antigravity.app');
+    const plistDir = path.join(fakeApp, 'Contents');
+    fs.mkdirSync(plistDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(plistDir, 'Info.plist'),
+      '<?xml version="1.0"?><plist><dict><key>ElectronAsarIntegrity</key><dict><key>algorithm</key><string>SHA256</string></dict></dict></plist>',
+      'utf8'
+    );
+    const inspected = macUtils.inspectMacAsarIntegrity(`${fakeApp}/`, {
+      _platform: 'darwin',
+      _execFileSync: () => 'Authority=Developer ID Application: Google LLC\nTeamIdentifier=EQHXZ8M8AV\n'
+    });
+    assert.equal(inspected.isMacAppBundle, true, '带尾斜杠 .app/ 必须准确识别为 macOS App Bundle');
+    assert.equal(inspected.hasAsarIntegrity, true);
+    assert.equal(inspected.patchRisk, 'blocked_integrity');
+    assert.ok(!inspected.appBundlePath.endsWith('/') && !inspected.appBundlePath.endsWith('\\'));
+
+    // Cellar 路径遇带 ANSI/前导警告的稳定软链也能语义比对归一并输出规范化版本号
+    const probed = macUtils.probeMacStandaloneNodePath({
+      _platform: 'darwin',
+      homeDir: sandboxMac,
+      env: { PATH: '/opt/homebrew/Cellar/node/24.14.0/bin' },
+      execPath: '/Applications/Antigravity.app/Contents/MacOS/Electron',
+      _existsSync: (p) => p === '/opt/homebrew/Cellar/node/24.14.0/bin/node' || p === '/opt/homebrew/bin/node',
+      _readdirSync: () => [],
+      _execFileSync: (bin) => {
+        if (bin === '/opt/homebrew/Cellar/node/24.14.0/bin/node') return 'dyld: warning\n\x1b[32mv24.14.0\x1b[0m\n';
+        if (bin === '/opt/homebrew/bin/node') return 'v24.14.0\n';
+        throw new Error('unexpected');
+      }
+    });
+    assert.equal(probed.ok, true);
+    assert.equal(probed.nodePath, '/opt/homebrew/bin/node', '语义版本一致时应归一至稳定软链');
+    assert.equal(probed.version, 'v24.14.0', '返回 version 字段应剥离前导警告与 ANSI 颜色码');
+
+    // xattr 清理后仍命中 entitlements 错误时二次自动降级纯 ad-hoc 重签成功
+    let signAttempt = 0;
+    const resCombo = macUtils.resignMacAppBundleWithRecovery(fakeApp, {
+      _platform: 'darwin',
+      preserveEntitlements: true,
+      _execFileSync: (bin, args) => {
+        if (bin === 'xattr') return '';
+        if (bin === 'codesign' && args.includes('--verify')) return '';
+        if (bin === 'codesign') {
+          signAttempt += 1;
+          if (signAttempt === 1) {
+            const e1 = new Error('resource fork, Finder information, or similar detritus not allowed');
+            e1.stderr = e1.message;
+            throw e1;
+          }
+          if (signAttempt === 2 && args.includes('--preserve-metadata=entitlements')) {
+            const e2 = new Error('code object is not signed at all');
+            e2.stderr = e2.message;
+            throw e2;
+          }
+          return '';
+        }
+        return '';
+      }
+    });
+    assert.equal(resCombo.ok, true);
+    assert.equal(resCombo.recovered, true);
+    assert.ok(resCombo.recoverySteps.includes('cleared_xattr_detritus'));
+    assert.ok(resCombo.recoverySteps.includes('fallback_without_preserve_entitlements_after_xattr'));
+  } finally {
+    fs.rmSync(sandboxMac, { recursive: true, force: true });
+  }
+
+  // 5. FSP 抽屉实时几何同步与 prefers-reduced-motion 动态监听契约
+  const fspSrc = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'full-session-panel.js'), 'utf8');
+  assert.ok(fspSrc.includes('function syncDrawerGeometry('));
+  assert.ok(fspSrc.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
+});
