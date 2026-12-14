@@ -267,9 +267,35 @@
     return String(Math.round(n));
   }
 
+  function fspFiniteNum(v) {
+    if (v === null || v === undefined || typeof v === 'boolean') return null;
+    if (typeof v === 'string' && !v.trim()) return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function fspArrMin(arr, fallback = Infinity) {
+    let m = fallback;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (v < m) m = v;
+    }
+    return m;
+  }
+
+  function fspArrMax(arr, fallback = -Infinity) {
+    let m = fallback;
+    for (let i = 0; i < arr.length; i++) {
+      const v = arr[i];
+      if (v > m) m = v;
+    }
+    return m;
+  }
+
   function formatHms(sec) {
-    if (sec == null || !Number.isFinite(Number(sec))) return '—';
-    const s = Math.max(0, Math.round(Number(sec)));
+    const n = fspFiniteNum(sec);
+    if (n === null) return '—';
+    const s = Math.max(0, Math.round(n));
     if (s >= 3600) {
       const hh = Math.floor(s / 3600);
       const mm = Math.floor((s % 3600) / 60);
@@ -281,12 +307,14 @@
       const ss = s % 60;
       return `${mm}m${String(ss).padStart(2, '0')}s`;
     }
-    return `${Number(sec).toFixed(1)}s`;
+    return `${n.toFixed(1)}s`;
   }
 
   function formatClock(tsMs) {
-    if (!Number.isFinite(Number(tsMs)) || Number(tsMs) <= 0) return '—';
-    const dt = new Date(Number(tsMs));
+    const n = fspFiniteNum(tsMs);
+    if (n === null || n <= 0) return '—';
+    const ms = n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+    const dt = new Date(ms);
     return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}:${String(dt.getSeconds()).padStart(2, '0')}`;
   }
 
@@ -298,8 +326,9 @@
   }
 
   function formatUsd(val, digits = 2) {
-    if (val == null || !Number.isFinite(Number(val))) return null;
-    return `≈$${Number(val).toFixed(digits)}`;
+    const n = fspFiniteNum(val);
+    if (n === null) return null;
+    return `≈$${n.toFixed(digits)}`;
   }
 
   function pickPanoramaTier(width, prevTier) {
@@ -4216,8 +4245,8 @@
     const drawSparkPoints = (ctx, w, h, points, color, tStart, tEnd, fillAlpha, minVal, maxVal) => {
       const vis = points.filter((p) => p.t >= tStart - 2 && Number.isFinite(p.v));
       if (vis.length < 2 || tEnd <= tStart) return null;
-      let lo = minVal != null ? minVal : Math.min(...vis.map((p) => p.v));
-      let hi = maxVal != null ? maxVal : Math.max(...vis.map((p) => p.v));
+      let lo = minVal != null ? minVal : fspArrMin(vis.map((p) => p.v));
+      let hi = maxVal != null ? maxVal : fspArrMax(vis.map((p) => p.v));
       if (hi - lo < 1e-6) { hi += 1; lo = Math.max(0, lo - 1); }
       const X = (t) => clampNum((t - tStart) / (tEnd - tStart), 0, 1) * w;
       const Y = (v) => h - 2 - clampNum((v - lo) / (hi - lo), 0, 1) * (h - 5);
@@ -4440,7 +4469,7 @@
 
         const tY = yb + (subH >= 64 ? 24 : 20);
         const oY = yb + (subH >= 64 ? 46 : 40);
-        const maxOut = Math.max(500, ...asc.map((r) => r.outputTokens));
+        const maxOut = Math.max(500, fspArrMax(asc.map((r) => r.outputTokens), 0));
 
         let lastTopX = x0;
         let lastTopY = yb;
@@ -4937,9 +4966,9 @@
         cv._scopeChannels = tri ? ['READ', 'OUT', '$/min'] : ['READ', 'OUT'];
         const t = st.animSec;
         ctx.font = '8px "Cascadia Mono", Consolas, monospace';
-        const pkRd = Math.max(100, ...samples.map((s) => s.readRateTokSec || 0));
-        const pkOut = Math.max(40, ...samples.map((s) => s.outRateTokSec || 0));
-        const pkBurn = Math.max(0.05, ...samples.map((s) => s.costRateUsdMin || 0));
+        const pkRd = Math.max(100, fspArrMax(samples.map((s) => s.readRateTokSec || 0), 0));
+        const pkOut = Math.max(40, fspArrMax(samples.map((s) => s.outRateTokSec || 0), 0));
+        const pkBurn = Math.max(0.05, fspArrMax(samples.map((s) => s.costRateUsdMin || 0), 0));
         const ax = sm ? 0 : measureAxisLeft(ctx, ['READ', `${formatTokK(pkRd)}/s`, 'OUT', `${Math.round(pkOut)}t/s`, ...(tri ? ['$/min', `$${pkBurn.toFixed(2)}`] : [])], 38, w, 8);
         cv._axisLeft = ax;
         const pw = Math.max(24, w - ax);
@@ -5335,8 +5364,8 @@
         let hitReq = null;
         let hitPt = null;
         if (spReqs.length > 1) {
-          const spMin = Math.min(...spReqs.map((r) => r.tps));
-          const spMax = Math.max(spMin + 10, ...spReqs.map((r) => r.tps));
+          const spMin = fspArrMin(spReqs.map((r) => r.tps));
+          const spMax = Math.max(spMin + 10, fspArrMax(spReqs.map((r) => r.tps), spMin));
           const spPts = [];
           ctx.beginPath();
           spReqs.forEach((r, i) => {
@@ -5418,7 +5447,7 @@
             cv._hit = `req:${bReqs[0].n}`;
           } else if (bReqs.length > 1) {
             const nums = bReqs.map((r) => r.n);
-            cv._hit = `range:${Math.min(...nums)}-${Math.max(...nums)}`;
+            cv._hit = `range:${fspArrMin(nums)}-${fspArrMax(nums)}`;
           } else {
             cv._hit = null;
           }
@@ -5435,7 +5464,12 @@
       evline(ctx, w, h, cv, pal) {
         const ld = getLedger();
         const sm = h < 20 || cv.classList.contains('fsp-mini');
-        const maxStep = Math.max(4, ...ld.asc.map((r) => r.stepIndex), ...ld.steps.map((s) => s.stepId), ...ld.events.map((e) => e.stepIndex || 0));
+        const maxStep = Math.max(
+          4,
+          fspArrMax(ld.asc.map((r) => r.stepIndex), 0),
+          fspArrMax(ld.steps.map((s) => s.stepId), 0),
+          fspArrMax(ld.events.map((e) => e.stepIndex || 0), 0)
+        );
         const mx = maxStep + 2;
         const X = (s) => clampNum(s / mx, 0, 1) * w;
         const base = h - (sm ? 2 : 11);
@@ -5632,8 +5666,12 @@
         const fileList = files.slice(0, cols);
 
         const fileIdxMap = new Map(fileList.map((f, i) => [f.basename, i]));
-        const maxStep = Math.max(1, ...ld.steps.map((s) => s.stepId), ...fileList.map((f) => f.lastStepIndex || 1));
-        const minStep = Math.min(maxStep, ...ld.steps.map((s) => s.stepId));
+        const maxStep = Math.max(
+          1,
+          fspArrMax(ld.steps.map((s) => s.stepId), 0),
+          fspArrMax(fileList.map((f) => f.lastStepIndex || 1), 0)
+        );
+        const minStep = Math.min(maxStep, fspArrMin(ld.steps.map((s) => s.stepId), maxStep));
         const spanStep = Math.max(1, maxStep - minStep + 1);
         const gridCnt = new Map();
         let wSum = 0; let rSum = 0; let sSum = 0;
@@ -5969,7 +6007,7 @@
           }
           ctx.save();
           ctx.translate(x0, y0 + 2);
-          const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.22, 0, Math.max(1, ...pts.map((p) => p.v)));
+          const endPt = drawSparkPoints(ctx, pw, Math.max(8, lh - 4), pts, col, -win, 0, 0.22, 0, Math.max(1, fspArrMax(pts.map((p) => p.v), 0)));
           if (endPt) {
             drawGlowDot(ctx, Math.min(pw - 2.5, endPt.x), endPt.y, col, 2.0, idx * 0.55, pal);
           }
@@ -6029,7 +6067,7 @@
         if (pts[pts.length - 1].t < -0.2) {
           pts.push({ t: 0, v: tailV, seq: pts[pts.length - 1].seq, tsMs: nowMs });
         }
-        const maxV = Math.max(20, ...pts.map((p) => p.v));
+        const maxV = Math.max(20, fspArrMax(pts.map((p) => p.v), 0));
         ctx.save();
         ctx.translate(x0, 2);
         const endPt = drawSparkPoints(ctx, pw, Math.max(8, h - 4), pts, pal.g, -win, 0, 0.22, 0, maxV);
@@ -6172,8 +6210,8 @@
           if (ki === 10) return Math.abs(r.relSec);
           return r.isStreaming ? 1 : 0;
         });
-        const lo = Math.min(...vals);
-        const hi = Math.max(...vals, lo + 1e-4);
+        const lo = fspArrMin(vals);
+        const hi = Math.max(fspArrMax(vals), lo + 1e-4);
         const colList = [pal.a, pal.g, pal.g, pal.t, pal.b, pal.x, pal.t, pal.sub, pal.a, pal.p, pal.sub, pal.b];
         const col = colList[ki] || pal.b;
         const bandTop = 1.5;
@@ -6826,7 +6864,7 @@
       const miniHist = (vals, col, fmtMax) => {
         const clean = vals.filter((v) => Number.isFinite(v) && v >= 0);
         if (!clean.length) return '';
-        const mx = Math.max(1e-6, ...clean);
+        const mx = Math.max(1e-6, fspArrMax(clean, 0));
         const B = 24;
         const bins = new Array(B).fill(0);
         for (const v of clean) bins[Math.min(B - 1, Math.floor((v / mx) * B))] += 1;
@@ -6863,7 +6901,7 @@
       const reqBars = (list, metricFn, col, fmtFn) => {
         if (!list.length) return `<p class="fsp-mu">${escHtml(tr('fsp.emptyRequests'))}</p>`;
         const vals = list.map((r) => Math.max(0, Number(metricFn(r)) || 0));
-        const mx = Math.max(1e-9, ...vals);
+        const mx = Math.max(1e-9, fspArrMax(vals, 0));
         return list.slice(0, 20).map((r, i) => hbar(vals[i] / mx, col, `R${r.n} <span class="fsp-mu">${escHtml(r.modelShort)}</span>`, escHtml(fmtFn(vals[i], r)), `req:${r.n}`)).join('');
       };
       const aggReqsKv = (rs) => {
@@ -7098,7 +7136,7 @@
       if (node.k === 'cmd') {
         const runs = getMatchedCommands().filter((c) => c.command === node.v);
         const durs = runs.map((c) => c.durationSec).filter((v) => Number.isFinite(v) && v >= 0);
-        const mx = durs.length ? Math.max(...durs) : 0;
+        const mx = durs.length ? fspArrMax(durs, 0) : 0;
         const avg = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null;
         const failCnt = runs.filter((c) => c.status === 'failed').length;
         const okCnt = runs.filter((c) => c.status === 'completed').length;
@@ -7260,7 +7298,7 @@
         const vals = rs.map(mFn);
         const sum = vals.reduce((a, b) => a + b, 0);
         const avg = rs.length ? sum / rs.length : 0;
-        const mx = vals.length ? Math.max(...vals) : 0;
+        const mx = vals.length ? fspArrMax(vals, 0) : 0;
         const col = node.v === 'cache' ? pal.t : (node.v === 'fresh' ? pal.b : (isCost ? pal.g : (node.v === 'thinking' ? pal.p : pal.a)));
         const fmt = (v) => (isCost ? formatUsd(v, 3) : formatTokK(v));
         return `<div class="fsp-dt"><b>${escHtml(formatScopeLabel(node))}</b><span class="fsp-mu">${rs.length} R</span></div>`
@@ -8217,7 +8255,7 @@
       const i2 = clampNum(Math.floor((yb - (g.topH || 0)) / Math.max(1, g.rh || 1)), 0, reqNums.length - 1);
       const picked = reqNums.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
       if (!picked.length) return null;
-      return { r1: Math.min(...picked), r2: Math.max(...picked) };
+      return { r1: fspArrMin(picked), r2: fspArrMax(picked) };
     }
 
     function computeSpdistBrushRange(g) {
@@ -8230,7 +8268,7 @@
       const i2 = clampNum(Math.round(((b - g.x0) / Math.max(1, g.pw)) * (spReqs.length - 1)), 0, spReqs.length - 1);
       const picked = spReqs.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
       if (!picked.length) return null;
-      return { r1: Math.min(...picked), r2: Math.max(...picked) };
+      return { r1: fspArrMin(picked), r2: fspArrMax(picked) };
     }
 
     function computeBrushPreview() {
@@ -8269,7 +8307,7 @@
           const sn = g.cmds[i]?.stepIndex;
           if (sn != null) ss.push(sn);
         }
-        return ss.length ? `S${Math.min(...ss)}–S${Math.max(...ss)}` : '';
+        return ss.length ? `S${fspArrMin(ss)}–S${fspArrMax(ss)}` : '';
       }
       if (g.kind === 'fmat' && g.cols > 0) {
         const sel = computeFmatBrushSelection(g);
@@ -9410,7 +9448,7 @@
             const sn = g.cmds[i]?.stepIndex;
             if (sn != null) ss.push(sn);
           }
-          if (ss.length) applyAction(`srange:${Math.min(...ss)}-${Math.max(...ss)}`, { shift });
+          if (ss.length) applyAction(`srange:${fspArrMin(ss)}-${fspArrMax(ss)}`, { shift });
         } else if (g.kind === 'fmat') {
           const sel = computeFmatBrushSelection(g);
           if (sel.files.length === 1) {
@@ -9936,7 +9974,7 @@
       const scan = input.scan && typeof input.scan === 'object' ? input.scan : null;
       const calls = Array.isArray(input.calls) ? input.calls : null;
       const summarizeCall = (c) => (c && typeof c === 'object')
-        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.model || c.modelId || ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.costUSD ?? c.apiCostUsd ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.startedAtMs ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
+        ? `${c.callId || c.responseId || ''}:${c.stepIndex ?? ''}:${c.model || c.modelId || ''}:${c.inputTokens ?? c.input_tokens ?? ''}:${c.cacheReadTokens ?? c.cacheTokens ?? ''}:${c.cacheCreationInputTokens ?? c.cache_creation_input_tokens ?? c.cache_creation_tokens ?? c.cacheWriteTokens ?? c.cacheCreationTokens ?? ''}:${c.outputTokens ?? c.output_tokens ?? ''}:${c.thinkingTokens ?? ''}:${c.costUSD ?? c.apiCostUsd ?? ''}:${c.status || c.outcomeStatus || ''}:${c.ttftSec ?? ''}:${c.streamingSec ?? ''}:${c.durationSec ?? ''}:${c.startedAtMs ?? ''}:${c.endedAtMs ?? c.timestamp ?? ''}`
         : '';
 
       const cLen = calls ? calls.length : -1;
@@ -10301,6 +10339,12 @@
     FULL_PANEL_CARD_META,
     FULL_PANEL_BUILTIN_PRESETS,
     FSP_KPI_BRUSH_SET,
+    fspFiniteNum,
+    fspArrMin,
+    fspArrMax,
+    formatHms,
+    formatClock,
+    formatUsd,
     computeRobustPulseRatio,
     computeFullPanelLayout,
     computeCardTier,

@@ -724,17 +724,39 @@ function omCtxBuildSnapshot(data, opts = {}) {
     : Array.from(progMap.entries()).map(([program, count]) => ({ program, count })).sort((a, b) => b.count - a.count);
 
   // Totals & cache & latency (real exportable dimensions only)
+  const ciFiniteNumOrNull = (v) => {
+    if (v === null || v === undefined || typeof v === 'boolean') return null;
+    if (typeof v === 'string' && !v.trim()) return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const ciExtractCacheWrite = (obj) => {
+    const raw = obj?.cacheWriteTokens
+      ?? obj?.cacheCreationTokens
+      ?? obj?.cacheCreationInputTokens
+      ?? obj?.cache_creation_input_tokens
+      ?? obj?.cache_creation_tokens
+      ?? obj?.cacheWrite
+      ?? null;
+    const n = ciFiniteNumOrNull(raw);
+    return n !== null ? Math.max(0, n) : 0;
+  };
   const totals = tl?.sessionTokenTotals || src.sessionTokenTotals || {};
-  const cacheWrite = Number(totals.cacheWriteTokens ?? allCalls.reduce((s,c) => s + Number(c.cacheWriteTokens || 0),0));
+  const totalsCwRaw = totals.cacheWriteTokens ?? totals.cacheCreationTokens ?? totals.cacheCreationInputTokens ?? null;
+  const cacheWrite = ciFiniteNumOrNull(totalsCwRaw) !== null
+    ? Math.max(0, Number(totalsCwRaw))
+    : allCalls.reduce((s, c) => s + ciExtractCacheWrite(c), 0);
   const toolsPerStep = new Map();
   for (const n of traceNodes) if (n?.category === 'tool') toolsPerStep.set(n.stepIndex,(toolsPerStep.get(n.stepIndex)||0)+1);
   const freshIn = Number(totals.freshInputTokens ?? totals.inputTokens ?? allCalls.reduce((s, c) => s + Number(c.inputTokens || 0), 0));
   const cacheRead = Number(totals.cacheReadTokens ?? allCalls.reduce((s, c) => s + Number(c.cacheReadTokens || 0), 0));
   const outputTok = Number(totals.outputTokens ?? allCalls.reduce((s, c) => s + Number(c.outputTokens || 0), 0));
-  const totalTok = Math.max(Number(totals.totalTokens || 0), freshIn + cacheRead + outputTok, estimatedSum);
-  const cacheHitPct = (freshIn + cacheRead) > 0
-    ? Math.round((cacheRead / (freshIn + cacheRead)) * 1000) / 10
-    : (latest?.cacheHitPct != null ? Number(latest.cacheHitPct) : null);
+  const totalTok = Math.max(Number(totals.totalTokens || 0), freshIn + cacheWrite + cacheRead + outputTok, estimatedSum);
+  const totalInputWithCache = freshIn + cacheWrite + cacheRead;
+  const latestHitNum = ciFiniteNumOrNull(latest?.cacheHitPct);
+  const cacheHitPct = totalInputWithCache > 0
+    ? Math.round((cacheRead / totalInputWithCache) * 1000) / 10
+    : latestHitNum;
 
   let waitSec = 0;
   let genSec = 0;
@@ -757,11 +779,24 @@ function omCtxBuildSnapshot(data, opts = {}) {
   }
   const avgTps = tpsCnt > 0 ? Math.round((tpsSum / tpsCnt) * 10) / 10 : (Number(latest?.streamingTps ?? latest?.tps ?? 0) || null);
 
-  // Build timeline step points
+  // Build timeline step points (O(1) turn preview lookup + cacheWrite-inclusive denominator)
+  const turnPreviewByIndex = new Map();
+  for (const tr of turns) {
+    if (tr && tr.turnIndex != null && !turnPreviewByIndex.has(tr.turnIndex)) {
+      turnPreviewByIndex.set(tr.turnIndex, tr.preview || '');
+    }
+  }
   const stepPoints = allCalls.map((c, idx) => {
-    const prevActual = idx > 0 ? Number(allCalls[idx - 1]?.totalInputTokens ?? (Number(allCalls[idx - 1]?.inputTokens || 0) + Number(allCalls[idx - 1]?.cacheReadTokens || 0))) : 0;
-    const curActual = Number(c.totalInputTokens ?? ((Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0)) || c.totalTokens || 0));
-    const stepCacheDenom = Number(c.inputTokens || 0) + Number(c.cacheReadTokens || 0);
+    const prevCall = idx > 0 ? allCalls[idx - 1] : null;
+    const prevCw = prevCall ? ciExtractCacheWrite(prevCall) : 0;
+    const prevActual = prevCall
+      ? Number(prevCall.totalInputTokens ?? (Number(prevCall.inputTokens || 0) + prevCw + Number(prevCall.cacheReadTokens || 0)))
+      : 0;
+    const curCw = ciExtractCacheWrite(c);
+    const curIn = Number(c.inputTokens || 0);
+    const curCr = Number(c.cacheReadTokens || 0);
+    const curActual = Number(c.totalInputTokens ?? ((curIn + curCw + curCr) || c.totalTokens || 0));
+    const stepCacheDenom = curIn + curCw + curCr;
     return {
       idx, tools: toolsPerStep.get(c.stepIndex) || c.toolCount || 0,
       cacheBreakReason: c.cacheBreakReason, compacted: c.compacted,
@@ -770,12 +805,13 @@ function omCtxBuildSnapshot(data, opts = {}) {
       actualTokens: curActual,
       deltaTokens: curActual - prevActual,
       outputTokens: Number(c.outputTokens || 0),
-      cacheHitPct: stepCacheDenom > 0 ? Math.round((Number(c.cacheReadTokens || 0) / stepCacheDenom) * 1000) / 10 : null,
+      cacheHitPct: stepCacheDenom > 0 ? Math.round((curCr / stepCacheDenom) * 1000) / 10 : null,
       timestamp: c.timestamp || c.endedAtMs || c.startedAtMs || null,
-      userSummary: String(c._turnPreview || turns.find(tr => tr.turnIndex === c._turnNum)?.preview || ''),
+      userSummary: String(c._turnPreview || turnPreviewByIndex.get(c._turnNum) || ''),
       replySummary: String(c.responsePreview || c.summary || c.modelLabel || ''),
-      inputTokens: Number(c.inputTokens || 0),
-      cacheReadTokens: Number(c.cacheReadTokens || 0),
+      inputTokens: curIn,
+      cacheWriteTokens: curCw,
+      cacheReadTokens: curCr,
       durationSec: Number(c.durationSec ?? (c.durationMs || 0)/1000) || null,
       ttftSec: Number(c.ttftSec ?? (c.ttftMs || 0)/1000) || null,
       tps: Number(c.streamingTps ?? c.tps ?? 0) || null
@@ -786,8 +822,13 @@ function omCtxBuildSnapshot(data, opts = {}) {
     ? tl.agentCollabHub.subagents.length
     : (Array.isArray(tl?.agentFleetSummary?.subagents) ? tl.agentFleetSummary.subagents.length : 0);
 
+  let maxTurnIdx = 0;
+  for (let i = 0; i < stepPoints.length; i++) {
+    if (stepPoints[i].turnIndex > maxTurnIdx) maxTurnIdx = stepPoints[i].turnIndex;
+  }
+
   return {
-    turnsCount: turns.length || (stepPoints.length ? Math.max(...stepPoints.map(p => p.turnIndex)) : 0),
+    turnsCount: turns.length || maxTurnIdx,
     stepsCount: stepPoints.length || traceNodes.length,
     skillsCount: catBuckets.skills.count,
     repliesCount: allCalls.length,
