@@ -1566,8 +1566,8 @@
 
     const { timestamp, date, hour } = parseRecordDateAndHour(rec);
     const ident = normalizeModelIdentity(rec);
-    const source = localCheck.source || (String(rec.source || '').toLowerCase() === 'cli' ? 'cli' : 'desktop');
-    const accountScopeKey = String(rec.accountScopeKey || '').trim() || 'unattributed';
+    const source = localCheck.source || (String(rec.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop');
+    const accountScopeKey = String(rec.accountScopeKey || '').trim().toLowerCase() || 'unattributed';
     const origin = String(rec.origin || arch?.origin || 'chat');
     const rawCallId = String(rec.callId || '').trim();
     const rawRespId = String(rec.responseId || '').trim();
@@ -1805,9 +1805,9 @@
       const cnt = Math.max(0, Math.trunc(Number(b.count || 0)));
       if (!(cnt > 0)) continue;
       const ident = normalizeModelIdentity(b);
-      const src = String(b.source || '').toLowerCase() === 'cli' ? 'cli' : 'desktop';
+      const src = String(b.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop';
       const dateStr = parseLocalYmd(b.date) ? String(b.date).trim() : '';
-      const accountScopeKey = String(b.accountScopeKey || '').trim() || 'unattributed';
+      const accountScopeKey = String(b.accountScopeKey || '').trim().toLowerCase() || 'unattributed';
       missingCallBuckets.push({
         ...ident,
         source: src,
@@ -1830,9 +1830,9 @@
       const cnt = Math.max(0, Math.trunc(Number(b.count || 0)));
       if (!(cnt > 0)) continue;
       const ident = normalizeModelIdentity(b);
-      const src = String(b.source || '').toLowerCase() === 'cli' ? 'cli' : 'desktop';
+      const src = String(b.source || '').trim().toLowerCase() === 'cli' ? 'cli' : 'desktop';
       const dateStr = parseLocalYmd(b.date) ? String(b.date).trim() : '';
-      const accountScopeKey = String(b.accountScopeKey || '').trim() || 'unattributed';
+      const accountScopeKey = String(b.accountScopeKey || '').trim().toLowerCase() || 'unattributed';
       speedAggregateBuckets.push({
         ...ident,
         source: src,
@@ -1850,6 +1850,7 @@
         streamingTpsCount: Math.max(0, Math.trunc(Number(b.streamingTpsCount || 0))),
         streamingTpsSum: Number(b.streamingTpsSum || 0),
         inputTokens: Math.max(0, Number(b.inputTokens || 0)),
+        cacheCreationTokens: Math.max(0, Number(b.cacheCreationTokens || 0)),
         cacheReadTokens: Math.max(0, Number(b.cacheReadTokens || 0)),
         outputTokens: Math.max(0, Number(b.outputTokens || 0)),
         thinkingTokens: Math.max(0, Number(b.thinkingTokens || 0)),
@@ -1912,8 +1913,8 @@
     }
 
     const dateRange = String(filters.dateRange || 'all');
-    const sourceFilter = String(filters.source || 'all').toLowerCase();
-    const accountScope = String(filters.accountScope || 'all');
+    const sourceFilter = String(filters.source || 'all').trim().toLowerCase();
+    const accountScope = String(filters.accountScope || 'all').trim().toLowerCase() || 'all';
     const todayStr = parseLocalYmd(filters.todayStr)
       ? String(filters.todayStr)
       : formatLocalYmd(new Date());

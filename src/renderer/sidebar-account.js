@@ -371,12 +371,16 @@ function createSidebarAccountController(deps = {}) {
     const pools = livePools.length > 0 ? livePools : accPools;
     if (pools.length === 0) return empty;
 
+    const isPermittedPool = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
     const curPoolKey = quotaView?.currentModel?.poolKey || null;
     const matchedCurPool = curPoolKey ? (pools.find((p) => p?.poolKey === curPoolKey) || null) : null;
-    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main') || pools[0] || null;
+    const fallbackPool = pools.find((p) => p?.poolKey === 'shared_gemini_main' && isPermittedPool(p))
+      || pools.find(isPermittedPool)
+      || pools[0]
+      || null;
     const pool = matchedCurPool || fallbackPool || null;
     const isFallbackPool = Boolean(!matchedCurPool && pool && (curPoolKey || !quotaView?.currentModel?.poolKey));
-    if (!pool || pool.noPermission) {
+    if (!pool || !isPermittedPool(pool)) {
       return {
         ...empty,
         poolKey: String(pool?.poolKey || ''),
@@ -402,7 +406,7 @@ function createSidebarAccountController(deps = {}) {
     const bWeekly = buckets.find(matchWeekly) || null;
     const parsePct = (bucket) => {
       const raw = bucket?.remainingFraction;
-      if (raw === null || raw === undefined || !Number.isFinite(Number(raw))) return null;
+      if (raw === null || raw === undefined || typeof raw === 'boolean' || raw === '' || !Number.isFinite(Number(raw))) return null;
       return Math.max(0, Math.min(100, Math.round(Number(raw) * 1000) / 10));
     };
     const pct5h = parsePct(b5h);
@@ -412,12 +416,15 @@ function createSidebarAccountController(deps = {}) {
     let credits = null;
     const rawCredits = quotaView?.credits || acc?.quotaSnapshot?.credits || null;
     if (rawCredits && typeof rawCredits === 'object' && rawCredits.isEstimate !== true) {
-      const avail = Number(rawCredits.remaining ?? rawCredits.available);
-      if (Number.isFinite(avail) && avail >= 0) {
-        credits = {
-          remaining: avail,
-          unit: String(rawCredits.unit || 'credits')
-        };
+      const rawAvail = rawCredits.remaining ?? rawCredits.available;
+      if (rawAvail !== null && rawAvail !== undefined && typeof rawAvail !== 'boolean' && rawAvail !== '') {
+        const avail = Number(rawAvail);
+        if (Number.isFinite(avail) && avail >= 0) {
+          credits = {
+            remaining: avail,
+            unit: String(rawCredits.unit || 'credits')
+          };
+        }
       }
     }
 
@@ -502,16 +509,36 @@ function createSidebarAccountController(deps = {}) {
     if (!acc) return { text: '', pct: null, tone: 'muted' };
     if (acc.suspended) return { text: t('accountsPage.statusSuspended'), pct: null, tone: 'danger' };
     if (acc.authInvalid) return { text: t('accounts.reauthRequired'), pct: null, tone: 'warn' };
-    const pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools : [];
-    const main = pools.find((p) => p?.poolKey === 'shared_gemini_main') || pools[0] || null;
+    const pools = Array.isArray(acc.quotaSnapshot?.pools) ? acc.quotaSnapshot.pools.filter(Boolean) : [];
+    const isPermitted = (p) => Boolean(p && !p.noPermission && p.status !== 'no_permission');
+    const main = pools.find((p) => p.poolKey === 'shared_gemini_main' && isPermitted(p))
+      || pools.find(isPermitted)
+      || null;
     if (!main) return { text: t('accountsPage.quotaUnsynced'), pct: null, tone: 'muted' };
     const buckets = Array.isArray(main.buckets) ? main.buckets.filter(Boolean) : [];
-    const b5h = buckets.find((b) => b.windowKey === '5h' || b.windowShort === '5h') || null;
-    const b7d = buckets.find((b) => b.windowKey === 'weekly' || b.windowShort === '7d') || null;
-    const picked = b5h || b7d || buckets[0] || null;
+    const isCompleteBucket = (b) => {
+      const wk = String(b.windowKey || '').trim().toLowerCase();
+      const src = String(b.fractionSource || '').trim().toLowerCase();
+      return wk !== 'quota' && src !== 'client_config' && !b.isIncompleteSource;
+    };
+    const b5h = buckets.find((b) => {
+      if (!isCompleteBucket(b)) return false;
+      const wk = String(b.windowKey || '').toLowerCase();
+      const ws = String(b.windowShort || '').toLowerCase();
+      const bid = String(b.bucketId || '').toLowerCase();
+      return wk === '5h' || ws === '5h' || bid.includes('5h');
+    }) || null;
+    const b7d = buckets.find((b) => {
+      if (!isCompleteBucket(b)) return false;
+      const wk = String(b.windowKey || '').toLowerCase();
+      const ws = String(b.windowShort || '').toLowerCase();
+      const bid = String(b.bucketId || '').toLowerCase();
+      return wk === 'weekly' || ws === '7d' || bid.includes('weekly') || bid.includes('7d');
+    }) || null;
+    const picked = b5h || b7d || buckets.find(isCompleteBucket) || buckets[0] || null;
     const winTag = b5h ? '5H' : (b7d ? '7D' : '5H');
     const rawFrac = picked?.remainingFraction ?? main.remainingFraction;
-    if (rawFrac === null || rawFrac === undefined || !Number.isFinite(Number(rawFrac))) {
+    if (rawFrac === null || rawFrac === undefined || typeof rawFrac === 'boolean' || rawFrac === '' || !Number.isFinite(Number(rawFrac))) {
       return { text: t('accountsPage.quotaUnknown'), pct: null, tone: 'muted' };
     }
     const pct = Math.max(0, Math.min(100, Math.round(Number(rawFrac) * 100)));
@@ -4141,6 +4168,8 @@ ${sharedTierBadgeCss}
     hideQuotaTooltip,
     triggerNativeSettingsOpen,
     triggerProfileHomeOpen,
+    resolveDualWindowQuota,
+    resolveCompactQuotaHint,
     getHostElement: () => hostEl,
     getShadowRoot: () => shadowRoot,
     getPopoverHostElement: () => popoverHostEl,
