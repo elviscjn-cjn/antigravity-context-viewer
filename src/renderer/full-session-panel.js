@@ -3293,7 +3293,7 @@
             ? tr('fsp.agent.recentReq', { req: `R${x.latestReq.n}`, tok: formatTokM(x.aTot) })
             : tr('fsp.agent.noReqs');
           const onCls = activeAgent === x.ag.name ? ' fsp-on' : '';
-          return `<div class="fsp-ag-card${onCls}" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
+          return `<div class="fsp-ag-card${onCls}" role="button" tabindex="0" aria-pressed="${onCls ? 'true' : 'false'}" data-fsp-f="agent:${escHtml(x.ag.name)}"><div class="fsp-phdr">${dotSpan(x.colVar)}${escHtml(dispName)}<span>${escHtml(x.ag.modelShort)} · ${x.sub.length} R</span></div><p>${escHtml(desc)}</p></div>`;
         }).join('')}</div>`;
         return `<canvas class="fsp-strip" style="height:${waveH}px" data-fsp-v="agmulti"></canvas><div class="fsp-bd">${tblHtml}${cardsHtml}</div>`;
       }
@@ -6458,10 +6458,10 @@
         const cnt = act ? visCnt : (p.items?.length || 0);
         const pName = p.nameKey ? tr(p.nameKey) : p.name;
         const pDesc = p.descKey ? tr(p.descKey) : (p.desc || '');
-        html += `<button class="fsp-pbtn${act ? ' fsp-on' : ''}" type="button" data-fsp-preset="${escHtml(p.id)}" title="${escHtml(pDesc)}">`
+        html += `<button class="fsp-pbtn${act ? ' fsp-on' : ''}" type="button" aria-pressed="${act ? 'true' : 'false'}" data-fsp-preset="${escHtml(p.id)}" title="${escHtml(pDesc)}">`
           + `${escHtml(pName)}<span class="fsp-cntbadge">${cnt}</span>`
           + (act && st.modified ? '<i class="fsp-moddot"></i>' : '')
-          + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
+          + (canDelete ? `<span class="fsp-px" role="button" tabindex="-1" aria-label="${escHtml(tr('fsp.preset.delTip'))}" data-fsp-delpreset="${escHtml(p.id)}" title="${escHtml(tr('fsp.preset.delTip'))}">×</span>` : '')
           + '</button>';
       }
       if (st.modified) {
@@ -6477,7 +6477,7 @@
         : tr('fsp.handoff.btn');
       const handoffTip = tr('fsp.handoff.tip');
       html += `<button class="fsp-gbtn fsp-handoff-btn${handoffActive ? ' fsp-handoff-ok' : ''}" type="button" data-fsp-act="copyhandoff" title="${escHtml(handoffTip)}">${escHtml(handoffLabel)}</button>`;
-      html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
+      html += `<button class="fsp-cbtn${st.custOpen ? ' fsp-on' : ''}" type="button" aria-expanded="${st.custOpen ? 'true' : 'false'}" data-fsp-act="opencust">${escHtml(tr('fsp.cust.btn', { n: visCnt, total: FULL_PANEL_CARD_META.length }))}</button>`;
       const guideTip = st.guideHidden ? tr('fsp.guide.openBtn') : tr('fsp.guide.hideBtn');
       html += `<button class="fsp-gbtn fsp-gbtn-icon${!st.guideHidden ? ' fsp-on' : ''}" type="button" data-fsp-act="toggleguide" aria-label="${escHtml(guideTip)}" title="${escHtml(guideTip)}" aria-expanded="${st.guideHidden ? 'false' : 'true'}">?</button>`;
       pb.innerHTML = html;
@@ -6771,8 +6771,8 @@
     function buildDrawerDetailHtml(node) {
       const ld = getLedger();
       const pal = getPalette();
-      const kv = (pairs) => `<div class="fsp-kv">${pairs.map(([k, v, f, cls]) => `<div${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span>${escHtml(k)}</span><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
-      const hbar = (pct, col, leftHtml, rightHtml, f) => `<div class="fsp-hr"${f ? ` data-fsp-f="${escHtml(f)}"` : ''}><span class="fsp-hr-l">${leftHtml}</span><div class="fsp-hb2"><i style="width:${(clampNum(pct, 0, 1) * 100).toFixed(1)}%;background:${col}"></i></div><span class="fsp-hr-r">${rightHtml}</span></div>`;
+      const kv = (pairs) => `<div class="fsp-kv">${pairs.map(([k, v, f, cls]) => `<div${f ? ` role="button" tabindex="0" data-fsp-f="${escHtml(f)}"` : ''}><span>${escHtml(k)}</span><b class="${cls || ''}">${v}</b></div>`).join('')}</div>`;
+      const hbar = (pct, col, leftHtml, rightHtml, f) => `<div class="fsp-hr"${f ? ` role="button" tabindex="0" data-fsp-f="${escHtml(f)}"` : ''}><span class="fsp-hr-l">${leftHtml}</span><div class="fsp-hb2"><i style="width:${(clampNum(pct, 0, 1) * 100).toFixed(1)}%;background:${col}"></i></div><span class="fsp-hr-r">${rightHtml}</span></div>`;
       const miniHist = (vals, col, fmtMax) => {
         const clean = vals.filter((v) => Number.isFinite(v) && v >= 0);
         if (!clean.length) return '';
@@ -8812,6 +8812,17 @@
         });
         addL(pbar, 'keydown', (e) => {
           if (e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            const pbtn = e.target?.closest?.('.fsp-pbtn[data-fsp-preset]');
+            const delSpan = pbtn?.querySelector?.('[data-fsp-delpreset]');
+            if (delSpan) {
+              e.preventDefault();
+              e.stopPropagation();
+              delSpan.click();
+              try { qs('#fsp-pbar .fsp-pbtn.fsp-on')?.focus?.({ preventScroll: true }); } catch { }
+            }
+            return;
+          }
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
           const btns = Array.from(pbar.querySelectorAll('button:not([disabled])'));
           const curIdx = btns.indexOf(e.target?.closest?.('button'));

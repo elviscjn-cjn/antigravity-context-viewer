@@ -334,6 +334,12 @@ test('2.3 Full Studio：320px~1600px 全宽度零溢出防虚空、窄栏抽屉�
   assert.match(FSP_SRC, /<span class="fsp-tabs" role="tablist">/, 'Full Studio 卡片头内嵌 Tab 栏必须具备 role="tablist" 与 role="tab"');
   assert.match(FSP_SRC, /const cardTabBtn = e\.target\?\.closest\?\.\('\.fsp-tabs \[role="tab"\]'\);/, 'Full Studio 卡片头 Tab 必须支持 ArrowLeft/ArrowRight/Home/End 键盘切换并保焦');
   assert.match(FSP_SRC, /const kpiCell = e\.target\?\.closest\?\.\('\.fsp-k > div\[data-fsp-kp\]'\);/, 'Full Studio KPI 指标格必须支持键盘方向键漫游与 Enter/Space 筛选激活');
+  assert.match(FSP_SRC, /class="fsp-ag-card\$\{onCls\}" role="button" tabindex="0" aria-pressed="\$\{onCls \? 'true' : 'false'\}"/, 'Full Studio Agent 协作卡片必须具备 role="button" tabindex="0" 与 aria-pressed');
+  assert.match(FSP_SRC, /class="fsp-pbtn\$\{act \? ' fsp-on' : ''\}" type="button" aria-pressed="\$\{act \? 'true' : 'false'\}"/, 'Full Studio 预设按钮必须同步 aria-pressed');
+  assert.match(FSP_SRC, /class="fsp-cbtn\$\{st\.custOpen \? ' fsp-on' : ''\}" type="button" aria-expanded="\$\{st\.custOpen \? 'true' : 'false'\}"/, 'Full Studio 自定义布局按钮必须同步 aria-expanded');
+  assert.match(FSP_SRC, /class="fsp-px" role="button" tabindex="-1" aria-label="\$\{escHtml\(tr\('fsp\.preset\.delTip'\)\)\}"/, 'Full Studio 预设删除纯符号按钮必须具备本地化 aria-label');
+  assert.match(FSP_SRC, /const hbar = \(pct, col, leftHtml, rightHtml, f\) => `<div class="fsp-hr"\$\{f \? ` role="button" tabindex="0" data-fsp-f="\$\{escHtml\(f\)\}"` : ''\}>/, 'Full Studio 抽屉内可下钻水平进度条必须支持键盘聚焦与激活');
+  assert.match(FSP_SRC, /if \(e\.key === 'Delete' \|\| e\.key === 'Backspace'\)[\s\S]{0,360}#fsp-pbar \.fsp-pbtn\.fsp-on/, 'Full Studio 预设栏必须支持 Delete/Backspace 快捷删除预设并安全保焦');
   assert.equal(/crosshair/.test(FSP_SRC), false, 'full-session-panel.js 严禁回退使用 crosshair 游标');
   const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
   assert.equal(/:has\(/.test(stripComments(CTX_INSP_SRC)), false, 'context-inspector.js 不得引入 :has(');

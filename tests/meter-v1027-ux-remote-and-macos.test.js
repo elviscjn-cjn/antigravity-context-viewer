@@ -1034,3 +1034,111 @@ test('3.21 Issue #230: macOS nvm 符号别名链式解析 (default -> lts/* -> l
   assert.ok(resign.recoverySteps.includes('removed_stale_codesignature_dir_on_retry'));
   assert.ok(rmCalls.some((p) => p.endsWith('/Contents/_CodeSignature')), '重试路径必须自动清理脏 _CodeSignature 目录');
 });
+
+test('3.22 Issue #242: MCP switchAdvisory 告警分级、参数校验 (MISSING_TARGET/INVALID_TARGET_INDEX) 与多字节 UTF-8 字节级分帧', async () => {
+  const { PassThrough } = require('node:stream');
+  // 1) critical 告警：活跃账号 claude5h 仅剩 8% 且存在健康备选 #3
+  const snap = await mcp.probeAccountsQuotaReadOnly({ accountsState: buildMockAccountsState() });
+  assert.equal(snap.switchAdvisory.level, 'critical');
+  assert.equal(snap.switchAdvisory.shouldSwitch, true);
+  assert.equal(snap.switchAdvisory.recommendedTargetIndex, 3);
+  const html = mcp.renderRemoteAccountsMcpAppHtml(snap);
+  assert.ok(html.includes('CRITICAL'), 'MCP App HTML 面板必须渲染 critical 切号告警徽章');
+
+  // 2) 目标参数边界校验
+  const missingRes = await mcp.executeRemoteAccountSwitch(
+    { confirm: true },
+    { allowRemoteSwitch: true, accountsState: buildMockAccountsState() }
+  );
+  assert.equal(missingRes.ok, false);
+  assert.equal(missingRes.code, 'MISSING_TARGET');
+
+  const invalidIdxRes = await mcp.executeRemoteAccountSwitch(
+    { targetIndex: 0, confirm: true },
+    { allowRemoteSwitch: true, accountsState: buildMockAccountsState() }
+  );
+  assert.equal(invalidIdxRes.ok, false);
+  assert.equal(invalidIdxRes.code, 'INVALID_TARGET_INDEX');
+
+  // 3) 多字节 UTF-8（含中文与 emoji）Content-Length 严格按字节数拆粘包与半包
+  const inStream = new PassThrough();
+  const outStream = new PassThrough();
+  const chunks = [];
+  outStream.on('data', (c) => chunks.push(c.toString('utf8')));
+  const transport = mcp.createMcpStdioTransport({ input: inStream, output: outStream, accountsState: buildMockAccountsState() });
+  const m1 = JSON.stringify({ jsonrpc: '2.0', id: '中文-🚀-1', method: 'ping' });
+  const m2 = JSON.stringify({ jsonrpc: '2.0', id: '日本語-2', method: 'ping' });
+  const combined = Buffer.concat([
+    Buffer.from(`Content-Length: ${Buffer.byteLength(m1, 'utf8')}\r\n\r\n`, 'ascii'),
+    Buffer.from(m1, 'utf8'),
+    Buffer.from(`Content-Length: ${Buffer.byteLength(m2, 'utf8')}\r\n\r\n`, 'ascii'),
+    Buffer.from(m2, 'utf8')
+  ]);
+  // 在多字节 UTF-8 字节中间故意切开半包写入
+  const splitAt = Math.floor(combined.length / 2);
+  inStream.write(combined.subarray(0, splitAt));
+  inStream.write(combined.subarray(splitAt));
+  await transport.flush();
+  const outStr = chunks.join('');
+  assert.ok(outStr.includes('"id":"中文-🚀-1"'), '多字节 UTF-8 Content-Length 首帧半包重组必须精确');
+  assert.ok(outStr.includes('"id":"日本語-2"'), '多字节 UTF-8 Content-Length 粘包次帧必须紧接正确解析');
+  transport.destroy();
+});
+
+test('3.23 Issue #230: macOS fnm aliases/default 优先探测与 os.tmpdir 真实临时沙箱 .app 遗留清理/防越界验证', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+
+  // 1) fnm aliases/default 指向 v22.15.0，即使存在 v24.1.0 也优先命中默认别名
+  const existing = new Set([
+    '/Users/macdev/Library/Application Support/fnm/aliases/default',
+    '/Users/macdev/Library/Application Support/fnm/node-versions',
+    '/Users/macdev/Library/Application Support/fnm/node-versions/v22.15.0/installation/bin/node',
+    '/Users/macdev/Library/Application Support/fnm/node-versions/v24.1.0/installation/bin/node'
+  ]);
+  const probe = macUtils.probeMacStandaloneNodePath({
+    _platform: 'darwin',
+    homeDir: '/Users/macdev',
+    execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+    env: { PATH: '' },
+    _existsSync: (p) => existing.has(String(p).replace(/\\/g, '/')),
+    _readdirSync: (d) => (String(d).replace(/\\/g, '/').endsWith('/node-versions') ? ['v22.15.0', 'v24.1.0'] : []),
+    _readlinkSync: () => '/Users/macdev/Library/Application Support/fnm/node-versions/v22.15.0/installation',
+    _execFileSync: (bin) => (String(bin).includes('v22.15.0') ? 'v22.15.0\n' : 'v24.1.0\n')
+  });
+  assert.equal(probe.ok, true);
+  assert.equal(probe.version, 'v22.15.0', 'fnm aliases/default 指向的版本必须优先于更高未激活版本');
+
+  // 2) os.tmpdir 真实临时文件系统沙箱测试（绝不触碰真实系统路径或凭据）
+  const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'acv-macos-resign-sandbox-'));
+  try {
+    const appDir = path.join(sandboxRoot, 'MockAntigravity.app');
+    const macOsDir = path.join(appDir, 'Contents', 'MacOS');
+    const sigDir = path.join(appDir, 'Contents', '_CodeSignature');
+    fs.mkdirSync(macOsDir, { recursive: true });
+    fs.mkdirSync(sigDir, { recursive: true });
+    const staleLaunch = path.join(macOsDir, 'launch');
+    const activeElectron = path.join(macOsDir, 'Electron');
+    const infoPlist = path.join(appDir, 'Contents', 'Info.plist');
+    const codeRes = path.join(sigDir, 'CodeResources');
+    fs.writeFileSync(staleLaunch, '#!/bin/sh\n', 'utf8');
+    fs.writeFileSync(activeElectron, 'binary', 'utf8');
+    fs.writeFileSync(infoPlist, '<plist></plist>', 'utf8');
+    fs.writeFileSync(codeRes, '<xml/>', 'utf8');
+
+    const res = macUtils.resignMacAppBundleWithRecovery(appDir, {
+      _platform: 'darwin',
+      activeEntryName: 'Electron',
+      staleEntryNames: ['launch', 'Electron', '../Info.plist'],
+      cleanCodeSignatureDir: true,
+      _execFileSync: () => ''
+    });
+    assert.equal(res.ok, true);
+    assert.equal(fs.existsSync(staleLaunch), false, '白名单遗留入口 launch 必须在沙箱磁盘中被真实删除');
+    assert.equal(fs.existsSync(activeElectron), true, '活跃主入口 Electron 绝不可被误删');
+    assert.equal(fs.existsSync(infoPlist), true, '路径穿越 ../Info.plist 必须被安全拦断不得误删');
+    assert.equal(fs.existsSync(sigDir), false, '脏 _CodeSignature 目录必须在沙箱磁盘中被真实清理');
+  } finally {
+    fs.rmSync(sandboxRoot, { recursive: true, force: true });
+  }
+});
