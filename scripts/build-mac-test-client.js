@@ -38,6 +38,18 @@ function patch(js) {
       "        }");
 }
 
+function detectSigningIdentity() {
+  const explicit = argValue('--sign-identity', '');
+  if (explicit) return explicit;
+  if (process.argv.includes('--adhoc')) return '-';
+  try {
+    const out = run('security', ['find-identity', '-v', '-p', 'codesigning']).toString('utf8');
+    const m = out.match(/^\s*\d+\)\s+([0-9A-F]{40})\s+"([^"]+)"/m);
+    if (m && m[1]) return m[1];
+  } catch {}
+  return '-';
+}
+
 async function build(options = {}) {
   const replace = Boolean(options.replace || process.argv.includes('--replace'));
   const unlockMode = String(options.unlockMode || argValue('--unlock-mode', 'dynamic')).toLowerCase();
@@ -132,7 +144,12 @@ async function build(options = {}) {
     set('CFBundleIdentifier', 'local.contextviewer.app');
     // 声明本地网络用途，避免 macOS 15+ 静默拦截局域网代理（如 192.168.x.x）与局域网外部模型端点
     set('NSLocalNetworkUsageDescription', 'Antigravity (Context Viewer) needs local network access to connect to LAN proxy servers and local/LAN model endpoints.');
-    run('codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements', copy]);
+    const signIdentity = options.signIdentity || detectSigningIdentity();
+    if (signIdentity !== '-') {
+      // macOS 15+ 对 ad-hoc 签名会静默拒绝本地网络权限且不弹窗；使用本地代码签名证书可正常触发并持久化本地网络授权
+      run('codesign', ['--force', '--sign', signIdentity, '--preserve-metadata=entitlements', lsPath]);
+    }
+    run('codesign', ['--force', '--sign', signIdentity, '--preserve-metadata=entitlements', copy]);
     run('codesign', ['--verify', '--deep', '--strict', copy]);
     if (fs.existsSync(dest)) {
       fs.rmSync(dest, { recursive: true, force: true });
