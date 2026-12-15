@@ -518,4 +518,47 @@ test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时�
   assert.equal(resp.headers['content-encoding'], undefined, 'electron.net 响应必须剥离 content-encoding 避免二次解压失败');
   assert.deepEqual(JSON.parse(resp.body), { ok: true, via: 'electron-net' });
   assert.ok(seenUrls.some((u) => u === 'POST https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'));
+
+  // 额外验证 1：命中 NO_PROXY 的局域网目标 URL（如自建局域网外部模型端点 http://192.168.31.6:3002/v1）在已标记阻断时仍走 electron.net
+  const { openUpstreamProxySocket, requestViaElectronNet } = require('../lib/meter-proxy');
+  const { openUpstreamProxySocket: openCcSocket } = require('../lib/cloudcode-proxy');
+  const lanDirect = await openCcSocket(new URL('http://192.168.31.6:3002/v1/chat/completions'), {
+    httpProxy: 'socks5://192.168.31.6:7890',
+    noProxy: 'localhost,127.0.0.1,192.168.0.0/16',
+    allowElectronNetFallback: true,
+    _platform: 'darwin',
+    _electronNet: fakeElectronNet
+  });
+  assert.equal(Boolean(lanDirect && lanDirect.__electronNetFallback), true, '命中 NO_PROXY 的被阻断局域网目标也应回退 electron.net');
+
+  // 额外验证 2：已进入响应流阶段后触发 AbortController.abort() 必须平稳关闭，不得抛出未捕获 AbortError
+  const abortCtrl = new AbortController();
+  let abortedFlag = false;
+  const streamingElectronNet = {
+    request() {
+      const req = new EventEmitter();
+      req.setHeader = () => {};
+      req.write = () => {};
+      req.abort = () => { abortedFlag = true; };
+      req.end = () => {
+        setImmediate(() => {
+          const res = new EventEmitter();
+          res.statusCode = 200;
+          res.headers = { 'content-type': 'text/event-stream' };
+          req.emit('response', res);
+          res.emit('data', Buffer.from('data: {"hello":1}\n\n'));
+        });
+      };
+      return req;
+    }
+  };
+  const streamRes = await requestViaElectronNet('https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse', {
+    method: 'POST',
+    body: '{}',
+    signal: abortCtrl.signal,
+    _electronNet: streamingElectronNet
+  });
+  assert.doesNotThrow(() => abortCtrl.abort(), '流式阶段中止不应向未挂载 error 监听的流抛出未捕获异常');
+  assert.equal(abortedFlag, true);
+  assert.equal(streamRes.destroyed, true);
 });
