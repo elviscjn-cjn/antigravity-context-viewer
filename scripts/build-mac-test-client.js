@@ -130,7 +130,9 @@ async function build(options = {}) {
     // 注意：不能修改 CFBundleName，否则 Electron 会去 Contents/Frameworks/ 找 "<CFBundleName> Helper.app" 而启动崩溃
     set('CFBundleDisplayName', 'Antigravity (Context Viewer)');
     set('CFBundleIdentifier', 'local.contextviewer.app');
-    run('codesign', ['--force', '--sign', '-', copy]);
+    // 声明本地网络用途，避免 macOS 15+ 静默拦截局域网代理（如 192.168.x.x）与局域网外部模型端点
+    set('NSLocalNetworkUsageDescription', 'Antigravity (Context Viewer) needs local network access to connect to LAN proxy servers and local/LAN model endpoints.');
+    run('codesign', ['--force', '--sign', '-', '--preserve-metadata=entitlements', copy]);
     run('codesign', ['--verify', '--deep', '--strict', copy]);
     if (fs.existsSync(dest)) {
       fs.rmSync(dest, { recursive: true, force: true });
