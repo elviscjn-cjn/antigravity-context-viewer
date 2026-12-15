@@ -45,7 +45,7 @@ node scripts/build-mac-test-client.js --replace
   - `app.asar` 标准安装（内置 `meter-main.js`、`meter-renderer.js`、`preload.js` 角色菜单与图标、`dist/languageServer.js` 启动前本地代理钩子、简体中文汉化、免 TUN 代理组件）；
   - 对副本自带的 `Contents/Resources/bin/language_server` 执行上下文解锁（默认 `--unlock-mode dynamic` 动态透传，可用 `--unlock-mode fixed --unlock-limit N` 指定固定上限）；
   - 对副本 `language_server` 执行内核增强（默认 `--enhance-tier 4` 4 档提示词精简 + 默认开启中文标题，可用 `--no-chinese-title` 关闭）；
-  - 更新 `Info.plist` 中的 `ElectronAsarIntegrity` 哈希、包名（`CFBundleName`/`CFBundleDisplayName` = `Antigravity (Context Viewer)`、`CFBundleIdentifier` = `local.contextviewer.app`），随后执行 `codesign --force --sign -` 并 `--verify --deep --strict`；
+  - 更新 `Info.plist` 中的 `ElectronAsarIntegrity` 哈希与展示名/标识（`CFBundleDisplayName` = `Antigravity (Context Viewer)`、`CFBundleIdentifier` = `local.contextviewer.app`；保持 `CFBundleName` = `Antigravity` 以匹配 `Antigravity Helper.app`），随后执行 `codesign --force --sign -` 并 `--verify --deep --strict`；
   - 回写 `gate3b.json` 与内核增强原始备份到用户备份目录，使面板内可随时无损还原或切换档位。
 - **与原生插件（仅主模型）方案的区别**：
   - **外部模型能力**：副本在 `language_server` 启动前即注入 `--cloud_code_endpoint` / `--api_server_url` / `--inference_api_server_url`，`listExperiments` 与所有编排器/执行器推理请求均经过本地代理且不会中途回漂；原生插件模式仅能通过运行时 `SetCloudCodeURL` 支持主模型对话。

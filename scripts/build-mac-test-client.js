@@ -84,6 +84,7 @@ async function build(options = {}) {
     }
     const lsPath = path.join(copy, 'Contents/Resources/bin/language_server');
     const unlockBackupDir = path.join(work, 'unlock-backups');
+    let unlockApplied = false;
     if (unlockMode !== 'default') {
       const unlockRes = await applyUnlockAsync({
         targetPath: lsPath,
@@ -92,11 +93,18 @@ async function build(options = {}) {
         ...(unlockLimit !== undefined && Number.isFinite(unlockLimit) ? { limitTokens: unlockLimit } : {}),
         skipProcessCheck: true
       });
-      if (!unlockRes?.ok) {
-        throw Error(`Failed to apply language_server unlock (${unlockMode}): ${unlockRes?.message || unlockRes?.reason || 'unknown'}`);
+      if (unlockRes?.ok) {
+        unlockApplied = true;
+      } else {
+        const msg = unlockRes?.error || unlockRes?.message || unlockRes?.reason || 'unknown';
+        if (options.strictUnlock || process.argv.includes('--strict-unlock')) {
+          throw Error(`Failed to apply language_server unlock (${unlockMode}): ${msg}`);
+        }
+        console.warn(`[warn] Skipping language_server unlock (${unlockMode}): ${msg}`);
       }
     }
     const enhanceBackupDir = path.join(work, 'enhance-backups');
+    let enhanceApplied = false;
     if (enhanceTier > 0 || chineseTitle) {
       const enhRes = await applyEnhancePatchAsync(
         { promptTier: enhanceTier, chineseTitle },
@@ -108,12 +116,18 @@ async function build(options = {}) {
           skipProcessCheck: true
         }
       );
-      if (!enhRes?.ok) {
-        throw Error(`Failed to apply language_server enhance (tier=${enhanceTier}, chineseTitle=${chineseTitle}): ${enhRes?.error || 'unknown'}`);
+      if (enhRes?.ok) {
+        enhanceApplied = true;
+      } else {
+        const msg = enhRes?.error || 'unknown';
+        if (options.strictEnhance || process.argv.includes('--strict-enhance')) {
+          throw Error(`Failed to apply language_server enhance (tier=${enhanceTier}, chineseTitle=${chineseTitle}): ${msg}`);
+        }
+        console.warn(`[warn] Skipping language_server enhance (tier=${enhanceTier}, chineseTitle=${chineseTitle}): ${msg}`);
       }
     }
     set(key, hash(file));
-    set('CFBundleName', 'Antigravity (Context Viewer)');
+    // 注意：不能修改 CFBundleName，否则 Electron 会去 Contents/Frameworks/ 找 "<CFBundleName> Helper.app" 而启动崩溃
     set('CFBundleDisplayName', 'Antigravity (Context Viewer)');
     set('CFBundleIdentifier', 'local.contextviewer.app');
     run('codesign', ['--force', '--sign', '-', copy]);
@@ -123,7 +137,7 @@ async function build(options = {}) {
     }
     fs.renameSync(copy, dest);
     const sidecarSrc = path.join(unlockBackupDir, 'gate3b.json');
-    if (unlockMode !== 'default' && fs.existsSync(sidecarSrc)) {
+    if (unlockApplied && fs.existsSync(sidecarSrc)) {
       const sidecar = JSON.parse(fs.readFileSync(sidecarSrc, 'utf8'));
       sidecar.targetPath = path.join(dest, 'Contents/Resources/bin/language_server');
       const targetBackupDir = getUnlockBackupDir();
@@ -131,7 +145,7 @@ async function build(options = {}) {
       fs.writeFileSync(path.join(targetBackupDir, 'gate3b.json'), JSON.stringify(sidecar, null, 2), 'utf8');
     }
     const enhBakSrc = path.join(enhanceBackupDir, 'language_server.orig.bak');
-    if (fs.existsSync(enhBakSrc)) {
+    if (enhanceApplied && fs.existsSync(enhBakSrc)) {
       const targetEnhanceDir = path.join(getUnlockBackupDir(), 'enhance');
       fs.mkdirSync(targetEnhanceDir, { recursive: true });
       fs.copyFileSync(enhBakSrc, path.join(targetEnhanceDir, 'language_server.orig.bak'));
