@@ -432,3 +432,90 @@ test('pr239-compat-4: 一次性隧道 Agent 单次消费保护与 HTTPS TLS 上�
   assert.equal(ck.max_token_limit, '872000');
   assert.ok(connectTargets.filter((x) => x === `${tlsHost}:443`).length >= 4, '未受信任探测、可信探测、applyConfig 探测与业务请求均应走 CONNECT :443 隧道');
 });
+
+test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时自动切到 electron.net 并剥离 content-encoding', async (t) => {
+  const { EventEmitter } = require('events');
+  const {
+    isLanOrPrivateProxyHost,
+    markLanProxyHostBlocked,
+    resetLanProxyHostBlockedForTest
+  } = require('../lib/meter-proxy');
+  const { createCloudCodeContextProxy } = require('../lib/cloudcode-proxy');
+
+  assert.equal(isLanOrPrivateProxyHost('192.168.31.6'), true);
+  assert.equal(isLanOrPrivateProxyHost('10.0.0.2'), true);
+  assert.equal(isLanOrPrivateProxyHost('172.16.5.1'), true);
+  assert.equal(isLanOrPrivateProxyHost('proxy.local'), true);
+  assert.equal(isLanOrPrivateProxyHost('127.0.0.1'), false);
+  assert.equal(isLanOrPrivateProxyHost('localhost'), false);
+  assert.equal(isLanOrPrivateProxyHost('8.8.8.8'), false);
+
+  const seenUrls = [];
+  const fakeElectronNet = {
+    request({ method, url }) {
+      seenUrls.push(`${method} ${url}`);
+      const req = new EventEmitter();
+      req.headers = {};
+      req.setHeader = (k, v) => { req.headers[k.toLowerCase()] = v; };
+      req.write = () => {};
+      req.abort = () => {};
+      req.end = () => {
+        setImmediate(() => {
+          const res = new EventEmitter();
+          res.statusCode = 200;
+          res.statusMessage = 'OK';
+          res.headers = {
+            'content-type': 'application/json',
+            'content-encoding': 'gzip',
+            'content-length': '9999'
+          };
+          req.emit('response', res);
+          res.emit('data', Buffer.from(JSON.stringify({ ok: true, via: 'electron-net' })));
+          res.emit('end');
+        });
+      };
+      return req;
+    }
+  };
+
+  resetLanProxyHostBlockedForTest();
+  markLanProxyHostBlocked('192.168.31.6');
+  const proxy = createCloudCodeContextProxy({
+    upstreamUrl: 'https://daily-cloudcode-pa.googleapis.com',
+    proxyOptions: {
+      httpProxy: 'socks5://192.168.31.6:7890',
+      _platform: 'darwin',
+      _electronNet: fakeElectronNet
+    }
+  });
+  t.after(async () => {
+    resetLanProxyHostBlockedForTest();
+    await proxy.stop();
+  });
+
+  const started = await proxy.start();
+  const resp = await new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: started.port,
+      path: '/v1internal:loadCodeAssist',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        body: Buffer.concat(chunks).toString('utf8')
+      }));
+    });
+    req.on('error', reject);
+    req.end('{}');
+  });
+
+  assert.equal(resp.status, 200);
+  assert.equal(resp.headers['content-encoding'], undefined, 'electron.net 响应必须剥离 content-encoding 避免二次解压失败');
+  assert.deepEqual(JSON.parse(resp.body), { ok: true, via: 'electron-net' });
+  assert.ok(seenUrls.some((u) => u === 'POST https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'));
+});
