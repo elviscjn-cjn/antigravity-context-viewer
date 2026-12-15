@@ -663,7 +663,7 @@ test('5. Issue #210 回归：5 项用户状态/偏好与首次引导标记跨重
     assert.equal(init.hideAccountEmail, false);
     assert.equal(init.quotaBoardColorMode, 'uniform');
     assert.equal(init.compactModeToggleGuideSeen, false);
-    assert.equal(init.showTopbarThemeSwitch, false);
+    assert.equal(init.showTopbarThemeSwitch, true);
 
     // 2) 保存全部 5 项偏好 + 首次引导标记 + Issue #215 左上角主题切换开关（同时注入无效状态与超 1000 条记录验证裁剪）
     const bigStatusMap = {

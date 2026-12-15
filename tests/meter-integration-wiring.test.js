@@ -650,9 +650,13 @@ test('逐轮「打开上下文侧栏」：统计之后、原生复制之前；�
   assert.match(src, /const toggleBtn = findHostSidePanelToggleButton\(null, \{ wantOpen: false \}\);/);
   assert.match(src, /const label = isOn \? t\('turnFooter\.closeSidebar'\) : t\('turnFooter\.openSidebar'\);/);
   assert.match(src, /activeDisposers\.add\(\(\) => document\.removeEventListener\?\.\('click', onClick, true\)\);/);
-  // 打开：绑定窗格会话 → 展开辅助栏 → 停靠 → 当前会话页 → 聚焦面板
-  const at = src.indexOf('async function openContextSidebarForTurn(sessionId)');
-  const body = src.slice(at, at + 1200);
+  // 打开：委托模式感知入口 → 绑定窗格会话 → 展开辅助栏 → 停靠 → 当前会话页 → 聚焦面板
+  const atTurn = src.indexOf('async function openContextSidebarForTurn(sessionId)');
+  assert.ok(atTurn > 0);
+  assert.match(src.slice(atTurn, atTurn + 220), /return openModeAwareContextInRightPane\(sessionId\);/);
+  const atMode = src.indexOf('async function openModeAwareContextInRightPane(sessionId = null)');
+  assert.ok(atMode > 0);
+  const body = src.slice(atMode, atTurn);
   assert.match(body, /selectConversationScopeView\(sessionId/);
   assert.match(body, /await ensureAuxSidebarExpanded\(/);
   assert.match(body, /switchContextTab\('session'\)/);
@@ -708,7 +712,7 @@ test('菜单行三态主题：浅色 · 跟随系统 · 深色；跟随系统直
   assert.ok(!main.includes('document.startViewTransition('), '菜单行换肤不得再用 View Transition 冻结整页');
   // 罩层用合成线程动画（宿主换肤卡住主线程时也不掉帧），罩层到最深时才换主题，宿主换完再淡出
   assert.ok(main.includes("const ramp = wash.animate([{ opacity: startOpacity }, { opacity: THEME_WASH_PEAK }]"));
-  assert.match(main, /const applyTask = Promise\.resolve\(\)\.then\(\(\) => applyMenuThemeMode\(mode\)\)\.catch\(\(\) => \{ \}\);\s*await waitHostFlip\(\);/);
+  assert.match(main, /const hostFlipPromise = waitHostFlip\(\);[\s\S]{0,180}const applyTask = Promise\.resolve\(\)\s*\.then\(\(\) => applyMenuThemeMode\(mode\)\)[\s\S]{0,420}await hostFlipPromise;/);
   // 跟随系统不先还原接管前模式（否则宿主连换两次主题）
   assert.ok(colors.includes("if (opts.hostFollowSystem !== true && lastAppliedHostThemeMode && currentHostMode === lastAppliedHostThemeMode"));
   assert.ok(!mod.includes('rawT >= 0.5 && s.pending'), '换肤不再等到滑块中点');
@@ -734,14 +738,12 @@ test('菜单行三态主题：浅色 · 跟随系统 · 深色；跟随系统直
   assert.ok(mod.includes('if (reducedMotion()) {'));
 });
 
-test('弹性胶囊开关：所有布尔开关用素材比例与 k=350/d=29 弹簧曲线；模块管理勾选后延迟重绘让回弹播完', () => {
+test('顺滑布尔开关：所有布尔开关使用 180ms 无回弹曲线与精确滑块位移；模块管理勾选后延迟重绘让过渡播完', () => {
   const css = readUtf8('src/renderer/styles.css');
   const grid = readUtf8('src/renderer/dashboard-grid.js');
-  assert.ok(css.includes('--ag-pill-spring: linear(0, 0.0534, 0.1613'), '弹簧曲线');
-  assert.ok(css.includes('1.0152'), '1.5% 过冲点');
-  assert.ok(css.includes('transition: transform 467ms var(--ag-pill-spring)'));
-  assert.ok(css.includes('width: 23.5px;') && css.includes('transform: translateX(13.5px);'), '.ctx-toggle 宽胶囊滑块');
-  assert.ok(css.includes('inline-size: 20px;') && css.includes('transform: translateX(12px);'), 'checkbox 开关宽胶囊滑块');
+  assert.ok(css.includes('transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);'), '无回弹顺滑 180ms 过渡曲线');
+  assert.ok(css.includes('width: 18px;') && css.includes('transform: translate3d(18px, 0, 0);'), '.ctx-toggle 顺滑滑块位移');
+  assert.ok(css.includes('inline-size: 15px;') && css.includes('transform: translate3d(15px, 0, 0);'), 'checkbox 开关顺滑滑块位移');
   assert.ok(!css.includes('#btn-open-context-details'), '已删除按钮的残留样式要清理');
   assert.ok(grid.includes("toggleCockpitWidgetVisibility(w.id, Boolean(chk.checked), { deferManagerRender: true });"));
   assert.ok(grid.includes('applyCockpitLayoutToDom({ renderManager: false });'));

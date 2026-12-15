@@ -318,7 +318,7 @@
       modeGuideCloseAria: '关闭引导提示',
       headerSwitchFull: '完整模式',
       showcaseTitle: '选择适合你的会话监控模式',
-      showcaseSubtitle: '1.0.17 提供 12 卡实时动态完整面板与轻量精简模式，两种视图随时一键互切.',
+      showcaseSubtitle: '提供 12 卡实时动态完整面板与轻量精简模式，两种视图随时一键互切.',
       showcaseCloseAria: '关闭模式选择引导',
       showcaseCurrentBadge: '当前模式',
       showcaseCompactTitle: '精简模式',
@@ -505,7 +505,7 @@
       modeGuideCloseAria: '關閉引導提示',
       headerSwitchFull: '完整模式',
       showcaseTitle: '選擇適合你的工作階段監控模式',
-      showcaseSubtitle: '1.0.17 提供 12 卡即時動態完整面板與輕量精簡模式，兩種檢視隨時一鍵互切.',
+      showcaseSubtitle: '提供 12 卡即時動態完整面板與輕量精簡模式，兩種檢視隨時一鍵互切.',
       showcaseCloseAria: '關閉模式選擇引導',
       showcaseCurrentBadge: '目前模式',
       showcaseCompactTitle: '精簡模式',
@@ -692,7 +692,7 @@
       modeGuideCloseAria: 'Dismiss tip',
       headerSwitchFull: 'Full mode',
       showcaseTitle: 'Choose your session monitoring mode',
-      showcaseSubtitle: '1.0.17 brings a 12-card live instrument deck alongside the lightweight compact sidebar. Switch anytime with one click.',
+      showcaseSubtitle: '12-card live instrument deck alongside the lightweight compact sidebar. Switch anytime with one click.',
       showcaseCloseAria: 'Close mode selector',
       showcaseCurrentBadge: 'Current',
       showcaseCompactTitle: 'Compact mode',
@@ -4010,11 +4010,11 @@
     }
     [data-ag-native-popover-compact="true"] {
       --ag-cp-hover: rgba(255, 255, 255, 0.06);
-      --ag-cp-line: rgba(255, 255, 255, 0.09);
-      --ag-cp-track: #2b2b30;
-      --ag-cp-text: #efefef;
-      --ag-cp-sub: #c8c8ce;
-      --ag-cp-muted: #9b9ba3;
+      --ag-cp-line: rgba(255, 255, 255, 0.08);
+      --ag-cp-track: rgba(255, 255, 255, 0.09);
+      --ag-cp-text: var(--foreground, #f4f4f5);
+      --ag-cp-sub: var(--foreground, rgba(244, 244, 245, 0.9));
+      --ag-cp-muted: var(--muted-foreground, #a1a1aa);
       --ag-cp-faint: #72727b;
       --ag-cp-accent: #338ced;
       --ag-cp-ok: #2fbf71;
@@ -4022,19 +4022,28 @@
       --ag-cp-bad: #e5534b;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 2px;
       width: 100%;
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      margin-top: 6px;
+      margin-bottom: 2px;
+      padding-bottom: 0;
+      font-family: inherit;
       -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"][data-ag-pop-soft-divider="true"] {
+      margin-bottom: 6px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--ag-cp-line);
     }
     [data-ag-native-popover-compact="true"][data-theme="light"] {
       --ag-cp-hover: rgba(24, 24, 27, 0.055);
-      --ag-cp-line: rgba(24, 24, 27, 0.11);
-      --ag-cp-track: #e4e4e7;
-      --ag-cp-text: #18181b;
-      --ag-cp-sub: #3f3f46;
-      --ag-cp-muted: #63636e;
+      --ag-cp-line: rgba(24, 24, 27, 0.09);
+      --ag-cp-track: rgba(24, 24, 27, 0.08);
+      --ag-cp-text: var(--foreground, #18181b);
+      --ag-cp-sub: var(--foreground, rgba(24, 24, 27, 0.88));
+      --ag-cp-muted: var(--muted-foreground, #71717a);
       --ag-cp-faint: #7c7c88;
       --ag-cp-accent: #2563eb;
       --ag-cp-ok: #15803d;
@@ -4048,17 +4057,19 @@
       gap: 8px;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-usage-pct {
-      font-size: 12.5px;
+      font-size: 13.5px;
       font-weight: 600;
+      line-height: 1.35;
       color: var(--ag-cp-text);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-usage-ratio {
-      font-size: 11.2px;
+      font-size: 12.5px;
+      line-height: 1.35;
       color: var(--ag-cp-muted);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-bar-wrap {
       position: relative;
-      margin: 1px 0 2px;
+      margin: 6px 0 8px;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-bar {
       display: flex;
@@ -4095,28 +4106,9 @@
       pointer-events: none;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll {
-      max-height: 215px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
-    }
-    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-button {
-      display: none;
-      width: 0;
-      height: 0;
-    }
-    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    [data-ag-native-popover-compact="true"] .ag-cp-pop-scroll::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.22);
-      border-radius: 999px;
-    }
-    [data-ag-native-popover-compact="true"][data-theme="light"] .ag-cp-pop-scroll::-webkit-scrollbar-thumb {
-      background: rgba(24, 24, 27, 0.22);
+      max-height: none;
+      overflow: visible;
+      padding-right: 0;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-rows {
       margin: 0;
@@ -4125,15 +4117,17 @@
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row {
       display: grid;
-      grid-template-columns: 9px minmax(0, 1fr) 58px 46px;
+      grid-template-columns: 8px minmax(0, 1fr) 62px 46px;
       font-variant-numeric: tabular-nums;
       align-items: center;
-      gap: 6px;
-      padding: 3px 4px;
-      margin: 0 -4px;
-      border-radius: 5px;
-      font-size: 11.2px;
+      gap: 7px;
+      padding: 3.5px 6px;
+      margin: 0 -6px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      line-height: 1.38;
       cursor: pointer;
+      transition: background-color 110ms ease, color 110ms ease;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row:hover,
     [data-ag-native-popover-compact="true"] .ag-cp-row.is-hl {
@@ -4146,7 +4140,7 @@
     [data-ag-native-popover-compact="true"] .ag-cp-sw {
       width: 8px;
       height: 8px;
-      border-radius: 2px;
+      border-radius: 2.5px;
       display: inline-block;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-name {
@@ -4158,8 +4152,12 @@
       align-items: center;
       gap: 4px;
     }
+    [data-ag-native-popover-compact="true"] .ag-cp-row.is-meta .ag-cp-name {
+      color: var(--ag-cp-muted);
+    }
     [data-ag-native-popover-compact="true"] .ag-cp-num {
       color: var(--ag-cp-muted);
+      font-size: 12px;
       text-align: right;
       white-space: nowrap;
     }
@@ -4172,21 +4170,21 @@
     [data-ag-native-popover-compact="true"] .ag-cp-sep {
       height: 1px;
       background: var(--ag-cp-line);
-      margin: 4px 0;
+      margin: 5px 0;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-detail {
-      margin: 2px 0 4px 14px;
+      margin: 2px 0 4px 15px;
       padding: 4px 6px;
       border-left: 1px solid var(--ag-cp-line);
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--ag-cp-muted);
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 2.5px;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-subrow {
       display: grid;
-      grid-template-columns: 7px minmax(0, 1fr) 58px 46px;
+      grid-template-columns: 7px minmax(0, 1fr) 62px 46px;
       font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 6px;
@@ -4764,10 +4762,12 @@
     #${COMPACT_ROOT_ID} .ag-cp-link-btn.is-spin-once .ag-cp-refresh-icon svg {
       animation: ag-cp-spin 520ms cubic-bezier(0.22, 0.8, 0.32, 1) 1;
     }
-    /* 全精简面板所有交互按键统一物理按压触觉反馈 */
-    #${COMPACT_ROOT_ID} button:not(:disabled),
-    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
+    /* 全精简面板所有交互按键统一物理按压触觉反馈（排除上下文行与分段条避免点按缩放闪烁） */
+    #${COMPACT_ROOT_ID} button:not(:disabled) {
       transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+    }
+    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive {
+      transition: background-color 110ms ease, color 110ms ease;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:active:not(:disabled),
     #${COMPACT_ROOT_ID} .ag-cp-pill:active:not(:disabled),
@@ -4780,8 +4780,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt:active:not(:disabled),
     #${COMPACT_ROOT_ID} .ag-cp-inv-toggle:active:not(:disabled),
-    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:active:not(:disabled),
-    #${COMPACT_ROOT_ID} .ag-cp-row.is-interactive:active {
+    #${COMPACT_ROOT_ID} .ag-cp-len-toggle:active:not(:disabled) {
       transform: scale(0.985);
     }
     #${COMPACT_ROOT_ID} .ag-cp-hdr-right {
@@ -5976,6 +5975,7 @@
     const expandedInvKeys = new Set();
     const expandedInvFullKeys = new Set();
     let highlightedKey = null;
+    let pinnedKey = null;
     let lastRenderSig = '';
     let lastContextModel = null;
     let lastQuotaModel = null;
@@ -6818,6 +6818,78 @@
       ctxBody.appendChild(usageRow);
 
       // 3. 细分段条 + 可选压缩虚线
+      const rowDomByKey = new Map();
+      const buildRowDetailEl = (row) => {
+        const det = mk('div', 'ag-cp-detail');
+        det.setAttribute('data-testid', `ag-compact-detail-${row.key}`);
+        const metaLine = mk('div', 'ag-cp-detail-meta');
+        const metaParts = [];
+        if (row.count > 0) metaParts.push(fmtTpl(copy.detailItemsCount, { n: row.count }));
+        if (ctxModel.denomTokens) {
+          const dTpl = ctxModel.denomKind === 'window' ? copy.detailDenomWindow : copy.detailDenomUsed;
+          metaParts.push(fmtTpl(dTpl, { val: formatTokensDisplay(ctxModel.denomTokens, lang) }));
+        }
+        metaParts.push(sourceLabelOf(row.source, copy));
+        if (row.isScaledFromEstimate && row.rawTokens !== row.tokens) {
+          metaParts.push(fmtTpl(copy.detailRawEstimateHint, { val: formatTokensDisplay(row.rawTokens, lang) }));
+        }
+        metaLine.textContent = metaParts.join(' · ');
+        det.appendChild(metaLine);
+
+        if (row.children && row.children.length > 0) {
+          for (const ch of row.children) {
+            const sub = mk('div', 'ag-cp-subrow');
+            const csw = mk('span', 'ag-cp-subrow-sw');
+            csw.style.backgroundColor = ch.color;
+            sub.appendChild(csw);
+            const lblWrap = mk('span', 'ag-cp-subrow-label');
+            const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
+            lblWrap.appendChild(doc.createTextNode(lblText));
+            if (ch.meta) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', ch.meta));
+            lblWrap.title = ch.meta ? `${lblText} (${ch.meta})` : lblText;
+            sub.appendChild(lblWrap);
+            sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens, lang)));
+            sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+            bindClickableContextItem(sub, ch, copy, openContextFileItem);
+            det.appendChild(sub);
+          }
+        }
+        return det;
+      };
+
+      const findDirectDetailEl = (liEl) => {
+        if (!liEl) return null;
+        for (const ch of Array.from(liEl.children || [])) {
+          if (ch?.classList?.contains?.('ag-cp-detail')) return ch;
+        }
+        return null;
+      };
+
+      // 原地零重建点按联动：绝不触发 render({ force: true }) 销毁重建顶部进度条与列表 DOM
+      const toggleRowPinAndExpandInPlace = (rowKey) => {
+        const entry = rowDomByKey.get(rowKey);
+        if (!entry) return;
+        const { row, li, rEl } = entry;
+        const isUnpinning = pinnedKey === row.key && expandedKeys.has(row.key);
+        if (isUnpinning) {
+          pinnedKey = null;
+          expandedKeys.delete(row.key);
+          rEl.setAttribute('aria-expanded', 'false');
+          const existingDet = findDirectDetailEl(li);
+          if (existingDet) existingDet.remove();
+          applyHighlightKey(null);
+        } else {
+          pinnedKey = row.key;
+          expandedKeys.add(row.key);
+          rEl.setAttribute('aria-expanded', 'true');
+          if (!findDirectDetailEl(li)) {
+            li.appendChild(buildRowDetailEl(row));
+          }
+          applyHighlightKey(pinnedKey);
+        }
+        lastRenderSig = buildRenderSig(lastContextModel, lastQuotaModel);
+      };
+
       const barWrap = mk('div', 'ag-cp-bar-wrap');
       barWrap.setAttribute('data-testid', 'ag-compact-bar-wrap');
       const barTips = [
@@ -6838,7 +6910,11 @@
         seg.setAttribute('data-cp-seg-key', row.key);
         seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
         seg.addEventListener('mouseenter', () => applyHighlightKey(row.key));
-        seg.addEventListener('mouseleave', () => applyHighlightKey(null));
+        seg.addEventListener('mouseleave', () => applyHighlightKey(pinnedKey));
+        seg.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          toggleRowPinAndExpandInPlace(row.key);
+        });
         bar.appendChild(seg);
       }
       barWrap.appendChild(bar);
@@ -7155,60 +7231,27 @@
         rEl.appendChild(numEl);
         rEl.appendChild(pEl);
 
-        const toggleExpand = () => {
-          if (expandedKeys.has(row.key)) expandedKeys.delete(row.key);
-          else expandedKeys.add(row.key);
-          render(lastContextModel, lastQuotaModel, { force: true });
+        rowDomByKey.set(row.key, { row, li, rEl });
+
+        const toggleExpand = (ev) => {
+          ev?.stopPropagation?.();
+          toggleRowPinAndExpandInPlace(row.key);
         };
         rEl.addEventListener('click', toggleExpand);
         rEl.addEventListener('keydown', (ev) => {
           if (ev.key === 'Enter' || ev.key === ' ') {
             ev.preventDefault();
-            toggleExpand();
+            toggleExpand(ev);
           }
         });
         rEl.addEventListener('mouseenter', () => applyHighlightKey(row.key));
-        rEl.addEventListener('mouseleave', () => applyHighlightKey(null));
+        rEl.addEventListener('mouseleave', () => applyHighlightKey(pinnedKey));
         rEl.addEventListener('focus', () => applyHighlightKey(row.key));
-        rEl.addEventListener('blur', () => applyHighlightKey(null));
+        rEl.addEventListener('blur', () => applyHighlightKey(pinnedKey));
         li.appendChild(rEl);
 
         if (isExpanded) {
-          const det = mk('div', 'ag-cp-detail');
-          det.setAttribute('data-testid', `ag-compact-detail-${row.key}`);
-          const metaLine = mk('div', 'ag-cp-detail-meta');
-          const metaParts = [];
-          if (row.count > 0) metaParts.push(fmtTpl(copy.detailItemsCount, { n: row.count }));
-          if (ctxModel.denomTokens) {
-            const dTpl = ctxModel.denomKind === 'window' ? copy.detailDenomWindow : copy.detailDenomUsed;
-            metaParts.push(fmtTpl(dTpl, { val: formatTokensDisplay(ctxModel.denomTokens, lang) }));
-          }
-          metaParts.push(sourceLabelOf(row.source, copy));
-          if (row.isScaledFromEstimate && row.rawTokens !== row.tokens) {
-            metaParts.push(fmtTpl(copy.detailRawEstimateHint, { val: formatTokensDisplay(row.rawTokens, lang) }));
-          }
-          metaLine.textContent = metaParts.join(' · ');
-          det.appendChild(metaLine);
-
-          if (row.children && row.children.length > 0) {
-            for (const ch of row.children) {
-              const sub = mk('div', 'ag-cp-subrow');
-              const csw = mk('span', 'ag-cp-subrow-sw');
-              csw.style.backgroundColor = ch.color;
-              sub.appendChild(csw);
-              const lblWrap = mk('span', 'ag-cp-subrow-label');
-              const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
-              lblWrap.appendChild(doc.createTextNode(lblText));
-              if (ch.meta) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', ch.meta));
-              lblWrap.title = ch.meta ? `${lblText} (${ch.meta})` : lblText;
-              sub.appendChild(lblWrap);
-              sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens, lang)));
-              sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
-              bindClickableContextItem(sub, ch, copy, openContextFileItem);
-              det.appendChild(sub);
-            }
-          }
-          li.appendChild(det);
+          li.appendChild(buildRowDetailEl(row));
         }
         ul.appendChild(li);
       }
@@ -7759,7 +7802,11 @@
         const targetEl = rootEl.querySelector?.(`[data-cp-item-id="${String(renderOpts._restoreFocusItemId).replace(/"/g, '')}"]`);
         try { targetEl?.focus?.(); } catch { }
       }
-      if (highlightedKey) applyHighlightKey(highlightedKey);
+      if (pinnedKey && !(ctxModel.rows || []).some(r => r.key === pinnedKey)) {
+        pinnedKey = null;
+      }
+      const effectiveHl = highlightedKey || pinnedKey;
+      if (effectiveHl) applyHighlightKey(effectiveHl);
       syncCooldownTickTimer(qModel);
       syncCacheWarmthTickTimer(ctxModel);
 
@@ -7773,6 +7820,7 @@
       clearTrackedListeners();
       acMenuOpen = false;
       highlightedKey = null;
+      pinnedKey = null;
       lastRenderSig = '';
       lastQuotaAccountKey = '';
       lastQuotaWindowCycles.clear();
@@ -9437,6 +9485,22 @@
       }
     }
 
+    // 检测紧邻下方宿主原生「用量」区块是否已自带上边框分割线，避免重复画双线
+    try {
+      const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      const nextSibling = panelEl.nextElementSibling || null;
+      if (nextSibling && win && typeof win.getComputedStyle === 'function') {
+        const nextStyle = win.getComputedStyle(nextSibling);
+        const panelStyle = win.getComputedStyle(panelEl);
+        const hasHostDivider = (parseFloat(nextStyle?.borderTopWidth) || 0) > 0
+          || (parseFloat(panelStyle?.borderBottomWidth) || 0) > 0;
+        if (hasHostDivider) wrap.removeAttribute('data-ag-pop-soft-divider');
+        else wrap.setAttribute('data-ag-pop-soft-divider', 'true');
+      } else {
+        wrap.removeAttribute('data-ag-pop-soft-divider');
+      }
+    } catch { }
+
     const lang = resolveLang(ctxModel.lang || 'zh-CN');
     const copy = getCopy(lang);
     const theme = ctxModel.theme === 'light' ? 'light' : 'dark';
@@ -9444,6 +9508,12 @@
     wrap.setAttribute('data-theme', theme);
 
     const expandedSet = opts.expandedSet instanceof Set ? opts.expandedSet : new Set();
+    let pinnedKey = typeof wrap.__agPopPinnedKey === 'string' ? wrap.__agPopPinnedKey : null;
+    if (pinnedKey && !(ctxModel.rows || []).some(r => r.key === pinnedKey)) {
+      pinnedKey = null;
+      wrap.__agPopPinnedKey = null;
+    }
+
     const mk = (tag, cls, txt) => {
       const el = doc.createElement(tag);
       if (cls) el.className = cls;
@@ -9462,9 +9532,167 @@
       }
     };
 
+    const buildPopoverDataSig = () => {
+      const fc = ctxModel.forecast || {};
+      const rowsSig = (ctxModel.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${r.barWidthPct}:${(r.children || []).length}`).join('|');
+      const defSig = (ctxModel.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
+      return [
+        lang,
+        theme,
+        ctxModel.usedTokens,
+        ctxModel.limitTokens,
+        ctxModel.usedPct,
+        fc.compactionLinePctOfWindow,
+        fc.windowRemainingTokens,
+        rowsSig,
+        defSig
+      ].join('||');
+    };
+
+    // 双向幂等锚点贴合：先清零自身偏移再计算实际偏差，常规屏下放开高度上限实现 0 内部滚条完整展示
+    const repositionPopoverAboveComposer = () => {
+      try {
+        if (!panelEl.isConnected) return;
+        const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+        const ind = doc.querySelector?.('[data-testid="context-usage-indicator"]');
+        const indRect = ind?.getBoundingClientRect?.();
+        if (!indRect || (indRect.width === 0 && indRect.height === 0)) return;
+
+        const safeTop = 16;
+        const safeBottom = indRect.top - 10;
+        const availH = Math.max(320, Math.floor(safeBottom - safeTop));
+        const vw = win?.innerWidth || 1280;
+
+        // 1. 寻找真正的浮层定位容器（优先 Radix Popper 外框）
+        let popBox = panelEl.closest?.('[data-radix-popper-content-wrapper]') || null;
+        let cur = panelEl;
+        const ancestorConstrained = [];
+        for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
+          const st = win?.getComputedStyle?.(cur);
+          if (st) {
+            if (!popBox && (st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 100) {
+              popBox = cur;
+            }
+            if (cur !== popBox && (st.maxHeight && st.maxHeight !== 'none' || st.overflowY === 'auto' || st.overflowY === 'scroll')) {
+              ancestorConstrained.push(cur);
+            }
+          }
+          cur = cur.parentElement;
+        }
+        if (!popBox || popBox === doc.body) popBox = panelEl.parentElement;
+        if (!popBox || popBox === doc.body) return;
+
+        // 先放开高度与滚动限制，测量自然内容高度；常规屏自然舒展零滚条，极端矮屏才限制至 availH
+        const innerCard = popBox.firstElementChild || panelEl;
+        const toAdjust = new Set(ancestorConstrained);
+        if (innerCard && innerCard !== popBox) toAdjust.add(innerCard);
+        for (const node of toAdjust) {
+          node.style.maxHeight = 'none';
+          node.style.overflowY = 'visible';
+        }
+
+        // 2. 先清零此前自身写入的偏移，以宿主真实布局位置为基准做幂等双向校正
+        popBox.style.marginTop = '';
+        popBox.style.marginLeft = '';
+        let boxRect = popBox.getBoundingClientRect();
+        if (!(boxRect.height > 0 && boxRect.width > 0)) return;
+
+        if (boxRect.height > availH) {
+          const clampTarget = (innerCard && innerCard !== popBox) ? innerCard : panelEl;
+          clampTarget.style.maxHeight = `${availH}px`;
+          clampTarget.style.overflowY = 'auto';
+          boxRect = popBox.getBoundingClientRect();
+        }
+
+        // 垂直方向：底边贴合在底部圆环指示器上方 10px 处，同时顶边不侵入窗口顶界 16px
+        let dy = safeBottom - boxRect.bottom;
+        if (boxRect.top + dy < safeTop) {
+          dy = safeTop - boxRect.top;
+        }
+        if (Math.abs(dy) > 2) {
+          popBox.style.marginTop = `${Math.round(dy)}px`;
+        }
+
+        // 水平方向：若超出左右视口边距则自动拉回视口内
+        let dx = 0;
+        if (boxRect.right > vw - 12) {
+          dx = (vw - 12) - boxRect.right;
+        } else if (boxRect.left < 12) {
+          dx = 12 - boxRect.left;
+        }
+        if (Math.abs(dx) > 2) {
+          popBox.style.marginLeft = `${Math.round(dx)}px`;
+        }
+      } catch { }
+    };
+
+    const dataSig = buildPopoverDataSig();
+    if (!opts.force && wrap.childElementCount > 0 && wrap.__agPopDataSig === dataSig) {
+      applyHl(pinnedKey);
+      repositionPopoverAboveComposer();
+      return true;
+    }
+
+    const buildPopoverRowDetailEl = (row) => {
+      if (!row?.children || row.children.length === 0) return null;
+      const det = mk('div', 'ag-cp-detail');
+      det.setAttribute('data-testid', `ag-popover-detail-${row.key}`);
+      for (const ch of row.children.slice(0, 8)) {
+        const sub = mk('div', 'ag-cp-subrow');
+        const csw = mk('span', 'ag-cp-subrow-sw');
+        csw.style.backgroundColor = ch.color || row.color;
+        sub.appendChild(csw);
+        sub.appendChild(mk('span', 'ag-cp-subrow-label', ch.label));
+        sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens ?? ch.tokens, lang)));
+        sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
+        if (typeof opts.onOpenContextItem === 'function') {
+          bindClickableContextItem(sub, ch, copy, opts.onOpenContextItem);
+        }
+        det.appendChild(sub);
+      }
+      return det;
+    };
+
+    const findPopoverDirectDetailEl = (liEl) => {
+      if (!liEl) return null;
+      for (const ch of Array.from(liEl.children || [])) {
+        if (ch?.classList?.contains?.('ag-cp-detail')) return ch;
+      }
+      return null;
+    };
+
     const draw = () => {
       const frag = doc.createDocumentFragment();
       const fc = ctxModel.forecast || {};
+      const popRowDomByKey = new Map();
+
+      const togglePopoverRowInPlace = (rowKey) => {
+        const entry = popRowDomByKey.get(rowKey);
+        if (!entry) return;
+        const { row, li, rEl } = entry;
+        const isUnpinning = pinnedKey === row.key && expandedSet.has(row.key);
+        if (isUnpinning) {
+          pinnedKey = null;
+          wrap.__agPopPinnedKey = null;
+          expandedSet.delete(row.key);
+          rEl.setAttribute('aria-expanded', 'false');
+          const existingDet = findPopoverDirectDetailEl(li);
+          if (existingDet) existingDet.remove();
+          applyHl(null);
+        } else {
+          pinnedKey = row.key;
+          wrap.__agPopPinnedKey = pinnedKey;
+          expandedSet.add(row.key);
+          rEl.setAttribute('aria-expanded', 'true');
+          if (!findPopoverDirectDetailEl(li)) {
+            const det = buildPopoverRowDetailEl(row);
+            if (det) li.appendChild(det);
+          }
+          applyHl(pinnedKey);
+        }
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(repositionPopoverAboveComposer);
+        else repositionPopoverAboveComposer();
+      };
 
       // 1. 已使用 xx.x% + 已用 / 上限
       const popBs = ctxModel.ballastSummary;
@@ -9489,7 +9717,7 @@
       usageRow.appendChild(mk('span', 'ag-cp-usage-ratio', `${usedStr} / ${limitStr}`));
       frag.appendChild(usageRow);
 
-      // 2. 彩色细分进度条 + 可选压缩线
+      // 2. 彩色细分进度条 + 可选压缩线（点击色段原地锁定高亮并展开，零 DOM 重建）
       const barWrap = mk('div', 'ag-cp-bar-wrap');
       if (popBs?.active && popBs.tooltip) {
         barWrap.title = popBs.tooltip;
@@ -9505,7 +9733,11 @@
         seg.setAttribute('data-cp-seg-key', row.key);
         seg.title = `${row.label}: ${formatTokensDisplay(row.tokens, lang)} (${formatPctDisplay(row.pctOfDenom, { lang })})`;
         seg.addEventListener('mouseenter', () => applyHl(row.key));
-        seg.addEventListener('mouseleave', () => applyHl(null));
+        seg.addEventListener('mouseleave', () => applyHl(pinnedKey));
+        seg.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          togglePopoverRowInPlace(row.key);
+        });
         bar.appendChild(seg);
       }
       barWrap.appendChild(bar);
@@ -9516,7 +9748,7 @@
       }
       frag.appendChild(barWrap);
 
-      // 3. 可滚动细分明细区
+      // 3. 无滚条一体化细分明细区
       const scrollArea = mk('div', 'ag-cp-pop-scroll');
       const ul = mk('ul', 'ag-cp-rows');
       for (const row of (ctxModel.rows || [])) {
@@ -9524,6 +9756,7 @@
         const isExp = expandedSet.has(row.key);
         const rEl = mk('div', 'ag-cp-row');
         rEl.setAttribute('data-cp-row-key', row.key);
+        rEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
         const sw = mk('span', 'ag-cp-sw');
         sw.style.backgroundColor = row.color;
         const isDotted = Boolean(row.key === 'mcpTools' || row.key === 'skills' || row.key === 'mcpInstructions' || row.key === 'memoryFiles' || (row.children && row.children.length > 0));
@@ -9535,34 +9768,19 @@
         rEl.appendChild(nameEl);
         rEl.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(row.tokens, lang)));
         rEl.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(row.pctOfDenom, { lang, dashWhenMissing: true })));
+        popRowDomByKey.set(row.key, { row, li, rEl });
+
         rEl.addEventListener('mouseenter', () => applyHl(row.key));
-        rEl.addEventListener('mouseleave', () => applyHl(null));
+        rEl.addEventListener('mouseleave', () => applyHl(pinnedKey));
         rEl.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (expandedSet.has(row.key)) expandedSet.delete(row.key);
-          else expandedSet.add(row.key);
-          draw();
-          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(repositionPopoverAboveComposer);
-          else repositionPopoverAboveComposer();
+          ev?.stopPropagation?.();
+          togglePopoverRowInPlace(row.key);
         });
         li.appendChild(rEl);
 
-        if (isExp && row.children && row.children.length > 0) {
-          const det = mk('div', 'ag-cp-detail');
-          for (const ch of row.children.slice(0, 8)) {
-            const sub = mk('div', 'ag-cp-subrow');
-            const csw = mk('span', 'ag-cp-subrow-sw');
-            csw.style.backgroundColor = ch.color || row.color;
-            sub.appendChild(csw);
-            sub.appendChild(mk('span', 'ag-cp-subrow-label', ch.label));
-            sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens ?? ch.tokens, lang)));
-            sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
-            if (typeof opts.onOpenContextItem === 'function') {
-              bindClickableContextItem(sub, ch, copy, opts.onOpenContextItem);
-            }
-            det.appendChild(sub);
-          }
-          li.appendChild(det);
+        if (isExp) {
+          const det = buildPopoverRowDetailEl(row);
+          if (det) li.appendChild(det);
         }
         ul.appendChild(li);
       }
@@ -9594,74 +9812,8 @@
 
       if (typeof wrap.replaceChildren === 'function') wrap.replaceChildren(frag);
       else { wrap.textContent = ''; wrap.appendChild(frag); }
-    };
-
-    // 双向幂等锚点贴合：先清零自身偏移再计算实际偏差，避免与 Radix Popper / Floating UI 偏移叠加导致弹窗错位
-    const repositionPopoverAboveComposer = () => {
-      try {
-        if (!panelEl.isConnected) return;
-        const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
-        const ind = doc.querySelector?.('[data-testid="context-usage-indicator"]');
-        const indRect = ind?.getBoundingClientRect?.();
-        if (!indRect || (indRect.width === 0 && indRect.height === 0)) return;
-
-        const safeTop = 52;
-        const safeBottom = indRect.top - 10;
-        const availH = Math.max(240, Math.floor(safeBottom - safeTop));
-        const vw = win?.innerWidth || 1280;
-
-        // 1. 寻找真正的浮层定位容器（优先 Radix Popper 外框）并给内层卡片设置安全最大高度
-        let popBox = panelEl.closest?.('[data-radix-popper-content-wrapper]') || null;
-        let cur = panelEl;
-        for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
-          const st = win?.getComputedStyle?.(cur);
-          if (st) {
-            if (!popBox && (st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 100) {
-              popBox = cur;
-            }
-            if (cur !== popBox && st.maxHeight && st.maxHeight !== 'none') {
-              cur.style.maxHeight = `${Math.min(availH, 660)}px`;
-              cur.style.overflowY = 'auto';
-            }
-          }
-          cur = cur.parentElement;
-        }
-        if (!popBox || popBox === doc.body) popBox = panelEl.parentElement;
-        if (!popBox || popBox === doc.body) return;
-
-        // 给直接内容卡（popBox 第一子元素）加上视口安全高度上限，避免顶入顶部标题栏
-        const innerCard = popBox.firstElementChild || panelEl;
-        if (innerCard && innerCard !== popBox) {
-          innerCard.style.maxHeight = `${Math.min(availH, 660)}px`;
-          innerCard.style.overflowY = 'auto';
-        }
-
-        // 2. 先清零此前自身写入的偏移，以宿主真实布局位置为基准做幂等双向校正
-        popBox.style.marginTop = '';
-        popBox.style.marginLeft = '';
-        const boxRect = popBox.getBoundingClientRect();
-        if (!(boxRect.height > 0 && boxRect.width > 0)) return;
-
-        // 垂直方向：底边贴合在底部圆环指示器上方 10px 处，同时顶边不侵入顶部标题栏
-        let dy = safeBottom - boxRect.bottom;
-        if (boxRect.top + dy < safeTop) {
-          dy = safeTop - boxRect.top;
-        }
-        if (Math.abs(dy) > 2) {
-          popBox.style.marginTop = `${Math.round(dy)}px`;
-        }
-
-        // 水平方向：若超出左右视口边距则自动拉回视口内，并尽量避免与右侧触发圆环严重错位
-        let dx = 0;
-        if (boxRect.right > vw - 12) {
-          dx = (vw - 12) - boxRect.right;
-        } else if (boxRect.left < 12) {
-          dx = 12 - boxRect.left;
-        }
-        if (Math.abs(dx) > 2) {
-          popBox.style.marginLeft = `${Math.round(dx)}px`;
-        }
-      } catch { }
+      wrap.__agPopDataSig = dataSig;
+      if (pinnedKey) applyHl(pinnedKey);
     };
     draw();
     repositionPopoverAboveComposer();

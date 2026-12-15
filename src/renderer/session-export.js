@@ -1046,12 +1046,15 @@
         return { mode: 'header', position: pos, parent: leftGroup, beforeNode: null, header };
       }
 
-      // top-right：优先锚定在原生「更多操作」⋮ 按钮的紧左侧；若无则锚定在「打开 IDE」按钮左侧
+      // top-right：优先锚定在原生「更多操作」⋮ 按钮的紧左侧；2.40.1+ 兼容 pane-titlebar-toolbar；若无则锚定在「打开 IDE」按钮左侧
       const moreBtn = header.querySelector?.('[data-testid="titlebar-more-actions"]');
       if (moreBtn && moreBtn.isConnected && moreBtn.parentElement) {
         return { mode: 'header', position: pos, parent: moreBtn.parentElement, beforeNode: moreBtn, header };
       }
-      const rightGroup = header.querySelector?.(':scope > div.shrink-0') || header.lastElementChild || header;
+      const rightGroup = header.querySelector?.('[data-testid="pane-titlebar-toolbar"]')
+        || header.querySelector?.(':scope > div.shrink-0')
+        || header.lastElementChild
+        || header;
       const btns = Array.from(rightGroup?.querySelectorAll?.('button, a, [role="button"]') || []);
       const openIdeBtn = btns.find((b) => {
         if (!b || b.getAttribute?.('data-ag-ws-owned') === 'true') return false;

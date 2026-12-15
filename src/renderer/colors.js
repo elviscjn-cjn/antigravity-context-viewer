@@ -1445,6 +1445,18 @@ function applyTheme(opts = {}) {
   if (host.getAttribute?.('data-theme') !== activeTheme) {
     host.setAttribute('data-theme', activeTheme);
   }
+  // 首次模式引导模态弹窗挂载于 body，主题切换瞬间同步其 data-theme，防止浅色下出现灰底白字
+  try {
+    const showcaseEl = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+      ? document.getElementById('ag-dual-mode-showcase-overlay')
+      : null;
+    if (showcaseEl) {
+      const showcaseTheme = activeTheme === 'light' ? 'light' : 'dark';
+      if (showcaseEl.getAttribute?.('data-theme') !== showcaseTheme) {
+        showcaseEl.setAttribute('data-theme', showcaseTheme);
+      }
+    }
+  } catch { }
   // 会话视图在宿主外层独立挂载，切换主题时只更新颜色，保留当前拖选和原文位置。
   if (themeChanged) {
     try {
@@ -1582,6 +1594,18 @@ function resolveNativeTitlebarOverlayColors() {
 function syncNativeOverlayTheme() {
   try {
     if (typeof window === 'undefined') return;
+    // 兜底同步首次模式引导模态弹窗的主题属性
+    try {
+      const showcaseEl = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+        ? document.getElementById('ag-dual-mode-showcase-overlay')
+        : null;
+      if (showcaseEl) {
+        const showcaseTheme = resolveTheme() === 'light' ? 'light' : 'dark';
+        if (showcaseEl.getAttribute?.('data-theme') !== showcaseTheme) {
+          showcaseEl.setAttribute('data-theme', showcaseTheme);
+        }
+      }
+    } catch { }
     const { bg, fg } = resolveNativeTitlebarOverlayColors();
     if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(fg)) return;
     const dynBgActive = Boolean(document?.documentElement?.classList?.contains?.('ag-dynbg-active'));

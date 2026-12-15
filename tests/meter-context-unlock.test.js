@@ -1200,3 +1200,238 @@ test('Issue #204 回归：非 Windows 平台禁止以 r+ 打开二进制探测�
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Antigravity 2.41.1 Gate 3B (applyCheckpointExperimentOverride + jz->jmp x64 & cbz/tbz->b arm64)', async () => {
+  const { applyUnlockAsync, restoreUnlockAsync } = require('../lib/meter-context-unlock');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-unlock-2411-'));
+  const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+
+  function createMock2411X64(jccBytes) {
+    const buf = Buffer.alloc(1024 * 64, 0);
+    buf[0] = 0x4d; buf[1] = 0x5a;
+    buf.writeUInt32LE(0x80, 0x3c);
+    const pe = 0x80;
+    buf.write('PE\0\0', pe, 'ascii');
+    buf.writeUInt16LE(0x8664, pe + 4);
+    buf.writeUInt16LE(1, pe + 6);
+    buf.writeUInt32LE(0x69412411, pe + 8);
+    buf.writeUInt16LE(0xf0, pe + 20);
+    const opt = pe + 24;
+    buf.writeBigUInt64LE(0x140000000n, opt + 24);
+    buf.writeUInt32LE(0x10000, opt + 56);
+    const sect = opt + 0xf0;
+    buf.write('.text\0\0\0', sect, 'ascii');
+    buf.writeUInt32LE(0x1000, sect + 8);
+    buf.writeUInt32LE(0x1000, sect + 12);
+    buf.writeUInt32LE(0xe000, sect + 16);
+    buf.writeUInt32LE(0x200, sect + 20);
+
+    const textOff = 0x200;
+    const CLAMP_ORIG = Buffer.from('81fa00e80300be00e803000f42f2', 'hex');
+    const DEF_ORIG = Buffer.from('c7400c00e80300', 'hex');
+    buf.set(CLAMP_ORIG, textOff + 0x100 + 0x20);
+    buf.set(DEF_ORIG, textOff + 0x100 + 0x60);
+
+    // 旧函数 applyFeatureProviderCheckpointOverrideConfig (0x300..0x380) 不含 call selectCheckpointExperimentKey
+    // 新子函数 applyCheckpointExperimentOverride (0x380..0x4e0) 含 call selectCheckpointExperimentKey (0x500) + test al,al + jz
+    const fnV2Rel = 0x380;
+    const fnSelRel = 0x500;
+    const fnV2Off = textOff + fnV2Rel;
+    const callDisp = fnSelRel - (fnV2Rel + 0x10 + 5);
+    buf[fnV2Off + 0x10] = 0xe8;
+    buf.writeInt32LE(callDisp, fnV2Off + 0x11);
+    buf[fnV2Off + 0x15] = 0x84;
+    buf[fnV2Off + 0x16] = 0xc0;
+    jccBytes.copy(buf, fnV2Off + 0x17);
+
+    const pclnBase = 0x1000;
+    buf.set(Buffer.from([0xf1, 0xff, 0xff, 0xff, 0x00, 0x00]), pclnBase);
+    buf[pclnBase + 6] = 1;
+    buf[pclnBase + 7] = 8;
+    buf.writeBigUInt64LE(1005n, pclnBase + 8);
+    buf.writeBigUInt64LE(0x80n, pclnBase + 32);
+    buf.writeBigUInt64LE(0x400n, pclnBase + 64);
+
+    const names = [
+      { entry: 0x100, name: 'cortex/utils.GetCheckpointConfig' },
+      { entry: 0x300, name: 'cortex/config.applyFeatureProviderCheckpointOverrideConfig' },
+      { entry: fnV2Rel, name: 'cortex/config.applyCheckpointExperimentOverride' },
+      { entry: fnSelRel, name: 'cortex/config.selectCheckpointExperimentKey' }
+    ];
+    let strPos = pclnBase + 0x80;
+    const pclnArray = pclnBase + 0x400;
+    const recBase = pclnBase + 0x800;
+    for (let i = 0; i < names.length; i++) {
+      const relStr = strPos - (pclnBase + 0x80);
+      buf.write(names[i].name + '\0', strPos, 'ascii');
+      strPos += names[i].name.length + 1;
+      buf.writeUInt32LE(names[i].entry, pclnArray + i * 8);
+      buf.writeUInt32LE((0x800 + i * 0x20) - 0x400, pclnArray + i * 8 + 4);
+      buf.writeInt32LE(0, recBase + i * 0x20);
+      buf.writeInt32LE(relStr, recBase + i * 0x20 + 4);
+    }
+    buf.writeUInt32LE(0x700, pclnArray + names.length * 8);
+    return { buf, gate3bOff: fnV2Off + 0x17 };
+  }
+
+  function createMock2411Arm64(branchWord) {
+    const armBuf = Buffer.alloc(0x20000, 0);
+    const vmBase = 0x100000000n;
+    const textOff = 0x1000;
+    armBuf.writeUInt32LE(0xfeedfacf, 0);
+    armBuf.writeUInt32LE(0x0100000c, 4);
+    armBuf.writeUInt32LE(2, 12);
+    armBuf.writeUInt32LE(2, 16);
+    armBuf.writeUInt32LE(0x1b, 32);
+    armBuf.writeUInt32LE(24, 36);
+    Buffer.from('aa223344556677889900aabbccddeeff', 'hex').copy(armBuf, 40);
+    armBuf.writeUInt32LE(0x19, 56);
+    armBuf.writeUInt32LE(72 + 80, 60);
+    armBuf.write('__TEXT', 64, 'ascii');
+    armBuf.writeBigUInt64LE(vmBase, 80);
+    armBuf.writeBigUInt64LE(0x10000n, 88);
+    armBuf.writeBigUInt64LE(0x10000n, 104);
+    armBuf.writeUInt32LE(1, 120);
+    armBuf.writeUInt32LE(24 + 72 + 80, 20);
+    armBuf.write('__text', 128, 'ascii');
+    armBuf.write('__TEXT', 144, 'ascii');
+    armBuf.writeBigUInt64LE(vmBase + 0x1000n, 160);
+    armBuf.writeBigUInt64LE(0x8000n, 168);
+    armBuf.writeUInt32LE(textOff, 176);
+
+    Buffer.from('04009dd26400a0f27f00046b04009dd26400a0f26330849a', 'hex').copy(armBuf, textOff + 0x100);
+    armBuf.writeUInt32LE(0x7100007f, textOff + 0x1f8);
+    armBuf.writeUInt32LE(0x5400008c, textOff + 0x1fc);
+    Buffer.from('03009dd26300a0f2030c00b9', 'hex').copy(armBuf, textOff + 0x200);
+
+    // 新子函数 applyCheckpointExperimentOverride 位于 0x500，selectCheckpointExperimentKey 位于 0x300
+    // bl offset from 0x520 to 0x300 = -0x220 bytes = -0x88 words => (0x94000000 | (-0x88 & 0x03ffffff)) = 0x97ffff78
+    armBuf.writeUInt32LE(0x97ffff78, textOff + 0x520);
+    armBuf.writeUInt32LE(branchWord >>> 0, textOff + 0x52c);
+
+    const pcBase = 0x10000;
+    const funcNames = [
+      { name: 'google3/third_party/jetski/cortex/utils/utils.GetCheckpointConfig', entry: 0x0 },
+      { name: 'google3/third_party/jetski/cortex/config/config.selectCheckpointExperimentKey', entry: 0x300 },
+      { name: 'google3/third_party/jetski/cortex/config/config.applyFeatureProviderCheckpointOverrideConfig', entry: 0x400 },
+      { name: 'google3/third_party/jetski/cortex/config/config.applyCheckpointExperimentOverride', entry: 0x500 }
+    ];
+    armBuf.writeUInt32LE(0xfffffff1, pcBase);
+    armBuf[pcBase + 6] = 4;
+    armBuf[pcBase + 7] = 8;
+    armBuf.writeBigUInt64LE(1001n, pcBase + 8);
+    armBuf.writeBigUInt64LE(0x100n, pcBase + 32);
+    armBuf.writeBigUInt64LE(0x400n, pcBase + 64);
+    let strPos = pcBase + 0x100;
+    for (let i = 0; i < funcNames.length; i++) {
+      const f = funcNames[i];
+      const rel = strPos - (pcBase + 0x100);
+      armBuf.write(f.name + '\0', strPos, 'ascii');
+      strPos += f.name.length + 1;
+      const recOff = 1002 * 8 + i * 16;
+      armBuf.writeUInt32LE(f.entry, pcBase + 0x400 + i * 8);
+      armBuf.writeUInt32LE(recOff, pcBase + 0x400 + i * 8 + 4);
+      armBuf.writeInt32LE(rel, pcBase + 0x400 + recOff + 4);
+    }
+    armBuf.writeUInt32LE(0x680, pcBase + 0x400 + funcNames.length * 8);
+    return { buf: armBuf, gate3bOff: textOff + 0x52c };
+  }
+
+  try {
+    // 1. x86-64 2.41.1 jz rel8 (74 63 -> eb 63)
+    const x64Rel8 = createMock2411X64(Buffer.from([0x74, 0x63]));
+    const pRel8 = path.join(tmpDir, 'ls_2411_rel8.exe');
+    const bkRel8 = path.join(tmpDir, 'bk_rel8');
+    fs.writeFileSync(pRel8, x64Rel8.buf);
+    const origSha8 = sha(pRel8);
+
+    const st0 = await analyzeBinaryAsync(pRel8, { backupDir: bkRel8, skipProcessCheck: true });
+    assert.equal(st0.status, 'not_patched');
+    assert.equal(st0.gate3b.status, 'unpatched');
+    assert.equal(st0.gate3b.jumpType, 'rel8_jz');
+    assert.deepEqual(st0.gate3b.patchBytes, [0xeb, 0x63]);
+
+    const rDyn = await applyUnlockAsync({ targetPath: pRel8, backupDir: bkRel8, mode: 'dynamic', skipProcessCheck: true });
+    assert.equal(rDyn.ok, true, rDyn.error);
+    assert.equal(fs.readFileSync(pRel8).subarray(x64Rel8.gate3bOff, x64Rel8.gate3bOff + 2).toString('hex'), 'eb63');
+
+    const st1 = await analyzeBinaryAsync(pRel8, { backupDir: bkRel8, skipProcessCheck: true, forceRefresh: true });
+    assert.equal(st1.status, 'patched_runtime_unconfirmed');
+    assert.equal(st1.gate3b.status, 'patched');
+    assert.equal(st1.gate3b.jumpType, 'rel8_jmp');
+
+    const rFix = await applyUnlockAsync({ targetPath: pRel8, backupDir: bkRel8, mode: 'fixed', limitTokens: 524288, skipProcessCheck: true });
+    assert.equal(rFix.ok, true, rFix.error);
+    assert.equal(fs.readFileSync(pRel8).subarray(x64Rel8.gate3bOff, x64Rel8.gate3bOff + 2).toString('hex'), 'eb63');
+
+    const rDef = await applyUnlockAsync({ targetPath: pRel8, backupDir: bkRel8, mode: 'default', skipProcessCheck: true });
+    assert.equal(rDef.ok, true, rDef.error);
+    assert.equal(fs.readFileSync(pRel8).subarray(x64Rel8.gate3bOff, x64Rel8.gate3bOff + 2).toString('hex'), '7463');
+    assert.equal(sha(pRel8), origSha8);
+
+    const rDyn2 = await applyUnlockAsync({ targetPath: pRel8, backupDir: bkRel8, mode: 'dynamic', skipProcessCheck: true });
+    assert.equal(rDyn2.ok, true, rDyn2.error);
+    const rRes = await restoreUnlockAsync({ targetPath: pRel8, backupDir: bkRel8, skipProcessCheck: true });
+    assert.equal(rRes.ok, true, rRes.error);
+    assert.equal(sha(pRel8), origSha8);
+
+    // 2. x86-64 jz rel32 (0f 84 40 00 00 00 -> e9 41 00 00 00 90)
+    const x64Rel32 = createMock2411X64(Buffer.from('0f8440000000', 'hex'));
+    const pRel32 = path.join(tmpDir, 'ls_2411_rel32.exe');
+    const bkRel32 = path.join(tmpDir, 'bk_rel32');
+    fs.writeFileSync(pRel32, x64Rel32.buf);
+    const origSha32 = sha(pRel32);
+
+    const st32_0 = analyzeBinary(pRel32, { backupDir: bkRel32, skipProcessCheck: true });
+    assert.equal(st32_0.gate3b.jumpType, 'rel32_jz');
+    assert.deepEqual(st32_0.gate3b.patchBytes, [0xe9, 0x41, 0x00, 0x00, 0x00, 0x90]);
+
+    const r32 = applyUnlock({ targetPath: pRel32, backupDir: bkRel32, mode: 'dynamic', skipProcessCheck: true });
+    assert.equal(r32.ok, true, r32.error);
+    assert.equal(fs.readFileSync(pRel32).subarray(x64Rel32.gate3bOff, x64Rel32.gate3bOff + 6).toString('hex'), 'e94100000090');
+    const st32_1 = analyzeBinary(pRel32, { backupDir: bkRel32, skipProcessCheck: true });
+    assert.equal(st32_1.gate3b.status, 'patched');
+    assert.equal(st32_1.gate3b.jumpType, 'rel32_jmp');
+    const r32Def = applyUnlock({ targetPath: pRel32, backupDir: bkRel32, mode: 'default', skipProcessCheck: true });
+    assert.equal(r32Def.ok, true, r32Def.error);
+    assert.equal(sha(pRel32), origSha32);
+
+    // 3. ARM64 cbz w0, +0x20 (imm19=8 -> 0x34000100) -> b +0x20 (0x14000008)
+    const armCbz = createMock2411Arm64(0x34000100);
+    const pCbz = path.join(tmpDir, 'ls_2411_arm64_cbz');
+    const bkCbz = path.join(tmpDir, 'bk_cbz');
+    fs.writeFileSync(pCbz, armCbz.buf);
+    const origCbzSha = sha(pCbz);
+
+    const stCbz0 = analyzeBinary(pCbz, { backupDir: bkCbz, skipProcessCheck: true });
+    assert.equal(stCbz0.status, 'not_patched');
+    assert.equal(stCbz0.gate3b.jumpType, 'arm64-cbz');
+
+    const rCbz = applyUnlock({ targetPath: pCbz, backupDir: bkCbz, mode: 'dynamic', skipCodesign: true, skipProcessCheck: true });
+    assert.equal(rCbz.ok, true, rCbz.error);
+    assert.equal(fs.readFileSync(pCbz).readUInt32LE(armCbz.gate3bOff), 0x14000008);
+    const stCbz1 = analyzeBinary(pCbz, { backupDir: bkCbz, skipProcessCheck: true });
+    assert.equal(stCbz1.gate3b.status, 'patched');
+    assert.equal(stCbz1.gate3b.jumpType, 'arm64-b');
+    const rCbzDef = applyUnlock({ targetPath: pCbz, backupDir: bkCbz, mode: 'default', skipCodesign: true, skipProcessCheck: true });
+    assert.equal(rCbzDef.ok, true, rCbzDef.error);
+    assert.equal(sha(pCbz), origCbzSha);
+
+    // 4. ARM64 tbz w0, #0, +0x20 (imm14=8 -> 0x36000100) -> b +0x20 (0x14000008)
+    const armTbz = createMock2411Arm64(0x36000100);
+    const pTbz = path.join(tmpDir, 'ls_2411_arm64_tbz');
+    const bkTbz = path.join(tmpDir, 'bk_tbz');
+    fs.writeFileSync(pTbz, armTbz.buf);
+
+    const stTbz0 = analyzeBinary(pTbz, { backupDir: bkTbz, skipProcessCheck: true });
+    assert.equal(stTbz0.gate3b.jumpType, 'arm64-tbz');
+    const rTbz = applyUnlock({ targetPath: pTbz, backupDir: bkTbz, mode: 'dynamic', skipCodesign: true, skipProcessCheck: true });
+    assert.equal(rTbz.ok, true, rTbz.error);
+    assert.equal(fs.readFileSync(pTbz).readUInt32LE(armTbz.gate3bOff), 0x14000008);
+    const stTbz1 = analyzeBinary(pTbz, { backupDir: bkTbz, skipProcessCheck: true });
+    assert.equal(stTbz1.gate3b.status, 'patched');
+    assert.equal(stTbz1.gate3b.jumpType, 'arm64-b');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

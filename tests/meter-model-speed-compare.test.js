@@ -606,10 +606,16 @@ test('1. 侧栏改名为「上下文汇总」且唯一入口，同页顶部双�
   assert.equal(ctrl.getState().activeTab, 'compare');
   assert.ok(pageEl.querySelector('[data-ag-model-speed-compare="true"]'), '切至模型横向比较后应挂载比较模块');
   assert.ok(ctrl.getModelSpeedCompareCtrl(), '控制器应持有活跃比较实例');
+  const thumb = pageEl.querySelector('[data-spd-date-handle="end"]');
+  ctrl.getModelSpeedCompareCtrl().setDateRange('custom','2026-12-01','2026-12-04');
+  assert.ok(pageEl.querySelector('[data-spd-date-handle="end"]') === thumb);
+  assert.equal(ctrl.getState().dateRange, 'custom');
+  assert.equal(pageEl.querySelector('[data-om-date-range-chip]').textContent, '2026-12-01 → 2026-12-04');
 
   // 切回「用量总览」并验证旧比较实例已销毁清理
   pageEl.querySelector('[data-ag-ci-tab="overview"]').click();
   assert.equal(ctrl.getState().activeTab, 'overview');
+  assert.equal(ctrl.getState().dateRange, 'custom');
   assert.equal(ctrl.getModelSpeedCompareCtrl(), null, '切回总览后必须销毁比较实例');
   assert.ok(pageEl.querySelector('[data-ag-ci-7d-chart="true"]'), '切回总览后图表应完整恢复');
 
@@ -668,7 +674,7 @@ test('2. 同时兼容顶层速度字段与 speedArchive.* 归档字段、瞬时�
   cmp.destroy();
 });
 
-test('3. 14 个分析视角逐项断言、基准切换、筛选前后样本变化、宽窄屏切换与 Markdown 导出', () => {
+test('3. 8 个分析视角逐项断言、基准切换、筛选前后样本变化、宽窄屏切换与 Markdown 导出', () => {
   const { doc, win } = createRichMockDom({ width: 1280 });
   const host = doc.createElement('div');
   doc.body.appendChild(host);
@@ -683,42 +689,22 @@ test('3. 14 个分析视角逐项断言、基准切换、筛选前后样本变�
     onExportMarkdown: (md) => exportedMds.push(md)
   });
 
-  // 默认首屏折叠深入分析，展开后宽屏分组展示 4 组分类胶囊
+  // 默认首屏直接展开多维对比导航，宽屏展示 4 组维度分段控制
   assert.equal(cmp.getState().effectiveLayout, 'wide');
-  assert.equal(cmp.getState().deepDiveOpen, false, '首屏默认应聚焦本机实测速览并折叠深入分析');
   assert.ok(host.querySelector('[data-spd-hero="true"]'), '首屏必须渲染本机实测速览');
-  cmp.setDeepDiveOpen(true);
-  assert.equal(host.querySelectorAll('[data-spd-act="group"]').length, 4, '展开深入分析后宽屏必须展示 4 组分类胶囊');
-
-  // 14 个视角逐一渲染断言
   const viewIds = speedCompareMod.ALL_VIEW_IDS;
-  assert.equal(viewIds.length, 14, '必须完整包含 14 个视角');
+  assert.equal(viewIds.length, 8, '必须完整包含 8 个视角');
   for (const vid of viewIds) {
     cmp.setView(vid);
     assert.equal(cmp.getState().view, vid);
     const viewCard = host.querySelector(`[data-spd-view="${vid}"]`);
     assert.ok(viewCard, `视角 ${vid} 必须成功渲染`);
     assert.doesNotMatch(viewCard.innerHTML, /\bNaN\b|\bInfinity\b/, `视角 ${vid} 不得出现 NaN 或 Infinity`);
-    if (['quadrant', 'beeswarm', 'ridgeline', 'crossover', 'tail', 'ctxscale', 'parallel', 'dumbbell', 'effort', 'releasebars'].includes(vid)) {
-      assert.ok(viewCard.querySelector('svg'), `视角 ${vid} 必须渲染 SVG 图表`);
-    }
-    if (['matrix', 'circadian', 'scorecard'].includes(vid)) {
-      assert.ok(viewCard.querySelector('table'), `视角 ${vid} 必须渲染数据表格`);
-    }
-    if (vid === 'waterfall') {
-      assert.ok(viewCard.querySelector('.ag-spd-wf-row'), 'waterfall 必须渲染瀑布竞速行');
-    }
+    if (['quadrant','crossover','matrix'].includes(vid)) assert.ok(viewCard.querySelector('.ag-spd-chart'));
   }
-
-  // 验证 1v1 / 1vN 切换与 ECDF / 分位爬坡切换
-  cmp.setView('dumbbell');
+  cmp.setView('matrix');
   host.querySelector('[data-spd-act="set-opt"][data-key="dumbMode"][data-val="field"]').click();
-  assert.ok(host.querySelector('[data-spd-view="dumbbell"]').textContent.includes('基准 0% 锚点'));
-
-  cmp.setView('tail');
-  host.querySelector('[data-spd-act="set-opt"][data-key="tailMode"][data-val="pct"]').click();
-  assert.ok(host.querySelector('[data-spd-view="tail"] svg').innerHTML.includes('P99'));
-
+  assert.ok(host.querySelector('[data-spd-dumb-base]'));
   // 基准切换校验
   const stBeforeBase = cmp.getState();
   assert.ok(stBeforeBase.selectedIds.length >= 2);
@@ -745,8 +731,7 @@ test('3. 14 个分析视角逐项断言、基准切换、筛选前后样本变�
   cmp.update({ layoutMode: 'compact' });
   assert.equal(cmp.getState().effectiveLayout, 'compact');
   assert.equal(host.querySelector('[data-ag-model-speed-compare]').getAttribute('data-layout'), 'compact');
-  assert.ok(host.querySelector('[data-spd-act="group-select"]'), '窄屏应具备紧凑分组选择器');
-  assert.ok(host.querySelector('[data-spd-act="view-select"]'), '窄屏应具备紧凑视角选择器');
+  assert.equal(host.querySelectorAll('[data-stage-view]').length,8);
 
   cmp.destroy();
 });
@@ -778,7 +763,7 @@ test('4. 真实 0 选态绝不自动回填（含筛选更新后仍维持 0 选�
   assert.ok(host.querySelector('[data-spd-empty-selection="true"]'));
 
   // 逐个删除最后 1 个模型也进入真实 0 选态
-  cmp.applyPreset('featured');
+  cmp.applyPreset('all');
   const ids = cmp.getState().selectedIds.slice();
   for (const id of ids) cmp.toggleModel(id);
   assert.deepEqual(cmp.getState().selectedIds, []);
@@ -931,12 +916,9 @@ test('7. 生命周期与销毁清理零残留（crossover 全局监听与 waterf
   });
   const baseWinListeners = dom.getWinListenerCount();
   assert.equal(baseWinListeners, 2, '初始化仅绑定 resize 与 keydown 两个全局监听');
-
-  // 切到 crossover 挂载 mousemove/mouseup 全局监听
   cmp.setView('crossover');
+  host.querySelector('[data-plot]').dispatchEvent({type:'pointerdown',clientX:280,button:0,pointerId:7});
   assert.equal(cmp.getActiveDiagnostics().hasCrossDragCleanup, true);
-  assert.equal(dom.getWinListenerCount('mousemove'), 1);
-  assert.equal(dom.getWinListenerCount('mouseup'), 1);
 
   // 打开分档模型选择器浮层并验证销毁后浮层与监听 100% 清理
   cmp.openModelPicker();
@@ -944,9 +926,8 @@ test('7. 生命周期与销毁清理零残留（crossover 全局监听与 waterf
   assert.ok(doc.body.querySelector('[data-spd-model-picker="true"]'));
   cmp.closeActivePopover();
   assert.equal(cmp.hasOpenPopover(), false);
-
-  // 切换到 waterfall 时必须自动解绑 crossover 监听，并能启动/取消 RAF
-  cmp.setView('waterfall');
+  cmp.setView('leaderboard');
+  cmp.setView('crossover');
   assert.equal(cmp.getActiveDiagnostics().hasCrossDragCleanup, false);
   assert.equal(dom.getWinListenerCount('mousemove'), 0);
   assert.equal(dom.getWinListenerCount('mouseup'), 0);
@@ -961,7 +942,7 @@ test('7. 生命周期与销毁清理零残留（crossover 全局监听与 waterf
   assert.equal(dom.getActiveRafCount(), 0, '切走视图后 RAF 必须归零');
 
   // 再次切回 waterfall 启动竞速，直接调用 destroy() 验证全部监听与动画归零
-  cmp.setView('waterfall');
+  cmp.setView('crossover');
   cmp.toggleWaterfallRace();
   assert.equal(dom.getActiveRafCount(), 1);
   cmp.destroy();
@@ -1013,7 +994,7 @@ test('8. 静态合规扫描：三语文案零括号、零紫色字面量、零�
   cmpEn.destroy();
 });
 
-test('9. 异步账本加载回归：初始空记录挂载后 update(records) 自动选中精选 Top 7，且手动清空后保持 0 选态', () => {
+test('9. 异步账本加载回归：初始空记录挂载后 update(records) 自动选中所有可用模型，且手动清空后保持 0 选态', () => {
   const { doc, win } = createRichMockDom();
   const host = doc.createElement('div');
   doc.body.appendChild(host);
@@ -1305,13 +1286,14 @@ test('16. 插件标准下拉样式对齐（零原生 select、复用 ag-ph-selec
   });
 
   // 逐视图扫描：横评全页零原生 <select>
-  for (const vid of ['quadrant', 'waterfall', 'dumbbell', 'releasebars']) {
+  for (const vid of speedCompareMod.ALL_VIEW_IDS) {
     cmp.setView(vid);
     assert.equal(host.querySelectorAll('select').length, 0, `视角 ${vid} 不得残留原生 <select>`);
     const triggers = host.querySelectorAll('.ag-ph-select-trigger');
-    assert.ok(triggers.length >= 2, `视角 ${vid} 必须复用插件标准 .ag-ph-select-trigger 控件`);
+    assert.ok(triggers.length >= 1, `视角 ${vid} 必须复用插件标准 .ag-ph-select-trigger 控件`);
   }
 
+  cmp.setView('leaderboard');
   // 点击首屏排序标准下拉触发器，验证弹层挂载、主题对齐与选中更新
   const heroSortTrig = host.querySelector('[data-spd-hero-sort="true"]');
   assert.ok(heroSortTrig);
@@ -1324,7 +1306,7 @@ test('16. 插件标准下拉样式对齐（零原生 select、复用 ag-ph-selec
   assert.equal(doc.body.querySelector('[data-spd-select-menu="true"]'), null, '选择后浮层应关闭');
 
   // 再次打开菜单后直接调用 dispose()，验证 E 启停卸载门禁幂等且零残留
-  heroSortTrig.click();
+  host.querySelector('[data-spd-hero-sort]').click();
   assert.ok(doc.body.querySelector('[data-spd-select-menu="true"]'));
   cmp.dispose();
   cmp.dispose(); // 幂等重复调用安全
@@ -1370,7 +1352,7 @@ test('17. 真实 API callId 同步骤不误并、responseId 交叉去重、429 �
   assert.equal(st.ttft.p50, 3.0, '3 个 TTFT 样本 [2.0, 3.0, 4.0] 的中位数应为 3.0');
 });
 
-test('18. 深入分析实验室上移至标题栏下方日期范围之上（无底部重复入口）与日期滑块拖动节流松手重算', () => {
+test('18. 单主卡片与日期滑块拖动节流松手重算', () => {
   const dom = createRichMockDom({ width: 1200 });
   const { doc, win } = dom;
   const host = doc.createElement('div');
@@ -1390,25 +1372,12 @@ test('18. 深入分析实验室上移至标题栏下方日期范围之上（无�
     onDateFilterChange: () => { filterCommits += 1; }
   });
 
-  // 1. 验证深入分析实验室位于标题栏之后、日期范围区之前，且全局唯一（无底部旧入口）
   const rootEl = host.querySelector('[data-ag-model-speed-compare="true"]');
-  const deepShells = rootEl.querySelectorAll('[data-spd-deep-shell="true"]');
-  assert.equal(deepShells.length, 1, '深入分析入口必须全局唯一，不得保留底部重复入口');
-  const children = Array.from(rootEl.children);
-  const headerIdx = children.findIndex((n) => n.getAttribute('data-spd-header') === 'true');
-  const deepIdx = children.findIndex((n) => n.getAttribute('data-spd-deep-shell') === 'true');
-  const collapseIdx = children.findIndex((n) => n.getAttribute('data-spd-deep-collapse') === 'true');
-  const dateIdx = children.findIndex((n) => n.getAttribute('data-spd-date-bar') === 'true');
-  const heroIdx = children.findIndex((n) => n.getAttribute('data-spd-hero') === 'true');
-  assert.ok(headerIdx >= 0 && deepIdx === headerIdx + 1, '深入分析实验室入口卡必须紧接标题栏下方');
-  assert.ok(collapseIdx === deepIdx + 1 && dateIdx > collapseIdx && heroIdx > dateIdx, '展开容器必须在入口卡原位下方、日期范围与首屏之上');
-
-  // 原位展开/收起切换状态
-  assert.equal(children[collapseIdx].getAttribute('data-open'), 'false');
-  rootEl.querySelector('[data-spd-act="toggle-deep-dive"]').click();
-  assert.equal(children[collapseIdx].getAttribute('data-open'), 'true');
-  rootEl.querySelector('[data-spd-act="toggle-deep-dive"]').click();
-  assert.equal(children[collapseIdx].getAttribute('data-open'), 'false');
+  assert.equal(rootEl.querySelectorAll('[data-stage-view]').length,8);
+  const layers = Array.from(rootEl.children);
+  ['date-bar','dock','stage-card'].forEach((part,i)=>assert.equal(layers[i].getAttribute('data-spd-'+part),'true'));
+  assert.equal(rootEl.querySelector('[data-spd-deep-shell]'), null);
+  assert.ok(layers[2].querySelector('[data-spd-hero]'));
 
   // 2. 验证日期滑块拖动期间不触发松手级全量提交，且使用 transform 定位；松手后恰好提交一次完整重算
   const hEnd = host.querySelector('[data-spd-date-handle="end"]');

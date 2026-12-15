@@ -89,8 +89,8 @@ test('Issue #161: 全新空白状态目录 getPluginSettings 返回 19 项附加
     assert.equal(s.sidebarContextMenuMode, 'enhanced');
     assert.equal(s.fileLinkContextMenuEnabled, true);
 
-    // 14. 顶栏亮/暗/自动三态主题切换器
-    assert.equal(s.showTopbarThemeSwitch, false);
+    // 14. 顶栏亮/暗/自动三态主题切换器（v1.0.34 起默认恢复开启）
+    assert.equal(s.showTopbarThemeSwitch, true);
 
     // 15. 简化模型选择器
     assert.equal(s.simplifiedModelPickerEnabled, false);

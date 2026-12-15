@@ -202,7 +202,7 @@
       <button id="btn-panel-switch-compact" class="panel-mode-switch-btn" type="button"
         data-testid="btn-panel-switch-compact" data-i18n="header.switchCompact"
         title="切换至精简模式" data-i18n-title="header.switchCompactTitle">⇄ 精简模式</button>
-      <span id="v" class="panel-version-text">1.0.17</span>
+      <span id="v" class="panel-version-text">1.0.34</span>
       <button id="btn-github-repo" class="panel-icon-btn" type="button" aria-label="打开 GitHub 仓库"
         data-i18n-aria="header.github.aria" title="打开 GitHub 仓库" data-i18n-title="header.github.aria">
         <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor">
@@ -310,6 +310,9 @@
             <div class="ctx-settings-card-title" data-i18n="tab.models">模型设置</div>
           </div>
           <div id="pane-ctx-models" class="ctx-tab-pane ctx-models-in-settings">
+      <!-- 0. 外部模型 API 接入与独立计费配置中心（置顶第一屏直达，零双滚动条） -->
+      <section id="ext-models-center" class="ctx-ext-center" aria-label="External Models" data-i18n-aria="extModels.title"></section>
+
       <!-- 1. 客户端状态条（全局一条） -->
       <div id="ctx-client-status-bar" class="ctx-status-bar">
         <div class="ctx-status-bar-main">
@@ -669,9 +672,6 @@
           </div>
         </div>
       </div>
-
-      <!-- 6. 外部模型接入与独立计费配置中心（零双滚动条，自然流式撑开） -->
-      <section id="ext-models-center" class="ctx-ext-center" aria-label="External Models" data-i18n-aria="extModels.title"></section>
         </div>
       </div>
           </div>

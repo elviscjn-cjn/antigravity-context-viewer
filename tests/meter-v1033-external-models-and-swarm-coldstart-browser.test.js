@@ -109,8 +109,11 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
   // 默认关闭时 100% 零拦截
   const isolatedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-v1033-cm-disabled-'));
   const prevEnv = process.env.AG_METER_CUSTOM_MODELS_PATH;
+  const prevFileEnv = process.env.AG_METER_CUSTOM_MODELS_FILE;
   try {
-    process.env.AG_METER_CUSTOM_MODELS_PATH = path.join(isolatedDir, 'custom-models.json');
+    const isolatedCfgFile = path.join(isolatedDir, 'custom-models.json');
+    process.env.AG_METER_CUSTOM_MODELS_PATH = isolatedCfgFile;
+    process.env.AG_METER_CUSTOM_MODELS_FILE = isolatedCfgFile;
     const epDisabled = await meterMain.resolveCustomModelsLsEndpointIfEnabled('https://daily-cloudcode-pa.googleapis.com');
     assert.equal(epDisabled, null, '外部模型未启用时必须返回 null，零拦截零修改 LS 参数');
 
@@ -181,9 +184,85 @@ test('v1.0.33 单元：languageServer 按需安全挂载、默认关闭零拦截
     const quickRes = customModels.saveQuickEffort(1620, 'high');
     assert.equal(quickRes.providers[0].models[0].effort, 'high', 'saveQuickEffort 应返回并持久化更新后的思考强度');
     assert.equal(customModels.panelConfig(customModels.readConfig()).providers[0].models[0].effort, 'high', '单槽内联切换的思考强度应写入配置');
+
+    // DeepSeek 2026-12-14 最新模型 DeepSeek-V4.1-Flash-1214 预设、分类池与响应真实型号升级验证
+    const meterCore = require('../lib/meter-core');
+    const modelPricing = require('../lib/model-pricing');
+    const customGen = require('../lib/custom-generation');
+    const http = require('node:http');
+    const dsPreset = providerCatalog.presets.find((p) => p.preset === 'deepseek');
+    assert.ok(dsPreset && dsPreset.models.some((m) => m.id === 'deepseek-flash' && m.label === 'DeepSeek-V4.1-Flash 1214' && m.vision === true), 'DeepSeek 官方预设应包含在线模型 deepseek-flash (DeepSeek-V4.1-Flash 1214, 1M 多模态)');
+    assert.equal(meterCore.getModelPoolKey('deepseek-flash'), 'deepseek', 'deepseek-flash 应归入独立的 deepseek 池而非 gemini-3.8-flash');
+    assert.equal(meterCore.getModelPoolKey('deepseek-v4.1-flash-1214'), 'deepseek', 'deepseek-v4.1-flash-1214 应归入独立的 deepseek 池而非 gemini-3.8-flash');
+    assert.equal(meterCore.detectModelVendor('deepseek-v4.1-flash-1214'), 'DeepSeek', 'detectModelVendor 应准确识别 DeepSeek');
+    assert.equal(meterCore.groupModelProduct('DeepSeek V4.1 Flash 1214', 'deepseek-v4.1-flash-1214').productLabel, 'DeepSeek V4.1 Flash 1214');
+
+    const pricingLookup = modelPricing.index({
+      providers: [{
+        id: 'deepseek',
+        models: [{ slot: 1621, id: 'deepseek-flash', upstreamId: 'deepseek-flash', label: 'DeepSeek V4.1 Flash' }]
+      }]
+    });
+    const upgradedHit = pricingLookup({
+      modelExactId: 'MODEL_PLACEHOLDER_M1621',
+      responseModel: 'deepseek-v4.1-flash-1214'
+    });
+    assert.ok(upgradedHit, '应命中占位符槽位 1621');
+    assert.equal(upgradedHit.id, 'deepseek-v4.1-flash-1214', '上游返回具体快照 deepseek-v4.1-flash-1214 时应自动升级识别 ID');
+    assert.equal(upgradedHit.label, 'DeepSeek V4.1 Flash 1214', '上游返回 deepseek-v4.1-flash-1214 时应展示真实快照标签');
+    assert.ok(upgradedHit.pricing && upgradedHit.pricing.input === 0.15, 'deepseek-v4.1-flash-1214 应匹配官方定价');
+
+    // 验证 custom-generation.js 从上游 SSE 流提取 e.model 并回填 response.modelVersion + onMeta
+    let capturedMeta = null;
+    const mockDsServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'close' });
+      res.write('data: ' + JSON.stringify({
+        id: 'chatcmpl-1214',
+        model: 'deepseek-v4.1-flash-1214',
+        choices: [{ delta: { reasoning_content: '思考中...', content: '你好' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 120, completion_tokens: 18, prompt_tokens_details: { cached_tokens: 64 } }
+      }) + '\n\n');
+      res.end('data: [DONE]\n\n');
+    });
+    await new Promise((r) => mockDsServer.listen(0, '127.0.0.1', r));
+    try {
+      const port = mockDsServer.address().port;
+      const chunks = [];
+      const { EventEmitter } = require('node:events');
+      const mockClientRes = Object.assign(new EventEmitter(), {
+        headersSent: false,
+        writableEnded: false,
+        writeHead() { this.headersSent = true; },
+        write(c) { chunks.push(String(c)); return true; },
+        end(c) { if (c) chunks.push(String(c)); this.writableEnded = true; }
+      });
+      await customGen.generate(
+        {
+          id: 'deepseek-flash',
+          upstreamId: 'deepseek-flash',
+          protocol: 'deepseek',
+          url: new URL(`http://127.0.0.1:${port}/chat/completions`),
+          key: 'sk-mock-test',
+          effort: 'high'
+        },
+        { request: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } },
+        true,
+        mockClientRes,
+        async () => undefined,
+        (meta) => { capturedMeta = meta; }
+      );
+      const ssePayload = chunks.join('');
+      assert.ok(ssePayload.includes('"modelVersion":"deepseek-v4.1-flash-1214"'), '回传给客户端的 SSE 响应必须携带真实 modelVersion: deepseek-v4.1-flash-1214');
+      assert.equal(capturedMeta?.actualModel, 'deepseek-v4.1-flash-1214', 'onMeta 回调应上报上游真实型号 deepseek-v4.1-flash-1214');
+    } finally {
+      mockDsServer.closeAllConnections?.();
+      await new Promise((r) => mockDsServer.close(r));
+    }
   } finally {
     if (prevEnv === undefined) delete process.env.AG_METER_CUSTOM_MODELS_PATH;
     else process.env.AG_METER_CUSTOM_MODELS_PATH = prevEnv;
+    if (prevFileEnv === undefined) delete process.env.AG_METER_CUSTOM_MODELS_FILE;
+    else process.env.AG_METER_CUSTOM_MODELS_FILE = prevFileEnv;
     fs.rmSync(isolatedDir, { recursive: true, force: true });
   }
 });

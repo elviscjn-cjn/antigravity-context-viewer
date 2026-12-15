@@ -21,18 +21,27 @@ const {
   const AG_UI_FEEDBACK_STYLE_ID = 'ag-ui-feedback-common-style';
   const GLOBAL_TOAST_ID = 'ag-global-feedback-toast';
 
+  const SWITCH_NOT_CLAUSE = ':not([role="switch"]):not(.ag-ns-switch):not(.ctx-ext-switch):not(.ctx-switch):not(.toggle-switch):not(.ag-action-switch)';
+
+  const SWITCH_EXPLICIT_SELS = [
+    '[role="switch"]',
+    '.ag-ns-switch',
+    '.ctx-ext-switch',
+    '.ctx-switch',
+    '.toggle-switch',
+    '.ag-action-switch'
+  ];
+
   const INTERACTIVE_BASE_SEL = [
-    'button',
+    `button${SWITCH_NOT_CLAUSE}`,
     'a[href]',
     'summary',
-    '[role="button"]',
+    '[role="button"]:not(.ag-cp-row):not(.ag-cp-seg)',
     '[role="tab"]',
     '[role="menuitem"]',
-    '[role="switch"]',
     '[role="option"]',
     '[role="combobox"]',
     'select',
-    'input[type="checkbox"]',
     'input[type="radio"]',
     '[data-ag-interactive="true"]',
     '.ag-dropdown-trigger',
@@ -92,7 +101,6 @@ const {
     '.ag-ac-id-email-btn',
     '.ag-ns-btn',
     '.ag-ns-seg-btn',
-    '.ag-ns-switch',
     '.ag-ns-theme-orb',
     '.ag-ns-color-item',
     '.ag-ns-cand-chip',
@@ -135,8 +143,24 @@ const {
       `${scopePrefix}svg rect:active`,
       `${scopePrefix}svg circle:active`
     ].join(',\n');
+    const switchAllSels = [...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'];
+    const switchCursorTargets = prefixSelectors(
+      switchAllSels,
+      ':not(:disabled):not([aria-disabled="true"])',
+      scopePrefix
+    );
+    const switchHoverTargets = prefixSelectors(
+      switchAllSels,
+      ':hover:not(:disabled):not([aria-disabled="true"])',
+      scopePrefix
+    );
+    const switchActiveTargets = prefixSelectors(
+      switchAllSels,
+      ':active:not(:disabled):not([aria-disabled="true"])',
+      scopePrefix
+    );
     const focusTargets = prefixSelectors(
-      INTERACTIVE_BASE_SEL,
+      [...INTERACTIVE_BASE_SEL, ...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'],
       ':focus-visible',
       scopePrefix
     );
@@ -144,8 +168,8 @@ const {
       prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus', scopePrefix),
       prefixSelectors(TEXT_INPUT_BASE_SEL, ':focus-visible', scopePrefix)
     ].join(',\n');
-    const disabledTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':disabled', scopePrefix)
-      + ',\n' + prefixSelectors(INTERACTIVE_BASE_SEL, '[aria-disabled="true"]', scopePrefix);
+    const disabledTargets = prefixSelectors([...INTERACTIVE_BASE_SEL, ...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'], ':disabled', scopePrefix)
+      + ',\n' + prefixSelectors([...INTERACTIVE_BASE_SEL, ...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'], '[aria-disabled="true"]', scopePrefix);
 
     return `
 /* UI Feedback Common Rules */
@@ -161,6 +185,15 @@ ${hoverTargets} {
   cursor: pointer;
   filter: brightness(1.06);
   transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), filter 110ms ease, background-color 110ms ease, border-color 110ms ease, opacity 110ms ease;
+}
+${switchCursorTargets} {
+  cursor: pointer;
+}
+${switchHoverTargets} {
+  filter: brightness(1.06);
+}
+${switchActiveTargets} {
+  filter: brightness(0.94);
 }
 ${scopePrefix}.ctx-widget-drag-handle:hover,
 ${scopePrefix}.ag-widget-drag-handle:hover {

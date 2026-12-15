@@ -2899,7 +2899,7 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   assert.match(uiSrc, /data-group-area="experimental"/, '必须有独立实验功能分组');
   assert.match(uiSrc, /\.ag-ns-switch\s*\{[\s\S]*?width:\s*40px;[\s\S]*?height:\s*22px;/, '统一开关轨道必须为 40x22');
   assert.match(uiSrc, /\.ag-ns-switch::after\s*\{[\s\S]*?width:\s*18px;[\s\S]*?height:\s*18px;/, '统一开关滑块必须为 18px');
-  assert.match(uiSrc, /transform:\s*translateX\(18px\)/, '开启态滑块位移必须严丝合缝无右侧暗边缺口');
+  assert.match(uiSrc, /transform:\s*(?:translateX\(18px\)|translate3d\(18px,\s*0(?:px)?,\s*0(?:px)?\))/, '开启态滑块位移必须严丝合缝无右侧暗边缺口');
   assert.match(uiSrc, /min-width:\s*40px;[\s\S]*?min-height:\s*24px;/, '开关交互热区至少 40x24');
   assert.match(uiSrc, /hasNonEmptyTextSelection/, '整行点击必须检测文本选区以防干扰选字');
   assert.match(uiSrc, /derivedDisabled\s*=\s*\(swKey === 'radialTopbar' && topbarHidden\) \|\| \(swKey === 'radialBottombar' && composerOff\)/, '入口隐藏时对应径向开关必须派生禁用');
