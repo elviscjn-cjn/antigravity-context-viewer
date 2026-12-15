@@ -411,7 +411,7 @@ test('Issue #42: v2.33 免 CDP 时通过 daemon hub 发现运行中 origin、不
     (err) => {
       assert.equal(err.code, 'CDP_NOT_ENABLED');
       assert.match(err.message, /不会自动结束您的客户端进程/);
-      assert.match(err.message, /open -a Antigravity --args --remote-debugging-port=58321/);
+      assert.match(err.message, /open -a Antigravity --args --remote-debugging-port=0(?!\d)/);
       return true;
     }
   );

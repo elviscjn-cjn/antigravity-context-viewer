@@ -34,7 +34,7 @@ const {
   normalizeTargetPathForCompare
 } = require(resolveLibModule('asar-engine'));
 const { inspectMacAsarIntegrity } = require(resolveLibModule('macos-binary-utils'));
-const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS } = require(resolveLibModule('local-api'));
+const { discoverAntigravityCdp, createCdpClient, parseExplicitPort, normalizeLoopbackOrigin, HANS_CANDIDATE_PORTS, isLegacyCdpPortPoolEnabled } = require(resolveLibModule('local-api'));
 const {
   install,
   findAsarPath,
@@ -237,7 +237,11 @@ async function stopLiveBridge(options = {}) {
   return { stopped, pid: stoppedPid };
 }
 
-const DEFAULT_MANUAL_CDP_PORT = (Array.isArray(HANS_CANDIDATE_PORTS) && HANS_CANDIDATE_PORTS[0]) || 58321;
+// 历史固定端口池的首个端口：仅用于测试模式的确定性返回值与兼容开关 (AG_CDP_LEGACY_PORTS=1) 下的回退
+const LEGACY_FIXED_CDP_PORT = (Array.isArray(HANS_CANDIDATE_PORTS) && HANS_CANDIDATE_PORTS[0]) || 58321;
+// 手动启动指引默认使用 0：由 Chromium 自行挑选临时回环端口并写入 DevToolsActivePort，
+// 避免把无鉴权的 CDP 调试端口固定暴露在众所周知的端口号上
+const DEFAULT_MANUAL_CDP_PORT = 0;
 
 function resolveAntigravityHostTarget(customPath = null, options = {}) {
   if (options && options._hostTarget) return options._hostTarget;
@@ -320,12 +324,13 @@ function buildManualCdpRestartGuidance(customPath = null, options = {}) {
       '   为避免中断当前会话与未保存状态，插件不会自动结束您的客户端进程。',
       '   请手动完全退出 Antigravity（macOS 按 Cmd + Q / Windows 右键托盘退出 / Linux 请完全关闭客户端窗口与进程），然后使用以下命令重新启动：',
       `   ${cmd}`,
-      persistHint
+      persistHint,
+      '   若客户端已通过固定调试端口启动（如旧版默认的 58321），请在命令后追加 --port <端口>；出于安全考虑插件默认不再盲探固定端口池（设置 AG_CDP_LEGACY_PORTS=1 可恢复旧行为）。'
     ]
   };
 }
 
-const DEFAULT_LAUNCH_CDP_PORT = DEFAULT_MANUAL_CDP_PORT;
+const DEFAULT_LAUNCH_CDP_PORT = LEGACY_FIXED_CDP_PORT;
 
 function isRunningInsideAntigravitySession(env = process.env) {
   if (!env || typeof env !== 'object') return false;
@@ -903,6 +908,28 @@ function isLoopbackPortFree(port) {
   });
 }
 
+/**
+ * 向操作系统申请一个临时可用的回环端口（绑定 127.0.0.1:0 后立即释放），失败返回 null
+ */
+function allocateEphemeralLoopbackPort() {
+  return new Promise(resolve => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once('error', () => resolve(null));
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const p = addr && typeof addr === 'object' ? addr.port : null;
+      srv.close(() => resolve(p));
+    });
+  });
+}
+
+/**
+ * 为插件自行拉起的宿主挑选 CDP 调试端口：
+ * 1. 用户显式指定 (--port / AG_CDP_PORT) 时原样使用；
+ * 2. 默认向系统申请随机临时端口，不再优先占用众所周知的 58321..58325（CDP 无鉴权，固定端口易被本机其他进程定位或抢占冒充）；
+ * 3. 仅在临时端口申请失败，或显式开启兼容开关 AG_CDP_LEGACY_PORTS=1 时，回退到历史固定端口池。
+ */
 async function pickAvailableCdpPort(preferredPort = null, options = {}) {
   const isPortFreeFn = (options && typeof options._isPortFree === 'function')
     ? options._isPortFree
@@ -923,8 +950,17 @@ async function pickAvailableCdpPort(preferredPort = null, options = {}) {
   if (options && typeof options._pickPort === 'function') {
     return Number(await options._pickPort()) || DEFAULT_LAUNCH_CDP_PORT;
   }
-  if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && !options._isPortFree) {
+  const allocateFn = (options && typeof options._allocateEphemeralPort === 'function')
+    ? options._allocateEphemeralPort
+    // 测试注入了 _isPortFree 但未注入临时端口分配器时保持纯桩环境，不触碰真实网络栈
+    : (options && typeof options._isPortFree === 'function' ? null : allocateEphemeralLoopbackPort);
+  if ((process.env.AG_METER_TEST_MODE === '1' || process.env.NODE_ENV === 'test') && !options._isPortFree && !options._allocateEphemeralPort) {
     return DEFAULT_LAUNCH_CDP_PORT;
+  }
+  const useLegacyPool = isLegacyCdpPortPoolEnabled({ includeCandidatePorts: options ? options.includeCandidatePorts : undefined });
+  if (!useLegacyPool && allocateFn) {
+    const ephemeralPort = parseExplicitPort(await allocateFn());
+    if (ephemeralPort) return ephemeralPort;
   }
   const pool = Array.isArray(HANS_CANDIDATE_PORTS) && HANS_CANDIDATE_PORTS.length
     ? HANS_CANDIDATE_PORTS
@@ -932,19 +968,10 @@ async function pickAvailableCdpPort(preferredPort = null, options = {}) {
   for (const candidate of pool) {
     if (await isPortFreeFn(candidate)) return candidate;
   }
-  // 候选池均被占时尝试向系统申请一个临时可用回环端口
-  if (!options._isPortFree) {
-    const dynamicPort = await new Promise(resolve => {
-      const srv = net.createServer();
-      srv.unref();
-      srv.once('error', () => resolve(null));
-      srv.listen(0, '127.0.0.1', () => {
-        const addr = srv.address();
-        const p = addr && typeof addr === 'object' ? addr.port : null;
-        srv.close(() => resolve(p));
-      });
-    });
-    if (parseExplicitPort(dynamicPort)) return dynamicPort;
+  // 兼容模式下固定端口池均被占时，再尝试向系统申请一个临时可用回环端口
+  if (useLegacyPool && allocateFn) {
+    const dynamicPort = parseExplicitPort(await allocateFn());
+    if (dynamicPort) return dynamicPort;
   }
   return DEFAULT_LAUNCH_CDP_PORT;
 }
@@ -3422,7 +3449,7 @@ async function runWatchDaemon(options = {}) {
               if (!options.silent) {
                 let target = null;
                 try { target = resolveAntigravityHostTarget(options.customPath || null, options); } catch {}
-                const portHint = options.port || DEFAULT_LAUNCH_CDP_PORT;
+                const portHint = options.port || DEFAULT_MANUAL_CDP_PORT;
                 const portArg = options.port ? ` --port ${options.port}` : '';
                 const manualCmd = formatManualCdpLaunchCommand(target, portHint);
                 console.warn('检测到 Antigravity 正在运行但未开启 CDP 调试端口（v2.33.0+ 默认关闭）。');
@@ -3976,7 +4003,7 @@ async function cmdCheck(customPath, cdpOptions = {}) {
     if (hostRunning) {
       let target = null;
       try { target = resolveAntigravityHostTarget(customPath, cdpOptions); } catch {}
-      const portHint = cdpOptions.port || DEFAULT_LAUNCH_CDP_PORT;
+      const portHint = cdpOptions.port || DEFAULT_MANUAL_CDP_PORT;
       const portArg = cdpOptions.port ? ` --port ${cdpOptions.port}` : '';
       const manualCmd = formatManualCdpLaunchCommand(target, portHint);
       console.log(`  - 运行中窗口状态: 客户端正在运行，但未开启 CDP 调试端口（可运行 node cli.js live${portArg} --relaunch 自动重开挂载，或手动执行: ${manualCmd}）`);
@@ -4445,7 +4472,7 @@ async function runMacDockLauncher(customPath = null, cdpOptions = {}, options = 
   let mode = 'launched_with_cdp';
   if (hostRunning) {
     if (options.relaunch === false) {
-      const portHint = effectiveCdpPort || DEFAULT_LAUNCH_CDP_PORT;
+      const portHint = effectiveCdpPort || DEFAULT_MANUAL_CDP_PORT;
       return {
         ok: false,
         reason: noTunMode ? 'host_missing_notun_args' : 'cdp_not_enabled',

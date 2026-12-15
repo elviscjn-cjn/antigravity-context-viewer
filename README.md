@@ -278,6 +278,7 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **安全软件告警与免杀软降级**：因约 15 KB 的未数字签名原生程序调用了窗口前景控制 API，部分杀毒引擎可能触发启发式提示. 若不希望保留 `.exe` 或被拦截，无需关闭安全软件，直接删除 `scripts/cli-window-helper.exe` 或 `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe` 即可，`lib/meter-cli-launcher.js` 会自动降级为标准控制台 `cmd.exe /d /k`，CLI 功能照常工作.
+- **CDP 调试端口暴露面**：免改盘模式（`live` / `watch` / 原生插件的“主窗口界面挂载”）依赖 Chromium 的 `--remote-debugging-port`，该调试协议本身没有鉴权，本机能连上该端口的进程即可控制客户端窗口. 该端口只监听本机回环，插件默认让系统分配随机临时端口，仅信任显式 `--port` / `AG_CDP_PORT` 与客户端自身写入的 `DevToolsActivePort`，不再探测固定端口 `58321-58325`（确需旧行为可设置 `AG_CDP_LEGACY_PORTS=1`）. 多用户共用的机器上建议改用无需调试端口的方式：原生插件切换为“仅侧栏”，或使用标准 ASAR 安装.
 
 ---
 

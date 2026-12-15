@@ -278,6 +278,7 @@ antigravity-context-viewer/
   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /platform:anycpu /optimize+ /out:scripts\cli-window-helper.exe scripts\cli-window-helper.cs
   ```
 - **Antivirus Alerts & Safe Fallback**: Because this ~15 KB unsigned helper calls foreground-window Win32 APIs, some AV scanners may emit heuristic alerts. You do not need to disable antivirus—simply delete `scripts/cli-window-helper.exe` or `%LOCALAPPDATA%\AntigravityContextMeter\cli-window-helper.exe`, and `lib/meter-cli-launcher.js` will seamlessly fall back to standard `cmd.exe /d /k`.
+- **CDP Debugging Port Exposure**: Patch-free modes (`live` / `watch` / the native plugin's main-window UI mount) rely on Chromium's `--remote-debugging-port`. That protocol has no authentication, so any local process able to reach the port can drive the client window. The port listens on loopback only; the plugin now defaults to an OS-assigned ephemeral port and only trusts an explicit `--port` / `AG_CDP_PORT` or the `DevToolsActivePort` file written by the client itself; it no longer probes the fixed ports `58321-58325` (set `AG_CDP_LEGACY_PORTS=1` to restore the old behavior). On shared multi-user machines prefer a mode that needs no debugging port: switch the native plugin to sidebar-only, or use the standard ASAR install.
 
 ---
 
