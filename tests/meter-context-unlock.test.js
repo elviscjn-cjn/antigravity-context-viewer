@@ -895,7 +895,7 @@ test('macOS Mach-O arm64 适配：Gate 3A (clamp + default) 与 Gate 3B (bl + tb
   }
 });
 
-test('macOS Mach-O 安全边界：Intel Mac(x86-64)、Fat Binary、头部截断越界与 codesign 失败原文件零损伤回滚', () => {
+test('macOS Mach-O 安全边界：Intel Mac(x86-64) 放行与 stub 拒绝、Fat Binary、头部截断越界与 codesign 失败原文件零损伤回滚', () => {
   const crypto = require('crypto');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-unlock-mac-safety-'));
   try {
@@ -937,7 +937,7 @@ test('macOS Mach-O 安全边界：Intel Mac(x86-64)、Fat Binary、头部截断�
     assert.equal(badApply.ok, false);
     assert.equal(sha(badPath), badSha);
 
-    // 3. Intel Mac (Mach-O x86-64 cpuType = 0x01000007) 必须拒绝写入
+    // 3. Intel Mac (Mach-O x86-64 cpuType = 0x01000007) 已开放架构：非 Go 空壳不再被架构策略拦截，但补丁仍必须安全拒绝写入
     const intelPath = path.join(tmpDir, 'ls_x86_64');
     const intelBuf = Buffer.alloc(0x4000, 0);
     intelBuf.writeUInt32LE(0xfeedfacf, 0);
@@ -960,11 +960,39 @@ test('macOS Mach-O 安全边界：Intel Mac(x86-64)、Fat Binary、头部截断�
     const intelInfo = analyzeBinary(intelPath, { backupDir, skipProcessCheck: true });
     assert.equal(intelInfo.format, 'Mach-O');
     assert.equal(intelInfo.arch, 'x86-64');
-    assert.equal(intelInfo.status, 'unsupported');
+    assert.doesNotMatch(String(intelInfo.reason || ''), /Intel Mac|暂未开放/, 'Intel Mac 不应再被架构策略拒绝');
     const intelApply = applyUnlock({ targetPath: intelPath, backupDir, mode: 'fixed', limitTokens: 512000, skipCodesign: true });
     assert.equal(intelApply.ok, false);
     assert.equal(intelApply.code, 'UNSUPPORTED_OR_UNKNOWN');
     assert.equal(sha(intelPath), intelSha);
+
+    // 3b. 未开放架构 (例如 Mach-O ARM64_32 / 未知 cputype) 仍必须被架构策略拦截
+    const weirdPath = path.join(tmpDir, 'ls_weird');
+    const weirdBuf = Buffer.alloc(0x4000, 0);
+    weirdBuf.writeUInt32LE(0xfeedfacf, 0);
+    weirdBuf.writeUInt32LE(0x0200000c, 4); // arm64_32, 非支持架构
+    weirdBuf.writeUInt32LE(2, 12);
+    weirdBuf.writeUInt32LE(1, 16);
+    weirdBuf.writeUInt32LE(72 + 80, 20);
+    weirdBuf.writeUInt32LE(0x19, 32);
+    weirdBuf.writeUInt32LE(72 + 80, 36);
+    weirdBuf.write('__TEXT', 40, 'ascii');
+    weirdBuf.writeBigUInt64LE(0x4000n, 64);
+    weirdBuf.writeBigUInt64LE(0x4000n, 72);
+    weirdBuf.writeUInt32LE(1, 96);
+    weirdBuf.write('__text', 104, 'ascii');
+    weirdBuf.write('__TEXT', 120, 'ascii');
+    weirdBuf.writeBigUInt64LE(0x1000n, 144);
+    weirdBuf.writeUInt32LE(0x1000, 152);
+    fs.writeFileSync(weirdPath, weirdBuf);
+    const weirdSha = sha(weirdPath);
+    const weirdInfo = analyzeBinary(weirdPath, { backupDir, skipProcessCheck: true });
+    assert.equal(weirdInfo.status, 'unsupported');
+    assert.match(String(weirdInfo.reason || ''), /不支持|未在 Mach-O/, '未开放 cputype 必须被安全拒绝');
+    const weirdApply = applyUnlock({ targetPath: weirdPath, backupDir, mode: 'fixed', limitTokens: 512000, skipCodesign: true });
+    assert.equal(weirdApply.ok, false);
+    assert.equal(weirdApply.code, 'UNSUPPORTED_OR_UNKNOWN');
+    assert.equal(sha(weirdPath), weirdSha);
 
     // 4. arm64 Mach-O 在 codesign 重签名失败时必须回滚且原文件哈希毫发无损、无残留临时文件
     const armBuf = Buffer.alloc(0x20000, 0);

@@ -491,14 +491,22 @@ test('macOS Mach-O arm64 适配：embed.FS 槽位解析、0~4 档切换、中文
     assert.equal(r0.status.summary.chineseTitleEnabled, false);
     assert.equal(Buffer.compare(fs.readFileSync(binPath), buf), 0);
 
-    // 额外验证 Intel Mac (darwin/x64) 必须明确拒绝写入增强补丁，且 codesign 失败严格回滚原文件
+    // 额外验证 Intel Mac (darwin/x64) 已开放架构识别，不支持的架构仍必须被拒绝；codesign 失败严格回滚原文件
     const intelStatus = await enhance.getEnhanceStatusAsync({
       platform: 'darwin',
       arch: 'x64',
       stateDir: path.join(tmpDir, 'state_intel'),
       skipProcessCheck: true
     });
-    assert.equal(intelStatus.supported, false);
+    assert.equal(intelStatus.supported, true);
+
+    const unsupportedArchStatus = await enhance.getEnhanceStatusAsync({
+      platform: 'darwin',
+      arch: 'ia32',
+      stateDir: path.join(tmpDir, 'state_ia32'),
+      skipProcessCheck: true
+    });
+    assert.equal(unsupportedArchStatus.supported, false);
 
     const shaBeforeCsFail = require('crypto').createHash('sha256').update(fs.readFileSync(binPath)).digest('hex');
     const csFailRes = await enhance.applyEnhancePatchAsync(

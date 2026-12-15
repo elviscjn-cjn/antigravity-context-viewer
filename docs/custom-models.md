@@ -21,6 +21,34 @@
 - 时段使用 UTC，左闭右开，可跨午夜，多段用英文逗号分隔。时段倍率和上下文倍率相乘。DeepSeek 的工作日规则排除周末及 2026、2027 年中国节假日，此后需维护假期表。缺少时间戳时分时请求显示未定价。
 - 识别缓存写入需要上游报告对应字段。当前仅配置一个写入单价，未自动区分缓存保留时长。
 
-## macOS 测试副本
+## macOS 两种运行方案与边界说明
 
-在 macOS 上安装原生插件后，可显式运行 `node scripts/build-mac-test-client.js` 创建「Antigravity CV Test.app」。脚本要求原版 2.40.0 和空闲目标目录，校验原版签名后仅修改副本。副本使用本地推理代理、独立进程和预加载脚本，使用临时签名。模型菜单依赖该版本 DOM 和角色快照格式。副本与原版共享本地数据，请避免同时运行。退出测试副本并启动原版可恢复原始生成路径。
+### 1. macOS 原生插件模式（免改盘，仅主模型可用）
+
+- **重要限制：macOS 下的官方原生插件模式无法在编排器 / 执行器模式下调用外部模型。**
+- 原因：`language_server` 仅在启动时依据 `--cloud_code_endpoint` 拉取 `/v1internal:listExperiments` 并缓存 `orchestrator-model-roles` 白名单；原生插件 Sidecar 是在 `language_server` 启动后才通过 `SetCloudCodeURL` 动态切换地址的，不会刷新 `language_server` 内部的 `orchestrator-model-roles`，也无法改写 `--inference_api_server_url` / `--api_server_url`。因此原生插件模式下只有普通主模型对话可用，且不提供编排器 / 执行器外部模型支持。
+- **其他原生插件模式在 macOS 上的局限**：
+  1. 依赖 `--remote-debugging-port` CDP 注入与外层 `Antigravity (Context Viewer).app` 启动器；启动初期面板插件加载有延迟，窗口刷新时容易被重新加载导致面板短暂消失。
+  2. 受 macOS `ElectronAsarIntegrity` 与官方签名保护限制，无法在面板内直接写入 `app.asar` 开启简体中文汉化或免 TUN 代理组件（会被完整性校验拦截）。
+
+### 2. macOS 单 App 一体化副本（`Antigravity (Context Viewer).app`，完整支持）
+
+在 macOS 上如需**同时**使用 Context Viewer 完整面板、**主模型 + 编排器 + 执行器**全部外部模型能力、汉化、免 TUN 代理与内核增强（提示词档位 / 中文标题 / 上下文解锁），可运行：
+
+```bash
+node scripts/build-mac-test-client.js --replace
+```
+
+脚本会校验原版 `/Applications/Antigravity.app`（2.40.x）签名后，在独立副本 `~/Applications/Antigravity (Context Viewer).app` 内一次性完成全部修改并自行 ad-hoc 签名（官方原版完全不受影响）：
+
+- **签名前一次性内置**：
+  - `app.asar` 标准安装（内置 `meter-main.js`、`meter-renderer.js`、`preload.js` 角色菜单与图标、`dist/languageServer.js` 启动前本地代理钩子、简体中文汉化、免 TUN 代理组件）；
+  - 对副本自带的 `Contents/Resources/bin/language_server` 执行上下文解锁（默认 `--unlock-mode dynamic` 动态透传，可用 `--unlock-mode fixed --unlock-limit N` 指定固定上限）；
+  - 对副本 `language_server` 执行内核增强（默认 `--enhance-tier 4` 4 档提示词精简 + 默认开启中文标题，可用 `--no-chinese-title` 关闭）；
+  - 更新 `Info.plist` 中的 `ElectronAsarIntegrity` 哈希、包名（`CFBundleName`/`CFBundleDisplayName` = `Antigravity (Context Viewer)`、`CFBundleIdentifier` = `local.contextviewer.app`），随后执行 `codesign --force --sign -` 并 `--verify --deep --strict`；
+  - 回写 `gate3b.json` 与内核增强原始备份到用户备份目录，使面板内可随时无损还原或切换档位。
+- **与原生插件（仅主模型）方案的区别**：
+  - **外部模型能力**：副本在 `language_server` 启动前即注入 `--cloud_code_endpoint` / `--api_server_url` / `--inference_api_server_url`，`listExperiments` 与所有编排器/执行器推理请求均经过本地代理且不会中途回漂；原生插件模式仅能通过运行时 `SetCloudCodeURL` 支持主模型对话。
+  - **面板加载方式**：副本通过内置 Electron IPC（`window.contextMeterAPI`）随窗口 0 延迟加载完整面板，无需 `--remote-debugging-port`、无需 CDP 注入、也无需外层启动器。
+  - **可写盘能力**：副本内已提前内置汉化/代理/解锁/增强所需磁盘补丁，面板开关只改配置，不再触发 macOS 完整性拦截。
+  - **升级与签名**：副本与原版共享本地数据，请避免同时运行；Context Viewer 或 Antigravity 更新后，重新运行 `node scripts/build-mac-test-client.js --replace` 即可。退出副本并启动原版可随时恢复官方签名环境。

@@ -2,16 +2,27 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { execFileSync: run } = require('node:child_process');
-const { builtinAsar: asar, collectUnpackedPaths } = require('../lib/asar-engine');
+const { install } = require('../lib/install');
+const { applyUnlockAsync, getUnlockBackupDir } = require('../lib/meter-context-unlock');
+const { applyEnhancePatchAsync } = require('../lib/meter-enhance');
 const source = '/Applications/Antigravity.app';
 const home = path.join(os.homedir(), 'Applications');
-const dest = path.join(home, 'Antigravity CV Test.app');
+const dest = path.join(home, 'Antigravity (Context Viewer).app');
+
+function argValue(name, fallback) {
+  const idx = process.argv.indexOf(name);
+  if (idx >= 0 && process.argv[idx + 1]) return process.argv[idx + 1];
+  return fallback;
+}
+
 function hash(file) {
   const bytes = fs.readFileSync(file);
-  return require('node:crypto').createHash('sha256')
+  return crypto.createHash('sha256')
     .update(bytes.subarray(16, 16 + bytes.readUInt32LE(12))).digest('hex');
 }
+
 function patch(js) {
   const start = 'async function startLanguageServer(port, csrf, options = {}) {';
   const flag = "            '--enable_sidecars',";
@@ -25,11 +36,28 @@ function patch(js) {
       "            const idx = args.indexOf(key);\n" +
       "            if (idx >= 0) args[idx + 1] = cvEndpoint;\n" +
       "        }");
-
 }
-async function build() {
-  if (process.platform !== 'darwin' || fs.existsSync(dest)) throw Error('Requires macOS and an unused destination');
+
+async function build(options = {}) {
+  const replace = Boolean(options.replace || process.argv.includes('--replace'));
+  const unlockMode = String(options.unlockMode || argValue('--unlock-mode', 'dynamic')).toLowerCase();
+  if (!['default', 'fixed', 'dynamic'].includes(unlockMode)) {
+    throw Error(`Unsupported --unlock-mode: ${unlockMode}`);
+  }
+  const rawLimit = options.unlockLimit ?? argValue('--unlock-limit', undefined);
+  const unlockLimit = rawLimit !== undefined ? Number(rawLimit) : undefined;
+  const rawTier = options.enhanceTier ?? argValue('--enhance-tier', '4');
+  const enhanceTier = Number(rawTier);
+  if (!Number.isInteger(enhanceTier) || enhanceTier < 0 || enhanceTier > 4) {
+    throw Error(`Unsupported --enhance-tier: ${rawTier}`);
+  }
+  const chineseTitle = options.chineseTitle === undefined
+    ? !process.argv.includes('--no-chinese-title')
+    : Boolean(options.chineseTitle);
+  if (process.platform !== 'darwin') throw Error('Requires macOS');
+  if (fs.existsSync(dest) && !replace) throw Error('Requires an unused destination (pass --replace to overwrite)');
   run('codesign', ['--verify', '--strict', source]);
+  fs.mkdirSync(home, { recursive: true });
   const work = fs.mkdtempSync(path.join(home, '.cv-build-'));
   try {
     const copy = path.join(work, 'Test.app');
@@ -38,42 +66,78 @@ async function build() {
     const file = path.join(copy, 'Contents/Resources/app.asar');
     const key = 'ElectronAsarIntegrity.Resources/app\\.asar.hash';
     const get = k => run('plutil', ['-extract', k, 'raw', plist]).toString().trim();
-    const set = (k,v) => run('plutil', ['-replace', k, '-string', v, plist]);
+    const set = (k, v) => run('plutil', ['-replace', k, '-string', v, plist]);
     if (!/^2\.4\d\.\d+$/.test(get('CFBundleShortVersionString')) || get(key) !== hash(file)) throw Error('Unexpected baseline');
-    const dir = path.join(work, 'src');
-    const unpackedPaths = collectUnpackedPaths(asar, file);
-    asar.extractAll(file, dir);
-    const host = path.join(dir, 'dist/languageServer.js');
-    fs.writeFileSync(host, patch(fs.readFileSync(host, 'utf8')));
-    const panel=fs.readFileSync(path.join(__dirname,'../sidecars/panel/sidecar-ui.html'),'utf8');
-    const sprite=panel.match(/<svg [^>]*width="0"[\s\S]*?<\/svg>/)[0];
-    const icons=require('../lib/model-icons').installModelIcons;
-    const picker = require('../lib/role-picker').installRolePicker;
-    fs.appendFileSync(path.join(dir, 'dist/preload.js'), `
-if (process.isMainFrame && location.hostname === '127.0.0.1') {
-  (${icons.toString()})(${JSON.stringify(sprite)}, () => electron_1.ipcRenderer.sendSync('cv:model-labels'));
-  const ids = electron_1.ipcRenderer.sendSync('cv:role-ids');
-  if (ids && (ids.orchestrators.length || ids.executors.length)) {
-    electron_1.contextBridge.executeInMainWorld({func: ${picker.toString()}, args: [ids]});
-  }
-}
-`);
-    const cv = path.join(dir, 'dist/cv');
-    fs.mkdirSync(cv);
-    fs.writeFileSync(path.join(cv, 'node-path.json'), JSON.stringify(process.execPath));
-    fs.copyFileSync(path.join(__dirname, '../lib/test-inference-host.js'), path.join(cv, 'test-inference-host.js'));
-    const runtime = path.join(copy, 'Contents/Resources/cv-runtime');
-    fs.mkdirSync(runtime);
-    for (const name of ['test-inference-worker','cloudcode-proxy','custom-models','custom-generation','meter-proxy','local-api','asar-engine'])
-      fs.copyFileSync(path.join(__dirname, '../lib', name+'.js'), path.join(runtime, name+'.js'));
-    await asar.createPackageWithOptions(dir, file, { unpackedPaths });
+    const result = await install({
+      path: file,
+      stateDir: path.join(work, 'state'),
+      allowIntegrityOverride: true,
+      injectChinese: true,
+      injectProxy: true,
+      skipGuardRefresh: true,
+      skipPluginRegistration: true,
+      noHotInject: true,
+      silent: true
+    });
+    if (!Array.isArray(result?.modified) || !result.modified.includes('dist/languageServer.js')) {
+      throw Error('Failed to inject dist/languageServer.js custom models hook');
+    }
+    const lsPath = path.join(copy, 'Contents/Resources/bin/language_server');
+    const unlockBackupDir = path.join(work, 'unlock-backups');
+    if (unlockMode !== 'default') {
+      const unlockRes = await applyUnlockAsync({
+        targetPath: lsPath,
+        backupDir: unlockBackupDir,
+        mode: unlockMode,
+        ...(unlockLimit !== undefined && Number.isFinite(unlockLimit) ? { limitTokens: unlockLimit } : {}),
+        skipProcessCheck: true
+      });
+      if (!unlockRes?.ok) {
+        throw Error(`Failed to apply language_server unlock (${unlockMode}): ${unlockRes?.message || unlockRes?.reason || 'unknown'}`);
+      }
+    }
+    const enhanceBackupDir = path.join(work, 'enhance-backups');
+    if (enhanceTier > 0 || chineseTitle) {
+      const enhRes = await applyEnhancePatchAsync(
+        { promptTier: enhanceTier, chineseTitle },
+        {
+          targets: [{ id: 'desktop', label: 'Antigravity (Context Viewer)', path: lsPath }],
+          stateDir: path.join(work, 'state'),
+          backupDir: unlockBackupDir,
+          enhanceBackupDir,
+          skipProcessCheck: true
+        }
+      );
+      if (!enhRes?.ok) {
+        throw Error(`Failed to apply language_server enhance (tier=${enhanceTier}, chineseTitle=${chineseTitle}): ${enhRes?.error || 'unknown'}`);
+      }
+    }
     set(key, hash(file));
-    set('CFBundleIdentifier', 'local.contextviewer.test');
-    run('codesign', ['--force','--sign','-',copy]);
-    run('codesign', ['--verify','--deep','--strict',copy]);
+    set('CFBundleName', 'Antigravity (Context Viewer)');
+    set('CFBundleDisplayName', 'Antigravity (Context Viewer)');
+    set('CFBundleIdentifier', 'local.contextviewer.app');
+    run('codesign', ['--force', '--sign', '-', copy]);
+    run('codesign', ['--verify', '--deep', '--strict', copy]);
+    if (fs.existsSync(dest)) {
+      fs.rmSync(dest, { recursive: true, force: true });
+    }
     fs.renameSync(copy, dest);
+    const sidecarSrc = path.join(unlockBackupDir, 'gate3b.json');
+    if (unlockMode !== 'default' && fs.existsSync(sidecarSrc)) {
+      const sidecar = JSON.parse(fs.readFileSync(sidecarSrc, 'utf8'));
+      sidecar.targetPath = path.join(dest, 'Contents/Resources/bin/language_server');
+      const targetBackupDir = getUnlockBackupDir();
+      fs.mkdirSync(targetBackupDir, { recursive: true });
+      fs.writeFileSync(path.join(targetBackupDir, 'gate3b.json'), JSON.stringify(sidecar, null, 2), 'utf8');
+    }
+    const enhBakSrc = path.join(enhanceBackupDir, 'language_server.orig.bak');
+    if (fs.existsSync(enhBakSrc)) {
+      const targetEnhanceDir = path.join(getUnlockBackupDir(), 'enhance');
+      fs.mkdirSync(targetEnhanceDir, { recursive: true });
+      fs.copyFileSync(enhBakSrc, path.join(targetEnhanceDir, 'language_server.orig.bak'));
+    }
     console.log(dest);
-  } finally { fs.rmSync(work, {recursive:true,force:true}); }
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
 }
 if (require.main === module) build().catch(e => { console.error(e.message); process.exitCode = 1; });
-module.exports = { patch };
+module.exports = { patch, build };
