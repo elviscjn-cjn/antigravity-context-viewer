@@ -2935,9 +2935,9 @@ test('requestPoll retries recordCalls on next 3s poll after failure or rejection
     await flushAsync();
     assert.deepEqual(events, ['recordCalls#2:resp-retry-1'], 'Rejected recordCalls must not trigger getTokenHistory(true) and must stay retryable');
 
-    // Poll 3 (next 3s tick): identical finalRow -> retried (#3), succeeds ({ ok: true, changed: true }) -> commits & triggers getTokenHistory(true)
+    // Poll 3 (after 2nd failure exponential backoff 6s): identical finalRow -> retried (#3), succeeds ({ ok: true, changed: true }) -> commits & triggers getTokenHistory(true)
     events.length = 0;
-    fakeNow += 3500;
+    fakeNow += 6500;
     h.tick();
     assert.equal(h.pending.length, 3);
     h.pending[2].resolve({ ok: true, json: async () => ({ generatorMetadata: [finalRow] }) });
@@ -3101,9 +3101,9 @@ test('pendingFinalCalls retains 5-row batch across offset=2 sliding window, retr
     assert.equal(h.pending.length, pendingBeforeTickRetry, 'No RPC poll needed for tick() retry');
     assert.deepEqual(events, ['recordCalls:b_1:250,b_2:250,b_3:250,b_4:250,b_5:250']);
 
-    // At +6500ms: Poll 3 runs and RPC returns empty [] -> pendingFinalCalls must still keep b_1..b_5!
+    // At +7200ms: Poll 3 runs and RPC returns empty [] -> pendingFinalCalls must still keep b_1..b_5!
     events.length = 0;
-    fakeNow += 2400;
+    fakeNow += 3100;
     h.tick();
     const pollB3Idx = h.pending.length - 1;
     h.pending[pollB3Idx].resolve({ ok: true, json: async () => ({ generatorMetadata: [] }) });
@@ -3111,13 +3111,13 @@ test('pendingFinalCalls retains 5-row batch across offset=2 sliding window, retr
     assert.equal(api.snapshot().count, 0);
     assert.deepEqual(events, []);
 
-    // At +7200ms: tick() retries again WITHOUT RPC returning any rows -> succeeds & saves all 5!
+    // At +10150ms (past 6s 2nd-failure backoff at +10100ms, before next RPC poll at +10200ms): tick() retries again WITHOUT RPC returning any rows -> succeeds & saves all 5!
     recordBehavior = calls => {
       for (const c of calls) savedLedger.set(c.callId, c);
       return Promise.resolve({ ok: true, changed: true });
     };
     const pendingBeforeEmptyRecovery = h.pending.length;
-    fakeNow += 700;
+    fakeNow += 2950;
     h.tick();
     await flushAsync();
     assert.equal(h.pending.length, pendingBeforeEmptyRecovery);
@@ -3947,9 +3947,9 @@ test('oversized >1 MiB first item never head-of-line blocks normal queued items 
     assert.equal(ipcEvents.includes('ipcHugeAttempt#2:huge_ipc_transient'), true);
     assert.equal(ipcEvents.includes('ipcSaved:norm_ipc_4'), true);
 
-    // Attempt 3 (+3.5s via tick() without needing RPC rows): >1 MiB record retries (#3), succeeds, saves, and refreshes token history!
+    // Attempt 3 (+6.5s after 2nd failure backoff via tick() without needing RPC rows): >1 MiB record retries (#3), succeeds, saves, and refreshes token history!
     ipcEvents.length = 0;
-    fakeNow += 3500;
+    fakeNow += 6500;
     h.tick();
     h.pending[h.pending.length - 1].resolve({ ok: true, json: async () => ({ generatorMetadata: [] }) });
     await flushAsync();

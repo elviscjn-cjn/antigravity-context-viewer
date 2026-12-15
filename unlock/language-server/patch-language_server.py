@@ -115,6 +115,7 @@ RE_DEF_ORIG = re.compile(re.escape(DEF_ORIG))
 # ── Gate 3B 符号（对齐上游 meter-context-unlock.js） ─────────────────────────
 PCLN_MAGIC = b"\xf1\xff\xff\xff\x00\x00"
 FUNC_EXP_CHECKPOINT = "config.applyFeatureProviderCheckpointOverrideConfig"
+FUNC_EXP_OVERRIDE_V2 = "config.applyCheckpointExperimentOverride"
 FUNC_SELECT_EXP_KEY = "config.selectCheckpointExperimentKey"
 
 
@@ -274,13 +275,7 @@ def find_symbols(data: bytearray, targets: set):
     return funcs
 
 
-def check_gate3b(data: bytearray, text_va: int, text_off: int, funcs: dict) -> dict:
-    """在 applyFeatureProviderCheckpointOverrideConfig 体内找
-    call selectCheckpointExperimentKey → test al,al → jcc（移植上游 checkGate3B x64 分支）"""
-    exp = funcs.get(FUNC_EXP_CHECKPOINT)
-    sel = funcs.get(FUNC_SELECT_EXP_KEY)
-    if not exp or not sel:
-        return {"status": "unknown", "reason": "缺符号（applyFeatureProvider/selectCheckpointExperimentKey）"}
+def _scan_gate3b_in_func(data: bytearray, text_va: int, text_off: int, exp: tuple, sel: tuple) -> dict:
     fn_off = text_off + exp[0]
     fn_size = exp[1] or 0x200
     fn_va = text_va + exp[0]
@@ -298,24 +293,58 @@ def check_gate3b(data: bytearray, text_va: int, text_off: int, funcs: dict) -> d
         if t < 0:
             continue
         j = rel + 5 + t + 2                             # jcc 在 body 内的偏移
+        if j + 1 >= n:
+            continue
         b1, b2 = body[j], body[j + 1]
         if b1 == 0x75:                                  # jne rel8
             return {"status": "unpatched", "off": fn_off + j, "len": 2,
-                    "orig": bytes(body[j:j + 2])}
-        if b1 == 0x0F and b2 == 0x85:                   # jne rel32
+                    "orig": bytes(body[j:j + 2]), "patch": b"\x90\x90", "kind": "jne_rel8"}
+        if b1 == 0x0F and b2 == 0x85 and j + 6 <= n:    # jne rel32
             return {"status": "unpatched", "off": fn_off + j, "len": 6,
-                    "orig": bytes(body[j:j + 6])}
+                    "orig": bytes(body[j:j + 6]), "patch": b"\x90" * 6, "kind": "jne_rel32"}
+        if b1 == 0x74:                                  # jz rel8 (2.41.1+) -> jmp rel8
+            return {"status": "unpatched", "off": fn_off + j, "len": 2,
+                    "orig": bytes(body[j:j + 2]), "patch": bytes([0xEB, b2]), "kind": "jz_rel8"}
+        if b1 == 0x0F and b2 == 0x84 and j + 6 <= n:    # jz rel32 -> jmp rel32 + nop
+            rel32 = int.from_bytes(body[j + 2:j + 6], "little", signed=True) + 1
+            patch_bytes = b"\xe9" + rel32.to_bytes(4, "little", signed=True) + b"\x90"
+            return {"status": "unpatched", "off": fn_off + j, "len": 6,
+                    "orig": bytes(body[j:j + 6]), "patch": patch_bytes, "kind": "jz_rel32"}
         if b1 == 0x90 and b2 == 0x90:                   # 已 NOP（还原时长度取自 sidecar）
-            run = 2 if body[j + 2] != 0x90 else 6
-            return {"status": "patched", "off": fn_off + j, "len": run}
+            run = 6 if (j + 6 <= n and bytes(body[j:j + 6]) == b"\x90" * 6) else 2
+            return {"status": "patched", "off": fn_off + j, "len": run, "kind": "nop"}
+        if b1 == 0xEB:                                  # 已改写为 jmp rel8
+            return {"status": "patched", "off": fn_off + j, "len": 2, "kind": "jmp_rel8"}
+        if b1 == 0xE9 and j + 6 <= n and body[j + 5] == 0x90:
+            return {"status": "patched", "off": fn_off + j, "len": 6, "kind": "jmp_rel32"}
         return {"status": "unknown", "reason": "jcc 形状不识别"}
     return {"status": "unknown", "reason": "体内未找到 call→selectCheckpointExperimentKey 形状"}
 
 
+def check_gate3b(data: bytearray, text_va: int, text_off: int, funcs: dict) -> dict:
+    """在 applyFeatureProviderCheckpointOverrideConfig / applyCheckpointExperimentOverride 体内找
+    call selectCheckpointExperimentKey → test al,al → jcc（移植上游 checkGate3B x64 分支）"""
+    exp = funcs.get(FUNC_EXP_CHECKPOINT)
+    exp_v2 = funcs.get(FUNC_EXP_OVERRIDE_V2)
+    sel = funcs.get(FUNC_SELECT_EXP_KEY)
+    if (not exp and not exp_v2) or not sel:
+        return {"status": "unknown", "reason": "缺符号（applyFeatureProvider/applyCheckpointExperimentOverride/selectCheckpointExperimentKey）"}
+    res = _scan_gate3b_in_func(data, text_va, text_off, exp, sel) if exp else {"status": "unknown", "reason": "缺符号"}
+    if res["status"] == "unknown" and exp_v2:
+        res = _scan_gate3b_in_func(data, text_va, text_off, exp_v2, sel)
+    return res
+
+
 def fmt_gate3b(g: dict) -> str:
     if g["status"] == "unpatched":
+        kind = g.get("kind", "")
+        if kind.startswith("jz"):
+            return f"UNPATCHED(jz {'rel8' if g['len'] == 2 else 'rel32'}，实验覆盖可踩回 256K)"
         return f"UNPATCHED(jne {'rel8' if g['len'] == 2 else 'rel32'}，实验覆盖可踩回 256K)"
     if g["status"] == "patched":
+        kind = g.get("kind", "")
+        if kind.startswith("jmp"):
+            return f"PATCHED(jmp×{g['len']}，实验覆盖已阻断)"
         return f"PATCHED(nop×{g['len']}，实验覆盖已阻断)"
     return f"未定位（{g.get('reason', '?')}）"
 
@@ -443,12 +472,12 @@ def main() -> int:
 
     # ② Gate 3B 识别（符号定位；缺符号只降级警告，不阻塞 3A 切档）
     ts = find_text_section_pe(data)
-    funcs = find_symbols(data, {FUNC_EXP_CHECKPOINT, FUNC_SELECT_EXP_KEY}) if ts else None
+    funcs = find_symbols(data, {FUNC_EXP_CHECKPOINT, FUNC_EXP_OVERRIDE_V2, FUNC_SELECT_EXP_KEY}) if ts else None
     if ts is None:
         g3b = {"status": "unknown", "reason": "非 PE x86-64 或缺 .text 节区（macOS/Linux 上 3A 仍可用，3B 暂缺）"}
     elif funcs is None:
         g3b = {"status": "unknown", "reason": "未检测到 gopclntab 符号表"}
-    elif FUNC_EXP_CHECKPOINT not in funcs or FUNC_SELECT_EXP_KEY not in funcs:
+    elif (FUNC_EXP_CHECKPOINT not in funcs and FUNC_EXP_OVERRIDE_V2 not in funcs) or FUNC_SELECT_EXP_KEY not in funcs:
         g3b = {"status": "unknown", "reason": "符号表缺 Gate 3B 目标函数"}
     else:
         g3b = check_gate3b(data, ts[0], ts[1], funcs)
@@ -505,23 +534,24 @@ def main() -> int:
         print("[!] default 站点未定位，跳过（仅 clamp 生效）")
 
     gate3b_orig_bytes = b""
-    gate3b_write = False   # False=不动 / True=写 NOP 或还原 jcc
+    gate3b_write = False   # False=不动 / True=写补丁或还原 jcc
     if want_3b and g3b["status"] == "unpatched":
         gate3b_orig_bytes = g3b["orig"]
-        data[g3b["off"]:g3b["off"] + g3b["len"]] = b"\x90" * g3b["len"]
-        print(f"[*] gate3b  off=0x{g3b['off']:x}  -> jne NOP×{g3b['len']}（实验覆盖阻断）")
+        patch_bytes = g3b.get("patch") or (b"\x90" * g3b["len"])
+        data[g3b["off"]:g3b["off"] + g3b["len"]] = patch_bytes
+        print(f"[*] gate3b  off=0x{g3b['off']:x}  -> {patch_bytes.hex()}（实验覆盖阻断）")
         changed = True
         gate3b_write = True
     elif not want_3b and g3b["status"] == "patched":
         gate3b_orig_bytes = load_gate3b_orig()
         if not gate3b_orig_bytes:
-            print("[!] gate3b 已 NOP 但缺 sidecar 原始字节，无法自动还原；"
+            print("[!] gate3b 已打补丁但缺 sidecar 原始字节，无法自动还原；"
                   "如需完全还原官方请用 _ls_backup_* 备份覆盖")
-        elif gate3b_orig_bytes[0] not in (0x75,) and gate3b_orig_bytes[:2] != b"\x0f\x85":
+        elif gate3b_orig_bytes[0] not in (0x74, 0x75) and gate3b_orig_bytes[:2] not in (b"\x0f\x84", b"\x0f\x85"):
             print(f"[!] gate3b sidecar 原始字节形状不合法（{gate3b_orig_bytes.hex()}），跳过还原")
         else:
             data[g3b["off"]:g3b["off"] + len(gate3b_orig_bytes)] = gate3b_orig_bytes
-            print(f"[*] gate3b  off=0x{g3b['off']:x}  -> 还原 jne {gate3b_orig_bytes.hex()}")
+            print(f"[*] gate3b  off=0x{g3b['off']:x}  -> 还原 jcc {gate3b_orig_bytes.hex()}")
             changed = True
             gate3b_write = True
 

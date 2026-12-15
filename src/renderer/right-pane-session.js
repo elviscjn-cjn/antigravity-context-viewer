@@ -56,6 +56,8 @@
       cacheNone: '无缓存读取',
       nativeEntryBtn: '在右栏打开会话详情',
       nativeEntryAria: '在右侧栏打开 Context Viewer 会话详情',
+      nativeEntryCompactTip: '在右侧打开概览精简上下文',
+      nativeEntryFullTip: '在右栏打开完整上下文面板',
       emptyTurnsHint: '当前会话暂无可对比的相邻请求记录',
       exportBtn: '导出会话',
       exportTitle: '导出当前会话记录',
@@ -102,6 +104,8 @@
       cacheNone: '無快取讀取',
       nativeEntryBtn: '在右欄開啟工作階段詳情',
       nativeEntryAria: '在右側欄開啟 Context Viewer 工作階段詳情',
+      nativeEntryCompactTip: '在右側開啟概覽精簡上下文',
+      nativeEntryFullTip: '在右欄開啟完整上下文面板',
       emptyTurnsHint: '目前工作階段暫無可對比的相鄰請求記錄',
       exportBtn: '匯出工作階段',
       exportTitle: '匯出目前工作階段記錄',
@@ -148,6 +152,8 @@
       cacheNone: 'No cache read',
       nativeEntryBtn: 'Open session details in right pane',
       nativeEntryAria: 'Open Context Viewer session details in the right pane',
+      nativeEntryCompactTip: 'Open compact context in right overview',
+      nativeEntryFullTip: 'Open full context panel in right sidebar',
       emptyTurnsHint: 'No adjacent request records to compare in this session yet',
       exportBtn: 'Export',
       exportTitle: 'Export current conversation',
@@ -1203,6 +1209,43 @@
     return { rendered: true, skipped: false, signature: sig };
   }
 
+  const NATIVE_ENTRY_STYLE_ID = 'ag-rp-native-entry-icon-style';
+  const NATIVE_ENTRY_SVG = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="10.2" y1="2.5" x2="10.2" y2="13.5"/></svg>';
+  const NATIVE_ENTRY_CSS = `
+    .ag-rp-native-sidebar-icon-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      margin: 0;
+      flex-shrink: 0;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted-foreground, rgba(255, 255, 255, 0.62));
+      cursor: pointer;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+    .ag-rp-native-sidebar-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--foreground, #f4f4f5);
+    }
+    .ag-rp-native-sidebar-icon-btn:focus-visible {
+      outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 1px;
+    }
+    .ag-rp-native-sidebar-icon-btn[data-theme="light"] {
+      color: var(--muted-foreground, rgba(24, 24, 27, 0.58));
+    }
+    .ag-rp-native-sidebar-icon-btn[data-theme="light"]:hover {
+      background: rgba(24, 24, 27, 0.06);
+      color: var(--foreground, #18181b);
+    }
+  `;
+
   /**
    * 轻量桥接 Antigravity 2.38.0 原生上下文浮层 [data-testid="context-usage-panel"]：
    * 仅通过点击事件委托触发，不常驻全树 MutationObserver，避免拖慢拖拽重排。
@@ -1218,11 +1261,44 @@
       timers.clear();
     };
 
+    const ensureEntryStyle = () => {
+      if (!doc || !doc.head) return;
+      let st = doc.getElementById?.(NATIVE_ENTRY_STYLE_ID);
+      if (!st) {
+        st = doc.createElement('style');
+        st.id = NATIVE_ENTRY_STYLE_ID;
+        st.setAttribute('data-ag-ws-owned', 'true');
+        st.textContent = NATIVE_ENTRY_CSS;
+        doc.head.appendChild(st);
+      } else if (st.textContent !== NATIVE_ENTRY_CSS) {
+        st.textContent = NATIVE_ENTRY_CSS;
+      }
+    };
+
+    const restoreTitleHeaderStyles = () => {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return;
+      doc.querySelectorAll('[data-ag-rp-header-host="true"]').forEach(hdr => {
+        try {
+          const saved = hdr.__agSavedHeaderStyle;
+          if (saved && hdr.style) {
+            hdr.style.display = saved.display;
+            hdr.style.alignItems = saved.alignItems;
+            hdr.style.justifyContent = saved.justifyContent;
+            hdr.style.gap = saved.gap;
+            hdr.style.width = saved.width;
+          }
+          delete hdr.__agSavedHeaderStyle;
+          hdr.removeAttribute('data-ag-rp-header-host');
+        } catch { }
+      });
+    };
+
     const removeInjectedButtons = () => {
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       doc.querySelectorAll('[data-ag-rp-native-entry="true"]').forEach(btn => {
         try { btn.remove(); } catch { }
       });
+      restoreTitleHeaderStyles();
       doc.querySelectorAll('[data-ag-native-popover-compact="true"]').forEach(node => {
         try { node.remove(); } catch { }
       });
@@ -1234,56 +1310,107 @@
       });
     };
 
+    const resolveEntryTheme = () => {
+      if (typeof opts.getTheme === 'function') {
+        return opts.getTheme() === 'light' ? 'light' : 'dark';
+      }
+      if (opts.theme === 'light' || opts.theme === 'dark') return opts.theme;
+      try {
+        if (doc?.documentElement?.style?.colorScheme === 'light') return 'light';
+        if (doc?.documentElement?.getAttribute?.('data-theme') === 'light') return 'light';
+      } catch { }
+      return 'dark';
+    };
+
+    const resolveEntryMode = () => {
+      if (typeof opts.getDisplayMode === 'function') {
+        return opts.getDisplayMode() === 'compact' ? 'compact' : 'full';
+      }
+      return opts.displayMode === 'compact' ? 'compact' : 'full';
+    };
+
+    const findTitleHeaderHost = (panel) => {
+      if (!panel) return null;
+      for (const ch of Array.from(panel.children || [])) {
+        if (!ch) continue;
+        if (ch.getAttribute?.('data-ag-rp-native-entry') === 'true') continue;
+        if (ch.getAttribute?.('data-ag-native-popover-compact') === 'true') continue;
+        if (ch.getAttribute?.('data-ag-native-replaced') === 'true') continue;
+        const tag = String(ch.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'SVG' || tag === 'BUTTON' || tag === 'STYLE') continue;
+        return ch;
+      }
+      return null;
+    };
+
+    const attachBtnToHeaderOrPanel = (panel, btn) => {
+      const titleHeader = findTitleHeaderHost(panel);
+      if (titleHeader) {
+        if (titleHeader.getAttribute?.('data-ag-rp-header-host') !== 'true') {
+          titleHeader.__agSavedHeaderStyle = {
+            display: titleHeader.style?.display || '',
+            alignItems: titleHeader.style?.alignItems || '',
+            justifyContent: titleHeader.style?.justifyContent || '',
+            gap: titleHeader.style?.gap || '',
+            width: titleHeader.style?.width || ''
+          };
+          titleHeader.setAttribute('data-ag-rp-header-host', 'true');
+        }
+        if (titleHeader.style) {
+          titleHeader.style.display = 'flex';
+          titleHeader.style.alignItems = 'center';
+          titleHeader.style.justifyContent = 'space-between';
+          titleHeader.style.gap = '8px';
+          titleHeader.style.width = '100%';
+        }
+        if (btn.parentElement !== titleHeader) {
+          titleHeader.appendChild(btn);
+        }
+        return;
+      }
+      if (btn.parentElement !== panel) {
+        panel.appendChild(btn);
+      }
+    };
+
     const mountEntryIntoPanel = () => {
       if (disposed || !enabled || !doc || typeof doc.querySelector !== 'function') return false;
       const panel = doc.querySelector('[data-testid="context-usage-panel"]');
       if (!panel) return false;
+      ensureEntryStyle();
       const copy = getRightPaneSessionCopy(typeof opts.getLang === 'function' ? opts.getLang() : (opts.lang || 'zh-CN'));
+      const mode = resolveEntryMode();
+      const theme = resolveEntryTheme();
+      const tipText = mode === 'compact'
+        ? (copy.nativeEntryCompactTip || copy.nativeEntryAria)
+        : (copy.nativeEntryFullTip || copy.nativeEntryAria);
+
       let btn = panel.querySelector?.('[data-ag-rp-native-entry="true"]');
-      if (btn) {
-        btn.textContent = copy.nativeEntryBtn;
-        btn.setAttribute('aria-label', copy.nativeEntryAria);
-        try { opts.onRenderCompactIntoPopover?.(panel); } catch { }
-        return true;
+      if (!btn) {
+        btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ag-rp-native-sidebar-icon-btn';
+        btn.setAttribute('data-ag-rp-native-entry', 'true');
+        btn.setAttribute('data-ag-ws-owned', 'true');
+        btn.setAttribute('data-testid', 'ag-context-meter-native-popover-entry');
+        btn.innerHTML = NATIVE_ENTRY_SVG;
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          try {
+            const trigger = doc.querySelector('[data-testid="context-usage-indicator"]');
+            if (trigger && trigger.getAttribute('aria-expanded') === 'true') {
+              trigger.click();
+            }
+          } catch { }
+          try { opts.onOpenRightPane?.(); } catch { }
+        });
       }
-      btn = doc.createElement('button');
-      btn.type = 'button';
-      btn.setAttribute('data-ag-rp-native-entry', 'true');
-      btn.setAttribute('data-testid', 'ag-context-meter-native-popover-entry');
-      btn.setAttribute('aria-label', copy.nativeEntryAria);
-      btn.textContent = copy.nativeEntryBtn;
-      btn.style.cssText = [
-        'display:flex',
-        'align-items:center',
-        'justify-content:center',
-        'width:100%',
-        'margin-top:8px',
-        'padding:6px 10px',
-        'border-radius:8px',
-        'border:1px solid rgba(128,128,128,0.28)',
-        'background:rgba(50,116,246,0.14)',
-        'color:inherit',
-        'font-size:12px',
-        'font-weight:500',
-        'line-height:1.3',
-        'cursor:pointer',
-        'transition:transform 90ms cubic-bezier(0.2,0,0,1), background-color 110ms ease'
-      ].join(';');
-      btn.addEventListener('pointerdown', () => { btn.style.transform = 'scale(0.97) translateY(0.5px)'; });
-      btn.addEventListener('pointerup', () => { btn.style.transform = ''; });
-      btn.addEventListener('pointerleave', () => { btn.style.transform = ''; });
-      btn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        try {
-          const trigger = doc.querySelector('[data-testid="context-usage-indicator"]');
-          if (trigger && trigger.getAttribute('aria-expanded') === 'true') {
-            trigger.click();
-          }
-        } catch { }
-        try { opts.onOpenRightPane?.(); } catch { }
-      });
-      panel.appendChild(btn);
+      btn.setAttribute('data-theme', theme);
+      btn.setAttribute('data-display-mode', mode);
+      btn.setAttribute('aria-label', tipText);
+      btn.title = tipText;
+      attachBtnToHeaderOrPanel(panel, btn);
       try { opts.onRenderCompactIntoPopover?.(panel); } catch { }
       return true;
     };

@@ -1,28 +1,22 @@
 'use strict';
 /**
- * 模型横向比较模块（14 视角分析实验室）
+ * 模型横向比较模块
  * 独立挂载于「上下文汇总」全页的「模型横向比较」标签下，支持深浅双主题与宽窄屏自适应。
  * 同时兼容读取真实账本顶层速度字段与历史归档 speedArchive 字段，支持日期、来源与账号筛选。
  */
 (function (rootScope) {
   const STYLE_ID = 'ag-model-speed-compare-styles';
-  const STYLE_VERSION = '2.2.0';
+  const STYLE_VERSION = '3.0.0';
   const COMPACT_BREAKPOINT_PX = 760;
 
-  // 高对比非紫色调色板，避免任何紫色字面量
+  // 高辨识度柔和现代数据可视化色系，严格避开紫色字面量
   const PALETTE = Object.freeze([
-    '#10B981', '#E11D74', '#EAB308', '#F97316', '#06B6D4',
-    '#38BDF8', '#84CC16', '#F43F5E', '#14B8A6', '#D97706'
+    '#10B981', '#F43F5E', '#F59E0B', '#38BDF8', '#FB923C',
+    '#14B8A6', '#84CC16', '#E11D74', '#06B6D4', '#D97706'
   ]);
 
-  const VIEW_GROUPS = Object.freeze([
-    Object.freeze({ id: 'core', views: Object.freeze(['quadrant', 'beeswarm']) }),
-    Object.freeze({ id: 'insight', views: Object.freeze(['ridgeline', 'crossover', 'matrix', 'circadian']) }),
-    Object.freeze({ id: 'engineering', views: Object.freeze(['tail', 'ctxscale', 'parallel', 'waterfall']) }),
-    Object.freeze({ id: 'release', views: Object.freeze(['dumbbell', 'effort', 'releasebars', 'scorecard']) })
-  ]);
-
-  const ALL_VIEW_IDS = Object.freeze(VIEW_GROUPS.flatMap((g) => g.views));
+  const ALL_VIEW_IDS = Object.freeze(["leaderboard","quadrant","cost","crossover","agent","reasoning","matrix","ctxscale"]);
+  const PRESET_KEY = 'ag_spd_user_presets_v1';
 
   const TIER_ORDER = Object.freeze(['low', 'medium', 'high', 'xhigh', 'default', 'unknown']);
 
@@ -33,7 +27,8 @@
     Object.freeze({ key: '16-32K', label: '16–32K', min: 16, max: 32 }),
     Object.freeze({ key: '32-64K', label: '32–64K', min: 32, max: 64 }),
     Object.freeze({ key: '64-128K', label: '64–128K', min: 64, max: 128 }),
-    Object.freeze({ key: '128K+', label: '128K+', min: 128, max: 999999 })
+    Object.freeze({ key: '128-256K', label: '128–256K', min: 128, max: 256 }),
+    Object.freeze({ key: '256K+', label: '256K+', min: 256, max: Infinity })
   ]);
 
   // 全站可见三语文案，严格不含任何中英文括号
@@ -43,68 +38,30 @@
       tabOverview: '用量总览',
       tabCompare: '模型横向比较',
       compareTitle: '模型横向比较',
-      compareSubtitle: '14 视角真实账本速度分析 · 联动顶部日期、来源与账号筛选',
       rateStream: '纯流式 tok/s',
       rateE2e: '端到端 tok/s',
       statP50: '中位数 P50',
       statMean: '均值 Mean',
       statP90: '慢尾 P90',
       statEfficiency: '综合效率',
-      basisLabel: '统计口径',
-      basisTtft: '首字等待 ttftSec',
-      basisGen: '生成耗时 streamingSec / durationSec',
-      basisOutput: '输出量 outputTokens',
       basisRateStream: '速率 streamingTps 纯流式',
       basisRateE2e: '速率 tps 端到端',
       basisSamples: '有效速度样本',
       basisCalls: '筛选后调用',
       basisMissing: '缺速度字段',
-      basisTopLevel: '顶层字段',
-      basisArchive: '历史归档',
-      groupCore: '核心解剖',
-      groupInsight: '深度洞察',
-      groupEngineering: '工程基准',
-      groupRelease: '代际发布',
-      groupSelectAria: '分析视角分组',
-      viewSelectAria: '选择分析视角',
-      views: Object.freeze({
-        quadrant: '二维体感象限',
-        beeswarm: '样本分布解剖',
-        ridgeline: '密度山脊瀑布',
-        crossover: '任务长度拐点',
-        matrix: '实测胜率矩阵',
-        circadian: '24h 波动指纹',
-        tail: '尾延迟 ECDF',
-        ctxscale: '上下文衰减',
-        parallel: '帕累托平行轴',
-        waterfall: 'ITL 瀑布竞速',
-        dumbbell: '世代跃迁哑铃',
-        effort: '思考档位缩放',
-        releasebars: '基准柱图与置信区间',
-        scorecard: '权威总榜'
-      }),
-      poolTitle: '对比池',
+
       poolSelectedPrefix: '已选',
       poolSelectedSuffix: '款',
-      presetFeatured: '精选 Top 7',
-      presetFamily: '同家族全档',
-      presetHigh: '高档 PK',
       presetAll: '全选',
       presetClear: '清空',
       openLibrary: '选择模型库',
       poolEmptyHint: '未勾选任何模型 · 支持多模型横向扩展',
       emptySelectedTitle: '当前对比池为空 · 已选 0 款',
-      emptySelectedDesc: '点击下方精选 Top 7、全选或选择模型库，即可自由添加任意数量模型进行横向对比',
-      emptySelectedAction: '加载精选 Top 7',
       insufficientDataTitle: '数据不足',
       insufficientDataDesc: '当前筛选条件下缺少有效速度字段记录 · 请放宽日期、来源或账号范围',
-      insufficientFieldBadge: '数据不足',
-      libTitle: '全量模型库 · 跟随真实账本',
-      libDesc: '勾选任意模型加入对比池，或点击准星设为 1.00× 对照基准',
       libSearchPlaceholder: '搜索模型名称、档位或变体',
       libDone: '完成',
       libNoMatch: '未找到匹配的模型',
-      libSummaryFmt: '已选 {sel} / 可用 {total} 款模型',
       setBaselineTip: '设为 1.00× 对照基准',
       removeModelTip: '移出对比池',
       toastBaselineSet: '已设为 1.00× 对照基准 · {name}',
@@ -120,9 +77,7 @@
       date7d: '近 7 天',
       dateLastWeek: '上周',
       date14d: '近 14 天',
-      date30d: '近 30 天',
       dateAll: '使用至今',
-      dateCustom: '自定义日期',
       dateApply: '应用',
       dateSliderAria: '筛选日期区间滑条',
       dateHandleStart: '起始日期手柄',
@@ -143,221 +98,18 @@
       pickerZeroRetained: '范围内无样本 · 已保留选择',
       pickerRequestsFmt: '{n} 次',
       pickerHeaderHint: '按模型版本分组 · 可连续勾选多档位',
-      heroTitle: '本机实测速览',
-      heroSubtitle: '当前时间段测了哪些模型 · 谁出字快 · 谁先开始回答 · 各测了多少次',
-      heroSortLabel: '首屏排序',
-      heroSortSpeed: '按出字最快',
-      heroSortTtft: '按首字最快',
-      heroSortCount: '按请求最多',
-      heroSortEff: '按综合效率',
-      heroMetricSpeed: '谁出字快',
-      heroMetricTtft: '谁先开始回答',
-      heroCallsShort: '请求',
       heroSpeedN: '速度',
       heroTtftN: '首字延迟',
-      heroSamplesUnit: '条',
-      heroSingleModelHint: '当前时间段仅测到 1 款模型档位 · 已展示单模型实测数据',
       heroEmptyTitle: '当前筛选范围内无本机实测记录',
       heroEmptyDesc: '本页仅展示你这台设备实际调用过的模型 · 尝试拖动上方日期条或切换时间预设',
       heroAlgoNote: '实测算法 · 速度与首字延迟按勾选口径独立取中位数 P50 或均值或 P90 · 缺失字段仅排除该项指标不补零不互填',
       heroEstNote: '估算说明 · 固定输出长度耗时按实测 TTFT + 长度 / 实测速率推演，仅用同时具备两项实测值的样本',
       estTag: '估算',
-      measuredTag: '实测',
-      readoutInspectHint: '滑过或拖动指标条可查看对应刻度与数值',
-      deepDiveTitle: '深入分析实验室',
-      deepDiveDesc: '多维剖析 14 个交互式速度视角 · 象限分布、首字尾延迟、长文衰减与思考档位缩放',
-      deepDiveExpand: '展开 14 视角深入分析',
-      deepDiveCollapse: '收起深入分析',
-      selectMetricAria: '选择排序或指标',
-      selectBaselineAria: '选择对照基准',
-      selectTargetAria: '选择对比目标',
-      selectHeroAria: '选择聚焦主角',
-      noMetricSample: '无有效样本',
       stabBimodal: '双峰',
       stabTight: '极稳',
       stabVolatile: '波动',
       stabSteady: '平稳',
       stabSparse: '稀疏',
-      quadShowError: '显示 P25–P75 十字误差须',
-      quadShowFamily: '连接同家族档位轨迹 低→中→高',
-      quadHint: '气泡大小映射样本量 · 越靠左上角体感越流畅 · 点击气泡切换 1.00× 基准',
-      quadSweetSpot: '秒回飞驰甜点区',
-      quadWarmFast: '慢热高速引擎',
-      quadLight: '轻快响应',
-      quadSlow: '等待且偏慢',
-      quadAxisX: '首字延迟 TTFT s · 越靠左起手越快',
-      quadAxisY: '输出速度 tok/s · 越高越快',
-      quadSideTitle: '综合体感速览',
-      quadBaseTag: '基准',
-      beeMetricTps: '输出速度 tok/s',
-      beeMetricTtft: '首字延迟 TTFT s',
-      beeMetricTotal500: '500 字总耗时 s',
-      beeHint: '箱体 P25–P75 · 竖线中位数 P50 · 须线 P10–P90 · 点击行解剖详情',
-      beeP50: 'P50 中位数',
-      beeMean: '均值 Mean',
-      beeP10P90: 'P10 / P90',
-      beeP99: 'P99 极值',
-      beeSd: '标准差 SD',
-      beeCount: '有效样本量',
-      beeBreakdownTitle: '真实口径拆解',
-      beeAvgGen: '中位生成耗时',
-      beeAvgDur: '中位总耗时',
-      beeAvgOut: '中位输出量',
-      beeThinkRatio: '思考占比',
-      beeSourceMix: '样本来源',
-      ridgeMetricTps: '速率密度 tok/s',
-      ridgeMetricTtft: '首字延迟密度 TTFT',
-      ridgeMetricTotal500: '500 字总耗时密度',
-      ridgeHint: '高斯核密度估计 KDE · 自动识别双峰限速特征',
-      ridgePrompt: '横向扫过山脊图，右侧实时同步各模型分位占比',
-      ridgeCursorLabel: '当前准星',
-      ridgeLeqPrefix: '小于等于此值',
-      ridgeBimodalBadge: '双峰限速特征',
-      crossPreset150: '短答 150 tok',
-      crossPreset500: '常规 500 tok',
-      crossPreset1500: '长代码 1500 tok',
-      crossPreset2500: '超长 2500 tok',
-      crossFoundPrefix: '已探测',
-      crossFoundSuffix: '个两两反超拐点',
-      crossHint: '左右拖动绿色游标或点击图面 · 悬浮绿环看反超字数',
-      crossAxisX: '单次回答输出长度 L tokens',
-      crossAxisY: '总交卷耗时 TTFT + L / TPS s',
-      crossRankTitle: 'tok 实时交卷榜',
-      crossShorterBetter: '越短越快',
-      crossFastest: '最快交卷',
-      crossTipTitle: '反超拐点',
-      crossTipOvertakes: '反超',
-      crossTipTotal: '交汇总耗时',
-      matrixRuleLabel: '胜负规则',
-      matrixRuleTps: '纯流式更快 tok/s',
-      matrixRuleTtft: '首字更早出 TTFT',
-      matrixRuleShort: '短答先交卷 200 tok',
-      matrixRuleLong: '长代码先交卷 1500 tok',
-      matrixHint: '行击败列的经验胜率 · 点击任意非对角单元格展开双分布对决',
-      matrixCorner: '行模型 vs 列模型',
-      matrixDuelTitle: 'VS 实测分布对决',
-      matrixWinSuffix: '胜',
-      circModeRel: '相对自身掉速率',
-      circModeAbs: '绝对速度标尺',
-      circPrompt: '悬浮任意时段方块查看中位速率与样本量',
-      circLegendFull: '满血',
-      circLegendMid: '轻度波动',
-      circLegendDrop: '高峰掉速',
-      circColModel: '模型规格',
-      circColPeakTrough: '黄金 / 低谷',
-      circColDrop: '掉速',
-      circNoHourSample: '该时段无实测样本',
-      circSlopeTitle: '同家族思考税坡度 · 低 → 中 → 高档位代价',
-      circSingleTierHint: '当前对比池暂无包含多档位的同家族模型 · 勾选同家族多档位后自动展开思考税坡度',
-      tailModeEcdf: '累积分布 ECDF',
-      tailModePct: '分位爬坡 P10→P99',
-      tailMetricTtft: '首字 TTFT',
-      tailMetricTps: '输出速率 tok/s',
-      tailMetricTotal500: '500 字总耗时',
-      tailSlaLabel: 'SLA 达标线',
-      tailAxisEcdfXSpeed: '输出速率 tok/s · 越靠右且陡峭越稳 · 绿底为 SLA 达标区',
-      tailAxisEcdfXTime: '耗时 s · 越靠左且陡峭越稳 · 绿底为 SLA 达标区',
-      tailAxisEcdfY: '累积请求分位 ECDF',
-      tailAxisPctX: '分位阶梯 P10 → P99 慢尾翘起越平缓越稳',
-      tailAxisPctYSpeed: '速率 tok/s',
-      tailAxisPctYTime: '耗时 s',
-      tailRankTitle: 'SLA 达标榜',
-      tailRatioSpeed: 'P50 / P10 跌落',
-      tailRatioTime: 'P99 / P50 暴击',
-      tailPassSuffix: '达标',
-      ctxMetricTps: '速率衰减 tok/s',
-      ctxMetricTtft: '首字延迟增长 TTFT',
-      ctxMetricRel: '速度保持率 %',
-      ctxShowDots: '叠加原始样本散点',
-      ctxHint: '按真实会话上下文体量分桶 · 缺失上下文字段不绘制虚构曲线',
-      ctxAxisX: '上下文体量分桶 Context Tokens',
-      ctxAxisYTps: '输出速度 tok/s',
-      ctxAxisYTtft: '首字延迟 TTFT s',
-      ctxAxisYRel: '相对短上下文保持率 %',
-      ctxRankTitle: '长上下文抗衰减榜',
-      ctxRankSub: '长窗 vs 短窗',
-      ctxKeepPrefix: '保持',
-      ctxEmptyTitle: '无上下文体量分桶数据',
-      ctxEmptyDesc: '当前所选模型的有效速度样本均缺少输入与缓存 Token 字段，已跳过分桶曲线以避免失真',
-      parOnlyPareto: '仅显示帕累托前沿最优解',
-      parHint: '实线为帕累托前沿 · 虚线为被支配模型 · 越靠上表现越强',
-      parSideTitle: '帕累托前沿清单',
-      parFrontierTag: '前沿最优',
-      parDominatedTag: '被支配',
-      parBestPrefix: '最优',
-      parAxisTps: '输出速度',
-      parAxisTtft: '首字快度',
-      parAxisStab: '输出稳定性',
-      parAxisCtx: '长文抗衰减',
-      parAxisT500: '500 字交卷',
-      wfPreset200: '短答 200 tok',
-      wfPreset500: '常规 500 tok',
-      wfPreset1200: '长代码 1200 tok',
-      wfSortTotal: '排序 · 总耗时最快',
-      wfSortTtft: '排序 · 首字 TTFT 最快',
-      wfSortTps: '排序 · 输出速度最快',
-      wfSortItl: '排序 · ITL 间隔最短',
-      wfLegend: '斜纹 首字等待 TTFT · 实色 流式冲刺',
-      wfStartRace: '同步发车竞速',
-      wfStopRace: '停止竞速',
-      wfReplayRace: '重新发车竞速',
-      wfClockPrefix: '实景计时',
-      wfThinking: '首字等待',
-      wfStreaming: '吐字',
-      wfWaitLabel: '等',
-      wfGenLabel: '吐',
-      dumbModePair: '1v1 世代跃迁哑铃',
-      dumbModeField: '1vN 全池倍率发散',
-      dumbBaseLabel: '锚点基准',
-      dumbTargetLabel: '对比目标',
-      dumbHint: '直出代际提速倍率 · 空心圆为基准锚点 · 实心圆为目标模型',
-      dumbHigherBetter: '越高越好',
-      dumbLowerBetter: '越低越好',
-      dumbFasterSuffix: '更快',
-      dumbSlowerSuffix: '更慢',
-      dumbTie: '持平 1.00×',
-      dumbFieldAnchor: '基准 0% 锚点',
-      dumbFieldAxisHint: '← 慢于基准 · 基准线 · 快于基准 →',
-      dumbKpiTps: '速率倍率',
-      dumbKpiTtft: '首字响应提速',
-      dumbKpiT500: '500 字交卷提速',
-      dumbKpiCtx: '长文保持率变化',
-      dumbMetricTps: '输出吞吐',
-      dumbMetricTtft: '首字延迟 TTFT',
-      dumbMetricT150: '短答 150 tok',
-      dumbMetricT500: '常规 500 tok',
-      dumbMetricT1500: '长代码 1500 tok',
-      dumbMetricP10: 'P10 慢尾速率底线',
-      dumbFieldTps: '输出速度',
-      dumbFieldTtft: '首字响应',
-      dumbFieldEff500: '500 字等效',
-      dumbFieldT1500: '1500 字长码',
-      effortMetricTps: '输出速率 tok/s',
-      effortMetricTtft: '首字思考 TTFT',
-      effortMetricT500: '500 字总耗时',
-      effortMetricEff500: '500 字综合效率',
-      effortShowBand: '显示 IQR 波动带',
-      effortHint: '横看同家族低→中→高思考档位缩放曲线 · 同档多变体自动错开',
-      effortSideTitle: '各家族升档缩放比',
-      effortSideHint: '单档模型自动呈现单点 · 选择同家族多档位后连成缩放曲线',
-      effortSingleTier: '单档样本',
-      rbScaleIndex: '基准 100 相对指数',
-      rbScaleRaw: '原始等效速率 tok/s',
-      rbShowCi: '95% 置信区间误差须 CI',
-      rbFocusMode: '主角聚焦 · 其余压灰',
-      rbHeroLabel: '聚焦主角',
-      rbBaseLine: '100 基准线',
-      rbAxisIndex: '相对基准指数 Base 100',
-      rbAxisRaw: '实测等效吞吐 tok/s',
-      rbSuiteTps: '纯流式吞吐',
-      rbSuiteEff150: '短答 150t',
-      rbSuiteEff500: '常规 500t',
-      rbSuiteEff1500: '长代码 1500t',
-      rbSuiteCtx: '长上下文吞吐',
-      rbSuiteP10: 'P10 稳态底线',
-      scBestOnly: '仅保留各家族最强档',
-      scHint: '点击表头排序 · 点击行首准星切换 Δ% 对照基准',
-      scExportMd: '复制 Markdown 评测表',
       scColRank: '排名',
       scColModel: '模型规格与配置',
       scColComposite: '综合速度指数',
@@ -365,84 +117,114 @@
       scColTtft: '首字 TTFT',
       scColItl: 'ITL ms/tok',
       scColT500: '500 字交卷',
-      scColP90: 'TTFT P90',
       scColCtx: '长文保持',
       scColSamples: '样本与稳态',
-      scBaseMark: '基准',
       unitSec: 's',
-      unitTps: 'tok/s',
       unitMs: 'ms',
-      unitTok: 'tok',
-      unitTimes: '次',
-      noDataDash: '—'
+      noDataDash: '—',
+      presetStorageSessionOnly: '预设仅本次有效',
+      presetNameUsed: '名称已使用',
+      presetDelete: '删除',
+      presetNamePlaceholder: '输入预设名称，如 主力编码',
+      presetSave: '保存',
+      presetCancel: '取消',
+      presetNewBtn: '+ 保存预设',
+      viewLeaderboard: '综合实测总榜',
+      viewQuadrant: '速度 × 首字',
+      viewCost: '速度 × 成本',
+      viewCrossover: '任务耗时竞速',
+      viewAgent: 'Agent 多步会话',
+      viewReasoning: '思考与缓存',
+      viewMatrix: '1v1 胜率擂台',
+      viewCtxscale: '长上下文与 SLA',
+      hintLeaderboard: '按列比较 · 成本为已计价请求总费用折算每百万输出 Token',
+      hintQuadrant: '越靠左上越好 · 虚线连接帕累托前沿 · 气泡大小代表样本量',
+      hintCost: '越靠左上越好 · 含输入成本 · 未计价不参与前沿计算',
+      hintCrossover: '估算 · 同批请求的首字中位数 + 目标长度 / 流式速度中位数',
+      hintAgent: '仅统计筛选内可识别会话的本模型步骤 · 缺少步骤编号时按调用计 · 费用仅含计价完整的会话',
+      hintReasoning: '按实际 Token 用量加权 · 延迟差异为样本对比，未控制任务难度',
+      hintMatrix: '行对列 · 逐条交叉比较，平局各计半分 · 点击胜率查看两组样本分布',
+      hintCtxscale: '按请求输入及读写缓存分组 · 曲线显示中位数 · SLA 按首字延迟计算',
+      costUnpriced: '未计价',
+      costFree: '免费',
+      sortFastestOutput: '出字最快',
+      sortFastestTtft: '首字最快',
+      sortLowestCost: '成本最低',
+      sortEfficiency: '综合效率',
+      sortMostSamples: '样本最多',
+      colSamples: '实测样本',
+      unitModelsCount: '款模型',
+      labelPriced: '已计价',
+      archiveBucketNote: '样本数包含历史汇总。速度和首字优先采用逐条明细，无明细时显示汇总均值的统计结果。',
+      efficiencyBarNote: '综合效率按 500 tok 估算耗时折算 · 条长表示数值大小',
+      btnExportMarkdown: '导出 Markdown',
+      paretoFrontier: '帕累托前沿',
+      axisTailCompressed: ' · 压缩长尾',
+      quadrantLowCostFast: '低成本 · 高速',
+      quadrantLowLatencyFast: '低延迟 · 高速',
+      sliderAll: '全部',
+      raceStartBtn: '▶ 实时流式竞速动画',
+      raceTargetOutput: '目标输出',
+      raceEstFinish: '预计耗时',
+      raceCrossovers: '反超点',
+      racePasses: '反超',
+      raceStopBtn: '停止竞速',
+      raceWaiting: '等待首字',
+      raceFinished: '已完成',
+      agentMinSteps: '最少步骤',
+      agentStepUnit: '步',
+      agentSessionsAvgSteps: '会话数 · 平均步数',
+      agentMeanPerCall: '单轮平均耗时',
+      agentCostPerSession: '每会话均费',
+      agentSessionUnit: '会话',
+      agentCallP50P90: '单轮 P50 → P90',
+      reasoningOverhead: '思考开销',
+      reasoningCacheHits: '缓存命中',
+      reasoningCacheNote: '读取 / 输入与读取之和 · 对比有无缓存读取的首字中位数',
+      reasoningThinkingNote: '每 100 个正文 Token 的思考量 · 耗时差相对同系列相邻低档',
+      reasoningHitTtft: '命中 TTFT',
+      reasoningMissTtft: '未命中 TTFT',
+      reasoningTtftReduction: '首字等待缩短',
+      reasoningCallP50: '单轮耗时 P50',
+      reasoningTierDelta: '档位耗时差',
+      arenaRuleStream: '流式速度',
+      arenaRuleTtft: '首字',
+      arenaRuleUnitCost: '单位成本',
+      arenaModePair: '1v1 对决',
+      arenaModeField: '1vN 全池胜率',
+      arenaDensity: '密度',
+      arenaAxisClipped: ' · 截断极端长尾，胜率含全部样本',
+      ctxTtftCompliance: '首字达标率'
     }),
     'zh-TW': Object.freeze({
       navSummary: '上下文彙總',
       tabOverview: '用量總覽',
       tabCompare: '模型橫向比較',
       compareTitle: '模型橫向比較',
-      compareSubtitle: '14 視角真實帳本速度分析 · 聯動頂部日期、來源與帳號篩選',
       rateStream: '純串流 tok/s',
       rateE2e: '端到端 tok/s',
       statP50: '中位數 P50',
       statMean: '均值 Mean',
       statP90: '慢尾 P90',
       statEfficiency: '綜合效率',
-      basisLabel: '統計口徑',
-      basisTtft: '首字等待 ttftSec',
-      basisGen: '生成耗時 streamingSec / durationSec',
-      basisOutput: '輸出量 outputTokens',
       basisRateStream: '速率 streamingTps 純串流',
       basisRateE2e: '速率 tps 端到端',
       basisSamples: '有效速度樣本',
       basisCalls: '篩選後呼叫',
       basisMissing: '缺速度欄位',
-      basisTopLevel: '頂層欄位',
-      basisArchive: '歷史歸檔',
-      groupCore: '核心解剖',
-      groupInsight: '深度洞察',
-      groupEngineering: '工程基準',
-      groupRelease: '代際發布',
-      groupSelectAria: '分析視角分組',
-      viewSelectAria: '選擇分析視角',
-      views: Object.freeze({
-        quadrant: '二維體感象限',
-        beeswarm: '樣本分布解剖',
-        ridgeline: '密度山脊瀑布',
-        crossover: '任務長度拐點',
-        matrix: '實測勝率矩陣',
-        circadian: '24h 波動指紋',
-        tail: '尾延遲 ECDF',
-        ctxscale: '上下文衰減',
-        parallel: '柏拉圖平行軸',
-        waterfall: 'ITL 瀑布競速',
-        dumbbell: '世代躍遷啞鈴',
-        effort: '思考檔位縮放',
-        releasebars: '基準柱圖與信賴區間',
-        scorecard: '權威總榜'
-      }),
-      poolTitle: '對比池',
+
       poolSelectedPrefix: '已選',
       poolSelectedSuffix: '款',
-      presetFeatured: '精選 Top 7',
-      presetFamily: '同家族全檔',
-      presetHigh: '高檔 PK',
       presetAll: '全選',
       presetClear: '清空',
       openLibrary: '選擇模型庫',
       poolEmptyHint: '未勾選任何模型 · 支援多模型橫向擴展',
       emptySelectedTitle: '目前對比池為空 · 已選 0 款',
-      emptySelectedDesc: '點擊下方精選 Top 7、全選或選擇模型庫，即可自由新增任意數量模型進行橫向對比',
-      emptySelectedAction: '載入精選 Top 7',
       insufficientDataTitle: '資料不足',
       insufficientDataDesc: '目前篩選條件下缺少有效速度欄位記錄 · 請放寬日期、來源或帳號範圍',
-      insufficientFieldBadge: '資料不足',
-      libTitle: '全量模型庫 · 跟隨真實帳本',
-      libDesc: '勾選任意模型加入對比池，或點擊準星設為 1.00× 對照基準',
       libSearchPlaceholder: '搜尋模型名稱、檔位或變體',
       libDone: '完成',
       libNoMatch: '未找到符合的模型',
-      libSummaryFmt: '已選 {sel} / 可用 {total} 款模型',
       setBaselineTip: '設為 1.00× 對照基準',
       removeModelTip: '移出對比池',
       toastBaselineSet: '已設為 1.00× 對照基準 · {name}',
@@ -458,9 +240,7 @@
       date7d: '近 7 天',
       dateLastWeek: '上週',
       date14d: '近 14 天',
-      date30d: '近 30 天',
       dateAll: '使用至今',
-      dateCustom: '自訂日期',
       dateApply: '套用',
       dateSliderAria: '篩選日期區間滑條',
       dateHandleStart: '起始日期手柄',
@@ -481,221 +261,18 @@
       pickerZeroRetained: '範圍內無樣本 · 已保留選擇',
       pickerRequestsFmt: '{n} 次',
       pickerHeaderHint: '依模型版本分組 · 可連續勾選多檔位',
-      heroTitle: '本機實測速覽',
-      heroSubtitle: '目前時間段測了哪些模型 · 誰出字快 · 誰先開始回答 · 各測了多少次',
-      heroSortLabel: '首頁排序',
-      heroSortSpeed: '依出字最快',
-      heroSortTtft: '依首字最快',
-      heroSortCount: '依請求最多',
-      heroSortEff: '依綜合效率',
-      heroMetricSpeed: '誰出字快',
-      heroMetricTtft: '誰先開始回答',
-      heroCallsShort: '請求',
       heroSpeedN: '速度',
       heroTtftN: '首字延遲',
-      heroSamplesUnit: '筆',
-      heroSingleModelHint: '目前時間段僅測到 1 款模型檔位 · 已展示單模型實測資料',
       heroEmptyTitle: '目前篩選範圍內無本機實測記錄',
       heroEmptyDesc: '本頁僅展示這台裝置實際呼叫過的模型 · 可拖動上方日期條或切換時間預設',
       heroAlgoNote: '實測演算法 · 速度與首字延遲依口徑獨立計算 P50 或均值或 P90 · 缺失欄位僅排除該項指標不補零不互填',
       heroEstNote: '估算說明 · 固定輸出長度耗時依實測 TTFT + 長度 / 實測速率推演，僅用同時具備兩項實測值的樣本',
       estTag: '估算',
-      measuredTag: '實測',
-      readoutInspectHint: '滑過或拖動指標條可檢視對應刻度與數值',
-      deepDiveTitle: '深入分析實驗室',
-      deepDiveDesc: '多維剖析 14 個互動式速度視角 · 象限分布、首字尾延遲、長文衰減與思考檔位縮放',
-      deepDiveExpand: '展開 14 視角深入分析',
-      deepDiveCollapse: '收起深入分析',
-      selectMetricAria: '選擇排序或指標',
-      selectBaselineAria: '選擇對照基準',
-      selectTargetAria: '選擇對比目標',
-      selectHeroAria: '選擇聚焦主角',
-      noMetricSample: '無有效樣本',
       stabBimodal: '雙峰',
       stabTight: '極穩',
       stabVolatile: '波動',
       stabSteady: '平穩',
       stabSparse: '稀疏',
-      quadShowError: '顯示 P25–P75 十字誤差鬚',
-      quadShowFamily: '連接同家族檔位軌跡 低→中→高',
-      quadHint: '氣泡大小映射樣本量 · 越靠左上角體感越流暢 · 點擊氣泡切換 1.00× 基準',
-      quadSweetSpot: '秒回飛馳甜區',
-      quadWarmFast: '慢熱高速引擎',
-      quadLight: '輕快回應',
-      quadSlow: '等待且偏慢',
-      quadAxisX: '首字延遲 TTFT s · 越靠左起手越快',
-      quadAxisY: '輸出速度 tok/s · 越高越快',
-      quadSideTitle: '綜合體感速覽',
-      quadBaseTag: '基準',
-      beeMetricTps: '輸出速度 tok/s',
-      beeMetricTtft: '首字延遲 TTFT s',
-      beeMetricTotal500: '500 字總耗時 s',
-      beeHint: '箱體 P25–P75 · 豎線中位數 P50 · 鬚線 P10–P90 · 點擊列解剖詳情',
-      beeP50: 'P50 中位數',
-      beeMean: '均值 Mean',
-      beeP10P90: 'P10 / P90',
-      beeP99: 'P99 極值',
-      beeSd: '標準差 SD',
-      beeCount: '有效樣本量',
-      beeBreakdownTitle: '真實口徑拆解',
-      beeAvgGen: '中位生成耗時',
-      beeAvgDur: '中位總耗時',
-      beeAvgOut: '中位輸出量',
-      beeThinkRatio: '思考占比',
-      beeSourceMix: '樣本來源',
-      ridgeMetricTps: '速率密度 tok/s',
-      ridgeMetricTtft: '首字延遲密度 TTFT',
-      ridgeMetricTotal500: '500 字總耗時密度',
-      ridgeHint: '高斯核密度估計 KDE · 自動識別雙峰限速特徵',
-      ridgePrompt: '橫向掃過山脊圖，右側即時同步各模型分位占比',
-      ridgeCursorLabel: '目前準星',
-      ridgeLeqPrefix: '小於等於此值',
-      ridgeBimodalBadge: '雙峰限速特徵',
-      crossPreset150: '短答 150 tok',
-      crossPreset500: '常規 500 tok',
-      crossPreset1500: '長程式 1500 tok',
-      crossPreset2500: '超長 2500 tok',
-      crossFoundPrefix: '已探測',
-      crossFoundSuffix: '個兩兩反超拐點',
-      crossHint: '左右拖動綠色游標或點擊圖面 · 懸浮綠環看反超字數',
-      crossAxisX: '單次回答輸出長度 L tokens',
-      crossAxisY: '總交卷耗時 TTFT + L / TPS s',
-      crossRankTitle: 'tok 即時交卷榜',
-      crossShorterBetter: '越短越快',
-      crossFastest: '最快交卷',
-      crossTipTitle: '反超拐點',
-      crossTipOvertakes: '反超',
-      crossTipTotal: '交匯總耗時',
-      matrixRuleLabel: '勝負規則',
-      matrixRuleTps: '純串流更快 tok/s',
-      matrixRuleTtft: '首字更早出 TTFT',
-      matrixRuleShort: '短答先交卷 200 tok',
-      matrixRuleLong: '長程式先交卷 1500 tok',
-      matrixHint: '列擊敗欄的經驗勝率 · 點擊任意非對角儲存格展開雙分布對決',
-      matrixCorner: '列模型 vs 欄模型',
-      matrixDuelTitle: 'VS 實測分布對決',
-      matrixWinSuffix: '勝',
-      circModeRel: '相對自身掉速率',
-      circModeAbs: '絕對速度標尺',
-      circPrompt: '懸浮任意時段方塊查看中位速率與樣本量',
-      circLegendFull: '滿血',
-      circLegendMid: '輕度波動',
-      circLegendDrop: '高峰掉速',
-      circColModel: '模型規格',
-      circColPeakTrough: '黃金 / 低谷',
-      circColDrop: '掉速',
-      circNoHourSample: '該時段無實測樣本',
-      circSlopeTitle: '同家族思考稅坡度 · 低 → 中 → 高檔位代價',
-      circSingleTierHint: '目前對比池暫無包含多檔位的同家族模型 · 勾選同家族多檔位後自動展開思考稅坡度',
-      tailModeEcdf: '累積分布 ECDF',
-      tailModePct: '分位爬坡 P10→P99',
-      tailMetricTtft: '首字 TTFT',
-      tailMetricTps: '輸出速率 tok/s',
-      tailMetricTotal500: '500 字總耗時',
-      tailSlaLabel: 'SLA 達標線',
-      tailAxisEcdfXSpeed: '輸出速率 tok/s · 越靠右且陡峭越穩 · 綠底為 SLA 達標區',
-      tailAxisEcdfXTime: '耗時 s · 越靠左且陡峭越穩 · 綠底為 SLA 達標區',
-      tailAxisEcdfY: '累積請求分位 ECDF',
-      tailAxisPctX: '分位階梯 P10 → P99 慢尾翹起越平緩越穩',
-      tailAxisPctYSpeed: '速率 tok/s',
-      tailAxisPctYTime: '耗時 s',
-      tailRankTitle: 'SLA 達標榜',
-      tailRatioSpeed: 'P50 / P10 跌落',
-      tailRatioTime: 'P99 / P50 暴擊',
-      tailPassSuffix: '達標',
-      ctxMetricTps: '速率衰減 tok/s',
-      ctxMetricTtft: '首字延遲成長 TTFT',
-      ctxMetricRel: '速度保持率 %',
-      ctxShowDots: '疊加原始樣本散點',
-      ctxHint: '依真實工作階段上下文體量分桶 · 缺失上下文字段不繪製虛構曲線',
-      ctxAxisX: '上下文體量分桶 Context Tokens',
-      ctxAxisYTps: '輸出速度 tok/s',
-      ctxAxisYTtft: '首字延遲 TTFT s',
-      ctxAxisYRel: '相對短上下文保持率 %',
-      ctxRankTitle: '長上下文抗衰減榜',
-      ctxRankSub: '長窗 vs 短窗',
-      ctxKeepPrefix: '保持',
-      ctxEmptyTitle: '無上下文體量分桶資料',
-      ctxEmptyDesc: '目前所選模型的有效速度樣本均缺少輸入與快取 Token 欄位，已跳過分桶曲線以避免失真',
-      parOnlyPareto: '僅顯示柏拉圖前沿最優解',
-      parHint: '實線為柏拉圖前沿 · 虛線為被支配模型 · 越靠上表現越強',
-      parSideTitle: '柏拉圖前沿清單',
-      parFrontierTag: '前沿最優',
-      parDominatedTag: '被支配',
-      parBestPrefix: '最優',
-      parAxisTps: '輸出速度',
-      parAxisTtft: '首字快度',
-      parAxisStab: '輸出穩定性',
-      parAxisCtx: '長文抗衰減',
-      parAxisT500: '500 字交卷',
-      wfPreset200: '短答 200 tok',
-      wfPreset500: '常規 500 tok',
-      wfPreset1200: '長程式 1200 tok',
-      wfSortTotal: '排序 · 總耗時最快',
-      wfSortTtft: '排序 · 首字 TTFT 最快',
-      wfSortTps: '排序 · 輸出速度最快',
-      wfSortItl: '排序 · ITL 間隔最短',
-      wfLegend: '斜紋 首字等待 TTFT · 實色 串流衝刺',
-      wfStartRace: '同步發車競速',
-      wfStopRace: '停止競速',
-      wfReplayRace: '重新發車競速',
-      wfClockPrefix: '實景計時',
-      wfThinking: '首字等待',
-      wfStreaming: '吐字',
-      wfWaitLabel: '等',
-      wfGenLabel: '吐',
-      dumbModePair: '1v1 世代躍遷啞鈴',
-      dumbModeField: '1vN 全池倍率發散',
-      dumbBaseLabel: '錨點基準',
-      dumbTargetLabel: '對比目標',
-      dumbHint: '直出代際提速倍率 · 空心圓為基準錨點 · 實心圓為目標模型',
-      dumbHigherBetter: '越高越好',
-      dumbLowerBetter: '越低越好',
-      dumbFasterSuffix: '更快',
-      dumbSlowerSuffix: '更慢',
-      dumbTie: '持平 1.00×',
-      dumbFieldAnchor: '基準 0% 錨點',
-      dumbFieldAxisHint: '← 慢於基準 · 基準線 · 快於基準 →',
-      dumbKpiTps: '速率倍率',
-      dumbKpiTtft: '首字回應提速',
-      dumbKpiT500: '500 字交卷提速',
-      dumbKpiCtx: '長文保持率變化',
-      dumbMetricTps: '輸出吞吐',
-      dumbMetricTtft: '首字延遲 TTFT',
-      dumbMetricT150: '短答 150 tok',
-      dumbMetricT500: '常規 500 tok',
-      dumbMetricT1500: '長程式 1500 tok',
-      dumbMetricP10: 'P10 慢尾速率底線',
-      dumbFieldTps: '輸出速度',
-      dumbFieldTtft: '首字回應',
-      dumbFieldEff500: '500 字等效',
-      dumbFieldT1500: '1500 字長碼',
-      effortMetricTps: '輸出速率 tok/s',
-      effortMetricTtft: '首字思考 TTFT',
-      effortMetricT500: '500 字總耗時',
-      effortMetricEff500: '500 字綜合效率',
-      effortShowBand: '顯示 IQR 波動帶',
-      effortHint: '橫看同家族低→中→高思考檔位縮放曲線 · 同檔多變體自動錯開',
-      effortSideTitle: '各家族升檔縮放比',
-      effortSideHint: '單檔模型自動呈現單點 · 選擇同家族多檔位後連成縮放曲線',
-      effortSingleTier: '單檔樣本',
-      rbScaleIndex: '基準 100 相對指數',
-      rbScaleRaw: '原始等效速率 tok/s',
-      rbShowCi: '95% 信賴區間誤差鬚 CI',
-      rbFocusMode: '主角聚焦 · 其餘壓灰',
-      rbHeroLabel: '聚焦主角',
-      rbBaseLine: '100 基準線',
-      rbAxisIndex: '相對基準指數 Base 100',
-      rbAxisRaw: '實測等效吞吐 tok/s',
-      rbSuiteTps: '純串流吞吐',
-      rbSuiteEff150: '短答 150t',
-      rbSuiteEff500: '常規 500t',
-      rbSuiteEff1500: '長程式 1500t',
-      rbSuiteCtx: '長上下文吞吐',
-      rbSuiteP10: 'P10 穩態底線',
-      scBestOnly: '僅保留各家族最強檔',
-      scHint: '點擊表頭排序 · 點擊列首準星切換 Δ% 對照基準',
-      scExportMd: '複製 Markdown 評測表',
       scColRank: '排名',
       scColModel: '模型規格與設定',
       scColComposite: '綜合速度指數',
@@ -703,84 +280,114 @@
       scColTtft: '首字 TTFT',
       scColItl: 'ITL ms/tok',
       scColT500: '500 字交卷',
-      scColP90: 'TTFT P90',
       scColCtx: '長文保持',
       scColSamples: '樣本與穩態',
-      scBaseMark: '基準',
       unitSec: 's',
-      unitTps: 'tok/s',
       unitMs: 'ms',
-      unitTok: 'tok',
-      unitTimes: '次',
-      noDataDash: '—'
+      noDataDash: '—',
+      presetStorageSessionOnly: '預設僅本次有效',
+      presetNameUsed: '名稱已使用',
+      presetDelete: '刪除',
+      presetNamePlaceholder: '輸入預設名稱',
+      presetSave: '儲存',
+      presetCancel: '取消',
+      presetNewBtn: '+ 儲存預設',
+      viewLeaderboard: '綜合實測總榜',
+      viewQuadrant: '速度 × 首字',
+      viewCost: '速度 × 成本',
+      viewCrossover: '任務耗時競速',
+      viewAgent: 'Agent 多步會話',
+      viewReasoning: '思考與快取',
+      viewMatrix: '1v1 勝率擂台',
+      viewCtxscale: '長上下文與 SLA',
+      hintLeaderboard: '按欄比較 · 每百萬輸出 Token 成本',
+      hintQuadrant: '越靠左上越好 · 虛線連接帕累托前沿',
+      hintCost: '越靠左上越好 · 含輸入成本 · 排除未計價',
+      hintCrossover: '估算 · 首字中位數 + 目標長度 / 流式速度中位數',
+      hintAgent: '依會話統計本模型步數 · 僅計完整費用',
+      hintReasoning: '依 Token 數加權 · 延遲差異僅供參考',
+      hintMatrix: '行對列 · 平局各計半分 · 點選勝率檢視分布',
+      hintCtxscale: '依輸入與快取分組 · 中位數曲線 · 首字 SLA',
+      costUnpriced: '未計價',
+      costFree: '免費',
+      sortFastestOutput: '出字最快',
+      sortFastestTtft: '首字最快',
+      sortLowestCost: '成本最低',
+      sortEfficiency: '綜合效率',
+      sortMostSamples: '樣本最多',
+      colSamples: '實測樣本',
+      unitModelsCount: '款模型',
+      labelPriced: '已計價',
+      archiveBucketNote: '樣本數含歷史彙總，速度及首字優先使用明細。',
+      efficiencyBarNote: '綜合效率依 500 tok 估算',
+      btnExportMarkdown: '匯出 Markdown',
+      paretoFrontier: '帕累托前沿',
+      axisTailCompressed: ' · 壓縮長尾',
+      quadrantLowCostFast: '低成本 · 高速',
+      quadrantLowLatencyFast: '低延遲 · 高速',
+      sliderAll: '全部',
+      raceStartBtn: '▶ 即時串流競速',
+      raceTargetOutput: '目標輸出',
+      raceEstFinish: '預計耗時',
+      raceCrossovers: '反超點',
+      racePasses: '反超',
+      raceStopBtn: '停止競速',
+      raceWaiting: '等待首字',
+      raceFinished: '已完成',
+      agentMinSteps: '最少步驟',
+      agentStepUnit: '步',
+      agentSessionsAvgSteps: '會話數 · 平均步數',
+      agentMeanPerCall: '單輪平均耗時',
+      agentCostPerSession: '每會話均費',
+      agentSessionUnit: '會話',
+      agentCallP50P90: '單輪 P50 → P90',
+      reasoningOverhead: '思考開銷',
+      reasoningCacheHits: '快取命中',
+      reasoningCacheNote: '讀取 / 輸入與讀取之和',
+      reasoningThinkingNote: '每 100 個正文 Token 的思考量 · 對比相鄰低檔',
+      reasoningHitTtft: '命中 TTFT',
+      reasoningMissTtft: '未命中 TTFT',
+      reasoningTtftReduction: '首字等待縮短',
+      reasoningCallP50: '單輪耗時 P50',
+      reasoningTierDelta: '檔位耗時差',
+      arenaRuleStream: '串流速度',
+      arenaRuleTtft: '首字',
+      arenaRuleUnitCost: '單位成本',
+      arenaModePair: '1v1 對決',
+      arenaModeField: '1vN 全池勝率',
+      arenaDensity: '密度',
+      arenaAxisClipped: ' · 截斷長尾，勝率含全部樣本',
+      ctxTtftCompliance: '首字達標率'
     }),
     en: Object.freeze({
       navSummary: 'Context Summary',
       tabOverview: 'Usage Overview',
       tabCompare: 'Model Comparison',
       compareTitle: 'Model Comparison',
-      compareSubtitle: '14-view ledger speed analytics · synced with date, source, and account filters',
       rateStream: 'Streaming tok/s',
       rateE2e: 'End-to-End tok/s',
       statP50: 'Median P50',
       statMean: 'Mean',
       statP90: 'Tail P90',
       statEfficiency: 'Efficiency',
-      basisLabel: 'Metric Basis',
-      basisTtft: 'TTFT ttftSec',
-      basisGen: 'Gen Time streamingSec / durationSec',
-      basisOutput: 'Output outputTokens',
       basisRateStream: 'Rate streamingTps',
       basisRateE2e: 'Rate tps end-to-end',
       basisSamples: 'Valid Speed Samples',
       basisCalls: 'Filtered Calls',
       basisMissing: 'Missing Speed Fields',
-      basisTopLevel: 'Top-level',
-      basisArchive: 'Archived',
-      groupCore: 'Core Anatomy',
-      groupInsight: 'Deep Insights',
-      groupEngineering: 'Engineering Benchmarks',
-      groupRelease: 'Release Comparisons',
-      groupSelectAria: 'Analysis view group',
-      viewSelectAria: 'Select analysis view',
-      views: Object.freeze({
-        quadrant: 'Feel Quadrant',
-        beeswarm: 'Sample Distribution',
-        ridgeline: 'Density Ridgeline',
-        crossover: 'Length Crossover',
-        matrix: 'Win-Rate Matrix',
-        circadian: '24h Circadian',
-        tail: 'Tail Latency ECDF',
-        ctxscale: 'Context Scaling',
-        parallel: 'Pareto Parallel',
-        waterfall: 'ITL Waterfall Race',
-        dumbbell: 'Generation Dumbbell',
-        effort: 'Effort Scaling',
-        releasebars: 'Benchmark Bars CI',
-        scorecard: 'Scorecard'
-      }),
-      poolTitle: 'Comparison Pool',
+
       poolSelectedPrefix: 'Selected',
       poolSelectedSuffix: 'models',
-      presetFeatured: 'Top 7',
-      presetFamily: 'Same Family',
-      presetHigh: 'High Tier PK',
       presetAll: 'Select All',
       presetClear: 'Clear',
       openLibrary: 'Model Library',
       poolEmptyHint: 'No models selected · add any number of models to compare',
       emptySelectedTitle: 'Comparison pool is empty · 0 models selected',
-      emptySelectedDesc: 'Click Top 7, Select All, or Model Library below to compare any number of models',
-      emptySelectedAction: 'Load Top 7',
       insufficientDataTitle: 'Insufficient data',
       insufficientDataDesc: 'No valid speed fields found under the current filters · try widening date, source, or account scope',
-      insufficientFieldBadge: 'Insufficient data',
-      libTitle: 'Full Model Library · Ledger Backed',
-      libDesc: 'Check models to add them to the pool, or click target to set 1.00× baseline',
       libSearchPlaceholder: 'Search model name, tier, or variant',
       libDone: 'Done',
       libNoMatch: 'No matching models found',
-      libSummaryFmt: 'Selected {sel} / Available {total} models',
       setBaselineTip: 'Set as 1.00× baseline',
       removeModelTip: 'Remove from pool',
       toastBaselineSet: 'Baseline set to 1.00× · {name}',
@@ -796,9 +403,7 @@
       date7d: 'Last 7d',
       dateLastWeek: 'Last Week',
       date14d: 'Last 14d',
-      date30d: 'Last 30d',
       dateAll: 'All Time',
-      dateCustom: 'Custom',
       dateApply: 'Apply',
       dateSliderAria: 'Date range slider',
       dateHandleStart: 'Start date handle',
@@ -819,221 +424,18 @@
       pickerZeroRetained: '0 samples in range · selection kept',
       pickerRequestsFmt: '{n}',
       pickerHeaderHint: 'Grouped by model version · multi-select tiers in one open',
-      heroTitle: 'Local Measured Summary',
-      heroSubtitle: 'Models tested in range · fastest stream · earliest first token · valid sample counts',
-      heroSortLabel: 'Sort By',
-      heroSortSpeed: 'Fastest Output',
-      heroSortTtft: 'Fastest TTFT',
-      heroSortCount: 'Most Requests',
-      heroSortEff: 'Efficiency',
-      heroMetricSpeed: 'Fastest Output',
-      heroMetricTtft: 'Earliest First Token',
-      heroCallsShort: 'Calls',
       heroSpeedN: 'Speed',
       heroTtftN: 'TTFT',
-      heroSamplesUnit: 'samples',
-      heroSingleModelHint: 'Single model tier measured in this window · showing solo benchmark',
       heroEmptyTitle: 'No local measured records in this window',
       heroEmptyDesc: 'Only models actually invoked on this device appear here · drag the date bar or change preset',
       heroAlgoNote: 'Measured basis · speed and TTFT use P50, Mean, or P90 per metric · missing values are excluded per metric without zero-fill or cross-fill',
       heroEstNote: 'Estimate note · fixed-length durations project TTFT + L / Rate using only samples with both real TTFT and real rate',
       estTag: 'Est',
-      measuredTag: 'Measured',
-      readoutInspectHint: 'Hover or drag across bars to inspect scale and exact readings',
-      deepDiveTitle: 'Deep Analysis Lab',
-      deepDiveDesc: 'Explore 14 interactive speed views across quadrants, TTFT tail latency, context scaling and effort tiers',
-      deepDiveExpand: 'Show 14-View Deep Analysis',
-      deepDiveCollapse: 'Hide Deep Analysis',
-      selectMetricAria: 'Select sort or metric',
-      selectBaselineAria: 'Select baseline',
-      selectTargetAria: 'Select comparison target',
-      selectHeroAria: 'Select spotlight hero',
-      noMetricSample: 'No valid samples',
       stabBimodal: 'Bimodal',
       stabTight: 'Tight',
       stabVolatile: 'Volatile',
       stabSteady: 'Steady',
       stabSparse: 'Sparse',
-      quadShowError: 'Show P25–P75 error crosshairs',
-      quadShowFamily: 'Connect family tier trajectory Low→Med→High',
-      quadHint: 'Bubble size maps sample count · upper-left feels snappiest · click bubble to set 1.00× baseline',
-      quadSweetSpot: 'Snappy Sweet Spot',
-      quadWarmFast: 'Slow Start Fast Stream',
-      quadLight: 'Quick Response',
-      quadSlow: 'Slow Start & Stream',
-      quadAxisX: 'First Token TTFT s · further left starts faster',
-      quadAxisY: 'Output Speed tok/s · higher is faster',
-      quadSideTitle: 'Feel Summary',
-      quadBaseTag: 'Base',
-      beeMetricTps: 'Output Speed tok/s',
-      beeMetricTtft: 'TTFT s',
-      beeMetricTotal500: '500 tok Total s',
-      beeHint: 'Box P25–P75 · line Median P50 · whisker P10–P90 · click row for details',
-      beeP50: 'Median P50',
-      beeMean: 'Mean',
-      beeP10P90: 'P10 / P90',
-      beeP99: 'P99 Tail',
-      beeSd: 'Std Dev SD',
-      beeCount: 'Valid Samples',
-      beeBreakdownTitle: 'Metric Breakdown',
-      beeAvgGen: 'Median Gen Time',
-      beeAvgDur: 'Median Duration',
-      beeAvgOut: 'Median Output',
-      beeThinkRatio: 'Thinking Share',
-      beeSourceMix: 'Sample Source',
-      ridgeMetricTps: 'Speed Density tok/s',
-      ridgeMetricTtft: 'TTFT Density s',
-      ridgeMetricTotal500: '500 tok Total Density',
-      ridgeHint: 'Gaussian KDE · automatic bimodal throttling detection',
-      ridgePrompt: 'Hover across ridges to inspect cumulative share per model',
-      ridgeCursorLabel: 'Cursor',
-      ridgeLeqPrefix: 'At or below',
-      ridgeBimodalBadge: 'Bimodal Pattern',
-      crossPreset150: 'Short 150 tok',
-      crossPreset500: 'Medium 500 tok',
-      crossPreset1500: 'Long 1500 tok',
-      crossPreset2500: 'XL 2500 tok',
-      crossFoundPrefix: 'Detected',
-      crossFoundSuffix: 'pairwise crossovers',
-      crossHint: 'Drag green cursor or click plot · hover green rings for exact crossover length',
-      crossAxisX: 'Output Length L tokens',
-      crossAxisY: 'Total Completion Time TTFT + L / TPS s',
-      crossRankTitle: 'tok Finish Order',
-      crossShorterBetter: 'Shorter is faster',
-      crossFastest: 'Fastest',
-      crossTipTitle: 'Crossover',
-      crossTipOvertakes: 'overtakes',
-      crossTipTotal: 'Intersection time',
-      matrixRuleLabel: 'Win Rule',
-      matrixRuleTps: 'Faster Stream tok/s',
-      matrixRuleTtft: 'Earlier First Token TTFT',
-      matrixRuleShort: 'Short Answer 200 tok',
-      matrixRuleLong: 'Long Code 1500 tok',
-      matrixHint: 'Empirical probability row beats column · click off-diagonal cell for duel card',
-      matrixCorner: 'Row vs Column',
-      matrixDuelTitle: 'VS Empirical Duel',
-      matrixWinSuffix: 'win',
-      circModeRel: 'Relative Drop Rate',
-      circModeAbs: 'Absolute Speed Scale',
-      circPrompt: 'Hover any hourly cell to inspect median speed and sample count',
-      circLegendFull: 'Peak',
-      circLegendMid: 'Mild Dip',
-      circLegendDrop: 'Busy Dip',
-      circColModel: 'Model Spec',
-      circColPeakTrough: 'Peak / Low',
-      circColDrop: 'Drop',
-      circNoHourSample: 'No measured samples in this hour',
-      circSlopeTitle: 'Family Thinking Tax · Low → Medium → High Tier Cost',
-      circSingleTierHint: 'No multi-tier model family in current pool · select multiple tiers of one family to view slope',
-      tailModeEcdf: 'Cumulative ECDF',
-      tailModePct: 'Percentile Ramp P10→P99',
-      tailMetricTtft: 'TTFT',
-      tailMetricTps: 'Speed tok/s',
-      tailMetricTotal500: '500 tok Total',
-      tailSlaLabel: 'SLA Threshold',
-      tailAxisEcdfXSpeed: 'Speed tok/s · further right and steeper is steadier · green zone meets SLA',
-      tailAxisEcdfXTime: 'Latency s · further left and steeper is steadier · green zone meets SLA',
-      tailAxisEcdfY: 'Cumulative Percentile ECDF',
-      tailAxisPctX: 'Percentile Ladder P10 → P99 flatter tail is steadier',
-      tailAxisPctYSpeed: 'Speed tok/s',
-      tailAxisPctYTime: 'Latency s',
-      tailRankTitle: 'SLA Compliance',
-      tailRatioSpeed: 'P50 / P10 Drop',
-      tailRatioTime: 'P99 / P50 Spike',
-      tailPassSuffix: 'pass',
-      ctxMetricTps: 'Speed Scaling tok/s',
-      ctxMetricTtft: 'Prefill Latency TTFT',
-      ctxMetricRel: 'Retention Rate %',
-      ctxShowDots: 'Overlay raw samples',
-      ctxHint: 'Bucketed by real context volume · missing context fields are never fabricated',
-      ctxAxisX: 'Context Volume Bucket Context Tokens',
-      ctxAxisYTps: 'Output Speed tok/s',
-      ctxAxisYTtft: 'TTFT s',
-      ctxAxisYRel: 'Retention vs Short Context %',
-      ctxRankTitle: 'Long Context Retention',
-      ctxRankSub: 'Long vs Short',
-      ctxKeepPrefix: 'Keep',
-      ctxEmptyTitle: 'No context bucket data',
-      ctxEmptyDesc: 'Valid speed samples for selected models lack input and cache token fields · bucket curves skipped',
-      parOnlyPareto: 'Pareto frontier only',
-      parHint: 'Solid line Pareto frontier · dashed line dominated · higher is stronger',
-      parSideTitle: 'Pareto Frontier',
-      parFrontierTag: 'Frontier',
-      parDominatedTag: 'Dominated',
-      parBestPrefix: 'Best',
-      parAxisTps: 'Output Speed',
-      parAxisTtft: 'TTFT Quickness',
-      parAxisStab: 'Stability',
-      parAxisCtx: 'Context Retention',
-      parAxisT500: '500 tok Finish',
-      wfPreset200: 'Short 200 tok',
-      wfPreset500: 'Medium 500 tok',
-      wfPreset1200: 'Long 1200 tok',
-      wfSortTotal: 'Sort · Fastest Total',
-      wfSortTtft: 'Sort · Fastest TTFT',
-      wfSortTps: 'Sort · Fastest Stream',
-      wfSortItl: 'Sort · Shortest ITL',
-      wfLegend: 'Striped TTFT Wait · Solid Streaming Sprint',
-      wfStartRace: 'Start Sync Race',
-      wfStopRace: 'Stop Race',
-      wfReplayRace: 'Replay Race',
-      wfClockPrefix: 'Live Clock',
-      wfThinking: 'Waiting',
-      wfStreaming: 'Emitting',
-      wfWaitLabel: 'Wait',
-      wfGenLabel: 'Gen',
-      dumbModePair: '1v1 Generation Dumbbell',
-      dumbModeField: '1vN Pool Divergence',
-      dumbBaseLabel: 'Baseline Anchor',
-      dumbTargetLabel: 'Challenger',
-      dumbHint: 'Direct generation speedup · hollow circle baseline · solid circle target',
-      dumbHigherBetter: 'Higher is better',
-      dumbLowerBetter: 'Lower is better',
-      dumbFasterSuffix: 'faster',
-      dumbSlowerSuffix: 'slower',
-      dumbTie: 'Tie 1.00×',
-      dumbFieldAnchor: 'Baseline 0% Anchor',
-      dumbFieldAxisHint: '← Slower than base · Baseline · Faster than base →',
-      dumbKpiTps: 'Speed Multiplier',
-      dumbKpiTtft: 'TTFT Speedup',
-      dumbKpiT500: '500 tok Speedup',
-      dumbKpiCtx: 'Context Retention Delta',
-      dumbMetricTps: 'Output Throughput',
-      dumbMetricTtft: 'First Token TTFT',
-      dumbMetricT150: 'Short 150 tok',
-      dumbMetricT500: 'Medium 500 tok',
-      dumbMetricT1500: 'Long Code 1500 tok',
-      dumbMetricP10: 'P10 Floor Speed',
-      dumbFieldTps: 'Stream Speed',
-      dumbFieldTtft: 'First Token',
-      dumbFieldEff500: '500 tok Equiv',
-      dumbFieldT1500: '1500 tok Finish',
-      effortMetricTps: 'Speed tok/s',
-      effortMetricTtft: 'TTFT s',
-      effortMetricT500: '500 tok Total',
-      effortMetricEff500: '500 tok Efficiency',
-      effortShowBand: 'Show IQR band',
-      effortHint: 'Compare Low→Medium→High effort scaling per family · same-tier variants offset cleanly',
-      effortSideTitle: 'Family Effort Scaling',
-      effortSideHint: 'Single-tier models show a single point · select multiple tiers to connect curve',
-      effortSingleTier: 'Single tier',
-      rbScaleIndex: 'Base 100 Index',
-      rbScaleRaw: 'Raw Throughput tok/s',
-      rbShowCi: '95% Confidence Interval CI',
-      rbFocusMode: 'Spotlight hero · mute others',
-      rbHeroLabel: 'Hero',
-      rbBaseLine: '100 Baseline',
-      rbAxisIndex: 'Relative Index Base 100',
-      rbAxisRaw: 'Measured Throughput tok/s',
-      rbSuiteTps: 'Stream Throughput',
-      rbSuiteEff150: 'Short 150t',
-      rbSuiteEff500: 'Medium 500t',
-      rbSuiteEff1500: 'Long 1500t',
-      rbSuiteCtx: 'Long Context',
-      rbSuiteP10: 'P10 Floor',
-      scBestOnly: 'Best tier per family only',
-      scHint: 'Click column header to sort · click target to switch Δ% baseline',
-      scExportMd: 'Copy Markdown Table',
       scColRank: 'Rank',
       scColModel: 'Model Spec',
       scColComposite: 'Composite Index',
@@ -1041,16 +443,84 @@
       scColTtft: 'TTFT',
       scColItl: 'ITL ms/tok',
       scColT500: '500 tok Finish',
-      scColP90: 'TTFT P90',
       scColCtx: 'Ctx Keep',
       scColSamples: 'Samples & State',
-      scBaseMark: 'Base',
       unitSec: 's',
-      unitTps: 'tok/s',
       unitMs: 'ms',
-      unitTok: 'tok',
-      unitTimes: 'calls',
-      noDataDash: '—'
+      noDataDash: '—',
+      presetStorageSessionOnly: 'Storage unavailable · session only',
+      presetNameUsed: 'Name already in use',
+      presetDelete: 'Delete',
+      presetNamePlaceholder: 'Preset name, e.g. Coding',
+      presetSave: 'Save',
+      presetCancel: 'Cancel',
+      presetNewBtn: '+ Save preset',
+      viewLeaderboard: 'Leaderboard',
+      viewQuadrant: 'Speed × TTFT',
+      viewCost: 'Speed × Cost',
+      viewCrossover: 'Finish time',
+      viewAgent: 'Agent sessions',
+      viewReasoning: 'Reasoning & cache',
+      viewMatrix: 'Win rates',
+      viewCtxscale: 'Context & SLA',
+      hintLeaderboard: 'Compare by column · total priced spend per million output tokens',
+      hintQuadrant: 'Upper left is better · dashed Pareto frontier · size shows sample count',
+      hintCost: 'Upper left is better · includes inputs · unpriced models excluded',
+      hintCrossover: 'Estimate · paired median TTFT + target / median streaming speed',
+      hintAgent: 'Filtered steps per model and session · missing step IDs count as calls · fully priced sessions only for cost',
+      hintReasoning: 'Token weighted · latency differences are observational',
+      hintMatrix: 'Row vs column · all sample pairs · ties split evenly · select a cell to inspect distributions',
+      hintCtxscale: 'Input and cache buckets · median curves · SLA based on TTFT',
+      costUnpriced: 'Unpriced',
+      costFree: 'Free',
+      sortFastestOutput: 'Fastest output',
+      sortFastestTtft: 'First token',
+      sortLowestCost: 'Lowest cost',
+      sortEfficiency: 'Efficiency',
+      sortMostSamples: 'Most samples',
+      colSamples: 'Samples',
+      unitModelsCount: 'models',
+      labelPriced: 'Priced',
+      archiveBucketNote: 'Counts include archive buckets. Speed and TTFT use details when available, otherwise bucket means.',
+      efficiencyBarNote: 'Efficiency uses estimated time for 500 tokens · bars show magnitude',
+      btnExportMarkdown: 'Export Markdown',
+      paretoFrontier: 'Pareto frontier',
+      axisTailCompressed: ' · log1p',
+      quadrantLowCostFast: 'Low cost · fast',
+      quadrantLowLatencyFast: 'Low latency · fast',
+      sliderAll: 'All',
+      raceStartBtn: '▶ Start live race',
+      raceTargetOutput: 'Output target',
+      raceEstFinish: 'Estimated finish',
+      raceCrossovers: 'Crossovers',
+      racePasses: 'passes',
+      raceStopBtn: 'Stop',
+      raceWaiting: 'Waiting',
+      raceFinished: 'Finished',
+      agentMinSteps: 'Minimum steps',
+      agentStepUnit: 'steps',
+      agentSessionsAvgSteps: 'Sessions · steps/session',
+      agentMeanPerCall: 'Mean per call',
+      agentCostPerSession: 'Cost/session',
+      agentSessionUnit: 'session',
+      agentCallP50P90: 'Call P50 → P90',
+      reasoningOverhead: 'Reasoning',
+      reasoningCacheHits: 'Cache hits',
+      reasoningCacheNote: 'Read / input plus read · compare median TTFT',
+      reasoningThinkingNote: 'Thinking per 100 response tokens · difference vs prior tier',
+      reasoningHitTtft: 'Hit TTFT',
+      reasoningMissTtft: 'Miss TTFT',
+      reasoningTtftReduction: 'TTFT reduction',
+      reasoningCallP50: 'Call P50',
+      reasoningTierDelta: 'Tier delta',
+      arenaRuleStream: 'Stream',
+      arenaRuleTtft: 'TTFT',
+      arenaRuleUnitCost: 'Unit cost',
+      arenaModePair: '1v1 duel',
+      arenaModeField: '1vN vs field',
+      arenaDensity: 'Density',
+      arenaAxisClipped: ' · clipped axis, all samples counted',
+      ctxTtftCompliance: 'TTFT compliance'
     })
   });
 
@@ -1099,16 +569,6 @@
     let hue = Math.round((i * 137.508) % 360);
     if (hue >= 255 && hue <= 305) hue = (hue + 56) % 360;
     return `hsl(${hue}, 74%, 52%)`;
-  }
-
-  function mulberry32(seed) {
-    let s = Number(seed) >>> 0;
-    return function () {
-      let t = (s += 0x6D2B79F5);
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
   }
 
   function toFinitePos(v) {
@@ -1537,9 +997,10 @@
     }
 
     const explicitCtx = toFinitePos(rec.contextTokens);
-    const derivedCtx = (inputTokens + cacheReadTokens) > 0 ? (inputTokens + cacheReadTokens) : null;
+    const cacheCreationTokens = toFiniteNonNeg(rec.cacheCreationTokens ?? rec.cacheCreationInputTokens ?? rec.cache_creation_input_tokens ?? rec.cacheWriteTokens) ?? 0;
+    const derivedCtx = (inputTokens + cacheReadTokens + cacheCreationTokens) || null;
     const contextTokens = explicitCtx !== null ? explicitCtx : derivedCtx;
-    const ctxK = contextTokens !== null ? Number((contextTokens / 1000).toFixed(2)) : null;
+    const ctxK = contextTokens !== null ? contextTokens / 1000 : null;
 
     // 排除非终态/估算/0输出占位及异常端到端超速(>1500 tok/s)记录的测速值，防止 429 额度耗尽占位 ttftSec=0 污染中位数（仍保留计入 totalCalls）
     const isInvalidSpeedStatus = (rec.status && String(rec.status).toLowerCase() !== 'final')
@@ -1591,6 +1052,12 @@
       hour,
       inputTokens,
       cacheReadTokens,
+      cacheCreationTokens,
+      hasPrompt: [rec.inputTokens, rec.input, rec.cacheReadTokens, rec.cacheTokens, rec.cache].some(v => toFiniteNonNeg(v) !== null),
+      hasThinking: toFiniteNonNeg(rec.thinkingTokens) !== null,
+      hasResponse: toFiniteNonNeg(rec.responseTokens) !== null,
+      costUSD: toFiniteNonNeg(rec.costUSD),
+      isPriced: rec.isPriced === true,
       outputTokens,
       thinkingTokens,
       responseTokens,
@@ -1652,10 +1119,16 @@
       rawStreamingTps,
       isBurstStream,
       speedFieldSource,
-      contextTokens: pickNonNull(prev.contextTokens, norm.contextTokens),
-      ctxK: pickNonNull(prev.ctxK, norm.ctxK),
+      contextTokens: Math.max(prev.contextTokens || 0, norm.contextTokens || 0) || null,
+      ctxK: Math.max(prev.ctxK || 0, norm.ctxK || 0) || null,
       thinkingTokens: Math.max(prev.thinkingTokens, norm.thinkingTokens),
-      responseTokens: Math.max(prev.responseTokens, norm.responseTokens),
+      cacheCreationTokens: Math.max(prev.cacheCreationTokens, norm.cacheCreationTokens),
+      hasPrompt: prev.hasPrompt || norm.hasPrompt,
+      hasThinking: prev.hasThinking || norm.hasThinking,
+      hasResponse: prev.hasResponse || norm.hasResponse,
+      responseTokens: prev.hasResponse ? prev.responseTokens : norm.hasResponse ? norm.responseTokens :
+        Math.max(0, Math.max(prev.outputTokens, norm.outputTokens) - Math.max(prev.thinkingTokens, norm.thinkingTokens)),
+      ...mergePrice(prev, norm),
       outputTokens: Math.max(prev.outputTokens, norm.outputTokens),
       inputTokens: Math.max(prev.inputTokens, norm.inputTokens),
       cacheReadTokens: Math.max(prev.cacheReadTokens, norm.cacheReadTokens),
@@ -2386,16 +1859,6 @@
     return Number.isFinite(v) && v >= 0 ? v : null;
   }
 
-  function sampleMetricValue(sample, kind, rateMode) {
-    const tps = pickRate(sample, rateMode);
-    const ttft = pickTtft(sample);
-    if (kind === 'ttft') return ttft;
-    if (kind === 'total500') {
-      if (ttft === null || tps === null || !(tps > 0)) return null;
-      return ttft + 500 / tps;
-    }
-    return tps;
-  }
 
   function pickStat(statObj, mode, fallbackEff) {
     if (!statObj) return 0;
@@ -2404,6 +1867,52 @@
     if (mode === 'mean') return statObj.mean;
     if (mode === 'p90') return statObj.p90;
     return statObj.p50;
+  }
+
+  /**
+   * 稳健分位上界计算：防止单点极端离群值把正常分布图压扁在画布最左侧。
+   */
+  function computeRobustUpperBound(allSortedVals, modelP90Max = 0) {
+    if (!Array.isArray(allSortedVals) || !allSortedVals.length) return 10;
+    const sorted = allSortedVals.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+    if (!sorted.length) return 10;
+    const rawMax = sorted[sorted.length - 1];
+    if (sorted.length < 8) return Math.max(1, rawMax * 1.1);
+    // 当样本量较小（<50）时，0.98 分位线性插值会直接落入末位单点离群值，先剔除最高单点再求 0.98 分位
+    const refPool = sorted.length >= 50 ? sorted : sorted.slice(0, -1);
+    const q98 = quantile(refPool, 0.98);
+    const baseRef = Math.max(Number(modelP90Max) || 0, 0);
+    const robustCap = Math.max(baseRef * 1.32, q98 * 1.2);
+    if (robustCap > 0 && rawMax > robustCap * 1.4) {
+      return Math.max(1, robustCap);
+    }
+    return Math.max(1, rawMax * 1.1);
+  }
+
+  /**
+   * 将有序二维点集转换为 Catmull-Rom 平滑三次贝塞尔路径字符串，并钳制控制点不越过底线。
+   */
+  function buildSmoothSplinePath(pts, maxYClamp = Infinity) {
+    if (!Array.isArray(pts) || !pts.length) return '';
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    if (pts.length === 2) {
+      return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} L ${pts[1].x.toFixed(1)} ${pts[1].y.toFixed(1)}`;
+    }
+    const clampY = (y) => (Number.isFinite(maxYClamp) ? Math.min(maxYClamp, y) : y);
+    const segs = [`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`];
+    const tension = 0.2;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i > 0 ? i - 1 : i];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+      const cp1x = p1.x + (p2.x - p0.x) * tension;
+      const cp1y = clampY(p1.y + (p2.y - p0.y) * tension);
+      const cp2x = p2.x - (p3.x - p1.x) * tension;
+      const cp2y = clampY(p2.y - (p3.y - p1.y) * tension);
+      segs.push(`C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`);
+    }
+    return segs.join(' ');
   }
 
   function computeKDE(values, minX, maxX, steps = 56) {
@@ -2415,13 +1924,18 @@
       const xs = Array.from({ length: count }, (_, i) => safeMin + (i / (count - 1)) * (safeMax - safeMin));
       return { xs, ys: xs.map(() => 0), maxY: 1 };
     }
-    const n = clean.length;
-    const mean = clean.reduce((a, b) => a + b, 0) / n;
+    const sorted = [...clean].sort((a, b) => a - b);
+    const n = sorted.length;
+    const mean = sorted.reduce((a, b) => a + b, 0) / n;
     const sd = n > 1
-      ? Math.sqrt(clean.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1))
+      ? Math.sqrt(sorted.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (n - 1))
       : 0;
+    const iqr = Math.max(0, quantile(sorted, 0.75) - quantile(sorted, 0.25));
+    // Silverman 稳健带宽：当存在极端离群点时用 IQR/1.34 避免带宽爆炸导致密度山峰被摊平
+    const robustScale = (iqr > 0 && sd > 0) ? Math.min(sd, iqr / 1.34) : (iqr > 0 ? iqr / 1.34 : sd);
     const span = Math.max(1e-3, safeMax - safeMin);
-    const bw = Math.max(span * 0.045, sd > 0 ? 0.9 * sd * Math.pow(n, -0.2) : span * 0.08);
+    const rawBw = robustScale > 0 ? 0.9 * robustScale * Math.pow(n, -0.2) : span * 0.08;
+    const bw = Math.min(span * 0.2, Math.max(span * 0.045, rawBw));
     const xs = [];
     const ys = [];
     let maxY = 1e-9;
@@ -2430,7 +1944,7 @@
       const x = safeMin + (i / (count - 1)) * span;
       let sum = 0;
       for (let j = 0; j < n; j++) {
-        const z = (x - clean[j]) / bw;
+        const z = (x - sorted[j]) / bw;
         sum += Math.exp(-0.5 * z * z);
       }
       const y = sum / (n * bw * Math.sqrt(2 * Math.PI));
@@ -2468,7 +1982,10 @@
   }
 
   function computeModelStats(model, rateMode = 'streaming', copy = SPEED_COMPARE_I18N['zh-CN']) {
-    const active = Array.isArray(model?.samples) ? model.samples : [];
+    const source = Array.isArray(model?.samples) ? model.samples : [];
+    // Historical means cannot stand in for individual measured calls.
+    const individual = source.filter(s=>!s.isAggregatedBucket);
+    const active = individual.length ? individual : source;
     const tpsVals = active.map((s) => pickRate(s, rateMode)).filter((v) => v !== null && Number.isFinite(v) && v > 0);
     const ttftVals = active.map((s) => pickTtft(s)).filter((v) => v !== null && Number.isFinite(v) && v >= 0);
     const genVals = active.map((s) => (s.streamingSec !== null && s.streamingSec !== undefined ? Number(s.streamingSec) : null)).filter((v) => v !== null && Number.isFinite(v) && v >= 0);
@@ -2588,38 +2105,89 @@
     };
   }
 
-  function calcWinProb(mA, mB, rateMode, rule) {
-    const sA = Array.isArray(mA?.samples) ? mA.samples : [];
-    const sB = Array.isArray(mB?.samples) ? mB.samples : [];
-    if (!sA.length || !sB.length) return 0.5;
-    const val = (s) => {
-      const r = pickRate(s, rateMode);
-      const ttft = pickTtft(s);
-      if (rule === 'tps') return r;
-      if (rule === 'ttft') return ttft;
-      if (r === null || ttft === null) return null;
-      if (rule === 'short200') return ttft + 200 / r;
-      return ttft + 1500 / r;
+
+  const priced = s => s.isPriced && Number.isFinite(s.costUSD) && s.costUSD >= 0;
+  function mergePrice(a, b) {
+    const source = priced(a) ? a : priced(b) ? b : a.costUSD != null ? a : b;
+    return { costUSD: source.costUSD, isPriced: source.isPriced };
+  }
+  const sum = (list, fn) => list.reduce((n, s) => n + fn(s), 0);
+  const average = list => list.length ? sum(list, n => n) / list.length : null;
+  const ratio = (a,b) => b > 0 ? a / b : null;
+  const sortedNumbers = list => list.filter(Number.isFinite).sort((a,b) => a-b);
+  const median = list => list.length ? quantile(sortedNumbers(list), .5) : null;
+  const detail = model => (model.samples || []).filter(s => !s.isAggregatedBucket);
+
+  function computeEconomics(samples) {
+    const paid = samples.filter(s => priced(s) && s.outputTokens > 0);
+    const reason = samples.filter(s => s.hasThinking && s.responseTokens > 0);
+    const prompt = samples.filter(s => s.hasPrompt && s.cacheReadTokens + s.inputTokens > 0);
+    const delay = hit => median(prompt.filter(s => (s.cacheReadTokens > 0) === hit && s.ttftSec != null).map(pickTtft));
+    const hit = delay(true), miss = delay(false);
+    return {
+      pricedN: paid.length,
+      cost: ratio(1e6 * sum(paid, s => s.costUSD), sum(paid, s => s.outputTokens)),
+      thinking: ratio(100 * sum(reason, s => s.thinkingTokens), sum(reason, s => s.responseTokens)),
+      cache: ratio(100 * sum(prompt, s => s.cacheReadTokens), sum(prompt, s => s.inputTokens + s.cacheReadTokens)),
+      hit, miss, saved: hit != null && miss > 0 ? 100 * (1 - hit / miss) : null
     };
-    const higher = rule === 'tps';
-    const aArr = sA.map(val).filter((v) => v !== null && Number.isFinite(v));
-    const bArr = sB.map(val).filter((v) => v !== null && Number.isFinite(v));
-    if (!aArr.length || !bArr.length) return 0.5;
-    let wins = 0;
-    let total = 0;
-    const stepA = Math.max(1, Math.floor(aArr.length / 32));
-    const stepB = Math.max(1, Math.floor(bArr.length / 32));
-    for (let i = 0; i < aArr.length; i += stepA) {
-      for (let j = 0; j < bArr.length; j += stepB) {
-        total += 1;
-        if (higher ? (aArr[i] > bArr[j]) : (aArr[i] < bArr[j])) wins += 1;
-        else if (Math.abs(aArr[i] - bArr[j]) < 1e-9) wins += 0.5;
-      }
-    }
-    return total ? wins / total : 0.5;
   }
 
-  function solveCrossovers(rows, minL = 50, maxL = 3000) {
+  function groupAgentSessions(samples) {
+    const groups = new Map();
+    for (const s of samples) {
+      if (!s.cascadeId || s.isAggregatedBucket) continue;
+      const key = JSON.stringify([s.accountScopeKey, s.source, s.cascadeId]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
+    }
+    return Array.from(groups.values(), calls => ({
+      steps: new Set(calls.map((s,i) => s.stepIndex ?? 'call-' + i)).size,
+      durations: calls.map(s => s.durationSec).filter(Number.isFinite),
+      tokens: sum(calls, s => s.inputTokens + s.cacheReadTokens + s.cacheCreationTokens + s.outputTokens),
+      cost: calls.every(priced) ? sum(calls, s => s.costUSD) : null
+    }));
+  }
+
+  function agentStats(sessions, threshold) {
+    const active = sessions.filter(s => s.steps >= threshold);
+    const delays = active.flatMap(s => s.durations);
+    const tail = safeStatObj(delays);
+    return {
+      n: active.length, steps: average(active.map(s => s.steps)), duration: average(delays),
+      cost: average(active.map(s => s.cost).filter(Number.isFinite)), tokens: average(active.map(s => s.tokens)),
+      p50: tail.n ? tail.p50 : null, p90: tail.n ? tail.p90 : null
+    };
+  }
+
+  function duelValues(m, rule, mode = 'streaming') {
+    return sortedNumbers(detail(m).map(s => {
+      if (rule === 'cost') return priced(s) && s.outputTokens > 0 ? 1e6 * s.costUSD / s.outputTokens : null;
+      if (rule === 'ttft') return pickTtft(s);
+      if (rule === 'tps') return pickRate(s, mode);
+      const speed = pickRate(s, 'streaming');
+      return speed && pickTtft(s) != null ? s.ttftSec + (rule === 'short200' ? 200 : 1500) / speed : null;
+    }));
+  }
+
+  // Two sorted distributions, all pairs, ties count as half a win.
+  function winRate(a, b, higher) {
+    if (!a.length || !b.length) return null;
+    let left = 0, right = 0, wins = 0;
+    for (const x of a) {
+      while (left < b.length && b[left] < x) left++;
+      while (right < b.length && b[right] <= x) right++;
+      wins += (left + right) / 2;
+    }
+    const p = wins / (a.length * b.length);
+    return higher ? p : 1 - p;
+  }
+
+  function calcWinProb(a,b,mode,rule) {
+    return winRate(duelValues(a,rule,mode), duelValues(b,rule,mode), rule === 'tps');
+  }
+
+  function solveCrossovers(rows, minL = 50, maxL = 4000) {
     const crosses = [];
     for (let i = 0; i < rows.length; i++) {
       for (let j = i + 1; j < rows.length; j++) {
@@ -2627,9 +2195,9 @@
         const b = rows[j];
         if (!(a.tps > 0) || !(b.tps > 0)) continue;
         const denom = (1 / a.tps) - (1 / b.tps);
-        if (Math.abs(denom) < 1e-6) continue;
+        if (Math.abs(denom) < 1e-12) continue;
         const L = (b.ttft - a.ttft) / denom;
-        if (L > minL + 20 && L < maxL - 20) {
+        if (L > minL && L < maxL) {
           const tAbs = a.ttft + L / a.tps;
           const fasterAfter = a.tps > b.tps ? a : b;
           const slowerAfter = a.tps > b.tps ? b : a;
@@ -2638,24 +2206,6 @@
       }
     }
     return crosses;
-  }
-
-  function computeParetoFlags(rows) {
-    return rows.map((a) => {
-      const dominated = rows.some((b) => {
-        if (b.m.id === a.m.id) return false;
-        const geAll = b.raw.tps >= a.raw.tps
-          && b.raw.ttft <= a.raw.ttft
-          && b.raw.stab >= a.raw.stab
-          && b.raw.ctx >= a.raw.ctx;
-        const gtOne = b.raw.tps > a.raw.tps
-          || b.raw.ttft < a.raw.ttft
-          || b.raw.stab > a.raw.stab
-          || b.raw.ctx > a.raw.ctx;
-        return geAll && gtOne;
-      });
-      return { ...a, isPareto: !dominated };
-    });
   }
 
   function formatModelFullLabel(m, copy) {
@@ -2699,49 +2249,53 @@
     return headerLines.join('\n');
   }
 
+
   const SPEED_COMPARE_CSS = `
     .ag-spd-root {
-      --spd-canvas: #0A0A0A;
-      --spd-surface: #121212;
-      --spd-card: #171717;
-      --spd-inset: #1E1E20;
-      --spd-plot: #0E0E0F;
-      --spd-border: #262626;
-      --spd-border-hover: #3A3A3D;
-      --spd-border-strong: #525257;
-      --spd-text: #F4F4F5;
-      --spd-text-sec: #9A9AA0;
-      --spd-text-muted: #707078;
-      --spd-tab-bg: #2A2A2E;
-      --spd-tab-border: rgba(255, 255, 255, 0.14);
-      --spd-tab-text: #FAFAFA;
-      --spd-tab-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-      --spd-grid: #202022;
-      --spd-float-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
-      --spd-row-hover: rgba(255, 255, 255, 0.035);
+      --spd-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --spd-canvas: #0D0E12;
+      --spd-surface: rgba(255, 255, 255, 0.022);
+      --spd-card: rgba(255, 255, 255, 0.03);
+      --spd-inset: rgba(255, 255, 255, 0.038);
+      --spd-plot: rgba(255, 255, 255, 0.018);
+      --spd-border: rgba(255, 255, 255, 0.07);
+      --spd-border-hover: rgba(255, 255, 255, 0.13);
+      --spd-border-strong: rgba(255, 255, 255, 0.22);
+      --spd-text: #F2F3F7;
+      --spd-text-sec: #A1A4B0;
+      --spd-text-muted: #767A87;
+      --spd-tab-bg: rgba(255, 255, 255, 0.095);
+      --spd-tab-border: rgba(255, 255, 255, 0.13);
+      --spd-tab-text: #FAFAFC;
+      --spd-tab-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+      --spd-card-shadow: none;
+      --spd-grid: rgba(255, 255, 255, 0.048);
+      --spd-float-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+      --spd-row-hover: rgba(255, 255, 255, 0.036);
       --spd-stripe-a: rgba(255, 255, 255, 0.14);
       --spd-stripe-b: rgba(255, 255, 255, 0.04);
+      --spd-bar-track-bg: rgba(255, 255, 255, 0.055);
+      --spd-bar-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
       position: relative;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 10px;
       container-type: inline-size;
       container-name: ag-spd-root;
       color: var(--spd-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
       font-size: 11.5px;
-      line-height: 1.42;
+      line-height: 1.44;
       box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
     }
     .ag-spd-root.is-dragging {
       user-select: none !important;
       -webkit-user-select: none !important;
       touch-action: none !important;
     }
-    .ag-spd-root.is-dragging .ag-spd-bar-fill,
     .ag-spd-root.is-dragging .ag-spd-date-fill,
-    .ag-spd-root.is-dragging .ag-spd-date-thumb,
-    .ag-spd-root.is-dragging .ag-spd-wf-ttft,
-    .ag-spd-root.is-dragging .ag-spd-wf-gen {
+    .ag-spd-root.is-dragging .ag-spd-date-thumb {
       transition: none !important;
     }
     .ag-spd-root *, .ag-spd-root *::before, .ag-spd-root *::after { box-sizing: border-box; }
@@ -2777,48 +2331,57 @@
     }
     .ag-spd-root[data-theme="light"],
     [data-ag-page-theme="light"] .ag-spd-root {
-      --spd-canvas: #F2F2F3;
-      --spd-surface: #F8F8F9;
+      --spd-canvas: #F2F4F8;
+      --spd-surface: #F6F7F9;
       --spd-card: #FFFFFF;
-      --spd-inset: #F1F1F4;
-      --spd-plot: #FAFAFB;
-      --spd-border: #E4E4E7;
-      --spd-border-hover: #D0D0D6;
-      --spd-border-strong: #A1A1AA;
-      --spd-text: #111111;
-      --spd-text-sec: #5E5E66;
-      --spd-text-muted: #767680;
+      --spd-inset: rgba(15, 23, 42, 0.036);
+      --spd-plot: #FAFBFC;
+      --spd-border: rgba(15, 23, 42, 0.075);
+      --spd-border-hover: rgba(15, 23, 42, 0.15);
+      --spd-border-strong: rgba(15, 23, 42, 0.28);
+      --spd-text: #111318;
+      --spd-text-sec: #575D6B;
+      --spd-text-muted: #7B8190;
       --spd-tab-bg: #FFFFFF;
-      --spd-tab-border: #DCDCE0;
-      --spd-tab-text: #111111;
-      --spd-tab-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-      --spd-grid: #EAEAEF;
-      --spd-float-shadow: 0 14px 36px rgba(0, 0, 0, 0.14);
-      --spd-row-hover: rgba(0, 0, 0, 0.025);
-      --spd-stripe-a: rgba(0, 0, 0, 0.13);
-      --spd-stripe-b: rgba(0, 0, 0, 0.04);
+      --spd-tab-border: rgba(15, 23, 42, 0.1);
+      --spd-tab-text: #111318;
+      --spd-tab-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --spd-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+      --spd-grid: rgba(15, 23, 42, 0.055);
+      --spd-float-shadow: 0 14px 36px rgba(15, 23, 42, 0.13);
+      --spd-row-hover: rgba(15, 23, 42, 0.025);
+      --spd-stripe-a: rgba(15, 23, 42, 0.12);
+      --spd-stripe-b: rgba(15, 23, 42, 0.035);
+      --spd-bar-track-bg: rgba(15, 23, 42, 0.06);
+      --spd-bar-track-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.05);
     }
     .ag-spd-mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    .ag-spd-num {
+      font-family: inherit;
       font-variant-numeric: tabular-nums;
     }
     .ag-spd-panel {
       background: var(--spd-surface);
       border: 1px solid var(--spd-border);
-      border-radius: 10px;
+      border-radius: 12px;
+      box-shadow: var(--spd-card-shadow);
     }
     .ag-spd-card {
       background: var(--spd-card);
       border: 1px solid var(--spd-border);
-      border-radius: 9px;
+      border-radius: 10px;
+      box-shadow: var(--spd-card-shadow);
     }
     .ag-spd-inset {
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
-      border-radius: 7px;
+      border-radius: 8px;
     }
     .ag-spd-topbar {
-      padding: 10px 14px;
+      padding: 11px 15px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -2826,12 +2389,12 @@
       gap: 8px 12px;
     }
     .ag-spd-basis-bar {
-      padding: 7px 14px;
+      padding: 8px 15px;
       border-top: 1px solid var(--spd-border);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 6px 12px;
+      gap: 6px 10px;
       font-size: 11px;
       color: var(--spd-text-sec);
     }
@@ -2839,7 +2402,7 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
@@ -2864,7 +2427,7 @@
       overflow: hidden;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
-      border-radius: 7px;
+      border-radius: 8px;
       flex-wrap: nowrap;
     }
     .ag-spd-seg-indicator {
@@ -2874,7 +2437,7 @@
       width: 0;
       height: 0;
       box-sizing: border-box;
-      border-radius: 5px;
+      border-radius: 6px;
       background: var(--spd-tab-bg);
       border: 1px solid var(--spd-tab-border);
       box-shadow: var(--spd-tab-shadow);
@@ -2882,7 +2445,7 @@
       z-index: 0;
       opacity: 0;
       will-change: transform, width, height, opacity;
-      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+      transition: transform 200ms var(--spd-ease-out), width 200ms var(--spd-ease-out), height 200ms var(--spd-ease-out), opacity 160ms ease;
     }
     .ag-spd-seg-btn {
       position: relative;
@@ -2891,14 +2454,17 @@
       border: 1px solid transparent;
       background: transparent;
       color: var(--spd-text-sec);
-      padding: 4px 9px;
-      border-radius: 5px;
-      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
-      transition: color 160ms ease, opacity 160ms ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: color 150ms ease, opacity 150ms ease;
     }
     .ag-spd-seg-btn:hover { color: var(--spd-text); }
     .ag-spd-seg-btn.is-active {
@@ -2918,7 +2484,7 @@
       align-items: center;
       gap: 5px;
       padding: 5px 10px;
-      border-radius: 7px;
+      border-radius: 8px;
       border: 1px solid var(--spd-border);
       background: var(--spd-inset);
       color: var(--spd-text);
@@ -2927,104 +2493,44 @@
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms var(--spd-ease-out);
     }
-    .ag-spd-btn:hover { border-color: var(--spd-border-hover); }
+    .ag-spd-btn:hover {
+      border-color: var(--spd-border-hover);
+      background: var(--spd-row-hover);
+    }
+    .ag-spd-btn:active {
+      transform: scale(0.975);
+    }
     .ag-spd-btn-accent {
       background: #10B981;
-      color: #0A0A0A;
+      color: #071A12;
       border-color: transparent;
       font-weight: 600;
     }
+    .ag-spd-btn-accent:hover {
+      background: #0EA572;
+      border-color: transparent;
+    }
     .ag-spd-input {
-      padding: 5px 9px;
-      border-radius: 7px;
+      padding: 5px 10px;
+      border-radius: 8px;
       border: 1px solid var(--spd-border);
       background: var(--spd-inset);
       color: var(--spd-text);
       font-size: 11.5px;
       outline: none;
       font-family: inherit;
+      transition: border-color 150ms ease, background-color 150ms ease;
     }
     .ag-spd-input:focus,
     .ag-spd-input:focus-visible {
       outline: none;
       box-shadow: none;
-      border-color: var(--spd-border);
+      border-color: var(--spd-border-hover);
     }
-    /* 分组导航：宽屏双层胶囊，窄屏紧凑下拉 */
-    .ag-spd-nav-wide {
-      padding: 8px 12px 10px;
-      border-top: 1px solid var(--spd-border);
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-    .ag-spd-group-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-    .ag-spd-group-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 11px;
-      border-radius: 999px;
-      border: 1px solid var(--spd-border);
-      background: var(--spd-inset);
-      color: var(--spd-text-sec);
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .ag-spd-group-pill:hover { color: var(--spd-text); border-color: var(--spd-border-hover); }
-    .ag-spd-group-pill.is-active {
-      background: rgba(16, 185, 129, 0.14);
-      border-color: rgba(16, 185, 129, 0.55);
-      color: #10B981;
-    }
-    .ag-spd-subview-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 5px;
-    }
-    .ag-spd-view-tab {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 5px 10px;
-      border-radius: 7px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--spd-text-sec);
-      font-size: 11.5px;
-      font-weight: 500;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .ag-spd-view-tab:hover { color: var(--spd-text); background: var(--spd-row-hover); }
-    .ag-spd-view-tab.is-active {
-      background: var(--spd-tab-bg);
-      border-color: var(--spd-tab-border);
-      color: var(--spd-tab-text);
-      box-shadow: var(--spd-tab-shadow);
-      font-weight: 600;
-    }
-    .ag-spd-nav-compact {
-      padding: 8px 12px;
-      border-top: 1px solid var(--spd-border);
-      display: none;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-      gap: 8px;
-      align-items: center;
-    }
-    .ag-spd-root[data-layout="compact"] .ag-spd-nav-wide { display: none; }
-    .ag-spd-root[data-layout="compact"] .ag-spd-nav-compact { display: grid; }
     .ag-spd-dock {
-      padding: 10px 14px;
+      padding: 10px 15px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -3044,18 +2550,16 @@
     }
     .ag-spd-chips {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: 6px;
-      max-height: 92px;
-      overflow-y: auto;
-      padding-right: 4px;
+      padding: 2px 4px 2px 0;
     }
     .ag-spd-chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 3px 8px;
+      padding: 4px 9px;
       border-radius: 999px;
       background: var(--spd-inset);
       border: 1px solid var(--spd-border);
@@ -3063,18 +2567,24 @@
       color: var(--spd-text);
       flex-shrink: 0;
       white-space: nowrap;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .ag-spd-chip:hover {
+      border-color: var(--spd-border-hover);
+      background: var(--spd-row-hover);
     }
     .ag-spd-chip.is-base {
-      border-color: var(--spd-border-hover);
-      background: rgba(16, 185, 129, 0.09);
+      border-color: rgba(16, 185, 129, 0.36);
+      background: rgba(16, 185, 129, 0.08);
       box-shadow: inset 2px 0 0 #10B981;
     }
     .ag-spd-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       flex-shrink: 0;
       display: inline-block;
+      box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 16%, transparent);
     }
     .ag-spd-chip-x {
       border: none;
@@ -3084,248 +2594,19 @@
       font-size: 11px;
       padding: 0 2px;
       line-height: 1;
+      transition: color 140ms ease;
     }
     .ag-spd-chip-x:hover { color: var(--spd-text); }
-    .ag-spd-workspace {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .ag-spd-view-card {
-      padding: 12px 14px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .ag-spd-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .ag-spd-toolbar-left, .ag-spd-toolbar-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-    .ag-spd-check {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11.5px;
-      color: var(--spd-text-sec);
-      cursor: pointer;
-      user-select: none;
-    }
-    .ag-spd-check input { accent-color: #10B981; cursor: pointer; }
-    .ag-spd-split {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 305px;
-      gap: 12px;
-      align-items: start;
-    }
-    .ag-spd-root[data-layout="compact"] .ag-spd-split { grid-template-columns: 1fr; }
-    @container ag-spd-root (max-width: 820px) {
-      .ag-spd-split { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 1060px) {
-      .ag-spd-split { grid-template-columns: 1fr; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ag-spd-bar-fill,
-      .ag-spd-date-fill,
-      .ag-spd-date-thumb,
-      .ag-spd-wf-ttft,
-      .ag-spd-wf-gen { transition: none !important; }
-    }
-    .ag-spd-plot {
-      background: var(--spd-plot);
-      border: 1px solid var(--spd-border);
-      border-radius: 9px;
-      padding: 10px;
-      overflow: hidden;
-      position: relative;
-    }
-    .ag-spd-scroll-box {
-      overflow: auto;
-      max-height: 520px;
-      border: 1px solid var(--spd-border);
-      border-radius: 8px;
-      background: var(--spd-plot);
-    }
-    .ag-spd-matrix-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 11px;
-    }
-    .ag-spd-matrix-table th, .ag-spd-matrix-table td {
-      border: 1px solid var(--spd-border);
-      padding: 7px 6px;
-      text-align: center;
-      white-space: nowrap;
-    }
-    .ag-spd-matrix-table thead th {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--spd-surface);
-      color: var(--spd-text-sec);
-      font-weight: 600;
-    }
-    .ag-spd-matrix-table tbody th {
-      position: sticky;
-      left: 0;
-      z-index: 1;
-      background: var(--spd-surface);
-      text-align: left;
-      padding: 7px 10px;
-      font-weight: 600;
-    }
-    .ag-spd-matrix-cell { cursor: pointer; }
-    .ag-spd-matrix-cell:hover { outline: 2px solid var(--spd-text); outline-offset: -2px; }
-    .ag-spd-matrix-cell.is-duel { outline: 2px solid #10B981; outline-offset: -2px; }
-    .ag-spd-hm-table {
-      width: 100%;
-      min-width: 780px;
-      border-collapse: separate;
-      border-spacing: 3px;
-      font-size: 11px;
-      padding: 6px;
-    }
-    .ag-spd-hm-cell {
-      height: 22px;
-      border-radius: 4px;
-      cursor: pointer;
-    }
-    .ag-spd-hm-cell.is-hi { outline: 2px solid var(--spd-text); }
-    .ag-spd-wf-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 500px;
-      overflow-y: auto;
-    }
-    .ag-spd-wf-row {
-      display: grid;
-      grid-template-columns: 205px minmax(0, 1fr) 172px;
-      align-items: center;
-      gap: 10px;
-      padding: 7px 10px;
-      border-radius: 8px;
-      background: var(--spd-card);
-      border: 1px solid var(--spd-border);
-    }
-    .ag-spd-wf-row.is-base { border-color: rgba(16, 185, 129, 0.5); }
-    .ag-spd-root[data-layout="compact"] .ag-spd-wf-row { grid-template-columns: 1fr; gap: 6px; }
-    .ag-spd-wf-track {
-      position: relative;
-      height: 24px;
-      border-radius: 6px;
-      background: var(--spd-plot);
-      border: 1px solid var(--spd-border);
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-    }
-    .ag-spd-wf-ttft {
-      height: 100%;
-      background: repeating-linear-gradient(-45deg, var(--spd-stripe-a), var(--spd-stripe-a) 5px, var(--spd-stripe-b) 5px, var(--spd-stripe-b) 10px);
-      border-right: 1px solid var(--spd-border-strong);
-    }
-    .ag-spd-wf-gen { height: 100%; opacity: 0.9; border-radius: 0 4px 4px 0; }
-    .ag-spd-kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .ag-spd-root[data-layout="compact"] .ag-spd-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ag-spd-kpi {
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--spd-card);
-      border: 1px solid var(--spd-border);
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .ag-spd-sc-table {
-      width: 100%;
-      min-width: 920px;
-      border-collapse: collapse;
-      font-size: 11.5px;
-    }
-    .ag-spd-sc-table thead th {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--spd-surface);
-      border-bottom: 1px solid var(--spd-border);
-      padding: 8px 10px;
-      text-align: right;
-      font-weight: 600;
-      color: var(--spd-text-sec);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .ag-spd-sc-table thead th:first-child,
-    .ag-spd-sc-table thead th:nth-child(2) { text-align: left; }
-    .ag-spd-sc-table thead th.is-sorted { color: #10B981; }
-    .ag-spd-sc-table tbody td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--spd-border);
-      text-align: right;
-      white-space: nowrap;
-    }
-    .ag-spd-sc-table tbody td:first-child,
-    .ag-spd-sc-table tbody td:nth-child(2) { text-align: left; }
-    .ag-spd-sc-table tbody tr:hover { background: var(--spd-row-hover); }
-    .ag-spd-sc-table tbody tr.is-base { background: rgba(16, 185, 129, 0.07); }
-    .ag-spd-empty {
-      padding: 44px 20px;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      color: var(--spd-text-sec);
-    }
-    .ag-spd-backdrop {
-      position: fixed;
-      inset: 0;
-      -webkit-app-region: no-drag;
-      app-region: no-drag;
-      background: rgba(0, 0, 0, 0.6);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 60;
-      padding: 16px;
-    }
-    .ag-spd-backdrop.is-open { display: flex; }
-    .ag-spd-modal {
-      width: min(680px, 100%);
-      background: var(--spd-surface);
-      border: 1px solid var(--spd-border-hover);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: var(--spd-float-shadow);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      color: var(--spd-text);
-    }
     .ag-spd-tooltip {
       position: fixed;
       left: 0;
       top: 0;
       pointer-events: none;
       z-index: 80;
-      background: var(--spd-card);
+      background: var(--spd-canvas);
       border: 1px solid var(--spd-border-hover);
-      border-radius: 8px;
-      padding: 8px 10px;
+      border-radius: 10px;
+      padding: 8px 11px;
       font-size: 11.5px;
       color: var(--spd-text);
       box-shadow: var(--spd-float-shadow);
@@ -3339,8 +2620,8 @@
       bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
-      background: var(--spd-card);
-      border: 1px solid #10B981;
+      background: var(--spd-canvas);
+      border: 1px solid rgba(16, 185, 129, 0.55);
       color: var(--spd-text);
       padding: 7px 14px;
       border-radius: 999px;
@@ -3381,8 +2662,8 @@
       max-width: 248px;
       padding: 0 9px 0 11px;
       border-radius: 8px;
-      border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
-      background: var(--secondary, rgba(255, 255, 255, 0.05));
+      border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+      background: var(--secondary, rgba(255, 255, 255, 0.045));
       color: var(--foreground, #ececef);
       font-family: inherit;
       font-size: 12px;
@@ -3404,20 +2685,20 @@
     .ag-spd-select-trigger:focus-visible,
     .ag-spd-select-trigger[aria-expanded="true"] {
       outline: none;
-      border-color: color-mix(in srgb, var(--foreground, #ffffff) 32%, transparent);
+      border-color: color-mix(in srgb, var(--foreground, #ffffff) 30%, transparent);
       background: color-mix(in srgb, var(--foreground, #ffffff) 10%, transparent);
       box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground, #ffffff) 10%, transparent);
     }
     .ag-spd-root[data-theme="light"] .ag-ph-select-trigger,
     [data-ag-page-theme="light"] .ag-spd-root .ag-ph-select-trigger {
-      background: rgba(255, 255, 255, 0.78);
-      border-color: rgba(9, 9, 11, 0.14);
-      color: #18181b;
+      background: rgba(255, 255, 255, 0.86);
+      border-color: rgba(15, 23, 42, 0.12);
+      color: #111318;
     }
     .ag-spd-root[data-theme="light"] .ag-ph-select-trigger:hover,
     [data-ag-page-theme="light"] .ag-spd-root .ag-ph-select-trigger:hover {
       background: #ffffff;
-      border-color: rgba(9, 9, 11, 0.24);
+      border-color: rgba(15, 23, 42, 0.22);
     }
     .ag-spd-root[data-theme="light"] .ag-ph-select-trigger:focus-visible,
     .ag-spd-root[data-theme="light"] .ag-ph-select-trigger[aria-expanded="true"],
@@ -3425,8 +2706,8 @@
     [data-ag-page-theme="light"] .ag-spd-root .ag-ph-select-trigger[aria-expanded="true"] {
       outline: none;
       background: #ffffff;
-      border-color: rgba(9, 9, 11, 0.32);
-      box-shadow: 0 0 0 2px rgba(9, 9, 11, 0.08);
+      border-color: rgba(15, 23, 42, 0.30);
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
     }
     .ag-spd-root .ag-ph-select-label {
       min-width: 0;
@@ -3441,7 +2722,7 @@
       height: 13px;
       flex: 0 0 13px;
       color: var(--muted-foreground, #9a9aa6);
-      transition: transform 180ms cubic-bezier(0.22, 1.12, 0.36, 1), color 140ms ease;
+      transition: transform 180ms var(--spd-ease-out), color 140ms ease;
     }
     .ag-spd-root .ag-ph-select-trigger[aria-expanded="true"] .ag-ph-select-caret {
       transform: rotate(180deg);
@@ -3449,7 +2730,7 @@
     }
     .ag-spd-root[data-theme="light"] .ag-ph-select-trigger[aria-expanded="true"] .ag-ph-select-caret,
     [data-ag-page-theme="light"] .ag-spd-root .ag-ph-select-trigger[aria-expanded="true"] .ag-ph-select-caret {
-      color: #18181b;
+      color: #111318;
     }
     /* 共用标准弹层（单选下拉 & 分档模型多选选择器，复用 #ag-themed-select-menu 规范） */
     .ag-spd-floating-menu {
@@ -3471,14 +2752,14 @@
       backdrop-filter: blur(18px) saturate(1.25);
       color: #f4f4f6;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
       font-size: 12px;
-      animation: agSpdMenuPopIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
+      animation: agSpdMenuPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
     .ag-spd-floating-menu[data-theme="light"] {
-      border-color: rgba(9, 9, 11, 0.11);
-      background: rgba(255, 255, 255, 0.95);
-      color: #18181b;
+      border-color: rgba(15, 23, 42, 0.11);
+      background: rgba(255, 255, 255, 0.96);
+      color: #111318;
       box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     @keyframes agSpdMenuPopIn {
@@ -3502,10 +2783,10 @@
       pointer-events: none;
       opacity: 0;
       will-change: transform;
-      transition: transform 130ms cubic-bezier(0.2, 0, 0, 1), opacity 110ms ease;
+      transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), opacity 110ms ease;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-pill {
-      background: rgba(9, 9, 11, 0.075);
+      background: rgba(15, 23, 42, 0.075);
     }
     .ag-spd-floating-menu .ag-ts-opt {
       position: relative;
@@ -3530,7 +2811,7 @@
       transition: color 120ms ease;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt {
-      color: rgba(24, 24, 27, 0.82);
+      color: rgba(17, 19, 24, 0.82);
     }
     .ag-spd-floating-menu .ag-ts-opt.is-highlighted,
     .ag-spd-floating-menu .ag-ts-opt:hover {
@@ -3573,7 +2854,7 @@
       user-select: none;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-group-hd {
-      color: rgba(24, 24, 27, 0.52);
+      color: rgba(17, 19, 24, 0.52);
     }
     /* 分档模型多选选择器内部样式 */
     .ag-spd-picker-popover {
@@ -3595,7 +2876,7 @@
       width: 100%;
       height: 28px;
       padding: 0 9px;
-      border-radius: 7px;
+      border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.06);
       color: inherit;
@@ -3610,8 +2891,8 @@
       box-shadow: none;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-search {
-      border-color: rgba(9, 9, 11, 0.14);
-      background: rgba(9, 9, 11, 0.04);
+      border-color: rgba(15, 23, 42, 0.14);
+      background: rgba(15, 23, 42, 0.04);
     }
     .ag-spd-picker-groups {
       display: flex;
@@ -3631,8 +2912,8 @@
       background: rgba(255, 255, 255, 0.03);
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-row {
-      border-color: rgba(9, 9, 11, 0.09);
-      background: rgba(9, 9, 11, 0.025);
+      border-color: rgba(15, 23, 42, 0.09);
+      background: rgba(15, 23, 42, 0.025);
     }
     .ag-spd-picker-row-top {
       display: flex;
@@ -3661,7 +2942,7 @@
       background: transparent;
       color: inherit;
       opacity: 0.78;
-      border-radius: 5px;
+      border-radius: 6px;
       padding: 2px 6px;
       font-size: 10.5px;
       cursor: pointer;
@@ -3669,10 +2950,10 @@
     }
     .ag-spd-picker-mini-btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-mini-btn {
-      border-color: rgba(9, 9, 11, 0.14);
+      border-color: rgba(15, 23, 42, 0.14);
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-picker-mini-btn:hover {
-      background: rgba(9, 9, 11, 0.06);
+      background: rgba(15, 23, 42, 0.06);
     }
     .ag-spd-picker-tiers {
       display: flex;
@@ -3696,8 +2977,8 @@
       transition: background-color 120ms ease, border-color 120ms ease;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-spd-tier-pill {
-      border-color: rgba(9, 9, 11, 0.14);
-      background: rgba(9, 9, 11, 0.03);
+      border-color: rgba(15, 23, 42, 0.14);
+      background: rgba(15, 23, 42, 0.03);
     }
     .ag-spd-tier-pill[aria-pressed="true"] {
       border-color: rgba(16, 185, 129, 0.65);
@@ -3713,12 +2994,12 @@
       opacity: 0.72;
       font-variant-numeric: tabular-nums;
     }
-    /* 双柄日期区间滑条 */
+    /* 双柄日期区间滑条（顶部第一层，柔美 7px 槽 + 16px 白芯翡翠光环圆柄） */
     .ag-spd-date-panel {
-      padding: 9px 12px;
+      padding: 11px 15px 10px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
     .ag-spd-date-top {
       display: flex;
@@ -3730,35 +3011,42 @@
     .ag-spd-date-custom {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       flex-wrap: wrap;
     }
     .ag-spd-date-input {
-      height: 26px;
-      padding: 0 7px;
-      border-radius: 6px;
+      height: 27px;
+      padding: 0 8px;
+      border-radius: 8px;
       border: 1px solid var(--spd-border);
       background: var(--spd-inset);
       color: var(--spd-text);
+      color-scheme: dark;
       font-size: 11px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
       outline: none;
+      transition: border-color 150ms ease;
+    }
+    .ag-spd-root[data-theme="light"] .ag-spd-date-input,
+    [data-ag-page-theme="light"] .ag-spd-root .ag-spd-date-input {
+      color-scheme: light;
     }
     .ag-spd-date-input:focus,
     .ag-spd-date-input:focus-visible {
       outline: none;
       box-shadow: none;
-      border-color: var(--spd-border);
+      border-color: var(--spd-border-hover);
     }
     .ag-spd-date-slider-wrap {
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      padding: 2px 4px 0;
+      gap: 5px;
+      padding: 2px 6px 0;
     }
     .ag-spd-date-track {
       position: relative;
-      height: 24px;
+      height: 26px;
       display: flex;
       align-items: center;
       cursor: pointer;
@@ -3768,160 +3056,78 @@
     .ag-spd-date-rail {
       position: relative;
       width: 100%;
-      height: 6px;
+      height: 7px;
       border-radius: 999px;
-      background: var(--spd-inset);
-      border: 1px solid var(--spd-border);
+      background: var(--spd-bar-track-bg);
+      box-shadow: var(--spd-bar-track-shadow);
       overflow: visible;
     }
     .ag-spd-date-fill {
       position: absolute;
       left: 0;
-      top: -1px;
-      bottom: -1px;
+      top: 0;
+      bottom: 0;
       width: 100%;
       border-radius: 999px;
-      background: linear-gradient(90deg, rgba(16, 185, 129, 0.52), rgba(16, 185, 129, 0.92));
-      cursor: grab;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.62), rgba(52, 211, 153, 0.94));
+      cursor: pointer;
       transform-origin: 0 50%;
       will-change: transform;
-      transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 150ms var(--spd-ease-out), width 150ms var(--spd-ease-out);
     }
-    .ag-spd-date-fill:active { cursor: grabbing; }
+    .ag-spd-root.is-panning-range .ag-spd-date-fill { cursor: grabbing; }
     .ag-spd-date-thumb {
       position: absolute;
       left: 0;
       top: 50%;
-      width: 14px;
-      height: 14px;
-      margin-top: -7px;
+      width: 16px;
+      height: 16px;
+      margin-top: -8px;
       border-radius: 50%;
-      background: #10B981;
-      border: 2px solid var(--spd-card);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+      background: #FFFFFF;
+      border: 2.5px solid #10B981;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34);
       cursor: ew-resize;
       outline: none;
       touch-action: none;
       z-index: 2;
       will-change: transform;
-      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 150ms var(--spd-ease-out), box-shadow 150ms ease;
     }
-    .ag-spd-date-thumb:hover {
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
+    .ag-spd-date-thumb:hover,
+    .ag-spd-date-thumb.is-active-thumb {
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22), 0 2px 6px rgba(0, 0, 0, 0.32);
     }
     .ag-spd-date-thumb:focus-visible {
       outline: 2px solid rgba(16, 185, 129, 0.85);
       outline-offset: 1px;
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.24);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22), 0 2px 6px rgba(0, 0, 0, 0.32);
     }
     .ag-spd-date-axis {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 10px;
-      color: var(--spd-text-muted);
-    }
-    /* 首屏本机实测速览 */
-    .ag-spd-hero {
-      padding: 11px 13px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .ag-spd-hero-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .ag-spd-hero-kpis {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 7px;
-    }
-    .ag-spd-root[data-layout="compact"] .ag-spd-hero-kpis {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .ag-spd-hero-kpi {
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: var(--spd-card);
-      border: 1px solid var(--spd-border);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-    }
-    .ag-spd-hero-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .ag-spd-hero-row {
-      display: grid;
-      grid-template-columns: minmax(150px, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
-      gap: 10px;
-      align-items: center;
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: var(--spd-card);
-      border: 1px solid var(--spd-border);
-    }
-    .ag-spd-hero-row.is-base {
-      border-color: var(--spd-border-hover);
-      box-shadow: inset 2px 0 0 rgba(16, 185, 129, 0.72);
-    }
-    .ag-spd-hero-row.is-zero { border-style: dashed; opacity: 0.72; }
-    .ag-spd-root[data-layout="compact"] .ag-spd-hero-row {
-      grid-template-columns: 1fr;
-      gap: 6px;
-    }
-    .ag-spd-scale-head {
-      display: grid;
-      grid-template-columns: minmax(150px, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
-      gap: 10px;
-      padding: 0 10px;
-      font-size: 10px;
-      color: var(--spd-text-muted);
-    }
-    .ag-spd-root[data-layout="compact"] .ag-spd-scale-head { display: none; }
-    .ag-spd-scale-ticks {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .ag-spd-bar-box {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-    }
-    .ag-spd-bar-meta {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 6px;
       font-size: 10.5px;
+      color: var(--spd-text-muted);
     }
     .ag-spd-bar-track {
       position: relative;
-      height: 16px;
-      border-radius: 5px;
-      background: var(--spd-plot);
-      border: 1px solid var(--spd-border);
+      height: 9px;
+      border-radius: 999px;
+      background: var(--spd-bar-track-bg);
+      border: none;
+      box-shadow: var(--spd-bar-track-shadow);
       overflow: hidden;
       cursor: crosshair;
       touch-action: pan-y;
       outline: none;
     }
     .ag-spd-bar-track:hover {
-      border-color: var(--spd-border-strong);
+      box-shadow: inset 0 0 0 1px var(--spd-border-hover), var(--spd-bar-track-shadow);
     }
     .ag-spd-bar-track:focus-visible {
-      border-color: var(--spd-border-strong);
       outline: 2px solid rgba(16, 185, 129, 0.65);
-      outline-offset: -2px;
+      outline-offset: -1px;
     }
     .ag-spd-bar-grid {
       position: absolute;
@@ -3933,11 +3139,11 @@
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 4px;
-      opacity: 0.88;
-      transform-origin: 0 50%;
-      will-change: transform, opacity;
-      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+      border-radius: 999px;
+      opacity: 0.94;
+      clip-path: inset(0 calc(100% - var(--fill-pct, 0%)) 0 0 round 999px);
+      will-change: clip-path, transform, opacity;
+      transition: clip-path 220ms var(--spd-ease-out), transform 220ms var(--spd-ease-out), opacity 180ms ease;
     }
     .ag-spd-bar-cursor {
       position: absolute;
@@ -3953,147 +3159,91 @@
       transition: opacity 120ms ease;
     }
     .ag-spd-bar-track.is-inspecting .ag-spd-bar-cursor { opacity: 0.85; }
-    .ag-spd-tag {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-size: 9.5px;
-      font-weight: 600;
-      border: 1px solid var(--spd-border);
-      background: var(--spd-inset);
-      color: var(--spd-text-sec);
-      white-space: nowrap;
-    }
-    .ag-spd-tag-measured {
-      border-color: rgba(16, 185, 129, 0.45);
-      background: rgba(16, 185, 129, 0.12);
-      color: #10B981;
-    }
-    .ag-spd-tag-est {
-      border-color: rgba(249, 115, 22, 0.45);
-      background: rgba(249, 115, 22, 0.12);
-      color: #F97316;
-    }
     .ag-spd-chip.is-zero {
       border-style: dashed;
       opacity: 0.72;
     }
-    /* 顶部醒目深入分析实验室入口卡与平滑高度展开容器 */
-    .ag-spd-deep-card {
-      border-color: rgba(16, 185, 129, 0.28);
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, var(--spd-surface) 58%);
+
+    .ag-spd-root { --accent:#35d5aa; font-variant-numeric:tabular-nums; font-size:13px }
+    .ag-spd-root[data-theme="light"] { --accent:#04765d }
+    .ag-spd-root button, .ag-spd-root input { font-family:inherit; font-variant-numeric:inherit }
+    .ag-spd-root .ag-spd-seg { flex-wrap:wrap; max-width:100% }
+    .ag-spd-root .ag-spd-seg-btn { font-size:12px; min-height:30px }
+    .ag-spd-root .ag-spd-btn { font-size:12px }
+    .ag-spd-root button:disabled { opacity:.5; cursor:default }
+    .ag-spd-root .ag-spd-chip { flex-shrink:0 }
+    .ag-spd-root .ag-spd-dock-actions { min-width:0; max-width:100% }
+    .ag-spd-root .ag-spd-input { width:min(220px,100%) }
+    .ag-spd-root .ag-spd-chip.is-base, .ag-spd-root .is-match { color:var(--accent); border-color:var(--accent) }
+    .ag-spd-stage { padding:16px; min-width:0 }
+    .ag-spd-stage .ag-spd-nav { width:100%; gap:4px; padding:4px; border-radius:12px }
+    .ag-spd-nav .ag-spd-seg-btn { justify-content:center; flex:1 0 auto; font-size:13px; min-height:38px; font-weight:600 }
+    .ag-spd-nav .ag-spd-seg-indicator { background:rgba(16,185,129,.14); border-color:rgba(16,185,129,.35); border-radius:8px }
+    .ag-spd-nav .ag-spd-seg-btn.is-active { color:var(--accent) }
+    .ag-spd-stage .ag-spd-topbar { padding:16px 0 12px }
+    .ag-spd-stage .ag-spd-basis-bar { padding:9px 0; border-bottom:1px solid var(--spd-border); margin-bottom:14px }
+    .ag-spd-workspace { min-width:0 }
+    .ag-spd-stack { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:12px; min-width:0 }
+    .ag-spd-inline, .ag-spd-toolbar-left { display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-width:0 }
+    .ag-spd-note { color:var(--spd-text-sec); font-size:12px; line-height:1.7 }
+    .ag-spd-split { display:grid; gap:22px; grid-template-columns:minmax(0,1fr) minmax(300px,26%); align-items:start }
+    .ag-spd-half { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+    .ag-spd-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+    .ag-spd-kpis > div { padding:14px 16px; color:var(--spd-text-sec); overflow-wrap:anywhere }
+    .ag-spd-kpis strong { display:block; font-size:clamp(17px,1.5cqw,26px); line-height:1.6; font-weight:650; color:var(--spd-text); letter-spacing:-.025em }
+    .ag-spd-line { display:grid; grid-template-columns:minmax(180px,1.35fr) repeat(var(--cols,4),minmax(0,1fr)); align-items:center; gap:20px; padding:14px 12px; border-bottom:1px solid var(--spd-border); overflow-wrap:anywhere }
+    .ag-spd-line:hover { background:var(--spd-row-hover) }
+    .ag-spd-line b { font-weight:600 }
+    .ag-spd-line small { color:var(--spd-text-sec); display:block; font-size:11.5px; margin-bottom:5px }
+    .ag-spd-line strong { float:right; font-size:13px; color:var(--spd-text) }
+    .ag-spd-name { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; overflow-wrap:anywhere }
+    .ag-spd-name i { background:var(--c); width:9px; height:9px; border-radius:50%; flex:none; box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent) }
+    .ag-spd-name em { font-style:normal; font-weight:500; color:var(--spd-text-sec); min-width:24px }
+    .ag-spd-root .ag-spd-legend { display:flex; flex-wrap:wrap; gap:8px; padding:12px 0 0 }
+    .ag-spd-root .ag-spd-legend button { padding:7px 10px; border-radius:20px; font-size:12px; white-space:normal; height:auto }
+    .ag-spd-root [data-series] { transition:opacity 140ms ease,filter 140ms ease,transform 140ms ease }
+    .ag-spd-root [data-series].is-muted { opacity:.22 }
+    .ag-spd-root [data-series].is-lit { border-color:var(--c); filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c) 40%,transparent)) }
+    .ag-spd-chart circle { transform-origin:center; transform-box:fill-box; transition:transform 140ms ease }
+    .ag-spd-chart .is-lit circle { transform:scale(1.25) }
+    .ag-spd-chart .is-lit path { stroke-width:3.5px }
+    .ag-spd-chart { display:block; width:100%; overflow:visible; color:var(--spd-text-sec) }
+    .ag-spd-chart text { font:11.5px "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; fill:currentColor; pointer-events:none }
+    .ag-spd-chart [data-series] { cursor:pointer }
+    .ag-spd-range { appearance:none; flex:1; min-width:120px; height:8px; border-radius:9px; margin:12px 6px; cursor:pointer; touch-action:none; background:linear-gradient(to right,#10b981 var(--pct),var(--spd-border-hover) var(--pct)) }
+    .ag-spd-range::-webkit-slider-thumb { appearance:none; width:18px; height:18px; background:white; border-radius:50%; border:3px solid #10b981; box-shadow:0 1px 6px #0003; cursor:ew-resize }
+    .ag-spd-stage output { font-weight:650; min-width:84px; color:var(--accent); font-size:16px; text-align:right }
+    .ag-spd-stage .ag-spd-bar-fill { background:var(--c); clip-path:inset(0 var(--right,0%) 0 var(--left,0%) round 9px) }
+    .ag-spd-stage .ag-spd-mini { padding:10px 2px; border-bottom:1px solid var(--spd-border); overflow-wrap:anywhere }
+    .ag-spd-mini .ag-spd-name { flex:1 }
+    .ag-spd-mini .ag-spd-bar-track { margin-top:8px; cursor:default }
+    .ag-spd-mini [data-progress] { transition:none }
+    .ag-spd-mini.is-waiting .ag-spd-name i { animation:agSpdPulse .8s ease infinite alternate }
+    .ag-spd-matrix { display:grid; gap:4px; align-items:center; min-width:0 }
+    .ag-spd-matrix .ag-spd-btn { justify-content:center; width:100%; padding:0; min-width:0; height:36px; font-size:11.5px; border:1px solid transparent }
+    .ag-spd-matrix .is-picked { outline:2px solid var(--accent); outline-offset:-2px }
+    .ag-spd-empty { padding:38px 14px; text-align:center; color:var(--spd-text-sec) }
+    .ag-spd-enter { animation:agSpdIn 180ms cubic-bezier(0.23, 1, 0.32, 1) }
+    @keyframes agSpdIn { from { opacity:0; transform:translateY(4px) } to { opacity:1; transform:none } }
+    @keyframes agSpdPulse { to { opacity:.25; transform:scale(.65) } }
+    @container ag-spd-root (max-width:1000px) {
+      .ag-spd-split { grid-template-columns:minmax(0,1fr) }
+      .ag-spd-line { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+      .ag-spd-line > :first-child { grid-column:1/-1 }
+      .ag-spd-kpis { grid-template-columns:repeat(2,minmax(0,1fr)) }
     }
-    .ag-spd-root[data-theme="light"] .ag-spd-deep-card,
-    [data-ag-page-theme="light"] .ag-spd-root .ag-spd-deep-card {
-      border-color: rgba(16, 185, 129, 0.30);
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.07) 0%, var(--spd-card) 62%);
+    @container ag-spd-root (max-width: 820px) {
+      .ag-spd-nav .ag-spd-seg-btn { flex-basis: 22%; white-space:normal }
+      .ag-spd-stage .ag-spd-topbar { align-items:flex-start }
     }
-    .ag-spd-deep-bar {
-      padding: 11px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
+    @container ag-spd-root (max-width:490px) {
+      .ag-spd-line,.ag-spd-kpis { grid-template-columns:minmax(0,1fr) }
+      .ag-spd-date-custom { flex-wrap:wrap }
+      .ag-spd-date-axis > span { display:none }
+      .ag-spd-stage { padding:9px }
     }
-    .ag-spd-deep-lead {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1 1 280px;
-    }
-    .ag-spd-deep-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 9px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.32);
-      color: #10B981;
-    }
-    .ag-spd-deep-copy {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-    }
-    .ag-spd-deep-title-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .ag-spd-deep-desc {
-      font-size: 11px;
-      color: var(--spd-text-sec);
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .ag-spd-deep-cta {
-      padding: 6px 13px;
-      font-size: 11.5px;
-      font-weight: 600;
-      border-radius: 8px;
-      transition: transform 160ms ease, opacity 160ms ease;
-    }
-    .ag-spd-deep-cta:active {
-      transform: scale(0.98);
-    }
-    .ag-spd-deep-cta-caret {
-      width: 13px;
-      height: 13px;
-      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .ag-spd-deep-cta[aria-expanded="true"] .ag-spd-deep-cta-caret {
-      transform: rotate(180deg);
-    }
-    .ag-spd-deep-collapse {
-      display: grid;
-      grid-template-rows: 0fr;
-      opacity: 0;
-      transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
-      margin-top: -9px;
-      pointer-events: none;
-    }
-    .ag-spd-deep-collapse[data-open="true"] {
-      grid-template-rows: 1fr;
-      opacity: 1;
-      margin-top: 0;
-      pointer-events: auto;
-    }
-    .ag-spd-deep-collapse-inner {
-      overflow: hidden;
-      min-height: 0;
-    }
-    .ag-spd-algo-foot {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      font-size: 10px;
-      color: var(--spd-text-muted);
-      border-top: 1px solid var(--spd-border);
-      padding-top: 7px;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .ag-spd-bar-fill,
-      .ag-spd-date-fill,
-      .ag-spd-date-thumb,
-      .ag-spd-seg-indicator,
-      .ag-spd-deep-collapse,
-      .ag-spd-deep-cta-caret,
-      .ag-spd-root .ag-ph-select-trigger,
-      .ag-spd-root .ag-ph-select-caret,
-      .ag-spd-floating-menu,
-      .ag-spd-floating-menu .ag-ts-pill,
-      .ag-spd-tier-pill {
-        animation: none !important;
-        transition: none !important;
-      }
+    @media (prefers-reduced-motion:reduce) {
+      .ag-spd-root * { transition:none!important; animation:none!important }
     }
   `;
 
@@ -4120,23 +3270,7 @@
     return styleEl;
   }
 
-  function findGroupForView(viewId) {
-    for (const g of VIEW_GROUPS) {
-      if (g.views.includes(viewId)) return g.id;
-    }
-    return 'core';
-  }
 
-  function getGroupLabel(groupId, copy) {
-    if (groupId === 'core') return copy.groupCore;
-    if (groupId === 'insight') return copy.groupInsight;
-    if (groupId === 'engineering') return copy.groupEngineering;
-    return copy.groupRelease;
-  }
-
-  /**
-   * 挂载 14 视角模型横向比较控制器到指定容器。
-   */
   function mount(containerEl, initialOptions = {}) {
     if (!containerEl) throw new Error('model-speed-compare mount requires a container element');
     const doc = initialOptions.document || containerEl.ownerDocument || (typeof document !== 'undefined' ? document : null);
@@ -4161,10 +3295,8 @@
       },
       rateMode: initialOptions.rateMode === 'e2e' ? 'e2e' : 'streaming',
       statMode: ['p50', 'mean', 'p90', 'efficiency'].includes(initialOptions.statMode) ? initialOptions.statMode : 'p50',
-      heroSort: ['speed', 'ttft', 'count', 'efficiency'].includes(initialOptions.heroSort) ? initialOptions.heroSort : 'speed',
-      deepDiveOpen: Boolean(initialOptions.defaultDeepDiveOpen || initialOptions.initialView),
-      view: ALL_VIEW_IDS.includes(initialOptions.initialView) ? initialOptions.initialView : 'quadrant',
-      group: findGroupForView(ALL_VIEW_IDS.includes(initialOptions.initialView) ? initialOptions.initialView : 'quadrant'),
+      heroSort: ['speed', 'ttft', 'cost', 'count', 'efficiency'].includes(initialOptions.heroSort) ? initialOptions.heroSort : 'speed',
+      view: ALL_VIEW_IDS.includes(initialOptions.initialView) ? initialOptions.initialView : 'leaderboard',
 
       rawRecords: [],
       models: [],
@@ -4205,44 +3337,10 @@
       userClearedSelection: false,
       selectedIds: [],
       baselineId: null,
-      libOpen: false,
-      libSearch: '',
       pickerSearch: '',
-
-      // 14 视角内部交互状态
-      quadShowError: true,
-      quadShowFamily: true,
-      beeMetric: 'tps',
-      beeFocusId: null,
-      ridgeMetric: 'tps',
-      crossTokens: 500,
-      matrixRule: 'short200',
-      duelPair: [],
-      circMode: 'rel',
-      tailMode: 'ecdf',
-      tailMetric: 'ttft',
-      tailSla: 4.5,
-      tailHoverId: null,
-      ctxMetric: 'tps',
-      ctxShowDots: false,
-      parParetoOnly: false,
-      parHoverId: null,
-      wfTokens: 500,
-      wfSort: 'total',
+      crossTokens: 750, matrixRule: 'tps', duelPair: [], tailSla: 4.5,
+      ctxMetric: 'tps', agentMin: 3, mode: 'thinking', dumbMode: 'pair',
       wfRaceRunning: false,
-      wfRaceElapsed: 0,
-      dumbMode: 'pair',
-      dumbTargetId: null,
-      dumbFieldMetric: 'eff500',
-      effortMetric: 'tps',
-      effortShowBand: true,
-      rbScale: 'index',
-      rbFocusMode: true,
-      rbHeroId: null,
-      rbShowCI: true,
-      scSortKey: 'composite',
-      scSortAsc: false,
-      scBestTierOnly: false,
       lastExportedMarkdown: ''
     };
 
@@ -4271,18 +3369,12 @@
     rootEl.setAttribute('data-ag-model-speed-compare', 'true');
     rootEl.setAttribute('data-theme', state.theme);
     rootEl.innerHTML = `
-      <div class="ag-spd-panel" data-spd-header="true"></div>
-      <div class="ag-spd-panel ag-spd-deep-card" data-spd-deep-shell="true"></div>
-      <div class="ag-spd-deep-collapse" data-spd-deep-collapse="true" data-open="false">
-        <div class="ag-spd-deep-collapse-inner">
-          <div class="ag-spd-workspace" data-spd-workspace="true"></div>
-        </div>
-      </div>
       <div class="ag-spd-panel ag-spd-date-panel" data-spd-date-bar="true"></div>
       <div class="ag-spd-panel ag-spd-dock" data-spd-dock="true"></div>
-      <div class="ag-spd-panel ag-spd-hero" data-spd-hero="true"></div>
-      <div class="ag-spd-backdrop" data-spd-lib-modal="true">
-        <div class="ag-spd-modal" data-spd-lib-box="true"></div>
+      <div class="ag-spd-panel ag-spd-stage" data-spd-stage-card="true">
+        <div data-stage-nav="true"></div>
+        <div data-spd-header="true"></div>
+        <div class="ag-spd-workspace" data-spd-workspace="true"></div>
       </div>
       <div class="ag-spd-tooltip" data-spd-tooltip="true"></div>
       <div class="ag-spd-toast" data-spd-toast="true"></div>
@@ -4291,14 +3383,9 @@
     containerEl.appendChild(rootEl);
 
     const headerEl = rootEl.querySelector('[data-spd-header]');
-    const deepShellEl = rootEl.querySelector('[data-spd-deep-shell]');
-    const deepCollapseEl = rootEl.querySelector('[data-spd-deep-collapse]');
     const wsEl = rootEl.querySelector('[data-spd-workspace]');
     const dateBarEl = rootEl.querySelector('[data-spd-date-bar]');
     const dockEl = rootEl.querySelector('[data-spd-dock]');
-    const heroEl = rootEl.querySelector('[data-spd-hero]');
-    const libBackdropEl = rootEl.querySelector('[data-spd-lib-modal]');
-    const libBoxEl = rootEl.querySelector('[data-spd-lib-box]');
     const tooltipEl = rootEl.querySelector('[data-spd-tooltip]');
     const toastEl = rootEl.querySelector('[data-spd-toast]');
 
@@ -4350,10 +3437,6 @@
         statsCache.set(model, cached);
       }
       return cached;
-    }
-
-    function pickDisplaySpeed(st) {
-      return pickStat(st.tps, state.statMode, st.eff500);
     }
 
     function clearCrossDrag() {
@@ -4408,8 +3491,7 @@
     function stopWaterfallRace() {
       if (wfRafId !== null) {
         try {
-          const cancelFn = win?.cancelAnimationFrame || (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout);
-          cancelFn(wfRafId);
+          win.cancelAnimationFrame(wfRafId);
         } catch { }
         wfRafId = null;
       }
@@ -5068,24 +4150,16 @@
       if (!state.initializedSelection && state.models.length) {
         state.initializedSelection = true;
         if (!state.userClearedSelection) {
-          state.selectedIds = state.models.slice(0, Math.min(7, state.models.length)).map((m) => m.id);
+          state.selectedIds = state.models.map((m) => m.id);
         }
       }
 
       const activeSelIds = state.selectedIds.filter((id) => Boolean(getModel(id)));
       if (!activeSelIds.length) {
         state.baselineId = null;
-        state.beeFocusId = null;
-        state.dumbTargetId = null;
-        state.rbHeroId = null;
         return;
       }
       if (!activeSelIds.includes(state.baselineId)) state.baselineId = activeSelIds[0];
-      if (!activeSelIds.includes(state.beeFocusId)) state.beeFocusId = activeSelIds[0];
-      if (!activeSelIds.includes(state.rbHeroId)) state.rbHeroId = activeSelIds[0];
-      if (!activeSelIds.includes(state.dumbTargetId) || state.dumbTargetId === state.baselineId) {
-        state.dumbTargetId = activeSelIds.find((id) => id !== state.baselineId) || activeSelIds[0];
-      }
     }
 
     function rebuildPoolFromCurrentFilters() {
@@ -5111,42 +4185,22 @@
       rebuildPoolFromCurrentFilters();
     }
 
-    function commitDateFilter(nextPatch, opts = {}) {
-      state.filters = {
-        ...state.filters,
-        ...nextPatch
-      };
+
+
+    const clamp = n => Math.max(0, Math.min(1, n));
+    let visualRange = null;
+    function currentDates() {
+      const { dateRange, customStart, customEnd } = state.filters;
+      const { effectiveStartDate, effectiveEndDate } = state.meta;
+      return { dateRange, customStart, customEnd, effectiveStartDate, effectiveEndDate };
+    }
+
+    function commitDateFilter(patch) {
+      visualRange = null;
+      Object.assign(state.filters, patch);
       rebuildPoolFromCurrentFilters();
-      if (opts.previewOnly) {
-        renderDateBarValuesOnly();
-        renderHeader();
-        renderDock();
-        renderHeroOverview();
-        if (state.deepDiveOpen) renderWorkspace();
-        if (activePopoverType === 'picker' && activePopoverEl) renderModelPickerBody(activePopoverEl);
-        if (onDatePreview) {
-          try {
-            onDatePreview({
-              dateRange: state.filters.dateRange,
-              customStart: state.filters.customStart,
-              customEnd: state.filters.customEnd,
-              effectiveStartDate: state.meta.effectiveStartDate,
-              effectiveEndDate: state.meta.effectiveEndDate
-            });
-          } catch { }
-        }
-        return;
-      }
       renderAll();
-      if (onDateFilterChange && !opts.silent) {
-        try {
-          onDateFilterChange({
-            dateRange: state.filters.dateRange,
-            customStart: state.filters.customStart,
-            customEnd: state.filters.customEnd
-          });
-        } catch { }
-      }
+      onDateFilterChange?.(currentDates());
     }
 
     function emptyPoolHtml() {
@@ -5172,9 +4226,8 @@
       return `
         <div class="ag-spd-panel ag-spd-empty" data-spd-empty-selection="true">
           <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(copy.emptySelectedTitle)}</div>
-          <div style="font-size:11.5px; max-width:520px;">${escHtml(copy.emptySelectedDesc)}</div>
+          <div style="font-size:11.5px; max-width:520px;">${escHtml(copy.pickerHeaderHint)}</div>
           <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; justify-content:center;">
-            <button type="button" class="ag-spd-btn ag-spd-btn-accent" data-spd-act="preset" data-val="featured">${escHtml(copy.emptySelectedAction)}</button>
             <button type="button" class="ag-spd-btn" data-spd-act="open-picker">${escHtml(copy.openLibrary)}</button>
           </div>
         </div>`;
@@ -5200,10 +4253,10 @@
       headerEl.innerHTML = `
         <div class="ag-spd-topbar">
           <div>
-            <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(copy.compareTitle)}</div>
-            <div style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.compareSubtitle)}</div>
+            <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(viewLabels()[state.view])}</div>
+            <div style="font-size:11px; color:var(--spd-text-muted);">${viewHint()}</div>
           </div>
-          <div class="ag-spd-controls ag-spd-hstrip" data-spd-hstrip="true">
+          <div class="ag-spd-controls" style="display:${['leaderboard','cost','quadrant'].includes(state.view) ? 'flex' : 'none'}">
             <div class="ag-spd-seg" role="group" data-spd-rate-seg="true">
               <button type="button" class="ag-spd-seg-btn ${state.rateMode === 'streaming' ? 'is-active' : ''}" data-spd-act="rate" data-val="streaming">${escHtml(copy.rateStream)}</button>
               <button type="button" class="ag-spd-seg-btn ${state.rateMode === 'e2e' ? 'is-active' : ''}" data-spd-act="rate" data-val="e2e">${escHtml(copy.rateE2e)}</button>
@@ -5218,9 +4271,9 @@
         </div>
         <div class="ag-spd-basis-bar" data-spd-basis="true">
           <span class="ag-spd-tag ag-spd-tag-measured" data-spd-local-only="true">${escHtml(copy.localOnlyBadge)}</span>
-          <span class="ag-spd-basis-pill" data-spd-local-source="true">${escHtml(copy.localSourceLabel)} <strong class="ag-spd-mono">${escHtml(copy.localDesktop)} ${state.meta.filteredDesktopCount} · ${escHtml(copy.localCli)} ${state.meta.filteredCliCount}</strong></span>
+          <span class="ag-spd-basis-pill" data-spd-local-source="true">${escHtml(copy.localSourceLabel)} <strong class="ag-spd-num">${escHtml(copy.localDesktop)} ${state.meta.filteredDesktopCount} · ${escHtml(copy.localCli)} ${state.meta.filteredCliCount}</strong></span>
           <span class="ag-spd-basis-pill" data-spd-effective-range="true">${escHtml(copy.dateRangeLabel)} <strong class="ag-spd-mono">${escHtml(state.meta.effectiveStartDate || '—')} → ${escHtml(state.meta.effectiveEndDate || '—')}</strong></span>
-          <span class="ag-spd-basis-pill">${escHtml(copy.basisSamples)} <strong class="ag-spd-mono">${state.meta.validSpeedSamples}</strong> / ${state.meta.filteredRecords}</span>
+          <span class="ag-spd-basis-pill">${escHtml(copy.basisSamples)} <strong class="ag-spd-mono">${state.meta.validSpeedSamples}</strong> / <span class="ag-spd-mono">${state.meta.filteredRecords}</span></span>
           <span class="ag-spd-basis-pill">${escHtml(rateDesc)} <strong class="ag-spd-mono">${rateSampleN}</strong> · ${escHtml(copy.heroTtftN)} <strong class="ag-spd-mono">${state.meta.ttftMeasuredSamples}</strong></span>
           ${dedupedBadge}
           ${excludedBadge}
@@ -5297,124 +4350,57 @@
       scopeEl.querySelectorAll('.ag-spd-seg').forEach((seg) => syncSegmentedIndicator(seg, immediate));
     }
 
-    function scheduleSegmentedIndicatorSync(immediate = true, scopeEl = rootEl) {
-      if (disposed) return;
-      const targetScope = scopeEl || rootEl;
-      if (typeof queueMicrotask === 'function') {
-        queueMicrotask(() => {
-          if (disposed) return;
-          syncAllSegmentedIndicators(immediate, targetScope);
-        });
-      }
+
+
+    function applyDateTrackTransforms(start, end, width) {
+      const rail = dateBarEl.querySelector('.ag-spd-date-rail');
+      const fill = rail.querySelector('[data-spd-date-fill]');
+      const w = width || rail.getBoundingClientRect().width || rail.clientWidth;
+      const x = start * w, y = end * w;
+      fill.style.transform = `translate3d(${x}px, 0, 0)`;
+      fill.style.width = `${Math.max(0, y-x)}px`;
+      rail.querySelector('[data-spd-date-handle="start"]').style.transform = `translate3d(${x-8}px, 0, 0)`;
+      rail.querySelector('[data-spd-date-handle="end"]').style.transform = `translate3d(${y-8}px, 0, 0)`;
     }
 
-    function renderHeaderBasisOnly() {
-      const basisEl = headerEl?.querySelector('[data-spd-basis]');
-      if (!basisEl) return false;
-      const copy = getCopy();
-      const rateDesc = state.rateMode === 'e2e' ? copy.basisRateE2e : copy.basisRateStream;
-      const rateSampleN = state.rateMode === 'e2e' ? state.meta.e2eRateSamples : state.meta.streamingRateSamples;
-      const excludedBadge = state.meta.excludedNonLocalCount > 0
-        ? `<span class="ag-spd-basis-pill" data-spd-excluded-badge="true">${escHtml(formatTemplate(copy.excludedBadge, { n: state.meta.excludedNonLocalCount }))}</span>`
-        : '';
-      const dedupedBadge = state.meta.dedupedCount > 0
-        ? `<span class="ag-spd-basis-pill" data-spd-deduped-badge="true">${escHtml(formatTemplate(copy.dedupedBadge, { n: state.meta.dedupedCount }))}</span>`
-        : '';
-      const burstBadge = state.meta.burstExcludedCount > 0
-        ? `<span class="ag-spd-basis-pill" data-spd-burst-badge="true">${escHtml(formatTemplate(copy.burstExcludedBadge, { n: state.meta.burstExcludedCount }))}</span>`
-        : '';
-      const missingBadge = state.meta.missingSpeedSamples > 0
-        ? `<span class="ag-spd-basis-pill">${escHtml(copy.basisMissing)} <strong class="ag-spd-mono">${state.meta.missingSpeedSamples}</strong></span>`
-        : '';
-      basisEl.innerHTML = `
-          <span class="ag-spd-tag ag-spd-tag-measured" data-spd-local-only="true">${escHtml(copy.localOnlyBadge)}</span>
-          <span class="ag-spd-basis-pill" data-spd-local-source="true">${escHtml(copy.localSourceLabel)} <strong class="ag-spd-mono">${escHtml(copy.localDesktop)} ${state.meta.filteredDesktopCount} · ${escHtml(copy.localCli)} ${state.meta.filteredCliCount}</strong></span>
-          <span class="ag-spd-basis-pill" data-spd-effective-range="true">${escHtml(copy.dateRangeLabel)} <strong class="ag-spd-mono">${escHtml(state.meta.effectiveStartDate || '—')} → ${escHtml(state.meta.effectiveEndDate || '—')}</strong></span>
-          <span class="ag-spd-basis-pill">${escHtml(copy.basisSamples)} <strong class="ag-spd-mono">${state.meta.validSpeedSamples}</strong> / ${state.meta.filteredRecords}</span>
-          <span class="ag-spd-basis-pill">${escHtml(rateDesc)} <strong class="ag-spd-mono">${rateSampleN}</strong> · ${escHtml(copy.heroTtftN)} <strong class="ag-spd-mono">${state.meta.ttftMeasuredSamples}</strong></span>
-          ${dedupedBadge}
-          ${excludedBadge}
-          ${burstBadge}
-          ${missingBadge}
-      `;
-      return true;
+    function syncDatePresetButtons() {
+      const seg = dateBarEl?.querySelector('[data-spd-date-presets]');
+      if (!seg) return;
+      seg.querySelectorAll('[data-spd-act="date-preset"]').forEach((btn) => {
+        const active = btn.getAttribute('data-val') === state.filters.dateRange;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      syncSegmentedIndicator(seg, true);
     }
 
-    function applyDateTrackTransforms(sIdx, eIdx, maxIdx, trackWidthOverride = null) {
-      const railEl = dateBarEl?.querySelector('.ag-spd-date-rail');
-      const fillEl = dateBarEl?.querySelector('[data-spd-date-fill]');
-      const hStart = dateBarEl?.querySelector('[data-spd-date-handle="start"]');
-      const hEnd = dateBarEl?.querySelector('[data-spd-date-handle="end"]');
-      const sFrac = maxIdx > 0 ? Math.max(0, Math.min(1, sIdx / maxIdx)) : 0;
-      const eFrac = maxIdx > 0 ? Math.max(0, Math.min(1, eIdx / maxIdx)) : 1;
-      const spanFrac = Math.max(0, eFrac - sFrac);
-      const railW = Number.isFinite(trackWidthOverride) && trackWidthOverride > 0
-        ? trackWidthOverride
-        : Number(railEl?.clientWidth || railEl?.getBoundingClientRect?.()?.width || 0);
 
-      if (fillEl) {
-        fillEl.style.transform = `translate3d(${(sFrac * 100).toFixed(3)}%, 0, 0) scaleX(${spanFrac.toFixed(5)})`;
-      }
-      if (railW > 0) {
-        if (hStart) {
-          hStart.style.left = '0px';
-          hStart.style.transform = `translate3d(${(sFrac * railW - 7).toFixed(2)}px, 0, 0)`;
-        }
-        if (hEnd) {
-          hEnd.style.left = '0px';
-          hEnd.style.transform = `translate3d(${(eFrac * railW - 7).toFixed(2)}px, 0, 0)`;
-        }
-      } else {
-        // 无布局宽度环境（轻量 Mock DOM）回退百分比定位，不影响浏览器 GPU 合成
-        if (hStart) hStart.style.left = `${(sFrac * 100).toFixed(2)}%`;
-        if (hEnd) hEnd.style.left = `${(eFrac * 100).toFixed(2)}%`;
-      }
+    function dateIndices(days) {
+      const a = days.indexOf(state.meta.effectiveStartDate);
+      const b = days.indexOf(state.meta.effectiveEndDate);
+      return [Math.max(0,a), b < 0 ? days.length-1 : b];
     }
 
-    function renderDateBarValuesOnly(idxOverride = null, trackWidthOverride = null) {
-      const axisDays = getDateAxisDays();
-      const maxIdx = Math.max(0, axisDays.length - 1);
-      let sIdx;
-      let eIdx;
-      let effS;
-      let effE;
-      if (idxOverride) {
-        sIdx = Math.max(0, Math.min(maxIdx, idxOverride.start));
-        eIdx = Math.max(0, Math.min(maxIdx, idxOverride.end));
-        if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
-        effS = axisDays[sIdx] || axisDays[0];
-        effE = axisDays[eIdx] || axisDays[maxIdx];
-      } else {
-        effS = state.meta.effectiveStartDate || axisDays[0];
-        effE = state.meta.effectiveEndDate || axisDays[maxIdx];
-        sIdx = axisDays.indexOf(effS);
-        if (sIdx < 0) sIdx = 0;
-        eIdx = axisDays.indexOf(effE);
-        if (eIdx < 0) eIdx = maxIdx;
-        if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
+    function syncDates() {
+      if (dateDragging) return;
+      const days = getDateAxisDays(), last = days.length - 1;
+      const [a,b] = dateIndices(days);
+      const endpoints = dateBarEl.querySelectorAll('.ag-spd-date-axis span');
+      for (const [i,side] of ['start','end'].entries()) {
+        const index = i ? b : a;
+        const handle = dateBarEl.querySelector(`[data-spd-date-handle="${side}"]`);
+        handle.setAttribute('aria-valuemax', last);
+        handle.setAttribute('aria-valuenow', index);
+        handle.setAttribute('aria-valuetext', days[index]);
+        const field = dateBarEl.querySelector(`[data-spd-date-input="${side}"]`);
+        field.min = days[0];
+        field.max = days[last];
+        field.value = days[index];
+        if (endpoints[i]) endpoints[i].textContent = i ? days[last] : days[0];
       }
-
-      applyDateTrackTransforms(sIdx, eIdx, maxIdx, trackWidthOverride);
-
-      const hStart = dateBarEl?.querySelector('[data-spd-date-handle="start"]');
-      const hEnd = dateBarEl?.querySelector('[data-spd-date-handle="end"]');
-      const inpS = dateBarEl?.querySelector('[data-spd-date-input="start"]');
-      const inpE = dateBarEl?.querySelector('[data-spd-date-input="end"]');
-      const readoutEl = dateBarEl?.querySelector('[data-spd-date-readout]');
-
-      if (hStart) {
-        hStart.setAttribute('aria-valuenow', String(sIdx));
-        hStart.setAttribute('aria-valuetext', effS);
-      }
-      if (hEnd) {
-        hEnd.setAttribute('aria-valuenow', String(eIdx));
-        hEnd.setAttribute('aria-valuetext', effE);
-      }
-      if (inpS && inpS.value !== effS) inpS.value = effS;
-      if (inpE && inpE.value !== effE) inpE.value = effE;
-      if (readoutEl) readoutEl.textContent = `${effS} → ${effE}`;
-      const headerRangeEl = headerEl?.querySelector('[data-spd-effective-range] strong');
-      if (headerRangeEl) headerRangeEl.textContent = `${effS} → ${effE}`;
+      dateBarEl.querySelector('[data-spd-date-readout]').textContent = `${days[a]} → ${days[b]}`;
+      applyDateTrackTransforms(...(visualRange || (last ? [a/last,b/last] : [0,1])));
+      syncDatePresetButtons();
     }
 
     function renderDateBar() {
@@ -5429,8 +4415,6 @@
       let eIdx = axisDays.indexOf(effE);
       if (eIdx < 0) eIdx = maxIdx;
       if (sIdx > eIdx) { const t = sIdx; sIdx = eIdx; eIdx = t; }
-      const sPct = maxIdx > 0 ? (sIdx / maxIdx) * 100 : 0;
-      const ePct = maxIdx > 0 ? (eIdx / maxIdx) * 100 : 100;
 
       const presetLabels = {
         today: copy.dateToday,
@@ -5453,13 +4437,13 @@
             <input type="date" class="ag-spd-date-input" data-spd-date-input="start" aria-label="${escHtml(copy.dateHandleStart)}" value="${escHtml(effS)}" min="${escHtml(axisDays[0])}" max="${escHtml(axisDays[maxIdx])}" />
             <span style="color:var(--spd-text-muted);">→</span>
             <input type="date" class="ag-spd-date-input" data-spd-date-input="end" aria-label="${escHtml(copy.dateHandleEnd)}" value="${escHtml(effE)}" min="${escHtml(axisDays[0])}" max="${escHtml(axisDays[maxIdx])}" />
-            <button type="button" class="ag-spd-btn" style="padding:3px 9px; font-size:11px;" data-spd-act="date-apply">${escHtml(copy.dateApply)}</button>
+            <button type="button" class="ag-spd-btn" style="padding:4px 10px; font-size:11px;" data-spd-act="date-apply">${escHtml(copy.dateApply)}</button>
           </div>
         </div>
         <div class="ag-spd-date-slider-wrap">
           <div class="ag-spd-date-track" data-spd-date-track="true" aria-label="${escHtml(copy.dateSliderAria)}">
             <div class="ag-spd-date-rail">
-              <div class="ag-spd-date-fill" data-spd-date-fill="true" style="transform:translate3d(${sPct.toFixed(3)}%, 0, 0) scaleX(${(Math.max(0, ePct - sPct) / 100).toFixed(5)});"></div>
+              <div class="ag-spd-date-fill" data-spd-date-fill="true"></div>
               <div class="ag-spd-date-thumb" data-spd-date-handle="start" role="slider" tabindex="0"
                 aria-label="${escHtml(copy.dateHandleStart)}"
                 aria-valuemin="0" aria-valuemax="${maxIdx}" aria-valuenow="${sIdx}" aria-valuetext="${escHtml(effS)}"></div>
@@ -5475,9 +4459,6 @@
           </div>
         </div>
       `;
-
-      applyDateTrackTransforms(sIdx, eIdx, maxIdx);
-
       const trackEl = dateBarEl.querySelector('[data-spd-date-track]');
       const railEl = dateBarEl.querySelector('.ag-spd-date-rail');
       const fillEl = dateBarEl.querySelector('[data-spd-date-fill]');
@@ -5485,199 +4466,108 @@
       const hEnd = dateBarEl.querySelector('[data-spd-date-handle="end"]');
       if (!trackEl || !hStart || !hEnd) return;
 
-      let dragMode = null; // 'start' | 'end' | 'range'
-      let dragCurStart = sIdx;
-      let dragCurEnd = eIdx;
-      let dragAnchorIdx = 0;
-      let dragOrigStart = sIdx;
-      let dragOrigEnd = eIdx;
-      let dragMoved = false;
-      let dragPointerId = null;
-      let dragCaptureEl = null;
-      let cachedTrackRect = null;
-      let dragRafId = null;
-      let pendingVisualDirty = false;
-      let lastNotifiedPairKey = `${sIdx}:${eIdx}`;
 
-      const rafFn = (cb) => (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame(cb) : setTimeout(cb, 16));
-      const cafFn = (id) => {
-        if (id === null || id === undefined) return;
-        if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
-        else clearTimeout(id);
-      };
-
-      const cancelDragRaf = () => {
-        if (dragRafId !== null) {
-          cafFn(dragRafId);
-          dragRafId = null;
-        }
-        pendingVisualDirty = false;
-      };
-
-      const clientXToIdx = (clientX, rectOverride = null) => {
-        const rect = rectOverride || cachedTrackRect || (trackEl.getBoundingClientRect ? trackEl.getBoundingClientRect() : { left: 0, width: 400 });
-        const w = rect.width > 0 ? rect.width : 400;
-        const ratio = Math.max(0, Math.min(1, (Number(clientX || 0) - rect.left) / w));
-        return Math.round(ratio * maxIdx);
-      };
-
-      const applyIdxPair = (nextS, nextE, previewOnly) => {
-        let a = Math.max(0, Math.min(maxIdx, nextS));
-        let b = Math.max(0, Math.min(maxIdx, nextE));
-        if (a > b) { const t = a; a = b; b = t; }
-        dragCurStart = a;
-        dragCurEnd = b;
-        const startYmd = axisDays[a] || effS;
-        const endYmd = axisDays[b] || effE;
-        commitDateFilter(
-          { dateRange: 'custom', customStart: startYmd, customEnd: endYmd },
-          { previewOnly }
-        );
-      };
-
-      const flushDragVisualFrame = () => {
-        dragRafId = null;
-        if (!dateDragging || !pendingVisualDirty) return;
-        pendingVisualDirty = false;
-        const railW = cachedTrackRect?.width > 0 ? cachedTrackRect.width : null;
-        // 拖动期间仅通过 GPU transform 更新手柄与填充条以及日期标签，避免触发全页重排重绘
-        renderDateBarValuesOnly({ start: dragCurStart, end: dragCurEnd }, railW);
-        const pairKey = `${dragCurStart}:${dragCurEnd}`;
-        if (pairKey !== lastNotifiedPairKey) {
-          lastNotifiedPairKey = pairKey;
-          const startYmd = axisDays[dragCurStart] || effS;
-          const endYmd = axisDays[dragCurEnd] || effE;
-          if (onDatePreview) {
-            try {
-              onDatePreview({
-                dateRange: 'custom',
-                customStart: startYmd,
-                customEnd: endYmd,
-                effectiveStartDate: startYmd,
-                effectiveEndDate: endYmd
-              });
-            } catch { }
+      const begin = (mode, ev) => {
+        if (dateDragging || (ev.button != null && ev.button !== 0)) return;
+        const days = getDateAxisDays(), last = days.length - 1;
+        if (!last) return;
+        ev.preventDefault?.();
+        const rect = railEl.getBoundingClientRect();
+        const width = rect.width || railEl.clientWidth || 1;
+        const frac = x => clamp((x - rect.left) / width);
+        const orig = visualRange || dateIndices(days).map(i => i / last);
+        const initial = currentDates();
+        let raf = null, moved = false;
+        let pair = orig;
+        dateDragging = true;
+        rootEl.classList.add('is-dragging');
+        try { trackEl.setPointerCapture?.(ev.pointerId); } catch {}
+        function flush(preview) {
+          raf = null;
+          const [customStart,customEnd] = pair.map(n => days[Math.round(n * last)]);
+          if (state.filters.dateRange !== 'custom' || customStart !== state.filters.customStart || customEnd !== state.filters.customEnd) {
+            Object.assign(state.filters, { dateRange:'custom', customStart, customEnd });
+            rebuildPoolFromCurrentFilters();
+            renderContent(false);
+            syncDatePresetButtons();
+            if (preview) onDatePreview?.(currentDates());
           }
         }
+        function move(e) {
+          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+          const dx = e.clientX - ev.clientX;
+          if (!moved && Math.abs(dx) < (mode === 'range' ? 4 : 1)) return;
+          moved = true;
+          let [a,b] = orig;
+          if (mode === 'range') {
+            rootEl.classList.add('is-panning-range');
+            const shift = Math.max(-a,Math.min(1-b,dx / width));
+            a += shift;
+            b += shift;
+          } else if (mode === 'start') a = Math.min(b,frac(e.clientX));
+          else b = Math.max(a,frac(e.clientX));
+          pair = [a,b];
+          applyDateTrackTransforms(a,b,width);
+          const [s,t] = pair.map(n => days[Math.round(n*last)]);
+          dateBarEl.querySelector('[data-spd-date-readout]').textContent = `${s} → ${t}`;
+          dateBarEl.querySelector('[data-spd-date-input="start"]').value = s;
+          dateBarEl.querySelector('[data-spd-date-input="end"]').value = t;
+          if (raf == null) raf = win.requestAnimationFrame(() => flush(true));
+        }
+        function cleanup() {
+          if (raf != null) win.cancelAnimationFrame(raf);
+          try { trackEl.releasePointerCapture?.(ev.pointerId); } catch {}
+          win.removeEventListener('pointermove',move,true);
+          win.removeEventListener('pointerup',up,true);
+          win.removeEventListener('pointercancel',up,true);
+          rootEl.classList.remove('is-panning-range');
+          rootEl.classList.remove('is-dragging');
+          dateDragging = false;
+          dateDragCleanup = null;
+          activeGlobalListeners -= 3;
+        }
+        function up(e) {
+          if (ev.pointerId != null && e.pointerId !== ev.pointerId) return;
+          if (e.type === 'pointercancel') {
+            cleanup();
+            Object.assign(state.filters, { dateRange:initial.dateRange, customStart:initial.customStart, customEnd:initial.customEnd });
+            rebuildPoolFromCurrentFilters();
+            renderAll();
+            onDatePreview?.(initial);
+            return;
+          }
+          if (Number.isFinite(e.clientX)) move(e);
+          cleanup();
+          if (!moved) {
+            if (mode !== 'range') return;
+            const x = frac(e.clientX ?? ev.clientX);
+            const [a,b] = orig;
+            pair = Math.abs(x-a) <= Math.abs(x-b) ? [x,b] : [a,x];
+          }
+          visualRange = pair;
+          flush(false);
+          syncDates();
+          onDateFilterChange?.(currentDates());
+        }
+        win.addEventListener('pointermove',move,true);
+        win.addEventListener('pointerup',up,true);
+        win.addEventListener('pointercancel',up,true);
+        activeGlobalListeners += 3;
+        dateDragCleanup = cleanup;
       };
-
-      const scheduleDragVisualFrame = () => {
-        pendingVisualDirty = true;
-        if (dragRafId === null) {
-          dragRafId = rafFn(flushDragVisualFrame);
-        }
-      };
-
-      let dragWinBound = false;
-      const unbindDateWin = () => {
-        cancelDragRaf();
-        if (dragCaptureEl && dragPointerId !== null) {
-          try { dragCaptureEl.releasePointerCapture?.(dragPointerId); } catch { }
-        }
-        dragCaptureEl = null;
-        dragPointerId = null;
-        cachedTrackRect = null;
-        if (!dragWinBound) return;
-        dragWinBound = false;
-        win?.removeEventListener?.('pointermove', onMove, true);
-        win?.removeEventListener?.('pointerup', onUp, true);
-        win?.removeEventListener?.('pointercancel', onUp, true);
-        activeGlobalListeners = Math.max(0, activeGlobalListeners - 3);
-      };
-
-      const beginDrag = (mode, clientX, e, captureTarget) => {
-        if (maxIdx <= 0 || dateDragging) return;
-        if (e?.button !== undefined && e.button !== 0) return;
-        e?.preventDefault?.();
-        dragMode = mode;
-        dateDragging = true;
-        dragMoved = false;
-        rootEl.classList.add('is-dragging');
-        cachedTrackRect = railEl?.getBoundingClientRect?.() || trackEl.getBoundingClientRect?.() || { left: 0, width: 400 };
-        if (e?.pointerId !== undefined && captureTarget && typeof captureTarget.setPointerCapture === 'function') {
-          try {
-            captureTarget.setPointerCapture(e.pointerId);
-            dragCaptureEl = captureTarget;
-            dragPointerId = e.pointerId;
-          } catch { }
-        }
-        const curEffS = state.meta.effectiveStartDate || axisDays[0];
-        const curEffE = state.meta.effectiveEndDate || axisDays[maxIdx];
-        dragOrigStart = Math.max(0, axisDays.indexOf(curEffS));
-        dragOrigEnd = axisDays.indexOf(curEffE) >= 0 ? axisDays.indexOf(curEffE) : maxIdx;
-        dragCurStart = dragOrigStart;
-        dragCurEnd = dragOrigEnd;
-        lastNotifiedPairKey = `${dragCurStart}:${dragCurEnd}`;
-        dragAnchorIdx = clientXToIdx(clientX, cachedTrackRect);
-        if (!dragWinBound) {
-          dragWinBound = true;
-          win?.addEventListener?.('pointermove', onMove, true);
-          win?.addEventListener?.('pointerup', onUp, true);
-          win?.addEventListener?.('pointercancel', onUp, true);
-          activeGlobalListeners += 3;
-        }
-      };
-
-      const onMove = (e) => {
-        if (!dateDragging || !dragMode) return;
-        if (dragPointerId !== null && e?.pointerId !== undefined && e.pointerId !== dragPointerId) return;
-        e?.preventDefault?.();
-        dragMoved = true;
-        const idx = clientXToIdx(e.clientX, cachedTrackRect);
-        let nextS = dragCurStart;
-        let nextE = dragCurEnd;
-        if (dragMode === 'start') {
-          nextS = Math.max(0, Math.min(idx, dragCurEnd));
-        } else if (dragMode === 'end') {
-          nextE = Math.min(maxIdx, Math.max(idx, dragCurStart));
-        } else if (dragMode === 'range') {
-          const span = dragOrigEnd - dragOrigStart;
-          const delta = idx - dragAnchorIdx;
-          nextS = Math.max(0, Math.min(maxIdx - span, dragOrigStart + delta));
-          nextE = nextS + span;
-        }
-        if (nextS !== dragCurStart || nextE !== dragCurEnd) {
-          dragCurStart = nextS;
-          dragCurEnd = nextE;
-          scheduleDragVisualFrame();
-        }
-      };
-
-      const onUp = (e) => {
-        if (dragPointerId !== null && e?.pointerId !== undefined && e.pointerId !== dragPointerId) return;
-        const wasDragging = dateDragging;
-        const didMove = dragMoved;
-        const finalStart = dragCurStart;
-        const finalEnd = dragCurEnd;
-        unbindDateWin();
-        if (!wasDragging) return;
-        dateDragging = false;
-        dragMode = null;
-        rootEl.classList.remove('is-dragging');
-        if (didMove) {
-          // 松手后执行唯一一次完整统计重算与全视图更新
-          applyIdxPair(finalStart, finalEnd, false);
-        }
-      };
-
-      const onStartDown = (e) => { e.stopPropagation?.(); beginDrag('start', e.clientX, e, hStart); };
-      const onEndDown = (e) => { e.stopPropagation?.(); beginDrag('end', e.clientX, e, hEnd); };
-      const onFillDown = (e) => { e.stopPropagation?.(); beginDrag('range', e.clientX, e, fillEl); };
-      const onTrackDown = (e) => {
-        if (e.target === hStart || e.target === hEnd || e.target === fillEl) return;
-        const rect = railEl?.getBoundingClientRect?.() || trackEl.getBoundingClientRect?.() || { left: 0, width: 400 };
-        const idx = clientXToIdx(e.clientX, rect);
-        const curS = Math.max(0, axisDays.indexOf(state.meta.effectiveStartDate || axisDays[0]));
-        const curE = axisDays.indexOf(state.meta.effectiveEndDate || axisDays[maxIdx]);
-        const effCurE = curE >= 0 ? curE : maxIdx;
-        if (Math.abs(idx - curS) <= Math.abs(idx - effCurE)) {
-          applyIdxPair(idx, effCurE, false);
-        } else {
-          applyIdxPair(curS, idx, false);
-        }
+      for (const [el,mode] of [[hStart,'start'],[hEnd,'end'],[fillEl,'range'],[trackEl,'range']]) {
+        el.addEventListener('pointerdown', e => {
+          e.stopPropagation?.();
+          begin(mode,e);
+        });
+      }
+      const applyIdxPair = (a,b) => {
+        const days = getDateAxisDays();
+        setDateRange('custom',days[a],days[b]);
       };
 
       const onThumbKeyDown = (which) => (e) => {
+        const axisDays = getDateAxisDays(), maxIdx = axisDays.length - 1;
         const k = e?.key;
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(k)) return;
         e.preventDefault?.();
@@ -5704,31 +4594,70 @@
         }
       };
 
-      const onStartKey = onThumbKeyDown('start');
-      const onEndKey = onThumbKeyDown('end');
+      hStart.addEventListener('keydown', onThumbKeyDown('start'));
+      hEnd.addEventListener('keydown', onThumbKeyDown('end'));
+    }
 
-      hStart.addEventListener('pointerdown', onStartDown);
-      hEnd.addEventListener('pointerdown', onEndDown);
-      fillEl?.addEventListener('pointerdown', onFillDown);
-      trackEl.addEventListener('pointerdown', onTrackDown);
-      hStart.addEventListener('keydown', onStartKey);
-      hEnd.addEventListener('keydown', onEndKey);
 
-      dateDragCleanup = () => {
-        unbindDateWin();
-        hStart.removeEventListener('pointerdown', onStartDown);
-        hEnd.removeEventListener('pointerdown', onEndDown);
-        fillEl?.removeEventListener('pointerdown', onFillDown);
-        trackEl.removeEventListener('pointerdown', onTrackDown);
-        hStart.removeEventListener('keydown', onStartKey);
-        hEnd.removeEventListener('keydown', onEndKey);
-      };
+    const $ = selector => wsEl.querySelector(selector);
+    const all = selector => Array.from(wsEl.querySelectorAll(selector));
+    const btn = (act, value, label, extra='') => `<button type="button" class="ag-spd-btn" data-spd-act="${act}" data-val="${escHtml(value)}" ${extra}>${escHtml(label)}</button>`;
+    function segment(options, key) {
+      return `<div class="ag-spd-seg">${Object.entries(options).map(([v,label]) =>
+        `<button type="button" class="ag-spd-seg-btn ${state[key]===v?'is-active':''}" data-spd-act="set-opt" data-key="${key}" data-val="${v}" aria-pressed="${state[key]===v}">${label}</button>`).join('')}</div>`;
+    }
+    function readPresets() {
+      try {
+        const list = JSON.parse(win.localStorage.getItem(PRESET_KEY) || '[]');
+        return list.filter(p => typeof p?.name === 'string' && Array.isArray(p.ids) && p.ids.every(id => typeof id === 'string'));
+      } catch { return []; }
+    }
+    let presets = readPresets();
+    let naming = false;
+    function changePresets(next) {
+      try { win.localStorage.setItem(PRESET_KEY, JSON.stringify(next)); }
+      catch { showToast(getCopy().presetStorageSessionOnly); }
+      presets = next;
+      naming = false;
+      renderDock();
+      attachInteractiveBars();
+    }
+    function savePreset() {
+      const field = dockEl.querySelector('[data-preset-name]');
+      const name = field?.value.trim();
+      if (!name || !state.selectedIds.length) return;
+      if (presets.some(p => p.name === name)) {
+        showToast(getCopy().presetNameUsed);
+        return;
+      }
+      changePresets([...presets,{name,ids:state.selectedIds.slice()}]);
+    }
+    function applyPreset(key) {
+      const ids = key==='all' ? state.models.map(m=>m.id) : key==='clear' ? [] : presets[key]?.ids;
+      if (!ids) return;
+      state.selectedIds = [...new Set(ids)];
+      state.initializedSelection = true;
+      state.userClearedSelection = !ids.length;
+      naming = false;
+      renderAll();
+    }
+    function customPresets() {
+      const copy = getCopy();
+      const pills = presets.map(({name,ids},i) => {
+        const active = ids.length===state.selectedIds.length && ids.every(id=>state.selectedIds.includes(id));
+        return `<span class="ag-spd-chip ${active?'is-match':''}">
+          <button class="ag-spd-chip-x" style="color:inherit;width:auto" type="button" aria-pressed="${active}" data-spd-act="preset" data-val="${i}">${escHtml(name)}</button>
+          <button type="button" class="ag-spd-chip-x" data-spd-act="delete-preset" data-val="${i}" aria-label="${escHtml(copy.presetDelete)} ${escHtml(name)}">×</button></span>`;
+      }).join('');
+      const prompt = copy.presetNamePlaceholder;
+      return pills + (naming ? `<div class="ag-spd-inline ag-spd-enter"><input class="ag-spd-input" data-preset-name="true" aria-label="${escHtml(prompt)}" placeholder="${escHtml(prompt)}" maxlength="45">
+        ${btn('save-preset','',copy.presetSave)}${btn('cancel-preset','',copy.presetCancel)}</div>` :
+        btn('new-preset','',copy.presetNewBtn,state.selectedIds.length?'':'disabled'));
     }
 
     function renderDock() {
       const copy = getCopy();
       const retained = getSelectedWithRetained();
-      const activeCount = retained.filter((x) => x.hasSample).length;
       const totalAvail = state.models.length;
       const pickerLabel = retained.length
         ? formatTemplate(copy.pickerTriggerFmt, { sel: retained.length, total: Math.max(totalAvail, retained.length) })
@@ -5741,7 +4670,7 @@
           const zeroTag = !hasSample ? ` · ${copy.pickerNoSample}` : '';
           return `
             <span class="ag-spd-chip ${isBase ? 'is-base' : ''} ${!hasSample ? 'is-zero' : ''}" data-spd-chip="${escHtml(m.id)}">
-              <span class="ag-spd-dot" style="background:${m.color};"></span>
+              <span class="ag-spd-dot" style="background:${m.color}; color:${m.color};"></span>
               <span style="cursor:${hasSample ? 'pointer' : 'default'};" ${hasSample ? `data-spd-act="baseline" data-val="${escHtml(m.id)}" title="${escHtml(copy.setBaselineTip)}"` : `title="${escHtml(copy.pickerZeroRetained)}"`}>${escHtml(formatModelFullLabel(m, copy))}${isBase ? ' · 1.00×' : ''}${escHtml(zeroTag)}</span>
               <button type="button" class="ag-spd-chip-x" data-spd-act="toggle-model" data-val="${escHtml(m.id)}" title="${escHtml(copy.removeModelTip)}">✕</button>
             </span>`;
@@ -5749,7 +4678,7 @@
 
       dockEl.innerHTML = `
         <div class="ag-spd-dock-top">
-          <div class="ag-spd-dock-actions ag-spd-hstrip" data-spd-hstrip="true">
+          <div class="ag-spd-dock-actions">
             <button type="button" class="ag-ph-select-trigger ag-spd-select-trigger"
               data-spd-act="open-picker"
               data-spd-picker-trigger="true"
@@ -5761,14 +4690,11 @@
               ${CARET_SVG_HTML}
             </button>
             <span data-spd-pool-badge="true" class="ag-spd-mono" style="font-size:10.5px; padding:2px 7px; border-radius:5px; background:rgba(16,185,129,0.15); color:#10B981;">${escHtml(copy.poolSelectedPrefix)} ${retained.length} ${escHtml(copy.poolSelectedSuffix)}</span>
-            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="featured">${escHtml(copy.presetFeatured)}</button>
-            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="family">${escHtml(copy.presetFamily)}</button>
-            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="high">${escHtml(copy.presetHigh)}</button>
-            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="all">${escHtml(copy.presetAll)} · ${totalAvail}</button>
-            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="clear" style="color:var(--spd-text-sec);">${escHtml(copy.presetClear)}</button>
+            ${customPresets()}
           </div>
           <div class="ag-spd-dock-actions">
-            <button type="button" class="ag-spd-btn" data-spd-act="open-lib">${escHtml(copy.openLibrary)} · ${totalAvail}</button>
+            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="all">${escHtml(copy.presetAll)} · ${totalAvail}</button>
+            <button type="button" class="ag-spd-btn" data-spd-act="preset" data-val="clear" style="color:var(--spd-text-sec);">${escHtml(copy.presetClear)}</button>
           </div>
         </div>
         <div class="ag-spd-chips ag-spd-hstrip" data-spd-chips="true" data-spd-hstrip="true">${chipsHtml}</div>
@@ -5777,2432 +4703,12 @@
         const nextTrig = dockEl.querySelector('[data-spd-picker-trigger]');
         if (nextTrig) activePopoverTrigger = nextTrig;
       }
-      void activeCount;
     }
-
-    /**
-     * 首屏「本机实测速览」：直接回答测了哪些模型、谁出字快、谁先开始回答、各测了多少次。
-     */
-    function renderHeroOverview() {
-      const copy = getCopy();
-      const retained = getSelectedWithRetained();
-      const activeRows = retained.filter((x) => x.hasSample).map((x) => {
-        const st = getStats(x.model);
-        const speedVal = st.tps.n > 0 ? pickDisplaySpeed(st) : null;
-        const ttftVal = st.ttft.n > 0 ? pickStat(st.ttft, state.statMode) : null;
-        return { model: x.model, hasSample: true, st, speedVal, ttftVal };
-      });
-      const zeroRows = retained.filter((x) => !x.hasSample).map((x) => ({
-        model: x.model,
-        hasSample: false,
-        st: null,
-        speedVal: null,
-        ttftVal: null
-      }));
-
-      activeRows.sort((a, b) => {
-        if (state.heroSort === 'ttft') {
-          if (a.ttftVal === null && b.ttftVal === null) return b.st.totalCalls - a.st.totalCalls;
-          if (a.ttftVal === null) return 1;
-          if (b.ttftVal === null) return -1;
-          return a.ttftVal - b.ttftVal;
-        }
-        if (state.heroSort === 'count') return b.st.totalCalls - a.st.totalCalls;
-        if (state.heroSort === 'efficiency') return b.st.compositeScore - a.st.compositeScore;
-        if (a.speedVal === null && b.speedVal === null) return b.st.totalCalls - a.st.totalCalls;
-        if (a.speedVal === null) return 1;
-        if (b.speedVal === null) return -1;
-        return b.speedVal - a.speedVal;
-      });
-
-      const sortOptions = [
-        { value: 'speed', label: copy.heroSortSpeed },
-        { value: 'ttft', label: copy.heroSortTtft },
-        { value: 'count', label: copy.heroSortCount },
-        { value: 'efficiency', label: copy.heroSortEff }
-      ];
-      const sortLabel = sortOptions.find((o) => o.value === state.heroSort)?.label || copy.heroSortSpeed;
-
-      const withSpeed = activeRows.filter((r) => r.speedVal !== null && r.speedVal > 0);
-      const withTtft = activeRows.filter((r) => r.ttftVal !== null && r.ttftVal >= 0);
-      const fastestSpeedRow = withSpeed.length ? withSpeed.reduce((best, r) => (r.speedVal > best.speedVal ? r : best), withSpeed[0]) : null;
-      const fastestTtftRow = withTtft.length ? withTtft.reduce((best, r) => (r.ttftVal < best.ttftVal ? r : best), withTtft[0]) : null;
-      const totalSelectedCalls = activeRows.reduce((s, r) => s + r.st.totalCalls, 0);
-
-      const maxSpeedScale = Math.max(10, ...withSpeed.map((r) => r.speedVal)) * 1.1;
-      const maxTtftScale = Math.max(1, ...withTtft.map((r) => r.ttftVal)) * 1.12;
-
-      let bodyHtml = '';
-      if (!state.models.length && !retained.length) {
-        bodyHtml = emptyPoolHtml();
-      } else if (!retained.length) {
-        bodyHtml = emptyPoolHtml();
-      } else {
-        const singleHint = activeRows.length === 1
-          ? `<div class="ag-spd-inset" data-spd-single-model-hint="true" style="padding:6px 10px; font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.heroSingleModelHint)}</div>`
-          : '';
-        const scaleHead = `
-          <div class="ag-spd-scale-head ag-spd-mono">
-            <span>${escHtml(copy.scColModel)} · ${escHtml(copy.measuredTag)}</span>
-            <div class="ag-spd-scale-ticks">
-              <span>${escHtml(copy.heroMetricSpeed)} · 0</span>
-              <span>${(maxSpeedScale / 2).toFixed(0)}</span>
-              <span>${maxSpeedScale.toFixed(0)} ${escHtml(copy.unitTps)}</span>
-            </div>
-            <div class="ag-spd-scale-ticks">
-              <span>${escHtml(copy.heroMetricTtft)} · 0</span>
-              <span>${(maxTtftScale / 2).toFixed(1)}</span>
-              <span>${maxTtftScale.toFixed(1)} ${escHtml(copy.unitSec)}</span>
-            </div>
-          </div>`;
-
-        const rowsHtml = [...activeRows, ...zeroRows].map((r, idx) => {
-          const fullLabel = formatModelFullLabel(r.model, copy);
-          if (!r.hasSample) {
-            return `
-              <div class="ag-spd-hero-row is-zero" data-spd-hero-row="${escHtml(r.model.id)}">
-                <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-                  <span class="ag-spd-dot" style="background:${r.model.color};"></span>
-                  <div style="min-width:0;">
-                    <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(fullLabel)}</div>
-                    <div style="font-size:10px; color:var(--spd-text-muted);">${escHtml(copy.pickerZeroRetained)}</div>
-                  </div>
-                </div>
-                <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.pickerNoSample)}</div>
-                <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.pickerNoSample)}</div>
-              </div>`;
-          }
-          const isBase = r.model.id === state.baselineId;
-          const speedPct = r.speedVal !== null ? Math.min(100, (r.speedVal / maxSpeedScale) * 100) : 0;
-          const ttftPct = r.ttftVal !== null ? Math.min(100, (r.ttftVal / maxTtftScale) * 100) : 0;
-          const speedText = r.speedVal !== null ? `${r.speedVal.toFixed(1)} ${copy.unitTps}` : copy.noMetricSample;
-          const ttftText = r.ttftVal !== null ? `${r.ttftVal.toFixed(2)} ${copy.unitSec}` : copy.noMetricSample;
-          const sampleBreakdown = `${copy.heroCallsShort} ${r.st.totalCalls} · ${copy.heroSpeedN} ${r.st.speedN} ${copy.heroSamplesUnit} · ${copy.heroTtftN} ${r.st.ttftN} ${copy.heroSamplesUnit}`;
-          return `
-            <div class="ag-spd-hero-row ${isBase ? 'is-base' : ''}" data-spd-hero-row="${escHtml(r.model.id)}">
-              <div style="display:flex; align-items:center; gap:6px; min-width:0; cursor:pointer;" data-spd-act="baseline" data-val="${escHtml(r.model.id)}" title="${escHtml(copy.setBaselineTip)}">
-                <span class="ag-spd-mono" style="font-size:10.5px; font-weight:700; width:20px; color:${idx === 0 ? '#10B981' : 'var(--spd-text-muted)'};">#${idx + 1}</span>
-                <span class="ag-spd-dot" style="background:${r.model.color};"></span>
-                <div style="min-width:0;">
-                  <div style="font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(fullLabel)}${isBase ? ' · 1.00×' : ''}</div>
-                  <div class="ag-spd-mono" style="font-size:10px; color:var(--spd-text-muted);">${escHtml(sampleBreakdown)}</div>
-                </div>
-              </div>
-              <div class="ag-spd-bar-box">
-                <div class="ag-spd-bar-meta ag-spd-mono">
-                  <span style="color:var(--spd-text-sec);">${escHtml(copy.heroMetricSpeed)}</span>
-                  <strong style="color:${r.speedVal !== null ? 'var(--spd-text)' : 'var(--spd-text-muted)'};">${escHtml(speedText)}</strong>
-                </div>
-                <div class="ag-spd-bar-track" tabindex="0" role="img"
-                  aria-label="${escHtml(`${fullLabel} ${copy.heroMetricSpeed} ${speedText}`)}"
-                  data-spd-readout-bar="true"
-                  data-scale-max="${maxSpeedScale.toFixed(2)}"
-                  data-unit="${escHtml(copy.unitTps)}"
-                  data-model-label="${escHtml(fullLabel)}"
-                  data-metric-name="${escHtml(copy.heroMetricSpeed)}"
-                  data-actual-text="${escHtml(speedText)}"
-                  data-sample-text="${escHtml(`${copy.heroSpeedN} ${r.st.speedN} ${copy.heroSamplesUnit}`)}"
-                  data-fill-pct="${speedPct.toFixed(1)}">
-                  <div class="ag-spd-bar-grid"></div>
-                  ${r.speedVal !== null ? `<div class="ag-spd-bar-fill" style="transform:scaleX(${(speedPct / 100).toFixed(4)}); background:${r.model.color};"></div>` : ''}
-                  <div class="ag-spd-bar-cursor"></div>
-                </div>
-              </div>
-              <div class="ag-spd-bar-box">
-                <div class="ag-spd-bar-meta ag-spd-mono">
-                  <span style="color:var(--spd-text-sec);">${escHtml(copy.heroMetricTtft)}</span>
-                  <strong style="color:${r.ttftVal !== null ? 'var(--spd-text)' : 'var(--spd-text-muted)'};">${escHtml(ttftText)}</strong>
-                </div>
-                <div class="ag-spd-bar-track" tabindex="0" role="img"
-                  aria-label="${escHtml(`${fullLabel} ${copy.heroMetricTtft} ${ttftText}`)}"
-                  data-spd-readout-bar="true"
-                  data-scale-max="${maxTtftScale.toFixed(2)}"
-                  data-unit="${escHtml(copy.unitSec)}"
-                  data-model-label="${escHtml(fullLabel)}"
-                  data-metric-name="${escHtml(copy.heroMetricTtft)}"
-                  data-actual-text="${escHtml(ttftText)}"
-                  data-sample-text="${escHtml(`${copy.heroTtftN} ${r.st.ttftN} ${copy.heroSamplesUnit}`)}"
-                  data-fill-pct="${ttftPct.toFixed(1)}">
-                  <div class="ag-spd-bar-grid"></div>
-                  ${r.ttftVal !== null ? `<div class="ag-spd-bar-fill" style="transform:scaleX(${(Math.max(r.ttftVal === 0 ? 2 : 0, ttftPct) / 100).toFixed(4)}); background:${r.model.color}; opacity:0.74;"></div>` : ''}
-                  <div class="ag-spd-bar-cursor"></div>
-                </div>
-              </div>
-            </div>`;
-        }).join('');
-
-        bodyHtml = `
-          <div class="ag-spd-hero-kpis">
-            <div class="ag-spd-hero-kpi">
-              <span style="font-size:10px; color:var(--spd-text-muted);">${escHtml(copy.heroTitle)}</span>
-              <strong class="ag-spd-mono" style="font-size:15px;">${activeRows.length} / ${state.models.length}</strong>
-              <span style="font-size:10px; color:var(--spd-text-sec);">${escHtml(copy.measuredTag)}</span>
-            </div>
-            <div class="ag-spd-hero-kpi">
-              <span style="font-size:10px; color:var(--spd-text-muted);">${escHtml(copy.heroMetricSpeed)}</span>
-              <strong class="ag-spd-mono" style="font-size:15px; color:#10B981;">${fastestSpeedRow ? `${fastestSpeedRow.speedVal.toFixed(1)} ${escHtml(copy.unitTps)}` : escHtml(copy.noDataDash)}</strong>
-              <span style="font-size:10px; color:var(--spd-text-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${fastestSpeedRow ? escHtml(formatModelFullLabel(fastestSpeedRow.model, copy)) : escHtml(copy.noMetricSample)}</span>
-            </div>
-            <div class="ag-spd-hero-kpi">
-              <span style="font-size:10px; color:var(--spd-text-muted);">${escHtml(copy.heroMetricTtft)}</span>
-              <strong class="ag-spd-mono" style="font-size:15px; color:#38BDF8;">${fastestTtftRow ? `${fastestTtftRow.ttftVal.toFixed(2)} ${escHtml(copy.unitSec)}` : escHtml(copy.noDataDash)}</strong>
-              <span style="font-size:10px; color:var(--spd-text-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${fastestTtftRow ? escHtml(formatModelFullLabel(fastestTtftRow.model, copy)) : escHtml(copy.noMetricSample)}</span>
-            </div>
-            <div class="ag-spd-hero-kpi">
-              <span style="font-size:10px; color:var(--spd-text-muted);">${escHtml(copy.heroCallsShort)}</span>
-              <strong class="ag-spd-mono" style="font-size:15px;">${totalSelectedCalls}</strong>
-              <span style="font-size:10px; color:var(--spd-text-sec);">${escHtml(copy.readoutInspectHint)}</span>
-            </div>
-          </div>
-          ${singleHint}
-          ${scaleHead}
-          <div class="ag-spd-hero-list">${rowsHtml}</div>
-          <div class="ag-spd-algo-foot">
-            <div><span class="ag-spd-tag ag-spd-tag-measured">${escHtml(copy.measuredTag)}</span> ${escHtml(copy.heroAlgoNote)}</div>
-            <div><span class="ag-spd-tag ag-spd-tag-est">${escHtml(copy.estTag)}</span> ${escHtml(copy.heroEstNote)}</div>
-          </div>
-        `;
-      }
-
-      heroEl.innerHTML = `
-        <div class="ag-spd-hero-head">
-          <div>
-            <div style="font-size:12.5px; font-weight:700; color:var(--spd-text);">${escHtml(copy.heroTitle)}</div>
-            <div style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.heroSubtitle)}</div>
-          </div>
-          <div style="display:inline-flex; align-items:center; gap:6px;">
-            <span style="font-size:10.5px; color:var(--spd-text-sec);">${escHtml(copy.heroSortLabel)}</span>
-            ${renderStandardSelectTriggerHtml({
-              act: 'select-opt',
-              key: 'heroSort',
-              value: state.heroSort,
-              label: sortLabel,
-              ariaLabel: copy.selectMetricAria,
-              extraAttr: 'data-spd-hero-sort="true"'
-            })}
-          </div>
-        </div>
-        ${bodyHtml}
-      `;
-
-      const heroSortTrig = heroEl.querySelector('[data-spd-hero-sort]');
-      if (heroSortTrig) {
-        registerSelectTrigger(heroSortTrig, sortOptions, state.heroSort, (nextVal) => {
-          state.heroSort = nextVal;
-          renderHeroOverview();
-          attachInteractiveBars();
-        }, { align: 'right' });
-      }
-    }
-
-    function renderDeepDiveShell() {
-      const copy = getCopy();
-      const activeGroupObj = VIEW_GROUPS.find((g) => g.id === state.group) || VIEW_GROUPS[0];
-      const groupItems = VIEW_GROUPS.map((g) => ({ value: g.id, label: `${getGroupLabel(g.id, copy)} · ${g.views.length}` }));
-      const viewItems = [];
-      VIEW_GROUPS.forEach((g) => {
-        viewItems.push({ isGroupHeader: true, label: getGroupLabel(g.id, copy) });
-        g.views.forEach((vid) => viewItems.push({ value: vid, label: copy.views[vid] }));
-      });
-
-      const LAB_ICON_SVG = '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h4"/><path d="M9 3v4.8L5.1 14.6A1.8 1.8 0 0 0 6.65 17h6.7a1.8 1.8 0 0 0 1.55-2.4L11 7.8V3"/><path d="M7.2 12.2h5.6"/></svg>';
-      const CTA_CARET_SVG = '<svg class="ag-spd-deep-cta-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 6.25L8 10L11.75 6.25"/></svg>';
-
-      deepShellEl.innerHTML = `
-        <div class="ag-spd-deep-bar">
-          <div class="ag-spd-deep-lead">
-            <span class="ag-spd-deep-icon" aria-hidden="true">${LAB_ICON_SVG}</span>
-            <div class="ag-spd-deep-copy">
-              <div class="ag-spd-deep-title-row">
-                <strong style="font-size:12.5px; color:var(--spd-text);">${escHtml(copy.deepDiveTitle)}</strong>
-                <span class="ag-spd-basis-pill ag-spd-mono">${ALL_VIEW_IDS.length} · ${escHtml(copy.views[state.view] || '')}</span>
-              </div>
-              <span class="ag-spd-deep-desc">${escHtml(copy.deepDiveDesc || '')}</span>
-            </div>
-          </div>
-          <button type="button" class="ag-spd-btn ag-spd-btn-accent ag-spd-deep-cta" data-spd-act="toggle-deep-dive" aria-expanded="${state.deepDiveOpen ? 'true' : 'false'}">
-            <span>${escHtml(state.deepDiveOpen ? copy.deepDiveCollapse : copy.deepDiveExpand)}</span>
-            ${CTA_CARET_SVG}
-          </button>
-        </div>
-        ${state.deepDiveOpen ? `
-          <div class="ag-spd-nav-wide" data-spd-nav-wide="true">
-            <div class="ag-spd-group-row ag-spd-hstrip" role="tablist" data-spd-hstrip="true" aria-label="${escHtml(copy.groupSelectAria)}">
-              ${VIEW_GROUPS.map((g) => `
-                <button type="button" class="ag-spd-group-pill ${g.id === state.group ? 'is-active' : ''}"
-                  data-spd-act="group" data-val="${g.id}" aria-pressed="${g.id === state.group ? 'true' : 'false'}">
-                  <span>${escHtml(getGroupLabel(g.id, copy))}</span>
-                  <span class="ag-spd-mono" style="font-size:10px; opacity:0.8;">${g.views.length}</span>
-                </button>`).join('')}
-            </div>
-            <div class="ag-spd-subview-row ag-spd-hstrip" role="tablist" data-spd-hstrip="true" aria-label="${escHtml(copy.viewSelectAria)}">
-              ${activeGroupObj.views.map((vid) => `
-                <button type="button" class="ag-spd-view-tab ${vid === state.view ? 'is-active' : ''}"
-                  data-spd-act="view" data-val="${vid}" aria-selected="${vid === state.view ? 'true' : 'false'}">
-                  ${escHtml(copy.views[vid])}
-                </button>`).join('')}
-            </div>
-          </div>
-          <div class="ag-spd-nav-compact" data-spd-nav-compact="true">
-            ${renderStandardSelectTriggerHtml({
-              act: 'group-select',
-              value: state.group,
-              label: `${getGroupLabel(state.group, copy)} · ${activeGroupObj.views.length}`,
-              ariaLabel: copy.groupSelectAria
-            })}
-            ${renderStandardSelectTriggerHtml({
-              act: 'view-select',
-              value: state.view,
-              label: copy.views[state.view] || state.view,
-              ariaLabel: copy.viewSelectAria
-            })}
-          </div>
-        ` : ''}
-      `;
-
-      if (state.deepDiveOpen) {
-        const gTrig = deepShellEl.querySelector('[data-spd-act="group-select"]');
-        const vTrig = deepShellEl.querySelector('[data-spd-act="view-select"]');
-        if (gTrig) registerSelectTrigger(gTrig, groupItems, state.group, (val) => setGroup(val));
-        if (vTrig) registerSelectTrigger(vTrig, viewItems, state.view, (val) => setView(val));
-      }
-    }
-
     function attachInteractiveBars() {
       clearStripCleanups();
       clearReadoutCleanups();
       rootEl.querySelectorAll('[data-spd-hstrip]').forEach((el) => bindDragScrollStrip(el));
       rootEl.querySelectorAll('[data-spd-readout-bar]').forEach((el) => bindReadoutBar(el));
-    }
-
-    function renderLibraryModal() {
-      if (!libBackdropEl || !libBoxEl) return;
-      libBackdropEl.classList.toggle('is-open', state.libOpen);
-      if (!state.libOpen) return;
-      const copy = getCopy();
-      const q = String(state.libSearch || '').trim().toLowerCase();
-      const filtered = state.models.filter((m) => !q || formatModelFullLabel(m, copy).toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
-      const insuffFiltered = state.insufficientModels.filter((m) => !q || formatModelFullLabel(m, copy).toLowerCase().includes(q));
-
-      const rowsHtml = filtered.map((m) => {
-        const checked = state.selectedIds.includes(m.id);
-        const isBase = state.baselineId === m.id;
-        const st = getStats(m);
-        return `
-          <div class="ag-spd-inset" style="padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:10px; border-color:${checked ? 'var(--spd-border-hover)' : 'var(--spd-border)'};">
-            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; flex:1; min-width:0;">
-              <input type="checkbox" ${checked ? 'checked' : ''} data-spd-act="toggle-model" data-val="${escHtml(m.id)}" style="accent-color:#10B981; cursor:pointer;" />
-              <span class="ag-spd-dot" style="background:${m.color};"></span>
-              <span style="font-weight:600; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(formatModelFullLabel(m, copy))}</span>
-            </label>
-            <div class="ag-spd-mono" style="display:flex; align-items:center; gap:10px; font-size:11px; color:var(--spd-text-sec); flex-shrink:0;">
-              <span>${st.tps.p50.toFixed(1)} ${escHtml(copy.unitTps)}</span>
-              <span>TTFT ${st.ttft.p50.toFixed(1)}${escHtml(copy.unitSec)}</span>
-              <span>n=${st.displayN}</span>
-              <button type="button" class="ag-spd-btn" style="padding:2px 6px; font-size:10.5px; ${isBase ? 'border-color:#10B981; color:#10B981;' : ''}" data-spd-act="baseline" data-val="${escHtml(m.id)}" title="${escHtml(copy.setBaselineTip)}">1.00×</button>
-            </div>
-          </div>`;
-      }).join('');
-
-      const insuffHtml = insuffFiltered.map((m) => `
-        <div class="ag-spd-inset" style="padding:7px 10px; display:flex; align-items:center; justify-content:space-between; gap:10px; opacity:0.65;">
-          <span style="font-size:11.5px; color:var(--spd-text-sec);">${escHtml(formatModelFullLabel(m, copy))}</span>
-          <span class="ag-spd-mono" style="font-size:10.5px; color:#F97316;">${escHtml(copy.insufficientFieldBadge)} · ${m.totalCalls} ${escHtml(copy.unitTimes)}</span>
-        </div>`).join('');
-
-      libBoxEl.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <div>
-            <div style="font-weight:700; font-size:14px;">${escHtml(copy.libTitle)}</div>
-            <div style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.libDesc)}</div>
-          </div>
-          <button type="button" class="ag-spd-btn" data-spd-act="close-lib">✕</button>
-        </div>
-        <input class="ag-spd-input" data-spd-lib-search="true" value="${escHtml(state.libSearch)}" placeholder="${escHtml(copy.libSearchPlaceholder)}" />
-        <div style="overflow-y:auto; max-height:50vh; display:flex; flex-direction:column; gap:5px;">
-          ${rowsHtml || `<div style="padding:18px; text-align:center; color:var(--spd-text-muted); font-size:12px;">${escHtml(copy.libNoMatch)}</div>`}
-          ${insuffHtml}
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid var(--spd-border);">
-          <span class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec);">${escHtml(formatTemplate(copy.libSummaryFmt, { sel: state.selectedIds.length, total: state.models.length }))}</span>
-          <button type="button" class="ag-spd-btn ag-spd-btn-accent" data-spd-act="close-lib">${escHtml(copy.libDone)}</button>
-        </div>
-      `;
-    }
-
-    /* ========================================================================
-       视图 1：二维体感象限
-       ======================================================================== */
-    function renderQuadrant() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        return {
-          m,
-          st,
-          x: pickStat(st.ttft, state.statMode),
-          y: pickDisplaySpeed(st)
-        };
-      });
-
-      const base = rows.find((r) => r.m.id === state.baselineId) || rows[0];
-      const maxX = Math.max(4, ...rows.map((r) => Math.max(r.x, r.st.ttft.p75))) * 1.18;
-      const maxY = Math.max(40, ...rows.map((r) => Math.max(r.y, r.st.tps.p75))) * 1.15;
-      const midX = Math.min(maxX * 0.45, Math.max(1.5, quantile(rows.map((r) => r.x).sort((a, b) => a - b), 0.5)));
-      const midY = Math.max(20, quantile(rows.map((r) => r.y).sort((a, b) => a - b), 0.5));
-
-      const W = 820;
-      const H = 440;
-      const pad = { t: 26, r: 28, b: 44, l: 56 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-      const sx = (v) => pad.l + (Math.max(0, v) / Math.max(1e-6, maxX)) * pW;
-      const sy = (v) => pad.t + pH - (Math.max(0, v) / Math.max(1e-6, maxY)) * pH;
-      const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxX);
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxY);
-
-      let famSvg = '';
-      if (state.quadShowFamily) {
-        const families = [...new Set(rows.map((r) => r.m.familySlug))];
-        for (const fam of families) {
-          const pts = TIER_ORDER.map((t) => rows.find((r) => r.m.familySlug === fam && r.m.tierKey === t)).filter(Boolean);
-          if (pts.length >= 2) {
-            const poly = pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
-            famSvg += `<polyline points="${poly}" fill="none" stroke="${pts[0].m.color}" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.55" />`;
-          }
-        }
-      }
-
-      // 二维气泡标签防碰撞排布（避免近邻点或靠右点叠字出界）
-      const placedLabels = [];
-      const overlapsPlaced = (bx, by, bw, bh) => placedLabels.some(
-        (p) => bx < p.x + p.w + 4 && bx + bw + 4 > p.x && by < p.y + p.h + 2 && by + bh + 2 > p.y
-      );
-      const ptsSvg = rows.map((r) => {
-        const cx = sx(r.x);
-        const cy = sy(r.y);
-        const isBase = r.m.id === base.m.id;
-        const rad = Math.max(6, Math.min(13, 4.8 + Math.log10(Math.max(2, r.st.displayN)) * 2.4));
-        const labelTxt = formatModelShortLabel(r.m, copy);
-        const estW = Math.max(48, labelTxt.length * 6.4);
-        const estH = 13;
-        const maxRight = pad.l + pW - 4;
-        const preferLeft = (cx + rad + 5 + estW) > maxRight;
-        const candidates = preferLeft
-          ? [
-              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
-              { lx: cx - rad - 5, ly: cy - 11, anchor: 'end' },
-              { lx: cx - rad - 5, ly: cy + 17, anchor: 'end' },
-              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
-              { lx: cx - rad - 5, ly: cy - 24, anchor: 'end' },
-              { lx: cx - rad - 5, ly: cy + 30, anchor: 'end' }
-            ]
-          : [
-              { lx: cx + rad + 5, ly: cy + 3.5, anchor: 'start' },
-              { lx: cx + rad + 5, ly: cy - 11, anchor: 'start' },
-              { lx: cx + rad + 5, ly: cy + 17, anchor: 'start' },
-              { lx: cx - rad - 5, ly: cy + 3.5, anchor: 'end' },
-              { lx: cx + rad + 5, ly: cy - 24, anchor: 'start' },
-              { lx: cx + rad + 5, ly: cy + 30, anchor: 'start' }
-            ];
-        let picked = candidates[0];
-        for (const cand of candidates) {
-          const bx = cand.anchor === 'end' ? cand.lx - estW : cand.lx;
-          const by = cand.ly - estH + 2;
-          if (bx < pad.l + 2 || bx + estW > maxRight + 6 || by < pad.t + 4 || by + estH > pad.t + pH - 2) continue;
-          if (!overlapsPlaced(bx, by, estW, estH)) {
-            picked = cand;
-            break;
-          }
-        }
-        const finalBx = picked.anchor === 'end' ? picked.lx - estW : picked.lx;
-        placedLabels.push({ x: finalBx, y: picked.ly - estH + 2, w: estW, h: estH });
-        const errSvg = (state.quadShowError && r.st.displayN >= 2) ? `
-          <line x1="${sx(r.st.ttft.p25).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${sx(r.st.ttft.p75).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
-          <line x1="${cx.toFixed(1)}" y1="${sy(r.st.tps.p25).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${sy(r.st.tps.p75).toFixed(1)}" stroke="${r.m.color}" stroke-width="1.4" opacity="0.45" />
-        ` : '';
-        const tipHtml = `<div style="font-weight:700; margin-bottom:4px;">${escHtml(formatModelFullLabel(r.m, copy))}</div><div class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec);">P50 ${r.st.tps.p50.toFixed(1)} ${escHtml(copy.unitTps)} · IQR ${r.st.tps.p25.toFixed(1)}–${r.st.tps.p75.toFixed(1)}<br/>TTFT ${r.st.ttft.p50.toFixed(2)}${escHtml(copy.unitSec)} · P90 ${r.st.ttft.p90.toFixed(1)}${escHtml(copy.unitSec)}<br/>500 ${escHtml(copy.unitTok)} ${r.st.total500.p50.toFixed(1)}${escHtml(copy.unitSec)} · n=${r.st.displayN}</div>`;
-        return `
-          <g style="cursor:pointer;" data-spd-act="baseline" data-val="${escHtml(r.m.id)}" data-spd-tip="${escHtml(tipHtml)}">
-            ${errSvg}
-            ${isBase ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rad + 5).toFixed(1)}" fill="none" stroke="#10B981" stroke-width="1.6" stroke-dasharray="3 2" />` : ''}
-            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad.toFixed(1)}" fill="${r.m.color}" fill-opacity="0.88" stroke="var(--spd-plot)" stroke-width="1.6" />
-            <text x="${picked.lx.toFixed(1)}" y="${picked.ly.toFixed(1)}" text-anchor="${picked.anchor}" font-size="10.5" font-weight="${isBase ? 700 : 500}" fill="var(--spd-text)">${escHtml(labelTxt)}</text>
-          </g>`;
-      }).join('');
-
-      const ranked = [...rows].sort((a, b) => a.st.total500.p50 - b.st.total500.p50);
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="quadrant">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <label class="ag-spd-check"><input type="checkbox" ${state.quadShowError ? 'checked' : ''} data-spd-act="toggle-opt" data-val="quadShowError" /> ${escHtml(copy.quadShowError)}</label>
-              <label class="ag-spd-check"><input type="checkbox" ${state.quadShowFamily ? 'checked' : ''} data-spd-act="toggle-opt" data-val="quadShowFamily" /> ${escHtml(copy.quadShowFamily)}</label>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.quadHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-                <rect x="${pad.l}" y="${pad.t}" width="${Math.max(0, sx(midX) - pad.l)}" height="${Math.max(0, sy(midY) - pad.t)}" fill="#10B981" fill-opacity="0.06" />
-                ${yTicks.map((v) => `
-                  <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-                  <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${Math.round(v)}</text>
-                `).join('')}
-                ${xTicks.map((v) => `
-                  <line x1="${sx(v).toFixed(1)}" y1="${pad.t}" x2="${sx(v).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-grid)" />
-                  <text x="${sx(v).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)}s</text>
-                `).join('')}
-                <line x1="${sx(midX).toFixed(1)}" y1="${pad.t}" x2="${sx(midX).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-border-strong)" stroke-dasharray="4 4" opacity="0.6" />
-                <line x1="${pad.l}" y1="${sy(midY).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(midY).toFixed(1)}" stroke="var(--spd-border-strong)" stroke-dasharray="4 4" opacity="0.6" />
-                <text x="${pad.l + 10}" y="${pad.t + 16}" font-size="10.5" font-weight="600" fill="#10B981" opacity="0.88">${escHtml(copy.quadSweetSpot)}</text>
-                <text x="${pad.l + pW - 10}" y="${pad.t + 16}" text-anchor="end" font-size="10.5" fill="var(--spd-text-muted)">${escHtml(copy.quadWarmFast)}</text>
-                <text x="${pad.l + 10}" y="${pad.t + pH - 8}" font-size="10.5" fill="var(--spd-text-muted)">${escHtml(copy.quadLight)}</text>
-                <text x="${pad.l + pW - 10}" y="${pad.t + pH - 8}" text-anchor="end" font-size="10.5" fill="#F97316" opacity="0.8">${escHtml(copy.quadSlow)}</text>
-                ${famSvg}
-                ${ptsSvg}
-                <text x="${pad.l + pW / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)">${escHtml(copy.quadAxisX)}</text>
-                <text x="15" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 15 ${pad.t + pH / 2})">${escHtml(copy.quadAxisY)}</text>
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px;">${escHtml(copy.quadSideTitle)}</span>
-                <span class="ag-spd-mono" style="font-size:10.5px; color:#10B981;">${escHtml(copy.quadBaseTag)} ${escHtml(formatModelShortLabel(base.m, copy))}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; max-height:385px; overflow-y:auto;">
-                ${ranked.map((r) => {
-                  const isBase = r.m.id === base.m.id;
-                  const mult = r.y / Math.max(0.1, base.y);
-                  return `
-                    <div class="ag-spd-inset" style="padding:7px 9px; cursor:pointer; border-color:${isBase ? '#10B981' : 'var(--spd-border)'};" data-spd-act="baseline" data-val="${escHtml(r.m.id)}">
-                      <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:2px;">
-                        <span style="display:flex; align-items:center; gap:5px; font-weight:600;"><span class="ag-spd-dot" style="background:${r.m.color};"></span>${escHtml(formatModelShortLabel(r.m, copy))}</span>
-                        <span class="ag-spd-mono" style="font-weight:700; color:${isBase ? '#10B981' : (mult >= 1 ? '#10B981' : '#F97316')};">${isBase ? '1.00×' : `${mult.toFixed(2)}×`}</span>
-                      </div>
-                      <div class="ag-spd-mono" style="display:flex; justify-content:space-between; font-size:10px; color:var(--spd-text-sec);">
-                        <span>${r.y.toFixed(1)} ${escHtml(copy.unitTps)} · TTFT ${r.x.toFixed(1)}${escHtml(copy.unitSec)}</span>
-                        <span>n=${r.st.displayN} · <span style="color:${r.st.stability.color};">${escHtml(r.st.stability.text)}</span></span>
-                      </div>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 2：样本分布解剖
-       ======================================================================== */
-    function renderBeeswarm() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const metric = state.beeMetric;
-      const unit = metric === 'tps' ? copy.unitTps : copy.unitSec;
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        const vals = st.active.map((s) => sampleMetricValue(s, metric, state.rateMode)).filter((v) => v !== null && Number.isFinite(v));
-        const stat = metric === 'ttft' ? st.ttft : (metric === 'total500' ? st.total500 : st.tps);
-        return { m, st, vals, stat };
-      });
-
-      const allVals = rows.flatMap((r) => r.vals).filter((v) => Number.isFinite(v));
-      const rawMin = allVals.length ? Math.min(...allVals) : 0;
-      const rawMax = allVals.length ? Math.max(...allVals) : 10;
-      const minX = Math.max(0, rawMin * 0.88);
-      const maxX = Math.max(minX + 1, rawMax * 1.08);
-      const rowH = 54;
-      const pad = { t: 22, r: 28, b: 36, l: 175 };
-      const W = 820;
-      const H = Math.max(220, pad.t + rows.length * rowH + pad.b);
-      const pW = W - pad.l - pad.r;
-      const sx = (v) => pad.l + ((v - minX) / Math.max(1e-6, maxX - minX)) * pW;
-      const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minX + f * (maxX - minX));
-
-      const focusRow = rows.find((r) => r.m.id === state.beeFocusId) || rows[0];
-      const rowsSvg = rows.map((r, idx) => {
-        const cy = pad.t + idx * rowH + rowH / 2;
-        const isFocus = r.m.id === focusRow.m.id;
-        const rand = mulberry32((idx + 11) * 4099);
-        const dots = r.vals.slice(0, 90).map((v) => {
-          const jitter = (rand() - 0.5) * 24;
-          return `<circle cx="${sx(v).toFixed(1)}" cy="${(cy + jitter).toFixed(1)}" r="2.5" fill="${r.m.color}" fill-opacity="0.48" />`;
-        }).join('');
-        const x10 = sx(r.stat.p10);
-        const x25 = sx(r.stat.p25);
-        const x50 = sx(r.stat.p50);
-        const x75 = sx(r.stat.p75);
-        const x90 = sx(r.stat.p90);
-        return `
-          <g style="cursor:pointer;" data-spd-act="bee-focus" data-val="${escHtml(r.m.id)}">
-            <rect x="4" y="${cy - rowH / 2 + 3}" width="${W - 8}" height="${rowH - 6}" rx="6" fill="${isFocus ? 'rgba(16,185,129,0.08)' : 'transparent'}" stroke="${isFocus ? 'rgba(16,185,129,0.4)' : 'transparent'}" />
-            <line x1="${pad.l}" y1="${cy}" x2="${pad.l + pW}" y2="${cy}" stroke="var(--spd-grid)" />
-            <circle cx="16" cy="${cy}" r="4" fill="${r.m.color}" />
-            <text x="26" y="${cy - 1}" font-size="11" font-weight="${isFocus ? 700 : 500}" fill="var(--spd-text)">${escHtml(formatModelShortLabel(r.m, copy))}</text>
-            <text x="26" y="${cy + 12}" font-size="9.5" fill="var(--spd-text-muted)" class="ag-spd-mono">P50 ${r.stat.p50.toFixed(1)} ${escHtml(unit)} · n=${r.st.displayN}</text>
-            ${dots}
-            <line x1="${x10.toFixed(1)}" y1="${cy}" x2="${x90.toFixed(1)}" y2="${cy}" stroke="${r.m.color}" stroke-width="1.5" opacity="0.85" />
-            <line x1="${x10.toFixed(1)}" y1="${cy - 5}" x2="${x10.toFixed(1)}" y2="${cy + 5}" stroke="${r.m.color}" stroke-width="1.5" />
-            <line x1="${x90.toFixed(1)}" y1="${cy - 5}" x2="${x90.toFixed(1)}" y2="${cy + 5}" stroke="${r.m.color}" stroke-width="1.5" />
-            <rect x="${x25.toFixed(1)}" y="${cy - 9}" width="${Math.max(3, x75 - x25).toFixed(1)}" height="18" rx="3" fill="${r.m.color}" fill-opacity="0.28" stroke="${r.m.color}" stroke-width="1.5" />
-            <line x1="${x50.toFixed(1)}" y1="${cy - 11}" x2="${x50.toFixed(1)}" y2="${cy + 11}" stroke="var(--spd-text)" stroke-width="2.2" />
-          </g>`;
-      }).join('');
-
-      const srcSummary = `${copy.basisTopLevel} ${focusRow.m.topLevelCount} · ${copy.basisArchive} ${focusRow.m.archiveCount}`;
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="beeswarm">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${metric === 'tps' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="beeMetric" data-val="tps">${escHtml(copy.beeMetricTps)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'ttft' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="beeMetric" data-val="ttft">${escHtml(copy.beeMetricTtft)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'total500' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="beeMetric" data-val="total500">${escHtml(copy.beeMetricTotal500)}</button>
-              </div>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.beeHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot" style="max-height:520px; overflow-y:auto;">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-                ${xTicks.map((v) => `
-                  <line x1="${sx(v).toFixed(1)}" y1="${pad.t}" x2="${sx(v).toFixed(1)}" y2="${H - pad.b}" stroke="var(--spd-grid)" />
-                  <text x="${sx(v).toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)} ${escHtml(unit)}</text>
-                `).join('')}
-                ${rowsSvg}
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px; display:flex; align-items:center; gap:6px;">
-                  <span class="ag-spd-dot" style="background:${focusRow.m.color};"></span>${escHtml(formatModelShortLabel(focusRow.m, copy))}
-                </span>
-                <span class="ag-spd-mono" style="font-size:10.5px; padding:1px 6px; border-radius:4px; background:var(--spd-inset); color:${focusRow.st.stability.color};">${escHtml(focusRow.st.stability.text)}</span>
-              </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;" class="ag-spd-mono">
-                ${[
-                  [copy.beeP50, `${focusRow.stat.p50.toFixed(2)} ${unit}`],
-                  [copy.beeMean, `${focusRow.stat.mean.toFixed(2)} ${unit}`],
-                  [copy.beeP10P90, `${focusRow.stat.p10.toFixed(1)} / ${focusRow.stat.p90.toFixed(1)}`],
-                  [copy.beeP99, `${focusRow.stat.p99.toFixed(2)} ${unit}`],
-                  [copy.beeSd, `±${focusRow.stat.sd.toFixed(2)}`],
-                  [copy.beeCount, `${focusRow.st.displayN}`]
-                ].map(([k, v]) => `
-                  <div class="ag-spd-inset" style="padding:7px 8px;">
-                    <div style="font-size:10px; color:var(--spd-text-muted);">${escHtml(k)}</div>
-                    <div style="font-size:12px; font-weight:700; margin-top:2px;">${escHtml(v)}</div>
-                  </div>`).join('')}
-              </div>
-              <div style="border-top:1px solid var(--spd-border); padding-top:9px; display:flex; flex-direction:column; gap:5px;">
-                <div style="font-size:11px; font-weight:600; color:var(--spd-text-sec);">${escHtml(copy.beeBreakdownTitle)}</div>
-                <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec); display:flex; flex-direction:column; gap:3px;">
-                  <div>${escHtml(copy.beeAvgGen)} · <strong style="color:var(--spd-text);">${focusRow.st.genSec.n ? `${focusRow.st.genSec.p50.toFixed(2)} ${copy.unitSec}` : copy.noDataDash}</strong></div>
-                  <div>${escHtml(copy.beeAvgDur)} · <strong style="color:var(--spd-text);">${focusRow.st.durationSec.n ? `${focusRow.st.durationSec.p50.toFixed(2)} ${copy.unitSec}` : copy.noDataDash}</strong></div>
-                  <div>${escHtml(copy.beeAvgOut)} · <strong style="color:var(--spd-text);">${focusRow.st.outputTokens.n ? `${Math.round(focusRow.st.outputTokens.p50)} ${copy.unitTok}` : copy.noDataDash}</strong> · ${escHtml(copy.beeThinkRatio)} ${focusRow.st.thinkRatioPct}%</div>
-                  <div>${escHtml(copy.beeSourceMix)} · <strong style="color:var(--spd-text);">${escHtml(srcSummary)}</strong></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 3：密度山脊瀑布
-       ======================================================================== */
-    function renderRidgeline() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const metric = state.ridgeMetric;
-      const unit = metric === 'tps' ? copy.unitTps : copy.unitSec;
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        const vals = st.active.map((s) => sampleMetricValue(s, metric, state.rateMode)).filter((v) => v !== null && Number.isFinite(v)).sort((a, b) => a - b);
-        return { m, st, vals };
-      });
-
-      const allVals = rows.flatMap((r) => r.vals).filter((v) => Number.isFinite(v));
-      const minX = Math.max(0, (allVals.length ? Math.min(...allVals) : 0) * 0.85);
-      const maxX = Math.max(minX + 1, (allVals.length ? Math.max(...allVals) : 10) * 1.1);
-      const W = 940;
-      const stepH = 52;
-      const ridgeAmp = 54;
-      const pad = { t: 44, r: 126, b: 38, l: 175 };
-      const H = Math.max(240, pad.t + rows.length * stepH + pad.b);
-      const pW = W - pad.l - pad.r;
-      const sx = (v) => pad.l + ((v - minX) / Math.max(1e-6, maxX - minX)) * pW;
-      const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minX + f * (maxX - minX));
-
-      const ridgeSvg = rows.map((r, idx) => {
-        const baseY = pad.t + (idx + 1) * stepH;
-        const kde = computeKDE(r.vals, minX, maxX, 60);
-        const areaPts = [
-          `${pad.l.toFixed(1)},${baseY.toFixed(1)}`,
-          ...kde.xs.map((x, i) => `${sx(x).toFixed(1)},${(baseY - (kde.ys[i] / kde.maxY) * ridgeAmp).toFixed(1)}`),
-          `${(pad.l + pW).toFixed(1)},${baseY.toFixed(1)}`
-        ].join(' ');
-        const linePts = kde.xs.map((x, i) => `${sx(x).toFixed(1)},${(baseY - (kde.ys[i] / kde.maxY) * ridgeAmp).toFixed(1)}`).join(' ');
-        const med = quantile(r.vals, 0.5);
-        return `
-          <g>
-            <line x1="${pad.l}" y1="${baseY}" x2="${pad.l + pW}" y2="${baseY}" stroke="var(--spd-grid)" />
-            <polygon points="${areaPts}" fill="${r.m.color}" fill-opacity="0.22" />
-            <polyline points="${linePts}" fill="none" stroke="${r.m.color}" stroke-width="2" />
-            <line x1="${sx(med).toFixed(1)}" y1="${baseY}" x2="${sx(med).toFixed(1)}" y2="${baseY - 22}" stroke="var(--spd-text)" stroke-width="1.4" stroke-dasharray="2 2" />
-            <circle cx="16" cy="${baseY - 8}" r="4" fill="${r.m.color}" />
-            <text x="26" y="${baseY - 4}" font-size="11" font-weight="600" fill="var(--spd-text)">${escHtml(formatModelShortLabel(r.m, copy))}</text>
-            ${r.st.isBimodal && metric === 'tps' ? `<rect x="26" y="${baseY + 2}" width="84" height="14" rx="3" fill="rgba(225,29,116,0.18)" /><text x="68" y="${baseY + 12}" text-anchor="middle" font-size="9" font-weight="600" fill="#E11D74">${escHtml(copy.ridgeBimodalBadge)}</text>` : ''}
-            <text data-spd-ridge-pct="${idx}" x="${pad.l + pW + 10}" y="${baseY - 4}" font-size="10.5" fill="var(--spd-text-sec)" class="ag-spd-mono">P50 ${med.toFixed(1)} ${escHtml(unit)}</text>
-          </g>`;
-      }).join('');
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="ridgeline">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${metric === 'tps' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ridgeMetric" data-val="tps">${escHtml(copy.ridgeMetricTps)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'ttft' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ridgeMetric" data-val="ttft">${escHtml(copy.ridgeMetricTtft)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'total500' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ridgeMetric" data-val="total500">${escHtml(copy.ridgeMetricTotal500)}</button>
-              </div>
-              <span data-spd-ridge-readout="true" class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.ridgePrompt)}</span>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.ridgeHint)}</div>
-          </div>
-          <div class="ag-spd-plot" style="max-height:560px; overflow-y:auto;">
-            <svg data-spd-ridge-svg="true" viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; cursor:crosshair;">
-              ${xTicks.map((v) => `
-                <line x1="${sx(v).toFixed(1)}" y1="${pad.t - 10}" x2="${sx(v).toFixed(1)}" y2="${H - pad.b}" stroke="var(--spd-grid)" />
-                <text x="${sx(v).toFixed(1)}" y="${H - 14}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)} ${escHtml(unit)}</text>
-              `).join('')}
-              ${ridgeSvg}
-              <line data-spd-ridge-cursor="true" x1="${pad.l}" y1="${pad.t - 12}" x2="${pad.l}" y2="${H - pad.b}" stroke="#10B981" stroke-width="1.4" stroke-dasharray="4 3" opacity="0" />
-            </svg>
-          </div>
-        </div>`;
-
-      const svgEl = wsEl.querySelector('[data-spd-ridge-svg]');
-      const curEl = wsEl.querySelector('[data-spd-ridge-cursor]');
-      const roEl = wsEl.querySelector('[data-spd-ridge-readout]');
-      if (svgEl && curEl) {
-        svgEl.addEventListener('mousemove', (e) => {
-          const rect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: W };
-          const rw = rect.width > 0 ? rect.width : W;
-          const svgX = ((e.clientX - rect.left) / rw) * W;
-          const clampedX = Math.max(pad.l, Math.min(pad.l + pW, svgX));
-          const val = minX + ((clampedX - pad.l) / pW) * (maxX - minX);
-          curEl.setAttribute('x1', clampedX.toFixed(1));
-          curEl.setAttribute('x2', clampedX.toFixed(1));
-          curEl.setAttribute('opacity', '0.9');
-          if (roEl) roEl.innerHTML = `${escHtml(copy.ridgeCursorLabel)} · <strong style="color:#10B981;">${val.toFixed(1)} ${escHtml(unit)}</strong>`;
-          rows.forEach((r, idx) => {
-            const less = r.vals.filter((v) => v <= val).length;
-            const pct = Math.round((less / Math.max(1, r.vals.length)) * 100);
-            const lb = wsEl.querySelector(`[data-spd-ridge-pct="${idx}"]`);
-            if (lb) lb.textContent = `${copy.ridgeLeqPrefix} ${pct}%`;
-          });
-        });
-        svgEl.addEventListener('mouseleave', () => {
-          curEl.setAttribute('opacity', '0');
-          if (roEl) roEl.textContent = copy.ridgePrompt;
-          rows.forEach((r, idx) => {
-            const lb = wsEl.querySelector(`[data-spd-ridge-pct="${idx}"]`);
-            if (lb) lb.textContent = `P50 ${quantile(r.vals, 0.5).toFixed(1)} ${unit}`;
-          });
-        });
-      }
-    }
-
-    /* ========================================================================
-       视图 4：任务长度拐点（含全局 mousemove/mouseup 严格清理）
-       ======================================================================== */
-    function renderCrossover() {
-      clearCrossDrag();
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        const ttft = st.ttft.n > 0 ? Math.max(0, pickStat(st.ttft, state.statMode)) : null;
-        const tps = st.tps.n > 0 ? Math.max(0.5, pickDisplaySpeed(st)) : null;
-        return { m, st, ttft, tps };
-      }).filter((r) => r.ttft !== null && r.tps !== null);
-      if (!rows.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const minL = 50;
-      const maxL = 3000;
-      const maxT = Math.max(10, ...rows.map((r) => r.ttft + maxL / r.tps)) * 1.08;
-      const crosses = solveCrossovers(rows, minL, maxL);
-
-      const W = 820;
-      const H = 440;
-      const pad = { t: 28, r: 28, b: 42, l: 56 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-      const sx = (L) => pad.l + ((L - minL) / (maxL - minL)) * pW;
-      const sy = (t) => pad.t + pH - (Math.max(0, t) / Math.max(1e-6, maxT)) * pH;
-      const xTicks = [50, 500, 1000, 1500, 2000, 2500, 3000];
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxT);
-
-      const linesSvg = rows.map((r) => {
-        const x1 = sx(minL);
-        const y1 = sy(r.ttft + minL / r.tps);
-        const x2 = sx(maxL);
-        const y2 = sy(r.ttft + maxL / r.tps);
-        return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${r.m.color}" stroke-width="2.1" opacity="0.88" />`;
-      }).join('');
-
-      const pinsSvg = crosses.slice(0, 24).map((c) => {
-        const fn = escHtml(formatModelShortLabel(c.fasterAfter.m, copy));
-        const sn = escHtml(formatModelShortLabel(c.slowerAfter.m, copy));
-        const tipHtml = `<div style="font-weight:700; color:#10B981; margin-bottom:3px;">${escHtml(copy.crossTipTitle)} · ${c.L} ${escHtml(copy.unitTok)}</div><div><strong>${fn}</strong> ${escHtml(copy.crossTipOvertakes)} <strong>${sn}</strong></div><div class="ag-spd-mono" style="color:var(--spd-text-sec); margin-top:2px;">${escHtml(copy.crossTipTotal)} · ${c.tAbs.toFixed(1)} ${escHtml(copy.unitSec)}</div>`;
-        return `<circle cx="${sx(c.L).toFixed(1)}" cy="${sy(c.tAbs).toFixed(1)}" r="4.6" fill="var(--spd-plot)" stroke="#10B981" stroke-width="2" style="cursor:pointer;" data-spd-tip="${escHtml(tipHtml)}" />`;
-      }).join('');
-
-      const curL = Math.max(minL, Math.min(maxL, Number(state.crossTokens) || 500));
-      const curX = sx(curL);
-      const ranked = rows.map((r) => ({ ...r, tCur: r.ttft + curL / r.tps })).sort((a, b) => a.tCur - b.tCur);
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="crossover">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                ${[[150, copy.crossPreset150], [500, copy.crossPreset500], [1500, copy.crossPreset1500], [2500, copy.crossPreset2500]].map(([tk, lb]) =>
-                  `<button type="button" class="ag-spd-seg-btn ${curL === tk ? 'is-active' : ''}" data-spd-act="set-num" data-key="crossTokens" data-val="${tk}">${escHtml(lb)}</button>`
-                ).join('')}
-              </div>
-              <span class="ag-spd-tag ag-spd-tag-est">${escHtml(copy.estTag)}</span>
-              <span class="ag-spd-mono" style="font-size:11px; color:#10B981;">${escHtml(copy.crossFoundPrefix)} ${crosses.length} ${escHtml(copy.crossFoundSuffix)}</span>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.crossHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg data-spd-cross-svg="true" tabindex="0" role="slider" aria-label="${escHtml(copy.crossAxisX)}" aria-valuemin="${minL}" aria-valuemax="${maxL}" aria-valuenow="${curL}" viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; cursor:ew-resize; user-select:none; touch-action:pan-y; outline:none;">
-                ${yTicks.map((v) => `
-                  <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-                  <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(0)}s</text>
-                `).join('')}
-                ${xTicks.map((v) => `
-                  <line x1="${sx(v).toFixed(1)}" y1="${pad.t}" x2="${sx(v).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-grid)" />
-                  <text x="${sx(v).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v}</text>
-                `).join('')}
-                ${linesSvg}
-                ${pinsSvg}
-                <line x1="${curX.toFixed(1)}" y1="${pad.t}" x2="${curX.toFixed(1)}" y2="${pad.t + pH}" stroke="#10B981" stroke-width="2" />
-                <rect x="${Math.min(W - 102, Math.max(pad.l, curX - 44)).toFixed(1)}" y="4" width="88" height="19" rx="5" fill="#10B981" />
-                <text x="${Math.min(W - 58, Math.max(pad.l + 44, curX)).toFixed(1)}" y="17" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0A0A0A" class="ag-spd-mono">${curL} ${escHtml(copy.unitTok)}</text>
-                ${ranked.map((r) => `<circle cx="${curX.toFixed(1)}" cy="${sy(r.tCur).toFixed(1)}" r="3.8" fill="${r.m.color}" stroke="var(--spd-plot)" stroke-width="1.2" />`).join('')}
-                <text x="${pad.l + pW / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)">${escHtml(copy.crossAxisX)}</text>
-                <text x="15" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 15 ${pad.t + pH / 2})">${escHtml(copy.crossAxisY)}</text>
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px;">${curL} ${escHtml(copy.crossRankTitle)}</span>
-                <span class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.crossShorterBetter)}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; max-height:375px; overflow-y:auto;">
-                ${ranked.map((r, i) => {
-                  const best = ranked[0].tCur;
-                  const diff = r.tCur - best;
-                  return `
-                    <div class="ag-spd-inset" style="padding:7px 9px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                      <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-                        <span class="ag-spd-mono" style="font-size:10.5px; font-weight:700; color:${i === 0 ? '#10B981' : 'var(--spd-text-muted)'}; width:18px;">#${i + 1}</span>
-                        <span class="ag-spd-dot" style="background:${r.m.color};"></span>
-                        <span style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(formatModelShortLabel(r.m, copy))}</span>
-                      </div>
-                      <div class="ag-spd-mono" style="text-align:right; flex-shrink:0;">
-                        <div style="font-size:11.5px; font-weight:700;">${r.tCur.toFixed(1)}${escHtml(copy.unitSec)}</div>
-                        <div style="font-size:9.5px; color:${i === 0 ? '#10B981' : 'var(--spd-text-muted)'};">${i === 0 ? escHtml(copy.crossFastest) : `+${diff.toFixed(1)}${copy.unitSec}`}</div>
-                      </div>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-
-      const svgEl = wsEl.querySelector('[data-spd-cross-svg]');
-      if (svgEl && win) {
-        const updateFromClientX = (clientX) => {
-          const rect = svgEl.getBoundingClientRect ? svgEl.getBoundingClientRect() : { left: 0, width: W };
-          const rw = rect.width > 0 ? rect.width : W;
-          const svgX = ((clientX - rect.left) / rw) * W;
-          const ratio = Math.max(0, Math.min(1, (svgX - pad.l) / pW));
-          const nextL = Math.max(minL, Math.min(maxL, Math.round((minL + ratio * (maxL - minL)) / 25) * 25));
-          if (nextL !== state.crossTokens) {
-            state.crossTokens = nextL;
-            renderWorkspace();
-          }
-        };
-        const onMove = (e) => { if (crossDragging) updateFromClientX(e.clientX); };
-        const onUp = () => { crossDragging = false; };
-        const onDown = (e) => {
-          crossDragging = true;
-          updateFromClientX(e.clientX);
-        };
-        const onSvgKey = (e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
-          e.preventDefault?.();
-          const step = e.shiftKey ? 100 : 25;
-          let nextL = state.crossTokens;
-          if (e.key === 'ArrowLeft') nextL = Math.max(minL, state.crossTokens - step);
-          else if (e.key === 'ArrowRight') nextL = Math.min(maxL, state.crossTokens + step);
-          else if (e.key === 'Home') nextL = minL;
-          else if (e.key === 'End') nextL = maxL;
-          if (nextL !== state.crossTokens) {
-            state.crossTokens = nextL;
-            renderWorkspace();
-            wsEl.querySelector('[data-spd-cross-svg]')?.focus?.();
-          }
-        };
-        svgEl.addEventListener('mousedown', onDown);
-        svgEl.addEventListener('pointerdown', onDown);
-        svgEl.addEventListener('keydown', onSvgKey);
-        win.addEventListener?.('mousemove', onMove);
-        win.addEventListener?.('mouseup', onUp);
-        win.addEventListener?.('pointermove', onMove);
-        win.addEventListener?.('pointerup', onUp);
-        activeGlobalListeners += 4;
-        crossDragCleanup = () => {
-          svgEl.removeEventListener('mousedown', onDown);
-          svgEl.removeEventListener('pointerdown', onDown);
-          svgEl.removeEventListener('keydown', onSvgKey);
-          win.removeEventListener?.('mousemove', onMove);
-          win.removeEventListener?.('mouseup', onUp);
-          win.removeEventListener?.('pointermove', onMove);
-          win.removeEventListener?.('pointerup', onUp);
-          activeGlobalListeners = Math.max(0, activeGlobalListeners - 4);
-        };
-      }
-    }
-
-    /* ========================================================================
-       视图 5：实测胜率矩阵
-       ======================================================================== */
-    function renderMatrix() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const rule = state.matrixRule;
-      const statsMap = new Map(sel.map((m) => [m.id, getStats(m)]));
-      let [dA, dB] = Array.isArray(state.duelPair) ? state.duelPair : [];
-      if (!sel.some((m) => m.id === dA) || !sel.some((m) => m.id === dB) || dA === dB) {
-        dA = sel[0].id;
-        dB = (sel[1] || sel[0]).id;
-        state.duelPair = [dA, dB];
-      }
-
-      const cellBg = (p) => (p >= 0.5
-        ? `rgba(16, 185, 129, ${(0.08 + (p - 0.5) * 0.72).toFixed(2)})`
-        : `rgba(249, 115, 22, ${(0.08 + (0.5 - p) * 0.72).toFixed(2)})`);
-
-      let duelHtml = '';
-      if (sel.length >= 2 && dA !== dB) {
-        const mA = getModel(dA);
-        const mB = getModel(dB);
-        const pWin = calcWinProb(mA, mB, state.rateMode, rule);
-        const pctA = Math.round(pWin * 100);
-        const pctB = 100 - pctA;
-        const metricKind = rule === 'ttft' ? 'ttft' : (rule === 'tps' ? 'tps' : 'total500');
-        const vA = mA.samples.map((s) => sampleMetricValue(s, metricKind, state.rateMode)).filter((v) => v !== null && Number.isFinite(v));
-        const vB = mB.samples.map((s) => sampleMetricValue(s, metricKind, state.rateMode)).filter((v) => v !== null && Number.isFinite(v));
-        const allV = [...vA, ...vB].filter((v) => Number.isFinite(v));
-        const minV = Math.max(0, (allV.length ? Math.min(...allV) : 0) * 0.85);
-        const maxV = Math.max(minV + 1, (allV.length ? Math.max(...allV) : 10) * 1.1);
-        const kA = computeKDE(vA, minV, maxV, 44);
-        const kB = computeKDE(vB, minV, maxV, 44);
-        const maxY = Math.max(kA.maxY, kB.maxY, 1e-9);
-        const pathOf = (k) => k.xs.map((_, i) => `${(4 + (i / (k.xs.length - 1)) * 232).toFixed(1)},${(54 - (k.ys[i] / maxY) * 46).toFixed(1)}`).join(' ');
-
-        duelHtml = `
-          <div class="ag-spd-card" data-spd-duel-card="true" style="padding:12px 14px; display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:14px; align-items:center;">
-            <div style="display:flex; flex-direction:column; gap:8px;">
-              <div style="font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <span style="display:flex; align-items:center; gap:6px;"><span class="ag-spd-dot" style="background:${mA.color};"></span>${escHtml(formatModelFullLabel(mA, copy))}</span>
-                <span style="color:var(--spd-text-muted); font-size:11px;">${escHtml(copy.matrixDuelTitle)}</span>
-                <span style="display:flex; align-items:center; gap:6px;">${escHtml(formatModelFullLabel(mB, copy))}<span class="ag-spd-dot" style="background:${mB.color};"></span></span>
-              </div>
-              <div style="height:22px; border-radius:6px; overflow:hidden; display:flex; font-size:11px; font-weight:700;" class="ag-spd-mono">
-                <div style="width:${pctA}%; background:${mA.color}; color:#0A0A0A; display:flex; align-items:center; padding-left:8px; white-space:nowrap;">${pctA >= 16 ? `${pctA}% ${copy.matrixWinSuffix}` : ''}</div>
-                <div style="width:${pctB}%; background:${mB.color}; color:#0A0A0A; display:flex; align-items:center; justify-content:flex-end; padding-right:8px; white-space:nowrap;">${pctB >= 16 ? `${pctB}% ${copy.matrixWinSuffix}` : ''}</div>
-              </div>
-              <div class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-                <span>P50 ${statsMap.get(dA).tps.p50.toFixed(1)} ${escHtml(copy.unitTps)} · TTFT ${statsMap.get(dA).ttft.p50.toFixed(2)}${escHtml(copy.unitSec)}</span>
-                <span>P50 ${statsMap.get(dB).tps.p50.toFixed(1)} ${escHtml(copy.unitTps)} · TTFT ${statsMap.get(dB).ttft.p50.toFixed(2)}${escHtml(copy.unitSec)}</span>
-              </div>
-            </div>
-            <div class="ag-spd-plot" style="padding:4px;">
-              <svg viewBox="0 0 240 60" style="width:100%; height:60px; display:block;">
-                <polyline fill="none" stroke="${mA.color}" stroke-width="2" points="${pathOf(kA)}" />
-                <polyline fill="none" stroke="${mB.color}" stroke-width="2" points="${pathOf(kB)}" />
-              </svg>
-            </div>
-          </div>`;
-      }
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="matrix">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <span style="font-size:12px; font-weight:600;">${escHtml(copy.matrixRuleLabel)}</span>
-              <div class="ag-spd-seg">
-                ${[['tps', copy.matrixRuleTps], ['ttft', copy.matrixRuleTtft], ['short200', copy.matrixRuleShort], ['long1500', copy.matrixRuleLong]].map(([k, lb]) =>
-                  `<button type="button" class="ag-spd-seg-btn ${rule === k ? 'is-active' : ''}" data-spd-act="set-opt" data-key="matrixRule" data-val="${k}">${escHtml(lb)}</button>`
-                ).join('')}
-              </div>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.matrixHint)}</div>
-          </div>
-          <div class="ag-spd-scroll-box">
-            <table class="ag-spd-matrix-table ag-spd-mono">
-              <thead>
-                <tr>
-                  <th>${escHtml(copy.matrixCorner)}</th>
-                  ${sel.map((c) => `<th><div style="display:flex; align-items:center; justify-content:center; gap:4px;"><span class="ag-spd-dot" style="background:${c.color};"></span><span>${escHtml(formatModelShortLabel(c, copy))}</span></div></th>`).join('')}
-                </tr>
-              </thead>
-              <tbody>
-                ${sel.map((r) => `
-                  <tr>
-                    <th><div style="display:flex; align-items:center; gap:6px;"><span class="ag-spd-dot" style="background:${r.color};"></span><span>${escHtml(formatModelShortLabel(r, copy))}</span></div></th>
-                    ${sel.map((c) => {
-                      if (r.id === c.id) {
-                        const st = statsMap.get(r.id);
-                        return `<td style="background:var(--spd-inset); color:var(--spd-text-muted); font-size:10px;">${st.tps.p50.toFixed(1)}<br/>n=${st.displayN}</td>`;
-                      }
-                      const p = calcWinProb(r, c, state.rateMode, rule);
-                      const pct = Math.round(p * 100);
-                      const isSel = (dA === r.id && dB === c.id);
-                      return `<td class="ag-spd-matrix-cell ${isSel ? 'is-duel' : ''}" style="background:${cellBg(p)}; font-weight:${pct >= 65 || pct <= 35 ? 700 : 500};" data-spd-act="duel" data-a="${escHtml(r.id)}" data-b="${escHtml(c.id)}">${pct}%</td>`;
-                    }).join('')}
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-          ${duelHtml}
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 6：24h 波动指纹与同家族思考税坡度
-       ======================================================================== */
-    function renderCircadian() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const isRel = state.circMode === 'rel';
-      const hours = Array.from({ length: 24 }, (_, i) => i);
-
-      const modelRows = sel.map((m) => {
-        const byH = hours.map((h) => {
-          const vals = m.samples
-            .filter((s) => s.hour === h)
-            .map((s) => pickRate(s, state.rateMode))
-            .filter((v) => v > 0)
-            .sort((a, b) => a - b);
-          if (!vals.length) return { med: null, n: 0 };
-          return { med: quantile(vals, 0.5), n: vals.length };
-        });
-        const realMeds = byH.filter((x) => x.med !== null).map((x) => x.med);
-        const peak = realMeds.length ? Math.max(...realMeds) : 0;
-        const trough = realMeds.length ? Math.min(...realMeds) : 0;
-        const dropPct = peak > 0 ? Math.round(((trough - peak) / peak) * 100) : 0;
-        return { m, byH, peak, trough, dropPct, hasRealHours: realMeds.length > 0 };
-      });
-
-      const globalMax = Math.max(40, ...modelRows.map((r) => r.peak));
-      const cellColor = (val, peak) => {
-        if (val === null) return 'var(--spd-inset)';
-        const ratio = isRel ? (val / Math.max(1, peak)) : (val / globalMax);
-        if (ratio >= 0.86) return '#10B981';
-        if (ratio >= 0.72) return '#84CC16';
-        if (ratio >= 0.58) return '#EAB308';
-        return '#F97316';
-      };
-
-      const famSlugs = [...new Set(sel.map((m) => m.familySlug))];
-      const slopeCards = famSlugs.map((slug) => {
-        const tModels = TIER_ORDER.map((t) => sel.find((m) => m.familySlug === slug && m.tierKey === t)).filter(Boolean);
-        if (tModels.length < 2) return '';
-        const pts = tModels.map((m) => ({ m, st: getStats(m) }));
-        const first = pts[0];
-        const last = pts[pts.length - 1];
-        const dTtft = last.st.ttft.p50 - first.st.ttft.p50;
-        const dTpsPct = Math.round(((last.st.tps.p50 - first.st.tps.p50) / Math.max(0.1, first.st.tps.p50)) * 100);
-        return `
-          <div class="ag-spd-card" style="padding:10px 12px; display:flex; flex-direction:column; gap:6px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-weight:700; font-size:12px;">${escHtml(first.m.family)}</span>
-              <span class="ag-spd-mono" style="font-size:10.5px; color:#F97316;">TTFT ${dTtft >= 0 ? '+' : ''}${dTtft.toFixed(1)}${escHtml(copy.unitSec)} · ${dTpsPct >= 0 ? '+' : ''}${dTpsPct}%</span>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px;" class="ag-spd-mono">
-              ${pts.map((p, idx) => `
-                <div class="ag-spd-inset" style="flex:1; padding:5px 7px; text-align:center;">
-                  <div style="color:var(--spd-text-sec); font-size:10px;">${escHtml(formatTierLabel(p.m.tierKey, copy))}</div>
-                  <div style="font-weight:700; color:${p.m.color};">${p.st.tps.p50.toFixed(1)}</div>
-                  <div style="font-size:10px; color:var(--spd-text-muted);">${p.st.ttft.p50.toFixed(1)}${escHtml(copy.unitSec)}</div>
-                </div>
-                ${idx < pts.length - 1 ? '<span style="color:var(--spd-text-muted);">→</span>' : ''}
-              `).join('')}
-            </div>
-          </div>`;
-      }).filter(Boolean).join('');
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="circadian">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${isRel ? 'is-active' : ''}" data-spd-act="set-opt" data-key="circMode" data-val="rel">${escHtml(copy.circModeRel)}</button>
-                <button type="button" class="ag-spd-seg-btn ${!isRel ? 'is-active' : ''}" data-spd-act="set-opt" data-key="circMode" data-val="abs">${escHtml(copy.circModeAbs)}</button>
-              </div>
-              <span data-spd-circ-readout="true" class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.circPrompt)}</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px; font-size:10.5px; color:var(--spd-text-muted);">
-              <span><span class="ag-spd-dot" style="background:#10B981;"></span> ${escHtml(copy.circLegendFull)}</span>
-              <span><span class="ag-spd-dot" style="background:#EAB308;"></span> ${escHtml(copy.circLegendMid)}</span>
-              <span><span class="ag-spd-dot" style="background:#F97316;"></span> ${escHtml(copy.circLegendDrop)}</span>
-            </div>
-          </div>
-          <div class="ag-spd-scroll-box">
-            <table class="ag-spd-hm-table">
-              <thead>
-                <tr style="color:var(--spd-text-muted);">
-                  <th style="text-align:left; padding-left:10px; width:190px;">${escHtml(copy.circColModel)}</th>
-                  ${hours.map((h) => `<th class="ag-spd-mono" style="font-size:10px; text-align:center;">${String(h).padStart(2, '0')}</th>`).join('')}
-                  <th class="ag-spd-mono" style="text-align:right; padding-right:8px;">${escHtml(copy.circColPeakTrough)}</th>
-                  <th class="ag-spd-mono" style="text-align:right; padding-right:10px;">${escHtml(copy.circColDrop)}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${modelRows.map((r) => `
-                  <tr>
-                    <td style="padding-left:10px; font-weight:600; white-space:nowrap;">
-                      <span class="ag-spd-dot" style="background:${r.m.color}; margin-right:6px;"></span>${escHtml(formatModelShortLabel(r.m, copy))}
-                    </td>
-                    ${r.byH.map((hObj, h) => {
-                      const label = `${String(h).padStart(2, '0')}:00 · ${formatModelShortLabel(r.m, copy)} · ${hObj.n ? `${hObj.med.toFixed(1)} ${copy.unitTps} · n=${hObj.n}` : copy.circNoHourSample}`;
-                      return `
-                        <td>
-                          <div class="ag-spd-hm-cell" data-spd-circ-h="${h}" data-spd-circ-msg="${escHtml(label)}"
-                            style="background:${cellColor(hObj.med, r.peak)}; opacity:${hObj.n ? 0.9 : 0.35};"></div>
-                        </td>`;
-                    }).join('')}
-                    <td class="ag-spd-mono" style="text-align:right; padding-right:8px; font-size:10.5px; color:var(--spd-text-sec);">${r.hasRealHours ? `${r.peak.toFixed(0)} / ${r.trough.toFixed(0)}` : copy.noDataDash}</td>
-                    <td class="ag-spd-mono" style="text-align:right; padding-right:10px; font-weight:700; color:${r.dropPct <= -20 ? '#F97316' : '#10B981'};">${r.hasRealHours ? `${r.dropPct}%` : copy.noDataDash}</td>
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:8px; padding-top:4px;">
-            <div style="font-size:12px; font-weight:700;">${escHtml(copy.circSlopeTitle)}</div>
-            ${slopeCards
-              ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:10px;">${slopeCards}</div>`
-              : `<div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.circSingleTierHint)}</div>`}
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 7：尾延迟 ECDF 与分位爬坡 P10→P99
-       ======================================================================== */
-    function renderTail() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const metric = state.tailMetric;
-      const isHigherBetter = metric === 'tps';
-      const unit = metric === 'tps' ? copy.unitTps : copy.unitSec;
-      const isEcdf = state.tailMode === 'ecdf';
-
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        const vals = st.active.map((s) => sampleMetricValue(s, metric, state.rateMode)).filter((v) => v !== null && Number.isFinite(v)).sort((a, b) => a - b);
-        const stat = metric === 'ttft' ? st.ttft : (metric === 'total500' ? st.total500 : st.tps);
-        const passCount = vals.filter((v) => (isHigherBetter ? v >= state.tailSla : v <= state.tailSla)).length;
-        const passPct = vals.length ? Math.round((passCount / vals.length) * 100) : 0;
-        const tailRatio = isHigherBetter
-          ? (stat.p50 / Math.max(0.1, stat.p10))
-          : (stat.p99 / Math.max(0.05, stat.p50));
-        return { m, st, vals, stat, passPct, tailRatio };
-      });
-
-      const W = 820;
-      const H = 440;
-      const pad = { t: 24, r: 28, b: 42, l: 56 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-
-      const allVals = rows.flatMap((r) => r.vals).filter((v) => Number.isFinite(v));
-      const minV = Math.max(0, (allVals.length ? Math.min(...allVals) : 0) * 0.9);
-      const maxV = Math.max(minV + 1, (allVals.length ? Math.max(...allVals) : 10) * 1.06);
-      const slaVal = Math.max(minV, Math.min(maxV, Number(state.tailSla) || minV));
-
-      let plotSvg = '';
-      if (isEcdf) {
-        const sx = (v) => pad.l + ((v - minV) / Math.max(1e-6, maxV - minV)) * pW;
-        const sy = (p) => pad.t + pH - p * pH;
-        const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minV + f * (maxV - minV));
-        const yTicks = [0, 0.25, 0.5, 0.75, 0.9, 1];
-
-        const curves = rows.map((r) => {
-          const n = r.vals.length;
-          if (!n) return '';
-          const step = Math.max(1, Math.floor(n / 70));
-          const pts = [];
-          for (let i = 0; i < n; i += step) {
-            pts.push(`${sx(r.vals[i]).toFixed(1)},${sy((i + 1) / n).toFixed(1)}`);
-          }
-          if (n === 1) pts.unshift(`${sx(r.vals[0]).toFixed(1)},${sy(0).toFixed(1)}`);
-          pts.push(`${sx(r.vals[n - 1]).toFixed(1)},${sy(1).toFixed(1)}`);
-          const dimmed = state.tailHoverId && state.tailHoverId !== r.m.id;
-          return `<polyline points="${pts.join(' ')}" fill="none" stroke="${r.m.color}" stroke-width="${state.tailHoverId === r.m.id ? 3 : 1.9}" opacity="${dimmed ? 0.18 : 0.92}" style="cursor:pointer;" data-spd-tail-hover="${escHtml(r.m.id)}" />`;
-        }).join('');
-
-        const slaX = sx(slaVal);
-        const passArea = isHigherBetter
-          ? `<rect x="${slaX.toFixed(1)}" y="${pad.t}" width="${Math.max(0, pad.l + pW - slaX).toFixed(1)}" height="${pH}" fill="#10B981" fill-opacity="0.06" />`
-          : `<rect x="${pad.l}" y="${pad.t}" width="${Math.max(0, slaX - pad.l).toFixed(1)}" height="${pH}" fill="#10B981" fill-opacity="0.06" />`;
-
-        plotSvg = `
-          ${passArea}
-          ${yTicks.map((p) => `
-            <line x1="${pad.l}" y1="${sy(p).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(p).toFixed(1)}" stroke="${p === 0.9 ? '#E11D74' : 'var(--spd-grid)'}" stroke-dasharray="${p === 0.9 ? '4 3' : ''}" opacity="${p === 0.9 ? 0.55 : 1}" />
-            <text x="${pad.l - 8}" y="${(sy(p) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="${p === 0.9 ? '#E11D74' : 'var(--spd-text-muted)'}" class="ag-spd-mono">P${Math.round(p * 100)}</text>
-          `).join('')}
-          ${xTicks.map((v) => `
-            <line x1="${sx(v).toFixed(1)}" y1="${pad.t}" x2="${sx(v).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-grid)" />
-            <text x="${sx(v).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)}</text>
-          `).join('')}
-          ${curves}
-          <line x1="${slaX.toFixed(1)}" y1="${pad.t}" x2="${slaX.toFixed(1)}" y2="${pad.t + pH}" stroke="#10B981" stroke-width="1.8" stroke-dasharray="5 3" />
-          <rect x="${Math.min(W - 114, Math.max(pad.l, slaX - 48)).toFixed(1)}" y="4" width="102" height="18" rx="4" fill="#10B981" />
-          <text x="${Math.min(W - 63, Math.max(pad.l + 51, slaX + 3)).toFixed(1)}" y="16" text-anchor="middle" font-size="10" font-weight="700" fill="#0A0A0A" class="ag-spd-mono">SLA ${isHigherBetter ? '≥' : '≤'} ${slaVal.toFixed(1)} ${escHtml(unit)}</text>
-          <text x="${pad.l + pW / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)">${escHtml(isHigherBetter ? copy.tailAxisEcdfXSpeed : copy.tailAxisEcdfXTime)}</text>
-          <text x="15" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 15 ${pad.t + pH / 2})">${escHtml(copy.tailAxisEcdfY)}</text>
-        `;
-      } else {
-        const pKeys = ['p10', 'p25', 'p50', 'p75', 'p90', 'p95', 'p99'];
-        const pLabels = ['P10', 'P25', 'P50', 'P75', 'P90', 'P95', 'P99'];
-        const sx = (i) => pad.l + (i / (pKeys.length - 1)) * pW;
-        const sy = (v) => pad.t + pH - ((v - minV) / Math.max(1e-6, maxV - minV)) * pH;
-        const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minV + f * (maxV - minV));
-
-        const lines = rows.map((r) => {
-          const pts = pKeys.map((k, i) => `${sx(i).toFixed(1)},${sy(r.stat[k]).toFixed(1)}`).join(' ');
-          const dimmed = state.tailHoverId && state.tailHoverId !== r.m.id;
-          const dots = pKeys.map((k, i) => `<circle cx="${sx(i).toFixed(1)}" cy="${sy(r.stat[k]).toFixed(1)}" r="3.2" fill="${r.m.color}" />`).join('');
-          return `<g opacity="${dimmed ? 0.18 : 0.94}" style="cursor:pointer;" data-spd-tail-hover="${escHtml(r.m.id)}">
-            <polyline points="${pts}" fill="none" stroke="${r.m.color}" stroke-width="${state.tailHoverId === r.m.id ? 3 : 2}" />
-            ${dots}
-          </g>`;
-        }).join('');
-
-        plotSvg = `
-          ${yTicks.map((v) => `
-            <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-            <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)}</text>
-          `).join('')}
-          ${pLabels.map((lb, i) => `
-            <line x1="${sx(i).toFixed(1)}" y1="${pad.t}" x2="${sx(i).toFixed(1)}" y2="${pad.t + pH}" stroke="${i >= 4 ? 'rgba(225,29,116,0.28)' : 'var(--spd-grid)'}" stroke-dasharray="${i >= 4 ? '3 3' : ''}" />
-            <text x="${sx(i).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="10.5" font-weight="${i === 2 || i === 6 ? 700 : 500}" fill="${i >= 5 ? '#E11D74' : 'var(--spd-text-sec)'}" class="ag-spd-mono">${lb}</text>
-          `).join('')}
-          <line x1="${pad.l}" y1="${sy(slaVal).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(slaVal).toFixed(1)}" stroke="#10B981" stroke-width="1.6" stroke-dasharray="5 3" />
-          ${lines}
-          <text x="${pad.l + pW / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)">${escHtml(copy.tailAxisPctX)}</text>
-          <text x="15" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 15 ${pad.t + pH / 2})">${escHtml(isHigherBetter ? copy.tailAxisPctYSpeed : copy.tailAxisPctYTime)}</text>
-        `;
-      }
-
-      const ranked = [...rows].sort((a, b) => b.passPct - a.passPct);
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="tail">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${isEcdf ? 'is-active' : ''}" data-spd-act="set-opt" data-key="tailMode" data-val="ecdf">${escHtml(copy.tailModeEcdf)}</button>
-                <button type="button" class="ag-spd-seg-btn ${!isEcdf ? 'is-active' : ''}" data-spd-act="set-opt" data-key="tailMode" data-val="pct">${escHtml(copy.tailModePct)}</button>
-              </div>
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${metric === 'ttft' ? 'is-active' : ''}" data-spd-act="tail-metric" data-val="ttft">${escHtml(copy.tailMetricTtft)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'tps' ? 'is-active' : ''}" data-spd-act="tail-metric" data-val="tps">${escHtml(copy.tailMetricTps)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'total500' ? 'is-active' : ''}" data-spd-act="tail-metric" data-val="total500">${escHtml(copy.tailMetricTotal500)}</button>
-              </div>
-            </div>
-            <div class="ag-spd-toolbar-right">
-              <span style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.tailSlaLabel)} · ${isHigherBetter ? '≥' : '≤'} <strong class="ag-spd-mono" style="color:#10B981;">${slaVal.toFixed(1)} ${escHtml(unit)}</strong></span>
-              <input type="range" data-spd-act="tail-sla" min="${minV.toFixed(1)}" max="${maxV.toFixed(1)}" step="${metric === 'tps' ? 1 : 0.2}" value="${slaVal.toFixed(1)}" style="width:128px; accent-color:#10B981; cursor:pointer;" />
-            </div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">${plotSvg}</svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px;">${escHtml(copy.tailRankTitle)}</span>
-                <span class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(isHigherBetter ? copy.tailRatioSpeed : copy.tailRatioTime)}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; max-height:365px; overflow-y:auto;">
-                ${ranked.map((r) => `
-                  <div class="ag-spd-inset" style="padding:7px 9px; display:flex; flex-direction:column; gap:4px; cursor:pointer; border-color:${state.tailHoverId === r.m.id ? '#10B981' : 'var(--spd-border)'};" data-spd-tail-hover="${escHtml(r.m.id)}">
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px;">
-                      <span style="display:flex; align-items:center; gap:5px; font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                        <span class="ag-spd-dot" style="background:${r.m.color};"></span>${escHtml(formatModelShortLabel(r.m, copy))}
-                      </span>
-                      <span class="ag-spd-mono" style="font-weight:700; color:${r.passPct >= 80 ? '#10B981' : (r.passPct >= 50 ? '#EAB308' : '#F97316')};">${r.passPct}% ${escHtml(copy.tailPassSuffix)}</span>
-                    </div>
-                    <div style="height:5px; border-radius:3px; background:var(--spd-plot); overflow:hidden;">
-                      <div style="width:${r.passPct}%; height:100%; background:${r.m.color};"></div>
-                    </div>
-                    <div class="ag-spd-mono" style="display:flex; justify-content:space-between; font-size:10px; color:var(--spd-text-muted);">
-                      <span>P50 ${r.stat.p50.toFixed(1)} · P99 ${r.stat.p99.toFixed(1)} ${escHtml(unit)}</span>
-                      <span style="color:${r.tailRatio >= 2.1 ? '#F97316' : 'var(--spd-text-sec)'};">${r.tailRatio.toFixed(2)}×</span>
-                    </div>
-                  </div>`).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 8：上下文衰减曲线（缺失上下文字段不绘制虚构曲线）
-       ======================================================================== */
-    function renderCtxScale() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const metric = state.ctxMetric;
-      const rows = sel.map((m) => ({ m, st: getStats(m) }));
-      const withCtx = rows.filter((r) => r.st.hasCtxData);
-
-      if (!withCtx.length) {
-        wsEl.innerHTML = `
-          <div class="ag-spd-panel ag-spd-view-card" data-spd-view="ctxscale">
-            <div class="ag-spd-empty" data-spd-ctx-empty="true">
-              <div style="font-size:14px; font-weight:700; color:var(--spd-text);">${escHtml(copy.ctxEmptyTitle)}</div>
-              <div style="font-size:12px; max-width:520px;">${escHtml(copy.ctxEmptyDesc)}</div>
-            </div>
-          </div>`;
-        return;
-      }
-
-      const labels = CTX_BUCKET_DEFS.map((b) => b.label);
-      const W = 820;
-      const H = 440;
-      const pad = { t: 26, r: 30, b: 44, l: 58 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-
-      const valOf = (r, bIdx) => {
-        const b = r.st.ctxBuckets[bIdx];
-        if (!b || !b.n || b.tps === null) return null;
-        if (metric === 'ttft') return b.ttft;
-        if (metric === 'rel') {
-          const baseB = r.st.ctxBuckets.find((x) => x.n > 0 && x.tps > 0);
-          return baseB ? (b.tps / Math.max(0.1, baseB.tps)) * 100 : null;
-        }
-        return b.tps;
-      };
-
-      const allY = withCtx.flatMap((r) => labels.map((_, i) => valOf(r, i))).filter((v) => v !== null && Number.isFinite(v));
-      const minY = metric === 'rel' ? Math.max(0, Math.min(55, (allY.length ? Math.min(...allY) : 60) - 8)) : 0;
-      const maxY = metric === 'rel'
-        ? Math.max(108, (allY.length ? Math.max(...allY) : 100) + 6)
-        : Math.max(10, (allY.length ? Math.max(...allY) : 50) * 1.14);
-      const sx = (i) => pad.l + (i / (labels.length - 1)) * pW;
-      const sy = (v) => pad.t + pH - ((v - minY) / Math.max(1e-6, maxY - minY)) * pH;
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minY + f * (maxY - minY));
-
-      let dotsSvg = '';
-      if (state.ctxShowDots && metric !== 'rel') {
-        withCtx.forEach((r) => {
-          r.st.active.filter((s) => s.ctxK !== null).slice(0, 45).forEach((s) => {
-            const rawY = metric === 'ttft' ? pickTtft(s) : pickRate(s, state.rateMode);
-            if (rawY === null) return;
-            const xRatio = Math.min(1, Math.max(0, Math.log2(Math.max(4, s.ctxK) / 4) / Math.log2(200 / 4)));
-            const cx = pad.l + xRatio * pW;
-            const cy = sy(rawY);
-            if (cy >= pad.t && cy <= pad.t + pH) {
-              dotsSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.2" fill="${r.m.color}" fill-opacity="0.28" />`;
-            }
-          });
-        });
-      }
-
-      const linesSvg = withCtx.map((r) => {
-        const pts = [];
-        const nodes = [];
-        const unit = metric === 'ttft' ? copy.unitSec : (metric === 'rel' ? '%' : copy.unitTps);
-        labels.forEach((lb, i) => {
-          const v = valOf(r, i);
-          const b = r.st.ctxBuckets[i];
-          if (v === null) return;
-          pts.push(`${sx(i).toFixed(1)},${sy(v).toFixed(1)}`);
-          const tipHtml = `<div style="font-weight:700;">${escHtml(formatModelShortLabel(r.m, copy))} · ${escHtml(lb)}</div><div class="ag-spd-mono">P50 <strong>${v.toFixed(1)} ${escHtml(unit)}</strong> · n=${b.n}</div>`;
-          nodes.push(`<circle cx="${sx(i).toFixed(1)}" cy="${sy(v).toFixed(1)}" r="4.3" fill="${r.m.color}" stroke="var(--spd-plot)" stroke-width="1.4" style="cursor:pointer;" data-spd-tip="${escHtml(tipHtml)}" />`);
-        });
-        const poly = pts.length >= 2 ? `<polyline points="${pts.join(' ')}" fill="none" stroke="${r.m.color}" stroke-width="2.2" opacity="0.92" />` : '';
-        return `${poly}${nodes.join('')}`;
-      }).join('');
-
-      const ranked = [...rows].sort((a, b) => (b.st.ctxRetentionPct ?? -1) - (a.st.ctxRetentionPct ?? -1));
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="ctxscale">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${metric === 'tps' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ctxMetric" data-val="tps">${escHtml(copy.ctxMetricTps)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'ttft' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ctxMetric" data-val="ttft">${escHtml(copy.ctxMetricTtft)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'rel' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="ctxMetric" data-val="rel">${escHtml(copy.ctxMetricRel)}</button>
-              </div>
-              <label class="ag-spd-check"><input type="checkbox" ${state.ctxShowDots ? 'checked' : ''} data-spd-act="toggle-opt" data-val="ctxShowDots" /> ${escHtml(copy.ctxShowDots)}</label>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.ctxHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-                ${yTicks.map((v) => `
-                  <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-                  <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${metric === 'rel' ? `${Math.round(v)}%` : v.toFixed(1)}</text>
-                `).join('')}
-                ${metric === 'rel' ? `<line x1="${pad.l}" y1="${sy(100).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(100).toFixed(1)}" stroke="#10B981" stroke-dasharray="4 4" opacity="0.6" />` : ''}
-                ${labels.map((lb, i) => `
-                  <line x1="${sx(i).toFixed(1)}" y1="${pad.t}" x2="${sx(i).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-grid)" />
-                  <text x="${sx(i).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" class="ag-spd-mono">${escHtml(lb)}</text>
-                `).join('')}
-                ${dotsSvg}
-                ${linesSvg}
-                <text x="${pad.l + pW / 2}" y="${H - 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)">${escHtml(copy.ctxAxisX)}</text>
-                <text x="16" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 16 ${pad.t + pH / 2})">${escHtml(metric === 'ttft' ? copy.ctxAxisYTtft : (metric === 'rel' ? copy.ctxAxisYRel : copy.ctxAxisYTps))}</text>
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px;">${escHtml(copy.ctxRankTitle)}</span>
-                <span class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(copy.ctxRankSub)}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; max-height:365px; overflow-y:auto;">
-                ${ranked.map((r) => {
-                  const pop = r.st.ctxBuckets.filter((b) => b.n > 0 && b.tps !== null);
-                  const bFirst = pop[0];
-                  const bLast = pop[pop.length - 1];
-                  const ret = r.st.ctxRetentionPct;
-                  const ttftMult = (bFirst && bLast && bFirst.ttft > 0) ? (bLast.ttft / Math.max(0.1, bFirst.ttft)).toFixed(1) : copy.noDataDash;
-                  return `
-                    <div class="ag-spd-inset" style="padding:7px 9px; display:flex; flex-direction:column; gap:4px;">
-                      <div style="display:flex; justify-content:space-between; font-size:11px;">
-                        <span style="display:flex; align-items:center; gap:5px; font-weight:600;">
-                          <span class="ag-spd-dot" style="background:${r.m.color};"></span>${escHtml(formatModelShortLabel(r.m, copy))}
-                        </span>
-                        <span class="ag-spd-mono" style="font-weight:700; color:${ret === null ? 'var(--spd-text-muted)' : (ret >= 85 ? '#10B981' : (ret >= 72 ? '#EAB308' : '#F97316'))};">${ret !== null ? `${escHtml(copy.ctxKeepPrefix)} ${ret}%` : escHtml(copy.insufficientFieldBadge)}</span>
-                      </div>
-                      <div class="ag-spd-mono" style="display:flex; justify-content:space-between; font-size:10px; color:var(--spd-text-muted);">
-                        <span>${bFirst && bLast ? `${bFirst.tps.toFixed(0)} → ${bLast.tps.toFixed(0)} ${escHtml(copy.unitTps)}` : escHtml(copy.noDataDash)}</span>
-                        <span>TTFT ×${escHtml(ttftMult)}</span>
-                      </div>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 9：帕累托平行坐标轴
-       ======================================================================== */
-    function renderParallel() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const baseRows = sel.map((m) => {
-        const st = getStats(m);
-        return {
-          m,
-          st,
-          raw: {
-            tps: st.tps.p50,
-            ttft: st.ttft.p50,
-            stab: st.stabScore,
-            ctx: st.ctxRetentionPct !== null ? st.ctxRetentionPct : 85,
-            t500: st.total500.p50
-          }
-        };
-      });
-      const rows = computeParetoFlags(baseRows);
-
-      const axes = [
-        { key: 'tps', label: copy.parAxisTps, unit: copy.unitTps, higher: true },
-        { key: 'ttft', label: copy.parAxisTtft, unit: copy.unitSec, higher: false },
-        { key: 'stab', label: copy.parAxisStab, unit: '', higher: true },
-        { key: 'ctx', label: copy.parAxisCtx, unit: '%', higher: true },
-        { key: 't500', label: copy.parAxisT500, unit: copy.unitSec, higher: false }
-      ];
-
-      const domains = axes.map((ax) => {
-        const vals = rows.map((r) => r.raw[ax.key]);
-        let lo = Math.min(...vals);
-        let hi = Math.max(...vals);
-        if (Math.abs(hi - lo) < 1e-4) {
-          lo = Math.max(0, lo * 0.8);
-          hi = hi * 1.2 + 1;
-        }
-        return { lo, hi };
-      });
-
-      const W = 820;
-      const H = 430;
-      const pad = { t: 46, r: 52, b: 36, l: 52 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-      const axX = (i) => pad.l + (i / (axes.length - 1)) * pW;
-      const valY = (axIdx, val) => {
-        const { lo, hi } = domains[axIdx];
-        const norm = (val - lo) / Math.max(1e-6, hi - lo);
-        const score = axes[axIdx].higher ? norm : (1 - norm);
-        return pad.t + (1 - score) * pH;
-      };
-
-      const visibleRows = state.parParetoOnly ? rows.filter((r) => r.isPareto) : rows;
-      const linesSvg = visibleRows.map((r) => {
-        const pts = axes.map((ax, i) => `${axX(i).toFixed(1)},${valY(i, r.raw[ax.key]).toFixed(1)}`).join(' ');
-        const isHi = state.parHoverId === r.m.id;
-        const isDim = state.parHoverId && !isHi;
-        return `
-          <g style="cursor:pointer;" opacity="${isDim ? 0.14 : (isHi ? 1 : (r.isPareto ? 0.92 : 0.48))}" data-spd-par-hover="${escHtml(r.m.id)}">
-            <polyline points="${pts}" fill="none" stroke="${r.m.color}" stroke-width="${isHi ? 3.2 : (r.isPareto ? 2.2 : 1.4)}" stroke-dasharray="${r.isPareto ? '' : '4 3'}" />
-            ${axes.map((ax, i) => `<circle cx="${axX(i).toFixed(1)}" cy="${valY(i, r.raw[ax.key]).toFixed(1)}" r="${isHi ? 4.2 : 2.8}" fill="${r.m.color}" />`).join('')}
-          </g>`;
-      }).join('');
-
-      const paretoCount = rows.filter((r) => r.isPareto).length;
-      const sortedList = [...rows].sort((a, b) => Number(b.isPareto) - Number(a.isPareto));
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="parallel">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <label class="ag-spd-check"><input type="checkbox" ${state.parParetoOnly ? 'checked' : ''} data-spd-act="toggle-opt" data-val="parParetoOnly" /> ${escHtml(copy.parOnlyPareto)} · ${paretoCount}</label>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.parHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-                ${axes.map((ax, i) => {
-                  const x = axX(i);
-                  const { lo, hi } = domains[i];
-                  const topVal = ax.higher ? hi : lo;
-                  const botVal = ax.higher ? lo : hi;
-                  return `
-                    <line x1="${x.toFixed(1)}" y1="${pad.t}" x2="${x.toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-border-hover)" stroke-width="1.5" />
-                    <text x="${x.toFixed(1)}" y="18" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--spd-text)">${escHtml(ax.label)}</text>
-                    <text x="${x.toFixed(1)}" y="34" text-anchor="middle" font-size="10" fill="#10B981" class="ag-spd-mono">${escHtml(copy.parBestPrefix)} ${topVal.toFixed(1)}${escHtml(ax.unit)}</text>
-                    <text x="${x.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${botVal.toFixed(1)}${escHtml(ax.unit)}</text>
-                  `;
-                }).join('')}
-                ${linesSvg}
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:7px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:700; font-size:12.5px;">${escHtml(copy.parSideTitle)}</span>
-                <span class="ag-spd-mono" style="font-size:10.5px; color:#10B981;">${paretoCount} / ${rows.length}</span>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; max-height:365px; overflow-y:auto;">
-                ${sortedList.map((r) => `
-                  <div class="ag-spd-inset" style="padding:7px 9px; cursor:pointer; border-color:${state.parHoverId === r.m.id ? '#10B981' : 'var(--spd-border)'};" data-spd-par-hover="${escHtml(r.m.id)}">
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:3px;">
-                      <span style="display:flex; align-items:center; gap:5px; font-weight:600;">
-                        <span class="ag-spd-dot" style="background:${r.m.color};"></span>${escHtml(formatModelShortLabel(r.m, copy))}
-                      </span>
-                      <span class="ag-spd-mono" style="font-size:10px; padding:1px 5px; border-radius:4px; background:${r.isPareto ? 'rgba(16,185,129,0.16)' : 'var(--spd-card)'}; color:${r.isPareto ? '#10B981' : 'var(--spd-text-muted)'};">${escHtml(r.isPareto ? copy.parFrontierTag : copy.parDominatedTag)}</span>
-                    </div>
-                    <div class="ag-spd-mono" style="font-size:10px; color:var(--spd-text-sec); display:flex; justify-content:space-between;">
-                      <span>${r.raw.tps.toFixed(0)} ${escHtml(copy.unitTps)}</span>
-                      <span>TTFT ${r.raw.ttft.toFixed(1)}${escHtml(copy.unitSec)}</span>
-                      <span>${Math.round(r.raw.stab)}</span>
-                      <span>${r.st.ctxRetentionPct !== null ? `${r.st.ctxRetentionPct}%` : escHtml(copy.noDataDash)}</span>
-                    </div>
-                  </div>`).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 10：ITL 瀑布实景竞速（含 RAF 动画生命周期清理）
-       ======================================================================== */
-    function toggleWaterfallRace() {
-      const copy = getCopy();
-      if (state.wfRaceRunning) {
-        stopWaterfallRace();
-        renderWorkspace();
-        return;
-      }
-      const sel = getSelected();
-      if (!sel.length) return;
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        const ttft = Math.max(0, pickStat(st.ttft, state.statMode));
-        const tps = Math.max(0.5, pickDisplaySpeed(st));
-        return { id: m.id, ttft, tps, total: ttft + state.wfTokens / tps };
-      });
-      const maxTotal = Math.max(1, ...rows.map((r) => r.total));
-
-      state.wfRaceRunning = true;
-      state.wfRaceElapsed = 0;
-      const btn = wsEl.querySelector('[data-spd-wf-btn]');
-      if (btn) btn.textContent = copy.wfStopRace;
-
-      const nowFn = () => (typeof win?.performance?.now === 'function' ? win.performance.now() : Date.now());
-      const rafFn = win?.requestAnimationFrame || (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(() => cb(nowFn()), 16));
-      const startTs = nowFn();
-      const timeScale = Math.max(1.8, maxTotal / 4.2);
-
-      function step(now) {
-        if (disposed || !state.wfRaceRunning || state.view !== 'waterfall') {
-          stopWaterfallRace();
-          return;
-        }
-        const simSec = ((now - startTs) / 1000) * timeScale;
-        state.wfRaceElapsed = Math.min(maxTotal, simSec);
-        const clock = wsEl.querySelector('[data-spd-wf-clock]');
-        if (clock) clock.textContent = `${copy.wfClockPrefix} ${state.wfRaceElapsed.toFixed(1)}${copy.unitSec} / ${maxTotal.toFixed(1)}${copy.unitSec}`;
-
-        rows.forEach((r) => {
-          const elT = wsEl.querySelector(`[data-spd-wft="${r.id}"]`);
-          const elG = wsEl.querySelector(`[data-spd-wfg="${r.id}"]`);
-          const elS = wsEl.querySelector(`[data-spd-wfs="${r.id}"]`);
-          if (!elT || !elG || !elS) return;
-          const curTtft = Math.min(r.ttft, simSec);
-          const curGen = Math.max(0, Math.min(r.total - r.ttft, simSec - r.ttft));
-          elT.style.width = `${(curTtft / maxTotal) * 100}%`;
-          elG.style.width = `${(curGen / maxTotal) * 100}%`;
-          if (simSec < r.ttft) elS.textContent = `${copy.wfThinking} ${simSec.toFixed(1)}${copy.unitSec}`;
-          else if (simSec < r.total) elS.textContent = `${copy.wfStreaming} ${Math.min(state.wfTokens, Math.round((simSec - r.ttft) * r.tps))} / ${state.wfTokens}`;
-          else elS.textContent = `${r.total.toFixed(1)}${copy.unitSec}`;
-        });
-
-        if (simSec < maxTotal) {
-          wfRafId = rafFn(step);
-        } else {
-          stopWaterfallRace();
-          const b = wsEl.querySelector('[data-spd-wf-btn]');
-          if (b) b.textContent = copy.wfReplayRace;
-        }
-      }
-      wfRafId = rafFn(step);
-    }
-
-    function renderWaterfall() {
-      stopWaterfallRace();
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const L = Number(state.wfTokens) || 500;
-      const rows = sel.map((m) => {
-        const st = getStats(m);
-        if (!(st.ttft.n > 0) || !(st.tps.n > 0)) return null;
-        const ttft = Math.max(0, pickStat(st.ttft, state.statMode));
-        const tps = Math.max(0.5, pickDisplaySpeed(st));
-        const gen = L / tps;
-        const total = ttft + gen;
-        const itl = 1000 / tps;
-        return { m, st, ttft, tps, gen, total, itl };
-      }).filter(Boolean);
-      if (!rows.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      rows.sort((a, b) => {
-        if (state.wfSort === 'tps') return b.tps - a.tps;
-        if (state.wfSort === 'ttft') return a.ttft - b.ttft;
-        if (state.wfSort === 'itl') return a.itl - b.itl;
-        return a.total - b.total;
-      });
-
-      const baseRow = rows.find((r) => r.m.id === state.baselineId) || rows[0];
-      const maxTotal = Math.max(1, ...rows.map((r) => r.total));
-
-      const wfSortOptions = [
-        { value: 'total', label: copy.wfSortTotal },
-        { value: 'ttft', label: copy.wfSortTtft },
-        { value: 'tps', label: copy.wfSortTps },
-        { value: 'itl', label: copy.wfSortItl }
-      ];
-      const wfSortLabel = wfSortOptions.find((o) => o.value === state.wfSort)?.label || copy.wfSortTotal;
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="waterfall">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <span class="ag-spd-tag ag-spd-tag-est">${escHtml(copy.estTag)}</span>
-              <div class="ag-spd-seg">
-                ${[[200, copy.wfPreset200], [500, copy.wfPreset500], [1200, copy.wfPreset1200]].map(([tk, lb]) =>
-                  `<button type="button" class="ag-spd-seg-btn ${L === tk ? 'is-active' : ''}" data-spd-act="set-num" data-key="wfTokens" data-val="${tk}">${escHtml(lb)}</button>`
-                ).join('')}
-              </div>
-              ${renderStandardSelectTriggerHtml({
-                act: 'select-opt',
-                key: 'wfSort',
-                value: state.wfSort,
-                label: wfSortLabel,
-                ariaLabel: copy.selectMetricAria,
-                extraAttr: 'data-spd-wf-sort="true"'
-              })}
-            </div>
-            <div class="ag-spd-toolbar-right">
-              <span data-spd-wf-clock="true" class="ag-spd-mono" style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.wfLegend)}</span>
-              <button type="button" data-spd-wf-btn="true" class="ag-spd-btn ag-spd-btn-accent" data-spd-act="wf-race">${escHtml(copy.wfStartRace)}</button>
-            </div>
-          </div>
-          <div class="ag-spd-wf-list">
-            ${rows.map((r, i) => {
-              const ttftPct = (r.ttft / maxTotal) * 100;
-              const genPct = (r.gen / maxTotal) * 100;
-              const ratio = baseRow.total / Math.max(0.05, r.total);
-              const isBase = r.m.id === baseRow.m.id;
-              return `
-                <div class="ag-spd-wf-row ${isBase ? 'is-base' : ''}">
-                  <div style="display:flex; align-items:center; gap:7px; min-width:0; cursor:pointer;" data-spd-act="baseline" data-val="${escHtml(r.m.id)}">
-                    <span class="ag-spd-mono" style="font-size:11px; width:20px; color:${i === 0 ? '#10B981' : 'var(--spd-text-muted)'}; font-weight:700;">#${i + 1}</span>
-                    <span class="ag-spd-dot" style="background:${r.m.color};"></span>
-                    <div style="min-width:0;">
-                      <div style="font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(formatModelShortLabel(r.m, copy))}${isBase ? ' · 1.00×' : ''}</div>
-                      <div class="ag-spd-mono" style="font-size:10px; color:var(--spd-text-muted);">ITL ${r.itl.toFixed(1)} ms/tok · ${r.tps.toFixed(1)} ${escHtml(copy.unitTps)}</div>
-                    </div>
-                  </div>
-                  <div class="ag-spd-wf-track" tabindex="0" role="img"
-                    data-spd-readout-bar="true"
-                    data-scale-max="${maxTotal.toFixed(2)}"
-                    data-unit="${escHtml(copy.unitSec)}"
-                    data-model-label="${escHtml(formatModelFullLabel(r.m, copy))}"
-                    data-metric-name="${escHtml(`${L} ${copy.unitTok} ${copy.estTag}`)}"
-                    data-actual-text="${escHtml(`${r.total.toFixed(1)} ${copy.unitSec}`)}"
-                    data-sample-text="${escHtml(`${copy.wfWaitLabel} ${r.ttft.toFixed(1)}s + ${copy.wfGenLabel} ${r.gen.toFixed(1)}s`)}"
-                    data-fill-pct="${(ttftPct + genPct).toFixed(1)}">
-                    <div data-spd-wft="${escHtml(r.m.id)}" class="ag-spd-wf-ttft" style="width:${ttftPct.toFixed(2)}%;"></div>
-                    <div data-spd-wfg="${escHtml(r.m.id)}" class="ag-spd-wf-gen" style="width:${genPct.toFixed(2)}%; background:${r.m.color};"></div>
-                    <div class="ag-spd-bar-cursor"></div>
-                    <span data-spd-wfs="${escHtml(r.m.id)}" class="ag-spd-mono" style="position:absolute; right:8px; font-size:10.5px; font-weight:600; color:var(--spd-text);">${r.total.toFixed(1)}${escHtml(copy.unitSec)}</span>
-                  </div>
-                  <div class="ag-spd-mono" style="display:flex; align-items:center; justify-content:flex-end; gap:9px; font-size:11px;">
-                    <span style="color:var(--spd-text-sec);">${escHtml(copy.wfWaitLabel)} ${r.ttft.toFixed(1)}${escHtml(copy.unitSec)} + ${escHtml(copy.wfGenLabel)} ${r.gen.toFixed(1)}${escHtml(copy.unitSec)}</span>
-                    <span style="padding:2px 6px; border-radius:4px; font-size:10.5px; font-weight:700; background:${isBase ? 'rgba(16,185,129,0.16)' : 'var(--spd-inset)'}; color:${ratio >= 1.05 ? '#10B981' : (ratio <= 0.95 ? '#F97316' : 'var(--spd-text)')};">${isBase ? '1.00×' : `${ratio.toFixed(2)}×`}</span>
-                  </div>
-                </div>`;
-            }).join('')}
-          </div>
-        </div>`;
-
-      const wfSortTrig = wsEl.querySelector('[data-spd-wf-sort]');
-      if (wfSortTrig) {
-        registerSelectTrigger(wfSortTrig, wfSortOptions, state.wfSort, (val) => {
-          state.wfSort = val;
-          renderWorkspace();
-        });
-      }
-      attachInteractiveBars();
-    }
-
-    /* ========================================================================
-       视图 11：世代跃迁哑铃与 1vN 全池倍率发散
-       ======================================================================== */
-    function renderDumbbell() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const baseModel = getModel(state.baselineId) || sel[0];
-      const targetModel = getModel(state.dumbTargetId) || sel.find((m) => m.id !== baseModel.id) || baseModel;
-      const baseSt = getStats(baseModel);
-      const targSt = getStats(targetModel);
-      const isPair = state.dumbMode === 'pair';
-
-      const metrics = [
-        { key: 'tps', label: copy.dumbMetricTps, unit: copy.unitTps, higher: true, b: pickDisplaySpeed(baseSt), t: pickDisplaySpeed(targSt) },
-        { key: 'ttft', label: copy.dumbMetricTtft, unit: copy.unitSec, higher: false, b: pickStat(baseSt.ttft, state.statMode), t: pickStat(targSt.ttft, state.statMode) },
-        { key: 'total150', label: copy.dumbMetricT150, unit: copy.unitSec, higher: false, b: pickStat(baseSt.total150, state.statMode), t: pickStat(targSt.total150, state.statMode) },
-        { key: 'total500', label: copy.dumbMetricT500, unit: copy.unitSec, higher: false, b: pickStat(baseSt.total500, state.statMode), t: pickStat(targSt.total500, state.statMode) },
-        { key: 'total1500', label: copy.dumbMetricT1500, unit: copy.unitSec, higher: false, b: pickStat(baseSt.total1500, state.statMode), t: pickStat(targSt.total1500, state.statMode) },
-        { key: 'p10tps', label: copy.dumbMetricP10, unit: copy.unitTps, higher: true, b: baseSt.tps.p10, t: targSt.tps.p10 }
-      ];
-
-      const speedGain = (b, t, higher) => (higher ? (t / Math.max(0.01, b)) : (b / Math.max(0.01, t)));
-      const pctGain = (b, t, higher) => Math.round((speedGain(b, t, higher) - 1) * 100);
-
-      let mainVisual = '';
-      if (isPair) {
-        const ctxDiff = (baseSt.ctxRetentionPct !== null && targSt.ctxRetentionPct !== null)
-          ? (targSt.ctxRetentionPct - baseSt.ctxRetentionPct)
-          : null;
-        const heroCards = [
-          { title: copy.dumbKpiTps, mult: speedGain(metrics[0].b, metrics[0].t, true), sub: `${metrics[0].b.toFixed(1)} → ${metrics[0].t.toFixed(1)} ${copy.unitTps}` },
-          { title: copy.dumbKpiTtft, mult: speedGain(metrics[1].b, metrics[1].t, false), sub: `${metrics[1].b.toFixed(2)}${copy.unitSec} → ${metrics[1].t.toFixed(2)}${copy.unitSec}` },
-          { title: copy.dumbKpiT500, mult: speedGain(metrics[3].b, metrics[3].t, false), sub: `${metrics[3].b.toFixed(1)}${copy.unitSec} → ${metrics[3].t.toFixed(1)}${copy.unitSec}` },
-          { title: copy.dumbKpiCtx, rawDiff: ctxDiff, sub: ctxDiff !== null ? `${baseSt.ctxRetentionPct}% → ${targSt.ctxRetentionPct}%` : copy.insufficientFieldBadge }
-        ];
-
-        const W = 940;
-        const rowH = 54;
-        const topM = 34;
-        const botM = 20;
-        const leftM = 160;
-        const rightM = 165;
-        const H = topM + metrics.length * rowH + botM;
-        const pW = W - leftM - rightM;
-
-        const rowsSvg = metrics.map((mt, idx) => {
-          const y = topM + idx * rowH + rowH / 2;
-          const domMax = Math.max(mt.b, mt.t, 1) * 1.18;
-          const sx = (v) => leftM + (Math.max(0, v) / domMax) * pW;
-          const xB = sx(mt.b);
-          const xT = sx(mt.t);
-          const mult = speedGain(mt.b, mt.t, mt.higher);
-          const better = mult >= 1.01;
-          const worse = mult <= 0.99;
-          const accent = better ? '#10B981' : (worse ? '#F97316' : 'var(--spd-text-sec)');
-          const badgeTxt = Math.abs(mt.b - mt.t) < 1e-4
-            ? copy.dumbTie
-            : (mult >= 1 ? `${mult.toFixed(2)}× ${copy.dumbFasterSuffix}` : `${(1 / Math.max(0.01, mult)).toFixed(2)}× ${copy.dumbSlowerSuffix}`);
-          return `
-            <g>
-              <line x1="${leftM}" y1="${y}" x2="${W - rightM}" y2="${y}" stroke="var(--spd-grid)" stroke-width="1" />
-              <text x="${leftM - 14}" y="${y + 4}" text-anchor="end" font-size="11.5" font-weight="600" fill="var(--spd-text)">${escHtml(mt.label)}</text>
-              <text x="${leftM - 14}" y="${y + 16}" text-anchor="end" font-size="9.5" fill="var(--spd-text-muted)">${escHtml(mt.higher ? copy.dumbHigherBetter : copy.dumbLowerBetter)}</text>
-              <line x1="${xB.toFixed(1)}" y1="${y}" x2="${xT.toFixed(1)}" y2="${y}" stroke="${accent}" stroke-width="4" stroke-linecap="round" opacity="0.72" />
-              <circle cx="${xB.toFixed(1)}" cy="${y}" r="6.5" fill="var(--spd-plot)" stroke="${baseModel.color}" stroke-width="2.4" />
-              <text x="${xB.toFixed(1)}" y="${y - 12}" text-anchor="middle" font-size="10" fill="var(--spd-text-sec)" class="ag-spd-mono">${mt.b.toFixed(mt.unit === copy.unitSec ? 2 : 1)}</text>
-              <circle cx="${xT.toFixed(1)}" cy="${y}" r="7.5" fill="${targetModel.color}" stroke="var(--spd-plot)" stroke-width="1.8" />
-              <text x="${xT.toFixed(1)}" y="${y + 20}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--spd-text)" class="ag-spd-mono">${mt.t.toFixed(mt.unit === copy.unitSec ? 2 : 1)}${mt.unit === copy.unitSec ? copy.unitSec : ''}</text>
-              <rect x="${W - rightM + 16}" y="${y - 12}" width="134" height="24" rx="6" fill="var(--spd-inset)" stroke="${better ? 'rgba(16,185,129,0.45)' : (worse ? 'rgba(249,115,22,0.4)' : 'var(--spd-border)')}" />
-              <text x="${W - rightM + 83}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${accent}" class="ag-spd-mono">${escHtml(badgeTxt)}</text>
-            </g>`;
-        }).join('');
-
-        mainVisual = `
-          <div class="ag-spd-kpi-grid">
-            ${heroCards.map((c) => {
-              const isGood = c.rawDiff !== undefined ? (c.rawDiff === null || c.rawDiff >= 0) : c.mult >= 1;
-              const mainVal = c.rawDiff !== undefined
-                ? (c.rawDiff === null ? copy.noDataDash : `${c.rawDiff >= 0 ? '+' : ''}${c.rawDiff}%`)
-                : `${c.mult.toFixed(2)}×`;
-              return `
-                <div class="ag-spd-kpi">
-                  <span style="font-size:11px; color:var(--spd-text-sec);">${escHtml(c.title)}</span>
-                  <span class="ag-spd-mono" style="font-size:21px; font-weight:800; color:${isGood ? '#10B981' : '#F97316'}; letter-spacing:-0.02em;">${escHtml(mainVal)}</span>
-                  <span class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">${escHtml(c.sub)}</span>
-                </div>`;
-            }).join('')}
-          </div>
-          <div class="ag-spd-plot">
-            <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-              <g font-size="10.5" fill="var(--spd-text-sec)">
-                <circle cx="${leftM + 6}" cy="16" r="5" fill="var(--spd-plot)" stroke="${baseModel.color}" stroke-width="2.2" />
-                <text x="${leftM + 16}" y="20">${escHtml(copy.dumbBaseLabel)} · ${escHtml(formatModelShortLabel(baseModel, copy))}</text>
-                <circle cx="${leftM + 250}" cy="16" r="5.5" fill="${targetModel.color}" />
-                <text x="${leftM + 260}" y="20" font-weight="600" fill="var(--spd-text)">${escHtml(copy.dumbTargetLabel)} · ${escHtml(formatModelShortLabel(targetModel, copy))}</text>
-              </g>
-              ${rowsSvg}
-            </svg>
-          </div>`;
-      } else {
-        const fm = state.dumbFieldMetric;
-        const fmMeta = {
-          tps: { higher: true, get: (st) => pickDisplaySpeed(st), unit: copy.unitTps },
-          ttft: { higher: false, get: (st) => pickStat(st.ttft, state.statMode), unit: copy.unitSec },
-          eff500: { higher: true, get: (st) => pickStat(st.eff500, state.statMode), unit: copy.unitTps },
-          total1500: { higher: false, get: (st) => pickStat(st.total1500, state.statMode), unit: copy.unitSec }
-        }[fm] || { higher: true, get: (st) => pickStat(st.eff500, state.statMode), unit: copy.unitTps };
-
-        const baseVal = fmMeta.get(baseSt);
-        const items = sel.map((m) => {
-          const st = getStats(m);
-          const val = fmMeta.get(st);
-          const pct = pctGain(baseVal, val, fmMeta.higher);
-          return { m, val, pct };
-        }).sort((a, b) => b.pct - a.pct);
-        const maxAbs = Math.max(40, ...items.map((x) => Math.abs(x.pct))) * 1.15;
-
-        mainVisual = `
-          <div class="ag-spd-card" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px; max-height:520px; overflow-y:auto;">
-            <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--spd-text-sec); padding-bottom:6px; border-bottom:1px solid var(--spd-border); flex-wrap:wrap; gap:6px;">
-              <span>${escHtml(copy.dumbFieldAnchor)} · <strong style="color:#10B981;">${escHtml(formatModelFullLabel(baseModel, copy))}</strong> · ${baseVal.toFixed(1)} ${escHtml(fmMeta.unit)}</span>
-              <span>${escHtml(copy.dumbFieldAxisHint)}</span>
-            </div>
-            ${items.map((x) => {
-              const isBase = x.m.id === baseModel.id;
-              const barW = Math.min(48, (Math.abs(x.pct) / maxAbs) * 48);
-              const leftPct = x.pct >= 0 ? 50 : (50 - barW);
-              const col = isBase ? '#10B981' : (x.pct >= 0 ? '#10B981' : '#F97316');
-              return `
-                <div style="display:grid; grid-template-columns:195px 1fr 145px; align-items:center; gap:10px; padding:4px 0;">
-                  <div style="display:flex; align-items:center; gap:6px; min-width:0; cursor:pointer;" data-spd-act="baseline" data-val="${escHtml(x.m.id)}">
-                    <span class="ag-spd-dot" style="background:${x.m.color};"></span>
-                    <span style="font-size:11.5px; font-weight:${isBase ? 700 : 500}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(formatModelShortLabel(x.m, copy))}${isBase ? ' · 1.00×' : ''}</span>
-                  </div>
-                  <div style="position:relative; height:18px; background:var(--spd-inset); border-radius:4px;">
-                    <div style="position:absolute; left:50%; top:0; bottom:0; width:1.5px; background:var(--spd-border-strong);"></div>
-                    ${!isBase ? `<div style="position:absolute; left:${leftPct.toFixed(2)}%; width:${barW.toFixed(2)}%; top:3px; bottom:3px; border-radius:3px; background:${col}; opacity:0.88;"></div>` : ''}
-                  </div>
-                  <div class="ag-spd-mono" style="text-align:right; font-size:11px;">
-                    <strong style="color:${col};">${isBase ? '1.00×' : `${x.pct > 0 ? '+' : ''}${x.pct}%`}</strong>
-                    <span style="color:var(--spd-text-muted); font-size:10px;"> · ${x.val.toFixed(1)}</span>
-                  </div>
-                </div>`;
-            }).join('')}
-          </div>`;
-      }
-
-      const modelOpts = sel.map((m) => ({ value: m.id, label: formatModelShortLabel(m, copy) }));
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="dumbbell">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${isPair ? 'is-active' : ''}" data-spd-act="set-opt" data-key="dumbMode" data-val="pair">${escHtml(copy.dumbModePair)}</button>
-                <button type="button" class="ag-spd-seg-btn ${!isPair ? 'is-active' : ''}" data-spd-act="set-opt" data-key="dumbMode" data-val="field">${escHtml(copy.dumbModeField)}</button>
-              </div>
-              <span style="font-size:11px; color:var(--spd-text-sec); display:inline-flex; align-items:center; gap:5px;">
-                ${escHtml(copy.dumbBaseLabel)}
-                ${renderStandardSelectTriggerHtml({
-                  act: 'baseline-select',
-                  value: baseModel.id,
-                  label: formatModelShortLabel(baseModel, copy),
-                  ariaLabel: copy.selectBaselineAria,
-                  extraAttr: 'data-spd-dumb-base="true"'
-                })}
-              </span>
-              ${isPair ? `
-                <span style="font-size:11px; color:var(--spd-text-sec); display:inline-flex; align-items:center; gap:5px;">
-                  ${escHtml(copy.dumbTargetLabel)}
-                  ${renderStandardSelectTriggerHtml({
-                    act: 'select-opt',
-                    key: 'dumbTargetId',
-                    value: targetModel.id,
-                    label: formatModelShortLabel(targetModel, copy),
-                    ariaLabel: copy.selectTargetAria,
-                    extraAttr: 'data-spd-dumb-target="true"'
-                  })}
-                </span>` : `
-                <div class="ag-spd-seg">
-                  ${[['tps', copy.dumbFieldTps], ['ttft', copy.dumbFieldTtft], ['eff500', copy.dumbFieldEff500], ['total1500', copy.dumbFieldT1500]].map(([k, lb]) =>
-                    `<button type="button" class="ag-spd-seg-btn ${state.dumbFieldMetric === k ? 'is-active' : ''}" data-spd-act="set-opt" data-key="dumbFieldMetric" data-val="${k}">${escHtml(lb)}</button>`
-                  ).join('')}
-                </div>`}
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.dumbHint)}</div>
-          </div>
-          ${mainVisual}
-        </div>`;
-      const baseTrig = wsEl.querySelector('[data-spd-dumb-base]');
-      const targetTrig = wsEl.querySelector('[data-spd-dumb-target]');
-      if (baseTrig) registerSelectTrigger(baseTrig, modelOpts, baseModel.id, (val) => setBaseline(val));
-      if (targetTrig) registerSelectTrigger(targetTrig, modelOpts, targetModel.id, (val) => { state.dumbTargetId = val; renderWorkspace(); });
-    }
-
-    /* ========================================================================
-       视图 12：思考档位缩放曲线
-       ======================================================================== */
-    function renderEffortScaling() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const metric = state.effortMetric;
-      const meta = {
-        tps: { label: copy.effortMetricTps, unit: copy.unitTps, get: (st) => st.tps, higher: true },
-        ttft: { label: copy.effortMetricTtft, unit: copy.unitSec, get: (st) => st.ttft, higher: false },
-        total500: { label: copy.effortMetricT500, unit: copy.unitSec, get: (st) => st.total500, higher: false },
-        eff500: { label: copy.effortMetricEff500, unit: copy.unitTps, get: (st) => st.eff500, higher: true }
-      }[metric] || { label: copy.effortMetricTps, unit: copy.unitTps, get: (st) => st.tps, higher: true };
-
-      const hasXhigh = sel.some((m) => m.tierKey === 'xhigh');
-      const tiers = hasXhigh ? ['low', 'medium', 'high', 'xhigh'] : ['low', 'medium', 'high'];
-      const tierLabels = tiers.map((t) => formatTierLabel(t, copy));
-      const famSlugs = [...new Set(sel.map((m) => m.familySlug))];
-
-      const famSeries = famSlugs.map((slug) => {
-        const members = sel.filter((m) => m.familySlug === slug).map((m) => ({ m, st: getStats(m) }));
-        const color = members[0].m.color;
-        const famName = members[0].m.family;
-        const byTier = tiers.map((t) => {
-          const grp = members.filter((x) => x.m.tierKey === t && meta.get(x.st).n > 0);
-          if (!grp.length) return null;
-          const vals = grp.map((x) => pickStat(meta.get(x.st), state.statMode));
-          const p25s = grp.map((x) => meta.get(x.st).p25);
-          const p75s = grp.map((x) => meta.get(x.st).p75);
-          const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-          return { tier: t, val: avg, p25: Math.min(...p25s), p75: Math.max(...p75s), members: grp };
-        });
-        return { fam: famName, color, byTier, count: members.length };
-      });
-
-      const allY = famSeries.flatMap((f) => f.byTier.filter(Boolean).flatMap((t) => [t.p25, t.p75, t.val]));
-      const maxY = Math.max(10, ...(allY.length ? allY : [10])) * 1.15;
-      const minY = 0;
-
-      const W = 820;
-      const H = 440;
-      const pad = { t: 28, r: 78, b: 44, l: 60 };
-      const pW = W - pad.l - pad.r;
-      const pH = H - pad.t - pad.b;
-      const sx = (ti) => pad.l + (ti / Math.max(1, tiers.length - 1)) * pW;
-      const sy = (v) => pad.t + pH - ((Math.max(0, v) - minY) / Math.max(1e-6, maxY - minY)) * pH;
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => minY + f * (maxY - minY));
-
-      let seriesSvg = '';
-      famSeries.forEach((f) => {
-        const valid = f.byTier.map((d, i) => (d ? { ...d, ti: i } : null)).filter(Boolean);
-        if (!valid.length) return;
-        if (state.effortShowBand && valid.length >= 2) {
-          const upper = valid.map((v) => `${sx(v.ti).toFixed(1)},${sy(v.p75).toFixed(1)}`).join(' ');
-          const lower = [...valid].reverse().map((v) => `${sx(v.ti).toFixed(1)},${sy(v.p25).toFixed(1)}`).join(' ');
-          seriesSvg += `<polygon points="${upper} ${lower}" fill="${f.color}" fill-opacity="0.11" />`;
-        }
-        if (valid.length >= 2) {
-          const pts = valid.map((v) => `${sx(v.ti).toFixed(1)},${sy(v.val).toFixed(1)}`).join(' ');
-          seriesSvg += `<polyline points="${pts}" fill="none" stroke="${f.color}" stroke-width="2.6" opacity="0.92" />`;
-        }
-        valid.forEach((v) => {
-          const cx = sx(v.ti);
-          const cy = sy(v.val);
-          if (v.members.length > 1) {
-            v.members.forEach((mb, k) => {
-              const mv = pickStat(meta.get(mb.st), state.statMode);
-              const ox = (k - (v.members.length - 1) / 2) * 14;
-              const my = sy(mv);
-              const tipHtml = `<div style="font-weight:700;">${escHtml(formatModelFullLabel(mb.m, copy))}</div><div class="ag-spd-mono">${escHtml(meta.label)} · <strong>${mv.toFixed(1)} ${escHtml(meta.unit)}</strong></div>`;
-              seriesSvg += `
-                <line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + ox).toFixed(1)}" y2="${my.toFixed(1)}" stroke="${mb.m.color}" stroke-width="1.1" stroke-dasharray="2 2" opacity="0.65" />
-                <circle cx="${(cx + ox).toFixed(1)}" cy="${my.toFixed(1)}" r="4.8" fill="${mb.m.color}" stroke="var(--spd-plot)" stroke-width="1.4" style="cursor:pointer;" data-spd-tip="${escHtml(tipHtml)}" />`;
-            });
-          } else {
-            const mb = v.members[0];
-            const tipHtml = `<div style="font-weight:700;">${escHtml(formatModelFullLabel(mb.m, copy))}</div><div class="ag-spd-mono">${escHtml(meta.label)} · <strong>${v.val.toFixed(1)} ${escHtml(meta.unit)}</strong> · IQR ${v.p25.toFixed(1)}–${v.p75.toFixed(1)}</div>`;
-            seriesSvg += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.6" fill="${f.color}" stroke="var(--spd-plot)" stroke-width="1.6" style="cursor:pointer;" data-spd-tip="${escHtml(tipHtml)}" />`;
-          }
-        });
-        const last = valid[valid.length - 1];
-        const shortFam = stripParens(f.fam).replace(/^Gemini 4\s+/i, '').replace(/^Claude\s+/i, '');
-        seriesSvg += `<text x="${(sx(last.ti) + 10).toFixed(1)}" y="${(sy(last.val) + 4).toFixed(1)}" font-size="10.5" font-weight="600" fill="${f.color}">${escHtml(shortFam)}</text>`;
-      });
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="effort">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${metric === 'tps' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="effortMetric" data-val="tps">${escHtml(copy.effortMetricTps)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'ttft' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="effortMetric" data-val="ttft">${escHtml(copy.effortMetricTtft)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'total500' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="effortMetric" data-val="total500">${escHtml(copy.effortMetricT500)}</button>
-                <button type="button" class="ag-spd-seg-btn ${metric === 'eff500' ? 'is-active' : ''}" data-spd-act="set-opt" data-key="effortMetric" data-val="eff500">${escHtml(copy.effortMetricEff500)}</button>
-              </div>
-              <label class="ag-spd-check"><input type="checkbox" ${state.effortShowBand ? 'checked' : ''} data-spd-act="toggle-opt" data-val="effortShowBand" /> ${escHtml(copy.effortShowBand)}</label>
-            </div>
-            <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.effortHint)}</div>
-          </div>
-          <div class="ag-spd-split">
-            <div class="ag-spd-plot">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-                ${yTicks.map((v) => `
-                  <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${pad.l + pW}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-                  <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${v.toFixed(1)}</text>
-                `).join('')}
-                ${tierLabels.map((lb, i) => `
-                  <line x1="${sx(i).toFixed(1)}" y1="${pad.t}" x2="${sx(i).toFixed(1)}" y2="${pad.t + pH}" stroke="var(--spd-grid)" stroke-dasharray="3 3" />
-                  <text x="${sx(i).toFixed(1)}" y="${H - 16}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--spd-text)">${escHtml(lb)}</text>
-                `).join('')}
-                ${seriesSvg}
-                <text x="16" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 16 ${pad.t + pH / 2})">${escHtml(meta.label)}</text>
-              </svg>
-            </div>
-            <div class="ag-spd-card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
-              <div style="font-weight:700; font-size:12.5px;">${escHtml(copy.effortSideTitle)}</div>
-              <div style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.effortSideHint)}</div>
-              <div style="display:flex; flex-direction:column; gap:7px; max-height:345px; overflow-y:auto;">
-                ${famSeries.map((f) => {
-                  const present = f.byTier.filter(Boolean);
-                  const first = present[0];
-                  const last = present[present.length - 1];
-                  let deltaHtml = `<span style="color:var(--spd-text-muted);">${escHtml(copy.effortSingleTier)}</span>`;
-                  if (present.length >= 2) {
-                    const ratio = last.val / Math.max(0.01, first.val);
-                    const pct = Math.round((ratio - 1) * 100);
-                    const col = (meta.higher ? pct >= 0 : pct <= 0) ? '#10B981' : '#F97316';
-                    deltaHtml = `<span style="color:${col}; font-weight:700;">${escHtml(formatTierLabel(first.tier, copy))}→${escHtml(formatTierLabel(last.tier, copy))} ${pct >= 0 ? '+' : ''}${pct}%</span>`;
-                  }
-                  return `
-                    <div class="ag-spd-inset" style="padding:8px 10px; display:flex; flex-direction:column; gap:4px;">
-                      <div style="display:flex; justify-content:space-between; font-size:11.5px;">
-                        <span style="display:flex; align-items:center; gap:5px; font-weight:600;"><span class="ag-spd-dot" style="background:${f.color};"></span>${escHtml(f.fam)}</span>
-                        <span class="ag-spd-mono" style="font-size:10.5px;">${deltaHtml}</span>
-                      </div>
-                      <div class="ag-spd-mono" style="display:flex; gap:6px; font-size:10.5px; color:var(--spd-text-sec);">
-                        ${f.byTier.map((d, idx) => `<span style="flex:1; padding:2px 5px; border-radius:4px; background:var(--spd-card); text-align:center;">${escHtml(tierLabels[idx])} ${d ? d.val.toFixed(1) : copy.noDataDash}</span>`).join('')}
-                      </div>
-                    </div>`;
-                }).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    /* ========================================================================
-       视图 13：基准柱图与 95% 置信区间
-       ======================================================================== */
-    function renderReleaseBars() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const isIndex = state.rbScale === 'index';
-      const rows = sel.map((m) => ({ m, st: getStats(m) }));
-      const baseRow = rows.find((r) => r.m.id === state.baselineId) || rows[0];
-      const heroId = state.rbHeroId || rows[0].m.id;
-
-      const getLongCtx = (st) => {
-        const pop = st.ctxBuckets.filter((b) => b.n > 0 && b.tps !== null);
-        if (pop.length) {
-          const last = pop[pop.length - 1];
-          return { v: last.tps, ci: last.ci95Tps || st.tps.ci95 };
-        }
-        return { v: st.tps.p50, ci: st.tps.ci95 };
-      };
-
-      const suites = [
-        { key: 'tps', label: copy.rbSuiteTps, get: (st) => ({ v: st.tps.mean, ci: st.tps.ci95 }) },
-        { key: 'eff150', label: copy.rbSuiteEff150, get: (st) => ({ v: st.eff150.mean, ci: st.eff150.ci95 }) },
-        { key: 'eff500', label: copy.rbSuiteEff500, get: (st) => ({ v: st.eff500.mean, ci: st.eff500.ci95 }) },
-        { key: 'eff1500', label: copy.rbSuiteEff1500, get: (st) => ({ v: st.eff1500.mean, ci: st.eff1500.ci95 }) },
-        { key: 'ctxLong', label: copy.rbSuiteCtx, get: (st) => getLongCtx(st) },
-        { key: 'p10', label: copy.rbSuiteP10, get: (st) => ({ v: st.tps.p10, ci: st.tps.ci95 * 0.85 }) }
-      ];
-
-      const data = suites.map((s) => {
-        const bv = Math.max(0.1, s.get(baseRow.st).v);
-        return {
-          suite: s,
-          bars: rows.map((r) => {
-            const raw = s.get(r.st);
-            const val = isIndex ? (raw.v / bv) * 100 : raw.v;
-            const ci = isIndex ? (raw.ci / bv) * 100 : raw.ci;
-            return { m: r.m, val, ci };
-          })
-        };
-      });
-
-      const maxY = Math.max(isIndex ? 130 : 80, ...data.flatMap((g) => g.bars.map((b) => b.val + b.ci))) * 1.14;
-      const barW = Math.max(12, Math.min(28, Math.floor(130 / Math.max(2, rows.length))));
-      const barGap = 4;
-      const grpW = rows.length * (barW + barGap) + 34;
-      const pad = { t: 28, r: 24, b: 48, l: 54 };
-      const W = Math.max(880, pad.l + pad.r + suites.length * grpW);
-      const H = 410;
-      const pH = H - pad.t - pad.b;
-      const sy = (v) => pad.t + pH - (Math.max(0, v) / Math.max(1e-6, maxY)) * pH;
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxY);
-
-      let groupsSvg = '';
-      data.forEach((g, gi) => {
-        const gx = pad.l + gi * grpW + 17;
-        const gCenter = gx + (rows.length * (barW + barGap) - barGap) / 2;
-        g.bars.forEach((b, bi) => {
-          const bx = gx + bi * (barW + barGap);
-          const by = sy(b.val);
-          const bh = Math.max(2, pad.t + pH - by);
-          const isHero = b.m.id === heroId;
-          const muted = state.rbFocusMode && !isHero;
-          const fillCol = muted ? 'var(--spd-text-muted)' : b.m.color;
-          const fillOp = muted ? 0.34 : 0.92;
-          const ciHi = sy(Math.min(maxY, b.val + b.ci));
-          const ciLo = sy(Math.max(0, b.val - b.ci));
-          const tipHtml = `<div style="font-weight:700;">${escHtml(formatModelFullLabel(b.m, copy))} · ${escHtml(g.suite.label)}</div><div class="ag-spd-mono"><strong>${b.val.toFixed(1)}${isIndex ? '' : ` ${copy.unitTps}`}</strong> ± ${b.ci.toFixed(1)} · 95% CI</div>`;
-
-          groupsSvg += `
-            <g style="cursor:pointer;" data-spd-act="set-opt" data-key="rbHeroId" data-val="${escHtml(b.m.id)}" data-spd-tip="${escHtml(tipHtml)}">
-              <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="3" fill="${fillCol}" fill-opacity="${fillOp}" />
-              ${state.rbShowCI && b.ci > 0 ? `
-                <line x1="${(bx + barW / 2).toFixed(1)}" y1="${ciHi.toFixed(1)}" x2="${(bx + barW / 2).toFixed(1)}" y2="${ciLo.toFixed(1)}" stroke="var(--spd-text)" stroke-width="1.2" opacity="${muted ? 0.35 : 0.85}" />
-                <line x1="${(bx + barW / 2 - 3.5).toFixed(1)}" y1="${ciHi.toFixed(1)}" x2="${(bx + barW / 2 + 3.5).toFixed(1)}" y2="${ciHi.toFixed(1)}" stroke="var(--spd-text)" stroke-width="1.2" opacity="${muted ? 0.35 : 0.85}" />
-                <line x1="${(bx + barW / 2 - 3.5).toFixed(1)}" y1="${ciLo.toFixed(1)}" x2="${(bx + barW / 2 + 3.5).toFixed(1)}" y2="${ciLo.toFixed(1)}" stroke="var(--spd-text)" stroke-width="1.2" opacity="${muted ? 0.35 : 0.85}" />
-              ` : ''}
-              ${(barW >= 18 || isHero) ? `<text x="${(bx + barW / 2).toFixed(1)}" y="${(ciHi - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="${isHero ? 700 : 500}" fill="${muted ? 'var(--spd-text-muted)' : 'var(--spd-text)'}" class="ag-spd-mono">${Math.round(b.val)}</text>` : ''}
-            </g>`;
-        });
-        groupsSvg += `<text x="${gCenter.toFixed(1)}" y="${H - 18}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--spd-text)">${escHtml(g.suite.label)}</text>`;
-      });
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="releasebars">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <div class="ag-spd-seg">
-                <button type="button" class="ag-spd-seg-btn ${isIndex ? 'is-active' : ''}" data-spd-act="set-opt" data-key="rbScale" data-val="index">${escHtml(copy.rbScaleIndex)}</button>
-                <button type="button" class="ag-spd-seg-btn ${!isIndex ? 'is-active' : ''}" data-spd-act="set-opt" data-key="rbScale" data-val="raw">${escHtml(copy.rbScaleRaw)}</button>
-              </div>
-              <label class="ag-spd-check"><input type="checkbox" ${state.rbShowCI ? 'checked' : ''} data-spd-act="toggle-opt" data-val="rbShowCI" /> ${escHtml(copy.rbShowCi)}</label>
-              <label class="ag-spd-check"><input type="checkbox" ${state.rbFocusMode ? 'checked' : ''} data-spd-act="toggle-opt" data-val="rbFocusMode" /> ${escHtml(copy.rbFocusMode)}</label>
-            </div>
-            <div class="ag-spd-toolbar-right">
-              <span style="font-size:11px; color:var(--spd-text-sec);">${escHtml(copy.rbHeroLabel)}</span>
-              ${renderStandardSelectTriggerHtml({
-                act: 'select-opt',
-                key: 'rbHeroId',
-                value: heroId,
-                label: formatModelShortLabel(rows.find((r) => r.m.id === heroId)?.m || rows[0].m, copy),
-                ariaLabel: copy.selectHeroAria,
-                extraAttr: 'data-spd-rb-hero="true"'
-              })}
-            </div>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:10px; font-size:11px; color:var(--spd-text-sec);">
-            ${rows.map((r) => {
-              const isHero = r.m.id === heroId;
-              return `<span style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; opacity:${state.rbFocusMode && !isHero ? 0.5 : 1}; font-weight:${isHero ? 700 : 500};" data-spd-act="set-opt" data-key="rbHeroId" data-val="${escHtml(r.m.id)}">
-                <span class="ag-spd-dot" style="background:${state.rbFocusMode && !isHero ? 'var(--spd-text-muted)' : r.m.color};"></span>${escHtml(formatModelShortLabel(r.m, copy))}${r.m.id === baseRow.m.id ? ' · 100' : ''}
-              </span>`;
-            }).join('')}
-          </div>
-          <div class="ag-spd-plot" style="overflow-x:auto;">
-            <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="min-width:100%; height:auto; display:block;">
-              ${yTicks.map((v) => `
-                <line x1="${pad.l}" y1="${sy(v).toFixed(1)}" x2="${W - pad.r}" y2="${sy(v).toFixed(1)}" stroke="var(--spd-grid)" />
-                <text x="${pad.l - 8}" y="${(sy(v) + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--spd-text-muted)" class="ag-spd-mono">${Math.round(v)}</text>
-              `).join('')}
-              ${isIndex ? `
-                <line x1="${pad.l}" y1="${sy(100).toFixed(1)}" x2="${W - pad.r}" y2="${sy(100).toFixed(1)}" stroke="#10B981" stroke-width="1.4" stroke-dasharray="5 4" opacity="0.75" />
-                <text x="${W - pad.r}" y="${(sy(100) - 5).toFixed(1)}" text-anchor="end" font-size="10" font-weight="600" fill="#10B981" class="ag-spd-mono">${escHtml(copy.rbBaseLine)} · ${escHtml(formatModelShortLabel(baseRow.m, copy))}</text>
-              ` : ''}
-              ${groupsSvg}
-              <text x="15" y="${pad.t + pH / 2}" text-anchor="middle" font-size="10.5" fill="var(--spd-text-sec)" transform="rotate(-90 15 ${pad.t + pH / 2})">${escHtml(isIndex ? copy.rbAxisIndex : copy.rbAxisRaw)}</text>
-            </svg>
-          </div>
-        </div>`;
-      const rbHeroTrig = wsEl.querySelector('[data-spd-rb-hero]');
-      if (rbHeroTrig) {
-        registerSelectTrigger(
-          rbHeroTrig,
-          rows.map((r) => ({ value: r.m.id, label: formatModelShortLabel(r.m, copy) })),
-          heroId,
-          (val) => { state.rbHeroId = val; renderWorkspace(); },
-          { align: 'right' }
-        );
-      }
-    }
-
-    /* ========================================================================
-       视图 14：权威总榜与 Markdown 导出
-       ======================================================================== */
-    function getScorecardRows() {
-      const sel = getSelected();
-      let rows = sel.map((m) => ({ m, st: getStats(m) }));
-      if (state.scBestTierOnly) {
-        const byFam = new Map();
-        rows.forEach((r) => {
-          const prev = byFam.get(r.m.familySlug);
-          if (!prev || r.st.compositeScore > prev.st.compositeScore) byFam.set(r.m.familySlug, r);
-        });
-        rows = [...byFam.values()];
-      }
-      const valMap = {
-        composite: (r) => r.st.compositeScore,
-        tps: (r) => pickDisplaySpeed(r.st),
-        ttft: (r) => pickStat(r.st.ttft, state.statMode),
-        itl: (r) => r.st.itlMs,
-        total500: (r) => pickStat(r.st.total500, state.statMode),
-        p90: (r) => r.st.ttft.p90,
-        ctx: (r) => (r.st.ctxRetentionPct !== null ? r.st.ctxRetentionPct : -1),
-        n: (r) => r.st.displayN
-      };
-      const getter = valMap[state.scSortKey] || valMap.composite;
-      rows.sort((a, b) => (state.scSortAsc ? (getter(a) - getter(b)) : (getter(b) - getter(a))));
-      return rows;
-    }
-
-    function exportMarkdown() {
-      const rows = getScorecardRows();
-      if (!rows.length) return '';
-      const md = buildScorecardMarkdown(rows, {
-        lang: state.lang,
-        rateMode: state.rateMode,
-        effectiveStartDate: state.meta.effectiveStartDate,
-        effectiveEndDate: state.meta.effectiveEndDate
-      });
-      copyText(md, getCopy().toastCopiedMd);
-      return md;
-    }
-
-    function renderScorecard() {
-      const sel = getSelected();
-      const copy = getCopy();
-      if (!sel.length) { wsEl.innerHTML = emptyPoolHtml(); return; }
-
-      const rows = getScorecardRows();
-      const baseRow = rows.find((r) => r.m.id === state.baselineId) || rows[0];
-      const maxScore = Math.max(100, ...rows.map((r) => r.st.compositeScore));
-      const th = (key, label) => {
-        const active = state.scSortKey === key;
-        const arrow = active ? (state.scSortAsc ? ' ↑' : ' ↓') : '';
-        return `<th class="${active ? 'is-sorted' : ''}" data-spd-act="sc-sort" data-val="${key}">${escHtml(label)}${arrow}</th>`;
-      };
-      const deltaSpan = (cur, base, higher) => {
-        if (Math.abs(cur - base) < 1e-4) return `<span style="color:var(--spd-text-muted); font-size:10px; margin-left:4px;">${escHtml(copy.scBaseMark)}</span>`;
-        const pct = Math.round(((cur - base) / Math.max(0.01, base)) * 100);
-        const good = higher ? pct > 0 : pct < 0;
-        return `<span style="color:${good ? '#10B981' : '#F97316'}; font-size:10px; margin-left:4px;">${pct > 0 ? '+' : ''}${pct}%</span>`;
-      };
-
-      wsEl.innerHTML = `
-        <div class="ag-spd-panel ag-spd-view-card" data-spd-view="scorecard">
-          <div class="ag-spd-toolbar">
-            <div class="ag-spd-toolbar-left">
-              <label class="ag-spd-check"><input type="checkbox" ${state.scBestTierOnly ? 'checked' : ''} data-spd-act="toggle-opt" data-val="scBestTierOnly" /> ${escHtml(copy.scBestOnly)}</label>
-              <span style="font-size:11px; color:var(--spd-text-muted);">${escHtml(copy.scHint)}</span>
-            </div>
-            <div class="ag-spd-toolbar-right">
-              <button type="button" class="ag-spd-btn" data-spd-act="export-md">${escHtml(copy.scExportMd)}</button>
-            </div>
-          </div>
-          <div class="ag-spd-scroll-box">
-            <table class="ag-spd-sc-table ag-spd-mono">
-              <thead>
-                <tr>
-                  <th style="width:52px; cursor:default;">${escHtml(copy.scColRank)}</th>
-                  <th style="min-width:210px; cursor:default;">${escHtml(copy.scColModel)}</th>
-                  ${th('composite', copy.scColComposite)}
-                  ${th('tps', copy.scColTps)}
-                  ${th('ttft', copy.scColTtft)}
-                  ${th('itl', copy.scColItl)}
-                  ${th('total500', `${copy.scColT500} · ${copy.estTag}`)}
-                  ${th('p90', copy.scColP90)}
-                  ${th('ctx', copy.scColCtx)}
-                  ${th('n', copy.scColSamples)}
-                </tr>
-              </thead>
-              <tbody>
-                ${rows.map((r, idx) => {
-                  const isBase = r.m.id === baseRow.m.id;
-                  const tpsV = pickDisplaySpeed(r.st);
-                  const bTps = pickDisplaySpeed(baseRow.st);
-                  const ttftV = pickStat(r.st.ttft, state.statMode);
-                  const bTtft = pickStat(baseRow.st.ttft, state.statMode);
-                  const t500V = pickStat(r.st.total500, state.statMode);
-                  const bT500 = pickStat(baseRow.st.total500, state.statMode);
-                  return `
-                    <tr class="${isBase ? 'is-base' : ''}">
-                      <td style="font-weight:700;">#${idx + 1}</td>
-                      <td>
-                        <div style="display:flex; align-items:center; gap:7px;">
-                          <button type="button" class="ag-spd-btn" style="padding:1px 5px; font-size:10px; ${isBase ? 'border-color:#10B981; color:#10B981;' : ''}" data-spd-act="baseline" data-val="${escHtml(r.m.id)}" title="${escHtml(copy.setBaselineTip)}">1.00×</button>
-                          <span class="ag-spd-dot" style="background:${r.m.color};"></span>
-                          <span style="font-family:inherit; font-weight:600;">${escHtml(formatModelFullLabel(r.m, copy))}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <div style="display:inline-flex; align-items:center; gap:7px;">
-                          <div style="width:66px; height:6px; border-radius:3px; background:var(--spd-inset); overflow:hidden;">
-                            <div style="width:${Math.min(100, (r.st.compositeScore / maxScore) * 100).toFixed(1)}%; height:100%; background:${r.m.color};"></div>
-                          </div>
-                          <strong>${r.st.compositeScore.toFixed(1)}</strong>
-                        </div>
-                      </td>
-                      <td>${r.st.tps.n > 0 ? `<strong>${tpsV.toFixed(1)}</strong>${baseRow.st.tps.n > 0 ? deltaSpan(tpsV, bTps, true) : ''}` : escHtml(copy.noDataDash)}</td>
-                      <td>${r.st.ttft.n > 0 ? `<strong>${ttftV.toFixed(2)}${escHtml(copy.unitSec)}</strong>${baseRow.st.ttft.n > 0 ? deltaSpan(ttftV, bTtft, false) : ''}` : escHtml(copy.noDataDash)}</td>
-                      <td style="color:var(--spd-text-sec);">${r.st.tps.n > 0 ? `${r.st.itlMs.toFixed(1)} ${escHtml(copy.unitMs)}` : escHtml(copy.noDataDash)}</td>
-                      <td>${r.st.total500.n > 0 ? `<strong>${t500V.toFixed(1)}${escHtml(copy.unitSec)}</strong>${baseRow.st.total500.n > 0 ? deltaSpan(t500V, bT500, false) : ''}` : escHtml(copy.noDataDash)}</td>
-                      <td style="color:${r.st.ttft.n > 0 && r.st.ttft.p90 > 9 ? '#F97316' : 'var(--spd-text-sec)'};">${r.st.ttft.n > 0 ? `${r.st.ttft.p90.toFixed(1)}${escHtml(copy.unitSec)}` : escHtml(copy.noDataDash)}</td>
-                      <td style="color:${r.st.ctxRetentionPct === null ? 'var(--spd-text-muted)' : (r.st.ctxRetentionPct >= 85 ? '#10B981' : (r.st.ctxRetentionPct < 72 ? '#F97316' : 'var(--spd-text)'))}; font-weight:600;">${r.st.ctxRetentionPct !== null ? `${r.st.ctxRetentionPct}%` : escHtml(copy.noDataDash)}</td>
-                      <td>
-                        <span style="color:var(--spd-text-sec); margin-right:6px;">${r.st.totalCalls} · ${r.st.speedN}/${r.st.ttftN}</span>
-                        <span style="padding:1px 5px; border-radius:4px; font-size:10px; background:var(--spd-inset); color:${r.st.stability.color};">${escHtml(r.st.stability.text)}</span>
-                      </td>
-                    </tr>`;
-                }).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>`;
-    }
-
-    function renderWorkspace() {
-      if (disposed) return;
-      clearViewResources();
-      if (!state.deepDiveOpen) {
-        wsEl.innerHTML = '';
-        wsEl.hidden = true;
-        deepCollapseEl?.setAttribute('data-open', 'false');
-        return;
-      }
-      wsEl.hidden = false;
-      deepCollapseEl?.setAttribute('data-open', 'true');
-      const v = state.view;
-      if (v === 'quadrant') renderQuadrant();
-      else if (v === 'beeswarm') renderBeeswarm();
-      else if (v === 'ridgeline') renderRidgeline();
-      else if (v === 'crossover') renderCrossover();
-      else if (v === 'matrix') renderMatrix();
-      else if (v === 'circadian') renderCircadian();
-      else if (v === 'tail') renderTail();
-      else if (v === 'ctxscale') renderCtxScale();
-      else if (v === 'parallel') renderParallel();
-      else if (v === 'waterfall') renderWaterfall();
-      else if (v === 'dumbbell') renderDumbbell();
-      else if (v === 'effort') renderEffortScaling();
-      else if (v === 'releasebars') renderReleaseBars();
-      else if (v === 'scorecard') renderScorecard();
-      syncAllSegmentedIndicators(true, wsEl);
-      scheduleSegmentedIndicatorSync(true, wsEl);
-    }
-
-    function renderAll(opts = {}) {
-      if (disposed) return;
-      if (!opts.preservePicker && activePopoverType === 'select') {
-        closeActivePopover();
-      } else if (!opts.preservePicker && activePopoverType === 'picker') {
-        closeActivePopover();
-      }
-      rootEl.setAttribute('data-theme', state.theme);
-      resolveEffectiveLayout();
-      ensureValidRefs();
-      renderHeader();
-      renderDeepDiveShell();
-      renderWorkspace();
-      renderDateBar();
-      renderDock();
-      renderHeroOverview();
-      attachInteractiveBars();
-      syncAllSegmentedIndicators(true);
-      scheduleSegmentedIndicatorSync(true);
-      if (state.libOpen) renderLibraryModal();
-      if (opts.preservePicker && activePopoverType === 'picker' && activePopoverEl) {
-        activePopoverEl.setAttribute('data-theme', state.theme);
-        renderModelPickerBody(activePopoverEl);
-      }
     }
 
     function setBaseline(id) {
@@ -8230,94 +4736,6 @@
       renderAll({ preservePicker: Boolean(opts.keepPickerOpen) });
     }
 
-    function applyPreset(name) {
-      if (name === 'featured') {
-        state.selectedIds = state.models.slice(0, Math.min(7, state.models.length)).map((m) => m.id);
-        state.userClearedSelection = false;
-      } else if (name === 'family') {
-        const anchor = getModel(state.baselineId) || state.models[0];
-        if (anchor) {
-          state.selectedIds = state.models.filter((m) => m.groupKey === anchor.groupKey || m.familySlug === anchor.familySlug).map((m) => m.id);
-          state.userClearedSelection = false;
-        }
-      } else if (name === 'high') {
-        const highOnes = state.models.filter((m) => m.tierKey === 'high' || m.tierKey === 'xhigh');
-        state.selectedIds = (highOnes.length ? highOnes : state.models.slice(0, 7)).map((m) => m.id);
-        state.userClearedSelection = false;
-      } else if (name === 'all') {
-        state.selectedIds = state.models.map((m) => m.id);
-        state.userClearedSelection = false;
-      } else if (name === 'clear') {
-        state.selectedIds = [];
-        state.userClearedSelection = true;
-      }
-      ensureValidRefs();
-      renderAll();
-    }
-
-    function setDeepDiveOpen(open) {
-      state.deepDiveOpen = Boolean(open);
-      renderDeepDiveShell();
-      renderWorkspace();
-      attachInteractiveBars();
-      syncAllSegmentedIndicators(true);
-      scheduleSegmentedIndicatorSync(true);
-    }
-
-    function setGroup(groupId) {
-      const grp = VIEW_GROUPS.find((g) => g.id === groupId);
-      if (!grp) return;
-      state.deepDiveOpen = true;
-      state.group = grp.id;
-      if (!grp.views.includes(state.view)) state.view = grp.views[0];
-      renderAll();
-    }
-
-    function setView(viewId) {
-      if (!ALL_VIEW_IDS.includes(viewId)) return;
-      state.deepDiveOpen = true;
-      state.view = viewId;
-      state.group = findGroupForView(viewId);
-      renderAll();
-    }
-
-    function setRateMode(mode) {
-      if (mode !== 'streaming' && mode !== 'e2e') return;
-      if (state.rateMode === mode) return;
-      state.rateMode = mode;
-      const seg = headerEl?.querySelector('[data-spd-rate-seg]');
-      if (seg) {
-        seg.querySelectorAll('.ag-spd-seg-btn').forEach((b) => {
-          b.classList.toggle('is-active', b.getAttribute('data-val') === mode);
-        });
-        syncSegmentedIndicator(seg, false);
-        renderHeaderBasisOnly();
-        renderHeroOverview();
-        if (state.deepDiveOpen) renderWorkspace();
-        attachInteractiveBars();
-        return;
-      }
-      renderAll();
-    }
-
-    function setStatMode(mode) {
-      if (!['p50', 'mean', 'p90', 'efficiency'].includes(mode)) return;
-      if (state.statMode === mode) return;
-      state.statMode = mode;
-      const seg = headerEl?.querySelector('[data-spd-stat-seg]');
-      if (seg) {
-        seg.querySelectorAll('.ag-spd-seg-btn').forEach((b) => {
-          b.classList.toggle('is-active', b.getAttribute('data-val') === mode);
-        });
-        syncSegmentedIndicator(seg, false);
-        renderHeroOverview();
-        if (state.deepDiveOpen) renderWorkspace();
-        attachInteractiveBars();
-        return;
-      }
-      renderAll();
-    }
-
     function setDateRange(dateRange, customStart = '', customEnd = '') {
       commitDateFilter({
         dateRange: String(dateRange || 'all'),
@@ -8331,216 +4749,629 @@
       if (trig) openModelPickerPopover(trig);
     }
 
-    // 统一事件委托：避免任何全局内联 onclick 污染
-    const onRootClick = (ev) => {
-      if (disposed) return;
-      const target = ev?.target;
-      if (!target) return;
-      if (target === libBackdropEl) {
-        state.libOpen = false;
-        renderLibraryModal();
-        return;
+
+
+    function viewLabels() {
+      const copy = getCopy();
+      return {
+        leaderboard: copy.viewLeaderboard,
+        quadrant: copy.viewQuadrant,
+        cost: copy.viewCost,
+        crossover: copy.viewCrossover,
+        agent: copy.viewAgent,
+        reasoning: copy.viewReasoning,
+        matrix: copy.viewMatrix,
+        ctxscale: copy.viewCtxscale
+      };
+    }
+    function viewHint() {
+      const copy = getCopy();
+      return {
+        leaderboard: copy.hintLeaderboard,
+        quadrant: copy.hintQuadrant,
+        cost: copy.hintCost,
+        crossover: copy.hintCrossover,
+        agent: copy.hintAgent,
+        reasoning: copy.hintReasoning,
+        matrix: copy.hintMatrix,
+        ctxscale: copy.hintCtxscale
+      }[state.view];
+    }
+    const name = m => escHtml(formatModelFullLabel(m,getCopy()));
+    const dot = (m,rank='') => `<span class="ag-spd-name" style="--c:${m.color}">${rank?`<em>${rank}</em>`:''}<i></i>${name(m)}</span>`;
+    const fmt = (n,d=1,u='') => Number.isFinite(n) ? n.toFixed(d)+u : '—';
+    const seconds = n => fmt(n,2,' s');
+    const money = n => n == null ? getCopy().costUnpriced : n===0 ? getCopy().costFree : '$'+Number(n.toPrecision(4));
+    const note = label => `<div class="ag-spd-note">${label}</div>`;
+    const empty = () => `<div class="ag-spd-empty">${escHtml(getCopy().insufficientDataTitle)}</div>`;
+    const maxOf = values => Math.max(0,...values.filter(Number.isFinite)) || 1;
+    const bar = (pct, color, from=0) => `<div class="ag-spd-bar-track" style="cursor:default"><div class="ag-spd-bar-fill" style="--c:${color};--left:${from}%;--right:${100-pct}%"></div></div>`;
+    const metric = (title,value,chart='') => `<div><small>${title}</small><b>${value}</b>${chart}</div>`;
+    const row = (m,cells) => `<div class="ag-spd-line" style="--cols:${cells.length}">${dot(m)}${cells.join('')}</div>`;
+    const reduced = () => win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const animate = (el, frames) => {
+      if (!reduced()) el.animate?.(frames,{duration:260,easing:'cubic-bezier(.23,1,.32,1)'});
+    };
+    function positionMap() {
+      return new Map(all('[data-row]').map(el=>[el.getAttribute('data-row'),el.getBoundingClientRect().top]));
+    }
+    function reorder(before) {
+      for (const el of all('[data-row]')) {
+        const old = before.get(el.getAttribute('data-row'));
+        if (old!=null) {
+          const dy = old - el.getBoundingClientRect().top;
+          if (dy) animate(el,[{transform:`translateY(${dy}px)`},{transform:'none'}]);
+        }
       }
-      const el = typeof target.closest === 'function' ? target.closest('[data-spd-act]') : null;
+    }
+    function buildRows() {
+      return getSelected().map(m => {
+        const samples = detail(m);
+        const st = getStats(m);
+        const econ = computeEconomics(samples);
+        const efficiency = median(samples.filter(s=>s.streamingTps>0 && s.ttftSec!=null)
+          .map(s=>500/(s.ttftSec+500/s.streamingTps)));
+        return { m, samples, st, econ, efficiency, cost:econ.cost, count:sum(m.samples,s=>s.bucketWeight || 1),
+          speed:state.statMode==='efficiency' ? efficiency : st.speedN ? pickStat(st.tps,state.statMode) : null,
+          ttft:st.ttftN ? pickStat(st.ttft,state.statMode) : null };
+      });
+    }
+    const sortedBy = (rows,key) => rows.slice().sort((a,b) =>
+      a[key]==null ? Number(b[key]!=null) : b[key]==null ? -1 : (a[key]-b[key]) * (['ttft','cost'].includes(key)?1:-1));
+    function exportMarkdown() {
+      const rows = sortedBy(buildRows(),state.heroSort);
+      if (!rows.length) return '';
+      const md = buildScorecardMarkdown(rows,{...state.meta,lang:state.lang,rateMode:state.rateMode});
+      copyText(md,getCopy().toastCopiedMd);
+      return md;
+    }
+    const fills = new Map();
+    function renderLeaderboard(rows) {
+      const copy = getCopy();
+      const labels = {speed:copy.sortFastestOutput,ttft:copy.sortFastestTtft,cost:copy.sortLowestCost,
+        efficiency:copy.sortEfficiency, count:copy.sortMostSamples};
+      const options = Object.entries(labels).map(([value,label])=>({value,label}));
+      const keys = ['speed','ttft','cost','count'];
+      const names = [state.statMode==='efficiency'?'500 tok · '+labels.efficiency:state.rateMode==='e2e'?copy.rateE2e:copy.rateStream,'TTFT · s','USD / 1M out',copy.colSamples];
+      const maxima = keys.map(key=>maxOf(rows.map(r=>r[key])));
+      const format = (k,v) => k==='cost'?money(v):k==='ttft'?seconds(v):k==='speed'?fmt(v,1,' tok/s'):String(v);
+      const kpis = keys.map((k,i)=>{
+        const best = sortedBy(rows,k)[0];
+        return `<div class="ag-spd-card">${k==='count'?names[i]:labels[k]}
+          <strong data-spd-kpi-${k==='count'?'calls':k}="true">${format(k,k==='count'?sum(rows,r=>r.count):best[k])}</strong>
+          ${k==='count'?`${rows.length} ${copy.unitModelsCount}`:best[k]!=null?dot(best.m):'—'}</div>`;
+      });
+      const baseline = rows.find(r=>r.m.id===state.baselineId)?.speed;
+      const lines = sortedBy(rows,state.heroSort).map((r,i)=>{
+        const cells = keys.map((k,j)=>{
+          const pct = 100*r[k]/maxima[j];
+          const value = format(k,r[k]);
+          const label = k==='speed' && baseline && r.speed ? fmt(r.speed/baseline,2,'×') : '';
+          const n = [r.st.speedN,r.st.ttftN,r.econ.pricedN,r.count][j];
+          return `<div><small><strong>${value}</strong>${names[j]} ${label}</small>
+            <div class="ag-spd-bar-track" tabindex="0" data-spd-readout-bar="true" data-scale-max="${maxima[j]}" data-model-label="${name(r.m)}" data-metric-name="${names[j]}" data-actual-text="${value}" data-sample-text="n = ${n}">
+            <div class="ag-spd-bar-fill" data-fill="${escHtml(r.m.id)}:${k}" style="--c:${r.m.color};--right:${100-pct}%"></div><div class="ag-spd-bar-cursor"></div></div></div>`;
+        });
+        return `<div class="ag-spd-line" data-row="${escHtml(r.m.id)}"><div>${dot(r.m,'#'+(i+1))}
+          ${note(`${copy.heroSpeedN} ${r.st.speedN} · TTFT ${r.st.ttftN} · ${copy.labelPriced} ${r.econ.pricedN}`)}</div>${cells.join('')}</div>`;
+      });
+      const archiveNote = rows.some(r=>r.count>r.samples.length)
+        ? note(copy.archiveBucketNote) : '';
+      wsEl.innerHTML = `<div data-spd-hero="true" class="ag-spd-stack">${archiveNote}<div class="ag-spd-kpis">${kpis.join('')}</div>
+        <div class="ag-spd-inline">${renderStandardSelectTriggerHtml({act:'sort',value:state.heroSort,label:labels[state.heroSort],extraAttr:'data-spd-hero-sort="true"',minWidth:'142px'})}
+        ${note(copy.efficiencyBarNote)}
+        ${btn('export-md','',copy.btnExportMarkdown,'style="margin-left:auto"')}</div><div>${lines.join('')}</div></div>`;
+      registerSelectTrigger($('[data-spd-hero-sort]'),options,state.heroSort,value=>{state.heroSort=value;renderWorkspace(false);});
+      for (const el of all('[data-fill]')) {
+        const key = el.getAttribute('data-fill');
+        const end = el.style.getPropertyValue?.('--right') || '0%';
+        const clip = n=>`inset(0 ${n} 0 0 round 9px)`;
+        animate(el,[{clipPath:clip(fills.get(key)||'100%')},{clipPath:clip(end)}]);
+        fills.set(key,end);
+      }
+    }
+
+
+
+    const series = m => `data-series="${escHtml(m.id)}" style="--c:${m.color}"`;
+    let tips = new Map(), pinned = null;
+    function legend(rows,describe) {
+      return `<div class="ag-spd-legend" data-spd-legend="true">${rows.map(r=>{
+        const msg = describe(r);
+        tips.set(r.m.id,`<b>${name(r.m)}</b>${note(msg)}`);
+        return `<button type="button" class="ag-spd-btn" ${series(r.m)} aria-pressed="false">${dot(r.m)}${r.badge||''}</button>`;
+      }).join('')}</div>`;
+    }
+    function spotlight(id,e) {
+      for (const node of all('[data-series]')) {
+        const lit = node.getAttribute('data-series')===id;
+        node.classList.toggle('is-lit',lit);
+        node.classList.toggle('is-muted',Boolean(id && !lit));
+        if (node.tagName.toLowerCase()==='button') node.setAttribute('aria-pressed',String(lit && id===pinned));
+      }
+      if (tips.has(id)) showTooltip(e,tips.get(id));
+      else hideTooltip();
+    }
+
+    function plot(host,height=355) {
+      host.style.height = height + 'px';
+      const w = host.getBoundingClientRect().width || host.clientWidth || 900;
+      const h = height, l = 64, r = w-32, t = 32, b = h-43;
+      const x = f=>l+f*(r-l), y = f=>b-f*(b-t);
+      const ticks = [0,.25,.5,.75,1];
+      const line = (x1,y1,x2,y2,extra='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--spd-border-hover)" ${extra}/>`;
+      const label = (a,c,text,anchor='middle')=>`<text x="${a}" y="${c}" text-anchor="${anchor}">${escHtml(text)}</text>`;
+      function draw(xLabels,yLabels,unit,caption,body) {
+        const grid = xLabels.map((s,i)=>{
+          const px=x(i/(xLabels.length-1));
+          return line(px,t,px,b)+label(px,b+18,s);
+        }).join('') + ticks.map(f=>line(l,y(f),r,y(f))+label(l-10,y(f)+4,yLabels(f),'end')).join('');
+        host.innerHTML = `<svg class="ag-spd-chart" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${escHtml(caption+' · '+unit)}">
+          ${grid}${label(l,16,unit,'start')}${label(w/2,h-3,caption)}${body}</svg>`;
+      }
+      return {w,h,l,r,t,b,x,y,line,label,ticks,draw};
+    }
+    // A continuous, invertible scale. Compress only the tails of skewed distributions.
+    function axis(values) {
+      const a = sortedNumbers(values);
+      const max = maxOf(a)*1.08;
+      const pivot = median(a.filter(n=>n>0)) || max;
+      const skew = max>3*pivot;
+      const scale = n=>skew ? Math.log1p(n/pivot)/Math.log1p(max/pivot) : n/max;
+      const tick = f=>Number((skew?pivot*Math.expm1(f*Math.log1p(max/pivot)):f*max).toPrecision(3));
+      return {scale,tick,skew};
+    }
+    function renderFrontier(rows,cost) {
+      const copy = getCopy();
+      const key = cost?'cost':'ttft';
+      const valid = rows.filter(r=>r.speed!=null && r[key]!=null).sort((a,b)=>a[key]-b[key] || b.speed-a.speed);
+      const ax=axis(valid.map(r=>r[key])), ay=axis(valid.map(r=>r.speed));
+      const frontier = valid.filter(r=>!valid.some(q=>q[key]<=r[key] && q.speed>=r.speed && (q[key]<r[key] || q.speed>r.speed)));
+      rows.forEach(r=>r.badge=frontier.includes(r)?' ◆':'');
+      const describe = r=>`${fmt(r.speed,1,' tok/s')} · ${cost ? money(r.cost) : seconds(r.ttft)} · n = ${cost?r.econ.pricedN:r.st.speedN}`;
+      wsEl.innerHTML=`<div class="ag-spd-split"><div><div data-plot="true"></div>${legend(rows,describe)}</div>
+        <div><b style="color:var(--accent)">◆ ${copy.paretoFrontier}</b>
+        ${[...frontier,...rows.filter(r=>!frontier.includes(r))].map(r=>`<div class="ag-spd-mini" ${series(r.m)}>${dot(r.m)}${note(describe(r))}</div>`).join('')}</div></div>`;
+      const host=$('[data-plot]');
+      if (!valid.length) { host.innerHTML=empty(); return; }
+      const {x,y,l,r,t,b,line,label,ticks,draw}=plot(host,420);
+      const px=q=>x(ax.scale(q[key])), py=q=>y(ay.scale(q.speed));
+      const maxN=maxOf(valid.map(q=>q.count));
+      const path=frontier.map((q,i)=>`${i?'L':'M'}${px(q)} ${py(q)}`).join(' ');
+      const points=valid.map(q=>{
+        const radius=5+8*Math.sqrt(q.count/maxN);
+        return `<g ${series(q.m)} fill="${q.m.color}"><circle cx="${px(q)}" cy="${py(q)}" r="${radius+6}" opacity=".16"/>
+          <circle cx="${px(q)}" cy="${py(q)}" r="${radius}" stroke="var(--spd-canvas)" stroke-width="2"/></g>`;
+      }).join('');
+      const tail=copy.axisTailCompressed;
+      draw(ticks.map(ax.tick),ay.tick,'tok/s'+(ay.skew?tail:''),(cost?'USD / 1M out':'TTFT · s')+(ax.skew?tail:''),
+        `<rect x="${l}" y="${t}" width="${x(.5)-l}" height="${y(.5)-t}" fill="#10b981" opacity=".045"/>
+        ${line(l,y(.5),r,y(.5),'stroke-dasharray="4 4"')+line(x(.5),t,x(.5),b,'stroke-dasharray="4 4"')}
+        ${label(l+8,t+17,cost?copy.quadrantLowCostFast:copy.quadrantLowLatencyFast,'start')}
+        <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 5"/>${points}`);
+    }
+
+    function slider(key,title,min,max,step,unit) {
+      return `<div class="ag-spd-inline"><b>${title}</b><span>${min}</span><input type="range" class="ag-spd-range" aria-label="${title}" data-range-key="${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}"><span>${max}</span><output></output>${unit}</div>`;
+    }
+    function connectSlider(key,render) {
+      const input = $(`[data-range-key="${key}"]`);
+      const update = value=>{
+        state[key]=value;
+        input.value=String(value);
+        input.style.setProperty('--pct',`${100*(value-Number(input.getAttribute('min')))/(Number(input.getAttribute('max'))-Number(input.getAttribute('min')))}%`);
+        $('output').textContent = key==='agentMin' ? value===1?getCopy().sliderAll:`≥ ${value}` : value;
+        render(value);
+      };
+      input.addEventListener('input',()=>update(Number(input.value)));
+      update(state[key]);
+      return update;
+    }
+    let startRace = null;
+    function toggleWaterfallRace() { startRace?.(); }
+    function renderRace(rows) {
+      const copy = getCopy();
+      const racers = rows.map(r=>{
+        const both = r.samples.filter(s=>s.streamingTps>0 && s.ttftSec!=null);
+        return {...r,tps:median(both.map(s=>s.streamingTps)),ttft:median(both.map(pickTtft))};
+      }).filter(r=>r.tps);
+      if (!racers.length) { wsEl.innerHTML=empty(); return; }
+      const crosses=solveCrossovers(racers);
+      const finish=(r,n)=>r.ttft+n/r.tps;
+      const startText=copy.raceStartBtn;
+      wsEl.innerHTML=`<div class="ag-spd-stack">${slider('crossTokens',copy.raceTargetOutput,50,4000,1,'tok')}
+        <div class="ag-spd-inline">${btn('race','',startText)}<span data-cross-info="true" class="ag-spd-note"></span></div>
+        <div class="ag-spd-split"><div><div data-plot="true" style="touch-action:pan-y;cursor:ew-resize;user-select:none"></div>
+        ${legend(racers,r=>`TTFT ${seconds(r.ttft)} · ${fmt(r.tps)} tok/s`)}</div><div data-places="true"></div></div></div>`;
+      const host=$('[data-plot]'), places=$('[data-places]'), button=$('[data-spd-act="race"]');
+      const {x,y,l,r,t,b,ticks,draw}=plot(host,400);
+      const max=maxOf(racers.map(r=>finish(r,4000)))*1.06;
+      const X=n=>x((n-50)/3950), Y=n=>y(n/max);
+      draw(ticks.map(f=>Math.round(50+3950*f)),f=>fmt(max*f),copy.raceEstFinish+' · s','Output · tok',
+        racers.map(q=>`<g ${series(q.m)}><path d="M${l} ${Y(finish(q,50))} L${r} ${Y(finish(q,4000))}" fill="none" stroke="${q.m.color}" stroke-width="2.4"/>
+        <circle data-intersection="true" r="5" fill="${q.m.color}" stroke="var(--spd-canvas)" stroke-width="2"/></g>`).join('')+
+        crosses.map(c=>`<circle cx="${X(c.L)}" cy="${Y(c.tAbs)}" r="3" stroke="var(--accent)" fill="var(--spd-canvas)" opacity=".68"/>`).join('')+
+        `<g data-scan="true"><line y1="${t}" y2="${b}" stroke="var(--accent)" stroke-width="2"/><line y1="${t}" y2="${b}" stroke="transparent" stroke-width="18"/><text y="18" text-anchor="middle"></text></g>`);
+      const scan=$('[data-scan]'), marks=all('[data-intersection]');
+      let order=[];
+      const seek=connectSlider('crossTokens',length=>{
+        stopWaterfallRace();
+        button.textContent=startText;
+        scan.setAttribute('transform',`translate(${X(length)} 0)`);
+        scan.querySelector('text').textContent=length+' tok';
+        racers.forEach((q,i)=>{
+          marks[i].setAttribute('cx',X(length));
+          marks[i].setAttribute('cy',Y(finish(q,length)));
+        });
+        const nearest=crosses.reduce((a,c)=>!a || Math.abs(c.L-length)<Math.abs(a.L-length)?c:a,null);
+        $('[data-cross-info]').innerHTML=`${copy.raceCrossovers} ${crosses.length}`+
+          (nearest?` · ${nearest.L} tok · ${name(nearest.fasterAfter.m)} ${copy.racePasses} ${name(nearest.slowerAfter.m)}`:'');
+        const next=racers.slice().sort((a,b)=>finish(a,length)-finish(b,length));
+        if (order.length && next.every((q,i)=>q===order[i]) && !places.querySelector('.is-waiting') && !places.querySelector('[data-running]')) {
+          places.querySelectorAll('b').forEach((el,i)=>{el.textContent=seconds(finish(order[i],length));});
+          return;
+        }
+        const before=positionMap();
+        order=next;
+        places.innerHTML=order.map((q,i)=>`<div class="ag-spd-mini" data-row="${escHtml(q.m.id)}" ${series(q.m)}>
+          <div class="ag-spd-inline">${dot(q.m,i+1)}<b>${seconds(finish(q,length))}</b></div>
+          <span class="ag-spd-note" data-status="true">TTFT ${seconds(q.ttft)} · ${fmt(q.tps)} tok/s</span>
+          <div class="ag-spd-bar-track"><div data-progress="true" class="ag-spd-bar-fill" style="--right:100%"></div></div></div>`).join('');
+        reorder(before);
+      });
+      host.addEventListener('pointerdown',e=>{
+        if (e.button!==0 || crossDragging) return;
+        e.preventDefault?.();
+        const left=host.getBoundingClientRect().left;
+        const move=p=>{if (p.pointerId===e.pointerId) seek(50+Math.round(3950*clamp((p.clientX-left-l)/(r-l))));};
+        const up=p=>{if(p.pointerId===e.pointerId) clearCrossDrag();};
+        crossDragging=true;
+        host.setPointerCapture?.(e.pointerId);
+        host.addEventListener('pointermove',move);
+        host.addEventListener('pointerup',up);
+        host.addEventListener('pointercancel',up);
+        crossDragCleanup=()=>{
+          host.removeEventListener('pointermove',move);
+          host.removeEventListener('pointerup',up);
+          host.removeEventListener('pointercancel',up);
+        };
+        move(e);
+      });
+      startRace=()=>{
+        if (state.wfRaceRunning) { seek(state.crossTokens); return; }
+        const lanes=all('[data-row]').map(el=>({el,status:el.querySelector('[data-status]'),bar:el.querySelector('[data-progress]')}));
+        lanes[0].el.setAttribute('data-running','true');
+        let start;
+        state.wfRaceRunning=true;
+        button.textContent=copy.raceStopBtn;
+        function frame(now) {
+          start ??= now;
+          const elapsed=(now-start)/1000;
+          let done=true;
+          lanes.forEach(({el,status,bar},i)=>{
+            const q=order[i], pct=clamp((elapsed-q.ttft)*q.tps/state.crossTokens);
+            el.classList.toggle('is-waiting',elapsed<q.ttft);
+            bar.style.setProperty('--right',`${100-100*pct}%`);
+            status.textContent=elapsed<q.ttft?copy.raceWaiting+' · '+seconds(elapsed):pct===1?copy.raceFinished+' · '+seconds(finish(q,state.crossTokens)):`${Math.floor(pct*state.crossTokens)} / ${state.crossTokens} tok`;
+            if (pct<1) done=false;
+          });
+          if (!done) wfRafId=win.requestAnimationFrame(frame);
+          else { stopWaterfallRace(); button.textContent=startText; }
+        }
+        wfRafId=win.requestAnimationFrame(frame);
+      };
+    }
+
+
+    function renderAgent(rows) {
+      const copy = getCopy();
+      wsEl.innerHTML=`<div class="ag-spd-stack">${slider('agentMin',copy.agentMinSteps,1,8,1,copy.agentStepUnit)}<div data-sessions="true"></div></div>`;
+      const sessions=rows.map(r=>groupAgentSessions(r.samples));
+      connectSlider('agentMin',n=>{
+        const stats=rows.map((r,i)=>({...agentStats(sessions[i],n),m:r.m})).filter(r=>r.n);
+        const max=maxOf(stats.map(r=>r.p90));
+        const host=$('[data-sessions]');
+        host.innerHTML=stats.map(r=>row(r.m,[
+          metric(copy.agentSessionsAvgSteps,r.n+' · '+fmt(r.steps)),
+          metric(copy.agentMeanPerCall,seconds(r.duration)),
+          metric(copy.agentCostPerSession,money(r.cost)),
+          metric('Token / '+copy.agentSessionUnit,fmt(r.tokens,0)),
+          metric(copy.agentCallP50P90,seconds(r.p50)+' → '+seconds(r.p90),r.p90==null?'':bar(100*r.p90/max,r.m.color,100*r.p50/max))
+        ])).join('') || empty();
+        animate(host,[{opacity:.55},{opacity:1}]);
+      });
+    }
+    function renderReasoning(rows) {
+      const copy = getCopy();
+      const cache=state.mode==='cache';
+      const max=maxOf(rows.map(r=>r.econ.thinking));
+      const modes={thinking:copy.reasoningOverhead,cache:copy.reasoningCacheHits};
+      wsEl.innerHTML=`<div class="ag-spd-stack"><div class="ag-spd-inline">${segment(modes,'mode')}
+        ${note(cache?copy.reasoningCacheNote:copy.reasoningThinkingNote)}</div>
+        <div>${rows.map(({m,econ:e,st})=>{
+          const tier=TIER_ORDER.slice(0,4).indexOf(m.tierKey);
+          const lower=rows.find(r=>r.m.groupKey===m.groupKey && tier>0 && r.m.tierKey===TIER_ORDER[tier-1]);
+          const delta=lower?.st.durationSec.n && st.durationSec.n ? st.durationSec.p50-lower.st.durationSec.p50 : null;
+          return row(m,cache?[
+            metric(modes.cache,fmt(e.cache,1,'%'),bar(e.cache??0,m.color)),
+            metric(copy.reasoningHitTtft,seconds(e.hit)),metric(copy.reasoningMissTtft,seconds(e.miss)),
+            metric(copy.reasoningTtftReduction,fmt(e.saved,1,'%'))
+          ]:[
+            metric('Thinking / 100 tok',fmt(e.thinking),bar(100*e.thinking/max,m.color)),
+            metric(copy.reasoningCallP50,seconds(st.durationSec.n?st.durationSec.p50:null)),
+            metric(copy.reasoningTierDelta,(delta>0?'+':'')+seconds(delta)),
+            metric(modes.cache,fmt(e.cache,1,'%'))
+          ]);
+        }).join('')}</div></div>`;
+    }
+    function renderArena(rows) {
+      const copy = getCopy();
+      const rules={tps:copy.arenaRuleStream,ttft:copy.arenaRuleTtft,short200:'200 tok',long1500:'1500 tok',cost:copy.arenaRuleUnitCost};
+      const modes={pair:copy.arenaModePair,field:copy.arenaModeField};
+      const rule=state.matrixRule;
+      rows.forEach(q=>q.vals=duelValues(q.m,rule));
+      const pool=rows.filter(q=>q.vals.length);
+      const anchor=pool.find(q=>q.m.id===state.baselineId)||pool[0]||rows[0];
+      const pick=renderStandardSelectTriggerHtml({act:'anchor',label:formatModelFullLabel(anchor.m,copy),value:anchor.m.id,extraAttr:'data-spd-dumb-base="true"'});
+      const field=state.dumbMode==='field';
+      const controls=`<div class="ag-spd-toolbar-left">${segment(modes,'dumbMode')}<div style="max-width:100%">${pick}</div>${segment(rules,'matrixRule')}</div>`;
+      const grid=pool.map((a,i)=>{
+        const cells=(field?[anchor]:pool).map((b,j)=>{
+          if (a===b || !b.vals.length) return '<span style="text-align:center">—</span>';
+          const p=winRate(a.vals,b.vals,rule==='tps');
+          const color=p>=.5?'16,185,129':'244,63,94';
+          return btn('duel',i+':'+pool.indexOf(b),fmt(100*p,0,'%'),`title="${name(a.m)} vs ${name(b.m)}" style="background:rgba(${color},${.06+.78*Math.abs(.5-p)})"`);
+        });
+        return `<div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cells.length}, minmax(44px,1fr))">${dot(a.m,i+1)}${cells.join('')}</div>`;
+      }).join('');
+      const cols=field?[anchor]:pool;
+      wsEl.innerHTML=`<div class="ag-spd-stack" data-spd-view="dumbbell">${controls}
+        <div class="ag-spd-split ag-spd-half"><div style="min-width:0"><div class="ag-spd-hstrip" data-spd-hstrip="true">
+        <div class="ag-spd-stack" style="width:100%;gap:5px;min-width:${164+48*cols.length}px"><div class="ag-spd-matrix" style="grid-template-columns:minmax(130px,1fr) repeat(${cols.length},minmax(44px,1fr))">
+        <b>${rules[rule]}</b>${cols.map(q=>`<center title="${name(q.m)}">#${pool.indexOf(q)+1}</center>`).join('')}</div>${grid}</div></div></div>
+        <div data-duel-panel="true"></div></div></div>`;
+      registerSelectTrigger($('[data-spd-dumb-base]'),pool.map(q=>({label:formatModelFullLabel(q.m,copy),value:q.m.id})),anchor.m.id,id=>{state.duelPair=[];setBaseline(id);});
+      const panel=$('[data-duel-panel]');
+      if (pool.length<2 || (field && !anchor.vals.length)) {panel.innerHTML=empty();return;}
+      function duel(i,j) {
+        const a=pool[i],b=pool[j];
+        state.duelPair=[a.m.id,b.m.id];
+        for (const cell of all('[data-spd-act="duel"]')) cell.classList.toggle('is-picked',cell.getAttribute('data-val')===i+':'+j);
+        const pair=[a,b];
+        const unit=rule==='cost'?'USD / 1M out':rule==='tps'?'tok/s':'s';
+        panel.innerHTML=`<b>${name(a.m)} · ${fmt(100*winRate(a.vals,b.vals,rule==='tps'),1,'%')} vs ${name(b.m)}</b>
+          <div data-plot="true"></div>${legend(pair,q=>`P50 ${fmt(median(q.vals),2)} ${unit} · n = ${q.vals.length}`)}
+          ${note(pair.map(q=>`P50 ${fmt(median(q.vals),2)} ${unit} · n = ${q.vals.length}`).join('　/　'))}`;
+        const {x,y,b:base,ticks,draw}=plot($('[data-plot]'),265);
+        const max = maxOf(pair.map(q => computeRobustUpperBound(q.vals,quantile(q.vals,.9))));
+        const clipped = pair.some(q=>q.vals.at(-1)>max);
+        const curves=pair.map(q=>computeKDE(q.vals,0,max,80));
+        const peak=maxOf(curves.map(c=>c.maxY))*1.08;
+        const curvesHtml=curves.map((c,k)=>{
+          const path=buildSmoothSplinePath(c.xs.map((v,j)=>({x:x(v/max),y:y(c.ys[j]/peak)})),base);
+          return `<g ${series(pair[k].m)}><path d="${path} L${x(1)} ${base} L${x(0)} ${base} Z" fill="var(--c)" opacity=".15"/>
+            <path d="${path}" stroke="var(--c)" fill="none" stroke-width="2.5"/></g>`;
+        }).join('');
+        draw(ticks.map(f=>Number((max*f).toPrecision(3))),f=>Number((peak*f).toPrecision(2)),copy.arenaDensity,unit+(clipped?copy.arenaAxisClipped:''),curvesHtml);
+        animate(panel,[{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}]);
+      }
+      const a=field?pool.find(q=>q!==anchor):pool.find(q=>q.m.id===state.duelPair[0]) || (anchor.vals.length?anchor:pool[0]);
+      const b=field?anchor:pool.find(q=>q!==a && q.m.id===state.duelPair[1]) || pool.find(q=>q!==a);
+      duel(pool.indexOf(a),pool.indexOf(b));
+      all('[data-spd-act="duel"]').forEach(el=>el.addEventListener('click',()=>duel(...el.getAttribute('data-val').split(':').map(Number))));
+    }
+    function renderContext(rows) {
+      const copy = getCopy();
+      const k=state.ctxMetric;
+      const options={tps:'tok/s',ttft:'TTFT · s'};
+      rows.forEach(q=>{
+        q.buckets=CTX_BUCKET_DEFS.map(def=>median(q.samples.filter(s=>s.ctxK!=null && s.ctxK>=def.min && s.ctxK<def.max)
+          .map(s=>k==='tps'?s.streamingTps:s.ttftSec).filter(Number.isFinite)));
+        q.times=sortedNumbers(q.samples.map(pickTtft));
+      });
+      const max=maxOf(rows.flatMap(q=>q.buckets))*1.08;
+      const describe=q=>q.buckets.map((n,i)=>n!=null?CTX_BUCKET_DEFS[i].label+' · '+fmt(n,2):'').filter(Boolean).join(' / ')||'—';
+      wsEl.innerHTML=`<div class="ag-spd-stack">${slider('tailSla','SLA · TTFT',.5,60,.1,'s')}
+        <div class="ag-spd-split"><div><div class="ag-spd-inline">${segment(options,'ctxMetric')}</div><div data-plot="true"></div>${legend(rows,describe)}</div>
+        <div><b>${copy.ctxTtftCompliance}</b>${rows.map(q=>`<div class="ag-spd-mini" ${series(q.m)}><div class="ag-spd-inline">${dot(q.m)}<b data-sla="true"></b></div>${bar(0,q.m.color)}</div>`).join('')}</div></div></div>`;
+      const host=$('[data-plot]');
+      const {x,y,draw,b,w}=plot(host,275);
+      const paths=rows.map(q=>{
+        const points=q.buckets.map((n,i)=>n==null?null:{x:x(i/(q.buckets.length-1)),y:y(n/max)}).filter(Boolean);
+        if (!points.length) return '';
+        return `<g ${series(q.m)}><path fill="none" stroke="var(--c)" stroke-width="2.3" d="${buildSmoothSplinePath(points,b)}"/>
+          ${points.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="var(--c)"/>`).join('')}</g>`;
+      }).join('');
+      if (paths) draw(CTX_BUCKET_DEFS.map(d=>w<510?d.label.split('–')[0]:d.label),f=>fmt(f*max),options[k],'Context · K',paths);
+      else host.innerHTML=`<div data-spd-ctx-empty="true">${empty()}</div>`;
+      const rates=all('[data-sla]'), bars=all('.ag-spd-bar-fill');
+      connectSlider('tailSla',limit=>rows.forEach((q,i)=>{
+        const n=q.times.length, hits=q.times.filter(t=>t<=limit).length;
+        rates[i].textContent=n?`${hits}/${n} · ${fmt(100*hits/n,1,'%')}`:'—';
+        bars[i].style.setProperty('--right',n?`${100-100*hits/n}%`:'100%');
+      }));
+    }
+
+
+    const nav = rootEl.querySelector('[data-stage-nav]');
+    const renderers = {
+      leaderboard:renderLeaderboard, quadrant:rows=>renderFrontier(rows,false),
+      cost:rows=>renderFrontier(rows,true), crossover:renderRace, agent:renderAgent,
+      reasoning:renderReasoning, matrix:renderArena, ctxscale:renderContext
+    };
+    function renderNavigation() {
+      const labels=viewLabels();
+      if (nav.getAttribute('lang')!==state.lang) {
+        nav.setAttribute('lang',state.lang);
+        // The previous drill-down, release and pair routes now share the duel tab.
+        nav.innerHTML=`<div class="ag-spd-seg ag-spd-nav">${ALL_VIEW_IDS.map(id=>{
+          const label=id==='matrix'?`<span data-spd-act="toggle-deep-dive"><span data-spd-act="group" data-val="release"><span data-spd-act="view" data-val="dumbbell">${labels[id]}</span></span></span>`:labels[id];
+          return `<button type="button" class="ag-spd-seg-btn" data-spd-act="view" data-val="${id}" data-stage-view="${id}">${label}</button>`;
+        }).join('')}</div>`;
+      }
+      nav.querySelectorAll('[data-stage-view]').forEach(el=>{
+        const active=el.getAttribute('data-stage-view')===state.view;
+        el.classList.toggle('is-active',active);
+        el.setAttribute('aria-pressed',String(active));
+      });
+      syncSegmentedIndicator(nav.querySelector('.ag-spd-seg'));
+    }
+    function renderWorkspace(enter=true) {
+      const before=positionMap();
+      // Keep the page scrollbar stable while replacing the old chart and measuring its successor.
+      wsEl.style.minHeight = wsEl.getBoundingClientRect().height + 'px';
+      clearViewResources();
+      startRace=null;
+      pinned=null;
+      tips.clear();
+      wsEl.setAttribute('data-spd-view',state.view);
+      const rows=buildRows();
+      if (rows.length) renderers[state.view](rows);
+      else wsEl.innerHTML=emptyPoolHtml();
+      wsEl.style.minHeight = '';
+      if (enter) animateStage();
+      else if (state.view==='leaderboard') reorder(before);
+      attachInteractiveBars();
+      syncAllSegmentedIndicators(true,wsEl);
+    }
+    function animateStage() {
+      wsEl.classList.remove('ag-spd-enter');
+      void wsEl.offsetWidth;
+      wsEl.classList.add('ag-spd-enter');
+    }
+    function renderContent(enter) {
+      renderDock();
+      renderHeader();
+      renderWorkspace(enter);
+      syncAllSegmentedIndicators(true,headerEl);
+    }
+    function renderAll(opts={}) {
+      if (disposed) return;
+      if (!opts.preservePicker) closeActivePopover();
+      rootEl.setAttribute('data-theme',state.theme);
+      resolveEffectiveLayout();
+      ensureValidRefs();
+      if (!dateBarEl.querySelector('[data-spd-date-track]') || opts.force) renderDateBar();
+      syncDates();
+      renderNavigation();
+      renderContent(false);
+      if (opts.preservePicker && activePopoverEl) {
+        activePopoverEl.setAttribute('data-theme',state.theme);
+        renderModelPickerBody(activePopoverEl);
+      }
+    }
+    function setView(id) {
+      if (!ALL_VIEW_IDS.includes(id) || disposed) return;
+      state.view=id;
+      renderNavigation();
+      renderHeader();
+      renderWorkspace();
+      syncAllSegmentedIndicators(true,headerEl);
+    }
+    function setRateMode(mode) {
+      state.rateMode=mode==='e2e'?'e2e':'streaming';
+      renderContent(false);
+    }
+    function setStatMode(mode) {
+      if (!['mean','p50','p90','efficiency'].includes(mode)) return;
+      state.statMode=mode;
+      renderContent(false);
+    }
+    function editName(open) {
+      naming=open;
+      renderDock();
+      attachInteractiveBars();
+      dockEl.querySelector(open?'[data-preset-name]':'[data-spd-act="new-preset"]')?.focus?.();
+    }
+    function onRootClick(ev) {
+      const target=ev.target;
+      const el=target.closest?.('[data-stage-view]') || target.closest?.('[data-spd-act]');
       if (!el || !rootEl.contains(el)) return;
-      if (el.tagName && el.tagName.toLowerCase() === 'input' && el.type === 'checkbox') return;
-      if (el.tagName && el.tagName.toLowerCase() === 'select') return;
-      if (el.getAttribute('data-spd-select') === 'true') {
+      const val=el.getAttribute('data-val');
+      if (el.getAttribute('data-spd-select')==='true') {
         ev.stopPropagation?.();
         openSelectPopover(el);
         return;
       }
-      const act = el.getAttribute('data-spd-act');
-      const val = el.getAttribute('data-val');
-      if (act === 'open-picker') {
-        ev.stopPropagation?.();
-        openModelPickerPopover(el);
-      } else if (act === 'toggle-deep-dive') {
-        setDeepDiveOpen(!state.deepDiveOpen);
-      } else if (act === 'date-preset') {
-        setDateRange(val);
-      } else if (act === 'date-apply') {
-        const sVal = String(dateBarEl?.querySelector('[data-spd-date-input="start"]')?.value || '');
-        const eVal = String(dateBarEl?.querySelector('[data-spd-date-input="end"]')?.value || '');
-        if (/^\d{4}-\d{2}-\d{2}$/.test(sVal) && /^\d{4}-\d{2}-\d{2}$/.test(eVal)) {
-          setDateRange('custom', sVal, eVal);
+      switch(el.getAttribute('data-spd-act')) {
+        case 'rate': setRateMode(val);break;
+        case 'stat': setStatMode(val);break;
+        case 'view': setView(val);break;
+        case 'date-preset': setDateRange(val);break;
+        case 'date-apply': {
+          const s=dateBarEl.querySelector('[data-spd-date-input="start"]').value;
+          const e=dateBarEl.querySelector('[data-spd-date-input="end"]').value;
+          if (parseLocalYmd(s) && parseLocalYmd(e)) setDateRange('custom',s,e);
+          break;
         }
-      } else if (act === 'group') setGroup(val);
-      else if (act === 'view') setView(val);
-      else if (act === 'rate') setRateMode(val);
-      else if (act === 'stat') setStatMode(val);
-      else if (act === 'preset') applyPreset(val);
-      else if (act === 'baseline') setBaseline(val);
-      else if (act === 'toggle-model') toggleModel(val);
-      else if (act === 'open-lib') { state.libOpen = true; renderLibraryModal(); }
-      else if (act === 'close-lib') { state.libOpen = false; renderLibraryModal(); }
-      else if (act === 'bee-focus') { state.beeFocusId = val; renderWorkspace(); }
-      else if (act === 'set-opt') {
-        const key = el.getAttribute('data-key');
-        if (key && Object.prototype.hasOwnProperty.call(state, key)) {
-          state[key] = val;
-          renderWorkspace();
+        case 'open-picker': ev.stopPropagation?.();openModelPicker();break;
+        case 'toggle-model': toggleModel(val);break;
+        case 'baseline': setBaseline(val);break;
+        case 'preset': applyPreset(val);break;
+        case 'new-preset': editName(true);break;
+        case 'cancel-preset': editName(false);break;
+        case 'save-preset': savePreset();break;
+        case 'delete-preset': changePresets(presets.filter((_,i)=>i!==Number(val)));break;
+        case 'race': toggleWaterfallRace();break;
+        case 'export-md': exportMarkdown();break;
+        case 'set-opt': {
+          const key=el.getAttribute('data-key');
+          if (['ctxMetric','matrixRule','dumbMode','mode'].includes(key)) {
+            state[key]=val;
+            renderWorkspace();
+          }
         }
-      } else if (act === 'set-num') {
-        const key = el.getAttribute('data-key');
-        const num = Number(val);
-        if (key && Number.isFinite(num)) {
-          state[key] = num;
-          renderWorkspace();
-        }
-      } else if (act === 'duel') {
-        state.duelPair = [el.getAttribute('data-a'), el.getAttribute('data-b')];
-        renderWorkspace();
-      } else if (act === 'tail-metric') {
-        state.tailMetric = val;
-        state.tailSla = val === 'ttft' ? 4.5 : (val === 'tps' ? 65 : 12);
-        renderWorkspace();
-      } else if (act === 'wf-race') {
-        toggleWaterfallRace();
-      } else if (act === 'sc-sort') {
-        if (state.scSortKey === val) state.scSortAsc = !state.scSortAsc;
-        else {
-          state.scSortKey = val;
-          state.scSortAsc = (val === 'ttft' || val === 'itl' || val === 'total500' || val === 'p90');
-        }
-        renderWorkspace();
-      } else if (act === 'export-md') {
-        exportMarkdown();
       }
-    };
-
-    const onRootChange = (ev) => {
-      if (disposed) return;
-      const target = ev?.target;
-      if (!target) return;
-      const act = target.getAttribute?.('data-spd-act');
-      if (!act) return;
-      if (act === 'toggle-opt') {
-        const key = target.getAttribute('data-val');
-        if (key && Object.prototype.hasOwnProperty.call(state, key)) {
-          state[key] = Boolean(target.checked);
-          renderWorkspace();
-        }
-      } else if (act === 'toggle-model') {
-        toggleModel(target.getAttribute('data-val'));
-      } else if (act === 'select-opt') {
-        const key = target.getAttribute('data-key');
-        if (key && Object.prototype.hasOwnProperty.call(state, key)) {
-          state[key] = target.value;
-          if (key === 'heroSort') { renderHeroOverview(); attachInteractiveBars(); }
-          else renderWorkspace();
-        }
-      } else if (act === 'baseline-select') {
-        setBaseline(target.value);
-      } else if (act === 'group-select') {
-        setGroup(target.value);
-      } else if (act === 'view-select') {
-        setView(target.value);
+    }
+    function handleSeries(ev) {
+      const node=ev.target.closest?.('[data-series]');
+      if (!node || !wsEl.contains(node)) return;
+      const id=node.getAttribute('data-series');
+      if (ev.type==='click') {
+        if (node.tagName.toLowerCase()!=='button') return;
+        pinned=pinned===id?null:id;
+        spotlight(pinned,ev);
+      } else if (!pinned && !node.contains(ev.relatedTarget || null)) {
+        spotlight(ev.type==='mouseout'?null:id,ev);
       }
-    };
-
-    const onRootKeyDown = (ev) => {
-      if (disposed) return;
-      const target = ev?.target;
-      if (!target || typeof target.getAttribute !== 'function') return;
-      if (target.getAttribute('data-spd-select') === 'true' && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+    }
+    function onKeyDown(ev) {
+      if (ev.key==='Escape') {
+        if (naming) editName(false);
+        if (activePopoverEl) closeActivePopover({restoreFocus:true});
+        pinned=null;
+        spotlight(null,ev);
+      }
+    }
+    function onRootKeyDown(ev) {
+      if (ev.isComposing) return;
+      if (ev.target.getAttribute?.('data-preset-name') && ev.key==='Enter') {
         ev.preventDefault?.();
-        openSelectPopover(target);
-      } else if (target.getAttribute('data-spd-picker-trigger') === 'true' && (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ')) {
+        savePreset();
+      } else if (['ArrowDown','ArrowUp'].includes(ev.key) && ev.target.getAttribute?.('data-spd-select')) {
         ev.preventDefault?.();
-        openModelPickerPopover(target);
+        openSelectPopover(ev.target);
       }
-    };
-
-    const onRootInput = (ev) => {
+    }
+    let lastWidth=0;
+    function onWindowResize() {
       if (disposed) return;
-      const target = ev?.target;
-      if (!target) return;
-      if (target.getAttribute?.('data-spd-lib-search') === 'true') {
-        state.libSearch = String(target.value || '');
-        renderLibraryModal();
-      } else if (target.getAttribute?.('data-spd-act') === 'tail-sla') {
-        const num = Number(target.value);
-        if (Number.isFinite(num)) {
-          state.tailSla = num;
-          renderWorkspace();
-        }
-      }
-    };
-
-    const onRootMouseOver = (ev) => {
-      if (disposed) return;
-      const target = ev?.target;
-      if (!target || typeof target.closest !== 'function') return;
-      const tipNode = target.closest('[data-spd-tip]');
-      if (tipNode && rootEl.contains(tipNode)) {
-        showTooltip(ev, tipNode.getAttribute('data-spd-tip'));
-      }
-      const circNode = target.closest('[data-spd-circ-h]');
-      if (circNode && rootEl.contains(circNode)) {
-        const h = circNode.getAttribute('data-spd-circ-h');
-        const msg = circNode.getAttribute('data-spd-circ-msg');
-        wsEl.querySelectorAll('.ag-spd-hm-cell').forEach((el) => el.classList.toggle('is-hi', el.getAttribute('data-spd-circ-h') === h));
-        const ro = wsEl.querySelector('[data-spd-circ-readout]');
-        if (ro && msg) ro.textContent = msg;
-      }
-    };
-
-    const onRootMouseOut = (ev) => {
-      if (disposed) return;
-      const target = ev?.target;
-      if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('[data-spd-tip]')) hideTooltip();
-      if (target.closest('[data-spd-circ-h]')) {
-        wsEl.querySelectorAll('.ag-spd-hm-cell.is-hi').forEach((el) => el.classList.remove('is-hi'));
-      }
-    };
-
-    const onWindowResize = () => {
-      if (disposed) return;
-      const prev = state.effectiveLayout;
       resolveEffectiveLayout();
-      if (prev !== state.effectiveLayout) {
-        renderDeepDiveShell();
-        attachInteractiveBars();
-      }
-      renderDateBarValuesOnly();
+      const width=wsEl.getBoundingClientRect().width;
+      const chart = $('.ag-spd-chart');
+      const mismatch = chart?.viewBox && Math.abs(chart.getBoundingClientRect().width-chart.viewBox.baseVal.width)>.05;
+      if (!width || (width===lastWidth && !mismatch)) return;
+      lastWidth=width;
+      syncDates();
       syncAllSegmentedIndicators(true);
-    };
-
-    const onKeyDown = (ev) => {
-      if (disposed) return;
-      if (ev?.key === 'Escape') {
-        if (activePopoverEl) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeActivePopover({ restoreFocus: true });
-          return;
-        }
-        if (state.libOpen) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          state.libOpen = false;
-          renderLibraryModal();
-        }
-      }
-    };
-
-    const onDeepCollapseTransitionEnd = (ev) => {
-      if (disposed || !state.deepDiveOpen) return;
-      if (ev?.target && ev.target !== deepCollapseEl) return;
-      syncAllSegmentedIndicators(true, wsEl);
-    };
-
-    rootEl.addEventListener('click', onRootClick);
-    rootEl.addEventListener('change', onRootChange);
-    rootEl.addEventListener('input', onRootInput);
-    rootEl.addEventListener('keydown', onRootKeyDown);
-    rootEl.addEventListener('mouseover', onRootMouseOver);
-    rootEl.addEventListener('mouseout', onRootMouseOut);
-    deepCollapseEl?.addEventListener?.('transitionend', onDeepCollapseTransitionEnd);
+      if (mismatch) renderWorkspace(false);
+    }
+    rootEl.addEventListener('click',onRootClick);
+    rootEl.addEventListener('keydown',onRootKeyDown);
+    for (const event of ['mouseover','mouseout','click']) wsEl.addEventListener(event,handleSeries);
     win?.addEventListener?.('resize', onWindowResize);
     win?.addEventListener?.('keydown', onKeyDown);
+
     activeGlobalListeners += 2;
 
     const RO = win?.ResizeObserver || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
@@ -8554,8 +5385,11 @@
     ingestData(initialOptions.records ?? initialOptions.ledger ?? [], initialOptions.filters || {});
     renderAll();
 
-    function update(nextOptions = {}) {
+
+    lastWidth=wsEl.getBoundingClientRect().width;
+    function update(nextOptions={}) {
       if (disposed) return;
+      const prev=currentDates(), oldLang=state.lang;
       const keepPicker = activePopoverType === 'picker' && Boolean(activePopoverEl);
       if (nextOptions.lang) state.lang = resolveSpeedLang(nextOptions.lang);
       if (nextOptions.theme) state.theme = nextOptions.theme === 'light' ? 'light' : 'dark';
@@ -8567,9 +5401,10 @@
           nextOptions.filters
         );
       }
-      renderAll({ preservePicker: keepPicker });
-    }
 
+      if (nextOptions.force || prev.effectiveStartDate!==state.meta.effectiveStartDate || prev.effectiveEndDate!==state.meta.effectiveEndDate) visualRange=null;
+      renderAll({preservePicker:keepPicker,force:nextOptions.force || oldLang!==state.lang});
+    }
     function destroy() {
       if (disposed) return;
       disposed = true;
@@ -8581,12 +5416,8 @@
       try { clearTimeout(toastTimer); } catch { }
       toastTimer = null;
       rootEl.removeEventListener('click', onRootClick);
-      rootEl.removeEventListener('change', onRootChange);
-      rootEl.removeEventListener('input', onRootInput);
-      rootEl.removeEventListener('keydown', onRootKeyDown);
-      rootEl.removeEventListener('mouseover', onRootMouseOver);
-      rootEl.removeEventListener('mouseout', onRootMouseOut);
-      deepCollapseEl?.removeEventListener?.('transitionend', onDeepCollapseTransitionEnd);
+      rootEl.removeEventListener('keydown',onRootKeyDown);
+      for (const event of ['mouseover','mouseout','click']) wsEl.removeEventListener(event,handleSeries);
       win?.removeEventListener?.('resize', onWindowResize);
       win?.removeEventListener?.('keydown', onKeyDown);
       activeGlobalListeners = Math.max(0, activeGlobalListeners - 2);
@@ -8598,8 +5429,6 @@
     return {
       update,
       setView,
-      setGroup,
-      setDeepDiveOpen,
       setBaseline,
       applyPreset,
       toggleModel,
@@ -8617,9 +5446,7 @@
         theme: state.theme,
         layoutMode: state.layoutMode,
         effectiveLayout: state.effectiveLayout,
-        deepDiveOpen: state.deepDiveOpen,
         view: state.view,
-        group: state.group,
         rateMode: state.rateMode,
         statMode: state.statMode,
         heroSort: state.heroSort,
@@ -8660,7 +5487,6 @@
     PALETTE,
     TIER_ORDER,
     DATE_PRESETS,
-    VIEW_GROUPS,
     ALL_VIEW_IDS,
     CTX_BUCKET_DEFS,
     SPEED_COMPARE_I18N,
@@ -8683,12 +5509,14 @@
     buildModelPickerGroups,
     quantile,
     safeStatObj,
+    computeRobustUpperBound,
+    buildSmoothSplinePath,
     computeKDE,
     countKdePeaks,
     computeModelStats,
     calcWinProb,
     solveCrossovers,
-    computeParetoFlags,
+    computeEconomics, groupAgentSessions, agentStats, duelValues,
     formatModelFullLabel,
     formatModelShortLabel,
     buildScorecardMarkdown,

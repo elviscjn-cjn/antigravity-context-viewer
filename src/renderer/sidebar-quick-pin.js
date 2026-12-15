@@ -196,6 +196,14 @@
    */
   function invokeNativePinAction(row, doc) {
     if (!row) return { ok: false, method: 'none' };
+    // 优先 0：Antigravity 2.40.1+ 侧边栏行内置原生置顶按钮（排除插件自有按钮）
+    const nativePinBtn = typeof row.querySelector === 'function'
+      ? row.querySelector(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`)
+      : null;
+    if (nativePinBtn && typeof nativePinBtn.click === 'function') {
+      nativePinBtn.click();
+      return { ok: true, method: 'native-button' };
+    }
     const pinItem = findPinMenuItemFromFiber(row);
     if (pinItem && typeof pinItem.onClick === 'function') {
       pinItem.onClick();
@@ -349,6 +357,16 @@
       if (!row || !doc) return null;
       const actionsEl = resolveRowActionsContainer(row);
       if (!actionsEl) return null;
+
+      // Antigravity 2.40.1+ 宿主若已渲染原生置顶按钮，避免重复插入双图钉
+      const nativePinBtn = actionsEl.querySelector?.(`button[data-testid="conversation-pin-button"]:not([${QUICK_PIN_ATTR}="true"])`) || null;
+      if (nativePinBtn) {
+        const stalePluginBtn = actionsEl.querySelector?.(`button[${QUICK_PIN_ATTR}="true"]`);
+        if (stalePluginBtn) {
+          try { stalePluginBtn.remove(); } catch { }
+        }
+        return nativePinBtn;
+      }
 
       let btn = actionsEl.querySelector?.(`button[${QUICK_PIN_ATTR}="true"]`) || null;
       const archiveBtn = actionsEl.querySelector?.(ARCHIVE_BTN_SELECTOR) || null;

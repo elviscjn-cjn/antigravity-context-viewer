@@ -7156,7 +7156,29 @@
                 selectedHeatmapDate = '';
                 sessionPage = 1;
                 pageScrollMemory = pageEl?.scrollTop || 0;
-                pageCtrl.setFilters({ dateRange: nextRange });
+                // setFilters always repaints. Stage the range until the next explicit
+                // page action and commit it together with that action, once.
+                if (!pageCtrl.pendingCompareRange) {
+                  const { getState, setFilters } = pageCtrl;
+                  pageCtrl.getState = () => ({ ...getState(), dateRange: pageCtrl.pendingCompareRange });
+                  pageCtrl.setFilters = (patch = {}) => {
+                    const dateRange = pageCtrl.pendingCompareRange;
+                    delete pageCtrl.pendingCompareRange;
+                    Object.assign(pageCtrl, { getState, setFilters });
+                    return setFilters({ dateRange, ...patch });
+                  };
+                }
+                pageCtrl.pendingCompareRange = nextRange;
+                const chip = pageEl?.querySelector?.('[data-om-date-range-chip]');
+                if (chip) chip.textContent = `${nextDate.effectiveStartDate} → ${nextDate.effectiveEndDate}`;
+                pageEl?.querySelectorAll?.('.ag-ci-range-seg [data-range]').forEach((btn) => {
+                  btn.setAttribute('aria-pressed', String(btn.getAttribute('data-range') === nextRange));
+                });
+                const inputs = pageEl?.querySelectorAll?.('[data-ag-ci-custom-range] input');
+                if (inputs?.length >= 2) {
+                  inputs[0].value = customDateStart;
+                  inputs[1].value = customDateEnd;
+                }
               }
             });
           } else {

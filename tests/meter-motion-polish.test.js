@@ -79,7 +79,7 @@ test('主题换肤罩层：main.js 用软洞遮罩 + 缓存签名 + 宿主真实
 test('主题换肤罩层：滑块启动同时并发下发换肤且不 suspend 冻住滑块，重型面板刷新延后至淡出后执行', () => {
   const main = readUtf8('src/renderer/main.js');
   const mod = readUtf8('src/renderer/theme-tri-switch.js');
-  assert.match(main, /const applyTask = Promise\.resolve\(\)\.then\(\(\) => applyMenuThemeMode\(mode\)\)\.catch\(\(\) => \{ \}\);\s*await waitHostFlip\(\);/);
+  assert.match(main, /const hostFlipPromise = waitHostFlip\(\);[\s\S]{0,180}const applyTask = Promise\.resolve\(\)\s*\.then\(\(\) => applyMenuThemeMode\(mode\)\)[\s\S]{0,420}await hostFlipPromise;/);
   assert.ok(!main.includes('menuBarThemeSwitch?.suspend?.()'), '换肤过渡期间不得 suspend 冻住 WAAPI 合成层滑块');
   assert.match(main, /isThemeTransitionActive = true;/, '换肤期间应开启过渡窗口标记以推迟非紧急重绘');
   assert.match(main, /scheduleDeferredThemeHeavyWork\(/, '换肤完成后应异步补齐热力图与图表重绘');

@@ -7464,6 +7464,18 @@
       background: var(--ag-bg-card-hover)
     }
 
+    .unlock-btn.is-applied,
+    .unlock-btn.is-applied:disabled,
+    .switch-pill-btn.is-applied,
+    .switch-pill-btn.is-applied:disabled {
+      opacity: 1;
+      cursor: default;
+      background: color-mix(in srgb, #10b981 14%, transparent);
+      border-color: color-mix(in srgb, #10b981 42%, var(--ag-border-subcard, rgba(127, 127, 127, 0.28)));
+      color: #10b981;
+      font-weight: 600;
+    }
+
     .unlock-result-box {
       border-radius: 6px;
       padding: 7px 9px;
@@ -8190,6 +8202,18 @@
 
     .unlock-btn-secondary:hover:not(:disabled) {
       background: var(--ag-bg-card-hover)
+    }
+
+    .unlock-btn.is-applied,
+    .unlock-btn.is-applied:disabled,
+    .switch-pill-btn.is-applied,
+    .switch-pill-btn.is-applied:disabled {
+      opacity: 1;
+      cursor: default;
+      background: color-mix(in srgb, #10b981 14%, transparent);
+      border-color: color-mix(in srgb, #10b981 42%, var(--ag-border-subcard, rgba(127, 127, 127, 0.28)));
+      color: #10b981;
+      font-weight: 600;
     }
 
     .unlock-result-box {
@@ -10914,17 +10938,19 @@
       height: 18px;
       border-radius: 50%;
       background: #ffffff;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-      transition: transform 200ms cubic-bezier(0.22, 1.2, 0.36, 1), background 180ms ease
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+      transform: translate3d(0, 0, 0);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
     }
 
     .ctx-toggle-input:checked+.ctx-toggle-track {
-      background: var(--ag-host-accent, var(--primary, #3274f6));
+      background: var(--ag-host-accent, var(--primary, #7c5cff));
     }
 
     .ctx-toggle-input:checked+.ctx-toggle-track .ctx-toggle-knob {
-      transform: translateX(18px);
-      background: var(--ag-host-accent-knob, #ffffff)
+      transform: translate3d(18px, 0, 0);
+      background: #ffffff;
     }
 
     .ctx-toggle-input:focus-visible+.ctx-toggle-track {
@@ -10983,34 +11009,37 @@
       flex: 0 0 auto;
       margin: 0;
       padding: 0;
-      border: 1px solid var(--ag-border-subcard);
+      border: 0;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
       border-radius: 999px;
-      background: var(--ag-border-card);
+      background: rgba(255, 255, 255, 0.16);
       cursor: pointer;
       vertical-align: middle;
-      transition: background-color 180ms ease, border-color 180ms ease, opacity 150ms ease;
+      transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch)::after {
       content: "";
       position: absolute;
       inset: 2px auto auto 2px;
-      inline-size: 13px;
-      block-size: 13px;
+      inline-size: 15px;
+      block-size: 15px;
       border-radius: 50%;
-      background: #fff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
-      transition: transform 200ms cubic-bezier(0.22, 1.2, 0.36, 1);
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+      transform: translate3d(0, 0, 0);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
     }
 
     :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]) {
-      background: var(--ag-host-accent, var(--primary, #3274f6));
-      border-color: var(--ag-host-accent-border, transparent);
+      background: var(--ag-host-accent, var(--primary, #7c5cff));
+      box-shadow: none;
     }
 
     :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"])::after {
-      transform: translateX(15px);
-      background: var(--ag-host-accent-knob, #ffffff);
+      transform: translate3d(15px, 0, 0);
+      background: #ffffff;
     }
 
     :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch):focus-visible {
@@ -12738,27 +12767,27 @@
       cursor: pointer
     }
 
-    /* 主面板切号总开关与候选账号胶囊滑动开关（对齐统一设计语言） */
+    /* 主面板切号总开关与候选账号胶囊滑动开关（对齐客户端原生平滑无超调触感） */
     .quota-switch-lbl input[type="checkbox"],
     .auto-switch-cand-chip input[type="checkbox"] {
       appearance: none;
       -webkit-appearance: none;
       position: relative;
-      width: 30px;
-      height: 17px;
-      min-width: 30px;
-      min-height: 17px;
+      width: 34px;
+      height: 19px;
+      min-width: 34px;
+      min-height: 19px;
       margin: 0;
       padding: 0;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.16);
       background-image: none !important;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: none;
+      border: 0;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
       display: inline-block;
       flex-shrink: 0;
       cursor: pointer;
-      transition: background-color 160ms ease, border-color 160ms ease;
+      transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     .quota-switch-lbl input[type="checkbox"]::after,
@@ -12767,42 +12796,42 @@
       position: absolute;
       top: 2px;
       left: 2px;
-      width: 11px;
-      height: 11px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
-      background: var(--ag-host-accent-knob, #ffffff);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-      transform: translateX(0);
-      transition: transform 160ms cubic-bezier(0.22, 1.2, 0.36, 1);
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+      transform: translate3d(0, 0, 0);
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      will-change: transform;
     }
 
     .quota-switch-lbl input[type="checkbox"]:checked,
     .auto-switch-cand-chip input[type="checkbox"]:checked {
-      background: var(--ag-host-accent, var(--primary, #3274f6));
+      background: var(--ag-host-accent, var(--primary, #7c5cff));
       background-image: none !important;
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
       box-shadow: none;
     }
 
     .quota-switch-lbl input[type="checkbox"]:checked::after,
     .auto-switch-cand-chip input[type="checkbox"]:checked::after {
-      transform: translateX(13px);
+      transform: translate3d(15px, 0, 0);
     }
 
     :host([data-theme="light"]) .quota-switch-lbl input[type="checkbox"],
     :host([data-panel-tone="light"]) .quota-switch-lbl input[type="checkbox"],
     :host([data-theme="light"]) .auto-switch-cand-chip input[type="checkbox"],
     :host([data-panel-tone="light"]) .auto-switch-cand-chip input[type="checkbox"] {
-      background: #d4d4d8;
-      border-color: #c4c4cc;
+      background: rgba(15, 23, 42, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);
     }
 
     :host([data-theme="light"]) .quota-switch-lbl input[type="checkbox"]:checked,
     :host([data-panel-tone="light"]) .quota-switch-lbl input[type="checkbox"]:checked,
     :host([data-theme="light"]) .auto-switch-cand-chip input[type="checkbox"]:checked,
     :host([data-panel-tone="light"]) .auto-switch-cand-chip input[type="checkbox"]:checked {
-      background: var(--ag-host-accent, var(--primary, #3274f6));
-      border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
+      background: var(--ag-host-accent, var(--primary, #7c5cff));
+      box-shadow: none;
     }
 
     .auto-switch-grid {
@@ -19983,73 +20012,74 @@
 
 
 /* ==========================================================================
-   弹性胶囊开关：统一插件内所有布尔开关（设置页 .ctx-toggle、模块管理等 checkbox 开关、button.ag-action-switch）
-   尺寸比例与回弹：
-   轨道 252×128 / 滑块 148×112 / 内边距 8 的比例（宽胶囊滑块占轨道 58.7%），关为灰轨、开为强调色轨，白色滑块带细边与投影；
-   回弹为 Plain 模式弹簧 k=350、d=29 的精确曲线（约 467ms 静止、1.5% 过冲），以 CSS linear 采样表达。
+   客户端原生胶囊开关：统一插件内所有布尔开关（设置页 .ctx-toggle、模块管理等 checkbox 开关、button.ag-action-switch）
+   纯白正圆滑块 + 180ms 无超调平滑阻尼过渡（彻底消除弹簧回弹与按压抽搐）。
    ========================================================================== */
 :host {
-  --ag-pill-spring: linear(0, 0.0534, 0.1613, 0.2931, 0.4287, 0.5555, 0.6670, 0.7604, 0.8354, 0.8935, 0.9367, 0.9676, 0.9887, 1.0022, 1.0101, 1.0140, 1.0152, 1.0147, 1.0132, 1.0113, 1.0092, 1.0072, 1.0055, 1.0040, 1.0028, 1.0018, 1.0011, 1.0006, 1);
-  --ag-pill-track-off: rgb(74, 74, 82);
-  --ag-pill-thumb-border: rgba(0, 0, 0, 0.14);
-  --ag-pill-thumb-shadow: 0 2px 5px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-  --ag-pill-track-inset: inset 0 1px 3px rgba(0, 0, 0, 0.32);
+  --ag-pill-track-off: rgba(255, 255, 255, 0.16);
+  --ag-pill-track-border: rgba(255, 255, 255, 0.14);
+  --ag-pill-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+  --ag-pill-track-inset: inset 0 0 0 1px var(--ag-pill-track-border);
 }
 :host([data-theme="light"]),
 :host([data-panel-tone="light"]) {
-  --ag-pill-track-off: rgb(209, 209, 214);
-  --ag-pill-thumb-border: rgba(0, 0, 0, 0.07);
-  --ag-pill-thumb-shadow: 0 2px 5px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-  --ag-pill-track-inset: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  --ag-pill-track-off: rgba(15, 23, 42, 0.16);
+  --ag-pill-track-border: rgba(15, 23, 42, 0.14);
+  --ag-pill-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  --ag-pill-track-inset: inset 0 0 0 1px var(--ag-pill-track-border);
 }
 
-/* 设置页 .ctx-toggle：40×22 轨道，23.5×19 宽胶囊滑块，内边距 1.5 */
+/* 设置页 .ctx-toggle：40×22 轨道，18×18 纯白正圆滑块 */
 .ctx-toggle-track,
 :host([data-theme="light"]) .ctx-toggle-track,
 :host([data-panel-tone="light"]) .ctx-toggle-track {
   background: var(--ag-pill-track-off);
+  border: 0;
   box-shadow: var(--ag-pill-track-inset);
-  transition: background-color 220ms ease;
+  transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ctx-toggle-knob,
 :host([data-theme="light"]) .ctx-toggle-knob,
 :host([data-panel-tone="light"]) .ctx-toggle-knob {
-  top: 1.5px;
-  left: 1.5px;
-  width: 23.5px;
-  height: 19px;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
   background: #ffffff;
-  border: 1px solid var(--ag-pill-thumb-border);
+  border: 0;
   box-sizing: border-box;
   box-shadow: var(--ag-pill-thumb-shadow);
-  transition: transform 467ms var(--ag-pill-spring), background-color 180ms ease;
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 .ctx-toggle-input:checked+.ctx-toggle-track,
 :host([data-theme="light"]) .ctx-toggle-input:checked+.ctx-toggle-track,
 :host([data-panel-tone="light"]) .ctx-toggle-input:checked+.ctx-toggle-track {
-  background: var(--ag-host-accent, var(--primary, rgb(46, 114, 246)));
+  background: var(--ag-host-accent, var(--primary, #7c5cff));
+  box-shadow: none;
 }
 .ctx-toggle-input:checked+.ctx-toggle-track .ctx-toggle-knob {
-  transform: translateX(13.5px);
+  transform: translate3d(18px, 0, 0);
   background: #ffffff;
 }
 
-/* 模块管理等 checkbox 开关与 button.ag-action-switch：36×20 轨道，20×16 宽胶囊滑块 */
+/* 模块管理等 checkbox 开关与 button.ag-action-switch：34×19 紧凑轨道，15×15 纯白正圆滑块 */
 :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch),
 :host([data-theme="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch),
 :host([data-panel-tone="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch) {
-  inline-size: 36px;
-  block-size: 20px;
-  min-width: 36px;
-  min-height: 20px;
+  inline-size: 34px;
+  block-size: 19px;
+  min-width: 34px;
+  min-height: 19px;
   border-radius: 999px;
   border: 0;
   background: var(--ag-pill-track-off);
   background-color: var(--ag-pill-track-off);
   background-image: none;
   box-shadow: var(--ag-pill-track-inset);
-  transition: background-color 220ms ease, opacity 150ms ease;
+  transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 :host([data-theme="light"]) input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):hover:not(:disabled),
 :host([data-panel-tone="light"]) input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):hover:not(:disabled) {
@@ -20057,28 +20087,30 @@
 }
 :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch)::after {
   inset: 2px auto auto 2px;
-  inline-size: 20px;
-  block-size: 16px;
+  inline-size: 15px;
+  block-size: 15px;
   border-radius: 999px;
   background: #ffffff;
-  border: 1px solid var(--ag-pill-thumb-border);
+  border: 0;
   box-sizing: border-box;
   box-shadow: var(--ag-pill-thumb-shadow);
-  transition: transform 467ms var(--ag-pill-spring);
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]),
 :host([data-theme="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]),
 :host([data-panel-tone="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]) {
-  background: var(--ag-host-accent, var(--primary, rgb(46, 114, 246)));
-  background-color: var(--ag-host-accent, var(--primary, rgb(46, 114, 246)));
+  background: var(--ag-host-accent, var(--primary, #7c5cff));
+  background-color: var(--ag-host-accent, var(--primary, #7c5cff));
   background-image: none;
   border-color: transparent;
-  box-shadow: var(--ag-pill-track-inset);
+  box-shadow: none;
 }
 :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"])::after,
 :host([data-theme="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"])::after,
 :host([data-panel-tone="light"]) :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"])::after {
-  transform: translateX(12px);
+  transform: translate3d(15px, 0, 0);
   background: #ffffff;
 }
 @media (prefers-reduced-motion: reduce) {

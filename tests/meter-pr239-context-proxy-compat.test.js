@@ -483,7 +483,7 @@ test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时�
   const proxy = createCloudCodeContextProxy({
     upstreamUrl: 'https://daily-cloudcode-pa.googleapis.com',
     proxyOptions: {
-      httpProxy: 'socks5://192.168.31.6:7890',
+      proxyUrl: 'socks5://192.168.31.6:7890',
       _platform: 'darwin',
       _electronNet: fakeElectronNet
     }
@@ -523,7 +523,7 @@ test('macos-lan-proxy-fallback: 主进程局域网代理触发 EHOSTUNREACH 时�
   const { openUpstreamProxySocket, requestViaElectronNet } = require('../lib/meter-proxy');
   const { openUpstreamProxySocket: openCcSocket } = require('../lib/cloudcode-proxy');
   const lanDirect = await openCcSocket(new URL('http://192.168.31.6:3002/v1/chat/completions'), {
-    httpProxy: 'socks5://192.168.31.6:7890',
+    proxyUrl: 'socks5://192.168.31.6:7890',
     noProxy: 'localhost,127.0.0.1,192.168.0.0/16',
     allowElectronNetFallback: true,
     _platform: 'darwin',

@@ -230,8 +230,8 @@
       if (state.livePendingRequest) return true;
       if (state.compacting || state.lastDomCompactingActive) return true;
       if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
-        const stopBtn = composer?.querySelector?.('button[data-testid="stop-button"], button[aria-label^="Stop"]')
-          || document.querySelector('.surface-composer button[data-testid="stop-button"]');
+        const stopBtn = composer?.querySelector?.('button[data-testid="input-cancel-button"], button[data-testid="stop-button"], button[aria-label^="Stop"], button[aria-label^="Cancel"]')
+          || document.querySelector('.surface-composer button[data-testid="input-cancel-button"], .surface-composer button[data-testid="stop-button"]');
         if (stopBtn) return true;
         const approvalBtn = document.querySelector('[data-testid*="approval"], [data-testid*="permission-prompt"], [role="alertdialog"]');
         if (approvalBtn && !approvalBtn.closest?.('#ag-context-meter')) return true;

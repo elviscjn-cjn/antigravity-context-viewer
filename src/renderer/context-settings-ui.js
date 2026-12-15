@@ -454,7 +454,7 @@ const {
   --ag-ns-bg-btn: var(--secondary, rgba(255, 255, 255, 0.07));
   --ag-ns-bg-btn-hover: rgba(255, 255, 255, 0.12);
   --ag-ns-bg-input: var(--input, rgba(255, 255, 255, 0.04));
-  --ag-ns-switch-off: rgba(255, 255, 255, 0.22);
+  --ag-ns-switch-off: rgba(255, 255, 255, 0.16);
   --ag-ns-switch-off-border: rgba(255, 255, 255, 0.14);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--border, #262626);
@@ -498,8 +498,8 @@ const {
   --ag-ns-bg-btn: var(--background, #FFFFFF);
   --ag-ns-bg-btn-hover: var(--muted, #F3F3F5);
   --ag-ns-bg-input: var(--background, #FFFFFF);
-  --ag-ns-switch-off: #C7C7CC;
-  --ag-ns-switch-off-border: #AEAEB2;
+  --ag-ns-switch-off: rgba(15, 23, 42, 0.16);
+  --ag-ns-switch-off-border: rgba(15, 23, 42, 0.14);
   --ag-ns-switch-knob: #FFFFFF;
   --ag-ns-border-card: var(--border, #E5E5E8);
   --ag-ns-border-divider: var(--border, #ECECF0);
@@ -1069,7 +1069,7 @@ svg[hidden] {
   cursor: pointer;
   flex: 0 0 auto;
   vertical-align: middle;
-  transition: background-color 160ms ease, box-shadow 160ms ease, opacity 140ms ease, filter 140ms ease;
+  transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* 扩展交互热区至 44x28（>= 40x24），保持视觉轨道 40x22 利落精致 */
@@ -1088,35 +1088,23 @@ svg[hidden] {
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  background: var(--ag-ns-switch-knob);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transform: translateX(0);
-  transition: transform 160ms cubic-bezier(0.22, 1.2, 0.36, 1), width 120ms ease, background-color 140ms ease;
-}
-
-.ag-ns-switch:hover:not(:disabled):not([aria-busy="true"]) {
-  filter: brightness(1.06);
-}
-
-.ag-ns-switch:active:not(:disabled):not([aria-busy="true"])::after {
-  width: 20px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+  transform: translate3d(0, 0, 0);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 
 .ag-ns-switch.is-on,
 .ag-ns-switch[aria-checked="true"] {
-  background: var(--ag-ns-accent);
+  background: var(--ag-ns-accent, #7c5cff);
   box-shadow: none;
 }
 
 .ag-ns-switch.is-on::after,
 .ag-ns-switch[aria-checked="true"]::after {
-  transform: translateX(18px);
-  background: var(--ag-ns-accent-knob);
-}
-
-.ag-ns-switch.is-on:active:not(:disabled):not([aria-busy="true"])::after,
-.ag-ns-switch[aria-checked="true"]:active:not(:disabled):not([aria-busy="true"])::after {
-  transform: translateX(16px);
+  transform: translate3d(18px, 0, 0);
+  background: #ffffff;
 }
 
 .ag-ns-switch:disabled {
@@ -1173,6 +1161,15 @@ svg[hidden] {
 .ag-ns-btn:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+.ag-ns-btn.is-applied,
+.ag-ns-btn.is-applied:disabled {
+  opacity: 1;
+  cursor: default;
+  border-color: color-mix(in srgb, #10b981 42%, var(--ag-ns-border-control));
+  background: color-mix(in srgb, #10b981 14%, var(--ag-ns-bg-btn));
+  color: #10b981;
+  font-weight: 600;
 }
 .ag-ns-px-control {
   display: inline-flex;
@@ -3359,8 +3356,8 @@ svg[hidden] {
           <div id="ag-ns-desc-showTopbarThemeSwitch" class="ag-ns-row-desc">在窗口左上角菜单栏显示浅色、自动、深色快捷切换开关，关闭后隐藏该入口</div>
         </div>
         <div class="ag-ns-control">
-          <span class="ag-ns-switch-status" data-ag-ns-sw-status="showTopbarThemeSwitch" hidden></span>
-          <button type="button" class="ag-ns-switch" role="switch" aria-checked="false" aria-labelledby="ag-ns-title-showTopbarThemeSwitch" aria-describedby="ag-ns-desc-showTopbarThemeSwitch" data-ag-ns-switch="showTopbarThemeSwitch"></button>
+          <span id="ag-ns-status-showTopbarThemeSwitch" class="ag-ns-switch-state" data-ag-ns-sw-status="showTopbarThemeSwitch" hidden></span>
+          <button type="button" id="ag-ns-sw-showTopbarThemeSwitch" class="ag-ns-switch" role="switch" aria-checked="true" aria-labelledby="ag-ns-title-showTopbarThemeSwitch" aria-describedby="ag-ns-desc-showTopbarThemeSwitch" data-ag-ns-switch="showTopbarThemeSwitch"></button>
         </div>
       </div>
 
@@ -5966,23 +5963,46 @@ svg[hidden] {
     }
     var syncProxyUrlButtons = function () {
       var curProxyVal = String((proxyInput ? proxyInput.value : settings.proxyUrl) || '').trim();
+      var savedProxyVal = String(status.savedProxyUrl || '').trim();
       var proxyTestBtn = byId(root, 'ag-ns-btn-test-proxy');
       var proxyApplyBtn = byId(root, 'ag-ns-btn-apply-proxy');
       var isEmptyProxy = curProxyVal.length === 0;
       var proxyBusy = Boolean(status.proxyBusy);
+      var proxyError = status.proxyFeedbackTone === 'error';
+      var proxyAppliedNow = Boolean(!proxyBusy && !isEmptyProxy && status.proxyEnabled && savedProxyVal && curProxyVal === savedProxyVal && !proxyError);
       var emptyHint = nsT('ns.proxyUrl.desc', null, 'Enter a local HTTP or SOCKS5 proxy address');
       var busyHint = nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait');
-      var disProxy = Boolean(proxyBusy || isEmptyProxy);
-      var disText = proxyBusy ? busyHint : emptyHint;
-      for (var pBtn of [proxyTestBtn, proxyApplyBtn]) {
-        if (!pBtn) continue;
-        pBtn.disabled = disProxy;
-        if (disProxy) {
-          pBtn.title = disText;
-          pBtn.setAttribute('data-disabled-hint', disText);
+      var appliedHint = nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
+      if (proxyTestBtn) {
+        var disTest = Boolean(proxyBusy || isEmptyProxy);
+        var disTestText = proxyBusy ? busyHint : emptyHint;
+        proxyTestBtn.disabled = disTest;
+        if (disTest) {
+          proxyTestBtn.title = disTestText;
+          proxyTestBtn.setAttribute('data-disabled-hint', disTestText);
         } else {
-          pBtn.removeAttribute('title');
-          pBtn.removeAttribute('data-disabled-hint');
+          proxyTestBtn.removeAttribute('title');
+          proxyTestBtn.removeAttribute('data-disabled-hint');
+        }
+      }
+      if (proxyApplyBtn) {
+        var disApply = Boolean(proxyBusy || isEmptyProxy || proxyAppliedNow);
+        proxyApplyBtn.disabled = disApply;
+        proxyApplyBtn.classList?.toggle?.('is-applied', proxyAppliedNow);
+        proxyApplyBtn.classList?.toggle?.('is-primary', !disApply);
+        proxyApplyBtn.setAttribute('data-apply-state', proxyBusy ? 'busy' : (proxyAppliedNow ? 'applied' : (proxyError ? 'error' : (isEmptyProxy ? 'empty' : 'dirty'))));
+        proxyApplyBtn.textContent = proxyBusy
+          ? nsT('extModels.btn.applying', null, 'Applying…')
+          : (proxyAppliedNow
+            ? nsT('btn.appliedCheck', null, '✓ Applied')
+            : nsT('ns.proxyUrl.apply', null, 'Apply'));
+        if (disApply) {
+          var disApplyText = proxyBusy ? busyHint : (proxyAppliedNow ? appliedHint : emptyHint);
+          proxyApplyBtn.title = disApplyText;
+          proxyApplyBtn.setAttribute('data-disabled-hint', disApplyText);
+        } else {
+          proxyApplyBtn.removeAttribute('title');
+          proxyApplyBtn.removeAttribute('data-disabled-hint');
         }
       }
     };
@@ -6073,13 +6093,23 @@ svg[hidden] {
         }
       }
       if (saveInstallBtn) {
+        var installAppliedNow = Boolean(!status.hostInstallBusy && savedInstallPath && curInstallDraft === savedInstallPath);
         var saveDis = Boolean(status.hostInstallBusy || !hasInstallDraftChange);
         saveInstallBtn.disabled = saveDis;
+        saveInstallBtn.classList?.toggle?.('is-applied', installAppliedNow);
         saveInstallBtn.classList?.toggle?.('is-primary', hasInstallDraftChange && !status.hostInstallBusy);
+        saveInstallBtn.setAttribute('data-apply-state', status.hostInstallBusy ? 'busy' : (installAppliedNow ? 'applied' : (hasInstallDraftChange ? 'dirty' : 'empty')));
+        saveInstallBtn.textContent = status.hostInstallBusy
+          ? nsT('extModels.btn.applying', null, 'Applying…')
+          : (installAppliedNow
+            ? nsT('btn.appliedCheck', null, '✓ Applied')
+            : nsT('ns.installPath.save', null, 'Save Path'));
         if (saveDis) {
           var saveHint = status.hostInstallBusy
             ? nsT('ns.installPath.busyHint', null, 'Updating path setting, please wait')
-            : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path');
+            : (installAppliedNow
+              ? nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.')
+              : nsT('ns.installPath.autoHint', null, 'Already using auto-detected path'));
           saveInstallBtn.title = saveHint;
           saveInstallBtn.setAttribute('data-disabled-hint', saveHint);
         } else {
@@ -6318,11 +6348,15 @@ svg[hidden] {
     if (applyClientLangBtn) {
       var langAlreadyEffective = Boolean(status.clientLangAlreadyEffective) && !Boolean(status.clientLangPendingRestart);
       applyClientLangBtn.disabled = Boolean(status.clientLangBusy || langAlreadyEffective);
+      applyClientLangBtn.classList?.toggle?.('is-applied', langAlreadyEffective && !status.clientLangBusy);
       applyClientLangBtn.classList?.toggle?.('is-primary', !langAlreadyEffective && !status.clientLangBusy);
+      applyClientLangBtn.setAttribute('data-apply-state', status.clientLangBusy ? 'busy' : (langAlreadyEffective ? 'applied' : 'dirty'));
       if (langAlreadyEffective) {
-        applyClientLangBtn.textContent = nsT('settings.clientLang.alreadyActive', null, 'Currently Active');
+        applyClientLangBtn.textContent = nsT('btn.appliedCheck', null, '✓ Applied');
+        applyClientLangBtn.title = nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
       } else if (status.clientLangBtnText) {
         applyClientLangBtn.textContent = status.clientLangBtnText;
+        applyClientLangBtn.removeAttribute?.('title');
       }
     }
     var clientLangRestartBtn = byId(root, 'ag-ns-btn-client-lang-restart-client');
@@ -6463,10 +6497,27 @@ svg[hidden] {
     }
     var enhApplyBtn = byId(root, 'ag-ns-btn-enhance-apply');
     if (enhApplyBtn) {
-      enhApplyBtn.disabled = Boolean(status.enhanceBusy || status.enhanceUnsupported);
+      var enhAppliedClean = Boolean(
+        !status.enhanceBusy &&
+        !status.enhanceUnsupported &&
+        status.enhanceHasStatus &&
+        status.enhanceDirty === false &&
+        !status.enhanceError
+      );
+      enhApplyBtn.disabled = Boolean(status.enhanceBusy || status.enhanceUnsupported || enhAppliedClean);
+      enhApplyBtn.classList?.toggle?.('is-applied', enhAppliedClean);
+      enhApplyBtn.classList?.toggle?.('is-primary', !status.enhanceBusy && !status.enhanceUnsupported && !enhAppliedClean);
+      enhApplyBtn.setAttribute('data-apply-state', status.enhanceBusy ? 'busy' : (enhAppliedClean ? 'applied' : (status.enhanceError ? 'error' : 'dirty')));
       enhApplyBtn.textContent = status.enhanceBusy
         ? nsT('enhance.btn.applyAndRestartLsBusy', null, 'Applying & Restarting…')
-        : nsT('enhance.btn.applyAndRestartLs', null, 'Apply & Restart LS');
+        : (enhAppliedClean
+          ? nsT('btn.appliedCheck', null, '✓ Applied')
+          : nsT('enhance.btn.applyAndRestartLs', null, 'Apply & Restart LS'));
+      if (enhAppliedClean) {
+        enhApplyBtn.title = nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
+      } else {
+        enhApplyBtn.removeAttribute?.('title');
+      }
     }
     var enhRestartLsBtn = byId(root, 'ag-ns-btn-enhance-restart-ls');
     if (enhRestartLsBtn) {
@@ -9014,15 +9065,20 @@ svg[hidden] {
       }
       if (whSaveBtn) {
         var canSaveWh = Boolean(!testBusy && (localState.webhookDirty || hasErr));
+        var whAppliedLive = Boolean(!testBusy && !canSaveWh);
         whSaveBtn.disabled = !canSaveWh;
+        whSaveBtn.classList?.toggle?.('is-applied', whAppliedLive);
         whSaveBtn.classList?.toggle?.('is-primary', canSaveWh);
-        whSaveBtn.textContent = canSaveWh
-          ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
-          : nsT('ns.btn.saved', null, 'Saved');
+        whSaveBtn.setAttribute('data-apply-state', testBusy ? 'busy' : (whAppliedLive ? 'applied' : (hasErr ? 'error' : 'dirty')));
+        whSaveBtn.textContent = testBusy
+          ? nsT('extModels.btn.applying', null, 'Applying…')
+          : (canSaveWh
+            ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+            : nsT('btn.appliedCheck', null, '✓ Applied'));
         if (!canSaveWh) {
           var saveDisHint = testBusy
             ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
-            : nsT('ns.btn.saved', null, 'Saved');
+            : nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
           whSaveBtn.title = saveDisHint;
           whSaveBtn.setAttribute('data-disabled-hint', saveDisHint);
         } else {
@@ -10214,13 +10270,18 @@ svg[hidden] {
       var isRuleDirty = rules.dirty === true;
       var hasRuleErr = rules.noteTone === 'error';
       var canSaveRule = Boolean(!busy && (isRuleDirty || hasRuleErr));
+      var ruleApplied = Boolean(!busy && !canSaveRule);
       saveAsBtn.disabled = !canSaveRule;
+      saveAsBtn.classList?.toggle?.('is-applied', ruleApplied);
       saveAsBtn.classList?.toggle?.('is-primary', canSaveRule);
-      saveAsBtn.textContent = canSaveRule
-        ? nsT('accounts.saveRule', null, 'Save Rule')
-        : nsT('ns.btn.saved', null, 'Saved');
+      saveAsBtn.setAttribute('data-apply-state', busy ? 'busy' : (ruleApplied ? 'applied' : (hasRuleErr ? 'error' : 'dirty')));
+      saveAsBtn.textContent = busy
+        ? nsT('extModels.btn.applying', null, 'Applying…')
+        : (canSaveRule
+          ? nsT('accounts.saveRule', null, 'Save Rule')
+          : nsT('btn.appliedCheck', null, '✓ Applied'));
       if (!canSaveRule) {
-        saveAsBtn.title = nsT('ns.btn.saved', null, 'Saved');
+        saveAsBtn.title = nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
       } else {
         saveAsBtn.removeAttribute?.('title');
       }
@@ -10297,15 +10358,20 @@ svg[hidden] {
     }
     if (rWhSaveBtn) {
       var canSaveWhRender = Boolean(!whTestState.busy && (localState.webhookDirty || whTestState.tone === 'error'));
+      var whApplied = Boolean(!whTestState.busy && !canSaveWhRender);
       rWhSaveBtn.disabled = !canSaveWhRender;
+      rWhSaveBtn.classList?.toggle?.('is-applied', whApplied);
       rWhSaveBtn.classList?.toggle?.('is-primary', canSaveWhRender);
-      rWhSaveBtn.textContent = canSaveWhRender
-        ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
-        : nsT('ns.btn.saved', null, 'Saved');
+      rWhSaveBtn.setAttribute('data-apply-state', whTestState.busy ? 'busy' : (whApplied ? 'applied' : (whTestState.tone === 'error' ? 'error' : 'dirty')));
+      rWhSaveBtn.textContent = whTestState.busy
+        ? nsT('extModels.btn.applying', null, 'Applying…')
+        : (canSaveWhRender
+          ? nsT('ns.webhook.saveBtn', null, 'Save Notification Settings')
+          : nsT('btn.appliedCheck', null, '✓ Applied'));
       if (!canSaveWhRender) {
         var rSaveHint = whTestState.busy
           ? nsT('ns.rehydrate.busyHint', null, 'Checking or applying status, please wait')
-          : nsT('ns.btn.saved', null, 'Saved');
+          : nsT('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
         rWhSaveBtn.title = rSaveHint;
         rWhSaveBtn.setAttribute('data-disabled-hint', rSaveHint);
       } else {

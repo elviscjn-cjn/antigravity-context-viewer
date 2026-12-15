@@ -19,9 +19,22 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const REPO_ROOT = path.resolve(__dirname, '..');
 
-export const DEFAULT_OUTPUT_DIR = process.env.AG_VERIFY_OUTPUT_DIR || path.join(os.tmpdir(), 'ag-context-meter-verify');
+export function resolveSafeTempRoot() {
+  if (process.env.AG_TEST_TMP_ROOT) {
+    try { fs.mkdirSync(process.env.AG_TEST_TMP_ROOT, { recursive: true }); } catch { }
+    return process.env.AG_TEST_TMP_ROOT;
+  }
+  if (process.platform === 'win32' && fs.existsSync('D:\\AntigravityContextViewer')) {
+    const dTmp = 'D:\\AntigravityContextViewer\\.tmp-test';
+    try { fs.mkdirSync(dTmp, { recursive: true }); } catch { }
+    return dTmp;
+  }
+  return os.tmpdir();
+}
+
+export const DEFAULT_OUTPUT_DIR = process.env.AG_VERIFY_OUTPUT_DIR || path.join(resolveSafeTempRoot(), 'ag-context-meter-verify');
 export const DEFAULT_BRAIN_SCREENSHOT_DIR =
-  process.env.AG_VERIFY_SCREENSHOT_DIR || path.join(os.tmpdir(), 'ag-context-meter-verify-screenshots');
+  process.env.AG_VERIFY_SCREENSHOT_DIR || path.join(resolveSafeTempRoot(), 'ag-context-meter-verify-screenshots');
 
 export const TRADITIONAL_CHAR_RE = /[體臺為後書與無開關設顯頁切換網鍵條項覽態號額計統資紀錄訊檢視圖點擊儲刪並終端預覽瀏覽編輯彙階對組協編總極遙]/;
 export const PAREN_RE = /[()（）]/;
@@ -949,7 +962,8 @@ export async function launchReworkBrowserSession(opts = {}) {
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const httpPort = server.address().port;
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agcm-rework-v3-'));
+  const safeTmpRoot = resolveSafeTempRoot();
+  const userDataDir = fs.mkdtempSync(path.join(safeTmpRoot, 'agcm-rework-v3-'));
   const debugPort = 30000 + Math.floor(Math.random() * 12000);
 
   const vpWidth = Number(opts.width) > 320 ? Math.round(Number(opts.width)) : 1440;
@@ -968,20 +982,78 @@ export async function launchReworkBrowserSession(opts = {}) {
       `--window-size=${vpWidth},${vpHeight}`,
       `http://127.0.0.1:${httpPort}/c/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
     ],
-    { stdio: 'ignore', windowsHide: true }
+    {
+      stdio: 'ignore',
+      windowsHide: true,
+      env: { ...process.env, TEMP: userDataDir, TMP: userDataDir }
+    }
   );
 
-  const cleanup = async () => {
+  let procExited = false;
+  const procExitPromise = new Promise((resolve) => {
+    const onDone = () => {
+      procExited = true;
+      resolve();
+    };
+    proc.once('exit', onDone);
+    proc.once('close', onDone);
+  });
+
+  const cleanup = async (cdpClient = null) => {
     try {
-      proc.kill();
+      if (cdpClient) {
+        await Promise.race([
+          cdpClient.send('Browser.close').catch(() => { }),
+          new Promise((r) => setTimeout(r, 400))
+        ]);
+        cdpClient.close();
+      }
     } catch { }
-    await new Promise((r) => setTimeout(r, 150));
+    await Promise.race([procExitPromise, new Promise((r) => setTimeout(r, 600))]);
     try {
+      if (!procExited) {
+        if (process.platform === 'win32' && proc.pid) {
+          await new Promise((resolve) => {
+            const tk = spawn('taskkill.exe', ['/PID', String(proc.pid), '/T', '/F'], {
+              stdio: 'ignore',
+              windowsHide: true
+            });
+            tk.once('exit', () => resolve());
+            tk.once('error', () => {
+              try { proc.kill(); } catch { }
+              resolve();
+            });
+          });
+        } else {
+          proc.kill('SIGKILL');
+        }
+      }
+    } catch { }
+    await Promise.race([procExitPromise, new Promise((r) => setTimeout(r, 2000))]);
+    try {
+      server.closeAllConnections?.();
       server.close();
     } catch { }
-    try {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    } catch { }
+    let lastRmErr = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        if (!fs.existsSync(userDataDir)) {
+          lastRmErr = null;
+          break;
+        }
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+        if (!fs.existsSync(userDataDir)) {
+          lastRmErr = null;
+          break;
+        }
+      } catch (err) {
+        lastRmErr = err;
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    if (lastRmErr && fs.existsSync(userDataDir)) {
+      console.warn(`[verify-rework-v3] Failed to remove browser profile ${userDataDir}: ${lastRmErr.message}`);
+    }
   };
 
   try {
@@ -1055,8 +1127,7 @@ export async function launchReworkBrowserSession(opts = {}) {
       buildMeta,
       initialTimeOrigin: boot.timeOrigin,
       async close() {
-        cdp.close();
-        await cleanup();
+        await cleanup(cdp);
       }
     };
   } catch (err) {

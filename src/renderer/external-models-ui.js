@@ -138,7 +138,8 @@ const {
         display: flex;
         flex-direction: column;
         gap: 12px;
-        margin-top: 14px;
+        margin-top: 0;
+        margin-bottom: 14px;
         padding: 16px;
         border-radius: 12px;
         border: 1px solid var(--ag-ns-border, var(--border, rgba(127, 127, 127, 0.2)));
@@ -201,45 +202,59 @@ const {
       }
       .ctx-ext-switch {
         position: relative;
-        width: 38px;
+        width: 40px;
         height: 22px;
         border-radius: 999px;
-        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.28));
-        background: var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.2));
+        border: 0;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.16);
         cursor: pointer;
         padding: 0;
-        transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1), border-color 160ms ease, transform 120ms ease;
+        flex: none;
+        transition: background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
-      .ctx-ext-switch:active { transform: scale(0.95); }
+      :host([data-theme="light"]) .ctx-ext-switch,
+      :host([data-panel-tone="light"]) .ctx-ext-switch,
+      [data-theme="light"] .ctx-ext-switch {
+        background: rgba(15, 23, 42, 0.16);
+        box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);
+      }
       .ctx-ext-switch::after {
         content: "";
         position: absolute;
         top: 2px;
         left: 2px;
-        width: 16px;
-        height: 16px;
+        width: 18px;
+        height: 18px;
         border-radius: 999px;
         background: #ffffff;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-        transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
+        transform: translate3d(0, 0, 0);
+        transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        will-change: transform;
       }
-      .ctx-ext-switch[aria-checked="true"] {
-        background: var(--ag-ns-accent, #3b82f6);
-        border-color: transparent;
+      .ctx-ext-switch[aria-checked="true"],
+      :host([data-theme="light"]) .ctx-ext-switch[aria-checked="true"],
+      :host([data-panel-tone="light"]) .ctx-ext-switch[aria-checked="true"],
+      [data-theme="light"] .ctx-ext-switch[aria-checked="true"] {
+        background: var(--ag-ns-accent, #7c5cff);
+        box-shadow: none;
       }
       .ctx-ext-switch[aria-checked="true"]::after {
-        transform: translateX(16px);
+        transform: translate3d(18px, 0, 0);
       }
       .ctx-ext-switch-sm {
-        width: 32px;
-        height: 18px;
+        width: 34px;
+        height: 19px;
       }
       .ctx-ext-switch-sm::after {
-        width: 12px;
-        height: 12px;
+        top: 2px;
+        left: 2px;
+        width: 15px;
+        height: 15px;
       }
       .ctx-ext-switch-sm[aria-checked="true"]::after {
-        transform: translateX(14px);
+        transform: translate3d(15px, 0, 0);
       }
       .ctx-ext-ls-banner {
         display: flex;
@@ -347,36 +362,144 @@ const {
       .ctx-ext-field {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 5px;
         min-width: 0;
+        margin: 0;
       }
       .ctx-ext-field-wide {
         grid-column: 1 / -1;
       }
       .ctx-ext-label {
         font-size: 11.5px;
+        line-height: 16px;
         font-weight: 500;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.92));
       }
       .ctx-ext-input,
-      .ctx-ext-select {
+      .ctx-ext-select-trigger {
         width: 100%;
-        height: 32px;
-        padding: 0 10px;
-        border-radius: 7px;
-        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.24));
-        background: var(--ag-ns-input-bg, rgba(0, 0, 0, 0.16));
+        height: 36px;
+        margin: 0;
+        padding: 0 11px;
+        border-radius: 8px;
+        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.26));
+        background: var(--ag-ns-input-bg, rgba(0, 0, 0, 0.2));
         color: var(--ag-ns-text, var(--text, inherit));
         font-size: 12.5px;
+        line-height: 1;
         font-family: inherit;
         outline: none;
-        transition: border-color 140ms ease;
+        box-sizing: border-box;
+        transition: border-color 140ms ease, background-color 140ms ease;
       }
-      .ctx-ext-input:focus,
-      .ctx-ext-select:focus {
+      .ctx-ext-input:focus {
         outline: none;
         box-shadow: none;
-        border-color: var(--ag-ns-border, rgba(127, 127, 127, 0.36));
+        border-color: var(--ag-ns-border-hover, rgba(127, 127, 127, 0.36));
+      }
+      .ctx-ext-select-trigger:focus-visible,
+      .ctx-ext-select-wrap.is-open .ctx-ext-select-trigger {
+        outline: none;
+        box-shadow: none;
+        border-color: var(--ag-ns-accent, #7c5cff);
+      }
+      .ctx-ext-select-wrap {
+        position: relative;
+        width: 100%;
+        margin: 0;
+        overflow: visible !important;
+      }
+      .ctx-ext-select-trigger {
+        appearance: none;
+        -webkit-appearance: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .ctx-ext-select-trigger:hover {
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 55%, var(--ag-ns-border, rgba(127, 127, 127, 0.32)));
+      }
+      .ctx-ext-select-value {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1 1 auto;
+      }
+      .ctx-ext-select-chevron {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        color: var(--ag-ns-muted, rgba(161, 161, 170, 0.9));
+        transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+      }
+      .ctx-ext-select-wrap.is-open .ctx-ext-select-chevron {
+        transform: rotate(180deg);
+        color: var(--ag-ns-accent, #7c5cff);
+      }
+      .ctx-ext-select-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        z-index: 80;
+        padding: 5px;
+        border-radius: 10px;
+        border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
+        background: var(--ag-ns-popover-bg, var(--ag-surface-elevated, #1f2028));
+        color: var(--ag-ns-text, var(--ag-text-primary, #f3f4f6));
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow: visible !important;
+      }
+      .ctx-ext-select-menu[hidden] {
+        display: none !important;
+      }
+      .ctx-ext-select-option {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        min-height: 32px;
+        margin: 0;
+        padding: 6px 9px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--ag-ns-text, var(--ag-text-primary, #f3f4f6));
+        font-size: 12.5px;
+        line-height: 1.25;
+        font-family: inherit;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        text-align: left;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+      .ctx-ext-select-option:hover,
+      .ctx-ext-select-option:focus-visible {
+        outline: none;
+        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 16%, transparent);
+      }
+      .ctx-ext-select-option.is-selected {
+        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 14%, transparent);
+        font-weight: 600;
+      }
+      .ctx-ext-select-check {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        color: var(--ag-ns-accent, #7c5cff);
+        opacity: 0;
+      }
+      .ctx-ext-select-option.is-selected .ctx-ext-select-check {
+        opacity: 1;
       }
       .ctx-ext-endpoint-preview {
         font-size: 11px;
@@ -426,6 +549,24 @@ const {
       .ctx-ext-btn-primary:hover:not(:disabled) {
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 88%, #ffffff);
       }
+      .ctx-ext-btn-applied,
+      .ctx-ext-btn-applied:disabled {
+        opacity: 1;
+        cursor: default;
+        border-color: color-mix(in srgb, #10b981 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.25)));
+        background: color-mix(in srgb, #10b981 14%, transparent);
+        color: #10b981;
+        font-weight: 600;
+      }
+      .ctx-ext-btn-idle,
+      .ctx-ext-btn-idle:disabled {
+        opacity: 0.56;
+        cursor: not-allowed;
+        border-color: var(--ag-ns-border, rgba(127, 127, 127, 0.24));
+        background: var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.08));
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.88));
+        font-weight: 500;
+      }
       .ctx-ext-btn-danger {
         color: #f87171;
         border-color: rgba(248, 113, 113, 0.28);
@@ -433,27 +574,153 @@ const {
       .ctx-ext-detect-box {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 9px;
         padding: 11px 12px;
         border-radius: 9px;
         border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.22));
         background: var(--ag-ns-card-bg, rgba(127, 127, 127, 0.05));
         overflow: visible !important;
       }
+      .ctx-ext-detect-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 0;
+      }
+      .ctx-ext-detect-search {
+        flex: 0 1 220px;
+        width: 220px;
+        max-width: 220px;
+        height: 32px;
+        margin: 0;
+        padding: 0 10px;
+        border-radius: 8px;
+        box-sizing: border-box;
+        line-height: 1;
+      }
+      .ctx-ext-detect-btn {
+        height: 32px;
+        margin: 0;
+        padding: 0 12px;
+        border-radius: 8px;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+      }
       .ctx-ext-detect-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-        gap: 6px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      @media (max-width: 560px) {
+        .ctx-ext-detect-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      .ctx-ext-model-chevron {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        display: block;
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.88));
+        transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms ease;
+      }
+      .ctx-ext-model-head:hover .ctx-ext-model-chevron {
+        color: var(--ag-ns-text, var(--text, inherit));
+      }
+      .ctx-ext-model-chevron.is-open {
+        transform: rotate(90deg);
+        color: var(--ag-ns-accent, #7c5cff);
+      }
+      .ctx-ext-btn-clear-all {
+        margin-left: auto;
+      }
+      .ctx-ext-model-quick-remove {
+        appearance: none;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
+        font-size: 16px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex: none;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+      .ctx-ext-model-quick-remove:hover {
+        color: #f87171;
+        background: color-mix(in srgb, #ef4444 12%, transparent);
+        border-color: color-mix(in srgb, #ef4444 30%, transparent);
       }
       .ctx-ext-detect-item {
         display: flex;
         align-items: center;
-        gap: 6px;
-        padding: 5px 8px;
-        border-radius: 6px;
-        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.16));
+        gap: 7px;
+        min-height: 32px;
+        padding: 6px 9px;
+        margin: 0;
+        border-radius: 7px;
+        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.18));
         font-size: 12px;
+        line-height: 1.25;
         cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+      .ctx-ext-detect-item:hover {
+        border-color: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.22)));
+        background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 6%, transparent);
+      }
+      .ctx-ext-detect-item-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        line-height: 16px;
+      }
+      .ctx-ext-detect-item input[type="checkbox"],
+      .ctx-ext-check input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        padding: 0;
+        border-radius: 5px;
+        border: 1.5px solid var(--ag-ns-border-strong, rgba(161, 161, 170, 0.48));
+        background: var(--ag-ns-input-bg, rgba(0, 0, 0, 0.2));
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background-color 140ms ease, border-color 140ms ease, transform 110ms ease;
+      }
+      .ctx-ext-detect-item input[type="checkbox"]:hover,
+      .ctx-ext-check input[type="checkbox"]:hover {
+        border-color: var(--ag-ns-accent, #7c5cff);
+      }
+      .ctx-ext-detect-item input[type="checkbox"]:checked,
+      .ctx-ext-check input[type="checkbox"]:checked {
+        border-color: var(--ag-ns-accent, #7c5cff);
+        background-color: var(--ag-ns-accent, #7c5cff);
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.4 6.2L4.9 8.7L9.6 3.5' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: 11px 11px;
+      }
+      .ctx-ext-detect-item .ctx-ext-brand-svg {
+        display: block;
+        flex: none;
       }
       .ctx-ext-models-list {
         display: flex;
@@ -561,7 +828,8 @@ const {
       .ctx-ext-check {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 7px;
+        line-height: 16px;
         cursor: pointer;
       }
       .ctx-ext-pricing-details {
@@ -611,8 +879,88 @@ const {
     let feedbackText = '';
     let feedbackTone = '';
     let saving = false;
+    let syncingModels = false;
     let loadedOnce = false;
     let loading = false;
+    let isDirty = false;
+    let hasAppliedOnce = false;
+    let userExplicitlyDisabledMaster = false;
+    let outsideClickCleanup = null;
+
+    function syncSaveButtonEl(btn) {
+      if (!btn) return;
+      if (saving) {
+        btn.disabled = true;
+        btn.className = 'ctx-ext-btn ctx-ext-btn-primary is-busy';
+        btn.setAttribute('data-apply-state', syncingModels ? 'syncing' : 'busy');
+        btn.textContent = syncingModels
+          ? trExt('extModels.btn.syncing', null, 'Syncing models…')
+          : trExt('extModels.btn.applying', null, 'Applying…');
+        btn.title = btn.textContent;
+        return;
+      }
+      if (loading) {
+        btn.disabled = true;
+        btn.className = 'ctx-ext-btn ctx-ext-btn-idle';
+        btn.setAttribute('data-apply-state', 'loading');
+        btn.textContent = trExt('extModels.btn.apply', null, 'Apply External Model Settings');
+        btn.title = trExt('extModels.btn.detecting', null, 'Loading…');
+        return;
+      }
+      if (feedbackTone === 'error') {
+        btn.disabled = false;
+        btn.className = 'ctx-ext-btn ctx-ext-btn-primary';
+        btn.setAttribute('data-apply-state', 'error');
+        btn.textContent = trExt('extModels.btn.apply', null, 'Apply External Model Settings');
+        btn.removeAttribute('title');
+        return;
+      }
+      if (!isDirty) {
+        if (draftConfig.enabled === true || hasAppliedOnce === true) {
+          btn.disabled = true;
+          btn.className = 'ctx-ext-btn ctx-ext-btn-applied';
+          btn.setAttribute('data-apply-state', 'applied');
+          btn.textContent = trExt('btn.appliedCheck', null, '✓ Applied');
+          btn.title = trExt('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
+          return;
+        }
+        btn.disabled = true;
+        btn.className = 'ctx-ext-btn ctx-ext-btn-idle';
+        btn.setAttribute('data-apply-state', 'clean-idle');
+        btn.textContent = trExt('extModels.btn.apply', null, 'Apply External Model Settings');
+        btn.title = trExt('btn.appliedHint', null, 'Settings are active. Modify any option to apply again.');
+        return;
+      }
+      btn.disabled = false;
+      btn.className = 'ctx-ext-btn ctx-ext-btn-primary';
+      btn.setAttribute('data-apply-state', 'dirty');
+      btn.textContent = trExt('extModels.btn.apply', null, 'Apply External Model Settings');
+      btn.removeAttribute('title');
+    }
+
+    function markDirtyInPlace() {
+      isDirty = true;
+      if (feedbackTone === 'ok') {
+        feedbackTone = '';
+        feedbackText = '';
+      }
+      const container = typeof getContainer === 'function' ? getContainer() : null;
+      const saveBtn = container?.querySelector?.('#ctx-ext-btn-save');
+      syncSaveButtonEl(saveBtn);
+      const fb = container?.querySelector?.('#ctx-ext-feedback');
+      if (fb && feedbackTone === '') {
+        fb.textContent = '';
+        fb.className = 'ctx-ext-feedback';
+      }
+    }
+
+    function markDirty() {
+      isDirty = true;
+      if (feedbackTone === 'ok') {
+        feedbackTone = '';
+        feedbackText = '';
+      }
+    }
 
     function ensureProviderDrafts() {
       const result = [];
@@ -701,6 +1049,10 @@ const {
     }
 
     function render() {
+      if (typeof outsideClickCleanup === 'function') {
+        try { outsideClickCleanup(); } catch { }
+        outsideClickCleanup = null;
+      }
       const container = typeof getContainer === 'function' ? getContainer() : null;
       if (!container) return;
       const doc = container.ownerDocument || document;
@@ -746,7 +1098,14 @@ const {
       masterSw.setAttribute('aria-label', trExt('extModels.title', null, 'External Models'));
       masterSw.addEventListener('click', () => {
         draftConfig.enabled = !draftConfig.enabled;
-        render();
+        userExplicitlyDisabledMaster = !draftConfig.enabled;
+        masterSw.setAttribute('aria-checked', String(Boolean(draftConfig.enabled)));
+        switchLbl.textContent = draftConfig.enabled
+          ? trExt('extModels.enabled', null, 'Enabled')
+          : trExt('extModels.disabled', null, 'Off');
+        const bannerEl = container.querySelector('#ctx-ext-ls-banner');
+        if (bannerEl) bannerEl.hidden = !draftConfig.enabled;
+        markDirtyInPlace();
       });
       switchWrap.appendChild(switchLbl);
       switchWrap.appendChild(masterSw);
@@ -838,6 +1197,7 @@ const {
           _unsaved: true
         });
         activeProviderKey = newId;
+        markDirty();
         render();
       });
       tabsBar.appendChild(addCustomBtn);
@@ -853,8 +1213,8 @@ const {
         const grid = doc.createElement('div');
         grid.className = 'ctx-ext-form-grid';
 
-        const makeField = (labelText, inputEl, wide = false) => {
-          const wrap = doc.createElement('label');
+        const makeField = (labelText, inputEl, wide = false, useDiv = false) => {
+          const wrap = doc.createElement(useDiv ? 'div' : 'label');
           wrap.className = 'ctx-ext-field' + (wide ? ' ctx-ext-field-wide' : '');
           const lbl = doc.createElement('span');
           lbl.className = 'ctx-ext-label';
@@ -867,32 +1227,143 @@ const {
         const nameInp = doc.createElement('input');
         nameInp.type = 'text';
         nameInp.className = 'ctx-ext-input';
+        nameInp.setAttribute('data-ext-field', 'provider-name');
         nameInp.value = cur.name || '';
-        nameInp.addEventListener('input', () => { cur.name = nameInp.value; });
+        nameInp.addEventListener('input', () => {
+          cur.name = nameInp.value;
+          markDirtyInPlace();
+        });
         grid.appendChild(makeField(trExt('extModels.field.providerName', null, 'Provider Name'), nameInp));
 
-        const protoSel = doc.createElement('select');
-        protoSel.className = 'ctx-ext-select';
         const protoChoices = cur._preset?.preset === 'openai'
           ? [['responses', 'OpenAI Responses'], ['chat', 'OpenAI Chat Completions']]
           : (cur._preset?.preset === 'claude'
             ? [['claude', 'Anthropic Messages']]
             : [['chat', 'OpenAI Chat Completions'], ['responses', 'OpenAI Responses'], ['claude', 'Anthropic Messages']]);
+        const curProtoChoice = protoChoices.find(([val]) => val === cur.protocol) || protoChoices[0];
+        const protoWrap = doc.createElement('div');
+        protoWrap.className = 'ctx-ext-select-wrap';
+        protoWrap.setAttribute('data-ext-protocol-select', 'true');
+
+        const protoTrigger = doc.createElement('button');
+        protoTrigger.type = 'button';
+        protoTrigger.id = 'ctx-ext-protocol-trigger';
+        protoTrigger.className = 'ctx-ext-select-trigger';
+        protoTrigger.setAttribute('role', 'combobox');
+        protoTrigger.setAttribute('aria-haspopup', 'listbox');
+        protoTrigger.setAttribute('aria-expanded', 'false');
+        protoTrigger.setAttribute('data-value', curProtoChoice[0]);
+
+        const protoValueEl = doc.createElement('span');
+        protoValueEl.className = 'ctx-ext-select-value';
+        protoValueEl.textContent = curProtoChoice[1];
+        protoTrigger.appendChild(protoValueEl);
+
+        const chevronSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        chevronSvg.setAttribute('viewBox', '0 0 16 16');
+        chevronSvg.setAttribute('fill', 'none');
+        chevronSvg.setAttribute('aria-hidden', 'true');
+        chevronSvg.classList.add('ctx-ext-select-chevron');
+        const chevronPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        chevronPath.setAttribute('d', 'M4.2 6.2L8 10L11.8 6.2');
+        chevronPath.setAttribute('stroke', 'currentColor');
+        chevronPath.setAttribute('stroke-width', '1.6');
+        chevronPath.setAttribute('stroke-linecap', 'round');
+        chevronPath.setAttribute('stroke-linejoin', 'round');
+        chevronSvg.appendChild(chevronPath);
+        protoTrigger.appendChild(chevronSvg);
+
+        const protoMenu = doc.createElement('div');
+        protoMenu.id = 'ctx-ext-protocol-menu';
+        protoMenu.className = 'ctx-ext-select-menu';
+        protoMenu.setAttribute('role', 'listbox');
+        protoMenu.hidden = true;
+
+        const closeProtoMenu = () => {
+          protoWrap.classList.remove('is-open');
+          protoTrigger.setAttribute('aria-expanded', 'false');
+          protoMenu.hidden = true;
+        };
+        const openProtoMenu = () => {
+          protoWrap.classList.add('is-open');
+          protoTrigger.setAttribute('aria-expanded', 'true');
+          protoMenu.hidden = false;
+        };
+
         for (const [val, text] of protoChoices) {
-          const opt = doc.createElement('option');
-          opt.value = val;
-          opt.textContent = text;
-          if (cur.protocol === val) opt.selected = true;
-          protoSel.appendChild(opt);
+          const optBtn = doc.createElement('button');
+          optBtn.type = 'button';
+          optBtn.className = 'ctx-ext-select-option' + (cur.protocol === val ? ' is-selected' : '');
+          optBtn.setAttribute('role', 'option');
+          optBtn.setAttribute('aria-selected', String(cur.protocol === val));
+          optBtn.setAttribute('data-value', val);
+          const optLabel = doc.createElement('span');
+          optLabel.textContent = text;
+          optBtn.appendChild(optLabel);
+          const checkSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          checkSvg.setAttribute('viewBox', '0 0 16 16');
+          checkSvg.setAttribute('fill', 'none');
+          checkSvg.setAttribute('aria-hidden', 'true');
+          checkSvg.classList.add('ctx-ext-select-check');
+          const checkPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+          checkPath.setAttribute('d', 'M3.5 8.2L6.6 11.3L12.6 5');
+          checkPath.setAttribute('stroke', 'currentColor');
+          checkPath.setAttribute('stroke-width', '1.8');
+          checkPath.setAttribute('stroke-linecap', 'round');
+          checkPath.setAttribute('stroke-linejoin', 'round');
+          checkSvg.appendChild(checkPath);
+          optBtn.appendChild(checkSvg);
+          optBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const changed = cur.protocol !== val;
+            cur.protocol = val;
+            if (cur._preset?.bases && cur._preset.bases[cur.protocol]) {
+              cur.baseUrl = cur._preset.bases[cur.protocol];
+            }
+            closeProtoMenu();
+            if (changed) markDirty();
+            render();
+          });
+          protoMenu.appendChild(optBtn);
         }
-        protoSel.addEventListener('change', () => {
-          cur.protocol = protoSel.value;
-          if (cur._preset?.bases && cur._preset.bases[cur.protocol]) {
-            cur.baseUrl = cur._preset.bases[cur.protocol];
-          }
-          render();
+
+        protoTrigger.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (protoMenu.hidden) openProtoMenu();
+          else closeProtoMenu();
         });
-        grid.appendChild(makeField(trExt('extModels.field.protocol', null, 'Protocol'), protoSel));
+        protoTrigger.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') {
+            closeProtoMenu();
+          } else if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
+            if (protoMenu.hidden) {
+              ev.preventDefault();
+              openProtoMenu();
+            }
+          }
+        });
+        const onDocOutside = (ev) => {
+          if (protoMenu.hidden) return;
+          const pathList = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+          if (protoWrap.contains(ev.target) || pathList.includes(protoWrap)) return;
+          closeProtoMenu();
+        };
+        const onDocEsc = (ev) => {
+          if (ev.key === 'Escape' && !protoMenu.hidden) {
+            closeProtoMenu();
+            protoTrigger.focus?.();
+          }
+        };
+        doc.addEventListener('pointerdown', onDocOutside, true);
+        doc.addEventListener('keydown', onDocEsc, true);
+        outsideClickCleanup = () => {
+          doc.removeEventListener('pointerdown', onDocOutside, true);
+          doc.removeEventListener('keydown', onDocEsc, true);
+        };
+
+        protoWrap.appendChild(protoTrigger);
+        protoWrap.appendChild(protoMenu);
+        grid.appendChild(makeField(trExt('extModels.field.protocol', null, 'Protocol'), protoWrap, false, true));
 
         const baseInp = doc.createElement('input');
         baseInp.type = 'url';
@@ -910,6 +1381,7 @@ const {
         baseInp.addEventListener('input', () => {
           cur.baseUrl = baseInp.value.trim();
           updateEndpointText();
+          markDirtyInPlace();
         });
         const baseWrap = makeField(trExt('extModels.field.baseUrl', null, 'API Base URL'), baseInp);
         baseWrap.appendChild(endpointPreview);
@@ -923,7 +1395,10 @@ const {
         keyInp.placeholder = cur._unsaved
           ? trExt('extModels.field.apiKeyPlaceholderNew', null, 'Enter API key')
           : trExt('extModels.field.apiKeyPlaceholderKeep', null, 'Leave blank to keep saved key');
-        keyInp.addEventListener('input', () => { cur.apiKey = keyInp.value.trim(); });
+        keyInp.addEventListener('input', () => {
+          cur.apiKey = keyInp.value.trim();
+          markDirtyInPlace();
+        });
         grid.appendChild(makeField(trExt('extModels.field.apiKey', null, 'API Key'), keyInp));
 
         panel.appendChild(grid);
@@ -977,6 +1452,7 @@ const {
                 cur.models.push({ ...pm, enabled: true });
               }
             }
+            markDirty();
             render();
           });
           toolbar.appendChild(resetPresetBtn);
@@ -1003,9 +1479,35 @@ const {
           cur.models = cur.models || [];
           cur.models.push(m);
           expandedModelKeys.add(`${cur._key}:${cur.models.length - 1}`);
+          markDirty();
           render();
         });
         toolbar.appendChild(addModelBtn);
+
+        const clearAllBtn = doc.createElement('button');
+        clearAllBtn.type = 'button';
+        clearAllBtn.id = 'ctx-ext-btn-clear-all';
+        clearAllBtn.className = 'ctx-ext-btn ctx-ext-btn-danger ctx-ext-btn-clear-all';
+        clearAllBtn.setAttribute('data-action', 'clear-all-models');
+        clearAllBtn.textContent = trExt('extModels.btn.clearAllModels', null, 'Remove All Models');
+        clearAllBtn.disabled = !(Array.isArray(cur.models) && cur.models.length > 0);
+        clearAllBtn.addEventListener('click', () => {
+          const list = Array.isArray(cur.models) ? cur.models : [];
+          if (list.length === 0) return;
+          for (const rm of list) {
+            if (rm && rm.slot != null) {
+              removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
+            }
+          }
+          cur.models = [];
+          const keyPrefix = `${cur._key}:`;
+          for (const ek of Array.from(expandedModelKeys)) {
+            if (String(ek).startsWith(keyPrefix)) expandedModelKeys.delete(ek);
+          }
+          markDirty();
+          render();
+        });
+        toolbar.appendChild(clearAllBtn);
 
         if (!cur._preset && cur._unsaved) {
           const delProvBtn = doc.createElement('button');
@@ -1015,6 +1517,7 @@ const {
           delProvBtn.addEventListener('click', () => {
             workingProviders = workingProviders.filter((x) => x._key !== cur._key);
             activeProviderKey = workingProviders[0]?._key || 'deepseek';
+            markDirty();
             render();
           });
           toolbar.appendChild(delProvBtn);
@@ -1032,41 +1535,81 @@ const {
             dBox.appendChild(errEl);
           } else {
             const dTop = doc.createElement('div');
-            dTop.className = 'ctx-ext-toolbar';
+            dTop.className = 'ctx-ext-detect-toolbar';
             const qInp = doc.createElement('input');
             qInp.type = 'search';
-            qInp.className = 'ctx-ext-input';
-            qInp.style.maxWidth = '220px';
+            qInp.className = 'ctx-ext-input ctx-ext-detect-search';
             qInp.placeholder = trExt('extModels.detect.search', null, 'Filter models…');
             qInp.value = detectState.query || '';
-            qInp.addEventListener('input', () => {
-              detectState.query = qInp.value;
-              render();
-            });
-            dTop.appendChild(qInp);
 
-            const filtered = detectState.entries.filter((item) => {
+            const dGrid = doc.createElement('div');
+            dGrid.className = 'ctx-ext-detect-grid';
+
+            const getFilteredEntries = () => detectState.entries.filter((item) => {
               if (!detectState.query) return true;
               return String(item.model?.id || '').toLowerCase().includes(detectState.query.toLowerCase());
             });
 
+            const renderDetectGrid = () => {
+              dGrid.replaceChildren();
+              for (const item of getFilteredEntries().slice(0, 60)) {
+                const mData = item.model;
+                const lbl = doc.createElement('label');
+                lbl.className = 'ctx-ext-detect-item';
+                const cb = doc.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = (cur.models || []).some((m) => m.id === mData.id);
+                cb.addEventListener('change', () => {
+                  if (cb.checked) {
+                    if (!cur.models.some((m) => m.id === mData.id)) {
+                      cur.models.push({ ...mData, enabled: true });
+                    }
+                  } else {
+                    const idx = cur.models.findIndex((m) => m.id === mData.id);
+                    if (idx >= 0) {
+                      const rm = cur.models[idx];
+                      if (rm.slot != null) removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
+                      cur.models.splice(idx, 1);
+                    }
+                  }
+                  markDirty();
+                  render();
+                });
+                const b = resolveBrandClient({ id: mData.id, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
+                lbl.appendChild(cb);
+                lbl.appendChild(createBrandSvgElement(doc, b, 14));
+                const sp = doc.createElement('span');
+                sp.className = 'ctx-ext-detect-item-label';
+                sp.textContent = mData.id;
+                lbl.appendChild(sp);
+                dGrid.appendChild(lbl);
+              }
+            };
+
+            qInp.addEventListener('input', () => {
+              detectState.query = qInp.value;
+              renderDetectGrid();
+            });
+            dTop.appendChild(qInp);
+
             const selAllBtn = doc.createElement('button');
             selAllBtn.type = 'button';
-            selAllBtn.className = 'ctx-ext-btn';
+            selAllBtn.className = 'ctx-ext-btn ctx-ext-detect-btn';
             selAllBtn.textContent = trExt('extModels.detect.selectAll', null, 'Select All');
             selAllBtn.addEventListener('click', () => {
-              for (const item of filtered) {
+              for (const item of getFilteredEntries()) {
                 if (!cur.models.some((m) => m.id === item.model.id)) {
                   cur.models.push({ ...item.model, enabled: true });
                 }
               }
+              markDirty();
               render();
             });
             dTop.appendChild(selAllBtn);
 
             const doneBtn = doc.createElement('button');
             doneBtn.type = 'button';
-            doneBtn.className = 'ctx-ext-btn';
+            doneBtn.className = 'ctx-ext-btn ctx-ext-detect-btn';
             doneBtn.textContent = trExt('extModels.detect.done', null, 'Done');
             doneBtn.addEventListener('click', () => {
               detectState = { providerKey: null, loading: false, query: '', entries: null, error: '' };
@@ -1075,38 +1618,7 @@ const {
             dTop.appendChild(doneBtn);
             dBox.appendChild(dTop);
 
-            const dGrid = doc.createElement('div');
-            dGrid.className = 'ctx-ext-detect-grid';
-            for (const item of filtered.slice(0, 60)) {
-              const mData = item.model;
-              const lbl = doc.createElement('label');
-              lbl.className = 'ctx-ext-detect-item';
-              const cb = doc.createElement('input');
-              cb.type = 'checkbox';
-              cb.checked = (cur.models || []).some((m) => m.id === mData.id);
-              cb.addEventListener('change', () => {
-                if (cb.checked) {
-                  if (!cur.models.some((m) => m.id === mData.id)) {
-                    cur.models.push({ ...mData, enabled: true });
-                  }
-                } else {
-                  const idx = cur.models.findIndex((m) => m.id === mData.id);
-                  if (idx >= 0) {
-                    const rm = cur.models[idx];
-                    if (rm.slot != null) removedRecords.push({ provider: cur.id, id: rm.id, slot: rm.slot });
-                    cur.models.splice(idx, 1);
-                  }
-                }
-                render();
-              });
-              const b = resolveBrandClient({ id: mData.id, preset: cur.preset, baseUrl: cur.baseUrl, protocol: cur.protocol });
-              lbl.appendChild(cb);
-              lbl.appendChild(createBrandSvgElement(doc, b, 14));
-              const sp = doc.createElement('span');
-              sp.textContent = mData.id;
-              lbl.appendChild(sp);
-              dGrid.appendChild(lbl);
-            }
+            renderDetectGrid();
             dBox.appendChild(dGrid);
           }
           panel.appendChild(dBox);
@@ -1141,7 +1653,23 @@ const {
             sw.addEventListener('click', (ev) => {
               ev.stopPropagation();
               m.enabled = !(m.enabled !== false);
-              render();
+              sw.setAttribute('aria-checked', String(m.enabled !== false));
+              const activePill = container.querySelector(`[data-provider-tab="${cur._key}"]`);
+              if (activePill) {
+                const enabledCnt = (cur.models || []).filter((item) => item.enabled !== false).length;
+                let cntEl = activePill.querySelector('.ctx-ext-provider-count');
+                if (enabledCnt > 0) {
+                  if (!cntEl) {
+                    cntEl = doc.createElement('span');
+                    cntEl.className = 'ctx-ext-provider-count';
+                    activePill.appendChild(cntEl);
+                  }
+                  cntEl.textContent = String(enabledCnt);
+                } else if (cntEl) {
+                  cntEl.remove();
+                }
+              }
+              markDirtyInPlace();
             });
             head.appendChild(sw);
 
@@ -1191,10 +1719,38 @@ const {
             meta.appendChild(tags);
             head.appendChild(meta);
 
-            const caret = doc.createElement('span');
-            caret.className = 'ctx-ext-label';
-            caret.textContent = isOpen ? '▾' : '▸';
-            head.appendChild(caret);
+            const quickRmBtn = doc.createElement('button');
+            quickRmBtn.type = 'button';
+            quickRmBtn.className = 'ctx-ext-model-quick-remove';
+            quickRmBtn.setAttribute('data-action', 'quick-remove-model');
+            const rmLabel = trExt('extModels.btn.removeModel', null, 'Remove Model');
+            quickRmBtn.setAttribute('aria-label', rmLabel);
+            quickRmBtn.title = rmLabel;
+            quickRmBtn.textContent = '×';
+            quickRmBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
+              cur.models.splice(idx, 1);
+              expandedModelKeys.delete(cardKey);
+              markDirty();
+              render();
+            });
+            head.appendChild(quickRmBtn);
+
+            const caretSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            caretSvg.setAttribute('viewBox', '0 0 16 16');
+            caretSvg.setAttribute('fill', 'none');
+            caretSvg.setAttribute('aria-hidden', 'true');
+            caretSvg.classList.add('ctx-ext-model-chevron');
+            if (isOpen) caretSvg.classList.add('is-open');
+            const caretPath = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            caretPath.setAttribute('d', 'M6 4L10 8L6 12');
+            caretPath.setAttribute('stroke', 'currentColor');
+            caretPath.setAttribute('stroke-width', '1.7');
+            caretPath.setAttribute('stroke-linecap', 'round');
+            caretPath.setAttribute('stroke-linejoin', 'round');
+            caretSvg.appendChild(caretPath);
+            head.appendChild(caretSvg);
 
             head.addEventListener('click', () => {
               if (expandedModelKeys.has(cardKey)) expandedModelKeys.delete(cardKey);
@@ -1218,6 +1774,7 @@ const {
               idInp.addEventListener('input', () => {
                 if (m.slot != null) m.upstreamId = idInp.value.trim();
                 else m.id = idInp.value.trim();
+                markDirtyInPlace();
               });
               mGrid.appendChild(makeField(trExt('extModels.field.modelId', null, 'Model ID'), idInp));
 
@@ -1225,7 +1782,10 @@ const {
               lblInp.type = 'text';
               lblInp.className = 'ctx-ext-input';
               lblInp.value = m.label || '';
-              lblInp.addEventListener('input', () => { m.label = lblInp.value; });
+              lblInp.addEventListener('input', () => {
+                m.label = lblInp.value;
+                markDirtyInPlace();
+              });
               mGrid.appendChild(makeField(trExt('extModels.field.displayName', null, 'Display Name'), lblInp));
 
               const ctxInp = doc.createElement('input');
@@ -1234,7 +1794,10 @@ const {
               ctxInp.className = 'ctx-ext-input';
               ctxInp.value = m.context || '';
               ctxInp.placeholder = '128000';
-              ctxInp.addEventListener('input', () => { m.context = ctxInp.value ? Number(ctxInp.value) : undefined; });
+              ctxInp.addEventListener('input', () => {
+                m.context = ctxInp.value ? Number(ctxInp.value) : undefined;
+                markDirtyInPlace();
+              });
               mGrid.appendChild(makeField(trExt('extModels.field.contextWindow', null, 'Context Window'), ctxInp));
 
               const outInp = doc.createElement('input');
@@ -1243,7 +1806,10 @@ const {
               outInp.className = 'ctx-ext-input';
               outInp.value = m.output || '';
               outInp.placeholder = '8192';
-              outInp.addEventListener('input', () => { m.output = outInp.value ? Number(outInp.value) : undefined; });
+              outInp.addEventListener('input', () => {
+                m.output = outInp.value ? Number(outInp.value) : undefined;
+                markDirtyInPlace();
+              });
               mGrid.appendChild(makeField(trExt('extModels.field.maxOutput', null, 'Max Output'), outInp));
 
               drawer.appendChild(mGrid);
@@ -1271,6 +1837,7 @@ const {
                   if (m.levels.length > 0 && !m.levels.includes(m.effort)) {
                     m.effort = m.levels.includes('high') ? 'high' : m.levels[0];
                   }
+                  markDirty();
                   render();
                 });
                 pillRow.appendChild(pBtn);
@@ -1287,7 +1854,10 @@ const {
                 const c = doc.createElement('input');
                 c.type = 'checkbox';
                 c.checked = Boolean(checked);
-                c.addEventListener('change', () => onChange(c.checked));
+                c.addEventListener('change', () => {
+                  onChange(c.checked);
+                  markDirtyInPlace();
+                });
                 l.appendChild(c);
                 const s = doc.createElement('span');
                 s.textContent = labelTxt;
@@ -1329,6 +1899,7 @@ const {
                 pInp.value = rateSrc[pk] != null ? String(rateSrc[pk]) : '';
                 pInp.addEventListener('input', () => {
                   m.pricing = { ...(m.pricing || baseRate || {}), [pk]: pInp.value === '' ? undefined : Number(pInp.value) };
+                  markDirtyInPlace();
                 });
                 pGrid.appendChild(makeField(trExt(pKey, null, pk), pInp));
               }
@@ -1345,6 +1916,7 @@ const {
                 if (m.slot != null) removedRecords.push({ provider: cur.id, id: m.id, slot: m.slot });
                 cur.models.splice(idx, 1);
                 expandedModelKeys.delete(cardKey);
+                markDirty();
                 render();
               });
               rowActions.appendChild(rmBtn);
@@ -1371,16 +1943,7 @@ const {
       const saveBtn = doc.createElement('button');
       saveBtn.type = 'button';
       saveBtn.id = 'ctx-ext-btn-save';
-      saveBtn.className = 'ctx-ext-btn ctx-ext-btn-primary';
-      saveBtn.disabled = saving || loading;
-      if (saveBtn.disabled) {
-        saveBtn.title = saving
-          ? trExt('extModels.btn.saving', null, 'Saving…')
-          : trExt('extModels.btn.detecting', null, 'Loading…');
-      }
-      saveBtn.textContent = saving
-        ? trExt('extModels.btn.saving', null, 'Saving…')
-        : trExt('extModels.btn.save', null, 'Save External Model Settings');
+      syncSaveButtonEl(saveBtn);
       saveBtn.addEventListener('click', () => { void save(); });
       footer.appendChild(saveBtn);
       container.appendChild(footer);
@@ -1399,7 +1962,11 @@ const {
           lsAttached = Boolean(res.lsAttached || res.connected);
           needsLsRestart = Boolean(res.needsLsRestart);
           removedRecords = [];
+          isDirty = false;
+          hasAppliedOnce = false;
+          userExplicitlyDisabledMaster = false;
           loadedOnce = true;
+          loading = false;
           syncWorkingFromConfig();
           render();
           try {
@@ -1414,9 +1981,14 @@ const {
     async function save() {
       if (saving || typeof callApi !== 'function') return;
       saving = true;
+      syncingModels = false;
       feedbackText = '';
       feedbackTone = '';
-      render();
+      // 开启计划内 LS 同步保护窗口，避免重启 LS 期间底栏误报红点「请求异常」
+      try { window.__AG_PLANNED_LS_SYNC_UNTIL__ = Math.max(Number(window.__AG_PLANNED_LS_SYNC_UNTIL__ || 0), Date.now() + 8000); } catch { }
+      const saveBtnNow = typeof getContainer === 'function' ? getContainer()?.querySelector?.('#ctx-ext-btn-save') : null;
+      if (saveBtnNow) syncSaveButtonEl(saveBtnNow);
+      else render();
       try {
         const providersToSave = [];
         for (const p of workingProviders) {
@@ -1464,6 +2036,17 @@ const {
           if (p.apiKey) entry.apiKey = p.apiKey;
           providersToSave.push(entry);
         }
+        // 防反直觉陷阱：若初始为关闭且用户未显式关闭总开关，却填了 API Key 或添加/启用了模型并点击应用，则自动一并开启总开关
+        const hasConfiguredIntent = providersToSave.some((entry) => {
+          if (entry.enabled === false) return false;
+          const wp = workingProviders.find((item) => item.id === entry.id);
+          const hasStoredOrNewKey = Boolean(entry.apiKey) || Boolean(wp && !wp._unsaved);
+          const hasEnabledModel = Array.isArray(entry.models) && entry.models.some((m) => m.enabled !== false);
+          return Boolean(entry.apiKey) || (hasStoredOrNewKey && hasEnabledModel);
+        });
+        if (!draftConfig.enabled && !userExplicitlyDisabledMaster && hasConfiguredIntent) {
+          draftConfig.enabled = true;
+        }
         const res = await callApi({
           save: {
             enabled: Boolean(draftConfig.enabled),
@@ -1472,27 +2055,44 @@ const {
           }
         });
         if (!res?.ok) throw new Error(res?.error || trExt('extModels.err.saveFailed', null, 'Save failed'));
+        if (res.lsRestartScheduled || res.lsRestarted) {
+          syncingModels = true;
+          try { window.__AG_PLANNED_LS_SYNC_UNTIL__ = Math.max(Number(window.__AG_PLANNED_LS_SYNC_UNTIL__ || 0), Date.now() + 6000); } catch { }
+          const curBtn = typeof getContainer === 'function' ? getContainer()?.querySelector?.('#ctx-ext-btn-save') : null;
+          if (curBtn) syncSaveButtonEl(curBtn);
+        }
         draftConfig = structuredClone(res.config);
         presets = Array.isArray(res.presets) ? res.presets : presets;
         prices = res.prices || prices;
         lsAttached = Boolean(res.lsAttached || res.connected);
         needsLsRestart = Boolean(res.needsLsRestart);
         removedRecords = [];
+        isDirty = false;
+        hasAppliedOnce = true;
+        userExplicitlyDisabledMaster = false;
         syncWorkingFromConfig();
-        feedbackTone = 'ok';
-        feedbackText = !res.modelsEnabled
-          ? trExt('extModels.msg.savedDisabled', null, 'Saved · External models disabled')
-          : (lsAttached
-            ? trExt('extModels.msg.savedConnected', null, 'Saved · Local API proxy active')
-            : trExt('extModels.msg.savedNeedRestart', null, 'Saved · Restart Language Server to apply'));
+        // 应用成功反馈直接体现在按钮本体（✓ 已应用 + disabled），左下角仅在失败报错时显示红字
+        feedbackTone = '';
+        feedbackText = '';
         try {
           window.dispatchEvent(new CustomEvent('cv:models-updated', { detail: res.brandMeta || buildBrandMetaFromDraft() }));
         } catch { }
+        // 主动通知宿主前端重拉 GetUserStatus 更新原生模型菜单，完成后再切换为 ✓ 已应用
+        if (typeof window.__AG_METER_REFRESH_HOST_MODELS__ === 'function') {
+          try {
+            await window.__AG_METER_REFRESH_HOST_MODELS__({
+              lsRestarted: Boolean(res.lsRestarted || res.lsRestartScheduled),
+              lsReady: Boolean(res.lsReady),
+              expectedLabels: buildBrandMetaFromDraft().map((item) => item.label)
+            });
+          } catch { }
+        }
       } catch (err) {
         feedbackTone = 'error';
         feedbackText = err?.message || trExt('extModels.err.saveFailed', null, 'Save failed');
       } finally {
         saving = false;
+        syncingModels = false;
         render();
       }
     }
@@ -1502,7 +2102,7 @@ const {
       render,
       save,
       setActiveProvider: (key) => { activeProviderKey = key; render(); },
-      getState: () => ({ enabled: draftConfig.enabled, activeProviderKey, lsAttached, needsLsRestart, providerCount: workingProviders.length })
+      getState: () => ({ enabled: draftConfig.enabled, activeProviderKey, lsAttached, needsLsRestart, isDirty, providerCount: workingProviders.length })
     };
   }
 
