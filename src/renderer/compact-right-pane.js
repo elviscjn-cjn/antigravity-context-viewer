@@ -193,7 +193,7 @@
       deferredMcpLabel: 'MCP 工具（延迟加载）',
       deferredSuffix: '未计入已占用',
       invMcpTools: 'MCP 工具',
-      invMemoryFiles: '记忆文件',
+      invMemoryFiles: '记忆文件 · 本机扫描',
       invDeferredMcp: 'MCP 工具（延迟加载）',
       invShowAll: '展开其余 {n} 项',
       fileViewerBack: '返回',
@@ -222,6 +222,7 @@
       detailDenomUsed: '分母：当前已用 {val}',
       detailSourceHostDb: '来源：官方分段',
       detailSourceReported: '来源：宿主实报',
+      detailSourceLocalScan: '本机扫描 · 未确认加载',
       detailSourceEstimated: '来源：本地估算',
       detailSourceUnaccounted: '来源：未归因残差',
       detailSourceDeferred: '来源：延迟加载',
@@ -380,7 +381,7 @@
       deferredMcpLabel: 'MCP 工具（延遲載入）',
       deferredSuffix: '未計入已佔用',
       invMcpTools: 'MCP 工具',
-      invMemoryFiles: '記憶檔案',
+      invMemoryFiles: '記憶檔案 · 本機掃描',
       invDeferredMcp: 'MCP 工具（延遲載入）',
       invShowAll: '展開其餘 {n} 項',
       fileViewerBack: '返回',
@@ -409,6 +410,7 @@
       detailDenomUsed: '分母：目前己用 {val}',
       detailSourceHostDb: '來源：官方分段',
       detailSourceReported: '來源：宿主實報',
+      detailSourceLocalScan: '本機掃描 · 未確認載入',
       detailSourceEstimated: '來源：本地估算',
       detailSourceUnaccounted: '來源：未歸因殘差',
       detailSourceDeferred: '來源：延遲載入',
@@ -567,7 +569,7 @@
       deferredMcpLabel: 'MCP tools (deferred)',
       deferredSuffix: 'not counted',
       invMcpTools: 'MCP tools',
-      invMemoryFiles: 'Memory files',
+      invMemoryFiles: 'Memory files · Local scan',
       invDeferredMcp: 'MCP tools (deferred)',
       invShowAll: 'Show {n} more',
       fileViewerBack: 'Back',
@@ -596,6 +598,7 @@
       detailDenomUsed: 'Denominator: used {val}',
       detailSourceHostDb: 'Source: host breakdown',
       detailSourceReported: 'Source: host reported',
+      detailSourceLocalScan: 'Local scan · not confirmed loaded',
       detailSourceEstimated: 'Source: local estimate',
       detailSourceUnaccounted: 'Source: unattributed residual',
       detailSourceDeferred: 'Source: deferred load',
@@ -1826,11 +1829,55 @@
           }
         } else if (low === 'rules') {
           // 官方 dbContext 中 "Rules" (user_rules) 即用户的记忆与规则文件
+          // 严格按 3 级优先级：1) 宿主非聚合 Rules.children -> 2) 会话 .db 实载 <RULE[...]> -> 3) 本机静态扫描（标注 local_scan）
           buckets.memoryFiles.tokens += tok;
-          buckets.memoryFiles.count += (envInv?.memoryFiles?.length || children.length || (tok > 0 ? 1 : 0));
           buckets.memoryFiles.hasData = true;
           buckets.memoryFiles.source = 'host_db';
-          if (Array.isArray(envInv?.memoryFiles) && envInv.memoryFiles.length > 0) {
+
+          const isAggregateRuleShell = children.length === 1
+            && /^(?:user_rules|rules)$/i.test(String(children[0]?.label || '').trim());
+          const specificHostChildren = isAggregateRuleShell
+            ? []
+            : children.filter(ch => String(ch?.label || '').trim().length > 0);
+          const dbLoadedRules = Array.isArray(input.dbContext?.loadedRules)
+            ? input.dbContext.loadedRules.filter(lr => lr && String(lr.label || '').trim().length > 0)
+            : [];
+
+          if (specificHostChildren.length > 0) {
+            buckets.memoryFiles.count = specificHostChildren.length;
+            for (const ch of specificHostChildren) {
+              const cn = String(ch?.label || '').trim();
+              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
+              buckets.memoryFiles.children.push({
+                key: `mem:db:${cn}`,
+                label: cn,
+                color: pal.memoryFiles,
+                tokens: ct,
+                count: 0,
+                source: 'host_db'
+              });
+            }
+          } else if (dbLoadedRules.length > 0) {
+            buckets.memoryFiles.count = dbLoadedRules.length;
+            for (const lr of dbLoadedRules) {
+              const cn = String(lr.label || '').trim();
+              const scopeRaw = String(lr.scope || '').trim();
+              const scopeMeta = scopeRaw && scopeRaw !== 'user' ? scopeRaw.replace(/^plugin:/, '') : '';
+              const ct = Math.round(toFiniteNonNeg(lr.tokens) ?? 0);
+              buckets.memoryFiles.children.push({
+                key: `mem:loaded:${scopeRaw || 'user'}:${cn}:${lr.itemId || ''}`,
+                label: cn,
+                meta: scopeMeta,
+                itemId: lr.itemId || '',
+                itemKind: lr.itemId ? 'memory' : '',
+                color: pal.memoryFiles,
+                tokens: ct,
+                count: 0,
+                source: 'host_db'
+              });
+            }
+          } else if (Array.isArray(envInv?.memoryFiles) && envInv.memoryFiles.length > 0) {
+            buckets.memoryFiles.count = envInv.memoryFiles.length;
             for (const mf of envInv.memoryFiles) {
               const scopeMeta = mf.scope && mf.scope !== 'user' ? mf.scope.replace(/^plugin:/, '') : '';
               buckets.memoryFiles.children.push({
@@ -1842,24 +1889,11 @@
                 color: pal.memoryFiles,
                 tokens: Math.round(toFiniteNonNeg(mf.estimatedTokens) ?? 0),
                 count: 0,
-                source: 'estimated'
+                source: 'local_scan'
               });
             }
-          } else if (children.length > 0) {
-            for (const ch of children) {
-              const cn = String(ch?.label || '').trim();
-              const ct = Math.round(toFiniteNonNeg(ch?.tokens) ?? 0);
-              if (cn) {
-                buckets.memoryFiles.children.push({
-                  key: `mem:db:${cn}`,
-                  label: cn,
-                  color: pal.memoryFiles,
-                  tokens: ct,
-                  count: 0,
-                  source: 'host_db'
-                });
-              }
-            }
+          } else {
+            buckets.memoryFiles.count += (children.length || (tok > 0 ? 1 : 0));
           }
         } else if (low === 'plugins' || low === 'subagents') {
           buckets.injection.tokens += tok;
@@ -2007,12 +2041,14 @@
       inventoryLists.push({
         key: 'memory_files',
         label: copy.invMemoryFiles,
+        source: 'local_scan',
         count: envInv.memoryFiles.length,
         items: envInv.memoryFiles.map((x) => ({
           itemId: x.itemId || '',
           name: x.name,
           meta: x.scope && x.scope !== 'user' ? x.scope.replace(/^plugin:/, '') : '',
-          tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0)
+          tokens: Math.round(toFiniteNonNeg(x.estimatedTokens) ?? 0),
+          source: 'local_scan'
         }))
       });
     }
@@ -6507,13 +6543,14 @@
     function sourceLabelOf(source, copy) {
       if (source === 'host_db') return copy.detailSourceHostDb;
       if (source === 'reported') return copy.detailSourceReported;
+      if (source === 'local_scan') return copy.detailSourceLocalScan;
       if (source === 'unaccounted') return copy.detailSourceUnaccounted;
       if (source === 'deferred') return copy.detailSourceDeferred;
       return copy.detailSourceEstimated;
     }
 
     function buildRenderSig(ctxModel, qModel) {
-      const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
+      const rSig = (ctxModel?.rows || []).map(r => `${r.key}:${r.tokens}:${r.count}:${r.children?.[0]?.source || ''}:${expandedKeys.has(r.key) ? 1 : 0}`).join('|');
       const dSig = (ctxModel?.deferredItems || []).map(d => `${d.key}:${d.tokens}`).join('|');
       const invSig = (ctxModel?.inventoryLists || []).map(it => `${it.key}:${it.count}:${expandedInvKeys.has(it.key) ? 1 : 0}:${expandedInvFullKeys.has(it.key) ? 1 : 0}`).join('|');
       const qSig = (qModel?.windows || []).map(w => [
@@ -6830,6 +6867,10 @@
           metaParts.push(fmtTpl(dTpl, { val: formatTokensDisplay(ctxModel.denomTokens, lang) }));
         }
         metaParts.push(sourceLabelOf(row.source, copy));
+        const hasLocalScanChildren = Array.isArray(row.children) && row.children.some(ch => ch?.source === 'local_scan');
+        if (hasLocalScanChildren && row.source !== 'local_scan') {
+          metaParts.push(sourceLabelOf('local_scan', copy));
+        }
         if (row.isScaledFromEstimate && row.rawTokens !== row.tokens) {
           metaParts.push(fmtTpl(copy.detailRawEstimateHint, { val: formatTokensDisplay(row.rawTokens, lang) }));
         }
@@ -6839,14 +6880,17 @@
         if (row.children && row.children.length > 0) {
           for (const ch of row.children) {
             const sub = mk('div', 'ag-cp-subrow');
+            if (ch.source) sub.setAttribute('data-cp-item-source', ch.source);
             const csw = mk('span', 'ag-cp-subrow-sw');
             csw.style.backgroundColor = ch.color;
             sub.appendChild(csw);
             const lblWrap = mk('span', 'ag-cp-subrow-label');
             const lblText = ch.count > 0 ? `${ch.label} (${ch.count})` : ch.label;
             lblWrap.appendChild(doc.createTextNode(lblText));
-            if (ch.meta) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', ch.meta));
-            lblWrap.title = ch.meta ? `${lblText} (${ch.meta})` : lblText;
+            const localScanTag = ch.source === 'local_scan' ? sourceLabelOf('local_scan', copy) : '';
+            const metaText = [ch.meta || '', localScanTag].filter(Boolean).join(' · ');
+            if (metaText) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', metaText));
+            lblWrap.title = metaText ? `${lblText} · ${metaText}` : lblText;
             sub.appendChild(lblWrap);
             sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens, lang)));
             sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
@@ -7313,6 +7357,12 @@
           tBtn.type = 'button';
           tBtn.setAttribute('data-testid', `ag-compact-inv-toggle-${inv.key}`);
           tBtn.setAttribute('aria-expanded', isInvOpen ? 'true' : 'false');
+          if (inv.source) {
+            tBtn.setAttribute('data-cp-inv-source', inv.source);
+            if (inv.source === 'local_scan') {
+              tBtn.title = sourceLabelOf('local_scan', copy);
+            }
+          }
           const left = mk('span', 'ag-cp-inv-left');
           left.appendChild(mk('span', 'ag-cp-caret', isInvOpen ? '▾' : '▸'));
           left.appendChild(doc.createTextNode(inv.label));
@@ -9637,12 +9687,25 @@
       if (!row?.children || row.children.length === 0) return null;
       const det = mk('div', 'ag-cp-detail');
       det.setAttribute('data-testid', `ag-popover-detail-${row.key}`);
+      const hasLocalScanChildren = row.children.some(ch => ch?.source === 'local_scan');
+      if (hasLocalScanChildren) {
+        const hintEl = mk('div', 'ag-cp-detail-meta', copy.detailSourceLocalScan);
+        hintEl.setAttribute('data-testid', `ag-popover-local-scan-${row.key}`);
+        det.appendChild(hintEl);
+      }
       for (const ch of row.children.slice(0, 8)) {
         const sub = mk('div', 'ag-cp-subrow');
+        if (ch.source) sub.setAttribute('data-cp-item-source', ch.source);
         const csw = mk('span', 'ag-cp-subrow-sw');
         csw.style.backgroundColor = ch.color || row.color;
         sub.appendChild(csw);
-        sub.appendChild(mk('span', 'ag-cp-subrow-label', ch.label));
+        const lblWrap = mk('span', 'ag-cp-subrow-label');
+        lblWrap.appendChild(doc.createTextNode(ch.label));
+        const localScanTag = ch.source === 'local_scan' ? copy.detailSourceLocalScan : '';
+        const metaText = [ch.meta || '', localScanTag].filter(Boolean).join(' · ');
+        if (metaText) lblWrap.appendChild(mk('span', 'ag-cp-subrow-meta', metaText));
+        lblWrap.title = metaText ? `${ch.label} · ${metaText}` : ch.label;
+        sub.appendChild(lblWrap);
         sub.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(ch.displayTokens ?? ch.tokens, lang)));
         sub.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(ch.pctOfDenom, { lang, dashWhenMissing: true })));
         if (typeof opts.onOpenContextItem === 'function') {
