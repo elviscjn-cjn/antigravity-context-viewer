@@ -637,3 +637,320 @@ test('会话文件受控预览: 追踪文本文件可读、大文件256KB截断�
   assert.deepEqual(liveDeny.json, ipcDeny);
   assert.equal(ipcDeny.errorCode, 'untracked_session_file');
 });
+
+test('Issue #292: 补齐全局 GEMINI.md、严格过滤 config.json 已禁用插件并精准失效缓存', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue292-env-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const geminiRoot = path.join(root, '.gemini');
+  const agDir = path.join(geminiRoot, 'antigravity');
+  const configDir = path.join(geminiRoot, 'config');
+  const demoPluginRules = path.join(configDir, 'plugins', 'demo-plugin', 'rules');
+  const boolOffPluginRules = path.join(configDir, 'plugins', 'bool-off-plugin', 'rules');
+  const enabledPluginRules = path.join(configDir, 'plugins', 'enabled-plugin', 'rules');
+  const unlistedPluginRules = path.join(configDir, 'plugins', 'unlisted-plugin', 'rules');
+
+  fs.mkdirSync(agDir, { recursive: true });
+  fs.mkdirSync(demoPluginRules, { recursive: true });
+  fs.mkdirSync(boolOffPluginRules, { recursive: true });
+  fs.mkdirSync(enabledPluginRules, { recursive: true });
+  fs.mkdirSync(unlistedPluginRules, { recursive: true });
+
+  // 最小复现：仅有 ~/.gemini/GEMINI.md（不创建 config/rules/）
+  const geminiMdPath = path.join(geminiRoot, 'GEMINI.md');
+  fs.writeFileSync(geminiMdPath, '# Global Memory\nGLOBAL_GEMINI_MD_CONTENT_292\n', 'utf8');
+  fs.writeFileSync(path.join(demoPluginRules, 'AGENTS.md'), '# Disabled Plugin Rule\nSHOULD_SKIP_DEMO\n', 'utf8');
+  fs.writeFileSync(path.join(boolOffPluginRules, 'AGENTS.md'), '# Bool Disabled Plugin Rule\nSHOULD_SKIP_BOOL\n', 'utf8');
+  fs.writeFileSync(path.join(enabledPluginRules, 'AGENTS.md'), '# Enabled Plugin Rule\nENABLED_PLUGIN_RULE\n', 'utf8');
+  fs.writeFileSync(path.join(unlistedPluginRules, 'AGENTS.md'), '# Unlisted Plugin Rule\nUNLISTED_PLUGIN_RULE\n', 'utf8');
+
+  const configPath = path.join(configDir, 'config.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    plugins: {
+      'demo-plugin': { enabled: false },
+      'bool-off-plugin': false,
+      'enabled-plugin': { enabled: true }
+    }
+  }, null, 2), 'utf8');
+
+  // 1. 首次扫描（走 agDir 缓存路径，不传 force）
+  const inv1 = collector.collectContextEnvInventory({ agDir });
+  const geminiItem = inv1.memoryFiles.find(m => m.name === 'GEMINI.md' && m.scope === 'user');
+  assert.ok(geminiItem && geminiItem.itemId, '必须包含全局 ~/.gemini/GEMINI.md');
+  const readGemini = collector.readContextInventoryItemById(geminiItem.itemId);
+  assert.equal(readGemini.ok, true, 'readContextInventoryItemById 必须能正常读取 GEMINI.md');
+  assert.match(readGemini.content, /GLOBAL_GEMINI_MD_CONTENT_292/);
+
+  assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:demo-plugin'), false, 'enabled: false 插件绝不可出现在 memoryFiles');
+  assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:bool-off-plugin'), false, '布尔值 false 插件绝不可出现在 memoryFiles');
+  assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:enabled-plugin'), true, 'enabled: true 插件必须保留');
+  assert.equal(inv1.memoryFiles.some(m => m.scope === 'plugin:unlisted-plugin'), true, 'config.json 未记录的默认插件必须保留');
+
+  // 2. 未修改配置时命中 30s 缓存
+  const invCached = collector.collectContextEnvInventory({ agDir });
+  assert.equal(invCached, inv1, '配置与 GEMINI.md 未变更时应命中 TTL 缓存');
+
+  // 3. 动态将 enabled-plugin 改为 enabled: false，不传 force: true 也能立即失效缓存并过滤
+  fs.writeFileSync(configPath, JSON.stringify({
+    plugins: {
+      'demo-plugin': { enabled: false },
+      'bool-off-plugin': false,
+      'enabled-plugin': { enabled: false }
+    }
+  }, null, 2), 'utf8');
+  const inv2 = collector.collectContextEnvInventory({ agDir });
+  assert.notEqual(inv2, inv1, '修改 config.json 后无需 force 必须立即失效缓存');
+  assert.equal(inv2.memoryFiles.some(m => m.scope === 'plugin:enabled-plugin'), false, '动态禁用后的插件必须立即过滤掉');
+  assert.equal(inv2.memoryFiles.some(m => m.scope === 'plugin:unlisted-plugin'), true, '未禁用插件仍应保留');
+
+  // 4. 动态修改 GEMINI.md 内容后无需 force: true 也能立即刷新字节数
+  fs.writeFileSync(geminiMdPath, '# Global Memory\nGLOBAL_GEMINI_MD_CONTENT_292\nEXTRA_UPDATED_LINE_FOR_FINGERPRINT\n', 'utf8');
+  const inv3 = collector.collectContextEnvInventory({ agDir });
+  assert.notEqual(inv3, inv2, '修改 GEMINI.md 后无需 force 必须立即失效缓存');
+  const updatedGemini = inv3.memoryFiles.find(m => m.name === 'GEMINI.md' && m.scope === 'user');
+  assert.ok(updatedGemini && updatedGemini.bytes > geminiItem.bytes);
+});
+
+test('Issue #292: 会话 .db 提取真实加载的 <RULE[...]> 明细、按权重分摊 Rules token 且重扫后仍可安全预览', (t) => {
+  const { DatabaseSync } = require('node:sqlite');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-issue292-db-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const geminiRoot = path.join(root, '.gemini');
+  const convDir = path.join(geminiRoot, 'antigravity', 'conversations');
+  const pluginRulesDir = path.join(geminiRoot, 'config', 'plugins', 'active-plug', 'rules');
+  const wsDir = path.join(root, 'sample-workspace');
+  fs.mkdirSync(convDir, { recursive: true });
+  fs.mkdirSync(pluginRulesDir, { recursive: true });
+  fs.mkdirSync(wsDir, { recursive: true });
+
+  const globalGeminiMd = path.join(geminiRoot, 'GEMINI.md');
+  const wsAgentsMd = path.join(wsDir, 'AGENTS.md');
+  const pluginMd = path.join(pluginRulesDir, 'PLUG_RULE.md');
+  fs.writeFileSync(globalGeminiMd, '# Global Rules\nDB_GLOBAL_GEMINI_MARKER\n', 'utf8');
+  fs.writeFileSync(wsAgentsMd, '# Workspace Rules\nDB_WORKSPACE_AGENTS_MARKER\n', 'utf8');
+  fs.writeFileSync(pluginMd, '# Plugin Rules\nDB_PLUGIN_RULE_MARKER\n', 'utf8');
+
+  // 最小 protobuf 编码辅助函数（严格匹配 extractStepMetaFromGenMetadataBlob 解析格式）
+  const encVarint = (num) => {
+    const out = [];
+    let v = BigInt(num);
+    while (v >= 0x80n) {
+      out.push(Number((v & 0x7fn) | 0x80n));
+      v >>= 7n;
+    }
+    out.push(Number(v));
+    return Buffer.from(out);
+  };
+  const encFieldVarint = (fn, val) => Buffer.concat([encVarint((fn << 3) | 0), encVarint(val)]);
+  const encFieldBytes = (fn, payload) => {
+    const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload), 'utf8');
+    return Buffer.concat([encVarint((fn << 3) | 2), encVarint(buf.length), buf]);
+  };
+
+  const rulesChild = Buffer.concat([encFieldBytes(1, 'user_rules'), encFieldVarint(3, 1001)]);
+  const rulesGroup = Buffer.concat([encFieldBytes(1, 'Rules'), encFieldVarint(4, 1001), encFieldBytes(5, rulesChild)]);
+  const chatGroup = Buffer.concat([encFieldBytes(1, 'Chat Messages'), encFieldVarint(4, 8999)]);
+  const breakdown = Buffer.concat([encFieldBytes(1, rulesGroup), encFieldBytes(1, chatGroup)]);
+  const ctxMeta = Buffer.concat([encFieldVarint(1, 10000), encFieldVarint(4, 200000), encFieldBytes(3, breakdown)]);
+  const field9 = encFieldBytes(10, ctxMeta);
+  const promptText = [
+    `<RULE[user_global]>${'G'.repeat(500)}</RULE[user_global]>`,
+    `<RULE[${wsAgentsMd}]>${'W'.repeat(300)}</RULE[${wsAgentsMd}]>`,
+    `<RULE[${pluginMd}]>${'P'.repeat(200)}</RULE[${pluginMd}]>`
+  ].join('\n');
+  const innerField1 = Buffer.concat([
+    field9 ? encFieldBytes(9, field9) : Buffer.alloc(0),
+    encFieldBytes(19, 'gemini-4-neon'),
+    encFieldBytes(21, 'Gemini 4 Neon'),
+    encFieldBytes(30, promptText)
+  ]);
+  const blob = Buffer.concat([encFieldBytes(1, innerField1), encFieldVarint(2, 1)]);
+
+  const cascadeId = 'issue292-conv-0001';
+  const dbPath = path.join(convDir, `${cascadeId}.db`);
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec('CREATE TABLE gen_metadata (id INTEGER PRIMARY KEY, data BLOB)');
+    db.prepare('INSERT INTO gen_metadata (data) VALUES (?)').run(blob);
+  } finally {
+    db.close();
+  }
+
+  const dbCtx = collector.readLatestDbContextForConversation(cascadeId, { geminiRoot });
+  assert.ok(dbCtx && Array.isArray(dbCtx.loadedRules), 'readLatestDbContextForConversation 必须返回 loadedRules');
+  assert.equal(dbCtx.loadedRules.length, 3);
+  assert.equal(dbCtx.loadedRules[0].label, 'GEMINI.md');
+  assert.equal(dbCtx.loadedRules[0].scope, 'user');
+  assert.equal(dbCtx.loadedRules[1].label, 'AGENTS.md');
+  assert.equal(dbCtx.loadedRules[1].scope, 'workspace');
+  assert.equal(dbCtx.loadedRules[2].label, 'PLUG_RULE.md');
+  assert.equal(dbCtx.loadedRules[2].scope, 'plugin:active-plug');
+
+  // 最大余数法分摊：整数之和精确等于 Rules 组总 token (1001)
+  const sumTok = dbCtx.loadedRules.reduce((s, r) => s + r.tokens, 0);
+  assert.equal(sumTok, 1001, '分摊后的整数 tokens 之和必须精确等于 Rules 总 token 数');
+  assert.ok(dbCtx.loadedRules[0].tokens > dbCtx.loadedRules[1].tokens && dbCtx.loadedRules[1].tokens > dbCtx.loadedRules[2].tokens);
+
+  // 通过 itemId 安全读取全局 GEMINI.md 与工作区 AGENTS.md
+  const rGlobal = collector.readContextInventoryItemById(dbCtx.loadedRules[0].itemId);
+  const rWs = collector.readContextInventoryItemById(dbCtx.loadedRules[1].itemId);
+  assert.equal(rGlobal.ok, true);
+  assert.match(rGlobal.content, /DB_GLOBAL_GEMINI_MARKER/);
+  assert.equal(rWs.ok, true);
+  assert.match(rWs.content, /DB_WORKSPACE_AGENTS_MARKER/);
+
+  // 即使随后执行 collectContextEnvInventory 重扫，已注册的工作区规则仍保持安全可读
+  collector.collectContextEnvInventory({ force: true, geminiRoot });
+  const rWsAfterRescan = collector.readContextInventoryItemById(dbCtx.loadedRules[1].itemId);
+  assert.equal(rWsAfterRescan.ok, true, 'contextEnvInventory 重扫后会话已加载工作区规则仍应可安全读取');
+  assert.match(rWsAfterRescan.content, /DB_WORKSPACE_AGENTS_MARKER/);
+});
+
+test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRules > 本机扫描 local_scan）及 21 语文案校验', () => {
+  const localEnvInventory = {
+    memoryFiles: [
+      { itemId: 'ctxfile_9999000011112222', name: 'local-only.md', scope: 'user', bytes: 400, estimatedTokens: 111 },
+      { itemId: 'ctxfile_9999000011113333', name: 'AGENTS.md', scope: 'plugin:other', bytes: 600, estimatedTokens: 167 }
+    ]
+  };
+
+  // 优先级 1：宿主 Rules.children 自带非聚合逐项明细，绝不混入未加载的本机扫描项
+  const m1 = compactPane.buildCompactContextModel({
+    lang: 'zh-CN',
+    usedTokens: 5000,
+    limitTokens: 100000,
+    dbContext: {
+      usedTokens: 5000,
+      maxTokens: 100000,
+      groups: [
+        { label: 'Chat Messages', tokens: 3500, children: [] },
+        { label: 'Rules', tokens: 1500, children: [{ label: 'host-rule-a.md', tokens: 900 }, { label: 'host-rule-b.md', tokens: 600 }] }
+      ],
+      loadedRules: [{ label: 'GEMINI.md', scope: 'user', tokens: 1500, bytes: 5000, itemId: 'ctxfile_aaaa1111bbbb2222' }]
+    },
+    envInventory: localEnvInventory
+  });
+  const mem1 = m1.rows.find(r => r.key === 'memoryFiles');
+  assert.equal(mem1.count, 2);
+  assert.deepEqual(mem1.children.map(c => c.label), ['host-rule-a.md', 'host-rule-b.md']);
+  assert.ok(mem1.children.every(c => c.source === 'host_db'));
+  assert.equal(mem1.children.some(c => c.label === 'local-only.md'), false);
+
+  // 优先级 2：宿主 Rules.children 为单一聚合壳 user_rules，但 dbContext.loadedRules 有实载明细
+  const m2 = compactPane.buildCompactContextModel({
+    lang: 'zh-CN',
+    usedTokens: 5000,
+    limitTokens: 100000,
+    dbContext: {
+      usedTokens: 5000,
+      maxTokens: 100000,
+      groups: [
+        { label: 'Chat Messages', tokens: 3500, children: [] },
+        { label: 'Rules', tokens: 1500, children: [{ label: 'user_rules', tokens: 1500 }] }
+      ],
+      loadedRules: [
+        { label: 'GEMINI.md', scope: 'user', tokens: 1000, bytes: 3200, itemId: 'ctxfile_aaaa1111bbbb2222' },
+        { label: 'AGENTS.md', scope: 'workspace', tokens: 500, bytes: 1600, itemId: 'ctxfile_cccc3333dddd4444' }
+      ]
+    },
+    envInventory: localEnvInventory
+  });
+  const mem2 = m2.rows.find(r => r.key === 'memoryFiles');
+  assert.equal(mem2.count, 2);
+  assert.deepEqual(mem2.children.map(c => [c.label, c.meta, c.itemId, c.source]), [
+    ['GEMINI.md', '', 'ctxfile_aaaa1111bbbb2222', 'host_db'],
+    ['AGENTS.md', 'workspace', 'ctxfile_cccc3333dddd4444', 'host_db']
+  ]);
+  assert.equal(mem2.children.some(c => c.label === 'local-only.md'), false);
+
+  // 优先级 3：无具体宿主明细且无 loadedRules 时退回本机扫描，子项标为 local_scan 并明确渲染「本机扫描 · 未确认加载」
+  const m3 = compactPane.buildCompactContextModel({
+    lang: 'zh-CN',
+    usedTokens: 5000,
+    limitTokens: 100000,
+    dbContext: {
+      usedTokens: 5000,
+      maxTokens: 100000,
+      groups: [
+        { label: 'Chat Messages', tokens: 3500, children: [] },
+        { label: 'Rules', tokens: 1500, children: [{ label: 'user_rules', tokens: 1500 }] }
+      ]
+    },
+    envInventory: localEnvInventory
+  });
+  const mem3 = m3.rows.find(r => r.key === 'memoryFiles');
+  assert.equal(mem3.count, 2);
+  assert.ok(mem3.children.every(c => c.source === 'local_scan'), '退回本机扫描时子项 source 必须为 local_scan');
+  const invMem = m3.inventoryLists.find(i => i.key === 'memory_files');
+  assert.ok(invMem && invMem.source === 'local_scan' && invMem.label === '记忆文件 · 本机扫描');
+
+  // 验证浮层 DOM 展开明细时子项明确渲染 local_scan 属性与「本机扫描 · 未确认加载」
+  const popNodes = [];
+  const makeNode = (tag) => {
+    const attrs = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      textContent: '',
+      title: '',
+      style: {},
+      tabIndex: -1,
+      children: [],
+      childNodes: [],
+      classList: { add: (...cs) => cs.forEach(c => classes.add(c)), contains: (c) => classes.has(c) },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      appendChild: (ch) => {
+        el.childNodes.push(ch);
+        if (ch && ch.tagName) el.children.push(ch);
+        return ch;
+      },
+      replaceChildren: (...kids) => { el.children = []; el.childNodes = []; kids.forEach(k => el.appendChild(k)); },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 200 })
+    };
+    popNodes.push(el);
+    return el;
+  };
+  const fakeDoc = {
+    head: null,
+    createElement: makeNode,
+    createTextNode: (txt) => ({ nodeType: 3, textContent: String(txt) }),
+    createDocumentFragment: () => makeNode('fragment')
+  };
+  const collectText = (n) => {
+    if (!n) return '';
+    if (n.nodeType === 3) return n.textContent || '';
+    const childTxt = (n.childNodes || []).map(collectText).join('');
+    return (n.textContent || '') + childTxt;
+  };
+  const panelEl = makeNode('div');
+  panelEl.ownerDocument = fakeDoc;
+  compactPane.renderCompactContextIntoNativePopover(panelEl, m3, {
+    document: fakeDoc,
+    expandedSet: new Set(['memoryFiles'])
+  });
+  const localScanSubrows = popNodes.filter(n => n.className === 'ag-cp-subrow' && n.getAttribute('data-cp-item-source') === 'local_scan');
+  assert.equal(localScanSubrows.length, 2, '退回本机扫描时 2 个子行都应标记 data-cp-item-source=local_scan');
+  assert.ok(localScanSubrows.every(n => collectText(n).includes('本机扫描 · 未确认加载')), '每个本机扫描子项必须明确渲染「本机扫描 · 未确认加载」');
+
+  // 验证 21 种语言均含 detailSourceLocalScan 与 invMemoryFiles 且不含圆括号
+  for (const lang of ['zh-CN', 'zh-TW', 'en']) {
+    const dVal = compactPane.COMPACT_I18N[lang].detailSourceLocalScan;
+    const iVal = compactPane.COMPACT_I18N[lang].invMemoryFiles;
+    assert.ok(dVal && !/[()（）]/.test(dVal), `COMPACT_I18N[${lang}].detailSourceLocalScan 必须存在且不含圆括号`);
+    assert.ok(iVal && !/[()（）]/.test(iVal), `COMPACT_I18N[${lang}].invMemoryFiles 必须存在且不含圆括号`);
+  }
+  const localesDir = path.join(__dirname, '..', 'src', 'renderer', 'locales');
+  for (const lf of fs.readdirSync(localesDir).filter(f => f.endsWith('.json')).sort()) {
+    const dict = JSON.parse(fs.readFileSync(path.join(localesDir, lf), 'utf8'));
+    const dVal = dict['compactRightPane.detailSourceLocalScan'];
+    const iVal = dict['compactRightPane.invMemoryFiles'];
+    assert.ok(dVal && !/[()（）]/.test(dVal), `${lf} 必须包含不含圆括号的 compactRightPane.detailSourceLocalScan`);
+    assert.ok(iVal && !/[()（）]/.test(iVal), `${lf} 必须包含不含圆括号的 compactRightPane.invMemoryFiles`);
+  }
+});
