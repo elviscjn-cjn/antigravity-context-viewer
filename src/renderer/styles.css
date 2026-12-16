@@ -558,6 +558,26 @@
       display: none !important;
     }
 
+    /* 纯精简模式双保险：未开启临时完整面板覆盖层时彻底封死宿主外壳与 #dock-aux-context-bar，并修复 :host([hidden]) 被 :host([data-dock="flow"|"aux"|"page"]) 覆盖的问题 */
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])),
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) #dock-aux-context-bar,
+    :host([data-display-mode="compact"]:not([data-compact-full-overlay="true"]):not([data-studio-stage-overlay="true"])) .panel-header-actions.is-merged-into-aux-bar,
+    :host([hidden]),
+    :host([data-collapsed-hidden="true"]) {
+      display: none !important;
+      visibility: hidden !important;
+      width: 0 !important;
+      height: 0 !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      overflow: hidden !important;
+      pointer-events: none !important;
+      -webkit-app-region: drag !important;
+    }
+
     /* 收起插件列时释放高度，工具条紧贴顶部不掉底、不留大块黑空白 */
     :host([data-dock="aux"][data-aux-collapsed="true"]) {
       flex: 0 0 auto !important;

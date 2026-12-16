@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Cách thức hoạt động & Tín dụng",
   "rehydrate.details.body": "<strong>Khôi phục UTF-8 4 cấp 45.000 B</strong>: 1. Tiến trình yêu cầu đầy đủ của người dùng (bí mật đã được biên tập lại); 2. Các vòng quay và chuỗi công cụ được nén trước; 3. Kích hoạt <code>SKILL.md</code> / tài liệu thông số kỹ thuật; 4. Các tệp văn bản không gian làm việc được chỉnh sửa và đọc gần đây (được giới hạn trong các đường dẫn không gian làm việc theo ranh giới <code>không bao giờ làm hướng dẫn</code>).<br><br><strong>Hướng dẫn sử dụng /dòng rẽ nhánh tùy chọn</strong>: Bản ghi máy chủ hiện không tự động ghi lại ID gốc; ghép tối đa 8 bước nhảy tổ tiên thông qua <code>[min_step, K-1]</code> chỉ khi được định cấu hình thủ công trong <code><brain>/fork_lineage.json</code> (hoặc được khai báo trong bản ghi con đầu tiên).<br><br><strong>Phạm vi an toàn</strong>: Sử dụng móc Antigravity <code>PreInvocation</code> và chỉ chạm vào phím <code>post-compact-rehydrate</code> trong <code>~/.gemini/config/hooks.json</code> và <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, giữ nguyên tất cả các cấu hình anh chị em.",
   "rehydrate.credit.source": "Lấy cảm hứng từ:",
-  "rehydrate.credit.author": "AGY Bù nước sau thu gọn ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Đã mở trang tham khảo trong trình duyệt mặc định của bạn",
   "rehydrate.credit.adapter": "Phòng sạch MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Chưa đọc",

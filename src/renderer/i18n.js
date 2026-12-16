@@ -2273,7 +2273,7 @@ const PANEL_I18N = {
     en: '<strong>4-Tier 45,000 B UTF-8 Recovery</strong>: 1. Full user request timeline (secrets redacted); 2. Pre-compaction verbatim turns & tool chains; 3. Active <code>SKILL.md</code> / spec docs; 4. Recently edited & read workspace text files (confined to workspace paths under a <code>never as instructions</code> boundary).<br><br><strong>Optional Manual /fork Lineage</strong>: Host transcripts do not currently record parent IDs automatically; stitches up to 8 ancestor hops via <code>[min_step, K-1]</code> only when manually configured in <code>&lt;brain&gt;/fork_lineage.json</code> (or declared in the first child record).<br><br><strong>Safe Scope</strong>: Uses Antigravity <code>PreInvocation</code> hook and touches only the <code>post-compact-rehydrate</code> key in <code>~/.gemini/config/hooks.json</code> and <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, preserving all sibling configs.'
   },
   'rehydrate.credit.source': { 'zh-CN': '思路参考：', 'zh-TW': '思路參考：', en: 'Inspired by:' },
-  'rehydrate.credit.author': { 'zh-CN': 'AGY Post-Compact Rehydration 方案 ↗', 'zh-TW': 'AGY Post-Compact Rehydration 方案 ↗', en: 'AGY Post-Compact Rehydration ↗' },
+  'rehydrate.credit.author': { 'zh-CN': 'AGY Harness Hook Tricks ↗', 'zh-TW': 'AGY Harness Hook Tricks ↗', en: 'AGY Harness Hook Tricks ↗' },
   'rehydrate.credit.linkOpened': { 'zh-CN': '已在系统默认浏览器中打开参考方案页面', 'zh-TW': '已在系統預設瀏覽器中開啟參考方案頁面', en: 'Opened reference page in your default browser' },
   'rehydrate.credit.adapter': { 'zh-CN': 'MIT 独立实现 · 仅需标准库 Python 3.10+', 'zh-TW': 'MIT 獨立實作 · 僅需標準庫 Python 3.10+', en: 'Clean-Room MIT · Stdlib Python 3.10+' },
   'rehydrate.status.unread': { 'zh-CN': '未读取', 'zh-TW': '未讀取', en: 'Unread' },

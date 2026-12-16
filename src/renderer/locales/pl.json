@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Jak to działa i kredyty",
   "rehydrate.details.body": "<strong>4-poziomowe odzyskiwanie 45 000 B UTF-8</strong>: 1. Harmonogram pełnego żądania użytkownika (tajemnice usunięte); 2. Dokładne zagęszczenie wstępne i łańcuchy narzędzi; 3. Aktywny <code>SKILL.md</code> / dokumentacja spec; 4. Ostatnio edytowane i czytane pliki tekstowe obszaru roboczego (ograniczone do ścieżek obszaru roboczego poniżej granicy <code>nigdy jako instrukcje</code>). <br><br><strong>Opcjonalny ręczny /fork Pochodzenie</strong>: Transkrypcje hosta nie rejestrują obecnie automatycznie identyfikatorów rodziców; łączy do 8 przeskoków przodków poprzez <code>[min_step, K-1]</code> tylko wtedy, gdy jest ręcznie skonfigurowany w <code><brain>/fork_lineage.json</code> (lub zadeklarowany w pierwszym rekordzie podrzędnym).<br><br><strong>Bezpieczny zakres</strong>: Używa haka Antigravity <code>PreInvocation</code> i dotyka tylko klawisza <code>post-compact-rehydrat</code> <code>~/.gemini/config/hooks.json</code> i <code>~/.gemini/config/hooks/rehydrat_after_compact.py</code>, zachowując wszystkie konfiguracje rodzeństwa.",
   "rehydrate.credit.source": "Zainspirowany:",
-  "rehydrate.credit.author": "Nawilżanie postkompaktowe AGY ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Otwarto stronę referencyjną w domyślnej przeglądarce",
   "rehydrate.credit.adapter": "Clean-Room MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Nieprzeczytane",

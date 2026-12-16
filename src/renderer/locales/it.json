@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Come funziona e crediti",
   "rehydrate.details.body": "<strong>Recupero UTF-8 a 4 livelli 45.000 B</strong>: 1. Cronologia completa delle richieste dell'utente (segreti oscurati); 2. Giri letterali di pre-compattazione e catene di utensili; 3. <code>SKILL.md</code> / spec documenti attivi; 4. File di testo dell'area di lavoro modificati e letti di recente (limitati ai percorsi dell'area di lavoro sotto un limite <code>mai come istruzioni</code>).<br><br><strong>Lineage manuale /fork facoltativo</strong>: le trascrizioni dell'host attualmente non registrano automaticamente gli ID genitore; unisce fino a 8 salti antenati tramite <code>[min_step, K-1]</code> solo quando configurato manualmente in <code><brain>/fork_lineage.json</code> (o dichiarato nel primo record figlio).<br><br><strong>Safe Scope</strong>: utilizza l'hook <code>PreInvocation</code> Antigravity e tocca solo il tasto <code>post-compact-rehydrated</code> in <code>~/.gemini/config/hooks.json</code> e <code>~/.gemini/config/hooks/rehydrated_after_compact.py</code>, preservando tutte le configurazioni di pari livello.",
   "rehydrate.credit.source": "Ispirato da:",
-  "rehydrate.credit.author": "AGY Reidratazione Post-compatta ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Pagina di riferimento aperta nel browser predefinito",
   "rehydrate.credit.adapter": "MIT per camere bianche · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Non letto",

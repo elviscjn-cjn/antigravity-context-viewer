@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Как это работает и кредиты",
   "rehydrate.details.body": "<strong>4-уровневое восстановление UTF-8 объемом 45 000 Б</strong>: 1. Полный график запросов пользователей (секреты удалены); 2. Дословные повороты и цепочки инструментов для предварительного уплотнения; 3. Активная документация <code>SKILL.md</code>/spec; 4. Недавно редактируемые и прочитанные текстовые файлы рабочей области (ограничены путями к рабочей области под границей <code>никогда как инструкции</code>).<br><br><strong>Необязательное руководство/вилка Lineage</strong>: Транскрипты хоста в настоящее время не записывают родительские идентификаторы автоматически; сшивает до 8 переходов к предкам через <code>[min_step, K-1]</code> только при ручной настройке в <code><brain>/fork_lineage.json</code> (или объявлении в первой дочерней записи).<br><br><strong>Безопасная область</strong>: использует перехватчик Antigravity <code>PreInvocate</code> и касается только клавиши <code>post-compact-reгидрат</code> <code>~/.gemini/config/hooks.json</code> и <code>~/.gemini/config/hooks/reгидрат_after_compact.py</code>, сохраняя все одноуровневые конфигурации.",
   "rehydrate.credit.source": "Вдохновлено:",
-  "rehydrate.credit.author": "AGY Посткомпактная регидратация ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Открыта справочная страница в браузере по умолчанию.",
   "rehydrate.credit.adapter": "Чистая комната MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Непрочитано",

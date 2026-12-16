@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "작동 원리 및 크레딧",
   "rehydrate.details.body": "<strong>4단계 45,000 B UTF-8 복구</strong>: 1. 전체 사용자 요청 타임라인 (민감 정보 마스킹); 2. 압축 직전 원문 대화 및 도구 체인; 3. 활성 <code>SKILL.md</code> / 사양 문서; 4. 최근 편집 및 조회한 워크스페이스 텍스트 파일 (<code>never as instructions</code> 경계 아래 워크스페이스 경로로 제한).<br><br><strong>선택적 수동 /fork 계보</strong>: 호스트 대화 기록은 현재 부모 ID를 자동 기록하지 않습니다. <code>&lt;brain&gt;/fork_lineage.json</code>에 수동 설정(또는 첫 하위 레코드에 선언)된 경우에만 <code>[min_step, K-1]</code>을 통해 최대 8단계 상위 노드를 연결합니다.<br><br><strong>안전 범위</strong>: Antigravity <code>PreInvocation</code> 훅을 사용하며 <code>~/.gemini/config/hooks.json</code>의 <code>post-compact-rehydrate</code> 키와 <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>만 수정하고 다른 모든 설정은 보존합니다.",
   "rehydrate.credit.source": "영감 출처:",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "기본 브라우저에서 참고 페이지를 열었습니다",
   "rehydrate.credit.adapter": "클린룸 MIT · 표준 라이브러리 Python 3.10+",
   "rehydrate.status.unread": "읽지 않음",

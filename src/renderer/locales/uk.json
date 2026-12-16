@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Як це працює та кредити",
   "rehydrate.details.body": "<strong>4-Tier 45,000 B UTF-8 Recovery</strong>: 1. Повна шкала часу запиту користувача (секрети відредаговано); 2. Попереднє ущільнення дослівних поворотів і інструментальних ланцюгів; 3. Активний <code>SKILL.md</code> / spec docs; 4. Нещодавно відредаговані та прочитані текстові файли робочої області (обмежено шляхами робочої області під межею <code>ніколи як інструкції</code>).<br><br><strong>Додатковий посібник /fork Lineage</strong>: стенограми хосту наразі не записують батьківські ідентифікатори автоматично; зшиває до 8 попередніх стрибків через <code>[min_step, K-1]</code>, лише якщо вручну налаштувати в <code><brain>/fork_lineage.json</code> (або оголошено в першому дочірньому записі).<br><br><strong>Безпечна область</strong>: використовує Antigravity хук <code>PreInvocation</code> і торкається лише <code>post-compact-rehydrate</code> ключ у <code>~/.gemini/config/hooks.json</code> та <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, зберігаючи всі однотипні конфігурації.",
   "rehydrate.credit.source": "Натхненний:",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Відкрито довідкову сторінку у вашому браузері за умовчанням",
   "rehydrate.credit.adapter": "Clean-Room MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Непрочитаний",

@@ -70,5 +70,5 @@
 
 ## 致谢与许可
 
-- 本功能的设计思路受社区方案 **AGY Post-Compact Rehydration**（`https://agy-rehydrate.pages.dev/`）启发，特此致谢。
+- 本功能的设计思路受社区方案 **AGY Harness Hook Tricks**（`https://agy-harness-hook-tricks.pages.dev/`）启发，特此致谢。
 - 本仓库中的 `rehydrate_after_compact.py`、`silent_turn_nudge.py` 脚本与本文档均由本项目按 **MIT License** 从零独立编写实现。

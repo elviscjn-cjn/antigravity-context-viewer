@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Nasıl Çalışır ve Krediler",
   "rehydrate.details.body": "<strong>4 Katmanlı 45.000 B UTF-8 Kurtarma</strong>: 1. Tam kullanıcı isteği zaman çizelgesi (gizli bilgiler düzeltildi); 2. Kelimenin tam anlamıyla ön sıkıştırma dönüşleri ve takım zincirleri; 3. Etkin <code>SKILL.md</code> / spesifikasyon belgeleri; 4. Yakın zamanda düzenlenmiş ve okunmuş çalışma alanı metin dosyaları (<code>hiçbir zaman talimat olarak değil</code> sınırı altında çalışma alanı yollarıyla sınırlıdır).<br><br><strong>İsteğe Bağlı Manuel /fork Kökeni</strong>: Ana bilgisayar transkriptleri şu anda ebeveyn kimliklerini otomatik olarak kaydetmemektedir; yalnızca <code><brain>/fork_lineage.json</code>'da manuel olarak yapılandırıldığında (veya ilk alt kayıtta bildirildiğinde) <code>[min_step, K-1]</code> yoluyla 8'e kadar ata atlamasını birleştirir.<br><br><strong>Güvenli Kapsam</strong>: Antigravity <code>PreInvation</code> kancasını kullanır ve yalnızca <code>post-compact-rehidrat</code> tuşuna dokunur <code>~/.gemini/config/hooks.json</code> ve <code>~/.gemini/config/hooks/rehidrat_after_compact.py</code>, tüm kardeş yapılandırmalarını koruyor.",
   "rehydrate.credit.source": "İlham veren:",
-  "rehydrate.credit.author": "AGY Kompakt Sonrası Rehidrasyon ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Referans sayfasını varsayılan tarayıcınızda açtınız",
   "rehydrate.credit.adapter": "Temiz Oda MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Okunmamış",

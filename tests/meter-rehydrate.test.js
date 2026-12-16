@@ -675,9 +675,15 @@ test('4. 测试模式强制路径隔离守卫：不解析到真实用户 ~/.gemi
 });
 
 test('5. 渲染层界面控制、推荐配置联动、白名单链接与三语完整性校验', async () => {
+  assert.equal(core.isValidExternalUrl('https://agy-harness-hook-tricks.pages.dev/'), true);
+  assert.equal(core.isValidExternalUrl('https://agy-harness-hook-tricks.pages.dev/rehydrate_after_compact.py'), false);
+  assert.equal(core.isValidExternalUrl('https://evil.example.com/agy-harness-hook-tricks.pages.dev'), false);
   assert.equal(core.isValidExternalUrl('https://agy-rehydrate.pages.dev/'), true);
   assert.equal(core.isValidExternalUrl('https://agy-rehydrate.pages.dev/rehydrate_after_compact.py'), false);
   assert.equal(core.isValidExternalUrl('https://evil.example.com/agy-rehydrate.pages.dev'), false);
+  assert.equal(rehydrate.REHYDRATE_AUTHOR_INFO.name, 'AGY Harness Hook Tricks');
+  assert.equal(rehydrate.REHYDRATE_AUTHOR_INFO.url, 'https://agy-harness-hook-tricks.pages.dev/');
+  assert.equal(rehydrate.REHYDRATE_AUTHOR_INFO.credit, '思路参考：AGY Harness Hook Tricks（本仓库脚本按 MIT 独立实现）');
 
   const templateHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'template.html'), 'utf8');
   const recRehydrateTag = templateHtml.match(/<input\b[^>]*\bid="chk-rec-rehydrate"[^>]*>/);

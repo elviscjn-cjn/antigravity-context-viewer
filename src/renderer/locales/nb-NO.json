@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Slik fungerer det og kreditering",
   "rehydrate.details.body": "<strong>4-trinns 45 000 B UTF-8-gjenoppretting</strong>: 1. Full tidslinje for brukerforespørsler (hemmeligheter sladdet); 2. Ordrette turer og verktøykjeder før komprimering; 3. Aktive <code>SKILL.md</code>- / spesifikasjonsdokumenter; 4. Nylig redigerte og leste tekstfiler i arbeidsområdet (begrenset til stier i arbeidsområdet under en <code>never as instructions</code>-grense).<br><br><strong>Valgfri manuell /fork-historikk</strong>: Vertsloggene registrerer foreløpig ikke overordnede ID-er automatisk; kobler sammen opptil 8 forfedreledd via <code>[min_step, K-1]</code> kun når det er manuelt konfigurert i <code>&lt;brain&gt;/fork_lineage.json</code> (eller deklarert i første underordnede oppføring).<br><br><strong>Trygt omfang</strong>: Bruker Antigravity <code>PreInvocation</code>-hook og endrer kun nøkkelen <code>post-compact-rehydrate</code> i <code>~/.gemini/config/hooks.json</code> samt <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, mens alle sideordnede konfigurasjoner bevares.",
   "rehydrate.credit.source": "Inspirert av:",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Åpnet referansesiden i standardnettleseren",
   "rehydrate.credit.adapter": "Clean-Room MIT · Standardbibliotek Python 3.10+",
   "rehydrate.status.unread": "Ulest",

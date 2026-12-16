@@ -1793,3 +1793,573 @@ test('v1.0.34 Item 10 专项验收：精简模式跨会话侧栏全面隔离、�
     try { fs.rmSync(runDir, { recursive: true, force: true }); } catch { }
   }
 });
+
+function buildCompactBrowserAuxTopbarHtml(cid) {
+  return `<!doctype html>
+<html lang="zh-CN" data-theme="dark" class="dark">
+<head>
+<meta charset="utf-8" />
+<title>Compact Mode + Aux Browser Sidebar Topbar Single-Line Regression</title>
+<style>
+  :root {
+    --background: #141416;
+    --foreground: #ececef;
+    --secondary: rgba(255, 255, 255, 0.08);
+    --secondary-foreground: #a1a1aa;
+    --muted: rgba(255, 255, 255, 0.06);
+    --muted-foreground: #8e8e98;
+    --border: rgba(255, 255, 255, 0.10);
+    --primary: #3b82f6;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #121214; color: var(--foreground);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  }
+  .app-shell {
+    display: flex; width: 100%; height: 100%; overflow: hidden;
+  }
+  .left-rail {
+    width: 224px; flex: 0 0 224px; background: #161618; border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; padding: 12px 10px; gap: 8px;
+  }
+  .rail-title {
+    font-size: 12px; font-weight: 600; color: #a1a1aa; padding: 4px 8px; letter-spacing: 0.02em;
+  }
+  .rail-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; color: #c8c8d0;
+  }
+  .rail-item.is-active {
+    background: rgba(255,255,255,0.08); color: #f4f4f6; font-weight: 500;
+  }
+  .agy-sheet {
+    flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; height: 100%; overflow: hidden;
+  }
+  .chat-pane {
+    flex: 1 1 0; min-width: 320px; display: flex; flex-direction: column;
+    background: #141416; border-right: 1px solid rgba(255,255,255,0.09); overflow: hidden;
+  }
+  .chat-titlebar {
+    height: 44px; flex: 0 0 44px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    background: #17171a;
+  }
+  .chat-breadcrumb {
+    display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto;
+    font-size: 13px; color: #d4d4d8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-breadcrumb .muted { color: #8e8e98; }
+  .chat-titlebar-actions {
+    display: flex; align-items: center; gap: 4px; flex: 0 0 auto; min-width: 0;
+  }
+  .native-hdr-btn {
+    appearance: none; height: 28px; min-width: 28px; padding: 0 8px;
+    border-radius: 7px; border: 1px solid transparent; background: transparent;
+    color: #b4b4bd; font: inherit; font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    flex: 0 0 auto; white-space: nowrap;
+  }
+  .native-hdr-btn:hover { background: rgba(255,255,255,0.07); color: #f4f4f6; }
+  .native-hdr-btn.is-icon { width: 28px; padding: 0; }
+  .chat-body {
+    flex: 1 1 auto; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .msg-user {
+    align-self: flex-end; max-width: 82%; padding: 10px 14px; border-radius: 12px;
+    background: #232328; border: 1px solid rgba(255,255,255,0.08); font-size: 13px; line-height: 1.55;
+  }
+  .msg-assistant {
+    align-self: flex-start; max-width: 92%; font-size: 13.5px; line-height: 1.65; color: #e4e4e7;
+  }
+  .msg-meta-pill {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 8px;
+    padding: 5px 10px; border-radius: 8px; background: rgba(34,197,94,0.10);
+    border: 1px solid rgba(34,197,94,0.28); color: #86efac; font-size: 11.5px;
+  }
+  .chat-composer {
+    margin: 0 18px 16px; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.10); background: #1c1c20;
+    color: #8e8e98; font-size: 13px;
+  }
+  .aux-sidebar {
+    width: 560px; flex: 0 0 560px; height: 100%; display: flex; flex-direction: column;
+    background: #18181b; min-width: 0;
+  }
+  .aux-sidebar[data-side-panel-open="false"] { display: none; }
+  .aux-focus-scope {
+    display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0;
+  }
+  .aux-strip {
+    height: 38px; flex: 0 0 38px; padding: 0 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.09); background: #1a1a1e;
+  }
+  .aux-strip-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .aux-tab {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+    border-radius: 7px; border: 1px solid rgba(255,255,255,0.10);
+    background: rgba(255,255,255,0.08); color: #f4f4f6; font-size: 12px; cursor: pointer;
+  }
+  .aux-body {
+    flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .browser-toolbar {
+    height: 38px; flex: 0 0 38px; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08); background: #141417;
+  }
+  .browser-url {
+    flex: 1 1 auto; height: 26px; padding: 0 10px; border-radius: 7px;
+    border: 1px solid rgba(255,255,255,0.10); background: #1e1e23;
+    color: #d4d4d8; font-size: 12px; display: flex; align-items: center;
+  }
+  .browser-viewport {
+    flex: 1 1 auto; padding: 24px; background: #111114; color: #d4d4d8;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .browser-card {
+    padding: 16px 18px; border-radius: 12px; background: #19191e;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .browser-card h3 { margin: 0 0 8px; font-size: 15px; color: #f4f4f6; }
+  .browser-card p { margin: 0; font-size: 12.5px; line-height: 1.6; color: #a1a1aa; }
+  .overview-drawer {
+    width: 320px; flex: 0 0 320px; height: 100%; overflow-y: auto;
+    border-left: 1px solid rgba(255,255,255,0.08); background: #17171a; padding: 12px;
+  }
+  .overview-drawer[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="left-rail" aria-label="Conversations">
+      <div class="rail-title">project-memory-test</div>
+      <div class="rail-item is-active"><span>精简模式顶栏防叠行回归</span></div>
+      <div class="rail-item"><span>内置浏览器侧栏共存检查</span></div>
+      <div class="rail-item"><span>AGY Harness Hook Tricks</span></div>
+    </nav>
+    <div class="agy-sheet" data-side-panel-maximized="false">
+      <main id="chat-pane" class="chat-pane" data-testid="conversation-view" data-cascade-id="${cid}">
+        <header id="chat-titlebar" class="chat-titlebar" data-testid="titlebar">
+          <div class="chat-breadcrumb">
+            <span class="muted">project-memory-test</span>
+            <span class="muted">/</span>
+            <span>精简模式打开右侧内置浏览器侧栏回归测试</span>
+          </div>
+          <div id="chat-titlebar-actions" class="chat-titlebar-actions shrink-0" data-testid="pane-titlebar-toolbar">
+            <button id="btn-native-overview" class="native-hdr-btn is-icon" type="button" data-testid="toggle-overview-panel" aria-label="Toggle overview panel" title="切换概览面板">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg>
+            </button>
+            <button id="btn-native-share" class="native-hdr-btn" type="button" aria-label="Share" title="Share">
+              <span>Share</span><span>↑</span>
+            </button>
+            <button id="btn-native-more" class="native-hdr-btn is-icon" type="button" aria-label="More options" title="More">⋮</button>
+          </div>
+        </header>
+        <section class="chat-body">
+          <div class="msg-user">精简模式下在右侧打开内置浏览器侧边栏时，聊天顶栏右上角绝不能漏出 ⇄ 精简模式 与 GitHub 图标叠成两行。</div>
+          <div class="msg-assistant">
+            已完成 <code>syncAuxContextBar()</code>、<code>syncAuxHeaderMerge()</code>、<code>ensureHostDocked()</code> 状态隔离与 <code>styles.css</code> 双保险封死，聊天顶栏仅保留单行水平居中对齐的原生操作按钮。
+            <div id="verify-status-pill" class="msg-meta-pill">✓ 顶栏单行对齐 · 零辅助栏按钮泄漏 · 右侧内置浏览器共存正常</div>
+          </div>
+        </section>
+        <div class="chat-composer">Ask anything...</div>
+      </main>
+
+      <aside id="browser-aux-sidebar" class="aux-sidebar" data-side-panel-open="true">
+        <div id="browser-aux-scope" class="aux-focus-scope" data-side-panel-focus-scope="true">
+          <div id="browser-aux-strip" class="aux-strip" data-side-panel-strip="true" data-active-tab-id="browser-live-1">
+            <div class="aux-strip-tabs">
+              <button id="native-browser-tab" class="aux-tab agy-aux-tab" type="button" role="tab" data-tab-id="browser-live-1" data-active="true" aria-selected="true">
+                <span>Browser</span>
+              </button>
+            </div>
+            <button id="btn-close-aux" class="native-hdr-btn is-icon" type="button" aria-label="Close side panel" title="Close">×</button>
+          </div>
+          <div id="browser-aux-body" class="aux-body" data-side-panel-body="true">
+            <div class="browser-toolbar">
+              <div class="browser-url">https://agy-harness-hook-tricks.pages.dev/</div>
+            </div>
+            <div class="browser-viewport">
+              <div class="browser-card">
+                <h3>内置浏览器侧边栏（右侧分栏已展开）</h3>
+                <p>当前处于精简模式（displayMode = compact）且历史停靠偏好为 dockPosition = aux。右侧侧边栏展开使 auxEl 存在且 dockFallbackReason 为空，用于验证聊天顶栏绝不会误触 syncAuxContextBar() / syncAuxHeaderMerge(true)。</p>
+              </div>
+              <div class="browser-card">
+                <h3>AGY Harness Hook Tricks</h3>
+                <p>Post-Compact Rehydration & Anti-Silence Progress Nudge 合集站预览视图。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <aside id="overview-panel-mock" class="overview-drawer" data-testid="overview-panel" hidden>
+        <div style="font-size:12px;font-weight:600;color:#d4d4d8;margin-bottom:8px;">Overview</div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    (function setupCompactAuxBrowserStub() {
+      const auxEl = document.getElementById('browser-aux-sidebar');
+      const ovEl = document.getElementById('overview-panel-mock');
+      const ovBtn = document.getElementById('btn-native-overview');
+      const closeAuxBtn = document.getElementById('btn-close-aux');
+      ovBtn.addEventListener('click', () => {
+        ovEl.hidden = !ovEl.hidden;
+      });
+      closeAuxBtn.addEventListener('click', () => {
+        auxEl.setAttribute('data-side-panel-open', 'false');
+      });
+      window.__setBrowserAuxOpen = (open) => {
+        auxEl.setAttribute('data-side-panel-open', open ? 'true' : 'false');
+      };
+      window.__persistedSettings = {
+        panelLanguage: 'zh-CN',
+        panelDockMode: 'aux',
+        dockPosition: 'aux',
+        auxCoexistMode: 'tab',
+        displayMode: 'compact',
+        dualModeShowcaseV1017Seen: true,
+        compactModeToggleGuideSeen: true,
+        uiPreferences: {
+          displayMode: 'compact',
+          dualModeShowcaseV1017Seen: true,
+          compactModeToggleGuideSeen: true
+        }
+      };
+      const nowMs = Date.now();
+      window.__APP_CONFIG__ = { csrfToken: 'compact-aux-topbar-csrf' };
+      window.contextMeterAPI = {
+        getSettings: async () => JSON.parse(JSON.stringify(window.__persistedSettings)),
+        saveSettings: async (patch) => {
+          if (patch && typeof patch === 'object') {
+            Object.assign(window.__persistedSettings, patch);
+            if (patch.uiPreferences) Object.assign(window.__persistedSettings.uiPreferences, patch.uiPreferences);
+          }
+          return { ok: true, uiPreferences: window.__persistedSettings.uiPreferences };
+        },
+        scan: async () => ({
+          ok: true,
+          data: {
+            found: true,
+            cascadeId: '${cid}',
+            title: '精简模式顶栏防叠行回归',
+            model: 'gemini-4-neon-high',
+            contextUsed: 186000,
+            contextLimit: 512000,
+            inputTokens: 186000,
+            outputTokens: 5200,
+            cacheReadTokens: 148000,
+            turns: 5,
+            steps: 12
+          }
+        }),
+        getSessionTimeline: async () => ({
+          ok: true,
+          data: {
+            cascadeId: '${cid}',
+            revision: 2,
+            turns: [{
+              stepIndex: 1, turnIndex: 1, timestampMs: nowMs - 45000,
+              model: 'gemini-4-neon-high', inputTokens: 186000, outputTokens: 5200,
+              cacheReadTokens: 148000, contextLimit: 512000
+            }],
+            contextFromDb: { groups: [] }
+          }
+        }),
+        getQuota: async () => ({
+          ok: true,
+          data: {
+            accountEmail: 'elvis@example.com',
+            windows: [
+              { windowKey: '5h', label: '5h', remainingPct: 78, resetAtMs: nowMs + 3 * 3600 * 1000 },
+              { windowKey: '7d', label: '7d', remainingPct: 86, resetAtMs: nowMs + 5 * 86400 * 1000 }
+            ]
+          }
+        }),
+        getUnlockStatus: async () => ({ ok: true, supported: false }),
+        getPricingConfig: async () => ({ ok: true, pricing: {} }),
+        getUsageAnalytics: async () => ({ ok: true, totals: {}, daily: [] }),
+        onUpdate: () => () => {}
+      };
+    })();
+  </script>
+  <script src="/meter-core.js"></script>
+  <script src="/meter-renderer.js"></script>
+</body>
+</html>`;
+}
+
+test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#dock-aux-context-bar 彻底隐藏、零按钮泄漏且聊天顶栏严格单行对齐', async () => {
+  const browserExe = findBrowserExecutable();
+  assert.ok(browserExe, '缺少本机 Chrome/Edge，无法执行真实 Chromium 验证');
+
+  const tmpRoot = getSafeTmpRoot();
+  const runDir = path.join(tmpRoot, `run-compact-aux-topbar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  const userDataDir = path.join(runDir, 'chrome-profile-compact-topbar');
+  const tmpRendererBundlePath = path.join(runDir, 'meter-renderer-compact-topbar.js');
+  const screenshotOutPath = process.env.AG_COMPACT_TOPBAR_SCREENSHOT_PATH || '';
+
+  fs.mkdirSync(userDataDir, { recursive: true });
+  buildRenderer({ targetFile: tmpRendererBundlePath });
+  const tempRendererCode = fs.readFileSync(tmpRendererBundlePath, 'utf8');
+
+  const cid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  let server = null;
+  let browser = null;
+
+  try {
+    server = http.createServer((req, res) => {
+      if (req.url === '/compact-aux-topbar' || req.url.startsWith('/c/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(buildCompactBrowserAuxTopbarHtml(cid));
+      } else if (req.url === '/meter-core.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end(CORE_CODE);
+      } else if (req.url === '/meter-renderer.js') {
+        res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+        res.end(tempRendererCode);
+      } else {
+        res.writeHead(404);
+        res.end('not found');
+      }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    browser = await launchHeadlessChrome(`${baseUrl}/c/${cid}`, userDataDir, {
+      width: 1360,
+      height: 820,
+      deviceScaleFactor: 2
+    });
+    const cdp = browser.cdp;
+
+    const bootDeadline = Date.now() + 10000;
+    let bootReady = false;
+    while (Date.now() < bootDeadline) {
+      bootReady = await cdp.evaluate(`Boolean(window.__AGContextMeter && document.getElementById('ag-context-meter')?.shadowRoot)`);
+      if (bootReady) break;
+      await new Promise(r => setTimeout(r, 120));
+    }
+    assert.equal(bootReady, true, '渲染器应在真实 Chromium 中成功启动');
+
+    // 1. 复现现场：先在 full + aux 态让 .panel-header-actions 合入 #dock-aux-context-bar，再切入 compact 模式且右侧内置浏览器侧边栏持续展开
+    // 并人为将 #ag-context-meter 停留在聊天顶栏动作区内 (data-dock="flow") 后反复触发 syncAuxContextBar / syncAuxHeaderMerge(true) / ensureHostDocked / DOM 巡检
+    const compactState = await cdp.evaluate(`
+      (async () => {
+        const api = window.__AGContextMeter;
+        const host = document.getElementById('ag-context-meter');
+        const sr = host.shadowRoot;
+        const actionsBar = document.getElementById('chat-titlebar-actions');
+
+        // 先激活一次 full + aux 合并态，确保测到从完整模式切到精简模式的归位闭环
+        window.__setBrowserAuxOpen(true);
+        api.setDisplayMode('full', { persist: false });
+        api.setDockPosition('aux', { persist: false });
+        api.syncAuxContextBarForTest();
+        await new Promise(r => setTimeout(r, 140));
+
+        // 切入精简模式并保持右侧内置浏览器侧边栏展开
+        api.setDisplayMode('compact', { persist: false });
+        window.__setBrowserAuxOpen(true);
+
+        // 模拟真实 Bug 现场：宿主 #ag-context-meter 留在聊天顶栏动作组内 (data-dock="flow")
+        const shareBtn = document.getElementById('btn-native-share');
+        if (host.parentElement !== actionsBar) {
+          actionsBar.insertBefore(host, shareBtn);
+        }
+        host.setAttribute('data-dock', 'flow');
+
+        // 反复触发所有可能把 aux bar 召回的同步入口
+        api.syncAuxContextBarForTest();
+        api.syncAuxHeaderMergeForTest(true);
+        api.ensureHostDockedForTest();
+        api.flushHostDomMutationCheckForTest();
+        window.dispatchEvent(new Event('resize'));
+        await new Promise(r => setTimeout(r, 220));
+
+        const bar = sr.getElementById('dock-aux-context-bar');
+        const panel = sr.getElementById('panel');
+        const switchBtn = sr.getElementById('btn-panel-switch-compact');
+        const ghBtn = sr.getElementById('btn-github-repo');
+        const panelActions = sr.querySelector('.panel-header-actions');
+
+        const hostCs = getComputedStyle(host);
+        const barCs = bar ? getComputedStyle(bar) : null;
+        const hostRect = host.getBoundingClientRect();
+        const barRect = bar ? bar.getBoundingClientRect() : { width: 0, height: 0 };
+        const switchRect = switchBtn ? switchBtn.getBoundingClientRect() : { width: 0, height: 0 };
+        const ghRect = ghBtn ? ghBtn.getBoundingClientRect() : { width: 0, height: 0 };
+
+        // 测量聊天顶栏右侧动作区所有可见子元素是否严格处于同一水平行（中心 Y 偏差 <= 1px）
+        const visibleTopbarItems = Array.from(actionsBar.children)
+          .filter((el) => {
+            const cs = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            return {
+              id: el.id || el.tagName.toLowerCase(),
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              width: r.width,
+              height: r.height,
+              centerY: (r.top + r.bottom) / 2,
+              flexShrink: cs.flexShrink,
+              whiteSpace: cs.whiteSpace,
+              alignSelf: cs.alignSelf
+            };
+          });
+
+        const centersY = visibleTopbarItems.map(i => i.centerY);
+        const maxCenterYDiff = centersY.length >= 2
+          ? Math.max(...centersY) - Math.min(...centersY)
+          : 0;
+
+        // 检查相邻按钮零重叠、零换行
+        let maxOverlapPx = 0;
+        const sortedByLeft = [...visibleTopbarItems].sort((a, b) => a.left - b.left);
+        for (let i = 1; i < sortedByLeft.length; i++) {
+          const overlap = sortedByLeft[i - 1].right - sortedByLeft[i].left;
+          if (overlap > maxOverlapPx) maxOverlapPx = overlap;
+        }
+
+        const titlebarRect = document.getElementById('chat-titlebar').getBoundingClientRect();
+        const actionsRect = actionsBar.getBoundingClientRect();
+        const modeToggle = document.getElementById('ag-overview-mode-toggle-btn');
+
+        return {
+          displayModeAttr: host.getAttribute('data-display-mode'),
+          hostHidden: Boolean(host.hidden),
+          hostDisplay: hostCs.display,
+          hostRect: { w: hostRect.width, h: hostRect.height },
+          barHidden: Boolean(bar && bar.hidden),
+          barDisplay: barCs ? barCs.display : null,
+          barRect: { w: barRect.width, h: barRect.height },
+          actionsInPanelHeader: Boolean(panelActions && panel && panel.contains(panelActions)),
+          actionsHasMergedClass: Boolean(panelActions && panelActions.classList.contains('is-merged-into-aux-bar')),
+          switchBtnVisible: switchRect.width > 0 && switchRect.height > 0,
+          ghBtnVisible: ghRect.width > 0 && ghRect.height > 0,
+          modeToggleMounted: Boolean(modeToggle && actionsBar.contains(modeToggle)),
+          visibleTopbarItems,
+          maxCenterYDiff,
+          maxOverlapPx,
+          actionsHeight: actionsRect.height,
+          titlebarHeight: titlebarRect.height
+        };
+      })();
+    `);
+
+    assert.equal(compactState.displayModeAttr, 'compact', '纯精简模式下 :host 必须保持 data-display-mode="compact"');
+    assert.equal(compactState.hostHidden, true, '纯精简模式下 host.hidden 必须为 true');
+    assert.equal(compactState.hostDisplay, 'none', 'CSS 双保险必须确保纯精简模式下 #ag-context-meter 的 computed display 为 none（不得被 data-dock="flow" 覆盖）');
+    assert.equal(compactState.barHidden, true, '纯精简模式 + 右侧内置浏览器侧边栏展开时 #dock-aux-context-bar 必须严格 hidden=true');
+    assert.equal(compactState.barDisplay, 'none', '#dock-aux-context-bar 的 computed display 必须严格为 none');
+    assert.equal(compactState.barRect.w, 0, '#dock-aux-context-bar 宽度必须为 0');
+    assert.equal(compactState.barRect.h, 0, '#dock-aux-context-bar 高度必须为 0');
+    assert.equal(compactState.actionsInPanelHeader, true, '.panel-header-actions 必须归位回 #panel 内');
+    assert.equal(compactState.actionsHasMergedClass, false, '.panel-header-actions 必须移除 is-merged-into-aux-bar 类');
+    assert.equal(compactState.switchBtnVisible, false, '聊天顶栏严禁泄漏可见的 #btn-panel-switch-compact（⇄ 精简模式）');
+    assert.equal(compactState.ghBtnVisible, false, '聊天顶栏严禁泄漏可见的 #btn-github-repo（GitHub 图标）');
+    assert.equal(compactState.modeToggleMounted, true, '聊天顶栏右侧动作区应正常挂载 #ag-overview-mode-toggle-btn');
+    assert.ok(compactState.visibleTopbarItems.length >= 4, `聊天顶栏右侧应存在完整单行按钮组，实测 ${compactState.visibleTopbarItems.length} 个`);
+    assert.ok(compactState.maxCenterYDiff <= 1.0, `聊天顶栏右侧动作按钮必须严格处于同一水平行（中心 Y 偏差 <= 1px），实测 ${compactState.maxCenterYDiff.toFixed(2)}px: ${JSON.stringify(compactState.visibleTopbarItems)}`);
+    assert.ok(compactState.maxOverlapPx <= 0.5, `聊天顶栏按钮间不得相互重叠，实测重叠 ${compactState.maxOverlapPx.toFixed(2)}px`);
+    assert.ok(compactState.actionsHeight <= compactState.titlebarHeight + 0.5, `聊天顶栏动作区不得折成两行撑高顶栏: actions=${compactState.actionsHeight}px, titlebar=${compactState.titlebarHeight}px`);
+
+    // 如指定截图导出路径，在此真实修复后状态下导出 2x 高清实机验证图
+    if (screenshotOutPath) {
+      await new Promise(r => setTimeout(r, 150));
+      await cdp.screenshotClip(null, screenshotOutPath);
+    }
+
+    // 2. 生命周期验证：精简模式下打开临时完整面板浮层 -> 正常可用 -> 关闭后立刻恢复零泄漏
+    const overlayCycle = await cdp.evaluate(`
+      (async () => {
+        const api = window.__AGContextMeter;
+        const host = document.getElementById('ag-context-meter');
+        const sr = host.shadowRoot;
+        const bar = sr.getElementById('dock-aux-context-bar');
+
+        api.toggleCompactFullPanelOverlayForTest(true);
+        await new Promise(r => setTimeout(r, 140));
+        const openSnap = {
+          overlayAttr: host.getAttribute('data-compact-full-overlay'),
+          displayModeAttr: host.getAttribute('data-display-mode'),
+          hostHidden: Boolean(host.hidden),
+          hostDisplay: getComputedStyle(host).display,
+          panelVisible: !sr.getElementById('panel').hidden
+        };
+
+        api.toggleCompactFullPanelOverlayForTest(false);
+        await new Promise(r => setTimeout(r, 140));
+        const closeSnap = {
+          overlayAttr: host.getAttribute('data-compact-full-overlay'),
+          displayModeAttr: host.getAttribute('data-display-mode'),
+          hostHidden: Boolean(host.hidden),
+          hostDisplay: getComputedStyle(host).display,
+          barHidden: Boolean(bar && bar.hidden),
+          barDisplay: bar ? getComputedStyle(bar).display : null
+        };
+        return { openSnap, closeSnap };
+      })();
+    `);
+
+    assert.equal(overlayCycle.openSnap.overlayAttr, 'true', '开启临时完整面板覆盖层应设置 data-compact-full-overlay="true"');
+    assert.equal(overlayCycle.openSnap.displayModeAttr, 'full', '开启临时完整面板覆盖层应切换 data-display-mode="full"');
+    assert.equal(overlayCycle.openSnap.hostHidden, false, '开启临时完整面板覆盖层时 host 应可见');
+    assert.notEqual(overlayCycle.openSnap.hostDisplay, 'none', '开启临时完整面板覆盖层时 CSS 不得误杀宿主显示');
+    assert.equal(overlayCycle.openSnap.panelVisible, true, '开启临时完整面板覆盖层时完整面板应可见');
+    assert.equal(overlayCycle.closeSnap.overlayAttr, null, '关闭覆盖层后应移除 data-compact-full-overlay');
+    assert.equal(overlayCycle.closeSnap.displayModeAttr, 'compact', '关闭覆盖层后应还原 data-display-mode="compact"');
+    assert.equal(overlayCycle.closeSnap.hostHidden, true, '关闭覆盖层后应重新隐藏 host');
+    assert.equal(overlayCycle.closeSnap.hostDisplay, 'none', '关闭覆盖层后 host computed display 必须恢复为 none');
+    assert.equal(overlayCycle.closeSnap.barHidden, true, '关闭覆盖层后 #dock-aux-context-bar 必须恢复隐藏');
+
+    // 3. 生命周期验证：从精简模式切回完整模式 -> #dock-aux-context-bar 与 .panel-header-actions 100% 恢复正常工作
+    const backToFull = await cdp.evaluate(`
+      (async () => {
+        const api = window.__AGContextMeter;
+        const host = document.getElementById('ag-context-meter');
+        const sr = host.shadowRoot;
+        window.__setBrowserAuxOpen(true);
+        api.setDisplayMode('full', { persist: false });
+        api.setDockPosition('aux', { persist: false });
+        api.syncAuxContextBarForTest();
+        await new Promise(r => setTimeout(r, 180));
+        const bar = sr.getElementById('dock-aux-context-bar');
+        const actions = bar ? bar.querySelector('.panel-header-actions') : null;
+        return {
+          displayModeAttr: host.getAttribute('data-display-mode'),
+          barHidden: Boolean(bar && bar.hidden),
+          actionsMergedInBar: Boolean(actions && actions.classList.contains('is-merged-into-aux-bar')),
+          hasSwitchCompactBtn: Boolean(actions && actions.querySelector('#btn-panel-switch-compact')),
+          hasGithubBtn: Boolean(actions && actions.querySelector('#btn-github-repo'))
+        };
+      })();
+    `);
+
+    assert.equal(backToFull.displayModeAttr, 'full', '切回完整模式后 data-display-mode 必须为 full');
+    assert.equal(backToFull.barHidden, false, '切回完整模式且 aux 侧栏展开时 #dock-aux-context-bar 应正常显示');
+    assert.equal(backToFull.actionsMergedInBar, true, '切回完整模式后 .panel-header-actions 应正常合入 #dock-aux-context-bar');
+    assert.equal(backToFull.hasSwitchCompactBtn, true, '切回完整模式后 #btn-panel-switch-compact 应正常工作');
+    assert.equal(backToFull.hasGithubBtn, true, '切回完整模式后 #btn-github-repo 应正常工作');
+
+    assert.equal(cdp.exceptions.length, 0, `Compact aux topbar regression 页存在未捕获异常: ${cdp.exceptions.join('; ')}`);
+  } finally {
+    if (browser) await browser.close();
+    if (server) {
+      await new Promise(resolve => server.close(() => resolve()));
+    }
+    try { fs.rmSync(runDir, { recursive: true, force: true }); } catch { }
+  }
+});
