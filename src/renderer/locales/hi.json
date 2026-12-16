@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "यह कैसे काम करता है और श्रेय",
   "rehydrate.details.body": "<strong>4-टियर 45,000 बी यूटीएफ-8 रिकवरी</strong>: 1. पूर्ण उपयोगकर्ता अनुरोध समयरेखा (रहस्य संपादित); 2. पूर्व संघनन शब्दशः मोड़ और उपकरण श्रृंखला; 3. सक्रिय <code>SKILL.md</code>/स्पेक डॉक्स; 4. हाल ही में संपादित और पढ़ी गई कार्यस्थान पाठ फ़ाइलें (<कोड>निर्देशों के रूप में कभी नहीं</कोड> सीमा के अंतर्गत कार्यस्थान पथों तक ही सीमित)।<br><br><strong>वैकल्पिक मैनुअल /फोर्क वंश</strong>: होस्ट ट्रांसक्रिप्ट वर्तमान में मूल आईडी को स्वचालित रूप से रिकॉर्ड नहीं करते हैं; <code>[min_step, K-1]</code> के माध्यम से 8 पूर्वज हॉप्स तक टांके केवल तब जब मैन्युअल रूप से <code><brain>/fork_lineage.json</code> में कॉन्फ़िगर किया गया हो (या पहले चाइल्ड रिकॉर्ड में घोषित किया गया हो)।<br><br><strong>सुरक्षित दायरा</strong>: Antigravity <code>PreInvocation</code> हुक का उपयोग करता है और केवल <code>post-compact-rehidate</code> कुंजी को छूता है। <code>~/.gemini/config/hooks.json</code> और <code>~/.gemini/config/hooks/reहाइड्रेट_after_compact.py</code>, सभी सहोदर कॉन्फ़िगरेशन को संरक्षित करते हुए।",
   "rehydrate.credit.source": "इनसे प्रेरित:",
-  "rehydrate.credit.author": "AGY पोस्ट-कॉम्पैक्ट रिहाइड्रेशन ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "आपके डिफ़ॉल्ट ब्राउज़र में संदर्भ पृष्ठ खोला गया",
   "rehydrate.credit.adapter": "क्लीन-रूम एमआईटी · स्टैडलिब पायथन 3.10+",
   "rehydrate.status.unread": "अपठित",

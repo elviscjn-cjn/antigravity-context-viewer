@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "มันทำงานอย่างไร & เครดิต",
   "rehydrate.details.body": "<strong>การกู้คืน UTF-8 4 ระดับ 45,000 B</strong>: 1. ไทม์ไลน์คำขอของผู้ใช้แบบเต็ม (แก้ไขความลับ); 2. การบดอัดคำต่อคำก่อนและโซ่เครื่องมือ 3. <code>SKILL.md</code> / เอกสารข้อมูลจำเพาะที่ใช้งานอยู่; 4. แก้ไขล่าสุดและอ่านไฟล์ข้อความพื้นที่ทำงาน (จำกัดอยู่ในเส้นทางพื้นที่ทำงานภายใต้ขอบเขต <code>ไม่เป็นคำแนะนำ</code>)<br><br><strong>คู่มือเสริม /fork Lineage</strong>: การถอดเสียงของโฮสต์จะไม่บันทึก ID หลักโดยอัตโนมัติ ต่อซ้อน ancestor hops ได้สูงสุด 8 รายการผ่าน <code>[min_step, K-1]</code> เฉพาะเมื่อกำหนดค่าด้วยตนเองใน <code><brain>/fork_lineage.json</code> (หรือประกาศในบันทึกย่อยรายการแรก)<br><br><strong>ขอบเขตที่ปลอดภัย</strong>: ใช้ฮุก Antigravity <code>PreInvocation</code> และแตะเฉพาะคีย์ <code>post-compact-rehydrate</code> ใน <code>~/.gemini/config/hooks.json</code> และ <code>~/.gemini/config/hooks/rehydr_after_compact.py</code> โดยคงการกำหนดค่าพี่น้องทั้งหมดไว้",
   "rehydrate.credit.source": "แรงบันดาลใจจาก:",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "เปิดหน้าอ้างอิงในเบราว์เซอร์เริ่มต้นของคุณ",
   "rehydrate.credit.adapter": "MIT คลีนรูม · Stdlib Python 3.10+",
   "rehydrate.status.unread": "ยังไม่ได้อ่าน",

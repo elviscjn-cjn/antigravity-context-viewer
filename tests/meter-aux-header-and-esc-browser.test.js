@@ -1119,7 +1119,10 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
     let cdp = null;
     t.after(async () => {
       try { cdp?.close(); } catch { }
+      try { child.stdout?.destroy?.(); } catch { }
+      try { child.stderr?.destroy?.(); } catch { }
       try { child.kill('SIGKILL'); } catch { }
+      try { server.closeAllConnections?.(); } catch { }
       await new Promise((r) => server.close(r));
       try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { }
     });
@@ -1158,24 +1161,31 @@ test('Antigravity 2.40.0 并排三栏完整功能回归：newTab__empty/WcvBrows
 
     cdp = new CdpClient(pageWs);
     await cdp.connect();
+    await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1706, height: 960, deviceScaleFactor: 1, mobile: false });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/` });
 
-    const ready = await cdp.evaluate(`(async () => {
-      const start = Date.now();
-      while (Date.now() - start < 10000) {
-        const host = document.getElementById('ag-context-meter');
-        const sr = host && host.shadowRoot;
-        const bar = sr && sr.getElementById('dock-aux-context-bar');
-        const splitBtn = sr && sr.getElementById('ag-aux-qs-mode-split');
-        const pbar = sr && sr.getElementById('fsp-pbar');
-        if (host && bar && splitBtn && pbar && pbar.querySelectorAll('.fsp-pbtn').length >= 4) {
-          return true;
+    const readyDeadline = Date.now() + 15000;
+    let ready = false;
+    while (Date.now() < readyDeadline) {
+      try {
+        ready = await cdp.evaluate(`(() => {
+          const host = document.getElementById('ag-context-meter');
+          const sr = host && host.shadowRoot;
+          const bar = sr && sr.getElementById('dock-aux-context-bar');
+          const splitBtn = sr && sr.getElementById('ag-aux-qs-mode-split');
+          const pbar = sr && sr.getElementById('fsp-pbar');
+          return Boolean(host && bar && splitBtn && pbar && pbar.querySelectorAll('.fsp-pbtn').length >= 4);
+        })()`);
+        if (ready) break;
+      } catch (err) {
+        if (!/Execution context was destroyed|Cannot find context/i.test(String(err?.message || err))) {
+          throw err;
         }
-        await new Promise((r) => setTimeout(r, 60));
       }
-      return false;
-    })()`);
+      await new Promise((r) => setTimeout(r, 80));
+    }
     assert.equal(ready, true, '2.40.0 Mock 页面内插件必须初始化完成');
 
     // 1. 常规单栏宽度 540px 下：点击定制并修改状态使预设栏出现 [重置] 按钮，验证 [定制 12/12] 与 [?] 稳居同一行 (<=36px)

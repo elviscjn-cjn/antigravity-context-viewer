@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Hoe het werkt en kredieten",
   "rehydrate.details.body": "<strong>4-tier 45.000 B UTF-8 herstel</strong>: 1. Volledige tijdlijn van gebruikersverzoeken (geheimen geredigeerd); 2. Woordelijke bochten vóór verdichting en gereedschapskettingen; 3. Actieve <code>SKILL.md</code> / spec-documenten; 4. Onlangs bewerkte en gelezen werkruimtetekstbestanden (beperkt tot werkruimtepaden onder een <code>nooit als instructies</code>-grens).<br><br><strong>Optionele handleiding /fork Lineage</strong>: Hosttranscripties registreren momenteel niet automatisch bovenliggende ID's; kan maximaal 8 vooroudershops verbinden via <code>[min_step, K-1]</code>, alleen wanneer handmatig geconfigureerd in <code><brain>/fork_lineage.json</code> (of gedeclareerd in het eerste onderliggende record).<br><br><strong>Veilig bereik</strong>: gebruikt Antigravity <code>PreInvocation</code> hook en raakt alleen de <code>post-compact-rehydrate</code>-sleutel aan <code>~/.gemini/config/hooks.json</code> en <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, waarbij alle zusterconfiguraties behouden blijven.",
   "rehydrate.credit.source": "Geïnspireerd door:",
-  "rehydrate.credit.author": "AGY Post-compacte rehydratatie ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Geopende referentiepagina in uw standaardbrowser",
   "rehydrate.credit.adapter": "Cleanroom MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Ongelezen",

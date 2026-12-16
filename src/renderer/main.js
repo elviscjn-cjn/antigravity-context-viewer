@@ -11332,6 +11332,9 @@
       if (!compactFullOverlayOpen) {
         host.hidden = true;
         setAttrIfChanged(host, 'data-display-mode', 'compact');
+        const auxBar = el('dock-aux-context-bar');
+        if (auxBar) auxBar.hidden = true;
+        if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
       }
       try { syncCompactRightPaneAndTopbar?.(); } catch { }
       return;
@@ -12265,7 +12268,7 @@
       if (typeof localStorage !== 'undefined') localStorage.setItem('ag_aux_collapsed', auxCollapsed ? 'true' : 'false');
     } catch { }
     syncAuxHostCoexistence();
-    if (!auxCollapsed && (auxViewTab === 'plugin' || auxViewTab === 'both') && dockPosition === 'aux' && !dockFallbackReason) {
+    if (!auxCollapsed && !isCompactModeWithoutFullOverlay() && (auxViewTab === 'plugin' || auxViewTab === 'both') && dockPosition === 'aux' && !dockFallbackReason) {
       if (!isAnyPanelOpen()) showPanel('context');
       restoreAuxPanelScrolls();
     }
@@ -12279,7 +12282,8 @@
     const bar = el('dock-aux-context-bar');
     const lbl = el('dock-aux-session-label');
     const marketplaceBlocked = isHostMarketplaceActive();
-    const activeAux = !marketplaceBlocked && dockPosition === 'aux' && !dockFallbackReason;
+    const compactBlocked = isCompactModeWithoutFullOverlay();
+    const activeAux = !marketplaceBlocked && !compactBlocked && dockPosition === 'aux' && !dockFallbackReason;
     if (bar) bar.hidden = !activeAux;
     if (lbl) {
       if (activeAux && auxViewTab === 'browser') {
@@ -12325,13 +12329,14 @@
       if (pbar && !fspPbarHome && pbar.parentNode) {
         fspPbarHome = { node: pbar, parent: pbar.parentNode, next: pbar.nextSibling };
       }
+      const compactBlocked = isCompactModeWithoutFullOverlay();
       const isFullSessionActive = Boolean(
         !panel.hidden
         && activeContextTab === 'session'
         && !isContextSettingsView
-        && displayMode !== 'compact'
+        && !compactBlocked
       );
-      const mergeIntoAux = Boolean(activeAux) && Boolean(bar) && !bar.hidden;
+      const mergeIntoAux = !compactBlocked && Boolean(activeAux) && Boolean(bar) && !bar.hidden;
       const restorePbarHome = () => {
         if (!pbar || !fspPbarHome?.parent) return;
         if (pbar.parentNode !== fspPbarHome.parent) {
@@ -13103,6 +13108,9 @@
       if (!compactFullOverlayOpen) {
         host.hidden = true;
         setAttrIfChanged(host, 'data-display-mode', 'compact');
+        const auxBar = el('dock-aux-context-bar');
+        if (auxBar) auxBar.hidden = true;
+        if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
       }
 
       // 2. 优先直接唤醒宿主原生 Overview 概览面板，避免无概览时先点开空壳右侧辅助边栏
@@ -14887,6 +14895,15 @@
     if (state.disposed || state.pluginSuspended) return;
     if (globalThis.__AGContextMeterActiveHost && globalThis.__AGContextMeterActiveHost !== host) {
       earlyForceDispose();
+      return;
+    }
+    if (isCompactModeWithoutFullOverlay()) {
+      host.hidden = true;
+      setAttrIfChanged(host, 'data-display-mode', 'compact');
+      const auxBar = el('dock-aux-context-bar');
+      if (auxBar) auxBar.hidden = true;
+      if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
+      try { syncDockPositionUi(); } catch { }
       return;
     }
     dockFallbackReason = '';
@@ -35288,7 +35305,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   const linkRehydrateAuthor = el('link-rehydrate-author');
   const btnCopyRehydrateLink = el('btn-copy-rehydrate-link');
   const rehydrateLinkToast = el('rehydrate-link-toast');
-  const REHYDRATE_AUTHOR_URL = 'https://agy-rehydrate.pages.dev/';
+  const REHYDRATE_AUTHOR_URL = 'https://agy-harness-hook-tricks.pages.dev/';
   let currentRehydrateStatus = null;
   let rehydrateStatusReqSeq = 0;
   let isRehydrateBusy = false;
@@ -48096,6 +48113,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       clearResidualAuxPanelOcclusion();
       cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true });
       host.hidden = true;
+      try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
       applyActiveModePresets();
       try {
       renderTurnFooterStats?.();
@@ -48115,6 +48133,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
       } catch { }
       try { syncAuxHostCoexistence?.(); } catch { }
+      try { syncAuxContextBar?.({ skipCoexistenceRewrite: true }); } catch { }
       try { syncAuxQuickSwitchAndMorphToolbar?.(); } catch { }
       applyActiveModePresets();
       try { render?.(); } catch { }
@@ -48253,6 +48272,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { host.hidden = true; } catch { }
       try { setAttrIfChanged(host, 'data-display-mode', 'compact'); } catch { }
     }
+    try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
     try { syncPanelSwitchCompactButton(); } catch { }
   }
@@ -48334,6 +48354,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { render?.(); } catch { }
     try { renderQuotaBoard?.(); } catch { }
     try { showPanel?.('context'); } catch { }
+    try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
     try { renderSessionBentoSections?.({ force: true }); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
     try { syncPanelSwitchCompactButton(); } catch { }
@@ -49053,6 +49074,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (displayMode === 'compact') {
       try { unmountMainCapsule(); } catch { }
       try { unmountClassicTopbarStrip(); } catch { }
+      if (!compactFullOverlayOpen) {
+        try {
+          if (auxQuickSwitchCtrl) {
+            auxQuickSwitchCtrl.destroy?.();
+            auxQuickSwitchCtrl = null;
+          }
+        } catch { }
+        try {
+          const auxBar = el('dock-aux-context-bar');
+          if (auxBar) auxBar.hidden = true;
+          syncAuxHeaderMerge(false);
+        } catch { }
+      }
       try { syncCompactRightPaneAndTopbar(); } catch { }
       return;
     }
@@ -67578,6 +67612,10 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     setAuxGlobalSidePanelPinForTest: (pin) => { auxGlobalSidePanelPin = pin; return auxGlobalSidePanelPin; },
     triggerCrossSessionPinSyncForTest: (paneEl, desired = 'open') => scheduleCrossSessionSidePanelPinSync(paneEl || null, desired),
     flushHostDomMutationCheckForTest: () => flushHostDomMutationCheck(),
+    syncAuxContextBarForTest: (opts) => syncAuxContextBar(opts),
+    syncAuxHeaderMergeForTest: (activeAux) => syncAuxHeaderMerge(activeAux),
+    ensureHostDockedForTest: () => ensureHostDocked(),
+    toggleCompactFullPanelOverlayForTest: (forceNext, opts) => toggleCompactFullPanelOverlay(forceNext, opts),
     getCompactVoidGuardStateForTest: () => ({
       displayMode,
       compactFullOverlayOpen: Boolean(compactFullOverlayOpen),

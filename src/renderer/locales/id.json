@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Cara Kerja & Kredit",
   "rehydrate.details.body": "<strong>Pemulihan UTF-8 Tingkat 4 45.000 B</strong>: 1. Garis waktu permintaan pengguna lengkap (rahasia dihapus); 2. Putaran kata demi kata & rantai perkakas sebelum pemadatan; 3. <code>SKILL.md</code> / dokumen spesifikasi yang aktif; 4. File teks ruang kerja yang baru saja diedit & dibaca (terbatas pada jalur ruang kerja di bawah batas <code>tidak pernah sesuai instruksi</code>).<br><br><strong>Manual Opsional /fork Lineage</strong>: Transkrip host saat ini tidak mencatat ID orang tua secara otomatis; menjahit hingga 8 lompatan leluhur melalui <code>[min_step, K-1]</code> hanya jika dikonfigurasi secara manual di <code><brain>/fork_lineage.json</code> (atau dideklarasikan dalam catatan anak pertama).<br><br><strong>Safe Scope</strong>: Menggunakan kait <code>PreInvocation</code> Antigravity dan hanya menyentuh kunci <code>post-compact-rehydration</code> di <code>~/.gemini/config/hooks.json</code> dan <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, mempertahankan semua konfigurasi saudaranya.",
   "rehydrate.credit.source": "Terinspirasi oleh:",
-  "rehydrate.credit.author": "Rehidrasi Pasca Kompak AGY ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Membuka halaman referensi di browser default Anda",
   "rehydrate.credit.adapter": "MIT Kamar Bersih · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Belum dibaca",

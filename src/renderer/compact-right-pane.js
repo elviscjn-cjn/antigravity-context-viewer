@@ -5326,6 +5326,7 @@
     #${COMPACT_TOPBAR_HOST_ID} {
       display: inline-flex;
       align-items: center;
+      flex-wrap: nowrap;
       gap: 6px;
       margin-right: 6px;
       padding: 2px 6px;
@@ -5340,7 +5341,12 @@
       font-variant-numeric: tabular-nums;
       -webkit-app-region: no-drag;
       user-select: none;
+      flex: 0 0 auto;
       flex-shrink: 0;
+      white-space: nowrap;
+      align-self: center;
+      vertical-align: middle;
+      box-sizing: border-box;
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] {
       border-color: rgba(24, 24, 27, 0.12);
@@ -5435,7 +5441,12 @@
       background: transparent;
       color: var(--muted-foreground, #b4b4bd);
       cursor: pointer;
+      flex: 0 0 auto;
       flex-shrink: 0;
+      white-space: nowrap;
+      align-self: center;
+      vertical-align: middle;
+      box-sizing: border-box;
       outline: none;
       -webkit-app-region: no-drag;
       user-select: none;

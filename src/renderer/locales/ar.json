@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "كيف يعمل والاعتمادات",
   "rehydrate.details.body": "<strong>استعادة السياق بأربع طبقات (45,000 بايت UTF-8)</strong>: 1. التسلسل الزمني الكامل لطلبات المستخدم (مع إخفاء الأسرار)؛ 2. الجولات النصية وسلاسل الأدوات قبل الضغط؛ 3. مستندات <code>SKILL.md</code> والمواصفات النشطة؛ 4. ملفات مساحة العمل النصية المحرّرة والمقروءة مؤخرًا (مقيّدة بمسارات مساحة العمل ضمن حدود <code>never as instructions</code>).<br><br><strong>ربط /fork اليدوي الاختياري</strong>: لا تسجّل السجلات الأصلية معرفات الأصل تلقائيًا؛ يُجمع حتى 8 مستويات سابقة عبر <code>[min_step, K-1]</code> فقط عند ضبطها يدويًا في <code>&lt;brain&gt;/fork_lineage.json</code>.<br><br><strong>نطاق الكتابة الآمن</strong>: يستخدم خطاف Antigravity <code>PreInvocation</code> ولا يعدّل سوى مفتاح <code>post-compact-rehydrate</code> في <code>~/.gemini/config/hooks.json</code> وملف <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code> مع الحفاظ على سائر الإعدادات.",
   "rehydrate.credit.source": "مستوحاة من:",
-  "rehydrate.credit.author": "AGY معالجة الجفاف بعد الدمج ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "تم فتح الصفحة المرجعية في متصفحك الافتراضي",
   "rehydrate.credit.adapter": "الغرفة النظيفة معهد ماساتشوستس للتكنولوجيا · Stdlib Python 3.10+",
   "rehydrate.status.unread": "غير مقروءة",

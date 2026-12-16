@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "仕組みとクレジット",
   "rehydrate.details.body": "<strong>4 層 45,000 B UTF-8 復元</strong>: 1. ユーザーリクエスト全履歴（機密情報はマスク済み）、2. 圧縮前の原文ターンとツール実行チェーン、3. 使用中の <code>SKILL.md</code>・仕様ドキュメント、4. 最近編集・閲覧したワークスペースのテキストファイル（<code>never as instructions</code> 境界下でワークスペース内パスに限定）。<br><br><strong>任意の /fork 系統手動連結</strong>: ホストのトランスクリプトは現在親 ID を自動記録しないため、<code>&lt;brain&gt;/fork_lineage.json</code> に手動設定された場合（または最初の子レコードで宣言された場合）のみ <code>[min_step, K-1]</code> 経由で最大 8 世代の親コンテキストを連結します。<br><br><strong>安全な影響範囲</strong>: Antigravity の <code>PreInvocation</code> フックを使用し、<code>~/.gemini/config/hooks.json</code> の <code>post-compact-rehydrate</code> キーと <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code> のみを操作するため、他の設定はすべて保持されます。",
   "rehydrate.credit.source": "参考元:",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "既定のブラウザーで参考ページを開きました",
   "rehydrate.credit.adapter": "クリーンルーム実装 MIT · 標準ライブラリ Python 3.10+",
   "rehydrate.status.unread": "未読",

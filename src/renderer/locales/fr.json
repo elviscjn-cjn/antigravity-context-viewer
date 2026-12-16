@@ -1879,7 +1879,7 @@
   "rehydrate.details.toggle": "Fonctionnement et crédits",
   "rehydrate.details.body": "<strong>Récupération UTF-8 en 4 paliers (45 000 o)</strong> : 1. Chronologie complète des demandes utilisateur (secrets masqués) ; 2. Tours mot pour mot et chaînes d'outils pré-compaction ; 3. Documents <code>SKILL.md</code> / specs actifs ; 4. Fichiers texte récemment modifiés et lus dans l'espace de travail (limités aux chemins du projet sous une frontière <code>never as instructions</code>).<br><br><strong>Lignée /fork manuelle optionnelle</strong> : les transcriptions hôtes n'enregistrent pas encore automatiquement les ID parents ; raccorde jusqu'à 8 ancêtres via <code>[min_step, K-1]</code> uniquement si configuré manuellement dans <code>&lt;brain&gt;/fork_lineage.json</code> (ou déclaré dans le premier enregistrement enfant).<br><br><strong>Périmètre sûr</strong> : utilise le hook Antigravity <code>PreInvocation</code> et ne modifie que la clé <code>post-compact-rehydrate</code> dans <code>~/.gemini/config/hooks.json</code> et <code>~/.gemini/config/hooks/rehydrate_after_compact.py</code>, tout en préservant les autres configurations.",
   "rehydrate.credit.source": "Inspiré par :",
-  "rehydrate.credit.author": "AGY Post-Compact Rehydration ↗",
+  "rehydrate.credit.author": "AGY Harness Hook Tricks ↗",
   "rehydrate.credit.linkOpened": "Page de référence ouverte dans votre navigateur par défaut",
   "rehydrate.credit.adapter": "Clean-Room MIT · Stdlib Python 3.10+",
   "rehydrate.status.unread": "Non lu",
