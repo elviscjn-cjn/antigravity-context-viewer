@@ -3679,6 +3679,7 @@
   }
 
   /* @INSERT_COLORS_MODULE */
+  /* @INSERT_CHART_PALETTE_MODULE */
   // =========================================================================
   // 模块 2: 宿主布局挂载、右上角原生窗口控制区预留、渐进式宽度收缩与悬浮层定位
   // =========================================================================
@@ -56663,15 +56664,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   // 4 行 Bento 当前会话分析工作台 (容器宽屏自适应 / 双轨 / 树 / 耗时并发 / 钻取)
   // =========================================================================
   const CTX_COMP_CATEGORIES = [
-    { key: 'system', color: '#F472B6', labelKey: 'session.comp.cat.system', overlapped: false },
-    { key: 'definitions', color: '#FACC15', labelKey: 'session.comp.cat.definitions', overlapped: false },
-    { key: 'injections', color: '#F472B6', labelKey: 'session.comp.cat.injections', overlapped: true },
-    { key: 'skills', color: '#F6DF45', labelKey: 'session.comp.cat.skills', overlapped: true },
-    { key: 'summaries', color: '#22E09B', labelKey: 'session.comp.cat.summaries', overlapped: false },
-    { key: 'user', color: '#3B82F6', labelKey: 'session.comp.cat.user', overlapped: false },
-    { key: 'assistant', color: '#10B981', labelKey: 'session.comp.cat.assistant', overlapped: false },
-    { key: 'thinking', color: '#22E09B', labelKey: 'session.comp.cat.thinking', overlapped: false },
-    { key: 'tools', color: '#FB923C', labelKey: 'session.comp.cat.tools', overlapped: false }
+    { key: 'system', color: 'var(--ag-viz-system-mid, #8693A8)', labelKey: 'session.comp.cat.system', overlapped: false },
+    { key: 'definitions', color: 'var(--ag-viz-tool-defs-mid, #BA8A28)', labelKey: 'session.comp.cat.definitions', overlapped: false },
+    { key: 'injections', color: 'var(--ag-viz-injection-mid, #8A9947)', labelKey: 'session.comp.cat.injections', overlapped: true },
+    { key: 'skills', color: 'var(--ag-viz-skills-mid, #B68B3C)', labelKey: 'session.comp.cat.skills', overlapped: true },
+    { key: 'summaries', color: 'var(--ag-viz-summary-mid, #88994B)', labelKey: 'session.comp.cat.summaries', overlapped: false },
+    { key: 'user', color: 'var(--ag-viz-user-mid, #59A167)', labelKey: 'session.comp.cat.user', overlapped: false },
+    { key: 'assistant', color: 'var(--ag-viz-output-mid, #9B82E0)', labelKey: 'session.comp.cat.assistant', overlapped: false },
+    { key: 'thinking', color: 'var(--ag-viz-thinking-mid, #D56C9E)', labelKey: 'session.comp.cat.thinking', overlapped: false },
+    { key: 'tools', color: 'var(--ag-viz-tool-mid, #BF8128)', labelKey: 'session.comp.cat.tools', overlapped: false }
   ];
   const CTX_COMP_COLOR_MAP = Object.fromEntries(CTX_COMP_CATEGORIES.map(c => [c.key, c.color]));
 
@@ -57042,9 +57043,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (pillsEl) {
       pillsEl.replaceChildren();
       const entries = [
-        ['#FB923C', `${t('session.timeline.timingTtft')} ${ttftSec > 0 ? fmtSec(ttftSec) : '0s'} · ${ttftPct}%`],
-        ['#3B82F6', `${t('session.timeline.timingStream')} ${streamSec > 0 ? fmtSec(streamSec) : '0s'} · ${streamPct}%`],
-        ['#10B981', `${t('session.timeline.timingTool')} ${toolSec > 0 ? fmtSec(toolSec) : '0s'} · ${toolPct}%`]
+        ['var(--ag-viz-system-mid, #8693A8)', `${t('session.timeline.timingTtft')} ${ttftSec > 0 ? fmtSec(ttftSec) : '0s'} · ${ttftPct}%`],
+        ['var(--ag-viz-output-mid, #9B82E0)', `${t('session.timeline.timingStream')} ${streamSec > 0 ? fmtSec(streamSec) : '0s'} · ${streamPct}%`],
+        ['var(--ag-viz-tool-mid, #BF8128)', `${t('session.timeline.timingTool')} ${toolSec > 0 ? fmtSec(toolSec) : '0s'} · ${toolPct}%`]
       ];
       for (const [col, txt] of entries) {
         const span = document.createElement('span');
@@ -57070,7 +57071,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (bgCircle) slices.push(bgCircle);
       if (sumStages > 0) {
         let offsetAcc = 0;
-        for (const [col, p] of [['#FB923C', ttftPct], ['#3B82F6', streamPct], ['#10B981', toolPct]]) {
+        for (const [col, p] of [['var(--ag-viz-system-mid, #8693A8)', ttftPct], ['var(--ag-viz-output-mid, #9B82E0)', streamPct], ['var(--ag-viz-tool-mid, #BF8128)', toolPct]]) {
           if (p <= 0) continue;
           const dashLen = (p / 100) * circ;
           const arc = createSvgEl('circle', {
@@ -57551,9 +57552,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             sp.appendChild(tSpan);
             keySegLegend.appendChild(sp);
           };
-          addLeg('#38bdf8', `${t('session.dual.cacheFresh')} ${short(struct.freshInputTokens)} · ${struct.freshPct.toFixed(1)}%`);
-          if (struct.hasCacheWrite && struct.cacheWriteTokens > 0) addLeg('#f59e0b', `${t('session.dual.cacheWrite')} ${short(struct.cacheWriteTokens)} · ${struct.cacheWritePct.toFixed(1)}%`);
-          addLeg('#34d399', `${t('session.dual.cacheRead')} ${short(struct.cacheReadTokens)} · ${struct.cacheReadPct.toFixed(1)}%`);
+          addLeg('var(--ag-viz-fresh-mid, #5B8DEF)', `${t('session.dual.cacheFresh')} ${short(struct.freshInputTokens)} · ${struct.freshPct.toFixed(1)}%`);
+          if (struct.hasCacheWrite && struct.cacheWriteTokens > 0) addLeg('var(--ag-viz-cache-write-mid, #C0872A)', `${t('session.dual.cacheWrite')} ${short(struct.cacheWriteTokens)} · ${struct.cacheWritePct.toFixed(1)}%`);
+          addLeg('var(--ag-viz-cache-mid, #389A8B)', `${t('session.dual.cacheRead')} ${short(struct.cacheReadTokens)} · ${struct.cacheReadPct.toFixed(1)}%`);
           addLeg('', t('session.dual.cacheDenominator', { total: short(struct.inputTotalTokens) }));
         }
       } else {
@@ -57875,11 +57876,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         legendEl.appendChild(span);
       };
       if (series.mode === 'delta') {
-        addLegend('#10B981', t('session.trend.legendDeltaPos'));
-        addLegend('#FB923C', t('session.trend.legendDeltaNeg'));
+        addLegend('var(--ag-viz-fresh-mid, #5B8DEF)', t('session.trend.legendDeltaPos'));
+        addLegend('var(--ag-viz-trend-drop, #B8C2D1)', t('session.trend.legendDeltaNeg'));
       } else {
-        addLegend('#10B981', t('session.trend.legendInput'));
-        addLegend('#FB923C', t('session.trend.legendCache'));
+        addLegend('var(--ag-viz-fresh-mid, #5B8DEF)', t('session.trend.legendInput'));
+        addLegend('var(--ag-viz-cache-mid, #389A8B)', t('session.trend.legendCache'));
       }
     }
 
@@ -58027,7 +58028,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (posMax > 0) {
         const topLbl = createSvgEl('text', {
           x: padL - 4, y: (padT + 7).toFixed(1), 'text-anchor': 'end',
-          fill: '#34d399', 'font-size': '9'
+          fill: 'var(--ag-viz-fresh-strong, #3B6FD8)', 'font-size': '9'
         });
         if (topLbl) topLbl.textContent = `+${short(posMax)}`;
         if (topLbl) nodes.push(topLbl);
@@ -58035,7 +58036,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (negMax > 0) {
         const botLbl = createSvgEl('text', {
           x: padL - 4, y: (padT + plotH).toFixed(1), 'text-anchor': 'end',
-          fill: '#f59e0b', 'font-size': '9'
+          fill: 'var(--ag-viz-system-strong, #64748B)', 'font-size': '9'
         });
         if (botLbl) botLbl.textContent = `-${short(negMax)}`;
         if (botLbl) nodes.push(botLbl);
@@ -58055,11 +58056,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (dVal != null && dVal > 0 && posMax > 0) {
           bh = Math.max(2, (dVal / posMax) * upH);
           by = zeroY - bh;
-          fill = pt.isEstimated ? '#fbbf24' : (pt.isMaxJump ? '#22c55e' : '#34d399');
+          fill = pt.isEstimated ? 'var(--ag-viz-tool-mid, #BF8128)' : (pt.isMaxJump ? 'var(--ag-viz-fresh-strong, #3B6FD8)' : 'var(--ag-viz-fresh-mid, #5B8DEF)');
         } else if (dVal != null && dVal < 0 && negMax > 0) {
           bh = Math.max(2, (Math.abs(dVal) / negMax) * dnH);
           by = zeroY;
-          fill = '#f59e0b';
+          fill = 'var(--ag-viz-trend-drop, #B8C2D1)';
         }
         const isSel = selectedPt === pt;
         const bar = createSvgEl('rect', {
@@ -58109,8 +58110,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const defs = createSvgEl('defs', {});
       const gradId = 'ctx-mint-area-grad';
       const grad = createSvgEl('linearGradient', { id: gradId, x1: '0', y1: '0', x2: '0', y2: '1' });
-      const stop1 = createSvgEl('stop', { offset: '0%', 'stop-color': '#10B981', 'stop-opacity': '0.26' });
-      const stop2 = createSvgEl('stop', { offset: '100%', 'stop-color': '#10B981', 'stop-opacity': '0.02' });
+      const stop1 = createSvgEl('stop', { offset: '0%', 'stop-color': 'var(--ag-viz-fresh-mid, #5B8DEF)', 'stop-opacity': '0.22' });
+      const stop2 = createSvgEl('stop', { offset: '100%', 'stop-color': 'var(--ag-viz-fresh-mid, #5B8DEF)', 'stop-opacity': '0.02' });
       if (grad && stop1 && stop2 && defs) {
         grad.appendChild?.(stop1);
         grad.appendChild?.(stop2);
@@ -58127,14 +58128,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (isSel) selectedX = cx;
         linePts.push({ x: cx, y: topY, pt, isSel });
 
-        // 甜瓜橙增量/新输入伴随柱
+        // 新增输入伴随柱（Soft Ink 浅墨统一语义）
         const incH = pt.deltaTokens > 0
           ? Math.min(totalH, Math.max(2, (pt.deltaTokens / maxVal) * plotH))
           : (pt.freshInputTokens > 0 ? Math.min(totalH, Math.max(2, (pt.freshInputTokens / maxVal) * plotH)) : 0);
         if (incH > 0.5) {
           const rDelta = createSvgEl('rect', {
             x: bx.toFixed(1), y: (baseBottomY - incH).toFixed(1), width: Math.max(3, barW * 0.55).toFixed(1), height: incH.toFixed(1), rx: 1.5,
-            fill: pt.isEstimated ? 'rgba(250, 204, 21, 0.45)' : 'rgba(251, 146, 60, 0.58)',
+            fill: pt.isEstimated ? 'var(--ag-viz-tool-tint, rgba(191, 129, 40, 0.12))' : 'var(--ag-viz-fresh-mid, #5B8DEF)',
+            opacity: pt.isEstimated ? '0.9' : '0.45',
             'data-trend-index': String(pt.index),
             'data-step-index': pt.stepIndex != null ? String(pt.stepIndex) : '',
             class: 'ctx-trend-bar'
@@ -58159,15 +58161,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           });
           if (trendArea) nodes.push(trendArea);
           const trendLine = createSvgEl('path', {
-            d: stepD, fill: 'none', stroke: '#10B981', 'stroke-width': 2, style: 'pointer-events:none'
+            d: stepD, fill: 'none', stroke: 'var(--ag-viz-fresh-strong, #3B6FD8)', 'stroke-width': 2, style: 'pointer-events:none'
           });
           if (trendLine) nodes.push(trendLine);
         }
-        // 数据点圆点 & 选中点狂欢洋红游标线
+        // 数据点圆点 & 选中点紫墨游标线
         if (selectedX != null) {
           const cursorLine = createSvgEl('line', {
             x1: selectedX.toFixed(1), y1: padT, x2: selectedX.toFixed(1), y2: baseBottomY.toFixed(1),
-            stroke: '#E11D74', 'stroke-width': 1.5, 'stroke-dasharray': '3 2', style: 'pointer-events:none'
+            stroke: 'var(--ag-viz-output-strong, #7A5AC8)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2', style: 'pointer-events:none'
           });
           if (cursorLine) nodes.push(cursorLine);
         }
@@ -58175,7 +58177,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           const pt = lp.pt;
           const dot = createSvgEl('circle', {
             cx: lp.x.toFixed(1), cy: lp.y.toFixed(1), r: lp.isSel ? '3.8' : '2.2',
-            fill: lp.isSel ? '#E11D74' : '#10B981',
+            fill: lp.isSel ? 'var(--ag-viz-output-strong, #7A5AC8)' : 'var(--ag-viz-fresh-strong, #3B6FD8)',
             stroke: lp.isSel ? '#ffffff' : 'none',
             'stroke-width': lp.isSel ? '1.3' : '0',
             'data-trend-index': String(pt.index),
@@ -58196,16 +58198,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       }
     }
 
-    // 仅在有证据的上下文变化事件对应步骤位置绘制金合欢黄事件菱形标点 (支持点击追踪)
+    // 仅在有证据的上下文变化事件对应步骤位置绘制语义事件标点 (支持点击追踪)
     const evList = Array.isArray(timelineSrc?.contextChangeEvents) ? timelineSrc.contextChangeEvents : [];
     if (evList.length > 0 && pts.length > 0) {
       const evColorMap = {
-        compaction: '#FACC15',
-        prune: '#22E09B',
-        inject: '#F472B6',
-        model: '#10B981',
-        mode: '#3B82F6',
-        unknown_drop: '#FB923C'
+        compaction: 'var(--ag-viz-tool-mid, #BF8128)',
+        prune: 'var(--ag-viz-cache-mid, #389A8B)',
+        inject: 'var(--ag-viz-injection-mid, #8A9947)',
+        error: 'var(--ag-viz-status-error, #C53030)',
+        model: 'var(--ag-viz-output-mid, #9B82E0)',
+        mode: 'var(--ag-viz-fresh-mid, #5B8DEF)',
+        unknown_drop: 'var(--ag-viz-system-mid, #8693A8)'
       };
       for (const ev of evList) {
         const ptIdx = pts.findIndex(p =>
@@ -58217,7 +58220,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const cx = padL + (ptIdx + 0.5) * slotW;
         const evDot = createSvgEl('circle', {
           cx: cx.toFixed(1), cy: '7', r: '3.2',
-          fill: evColorMap[ev.type] || '#FACC15',
+          fill: evColorMap[ev.type] || 'var(--ag-viz-tool-mid, #BF8128)',
           stroke: 'var(--ctx-ck-card, #151517)', 'stroke-width': '1',
           style: 'cursor:pointer', 'data-event-type': ev.type
         });

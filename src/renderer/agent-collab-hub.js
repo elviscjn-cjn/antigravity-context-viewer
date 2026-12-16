@@ -3,11 +3,11 @@
 // =========================================================================
 
 const COLLAB_STATUS_COLORS = {
-  running: 'var(--ag-host-accent, var(--primary, #3274f6))',
-  in_progress: 'var(--ag-host-accent, var(--primary, #3274f6))',
-  pending: '#F59E0B',
-  completed: '#10B981',
-  failed: '#F43F5E'
+  running: 'var(--ag-viz-fresh-strong, #3B6FD8)',
+  in_progress: 'var(--ag-viz-fresh-strong, #3B6FD8)',
+  pending: 'var(--ag-viz-status-warn, #946014)',
+  completed: 'var(--ag-viz-status-ok, #2F7A40)',
+  failed: 'var(--ag-viz-status-error, #C53030)'
 };
 
 const OM_COLLAB_STYLE_ID = 'ag-om-agent-collab-view-style';
@@ -565,7 +565,10 @@ function omCollabEnsureStyles(containerEl) {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      transition: border-color 140ms ease, box-shadow 140ms ease;
+      transition: border-color 180ms ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .om-collab-node { transition: none !important; }
     }
     .om-collab-node:hover {
       border-color: color-mix(in srgb, var(--om-accent) 55%, transparent);
@@ -1236,9 +1239,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       bar.className = 'om-collab-mini-bar';
       const tot = Math.max(1, ag.inputTokens + ag.cacheReadTokens + ag.outputTokens);
       for (const [col, val] of [
-        ['#10B981', ag.inputTokens],
-        ['#F59E0B', ag.cacheReadTokens],
-        ['var(--ag-host-accent, var(--primary, #3274f6))', ag.outputTokens]
+        ['var(--ag-viz-fresh-mid, #5B8DEF)', ag.inputTokens],
+        ['var(--ag-viz-cache-mid, #389A8B)', ag.cacheReadTokens],
+        ['var(--ag-viz-output-mid, #9B82E0)', ag.outputTokens]
       ]) {
         if (val <= 0) continue;
         const seg = doc.createElement('div');
@@ -1253,7 +1256,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       const durTxt = ag.durationSec != null ? `${omCollabDur(ag.durationSec)} · ` : '';
       leftF.textContent = `${durTxt}${ag.turnCount} ${copy.turnsSuffix} · ${ag.stepCount} ${copy.stepsSuffix}`;
       const rightF = doc.createElement('span');
-      rightF.style.color = '#10B981';
+      rightF.style.color = 'var(--ag-viz-status-ok, #2F7A40)';
       rightF.textContent = ag.ctxPct != null ? `${ag.ctxPct}%` : '--%';
       foot.appendChild(leftF);
       foot.appendChild(rightF);
@@ -1339,9 +1342,9 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       bar.setAttribute('data-om-collab-insp-bar', 'true');
       const barTotal = Math.max(1, selectedAgent.inputTokens + selectedAgent.cacheReadTokens + selectedAgent.outputTokens);
       for (const [col, val] of [
-        ['#10B981', selectedAgent.inputTokens],
-        ['#F59E0B', selectedAgent.cacheReadTokens],
-        ['var(--ag-host-accent, var(--primary, #3274f6))', selectedAgent.outputTokens]
+        ['var(--ag-viz-fresh-mid, #5B8DEF)', selectedAgent.inputTokens],
+        ['var(--ag-viz-cache-mid, #389A8B)', selectedAgent.cacheReadTokens],
+        ['var(--ag-viz-output-mid, #9B82E0)', selectedAgent.outputTokens]
       ]) {
         if (val <= 0) continue;
         const seg = doc.createElement('div');
@@ -1644,7 +1647,7 @@ function renderAgentCollabInto(containerEl, data, opts = {}) {
       dot.setAttribute('cx', pt.x.toFixed(1));
       dot.setAttribute('cy', pt.y.toFixed(1));
       dot.setAttribute('r', n.isMain ? '17' : '12');
-      dot.setAttribute('fill', n.isMain ? 'var(--ag-host-accent, var(--primary, #3274f6))' : 'rgba(148,163,184,0.35)');
+      dot.setAttribute('fill', n.isMain ? 'var(--ag-viz-fresh-mid, #5B8DEF)' : 'var(--ag-viz-injection-mid, #8A9947)');
       dot.setAttribute('stroke', 'rgba(255,255,255,0.35)');
       dot.setAttribute('stroke-width', '1');
       const label = doc.createElementNS(svgNS, 'text');
@@ -1928,9 +1931,9 @@ function buildCollabMiniBar(inpTok, cacheTok, outTok) {
   bar.className = 'csi-archive-bar';
   const tot = Math.max(1, Number(inpTok || 0) + Number(cacheTok || 0) + Number(outTok || 0));
   const segs = [
-    ['#10B981', (Number(inpTok || 0) / tot) * 100],
-    ['#FB923C', (Number(cacheTok || 0) / tot) * 100],
-    ['var(--ag-host-accent, var(--primary, #3274f6))', (Number(outTok || 0) / tot) * 100]
+    ['var(--ag-viz-fresh-mid, #5B8DEF)', (Number(inpTok || 0) / tot) * 100],
+    ['var(--ag-viz-cache-mid, #389A8B)', (Number(cacheTok || 0) / tot) * 100],
+    ['var(--ag-viz-output-mid, #9B82E0)', (Number(outTok || 0) / tot) * 100]
   ];
   for (const [col, pct] of segs) {
     if (pct <= 0) continue;
@@ -2056,7 +2059,7 @@ function renderAgentCollabHubWidget(tl) {
       left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;';
       const dot = document.createElement('i');
       dot.className = 'key-seg-swatch';
-      dot.style.background = COLLAB_STATUS_COLORS[ag.status] || '#10B981';
+      dot.style.background = COLLAB_STATUS_COLORS[ag.status] || 'var(--ag-viz-status-ok, #2F7A40)';
       const roleSp = document.createElement('strong');
       roleSp.style.cssText = 'font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
       roleSp.textContent = ag.role;

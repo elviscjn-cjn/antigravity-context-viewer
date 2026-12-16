@@ -144,7 +144,7 @@ test('轨迹 Tab：压缩里程碑标线与悬浮卡含输入缓存输出', () =
   });
   assert.equal(milestoneEls.length, 2, '压缩事件画一条竖线加一个圆点');
   assert.deepEqual(milestoneEls.map(el => el.tagName).sort(), ['CIRCLE', 'LINE']);
-  assert.equal(milestoneEls[0].getAttribute('stroke') || milestoneEls[1].getAttribute('stroke'), '#F59E0B');
+  assert.equal(milestoneEls[0].getAttribute('stroke') || milestoneEls[1].getAttribute('stroke'), 'var(--ag-viz-tool-mid, #BF8128)');
 
   const rects = [];
   walk(container, (el) => { if (el.getAttribute('data-om-node-id') === 'n2') rects.push(el); });

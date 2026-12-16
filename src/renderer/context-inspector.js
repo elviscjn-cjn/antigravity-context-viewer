@@ -13,13 +13,13 @@ let inspectorCopyResetTimer = null;
 const OM_CTX_STYLE_ID = 'ag-om-context-inspector-view-style';
 
 const OM_CTX_CAT_META = [
-  { key: 'system', color: '#3B82F6' },
-  { key: 'tools', color: '#F59E0B' },
-  { key: 'user', color: '#10B981' },
-  { key: 'injection', color: '#14B8A6' },
-  { key: 'skills', color: '#F97316' },
-  { key: 'assistant', color: 'var(--ag-host-accent, var(--primary, #3274f6))' },
-  { key: 'toolResults', color: '#06B6D4' }
+  { key: 'system', color: 'var(--ag-viz-system-mid, #8693A8)' },
+  { key: 'tools', color: 'var(--ag-viz-tool-defs-mid, #BA8A28)' },
+  { key: 'user', color: 'var(--ag-viz-user-mid, #59A167)' },
+  { key: 'injection', color: 'var(--ag-viz-injection-mid, #8A9947)' },
+  { key: 'skills', color: 'var(--ag-viz-skills-mid, #B68B3C)' },
+  { key: 'assistant', color: 'var(--ag-viz-output-mid, #9B82E0)' },
+  { key: 'toolResults', color: 'var(--ag-viz-tool-mid, #BF8128)' }
 ];
 
 const OM_CTX_I18N = {
@@ -391,8 +391,9 @@ function omCtxEnsureStyles(containerEl) {
       flex-direction: column;
       gap: 12px;
     }
-    .om-ctx-scroll{--om-mint:#5dd9b7;--om-blue:#87b2ff;--om-gold:#f6bc71;font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
-    .om-ctx-scroll[data-theme=light]{--om-mint:#00795e;--om-blue:#245fc8;--om-gold:#985400;--om-bg:var(--background,#f8fafc);--om-text:var(--foreground,#142338);--om-muted:#546377;--om-card:var(--card,#fff)}
+    .om-ctx-scroll{--om-mint:var(--ag-viz-cache-mid, #3E9E8F);--om-blue:var(--ag-viz-fresh-mid, #5F8DE8);--om-gold:var(--ag-viz-tool-mid, #B9832F);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+    .om-ctx-scroll[data-theme=light]{--om-mint:var(--ag-viz-cache-strong, #23766C);--om-blue:var(--ag-viz-fresh-strong, #3B6FD8);--om-gold:var(--ag-viz-tool-strong, #946014);--om-bg:var(--background,#F2F2F4);--om-text:var(--foreground,#111827);--om-muted:#4B5563;--om-card:var(--card,#FCFCFD)}
+    @media (prefers-reduced-motion: reduce){.om-ctx-scroll *{transition:none !important;animation:none !important}}
     .om-ctx-scroll *{box-sizing:border-box;min-width:0}
     .om-ctx-scroll>*{flex:none}
     .om-ctx-scroll button{cursor:pointer;font-family:inherit}
@@ -525,8 +526,8 @@ function omCtxEnsureStyles(containerEl) {
       font-size: 11.5px;
       min-width: 0;
     }
-    .om-ctx-diff-add { color: #10B981; font-variant-numeric: tabular-nums; font-weight: 600; }
-    .om-ctx-diff-del { color: #F43F5E; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .om-ctx-diff-add { color: var(--ag-viz-status-ok, #2F7A40); font-variant-numeric: tabular-nums; font-weight: 600; }
+    .om-ctx-diff-del { color: var(--ag-viz-status-error, #C53030); font-variant-numeric: tabular-nums; font-weight: 600; }
     .om-ctx-cmd-split {
       display: grid;
       grid-template-columns: 260px minmax(0, 1fr);
@@ -1458,7 +1459,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
       stepBar.className = 'om-ctx-segbar';
       if (activePt) {
         const sDen = Math.max(1, activePt.inputTokens + activePt.cacheReadTokens + activePt.outputTokens);
-        for (const [col, v] of [['#10B981', activePt.inputTokens], ['#06B6D4', activePt.cacheReadTokens], ['var(--ag-host-accent, var(--primary, #3274f6))', activePt.outputTokens]]) {
+        for (const [col, v] of [['var(--ag-viz-fresh-mid, #5B8DEF)', activePt.inputTokens], ['var(--ag-viz-cache-mid, #389A8B)', activePt.cacheReadTokens], ['var(--ag-viz-output-mid, #9B82E0)', activePt.outputTokens]]) {
           if (v <= 0) continue;
           const seg = doc.createElement('div');
           seg.className = 'om-ctx-seg';
@@ -1497,7 +1498,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
           const meta = mod && Array.isArray(mod.GROUP_META)
             ? mod.GROUP_META.find(m => m.match === String(label || '').trim().toLowerCase())
             : null;
-          return meta ? meta.color : '#64748B';
+          return meta ? meta.color : 'var(--ag-viz-system-mid, #8693A8)';
         };
         const realSum = Math.max(1, realGroups.reduce((sum, g) => sum + Number(g.tokens || 0), 0));
         const realBar = doc.createElement('div');
@@ -1968,7 +1969,7 @@ function renderContextInspectorInto(containerEl, data, opts = {}) {
         cr.className = 'om-ctx-cmd-row';
         const stDot = doc.createElement('span');
         const isErr = c.status === 'failed' || c.status === 'error';
-        stDot.style.color = isErr ? '#F43F5E' : '#10B981';
+        stDot.style.color = isErr ? 'var(--ag-viz-status-error, #C53030)' : 'var(--ag-viz-status-ok, #2F7A40)';
         stDot.textContent = isErr ? '×' : '✓';
         const txt = doc.createElement('span');
         txt.className = 'om-ctx-cmd-text';
@@ -2425,7 +2426,7 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
       for (const it of filteredItems) {
         treeListEl.appendChild(renderTreeNode(
           it.key,
-          CTX_COMP_COLOR_MAP[it.key] || '#94a3b8',
+          CTX_COMP_COLOR_MAP[it.key] || 'var(--ag-viz-system-mid, #8693A8)',
           t(`session.comp.cat.${it.key}`),
           it.filteredEntries.length || it.count,
           it.median,
@@ -2438,7 +2439,7 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         const uPct = usedDenom > 0 ? Math.round((unaccTok / usedDenom) * 1000) / 10 : 0;
         treeListEl.appendChild(renderTreeNode(
           'unaccounted',
-          '#94a3b8',
+          'var(--ag-viz-system-mid, #8693A8)',
           t('session.dual.unaccounted'),
           1,
           unaccTok,
@@ -2482,7 +2483,7 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         seqTag.textContent = `#${sl.seqOrder || i + 1}`;
         const catDot = document.createElement('i');
         catDot.className = 'key-seg-swatch';
-        catDot.style.background = CTX_COMP_COLOR_MAP[sl.category] || '#94a3b8';
+        catDot.style.background = CTX_COMP_COLOR_MAP[sl.category] || 'var(--ag-viz-system-mid, #8693A8)';
         const nameEl = document.createElement('span');
         nameEl.style.cssText = 'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
         nameEl.textContent = sl.label || t(`session.comp.cat.${sl.category}`);

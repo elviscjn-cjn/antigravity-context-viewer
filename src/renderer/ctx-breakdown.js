@@ -4,15 +4,15 @@
 // =========================================================================
 (function (rootScope) {
   const GROUP_META = [
-    { key: 'system', match: 'system prompt', color: '#3B82F6', label: { 'zh-CN': '系统提示', 'zh-TW': '系統提示', en: 'System prompt' } },
-    { key: 'mcp', match: 'mcp tools', color: '#0EA5E9', label: { 'zh-CN': 'MCP 工具', 'zh-TW': 'MCP 工具', en: 'MCP tools' } },
-    { key: 'subagents', match: 'subagents', color: '#EC4899', label: { 'zh-CN': '子代理', 'zh-TW': '子代理', en: 'Subagents' } },
-    { key: 'skills', match: 'skills', color: '#F97316', label: { 'zh-CN': '技能', 'zh-TW': '技能', en: 'Skills' } },
-    { key: 'plugins', match: 'plugins', color: '#14B8A6', label: { 'zh-CN': '插件', 'zh-TW': '外掛', en: 'Plugins' } },
-    { key: 'rules', match: 'rules', color: 'rgb(168, 85, 247)', label: { 'zh-CN': '规则', 'zh-TW': '規則', en: 'Rules' } },
-    { key: 'tools', match: 'tools', color: '#F59E0B', label: { 'zh-CN': '工具定义', 'zh-TW': '工具定義', en: 'Tools' } },
-    { key: 'messages', match: 'chat messages', color: '#10B981', label: { 'zh-CN': '对话消息', 'zh-TW': '對話訊息', en: 'Chat messages' } },
-    { key: 'other', match: '', color: '#64748B', label: { 'zh-CN': '其它', 'zh-TW': '其它', en: 'Other' } }
+    { key: 'system', match: 'system prompt', color: 'var(--ag-viz-system-mid, #8693A8)', label: { 'zh-CN': '系统提示', 'zh-TW': '系統提示', en: 'System prompt' } },
+    { key: 'mcp', match: 'mcp tools', color: 'var(--ag-viz-tool-defs-mid, #BA8A28)', label: { 'zh-CN': 'MCP 工具', 'zh-TW': 'MCP 工具', en: 'MCP tools' } },
+    { key: 'subagents', match: 'subagents', color: 'var(--ag-viz-injection-mid, #8A9947)', label: { 'zh-CN': '子代理', 'zh-TW': '子代理', en: 'Subagents' } },
+    { key: 'skills', match: 'skills', color: 'var(--ag-viz-skills-mid, #B68B3C)', label: { 'zh-CN': '技能', 'zh-TW': '技能', en: 'Skills' } },
+    { key: 'plugins', match: 'plugins', color: 'var(--ag-viz-injection-mid, #8A9947)', label: { 'zh-CN': '插件', 'zh-TW': '外掛', en: 'Plugins' } },
+    { key: 'rules', match: 'rules', color: 'var(--ag-viz-injection-mid, #8A9947)', label: { 'zh-CN': '规则', 'zh-TW': '規則', en: 'Rules' } },
+    { key: 'tools', match: 'tools', color: 'var(--ag-viz-tool-defs-mid, #BA8A28)', label: { 'zh-CN': '工具定义', 'zh-TW': '工具定義', en: 'Tools' } },
+    { key: 'messages', match: 'chat messages', color: 'var(--ag-viz-user-mid, #59A167)', label: { 'zh-CN': '对话消息', 'zh-TW': '對話訊息', en: 'Chat messages' } },
+    { key: 'other', match: '', color: 'var(--ag-viz-system-mid, #8693A8)', label: { 'zh-CN': '其它', 'zh-TW': '其它', en: 'Other' } }
   ];
 
   const CATEGORY_KEY_BY_GROUP = {
