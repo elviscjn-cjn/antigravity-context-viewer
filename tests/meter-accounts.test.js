@@ -6001,3 +6001,104 @@ test('快捷切号后左下角活跃账号即时同步：restartPending 随真�
     h3.api.dispose();
   }
 });
+
+test('Issue #296 回归: meter-main accounts-action openExternal 不抛 ReferenceError 且兼容 Electron 与纯 Node 回退', async (t) => {
+  const Module = require('node:module');
+  const mainPath = require.resolve('../lib/meter-main');
+  const mainSrc = fs.readFileSync(mainPath, 'utf8');
+
+  // 1. 静态防回归：顶部必须声明 let shell = null 并在 require('electron') 中安全赋值
+  assert.match(mainSrc, /\blet\s+shell\s*=\s*null\s*;/, 'meter-main.js 顶部必须声明 let shell = null;');
+  assert.match(mainSrc, /\bshell\s*=\s*electron\.shell\s*\|\|\s*null\s*;/, 'meter-main.js 必须在 Electron 加载块内安全赋值 shell = electron.shell || null;');
+
+  const testAuthUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test-296&state=ok';
+  const frame = { url: 'http://127.0.0.1:59321/chat' };
+  const ipcEvent = { senderFrame: frame, sender: { mainFrame: frame } };
+
+  // 2. 纯 Node 环境（electron 不可用，shell === null）：openExternal 不得抛 ReferenceError，应走 OS 回退
+  {
+    const meterMain = require('../lib/meter-main');
+    const ipcHandlers = new Map();
+    meterMain.registerMeterIpcHandlers({ handle: (ch, fn) => ipcHandlers.set(ch, fn) });
+    const accountsActionIpc = ipcHandlers.get('context-meter:accounts-action');
+    assert.equal(typeof accountsActionIpc, 'function', '必须已注册 context-meter:accounts-action IPC');
+
+    const fallbackUrls = [];
+    const mgrMock = t.mock.method(accountsMod, 'getSharedAccountsManager', () => ({ getOverviewState: () => ({ accounts: [] }) }));
+    const osFallbackMock = t.mock.method(accountsMod, 'openExternalUrlWithOsFallback', (u) => {
+      fallbackUrls.push(u);
+      return true;
+    });
+    const dispatchMock = t.mock.method(accountsMod, 'dispatchAccountsAction', async (_mgr, _payload, opts) => {
+      assert.equal(typeof opts?.openExternal, 'function', 'dispatchAccountsAction 必须收到 openExternal 回调');
+      const opened = await Promise.resolve(opts.openExternal(testAuthUrl));
+      return { ok: true, opened };
+    });
+    try {
+      const res = await accountsActionIpc(ipcEvent, { action: 'oauth_login' });
+      assert.equal(res.ok, true, `纯 Node 回退下 accounts-action 不应报错，实际: ${JSON.stringify(res)}`);
+      assert.equal(res.opened, true);
+      assert.deepEqual(fallbackUrls, [testAuthUrl], '纯 Node 环境下 openExternal 必须安全回退到 openExternalUrlWithOsFallback');
+    } finally {
+      dispatchMock.mock.restore();
+      osFallbackMock.mock.restore();
+      mgrMock.mock.restore();
+    }
+  }
+
+  // 3. Electron 环境（electron.shell.openExternal 可用）：优先调用 shell.openExternal 且不触发 OS 回退
+  {
+    const prevCachedMain = require.cache[mainPath];
+    const origLoad = Module._load;
+    const electronOpenedUrls = [];
+    const fakeElectron = {
+      ipcMain: null,
+      app: null,
+      Menu: null,
+      nativeTheme: null,
+      shell: {
+        openExternal: async (u) => {
+          electronOpenedUrls.push(u);
+          return true;
+        }
+      }
+    };
+    const fallbackUrls = [];
+    const mgrMock = t.mock.method(accountsMod, 'getSharedAccountsManager', () => ({ getOverviewState: () => ({ accounts: [] }) }));
+    const osFallbackMock = t.mock.method(accountsMod, 'openExternalUrlWithOsFallback', (u) => {
+      fallbackUrls.push(u);
+      return true;
+    });
+    const dispatchMock = t.mock.method(accountsMod, 'dispatchAccountsAction', async (_mgr, _payload, opts) => {
+      assert.equal(typeof opts?.openExternal, 'function');
+      const opened = await Promise.resolve(opts.openExternal(testAuthUrl));
+      return { ok: true, opened };
+    });
+    try {
+      delete require.cache[mainPath];
+      Module._load = function patchedElectronLoad(request, parent, isMain) {
+        if (request === 'electron') return fakeElectron;
+        return origLoad.call(this, request, parent, isMain);
+      };
+      const electronMeterMain = require(mainPath);
+      const ipcHandlers = new Map();
+      electronMeterMain.registerMeterIpcHandlers({ handle: (ch, fn) => ipcHandlers.set(ch, fn) });
+      const accountsActionIpc = ipcHandlers.get('context-meter:accounts-action');
+      const res = await accountsActionIpc(ipcEvent, { action: 'oauth_login' });
+      assert.equal(res.ok, true, `Electron 环境下 accounts-action 不应报错，实际: ${JSON.stringify(res)}`);
+      assert.equal(res.opened, true);
+      assert.deepEqual(electronOpenedUrls, [testAuthUrl], 'Electron 环境下必须优先调用 electron.shell.openExternal');
+      assert.deepEqual(fallbackUrls, [], 'Electron shell.openExternal 可用时不应回退到 OS fallback');
+    } finally {
+      Module._load = origLoad;
+      if (prevCachedMain) {
+        require.cache[mainPath] = prevCachedMain;
+      } else {
+        delete require.cache[mainPath];
+      }
+      dispatchMock.mock.restore();
+      osFallbackMock.mock.restore();
+      mgrMock.mock.restore();
+    }
+  }
+});
