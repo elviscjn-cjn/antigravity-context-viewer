@@ -3436,6 +3436,8 @@
     lastQuotaDurationMs: null,
     lastError: null
   };
+  // 记录当前常驻 live-host 缺失（返回 404/不可用）的路由，防止并发其他旧路由 200 覆盖降级标记
+  const failedLiveHostRoutes = new Set();
 
   function hasLiveHttpBridge() {
     if (typeof hasHostTransport === 'function' && hasHostTransport()) return true;
@@ -3506,11 +3508,37 @@
 
   function shouldPreferLiveHost(ipcAvailable = false, routePath = '') {
     if (typeof hasHostTransport === 'function' && hasHostTransport()) {
-      return !routePath || hasHostTransportRoute(routePath);
+      const transport = typeof getActiveHostTransport === 'function' ? getActiveHostTransport() : null;
+      const srcName = String(transport?.backendSource || 'ide-bridge');
+      if (routePath && typeof hasHostTransportRoute === 'function' && !hasHostTransportRoute(routePath)) {
+        return false;
+      }
+      // 纯外部宿主（如 ide-bridge）或无 Electron IPC 时必须优先走宿主传输层
+      if (!ipcAvailable || srcName === 'ide-bridge') {
+        return true;
+      }
+      // 桌面端同时具备 Electron IPC 与常驻 live-host CDP 桥接时，遵循健康度与版本优先原则
+      if (srcName === 'live-host') {
+        if (routePath && failedLiveHostRoutes.has(routePath)) return false;
+        if (backendStatus.liveHealthy === false) return false;
+        if (backendStatus.ipcBackendVersion === METER_RENDERER_VERSION) {
+          return false;
+        }
+        const transportVer = transport?.version ? String(transport.version) : '';
+        if (transportVer && transportVer === METER_RENDERER_VERSION) {
+          return true;
+        }
+        if (typeof window !== 'undefined' && window.__AGContextMeterHotReloadContext?.preferLiveHost) {
+          return true;
+        }
+        return false;
+      }
+      return true;
     }
     if (!hasLiveHttpBridge()) return false;
     if (routePath && !hasLiveRouteCapability(routePath)) return false;
     if (!ipcAvailable) return true;
+    if (routePath && failedLiveHostRoutes.has(routePath)) return false;
     if (backendStatus.liveHealthy === false) return false;
     const live = window.__AGContextMeterLive || {};
     if (backendStatus.ipcBackendVersion === METER_RENDERER_VERSION) {
@@ -3555,10 +3583,15 @@
     if (Number.isFinite(durationMs)) backendStatus.lastQuotaDurationMs = durationMs;
     const ver = payloadOrRes?.collectorVersion || payloadOrRes?.backendVersion || payloadOrRes?.version || payloadOrRes?.data?.collectorVersion || payloadOrRes?.data?.backendVersion || null;
     if (source === 'live-host') {
-      backendStatus.liveHealthy = true;
+      if (payloadOrRes?.pid && backendStatus.backendPid && payloadOrRes.pid !== backendStatus.backendPid) {
+        failedLiveHostRoutes.clear();
+      }
+      if (failedLiveHostRoutes.size === 0) {
+        backendStatus.liveHealthy = true;
+        backendStatus.hotReloadFallback = false;
+      }
       const reportedSrc = payloadOrRes?.backendSource || payloadOrRes?.data?.backendSource || (window.__AGContextMeterLive?.nativePlugin ? 'native-sidecar' : '');
       backendStatus.backendSource = reportedSrc === 'native-sidecar' ? 'native-sidecar' : 'live-host';
-      backendStatus.hotReloadFallback = false;
       if (ver) {
         backendStatus.backendVersion = String(ver);
         backendStatus.liveHostVersion = String(ver);
@@ -3611,26 +3644,64 @@
   }
 
   async function callBackendWithPriority({ ipcCall = null, liveRoute = '', liveBody = {}, liveFetchOpts = {}, onFallback = null } = {}) {
+    const hasIpc = typeof ipcCall === 'function';
     if (typeof hasHostTransport === 'function' && hasHostTransport() && liveRoute) {
       const transport = getActiveHostTransport();
       const srcName = String(transport?.backendSource || 'ide-bridge');
-      if (typeof hasHostTransportRoute === 'function' && !hasHostTransportRoute(liveRoute)) {
-        return {
-          source: srcName,
-          result: {
-            ok: false,
-            supported: false,
-            code: 'UNSUPPORTED_IN_IDE_HOST',
-            route: liveRoute,
-            error: '当前 IDE 宿主模式不支持该桌面端专属功能'
-          }
-        };
+      const routeSupported = typeof hasHostTransportRoute !== 'function' || hasHostTransportRoute(liveRoute);
+      // 1. 纯外部宿主（如 ide-bridge）或无 Electron IPC 通道：直接走宿主传输层
+      if (!hasIpc || srcName === 'ide-bridge') {
+        if (!routeSupported) {
+          return {
+            source: srcName,
+            result: {
+              ok: false,
+              supported: false,
+              code: 'UNSUPPORTED_IN_IDE_HOST',
+              route: liveRoute,
+              error: '当前 IDE 宿主模式不支持该桌面端专属功能'
+            }
+          };
+        }
+        const res = await invokeHostTransport(liveRoute, liveBody, liveFetchOpts);
+        syncObservedBackendMeta(srcName, res?.data || res);
+        return { source: srcName, result: res };
       }
-      const res = await invokeHostTransport(liveRoute, liveBody, liveFetchOpts);
-      syncObservedBackendMeta(srcName, res?.data || res);
-      return { source: srcName, result: res };
+      // 2. 桌面端同时具备 Electron IPC 与常驻 live-host CDP 桥接：按版本与健康度择优，失败自动无缝回退
+      if (srcName === 'live-host' && !shouldPreferLiveHost(hasIpc, liveRoute)) {
+        try {
+          const res = await ipcCall();
+          syncObservedBackendMeta('electron-ipc', res?.data || res);
+          return { source: 'electron-ipc', result: res };
+        } catch (ipcErr) {
+          if (ipcErr?.name === 'AbortError') throw ipcErr;
+          if (routeSupported) {
+            const res = await invokeHostTransport(liveRoute, liveBody, liveFetchOpts);
+            syncObservedBackendMeta(srcName, res?.data || res);
+            return { source: srcName, result: res };
+          }
+          throw ipcErr;
+        }
+      }
+      if (routeSupported) {
+        try {
+          const res = await invokeHostTransport(liveRoute, liveBody, liveFetchOpts);
+          syncObservedBackendMeta(srcName, res?.data || res);
+          return { source: srcName, result: res };
+        } catch (transportErr) {
+          if (transportErr?.name === 'AbortError') throw transportErr;
+          if (liveRoute) failedLiveHostRoutes.add(liveRoute);
+          backendStatus.liveHealthy = false;
+          backendStatus.lastError = transportErr?.message || String(transportErr || '');
+          backendStatus.hotReloadFallback = true;
+          if (typeof onFallback === 'function') onFallback(transportErr);
+        }
+      }
+      // 宿主传输层路由缺失或抛错（例如旧版 live-host 返回 HTTP 404）时无缝回退至 Electron IPC
+      const res = await ipcCall();
+      syncObservedBackendMeta('electron-ipc', res?.data || res);
+      return { source: 'electron-ipc', result: res };
     }
-    const hasIpc = typeof ipcCall === 'function';
     const preferLive = shouldPreferLiveHost(hasIpc, liveRoute);
     if (preferLive && liveRoute) {
       try {
@@ -44573,7 +44644,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           void refreshHostAccentFromConfigBridge?.();
           if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
           if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
-          if (!currentRehydrateStatus && typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
+          if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
         } else if (typeof closeColorPicker === 'function') {
           closeColorPicker();
         }
@@ -46163,6 +46234,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           if (activeSub === 'network') {
             runCached('modules', () => refreshModulesDisplay());
+            if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
             void refreshCloudCodeContextStatus().then(() => {
               try { syncHostSettingsUi(); } catch { }
             });
@@ -46172,15 +46244,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             runCached('modules', () => refreshModulesDisplay());
             runCached('hostGuard', () => refreshHostGuardStatus());
             runCached('hostInstallPath', () => refreshHostInstallPathStatus());
+            if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
             return;
           }
           if (activeSub === 'appearance') {
             runCached('modules', () => refreshModulesDisplay());
+            if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
             return;
           }
           if (activeSub === 'topbar' || activeSub === 'bottombar' || activeSub === 'session' || activeSub === 'panel' || activeSub === 'sidebar' || activeSub === 'visual') {
             if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') runCached('autoguard', () => refreshAutoGuardStatus());
             if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') runCached('enhance', () => refreshEnhanceStatus());
+            if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') runCached('rehydrate', () => refreshRehydrateStatus());
             return;
           }
           // 未指定具体子页时，做最小状态同步并确保压缩与内核关键状态不卡读取中
@@ -67578,6 +67653,14 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getRehydrateStateForTest: () => ({
       currentRehydrateStatus: currentRehydrateStatus ? { ...currentRehydrateStatus } : null
     }),
+    refreshAntiSilenceNudgeStatusForTest: () => refreshAntiSilenceNudgeStatus(),
+    getAntiSilenceNudgeStateForTest: () => ({
+      currentAntiSilenceNudgeStatus: currentAntiSilenceNudgeStatus ? { ...currentAntiSilenceNudgeStatus } : null
+    }),
+    getBackendStatusForTest: () => ({ ...backendStatus }),
+    callBackendWithPriorityForTest: (opts) => callBackendWithPriority(opts),
+    getHostSettingsSnapshotForTest: () => (typeof hostSettingsCtrlConfig?.getNativeSettingsSnapshot === 'function' ? hostSettingsCtrlConfig.getNativeSettingsSnapshot() : null),
+    extractTurnsFromVisibleConversationDomForTest: (opts) => (typeof extractTurnsFromVisibleConversationDom === 'function' ? extractTurnsFromVisibleConversationDom(opts) : []),
     refreshAutoGuardStatusForTest: () => refreshAutoGuardStatus(),
     getAutoGuardStateForTest: () => ({
       currentAutoGuardStatus: currentAutoGuardStatus ? { ...currentAutoGuardStatus } : null
@@ -69552,6 +69635,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     // 热重载或卸载时移除全局监听与注入的 Auto 预设节点
     activeDisposers.add(() => { try { disposeComposerAutoGuardIntegration(); } catch { } });
     void refreshAutoGuardStatus();
+    if (typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
   }
   if (typeof initSessionCockpitGrid === 'function') initSessionCockpitGrid();
   if (typeof initTrendPulseControls === 'function') initTrendPulseControls();

@@ -138,7 +138,7 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/typing-predictor.js',
-    pattern: /PREFIX_LABEL_RE|HEADER_ONLY_RE|META_OR_REFUSAL_RE|'请帮我|'帮我|'检查一下|'运行单元|'继续执行|'请直接|'请解释|'把上面|'确认一下|'把报错|'先不要|'验证一下/,
+    pattern: /PREFIX_LABEL_RE|HEADER_ONLY_RE|META_OR_REFUSAL_RE|ASSISTANT_PERSONA_LEAK_RE|'请帮我|'帮我|'检查一下|'运行单元|'继续执行|'请直接|'请解释|'把上面|'确认一下|'把报错|'先不要|'验证一下/,
     reason: '预测文本清洗正则与中文输入语境下的本地续写候选语料'
   },
   {
@@ -198,8 +198,8 @@ const HARDCODED_ZH_ALLOWLIST = [
   },
   {
     file: 'src/renderer/next-prompt.js',
-    pattern: /\/Ask anything\|/,
-    reason: '宿主原生输入框占位识别正则'
+    pattern: /\/Ask anything\||NEXT_PROMPT_PURE_TIMESTAMP_RE|NEXT_PROMPT_SR_PREFIX_RE|NEXT_PROMPT_NOISE_BUTTON_RE/,
+    reason: '宿主原生输入框占位及对话消息 DOM 噪声/时间戳/屏幕阅读器前缀识别正则'
   },
   {
     file: 'src/renderer/sidebar-status.js',

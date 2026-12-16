@@ -690,6 +690,133 @@
     };
   }
 
+  const NEXT_PROMPT_SEMANTIC_TURN_SELECTOR = '[data-testid="user-message"], [data-testid="user-input-step"], [data-testid="agent-response"], [data-testid="assistant-message"], [data-bubble-side], [data-message-author-role]';
+  const NEXT_PROMPT_EXCLUDED_CONTAINER_SELECTOR = '#ag-context-meter, .ag-cm-turn-footer, .surface-composer, [data-testid="conversation-navigator-turn"]';
+  const NEXT_PROMPT_PURE_TIMESTAMP_RE = /^(?:刚刚|just now|\d+\s*(?:秒|分钟|小时|天|s|sec|secs|m|min|mins|h|hr|hrs|d)s?\s*(?:前|ago))$/i;
+  const NEXT_PROMPT_SR_PREFIX_RE = /^(?:You said|Agent said|您说|助手说)\s*/i;
+  const NEXT_PROMPT_THOUGHT_PREFIX_RE = /^(?:Thought for \d+(?:\.\d+)?s|Worked for \d+(?:\.\d+)?(?:s|m|ms)?)\s*/i;
+  const NEXT_PROMPT_THOUGHT_ONLY_RE = /^(?:Thought for \d+(?:\.\d+)?s|Worked for \d+(?:\.\d+)?(?:s|m|ms)?)$/i;
+  const NEXT_PROMPT_NOISE_BUTTON_RE = /^(?:Thought for \d+(?:\.\d+)?s|Worked for \d+(?:\.\d+)?(?:s|m|ms)?|思考了?\s*\d+[\d.\s秒分]*|已思考|展开|收起|折叠|Collapse|Expand|Copy|复制|Show more|Show less)$/i;
+
+  function resolveTurnMessageRole(node) {
+    if (!node || typeof node.getAttribute !== 'function') return '';
+    const testId = String(node.getAttribute('data-testid') || '').trim().toLowerCase();
+    const side = String(node.getAttribute('data-bubble-side') || node.getAttribute('data-message-author-role') || '').trim().toLowerCase();
+    if (testId === 'user-message' || testId === 'user-input-step' || side === 'right' || side === 'user') {
+      return 'user';
+    }
+    if (testId === 'agent-response' || testId === 'assistant-message' || side === 'left' || side === 'assistant' || side === 'model') {
+      return 'assistant';
+    }
+    return '';
+  }
+
+  function isTurnNoiseSubtree(el) {
+    if (!el || typeof el !== 'object') return false;
+    const id = String(el.id || el.getAttribute?.('id') || '');
+    if (id === 'ag-context-meter') return true;
+    const cls = String(el.className || el.getAttribute?.('class') || '');
+    if (
+      el.classList?.contains?.('ag-cm-turn-footer')
+      || el.classList?.contains?.('surface-composer')
+      || /\bag-cm-turn-footer\b|\bsurface-composer\b|\bag-cb-collapse\b|\bag-cb-toggle\b|\bag-code-collapse\b/.test(cls)
+    ) {
+      return true;
+    }
+    const testId = String(el.getAttribute?.('data-testid') || '').toLowerCase();
+    if (
+      testId === 'cascade-system-message-toolbar'
+      || testId === 'worked-for-collapsible'
+      || testId === 'conversation-navigator-turn'
+      || testId.includes('thought')
+    ) {
+      return true;
+    }
+    if (el.getAttribute?.('data-ag-cb-toggle') != null || el.getAttribute?.('data-ag-code-collapse') != null) {
+      return true;
+    }
+    const tag = String(el.tagName || '').toUpperCase();
+    const ownTrimmed = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (tag === 'BUTTON' && (!ownTrimmed || NEXT_PROMPT_NOISE_BUTTON_RE.test(ownTrimmed))) {
+      return true;
+    }
+    if (ownTrimmed && NEXT_PROMPT_THOUGHT_ONLY_RE.test(ownTrimmed)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * 无副作用提取对话消息正文：
+   * 在不修改真实 DOM 的前提下跳过思考耗时、轮次脚注、系统工具栏及代码块折叠按钮等噪声子树，
+   * 并剥离宿主屏幕阅读器前缀与纯时间戳文本。
+   */
+  function extractCleanTurnMessageText(node, role = '') {
+    if (!node) return '';
+    const collectText = (cur, isRoot) => {
+      if (!cur) return '';
+      if (cur.nodeType === 3) {
+        return String(cur.nodeValue ?? cur.textContent ?? '');
+      }
+      if (!isRoot && isTurnNoiseSubtree(cur)) {
+        return '';
+      }
+      const childNodes = cur.childNodes && cur.childNodes.length > 0 ? Array.from(cur.childNodes) : null;
+      if (childNodes) {
+        const parts = [];
+        for (const ch of childNodes) {
+          const piece = collectText(ch, false);
+          if (piece && piece.trim()) parts.push(piece);
+        }
+        return parts.join(' ');
+      }
+      const elemChildren = cur.children && cur.children.length > 0 ? Array.from(cur.children) : null;
+      if (elemChildren) {
+        const keptParts = [];
+        const noiseParts = [];
+        for (const ch of elemChildren) {
+          if (isTurnNoiseSubtree(ch)) {
+            const nt = String(ch.textContent || '').trim();
+            if (nt) noiseParts.push(nt);
+          } else {
+            const kt = collectText(ch, false);
+            if (kt && kt.trim()) keptParts.push(kt);
+          }
+        }
+        const rawCur = String(cur.textContent || '');
+        if (!rawCur.trim()) {
+          return keptParts.join(' ');
+        }
+        let cleanedRaw = rawCur;
+        for (const nt of noiseParts) {
+          cleanedRaw = cleanedRaw.replace(nt, ' ');
+        }
+        if (keptParts.length > 0) {
+          const keptJoin = keptParts.join(' ').trim();
+          const normClean = cleanedRaw.replace(/\s+/g, ' ').trim();
+          if (!normClean) return keptJoin;
+          if (!normClean.includes(keptJoin)) {
+            return `${cleanedRaw} ${keptJoin}`;
+          }
+        }
+        return cleanedRaw;
+      }
+      return String(cur.textContent || '');
+    };
+
+    let text = collectText(node, true).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    for (let pass = 0; pass < 3; pass++) {
+      const before = text;
+      text = text.replace(NEXT_PROMPT_SR_PREFIX_RE, '').trim();
+      text = text.replace(NEXT_PROMPT_THOUGHT_PREFIX_RE, '').trim();
+      if (text === before) break;
+    }
+    if (!text || NEXT_PROMPT_PURE_TIMESTAMP_RE.test(text)) return '';
+    const maxLen = role === 'user' ? 1500 : 1500;
+    return text.slice(0, maxLen).trim();
+  }
+
   function extractTurnsFromVisibleConversationDom(opts = {}) {
     try {
       if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return [];
@@ -727,46 +854,76 @@
       }
 
       if (!convRoot || typeof convRoot.querySelectorAll !== 'function') return [];
-      const nodes = Array.from(convRoot.querySelectorAll('[data-bubble-side], [data-message-author-role], [data-turn-index]') || []);
-      const out = [];
-      for (const n of nodes) {
-        if (!n || n.closest?.('#ag-context-meter, .ag-cm-turn-footer, .surface-composer')) continue;
-        if (!isSubagentContainer && n.closest?.('[data-testid="side-question-tab-conversation"]')) continue;
-        const side = String(n.getAttribute?.('data-bubble-side') || n.getAttribute?.('data-message-author-role') || '').toLowerCase();
-        const role = (side === 'right' || side === 'user') ? 'user' : ((side === 'left' || side === 'assistant' || side === 'model') ? 'assistant' : '');
-        if (!role) continue;
-        const text = String(n.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1500);
-        if (!text || text.length < 2) continue;
-        if (out.length > 0 && out[out.length - 1].role === role) {
-          out[out.length - 1].text = `${out[out.length - 1].text}\n${text}`.slice(-1500);
-        } else {
-          out.push({ role, sourceType: role, text, status: 'completed' });
+
+      // 1. 优先按文档顺序查询语义消息节点，兼容 Antigravity 2.41.1 (user-message / agent-response) 与旧版气泡属性
+      const rawSemanticNodes = Array.from(convRoot.querySelectorAll(NEXT_PROMPT_SEMANTIC_TURN_SELECTOR) || []);
+      const filteredSemanticNodes = rawSemanticNodes.filter(n => {
+        if (!n) return false;
+        if (n.closest?.(NEXT_PROMPT_EXCLUDED_CONTAINER_SELECTOR)) return false;
+        if (!isSubagentContainer && n.closest?.('[data-testid="side-question-tab-conversation"]')) return false;
+        return Boolean(resolveTurnMessageRole(n));
+      });
+
+      if (filteredSemanticNodes.length > 0) {
+        // 嵌套父子节点去重：仅保留最外层语义消息节点，避免重复提取
+        const matchedSet = new Set(filteredSemanticNodes);
+        const topLevelNodes = filteredSemanticNodes.filter(n => {
+          let parent = n.parentElement;
+          while (parent && parent !== convRoot) {
+            if (matchedSet.has(parent)) return false;
+            parent = parent.parentElement;
+          }
+          return true;
+        });
+
+        const out = [];
+        for (const n of topLevelNodes) {
+          const role = resolveTurnMessageRole(n);
+          if (!role) continue;
+          const text = extractCleanTurnMessageText(n, role);
+          if (!text || text.length < 1) continue;
+          if (out.length > 0 && out[out.length - 1].role === role) {
+            out[out.length - 1].text = `${out[out.length - 1].text}\n${text}`.slice(-1500);
+          } else {
+            out.push({ role, sourceType: role, text, status: 'completed' });
+          }
         }
+        // 保持语义准确性：即便最后一条是 role:'user'（助手尚未产出回复）也原样返回，由上游与后端正确拦截不预测
+        return out.slice(-6);
       }
-      if (out.some(t => t.role === 'assistant')) return out.slice(-6);
-      // 兜底：面板关闭且无 data-bubble-side 时，仅在已绑定局部容器内沿宿主系统工具栏回溯最新真实回复与前方用户消息
+
+      // 2. 兜底：仅当上述语义选择器 0 命中时，沿宿主系统工具栏安全回溯最新助手回复与前方用户消息
       const toolbars = Array.from(convRoot.querySelectorAll('[data-testid="cascade-system-message-toolbar"]') || [])
         .filter(tb => tb && !tb.closest?.('#ag-context-meter') && (isSubagentContainer || !tb.closest?.('[data-testid="side-question-tab-conversation"]')));
       if (toolbars.length > 0) {
         const lastTb = toolbars[toolbars.length - 1];
-        const msgBlock = lastTb.closest?.('[data-message-id], [data-step-index], article, section') || lastTb.parentElement?.parentElement || lastTb.parentElement;
-        const extractCleanText = (node) => {
-          if (!node) return '';
-          let raw = String(node.textContent || '');
-          const footerTxt = String(node.querySelector?.('.ag-cm-turn-footer')?.textContent || '');
-          if (footerTxt) raw = raw.replace(footerTxt, '');
-          const tbTxt = String(node.querySelector?.('[data-testid="cascade-system-message-toolbar"]')?.textContent || '');
-          if (tbTxt) raw = raw.replace(tbTxt, '');
-          return raw.replace(/\s+/g, ' ').trim().slice(0, 1500);
-        };
-        const aTxt = extractCleanText(msgBlock);
+        const toolbarBlock = lastTb.closest?.('fieldset, [data-message-id], [data-step-index], article, section') || lastTb.parentElement?.parentElement || lastTb.parentElement;
+        const isFieldsetShell = String(toolbarBlock?.tagName || '').toUpperCase() === 'FIELDSET';
+        const blockCleanTxt = extractCleanTurnMessageText(toolbarBlock, 'assistant');
+        let aTxt = (!isFieldsetShell && blockCleanTxt) ? blockCleanTxt : '';
         let uTxt = '';
-        let prev = msgBlock?.previousElementSibling || null;
-        for (let step = 0; step < 6 && prev && !uTxt; step++) {
-          if (!prev.querySelector?.('[data-testid="cascade-system-message-toolbar"]')) {
-            const candidate = String(prev.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 800);
-            if (candidate && candidate.length >= 1 && !/^(?:just now|\d+[smhd] ago)$/i.test(candidate)) {
-              uTxt = candidate;
+
+        let prev = toolbarBlock?.previousElementSibling || null;
+        for (let step = 0; step < 8 && prev && (!aTxt || !uTxt); step++) {
+          if (prev.closest?.(NEXT_PROMPT_EXCLUDED_CONTAINER_SELECTOR) || isTurnNoiseSubtree(prev)) {
+            prev = prev.previousElementSibling || null;
+            continue;
+          }
+          if (prev.querySelector?.('[data-testid="cascade-system-message-toolbar"]')) {
+            // 已经触及上一轮工具栏边界，停止回溯防止跨轮错配
+            break;
+          }
+          const explicitRole = resolveTurnMessageRole(prev);
+          if (explicitRole === 'assistant') {
+            if (!aTxt) aTxt = extractCleanTurnMessageText(prev, 'assistant');
+          } else if (explicitRole === 'user') {
+            if (!uTxt) uTxt = extractCleanTurnMessageText(prev, 'user');
+          } else {
+            // 无显式 testid 时：离 toolbar 最近的上方正文块归为 assistant，再往上一块才归为 user
+            const candidate = extractCleanTurnMessageText(prev, aTxt ? 'user' : 'assistant');
+            if (candidate) {
+              if (!aTxt) aTxt = candidate;
+              else if (!uTxt) uTxt = candidate;
             }
           }
           prev = prev.previousElementSibling || null;
@@ -774,7 +931,7 @@
         const fallbackOut = [];
         if (uTxt) fallbackOut.push({ role: 'user', sourceType: 'user', text: uTxt, status: 'completed' });
         if (aTxt) fallbackOut.push({ role: 'assistant', sourceType: 'assistant', text: aTxt, status: 'completed' });
-        if (fallbackOut.some(t => t.role === 'assistant')) return fallbackOut;
+        if (fallbackOut.length > 0) return fallbackOut;
       }
       return [];
     } catch {
