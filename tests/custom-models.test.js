@@ -515,3 +515,26 @@ test('explicit removal retires model and reasoning slots and allows empty provid
   assert.equal(saveConfig(empty,file).providers[0].models[0].slot,1648);
   assert.throws(()=>saveConfig(ui,file));
 });
+
+test('listExperiments rewrite disables use-aicode-mendel so periodic Mendel refreshes keep custom roles', () => {
+  const { createModels } = require('../lib/custom-models');
+  const c = config('https://example.org');
+  c.providers[0].models = [{ id: 'orch-model', slot: 1648, roles: ['orchestrator', 'executor'] }];
+  const cm = createModels(c);
+  const raw = JSON.stringify({
+    flags: [
+      { name: 'orchestrator-model-roles', stringValue: JSON.stringify({ orchestrators: ['native-o'], executors: ['native-e'] }) },
+      { name: 'use-aicode-mendel', boolValue: true },
+      { keyString: 'shadow-call-aicode-mendel', bool_value: true },
+      { name: 'unrelated-flag', boolValue: true }
+    ]
+  });
+  const out = JSON.parse(cm.rewrite(raw, true));
+  const byName = (n) => out.flags.find((f) => (f.name ?? f.keyString) === n);
+  const rolesDoc = JSON.parse(byName('orchestrator-model-roles').stringValue);
+  assert.ok(rolesDoc.orchestrators.length === 2, 'custom orchestrator should be appended');
+  assert.ok(rolesDoc.executors.length === 2, 'custom executor should be appended');
+  assert.equal(byName('use-aicode-mendel').boolValue, false, 'use-aicode-mendel must be forced false');
+  assert.equal(byName('shadow-call-aicode-mendel').bool_value, false, 'shadow-call-aicode-mendel must be forced false');
+  assert.equal(byName('unrelated-flag').boolValue, true, 'unrelated flags must remain untouched');
+});
