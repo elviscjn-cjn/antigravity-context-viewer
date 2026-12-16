@@ -3,13 +3,13 @@
 // =========================================================================
 
 const EVENT_TYPE_COLORS = {
-  compaction: '#FACC15',
-  prune: '#22E09B',
-  inject: '#F472B6',
-  error: '#F43F5E',
-  model: '#10B981',
-  mode: '#0EA5E9',
-  unknown_drop: '#FB923C'
+  compaction: 'var(--ag-viz-tool-mid, #BF8128)',
+  prune: 'var(--ag-viz-cache-mid, #389A8B)',
+  inject: 'var(--ag-viz-injection-mid, #8A9947)',
+  error: 'var(--ag-viz-status-error, #C53030)',
+  model: 'var(--ag-viz-output-mid, #9B82E0)',
+  mode: 'var(--ag-viz-fresh-mid, #5B8DEF)',
+  unknown_drop: 'var(--ag-viz-system-mid, #8693A8)'
 };
 
 /**
@@ -84,10 +84,10 @@ function renderTokenBreakdownWidget(tl, activeCall) {
 
   // 思考 Token 属于输出子集，拆分为常规输出与思考输出后总和等于 新增输入 + 缓存读取 + 输出
   const parts = [
-    { key: 'fresh', label: t('session.dual.cacheFresh'), color: '#10B981', val: freshIn },
-    { key: 'cache', label: t('session.dual.cacheRead'), color: '#FB923C', val: cacheRead },
-    { key: 'output', label: t('heat.output'), color: 'var(--ag-host-accent, var(--primary, #3274f6))', val: regularOutput },
-    ...(thinking > 0 ? [{ key: 'thinking', label: t('session.comp.cat.thinking'), color: '#14B8A6', val: thinking }] : [])
+    { key: 'fresh', label: t('session.dual.cacheFresh'), color: 'var(--ag-viz-fresh-mid, #5B8DEF)', val: freshIn },
+    { key: 'cache', label: t('session.dual.cacheRead'), color: 'var(--ag-viz-cache-mid, #389A8B)', val: cacheRead },
+    { key: 'output', label: t('heat.output'), color: 'var(--ag-viz-output-mid, #9B82E0)', val: regularOutput },
+    ...(thinking > 0 ? [{ key: 'thinking', label: t('session.comp.cat.thinking'), color: 'var(--ag-viz-thinking-mid, #D56C9E)', val: thinking }] : [])
   ];
   const sum = freshIn + cacheRead + output;
 
@@ -250,7 +250,7 @@ function renderContextEventsWidget(tl) {
     left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;';
     const dot = document.createElement('i');
     dot.className = 'key-seg-swatch';
-    dot.style.background = EVENT_TYPE_COLORS[ev.type] || '#FACC15';
+    dot.style.background = EVENT_TYPE_COLORS[ev.type] || 'var(--ag-viz-tool-mid, #BF8128)';
     const tpSp = document.createElement('strong');
     tpSp.textContent = ev.type || 'event';
     left.appendChild(dot);
@@ -504,7 +504,7 @@ function renderCommandAuditWidget(tl) {
     if (cmd.exitCode != null) {
       const ec = document.createElement('span');
       ec.className = 'ctx-ov-meta-pill';
-      if (Number(cmd.exitCode) !== 0) ec.style.color = '#F43F5E';
+      if (Number(cmd.exitCode) !== 0) ec.style.color = 'var(--ag-viz-status-error, #C53030)';
       ec.textContent = `exit ${cmd.exitCode}`;
       right.appendChild(ec);
     }

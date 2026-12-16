@@ -104,6 +104,7 @@ function buildRenderer(options = {}) {
   template = template.replace(/<span id="up-pop-ver"[^>]*>[^<]*<\/span>/g, `<span id="up-pop-ver" class="key-pill pill-good" style="font-size:10px">${displayVersion}</span>`);
 
   const colors = readVerifiedRendererSource(effSrcDir, 'colors.js').trim();
+  const chartPalette = readVerifiedRendererSource(effSrcDir, 'chart-palette.js').trim();
   let i18n = readVerifiedRendererSource(effSrcDir, 'i18n.js').trim();
   const localesDir = fs.existsSync(path.join(effSrcDir, 'locales')) ? path.join(effSrcDir, 'locales') : path.join(srcDir, 'locales');
   const localeBundlesObj = {};
@@ -256,6 +257,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_I18N_MODULE */', () => i18n)
     .replace('  /* @INSERT_BUDGET_ENGINE_MODULE */', () => budgetEngine)
     .replace('  /* @INSERT_COLORS_MODULE */', () => colors)
+    .replace('  /* @INSERT_CHART_PALETTE_MODULE */', () => chartPalette)
     .replace('  /* @INSERT_DROPDOWN_MODULE */', () => dropdown)
     .replace('  /* @INSERT_PLAN_PAGE_REDESIGN_MODULE */', () => planPageRedesign)
     .replace('  /* @INSERT_DASHBOARD_GRID_MODULE */', () => dashboardGrid)

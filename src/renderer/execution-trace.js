@@ -3,21 +3,21 @@
 // =========================================================================
 
 const TRACE_TRACK_DEFS = [
-  { key: 'user', color: '#10B981', labelKey: 'session.trace.catUser' },
-  { key: 'thinking', color: 'var(--ag-host-accent, var(--primary, #3274f6))', labelKey: 'session.trace.catThinking' },
-  { key: 'tool', color: '#F59E0B', labelKey: 'session.trace.catTool' },
-  { key: 'assistant', color: '#0EA5E9', labelKey: 'session.trace.catAssistant' },
-  { key: 'subagent', color: '#14B8A6', labelKey: 'session.widget.agentCollab' }
+  { key: 'user', color: 'var(--ag-viz-user-mid, #59A167)', labelKey: 'session.trace.catUser' },
+  { key: 'thinking', color: 'var(--ag-viz-thinking-mid, #D56C9E)', labelKey: 'session.trace.catThinking' },
+  { key: 'tool', color: 'var(--ag-viz-tool-mid, #BF8128)', labelKey: 'session.trace.catTool' },
+  { key: 'assistant', color: 'var(--ag-viz-output-mid, #9B82E0)', labelKey: 'session.trace.catAssistant' },
+  { key: 'subagent', color: 'var(--ag-viz-injection-mid, #8A9947)', labelKey: 'session.widget.agentCollab' }
 ];
 
 const TRACE_CAT_COLORS = {
-  system: '#64748B',
-  user: '#10B981',
-  injection: '#14B8A6',
-  thinking: 'var(--ag-host-accent, var(--primary, #3274f6))',
-  tool: '#F59E0B',
-  assistant: '#0EA5E9',
-  subagent: '#06B6D4'
+  system: 'var(--ag-viz-system-mid, #8693A8)',
+  user: 'var(--ag-viz-user-mid, #59A167)',
+  injection: 'var(--ag-viz-injection-mid, #8A9947)',
+  thinking: 'var(--ag-viz-thinking-mid, #D56C9E)',
+  tool: 'var(--ag-viz-tool-mid, #BF8128)',
+  assistant: 'var(--ag-viz-output-mid, #9B82E0)',
+  subagent: 'var(--ag-viz-injection-mid, #8A9947)'
 };
 
 const OM_TRACE_STYLE_ID = 'ag-om-execution-trace-view-style';
@@ -238,9 +238,9 @@ function omTraceMapLane(node) {
 
 function omTraceMapRole(node, copy) {
   const lane = omTraceMapLane(node);
-  if (lane === 'input') return { key: 'context', label: copy.roleContext, color: '#10B981' };
-  if (lane === 'tool') return { key: 'tool', label: copy.roleTool, color: '#F59E0B' };
-  return { key: 'assistant', label: copy.roleAssistant, color: 'var(--ag-host-accent, var(--primary, #3274f6))' };
+  if (lane === 'input') return { key: 'context', label: copy.roleContext, color: 'var(--ag-viz-user-mid, #59A167)' };
+  if (lane === 'tool') return { key: 'tool', label: copy.roleTool, color: 'var(--ag-viz-tool-mid, #BF8128)' };
+  return { key: 'assistant', label: copy.roleAssistant, color: 'var(--ag-viz-output-mid, #9B82E0)' };
 }
 
 function omTraceSanitizeText(text, maxLen = 1800) {
@@ -276,10 +276,10 @@ function omTraceEnsureStyles(containerEl) {
       --om-border: var(--border, rgba(148, 163, 184, 0.18));
       --om-text: var(--foreground, #ececef);
       --om-muted: var(--muted-foreground, #94a3b8);
-      --om-lane-input: #10B981;
-      --om-lane-model: var(--om-accent);
-      --om-lane-tool: #F59E0B;
-      --om-lane-err: #F43F5E;
+      --om-lane-input: var(--ag-viz-user-mid, #59A167);
+      --om-lane-model: var(--ag-viz-output-mid, #9B82E0);
+      --om-lane-tool: var(--ag-viz-tool-mid, #BF8128);
+      --om-lane-err: var(--ag-viz-status-error, #C53030);
       display: flex;
       flex-direction: column;
       height: 100%;
@@ -324,7 +324,7 @@ function omTraceEnsureStyles(containerEl) {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out;
     }
     .om-trace-pill:hover {
       color: var(--om-text);
@@ -332,7 +332,6 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-trace-pill:active:not(:disabled) {
       transform: scale(0.97);
-      filter: brightness(0.92);
     }
     .om-trace-pill.is-active {
       color: var(--om-text);
@@ -349,8 +348,8 @@ function omTraceEnsureStyles(containerEl) {
       font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
-      border: 1px solid rgba(50, 116, 246, 0.55);
-      background: rgba(50, 116, 246, 0.12);
+      border: 1px solid color-mix(in srgb, var(--ag-viz-fresh-strong, #3B6FD8) 45%, transparent);
+      background: var(--ag-viz-fresh-tint, rgba(91, 141, 239, 0.12));
       color: var(--om-fg, inherit);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -360,18 +359,21 @@ function omTraceEnsureStyles(containerEl) {
     .om-trace-swimlane-wrap.is-dragging * { cursor: grabbing !important; }
     .om-trace-swimlane-svg {
       cursor: grab;
-      transition: filter 100ms ease;
+      transition: opacity 180ms ease-out;
     }
-    .om-trace-swimlane-svg:hover { filter: brightness(1.04); }
-    .om-trace-swimlane-svg:active { cursor: grabbing; filter: brightness(0.95); }
+    .om-trace-swimlane-svg:hover { opacity: 0.94; }
+    .om-trace-swimlane-svg:active { cursor: grabbing; opacity: 0.88; }
     .om-trace-swimlane-svg:focus-visible { outline: 2px solid var(--om-accent); outline-offset: 1px; }
     .om-trace-swimlane-svg text { pointer-events: none; cursor: default; }
     .om-trace-swimlane-wrap rect[data-om-node-id]:hover {
-      stroke: var(--ag-host-accent-text, var(--ag-host-accent, #3274f6));
+      stroke: var(--ag-viz-output-strong, #7A5AC8);
       stroke-width: 1.5;
       opacity: 1;
     }
-    .om-trace-swimlane-wrap:focus-visible { outline: 2px solid rgba(50, 116, 246, 0.7); outline-offset: 1px; }
+    .om-trace-swimlane-wrap:focus-visible { outline: 2px solid var(--om-accent); outline-offset: 1px; }
+    @media (prefers-reduced-motion: reduce) {
+      .om-trace-root * { transition: none !important; animation: none !important; }
+    }
     .om-trace-pill:focus-visible,
     .om-trace-row-hdr:focus-visible,
     .om-trace-jump-btn:focus-visible {
@@ -493,16 +495,16 @@ function omTraceEnsureStyles(containerEl) {
       white-space: nowrap;
     }
     .om-trace-role[data-role="context"] {
-      background: rgba(16, 185, 129, 0.16);
-      color: #34D399;
+      background: var(--ag-viz-user-tint, rgba(89, 161, 103, 0.12));
+      color: var(--ag-viz-user-strong, #2F7A40);
     }
     .om-trace-role[data-role="assistant"] {
-      background: color-mix(in srgb, var(--om-accent) 18%, transparent);
-      color: var(--om-accent);
+      background: var(--ag-viz-output-tint, rgba(155, 130, 224, 0.12));
+      color: var(--ag-viz-output-strong, #7A5AC8);
     }
     .om-trace-role[data-role="tool"] {
-      background: rgba(245, 158, 11, 0.16);
-      color: #FBBF24;
+      background: var(--ag-viz-tool-tint, rgba(191, 129, 40, 0.12));
+      color: var(--ag-viz-tool-strong, #946014);
     }
     .om-trace-label {
       flex: 0 0 auto;
@@ -532,7 +534,7 @@ function omTraceEnsureStyles(containerEl) {
       white-space: nowrap;
     }
     .om-trace-err-badge {
-      color: #F43F5E;
+      color: var(--ag-viz-status-error, #C53030);
       font-weight: 700;
     }
     .om-trace-detail {
@@ -979,9 +981,9 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
 
   function renderSwimlane(nodes, totalSpanSec, copy, inRangeIds = null) {
     const lanes = [
-      { key: 'input', label: copy.laneInput, color: '#10B981' },
-      { key: 'model', label: copy.laneModel, color: 'var(--ag-host-accent, var(--primary, #3274f6))' },
-      { key: 'tool', label: copy.laneTool, color: '#F59E0B' }
+      { key: 'input', label: copy.laneInput, color: 'var(--ag-viz-user-mid, #59A167)' },
+      { key: 'model', label: copy.laneModel, color: 'var(--ag-viz-output-mid, #9B82E0)' },
+      { key: 'tool', label: copy.laneTool, color: 'var(--ag-viz-tool-mid, #BF8128)' }
     ];
     const width = 920;
     const padL = 44;
@@ -1043,7 +1045,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       const isErr = n.status === 'error';
       const isSel = st.selectedId === n.id;
       const outOfRange = Boolean(inRangeIds && !inRangeIds.has(n.id));
-      const fill = isErr ? '#F43F5E' : lanes[laneIdx].color;
+      const fill = isErr ? 'var(--ag-viz-status-error, #C53030)' : lanes[laneIdx].color;
       rect.setAttribute('x', bx.toFixed(1));
       rect.setAttribute('y', String(y + 3));
       rect.setAttribute('width', bw.toFixed(1));
@@ -1115,7 +1117,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
           line.setAttribute('x2', x);
           line.setAttribute('y1', String(padT));
           line.setAttribute('y2', String(height - 4));
-          line.setAttribute('stroke', '#F59E0B');
+          line.setAttribute('stroke', 'var(--ag-viz-tool-mid, #BF8128)');
           line.setAttribute('stroke-width', '1');
           line.setAttribute('stroke-dasharray', '3 2');
           line.setAttribute('data-om-trace-milestone', 'compact');
@@ -1127,7 +1129,7 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
           flag.setAttribute('cx', x);
           flag.setAttribute('cy', String(padT + 1));
           flag.setAttribute('r', '2.6');
-          flag.setAttribute('fill', '#F59E0B');
+          flag.setAttribute('fill', 'var(--ag-viz-tool-mid, #BF8128)');
           flag.setAttribute('data-om-trace-milestone', 'compact');
           frag.push(flag);
         }
@@ -1143,8 +1145,8 @@ function renderExecutionTraceInto(containerEl, data, opts = {}) {
       sel.setAttribute('width', Math.max(1, (hi - lo) * plotW).toFixed(1));
       sel.setAttribute('height', String(height - 6));
       sel.setAttribute('rx', '3');
-      sel.setAttribute('fill', 'rgba(50, 116, 246, 0.14)');
-      sel.setAttribute('stroke', 'rgba(50, 116, 246, 0.7)');
+      sel.setAttribute('fill', 'var(--ag-viz-fresh-tint, rgba(91, 141, 239, 0.12))');
+      sel.setAttribute('stroke', 'var(--ag-viz-fresh-strong, #3B6FD8)');
       sel.setAttribute('stroke-width', '1');
       sel.setAttribute('data-om-trace-range-overlay', 'true');
       sel.setAttribute('pointer-events', 'none');
@@ -1620,7 +1622,7 @@ function renderExecutionTraceWidget(tl) {
         width: bw.toFixed(1),
         height: String(laneH - 9),
         rx: '3',
-        fill: isErr ? '#F43F5E' : tr.color,
+        fill: isErr ? 'var(--ag-viz-status-error, #C53030)' : tr.color,
         opacity: state.traceSelectedNodeId === bar.nodeId ? '1' : '0.82',
         stroke: state.traceSelectedNodeId === bar.nodeId ? '#FFFFFF' : 'none',
         'stroke-width': state.traceSelectedNodeId === bar.nodeId ? '1.2' : '0',
@@ -1671,7 +1673,7 @@ function renderExecutionTraceWidget(tl) {
     left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1;';
     const dot = document.createElement('i');
     dot.className = 'key-seg-swatch';
-    dot.style.background = node.status === 'error' ? '#F43F5E' : (TRACE_CAT_COLORS[node.category] || '#94A3B8');
+    dot.style.background = node.status === 'error' ? 'var(--ag-viz-status-error, #C53030)' : (TRACE_CAT_COLORS[node.category] || 'var(--ag-viz-system-mid, #8693A8)');
     const stepTag = document.createElement('span');
     stepTag.className = 'ctx-ov-meta-pill';
     stepTag.textContent = node.stepIndex != null ? `S${node.stepIndex}` : '#';

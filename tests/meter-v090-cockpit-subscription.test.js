@@ -823,20 +823,20 @@ test('v0.9.0 阶段 2: 会话总览状态行 data-usage-tier 6 档按档变色�
   assert.equal(summaryEl.getAttribute('data-usage-tier'), 'unknown');
   assert.equal(summaryEl.textContent, '—');
 
-  // 6. CSS 色值契约验证: 包含 6 档深浅色及 full 背景样式，不含旧写死洋红
+  // 6. CSS 色值契约验证: 包含 6 档深浅 Soft Ink 状态 Token 及 full 背景样式，不含旧写死洋红
   const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
-  assert.match(css, /data-usage-tier="safe"\][\s\S]*?#6EE7B7/);
-  assert.match(css, /data-usage-tier="safe"\][\s\S]*?#059669/);
-  assert.match(css, /data-usage-tier="moderate"\][\s\S]*?#FCD34D/);
-  assert.match(css, /data-usage-tier="moderate"\][\s\S]*?#B45309/);
-  assert.match(css, /data-usage-tier="warn"\][\s\S]*?#FDBA74/);
-  assert.match(css, /data-usage-tier="warn"\][\s\S]*?#C2410C/);
-  assert.match(css, /data-usage-tier="danger"\][\s\S]*?#F87171/);
-  assert.match(css, /data-usage-tier="danger"\][\s\S]*?#DC2626/);
-  assert.match(css, /data-usage-tier="full"\][\s\S]*?#FCA5A5/);
-  assert.match(css, /data-usage-tier="full"\][\s\S]*?#B91C1C/);
-  assert.match(css, /data-usage-tier="full"\][\s\S]*?rgba\(239,\s*68,\s*68,\s*0\.16\)/);
-  assert.match(css, /data-usage-tier="full"\][\s\S]*?#FEF2F2/);
+  assert.match(css, /data-usage-tier="safe"\][\s\S]*?--ag-viz-status-ok,\s*#86C994/);
+  assert.match(css, /data-usage-tier="safe"\][\s\S]*?--ag-viz-status-ok,\s*#2F7A40/);
+  assert.match(css, /data-usage-tier="moderate"\][\s\S]*?--ag-viz-status-warn,\s*#E2B266/);
+  assert.match(css, /data-usage-tier="moderate"\][\s\S]*?--ag-viz-status-warn,\s*#946014/);
+  assert.match(css, /data-usage-tier="warn"\][\s\S]*?--ag-viz-status-warn,\s*#E2B266/);
+  assert.match(css, /data-usage-tier="warn"\][\s\S]*?--ag-viz-status-warn,\s*#946014/);
+  assert.match(css, /data-usage-tier="danger"\][\s\S]*?--ag-viz-status-error,\s*#F08A8A/);
+  assert.match(css, /data-usage-tier="danger"\][\s\S]*?--ag-viz-status-error,\s*#C53030/);
+  assert.match(css, /data-usage-tier="full"\][\s\S]*?--ag-viz-status-error,\s*#F08A8A/);
+  assert.match(css, /data-usage-tier="full"\][\s\S]*?--ag-viz-status-error,\s*#C53030/);
+  assert.match(css, /data-usage-tier="full"\][\s\S]*?--ag-viz-status-error-tint,\s*rgba\(208,\s*85,\s*85,\s*0\.16\)/);
+  assert.match(css, /data-usage-tier="full"\][\s\S]*?--ag-viz-status-error-tint,\s*#FDECEC/);
   assert.doesNotMatch(css, /#pane-ctx-session \.ctx-ov-hero-pct\s*\{\s*font-weight:\s*700;\s*color:\s*#E11D74;\s*\}/);
 
   api.dispose();

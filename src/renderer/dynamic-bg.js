@@ -2255,6 +2255,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         if (wasActive && typeof win?.dispatchEvent === 'function' && typeof win?.CustomEvent === 'function') {
           win.dispatchEvent(new win.CustomEvent('ag-dynbg-active-changed', { detail: { active: false } }));
         }
+        const dynHostTargets = new Set();
         for (const hostId of [
           'ag-theme-tri-switch-host',
           'ag-session-status-pill-host',
@@ -2263,7 +2264,21 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           'ag-context-meter',
           'ag-context-meter-radial-host'
         ]) {
-          try { doc?.getElementById?.(hostId)?.removeAttribute?.('data-dynbg-thinking'); } catch { }
+          try {
+            const el = doc?.getElementById?.(hostId);
+            if (el) dynHostTargets.add(el);
+          } catch { }
+        }
+        try {
+          const auxHosts = doc?.querySelectorAll?.('[data-dock="aux"][data-dynbg-active], [data-ag-context-meter-host="true"]');
+          if (auxHosts) for (const el of auxHosts) dynHostTargets.add(el);
+        } catch { }
+        for (const el of dynHostTargets) {
+          try {
+            el?.removeAttribute?.('data-dynbg-thinking');
+            el?.removeAttribute?.('data-dynbg-active');
+            el?.removeAttribute?.('data-dynbg-scope');
+          } catch { }
         }
         rootEl.style?.removeProperty?.('--ag-aurora-rgb');
         rootEl.style?.removeProperty?.('--ag-aurora-alpha');
@@ -3411,6 +3426,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       rootEl.classList.toggle('ag-dynbg-full-immersive', active && fullImmersive);
       rootEl.classList.toggle('ag-dynbg-ambient-tint', active && cfg.dynamicBgAmbientTint);
       rootEl.classList.toggle('ag-dynbg-translucent-bubbles', active && cfg.dynamicBgTranslucentBubbles);
+      const dynHostTargets = new Set();
       for (const hostId of [
         'ag-theme-tri-switch-host',
         'ag-session-status-pill-host',
@@ -3421,6 +3437,15 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       ]) {
         try {
           const el = doc?.getElementById?.(hostId);
+          if (el) dynHostTargets.add(el);
+        } catch { }
+      }
+      try {
+        const extraHosts = doc?.querySelectorAll?.('[data-dock="aux"], [data-ag-context-meter-host="true"]');
+        if (extraHosts) for (const el of extraHosts) dynHostTargets.add(el);
+      } catch { }
+      for (const el of dynHostTargets) {
+        try {
           if (!el) continue;
           if (thinkingNow) {
             if (el.getAttribute('data-dynbg-thinking') !== 'true') el.setAttribute('data-dynbg-thinking', 'true');
