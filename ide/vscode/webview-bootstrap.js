@@ -92,6 +92,7 @@
     #client-brand-lang-card,
     #enhance-prompt-card,
     #rehydrate-hook-card,
+    #anti-silence-nudge-card,
     #chinese-i18n-drawer,
     #proxy-notun-drawer,
     #row-panel-dock-mode,

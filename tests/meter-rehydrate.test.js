@@ -2117,3 +2117,332 @@ test('hasUnsafeChildPath tolerates case-insensitive APFS spelling on darwin whil
     true
   );
 });
+
+test('12. Issue #286: 外部同源 Hook 冲突平滑备份接管 (.external.bak) 与全链路打包清单验证', () => {
+  const env = createTmpIsolatedEnv('ag-rh-ext-adopt-');
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = env.stateDir;
+  try {
+    // 校验全仓打包与安装清单包含 silent_turn_nudge.py
+    for (const [rel, needle] of [
+      ['lib/install.js', 'silent_turn_nudge.py'],
+      ['lib/native-plugin-installer.js', "'rehydrate/silent_turn_nudge.py'"],
+      ['lib/meter-collector.js', "'rehydrate/silent_turn_nudge.py'"],
+      ['scripts/package-release.js', "'rehydrate/silent_turn_nudge.py'"]
+    ]) {
+      const content = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+      assert.equal(content.includes(needle), true, `${rel} 必须包含 ${needle}`);
+    }
+
+    const hooksDir = path.join(env.configDir, 'hooks');
+    const hooksJsonPath = path.join(env.configDir, 'hooks.json');
+    const scriptPath = path.join(hooksDir, rehydrate.SCRIPT_FILENAME);
+    fs.mkdirSync(hooksDir, { recursive: true });
+
+    const externalScript = '# external agy-harness-hooks rehydrate script\nprint("{}")\n';
+    fs.writeFileSync(scriptPath, externalScript, 'utf8');
+    fs.writeFileSync(
+      hooksJsonPath,
+      JSON.stringify({
+        herdr: { PreInvocation: [{ type: 'command', command: 'herdr-check', timeout: 5 }] }
+      }, null, 2) + '\n',
+      'utf8'
+    );
+
+    const opts = {
+      configDir: env.configDir,
+      stateDir: env.stateDir,
+      _pythonProbe: () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' })
+    };
+
+    const applyRes = rehydrate.applyRehydrate(opts);
+    assert.equal(applyRes.ok, true);
+    assert.equal(applyRes.adoptedExternalBackup, true);
+    assert.equal(applyRes.externalBackupPath, `${scriptPath}.external.bak`);
+    assert.equal(fs.readFileSync(`${scriptPath}.external.bak`, 'utf8'), externalScript, '外部脚本必须完整备份至 .external.bak');
+    assert.equal(applyRes.status.adoptedExternalBackup, true);
+    assert.equal(applyRes.status.scriptMatchesBundled, true);
+    assert.deepEqual(applyRes.status.otherHookNames, ['herdr']);
+
+    // 卸载移除仅清理我们部署的脚本，保留 .external.bak 与无关 Hook
+    const removeRes = rehydrate.restoreRehydrate({ ...opts, force: true });
+    assert.equal(removeRes.ok, true);
+    assert.equal(fs.existsSync(scriptPath), false);
+    assert.equal(fs.readFileSync(`${scriptPath}.external.bak`, 'utf8'), externalScript, '卸载后必须保留 .external.bak');
+    const hooksAfter = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    assert.ok(hooksAfter.herdr, '无关 Hook herdr 必须完好保留');
+    assert.equal(hooksAfter['post-compact-rehydrate'], undefined);
+  } finally {
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});
+
+test('13. Issue #286: 防长链静默进度汇报 (antiSilenceNudge) 开关、GEMINI.md 外部块去重备份与无损剥离', () => {
+  const env = createTmpIsolatedEnv('ag-nudge-lifecycle-');
+  const prevStateDir = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = env.stateDir;
+  try {
+    assert.equal(modulesCfg.DEFAULT_CONFIG.modules.antiSilenceNudge.enabled, false, '防静默进度汇报默认必须关闭');
+
+    const hooksDir = path.join(env.configDir, 'hooks');
+    const hooksJsonPath = path.join(env.configDir, 'hooks.json');
+    const nudgeScriptPath = path.join(hooksDir, rehydrate.NUDGE_SCRIPT_FILENAME);
+    const geminiMdPath = rehydrate.resolveGeminiMdPath({ configDir: env.configDir });
+    fs.mkdirSync(hooksDir, { recursive: true });
+
+    const initialHooks = {
+      herdr: { enabled: true, PreInvocation: [{ type: 'command', command: 'herdr-check', timeout: 5 }] },
+      'post-compact-rehydrate': { enabled: true, PreInvocation: [{ type: 'command', command: 'python rehydrate_after_compact.py', timeout: 10 }] }
+    };
+    fs.writeFileSync(hooksJsonPath, JSON.stringify(initialHooks, null, 2) + '\n', 'utf8');
+
+    const extNudgeScript = '# external silent_turn_nudge.py from agy-harness-hooks\nprint("{}")\n';
+    fs.writeFileSync(nudgeScriptPath, extNudgeScript, 'utf8');
+
+    const userHeader = '# My Personal Rules\n- Keep answers concise.\n';
+    const extBlock = [
+      '<!-- BEGIN AGY-HARNESS-HOOKS:ANTI-SILENCE-NUDGE -->',
+      '## Old External Anti-Silence Rule',
+      '- Old rule body',
+      '<!-- END AGY-HARNESS-HOOKS:ANTI-SILENCE-NUDGE -->'
+    ].join('\n');
+    const userFooter = '## Custom Footer\n- Always run tests.\n';
+    const initialGeminiMd = `${userHeader}\n${extBlock}\n\n${userFooter}`;
+    fs.writeFileSync(geminiMdPath, initialGeminiMd, 'utf8');
+
+    const opts = {
+      configDir: env.configDir,
+      stateDir: env.stateDir,
+      _pythonProbe: () => ({ ok: true, command: 'python', executable: 'python', version: '3.12' })
+    };
+
+    const st0 = rehydrate.getAntiSilenceNudgeStatus(opts);
+    assert.equal(st0.enabled, false);
+    assert.equal(st0.externalGeminiMdConflict, true);
+
+    // 1. 开启开关：自动备份外部脚本和外部 GEMINI.md 块，平滑去重接管
+    const enableRes = rehydrate.applyAntiSilenceNudge(opts);
+    assert.equal(enableRes.ok, true);
+    assert.equal(enableRes.changed, true);
+    assert.equal(enableRes.adoptedExternalBackup, true);
+    assert.equal(enableRes.adoptedExternalGeminiMdBackup, true);
+    assert.equal(enableRes.status.enabled, true);
+    assert.equal(enableRes.status.geminiMdManaged, true);
+    assert.equal(enableRes.status.externalGeminiMdConflict, false);
+
+    assert.equal(fs.readFileSync(`${nudgeScriptPath}.external.bak`, 'utf8'), extNudgeScript);
+    assert.equal(fs.readFileSync(`${geminiMdPath}.external.bak`, 'utf8'), initialGeminiMd);
+
+    const hooksEnabled = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    assert.deepEqual(hooksEnabled.herdr, initialHooks.herdr);
+    assert.deepEqual(hooksEnabled['post-compact-rehydrate'], initialHooks['post-compact-rehydrate']);
+    assert.equal(hooksEnabled['silent-turn-nudge'].enabled, true);
+    assert.equal(hooksEnabled['silent-turn-nudge'].PreInvocation[0].timeout, 5);
+
+    const mdAfterEnable = fs.readFileSync(geminiMdPath, 'utf8');
+    assert.equal(mdAfterEnable.includes('AGY-HARNESS-HOOKS:ANTI-SILENCE-NUDGE'), false, '外部旧规则块必须被去重移除');
+    assert.equal(mdAfterEnable.includes('AGY-CONTEXT-VIEWER:ANTI-SILENCE-NUDGE'), true, '必须写入本仓库规则块');
+    assert.equal((mdAfterEnable.match(/BEGIN AGY-CONTEXT-VIEWER:ANTI-SILENCE-NUDGE/g) || []).length, 1, '规则块只能存在一份');
+    assert.equal(mdAfterEnable.includes('Keep answers concise.'), true, '用户头部规则必须保留');
+    assert.equal(mdAfterEnable.includes('Always run tests.'), true, '用户底部规则必须保留');
+
+    // 2. 幂等重开启
+    const enableAgain = rehydrate.applyAntiSilenceNudge(opts);
+    assert.equal(enableAgain.ok, true);
+    assert.equal(enableAgain.changed, false);
+
+    // 3. 关闭开关：精准移除 silent-turn-nudge、脚本和标记块，保留 post-compact-rehydrate、herdr、用户 GEMINI.md 与 .external.bak
+    const disableRes = rehydrate.disableAntiSilenceNudge(opts);
+    assert.equal(disableRes.ok, true);
+    assert.equal(disableRes.changed, true);
+    assert.equal(disableRes.status.enabled, false);
+    assert.equal(disableRes.status.geminiMdManaged, false);
+    assert.equal(fs.existsSync(nudgeScriptPath), false, '关闭后必须移除部署的 silent_turn_nudge.py');
+    assert.equal(fs.existsSync(`${nudgeScriptPath}.external.bak`), true, '关闭后必须保留外部脚本备份');
+    assert.equal(fs.existsSync(`${geminiMdPath}.external.bak`), true, '关闭后必须保留外部 GEMINI.md 备份');
+
+    const hooksDisabled = JSON.parse(fs.readFileSync(hooksJsonPath, 'utf8'));
+    assert.deepEqual(hooksDisabled, initialHooks, '关闭后 hooks.json 必须精准保留 post-compact-rehydrate 与 herdr');
+
+    const mdAfterDisable = fs.readFileSync(geminiMdPath, 'utf8');
+    assert.equal(mdAfterDisable.includes('AGY-CONTEXT-VIEWER:ANTI-SILENCE-NUDGE'), false, '关闭后必须剥离规则块');
+    assert.equal(mdAfterDisable.includes('Keep answers concise.'), true, '关闭后必须保留用户头部内容');
+    assert.equal(mdAfterDisable.includes('Always run tests.'), true, '关闭后必须保留用户底部内容');
+  } finally {
+    if (prevStateDir !== undefined) process.env.AG_METER_STATE_DIR = prevStateDir;
+    else delete process.env.AG_METER_STATE_DIR;
+    env.cleanup();
+  }
+});
+
+test('14. Issue #286: silent_turn_nudge.py 真实 Python 运行契约（<5 轮不注入、>=5 轮注入 1 次、不刷屏、时间与环境变量阈值）', (t) => {
+  const scriptPath = path.join(__dirname, '..', 'rehydrate', 'silent_turn_nudge.py');
+  assert.equal(fs.existsSync(scriptPath), true);
+  const scriptText = fs.readFileSync(scriptPath, 'utf8');
+  assert.equal(scriptText.includes('\r\n'), false, 'silent_turn_nudge.py 必须为纯 LF 换行');
+  assert.equal(scriptText.endsWith('\n'), true);
+  assert.ok(scriptText.startsWith('#!/usr/bin/env python3\n# SPDX-License-Identifier: MIT\n'));
+
+  rehydrate.clearPythonProbeCache();
+  const py = rehydrate.resolvePython310();
+  if (!py.ok) {
+    t.skip('本机未安装 Python 3.10+，跳过 silent_turn_nudge.py 运行时测试');
+    return;
+  }
+
+  execFileSync(py.executable, ['-m', 'py_compile', scriptPath], { stdio: 'pipe', windowsHide: true });
+
+  const fastOut = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
+    input: '{}',
+    encoding: 'utf8',
+    windowsHide: true
+  });
+  assert.equal(fastOut.trim(), '{}');
+
+  const env = createTmpIsolatedEnv('ag-nudge-py-');
+  try {
+    const cid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const logsDir = path.join(env.root, 'brain', cid, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const tPath = path.join(logsDir, 'transcript.jsonl');
+    const payload = JSON.stringify({ transcriptPath: tPath, conversationId: cid });
+
+    const runNudge = (extraEnv = {}) => {
+      const raw = execFileSync(py.executable, ['-X', 'utf8', scriptPath], {
+        input: payload,
+        encoding: 'utf8',
+        windowsHide: true,
+        env: { ...process.env, ...extraEnv }
+      });
+      return JSON.parse(raw.trim());
+    };
+
+    const makeSilentStep = (step, secOffset) => ({
+      step_index: step,
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      created_at: `2026-12-01T08:00:${String(secOffset).padStart(2, '0')}Z`,
+      content: '',
+      tool_calls: [{ name: 'read_file', args: { Path: '/tmp/a.js' } }]
+    });
+
+    // A. <5 轮静默工具调用（4 轮，间隔 8 秒）-> 不注入
+    const records4 = [
+      { step_index: 1, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T08:00:00Z', content: 'Fix bug' },
+      makeSilentStep(2, 2),
+      makeSilentStep(3, 4),
+      makeSilentStep(4, 6),
+      makeSilentStep(5, 8)
+    ];
+    fs.writeFileSync(tPath, records4.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    assert.deepEqual(runNudge(), {}, '<5 轮静默工具调用时不得注入轻推');
+
+    // B. 连续第 5 轮静默工具调用 -> 精准注入 1 次 [进度轻推]
+    const records5 = [...records4, makeSilentStep(6, 10)];
+    fs.writeFileSync(tPath, records5.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const out5 = runNudge();
+    assert.equal(Array.isArray(out5.injectSteps), true, '连续 5 轮静默必须触发轻推注入');
+    const msg5 = out5.injectSteps[0]?.systemMessage?.systemMessage || '';
+    assert.ok(msg5.includes('[进度轻推]'), '轻推文案必须包含 [进度轻推] 标记');
+
+    // C. 已轻推过 1 次后不再重复刷屏（即使继续第 6 轮静默，以及 transcript 含 SYSTEM_MESSAGE 标记）
+    assert.deepEqual(runNudge(), {}, '同一静默段再次调用不得重复刷屏');
+    const records6 = [
+      ...records5,
+      { step_index: 7, type: 'SYSTEM_MESSAGE', status: 'DONE', created_at: '2026-12-01T08:00:11Z', content: msg5 },
+      makeSilentStep(8, 12)
+    ];
+    fs.writeFileSync(tPath, records6.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    assert.deepEqual(runNudge(), {}, '包含 [进度轻推] 标记后继续静默不得再次刷屏');
+
+    // D. 助手开口汇报可见正文后重置计数；新静默达到环境变量 AG_NUDGE_TURN_THRESHOLD=2 时再次轻推 1 次
+    const recordsReset = [
+      ...records6,
+      { step_index: 9, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-01T08:00:15Z', content: '已完成第一步，继续排查测试。', tool_calls: [{ name: 'read_file', args: { Path: '/tmp/b.js' } }] },
+      makeSilentStep(10, 17),
+      makeSilentStep(11, 19)
+    ];
+    fs.writeFileSync(tPath, recordsReset.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const outEnv = runNudge({ AG_NUDGE_TURN_THRESHOLD: '2' });
+    assert.equal(Array.isArray(outEnv.injectSteps), true, '助手汇报后的新静默段达到环境变量阈值应再次轻推 1 次');
+    assert.ok((outEnv.injectSteps[0]?.systemMessage?.systemMessage || '').includes('[进度轻推]'));
+
+    // E. 静默秒数 >= 60 秒触发（即使只有 2 轮）
+    const recordsTime = [
+      { step_index: 20, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-01T08:10:00Z', content: 'Run long task' },
+      { step_index: 21, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-01T08:10:01Z', content: '', tool_calls: [{ name: 'run_command', args: { CommandLine: 'npm test' } }] },
+      { step_index: 22, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-01T08:11:10Z', content: '', tool_calls: [{ name: 'read_file', args: { Path: '/tmp/c.js' } }] }
+    ];
+    fs.writeFileSync(tPath, recordsTime.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const outTime = runNudge();
+    assert.equal(Array.isArray(outTime.injectSteps), true, '连续静默超过 60 秒应触发轻推');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('15. Issue #286: 渲染层防长链静默开关交互与 IPC 联动验证', async () => {
+  const h = createRendererHarness();
+  try {
+    let nudgeStatus = {
+      supported: true,
+      enabled: false,
+      status: 'not_installed',
+      hookRegistered: false,
+      hookEnabled: false,
+      scriptInstalled: false,
+      hooksFileValid: true,
+      modulesConfigValid: true,
+      pythonReady: true,
+      pythonVersion: '3.12'
+    };
+    const calls = { status: 0, apply: 0, disable: 0 };
+
+    h.sandbox.window.contextMeterAPI = {
+      ...h.sandbox.window.contextMeterAPI,
+      getEnhanceStatus: async () => ({ ok: true, data: { supported: true, summary: { promptTier: 0, chineseTitleMode: 'en' } } }),
+      getModulesStatus: async () => ({ ok: true, data: { modules: { chinese: { enabled: false }, proxy: { enabled: false } } }, disk: {} }),
+      getRehydrateStatus: async () => ({
+        ok: true,
+        data: { supported: true, status: 'not_installed', hooksFileValid: true, modulesConfigValid: true, pythonReady: true, otherHookNames: [] }
+      }),
+      getAntiSilenceNudgeStatus: async () => {
+        calls.status++;
+        return { ok: true, data: nudgeStatus };
+      },
+      applyAntiSilenceNudge: async () => {
+        calls.apply++;
+        nudgeStatus = { ...nudgeStatus, enabled: true, status: 'enabled', hookRegistered: true, hookEnabled: true, scriptInstalled: true };
+        return { ok: true, changed: true, adoptedExternalBackup: true, status: nudgeStatus };
+      },
+      disableAntiSilenceNudge: async () => {
+        calls.disable++;
+        nudgeStatus = { ...nudgeStatus, enabled: false, status: 'not_installed', hookRegistered: false, hookEnabled: false, scriptInstalled: false };
+        return { ok: true, changed: true, status: nudgeStatus };
+      }
+    };
+
+    h.elements.get('btn-ctx-settings').click();
+    await h.flush();
+    assert.ok(calls.status >= 1, '打开设置后应查询防静默状态');
+    assert.equal(h.elements.get('nudge-badge').textContent, '未开启');
+    assert.equal(h.elements.get('btn-nudge-switch').getAttribute('aria-checked'), 'false');
+
+    h.elements.get('btn-nudge-switch').click();
+    await h.flush();
+    assert.equal(calls.apply, 1);
+    assert.equal(h.elements.get('nudge-badge').textContent, '已开启');
+    assert.equal(h.elements.get('btn-nudge-switch').getAttribute('aria-checked'), 'true');
+    assert.match(h.elements.get('nudge-result-text').textContent, /\.external\.bak/);
+
+    h.elements.get('btn-nudge-switch').click();
+    await h.flush();
+    assert.equal(calls.disable, 1);
+    assert.equal(h.elements.get('nudge-badge').textContent, '未开启');
+    assert.equal(h.elements.get('btn-nudge-switch').getAttribute('aria-checked'), 'false');
+  } finally {
+    h.api.dispose();
+  }
+});

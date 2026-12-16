@@ -60,7 +60,15 @@
   - 若记录自身显式声明的父会话 ID 与 `fork_lineage.json` 冲突，脚本会跳过祖先拼接并在标题中附加 `fork_diag=parent_conflict`；若等待父会话落盘超时则标记 `fork_diag=parent_timeout`。
   - 若单次执行逼近 7.0 秒软截止时间，或上一轮在重活阶段被宿主强杀（`in_progress_cp_token` 未清理），脚本会直接标记该检查点已完成并安全降级返回 `{}`，避免后续轮次重复阻塞。
 
+## 防长链静默进度轻推（`silent_turn_nudge.py`）
+
+本目录同时提供按 **MIT 协议**独立实现的 `silent_turn_nudge.py`（`PreInvocation` Hook，默认关闭）：
+
+1. 仅读取 `transcript.jsonl` 尾部 256KB，从后向前扫描到最近一次 `USER_INPUT`、`CHECKPOINT` 或含可见正文的助手回合。
+2. 当连续纯工具调用的静默回合数达到 `5`（可用 `AG_NUDGE_TURN_THRESHOLD` 调整）或持续静默满 `60` 秒（可用 `AG_NUDGE_SECONDS_THRESHOLD` 调整）时，在本段连续静默内仅注入 1 次 `[进度轻推]` 系统提示，不会重复刷屏。
+3. 开启时同步在 `~/.gemini/GEMINI.md` 写入带边界注释的汇报规范块（若检测到外部套件同名块会自动备份为 `GEMINI.md.external.bak` 并去重替换），关闭时完整剥离且保留用户原有内容。
+
 ## 致谢与许可
 
 - 本功能的设计思路受社区方案 **AGY Post-Compact Rehydration**（`https://agy-rehydrate.pages.dev/`）启发，特此致谢。
-- 本仓库中的 `rehydrate_after_compact.py` 脚本与本文档均由本项目按 **MIT License** 从零独立编写实现。
+- 本仓库中的 `rehydrate_after_compact.py`、`silent_turn_nudge.py` 脚本与本文档均由本项目按 **MIT License** 从零独立编写实现。

@@ -1368,6 +1368,28 @@
           </div>
         </div>
 
+        <!-- 4b. 边干边说 · 防长链静默进度汇报 (Anti-Silence Progress Nudge) -->
+        <div class="ctx-settings-card" id="anti-silence-nudge-card">
+          <div class="ctx-settings-card-hdr">
+            <div class="ctx-settings-card-title" data-i18n="nudge.card.title">防长链静默进度汇报（边干边说）</div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="nudge-badge" class="key-pill pill-muted" data-i18n="settings.common.reading">读取中…</span>
+              <button id="btn-nudge-switch" class="switch-pill-btn" type="button" role="switch" aria-checked="false"
+                data-i18n-aria="nudge.card.title"></button>
+            </div>
+          </div>
+          <div class="ctx-plain-help"
+            style="margin:4px 0 6px 0;background:var(--ag-bg-subcard);border:1px solid var(--ag-border-subcard);border-radius:6px;padding:8px 10px;">
+            <div style="font-size:11.5px;line-height:1.55;color:var(--ag-text-primary);"
+              data-i18n="nudge.card.desc">
+              连续 5 步或 60 秒静默调用工具时轻推 1 次进展汇报，同步管理 Hook 与 GEMINI.md 规则（默认关闭）.
+            </div>
+          </div>
+          <div id="nudge-result-box" class="unlock-result-box" style="display:none;">
+            <div id="nudge-result-text" class="unlock-result-text"></div>
+          </div>
+        </div>
+
         <!-- 保留：兼容隐藏旧中文折叠触发节点以防测试脚本寻找该 ID -->
         <div id="chinese-i18n-drawer" hidden>
           <button id="btn-toggle-chinese" type="button" hidden></button>

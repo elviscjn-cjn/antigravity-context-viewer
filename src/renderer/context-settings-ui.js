@@ -4260,6 +4260,23 @@ svg[hidden] {
         </div>
       </div>
 
+      <div id="ag-ns-row-anti-silence-nudge" class="ag-ns-row ag-ns-row-stack" data-switch-row="antiSilenceNudgeEnabled">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div class="ag-ns-row-text">
+            <div id="ag-ns-title-antiSilenceNudgeEnabled" class="ag-ns-row-title" data-i18n="nudge.card.title">防长链静默进度汇报（边干边说）</div>
+            <div id="ag-ns-desc-antiSilenceNudgeEnabled" class="ag-ns-row-desc" data-i18n="nudge.card.desc">连续 5 步或 60 秒静默调用工具时轻推 1 次进展汇报，同步管理 Hook 与 GEMINI.md 规则（默认关闭）.</div>
+          </div>
+          <div class="ag-ns-control ag-ns-control-pair">
+            <span id="ag-ns-nudge-badge" class="ag-ns-pill" data-i18n="settings.common.reading">读取中…</span>
+            <div class="ag-ns-switch-wrap">
+              <span id="ag-ns-status-antiSilenceNudgeEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="antiSilenceNudgeEnabled" aria-live="polite" hidden></span>
+              <button type="button" id="ag-ns-sw-antiSilenceNudgeEnabled" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="antiSilenceNudgeEnabled" aria-labelledby="ag-ns-title-antiSilenceNudgeEnabled" aria-describedby="ag-ns-desc-antiSilenceNudgeEnabled"></button>
+            </div>
+          </div>
+        </div>
+        <div id="ag-ns-nudge-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
+      </div>
+
       <div id="ag-ns-row-autoguard" class="ag-ns-row ag-ns-row-stack">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div class="ag-ns-row-text">
@@ -6442,6 +6459,17 @@ svg[hidden] {
       } else {
         autoCompactDescEl.textContent = nsT('ns.autoCompact.desc', null, 'Off by default');
       }
+    }
+
+    var nudgeBadge = byId(root, 'ag-ns-nudge-badge');
+    if (nudgeBadge && status.nudgeBadgeText) {
+      nudgeBadge.textContent = status.nudgeBadgeText;
+      nudgeBadge.className = 'ag-ns-pill ' + (status.nudgeBadgeClass || '');
+    }
+    var nudgeFbEl = byId(root, 'ag-ns-nudge-feedback');
+    if (nudgeFbEl) {
+      nudgeFbEl.textContent = status.nudgeFeedbackText || '';
+      nudgeFbEl.setAttribute('data-tone', status.nudgeFeedbackTone || 'idle');
     }
 
     var agBadge = byId(root, 'ag-ns-autoguard-badge');
@@ -11964,6 +11992,14 @@ svg[hidden] {
       subpage: 'compaction',
       targetId: 'ag-ns-row-auto-compact',
       keywords: ['auto compact', 'threshold', '自动压缩', '阈值', '百分比']
+    });
+    add({
+      id: 'compaction.antiSilenceNudge',
+      label: tx('nudge.card.title', '防长链静默进度汇报（边干边说）'),
+      description: tx('nudge.card.desc', ''),
+      subpage: 'compaction',
+      targetId: 'ag-ns-row-anti-silence-nudge',
+      keywords: ['anti-silence', 'nudge', 'progress', 'silent', 'gemini.md', '边干边说', '防静默', '进度汇报', '轻推']
     });
     add({
       id: 'compaction.autoGuard',
