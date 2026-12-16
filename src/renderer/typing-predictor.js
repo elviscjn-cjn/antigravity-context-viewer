@@ -36,6 +36,8 @@
   const HEADER_ONLY_RE = /^(?:(?:next|suggested|recommended|predicted|inline)\s+(?:user\s+)?(?:prompt|message|question|follow[- ]?up|step|continuation)|follow[- ]?up|suggestion|continuation|prompt|下一步(?:建议|提问)?|建议|推荐提问|续写|追问)\s*[:：]?\s*$/i;
   const BULLET_PREFIX_RE = /^(?:[-*+>\u2022]|\d+[.)、])\s+/;
   const META_OR_REFUSAL_RE = /^(?:i\s+(?:cannot|can't|am\s+unable|don't\s+have)|as\s+an\s+ai|sorry,?\s+i\b|here\s+(?:is|are)\s+(?:a|the|one|some)\b|no_suggestion|no\s+(?:suggestion|follow[- ]?up|continuation)|none|n\/a|null|undefined|抱歉|对不起|作为\s*AI|无法(?:预测|生成|提供|续写)|没有(?:建议|合适)|暂无建议|以下是|无建议|留空)/i;
+  // 助手口吻角色越界拦截：防止预测结果以 AI 助手视角解释、安慰、道歉或回答用户问题
+  const ASSISTANT_PERSONA_LEAK_RE = /^(?:其实你在|其实当时|其实这(?:是|个)|我已经(?:帮你|为你|把|将)|我已(?:帮你|为你|把|将|完成|修复|处理|更新)|不用担心|别担心|放心吧|抱歉[，,\s]*我|对不起[，,\s]*我|作为\s*(?:AI|助手|语言模型)|根据你(?:提供|刚才)的|I(?:'ve| have) already\b|Here(?:'s| is) (?:why|what|how) I\b|Don't worry,\s*I\b|Sorry,\s*I\b|As an AI\b)/i;
   const PURE_PUNCT_RE = /^[\s.,;:!?'"`~@#$%^&*()_+\-=[\]{}|\\/<>，。；：！？、“”‘’「」『』（）【】《》—…·]+$/;
 
   const QUOTE_PAIRS = Object.freeze([
@@ -282,7 +284,7 @@
 
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
     if (!cleaned || PURE_PUNCT_RE.test(cleaned)) return '';
-    if (META_OR_REFUSAL_RE.test(cleaned)) return '';
+    if (META_OR_REFUSAL_RE.test(cleaned) || ASSISTANT_PERSONA_LEAK_RE.test(cleaned)) return '';
 
     const clamped = clampSentenceLength(cleaned, maxLen);
     if (!clamped || PURE_PUNCT_RE.test(clamped)) return '';
@@ -1788,6 +1790,7 @@
     DEFAULT_DEBOUNCE_MS,
     DEFAULT_COOLDOWN_MS,
     DEFAULT_CACHE_LIMIT,
+    ASSISTANT_PERSONA_LEAK_RE,
     BUILTIN_DEV_PHRASES_ZH,
     BUILTIN_DEV_PHRASES_EN,
     stripCodeAndToolNoise,
