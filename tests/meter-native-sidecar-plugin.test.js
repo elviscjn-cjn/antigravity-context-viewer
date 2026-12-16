@@ -174,7 +174,7 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     assert.equal(unrelatedDesktop.matchedTarget, false);
     assert.equal(unrelatedDesktop.changed, false);
 
-    // 跨平台 relaunchDesktopHost 验证：Windows 经 WMI 脱离 Job Object、macOS 直启二进制、Linux 轮询退出
+    // 跨平台 relaunchDesktopHost 验证：Windows 经 WMI 脱离 Job Object、macOS 优先经 open -a 保留 Launch Services/Keychain 并支持 nohup 回退、Linux 轮询退出
     const spawnCalls = [];
     const mockSpawn = (cmd, args) => {
       spawnCalls.push({ cmd, args });
@@ -189,15 +189,44 @@ test('launcher-config: CDP 参数幂等补齐与剥离、多平台启动器(含 
     const workerPs = fs.readFileSync(path.join(tmp, 'launchers', 'relaunch-worker.ps1'), 'utf8');
     assert.ok(workerPs.includes('$_.ExecutablePath -ieq $exe'));
 
-    const rMac = relaunchDesktopHost({ platform: 'darwin', stateDir: tmp, homeDir: tmp, cdpEnabled: true, proxySpec, _spawn: mockSpawn });
+    // macOS 解析到 .app Bundle 时优先经 open -a 启动并经 --env 透传代理，同时保留 nohup "$TARGET_BIN" 回退
+    const rMac = relaunchDesktopHost({
+      platform: 'darwin',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: '/Applications/Antigravity.app/Contents/MacOS/Antigravity',
+      cdpEnabled: true,
+      proxySpec,
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
     assert.equal(rMac.ok, true);
-    assert.ok(spawnCalls[1].args[1].includes('nohup'));
-    assert.ok(!spawnCalls[1].args[1].includes('open -a'));
+    const macAppCmd = spawnCalls[1].args[1];
+    assert.ok(macAppCmd.includes('open -a'), 'macOS .app relaunch 必须优先使用 open -a 以保留 Keychain 登录态');
+    assert.ok(macAppCmd.includes("--env 'HTTP_PROXY="), 'macOS 开启免 TUN 代理时必须经 open --env 透传 HTTP_PROXY');
+    assert.ok(macAppCmd.includes('nohup "$TARGET_BIN"'), 'macOS relaunch 必须保留 nohup "$TARGET_BIN" 回退分支');
+
+    // macOS 传入非 .app 裸可执行路径时不走 open -a，直接走 nohup 回退
+    const rMacBare = relaunchDesktopHost({
+      platform: 'darwin',
+      stateDir: tmp,
+      homeDir: tmp,
+      execPath: '/usr/local/bin/antigravity',
+      cdpEnabled: true,
+      proxySpec,
+      _existsSync: () => true,
+      _spawn: mockSpawn
+    });
+    assert.equal(rMacBare.ok, true);
+    const macBareCmd = spawnCalls[2].args[1];
+    assert.ok(!macBareCmd.includes('open -a'), 'macOS 非 .app 裸路径不应使用 open -a');
+    assert.ok(macBareCmd.includes('nohup "$TARGET_BIN"'), 'macOS 非 .app 裸路径应直接使用 nohup "$TARGET_BIN"');
 
     const rLin = relaunchDesktopHost({ platform: 'linux', stateDir: tmp, homeDir: tmp, cdpEnabled: true, proxySpec, _spawn: mockSpawn });
     assert.equal(rLin.ok, true);
-    assert.ok(spawnCalls[2].args[1].includes('/proc/[0-9]*'));
-    assert.ok(!spawnCalls[2].args[1].includes('pkill -TERM -f'));
+    const linCmd = spawnCalls[3].args[1];
+    assert.ok(linCmd.includes('/proc/[0-9]*'));
+    assert.ok(!linCmd.includes('pkill -TERM -f'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
