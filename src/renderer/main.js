@@ -3470,6 +3470,9 @@
       '/rehydrate-disable': 'rehydrate',
       '/rehydrate-restore': 'rehydrate',
       '/rehydrate-install-python': 'rehydrate',
+      '/anti-silence-nudge-status': 'rehydrate',
+      '/anti-silence-nudge-apply': 'rehydrate',
+      '/anti-silence-nudge-disable': 'rehydrate',
       '/autoguard-status': 'autoguard',
       '/autoguard-apply': 'autoguard',
       '/autoguard-disable': 'autoguard',
@@ -27202,6 +27205,7 @@
   let pendingCompactDispatch = null;
   const autoCompactAttempted = new Map();
   let rehydrateActionFeedback = { pendingAction: null, phase: 'idle', text: '', tone: 'idle', updatedAt: 0 };
+  let antiSilenceNudgeActionFeedback = { pendingAction: null, phase: 'idle', text: '', tone: 'idle', updatedAt: 0 };
   const COMPACTION_HISTORY_STORAGE_KEY = 'ag_cm_compaction_history_v1';
   const compactionProgressMap = new Map();
   const compactionHistoryBySession = new Map();
@@ -32827,6 +32831,34 @@
     }
   }
 
+  async function invokeAntiSilenceNudgeApi(endpoint, payload = {}) {
+    const ipcMap = {
+      status: window.contextMeterAPI?.getAntiSilenceNudgeStatus,
+      apply: window.contextMeterAPI?.applyAntiSilenceNudge,
+      disable: window.contextMeterAPI?.disableAntiSilenceNudge
+    };
+    const routeMap = {
+      status: '/anti-silence-nudge-status',
+      apply: '/anti-silence-nudge-apply',
+      disable: '/anti-silence-nudge-disable'
+    };
+    const ipcFn = typeof ipcMap[endpoint] === 'function' ? () => ipcMap[endpoint](payload) : null;
+    const liveRoute = routeMap[endpoint] || '';
+    if ((!ipcFn && !hasLiveRouteCapability(liveRoute)) || !liveRoute) {
+      return { ok: false, errorKey: 'rehydrate.result.noBridge', error: t('rehydrate.result.noBridge'), unavailable: true };
+    }
+    try {
+      const out = await callBackendWithPriority({
+        ipcCall: ipcFn,
+        liveRoute,
+        liveBody: payload
+      });
+      return out.result || { ok: false, errorKey: 'rehydrate.result.noBridge', error: t('rehydrate.result.noBridge'), unavailable: true };
+    } catch (e) {
+      return { ok: false, error: e?.message || t('rehydrate.result.noBridge') };
+    }
+  }
+
 
   async function invokeAutoGuardApi(endpoint, payload = {}) {
     const ipcMap = {
@@ -35264,6 +35296,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let rehydrateToastTimer = null;
   let rehydrateRemoveArmed = false;
   let rehydrateRemoveArmTimer = null;
+  const nudgeBadge = el('nudge-badge');
+  const btnNudgeSwitch = el('btn-nudge-switch');
+  const nudgeResultBox = el('nudge-result-box');
+  const nudgeResultText = el('nudge-result-text');
+  let currentAntiSilenceNudgeStatus = null;
+  let antiSilenceNudgeReqSeq = 0;
+  let isAntiSilenceNudgeBusy = false;
+  let nudgeResultState = null;
   let currentAutoGuardStatus = null;
   let isAutoGuardBusy = false;
   let autoGuardStatusReqSeq = 0;
@@ -36941,7 +36981,132 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       const open = rehydrateDetailsBody.style.display === 'block';
       rehydrateDetailsArrow.textContent = open ? t('drawer.shortCollapse') : t('drawer.shortExpand');
     }
+    renderAntiSilenceNudgeUI({ skipHostSync: true });
     syncHostSettingsUi();
+  }
+
+  function showAntiSilenceNudgeResult(ok, messageOrResolver) {
+    if (!nudgeResultBox || !nudgeResultText) return;
+    const resolveMessage = typeof messageOrResolver === 'function'
+      ? messageOrResolver
+      : () => String(messageOrResolver ?? '');
+    nudgeResultState = { ok, resolveMessage };
+    nudgeResultBox.style.display = 'block';
+    nudgeResultBox.className = `unlock-result-box ${ok ? 'result-success' : 'result-error'}`;
+    nudgeResultText.textContent = resolveMessage();
+  }
+
+  function renderAntiSilenceNudgeUI(opts = {}) {
+    const d = currentAntiSilenceNudgeStatus;
+    const unread = !d || d.supported === false;
+    const enabled = Boolean(d?.enabled || d?.status === 'enabled');
+    const corrupt = Boolean(d && d.hooksFileValid === false);
+    const modCfgCorrupt = Boolean(d && d.modulesConfigValid === false);
+    const pyBlocked = Boolean(d && d.supported !== false && !d.pythonReady);
+    if (nudgeBadge) {
+      if (unread) {
+        nudgeBadge.textContent = t('nudge.status.unread');
+        nudgeBadge.className = 'key-pill pill-muted';
+      } else if (enabled) {
+        nudgeBadge.textContent = t('nudge.status.enabled');
+        nudgeBadge.className = 'key-pill pill-ok';
+      } else if (d.status === 'broken' || d.status === 'corrupt_hooks_json') {
+        nudgeBadge.textContent = t('nudge.status.broken');
+        nudgeBadge.className = 'key-pill pill-warn';
+      } else {
+        nudgeBadge.textContent = t('nudge.status.off');
+        nudgeBadge.className = 'key-pill pill-muted';
+      }
+    }
+    if (btnNudgeSwitch) {
+      btnNudgeSwitch.setAttribute('aria-checked', String(enabled));
+      btnNudgeSwitch.disabled = !d || isAntiSilenceNudgeBusy || unread || corrupt || modCfgCorrupt || (!enabled && pyBlocked);
+    }
+    if (nudgeResultState && nudgeResultText) {
+      nudgeResultText.textContent = nudgeResultState.resolveMessage();
+    }
+    if (!opts.skipHostSync) syncHostSettingsUi();
+  }
+
+  async function refreshAntiSilenceNudgeStatus() {
+    const seq = ++antiSilenceNudgeReqSeq;
+    try {
+      const res = await invokeAntiSilenceNudgeApi('status', {});
+      if (seq !== antiSilenceNudgeReqSeq) return;
+      if (res && res.ok && res.data) {
+        currentAntiSilenceNudgeStatus = res.data;
+        renderAntiSilenceNudgeUI();
+      } else if (res && res.unavailable) {
+        currentAntiSilenceNudgeStatus = { supported: false };
+        renderAntiSilenceNudgeUI();
+      } else {
+        renderAntiSilenceNudgeUI();
+      }
+    } catch {
+      if (seq !== antiSilenceNudgeReqSeq) return;
+      currentAntiSilenceNudgeStatus = null;
+      renderAntiSilenceNudgeUI();
+    }
+  }
+
+  async function runAntiSilenceNudgeToggle(wantEnable) {
+    if (isAntiSilenceNudgeBusy || isRehydrateBusy || isEnhanceBusy) return;
+    isAntiSilenceNudgeBusy = true;
+    const endpoint = wantEnable ? 'apply' : 'disable';
+    antiSilenceNudgeActionFeedback = {
+      pendingAction: endpoint,
+      phase: 'busy',
+      text: t('nudge.result.busy'),
+      tone: 'busy',
+      updatedAt: Date.now()
+    };
+    renderAntiSilenceNudgeUI();
+    showAntiSilenceNudgeResult(true, () => t('nudge.result.busy'));
+    try {
+      await yieldForSettingsPaint();
+      const res = await invokeAntiSilenceNudgeApi(endpoint, {});
+      if (!res || !res.ok) {
+        if (res?.status) currentAntiSilenceNudgeStatus = res.status;
+        const errMsg = resolveSettingsErrorText(res, 'msg.unknownErr');
+        antiSilenceNudgeActionFeedback = {
+          pendingAction: null,
+          phase: 'error',
+          text: t('nudge.result.fail', { err: errMsg }),
+          tone: 'error',
+          updatedAt: Date.now()
+        };
+        showAntiSilenceNudgeResult(false, () => t('nudge.result.fail', { err: errMsg }));
+      } else {
+        if (res.status) currentAntiSilenceNudgeStatus = res.status;
+        else await refreshAntiSilenceNudgeStatus();
+        const adopted = Boolean(res.adoptedExternalBackup || res.adoptedExternalGeminiMdBackup);
+        const okKey = wantEnable
+          ? (adopted ? 'nudge.result.enabledAdopted' : 'nudge.result.enabled')
+          : 'nudge.result.disabled';
+        antiSilenceNudgeActionFeedback = {
+          pendingAction: null,
+          phase: 'success',
+          text: t(okKey),
+          tone: 'ok',
+          updatedAt: Date.now()
+        };
+        showAntiSilenceNudgeResult(true, () => t(okKey));
+      }
+    } catch (e) {
+      const errText = translateBackendText(e?.message) || t('msg.unknownErr');
+      antiSilenceNudgeActionFeedback = {
+        pendingAction: null,
+        phase: 'error',
+        text: t('nudge.result.fail', { err: errText }),
+        tone: 'error',
+        updatedAt: Date.now()
+      };
+      showAntiSilenceNudgeResult(false, () => t('nudge.result.fail', { err: errText }));
+    } finally {
+      isAntiSilenceNudgeBusy = false;
+      antiSilenceNudgeActionFeedback.pendingAction = null;
+      renderAntiSilenceNudgeUI();
+    }
   }
 
   function applyRehydrateStatusPayload(statusData) {
@@ -36954,6 +37119,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   async function refreshRehydrateStatus() {
+    void refreshAntiSilenceNudgeStatus();
     const seq = ++rehydrateStatusReqSeq;
     try {
       const res = await invokeRehydrateApi('status', {});
@@ -37026,7 +37192,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           ? t('ns.rehydrate.feedbackPartial')
           : (isDisableAction
             ? t('ns.rehydrate.feedbackDisabled')
-            : (isEnableAction ? t('ns.rehydrate.feedbackEnabled') : (typeof onSuccess === 'function' ? onSuccess(res)() : t('prefs.saved'))));
+            : (isEnableAction
+              ? (res?.adoptedExternalBackup ? t('rehydrate.result.enabledAdopted') : t('ns.rehydrate.feedbackEnabled'))
+              : (typeof onSuccess === 'function' ? onSuccess(res)() : t('prefs.saved'))));
         rehydrateActionFeedback = {
           pendingAction: null,
           phase: partialWarn ? 'error' : 'success',
@@ -37073,10 +37241,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       return;
     }
     void runRehydrateAction('apply', null, 'rehydrate.btn.enableBusy', null, (res) => {
+      if (res?.adoptedExternalBackup) return () => t('rehydrate.result.enabledAdopted');
       if (res.changed === false) return () => t('rehydrate.result.alreadyEnabled');
       const p = res.status?.hooksJsonPath || '~/.gemini/config/hooks.json';
       return () => t('rehydrate.result.enabled', { path: p });
     });
+  });
+
+  btnNudgeSwitch?.addEventListener('click', () => {
+    const currentlyEnabled = Boolean(currentAntiSilenceNudgeStatus?.enabled || currentAntiSilenceNudgeStatus?.status === 'enabled');
+    void runAntiSilenceNudgeToggle(!currentlyEnabled);
   });
 
   btnRehydrateRemove?.addEventListener('click', () => {
@@ -44557,6 +44731,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const rhBadgeClass = rhStatus === 'enabled' ? 'is-accent' : (rhStatus === 'broken' ? 'is-warn' : '');
         const rhHookText = rhUnread ? t('rehydrate.status.unread') : (rh.hookRegistered ? (rh.hookEnabled ? t('rehydrate.state.hookEnabled') : t('rehydrate.state.hookDisabled')) : t('rehydrate.state.hookNone'));
         const rhPythonText = rhUnread ? t('rehydrate.status.unread') : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing')));
+        const nd = currentAntiSilenceNudgeStatus;
+        const ndUnread = !nd || nd.supported === false;
+        const ndEnabled = Boolean(nd?.enabled || nd?.status === 'enabled');
+        const ndPyBlocked = Boolean(nd && nd.supported !== false && !nd.pythonReady);
+        const ndBadgeText = ndUnread
+          ? t('nudge.status.unread')
+          : (ndEnabled
+            ? t('nudge.status.enabled')
+            : (nd.status === 'broken' || nd.status === 'corrupt_hooks_json'
+              ? t('nudge.status.broken')
+              : t('nudge.status.off')));
+        const ndBadgeClass = ndEnabled ? 'is-accent' : ((nd?.status === 'broken' || nd?.status === 'corrupt_hooks_json') ? 'is-warn' : '');
+        const ndDisabled = Boolean(isAntiSilenceNudgeBusy || isRehydrateBusy || ndUnread || nd?.hooksFileValid === false || nd?.modulesConfigValid === false || (!ndEnabled && ndPyBlocked));
         const ag = currentAutoGuardStatus;
         const agUnread = !ag || ag.supported === false;
         const agStatus = ag?.status || '';
@@ -44757,6 +44944,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             capsuleMetricFontSize,
             nextPromptEnabled: Boolean(nextPromptEnabled),
             autoCompactEnabled: Boolean(autoCompactEnabled),
+            antiSilenceNudgeEnabled: Boolean(ndEnabled),
             autoCompactThreshold: Number(autoCompactThreshold || 85),
             autoSwitchEnabled: Boolean(asCfg.enabled),
             autoSwitchTarget: encodeAutoSwitchTargetKey(asCfg.poolKey, asCfg.windowKey),
@@ -44815,6 +45003,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
                 tone: (compactPrefsEditInFlight || isRehydrateBusy) ? 'busy' : 'idle',
                 text: (compactPrefsEditInFlight || isRehydrateBusy) ? t('prefs.saving') : '',
                 disabled: Boolean(compactPrefsEditInFlight || isRehydrateBusy)
+              },
+              antiSilenceNudgeEnabled: {
+                busy: Boolean(isAntiSilenceNudgeBusy),
+                tone: isAntiSilenceNudgeBusy ? 'busy' : (antiSilenceNudgeActionFeedback.tone || 'idle'),
+                text: isAntiSilenceNudgeBusy ? t('prefs.saving') : '',
+                disabled: ndDisabled
               },
               autoCheckUpdate: buildSwFb('autoCheckUpdate', autoCheckUpdate),
               betaChannel: buildSwFb('allowBetaUpdates', allowBetaUpdates),
@@ -44916,6 +45110,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               : t('rehydrate.btn.disable'),
             rehydrateFeedbackText: rehydrateActionFeedback.text || '',
             rehydrateFeedbackTone: rehydrateActionFeedback.tone || 'idle',
+            nudgeBadgeText: ndBadgeText,
+            nudgeBadgeClass: ndBadgeClass,
+            nudgeFeedbackText: antiSilenceNudgeActionFeedback.text || '',
+            nudgeFeedbackTone: antiSilenceNudgeActionFeedback.tone || 'idle',
             autoCompactBusy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
             autoGuardBadgeText: agBadgeText,
             autoGuardBadgeClass: agBadgeClass,
@@ -45135,6 +45333,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             showNativeSettingsToast(t('ns.autoCompact.needRehydrateHint'));
           }
           void saveCompactPreferencesOverride({ enabled: wantEnable, threshold: autoCompactThreshold });
+          return;
+        }
+        if (key === 'antiSilenceNudgeEnabled') {
+          void runAntiSilenceNudgeToggle(Boolean(value));
           return;
         }
         if (key === 'autoCompactThreshold') {
@@ -45722,7 +45924,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         } else if (actionName === 'rehydrateInstallPython') {
           void runRehydrateAction('installPython', null, 'rehydrate.btn.installPythonBusy', 'rehydrate.btn.installPython', (res) => () => t(res?.alreadyInstalled ? 'rehydrate.result.pythonAlreadyReady' : 'rehydrate.result.pythonInstalled', { ver: res?.python?.version || '3.12' }));
         } else if (actionName === 'rehydrateEnable') {
-          void runRehydrateAction('apply', null, 'rehydrate.btn.enableBusy', 'rehydrate.btn.enable', (res) => () => res?.changed === false ? t('rehydrate.result.alreadyEnabled') : t('rehydrate.result.enabled', { path: res?.status?.hooksJsonPath || '~/.gemini/config/hooks.json' }));
+          void runRehydrateAction('apply', null, 'rehydrate.btn.enableBusy', 'rehydrate.btn.enable', (res) => () => res?.adoptedExternalBackup ? t('rehydrate.result.enabledAdopted') : (res?.changed === false ? t('rehydrate.result.alreadyEnabled') : t('rehydrate.result.enabled', { path: res?.status?.hooksJsonPath || '~/.gemini/config/hooks.json' })));
         } else if (actionName === 'rehydrateDisable') {
           void runRehydrateAction('disable', null, 'rehydrate.btn.disableBusy', 'rehydrate.btn.disable', () => () => t('rehydrate.result.disabled'));
         } else if (actionName === 'rehydrateRefresh') {

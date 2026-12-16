@@ -2312,6 +2312,22 @@ const PANEL_I18N = {
   'rehydrate.err.missingScript': { 'zh-CN': '配置文件已开启该功能，但缺失恢复脚本 rehydrate_after_compact.py，请点击“开启”重新安装.', 'zh-TW': '設定檔已開啟此功能，但缺少恢復腳本 rehydrate_after_compact.py，請點擊「開啟」重新安裝.', en: 'Enabled in config, but rehydrate_after_compact.py is missing. Click Enable to reinstall it.' },
   'rehydrate.err.missingBundledScript': { 'zh-CN': '未找到随包附带的 rehydrate_after_compact.py 脚本资源.', 'zh-TW': '未找到隨包附帶的 rehydrate_after_compact.py 腳本資源.', en: 'Bundled rehydrate_after_compact.py script resource not found.' },
   'rehydrate.err.missingBackup': { 'zh-CN': '未找到开启前的原始脚本备份文件，为避免覆盖丢失已中止自动还原；如需直接清理可点击“卸载移除”.', 'zh-TW': '未找到開啟前的原始腳本備份檔案，為避免覆蓋遺失已中止自動還原；如需直接清理可點擊「解除安裝」.', en: 'Pre-existing script backup file is missing; automatic restore aborted safely. Click Remove if you want to uninstall directly.' },
+  'rehydrate.result.enabledAdopted': { 'zh-CN': '✔ 已开启压缩后恢复，检测到外部旧脚本已自动备份为 .external.bak 并平滑接管.', 'zh-TW': '✔ 已開啟壓縮後恢復，偵測到外部舊腳本已自動備份為 .external.bak 並平滑接管.', en: '✔ Compaction recovery enabled; existing external script backed up to .external.bak and adopted smoothly.' },
+
+  // 防长链静默进度汇报（边干边说 / Anti-Silence Progress Nudge）
+  'nudge.card.title': { 'zh-CN': '防长链静默进度汇报（边干边说）', 'zh-TW': '防長鏈靜默進度回報（邊做邊說）', en: 'Anti-Silence Progress Nudge' },
+  'nudge.card.desc': { 'zh-CN': '连续 5 步或 60 秒静默调用工具时轻推 1 次进展汇报，同步管理 Hook 与 GEMINI.md 规则（默认关闭）.', 'zh-TW': '連續 5 步或 60 秒靜默呼叫工具時輕推 1 次進展回報，同步管理 Hook 與 GEMINI.md 規則（預設關閉）.', en: 'Gently nudges 1 progress update after 5 silent tool turns or 60s; manages hook & GEMINI.md block (off by default).' },
+  'nudge.status.enabled': { 'zh-CN': '已开启', 'zh-TW': '已開啟', en: 'Enabled' },
+  'nudge.status.off': { 'zh-CN': '未开启', 'zh-TW': '未開啟', en: 'Off' },
+  'nudge.status.broken': { 'zh-CN': '待修复', 'zh-TW': '待修復', en: 'Needs Setup' },
+  'nudge.status.unread': { 'zh-CN': '未读取', 'zh-TW': '未讀取', en: 'Unread' },
+  'nudge.result.enabled': { 'zh-CN': '✔ 已开启防长链静默进度汇报，已同步部署 Hook 与 GEMINI.md 规则块.', 'zh-TW': '✔ 已開啟防長鏈靜默進度回報，已同步部署 Hook 與 GEMINI.md 規則區塊.', en: '✔ Anti-Silence Progress Nudge enabled; hook and GEMINI.md block synced.' },
+  'nudge.result.enabledAdopted': { 'zh-CN': '✔ 已开启防长链静默进度汇报，旧外部文件已自动备份为 .external.bak 并平滑接管.', 'zh-TW': '✔ 已開啟防長鏈靜默進度回報，舊外部檔案已自動備份為 .external.bak 並平滑接管.', en: '✔ Anti-Silence Progress Nudge enabled; existing external files backed up to .external.bak and adopted smoothly.' },
+  'nudge.result.disabled': { 'zh-CN': '✔ 已关闭防长链静默进度汇报，已移除对应 Hook 与 GEMINI.md 规则块（其他配置已保留）.', 'zh-TW': '✔ 已關閉防長鏈靜默進度回報，已移除對應 Hook 與 GEMINI.md 規則區塊（其他設定已保留）.', en: '✔ Disabled Anti-Silence Progress Nudge; removed hook and GEMINI.md block while preserving other configs.' },
+  'nudge.result.busy': { 'zh-CN': '正在更新防静默进度汇报配置…', 'zh-TW': '正在更新防靜默進度回報設定…', en: 'Updating Anti-Silence Progress Nudge…' },
+  'nudge.result.fail': { 'zh-CN': '操作失败：{err}', 'zh-TW': '操作失敗：{err}', en: 'Operation failed: {err}' },
+  'nudge.err.missingScript': { 'zh-CN': '配置文件已注册 silent-turn-nudge，但缺失脚本文件 silent_turn_nudge.py，请重新开启.', 'zh-TW': '設定檔已註冊 silent-turn-nudge，但缺少腳本檔案 silent_turn_nudge.py，請重新開啟.', en: 'silent-turn-nudge is registered, but silent_turn_nudge.py is missing. Re-enable to restore it.' },
+  'nudge.err.missingBundledScript': { 'zh-CN': '未找到随包附带的 silent_turn_nudge.py 脚本资源.', 'zh-TW': '未找到隨包附帶的 silent_turn_nudge.py 腳本資源.', en: 'Bundled silent_turn_nudge.py script resource not found.' },
 
   // Auto 智能审批护栏 (Win10 可用)
   'autoguard.picker.triggerLabel': { 'zh-CN': 'Auto', 'zh-TW': 'Auto', en: 'Auto' },
