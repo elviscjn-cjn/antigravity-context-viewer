@@ -48,7 +48,8 @@ const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'insights-and-views.js',
   'plugin-gate.js',
   'session-export.js',
-  'project-memory.js'
+  'project-memory.js',
+  'work-steps-translator.js'
 ]);
 
 /**
@@ -208,6 +209,7 @@ function buildRenderer(options = {}) {
   const contextMenuHub = readOptionalRendererModule('context-menu-hub.js');
   const sidebarStatus = readOptionalRendererModule('sidebar-status.js');
   const codeBlockCollapse = readOptionalRendererModule('code-block-collapse.js');
+  const workStepsTranslator = readOptionalRendererModule('work-steps-translator.js');
   const pluginGate = readOptionalRendererModule('plugin-gate.js');
   let externalModelsUi = readOptionalRendererModule('external-models-ui.js');
   const modelIconsLib = require(path.join(rootDir, 'lib', 'model-icons.js'));
@@ -274,6 +276,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_CONTEXT_MENU_HUB_MODULE */', () => contextMenuHub)
     .replace('  /* @INSERT_SIDEBAR_STATUS_MODULE */', () => sidebarStatus)
     .replace('  /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */', () => codeBlockCollapse)
+    .replace('  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */', () => workStepsTranslator)
     .replace('  /* @INSERT_TREND_PULSE_MODULE */', () => trendPulse)
     .replace('  /* @INSERT_CTX_BREAKDOWN_MODULE */', () => ctxBreakdown)
     .replace('  /* @INSERT_CONTEXT_INSPECTOR_MODULE */', () => contextInspector)

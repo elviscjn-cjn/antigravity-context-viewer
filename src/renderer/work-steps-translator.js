@@ -1,0 +1,1067 @@
+// =========================================================================
+// 实时工作步骤与思考过程汉化控制器 (work-steps-translator.js)
+// 三层协同的前端执行层：
+//   1. 0ms 本地动词/状态/耗时外壳汉化（Thought/Thinking/Working/Worked/Ran/Running/Started/Message from...）；
+//   2. 80ms 微批聚合调用后端免 Key 代理感知翻译（保留文件名、路径、环境变量、Issue 编号与代码原样）；
+//   3. 240ms 流式防抖 + WeakMap 原文快照，关闭开关或插件挂起时 0ms 100% 无损还原原始英文。
+// =========================================================================
+(function (root) {
+  'use strict';
+
+  const FRONTEND_CACHE_LIMIT = 1000;
+  const MICRO_BATCH_DELAY_MS = 80;
+  const STREAM_DEBOUNCE_MS = 240;
+  const MAX_BATCH_SIZE = 24;
+
+  const ACTION_PREFIX_MAP = {
+    running: '正在运行',
+    ran: '已运行',
+    analyzing: '正在分析',
+    analyzed: '已分析',
+    editing: '正在编辑',
+    edited: '已编辑',
+    exploring: '正在探索',
+    explored: '已探索',
+    searching: '正在搜索',
+    searched: '已搜索',
+    reading: '正在读取',
+    read: '已读取',
+    writing: '正在写入',
+    wrote: '已写入',
+    fetching: '正在获取',
+    fetched: '已获取',
+    viewing: '正在查看',
+    viewed: '已查看',
+    checking: '正在检查',
+    checked: '已检查',
+    creating: '正在创建',
+    created: '已创建',
+    updating: '正在更新',
+    updated: '已更新',
+    deleting: '正在删除',
+    deleted: '已删除',
+    opening: '正在打开',
+    opened: '已打开',
+    listing: '正在列出',
+    listed: '已列出',
+    finding: '正在查找',
+    found: '已查找',
+    calling: '正在调用',
+    called: '已调用',
+    invoking: '正在调用',
+    invoked: '已调用',
+    executing: '正在执行',
+    executed: '已执行',
+    starting: '正在启动',
+    started: '已启动'
+  };
+
+  const ACTION_VERBS_PATTERN = Object.keys(ACTION_PREFIX_MAP)
+    .sort((a, b) => b.length - a.length)
+    .join('|');
+
+  const SINGLE_ACTION_LINE_RE = new RegExp(
+    `^(${ACTION_VERBS_PATTERN})\\s+(.+?)(\\s*[›>⌄v])?$`,
+    'i'
+  );
+  const BARE_ACTION_LABEL_RE = new RegExp(`^(${ACTION_VERBS_PATTERN})(\\s*[›>⌄v])?$`, 'i');
+
+  const FIXED_SUMMARY_CLAUSE_MAP = {
+    'explored files': '已探索文件',
+    'explored codebase': '已探索代码库',
+    'ran command': '运行命令',
+    'ran commands': '运行命令',
+    'ran background command': '运行后台命令',
+    'running command': '正在运行命令',
+    'edited file': '编辑文件',
+    'edited files': '编辑文件',
+    'searched files': '搜索文件',
+    'searched codebase': '搜索代码库',
+    'read file': '读取文件',
+    'read files': '读取文件',
+    'viewed file': '查看文件',
+    'viewed files': '查看文件',
+    'analyzed file': '分析文件',
+    'analyzed files': '分析文件',
+    'wrote file': '写入文件',
+    'wrote files': '写入文件',
+    'created file': '创建文件',
+    'created files': '创建文件',
+    'updated file': '更新文件',
+    'updated files': '更新文件',
+    'deleted file': '删除文件',
+    'deleted files': '删除文件',
+    'listed files': '列出文件',
+    'checked status': '检查状态'
+  };
+
+  const SUBAGENT_TYPE_MAP = {
+    research: '研究代理',
+    self: '同构代理',
+    'image-generator': '图像代理',
+    planner: '规划代理',
+    reviewer: '审查代理',
+    coder: '编码代理',
+    explorer: '探索代理'
+  };
+
+  const WORK_STEPS_ZH_DICT = {
+    lessThanOneMin: '不到 1 分钟',
+    hourUnit: '小时',
+    minuteFullUnit: '分钟',
+    minuteShortUnit: '分',
+    secondUnit: '秒',
+    thinking: '思考中',
+    thought: '已思考',
+    working: '工作中',
+    workedFor: '已工作',
+    fromDir: '来自',
+    toDir: '发往',
+    messageSuffix: '的消息',
+    messageWord: '消息',
+    startedPrefix: '已启动',
+    clauseJoiner: '、'
+  };
+
+  const THOUGHT_FOR_RE = /^(Thought|Thinking)\s+for\s+(<\s*1\s*m(?:in(?:ute)?s?)?|\d+\s*h(?:(?:ou)?rs?)?(?:\s*\d+\s*m(?:in(?:ute)?s?)?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+\s*m(?:in(?:ute)?s?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)(\s*[›>⌄v])?$/i;
+  const THOUGHT_BARE_RE = /^(Thought|Thinking)(\.{3}|…)?(\s*[›>⌄v])?$/i;
+  const WORKING_RE = /^(Working)(\.{3}|…)?(\s*[›>⌄v])?$/i;
+  const WORKED_FOR_RE = /^Worked\s+for\s+(<\s*1\s*m(?:in(?:ute)?s?)?|\d+\s*h(?:(?:ou)?rs?)?(?:\s*\d+\s*m(?:in(?:ute)?s?)?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+\s*m(?:in(?:ute)?s?)?(?:\s*\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)?|\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?)(\s*[›>⌄v])?$/i;
+  const STANDALONE_DURATION_RE = /^(?:<\s*1\s*m|\d+\s*h(?:\s*\d+\s*m)?(?:\s*\d+\s*s)?|\d+\s*m\s*\d+(?:\.\d+)?\s*s|\d+\s*m|\d+(?:\.\d+)?\s*s)$/i;
+  const MESSAGE_LINE_RE = /^Message\s+(from|to)\s+(.+?)(?:\s*\(([^)]+)\))?(\s*[›>⌄v])?$/i;
+  const MESSAGE_PREFIX_ONLY_RE = /^Message\s+(from|to)$/i;
+  const STARTED_LINE_RE = /^Started(?:\s+(☉))?\s+(.+?)(\s*[›>⌄v])?$/i;
+  const PAREN_SUBAGENT_TYPE_RE = /^\(\s*([a-zA-Z][a-zA-Z0-9_-]{1,32})\s*\)$/;
+
+  const FORBIDDEN_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION',
+    'PRE', 'CODE', 'KBD', 'SAMP', 'SVG', 'PATH', 'CANVAS', 'VIDEO', 'AUDIO', 'IMG', 'IFRAME'
+  ]);
+
+  const FORBIDDEN_SELECTORS = [
+    '.surface-composer',
+    '[contenteditable="true"]',
+    '[data-testid="user-message"]',
+    '[data-testid="user-input-step"]',
+    '[data-testid="user-message-content"]',
+    '[data-role="user"]',
+    '[data-bubble-side="right"]',
+    '#ag-context-meter',
+    '#context-meter-root',
+    '#ag-context-meter-radial-host',
+    '#ag-context-meter-modal-host',
+    '[data-ag-radial-top-layer]',
+    '[data-ag-modal-top-layer]',
+    '[data-ag-plugin-i18n]',
+    '[data-ag-ws-owned="true"]',
+    '#ag-cm-host-settings-nav',
+    '#ag-cm-host-settings-page',
+    '#ag-cm-host-settings-accounts-nav',
+    '#ag-cm-host-settings-compact-nav',
+    '#ag-cm-host-accounts-page',
+    '#ag-ns-root',
+    '.monaco-editor',
+    '.xterm',
+    '.hljs',
+    '[data-language]',
+    '[data-code]',
+    '[class*="terminal-output"]',
+    '[class*="command-output"]',
+    '[class*="tool-output"]',
+    '[data-testid*="terminal" i]',
+    '[data-testid*="code-block" i]',
+    '[data-ag-work-steps-ignore="true"]'
+  ].join(', ');
+
+  const MARKDOWN_BODY_SELECTORS = [
+    '.markdown-body',
+    '[data-markdown-root]',
+    '[data-testid="assistant-markdown"]',
+    '[data-testid="response-markdown"]',
+    '[data-testid="final-response"]',
+    '[class*="markdown-body" i]',
+    '[class*="markdown-content" i]'
+  ].join(', ');
+
+  const THOUGHT_BODY_SELECTORS = [
+    '[data-testid*="thought-content" i]',
+    '[data-testid*="thought-body" i]',
+    '[data-testid*="thinking-content" i]',
+    '[data-testid*="thinking-body" i]',
+    '[class*="thought-content" i]',
+    '[class*="thought-body" i]',
+    '[class*="thinking-content" i]',
+    '[class*="thinking-body" i]',
+    '[data-ag-thought-body="true"]'
+  ].join(', ');
+
+  const THOUGHT_CONTAINER_SELECTORS = [
+    '[data-testid*="thought" i]',
+    '[data-testid*="thinking" i]',
+    '[class*="thought" i]',
+    '[class*="thinking" i]',
+    '[data-testid="worked-for-collapsible"]'
+  ].join(', ');
+
+  const STEP_SCOPE_SELECTORS = [
+    '[data-testid="agent-response"]',
+    '[data-testid="assistant-message"]',
+    '[data-testid="worked-for-collapsible"]',
+    '[data-testid="mcp-tool-step"]',
+    '[data-role="assistant"]',
+    '[data-bubble-side="left"]',
+    '[data-testid*="work-step" i]',
+    '[data-testid*="tool-step" i]',
+    '[data-testid*="thought" i]',
+    '[data-testid*="thinking" i]',
+    '[class*="work-step" i]',
+    '[class*="tool-step" i]',
+    '[class*="agent-step" i]',
+    '[data-ag-work-steps-scope="true"]'
+  ].join(', ');
+
+  function formatDurationZh(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^<\s*1\s*m(?:in(?:ute)?s?)?$/i.test(s)) return WORK_STEPS_ZH_DICT.lessThanOneMin;
+    const hasMin = /\d+\s*m(?:in(?:ute)?s?)?\b/i.test(s);
+    const hasSec = /\d+(?:\.\d+)?\s*s(?:ec(?:ond)?s?)?\b/i.test(s);
+    const hasHour = /\d+\s*h(?:(?:ou)?rs?)?\b/i.test(s);
+    const minUnit = hasSec || hasHour ? WORK_STEPS_ZH_DICT.minuteShortUnit : WORK_STEPS_ZH_DICT.minuteFullUnit;
+    const out = s
+      .replace(/(\d+)\s*h(?:(?:ou)?rs?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.hourUnit} `)
+      .replace(/(\d+)\s*m(?:in(?:ute)?s?)?\b/gi, `$1 ${minUnit} `)
+      .replace(/(\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b/gi, `$1 ${WORK_STEPS_ZH_DICT.secondUnit} `)
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!hasMin && !hasSec && !hasHour) return s;
+    return out;
+  }
+
+  function translateFixedSummaryPhrases(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return null;
+    const arrowMatch = trimmed.match(/^(.*?)(\s*[›>⌄v])?$/);
+    const body = (arrowMatch ? arrowMatch[1] : trimmed).trim();
+    const arrow = arrowMatch && arrowMatch[2] ? arrowMatch[2] : '';
+    const clauses = body.split(/\s*,\s*/).filter(Boolean);
+    if (clauses.length === 0) return null;
+    const translatedClauses = [];
+    for (let i = 0; i < clauses.length; i++) {
+      const key = clauses[i].toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!Object.prototype.hasOwnProperty.call(FIXED_SUMMARY_CLAUSE_MAP, key)) {
+        return null;
+      }
+      translatedClauses.push(FIXED_SUMMARY_CLAUSE_MAP[key]);
+    }
+    return translatedClauses.join(WORK_STEPS_ZH_DICT.clauseJoiner) + arrow;
+  }
+
+  function countEnglishWords(text) {
+    const m = String(text || '').match(/\b[A-Za-z]{2,}\b/g);
+    return m ? m.length : 0;
+  }
+
+  function isAlreadyMostlyChinese(text) {
+    const s = String(text || '').trim();
+    if (!s) return true;
+    const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+    const enWords = countEnglishWords(s);
+    if (enWords < 2) return cjk > 0 || enWords === 0;
+    return cjk >= enWords * 1.5;
+  }
+
+  function safeClosest(el, selector) {
+    if (!el || el.nodeType !== 1 || typeof el.closest !== 'function') return null;
+    try {
+      return el.closest(selector);
+    } catch {
+      return null;
+    }
+  }
+
+  function isInsideThoughtBody(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (safeClosest(el, THOUGHT_BODY_SELECTORS)) return true;
+    const thoughtHost = safeClosest(el, THOUGHT_CONTAINER_SELECTORS);
+    if (!thoughtHost) return false;
+    // 位于 thought 容器内的段落/列表块，排除折叠标题按钮本身
+    const tag = el.tagName ? el.tagName.toUpperCase() : '';
+    if (tag === 'P' || tag === 'LI' || safeClosest(el, 'p, li')) return true;
+    return false;
+  }
+
+  function isForbiddenElement(el) {
+    if (!el || el.nodeType !== 1) return true;
+    let cur = el;
+    let depth = 0;
+    while (cur && depth < 40) {
+      if (cur.nodeType === 1) {
+        const tag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
+        if (FORBIDDEN_TAGS.has(tag)) return true;
+        if (cur.isContentEditable === true) return true;
+      }
+      cur = cur.parentElement;
+      depth++;
+    }
+    if (safeClosest(el, FORBIDDEN_SELECTORS)) return true;
+    // 思考折叠块外部的助手正式 Markdown 回复正文严格禁区
+    if (safeClosest(el, MARKDOWN_BODY_SELECTORS) && !isInsideThoughtBody(el)) {
+      return true;
+    }
+    return false;
+  }
+
+  function isInStepScope(el) {
+    if (!el || el.nodeType !== 1) return false;
+    return Boolean(safeClosest(el, STEP_SCOPE_SELECTORS));
+  }
+
+  function preserveOuterWhitespace(rawText, innerTranslated) {
+    const lead = rawText.match(/^\s*/)?.[0] || '';
+    const trail = rawText.match(/\s*$/)?.[0] || '';
+    return `${lead}${innerTranslated}${trail}`;
+  }
+
+  function getDirectTextNodes(el) {
+    const out = [];
+    if (!el || !el.childNodes) return out;
+    for (let i = 0; i < el.childNodes.length; i++) {
+      const ch = el.childNodes[i];
+      if (ch && ch.nodeType === 3 && String(ch.nodeValue || '').trim()) {
+        out.push(ch);
+      }
+    }
+    return out;
+  }
+
+  function findRowContainer(el) {
+    if (!el || el.nodeType !== 1) return null;
+    // 若父节点本身已包含多个子节点（例如 <div>Started <svg/> Role</div>），则当前元素就是行容器
+    if (el.children && el.children.length > 0) return el;
+    const parent = el.parentElement;
+    if (!parent) return el;
+    const pTag = parent.tagName ? parent.tagName.toUpperCase() : '';
+    if (pTag === 'BODY' || pTag === 'HTML' || pTag === 'MAIN' || pTag === 'SECTION' || pTag === 'UL' || pTag === 'OL') {
+      return el;
+    }
+    return parent;
+  }
+
+  function findFollowingTextNodesInRow(rowEl, afterNode) {
+    if (!rowEl || typeof rowEl.ownerDocument?.createTreeWalker !== 'function') return [];
+    const doc = rowEl.ownerDocument;
+    const walker = doc.createTreeWalker(rowEl, 4 /* NodeFilter.SHOW_TEXT */);
+    const out = [];
+    let seenAnchor = false;
+    let cur = walker.nextNode();
+    while (cur) {
+      if (cur === afterNode) {
+        seenAnchor = true;
+      } else if (seenAnchor) {
+        const parentEl = cur.parentElement;
+        if (parentEl && !isForbiddenElement(parentEl) && String(cur.nodeValue || '').trim()) {
+          out.push(cur);
+        }
+      }
+      cur = walker.nextNode();
+    }
+    return out;
+  }
+
+  /**
+   * 检测当前客户端或面板是否处于中文环境（用于开箱即用默认激活门禁）
+   */
+  function isChineseClientOrPanelActive(opts = {}) {
+    if (opts.forceActiveForTest === true) return true;
+    const win = opts.window || (typeof window !== 'undefined' ? window : null);
+    try {
+      if (win && win.__AGY_I18N_STATE__ && win.__AGY_I18N_STATE__.enabled === true) return true;
+    } catch { }
+    try {
+      const ls = win?.localStorage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      if (ls && ls.getItem('agy_i18n_enabled') === 'true') return true;
+    } catch { }
+    try {
+      const clientLang = typeof opts.getClientLanguage === 'function' ? String(opts.getClientLanguage() || '') : '';
+      if (/^zh/i.test(clientLang)) return true;
+    } catch { }
+    try {
+      const panelLang = typeof opts.getPanelLanguage === 'function' ? String(opts.getPanelLanguage() || '') : '';
+      if (/^zh/i.test(panelLang)) return true;
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 创建实时工作步骤与思考过程汉化控制器
+   */
+  function createWorkStepsTranslatorController(options = {}) {
+    const doc = options.document || (typeof document !== 'undefined' ? document : null);
+    const win = options.window || (typeof window !== 'undefined' ? window : null);
+    const translateBatchFn = typeof options.translateBatch === 'function' ? options.translateBatch : null;
+    const getTargetLang = typeof options.getTargetLang === 'function'
+      ? options.getTargetLang
+      : () => 'zh-CN';
+    const microBatchDelayMs = Number.isFinite(Number(options.microBatchDelayMs))
+      ? Math.max(0, Number(options.microBatchDelayMs))
+      : MICRO_BATCH_DELAY_MS;
+    const streamDebounceMs = Number.isFinite(Number(options.streamDebounceMs))
+      ? Math.max(0, Number(options.streamDebounceMs))
+      : STREAM_DEBOUNCE_MS;
+
+    let enabled = Boolean(options.enabled);
+    let started = false;
+    let disposed = false;
+    let sessionEpoch = 0;
+    let observer = null;
+    let scanScheduled = false;
+    let scanTimer = null;
+    let batchTimer = null;
+
+    // 原文快照与防循环状态
+    const origTextByNode = new WeakMap();
+    const lastAppliedByNode = new WeakMap();
+    const queuedSnapshotByNode = new WeakMap();
+    const trackedNodes = new Set();
+    const markedElements = new Set();
+    const streamDebounceTimers = new Map();
+
+    // 前端翻译结果缓存（最多 1000 条）
+    const translationCache = new Map();
+    // 待翻译微批队列：Map<text, Array<job>>
+    const pendingJobsByText = new Map();
+    // 已发起但未返回的文本集合，避免重复请求
+    const inFlightTexts = new Map(); // text -> Array<job>
+
+    function cacheGet(text) {
+      if (!translationCache.has(text)) return undefined;
+      const v = translationCache.get(text);
+      translationCache.delete(text);
+      translationCache.set(text, v);
+      return v;
+    }
+
+    function cacheSet(text, val) {
+      if (!text || !val) return;
+      if (translationCache.has(text)) translationCache.delete(text);
+      translationCache.set(text, val);
+      while (translationCache.size > FRONTEND_CACHE_LIMIT) {
+        const oldest = translationCache.keys().next().value;
+        if (oldest === undefined) break;
+        translationCache.delete(oldest);
+      }
+    }
+
+    function captureOriginalIfNeeded(node) {
+      if (!origTextByNode.has(node)) {
+        const raw = typeof node._agyOriginal === 'string' && lastAppliedByNode.has(node)
+          ? node._agyOriginal
+          : String(node.nodeValue || '');
+        origTextByNode.set(node, raw);
+      }
+      return origTextByNode.get(node);
+    }
+
+    function applyTranslatedValue(node, newValue) {
+      if (!node || disposed || !enabled) return false;
+      const orig = captureOriginalIfNeeded(node);
+      if (node.nodeValue === newValue) {
+        lastAppliedByNode.set(node, newValue);
+        trackedNodes.add(node);
+        markParentOwned(node.parentElement);
+        return false;
+      }
+      lastAppliedByNode.set(node, newValue);
+      trackedNodes.add(node);
+      markParentOwned(node.parentElement);
+      node._agyOriginal = newValue;
+      node.nodeValue = newValue;
+      // 确保 orig 仍然保留最原始的英文
+      if (!origTextByNode.has(node)) origTextByNode.set(node, orig);
+      return true;
+    }
+
+    function markParentOwned(el) {
+      if (!el || el.nodeType !== 1) return;
+      if (!el.hasAttribute('data-ag-ws-i18n')) {
+        el.setAttribute('data-ag-ws-i18n', '1');
+      }
+      markedElements.add(el);
+    }
+
+    function isActivelyEnabled() {
+      return Boolean(!disposed && enabled && isChineseClientOrPanelActive(options));
+    }
+
+    function enqueueTranslation(sourceText, job) {
+      const cleanKey = String(sourceText || '').trim();
+      if (!cleanKey) return;
+      if (job?.node && typeof job.origSnapshot === 'string') {
+        queuedSnapshotByNode.set(job.node, `${sessionEpoch}|${job.origSnapshot}`);
+      }
+      const cached = cacheGet(cleanKey);
+      if (cached) {
+        applyJobWithTranslation(job, cached);
+        return;
+      }
+      if (!translateBatchFn) return;
+
+      if (inFlightTexts.has(cleanKey)) {
+        inFlightTexts.get(cleanKey).push(job);
+        return;
+      }
+      if (!pendingJobsByText.has(cleanKey)) {
+        pendingJobsByText.set(cleanKey, []);
+      }
+      pendingJobsByText.get(cleanKey).push(job);
+
+      if (!batchTimer) {
+        batchTimer = setTimeout(() => {
+          batchTimer = null;
+          void flushMicroBatch();
+        }, microBatchDelayMs);
+      }
+    }
+
+    function applyJobWithTranslation(job, zhText) {
+      if (!job || !zhText || !isActivelyEnabled()) return;
+      if (job.epoch !== sessionEpoch) return;
+      const node = job.node;
+      if (!node || (node.isConnected === false)) return;
+      if (origTextByNode.get(node) !== job.origSnapshot) return;
+
+      const formatted = job.format(zhText);
+      if (formatted) {
+        applyTranslatedValue(node, preserveOuterWhitespace(job.origSnapshot, formatted));
+      }
+    }
+
+    async function flushMicroBatch() {
+      if (!isActivelyEnabled() || !translateBatchFn) {
+        pendingJobsByText.clear();
+        return;
+      }
+      const allKeys = Array.from(pendingJobsByText.keys());
+      if (allKeys.length === 0) return;
+
+      const sliceKeys = allKeys.slice(0, MAX_BATCH_SIZE);
+      const batchJobs = new Map();
+      for (const k of sliceKeys) {
+        const jobs = pendingJobsByText.get(k) || [];
+        pendingJobsByText.delete(k);
+        batchJobs.set(k, jobs);
+        const existingFlight = inFlightTexts.get(k) || [];
+        inFlightTexts.set(k, existingFlight.concat(jobs));
+      }
+
+      if (pendingJobsByText.size > 0 && !batchTimer) {
+        batchTimer = setTimeout(() => {
+          batchTimer = null;
+          void flushMicroBatch();
+        }, microBatchDelayMs);
+      }
+
+      const epochAtSend = sessionEpoch;
+      try {
+        const res = await translateBatchFn({
+          texts: sliceKeys,
+          targetLang: getTargetLang()
+        });
+        const map = (res && res.translations && typeof res.translations === 'object') ? res.translations : {};
+        for (const k of sliceKeys) {
+          const allWaiting = inFlightTexts.get(k) || batchJobs.get(k) || [];
+          inFlightTexts.delete(k);
+          const zh = typeof map[k] === 'string' ? map[k].trim() : '';
+          if (!zh) continue;
+          cacheSet(k, zh);
+          if (epochAtSend !== sessionEpoch || !isActivelyEnabled()) continue;
+          for (const job of allWaiting) {
+            applyJobWithTranslation(job, zh);
+          }
+        }
+      } catch {
+        for (const k of sliceKeys) {
+          inFlightTexts.delete(k);
+        }
+      }
+    }
+
+    /**
+     * 处理单个 TextNode（核心分类器：覆盖 6 大工作步骤类型 + 展开思考正文）
+     */
+    function processTextNode(node, ctx = {}) {
+      if (!node || node.nodeType !== 3 || !isActivelyEnabled()) return;
+      const parentEl = node.parentElement;
+      if (!parentEl || isForbiddenElement(parentEl)) return;
+
+      // 若是插件自己刚刚写入的译文，跳过
+      if (lastAppliedByNode.has(node) && node.nodeValue === lastAppliedByNode.get(node)) {
+        return;
+      }
+
+      const rawOriginal = captureOriginalIfNeeded(node);
+      if (queuedSnapshotByNode.get(node) === `${sessionEpoch}|${rawOriginal}`) {
+        return;
+      }
+      const trimmed = rawOriginal.trim();
+      if (!trimmed) return;
+
+      // 若已经是中文为主，无需处理
+      if (isAlreadyMostlyChinese(trimmed)) return;
+
+      const inStepScope = ctx.inStepScope === true || isInStepScope(parentEl);
+      const inThoughtBody = ctx.inThoughtBody === true || isInsideThoughtBody(parentEl);
+
+      // 类型 1：Thought for Xs / Thinking for Xs / Thinking... / Thought
+      let m = trimmed.match(THOUGHT_FOR_RE);
+      if (m) {
+        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
+        const dur = formatDurationZh(m[2]);
+        const arrow = m[3] || '';
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb} ${dur}${arrow}`));
+        return;
+      }
+      m = trimmed.match(THOUGHT_BARE_RE);
+      if (m && (inStepScope || safeClosest(parentEl, 'button, summary, [role="button"], [data-testid*="thought" i], [class*="thought" i]'))) {
+        const verb = m[1].toLowerCase() === 'thinking' ? WORK_STEPS_ZH_DICT.thinking : WORK_STEPS_ZH_DICT.thought;
+        const dots = m[2] || '';
+        const arrow = m[3] || '';
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${verb}${dots}${arrow}`));
+        return;
+      }
+
+      // 类型 2：Working / Working... / Worked for Xs / 独立耗时胶囊
+      m = trimmed.match(WORKING_RE);
+      if (m && inStepScope) {
+        const dots = m[2] || '';
+        const arrow = m[3] || '';
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.working}${dots}${arrow}`));
+        return;
+      }
+      m = trimmed.match(WORKED_FOR_RE);
+      if (m) {
+        const dur = formatDurationZh(m[1]);
+        const arrow = m[2] || '';
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${WORK_STEPS_ZH_DICT.workedFor} ${dur}${arrow}`));
+        return;
+      }
+      if (STANDALONE_DURATION_RE.test(trimmed) && (inStepScope || ctx.allowDuration === true)) {
+        const dur = formatDurationZh(trimmed);
+        if (dur && dur !== trimmed) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, dur));
+        }
+        return;
+      }
+
+      // 类型 5：子智能体通信行（Message from <Role> (<type>) / Message to ...）
+      m = trimmed.match(MESSAGE_LINE_RE);
+      if (m && (inStepScope || m[3])) {
+        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
+        const roleRaw = m[2].trim();
+        const rawType = m[3] ? m[3].trim() : '';
+        const typeZh = rawType ? (SUBAGENT_TYPE_MAP[rawType.toLowerCase()] || rawType) : '';
+        const typeSuffix = typeZh ? ` (${typeZh})` : '';
+        const arrow = m[4] || '';
+
+        const formatMsg = (roleText) => `${dirZh} ${roleText}${typeSuffix} ${WORK_STEPS_ZH_DICT.messageSuffix}${arrow}`;
+        const cachedRole = cacheGet(roleRaw);
+        if (cachedRole) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(cachedRole)));
+          return;
+        }
+        // 0ms 先渲染中文骨架
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatMsg(roleRaw)));
+        if (countEnglishWords(roleRaw) >= 1 && !isAlreadyMostlyChinese(roleRaw)) {
+          enqueueTranslation(roleRaw, {
+            node,
+            epoch: sessionEpoch,
+            origSnapshot: rawOriginal,
+            format: formatMsg
+          });
+        }
+        return;
+      }
+
+      // 类型 5（多 span 形态）：<span>Message from</span> <span>Role</span> <span>(research)</span>
+      m = trimmed.match(MESSAGE_PREFIX_ONLY_RE);
+      if (m && inStepScope) {
+        const dirZh = m[1].toLowerCase() === 'to' ? WORK_STEPS_ZH_DICT.toDir : WORK_STEPS_ZH_DICT.fromDir;
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${dirZh}${WORK_STEPS_ZH_DICT.messageWord}`));
+        const row = findRowContainer(parentEl);
+        const siblings = findFollowingTextNodesInRow(row, node);
+        for (const sib of siblings) {
+          const sibRaw = captureOriginalIfNeeded(sib);
+          const sibTrim = sibRaw.trim();
+          const typeMatch = sibTrim.match(PAREN_SUBAGENT_TYPE_RE);
+          if (typeMatch) {
+            const mapped = SUBAGENT_TYPE_MAP[typeMatch[1].toLowerCase()];
+            if (mapped) applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, `(${mapped})`));
+            continue;
+          }
+          if (STANDALONE_DURATION_RE.test(sibTrim)) {
+            applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+            continue;
+          }
+          if (countEnglishWords(sibTrim) >= 1 && !isAlreadyMostlyChinese(sibTrim)) {
+            enqueueTranslation(sibTrim, {
+              node: sib,
+              epoch: sessionEpoch,
+              origSnapshot: sibRaw,
+              format: (zh) => zh
+            });
+          }
+        }
+        return;
+      }
+
+      // 类型 4：子智能体启动行（Started ☉ Video Frame Diagnostician）
+      m = trimmed.match(STARTED_LINE_RE);
+      if (m && inStepScope) {
+        const icon = m[1] ? `${m[1]} ` : '';
+        const roleRaw = m[2].trim();
+        const arrow = m[3] || '';
+        const formatStarted = (roleText) => `${WORK_STEPS_ZH_DICT.startedPrefix} ${icon}${roleText}${arrow}`;
+        const cachedRole = cacheGet(roleRaw);
+        if (cachedRole) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStarted(cachedRole)));
+          return;
+        }
+        applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStarted(roleRaw)));
+        if (countEnglishWords(roleRaw) >= 1 && !isAlreadyMostlyChinese(roleRaw)) {
+          enqueueTranslation(roleRaw, {
+            node,
+            epoch: sessionEpoch,
+            origSnapshot: rawOriginal,
+            format: formatStarted
+          });
+        }
+        return;
+      }
+
+      // 类型 3（固定汇总短语 0ms 本地直翻）：Explored files, ran command, edited files
+      if (inStepScope) {
+        const fixedSummary = translateFixedSummaryPhrases(trimmed);
+        if (fixedSummary) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, fixedSummary));
+          return;
+        }
+      }
+
+      // 类型 3（形态 B，纯动词叶子 + 兄弟描述/耗时，含 Started + SVG + Role）
+      m = trimmed.match(BARE_ACTION_LABEL_RE);
+      if (m && inStepScope) {
+        const verbKey = m[1].toLowerCase();
+        const zhVerb = ACTION_PREFIX_MAP[verbKey];
+        const arrow = m[2] || '';
+        if (zhVerb) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, `${zhVerb}${arrow}`));
+          // 查找同一行紧随其后的兄弟文本节点（描述 / 角色名 / 耗时）
+          const row = findRowContainer(parentEl);
+          const siblings = findFollowingTextNodesInRow(row, node);
+          for (const sib of siblings) {
+            const sibRaw = captureOriginalIfNeeded(sib);
+            const sibTrim = sibRaw.trim();
+            if (!sibTrim || /^[›>⌄v☉•·|-]+$/.test(sibTrim)) continue;
+            if (STANDALONE_DURATION_RE.test(sibTrim)) {
+              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, formatDurationZh(sibTrim)));
+              continue;
+            }
+            const fixedSib = translateFixedSummaryPhrases(sibTrim);
+            if (fixedSib) {
+              applyTranslatedValue(sib, preserveOuterWhitespace(sibRaw, fixedSib));
+              continue;
+            }
+            if (countEnglishWords(sibTrim) >= 1 && !isAlreadyMostlyChinese(sibTrim)) {
+              const sibArrowM = sibTrim.match(/^(.*?)(\s*[›>⌄v])?$/);
+              const sibBody = (sibArrowM ? sibArrowM[1] : sibTrim).trim();
+              const sibArrow = sibArrowM && sibArrowM[2] ? sibArrowM[2] : '';
+              enqueueTranslation(sibBody, {
+                node: sib,
+                epoch: sessionEpoch,
+                origSnapshot: sibRaw,
+                format: (zh) => `${zh}${sibArrow}`
+              });
+            }
+          }
+          return;
+        }
+      }
+
+      // 类型 3（形态 A，单文本节点：Ran <desc> › / Running <desc>）
+      m = trimmed.match(SINGLE_ACTION_LINE_RE);
+      if (m && inStepScope && !inThoughtBody) {
+        const verbKey = m[1].toLowerCase();
+        const zhPrefix = ACTION_PREFIX_MAP[verbKey];
+        const descRaw = m[2].trim();
+        const arrow = m[3] || '';
+        if (zhPrefix && descRaw) {
+          const formatStep = (zhDesc) => `${zhPrefix} ${zhDesc}${arrow}`;
+          const cachedDesc = cacheGet(descRaw);
+          if (cachedDesc) {
+            applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(cachedDesc)));
+            return;
+          }
+          // 0ms 先落本地动词外壳
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, formatStep(descRaw)));
+          if (countEnglishWords(descRaw) >= 2 && !isAlreadyMostlyChinese(descRaw)) {
+            enqueueTranslation(descRaw, {
+              node,
+              epoch: sessionEpoch,
+              origSnapshot: rawOriginal,
+              format: formatStep
+            });
+          }
+          return;
+        }
+      }
+
+      // 类型 6：展开后的英文思考碎碎念正文（Thought Collapsible Body）
+      if (inThoughtBody && countEnglishWords(trimmed) >= 3 && !isAlreadyMostlyChinese(trimmed)) {
+        const cachedThought = cacheGet(trimmed);
+        if (cachedThought) {
+          applyTranslatedValue(node, preserveOuterWhitespace(rawOriginal, cachedThought));
+          return;
+        }
+        enqueueTranslation(trimmed, {
+          node,
+          epoch: sessionEpoch,
+          origSnapshot: rawOriginal,
+          format: (zh) => zh
+        });
+      }
+    }
+
+    function scanRoot(rootNode) {
+      if (!isActivelyEnabled() || !doc) return;
+      const target = rootNode || doc.body || doc.documentElement;
+      if (!target) return;
+
+      if (target.nodeType === 3) {
+        processTextNode(target);
+        return;
+      }
+      if (target.nodeType !== 1 && target.nodeType !== 11) return;
+      if (target.nodeType === 1 && isForbiddenElement(target)) return;
+
+      if (typeof doc.createTreeWalker === 'function') {
+        const walker = doc.createTreeWalker(target, 4 /* NodeFilter.SHOW_TEXT */);
+        let cur = walker.nextNode();
+        while (cur) {
+          processTextNode(cur);
+          cur = walker.nextNode();
+        }
+      } else {
+        // 兼容极简 DOM 桩（无 createTreeWalker 时递归遍历）
+        const walk = (n) => {
+          if (!n) return;
+          if (n.nodeType === 3) {
+            processTextNode(n);
+            return;
+          }
+          if (n.nodeType === 1 && isForbiddenElement(n)) return;
+          const children = n.childNodes || n.children || [];
+          for (let i = 0; i < children.length; i++) walk(children[i]);
+        };
+        walk(target);
+      }
+    }
+
+    function scheduleScan() {
+      if (!isActivelyEnabled() || scanScheduled) return;
+      scanScheduled = true;
+      scanTimer = setTimeout(() => {
+        scanScheduled = false;
+        scanTimer = null;
+        if (!isActivelyEnabled()) return;
+        scanRoot(doc?.body || doc?.documentElement);
+      }, 40);
+    }
+
+    function handleCharacterDataMutation(textNode) {
+      if (!isActivelyEnabled() || !textNode || textNode.nodeType !== 3) return;
+      // 插件自己写入的变更直接忽略，杜绝死循环
+      if (lastAppliedByNode.has(textNode) && textNode.nodeValue === lastAppliedByNode.get(textNode)) {
+        return;
+      }
+      const parentEl = textNode.parentElement;
+      if (!parentEl || isForbiddenElement(parentEl)) return;
+
+      // 宿主 React 流式更新了新的英文原文：更新原文快照并做 240ms 防抖再翻译
+      origTextByNode.set(textNode, String(textNode.nodeValue || ''));
+      lastAppliedByNode.delete(textNode);
+      queuedSnapshotByNode.delete(textNode);
+
+      const oldTimer = streamDebounceTimers.get(textNode);
+      if (oldTimer) clearTimeout(oldTimer);
+      const tmr = setTimeout(() => {
+        streamDebounceTimers.delete(textNode);
+        if (!isActivelyEnabled() || textNode.isConnected === false) return;
+        processTextNode(textNode);
+      }, streamDebounceMs);
+      streamDebounceTimers.set(textNode, tmr);
+    }
+
+    function restoreAllOriginalText() {
+      sessionEpoch++;
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      scanScheduled = false;
+      if (batchTimer) {
+        clearTimeout(batchTimer);
+        batchTimer = null;
+      }
+      for (const tmr of streamDebounceTimers.values()) {
+        clearTimeout(tmr);
+      }
+      streamDebounceTimers.clear();
+      pendingJobsByText.clear();
+      inFlightTexts.clear();
+
+      for (const node of trackedNodes) {
+        try {
+          if (origTextByNode.has(node)) {
+            const orig = origTextByNode.get(node);
+            if (node.nodeValue !== orig) {
+              node.nodeValue = orig;
+            }
+            node._agyOriginal = orig;
+          }
+          lastAppliedByNode.delete(node);
+        } catch { }
+      }
+      trackedNodes.clear();
+
+      for (const el of markedElements) {
+        try {
+          el.removeAttribute('data-ag-ws-i18n');
+        } catch { }
+      }
+      markedElements.clear();
+    }
+
+    function ensureObserver() {
+      if (observer || !doc || typeof MutationObserver === 'undefined') return;
+      const observeTarget = doc.body || doc.documentElement;
+      if (!observeTarget) return;
+      observer = new MutationObserver((mutations) => {
+        if (!isActivelyEnabled()) return;
+        let hasChildAdditions = false;
+        for (let i = 0; i < mutations.length; i++) {
+          const mut = mutations[i];
+          if (mut.type === 'characterData') {
+            handleCharacterDataMutation(mut.target);
+          } else if (mut.type === 'childList' && mut.addedNodes && mut.addedNodes.length > 0) {
+            for (let j = 0; j < mut.addedNodes.length; j++) {
+              const added = mut.addedNodes[j];
+              if (added && added.nodeType === 1 && isForbiddenElement(added)) continue;
+              hasChildAdditions = true;
+            }
+          }
+        }
+        if (hasChildAdditions) {
+          scheduleScan();
+        }
+      });
+      observer.observe(observeTarget, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+    }
+
+    function disconnectObserver() {
+      if (!observer) return;
+      try { observer.disconnect(); } catch { }
+      observer = null;
+    }
+
+    function start() {
+      if (disposed) return;
+      started = true;
+      if (isActivelyEnabled()) {
+        ensureObserver();
+        scanRoot(doc?.body || doc?.documentElement);
+      }
+    }
+
+    function setEnabled(nextEnabled) {
+      const next = Boolean(nextEnabled);
+      if (next === enabled) {
+        if (next && started && isActivelyEnabled()) {
+          ensureObserver();
+          scanRoot(doc?.body || doc?.documentElement);
+        }
+        return enabled;
+      }
+      enabled = next;
+      if (!enabled) {
+        disconnectObserver();
+        restoreAllOriginalText();
+      } else if (started && isActivelyEnabled()) {
+        sessionEpoch++;
+        ensureObserver();
+        scanRoot(doc?.body || doc?.documentElement);
+      }
+      return enabled;
+    }
+
+    function scanNow() {
+      if (isActivelyEnabled()) {
+        scanRoot(doc?.body || doc?.documentElement);
+      }
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      enabled = false;
+      started = false;
+      disconnectObserver();
+      restoreAllOriginalText();
+    }
+
+    function getStats() {
+      return {
+        enabled,
+        active: isActivelyEnabled(),
+        trackedNodeCount: trackedNodes.size,
+        cacheSize: translationCache.size,
+        pendingCount: pendingJobsByText.size
+      };
+    }
+
+    return {
+      start,
+      setEnabled,
+      scanNow,
+      dispose,
+      restoreAllOriginalText,
+      getStats
+    };
+  }
+
+  function resolveWorkStepsTargetLang(rawLang) {
+    const s = String(rawLang || '').trim().toLowerCase();
+    return (s.startsWith('zh-tw') || s.startsWith('zh-hk') || s.startsWith('zh-hant')) ? 'zh-TW' : 'zh-CN';
+  }
+
+  const exported = {
+    ACTION_PREFIX_MAP,
+    SUBAGENT_TYPE_MAP,
+    formatDurationZh,
+    translateFixedSummaryPhrases,
+    isChineseClientOrPanelActive,
+    resolveWorkStepsTargetLang,
+    createWorkStepsTranslatorController
+  };
+
+  if (root) {
+    root.AGWorkStepsTranslator = exported;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = exported;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this));

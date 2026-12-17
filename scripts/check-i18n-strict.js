@@ -43,7 +43,8 @@ const REGISTERED_DICT_CONSTANTS = {
   'src/renderer/main.js': ['SESSION_FOUR_VIEWS_I18N', 'COUNTRY_OPTIONS', 'CURRENCY_OPTIONS', 'SWARM_NATIVE_ZH'],
   'src/renderer/model-speed-compare.js': ['SPEED_COMPARE_I18N'],
   'src/renderer/plan-page-redesign.js': ['PLAN_REDESIGN_I18N'],
-  'src/renderer/host-settings.js': ['AC_UPGRADE_I18N']
+  'src/renderer/host-settings.js': ['AC_UPGRADE_I18N'],
+  'src/renderer/work-steps-translator.js': ['ACTION_PREFIX_MAP', 'FIXED_SUMMARY_CLAUSE_MAP', 'SUBAGENT_TYPE_MAP', 'WORK_STEPS_ZH_DICT']
 };
 
 /**

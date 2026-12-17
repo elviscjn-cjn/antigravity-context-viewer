@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ 準備完了 (ネイティブエンジン {ver}・Python 不要)",
   "rehydrate.err.missingNativeBinary": "ネイティブエンジンコマンドは登録済みですが、バイナリが見つかりません. 有効化をクリックして修復してください.",
-  "rehydrate.err.nativeProbeFailed": "ネイティブエンジンの自己検査に失敗しました. プログラムを許可するか Python 3.10+ を導入して再試行してください."
+  "rehydrate.err.nativeProbeFailed": "ネイティブエンジンの自己検査に失敗しました. プログラムを許可するか Python 3.10+ を導入して再試行してください.",
+  "ns.workStepsI18n.title": "リアルタイム作業ステップと思考過程の中国語化",
+  "ns.workStepsI18n.desc": "会話内の Thought / Running / Ran などの作業ステップや展開された思考内容を自動で中国語化し、新規会話でも中国語ステップ出力を案内します。ファイル名やコードはそのまま保持します.",
+  "compactRightPane.popoverMoreSuffix": "件",
+  "compactRightPane.popoverCollapseMore": "折りたたむ"
 }

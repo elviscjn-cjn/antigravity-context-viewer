@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ 준비 완료 (네이티브 엔진 {ver}, Python 불필요)",
   "rehydrate.err.missingNativeBinary": "네이티브 엔진 명령이 등록되었지만 바이너리 사본이 없습니다. 활성화를 눌러 복구하세요.",
-  "rehydrate.err.nativeProbeFailed": "네이티브 엔진 자체 검사에 실패했습니다. 실행을 허용하거나 Python 3.10+를 설치한 뒤 다시 시도하세요."
+  "rehydrate.err.nativeProbeFailed": "네이티브 엔진 자체 검사에 실패했습니다. 실행을 허용하거나 Python 3.10+를 설치한 뒤 다시 시도하세요.",
+  "ns.workStepsI18n.title": "실시간 작업 단계 및 사고 과정 중국어 번역",
+  "ns.workStepsI18n.desc": "대화 중 Thought / Running / Ran 실시간 단계와 펼쳐진 사고 내용을 자동으로 중국어로 번역하고 새 대화에서도 중국어 단계를 출력하도록 안내하며 파일명과 코드는 원형 그대로 유지합니다.",
+  "compactRightPane.popoverMoreSuffix": "개 더",
+  "compactRightPane.popoverCollapseMore": "접기"
 }

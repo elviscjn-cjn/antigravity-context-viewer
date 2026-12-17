@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Sẵn sàng (Bộ máy gốc {ver}, không cần Python)",
   "rehydrate.err.missingNativeBinary": "Lệnh bộ máy gốc đã đăng ký nhưng thiếu tệp nhị phân. Nhấn Bật để khôi phục.",
-  "rehydrate.err.nativeProbeFailed": "Tự kiểm tra bộ máy gốc thất bại. Hãy cho phép tệp nhị phân hoặc cài Python 3.10+ rồi thử lại."
+  "rehydrate.err.nativeProbeFailed": "Tự kiểm tra bộ máy gốc thất bại. Hãy cho phép tệp nhị phân hoặc cài Python 3.10+ rồi thử lại.",
+  "ns.workStepsI18n.title": "Dịch trực tiếp bước làm việc & quá trình suy nghĩ",
+  "ns.workStepsI18n.desc": "Tự động dịch các bước Thought / Running / Ran và đoạn suy nghĩ mở rộng sang tiếng Trung, đồng thời hướng dẫn hội thoại mới xuất bước bằng tiếng Trung và giữ nguyên tên tệp cùng mã nguồn.",
+  "compactRightPane.popoverMoreSuffix": "mục nữa",
+  "compactRightPane.popoverCollapseMore": "Thu gọn"
 }

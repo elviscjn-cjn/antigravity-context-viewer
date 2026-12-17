@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Klar (Innebygd motor {ver}, uten Python)",
   "rehydrate.err.missingNativeBinary": "Kommandoen for innebygd motor er registrert, men binærfilen mangler. Klikk Aktiver for å reparere.",
-  "rehydrate.err.nativeProbeFailed": "Selvkontroll for innebygd motor mislyktes. Tillat binærfilen eller installer Python 3.10+ og prøv igjen."
+  "rehydrate.err.nativeProbeFailed": "Selvkontroll for innebygd motor mislyktes. Tillat binærfilen eller installer Python 3.10+ og prøv igjen.",
+  "ns.workStepsI18n.title": "Oversett direkte arbeidssteg og tankeprosesser",
+  "ns.workStepsI18n.desc": "Oversetter direkte Thought / Running / Ran-steg og utvidede tanketekster til kinesisk automatisk, og veileder nye samtaler til å skrive kinesiske steg mens filnavn og kode bevares uendret.",
+  "compactRightPane.popoverMoreSuffix": "flere",
+  "compactRightPane.popoverCollapseMore": "Vis færre"
 }

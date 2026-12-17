@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Готов (Нативный движок {ver}, без Python)",
   "rehydrate.err.missingNativeBinary": "Команда нативного движка зарегистрирована, но копия бинарного файла отсутствует. Нажмите Включить для восстановления.",
-  "rehydrate.err.nativeProbeFailed": "Самопроверка нативного движка не пройдена. Разрешите запуск файла или установите Python 3.10+ и повторите."
+  "rehydrate.err.nativeProbeFailed": "Самопроверка нативного движка не пройдена. Разрешите запуск файла или установите Python 3.10+ и повторите.",
+  "ns.workStepsI18n.title": "Перевод рабочих шагов и хода мыслей в реальном времени",
+  "ns.workStepsI18n.desc": "Автоматически переводит шаги Thought / Running / Ran и раскрытые рассуждения на китайский, направляя новые чаты выводить шаги на китайском с сохранением имен файлов и кода.",
+  "compactRightPane.popoverMoreSuffix": "ещё",
+  "compactRightPane.popoverCollapseMore": "Свернуть"
 }

@@ -41,7 +41,8 @@ const DEFAULT_DESKTOP_HOST_CAPABILITIES = {
   cloudCodeContextProxy: true,
   nativeMigration: true,
   pluginState: true,
-  autoguard: true
+  autoguard: true,
+  workStepsTranslate: true
 };
 
 const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
@@ -75,6 +76,8 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/anti-silence-nudge-status': 'rehydrate',
   '/anti-silence-nudge-apply': 'rehydrate',
   '/anti-silence-nudge-disable': 'rehydrate',
+  '/translate-work-steps': 'workStepsTranslate',
+  '/sync-work-steps-rule': 'workStepsTranslate',
   '/autoguard-status': 'autoguard',
   '/autoguard-apply': 'autoguard',
   '/autoguard-disable': 'autoguard',

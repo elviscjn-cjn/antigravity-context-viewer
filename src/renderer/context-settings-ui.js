@@ -4162,6 +4162,17 @@ svg[hidden] {
         <div id="ag-ns-client-lang-feedback" class="ag-ns-note-box" hidden></div>
       </div>
 
+      <div id="ag-ns-row-work-steps-i18n" class="ag-ns-row is-switch-row" data-switch-row="workStepsTranslateEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-workStepsTranslateEnabled" class="ag-ns-row-title" data-i18n="ns.workStepsI18n.title">实时工作步骤与思考过程汉化</div>
+          <div id="ag-ns-desc-workStepsTranslateEnabled" class="ag-ns-row-desc" data-i18n="ns.workStepsI18n.desc">将对话中 Thought / Running / Ran 等实时步骤与展开的思考碎碎念自动汉化为中文，并引导新对话直接输出中文步骤，保留文件名与代码原样.</div>
+        </div>
+        <div class="ag-ns-control">
+          <span id="ag-ns-status-workStepsTranslateEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="workStepsTranslateEnabled" aria-live="polite" hidden></span>
+          <button type="button" id="ag-ns-sw-workStepsTranslateEnabled" class="ag-ns-switch is-on" role="switch" aria-checked="true" data-ag-ns-switch="workStepsTranslateEnabled" aria-labelledby="ag-ns-title-workStepsTranslateEnabled" aria-describedby="ag-ns-desc-workStepsTranslateEnabled"></button>
+        </div>
+      </div>
+
       <div id="ag-ns-row-brand-title" class="ag-ns-row">
         <div class="ag-ns-row-text">
           <div class="ag-ns-row-title" data-i18n="ns.brand.title">左上角品牌文字显示</div>
@@ -11546,6 +11557,14 @@ svg[hidden] {
       subpage: 'appearance',
       targetId: 'ag-ns-row-client-lang',
       keywords: ['language', 'i18n', '汉化', '中文', 'English', '客户端语言', '界面语言']
+    });
+    add({
+      id: 'appearance.workStepsTranslateEnabled',
+      label: tx('ns.workStepsI18n.title', '实时工作步骤与思考过程汉化'),
+      description: tx('ns.workStepsI18n.desc', ''),
+      subpage: 'appearance',
+      targetId: 'ag-ns-row-work-steps-i18n',
+      keywords: ['work steps', 'thought', 'thinking', 'running', 'ran', 'translate', 'i18n', '工作步骤', '思考过程', '思考碎碎念', '汉化', '实时翻译']
     });
     add({
       id: 'appearance.showTopbarThemeSwitch',

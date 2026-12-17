@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Listo (Motor nativo {ver}, sin Python)",
   "rehydrate.err.missingNativeBinary": "El comando del motor nativo está registrado, pero falta su binario. Haz clic en Activar para reparar.",
-  "rehydrate.err.nativeProbeFailed": "Falló la autocomprobación del motor nativo. Permite el binario o instala Python 3.10+ y reintenta."
+  "rehydrate.err.nativeProbeFailed": "Falló la autocomprobación del motor nativo. Permite el binario o instala Python 3.10+ y reintenta.",
+  "ns.workStepsI18n.title": "Traducir pasos de trabajo y pensamientos en vivo",
+  "ns.workStepsI18n.desc": "Traduce automáticamente al chino los pasos Thought / Running / Ran y los fragmentos de pensamiento expandidos, guiando nuevos chats para mostrar pasos en chino sin alterar archivos ni código.",
+  "compactRightPane.popoverMoreSuffix": "más",
+  "compactRightPane.popoverCollapseMore": "Mostrar menos"
 }

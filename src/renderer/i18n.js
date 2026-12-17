@@ -3287,6 +3287,8 @@ const PANEL_I18N = {
   'ns.autoSwitchRule.title': { 'zh-CN': '触发口径与阈值百分比', 'zh-TW': '觸發口徑與閾值百分比', en: 'Trigger Metric & Threshold' },
   'ns.autoSwitchRule.desc': { 'zh-CN': '修改规则后请点击保存切号规则，再拨动总开关', 'zh-TW': '修改規則後請點擊儲存切號規則，再撥動總開關', en: 'Save rule changes before toggling the master switch' },
   'ns.clientLang.title': { 'zh-CN': 'Antigravity 客户端界面语言', 'zh-TW': 'Antigravity 用戶端介面語言', en: 'Antigravity Client Language' },
+  'ns.workStepsI18n.title': { 'zh-CN': '实时工作步骤与思考过程汉化', 'zh-TW': '即時工作步驟與思考過程漢化', en: 'Translate Live Work Steps & Thoughts' },
+  'ns.workStepsI18n.desc': { 'zh-CN': '将对话中 Thought / Running / Ran 等实时步骤与展开的思考碎碎念自动汉化为中文，并引导新对话直接输出中文步骤，保留文件名与代码原样.', 'zh-TW': '將對話中 Thought / Running / Ran 等即時步驟與展開的思考過程自動漢化為中文，並引導新對話直接輸出中文步驟，保留檔案名稱與程式碼原樣.', en: 'Automatically translates live Thought / Running / Ran steps and expanded thought snippets into Chinese while guiding new chats to output Chinese steps and preserving filenames and code.' },
   'ns.brand.title': { 'zh-CN': '左上角品牌文字显示', 'zh-TW': '左上角品牌文字顯示', en: 'Top-Left Brand Text' },
   'ns.brand.desc': { 'zh-CN': '仅作用于宿主左上角品牌位，不影响插件面板语言', 'zh-TW': '僅作用於宿主左上角品牌位，不影響外掛面板語言', en: 'Applies only to host header brand slot without changing plugin panel language' },
   'ns.rehydrate.desc': { 'zh-CN': '压缩后自动从本地记录把最初要求、最近原话与刚改文件补回给 AI', 'zh-TW': '壓縮後自動從本機紀錄把最初要求、最近原話與剛改檔案補回給 AI', en: 'Restores initial request, recent turns, and edited files from local records after compaction' },

@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Pronto (Motore nativo {ver}, senza Python)",
   "rehydrate.err.missingNativeBinary": "Il comando del motore nativo è registrato, ma manca la copia binaria. Fai clic su Attiva per riparare.",
-  "rehydrate.err.nativeProbeFailed": "Verifica del motore nativo non riuscita. Consenti il binario o installa Python 3.10+ e riprova."
+  "rehydrate.err.nativeProbeFailed": "Verifica del motore nativo non riuscita. Consenti il binario o installa Python 3.10+ e riprova.",
+  "ns.workStepsI18n.title": "Traduci passaggi di lavoro e pensieri dal vivo",
+  "ns.workStepsI18n.desc": "Traduce automaticamente in cinese i passaggi Thought / Running / Ran e i pensieri espansi, guidando le nuove chat a produrre passaggi in cinese mantenendo intatti nomi file e codice.",
+  "compactRightPane.popoverMoreSuffix": "altri",
+  "compactRightPane.popoverCollapseMore": "Mostra meno"
 }

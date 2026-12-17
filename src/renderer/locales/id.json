@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Siap (Mesin Asli {ver}, tanpa Python)",
   "rehydrate.err.missingNativeBinary": "Perintah mesin asli terdaftar, tetapi salinan binernya hilang. Klik Aktifkan untuk memperbaiki.",
-  "rehydrate.err.nativeProbeFailed": "Pemeriksaan mandiri mesin asli gagal. Izinkan biner atau pasang Python 3.10+ lalu coba lagi."
+  "rehydrate.err.nativeProbeFailed": "Pemeriksaan mandiri mesin asli gagal. Izinkan biner atau pasang Python 3.10+ lalu coba lagi.",
+  "ns.workStepsI18n.title": "Terjemahkan Langkah Kerja & Proses Berpikir Langsung",
+  "ns.workStepsI18n.desc": "Otomatis menerjemahkan langkah langsung Thought / Running / Ran dan catatan berpikir yang dibuka ke bahasa Mandarin serta mengarahkan obrolan baru menulis langkah berbahasa Mandarin tanpa mengubah nama file dan kode.",
+  "compactRightPane.popoverMoreSuffix": "lainnya",
+  "compactRightPane.popoverCollapseMore": "Tampilkan lebih sedikit"
 }
