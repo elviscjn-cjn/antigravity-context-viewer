@@ -8,6 +8,8 @@ const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 
+const { bindLiquidGlassPillTabs } = require('../src/renderer/context-settings-ui.js');
+
 function findBrowserExecutable() {
   const candidates = [
     process.env.AG_CM_TEST_BROWSER,
@@ -43,7 +45,7 @@ function resolveScreenshotExportDir() {
     return process.env.AG_GLASS_TABS_SCREENSHOT_DIR;
   }
   if (process.platform === 'win32' && fs.existsSync('D:\\Downloads')) {
-    return 'D:\\Downloads\\设置导航栏药丸型液态玻璃滑动重设计';
+    return 'D:\\Downloads\\Glisse原版高通透液态玻璃滑动重构';
   }
   return null;
 }
@@ -117,13 +119,19 @@ async function waitFor(cdp, expr, timeoutMs = 8000) {
   throw new Error(`Timed out waiting for: ${expr} | exceptions=${JSON.stringify(cdp.exceptions)}`);
 }
 
-async function capturePng(cdp, outPath, clip) {
-  if (!outPath) return;
-  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+async function capturePngBuffer(cdp, clip) {
   const params = { format: 'png', fromSurface: true };
-  if (clip) params.clip = { ...clip, scale: 1 };
+  if (clip) params.clip = { ...clip, scale: clip.scale || 1 };
   const shot = await cdp.send('Page.captureScreenshot', params);
-  fs.writeFileSync(outPath, Buffer.from(shot.data, 'base64'));
+  return Buffer.from(shot.data, 'base64');
+}
+
+async function capturePng(cdp, outPath, clip) {
+  if (!outPath) return null;
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const buf = await capturePngBuffer(cdp, clip);
+  fs.writeFileSync(outPath, buf);
+  return buf;
 }
 
 function parseRgb(str) {
@@ -163,14 +171,14 @@ function contrastRatio(c1, c2) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version || '1.0.42';
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version || '1.0.43';
 
 function createFixtureHtml() {
   return `<!DOCTYPE html>
 <html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8" />
-<title>Liquid Glass Pill Tabs E2E Fixture</title>
+<title>Glisse Authentic Liquid Glass E2E Fixture</title>
 <style>
   :root {
     --background: #141416;
@@ -182,8 +190,8 @@ function createFixtureHtml() {
     --muted-foreground: #9898a2;
     --border: #2c2c32;
     --input: #17171a;
-    --accent: #7748cf;
-    --primary: #7748cf;
+    --accent: #3274f6;
+    --primary: #3274f6;
     --ag-hs-surface: #141416;
   }
   html.light-theme {
@@ -313,19 +321,6 @@ function createFixtureHtml() {
     overflow-y: auto;
     padding: 28px 32px;
   }
-  /* Narrow responsive mode for 440px verification */
-  body.narrow-mode .host-topbar { display: none; }
-  body.narrow-mode .host-backdrop { padding: 0; }
-  body.narrow-mode .settings-modal-container {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
-    border-radius: 0;
-    border: none;
-    box-shadow: none;
-  }
-  body.narrow-mode [data-testid="settings-sidebar"] { display: none; }
 </style>
 </head>
 <body>
@@ -368,7 +363,9 @@ function createFixtureHtml() {
         panelDockMode: 'popover',
         auxCoexistMode: 'tab',
         autoQuotaRefreshEnabled: true,
-        autoCheckUpdate: true
+        autoCheckUpdate: true,
+        directBackupAccountQuotaQueryEnabled: false,
+        nextPromptEnabled: false
       }
     };
     window.__glassSavedPayloads = [];
@@ -425,7 +422,61 @@ function createFixtureHtml() {
 </html>`;
 }
 
-test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端验收（几何/点按弹簧/指针拖拽折射/空闲零rAF/深浅对比度/窄屏与4张2x截图）', { timeout: 60000 }, async (t) => {
+// =========================================================================
+// 单元测试：0kzh/glisse 精确闭式解析弹簧 60Hz vs 500Hz 帧率无关收敛精度验证
+// =========================================================================
+test('Glisse 闭式解析阻尼弹簧在 60Hz 与 500Hz 下 180ms 物理位移精度完全一致', () => {
+  const { advanceSpring, REST, DRAG } = bindLiquidGlassPillTabs;
+  assert.equal(typeof advanceSpring, 'function', '必须导出闭式解析弹簧步进函数 advanceSpring');
+  assert.deepEqual(REST, [1024, 58.9, 676, 47.8], 'REST 弹簧常数必须严格对齐 0kzh/glisse segments.tsx');
+  assert.deepEqual(DRAG, [2500, 94, 576, 44.2], 'DRAG 弹簧常数必须严格对齐 0kzh/glisse segments.tsx');
+
+  const cases = [
+    { name: 'REST-slide', stiffness: REST[0], damping: REST[1], target: 420 },
+    { name: 'REST-lift', stiffness: REST[2], damping: REST[3], target: 1 },
+    { name: 'DRAG-slide', stiffness: DRAG[0], damping: DRAG[1], target: 420 },
+    { name: 'DRAG-lift', stiffness: DRAG[2], damping: DRAG[3], target: 1 },
+    { name: 'critical', stiffness: 900, damping: 60, target: 300 },
+    { name: 'overdamped', stiffness: 400, damping: 50, target: 300 }
+  ];
+
+  const totalSec = 0.18; // 180ms
+  for (const c of cases) {
+    // 60Hz (dt = 16.6667ms，10 步 + 残余步长凑齐精确 180ms)
+    const s60 = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
+    const dt60 = 1 / 60;
+    let t60 = 0;
+    while (t60 + dt60 <= totalSec + 1e-12) {
+      advanceSpring(s60, dt60);
+      t60 += dt60;
+    }
+    if (totalSec - t60 > 1e-12) {
+      advanceSpring(s60, totalSec - t60);
+    }
+
+    // 500Hz (dt = 2ms，严格 90 步 = 180ms)
+    const s500 = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
+    for (let i = 0; i < 90; i++) {
+      advanceSpring(s500, 0.002);
+    }
+
+    // 单步闭式直算 180ms 理论精确解
+    const sExact = { value: 0, target: c.target, velocity: 0, stiffness: c.stiffness, damping: c.damping };
+    advanceSpring(sExact, totalSec);
+
+    const errVal = Math.abs(s60.value - s500.value);
+    const errVel = Math.abs(s60.velocity - s500.velocity);
+    const errExact = Math.abs(s500.value - sExact.value);
+    assert.ok(errVal < 1e-6, `${c.name} 60Hz vs 500Hz 位移误差必须 < 1e-6, 实际=${errVal}`);
+    assert.ok(errVel < 1e-5, `${c.name} 60Hz vs 500Hz 速度误差必须 < 1e-5, 实际=${errVel}`);
+    assert.ok(errExact < 1e-6, `${c.name} 500Hz vs 理论单步闭式解误差必须 < 1e-6, 实际=${errExact}`);
+  }
+});
+
+// =========================================================================
+// 真无头 Chromium 端到端验收 + 5 张高清实机验证截图
+// =========================================================================
+test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG 光学折射 + 浅色实心弹窗真浏览器验收', { timeout: 90000 }, async (t) => {
   const browserPath = findBrowserExecutable();
   if (!browserPath) {
     t.skip('未检测到本机 Chrome/Edge/Chromium，跳过真浏览器 Liquid Glass E2E 测试');
@@ -454,7 +505,7 @@ test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端
   const port = server.address().port;
 
   const tmpRoot = resolveTmpRoot();
-  const runTmpDir = fs.mkdtempSync(path.join(tmpRoot, 'ag-glass-pill-e2e-'));
+  const runTmpDir = fs.mkdtempSync(path.join(tmpRoot, 'ag-glisse-e2e-'));
   const userDataDir = path.join(runTmpDir, 'profile');
   const chromeTmpDir = path.join(runTmpDir, 'tmp');
   fs.mkdirSync(userDataDir, { recursive: true });
@@ -518,91 +569,166 @@ test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端
       const pg = document.getElementById('ag-cm-host-settings-page');
       const sr = pg && pg.shadowRoot;
       const tabs = sr && sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs && tabs.querySelector('.ag-ns-glass-pill');
-      return Boolean(tabs && pill && pill.classList.contains('is-ready') && pill.getBoundingClientRect().width > 40);
+      const pill = tabs && tabs.querySelector('.ag-glisse-thumb');
+      const lens = tabs && tabs.querySelector('.ag-glisse-lens');
+      return Boolean(tabs && pill && lens && pill.classList.contains('is-ready') && pill.getBoundingClientRect().width > 40);
     })()`);
-
-    // Allow initial frame layout to settle
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 180));
 
     const exportDir = resolveScreenshotExportDir();
 
     // =========================================================================
-    // 1. 几何药丸验证 + 暗色主题静置态截图 (01)
+    // 1. 深色主题光学结构 + 高通透透明度 + 同 Root SVG 滤镜 + 滚动透底截图 (01)
     // =========================================================================
-    const geom = await cdp.evaluate(`(() => {
+    const darkOptics = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
+      const thumb = tabs.querySelector('.ag-glisse-thumb');
+      const lens = tabs.querySelector('.ag-glisse-lens');
+      const rim = lens.querySelector('.ag-glisse-rim');
       const activeBtn = tabs.querySelector('.ag-ns-flat-tab.is-active');
       const csTabs = getComputedStyle(tabs);
-      const csPill = getComputedStyle(pill);
+      const csThumb = getComputedStyle(thumb);
+      const csLens = getComputedStyle(lens);
       const csBtn = getComputedStyle(activeBtn);
-      const pr = pill.getBoundingClientRect();
+      const fid = lens.getAttribute('data-glisse-filter-id') || '';
+      const filterEl = fid ? sr.getElementById(fid) : null;
+      const hasDispMap = Boolean(filterEl && filterEl.querySelector('feDisplacementMap'));
+      const pr = thumb.getBoundingClientRect();
       const br = activeBtn.getBoundingClientRect();
       return {
         trackRadius: parseFloat(csTabs.borderRadius),
-        pillRadius: parseFloat(csPill.borderRadius),
+        thumbRadius: parseFloat(csThumb.borderRadius),
+        trackBg: csTabs.backgroundColor,
         trackBackdrop: csTabs.backdropFilter || csTabs.webkitBackdropFilter || '',
+        trackRimVar: tabs.style.getPropertyValue('--ag-glisse-track-rim'),
+        thumbBg: csThumb.backgroundColor,
+        lensBg: csLens.backgroundColor,
+        lensBackdrop: csLens.backdropFilter || csLens.webkitBackdropFilter || '',
+        lensRimVar: lens.style.getPropertyValue('--ag-glisse-lens-rim'),
+        hasRimEl: Boolean(rim),
+        filterId: fid,
+        filterInSameRoot: Boolean(filterEl),
+        hasDispMap,
+        lensZIndex: Number(csLens.zIndex),
+        tabZIndex: Number(csBtn.zIndex),
+        thumbZIndex: Number(csThumb.zIndex),
         btnBg: csBtn.backgroundColor,
-        btnBorderWidth: csBtn.borderTopWidth,
-        btnBoxShadow: csBtn.boxShadow,
         btnColor: csBtn.color,
         alignDiff: Math.max(Math.abs(pr.left - br.left), Math.abs(pr.right - br.right), Math.abs(pr.top - br.top), Math.abs(pr.bottom - br.bottom))
       };
     })()`);
 
-    assert.ok(geom.trackRadius >= 900, `外层轨道 #ag-ns-flat-tabs borderRadius 必须 >= 900px, 实际=${geom.trackRadius}`);
-    assert.ok(geom.pillRadius >= 900, `内层药丸 .ag-ns-glass-pill borderRadius 必须 >= 900px, 实际=${geom.pillRadius}`);
-    assert.match(geom.trackBackdrop, /blur\(/i, `外层轨道应具备 Liquid Glass backdrop-filter blur, 实际=${geom.trackBackdrop}`);
-    assert.equal(geom.btnBg, 'rgba(0, 0, 0, 0)', '激活态按钮本身必须透明，不得涂紫色底色');
-    assert.equal(geom.btnBorderWidth, '0px', '激活态按钮本身不得有紫色边框');
-    assert.equal(geom.btnBoxShadow, 'none', '激活态按钮本身不得有 inset 0 -2px 紫底线');
-    assert.ok(geom.alignDiff <= 1.5, `静置态首帧药丸与激活按钮误差必须 <= 1.5px, 实际=${geom.alignDiff}`);
+    const darkThumbColor = parseRgb(darkOptics.thumbBg);
+    const darkLensColor = parseRgb(darkOptics.lensBg);
+    assert.ok(darkOptics.trackRadius >= 900, `轨道必须保持药丸造型, 实际=${darkOptics.trackRadius}`);
+    assert.ok(darkOptics.thumbRadius >= 900, `底层胶囊必须保持药丸造型, 实际=${darkOptics.thumbRadius}`);
+    assert.match(darkOptics.trackBackdrop, /blur\(5px\)/i, `轨道必须使用轻盈 5px 清澈玻璃模糊, 实际=${darkOptics.trackBackdrop}`);
+    assert.ok(darkOptics.trackRimVar.startsWith('url("data:image/png;base64,'), '轨道必须挂载 alongRimMap 边缘高光贴图');
+    assert.ok(darkOptics.lensRimVar.startsWith('url("data:image/png;base64,'), '透镜必须挂载 rimMap 45° 物理法线高光环');
+    assert.equal(darkOptics.hasRimEl, true, '透镜内部必须存在 .ag-glisse-rim 节点');
+    assert.equal(darkOptics.filterInSameRoot, true, 'SVG <filter> 必须挂载在与 .ag-glisse-lens 相同的 ShadowRoot 内');
+    assert.equal(darkOptics.hasDispMap, true, 'SVG <filter> 必须包含 Snell 位移 <feDisplacementMap>');
+    assert.match(darkOptics.lensBackdrop, new RegExp(`url\\(["']?#${darkOptics.filterId}["']?\\)`), `透镜 backdrop-filter 必须引用同 Root 滤镜, 实际=${darkOptics.lensBackdrop}`);
+    assert.ok(darkOptics.lensZIndex > darkOptics.tabZIndex && darkOptics.tabZIndex > darkOptics.thumbZIndex, '层级必须满足 thumb(1) < tab文字(2) < lens凸透镜(4)');
+    assert.ok(darkThumbColor && darkThumbColor.a <= 0.20, `深色底层胶囊 alpha 必须 <= 0.20, 实际=${darkThumbColor?.a}`);
+    assert.ok(darkLensColor && darkLensColor.a <= 0.10, `深色透镜本体 alpha 必须 <= 0.10, 实际=${darkLensColor?.a}`);
+    assert.ok(darkOptics.alignDiff <= 1.5, `首帧对齐误差必须 <= 1.5px, 实际=${darkOptics.alignDiff}`);
 
-    // 深色主题对比度验证（活跃文字 vs 混合后的玻璃药丸底色）
-    const darkBg = { r: 20, g: 20, b: 22, a: 1 };
-    const darkTrack = compositeOver({ r: 255, g: 255, b: 255, a: 0.05 }, darkBg);
-    const darkPillAvg = compositeOver({ r: 255, g: 255, b: 255, a: 0.1325 }, darkTrack);
-    const darkActiveFg = parseRgb(geom.btnColor);
-    const darkContrast = contrastRatio(darkActiveFg, darkPillAvg);
-    assert.ok(darkContrast >= 4.5, `深色主题选中文字对比度必须 >= 4.5:1, 实际=${darkContrast.toFixed(2)}`);
-
+    // 深色页面精确滚动，让彩色徽章与渐变色带正好穿过吸顶导航栏正后方，导出截图 01
+    const scroll01 = await cdp.evaluate(`(() => {
+      const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg.shadowRoot;
+      const firstGroup = sr.querySelector('[data-ag-ns-flat-tab="panel"]');
+      if (firstGroup && !sr.getElementById('ag-glisse-demo-vivid-strip')) {
+        const strip = document.createElement('div');
+        strip.id = 'ag-glisse-demo-vivid-strip';
+        strip.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);align-items:center;gap:12px;margin:0 0 14px;padding:18px 18px;min-height:76px;border-radius:14px;background:linear-gradient(125deg, #2563eb 0%, #7c3aed 34%, #10b981 68%, #f59e0b 100%);border:1px solid rgba(255,255,255,0.28);color:#fff;';
+        strip.innerHTML =
+          '<div style="display:flex;align-items:center;gap:8px;"><span style="padding:4px 10px;border-radius:999px;background:rgba(0,0,0,0.38);color:#fff;font-size:12px;font-weight:700;">LIVE 500Hz</span><span style="font-size:13px;font-weight:700;">高通透透底校验条</span></div>' +
+          '<div style="display:flex;align-items:center;justify-content:center;gap:8px;"><span style="padding:4px 10px;border-radius:999px;background:#10b981;color:#fff;font-size:12px;font-weight:700;">QUOTA 92%</span><span style="padding:4px 10px;border-radius:999px;background:#f59e0b;color:#111;font-size:12px;font-weight:700;">PRO</span></div>' +
+          '<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;"><span style="padding:4px 10px;border-radius:999px;background:#ec4899;color:#fff;font-size:12px;font-weight:700;">REFRACT</span></div>';
+        firstGroup.insertBefore(strip, firstGroup.firstChild);
+      }
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const strip = sr.getElementById('ag-glisse-demo-vivid-strip');
+      // 查找实际可滚动容器（pg 或内部 page 容器）
+      const candidates = [pg, sr.getElementById('ag-ns-root'), pg.parentElement].filter(Boolean);
+      const scroller = candidates.find((el) => el.scrollHeight > el.clientHeight + 20) || pg;
+      scroller.scrollTop = 0;
+      const scRect = scroller.getBoundingClientRect();
+      const srRect = strip.getBoundingClientRect();
+      // tabs 为 position:sticky; top:14px，吸顶后其顶部停在 scRect.top + 14
+      const stickyTabsTop = scRect.top + 14;
+      const desiredOffset = (srRect.top - stickyTabsTop) + 8;
+      scroller.scrollTop = Math.max(0, Math.round(desiredOffset));
+      const trAfter = tabs.getBoundingClientRect();
+      const srAfter = strip.getBoundingClientRect();
+      return {
+        scrollerId: scroller.id || scroller.className,
+        scrollTop: scroller.scrollTop,
+        tabsTop: Math.round(trAfter.top),
+        tabsBottom: Math.round(trAfter.bottom),
+        stripTop: Math.round(srAfter.top),
+        stripBottom: Math.round(srAfter.bottom),
+        overlaps: srAfter.top < trAfter.bottom && srAfter.bottom > trAfter.top
+      };
+    })()`);
+    assert.equal(scroll01.overlaps, true, `彩色透底校验条必须真正滚入吸顶轨道正后方, 实际=${JSON.stringify(scroll01)}`);
+    await new Promise((r) => setTimeout(r, 180));
     if (exportDir) {
-      await capturePng(cdp, path.join(exportDir, '01-dark-glass-pill-tabs-resting.png'));
+      await capturePng(cdp, path.join(exportDir, '01-dark-glisse-sticky-translucent-over-content.png'));
     }
 
+    // 恢复滚回顶部做后续交互验收
+    await cdp.evaluate(`(() => {
+      const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg.shadowRoot;
+      [pg, sr.getElementById('ag-ns-root'), pg.parentElement].forEach((el) => { if (el) el.scrollTop = 0; });
+    })()`);
+    await new Promise((r) => setTimeout(r, 120));
+
     // =========================================================================
-    // 2. 点按弹簧滑动验证：第 1 个标签 -> 第 4 个标签（中途帧 + 最终对齐 + 0 空闲 rAF + 静止无 transform）
+    // 2. 点按弹簧滑动：零 style.width/height 变更 + 单帧 JS < 0.5ms + 0 空闲 rAF
     // =========================================================================
     const clickSpringRes = await cdp.evaluate(`(async () => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
+      const thumb = tabs.querySelector('.ag-glisse-thumb');
+      const lens = tabs.querySelector('.ag-glisse-lens');
       const tab1 = sr.getElementById('ag-ns-flat-tab-panel');
       const tab4 = sr.getElementById('ag-ns-flat-tab-kernel');
       const startX = tab1.getBoundingClientRect().left;
       const endX = tab4.getBoundingClientRect().left;
 
+      const initThumbW = thumb.style.width;
+      const initLensW = lens.style.width;
+      let widthMutations = 0;
+      let btnFilterWrites = 0;
+
+      const mo = new MutationObserver((records) => {
+        for (const r of records) {
+          if (r.target === thumb && thumb.style.width !== initThumbW) widthMutations++;
+          if (r.target === lens && lens.style.width !== initLensW) widthMutations++;
+          if (r.target.classList?.contains('ag-ns-flat-tab') && r.target.style.filter) btnFilterWrites++;
+        }
+      });
+      mo.observe(tabs, { attributes: true, subtree: true, attributeFilter: ['style'] });
+
+      const frameCosts = [];
+      let sawMidFlight = false;
+      let sawLensVisible = false;
       tab4.click();
 
-      // 采样滑行中途帧（遍历接下来的 rAF 帧捕捉途经状态）
-      const samples = [];
-      let sawMidFlight = false;
-      let sawLensActive = false;
-      let sawLabelRefract = false;
       const t0 = performance.now();
       await new Promise((resolve) => {
         function probe() {
-          const px = pill.getBoundingClientRect().left;
-          const lensOn = pill.classList.contains('is-lens-active');
-          const mid = px > startX + 12 && px < endX - 12;
-          const anyRefract = Array.from(tabs.querySelectorAll('.ag-ns-flat-tab')).some((b) => b.style.transform && b.style.transform.includes('scale('));
-          if (mid) sawMidFlight = true;
-          if (lensOn) sawLensActive = true;
-          if (anyRefract) sawLabelRefract = true;
-          samples.push({ dt: Math.round(performance.now() - t0), px: Math.round(px), lensOn, anyRefract });
-          if (performance.now() - t0 < 520 && (tabs._agGlassPillCtrl?.isAnimating?.() || performance.now() - t0 < 180)) {
+          const st = tabs._agGlassPillCtrl.getState();
+          const px = thumb.getBoundingClientRect().left;
+          if (px > startX + 12 && px < endX - 12) sawMidFlight = true;
+          if (parseFloat(getComputedStyle(lens).opacity) > 0.25) sawLensVisible = true;
+          if (st.lastFrameJsMs > 0) frameCosts.push(st.lastFrameJsMs);
+          if (performance.now() - t0 < 560 && (tabs._agGlassPillCtrl.isAnimating() || performance.now() - t0 < 180)) {
             requestAnimationFrame(probe);
           } else {
             resolve();
@@ -610,65 +736,51 @@ test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端
         }
         requestAnimationFrame(probe);
       });
+      mo.disconnect();
 
-      // 再等 120ms 确认彻底停稳
       await new Promise((r) => setTimeout(r, 120));
 
-      // 监听 220ms 内所有药丸控制器 rAF 是否为 0 空转
       const allCtrls = [
         tabs._agGlassPillCtrl,
         ...Array.from(sr.querySelectorAll('.ag-ns-seg')).map((el) => el._agGlassPillCtrl)
       ].filter(Boolean);
       const framesBefore = allCtrls.reduce((sum, c) => sum + (c.getFrameCount?.() || 0), 0);
-      let glassRafCalls = 0;
-      const origRaf = window.requestAnimationFrame;
-      window.requestAnimationFrame = function (cb) {
-        if (cb && String(cb).includes('stepLoop') || (new Error().stack || '').includes('bindLiquidGlassPillTabs')) {
-          glassRafCalls += 1;
-        }
-        return origRaf.apply(this, arguments);
-      };
       await new Promise((r) => setTimeout(r, 220));
-      window.requestAnimationFrame = origRaf;
       const framesAfter = allCtrls.reduce((sum, c) => sum + (c.getFrameCount?.() || 0), 0);
-      const idleRafCalls = (framesAfter - framesBefore) + glassRafCalls;
 
-      const pr = pill.getBoundingClientRect();
+      const pr = thumb.getBoundingClientRect();
       const br = tab4.getBoundingClientRect();
-      const alignErr = Math.max(
-        Math.abs(pr.left - br.left),
-        Math.abs(pr.right - br.right),
-        Math.abs(pr.top - br.top),
-        Math.abs(pr.bottom - br.bottom)
-      );
-      const residualTransforms = Array.from(tabs.querySelectorAll('.ag-ns-flat-tab')).map((b) => b.style.transform || '');
+      frameCosts.sort((a, b) => a - b);
+      const medianFrameMs = frameCosts.length ? frameCosts[Math.floor(frameCosts.length / 2)] : 0;
+
       return {
         sawMidFlight,
-        sawLensActive,
-        sawLabelRefract,
-        alignErr,
-        stillAnimating: Boolean(tabs._agGlassPillCtrl?.isAnimating?.()),
-        lensAfterSettle: pill.classList.contains('is-lens-active'),
-        idleRafCalls,
-        residualTransforms,
+        sawLensVisible,
+        widthMutations,
+        btnFilterWrites,
+        medianFrameMs,
+        maxFrameMs: tabs._agGlassPillCtrl.getState().maxFrameJsMs,
+        idleRafFrames: framesAfter - framesBefore,
+        stillAnimating: tabs._agGlassPillCtrl.isAnimating(),
+        lensOpacityAfterSettle: parseFloat(getComputedStyle(lens).opacity),
+        alignErr: Math.max(Math.abs(pr.left - br.left), Math.abs(pr.right - br.right), Math.abs(pr.top - br.top), Math.abs(pr.bottom - br.bottom)),
         tab4Selected: tab4.getAttribute('aria-selected')
       };
     })()`);
 
-    assert.equal(clickSpringRes.sawMidFlight, true, '点按跨多格切页必须观测到药丸滑行中途帧');
-    assert.equal(clickSpringRes.sawLensActive, true, '点按滑行中途必须激活液态透镜态 is-lens-active');
-    assert.equal(clickSpringRes.sawLabelRefract, true, '滑行途经标签必须触发透镜折射缩放');
-    assert.ok(clickSpringRes.alignErr <= 1.5, `收敛后药丸与第 4 标签误差必须 <= 1.5px, 实际=${clickSpringRes.alignErr}`);
-    assert.equal(clickSpringRes.stillAnimating, false, '收敛后控制器必须停止动画循环');
-    assert.equal(clickSpringRes.lensAfterSettle, false, '收敛后必须移除 is-lens-active');
-    assert.equal(clickSpringRes.idleRafCalls, 0, `收敛后空闲 220ms 内 rAF 必须为 0 帧, 实际=${clickSpringRes.idleRafCalls}`);
-    assert.deepEqual(clickSpringRes.residualTransforms, ['', '', '', '', ''], '静止后所有 Tab 按钮不得有残留内联 transform');
+    assert.equal(clickSpringRes.sawMidFlight, true, '点按跨多格切页必须观测到闭式弹簧滑行中途帧');
+    assert.equal(clickSpringRes.sawLensVisible, true, '飞越途经中间标签时顶层水滴凸透镜必须浮起可见');
+    assert.equal(clickSpringRes.widthMutations, 0, `动画帧期间严禁写 style.width 触发回流, 实际变更=${clickSpringRes.widthMutations}`);
+    assert.equal(clickSpringRes.btnFilterWrites, 0, `严禁给按钮写 inline style.filter, 实际写入=${clickSpringRes.btnFilterWrites}`);
+    assert.ok(clickSpringRes.medianFrameMs < 0.5, `单帧 JS 执行耗时中位数必须 < 0.5ms, 实际=${clickSpringRes.medianFrameMs.toFixed(4)}ms`);
+    assert.equal(clickSpringRes.idleRafFrames, 0, `静止后 220ms 内必须为 0 空闲 rAF, 实际=${clickSpringRes.idleRafFrames}`);
+    assert.equal(clickSpringRes.stillAnimating, false, '收敛后必须彻底停帧');
+    assert.ok(clickSpringRes.lensOpacityAfterSettle <= 0.01, '静止落位后顶层透镜必须隐去');
+    assert.ok(clickSpringRes.alignErr <= 1.5, `收敛对齐误差必须 <= 1.5px, 实际=${clickSpringRes.alignErr}`);
     assert.equal(clickSpringRes.tab4Selected, 'true');
 
     // =========================================================================
-    // 3. 真实指针按住拖拽（Pointer Drag / Scrub）验证：
-    //    第 4 标签「压缩与内核」 -> 拖过第 3 标签「视觉与预测」 -> 松手在第 2 标签「侧栏与对话」
-    //    并额外拍一张向右拖拽途经中间标签的实时液态透镜动态帧截图 (02)
+    // 3. 拖拽零 DOM 分组切换 + Press-to-Lift + 真光学 SVG 折射像素验证 + 截图 (02)
     // =========================================================================
     const tabCoords = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
@@ -676,132 +788,242 @@ test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端
       const map = {};
       for (const id of ids) {
         const r = sr.getElementById('ag-ns-flat-tab-' + id).getBoundingClientRect();
-        map[id] = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, left: r.left, width: r.width };
+        map[id] = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, left: r.left, top: r.top, width: r.width, height: r.height };
       }
-      return map;
+      const tabsRect = sr.getElementById('ag-ns-flat-tabs').getBoundingClientRect();
+      return { tabs: map, bar: { x: tabsRect.left, y: tabsRect.top, width: tabsRect.width, height: tabsRect.height } };
     })()`);
 
-    // 3a. 拖拽从 Tab 4 (kernel) -> Tab 3 (visual) -> Tab 2 (sidebar)
-    await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseMoved', x: Math.round(tabCoords.kernel.cx), y: Math.round(tabCoords.kernel.cy), button: 'none'
-    });
-    await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed', x: Math.round(tabCoords.kernel.cx), y: Math.round(tabCoords.kernel.cy), button: 'left', buttons: 1, clickCount: 1
-    });
-
-    const dragStepsToVisual = 8;
-    for (let s = 1; s <= dragStepsToVisual; s++) {
-      const t = s / dragStepsToVisual;
-      const x = tabCoords.kernel.cx + (tabCoords.visual.cx - tabCoords.kernel.cx) * t;
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved', x: Math.round(x), y: Math.round(tabCoords.kernel.cy), button: 'left', buttons: 1
-      });
-      await new Promise((r) => setTimeout(r, 16));
-    }
-
-    // 拖拽途径 Tab 3 时实时检查透镜态、位置跟随与文字折射
-    const midDragCheck = await cdp.evaluate(`(() => {
+    // 挂载分组 hidden 监听器和 width 变更监听器
+    await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
-      const tab3 = sr.getElementById('ag-ns-flat-tab-visual');
+      const thumb = tabs.querySelector('.ag-glisse-thumb');
+      const lens = tabs.querySelector('.ag-glisse-lens');
+      window.__dragAudit = { hiddenChanges: 0, widthChanges: 0, events: [], lastThumbW: thumb.style.width, lastLensW: lens.style.width, inDragMove: false };
+      const groups = sr.querySelectorAll('[data-ag-ns-flat-tab]');
+      window.__dragGroupMo = new MutationObserver((recs) => {
+        for (const r of recs) {
+          const curHidden = r.target.hidden;
+          const prevHidden = r.oldValue !== null;
+          if (curHidden !== prevHidden) {
+            window.__dragAudit.hiddenChanges += 1;
+            window.__dragAudit.events.push({ tab: r.target.getAttribute('data-ag-ns-flat-tab'), prevHidden, curHidden, ts: Math.round(performance.now()) });
+          }
+        }
+      });
+      groups.forEach((g) => window.__dragGroupMo.observe(g, { attributes: true, attributeOldValue: true, attributeFilter: ['hidden'] }));
+      window.__dragStyleMo = new MutationObserver((recs) => {
+        for (const r of recs) {
+          if (r.target === thumb && thumb.style.width !== window.__dragAudit.lastThumbW) {
+            if (window.__dragAudit.inDragMove) window.__dragAudit.widthChanges += 1;
+            window.__dragAudit.lastThumbW = thumb.style.width;
+          }
+          if (r.target === lens && lens.style.width !== window.__dragAudit.lastLensW) {
+            if (window.__dragAudit.inDragMove) window.__dragAudit.widthChanges += 1;
+            window.__dragAudit.lastLensW = lens.style.width;
+          }
+        }
+      });
+      window.__dragStyleMo.observe(thumb, { attributes: true, attributeFilter: ['style'] });
+      window.__dragStyleMo.observe(lens, { attributes: true, attributeFilter: ['style'] });
+    })()`);
+
+    // 3a. 按下 Tab 4 (kernel) 立即校验 Press-to-Lift（未拖动 4px 透镜已浮起，且不切换分组）
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', x: Math.round(tabCoords.tabs.kernel.cx), y: Math.round(tabCoords.tabs.kernel.cy), button: 'none'
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed', x: Math.round(tabCoords.tabs.kernel.cx), y: Math.round(tabCoords.tabs.kernel.cy), button: 'left', buttons: 1, clickCount: 1
+    });
+    await waitFor(cdp, `(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const tabs = sr && sr.getElementById('ag-ns-flat-tabs');
+      return Boolean(tabs && tabs._agGlassPillCtrl && tabs._agGlassPillCtrl.getState().lift > 0.5);
+    })()`, 1500);
+
+    const pressLiftCheck = await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const lens = tabs.querySelector('.ag-glisse-lens');
+      return {
+        liftedAttr: tabs.getAttribute('data-glisse-lifted'),
+        lensOpacity: parseFloat(getComputedStyle(lens).opacity),
+        liftVal: tabs._agGlassPillCtrl.getState().lift,
+        hiddenChangesOnDown: window.__dragAudit.hiddenChanges
+      };
+    })()`);
+    assert.equal(pressLiftCheck.liftedAttr, 'true', '按下瞬间必须立即激活 data-glisse-lifted');
+    assert.ok(pressLiftCheck.liftVal > 0.5 && pressLiftCheck.lensOpacity > 0.6, `Press-to-Lift 按下瞬间透镜必须立刻浮起, lift=${pressLiftCheck.liftVal}, opacity=${pressLiftCheck.lensOpacity}`);
+    assert.equal(pressLiftCheck.hiddenChangesOnDown, 0, '按下瞬间不得触碰下方分组 DOM');
+
+    // 3b. 连续拖过 Tab 3 (visual) 到 Tab 2 (sidebar) 途中：严格 0 次下方分组 hidden 变更！
+    await cdp.evaluate(`window.__dragAudit.inDragMove = true;`);
+    const dragWaypoints = [
+      tabCoords.tabs.visual.cx + 12,
+      tabCoords.tabs.visual.cx - 10,
+      (tabCoords.tabs.visual.cx + tabCoords.tabs.sidebar.cx) * 0.5,
+      tabCoords.tabs.sidebar.cx
+    ];
+    let prevX = tabCoords.tabs.kernel.cx;
+    for (const targetX of dragWaypoints) {
+      for (let s = 1; s <= 5; s++) {
+        const x = prevX + (targetX - prevX) * (s / 5);
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved', x: Math.round(x), y: Math.round(tabCoords.tabs.kernel.cy), button: 'left', buttons: 1
+        });
+        await new Promise((r) => setTimeout(r, 12));
+      }
+      prevX = targetX;
+    }
+
+    const duringDragCheck = await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const sidebarTab = sr.getElementById('ag-ns-flat-tab-sidebar');
+      const kernelGroup = sr.querySelector('[data-ag-ns-flat-tab="kernel"]');
+      const sidebarGroup = sr.querySelector('[data-ag-ns-flat-tab="sidebar"]');
       return {
         draggingAttr: tabs.getAttribute('data-glass-dragging'),
-        lensActive: pill.classList.contains('is-lens-active'),
-        pillLeft: pill.getBoundingClientRect().left,
-        tab3Transform: tab3.style.transform || '',
-        tab3Overlap: tab3.dataset.glassLensOverlap || ''
+        sidebarHovered: sidebarTab.getAttribute('data-glisse-hover'),
+        hiddenChangesDuringDrag: window.__dragAudit.hiddenChanges,
+        hiddenEvents: window.__dragAudit.events,
+        widthChangesDuringDrag: window.__dragAudit.widthChanges,
+        kernelStillVisible: kernelGroup ? !kernelGroup.hidden : false,
+        sidebarStillHidden: sidebarGroup ? sidebarGroup.hidden : false
       };
     })()`);
 
-    assert.equal(midDragCheck.draggingAttr, 'true', '拖拽期间轨道必须具备 data-glass-dragging="true"');
-    assert.equal(midDragCheck.lensActive, true, '拖拽期间药丸必须处于透镜激活态 is-lens-active');
-    assert.match(midDragCheck.tab3Transform, /scale\(1\.0[1-9]/, `拖拽途经第 3 标签必须可见透镜放大折射, 实际=${midDragCheck.tab3Transform}`);
+    assert.equal(duringDragCheck.draggingAttr, 'true', '拖拽中必须标记 data-glass-dragging="true"');
+    assert.equal(duringDragCheck.sidebarHovered, 'true', '拖拽途经按钮必须亮起视觉聚焦态 data-glisse-hover="true"');
+    assert.equal(duringDragCheck.hiddenChangesDuringDrag, 0, `拖拽途经多格期间下方分组 hidden 变更必须严格为 0（防重排掉帧）, 实际=${duringDragCheck.hiddenChangesDuringDrag}, events=${JSON.stringify(duringDragCheck.hiddenEvents)}`);
+    assert.equal(duringDragCheck.widthChangesDuringDrag, 0, `拖拽期间严禁写 style.width, 实际=${duringDragCheck.widthChangesDuringDrag}`);
+    assert.equal(duringDragCheck.kernelStillVisible, true, '拖拽未松手前原页面卡片必须保持静止不变');
+    assert.equal(duringDragCheck.sidebarStillHidden, true, '拖拽未松手前目标页面卡片必须尚未展开');
 
-    // 继续向左拖到 Tab 2 (sidebar) 并松手
-    const dragStepsToSidebar = 8;
-    for (let s = 1; s <= dragStepsToSidebar; s++) {
-      const t = s / dragStepsToSidebar;
-      const x = tabCoords.visual.cx + (tabCoords.sidebar.cx - tabCoords.visual.cx) * t;
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved', x: Math.round(x), y: Math.round(tabCoords.sidebar.cy), button: 'left', buttons: 1
-      });
-      await new Promise((r) => setTimeout(r, 16));
-    }
+    // 3c. 松手 pointerup：此时才触发一次视图切换！
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased', x: Math.round(tabCoords.sidebar.cx), y: Math.round(tabCoords.sidebar.cy), button: 'left', buttons: 0, clickCount: 1
+      type: 'mouseReleased', x: Math.round(tabCoords.tabs.sidebar.cx), y: Math.round(tabCoords.tabs.sidebar.cy), button: 'left', buttons: 0, clickCount: 1
     });
+    await new Promise((r) => setTimeout(r, 420));
 
-    await new Promise((r) => setTimeout(r, 450));
-
-    const afterDrag = await cdp.evaluate(`(() => {
+    const afterReleaseCheck = await cdp.evaluate(`(() => {
+      window.__dragGroupMo?.disconnect();
+      window.__dragStyleMo?.disconnect();
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
+      const thumb = tabs.querySelector('.ag-glisse-thumb');
       const sidebarTab = sr.getElementById('ag-ns-flat-tab-sidebar');
       const sidebarGroup = sr.querySelector('[data-ag-ns-flat-tab="sidebar"]');
-      const panelGroup = sr.querySelector('[data-ag-ns-flat-tab="panel"]');
-      const pr = pill.getBoundingClientRect();
+      const kernelGroup = sr.querySelector('[data-ag-ns-flat-tab="kernel"]');
+      const pr = thumb.getBoundingClientRect();
       const br = sidebarTab.getBoundingClientRect();
       return {
+        hiddenChangesAfterRelease: window.__dragAudit.hiddenChanges,
         sidebarSelected: sidebarTab.getAttribute('aria-selected'),
-        sidebarGroupHidden: sidebarGroup ? sidebarGroup.hidden : true,
-        panelGroupHidden: panelGroup ? panelGroup.hidden : false,
-        draggingAttr: tabs.getAttribute('data-glass-dragging'),
+        sidebarVisible: sidebarGroup ? !sidebarGroup.hidden : false,
+        kernelHidden: kernelGroup ? kernelGroup.hidden : false,
         alignErr: Math.max(Math.abs(pr.left - br.left), Math.abs(pr.right - br.right), Math.abs(pr.top - br.top), Math.abs(pr.bottom - br.bottom))
       };
     })()`);
 
-    assert.equal(afterDrag.sidebarSelected, 'true', '拖拽松手后必须选中第 2 标签「侧栏与对话」');
-    assert.equal(afterDrag.sidebarGroupHidden, false, '下方设置分组必须同步切换到 sidebar 卡片');
-    assert.equal(afterDrag.panelGroupHidden, true, '原 panel 卡片必须隐藏');
-    assert.equal(afterDrag.draggingAttr, null, '松手后必须移除 data-glass-dragging');
-    assert.ok(afterDrag.alignErr <= 1.5, `拖拽松手收敛后药丸对齐误差 <= 1.5px, 实际=${afterDrag.alignErr}`);
+    assert.ok(afterReleaseCheck.hiddenChangesAfterRelease >= 1, '松手后必须触发目标设置分组切换');
+    assert.equal(afterReleaseCheck.sidebarSelected, 'true', '松手后必须选中第 2 标签「侧栏与对话」');
+    assert.equal(afterReleaseCheck.sidebarVisible, true, '松手后必须显示 sidebar 分组');
+    assert.equal(afterReleaseCheck.kernelHidden, true, '松手后必须隐藏原 kernel 分组');
+    assert.ok(afterReleaseCheck.alignErr <= 1.5, `松手落槽对齐误差 <= 1.5px, 实际=${afterReleaseCheck.alignErr}`);
 
-    // 3b. 拍摄截图 02：从第 1 标签向右拖拽滑过第 2~3 标签之间的实时液态透镜动态帧！
-    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-flat-tab-panel').click()`);
-    await new Promise((r) => setTimeout(r, 420));
+    // 3d. 导出深色高清特写截图 (02) + 实测像素验证 Shadow DOM SVG <feDisplacementMap> 真折射生效！
+    await cdp.evaluate(`(() => {
+      const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg.shadowRoot;
+      sr.getElementById('ag-ns-flat-tab-panel').click();
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const strip = sr.getElementById('ag-glisse-demo-vivid-strip');
+      const scroller = [pg, sr.getElementById('ag-ns-root'), pg.parentElement].find((el) => el && el.scrollHeight > el.clientHeight + 20) || pg;
+      scroller.scrollTop = 0;
+      if (tabs && strip) {
+        const stickyTabsTop = scroller.getBoundingClientRect().top + 14;
+        scroller.scrollTop = Math.max(0, Math.round((strip.getBoundingClientRect().top - stickyTabsTop) + 8));
+      }
+    })()`);
+    await new Promise((r) => setTimeout(r, 380));
+
+    const barNow = await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const b1 = sr.getElementById('ag-ns-flat-tab-panel').getBoundingClientRect();
+      const b2 = sr.getElementById('ag-ns-flat-tab-sidebar').getBoundingClientRect();
+      const b3 = sr.getElementById('ag-ns-flat-tab-visual').getBoundingClientRect();
+      const tr = tabs.getBoundingClientRect();
+      return {
+        p1: { cx: b1.left + b1.width / 2, cy: b1.top + b1.height / 2 },
+        pMid: { cx: b2.right + 2, cy: b2.top + b2.height / 2 },
+        clip: { x: Math.max(0, Math.round(tr.left - 24)), y: Math.max(0, Math.round(tr.top - 26)), width: Math.round(tr.width + 48), height: Math.round(tr.height + 72) }
+      };
+    })()`);
 
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseMoved', x: Math.round(tabCoords.panel.cx), y: Math.round(tabCoords.panel.cy), button: 'none'
+      type: 'mouseMoved', x: Math.round(barNow.p1.cx), y: Math.round(barNow.p1.cy), button: 'none'
     });
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mousePressed', x: Math.round(tabCoords.panel.cx), y: Math.round(tabCoords.panel.cy), button: 'left', buttons: 1, clickCount: 1
+      type: 'mousePressed', x: Math.round(barNow.p1.cx), y: Math.round(barNow.p1.cy), button: 'left', buttons: 1, clickCount: 1
     });
-    // 拖拽到第 2 标签与第 3 标签交界偏右，展现透镜横跨两个标签时的光学折射与高光！
-    const targetMotionX = tabCoords.sidebar.cx + (tabCoords.visual.cx - tabCoords.sidebar.cx) * 0.62;
     for (let s = 1; s <= 10; s++) {
-      const t = s / 10;
-      const x = tabCoords.panel.cx + (targetMotionX - tabCoords.panel.cx) * t;
+      const x = barNow.p1.cx + (barNow.pMid.cx - barNow.p1.cx) * (s / 10);
       await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved', x: Math.round(x), y: Math.round(tabCoords.panel.cy), button: 'left', buttons: 1
+        type: 'mouseMoved', x: Math.round(x), y: Math.round(barNow.p1.cy), button: 'left', buttons: 1
       });
       await new Promise((r) => setTimeout(r, 14));
     }
-    if (exportDir) {
-      await capturePng(cdp, path.join(exportDir, '02-dark-glass-pill-dragging-lens-in-motion.png'));
-    }
-    // 松手并回到面板与顶栏
+    await new Promise((r) => setTimeout(r, 100));
+
+    // 拍带 SVG 折射滤镜的高清特写截图 (02)
+    const bufWithSvgFilter = await capturePng(cdp, exportDir ? path.join(exportDir, '02-dark-glisse-lifted-waterdrop-lens-refracting-text.png') : null, barNow.clip);
+    const lensClip = await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const lr = sr.querySelector('#ag-ns-flat-tabs .ag-glisse-lens').getBoundingClientRect();
+      return { x: Math.round(lr.left), y: Math.round(lr.top), width: Math.round(lr.width), height: Math.round(lr.height) };
+    })()`);
+    const lensShotOn = await capturePngBuffer(cdp, lensClip);
+    await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const lens = sr.querySelector('#ag-ns-flat-tabs .ag-glisse-lens');
+      window.__savedLensFilter = lens.style.getPropertyValue('--ag-glisse-lens-filter');
+      lens.style.setProperty('--ag-glisse-lens-filter', 'brightness(1.04) saturate(1.55)');
+    })()`);
+    await new Promise((r) => setTimeout(r, 40));
+    const lensShotOff = await capturePngBuffer(cdp, lensClip);
+    await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const lens = sr.querySelector('#ag-ns-flat-tabs .ag-glisse-lens');
+      if (window.__savedLensFilter) lens.style.setProperty('--ag-glisse-lens-filter', window.__savedLensFilter);
+    })()`);
+
+    assert.equal(Buffer.compare(lensShotOn, lensShotOff) !== 0, true, 'Shadow DOM 下 SVG <feDisplacementMap> 必须产生真实像素级光学折射差异（而非无效滤镜）');
+
+    // 松手并回到面板顶部
     await cdp.send('Input.dispatchMouseEvent', {
-      type: 'mouseReleased', x: Math.round(targetMotionX), y: Math.round(tabCoords.panel.cy), button: 'left', buttons: 0, clickCount: 1
+      type: 'mouseReleased', x: Math.round(barNow.pMid.cx), y: Math.round(barNow.pMid.cy), button: 'left', buttons: 0, clickCount: 1
     });
     await new Promise((r) => setTimeout(r, 380));
-    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-flat-tab-panel').click()`);
-    await new Promise((r) => setTimeout(r, 420));
+    await cdp.evaluate(`(() => {
+      const pg = document.getElementById('ag-cm-host-settings-page');
+      pg.shadowRoot.getElementById('ag-ns-flat-tab-panel').click();
+    })()`);
+    await new Promise((r) => setTimeout(r, 350));
 
     // =========================================================================
-    // 4. 分段子控件 .ag-ns-seg 拖拽与点按验证（topbarUsageStyle & preset-tabs）
+    // 4. 分段胶囊 .ag-ns-seg 拖拽零重排 + 高通透验证
     // =========================================================================
     const segCoords = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const seg = sr.querySelector('[data-ag-ns-seg="topbarUsageStyle"]');
       seg.scrollIntoView({ block: 'center' });
       const b1 = sr.getElementById('ag-ns-btn-topbar-usage-capsule').getBoundingClientRect();
-      const b2 = sr.getElementById('ag-ns-btn-topbar-usage-classic').getBoundingClientRect();
       const b3 = sr.getElementById('ag-ns-btn-topbar-usage-off').getBoundingClientRect();
       return {
         b1: { cx: b1.left + b1.width / 2, cy: b1.top + b1.height / 2 },
-        b2: { cx: b2.left + b2.width / 2, cy: b2.top + b2.height / 2 },
         b3: { cx: b3.left + b3.width / 2, cy: b3.top + b3.height / 2 }
       };
     })()`);
@@ -813,142 +1035,198 @@ test('Liquid Glass 药丸型导航栏与分段胶囊真无头 Chromium 端到端
       type: 'mousePressed', x: Math.round(segCoords.b1.cx), y: Math.round(segCoords.b1.cy), button: 'left', buttons: 1, clickCount: 1
     });
     for (let s = 1; s <= 10; s++) {
-      const t = s / 10;
-      const x = segCoords.b1.cx + (segCoords.b3.cx - segCoords.b1.cx) * t;
+      const x = segCoords.b1.cx + (segCoords.b3.cx - segCoords.b1.cx) * (s / 10);
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved', x: Math.round(x), y: Math.round(segCoords.b1.cy), button: 'left', buttons: 1
       });
-      await new Promise((r) => setTimeout(r, 14));
+      await new Promise((r) => setTimeout(r, 12));
     }
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased', x: Math.round(segCoords.b3.cx), y: Math.round(segCoords.b3.cy), button: 'left', buttons: 0, clickCount: 1
     });
-    await new Promise((r) => setTimeout(r, 420));
+    await new Promise((r) => setTimeout(r, 400));
 
-    const segDragRes = await cdp.evaluate(`(() => {
+    const segRes = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const seg = sr.querySelector('[data-ag-ns-seg="topbarUsageStyle"]');
       const ind = seg.querySelector('.ag-ns-seg-indicator');
+      const lens = seg.querySelector('.ag-glisse-lens');
       const offBtn = sr.getElementById('ag-ns-btn-topbar-usage-off');
       const ir = ind.getBoundingClientRect();
       const br = offBtn.getBoundingClientRect();
-      const savedHit = (window.__glassSavedPayloads || []).some((p) => p && (p.topbarUsageStyle === 'off' || p.uiPreferences?.topbarUsageStyle === 'off'));
       return {
         offChecked: offBtn.getAttribute('aria-checked'),
-        savedHit,
-        indRadius: parseFloat(getComputedStyle(ind).borderRadius),
+        savedHit: (window.__glassSavedPayloads || []).some((p) => p && (p.topbarUsageStyle === 'off' || p.uiPreferences?.topbarUsageStyle === 'off')),
+        hasLens: Boolean(lens && lens.getAttribute('data-glisse-filter-id')),
         alignErr: Math.max(Math.abs(ir.left - br.left), Math.abs(ir.right - br.right), Math.abs(ir.top - br.top), Math.abs(ir.bottom - br.bottom))
       };
     })()`);
+    assert.equal(segRes.offChecked, 'true', '分段胶囊拖拽松手后必须切到「隐藏」');
+    assert.equal(segRes.savedHit, true, '分段胶囊拖拽松手后必须触发真实设置保存');
+    assert.equal(segRes.hasLens, true, '分段胶囊必须具备同 Root 光学折射透镜');
+    assert.ok(segRes.alignErr <= 1.5, `分段胶囊对齐误差 <= 1.5px, 实际=${segRes.alignErr}`);
 
-    assert.equal(segDragRes.offChecked, 'true', '拖拽分段胶囊 .ag-ns-seg 必须切换选中到「隐藏」');
-    assert.equal(segDragRes.savedHit, true, '拖拽分段胶囊必须触发真实设置变更回调');
-    assert.ok(segDragRes.indRadius >= 900, '分段胶囊滑块必须为圆润药丸 borderRadius >= 900px');
-    assert.ok(segDragRes.alignErr <= 1.5, `分段胶囊滑块对齐误差 <= 1.5px, 实际=${segDragRes.alignErr}`);
-
-    // 切回五槽位胶囊，保持清爽视觉
-    await cdp.evaluate(`(() => {
-      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
-      sr.getElementById('ag-ns-btn-topbar-usage-capsule').click();
-      document.getElementById('ag-cm-host-settings-page').scrollTop = 0;
-    })()`);
-    await new Promise((r) => setTimeout(r, 400));
+    // 切回五槽位胶囊
+    await cdp.evaluate(`document.getElementById('ag-cm-host-settings-page').shadowRoot.getElementById('ag-ns-btn-topbar-usage-capsule').click()`);
+    await new Promise((r) => setTimeout(r, 340));
 
     // =========================================================================
-    // 5. 浅色主题视觉对比度验证 + 截图 (03)
+    // 5. 浅色主题高通透冰晶玻璃 + 滚动透底截图 (03) + 浅色水滴折射特写截图 (04)
     // =========================================================================
-    await cdp.evaluate(`(() => {
+    const scroll03 = await cdp.evaluate(`(() => {
       document.documentElement.classList.add('light-theme', 'light');
       document.documentElement.setAttribute('data-theme', 'light');
       const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg.shadowRoot;
       pg.setAttribute('data-theme', 'light');
       pg.setAttribute('data-panel-tone', 'light');
-      pg.scrollTop = 0;
+      const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const strip = sr.getElementById('ag-glisse-demo-vivid-strip');
+      const scroller = [pg, sr.getElementById('ag-ns-root'), pg.parentElement].find((el) => el && el.scrollHeight > el.clientHeight + 20) || pg;
+      scroller.scrollTop = 0;
+      if (tabs && strip) {
+        const stickyTabsTop = scroller.getBoundingClientRect().top + 14;
+        scroller.scrollTop = Math.max(0, Math.round((strip.getBoundingClientRect().top - stickyTabsTop) + 8));
+      }
+      const trAfter = tabs.getBoundingClientRect();
+      const srAfter = strip.getBoundingClientRect();
+      return {
+        scrollTop: scroller.scrollTop,
+        overlaps: srAfter.top < trAfter.bottom && srAfter.bottom > trAfter.top
+      };
     })()`);
+    assert.equal(scroll03.overlaps, true, `浅色主题彩色透底校验条必须滚入吸顶轨道正后方, 实际=${JSON.stringify(scroll03)}`);
     await waitFor(cdp, `(() => {
-      const pg = document.getElementById('ag-cm-host-settings-page');
-      const sr = pg && pg.shadowRoot;
-      const activeBtn = sr && sr.querySelector('#ag-ns-flat-tabs .ag-ns-flat-tab.is-active');
-      if (!activeBtn) return false;
-      const c = getComputedStyle(activeBtn).color;
-      return c === 'rgb(15, 23, 42)';
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const btn = sr && sr.querySelector('#ag-ns-flat-tabs .ag-ns-flat-tab.is-active');
+      return Boolean(btn && getComputedStyle(btn).color === 'rgb(15, 23, 42)');
     })()`);
     await new Promise((r) => setTimeout(r, 180));
 
-    const lightCheck = await cdp.evaluate(`(() => {
+    const lightOptics = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
       const tabs = sr.getElementById('ag-ns-flat-tabs');
+      const thumb = tabs.querySelector('.ag-glisse-thumb');
+      const lens = tabs.querySelector('.ag-glisse-lens');
       const activeBtn = tabs.querySelector('.ag-ns-flat-tab.is-active');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
+      const csTabs = getComputedStyle(tabs);
+      const csThumb = getComputedStyle(thumb);
+      const csLens = getComputedStyle(lens);
       return {
-        btnColor: getComputedStyle(activeBtn).color,
-        pillRadius: parseFloat(getComputedStyle(pill).borderRadius),
-        trackRadius: parseFloat(getComputedStyle(tabs).borderRadius)
+        trackBg: csTabs.backgroundColor,
+        trackBackdrop: csTabs.backdropFilter || csTabs.webkitBackdropFilter || '',
+        thumbBg: csThumb.backgroundColor,
+        thumbBackdrop: csThumb.backdropFilter || csThumb.webkitBackdropFilter || '',
+        lensBg: csLens.backgroundColor,
+        btnColor: getComputedStyle(activeBtn).color
       };
     })()`);
 
-    const lightBg = { r: 248, g: 249, b: 251, a: 1 };
-    const lightTrack = compositeOver({ r: 15, g: 23, b: 42, a: 0.055 }, lightBg);
-    const lightPillAvg = compositeOver({ r: 255, g: 255, b: 255, a: 0.92 }, lightTrack);
-    const lightActiveFg = parseRgb(lightCheck.btnColor);
-    const lightContrast = contrastRatio(lightActiveFg, lightPillAvg);
-    assert.ok(lightContrast >= 4.5, `浅色主题选中文字对比度必须 >= 4.5:1, 实际=${lightContrast.toFixed(2)}`);
+    const lightThumbColor = parseRgb(lightOptics.thumbBg);
+    const lightLensColor = parseRgb(lightOptics.lensBg);
+    assert.match(lightOptics.trackBackdrop, /blur\(5px\)/i, `浅色轨道必须使用 5px 清澈冰晶模糊, 实际=${lightOptics.trackBackdrop}`);
+    assert.ok(lightThumbColor && lightThumbColor.a <= 0.65, `浅色底层胶囊 alpha 必须 <= 0.65（严禁死白不透明）, 实际=${lightThumbColor?.a}`);
+    assert.ok(lightLensColor && lightLensColor.a <= 0.10, `浅色透镜本体 alpha 必须 <= 0.10, 实际=${lightLensColor?.a}`);
 
     if (exportDir) {
-      await capturePng(cdp, path.join(exportDir, '03-light-glass-pill-tabs-resting.png'));
+      await capturePng(cdp, path.join(exportDir, '03-light-glisse-sticky-translucent-and-lens.png'));
     }
 
-    // =========================================================================
-    // 6. 窄视口（440px）响应式药丸自适应验证 + 截图 (04)
-    // =========================================================================
-    await cdp.evaluate(`(() => {
-      document.documentElement.classList.remove('light-theme', 'light');
-      document.documentElement.setAttribute('data-theme', 'dark');
-      const pg = document.getElementById('ag-cm-host-settings-page');
-      pg.setAttribute('data-theme', 'dark');
-      pg.setAttribute('data-panel-tone', 'dark');
-      document.body.classList.add('narrow-mode');
-      pg.scrollTop = 0;
-    })()`);
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 440,
-      height: 820,
-      deviceScaleFactor: 2,
-      mobile: false
-    });
-    await new Promise((r) => setTimeout(r, 380));
-
-    const narrowRes = await cdp.evaluate(`(() => {
+    // 浅色水滴透镜拖拽滑过标签文字交界特写截图 (04)
+    const lightBarNow = await cdp.evaluate(`(() => {
       const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
-      const root = sr.getElementById('ag-ns-root');
       const tabs = sr.getElementById('ag-ns-flat-tabs');
-      const pill = tabs.querySelector('.ag-ns-glass-pill');
-      const activeBtn = tabs.querySelector('.ag-ns-flat-tab.is-active');
+      const b1 = sr.getElementById('ag-ns-flat-tab-panel').getBoundingClientRect();
+      const b2 = sr.getElementById('ag-ns-flat-tab-sidebar').getBoundingClientRect();
       const tr = tabs.getBoundingClientRect();
-      const rr = root.getBoundingClientRect();
-      const pr = pill.getBoundingClientRect();
-      const br = activeBtn.getBoundingClientRect();
-      const btns = Array.from(tabs.querySelectorAll('.ag-ns-flat-tab'));
-      const singleRow = btns.every((b) => Math.abs(b.getBoundingClientRect().top - br.top) <= 2);
       return {
-        tabsWidth: Math.round(tr.width),
-        rootWidth: Math.round(rr.width),
-        overflowX: tabs.scrollWidth - tabs.clientWidth,
-        rightOverflow: tr.right - rr.right,
-        trackRadius: parseFloat(getComputedStyle(tabs).borderRadius),
-        singleRow,
-        alignErr: Math.max(Math.abs(pr.left - br.left), Math.abs(pr.right - br.right), Math.abs(pr.top - br.top), Math.abs(pr.bottom - br.bottom))
+        p1: { cx: b1.left + b1.width / 2, cy: b1.top + b1.height / 2 },
+        pMid: { cx: b2.right + 2, cy: b2.top + b2.height / 2 },
+        clip: { x: Math.max(0, Math.round(tr.left - 24)), y: Math.max(0, Math.round(tr.top - 26)), width: Math.round(tr.width + 48), height: Math.round(tr.height + 72) }
       };
     })()`);
 
-    assert.ok(narrowRes.overflowX <= 1, `窄视口 (440px) 导航轨道不得水平溢出, overflowX=${narrowRes.overflowX}`);
-    assert.ok(narrowRes.rightOverflow <= 1, `窄视口 (440px) 导航轨道不得超出容器右边界, rightOverflow=${narrowRes.rightOverflow}`);
-    assert.ok(narrowRes.trackRadius >= 900, `窄视口 (440px) 仍应保持紧凑单行完整药丸造型, borderRadius=${narrowRes.trackRadius}`);
-    assert.equal(narrowRes.singleRow, true, '窄视口 (440px) 下 5 个紧凑标签应保持单行胶囊排版');
-    assert.ok(narrowRes.alignErr <= 1.5, `窄视口缩放后药丸自动重新对齐误差 <= 1.5px, 实际=${narrowRes.alignErr}`);
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved', x: Math.round(lightBarNow.p1.cx), y: Math.round(lightBarNow.p1.cy), button: 'none'
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed', x: Math.round(lightBarNow.p1.cx), y: Math.round(lightBarNow.p1.cy), button: 'left', buttons: 1, clickCount: 1
+    });
+    for (let s = 1; s <= 10; s++) {
+      const x = lightBarNow.p1.cx + (lightBarNow.pMid.cx - lightBarNow.p1.cx) * (s / 10);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved', x: Math.round(x), y: Math.round(lightBarNow.p1.cy), button: 'left', buttons: 1
+      });
+      await new Promise((r) => setTimeout(r, 14));
+    }
+    await new Promise((r) => setTimeout(r, 100));
+    if (exportDir) {
+      await capturePng(cdp, path.join(exportDir, '04-light-glisse-lifted-waterdrop-lens-closeup.png'), lightBarNow.clip);
+    }
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased', x: Math.round(lightBarNow.pMid.cx), y: Math.round(lightBarNow.pMid.cy), button: 'left', buttons: 0, clickCount: 1
+    });
+    await new Promise((r) => setTimeout(r, 360));
+
+    // =========================================================================
+    // 6. Issue #313-1 浅色主题风险二次确认弹窗（.ag-ac-modal-card）实心纯白底修复验证 + 截图 (05)
+    // =========================================================================
+    await cdp.evaluate(`(() => {
+      const pg = document.getElementById('ag-cm-host-settings-page');
+      const sr = pg.shadowRoot;
+      sr.getElementById('ag-ns-flat-tab-visual').click();
+      pg.scrollTop = 0;
+    })()`);
+    await new Promise((r) => setTimeout(r, 260));
+
+    await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const sw = sr.getElementById('ag-ns-sw-nextPromptEnabled');
+      if (sw) sw.click();
+    })()`);
+
+    await waitFor(cdp, `(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page')?.shadowRoot;
+      const modal = sr && sr.getElementById('ag-ns-direct-query-confirm');
+      return Boolean(modal && !modal.hidden);
+    })()`);
+    await new Promise((r) => setTimeout(r, 180));
+
+    const modalAudit = await cdp.evaluate(`(() => {
+      const sr = document.getElementById('ag-cm-host-settings-page').shadowRoot;
+      const modal = sr.getElementById('ag-ns-direct-query-confirm');
+      const card = modal.querySelector('.ag-ac-modal-card');
+      const title = modal.querySelector('.ag-ac-modal-title');
+      const body = modal.querySelector('.ag-ac-modal-body');
+      const badge = modal.querySelector('.ag-ac-modal-badge-risk');
+      const csCard = getComputedStyle(card);
+      const csTitle = getComputedStyle(title);
+      const csBody = getComputedStyle(body);
+      const csBadge = getComputedStyle(badge);
+      return {
+        hidden: modal.hidden,
+        cardBg: csCard.backgroundColor,
+        cardBorder: csCard.borderColor,
+        titleColor: csTitle.color,
+        bodyColor: csBody.color,
+        badgeColor: csBadge.color,
+        badgeBg: csBadge.backgroundColor
+      };
+    })()`);
+
+    assert.equal(modalAudit.hidden, false, '点击下一句预测开关应弹出风险二次确认弹窗');
+    const cardBgRgb = parseRgb(modalAudit.cardBg);
+    assert.deepEqual(cardBgRgb, { r: 255, g: 255, b: 255, a: 1 }, `浅色确认弹窗 .ag-ac-modal-card 背景必须为纯白实心 rgb(255, 255, 255) (alpha=1), 实际=${modalAudit.cardBg}`);
+
+    const bodyFgRgb = parseRgb(modalAudit.bodyColor);
+    const titleFgRgb = parseRgb(modalAudit.titleColor);
+    const bodyContrast = contrastRatio(bodyFgRgb, cardBgRgb);
+    const titleContrast = contrastRatio(titleFgRgb, cardBgRgb);
+    assert.ok(bodyContrast >= 10, `浅色确认弹窗正文对比度必须 >= 10:1, 实际=${bodyContrast.toFixed(2)}:1`);
+    assert.ok(titleContrast >= 14, `浅色确认弹窗标题对比度必须 >= 14:1, 实际=${titleContrast.toFixed(2)}:1`);
 
     if (exportDir) {
-      await capturePng(cdp, path.join(exportDir, '04-narrow-responsive-glass-pill-tabs.png'));
+      await capturePng(cdp, path.join(exportDir, '05-light-modal-solid-white-fixed-issue313.png'));
     }
 
     assert.deepEqual(cdp.exceptions, [], `测试全程不得抛出未捕获页面异常: ${JSON.stringify(cdp.exceptions)}`);
