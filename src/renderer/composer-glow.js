@@ -776,6 +776,92 @@
   /* ----------------------------------------------------------------------
      真实输入框发现、内容读取与发送快捷键检测
      ---------------------------------------------------------------------- */
+  const CG_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+  const CG_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const CG_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      const btns = Array.from(container.querySelectorAll('button') || []);
+      let modelHits = 0;
+      for (const b of btns) {
+        const tid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        if (
+          tid === 'send-button'
+          || tid.includes('model')
+          || tid.includes('mode-selector')
+          || /send|发送|發送/i.test(aria)
+        ) {
+          return true;
+        }
+        const txt = String(b.textContent || '').trim();
+        if (txt && CG_MAIN_COMPOSER_CHROME_RE.test(txt)) {
+          modelHits += 1;
+          if (modelHits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  function isInlineConversationToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      const ownerDoc = node.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === ownerDoc?.body || scan === ownerDoc?.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && CG_TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur === ownerDoc?.body || cur === ownerDoc?.documentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (curTid === 'conversation-view' || curTid === 'autoscroll-viewport') break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choiceInputs = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choiceInputs && choiceInputs.length >= 2) return true;
+          const btns = Array.from(cur.querySelectorAll('button') || []);
+          const hasQaActionBtn = btns.some(b => CG_TOOL_CARD_ACTION_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+          if (hasQaActionBtn) {
+            if (choiceInputs && choiceInputs.length >= 1) return true;
+            if (cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+            const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+            const numberedBadges = new Set();
+            for (const el of badgeEls) {
+              if (el.children && el.children.length > 0) continue;
+              const txt = String(el.textContent || '').trim();
+              if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+            }
+            if (numberedBadges.size >= 2) return true;
+          }
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
+
   function isExcludedContainer(node) {
     if (!node) return true;
     try {
@@ -784,6 +870,7 @@
       )) {
         return true;
       }
+      if (isInlineConversationToolCardInput(node)) return true;
       if (node.getAttribute?.('data-testid') === 'conversation-view') return true;
       if (node.querySelectorAll && node.querySelectorAll('[data-turn-index], [data-bubble-side]').length > 0) return true;
     } catch { }
@@ -870,14 +957,38 @@
     }
   }
 
+  function hasOuterRoundedSurface(el, win) {
+    if (!el || !win || typeof win.getComputedStyle !== 'function') return false;
+    try {
+      if (el.querySelector?.('#composer-status-bar, .ag-csb-pane-clone')) return false;
+      const cs = win.getComputedStyle(el);
+      if (!cs) return false;
+      const rad = parseFloat(String(cs.borderTopLeftRadius || cs.borderRadius || '0'));
+      return Number.isFinite(rad) && rad >= 6;
+    } catch {
+      return false;
+    }
+  }
+
   /**
-   * 沿真实输入框容器找到带圆角/背景的实际视觉卡片外壳，
-   * 确保光效贴合真实输入卡片边界（同时包裹编辑器与底部发送工具栏）。
+   * 沿真实输入框容器找到最外层带圆角的实际视觉卡片外壳，
+   * 确保四色流光紧贴最外圈圆角边框而非向内缩进到子容器。
    */
   function resolveComposerVisualShell(rawHost, win) {
     if (!rawHost) return null;
-    if (hasVisibleBoxSurface(rawHost, win)) return rawHost;
-    // 向下检查最多 2 层单一容器，要求该子容器同时包含编辑器与至少一个按钮
+    // 若外层 .surface-composer 自身已具备有效圆角（rad >= 6）且不含状态条，直接优先选用最外层视觉壳
+    if (rawHost.classList?.contains?.('surface-composer') && hasOuterRoundedSurface(rawHost, win)) {
+      return rawHost;
+    }
+    // 若传入的是内层缩进子容器（如 form），检查其外层紧邻 .surface-composer 是否本身就是有效圆角壳
+    const outerSurface = rawHost.closest?.('.surface-composer');
+    if (outerSurface && outerSurface !== rawHost && !isExcludedContainer(outerSurface) && hasOuterRoundedSurface(outerSurface, win)) {
+      return outerSurface;
+    }
+    if (hasOuterRoundedSurface(rawHost, win) || (hasVisibleBoxSurface(rawHost, win) && !rawHost.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'))) {
+      return rawHost;
+    }
+    // 仅当外层无有效圆角或包裹了状态条时，才向下检查最多 2 层单一容器（要求同时包含编辑器与至少一个按钮）
     let cur = rawHost;
     for (let depth = 0; depth < 2; depth += 1) {
       const kids = Array.from(cur.children || []).filter((ch) => (
@@ -886,7 +997,7 @@
       const matched = kids.find((ch) => Boolean(findEditorInShell(ch) && ch.querySelector?.('button')));
       if (!matched) break;
       cur = matched;
-      if (hasVisibleBoxSurface(cur, win)) return cur;
+      if (hasOuterRoundedSurface(cur, win) || hasVisibleBoxSurface(cur, win)) return cur;
     }
     return cur || rawHost;
   }
@@ -970,7 +1081,8 @@
       }
     } catch { }
 
-    // 3. 转换为视觉外壳并去除嵌套重复
+    // 3. 转换为视觉外壳并去除嵌套重复：
+    // 若外层外壳具备有效圆角（rad >= 6）且不含 #composer-status-bar，优先保留最外层圆角外壳而非缩进子容器
     const resolved = [];
     for (const raw of rawCandidates) {
       const visual = resolveComposerVisualShell(raw, win);
@@ -979,7 +1091,22 @@
       if (!resolved.includes(visual)) resolved.push(visual);
     }
 
-    return resolved.filter((item) => !resolved.some((other) => other !== item && typeof item.contains === 'function' && item.contains(other)));
+    return resolved.filter((item) => {
+      // 若存在祖先外壳也是合法圆角外壳（不含状态条），丢弃当前内层缩进子容器
+      const hasValidOuterAncestor = resolved.some((other) => (
+        other !== item
+        && typeof other.contains === 'function'
+        && other.contains(item)
+        && hasOuterRoundedSurface(other, win)
+      ));
+      if (hasValidOuterAncestor) return false;
+      // 若当前外壳自身没有有效圆角（或含状态条）且内部已有更精准子外壳，丢弃当前外层
+      if (!hasOuterRoundedSurface(item, win)) {
+        const hasInner = resolved.some((other) => other !== item && typeof item.contains === 'function' && item.contains(other));
+        if (hasInner) return false;
+      }
+      return true;
+    });
   }
 
   function detectSendKeyFromText(text) {

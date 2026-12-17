@@ -1258,18 +1258,21 @@ html.ag-dynbg-active.ag-dynbg-light [data-ag-has-csb="true"] {
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
 }
+html.ag-dynbg-active [data-ag-dynbg-chrome="composer"] {
+  overflow: hidden !important;
+  background-clip: padding-box !important;
+}
 html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"],
 html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]),
 html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) {
-  background-color: rgba(255, 255, 255, 0.78) !important;
+  background-color: rgba(255, 255, 255, 0.84) !important;
   backdrop-filter: blur(8px) saturate(1.12) !important;
   -webkit-backdrop-filter: blur(8px) saturate(1.12) !important;
+  overflow: hidden !important;
+  background-clip: padding-box !important;
 }
-html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form,
-html.ag-dynbg-active.ag-dynbg-light .surface-composer-card:not([data-ag-dynbg-chrome="composer-outer"]) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > div[class*="bg-"],
-html.ag-dynbg-active.ag-dynbg-light .surface-composer:not([data-ag-dynbg-chrome="composer-outer"]):not([data-ag-has-csb="true"]) > form {
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > form[data-ag-dynbg-inner-clear="true"],
+html.ag-dynbg-active.ag-dynbg-light [data-ag-dynbg-chrome="composer"] > div[data-ag-dynbg-inner-clear="true"] {
   background-color: transparent !important;
 }
 html.ag-dynbg-active.ag-dynbg-light.ag-dynbg-full-immersive [data-ag-dynbg-chrome="sidebar"] {
@@ -2629,9 +2632,88 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             }
             return null;
           };
+          const DYN_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+          const DYN_QA_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+          const DYN_MAIN_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+          const isToolCardComposer = (node) => {
+            if (!node || node.nodeType !== 1) return false;
+            try {
+              let scan = node;
+              let depth = 0;
+              while (scan && scan.nodeType === 1 && depth < 14 && scan !== doc.body && scan !== doc.documentElement) {
+                const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+                if (tid === 'conversation-view') break;
+                if (
+                  tid === 'agent-response'
+                  || tid === 'assistant-message'
+                  || tid === 'user-message'
+                  || tid === 'user-input-step'
+                  || (tid && DYN_TOOL_CARD_TESTID_RE.test(tid))
+                  || scan.getAttribute?.('data-turn-index') !== null
+                  || scan.getAttribute?.('data-message-id') !== null
+                  || scan.getAttribute?.('data-bubble-side') !== null
+                  || scan.getAttribute?.('data-message-author-role') !== null
+                ) {
+                  return true;
+                }
+                scan = scan.parentElement;
+                depth += 1;
+              }
+              let cur = node;
+              let hops = 0;
+              while (cur && cur.nodeType === 1 && hops < 8 && cur !== doc.body && cur !== doc.documentElement) {
+                const tid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+                if (tid === 'conversation-view' || tid === 'autoscroll-viewport') break;
+                const btns = Array.from(cur.querySelectorAll?.('button') || []);
+                const hasMainChrome = btns.some(b => {
+                  const btid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+                  return btid === 'send-button' || btid.includes('model') || btid.includes('mode-selector');
+                }) || btns.filter(b => DYN_MAIN_CHROME_RE.test(String(b.textContent || ''))).length >= 2;
+                if (!hasMainChrome && typeof cur.querySelectorAll === 'function') {
+                  const radios = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+                  if (radios && radios.length >= 2) return true;
+                  const hasQaBtn = btns.some(b => DYN_QA_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+                  if (hasQaBtn) {
+                    if ((radios && radios.length >= 1) || cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+                    const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+                    const numberedBadges = new Set();
+                    for (const el of badgeEls) {
+                      if (el.children && el.children.length > 0) continue;
+                      const txt = String(el.textContent || '').trim();
+                      if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+                    }
+                    if (numberedBadges.size >= 2) return true;
+                  }
+                }
+                cur = cur.parentElement;
+                hops += 1;
+              }
+            } catch { }
+            return false;
+          };
+          const markSafeInnerClearChildren = (cardEl) => {
+            if (!cardEl || !cardEl.children) return;
+            for (const ch of Array.from(cardEl.children)) {
+              if (!ch || ch.nodeType !== 1) continue;
+              const tag = String(ch.tagName || '').toUpperCase();
+              if (tag !== 'FORM' && tag !== 'DIV') continue;
+              // 严禁透明化宿主自带装饰层（含 canvas/svg/img 或 background-image），避免冰山波浪/遮罩溢框
+              let hasDecor = Boolean(ch.querySelector?.(':scope > canvas, :scope > img'));
+              if (!hasDecor && typeof win?.getComputedStyle === 'function') {
+                const bgImg = String(win.getComputedStyle(ch)?.backgroundImage || '');
+                if (bgImg && bgImg !== 'none') hasDecor = true;
+              }
+              if (!hasDecor && (tag === 'FORM' || ch.querySelector?.('[contenteditable="true"], textarea, [data-lexical-editor="true"]'))) {
+                ch.setAttribute?.('data-ag-dynbg-inner-clear', 'true');
+              } else if (ch.getAttribute?.('data-ag-dynbg-inner-clear') === 'true') {
+                ch.removeAttribute?.('data-ag-dynbg-inner-clear');
+              }
+            }
+          };
           const composers = doc.querySelectorAll('.surface-composer, .surface-composer-card, [data-testid="composer"], [data-testid="agent-input-box"], #antigravity\\.agentSidePanelInputBox');
           for (const comp of composers) {
             if (!comp || comp.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')) continue;
+            if (isToolCardComposer(comp)) continue;
             const rad = getRadiusPx(comp);
             const hasStatusBarInside = containsStatusBar(comp);
             const innerCard = (hasStatusBarInside || (Number.isFinite(rad) && rad < 4))
@@ -2645,9 +2727,13 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
             if (hasStatusBarInside || innerCard) {
               nextChromes.set(comp, 'composer-outer');
               nextSurfaces.add(comp);
-              if (innerCard) nextChromes.set(innerCard, 'composer');
+              if (innerCard) {
+                nextChromes.set(innerCard, 'composer');
+                markSafeInnerClearChildren(innerCard);
+              }
             } else if (!Number.isFinite(rad) || rad >= 4) {
               nextChromes.set(comp, 'composer');
+              markSafeInnerClearChildren(comp);
             } else {
               // 明确无圆角且无内层圆角卡片时，宁可保持外层透明也不在输入框背后生成直角方框
               nextChromes.set(comp, 'composer-outer');

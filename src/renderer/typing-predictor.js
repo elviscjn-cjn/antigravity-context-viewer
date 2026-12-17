@@ -726,21 +726,144 @@
     return true;
   }
 
+  const TP_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+  const TP_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const TP_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      const btns = Array.from(container.querySelectorAll('button') || []);
+      let modelHits = 0;
+      for (const b of btns) {
+        const tid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        if (
+          tid === 'send-button'
+          || tid.includes('model')
+          || tid.includes('mode-selector')
+          || /send|发送|發送/i.test(aria)
+        ) {
+          return true;
+        }
+        const txt = String(b.textContent || '').trim();
+        if (txt && TP_MAIN_COMPOSER_CHROME_RE.test(txt)) {
+          modelHits += 1;
+          if (modelHits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 判定输入节点是否属于对话流内嵌工具交互卡片（如 ask_question 多选问答卡片第 4 项自定义输入槽）
+   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
+   */
+  function isInlineConversationToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      const ownerDoc = node.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === ownerDoc?.body || scan === ownerDoc?.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && tid !== 'side-question-tab-conversation' && TP_TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur === ownerDoc?.body || cur === ownerDoc?.documentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (curTid === 'conversation-view' || curTid === 'autoscroll-viewport' || curTid === 'side-question-tab-conversation') break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choiceInputs = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choiceInputs && choiceInputs.length >= 2) return true;
+          const btns = Array.from(cur.querySelectorAll('button') || []);
+          const hasQaActionBtn = btns.some(b => TP_TOOL_CARD_ACTION_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+          if (hasQaActionBtn) {
+            if (choiceInputs && choiceInputs.length >= 1) return true;
+            if (cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+            const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+            const numberedBadges = new Set();
+            for (const el of badgeEls) {
+              if (el.children && el.children.length > 0) continue;
+              const txt = String(el.textContent || '').trim();
+              if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+            }
+            if (numberedBadges.size >= 2) return true;
+          }
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isElementVisiblyShown(el, win) {
+    if (!el || el.nodeType !== 1 || el.isConnected === false) return false;
+    if (el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
+    try {
+      const w = win || (typeof window !== 'undefined' ? window : null);
+      if (w && typeof w.getComputedStyle === 'function') {
+        const cs = w.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (!r || r.width <= 4 || r.height <= 4) return false;
+      }
+    } catch { }
+    return true;
+  }
+
+  function hasVisibleBlockingModalOverlay(doc, win) {
+    try {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return false;
+      const modals = Array.from(doc.querySelectorAll(
+        '[role="dialog"][aria-modal="true"], [role="alertdialog"], .settings-modal-container, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
+      ) || []);
+      for (const m of modals) {
+        if (isElementVisiblyShown(m, win)) return true;
+      }
+    } catch { }
+    return false;
+  }
+
   function isInsideBlockingOverlayEl(node) {
     if (!node || node.nodeType !== 1) return false;
     return Boolean(node.closest?.(
-      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page'
+      '[role="dialog"], [role="alertdialog"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
     ));
   }
 
-  function canSafelyInterceptGlobalKey(e, targetEl, doc) {
+  function canSafelyInterceptGlobalKey(e, targetEl, doc, win = null, opts = {}) {
     if (!targetEl) return false;
     const evTarget = e?.target && e.target.nodeType === 1 ? e.target : null;
     const activeEl = doc?.activeElement && doc.activeElement.nodeType === 1 ? doc.activeElement : null;
     if (isOtherEditableInputEl(evTarget, targetEl)) return false;
     if (activeEl && activeEl !== doc.body && isOtherEditableInputEl(activeEl, targetEl)) return false;
     if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
-    if (isNativeCompletionMenuOpen(targetEl, doc)) return false;
+    if (hasVisibleBlockingModalOverlay(doc, win)) return false;
+    const isEmptyOrFollowup = opts.mode === 'followup' || readEditorText(targetEl).trim() === '';
+    if (!isEmptyOrFollowup && isNativeCompletionMenuOpen(targetEl, doc, win)) return false;
     return true;
   }
 
@@ -844,6 +967,13 @@
       placeCaretAtEnd(editorEl, doc, win);
     }
 
+    const beforeDraft = readEditorText(editorEl);
+    const didTextLand = () => {
+      const cur = readEditorText(editorEl);
+      if (cur === beforeDraft) return false;
+      return cur.includes(insertStr) || cur.endsWith(insertStr);
+    };
+
     const ensureCollapsedEndAfterWrite = () => {
       try {
         const sel = win && typeof win.getSelection === 'function' ? win.getSelection() : null;
@@ -853,20 +983,86 @@
       } catch { }
     };
 
+    const dispatchSyntheticPaste = () => {
+      try {
+        const ClipEv = win?.ClipboardEvent || (typeof ClipboardEvent === 'function' ? ClipboardEvent : null);
+        const DT = win?.DataTransfer || (typeof DataTransfer === 'function' ? DataTransfer : null);
+        if (ClipEv && DT && typeof editorEl.dispatchEvent === 'function') {
+          const dt = new DT();
+          dt.setData('text/plain', insertStr);
+          const pasteEv = new ClipEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+          editorEl.dispatchEvent(pasteEv);
+          return Boolean(pasteEv.defaultPrevented);
+        }
+      } catch { }
+      return false;
+    };
+
+    const schedulePostFrameVerification = () => {
+      let userClearedOrSent = false;
+      const markUserMutated = (ev) => {
+        const it = String(ev?.inputType || '');
+        if (it.startsWith('delete') || ev?.key === 'Enter' || ev?.key === 'Backspace' || ev?.key === 'Delete') {
+          userClearedOrSent = true;
+        }
+      };
+      try {
+        editorEl.addEventListener?.('beforeinput', markUserMutated, true);
+        editorEl.addEventListener?.('keydown', markUserMutated, true);
+      } catch { }
+      const verifyFn = () => {
+        try {
+          editorEl.removeEventListener?.('beforeinput', markUserMutated, true);
+          editorEl.removeEventListener?.('keydown', markUserMutated, true);
+          if (editorEl.isConnected === false || userClearedOrSent) return;
+          const curNow = readEditorText(editorEl);
+          if (curNow === beforeDraft || (beforeDraft.trim() === '' && curNow.trim() === '')) {
+            editorEl.focus?.({ preventScroll: true });
+            placeCaretAtEnd(editorEl, doc, win);
+            const pasted = dispatchSyntheticPaste();
+            if (!pasted && readEditorText(editorEl) === beforeDraft) {
+              editorEl.textContent = beforeDraft + insertStr;
+              try {
+                const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
+                editorEl.dispatchEvent?.(InputEv
+                  ? new InputEv('input', { bubbles: true, data: insertStr, inputType: 'insertText' })
+                  : { type: 'input', target: editorEl });
+              } catch { }
+            }
+            placeCaretAtEnd(editorEl, doc, win);
+          } else {
+            ensureCollapsedEndAfterWrite();
+          }
+        } catch { }
+      };
+      if (win && typeof win.requestAnimationFrame === 'function') {
+        win.requestAnimationFrame(verifyFn);
+      } else if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(verifyFn);
+      }
+    };
+
     // 通道 C：单次 document.execCommand('insertText', false, insertStr)
-    // 在真实 Chromium/Lexical 环境中，这会触发单次受控 beforeinput，Lexical 以单条 history 记录提交，
-    // 按一次 Ctrl+Z 即可把整句采纳文本一次性撤回。
+    // 仅当 execCommand 返回 true 且同步读回已包含新文本时才判定落地；若失焦 Lexical 忽略该调用则立即回退 ClipboardEvent('paste')
     if (doc && typeof doc.execCommand === 'function') {
       try {
         const ok = Boolean(doc.execCommand('insertText', false, insertStr));
-        if (ok) {
+        if (ok && didTextLand()) {
           ensureCollapsedEndAfterWrite();
+          schedulePostFrameVerification();
           return { ok: true, channel: 'execCommand-insertText' };
         }
       } catch { }
     }
 
-    // 通道 D：单次 synthetic beforeinput (insertText)
+    // 通道 D：单次 synthetic ClipboardEvent('paste') —— Lexical PASTE_COMMAND 在任意焦点态均可 100% 写入 EditorState 且单次 Ctrl+Z 撤回
+    if (dispatchSyntheticPaste() || didTextLand()) {
+      ensureCollapsedEndAfterWrite();
+      schedulePostFrameVerification();
+      return { ok: true, channel: 'clipboard-paste' };
+    }
+
+    // 通道 E：单次 synthetic beforeinput (insertText)
     try {
       const InputEv = win?.InputEvent || (typeof InputEvent === 'function' ? InputEvent : null);
       if (InputEv && typeof editorEl.dispatchEvent === 'function') {
@@ -877,25 +1073,10 @@
           inputType: 'insertText'
         });
         editorEl.dispatchEvent(bi);
-        if (bi.defaultPrevented) {
+        if (bi.defaultPrevented || didTextLand()) {
           ensureCollapsedEndAfterWrite();
+          schedulePostFrameVerification();
           return { ok: true, channel: 'beforeinput' };
-        }
-      }
-    } catch { }
-
-    // 通道 E：单次 synthetic ClipboardEvent('paste')
-    try {
-      const ClipEv = win?.ClipboardEvent || (typeof ClipboardEvent === 'function' ? ClipboardEvent : null);
-      const DT = win?.DataTransfer || (typeof DataTransfer === 'function' ? DataTransfer : null);
-      if (ClipEv && DT && typeof editorEl.dispatchEvent === 'function') {
-        const dt = new DT();
-        dt.setData('text/plain', insertStr);
-        const pasteEv = new ClipEv('paste', { bubbles: true, cancelable: true, clipboardData: dt });
-        editorEl.dispatchEvent(pasteEv);
-        if (pasteEv.defaultPrevented) {
-          ensureCollapsedEndAfterWrite();
-          return { ok: true, channel: 'clipboard-paste' };
         }
       }
     } catch { }
@@ -910,23 +1091,50 @@
         ? new InputEv('input', { bubbles: true, data: insertStr, inputType: 'insertText' })
         : { type: 'input', target: editorEl });
     } catch { }
+    schedulePostFrameVerification();
     return { ok: true, channel: 'dom-fallback' };
   }
 
   /* ------------------------------------------------------------------------
      7. 运行时统一打字预测控制器
      ------------------------------------------------------------------------ */
-  function isNativeCompletionMenuOpen(editorEl, doc) {
+  function readTextBeforeCaret(editorEl, doc, win) {
+    try {
+      if (isTextArea(editorEl)) {
+        const end = Number.isFinite(editorEl.selectionStart) ? editorEl.selectionStart : String(editorEl.value || '').length;
+        return String(editorEl.value || '').slice(0, end);
+      }
+      const sel = win && typeof win.getSelection === 'function' ? win.getSelection() : null;
+      if (sel && sel.rangeCount > 0 && doc && typeof doc.createRange === 'function') {
+        const r = sel.getRangeAt(0);
+        if (r && (r.startContainer === editorEl || editorEl.contains?.(r.startContainer))) {
+          const headRange = doc.createRange();
+          headRange.selectNodeContents(editorEl);
+          headRange.setEnd(r.startContainer, r.startOffset);
+          return String(headRange.toString() || '').replace(/\u200B/g, '');
+        }
+      }
+    } catch { }
+    return readEditorText(editorEl);
+  }
+
+  function isNativeCompletionMenuOpen(editorEl, doc, win = null) {
     try {
       if (!editorEl) return false;
-      if (editorEl.getAttribute?.('aria-expanded') === 'true') {
-        const ctrlId = editorEl.getAttribute?.('aria-controls');
-        if (!ctrlId) return true;
-        const menu = doc?.getElementById?.(ctrlId);
-        if (menu && !menu.hidden) return true;
+      const fullDraft = readEditorText(editorEl);
+      // 空框追问场景 100% 无视任何补全菜单判断
+      if (!fullDraft || fullDraft.trim() === '') return false;
+      // 仅当光标前紧邻 @ 或 / 触发词，且存在真实可见的 typeahead-item 浮层选项时才让位给宿主补全菜单
+      const beforeCaret = readTextBeforeCaret(editorEl, doc, win);
+      if (!/(?:^|\s)[@/][^\s]*$/.test(beforeCaret)) return false;
+      const items = typeof doc?.querySelectorAll === 'function'
+        ? Array.from(doc.querySelectorAll('[role="option"][id^="typeahead-item-"]') || [])
+        : [];
+      for (const item of items) {
+        if (item && !item.closest?.('#ag-context-meter') && isElementVisiblyShown(item, win)) {
+          return true;
+        }
       }
-      const typeahead = doc?.querySelector?.('[role="listbox"] [role="option"][aria-selected="true"], [role="option"][id^="typeahead-item-"]');
-      if (typeahead && !typeahead.closest?.('#ag-context-meter')) return true;
     } catch { }
     return false;
   }
@@ -937,6 +1145,7 @@
     if (el.closest?.('#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page], [role="dialog"], .settings-modal-container')) {
       return false;
     }
+    if (isInlineConversationToolCardInput(el)) return false;
     if (el.getAttribute?.('data-lexical-editor') === 'true' && el.getAttribute?.('contenteditable') === 'true') return true;
     if (el.getAttribute?.('contenteditable') === 'true' && (el.getAttribute?.('role') === 'combobox' || el.closest?.('.surface-composer, [data-testid="agent-input-box"]'))) return true;
     if (isTextArea(el) && el.closest?.('.surface-composer, [data-testid="agent-input-box"]')) return true;
@@ -1169,7 +1378,7 @@
         return { ok: false, reason: 'editor_not_focused' };
       }
       if (!isCaretAtEnd(editorEl, doc, win)) return { ok: false, reason: 'caret_not_at_end' };
-      if (isNativeCompletionMenuOpen(editorEl, doc)) return { ok: false, reason: 'native_completion_open' };
+      if (isNativeCompletionMenuOpen(editorEl, doc, win)) return { ok: false, reason: 'native_completion_open' };
       if (!requestPrediction) return { ok: false, reason: 'no_transport' };
       return { ok: true, reason: '' };
     }
@@ -1445,7 +1654,7 @@
         return;
       }
       const draft = readEditorText(editorEl);
-      if (!isCaretAtEnd(editorEl, doc, win) || isNativeCompletionMenuOpen(editorEl, doc)) {
+      if (!isCaretAtEnd(editorEl, doc, win) || isNativeCompletionMenuOpen(editorEl, doc, win)) {
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_or_menu' });
         return;
       }
@@ -1534,25 +1743,37 @@
     }
 
     function acceptActiveSuggestion(editorEl = null, acceptOpts = {}) {
-      const targetEl = editorEl || activeState.editorEl;
+      let targetEl = editorEl || activeState.editorEl;
       const text = activeState.suggestion;
-      if (!targetEl || !text || activeState.editorEl !== targetEl) {
+      if (!text) {
+        return { ok: false, reason: 'no_active_suggestion' };
+      }
+      // 抗宿主局部重绘：若缓存 editorEl 已断连，实时重解析当前可见合法聊天编辑器
+      if (!targetEl || targetEl.isConnected === false) {
+        const liveEd = findFocusedOrVisibleChatEditor();
+        if (liveEd) {
+          targetEl = liveEd;
+          activeState.editorEl = liveEd;
+        }
+      }
+      if (!targetEl || targetEl.isConnected === false || activeState.editorEl !== targetEl) {
         return { ok: false, reason: 'no_active_suggestion' };
       }
       if (isComposing || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)) {
         return { ok: false, reason: 'ime_guard' };
       }
       const isEmptyDraft = readEditorText(targetEl).trim() === '';
-      if (isEmptyDraft || acceptOpts.fromGlobalTab === true) {
+      const isFollowupOrEmpty = activeState.mode === 'followup' || isEmptyDraft;
+      if (isFollowupOrEmpty || acceptOpts.fromGlobalTab === true) {
         try {
           targetEl.focus?.({ preventScroll: true });
           placeCaretAtEnd(targetEl, doc, win);
         } catch { }
       }
-      if (!isCaretAtEnd(targetEl, doc, win)) {
+      if (!isFollowupOrEmpty && !isCaretAtEnd(targetEl, doc, win)) {
         return { ok: false, reason: 'caret_not_at_end' };
       }
-      if (isNativeCompletionMenuOpen(targetEl, doc)) {
+      if (!isFollowupOrEmpty && isNativeCompletionMenuOpen(targetEl, doc, win)) {
         return { ok: false, reason: 'native_completion_open' };
       }
 
@@ -1666,8 +1887,8 @@
       const next = e?.relatedTarget;
       const curEd = activeState.editorEl || activeEditorEl;
       if (next && curEd && (next === curEd || curEd.contains?.(next))) return;
-      if (isActiveEmptyFollowup()) {
-        // 空框追问建议在点击聊天区空白、消息气泡或 composer 边框按钮时保持可见，仅切到其他输入控件或弹窗时清除
+      if (activeState.suggestion) {
+        // 无论是空框追问还是行内续写，点击聊天区空白、消息气泡或工具栏非输入按钮时均保持建议可按 Tab 强制拉回填入；仅切到其他输入控件或模态弹窗时清除
         if (!next || next === doc?.body || next === doc?.documentElement) return;
         if (!isOtherEditableInputEl(next, activeState.editorEl) && !isInsideBlockingOverlayEl(next)) {
           return;
@@ -1680,6 +1901,13 @@
       if (!activeState.editorEl || !activeState.suggestion) return;
       if (isComposing) return;
       if (isActiveEmptyFollowup()) return;
+      const activeEl = doc?.activeElement;
+      if (activeEl && activeEl !== activeState.editorEl && !activeState.editorEl.contains?.(activeEl)) {
+        // 焦点临时移至非输入工具栏按钮时不因 selectionchange 误清建议
+        if (!isOtherEditableInputEl(activeEl, activeState.editorEl) && !isInsideBlockingOverlayEl(activeEl)) {
+          return;
+        }
+      }
       if (!isCaretAtEnd(activeState.editorEl, doc, win)) {
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'caret_moved_away' });
       }
@@ -1701,11 +1929,26 @@
         || (nowFn() - lastCompositionEndAt < IME_GRACE_MS)
       );
 
+      // 抗宿主局部重绘：解析当前可见的真实目标编辑器
+      const resolveLiveTargetEditor = () => {
+        let targetEl = activeState.editorEl;
+        if (!targetEl || targetEl.isConnected === false) {
+          const liveEd = findFocusedOrVisibleChatEditor();
+          if (liveEd) {
+            targetEl = liveEd;
+            activeState.editorEl = liveEd;
+          }
+        }
+        return (targetEl && targetEl.isConnected !== false) ? targetEl : null;
+      };
+
       if (!ed) {
-        const targetEl = activeState.editorEl;
-        if (!targetEl || targetEl.isConnected === false || !activeState.suggestion) return;
+        if (!activeState.suggestion) return;
+        const targetEl = resolveLiveTargetEditor();
+        if (!targetEl) return;
+        const modeNow = (activeState.mode === 'followup' || readEditorText(targetEl).trim() === '') ? 'followup' : 'inline';
         if (e.key === 'Escape') {
-          if (!canSafelyInterceptGlobalKey(e, targetEl, doc)) return;
+          if (!canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow })) return;
           e.preventDefault?.();
           e.stopPropagation?.();
           clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'escape' });
@@ -1718,7 +1961,7 @@
           && !e.altKey
           && !e.metaKey
           && !inIme
-          && canSafelyInterceptGlobalKey(e, targetEl, doc)
+          && canSafelyInterceptGlobalKey(e, targetEl, doc, win, { mode: modeNow })
         ) {
           e.preventDefault?.();
           e.stopPropagation?.();
@@ -1746,18 +1989,20 @@
 
       if (inIme) return;
 
-      const isEmptyTarget = readEditorText(ed).trim() === '';
+      const isEmptyTarget = activeState.mode === 'followup' || readEditorText(ed).trim() === '';
       if (
         e.key === 'Tab'
         && !e.shiftKey
         && !e.ctrlKey
         && !e.altKey
         && !e.metaKey
-        && activeState.editorEl === ed
         && activeState.suggestion
+        && (activeState.editorEl === ed || activeState.editorEl?.isConnected === false)
         && (isEmptyTarget || isCaretAtEnd(ed, doc, win))
-        && !isNativeCompletionMenuOpen(ed, doc)
+        && (isEmptyTarget || !isNativeCompletionMenuOpen(ed, doc, win))
+        && !hasVisibleBlockingModalOverlay(doc, win)
       ) {
+        if (activeState.editorEl !== ed) activeState.editorEl = ed;
         e.preventDefault?.();
         e.stopPropagation?.();
         e.stopImmediatePropagation?.();
@@ -1771,6 +2016,7 @@
       }
     };
 
+    let boundKeyTarget = null;
     function bindListeners() {
       if (!doc || typeof doc.addEventListener !== 'function') return;
       doc.addEventListener('compositionstart', onCompositionStart, true);
@@ -1779,7 +2025,8 @@
       doc.addEventListener('input', onInput, true);
       doc.addEventListener('focusin', onFocusIn, true);
       doc.addEventListener('focusout', onFocusOut, true);
-      doc.addEventListener('keydown', onKeyDown, true);
+      boundKeyTarget = (win && typeof win.addEventListener === 'function') ? win : doc;
+      boundKeyTarget.addEventListener('keydown', onKeyDown, true);
       doc.addEventListener('click', onClick, true);
       doc.addEventListener('selectionchange', onSelectionChange);
       doc.addEventListener('visibilitychange', onVisibilityChange);
@@ -1793,7 +2040,8 @@
       try { doc.removeEventListener('input', onInput, true); } catch { }
       try { doc.removeEventListener('focusin', onFocusIn, true); } catch { }
       try { doc.removeEventListener('focusout', onFocusOut, true); } catch { }
-      try { doc.removeEventListener('keydown', onKeyDown, true); } catch { }
+      try { (boundKeyTarget || doc).removeEventListener('keydown', onKeyDown, true); } catch { }
+      boundKeyTarget = null;
       try { doc.removeEventListener('click', onClick, true); } catch { }
       try { doc.removeEventListener('selectionchange', onSelectionChange); } catch { }
       try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }

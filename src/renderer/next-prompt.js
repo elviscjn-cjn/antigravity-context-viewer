@@ -189,18 +189,141 @@
     return String(editor.textContent || '');
   }
 
+  const NEXT_PROMPT_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+  const NEXT_PROMPT_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const NEXT_PROMPT_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      const btns = Array.from(container.querySelectorAll('button') || []);
+      let modelHits = 0;
+      for (const b of btns) {
+        const tid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        if (
+          tid === 'send-button'
+          || tid.includes('model')
+          || tid.includes('mode-selector')
+          || /send|发送|發送/i.test(aria)
+        ) {
+          return true;
+        }
+        const txt = String(b.textContent || '').trim();
+        if (txt && NEXT_PROMPT_MAIN_COMPOSER_CHROME_RE.test(txt)) {
+          modelHits += 1;
+          if (modelHits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 判定节点是否属于对话流内嵌工具交互卡片（如 ask_question 多选问答卡片的第 4 项自定义输入槽）
+   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
+   */
+  function isInlineConversationToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      // 1) 位于对话消息回合或显式问答/审批/工具卡片语义容器内部（跳过侧聊主容器壳本身）
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === document.body || scan === document.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && tid !== 'side-question-tab-conversation' && NEXT_PROMPT_TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+
+      // 2) 结构特征兜底：所在局部卡片内含多个单选/多选选项行或编号选项 + 跳过/继续按钮，且不含主会话模型/模式底栏
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur === document.body || cur === document.documentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (curTid === 'conversation-view' || curTid === 'autoscroll-viewport' || curTid === 'side-question-tab-conversation') break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choiceInputs = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choiceInputs && choiceInputs.length >= 2) return true;
+          const btns = Array.from(cur.querySelectorAll('button') || []);
+          const hasQaActionBtn = btns.some(b => NEXT_PROMPT_TOOL_CARD_ACTION_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+          if (hasQaActionBtn) {
+            if (choiceInputs && choiceInputs.length >= 1) return true;
+            if (cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+            const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+            const numberedBadges = new Set();
+            for (const el of badgeEls) {
+              if (el.children && el.children.length > 0) continue;
+              const txt = String(el.textContent || '').trim();
+              if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+            }
+            if (numberedBadges.size >= 2) return true;
+          }
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
+
+  function isElementVisiblyShown(el) {
+    if (!el || el.nodeType !== 1 || el.isConnected === false) return false;
+    if (el.hidden === true || el.getAttribute?.('aria-hidden') === 'true') return false;
+    try {
+      if (typeof window?.getComputedStyle === 'function') {
+        const cs = window.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+      }
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (!r || r.width <= 4 || r.height <= 4) return false;
+      }
+    } catch { }
+    return true;
+  }
+
+  function hasVisibleBlockingModalOverlay() {
+    try {
+      if (typeof document?.querySelectorAll !== 'function') return false;
+      const modals = Array.from(document.querySelectorAll(
+        '[role="dialog"][aria-modal="true"], [role="alertdialog"], .settings-modal-container, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
+      ) || []);
+      for (const m of modals) {
+        if (isElementVisiblyShown(m)) return true;
+      }
+    } catch { }
+    return false;
+  }
+
   function isHostNativeCompletionOpen(editor) {
     try {
       if (!editor) return false;
-      if (editor.getAttribute?.('aria-expanded') === 'true') {
-        const ctrlId = editor.getAttribute?.('aria-controls');
-        if (!ctrlId) return true;
-        const menu = typeof document?.getElementById === 'function' ? document.getElementById(ctrlId) : null;
-        if (menu && !menu.hidden) return true;
-      }
-      if (typeof document?.querySelector === 'function') {
-        const typeahead = document.querySelector('[role="listbox"] [role="option"][aria-selected="true"], [role="option"][id^="typeahead-item-"]');
-        if (typeahead && !typeahead.closest?.('#ag-context-meter')) return true;
+      // 空框追问场景绝无 @ / 补全菜单，100% 不误杀 Tab
+      const draft = readEditorDraftText(editor);
+      if (!draft || draft.trim() === '') return false;
+      if (!/(?:^|\s)[@/][^\s]*$/.test(draft)) return false;
+      if (typeof document?.querySelectorAll === 'function') {
+        const items = Array.from(document.querySelectorAll('[role="option"][id^="typeahead-item-"]') || []);
+        for (const item of items) {
+          if (item && !item.closest?.('#ag-context-meter') && isElementVisiblyShown(item)) {
+            return true;
+          }
+        }
       }
     } catch { }
     return false;
@@ -209,13 +332,18 @@
   function findActiveVisibleComposer(targetRoute) {
     if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return null;
     const composers = Array.from(document.querySelectorAll('.surface-composer') || [])
-      .filter(c => c && !c.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container'));
+      .filter(c => (
+        c
+        && c.isConnected !== false
+        && !c.closest?.('#ag-context-meter, [role="dialog"], .settings-modal-container')
+        && !isInlineConversationToolCardInput(c)
+      ));
     if (!composers.length) return null;
 
     const activeEl = document.activeElement;
     if (activeEl) {
       const focusedComp = activeEl.closest?.('.surface-composer') || composers.find(c => c.contains?.(activeEl));
-      if (focusedComp) return focusedComp;
+      if (focusedComp && composers.includes(focusedComp)) return focusedComp;
     }
     if (targetRoute) {
       const matched = composers.find(c => {
@@ -312,12 +440,20 @@
       if (alignMod && typeof alignMod.restoreNextPromptEditorHeight === 'function') {
         alignMod.restoreNextPromptEditorHeight(nextPromptState.editorEl);
       } else if (nextPromptState.editorEl?.getAttribute?.('data-ag-np-expanded') === 'true') {
-        const origMinH = nextPromptState.editorEl.getAttribute('data-ag-np-orig-min-height') ?? '';
-        if (nextPromptState.editorEl.style) nextPromptState.editorEl.style.minHeight = origMinH;
+        const origMinH = nextPromptState.editorEl.getAttribute('data-ag-orig-inline-min-height')
+          ?? nextPromptState.editorEl.getAttribute('data-ag-np-orig-min-height')
+          ?? '';
+        if (nextPromptState.editorEl.style) {
+          if (origMinH) nextPromptState.editorEl.style.setProperty?.('min-height', origMinH);
+          else nextPromptState.editorEl.style.removeProperty?.('min-height');
+        }
         nextPromptState.editorEl.removeAttribute('data-ag-np-expanded');
         nextPromptState.editorEl.removeAttribute('data-ag-np-orig-min-height');
         nextPromptState.editorEl.removeAttribute('data-ag-np-base-height');
         nextPromptState.editorEl.removeAttribute('data-ag-np-applied-min-height');
+        if (nextPromptState.editorEl.getAttribute?.('data-ag-tfx-expanded') !== 'true') {
+          nextPromptState.editorEl.removeAttribute('data-ag-orig-inline-min-height');
+        }
       }
     } catch { }
     if (nextPromptState.anchorHostEl) {
@@ -417,7 +553,7 @@
   function isInsideBlockingOverlayEl(node) {
     if (!node || node.nodeType !== 1) return false;
     return Boolean(node.closest?.(
-      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page'
+      '[role="dialog"], [role="alertdialog"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, #ag-direct-api-guard-modal'
     ));
   }
 
@@ -429,21 +565,47 @@
     if (isOtherEditableInputEl(evTarget, targetEditor)) return false;
     if (activeEl && activeEl !== document.body && isOtherEditableInputEl(activeEl, targetEditor)) return false;
     if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
-    if (isHostNativeCompletionOpen(targetEditor)) return false;
+    if (hasVisibleBlockingModalOverlay()) return false;
+    // 空框追问场景 100% 无视任何原生补全菜单判定（空框未输入 @ / 绝无补全菜单）
     return true;
+  }
+
+  function dispatchSyntheticPaste(editor, text) {
+    try {
+      if (typeof ClipboardEvent === 'function' && typeof DataTransfer === 'function' && typeof editor?.dispatchEvent === 'function') {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', text);
+        const pasteEv = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
+        editor.dispatchEvent(pasteEv);
+        return Boolean(pasteEv.defaultPrevented);
+      }
+    } catch { }
+    return false;
   }
 
   function acceptNextPromptIntoComposer(composer = null) {
     const text = nextPromptState.suggestion;
-    const targetComp = composer || nextPromptState.composerEl;
-    if (!text || !targetComp) return false;
+    let targetComp = composer || nextPromptState.composerEl;
+    if (!text) return false;
+    // 抗宿主局部重绘：若原缓存 composer 已断连或不含连接中的编辑器，实时重解析真实主会话 composer
+    if (!targetComp || targetComp.isConnected === false || !resolveComposerEditorEl(targetComp)) {
+      targetComp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
+      if (targetComp) nextPromptState.composerEl = targetComp;
+    }
+    if (!targetComp) return false;
     const editor = resolveComposerEditorEl(targetComp);
-    if (!editor) return false;
+    if (!editor || editor.isConnected === false) return false;
+    nextPromptState.editorEl = editor;
+    const beforeDraft = readEditorDraftText(editor);
     // 严格保护已有草稿不被覆盖
-    if (readEditorDraftText(editor).trim() !== '') {
+    if (beforeDraft.trim() !== '') {
       dismissNextPromptSuggestion(true);
       return false;
     }
+    const didTextLand = () => {
+      const cur = readEditorDraftText(editor);
+      return cur !== beforeDraft && (cur.includes(text) || cur.trim() === text);
+    };
     try {
       editor.focus?.({ preventScroll: true });
       // 写入前先强制将选区折叠并锚定到目标编辑器末尾，避免外部非折叠选区导致 execCommand 失败或误选中
@@ -454,31 +616,33 @@
         if (desc && typeof desc.set === 'function') desc.set.call(editor, text);
         else editor.value = text;
       } else {
-        // 宿主编辑器（Lexical）异步更新：同步读回会是空的。任一通道被编辑器接收后就停止，
-        // 不能因为读回为空再走下一条通道，否则同一句会被插入多遍。
+        // 失焦 Lexical 100% 写入双保险：
+        // 1) 先试 execCommand('insertText')；仅当返回 true 且同步读回已包含新文本时才认为落地；
+        // 2) 若 execCommand 返回 false 或同步读回未含新文本（失焦 Lexical 异步 selection 未同步导致吞字），
+        //    立即顺序尝试 ClipboardEvent('paste') -> InputEvent('beforeinput') -> DOM 文本兜底。
         let applied = false;
         if (typeof document?.execCommand === 'function') {
           try {
-            applied = Boolean(document.execCommand('insertText', false, text));
+            const cmdOk = Boolean(document.execCommand('insertText', false, text));
+            if (cmdOk && didTextLand()) {
+              applied = true;
+            }
           } catch { applied = false; }
         }
         if (!applied) {
-          try {
-            if (typeof ClipboardEvent === 'function' && typeof DataTransfer === 'function' && typeof editor.dispatchEvent === 'function') {
-              const dt = new DataTransfer();
-              dt.setData('text/plain', text);
-              const pasteEv = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt });
-              editor.dispatchEvent(pasteEv);
-              applied = pasteEv.defaultPrevented;
-            }
-          } catch { }
+          const pastePrevented = dispatchSyntheticPaste(editor, text);
+          if (pastePrevented || didTextLand()) {
+            applied = true;
+          }
         }
         if (!applied) {
           try {
             if (typeof InputEvent === 'function' && typeof editor.dispatchEvent === 'function') {
               const biEv = new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: text, inputType: 'insertText' });
               editor.dispatchEvent(biEv);
-              applied = biEv.defaultPrevented;
+              if (biEv.defaultPrevented || didTextLand()) {
+                applied = true;
+              }
             }
           } catch { }
         }
@@ -492,11 +656,35 @@
             }
           } catch { }
         }
-        // 下一帧再核对：编辑器确实没收到时才兜底写一次，同时确保选区保持末尾折叠态
+        // 下一帧保底复核：若 Lexical 异步 reconcile 把刚填的字洗空且用户尚未手动清空/发送，自动补发一次 paste + 折叠句尾光标
+        let userMutatedOrSent = false;
+        const markUserMutated = (ev) => {
+          const it = String(ev?.inputType || '');
+          if (it.startsWith('delete') || ev?.type === 'click' || ev?.key === 'Enter' || ev?.key === 'Backspace' || ev?.key === 'Delete') {
+            userMutatedOrSent = true;
+          }
+        };
+        try {
+          editor.addEventListener?.('beforeinput', markUserMutated, true);
+          editor.addEventListener?.('keydown', markUserMutated, true);
+        } catch { }
         const verifyLater = () => {
           try {
-            if (readEditorDraftText(editor).trim() === '' && nextPromptState.metrics.lastAcceptedText === text) {
-              editor.textContent = text;
+            editor.removeEventListener?.('beforeinput', markUserMutated, true);
+            editor.removeEventListener?.('keydown', markUserMutated, true);
+            if (!editor.isConnected || userMutatedOrSent) return;
+            if (nextPromptState.metrics.lastAcceptedText === text && readEditorDraftText(editor).trim() === '') {
+              editor.focus?.({ preventScroll: true });
+              placeCaretAtEnd(editor);
+              const pasted = dispatchSyntheticPaste(editor, text);
+              if (!pasted && readEditorDraftText(editor).trim() === '') {
+                editor.textContent = text;
+                try {
+                  editor.dispatchEvent?.(typeof InputEvent === 'function'
+                    ? new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' })
+                    : { type: 'input', target: editor });
+                } catch { }
+              }
               placeCaretAtEnd(editor);
               return;
             }
@@ -506,12 +694,19 @@
             }
           } catch { }
         };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(verifyLater));
-        else setTimeout(verifyLater, 32);
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(verifyLater);
+        else setTimeout(verifyLater, 16);
         placeCaretAtEnd(editor);
         nextPromptState.metrics.acceptedCount += 1;
         nextPromptState.metrics.lastAcceptedText = text;
         dismissNextPromptSuggestion(true);
+        // 触发非阻塞晶化采纳扫光反馈（若可用）
+        try {
+          if (typeof typingFxCtrl !== 'undefined' && typingFxCtrl && typeof typingFxCtrl.triggerAcceptSweep === 'function') {
+            const afterCaret = typingFxCtrl.getCaretSnapshot?.(editor) || null;
+            typingFxCtrl.triggerAcceptSweep(editor, null, afterCaret, text);
+          }
+        } catch { }
         return true;
       }
       // textarea / input：原生 value 写入后派发 input，让宿主同步状态
@@ -546,8 +741,7 @@
     try { nextPromptState.ghostEl?.removeAttribute?.('data-ag-np-accepting'); } catch { }
   }
 
-  // 按 Tab 接受：播放 B 点阵把候选组出来，完成后写成可编辑草稿；减少动态效果或组件不可用时直接写入
-  // 组字舞台：整个输入框外框（点阵山峰从输入框底边升起）；取不到就用幽灵层
+  // 按 Tab 接受：0ms 立即同步将预测文字原子写入编辑器并聚焦句尾，彻底消除粒子动画延迟期间被宿主重绘/路由抖动/快速回车吞字的风险
   function resolveComposerStageEl(composer, ghost) {
     try {
       const box = composer?.closest?.('[class*="rounded"]') || composer;
@@ -559,54 +753,22 @@
 
   function beginAcceptNextPrompt(composer) {
     const text = nextPromptState.suggestion;
-    if (!text || !composer) return false;
-    const targetEd = resolveComposerEditorEl(composer);
+    if (!text) return false;
+    let liveComp = composer || nextPromptState.composerEl;
+    if (!liveComp || liveComp.isConnected === false || !resolveComposerEditorEl(liveComp)) {
+      liveComp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
+      if (liveComp) nextPromptState.composerEl = liveComp;
+    }
+    if (!liveComp) return false;
+    if (nextPromptState.accepting) {
+      cancelNextPromptAccepting();
+    }
+    const targetEd = resolveComposerEditorEl(liveComp);
     try {
       targetEd?.focus?.({ preventScroll: true });
       if (targetEd) placeCaretAtEnd(targetEd);
     } catch { }
-    if (nextPromptState.accepting) {
-      // 动画进行中再按 Tab：立即落成草稿
-      cancelNextPromptAccepting();
-      return acceptNextPromptIntoComposer(composer);
-    }
-    const ghost = nextPromptState.ghostEl;
-    const textEl = nextPromptState.ghostTextEl;
-    const pMod = typeof window !== 'undefined' ? window.AGNextPromptParticles : null;
-    let reduced = false;
-    try { reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches); } catch { }
-    if (!ghost || !textEl || reduced || !pMod || typeof pMod.startParticleCompose !== 'function') {
-      return acceptNextPromptIntoComposer(composer);
-    }
-    const routeId = state.route || null;
-    if (nextPromptState.tabHintEl) nextPromptState.tabHintEl.hidden = true;
-    ghost.setAttribute?.('data-ag-np-accepting', 'true');
-    const acc = { text, routeId, composer, controller: null };
-    nextPromptState.accepting = acc;
-    nextPromptState.particleText = text;
-    acc.controller = pMod.startParticleCompose({
-      document,
-      window,
-      ghostEl: ghost,
-      textEl,
-      text,
-      stageEl: resolveComposerStageEl(composer, ghost),
-      // 交接对齐用：真实可编辑草稿元素（字体 / 字号 / 行高 / 颜色 / 坐标以它为准）
-      editorEl: resolveComposerEditorEl(composer),
-      onDone: () => {
-        if (nextPromptState.accepting !== acc) return;
-        nextPromptState.accepting = null;
-        // 动画期间切会话、建议被撤销或已有新输入：不写入
-        if ((state.route || null) !== routeId || nextPromptState.suggestion !== text) return;
-        acceptNextPromptIntoComposer(composer);
-      }
-    });
-    nextPromptState.particleComposer = acc.controller;
-    if (!acc.controller) {
-      nextPromptState.accepting = null;
-      return acceptNextPromptIntoComposer(composer);
-    }
-    return true;
+    return acceptNextPromptIntoComposer(liveComp);
   }
 
   function renderNextPromptGhost(composer, suggestionText) {
@@ -1188,12 +1350,20 @@
     };
     const onKeyDown = (e) => {
       if (!nextPromptState.suggestion) return;
-      const comp = nextPromptState.composerEl;
       const ghost = nextPromptState.ghostEl;
-      if (!comp || comp.isConnected === false) return;
       if (!ghost || ghost.hidden) return;
-      const editor = resolveComposerEditorEl(comp);
-      if (!editor) return;
+      // 抗宿主 React 局部重绘：若缓存的 composerEl/editorEl 已断连，立即实时重解析真实主会话 composer
+      let comp = nextPromptState.composerEl;
+      let editor = comp && comp.isConnected !== false ? resolveComposerEditorEl(comp) : null;
+      if (!comp || comp.isConnected === false || !editor || editor.isConnected === false) {
+        comp = findActiveVisibleComposer(nextPromptState.routeId || state.route || null);
+        editor = comp ? resolveComposerEditorEl(comp) : null;
+        if (comp && editor) {
+          nextPromptState.composerEl = comp;
+          nextPromptState.editorEl = editor;
+        }
+      }
+      if (!comp || !editor || editor.isConnected === false) return;
       if (e.key === 'Escape') {
         if (!canSafelyInterceptGlobalKeyForNextPrompt(e, editor)) return;
         e.preventDefault?.();
@@ -1222,12 +1392,14 @@
         nextPromptState.metrics.lastAcceptedText = '';
       }
     };
+    // 升级至最顶层 window 捕获阶段拦截 keydown（无 window.addEventListener 时回退 document），确保先于宿主一切快捷键与浏览器默认焦点移动抢占 Tab
+    const keyTarget = (typeof window !== 'undefined' && typeof window.addEventListener === 'function') ? window : document;
     document.addEventListener('compositionstart', onCompStart, true);
     document.addEventListener('compositionend', onCompEnd, true);
     document.addEventListener('input', onInput, true);
     document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('focusin', onFocusIn, true);
-    document.addEventListener('keydown', onKeyDown, true);
+    keyTarget.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onClickSend, true);
     activeDisposers.add(() => {
       try {
@@ -1236,7 +1408,7 @@
         document.removeEventListener('input', onInput, true);
         document.removeEventListener('focusout', onFocusOut, true);
         document.removeEventListener('focusin', onFocusIn, true);
-        document.removeEventListener('keydown', onKeyDown, true);
+        keyTarget.removeEventListener('keydown', onKeyDown, true);
         document.removeEventListener('click', onClickSend, true);
       } catch { }
     });
