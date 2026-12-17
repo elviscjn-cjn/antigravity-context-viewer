@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Hazır (Yerel Motor {ver}, Python gerekmez)",
   "rehydrate.err.missingNativeBinary": "Yerel motor komutu kayıtlı ancak ikili kopya eksik. Onarmak için Etkinleştir seçeneğine tıklayın.",
-  "rehydrate.err.nativeProbeFailed": "Yerel motor öz denetimi başarısız oldu. İkili dosyaya izin verin veya Python 3.10+ kurup tekrar deneyin."
+  "rehydrate.err.nativeProbeFailed": "Yerel motor öz denetimi başarısız oldu. İkili dosyaya izin verin veya Python 3.10+ kurup tekrar deneyin.",
+  "ns.workStepsI18n.title": "Canlı Çalışma Adımlarını ve Düşünceleri Çevir",
+  "ns.workStepsI18n.desc": "Sohbetteki Thought / Running / Ran adımlarını ve açılan düşünce metinlerini otomatik olarak Çinceye çevirir, yeni sohbetleri Çince adım yazmaya yönlendirirken dosya adlarını ve kodu korur.",
+  "compactRightPane.popoverMoreSuffix": "daha",
+  "compactRightPane.popoverCollapseMore": "Daha az göster"
 }

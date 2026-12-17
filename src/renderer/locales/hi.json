@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ तैयार (नेटिव इंजन {ver}, Python की आवश्यकता नहीं)",
   "rehydrate.err.missingNativeBinary": "नेटिव इंजन कमांड पंजीकृत है, लेकिन बाइनरी प्रति अनुपस्थित है. मरम्मत के लिए सक्षम करें.",
-  "rehydrate.err.nativeProbeFailed": "नेटिव इंजन स्व-जांच विफल रही. बाइनरी को अनुमति दें या Python 3.10+ इंस्टॉल करके पुनः प्रयास करें."
+  "rehydrate.err.nativeProbeFailed": "नेटिव इंजन स्व-जांच विफल रही. बाइनरी को अनुमति दें या Python 3.10+ इंस्टॉल करके पुनः प्रयास करें.",
+  "ns.workStepsI18n.title": "लाइव कार्य चरण और विचार प्रक्रिया अनुवाद",
+  "ns.workStepsI18n.desc": "चैट में Thought / Running / Ran जैसे लाइव चरणों और विस्तृत विचारों का स्वतः चीनी में अनुवाद करता है और नई चैट को चीनी चरण लिखने का मार्गदर्शन देता है, फ़ाइल नाम और कोड सुरक्षित रखते हुए.",
+  "compactRightPane.popoverMoreSuffix": "और",
+  "compactRightPane.popoverCollapseMore": "कम दिखाएं"
 }

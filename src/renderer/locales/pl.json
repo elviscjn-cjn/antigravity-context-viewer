@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Gotowy (Silnik natywny {ver}, bez Pythona)",
   "rehydrate.err.missingNativeBinary": "Polecenie silnika natywnego jest zarejestrowane, ale brakuje kopii binarnej. Kliknij Włącz, aby naprawić.",
-  "rehydrate.err.nativeProbeFailed": "Autotest silnika natywnego nie powiódł się. Zezwól na plik lub zainstaluj Python 3.10+ i spróbuj ponownie."
+  "rehydrate.err.nativeProbeFailed": "Autotest silnika natywnego nie powiódł się. Zezwól na plik lub zainstaluj Python 3.10+ i spróbuj ponownie.",
+  "ns.workStepsI18n.title": "Tłumaczenie kroków pracy i toku myślenia na żywo",
+  "ns.workStepsI18n.desc": "Automatycznie tłumaczy bieżące kroki Thought / Running / Ran oraz rozwinięte przemyślenia na język chiński i kieruje nowe czaty do zapisu kroków po chińsku z zachowaniem nazw plików i kodu.",
+  "compactRightPane.popoverMoreSuffix": "więcej",
+  "compactRightPane.popoverCollapseMore": "Pokaż mniej"
 }

@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Bereit (Native Engine {ver}, kein Python nötig)",
   "rehydrate.err.missingNativeBinary": "Der Native-Engine-Befehl ist registriert, aber die Binärkopie fehlt. Zum Reparieren aktivieren.",
-  "rehydrate.err.nativeProbeFailed": "Selbsttest der Native Engine fehlgeschlagen. Programm freigeben oder Python 3.10+ installieren."
+  "rehydrate.err.nativeProbeFailed": "Selbsttest der Native Engine fehlgeschlagen. Programm freigeben oder Python 3.10+ installieren.",
+  "ns.workStepsI18n.title": "Live-Arbeitsschritte & Denkprozesse übersetzen",
+  "ns.workStepsI18n.desc": "Übersetzt Live-Schritte wie Thought / Running / Ran und aufgeklappte Denkabschnitte automatisch ins Chinesische und steuert neue Chats auf chinesische Schritte, während Dateinamen und Code unverändert bleiben.",
+  "compactRightPane.popoverMoreSuffix": "weitere",
+  "compactRightPane.popoverCollapseMore": "Weniger anzeigen"
 }

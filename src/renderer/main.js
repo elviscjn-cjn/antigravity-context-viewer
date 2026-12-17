@@ -40432,6 +40432,10 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (savedCodeCollapse !== undefined) {
           applyCodeCollapsePrefs({ enabled: savedCodeCollapse === true }, { persist: false, syncUi: false });
         }
+        const savedWorkStepsTranslate = settingsRes.workStepsTranslateEnabled ?? settingsRes.uiPreferences?.workStepsTranslateEnabled;
+        if (savedWorkStepsTranslate !== undefined && typeof setWorkStepsTranslateEnabled === 'function') {
+          setWorkStepsTranslateEnabled(savedWorkStepsTranslate !== false, { persist: false, syncRule: false, syncUi: false });
+        }
         const savedTurnBranch = settingsRes.turnBranchEnabled ?? settingsRes.uiPreferences?.turnBranchEnabled;
         if (savedTurnBranch !== undefined) {
           setTurnBranchEnabled(savedTurnBranch === true, { persist: false });
@@ -41413,6 +41417,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   /* @INSERT_CONTEXT_MENU_HUB_MODULE */
   /* @INSERT_SIDEBAR_STATUS_MODULE */
   /* @INSERT_CODE_BLOCK_COLLAPSE_MODULE */
+  /* @INSERT_WORK_STEPS_TRANSLATOR_MODULE */
   const COMPOSER_GLOW_MOD = (typeof globalThis !== 'undefined' && globalThis.AGComposerGlow)
     || (typeof window !== 'undefined' && window.AGComposerGlow)
     || null;
@@ -41421,6 +41426,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     || null;
   const CODE_BLOCK_COLLAPSE_MOD = (typeof globalThis !== 'undefined' && globalThis.AGCodeBlockCollapse)
     || (typeof window !== 'undefined' && window.AGCodeBlockCollapse)
+    || null;
+  const WORK_STEPS_TRANSLATOR_MOD = (typeof globalThis !== 'undefined' && globalThis.AGWorkStepsTranslator)
+    || (typeof window !== 'undefined' && window.AGWorkStepsTranslator)
     || null;
   const SESSION_EXPORT_MOD = (typeof globalThis !== 'undefined' && globalThis.AGSessionExport)
     || (typeof window !== 'undefined' && window.AGSessionExport)
@@ -41790,6 +41798,120 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     };
     activeDisposers.add(disposeCodeBlockCollapseHook);
     earlyDisposeHooks.push(disposeCodeBlockCollapseHook);
+  }
+  const WORK_STEPS_TRANSLATE_STORAGE_KEY = 'ag_work_steps_translate_enabled';
+  let workStepsTranslatorCtrl = null;
+  let workStepsTranslateEnabled = (() => {
+    try {
+      const boot = getBootSettingsSnapshot();
+      const bootWs = boot?.workStepsTranslateEnabled ?? boot?.uiPreferences?.workStepsTranslateEnabled;
+      if (typeof bootWs === 'boolean') return bootWs;
+    } catch { }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const stored = localStorage.getItem(WORK_STEPS_TRANSLATE_STORAGE_KEY);
+        if (stored === 'false') return false;
+        if (stored === 'true') return true;
+      }
+    } catch { }
+    return true;
+  })();
+  async function invokeWorkStepsBridge(routePath, ipcMethodName, payload) {
+    const ipcFn = typeof window?.contextMeterAPI?.[ipcMethodName] === 'function'
+      ? () => window.contextMeterAPI[ipcMethodName](payload)
+      : null;
+    if (ipcFn) {
+      try {
+        const res = await ipcFn();
+        if (res && typeof res === 'object') return res;
+      } catch { }
+    }
+    if (typeof hasLiveHttpBridge === 'function' && hasLiveHttpBridge()) {
+      try {
+        const httpRes = await fetch(resolveLiveHttpUrl(routePath), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload || {})
+        });
+        if (httpRes.status === 404 && ipcFn) {
+          return await ipcFn();
+        }
+        return httpRes.ok ? await httpRes.json() : { ok: false, error: `HTTP ${httpRes.status}` };
+      } catch (e) {
+        if (ipcFn) {
+          try { return await ipcFn(); } catch { }
+        }
+        return { ok: false, error: e?.message || 'live_http_failed' };
+      }
+    }
+    if (typeof hasHostTransport === 'function' && hasHostTransport()) {
+      try { return await invokeHostTransport(routePath, payload || {}); } catch { }
+    }
+    return { ok: false, translations: {}, source: 'unavailable' };
+  }
+  const translateWorkStepsBridge = (payload) => invokeWorkStepsBridge('/translate-work-steps', 'translateWorkSteps', payload);
+  const syncWorkStepsRuleBridge = (enabledVal) => invokeWorkStepsBridge('/sync-work-steps-rule', 'syncWorkStepsRule', { enabled: Boolean(enabledVal) });
+  const mountWorkStepsTranslatorCtrl = () => {
+    if (!WORK_STEPS_TRANSLATOR_MOD || typeof WORK_STEPS_TRANSLATOR_MOD.createWorkStepsTranslatorController !== 'function') return null;
+    if (workStepsTranslatorCtrl) {
+      try { workStepsTranslatorCtrl.setEnabled(workStepsTranslateEnabled === true); } catch { }
+      return workStepsTranslatorCtrl;
+    }
+    workStepsTranslatorCtrl = WORK_STEPS_TRANSLATOR_MOD.createWorkStepsTranslatorController({
+      document: typeof document !== 'undefined' ? document : null,
+      window: typeof window !== 'undefined' ? window : null,
+      enabled: workStepsTranslateEnabled === true,
+      getClientLanguage: () => (selectedClientLanguage || (currentChineseEnabled ? 'zh-CN' : 'en')),
+      getPanelLanguage: () => currentPanelLanguage || 'zh-CN',
+      getTargetLang: () => (typeof WORK_STEPS_TRANSLATOR_MOD?.resolveWorkStepsTargetLang === 'function'
+        ? WORK_STEPS_TRANSLATOR_MOD.resolveWorkStepsTargetLang(currentPanelLanguage)
+        : 'zh-CN'),
+      translateBatch: (payload) => translateWorkStepsBridge(payload)
+    });
+    try { workStepsTranslatorCtrl.start(); } catch { }
+    return workStepsTranslatorCtrl;
+  };
+  const setWorkStepsTranslateEnabled = (nextEnabled, opts = {}) => {
+    const next = nextEnabled !== false;
+    workStepsTranslateEnabled = next;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(WORK_STEPS_TRANSLATE_STORAGE_KEY, next ? 'true' : 'false');
+      }
+    } catch { }
+    if (opts.persist === true && (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge())) {
+      void saveSettingsPayloadBridge({
+        workStepsTranslateEnabled: next,
+        uiPreferences: { workStepsTranslateEnabled: next }
+      });
+    }
+    if (next) {
+      if (workStepsTranslatorCtrl) {
+        try { workStepsTranslatorCtrl.setEnabled(true); } catch { }
+      } else {
+        mountWorkStepsTranslatorCtrl();
+      }
+    } else if (workStepsTranslatorCtrl) {
+      try { workStepsTranslatorCtrl.setEnabled(false); } catch { }
+    }
+    if (opts.syncRule === true) {
+      void syncWorkStepsRuleBridge(next).catch(() => {});
+    }
+    if (opts.syncUi !== false) {
+      try { syncHostSettingsUi(); } catch { }
+    }
+    return workStepsTranslateEnabled;
+  };
+  if (WORK_STEPS_TRANSLATOR_MOD && typeof WORK_STEPS_TRANSLATOR_MOD.createWorkStepsTranslatorController === 'function') {
+    if (workStepsTranslateEnabled === true) {
+      mountWorkStepsTranslatorCtrl();
+    }
+    const disposeWorkStepsTranslatorHook = () => {
+      try { workStepsTranslatorCtrl?.dispose?.(); } catch { }
+      workStepsTranslatorCtrl = null;
+    };
+    activeDisposers.add(disposeWorkStepsTranslatorHook);
+    earlyDisposeHooks.push(disposeWorkStepsTranslatorHook);
   }
   async function invokeSessionExportMetaBridge(sessionId) {
     try {
@@ -45037,6 +45159,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             footerContrast,
             capsuleMetricFontSize,
             nextPromptEnabled: Boolean(nextPromptEnabled),
+            workStepsTranslateEnabled: workStepsTranslateEnabled !== false,
             autoCompactEnabled: Boolean(autoCompactEnabled),
             antiSilenceNudgeEnabled: Boolean(ndEnabled),
             autoCompactThreshold: Number(autoCompactThreshold || 85),
@@ -45092,6 +45215,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               sidebarQuickPinEnabled: buildSwFb('sidebarQuickPinEnabled', sidebarQuickPinEnabled),
               sidebarAccountWidgetEnabled: buildSwFb('sidebarAccountWidgetEnabled', sidebarAccountWidgetEnabled),
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
+              workStepsTranslateEnabled: buildSwFb('workStepsTranslateEnabled', workStepsTranslateEnabled),
               autoCompactEnabled: {
                 busy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
                 tone: (compactPrefsEditInFlight || isRehydrateBusy) ? 'busy' : 'idle',
@@ -45599,6 +45723,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         }
         if (key === 'codeCollapseEnabled') {
           applyCodeCollapsePrefs({ enabled: Boolean(value) }, { persist: true });
+          return;
+        }
+        if (key === 'workStepsTranslateEnabled') {
+          const prev = workStepsTranslateEnabled;
+          void persistBooleanPreferenceToggle({
+            payloadKey: 'workStepsTranslateEnabled',
+            next: Boolean(value),
+            prev,
+            checkboxEl: null,
+            statusId: '',
+            localStorageKey: WORK_STEPS_TRANSLATE_STORAGE_KEY,
+            onApplyState: (val) => { setWorkStepsTranslateEnabled(val, { persist: false, syncRule: true, syncUi: false }); },
+            onUiSync: () => { syncHostSettingsUi(); }
+          });
           return;
         }
         if (key === 'codeCollapseThresholdLines') {
@@ -69871,6 +70009,20 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       },
       mount: () => {
         mountProjectMemory();
+      }
+    });
+
+    // 注册 3.98：实时工作步骤与思考过程汉化
+    pluginToggleGate.register('work-steps-translator', {
+      order: 39.8,
+      dispose: () => {
+        try { workStepsTranslatorCtrl?.dispose?.(); } catch { }
+        workStepsTranslatorCtrl = null;
+      },
+      mount: () => {
+        if (workStepsTranslateEnabled === true) {
+          try { mountWorkStepsTranslatorCtrl(); } catch { }
+        }
       }
     });
 

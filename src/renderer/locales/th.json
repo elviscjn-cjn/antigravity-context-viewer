@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ พร้อมใช้งาน (เอนจินเนทีฟ {ver} ไม่ต้องใช้ Python)",
   "rehydrate.err.missingNativeBinary": "ลงทะเบียนคำสั่งเอนจินเนทีฟแล้วแต่ไม่พบไฟล์ไบนารี คลิกเปิดใช้งานเพื่อซ่อมแซม",
-  "rehydrate.err.nativeProbeFailed": "การตรวจสอบเอนจินเนทีฟไม่ผ่าน โปรดอนุญาตไฟล์หรือติดตั้ง Python 3.10+ แล้วลองใหม่"
+  "rehydrate.err.nativeProbeFailed": "การตรวจสอบเอนจินเนทีฟไม่ผ่าน โปรดอนุญาตไฟล์หรือติดตั้ง Python 3.10+ แล้วลองใหม่",
+  "ns.workStepsI18n.title": "แปลขั้นตอนการทำงานและความคิดแบบเรียลไทม์",
+  "ns.workStepsI18n.desc": "แปลขั้นตอน Thought / Running / Ran และข้อความความคิดที่ขยายออกเป็นภาษาจีนโดยอัตโนมัติ พร้อมแนะนำแชทใหม่ให้แสดงขั้นตอนเป็นภาษาจีนโดยคงชื่อไฟล์และโค้ดไว้ตามเดิม.",
+  "compactRightPane.popoverMoreSuffix": "เพิ่มเติม",
+  "compactRightPane.popoverCollapseMore": "ย่อลง"
 }

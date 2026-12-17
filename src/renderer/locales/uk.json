@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Готово (Нативний рушій {ver}, без Python)",
   "rehydrate.err.missingNativeBinary": "Команду нативного рушія зареєстровано, але копія бінарного файлу відсутня. Натисніть Увімкнути для відновлення.",
-  "rehydrate.err.nativeProbeFailed": "Самоперевірка нативного рушія не пройшла. Дозвольте файл або встановіть Python 3.10+ і спробуйте знову."
+  "rehydrate.err.nativeProbeFailed": "Самоперевірка нативного рушія не пройшла. Дозвольте файл або встановіть Python 3.10+ і спробуйте знову.",
+  "ns.workStepsI18n.title": "Переклад робочих кроків і перебігу думок наживо",
+  "ns.workStepsI18n.desc": "Автоматично перекладає кроки Thought / Running / Ran та розгорнуті міркування китайською і спрямовує нові чати виводити кроки китайською, зберігаючи назви файлів і код без змін.",
+  "compactRightPane.popoverMoreSuffix": "ще",
+  "compactRightPane.popoverCollapseMore": "Згорнути"
 }

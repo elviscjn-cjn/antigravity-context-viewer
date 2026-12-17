@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Gereed (Native engine {ver}, geen Python nodig)",
   "rehydrate.err.missingNativeBinary": "Het native engine-commando is geregistreerd, maar de binaire kopie ontbreekt. Klik op Inschakelen om te herstellen.",
-  "rehydrate.err.nativeProbeFailed": "Zelftest van de native engine mislukt. Sta het bestand toe of installeer Python 3.10+ en probeer opnieuw."
+  "rehydrate.err.nativeProbeFailed": "Zelftest van de native engine mislukt. Sta het bestand toe of installeer Python 3.10+ en probeer opnieuw.",
+  "ns.workStepsI18n.title": "Live werkstappen en denkprocessen vertalen",
+  "ns.workStepsI18n.desc": "Vertaalt live stappen zoals Thought / Running / Ran en uitgeklapte gedachten automatisch naar het Chinees en stuurt nieuwe chats op Chinese stappen terwijl bestandsnamen en code ongewijzigd blijven.",
+  "compactRightPane.popoverMoreSuffix": "meer",
+  "compactRightPane.popoverCollapseMore": "Minder tonen"
 }

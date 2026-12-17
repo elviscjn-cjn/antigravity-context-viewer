@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ Prêt (Moteur natif {ver}, sans Python)",
   "rehydrate.err.missingNativeBinary": "La commande du moteur natif est enregistrée, mais le binaire est manquant. Cliquez sur Activer pour réparer.",
-  "rehydrate.err.nativeProbeFailed": "Échec de la vérification du moteur natif. Autorisez le binaire ou installez Python 3.10+ et réessayez."
+  "rehydrate.err.nativeProbeFailed": "Échec de la vérification du moteur natif. Autorisez le binaire ou installez Python 3.10+ et réessayez.",
+  "ns.workStepsI18n.title": "Traduire les étapes de travail et réflexions en direct",
+  "ns.workStepsI18n.desc": "Traduit automatiquement en chinois les étapes Thought / Running / Ran et les pensées dépliées, tout en guidant les nouvelles conversations à afficher des étapes en chinois en préservant noms de fichiers et code.",
+  "compactRightPane.popoverMoreSuffix": "autres",
+  "compactRightPane.popoverCollapseMore": "Réduire"
 }

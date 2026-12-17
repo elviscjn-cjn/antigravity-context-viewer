@@ -6076,5 +6076,9 @@
   },
   "rehydrate.state.nativeOk": "✔ جاهز (المحرك الأصلي {ver}، لا حاجة إلى Python)",
   "rehydrate.err.missingNativeBinary": "أمر المحرك الأصلي مسجل، لكن نسخة الملف التنفيذي مفقودة. انقر تفعيل لإصلاحه.",
-  "rehydrate.err.nativeProbeFailed": "فشل الفحص الذاتي للمحرك الأصلي. اسمح بالبرنامج أو ثبّت Python 3.10+ وحاول مجدداً."
+  "rehydrate.err.nativeProbeFailed": "فشل الفحص الذاتي للمحرك الأصلي. اسمح بالبرنامج أو ثبّت Python 3.10+ وحاول مجدداً.",
+  "ns.workStepsI18n.title": "ترجمة خطوات العمل المباشرة وسجل التفكير",
+  "ns.workStepsI18n.desc": "تترجم تلقائيا خطوات Thought وRunning وRan ومقاطع التفكير الموسعة إلى الصينية وتوجه المحادثات الجديدة لإخراج خطوات صينية مع حفظ أسماء الملفات والأكواد كما هي.",
+  "compactRightPane.popoverMoreSuffix": "المزيد",
+  "compactRightPane.popoverCollapseMore": "عرض أقل"
 }

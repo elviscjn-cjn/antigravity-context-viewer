@@ -1035,6 +1035,7 @@
 
   function isSafeToolStepActionLabel(el) {
     if (!el || el.nodeType !== 1) return false;
+    if (el.hasAttribute && el.hasAttribute('data-ag-ws-i18n')) return false;
     var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
     if (tag !== 'SPAN' && tag !== 'BUTTON' && tag !== 'DIV' && tag !== 'LABEL') return false;
     // 仅允许纯文本叶子或单层文本包装节点，避免命中复合内容容器
@@ -1051,6 +1052,7 @@
     var insideToolOrAssistant = false;
     while (cur && steps < 32) {
       if (cur.nodeType === 1) {
+        if (cur.hasAttribute && cur.hasAttribute('data-ag-ws-i18n')) return false;
         if (hasProtectedCoreOwnMarkers(cur, true)) return false;
         var cTag = cur.tagName ? String(cur.tagName).toUpperCase() : '';
         if (cur !== el && (
@@ -1063,10 +1065,19 @@
         }
         var dtid = cur.getAttribute ? (cur.getAttribute('data-testid') || '') : '';
         var dRole = cur.getAttribute ? (cur.getAttribute('data-role') || '') : '';
-        if (dtid === 'mcp-tool-step' || dRole === 'assistant' || (dtid && /tool|step|action/i.test(dtid))) {
+        var bSide = cur.getAttribute ? (cur.getAttribute('data-bubble-side') || '') : '';
+        if (
+          dtid === 'mcp-tool-step' ||
+          dtid === 'agent-response' ||
+          dtid === 'assistant-message' ||
+          dtid === 'worked-for-collapsible' ||
+          bSide === 'left' ||
+          dRole === 'assistant' ||
+          (dtid && /tool|step|action/i.test(dtid))
+        ) {
           insideToolOrAssistant = true;
         }
-        if (dRole === 'user' || dtid === 'user-message-content') return false;
+        if (dRole === 'user' || bSide === 'right' || dtid === 'user-message-content' || dtid === 'user-message' || dtid === 'user-input-step') return false;
         var cls = typeof cur.className === 'string' ? cur.className : '';
         if (cls && (IGNORED_CLASS_CS_RE.test(cls) || PROTECTED_CLASS_CI_RE.test(cls))) {
           return false;
@@ -1083,7 +1094,15 @@
     if (!cur || cur.nodeType !== 1 || !cur.getAttribute) return false;
     var dRole = cur.getAttribute('data-role') || '';
     var dtid = cur.getAttribute('data-testid') || '';
-    if (dRole === 'assistant' || dtid === 'mcp-tool-step') {
+    var bSide = cur.getAttribute('data-bubble-side') || '';
+    if (
+      dRole === 'assistant' ||
+      dtid === 'mcp-tool-step' ||
+      dtid === 'agent-response' ||
+      dtid === 'assistant-message' ||
+      dtid === 'worked-for-collapsible' ||
+      bSide === 'left'
+    ) {
       return !hasProtectedCoreOwnMarkers(cur, true);
     }
     return false;
@@ -1393,6 +1412,7 @@
     var inAssistantScope = false;
     while (cur && depth < 64) {
       if (cur.nodeType === 1) {
+        if (cur.hasAttribute && cur.hasAttribute('data-ag-ws-i18n')) return 1;
         if (hasProtectedCoreOwnMarkers(cur, cur !== el)) return 1;
         if (!menuOpt && cur.getAttribute && cur.getAttribute('data-testid') === 'menu-option-label') {
           menuOpt = cur;
@@ -1426,6 +1446,7 @@
     var ancestorSafeBar = ancestorState === 2;
     var ancestorAssistantScope = ancestorState === 3;
     if (!el || el.nodeType !== 1) return ancestorSafeBar ? 2 : (ancestorAssistantScope ? 3 : 0);
+    if (el.hasAttribute && el.hasAttribute('data-ag-ws-i18n')) return 1;
     if (hasProtectedCoreOwnMarkers(el, false)) return 1;
     if (isSafeToolStepActionLabel(el)) return 2;
     if (el.getAttribute && el.getAttribute('data-testid') === 'menu-option-label') {
