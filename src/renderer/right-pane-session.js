@@ -1373,10 +1373,91 @@
       }
     };
 
+    let lastClickedIndicator = null;
+
+    const isIndicatorVisible = (ind) => {
+      if (!ind || ind.isConnected === false) return false;
+      try {
+        if (typeof ind.getBoundingClientRect === 'function') {
+          const r = ind.getBoundingClientRect();
+          if (r && (r.width > 0 || r.height > 0)) return true;
+        }
+      } catch { }
+      return !ind.hidden;
+    };
+
+    const resolveTriggerForPanel = (panel) => {
+      if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+      const allIndicators = Array.from(doc.querySelectorAll('[data-testid="context-usage-indicator"]'));
+      if (allIndicators.length === 0) return null;
+      const visibleIndicators = allIndicators.filter(isIndicatorVisible);
+      const candidates = visibleIndicators.length > 0 ? visibleIndicators : allIndicators;
+
+      // 1. 优先匹配 aria-controls 明确指向 panel 或其 Popper 祖先的触发器
+      const ancestorIds = new Set();
+      let cur = panel;
+      for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
+        if (cur.id) ancestorIds.add(cur.id);
+        cur = cur.parentElement;
+      }
+      if (ancestorIds.size > 0) {
+        const byCtrl = candidates.find(ind => {
+          const cid = ind.getAttribute?.('aria-controls');
+          return Boolean(cid && ancestorIds.has(cid));
+        });
+        if (byCtrl) return byCtrl;
+      }
+
+      const openIndicators = candidates.filter(ind => (
+        ind.getAttribute?.('aria-expanded') === 'true'
+        || ind.getAttribute?.('data-state') === 'open'
+      ));
+
+      // 2. 优先最近一次用户点击的指示器（前提是未与其他明确打开的指示器冲突）
+      if (lastClickedIndicator && lastClickedIndicator.isConnected && candidates.includes(lastClickedIndicator)) {
+        const clickedExplicitClosed = (
+          lastClickedIndicator.getAttribute?.('aria-expanded') === 'false'
+          || lastClickedIndicator.getAttribute?.('data-state') === 'closed'
+        );
+        if (!clickedExplicitClosed || openIndicators.length === 0 || openIndicators.includes(lastClickedIndicator)) {
+          return lastClickedIndicator;
+        }
+      }
+
+      // 3. 若唯一一个指示器处于打开态，直接返回
+      if (openIndicators.length === 1) return openIndicators[0];
+
+      // 4. 按面板（或其定位外框）与各指示器的几何距离选最近者
+      const refBox = panel.closest?.('[data-radix-popper-content-wrapper]') || panel;
+      const panelRect = typeof refBox?.getBoundingClientRect === 'function' ? refBox.getBoundingClientRect() : null;
+      const pool = openIndicators.length > 0 ? openIndicators : candidates;
+      if (panelRect && (panelRect.width > 0 || panelRect.height > 0)) {
+        const pcx = panelRect.left + panelRect.width * 0.5;
+        const pcy = panelRect.top + panelRect.height * 0.5;
+        let best = pool[0];
+        let bestDist = Infinity;
+        for (const ind of pool) {
+          const ir = typeof ind.getBoundingClientRect === 'function' ? ind.getBoundingClientRect() : null;
+          if (!ir) continue;
+          const icx = ir.left + ir.width * 0.5;
+          const icy = ir.top + ir.height * 0.5;
+          // 衡量水平中心差 + 面板上下边界到指示器的最短垂直间距
+          const dy = Math.min(Math.abs(panelRect.top - ir.bottom), Math.abs(panelRect.bottom - ir.top), Math.abs(pcy - icy));
+          const dist = Math.hypot(pcx - icx, dy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = ind;
+          }
+        }
+        return best;
+      }
+      return pool[0] || null;
+    };
+
     const mountEntryIntoPanel = () => {
-      if (disposed || !enabled || !doc || typeof doc.querySelector !== 'function') return false;
-      const panel = doc.querySelector('[data-testid="context-usage-panel"]');
-      if (!panel) return false;
+      if (disposed || !enabled || !doc || typeof doc.querySelectorAll !== 'function') return false;
+      const panels = Array.from(doc.querySelectorAll('[data-testid="context-usage-panel"]'));
+      if (panels.length === 0) return false;
       ensureEntryStyle();
       const copy = getRightPaneSessionCopy(typeof opts.getLang === 'function' ? opts.getLang() : (opts.lang || 'zh-CN'));
       const mode = resolveEntryMode();
@@ -1385,33 +1466,45 @@
         ? (copy.nativeEntryCompactTip || copy.nativeEntryAria)
         : (copy.nativeEntryFullTip || copy.nativeEntryAria);
 
-      let btn = panel.querySelector?.('[data-ag-rp-native-entry="true"]');
-      if (!btn) {
-        btn = doc.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ag-rp-native-sidebar-icon-btn';
-        btn.setAttribute('data-ag-rp-native-entry', 'true');
-        btn.setAttribute('data-ag-ws-owned', 'true');
-        btn.setAttribute('data-testid', 'ag-context-meter-native-popover-entry');
-        btn.innerHTML = NATIVE_ENTRY_SVG;
-        btn.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          try {
-            const trigger = doc.querySelector('[data-testid="context-usage-indicator"]');
-            if (trigger && trigger.getAttribute('aria-expanded') === 'true') {
-              trigger.click();
-            }
-          } catch { }
-          try { opts.onOpenRightPane?.(); } catch { }
-        });
+      for (const panel of panels) {
+        const triggerEl = resolveTriggerForPanel(panel);
+        let btn = panel.querySelector?.('[data-ag-rp-native-entry="true"]');
+        if (!btn) {
+          btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ag-rp-native-sidebar-icon-btn';
+          btn.setAttribute('data-ag-rp-native-entry', 'true');
+          btn.setAttribute('data-ag-ws-owned', 'true');
+          btn.setAttribute('data-testid', 'ag-context-meter-native-popover-entry');
+          btn.innerHTML = NATIVE_ENTRY_SVG;
+          btn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            try {
+              const matchedTrigger = resolveTriggerForPanel(panel);
+              if (
+                matchedTrigger
+                && (matchedTrigger.getAttribute?.('aria-expanded') === 'true' || matchedTrigger.getAttribute?.('data-state') === 'open')
+              ) {
+                matchedTrigger.click();
+              } else {
+                const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+                const KeyEv = win?.KeyboardEvent || (typeof KeyboardEvent === 'function' ? KeyboardEvent : null);
+                if (KeyEv) {
+                  doc.dispatchEvent?.(new KeyEv('keydown', { key: 'Escape', bubbles: true }));
+                }
+              }
+            } catch { }
+            try { opts.onOpenRightPane?.(); } catch { }
+          });
+        }
+        btn.setAttribute('data-theme', theme);
+        btn.setAttribute('data-display-mode', mode);
+        btn.setAttribute('aria-label', tipText);
+        btn.title = tipText;
+        attachBtnToHeaderOrPanel(panel, btn);
+        try { opts.onRenderCompactIntoPopover?.(panel, { triggerEl }); } catch { }
       }
-      btn.setAttribute('data-theme', theme);
-      btn.setAttribute('data-display-mode', mode);
-      btn.setAttribute('aria-label', tipText);
-      btn.title = tipText;
-      attachBtnToHeaderOrPanel(panel, btn);
-      try { opts.onRenderCompactIntoPopover?.(panel); } catch { }
       return true;
     };
 
@@ -1431,7 +1524,9 @@
       if (disposed || !enabled) return;
       const target = ev?.target;
       if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('[data-testid="context-usage-indicator"]')) {
+      const ind = target.closest('[data-testid="context-usage-indicator"]');
+      if (ind) {
+        lastClickedIndicator = ind;
         scheduleMountAttempts();
       }
     };

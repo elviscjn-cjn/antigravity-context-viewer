@@ -153,14 +153,17 @@
           display: inline-flex;
           align-items: center;
           gap: 3px;
-          margin-right: 8px;
+          margin-right: 7px;
           padding: 0 5px;
           border-radius: 5px;
-          border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-          font-size: 0.78em;
-          line-height: 1.5;
+          border: 1px solid rgba(154, 154, 154, 0.28);
+          border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+          background: rgba(154, 154, 154, 0.08);
+          background: color-mix(in srgb, currentColor 8%, transparent);
+          font-size: 0.76em;
+          line-height: 1.45;
           vertical-align: 1px;
-          opacity: 0.9;
+          opacity: 0.92;
           white-space: nowrap;
         }
         .ag-np-tab-hint[hidden] {
@@ -241,10 +244,13 @@
     return false;
   }
 
-  function toggleHostNativePlaceholderNodes(anchorParent, editor, hide) {
+  function toggleHostNativePlaceholderNodes(anchorParent, editor, hide, opts = {}) {
     try {
       if (!anchorParent || typeof anchorParent.querySelectorAll !== 'function') return;
       if (!hide) {
+        if (!opts.forceRestore && editor && readEditorDraftText(editor).trim() !== '') {
+          return;
+        }
         const hiddenNodes = Array.from(anchorParent.querySelectorAll('[data-ag-np-hidden-placeholder="true"]') || []);
         for (const n of hiddenNodes) {
           const origOpacity = n.getAttribute?.('data-ag-np-orig-opacity') ?? '';
@@ -365,6 +371,17 @@
     } catch { }
   }
 
+  function findCaretTailNode(editor) {
+    if (!editor) return editor;
+    try {
+      if (typeof editor.querySelectorAll === 'function') {
+        const ps = editor.querySelectorAll('p');
+        if (ps && ps.length > 0) return ps[ps.length - 1];
+      }
+    } catch { }
+    return editor;
+  }
+
   function placeCaretAtEnd(editor) {
     try {
       if (typeof editor.setSelectionRange === 'function' && typeof editor.value === 'string') {
@@ -373,14 +390,47 @@
         return;
       }
       if (typeof document?.createRange === 'function' && typeof window?.getSelection === 'function') {
+        const targetNode = findCaretTailNode(editor);
         const range = document.createRange();
-        range.selectNodeContents(editor);
+        range.selectNodeContents(targetNode);
         range.collapse(false);
         const sel = window.getSelection();
         sel?.removeAllRanges?.();
         sel?.addRange?.(range);
       }
     } catch { }
+  }
+
+  function isOtherEditableInputEl(node, targetEditor) {
+    if (!node || node.nodeType !== 1) return false;
+    if (targetEditor && (node === targetEditor || targetEditor.contains?.(node))) return false;
+    const tag = String(node.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    const ce = node.getAttribute?.('contenteditable');
+    if (ce === 'true' || ce === '' || ce === 'plaintext-only') return true;
+    const editableAncestor = node.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]');
+    if (!editableAncestor) return false;
+    if (targetEditor && (editableAncestor === targetEditor || targetEditor.contains?.(editableAncestor))) return false;
+    return true;
+  }
+
+  function isInsideBlockingOverlayEl(node) {
+    if (!node || node.nodeType !== 1) return false;
+    return Boolean(node.closest?.(
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .settings-modal-container, #ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page'
+    ));
+  }
+
+  function canSafelyInterceptGlobalKeyForNextPrompt(e, targetEditor) {
+    const evTarget = e?.target && e.target.nodeType === 1 ? e.target : null;
+    const activeEl = typeof document !== 'undefined' && document.activeElement && document.activeElement.nodeType === 1
+      ? document.activeElement
+      : null;
+    if (isOtherEditableInputEl(evTarget, targetEditor)) return false;
+    if (activeEl && activeEl !== document.body && isOtherEditableInputEl(activeEl, targetEditor)) return false;
+    if (isInsideBlockingOverlayEl(evTarget) || isInsideBlockingOverlayEl(activeEl)) return false;
+    if (isHostNativeCompletionOpen(targetEditor)) return false;
+    return true;
   }
 
   function acceptNextPromptIntoComposer(composer = null) {
@@ -396,6 +446,8 @@
     }
     try {
       editor.focus?.({ preventScroll: true });
+      // 写入前先强制将选区折叠并锚定到目标编辑器末尾，避免外部非折叠选区导致 execCommand 失败或误选中
+      placeCaretAtEnd(editor);
       if (typeof editor.value === 'string') {
         const proto = Object.getPrototypeOf(editor);
         const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
@@ -440,11 +492,16 @@
             }
           } catch { }
         }
-        // 下一帧再核对：编辑器确实没收到时才兜底写一次
+        // 下一帧再核对：编辑器确实没收到时才兜底写一次，同时确保选区保持末尾折叠态
         const verifyLater = () => {
           try {
             if (readEditorDraftText(editor).trim() === '' && nextPromptState.metrics.lastAcceptedText === text) {
               editor.textContent = text;
+              placeCaretAtEnd(editor);
+              return;
+            }
+            const sel = typeof window?.getSelection === 'function' ? window.getSelection() : null;
+            if (sel && (!sel.isCollapsed || (sel.anchorNode && !editor.contains?.(sel.anchorNode) && sel.anchorNode !== editor))) {
               placeCaretAtEnd(editor);
             }
           } catch { }
@@ -503,6 +560,11 @@
   function beginAcceptNextPrompt(composer) {
     const text = nextPromptState.suggestion;
     if (!text || !composer) return false;
+    const targetEd = resolveComposerEditorEl(composer);
+    try {
+      targetEd?.focus?.({ preventScroll: true });
+      if (targetEd) placeCaretAtEnd(targetEd);
+    } catch { }
     if (nextPromptState.accepting) {
       // 动画进行中再按 Tab：立即落成草稿
       cancelNextPromptAccepting();
@@ -1071,14 +1133,25 @@
       const comp = e.target?.closest?.('.surface-composer');
       if (!comp || comp.closest?.('#ag-context-meter')) return;
       const editor = resolveComposerEditorEl(comp);
-      if (editor && readEditorDraftText(editor).trim() !== '') {
+      if (!editor) return;
+      if (readEditorDraftText(editor).trim() !== '') {
         dismissNextPromptSuggestion(true);
+      } else if (!nextPromptState.suggestion) {
+        toggleHostNativePlaceholderNodes(editor.parentElement || comp, editor, false, { forceRestore: true });
       }
     };
     const onFocusOut = (e) => {
       if (!nextPromptState.suggestion || !nextPromptState.composerEl) return;
       const nextTarget = e.relatedTarget;
-      if (nextTarget && nextPromptState.composerEl.contains?.(nextTarget)) return;
+      if (!nextTarget || nextTarget === document.body || nextTarget === document.documentElement) return;
+      if (nextPromptState.composerEl.contains?.(nextTarget)) return;
+      const nextComp = nextTarget.closest?.('.surface-composer');
+      const shouldHide = Boolean(
+        (nextComp && nextComp !== nextPromptState.composerEl)
+        || isOtherEditableInputEl(nextTarget, nextPromptState.editorEl)
+        || isInsideBlockingOverlayEl(nextTarget)
+      );
+      if (!shouldHide) return;
       if (nextPromptState.ghostEl) nextPromptState.ghostEl.hidden = true;
       if (nextPromptState.anchorHostEl) {
         nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
@@ -1098,7 +1171,14 @@
             toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, editor, true);
           }
         }
-      } else if (nextPromptState.ghostEl) {
+        return;
+      }
+      const shouldHide = Boolean(
+        (comp && comp !== nextPromptState.composerEl)
+        || isOtherEditableInputEl(e.target, nextPromptState.editorEl)
+        || isInsideBlockingOverlayEl(e.target)
+      );
+      if (shouldHide && nextPromptState.ghostEl) {
         nextPromptState.ghostEl.hidden = true;
         if (nextPromptState.anchorHostEl) {
           nextPromptState.anchorHostEl.classList?.remove?.('ag-np-has-suggestion');
@@ -1108,22 +1188,31 @@
     };
     const onKeyDown = (e) => {
       if (!nextPromptState.suggestion) return;
-      const comp = e.target?.closest?.('.surface-composer');
-      if (!comp || comp !== nextPromptState.composerEl) return;
+      const comp = nextPromptState.composerEl;
+      const ghost = nextPromptState.ghostEl;
+      if (!comp || comp.isConnected === false) return;
+      if (!ghost || ghost.hidden) return;
+      const editor = resolveComposerEditorEl(comp);
+      if (!editor) return;
       if (e.key === 'Escape') {
+        if (!canSafelyInterceptGlobalKeyForNextPrompt(e, editor)) return;
         e.preventDefault?.();
         e.stopPropagation?.();
         dismissNextPromptSuggestion(true);
         return;
       }
-      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !nextPromptState.isComposing) {
-        const editor = resolveComposerEditorEl(comp);
-        if (editor && readEditorDraftText(editor).trim() === '' && !isHostNativeCompletionOpen(editor)) {
-          e.preventDefault?.();
-          e.stopPropagation?.();
-          e.stopImmediatePropagation?.();
-          beginAcceptNextPrompt(comp);
-        }
+      const inIme = Boolean(e.isComposing || e.keyCode === 229 || nextPromptState.isComposing);
+      if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !inIme) {
+        if (readEditorDraftText(editor).trim() !== '') return;
+        if (!canSafelyInterceptGlobalKeyForNextPrompt(e, editor)) return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        e.stopImmediatePropagation?.();
+        try {
+          editor.focus?.({ preventScroll: true });
+          placeCaretAtEnd(editor);
+        } catch { }
+        beginAcceptNextPrompt(comp);
       }
     };
     const onClickSend = (e) => {
@@ -1328,6 +1417,9 @@
 
   function disposeNextPrompt() {
     dismissNextPromptSuggestion(true);
+    if (nextPromptState.anchorHostEl) {
+      toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false, { forceRestore: true });
+    }
     nextPromptState.attemptedTurnKeys.clear();
     try { nextPromptState.ghostEl?.remove?.(); } catch { }
     nextPromptState.ghostEl = null;
