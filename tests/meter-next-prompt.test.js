@@ -367,23 +367,25 @@ test('B 点阵：进入组字态不做 opacity 过渡（不先闪现真实文字
   assert.match(P.PARTICLE_CSS, /\.ag-np-ghost-text \{ transition: opacity 220ms ease; \}/);
 });
 
-test('下一句：模型用目录别名；Tab 先组字后写入；写入只走一条通道，不因异步编辑器读回为空而重复插入', () => {
+test('下一句：模型用目录别名；Tab 按下 0ms 立即同步原子写入（不阻塞于粒子动画）；Lexical 失焦 execCommand 失效时自动回退 ClipboardEvent paste 写入', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'next-prompt.js'), 'utf8');
   // 模型：宿主只认 MODEL_* 别名
   assert.match(src, /function resolveNextPromptModelAlias\(\)/);
   assert.match(src, /\/\^MODEL_\/\.test\(alias\)/);
   assert.match(src, /model: opts\.model \|\| resolveNextPromptModelAlias\(\)/);
-  // 展示不播点阵；Tab 才组字
+  // 展示不播点阵；window 捕获级抢占 Tab 后 0ms 同步调用 acceptNextPromptIntoComposer
   const renderAt = src.indexOf('function renderNextPromptGhost(');
   const renderBody = src.slice(renderAt, src.indexOf('function extractTurnsFromVisibleConversationDom', renderAt));
   assert.doesNotMatch(renderBody, /startParticleCompose/);
   assert.match(src, /beginAcceptNextPrompt\(comp\);/);
-  assert.match(src, /onDone: \(\) => \{\s*if \(nextPromptState\.accepting !== acc\) return;/);
-  // 写入：execCommand 成功或事件被编辑器接收就停止
-  assert.match(src, /if \(!applied\) \{\s*try \{\s*if \(typeof ClipboardEvent === 'function'/);
-  assert.match(src, /applied = pasteEv\.defaultPrevented;/);
-  assert.match(src, /applied = biEv\.defaultPrevented;/);
-  assert.doesNotMatch(src, /if \(!applied \|\| readEditorDraftText\(editor\)\.trim\(\) !== text\)/);
+  const acceptBeginAt = src.indexOf('function beginAcceptNextPrompt(');
+  const acceptBeginBody = src.slice(acceptBeginAt, src.indexOf('function renderNextPromptGhost(', acceptBeginAt));
+  assert.match(acceptBeginBody, /return acceptNextPromptIntoComposer\(liveComp\);/);
+  assert.doesNotMatch(acceptBeginBody, /startParticleCompose/);
+  // 写入：execCommand 成功且同步读回落地即停，否则顺序回退 ClipboardEvent('paste') -> beforeinput -> DOM 兜底
+  assert.match(src, /if \(cmdOk && didTextLand\(\)\)/);
+  assert.match(src, /const pastePrevented = dispatchSyntheticPaste\(editor, text\);/);
+  assert.match(src, /if \(biEv\.defaultPrevented \|\| didTextLand\(\)\)/);
 });
 
 test('下一句预测：采用 PR #143 提示词（倾向给出可执行建议、只在无上下文或只能说空话时弃权）；CloudCode 429 后冷却直接走回退，超时不串行叠加', async () => {

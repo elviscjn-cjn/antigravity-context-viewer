@@ -13662,7 +13662,7 @@
           backdrop-filter: none !important;
           -webkit-backdrop-filter: none !important;
           padding: 1px 6px !important;
-          margin: 3px auto 0 auto !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
+          margin: 6px auto 0 auto !important; width: 100% !important; max-width: 100% !important; overflow: hidden !important;
           row-gap: 2px !important;
           column-gap: 6px !important;
           font-family: inherit !important;
@@ -14261,6 +14261,94 @@
   }
 
   const COMPOSER_NON_HOST_CONTENT_SELECTOR = '[data-turn-index], [data-bubble-side], [data-testid="autoscroll-viewport"], #conv-messages, [data-testid="cascade-system-message-toolbar"], [data-testid="agent-response"], [data-testid="user-input-step"], [data-testid="assistant-message"], [data-testid="user-message"]';
+  const MAIN_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+  const MAIN_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const MAIN_COMPOSER_TOOLBAR_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      const btns = Array.from(container.querySelectorAll('button') || []);
+      let modelHits = 0;
+      for (const b of btns) {
+        const tid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        if (
+          tid === 'send-button'
+          || tid.includes('model')
+          || tid.includes('mode-selector')
+          || /send|发送|發送/i.test(aria)
+        ) {
+          return true;
+        }
+        const txt = String(b.textContent || '').trim();
+        if (txt && MAIN_COMPOSER_TOOLBAR_CHROME_RE.test(txt)) {
+          modelHits += 1;
+          if (modelHits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 判定节点是否位于对话流内嵌工具交互卡片（如 ask_question 多选问答卡片的第 4 项自定义输入槽），
+   * 严禁将此类输入槽误判为主会话 Composer 挂载 #composer-status-bar。
+   */
+  function isInlineConversationToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === document.body || scan === document.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && MAIN_TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur === document.body || cur === document.documentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (curTid === 'conversation-view' || curTid === 'autoscroll-viewport') break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choiceInputs = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choiceInputs && choiceInputs.length >= 2) return true;
+          const btns = Array.from(cur.querySelectorAll('button') || []);
+          const hasQaActionBtn = btns.some(b => MAIN_TOOL_CARD_ACTION_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+          if (hasQaActionBtn) {
+            if (choiceInputs && choiceInputs.length >= 1) return true;
+            if (cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+            const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+            const numberedBadges = new Set();
+            for (const el of badgeEls) {
+              if (el.children && el.children.length > 0) continue;
+              const txt = String(el.textContent || '').trim();
+              if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+            }
+            if (numberedBadges.size >= 2) return true;
+          }
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
 
   /**
    * 发现当前同屏所有真实会话窗格（支持单会话、双会话分屏与同会话双开，严格排除顶栏/弹窗/辅助栏/侧聊）。
@@ -14287,13 +14375,17 @@
         )) {
           continue;
         }
+        if (isInlineConversationToolCardInput(node)) continue;
         let comp = null;
-        if (node.tagName === 'FORM') {
+        const surfaceHost = node.closest?.('.surface-composer, [data-testid="composer"]') || null;
+        if (surfaceHost && !isInlineConversationToolCardInput(surfaceHost)) {
+          comp = surfaceHost;
+        } else if (node.tagName === 'FORM') {
           if (node.querySelector?.('[contenteditable="true"], textarea, button[type="submit"], button[aria-label*="Send" i], button[aria-label*="发送"]')) {
             comp = node;
           }
         } else {
-          comp = node.closest?.('form') || node.closest?.('.surface-composer, [data-testid="composer"]') || null;
+          comp = node.closest?.('form') || null;
           if (!comp) {
             let cur = node.parentElement;
             let hops = 0;
@@ -14310,7 +14402,7 @@
             if (!comp) comp = node.parentElement || node;
           }
         }
-        if (!comp) continue;
+        if (!comp || isInlineConversationToolCardInput(comp)) continue;
         // 若初步节点位于横排 flex / 多列 grid 中，最多向上找 3 层合法纵向外壳
         if (!isValidComposerMountHost(comp)) {
           let probe = comp.parentElement;
@@ -14762,6 +14854,7 @@
    */
   function isValidComposerMountHost(composerEl) {
     if (!composerEl || composerEl === document.body || composerEl === document.documentElement) return false;
+    if (isInlineConversationToolCardInput(composerEl)) return false;
     const parent = composerEl.parentElement;
     // 快速路径：状态条已稳妥挂载在该输入容器紧后且父容器未换、窗口高度未变时，免去每帧 getComputedStyle 与 getBoundingClientRect
     const curWinH = typeof window !== 'undefined' ? Math.round(Number(window.innerHeight || 0)) : 0;
@@ -44507,27 +44600,86 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try {
       const existing = document.getElementById('ag-direct-api-guard-modal');
       if (existing) existing.remove();
+      const detectLightThemeForModal = () => {
+        try {
+          if (typeof isLightWorkspaceThemeNow === 'function' && isLightWorkspaceThemeNow()) return true;
+          const htmlEl = document.documentElement;
+          const bodyEl = document.body;
+          if (
+            htmlEl?.getAttribute?.('data-theme') === 'light'
+            || htmlEl?.classList?.contains?.('light')
+            || bodyEl?.getAttribute?.('data-theme') === 'light'
+            || bodyEl?.classList?.contains?.('light')
+          ) {
+            return true;
+          }
+          if (typeof window?.getComputedStyle === 'function' && bodyEl) {
+            const bg = String(window.getComputedStyle(bodyEl).backgroundColor || '');
+            const m = bg.match(/rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*([\d.]+))?/i);
+            if (m) {
+              const a = m[4] === undefined ? 1 : parseFloat(m[4]);
+              if (a > 0.2) {
+                const luma = 0.2126 * parseFloat(m[1]) + 0.7152 * parseFloat(m[2]) + 0.0722 * parseFloat(m[3]);
+                if (luma > 160) return true;
+              }
+            }
+          }
+        } catch { }
+        return false;
+      };
+      const isLight = detectLightThemeForModal();
       const backdrop = document.createElement('div');
       backdrop.id = 'ag-direct-api-guard-modal';
       backdrop.setAttribute('role', 'dialog');
       backdrop.setAttribute('aria-modal', 'true');
       backdrop.setAttribute('data-ag-no-drag-surface', 'true');
-      backdrop.style.cssText = 'position:fixed;inset:0;z-index:2147483640;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.56);-webkit-app-region:no-drag;app-region:no-drag;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;';
+      backdrop.setAttribute('data-ag-modal-theme', isLight ? 'light' : 'dark');
+      const backdropBg = isLight ? 'rgba(15, 23, 42, 0.36)' : 'rgba(0, 0, 0, 0.56)';
+      backdrop.style.cssText = `position:fixed;inset:0;z-index:2147483640;display:flex;align-items:center;justify-content:center;padding:16px;background:${backdropBg};-webkit-app-region:no-drag;app-region:no-drag;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;`;
       const card = document.createElement('div');
-      card.style.cssText = 'width:min(460px,100%);border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:var(--background,#18181b);color:var(--foreground,#f4f4f6);padding:18px 20px;box-shadow:0 18px 48px rgba(0,0,0,0.48);display:flex;flex-direction:column;gap:12px;-webkit-app-region:no-drag;';
+      card.setAttribute('data-ag-modal-card', 'true');
+      const cardBg = isLight ? '#ffffff' : 'var(--background,#18181b)';
+      const cardFg = isLight ? '#141416' : 'var(--foreground,#f4f4f6)';
+      const cardBorder = isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.14)';
+      const cardShadow = isLight ? '0 18px 48px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08)' : '0 18px 48px rgba(0, 0, 0, 0.48)';
+      card.style.cssText = `width:min(460px,100%);border-radius:12px;border:1px solid ${cardBorder};background:${cardBg};color:${cardFg};padding:18px 20px;box-shadow:${cardShadow};display:flex;flex-direction:column;gap:12px;-webkit-app-region:no-drag;`;
+      const headerRow = document.createElement('div');
+      headerRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+      const riskBadge = document.createElement('span');
+      riskBadge.setAttribute('data-ag-modal-risk-badge', 'true');
+      riskBadge.textContent = mode === 'add_account_blocked' ? '直连风控提示' : '风险确认';
+      const badgeFg = isLight ? '#dc2626' : '#fca5a5';
+      const badgeBg = isLight ? 'rgba(220, 38, 38, 0.10)' : 'rgba(239, 68, 68, 0.18)';
+      const badgeBd = isLight ? 'rgba(220, 38, 38, 0.24)' : 'rgba(239, 68, 68, 0.38)';
+      riskBadge.style.cssText = `display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;color:${badgeFg};background:${badgeBg};border:1px solid ${badgeBd};white-space:nowrap;`;
       const titleEl = document.createElement('h3');
-      titleEl.style.cssText = 'margin:0;font-size:14px;font-weight:600;line-height:1.45;';
+      titleEl.style.cssText = `margin:0;font-size:14px;font-weight:600;line-height:1.45;color:${cardFg};`;
+      headerRow.appendChild(riskBadge);
+      headerRow.appendChild(titleEl);
       const bodyEl = document.createElement('p');
-      bodyEl.style.cssText = 'margin:0;font-size:12.5px;line-height:1.6;color:var(--muted-foreground,#a1a1aa);';
+      const bodyColor = isLight ? '#303036' : 'var(--muted-foreground,#a1a1aa)';
+      bodyEl.style.cssText = `margin:0;font-size:12.5px;line-height:1.6;color:${bodyColor};`;
       const actions = document.createElement('div');
       actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px;';
       const mkBtn = (label, variant, handler) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = label;
-        const bg = variant === 'primary' ? 'var(--ag-host-accent,#3274f6)' : (variant === 'danger' ? 'rgba(239,68,68,0.18)' : 'rgba(255,255,255,0.08)');
-        const fg = variant === 'primary' ? '#ffffff' : (variant === 'danger' ? '#fca5a5' : 'var(--foreground,#f4f4f6)');
-        const bd = variant === 'danger' ? '1px solid rgba(239,68,68,0.42)' : '1px solid rgba(255,255,255,0.14)';
+        const bg = variant === 'primary'
+          ? 'var(--ag-host-accent,#3274f6)'
+          : (variant === 'danger'
+            ? (isLight ? 'rgba(220, 38, 38, 0.10)' : 'rgba(239, 68, 68, 0.18)')
+            : (isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.08)'));
+        const fg = variant === 'primary'
+          ? '#ffffff'
+          : (variant === 'danger'
+            ? (isLight ? '#dc2626' : '#fca5a5')
+            : (isLight ? '#141416' : 'var(--foreground,#f4f4f6)'));
+        const bd = variant === 'danger'
+          ? (isLight ? '1px solid rgba(220, 38, 38, 0.28)' : '1px solid rgba(239, 68, 68, 0.42)')
+          : (variant === 'primary'
+            ? '1px solid transparent'
+            : (isLight ? '1px solid rgba(15, 23, 42, 0.12)' : '1px solid rgba(255, 255, 255, 0.14)'));
         b.style.cssText = `height:32px;padding:0 13px;border-radius:8px;border:${bd};background:${bg};color:${fg};font-size:12px;font-weight:500;cursor:pointer;-webkit-app-region:no-drag;transition:transform 90ms ease,filter 120ms ease;`;
         b.addEventListener('click', () => {
           cleanup();
@@ -44571,7 +44723,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         actions.appendChild(mkBtn(t('ns.directBackupQuota.confirmCancel'), 'neutral', onCancel));
         actions.appendChild(mkBtn(t('ns.directBackupQuota.confirmOk'), 'danger', onConfirm));
       }
-      card.appendChild(titleEl);
+      card.appendChild(headerRow);
       card.appendChild(bodyEl);
       card.appendChild(actions);
       backdrop.appendChild(card);

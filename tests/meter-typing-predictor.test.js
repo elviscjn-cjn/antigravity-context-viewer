@@ -19,6 +19,7 @@ function createMiniDomEnv(opts = {}) {
   const timers = new Map();
   let selectionState = { rangeCount: 0, range: null, focusNode: null, focusOffset: 0 };
   const docListeners = new Map();
+  const winListeners = new Map();
   let execCommandLog = [];
   let execCommandImpl = opts.execCommandImpl || null;
 
@@ -176,12 +177,31 @@ function createMiniDomEnv(opts = {}) {
           e.defaultPrevented = false;
           e.preventDefault = () => { e.defaultPrevented = true; };
         }
-        if (typeof e.stopPropagation !== 'function') e.stopPropagation = () => { };
-        if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => { };
+        if (typeof e.stopPropagation !== 'function') e.stopPropagation = () => { e._stopped = true; };
+        if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => { e._stopped = true; e._stoppedImmediate = true; };
+        const winSet = winListeners.get(e.type);
+        if (winSet) {
+          for (const fn of Array.from(winSet)) {
+            fn(e);
+            if (e._stoppedImmediate) return !e.defaultPrevented;
+          }
+          if (e._stopped) return !e.defaultPrevented;
+        }
         const docSet = docListeners.get(e.type);
-        if (docSet) for (const fn of Array.from(docSet)) fn(e);
+        if (docSet) {
+          for (const fn of Array.from(docSet)) {
+            fn(e);
+            if (e._stoppedImmediate) return !e.defaultPrevented;
+          }
+          if (e._stopped) return !e.defaultPrevented;
+        }
         const set = elListeners.get(e.type);
-        if (set) for (const fn of Array.from(set)) fn(e);
+        if (set) {
+          for (const fn of Array.from(set)) {
+            fn(e);
+            if (e._stoppedImmediate) return !e.defaultPrevented;
+          }
+        }
         return !e.defaultPrevented;
       },
       focus() { doc.activeElement = el; }
@@ -335,8 +355,24 @@ function createMiniDomEnv(opts = {}) {
     },
     removeEventListener(t, fn) { docListeners.get(t)?.delete(fn); },
     dispatchEvent(ev) {
-      const set = docListeners.get(ev.type);
-      if (set) for (const fn of Array.from(set)) fn(ev);
+      const e = ev || { type: '' };
+      if (typeof e.stopPropagation !== 'function') e.stopPropagation = () => { e._stopped = true; };
+      if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => { e._stopped = true; e._stoppedImmediate = true; };
+      const winSet = winListeners.get(e.type);
+      if (winSet) {
+        for (const fn of Array.from(winSet)) {
+          fn(e);
+          if (e._stoppedImmediate) return;
+        }
+        if (e._stopped) return;
+      }
+      const set = docListeners.get(e.type);
+      if (set) {
+        for (const fn of Array.from(set)) {
+          fn(e);
+          if (e._stoppedImmediate) return;
+        }
+      }
     }
   };
 
@@ -362,8 +398,11 @@ function createMiniDomEnv(opts = {}) {
     matchMedia: () => ({ matches: false, addEventListener() { }, removeEventListener() { } }),
     requestAnimationFrame: () => 1,
     cancelAnimationFrame: () => { },
-    addEventListener() { },
-    removeEventListener() { },
+    addEventListener(t, fn) {
+      if (!winListeners.has(t)) winListeners.set(t, new Set());
+      winListeners.get(t).add(fn);
+    },
+    removeEventListener(t, fn) { winListeners.get(t)?.delete(fn); },
     setTimeout(fn, ms) {
       const id = timerSeq++;
       timers.set(id, { fn, runAt: now + Number(ms || 0) });

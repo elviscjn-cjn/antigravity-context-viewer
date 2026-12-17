@@ -849,6 +849,14 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
           s.onerror = (e) => reject(new Error('Failed to load ' + src));
           document.head.appendChild(s);
         });
+        // 提前在 window 捕获阶段保存最近一次 Tab 事件对象引用（模块现升级为 window 捕获阶段 stopImmediatePropagation 强制抢占）
+        window.__lastTabEvent = null;
+        window.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Tab') {
+            window.__lastTabEvent = ev;
+          }
+        }, true);
+
         await load('/next-prompt-alignment.js');
         await load('/next-prompt-runtime.js');
         await load('/typing-prediction-fx.js');
@@ -858,14 +866,6 @@ test('真浏览器 E2E：Bug A（Tab 胶囊样式 + 4 场景全局安全 Tab 采
 
         // 禁用粒子动画延迟，确保按 Tab 同步落草稿便于精确断言，同时保留真实 Lexical DOM 写入路径
         window.AGNextPromptParticles = null;
-
-        // 在 window 捕获阶段保存最近一次 Tab 事件对象引用（即使 document 捕获阶段 stopPropagation 仍可读到真实 defaultPrevented）
-        window.__lastTabEvent = null;
-        window.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Tab') {
-            window.__lastTabEvent = ev;
-          }
-        }, true);
         return true;
       })();
     `);

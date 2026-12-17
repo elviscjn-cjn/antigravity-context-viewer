@@ -157,18 +157,33 @@
   }
 
   /**
-   * 精确恢复由下一句多行预测临时撑高的编辑器 minHeight，不留任何内联残留
+   * 精确恢复由下一句多行预测临时撑高的编辑器 minHeight，不留任何内联残留，绝不清空宿主类样式
    */
   function restoreNextPromptEditorHeight(editor) {
     if (!editor) return false;
     try {
       if (editor.getAttribute?.('data-ag-np-expanded') === 'true') {
-        const origMinH = editor.getAttribute?.('data-ag-np-orig-min-height') ?? '';
-        if (editor.style) editor.style.minHeight = origMinH;
+        const hasSharedOrig = editor.hasAttribute?.('data-ag-orig-inline-min-height');
+        const origMinH = hasSharedOrig
+          ? (editor.getAttribute?.('data-ag-orig-inline-min-height') ?? '')
+          : (editor.getAttribute?.('data-ag-np-orig-min-height') ?? '');
+        if (editor.style) {
+          if (origMinH) {
+            if (typeof editor.style.setProperty === 'function') editor.style.setProperty('min-height', origMinH);
+            else editor.style.minHeight = origMinH;
+          } else if (typeof editor.style.removeProperty === 'function') {
+            editor.style.removeProperty('min-height');
+          } else {
+            editor.style.minHeight = '';
+          }
+        }
         editor.removeAttribute?.('data-ag-np-expanded');
         editor.removeAttribute?.('data-ag-np-orig-min-height');
         editor.removeAttribute?.('data-ag-np-base-height');
         editor.removeAttribute?.('data-ag-np-applied-min-height');
+        if (editor.getAttribute?.('data-ag-tfx-expanded') !== 'true') {
+          editor.removeAttribute?.('data-ag-orig-inline-min-height');
+        }
         return true;
       }
     } catch { }
@@ -283,7 +298,13 @@
           const targetGhostH = Math.min(maxExpandH, Math.max(finalHeight, measuredContentH + 2));
           const neededMinH = Math.min(maxExpandH + borderTop * 2 + 2, Math.ceil(targetGhostH + borderTop * 2 + extraTop));
           if (!alreadyExpanded) {
-            editor.setAttribute?.('data-ag-np-orig-min-height', editor.style?.minHeight || '');
+            const origInlineMinH = typeof editor.style?.getPropertyValue === 'function'
+              ? String(editor.style.getPropertyValue('min-height') || '').trim()
+              : String(editor.style?.minHeight || '').trim();
+            if (!editor.hasAttribute?.('data-ag-orig-inline-min-height')) {
+              editor.setAttribute?.('data-ag-orig-inline-min-height', origInlineMinH);
+            }
+            editor.setAttribute?.('data-ag-np-orig-min-height', origInlineMinH);
             editor.setAttribute?.('data-ag-np-base-height', String(Math.ceil(er.height)));
             editor.setAttribute?.('data-ag-np-expanded', 'true');
           }

@@ -897,6 +897,9 @@
   function buildRuntimeStylesText() {
     const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
     return `
+      .ag-tfx-host-relative {
+        position: relative !important;
+      }
       .ag-typing-fx-layer[data-ag-typing-fx="layer"] {
         position: absolute;
         left: 0;
@@ -1066,6 +1069,97 @@
   /* ------------------------------------------------------------------------
      宿主编辑器发现（Lexical 富文本优先，兼容 textarea，不触碰外圈壳与设置页）
      ------------------------------------------------------------------------ */
+  const TFX_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
+  const TFX_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const TFX_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
+
+  function hasMainComposerToolbarChrome(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    try {
+      const btns = Array.from(container.querySelectorAll('button') || []);
+      let modelHits = 0;
+      for (const b of btns) {
+        const tid = String(b.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        const aria = String(b.getAttribute?.('aria-label') || '').trim();
+        if (
+          tid === 'send-button'
+          || tid.includes('model')
+          || tid.includes('mode-selector')
+          || /send|发送|發送/i.test(aria)
+        ) {
+          return true;
+        }
+        const txt = String(b.textContent || '').trim();
+        if (txt && TFX_MAIN_COMPOSER_CHROME_RE.test(txt)) {
+          modelHits += 1;
+          if (modelHits >= 2) return true;
+        }
+      }
+    } catch { }
+    return false;
+  }
+
+  /**
+   * 排除对话流内嵌工具交互卡片（如 ask_question 多选问答卡片第 4 项自定义输入槽）
+   * 纯 JS 属性检查，避免依赖 CSS4 大小写不敏感子串选择器
+   */
+  function isInlineConversationToolCardInput(node) {
+    if (!node || node.nodeType !== 1) return false;
+    try {
+      const ownerDoc = node.ownerDocument || (typeof document !== 'undefined' ? document : null);
+      let scan = node;
+      let depth = 0;
+      while (scan && scan.nodeType === 1 && depth < 14) {
+        const tid = String(scan.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (tid === 'conversation-view' || scan === ownerDoc?.body || scan === ownerDoc?.documentElement) break;
+        if (
+          tid === 'agent-response'
+          || tid === 'assistant-message'
+          || tid === 'user-message'
+          || tid === 'user-input-step'
+          || (tid && tid !== 'side-question-tab-conversation' && TFX_TOOL_CARD_TESTID_RE.test(tid))
+          || scan.getAttribute?.('data-turn-index') !== null
+          || scan.getAttribute?.('data-message-id') !== null
+          || scan.getAttribute?.('data-bubble-side') !== null
+          || scan.getAttribute?.('data-message-author-role') !== null
+        ) {
+          return true;
+        }
+        scan = scan.parentElement;
+        depth += 1;
+      }
+
+      let cur = node;
+      let hops = 0;
+      while (cur && cur.nodeType === 1 && hops < 8) {
+        if (cur === ownerDoc?.body || cur === ownerDoc?.documentElement) break;
+        const curTid = String(cur.getAttribute?.('data-testid') || '').trim().toLowerCase();
+        if (curTid === 'conversation-view' || curTid === 'autoscroll-viewport' || curTid === 'side-question-tab-conversation') break;
+        if (!hasMainComposerToolbarChrome(cur) && typeof cur.querySelectorAll === 'function') {
+          const choiceInputs = cur.querySelectorAll('[role="radio"], [role="checkbox"], input[type="radio"], input[type="checkbox"]');
+          if (choiceInputs && choiceInputs.length >= 2) return true;
+          const btns = Array.from(cur.querySelectorAll('button') || []);
+          const hasQaActionBtn = btns.some(b => TFX_TOOL_CARD_ACTION_BTN_RE.test(String(b.textContent || '').replace(/\s+/g, ' ').trim()));
+          if (hasQaActionBtn) {
+            if (choiceInputs && choiceInputs.length >= 1) return true;
+            if (cur.querySelector?.('[role="radiogroup"], [role="option"], [data-option-index]')) return true;
+            const badgeEls = Array.from(cur.querySelectorAll('span, div, button') || []);
+            const numberedBadges = new Set();
+            for (const el of badgeEls) {
+              if (el.children && el.children.length > 0) continue;
+              const txt = String(el.textContent || '').trim();
+              if (/^[1-9]$/.test(txt)) numberedBadges.add(txt);
+            }
+            if (numberedBadges.size >= 2) return true;
+          }
+        }
+        cur = cur.parentElement;
+        hops += 1;
+      }
+    } catch { }
+    return false;
+  }
+
   function isUsableEditorElement(el, win) {
     if (!el || el.nodeType !== 1) return false;
     if (el.disabled || el.readOnly) return false;
@@ -1073,6 +1167,7 @@
     if (el.closest?.('#ag-context-meter, #ag-cm-host-settings-page, #ag-cm-host-composer-glow-page, [data-ag-hs-page]')) {
       return false;
     }
+    if (isInlineConversationToolCardInput(el)) return false;
     const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
     if (!rect || rect.width < 40 || rect.height < 16) return false;
     if (win && typeof win.getComputedStyle === 'function') {
@@ -2319,7 +2414,20 @@
     ghostOverlayEl.appendChild(ghostTabEl);
     layerEl.appendChild(ghostOverlayEl);
 
-    // 仅挂载至编辑器直接父级，不向 data-lexical-editor 内部注入子节点
+    // 仅挂载至编辑器直接父级，不向 data-lexical-editor 内部注入子节点；
+    // 若直接父级为 position: static，则补受控类 .ag-tfx-host-relative 确保 .ag-typing-fx-layer 包含块精准不飞偏
+    let addedHostRelativeClass = false;
+    try {
+      if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement) {
+        const hostPos = (win && typeof win.getComputedStyle === 'function')
+          ? String(win.getComputedStyle(hostParent)?.position || '').trim().toLowerCase()
+          : '';
+        if (!hostPos || hostPos === 'static') {
+          hostParent.classList?.add?.('ag-tfx-host-relative');
+          addedHostRelativeClass = true;
+        }
+      }
+    } catch { }
     hostParent.appendChild(layerEl);
 
     const ctx2d = typeof canvasEl.getContext === 'function' ? canvasEl.getContext('2d') : null;
@@ -2393,24 +2501,98 @@
       return { def: palDef, theme: isDark ? palDef.dark : palDef.light, isDark };
     }
 
+    function resolveClipShellElement() {
+      try {
+        const containsStatusBar = (node) => Boolean(node?.querySelector?.('#composer-status-bar, .ag-csb-pane-clone'));
+        const getRad = (node) => {
+          if (!node || !win || typeof win.getComputedStyle !== 'function') return 0;
+          const cs = win.getComputedStyle(node);
+          const v = parseFloat(String(cs?.borderTopLeftRadius || cs?.borderRadius || '0'));
+          return Number.isFinite(v) ? v : 0;
+        };
+        const comp = editorEl.closest?.('.surface-composer-card, .surface-composer, [data-testid="composer"], [data-testid="agent-input-box"]');
+        if (comp && !containsStatusBar(comp) && getRad(comp) >= 4) {
+          return comp;
+        }
+        let cur = editorEl.parentElement;
+        let best = null;
+        let hops = 0;
+        while (cur && hops < 5 && cur !== doc.body && cur !== doc.documentElement) {
+          if (containsStatusBar(cur)) break;
+          if (getRad(cur) >= 6) best = cur;
+          cur = cur.parentElement;
+          hops += 1;
+        }
+        return best || comp || editorEl;
+      } catch {
+        return editorEl;
+      }
+    }
+
     let lastLayerStyleKey = '';
     function syncLayerGeometry() {
       if (disposed || !editorEl.isConnected) return null;
       const edRect = typeof editorEl.getBoundingClientRect === 'function' ? editorEl.getBoundingClientRect() : null;
       if (!edRect || edRect.width <= 0 || edRect.height <= 0) return null;
-      const parentRect = typeof hostParent.getBoundingClientRect === 'function'
-        ? hostParent.getBoundingClientRect()
+      // 若宿主动态改回 static 导致 offsetParent 脱离 hostParent，重新兜底补齐包含块定位类
+      try {
+        if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement && win && typeof win.getComputedStyle === 'function') {
+          const hpPos = String(win.getComputedStyle(hostParent)?.position || '').trim().toLowerCase();
+          if (!hpPos || hpPos === 'static') {
+            hostParent.classList?.add?.('ag-tfx-host-relative');
+            addedHostRelativeClass = true;
+          }
+        }
+      } catch { }
+      const offsetRef = (layerEl.offsetParent && typeof layerEl.offsetParent.getBoundingClientRect === 'function')
+        ? layerEl.offsetParent
+        : hostParent;
+      const parentRect = typeof offsetRef?.getBoundingClientRect === 'function'
+        ? offsetRef.getBoundingClientRect()
         : { left: 0, top: 0 };
+      const refCs = (offsetRef && win && typeof win.getComputedStyle === 'function')
+        ? win.getComputedStyle(offsetRef)
+        : null;
+      const refBorderLeft = parseCssPx(refCs?.borderLeftWidth, 0);
+      const refBorderTop = parseCssPx(refCs?.borderTopWidth, 0);
 
-      const relLeft = edRect.left - parentRect.left;
-      const relTop = edRect.top - parentRect.top;
-      const nextStyleKey = `${relLeft.toFixed(1)}|${relTop.toFixed(1)}|${edRect.width.toFixed(1)}|${edRect.height.toFixed(1)}`;
+      const relLeft = edRect.left - (parentRect.left + refBorderLeft);
+      const relTop = edRect.top - (parentRect.top + refBorderTop);
+
+      // 计算输入框圆角视觉外壳精确裁剪区域，确保光标光锥与星尘粒子严格裁切在圆角边框内部（0 像素溢出）
+      let clipVal = '';
+      try {
+        const clipShell = resolveClipShellElement();
+        const shellRect = clipShell && typeof clipShell.getBoundingClientRect === 'function'
+          ? clipShell.getBoundingClientRect()
+          : null;
+        if (shellRect && shellRect.width > 0 && shellRect.height > 0) {
+          const sCs = (win && typeof win.getComputedStyle === 'function') ? win.getComputedStyle(clipShell) : null;
+          const bt = Math.max(1, parseCssPx(sCs?.borderTopWidth, 0));
+          const br = Math.max(1, parseCssPx(sCs?.borderRightWidth, 0));
+          const bb = Math.max(1, parseCssPx(sCs?.borderBottomWidth, 0));
+          const bl = Math.max(1, parseCssPx(sCs?.borderLeftWidth, 0));
+          const rawRad = parseCssPx(sCs?.borderTopLeftRadius || sCs?.borderRadius, 0);
+          const innerRad = Math.max(0, rawRad - Math.max(bt, bl));
+          const clipTop = (shellRect.top + bt) - edRect.top;
+          const clipRight = edRect.right - (shellRect.right - br);
+          const clipBottom = edRect.bottom - (shellRect.bottom - bb);
+          const clipLeft = (shellRect.left + bl) - edRect.left;
+          clipVal = `inset(${clipTop.toFixed(1)}px ${clipRight.toFixed(1)}px ${clipBottom.toFixed(1)}px ${clipLeft.toFixed(1)}px round ${innerRad.toFixed(1)}px)`;
+        }
+      } catch { }
+
+      const nextStyleKey = `${relLeft.toFixed(1)}|${relTop.toFixed(1)}|${edRect.width.toFixed(1)}|${edRect.height.toFixed(1)}|${clipVal}`;
       if (nextStyleKey !== lastLayerStyleKey) {
         lastLayerStyleKey = nextStyleKey;
         layerEl.style.left = `${relLeft}px`;
         layerEl.style.top = `${relTop}px`;
         layerEl.style.width = `${edRect.width}px`;
         layerEl.style.height = `${edRect.height}px`;
+        if (clipVal) {
+          layerEl.style.clipPath = clipVal;
+          layerEl.style.webkitClipPath = clipVal;
+        }
       }
 
       const pad = TYPING_PREDICTION_FX_CANVAS_PAD;
@@ -2555,15 +2737,32 @@
       let changed = false;
       try {
         if (editorEl.getAttribute?.('data-ag-tfx-expanded') === 'true' || appliedEditorMinHeight > 0) {
-          if (editorEl.style) editorEl.style.minHeight = origEditorMinHeight;
+          const hasSharedOrig = editorEl.hasAttribute?.('data-ag-orig-inline-min-height');
+          const origMinH = hasSharedOrig
+            ? (editorEl.getAttribute?.('data-ag-orig-inline-min-height') ?? '')
+            : origEditorMinHeight;
+          if (editorEl.style) {
+            if (origMinH) {
+              if (typeof editorEl.style.setProperty === 'function') editorEl.style.setProperty('min-height', origMinH);
+              else editorEl.style.minHeight = origMinH;
+            } else if (typeof editorEl.style.removeProperty === 'function') {
+              editorEl.style.removeProperty('min-height');
+            } else {
+              editorEl.style.minHeight = '';
+            }
+          }
           editorEl.removeAttribute?.('data-ag-tfx-expanded');
+          if (editorEl.getAttribute?.('data-ag-np-expanded') !== 'true') {
+            editorEl.removeAttribute?.('data-ag-orig-inline-min-height');
+          }
           appliedEditorMinHeight = 0;
           naturalEditorHeight = 0;
           changed = true;
         }
         if (hostParentClipRelaxed && hostParent?.style) {
-          hostParent.style.maxHeight = origHostParentMaxHeight;
-          hostParent.style.overflowY = origHostParentOverflowY;
+          if (origHostParentMaxHeight) hostParent.style.maxHeight = origHostParentMaxHeight;
+          else if (typeof hostParent.style.removeProperty === 'function') hostParent.style.removeProperty('max-height');
+          else hostParent.style.maxHeight = '';
           hostParentClipRelaxed = false;
           changed = true;
         }
@@ -2653,36 +2852,38 @@
         || (lineHeight + (typo.paddingTop || 0) + (typo.paddingBottom || 0))
       );
       if (!alreadyExpanded) {
-        origEditorMinHeight = editorEl.style?.minHeight || '';
+        const curInlineMinH = typeof editorEl.style?.getPropertyValue === 'function'
+          ? String(editorEl.style.getPropertyValue('min-height') || '').trim()
+          : String(editorEl.style?.minHeight || '').trim();
+        origEditorMinHeight = editorEl.hasAttribute?.('data-ag-orig-inline-min-height')
+          ? String(editorEl.getAttribute('data-ag-orig-inline-min-height') || '')
+          : curInlineMinH;
         naturalEditorHeight = curMeasuredH;
       }
       const baseNaturalH = naturalEditorHeight > 0 ? naturalEditorHeight : curMeasuredH;
 
-      if (neededEditorH > baseNaturalH + 1) {
+      // 仅当多行幽灵预测确实超过编辑器当前自然高度时才临时撑高；单行或未超自然高度绝对不触碰 editorEl.style.minHeight
+      if (neededEditorH > baseNaturalH + 2 && ghostContentH > lineHeight + 2) {
         if (Math.abs(neededEditorH - appliedEditorMinHeight) > 1) {
+          if (!editorEl.hasAttribute?.('data-ag-orig-inline-min-height')) {
+            editorEl.setAttribute?.('data-ag-orig-inline-min-height', origEditorMinHeight);
+          }
           if (editorEl.style) editorEl.style.minHeight = `${neededEditorH}px`;
           editorEl.setAttribute?.('data-ag-tfx-expanded', 'true');
           appliedEditorMinHeight = neededEditorH;
-          // 若直接父容器存在单行 maxHeight 或硬裁剪导致撑高被切，可逆放宽父容器限制
+          // 若直接父容器存在过小 maxHeight，仅可逆放宽 maxHeight，严禁修改 overflowY 为 visible 破坏原生布局裁切
           try {
             if (hostParent && hostParent !== doc.body && hostParent !== doc.documentElement && typeof win?.getComputedStyle === 'function') {
               const pcs = win.getComputedStyle(hostParent);
               const pMaxH = parseFloat(pcs?.maxHeight || '');
-              const pOvY = String(pcs?.overflowY || '').toLowerCase();
               const needsRelaxMaxH = Number.isFinite(pMaxH) && pMaxH > 0 && pMaxH < neededEditorH + 8;
-              const pRect = typeof hostParent.getBoundingClientRect === 'function' ? hostParent.getBoundingClientRect() : null;
-              const needsRelaxOv = pOvY === 'hidden' && pRect && pRect.height > 0 && pRect.height < neededEditorH - 1;
-              if (needsRelaxMaxH || needsRelaxOv) {
+              if (needsRelaxMaxH) {
                 if (!hostParentClipRelaxed) {
                   origHostParentMaxHeight = hostParent.style?.maxHeight || '';
-                  origHostParentOverflowY = hostParent.style?.overflowY || '';
                   hostParentClipRelaxed = true;
                 }
-                if (needsRelaxMaxH && hostParent.style) {
+                if (hostParent.style) {
                   hostParent.style.maxHeight = `${Math.max(neededEditorH + 16, maxEditorH + 16)}px`;
-                }
-                if (needsRelaxOv && hostParent.style) {
-                  hostParent.style.overflowY = 'visible';
                 }
               }
             }
@@ -3426,6 +3627,11 @@
           moPendingTimer = null;
         }
         try { layerEl.remove?.(); } catch { }
+        try {
+          if (addedHostRelativeClass && hostParent && !hostParent.querySelector?.('.ag-typing-fx-layer')) {
+            hostParent.classList?.remove?.('ag-tfx-host-relative');
+          }
+        } catch { }
         try { mirrorState.mirrorEl?.remove?.(); } catch { }
         mirrorState.mirrorEl = null;
       }
