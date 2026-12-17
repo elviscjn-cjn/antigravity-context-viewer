@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/माह Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "आधिकारिक नेटिव प्लगइन मोड Antigravity द्वारा स्वतः प्रबंधित होता है और इसके लिए बाहरी ASAR रिकवरी डेमन की आवश्यकता नहीं है",
     "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ तैयार (नेटिव इंजन {ver}, Python की आवश्यकता नहीं)",
+  "rehydrate.err.missingNativeBinary": "नेटिव इंजन कमांड पंजीकृत है, लेकिन बाइनरी प्रति अनुपस्थित है. मरम्मत के लिए सक्षम करें.",
+  "rehydrate.err.nativeProbeFailed": "नेटिव इंजन स्व-जांच विफल रही. बाइनरी को अनुमति दें या Python 3.10+ इंस्टॉल करके पुनः प्रयास करें."
 }

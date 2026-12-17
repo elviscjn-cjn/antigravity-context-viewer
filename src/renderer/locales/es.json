@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/mes Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "El modo de complemento nativo oficial es gestionado automáticamente por Antigravity y no requiere un demonio externo de recuperación ASAR",
     "Official native plugin mode does not need an external host recovery daemon": "El modo de complemento nativo oficial no necesita un demonio externo de recuperación del host"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Listo (Motor nativo {ver}, sin Python)",
+  "rehydrate.err.missingNativeBinary": "El comando del motor nativo está registrado, pero falta su binario. Haz clic en Activar para reparar.",
+  "rehydrate.err.nativeProbeFailed": "Falló la autocomprobación del motor nativo. Permite el binario o instala Python 3.10+ y reintenta."
 }

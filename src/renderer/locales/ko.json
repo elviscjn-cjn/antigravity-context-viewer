@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/월 Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "공식 네이티브 플러그인 모드는 Antigravity에서 자동으로 관리 및 로드되므로 외부 ASAR 복구 데몬을 활성화할 필요가 없습니다",
     "Official native plugin mode does not need an external host recovery daemon": "공식 네이티브 플러그인 모드에서는 외부 호스트 복구 데몬이 필요하지 않습니다"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ 준비 완료 (네이티브 엔진 {ver}, Python 불필요)",
+  "rehydrate.err.missingNativeBinary": "네이티브 엔진 명령이 등록되었지만 바이너리 사본이 없습니다. 활성화를 눌러 복구하세요.",
+  "rehydrate.err.nativeProbeFailed": "네이티브 엔진 자체 검사에 실패했습니다. 실행을 허용하거나 Python 3.10+를 설치한 뒤 다시 시도하세요."
 }

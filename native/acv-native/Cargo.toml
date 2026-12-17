@@ -1,0 +1,42 @@
+[package]
+name = "acv-native"
+version = "1.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[[bin]]
+name = "acv-native"
+path = "src/main.rs"
+
+[features]
+default = []
+parity-dev = []
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", features = ["preserve_order", "unbounded_depth"] }
+fancy-regex = "0.14"
+regex = "1"
+blake2 = "0.10"
+encoding_rs = "0.8"
+miniz_oxide = "0.8"
+dunce = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+incremental = false

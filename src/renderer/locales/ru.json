@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/мес. Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Режим официального нативного плагина управляется Antigravity автоматически и не требует внешнего демона восстановления ASAR",
     "Official native plugin mode does not need an external host recovery daemon": "В режиме официального нативного плагина внешний демон восстановления хоста не требуется"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Готов (Нативный движок {ver}, без Python)",
+  "rehydrate.err.missingNativeBinary": "Команда нативного движка зарегистрирована, но копия бинарного файла отсутствует. Нажмите Включить для восстановления.",
+  "rehydrate.err.nativeProbeFailed": "Самопроверка нативного движка не пройдена. Разрешите запуск файла или установите Python 3.10+ и повторите."
 }

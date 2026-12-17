@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/bln Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Mode plugin bawaan resmi dikelola otomatis oleh Antigravity dan tidak memerlukan daemon pemulihan ASAR eksternal",
     "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Siap (Mesin Asli {ver}, tanpa Python)",
+  "rehydrate.err.missingNativeBinary": "Perintah mesin asli terdaftar, tetapi salinan binernya hilang. Klik Aktifkan untuk memperbaiki.",
+  "rehydrate.err.nativeProbeFailed": "Pemeriksaan mandiri mesin asli gagal. Izinkan biner atau pasang Python 3.10+ lalu coba lagi."
 }

@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/tháng Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Chế độ plugin gốc chính thức được Antigravity quản lý tự động và không cần tiến trình khôi phục ASAR bên ngoài",
     "Official native plugin mode does not need an external host recovery daemon": "Chế độ plugin gốc chính thức không cần tiến trình khôi phục máy chủ bên ngoài"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Sẵn sàng (Bộ máy gốc {ver}, không cần Python)",
+  "rehydrate.err.missingNativeBinary": "Lệnh bộ máy gốc đã đăng ký nhưng thiếu tệp nhị phân. Nhấn Bật để khôi phục.",
+  "rehydrate.err.nativeProbeFailed": "Tự kiểm tra bộ máy gốc thất bại. Hãy cho phép tệp nhị phân hoặc cài Python 3.10+ rồi thử lại."
 }

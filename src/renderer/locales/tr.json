@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/ay Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Resmi yerel eklenti modu Antigravity tarafından otomatik olarak yönetilir ve harici bir ASAR kurtarma arka plan hizmetine ihtiyaç duymaz",
     "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Hazır (Yerel Motor {ver}, Python gerekmez)",
+  "rehydrate.err.missingNativeBinary": "Yerel motor komutu kayıtlı ancak ikili kopya eksik. Onarmak için Etkinleştir seçeneğine tıklayın.",
+  "rehydrate.err.nativeProbeFailed": "Yerel motor öz denetimi başarısız oldu. İkili dosyaya izin verin veya Python 3.10+ kurup tekrar deneyin."
 }

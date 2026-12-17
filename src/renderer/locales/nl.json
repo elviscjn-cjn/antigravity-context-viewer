@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/mnd Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "De officiële native plug-inmodus wordt automatisch beheerd door Antigravity en heeft geen externe ASAR-hersteldaemon nodig",
     "Official native plugin mode does not need an external host recovery daemon": "De officiële native plug-inmodus heeft geen externe host-hersteldaemon nodig"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Gereed (Native engine {ver}, geen Python nodig)",
+  "rehydrate.err.missingNativeBinary": "Het native engine-commando is geregistreerd, maar de binaire kopie ontbreekt. Klik op Inschakelen om te herstellen.",
+  "rehydrate.err.nativeProbeFailed": "Zelftest van de native engine mislukt. Sta het bestand toe of installeer Python 3.10+ en probeer opnieuw."
 }

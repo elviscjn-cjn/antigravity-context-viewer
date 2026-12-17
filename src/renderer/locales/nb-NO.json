@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/mnd. skykreditter",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Offisiell innebygd utvidelsesmodus administreres automatisk av Antigravity og trenger ikke en ekstern ASAR-gjenopprettingsbakgrunnsprosess",
     "Official native plugin mode does not need an external host recovery daemon": "Offisiell innebygd utvidelsesmodus trenger ikke en ekstern verts-gjenopprettingsbakgrunnsprosess"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ Klar (Innebygd motor {ver}, uten Python)",
+  "rehydrate.err.missingNativeBinary": "Kommandoen for innebygd motor er registrert, men binærfilen mangler. Klikk Aktiver for å reparere.",
+  "rehydrate.err.nativeProbeFailed": "Selvkontroll for innebygd motor mislyktes. Tillat binærfilen eller installer Python 3.10+ og prøv igjen."
 }
