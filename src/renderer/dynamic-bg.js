@@ -23,6 +23,8 @@
   const DYNAMIC_BG_AMBIENT_INTERVAL_MS = 40;
   const DYNAMIC_BG_BOUNDS_DEBOUNCE_MS = 48;
   const DYNAMIC_BG_BOUNDS_CHASE_MAX_MS = 380;
+  // 从输入框或对话舞台向上回溯至顶层宿主壳容器的最大跳数，适配 Antigravity 2.41.1+ browser-hole-ancestor 等深层包装并防死循环
+  const MAX_STAGE_ANCESTOR_HOPS = 40;
 
   const VALID_SCOPES = Object.freeze(['canvas', 'full']);
   const VALID_SPREADS = Object.freeze(['top', 'wide']);
@@ -1654,7 +1656,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
         let cur = comp.parentElement;
         let best = null;
         let hops = 0;
-        while (cur && hops < 16 && cur !== doc.body && cur !== doc.documentElement) {
+        while (cur && hops < MAX_STAGE_ANCESTOR_HOPS && cur !== doc.body && cur !== doc.documentElement) {
           if (isUsableStage(cur)) {
             const r = safeRect(cur);
             if (!r || (r.width >= 300 && r.height >= 240)) {
@@ -1663,6 +1665,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
           } else if (
             cur.querySelector?.('[role="navigation"]')
             || String(cur.className || '').includes('agy-inset-shell')
+            || String(cur.className || '').includes('agy-shell')
             || containsRightPaneContainer(cur)
           ) {
             break;
@@ -2406,11 +2409,53 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 
         let cur = stageEl.parentElement;
         let hops = 0;
-        while (cur && hops < 16 && cur !== doc.body && cur !== doc.documentElement) {
+        while (cur && hops < MAX_STAGE_ANCESTOR_HOPS && cur !== doc.body && cur !== doc.documentElement) {
           nextAncestors.add(cur);
           cur = cur.parentElement;
           hops += 1;
         }
+
+        // 显式壳容器兜底：确保包裹 stageEl 的顶层 .agy-shell / .agy-inset-shell 及其到 doc.body 之间的中间容器均获得透明标记
+        try {
+          const shellAnchors = new Set();
+          if (typeof stageEl.closest === 'function') {
+            const nearestShell = stageEl.closest('.agy-shell, .agy-inset-shell');
+            if (nearestShell && nearestShell !== stageEl && nearestShell !== doc.body && nearestShell !== doc.documentElement) {
+              shellAnchors.add(nearestShell);
+            }
+          }
+          if (typeof doc.querySelectorAll === 'function') {
+            const shells = doc.querySelectorAll('.agy-shell, .agy-inset-shell');
+            for (const sh of shells || []) {
+              if (!sh || sh === stageEl || sh === doc.body || sh === doc.documentElement) continue;
+              let containsStage = false;
+              if (typeof sh.contains === 'function') {
+                containsStage = sh.contains(stageEl);
+              } else {
+                let probe = stageEl.parentElement;
+                let probeDepth = 0;
+                while (probe && probeDepth < MAX_STAGE_ANCESTOR_HOPS * 3 && probe !== doc.body && probe !== doc.documentElement) {
+                  if (probe === sh) {
+                    containsStage = true;
+                    break;
+                  }
+                  probe = probe.parentElement;
+                  probeDepth += 1;
+                }
+              }
+              if (containsStage) shellAnchors.add(sh);
+            }
+          }
+          for (const sh of shellAnchors) {
+            let walk = sh;
+            let guard = 0;
+            while (walk && guard < MAX_STAGE_ANCESTOR_HOPS && walk !== doc.body && walk !== doc.documentElement) {
+              nextAncestors.add(walk);
+              walk = walk.parentElement;
+              guard += 1;
+            }
+          }
+        } catch { }
 
         const sRect = safeRect(stageEl);
         if (sRect && sRect.width >= 200 && sRect.height >= 160 && typeof stageEl.querySelectorAll === 'function') {

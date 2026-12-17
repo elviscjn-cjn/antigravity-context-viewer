@@ -1637,3 +1637,106 @@ test('新会话开关左侧栏无黑边：ResizeObserver 与侧栏切换当帧�
   ctrl.dispose();
   assert.equal(env.observers.every((o) => o.disconnected), true, '销毁后所有 ResizeObserver 应干净断开');
 });
+
+test('Issue #307 回归：Antigravity 2.41.1 深层嵌套超过 16 层时顶层 .agy-shell 与全部中间祖先须获透明标记且关闭后干净清理', () => {
+  const env = createMockEnv({ innerWidth: 1280, innerHeight: 800, dpr: 1.0 });
+
+  // 构造 doc.body > div.root-wrap > div.agy-shell.bg-background.browser-hole-ancestor > (19 层嵌套包装 div) > stageEl > composer
+  const rootWrap = env.doc.createElement('div');
+  rootWrap.className = 'root-wrap';
+  rootWrap.__rect = { left: 0, top: 0, width: 1280, height: 800 };
+
+  const agyShell = env.doc.createElement('div');
+  agyShell.className = 'agy-shell bg-background browser-hole-ancestor';
+  agyShell.__rect = { left: 0, top: 0, width: 1280, height: 800 };
+  rootWrap.appendChild(agyShell);
+
+  const nestedWrappers = [];
+  let parentNode = agyShell;
+  for (let i = 0; i < 19; i += 1) {
+    const wrap = env.doc.createElement('div');
+    wrap.className = i === 0 ? 'browser-hole-ancestor shell-inner' : `nested-wrap-${i}`;
+    wrap.__rect = { left: 232, top: 32, width: 1048, height: 768 };
+    parentNode.appendChild(wrap);
+    nestedWrappers.push(wrap);
+    parentNode = wrap;
+  }
+
+  const stageEl = env.doc.createElement('div');
+  stageEl.setAttribute('data-testid', 'conversation-view');
+  stageEl.__rect = { left: 232, top: 32, width: 1048, height: 768 };
+  parentNode.appendChild(stageEl);
+
+  // 在 stageEl 下再挂一层中间包装后放 composer，确保 composer 到 .agy-shell 总深度超过 20 层
+  const composerWrap = env.doc.createElement('div');
+  composerWrap.className = 'composer-shell-wrap';
+  composerWrap.__rect = { left: 260, top: 680, width: 960, height: 96 };
+  const composer = env.doc.createElement('div');
+  composer.className = 'surface-composer';
+  composer.__rect = { left: 260, top: 680, width: 960, height: 96 };
+  composerWrap.appendChild(composer);
+  stageEl.appendChild(composerWrap);
+
+  env.doc.body.appendChild(rootWrap);
+
+  // 场景 1：显式提供 stageEl（从 stageEl 向上至 .agy-shell 为 20 跳，远超旧 16 层截断阈值）
+  const ctrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: {
+      dynamicBgEnabled: true,
+      dynamicBgScope: 'canvas',
+      dynamicBgThinkingMode: 'every'
+    },
+    getIsLightTheme: () => false,
+    getMainStageEl: () => stageEl
+  });
+  ctrl.start();
+  ctrl.setStateForTest('thinking', { snapWeights: true });
+
+  assert.equal(agyShell.getAttribute('data-ag-dynbg-ancestor'), 'true', '第 20 层顶层 .agy-shell 必须获得 data-ag-dynbg-ancestor="true" 透明标记');
+  assert.equal(rootWrap.getAttribute('data-ag-dynbg-ancestor'), 'true', '.agy-shell 外层到 doc.body 间的 root-wrap 也须获得透明标记');
+  for (let i = 0; i < nestedWrappers.length; i += 1) {
+    assert.equal(
+      nestedWrappers[i].getAttribute('data-ag-dynbg-ancestor'),
+      'true',
+      `第 ${i + 1} 层中间包装祖先必须获得 data-ag-dynbg-ancestor="true"`
+    );
+  }
+  assert.equal(env.doc.body.hasAttribute('data-ag-dynbg-ancestor'), false, 'doc.body 本身不得被打上 data-ag-dynbg-ancestor');
+
+  // 关闭 dynamicBg 后，.agy-shell、root-wrap 及全部中间祖先上的透明标记必须 100% 干净清理
+  ctrl.setConfig({ dynamicBgEnabled: false });
+  assert.equal(agyShell.hasAttribute('data-ag-dynbg-ancestor'), false, '关闭动态背景后 .agy-shell 的 data-ag-dynbg-ancestor 必须被清理');
+  assert.equal(rootWrap.hasAttribute('data-ag-dynbg-ancestor'), false, '关闭动态背景后 root-wrap 的 data-ag-dynbg-ancestor 必须被清理');
+  for (let i = 0; i < nestedWrappers.length; i += 1) {
+    assert.equal(
+      nestedWrappers[i].hasAttribute('data-ag-dynbg-ancestor'),
+      false,
+      `关闭动态背景后第 ${i + 1} 层中间包装祖先的 data-ag-dynbg-ancestor 必须被清理`
+    );
+  }
+  ctrl.dispose();
+
+  // 场景 2：不传 getMainStageEl，由 resolveChatStageElement 从深层 composer 自动向上回溯超过 20 层，验证不截断且不越过 .agy-shell
+  const autoCtrl = dynamicBgMod.createDynamicBgController({
+    document: env.doc,
+    window: env.win,
+    initialConfig: {
+      dynamicBgEnabled: true,
+      dynamicBgScope: 'canvas',
+      dynamicBgThinkingMode: 'every'
+    },
+    getIsLightTheme: () => false
+  });
+  autoCtrl.start();
+  autoCtrl.setStateForTest('thinking', { snapWeights: true });
+
+  assert.equal(agyShell.getAttribute('data-ag-dynbg-ancestor'), 'true', '自动回溯模式下顶层 .agy-shell 必须获得 data-ag-dynbg-ancestor="true"');
+  assert.equal(rootWrap.getAttribute('data-ag-dynbg-ancestor'), 'true', '自动回溯模式下 root-wrap 必须获得 data-ag-dynbg-ancestor="true"');
+  assert.equal(rootWrap.hasAttribute('data-ag-dynbg-surface'), false, 'resolveChatStageElement 不得越过 .agy-shell 误选中 root-wrap 为主舞台');
+
+  autoCtrl.dispose();
+  assert.equal(agyShell.hasAttribute('data-ag-dynbg-ancestor'), false, 'dispose 后 .agy-shell 的 data-ag-dynbg-ancestor 必须被干净清理');
+  assert.equal(rootWrap.hasAttribute('data-ag-dynbg-ancestor'), false, 'dispose 后 root-wrap 的 data-ag-dynbg-ancestor 必须被干净清理');
+});
