@@ -51,6 +51,7 @@ const COMMON_FILES = [
   'meter-context-unlock.js',
   'meter-enhance.js',
   'meter-rehydrate.js',
+  'native-bin.js',
   'meter-autoguard.js',
   'meter-accounts.js',
   'meter-webhook.js',
@@ -104,12 +105,12 @@ const COMMON_FILES = [
 ];
 
 const PLATFORMS = [
-  { name: 'windows_amd64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
-  { name: 'windows_arm64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
-  { name: 'darwin_amd64', scripts: ['install.sh', 'uninstall.sh'] },
-  { name: 'darwin_arm64', scripts: ['install.sh', 'uninstall.sh'] },
-  { name: 'linux_amd64', scripts: ['install.sh', 'uninstall.sh'] },
-  { name: 'linux_arm64', scripts: ['install.sh', 'uninstall.sh'] }
+  { name: 'windows_amd64', nativeKey: 'win32-x64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
+  { name: 'windows_arm64', nativeKey: 'win32-arm64', scripts: ['install.bat', 'uninstall.bat', 'scripts/cli-window-helper.exe'] },
+  { name: 'darwin_amd64', nativeKey: 'darwin-x64', scripts: ['install.sh', 'uninstall.sh'] },
+  { name: 'darwin_arm64', nativeKey: 'darwin-arm64', scripts: ['install.sh', 'uninstall.sh'] },
+  { name: 'linux_amd64', nativeKey: 'linux-x64', scripts: ['install.sh', 'uninstall.sh'] },
+  { name: 'linux_arm64', nativeKey: 'linux-arm64', scripts: ['install.sh', 'uninstall.sh'] }
 ];
 
 function sha256File(filePath) {
@@ -275,6 +276,148 @@ function ensureWindowsHelper(opts = {}) {
   };
 }
 
+function readNativeMetadataFromSource(rootDir) {
+  const versionRs = path.join(rootDir, 'native', 'acv-native', 'src', 'version.rs');
+  const readConst = (src, name, fallback) => {
+    const m = src.match(new RegExp(`pub const ${name}[^=]*=\\s*"([^"]+)"`));
+    return m ? m[1] : fallback;
+  };
+  let pins = {};
+  let protocol = 1;
+  if (fs.existsSync(versionRs)) {
+    const src = fs.readFileSync(versionRs, 'utf8');
+    const pm = src.match(/pub const PROTOCOL:\s*u32\s*=\s*(\d+)/);
+    if (pm) protocol = Number(pm[1]) || 1;
+    pins = {
+      'rehydrate_after_compact.py': readConst(src, 'PINNED_REHYDRATE', ''),
+      'silent_turn_nudge.py': readConst(src, 'PINNED_NUDGE', ''),
+      'attachment_scan.py': readConst(src, 'PINNED_ATTACH', '')
+    };
+  }
+  return { engineVersion: '1.0.0', protocol, parityPins: pins };
+}
+
+/**
+ * 解析并构建 acv-native 原生辅助二进制：
+ * - Windows 本地打包：调用 scripts/build-native.js 从源码编译 win32-x64 至系统临时目录；
+ * - CI / 非 Windows 打包：读取 dist/native/<key>/ 下的产物与 .sha256 并逐项核验。
+ */
+function ensureNativeBinaries(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(opts.rootDir) : ROOT_DIR;
+  const platform = opts.platform || process.platform;
+  const useCiArtifact = opts.useCiArtifact === true || platform !== 'win32';
+  const cargoToml = path.join(rootDir, 'native', 'acv-native', 'Cargo.toml');
+  const meta = readNativeMetadataFromSource(rootDir);
+  const { TARGET_MAP, buildNative } = require('./build-native');
+
+  if (opts.skipNative === true) {
+    return { binaries: {}, tempDir: null, meta };
+  }
+
+  if (!useCiArtifact) {
+    if (!fs.existsSync(cargoToml)) {
+      return { binaries: {}, tempDir: null, meta };
+    }
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-native-pack-'));
+    try {
+      const key = 'win32-x64';
+      const outDir = path.join(tempDir, key);
+      const built = buildNative({
+        repoRoot: rootDir,
+        key,
+        outDir,
+        quiet: true
+      });
+      const binaries = {
+        [key]: {
+          path: built.outBinPath,
+          relPath: `native/bin/${key}/${built.exe}`,
+          sha256: built.sha256,
+          size: built.size,
+          target: built.triple
+        }
+      };
+      console.log(`已在临时目录源码编译 acv-native (${key}, ${built.size} 字节, SHA-256: ${built.sha256.slice(0, 16)}...)`);
+      return { binaries, tempDir, meta };
+    } catch (err) {
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      if (process.env.ACV_NATIVE_OPTIONAL === '1' || opts.nativeOptional === true) {
+        console.warn(`跳过原生引擎打包 (ACV_NATIVE_OPTIONAL): ${err.message}`);
+        return { binaries: {}, tempDir: null, meta };
+      }
+      throw new Error(`本地源码编译 acv-native 失败: ${err.message}`);
+    }
+  }
+
+  const distNativeRoot = opts.distNativeDir
+    ? path.resolve(opts.distNativeDir)
+    : path.join(rootDir, 'dist', 'native');
+  const binaries = {};
+  for (const [key, spec] of Object.entries(TARGET_MAP)) {
+    const binPath = path.join(distNativeRoot, key, spec.exe);
+    const shaPath = `${binPath}.sha256`;
+    if (!fs.existsSync(binPath)) continue;
+    if (!fs.existsSync(shaPath)) {
+      throw new Error(`缺少原生产物哈希校验文件: ${shaPath}`);
+    }
+    const shaRaw = fs.readFileSync(shaPath, 'utf8');
+    const shaMatch = shaRaw.match(/([a-f0-9]{64})/i);
+    if (!shaMatch) {
+      throw new Error(`原生产物哈希文件格式无效: ${shaPath}`);
+    }
+    const expected = shaMatch[1].toLowerCase();
+    const actual = sha256File(binPath).toLowerCase();
+    if (actual !== expected) {
+      throw new Error(`原生产物哈希校验失败 (${key}): 期望 ${expected}, 实际 ${actual}`);
+    }
+    binaries[key] = {
+      path: binPath,
+      relPath: `native/bin/${key}/${spec.exe}`,
+      sha256: actual,
+      size: fs.statSync(binPath).size,
+      target: spec.triple
+    };
+  }
+  const foundKeys = Object.keys(binaries);
+  if (foundKeys.length > 0) {
+    console.log(`已验证 CI 原生引擎产物: ${foundKeys.join(', ')}`);
+  }
+  return { binaries, tempDir: null, meta };
+}
+
+function buildNativeZipOverrides(nativeInfo, keys, version) {
+  const fileList = [];
+  const fileOverrides = {};
+  if (!nativeInfo || !nativeInfo.binaries) return { fileList, fileOverrides };
+  const manifestBinaries = {};
+  for (const key of keys) {
+    const entry = nativeInfo.binaries[key];
+    if (!entry || !entry.path || !fs.existsSync(entry.path)) continue;
+    fileList.push(entry.relPath);
+    fileOverrides[entry.relPath] = fs.readFileSync(entry.path);
+    manifestBinaries[key] = {
+      path: entry.relPath,
+      sha256: entry.sha256,
+      size: entry.size,
+      target: entry.target
+    };
+  }
+  if (fileList.length > 0) {
+    const meta = nativeInfo.meta || { engineVersion: '1.0.0', protocol: 1, parityPins: {} };
+    const manifestObj = {
+      schema: 1,
+      protocol: meta.protocol || 1,
+      engineVersion: meta.engineVersion || '1.0.0',
+      productVersion: version,
+      parityPins: meta.parityPins || {},
+      binaries: manifestBinaries
+    };
+    fileList.push('native/native-manifest.json');
+    fileOverrides['native/native-manifest.json'] = JSON.stringify(manifestObj, null, 2) + '\n';
+  }
+  return { fileList, fileOverrides };
+}
+
 function getVersion() {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
   return pkg.version || '0.8.5';
@@ -317,7 +460,7 @@ function createReleaseZip(fileList, helperPath, options = {}) {
       if (!fs.existsSync(file)) throw new Error(`缺少必需的发布文件: ${relative}`);
       raw = fs.readFileSync(file);
     }
-    const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative);
+    const isBinaryAsset = /\.(?:exe|png|jpe?g|webp|ico|gif|pdf|zip|woff2?|ttf|otf|wasm)$/i.test(relative) || relative.startsWith('native/bin/');
     if (!isBinaryAsset) {
       const lf = raw.toString('utf8').replace(/\r\n/g, '\n');
       raw = Buffer.from(relative.endsWith('.bat') ? lf.replace(/\n/g, '\r\n') : lf);
@@ -342,7 +485,7 @@ function createReleaseZip(fileList, helperPath, options = {}) {
     central.writeUInt32LE(0x02014b50);
     central.writeUInt16LE(0x0314, 4); // Unix attributes
     fields.copy(central, 6);
-    const mode = relative.endsWith('.sh') ? 0o100755 : 0o100644;
+    const mode = (relative.endsWith('.sh') || relative.startsWith('native/bin/')) ? 0o100755 : 0o100644;
     central.writeUInt32LE(mode * 65536, 38);
     central.writeUInt32LE(localOffset, 42);
     localChunks.push(local, name, packed);
@@ -367,7 +510,13 @@ function packagePlatform(plat, version, options = {}) {
   const zipPath = path.join(targetDistDir, zipFilename);
 
   fs.mkdirSync(targetDistDir, { recursive: true });
-  const archive = createReleaseZip([...COMMON_FILES, ...plat.scripts].sort(), options.helperPath);
+  const nativeKeys = plat.nativeKey ? [plat.nativeKey] : [];
+  const { fileList: nativeFiles, fileOverrides: nativeOverrides } = buildNativeZipOverrides(options.nativeInfo, nativeKeys, version);
+  const archive = createReleaseZip(
+    [...COMMON_FILES, ...plat.scripts, ...nativeFiles].sort(),
+    options.helperPath,
+    { fileOverrides: nativeOverrides }
+  );
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
   const sha = crypto.createHash('sha256').update(archive).digest('hex');
@@ -384,9 +533,15 @@ function packagePluginBundle(version, options = {}) {
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
   }
+  const allNativeKeys = options.nativeInfo?.binaries ? Object.keys(options.nativeInfo.binaries).sort() : [];
+  const { fileList: nativeFiles, fileOverrides: nativeOverrides } = buildNativeZipOverrides(options.nativeInfo, allNativeKeys, version);
+  for (const nf of nativeFiles) nativeFileSet.add(nf);
   const sortedFiles = Array.from(nativeFileSet).sort();
   fs.mkdirSync(targetDistDir, { recursive: true });
-  const archive = createReleaseZip(sortedFiles, options.helperPath, { entryPrefix: 'context-viewer' });
+  const archive = createReleaseZip(sortedFiles, options.helperPath, {
+    entryPrefix: 'context-viewer',
+    fileOverrides: nativeOverrides
+  });
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
   const sha = crypto.createHash('sha256').update(archive).digest('hex');
@@ -403,6 +558,9 @@ function packageNativePluginBundle(version, options = {}) {
   if (options.helperPath) {
     nativeFileSet.add('scripts/cli-window-helper.exe');
   }
+  const allNativeKeys = options.nativeInfo?.binaries ? Object.keys(options.nativeInfo.binaries).sort() : [];
+  const { fileList: nativeFiles, fileOverrides: nativeOverrides } = buildNativeZipOverrides(options.nativeInfo, allNativeKeys, version);
+  for (const nf of nativeFiles) nativeFileSet.add(nf);
   const sortedFiles = Array.from(nativeFileSet).sort();
   // 旧版（1.0.13）自动更新兼容包：顶层文件夹和 plugin.json 的 name 保持 context-meter，其余内容与新版插件包一致
   const pluginManifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'plugin.json'), 'utf8'));
@@ -410,7 +568,7 @@ function packageNativePluginBundle(version, options = {}) {
   fs.mkdirSync(targetDistDir, { recursive: true });
   const archive = createReleaseZip(sortedFiles, options.helperPath, {
     entryPrefix: 'context-meter',
-    fileOverrides: { 'plugin.json': legacyManifestJson }
+    fileOverrides: { ...nativeOverrides, 'plugin.json': legacyManifestJson }
   });
   fs.writeFileSync(zipPath, archive);
   const sz = archive.length;
@@ -443,6 +601,7 @@ function packageVsixBundle(version, options = {}) {
 
 function main(options = {}) {
   const helperInfo = ensureWindowsHelper(options);
+  const nativeInfo = ensureNativeBinaries(options);
   const targetDistDir = options.distDir ? path.resolve(options.distDir) : DIST_DIR;
 
   try {
@@ -459,10 +618,12 @@ function main(options = {}) {
     // 消除归档器在条目元数据与读取顺序上的非确定性
     const builtBySignature = new Map();
     for (const plat of PLATFORMS) {
+      const platNativeEntry = plat.nativeKey ? nativeInfo.binaries[plat.nativeKey] : null;
       const signature = JSON.stringify({
         version,
         files: [...COMMON_FILES, ...plat.scripts].slice().sort(),
-        helper: helperInfo.helperSha256 || null
+        helper: helperInfo.helperSha256 || null,
+        native: platNativeEntry ? { [plat.nativeKey]: platNativeEntry.sha256 } : null
       });
       const cached = builtBySignature.get(signature);
       if (cached) {
@@ -480,17 +641,17 @@ function main(options = {}) {
         results.push(reused);
         continue;
       }
-      const r = packagePlatform(plat, version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
+      const r = packagePlatform(plat, version, { distDir: targetDistDir, helperPath: helperInfo.helperPath, nativeInfo });
       builtBySignature.set(signature, r);
       results.push(r);
     }
 
     // 新版跨平台插件包（顶层 context-viewer/，供手动下载与 1.0.14+ 更新）
-    const pluginRes = packagePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
+    const pluginRes = packagePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath, nativeInfo });
     results.push(pluginRes);
 
     // 旧版（1.0.13）自动更新兼容插件包（顶层 context-meter/）
-    const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath });
+    const nativeRes = packageNativePluginBundle(version, { distDir: targetDistDir, helperPath: helperInfo.helperPath, nativeInfo });
     results.push(nativeRes);
 
     // VS Code 扩展包（.vsix），与桌面安装包同目录发布并写入 checksums.txt
@@ -516,10 +677,14 @@ function main(options = {}) {
 
     results.helperSha256 = helperInfo.helperSha256 || null;
     results.helperSource = helperInfo.source || null;
+    results.nativeBinaries = nativeInfo.binaries || {};
     return results;
   } finally {
     if (helperInfo?.tempDir) {
       try { fs.rmSync(helperInfo.tempDir, { recursive: true, force: true }); } catch { }
+    }
+    if (nativeInfo?.tempDir) {
+      try { fs.rmSync(nativeInfo.tempDir, { recursive: true, force: true }); } catch { }
     }
   }
 }
@@ -528,5 +693,5 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { main, packagePlatform, packagePluginBundle, packageNativePluginBundle, packageVsixBundle, createReleaseZip, ensureWindowsHelper, supportsCscDeterministicFlag };
+module.exports = { main, packagePlatform, packagePluginBundle, packageNativePluginBundle, packageVsixBundle, createReleaseZip, ensureWindowsHelper, ensureNativeBinaries, buildNativeZipOverrides, supportsCscDeterministicFlag };
 

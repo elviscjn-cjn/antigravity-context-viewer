@@ -35,9 +35,12 @@ jobs:
             scripts/cli-window-helper.exe
             scripts/cli-window-helper.exe.sha256
 
+  build-native:
+    uses: ./.github/workflows/build-native.yml
+
   build-and-release:
     name: Build & Publish Release Assets
-    needs: build-windows-helper
+    needs: [build-windows-helper, build-native]
     runs-on: ubuntu-latest
 
     steps:
@@ -55,6 +58,24 @@ jobs:
       - name: Verify Helper Provenance
         run: |
           sha256sum -c scripts/cli-window-helper.exe.sha256
+
+      - name: Download CI-Built Native Engine Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: acv-native-*
+          path: dist/native
+          merge-multiple: false
+
+      - name: Normalize and Verify Native Engine Artifacts
+        run: |
+          for d in dist/native/acv-native-*; do
+            [ -d "$d" ] || continue
+            key="${d##*acv-native-}"
+            mkdir -p "dist/native/$key"
+            mv "$d"/* "dist/native/$key/"
+            rmdir "$d"
+            (cd "dist/native/$key" && sha256sum -c *.sha256)
+          done
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

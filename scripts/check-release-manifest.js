@@ -59,4 +59,13 @@ for (const file of common) {
 for (const file of nativePluginFiles) {
   if (!fs.existsSync(resolveRepoSource(file))) throw new Error('Missing native plugin source. ' + file);
 }
+const nativeBinJsPath = resolveRepoSource('native-bin.js');
+const versionRsPath = path.join(root, 'native', 'acv-native', 'src', 'version.rs');
+if (fs.existsSync(nativeBinJsPath) && fs.existsSync(versionRsPath)) {
+  const jsProto = fs.readFileSync(nativeBinJsPath, 'utf8').match(/const NATIVE_PROTOCOL = (\d+);/);
+  const rsProto = fs.readFileSync(versionRsPath, 'utf8').match(/pub const PROTOCOL:\s*u32\s*=\s*(\d+);/);
+  if (!jsProto || !rsProto || jsProto[1] !== rsProto[1]) {
+    throw new Error('NATIVE_PROTOCOL mismatch between lib/native-bin.js and native/acv-native/src/version.rs');
+  }
+}
 console.log('Release manifest includes all ' + required.length + ' installer dependencies (verified across release, live, native-plugin and restore manifests).');

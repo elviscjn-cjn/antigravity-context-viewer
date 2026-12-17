@@ -35,3 +35,7 @@ scripts/run_demo_record.bat
 /assets/demo*.gif
 /assets/demo*.mp4
 /assets/demo-preview.jpg
+
+# Native Rust build outputs and external target directory
+/native/acv-native/target/
+/native/bin/

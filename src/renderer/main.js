@@ -36991,7 +36991,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const unavailable = Boolean(d && d.supported === false);
     const corrupt = Boolean(d && d.hooksFileValid === false);
     const modCfgCorrupt = Boolean(d && d.modulesConfigValid === false);
-    const pyBlocked = Boolean(d && d.supported !== false && !d.pythonReady);
+    const pyBlocked = Boolean(d && d.supported !== false && !(d.runtimeReady ?? d.pythonReady));
     if (btnRehydrateInstallPython) {
       btnRehydrateInstallPython.hidden = !pyBlocked;
       btnRehydrateInstallPython.disabled = busy || unavailable;
@@ -37046,7 +37046,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (rehydrateStatPython) {
       rehydrateStatPython.textContent = unread
         ? t('rehydrate.status.unread')
-        : (d.pythonReady ? t('rehydrate.state.pythonOk', { ver: d.pythonVersion || '3.10+' }) : (d.pythonVersion ? t('rehydrate.state.pythonOld', { ver: d.pythonVersion }) : t('rehydrate.state.pythonMissing')));
+        : ((d.runtime === 'native' || (!d.pythonReady && d.nativeReady))
+          ? t('rehydrate.state.nativeOk', { ver: d.nativeVersion || '1.0.0' })
+          : (d.pythonReady ? t('rehydrate.state.pythonOk', { ver: d.pythonVersion || '3.10+' }) : (d.pythonVersion ? t('rehydrate.state.pythonOld', { ver: d.pythonVersion }) : t('rehydrate.state.pythonMissing'))));
     }
     if (rehydrateStatSiblings) {
       if (unread) {
@@ -37090,7 +37092,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const enabled = Boolean(d?.enabled || d?.status === 'enabled');
     const corrupt = Boolean(d && d.hooksFileValid === false);
     const modCfgCorrupt = Boolean(d && d.modulesConfigValid === false);
-    const pyBlocked = Boolean(d && d.supported !== false && !d.pythonReady);
+    const pyBlocked = Boolean(d && d.supported !== false && !(d.runtimeReady ?? d.pythonReady));
     if (nudgeBadge) {
       if (unread) {
         nudgeBadge.textContent = t('nudge.status.unread');
@@ -44814,15 +44816,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         const rhUnread = !rh || rh.supported === false;
         const rhStatus = rh?.status || '';
         const rhEnabled = Boolean(rh?.hookRegistered && rh?.hookEnabled);
-        const rhPyBlocked = Boolean(rh && rh.supported !== false && !rh.pythonReady);
+        const rhPyBlocked = Boolean(rh && rh.supported !== false && !(rh.runtimeReady ?? rh.pythonReady));
         const rhBadgeText = rhUnread ? t('rehydrate.status.unread') : (rhStatus === 'enabled' ? t('rehydrate.status.enabled') : (rhStatus === 'disabled' ? t('rehydrate.status.disabled') : (rhStatus === 'broken' ? t('rehydrate.status.broken') : t('rehydrate.status.notInstalled'))));
         const rhBadgeClass = rhStatus === 'enabled' ? 'is-accent' : (rhStatus === 'broken' ? 'is-warn' : '');
         const rhHookText = rhUnread ? t('rehydrate.status.unread') : (rh.hookRegistered ? (rh.hookEnabled ? t('rehydrate.state.hookEnabled') : t('rehydrate.state.hookDisabled')) : t('rehydrate.state.hookNone'));
-        const rhPythonText = rhUnread ? t('rehydrate.status.unread') : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing')));
+        const rhPythonText = rhUnread
+          ? t('rehydrate.status.unread')
+          : ((rh.runtime === 'native' || (!rh.pythonReady && rh.nativeReady))
+            ? t('rehydrate.state.nativeOk', { ver: rh.nativeVersion || '1.0.0' })
+            : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing'))));
         const nd = currentAntiSilenceNudgeStatus;
         const ndUnread = !nd || nd.supported === false;
         const ndEnabled = Boolean(nd?.enabled || nd?.status === 'enabled');
-        const ndPyBlocked = Boolean(nd && nd.supported !== false && !nd.pythonReady);
+        const ndPyBlocked = Boolean(nd && nd.supported !== false && !(nd.runtimeReady ?? nd.pythonReady));
         const ndBadgeText = ndUnread
           ? t('nudge.status.unread')
           : (ndEnabled

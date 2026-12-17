@@ -32,7 +32,7 @@ const SKIP_DIRS = new Set([
 
 const TEXT_EXTENSIONS = new Set([
   '.js', '.mjs', '.cjs', '.json', '.md', '.bat', '.cmd', '.ps1', '.sh',
-  '.py', '.css', '.html', '.cs', '.yml', '.yaml', '.txt'
+  '.py', '.css', '.html', '.cs', '.yml', '.yaml', '.txt', '.rs', '.toml'
 ]);
 
 const CLI_OUTPUT_FILES = new Set([

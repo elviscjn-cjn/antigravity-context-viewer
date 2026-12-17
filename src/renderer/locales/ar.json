@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "Cloud Credits بقيمة $100/شهريًا",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "تتم إدارة وضع الإضافة الأصلية الرسمية تلقائياً بواسطة Antigravity ولا يحتاج إلى خدمة استعادة ASAR خارجية",
     "Official native plugin mode does not need an external host recovery daemon": "لا يحتاج وضع الإضافة الأصلية الرسمية إلى خدمة استعادة مضيف خارجية"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ جاهز (المحرك الأصلي {ver}، لا حاجة إلى Python)",
+  "rehydrate.err.missingNativeBinary": "أمر المحرك الأصلي مسجل، لكن نسخة الملف التنفيذي مفقودة. انقر تفعيل لإصلاحه.",
+  "rehydrate.err.nativeProbeFailed": "فشل الفحص الذاتي للمحرك الأصلي. اسمح بالبرنامج أو ثبّت Python 3.10+ وحاول مجدداً."
 }

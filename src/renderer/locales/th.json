@@ -6073,5 +6073,8 @@
     "$100/mo Cloud Credits": "$100/เดือน Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการได้รับการจัดการอัตโนมัติโดย Antigravity และไม่จำเป็นต้องใช้เดมอนกู้คืน ASAR ภายนอก",
     "Official native plugin mode does not need an external host recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการไม่จำเป็นต้องใช้เดมอนกู้คืนโฮสต์ภายนอก"
-  }
+  },
+  "rehydrate.state.nativeOk": "✔ พร้อมใช้งาน (เอนจินเนทีฟ {ver} ไม่ต้องใช้ Python)",
+  "rehydrate.err.missingNativeBinary": "ลงทะเบียนคำสั่งเอนจินเนทีฟแล้วแต่ไม่พบไฟล์ไบนารี คลิกเปิดใช้งานเพื่อซ่อมแซม",
+  "rehydrate.err.nativeProbeFailed": "การตรวจสอบเอนจินเนทีฟไม่ผ่าน โปรดอนุญาตไฟล์หรือติดตั้ง Python 3.10+ แล้วลองใหม่"
 }
