@@ -2574,11 +2574,12 @@
     let lastGhostStateKey = '';
     function syncGhostOverlayLayout() {
       const cfg = getConfig();
+      const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
       const canShowExt = Boolean(
         !disposed
         && cfg.predictEnabled
         && !isComposing
-        && caretVisibleInViewport
+        && (caretVisibleInViewport || isFollowupEmpty)
         && externalPrediction.hasPrediction
         && externalPrediction.text
       );
@@ -2602,13 +2603,17 @@
       const padRight = typo.paddingRight;
       const { theme, isDark } = getThemePalette();
 
-      const lineTop = Math.max(0, targetPos.y - lineHeight * 0.5);
-      const indentPx = Math.max(0, targetPos.x - padLeft);
+      const fallbackTop = Math.max(0, (typo.paddingTop || 0) + (typo.borderTop || 0));
+      const lineTop = isFollowupEmpty && !isFocused
+        ? fallbackTop
+        : Math.max(0, targetPos.y - lineHeight * 0.5);
+      const indentPx = isFollowupEmpty && !isFocused
+        ? 0
+        : Math.max(0, targetPos.x - padLeft);
       const maxMultiLineH = Math.round(lineHeight * 6);
       const inlineColor = cfg.enabled
         ? `rgba(${theme.ghostRGB}, ${isDark ? '0.92' : '0.88'})`
         : (isDark ? 'rgba(154, 154, 154, 0.90)' : 'rgba(118, 118, 118, 0.90)');
-      const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
       const nextKey = `${externalPrediction.text}|${lineTop.toFixed(1)}|${indentPx.toFixed(1)}|${overlayW.toFixed(1)}|${appliedEditorMinHeight}|${inlineColor}|${cfg.ghostOpacity.toFixed(2)}|${isFollowupEmpty ? 1 : 0}`;
       if (nextKey === lastGhostStateKey && !ghostOverlayEl.hidden) {
         return;
@@ -3071,7 +3076,14 @@
       isFocused = false;
       pendingAccept = null;
       cancelPostKeyMeasure();
-      if (externalPrediction.hasPrediction) {
+      const keepFollowupGhost = Boolean(
+        externalPrediction.hasPrediction
+        && externalPrediction.mode === 'followup'
+        && getEditorPlainText(editorEl).trim() === ''
+      );
+      if (keepFollowupGhost) {
+        syncGhostOverlayLayout();
+      } else if (externalPrediction.hasPrediction) {
         externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
         syncGhostOverlayLayout();
       } else {

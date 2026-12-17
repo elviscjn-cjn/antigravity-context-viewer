@@ -98,6 +98,30 @@
       letter-spacing: inherit;
       color: inherit;
     }
+    .ag-np-tab-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-right: 7px;
+      padding: 0 5px;
+      border-radius: 5px;
+      border: 1px solid rgba(154, 154, 154, 0.28);
+      border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+      background: rgba(154, 154, 154, 0.08);
+      background: color-mix(in srgb, currentColor 8%, transparent);
+      font-size: 0.76em;
+      line-height: 1.45;
+      vertical-align: 1px;
+      opacity: 0.92;
+      white-space: nowrap;
+    }
+    .ag-np-tab-hint[hidden] {
+      display: none !important;
+    }
+    .ag-np-tab-hint kbd {
+      font: inherit;
+      font-weight: 600;
+    }
   `;
 
   function parseHexRgb(hex) {

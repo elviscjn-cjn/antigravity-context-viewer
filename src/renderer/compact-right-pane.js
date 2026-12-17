@@ -223,6 +223,8 @@
       detailSourceHostDb: '来源：官方分段',
       detailSourceReported: '来源：宿主实报',
       detailSourceLocalScan: '本机扫描 · 未确认加载',
+      popoverMoreSuffix: '项',
+      popoverCollapseMore: '收起',
       detailSourceEstimated: '来源：本地估算',
       detailSourceUnaccounted: '来源：未归因残差',
       detailSourceDeferred: '来源：延迟加载',
@@ -411,6 +413,8 @@
       detailSourceHostDb: '來源：官方分段',
       detailSourceReported: '來源：宿主實報',
       detailSourceLocalScan: '本機掃描 · 未確認載入',
+      popoverMoreSuffix: '項',
+      popoverCollapseMore: '收起',
       detailSourceEstimated: '來源：本地估算',
       detailSourceUnaccounted: '來源：未歸因殘差',
       detailSourceDeferred: '來源：延遲載入',
@@ -599,6 +603,8 @@
       detailSourceHostDb: 'Source: host breakdown',
       detailSourceReported: 'Source: host reported',
       detailSourceLocalScan: 'Local scan · not confirmed loaded',
+      popoverMoreSuffix: 'more',
+      popoverCollapseMore: 'Show less',
       detailSourceEstimated: 'Source: local estimate',
       detailSourceUnaccounted: 'Source: unattributed residual',
       detailSourceDeferred: 'Source: deferred load',
@@ -4060,6 +4066,9 @@
       flex-direction: column;
       gap: 2px;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      overflow-x: hidden;
       margin-top: 6px;
       margin-bottom: 2px;
       padding-bottom: 0;
@@ -4145,11 +4154,22 @@
       max-height: none;
       overflow: visible;
       padding-right: 0;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-rows {
       margin: 0;
       padding: 0;
       list-style: none;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-rows > li {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row {
       display: grid;
@@ -4157,8 +4177,12 @@
       font-variant-numeric: tabular-nums;
       align-items: center;
       gap: 7px;
-      padding: 3.5px 6px;
-      margin: 0 -6px;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 3.5px 0;
+      margin: 0;
+      box-sizing: border-box;
       border-radius: 6px;
       font-size: 12.5px;
       line-height: 1.38;
@@ -4168,6 +4192,10 @@
     [data-ag-native-popover-compact="true"] .ag-cp-row:hover,
     [data-ag-native-popover-compact="true"] .ag-cp-row.is-hl {
       background: var(--ag-cp-hover);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-row:focus-visible {
+      outline: none;
+      box-shadow: inset 0 0 0 1.5px var(--ag-cp-accent, #3b82f6);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row.is-meta {
       cursor: default;
@@ -4181,12 +4209,39 @@
     }
     [data-ag-native-popover-compact="true"] .ag-cp-name {
       color: var(--ag-cp-sub);
+      min-width: 0;
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
       gap: 4px;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-name-text {
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-caret {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 11px;
+      height: 11px;
+      flex: 0 0 11px;
+      color: var(--ag-cp-muted);
+      opacity: 0.78;
+      transform: rotate(0deg);
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 150ms ease;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-row[aria-expanded="true"] .ag-cp-pop-caret {
+      transform: rotate(90deg);
+      opacity: 1;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-row.is-meta .ag-cp-name {
       color: var(--ag-cp-muted);
@@ -4209,7 +4264,7 @@
       margin: 5px 0;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-detail {
-      margin: 2px 0 4px 15px;
+      margin: 2px 0 4px 12px;
       padding: 4px 6px;
       border-left: 1px solid var(--ag-cp-line);
       font-size: 11.5px;
@@ -4217,19 +4272,86 @@
       display: flex;
       flex-direction: column;
       gap: 2.5px;
+      min-width: 0;
+      max-width: calc(100% - 12px);
+      overflow-x: hidden;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-detail-meta {
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 10.5px;
+      color: var(--ag-cp-faint);
+      box-sizing: border-box;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-subrow {
       display: grid;
-      grid-template-columns: 7px minmax(0, 1fr) 62px 46px;
+      grid-template-columns: 7px minmax(0, 1fr) 56px 42px;
       font-variant-numeric: tabular-nums;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      box-sizing: border-box;
       color: var(--ag-cp-sub);
     }
     [data-ag-native-popover-compact="true"] .ag-cp-subrow-sw {
       width: 6px;
       height: 6px;
       border-radius: 2px;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow-label {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-subrow-meta {
+      min-width: 0;
+      max-width: 100%;
+      margin-inline-start: 5px;
+      font-size: 10px;
+      color: var(--ag-cp-faint);
+      box-sizing: border-box;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-more-btn {
+      align-self: flex-start;
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ag-cp-accent);
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.4;
+      padding: 2px 5px;
+      margin-top: 2px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background-color 120ms ease, transform 120ms ease;
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-more-btn:hover {
+      background: var(--ag-cp-hover);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-more-btn:active {
+      transform: scale(0.97);
+    }
+    [data-ag-native-popover-compact="true"] .ag-cp-pop-more-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 1.5px var(--ag-cp-accent, #3b82f6);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-ag-native-popover-compact="true"] .ag-cp-pop-caret,
+      [data-ag-native-popover-compact="true"] .ag-cp-pop-more-btn {
+        transition: none;
+      }
     }
     #${COMPACT_ROOT_ID} .ag-cp-num {
       color: var(--ag-cp-muted);
@@ -9533,7 +9655,9 @@
       ch.hidden = true;
     }
 
-    let wrap = panelEl.querySelector?.('[data-ag-native-popover-compact="true"]');
+    const existingWrap = panelEl.querySelector?.('[data-ag-native-popover-compact="true"]') || null;
+    const isFreshMount = !existingWrap;
+    let wrap = existingWrap;
     if (!wrap) {
       wrap = markOwned(doc.createElement('div'));
       wrap.setAttribute('data-ag-native-popover-compact', 'true');
@@ -9569,6 +9693,22 @@
     wrap.setAttribute('data-theme', theme);
 
     const expandedSet = opts.expandedSet instanceof Set ? opts.expandedSet : new Set();
+    // 浮窗实例级干净初始态：新打开浮窗时默认全折叠，避免残留上一个浮窗的展开项
+    if (isFreshMount) {
+      if (opts.preserveInitialExpanded !== true) {
+        expandedSet.clear();
+      }
+      wrap.__agPopPinnedKey = null;
+      wrap.__agPopShowAllKeys = new Set();
+    }
+    if (!(wrap.__agPopShowAllKeys instanceof Set)) {
+      wrap.__agPopShowAllKeys = new Set();
+    }
+    const showAllKeysSet = wrap.__agPopShowAllKeys;
+    if (opts.triggerEl && opts.triggerEl.isConnected !== false) {
+      wrap.__agPopTriggerEl = opts.triggerEl;
+    }
+
     let pinnedKey = typeof wrap.__agPopPinnedKey === 'string' ? wrap.__agPopPinnedKey : null;
     if (pinnedKey && !(ctxModel.rows || []).some(r => r.key === pinnedKey)) {
       pinnedKey = null;
@@ -9610,91 +9750,220 @@
       ].join('||');
     };
 
-    // 双向幂等锚点贴合：先清零自身偏移再计算实际偏差，常规屏下放开高度上限实现 0 内部滚条完整展示
-    const repositionPopoverAboveComposer = () => {
-      try {
-        if (!panelEl.isConnected) return;
-        const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
-        const ind = doc.querySelector?.('[data-testid="context-usage-indicator"]');
-        const indRect = ind?.getBoundingClientRect?.();
-        if (!indRect || (indRect.width === 0 && indRect.height === 0)) return;
-
-        const safeTop = 16;
-        const safeBottom = indRect.top - 10;
-        const availH = Math.max(320, Math.floor(safeBottom - safeTop));
-        const vw = win?.innerWidth || 1280;
-
-        // 1. 寻找真正的浮层定位容器（优先 Radix Popper 外框）
-        let popBox = panelEl.closest?.('[data-radix-popper-content-wrapper]') || null;
+    // 识别浮窗定位外框 popBox 与实际内容卡片 cardEl
+    const resolvePopoverContainers = () => {
+      const win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      let popBox = panelEl.closest?.('[data-radix-popper-content-wrapper]') || null;
+      if (!popBox) {
         let cur = panelEl;
-        const ancestorConstrained = [];
-        for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
+        for (let i = 0; i < 6 && cur && cur !== doc.body && cur !== doc.documentElement; i++) {
           const st = win?.getComputedStyle?.(cur);
-          if (st) {
-            if (!popBox && (st.position === 'fixed' || st.position === 'absolute') && cur.getBoundingClientRect().height > 100) {
-              popBox = cur;
-            }
-            if (cur !== popBox && (st.maxHeight && st.maxHeight !== 'none' || st.overflowY === 'auto' || st.overflowY === 'scroll')) {
-              ancestorConstrained.push(cur);
-            }
+          if (st && (st.position === 'fixed' || st.position === 'absolute')) {
+            popBox = cur;
+            break;
           }
           cur = cur.parentElement;
         }
-        if (!popBox || popBox === doc.body) popBox = panelEl.parentElement;
-        if (!popBox || popBox === doc.body) return;
+      }
+      if (!popBox || popBox === doc.body || popBox === doc.documentElement) {
+        popBox = panelEl.parentElement && panelEl.parentElement !== doc.body ? panelEl.parentElement : panelEl;
+      }
+      const isRadixWrapper = Boolean(popBox?.hasAttribute?.('data-radix-popper-content-wrapper'));
+      let cardEl = isRadixWrapper ? (popBox.firstElementChild || panelEl) : popBox;
+      if (!cardEl || cardEl === doc.body || cardEl === doc.documentElement) cardEl = panelEl;
+      return { popBox, cardEl, isRadixWrapper, win };
+    };
 
-        // 先放开高度与滚动限制，测量自然内容高度；常规屏自然舒展零滚条，极端矮屏才限制至 availH
-        const innerCard = popBox.firstElementChild || panelEl;
-        const toAdjust = new Set(ancestorConstrained);
-        if (innerCard && innerCard !== popBox) toAdjust.add(innerCard);
-        for (const node of toAdjust) {
-          node.style.maxHeight = 'none';
-          node.style.overflowY = 'visible';
+    // 精准解析当前浮窗对应的真实触发器（支持顶栏圆环 + 输入框右下角圆环双实例并存）
+    const resolvePopoverTriggerIndicator = (popBox, triggerHint, rawBoxRect) => {
+      const allIndicators = Array.from(doc.querySelectorAll?.('[data-testid="context-usage-indicator"]') || []);
+      if (allIndicators.length === 0) return null;
+      const visibleIndicators = allIndicators.filter(ind => {
+        if (!ind || ind.isConnected === false) return false;
+        const r = ind.getBoundingClientRect?.();
+        return Boolean(r && (r.width > 0 || r.height > 0));
+      });
+      const pool = visibleIndicators.length > 0 ? visibleIndicators : allIndicators;
+      const openPool = pool.filter(ind => (
+        ind.getAttribute?.('aria-expanded') === 'true'
+        || ind.getAttribute?.('data-state') === 'open'
+      ));
+
+      // 1. 调用方明确传入的触发器（若未与其他显式打开的指示器矛盾）
+      if (triggerHint && triggerHint.isConnected !== false && pool.includes(triggerHint)) {
+        const hintClosed = (
+          triggerHint.getAttribute?.('aria-expanded') === 'false'
+          || triggerHint.getAttribute?.('data-state') === 'closed'
+        );
+        if (!hintClosed || openPool.length === 0 || openPool.includes(triggerHint)) {
+          return triggerHint;
         }
+      }
 
-        // 2. 先清零此前自身写入的偏移，以宿主真实布局位置为基准做幂等双向校正
+      // 2. aria-controls 明确关联到 panelEl 或其 Popper 祖先
+      const ids = new Set();
+      let cur = panelEl;
+      for (let i = 0; i < 6 && cur && cur !== doc.body; i++) {
+        if (cur.id) ids.add(cur.id);
+        cur = cur.parentElement;
+      }
+      if (popBox?.id) ids.add(popBox.id);
+      if (ids.size > 0) {
+        const byCtrl = pool.find(ind => {
+          const cid = ind.getAttribute?.('aria-controls');
+          return Boolean(cid && ids.has(cid));
+        });
+        if (byCtrl) return byCtrl;
+      }
+
+      // 3. 唯一处于打开状态的指示器
+      if (openPool.length === 1) return openPool[0];
+
+      // 4. 按清零偏移后的真实坐标 rawBoxRect 与各指示器几何距离选最近者
+      const candidates = openPool.length > 0 ? openPool : pool;
+      if (rawBoxRect && (rawBoxRect.width > 0 || rawBoxRect.height > 0)) {
+        const bcx = rawBoxRect.left + rawBoxRect.width * 0.5;
+        const bcy = rawBoxRect.top + rawBoxRect.height * 0.5;
+        let best = candidates[0];
+        let bestDist = Infinity;
+        for (const ind of candidates) {
+          const ir = ind.getBoundingClientRect?.();
+          if (!ir) continue;
+          const icx = ir.left + ir.width * 0.5;
+          const icy = ir.top + ir.height * 0.5;
+          const dy = Math.min(Math.abs(rawBoxRect.top - ir.bottom), Math.abs(rawBoxRect.bottom - ir.top), Math.abs(bcy - icy));
+          const dist = Math.hypot(bcx - icx, dy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = ind;
+          }
+        }
+        return best;
+      }
+      return candidates[0] || null;
+    };
+
+    // 双圆环锚点匹配 + 视口高度/定位安全钳制（幂等零抖动、绝不切头飞出屏幕外）
+    const syncNativePopoverViewportBounds = (triggerHint = null) => {
+      try {
+        if (!panelEl.isConnected) return;
+        const { popBox, cardEl, win } = resolvePopoverContainers();
+        if (!popBox || popBox === doc.body || !cardEl) return;
+
+        const SAFE_MARGIN = 12;
+        const GAP = 10;
+        const vh = win?.innerHeight || 900;
+        const vw = win?.innerWidth || 1280;
+
+        // 先清零自身历史偏移，基于宿主真实锚点坐标计算幂等差值
         popBox.style.marginTop = '';
         popBox.style.marginLeft = '';
-        let boxRect = popBox.getBoundingClientRect();
-        if (!(boxRect.height > 0 && boxRect.width > 0)) return;
+        const preRect = popBox.getBoundingClientRect?.();
 
-        if (boxRect.height > availH) {
-          const clampTarget = (innerCard && innerCard !== popBox) ? innerCard : panelEl;
-          clampTarget.style.maxHeight = `${availH}px`;
-          clampTarget.style.overflowY = 'auto';
-          boxRect = popBox.getBoundingClientRect();
+        const ind = resolvePopoverTriggerIndicator(popBox, triggerHint || wrap.__agPopTriggerEl || null, preRect);
+        if (ind) wrap.__agPopTriggerEl = ind;
+        const indRect = ind?.getBoundingClientRect?.();
+        const hasValidIndRect = Boolean(indRect && (indRect.width > 0 || indRect.height > 0));
+
+        // 判定展开方向：优先遵循宿主 data-side，其次按锚点在视口上下半区判断
+        const explicitSide = String(
+          cardEl.getAttribute?.('data-side')
+          || popBox.getAttribute?.('data-side')
+          || panelEl.getAttribute?.('data-side')
+          || ''
+        ).trim().toLowerCase();
+        const placement = (explicitSide === 'top' || explicitSide === 'bottom')
+          ? explicitSide
+          : (hasValidIndRect ? (indRect.top > vh * 0.5 ? 'top' : 'bottom') : 'top');
+
+        // 严格按锚点方向约束 cardEl 的 maxHeight + 内部纵向滚动，绝不破坏宿主祖先滚动边界
+        const rawAvailH = placement === 'top'
+          ? Math.floor((hasValidIndRect ? indRect.top : (vh - 80)) - SAFE_MARGIN - GAP)
+          : Math.floor(vh - (hasValidIndRect ? indRect.bottom : 44) - SAFE_MARGIN - GAP);
+        const availH = Math.max(200, Math.min(vh - SAFE_MARGIN * 2, rawAvailH));
+
+        cardEl.style.boxSizing = 'border-box';
+        cardEl.style.maxHeight = `${availH}px`;
+        cardEl.style.overflowY = 'auto';
+        cardEl.style.overflowX = 'hidden';
+        cardEl.style.overscrollBehavior = 'contain';
+
+        // 在约束高度生效且 margin 为空的前提下读取真实几何，计算幂等校正量
+        const rawRect = popBox.getBoundingClientRect?.();
+        if (!rawRect || !(rawRect.height > 0 && rawRect.width > 0)) return;
+
+        let dy = 0;
+        if (placement === 'top' && hasValidIndRect) {
+          const targetBottom = indRect.top - GAP;
+          if (rawRect.bottom > indRect.top - 4 || rawRect.bottom < indRect.top - 28) {
+            dy = targetBottom - rawRect.bottom;
+          }
+          // 二次硬钳制：绝不允许标题栏 top < SAFE_MARGIN 或底边越过视口底界
+          if (rawRect.top + dy < SAFE_MARGIN) {
+            dy = SAFE_MARGIN - rawRect.top;
+          }
+          if (rawRect.bottom + dy > vh - SAFE_MARGIN) {
+            const clampedDown = (vh - SAFE_MARGIN) - rawRect.bottom;
+            dy = Math.max(SAFE_MARGIN - rawRect.top, Math.min(dy, clampedDown));
+          }
+        } else if (placement === 'bottom') {
+          // 顶栏下方浮窗保持向下展开，严禁按 indRect.top 往上提
+          if (rawRect.top < SAFE_MARGIN) {
+            dy = SAFE_MARGIN - rawRect.top;
+          } else if (rawRect.bottom > vh - SAFE_MARGIN) {
+            const shiftUp = (vh - SAFE_MARGIN) - rawRect.bottom;
+            dy = Math.max(SAFE_MARGIN - rawRect.top, shiftUp);
+          }
+        } else {
+          if (rawRect.top < SAFE_MARGIN) dy = SAFE_MARGIN - rawRect.top;
+          else if (rawRect.bottom > vh - SAFE_MARGIN) dy = Math.max(SAFE_MARGIN - rawRect.top, (vh - SAFE_MARGIN) - rawRect.bottom);
         }
 
-        // 垂直方向：底边贴合在底部圆环指示器上方 10px 处，同时顶边不侵入窗口顶界 16px
-        let dy = safeBottom - boxRect.bottom;
-        if (boxRect.top + dy < safeTop) {
-          dy = safeTop - boxRect.top;
-        }
-        if (Math.abs(dy) > 2) {
+        if (Math.abs(dy) > 1) {
           popBox.style.marginTop = `${Math.round(dy)}px`;
         }
 
-        // 水平方向：若超出左右视口边距则自动拉回视口内
+        // 水平方向安全钳制，避免左右超出视口边界
         let dx = 0;
-        if (boxRect.right > vw - 12) {
-          dx = (vw - 12) - boxRect.right;
-        } else if (boxRect.left < 12) {
-          dx = 12 - boxRect.left;
+        if (rawRect.right > vw - SAFE_MARGIN) {
+          dx = (vw - SAFE_MARGIN) - rawRect.right;
+        } else if (rawRect.left < SAFE_MARGIN) {
+          dx = SAFE_MARGIN - rawRect.left;
         }
-        if (Math.abs(dx) > 2) {
+        if (rawRect.left + dx < SAFE_MARGIN) {
+          dx = SAFE_MARGIN - rawRect.left;
+        }
+        if (Math.abs(dx) > 1) {
           popBox.style.marginLeft = `${Math.round(dx)}px`;
         }
       } catch { }
     };
 
+    const scheduleBoundsSync = () => {
+      syncNativePopoverViewportBounds(wrap.__agPopTriggerEl || null);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (panelEl.isConnected) syncNativePopoverViewportBounds(wrap.__agPopTriggerEl || null);
+        });
+      }
+    };
+
     const dataSig = buildPopoverDataSig();
     if (!opts.force && wrap.childElementCount > 0 && wrap.__agPopDataSig === dataSig) {
       applyHl(pinnedKey);
-      repositionPopoverAboveComposer();
+      syncNativePopoverViewportBounds(wrap.__agPopTriggerEl || null);
       return true;
     }
 
-    const buildPopoverRowDetailEl = (row) => {
+    const POPOVER_DETAIL_INITIAL_LIMIT = 8;
+    const createCaretEl = () => {
+      const caret = mk('span', 'ag-cp-pop-caret');
+      caret.setAttribute('aria-hidden', 'true');
+      caret.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5L8 6L4.5 9.5"/></svg>';
+      return caret;
+    };
+
+    const buildPopoverRowDetailEl = (row, onRebuildDetail) => {
       if (!row?.children || row.children.length === 0) return null;
       const det = mk('div', 'ag-cp-detail');
       det.setAttribute('data-testid', `ag-popover-detail-${row.key}`);
@@ -9704,7 +9973,12 @@
         hintEl.setAttribute('data-testid', `ag-popover-local-scan-${row.key}`);
         det.appendChild(hintEl);
       }
-      for (const ch of row.children.slice(0, 8)) {
+      const totalCount = row.children.length;
+      const isShowingAll = showAllKeysSet.has(row.key);
+      const visibleChildren = (totalCount > POPOVER_DETAIL_INITIAL_LIMIT && !isShowingAll)
+        ? row.children.slice(0, POPOVER_DETAIL_INITIAL_LIMIT)
+        : row.children;
+      for (const ch of visibleChildren) {
         const sub = mk('div', 'ag-cp-subrow');
         if (ch.source) sub.setAttribute('data-cp-item-source', ch.source);
         const csw = mk('span', 'ag-cp-subrow-sw');
@@ -9724,6 +9998,25 @@
         }
         det.appendChild(sub);
       }
+      if (totalCount > POPOVER_DETAIL_INITIAL_LIMIT) {
+        const remain = totalCount - POPOVER_DETAIL_INITIAL_LIMIT;
+        const moreBtn = mk(
+          'button',
+          'ag-cp-pop-more-btn',
+          isShowingAll ? copy.popoverCollapseMore : `+${remain} ${copy.popoverMoreSuffix}`
+        );
+        moreBtn.type = 'button';
+        moreBtn.setAttribute('data-testid', `ag-popover-more-${row.key}`);
+        moreBtn.setAttribute('aria-expanded', isShowingAll ? 'true' : 'false');
+        moreBtn.addEventListener('click', (ev) => {
+          ev?.preventDefault?.();
+          ev?.stopPropagation?.();
+          if (showAllKeysSet.has(row.key)) showAllKeysSet.delete(row.key);
+          else showAllKeysSet.add(row.key);
+          if (typeof onRebuildDetail === 'function') onRebuildDetail();
+        });
+        det.appendChild(moreBtn);
+      }
       return det;
     };
 
@@ -9736,36 +10029,71 @@
     };
 
     const draw = () => {
+      const { cardEl: scrollHost } = resolvePopoverContainers();
+      const savedScrollTop = scrollHost && Number.isFinite(scrollHost.scrollTop) ? scrollHost.scrollTop : 0;
+
       const frag = doc.createDocumentFragment();
       const fc = ctxModel.forecast || {};
       const popRowDomByKey = new Map();
 
+      const rebuildDetailInPlace = (rowKey) => {
+        const entry = popRowDomByKey.get(rowKey);
+        if (!entry) return;
+        const { row, li } = entry;
+        const { cardEl } = resolvePopoverContainers();
+        const prevTop = cardEl ? cardEl.scrollTop : 0;
+        const existingDet = findPopoverDirectDetailEl(li);
+        const nextDet = buildPopoverRowDetailEl(row, () => rebuildDetailInPlace(rowKey));
+        if (existingDet && nextDet) existingDet.replaceWith(nextDet);
+        else if (existingDet) existingDet.remove();
+        else if (nextDet) li.appendChild(nextDet);
+        if (cardEl && prevTop > 0) cardEl.scrollTop = prevTop;
+        scheduleBoundsSync();
+      };
+
+      const pickFallbackPinnedKey = () => {
+        const validKeys = new Set((ctxModel.rows || []).map(r => r.key));
+        let last = null;
+        for (const k of expandedSet) {
+          if (validKeys.has(k)) last = k;
+        }
+        return last;
+      };
+
       const togglePopoverRowInPlace = (rowKey) => {
         const entry = popRowDomByKey.get(rowKey);
         if (!entry) return;
-        const { row, li, rEl } = entry;
-        const isUnpinning = pinnedKey === row.key && expandedSet.has(row.key);
-        if (isUnpinning) {
-          pinnedKey = null;
-          wrap.__agPopPinnedKey = null;
+        const { row, li, rEl, hasDetail } = entry;
+        if (!hasDetail) {
+          pinnedKey = pinnedKey === row.key ? null : row.key;
+          wrap.__agPopPinnedKey = pinnedKey;
+          applyHl(pinnedKey);
+          return;
+        }
+        // 单一真源折叠判据：已展开则无条件立即折叠收回，严禁用 pinnedKey === row.key 阻拦折叠
+        const existingDet = findPopoverDirectDetailEl(li);
+        const isCurrentlyExpanded = expandedSet.has(row.key) || Boolean(existingDet);
+        if (isCurrentlyExpanded) {
           expandedSet.delete(row.key);
-          rEl.setAttribute('aria-expanded', 'false');
-          const existingDet = findPopoverDirectDetailEl(li);
           if (existingDet) existingDet.remove();
-          applyHl(null);
+          rEl.setAttribute('aria-expanded', 'false');
+          if (pinnedKey === row.key) {
+            pinnedKey = pickFallbackPinnedKey();
+            wrap.__agPopPinnedKey = pinnedKey;
+          }
+          applyHl(pinnedKey);
         } else {
+          expandedSet.add(row.key);
           pinnedKey = row.key;
           wrap.__agPopPinnedKey = pinnedKey;
-          expandedSet.add(row.key);
           rEl.setAttribute('aria-expanded', 'true');
-          if (!findPopoverDirectDetailEl(li)) {
-            const det = buildPopoverRowDetailEl(row);
+          if (!existingDet) {
+            const det = buildPopoverRowDetailEl(row, () => rebuildDetailInPlace(row.key));
             if (det) li.appendChild(det);
           }
           applyHl(pinnedKey);
         }
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(repositionPopoverAboveComposer);
-        else repositionPopoverAboveComposer();
+        scheduleBoundsSync();
       };
 
       // 1. 已使用 xx.x% + 已用 / 上限
@@ -9822,27 +10150,35 @@
       }
       frag.appendChild(barWrap);
 
-      // 3. 无滚条一体化细分明细区
+      // 3. 细分明细区
       const scrollArea = mk('div', 'ag-cp-pop-scroll');
       const ul = mk('ul', 'ag-cp-rows');
       for (const row of (ctxModel.rows || [])) {
         const li = mk('li', '');
-        const isExp = expandedSet.has(row.key);
+        const hasDetail = Array.isArray(row.children) && row.children.length > 0;
+        const isExp = hasDetail && expandedSet.has(row.key);
         const rEl = mk('div', 'ag-cp-row');
         rEl.setAttribute('data-cp-row-key', row.key);
-        rEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+        if (hasDetail) {
+          rEl.setAttribute('role', 'button');
+          rEl.tabIndex = 0;
+          rEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+        }
         const sw = mk('span', 'ag-cp-sw');
         sw.style.backgroundColor = row.color;
-        const isDotted = Boolean(row.key === 'mcpTools' || row.key === 'skills' || row.key === 'mcpInstructions' || row.key === 'memoryFiles' || (row.children && row.children.length > 0));
+        const isDotted = Boolean(hasDetail || row.key === 'mcpTools' || row.key === 'skills' || row.key === 'mcpInstructions' || row.key === 'memoryFiles');
         const nameEl = mk('span', 'ag-cp-name');
         const txtSpan = mk('span', isDotted ? 'ag-cp-name-text is-dotted' : 'ag-cp-name-text', row.label);
         txtSpan.setAttribute('data-ag-i18n-ignore', 'true');
         nameEl.appendChild(txtSpan);
+        if (hasDetail) {
+          nameEl.appendChild(createCaretEl());
+        }
         rEl.appendChild(sw);
         rEl.appendChild(nameEl);
         rEl.appendChild(mk('span', 'ag-cp-num', formatTokensDisplay(row.tokens, lang)));
         rEl.appendChild(mk('span', 'ag-cp-pct', formatPctDisplay(row.pctOfDenom, { lang, dashWhenMissing: true })));
-        popRowDomByKey.set(row.key, { row, li, rEl });
+        popRowDomByKey.set(row.key, { row, li, rEl, hasDetail });
 
         rEl.addEventListener('mouseenter', () => applyHl(row.key));
         rEl.addEventListener('mouseleave', () => applyHl(pinnedKey));
@@ -9850,10 +10186,19 @@
           ev?.stopPropagation?.();
           togglePopoverRowInPlace(row.key);
         });
+        if (hasDetail) {
+          rEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              togglePopoverRowInPlace(row.key);
+            }
+          });
+        }
         li.appendChild(rEl);
 
         if (isExp) {
-          const det = buildPopoverRowDetailEl(row);
+          const det = buildPopoverRowDetailEl(row, () => rebuildDetailInPlace(row.key));
           if (det) li.appendChild(det);
         }
         ul.appendChild(li);
@@ -9888,21 +10233,19 @@
       else { wrap.textContent = ''; wrap.appendChild(frag); }
       wrap.__agPopDataSig = dataSig;
       if (pinnedKey) applyHl(pinnedKey);
+      if (scrollHost && savedScrollTop > 0) scrollHost.scrollTop = savedScrollTop;
     };
     draw();
-    repositionPopoverAboveComposer();
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(repositionPopoverAboveComposer);
-    }
+    scheduleBoundsSync();
     if (typeof setTimeout === 'function') {
       if (Array.isArray(panelEl.__agPopRepositionTimers)) {
         for (const oldTid of panelEl.__agPopRepositionTimers) {
           try { clearTimeout(oldTid); } catch { }
         }
       }
-      panelEl.__agPopRepositionTimers = [60, 220, 520].map(delay => setTimeout(() => {
+      panelEl.__agPopRepositionTimers = [60, 220].map(delay => setTimeout(() => {
         if (!panelEl.isConnected) return;
-        repositionPopoverAboveComposer();
+        syncNativePopoverViewportBounds(wrap.__agPopTriggerEl || null);
       }, delay));
     }
     return true;

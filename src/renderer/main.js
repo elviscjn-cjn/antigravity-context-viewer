@@ -48471,13 +48471,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       getDisplayMode: () => displayMode,
       getTheme: () => (typeof resolveEffectiveTheme === 'function' ? resolveEffectiveTheme() : (document.documentElement?.style?.colorScheme === 'light' ? 'light' : 'dark')),
       onOpenRightPane: () => { void openModeAwareContextInRightPane(state.route || null); },
-      onRenderCompactIntoPopover: (panelEl) => {
+      onRenderCompactIntoPopover: (panelEl, renderOpts = {}) => {
         try {
           const { ctxModel } = buildLiveCompactModels();
           if (ctxModel && typeof globalThis.__AGCompactRightPane?.renderCompactContextIntoNativePopover === 'function') {
             globalThis.__AGCompactRightPane.renderCompactContextIntoNativePopover(panelEl, ctxModel, {
               document,
               expandedSet: nativePopoverExpandedSet,
+              triggerEl: renderOpts?.triggerEl || null,
               onOpenContextItem: (item) => {
                 openContextItemUnified(item);
                 // 关闭浮层避免遮挡右侧文件查看器
