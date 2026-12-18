@@ -438,8 +438,7 @@ const AGStatusPill = (function () {
       flex-shrink: 0;
       -webkit-app-region: no-drag;
       app-region: no-drag;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     }
     * { box-sizing: border-box; }
     ${SHARED_STATUS_TOKEN_CSS}
@@ -495,7 +494,7 @@ const AGStatusPill = (function () {
       color: inherit;
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       letter-spacing: -0.01em;
       white-space: nowrap;
@@ -583,8 +582,7 @@ const AGStatusPill = (function () {
       left: 0;
       z-index: 2147483640;
       pointer-events: none;
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     }
     * { box-sizing: border-box; }
     ${SHARED_STATUS_TOKEN_CSS}
@@ -612,7 +610,7 @@ const AGStatusPill = (function () {
     .ag-sp-menu-hdr {
       padding: 4px 8px 6px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: #9ca3af;
       letter-spacing: 0.02em;
     }
@@ -622,12 +620,12 @@ const AGStatusPill = (function () {
       display: flex; align-items: center; gap: 8px; width: 100%;
       padding: 6px 8px; border: 0; border-radius: 8px;
       background: transparent; color: inherit; cursor: pointer;
-      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
       transition: background-color 120ms ease;
     }
     .ag-sp-item:hover { background: rgba(255, 255, 255, 0.08); }
     .ag-sp-menu[data-theme="light"] .ag-sp-item:hover { background: rgba(15, 23, 42, 0.05); }
-    .ag-sp-item[aria-selected="true"] { background: rgba(255, 255, 255, 0.11); font-weight: 600; }
+    .ag-sp-item[aria-selected="true"] { background: rgba(255, 255, 255, 0.11); font-weight: 450; }
     .ag-sp-menu[data-theme="light"] .ag-sp-item[aria-selected="true"] { background: rgba(15, 23, 42, 0.07); }
     .ag-sp-item-label { flex: 1; }
     .ag-sp-check { width: 14px; height: 14px; opacity: 0; color: #60a5fa; flex-shrink: 0; }
@@ -640,7 +638,7 @@ const AGStatusPill = (function () {
       display: flex; align-items: center; gap: 8px; width: 100%;
       padding: 6.5px 8px; border: 0; border-radius: 8px;
       background: transparent; color: #d4d4d8; cursor: pointer;
-      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
       transition: background-color 120ms ease, opacity 120ms ease, color 120ms ease;
     }
     .ag-sp-menu[data-theme="light"] .ag-sp-auto-btn,
@@ -656,7 +654,7 @@ const AGStatusPill = (function () {
       display: flex; align-items: center; gap: 8px; width: 100%;
       padding: 7px 8px; border: 0; border-radius: 8px;
       background: transparent; color: #f59e0b; cursor: pointer;
-      font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+      font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
       transition: background-color 120ms ease, opacity 120ms ease;
     }
     .ag-sp-menu[data-theme="light"] .ag-sp-archive-btn { color: #b45309; }

@@ -877,9 +877,7 @@
       background: var(--ag-si-page-bg, var(--background, #151518)) !important;
       opacity: 1 !important;
       color: var(--foreground, #ececef) !important;
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif !important;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif) !important;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag !important;
@@ -975,7 +973,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-title {
       margin: 0;
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.3;
       color: var(--foreground, #f4f4f6);
     }
@@ -999,7 +997,7 @@
       color: var(--foreground, #ececef);
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -1035,7 +1033,7 @@
       color: var(--muted-foreground, #9a9aa6);
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 5px 11px;
       cursor: pointer;
     }
@@ -1078,7 +1076,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-val {
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--foreground, #f4f4f6);
       line-height: 1.25;
@@ -1105,7 +1103,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-card-title {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--foreground, #f4f4f6);
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-heatmap-grid {
@@ -1152,7 +1150,7 @@
       text-overflow: ellipsis;
       white-space: nowrap;
       font-size: 13px;
-      font-weight: 500;
+      font-weight: 400;
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-meta {
       flex: 0 0 auto;
@@ -1373,7 +1371,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-breakdown{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:6%;min-height:128px}
     .ag-ci-spectrum{display:grid;gap:12px;min-width:0;padding:14px 0;text-align:start;direction:ltr}
-    .ag-ci-spectrum strong{font:600 21px/1.1 "Segoe UI Variable",system-ui;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+    .ag-ci-spectrum strong{font-weight: 450; font-size: 21px; line-height: 1.1; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);letter-spacing:-.035em;font-variant-numeric:tabular-nums}
     .ag-ci-spectrum.is-mini{width:58px;gap:6px}
     .ag-ci-spectrum.is-mini strong{font-size:12px}
     .ag-ci-tracks{display:flex;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:3px}
@@ -1463,7 +1461,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.35;
       color: var(--foreground, #f4f4f6);
       overflow: hidden;
@@ -1515,7 +1513,7 @@
       align-items: center;
       justify-content: center;
       font-size: 9px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--foreground, #f4f4f6);
     }
@@ -1736,9 +1734,8 @@
       backdrop-filter: blur(18px) saturate(1.25);
       color: #f4f4f6;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
-      -webkit-font-smoothing: antialiased;
       animation: agTsPopIn 140ms cubic-bezier(0.2, 0, 0, 1) both;
     }
     #ag-themed-select-menu[data-theme="light"] {
@@ -1804,11 +1801,11 @@
     }
     #ag-themed-select-menu .ag-ts-opt[aria-selected="true"] {
       color: #ffffff;
-      font-weight: 560;
+      font-weight: 450;
     }
     #ag-themed-select-menu[data-theme="light"] .ag-ts-opt[aria-selected="true"] {
       color: #09090b;
-      font-weight: 560;
+      font-weight: 450;
     }
     #ag-themed-select-menu .ag-ts-opt-text {
       min-width: 0;
@@ -1871,7 +1868,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-period-val {
       font-size: 18px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--foreground, #f4f4f6);
     }
@@ -1947,7 +1944,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-table th {
       color: var(--muted-foreground, #9a9aa6);
-      font-weight: 500;
+      font-weight: 400;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-topbar {
       display: flex;
@@ -1964,7 +1961,7 @@
       color: var(--foreground, #ececef);
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -2045,7 +2042,7 @@
       align-items: center;
       justify-content: center;
       font-size: 26px;
-      font-weight: 700;
+      font-weight: 500;
       color: #ffffff;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
       box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
@@ -2063,7 +2060,7 @@
     #${PROFILE_HOME_PAGE_ID} .ag-ph-name {
       margin: 2px 0 0;
       font-size: 21px;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: -0.01em;
       color: var(--foreground, #f4f4f6);
     }
@@ -2079,7 +2076,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-pill {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 2px 8px;
       border-radius: 999px;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
@@ -2092,7 +2089,7 @@
       align-items: center;
       justify-content: center;
       font-size: 11px;
-      font-weight: 800;
+      font-weight: 500;
       letter-spacing: 0.04em;
       padding: 2.5px 10px;
       line-height: 1.3;
@@ -2273,7 +2270,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-price-val {
       font-size: 26px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: -0.4px;
       line-height: 1.05;
       font-variant-numeric: tabular-nums;
@@ -2289,7 +2286,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-price-tag {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 2px 7px;
       border-radius: 999px;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
@@ -2311,7 +2308,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-meta b {
       color: var(--foreground, #ececef);
-      font-weight: 600;
+      font-weight: 450;
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-mode {
       display: inline-flex;
@@ -2329,7 +2326,7 @@
       background: transparent;
       color: var(--muted-foreground, #9898a6);
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 4px 10px;
       border-radius: 7px;
       cursor: pointer;
@@ -2359,7 +2356,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-plan-matrix tr[data-current="true"] td {
       color: var(--foreground, #ececef);
-      font-weight: 600;
+      font-weight: 450;
       background: rgba(50, 116, 246, 0.1);
     }
     /* 详细上下文页 · 当前会话上下文卡（分类组成 / 事件 / 最近条目） */
@@ -2374,7 +2371,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-pill {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 3px 9px;
       border-radius: 999px;
       border: 1px solid var(--border, rgba(128, 128, 128, 0.24));
@@ -2444,7 +2441,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sess-ctx-events-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--muted-foreground, #9898a6);
       margin-bottom: 6px;
     }
@@ -2547,7 +2544,7 @@
     #${INSIGHTS_FULLPAGE_ID}[data-sidebar-collapsed="true"]:not([data-native-sidebar-toggle="true"]) .ag-ci-sidebar-reopen { display: inline-flex; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-title {
       font-size: 23px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
       letter-spacing: -0.015em;
       color: var(--ag-ci-text, #f2f2f4);
@@ -2589,7 +2586,7 @@
       background: transparent;
       color: var(--ag-ci-muted, #9b9ba6);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 5px 12px;
       border-radius: 7px;
       cursor: pointer;
@@ -2617,7 +2614,7 @@
       color: var(--ag-ci-muted, #9b9ba6);
       font-family: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -2640,7 +2637,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-seg-btn {
       border-radius: 6px;
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 4px 9px;
       color: var(--ag-ci-muted, #9b9ba6);
     }
@@ -2729,7 +2726,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-kpi-val {
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
       letter-spacing: -0.01em;
       color: var(--ag-ci-text, #f2f2f4);
@@ -2761,7 +2758,7 @@
     }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-card-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.4;
       color: var(--ag-ci-text, #f2f2f4);
       white-space: nowrap;
@@ -2930,7 +2927,7 @@
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 10.5px;
       line-height: 1.55;
       white-space: pre-line;
@@ -2946,7 +2943,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { transition: opacity 150ms ease; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 10.5px; color: var(--ag-ci-muted, #9b9ba6); border-bottom: 1px dashed color-mix(in srgb, var(--ag-ci-line, rgba(255,255,255,.08)) 75%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item:last-child { border-bottom: 0; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-item strong { color: var(--ag-ci-text, #f2f2f4); font-size: 10.5px; font-weight: 450; font-variant-numeric: tabular-nums; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-hit { display: inline-flex; align-items: center; flex: 0 0 auto; max-width: 100%; padding: 1px 4px; margin: -1px -4px; border-radius: 5px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-label { gap: 6px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-legend-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
@@ -3043,7 +3040,7 @@
       background: #202024;
       color: #f2f2f4;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11px;
     }
     #ag-ci-archive-menu[data-theme="light"] {
@@ -3101,7 +3098,7 @@
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-session-card:hover { background: #f8fafc; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-session-card[data-current="true"] { border-color: color-mix(in srgb, var(--ag-ci-accent, #4f8cff) 62%, transparent); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-top { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-title { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-title { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 450; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-times { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-time { font-size: 9.5px; color: var(--ag-ci-muted, #9b9ba6); white-space: nowrap; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-created { font-size: 8.5px; color: var(--ag-ci-faint, #777783); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -3114,7 +3111,7 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metrics { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 9.5px; line-height: 1.5; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-label { flex: none; color: var(--ag-ci-muted, #9b9ba6); white-space: nowrap; }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-value { flex: none; color: var(--ag-ci-text, #f2f2f4); font-variant-numeric: tabular-nums; font-weight: 600; }
+    #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-metric-value { flex: none; color: var(--ag-ci-text, #f2f2f4); font-variant-numeric: tabular-nums; font-weight: 450; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-snippet { display: flex; align-items: baseline; gap: 5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--ag-ci-line, rgba(255,255,255,.08)) 65%, transparent); min-width: 0; }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-snippet-label { flex: none; font-size: 8.5px; color: var(--ag-ci-faint, #777783); }
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-sc-snippet-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; color: var(--ag-ci-muted, #9b9ba6); }
@@ -3178,7 +3175,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-stat-val {
       font-size: 16.5px;
-      font-weight: 650;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--foreground, #f4f4f6);
       line-height: 1.25;
@@ -3213,7 +3210,7 @@
       gap: 8px;
       flex-wrap: wrap;
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--foreground, #f4f4f6);
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg {
@@ -3232,7 +3229,7 @@
       color: var(--muted-foreground, #9a9aa6);
       font-family: inherit;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 4px 10px;
       cursor: pointer;
     }
@@ -3282,7 +3279,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-cache-val {
       font-size: 16px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--foreground, #f4f4f6);
     }
@@ -3311,7 +3308,7 @@
     }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-kv-val {
       color: var(--foreground, #f4f4f6);
-      font-weight: 500;
+      font-weight: 400;
       font-variant-numeric: tabular-nums;
       text-align: right;
     }
@@ -3425,7 +3422,7 @@
       color: var(--ag-text-secondary, #c8c8d0);
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       outline: none;
       transform: none !important;
@@ -3500,7 +3497,7 @@
     }
     .ag-orch-bot-role {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
     }
     .ag-orch-bot-model {
@@ -3577,7 +3574,7 @@
     }
     .ag-orch-action-text {
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-primary, #ececef);
       text-align: center;
     }

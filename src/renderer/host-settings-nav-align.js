@@ -1,18 +1,16 @@
 'use strict';
 /**
- * 宿主 Settings 左栏字体、字重与颜色对齐模块
+ * 宿主 Settings 左栏字体、字重、16x16 简笔画图标与颜色对齐模块
  *
- * 结合 Antigravity 2.35.2 真实宿主 DOM（[data-testid="settings-sidebar"]）：
- * - 官方导航项为纯文本结构（零前缀 SVG 图标）：
- *   `div.relative.group/nav-item.mx-2 > button[data-testid="settings-nav-item-*"] > span`
- * - 官方未选中项使用常规字重（400）与 `text-secondary-foreground`（如 #9d9d9d），
- *   选中态切换 `bg-sidebar-secondary` 与 `text-foreground`（如 #cccccc），绝无 font-weight: 600 加粗。
+ * 结合 Antigravity 2.42.0 真实宿主 DOM（[data-testid="settings-sidebar"]）：
+ * - 官方导航项左侧配备 16x16 单色简笔画 <svg> 图标（gap: 6px，未选中色 var(--muted-foreground)，悬停与选中色 var(--foreground)）
+ * - 官方未选中项与选中项均使用纤细原生字重（350~400），绝无 font-weight: 600 加粗。
  *
  * 本模块提供：
- * 1. 纯净样式规则 `buildAlignedHostSettingsNavCss`（零加粗覆盖、纯文本对齐、悬停与选中态同步官方高亮）；
+ * 1. 纯净样式规则 `buildAlignedHostSettingsNavCss`（零加粗覆盖、16x16 简笔画图标与 gap 对齐、悬停与选中态同步官方高亮）；
  * 2. 未选中官方基准项选取函数 `pickUnselectedNativeNavRef`（避免把选中项样式抄给未选中插件项）；
  * 3. 运行时计算样式同步 `alignHostSettingsNavTypography`（同步 fontFamily / fontSize / fontWeight /
- *    lineHeight / letterSpacing / color / opacity / paddingLeft，并区分未选中与选中态）。
+ *    lineHeight / letterSpacing / gap / color / opacity / paddingLeft，并区分未选中与选中态）。
  */
 (function (rootScope) {
   const HOST_SETTINGS_NAV_IDS = Object.freeze([
@@ -57,12 +55,18 @@
   /**
    * 纯净的宿主设置左栏样式块：
    * - 移除所有高于官方项的 font-weight 加粗覆盖与纯白强覆写
-   * - 纯文本左对齐，不加前缀图标
+   * - 对齐 Antigravity 2.42.0 原生 16x16 简笔画图标与 gap: 6px 间距
    * - 未选中态严格贴齐官方未选中色值与不透明度；悬停态同步官方 hover；选中态同步官方高亮背景与前景色
    */
   function buildAlignedHostSettingsNavCss(navIds = HOST_SETTINGS_NAV_IDS) {
     const ids = Array.isArray(navIds) && navIds.length ? navIds : HOST_SETTINGS_NAV_IDS;
     const baseSel = ids.map(id => `#${id}`).join(',\n');
+    const iconSel = ids.map(id => `#${id} > .ag-hs-nav-icon`).join(',\n');
+    const inactiveIconSel = ids.map(id => `#${id}[data-active="false"] > .ag-hs-nav-icon`).join(',\n');
+    const activeIconSel = [
+      ...ids.map(id => `#${id}[data-active="false"]:hover > .ag-hs-nav-icon`),
+      ...ids.map(id => `#${id}[data-active="true"] > .ag-hs-nav-icon`)
+    ].join(',\n');
     const labelSel = ids.map(id => `#${id} > .ag-hs-nav-label`).join(',\n');
     const inactiveSel = ids.map(id => `#${id}[data-active="false"]`).join(',\n');
     const inactiveHoverSel = ids.map(id => `#${id}[data-active="false"]:hover`).join(',\n');
@@ -71,6 +75,7 @@
       ${baseSel} {
         display: flex !important;
         align-items: center !important;
+        gap: var(--ag-hs-nav-gap, 6px) !important;
         width: 100% !important;
         text-align: left !important;
         cursor: pointer !important;
@@ -79,6 +84,21 @@
         font-weight: inherit !important;
         line-height: inherit !important;
         letter-spacing: inherit !important;
+      }
+      ${iconSel} {
+        width: 16px !important;
+        height: 16px !important;
+        flex: 0 0 16px !important;
+        display: inline-block !important;
+        pointer-events: none !important;
+        vertical-align: middle !important;
+        transition: color 150ms ease, opacity 150ms ease !important;
+      }
+      ${inactiveIconSel} {
+        color: var(--muted-foreground, var(--secondary-foreground, currentColor)) !important;
+      }
+      ${activeIconSel} {
+        color: var(--foreground, var(--ag-hs-active-color, currentColor)) !important;
       }
       ${labelSel} {
         pointer-events: none !important;
@@ -173,6 +193,8 @@
       || fallback
     );
 
+    const rawGapVal = String(pickBoxVal('columnGap') || pickBoxVal('gap') || '').trim();
+    const resolvedGapVal = (rawGapVal && rawGapVal !== 'normal' && rawGapVal !== 'initial' && rawGapVal !== 'unset') ? rawGapVal : '';
     const metrics = {
       fontFamily: pickTextVal('fontFamily'),
       fontSize: pickTextVal('fontSize'),
@@ -186,7 +208,8 @@
       paddingTop: pickBoxVal('paddingTop'),
       paddingBottom: pickBoxVal('paddingBottom'),
       height: pickBoxVal('height'),
-      borderRadius: pickBoxVal('borderRadius')
+      borderRadius: pickBoxVal('borderRadius'),
+      gap: resolvedGapVal
     };
 
     const activeRefBtn = opts?.activeNativeRefBtn || null;
@@ -225,6 +248,7 @@
             if (activeColor) btn.style.setProperty('--ag-hs-active-color', activeColor);
           }
           if (metrics.opacity) btn.style.setProperty('--ag-hs-inactive-opacity', metrics.opacity);
+          if (metrics.gap) btn.style.setProperty('--ag-hs-nav-gap', metrics.gap);
         } catch { }
       }
 
@@ -259,7 +283,7 @@
     targetFile: 'src/renderer/host-settings.js',
     lineRange: '114-138',
     removeLine: 'font-weight: 600 !important;',
-    addRuleSummary: 'Remove prefix SVG icons, align font-family/font-size/font-weight/line-height/letter-spacing/color/opacity/padding-left from unselected host native sidebar item'
+    addRuleSummary: 'Align 16x16 line-art SVG icons, gap, font-family/font-size/font-weight/line-height/letter-spacing/color/opacity/padding-left from unselected host native sidebar item'
   });
 
   const exported = {

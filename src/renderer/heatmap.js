@@ -3124,7 +3124,7 @@ function omHmEnsureStyles(containerEl) {
       container-name: om-hm-wrap;
       box-sizing: border-box;
       color: var(--om-hm-text);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     }
     .om-hm-wrap[data-theme="light"],
     [data-ag-page-theme="light"] .om-hm-wrap {
@@ -3180,7 +3180,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-title {
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-text);
       white-space: nowrap;
     }
@@ -3243,7 +3243,7 @@ function omHmEnsureStyles(containerEl) {
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       transition: background-color 140ms ease, color 140ms ease;
@@ -3254,7 +3254,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-range-btn.is-active {
       background: color-mix(in srgb, var(--om-hm-accent) 22%, transparent);
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
     }
     .om-hm-stage {
       width: 100%;
@@ -3487,7 +3487,7 @@ function omHmEnsureStyles(containerEl) {
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
@@ -3501,7 +3501,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-m-btn-active-bg);
       color: var(--om-hm-text);
       border-color: var(--om-hm-accent);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-hm-m-toggle {
@@ -3515,7 +3515,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-m-elev);
       color: var(--om-hm-text);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.3;
       cursor: pointer;
       white-space: nowrap;
@@ -3528,7 +3528,7 @@ function omHmEnsureStyles(containerEl) {
       border-color: var(--om-hm-accent);
       background: color-mix(in srgb, var(--om-hm-accent) 16%, var(--om-hm-m-btn-active-bg));
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
     }
     .om-hm-m-toggle-dot {
       width: 6.5px;
@@ -3579,7 +3579,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-m-btn-active-bg);
       color: var(--om-hm-text);
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
     }
@@ -3621,7 +3621,7 @@ function omHmEnsureStyles(containerEl) {
       justify-content: space-between;
       gap: 6px;
       margin-bottom: 4px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
     }
     .om-hm-m-tip-main {
@@ -3636,7 +3636,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-tip-val {
       font-size: 15px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-hm-text);
     }
     .om-hm-m-tip-sub {
@@ -3662,7 +3662,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-tip-v {
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
       white-space: nowrap;
     }
     .om-hm-m-tip-extra {
@@ -3740,7 +3740,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-dial-hud-val {
       font-size: 18px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-hm-text);
       line-height: 1.15;
       margin-top: 2px;
@@ -3775,12 +3775,12 @@ function omHmEnsureStyles(containerEl) {
       justify-content: space-between;
       gap: 6px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-text);
     }
     .om-hm-m-card-sub {
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--om-hm-muted);
       white-space: nowrap;
     }
@@ -3860,7 +3860,7 @@ function omHmEnsureStyles(containerEl) {
       align-items: center;
       justify-content: center;
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 500;
       flex-shrink: 0;
       background: var(--om-hm-m-elev);
       color: var(--om-hm-text);
@@ -3873,7 +3873,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-peak-date {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-text);
       white-space: nowrap;
       overflow: hidden;
@@ -3896,7 +3896,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-peak-val {
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-hm-text);
     }
     .om-hm-m-peak-share {
@@ -3918,7 +3918,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-m-empty-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-text);
     }
     .om-hm-m-empty-sub {
@@ -4009,14 +4009,14 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-hm-cum-total-big {
       font-size: 20px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-hm-text);
       letter-spacing: -0.3px;
       font-variant-numeric: tabular-nums;
     }
     .om-hm-cum-head-cost {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-accent);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -4039,7 +4039,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 6px;
     }
     .om-hm-cum-ruler-badge {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-hm-text);
       font-variant-numeric: tabular-nums;
     }
@@ -4169,7 +4169,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cum-seg:last-child { border-right: 0; }
     .om-hm-cum-seg-lbl {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: rgba(255, 255, 255, 0.94);
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
       white-space: nowrap;
@@ -4234,7 +4234,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-cum-axis-zero {
       font-size: 9px;
       line-height: 10px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-hm-muted);
       margin-top: -1px;
     }
@@ -4334,7 +4334,7 @@ function omHmEnsureStyles(containerEl) {
       border: 1px dashed var(--om-hm-border);
       text-align: center;
     }
-    .om-hm-cum-empty-title { font-size: 12.5px; font-weight: 600; color: var(--om-hm-text); }
+    .om-hm-cum-empty-title { font-size: 12.5px; font-weight: 450; color: var(--om-hm-text); }
     .om-hm-cum-empty-sub { font-size: 11px; color: var(--om-hm-muted); }
     .om-hm-cum-root.is-narrow .om-hm-cum-connectors-svg,
     .om-hm-cum-root.is-narrow .om-hm-cum-axis-row,
@@ -4361,7 +4361,7 @@ function omHmEnsureStyles(containerEl) {
       gap: 5px;
     }
     .om-hm-sum-lbl { color: var(--om-hm-muted); }
-    .om-hm-sum-val { font-weight: 600; color: var(--om-hm-text); }
+    .om-hm-sum-val { font-weight: 450; color: var(--om-hm-text); }
     .om-hm-footer {
       display: flex;
       align-items: center;
@@ -4484,7 +4484,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-preset-lbl {
       font-size: 11px;
       color: var(--om-hm-muted);
-      font-weight: 500;
+      font-weight: 400;
     }
     .om-hm-preset-group {
       display: flex;
@@ -4513,7 +4513,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-preset-btn[data-active="true"] {
       color: var(--om-hm-text);
       border-color: var(--om-hm-accent);
-      font-weight: 600;
+      font-weight: 450;
       background: color-mix(in srgb, var(--om-hm-accent) 12%, var(--om-hm-bg));
     }
     .om-hm-preset-dots {
@@ -4560,7 +4560,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-lvl-lbl {
       font-size: 10.5px;
       color: var(--om-hm-muted);
-      font-weight: 500;
+      font-weight: 400;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -4663,7 +4663,7 @@ function omHmEnsureStyles(containerEl) {
     .om-hm-detail-k { font-size: 10.5px; color: var(--om-hm-muted); }
     .om-hm-detail-v {
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--om-hm-text);
       margin-top: 2px;
@@ -4733,7 +4733,7 @@ function omHmEnsureStyles(containerEl) {
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
@@ -4748,7 +4748,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-m-btn-active-bg);
       border-color: var(--om-hm-accent);
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-v-subbar-desc {
@@ -4792,7 +4792,7 @@ function omHmEnsureStyles(containerEl) {
       padding: 2px 7px;
       border-radius: 5px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       background: color-mix(in srgb, var(--om-v-accent) 18%, transparent);
       color: var(--om-v-accent);
@@ -4817,7 +4817,7 @@ function omHmEnsureStyles(containerEl) {
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.35;
       cursor: pointer;
       white-space: nowrap;
@@ -4829,7 +4829,7 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-m-btn-active-bg);
       border-color: var(--om-hm-accent);
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
     }
     .om-v-banner {
@@ -4853,13 +4853,13 @@ function omHmEnsureStyles(containerEl) {
       gap: 6px 12px;
     }
     .om-v-banner-title {
-      font-weight: 650;
+      font-weight: 500;
       color: var(--om-hm-text);
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
-    .om-v-banner-s1 { color: var(--om-hm-text); font-weight: 500; }
+    .om-v-banner-s1 { color: var(--om-hm-text); font-weight: 400; }
     .om-v-banner-sub { color: var(--om-hm-muted); }
     .om-v-banner-actions {
       display: inline-flex;
@@ -5101,12 +5101,12 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-muted);
       box-sizing: border-box;
     }
-    .om-v-d2-day.is-active-day { color: #ffffff; font-weight: 500; }
+    .om-v-d2-day.is-active-day { color: #ffffff; font-weight: 400; }
     .om-v-d2-day.is-selected {
       box-shadow: 0 0 0 2px var(--om-hm-outline);
       transform: scale(1.06);
       z-index: 4;
-      font-weight: 700;
+      font-weight: 500;
     }
     .om-v-d2-day.is-future {
       background: transparent !important;
@@ -5223,7 +5223,7 @@ function omHmEnsureStyles(containerEl) {
       color: var(--om-hm-muted);
       flex-shrink: 0;
     }
-    .om-v-w1-wow.is-up { color: var(--om-v-accent); font-weight: 600; }
+    .om-v-w1-wow.is-up { color: var(--om-v-accent); font-weight: 450; }
 
     /* 每周 · 方案 B：权重光谱 + 16周跑道 */
     .om-v-spectrum {
@@ -5247,7 +5247,7 @@ function omHmEnsureStyles(containerEl) {
       align-items: center;
       justify-content: center;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: #ffffff;
       cursor: pointer;
       overflow: hidden;
@@ -5295,7 +5295,7 @@ function omHmEnsureStyles(containerEl) {
       height: 24px;
       margin-top: 4px;
       color: var(--om-hm-text);
-      font-weight: 500;
+      font-weight: 400;
     }
     .om-v-w2-cols {
       flex: 1;
@@ -5368,7 +5368,7 @@ function omHmEnsureStyles(containerEl) {
     }
     .om-v-w2-col.is-selected .om-v-w2-wk {
       color: var(--om-hm-text);
-      font-weight: 700;
+      font-weight: 500;
     }
 
     /* 今年 · 方案 A & B */
@@ -5448,7 +5448,7 @@ function omHmEnsureStyles(containerEl) {
     .om-v-y2-mbtn.is-selected {
       box-shadow: 0 0 0 1.5px var(--om-hm-outline);
       color: var(--om-hm-text);
-      font-weight: 600;
+      font-weight: 450;
     }
     .om-v-y2-active {
       padding: 13px 14px;
@@ -6987,7 +6987,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const titleL = doc.createElement('div');
           titleL.style.cssText = 'display:flex;align-items:center;gap:5px;min-width:0;';
           const mTitle = doc.createElement('span');
-          mTitle.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);white-space:nowrap;';
+          mTitle.style.cssText = 'font-size:12px;font-weight:500;color:var(--om-hm-text);white-space:nowrap;';
           mTitle.textContent = omHmFormatYearMonth(mObj.y, mObj.m);
           titleL.appendChild(mTitle);
           if (mIdx === peakMonthIdx && mObj.total > 0) {
@@ -6997,7 +6997,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             titleL.appendChild(pb);
           }
           const mVal = doc.createElement('span');
-          mVal.style.cssText = `font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;color:${mObj.total > 0 ? 'var(--om-v-accent)' : 'var(--om-hm-muted)'};`;
+          mVal.style.cssText = `font-size:11.5px;font-weight:450;font-variant-numeric:tabular-nums;color:${mObj.total > 0 ? 'var(--om-v-accent)' : 'var(--om-hm-muted)'};`;
           mVal.textContent = mObj.total > 0 ? omHmShortTok(mObj.total) : omHmTr('hmDyn.unused', null, 'Unused');
           cHdr.appendChild(titleL);
           cHdr.appendChild(mVal);
@@ -7621,7 +7621,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const col1 = doc.createElement('div');
           col1.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
           const wCode = doc.createElement('span');
-          wCode.style.cssText = `font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
+          wCode.style.cssText = `font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
           wCode.textContent = wk.weekCode;
           const wRng = doc.createElement('span');
           wRng.style.cssText = 'font-size:11px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;white-space:nowrap;';
@@ -7662,7 +7662,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const col4 = doc.createElement('div');
           col4.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
           const tokEl = doc.createElement('div');
-          tokEl.style.cssText = `font-size:12px;font-weight:700;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
+          tokEl.style.cssText = `font-size:12px;font-weight:500;color:${wk.total > 0 ? 'var(--om-hm-text)' : 'var(--om-hm-muted)'};`;
           tokEl.textContent = omHmShortTok(wk.total);
           const subEl = doc.createElement('div');
           subEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);';
@@ -9628,7 +9628,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           qCard.className = 'om-v-y2-qcard';
           const info = doc.createElement('div');
           const qt = doc.createElement('div');
-          qt.style.cssText = 'font-size:12px;font-weight:600;color:var(--om-hm-text);';
+          qt.style.cssText = 'font-size:12px;font-weight:450;color:var(--om-hm-text);';
           qt.textContent = qItem.title;
           const qs = doc.createElement('div');
           qs.style.cssText = 'font-size:11px;color:var(--om-hm-muted);margin-top:2px;font-variant-numeric:tabular-nums;';
@@ -9677,7 +9677,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rTitleRow = doc.createElement('div');
         rTitleRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
         const rTitle = doc.createElement('span');
-        rTitle.style.cssText = 'font-size:13.5px;font-weight:700;color:var(--om-hm-text);';
+        rTitle.style.cssText = 'font-size:13.5px;font-weight:500;color:var(--om-hm-text);';
         rTitle.textContent = activeQuarter.title;
         const qSharePct = yearTotalTok > 0 ? ((activeQuarter.tokens / yearTotalTok) * 100).toFixed(1) : '0.0';
         const rBadge = doc.createElement('span');
@@ -9696,7 +9696,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         const rHdrR = doc.createElement('div');
         rHdrR.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums;';
         const rTot = doc.createElement('div');
-        rTot.style.cssText = 'font-size:15px;font-weight:750;color:var(--om-hm-text);';
+        rTot.style.cssText = 'font-size:15px;font-weight:500;color:var(--om-hm-text);';
         rTot.textContent = omHmShortTok(activeQuarter.tokens);
         const rCost = doc.createElement('div');
         rCost.style.cssText = 'font-size:11px;color:var(--om-v-accent);';
@@ -9737,7 +9737,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             tl.appendChild(momB);
           }
           const tr = doc.createElement('span');
-          tr.style.cssText = 'font-weight:700;color:var(--om-hm-text);';
+          tr.style.cssText = 'font-weight:500;color:var(--om-hm-text);';
           tr.textContent = `${omHmShortTok(m.tokens)} (${omHmFormatUsd(m.costUSD)})`;
           topLine.appendChild(tl);
           topLine.appendChild(tr);
@@ -9928,7 +9928,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const cHdr = doc.createElement('div');
           cHdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;';
           const cTitle = doc.createElement('span');
-          cTitle.style.cssText = 'font-size:12px;font-weight:700;color:var(--om-hm-text);';
+          cTitle.style.cssText = 'font-size:12px;font-weight:500;color:var(--om-hm-text);';
           cTitle.textContent = `${m.monthName} · ${stageTag}`;
           const cBadge = doc.createElement('span');
           cBadge.className = 'om-v-badge';
@@ -9940,7 +9940,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const bigRow = doc.createElement('div');
           bigRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px;font-variant-numeric:tabular-nums;';
           const bigVal = doc.createElement('span');
-          bigVal.style.cssText = 'font-size:17px;font-weight:750;color:var(--om-hm-text);';
+          bigVal.style.cssText = 'font-size:17px;font-weight:500;color:var(--om-hm-text);';
           bigVal.textContent = omHmShortTok(m.tokens);
           const bigCost = doc.createElement('span');
           bigCost.style.cssText = 'font-size:11.5px;color:var(--om-hm-muted);';
@@ -9984,7 +9984,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const fL = doc.createElement('span');
           fL.textContent = omHmTr('hmDyn.peakDayColon', null, 'Peak day:');
           const fR = doc.createElement('span');
-          fR.style.cssText = 'color:var(--om-hm-text);font-weight:600;';
+          fR.style.cssText = 'color:var(--om-hm-text);font-weight:450;';
           fR.textContent = m.peakDay ? `${m.peakDay.shortStr} · ${omHmShortTok(m.peakDay.tokens)}` : '--';
           foot.appendChild(fL);
           foot.appendChild(fR);
@@ -10129,7 +10129,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             hdrRow.appendChild(tagEl);
             hdrRow.appendChild(daysEl);
             const rngEl = doc.createElement('div');
-            rngEl.style.cssText = 'font-size:12.5px;font-weight:750;color:var(--om-hm-text);font-variant-numeric:tabular-nums;margin-top:3px;';
+            rngEl.style.cssText = 'font-size:12.5px;font-weight:500;color:var(--om-hm-text);font-variant-numeric:tabular-nums;margin-top:3px;';
             rngEl.textContent = stg.range;
             const spanEl = doc.createElement('div');
             spanEl.style.cssText = 'font-size:10px;color:var(--om-hm-muted);font-variant-numeric:tabular-nums;margin-top:2px;';
@@ -10146,7 +10146,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             rLbl.style.color = 'var(--om-hm-muted)';
             rLbl.textContent = omHmTr('hmDyn.dailyRate', null, 'Daily rate');
             const rVal = doc.createElement('span');
-            rVal.style.cssText = `font-weight:700;color:${stg.id === stages.length - 1 ? 'var(--om-v-accent)' : 'var(--om-hm-text)'};`;
+            rVal.style.cssText = `font-weight:500;color:${stg.id === stages.length - 1 ? 'var(--om-v-accent)' : 'var(--om-hm-text)'};`;
             rVal.textContent = `${omHmShortTok(stg.avgTokens)}/d`;
             rLine.appendChild(rLbl);
             rLine.appendChild(rVal);
@@ -10188,7 +10188,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const mL = doc.createElement('span');
           mL.textContent = omHmIsolateRtl(`${omHmNiceMilestoneLabel(nextTarget)} (${donePct}% · ${omHmShortTok(remainToNext)}${estDaysLeft ? ` · ~${estEtaStr}` : ''})`, st.lang);
           const mR = doc.createElement('span');
-          mR.style.cssText = 'font-weight:700;color:var(--om-hm-text);';
+          mR.style.cssText = 'font-weight:500;color:var(--om-hm-text);';
           mR.textContent = `${omHmShortTok(summary.intervalTotal)} / ${omHmNiceMilestoneLabel(nextTarget)}`;
           midHdr.appendChild(mL);
           midHdr.appendChild(mR);
@@ -10247,7 +10247,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           const topBar = doc.createElement('div');
           topBar.className = 'om-v-topbar';
           const titleSpan = doc.createElement('span');
-          titleSpan.style.cssText = 'font-size:12px;font-weight:650;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
+          titleSpan.style.cssText = 'font-size:12px;font-weight:500;color:var(--om-hm-text);font-variant-numeric:tabular-nums;';
           titleSpan.textContent = omHmIsolateRtl(`${omHmShortTok(summary.intervalTotal)} · ${copy.cumShareLbl}`, st.lang);
           const dimSeg = doc.createElement('div');
           dimSeg.className = 'om-v-seg';
@@ -10497,7 +10497,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const dot = doc.createElement('span');
             dot.style.cssText = `width:9px;height:9px;border-radius:2px;flex-shrink:0;background:var(--om-v-lvl-${sl.lv});`;
             const nTxt = doc.createElement('span');
-            nTxt.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;';
+            nTxt.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;';
             nTxt.textContent = sl.name;
             nTxt.title = sl.name;
             nRow.appendChild(dot);
@@ -10506,7 +10506,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const vRow = doc.createElement('div');
             vRow.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:5px;font-variant-numeric:tabular-nums;';
             const vTok = doc.createElement('span');
-            vTok.style.cssText = 'font-size:13px;font-weight:750;color:var(--om-hm-text);';
+            vTok.style.cssText = 'font-size:13px;font-weight:500;color:var(--om-hm-text);';
             vTok.textContent = omHmShortTok(sl.tokens);
             const vSub = doc.createElement('span');
             vSub.style.cssText = 'font-size:10px;color:var(--om-hm-muted);white-space:nowrap;';
@@ -10651,7 +10651,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
             const vRow = doc.createElement('div');
             vRow.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums;';
             const vT = doc.createElement('span');
-            vT.style.cssText = 'font-size:13.5px;font-weight:750;color:var(--om-hm-text);';
+            vT.style.cssText = 'font-size:13.5px;font-weight:500;color:var(--om-hm-text);';
             vT.textContent = omHmShortTok(b.tokens);
             const vS = doc.createElement('span');
             vS.style.cssText = 'font-size:10.5px;color:var(--om-v-accent);';

@@ -159,7 +159,7 @@ test('原生设置页 CSS :host 块完整且无块外残留，:host([hidden]) �
   const hostMatch = css.match(/:host\s*\{([\s\S]*?)\}/);
   assert.ok(hostMatch, '必须存在 :host 规则块');
   assert.ok(hostMatch[1].includes('line-height: 1.45;'), 'line-height: 1.45 必须在 :host 块内部');
-  assert.ok(hostMatch[1].includes('-webkit-font-smoothing: antialiased;'), '-webkit-font-smoothing 必须在 :host 块内部');
+  assert.ok(hostMatch[1].includes('-webkit-font-smoothing: auto;'), '-webkit-font-smoothing: auto 必须在 :host 块内部');
   assert.ok(hostMatch[1].includes('-webkit-app-region: no-drag;'), ':host 块内部必须包含 no-drag');
 
   // 花括号平衡与块外无残留声明检查

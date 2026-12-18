@@ -2772,10 +2772,17 @@ test('nav-settings-ux 回归 #3/#4 + PR #126 (#124) + GitHub #127 + PR #138 (#11
   const hsSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/host-settings.js'), 'utf8');
   const uiSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/context-settings-ui.js'), 'utf8');
 
-  // 1. 回归 #4：设置左栏无前缀图标、无 font-weight: 600 加粗覆盖、保留 !important 优先级且严格对齐未选中官方项
-  assert.equal(navAlign.hasForbiddenNavBoldOverride(navAlign.buildAlignedHostSettingsNavCss()), false, '对齐样式绝不可包含 font-weight >= 600 加粗覆盖');
+  // 1. 回归 #4 + Antigravity 2.42.0 对齐：设置左栏配备 16x16 简笔画品牌图标 .ag-hs-nav-icon-brand、无 font-weight >= 600 加粗覆盖、保留 !important 优先级且严格对齐未选中官方项
+  const alignedNavCss = navAlign.buildAlignedHostSettingsNavCss();
+  assert.equal(navAlign.hasForbiddenNavBoldOverride(alignedNavCss), false, '对齐样式绝不可包含 font-weight >= 600 加粗覆盖');
   assert.equal(navAlign.hasForbiddenNavBoldOverride(hsSrc), false, 'host-settings.js 绝不可残留 font-weight >= 600 覆盖');
-  assert.doesNotMatch(hsSrc, /ag-hs-nav-icon|<svg[^>]*ag-hs/i, '设置左栏三项必须为纯文本零前缀图标');
+  assert.match(alignedNavCss, /gap:\s*var\(--ag-hs-nav-gap,\s*6px\)\s*!important/, '左栏导航按钮必须同步宿主原生 gap: 6px');
+  assert.match(alignedNavCss, /\.ag-hs-nav-icon\s*\{[\s\S]*width:\s*16px\s*!important[\s\S]*height:\s*16px\s*!important/, '左栏简笔画图标必须锁定 16x16 尺寸');
+  assert.match(
+    hsSrc,
+    /<svg[^>]*class="ag-hs-nav-icon ag-hs-nav-icon-brand"[^>]*width="16"[^>]*height="16"[^>]*stroke="currentColor"/i,
+    '设置左栏 Context Viewer 必须包含 16x16 stroke="currentColor" 官方简笔画品牌 Logo SVG'
+  );
 
   const mkMockStyle = () => {
     const priorities = new Map();
@@ -3261,7 +3268,12 @@ test('nav-settings-ux 运行时行为闭环：左栏上下文洞察全页与互�
     for (const navId of ['ag-cm-host-settings-nav', 'ag-cm-host-settings-accounts-nav', 'ag-cm-host-settings-models-nav']) {
       const nBtn = doc.getElementById(navId);
       assert.ok(nBtn, `必须挂载 ${navId}`);
-      assert.equal(String(nBtn.innerHTML || '').includes('<svg'), false, `${navId} 严禁包含亮白前缀 SVG 图标`);
+      const navHtml = String(nBtn.innerHTML || '');
+      assert.match(navHtml, /<svg[^>]*class="ag-hs-nav-icon\b[^>]*width="16"[^>]*height="16"[^>]*fill="none"[^>]*stroke="currentColor"/i, `${navId} 必须包含 16x16 单色 currentColor 简笔画 SVG 图标`);
+      assert.doesNotMatch(navHtml, /stroke="(?:#fff|white|#ffffff)"/i, `${navId} 图标严禁硬编码亮白色`);
+      if (navId === 'ag-cm-host-settings-nav') {
+        assert.match(navHtml, /ag-hs-nav-icon-brand/, 'Context Viewer 导航项必须佩戴专属双叠卡品牌简笔画 Logo');
+      }
       assert.equal(nBtn.style.fontWeight, '400', `${navId} 字重必须与未选中官方 Browser 一致`);
       assert.equal(nBtn.style.paddingLeft, '8px', `${navId} 左内边距必须与官方项一致`);
     }

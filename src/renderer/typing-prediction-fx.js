@@ -4354,7 +4354,7 @@
 }
 .ag-tfx-palette-cat {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-muted);
   letter-spacing: 0.02em;
 }
@@ -4375,7 +4375,7 @@
   color: var(--ag-ns-text-secondary);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
@@ -4387,7 +4387,7 @@
   border-color: var(--ag-ns-accent, var(--primary, #3274f6));
   background: color-mix(in srgb, var(--ag-ns-accent, var(--primary, #3274f6)) 14%, transparent);
   color: var(--ag-ns-text-primary);
-  font-weight: 600;
+  font-weight: 450;
 }
 .ag-tfx-palette-pill:focus-visible {
   outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
@@ -4453,7 +4453,7 @@
 }
 .ag-tfx-preview-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
 }
 .ag-tfx-preview-controls {
@@ -4477,7 +4477,7 @@
   background: transparent;
   color: var(--ag-ns-text-secondary);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1;
   padding: 5px 8px;
   border-radius: 6px;

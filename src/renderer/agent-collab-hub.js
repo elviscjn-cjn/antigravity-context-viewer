@@ -255,7 +255,7 @@ function omCollabEnsureStyles(containerEl) {
       padding: 12px 14px 28px;
       background: var(--om-bg);
       color: var(--om-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.45;
       display: flex;
@@ -275,7 +275,7 @@ function omCollabEnsureStyles(containerEl) {
     }
     .om-collab-banner-title {
       font-size: 16px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--om-text);
     }
     .om-collab-banner-sub {
@@ -301,7 +301,7 @@ function omCollabEnsureStyles(containerEl) {
     }
     .om-collab-stat-val {
       font-size: 16px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--om-text);
     }
@@ -376,7 +376,7 @@ function omCollabEnsureStyles(containerEl) {
     }
     .om-collab-card-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-text);
     }
     .om-collab-subtle {
@@ -584,7 +584,7 @@ function omCollabEnsureStyles(containerEl) {
       gap: 6px;
     }
     .om-collab-node-title {
-      font-weight: 600;
+      font-weight: 450;
       font-size: 12px;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -632,7 +632,7 @@ function omCollabEnsureStyles(containerEl) {
       background: color-mix(in srgb, var(--om-accent) 18%, transparent);
       border-color: color-mix(in srgb, var(--om-accent) 48%, transparent);
       color: var(--om-text);
-      font-weight: 600;
+      font-weight: 450;
     }
     .om-collab-input {
       height: 25px;
@@ -2001,7 +2001,7 @@ function renderAgentCollabHubWidget(tl) {
       emptyBox.hidden = false;
       emptyBox.replaceChildren();
       const tDiv = document.createElement('div');
-      tDiv.style.cssText = 'font-weight:600;color:var(--ctx-ck-text);margin-bottom:4px;';
+      tDiv.style.cssText = 'font-weight:450;color:var(--ctx-ck-text);margin-bottom:4px;';
       tDiv.textContent = t('session.collab.emptyTitle');
       const dDiv = document.createElement('div');
       dDiv.textContent = t('session.collab.emptyDesc');
@@ -2157,7 +2157,7 @@ function renderAgentCollabHubWidget(tl) {
         const top = document.createElement('div');
         top.className = 'ctx-radar-top';
         const left = document.createElement('span');
-        left.style.fontWeight = '600';
+        left.style.fontWeight = '450';
         left.textContent = `${tk.role || tk.type || 'task'} · ${tk.type || ''}`;
         const pill = document.createElement('span');
         pill.className = 'ctx-ov-meta-pill';
@@ -2198,7 +2198,7 @@ function renderAgentCollabHubWidget(tl) {
       const top = document.createElement('div');
       top.className = 'ctx-trace-row-hdr';
       const route = document.createElement('span');
-      route.style.fontWeight = '600';
+      route.style.fontWeight = '450';
       route.textContent = `${rc.fromAgent || 'main'} -> ${rc.toAgent || 'subagent'}`;
       const meta = document.createElement('span');
       meta.style.cssText = 'font-size:10px;color:var(--ctx-ck-subtext);';
@@ -2219,7 +2219,7 @@ function renderAgentCollabHubWidget(tl) {
 
     if (selectedReceipt) {
       const dTop = document.createElement('div');
-      dTop.style.cssText = 'font-weight:700;margin-bottom:6px;color:var(--ctx-ck-text);';
+      dTop.style.cssText = 'font-weight:500;margin-bottom:6px;color:var(--ctx-ck-text);';
       dTop.textContent = `${selectedReceipt.fromAgent || 'main'} -> ${selectedReceipt.toAgent || 'subagent'} · S${selectedReceipt.stepIndex ?? '?'}`;
       const dBody = document.createElement('pre');
       dBody.className = 'ctx-comp-preview-code';

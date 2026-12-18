@@ -3411,10 +3411,9 @@
       border-top: none !important;
       color: var(--ag-cp-text);
       background: var(--ag-cp-bg);
-      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
       user-select: text;
     }
     #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3429,10 +3428,9 @@
       margin-bottom: 2px;
       color: var(--ag-cp-text);
       background: var(--ag-cp-bg);
-      font-family: inherit, "Inter", "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 13px;
       line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
       user-select: text;
     }
     [data-ag-compact-overview="true"][data-ag-ov-has-tail="false"] > #${COMPACT_ROOT_ID}[data-ag-split-flow="true"] > .ag-cp-part-bottom {
@@ -3559,11 +3557,9 @@
       padding: 10px 11px 9px;
       color: var(--ag-cp-text);
       background: var(--ag-cp-bg);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.42;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       user-select: text;
@@ -3624,7 +3620,7 @@
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       outline: none;
     }
@@ -3644,7 +3640,7 @@
       display: inline-flex;
       align-items: center;
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 1px 6px;
       border-radius: 999px;
       border: 1px solid var(--ag-cp-line);
@@ -3688,7 +3684,7 @@
       display: inline-flex;
       align-items: center;
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 1px 6px;
       border-radius: 999px;
       border: 1px solid rgba(245, 158, 11, 0.38);
@@ -3756,7 +3752,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-menu-check {
       color: var(--ag-cp-accent);
-      font-weight: 600;
+      font-weight: 450;
       flex-shrink: 0;
     }
     #${COMPACT_ROOT_ID} .ag-cp-usage {
@@ -3769,7 +3765,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-usage-pct {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: -0.01em;
       color: var(--ag-cp-text);
       white-space: nowrap;
@@ -4039,7 +4035,7 @@
       color: var(--ag-cp-accent);
       font: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), background-color 110ms ease, border-color 110ms ease;
     }
@@ -4073,7 +4069,6 @@
       margin-bottom: 2px;
       padding-bottom: 0;
       font-family: inherit;
-      -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
       box-sizing: border-box;
     }
@@ -4103,7 +4098,7 @@
     }
     [data-ag-native-popover-compact="true"] .ag-cp-usage-pct {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.35;
       color: var(--ag-cp-text);
     }
@@ -4255,7 +4250,7 @@
     [data-ag-native-popover-compact="true"] .ag-cp-pct {
       color: var(--ag-cp-text);
       text-align: right;
-      font-weight: 500;
+      font-weight: 400;
       white-space: nowrap;
     }
     [data-ag-native-popover-compact="true"] .ag-cp-sep {
@@ -4374,7 +4369,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-row.is-meta.is-warn .ag-cp-num,
     #${COMPACT_ROOT_ID} .ag-cp-row.is-meta.is-warn .ag-cp-pct {
       color: var(--ag-cp-warn);
-      font-weight: 500;
+      font-weight: 400;
     }
     #${COMPACT_ROOT_ID} .ag-cp-detail {
       margin: 2px 0 6px 17px;
@@ -4498,7 +4493,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-fv-title,
     [data-ag-native-popover-compact="true"] .ag-cp-fv-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-cp-text);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -4609,7 +4604,7 @@
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
     }
     #${COMPACT_ROOT_ID} .ag-cp-sec-toggle:hover,
@@ -4669,7 +4664,7 @@
       align-items: center;
       gap: 5px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-cp-sub);
       white-space: nowrap;
       overflow: hidden;
@@ -4720,7 +4715,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pct {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       text-align: right;
       white-space: nowrap;
       flex-shrink: 0;
@@ -4731,7 +4726,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-q-pct.is-unknown { color: var(--ag-cp-muted); font-weight: 400; }
     #${COMPACT_ROOT_ID} .ag-cp-q-forecast {
       font-size: 10.6px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.35;
       padding-left: 1px;
     }
@@ -4743,7 +4738,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-forecast.is-exhausted {
       color: var(--ag-cp-bad);
-      font-weight: 600;
+      font-weight: 450;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-sub {
       display: flex;
@@ -4758,7 +4753,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-pacing-warn {
       color: #FBBF24;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
@@ -4796,13 +4791,13 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-tip-title {
       font-size: 10.2px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-cp-muted);
       margin-bottom: 3px;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-tip-summary {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-cp-text);
       margin-bottom: 5px;
     }
@@ -4834,7 +4829,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-tip-v {
       color: var(--ag-cp-text);
-      font-weight: 500;
+      font-weight: 400;
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-q-empty {
@@ -4878,7 +4873,7 @@
       margin: 0;
       font: inherit;
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-cp-sub);
       cursor: pointer;
       white-space: nowrap;
@@ -4960,7 +4955,7 @@
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
@@ -4977,7 +4972,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-collapsed-pct {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-cp-sub);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctx-body[hidden] {
@@ -4996,7 +4991,7 @@
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-title {
       font-size: 11.8px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-cp-text);
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-trigger {
@@ -5013,7 +5008,7 @@
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       outline: none;
@@ -5082,7 +5077,7 @@
       color: var(--ag-cp-text);
       font: inherit;
       font-size: 10.8px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
@@ -5104,7 +5099,7 @@
       border-color: color-mix(in srgb, var(--ag-cp-accent) 55%, transparent);
       color: var(--ag-cp-accent);
       background: color-mix(in srgb, var(--ag-cp-accent) 12%, transparent);
-      font-weight: 600;
+      font-weight: 450;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ctl-btn:disabled {
       opacity: 0.45;
@@ -5176,7 +5171,7 @@
       font-variant-numeric: tabular-nums;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt.is-selected .ag-cp-ac-opt-label {
-      font-weight: 500;
+      font-weight: 400;
     }
     #${COMPACT_ROOT_ID} .ag-cp-ac-opt-tag {
       font-size: 10.8px;
@@ -5244,7 +5239,7 @@
       color: #ffffff;
       font: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
@@ -5296,7 +5291,7 @@
       border-color: color-mix(in srgb, var(--ag-cp-accent) 60%, transparent);
       background: color-mix(in srgb, var(--ag-cp-accent) 14%, transparent);
       color: var(--ag-cp-accent);
-      font-weight: 600;
+      font-weight: 450;
     }
     #${COMPACT_ROOT_ID} .ag-cp-pill:disabled {
       opacity: 0.42;
@@ -5368,7 +5363,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-len-badge {
       font-size: 11px;
       color: var(--ag-cp-muted);
-      font-weight: 500;
+      font-weight: 400;
       font-variant-numeric: tabular-nums;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -5418,7 +5413,7 @@
     #${COMPACT_ROOT_ID} .ag-cp-seg-tab.is-active {
       background: color-mix(in srgb, var(--ag-cp-accent) 16%, transparent);
       color: var(--ag-cp-accent);
-      font-weight: 600;
+      font-weight: 450;
     }
     #${COMPACT_ROOT_ID} .ag-cp-len-status {
       font-size: 10.5px;
@@ -5456,10 +5451,9 @@
       border: 1px solid rgba(255, 255, 255, 0.10);
       background: rgba(255, 255, 255, 0.04);
       color: var(--foreground, #ececee);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.2;
-      -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
       -webkit-app-region: no-drag;
       user-select: none;
@@ -5509,7 +5503,7 @@
       flex-shrink: 0;
     }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val {
-      font-weight: 600;
+      font-weight: 450;
     }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-ok { color: #2fbf71; }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-val.is-warn { color: #e0a028; }
@@ -5521,7 +5515,7 @@
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-val.is-claude { color: #ea580c; }
     #${COMPACT_TOPBAR_HOST_ID} .ag-ctb-pool-tag {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: #fb923c;
     }
     #${COMPACT_TOPBAR_HOST_ID}[data-theme="light"] .ag-ctb-pool-tag {
@@ -5663,8 +5657,7 @@
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: #232429;
       color: #f3f4f6;
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(96, 165, 250, 0.14);
       pointer-events: auto;
       user-select: none;
@@ -5718,7 +5711,7 @@
       background: rgba(59, 130, 246, 0.2);
       color: #93c5fd;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: 0.01em;
       flex-shrink: 0;
     }
@@ -5728,7 +5721,7 @@
     }
     #${MODE_TOGGLE_GUIDE_ID} .ag-mtg-title {
       font-size: 12.5px;
-      font-weight: 650;
+      font-weight: 500;
       line-height: 1.3;
       color: inherit;
     }
@@ -5788,7 +5781,7 @@
       color: #dbeafe;
       font: inherit;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       transition: background-color 120ms ease, border-color 120ms ease, transform 100ms ease;
     }
@@ -8904,7 +8897,7 @@
       background: rgba(10, 12, 16, 0.62);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       box-sizing: border-box;
       --ag-dms-bg: #1b1d22;
       --ag-dms-card: #22252c;
@@ -8976,7 +8969,7 @@
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-title {
       margin: 0;
       font-size: 16px;
-      font-weight: 650;
+      font-weight: 500;
       line-height: 1.3;
       color: var(--ag-dms-fg);
     }
@@ -9081,7 +9074,7 @@
     }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-title {
       font-size: 14px;
-      font-weight: 650;
+      font-weight: 500;
       color: var(--ag-dms-fg);
     }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-tag {
@@ -9094,7 +9087,7 @@
       background: var(--ag-dms-badge-bg);
       color: var(--ag-dms-badge-fg);
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -9137,7 +9130,7 @@
       color: var(--ag-dms-btn-fg);
       font: inherit;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
     }
@@ -10368,7 +10361,7 @@
         if (isOpen) {
           const badge = doc.createElement('span');
           badge.textContent = copy.pluginsMenuActive;
-          badge.style.cssText = 'font-size:10.5px;color:#60a5fa;font-weight:500;flex-shrink:0;';
+          badge.style.cssText = 'font-size:10.5px;color:#60a5fa;font-weight:400;flex-shrink:0;';
           frag.appendChild(badge);
         }
 

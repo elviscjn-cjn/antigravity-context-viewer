@@ -422,10 +422,9 @@ const {
   color: var(--foreground, #ececef);
   font-family: var(--ag-host-font-family, inherit);
   font-size: 13px;
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: auto;
   text-rendering: optimizeLegibility;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
   -webkit-app-region: no-drag;
@@ -440,6 +439,8 @@ const {
 :host([hidden]) {
   display: none !important;
 }
+
+b, strong { font-weight: 450; }
 
 :host,
 :host([data-theme="dark"]),
@@ -592,7 +593,7 @@ const {
 }
 
 .ag-ns-page {
-  font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", var(--ag-host-font-family, system-ui), sans-serif;
+  font-family: inherit;
   overflow: visible;
 }
 
@@ -697,7 +698,7 @@ const {
 }
 .ag-ns-preset-name {
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ag-ns-text-primary);
   line-height: 1.3;
 }
@@ -938,7 +939,7 @@ svg[hidden] {
   color: var(--ag-ns-glass-tab-text);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
@@ -959,7 +960,7 @@ svg[hidden] {
 .ag-ns-flat-tab[aria-selected="true"],
 .ag-ns-flat-tab[data-glisse-hover="true"] {
   color: var(--ag-ns-glass-tab-text-active);
-  font-weight: 600;
+  font-weight: 400;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -982,7 +983,7 @@ svg[hidden] {
 .ag-ns-title {
   margin: 0;
   font-size: 22px;
-  font-weight: 500;
+  font-weight: 450;
   line-height: 1.3;
   letter-spacing: -0.015em;
   color: var(--ag-ns-text-primary);
@@ -994,7 +995,7 @@ svg[hidden] {
 .ag-ns-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
 }
@@ -1018,7 +1019,7 @@ svg[hidden] {
 .ag-ns-group-title {
   margin: 0 0 8px 2px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 450;
   line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
@@ -1117,7 +1118,7 @@ svg[hidden] {
 
 .ag-ns-row-title {
   font-size: 14px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
@@ -1125,7 +1126,7 @@ svg[hidden] {
 .ag-ns-row-desc {
   margin-top: 2px;
   font-size: 12.5px;
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.45;
   color: var(--ag-ns-text-muted);
   overflow-wrap: anywhere;
@@ -1253,7 +1254,7 @@ svg[hidden] {
   color: var(--ag-ns-glass-tab-text);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1;
   padding: 6px 11px;
   border-radius: 999px;
@@ -1271,7 +1272,7 @@ svg[hidden] {
 .ag-ns-seg-btn[data-glisse-hover="true"] {
   background: var(--ag-ns-glass-pill-bg);
   color: var(--ag-ns-glass-tab-text-active);
-  font-weight: 600;
+  font-weight: 400;
   box-shadow: var(--ag-ns-glass-pill-shadow);
 }
 
@@ -1395,7 +1396,7 @@ svg[hidden] {
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 400;
   transition: background-color 130ms ease, border-color 130ms ease, filter 130ms ease;
 }
 
@@ -1428,7 +1429,7 @@ svg[hidden] {
   border-color: color-mix(in srgb, #10b981 42%, var(--ag-ns-border-control));
   background: color-mix(in srgb, #10b981 14%, var(--ag-ns-bg-btn));
   color: #10b981;
-  font-weight: 600;
+  font-weight: 400;
 }
 .ag-ns-px-control {
   display: inline-flex;
@@ -1467,7 +1468,7 @@ svg[hidden] {
   display: inline-block;
   font-size: var(--ag-ns-cap-preview-px, 10px);
   line-height: 1;
-  font-weight: 600;
+  font-weight: 450;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--ag-ns-text-primary);
@@ -1491,7 +1492,7 @@ svg[hidden] {
   background: transparent;
   color: var(--ag-ns-text-primary);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 450;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1506,7 +1507,7 @@ svg[hidden] {
   background: transparent;
   color: var(--ag-ns-text-primary);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 450;
   font-variant-numeric: tabular-nums;
   text-align: center;
   outline: none;
@@ -1606,6 +1607,7 @@ svg[hidden] {
   color: var(--ag-ns-text-primary);
   font-family: inherit;
   font-size: 12.5px;
+  font-weight: 400;
   line-height: 1.3;
   display: flex;
   align-items: center;
@@ -1712,7 +1714,7 @@ svg[hidden] {
   margin-top: 3px;
   border-top: 1px solid var(--ag-ns-border-divider);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-muted);
   user-select: none;
 }
@@ -1740,7 +1742,7 @@ svg[hidden] {
 .ag-ns-dd-item.is-selected {
   background: var(--ag-ns-accent-selected-bg);
   color: var(--ag-ns-accent);
-  font-weight: 600;
+  font-weight: 400;
 }
 .ag-ns-dd-item-text {
   flex: 1 1 auto;
@@ -1793,7 +1795,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-seg-track);
   color: var(--ag-ns-text-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
   white-space: nowrap;
 }
 .ag-ns-pill[hidden] { display: none !important; }
@@ -1879,7 +1881,7 @@ svg[hidden] {
   min-width: 0;
 }
 .ag-ns-k { font-size: 11px; color: var(--ag-ns-text-muted); }
-.ag-ns-v { font-size: 12px; font-weight: 600; color: var(--ag-ns-text-primary); word-break: break-word; }
+.ag-ns-v { font-size: 12px; font-weight: 450; color: var(--ag-ns-text-primary); word-break: break-word; }
 
 .ag-ns-cand-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .ag-ns-cand-chip {
@@ -1891,7 +1893,7 @@ svg[hidden] {
   border: 1px solid var(--ag-ns-border-control);
   background: var(--ag-ns-bg-inset);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ag-ns-text-primary);
   cursor: pointer;
   user-select: none;
@@ -1946,7 +1948,7 @@ svg[hidden] {
 }
 .ag-ns-cand-active-tag {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 450;
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ag-ns-accent) 18%, transparent);
@@ -1975,7 +1977,7 @@ svg[hidden] {
 .ag-ns-color-item[hidden] { display: none !important; }
 .ag-ns-color-item:hover { border-color: var(--ag-ns-border-control); }
 .ag-ns-color-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ag-ns-color-name { font-size: 12px; font-weight: 500; color: var(--ag-ns-text-primary); }
+.ag-ns-color-name { font-size: 12px; font-weight: 400; color: var(--ag-ns-text-primary); }
 .ag-ns-color-hex { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: var(--ag-ns-text-muted); }
 .ag-ns-color-input { display: none !important; }
 .ag-ns-color-swatch-btn {
@@ -2106,7 +2108,7 @@ svg[hidden] {
   align-items: center;
   justify-content: center;
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: 500;
   color: #ffffff;
   overflow: hidden;
   user-select: none;
@@ -2117,7 +2119,7 @@ svg[hidden] {
 .ag-ac-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ag-ac-hero-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ag-ac-hero-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ag-ac-hero-name { font-size: 14.5px; font-weight: 600; color: var(--ag-ns-text-primary); }
+.ag-ac-hero-name { font-size: 14.5px; font-weight: 450; color: var(--ag-ns-text-primary); }
 .ag-ac-hero-email { font-size: 12px; color: var(--ag-ns-text-muted); word-break: break-all; }
 .ag-ac-plan-pill {
   display: inline-flex;
@@ -2131,7 +2133,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-btn);
   color: var(--ag-ns-text-primary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 450;
   white-space: nowrap;
 }
 .ag-ac-plan-pill.is-ultra:not(.ag-plan-tier-badge) {
@@ -2148,7 +2150,7 @@ svg[hidden] {
   height: 28px;
   padding: 0 12px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.05em;
   background: var(--t-badge-bg);
   border-color: var(--t-badge-bd, transparent);
@@ -2160,7 +2162,7 @@ svg[hidden] {
   height: 20px;
   padding: 0 8px;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.04em;
   background: var(--t-badge-bg);
   border-color: var(--t-badge-bd, transparent);
@@ -2178,7 +2180,7 @@ svg[hidden] {
   padding: 0 7px;
   border-radius: 999px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 450;
   background: var(--ag-ns-bg-seg-track);
   border: 1px solid var(--ag-ns-border-control);
   color: var(--ag-ns-text-secondary);
@@ -2239,7 +2241,7 @@ svg[hidden] {
   background: transparent;
   color: var(--ag-ns-text-muted);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 400;
   padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
@@ -2274,7 +2276,7 @@ svg[hidden] {
   padding: 8px 14px;
   border-bottom: 1px solid var(--ag-ns-border-divider);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-muted);
 }
 .ag-ac-col-right-head {
@@ -2361,7 +2363,7 @@ svg[hidden] {
   background: transparent;
   color: var(--ag-ns-text-primary);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 450;
   cursor: pointer;
   text-align: start;
 }
@@ -2391,7 +2393,7 @@ svg[hidden] {
   align-items: center;
   gap: 3px;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 450;
   line-height: 1.3;
   padding: 1.5px 6px;
   border-radius: 5px;
@@ -2482,7 +2484,7 @@ svg[hidden] {
 .ag-ac-pool-capsule.is-assumed-reset .ag-ac-pool-pct {
   color: #22c55e;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 450;
 }
 .ag-ac-modal-backdrop {
   position: fixed;
@@ -2513,7 +2515,7 @@ svg[hidden] {
 .ag-ac-modal-title {
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
   display: flex;
   align-items: center;
@@ -2527,7 +2529,7 @@ svg[hidden] {
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-modal-risk-fg, #ef4444);
   background: var(--ag-ns-modal-risk-bg, rgba(239, 68, 68, 0.14));
   border: 1px solid var(--ag-ns-modal-risk-border, rgba(239, 68, 68, 0.32));
@@ -2596,7 +2598,7 @@ svg[hidden] {
   padding-top: 2px;
   font-size: 10px;
   line-height: 1.3;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ag-ns-text-secondary);
   white-space: normal;
   overflow: visible;
@@ -2622,7 +2624,7 @@ svg[hidden] {
 .ag-ac-pool-pacing-warn {
   color: var(--ag-ns-warn);
   font-size: 9.8px;
-  font-weight: 600;
+  font-weight: 450;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2647,7 +2649,7 @@ svg[hidden] {
 .ag-ac-pool-dot.is-argon { background: var(--ag-ns-accent-text); }
 .ag-ac-pool-dot.is-muted { background: var(--ag-ns-text-muted); }
 .ag-ac-pool-name {
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
   direction: ltr;
   unicode-bidi: isolate;
@@ -2661,7 +2663,7 @@ svg[hidden] {
   gap: 2.5px;
   color: var(--ag-ns-text-muted);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -2672,7 +2674,7 @@ svg[hidden] {
   z-index: 1;
   min-width: 26px;
   text-align: end;
-  font-weight: 700;
+  font-weight: 500;
   font-size: 10.5px;
   color: var(--ag-ns-ok);
   font-variant-numeric: tabular-nums;
@@ -2682,7 +2684,7 @@ svg[hidden] {
 }
 .ag-ac-pool-pct[data-tone="warn"] { color: var(--ag-ns-warn); }
 .ag-ac-pool-pct[data-tone="danger"] { color: var(--ag-ns-danger); }
-.ag-ac-pool-pct[data-tone="muted"] { color: var(--ag-ns-text-muted); font-weight: 500; }
+.ag-ac-pool-pct[data-tone="muted"] { color: var(--ag-ns-text-muted); font-weight: 400; }
 
 .ag-ac-pool-empty-banner {
   grid-column: 1 / -1;
@@ -2792,7 +2794,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-btn);
   color: var(--ag-ns-text-primary);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   white-space: nowrap;
   display: inline-flex;
@@ -2910,7 +2912,7 @@ svg[hidden] {
   padding: 12px 16px;
   cursor: pointer;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
   user-select: none;
 }
@@ -3091,7 +3093,7 @@ svg[hidden] {
   z-index: 4;
   pointer-events: none;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ag-ns-text-muted);
   letter-spacing: 0.02em;
 }
@@ -3267,7 +3269,7 @@ svg[hidden] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 500;
+  font-weight: 400;
 }
 .ag-cg-swatch {
   width: 9px;
@@ -3277,7 +3279,7 @@ svg[hidden] {
 }
 .ag-cg-val {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
   font-variant-numeric: tabular-nums;
   flex: 0 0 46px;
@@ -3474,7 +3476,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-inset);
   color: var(--ag-ns-text-secondary);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
 }
@@ -3540,7 +3542,7 @@ svg[hidden] {
 }
 .ag-ns-unit-suffix {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ag-ns-text-muted);
   user-select: none;
   flex-shrink: 0;
@@ -3567,7 +3569,7 @@ svg[hidden] {
   background: var(--ag-ns-bg-inset);
   color: var(--ag-ns-text-muted);
   font-size: 10.5px;
-  font-weight: 500;
+  font-weight: 400;
   vertical-align: middle;
 }
 .ag-ac-restart-bar {
@@ -9533,7 +9535,7 @@ svg[hidden] {
       </div>
 
       <details id="ag-ac-webhook-details" class="ag-ac-subdetails" style="margin:6px 0 2px;border-top:1px solid var(--ag-ns-border,rgba(255,255,255,0.08));padding-top:6px;">
-        <summary style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 4px;font-size:12.5px;font-weight:600;user-select:none;">
+        <summary style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:6px 4px;font-size:12.5px;font-weight:450;user-select:none;">
           <span data-i18n="ns.webhook.secTitle">切号与低额度 Webhook 通知</span>
           <span id="ag-ac-webhook-pill" class="ag-ns-pill" data-i18n="prefs.stateOff">关闭</span>
         </summary>

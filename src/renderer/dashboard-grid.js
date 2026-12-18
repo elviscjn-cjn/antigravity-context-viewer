@@ -3190,9 +3190,9 @@ function initSessionCockpitGrid() {
               padding: 0 10px 0 7px !important;
               border-radius: 7px !important;
               box-sizing: border-box !important;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif !important;
+              font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif) !important;
               font-size: 12px !important;
-              font-weight: 500 !important;
+              font-weight: 400 !important;
               line-height: 1 !important;
               white-space: nowrap !important;
               background: #1f1f24 !important;

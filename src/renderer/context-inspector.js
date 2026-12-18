@@ -381,10 +381,9 @@ function omCtxEnsureStyles(containerEl) {
       padding: 12px 14px 28px;
       background: var(--om-bg);
       color: var(--om-text);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       display: flex;
@@ -402,7 +401,7 @@ function omCtxEnsureStyles(containerEl) {
     .om-beam{display:grid;grid-template-columns:auto 1fr minmax(124px,16%);gap:24px;align-items:center;padding:18px 20px;background:linear-gradient(112deg,color-mix(in srgb,var(--om-blue) 9%,transparent),transparent 60%),var(--om-card)}
     .om-ctx-subtle,.om-label small,.om-scale-key,.om-rates,.om-facts,.om-ctx-step-fields,.om-band,.om-audit{color:var(--om-muted);font-size:11.5px}
     .om-readout{font:16px Consolas,monospace;letter-spacing:-.04em;margin:4px 0 8px}
-    .om-readout strong{font-size:29px;font-weight:600}
+    .om-readout strong{font-size:29px;font-weight:450}
     .om-room,.om-window{font-size:11px;display:block}
     .om-room[data-alert=true],.om-notch{color:var(--om-gold)}
     .om-window[data-warm=true],.om-range{color:var(--om-mint)}
@@ -423,13 +422,13 @@ function omCtxEnsureStyles(containerEl) {
     .om-lens h3{font-size:15px;margin:14px 0 2px;color:var(--om-blue)}
     .om-lens pre,.om-ctx-step-box{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--om-surface);padding:14px;border-radius:7px;margin:12px 0 0}
     .om-lens pre{font:12px/1.7 Consolas,monospace;border-inline-start:2px solid var(--om-mint)}
-    .om-ctx-card-title{font-size:14px;font-weight:600;letter-spacing:-.015em}
+    .om-ctx-card-title{font-size:14px;font-weight:450;letter-spacing:-.015em}
     .om-band{margin:16px 6px 6px;padding-bottom:5px;border-bottom:1px solid var(--om-border)}
     .om-load,.om-source,.om-pulse{width:100%;display:grid;align-items:center;gap:9px;background:none;border:0;border-radius:6px;color:inherit;font-size:12px;padding:7px 6px;text-align:start;font-variant-numeric:tabular-nums}
     .om-load{grid-template-columns:1.55fr 22px 1fr 66px}
     .om-source{grid-template-columns:1fr auto;padding-inline-start:24px;color:var(--om-muted)}
     .om-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .om-split button b{text-align:end;font-weight:550}
+    .om-split button b{text-align:end;font-weight:450}
     .om-split button:hover{background:var(--om-surface)}
     .om-split button[aria-pressed=true]{background:color-mix(in srgb,var(--om-blue) 14%,transparent);color:var(--om-text)}
     .om-matrix{background:none;border:none;gap:12px;grid-template-columns:56% 1fr}
@@ -465,7 +464,7 @@ function omCtxEnsureStyles(containerEl) {
     }
     .om-ctx-kpi-num {
       font-size: 17px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--om-text);
       line-height: 1.2;
@@ -497,7 +496,7 @@ function omCtxEnsureStyles(containerEl) {
     .om-ctx-seg-btn.is-active {
       background: color-mix(in srgb, var(--om-accent) 20%, transparent);
       color: var(--om-text);
-      font-weight: 600;
+      font-weight: 450;
     }
     .om-pulse:focus-visible,
     .om-load:focus-visible,
@@ -526,8 +525,8 @@ function omCtxEnsureStyles(containerEl) {
       font-size: 11.5px;
       min-width: 0;
     }
-    .om-ctx-diff-add { color: var(--ag-viz-status-ok, #2F7A40); font-variant-numeric: tabular-nums; font-weight: 600; }
-    .om-ctx-diff-del { color: var(--ag-viz-status-error, #C53030); font-variant-numeric: tabular-nums; font-weight: 600; }
+    .om-ctx-diff-add { color: var(--ag-viz-status-ok, #2F7A40); font-variant-numeric: tabular-nums; font-weight: 450; }
+    .om-ctx-diff-del { color: var(--ag-viz-status-error, #C53030); font-variant-numeric: tabular-nums; font-weight: 450; }
     .om-ctx-cmd-split {
       display: grid;
       grid-template-columns: 260px minmax(0, 1fr);
@@ -2134,7 +2133,7 @@ function appendSafeRenderedSnippet(container, text) {
     if (!trimmed) continue;
     const row = document.createElement('div');
     if (trimmed.startsWith('#')) {
-      row.style.cssText = 'font-weight:700;font-size:11.5px;margin:2px 0;color:var(--ctx-ck-text);';
+      row.style.cssText = 'font-weight:500;font-size:11.5px;margin:2px 0;color:var(--ctx-ck-text);';
       row.textContent = trimmed.replace(/^#+\s*/, '');
     } else if (/^[-*+]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
       row.style.cssText = 'padding-left:8px;font-size:11px;line-height:1.45;color:var(--ctx-ck-subtext);';
@@ -2485,7 +2484,7 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
         catDot.className = 'key-seg-swatch';
         catDot.style.background = CTX_COMP_COLOR_MAP[sl.category] || 'var(--ag-viz-system-mid, #8693A8)';
         const nameEl = document.createElement('span');
-        nameEl.style.cssText = 'font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        nameEl.style.cssText = 'font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
         nameEl.textContent = sl.label || t(`session.comp.cat.${sl.category}`);
         leftWrap.appendChild(seqTag);
         leftWrap.appendChild(catDot);
@@ -2653,14 +2652,14 @@ function renderContextInspectorView(breakdown, ctxInfo = {}) {
     } else {
       attBox.hidden = false;
       const hdr = document.createElement('div');
-      hdr.style.cssText = 'font-size:10.5px;font-weight:600;color:var(--ctx-ck-subtext);margin-bottom:4px;grid-column:1 / -1;';
+      hdr.style.cssText = 'font-size:10.5px;font-weight:450;color:var(--ctx-ck-subtext);margin-bottom:4px;grid-column:1 / -1;';
       hdr.textContent = `${t('session.inspector.attachmentsTitle')} · ${attList.length}`;
       attBox.appendChild(hdr);
       for (const att of attList.slice(0, 12)) {
         const card = document.createElement('div');
         card.className = 'ctx-att-card';
         const titleEl = document.createElement('div');
-        titleEl.style.cssText = 'font-weight:600;color:var(--ctx-ck-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        titleEl.style.cssText = 'font-weight:450;color:var(--ctx-ck-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
         titleEl.textContent = att.name || 'attachment';
         const metaParts = [];
         if (att.mime) metaParts.push(att.mime);

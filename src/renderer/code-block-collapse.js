@@ -372,7 +372,7 @@
         background: rgba(128, 128, 128, 0.1);
         color: inherit;
         font-size: 11.5px;
-        font-weight: 500;
+        font-weight: 400;
         cursor: pointer;
         transition: background-color 120ms ease, border-color 120ms ease;
       }

@@ -463,8 +463,7 @@
       justify-content: center;
       max-width: 100%;
       box-sizing: border-box;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       user-select: none;
     }
     .ag-v2-mtb-root[hidden] {
@@ -562,7 +561,7 @@
     .ag-v2-mtb-quota-preview[popover] { position: fixed; inset: auto; margin: 0; }
     .ag-v2-mtb-ring-pct {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 5.5px; font-weight: 700; line-height: 1; letter-spacing: -0.04em;
+      font-size: 5.5px; font-weight: 500; line-height: 1; letter-spacing: -0.04em;
       font-variant-numeric: tabular-nums; color: var(--ag-mtb-text-primary); pointer-events: none;
     }
     /* 上下文百分比：从圆环正中心移到圆环右下角，与额度环 5H / 7D 角标同风格同基线。
@@ -577,7 +576,7 @@
       border-radius: 3.5px;
       background: color-mix(in srgb, var(--ag-mtb-surface) 86%, transparent);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--ag-mtb-border) 92%, transparent), 0 1px 2px rgba(0, 0, 0, 0.34);
-      font-size: 6.5px; font-weight: 700; line-height: 1; letter-spacing: -0.03em;
+      font-size: 6.5px; font-weight: 500; line-height: 1; letter-spacing: -0.03em;
       white-space: nowrap; z-index: 3;
     }
     #ag-v2-mtb-slot-ring-secondary .ag-v2-mtb-svg--ring { width: 24px; height: 24px; }
@@ -639,7 +638,7 @@
       bottom: 1px;
       font-size: 7px;
       line-height: 1;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: -0.02em;
       pointer-events: none;
       color: var(--ag-mtb-text-muted);
@@ -1109,7 +1108,7 @@
       display: inline-block;
       font-size: var(--ag-mtb-micro-font-size, 10px);
       line-height: 1;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: -0.01em;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;

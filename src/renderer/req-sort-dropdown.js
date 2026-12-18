@@ -155,7 +155,7 @@
       color: var(--ag-text-primary, #ececef);
       font-family: inherit;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       white-space: nowrap;
       cursor: pointer;
@@ -239,7 +239,7 @@
     }
     .ag-req-sort-option[aria-selected="true"] {
       color: var(--ag-text-primary, #ffffff);
-      font-weight: 500;
+      font-weight: 400;
     }
     .ag-req-sort-check {
       width: 12px;
