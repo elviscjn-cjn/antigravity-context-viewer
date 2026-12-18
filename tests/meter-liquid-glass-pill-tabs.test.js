@@ -595,7 +595,11 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       const fid = lens.getAttribute('data-glisse-filter-id') || '';
       const filterEl = fid ? sr.getElementById(fid) : null;
       const filterInBodyEl = fid ? document.body.querySelector('#' + fid) : null;
-      const hasDispMap = Boolean(filterEl && filterEl.querySelector('feDisplacementMap'));
+      const dispMaps = filterEl ? Array.from(filterEl.querySelectorAll('feDisplacementMap')) : [];
+      const hasDispMap = dispMaps.length > 0;
+      const hasSurfaceFlood = Boolean(filterEl && filterEl.querySelector('feFlood[result="surface"][flood-opacity="1"]'));
+      const hasFlatComposite = Boolean(filterEl && filterEl.querySelector('feComposite[in="SourceGraphic"][in2="surface"][operator="over"][result="flat"]'));
+      const allDispUseFlat = hasDispMap && dispMaps.every((n) => n.getAttribute('in') === 'flat');
       const pr = thumb.getBoundingClientRect();
       const br = activeBtn.getBoundingClientRect();
       return {
@@ -614,6 +618,9 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
         filterInSameRoot: Boolean(filterEl),
         filterInBody: Boolean(filterInBodyEl),
         hasDispMap,
+        hasSurfaceFlood,
+        hasFlatComposite,
+        allDispUseFlat,
         lensZIndex: Number(csLens.zIndex),
         tabZIndex: Number(csBtn.zIndex),
         thumbZIndex: Number(csThumb.zIndex),
@@ -635,6 +642,9 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     assert.equal(darkOptics.filterInSameRoot, true, 'SVG <filter> 必须挂载在与 .ag-glisse-lens 相同的 ShadowRoot 内');
     assert.equal(darkOptics.filterInBody, true, 'SVG <filter> 必须同时双挂载在 document.body，防止跨作用域解析失效');
     assert.equal(darkOptics.hasDispMap, true, 'SVG <filter> 必须包含超椭圆放大位移 <feDisplacementMap>');
+    assert.equal(darkOptics.hasSurfaceFlood, true, 'P1/P2：SVG <filter> 必须包含不透明底色 feFlood[result="surface"]');
+    assert.equal(darkOptics.hasFlatComposite, true, 'P1/P2：SVG <filter> 必须先把 SourceGraphic 压平到 surface 生成 flat');
+    assert.equal(darkOptics.allDispUseFlat, true, 'P1/P2：全部 feDisplacementMap 必须以压平后的 flat 为输入');
     assert.equal(darkOptics.lensVisibility, 'hidden', '静止态透镜必须 visibility:hidden 零开销保证文字 100% 锐利');
     assert.match(darkOptics.lensBackdrop, new RegExp(`url\\(["']?#${darkOptics.filterId}["']?\\)`), `透镜 backdrop-filter 必须引用同 Root 滤镜, 实际=${darkOptics.lensBackdrop}`);
     assert.ok(darkOptics.lensZIndex > darkOptics.tabZIndex && darkOptics.tabZIndex > darkOptics.thumbZIndex, '层级必须满足 thumb(1) < tab文字(2) < lens凸透镜(4)');
@@ -1679,6 +1689,7 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
       pillClass: 'ag-ns-glass-pill',
       readyTrackClass: 'has-glass-pill',
       containClicks: true,
+      ghostGuard: true,
       onSelect: () => { }
     });
 
@@ -1720,6 +1731,34 @@ test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞�
     // 5. destroy() 必须对称移除所有 window 捕获监听
     ctrl.destroy();
     assert.equal(env.winListeners.length, 0, 'destroy() 后 window 监听器必须全部清零');
+  } finally {
+    performance.now = origPerfNow;
+  }
+
+  // 6. §5.4：普通无 ghostGuard 的 seg 控件切换后，紧挨右侧 18px 处按钮点击绝不能被吞
+  const segEnv = createFakeTrackEnv({ seg: true });
+  performance.now = segEnv.getNow;
+  try {
+    let neighborDowns = 0;
+    let neighborClicks = 0;
+    segEnv.closeBtnEl.addEventListener('pointerdown', () => { neighborDowns += 1; }, false);
+    segEnv.closeBtnEl.addEventListener('click', () => { neighborClicks += 1; }, false);
+    const segCtrl = bindLiquidGlassPillTabs(segEnv.trackEl, {
+      itemSelector: '.ag-ns-seg-btn',
+      pillClass: 'ag-ns-seg-indicator',
+      readyTrackClass: 'has-slider'
+    });
+    segEnv.dispatchBubbleEvent(segEnv.btn1, { type: 'pointerdown', pointerId: 11, clientX: 650, clientY: 128 });
+    segEnv.dispatchBubbleEvent(segEnv.trackEl, { type: 'pointerup', pointerId: 11, clientX: 650, clientY: 128 });
+    // 100ms 后点击紧邻右侧 18px 处（x=1195 ∈ [447, 1209]）的“恢复默认”类按钮
+    segEnv.advanceClock(100);
+    const nDown = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
+    const nClick = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
+    assert.equal(nDown.immediateStopped, false, '§5.4：未开启 ghostGuard 的 seg 控件绝不能吞掉右侧 32px 邻近按钮 pointerdown');
+    assert.equal(nClick.immediateStopped, false, '§5.4：未开启 ghostGuard 的 seg 控件绝不能吞掉右侧邻近按钮 click');
+    assert.equal(neighborDowns, 1);
+    assert.equal(neighborClicks, 1);
+    segCtrl.destroy();
   } finally {
     performance.now = origPerfNow;
   }
@@ -2066,4 +2105,135 @@ test('syncModalMount 180ms 滞回不闪断撤页（D8）', () => {
   } finally {
     h.ctrl.dispose();
   }
+});
+
+// =========================================================================
+// 回归单元测试 6：§5.1-§5.5 光学配方、跨 ShadowRoot 底色解析、alpha 压平与 LRU=16 回收
+// =========================================================================
+test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、surface alpha 压平滤镜与 LRU=16 DOM 回收', () => {
+  const {
+    LENS_PROFILE,
+    FILTER_CACHE_MAX,
+    resolveSurfaceColor,
+    ensureMagnifierFilter
+  } = bindLiquidGlassPillTabs;
+
+  // §5.2 光学配方断言
+  assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须提升至 1.32');
+  assert.equal(LENS_PROFILE.dark.dispersion, 0.025, '深色色散系数必须下调至 0.025');
+  assert.equal(LENS_PROFILE.light.zoom, 1.28, '浅色放大倍率必须提升至 1.28');
+  assert.equal(LENS_PROFILE.light.dispersion, 0.018, '浅色色散系数必须下调至 0.018');
+  assert.equal(FILTER_CACHE_MAX, 16, 'LRU 缓存上限必须为 16');
+
+  // §5.1 resolveGlisseSurfaceColor：沿祖先链穿透透明元素与 ShadowRoot 宿主命中外层不透明底色
+  const stylesByNode = new Map();
+  const fakeView = {
+    getComputedStyle(el) {
+      return { backgroundColor: stylesByNode.get(el) || 'rgba(0, 0, 0, 0)' };
+    }
+  };
+  const docEl = { parentElement: null, getRootNode: () => fakeDocSurf };
+  const dialogEl = { parentElement: docEl, getRootNode: () => fakeDocSurf };
+  const shadowHost = { parentElement: dialogEl, getRootNode: () => fakeDocSurf };
+  const shadowRoot = { nodeType: 11, host: shadowHost };
+  const pageContainer = { parentElement: null, getRootNode: () => shadowRoot };
+  const fakeDocSurf = { defaultView: fakeView, documentElement: docEl };
+  const trackInShadow = { parentElement: pageContainer, ownerDocument: fakeDocSurf, getRootNode: () => shadowRoot };
+
+  stylesByNode.set(pageContainer, 'rgba(0, 0, 0, 0)');
+  stylesByNode.set(shadowHost, 'rgba(24, 24, 24, 0.50)'); // 半透明，应继续向上找
+  stylesByNode.set(dialogEl, 'rgb(20, 22, 26)');          // 不透明，应精准命中
+  assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(20, 22, 26)', '必须穿透 ShadowRoot 与半透明层命中首个不透明祖先底色');
+
+  // 全部透明时正确回退主题默认底色
+  stylesByNode.set(dialogEl, 'rgba(0, 0, 0, 0)');
+  assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(24, 24, 24)');
+  assert.equal(resolveSurfaceColor(trackInShadow, true), 'rgb(255, 255, 255)');
+
+  // §5.1 + §5.5：构造轻量 SVG DOM 验证 surface alpha 压平节点与 LRU=16 回收 + pinned 保护
+  const makeSvgEl = (tag) => {
+    const attrs = new Map();
+    const children = [];
+    const el = {
+      tagName: tag,
+      parentNode: null,
+      children,
+      style: {},
+      isConnected: true,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      appendChild(ch) { ch.parentNode = el; children.push(ch); return ch; },
+      removeChild(ch) {
+        const idx = children.indexOf(ch);
+        if (idx >= 0) children.splice(idx, 1);
+        ch.parentNode = null;
+        return ch;
+      },
+      querySelector(sel) {
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (sel === 'svg[data-ag-glisse-svg-defs="1"]' && c.tagName === 'svg' && c.getAttribute('data-ag-glisse-svg-defs') === '1') return c;
+            if (sel === 'defs' && c.tagName === 'defs') return c;
+            if (sel.startsWith('#') && c.getAttribute('id') === sel.slice(1)) return c;
+            const hit = walk(c);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return walk(el);
+      }
+    };
+    return el;
+  };
+
+  let pngSeq = 0;
+  const fakeBody = makeSvgEl('body');
+  const fakeDoc = {
+    body: fakeBody,
+    documentElement: fakeBody,
+    createElementNS: (_ns, tag) => makeSvgEl(tag),
+    createElement(tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return {
+              createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+              putImageData() { }
+            };
+          },
+          toDataURL: () => `data:image/png;base64,LRU_${++pngSeq}`
+        };
+      }
+      return makeSvgEl(tag);
+    }
+  };
+  const fakeTrack = { ownerDocument: fakeDoc, getRootNode: () => fakeDoc };
+
+  // 生成 22 个不同宽度的放大镜滤镜（超过 LRU 上限 16）
+  const createdIds = [];
+  for (let i = 0; i < 22; i++) {
+    const id = ensureMagnifierFilter(fakeTrack, fakeDoc, 120 + i * 2, 34, 17, {
+      zoom: 1.32, squeeze: 1.6, dispersion: 0.025, bezel: 11, superellipse: 2.6, density: 1, surface: 'rgb(24, 24, 24)'
+    });
+    assert.ok(id && id.startsWith('ag-glisse-mag-'));
+    createdIds.push(id);
+  }
+
+  const defsEl = fakeBody.querySelector('defs');
+  assert.ok(defsEl, '必须挂载 defs 仓库');
+  assert.ok(defsEl.children.length <= FILTER_CACHE_MAX, `§5.5：超出上限后 DOM 中 <filter> 节点必须被 LRU 回收至 <= ${FILTER_CACHE_MAX}, 实际=${defsEl.children.length}`);
+  assert.equal(defsEl.querySelector('#' + createdIds[0]), null, '§5.5：最早未 pin 的旧滤镜节点必须已从 DOM 回收');
+  const latestFilter = defsEl.querySelector('#' + createdIds[createdIds.length - 1]);
+  assert.ok(latestFilter, '§5.5：最新创建的滤镜节点必须保留在 DOM 中');
+
+  // 验证最新滤镜内部包含 §5.1 的 surface feFlood + flat feComposite 且所有 feDisplacementMap 以 flat 为输入
+  const surfaceFlood = latestFilter.children.find((c) => c.tagName === 'feFlood' && c.getAttribute('result') === 'surface');
+  const flatComp = latestFilter.children.find((c) => c.tagName === 'feComposite' && c.getAttribute('result') === 'flat');
+  const dispNodes = latestFilter.children.filter((c) => c.tagName === 'feDisplacementMap');
+  assert.ok(surfaceFlood && surfaceFlood.getAttribute('flood-color') === 'rgb(24, 24, 24)' && surfaceFlood.getAttribute('flood-opacity') === '1', '§5.1：必须包含 flood-opacity=1 的 surface feFlood');
+  assert.ok(flatComp && flatComp.getAttribute('in') === 'SourceGraphic' && flatComp.getAttribute('in2') === 'surface' && flatComp.getAttribute('operator') === 'over', '§5.1：必须先用 feComposite(over) 压平 SourceGraphic');
+  assert.equal(dispNodes.length, 3, '三通道色散必须生成 3 个 feDisplacementMap');
+  assert.ok(dispNodes.every((n) => n.getAttribute('in') === 'flat'), '§5.1：全部 feDisplacementMap 必须读取压平后的 flat');
 });
