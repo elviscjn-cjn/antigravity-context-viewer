@@ -2539,6 +2539,15 @@ test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转�
     assert.equal(forwarded[0].clientX, 231);
     assert.equal(forwarded[2].clientX, 255);
 
+    // 1b. R5 §5：开关手势结束 100ms 后（仍处于 500ms triEatUntil 窗口内），点击弹窗内 (700, 400) 必须完全放行
+    h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
+    h.dispatchWindowCapture(makeEvt('pointerup', 231, 25, [backdropNode]));
+    h.advanceTime(100);
+    const inModalDown = h.dispatchWindowCapture(makeEvt('mousedown', 700, 400, [h.pageEl, h.modal]));
+    const inModalClick = h.dispatchWindowCapture(makeEvt('click', 700, 400, [h.pageEl, h.modal]));
+    assert.equal(inModalDown.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 mousedown 绝不能被吞');
+    assert.equal(inModalClick.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 click 绝不能被吞');
+
     // 2. 超过 500ms 吞噬窗口后点击遮罩空白处 (100, 500)，必须完全放行让弹窗正常关闭
     h.advanceTime(600);
     const blankDown = h.dispatchWindowCapture(makeEvt('pointerdown', 100, 500, [backdropNode]));
@@ -2587,6 +2596,15 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
     h.advanceTime(100);
     assert.equal(h.ctrl.syncModalMount(), true);
     assert.equal(h.ctrl.isHostPageSelected(), false, 'C：用户主动切原生页后快照必须作废，不被拉回插件页');
+
+    // 4. R5 §6：无参 deactivateHostPage()（如搜索结果按 Enter / host-native 跳转）也必须默认作废快照，绝不被拉回插件页
+    h.ctrl.activateHostPage({ page: 'settings', subpage: 'kernel' });
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+    h.ctrl.noteThemeFlip(1500);
+    h.ctrl.deactivateHostPage();
+    h.advanceTime(100);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), false, 'R5 §6：无参 deactivateHostPage() 必须默认清空 themeFlipResume，syncModalMount 不得拉回插件页');
   } finally {
     h.ctrl.dispose();
   }

@@ -476,8 +476,9 @@ const {
   --ag-ns-glass-track-border: rgba(255, 255, 255, 0.08);
   --ag-ns-glass-track-backdrop: saturate(1);
   --ag-ns-glass-track-texture: none, none;
-  --ag-ns-glass-track-glow-a: rgba(255, 255, 255, 0.035);
-  --ag-ns-glass-track-glow-b: rgba(255, 255, 255, 0.012);
+  /* 按压时底槽不再泛灰：深色关闭指针光晕（透镜会把它采样放大） */
+  --ag-ns-glass-track-glow-a: rgba(255, 255, 255, 0);
+  --ag-ns-glass-track-glow-b: rgba(255, 255, 255, 0);
   --ag-ns-glass-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
   --ag-ns-glass-seg-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
   /* 静止态按钮：几乎零填充，靠顶部亮线 + 0.5px 描边 + 深色悬浮投影成形 */
@@ -490,8 +491,8 @@ const {
   --ag-ns-glass-lens-bg: rgba(255, 255, 255, 0);
   --ag-ns-glass-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 0.5px rgba(255, 255, 255, 0.26), 0 14px 28px -10px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.55);
   --ag-ns-glass-lens-drop: rgba(0, 0, 0, 0.45);
-  /* 镜面高光缩到左上角，焦散只在底边外缘，跟随高光关闭（原 70px 圆会覆盖整个透镜高度） */
-  --ag-ns-glass-lens-glint: radial-gradient(46% 40% at 24% 12%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 70%);
+  /* 镜面高光收进左上角：中心 (16%, 6%)，半径 30%×24%，72% 处衰减为 0，垂直覆盖 ≤ 23% 高度 */
+  --ag-ns-glass-lens-glint: radial-gradient(30% 24% at 16% 6%, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 72%);
   --ag-ns-glass-lens-caustic: radial-gradient(60% 45% at 50% 120%, rgba(170, 200, 255, 0.10), rgba(170, 200, 255, 0) 70%);
   --ag-ns-glass-lens-follow: rgba(255, 255, 255, 0);
   --ag-ns-glass-tab-text: rgba(228, 232, 242, 0.70);

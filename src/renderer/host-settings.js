@@ -2337,7 +2337,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   function deactivateHostPage(opts = {}) {
-    if (opts && opts.clickedNativeBtn) themeFlipResume = null;
+    if (!opts || !opts.keepThemeResume) themeFlipResume = null;
     clearPendingOpenWaiter();
     if (activeEnsureTimer) {
       clearTimeout(activeEnsureTimer);
@@ -5340,6 +5340,11 @@ function createHostSettingsController(deps = {}) {
     // 手势收尾：吞掉落在遮罩上的兼容鼠标事件与 click，阻断遮罩 onClick 关窗
     if (type === 'mousedown' || type === 'mouseup' || type === 'click' || type === 'dblclick' || type === 'auxclick') {
       if (now <= triEatUntil) {
+        // §5：只吞落在弹窗外（遮罩 / 开关区域）的事件；弹窗内容内的正常点击一律放行
+        const pathEat = typeof e.composedPath === 'function' ? e.composedPath() : [];
+        if (activeModal && (pathEat.includes(activeModal) || pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0))) {
+          return;
+        }
         e.preventDefault?.();
         e.stopImmediatePropagation?.();
         if (type === 'click') {
@@ -5417,7 +5422,7 @@ function createHostSettingsController(deps = {}) {
       modalMissSinceTs = 0;
       bindFastpickSearchIntegration();
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
-        deactivateHostPage();
+        deactivateHostPage({ keepThemeResume: true });
         clearSearchFocusHighlight();
         removeInjectedSearchItems(activeSearchResultsEl);
         removeFallbackSearchList();
@@ -5467,7 +5472,7 @@ function createHostSettingsController(deps = {}) {
       || activeContentPane?.isConnected === false;
     if (modalChanged) {
       if (activeModal && activeModal !== modal) {
-        deactivateHostPage();
+        deactivateHostPage({ keepThemeResume: true });
         savedPageScrollTop = 0;
         savedNativePaneScrollTop = 0;
       }
