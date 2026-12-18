@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Помилка синхронізації теми хост-клієнта · {err}",
   "theme.syncHostModeDesc": "Синхронізовано між клієнтом Antigravity; виберіть «Слідувати за хостом», щоб повернути контроль",
   "accountsPage.navLabel": "Облікові записи та квота",
+  "modelsPage.navLabel": "Постачальники моделей",
   "accountsPage.heading": "Облікові записи та перемикання",
   "accountsPage.subtitle": "Керування зареєстрованими обліковими записами, знімками квот 5H і 7D і звіркою спільного пулу",
   "accountsPage.activeUse": "Активно",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Офіційно +25,000/міс.",
     "$100/mo Cloud Credits": "$100/міс. Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Режим офіційного нативного плагіна автоматично керується Antigravity і не потребує зовнішнього демона відновлення ASAR",
-    "Official native plugin mode does not need an external host recovery daemon": "У режимі офіційного нативного плагіна зовнішній демон відновлення хоста не потрібен"
+    "Official native plugin mode does not need an external host recovery daemon": "У режимі офіційного нативного плагіна зовнішній демон відновлення хоста не потрібен",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент середовища виконання постійного захисту не знайдено. Будь ласка, перевстановіть плагін один раз",
+    "Standalone Node runtime required by the persistent guard was not found": "Автономне середовище виконання Node, необхідне для постійного захисту, не знайдено"
   },
   "rehydrate.state.nativeOk": "✔ Готово (Нативний рушій {ver}, без Python)",
   "rehydrate.err.missingNativeBinary": "Команду нативного рушія зареєстровано, але копія бінарного файлу відсутня. Натисніть Увімкнути для відновлення.",

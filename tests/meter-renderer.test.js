@@ -4815,7 +4815,7 @@ test('Issue #22: applyAppUpdate 在严格模式下不因未声明 currentVer 报
 
 test('静止浮层避免常驻合成层与冗余模糊，混合 DPI 坐标对齐像素网格并在跨屏变更时重排与清理', async () => {
   // 1. CSS 静态防虚契约断言（构建产物 meter-renderer.js，兼容合法 CSS 多行排版与空白）
-  assert.match(source, /font:\s*12px\/1\.4 [^;]*"Microsoft YaHei UI"/, '应优先使用 Microsoft YaHei UI 改善 100% 缩放 ClearType');
+  assert.match(source, /font-family:\s*var\(--ag-host-font-family,\s*"Google Sans Flex",\s*"Google Sans"[^;]*\);[\s\S]*?font-size:\s*12px;/, '应优先复用宿主 Google Sans Flex 字体栈并声明 12px 基准字号');
   assert.match(source, /\.ag-panel\s*\{[^}]*transform:\s*none;[^}]*\}/, '.ag-panel 静止打开态必须回退到 transform:none');
   assert.doesNotMatch(source, /\.ag-panel\s*\{[^}]*will-change:\s*opacity,\s*transform;/, '.ag-panel 不应常驻 will-change:opacity,transform');
   assert.doesNotMatch(source, /\.ag-panel\s*\{[^}]*contain:\s*layout paint;/, '.ag-panel 不应常驻 contain:layout paint');

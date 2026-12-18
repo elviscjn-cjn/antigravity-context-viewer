@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Falha na sincronização do tema do cliente host · {err}",
   "theme.syncHostModeDesc": "Sincronizado através do cliente Antigravity; escolha Seguir Host para retornar o controle",
   "accountsPage.navLabel": "Contas e cota",
+  "modelsPage.navLabel": "Provedores de modelos",
   "accountsPage.heading": "Contas e troca",
   "accountsPage.subtitle": "Gerencie contas registradas, instantâneos de cotas 5H e 7D e reconciliação de pool compartilhado",
   "accountsPage.activeUse": "Ativo",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Oficial +25,000/mês",
     "$100/mo Cloud Credits": "$100/mês Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "O modo de plugin nativo oficial é gerenciado automaticamente pelo Antigravity e não precisa de um daemon externo de recuperação ASAR",
-    "Official native plugin mode does not need an external host recovery daemon": "O modo de plugin nativo oficial não precisa de um daemon externo de recuperação do host"
+    "Official native plugin mode does not need an external host recovery daemon": "O modo de plugin nativo oficial não precisa de um daemon externo de recuperação do host",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Componente de execução da proteção persistente não encontrado. Reinstale o plugin uma vez",
+    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node independente exigido pela proteção persistente não foi encontrado"
   },
   "rehydrate.state.nativeOk": "✔ Pronto (Motor nativo {ver}, sem Python)",
   "rehydrate.err.missingNativeBinary": "O comando do motor nativo está registrado, mas falta o binário. Clique em Ativar para reparar.",

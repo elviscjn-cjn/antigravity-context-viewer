@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Synchronisatie van hostclientthema mislukt · {err}",
   "theme.syncHostModeDesc": "Gesynchroniseerd via Antigravity-client; kies Volg host om de controle terug te krijgen",
   "accountsPage.navLabel": "Rekeningen en quota",
+  "modelsPage.navLabel": "Modelproviders",
   "accountsPage.heading": "Accounts en overstappen",
   "accountsPage.subtitle": "Beheer geregistreerde accounts, 5H- en 7D-quotummomentopnamen en afstemming van gedeelde pools",
   "accountsPage.activeUse": "Actief",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Officieel +25,000/mnd",
     "$100/mo Cloud Credits": "$100/mnd Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "De officiële native plug-inmodus wordt automatisch beheerd door Antigravity en heeft geen externe ASAR-hersteldaemon nodig",
-    "Official native plugin mode does not need an external host recovery daemon": "De officiële native plug-inmodus heeft geen externe host-hersteldaemon nodig"
+    "Official native plugin mode does not need an external host recovery daemon": "De officiële native plug-inmodus heeft geen externe host-hersteldaemon nodig",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Runtime-onderdeel voor permanente beveiliging niet gevonden. Installeer de plug-in eenmaal opnieuw",
+    "Standalone Node runtime required by the persistent guard was not found": "Zelfstandige Node-runtime die vereist is voor permanente beveiliging is niet gevonden"
   },
   "rehydrate.state.nativeOk": "✔ Gereed (Native engine {ver}, geen Python nodig)",
   "rehydrate.err.missingNativeBinary": "Het native engine-commando is geregistreerd, maar de binaire kopie ontbreekt. Klik op Inschakelen om te herstellen.",

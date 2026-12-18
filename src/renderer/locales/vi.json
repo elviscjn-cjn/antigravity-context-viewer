@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Đồng bộ hóa chủ đề máy chủ không thành công · {err}",
   "theme.syncHostModeDesc": "Được đồng bộ hóa trên máy khách Antigravity; chọn Theo dõi máy chủ để trả lại quyền kiểm soát",
   "accountsPage.navLabel": "Tài khoản & hạn ngạch",
+  "modelsPage.navLabel": "Nhà cung cấp mô hình",
   "accountsPage.heading": "Tài khoản và chuyển đổi",
   "accountsPage.subtitle": "Quản lý các tài khoản đã đăng ký, ảnh chụp nhanh hạn ngạch 5H và 7D cũng như điều chỉnh nhóm chung",
   "accountsPage.activeUse": "Đang hoạt động",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Chính thức +25,000/tháng",
     "$100/mo Cloud Credits": "$100/tháng Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Chế độ plugin gốc chính thức được Antigravity quản lý tự động và không cần tiến trình khôi phục ASAR bên ngoài",
-    "Official native plugin mode does not need an external host recovery daemon": "Chế độ plugin gốc chính thức không cần tiến trình khôi phục máy chủ bên ngoài"
+    "Official native plugin mode does not need an external host recovery daemon": "Chế độ plugin gốc chính thức không cần tiến trình khôi phục máy chủ bên ngoài",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Không tìm thấy thành phần runtime bảo vệ thường trú. Vui lòng cài lại plugin một lần",
+    "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú"
   },
   "rehydrate.state.nativeOk": "✔ Sẵn sàng (Bộ máy gốc {ver}, không cần Python)",
   "rehydrate.err.missingNativeBinary": "Lệnh bộ máy gốc đã đăng ký nhưng thiếu tệp nhị phân. Nhấn Bật để khôi phục.",

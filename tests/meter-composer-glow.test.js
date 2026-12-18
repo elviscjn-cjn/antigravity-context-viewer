@@ -857,6 +857,7 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
       'hostSettings.navLabel': 'Context Meter',
       'compactProgress.navLabel': '压缩进度',
       'accountsPage.navLabel': '账号与额度',
+      'modelsPage.navLabel': '模型提供方',
       'composerGlow.navLabel': '输入框流光',
       'composerGlow.advanced.expand': '展开参数',
       'composerGlow.advanced.collapse': '收起参数'
@@ -865,6 +866,7 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
       'hostSettings.navLabel': 'Context Meter',
       'compactProgress.navLabel': 'Compaction Progress',
       'accountsPage.navLabel': 'Accounts & Quota',
+      'modelsPage.navLabel': 'Model Providers',
       'composerGlow.navLabel': 'Composer Glow',
       'composerGlow.advanced.expand': 'Expand',
       'composerGlow.advanced.collapse': 'Collapse'
@@ -910,7 +912,7 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
   assert.equal(st1.glowNavMounted, false);
   assert.equal(st1.glowNavCountInDoc, 0);
 
-  // 核对顺序：浏览器 -> Context Viewer -> 账号与额度 -> 模型设置，且整组在「项目列表」之前
+  // 核对顺序：浏览器 -> Context Viewer -> 账号与额度 -> 模型提供方，且整组在「项目列表」之前
   const navOrder = settingsGroup.children.map((row) => row.firstElementChild?.id || row.id);
   assert.deepEqual(navOrder, [
     'settings-nav-item-Browser',
@@ -919,6 +921,10 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
     'ag-cm-host-settings-models-nav'
   ]);
   assert.equal(settingsGroup.nextElementSibling, projectsGroup);
+  const modelsNavBtn = env.doc.getElementById('ag-cm-host-settings-models-nav');
+  assert.equal(modelsNavBtn.textContent.trim(), '模型提供方');
+  assert.ok(modelsNavBtn.innerHTML.includes('class="ag-hs-nav-icon"'), '模型提供方导航项应包含小机器人 SVG 图标');
+  assert.ok(modelsNavBtn.innerHTML.includes('<rect x="5" y="7.5" width="14" height="11.5" rx="3"/>'), '模型提供方导航项应使用小机器人圆角方头路径');
 
   // 点击输入框流光页并核对选中态（左侧归属 Context Viewer 导航高亮）
   ctrl.activateHostPage({ page: 'composer-glow' });
@@ -932,6 +938,7 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
   lang = 'en';
   ctrl.renderPage();
   assert.equal(env.doc.getElementById('ag-cm-host-settings-accounts-nav').textContent.trim(), 'Accounts & Quota');
+  assert.equal(env.doc.getElementById('ag-cm-host-settings-models-nav').textContent.trim(), 'Model Providers');
   modal.hidden = true;
   ctrl.syncModalMount();
   modal.hidden = false;

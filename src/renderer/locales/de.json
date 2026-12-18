@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Synchronisierung des Host-Client-Designs fehlgeschlagen · {err}",
   "theme.syncHostModeDesc": "Im gesamten Antigravity-Client synchronisiert; „Host folgen“ wählen, um die Kontrolle zurückzugeben",
   "accountsPage.navLabel": "Konten & Kontingent",
+  "modelsPage.navLabel": "Modellanbieter",
   "accountsPage.heading": "Konten und Wechsel",
   "accountsPage.subtitle": "Registrierte Konten, 5H- und 7D-Kontingent-Snapshots sowie den Abgleich gemeinsamer Pools verwalten",
   "accountsPage.activeUse": "Aktiv",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Offiziell +25.000/Mon.",
     "$100/mo Cloud Credits": "$100/Mon. Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Der offizielle native Plugin-Modus wird automatisch von Antigravity verwaltet und benötigt keinen externen ASAR-Wiederherstellungs-Daemon",
-    "Official native plugin mode does not need an external host recovery daemon": "Der offizielle native Plugin-Modus benötigt keinen externen Host-Wiederherstellungs-Daemon"
+    "Official native plugin mode does not need an external host recovery daemon": "Der offizielle native Plugin-Modus benötigt keinen externen Host-Wiederherstellungs-Daemon",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Laufzeitkomponente des dauerhaften Schutzes nicht gefunden. Bitte das Plugin einmal neu installieren",
+    "Standalone Node runtime required by the persistent guard was not found": "Eigenständige Node-Laufzeit für den dauerhaften Schutz wurde nicht gefunden"
   },
   "rehydrate.state.nativeOk": "✔ Bereit (Native Engine {ver}, kein Python nötig)",
   "rehydrate.err.missingNativeBinary": "Der Native-Engine-Befehl ist registriert, aber die Binärkopie fehlt. Zum Reparieren aktivieren.",

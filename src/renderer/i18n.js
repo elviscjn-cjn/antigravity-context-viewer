@@ -3480,6 +3480,7 @@ const PANEL_I18N = {
   'theme.syncHostModeDesc': { 'zh-CN': '已同步整个 Antigravity 客户端，选择跟随宿主可交回宿主控制', 'zh-TW': '已同步整個 Antigravity 用戶端，選擇跟隨宿主可交回宿主控制', en: 'Synced across Antigravity client; choose Follow Host to return control' },
 
   'accountsPage.navLabel': { 'zh-CN': '账号与额度', 'zh-TW': '帳號與額度', en: 'Accounts & Quota' },
+  'modelsPage.navLabel': { 'zh-CN': '模型提供方', 'zh-TW': '模型提供方', en: 'Model Providers' },
   'accountsPage.heading': { 'zh-CN': '账号管理与切换', 'zh-TW': '帳號管理與切換', en: 'Accounts and Switching' },
   'accountsPage.subtitle': { 'zh-CN': '管理已登记账号、查看 5H 与 7D 配额快照与共享池对账', 'zh-TW': '管理已登記帳號、檢視 5H 與 7D 配額快照與共用池對帳', en: 'Manage registered accounts, 5H and 7D quota snapshots, and shared pool reconciliation' },
   'accountsPage.activeUse': { 'zh-CN': '当前使用', 'zh-TW': '目前使用', en: 'Active' },

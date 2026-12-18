@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Temasynkronisering med vertsklient mislyktes · {err}",
   "theme.syncHostModeDesc": "Synkronisert på tvers av Antigravity-klienten; velg Følg vert for å gi tilbake kontrollen",
   "accountsPage.navLabel": "Kontoer og kvote",
+  "modelsPage.navLabel": "Modellleverandører",
   "accountsPage.heading": "Kontoer og kontobytte",
   "accountsPage.subtitle": "Administrer registrerte kontoer, 5H- og 7D-kvoteøyeblikksbilder og avstemming av delte kvotepuljer",
   "accountsPage.activeUse": "Aktiv",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Offisiell +25 000/mnd.",
     "$100/mo Cloud Credits": "$100/mnd. skykreditter",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Offisiell innebygd utvidelsesmodus administreres automatisk av Antigravity og trenger ikke en ekstern ASAR-gjenopprettingsbakgrunnsprosess",
-    "Official native plugin mode does not need an external host recovery daemon": "Offisiell innebygd utvidelsesmodus trenger ikke en ekstern verts-gjenopprettingsbakgrunnsprosess"
+    "Official native plugin mode does not need an external host recovery daemon": "Offisiell innebygd utvidelsesmodus trenger ikke en ekstern verts-gjenopprettingsbakgrunnsprosess",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Kjøretidskomponent for vedvarende beskyttelse ble ikke funnet. Installer tillegget på nytt én gang",
+    "Standalone Node runtime required by the persistent guard was not found": "Frittstående Node-kjøretid som kreves av vedvarende beskyttelse ble ikke funnet"
   },
   "rehydrate.state.nativeOk": "✔ Klar (Innebygd motor {ver}, uten Python)",
   "rehydrate.err.missingNativeBinary": "Kommandoen for innebygd motor er registrert, men binærfilen mangler. Klikk Aktiver for å reparere.",

@@ -48,7 +48,7 @@
     light: /* @INSERT_BRAND_LOGO_LIGHT */ ''
   });
 
-  // 双模式对比弹窗真机实拍截图（构建时由 build-renderer.js 自动内联 16:9 WebP Data URI）
+  // 双模式对比弹窗真机实拍截图（构建时由 build-renderer.js 自动内联 2000:1374 WebP Data URI）
   const SHOWCASE_PREVIEW_DATA_URIS = Object.freeze({
     compact: Object.freeze({
       dark: /* @INSERT_SHOWCASE_COMPACT_DARK */ '',
@@ -9087,7 +9087,7 @@
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview {
       position: relative;
       width: 100%;
-      aspect-ratio: 16 / 9;
+      aspect-ratio: 2000 / 1374;
       border-radius: 9px;
       overflow: hidden;
       border: 1px solid var(--ag-dms-border);
@@ -9105,8 +9105,8 @@
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview-img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
-      object-position: top center;
+      object-fit: contain;
+      object-position: center;
       display: block;
       transition: transform 180ms ease-out;
     }
@@ -9554,8 +9554,8 @@
       lbClose.className = 'ag-dms-lightbox-close';
       lbClose.textContent = '×';
       lbClose.setAttribute('data-testid', 'ag-dual-mode-lightbox-close');
-      lbClose.setAttribute('aria-label', String(closeAria || '关闭'));
-      lbClose.title = String(closeAria || '关闭');
+      lbClose.setAttribute('aria-label', String(closeAria || 'Close'));
+      lbClose.title = String(closeAria || 'Close');
       lbClose.addEventListener('click', (ev) => {
         ev?.stopPropagation?.();
         closeLightbox(true);

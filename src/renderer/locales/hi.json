@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "होस्ट क्लाइंट थीम सिंक विफल · {err}",
   "theme.syncHostModeDesc": "Antigravity क्लाइंट पर समन्वयित; नियंत्रण वापस करने के लिए होस्ट का अनुसरण करें चुनें",
   "accountsPage.navLabel": "खाते एवं कोटा",
+  "modelsPage.navLabel": "मॉडल प्रदाता",
   "accountsPage.heading": "खाते और स्विचिंग",
   "accountsPage.subtitle": "पंजीकृत खाते, 5H और 7D कोटा स्नैपशॉट और साझा पूल समाधान प्रबंधित करें",
   "accountsPage.activeUse": "सक्रिय",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "आधिकारिक +25,000/माह",
     "$100/mo Cloud Credits": "$100/माह Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "आधिकारिक नेटिव प्लगइन मोड Antigravity द्वारा स्वतः प्रबंधित होता है और इसके लिए बाहरी ASAR रिकवरी डेमन की आवश्यकता नहीं है",
-    "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है"
+    "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "स्थायी सुरक्षा रनटाइम घटक नहीं मिला। कृपया प्लगइन को एक बार फिर से इंस्टॉल करें",
+    "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
   },
   "rehydrate.state.nativeOk": "✔ तैयार (नेटिव इंजन {ver}, Python की आवश्यकता नहीं)",
   "rehydrate.err.missingNativeBinary": "नेटिव इंजन कमांड पंजीकृत है, लेकिन बाइनरी प्रति अनुपस्थित है. मरम्मत के लिए सक्षम करें.",

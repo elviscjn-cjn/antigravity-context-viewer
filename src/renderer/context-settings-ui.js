@@ -3631,7 +3631,7 @@ svg[hidden] {
       <button type="button" id="ag-ns-cat-bottombar" class="ag-ns-hub-item" data-ag-ns-cat="sidebar" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.sidebar">侧栏与对话</span></button>
       <button type="button" id="ag-ns-cat-accounts" class="ag-ns-hub-item" data-ag-ns-cat="sidebar" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.accounts.title">账号与额度</span></button>
       <button type="button" id="ag-ns-cat-compaction" class="ag-ns-hub-item" data-ag-ns-cat="kernel" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.flatTab.kernel">压缩与内核</span></button>
-      <button type="button" id="ag-ns-cat-models" class="ag-ns-hub-item" data-ag-ns-cat="models" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.models.title">模型设置</span></button>
+      <button type="button" id="ag-ns-cat-models" class="ag-ns-hub-item" data-ag-ns-cat="models" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="modelsPage.navLabel">模型提供方</span></button>
       <button type="button" id="ag-ns-cat-glow" class="ag-ns-hub-item" data-ag-ns-cat="visual" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.glow.title">输入框流光</span></button>
       <button type="button" id="ag-ns-cat-network" class="ag-ns-hub-item" data-ag-ns-cat="kernel" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.network.title">网络与代理</span></button>
       <button type="button" id="ag-ns-cat-updates" class="ag-ns-hub-item" data-ag-ns-cat="about" role="listitem"><span class="ag-ns-hub-item-title" data-i18n="ns.cat.updates.title">更新与诊断</span></button>
@@ -14869,8 +14869,8 @@ svg[hidden] {
       keywords: ['compare', 'reconciliation', '共享池', '对账', '本机消耗', '额度对照']
     });
 
-    // --- 独立页：模型设置 (page: 'models') ---
-    var mdPageTitle = tx('tab.models', '模型设置');
+    // --- 独立页：模型提供方 (page: 'models') ---
+    var mdPageTitle = tx('modelsPage.navLabel', '模型提供方');
     add({
       id: 'modelSettings-page',
       label: mdPageTitle,
@@ -14880,7 +14880,7 @@ svg[hidden] {
       page: 'models',
       subpage: null,
       targetId: 'ag-md-root',
-      keywords: ['model', 'models', 'context limit', 'max token', 'unlock', '模型', '模型设置', '上下文上限', '上下文长度', '解锁', '动态跟随']
+      keywords: ['model', 'models', 'model provider', 'providers', 'context limit', 'max token', 'unlock', '模型', '模型提供方', '模型设置', '上下文上限', '上下文长度', '解锁', '动态跟随']
     });
     add({
       id: 'modelSettings-scopeMode',
