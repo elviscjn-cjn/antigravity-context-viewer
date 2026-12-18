@@ -9,7 +9,11 @@ const http = require('node:http');
 const vm = require('node:vm');
 const { spawn } = require('node:child_process');
 
-const { bindLiquidGlassPillTabs, initContextSettingsUI } = require('../src/renderer/context-settings-ui.js');
+const {
+  buildNativeSettingsPageCss,
+  bindLiquidGlassPillTabs,
+  initContextSettingsUI
+} = require('../src/renderer/context-settings-ui.js');
 
 function findBrowserExecutable() {
   const candidates = [
@@ -1139,11 +1143,14 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       };
     })()`);
 
+    const lightTrackColor = parseRgb(lightOptics.trackBg);
     const lightThumbColor = parseRgb(lightOptics.thumbBg);
     const lightLensColor = parseRgb(lightOptics.lensBg);
-    assert.match(lightOptics.trackBackdrop, /blur\(5px\)/i, `浅色轨道必须使用 5px 清澈冰晶模糊, 实际=${lightOptics.trackBackdrop}`);
-    assert.ok(lightThumbColor && lightThumbColor.a <= 0.65, `浅色底层胶囊 alpha 必须 <= 0.65（严禁死白不透明）, 实际=${lightThumbColor?.a}`);
-    assert.ok(lightLensColor && lightLensColor.a <= 0.10, `浅色透镜本体 alpha 必须 <= 0.10, 实际=${lightLensColor?.a}`);
+    assert.match(lightOptics.trackBackdrop, /saturate\(/i, `浅色轨道必须保留非 none 的恒等 backdrop-filter 以维持 Backdrop Root（零模糊零变灰）, 实际=${lightOptics.trackBackdrop}`);
+    assert.doesNotMatch(lightOptics.trackBackdrop, /blur\(/i, `浅色轨道不得使用 blur() 避免白底发灰, 实际=${lightOptics.trackBackdrop}`);
+    assert.ok(lightTrackColor && lightTrackColor.a === 0, `浅色底槽必须完全透明透出纯白底色, 实际=${lightOptics.trackBg}`);
+    assert.ok(lightThumbColor && lightThumbColor.a === 0, `浅色底层胶囊必须完全透明只留玻璃边缘, 实际=${lightOptics.thumbBg}`);
+    assert.ok(lightLensColor && lightLensColor.a === 0, `浅色透镜本体必须完全透明, 实际=${lightOptics.lensBg}`);
 
     if (exportDir) {
       await capturePng(cdp, path.join(exportDir, '03-light-glisse-sticky-translucent-and-lens.png'));
@@ -2608,4 +2615,39 @@ test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后
   } finally {
     h.ctrl.dispose();
   }
+});
+
+// =========================================================================
+// 回归单元测试 11：彻底清除竖条纹栅格 + 深浅模式纯黑/纯白纯透明玻璃防回退
+// =========================================================================
+test('Liquid Glass 防回退：严禁竖条纹栅格，深浅模式底槽/按钮/透镜全透明，浅色光学参数对齐纯透标准', () => {
+  const css = buildNativeSettingsPageCss();
+  assert.equal(typeof css, 'string');
+  assert.ok(css.length > 0, 'buildNativeSettingsPageCss 必须返回非空样式文本');
+
+  // 1. 严禁任何竖条纹栅格变量或 repeating-linear-gradient 死灰复燃
+  assert.equal(
+    css.includes('--ag-ns-glass-track-texture'),
+    false,
+    '设置页 CSS 中严禁再出现 --ag-ns-glass-track-texture 变量'
+  );
+  assert.equal(
+    css.includes('repeating-linear-gradient'),
+    false,
+    '设置页 CSS 中严禁再出现 repeating-linear-gradient 竖条纹栅格'
+  );
+
+  // 2. 深色与浅色块中的 track/pill/lens 背景全部为 rgba(255, 255, 255, 0)
+  for (const prop of ['--ag-ns-glass-track-bg', '--ag-ns-glass-pill-bg', '--ag-ns-glass-lens-bg']) {
+    const matches = Array.from(css.matchAll(new RegExp(`${prop}\\s*:\\s*([^;]+);`, 'g'))).map((m) => m[1].trim());
+    assert.equal(matches.length, 2, `${prop} 必须在深色与浅色主题块中各定义 1 次, 实际=${JSON.stringify(matches)}`);
+    for (const val of matches) {
+      assert.equal(val, 'rgba(255, 255, 255, 0)', `${prop} 必须为纯透明 rgba(255, 255, 255, 0), 实际=${val}`);
+    }
+  }
+
+  // 3. 浅色透镜光学配方对齐纯透标准（不额外增亮、轨道边缘高光降为 0.20）
+  const { LENS_PROFILE } = bindLiquidGlassPillTabs;
+  assert.equal(LENS_PROFILE.light.filterTail, 'saturate(1.10)', '浅色透镜 filterTail 必须为 saturate(1.10)');
+  assert.equal(LENS_PROFILE.light.trackShine, 0.2, '浅色轨道 trackShine 必须为 0.2');
 });
