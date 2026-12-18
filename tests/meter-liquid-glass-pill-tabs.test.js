@@ -9,7 +9,7 @@ const http = require('node:http');
 const vm = require('node:vm');
 const { spawn } = require('node:child_process');
 
-const { bindLiquidGlassPillTabs } = require('../src/renderer/context-settings-ui.js');
+const { bindLiquidGlassPillTabs, initContextSettingsUI } = require('../src/renderer/context-settings-ui.js');
 
 function findBrowserExecutable() {
   const candidates = [
@@ -1903,6 +1903,7 @@ function createHostSettingsHarness() {
       }
       if (p === 'button' || p === '[role="tab"]') return el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab';
       if (p === '[data-settings-content-pane="true"]') return el.getAttribute('data-settings-content-pane') === 'true';
+      if (p === '[data-ag-theme-tri-switch]') return el.getAttribute('data-ag-theme-tri-switch') !== null;
       return false;
     });
   }
@@ -1977,9 +1978,38 @@ function createHostSettingsHarness() {
   FakeDate.UTC = Date.UTC;
   FakeDate.parse = Date.parse;
 
+  const winListeners = [];
+  const parseCaptureFlag = (opts) => (typeof opts === 'object' && opts !== null ? Boolean(opts.capture) : Boolean(opts));
+  const fakeWindow = {
+    innerWidth: 1440,
+    innerHeight: 920,
+    addEventListener(type, fn, capture = false) {
+      winListeners.push({ type, fn, capture: parseCaptureFlag(capture) });
+    },
+    removeEventListener(type, fn, capture = false) {
+      const cap = parseCaptureFlag(capture);
+      for (let i = winListeners.length - 1; i >= 0; i--) {
+        if (winListeners[i].type === type && winListeners[i].fn === fn && winListeners[i].capture === cap) {
+          winListeners.splice(i, 1);
+        }
+      }
+    }
+  };
+
+  const dispatchWindowCapture = (ev) => {
+    for (const item of winListeners.slice()) {
+      if (item.type === ev.type && item.capture) {
+        item.fn(ev);
+        if (ev.immediateStopped) return ev;
+      }
+    }
+    return ev;
+  };
+
   const ctx = {
     document: fakeDocument,
-    window: { innerWidth: 1440, innerHeight: 920, addEventListener() { }, removeEventListener() { } },
+    window: fakeWindow,
+    performance: { now: () => nowTs },
     Date: FakeDate,
     console,
     setTimeout,
@@ -2026,8 +2056,42 @@ function createHostSettingsHarness() {
     }
   };
 
+  // 构建全新宿主弹窗节点用于模拟主题翻转导致 React 重挂 Dialog
+  const replaceModal = () => {
+    modal.remove();
+    const modal2 = new MiniEl('DIV', 'host-settings-dialog-v2');
+    modal2.setAttribute('role', 'dialog');
+    modal2.classList.add('settings-modal-container');
+    modal2._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+    const split2 = new MiniEl('DIV');
+    split2._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+    const side2 = new MiniEl('ASIDE');
+    side2.setAttribute('data-testid', 'settings-sidebar');
+    side2._rect = { left: 208, top: 92, width: 224, height: 736, right: 432, bottom: 828 };
+    const grp2 = new MiniEl('DIV');
+    const gen2 = new MiniEl('BUTTON', 'settings-nav-item-General');
+    gen2.textContent = 'General';
+    gen2._rect = { left: 220, top: 110, width: 200, height: 32, right: 420, bottom: 142 };
+    const brw2 = new MiniEl('BUTTON', 'settings-nav-item-Browser');
+    brw2.textContent = 'Browser';
+    brw2._rect = { left: 220, top: 148, width: 200, height: 32, right: 420, bottom: 180 };
+    grp2.appendChild(gen2);
+    grp2.appendChild(brw2);
+    side2.appendChild(grp2);
+    const pane2 = new MiniEl('SECTION', 'host-right-pane-v2');
+    pane2.setAttribute('data-settings-content-pane', 'true');
+    pane2._rect = { left: 432, top: 92, width: 800, height: 736, right: 1232, bottom: 828 };
+    pane2.appendChild(new MiniEl('DIV', 'native-general-body-v2'));
+    split2.appendChild(side2);
+    split2.appendChild(pane2);
+    modal2.appendChild(split2);
+    body.appendChild(modal2);
+    return { modal2, pane2, gen2 };
+  };
+
   return {
-    ctrl, modal, contentPane, pageEl, nsRoot, nsHeader,
+    ctrl, body, modal, contentPane, navGeneral, pageEl, nsRoot, nsHeader, MiniEl,
+    winListeners, dispatchWindowCapture, replaceModal,
     setHideTargets(v) { hideTargetsFromQuery = v; },
     advanceTime(ms) { nowTs += ms; },
     getRenderUiCalls: () => renderUiCalls,
@@ -2118,9 +2182,11 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
     ensureMagnifierFilter
   } = bindLiquidGlassPillTabs;
 
-  // §5.2 / R2-1 光学配方断言
+  // §5.2 / R2-1 / R4 §2.3 光学配方断言
   assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须保持 1.32');
   assert.equal(LENS_PROFILE.dark.dispersion, 0.05, 'R2-1：色散仅作用于边缘后，深色色散恢复至 0.05');
+  assert.equal(LENS_PROFILE.dark.filterTail, 'saturate(1.10)', 'R4 §2.3：深色滤镜尾部必须改为纯透 saturate(1.10)');
+  assert.equal(LENS_PROFILE.dark.trackShine, 0.2, 'R4 §2.3：深色轨道边缘高光必须降为 0.20');
   assert.equal(LENS_PROFILE.light.zoom, 1.28, '浅色放大倍率必须保持 1.28');
   assert.equal(LENS_PROFILE.light.dispersion, 0.035, 'R2-1：色散仅作用于边缘后，浅色色散恢复至 0.035');
   assert.equal(FILTER_CACHE_MAX, 16, 'LRU 缓存上限必须为 16');
@@ -2333,4 +2399,195 @@ test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字
   });
   assert.equal(mapZero.urlR, mapZero.url, 'dispersion=0 时 urlR 必须复用 url');
   assert.equal(mapZero.urlB, mapZero.url, 'dispersion=0 时 urlB 必须复用 url');
+});
+
+// =========================================================================
+// 回归单元测试 8（R4 A1 + A2）：seg 控件延后提交不冒泡 + theme-orb 阻止冒泡延后翻转
+// =========================================================================
+test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒泡出 group；theme-orb 阻止冒泡并延后触发', async () => {
+  const env = createFakeTrackEnv({ seg: true });
+  const origPerfNow = performance.now.bind(performance);
+  performance.now = env.getNow;
+  try {
+    env.trackEl.setAttribute('data-ag-ns-seg', 'themeMode');
+    env.btn0.setAttribute('data-val', 'dark');
+    env.btn1.setAttribute('data-val', 'light');
+
+    // 挂载 #ag-ns-theme-orb
+    const orbBtn = {
+      tagName: 'BUTTON',
+      parentElement: env.parentEl,
+      _listeners: [],
+      getAttribute: (k) => (k === 'data-ag-ns-action' ? 'toggleThemeOrb' : null),
+      addEventListener(type, fn, cap = false) { this._listeners.push({ type, fn, capture: Boolean(cap) }); },
+      querySelector: () => null
+    };
+    env.parentEl.dataset = {};
+    env.parentEl.id = 'ag-ns-root';
+    env.parentEl.querySelectorAll = (sel) => {
+      if (sel === '[data-ag-ns-seg]') return [env.trackEl];
+      if (sel === '[data-ag-ns-action]') return [orbBtn];
+      return [];
+    };
+    env.parentEl.querySelector = () => null;
+    const fakeRoot = {
+      getElementById: (id) => (id === 'ag-ns-root' ? env.parentEl : null)
+    };
+
+    const changes = [];
+    const actions = [];
+    let parentClicks = 0;
+    env.parentEl.addEventListener('click', () => { parentClicks += 1; }, false);
+
+    initContextSettingsUI(fakeRoot, {
+      onChange: (key, val) => changes.push({ key, val }),
+      onAction: (name, payload) => actions.push({ name, payload })
+    });
+
+    // A1：pointerdown -> pointerup 切换 themeMode 到 light
+    env.dispatchBubbleEvent(env.btn1, { type: 'pointerdown', pointerId: 21, clientX: 650, clientY: 128 });
+    env.dispatchBubbleEvent(env.trackEl, { type: 'pointerup', pointerId: 21, clientX: 650, clientY: 128 });
+    // 紧随的原生 click 亦被吞掉/收口
+    env.dispatchBubbleEvent(env.btn1, { type: 'click', isTrusted: true, detail: 1, clientX: 650, clientY: 128 });
+    assert.equal(changes.length, 0, 'A1：pointerup 同步栈内不得直接触发 onChange 翻转主题');
+    assert.equal(parentClicks, 0, 'A1：seg 控件 click 绝不得冒泡到父节点');
+    env.flushTimers();
+    assert.deepEqual(changes, [{ key: 'themeMode', val: 'light' }], 'A1：推进计时器 0ms 后必须准确调用 1 次 onChange');
+
+    // 合成 click（键盘 Enter/Space，detail===0）在 group 上仍被 containClicks 截断不冒泡，同时照常触发 onChange
+    env.dispatchBubbleEvent(env.btn0, { type: 'click', isTrusted: true, detail: 0 });
+    assert.equal(parentClicks, 0, 'A1：键盘/合成 click 也必须由 containClicks 阻断在 group 内');
+    assert.equal(changes.length, 2, 'A1：键盘 detail===0 click 必须正常触发 onChange');
+    assert.equal(changes[1].val, 'dark');
+
+    // A2：#ag-ns-theme-orb 点击立即 stopPropagation 且 onAction 延后 setTimeout 0 执行
+    const orbEv = env.dispatchBubbleEvent(orbBtn, { type: 'click', isTrusted: true, detail: 1 });
+    assert.equal(orbEv.propagationStopped, true, 'A2：toggleThemeOrb 点击必须立即 stopPropagation');
+    assert.equal(parentClicks, 0, 'A2：toggleThemeOrb 点击不得冒泡到父容器');
+    assert.equal(actions.length, 0, 'A2：toggleThemeOrb 的 onAction 不得在点击同步栈内触发');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(actions.length, 1, 'A2：toggleThemeOrb 的 onAction 必须在 setTimeout 0 后触发 1 次');
+    assert.equal(actions[0].name, 'toggleThemeOrb');
+
+    env.trackEl._agGlassPillCtrl?.destroy?.();
+  } finally {
+    performance.now = origPerfNow;
+  }
+});
+
+// =========================================================================
+// 回归单元测试 9（R4 B）：左上角顶栏三态开关遮罩穿透转发
+// =========================================================================
+test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转发给内部 .track，遮罩空白处不受影响', () => {
+  const h = createHostSettingsHarness();
+  try {
+    // 构造左上角三态开关（位于 (190, 12) ~ (272, 38)，在弹窗 (208, 92) 之外）
+    const swHost = new h.MiniEl('DIV', 'ag-theme-tri-switch-host');
+    swHost.setAttribute('data-ag-theme-tri-switch', 'true');
+    swHost._rect = { left: 190, top: 12, width: 82, height: 26, right: 272, bottom: 38 };
+    const forwarded = [];
+    const innerTrack = {
+      className: 'track',
+      dispatchEvent(ev) { forwarded.push({ type: ev.type, clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId }); return true; }
+    };
+    swHost.shadowRoot = {
+      contains: (n) => n === innerTrack,
+      elementsFromPoint: () => [], // 模拟被顶层遮罩覆盖时 elementsFromPoint 未返回内部节点，测试兜底直达 .track
+      querySelector: (sel) => (sel.includes('.track') ? innerTrack : null),
+      firstElementChild: innerTrack
+    };
+    h.body.appendChild(swHost);
+
+    h.ctrl.start();
+
+    const makeEvt = (type, clientX, clientY, pathNodes = []) => {
+      const ev = {
+        type,
+        isTrusted: true,
+        button: 0,
+        buttons: type === 'pointerup' || type === 'mouseup' || type === 'click' ? 0 : 1,
+        pointerId: 5,
+        clientX,
+        clientY,
+        detail: type === 'click' ? 1 : 0,
+        defaultPrevented: false,
+        immediateStopped: false,
+        composedPath: () => pathNodes,
+        preventDefault() { ev.defaultPrevented = true; },
+        stopImmediatePropagation() { ev.immediateStopped = true; }
+      };
+      return ev;
+    };
+
+    const backdropNode = new h.MiniEl('DIV', 'settings-modal-backdrop');
+
+    // 1. 点击开关中心 (231, 25)，composedPath 仅含遮罩（不含 swHost）
+    const eDown = h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
+    const eMove = h.dispatchWindowCapture(makeEvt('pointermove', 255, 25, [backdropNode]));
+    const eUp = h.dispatchWindowCapture(makeEvt('pointerup', 255, 25, [backdropNode]));
+    const eClick = h.dispatchWindowCapture(makeEvt('click', 255, 25, [backdropNode]));
+
+    assert.equal(eDown.immediateStopped, true, 'B：开关矩形内的 pointerdown 必须被拦截阻断遮罩');
+    assert.equal(eMove.immediateStopped, true, 'B：手势进行中的 pointermove 必须被拦截转发');
+    assert.equal(eUp.immediateStopped, true, 'B：手势结束的 pointerup 必须被拦截转发');
+    assert.equal(eClick.immediateStopped, true, 'B：手势随后的遮罩 click 必须被吞掉防止关窗');
+    assert.deepEqual(
+      forwarded.map((x) => x.type),
+      ['pointerdown', 'pointermove', 'pointerup'],
+      'B：pointerdown/pointermove/pointerup 必须 1:1 转发给开关内部 .track，且 TRI_FORWARD_CLICK=false 不重复转发 click'
+    );
+    assert.equal(forwarded[0].clientX, 231);
+    assert.equal(forwarded[2].clientX, 255);
+
+    // 2. 超过 500ms 吞噬窗口后点击遮罩空白处 (100, 500)，必须完全放行让弹窗正常关闭
+    h.advanceTime(600);
+    const blankDown = h.dispatchWindowCapture(makeEvt('pointerdown', 100, 500, [backdropNode]));
+    const blankClick = h.dispatchWindowCapture(makeEvt('click', 100, 500, [backdropNode]));
+    assert.equal(blankDown.immediateStopped, false, 'B：遮罩空白处 (100, 500) 的 pointerdown 绝不能被拦截');
+    assert.equal(blankClick.immediateStopped, false, 'B：遮罩空白处 (100, 500) 的 click 绝不能被拦截');
+  } finally {
+    h.ctrl.dispose();
+  }
+  assert.equal(h.winListeners.filter((l) => l.capture).length, 0, 'B：dispose() 后必须完全解绑全部 window 穿透捕获监听');
+});
+
+// =========================================================================
+// 回归单元测试 10（R4 C）：noteThemeFlip 1.5s 护栏与弹窗节点替换自动恢复
+// =========================================================================
+test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后自动恢复原子页与滚动位置，主动切原生页作废快照', () => {
+  const h = createHostSettingsHarness();
+  try {
+    h.pageEl.scrollTop = 84;
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+    assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel');
+
+    // 触发主题翻转护栏（快照 settings / kernel / scrollTop=84）
+    h.ctrl.noteThemeFlip(1500);
+
+    // 1. 翻转期间 800ms 内宿主卸载旧弹窗重渲染：syncModalMount 绝不撤页
+    h.advanceTime(800);
+    h.modal.isConnected = false;
+    h.setHideTargets(true);
+    assert.equal(h.ctrl.syncModalMount(), false);
+    assert.equal(h.getDeactivatedCount(), 0, 'C：1.5s 护栏期内识别失败绝不能调用 deactivateHostPage');
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+
+    // 2. 1000ms 时宿主挂载新弹窗节点 modal2：syncModalMount 换节点并自动恢复到原 settings/kernel/scrollTop=84
+    h.advanceTime(200);
+    h.replaceModal();
+    h.setHideTargets(false);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), true, 'C：弹窗节点替换后必须自动恢复插件设置页激活态');
+    assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel', 'C：自动恢复后必须回到原子页 kernel');
+    assert.equal(h.pageEl.scrollTop, 84, 'C：自动恢复后必须还原原 scrollTop=84');
+
+    // 3. 若用户主动点原生导航离开插件页，快照作废，不被拉回
+    h.ctrl.noteThemeFlip(1500);
+    h.ctrl.deactivateHostPage({ clickedNativeBtn: h.navGeneral });
+    h.advanceTime(100);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), false, 'C：用户主动切原生页后快照必须作废，不被拉回插件页');
+  } finally {
+    h.ctrl.dispose();
+  }
 });

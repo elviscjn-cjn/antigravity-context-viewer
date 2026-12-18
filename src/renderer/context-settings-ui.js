@@ -471,28 +471,29 @@ const {
   --ag-ns-text-secondary: var(--secondary-foreground, #D4D4D4);
   --ag-ns-text-muted: var(--muted-foreground, #8E8E8E);
   --ag-ns-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --ag-ns-glass-track-bg: rgba(38, 40, 48, 0.72);
-  --ag-ns-glass-track-border: rgba(255, 255, 255, 0.10);
-  /* 保留非 none 的 backdrop-filter 以维持 Backdrop Root；去掉对纯色底无意义的 blur */
-  --ag-ns-glass-track-backdrop: saturate(1.35) brightness(1.03);
-  /* 底槽层次：上亮下暗的环境光 + 6px 细刻度微光，给透镜可弯曲的底景 */
-  --ag-ns-glass-track-texture: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.22) 100%), repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.030) 0 1px, transparent 1px 6px);
-  --ag-ns-glass-track-glow-a: rgba(255, 255, 255, 0.085);
-  --ag-ns-glass-track-glow-b: rgba(255, 255, 255, 0.03);
-  --ag-ns-glass-track-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -1px 0 rgba(0, 0, 0, 0.38), inset 0 0 0 0.5px rgba(255, 255, 255, 0.09), 0 1px 0 rgba(255, 255, 255, 0.035), 0 10px 26px -12px rgba(0, 0, 0, 0.55);
-  --ag-ns-glass-seg-track-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.32), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 4px 12px -6px rgba(0, 0, 0, 0.40);
-  --ag-ns-glass-pill-bg: rgba(255, 255, 255, 0.105);
+  /* 底槽：完全透明，只留克制的内凹描边 */
+  --ag-ns-glass-track-bg: rgba(255, 255, 255, 0);
+  --ag-ns-glass-track-border: rgba(255, 255, 255, 0.08);
+  --ag-ns-glass-track-backdrop: saturate(1);
+  --ag-ns-glass-track-texture: none, none;
+  --ag-ns-glass-track-glow-a: rgba(255, 255, 255, 0.035);
+  --ag-ns-glass-track-glow-b: rgba(255, 255, 255, 0.012);
+  --ag-ns-glass-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
+  --ag-ns-glass-seg-track-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10), inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 -0.5px 0 rgba(255, 255, 255, 0.05);
+  /* 静止态按钮：几乎零填充，靠顶部亮线 + 0.5px 描边 + 深色悬浮投影成形 */
+  --ag-ns-glass-pill-bg: rgba(255, 255, 255, 0.018);
   --ag-ns-glass-pill-backdrop: none;
-  --ag-ns-glass-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 1px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
-  /* 清澈透镜：几乎零 tint，中心零雾化 */
-  --ag-ns-glass-lens-bg: rgba(255, 255, 255, 0.012);
-  --ag-ns-glass-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62), inset 0 -1px 0 rgba(160, 190, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.24), 0 16px 32px -10px rgba(0, 0, 0, 0.70), 0 3px 8px rgba(0, 0, 0, 0.38);
-  --ag-ns-glass-lens-drop: rgba(0, 0, 0, 0.30);
-  /* 镜面高光只在左上角，内焦散只在底部，文字中心保持通透 */
-  --ag-ns-glass-lens-glint: radial-gradient(58% 52% at 28% 16%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 72%);
-  --ag-ns-glass-lens-caustic: radial-gradient(72% 62% at 50% 118%, rgba(150, 186, 255, 0.26), rgba(150, 186, 255, 0.07) 46%, rgba(150, 186, 255, 0) 72%);
-  --ag-ns-glass-lens-follow: rgba(255, 255, 255, 0.07);
-  --ag-ns-glass-sheen: radial-gradient(120% 85% at 50% 0%, rgba(255, 255, 255, 0.14), transparent 62%);
+  --ag-ns-glass-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 0.5px rgba(255, 255, 255, 0.20), 0 4px 12px -2px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.50);
+  /* 顶部 38% 以内的极淡镜面，中心以下为 0 */
+  --ag-ns-glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 38%);
+  /* 透镜：完全透明，只留边缘 */
+  --ag-ns-glass-lens-bg: rgba(255, 255, 255, 0);
+  --ag-ns-glass-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 0.5px rgba(255, 255, 255, 0.26), 0 14px 28px -10px rgba(0, 0, 0, 0.85), 0 2px 6px rgba(0, 0, 0, 0.55);
+  --ag-ns-glass-lens-drop: rgba(0, 0, 0, 0.45);
+  /* 镜面高光缩到左上角，焦散只在底边外缘，跟随高光关闭（原 70px 圆会覆盖整个透镜高度） */
+  --ag-ns-glass-lens-glint: radial-gradient(46% 40% at 24% 12%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 70%);
+  --ag-ns-glass-lens-caustic: radial-gradient(60% 45% at 50% 120%, rgba(170, 200, 255, 0.10), rgba(170, 200, 255, 0) 70%);
+  --ag-ns-glass-lens-follow: rgba(255, 255, 255, 0);
   --ag-ns-glass-tab-text: rgba(228, 232, 242, 0.70);
   --ag-ns-glass-tab-text-hover: rgba(248, 250, 252, 0.94);
   --ag-ns-glass-tab-text-active: #FFFFFF;
@@ -1235,6 +1236,9 @@ svg[hidden] {
 .ag-ns-theme-orb { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-right: 8px; padding: 0; border-radius: 999px; border: 1px solid var(--ag-ns-line, rgba(127,127,127,.35)); background: transparent; color: inherit; cursor: pointer; overflow: visible; }
 .ag-ns-theme-orb:focus-visible { outline: 2px solid var(--ag-ns-accent, #7849d1); outline-offset: 2px; }
 .ag-ns-theme-orb svg { position: absolute; transition: transform 320ms cubic-bezier(.22,1,.36,1), opacity 220ms ease; }
+.ag-ns-theme-orb svg,
+.ag-ns-theme-orb .ag-ns-theme-particles,
+.ag-ns-theme-orb .ag-ns-theme-particles i { pointer-events: none; }
 .ag-ns-theme-orb[data-theme-state="light"] .ag-ns-theme-orb-moon { opacity: 0; transform: rotate(-70deg) scale(.4); }
 .ag-ns-theme-orb[data-theme-state="dark"] .ag-ns-theme-orb-sun { opacity: 0; transform: rotate(70deg) scale(.4); }
 .ag-ns-theme-particles { position: absolute; inset: 0; pointer-events: none; }
@@ -5416,8 +5420,10 @@ svg[hidden] {
   var GLISSE_LENS_PROFILE = {
     dark: {
       zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6,
-      filterTail: 'saturate(1.30) brightness(1.07) contrast(1.05)',
-      rimShine: 0.82, rimEdge: [205, 225, 255, 0.30], trackShine: 0.34
+      // 去掉把黑底洗灰的 brightness(1.07) / contrast(1.05)；底色已由 surface 压平为 #181818
+      filterTail: 'saturate(1.10)',
+      // 透镜物理法线亮边保持锐利（边缘表达玻璃）；轨道上下沿高光减弱避免透明底槽出现灰框
+      rimShine: 0.82, rimEdge: [205, 225, 255, 0.30], trackShine: 0.20
     },
     light: {
       zoom: 1.28, squeeze: 1.4, dispersion: 0.035, bezel: 11, superellipse: 2.6,
@@ -7436,13 +7442,15 @@ svg[hidden] {
   bindLiquidGlassPillTabs.REST = GLISSE_REST;
   bindLiquidGlassPillTabs.DRAG = GLISSE_DRAG;
 
-  function ensureLiquidGlassSegControl(group) {
+  function ensureLiquidGlassSegControl(group, extraOpts) {
     if (!group) return null;
-    return bindLiquidGlassPillTabs(group, {
+    return bindLiquidGlassPillTabs(group, Object.assign({
       itemSelector: '.ag-ns-seg-btn',
       pillClass: 'ag-ns-seg-indicator',
-      readyTrackClass: 'has-slider'
-    });
+      readyTrackClass: 'has-slider',
+      // 与 flat tabs 一致：点击不冒泡出控件，选中延后到原生 click 周期之后
+      containClicks: true
+    }, extraOpts || {}));
   }
 
   function initContextSettingsUI(root, callbacks) {
@@ -7534,15 +7542,23 @@ svg[hidden] {
     var segGroups = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-seg]') : [];
     for (var i = 0; i < segGroups.length; i++) {
       (function (group) {
-        ensureLiquidGlassSegControl(group);
         var key = group.getAttribute('data-ag-ns-seg');
-        group.addEventListener('click', function (e) {
-          var btn = e.target && e.target.closest ? e.target.closest('.ag-ns-seg-btn') : null;
-          if (!btn || !group.contains(btn) || btn.disabled) return;
+        var emitSegChange = function (btn) {
+          if (!btn || !group.contains(btn) || btn.disabled || btn.getAttribute?.('aria-disabled') === 'true') return;
           var val = btn.getAttribute('data-val');
           if (typeof cbs.onChange === 'function') {
             cbs.onChange(key, val, { sourceEl: btn });
           }
+        };
+        // 指针选中：commitSelection 延后 setTimeout 0 调用，主题翻转发生在原生 click 周期结束之后
+        ensureLiquidGlassSegControl(group, {
+          onSelect: function (btn) { emitSegChange(btn); }
+        });
+        // 只服务键盘 Enter/Space 与合成 click（detail===0）；可信指针 click 已由 window 吸收器吞掉并走 onSelect
+        group.addEventListener('click', function (e) {
+          if (e && e.isTrusted && e.detail > 0) return;
+          var btn = e.target && e.target.closest ? e.target.closest('.ag-ns-seg-btn') : null;
+          emitSegChange(btn);
         });
         // WAI-ARIA Radiogroup 标准键盘漫游：ArrowLeft/ArrowRight/ArrowUp/ArrowDown/Home/End 直接切换分段选项
         group.addEventListener('keydown', function (e) {
@@ -8128,7 +8144,7 @@ svg[hidden] {
     for (var n = 0; n < actionBtns.length; n++) {
       (function (btn) {
         var actionName = btn.getAttribute('data-ag-ns-action');
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', function (event) {
           var payload = null;
           if (actionName === 'applyProxy' || actionName === 'testProxy') {
             var proxyInput = byId(root, 'ag-ns-input-proxyUrl');
@@ -8137,7 +8153,15 @@ svg[hidden] {
             var pathInp = byId(root, 'ag-ns-input-hostInstallPath');
             payload = { customPath: pathInp ? String(pathInp.value || '').trim() : '' };
           }
-          if (actionName === 'toggleThemeOrb') emitThemeOrbParticles(btn);
+          if (actionName === 'toggleThemeOrb') {
+            // A2：阻止点击冒泡出 ShadowRoot，并把主题翻转延后到当前点击周期结束后执行
+            if (event) event.stopPropagation();
+            emitThemeOrbParticles(btn);
+            if (typeof cbs.onAction === 'function') {
+              setTimeout(function () { cbs.onAction(actionName, payload); }, 0);
+            }
+            return;
+          }
           if (typeof cbs.onAction === 'function') {
             cbs.onAction(actionName, payload);
           }

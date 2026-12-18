@@ -112,6 +112,16 @@ function createHostSettingsController(deps = {}) {
   let activeLateEnsureTimer = null;
   let modalMissSinceTs = 0;       // D8：宿主弹窗识别失败起始时间
   let subpageRenderRaf = 0;       // D7：子页切换合并重渲染
+  // B：左上角顶栏三态开关遮罩穿透转发状态（theme-tri-switch 仅监听 pointer 事件，不监听 click）
+  const TRI_FORWARD_CLICK = false;
+  let triGesture = null;          // { pointerId, target }
+  let triLastTarget = null;
+  let triEatUntil = 0;
+  let triPassThroughBound = false;
+  // C：主题翻转护栏与插件页自动恢复状态
+  let themeFlipGuardUntil = 0;
+  let themeFlipResume = null;     // { page, subpage, view, scrollTop }
+  let themeAttrObserver = null;
   let pendingOpenTimer = null;
   let pendingOpenSeq = 0;
   let searchActiveIndex = 0;
@@ -2327,6 +2337,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   function deactivateHostPage(opts = {}) {
+    if (opts && opts.clickedNativeBtn) themeFlipResume = null;
     clearPendingOpenWaiter();
     if (activeEnsureTimer) {
       clearTimeout(activeEnsureTimer);
@@ -5254,10 +5265,146 @@ function createHostSettingsController(deps = {}) {
     return true;
   }
 
+  // B：左上角顶栏三态开关遮罩穿透转发
+  function findThemeTriSwitch() {
+    try { return document.querySelector('[data-ag-theme-tri-switch]'); } catch { return null; }
+  }
+
+  function pointInRect(x, y, r, pad = 0) {
+    return Boolean(r && r.width > 0 && r.height > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad);
+  }
+
+  // 求开关内部真实命中元素（穿过遮罩；兼容开关挂在 ShadowRoot 内，兜底直达 .track / [role="slider"]）
+  function resolveTriSwitchHitTarget(sw, x, y) {
+    try {
+      const sr = sw.shadowRoot;
+      if (sr && typeof sr.elementsFromPoint === 'function') {
+        const inner = sr.elementsFromPoint(x, y).find((n) => n && sr.contains(n));
+        if (inner) return inner;
+      }
+      if (sr && typeof sr.querySelector === 'function') {
+        const fallbackInner = sr.querySelector('.track, .tri-track, [role="slider"], [role="radiogroup"], .wrap, .tri-wrap') || sr.firstElementChild;
+        if (fallbackInner) return fallbackInner;
+      }
+      const list = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(x, y) : [];
+      return list.find((n) => n && (n === sw || sw.contains(n))) || sw;
+    } catch {
+      return sw;
+    }
+  }
+
+  function forwardToTriSwitch(target, e, type) {
+    if (!target || typeof target.dispatchEvent !== 'function') return;
+    const init = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+      button: e.button, buttons: e.buttons, detail: e.detail,
+      pointerId: e.pointerId, pointerType: e.pointerType || 'mouse', isPrimary: e.isPrimary !== false,
+      width: e.width, height: e.height, pressure: e.pressure
+    };
+    try {
+      const usePointer = type.startsWith('pointer') && typeof PointerEvent === 'function';
+      if (usePointer) {
+        target.dispatchEvent(new PointerEvent(type, init));
+      } else if (typeof MouseEvent === 'function') {
+        target.dispatchEvent(new MouseEvent(type, init));
+      } else {
+        target.dispatchEvent(Object.assign({ type, isTrusted: false }, init));
+      }
+    } catch {
+      try { target.dispatchEvent(Object.assign({ type, isTrusted: false }, init)); } catch { }
+    }
+  }
+
+  const onTriPassThroughCapture = (e) => {
+    if (disposed || !e || e.isTrusted === false) return;
+    const type = e.type;
+    if (type === 'pointermove' && !triGesture) return; // 高频事件快速路径
+    if (!activeModal || activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal)) {
+      triGesture = null;
+      return;
+    }
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    // 手势进行中：move / up / cancel 全部由捕获层 1:1 拦截并转发，绝不重复触发
+    if (triGesture && (type === 'pointermove' || type === 'pointerup' || type === 'pointercancel')) {
+      if (e.pointerId !== triGesture.pointerId) return;
+      e.preventDefault?.();
+      e.stopImmediatePropagation?.();
+      forwardToTriSwitch(triGesture.target, e, type);
+      if (type !== 'pointermove') {
+        triGesture = null;
+        triEatUntil = now + 500;
+      }
+      return;
+    }
+    // 手势收尾：吞掉落在遮罩上的兼容鼠标事件与 click，阻断遮罩 onClick 关窗
+    if (type === 'mousedown' || type === 'mouseup' || type === 'click' || type === 'dblclick' || type === 'auxclick') {
+      if (now <= triEatUntil) {
+        e.preventDefault?.();
+        e.stopImmediatePropagation?.();
+        if (type === 'click') {
+          triEatUntil = 0;
+          if (TRI_FORWARD_CLICK) forwardToTriSwitch(triLastTarget, e, 'click');
+        }
+      }
+      return;
+    }
+    if (type !== 'pointerdown' || (e.button !== undefined && e.button !== 0)) return;
+    const sw = findThemeTriSwitch();
+    if (!sw) return;
+    if (!pointInRect(e.clientX, e.clientY, sw.getBoundingClientRect?.(), 1)) return;
+    if (pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0)) return; // 弹窗内容内不干预
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    if (path.includes(sw)) return; // 开关没被遮挡，走原生流程
+    e.preventDefault?.(); // 同时抑制兼容 mousedown/mouseup
+    e.stopImmediatePropagation?.();
+    const target = resolveTriSwitchHitTarget(sw, e.clientX, e.clientY);
+    triGesture = { pointerId: e.pointerId, target };
+    triLastTarget = target;
+    triEatUntil = now + 500;
+    // 不调用 target.setPointerCapture，避免真实指针与捕获转发同时直达 track 造成双重触发
+    forwardToTriSwitch(target, e, 'pointerdown');
+  };
+
+  const TRI_EVENT_TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'];
+
+  function bindTriSwitchPassThrough() {
+    if (triPassThroughBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    triPassThroughBound = true;
+    for (const evType of TRI_EVENT_TYPES) window.addEventListener(evType, onTriPassThroughCapture, true);
+  }
+
+  function unbindTriSwitchPassThrough() {
+    if (!triPassThroughBound || typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return;
+    triPassThroughBound = false;
+    triGesture = null;
+    triLastTarget = null;
+    triEatUntil = 0;
+    for (const evType of TRI_EVENT_TYPES) window.removeEventListener(evType, onTriPassThroughCapture, true);
+  }
+
+  // C：主题翻转护栏，快照当前插件页以便宿主重挂 Settings 弹窗后自动恢复
+  function noteThemeFlip(ms = 1500) {
+    themeFlipGuardUntil = Date.now() + ms;
+    if (hostSelected && activeCustomPage) {
+      themeFlipResume = {
+        page: activeCustomPage,
+        subpage: activeSettingsSubpage,
+        view: activeSettingsView,
+        scrollTop: (pageEl && typeof pageEl.scrollTop === 'number') ? pageEl.scrollTop : savedPageScrollTop
+      };
+    }
+  }
+
   function syncModalMount() {
     if (disposed) return false;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
+      // C：主题翻转窗口内弹窗可能正在重挂，最长等待 1.5s，不撤页
+      if (Date.now() < themeFlipGuardUntil && (hostSelected || themeFlipResume)) {
+        scheduleSync();
+        return false;
+      }
       // D8：弹窗节点仍连接且插件页激活时，单次识别失败不立即撤页，滞回 180ms 复核
       if (hostSelected && activeModal && activeModal.isConnected !== false && isHostModalActuallyVisible(activeModal)) {
         const nowTs = Date.now();
@@ -5558,6 +5705,23 @@ function createHostSettingsController(deps = {}) {
     } else {
       syncNavHighlightState(false, { clickedNativeBtn: true });
     }
+    if (themeFlipResume) {
+      if (!hostSelected && Date.now() < themeFlipGuardUntil + 500) {
+        const r = themeFlipResume;
+        themeFlipResume = null;
+        activateHostPage({
+          page: r.page,
+          subpage: r.page === 'settings' && r.view !== 'hub' ? r.subpage : undefined,
+          view: r.view === 'hub' ? 'hub' : undefined
+        });
+        if (r.page === 'settings' && pageEl && typeof pageEl.scrollTop === 'number') {
+          pageEl.scrollTop = r.scrollTop || 0;
+          savedPageScrollTop = r.scrollTop || 0;
+        }
+      } else if (Date.now() > themeFlipGuardUntil + 500) {
+        themeFlipResume = null; // 翻转平稳结束，丢弃快照
+      }
+    }
     return true;
   }
 
@@ -5697,11 +5861,27 @@ function createHostSettingsController(deps = {}) {
         } catch { }
       }
     }
+    // C：自动侦测宿主/插件主题翻转（只观察主题属性，绝不观察 style 避免 Radix 滚动锁误触发）
+    if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && !themeAttrObserver) {
+      themeAttrObserver = new MutationObserver(() => { if (!disposed) noteThemeFlip(); });
+      try {
+        const filter = ['class', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
+        if (document.documentElement) themeAttrObserver.observe(document.documentElement, { attributes: true, attributeFilter: filter });
+        if (document.body) themeAttrObserver.observe(document.body, { attributes: true, attributeFilter: filter });
+      } catch { }
+    }
+    // B：注册左上角三态开关遮罩穿透转发
+    bindTriSwitchPassThrough();
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    unbindTriSwitchPassThrough();
+    try { themeAttrObserver?.disconnect?.(); } catch { }
+    themeAttrObserver = null;
+    themeFlipGuardUntil = 0;
+    themeFlipResume = null;
     instructionsRow?.remove();
     instructionsRow = null;
     try {
@@ -5800,6 +5980,7 @@ function createHostSettingsController(deps = {}) {
     start,
     dispose,
     syncModalMount,
+    noteThemeFlip,
     scheduleSync,
     renderPage,
     activateHostPage,

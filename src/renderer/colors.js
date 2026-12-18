@@ -1250,6 +1250,9 @@ async function setPluginThemeMode(mode, opts = {}) {
   if (!['auto', 'light', 'dark'].includes(mode)) {
     return { ok: false, error: 'invalid_theme_mode', mode: currentThemeMode };
   }
+  try {
+    if (typeof hostSettingsCtrl !== 'undefined') hostSettingsCtrl?.noteThemeFlip?.();
+  } catch { }
   const source = opts.source || 'user';
   const shouldPersist = opts.persist !== false;
   const shouldSyncHost = opts.syncHost !== false;
