@@ -47,6 +47,11 @@ function createHostSettingsController(deps = {}) {
   const NAV_ACCOUNTS_ID = 'ag-cm-host-settings-accounts-nav';
   const NAV_MODELS_ID = 'ag-cm-host-settings-models-nav';
   const NAV_GLOW_ID = 'ag-cm-host-settings-glow-nav';
+  const NAV_ICON_BRAND_SVG = '<svg class="ag-hs-nav-icon ag-hs-nav-icon-brand" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.2" width="13.8" height="14.3" rx="3.4"/><path d="M8.8 6.2L9.5 4.1A2.8 2.8 0 0 1 13.0 2.3L19.0 4.2A2.8 2.8 0 0 1 20.8 7.7L19.0 13.6A2.8 2.8 0 0 1 16.3 15.5"/><path d="M6.0 11.6H12.8M6.0 15.4H9.5M11.5 15.4H12.8"/></svg>';
+  const NAV_ICON_ACCOUNTS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.7-1.4 1.8-2.1 3.2-2.1s2.5.7 3.2 2.1M15 9.5h3.5M15 13.5h2.5"/></svg>';
+  const NAV_ICON_MODELS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4l8-4.6z"/><path d="M12 12l8-4.6M12 12v9.2M12 12L4 7.4"/></svg>';
+  const NAV_ICON_COMPACT_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8.5 4.8L12 12.6 3.5 7.8 12 3z"/><path d="M3.5 12.2L12 17l8.5-4.8M3.5 16.4L12 21.2l8.5-4.8"/></svg>';
+  const NAV_ICON_GLOW_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.3L20.5 11.5l-6.3 2.2L12 20l-2.2-6.3L3.5 11.5l6.3-2.2L12 3z"/></svg>';
   const NAV_WRAPPER_ATTR = 'data-ag-hs-nav-wrapper';
   const NAV_COMPACT_WRAPPER_ATTR = 'data-ag-hs-compact-nav-wrapper';
   const NAV_ACCOUNTS_WRAPPER_ATTR = 'data-ag-hs-accounts-nav-wrapper';
@@ -875,6 +880,7 @@ function createHostSettingsController(deps = {}) {
       #${NAV_GLOW_ID} {
         display: flex !important;
         align-items: center !important;
+        gap: var(--ag-hs-nav-gap, 6px) !important;
         width: 100% !important;
         text-align: left !important;
         cursor: pointer !important;
@@ -883,6 +889,38 @@ function createHostSettingsController(deps = {}) {
         font-weight: inherit !important;
         line-height: inherit !important;
         letter-spacing: inherit !important;
+      }
+      #${NAV_ID} > .ag-hs-nav-icon,
+      #${NAV_COMPACT_ID} > .ag-hs-nav-icon,
+      #${NAV_ACCOUNTS_ID} > .ag-hs-nav-icon,
+      #${NAV_MODELS_ID} > .ag-hs-nav-icon,
+      #${NAV_GLOW_ID} > .ag-hs-nav-icon {
+        width: 16px !important;
+        height: 16px !important;
+        flex: 0 0 16px !important;
+        display: inline-block !important;
+        pointer-events: none !important;
+        vertical-align: middle !important;
+        transition: color 150ms ease, opacity 150ms ease !important;
+      }
+      #${NAV_ID}[data-active="false"] > .ag-hs-nav-icon,
+      #${NAV_COMPACT_ID}[data-active="false"] > .ag-hs-nav-icon,
+      #${NAV_ACCOUNTS_ID}[data-active="false"] > .ag-hs-nav-icon,
+      #${NAV_MODELS_ID}[data-active="false"] > .ag-hs-nav-icon,
+      #${NAV_GLOW_ID}[data-active="false"] > .ag-hs-nav-icon {
+        color: var(--muted-foreground, var(--secondary-foreground, currentColor)) !important;
+      }
+      #${NAV_ID}[data-active="false"]:hover > .ag-hs-nav-icon,
+      #${NAV_COMPACT_ID}[data-active="false"]:hover > .ag-hs-nav-icon,
+      #${NAV_ACCOUNTS_ID}[data-active="false"]:hover > .ag-hs-nav-icon,
+      #${NAV_MODELS_ID}[data-active="false"]:hover > .ag-hs-nav-icon,
+      #${NAV_GLOW_ID}[data-active="false"]:hover > .ag-hs-nav-icon,
+      #${NAV_ID}[data-active="true"] > .ag-hs-nav-icon,
+      #${NAV_COMPACT_ID}[data-active="true"] > .ag-hs-nav-icon,
+      #${NAV_ACCOUNTS_ID}[data-active="true"] > .ag-hs-nav-icon,
+      #${NAV_MODELS_ID}[data-active="true"] > .ag-hs-nav-icon,
+      #${NAV_GLOW_ID}[data-active="true"] > .ag-hs-nav-icon {
+        color: var(--foreground, var(--ag-hs-active-color, currentColor)) !important;
       }
       #${NAV_ID} > .ag-hs-nav-label,
       #${NAV_COMPACT_ID} > .ag-hs-nav-label,
@@ -923,7 +961,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-instructions-heading, .ag-instructions-actions { display: flex; align-items: center; gap: .5rem; }
       .ag-instructions-heading { justify-content: space-between; }
-      .ag-instructions-heading strong { font-weight: 500; }
+      .ag-instructions-heading strong { font-weight: 400; }
       .ag-personal-instructions p, .ag-personal-instructions [role=status] { font-size: .875em; color: var(--muted-foreground, currentColor); margin: .2rem 0; }
       .ag-personal-instructions button { font: inherit; color: inherit; border: 0; border-radius: .5rem; background: var(--secondary, rgba(128,128,128,.15)); cursor: pointer; padding: .25rem .7rem; }
       .ag-personal-instructions textarea { font: inherit; box-sizing: border-box; color: inherit; border: 1px solid var(--border, #aaa); border-radius: .5rem; background: transparent; padding: .6rem; width: 100%; margin-top: .5rem; resize: vertical; outline: none; }
@@ -1061,7 +1099,6 @@ function createHostSettingsController(deps = {}) {
         scroll-padding-block: 24px 32px;
         color: var(--foreground, #ececef);
         font-family: inherit;
-        -webkit-font-smoothing: antialiased;
         -webkit-app-region: no-drag !important;
         app-region: no-drag !important;
       }
@@ -1875,7 +1912,34 @@ function createHostSettingsController(deps = {}) {
     return pageShadow || pageEl;
   }
 
+  function syncHostTypographyToPages() {
+    try {
+      const bodyCs = (typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.body)
+        ? getComputedStyle(document.body)
+        : null;
+      const hostFont = String(bodyCs?.fontFamily || '').trim();
+      const parsedWeight = parseFloat(bodyCs?.fontWeight);
+      const hostWeight = (Number.isFinite(parsedWeight) && parsedWeight >= 300 && parsedWeight <= 450)
+        ? String(parsedWeight)
+        : '350';
+      if (typeof document !== 'undefined' && document.documentElement?.style?.setProperty) {
+        if (hostFont) document.documentElement.style.setProperty('--ag-host-font-family', hostFont);
+        document.documentElement.style.setProperty('--ag-host-font-weight', hostWeight);
+      }
+      for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
+        if (hostNode?.style?.setProperty) {
+          if (hostFont) {
+            hostNode.style.setProperty('--ag-host-font-family', hostFont);
+            hostNode.style.fontFamily = hostFont;
+          }
+          hostNode.style.setProperty('--ag-host-font-weight', hostWeight);
+        }
+      }
+    } catch { }
+  }
+
   function syncThemeToPageHost() {
+    syncHostTypographyToPages();
     if (typeof syncThemeTarget === 'function') {
       if (pageEl) {
         try { syncThemeTarget(pageEl); } catch { }
@@ -2495,20 +2559,8 @@ function createHostSettingsController(deps = {}) {
       glowPageEl.scrollTop = savedGlowPageScrollTop;
     }
     syncThemeToPageHost();
-    // 同步宿主客户端真实字体栈（如 Google Sans Flex），确保 Shadow DOM 内外字体完全一致
-    try {
-      const hostFont = (typeof getComputedStyle === 'function' && typeof document !== 'undefined' && document.body)
-        ? String(getComputedStyle(document.body)?.fontFamily || '').trim()
-        : '';
-      if (hostFont) {
-        for (const hostNode of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
-          if (hostNode?.style?.setProperty) {
-            hostNode.style.setProperty('--ag-host-font-family', hostFont);
-            hostNode.style.fontFamily = hostFont;
-          }
-        }
-      }
-    } catch { }
+    // 同步宿主客户端真实字体栈（如 Google Sans Flex）与原生基础字重，确保 Shadow DOM 内外排版完全一致
+    syncHostTypographyToPages();
     syncNavHighlightState(true);
     renderPage();
     syncCloseButtonSafeInset();
@@ -2668,7 +2720,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('compactProgress.navLabel')}</span>`;
+    btn.innerHTML = `${NAV_ICON_COMPACT_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${t('compactProgress.navLabel')}</span>`;
     return bindNavButtonEvents(btn, 'compaction');
   }
 
@@ -2742,7 +2794,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('accountsPage.navLabel')}</span>`;
+    btn.innerHTML = `${NAV_ICON_ACCOUNTS_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${t('accountsPage.navLabel')}</span>`;
     return bindNavButtonEvents(btn, 'accounts');
   }
 
@@ -2919,7 +2971,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-proxy-banner-text strong {
         font-size: 13px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-proxy-banner-text span {
@@ -2992,7 +3044,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-client-status-text {
         font-size: 13px;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-status-subnote,
@@ -3040,7 +3092,7 @@ function createHostSettingsController(deps = {}) {
         padding: 2px 8px;
         border-radius: 999px;
         font-size: 11px;
-        font-weight: 500;
+        font-weight: 400;
         line-height: 1.3;
         border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.12));
         background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.14));
@@ -3106,7 +3158,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-mode-tab-title {
         font-size: 13.5px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-mode-tab-desc {
@@ -3122,7 +3174,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-selector-role-lbl {
         font-size: 12.5px;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-muted, rgba(255, 255, 255, 0.66));
       }
       .ag-models-slot .ag-dropdown-wrapper {
@@ -3165,7 +3217,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ag-dropdown-group-header {
         font-size: 11px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-muted, rgba(255, 255, 255, 0.56));
         padding: 6px 8px 3px;
       }
@@ -3205,7 +3257,7 @@ function createHostSettingsController(deps = {}) {
         align-items: center;
         gap: 7px;
         font-size: 12px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-muted);
         margin-bottom: 4px;
       }
@@ -3248,7 +3300,7 @@ function createHostSettingsController(deps = {}) {
         min-width: 0;
       }
       .ag-models-slot .ctx-product-row-name {
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-text);
         overflow-wrap: anywhere;
         text-wrap: pretty;
@@ -3268,7 +3320,7 @@ function createHostSettingsController(deps = {}) {
         background: rgba(127, 127, 127, 0.12);
         border: 1px solid rgba(127, 127, 127, 0.22);
         font-size: 10.5px;
-        font-weight: 600;
+        font-weight: 450;
         line-height: 15px;
         font-variant-numeric: tabular-nums;
         color: var(--ag-ns-muted);
@@ -3276,7 +3328,7 @@ function createHostSettingsController(deps = {}) {
         flex-shrink: 0;
       }
       .ag-models-slot .ctx-model-quota-prefix {
-        font-weight: 500;
+        font-weight: 400;
         opacity: 0.85;
       }
       .ag-models-slot .ctx-quota-ring-svg {
@@ -3337,7 +3389,7 @@ function createHostSettingsController(deps = {}) {
         padding: 1px 6px;
         border-radius: 999px;
         font-size: 10.5px;
-        font-weight: 500;
+        font-weight: 400;
         border: 1px solid var(--ag-ns-border);
         background: color-mix(in srgb, var(--ag-ns-accent) 14%, transparent);
         color: var(--ag-ns-text);
@@ -3375,7 +3427,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-card-product-name {
         font-size: 17px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-card-efforts-row {
@@ -3411,7 +3463,7 @@ function createHostSettingsController(deps = {}) {
       .ag-models-slot .ctx-summary-value,
       .ag-models-slot .ctx-cap-val {
         font-size: 13.5px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, #ececef);
         font-variant-numeric: tabular-nums;
       }
@@ -3521,7 +3573,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-preset-title {
         font-size: 13px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-preset-sub {
@@ -3538,7 +3590,7 @@ function createHostSettingsController(deps = {}) {
       }
       .ag-models-slot .ctx-small-label {
         font-size: 12.5px;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-text, #ececef);
       }
       .ag-models-slot .ctx-custom-input-wrap {
@@ -3580,7 +3632,7 @@ function createHostSettingsController(deps = {}) {
         padding: 0 14px;
         border-radius: 8px;
         font-size: 12.5px;
-        font-weight: 500;
+        font-weight: 400;
         cursor: pointer;
         border: 1px solid var(--ag-ns-border, rgba(255, 255, 255, 0.14));
         background: var(--ag-ns-inset-bg, rgba(128, 128, 128, 0.10));
@@ -3628,7 +3680,7 @@ function createHostSettingsController(deps = {}) {
         padding: 4px 0;
         color: var(--ag-ns-text, #ececef);
         font-size: 13px;
-        font-weight: 500;
+        font-weight: 400;
         cursor: pointer;
       }
       .ag-models-slot .drawer-arrow {
@@ -3938,7 +3990,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('tab.models')}</span>`;
+    btn.innerHTML = `${NAV_ICON_MODELS_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${t('tab.models')}</span>`;
     return bindNavButtonEvents(btn, 'models');
   }
 
@@ -4015,7 +4067,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${t('composerGlow.navLabel')}</span>`;
+    btn.innerHTML = `${NAV_ICON_GLOW_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${t('composerGlow.navLabel')}</span>`;
     return bindNavButtonEvents(btn, 'composer-glow');
   }
 
@@ -4100,7 +4152,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `<span class="ag-hs-nav-label" style="pointer-events:none">${getBrandLabel()}</span>`;
+    btn.innerHTML = `${NAV_ICON_BRAND_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${getBrandLabel()}</span>`;
     return bindNavButtonEvents(btn);
   }
 

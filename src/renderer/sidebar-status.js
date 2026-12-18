@@ -540,7 +540,7 @@
       }
       .ag-sb-result-row[data-selected="true"] {
         background: var(--sidebar-secondary, rgba(255, 255, 255, 0.11));
-        font-weight: 500;
+        font-weight: 400;
       }
       .ag-sb-filter-results[data-theme="light"] .ag-sb-result-row {
         color: var(--foreground, #18181b);
@@ -615,7 +615,7 @@
         background: var(--ag-status-pill-bg, rgba(255, 255, 255, 0.06));
         color: var(--ag-status-pill-text, #d4d4d8);
         font-size: 11px;
-        font-weight: 500;
+        font-weight: 400;
         line-height: 1;
         white-space: nowrap;
         flex-shrink: 0;
@@ -631,7 +631,7 @@
       .ag-sb-filter-chip[aria-pressed="true"] {
         border-color: var(--ag-status-pill-accent, #60a5fa);
         box-shadow: 0 0 0 1px var(--ag-status-pill-accent, #60a5fa);
-        font-weight: 600;
+        font-weight: 450;
       }
       /* 思考极光毛玻璃期间：纯 CSS 稳定透明毛玻璃并保留各状态原色微光，避免动态属性增删引起的乒乓频闪 */
       html.ag-dynbg-active.ag-dynbg-thinking .ag-sb-filter-chip {
@@ -648,7 +648,7 @@
         border-color: rgba(239, 68, 68, 0.42);
         background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(96, 165, 250, 0.16));
         color: #fca5a5;
-        font-weight: 600;
+        font-weight: 450;
       }
       .ag-sb-filter-wrap[data-theme="light"] .ag-sb-filter-chip.is-attention {
         border-color: rgba(220, 38, 38, 0.34);
@@ -703,7 +703,7 @@
         background: rgba(255, 255, 255, 0.12);
         color: inherit;
         font-size: 11px;
-        font-weight: 600;
+        font-weight: 450;
         cursor: pointer;
         flex-shrink: 0;
       }

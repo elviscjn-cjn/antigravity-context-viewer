@@ -290,7 +290,7 @@ function omTraceEnsureStyles(containerEl) {
       container-name: om-trace;
       background: var(--om-bg);
       color: var(--om-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       line-height: 1.45;
     }
@@ -319,7 +319,7 @@ function omTraceEnsureStyles(containerEl) {
       border-radius: 999px;
       padding: 4px 10px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -488,7 +488,7 @@ function omTraceEnsureStyles(containerEl) {
     .om-trace-role {
       flex: 0 0 auto;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 1px 6px;
       border-radius: 4px;
       line-height: 1.35;
@@ -508,7 +508,7 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-trace-label {
       flex: 0 0 auto;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-text);
       max-width: 180px;
       overflow: hidden;
@@ -535,7 +535,7 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-trace-err-badge {
       color: var(--ag-viz-status-error, #C53030);
-      font-weight: 700;
+      font-weight: 500;
     }
     .om-trace-detail {
       padding: 8px 12px 10px 14px;
@@ -546,7 +546,7 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-trace-detail-sec-title {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-muted);
       margin-bottom: 3px;
     }
@@ -588,7 +588,7 @@ function omTraceEnsureStyles(containerEl) {
     }
     .om-trace-empty-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--om-text);
       margin-bottom: 4px;
     }
@@ -1678,7 +1678,7 @@ function renderExecutionTraceWidget(tl) {
     stepTag.className = 'ctx-ov-meta-pill';
     stepTag.textContent = node.stepIndex != null ? `S${node.stepIndex}` : '#';
     const lblSp = document.createElement('span');
-    lblSp.style.cssText = 'font-weight:600;white-space:nowrap;';
+    lblSp.style.cssText = 'font-weight:450;white-space:nowrap;';
     lblSp.textContent = node.label || node.category;
     const sumSp = document.createElement('span');
     sumSp.style.cssText = 'color:var(--ctx-ck-subtext);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';

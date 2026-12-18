@@ -780,7 +780,7 @@ function createSidebarAccountController(deps = {}) {
   justify-content: center;
   border-radius: 999px;
   border: 1px solid var(--t-badge-bd, transparent);
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.04em;
   white-space: nowrap;
   overflow: hidden;
@@ -815,8 +815,7 @@ function createSidebarAccountController(deps = {}) {
   position: relative;
   width: 100%;
   box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
+  font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   --sa-bg: transparent;
   --sa-hover: rgba(255, 255, 255, 0.08);
   --sa-active: rgba(255, 255, 255, 0.12);
@@ -1089,7 +1088,7 @@ function createSidebarAccountController(deps = {}) {
   align-items: center;
   justify-content: center;
   font-size: 11.5px;
-  font-weight: 700;
+  font-weight: 500;
   color: #ffffff;
   user-select: none;
   transition: box-shadow 160ms ease, transform 160ms ease;
@@ -1155,7 +1154,7 @@ function createSidebarAccountController(deps = {}) {
 .sa-name {
   display: block;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--sa-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1163,7 +1162,7 @@ function createSidebarAccountController(deps = {}) {
 }
 .sa-plan {
   font-size: 9.5px;
-  font-weight: 600;
+  font-weight: 450;
   padding: 1px 5px;
   border-radius: 999px;
   background: var(--sa-badge-bg);
@@ -1182,7 +1181,7 @@ function createSidebarAccountController(deps = {}) {
 ${sharedTierBadgeCss}
 .sa-plan.ag-plan-tier-badge {
   font-size: 9.5px;
-  font-weight: 800;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   padding: 1.5px 5px;
@@ -1307,7 +1306,7 @@ ${sharedTierBadgeCss}
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.18);
   color: var(--sa-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.35;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1347,7 +1346,7 @@ ${sharedTierBadgeCss}
 }
 .sa-quota-card-title {
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--sa-text-muted);
   line-height: 1.35;
   overflow: hidden;
@@ -1395,7 +1394,7 @@ ${sharedTierBadgeCss}
 }
 .sa-quota-card-label {
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--sa-text);
   line-height: 1.3;
 }
@@ -1408,7 +1407,7 @@ ${sharedTierBadgeCss}
 .sa-quota-card-reset[hidden] { display: none !important; }
 .sa-quota-card-val {
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--sa-text-sec);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1427,7 +1426,7 @@ ${sharedTierBadgeCss}
   color: var(--sa-text);
   font: inherit;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 400;
   text-align: left;
   display: flex;
   align-items: center;
@@ -1542,7 +1541,7 @@ ${sharedTierBadgeCss}
 }
 .sa-pop-title {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--sa-text-sec);
 }
 .sa-pop-head-right {
@@ -1649,7 +1648,7 @@ ${sharedTierBadgeCss}
 }
 .sa-opt-name {
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--sa-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1697,7 +1696,7 @@ ${sharedTierBadgeCss}
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 9.5px;
-  font-weight: 600;
+  font-weight: 450;
   line-height: 1.3;
   letter-spacing: 0.01em;
   color: var(--sa-warn);
@@ -1715,7 +1714,7 @@ ${sharedTierBadgeCss}
   background: color-mix(in srgb, var(--sa-accent-text) 12%, transparent);
   color: var(--sa-accent-text);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 450;
   line-height: 1.25;
   cursor: pointer;
   white-space: nowrap;
@@ -1784,7 +1783,7 @@ ${sharedTierBadgeCss}
   border-radius: 5px;
   padding: 3px 8px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 450;
   line-height: 1.35;
   cursor: pointer;
 }
@@ -1870,7 +1869,7 @@ ${sharedTierBadgeCss}
 }
 .sa-language-list button:hover { background: var(--sa-hover); }
 .sa-language-list button[aria-pressed="true"] { background: var(--sa-ring-alpha); }
-.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--sa-accent); font-weight: 600; }
+.sa-language-list button[aria-pressed="true"]::after { content: '✓'; position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); color: var(--sa-accent); font-weight: 450; }
 .sa-language-list small { display: block; color: var(--sa-text-sec); margin-top: 2px; }
 .sa-language-dialog [hidden] { display: none; }
 .sa-action {
@@ -1883,7 +1882,7 @@ ${sharedTierBadgeCss}
   background: transparent;
   color: var(--sa-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   border-radius: 7px;
   display: flex;
   align-items: center;

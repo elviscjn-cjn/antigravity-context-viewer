@@ -596,7 +596,7 @@
     }
     .rt-summary strong {
       color: var(--rt-fg);
-      font-weight: 600;
+      font-weight: 450;
     }
     .rt-summary-dot {
       opacity: 0.45;
@@ -626,7 +626,7 @@
       color: var(--rt-muted);
       font-family: inherit;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: background-color 120ms ease, color 120ms ease;
     }
@@ -657,7 +657,7 @@
       color: var(--rt-fg);
       font-family: inherit;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
@@ -738,7 +738,7 @@
       background: var(--rt-surface-head);
       color: var(--rt-muted);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       text-align: left;
       border-bottom: 1px solid var(--rt-border);
       white-space: nowrap;
@@ -836,7 +836,7 @@
       padding: 1px 5px;
       border-radius: 4px;
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.3;
       background: var(--rt-tag-bg);
       color: var(--rt-tag-fg);
@@ -904,7 +904,7 @@
     }
     .rt-cost-val {
       color: var(--rt-green);
-      font-weight: 500;
+      font-weight: 400;
     }
     .rt-cost-val.is-unpriced {
       color: var(--rt-sub);
@@ -938,7 +938,7 @@
       min-width: 30px;
       text-align: right;
       font-variant-numeric: tabular-nums;
-      font-weight: 500;
+      font-weight: 400;
     }
     .rt-cache-pct.is-green { color: var(--rt-green); }
     .rt-cache-pct.is-yellow { color: var(--rt-yellow); }
@@ -969,7 +969,7 @@
     }
     .rt-detail-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--rt-muted);
       margin-bottom: 2px;
     }
@@ -1040,7 +1040,7 @@
       align-items: center;
       gap: 5px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
     }
     .rt-status-pill.is-ok { color: var(--rt-green); }
     .rt-status-pill.is-err { color: var(--rt-red); }

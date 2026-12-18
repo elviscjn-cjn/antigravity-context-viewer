@@ -1032,7 +1032,7 @@
         justify-content: center;
         border-radius: 999px;
         border: 1px solid var(--t-badge-bd, transparent);
-        font-weight: 800;
+        font-weight: 500;
         letter-spacing: 0.04em;
         white-space: nowrap;
         overflow: hidden;
@@ -1648,7 +1648,7 @@
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        font-weight: 700;
+        font-weight: 500;
       }
       .ag-pt-tier-badge,
       .ag-plan-tier-badge {
@@ -1659,7 +1659,7 @@
         border-radius: 999px;
         border: 1px solid var(--t-badge-bd, transparent);
         font-size: 10px;
-        font-weight: 800;
+        font-weight: 500;
         letter-spacing: 0.04em;
         white-space: nowrap;
         overflow: hidden;
@@ -1770,7 +1770,7 @@
       .ag-plan-avatar-core {
         width: 100%; height: 100%; border-radius: 50%;
         background: var(--ag-pt-bg-elev, #1e1e20); color: var(--ag-pt-text-1, #f4f4f4);
-        display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 500;
       }
       .ag-plan-avatar-ring.is-paid-ring .ag-plan-avatar-core {
         box-shadow: 0 0 0 1px var(--ag-pt-bg-elev, #1e1e20);
@@ -1779,7 +1779,7 @@
       /* Cross-region and independent currency pills */
       .ag-plan-meta-pill {
         display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
-        font-size: 10px; font-weight: 500; white-space: nowrap; flex-shrink: 0;
+        font-size: 10px; font-weight: 400; white-space: nowrap; flex-shrink: 0;
         background: rgba(148, 163, 184, 0.12);
         border: 1px solid rgba(148, 163, 184, 0.30);
         color: var(--ag-text-secondary, #b8b8bc);
@@ -1819,10 +1819,10 @@
         border: 1px solid var(--t-banner-bd, var(--ag-border-subcard));
         display: flex; align-items: center; justify-content: space-between; gap: 10px;
       }
-      .ag-plan-mult-label { font-size: 11px; color: var(--ag-text-muted, #85858a); font-weight: 500; }
+      .ag-plan-mult-label { font-size: 11px; color: var(--ag-text-muted, #85858a); font-weight: 400; }
       .ag-plan-mult-right { display: inline-flex; align-items: center; gap: 8px; }
       .ag-plan-mult-val {
-        font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums;
+        font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums;
         background: var(--t-grad, linear-gradient(135deg, #3b82f6, #a78bfa));
         -webkit-background-clip: text; background-clip: text; color: transparent;
         transition: transform 220ms cubic-bezier(0.22, 1.35, 0.36, 1);
@@ -1888,7 +1888,7 @@
         padding: 1px 6px;
         border-radius: 999px;
         font-size: 10px;
-        font-weight: 700;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
         pointer-events: none;
         opacity: 0;
@@ -1926,7 +1926,7 @@
         z-index: 2147483000;
         -webkit-app-region: no-drag;
         app-region: no-drag;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       }
       .ag-pw-card {
         width: 376px;
@@ -1943,7 +1943,7 @@
       }
       .ag-pw-top { padding: 11px 13px 9px; border-bottom: 1px solid var(--ag-pt-border); display: flex; flex-direction: column; gap: 8px; }
       .ag-pw-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .ag-pw-title { font-size: 13px; font-weight: 600; color: var(--ag-pt-text-1); }
+      .ag-pw-title { font-size: 13px; font-weight: 450; color: var(--ag-pt-text-1); }
       .ag-pw-count { font-size: 11px; color: var(--ag-pt-text-3); font-variant-numeric: tabular-nums; }
       .ag-pw-close-btn {
         width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--ag-pt-border);
@@ -1970,7 +1970,7 @@
         flex-shrink: 0; border: 1px solid var(--ag-pt-border); background: var(--ag-pt-bg-input);
         color: var(--ag-pt-text-2); font-size: 11px; padding: 3px 8px; border-radius: 999px; cursor: pointer;
       }
-      .ag-pw-chip.is-active { background: var(--t-soft, rgba(96, 165, 250, 0.15)); border-color: var(--t-bd, rgba(167, 139, 250, 0.56)); color: var(--t-text, #c4b5fd); font-weight: 600; }
+      .ag-pw-chip.is-active { background: var(--t-soft, rgba(96, 165, 250, 0.15)); border-color: var(--t-bd, rgba(167, 139, 250, 0.56)); color: var(--t-text, #c4b5fd); font-weight: 450; }
 
       .ag-pw-viewport { position: relative; height: 296px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; perspective: 720px; }
       .ag-pw-viewport:active,
@@ -1989,8 +1989,8 @@
         transform-origin: left center; will-change: transform, opacity, filter;
         cursor: pointer; white-space: nowrap; overflow: hidden;
       }
-      .ag-pw-item-main { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--ag-pt-text-1); }
-      .ag-pw-item-sub { font-size: 12px; font-weight: 500; color: var(--ag-pt-text-3); margin-left: 6px; }
+      .ag-pw-item-main { font-size: 18px; font-weight: 500; letter-spacing: -0.02em; color: var(--ag-pt-text-1); }
+      .ag-pw-item-sub { font-size: 12px; font-weight: 400; color: var(--ag-pt-text-3); margin-left: 6px; }
       .ag-pw-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ag-pt-text-3); font-size: 12.5px; }
 
       .ag-pw-float-pill {
@@ -2004,11 +2004,11 @@
       .ag-pw-float-pill.is-scrolling { opacity: 0.36; filter: blur(2.4px); transform: translateX(-50%) scale(0.96); }
       .ag-pw-pill-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
       .ag-pw-pill-meta { display: flex; flex-direction: column; line-height: 1.22; min-width: 0; }
-      .ag-pw-pill-name { font-size: 12px; font-weight: 600; color: var(--ag-pt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ag-pw-pill-name { font-size: 12px; font-weight: 450; color: var(--ag-pt-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ag-pw-pill-sub { font-size: 10px; color: var(--ag-pt-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .ag-pw-pill-right { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.18; flex-shrink: 0; }
-      .ag-pw-pill-sym { font-size: 12px; font-weight: 700; color: var(--ag-pt-text-1); font-variant-numeric: tabular-nums; }
-      .ag-pw-pill-price { font-size: 10px; color: var(--t-text, #c4b5fd); font-variant-numeric: tabular-nums; font-weight: 600; }
+      .ag-pw-pill-sym { font-size: 12px; font-weight: 500; color: var(--ag-pt-text-1); font-variant-numeric: tabular-nums; }
+      .ag-pw-pill-price { font-size: 10px; color: var(--t-text, #c4b5fd); font-variant-numeric: tabular-nums; font-weight: 450; }
 
       .ag-pw-touch-dot {
         position: absolute; width: 42px; height: 42px; border-radius: 50%;
@@ -2032,7 +2032,7 @@
       .ag-pw-cancel-btn:hover { color: var(--ag-pt-text-1); }
       .ag-pw-confirm-btn {
         border: none; background: var(--t-badge-bg); color: var(--t-badge-fg);
-        font-size: 11.5px; font-weight: 700; padding: 5px 13px; border-radius: 999px; cursor: pointer;
+        font-size: 11.5px; font-weight: 500; padding: 5px 13px; border-radius: 999px; cursor: pointer;
         box-shadow: var(--t-inset), 0 2px 10px var(--t-glow); white-space: nowrap;
       }
       .ag-pw-confirm-btn:hover { filter: brightness(1.06); }
@@ -2043,9 +2043,9 @@
       }
       .ag-plan-tier-opt-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
       .ag-plan-tier-opt-info { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-      .ag-plan-tier-opt-name { font-size: 12px; font-weight: 600; color: var(--ag-text-primary); }
+      .ag-plan-tier-opt-name { font-size: 12px; font-weight: 450; color: var(--ag-text-primary); }
       .ag-plan-tier-opt-sub { font-size: 10px; color: var(--ag-text-muted); }
-      .ag-plan-tier-opt-price { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ag-text-primary); white-space: nowrap; }
+      .ag-plan-tier-opt-price { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ag-text-primary); white-space: nowrap; }
 
       /* Material and price motion preferences */
       .ag-plan-prefs-box {

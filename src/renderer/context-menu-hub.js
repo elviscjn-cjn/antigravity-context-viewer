@@ -241,8 +241,7 @@
         inset: 0;
         z-index: 2147483645;
         pointer-events: none;
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-        -webkit-font-smoothing: antialiased;
+        font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       }
       * { box-sizing: border-box; }
       ${sharedTokens}
@@ -272,14 +271,14 @@
         display: flex; align-items: center; gap: 8px; width: 100%;
         padding: 6px 9px; border: 0; border-radius: 7px;
         background: transparent; color: inherit; cursor: pointer;
-        font-family: inherit; font-size: 12.5px; font-weight: 500; text-align: left;
+        font-family: inherit; font-size: 12.5px; font-weight: 400; text-align: left;
         transition: background-color 110ms ease;
       }
       .ag-cm-item:hover, .ag-cm-item.is-active { background: rgba(255, 255, 255, 0.09); }
       .ag-cm-menu[data-theme="light"] .ag-cm-item:hover,
       .ag-cm-menu[data-theme="light"] .ag-cm-item.is-active,
       .ag-cm-submenu[data-theme="light"] .ag-cm-item:hover { background: rgba(15, 23, 42, 0.06); }
-      .ag-cm-item[aria-selected="true"] { background: rgba(59, 130, 246, 0.16); font-weight: 600; }
+      .ag-cm-item[aria-selected="true"] { background: rgba(59, 130, 246, 0.16); font-weight: 450; }
       .ag-cm-item-icon {
         width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: 0.85;
       }

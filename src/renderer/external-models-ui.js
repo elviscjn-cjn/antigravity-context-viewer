@@ -184,7 +184,7 @@ const {
       }
       .ctx-ext-title {
         font-size: 14px;
-        font-weight: 600;
+        font-weight: 450;
         letter-spacing: -0.01em;
         color: var(--ag-ns-text, var(--text, inherit));
         margin: 0;
@@ -196,7 +196,7 @@ const {
         padding: 2px 7px;
         border-radius: 999px;
         font-size: 11px;
-        font-weight: 500;
+        font-weight: 400;
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 14%, transparent);
         color: var(--ag-ns-accent, #60a5fa);
       }
@@ -349,7 +349,7 @@ const {
         background: var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.08));
         color: var(--ag-ns-text, var(--text, inherit));
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 400;
         cursor: pointer;
         font-family: inherit;
         transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms ease, transform 120ms ease;
@@ -363,7 +363,7 @@ const {
       .ctx-ext-provider-pill.is-active {
         border-color: var(--ag-ns-accent, #3b82f6);
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 14%, transparent);
-        font-weight: 600;
+        font-weight: 450;
       }
       .ctx-ext-provider-count {
         font-size: 10.5px;
@@ -412,7 +412,7 @@ const {
       .ctx-ext-label {
         font-size: 11.5px;
         line-height: 16px;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.92));
       }
       .ctx-ext-input,
@@ -529,7 +529,7 @@ const {
       }
       .ctx-ext-select-option.is-selected {
         background: color-mix(in srgb, var(--ag-ns-accent, #7c5cff) 14%, transparent);
-        font-weight: 600;
+        font-weight: 450;
       }
       .ctx-ext-select-check {
         width: 14px;
@@ -566,7 +566,7 @@ const {
         background: var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.1));
         color: var(--ag-ns-text, var(--text, inherit));
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 400;
         cursor: pointer;
         font-family: inherit;
         transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms ease, transform 120ms ease;
@@ -596,7 +596,7 @@ const {
         border-color: color-mix(in srgb, #10b981 42%, var(--ag-ns-border, rgba(127, 127, 127, 0.25)));
         background: color-mix(in srgb, #10b981 14%, transparent);
         color: #10b981;
-        font-weight: 600;
+        font-weight: 450;
       }
       .ctx-ext-btn-idle,
       .ctx-ext-btn-idle:disabled {
@@ -605,7 +605,7 @@ const {
         border-color: var(--ag-ns-border, rgba(127, 127, 127, 0.24));
         background: var(--ag-ns-inset-bg, rgba(127, 127, 127, 0.08));
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.88));
-        font-weight: 500;
+        font-weight: 400;
       }
       .ctx-ext-btn-danger {
         color: #f87171;
@@ -797,7 +797,7 @@ const {
       }
       .ctx-ext-model-name {
         font-size: 13px;
-        font-weight: 600;
+        font-weight: 450;
         color: var(--ag-ns-text, var(--text, inherit));
       }
       .ctx-ext-model-id {
@@ -856,7 +856,7 @@ const {
         border-color: var(--ag-ns-accent, #3b82f6);
         background: color-mix(in srgb, var(--ag-ns-accent, #3b82f6) 16%, transparent);
         color: var(--ag-ns-text, inherit);
-        font-weight: 600;
+        font-weight: 450;
       }
       .ctx-ext-flags-row {
         display: flex;
@@ -880,7 +880,7 @@ const {
       .ctx-ext-pricing-details > summary {
         cursor: pointer;
         font-size: 12px;
-        font-weight: 500;
+        font-weight: 400;
         color: var(--ag-ns-muted, inherit);
       }
       .ctx-ext-footer {

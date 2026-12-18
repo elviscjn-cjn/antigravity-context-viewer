@@ -333,7 +333,7 @@ function renderFileRadarWidget(tl) {
     top.className = 'ctx-radar-top';
 
     const left = document.createElement('span');
-    left.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;';
+    left.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:450;';
     left.textContent = f.basename || f.path;
     left.title = f.path || '';
 
@@ -447,7 +447,7 @@ function renderCommandAuditWidget(tl) {
     btn.className = `ctx-cmd-prog-row${progFilter === p.program ? ' is-active' : ''}`;
     btn.setAttribute('data-cmd-prog', p.program);
     const nameSp = document.createElement('span');
-    nameSp.style.cssText = 'min-width:48px;font-weight:600;white-space:nowrap;';
+    nameSp.style.cssText = 'min-width:48px;font-weight:450;white-space:nowrap;';
     nameSp.textContent = p.program;
     const bar = document.createElement('span');
     bar.className = 'ctx-cmd-prog-bar';

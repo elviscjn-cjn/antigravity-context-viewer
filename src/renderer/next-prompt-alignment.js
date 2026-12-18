@@ -120,7 +120,7 @@
     }
     .ag-np-tab-hint kbd {
       font: inherit;
-      font-weight: 600;
+      font-weight: 450;
     }
   `;
 

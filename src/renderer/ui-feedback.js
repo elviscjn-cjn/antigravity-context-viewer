@@ -290,7 +290,7 @@ ${scopePrefix}[data-resize-active="true"] {
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(24, 24, 28, 0.94);
   color: #f4f4f6;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 12px;
   line-height: 1.45;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);

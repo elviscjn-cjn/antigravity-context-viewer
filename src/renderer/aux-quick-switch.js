@@ -155,7 +155,7 @@
       color: var(--ag-text-secondary, var(--foreground, #a3a3ad));
       font-family: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       white-space: nowrap;
       cursor: pointer;
@@ -181,7 +181,7 @@
       background: rgba(255, 255, 255, 0.12);
       border-color: rgba(255, 255, 255, 0.18);
       color: var(--ag-text-primary, #f4f4f6);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
     }
     .ag-aux-qs-btn[aria-selected="true"]:hover:not(:disabled),
@@ -240,7 +240,7 @@
       background: #ffffff;
       border-color: rgba(15, 23, 42, 0.14);
       color: #18181b;
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }
     [data-theme="light"] .ag-aux-qs-btn[aria-selected="true"]:hover:not(:disabled),

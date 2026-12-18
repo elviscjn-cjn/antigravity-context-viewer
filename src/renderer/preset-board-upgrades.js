@@ -151,7 +151,7 @@
       color: var(--ag-text-primary, #ececef);
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       text-decoration: none !important;
       white-space: nowrap;
@@ -223,7 +223,7 @@
       padding: 0 10px 0 7px;
       border-radius: 7px;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       box-sizing: border-box;
       white-space: nowrap;
@@ -267,7 +267,7 @@
       border-radius: 7px !important;
       box-sizing: border-box !important;
       font-size: 12px !important;
-      font-weight: 500 !important;
+      font-weight: 400 !important;
       line-height: 1 !important;
       white-space: nowrap !important;
       pointer-events: none !important;

@@ -5075,7 +5075,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
 }
 .ag-dbg-preview-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 450;
   color: var(--ag-ns-text-primary);
 }
 .ag-dbg-preview-controls {
@@ -5099,7 +5099,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   background: transparent;
   color: var(--ag-ns-text-secondary);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1;
   padding: 5px 8px;
   border-radius: 6px;
@@ -5178,7 +5178,7 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.3;
   color: rgba(244, 247, 255, 0.88);
   background: rgba(16, 18, 26, 0.44);

@@ -2283,11 +2283,10 @@
       container-type: inline-size;
       container-name: ag-spd-root;
       color: var(--spd-text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.44;
       box-sizing: border-box;
-      -webkit-font-smoothing: antialiased;
     }
     .ag-spd-root.is-dragging {
       user-select: none !important;
@@ -2356,7 +2355,7 @@
       --spd-bar-track-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.05);
     }
     .ag-spd-mono {
-      font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-variant-numeric: tabular-nums;
     }
     .ag-spd-num {
@@ -2410,7 +2409,7 @@
       font-size: 10.5px;
       white-space: nowrap;
     }
-    .ag-spd-basis-pill strong { color: var(--spd-text); font-weight: 600; }
+    .ag-spd-basis-pill strong { color: var(--spd-text); font-weight: 450; }
     .ag-spd-controls {
       display: flex;
       flex-wrap: wrap;
@@ -2457,7 +2456,7 @@
       padding: 4px 10px;
       border-radius: 6px;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
@@ -2472,7 +2471,7 @@
       border-color: var(--spd-tab-border);
       color: var(--spd-tab-text);
       box-shadow: var(--spd-tab-shadow);
-      font-weight: 600;
+      font-weight: 450;
     }
     .ag-spd-seg.has-indicator .ag-spd-seg-btn.is-active {
       background: transparent;
@@ -2489,7 +2488,7 @@
       background: var(--spd-inset);
       color: var(--spd-text);
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
@@ -2506,7 +2505,7 @@
       background: #10B981;
       color: #071A12;
       border-color: transparent;
-      font-weight: 600;
+      font-weight: 450;
     }
     .ag-spd-btn-accent:hover {
       background: #0EA572;
@@ -2626,7 +2625,7 @@
       padding: 7px 14px;
       border-radius: 999px;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       box-shadow: var(--spd-float-shadow);
       z-index: 85;
       pointer-events: none;
@@ -2752,7 +2751,7 @@
       backdrop-filter: blur(18px) saturate(1.25);
       color: #f4f4f6;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 12px;
       animation: agSpdMenuPopIn 140ms cubic-bezier(0.23, 1, 0.32, 1) both;
     }
@@ -2823,11 +2822,11 @@
     }
     .ag-spd-floating-menu .ag-ts-opt[aria-selected="true"] {
       color: #ffffff;
-      font-weight: 560;
+      font-weight: 450;
     }
     .ag-spd-floating-menu[data-theme="light"] .ag-ts-opt[aria-selected="true"] {
       color: #09090b;
-      font-weight: 560;
+      font-weight: 450;
     }
     .ag-spd-floating-menu .ag-ts-opt-text {
       min-width: 0;
@@ -2849,7 +2848,7 @@
     .ag-spd-floating-menu .ag-ts-group-hd {
       padding: 5px 9px 2px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: rgba(244, 244, 246, 0.5);
       user-select: none;
     }
@@ -2923,7 +2922,7 @@
       flex-wrap: wrap;
     }
     .ag-spd-picker-model-name {
-      font-weight: 600;
+      font-weight: 450;
       font-size: 12px;
       color: inherit;
       min-width: 0;
@@ -2983,7 +2982,7 @@
     .ag-spd-tier-pill[aria-pressed="true"] {
       border-color: rgba(16, 185, 129, 0.65);
       background: rgba(16, 185, 129, 0.16);
-      font-weight: 600;
+      font-weight: 450;
     }
     .ag-spd-tier-pill.is-zero {
       border-style: dashed;
@@ -3177,7 +3176,7 @@
     .ag-spd-root .ag-spd-chip.is-base, .ag-spd-root .is-match { color:var(--accent); border-color:var(--accent) }
     .ag-spd-stage { padding:16px; min-width:0 }
     .ag-spd-stage .ag-spd-nav { width:100%; gap:4px; padding:4px; border-radius:12px }
-    .ag-spd-nav .ag-spd-seg-btn { justify-content:center; flex:1 0 auto; font-size:13px; min-height:38px; font-weight:600 }
+    .ag-spd-nav .ag-spd-seg-btn { justify-content:center; flex:1 0 auto; font-size:13px; min-height:38px; font-weight:450 }
     .ag-spd-nav .ag-spd-seg-indicator { background:rgba(16,185,129,.14); border-color:rgba(16,185,129,.35); border-radius:8px }
     .ag-spd-nav .ag-spd-seg-btn.is-active { color:var(--accent) }
     .ag-spd-stage .ag-spd-topbar { padding:16px 0 12px }
@@ -3190,15 +3189,15 @@
     .ag-spd-half { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
     .ag-spd-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
     .ag-spd-kpis > div { padding:14px 16px; color:var(--spd-text-sec); overflow-wrap:anywhere }
-    .ag-spd-kpis strong { display:block; font-size:clamp(17px,1.5cqw,26px); line-height:1.6; font-weight:650; color:var(--spd-text); letter-spacing:-.025em }
+    .ag-spd-kpis strong { display:block; font-size:clamp(17px,1.5cqw,26px); line-height:1.6; font-weight:500; color:var(--spd-text); letter-spacing:-.025em }
     .ag-spd-line { display:grid; grid-template-columns:minmax(180px,1.35fr) repeat(var(--cols,4),minmax(0,1fr)); align-items:center; gap:20px; padding:14px 12px; border-bottom:1px solid var(--spd-border); overflow-wrap:anywhere }
     .ag-spd-line:hover { background:var(--spd-row-hover) }
-    .ag-spd-line b { font-weight:600 }
+    .ag-spd-line b { font-weight:450 }
     .ag-spd-line small { color:var(--spd-text-sec); display:block; font-size:11.5px; margin-bottom:5px }
     .ag-spd-line strong { float:right; font-size:13px; color:var(--spd-text) }
-    .ag-spd-name { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; overflow-wrap:anywhere }
+    .ag-spd-name { display:flex; align-items:center; gap:8px; font-weight:450; font-size:13px; overflow-wrap:anywhere }
     .ag-spd-name i { background:var(--c); width:9px; height:9px; border-radius:50%; flex:none; box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent) }
-    .ag-spd-name em { font-style:normal; font-weight:500; color:var(--spd-text-sec); min-width:24px }
+    .ag-spd-name em { font-style:normal; font-weight:400; color:var(--spd-text-sec); min-width:24px }
     .ag-spd-root .ag-spd-legend { display:flex; flex-wrap:wrap; gap:8px; padding:12px 0 0 }
     .ag-spd-root .ag-spd-legend button { padding:7px 10px; border-radius:20px; font-size:12px; white-space:normal; height:auto }
     .ag-spd-root [data-series] { transition:opacity 140ms ease,filter 140ms ease,transform 140ms ease }
@@ -3208,11 +3207,11 @@
     .ag-spd-chart .is-lit circle { transform:scale(1.25) }
     .ag-spd-chart .is-lit path { stroke-width:3.5px }
     .ag-spd-chart { display:block; width:100%; overflow:visible; color:var(--spd-text-sec) }
-    .ag-spd-chart text { font:11.5px "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif; fill:currentColor; pointer-events:none }
+    .ag-spd-chart text { font-size: 11.5px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); fill:currentColor; pointer-events:none }
     .ag-spd-chart [data-series] { cursor:pointer }
     .ag-spd-range { appearance:none; flex:1; min-width:120px; height:8px; border-radius:9px; margin:12px 6px; cursor:pointer; touch-action:none; background:linear-gradient(to right,#10b981 var(--pct),var(--spd-border-hover) var(--pct)) }
     .ag-spd-range::-webkit-slider-thumb { appearance:none; width:18px; height:18px; background:white; border-radius:50%; border:3px solid #10b981; box-shadow:0 1px 6px #0003; cursor:ew-resize }
-    .ag-spd-stage output { font-weight:650; min-width:84px; color:var(--accent); font-size:16px; text-align:right }
+    .ag-spd-stage output { font-weight:500; min-width:84px; color:var(--accent); font-size:16px; text-align:right }
     .ag-spd-stage .ag-spd-bar-fill { background:var(--c); clip-path:inset(0 var(--right,0%) 0 var(--left,0%) round 9px) }
     .ag-spd-stage .ag-spd-mini { padding:10px 2px; border-bottom:1px solid var(--spd-border); overflow-wrap:anywhere }
     .ag-spd-mini .ag-spd-name { flex:1 }
@@ -3602,7 +3601,7 @@
         barEl.classList.add('is-inspecting');
         const dec = unit === 's' ? 2 : 1;
         const tipHtml = `
-          <div style="font-weight:700; margin-bottom:3px;">${escHtml(label)}</div>
+          <div style="font-weight:500; margin-bottom:3px;">${escHtml(label)}</div>
           <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-sec);">
             ${escHtml(metricName)} · <strong>${escHtml(actualStr)}</strong>${sampleStr ? ` · ${escHtml(sampleStr)}` : ''}<br/>
             @ ${scaleVal.toFixed(dec)} ${escHtml(unit)} · ${Math.round(ratio * 100)}%
@@ -4209,7 +4208,7 @@
       if (!state.models.length) {
         return `
           <div class="ag-spd-panel ag-spd-empty" data-spd-insufficient="true">
-            <div style="font-size:14px; font-weight:700; color:var(--spd-text);">${escHtml(state.meta.filteredRecords > 0 ? copy.insufficientDataTitle : copy.heroEmptyTitle)}</div>
+            <div style="font-size:14px; font-weight:500; color:var(--spd-text);">${escHtml(state.meta.filteredRecords > 0 ? copy.insufficientDataTitle : copy.heroEmptyTitle)}</div>
             <div style="font-size:11.5px; max-width:520px;">${escHtml(state.meta.filteredRecords > 0 ? copy.insufficientDataDesc : copy.heroEmptyDesc)}</div>
             <div class="ag-spd-mono" style="font-size:10.5px; color:var(--spd-text-muted);">
               ${escHtml(copy.basisCalls)} ${state.meta.filteredRecords} · ${escHtml(copy.basisSamples)} ${state.meta.validSpeedSamples} · ${escHtml(copy.basisMissing)} ${state.meta.missingSpeedSamples}
@@ -4219,13 +4218,13 @@
       if (retained.length && !getSelected().length) {
         return `
           <div class="ag-spd-panel ag-spd-empty" data-spd-zero-retained="true">
-            <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(copy.pickerZeroRetained)}</div>
+            <div style="font-size:13.5px; font-weight:500; color:var(--spd-text);">${escHtml(copy.pickerZeroRetained)}</div>
             <div style="font-size:11.5px; max-width:520px;">${escHtml(copy.heroEmptyDesc)}</div>
           </div>`;
       }
       return `
         <div class="ag-spd-panel ag-spd-empty" data-spd-empty-selection="true">
-          <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(copy.emptySelectedTitle)}</div>
+          <div style="font-size:13.5px; font-weight:500; color:var(--spd-text);">${escHtml(copy.emptySelectedTitle)}</div>
           <div style="font-size:11.5px; max-width:520px;">${escHtml(copy.pickerHeaderHint)}</div>
           <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap; justify-content:center;">
             <button type="button" class="ag-spd-btn" data-spd-act="open-picker">${escHtml(copy.openLibrary)}</button>
@@ -4253,7 +4252,7 @@
       headerEl.innerHTML = `
         <div class="ag-spd-topbar">
           <div>
-            <div style="font-size:13.5px; font-weight:700; color:var(--spd-text);">${escHtml(viewLabels()[state.view])}</div>
+            <div style="font-size:13.5px; font-weight:500; color:var(--spd-text);">${escHtml(viewLabels()[state.view])}</div>
             <div style="font-size:11px; color:var(--spd-text-muted);">${viewHint()}</div>
           </div>
           <div class="ag-spd-controls" style="display:${['leaderboard','cost','quadrant'].includes(state.view) ? 'flex' : 'none'}">

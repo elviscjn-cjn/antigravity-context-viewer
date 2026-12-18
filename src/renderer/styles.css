@@ -1,9 +1,11 @@
     :host {
       position: relative;
       z-index: 20;
-      font: 12px/1.42 "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+      font-size: 12px;
+      font-weight: var(--ag-host-font-weight, 350);
+      line-height: 1.42;
+      -webkit-font-smoothing: auto;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
       -webkit-app-region: no-drag;
@@ -16,6 +18,8 @@
       vertical-align: middle;
       margin-right: 4px;
     }
+
+    b, strong { font-weight: 450; }
 
     :host([hidden]),
     :host([data-collapsed-hidden="true"]) {
@@ -502,7 +506,7 @@
     }
     .ag-om-aux-fallback-title {
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary, #ececef);
     }
     .ag-om-aux-fallback-desc {
@@ -523,7 +527,7 @@
       color: var(--ag-host-accent-fg, #ffffff);
       font: inherit;
       font-size: 12.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
     }
     .ag-om-aux-retry-btn:hover {
@@ -982,7 +986,7 @@
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: var(--ag-host-font-weight, 350);
       letter-spacing: -0.01em;
       gap: 4px;
       -webkit-app-region: no-drag;
@@ -1327,7 +1331,7 @@
 
     .quota-badge-val {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: var(--ag-host-font-weight, 350);
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
       white-space: nowrap;
@@ -1362,7 +1366,7 @@
 
     .quota-badge-tag {
       font-size: 8.5px;
-      font-weight: 700;
+      font-weight: 500;
       padding: 0;
       margin-left: 1px;
       margin-top: -1px;
@@ -1393,7 +1397,7 @@
 
     .quota-dual-line {
       font-size: 9px;
-      font-weight: 600;
+      font-weight: var(--ag-host-font-weight, 350);
       line-height: 1.05;
       white-space: nowrap;
       color: var(--ag-text-primary);
@@ -1401,7 +1405,7 @@
 
     .quota-dual-line.is-secondary {
       color: var(--ag-text-secondary);
-      font-weight: 500;
+      font-weight: var(--ag-host-font-weight, 350);
     }
 
     .quota-help-btn {
@@ -1410,7 +1414,7 @@
       padding: 0;
       border-radius: 999px;
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 500;
       border: 1px solid var(--ag-border-card);
       background: transparent;
       color: var(--ag-text-muted);
@@ -1686,7 +1690,7 @@
 
     .badge-pct-val {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--ag-custom-context-text, var(--ag-context-text-default));
       padding-left: 2px;
@@ -1698,7 +1702,7 @@
 
     .badge-scope-tag {
       font-size: 9px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.15;
       padding: 1px 4px;
       margin-left: 3px;
@@ -1825,7 +1829,7 @@
     .cli-icon {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
       line-height: 1;
       display: inline-block;
@@ -1960,7 +1964,7 @@
     .ctx-tip-title {
       font-size: 12px;
       line-height: 1.35;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-muted);
       margin-bottom: 2px;
     }
@@ -1968,7 +1972,7 @@
     .ctx-tip-pct {
       font-size: 13px;
       line-height: 1.38;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-custom-context-text, var(--ag-context-text-default));
     }
 
@@ -1983,7 +1987,7 @@
     .ctx-tip-detail {
       font-size: 12.5px;
       line-height: 1.38;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-custom-context-text, var(--ag-text-secondary));
       margin-top: 1px;
     }
@@ -2059,7 +2063,7 @@
       display: flex;
       align-items: center;
       gap: 5px;
-      font-weight: 500;
+      font-weight: 400;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -2080,7 +2084,7 @@
     }
 
     .overflow-item-val {
-      font-weight: 600;
+      font-weight: 450;
       font-size: 11px;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
@@ -2105,7 +2109,7 @@
       padding: 7px 11px;
       color: var(--ag-text-secondary);
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: background-color .15s ease, border-color .15s ease, color .15s ease;
     }
@@ -2125,7 +2129,7 @@
     .drawer-arrow {
       font-size: 11px;
       color: var(--ag-text-muted);
-      font-weight: 600
+      font-weight: 450
     }
 
     .drawer-body {
@@ -2279,7 +2283,7 @@
       background: transparent;
       color: var(--ag-text-muted);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 2px 8px;
       border-radius: 4px;
       cursor: pointer;
@@ -2293,7 +2297,7 @@
     .switch-pill-btn.active {
       background: var(--ag-unified-bg);
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
     }
 
@@ -2314,7 +2318,7 @@
 
     .model-usage-title {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-bottom: 2px;
     }
@@ -2361,7 +2365,7 @@
 
     .model-usage-range-lbl {
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-secondary);
     }
 
@@ -2603,7 +2607,7 @@
 
     .model-legend-pct {
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-text-primary);
       line-height: 1.15;
       letter-spacing: -0.2px;
@@ -2622,7 +2626,7 @@
       padding: 2px 9px;
       border-radius: 999px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       white-space: nowrap;
       cursor: pointer;
       flex-shrink: 0;
@@ -2700,7 +2704,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
     }
 
@@ -2737,7 +2741,7 @@
       }
 
       .plan-detail-dl dt {
-        font-weight: 600;
+        font-weight: 450;
         margin-top: 3px;
       }
     }
@@ -2773,7 +2777,7 @@
       padding: 4px 13px;
       border-radius: 9999px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-primary, #ececef);
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent);
       border: 1px solid color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 32%, transparent);
@@ -3000,7 +3004,7 @@
 
     .ag-dropdown-item.is-selected {
       color: var(--ag-token-accent-default, var(--ag-host-accent, var(--primary, #3274f6)));
-      font-weight: 600;
+      font-weight: 450;
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 12%, transparent);
     }
 
@@ -3163,7 +3167,7 @@
       background: #154439;
       border-radius: 6px;
       padding: 5px 8px;
-      font: 12px/1.35 system-ui, sans-serif;
+      font-size: 12px; line-height: 1.35; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     }
 
     .ctx-scope-menu {
@@ -3182,7 +3186,7 @@
       background: transparent;
       color: inherit;
       padding: 6px 10px;
-      font: 12px/1.3 system-ui, sans-serif;
+      font-size: 12px; line-height: 1.3; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       text-align: start;
     }
 
@@ -3209,7 +3213,7 @@
       background: transparent;
       color: var(--ag-text-muted);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.25;
       padding: 2px 7px;
       border-radius: 5px;
@@ -3233,7 +3237,7 @@
       background: var(--ag-bg-card);
       border-color: rgba(105, 192, 255, 0.52);
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     :host([data-theme="light"]) .ctx-scope-pill:hover {
@@ -3268,7 +3272,7 @@
       align-items: center;
       gap: 4px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
       padding: 2px 7px;
       border-radius: 10px;
@@ -3322,7 +3326,7 @@
 
     .key-scope-chip {
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
       padding: 1px 6px;
       border-radius: 4px;
@@ -3372,7 +3376,7 @@
 
     .cp-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       display: flex;
       align-items: center;
@@ -3403,7 +3407,7 @@
       background: var(--ag-btn-bg);
       color: var(--ag-text-primary);
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       flex-shrink: 0;
     }
@@ -3535,7 +3539,7 @@
 
     .cp-fmt-lbl {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted)
     }
 
@@ -3782,7 +3786,7 @@
       display: inline-flex;
       align-items: center;
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       color: #22c55e;
       background: rgba(34, 197, 94, 0.12);
       border: 1px solid rgba(34, 197, 94, 0.28);
@@ -3970,7 +3974,7 @@
     .quota-time-val {
       font-size: 10.5px;
       line-height: 1.3;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -3988,7 +3992,7 @@
 
     .quota-cur-model-name {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-top: 1px;
       overflow: hidden;
@@ -4105,11 +4109,11 @@
 
     .quota-bucket-name {
       color: var(--ag-text-secondary);
-      font-weight: 500
+      font-weight: 400
     }
 
     .quota-bucket-val {
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
       text-align: right
@@ -4360,7 +4364,7 @@
       padding: 1px 6px;
       border-radius: 999px;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.2;
       border: 1px solid transparent;
       white-space: nowrap;
@@ -4589,7 +4593,7 @@
       padding: 0 5px;
       border-radius: 4px;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.5;
       background: rgba(148, 163, 184, 0.12);
       color: var(--ag-text-muted);
@@ -4615,7 +4619,7 @@
       padding: 0 4px;
       border-radius: 3px;
       font-size: 9px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: 0.03em;
       background: rgba(52, 211, 153, 0.14);
       color: #34d399;
@@ -4707,7 +4711,7 @@
       justify-content: center;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
@@ -4744,7 +4748,7 @@
 
     .quota-reset-dial[data-dial-format="hours"] .quota-dial-part--unit {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       opacity: 0.88;
     }
 
@@ -4920,7 +4924,7 @@
 
     #panel-quota .quota-session-model {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--qb-text-primary);
     }
 
@@ -4973,7 +4977,7 @@
     #panel-quota .quota-panel-header strong {
       color: var(--qb-text-primary);
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     #panel-quota .quota-color-mode-segmented {
@@ -4988,7 +4992,7 @@
     #panel-quota .quota-color-mode-segmented .ctx-seg-btn {
       font-family: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 4px 9px;
       border-radius: 5px;
       color: var(--qb-text-muted);
@@ -5011,7 +5015,7 @@
       background-color: #27272a;
       border-color: rgba(255, 255, 255, 0.12);
       color: var(--qb-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 0 0 1px color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 28%, transparent);
     }
 
@@ -5050,7 +5054,7 @@
       align-items: center;
       gap: 7px;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: 0.08em;
       color: var(--qb-text-secondary);
     }
@@ -5142,7 +5146,7 @@
     #panel-quota .row-title {
       margin: 0;
       font-size: 13.5px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--qb-text-primary);
       line-height: 1.3;
       white-space: nowrap;
@@ -5164,7 +5168,7 @@
       align-items: center;
       font-family: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.25;
       padding: 2px 5.5px;
       border-radius: 4px;
@@ -5201,7 +5205,7 @@
 
     #panel-quota .row-pct {
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--qb-text-primary);
       font-variant-numeric: tabular-nums;
       min-width: 2.9em;
@@ -5223,12 +5227,12 @@
 
     #panel-quota .row-sep {
       color: var(--qb-text-muted);
-      font-weight: 700;
+      font-weight: 500;
     }
 
     #panel-quota .row-time-summary {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--qb-text-primary);
       transition: opacity 200ms ease;
     }
@@ -5372,7 +5376,7 @@
       padding: 1.5px 9px;
       border-radius: 999px;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       border: 1px solid transparent;
@@ -5474,7 +5478,7 @@
       justify-content: center;
       font-family: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: -0.02em;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
@@ -5872,7 +5876,7 @@
 
     .quota-pool-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       line-height: 1.35
     }
@@ -5941,7 +5945,7 @@
     .quota-compact-win {
       min-width: 24px;
       color: var(--ag-text-muted);
-      font-weight: 600;
+      font-weight: 450;
       flex-shrink: 0
     }
 
@@ -6063,7 +6067,7 @@
     }
 
     .quota-compact-val {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       min-width: 30px;
       text-align: right;
@@ -6072,7 +6076,7 @@
 
     .quota-compact-tier {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       min-width: 26px;
       text-align: right;
       flex-shrink: 0;
@@ -6106,7 +6110,7 @@
       background: rgba(24, 144, 255, 0.14);
       color: #38bdf8;
       border: 1px solid rgba(56, 189, 248, 0.3);
-      font-weight: 600
+      font-weight: 450
     }
 
     :host([data-theme="light"]) .quota-current-tag {
@@ -6139,7 +6143,7 @@
     .quota-model-chip[data-current-model="true"] {
       border-color: rgba(56, 189, 248, 0.5);
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     .quota-chip-efforts {
@@ -6186,14 +6190,14 @@
     h3 {
       margin: 0;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
     h4 {
       margin: 12px 0 5px;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-secondary)
     }
 
@@ -6239,7 +6243,7 @@
 
     .key-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       display: flex;
       align-items: center;
@@ -6248,7 +6252,7 @@
 
     .key-pill {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 1px 8px;
       border-radius: 10px;
       border: 1px solid transparent
@@ -6419,7 +6423,7 @@
 
     .key-stat-val {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere;
@@ -6447,7 +6451,7 @@
       border-radius: 4px;
       background: var(--ag-bg-status);
       color: var(--ag-text-status);
-      font-weight: 500;
+      font-weight: 400;
       font-size: 11.5px
     }
 
@@ -6553,7 +6557,7 @@
 
     .t-card-val {
       font-size: 16.5px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-text-primary);
       letter-spacing: -0.3px;
       font-variant-numeric: tabular-nums
@@ -6611,13 +6615,13 @@
 
     .heat-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
     .first-use-badge {
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-secondary);
       background: var(--ag-bg-subcard);
       border: 1px solid var(--ag-border-card);
@@ -6695,7 +6699,7 @@
       background: transparent;
       color: var(--ag-text-muted);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 3px 10px;
       border-radius: 9999px;
       cursor: pointer;
@@ -6710,7 +6714,7 @@
 
     .heat-tab-btn.active {
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     .heat-tab-btn:focus-visible {
@@ -6917,7 +6921,7 @@
 
     .heat-month-cell-num {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: rgba(255, 255, 255, 0.9);
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
       pointer-events: none
@@ -6981,7 +6985,7 @@
 
     .cum-total-big {
       font-size: 19px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-text-primary);
       letter-spacing: -0.3px;
       font-variant-numeric: tabular-nums
@@ -6995,7 +6999,7 @@
 
     .cum-head-cost {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-custom-token-accent, var(--ag-token-accent-default, var(--ag-host-accent, var(--primary, #3274f6))));
       font-variant-numeric: tabular-nums;
       white-space: nowrap
@@ -7021,7 +7025,7 @@
     }
 
     .cum-ruler-badge {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums
     }
@@ -7197,7 +7201,7 @@
 
     .cum-seg-lbl {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: rgba(255, 255, 255, 0.92);
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
       white-space: nowrap;
@@ -7298,7 +7302,7 @@
     .cum-axis-zero {
       font-size: 9px;
       line-height: 10px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-text-muted);
       margin-top: -1px
     }
@@ -7332,7 +7336,7 @@
 
     .cum-conclusion-row strong {
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     .cum-conclusion-row.is-insufficient {
@@ -7440,7 +7444,7 @@
 
     .cum-empty-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -7494,7 +7498,7 @@
 
     .unlock-label {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-bottom: 2px
     }
@@ -7514,7 +7518,7 @@
 
     .unlock-notice-title {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: #eab308;
       margin-bottom: 3px
     }
@@ -7549,7 +7553,7 @@
       padding: 5px 12px;
       border-radius: 5px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease
     }
@@ -7588,7 +7592,7 @@
       background: color-mix(in srgb, #10b981 14%, transparent);
       border-color: color-mix(in srgb, #10b981 42%, var(--ag-border-subcard, rgba(127, 127, 127, 0.28)));
       color: #10b981;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .unlock-result-box {
@@ -7624,7 +7628,7 @@
 
     .unlock-meta-dl dt {
       color: var(--ag-text-muted);
-      font-weight: 500
+      font-weight: 400
     }
 
     .unlock-meta-dl dd {
@@ -7658,7 +7662,7 @@
       color: var(--ag-link, #38bdf8);
       text-decoration: underline;
       text-underline-offset: 2px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       padding: 1px 4px;
       border-radius: 4px;
@@ -7722,7 +7726,7 @@
       border-radius: 5px;
       padding: 3px 9px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
       white-space: nowrap
@@ -7754,7 +7758,7 @@
 
     .ctx-model-name {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       line-height: 1.3
     }
@@ -7804,7 +7808,7 @@
 
     .ctx-pref-val {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-link, #38bdf8)
     }
 
@@ -7849,7 +7853,7 @@
 
     .ctx-preset-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -7913,7 +7917,7 @@
 
     .ctx-validation-msg.is-error {
       color: #ef4444;
-      font-weight: 500
+      font-weight: 400
     }
 
     .ctx-validation-msg.is-warn {
@@ -7975,7 +7979,7 @@
 
     .heat-sum-val {
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums
     }
 
@@ -8080,7 +8084,7 @@
     .heat-preset-btn[data-active="true"] {
       color: var(--ag-text-primary);
       border-color: var(--ag-custom-token-accent, var(--ag-token-accent-default));
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .heat-preset-dots {
@@ -8155,7 +8159,7 @@
     .heat-lvl-lbl {
       font-size: 10.5px;
       color: var(--ag-text-secondary);
-      font-weight: 500;
+      font-weight: 400;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -8182,7 +8186,7 @@
 
     .pop-val {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-pop-text);
       margin: 2px 0 4px
     }
@@ -8205,7 +8209,7 @@
 
     .pop-det-val {
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-pop-sub);
       font-variant-numeric: tabular-nums;
       white-space: nowrap
@@ -8239,7 +8243,7 @@
 
     .unlock-label {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-bottom: 2px
     }
@@ -8288,7 +8292,7 @@
       padding: 5px 11px;
       border-radius: 5px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       transition: background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
       white-space: nowrap
@@ -8328,7 +8332,7 @@
       background: color-mix(in srgb, #10b981 14%, transparent);
       border-color: color-mix(in srgb, #10b981 42%, var(--ag-border-subcard, rgba(127, 127, 127, 0.28)));
       color: #10b981;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .unlock-result-box {
@@ -8365,7 +8369,7 @@
 
     .unlock-meta-dl dt {
       color: var(--ag-text-muted);
-      font-weight: 500
+      font-weight: 400
     }
 
     .unlock-meta-dl dd {
@@ -8399,7 +8403,7 @@
       color: var(--ag-link, #38bdf8);
       text-decoration: underline;
       text-underline-offset: 2px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       padding: 1px 4px;
       border-radius: 4px;
@@ -8558,7 +8562,7 @@
       gap: 6px;
       padding: 5px 8px 3px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted);
       letter-spacing: 0.2px;
       cursor: default;
@@ -8615,7 +8619,7 @@
       background: transparent;
       color: var(--ag-text-muted);
       font-size: 12.5px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 7px 10px;
       border-radius: 6px;
       cursor: pointer;
@@ -8643,7 +8647,7 @@
     .ctx-tab-btn.active {
       background: #2A2A2E;
       color: #FAFAFA;
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: none;
       border: 1px solid rgba(255, 255, 255, 0.14);
     }
@@ -8652,7 +8656,7 @@
     :host([data-panel-tone="light"]) .ctx-tab-btn.active {
       background: #FFFFFF;
       color: #111111;
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
       border: 1px solid #E4E4E7;
     }
@@ -8782,7 +8786,7 @@
 
     .ag-modal-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -8845,7 +8849,7 @@
 
     .ctx-compact-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -8859,7 +8863,7 @@
 
     .ctx-compact-meta strong {
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     .ctx-compact-link-btn {
@@ -8869,7 +8873,7 @@
       border-radius: 5px;
       padding: 4px 9px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0
@@ -8910,7 +8914,7 @@
 
     .ctx-client-status-text {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -9014,7 +9018,7 @@
 
     .ctx-mode-tab-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -9050,7 +9054,7 @@
       align-items: center;
       gap: 5px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted);
       padding: 2px 4px
     }
@@ -9081,7 +9085,7 @@
       background: rgba(37, 99, 235, 0.14);
       border-color: rgba(37, 99, 235, 0.42);
       color: var(--ag-text-primary);
-      font-weight: 600
+      font-weight: 450
     }
 
     .ctx-product-row.is-unavailable {
@@ -9134,7 +9138,7 @@
 
     .ctx-product-row-val.is-conflict {
       color: #f59e0b;
-      font-weight: 600
+      font-weight: 450
     }
 
     /* 模型列表 / 下拉 / 卡片小额度圆环芯片（贴近原生 UI，保留状态文字与数值） */
@@ -9147,7 +9151,7 @@
       background: rgba(127, 127, 127, 0.10);
       border: 1px solid rgba(127, 127, 127, 0.18);
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 14px;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-secondary);
@@ -9167,7 +9171,7 @@
     }
 
     .ctx-model-quota-prefix {
-      font-weight: 500;
+      font-weight: 400;
       opacity: 0.85
     }
 
@@ -9343,7 +9347,7 @@
 
     .ctx-conflict-title {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: #f59e0b
     }
 
@@ -9394,7 +9398,7 @@
 
     .ctx-card-product-name {
       font-size: 13.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       line-height: 1.3;
       overflow-wrap: anywhere;
@@ -9412,7 +9416,7 @@
     }
 
     .ctx-card-session-effort {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-link, #38bdf8)
     }
 
@@ -9452,13 +9456,13 @@
 
     .ctx-summary-label {
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-muted)
     }
 
     .ctx-summary-value {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -9522,7 +9526,7 @@
 
     .ctx-metric-diagnosis-val {
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.4
     }
 
@@ -9542,13 +9546,13 @@
     .ctx-metric-label {
       font-size: 10.5px;
       color: var(--ag-text-muted);
-      font-weight: 500;
+      font-weight: 400;
       padding-top: 1px
     }
 
     .ctx-metric-value {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       display: flex;
       align-items: center;
@@ -9587,7 +9591,7 @@
     .ctx-metric-service-limit {
       font-size: 10.5px;
       color: #f59e0b;
-      font-weight: 500
+      font-weight: 400
     }
 
     .ctx-speed-effort-lines {
@@ -9605,7 +9609,7 @@
       padding: 0;
       color: var(--ag-link, #38bdf8);
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       text-align: left;
       align-self: flex-start
@@ -9701,7 +9705,7 @@
 
     .ctx-preset-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -9745,12 +9749,12 @@
     .ctx-cap-lbl {
       font-size: 9.5px;
       color: var(--ag-text-muted);
-      font-weight: 500
+      font-weight: 400
     }
 
     .ctx-cap-val {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums;
       overflow-wrap: anywhere
@@ -9785,7 +9789,7 @@
     }
 
     .ctx-cap-v-cell strong {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums
     }
@@ -9800,7 +9804,7 @@
     }
 
     .ctx-unified-proj-title {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-bottom: 1px
     }
@@ -9871,7 +9875,7 @@
 
     .ctx-validation-msg.is-error {
       color: #ef4444;
-      font-weight: 500
+      font-weight: 400
     }
 
     .ctx-validation-msg.is-warn {
@@ -9948,7 +9952,7 @@
       background: transparent;
       color: var(--ag-text-muted);
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 3px 7px;
       border-radius: 4px;
       cursor: pointer;
@@ -9962,7 +9966,7 @@
     .ctx-seg-btn.active {
       background: var(--ag-unified-bg);
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2)
     }
 
@@ -9987,7 +9991,7 @@
 
     .ctx-chart-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -10095,7 +10099,7 @@
 
     .ctx-speed-filter-label {
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--spd-text-3);
       white-space: nowrap
     }
@@ -10195,7 +10199,7 @@
     .ctx-speed-hero-title,
     .ctx-speed-rank-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--spd-text)
     }
 
@@ -10206,7 +10210,7 @@
 
     .ctx-speed-hero-count b {
       color: var(--spd-accent);
-      font-weight: 600
+      font-weight: 450
     }
 
     .ctx-speed-chips {
@@ -10347,7 +10351,7 @@
 
     .ctx-speed-pk-badge {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 1px 6px;
       border-radius: 5px;
       background: var(--spd-accent);
@@ -10377,7 +10381,7 @@
 
     .ctx-speed-pk-name {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--spd-text);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -10394,7 +10398,7 @@
 
     .ctx-speed-pk-value {
       font-size: 24px;
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.05;
       color: var(--spd-text);
       letter-spacing: -0.02em
@@ -10406,7 +10410,7 @@
 
     .ctx-speed-pk-unit {
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--spd-text-3);
       margin-left: 3px
     }
@@ -10442,7 +10446,7 @@
 
     .ctx-speed-pk-metric b {
       color: var(--spd-text);
-      font-weight: 600
+      font-weight: 450
     }
 
     .ctx-speed-pill-low {
@@ -10481,7 +10485,7 @@
 
     .ctx-speed-trend-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--spd-text)
     }
 
@@ -10665,7 +10669,7 @@
 
     .ctx-speed-rank-name {
       color: var(--spd-text);
-      font-weight: 500;
+      font-weight: 400;
       overflow-wrap: anywhere
     }
 
@@ -10834,7 +10838,7 @@
       border-radius: 5px;
       padding: 3px 9px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer
     }
 
@@ -10844,7 +10848,7 @@
 
     .ctx-settings-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       min-width: 0;
       overflow: hidden;
@@ -10873,7 +10877,7 @@
 
     .ctx-settings-card-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -10900,7 +10904,7 @@
 
     .ctx-prefs-group-title {
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: 0.055em;
       color: var(--ag-text-muted);
       padding: 7px 11px 6px;
@@ -10953,7 +10957,7 @@
 
     .ctx-prefs-row-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       line-height: 1.35
     }
@@ -10989,7 +10993,7 @@
     }
 
     .ctx-segmented.ctx-seg-pill .ctx-seg-btn.active {
-      font-weight: 600
+      font-weight: 450
     }
 
     .ctx-prefs-action-row {
@@ -11326,7 +11330,7 @@
 
     .ctx-enhance-stat-val {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       overflow-wrap: anywhere
     }
@@ -11364,13 +11368,13 @@
       background: rgba(37, 99, 235, 0.16);
       border-color: #2563eb;
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.32)
     }
 
     .ctx-tier-num {
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.1
     }
 
@@ -11393,7 +11397,7 @@
     }
 
     .ctx-tier-matrix-title {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       margin-bottom: 1px
     }
@@ -11406,7 +11410,7 @@
     }
 
     .ctx-tier-matrix-k {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted);
       white-space: nowrap
     }
@@ -11448,7 +11452,7 @@
 
     .ctx-toggle-row-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary)
     }
 
@@ -11595,7 +11599,7 @@
 
     .tcb-val {
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       white-space: nowrap
     }
@@ -11716,7 +11720,7 @@
 
     .latest-call-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       white-space: nowrap
     }
@@ -11757,7 +11761,7 @@
       padding: 1px 6px;
       border-radius: 999px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       background: rgba(59, 130, 246, 0.14);
       color: #60a5fa;
       border: 1px solid rgba(59, 130, 246, 0.28);
@@ -11792,7 +11796,7 @@
       padding: 4px 8px;
       border-radius: 5px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       background: rgba(37, 99, 235, 0.14);
       color: #60a5fa;
@@ -11845,7 +11849,7 @@
 
     .latest-call-model {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -11855,7 +11859,7 @@
 
     .call-effort-tag {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 1px 5px;
       border-radius: 4px;
       white-space: nowrap;
@@ -11926,7 +11930,7 @@
 
     .call-detail-v {
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-primary);
       overflow-wrap: anywhere;
       word-break: break-word;
@@ -12004,7 +12008,7 @@
 
     .timeline-model-hdr {
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-secondary);
     }
 
@@ -12020,7 +12024,7 @@
 
     .timeline-model-name {
       color: var(--ag-text-primary);
-      font-weight: 500;
+      font-weight: 400;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -12091,7 +12095,7 @@
 
     .timeline-turn-idx {
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-custom-token-accent, #60a5fa);
       white-space: nowrap;
       flex-shrink: 0
@@ -12099,7 +12103,7 @@
 
     .timeline-turn-prompt {
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       color: var(--ag-text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -12184,7 +12188,7 @@
 
     .session-timeline-unlinked-title {
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted)
     }
 
@@ -12214,7 +12218,7 @@
 
     .timeline-context-events-title {
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted)
     }
 
@@ -12249,7 +12253,7 @@
       padding: 1px 5px;
       border-radius: 999px;
       font-size: 9.5px;
-      font-weight: 700;
+      font-weight: 500;
       white-space: nowrap;
       background: rgba(96, 165, 250, .15);
       color: #60a5fa;
@@ -12308,7 +12312,7 @@
       padding: 2px 7px;
       border-radius: 999px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
       border: 1px solid var(--ag-border-card);
       background: var(--ag-bg-subcard);
@@ -12337,7 +12341,7 @@
       padding: 0 5px;
       border-radius: 4px;
       font-size: 9.5px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       background: rgba(148, 163, 184, .12);
       color: var(--ag-text-secondary);
@@ -12462,17 +12466,17 @@
 
     .tl-tag-warn {
       color: #f87171;
-      font-weight: 700
+      font-weight: 500
     }
 
     .tl-tag-slow {
       color: #fbbf24;
-      font-weight: 700
+      font-weight: 500
     }
 
     .tl-tag-bg {
       color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #3274f6)));
-      font-weight: 700
+      font-weight: 500
     }
 
     /* 生成体验面板联动样式（闪电颜色、副标签、E评分徽章与拆解网格） */
@@ -12522,7 +12526,7 @@
       padding: 1px 6px;
       border-radius: 999px;
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 500;
       border: 1px solid transparent;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
@@ -12692,7 +12696,7 @@
 
     .quota-subsec-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-secondary)
     }
 
@@ -12745,7 +12749,7 @@
     }
 
     .quota-acct-email {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -12848,7 +12852,7 @@
     }
 
     .ctx-pool-summary-win {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
     }
 
@@ -12861,7 +12865,7 @@
     }
 
     .ctx-pool-summary-pct {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
     }
 
@@ -12877,7 +12881,7 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       cursor: pointer
     }
@@ -13219,7 +13223,7 @@
 
     .ag-dp-month-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       text-align: center;
       flex: 1;
@@ -13234,7 +13238,7 @@
 
     .ag-dp-weekday {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-muted);
       text-align: center;
       padding: 2px 0;
@@ -13274,7 +13278,7 @@
     .ag-dp-day.is-today:not(.is-selected) {
       border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
       color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #3274f6)));
-      font-weight: 600;
+      font-weight: 450;
     }
 
     :host([data-theme="light"]) .ag-dp-day.is-today:not(.is-selected) {
@@ -13286,7 +13290,7 @@
       background: var(--ag-host-accent, var(--primary, #3274f6));
       border-color: var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6)));
       color: var(--ag-host-accent-fg, #ffffff);
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 2px 8px color-mix(in srgb, var(--ag-host-accent-border, var(--ag-host-accent, var(--primary, #3274f6))) 30%, transparent);
     }
 
@@ -13398,7 +13402,7 @@
 
     .req-live-badge {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       white-space: nowrap;
     }
@@ -13425,7 +13429,7 @@
       background: var(--ag-bg-subcard);
       color: var(--ag-text-secondary);
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
@@ -13538,7 +13542,7 @@
       background: var(--ag-bg-subcard);
       color: var(--ag-text-muted);
       font-size: 10.5px;
-      font-weight: 500;
+      font-weight: 400;
       letter-spacing: 0.01em;
       padding: 8px 9px;
       text-align: left;
@@ -13640,7 +13644,7 @@
     .req-table tbody td.req-td-cost {
       text-align: right;
       font-variant-numeric: tabular-nums;
-      font-weight: 500;
+      font-weight: 400;
       color: #4ade80;
     }
 
@@ -13656,7 +13660,7 @@
 
     .req-table tbody td.req-dur-fast {
       color: #4ade80;
-      font-weight: 500
+      font-weight: 400
     }
 
     :host([data-theme="light"]) .req-table tbody td.req-dur-fast,
@@ -13666,7 +13670,7 @@
 
     .req-table tbody td.req-dur-mid {
       color: #fb923c;
-      font-weight: 500
+      font-weight: 400
     }
 
     :host([data-theme="light"]) .req-table tbody td.req-dur-mid,
@@ -13676,7 +13680,7 @@
 
     .req-table tbody td.req-dur-slow {
       color: #f87171;
-      font-weight: 500
+      font-weight: 400
     }
 
     :host([data-theme="light"]) .req-table tbody td.req-dur-slow,
@@ -13709,7 +13713,7 @@
 
     .req-status-cell.is-streaming {
       color: #60a5fa;
-      font-weight: 500
+      font-weight: 400
     }
 
     :host([data-theme="light"]) .req-status-cell.is-streaming {
@@ -13724,7 +13728,7 @@
 
     .req-status-cell.is-err {
       color: #f87171;
-      font-weight: 500
+      font-weight: 400
     }
 
     :host([data-theme="light"]) .req-status-cell.is-err {
@@ -13787,7 +13791,7 @@
       justify-content: safe flex-end;
       row-gap: 2px;
       column-gap: 4px;
-      font-family: inherit, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-size: 11.5px;
       line-height: 1.2;
       font-weight: 450;
@@ -13940,7 +13944,7 @@
     }
 
     .csb-mini-card-val {
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary, #f1f5f9);
     }
@@ -13969,12 +13973,12 @@
     }
     .csb-quota-win {
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 500;
       letter-spacing: 0.02em;
       color: var(--ag-text-muted, #a1a1aa);
     }
     .csb-quota-pct {
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       text-align: right;
       color: var(--ag-text-primary, #f1f5f9);
@@ -13982,7 +13986,7 @@
     .csb-quota-pct[data-tone="low"] { color: var(--ag-ring-warn, #f59e0b); }
     .csb-quota-pct[data-tone="empty"] { color: var(--ag-ring-danger, #ef4444); }
     .csb-quota-pct[data-unknown="true"],
-    .csb-quota-reset[data-unknown="true"] { font-weight: 500; color: var(--ag-text-muted, #a1a1aa); }
+    .csb-quota-reset[data-unknown="true"] { font-weight: 400; color: var(--ag-text-muted, #a1a1aa); }
     .csb-quota-reset {
       font-variant-numeric: tabular-nums;
       text-align: right;
@@ -14010,7 +14014,7 @@
       gap: 5px;
       min-height: 18px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-secondary, #94a3b8);
       cursor: default;
@@ -14214,7 +14218,7 @@
       padding-bottom: 4px;
       margin-bottom: 2px;
       border-bottom: 1px solid var(--ag-border-subcard);
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
     }
 
@@ -14230,7 +14234,7 @@
     }
 
     .tfl-bold {
-      font-weight: 700;
+      font-weight: 500;
       font-size: 11.5px;
       color: var(--ag-custom-token-accent, var(--ag-host-accent, var(--primary, #3274f6)));
     }
@@ -14248,7 +14252,7 @@
       background: rgba(56, 189, 248, 0.16);
       border-color: rgba(56, 189, 248, 0.5);
       color: #38bdf8;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .tfl-seg-wrap {
@@ -14403,7 +14407,7 @@
       padding: 1px 4px;
       border-radius: 4px;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       line-height: 1.15;
       white-space: nowrap;
       flex-shrink: 0;
@@ -14425,7 +14429,7 @@
 
     .csb-quota-more {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       opacity: 0.72;
       white-space: nowrap;
       flex-shrink: 0;
@@ -14535,7 +14539,7 @@
       background: rgba(245, 158, 11, 0.15);
       border-color: #f59e0b;
       color: #f59e0b;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .dock-aux-autofold-check {
@@ -14599,7 +14603,7 @@
 
     .ctx-trend-title {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
     }
 
@@ -14609,7 +14613,7 @@
       padding: 1px 6px;
       border-radius: 999px;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       background: rgba(34, 197, 94, 0.14);
       color: #4ade80;
       border: 1px solid rgba(34, 197, 94, 0.28);
@@ -14751,7 +14755,7 @@
     .tl-sort-btn.active {
       background: var(--ag-bg-card, rgba(255, 255, 255, 0.14));
       color: var(--ag-text-primary);
-      font-weight: 600;
+      font-weight: 450;
     }
 
     .req-sort-bar {
@@ -14958,7 +14962,7 @@
 
     .ctx-ov-title {
       font-size: 12.5px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ag-text-primary);
       max-width: 280px;
       overflow: hidden;
@@ -14972,7 +14976,7 @@
       padding: 1px 6px;
       border-radius: 5px;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-secondary);
       background: var(--ag-bg-subcard);
       border: 1px solid var(--ag-border-subcard);
@@ -15019,7 +15023,7 @@
       background: rgba(56, 189, 248, 0.16);
       border-color: rgba(56, 189, 248, 0.42);
       color: #38bdf8;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     /* 手动刷新按钮三态微交互：idle / loading / done / error */
@@ -15564,7 +15568,7 @@
 
     .ctx-timing-conc-note {
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       font-variant-numeric: tabular-nums;
     }
@@ -15807,8 +15811,7 @@
       user-select: none;
       touch-action: none;
       pointer-events: auto;
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       transition: transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1), border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
     }
 
@@ -16063,7 +16066,7 @@
     .ctx-orb-pct {
       grid-area: 1 / 1;
       font-size: 10.5px;
-      font-weight: 700;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.03em;
       line-height: 1;
@@ -16110,8 +16113,7 @@
       width: 0;
       height: 0;
       overflow: visible;
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
     }
 
     .ctx-radial-layer[hidden] {
@@ -16381,7 +16383,7 @@
       border: 1px solid #2C2C30;
       color: #F4F4F5;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1.25;
       white-space: nowrap;
       pointer-events: none;
@@ -16487,8 +16489,7 @@
        当前会话 (#pane-ctx-session) Stitch 珍珠白 & 零蓝炭黑双栏驾驶舱作用域视觉
        ========================================================================= */
     #panel:has(#pane-ctx-session:not([hidden])) {
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
     }
@@ -16511,9 +16512,8 @@
       padding: 10px 12px 12px;
       border-radius: 0 0 10px 10px;
       color: var(--ctx-ck-text);
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       font-variant-numeric: tabular-nums;
-      -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
     }
 
@@ -16534,7 +16534,7 @@
     }
 
     #ctx-tabs-bar {
-      font-family: "SF Pro Rounded", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Segoe UI Variable Text", "Segoe UI Variable", "Inter", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       background: #1D1D20;
       border-color: #27272A;
     }
@@ -16547,7 +16547,7 @@
 
     #ctx-tabs-bar .ctx-tab-btn {
       color: #A1A1AA;
-      font-weight: 500;
+      font-weight: 400;
     }
 
     #ctx-tabs-bar .ctx-tab-btn:hover {
@@ -16569,7 +16569,7 @@
     #ctx-tabs-bar .ctx-tab-btn.active {
       background: #2A2A2E;
       color: #FAFAFA;
-      font-weight: 600;
+      font-weight: 450;
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: none;
     }
@@ -16578,7 +16578,7 @@
     :host([data-panel-tone="light"]) #ctx-tabs-bar .ctx-tab-btn.active {
       background: #FFFFFF;
       color: #111111;
-      font-weight: 600;
+      font-weight: 450;
       border: 1px solid #E4E4E7;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
     }
@@ -16635,7 +16635,7 @@
       color: #A1A1A6;
       font-family: inherit;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       white-space: nowrap;
       box-sizing: border-box;
@@ -16703,7 +16703,7 @@
 
     .ctx-cockpit-empty-title {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ctx-ck-text);
     }
 
@@ -16758,7 +16758,7 @@
       background: transparent;
       color: var(--ctx-ck-subtext);
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 4px 10px;
       border-radius: 6px;
       cursor: pointer;
@@ -16774,7 +16774,7 @@
       background: var(--ctx-ck-seg-thumb);
       color: var(--ctx-ck-text);
       border-color: var(--ctx-ck-border);
-      font-weight: 600;
+      font-weight: 450;
     }
 
     #pane-ctx-session .ctx-cockpit-toolbar-right {
@@ -16843,7 +16843,7 @@
       border-radius: 6px;
       padding: 3px 9px;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       cursor: pointer;
     }
 
@@ -16895,7 +16895,7 @@
     }
 
     .ctx-request-cost-summary {
-      font-weight: 600;
+      font-weight: 450;
       margin-block-end: 8px;
       overflow-wrap: anywhere;
     }
@@ -17286,7 +17286,7 @@
 
     #pane-ctx-session .ctx-widget-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ctx-ck-text);
       display: inline-flex;
       align-items: center;
@@ -17697,7 +17697,7 @@
       border-radius: 6px;
       padding: 3px 8px;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
       box-sizing: border-box;
       max-width: calc(100vw - 16px);
@@ -17801,7 +17801,7 @@
     #pane-ctx-session .ctx-ov-title {
       max-width: 100%;
       font-size: 13.5px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ctx-ck-text);
       white-space: normal;
       line-height: 1.3;
@@ -17842,7 +17842,7 @@
 
     #pane-ctx-session .ctx-ov-hero-used {
       font-size: 24px;
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.1;
       letter-spacing: -0.02em;
       color: var(--ctx-ck-text);
@@ -17865,7 +17865,7 @@
 
     #pane-ctx-session .ctx-ov-hero-pct,
     #ctx-ov-pct-summary {
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       transition: color 180ms ease, background-color 180ms ease;
       color: #A1A1AA;
@@ -18080,7 +18080,7 @@
       border: 1px solid rgba(225, 29, 116, 0.40);
       color: var(--ctx-ck-text);
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
@@ -18126,7 +18126,7 @@
       background: transparent;
       color: var(--ctx-ck-subtext);
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 4px 9px;
       border-radius: 999px;
       white-space: nowrap;
@@ -18188,7 +18188,7 @@
 
     #pane-ctx-session .ctx-comp-preview-title {
       font-size: 11.5px;
-      font-weight: 700;
+      font-weight: 500;
       color: var(--ctx-ck-text);
     }
 
@@ -18221,7 +18221,7 @@
       justify-content: space-between;
       gap: 6px;
       font-size: 10.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ctx-ck-text);
     }
 
@@ -18298,7 +18298,7 @@
       background: color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 14%, transparent);
       border: 1px solid color-mix(in srgb, var(--ag-host-accent, var(--primary, #3274f6)) 34%, transparent);
       color: var(--ag-host-accent-text, var(--ag-host-accent, var(--primary, #3274f6)));
-      font-weight: 500;
+      font-weight: 400;
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -18368,7 +18368,7 @@
 
     #pane-ctx-session .ctx-kpi-link-pill strong {
       color: var(--ctx-ck-text);
-      font-weight: 600;
+      font-weight: 450;
     }
 
     /* Token 构成与费用卡 */
@@ -18537,7 +18537,7 @@
     #pane-ctx-session .ctx-trend-quick-k {
       color: var(--ctx-ck-subtext);
       flex-shrink: 0;
-      font-weight: 600;
+      font-weight: 450;
       min-width: 58px;
     }
 
@@ -18748,12 +18748,12 @@
 
     #pane-ctx-session .ctx-diff-add {
       color: var(--ag-viz-status-ok, #86C994);
-      font-weight: 600;
+      font-weight: 450;
     }
 
     #pane-ctx-session .ctx-diff-del {
       color: var(--ag-viz-status-error, #F08A8A);
-      font-weight: 600;
+      font-weight: 450;
     }
 
     #pane-ctx-session .ctx-cmd-audit-split {
@@ -18946,7 +18946,7 @@
 
     .csi-title {
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
     }
 
@@ -18970,7 +18970,7 @@
 
     .csi-subhdr {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-secondary);
       margin-bottom: 6px;
     }
@@ -19377,7 +19377,7 @@
       border: 1px solid rgba(255, 255, 255, 0.10);
       color: #A1A1A6;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       white-space: nowrap;
       box-sizing: border-box;
@@ -19403,7 +19403,7 @@
       background: #2D2D2D;
       border-color: rgba(255, 255, 255, 0.20);
       color: #FAFAFA;
-      font-weight: 600;
+      font-weight: 450;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
     }
 
@@ -19548,7 +19548,7 @@
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: var(--ag-text-primary, #FAFAFA);
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       white-space: nowrap;
       box-sizing: border-box;
@@ -19557,7 +19557,7 @@
 
     .ag-ghost-surface.is-active-style {
       background: #323232;
-      font-weight: 600;
+      font-weight: 450;
     }
 
     :host([data-theme="light"]) .ag-ghost-surface,
@@ -19704,7 +19704,7 @@
 
     #pane-ctx-session .ctx-widget-title {
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 450;
       letter-spacing: -0.01em;
       line-height: 1.25;
       color: var(--ctx-ck-text);
@@ -19729,7 +19729,7 @@
       border: 1px solid var(--ctx-ck-hairline);
       color: var(--ctx-ck-subtext);
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       padding: 2px 6px;
       border-radius: 5px;
       opacity: 0.72;
@@ -19823,7 +19823,7 @@
 
     .ctx-empty-restore-btn {
       border-color: var(--ctx-ck-accent-ring, rgba(255, 255, 255, 0.22));
-      font-weight: 600;
+      font-weight: 450;
     }
 
     /* 极紧凑与极端长宽比自适应：nano / micro / wide-strip / tall-strip，不重叠、不撑破 */
@@ -20477,7 +20477,7 @@
       color: var(--ag-text-primary, #ececef);
       font: inherit;
       font-size: 11px;
-      font-weight: 500;
+      font-weight: 400;
       line-height: 1;
       cursor: pointer;
       white-space: nowrap;
@@ -20717,7 +20717,7 @@
       display: none !important;
     }
     .csb-daily-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-    .csb-daily-head { font-size: 11px; font-weight: 600; color: var(--ag-text-primary); }
+    .csb-daily-head { font-size: 11px; font-weight: 450; color: var(--ag-text-primary); }
     .csb-daily-grid {
       display: grid;
       grid-template-columns: minmax(48px, auto) 1fr 1fr auto;
@@ -20764,7 +20764,7 @@
     }
     .ag-rp-section-title {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 450;
       color: var(--ag-text-primary);
       white-space: nowrap;
     }
@@ -20782,7 +20782,7 @@
     .ag-rp-source-badge,
     .ag-rp-source-tag {
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 450;
       padding: 1px 6px;
       border-radius: 999px;
       white-space: nowrap;
@@ -20825,7 +20825,7 @@
     }
     .ag-rp-metric-val {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 450;
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
       line-height: 1.3;
@@ -20858,7 +20858,7 @@
       flex: 1 1 140px;
     }
     .ag-rp-delta-label { font-size: 10px; color: var(--ag-text-secondary, #a1a1ae); white-space: nowrap; }
-    .ag-rp-delta-val { font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ag-rp-delta-val { font-size: 11.5px; font-weight: 450; font-variant-numeric: tabular-nums; }
     .ag-rp-delta-val.is-up, .ag-rp-turn-delta.is-up { color: #f59e0b; }
     .ag-rp-delta-val.is-drop, .ag-rp-turn-delta.is-drop { color: #10b981; }
     .ag-rp-delta-val.is-flat, .ag-rp-turn-delta.is-flat { color: var(--ag-text-secondary, #a1a1ae); }
@@ -20870,7 +20870,7 @@
       border-radius: 6px;
       padding: 3px 8px;
       font-size: 10px;
-      font-weight: 500;
+      font-weight: 400;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
@@ -20892,7 +20892,7 @@
     .ag-rp-jump-feedback.is-ok { background: rgba(16,185,129,0.12); color: #10b981; }
     .ag-rp-jump-feedback.is-warn { background: rgba(245,158,11,0.12); color: #d97706; }
     .ag-rp-turns-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .ag-rp-turns-hdr { font-size: 10px; font-weight: 600; color: var(--ag-text-muted, #8a8a94); }
+    .ag-rp-turns-hdr { font-size: 10px; font-weight: 450; color: var(--ag-text-muted, #8a8a94); }
     .ag-rp-turns-empty { font-size: 10px; color: var(--ag-text-muted, #8a8a94); }
     .ag-rp-turns-list { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .ag-rp-turn-row {
@@ -20909,10 +20909,10 @@
     }
     .ag-rp-turn-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 150px; }
     .ag-rp-turn-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .ag-rp-turn-step { font-size: 10px; font-weight: 600; color: var(--ag-text-primary); font-variant-numeric: tabular-nums; }
+    .ag-rp-turn-step { font-size: 10px; font-weight: 450; color: var(--ag-text-primary); font-variant-numeric: tabular-nums; }
     .ag-rp-turn-nums { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10px; font-variant-numeric: tabular-nums; }
     .ag-rp-turn-used { color: var(--ag-text-secondary, #a1a1ae); }
-    .ag-rp-turn-delta { font-weight: 600; }
+    .ag-rp-turn-delta { font-weight: 450; }
     .ag-rp-turn-cache { color: var(--ag-text-muted, #8a8a94); }
 
     /* =========================================================================
@@ -21014,9 +21014,9 @@
       border-bottom: 1px solid var(--fsp-ln);
       overflow: visible;
     }
-    .fsp-plbl { color: var(--fsp-m); font: 600 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; margin-inline-end: 2px; flex: none; }
+    .fsp-plbl { color: var(--fsp-m); font-weight: 450; font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); margin-inline-end: 2px; flex: none; }
     .fsp-pbtn {
-      font: 11px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 1; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       color: var(--fsp-fg-sub);
       background: var(--fsp-btn-bg);
       border: 1px solid var(--fsp-ln);
@@ -21034,7 +21034,7 @@
     .fsp-pbar button { transition: transform 180ms ease-out, opacity 180ms ease-out; }
     .fsp-pbar button:active { transform: scale(0.97); }
     .fsp-pbtn:hover { border-color: var(--fsp-ui-accent); color: var(--fsp-fg-strong); }
-    .fsp-pbtn.fsp-on { background: color-mix(in srgb, var(--fsp-ui-accent) 16%, transparent); border-color: var(--fsp-ui-accent); color: var(--fsp-fg-strong); font-weight: 600; }
+    .fsp-pbtn.fsp-on { background: color-mix(in srgb, var(--fsp-ui-accent) 16%, transparent); border-color: var(--fsp-ui-accent); color: var(--fsp-fg-strong); font-weight: 450; }
     .fsp-cntbadge { font: 10px/14px "Cascadia Mono", Consolas, monospace; color: var(--fsp-ui-accent); background: rgba(128, 128, 128, 0.12); padding: 0 3px; border-radius: 3px; }
     .fsp-moddot { width: 5px; height: 5px; border-radius: 50%; background: var(--fsp-a); display: inline-block; }
     .fsp-px { color: var(--fsp-m); opacity: 0.42; margin-inline-start: 0; padding: 0 1px; border-radius: 3px; line-height: 14px; transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease; }
@@ -21042,7 +21042,7 @@
     .fsp-px:hover { opacity: 1; color: #fff; background: rgba(240, 113, 103, 0.65); }
     .fsp-psp { flex: 1 1 0; min-width: 0; margin-inline: -1px; }
     .fsp-cbtn {
-      font: 11px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 1; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       color: var(--fsp-fg-strong);
       background: color-mix(in srgb, var(--fsp-ui-accent) 12%, transparent);
       border: 1px solid color-mix(in srgb, var(--fsp-ui-accent) 42%, transparent);
@@ -21059,7 +21059,7 @@
     }
     .fsp-cbtn:hover, .fsp-cbtn.fsp-on { background: color-mix(in srgb, var(--fsp-ui-accent) 22%, transparent); border-color: var(--fsp-ui-accent); }
     .fsp-gbtn {
-      font: 11px/1 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 1; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       color: var(--fsp-m);
       background: none;
       border: 1px solid var(--fsp-ln);
@@ -21078,7 +21078,7 @@
       width: 22px;
       min-width: 22px;
       padding: 0;
-      font-weight: 600;
+      font-weight: 450;
     }
     .fsp-gbtn.fsp-gbtn-icon.fsp-on {
       color: var(--fsp-fg-strong);
@@ -21099,14 +21099,14 @@
       padding: 4px 8px;
       background: var(--fsp-guide-bg);
       border-bottom: 1px solid rgba(91, 147, 248, 0.24);
-      font: 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       color: var(--fsp-fg);
       overflow: visible;
     }
     .fsp-guide.fsp-hide { display: none; }
     .fsp-gt { flex: 1 1 200px; min-width: 0; white-space: normal; }
     .fsp-guide button {
-      font: 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       color: var(--fsp-fg-strong);
       background: rgba(128, 128, 128, 0.12);
       border: 1px solid rgba(91, 147, 248, 0.35);
@@ -21150,12 +21150,12 @@
     .fsp-root[data-fsp-w="sm"] .fsp-fb[data-fsp-idle="false"] .fsp-scopes { flex: 1 1 100%; }
     .fsp-cnt { margin-inline-start: auto; color: var(--fsp-m); padding-inline-start: 4px; flex: none; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
     .fsp-fb[data-fsp-idle="true"] .fsp-cnt { margin-inline-start: 0; }
-    .fsp-cnt b { color: var(--fsp-fg-strong); font-weight: 600; }
+    .fsp-cnt b { color: var(--fsp-fg-strong); font-weight: 450; }
     .fsp-fbtn { font: inherit; color: var(--fsp-fg-sub); background: none; border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 0 7px; height: 20px; cursor: pointer; flex: none; }
     .fsp-dbtn { border-color: var(--fsp-ui-accent); color: var(--fsp-fg-strong); background: color-mix(in srgb, var(--fsp-ui-accent) 14%, transparent); }
     .fsp-spill { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 6px; background: rgba(224, 168, 60, 0.16); border: 1px solid rgba(224, 168, 60, 0.45); color: var(--fsp-a); cursor: pointer; flex: none; }
     .fsp-spotbtn { font: inherit; color: var(--fsp-fg-sub); background: var(--fsp-btn-bg); border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 0 7px; height: 20px; cursor: pointer; flex: none; }
-    .fsp-spotbtn.fsp-on { background: rgba(224, 168, 60, 0.22); border-color: var(--fsp-a); color: var(--fsp-fg-strong); font-weight: 600; }
+    .fsp-spotbtn.fsp-on { background: rgba(224, 168, 60, 0.22); border-color: var(--fsp-a); color: var(--fsp-fg-strong); font-weight: 450; }
     .fsp-wchip, .fsp-dnode {
       flex: none;
       display: inline-flex;
@@ -21168,7 +21168,7 @@
     }
     .fsp-wchip { background: rgba(52, 165, 143, 0.18); border: 1px solid rgba(79, 203, 159, 0.52); color: var(--fsp-fg-strong); }
     .fsp-dnode { background: rgba(91, 147, 248, 0.14); border: 1px solid rgba(91, 147, 248, 0.36); color: var(--fsp-fg-strong); }
-    .fsp-dnode.fsp-cur { background: rgba(91, 147, 248, 0.26); border-color: var(--fsp-b); font-weight: 600; }
+    .fsp-dnode.fsp-cur { background: rgba(91, 147, 248, 0.26); border-color: var(--fsp-b); font-weight: 450; }
     .fsp-dnode.fsp-ext { background: rgba(52, 165, 143, 0.16); border-color: var(--fsp-t); }
     .fsp-droot { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px; background: rgba(128, 128, 128, 0.12); color: var(--fsp-fg-sub); cursor: pointer; flex: none; }
     .fsp-dsep { color: var(--fsp-m); flex: none; }
@@ -21177,9 +21177,9 @@
 
     .fsp-fsbar { display: none; align-items: center; gap: 6px; padding: 5px 8px; background: var(--fsp-fsbar-bg); border-top: 1px solid rgba(91, 147, 248, 0.3); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
     .fsp-fsbar.fsp-on { display: flex; }
-    #fsp-fsback { font: 600 11px/18px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: #fff; background: var(--fsp-ui-accent); border: 1px solid var(--fsp-ui-accent); border-radius: 6px; padding: 1px 10px; height: 22px; cursor: pointer; flex: none; }
-    .fsp-fspill { font: 11px/18px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-sub); background: rgba(128, 128, 128, 0.1); border: 1px solid transparent; border-radius: 5px; padding: 0 7px; height: 20px; cursor: pointer; flex: none; }
-    .fsp-fspill.fsp-on { color: var(--fsp-fg-strong); background: color-mix(in srgb, var(--fsp-ui-accent) 18%, transparent); border-color: var(--fsp-ui-accent); font-weight: 600; }
+    #fsp-fsback { font-weight: 450; font-size: 11px; line-height: 18px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: #fff; background: var(--fsp-ui-accent); border: 1px solid var(--fsp-ui-accent); border-radius: 6px; padding: 1px 10px; height: 22px; cursor: pointer; flex: none; }
+    .fsp-fspill { font-size: 11px; line-height: 18px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-sub); background: rgba(128, 128, 128, 0.1); border: 1px solid transparent; border-radius: 5px; padding: 0 7px; height: 20px; cursor: pointer; flex: none; }
+    .fsp-fspill.fsp-on { color: var(--fsp-fg-strong); background: color-mix(in srgb, var(--fsp-ui-accent) 18%, transparent); border-color: var(--fsp-ui-accent); font-weight: 450; }
     .fsp-fstag { margin-inline-start: auto; color: var(--fsp-m); font-size: 10px; flex: none; }
 
     .fsp-stage { display: flex; align-items: flex-start; gap: 0; position: relative; width: 100%; padding: 0 8px 10px; }
@@ -21214,7 +21214,7 @@
     .fsp-card.fsp-compact-tech .fsp-h { margin: 0; height: 100%; }
     .fsp-h { flex: none; display: flex; align-items: center; gap: 5px; height: 18px; margin-bottom: 6px; color: var(--fsp-m); white-space: nowrap; overflow: hidden; min-width: 0; cursor: grab; user-select: none; }
     .fsp-h:active { cursor: grabbing; }
-    .fsp-h b { font: 600 12px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-strong); cursor: grab; flex: none; }
+    .fsp-h b { font-weight: 450; font-size: 12px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-strong); cursor: grab; flex: none; }
     .fsp-card.fsp-fs .fsp-h, .fsp-card.fsp-fs .fsp-h b { cursor: default; }
     .fsp-drag-ghost {
       position: absolute;
@@ -21227,13 +21227,13 @@
       background: var(--fsp-pop-bg);
       border: 1px solid var(--fsp-b);
       color: var(--fsp-fg-strong);
-      font: 600 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-weight: 450; font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
       pointer-events: none;
       opacity: 0.92;
       white-space: nowrap;
     }
-    .fsp-spec { font: 500 9.5px/13px "Cascadia Mono", Consolas, monospace; padding: 0 5px; border-radius: 4px; background: var(--fsp-spec-bg); color: var(--fsp-spec-fg); border: 1px solid var(--fsp-spec-bd); flex: none; }
+    .fsp-spec { font: 400 9.5px/13px "Cascadia Mono", Consolas, monospace; padding: 0 5px; border-radius: 4px; background: var(--fsp-spec-bg); color: var(--fsp-spec-fg); border: 1px solid var(--fsp-spec-bd); flex: none; }
     .fsp-spec.fsp-s-xl, .fsp-spec.fsp-s-fs, .fsp-spec.fsp-s-l { color: var(--fsp-spec-fg); background: var(--fsp-spec-bg); border-color: var(--fsp-spec-bd); }
     .fsp-me { flex: 1; min-width: 0; text-align: end; overflow: hidden; text-overflow: ellipsis; }
     .fsp-tabs { display: flex; gap: 2px; flex: none; }
@@ -21275,10 +21275,10 @@
     .fsp-split3 { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; overflow: hidden; }
     .fsp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
     .fsp-pane + .fsp-pane { border-inline-start: 1px solid var(--fsp-ln); padding-inline-start: 10px; }
-    .fsp-phdr { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 600 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-sub); border-bottom: 1px solid var(--fsp-ln); padding-bottom: 3px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; }
+    .fsp-phdr { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 450; font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-sub); border-bottom: 1px solid var(--fsp-ln); padding-bottom: 3px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; }
     .fsp-phdr span { font-weight: 400; color: var(--fsp-m); font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
     .fsp-sumfoot { flex: none; display: flex; align-items: center; gap: 10px; padding-top: 5px; margin-top: 4px; border-top: 1px solid var(--fsp-ln); color: var(--fsp-fg-sub); font-size: 10px; white-space: nowrap; overflow: hidden; }
-    .fsp-sumfoot b { color: var(--fsp-fg-strong); font-weight: 600; }
+    .fsp-sumfoot b { color: var(--fsp-fg-strong); font-weight: 450; }
     .fsp-catbar { flex: none; display: flex; flex-wrap: wrap; gap: 3px 6px; margin: 3px 0 4px; font-size: 10px; color: var(--fsp-fg-sub); }
     .fsp-catpill { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; border-radius: 4px; background: rgba(128, 128, 128, 0.08); cursor: pointer; border: 1px solid transparent; transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-catpill.fsp-on, .fsp-catpill:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.16); color: var(--fsp-fg-strong); }
@@ -21306,7 +21306,7 @@
     .fsp-k > div.fsp-on { background: rgba(91, 147, 248, 0.15); box-shadow: inset 0 -2px 0 var(--fsp-b); }
     .fsp-k span, .fsp-k b, .fsp-k em { position: relative; display: block; pointer-events: none; overflow: hidden; text-overflow: ellipsis; text-shadow: none !important; filter: none !important; }
     .fsp-k span { color: var(--fsp-m); font-size: 10px; line-height: 14px; }
-    .fsp-k b { font-size: 17px; line-height: 20px; font-weight: 600; color: var(--fsp-fg-strong); text-shadow: none !important; filter: none !important; transition: color 180ms ease; }
+    .fsp-k b { font-size: 17px; line-height: 20px; font-weight: 450; color: var(--fsp-fg-strong); text-shadow: none !important; filter: none !important; transition: color 180ms ease; }
     .fsp-k b.fsp-kpi-bump { text-shadow: none !important; filter: none !important; animation: fspKpiBump 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     @keyframes fspKpiBump { 0% { opacity: 0.76; transform: translateY(-0.5px); } 100% { opacity: 1; transform: translateY(0); } }
     .fsp-k em { font-style: normal; font-size: 9.5px; line-height: 13px; color: var(--fsp-m); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: block; }
@@ -21355,7 +21355,7 @@
     .fsp-tbl th.fsp-emph { color: var(--fsp-b); background: var(--fsp-emph-bg); box-shadow: inset 0 -1.5px 0 var(--fsp-b); }
     .fsp-tbl td.fsp-emph { background-color: var(--fsp-emph-bg); color: var(--fsp-fg-strong); }
     .fsp-tbl td.fsp-emph.fsp-sbar { background-image: linear-gradient(90deg, var(--fsp-sbar-bg) var(--fsp-sw), transparent var(--fsp-sw)); background-repeat: no-repeat; transition: background-size 220ms cubic-bezier(0.22, 1, 0.36, 1); }
-    .fsp-tbl td.fsp-peak { font-weight: 600; color: var(--fsp-fg-strong); }
+    .fsp-tbl td.fsp-peak { font-weight: 450; color: var(--fsp-fg-strong); }
     .fsp-root.fsp-spot td.fsp-peak { color: var(--fsp-a); box-shadow: inset 0 -1.5px 0 var(--fsp-a); }
     .fsp-root.fsp-spot tr.fsp-warnrow td { background-color: rgba(240, 113, 103, 0.09); }
     .fsp-li td:nth-child(2), .fsp-li th:nth-child(2) { text-align: start; width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -21392,13 +21392,13 @@
     .fsp-ok { color: var(--fsp-g); text-shadow: none; }
     .fsp-ru { color: var(--fsp-b); text-shadow: none; }
     .fsp-mu { color: var(--fsp-m); text-shadow: none; }
-    .fsp-fc { font-weight: 600; color: var(--fsp-b); text-shadow: none; }
+    .fsp-fc { font-weight: 450; color: var(--fsp-b); text-shadow: none; }
     .fsp-lk { cursor: pointer; border-bottom: 1px dotted var(--fsp-m); }
     .fsp-lk:hover { color: var(--fsp-b); border-color: var(--fsp-b); }
 
     .fsp-card.fsp-sum { padding: 0; }
     .fsp-sumb { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; white-space: nowrap; width: 100%; overflow: hidden; }
-    .fsp-sumb b { font: 600 12px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-strong); flex: none; }
+    .fsp-sumb b { font-weight: 450; font-size: 12px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-strong); flex: none; }
     .fsp-sumb > span { margin-inline-start: auto; color: var(--fsp-m); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .fsp-card.fsp-sum .fsp-bd { padding: 4px 12px 10px; }
 
@@ -21415,7 +21415,7 @@
     .fsp-qcats { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 4px 6px; border-bottom: 1px solid var(--fsp-ln); }
     .fsp-qcat { font-size: 10px; padding: 1px 7px; border-radius: 4px; background: rgba(128, 128, 128, 0.12); color: var(--fsp-fg-sub); cursor: pointer; border: 1px solid transparent; }
     .fsp-qcat.fsp-on, .fsp-qcat:hover { border-color: var(--fsp-ui-accent); background: color-mix(in srgb, var(--fsp-ui-accent) 16%, transparent); color: var(--fsp-fg-strong); }
-    .fsp-qsec { font-weight: 600; font-size: 10px; color: var(--fsp-m); padding: 6px 6px 2px; }
+    .fsp-qsec { font-weight: 450; font-size: 10px; color: var(--fsp-m); padding: 6px 6px 2px; }
     .fsp-qi { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
     .fsp-qi:hover, .fsp-qi.fsp-act { background: color-mix(in srgb, var(--fsp-ui-accent) 16%, transparent); }
     .fsp-qtag { flex: none; font-size: 10px; padding: 0 5px; border-radius: 4px; background: rgba(128, 128, 128, 0.14); color: var(--fsp-fg-sub); }
@@ -21445,7 +21445,7 @@
     }
     .fsp-custpop.fsp-on { display: flex; animation: fspPopIn 150ms cubic-bezier(0.22, 1, 0.36, 1); }
     .fsp-chd { flex: none; display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
-    .fsp-chd b { font: 600 12px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-strong); }
+    .fsp-chd b { font-weight: 450; font-size: 12px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-strong); }
     .fsp-csub { flex: none; color: var(--fsp-m); font-size: 11px; line-height: 1.45; margin-bottom: 8px; }
     .fsp-clist { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-inline-end: 2px; }
     .fsp-crow {
@@ -21518,7 +21518,7 @@
       border: 0;
       background: transparent;
       color: var(--fsp-fg-strong);
-      font: 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
       text-align: start;
       cursor: pointer;
     }
@@ -21555,7 +21555,7 @@
     }
     .fsp-ctoggle:active .fsp-csq { transform: scale(0.9); }
     .fsp-cname {
-      font-weight: 600;
+      font-weight: 450;
       color: var(--fsp-fg-strong);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -21650,7 +21650,7 @@
     :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-float { box-shadow: -14px 0 36px rgba(15, 23, 42, 0.16), -1px 0 0 rgba(15, 23, 42, 0.12); }
     :host([data-theme="light"]) .fsp-drawer.fsp-on.fsp-sheet,
     :host([data-panel-tone="light"]) .fsp-drawer.fsp-on.fsp-sheet { box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.12); }
-    .fsp-drawer button.fsp-dback { font-weight: 600; color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-b) 48%, var(--fsp-ln)); background: color-mix(in srgb, var(--fsp-b) 12%, var(--fsp-btn-bg)); padding: 0 8px; }
+    .fsp-drawer button.fsp-dback { font-weight: 450; color: var(--fsp-fg-strong); border-color: color-mix(in srgb, var(--fsp-b) 48%, var(--fsp-ln)); background: color-mix(in srgb, var(--fsp-b) 12%, var(--fsp-btn-bg)); padding: 0 8px; }
     .fsp-drawer button.fsp-dback:hover { border-color: var(--fsp-b); background: color-mix(in srgb, var(--fsp-b) 20%, var(--fsp-btn-bg)); }
     .fsp-root[dir="rtl"] .fsp-drawer.fsp-on.fsp-float { box-shadow: 16px 0 40px rgba(0, 0, 0, 0.48), 1px 0 0 rgba(255, 255, 255, 0.08); }
     @media (prefers-reduced-motion: reduce) {
@@ -21660,7 +21660,7 @@
       }
     }
     .fsp-dh { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-bottom: 1px solid var(--fsp-ln); white-space: nowrap; }
-    .fsp-dh b { font-weight: 600; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; }
+    .fsp-dh b { font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; }
     .fsp-dsp { flex: 1; }
     .fsp-drawer button { font: inherit; color: var(--fsp-fg-sub); background: var(--fsp-btn-bg); border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 0 7px; height: 21px; cursor: pointer; flex: none; }
     .fsp-drawer button.fsp-pin.fsp-on { background: rgba(91, 147, 248, 0.22); border-color: var(--fsp-b); color: var(--fsp-fg-strong); }
@@ -21668,16 +21668,16 @@
     .fsp-dtr-lbl { font-size: 10px; color: var(--fsp-m); display: flex; justify-content: space-between; }
     .fsp-dcrumb { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .fsp-dc { padding: 1px 6px; border-radius: 4px; background: rgba(128, 128, 128, 0.12); color: var(--fsp-fg-sub); cursor: pointer; font-size: 11px; }
-    .fsp-dc.fsp-cur { background: rgba(91, 147, 248, 0.24); color: var(--fsp-fg-strong); border: 1px solid var(--fsp-b); font-weight: 600; }
+    .fsp-dc.fsp-cur { background: rgba(91, 147, 248, 0.24); color: var(--fsp-fg-strong); border: 1px solid var(--fsp-b); font-weight: 450; }
     .fsp-db { flex: 1; overflow: auto; padding: 10px 12px 16px; }
-    .fsp-db h4 { font: 600 11px/16px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-m); margin: 10px 0 4px; }
+    .fsp-db h4 { font-weight: 450; font-size: 11px; line-height: 16px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-m); margin: 10px 0 4px; }
     .fsp-dt { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; white-space: nowrap; }
-    .fsp-dt b { font-size: 14px; font-weight: 600; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; }
+    .fsp-dt b { font-size: 14px; font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; }
     .fsp-nav { margin-inline-start: auto; display: flex; gap: 8px; }
     .fsp-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--fsp-ln); border: 1px solid var(--fsp-ln); border-radius: 6px; overflow: hidden; }
     .fsp-kv div { background: var(--fsp-card-bg); padding: 5px 8px; min-width: 0; }
     .fsp-kv span { display: block; color: var(--fsp-m); font-size: 10px; }
-    .fsp-kv b { display: block; font-size: 13px; font-weight: 600; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fsp-kv b { display: block; font-size: 13px; font-weight: 450; color: var(--fsp-fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fsp-ph { display: flex; gap: 2px; height: 20px; border-radius: 4px; overflow: hidden; }
     .fsp-ph span { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; overflow: hidden; white-space: nowrap; min-width: 2px; }
     .fsp-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
@@ -21838,7 +21838,7 @@
     .fsp-inj-ico { font-size: 10px; opacity: 0.82; flex: none; }
     .fsp-inj-scope { font-size: 9.5px; color: var(--fsp-m); padding: 0 4px; border-radius: 3px; background: rgba(128, 128, 128, 0.14); flex: none; }
     .fsp-pv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
-    .fsp-pv-btn { font: 500 11px/18px "Segoe UI", "Microsoft YaHei UI", sans-serif; color: var(--fsp-fg-strong); background: var(--fsp-btn-bg); border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 1px 8px; height: 22px; cursor: pointer; white-space: nowrap; }
+    .fsp-pv-btn { font-weight: 400; font-size: 11px; line-height: 18px; font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif); color: var(--fsp-fg-strong); background: var(--fsp-btn-bg); border: 1px solid var(--fsp-ln); border-radius: 6px; padding: 1px 8px; height: 22px; cursor: pointer; white-space: nowrap; }
     .fsp-pv-btn:hover { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.16); }
     .fsp-pv-btn.fsp-on { border-color: var(--fsp-b); background: rgba(91, 147, 248, 0.22); }
     .fsp-pv-box { border: 1px solid var(--fsp-ln); border-radius: 7px; background: var(--fsp-input-bg); overflow: hidden; margin-bottom: 10px; }
@@ -21862,7 +21862,7 @@
       box-shadow: inset 0 1px color-mix(in srgb,var(--fsp-fg-strong) 4%,transparent);
     }
     #fsp-root .fsp-card:is(:hover,:focus-within,.fsp-fs) { border-color: color-mix(in srgb,var(--fsp-ui-accent) 56%,transparent); }
-    #fsp-root .fsp-k b { letter-spacing: -.025em; font-weight: 650; }
+    #fsp-root .fsp-k b { letter-spacing: -.025em; font-weight: 500; }
     #fsp-root .fsp-k b, #fsp-root .fsp-card * { text-shadow: none !important; }
     #fsp-pbar .fsp-pbtn { border-radius:6px; }
     #fsp-pbar .fsp-pbtn.fsp-on { background:color-mix(in srgb,var(--fsp-ui-accent) 16%,transparent);border-color:color-mix(in srgb,var(--fsp-ui-accent) 52%,transparent); }

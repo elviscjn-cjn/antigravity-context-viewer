@@ -1364,9 +1364,13 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     global.MutationObserver = prevMO;
   }
 
-  // 2) 精简面板与全项目圆润字体栈及精简面板微缩字号防退化
+  // 2) 精简面板与全项目宿主原生 Google Sans Flex 字体栈继承、精简面板微缩字号与全目录零 >=600 粗体防退化
   const cpSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/compact-right-pane.js'), 'utf8');
-  assert.ok(cpSrc.includes('"SF Pro Rounded"') && cpSrc.includes('"HarmonyOS Sans SC"'), '精简面板应使用圆润无衬线字体栈');
+  assert.ok(
+    cpSrc.includes('--ag-host-font-family') || cpSrc.includes('"Google Sans Flex"'),
+    '精简面板应优先继承宿主原生 Google Sans Flex 字体栈'
+  );
+  assert.ok(!cpSrc.includes('"SF Pro Rounded"'), '精简面板不得硬编码 "SF Pro Rounded" 覆盖宿主字体');
   assert.ok(cpSrc.includes('font-size: 12px;') && cpSrc.includes('font-size: 13.5px;'), '精简面板根字号与百分比字号应微缩');
 
   for (const rel of [
@@ -1376,7 +1380,27 @@ test('15. 刷新冷却倒计时自动递减归零且卸载零残留，并校验�
     'src/renderer/context-inspector.js'
   ]) {
     const src = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-    assert.ok(src.includes('"SF Pro Rounded"') && src.includes('"HarmonyOS Sans SC"'), `${rel} 必须使用全项目统一圆润无衬线字体栈`);
+    assert.ok(
+      src.includes('--ag-host-font-family') || src.includes('"Google Sans Flex"') || src.includes('font-family: inherit'),
+      `${rel} 必须优先继承宿主原生字体栈`
+    );
+    assert.ok(!src.includes('"SF Pro Rounded"'), `${rel} 不得硬编码 "SF Pro Rounded" 截胡宿主字体`);
+  }
+
+  // 全 src/renderer/ 目录零处 font-weight >= 600 或 bold（排除 host-settings-nav-align.js 的检测正则与注释）
+  const rendererDir = path.join(__dirname, '..', 'src/renderer');
+  for (const fileName of fs.readdirSync(rendererDir).filter((f) => /\.(js|css|html)$/.test(f))) {
+    if (fileName === 'host-settings-nav-align.js') continue;
+    const lines = fs.readFileSync(path.join(rendererDir, fileName), 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = lines[i].trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
+      assert.doesNotMatch(
+        lines[i],
+        /font-weight\s*:\s*(?:[6-9]\d\d|bold|bolder)\b/i,
+        `src/renderer/${fileName}:${i + 1} 不可包含 font-weight >= 600 或 bold`
+      );
+    }
   }
 
   // 3) 会话与汇总各自使用轨道，独立审计组件仍检查弧端。
