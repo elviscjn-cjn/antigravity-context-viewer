@@ -960,7 +960,7 @@ svg[hidden] {
 .ag-ns-flat-tab[aria-selected="true"],
 .ag-ns-flat-tab[data-glisse-hover="true"] {
   color: var(--ag-ns-glass-tab-text-active);
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   background: transparent;
   border: none;
   box-shadow: none;
@@ -983,7 +983,7 @@ svg[hidden] {
 .ag-ns-title {
   margin: 0;
   font-size: 22px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.3;
   letter-spacing: -0.015em;
   color: var(--ag-ns-text-primary);
@@ -1019,7 +1019,7 @@ svg[hidden] {
 .ag-ns-group-title {
   margin: 0 0 8px 2px;
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
@@ -1118,7 +1118,7 @@ svg[hidden] {
 
 .ag-ns-row-title {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   line-height: 1.4;
   color: var(--ag-ns-text-primary);
 }
@@ -1272,7 +1272,7 @@ svg[hidden] {
 .ag-ns-seg-btn[data-glisse-hover="true"] {
   background: var(--ag-ns-glass-pill-bg);
   color: var(--ag-ns-glass-tab-text-active);
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   box-shadow: var(--ag-ns-glass-pill-shadow);
 }
 
@@ -1396,7 +1396,7 @@ svg[hidden] {
   gap: 5px;
   cursor: pointer;
   white-space: nowrap;
-  font-weight: 400;
+  font-weight: var(--ag-host-font-weight, 350);
   transition: background-color 130ms ease, border-color 130ms ease, filter 130ms ease;
 }
 

@@ -986,7 +986,7 @@
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
       font-size: 12px;
-      font-weight: 400;
+      font-weight: var(--ag-host-font-weight, 350);
       letter-spacing: -0.01em;
       gap: 4px;
       -webkit-app-region: no-drag;
@@ -1331,7 +1331,7 @@
 
     .quota-badge-val {
       font-size: 11.5px;
-      font-weight: 450;
+      font-weight: var(--ag-host-font-weight, 350);
       font-variant-numeric: tabular-nums;
       color: var(--ag-text-primary);
       white-space: nowrap;
@@ -1397,7 +1397,7 @@
 
     .quota-dual-line {
       font-size: 9px;
-      font-weight: 450;
+      font-weight: var(--ag-host-font-weight, 350);
       line-height: 1.05;
       white-space: nowrap;
       color: var(--ag-text-primary);
@@ -1405,7 +1405,7 @@
 
     .quota-dual-line.is-secondary {
       color: var(--ag-text-secondary);
-      font-weight: 400;
+      font-weight: var(--ag-host-font-weight, 350);
     }
 
     .quota-help-btn {
