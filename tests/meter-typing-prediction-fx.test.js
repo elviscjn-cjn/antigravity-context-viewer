@@ -560,7 +560,13 @@ test('1. typingPredictionFx 配置归一化、12 套色板与越界夹紧', () =
     beamAlpha: 0.78,
     particleDensity: 1.0,
     ghostOpacity: 0.78,
-    acceptSweep: true
+    acceptSweep: true,
+    predictBackend: 'host_account',
+    predictExternalModel: 'auto',
+    predictCustomBaseUrl: '',
+    predictCustomModel: '',
+    predictCustomApiKey: '',
+    predictStrictIsolation: true
   });
 
   // 越界上下限与非法类型夹紧
@@ -1013,7 +1019,7 @@ test('7. 设置页控件 HTML/CSS 规范、三语零括号与零原型路径泄�
 
   // 搜索索引条目结构完整性
   const entries = fxMod.buildTypingPredictionSearchEntries();
-  assert.equal(entries.length, 12, '应为全部设置行生成搜索索引条目（含启用智能续写预测）');
+  assert.equal(entries.length, 13, '应为全部设置行生成搜索索引条目（含启用智能续写预测与预测推理后端）');
   assert.equal(new Set(entries.map((e) => e.id)).size, entries.length, '搜索条目 ID 必须唯一');
 });
 
@@ -1173,7 +1179,13 @@ test('9. 后端持久化读写夹紧与渲染层接线完整性验证', () => {
       beamAlpha: 1.0,
       particleDensity: 0,
       ghostOpacity: 0.95,
-      acceptSweep: false
+      acceptSweep: false,
+      predictBackend: 'host_account',
+      predictExternalModel: 'auto',
+      predictCustomBaseUrl: '',
+      predictCustomModel: '',
+      predictCustomApiKey: '',
+      predictStrictIsolation: true
     });
 
     // null 重置回默认值
