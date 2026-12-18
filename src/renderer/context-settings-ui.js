@@ -5415,12 +5415,12 @@ svg[hidden] {
   // 透镜光学配方：对应 glisse --lg-glass-zoom / bend(<0 挤压) / dispersion / rim-shine 的语义
   var GLISSE_LENS_PROFILE = {
     dark: {
-      zoom: 1.32, squeeze: 1.6, dispersion: 0.025, bezel: 11, superellipse: 2.6,
+      zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6,
       filterTail: 'saturate(1.30) brightness(1.07) contrast(1.05)',
       rimShine: 0.82, rimEdge: [205, 225, 255, 0.30], trackShine: 0.34
     },
     light: {
-      zoom: 1.28, squeeze: 1.4, dispersion: 0.018, bezel: 11, superellipse: 2.6,
+      zoom: 1.28, squeeze: 1.4, dispersion: 0.035, bezel: 11, superellipse: 2.6,
       filterTail: 'saturate(1.45) brightness(1.03)',
       rimShine: 0.66, rimEdge: [15, 23, 42, 0.14], trackShine: 0.50
     }
@@ -5610,7 +5610,8 @@ svg[hidden] {
     var bezel = Math.max(4, Math.min(h * 0.5 * 0.8, Number(c.bezel) || 10));
     var squeeze = Math.min(Math.max(0, Number(c.squeeze) || 0), (bezel / 6.75) * 0.95);
     var dens = c.density > 0 ? c.density : 2;
-    var key = w + '|' + h + '|' + r + '|' + zoom.toFixed(3) + '|' + n + '|' + bezel.toFixed(2) + '|' + squeeze.toFixed(2) + '|' + dens;
+    var disp = Math.min(0.12, Math.max(0, Number(c.dispersion) || 0));
+    var key = w + '|' + h + '|' + r + '|' + zoom.toFixed(3) + '|' + n + '|' + bezel.toFixed(2) + '|' + squeeze.toFixed(2) + '|' + dens + '|' + disp.toFixed(3);
     var cached = _glisseMagMapCache.get(key);
     if (cached) {
       // LRU：命中即刷新访问顺序
@@ -5626,6 +5627,7 @@ svg[hidden] {
     var alpha = 1 - 1 / zoom;
     var dxs = new Float32Array(cols * rows);
     var dys = new Float32Array(cols * rows);
+    var ws = new Float32Array(cols * rows); // 色散边缘权重：斜面带内 (1-d/β)²，中心为 0
     var maxAbs = 0;
     var at = { distance: 0, x: 0, y: 0 };
 
@@ -5658,6 +5660,8 @@ svg[hidden] {
           ox += nx * squeeze * g;
           oy += ny * squeeze * g;
         }
+        var wEdge = depth < bezel ? (1 - depth / bezel) : 0;
+        ws[idx] = wEdge * wEdge;
         dxs[idx] = ox;
         dys[idx] = oy;
         var m = Math.max(Math.abs(ox), Math.abs(oy));
@@ -5665,18 +5669,26 @@ svg[hidden] {
       }
     }
 
-    var S = Math.max(0.5, maxAbs * 2 * 1.04);
-    var rgba = new Uint8ClampedArray(cols * rows * 4);
-    for (var j = 0; j < cols * rows; j++) {
-      var o = j * 4;
-      rgba[o] = Math.round((0.5 + dxs[j] / S) * 255);
-      rgba[o + 1] = Math.round((0.5 + dys[j] / S) * 255);
-      rgba[o + 2] = 128;
-      rgba[o + 3] = 255;
-    }
-    var url = glisseEncodeRgbaToPng(doc, cols, rows, rgba);
+    // 公共 scale 覆盖 R 通道 (1+δ) 的最大位移；三张图共享同一 scale，保证中心区三通道 100% 同位
+    var S = Math.max(0.5, maxAbs * 2 * (1 + disp) * 1.04);
+    var encodeMap = function (sign) {
+      var rgba = new Uint8ClampedArray(cols * rows * 4);
+      for (var j = 0; j < cols * rows; j++) {
+        var f = 1 + sign * disp * ws[j];
+        var o = j * 4;
+        rgba[o] = Math.round((0.5 + (dxs[j] * f) / S) * 255);
+        rgba[o + 1] = Math.round((0.5 + (dys[j] * f) / S) * 255);
+        rgba[o + 2] = 128;
+        rgba[o + 3] = 255;
+      }
+      return glisseEncodeRgbaToPng(doc, cols, rows, rgba);
+    };
+    var url = encodeMap(0);
     if (!url) return null;
-    var res = { url: url, scale: S, maxOffset: maxAbs, width: w, height: h, key: key };
+    var hasDisp = disp > 0.001;
+    var urlR = hasDisp ? (encodeMap(1) || url) : url;
+    var urlB = hasDisp ? (encodeMap(-1) || url) : url;
+    var res = { url: url, urlR: urlR, urlB: urlB, dispersion: disp, scale: S, maxOffset: maxAbs, width: w, height: h, key: key };
     _glisseMagMapCache.set(key, res);
     if (_glisseMagMapCache.size > GLISSE_FILTER_CACHE_MAX) {
       _glisseMagMapCache.delete(_glisseMagMapCache.keys().next().value);
@@ -6120,23 +6132,33 @@ svg[hidden] {
     }
     var S = map.scale;
     var disp = Math.min(0.12, Math.max(0, Number(cfg && cfg.dispersion) || 0));
-    if (disp <= 0.001) {
+    if (disp <= 0.001 || !map.urlR || !map.urlB || map.urlR === map.url) {
       filterEl.appendChild(createGlisseSvgEl(doc, 'feDisplacementMap', {
         in: srcIn, in2: 'map', scale: S.toFixed(3),
         xChannelSelector: 'R', yChannelSelector: 'G', result: 'out'
       }));
       return filterEl;
     }
-    // 三通道色散：中心位移 <1px 处色散不可见，仅边缘出现细腻彩边
+    // R / B 色散位移图（仅斜面带内与 G 不同），各自先合成到中性灰底
+    var extraMaps = [['map-r-raw', 'map-r', map.urlR], ['map-b-raw', 'map-b', map.urlB]];
+    for (var mi = 0; mi < extraMaps.length; mi++) {
+      filterEl.appendChild(createGlisseSvgEl(doc, 'feImage', {
+        href: extraMaps[mi][2], x: '0', y: '0', width: String(fw), height: String(fh),
+        preserveAspectRatio: 'none', result: extraMaps[mi][0]
+      }));
+      filterEl.appendChild(createGlisseSvgEl(doc, 'feComposite', {
+        in: extraMaps[mi][0], in2: 'neutral', operator: 'over', result: extraMaps[mi][1]
+      }));
+    }
     var channels = [
       '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.3333 0',
       '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0.3333 0',
       '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0.3333 0'
     ];
-    var scales = [S * (1 + disp), S, S * (1 - disp)];
+    var mapIns = ['map-r', 'map', 'map-b'];
     for (var ci = 0; ci < 3; ci++) {
       filterEl.appendChild(createGlisseSvgEl(doc, 'feDisplacementMap', {
-        in: srcIn, in2: 'map', scale: scales[ci].toFixed(3),
+        in: srcIn, in2: mapIns[ci], scale: S.toFixed(3),
         xChannelSelector: 'R', yChannelSelector: 'G', result: 'ray-' + ci
       }));
       filterEl.appendChild(createGlisseSvgEl(doc, 'feColorMatrix', {

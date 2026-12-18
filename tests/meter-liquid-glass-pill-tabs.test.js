@@ -2118,11 +2118,11 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
     ensureMagnifierFilter
   } = bindLiquidGlassPillTabs;
 
-  // §5.2 光学配方断言
-  assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须提升至 1.32');
-  assert.equal(LENS_PROFILE.dark.dispersion, 0.025, '深色色散系数必须下调至 0.025');
-  assert.equal(LENS_PROFILE.light.zoom, 1.28, '浅色放大倍率必须提升至 1.28');
-  assert.equal(LENS_PROFILE.light.dispersion, 0.018, '浅色色散系数必须下调至 0.018');
+  // §5.2 / R2-1 光学配方断言
+  assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须保持 1.32');
+  assert.equal(LENS_PROFILE.dark.dispersion, 0.05, 'R2-1：色散仅作用于边缘后，深色色散恢复至 0.05');
+  assert.equal(LENS_PROFILE.light.zoom, 1.28, '浅色放大倍率必须保持 1.28');
+  assert.equal(LENS_PROFILE.light.dispersion, 0.035, 'R2-1：色散仅作用于边缘后，浅色色散恢复至 0.035');
   assert.equal(FILTER_CACHE_MAX, 16, 'LRU 缓存上限必须为 16');
 
   // §5.1 resolveGlisseSurfaceColor：沿祖先链穿透透明元素与 ShadowRoot 宿主命中外层不透明底色
@@ -2215,7 +2215,7 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   const createdIds = [];
   for (let i = 0; i < 22; i++) {
     const id = ensureMagnifierFilter(fakeTrack, fakeDoc, 120 + i * 2, 34, 17, {
-      zoom: 1.32, squeeze: 1.6, dispersion: 0.025, bezel: 11, superellipse: 2.6, density: 1, surface: 'rgb(24, 24, 24)'
+      zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6, density: 1, surface: 'rgb(24, 24, 24)'
     });
     assert.ok(id && id.startsWith('ag-glisse-mag-'));
     createdIds.push(id);
@@ -2228,12 +2228,109 @@ test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、s
   const latestFilter = defsEl.querySelector('#' + createdIds[createdIds.length - 1]);
   assert.ok(latestFilter, '§5.5：最新创建的滤镜节点必须保留在 DOM 中');
 
-  // 验证最新滤镜内部包含 §5.1 的 surface feFlood + flat feComposite 且所有 feDisplacementMap 以 flat 为输入
+  // 验证最新滤镜内部包含 §5.1 的 surface feFlood + flat feComposite 与 R2-1 边缘加权色散三通道结构
   const surfaceFlood = latestFilter.children.find((c) => c.tagName === 'feFlood' && c.getAttribute('result') === 'surface');
   const flatComp = latestFilter.children.find((c) => c.tagName === 'feComposite' && c.getAttribute('result') === 'flat');
+  const mapRImg = latestFilter.children.find((c) => c.tagName === 'feImage' && c.getAttribute('result') === 'map-r-raw');
+  const mapBImg = latestFilter.children.find((c) => c.tagName === 'feImage' && c.getAttribute('result') === 'map-b-raw');
   const dispNodes = latestFilter.children.filter((c) => c.tagName === 'feDisplacementMap');
   assert.ok(surfaceFlood && surfaceFlood.getAttribute('flood-color') === 'rgb(24, 24, 24)' && surfaceFlood.getAttribute('flood-opacity') === '1', '§5.1：必须包含 flood-opacity=1 的 surface feFlood');
   assert.ok(flatComp && flatComp.getAttribute('in') === 'SourceGraphic' && flatComp.getAttribute('in2') === 'surface' && flatComp.getAttribute('operator') === 'over', '§5.1：必须先用 feComposite(over) 压平 SourceGraphic');
+  assert.ok(mapRImg, 'R2-1：必须存在 R 通道独立位移图 feImage[result="map-r-raw"]');
+  assert.ok(mapBImg, 'R2-1：必须存在 B 通道独立位移图 feImage[result="map-b-raw"]');
   assert.equal(dispNodes.length, 3, '三通道色散必须生成 3 个 feDisplacementMap');
   assert.ok(dispNodes.every((n) => n.getAttribute('in') === 'flat'), '§5.1：全部 feDisplacementMap 必须读取压平后的 flat');
+  assert.deepEqual(
+    dispNodes.map((n) => n.getAttribute('in2')),
+    ['map-r', 'map', 'map-b'],
+    'R2-1：三通道 feDisplacementMap 的 in2 必须依次为 map-r、map、map-b'
+  );
+  const dispScales = dispNodes.map((n) => n.getAttribute('scale'));
+  assert.equal(dispScales[0], dispScales[1], 'R2-1：R/G 通道必须共享同一公共 scale');
+  assert.equal(dispScales[1], dispScales[2], 'R2-1：G/B 通道必须共享同一公共 scale');
+});
+
+// =========================================================================
+// 回归单元测试 7：R2-1 边缘加权色散位移图逐字节同位性与边缘色散分离验证
+// =========================================================================
+test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字节相等、边缘 2px 斜面带 R/B 分离、dispersion=0 复用单图', () => {
+  const buildMagnifierMap = bindLiquidGlassPillTabs.buildMagnifierMap;
+  const capturedByUrl = new Map();
+  let seq = 0;
+  const fakeDoc = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      let imgData = null;
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            createImageData(w, h) {
+              return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+            },
+            putImageData(img) {
+              imgData = img;
+            }
+          };
+        },
+        toDataURL() {
+          const url = `data:image/png;base64,R2DISP_${++seq}`;
+          capturedByUrl.set(url, { cols: imgData.width, rows: imgData.height, rgba: new Uint8ClampedArray(imgData.data) });
+          return url;
+        }
+      };
+    }
+  };
+
+  // (1) dispersion = 0.05（深色配方）
+  const w = 144;
+  const h = 34;
+  const r = 17;
+  const mapDisp = buildMagnifierMap(fakeDoc, w, h, r, {
+    zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6, density: 2
+  });
+  assert.ok(mapDisp && mapDisp.url && mapDisp.urlR && mapDisp.urlB);
+  assert.notEqual(mapDisp.urlR, mapDisp.url, 'dispersion=0.05 时必须生成独立 R 通道位移图');
+  assert.notEqual(mapDisp.urlB, mapDisp.url, 'dispersion=0.05 时必须生成独立 B 通道位移图');
+
+  const imgG = capturedByUrl.get(mapDisp.url);
+  const imgR = capturedByUrl.get(mapDisp.urlR);
+  const imgB = capturedByUrl.get(mapDisp.urlB);
+  assert.ok(imgG && imgR && imgB);
+  const { cols, rows } = imgG;
+  const pxOf = (img, col, row) => {
+    const o = (row * cols + col) * 4;
+    return { r: img.rgba[o], g: img.rgba[o + 1] };
+  };
+
+  // 中心像素及 x = ±halfW / 3 处（depth >= bezel=11，wEdge=0）：三张图 R/G 逐字节相等
+  const midRow = Math.floor(rows * 0.5);
+  const centerCols = [
+    Math.floor(cols * 0.5),
+    Math.floor(cols * (0.5 - 1 / 6)), // x = -halfW / 3
+    Math.floor(cols * (0.5 + 1 / 6))  // x = +halfW / 3
+  ];
+  for (const col of centerCols) {
+    const gPx = pxOf(imgG, col, midRow);
+    const rPx = pxOf(imgR, col, midRow);
+    const bPx = pxOf(imgB, col, midRow);
+    assert.equal(rPx.r, gPx.r, `中心区 col=${col} R 图与 G 图 R 通道必须逐字节相等`);
+    assert.equal(bPx.r, gPx.r, `中心区 col=${col} B 图与 G 图 R 通道必须逐字节相等`);
+    assert.equal(rPx.g, gPx.g, `中心区 col=${col} R 图与 G 图 G 通道必须逐字节相等`);
+    assert.equal(bPx.g, gPx.g, `中心区 col=${col} B 图与 G 图 G 通道必须逐字节相等`);
+  }
+
+  // 离右边缘 2px 的斜面带像素（depth ≈ 2 < bezel=11）：R 图与 B 图的 R 通道值必须不相等
+  const edgeCol = cols - Math.round(2 * 2) - 1; // density=2 → 距右缘约 2.25px
+  const rEdge = pxOf(imgR, edgeCol, midRow);
+  const bEdge = pxOf(imgB, edgeCol, midRow);
+  assert.notEqual(rEdge.r, bEdge.r, `距边缘 2px 斜面带 col=${edgeCol} 处 R 图与 B 图必须产生真实色散分离, R=${rEdge.r}, B=${bEdge.r}`);
+
+  // (2) dispersion = 0 时 urlR === url && urlB === url
+  const mapZero = buildMagnifierMap(fakeDoc, w, h, r, {
+    zoom: 1.32, squeeze: 1.6, dispersion: 0, bezel: 11, superellipse: 2.6, density: 2
+  });
+  assert.equal(mapZero.urlR, mapZero.url, 'dispersion=0 时 urlR 必须复用 url');
+  assert.equal(mapZero.urlB, mapZero.url, 'dispersion=0 时 urlB 必须复用 url');
 });
