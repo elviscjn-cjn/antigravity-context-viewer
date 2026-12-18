@@ -20647,7 +20647,10 @@
   const onNextPromptToggle = (e) => {
     const chk = el('chk-next-prompt-enabled');
     const next = e?.target ? Boolean(e.target.checked) : (chk ? Boolean(chk.checked) : nextPromptEnabled);
-    if (next && !directBackupAccountQuotaQueryEnabled) {
+    const touchesGoogle = typeof doesPredictionTouchGoogleDirectApiNow === 'function'
+      ? doesPredictionTouchGoogleDirectApiNow()
+      : true;
+    if (next && touchesGoogle && !directBackupAccountQuotaQueryEnabled) {
       if (chk) chk.checked = false;
       openTopLayerDirectApiModal({
         mode: 'next_prompt_confirm',
@@ -40929,8 +40932,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           applyComposerGlowConfig(savedComposerGlow, { persist: false, broadcast: false, fromHostRestore: true });
         }
         const savedTypingPredictionFx = settingsRes.typingPredictionFx || settingsRes.uiPreferences?.typingPredictionFx;
-        if (savedTypingPredictionFx && typeof applyTypingPredictionFxConfig === 'function' && typingPredictionFxUserEditSeq === 0) {
-          applyTypingPredictionFxConfig(savedTypingPredictionFx, { persist: false, broadcast: false, fromHostRestore: true });
+        if (savedTypingPredictionFx && typeof applyTypingPredictionFxConfig === 'function') {
+          if (typingPredictionFxUserEditSeq === 0) {
+            applyTypingPredictionFxConfig(savedTypingPredictionFx, { persist: false, broadcast: false, fromHostRestore: true });
+          } else if (
+            typeof savedTypingPredictionFx.predictCustomApiKey === 'string'
+            && savedTypingPredictionFx.predictCustomApiKey
+            && !typingPredictionFxConfig.predictCustomApiKey
+          ) {
+            typingPredictionFxConfig = normalizeTypingPredictionFxLocal({
+              ...typingPredictionFxConfig,
+              predictCustomApiKey: savedTypingPredictionFx.predictCustomApiKey
+            });
+          }
         }
         const savedDynamicBg = settingsRes.dynamicBg || settingsRes.uiPreferences?.dynamicBg;
         if (savedDynamicBg && typeof applyDynamicBgConfig === 'function' && dynamicBgUserEditSeq === 0) {
@@ -42415,9 +42429,30 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         beamAlpha: 0.78,
         particleDensity: 1.0,
         ghostOpacity: 0.78,
-        acceptSweep: true
+        acceptSweep: true,
+        predictBackend: 'host_account',
+        predictExternalModel: 'auto',
+        predictCustomBaseUrl: '',
+        predictCustomModel: '',
+        predictCustomApiKey: '',
+        predictStrictIsolation: true
       }
   );
+  const stripTypingPredictionFxSecretsForLocal = (cfg) => {
+    if (typeof TYPING_PREDICTION_FX_MOD?.stripTypingPredictionFxSecrets === 'function') {
+      return TYPING_PREDICTION_FX_MOD.stripTypingPredictionFxSecrets(cfg);
+    }
+    const copy = { ...(cfg && typeof cfg === 'object' ? cfg : {}) };
+    delete copy.predictCustomApiKey;
+    return copy;
+  };
+  const doesPredictionTouchGoogleDirectApiNow = () => {
+    const backend = typingPredictionFxConfig?.predictBackend || 'host_account';
+    const strict = typingPredictionFxConfig?.predictStrictIsolation !== false;
+    if (backend === 'local_only') return false;
+    if ((backend === 'external_models' || backend === 'custom_endpoint') && strict) return false;
+    return true;
+  };
   const TYPING_PREDICTOR_MOD = (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictor)
     || (typeof window !== 'undefined' && window.AGTypingPredictor)
     || null;
@@ -42455,7 +42490,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const snapshot = normalizeTypingPredictionFxLocal(typingPredictionFxConfig);
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(snapshot));
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(stripTypingPredictionFxSecretsForLocal(snapshot)));
       }
     } catch { }
     if (typeof window?.contextMeterAPI?.saveSettings === 'function' || hasLiveHttpBridge()) {
@@ -42476,16 +42511,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function applyTypingPredictionFxConfig(nextRaw, opts = {}) {
     const isPatch = opts.isPatch === true;
-    const merged = isPatch
+    const prevKey = typeof typingPredictionFxConfig?.predictCustomApiKey === 'string'
+      ? typingPredictionFxConfig.predictCustomApiKey
+      : '';
+    const prevBackend = typingPredictionFxConfig?.predictBackend || 'host_account';
+    let merged = isPatch
       ? { ...typingPredictionFxConfig, ...(nextRaw && typeof nextRaw === 'object' ? nextRaw : {}) }
-      : nextRaw;
+      : (nextRaw && typeof nextRaw === 'object' ? { ...nextRaw } : nextRaw);
+    // 跨视图同步副本不含明文 predictCustomApiKey 时，保留当前进程内存中的密钥，避免被空值冲掉
+    if (
+      opts.fromCrossView === true
+      && merged
+      && typeof merged === 'object'
+      && !Object.prototype.hasOwnProperty.call(merged, 'predictCustomApiKey')
+      && prevKey
+    ) {
+      merged.predictCustomApiKey = prevKey;
+    }
+    const touchedApiKey = Boolean(
+      nextRaw
+      && typeof nextRaw === 'object'
+      && Object.prototype.hasOwnProperty.call(nextRaw, 'predictCustomApiKey')
+    );
     typingPredictionFxConfig = normalizeTypingPredictionFxLocal(merged);
     if (!opts.fromHostRestore && !opts.fromCrossView) {
       typingPredictionFxUserEditSeq += 1;
     }
+    const safeLocalCopy = stripTypingPredictionFxSecretsForLocal(typingPredictionFxConfig);
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(typingPredictionFxConfig));
+        localStorage.setItem(TYPING_PREDICTION_FX_LOCAL_KEY, JSON.stringify(safeLocalCopy));
       }
     } catch { }
     try {
@@ -42507,6 +42562,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (typingPredictorCtrl && typeof typingPredictorCtrl.setEnabled === 'function') {
           typingPredictorCtrl.setEnabled(typingPredictionFxConfig.predictEnabled === true);
         }
+        if (typingPredictorCtrl && typeof typingPredictorCtrl.setPredictBackend === 'function') {
+          typingPredictorCtrl.setPredictBackend(typingPredictionFxConfig.predictBackend || 'host_account');
+        }
       }
     } else {
       try { typingPredictorCtrl?.dispose?.(); } catch { }
@@ -42514,13 +42572,16 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { typingPredictionFxCtrl?.dispose?.(); } catch { }
       typingPredictionFxCtrl = null;
     }
+    if (prevBackend !== typingPredictionFxConfig.predictBackend && typingPredictionFxConfig.predictBackend === 'local_only') {
+      try { if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggestion(true); } catch { }
+    }
     if (opts.broadcast !== false) {
       try {
-        typingPredictionFxChannel?.postMessage?.({ type: 'typingPredictionFxUpdate', config: typingPredictionFxConfig });
+        typingPredictionFxChannel?.postMessage?.({ type: 'typingPredictionFxUpdate', config: safeLocalCopy });
       } catch { }
     }
     if (opts.persist !== false) {
-      if (opts.immediatePersist === true) {
+      if (opts.immediatePersist === true || touchedApiKey) {
         void flushPersistTypingPredictionFxNow();
       } else {
         schedulePersistTypingPredictionFx();
@@ -42534,8 +42595,20 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const defCfg = typeof TYPING_PREDICTION_FX_MOD?.createDefaultTypingPredictionFxConfig === 'function'
       ? TYPING_PREDICTION_FX_MOD.createDefaultTypingPredictionFxConfig()
       : normalizeTypingPredictionFxLocal(null);
+    // 仅重置打字预测光效视觉参数，保留用户已配置的推理后端与 Ollama / 自定义端点信息
+    const preservedBackendCfg = {
+      ...defCfg,
+      predictBackend: typingPredictionFxConfig?.predictBackend || defCfg.predictBackend,
+      predictExternalModel: typingPredictionFxConfig?.predictExternalModel || defCfg.predictExternalModel,
+      predictCustomBaseUrl: typingPredictionFxConfig?.predictCustomBaseUrl || '',
+      predictCustomModel: typingPredictionFxConfig?.predictCustomModel || '',
+      predictCustomApiKey: typingPredictionFxConfig?.predictCustomApiKey || '',
+      predictStrictIsolation: typeof typingPredictionFxConfig?.predictStrictIsolation === 'boolean'
+        ? typingPredictionFxConfig.predictStrictIsolation
+        : defCfg.predictStrictIsolation
+    };
     showNativeSettingsToast(t('typingPredictionFx.reset.done'));
-    return applyTypingPredictionFxConfig(defCfg, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
+    return applyTypingPredictionFxConfig(preservedBackendCfg, { isPatch: false, persist: true, immediatePersist: true, broadcast: true });
   }
 
   function onTypingPredictionFxStorageSync(ev) {
@@ -42592,6 +42665,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         getProjectKey: (ed) => (typeof resolveComposerSessionScope === 'function' ? (resolveComposerSessionScope(ed)?.projectKey || '') : ''),
         getRecentTurns: (ed) => (typeof extractRecentTurnsFromActiveSession === 'function' ? extractRecentTurnsFromActiveSession({ editorEl: ed || null }) : []),
         getModelAlias: () => (typeof resolveNextPromptModelAlias === 'function' ? resolveNextPromptModelAlias() : undefined),
+        getPredictBackend: () => typingPredictionFxConfig?.predictBackend || 'host_account',
         isHostBusy: () => Boolean(
           state.livePendingRequest
           || state.compacting
@@ -45825,7 +45899,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'directBackupAccountQuotaQueryEnabled') {
           const nextDirect = Boolean(value);
           setAutoQuotaSettingsUnified({ directBackupAccountQuotaQueryEnabled: nextDirect }, { persist: true });
-          if (!nextDirect && nextPromptEnabled) {
+          if (!nextDirect && nextPromptEnabled && doesPredictionTouchGoogleDirectApiNow()) {
             void setNextPromptEnabledState(false, { persist: true });
             showNativeSettingsToast(t('ns.directBackupQuota.disabledNextPromptNotice'));
           }
@@ -46188,7 +46262,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         if (key === 'showTurnFooter') { onShowTurnFooterToggle({ target: { checked: Boolean(value) } }); return; }
         if (key === 'nextPromptEnabled') {
           const nextVal = Boolean(value);
-          if (nextVal && !directBackupAccountQuotaQueryEnabled) {
+          if (nextVal && doesPredictionTouchGoogleDirectApiNow() && !directBackupAccountQuotaQueryEnabled) {
             openTopLayerDirectApiModal({
               mode: 'next_prompt_confirm',
               onConfirm: () => {

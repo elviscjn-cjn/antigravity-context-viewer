@@ -1428,6 +1428,12 @@
       return typingPredictorCtrl.notifyTurnCompleted({ source: opts.source });
     }
     if (!nextPromptEnabled && opts.force !== true) return { skipped: true, reason: 'disabled' };
+    const activePredictBackend = (typeof typingPredictionFxConfig !== 'undefined' && typingPredictionFxConfig && typeof typingPredictionFxConfig.predictBackend === 'string')
+      ? typingPredictionFxConfig.predictBackend
+      : 'host_account';
+    if (activePredictBackend === 'local_only' && opts.force !== true) {
+      return { ok: true, skipped: true, reason: 'local_only_mode' };
+    }
     const initialRoute = opts.routeId || state.route || null;
     const composer = opts.composer || findActiveVisibleComposer(initialRoute);
     if (!composer) return { skipped: true, reason: 'no_composer' };

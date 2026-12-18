@@ -1172,6 +1172,14 @@
     const getModelAlias = typeof options.getModelAlias === 'function' ? options.getModelAlias : () => undefined;
     const isHostBusy = typeof options.isHostBusy === 'function' ? options.isHostBusy : () => false;
     const getFxController = typeof options.getFxController === 'function' ? options.getFxController : () => null;
+    const getPredictBackend = typeof options.getPredictBackend === 'function' ? options.getPredictBackend : null;
+    let predictBackendOverride = typeof options.predictBackend === 'string' && options.predictBackend.trim()
+      ? options.predictBackend.trim()
+      : null;
+    const resolvePredictBackend = () => {
+      const raw = predictBackendOverride || (getPredictBackend ? getPredictBackend() : '') || 'host_account';
+      return String(raw || 'host_account').trim() || 'host_account';
+    };
     const requestPrediction = typeof options.requestPrediction === 'function' ? options.requestPrediction : null;
     const onPredictionChange = typeof options.onPredictionChange === 'function' ? options.onPredictionChange : null;
 
@@ -1431,6 +1439,10 @@
     }
 
     async function runPredictionRequest(editorEl, mode, draftPrefix, triggerSource = 'typing') {
+      if (resolvePredictBackend() === 'local_only') {
+        pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: 'local_only_mode' });
+        return { ok: true, skipped: true, reason: 'local_only_mode' };
+      }
       const gate = canRunAiRequest(editorEl);
       if (!gate.ok) {
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: gate.reason });
@@ -1659,9 +1671,12 @@
         return;
       }
 
-      // 场景 B：空框聚焦/清空时走空框追问预测（带防抖）
+      // 场景 B：空框聚焦/清空时走空框追问预测（带防抖；仅本地补全模式直接返回 0 请求）
       if (draft.trim() === '') {
         clearActiveSuggestion({ abort: true, cancelTimer: false, reason: 'empty_draft' });
+        if (resolvePredictBackend() === 'local_only') {
+          return;
+        }
         debounceTimer = setTimeoutFn(() => {
           debounceTimer = null;
           void runPredictionRequest(editorEl, 'followup', '', triggerSource);
@@ -1722,6 +1737,11 @@
           latencyMs: Math.max(0, nowFn() - tLocalStart),
           suggestionChars: localHit.suggestion.length
         });
+      }
+
+      // 仅本地补全模式：完成第 1 层本地瞬时前缀补全后立即短路，不启动第 2 层 AI 续写定时器（0 网络请求）
+      if (resolvePredictBackend() === 'local_only') {
+        return;
       }
 
       // 第 2 层：停顿约 350ms 后发起 AI 上下文续写（如本地命中仍可被更贴合上下文的 AI 续写覆盖）
@@ -2082,8 +2102,27 @@
       return enabled;
     }
 
+    function setPredictBackend(nextBackend) {
+      const norm = typeof nextBackend === 'string' && nextBackend.trim() ? nextBackend.trim() : null;
+      const prev = resolvePredictBackend();
+      predictBackendOverride = norm;
+      const cur = resolvePredictBackend();
+      if (cur !== prev) {
+        cache.clear();
+        if (cur === 'local_only') {
+          cancelDebounce();
+          abortInFlight('local_only_mode');
+          if (activeState.mode === 'followup' || activeState.source === 'ai' || activeState.source === 'cache') {
+            clearActiveSuggestion({ abort: false, cancelTimer: false, reason: 'local_only_mode' });
+          }
+        }
+      }
+      return cur;
+    }
+
     function notifyTurnCompleted(opts = {}) {
       if (disposed || !started || !enabled) return Promise.resolve({ skipped: true, reason: 'disabled' });
+      if (resolvePredictBackend() === 'local_only') return Promise.resolve({ ok: true, skipped: true, reason: 'local_only_mode' });
       if (doc?.hidden || isComposing || isHostBusy()) return Promise.resolve({ skipped: true, reason: 'busy_or_hidden' });
       const ed = opts.editorEl || findFocusedOrVisibleChatEditor();
       if (!ed) return Promise.resolve({ skipped: true, reason: 'no_editor' });
@@ -2110,6 +2149,8 @@
       mount,
       dispose,
       setEnabled,
+      setPredictBackend,
+      getPredictBackend: resolvePredictBackend,
       isEnabled: () => enabled && started && !disposed,
       notifyTurnCompleted,
       notifyHostStreamingStart,

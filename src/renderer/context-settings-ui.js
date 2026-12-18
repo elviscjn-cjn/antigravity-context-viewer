@@ -9,6 +9,7 @@
 const {
   buildNativeSettingsPageCss,
   buildNativeSettingsPageHtml,
+  doesPredictionTouchGoogleDirectApi,
   initContextSettingsUI,
   renderContextSettingsUI,
   buildCompactionProgressPageHtml,
@@ -34,6 +35,25 @@ const {
   matchPluginSettingsSearch
 } = (function () {
   'use strict';
+
+  /**
+   * 判断当前预测推理后端配置是否会触碰 Google 内部直连接口：
+   * - 仅本地补全 (local_only) -> 0 请求，不触碰；
+   * - 模型提供方 (external_models) 或自定义端点 (custom_endpoint) 且开启严格隔离 (predictStrictIsolation !== false) -> 不触碰；
+   * - 其余情况（主账号或关闭严格隔离）-> 会触碰 Google 直连接口。
+   */
+  function doesPredictionTouchGoogleDirectApi(settings) {
+    var tfx = (settings && typeof settings === 'object' && settings.typingPredictionFx && typeof settings.typingPredictionFx === 'object')
+      ? settings.typingPredictionFx
+      : {};
+    var backend = (typeof tfx.predictBackend === 'string' && tfx.predictBackend.trim())
+      ? tfx.predictBackend.trim()
+      : 'host_account';
+    var strict = tfx.predictStrictIsolation !== false;
+    if (backend === 'local_only') return false;
+    if ((backend === 'external_models' || backend === 'custom_endpoint') && strict) return false;
+    return true;
+  }
 
   function resolveTypingPredictionFxHelper() {
     if (typeof globalThis !== 'undefined' && globalThis.AGTypingPredictionFx) return globalThis.AGTypingPredictionFx;
@@ -7736,7 +7756,7 @@ svg[hidden] {
           var nextVal = sw.getAttribute('aria-checked') !== 'true';
           if (key === 'nextPromptEnabled' && nextVal) {
             var lastSettings = container._agNsLastSettings || {};
-            if (lastSettings.directBackupAccountQuotaQueryEnabled !== true) {
+            if (doesPredictionTouchGoogleDirectApi(lastSettings) && lastSettings.directBackupAccountQuotaQueryEnabled !== true) {
               var nsDqModal = byId(root, 'ag-ns-direct-query-confirm');
               if (nsDqModal) {
                 nsDqModal._agLastTrigger = sw;
@@ -8187,7 +8207,25 @@ svg[hidden] {
           } else if (typeof cbs.onAction === 'function') {
             cbs.onAction('resetTypingPredictionFx', null);
           }
-        }
+        },
+        loadExternalModels: typeof cbs.loadExternalModels === 'function'
+          ? cbs.loadExternalModels
+          : function () {
+            if (typeof callCustomModelsBackend === 'function') {
+              return callCustomModelsBackend({ action: 'get' });
+            }
+            return Promise.resolve(null);
+          },
+        onOpenModelsPage: typeof cbs.onOpenModelsPage === 'function'
+          ? cbs.onOpenModelsPage
+          : function () {
+            var navBtn = (typeof document !== 'undefined' && document.getElementById)
+              ? document.getElementById('ag-cm-host-settings-models-nav')
+              : null;
+            if (navBtn && typeof navBtn.click === 'function') {
+              navBtn.click();
+            }
+          }
       });
     }
 
@@ -8351,7 +8389,7 @@ svg[hidden] {
       var swKey = sw.getAttribute('data-ag-ns-switch');
       var fb = swFbMap[swKey] || null;
       var isOn = Boolean(settings[swKey]);
-      if (swKey === 'nextPromptEnabled' && settings.directBackupAccountQuotaQueryEnabled === false) {
+      if (swKey === 'nextPromptEnabled' && doesPredictionTouchGoogleDirectApi(settings) && settings.directBackupAccountQuotaQueryEnabled === false) {
         isOn = false;
       }
       var isBusy = Boolean(fb && fb.busy);
@@ -9131,7 +9169,8 @@ svg[hidden] {
       tfxHelper.renderTypingPredictionSettings(root, settings.typingPredictionFx, {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         t: resolvedT,
-        isLightTheme: resolvedLightTheme
+        isLightTheme: resolvedLightTheme,
+        ...(Array.isArray(data.externalModelsList) ? { externalModelsList: data.externalModelsList } : {})
       });
     }
 
@@ -15155,6 +15194,7 @@ svg[hidden] {
   return {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
+    doesPredictionTouchGoogleDirectApi,
     initContextSettingsUI,
     renderContextSettingsUI,
     buildCompactionProgressPageHtml,
@@ -15184,6 +15224,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     buildNativeSettingsPageCss,
     buildNativeSettingsPageHtml,
+    doesPredictionTouchGoogleDirectApi,
     initContextSettingsUI,
     renderContextSettingsUI,
     buildCompactionProgressPageHtml,
