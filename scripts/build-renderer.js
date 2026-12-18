@@ -187,18 +187,26 @@ function buildRenderer(options = {}) {
   const fullSessionPanel = readOptionalRendererModule('full-session-panel.js');
   let compactRightPane = readOptionalRendererModule('compact-right-pane.js');
   if (compactRightPane) {
-    const readLogoDataUri = (fileName) => {
+    const readInlineAssetDataUri = (fileName, mimeType = 'image/png') => {
       const p1 = path.join(effSrcDir, 'assets', fileName);
       const p2 = path.join(srcDir, 'assets', fileName);
       const target = fs.existsSync(p1) ? p1 : (fs.existsSync(p2) ? p2 : null);
       if (!target) return '';
-      return `data:image/png;base64,${fs.readFileSync(target).toString('base64')}`;
+      return `data:${mimeType};base64,${fs.readFileSync(target).toString('base64')}`;
     };
-    const darkLogoUri = readLogoDataUri('brand-logo-dark-48.png');
-    const lightLogoUri = readLogoDataUri('brand-logo-light-48.png');
+    const darkLogoUri = readInlineAssetDataUri('brand-logo-dark-48.png', 'image/png');
+    const lightLogoUri = readInlineAssetDataUri('brand-logo-light-48.png', 'image/png');
+    const showcaseCompactDarkUri = readInlineAssetDataUri('showcase-compact-dark.webp', 'image/webp');
+    const showcaseCompactLightUri = readInlineAssetDataUri('showcase-compact-light.webp', 'image/webp');
+    const showcaseFullDarkUri = readInlineAssetDataUri('showcase-full-dark.webp', 'image/webp');
+    const showcaseFullLightUri = readInlineAssetDataUri('showcase-full-light.webp', 'image/webp');
     compactRightPane = compactRightPane
       .replace("/* @INSERT_BRAND_LOGO_DARK */ ''", () => JSON.stringify(darkLogoUri))
-      .replace("/* @INSERT_BRAND_LOGO_LIGHT */ ''", () => JSON.stringify(lightLogoUri));
+      .replace("/* @INSERT_BRAND_LOGO_LIGHT */ ''", () => JSON.stringify(lightLogoUri))
+      .replace("/* @INSERT_SHOWCASE_COMPACT_DARK */ ''", () => JSON.stringify(showcaseCompactDarkUri))
+      .replace("/* @INSERT_SHOWCASE_COMPACT_LIGHT */ ''", () => JSON.stringify(showcaseCompactLightUri))
+      .replace("/* @INSERT_SHOWCASE_FULL_DARK */ ''", () => JSON.stringify(showcaseFullDarkUri))
+      .replace("/* @INSERT_SHOWCASE_FULL_LIGHT */ ''", () => JSON.stringify(showcaseFullLightUri));
   }
   const ctxBreakdown = readOptionalRendererModule('ctx-breakdown.js');
   const planPageRedesign = readOptionalRendererModule('plan-page-redesign.js');

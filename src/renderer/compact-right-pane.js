@@ -48,9 +48,50 @@
     light: /* @INSERT_BRAND_LOGO_LIGHT */ ''
   });
 
+  // 双模式对比弹窗真机实拍截图（构建时由 build-renderer.js 自动内联 16:9 WebP Data URI）
+  const SHOWCASE_PREVIEW_DATA_URIS = Object.freeze({
+    compact: Object.freeze({
+      dark: /* @INSERT_SHOWCASE_COMPACT_DARK */ '',
+      light: /* @INSERT_SHOWCASE_COMPACT_LIGHT */ ''
+    }),
+    full: Object.freeze({
+      dark: /* @INSERT_SHOWCASE_FULL_DARK */ '',
+      light: /* @INSERT_SHOWCASE_FULL_LIGHT */ ''
+    })
+  });
+  const _showcaseRuntimeDataUriCache = new Map();
+
   function getBrandLogoDataUri(theme = 'dark') {
     const isLight = String(theme || '').toLowerCase() === 'light';
     return isLight ? (BRAND_LOGO_DATA_URIS.light || BRAND_LOGO_DATA_URIS.dark || '') : (BRAND_LOGO_DATA_URIS.dark || BRAND_LOGO_DATA_URIS.light || '');
+  }
+
+  function resolveShowcasePreviewSrc(modeKey = 'compact', theme = 'dark') {
+    const mode = modeKey === 'compact' ? 'compact' : 'full';
+    const th = String(theme || '').toLowerCase() === 'light' ? 'light' : 'dark';
+    const inlineUri = SHOWCASE_PREVIEW_DATA_URIS[mode]?.[th] || '';
+    if (inlineUri) return inlineUri;
+
+    const cacheKey = `${mode}:${th}`;
+    if (_showcaseRuntimeDataUriCache.has(cacheKey)) {
+      return _showcaseRuntimeDataUriCache.get(cacheKey);
+    }
+    // 未经 build-renderer.js 打包的纯 Node 测试环境下，按需从本地 assets 目录动态读取 WebP
+    if (typeof require === 'function' && typeof __dirname === 'string') {
+      try {
+        const fsMod = require('fs');
+        const pathMod = require('path');
+        const fileName = `showcase-${mode}-${th}.webp`;
+        const assetPath = pathMod.join(__dirname, 'assets', fileName);
+        if (fsMod.existsSync(assetPath)) {
+          const uri = `data:image/webp;base64,${fsMod.readFileSync(assetPath).toString('base64')}`;
+          _showcaseRuntimeDataUriCache.set(cacheKey, uri);
+          return uri;
+        }
+      } catch { }
+    }
+    const fallbackInline = SHOWCASE_PREVIEW_DATA_URIS[mode]?.[th === 'light' ? 'dark' : 'light'] || '';
+    return fallbackInline;
   }
 
   // 中性炭灰底与语义配色（深/浅双主题可读）
@@ -9047,18 +9088,148 @@
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 9;
-      border-radius: 8px;
+      border-radius: 9px;
       overflow: hidden;
       border: 1px solid var(--ag-dms-border);
       background: #14161b;
+      cursor: zoom-in;
+      user-select: none;
     }
     #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] .ag-dms-preview {
       background: #eef1f6;
     }
-    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview svg {
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:focus-visible {
+      outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 2px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+      transition: transform 180ms ease-out;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:hover .ag-dms-preview-img {
+      transform: scale(1.015);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview-zoom-hint {
+      position: absolute;
+      inset-inline-end: 8px;
+      bottom: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 17, 22, 0.72);
+      color: #f4f4f5;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms ease;
+    }
+    #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] .ag-dms-preview-zoom-hint {
+      background: rgba(255, 255, 255, 0.88);
+      color: #18181b;
+      border-color: rgba(15, 23, 42, 0.14);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:hover .ag-dms-preview-zoom-hint,
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:focus-visible .ag-dms-preview-zoom-hint {
+      opacity: 1;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview svg:not(.ag-dms-zoom-ico) {
       width: 100%;
       height: 100%;
       display: block;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(6, 8, 12, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      cursor: zoom-out;
+    }
+    #${DUAL_MODE_SHOWCASE_ID}[data-theme="light"] .ag-dms-lightbox {
+      background: rgba(15, 23, 42, 0.56);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-stage {
+      position: relative;
+      max-width: min(1120px, calc(100vw - 48px));
+      max-height: calc(100vh - 64px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 13px;
+      background: var(--ag-dms-bg);
+      border: 1px solid var(--ag-dms-border);
+      box-shadow: var(--ag-dms-shadow);
+      cursor: default;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 2px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ag-dms-fg);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-close {
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--ag-dms-border);
+      background: var(--ag-dms-btn-bg);
+      color: var(--ag-dms-sub);
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-close:hover {
+      color: var(--ag-dms-fg);
+      border-color: var(--ag-dms-border-strong);
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-close:focus-visible {
+      color: var(--ag-dms-fg);
+      outline: 2px solid var(--ag-host-accent, var(--primary, #3274f6));
+      outline-offset: 2px;
+    }
+    #${DUAL_MODE_SHOWCASE_ID} .ag-dms-lightbox-img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 138px);
+      width: auto;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--ag-dms-border);
+      object-fit: contain;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview-img,
+      #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview-zoom-hint {
+        transition: none !important;
+      }
+      #${DUAL_MODE_SHOWCASE_ID} .ag-dms-preview:hover .ag-dms-preview-img {
+        transform: none !important;
+      }
     }
     #${DUAL_MODE_SHOWCASE_ID} .ag-dms-card-head {
       display: flex;
@@ -9327,12 +9498,94 @@
   function createDualModeShowcaseController(opts = {}) {
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     let overlayEl = null;
+    let lightboxEl = null;
+    let lightboxTriggerEl = null;
     let disposed = false;
     let visible = false;
     let activeForce = false;
     let lastSig = '';
     let prevFocusEl = null;
     const activeListeners = new Set();
+
+    function closeLightbox(restoreFocus = true) {
+      if (lightboxEl) {
+        try { lightboxEl.remove(); } catch { }
+        lightboxEl = null;
+      }
+      const trigger = lightboxTriggerEl;
+      lightboxTriggerEl = null;
+      if (restoreFocus && trigger && trigger.isConnected !== false && typeof trigger.focus === 'function') {
+        try { trigger.focus({ preventScroll: true }); } catch {
+          try { trigger.focus(); } catch { }
+        }
+      }
+    }
+
+    function openLightbox(modeKey, theme, titleText, closeAria, triggerEl) {
+      if (!overlayEl || !overlayEl.isConnected) return;
+      const src = resolveShowcasePreviewSrc(modeKey, theme);
+      if (!src) return;
+      closeLightbox(false);
+      lightboxTriggerEl = triggerEl || null;
+
+      const lb = doc.createElement('div');
+      lb.className = 'ag-dms-lightbox';
+      lb.setAttribute('data-testid', 'ag-dual-mode-lightbox');
+      lb.setAttribute('data-mode', modeKey === 'compact' ? 'compact' : 'full');
+      lb.setAttribute('role', 'dialog');
+      lb.setAttribute('aria-modal', 'true');
+      lb.setAttribute('aria-label', titleText || '');
+
+      const stage = doc.createElement('div');
+      stage.className = 'ag-dms-lightbox-stage';
+      stage.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+      });
+
+      const bar = doc.createElement('div');
+      bar.className = 'ag-dms-lightbox-bar';
+      const ttl = doc.createElement('span');
+      ttl.className = 'ag-dms-lightbox-title';
+      ttl.textContent = String(titleText || '');
+      bar.appendChild(ttl);
+
+      const lbClose = doc.createElement('button');
+      lbClose.type = 'button';
+      lbClose.className = 'ag-dms-lightbox-close';
+      lbClose.textContent = '×';
+      lbClose.setAttribute('data-testid', 'ag-dual-mode-lightbox-close');
+      lbClose.setAttribute('aria-label', String(closeAria || '关闭'));
+      lbClose.title = String(closeAria || '关闭');
+      lbClose.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        closeLightbox(true);
+      });
+      bar.appendChild(lbClose);
+      stage.appendChild(bar);
+
+      const bigImg = doc.createElement('img');
+      bigImg.className = 'ag-dms-lightbox-img';
+      bigImg.src = src;
+      bigImg.alt = String(titleText || '');
+      bigImg.draggable = false;
+      bigImg.decoding = 'async';
+      bigImg.setAttribute('data-testid', 'ag-dual-mode-lightbox-img');
+      stage.appendChild(bigImg);
+
+      lb.appendChild(stage);
+      lb.addEventListener('click', (ev) => {
+        ev?.stopPropagation?.();
+        if (ev?.target === lb) closeLightbox(true);
+      });
+
+      overlayEl.appendChild(lb);
+      lightboxEl = lb;
+      if (typeof lbClose.focus === 'function') {
+        try { lbClose.focus({ preventScroll: true }); } catch {
+          try { lbClose.focus(); } catch { }
+        }
+      }
+    }
 
     function getDialogFocusables() {
       if (!overlayEl || typeof overlayEl.querySelectorAll !== 'function') return [];
@@ -9378,6 +9631,7 @@
     }
 
     function unmount(restoreFocus = false) {
+      closeLightbox(false);
       clearListeners();
       visible = false;
       activeForce = false;
@@ -9450,6 +9704,10 @@
           if (ev?.key === 'Escape') {
             ev?.preventDefault?.();
             ev?.stopPropagation?.();
+            if (lightboxEl && lightboxEl.isConnected !== false) {
+              closeLightbox(true);
+              return;
+            }
             close('escape');
             return;
           }
@@ -9522,7 +9780,62 @@
         card.setAttribute('data-testid', isCompact ? 'ag-dual-mode-card-compact' : 'ag-dual-mode-card-full');
 
         const preview = mk('div', 'ag-dms-preview');
-        preview.appendChild(buildDualModePreviewSvg(doc, modeKey, theme));
+        const previewAlt = isCompact ? copy.showcaseCompactTitle : copy.showcaseFullTitle;
+        const previewSrc = resolveShowcasePreviewSrc(modeKey, theme);
+        preview.setAttribute('role', 'button');
+        preview.setAttribute('tabindex', '0');
+        preview.setAttribute('aria-label', previewAlt);
+        preview.setAttribute('data-testid', isCompact ? 'ag-dual-mode-preview-compact' : 'ag-dual-mode-preview-full');
+        if (previewSrc) {
+          const img = doc.createElement('img');
+          img.className = 'ag-dms-preview-img';
+          img.src = previewSrc;
+          img.alt = previewAlt;
+          img.draggable = false;
+          img.decoding = 'async';
+          img.setAttribute('data-testid', isCompact ? 'ag-dual-mode-img-compact' : 'ag-dual-mode-img-full');
+          preview.appendChild(img);
+          const zoomHint = mk('span', 'ag-dms-preview-zoom-hint');
+          zoomHint.setAttribute('aria-hidden', 'true');
+          if (typeof doc.createElementNS === 'function') {
+            const zSvg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            zSvg.setAttribute('class', 'ag-dms-zoom-ico');
+            zSvg.setAttribute('width', '13');
+            zSvg.setAttribute('height', '13');
+            zSvg.setAttribute('viewBox', '0 0 24 24');
+            zSvg.setAttribute('fill', 'none');
+            zSvg.setAttribute('stroke', 'currentColor');
+            zSvg.setAttribute('stroke-width', '2');
+            zSvg.setAttribute('stroke-linecap', 'round');
+            zSvg.setAttribute('stroke-linejoin', 'round');
+            const c = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            c.setAttribute('cx', '11');
+            c.setAttribute('cy', '11');
+            c.setAttribute('r', '7');
+            const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+            p.setAttribute('d', 'M20 20l-3.8-3.8M11 8v6M8 11h6');
+            zSvg.appendChild(c);
+            zSvg.appendChild(p);
+            zoomHint.appendChild(zSvg);
+          } else {
+            zoomHint.textContent = '+';
+          }
+          preview.appendChild(zoomHint);
+        } else {
+          preview.appendChild(buildDualModePreviewSvg(doc, modeKey, theme));
+        }
+        const handleOpenLightbox = (ev) => {
+          ev?.stopPropagation?.();
+          if (!previewSrc) return;
+          openLightbox(modeKey, theme, previewAlt, copy.showcaseCloseAria, preview);
+        };
+        preview.addEventListener('click', handleOpenLightbox);
+        preview.addEventListener('keydown', (ev) => {
+          if (ev?.key === 'Enter' || ev?.key === ' ') {
+            ev?.preventDefault?.();
+            handleOpenLightbox(ev);
+          }
+        });
         card.appendChild(preview);
 
         const cHead = mk('div', 'ag-dms-card-head');
@@ -9566,6 +9879,7 @@
 
       dialog.appendChild(mk('div', 'ag-dms-foot', copy.showcaseFooterHint));
 
+      closeLightbox(false);
       if (typeof overlayEl.replaceChildren === 'function') overlayEl.replaceChildren(dialog);
       else { overlayEl.innerHTML = ''; overlayEl.appendChild(dialog); }
 
@@ -9605,6 +9919,7 @@
       unmount,
       dispose,
       isVisible: () => Boolean(visible && overlayEl && overlayEl.isConnected),
+      isLightboxVisible: () => Boolean(lightboxEl && lightboxEl.isConnected !== false),
       getListenerStats() {
         return {
           listenerCount: activeListeners.size,
@@ -10453,7 +10768,9 @@
     QUOTA_DEFAULT_STALE_MS,
     COMPACT_I18N,
     BRAND_LOGO_DATA_URIS,
+    SHOWCASE_PREVIEW_DATA_URIS,
     getBrandLogoDataUri,
+    resolveShowcasePreviewSrc,
     getCopy,
     formatTokensDisplay,
     formatAutoCompactThresholdTokens,
