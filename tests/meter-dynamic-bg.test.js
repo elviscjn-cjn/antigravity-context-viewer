@@ -1507,7 +1507,7 @@ test('思考期除输入框外全元素透明毛玻璃化（深浅模式、6 个
 
   // 检验注入样式：浅色模式输入框轻透毛玻璃，深色模式输入框无强制透明背景，悬停会话行去实心动作遮罩并带文字渐隐
   const styleText = env.doc.getElementById(dynamicBgMod.DYNAMIC_BG_STYLE_TAG_ID)?.textContent || '';
-  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light[\s\S]*?\.surface-composer[\s\S]*?rgba\(255,\s*255,\s*255,\s*0\.78\)/, '浅色输入框应具备轻度透明微毛玻璃规则');
+  assert.match(styleText, /html\.ag-dynbg-active\.ag-dynbg-light[\s\S]*?\.surface-composer[\s\S]*?rgba\(255,\s*255,\s*255,\s*0\.84\)/, '浅色输入框应具备轻度透明微毛玻璃规则');
   assert.doesNotMatch(styleText, /html\.ag-dynbg-active\.ag-dynbg-full-immersive\s+\[data-ag-dynbg-chrome="composer"\]/, '深色输入框不得被强制透明覆盖');
   assert.match(styleText, /\[data-testid="toggle-aux-sidebar"\]/, '应包含切换侧面板按钮的毛玻璃样式规则');
   assert.match(styleText, /\[data-testid="conversation-row-sidebar"\]:hover[\s\S]*?backdrop-filter:\s*blur\(14px\)/, '悬停会话行在思考期应具备透明毛玻璃高亮样式');

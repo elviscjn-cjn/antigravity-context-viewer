@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Traducir pasos de trabajo y pensamientos en vivo",
   "ns.workStepsI18n.desc": "Traduce automáticamente al chino los pasos Thought / Running / Ran y los fragmentos de pensamiento expandidos, guiando nuevos chats para mostrar pasos en chino sin alterar archivos ni código.",
   "compactRightPane.popoverMoreSuffix": "más",
-  "compactRightPane.popoverCollapseMore": "Mostrar menos"
+  "compactRightPane.popoverCollapseMore": "Mostrar menos",
+  "accounts.addBlockedBadge": "Aviso de riesgo de API directa",
+  "ns.directBackupQuota.riskBadge": "Confirmación de riesgo"
 }

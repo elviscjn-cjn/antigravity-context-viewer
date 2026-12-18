@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Перевод рабочих шагов и хода мыслей в реальном времени",
   "ns.workStepsI18n.desc": "Автоматически переводит шаги Thought / Running / Ran и раскрытые рассуждения на китайский, направляя новые чаты выводить шаги на китайском с сохранением имен файлов и кода.",
   "compactRightPane.popoverMoreSuffix": "ещё",
-  "compactRightPane.popoverCollapseMore": "Свернуть"
+  "compactRightPane.popoverCollapseMore": "Свернуть",
+  "accounts.addBlockedBadge": "Предупреждение о риске прямого API",
+  "ns.directBackupQuota.riskBadge": "Подтверждение риска"
 }

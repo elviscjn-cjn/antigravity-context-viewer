@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Canlı Çalışma Adımlarını ve Düşünceleri Çevir",
   "ns.workStepsI18n.desc": "Sohbetteki Thought / Running / Ran adımlarını ve açılan düşünce metinlerini otomatik olarak Çinceye çevirir, yeni sohbetleri Çince adım yazmaya yönlendirirken dosya adlarını ve kodu korur.",
   "compactRightPane.popoverMoreSuffix": "daha",
-  "compactRightPane.popoverCollapseMore": "Daha az göster"
+  "compactRightPane.popoverCollapseMore": "Daha az göster",
+  "accounts.addBlockedBadge": "Doğrudan API Risk Uyarısı",
+  "ns.directBackupQuota.riskBadge": "Risk Onayı"
 }

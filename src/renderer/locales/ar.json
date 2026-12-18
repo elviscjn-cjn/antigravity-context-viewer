@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "ترجمة خطوات العمل المباشرة وسجل التفكير",
   "ns.workStepsI18n.desc": "تترجم تلقائيا خطوات Thought وRunning وRan ومقاطع التفكير الموسعة إلى الصينية وتوجه المحادثات الجديدة لإخراج خطوات صينية مع حفظ أسماء الملفات والأكواد كما هي.",
   "compactRightPane.popoverMoreSuffix": "المزيد",
-  "compactRightPane.popoverCollapseMore": "عرض أقل"
+  "compactRightPane.popoverCollapseMore": "عرض أقل",
+  "accounts.addBlockedBadge": "تنبيه مخاطر API المباشر",
+  "ns.directBackupQuota.riskBadge": "تأكيد المخاطر"
 }

@@ -34,7 +34,9 @@ test('5.1 压缩与内核：去重复卡片、无双重数字前缀、补齐 Aut
   assert.match(CONTEXT_UI_SRC, /id="ag-ns-btn-proxy-restart-client"[^>]*data-ag-ns-action="restartHost"/, '免 TUN 代理待重启态必须提供一键立即重启客户端按钮');
   assert.match(CONTEXT_UI_SRC, /var agBadge = byId\(root, 'ag-ns-autoguard-badge'\);[\s\S]{0,2000}var enhBadge = byId\(root, 'ag-ns-enhance-badge'\);/, 'renderContextSettingsUI 必须完整更新 AutoGuard 徽章与启停卸载按钮');
   assert.match(MAIN_SRC, /activeSub === 'kernel'/, '切入扁平 Tab kernel 必须主动刷新 enhance/rehydrate/autoguard/proxy 状态');
-  assert.match(MAIN_SRC, /key === 'enhanceChineseTitle'[\s\S]{0,800}runEnhanceApplyWithRestart/, '拨动自动生成中文会话标题开关必须立即写入并重启语言服务生效');
+  assert.match(MAIN_SRC, /if \(key === 'enhanceChineseTitle'\) \{\s*enhanceTitleDraft = Boolean\(value\);\s*enhanceTitleDirty = true;/, '拨动自动生成中文会话标题开关必须仅更新草稿并点亮应用按钮，禁止绕过应用按钮直接改写二进制并重启语言服务');
+  assert.doesNotMatch(MAIN_SRC, /if \(key === 'enhanceChineseTitle'\) \{[\s\S]{0,420}runEnhanceApplyWithRestart/, '拨动自动生成中文会话标题开关不得直接触发 runEnhanceApplyWithRestart');
+  assert.match(MAIN_SRC, /actionName === 'enhanceApply'[\s\S]{0,260}runEnhanceApplyWithRestart/, '点击应用按钮必须一并写入提示词档位与中文会话标题草稿并重启语言服务');
   assert.match(MAIN_SRC, /actionName === 'restartLanguageServer'[\s\S]{0,120}triggerRestartLanguageServerFromSettings/, '必须打通 restartLanguageServer 一键动作闭环');
 });
 

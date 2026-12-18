@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Live-Arbeitsschritte & Denkprozesse übersetzen",
   "ns.workStepsI18n.desc": "Übersetzt Live-Schritte wie Thought / Running / Ran und aufgeklappte Denkabschnitte automatisch ins Chinesische und steuert neue Chats auf chinesische Schritte, während Dateinamen und Code unverändert bleiben.",
   "compactRightPane.popoverMoreSuffix": "weitere",
-  "compactRightPane.popoverCollapseMore": "Weniger anzeigen"
+  "compactRightPane.popoverCollapseMore": "Weniger anzeigen",
+  "accounts.addBlockedBadge": "Direkt-API-Risikohinweis",
+  "ns.directBackupQuota.riskBadge": "Risikobestätigung"
 }

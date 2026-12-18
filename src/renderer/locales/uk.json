@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Переклад робочих кроків і перебігу думок наживо",
   "ns.workStepsI18n.desc": "Автоматично перекладає кроки Thought / Running / Ran та розгорнуті міркування китайською і спрямовує нові чати виводити кроки китайською, зберігаючи назви файлів і код без змін.",
   "compactRightPane.popoverMoreSuffix": "ще",
-  "compactRightPane.popoverCollapseMore": "Згорнути"
+  "compactRightPane.popoverCollapseMore": "Згорнути",
+  "accounts.addBlockedBadge": "Попередження про ризик прямого API",
+  "ns.directBackupQuota.riskBadge": "Підтвердження ризику"
 }

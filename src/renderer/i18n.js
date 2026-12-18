@@ -2622,6 +2622,11 @@ const PANEL_I18N = {
     'zh-TW': '開啟後，外掛會自行請求 Google 的介面，用於：查詢備用帳號額度、使用 Google 登入新增帳號、下一句預測. Google 曾告知其他第三方工具，此類請求可能導致帳號被標記. 預設關閉，請自行判斷是否開啟.',
     en: 'When enabled, the plugin calls Google APIs directly for: checking backup account quotas, adding accounts via Google Sign-In, and next-prompt prediction. Google has warned other third-party tools that such requests may flag accounts. Off by default; enable at your own discretion.'
   },
+  'ns.directBackupQuota.riskBadge': {
+    'zh-CN': '风险确认',
+    'zh-TW': '風險確認',
+    en: 'Risk Confirmation'
+  },
   'ns.directBackupQuota.confirmTitle': {
     'zh-CN': '确认开启「允许插件直接请求 Google 接口（有封号风险）」？',
     'zh-TW': '確認開啟「允許外掛直接請求 Google 介面（有封號風險）」？',
@@ -2650,6 +2655,11 @@ const PANEL_I18N = {
     'zh-CN': '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号',
     'zh-TW': '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或切換至該帳號',
     en: 'Enable "Allow plugin to call Google APIs directly (ban risk)" or switch to this account'
+  },
+  'accounts.addBlockedBadge': {
+    'zh-CN': '直连风控提示',
+    'zh-TW': '直連風控提示',
+    en: 'Direct API Risk Notice'
   },
   'accounts.addBlockedTitle': {
     'zh-CN': '需要开启直接请求，或改用导入当前账号',
@@ -5394,7 +5404,9 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '当前 IDE 宿主模式不支持该桌面端专属功能': { 'zh-TW': '目前 IDE 宿主模式不支援此桌面端專屬功能', en: 'This desktop-only feature is not supported in IDE host mode' },
   '独立看板服务未就绪': { 'zh-TW': '獨立看板服務未就緒', en: 'Standalone dashboard service is not ready' },
   '官方原生插件模式由 Antigravity 自动托管加载，无需启用外部 ASAR 恢复守护': { 'zh-TW': '官方原生外掛模式由 Antigravity 自動託管載入，無需啟用外部 ASAR 恢復守護', en: 'Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon' },
-  '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' }
+  '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' },
+  '未找到常驻守护运行组件，请重新执行一次插件安装': { 'zh-TW': '未找到常駐守護執行元件，請重新執行一次外掛安裝', en: 'Persistent guard runtime component not found. Please reinstall the plugin once' },
+  '未找到常驻守护所需的独立 Node 运行时': { 'zh-TW': '未找到常駐守護所需的獨立 Node 執行環境', en: 'Standalone Node runtime required by the persistent guard was not found' }
 };
 
 function localizeBillingCycleLabel(cycle) {

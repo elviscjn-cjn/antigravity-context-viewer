@@ -127,14 +127,17 @@ const {
   }
 
   function buildFeedbackCss(scopePrefix = '') {
-    const hoverTargets = prefixSelectors(INTERACTIVE_BASE_SEL, ':hover:not(:disabled):not([aria-disabled="true"])', scopePrefix);
+    const hoverTargets = prefixSelectors(
+      INTERACTIVE_BASE_SEL.filter((s) => !s.includes('ag-ns-row.is-switch-row')),
+      ':hover:not(:disabled):not([aria-disabled="true"])',
+      scopePrefix
+    );
     const activeTargets = prefixSelectors(
       INTERACTIVE_BASE_SEL.filter((s) => !s.includes('resize') && !s.includes('ag-ns-row.is-switch-row') && !s.startsWith('svg ') && s !== '.rt-row'),
       ':active:not(:disabled):not([aria-disabled="true"])',
       scopePrefix
     );
     const activeSubtleTargets = [
-      `${scopePrefix}.ag-ns-row.is-switch-row:active:not([data-switch-disabled="true"])`,
       `${scopePrefix}.ctx-widget-resize-edge:active`,
       `${scopePrefix}.ag-widget-resize-edge:active`,
       `${scopePrefix}.ctx-widget-resize-handle:active`,
@@ -142,6 +145,14 @@ const {
       `${scopePrefix}.rt-row:active`,
       `${scopePrefix}svg rect:active`,
       `${scopePrefix}svg circle:active`
+    ].join(',\n');
+    const switchRowHoverTargets = [
+      `${scopePrefix}.ag-ns-row.is-switch-row:hover:not([data-switch-disabled="true"])`,
+      `${scopePrefix}.ag-ns-shortcut-row.is-switch-row:hover:not([data-switch-disabled="true"])`
+    ].join(',\n');
+    const switchRowActiveTargets = [
+      `${scopePrefix}.ag-ns-row.is-switch-row:active:not([data-switch-disabled="true"])`,
+      `${scopePrefix}.ag-ns-shortcut-row.is-switch-row:active:not([data-switch-disabled="true"])`
     ].join(',\n');
     const switchAllSels = [...SWITCH_EXPLICIT_SELS, 'input[type="checkbox"]'];
     const switchCursorTargets = prefixSelectors(
@@ -186,14 +197,23 @@ ${hoverTargets} {
   filter: brightness(1.06);
   transition: transform 80ms cubic-bezier(0.2, 0, 0, 1), filter 110ms ease, background-color 110ms ease, border-color 110ms ease, opacity 110ms ease;
 }
+${switchRowHoverTargets} {
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+${switchRowActiveTargets} {
+  background-color: color-mix(in srgb, var(--ag-ns-bg-card-subtle, rgba(128, 128, 128, 0.08)) 145%, rgba(128, 128, 128, 0.06));
+  transition: background-color 80ms ease;
+}
 ${switchCursorTargets} {
   cursor: pointer;
 }
+/* 布尔开关绝不使用 filter，避免按压/松手瞬间重建与销毁 GPU 合成层打断滑块 translate3d 首帧 */
 ${switchHoverTargets} {
-  filter: brightness(1.06);
+  cursor: pointer;
 }
 ${switchActiveTargets} {
-  filter: brightness(0.94);
+  cursor: pointer;
 }
 ${scopePrefix}.ctx-widget-drag-handle:hover,
 ${scopePrefix}.ag-widget-drag-handle:hover {

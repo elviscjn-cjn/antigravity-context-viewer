@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Oversett direkte arbeidssteg og tankeprosesser",
   "ns.workStepsI18n.desc": "Oversetter direkte Thought / Running / Ran-steg og utvidede tanketekster til kinesisk automatisk, og veileder nye samtaler til å skrive kinesiske steg mens filnavn og kode bevares uendret.",
   "compactRightPane.popoverMoreSuffix": "flere",
-  "compactRightPane.popoverCollapseMore": "Vis færre"
+  "compactRightPane.popoverCollapseMore": "Vis færre",
+  "accounts.addBlockedBadge": "Risikovarsel for direkte API",
+  "ns.directBackupQuota.riskBadge": "Risikobekreftelse"
 }

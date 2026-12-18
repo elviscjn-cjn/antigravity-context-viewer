@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Terjemahkan Langkah Kerja & Proses Berpikir Langsung",
   "ns.workStepsI18n.desc": "Otomatis menerjemahkan langkah langsung Thought / Running / Ran dan catatan berpikir yang dibuka ke bahasa Mandarin serta mengarahkan obrolan baru menulis langkah berbahasa Mandarin tanpa mengubah nama file dan kode.",
   "compactRightPane.popoverMoreSuffix": "lainnya",
-  "compactRightPane.popoverCollapseMore": "Tampilkan lebih sedikit"
+  "compactRightPane.popoverCollapseMore": "Tampilkan lebih sedikit",
+  "accounts.addBlockedBadge": "Pemberitahuan Risiko API Langsung",
+  "ns.directBackupQuota.riskBadge": "Konfirmasi Risiko"
 }

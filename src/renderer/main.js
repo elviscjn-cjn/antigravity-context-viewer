@@ -27380,6 +27380,8 @@
   let autoCompactEnabled = false;
   let autoCompactThreshold = 85;
   let compactPrefsEditInFlight = false;
+  let compactPrefsSlowBusy = false;
+  let compactPrefsSlowTimer = null;
   let compactSubmitInFlight = false;
   let autoCompactCheckInFlight = false;
   let lastAutoCompactCheckAt = 0;
@@ -28103,10 +28105,24 @@
     }
     const next = { autoCompactEnabled: requestedEnabled, autoCompactThreshold: requestedThreshold };
     compactPrefsEditInFlight = true;
+    compactPrefsSlowBusy = false;
+    if (compactPrefsSlowTimer) {
+      clearTimeout(compactPrefsSlowTimer);
+      compactPrefsSlowTimer = null;
+    }
     userActionSeq++;
-    if (check) check.disabled = true;
-    if (threshold) threshold.disabled = true;
-    syncHostSettingsUi?.();
+    // t=0ms 乐观更新目标态并立即同步开关 UI，前 450ms 内不闪烁置灰或显示「保存中…」
+    autoCompactEnabled = next.autoCompactEnabled;
+    autoCompactThreshold = next.autoCompactThreshold;
+    syncCompactPreferencesControls();
+    compactPrefsSlowTimer = setTimeout(() => {
+      compactPrefsSlowTimer = null;
+      if (!compactPrefsEditInFlight) return;
+      compactPrefsSlowBusy = true;
+      if (check) check.disabled = true;
+      if (threshold) threshold.disabled = true;
+      syncHostSettingsUi?.();
+    }, 450);
     try {
       const result = await saveSettingsPayloadBridge({ uiPreferences: next });
       if (result?.ok) {
@@ -28116,13 +28132,26 @@
           window.__AGContextMeterSettings.uiPreferences.autoCompactEnabled = autoCompactEnabled;
           window.__AGContextMeterSettings.uiPreferences.autoCompactThreshold = autoCompactThreshold;
         }
-      } else if (requestedEnabled) {
+      } else {
         autoCompactEnabled = prevEnabled;
         autoCompactThreshold = prevThreshold;
+        showNativeSettingsToast(resolveSettingsErrorText(result, 'compact.settings.saveFailed'));
       }
       setCompactControlStatus(result?.ok ? 'prefs.saved' : 'compact.settings.saveFailed');
       return { ok: Boolean(result?.ok), error: result?.error || null };
+    } catch (err) {
+      autoCompactEnabled = prevEnabled;
+      autoCompactThreshold = prevThreshold;
+      const errMsg = resolveSettingsErrorText(err, 'compact.settings.saveFailed');
+      setCompactControlStatus('compact.settings.saveFailed');
+      showNativeSettingsToast(errMsg);
+      return { ok: false, error: err?.message || errMsg };
     } finally {
+      if (compactPrefsSlowTimer) {
+        clearTimeout(compactPrefsSlowTimer);
+        compactPrefsSlowTimer = null;
+      }
+      compactPrefsSlowBusy = false;
       compactPrefsEditInFlight = false;
       if (check) check.disabled = false;
       if (threshold) threshold.disabled = false;
@@ -35322,6 +35351,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let savedProxyUrl = '';
   let savedProxyBypass = '';
   let isProxyBusy = false;
+  let proxySlowBusy = false;
+  let proxySlowTimer = null;
   let modulesStatusReqSeq = 0;
 
   function proxyInputsDifferFromSaved() {
@@ -35484,6 +35515,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let currentAntiSilenceNudgeStatus = null;
   let antiSilenceNudgeReqSeq = 0;
   let isAntiSilenceNudgeBusy = false;
+  let antiSilenceNudgeOptimisticEnabled = null;
+  let antiSilenceNudgeSlowBusy = false;
+  let antiSilenceNudgeSlowTimer = null;
   let nudgeResultState = null;
   let currentAutoGuardStatus = null;
   let isAutoGuardBusy = false;
@@ -37182,18 +37216,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   function renderAntiSilenceNudgeUI(opts = {}) {
     const d = currentAntiSilenceNudgeStatus;
     const unread = !d || d.supported === false;
-    const enabled = Boolean(d?.enabled || d?.status === 'enabled');
+    const unsupported = Boolean(d && d.supported === false);
+    const enabled = antiSilenceNudgeOptimisticEnabled !== null
+      ? Boolean(antiSilenceNudgeOptimisticEnabled)
+      : Boolean(d?.enabled || d?.status === 'enabled');
     const corrupt = Boolean(d && d.hooksFileValid === false);
     const modCfgCorrupt = Boolean(d && d.modulesConfigValid === false);
     const pyBlocked = Boolean(d && d.supported !== false && !(d.runtimeReady ?? d.pythonReady));
     if (nudgeBadge) {
-      if (unread) {
+      if (unread && antiSilenceNudgeOptimisticEnabled === null) {
         nudgeBadge.textContent = t('nudge.status.unread');
         nudgeBadge.className = 'key-pill pill-muted';
       } else if (enabled) {
         nudgeBadge.textContent = t('nudge.status.enabled');
         nudgeBadge.className = 'key-pill pill-ok';
-      } else if (d.status === 'broken' || d.status === 'corrupt_hooks_json') {
+      } else if (d && (d.status === 'broken' || d.status === 'corrupt_hooks_json')) {
         nudgeBadge.textContent = t('nudge.status.broken');
         nudgeBadge.className = 'key-pill pill-warn';
       } else {
@@ -37203,7 +37240,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     if (btnNudgeSwitch) {
       btnNudgeSwitch.setAttribute('aria-checked', String(enabled));
-      btnNudgeSwitch.disabled = !d || isAntiSilenceNudgeBusy || unread || corrupt || modCfgCorrupt || (!enabled && pyBlocked);
+      // 首次尚未读完（d === null）时不永久锁死开关，仅在明确 unsupported 或配置损坏 / 运行时缺失 / 慢操作超时时禁用
+      btnNudgeSwitch.disabled = Boolean(antiSilenceNudgeSlowBusy || isRehydrateBusy || unsupported || corrupt || modCfgCorrupt || (!enabled && pyBlocked));
     }
     if (nudgeResultState && nudgeResultText) {
       nudgeResultText.textContent = nudgeResultState.resolveMessage();
@@ -37234,36 +37272,70 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function runAntiSilenceNudgeToggle(wantEnable) {
     if (isAntiSilenceNudgeBusy || isRehydrateBusy || isEnhanceBusy) return;
+    const targetEnabled = Boolean(wantEnable);
     isAntiSilenceNudgeBusy = true;
-    const endpoint = wantEnable ? 'apply' : 'disable';
+    antiSilenceNudgeOptimisticEnabled = targetEnabled;
+    antiSilenceNudgeSlowBusy = false;
+    if (antiSilenceNudgeSlowTimer) {
+      clearTimeout(antiSilenceNudgeSlowTimer);
+      antiSilenceNudgeSlowTimer = null;
+    }
+    const endpoint = targetEnabled ? 'apply' : 'disable';
     antiSilenceNudgeActionFeedback = {
       pendingAction: endpoint,
-      phase: 'busy',
-      text: t('nudge.result.busy'),
-      tone: 'busy',
+      phase: 'idle',
+      text: '',
+      tone: 'idle',
       updatedAt: Date.now()
     };
+    // t=0ms 立即乐观翻转开关，前 450ms 内不闪烁置灰或推挤「保存中…」文字
     renderAntiSilenceNudgeUI();
-    showAntiSilenceNudgeResult(true, () => t('nudge.result.busy'));
+    antiSilenceNudgeSlowTimer = setTimeout(() => {
+      antiSilenceNudgeSlowTimer = null;
+      if (!isAntiSilenceNudgeBusy) return;
+      antiSilenceNudgeSlowBusy = true;
+      antiSilenceNudgeActionFeedback = {
+        pendingAction: endpoint,
+        phase: 'busy',
+        text: t('nudge.result.busy'),
+        tone: 'busy',
+        updatedAt: Date.now()
+      };
+      showAntiSilenceNudgeResult(true, () => t('nudge.result.busy'));
+      renderAntiSilenceNudgeUI();
+    }, 450);
     try {
-      await yieldForSettingsPaint();
       const res = await invokeAntiSilenceNudgeApi(endpoint, {});
       if (!res || !res.ok) {
         if (res?.status) currentAntiSilenceNudgeStatus = res.status;
+        antiSilenceNudgeOptimisticEnabled = null;
         const errMsg = resolveSettingsErrorText(res, 'msg.unknownErr');
+        const failText = t('nudge.result.fail', { err: errMsg });
         antiSilenceNudgeActionFeedback = {
           pendingAction: null,
           phase: 'error',
-          text: t('nudge.result.fail', { err: errMsg }),
+          text: failText,
           tone: 'error',
           updatedAt: Date.now()
         };
-        showAntiSilenceNudgeResult(false, () => t('nudge.result.fail', { err: errMsg }));
+        showAntiSilenceNudgeResult(false, () => failText);
+        showNativeSettingsToast(failText);
       } else {
-        if (res.status) currentAntiSilenceNudgeStatus = res.status;
-        else await refreshAntiSilenceNudgeStatus();
+        if (res.status) {
+          currentAntiSilenceNudgeStatus = res.status;
+        } else {
+          await refreshAntiSilenceNudgeStatus();
+          if (!currentAntiSilenceNudgeStatus) {
+            currentAntiSilenceNudgeStatus = {
+              supported: true,
+              enabled: targetEnabled,
+              status: targetEnabled ? 'enabled' : 'disabled'
+            };
+          }
+        }
+        antiSilenceNudgeOptimisticEnabled = null;
         const adopted = Boolean(res.adoptedExternalBackup || res.adoptedExternalGeminiMdBackup);
-        const okKey = wantEnable
+        const okKey = targetEnabled
           ? (adopted ? 'nudge.result.enabledAdopted' : 'nudge.result.enabled')
           : 'nudge.result.disabled';
         antiSilenceNudgeActionFeedback = {
@@ -37276,16 +37348,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showAntiSilenceNudgeResult(true, () => t(okKey));
       }
     } catch (e) {
+      antiSilenceNudgeOptimisticEnabled = null;
       const errText = translateBackendText(e?.message) || t('msg.unknownErr');
+      const failText = t('nudge.result.fail', { err: errText });
       antiSilenceNudgeActionFeedback = {
         pendingAction: null,
         phase: 'error',
-        text: t('nudge.result.fail', { err: errText }),
+        text: failText,
         tone: 'error',
         updatedAt: Date.now()
       };
-      showAntiSilenceNudgeResult(false, () => t('nudge.result.fail', { err: errText }));
+      showAntiSilenceNudgeResult(false, () => failText);
+      showNativeSettingsToast(failText);
     } finally {
+      if (antiSilenceNudgeSlowTimer) {
+        clearTimeout(antiSilenceNudgeSlowTimer);
+        antiSilenceNudgeSlowTimer = null;
+      }
+      antiSilenceNudgeSlowBusy = false;
+      antiSilenceNudgeOptimisticEnabled = null;
       isAntiSilenceNudgeBusy = false;
       antiSilenceNudgeActionFeedback.pendingAction = null;
       renderAntiSilenceNudgeUI();
@@ -38195,7 +38276,14 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   async function applyProxyModuleUpdate(enableTarget, explicitOpts = null) {
     if (isProxyBusy) return false;
+    const prevProxyEnabled = Boolean(currentProxyEnabled);
+    const targetEnabled = Boolean(enableTarget);
     isProxyBusy = true;
+    proxySlowBusy = false;
+    if (proxySlowTimer) {
+      clearTimeout(proxySlowTimer);
+      proxySlowTimer = null;
+    }
     let appliedOk = false;
     const hsRoot = hostSettingsCtrl?.getPageRoot?.();
     const hsProxyInp = hsRoot?.getElementById?.('ag-ns-input-proxyUrl');
@@ -38208,18 +38296,27 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     const hsBypassInp = hsRoot?.getElementById?.('ag-ns-input-proxyBypass');
     const rawBypass = String(hsBypassInp?.value || inputProxyBypass?.value || savedProxyBypass || '').trim();
-    if (btnToggleProxyModule) {
-      btnToggleProxyModule.disabled = true;
-      btnToggleProxyModule.setAttribute('aria-busy', 'true');
-    }
+    // t=0ms 立即乐观切换开关态，前 450ms 内不置灰闪烁或插入「保存中…」文字
+    currentProxyEnabled = targetEnabled;
     syncProxySaveButtonState();
+    syncHostSettingsUi();
+    proxySlowTimer = setTimeout(() => {
+      proxySlowTimer = null;
+      if (!isProxyBusy) return;
+      proxySlowBusy = true;
+      if (btnToggleProxyModule) {
+        btnToggleProxyModule.disabled = true;
+        btnToggleProxyModule.setAttribute('aria-busy', 'true');
+      }
+      syncHostSettingsUi();
+    }, 450);
     try {
-      await yieldForSettingsPaint();
-      const res = await invokeModulesApi('toggle', 'proxy', Boolean(enableTarget), {
+      const res = await invokeModulesApi('toggle', 'proxy', targetEnabled, {
         proxyUrl: rawUrl || undefined,
         bypassList: rawBypass
       });
       if (!res || !res.ok) {
+        currentProxyEnabled = prevProxyEnabled;
         const errPayload = res;
         const resolveFailText = () => {
           let errText = formatProxyStatusMessage(errPayload, '') || resolveSettingsErrorText(errPayload, 'mod.proxy.toggleFail');
@@ -38234,6 +38331,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showNativeSettingsToast(errText);
       } else {
         appliedOk = true;
+        currentProxyEnabled = targetEnabled;
         proxyInputDirty = false;
         const needRestart = Boolean(res.runtime?.proxyNeedsRestart ?? res.restartRequired);
         if (needRestart) needsRestartAfterApply = true;
@@ -38245,7 +38343,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             url: appliedUrl
           }
         };
-        const fallbackKey = enableTarget
+        const fallbackKey = targetEnabled
           ? (needRestart ? 'mod.proxy.savedPendingRestart' : 'mod.proxy.savedAlreadyActive')
           : (needRestart ? 'mod.proxy.disabledPendingRestart' : 'mod.proxy.disabledSaved');
         const resolveOkText = () => formatProxyStatusMessage(msgPayload, fallbackKey);
@@ -38257,18 +38355,25 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       await refreshModulesDisplay({ forceProxySync: true });
       return appliedOk;
     } catch (e) {
+      currentProxyEnabled = prevProxyEnabled;
       const errText = `${t('mod.proxy.toggleFail')}: ${resolveSettingsErrorText(e, 'msg.unknownErr')}`;
       lastProxyActionFeedback = { ok: false, text: errText };
       showEnhanceResultBox(false, () => errText);
       showNativeSettingsToast(errText);
       return false;
     } finally {
+      if (proxySlowTimer) {
+        clearTimeout(proxySlowTimer);
+        proxySlowTimer = null;
+      }
+      proxySlowBusy = false;
       isProxyBusy = false;
       if (btnToggleProxyModule) {
         btnToggleProxyModule.disabled = false;
         btnToggleProxyModule.removeAttribute('aria-busy');
       }
       syncProxySaveButtonState();
+      syncHostSettingsUi();
     }
   }
 
@@ -43019,6 +43124,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   let nsEnhanceRestoreArmTimer = null;
   let currentHostGuardStatus = null;
   let isHostGuardBusy = false;
+  let hostGuardOptimisticEnabled = null;
+  let hostGuardSlowBusy = false;
+  let hostGuardSlowTimer = null;
   let currentHostInstallPathState = null;
   let hostInstallPathDraft = '';
   let hostInstallPathDirty = false;
@@ -44342,15 +44450,34 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         overview: currentHostGuardStatus
       };
     }
+    const isToggleAction = action === 'enable' || action === 'disable';
     isHostGuardBusy = true;
+    hostGuardSlowBusy = false;
+    if (hostGuardSlowTimer) {
+      clearTimeout(hostGuardSlowTimer);
+      hostGuardSlowTimer = null;
+    }
+    if (isToggleAction) {
+      // t=0ms 立即乐观翻转开关，前 450ms 内不置灰闪烁或插入「保存中…」文字
+      hostGuardOptimisticEnabled = action === 'enable';
+    }
     syncHostSettingsUi();
+    hostGuardSlowTimer = setTimeout(() => {
+      hostGuardSlowTimer = null;
+      if (!isHostGuardBusy) return;
+      hostGuardSlowBusy = true;
+      syncHostSettingsUi();
+    }, 450);
     try {
       const res = await invokeHostGuardApi(action, payload);
       if (res?.overview) currentHostGuardStatus = res.overview;
       else if (res && res.ok && action === 'status') currentHostGuardStatus = res;
-      else {
+      else if (res && res.ok && isToggleAction) {
         const refreshed = await invokeHostGuardApi('status', {});
         if (refreshed && refreshed.ok) currentHostGuardStatus = refreshed;
+        else currentHostGuardStatus = { ...(currentHostGuardStatus || {}), ok: true, enabled: action === 'enable' };
+      } else if (!res?.ok) {
+        hostGuardOptimisticEnabled = null;
       }
       if (action === 'enable') {
         showNativeSettingsToast(res?.ok ? t('ns.hostGuard.toggledOn') : (translateBackendText(res?.error) || t('ns.hostGuard.actionFail')));
@@ -44360,7 +44487,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         showNativeSettingsToast(res?.ok ? t('ns.hostGuard.recoveredOk') : (translateBackendText(res?.error || res?.guidance) || t('ns.hostGuard.actionFail')));
       }
       return res;
+    } catch (err) {
+      hostGuardOptimisticEnabled = null;
+      showNativeSettingsToast(translateBackendText(err?.message) || t('ns.hostGuard.actionFail'));
+      return { ok: false, error: err?.message || String(err) };
     } finally {
+      if (hostGuardSlowTimer) {
+        clearTimeout(hostGuardSlowTimer);
+        hostGuardSlowTimer = null;
+      }
+      hostGuardSlowBusy = false;
+      hostGuardOptimisticEnabled = null;
       isHostGuardBusy = false;
       syncHostSettingsUi();
     }
@@ -44647,7 +44784,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       headerRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
       const riskBadge = document.createElement('span');
       riskBadge.setAttribute('data-ag-modal-risk-badge', 'true');
-      riskBadge.textContent = mode === 'add_account_blocked' ? '直连风控提示' : '风险确认';
+      riskBadge.textContent = mode === 'add_account_blocked'
+        ? t('accounts.addBlockedBadge')
+        : t('ns.directBackupQuota.riskBadge');
       const badgeFg = isLight ? '#dc2626' : '#fca5a5';
       const badgeBg = isLight ? 'rgba(220, 38, 38, 0.10)' : 'rgba(239, 68, 68, 0.18)';
       const badgeBd = isLight ? 'rgba(220, 38, 38, 0.24)' : 'rgba(239, 68, 68, 0.38)';
@@ -44921,6 +45060,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           if (!currentAutoGuardStatus && typeof refreshAutoGuardStatus === 'function') void refreshAutoGuardStatus();
           if (!currentEnhanceStatus && typeof refreshEnhanceStatus === 'function') void refreshEnhanceStatus();
           if ((!currentRehydrateStatus || !currentAntiSilenceNudgeStatus) && typeof refreshRehydrateStatus === 'function') void refreshRehydrateStatus();
+          if (!currentHostGuardStatus && typeof refreshHostGuardStatus === 'function') void refreshHostGuardStatus();
         } else if (typeof closeColorPicker === 'function') {
           closeColorPicker();
         }
@@ -45101,17 +45241,21 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             : (rh.pythonReady ? t('rehydrate.state.pythonOk', { ver: rh.pythonVersion || '3.10+' }) : (rh.pythonVersion ? t('rehydrate.state.pythonOld', { ver: rh.pythonVersion }) : t('rehydrate.state.pythonMissing'))));
         const nd = currentAntiSilenceNudgeStatus;
         const ndUnread = !nd || nd.supported === false;
-        const ndEnabled = Boolean(nd?.enabled || nd?.status === 'enabled');
+        const ndUnsupported = Boolean(nd && nd.supported === false);
+        const ndEnabled = antiSilenceNudgeOptimisticEnabled !== null
+          ? Boolean(antiSilenceNudgeOptimisticEnabled)
+          : Boolean(nd?.enabled || nd?.status === 'enabled');
         const ndPyBlocked = Boolean(nd && nd.supported !== false && !(nd.runtimeReady ?? nd.pythonReady));
-        const ndBadgeText = ndUnread
+        const ndBadgeText = (ndUnread && antiSilenceNudgeOptimisticEnabled === null)
           ? t('nudge.status.unread')
           : (ndEnabled
             ? t('nudge.status.enabled')
-            : (nd.status === 'broken' || nd.status === 'corrupt_hooks_json'
+            : (nd && (nd.status === 'broken' || nd.status === 'corrupt_hooks_json')
               ? t('nudge.status.broken')
               : t('nudge.status.off')));
         const ndBadgeClass = ndEnabled ? 'is-accent' : ((nd?.status === 'broken' || nd?.status === 'corrupt_hooks_json') ? 'is-warn' : '');
-        const ndDisabled = Boolean(isAntiSilenceNudgeBusy || isRehydrateBusy || ndUnread || nd?.hooksFileValid === false || nd?.modulesConfigValid === false || (!ndEnabled && ndPyBlocked));
+        // 首次尚未读取完成（nd === null）时不锁死开关，允许点击直接触发切换与状态刷新；仅 450ms 慢操作/明确不支持/配置损坏时禁用
+        const ndDisabled = Boolean(antiSilenceNudgeSlowBusy || isRehydrateBusy || ndUnsupported || nd?.hooksFileValid === false || nd?.modulesConfigValid === false || (!ndEnabled && ndPyBlocked));
         const ag = currentAutoGuardStatus;
         const agUnread = !ag || ag.supported === false;
         const agStatus = ag?.status || '';
@@ -45329,7 +45473,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             proxyUrl: proxyInputDirty ? proxyInputElVal : (savedProxyUrl || proxyInputElVal || ''),
             autoCheckUpdate: Boolean(autoCheckUpdate),
             betaChannel: Boolean(allowBetaUpdates),
-            hostGuardEnabled: isNativePluginHostGuard ? false : Boolean(currentHostGuardStatus?.enabled),
+            hostGuardEnabled: isNativePluginHostGuard
+              ? false
+              : (hostGuardOptimisticEnabled !== null ? Boolean(hostGuardOptimisticEnabled) : Boolean(currentHostGuardStatus?.enabled)),
             hostInstallPath: hostInstallPathDirty ? hostInstallPathDraft : String(currentHostInstallPathState?.customPath || hostInstallPathDraft || ''),
             typingPredictionFx: { ...typingPredictionFxConfig },
             dynamicBg: { ...dynamicBgConfig }
@@ -45369,28 +45515,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               nextPromptEnabled: buildSwFb('nextPromptEnabled', nextPromptEnabled),
               workStepsTranslateEnabled: buildSwFb('workStepsTranslateEnabled', workStepsTranslateEnabled),
               autoCompactEnabled: {
-                busy: Boolean(compactPrefsEditInFlight || isRehydrateBusy),
-                tone: (compactPrefsEditInFlight || isRehydrateBusy) ? 'busy' : 'idle',
-                text: (compactPrefsEditInFlight || isRehydrateBusy) ? t('prefs.saving') : '',
-                disabled: Boolean(compactPrefsEditInFlight || isRehydrateBusy)
+                busy: Boolean(compactPrefsSlowBusy || isRehydrateBusy),
+                tone: (compactPrefsSlowBusy || isRehydrateBusy) ? 'busy' : 'idle',
+                text: (compactPrefsSlowBusy || isRehydrateBusy) ? t('prefs.saving') : '',
+                disabled: Boolean(compactPrefsSlowBusy || isRehydrateBusy)
               },
               antiSilenceNudgeEnabled: {
-                busy: Boolean(isAntiSilenceNudgeBusy),
-                tone: isAntiSilenceNudgeBusy ? 'busy' : (antiSilenceNudgeActionFeedback.tone || 'idle'),
-                text: isAntiSilenceNudgeBusy ? t('prefs.saving') : '',
+                busy: Boolean(antiSilenceNudgeSlowBusy),
+                tone: antiSilenceNudgeSlowBusy ? 'busy' : (antiSilenceNudgeActionFeedback.tone === 'error' ? 'error' : 'idle'),
+                text: antiSilenceNudgeSlowBusy ? t('prefs.saving') : '',
                 disabled: ndDisabled
+              },
+              proxyEnabled: {
+                busy: Boolean(proxySlowBusy),
+                tone: proxySlowBusy ? 'busy' : 'idle',
+                text: proxySlowBusy ? t('prefs.saving') : '',
+                disabled: Boolean(proxySlowBusy)
               },
               autoCheckUpdate: buildSwFb('autoCheckUpdate', autoCheckUpdate),
               betaChannel: buildSwFb('allowBetaUpdates', allowBetaUpdates),
               hostGuardEnabled: {
-                busy: Boolean(isHostGuardBusy),
-                tone: isHostGuardBusy ? 'busy' : (isNativePluginHostGuard ? 'info' : (!currentHostGuardStatus ? 'warn' : 'idle')),
-                text: isHostGuardBusy
+                busy: Boolean(hostGuardSlowBusy),
+                tone: hostGuardSlowBusy ? 'busy' : (isNativePluginHostGuard ? 'info' : 'idle'),
+                text: hostGuardSlowBusy
                   ? t('prefs.saving')
-                  : (isNativePluginHostGuard
-                    ? t('ns.hostGuard.statusPluginManaged')
-                    : (!currentHostGuardStatus ? t('ns.hostGuard.statusReading') : '')),
-                disabled: Boolean(isHostGuardBusy || !currentHostGuardStatus || isNativePluginHostGuard)
+                  : (isNativePluginHostGuard ? t('ns.hostGuard.statusPluginManaged') : ''),
+                disabled: Boolean(hostGuardSlowBusy || isNativePluginHostGuard)
               },
               enhanceChineseTitle: enhTitleSwitchFb
             },
@@ -46149,15 +46299,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'enhanceChineseTitle') {
-          const nextTitle = Boolean(value);
-          enhanceTitleDraft = nextTitle;
+          enhanceTitleDraft = Boolean(value);
           enhanceTitleDirty = true;
           if (enhanceChineseTitleCheck) enhanceChineseTitleCheck.checked = enhanceTitleDraft;
           renderEnhanceSectionUI();
-          const curDiskTier = [0, 1, 2, 3, 4].includes(Number(currentEnhanceStatus?.summary?.promptTier ?? currentEnhanceStatus?.promptTier))
-            ? Number(currentEnhanceStatus?.summary?.promptTier ?? currentEnhanceStatus?.promptTier)
-            : Number(selectedEnhanceTier || 0);
-          void runEnhanceApplyWithRestart({ promptTier: curDiskTier, chineseTitle: nextTitle, restartLanguageServer: true, showBusyToast: true });
+          syncHostSettingsUi();
           return;
         }
         if (key === 'autoGuardMode') {
@@ -67957,6 +68103,8 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
     getBackendStatusForTest: () => ({ ...backendStatus }),
     callBackendWithPriorityForTest: (opts) => callBackendWithPriority(opts),
     getHostSettingsSnapshotForTest: () => (typeof hostSettingsCtrlConfig?.getNativeSettingsSnapshot === 'function' ? hostSettingsCtrlConfig.getNativeSettingsSnapshot() : null),
+    triggerNativeSettingChangeForTest: (key, value, meta) => (typeof hostSettingsCtrlConfig?.onNativeSettingChange === 'function' ? hostSettingsCtrlConfig.onNativeSettingChange(key, value, meta) : undefined),
+    triggerHostModalVisibilityForTest: (isOpen) => (typeof hostSettingsCtrlConfig?.onHostModalVisibilityChange === 'function' ? hostSettingsCtrlConfig.onHostModalVisibilityChange(isOpen) : undefined),
     extractTurnsFromVisibleConversationDomForTest: (opts) => (typeof extractTurnsFromVisibleConversationDom === 'function' ? extractTurnsFromVisibleConversationDom(opts) : []),
     refreshAutoGuardStatusForTest: () => refreshAutoGuardStatus(),
     getAutoGuardStateForTest: () => ({

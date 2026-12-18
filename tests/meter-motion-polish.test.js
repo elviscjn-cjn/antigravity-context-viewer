@@ -163,9 +163,10 @@ test('粒子组字：交接前对齐真实草稿的排版/颜色，交接后清�
   assert.match(src, /textEl\.style\.fontWeight = '';/);
   // 取消路径仍立即还原文字（不等待对齐）
   assert.match(src, /if \(!completed\) \{ restoreText\(\); reveal\(\); return; \}/);
-  // 交接用的编辑器元素由调用方传入
+  // 接受预测时由调用方实时解析真实编辑器并 0ms 同步交接写入草稿
   const np = readUtf8('src/renderer/next-prompt.js');
-  assert.match(np, /editorEl: resolveComposerEditorEl\(composer\),/);
+  assert.match(np, /const targetEd = resolveComposerEditorEl\(liveComp\);/);
+  assert.match(np, /return acceptNextPromptIntoComposer\(liveComp\);/);
 });
 
 test('提醒：逐轮额度历史序列化仍使用脱敏白名单（的持久化契约未被本轮改动破坏）', () => {
