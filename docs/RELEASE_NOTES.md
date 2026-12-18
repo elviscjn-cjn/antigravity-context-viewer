@@ -1,22 +1,22 @@
-# v1.0.45
+# v1.0.46
 
-**简体中文** · [English](#v1045-en)
+**简体中文** · [English](#v1046-en)
 
 <details open>
 <summary><b>简体中文</b></summary>
 
 ### 本次提供以下安装包
 
-- **插件版** `antigravity-context-viewer_1.0.45_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
-- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.45_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
-- **标准版** `antigravity-context-viewer_1.0.45_<os>_<arch>.zip`. 保持原有安装与使用方式.
-- **VS Code 扩展包** `antigravity-context-viewer_1.0.45.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
+- **插件版** `antigravity-context-viewer_1.0.46_plugin.zip`. 跨平台通用, 解压后目录名为 `context-viewer`, 放入 `~/.gemini/config/plugins/` 后在 Antigravity 左侧 Customizations / Plugins 中启用即可.
+- **旧版自动更新兼容包** `antigravity-context-viewer_1.0.46_native-plugin.zip`. 供留在 `context-meter` 文件夹的旧版插件应用内自动更新使用, 手动下载插件版请优先选择上方的 `_plugin.zip`.
+- **标准版** `antigravity-context-viewer_1.0.46_<os>_<arch>.zip`. 保持原有安装与使用方式.
+- **VS Code 扩展包** `antigravity-context-viewer_1.0.46.vsix`. 供 Visual Studio Code 通过 `code --install-extension` 或从 VSIX 安装使用, 并写入同一份 `checksums.txt`.
 
 ### 主要更新
 
-- **全面重构全量布尔开关微弹性触感与首帧乐观滑动并适配 Antigravity 2.42.0**. 移除开关行与开关本体的 `filter` 亮度滤镜合成层重建闪烁, 为设置中心与外部模型配置中心统一 `180ms` 微弹性滑块伸展动效与扩展热区, 将自动压缩与边干边说及免 TUN 代理和宿主自动恢复四项异步开关升级为 `0ms` 首帧乐观翻转加 `450ms` 延迟忙碌态与失败自动回滚, 并将自动中文标题开关统一为草稿切换模式避免误触发即时重启 `language_server`.
-- **补齐整行开关点击联动与 Sidecar 面板安全路由及双向同帧主题同步**. 修复输入框流光内联行与外部模型顶部主卡片整栏点击不触发开关的问题并为禁用项补齐前置条件提示, 在 `sidecars/panel/main.mjs` 补齐 `24` 条本地安全桥接路由消除首次打开设置时的未读取永久灰锁, 同时实现设置页切换深浅外观模式时同帧同步主窗口左上角三态明暗切换开关.
-- **根治主进程常驻守护自愈未捕获 `spawn ENOENT` 弹窗崩溃隐患**. 为 `host-guard` 与原生插件安装器补齐 `.asar` 虚拟路径甄别与真实物理目录降级和子进程 `error` 事件监听及友好多语种提示文案, 彻底杜绝缺失守护运行包时弹出主进程异常模态框冻结客户端事件循环, 并在隔离测试环境下跳过常驻守护自启拉起以保持零孤儿后台进程.
+- **彻底根除设置页快速切换标签页与切换深浅色模式误关弹窗问题**. 按下瞬间即刻锁定指针捕获并交由浏览器隐式释放, 在窗口捕获阶段吸收本手势杂散鼠标与点击事件及切页后 `320ms` 幽灵点击, 动态避让宿主右上角关闭按钮热区并保持吸顶滚动偏移恒定不跳变, 为全部分段胶囊与太阳月亮主题球补齐点击收敛与延后提交, 同时新增设置弹窗打开期间对左上角顶栏三态日夜开关的遮罩穿透转发与 `1.5s` 主题翻转挂载护栏.
+- **重构深色与浅色纯透明光学凸透镜放大镜 Liquid Glass 标签栏与分段胶囊**. 采用超椭圆球冠中心 `1.32x` 连续可导凸透镜放大叠加胶囊边缘 Snell 斜面挤压弯曲与仅限边缘圆弧斜面带加权的三通道棱镜色散, 实现中心文字零彩边与零未折射残影及零内胶囊双轮廓, 并将深色模式全面重标定为无底槽灰雾与无竖纹栅格的纯透明水晶毛玻璃按钮, 直接透出客户端设置页原生深色底景, 仅靠精细物理法线镜面折射亮边与深色悬浮投影成形.
+- **补充光学位移场与防关窗自动化测试矩阵**. 新增连续球冠放大位移场、边缘斜面色散权重、Backdrop 压平防残影、滤镜与贴图 LRU 缓存回收、快速连点与越界拖拽防关窗及顶栏日夜开关遮罩穿透转发等全套回归测试.
 
 ### 致谢
 
@@ -24,21 +24,21 @@
 
 </details>
 
-<details id="v1045-en">
+<details id="v1046-en">
 <summary><b>English</b></summary>
 
 ### Included Packages
 
-- **Plugin Edition** `antigravity-context-viewer_1.0.45_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
-- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.45_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
-- **Standard Edition** `antigravity-context-viewer_1.0.45_<os>_<arch>.zip`. Preserves the standard installation flow.
-- **VS Code Extension** `antigravity-context-viewer_1.0.45.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
+- **Plugin Edition** `antigravity-context-viewer_1.0.46_plugin.zip`. Cross-platform bundle extracting to `context-viewer/` inside `~/.gemini/config/plugins/` and activating from Antigravity Customizations / Plugins.
+- **Legacy Auto-Update Compatibility Bundle** `antigravity-context-viewer_1.0.46_native-plugin.zip`. Used for in-app auto-updates from older plugin installs remaining in the `context-meter` folder. For manual downloads, choose `_plugin.zip` above.
+- **Standard Edition** `antigravity-context-viewer_1.0.46_<os>_<arch>.zip`. Preserves the standard installation flow.
+- **VS Code Extension** `antigravity-context-viewer_1.0.46.vsix`. Installable in Visual Studio Code via `code --install-extension` or Install from VSIX, included in `checksums.txt`.
 
 ### Highlights
 
-- **Unified Micro-Elastic Boolean Switches, 0ms Optimistic Toggles, and Antigravity 2.42.0 Compatibility**. Removes `filter` brightness compositor layer rebuild flicker across switch rows and controls, unifies `180ms` micro-elastic thumb stretch transitions and hit targets across settings and external models, upgrades Auto-Compact, Anti-Silence Nudge, TUN-Free Proxy, and Host Auto-Recovery toggles to `0ms` optimistic flips with `450ms` deferred busy indicators and automatic rollback, and aligns the Chinese session title switch to non-destructive draft toggling.
-- **Full-Row Toggle Wiring, Sidecar Bridge Route Completion, and Same-Frame Theme Tri-Switch Sync**. Fixes full-row click delegation on the inline composer glow row and external models master header while surfacing prerequisite hints on disabled rows, registers `24` local bridge routes in `sidecars/panel/main.mjs` to eliminate permanent unread grey locks, and synchronizes the top-left menubar tri-state theme switch on the exact same frame when changing appearance modes inside settings.
-- **Main-Process Guard `spawn ENOENT` Uncaught Exception Prevention**. Adds `.asar` virtual path guards, real physical working directory fallbacks, `ChildProcess` `error` listeners, and localized error messages across `host-guard` and `native-plugin-installer` to prevent main-process modal freezes when runtime bundles are absent while skipping persistent guard daemons inside isolated test directories.
+- **Eliminated Accidental Settings Modal Closure During Rapid Tab and Theme Switching**. Locks pointer capture immediately on press with browser-managed implicit release, absorbs gesture-stray mouse and click events plus `320ms` post-switch ghost clicks at the window capture layer, dynamically clears the host top-right close button hit zone while preserving sticky scroll offsets, unifies click containment and deferred selection across all segmented controls and the theme orb, and adds backdrop pass-through forwarding for the top-left menubar tri-state theme switch alongside a `1.5s` theme-flip mount guard.
+- **Crystal-Transparent Optical Magnifying Lens Liquid Glass Tabs and Segmented Pills**. Introduces a `1.32x` C1-continuous superellipse dome magnifying displacement field with capsule-edge Snell bezel squeeze and rim-weighted chromatic dispersion for zero center text fringing, zero unrefracted edge ghosting, and zero inner-pill double outlines, while recalibrating dark mode to a crystal-transparent frost-free and grid-free glass button that reveals the native `#181818` host surface framed by crisp specular Fresnel rims.
+- **Expanded Optical and Modal-Safety Automated Test Coverage**. Adds regression tests covering dome displacement continuity, rim-only dispersion weighting, backdrop alpha flattening, LRU filter eviction, rapid tab and theme switching, and menubar tri-switch backdrop pass-through.
 
 ### Credits
 
