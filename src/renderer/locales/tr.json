@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Ana bilgisayar istemci teması senkronizasyonu başarısız oldu · {err}",
   "theme.syncHostModeDesc": "Antigravity istemcisi arasında senkronize edildi; kontrolü geri almak için Toplantı Sahibini Takip Et'i seçin",
   "accountsPage.navLabel": "Hesaplar ve Kota",
+  "modelsPage.navLabel": "Model Sağlayıcıları",
   "accountsPage.heading": "Hesaplar ve Geçiş",
   "accountsPage.subtitle": "Kayıtlı hesapları, 5H ve 7D kota anlık görüntülerini ve paylaşılan havuz mutabakatını yönetin",
   "accountsPage.activeUse": "Aktif",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Resmî +25,000/ay",
     "$100/mo Cloud Credits": "$100/ay Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Resmi yerel eklenti modu Antigravity tarafından otomatik olarak yönetilir ve harici bir ASAR kurtarma arka plan hizmetine ihtiyaç duymaz",
-    "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz"
+    "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Kalıcı koruma çalışma zamanı bileşeni bulunamadı. Lütfen eklentiyi bir kez yeniden yükleyin",
+    "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
   },
   "rehydrate.state.nativeOk": "✔ Hazır (Yerel Motor {ver}, Python gerekmez)",
   "rehydrate.err.missingNativeBinary": "Yerel motor komutu kayıtlı ancak ikili kopya eksik. Onarmak için Etkinleştir seçeneğine tıklayın.",

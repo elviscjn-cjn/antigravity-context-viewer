@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "ホストクライアントのテーマ同期に失敗しました · {err}",
   "theme.syncHostModeDesc": "Antigravity クライアント全体に同期済みです。制御を戻すには「ホストに追従」を選択してください",
   "accountsPage.navLabel": "アカウント・クォータ",
+  "modelsPage.navLabel": "モデルプロバイダー",
   "accountsPage.heading": "アカウントと切替",
   "accountsPage.subtitle": "登録済みアカウント、5H・7D クォータスナップショット、共有プールの突合を管理します",
   "accountsPage.activeUse": "有効",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "公式 +25,000/月",
     "$100/mo Cloud Credits": "$100/月 Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "公式ネイティブプラグインモードは Antigravity により自動で読み込まれるため、外部の ASAR 復旧デーモンは不要です",
-    "Official native plugin mode does not need an external host recovery daemon": "公式ネイティブプラグインモードでは外部のホスト復旧デーモンは不要です"
+    "Official native plugin mode does not need an external host recovery daemon": "公式ネイティブプラグインモードでは外部のホスト復旧デーモンは不要です",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "常駐ガードのランタイムコンポーネントが見つかりません。プラグインを一度再インストールしてください",
+    "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
   },
   "rehydrate.state.nativeOk": "✔ 準備完了 (ネイティブエンジン {ver}・Python 不要)",
   "rehydrate.err.missingNativeBinary": "ネイティブエンジンコマンドは登録済みですが、バイナリが見つかりません. 有効化をクリックして修復してください.",

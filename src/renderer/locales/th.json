@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "การซิงค์ธีมไคลเอ็นต์โฮสต์ล้มเหลว · {err}",
   "theme.syncHostModeDesc": "ซิงค์กับไคลเอนต์ Antigravity; เลือกติดตามโฮสต์เพื่อคืนการควบคุม",
   "accountsPage.navLabel": "บัญชีและโควต้า",
+  "modelsPage.navLabel": "ผู้ให้บริการโมเดล",
   "accountsPage.heading": "บัญชีและการสลับ",
   "accountsPage.subtitle": "จัดการบัญชีที่ลงทะเบียน สแนปช็อตโควต้า 5H และ 7D และการกระทบยอดพูลที่ใช้ร่วมกัน",
   "accountsPage.activeUse": "ใช้งานอยู่",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "ทางการ +25,000/เดือน",
     "$100/mo Cloud Credits": "$100/เดือน Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการได้รับการจัดการอัตโนมัติโดย Antigravity และไม่จำเป็นต้องใช้เดมอนกู้คืน ASAR ภายนอก",
-    "Official native plugin mode does not need an external host recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการไม่จำเป็นต้องใช้เดมอนกู้คืนโฮสต์ภายนอก"
+    "Official native plugin mode does not need an external host recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการไม่จำเป็นต้องใช้เดมอนกู้คืนโฮสต์ภายนอก",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "ไม่พบคอมโพเนนต์รันไทม์ของการป้องกันถาวร โปรดติดตั้งปลั๊กอินใหม่อีกครั้ง",
+    "Standalone Node runtime required by the persistent guard was not found": "ไม่พบรันไทม์ Node แบบสแตนด์อโลนที่จำเป็นสำหรับการป้องกันถาวร"
   },
   "rehydrate.state.nativeOk": "✔ พร้อมใช้งาน (เอนจินเนทีฟ {ver} ไม่ต้องใช้ Python)",
   "rehydrate.err.missingNativeBinary": "ลงทะเบียนคำสั่งเอนจินเนทีฟแล้วแต่ไม่พบไฟล์ไบนารี คลิกเปิดใช้งานเพื่อซ่อมแซม",

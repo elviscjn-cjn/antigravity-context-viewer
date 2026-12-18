@@ -49,7 +49,7 @@ function createHostSettingsController(deps = {}) {
   const NAV_GLOW_ID = 'ag-cm-host-settings-glow-nav';
   const NAV_ICON_BRAND_SVG = '<svg class="ag-hs-nav-icon ag-hs-nav-icon-brand" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.2" width="13.8" height="14.3" rx="3.4"/><path d="M8.8 6.2L9.5 4.1A2.8 2.8 0 0 1 13.0 2.3L19.0 4.2A2.8 2.8 0 0 1 20.8 7.7L19.0 13.6A2.8 2.8 0 0 1 16.3 15.5"/><path d="M6.0 11.6H12.8M6.0 15.4H9.5M11.5 15.4H12.8"/></svg>';
   const NAV_ICON_ACCOUNTS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.7-1.4 1.8-2.1 3.2-2.1s2.5.7 3.2 2.1M15 9.5h3.5M15 13.5h2.5"/></svg>';
-  const NAV_ICON_MODELS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4l8-4.6z"/><path d="M12 12l8-4.6M12 12v9.2M12 12L4 7.4"/></svg>';
+  const NAV_ICON_MODELS_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7.5" width="14" height="11.5" rx="3"/><path d="M12 7.5V4.2H9.2M2.8 13.2H5M19 13.2h2.2M9.5 12.2v2.2M14.5 12.2v2.2"/></svg>';
   const NAV_ICON_COMPACT_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8.5 4.8L12 12.6 3.5 7.8 12 3z"/><path d="M3.5 12.2L12 17l8.5-4.8M3.5 16.4L12 21.2l8.5-4.8"/></svg>';
   const NAV_ICON_GLOW_SVG = '<svg class="ag-hs-nav-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 6.3L20.5 11.5l-6.3 2.2L12 20l-2.2-6.3L3.5 11.5l6.3-2.2L12 3z"/></svg>';
   const NAV_WRAPPER_ATTR = 'data-ag-hs-nav-wrapper';
@@ -150,6 +150,11 @@ function createHostSettingsController(deps = {}) {
   function getBrandLabel() {
     const navTxt = t('hostSettings.navLabel');
     return (navTxt && navTxt !== 'hostSettings.navLabel') ? navTxt : 'Context Viewer';
+  }
+
+  function getModelsNavLabel() {
+    const navTxt = t('modelsPage.navLabel');
+    return (navTxt && navTxt !== 'modelsPage.navLabel') ? navTxt : 'Model Providers';
   }
 
   function getSettingsAriaLabel() {
@@ -1859,7 +1864,7 @@ function createHostSettingsController(deps = {}) {
       syncAriaCurrent(modelsNavButtonEl, isModelsActive);
       if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
       const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
-      if (mdLbl) mdLbl.textContent = t('tab.models');
+      if (mdLbl) mdLbl.textContent = getModelsNavLabel();
     }
     if (glowNavButtonEl) {
       glowNavButtonEl.setAttribute('data-active', isGlowActive ? 'true' : 'false');
@@ -3990,7 +3995,7 @@ function createHostSettingsController(deps = {}) {
     btn.setAttribute('data-active', 'false');
     const baseClass = sanitizeNavBaseClass(anchorBtn);
     btn.className = baseClass ? `${baseClass} ag-cm-host-nav-item` : 'ag-cm-host-nav-item';
-    btn.innerHTML = `${NAV_ICON_MODELS_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${t('tab.models')}</span>`;
+    btn.innerHTML = `${NAV_ICON_MODELS_SVG}<span class="ag-hs-nav-label" style="pointer-events:none">${getModelsNavLabel()}</span>`;
     return bindNavButtonEvents(btn, 'models');
   }
 
@@ -3999,7 +4004,7 @@ function createHostSettingsController(deps = {}) {
     wrap.id = PAGE_MODELS_ID;
     wrap.setAttribute('data-ag-no-drag-surface', 'true');
     wrap.setAttribute('data-native-scrollbar', 'true');
-    wrap.setAttribute('aria-label', t('tab.models'));
+    wrap.setAttribute('aria-label', getModelsNavLabel());
     wrap.tabIndex = 0;
     wrap.hidden = true;
     wrap.scrollTop = 0;
@@ -4018,11 +4023,12 @@ function createHostSettingsController(deps = {}) {
       ? buildExternalModelsCenterCss()
       : '';
     const cssText = `${baseCss}\n${buildHostModelsPageCss()}\n${extModelsCss}`;
+    const modelsTitle = getModelsNavLabel();
     const htmlText = `
-<section id="ag-md-root" class="ag-ns-page ag-models-page" aria-label="${t('tab.models')}">
+<section id="ag-md-root" class="ag-ns-page ag-models-page" aria-label="${modelsTitle}">
   <header class="ag-ns-header">
     <div class="ag-ns-title-wrap">
-      <h1 id="ag-md-title" class="ag-ns-title" data-i18n="tab.models">${t('tab.models')}</h1>
+      <h1 id="ag-md-title" class="ag-ns-title" data-i18n="modelsPage.navLabel">${modelsTitle}</h1>
       <p id="ag-md-subtitle" class="ag-ns-subtitle" data-i18n="ns.cat.models.desc">${t('ns.cat.models.desc')}</p>
     </div>
   </header>
@@ -4307,7 +4313,7 @@ function createHostSettingsController(deps = {}) {
         try { applyStaticTranslations(mdRoot); } catch { }
       }
       const mdTitle = (mdRoot.getElementById ? mdRoot.getElementById('ag-md-title') : null) || mdRoot.querySelector?.('#ag-md-title');
-      if (mdTitle) mdTitle.textContent = t('tab.models');
+      if (mdTitle) mdTitle.textContent = getModelsNavLabel();
       const mdSub = (mdRoot.getElementById ? mdRoot.getElementById('ag-md-subtitle') : null) || mdRoot.querySelector?.('#ag-md-subtitle');
       if (mdSub) mdSub.textContent = t('ns.cat.models.desc');
       if (hostSelected && activeCustomPage === 'models') {
@@ -4316,7 +4322,7 @@ function createHostSettingsController(deps = {}) {
     }
     if (modelsNavButtonEl) {
       const lbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
-      if (lbl) lbl.textContent = t('tab.models');
+      if (lbl) lbl.textContent = getModelsNavLabel();
     }
     if (glowPageEl && typeof getComposerGlowSnapshot === 'function' && typeof renderComposerGlowPage === 'function') {
       const cgRoot = glowPageShadow || glowPageEl;
@@ -4343,7 +4349,7 @@ function createHostSettingsController(deps = {}) {
       modelsNavButtonEl.setAttribute('aria-selected', isModelsActive ? 'true' : 'false');
       if (!isModelsActive) clearNavBtnActiveClasses(modelsNavButtonEl);
       const mdLbl = modelsNavButtonEl.querySelector?.('.ag-hs-nav-label');
-      if (mdLbl) mdLbl.textContent = t('tab.models');
+      if (mdLbl) mdLbl.textContent = getModelsNavLabel();
     }
     if (glowNavButtonEl) {
       const lbl = glowNavButtonEl.querySelector?.('.ag-hs-nav-label');

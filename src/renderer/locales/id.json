@@ -2915,6 +2915,7 @@
   "theme.syncFailed": "Sinkronisasi tema klien host gagal · {err}",
   "theme.syncHostModeDesc": "Disinkronkan di seluruh klien Antigravity; pilih Ikuti Host untuk mengembalikan kontrol",
   "accountsPage.navLabel": "Akun & Kuota",
+  "modelsPage.navLabel": "Penyedia Model",
   "accountsPage.heading": "Akun dan Peralihan",
   "accountsPage.subtitle": "Kelola akun terdaftar, snapshot kuota 5H dan 7D, dan rekonsiliasi kumpulan bersama",
   "accountsPage.activeUse": "Aktif",
@@ -6072,7 +6073,9 @@
     "Official +25,000/mo": "Resmi +25,000/bln",
     "$100/mo Cloud Credits": "$100/bln Cloud Credits",
     "Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon": "Mode plugin bawaan resmi dikelola otomatis oleh Antigravity dan tidak memerlukan daemon pemulihan ASAR eksternal",
-    "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal"
+    "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal",
+    "Persistent guard runtime component not found. Please reinstall the plugin once": "Komponen runtime perlindungan persisten tidak ditemukan. Silakan pasang ulang plugin sekali",
+    "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
   },
   "rehydrate.state.nativeOk": "✔ Siap (Mesin Asli {ver}, tanpa Python)",
   "rehydrate.err.missingNativeBinary": "Perintah mesin asli terdaftar, tetapi salinan binernya hilang. Klik Aktifkan untuk memperbaiki.",
