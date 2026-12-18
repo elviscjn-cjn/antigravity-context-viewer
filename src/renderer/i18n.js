@@ -5404,7 +5404,9 @@ const BACKEND_EXACT_TRANSLATIONS = {
   '当前 IDE 宿主模式不支持该桌面端专属功能': { 'zh-TW': '目前 IDE 宿主模式不支援此桌面端專屬功能', en: 'This desktop-only feature is not supported in IDE host mode' },
   '独立看板服务未就绪': { 'zh-TW': '獨立看板服務未就緒', en: 'Standalone dashboard service is not ready' },
   '官方原生插件模式由 Antigravity 自动托管加载，无需启用外部 ASAR 恢复守护': { 'zh-TW': '官方原生外掛模式由 Antigravity 自動託管載入，無需啟用外部 ASAR 恢復守護', en: 'Official native plugin mode is managed automatically by Antigravity and does not need an external ASAR recovery daemon' },
-  '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' }
+  '官方原生插件模式无需启用外部宿主恢复守护': { 'zh-TW': '官方原生外掛模式無需啟用外部宿主恢復守護', en: 'Official native plugin mode does not need an external host recovery daemon' },
+  '未找到常驻守护运行组件，请重新执行一次插件安装': { 'zh-TW': '未找到常駐守護執行元件，請重新執行一次外掛安裝', en: 'Persistent guard runtime component not found. Please reinstall the plugin once' },
+  '未找到常驻守护所需的独立 Node 运行时': { 'zh-TW': '未找到常駐守護所需的獨立 Node 執行環境', en: 'Standalone Node runtime required by the persistent guard was not found' }
 };
 
 function localizeBillingCycleLabel(cycle) {

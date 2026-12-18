@@ -1135,8 +1135,11 @@ function flushDeferredThemeHeavyWork() {
     if (typeof sidebarAccountCtrl?.syncTheme === 'function') sidebarAccountCtrl.syncTheme();
   } catch { }
   try {
-    if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected) {
-      menuBarThemeSwitch.refreshPalette?.(true, resolveTheme());
+    if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
+      const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
+      const eff = resolveTheme();
+      menuBarThemeSwitch.sync?.(targetMode, eff);
+      menuBarThemeSwitch.refreshPalette?.(true, eff);
     }
   } catch { }
 }
@@ -1206,6 +1209,39 @@ function getThemeSyncState() {
 }
 
 /**
+ * 同帧同步左上角三态明暗开关的滑块位置与调色板。
+ */
+function syncMenuBarThemeSwitchNow(explicitEffective = null) {
+  try {
+    if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected) {
+      const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
+      const eff = explicitEffective || resolveTheme();
+      menuBarThemeSwitch.sync?.(targetMode, eff);
+      menuBarThemeSwitch.refreshPalette?.(true, eff);
+    }
+  } catch { }
+}
+
+/**
+ * 宿主主题异步翻转后补做一次短延时校准，确保宿主类名切完后滑块与轨道调色板完全一致。
+ */
+function scheduleMenuBarThemeSwitchPostSync(expectedSeq) {
+  const run = () => {
+    if (expectedSeq != null && expectedSeq !== themeSyncSeq) return;
+    if (typeof state !== 'undefined' && state?.disposed) return;
+    syncMenuBarThemeSwitchNow();
+  };
+  try {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(run);
+    }
+  } catch { }
+  try {
+    setTimeout(run, 80);
+  } catch { }
+}
+
+/**
  * 全插件统一主题模式切换入口：
  * - 显式 light/dark：由插件主导，同步写入整个 Antigravity 客户端（JetboxWriteState）并记录接管前模式；
  * - 切回 auto（跟随宿主）：仅当宿主当前值仍等于插件上次主动覆盖值时恢复接管前模式，保留用户后续在原生外观页的修改。
@@ -1225,6 +1261,9 @@ async function setPluginThemeMode(mode, opts = {}) {
     if (typeof localStorage !== 'undefined') localStorage.setItem('ag_theme_mode', mode);
   } catch { }
   applyTheme({ deferHeavy });
+  if (source !== 'menubar') {
+    syncMenuBarThemeSwitchNow();
+  }
   if (!deferHeavy && typeof renderQuotaBoard === 'function' && typeof lastComputedQuotaView !== 'undefined' && lastComputedQuotaView && !quotaBoardCtrl?.isAnimating?.()) {
     try { renderQuotaBoard(Date.now(), { animate: false, forceStatic: true }); } catch { }
   }
@@ -1264,6 +1303,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         suppressHostThemeObserverUntil = Date.now() + 700;
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme({ deferHeavy: isThemeTransitionActive });
+        if (source !== 'menubar') {
+          syncMenuBarThemeSwitchNow();
+          scheduleMenuBarThemeSwitchPostSync(mySeq);
+        }
         return lastThemeSyncState;
       }
       if (writeRes?.unsupported) {
@@ -1282,6 +1325,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         suppressHostThemeObserverUntil = Date.now() + 700;
         lastThemeSyncState = { ok: true, mode: 'auto', hostMode: 'auto', restoredHost: false, source, fastSet: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme({ deferHeavy: isThemeTransitionActive });
+        if (source !== 'menubar') {
+          syncMenuBarThemeSwitchNow();
+          scheduleMenuBarThemeSwitchPostSync(mySeq);
+        }
         for (const delayMs of [140, 420, 950]) {
           setTimeout(() => {
             if (mySeq !== themeSyncSeq || currentThemeMode !== 'auto' || state?.disposed) return;
@@ -1317,6 +1364,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         suppressHostThemeObserverUntil = Date.now() + 500;
         lastThemeSyncState = { ok: true, mode, hostMode: currentHostMode, source, idempotent: true, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme();
+        if (source !== 'menubar') {
+          syncMenuBarThemeSwitchNow();
+          scheduleMenuBarThemeSwitchPostSync(mySeq);
+        }
         return lastThemeSyncState;
       }
       suppressHostThemeObserverUntil = Date.now() + 900;
@@ -1328,6 +1379,10 @@ async function setPluginThemeMode(mode, opts = {}) {
         suppressHostThemeObserverUntil = Date.now() + 700;
         lastThemeSyncState = { ok: true, mode, hostMode: writeRes.mode || mode, source, error: null, seq: mySeq, updatedAtMs: Date.now() };
         applyTheme();
+        if (source !== 'menubar') {
+          syncMenuBarThemeSwitchNow();
+          scheduleMenuBarThemeSwitchPostSync(mySeq);
+        }
         if (typeof syncHostSettingsUi === 'function') { try { syncHostSettingsUi(); } catch { } }
         return lastThemeSyncState;
       }
@@ -1413,6 +1468,10 @@ async function setPluginThemeMode(mode, opts = {}) {
       updatedAtMs: Date.now()
     };
     applyTheme();
+    if (source !== 'menubar') {
+      syncMenuBarThemeSwitchNow();
+      scheduleMenuBarThemeSwitchPostSync(mySeq);
+    }
     // 宿主写入后异步换主题类名；补几次校对，确保插件落到宿主最终的明暗
     for (const delayMs of [160, 480, 1100, 2400]) {
       setTimeout(() => {
@@ -1497,6 +1556,8 @@ function applyTheme(opts = {}) {
   } catch { }
   try {
     if (typeof menuBarThemeSwitch !== 'undefined' && menuBarThemeSwitch?.host?.isConnected && !menuBarThemeSwitch.isBusy?.()) {
+      const targetMode = (typeof themeTransitionTargetMode !== 'undefined' && themeTransitionTargetMode) || currentThemeMode;
+      menuBarThemeSwitch.sync?.(targetMode, activeTheme);
       menuBarThemeSwitch.refreshPalette?.(true, activeTheme);
     }
   } catch { }

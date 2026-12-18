@@ -744,7 +744,9 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   });
   assert.equal(resAsar.ok, false, 'cliPath 位于 .asar 虚拟路径时必须返回 ok: false');
   assert.equal(resAsar.pid, null);
-  assert.equal(resAsar.error, 'guard_runtime_cli_missing');
+  assert.equal(resAsar.errorCode, 'guard_runtime_cli_missing');
+  assert.doesNotMatch(String(resAsar.error || ''), /guard_runtime_cli_missing/);
+  assert.match(String(resAsar.error || ''), /未找到常驻守护运行组件/);
   assert.equal(resAsar.method, 'aborted_missing_cli');
   assert.match(String(resAsar.cliPath || ''), /app\.asar/i);
 
@@ -762,7 +764,9 @@ test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar
   });
   assert.equal(resMissingNode.ok, false, 'nodePath 为不存在的绝对路径时必须返回 ok: false');
   assert.equal(resMissingNode.pid, null);
-  assert.equal(resMissingNode.error, 'guard_node_missing');
+  assert.equal(resMissingNode.errorCode, 'guard_node_missing');
+  assert.doesNotMatch(String(resMissingNode.error || ''), /guard_node_missing/);
+  assert.match(String(resMissingNode.error || ''), /未找到常驻守护所需的独立 Node 运行时/);
   assert.equal(resMissingNode.method, 'aborted_missing_node');
 
   // 6C. 非绝对路径不存在命令触发真实 spawn -> child.on('error') 兜底，经 event-loop tick 后 0 uncaughtException
@@ -819,4 +823,40 @@ test('7. 隔离测试启动门禁：meter-main.js 启动自愈检查 !isIsolated
     if (prevStateEnv === undefined) delete process.env.AG_METER_STATE_DIR;
     else process.env.AG_METER_STATE_DIR = prevStateEnv;
   }
+});
+
+test('8. 外观模式设置同步左上角三态开关与守护错误多语种本地化回归校验', () => {
+  const colorsSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/colors.js'), 'utf8');
+  assert.match(
+    colorsSrc,
+    /function syncMenuBarThemeSwitchNow\([\s\S]*?menuBarThemeSwitch\.sync\?\.\(targetMode,\s*eff\);[\s\S]*?menuBarThemeSwitch\.refreshPalette\?\.\(true,\s*eff\);/,
+    'colors.js 必须通过 syncMenuBarThemeSwitchNow 同步 menuBarThemeSwitch.sync 与 refreshPalette'
+  );
+  assert.match(
+    colorsSrc,
+    /function scheduleMenuBarThemeSwitchPostSync\([\s\S]*?requestAnimationFrame\(run\)[\s\S]*?setTimeout\(run,\s*80\)/,
+    'colors.js 必须在宿主换肤后安排 rAF 与 80ms 二次校准'
+  );
+  assert.match(
+    colorsSrc,
+    /applyTheme\(\{\s*deferHeavy\s*\}\);\s*if\s*\(source !== 'menubar'\)\s*\{\s*syncMenuBarThemeSwitchNow\(\);/,
+    'setPluginThemeMode 非 menubar 来源必须在 applyTheme 后同帧同步左上角三态开关'
+  );
+  assert.match(
+    colorsSrc,
+    /function applyTheme\(opts = \{\}\)[\s\S]*?menuBarThemeSwitch\.sync\?\.\(targetMode,\s*activeTheme\);[\s\S]*?menuBarThemeSwitch\.refreshPalette\?\.\(true,\s*activeTheme\);/,
+    'applyTheme 必须同步调用 menuBarThemeSwitch.sync 与 refreshPalette'
+  );
+
+  const i18nSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/renderer/i18n.js'), 'utf8');
+  assert.match(
+    i18nSrc,
+    /'未找到常驻守护运行组件，请重新执行一次插件安装':\s*\{\s*'zh-TW':\s*'[^']+',\s*en:\s*'[^']+'\s*\}/,
+    'i18n.js BACKEND_EXACT_TRANSLATIONS 必须包含 guard_runtime_cli_missing 对应中文的 zh-TW 与 en 翻译'
+  );
+  assert.match(
+    i18nSrc,
+    /'未找到常驻守护所需的独立 Node 运行时':\s*\{\s*'zh-TW':\s*'[^']+',\s*en:\s*'[^']+'\s*\}/,
+    'i18n.js BACKEND_EXACT_TRANSLATIONS 必须包含 guard_node_missing 对应中文的 zh-TW 与 en 翻译'
+  );
 });
