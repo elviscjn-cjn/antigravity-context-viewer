@@ -2346,3 +2346,95 @@ test('2.40.0 空会话顶栏兜底：缺原生 toggle-overview-panel 时稳挂 p
   assert.equal(ctrl.getListenerStats().listenerCount, 0);
   assert.equal(doc.querySelectorAll('[data-ag-overview-mode-toggle="true"]').length, 0);
 });
+
+test('双模式对比弹窗：真机 WebP 实拍图深浅双主题切换与点击灯箱 Esc 优先关闭', () => {
+  const { doc } = createMockDom();
+  const dispatchDocKey = (key) => {
+    const list = (doc._docListeners.get('keydown') || []).slice();
+    const ev = { key, preventDefault() {}, stopPropagation() {} };
+    for (const fn of list) fn(ev);
+  };
+
+  // 1) 四张 WebP 资产均可解析为有效 data:image/webp;base64, 且深浅/双模式各不相同
+  const cDark = compactMod.resolveShowcasePreviewSrc('compact', 'dark');
+  const cLight = compactMod.resolveShowcasePreviewSrc('compact', 'light');
+  const fDark = compactMod.resolveShowcasePreviewSrc('full', 'dark');
+  const fLight = compactMod.resolveShowcasePreviewSrc('full', 'light');
+  for (const [label, uri] of [['compact-dark', cDark], ['compact-light', cLight], ['full-dark', fDark], ['full-light', fLight]]) {
+    assert.ok(uri.startsWith('data:image/webp;base64,'), `${label} 应返回有效 WebP Data URI`);
+    assert.ok(uri.length > 5000, `${label} WebP Data URI 不应为空占位`);
+  }
+  assert.notEqual(cDark, cLight, '精简模式深浅主题截图应独立区分');
+  assert.notEqual(fDark, fLight, '完整模式深浅主题截图应独立区分');
+  assert.notEqual(cDark, fDark, '精简模式与完整模式截图应独立区分');
+
+  // 2) 打开深色双模式对比弹窗，验证真实 <img> 节点与属性
+  const dismissed = [];
+  const chosen = [];
+  const showcase = compactMod.createDualModeShowcaseController({
+    document: doc,
+    onDismiss: (r) => dismissed.push(r),
+    onChooseMode: (m) => chosen.push(m)
+  });
+
+  showcase.open({ force: true, displayMode: 'compact', lang: 'zh-CN', theme: 'dark' });
+  assert.equal(showcase.isVisible(), true);
+  assert.equal(showcase.isLightboxVisible(), false);
+
+  const imgCompactDark = doc.querySelector('[data-testid="ag-dual-mode-img-compact"]');
+  const imgFullDark = doc.querySelector('[data-testid="ag-dual-mode-img-full"]');
+  assert.ok(imgCompactDark && imgCompactDark.tagName === 'IMG');
+  assert.ok(imgFullDark && imgFullDark.tagName === 'IMG');
+  assert.equal(imgCompactDark.className, 'ag-dms-preview-img');
+  assert.equal(imgFullDark.className, 'ag-dms-preview-img');
+  assert.equal(imgCompactDark.src, cDark);
+  assert.equal(imgFullDark.src, fDark);
+  assert.equal(imgCompactDark.draggable, false);
+  assert.equal(imgCompactDark.decoding, 'async');
+  assert.ok(String(imgCompactDark.alt || '').length > 0);
+
+  // 3) 切换至浅色主题时自动更新为浅色实拍 WebP
+  showcase.sync({ displayMode: 'compact', lang: 'zh-CN', theme: 'light' });
+  const imgCompactLight = doc.querySelector('[data-testid="ag-dual-mode-img-compact"]');
+  const imgFullLight = doc.querySelector('[data-testid="ag-dual-mode-img-full"]');
+  assert.equal(imgCompactLight.src, cLight);
+  assert.equal(imgFullLight.src, fLight);
+
+  // 4) 点击预览图打开灯箱，按 Escape 仅关闭灯箱不关闭外层双模式弹窗
+  const previewFull = doc.querySelector('[data-testid="ag-dual-mode-preview-full"]');
+  assert.ok(previewFull);
+  previewFull.click();
+  assert.equal(showcase.isLightboxVisible(), true);
+  const lb = doc.querySelector('[data-testid="ag-dual-mode-lightbox"]');
+  const lbImg = doc.querySelector('[data-testid="ag-dual-mode-lightbox-img"]');
+  assert.ok(lb && lbImg && lbImg.src === fLight);
+
+  dispatchDocKey('Escape');
+  assert.equal(showcase.isLightboxVisible(), false, '首次 Escape 应关闭灯箱');
+  assert.equal(showcase.isVisible(), true, '首次 Escape 关闭灯箱时不得关闭外层双模式弹窗');
+  assert.deepEqual(dismissed, []);
+
+  // 5) 再次打开灯箱后点关闭按钮仅关闭灯箱；再按 Escape 才关闭主弹窗
+  previewFull.click();
+  assert.equal(showcase.isLightboxVisible(), true);
+  const lbClose = doc.querySelector('[data-testid="ag-dual-mode-lightbox-close"]');
+  assert.ok(lbClose);
+  lbClose.click();
+  assert.equal(showcase.isLightboxVisible(), false);
+  assert.equal(showcase.isVisible(), true);
+
+  dispatchDocKey('Escape');
+  assert.equal(showcase.isVisible(), false, '无灯箱时按 Escape 应正常关闭双模式弹窗');
+  assert.deepEqual(dismissed, ['escape']);
+  assert.equal(showcase.getListenerStats().listenerCount, 0);
+
+  // 6) 校验构建产物已内联 4 张 WebP 实拍截图且无占位符残留
+  const builtRenderer = fs.readFileSync(path.join(__dirname, '..', 'lib', 'meter-renderer.js'), 'utf8');
+  assert.equal(/@INSERT_SHOWCASE_/.test(builtRenderer), false, '构建产物中不应残留 @INSERT_SHOWCASE_ 占位符');
+  assert.ok(builtRenderer.includes(cDark), '构建产物应内联精简模式深色 WebP');
+  assert.ok(builtRenderer.includes(cLight), '构建产物应内联精简模式浅色 WebP');
+  assert.ok(builtRenderer.includes(fDark), '构建产物应内联完整模式深色 WebP');
+  assert.ok(builtRenderer.includes(fLight), '构建产物应内联完整模式浅色 WebP');
+  assert.deepEqual(chosen, []);
+  showcase.dispose();
+});
