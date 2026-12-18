@@ -2622,6 +2622,11 @@ const PANEL_I18N = {
     'zh-TW': '開啟後，外掛會自行請求 Google 的介面，用於：查詢備用帳號額度、使用 Google 登入新增帳號、下一句預測. Google 曾告知其他第三方工具，此類請求可能導致帳號被標記. 預設關閉，請自行判斷是否開啟.',
     en: 'When enabled, the plugin calls Google APIs directly for: checking backup account quotas, adding accounts via Google Sign-In, and next-prompt prediction. Google has warned other third-party tools that such requests may flag accounts. Off by default; enable at your own discretion.'
   },
+  'ns.directBackupQuota.riskBadge': {
+    'zh-CN': '风险确认',
+    'zh-TW': '風險確認',
+    en: 'Risk Confirmation'
+  },
   'ns.directBackupQuota.confirmTitle': {
     'zh-CN': '确认开启「允许插件直接请求 Google 接口（有封号风险）」？',
     'zh-TW': '確認開啟「允許外掛直接請求 Google 介面（有封號風險）」？',
@@ -2650,6 +2655,11 @@ const PANEL_I18N = {
     'zh-CN': '需要开启「允许插件直接请求 Google 接口（有封号风险）」，或者切换到该账号',
     'zh-TW': '需要開啟「允許外掛直接請求 Google 介面（有封號風險）」，或切換至該帳號',
     en: 'Enable "Allow plugin to call Google APIs directly (ban risk)" or switch to this account'
+  },
+  'accounts.addBlockedBadge': {
+    'zh-CN': '直连风控提示',
+    'zh-TW': '直連風控提示',
+    en: 'Direct API Risk Notice'
   },
   'accounts.addBlockedTitle': {
     'zh-CN': '需要开启直接请求，或改用导入当前账号',

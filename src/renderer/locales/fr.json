@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Traduire les étapes de travail et réflexions en direct",
   "ns.workStepsI18n.desc": "Traduit automatiquement en chinois les étapes Thought / Running / Ran et les pensées dépliées, tout en guidant les nouvelles conversations à afficher des étapes en chinois en préservant noms de fichiers et code.",
   "compactRightPane.popoverMoreSuffix": "autres",
-  "compactRightPane.popoverCollapseMore": "Réduire"
+  "compactRightPane.popoverCollapseMore": "Réduire",
+  "accounts.addBlockedBadge": "Alerte risque API directe",
+  "ns.directBackupQuota.riskBadge": "Confirmation des risques"
 }

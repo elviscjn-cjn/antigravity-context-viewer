@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Dịch trực tiếp bước làm việc & quá trình suy nghĩ",
   "ns.workStepsI18n.desc": "Tự động dịch các bước Thought / Running / Ran và đoạn suy nghĩ mở rộng sang tiếng Trung, đồng thời hướng dẫn hội thoại mới xuất bước bằng tiếng Trung và giữ nguyên tên tệp cùng mã nguồn.",
   "compactRightPane.popoverMoreSuffix": "mục nữa",
-  "compactRightPane.popoverCollapseMore": "Thu gọn"
+  "compactRightPane.popoverCollapseMore": "Thu gọn",
+  "accounts.addBlockedBadge": "Cảnh báo rủi ro API trực tiếp",
+  "ns.directBackupQuota.riskBadge": "Xác nhận rủi ro"
 }

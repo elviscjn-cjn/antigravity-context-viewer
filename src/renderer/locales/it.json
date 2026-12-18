@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Traduci passaggi di lavoro e pensieri dal vivo",
   "ns.workStepsI18n.desc": "Traduce automaticamente in cinese i passaggi Thought / Running / Ran e i pensieri espansi, guidando le nuove chat a produrre passaggi in cinese mantenendo intatti nomi file e codice.",
   "compactRightPane.popoverMoreSuffix": "altri",
-  "compactRightPane.popoverCollapseMore": "Mostra meno"
+  "compactRightPane.popoverCollapseMore": "Mostra meno",
+  "accounts.addBlockedBadge": "Avviso rischio API diretta",
+  "ns.directBackupQuota.riskBadge": "Conferma del rischio"
 }

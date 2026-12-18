@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "リアルタイム作業ステップと思考過程の中国語化",
   "ns.workStepsI18n.desc": "会話内の Thought / Running / Ran などの作業ステップや展開された思考内容を自動で中国語化し、新規会話でも中国語ステップ出力を案内します。ファイル名やコードはそのまま保持します.",
   "compactRightPane.popoverMoreSuffix": "件",
-  "compactRightPane.popoverCollapseMore": "折りたたむ"
+  "compactRightPane.popoverCollapseMore": "折りたたむ",
+  "accounts.addBlockedBadge": "直接APIリスク通知",
+  "ns.directBackupQuota.riskBadge": "リスク確認"
 }

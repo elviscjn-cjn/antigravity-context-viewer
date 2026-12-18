@@ -290,7 +290,24 @@ function createBatch03Harness(opts = {}) {
       },
       removeEventListener(type, fn) { docListeners.get(type)?.delete(fn); },
       dispatchEvent(ev) {
-        for (const fn of (docListeners.get(ev.type) || [])) fn(ev);
+        let stopped = false;
+        let immStopped = false;
+        const origStop = ev?.stopPropagation;
+        const origImm = ev?.stopImmediatePropagation;
+        if (ev && typeof ev === 'object') {
+          ev.stopPropagation = () => { stopped = true; try { origStop?.call(ev); } catch { } };
+          ev.stopImmediatePropagation = () => { stopped = true; immStopped = true; try { origImm?.call(ev); } catch { } };
+        }
+        for (const fn of Array.from(winListeners.get(ev.type) || [])) {
+          fn(ev);
+          if (immStopped) break;
+        }
+        if (!stopped) {
+          for (const fn of Array.from(docListeners.get(ev.type) || [])) {
+            fn(ev);
+            if (immStopped) break;
+          }
+        }
         return true;
       }
     },
@@ -317,6 +334,10 @@ function createBatch03Harness(opts = {}) {
         winListeners.get(type).add(fn);
       },
       removeEventListener(type, fn) { winListeners.get(type)?.delete(fn); },
+      dispatchEvent(ev) {
+        for (const fn of Array.from(winListeners.get(ev.type) || [])) fn(ev);
+        return true;
+      },
       contextMeterAPI: {
         scan: () => new Promise(() => {}),
         saveSettings: async (payload) => {
@@ -1147,10 +1168,14 @@ test('Batch03 续跑硬验证5: 07:49 面板关闭时 timeline 导出 recentConv
       assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), 'true', '显示灰字建议时必须临时隐藏原生 Ask anything 占位节点');
       assert.equal(placeholderDiv.style.opacity, '0');
 
-      // 单按 Tab 一次填入并还原原生 placeholder 标记
+      // 单按 Tab 一次填入：编辑器非空期间继续保持原生 placeholder 隐藏防重影，清空草稿触发 input 后立即还原占位标记
       h.sandbox.document.dispatchEvent({ type: 'keydown', key: 'Tab', shiftKey: false, target: editor, preventDefault() {} });
       assert.equal(editor.textContent, '运行 npm test 验证修复', '单按 Tab 必须填入同一真编辑器');
-      assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), null, 'Tab 接受后必须清除占位隐藏标记');
+      assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), 'true', 'Tab 填入后草稿非空期间应保持原生占位隐藏防重影');
+      editor.textContent = '';
+      h.sandbox.document.dispatchEvent({ type: 'input', target: editor });
+      assert.equal(placeholderDiv.getAttribute('data-ag-np-hidden-placeholder'), null, '清空草稿后必须还原原生占位并清除隐藏标记');
+      assert.equal(placeholderDiv.style.opacity, '', '清空草稿后必须还原原生占位不透明度');
     } finally {
       h.dispose();
     }

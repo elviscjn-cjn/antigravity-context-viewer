@@ -82,7 +82,31 @@ const ALLOWED_SIDECAR_INVOKE_ROUTES = new Set([
   '/runtime-info',
   '/check-update',
   '/custom-models',
-  '/swarm-session-status'
+  '/swarm-session-status',
+  '/anti-silence-nudge-status',
+  '/anti-silence-nudge-apply',
+  '/anti-silence-nudge-disable',
+  '/rehydrate-status',
+  '/rehydrate-apply',
+  '/rehydrate-disable',
+  '/rehydrate-restore',
+  '/rehydrate-install-python',
+  '/autoguard-status',
+  '/autoguard-apply',
+  '/autoguard-disable',
+  '/autoguard-restore',
+  '/enhance-status',
+  '/enhance-apply',
+  '/enhance-restore',
+  '/restart-language-servers',
+  '/context-unlock-status',
+  '/context-unlock-apply',
+  '/context-unlock-restore',
+  '/translate-work-steps',
+  '/sync-work-steps-rule',
+  '/predict-next-prompt',
+  '/host-theme',
+  '/host-install-path'
 ]);
 
 function timingSafeStrEq(a, b) {
@@ -1043,7 +1067,7 @@ export async function bootNativeSidecarRuntime(options = {}) {
         return { ok: false, error: 'Route is not in the Sidecar panel allowlist' };
       }
       const res = await embeddedHost.invokeLocal(route, payload?.body || {});
-      if (/save|toggle|action|configure|restore|mount-mode/i.test(route)) {
+      if (/save|toggle|action|configure|restore|mount-mode|apply|disable|sync/i.test(route)) {
         clearSnapshotSubCache();
       }
       return res;

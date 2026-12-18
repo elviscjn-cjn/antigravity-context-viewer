@@ -190,7 +190,7 @@
   }
 
   const NEXT_PROMPT_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
-  const NEXT_PROMPT_TOOL_CARD_ACTION_BTN_RE = /^(?:跳过|继续|提交|取消|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
+  const NEXT_PROMPT_TOOL_CARD_ACTION_BTN_RE = /^(?:\u8df3\u8fc7|\u7ee7\u7eed|\u63d0\u4ea4|\u53d6\u6d88|Skip|Continue|Submit|Dismiss|Cancel|Next|Back|Previous)(?:\s*[↵↩⏎→←])?$/i;
   const NEXT_PROMPT_MAIN_COMPOSER_CHROME_RE = /\b(?:Orchestrator|Gemini|Claude|GPT|Planning|Fast|Auto)\b/i;
 
   function hasMainComposerToolbarChrome(container) {
@@ -205,7 +205,7 @@
           tid === 'send-button'
           || tid.includes('model')
           || tid.includes('mode-selector')
-          || /send|发送|發送/i.test(aria)
+          || /send|\u53d1\u9001|\u767c\u9001/i.test(aria)
         ) {
           return true;
         }

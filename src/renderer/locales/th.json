@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "แปลขั้นตอนการทำงานและความคิดแบบเรียลไทม์",
   "ns.workStepsI18n.desc": "แปลขั้นตอน Thought / Running / Ran และข้อความความคิดที่ขยายออกเป็นภาษาจีนโดยอัตโนมัติ พร้อมแนะนำแชทใหม่ให้แสดงขั้นตอนเป็นภาษาจีนโดยคงชื่อไฟล์และโค้ดไว้ตามเดิม.",
   "compactRightPane.popoverMoreSuffix": "เพิ่มเติม",
-  "compactRightPane.popoverCollapseMore": "ย่อลง"
+  "compactRightPane.popoverCollapseMore": "ย่อลง",
+  "accounts.addBlockedBadge": "แจ้งเตือนความเสี่ยง API โดยตรง",
+  "ns.directBackupQuota.riskBadge": "ยืนยันความเสี่ยง"
 }

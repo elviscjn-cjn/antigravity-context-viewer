@@ -20173,7 +20173,7 @@
   box-sizing: border-box;
   box-shadow: var(--ag-pill-thumb-shadow);
   transform: translate3d(0, 0, 0);
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), width 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
 }
 .ctx-toggle-input:checked+.ctx-toggle-track,
@@ -20185,6 +20185,13 @@
 .ctx-toggle-input:checked+.ctx-toggle-track .ctx-toggle-knob {
   transform: translate3d(18px, 0, 0);
   background: #ffffff;
+}
+.ctx-toggle:active .ctx-toggle-input:not(:disabled)+.ctx-toggle-track .ctx-toggle-knob {
+  width: 21px;
+}
+.ctx-toggle:active .ctx-toggle-input:checked:not(:disabled)+.ctx-toggle-track .ctx-toggle-knob {
+  width: 21px;
+  transform: translate3d(15px, 0, 0);
 }
 
 /* 模块管理等 checkbox 开关与 button.ag-action-switch：34×19 紧凑轨道，15×15 纯白正圆滑块 */
@@ -20217,7 +20224,7 @@
   box-sizing: border-box;
   box-shadow: var(--ag-pill-thumb-shadow);
   transform: translate3d(0, 0, 0);
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), inline-size 140ms cubic-bezier(0.2, 0.8, 0.2, 1), width 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
 }
 :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]),
@@ -20235,8 +20242,17 @@
   transform: translate3d(15px, 0, 0);
   background: #ffffff;
 }
+:is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch):active:not(:disabled):not([aria-disabled="true"])::after {
+  inline-size: 17.5px;
+}
+:is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check):checked, button.ag-action-switch[aria-checked="true"]):active:not(:disabled):not([aria-disabled="true"])::after {
+  inline-size: 17.5px;
+  transform: translate3d(12.5px, 0, 0);
+}
 @media (prefers-reduced-motion: reduce) {
+  .ctx-toggle-track,
   .ctx-toggle-knob,
+  :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch),
   :is(input[type="checkbox"]:not(.ctx-toggle-input, .ctx-speed-rank-check), button.ag-action-switch)::after {
     transition: none;
   }

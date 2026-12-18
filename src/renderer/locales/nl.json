@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "Live werkstappen en denkprocessen vertalen",
   "ns.workStepsI18n.desc": "Vertaalt live stappen zoals Thought / Running / Ran en uitgeklapte gedachten automatisch naar het Chinees en stuurt nieuwe chats op Chinese stappen terwijl bestandsnamen en code ongewijzigd blijven.",
   "compactRightPane.popoverMoreSuffix": "meer",
-  "compactRightPane.popoverCollapseMore": "Minder tonen"
+  "compactRightPane.popoverCollapseMore": "Minder tonen",
+  "accounts.addBlockedBadge": "Risicomelding directe API",
+  "ns.directBackupQuota.riskBadge": "Risicobevestiging"
 }

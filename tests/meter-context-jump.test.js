@@ -505,6 +505,7 @@ test('上下文跳转-DOM 安全与交互: HTML 内容绝不解析执行、键�
   compactPane.renderCompactContextIntoNativePopover(panelEl, popModel, {
     document: popDoc,
     expandedSet: new Set(['messages', 'memoryFiles']),
+    preserveInitialExpanded: true,
     onOpenContextItem: (item) => openedFromPopover.push(item)
   });
 
@@ -932,7 +933,8 @@ test('Issue #292: compact-right-pane 3级优先级（宿主明细 > db loadedRul
   panelEl.ownerDocument = fakeDoc;
   compactPane.renderCompactContextIntoNativePopover(panelEl, m3, {
     document: fakeDoc,
-    expandedSet: new Set(['memoryFiles'])
+    expandedSet: new Set(['memoryFiles']),
+    preserveInitialExpanded: true
   });
   const localScanSubrows = popNodes.filter(n => n.className === 'ag-cp-subrow' && n.getAttribute('data-cp-item-source') === 'local_scan');
   assert.equal(localScanSubrows.length, 2, '退回本机扫描时 2 个子行都应标记 data-cp-item-source=local_scan');

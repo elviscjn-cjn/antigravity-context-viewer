@@ -155,6 +155,19 @@ const {
         justify-content: space-between;
         gap: 14px;
         flex-wrap: wrap;
+        cursor: pointer;
+        border-radius: 8px;
+        transition: background-color 110ms ease;
+      }
+      .ctx-ext-header:hover {
+        background-color: color-mix(in srgb, var(--ag-ns-bg-card-subtle, rgba(128, 128, 128, 0.08)) 85%, transparent);
+      }
+      .ctx-ext-header:active {
+        background-color: color-mix(in srgb, var(--ag-ns-bg-card-subtle, rgba(128, 128, 128, 0.12)) 130%, transparent);
+      }
+      .ctx-ext-header:focus-visible {
+        outline: 2px solid var(--ag-host-accent, var(--primary, #4f8cff));
+        outline-offset: 2px;
       }
       .ctx-ext-head-text {
         display: flex;
@@ -219,6 +232,12 @@ const {
         background: rgba(15, 23, 42, 0.16);
         box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14);
       }
+      .ctx-ext-switch::before {
+        content: "";
+        position: absolute;
+        inset: -3px -2px;
+        border-radius: 999px;
+      }
       .ctx-ext-switch::after {
         content: "";
         position: absolute;
@@ -230,7 +249,7 @@ const {
         background: #ffffff;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
         transform: translate3d(0, 0, 0);
-        transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), width 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
         will-change: transform;
       }
       .ctx-ext-switch[aria-checked="true"],
@@ -242,6 +261,13 @@ const {
       }
       .ctx-ext-switch[aria-checked="true"]::after {
         transform: translate3d(18px, 0, 0);
+      }
+      .ctx-ext-switch:active:not(:disabled):not([aria-disabled="true"])::after {
+        width: 21px;
+      }
+      .ctx-ext-switch[aria-checked="true"]:active:not(:disabled):not([aria-disabled="true"])::after {
+        width: 21px;
+        transform: translate3d(15px, 0, 0);
       }
       .ctx-ext-switch-sm {
         width: 34px;
@@ -255,6 +281,20 @@ const {
       }
       .ctx-ext-switch-sm[aria-checked="true"]::after {
         transform: translate3d(15px, 0, 0);
+      }
+      .ctx-ext-switch-sm:active:not(:disabled):not([aria-disabled="true"])::after {
+        width: 17.5px;
+      }
+      .ctx-ext-switch-sm[aria-checked="true"]:active:not(:disabled):not([aria-disabled="true"])::after {
+        width: 17.5px;
+        transform: translate3d(12.5px, 0, 0);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ctx-ext-switch,
+        .ctx-ext-switch::after,
+        .ctx-ext-switch-sm::after {
+          transition: none !important;
+        }
       }
       .ctx-ext-ls-banner {
         display: flex;
@@ -1112,6 +1152,21 @@ const {
 
       header.appendChild(headText);
       header.appendChild(switchWrap);
+      header.addEventListener('click', (ev) => {
+        const tNode = ev && ev.target;
+        if (tNode === masterSw) return;
+        if (tNode && typeof tNode.closest === 'function') {
+          if (tNode.closest('button, input, select, textarea, a, label, [role="switch"], [role="combobox"]')) {
+            return;
+          }
+        }
+        try {
+          const winObj = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+          if (String(winObj?.getSelection?.()?.toString?.() || '').trim().length > 0) return;
+        } catch { }
+        if (masterSw.disabled || masterSw.getAttribute('aria-disabled') === 'true') return;
+        masterSw.click();
+      });
       container.appendChild(header);
 
       // 2. LS 挂载状态提示条（启用外部模型后展示）

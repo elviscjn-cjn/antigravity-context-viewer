@@ -1302,7 +1302,7 @@ svg[hidden] {
   background: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.26);
   transform: translate3d(0, 0, 0);
-  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), width 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
 }
 
@@ -1316,6 +1316,16 @@ svg[hidden] {
 .ag-ns-switch[aria-checked="true"]::after {
   transform: translate3d(18px, 0, 0);
   background: #ffffff;
+}
+
+.ag-ns-switch:active:not(:disabled):not([aria-disabled="true"])::after {
+  width: 21px;
+}
+
+.ag-ns-switch.is-on:active:not(:disabled):not([aria-disabled="true"])::after,
+.ag-ns-switch[aria-checked="true"]:active:not(:disabled):not([aria-disabled="true"])::after {
+  width: 21px;
+  transform: translate3d(15px, 0, 0);
 }
 
 .ag-ns-switch:disabled {
@@ -7015,7 +7025,7 @@ svg[hidden] {
     for (var j = 0; j < switches.length; j++) {
       (function (sw) {
         var key = sw.getAttribute('data-ag-ns-switch');
-        var row = sw.closest ? sw.closest('.ag-ns-row') : null;
+        var row = sw.closest ? sw.closest('.ag-ns-row, .ag-ns-shortcut-row') : null;
         if (row) {
           row.classList?.add?.('is-switch-row');
           var titleEl = row.querySelector ? row.querySelector('.ag-ns-row-title') : null;
@@ -7032,7 +7042,6 @@ svg[hidden] {
             sw.setAttribute('data-base-describedby', descEl.id);
           }
           row.addEventListener('click', function (ev) {
-            if (sw.disabled || sw.getAttribute('aria-busy') === 'true') return;
             var tNode = ev && ev.target;
             if (tNode === sw) return;
             if (tNode && typeof tNode.closest === 'function') {
@@ -7041,11 +7050,22 @@ svg[hidden] {
               }
             }
             if (hasNonEmptyTextSelection(root)) return;
+            if (sw.disabled || sw.getAttribute('aria-disabled') === 'true') {
+              var disabledHint = sw.getAttribute('data-disabled-hint') || '';
+              if (disabledHint) showToast(root, disabledHint);
+              return;
+            }
+            if (sw.getAttribute('aria-busy') === 'true') return;
             sw.click();
           });
         }
         sw.addEventListener('click', function () {
-          if (sw.disabled || sw.getAttribute('aria-busy') === 'true') return;
+          if (sw.disabled || sw.getAttribute('aria-disabled') === 'true') {
+            var swDisabledHint = sw.getAttribute('data-disabled-hint') || '';
+            if (swDisabledHint) showToast(root, swDisabledHint);
+            return;
+          }
+          if (sw.getAttribute('aria-busy') === 'true') return;
           var nextVal = sw.getAttribute('aria-checked') !== 'true';
           if (key === 'nextPromptEnabled' && nextVal) {
             var lastSettings = container._agNsLastSettings || {};
@@ -7604,6 +7624,8 @@ svg[hidden] {
       var ctrlNodes = rowEl.querySelectorAll ? rowEl.querySelectorAll('button, input, select') : [];
       for (var ci = 0; ci < ctrlNodes.length; ci++) {
         ctrlNodes[ci].disabled = Boolean(isDisabled);
+        if (isDisabled && hintText) ctrlNodes[ci].setAttribute?.('data-disabled-hint', hintText);
+        else if (!isDisabled) ctrlNodes[ci].removeAttribute?.('data-disabled-hint');
       }
     };
 
@@ -7671,13 +7693,30 @@ svg[hidden] {
       if (isBusy) sw.setAttribute?.('aria-busy', 'true');
       else sw.removeAttribute?.('aria-busy');
 
-      var swRow = sw.closest ? sw.closest('.ag-ns-row') : null;
+      var swRow = sw.closest ? sw.closest('.ag-ns-row, .ag-ns-shortcut-row') : null;
       if (swRow) {
         swRow.setAttribute?.('data-switch-disabled', sw.disabled ? 'true' : 'false');
         if (derivedDisabled) swRow.classList?.add?.('is-sub-disabled');
         else if (swKey === 'radialTopbar' || swKey === 'radialBottombar' || swKey === 'perTurnQuotaStatsEnabled') {
           swRow.classList?.remove?.('is-sub-disabled');
         }
+      }
+
+      var derivedHint = '';
+      if (derivedDisabled) {
+        if (swKey === 'radialTopbar') derivedHint = status.radialTopbarDisabledHint || nsT('ns.radialTopbar.disabledHint', null, 'Topbar entry is hidden');
+        else if (swKey === 'radialBottombar') derivedHint = status.radialBottombarDisabledHint || nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off');
+        else if (swKey === 'perTurnQuotaStatsEnabled') derivedHint = nsT('ns.subDisabled.needAutoQuota', null, 'Enable auto quota refresh first');
+        else if (swKey === 'shareButtonShowLabel') derivedHint = nsT('ns.subDisabled.needShareBtn', null, 'Share button is hidden');
+        else if (swKey === 'sidebarStatusReserveSpace' || swKey === 'sidebarStatusFilterBarEnabled') derivedHint = nsT('ns.subDisabled.needSidebarIcon', null, 'Enable sidebar status icons first');
+        else if (swKey === 'sidebarStatusRememberFilter') derivedHint = nsT('ns.subDisabled.needSidebarFilter', null, 'Enable sidebar status filter bar first');
+        else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') derivedHint = compactOnlyHint;
+      }
+      if (sw.disabled) {
+        var resolvedHint = derivedHint || (fb && fb.text && !fb.busy ? String(fb.text) : '') || (swRow && swRow.getAttribute ? swRow.getAttribute('title') : '') || '';
+        if (resolvedHint) sw.setAttribute?.('data-disabled-hint', resolvedHint);
+      } else {
+        sw.removeAttribute?.('data-disabled-hint');
       }
 
       var stEl = container.querySelector ? container.querySelector('[data-ag-ns-sw-status="' + swKey + '"]') : null;
@@ -7692,13 +7731,13 @@ svg[hidden] {
       if (stEl) {
         var dynamicTone = fb && fb.tone && fb.tone !== 'idle';
         var showDynamicText = Boolean(fb && fb.text && (fb.busy || dynamicTone));
-        var derivedHint = '';
+        var inlineDerivedHint = '';
         if (!showDynamicText && derivedDisabled) {
-          if (swKey === 'radialTopbar') derivedHint = status.radialTopbarDisabledHint || nsT('ns.radialTopbar.disabledHint', null, 'Topbar entry is hidden');
-          else if (swKey === 'radialBottombar') derivedHint = status.radialBottombarDisabledHint || nsT('ns.radialBottombar.disabledHint', null, 'Bottom status bar is off');
-          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') derivedHint = compactOnlyHint;
+          if (swKey === 'radialTopbar') inlineDerivedHint = derivedHint;
+          else if (swKey === 'radialBottombar') inlineDerivedHint = derivedHint;
+          else if (swKey === 'rightPaneNativePopoverEntry' || swKey === 'rightPaneShowRecentTurns') inlineDerivedHint = compactOnlyHint;
         }
-        var finalText = showDynamicText ? String(fb.text) : derivedHint;
+        var finalText = showDynamicText ? String(fb.text) : inlineDerivedHint;
         stEl.textContent = finalText;
         stEl.hidden = !finalText;
         stEl.setAttribute('data-tone', showDynamicText ? (fb.tone || 'busy') : 'idle');
@@ -10538,7 +10577,7 @@ svg[hidden] {
         var curOn = directQuerySw.getAttribute('aria-checked') === 'true';
         if (!curOn) {
           // 每次由关切开前弹出明确风险确认框，用户确认后才生效
-          openDirectQueryConfirm('');
+          openDirectQueryConfirm('', directQuerySw);
           return;
         }
         if (typeof cbs.onChange === 'function') {
@@ -10736,7 +10775,6 @@ svg[hidden] {
         var swEl = byId(root, pair[1]);
         if (!rowEl || !swEl) return;
         rowEl.addEventListener('click', function (ev) {
-          if (swEl.disabled || swEl.getAttribute('aria-busy') === 'true') return;
           var tNode = ev && ev.target;
           if (tNode === swEl) return;
           if (tNode && typeof tNode.closest === 'function') {
@@ -10748,6 +10786,12 @@ svg[hidden] {
             var winObj = container.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
             if (String(winObj?.getSelection?.()?.toString?.() || '').trim().length > 0) return;
           } catch { }
+          if (swEl.disabled || swEl.getAttribute('aria-disabled') === 'true') {
+            var disabledHint = swEl.getAttribute('data-disabled-hint') || '';
+            if (disabledHint) showToast(root, disabledHint);
+            return;
+          }
+          if (swEl.getAttribute('aria-busy') === 'true') return;
           swEl.click();
         });
       })(acSwitchRowPairs[srIdx]);

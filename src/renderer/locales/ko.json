@@ -6080,5 +6080,7 @@
   "ns.workStepsI18n.title": "실시간 작업 단계 및 사고 과정 중국어 번역",
   "ns.workStepsI18n.desc": "대화 중 Thought / Running / Ran 실시간 단계와 펼쳐진 사고 내용을 자동으로 중국어로 번역하고 새 대화에서도 중국어 단계를 출력하도록 안내하며 파일명과 코드는 원형 그대로 유지합니다.",
   "compactRightPane.popoverMoreSuffix": "개 더",
-  "compactRightPane.popoverCollapseMore": "접기"
+  "compactRightPane.popoverCollapseMore": "접기",
+  "accounts.addBlockedBadge": "직접 API 위험 안내",
+  "ns.directBackupQuota.riskBadge": "위험 확인"
 }
