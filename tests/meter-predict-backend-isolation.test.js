@@ -20,15 +20,35 @@ function createMiniElement(tagName, ownerDoc) {
     tagName: String(tagName || 'DIV').toUpperCase(),
     ownerDocument: ownerDoc,
     parentElement: null,
+    get parentNode() { return el.parentElement; },
+    set parentNode(v) { el.parentElement = v; },
+    get nextSibling() {
+      const p = el.parentElement;
+      if (!p) return null;
+      const idx = p.childNodes.indexOf(el);
+      return idx >= 0 ? (p.childNodes[idx + 1] || null) : null;
+    },
     childNodes: [],
     hidden: false,
     disabled: false,
     value: '',
     selectionStart: 0,
     selectionEnd: 0,
-    style: {},
+    dataset: {},
+    style: {
+      setProperty(k, v) { this[k] = v; },
+      removeProperty(k) { delete this[k]; }
+    },
     get children() {
       return el.childNodes.filter((n) => n.nodeType === 1);
+    },
+    get options() {
+      return el.querySelectorAll('option');
+    },
+    get innerHTML() { return el._innerHTML || ''; },
+    set innerHTML(v) {
+      el._innerHTML = String(v ?? '');
+      if (el._innerHTML === '') el.childNodes = [];
     },
     get id() { return attrs.get('id') || ''; },
     set id(v) { attrs.set('id', String(v || '')); },
@@ -77,17 +97,39 @@ function createMiniElement(tagName, ownerDoc) {
       attrs.set(String(k), String(v));
       if (k === 'class') el.className = String(v);
       if (k === 'value') el.value = String(v);
+      if (k === 'hidden') el.hidden = true;
+      if (k === 'disabled') el.disabled = true;
     },
     getAttribute(k) {
       if (k === 'class') return el.className || null;
       return attrs.has(String(k)) ? attrs.get(String(k)) : null;
     },
-    removeAttribute(k) { attrs.delete(String(k)); },
+    removeAttribute(k) {
+      attrs.delete(String(k));
+      if (k === 'hidden') el.hidden = false;
+      if (k === 'disabled') el.disabled = false;
+    },
     appendChild(child) {
       if (!child) return child;
       child.parentElement = el;
       el.childNodes.push(child);
       return child;
+    },
+    insertBefore(child, refNode) {
+      if (!child) return child;
+      child.parentElement = el;
+      if (!refNode) {
+        el.childNodes.push(child);
+        return child;
+      }
+      const idx = el.childNodes.indexOf(refNode);
+      if (idx < 0) el.childNodes.push(child);
+      else el.childNodes.splice(idx, 0, child);
+      return child;
+    },
+    replaceChildren(...nodes) {
+      el.childNodes = [];
+      for (const n of nodes) el.appendChild(n);
     },
     contains(other) {
       let cur = other;
@@ -103,19 +145,19 @@ function createMiniElement(tagName, ownerDoc) {
       el.selectionEnd = e;
     },
     matches(sel) {
-      return String(sel || '').split(',').some((part) => {
-        const s = part.trim();
-        if (!s) return false;
+      const matchSimple = (node, rawPart) => {
+        const s = rawPart.trim();
+        if (!s || !node || node.nodeType !== 1) return false;
         let rest = s;
         const tagM = rest.match(/^[a-zA-Z][a-zA-Z0-9-]*/);
         if (tagM) {
-          if (el.tagName !== tagM[0].toUpperCase()) return false;
+          if (node.tagName !== tagM[0].toUpperCase()) return false;
           rest = rest.slice(tagM[0].length);
         }
         const attrRe = /\[([^\]=]+)(?:="([^"]*)")?\]/g;
         let m;
         while ((m = attrRe.exec(rest)) !== null) {
-          const val = el.getAttribute(m[1].trim());
+          const val = node.getAttribute(m[1].trim());
           if (m[2] === undefined) {
             if (val === null) return false;
           } else if (val !== m[2]) {
@@ -124,11 +166,30 @@ function createMiniElement(tagName, ownerDoc) {
         }
         rest = rest.replace(attrRe, '');
         for (const idTok of (rest.match(/#[a-zA-Z0-9_-]+/g) || [])) {
-          if (el.id !== idTok.slice(1)) return false;
+          if (node.id !== idTok.slice(1)) return false;
         }
         rest = rest.replace(/#[a-zA-Z0-9_-]+/g, '');
         for (const cTok of (rest.match(/\.[a-zA-Z0-9_-]+/g) || [])) {
-          if (!el.classList.contains(cTok.slice(1))) return false;
+          if (!node.classList.contains(cTok.slice(1))) return false;
+        }
+        return true;
+      };
+      return String(sel || '').split(',').some((part) => {
+        const chain = part.trim().split(/\s+/).filter(Boolean);
+        if (chain.length === 0) return false;
+        if (!matchSimple(el, chain[chain.length - 1])) return false;
+        let cur = el.parentElement;
+        for (let ci = chain.length - 2; ci >= 0; ci--) {
+          let found = false;
+          while (cur) {
+            if (matchSimple(cur, chain[ci])) {
+              found = true;
+              cur = cur.parentElement;
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          if (!found) return false;
         }
         return true;
       });
@@ -163,19 +224,42 @@ function createMiniElement(tagName, ownerDoc) {
       listeners.get(type)?.delete(fn);
     },
     dispatchEvent(ev) {
-      const e = ev || { type: '' };
-      if (!e.target) e.target = el;
-      if (typeof e.preventDefault !== 'function') {
-        e.defaultPrevented = false;
-        e.preventDefault = () => { e.defaultPrevented = true; };
+      let e = ev || { type: '' };
+      if (typeof Event !== 'undefined' && e instanceof Event) {
+        const orig = e;
+        e = {
+          type: orig.type,
+          bubbles: orig.bubbles,
+          target: el,
+          defaultPrevented: false,
+          _stopped: false,
+          preventDefault() { this.defaultPrevented = true; },
+          stopPropagation() { this._stopped = true; },
+          stopImmediatePropagation() { this._stopped = true; }
+        };
+      } else {
+        if (!e.target) e.target = el;
+        if (typeof e.preventDefault !== 'function') {
+          e.defaultPrevented = false;
+          e.preventDefault = () => { e.defaultPrevented = true; };
+        }
+        if (typeof e.stopPropagation !== 'function') {
+          e._stopped = false;
+          e.stopPropagation = () => { e._stopped = true; };
+        } else if (e._stopped === undefined) {
+          const prevStop = e.stopPropagation.bind(e);
+          e._stopped = false;
+          e.stopPropagation = () => { e._stopped = true; prevStop(); };
+        }
+        if (typeof e.stopImmediatePropagation !== 'function') {
+          e.stopImmediatePropagation = () => { e._stopped = true; };
+        }
       }
-      if (typeof e.stopPropagation !== 'function') e.stopPropagation = () => { };
-      if (typeof e.stopImmediatePropagation !== 'function') e.stopImmediatePropagation = () => { };
       const set = listeners.get(e.type);
       if (set) for (const fn of Array.from(set)) fn(e);
-      if (e.bubbles !== false && el.parentElement) {
+      if (!e._stopped && e.bubbles !== false && el.parentElement) {
         el.parentElement.dispatchEvent(e);
-      } else if (e.bubbles !== false && ownerDoc && (el === ownerDoc.documentElement || el === ownerDoc.body)) {
+      } else if (!e._stopped && e.bubbles !== false && ownerDoc && (el === ownerDoc.documentElement || el === ownerDoc.body)) {
         ownerDoc.dispatchEvent(e);
       }
       return !e.defaultPrevented;
@@ -874,4 +958,194 @@ test('6. 设置页 4 档后端条件行切换、光束关闭不遮挡后端配�
   swNextPrompt.dispatchEvent({ type: 'click' });
   assert.equal(dqModal.hidden, false, 'host_account 且未开直连授权时开启 nextPromptEnabled 应弹出 Google 风险确认框');
   assert.equal(emitted.length, countBefore);
+});
+
+function mountHtmlIntoMiniDoc(html) {
+  const doc = createMiniDoc();
+  const voidTags = new Set(['input', 'path', 'br', 'hr', 'img', 'meta', 'link', 'circle', 'rect', 'line', 'polyline', 'polygon']);
+  const cleanHtml = String(html || '').replace(/<!--[\s\S]*?-->/g, '');
+  const tokenRe = /<\/?([a-zA-Z][a-zA-Z0-9-]*)([^>]*?)(\/?)>|([^<]+)/g;
+  const stack = [doc.body];
+  let m;
+  while ((m = tokenRe.exec(cleanHtml)) !== null) {
+    if (m[4] !== undefined) {
+      const txt = m[4];
+      if (txt.trim().length > 0) {
+        stack[stack.length - 1].childNodes.push({
+          nodeType: 3,
+          nodeValue: txt,
+          textContent: txt,
+          parentElement: stack[stack.length - 1]
+        });
+      }
+      continue;
+    }
+    const raw = m[0];
+    const tag = m[1].toLowerCase();
+    const attrStr = m[2] || '';
+    const selfClosing = m[3] === '/' || voidTags.has(tag);
+    if (raw.startsWith('</')) {
+      for (let i = stack.length - 1; i > 0; i--) {
+        if (stack[i].tagName === tag.toUpperCase()) {
+          stack.length = i;
+          break;
+        }
+      }
+      continue;
+    }
+    const el = doc.createElement(tag);
+    const attrRe = /([a-zA-Z0-9_:-]+)(?:\s*=\s*"([^"]*)")?/g;
+    let am;
+    while ((am = attrRe.exec(attrStr)) !== null) {
+      el.setAttribute(am[1], am[2] !== undefined ? am[2] : '');
+    }
+    stack[stack.length - 1].appendChild(el);
+    if (!selfClosing) stack.push(el);
+  }
+  return doc;
+}
+
+test('7. 设置页预测推理后端下拉框与输入框完全统一接入药丸浮层下拉体系（含动态加载、行级层级抬升与 CSS 红线）', () => {
+  // 1) CSS 红线断言：严禁 .ag-tfx-select 使用 appearance: auto，严禁任何 :has( 选择器，严禁 .ag-tfx-input 使用 2px 粗紫框
+  const tfxCss = fxMod.buildTypingPredictionSettingsCss();
+  const nsCss = settingsUiMod.buildNativeSettingsPageCss();
+  assert.equal(/\.ag-tfx-select\s*\{[^}]*appearance\s*:\s*auto/i.test(tfxCss), false, '.ag-tfx-select 严禁保留 appearance: auto');
+  assert.equal(/:has\s*\(/i.test(tfxCss), false, 'typing-prediction-fx CSS 严禁包含 :has( 选择器');
+  assert.equal(/:has\s*\(/i.test(nsCss), false, 'context-settings-ui CSS 严禁包含 :has( 选择器');
+  assert.equal(/\.ag-tfx-input:focus-visible\s*\{[^}]*outline\s*:\s*2px/i.test(tfxCss), false, '.ag-tfx-input 严禁 2px 粗紫框');
+  assert.match(nsCss, /\.ag-ns-row\.is-dropdown-open\s*\{[^}]*z-index\s*:\s*30/, 'context-settings-ui CSS 必须包含 .ag-ns-row.is-dropdown-open 层级抬升规则');
+
+  // 2) 将完整设置页 HTML 挂载并初始化、渲染
+  const doc = mountHtmlIntoMiniDoc(settingsUiMod.buildNativeSettingsPageHtml());
+  const emittedChanges = [];
+  let state = {
+    panelLanguage: 'zh-CN',
+    typingPredictionFx: fxMod.normalizeTypingPredictionFxConfig({
+      enabled: false,
+      predictEnabled: true,
+      predictBackend: 'host_account',
+      predictExternalModel: 'auto'
+    })
+  };
+  let extModelsList = null;
+
+  settingsUiMod.initContextSettingsUI(doc, {
+    onChange: (key, val) => {
+      emittedChanges.push({ key, val });
+      if (key === 'typingPredictionFxPatch' && val && typeof val === 'object') {
+        state = {
+          ...state,
+          typingPredictionFx: fxMod.normalizeTypingPredictionFxConfig({
+            ...state.typingPredictionFx,
+            ...val
+          })
+        };
+        settingsUiMod.renderContextSettingsUI(doc, {
+          settings: state,
+          ...(Array.isArray(extModelsList) ? { externalModelsList: extModelsList } : {})
+        });
+      }
+    }
+  });
+
+  settingsUiMod.renderContextSettingsUI(doc, { settings: state });
+
+  // 3) 断言两个预测 <select> 均已增强为 .is-enhanced，紧邻生成 .ag-ns-dd-wrap、药丸触发按钮与自定义浮层菜单
+  const selBackend = doc.getElementById('ag-tfx-sel-predictBackend');
+  const selExtModel = doc.getElementById('ag-tfx-sel-predictExternalModel');
+  assert.ok(selBackend && selBackend.classList.contains('is-enhanced'), '#ag-tfx-sel-predictBackend 必须被增强为 .is-enhanced');
+  assert.ok(selExtModel && selExtModel.classList.contains('is-enhanced'), '#ag-tfx-sel-predictExternalModel 必须被增强为 .is-enhanced');
+
+  const wrapBackend = selBackend.nextSibling;
+  const wrapExtModel = selExtModel.nextSibling;
+  assert.ok(wrapBackend && wrapBackend.classList.contains('ag-ns-dd-wrap'), '#ag-tfx-sel-predictBackend 紧邻兄弟必须为 .ag-ns-dd-wrap');
+  assert.ok(wrapExtModel && wrapExtModel.classList.contains('ag-ns-dd-wrap'), '#ag-tfx-sel-predictExternalModel 紧邻兄弟必须为 .ag-ns-dd-wrap');
+  assert.equal(wrapBackend.getAttribute('data-dd-for'), 'ag-tfx-sel-predictBackend');
+  assert.equal(wrapExtModel.getAttribute('data-dd-for'), 'ag-tfx-sel-predictExternalModel');
+
+  const trigBackend = doc.getElementById('ag-tfx-sel-predictBackend-trigger');
+  const menuBackend = doc.getElementById('ag-tfx-sel-predictBackend-menu');
+  assert.ok(trigBackend && trigBackend.classList.contains('ag-ns-dd-trigger'), '必须生成 #ag-tfx-sel-predictBackend-trigger.ag-ns-dd-trigger');
+  assert.ok(menuBackend && menuBackend.classList.contains('ag-ns-dd-menu'), '必须生成 #ag-tfx-sel-predictBackend-menu.ag-ns-dd-menu');
+
+  // 3 个自定义端点输入框统一具备 .ag-ns-input 与 .ag-tfx-input
+  for (const inpId of ['ag-tfx-inp-predictCustomBaseUrl', 'ag-tfx-inp-predictCustomModel', 'ag-tfx-inp-predictCustomApiKey']) {
+    const inpEl = doc.getElementById(inpId);
+    assert.ok(inpEl && inpEl.classList.contains('ag-ns-input') && inpEl.classList.contains('ag-tfx-input'), `${inpId} 必须统一具备 ag-ns-input ag-tfx-input`);
+  }
+
+  // 4) 点击触发按钮展开浮层，检查 4 个选项及父行 .is-dropdown-open 抬升
+  const rowBackend = doc.getElementById('ag-tfx-row-predict-backend');
+  trigBackend.dispatchEvent({ type: 'click' });
+  assert.equal(wrapBackend.classList.contains('is-open'), true, '点击触发按钮应展开浮层');
+  assert.equal(rowBackend.classList.contains('is-dropdown-open'), true, '展开浮层时父行 .ag-ns-row 必须添加 .is-dropdown-open 抬升层级');
+  const backendItems = menuBackend.querySelectorAll('.ag-ns-dd-item');
+  assert.equal(backendItems.length, 4, '预测推理后端下拉浮层应包含 4 个 .ag-ns-dd-item 选项');
+
+  // 5) 点击 external_models 选项 -> 关闭浮层、移除行抬升、更新触发按钮文字并仅触发 typingPredictionFxPatch（不误派发空 key）
+  const extItem = backendItems.find((it) => it.getAttribute('data-value') === 'external_models');
+  assert.ok(extItem, '必须存在 external_models 选项');
+  extItem.dispatchEvent({ type: 'click' });
+
+  assert.equal(wrapBackend.classList.contains('is-open'), false, '选中选项后应关闭浮层');
+  assert.equal(rowBackend.classList.contains('is-dropdown-open'), false, '关闭浮层后父行必须移除 .is-dropdown-open');
+  assert.equal(trigBackend.querySelector('.ag-ns-dd-label').textContent, '模型提供方', '触发按钮文字应同步更新为模型提供方');
+  assert.equal(emittedChanges.some((c) => !c.key), false, '不得误派发空 key 的顶层 onChange');
+  assert.deepEqual(emittedChanges.at(-1), {
+    key: 'typingPredictionFxPatch',
+    val: { predictBackend: 'external_models' }
+  });
+
+  // 6) 动态加载 externalModelsList 后，#ag-tfx-sel-predictExternalModel-trigger 显示友好标签且展开菜单列出对应 .ag-ns-dd-item
+  extModelsList = [
+    { value: 'ds-official::deepseek-chat', label: 'DeepSeek · DeepSeek Chat' },
+    { value: 'anthropic-main::claude-3-5-haiku', label: 'Claude · Claude Haiku' }
+  ];
+  state = {
+    ...state,
+    typingPredictionFx: fxMod.normalizeTypingPredictionFxConfig({
+      ...state.typingPredictionFx,
+      predictExternalModel: 'ds-official::deepseek-chat'
+    })
+  };
+  settingsUiMod.renderContextSettingsUI(doc, {
+    settings: state,
+    externalModelsList: extModelsList
+  });
+
+  const trigExtModel = doc.getElementById('ag-tfx-sel-predictExternalModel-trigger');
+  const menuExtModel = doc.getElementById('ag-tfx-sel-predictExternalModel-menu');
+  assert.ok(trigExtModel && trigExtModel.classList.contains('ag-ns-dd-trigger'));
+  assert.equal(trigExtModel.querySelector('.ag-ns-dd-label').textContent, 'DeepSeek · DeepSeek Chat', '动态加载后触发按钮应显示友好模型标签');
+
+  trigExtModel.dispatchEvent({ type: 'click' });
+  const extModelItems = menuExtModel.querySelectorAll('.ag-ns-dd-item');
+  assert.equal(extModelItems.length, 3, '指定预测模型菜单应列出 auto + 2 个已配置外部模型');
+  assert.deepEqual(
+    extModelItems.map((it) => it.getAttribute('data-value')),
+    ['auto', 'ds-official::deepseek-chat', 'anthropic-main::claude-3-5-haiku']
+  );
+
+  // 7) 账号页 #ag-ns-sel-webhookProvider 也应被自动增强，且切换时触发自身脏态而不误派发顶层 onChange
+  const acDoc = mountHtmlIntoMiniDoc(settingsUiMod.buildHostAccountsPageHtml());
+  const acChanges = [];
+  settingsUiMod.initHostAccountsPage(acDoc, {
+    onChange: (key, val) => acChanges.push({ key, val })
+  });
+  settingsUiMod.renderHostAccountsPage(acDoc, {
+    accounts: [],
+    webhookConfig: { enabled: false, provider: 'generic', url: '' }
+  });
+  const whSel = acDoc.getElementById('ag-ns-sel-webhookProvider');
+  const whTrig = acDoc.getElementById('ag-ns-sel-webhookProvider-trigger');
+  const whMenu = acDoc.getElementById('ag-ns-sel-webhookProvider-menu');
+  assert.ok(whSel && whSel.classList.contains('is-enhanced'), '#ag-ns-sel-webhookProvider 必须已被增强为 .is-enhanced');
+  assert.ok(whTrig && whTrig.classList.contains('ag-ns-dd-trigger'), '#ag-ns-sel-webhookProvider 必须生成药丸触发器');
+  whTrig.dispatchEvent({ type: 'click' });
+  const tgItem = whMenu.querySelectorAll('.ag-ns-dd-item').find((it) => it.getAttribute('data-value') === 'telegram');
+  assert.ok(tgItem, 'webhookProvider 菜单必须包含 telegram');
+  tgItem.dispatchEvent({ type: 'click' });
+  assert.equal(whSel.value, 'telegram');
+  assert.equal(acDoc.getElementById('ag-ns-inp-webhookChatId').hidden, false, '选择 telegram 后原有 change 监听应正常显示 Chat ID 输入框');
+  assert.equal(acChanges.some((c) => !c.key), false, 'webhookProvider 切换不得误派发空 key 顶层 onChange');
 });

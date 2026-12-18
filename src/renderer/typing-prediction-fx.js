@@ -4740,12 +4740,15 @@
 }
 .ag-tfx-backend-panel {
   border-top: 1px solid var(--ag-ns-border-row, rgba(127, 134, 148, 0.14));
+  overflow: visible;
+}
+.ag-ns-row[hidden] {
+  display: none !important;
 }
 .ag-tfx-backend-panel[hidden] {
   display: none !important;
 }
 .ag-tfx-select {
-  appearance: auto;
   min-width: 176px;
   max-width: 240px;
   height: 30px;
@@ -4762,12 +4765,24 @@
   outline: none;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
+.ag-tfx-select.is-enhanced {
+  display: none !important;
+}
 .ag-tfx-select:hover:not(:disabled) {
   border-color: var(--ag-ns-border-hover, rgba(127, 134, 148, 0.42));
 }
+.ag-tfx-select:focus,
 .ag-tfx-select:focus-visible {
-  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
-  outline-offset: -1px;
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-focus, var(--ag-ns-accent, rgba(127, 134, 148, 0.45)));
+}
+.ag-ns-dd-wrap[data-dd-for="ag-tfx-sel-predictBackend"] {
+  min-width: 184px;
+}
+.ag-ns-dd-wrap[data-dd-for="ag-tfx-sel-predictExternalModel"] {
+  min-width: 220px;
+  max-width: 280px;
 }
 .ag-tfx-field-grid {
   display: grid;
@@ -4788,14 +4803,16 @@
   color: var(--ag-ns-text-secondary);
   line-height: 1.3;
 }
+.ag-ns-input.ag-tfx-input,
 .ag-tfx-input {
   width: 100%;
+  max-width: none;
   box-sizing: border-box;
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--ag-ns-border-control, rgba(127, 134, 148, 0.24));
-  background: var(--ag-ns-bg-control, rgba(127, 134, 148, 0.10));
+  background: var(--ag-ns-bg-input, rgba(127, 134, 148, 0.10));
   color: var(--ag-ns-text-primary);
   font-family: inherit;
   font-size: 12px;
@@ -4804,13 +4821,17 @@
   outline: none;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
+.ag-ns-input.ag-tfx-input::placeholder,
 .ag-tfx-input::placeholder {
   color: var(--ag-ns-text-muted, rgba(148, 163, 184, 0.72));
 }
+.ag-ns-input.ag-tfx-input:focus,
+.ag-ns-input.ag-tfx-input:focus-visible,
+.ag-tfx-input:focus,
 .ag-tfx-input:focus-visible {
-  border-color: var(--ag-ns-accent, var(--primary, #3274f6));
-  outline: 2px solid var(--ag-ns-accent, var(--primary, #3274f6));
-  outline-offset: -1px;
+  outline: none;
+  box-shadow: none;
+  border-color: var(--ag-ns-border-focus, var(--ag-ns-accent, rgba(127, 134, 148, 0.45)));
 }
 .ag-tfx-ext-empty-hint {
   display: flex;
@@ -4884,7 +4905,7 @@
             <div id="ag-tfx-desc-predictBackend" class="ag-ns-row-desc" data-i18n="typingPredictionFx.predictBackend.desc">${tr('typingPredictionFx.predictBackend.desc')}</div>
           </div>
           <div class="ag-ns-control">
-            <select id="ag-tfx-sel-predictBackend" class="ag-tfx-select" data-ag-tfx-select="predictBackend" aria-labelledby="ag-tfx-title-predictBackend" aria-describedby="ag-tfx-desc-predictBackend">
+            <select id="ag-tfx-sel-predictBackend" class="ag-ns-select ag-tfx-select" data-ag-tfx-select="predictBackend" aria-labelledby="ag-tfx-title-predictBackend" aria-describedby="ag-tfx-desc-predictBackend">
               <option value="host_account" data-i18n="typingPredictionFx.predictBackend.hostAccount">${tr('typingPredictionFx.predictBackend.hostAccount')}</option>
               <option value="external_models" data-i18n="typingPredictionFx.predictBackend.externalModels">${tr('typingPredictionFx.predictBackend.externalModels')}</option>
               <option value="custom_endpoint" data-i18n="typingPredictionFx.predictBackend.customEndpoint">${tr('typingPredictionFx.predictBackend.customEndpoint')}</option>
@@ -4903,7 +4924,7 @@
             </div>
           </div>
           <div class="ag-ns-control">
-            <select id="ag-tfx-sel-predictExternalModel" class="ag-tfx-select" data-ag-tfx-select="predictExternalModel" aria-labelledby="ag-tfx-title-predictExternalModel" aria-describedby="ag-tfx-desc-predictExternalModel">
+            <select id="ag-tfx-sel-predictExternalModel" class="ag-ns-select ag-tfx-select" data-ag-tfx-select="predictExternalModel" aria-labelledby="ag-tfx-title-predictExternalModel" aria-describedby="ag-tfx-desc-predictExternalModel">
               <option value="auto" data-i18n="typingPredictionFx.predictExternalModel.auto">${tr('typingPredictionFx.predictExternalModel.auto')}</option>
             </select>
           </div>
@@ -4917,15 +4938,15 @@
           <div class="ag-tfx-field-grid">
             <label class="ag-tfx-field">
               <span class="ag-tfx-field-label" data-i18n="typingPredictionFx.predictCustomEndpoint.baseUrlLabel">${tr('typingPredictionFx.predictCustomEndpoint.baseUrlLabel')}</span>
-              <input type="text" id="ag-tfx-inp-predictCustomBaseUrl" class="ag-tfx-input" data-ag-tfx-input="predictCustomBaseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1" />
+              <input type="text" id="ag-tfx-inp-predictCustomBaseUrl" class="ag-ns-input ag-tfx-input" data-ag-tfx-input="predictCustomBaseUrl" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:11434/v1" />
             </label>
             <label class="ag-tfx-field">
               <span class="ag-tfx-field-label" data-i18n="typingPredictionFx.predictCustomEndpoint.modelLabel">${tr('typingPredictionFx.predictCustomEndpoint.modelLabel')}</span>
-              <input type="text" id="ag-tfx-inp-predictCustomModel" class="ag-tfx-input" data-ag-tfx-input="predictCustomModel" autocomplete="off" spellcheck="false" placeholder="qwen2.5-coder:1.5b / deepseek-chat" />
+              <input type="text" id="ag-tfx-inp-predictCustomModel" class="ag-ns-input ag-tfx-input" data-ag-tfx-input="predictCustomModel" autocomplete="off" spellcheck="false" placeholder="qwen2.5-coder:1.5b / deepseek-chat" />
             </label>
             <label class="ag-tfx-field">
               <span class="ag-tfx-field-label" data-i18n="typingPredictionFx.predictCustomEndpoint.apiKeyLabel">${tr('typingPredictionFx.predictCustomEndpoint.apiKeyLabel')}</span>
-              <input type="password" id="ag-tfx-inp-predictCustomApiKey" class="ag-tfx-input" data-ag-tfx-input="predictCustomApiKey" autocomplete="off" spellcheck="false" data-i18n-placeholder="typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder" placeholder="${tr('typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder')}" />
+              <input type="password" id="ag-tfx-inp-predictCustomApiKey" class="ag-ns-input ag-tfx-input" data-ag-tfx-input="predictCustomApiKey" autocomplete="off" spellcheck="false" data-i18n-placeholder="typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder" placeholder="${tr('typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder')}" />
             </label>
           </div>
         </div>
@@ -5392,6 +5413,8 @@
     const backendPanel = findInRoot(root, 'ag-tfx-predict-backend-panel');
     if (backendPanel) backendPanel.hidden = !cfg.predictEnabled;
 
+    const enhanceSelectFn = typeof opts.enhanceSelect === 'function' ? opts.enhanceSelect : null;
+
     const selPredictBackend = findInRoot(root, 'ag-tfx-sel-predictBackend');
     if (selPredictBackend) {
       selPredictBackend.value = cfg.predictBackend;
@@ -5405,6 +5428,13 @@
       for (const [val, i18nKey] of optMap) {
         const optEl = optsList.find((o) => o.value === val || o.getAttribute?.('value') === val);
         if (optEl) optEl.textContent = resolveText(i18nKey, lang, tFn);
+      }
+      if (enhanceSelectFn) enhanceSelectFn(selPredictBackend);
+      if (selPredictBackend._agNsDdCtrl) {
+        if (selPredictBackend._agNsDdCtrl.trigger) {
+          selPredictBackend._agNsDdCtrl.trigger.disabled = Boolean(selPredictBackend.disabled);
+        }
+        selPredictBackend._agNsDdCtrl.sync?.();
       }
     }
 
@@ -5448,6 +5478,13 @@
         selExtModel.__agTfxOptSig = sig;
       }
       selExtModel.value = savedVal;
+      if (enhanceSelectFn) enhanceSelectFn(selExtModel);
+      if (selExtModel._agNsDdCtrl) {
+        if (selExtModel._agNsDdCtrl.trigger) {
+          selExtModel._agNsDdCtrl.trigger.disabled = Boolean(selExtModel.disabled);
+        }
+        selExtModel._agNsDdCtrl.sync?.();
+      }
       if (emptyHintEl) {
         emptyHintEl.hidden = !(sec.__agTfxExternalModelsLoaded && modelItems.length === 0);
       }

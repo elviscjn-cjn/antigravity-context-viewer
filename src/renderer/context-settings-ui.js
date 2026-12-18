@@ -1081,6 +1081,14 @@ svg[hidden] {
   transition: background-color 120ms ease;
 }
 
+.ag-ns-row[hidden] {
+  display: none !important;
+}
+.ag-ns-row.is-dropdown-open {
+  position: relative;
+  z-index: 30;
+}
+
 .ag-ns-shortcut-row,
 .ag-ns-collapse-toggle-row {
   display: flex;
@@ -4929,7 +4937,7 @@ svg[hidden] {
       var trig = w.querySelector ? w.querySelector('.ag-ns-dd-trigger') : null;
       if (trig) trig.setAttribute?.('aria-expanded', 'false');
     }
-    var raised = container.querySelectorAll('.ag-ns-card.is-dropdown-open, .ag-ns-group.is-dropdown-open, .ag-ac-details-section.is-dropdown-open');
+    var raised = container.querySelectorAll('.ag-ns-row.is-dropdown-open, .ag-ns-card.is-dropdown-open, .ag-ns-group.is-dropdown-open, .ag-ac-details-section.is-dropdown-open');
     for (var j = 0; j < raised.length; j++) {
       if (exceptWrap && raised[j].contains && raised[j].contains(exceptWrap)) continue;
       raised[j].classList?.remove?.('is-dropdown-open');
@@ -5104,8 +5112,10 @@ svg[hidden] {
     function closeMenu(restoreFocus) {
       wrap.classList?.remove?.('is-open', 'open-up', 'align-right');
       trigger.setAttribute('aria-expanded', 'false');
+      var row = wrap.closest ? wrap.closest('.ag-ns-row') : null;
       var card = wrap.closest ? wrap.closest('.ag-ns-card, .ag-ac-details-section') : null;
       var group = wrap.closest ? wrap.closest('.ag-ns-group') : null;
+      if (row) row.classList?.remove?.('is-dropdown-open');
       if (card) card.classList?.remove?.('is-dropdown-open');
       if (group) group.classList?.remove?.('is-dropdown-open');
       focusIdx = -1;
@@ -5309,6 +5319,7 @@ svg[hidden] {
     }
 
     function openMenu() {
+      if (trigger.disabled || sel.disabled) return;
       closeAllNativeDropdowns(container, wrap);
       var searchInput = buildMenu();
 
@@ -5336,8 +5347,10 @@ svg[hidden] {
         wrap.classList?.remove?.('open-up', 'align-right');
       }
 
+      var row = wrap.closest ? wrap.closest('.ag-ns-row') : null;
       var card = wrap.closest ? wrap.closest('.ag-ns-card, .ag-ac-details-section') : null;
       var group = wrap.closest ? wrap.closest('.ag-ns-group') : null;
+      if (row) row.classList?.add?.('is-dropdown-open');
       if (card) card.classList?.add?.('is-dropdown-open');
       if (group) group.classList?.add?.('is-dropdown-open');
 
@@ -5412,6 +5425,7 @@ svg[hidden] {
       var txt = resolveNativeSelectLabel(sel);
       if (labelEl.textContent !== txt) labelEl.textContent = txt;
       trigger.title = txt;
+      trigger.disabled = Boolean(sel.disabled);
       if (wrap.classList?.contains?.('is-open')) {
         // 展开期间仅在选项或搜索签名实际变化时重建，否则原地更新选中态
         renderMenuItems(currentFilterKw, false);
@@ -5426,7 +5440,7 @@ svg[hidden] {
 
   function syncAllNativeSelectDropdowns(container) {
     if (!container || typeof container.querySelectorAll !== 'function') return;
-    var selects = container.querySelectorAll('[data-ag-ns-select]');
+    var selects = container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]');
     for (var i = 0; i < selects.length; i++) {
       var ctrl = selects[i]._agNsDdCtrl || enhanceNativeSelect(container, selects[i]);
       if (ctrl && typeof ctrl.sync === 'function') ctrl.sync();
@@ -7830,7 +7844,7 @@ svg[hidden] {
       }, true);
     }
 
-    var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select]') : [];
+    var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]') : [];
     for (var k = 0; k < selects.length; k++) {
       (function (sel) {
         var key = sel.getAttribute('data-ag-ns-select');
@@ -7839,7 +7853,7 @@ svg[hidden] {
           if (sel._agNsDdCtrl && typeof sel._agNsDdCtrl.sync === 'function') {
             sel._agNsDdCtrl.sync();
           }
-          if (typeof cbs.onChange === 'function') {
+          if (key && typeof cbs.onChange === 'function') {
             cbs.onChange(key, sel.value, { sourceEl: sel });
           }
         });
@@ -9170,8 +9184,10 @@ svg[hidden] {
         lang: data.lang || settings.panelLanguage || 'zh-CN',
         t: resolvedT,
         isLightTheme: resolvedLightTheme,
+        enhanceSelect: function (sel) { return enhanceNativeSelect(container, sel); },
         ...(Array.isArray(data.externalModelsList) ? { externalModelsList: data.externalModelsList } : {})
       });
+      syncAllNativeSelectDropdowns(container);
     }
 
     var dbgHelper = resolveDynamicBgHelper();
@@ -11186,14 +11202,14 @@ svg[hidden] {
     }
 
     // 复用增强下拉与规则输入事件（同步作用于独立账号页规则区）
-    var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select]') : [];
+    var selects = container.querySelectorAll ? container.querySelectorAll('[data-ag-ns-select], select.ag-ns-select, [data-ag-tfx-select]') : [];
     for (var k = 0; k < selects.length; k++) {
       (function (sel) {
         var key = sel.getAttribute('data-ag-ns-select');
         enhanceNativeSelect(container, sel);
         sel.addEventListener('change', function () {
           if (sel._agNsDdCtrl && typeof sel._agNsDdCtrl.sync === 'function') sel._agNsDdCtrl.sync();
-          if (typeof cbs.onChange === 'function') cbs.onChange(key, sel.value, { sourceEl: sel });
+          if (key && typeof cbs.onChange === 'function') cbs.onChange(key, sel.value, { sourceEl: sel });
         });
       })(selects[k]);
     }
@@ -12851,6 +12867,9 @@ svg[hidden] {
       var rWhProv = byId(root, 'ag-ns-sel-webhookProvider');
       if (rWhProv && rWhProv.value !== String(whCfg.provider || 'generic')) {
         rWhProv.value = String(whCfg.provider || 'generic');
+      }
+      if (rWhProv && rWhProv._agNsDdCtrl && typeof rWhProv._agNsDdCtrl.sync === 'function') {
+        rWhProv._agNsDdCtrl.sync();
       }
       var rWhUrl = byId(root, 'ag-ns-inp-webhookUrl');
       var dispWhUrl = String(whCfg.maskedUrl || whCfg.url || '');
