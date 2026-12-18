@@ -924,7 +924,8 @@ test('独立设置页位于账号与额度之后、项目列表之前，开关/�
   const modelsNavBtn = env.doc.getElementById('ag-cm-host-settings-models-nav');
   assert.equal(modelsNavBtn.textContent.trim(), '模型提供方');
   assert.ok(modelsNavBtn.innerHTML.includes('class="ag-hs-nav-icon"'), '模型提供方导航项应包含小机器人 SVG 图标');
-  assert.ok(modelsNavBtn.innerHTML.includes('<rect x="5" y="7.5" width="14" height="11.5" rx="3"/>'), '模型提供方导航项应使用小机器人圆角方头路径');
+  assert.ok(modelsNavBtn.innerHTML.includes('<rect x="4.5" y="8" width="15" height="11.2" rx="3.2"/>'), '模型提供方导航项应使用方案 B 小机器人圆角方头路径');
+  assert.ok(modelsNavBtn.innerHTML.includes('<circle cx="12" cy="3.9" r="1.4"/>'), '模型提供方导航项应包含方案 B 圆球信号天线');
 
   // 点击输入框流光页并核对选中态（左侧归属 Context Viewer 导航高亮）
   ctrl.activateHostPage({ page: 'composer-glow' });
