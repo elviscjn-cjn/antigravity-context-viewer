@@ -6,9 +6,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const vm = require('node:vm');
 const { spawn } = require('node:child_process');
 
-const { bindLiquidGlassPillTabs } = require('../src/renderer/context-settings-ui.js');
+const { bindLiquidGlassPillTabs, initContextSettingsUI } = require('../src/renderer/context-settings-ui.js');
 
 function findBrowserExecutable() {
   const candidates = [
@@ -593,7 +594,12 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
       const csBtn = getComputedStyle(activeBtn);
       const fid = lens.getAttribute('data-glisse-filter-id') || '';
       const filterEl = fid ? sr.getElementById(fid) : null;
-      const hasDispMap = Boolean(filterEl && filterEl.querySelector('feDisplacementMap'));
+      const filterInBodyEl = fid ? document.body.querySelector('#' + fid) : null;
+      const dispMaps = filterEl ? Array.from(filterEl.querySelectorAll('feDisplacementMap')) : [];
+      const hasDispMap = dispMaps.length > 0;
+      const hasSurfaceFlood = Boolean(filterEl && filterEl.querySelector('feFlood[result="surface"][flood-opacity="1"]'));
+      const hasFlatComposite = Boolean(filterEl && filterEl.querySelector('feComposite[in="SourceGraphic"][in2="surface"][operator="over"][result="flat"]'));
+      const allDispUseFlat = hasDispMap && dispMaps.every((n) => n.getAttribute('in') === 'flat');
       const pr = thumb.getBoundingClientRect();
       const br = activeBtn.getBoundingClientRect();
       return {
@@ -604,12 +610,17 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
         trackRimVar: tabs.style.getPropertyValue('--ag-glisse-track-rim'),
         thumbBg: csThumb.backgroundColor,
         lensBg: csLens.backgroundColor,
+        lensVisibility: csLens.visibility,
         lensBackdrop: csLens.backdropFilter || csLens.webkitBackdropFilter || '',
         lensRimVar: lens.style.getPropertyValue('--ag-glisse-lens-rim'),
         hasRimEl: Boolean(rim),
         filterId: fid,
         filterInSameRoot: Boolean(filterEl),
+        filterInBody: Boolean(filterInBodyEl),
         hasDispMap,
+        hasSurfaceFlood,
+        hasFlatComposite,
+        allDispUseFlat,
         lensZIndex: Number(csLens.zIndex),
         tabZIndex: Number(csBtn.zIndex),
         thumbZIndex: Number(csThumb.zIndex),
@@ -623,12 +634,18 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     const darkLensColor = parseRgb(darkOptics.lensBg);
     assert.ok(darkOptics.trackRadius >= 900, `轨道必须保持药丸造型, 实际=${darkOptics.trackRadius}`);
     assert.ok(darkOptics.thumbRadius >= 900, `底层胶囊必须保持药丸造型, 实际=${darkOptics.thumbRadius}`);
-    assert.match(darkOptics.trackBackdrop, /blur\(5px\)/i, `轨道必须使用轻盈 5px 清澈玻璃模糊, 实际=${darkOptics.trackBackdrop}`);
+    assert.match(darkOptics.trackBackdrop, /saturate\(/i, `深色轨道必须保留非 none 的 backdrop-filter 以维持 Backdrop Root, 实际=${darkOptics.trackBackdrop}`);
     assert.ok(darkOptics.trackRimVar.startsWith('url("data:image/png;base64,'), '轨道必须挂载 alongRimMap 边缘高光贴图');
     assert.ok(darkOptics.lensRimVar.startsWith('url("data:image/png;base64,'), '透镜必须挂载 rimMap 45° 物理法线高光环');
     assert.equal(darkOptics.hasRimEl, true, '透镜内部必须存在 .ag-glisse-rim 节点');
+    assert.match(darkOptics.filterId, /^ag-glisse-mag-/, `深色放大镜滤镜 ID 必须使用新前缀 ag-glisse-mag-, 实际=${darkOptics.filterId}`);
     assert.equal(darkOptics.filterInSameRoot, true, 'SVG <filter> 必须挂载在与 .ag-glisse-lens 相同的 ShadowRoot 内');
-    assert.equal(darkOptics.hasDispMap, true, 'SVG <filter> 必须包含 Snell 位移 <feDisplacementMap>');
+    assert.equal(darkOptics.filterInBody, true, 'SVG <filter> 必须同时双挂载在 document.body，防止跨作用域解析失效');
+    assert.equal(darkOptics.hasDispMap, true, 'SVG <filter> 必须包含超椭圆放大位移 <feDisplacementMap>');
+    assert.equal(darkOptics.hasSurfaceFlood, true, 'P1/P2：SVG <filter> 必须包含不透明底色 feFlood[result="surface"]');
+    assert.equal(darkOptics.hasFlatComposite, true, 'P1/P2：SVG <filter> 必须先把 SourceGraphic 压平到 surface 生成 flat');
+    assert.equal(darkOptics.allDispUseFlat, true, 'P1/P2：全部 feDisplacementMap 必须以压平后的 flat 为输入');
+    assert.equal(darkOptics.lensVisibility, 'hidden', '静止态透镜必须 visibility:hidden 零开销保证文字 100% 锐利');
     assert.match(darkOptics.lensBackdrop, new RegExp(`url\\(["']?#${darkOptics.filterId}["']?\\)`), `透镜 backdrop-filter 必须引用同 Root 滤镜, 实际=${darkOptics.lensBackdrop}`);
     assert.ok(darkOptics.lensZIndex > darkOptics.tabZIndex && darkOptics.tabZIndex > darkOptics.thumbZIndex, '层级必须满足 thumb(1) < tab文字(2) < lens凸透镜(4)');
     assert.ok(darkThumbColor && darkThumbColor.a <= 0.20, `深色底层胶囊 alpha 必须 <= 0.20, 实际=${darkThumbColor?.a}`);
@@ -1236,5 +1253,1359 @@ test('Glisse 原版高通透液态玻璃重构 + 500Hz 闭式弹簧 + 真 SVG �
     await new Promise((r) => setTimeout(r, 150));
     try { server.close(); } catch { }
     try { fs.rmSync(runTmpDir, { recursive: true, force: true }); } catch { }
+  }
+});
+
+// =========================================================================
+// 回归单元测试 1：buildGlisseMagnifierMap 超椭圆球冠凸透镜位移场数学性质验证
+// =========================================================================
+test('buildGlisseMagnifierMap 超椭圆球冠放大位移场：中心放大 R<128、无 0/255 截断、C1 边界连续与解析精度', () => {
+  const buildMagnifierMap = bindLiquidGlassPillTabs.buildMagnifierMap;
+  assert.equal(typeof buildMagnifierMap, 'function', 'bindLiquidGlassPillTabs.buildMagnifierMap 必须导出');
+
+  const captures = [];
+  const fakeDoc = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      let imgData = null;
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            createImageData(w, h) {
+              return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+            },
+            putImageData(img) {
+              imgData = img;
+            }
+          };
+        },
+        toDataURL() {
+          captures.push({ cols: imgData.width, rows: imgData.height, rgba: new Uint8ClampedArray(imgData.data) });
+          return `data:image/png;base64,FAKE_${captures.length}`;
+        }
+      };
+    }
+  };
+
+  // (A) 完整深色配方：中心球冠 1.24x + 边缘 Snell 挤压
+  const w = 140;
+  const h = 34;
+  const r = 17;
+  const fullCfg = { zoom: 1.24, squeeze: 1.6, bezel: 11, superellipse: 2.6, density: 2 };
+  const mapFull = buildMagnifierMap(fakeDoc, w, h, r, fullCfg);
+  assert.ok(mapFull && mapFull.url.startsWith('data:image/png;base64,'), '必须生成合法位移图对象');
+  const capFull = captures[captures.length - 1];
+  const { cols, rows, rgba } = capFull;
+  const pxAt = (col, row) => {
+    const o = (row * cols + col) * 4;
+    return { r: rgba[o], g: rgba[o + 1], b: rgba[o + 2], a: rgba[o + 3] };
+  };
+
+  // 1. 中心像素接近零位移（对称四像素均值精确为 128）
+  const cColL = Math.floor(cols / 2) - 1;
+  const cColR = Math.floor(cols / 2);
+  const cRowT = Math.floor(rows / 2) - 1;
+  const cRowB = Math.floor(rows / 2);
+  const centerAvgR = (pxAt(cColL, cRowT).r + pxAt(cColR, cRowT).r + pxAt(cColL, cRowB).r + pxAt(cColR, cRowB).r) / 4;
+  const centerAvgG = (pxAt(cColL, cRowT).g + pxAt(cColR, cRowT).g + pxAt(cColL, cRowB).g + pxAt(cColR, cRowB).g) / 4;
+  assert.ok(Math.abs(centerAvgR - 128) <= 0.5, `中心像素 R 均值必须为 128, 实际=${centerAvgR}`);
+  assert.ok(Math.abs(centerAvgG - 128) <= 0.5, `中心像素 G 均值必须为 128, 实际=${centerAvgG}`);
+
+  // 2. x = +halfW/2, y = 0 处必须向中心采样（R < 128 代表 dx < 0 = 放大）；对称左侧 R > 128
+  const qRightCol = Math.floor(cols * 0.75);
+  const qLeftCol = Math.floor(cols * 0.25);
+  const midRow = Math.floor(rows * 0.5);
+  assert.ok(pxAt(qRightCol, midRow).r < 128, `x=+halfW/2 处 R 必须 < 128（向中心放大采样）, 实际=${pxAt(qRightCol, midRow).r}`);
+  assert.ok(pxAt(qLeftCol, midRow).r > 128, `x=-halfW/2 处 R 必须 > 128（对称向中心放大采样）, 实际=${pxAt(qLeftCol, midRow).r}`);
+
+  // 3. 胶囊外角像素严格零位移（R=G=128）
+  const cornerPx = pxAt(0, 0);
+  assert.equal(cornerPx.r, 128, '胶囊外角像素 R 必须为 128');
+  assert.equal(cornerPx.g, 128, '胶囊外角像素 G 必须为 128');
+
+  // 4. 全图无 0 / 255 截断（S 留有 4% 余量）
+  for (let i = 0; i < cols * rows; i++) {
+    const rv = rgba[i * 4];
+    const gv = rgba[i * 4 + 1];
+    assert.ok(rv > 0 && rv < 255, `R 通道不得出现 0/255 截断, idx=${i}, rv=${rv}`);
+    assert.ok(gv > 0 && gv < 255, `G 通道不得出现 0/255 截断, idx=${i}, gv=${gv}`);
+  }
+
+  // 5. C1 边界连续性：沿中线向右逼近右端边界（col = cols-1），相邻像素位移跳变温和且边界内侧像素收敛到零位移附近
+  const nearEdgePx = pxAt(cols - 1, midRow);
+  const nearEdgeDx = mapFull.scale * (nearEdgePx.r / 255 - 0.5);
+  assert.ok(Math.abs(nearEdgeDx) < 0.35, `贴近外缘像素位移必须连续趋近于 0（无环状断层）, 实际=${nearEdgeDx.toFixed(4)}px`);
+
+  // (B) 纯球冠公式精度验证（squeeze=0）：反推位移与解析式 -x*alpha*(1-rho^2)^2 误差 < 0.1px
+  const pureCfg = { zoom: 1.24, squeeze: 0, bezel: 11, superellipse: 2.6, density: 2 };
+  const mapPure = buildMagnifierMap(fakeDoc, w, h, r, pureCfg);
+  const capPure = captures[captures.length - 1];
+  const sampleCol = Math.floor(capPure.cols * 0.75);
+  const sampleRow = Math.floor(capPure.rows * 0.5);
+  const sx = ((sampleCol + 0.5) / capPure.cols) * w - w * 0.5;
+  const sy = ((sampleRow + 0.5) / capPure.rows) * h - h * 0.5;
+  const u = Math.abs(sx) / (w * 0.5);
+  const v = Math.abs(sy) / (h * 0.5);
+  const rho = Math.pow(Math.pow(u, 2.6) + Math.pow(v, 2.6), 1 / 2.6);
+  const expectedDx = -sx * (1 - 1 / 1.24) * Math.pow(1 - rho * rho, 2);
+  const encodedR = capPure.rgba[(sampleRow * capPure.cols + sampleCol) * 4];
+  const decodedDx = mapPure.scale * (encodedR / 255 - 0.5);
+  assert.ok(Math.abs(decodedDx - expectedDx) < 0.1, `反推位移与解析式误差必须 < 0.1px, expected=${expectedDx.toFixed(4)}, decoded=${decodedDx.toFixed(4)}`);
+});
+
+// =========================================================================
+// 轻量指针/窗口事件测试夹具（覆盖 D1/D2/D3/D4/D10）
+// =========================================================================
+function createFakeTrackEnv(options = {}) {
+  const winListeners = [];
+  const timers = [];
+  let timerSeq = 0;
+  let nowClock = 1000;
+
+  const makeStyle = () => ({
+    _props: new Map(),
+    setProperty(k, v) { this._props.set(k, String(v)); this[k] = String(v); },
+    getPropertyValue(k) { return this._props.get(k) || this[k] || ''; }
+  });
+
+  const makeClassList = () => {
+    const s = new Set();
+    return {
+      add: (...a) => a.forEach((n) => s.add(n)),
+      remove: (...a) => a.forEach((n) => s.delete(n)),
+      contains: (n) => s.has(n)
+    };
+  };
+
+  const makeNode = (tag, rect, parent = null) => {
+    const listeners = [];
+    const attrs = new Map();
+    const children = [];
+    const node = {
+      tagName: tag,
+      parentElement: parent,
+      children,
+      firstChild: null,
+      className: '',
+      classList: makeClassList(),
+      style: makeStyle(),
+      isConnected: true,
+      hidden: false,
+      disabled: false,
+      clientLeft: 0,
+      clientTop: 0,
+      offsetWidth: rect.width,
+      offsetHeight: rect.height,
+      offsetLeft: rect.left,
+      offsetTop: rect.top,
+      capturedIds: [],
+      releasedIds: [],
+      clickCalls: 0,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      removeAttribute(k) { attrs.delete(k); },
+      getBoundingClientRect() { return { ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height }; },
+      appendChild(ch) {
+        ch.parentElement = node;
+        children.push(ch);
+        if (!node.firstChild) node.firstChild = ch;
+        return ch;
+      },
+      insertBefore(ch, ref) {
+        ch.parentElement = node;
+        const idx = children.indexOf(ref);
+        if (idx >= 0) children.splice(idx, 0, ch);
+        else children.unshift(ch);
+        node.firstChild = children[0] || null;
+        return ch;
+      },
+      contains(target) {
+        let cur = target;
+        while (cur) {
+          if (cur === node) return true;
+          cur = cur.parentElement;
+        }
+        return false;
+      },
+      closest(sel) {
+        let cur = node;
+        while (cur) {
+          if (sel && sel.includes('ag-ns-flat-tab') && cur.classList.contains('ag-ns-flat-tab')) return cur;
+          if (sel && sel.includes('ag-ns-seg-btn') && cur.classList.contains('ag-ns-seg-btn')) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      addEventListener(type, fn, capture = false) {
+        listeners.push({ type, fn, capture: Boolean(capture) });
+      },
+      removeEventListener(type, fn, capture = false) {
+        const cap = Boolean(capture);
+        for (let i = listeners.length - 1; i >= 0; i--) {
+          if (listeners[i].type === type && listeners[i].fn === fn && listeners[i].capture === cap) {
+            listeners.splice(i, 1);
+          }
+        }
+      },
+      _listeners: listeners,
+      setPointerCapture(id) { node.capturedIds.push(id); },
+      releasePointerCapture(id) { node.releasedIds.push(id); },
+      hasPointerCapture(id) { return node.capturedIds.includes(id) && !node.releasedIds.includes(id); },
+      click() {
+        node.clickCalls += 1;
+        dispatchBubbleEvent(node, { type: 'click', isTrusted: false, detail: 0 });
+      }
+    };
+    return node;
+  };
+
+  const dispatchBubbleEvent = (target, init) => {
+    const chain = [];
+    let cur = target;
+    while (cur) {
+      chain.push(cur);
+      cur = cur.parentElement;
+    }
+    const ev = {
+      type: init.type,
+      target,
+      isTrusted: init.isTrusted !== undefined ? init.isTrusted : true,
+      detail: init.detail !== undefined ? init.detail : 1,
+      button: init.button !== undefined ? init.button : 0,
+      pointerId: init.pointerId !== undefined ? init.pointerId : 1,
+      clientX: init.clientX || 0,
+      clientY: init.clientY || 0,
+      defaultPrevented: false,
+      propagationStopped: false,
+      immediateStopped: false,
+      composedPath: () => chain.slice(),
+      preventDefault() { ev.defaultPrevented = true; },
+      stopPropagation() { ev.propagationStopped = true; },
+      stopImmediatePropagation() { ev.propagationStopped = true; ev.immediateStopped = true; }
+    };
+    // 1. window 捕获阶段
+    for (const item of winListeners.slice()) {
+      if (item.type === ev.type && item.capture) {
+        item.fn(ev);
+        if (ev.immediateStopped) return ev;
+      }
+    }
+    if (ev.propagationStopped) return ev;
+    // 2. 节点捕获阶段（自顶向下）
+    for (let i = chain.length - 1; i >= 0; i--) {
+      for (const item of chain[i]._listeners.slice()) {
+        if (item.type === ev.type && item.capture) {
+          item.fn(ev);
+          if (ev.immediateStopped) return ev;
+        }
+      }
+      if (ev.propagationStopped) return ev;
+    }
+    // 3. 节点冒泡阶段（自底向上）
+    for (let i = 0; i < chain.length; i++) {
+      for (const item of chain[i]._listeners.slice()) {
+        if (item.type === ev.type && !item.capture) {
+          item.fn(ev);
+          if (ev.immediateStopped) return ev;
+        }
+      }
+      if (ev.propagationStopped) return ev;
+    }
+    return ev;
+  };
+
+  const win = {
+    devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false, addEventListener() { }, removeEventListener() { } }),
+    requestAnimationFrame: null,
+    cancelAnimationFrame() { },
+    setTimeout(fn, delay) {
+      const id = ++timerSeq;
+      timers.push({ id, fn, runAt: nowClock + (delay || 0), cleared: false });
+      return id;
+    },
+    clearTimeout(id) {
+      const t = timers.find((x) => x.id === id);
+      if (t) t.cleared = true;
+    },
+    addEventListener(type, fn, capture = false) {
+      winListeners.push({ type, fn, capture: Boolean(capture) });
+    },
+    removeEventListener(type, fn, capture = false) {
+      const cap = Boolean(capture);
+      for (let i = winListeners.length - 1; i >= 0; i--) {
+        if (winListeners[i].type === type && winListeners[i].fn === fn && winListeners[i].capture === cap) {
+          winListeners.splice(i, 1);
+        }
+      }
+    }
+  };
+
+  const doc = {
+    defaultView: win,
+    body: makeNode('BODY', { left: 0, top: 0, width: 1440, height: 920 }),
+    createElement(tag) { return makeNode(String(tag).toUpperCase(), { left: 0, top: 0, width: 0, height: 0 }); }
+  };
+
+  const parentEl = makeNode('DIV', { left: 450, top: 100, width: 740, height: 80 }, doc.body);
+  doc.body.appendChild(parentEl);
+  const trackEl = makeNode('DIV', { left: 457, top: 107, width: 720, height: 42 }, parentEl);
+  trackEl.ownerDocument = doc;
+  parentEl.appendChild(trackEl);
+
+  const itemClass = options.seg ? 'ag-ns-seg-btn' : 'ag-ns-flat-tab';
+  const btn0 = makeNode('BUTTON', { left: 461, top: 111, width: 140, height: 34 }, trackEl);
+  btn0.classList.add(itemClass, 'is-active');
+  btn0.setAttribute('aria-selected', 'true');
+  const btn1 = makeNode('BUTTON', { left: 603, top: 111, width: 140, height: 34 }, trackEl);
+  btn1.classList.add(itemClass);
+  btn1.setAttribute('aria-selected', 'false');
+  trackEl.appendChild(btn0);
+  trackEl.appendChild(btn1);
+
+  trackEl.querySelectorAll = (sel) => {
+    if (sel && (sel.includes('ag-ns-flat-tab') || sel.includes('ag-ns-seg-btn'))) return [btn0, btn1];
+    return [];
+  };
+  trackEl.querySelector = (sel) => {
+    if (sel && sel.includes('ag-glisse-lens')) return trackEl.children.find((c) => c.className.includes('ag-glisse-lens')) || null;
+    if (sel && sel.includes('ag-ns-glass-pill')) return trackEl.children.find((c) => c.className.includes('ag-ns-glass-pill')) || null;
+    if (sel && sel.includes('ag-ns-seg-indicator')) return trackEl.children.find((c) => c.className.includes('ag-ns-seg-indicator')) || null;
+    return null;
+  };
+
+  const backdropEl = makeNode('DIV', { left: 0, top: 0, width: 1440, height: 920 }, doc.body);
+  const closeBtnEl = makeNode('BUTTON', { left: 1187, top: 109, width: 28, height: 28 }, doc.body);
+  doc.body.appendChild(backdropEl);
+  doc.body.appendChild(closeBtnEl);
+
+  const flushTimers = () => {
+    for (const t of timers.slice()) {
+      if (!t.cleared && t.runAt <= nowClock) {
+        t.cleared = true;
+        t.fn();
+      }
+    }
+  };
+
+  return {
+    win, doc, parentEl, trackEl, btn0, btn1, backdropEl, closeBtnEl, winListeners,
+    dispatchBubbleEvent, flushTimers,
+    advanceClock(ms) { nowClock += ms; },
+    getNow: () => nowClock
+  };
+}
+
+// =========================================================================
+// 回归单元测试 2：commitSelection 不向 trackEl 外泄漏合成 click + D1 捕获策略 + setOptions
+// =========================================================================
+test('commitSelection（D1/D4）：有 onSelect 不派发 btn.click，无 onSelect 合成 click 不漏出 trackEl，且 setOptions 正确合并', () => {
+  // Case A：flat tabs 模式（先绑定无 onSelect，再通过 setOptions 合并 onSelect）
+  const envA = createFakeTrackEnv({ seg: false });
+  const origPerfNow = performance.now.bind(performance);
+  performance.now = envA.getNow;
+  try {
+    let parentClicks = 0;
+    envA.parentEl.addEventListener('click', () => { parentClicks += 1; }, false);
+    const selected = [];
+    const ctrl1 = bindLiquidGlassPillTabs(envA.trackEl, {
+      itemSelector: '.ag-ns-flat-tab',
+      pillClass: 'ag-ns-glass-pill',
+      readyTrackClass: 'has-glass-pill'
+    });
+    const ctrl2 = bindLiquidGlassPillTabs(envA.trackEl, {
+      itemSelector: '.ag-ns-flat-tab',
+      pillClass: 'ag-ns-glass-pill',
+      readyTrackClass: 'has-glass-pill',
+      containClicks: true,
+      onSelect: (btn, meta) => selected.push({ btn, meta })
+    });
+    assert.equal(ctrl1, ctrl2, '重复绑定应返回同一实例并合并 setOptions');
+
+    // pointerdown 在 btn1 上按下，必须立即建立 setPointerCapture
+    envA.dispatchBubbleEvent(envA.btn1, { type: 'pointerdown', pointerId: 7, clientX: 650, clientY: 128 });
+    assert.deepEqual(envA.trackEl.capturedIds, [7], 'D1：pointerdown 必须立即对 trackEl 调用 setPointerCapture');
+
+    // pointerup 释放：不得手动调用 releasePointerCapture，且同步阶段尚未触发 onSelect（setTimeout 0 延后）
+    envA.dispatchBubbleEvent(envA.trackEl, { type: 'pointerup', pointerId: 7, clientX: 650, clientY: 128 });
+    assert.deepEqual(envA.trackEl.releasedIds, [], 'D1：pointerup 期间严禁手动 releasePointerCapture');
+    assert.equal(envA.btn1.clickCalls, 0, 'D4：传入 onSelect 时绝不得调用合成 btn.click()');
+    assert.equal(selected.length, 0, 'D4：默认 deferSelect 下 onSelect 应延后到当前点击周期之后');
+    envA.flushTimers();
+    assert.equal(selected.length, 1, 'D4：setTimeout 0 触发后必须执行 onSelect');
+    assert.equal(selected[0].btn, envA.btn1);
+    assert.equal(selected[0].meta.source, 'tap');
+    assert.equal(parentClicks, 0, 'D4：不得向 trackEl 之外冒泡任何 click');
+    ctrl1.destroy();
+  } finally {
+    performance.now = origPerfNow;
+  }
+
+  // Case B：seg 控件模式（无 onSelect，走合成 btn.click 但被 containClick 严格收口在 trackEl 内）
+  const envB = createFakeTrackEnv({ seg: true });
+  performance.now = envB.getNow;
+  try {
+    let trackClicks = 0;
+    let parentClicks = 0;
+    envB.trackEl.addEventListener('click', () => { trackClicks += 1; }, false);
+    envB.parentEl.addEventListener('click', () => { parentClicks += 1; }, false);
+    const ctrl = bindLiquidGlassPillTabs(envB.trackEl, {
+      itemSelector: '.ag-ns-seg-btn',
+      pillClass: 'ag-ns-seg-indicator',
+      readyTrackClass: 'has-slider'
+    });
+    envB.dispatchBubbleEvent(envB.btn1, { type: 'pointerdown', pointerId: 9, clientX: 650, clientY: 128 });
+    envB.dispatchBubbleEvent(envB.trackEl, { type: 'pointerup', pointerId: 9, clientX: 650, clientY: 128 });
+    assert.equal(envB.btn1.clickCalls, 1, '无 onSelect 的 seg 控件应同步调用 btn.click()');
+    assert.equal(trackClicks, 1, 'trackEl 自身的冒泡监听应正常收到合成 click');
+    assert.equal(parentClicks, 0, 'D4：合成 click 必须被 containClick 截断在 trackEl 内，严禁冒泡到父节点');
+    ctrl.destroy();
+  } finally {
+    performance.now = origPerfNow;
+  }
+});
+
+// =========================================================================
+// 回归单元测试 3：window 捕获吸收器 + 320ms 幽灵点击护栏（D2/D3/D10）
+// =========================================================================
+test('onWindowStrayCapture 与 onWindowPointerDownCapture（D2/D3/D10）：吞掉越界释放与 320ms 幽灵区点击，不误伤正常点击与键盘', () => {
+  const env = createFakeTrackEnv({ seg: false });
+  const origPerfNow = performance.now.bind(performance);
+  performance.now = env.getNow;
+  try {
+    let backdropClicks = 0;
+    let closeDowns = 0;
+    let closeClicks = 0;
+    let btnKeyboardClicks = 0;
+    env.backdropEl.addEventListener('click', () => { backdropClicks += 1; }, false);
+    env.closeBtnEl.addEventListener('pointerdown', () => { closeDowns += 1; }, false);
+    env.closeBtnEl.addEventListener('click', () => { closeClicks += 1; }, false);
+    env.btn1.addEventListener('click', () => { btnKeyboardClicks += 1; }, false);
+
+    const ctrl = bindLiquidGlassPillTabs(env.trackEl, {
+      itemSelector: '.ag-ns-flat-tab',
+      pillClass: 'ag-ns-glass-pill',
+      readyTrackClass: 'has-glass-pill',
+      containClicks: true,
+      ghostGuard: true,
+      onSelect: () => { }
+    });
+
+    // 1. D2：在 btn1 按下，甩出弹窗在 backdrop 上释放并产生逃逸 mouseup/click
+    env.dispatchBubbleEvent(env.btn1, { type: 'pointerdown', pointerId: 3, clientX: 650, clientY: 128 });
+    env.dispatchBubbleEvent(env.trackEl, { type: 'pointerup', pointerId: 3, clientX: 650, clientY: 128 });
+    const strayUp = env.dispatchBubbleEvent(env.backdropEl, { type: 'mouseup', isTrusted: true, clientX: 650, clientY: 60 });
+    const strayClick = env.dispatchBubbleEvent(env.backdropEl, { type: 'click', isTrusted: true, detail: 1, clientX: 650, clientY: 60 });
+    assert.equal(strayUp.immediateStopped, true, 'D2：逃出 trackEl 的 mouseup 必须在 window 捕获阶段被吞掉');
+    assert.equal(strayClick.immediateStopped, true, 'D2：本手势原生 click 必须在 window 捕获阶段被吞掉');
+    assert.equal(backdropClicks, 0, 'D2：宿主 backdrop 绝不能收到逃逸 click');
+
+    // 2. D10：抑制窗口内键盘 Enter/Space 触发的 click（detail===0）绝不能被误吞
+    env.advanceClock(30);
+    const kbClick = env.dispatchBubbleEvent(env.btn1, { type: 'click', isTrusted: true, detail: 0 });
+    assert.equal(kbClick.immediateStopped, false, 'D10：键盘触发的 detail===0 click 必须放行');
+    assert.equal(btnKeyboardClicks, 1, 'D10：键盘 click 监听必须正常触发');
+
+    // 3. D3：切页后 120ms（< 320ms 护栏期）落在原标签条右扩 Close 热区（x=1195 ∈ [447, 1209], y=123）的误点必须被吞掉
+    env.advanceClock(90); // 距切页 120ms
+    const ghostDown = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
+    const ghostUp = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'mouseup', isTrusted: true, clientX: 1195, clientY: 123 });
+    const ghostClick = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
+    assert.equal(ghostDown.immediateStopped, true, 'D3：320ms 护栏期内落在 Close 幽灵区的 pointerdown 必须被吞掉');
+    assert.equal(ghostUp.immediateStopped, true, 'D3：被护栏吞掉手势的后续 mouseup 必须一并吞掉');
+    assert.equal(ghostClick.immediateStopped, true, 'D3：被护栏吞掉手势的后续 click 必须一并吞掉');
+    assert.equal(closeDowns, 0, 'D3：Close 按钮在护栏期内不得收到 pointerdown');
+    assert.equal(closeClicks, 0, 'D3：Close 按钮在护栏期内不得收到 click');
+
+    // 4. 护栏期外（> 320ms + eatStray 清理后）正常点击 Close 按钮必须放行，绝不误伤
+    env.advanceClock(400);
+    const realDown = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
+    const realClick = env.dispatchBubbleEvent(env.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
+    assert.equal(realDown.immediateStopped, false, '护栏过期后的正常 Close pointerdown 必须放行');
+    assert.equal(realClick.immediateStopped, false, '护栏过期后的正常 Close click 必须放行');
+    assert.equal(closeDowns, 1);
+    assert.equal(closeClicks, 1);
+
+    // 5. destroy() 必须对称移除所有 window 捕获监听
+    ctrl.destroy();
+    assert.equal(env.winListeners.length, 0, 'destroy() 后 window 监听器必须全部清零');
+  } finally {
+    performance.now = origPerfNow;
+  }
+
+  // 6. §5.4：普通无 ghostGuard 的 seg 控件切换后，紧挨右侧 18px 处按钮点击绝不能被吞
+  const segEnv = createFakeTrackEnv({ seg: true });
+  performance.now = segEnv.getNow;
+  try {
+    let neighborDowns = 0;
+    let neighborClicks = 0;
+    segEnv.closeBtnEl.addEventListener('pointerdown', () => { neighborDowns += 1; }, false);
+    segEnv.closeBtnEl.addEventListener('click', () => { neighborClicks += 1; }, false);
+    const segCtrl = bindLiquidGlassPillTabs(segEnv.trackEl, {
+      itemSelector: '.ag-ns-seg-btn',
+      pillClass: 'ag-ns-seg-indicator',
+      readyTrackClass: 'has-slider'
+    });
+    segEnv.dispatchBubbleEvent(segEnv.btn1, { type: 'pointerdown', pointerId: 11, clientX: 650, clientY: 128 });
+    segEnv.dispatchBubbleEvent(segEnv.trackEl, { type: 'pointerup', pointerId: 11, clientX: 650, clientY: 128 });
+    // 100ms 后点击紧邻右侧 18px 处（x=1195 ∈ [447, 1209]）的“恢复默认”类按钮
+    segEnv.advanceClock(100);
+    const nDown = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'pointerdown', isTrusted: true, button: 0, clientX: 1195, clientY: 123 });
+    const nClick = segEnv.dispatchBubbleEvent(segEnv.closeBtnEl, { type: 'click', isTrusted: true, detail: 1, clientX: 1195, clientY: 123 });
+    assert.equal(nDown.immediateStopped, false, '§5.4：未开启 ghostGuard 的 seg 控件绝不能吞掉右侧 32px 邻近按钮 pointerdown');
+    assert.equal(nClick.immediateStopped, false, '§5.4：未开启 ghostGuard 的 seg 控件绝不能吞掉右侧邻近按钮 click');
+    assert.equal(neighborDowns, 1);
+    assert.equal(neighborClicks, 1);
+    segCtrl.destroy();
+  } finally {
+    performance.now = origPerfNow;
+  }
+});
+
+// =========================================================================
+// 回归单元测试 4 & 5：host-settings.js 快路径、吸顶 scrollTop 稳定（D6/D7）与 syncModalMount 180ms 滞回（D8）
+// =========================================================================
+function createHostSettingsHarness() {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'host-settings.js'), 'utf8');
+  let nowTs = 50000;
+  const rafQueue = [];
+  let rafSeq = 0;
+
+  class MiniClassList {
+    constructor() { this._s = new Set(); }
+    add(...a) { a.forEach((x) => x && this._s.add(x)); }
+    remove(...a) { a.forEach((x) => this._s.delete(x)); }
+    contains(x) { return this._s.has(x); }
+    toggle(x, f) {
+      if (f === undefined) { if (this._s.has(x)) { this._s.delete(x); return false; } this._s.add(x); return true; }
+      if (f) this._s.add(x); else this._s.delete(x);
+      return Boolean(f);
+    }
+  }
+
+  class MiniEl {
+    constructor(tag, id = '') {
+      this.tagName = String(tag || 'DIV').toUpperCase();
+      this.nodeType = 1;
+      this.id = id;
+      this.parentElement = null;
+      this.children = [];
+      this.attrs = new Map();
+      this.dataset = {};
+      this.classList = new MiniClassList();
+      this.style = {
+        _props: new Map(),
+        setProperty(k, v) { this._props.set(k, String(v)); this[k] = String(v); },
+        getPropertyValue(k) { return this._props.get(k) || this[k] || ''; },
+        removeProperty(k) { this._props.delete(k); delete this[k]; }
+      };
+      this.hidden = false;
+      this.isConnected = true;
+      this.scrollTop = 0;
+      this.scrollHeight = 1200;
+      this.clientHeight = 736;
+      this.offsetTop = 0;
+      this.offsetHeight = 0;
+      this.textContent = '';
+      this.innerHTML = '';
+      this._rect = { left: 0, top: 0, width: 800, height: 736, right: 800, bottom: 736 };
+      this._listeners = [];
+    }
+    setAttribute(k, v) {
+      this.attrs.set(k, String(v));
+      if (k === 'id') this.id = String(v);
+      if (k === 'hidden') this.hidden = true;
+    }
+    getAttribute(k) {
+      if (k === 'id' && this.id) return this.id;
+      return this.attrs.has(k) ? this.attrs.get(k) : null;
+    }
+    removeAttribute(k) {
+      this.attrs.delete(k);
+      if (k === 'hidden') this.hidden = false;
+    }
+    appendChild(ch) {
+      if (ch.parentElement && ch.parentElement !== this) {
+        const idx = ch.parentElement.children.indexOf(ch);
+        if (idx >= 0) ch.parentElement.children.splice(idx, 1);
+      }
+      ch.parentElement = this;
+      this.children.push(ch);
+      return ch;
+    }
+    insertBefore(ch, ref) {
+      ch.parentElement = this;
+      const idx = this.children.indexOf(ref);
+      if (idx >= 0) this.children.splice(idx, 0, ch);
+      else this.children.push(ch);
+      return ch;
+    }
+    remove() {
+      if (this.parentElement) {
+        const idx = this.parentElement.children.indexOf(this);
+        if (idx >= 0) this.parentElement.children.splice(idx, 1);
+        this.parentElement = null;
+      }
+      this.isConnected = false;
+    }
+    contains(target) {
+      let cur = target;
+      while (cur) { if (cur === this) return true; cur = cur.parentElement; }
+      return false;
+    }
+    getBoundingClientRect() { return { ...this._rect }; }
+    addEventListener(t, fn) { this._listeners.push({ t, fn }); }
+    removeEventListener(t, fn) { this._listeners = this._listeners.filter((x) => !(x.t === t && x.fn === fn)); }
+    closest(sel) {
+      const parts = String(sel || '').split(',').map((s) => s.trim()).filter(Boolean);
+      let cur = this;
+      while (cur) {
+        for (const p of parts) {
+          if (p.startsWith('#') && cur.id === p.slice(1)) return cur;
+          if (p === 'svg[data-ag-glisse-svg-defs="1"]' && cur.tagName === 'SVG' && cur.getAttribute('data-ag-glisse-svg-defs') === '1') return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    getElementById(id) {
+      if (this.id === id) return this;
+      for (const c of this.children) {
+        const hit = c.getElementById(id);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => {
+        if (matchesSimple(n, sel)) out.push(n);
+        for (const c of n.children) walk(c);
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+
+  function matchesSimple(el, sel) {
+    const parts = String(sel || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return parts.some((p) => {
+      if (p.startsWith('#')) return el.id === p.slice(1);
+      if (p === '[role="dialog"]' || p === '.settings-modal-container') {
+        return el.getAttribute('role') === 'dialog' || el.classList.contains('settings-modal-container');
+      }
+      if (p === '[data-testid="settings-sidebar"]') return el.getAttribute('data-testid') === 'settings-sidebar';
+      if (p === 'button[id^="settings-nav-item-"]' || p === 'button[data-testid^="settings-nav-item-"]') {
+        return el.tagName === 'BUTTON' && (String(el.id).startsWith('settings-nav-item-') || String(el.getAttribute('data-testid') || '').startsWith('settings-nav-item-'));
+      }
+      if (p === 'button' || p === '[role="tab"]') return el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab';
+      if (p === '[data-settings-content-pane="true"]') return el.getAttribute('data-settings-content-pane') === 'true';
+      if (p === '[data-ag-theme-tri-switch]') return el.getAttribute('data-ag-theme-tri-switch') !== null;
+      return false;
+    });
+  }
+
+  const body = new MiniEl('BODY');
+  const head = new MiniEl('HEAD');
+  const docEl = new MiniEl('HTML');
+  docEl.appendChild(head);
+  docEl.appendChild(body);
+
+  // 搭建宿主设置弹窗 DOM
+  const modal = new MiniEl('DIV', 'host-settings-dialog');
+  modal.setAttribute('role', 'dialog');
+  modal.classList.add('settings-modal-container');
+  modal._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+  const splitRow = new MiniEl('DIV');
+  splitRow._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+  const sidebar = new MiniEl('ASIDE');
+  sidebar.setAttribute('data-testid', 'settings-sidebar');
+  sidebar._rect = { left: 208, top: 92, width: 224, height: 736, right: 432, bottom: 828 };
+  const navGroup = new MiniEl('DIV');
+  const navGeneral = new MiniEl('BUTTON', 'settings-nav-item-General');
+  navGeneral.textContent = 'General';
+  navGeneral._rect = { left: 220, top: 110, width: 200, height: 32, right: 420, bottom: 142 };
+  const navBrowser = new MiniEl('BUTTON', 'settings-nav-item-Browser');
+  navBrowser.textContent = 'Browser';
+  navBrowser._rect = { left: 220, top: 148, width: 200, height: 32, right: 420, bottom: 180 };
+  navGroup.appendChild(navGeneral);
+  navGroup.appendChild(navBrowser);
+  sidebar.appendChild(navGroup);
+
+  const contentPane = new MiniEl('SECTION', 'host-right-pane');
+  contentPane.setAttribute('data-settings-content-pane', 'true');
+  contentPane._rect = { left: 432, top: 92, width: 800, height: 736, right: 1232, bottom: 828 };
+  const nativeBody = new MiniEl('DIV', 'native-general-body');
+  contentPane.appendChild(nativeBody);
+  splitRow.appendChild(sidebar);
+  splitRow.appendChild(contentPane);
+  modal.appendChild(splitRow);
+  body.appendChild(modal);
+
+  let hideTargetsFromQuery = false;
+  const fakeDocument = {
+    body,
+    head,
+    documentElement: docEl,
+    activeElement: null,
+    createElement: (tag) => new MiniEl(tag),
+    getElementById: (id) => docEl.getElementById(id),
+    querySelectorAll: (sel) => {
+      if (hideTargetsFromQuery && (sel.includes('dialog') || sel.includes('settings-modal') || sel.includes('settings-sidebar') || sel.includes('settings-nav-item'))) {
+        return [];
+      }
+      return docEl.querySelectorAll(sel);
+    },
+    querySelector: (sel) => fakeDocument.querySelectorAll(sel)[0] || null
+  };
+
+  let renderUiCalls = 0;
+  let setViewCalls = [];
+  const nsRoot = new MiniEl('DIV', 'ag-ns-root');
+  const nsHeader = new MiniEl('DIV', 'ag-ns-header-hub');
+  nsHeader.offsetTop = 28;
+  nsHeader.offsetHeight = 52;
+  nsHeader._rect = { left: 457, top: 0, width: 700, height: 0, right: 1157, bottom: 0 }; // 无真实布局高度，走 offsetTop 回退
+  const nsFlatTabs = new MiniEl('DIV', 'ag-ns-flat-tabs');
+  nsRoot.appendChild(nsHeader);
+  nsRoot.appendChild(nsFlatTabs);
+
+  const FakeDate = function (...a) { return new Date(...a); };
+  FakeDate.now = () => nowTs;
+  FakeDate.UTC = Date.UTC;
+  FakeDate.parse = Date.parse;
+
+  const winListeners = [];
+  const parseCaptureFlag = (opts) => (typeof opts === 'object' && opts !== null ? Boolean(opts.capture) : Boolean(opts));
+  const fakeWindow = {
+    innerWidth: 1440,
+    innerHeight: 920,
+    addEventListener(type, fn, capture = false) {
+      winListeners.push({ type, fn, capture: parseCaptureFlag(capture) });
+    },
+    removeEventListener(type, fn, capture = false) {
+      const cap = parseCaptureFlag(capture);
+      for (let i = winListeners.length - 1; i >= 0; i--) {
+        if (winListeners[i].type === type && winListeners[i].fn === fn && winListeners[i].capture === cap) {
+          winListeners.splice(i, 1);
+        }
+      }
+    }
+  };
+
+  const dispatchWindowCapture = (ev) => {
+    for (const item of winListeners.slice()) {
+      if (item.type === ev.type && item.capture) {
+        item.fn(ev);
+        if (ev.immediateStopped) return ev;
+      }
+    }
+    return ev;
+  };
+
+  const ctx = {
+    document: fakeDocument,
+    window: fakeWindow,
+    performance: { now: () => nowTs },
+    Date: FakeDate,
+    console,
+    setTimeout,
+    clearTimeout,
+    requestAnimationFrame: (fn) => {
+      const id = ++rafSeq;
+      rafQueue.push({ id, fn, cancelled: false });
+      return id;
+    },
+    cancelAnimationFrame: (id) => {
+      const item = rafQueue.find((r) => r.id === id);
+      if (item) item.cancelled = true;
+    },
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', overflowY: 'auto', fontFamily: '' }),
+    getContextSettingsMarkup: () => '<div id="ag-ns-root"></div>',
+    getContextSettingsStyles: () => '',
+    initContextSettingsUI: () => { },
+    renderContextSettingsUI: () => { renderUiCalls += 1; },
+    setContextSettingsView: (_root, viewOpts) => { setViewCalls.push(viewOpts); }
+  };
+
+  vm.runInNewContext(`${src}\nthis.__createHostSettingsController = createHostSettingsController;`, ctx);
+
+  let deactivatedCount = 0;
+  const ctrl = ctx.__createHostSettingsController({
+    getSnapshot: () => ({ lang: 'zh-CN' }),
+    getNativeSettingsSnapshot: () => ({ ok: true }),
+    onHostPageDeactivated: () => { deactivatedCount += 1; }
+  });
+
+  // 注入预置的 nsRoot / nsHeader 到创建的 pageEl 中
+  ctrl.syncModalMount();
+  ctrl.activateHostPage({ page: 'settings', subpage: 'kernel' });
+  const pageEl = ctrl.getPageHost();
+  pageEl.appendChild(nsRoot);
+  // 重新验证呈现并重置计数器
+  renderUiCalls = 0;
+  setViewCalls = [];
+
+  const flushRaf = () => {
+    const batch = rafQueue.splice(0, rafQueue.length);
+    for (const item of batch) {
+      if (!item.cancelled) item.fn(nowTs);
+    }
+  };
+
+  // 构建全新宿主弹窗节点用于模拟主题翻转导致 React 重挂 Dialog
+  const replaceModal = () => {
+    modal.remove();
+    const modal2 = new MiniEl('DIV', 'host-settings-dialog-v2');
+    modal2.setAttribute('role', 'dialog');
+    modal2.classList.add('settings-modal-container');
+    modal2._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+    const split2 = new MiniEl('DIV');
+    split2._rect = { left: 208, top: 92, width: 1024, height: 736, right: 1232, bottom: 828 };
+    const side2 = new MiniEl('ASIDE');
+    side2.setAttribute('data-testid', 'settings-sidebar');
+    side2._rect = { left: 208, top: 92, width: 224, height: 736, right: 432, bottom: 828 };
+    const grp2 = new MiniEl('DIV');
+    const gen2 = new MiniEl('BUTTON', 'settings-nav-item-General');
+    gen2.textContent = 'General';
+    gen2._rect = { left: 220, top: 110, width: 200, height: 32, right: 420, bottom: 142 };
+    const brw2 = new MiniEl('BUTTON', 'settings-nav-item-Browser');
+    brw2.textContent = 'Browser';
+    brw2._rect = { left: 220, top: 148, width: 200, height: 32, right: 420, bottom: 180 };
+    grp2.appendChild(gen2);
+    grp2.appendChild(brw2);
+    side2.appendChild(grp2);
+    const pane2 = new MiniEl('SECTION', 'host-right-pane-v2');
+    pane2.setAttribute('data-settings-content-pane', 'true');
+    pane2._rect = { left: 432, top: 92, width: 800, height: 736, right: 1232, bottom: 828 };
+    pane2.appendChild(new MiniEl('DIV', 'native-general-body-v2'));
+    split2.appendChild(side2);
+    split2.appendChild(pane2);
+    modal2.appendChild(split2);
+    body.appendChild(modal2);
+    return { modal2, pane2, gen2 };
+  };
+
+  return {
+    ctrl, body, modal, contentPane, navGeneral, pageEl, nsRoot, nsHeader, MiniEl,
+    winListeners, dispatchWindowCapture, replaceModal,
+    setHideTargets(v) { hideTargetsFromQuery = v; },
+    advanceTime(ms) { nowTs += ms; },
+    getRenderUiCalls: () => renderUiCalls,
+    getSetViewCalls: () => setViewCalls,
+    getDeactivatedCount: () => deactivatedCount,
+    flushRaf
+  };
+}
+
+test('navigateToSettingsCategory 快路径与吸顶 scrollTop 稳定（D6/D7）', () => {
+  const h = createHostSettingsHarness();
+  try {
+    // 模拟用户已在长页滚到 400px（header.offsetTop=28, offsetHeight=52 → naturalTabsTop=98, stickyThreshold=84）
+    h.pageEl.scrollTop = 400;
+    // 同时模拟外层 contentPane 也有纵向滚动
+    h.contentPane.scrollHeight = 1100;
+    h.contentPane.clientHeight = 736;
+    h.contentPane.scrollTop = 260;
+
+    // 连续快速切页 3 次
+    assert.equal(h.ctrl.navigateToSettingsCategory('about'), true);
+    assert.equal(h.ctrl.navigateToSettingsCategory('visual'), true);
+    assert.equal(h.ctrl.navigateToSettingsCategory('panel'), true);
+
+    // D7 快路径：同步阶段不重跑 renderContextSettingsUI（未触发 activateHostPage 的 5 连刷），仅通过 setContextSettingsView 切视图
+    assert.equal(h.getSetViewCalls().length, 3, 'D7：快路径应直接调用 setContextSettingsView 切换 3 次子页');
+    assert.equal(h.getRenderUiCalls(), 0, 'D7：同步切页期间不得触发整页重渲染，应合并到单次 rAF');
+
+    // D6：吸顶 scrollTop 精确停留在 min(curScroll, stickyThreshold=84)，不再粗暴归 0
+    assert.equal(h.pageEl.scrollTop, 84, `D6：pageEl.scrollTop 必须稳定保持在吸顶临界值 84, 实际=${h.pageEl.scrollTop}`);
+    assert.equal(h.contentPane.scrollTop, 84, `D6：外层滚动容器 activeContentPane.scrollTop 也必须保持在吸顶临界值 84, 实际=${h.contentPane.scrollTop}`);
+
+    // 单次 rAF 合并渲染：3 次快速切页仅执行 1 次 renderPage
+    h.flushRaf();
+    assert.equal(h.getRenderUiCalls(), 1, `D7：3 次连续切页在 rAF 中必须合并为 1 次 renderPage, 实际=${h.getRenderUiCalls()}`);
+  } finally {
+    h.ctrl.dispose();
+  }
+});
+
+test('syncModalMount 180ms 滞回不闪断撤页（D8）', () => {
+  const h = createHostSettingsHarness();
+  try {
+    assert.equal(h.ctrl.isHostPageSelected(), true, '初始状态插件设置页必须处于激活态');
+
+    // 模拟宿主 React 瞬间重排导致 findHostSettingsTargets 查不到节点，但 activeModal 仍连接且可见
+    h.setHideTargets(true);
+
+    // t = 0ms 首次失败：进入 180ms 滞回期，不得撤页
+    assert.equal(h.ctrl.syncModalMount(), false);
+    assert.equal(h.ctrl.isHostPageSelected(), true, 'D8：首次瞬时识别失败不得撤下插件页');
+    assert.equal(h.getDeactivatedCount(), 0, 'D8：滞回期内不得调用 deactivateHostPage');
+
+    // t = 120ms (< 180ms) 再次失败：仍在滞回期内，不撤页
+    h.advanceTime(120);
+    assert.equal(h.ctrl.syncModalMount(), false);
+    assert.equal(h.ctrl.isHostPageSelected(), true, 'D8：120ms 内识别失败仍不得撤下插件页');
+    assert.equal(h.getDeactivatedCount(), 0);
+
+    // 若 150ms 时宿主重排完成目标恢复：重置滞回计时，全程无闪断
+    h.advanceTime(30);
+    h.setHideTargets(false);
+    assert.equal(h.ctrl.syncModalMount(), true, 'D8：目标恢复后 syncModalMount 应返回 true 并重置滞回');
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+    assert.equal(h.getDeactivatedCount(), 0);
+
+    // 真实关窗场景：超过 180ms 仍持续找不到目标且弹窗断开连接 → 立即正常撤页清理
+    h.setHideTargets(true);
+    h.ctrl.syncModalMount();
+    h.advanceTime(200);
+    h.modal.isConnected = false;
+    assert.equal(h.ctrl.syncModalMount(), false);
+    assert.equal(h.ctrl.isHostPageSelected(), false, 'D8：超过 180ms 且弹窗真正关闭时必须正常撤页');
+    assert.equal(h.getDeactivatedCount(), 1, 'D8：真实关窗时必须调用一次 deactivateHostPage');
+  } finally {
+    h.ctrl.dispose();
+  }
+});
+
+// =========================================================================
+// 回归单元测试 6：§5.1-§5.5 光学配方、跨 ShadowRoot 底色解析、alpha 压平与 LRU=16 回收
+// =========================================================================
+test('§5.1/§5.2/§5.5：光学配方参数、ShadowRoot 穿透底色解析、surface alpha 压平滤镜与 LRU=16 DOM 回收', () => {
+  const {
+    LENS_PROFILE,
+    FILTER_CACHE_MAX,
+    resolveSurfaceColor,
+    ensureMagnifierFilter
+  } = bindLiquidGlassPillTabs;
+
+  // §5.2 / R2-1 / R4 §2.3 光学配方断言
+  assert.equal(LENS_PROFILE.dark.zoom, 1.32, '深色放大倍率必须保持 1.32');
+  assert.equal(LENS_PROFILE.dark.dispersion, 0.05, 'R2-1：色散仅作用于边缘后，深色色散恢复至 0.05');
+  assert.equal(LENS_PROFILE.dark.filterTail, 'saturate(1.10)', 'R4 §2.3：深色滤镜尾部必须改为纯透 saturate(1.10)');
+  assert.equal(LENS_PROFILE.dark.trackShine, 0.2, 'R4 §2.3：深色轨道边缘高光必须降为 0.20');
+  assert.equal(LENS_PROFILE.light.zoom, 1.28, '浅色放大倍率必须保持 1.28');
+  assert.equal(LENS_PROFILE.light.dispersion, 0.035, 'R2-1：色散仅作用于边缘后，浅色色散恢复至 0.035');
+  assert.equal(FILTER_CACHE_MAX, 16, 'LRU 缓存上限必须为 16');
+
+  // §5.1 resolveGlisseSurfaceColor：沿祖先链穿透透明元素与 ShadowRoot 宿主命中外层不透明底色
+  const stylesByNode = new Map();
+  const fakeView = {
+    getComputedStyle(el) {
+      return { backgroundColor: stylesByNode.get(el) || 'rgba(0, 0, 0, 0)' };
+    }
+  };
+  const docEl = { parentElement: null, getRootNode: () => fakeDocSurf };
+  const dialogEl = { parentElement: docEl, getRootNode: () => fakeDocSurf };
+  const shadowHost = { parentElement: dialogEl, getRootNode: () => fakeDocSurf };
+  const shadowRoot = { nodeType: 11, host: shadowHost };
+  const pageContainer = { parentElement: null, getRootNode: () => shadowRoot };
+  const fakeDocSurf = { defaultView: fakeView, documentElement: docEl };
+  const trackInShadow = { parentElement: pageContainer, ownerDocument: fakeDocSurf, getRootNode: () => shadowRoot };
+
+  stylesByNode.set(pageContainer, 'rgba(0, 0, 0, 0)');
+  stylesByNode.set(shadowHost, 'rgba(24, 24, 24, 0.50)'); // 半透明，应继续向上找
+  stylesByNode.set(dialogEl, 'rgb(20, 22, 26)');          // 不透明，应精准命中
+  assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(20, 22, 26)', '必须穿透 ShadowRoot 与半透明层命中首个不透明祖先底色');
+
+  // 全部透明时正确回退主题默认底色
+  stylesByNode.set(dialogEl, 'rgba(0, 0, 0, 0)');
+  assert.equal(resolveSurfaceColor(trackInShadow, false), 'rgb(24, 24, 24)');
+  assert.equal(resolveSurfaceColor(trackInShadow, true), 'rgb(255, 255, 255)');
+
+  // §5.1 + §5.5：构造轻量 SVG DOM 验证 surface alpha 压平节点与 LRU=16 回收 + pinned 保护
+  const makeSvgEl = (tag) => {
+    const attrs = new Map();
+    const children = [];
+    const el = {
+      tagName: tag,
+      parentNode: null,
+      children,
+      style: {},
+      isConnected: true,
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+      appendChild(ch) { ch.parentNode = el; children.push(ch); return ch; },
+      removeChild(ch) {
+        const idx = children.indexOf(ch);
+        if (idx >= 0) children.splice(idx, 1);
+        ch.parentNode = null;
+        return ch;
+      },
+      querySelector(sel) {
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (sel === 'svg[data-ag-glisse-svg-defs="1"]' && c.tagName === 'svg' && c.getAttribute('data-ag-glisse-svg-defs') === '1') return c;
+            if (sel === 'defs' && c.tagName === 'defs') return c;
+            if (sel.startsWith('#') && c.getAttribute('id') === sel.slice(1)) return c;
+            const hit = walk(c);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return walk(el);
+      }
+    };
+    return el;
+  };
+
+  let pngSeq = 0;
+  const fakeBody = makeSvgEl('body');
+  const fakeDoc = {
+    body: fakeBody,
+    documentElement: fakeBody,
+    createElementNS: (_ns, tag) => makeSvgEl(tag),
+    createElement(tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return {
+              createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+              putImageData() { }
+            };
+          },
+          toDataURL: () => `data:image/png;base64,LRU_${++pngSeq}`
+        };
+      }
+      return makeSvgEl(tag);
+    }
+  };
+  const fakeTrack = { ownerDocument: fakeDoc, getRootNode: () => fakeDoc };
+
+  // 生成 22 个不同宽度的放大镜滤镜（超过 LRU 上限 16）
+  const createdIds = [];
+  for (let i = 0; i < 22; i++) {
+    const id = ensureMagnifierFilter(fakeTrack, fakeDoc, 120 + i * 2, 34, 17, {
+      zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6, density: 1, surface: 'rgb(24, 24, 24)'
+    });
+    assert.ok(id && id.startsWith('ag-glisse-mag-'));
+    createdIds.push(id);
+  }
+
+  const defsEl = fakeBody.querySelector('defs');
+  assert.ok(defsEl, '必须挂载 defs 仓库');
+  assert.ok(defsEl.children.length <= FILTER_CACHE_MAX, `§5.5：超出上限后 DOM 中 <filter> 节点必须被 LRU 回收至 <= ${FILTER_CACHE_MAX}, 实际=${defsEl.children.length}`);
+  assert.equal(defsEl.querySelector('#' + createdIds[0]), null, '§5.5：最早未 pin 的旧滤镜节点必须已从 DOM 回收');
+  const latestFilter = defsEl.querySelector('#' + createdIds[createdIds.length - 1]);
+  assert.ok(latestFilter, '§5.5：最新创建的滤镜节点必须保留在 DOM 中');
+
+  // 验证最新滤镜内部包含 §5.1 的 surface feFlood + flat feComposite 与 R2-1 边缘加权色散三通道结构
+  const surfaceFlood = latestFilter.children.find((c) => c.tagName === 'feFlood' && c.getAttribute('result') === 'surface');
+  const flatComp = latestFilter.children.find((c) => c.tagName === 'feComposite' && c.getAttribute('result') === 'flat');
+  const mapRImg = latestFilter.children.find((c) => c.tagName === 'feImage' && c.getAttribute('result') === 'map-r-raw');
+  const mapBImg = latestFilter.children.find((c) => c.tagName === 'feImage' && c.getAttribute('result') === 'map-b-raw');
+  const dispNodes = latestFilter.children.filter((c) => c.tagName === 'feDisplacementMap');
+  assert.ok(surfaceFlood && surfaceFlood.getAttribute('flood-color') === 'rgb(24, 24, 24)' && surfaceFlood.getAttribute('flood-opacity') === '1', '§5.1：必须包含 flood-opacity=1 的 surface feFlood');
+  assert.ok(flatComp && flatComp.getAttribute('in') === 'SourceGraphic' && flatComp.getAttribute('in2') === 'surface' && flatComp.getAttribute('operator') === 'over', '§5.1：必须先用 feComposite(over) 压平 SourceGraphic');
+  assert.ok(mapRImg, 'R2-1：必须存在 R 通道独立位移图 feImage[result="map-r-raw"]');
+  assert.ok(mapBImg, 'R2-1：必须存在 B 通道独立位移图 feImage[result="map-b-raw"]');
+  assert.equal(dispNodes.length, 3, '三通道色散必须生成 3 个 feDisplacementMap');
+  assert.ok(dispNodes.every((n) => n.getAttribute('in') === 'flat'), '§5.1：全部 feDisplacementMap 必须读取压平后的 flat');
+  assert.deepEqual(
+    dispNodes.map((n) => n.getAttribute('in2')),
+    ['map-r', 'map', 'map-b'],
+    'R2-1：三通道 feDisplacementMap 的 in2 必须依次为 map-r、map、map-b'
+  );
+  const dispScales = dispNodes.map((n) => n.getAttribute('scale'));
+  assert.equal(dispScales[0], dispScales[1], 'R2-1：R/G 通道必须共享同一公共 scale');
+  assert.equal(dispScales[1], dispScales[2], 'R2-1：G/B 通道必须共享同一公共 scale');
+});
+
+// =========================================================================
+// 回归单元测试 7：R2-1 边缘加权色散位移图逐字节同位性与边缘色散分离验证
+// =========================================================================
+test('R2-1 buildGlisseMagnifierMap 边缘加权色散：中心区三通道逐字节相等、边缘 2px 斜面带 R/B 分离、dispersion=0 复用单图', () => {
+  const buildMagnifierMap = bindLiquidGlassPillTabs.buildMagnifierMap;
+  const capturedByUrl = new Map();
+  let seq = 0;
+  const fakeDoc = {
+    createElement(tag) {
+      assert.equal(tag, 'canvas');
+      let imgData = null;
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          return {
+            createImageData(w, h) {
+              return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+            },
+            putImageData(img) {
+              imgData = img;
+            }
+          };
+        },
+        toDataURL() {
+          const url = `data:image/png;base64,R2DISP_${++seq}`;
+          capturedByUrl.set(url, { cols: imgData.width, rows: imgData.height, rgba: new Uint8ClampedArray(imgData.data) });
+          return url;
+        }
+      };
+    }
+  };
+
+  // (1) dispersion = 0.05（深色配方）
+  const w = 144;
+  const h = 34;
+  const r = 17;
+  const mapDisp = buildMagnifierMap(fakeDoc, w, h, r, {
+    zoom: 1.32, squeeze: 1.6, dispersion: 0.05, bezel: 11, superellipse: 2.6, density: 2
+  });
+  assert.ok(mapDisp && mapDisp.url && mapDisp.urlR && mapDisp.urlB);
+  assert.notEqual(mapDisp.urlR, mapDisp.url, 'dispersion=0.05 时必须生成独立 R 通道位移图');
+  assert.notEqual(mapDisp.urlB, mapDisp.url, 'dispersion=0.05 时必须生成独立 B 通道位移图');
+
+  const imgG = capturedByUrl.get(mapDisp.url);
+  const imgR = capturedByUrl.get(mapDisp.urlR);
+  const imgB = capturedByUrl.get(mapDisp.urlB);
+  assert.ok(imgG && imgR && imgB);
+  const { cols, rows } = imgG;
+  const pxOf = (img, col, row) => {
+    const o = (row * cols + col) * 4;
+    return { r: img.rgba[o], g: img.rgba[o + 1] };
+  };
+
+  // 中心像素及 x = ±halfW / 3 处（depth >= bezel=11，wEdge=0）：三张图 R/G 逐字节相等
+  const midRow = Math.floor(rows * 0.5);
+  const centerCols = [
+    Math.floor(cols * 0.5),
+    Math.floor(cols * (0.5 - 1 / 6)), // x = -halfW / 3
+    Math.floor(cols * (0.5 + 1 / 6))  // x = +halfW / 3
+  ];
+  for (const col of centerCols) {
+    const gPx = pxOf(imgG, col, midRow);
+    const rPx = pxOf(imgR, col, midRow);
+    const bPx = pxOf(imgB, col, midRow);
+    assert.equal(rPx.r, gPx.r, `中心区 col=${col} R 图与 G 图 R 通道必须逐字节相等`);
+    assert.equal(bPx.r, gPx.r, `中心区 col=${col} B 图与 G 图 R 通道必须逐字节相等`);
+    assert.equal(rPx.g, gPx.g, `中心区 col=${col} R 图与 G 图 G 通道必须逐字节相等`);
+    assert.equal(bPx.g, gPx.g, `中心区 col=${col} B 图与 G 图 G 通道必须逐字节相等`);
+  }
+
+  // 离右边缘 2px 的斜面带像素（depth ≈ 2 < bezel=11）：R 图与 B 图的 R 通道值必须不相等
+  const edgeCol = cols - Math.round(2 * 2) - 1; // density=2 → 距右缘约 2.25px
+  const rEdge = pxOf(imgR, edgeCol, midRow);
+  const bEdge = pxOf(imgB, edgeCol, midRow);
+  assert.notEqual(rEdge.r, bEdge.r, `距边缘 2px 斜面带 col=${edgeCol} 处 R 图与 B 图必须产生真实色散分离, R=${rEdge.r}, B=${bEdge.r}`);
+
+  // (2) dispersion = 0 时 urlR === url && urlB === url
+  const mapZero = buildMagnifierMap(fakeDoc, w, h, r, {
+    zoom: 1.32, squeeze: 1.6, dispersion: 0, bezel: 11, superellipse: 2.6, density: 2
+  });
+  assert.equal(mapZero.urlR, mapZero.url, 'dispersion=0 时 urlR 必须复用 url');
+  assert.equal(mapZero.urlB, mapZero.url, 'dispersion=0 时 urlB 必须复用 url');
+});
+
+// =========================================================================
+// 回归单元测试 8（R4 A1 + A2）：seg 控件延后提交不冒泡 + theme-orb 阻止冒泡延后翻转
+// =========================================================================
+test('R4 A1/A2：seg 控件 pointerup 后 onChange 延后调用且 click 不冒泡出 group；theme-orb 阻止冒泡并延后触发', async () => {
+  const env = createFakeTrackEnv({ seg: true });
+  const origPerfNow = performance.now.bind(performance);
+  performance.now = env.getNow;
+  try {
+    env.trackEl.setAttribute('data-ag-ns-seg', 'themeMode');
+    env.btn0.setAttribute('data-val', 'dark');
+    env.btn1.setAttribute('data-val', 'light');
+
+    // 挂载 #ag-ns-theme-orb
+    const orbBtn = {
+      tagName: 'BUTTON',
+      parentElement: env.parentEl,
+      _listeners: [],
+      getAttribute: (k) => (k === 'data-ag-ns-action' ? 'toggleThemeOrb' : null),
+      addEventListener(type, fn, cap = false) { this._listeners.push({ type, fn, capture: Boolean(cap) }); },
+      querySelector: () => null
+    };
+    env.parentEl.dataset = {};
+    env.parentEl.id = 'ag-ns-root';
+    env.parentEl.querySelectorAll = (sel) => {
+      if (sel === '[data-ag-ns-seg]') return [env.trackEl];
+      if (sel === '[data-ag-ns-action]') return [orbBtn];
+      return [];
+    };
+    env.parentEl.querySelector = () => null;
+    const fakeRoot = {
+      getElementById: (id) => (id === 'ag-ns-root' ? env.parentEl : null)
+    };
+
+    const changes = [];
+    const actions = [];
+    let parentClicks = 0;
+    env.parentEl.addEventListener('click', () => { parentClicks += 1; }, false);
+
+    initContextSettingsUI(fakeRoot, {
+      onChange: (key, val) => changes.push({ key, val }),
+      onAction: (name, payload) => actions.push({ name, payload })
+    });
+
+    // A1：pointerdown -> pointerup 切换 themeMode 到 light
+    env.dispatchBubbleEvent(env.btn1, { type: 'pointerdown', pointerId: 21, clientX: 650, clientY: 128 });
+    env.dispatchBubbleEvent(env.trackEl, { type: 'pointerup', pointerId: 21, clientX: 650, clientY: 128 });
+    // 紧随的原生 click 亦被吞掉/收口
+    env.dispatchBubbleEvent(env.btn1, { type: 'click', isTrusted: true, detail: 1, clientX: 650, clientY: 128 });
+    assert.equal(changes.length, 0, 'A1：pointerup 同步栈内不得直接触发 onChange 翻转主题');
+    assert.equal(parentClicks, 0, 'A1：seg 控件 click 绝不得冒泡到父节点');
+    env.flushTimers();
+    assert.deepEqual(changes, [{ key: 'themeMode', val: 'light' }], 'A1：推进计时器 0ms 后必须准确调用 1 次 onChange');
+
+    // 合成 click（键盘 Enter/Space，detail===0）在 group 上仍被 containClicks 截断不冒泡，同时照常触发 onChange
+    env.dispatchBubbleEvent(env.btn0, { type: 'click', isTrusted: true, detail: 0 });
+    assert.equal(parentClicks, 0, 'A1：键盘/合成 click 也必须由 containClicks 阻断在 group 内');
+    assert.equal(changes.length, 2, 'A1：键盘 detail===0 click 必须正常触发 onChange');
+    assert.equal(changes[1].val, 'dark');
+
+    // A2：#ag-ns-theme-orb 点击立即 stopPropagation 且 onAction 延后 setTimeout 0 执行
+    const orbEv = env.dispatchBubbleEvent(orbBtn, { type: 'click', isTrusted: true, detail: 1 });
+    assert.equal(orbEv.propagationStopped, true, 'A2：toggleThemeOrb 点击必须立即 stopPropagation');
+    assert.equal(parentClicks, 0, 'A2：toggleThemeOrb 点击不得冒泡到父容器');
+    assert.equal(actions.length, 0, 'A2：toggleThemeOrb 的 onAction 不得在点击同步栈内触发');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(actions.length, 1, 'A2：toggleThemeOrb 的 onAction 必须在 setTimeout 0 后触发 1 次');
+    assert.equal(actions[0].name, 'toggleThemeOrb');
+
+    env.trackEl._agGlassPillCtrl?.destroy?.();
+  } finally {
+    performance.now = origPerfNow;
+  }
+});
+
+// =========================================================================
+// 回归单元测试 9（R4 B）：左上角顶栏三态开关遮罩穿透转发
+// =========================================================================
+test('R4 B onTriPassThroughCapture：开关矩形内命中遮罩时拦截并转发给内部 .track，遮罩空白处不受影响', () => {
+  const h = createHostSettingsHarness();
+  try {
+    // 构造左上角三态开关（位于 (190, 12) ~ (272, 38)，在弹窗 (208, 92) 之外）
+    const swHost = new h.MiniEl('DIV', 'ag-theme-tri-switch-host');
+    swHost.setAttribute('data-ag-theme-tri-switch', 'true');
+    swHost._rect = { left: 190, top: 12, width: 82, height: 26, right: 272, bottom: 38 };
+    const forwarded = [];
+    const innerTrack = {
+      className: 'track',
+      dispatchEvent(ev) { forwarded.push({ type: ev.type, clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId }); return true; }
+    };
+    swHost.shadowRoot = {
+      contains: (n) => n === innerTrack,
+      elementsFromPoint: () => [], // 模拟被顶层遮罩覆盖时 elementsFromPoint 未返回内部节点，测试兜底直达 .track
+      querySelector: (sel) => (sel.includes('.track') ? innerTrack : null),
+      firstElementChild: innerTrack
+    };
+    h.body.appendChild(swHost);
+
+    h.ctrl.start();
+
+    const makeEvt = (type, clientX, clientY, pathNodes = []) => {
+      const ev = {
+        type,
+        isTrusted: true,
+        button: 0,
+        buttons: type === 'pointerup' || type === 'mouseup' || type === 'click' ? 0 : 1,
+        pointerId: 5,
+        clientX,
+        clientY,
+        detail: type === 'click' ? 1 : 0,
+        defaultPrevented: false,
+        immediateStopped: false,
+        composedPath: () => pathNodes,
+        preventDefault() { ev.defaultPrevented = true; },
+        stopImmediatePropagation() { ev.immediateStopped = true; }
+      };
+      return ev;
+    };
+
+    const backdropNode = new h.MiniEl('DIV', 'settings-modal-backdrop');
+
+    // 1. 点击开关中心 (231, 25)，composedPath 仅含遮罩（不含 swHost）
+    const eDown = h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
+    const eMove = h.dispatchWindowCapture(makeEvt('pointermove', 255, 25, [backdropNode]));
+    const eUp = h.dispatchWindowCapture(makeEvt('pointerup', 255, 25, [backdropNode]));
+    const eClick = h.dispatchWindowCapture(makeEvt('click', 255, 25, [backdropNode]));
+
+    assert.equal(eDown.immediateStopped, true, 'B：开关矩形内的 pointerdown 必须被拦截阻断遮罩');
+    assert.equal(eMove.immediateStopped, true, 'B：手势进行中的 pointermove 必须被拦截转发');
+    assert.equal(eUp.immediateStopped, true, 'B：手势结束的 pointerup 必须被拦截转发');
+    assert.equal(eClick.immediateStopped, true, 'B：手势随后的遮罩 click 必须被吞掉防止关窗');
+    assert.deepEqual(
+      forwarded.map((x) => x.type),
+      ['pointerdown', 'pointermove', 'pointerup'],
+      'B：pointerdown/pointermove/pointerup 必须 1:1 转发给开关内部 .track，且 TRI_FORWARD_CLICK=false 不重复转发 click'
+    );
+    assert.equal(forwarded[0].clientX, 231);
+    assert.equal(forwarded[2].clientX, 255);
+
+    // 1b. R5 §5：开关手势结束 100ms 后（仍处于 500ms triEatUntil 窗口内），点击弹窗内 (700, 400) 必须完全放行
+    h.dispatchWindowCapture(makeEvt('pointerdown', 231, 25, [backdropNode]));
+    h.dispatchWindowCapture(makeEvt('pointerup', 231, 25, [backdropNode]));
+    h.advanceTime(100);
+    const inModalDown = h.dispatchWindowCapture(makeEvt('mousedown', 700, 400, [h.pageEl, h.modal]));
+    const inModalClick = h.dispatchWindowCapture(makeEvt('click', 700, 400, [h.pageEl, h.modal]));
+    assert.equal(inModalDown.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 mousedown 绝不能被吞');
+    assert.equal(inModalClick.immediateStopped, false, 'R5 §5：triEatUntil 窗口内弹窗内容区 (700, 400) 的 click 绝不能被吞');
+
+    // 2. 超过 500ms 吞噬窗口后点击遮罩空白处 (100, 500)，必须完全放行让弹窗正常关闭
+    h.advanceTime(600);
+    const blankDown = h.dispatchWindowCapture(makeEvt('pointerdown', 100, 500, [backdropNode]));
+    const blankClick = h.dispatchWindowCapture(makeEvt('click', 100, 500, [backdropNode]));
+    assert.equal(blankDown.immediateStopped, false, 'B：遮罩空白处 (100, 500) 的 pointerdown 绝不能被拦截');
+    assert.equal(blankClick.immediateStopped, false, 'B：遮罩空白处 (100, 500) 的 click 绝不能被拦截');
+  } finally {
+    h.ctrl.dispose();
+  }
+  assert.equal(h.winListeners.filter((l) => l.capture).length, 0, 'B：dispose() 后必须完全解绑全部 window 穿透捕获监听');
+});
+
+// =========================================================================
+// 回归单元测试 10（R4 C）：noteThemeFlip 1.5s 护栏与弹窗节点替换自动恢复
+// =========================================================================
+test('R4 C noteThemeFlip：1.5s 内识别失败不撤页，弹窗节点替换后自动恢复原子页与滚动位置，主动切原生页作废快照', () => {
+  const h = createHostSettingsHarness();
+  try {
+    h.pageEl.scrollTop = 84;
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+    assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel');
+
+    // 触发主题翻转护栏（快照 settings / kernel / scrollTop=84）
+    h.ctrl.noteThemeFlip(1500);
+
+    // 1. 翻转期间 800ms 内宿主卸载旧弹窗重渲染：syncModalMount 绝不撤页
+    h.advanceTime(800);
+    h.modal.isConnected = false;
+    h.setHideTargets(true);
+    assert.equal(h.ctrl.syncModalMount(), false);
+    assert.equal(h.getDeactivatedCount(), 0, 'C：1.5s 护栏期内识别失败绝不能调用 deactivateHostPage');
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+
+    // 2. 1000ms 时宿主挂载新弹窗节点 modal2：syncModalMount 换节点并自动恢复到原 settings/kernel/scrollTop=84
+    h.advanceTime(200);
+    h.replaceModal();
+    h.setHideTargets(false);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), true, 'C：弹窗节点替换后必须自动恢复插件设置页激活态');
+    assert.equal(h.ctrl.getSettingsNavigationStateForTest().subpage, 'kernel', 'C：自动恢复后必须回到原子页 kernel');
+    assert.equal(h.pageEl.scrollTop, 84, 'C：自动恢复后必须还原原 scrollTop=84');
+
+    // 3. 若用户主动点原生导航离开插件页，快照作废，不被拉回
+    h.ctrl.noteThemeFlip(1500);
+    h.ctrl.deactivateHostPage({ clickedNativeBtn: h.navGeneral });
+    h.advanceTime(100);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), false, 'C：用户主动切原生页后快照必须作废，不被拉回插件页');
+
+    // 4. R5 §6：无参 deactivateHostPage()（如搜索结果按 Enter / host-native 跳转）也必须默认作废快照，绝不被拉回插件页
+    h.ctrl.activateHostPage({ page: 'settings', subpage: 'kernel' });
+    assert.equal(h.ctrl.isHostPageSelected(), true);
+    h.ctrl.noteThemeFlip(1500);
+    h.ctrl.deactivateHostPage();
+    h.advanceTime(100);
+    assert.equal(h.ctrl.syncModalMount(), true);
+    assert.equal(h.ctrl.isHostPageSelected(), false, 'R5 §6：无参 deactivateHostPage() 必须默认清空 themeFlipResume，syncModalMount 不得拉回插件页');
+  } finally {
+    h.ctrl.dispose();
   }
 });

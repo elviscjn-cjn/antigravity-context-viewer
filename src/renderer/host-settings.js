@@ -110,6 +110,18 @@ function createHostSettingsController(deps = {}) {
   let lastMountDiagnostic = 'not_mounted';
   let activeEnsureTimer = null;
   let activeLateEnsureTimer = null;
+  let modalMissSinceTs = 0;       // D8：宿主弹窗识别失败起始时间
+  let subpageRenderRaf = 0;       // D7：子页切换合并重渲染
+  // B：左上角顶栏三态开关遮罩穿透转发状态（theme-tri-switch 仅监听 pointer 事件，不监听 click）
+  const TRI_FORWARD_CLICK = false;
+  let triGesture = null;          // { pointerId, target }
+  let triLastTarget = null;
+  let triEatUntil = 0;
+  let triPassThroughBound = false;
+  // C：主题翻转护栏与插件页自动恢复状态
+  let themeFlipGuardUntil = 0;
+  let themeFlipResume = null;     // { page, subpage, view, scrollTop }
+  let themeAttrObserver = null;
   let pendingOpenTimer = null;
   let pendingOpenSeq = 0;
   let searchActiveIndex = 0;
@@ -1186,11 +1198,12 @@ function createHostSettingsController(deps = {}) {
       node.getAttribute?.(NAV_MODELS_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.(NAV_GLOW_WRAPPER_ATTR) === 'true' ||
       node.getAttribute?.('data-ag-search-result') === 'true' ||
-      node.getAttribute?.('data-ag-search-fallback-list') === 'true'
+      node.getAttribute?.('data-ag-search-fallback-list') === 'true' ||
+      node.getAttribute?.('data-ag-glisse-svg-defs') === '1'
     ) return true;
     return Boolean(
       typeof node.closest === 'function' &&
-      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"]`)
+      node.closest(`.ag-personal-instructions, #ag-context-meter, #ag-context-meter-radial-host, #ag-context-meter-modal-host, #ag-sidebar-account-host, #${NAV_ID}, #${NAV_COMPACT_ID}, #${NAV_ACCOUNTS_ID}, #${NAV_MODELS_ID}, #${NAV_GLOW_ID}, #${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_GLOW_ID}, [${NAV_WRAPPER_ATTR}="true"], [${NAV_COMPACT_WRAPPER_ATTR}="true"], [${NAV_ACCOUNTS_WRAPPER_ATTR}="true"], [${NAV_MODELS_WRAPPER_ATTR}="true"], [${NAV_GLOW_WRAPPER_ATTR}="true"], [data-ag-search-result="true"], [data-ag-search-fallback-list="true"], svg[data-ag-glisse-svg-defs="1"]`)
     );
   }
 
@@ -1643,6 +1656,7 @@ function createHostSettingsController(deps = {}) {
         rightPaneResizeDebounceTimer = null;
         if (hostSelected && activeContentPane) {
           suppressRightPaneOverlayScrollbarsOnce();
+          syncCloseButtonSafeInset();
         }
       }, 60);
     };
@@ -2163,6 +2177,71 @@ function createHostSettingsController(deps = {}) {
     });
   }
 
+  // D6：计算切页后应保持的 scrollTop，使吸顶标签条停在原屏幕位置（不再瞬移 83px）
+  function computeStableSubpageScrollTop(targetScroller) {
+    const scroller = targetScroller || pageEl;
+    if (!scroller || typeof scroller.scrollTop !== 'number') return 0;
+    const curScroll = Math.max(0, scroller.scrollTop);
+    if (curScroll === 0) return 0;
+    const header = findElInPage('ag-ns-header-hub');
+    if (!header || header.hidden) return 0;
+    const flatTabs = findElInPage('ag-ns-flat-tabs');
+    let naturalTabsTop = 0;
+    try {
+      const sr = typeof scroller.getBoundingClientRect === 'function' ? scroller.getBoundingClientRect() : null;
+      const hr = typeof header.getBoundingClientRect === 'function' ? header.getBoundingClientRect() : null;
+      const fr = flatTabs && typeof flatTabs.getBoundingClientRect === 'function' ? flatTabs.getBoundingClientRect() : null;
+      if (sr && hr && sr.height > 0 && hr.height > 0) {
+        let headerMarginBottom = 18;
+        if (typeof getComputedStyle === 'function') {
+          const parsedMb = parseFloat(getComputedStyle(header)?.marginBottom);
+          if (Number.isFinite(parsedMb) && parsedMb >= 0) headerMarginBottom = parsedMb;
+        }
+        naturalTabsTop = Math.round((hr.bottom - sr.top) + curScroll + headerMarginBottom);
+        // 若当前尚未处于吸顶态且 flatTabs 有真实几何，直接以实测几何差校准自然位置
+        if (fr && fr.height > 0 && fr.top > sr.top + 20) {
+          naturalTabsTop = Math.round((fr.top - sr.top) + curScroll);
+        }
+      }
+    } catch { }
+    if (!(naturalTabsTop > 0)) {
+      // 无真实布局回退（含轻量单测 DOM）：header 底 + margin-bottom(18)；吸顶 top = 14
+      naturalTabsTop = (header.offsetTop || 0) + (header.offsetHeight || 0) + 18;
+    }
+    const stickyThreshold = Math.max(0, naturalTabsTop - 14);
+    return Math.min(curScroll, stickyThreshold);
+  }
+
+  // D7：子页切换的数据刷新合并为单次 rAF renderPage
+  function scheduleSubpageRender() {
+    if (subpageRenderRaf || typeof requestAnimationFrame !== 'function') return;
+    subpageRenderRaf = requestAnimationFrame(() => {
+      subpageRenderRaf = 0;
+      if (!disposed && hostSelected && activeCustomPage === 'settings') renderPage();
+    });
+  }
+
+  // D5：实测宿主 Close 按钮与插件页右缘的重叠量，注入 --ag-ns-close-safe-end
+  function syncCloseButtonSafeInset() {
+    if (!pageEl || !activeModal || typeof pageEl.getBoundingClientRect !== 'function') return;
+    try {
+      const closeBtn = activeModal.querySelector?.('button[data-ag-cm-close-btn="true"], button[aria-label="Close" i], button[aria-label*="关闭"], button[aria-label*="關閉"]');
+      if (!closeBtn || isPluginOwnedNode(closeBtn)) return;
+      const cr = closeBtn.getBoundingClientRect();
+      const pr = pageEl.getBoundingClientRect();
+      if (!(cr.width > 0 && pr.width > 0)) return;
+      const root = findElInPage('ag-ns-root');
+      const pageBox = root?.getBoundingClientRect?.() || pr;
+      const isRtl = root?.getAttribute?.('dir') === 'rtl';
+      const PAD_END = 40; // .ag-ns-page 的 inline-end padding（LTR padding-right / RTL padding-left）
+      const GAP = 10;
+      const overlap = isRtl
+        ? (cr.right + GAP) - pageBox.left - PAD_END
+        : pageBox.right - (cr.left - GAP) - PAD_END;
+      pageEl.style.setProperty('--ag-ns-close-safe-end', `${Math.max(0, Math.ceil(overlap))}px`);
+    } catch { }
+  }
+
   function navigateToSettingsCategory(catId) {
     if (!catId) return false;
     if (catId === 'models') {
@@ -2174,17 +2253,44 @@ function createHostSettingsController(deps = {}) {
     if (catId === 'compact-progress') {
       return activateHostPage({ page: 'compaction' });
     }
-    activeSettingsView = 'subpage';
-    activeSettingsSubpage = String(catId);
-    savedPageScrollTop = 0;
-    const ok = activateHostPage({ page: 'settings', subpage: activeSettingsSubpage });
-    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = 0;
-    // 子页首次显示后同步一次分段滑块几何尺寸
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
-        if (!disposed && hostSelected && activeCustomPage === 'settings') renderPage();
-      });
+    const nextSubpage = String(catId);
+    // D6：同时核实 pageEl 与外层 activeContentPane 的纵向滚动状态，保持吸顶标签条屏幕位置不动
+    const pageHasScroll = Boolean(pageEl && (
+      ((pageEl.scrollHeight || 0) > (pageEl.clientHeight || 0) + 4) ||
+      (typeof pageEl.scrollTop === 'number' && pageEl.scrollTop > 0)
+    ));
+    const paneHasScroll = Boolean(
+      activeContentPane &&
+      activeContentPane !== pageEl &&
+      ((activeContentPane.scrollHeight || 0) > (activeContentPane.clientHeight || 0) + 4) &&
+      typeof activeContentPane.scrollTop === 'number' &&
+      activeContentPane.scrollTop > 0
+    );
+    const stableTop = pageHasScroll ? computeStableSubpageScrollTop(pageEl) : 0;
+    const stablePaneTop = paneHasScroll ? computeStableSubpageScrollTop(activeContentPane) : 0;
+
+    // D7 快路径：已在插件设置页内的子页切换只做视图切换，不重跑 activateHostPage 的 5 连刷
+    if (hostSelected && activeCustomPage === 'settings' && pageEl && pageEl.isConnected !== false && !pageEl.hidden && verifyHostPagePresented()) {
+      activeSettingsView = 'subpage';
+      activeSettingsSubpage = nextSubpage;
+      if (typeof setContextSettingsView === 'function') {
+        setContextSettingsView(getActiveUiRoot(), { view: activeSettingsView, subpage: activeSettingsSubpage, t });
+      }
+      if (typeof pageEl.scrollTop === 'number') pageEl.scrollTop = stableTop;
+      if (paneHasScroll && activeContentPane) activeContentPane.scrollTop = stablePaneTop;
+      savedPageScrollTop = stableTop;
+      scheduleSubpageRender();
+      try { onHostPageActivated?.({ section: null, page: 'settings', subpage: activeSettingsSubpage }); } catch { }
+      return true;
     }
+
+    activeSettingsView = 'subpage';
+    activeSettingsSubpage = nextSubpage;
+    savedPageScrollTop = stableTop;
+    const ok = activateHostPage({ page: 'settings', subpage: activeSettingsSubpage });
+    if (pageEl && typeof pageEl.scrollTop === 'number') pageEl.scrollTop = stableTop;
+    if (paneHasScroll && activeContentPane) activeContentPane.scrollTop = stablePaneTop;
+    scheduleSubpageRender();
     return ok;
   }
 
@@ -2231,6 +2337,7 @@ function createHostSettingsController(deps = {}) {
   }
 
   function deactivateHostPage(opts = {}) {
+    if (!opts || !opts.keepThemeResume) themeFlipResume = null;
     clearPendingOpenWaiter();
     if (activeEnsureTimer) {
       clearTimeout(activeEnsureTimer);
@@ -2240,6 +2347,11 @@ function createHostSettingsController(deps = {}) {
       clearTimeout(activeLateEnsureTimer);
       activeLateEnsureTimer = null;
     }
+    if (subpageRenderRaf && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(subpageRenderRaf); } catch { }
+      subpageRenderRaf = 0;
+    }
+    modalMissSinceTs = 0;
     if (pageEl && typeof pageEl.scrollTop === 'number') {
       savedPageScrollTop = pageEl.scrollTop;
     }
@@ -2399,6 +2511,7 @@ function createHostSettingsController(deps = {}) {
     } catch { }
     syncNavHighlightState(true);
     renderPage();
+    syncCloseButtonSafeInset();
   }
 
   function activateHostPage(opts = {}) {
@@ -2474,38 +2587,33 @@ function createHostSettingsController(deps = {}) {
     }
     if (hasAsyncRefocus) {
       Promise.resolve().then(() => {
-        if (!disposed && hostSelected) {
+        if (disposed || !hostSelected) return;
+        if (!verifyHostPagePresented()) {
           syncModalMount();
           applyHostPageActivePresentation();
-          if (focusTargetId || focusSelector) {
-            focusAndScrollTarget({
-              page: targetCustomPage,
-              targetId: focusTargetId,
-              targetSelector: focusSelector,
-              expandTarget,
-              highlight: opts?.highlight === true,
-              highlightTarget: opts?.highlightTarget === true
-            });
-          }
+        }
+        if (focusTargetId || focusSelector) {
+          focusAndScrollTarget({
+            page: targetCustomPage,
+            targetId: focusTargetId,
+            targetSelector: focusSelector,
+            expandTarget,
+            highlight: opts?.highlight === true,
+            highlightTarget: opts?.highlightTarget === true
+          });
         }
       });
     }
+    const ensurePresented = () => {
+      if (!disposed && hostSelected && !verifyHostPagePresented()) {
+        syncModalMount();
+        applyHostPageActivePresentation();
+      }
+    };
     if (activeEnsureTimer) clearTimeout(activeEnsureTimer);
-    activeEnsureTimer = setTimeout(() => {
-      activeEnsureTimer = null;
-      if (!disposed && hostSelected) {
-        syncModalMount();
-        applyHostPageActivePresentation();
-      }
-    }, 35);
+    activeEnsureTimer = setTimeout(() => { activeEnsureTimer = null; ensurePresented(); }, 35);
     if (activeLateEnsureTimer) clearTimeout(activeLateEnsureTimer);
-    activeLateEnsureTimer = setTimeout(() => {
-      activeLateEnsureTimer = null;
-      if (!disposed && hostSelected) {
-        syncModalMount();
-        applyHostPageActivePresentation();
-      }
-    }, 120);
+    activeLateEnsureTimer = setTimeout(() => { activeLateEnsureTimer = null; ensurePresented(); }, 120);
     try { onHostPageActivated?.({ section: opts?.section || null, page: targetCustomPage, subpage: activeSettingsSubpage }); } catch { }
     return verifyHostPagePresented();
   }
@@ -4345,6 +4453,13 @@ function createHostSettingsController(deps = {}) {
     }
     const onNativeNavClick = (ev) => {
       if (disposed) return;
+      // D9：插件页内部（含 ShadowRoot）事件一律忽略，不依赖 target 重定向结果
+      try {
+        const path = typeof ev?.composedPath === 'function' ? ev.composedPath() : [];
+        for (const node of [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl]) {
+          if (node && path.includes(node)) return;
+        }
+      } catch { }
       const target = ev?.target;
       // 命中宿主原生搜索结果项时，立即退出插件页，还原原生右栏
       const hitOption = typeof target?.closest === 'function'
@@ -5150,13 +5265,164 @@ function createHostSettingsController(deps = {}) {
     return true;
   }
 
+  // B：左上角顶栏三态开关遮罩穿透转发
+  function findThemeTriSwitch() {
+    try { return document.querySelector('[data-ag-theme-tri-switch]'); } catch { return null; }
+  }
+
+  function pointInRect(x, y, r, pad = 0) {
+    return Boolean(r && r.width > 0 && r.height > 0 && x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad);
+  }
+
+  // 求开关内部真实命中元素（穿过遮罩；兼容开关挂在 ShadowRoot 内，兜底直达 .track / [role="slider"]）
+  function resolveTriSwitchHitTarget(sw, x, y) {
+    try {
+      const sr = sw.shadowRoot;
+      if (sr && typeof sr.elementsFromPoint === 'function') {
+        const inner = sr.elementsFromPoint(x, y).find((n) => n && sr.contains(n));
+        if (inner) return inner;
+      }
+      if (sr && typeof sr.querySelector === 'function') {
+        const fallbackInner = sr.querySelector('.track, .tri-track, [role="slider"], [role="radiogroup"], .wrap, .tri-wrap') || sr.firstElementChild;
+        if (fallbackInner) return fallbackInner;
+      }
+      const list = typeof document.elementsFromPoint === 'function' ? document.elementsFromPoint(x, y) : [];
+      return list.find((n) => n && (n === sw || sw.contains(n))) || sw;
+    } catch {
+      return sw;
+    }
+  }
+
+  function forwardToTriSwitch(target, e, type) {
+    if (!target || typeof target.dispatchEvent !== 'function') return;
+    const init = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+      button: e.button, buttons: e.buttons, detail: e.detail,
+      pointerId: e.pointerId, pointerType: e.pointerType || 'mouse', isPrimary: e.isPrimary !== false,
+      width: e.width, height: e.height, pressure: e.pressure
+    };
+    try {
+      const usePointer = type.startsWith('pointer') && typeof PointerEvent === 'function';
+      if (usePointer) {
+        target.dispatchEvent(new PointerEvent(type, init));
+      } else if (typeof MouseEvent === 'function') {
+        target.dispatchEvent(new MouseEvent(type, init));
+      } else {
+        target.dispatchEvent(Object.assign({ type, isTrusted: false }, init));
+      }
+    } catch {
+      try { target.dispatchEvent(Object.assign({ type, isTrusted: false }, init)); } catch { }
+    }
+  }
+
+  const onTriPassThroughCapture = (e) => {
+    if (disposed || !e || e.isTrusted === false) return;
+    const type = e.type;
+    if (type === 'pointermove' && !triGesture) return; // 高频事件快速路径
+    if (!activeModal || activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal)) {
+      triGesture = null;
+      return;
+    }
+    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+    // 手势进行中：move / up / cancel 全部由捕获层 1:1 拦截并转发，绝不重复触发
+    if (triGesture && (type === 'pointermove' || type === 'pointerup' || type === 'pointercancel')) {
+      if (e.pointerId !== triGesture.pointerId) return;
+      e.preventDefault?.();
+      e.stopImmediatePropagation?.();
+      forwardToTriSwitch(triGesture.target, e, type);
+      if (type !== 'pointermove') {
+        triGesture = null;
+        triEatUntil = now + 500;
+      }
+      return;
+    }
+    // 手势收尾：吞掉落在遮罩上的兼容鼠标事件与 click，阻断遮罩 onClick 关窗
+    if (type === 'mousedown' || type === 'mouseup' || type === 'click' || type === 'dblclick' || type === 'auxclick') {
+      if (now <= triEatUntil) {
+        // §5：只吞落在弹窗外（遮罩 / 开关区域）的事件；弹窗内容内的正常点击一律放行
+        const pathEat = typeof e.composedPath === 'function' ? e.composedPath() : [];
+        if (activeModal && (pathEat.includes(activeModal) || pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0))) {
+          return;
+        }
+        e.preventDefault?.();
+        e.stopImmediatePropagation?.();
+        if (type === 'click') {
+          triEatUntil = 0;
+          if (TRI_FORWARD_CLICK) forwardToTriSwitch(triLastTarget, e, 'click');
+        }
+      }
+      return;
+    }
+    if (type !== 'pointerdown' || (e.button !== undefined && e.button !== 0)) return;
+    const sw = findThemeTriSwitch();
+    if (!sw) return;
+    if (!pointInRect(e.clientX, e.clientY, sw.getBoundingClientRect?.(), 1)) return;
+    if (pointInRect(e.clientX, e.clientY, activeModal.getBoundingClientRect?.(), 0)) return; // 弹窗内容内不干预
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    if (path.includes(sw)) return; // 开关没被遮挡，走原生流程
+    e.preventDefault?.(); // 同时抑制兼容 mousedown/mouseup
+    e.stopImmediatePropagation?.();
+    const target = resolveTriSwitchHitTarget(sw, e.clientX, e.clientY);
+    triGesture = { pointerId: e.pointerId, target };
+    triLastTarget = target;
+    triEatUntil = now + 500;
+    // 不调用 target.setPointerCapture，避免真实指针与捕获转发同时直达 track 造成双重触发
+    forwardToTriSwitch(target, e, 'pointerdown');
+  };
+
+  const TRI_EVENT_TYPES = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'];
+
+  function bindTriSwitchPassThrough() {
+    if (triPassThroughBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+    triPassThroughBound = true;
+    for (const evType of TRI_EVENT_TYPES) window.addEventListener(evType, onTriPassThroughCapture, true);
+  }
+
+  function unbindTriSwitchPassThrough() {
+    if (!triPassThroughBound || typeof window === 'undefined' || typeof window.removeEventListener !== 'function') return;
+    triPassThroughBound = false;
+    triGesture = null;
+    triLastTarget = null;
+    triEatUntil = 0;
+    for (const evType of TRI_EVENT_TYPES) window.removeEventListener(evType, onTriPassThroughCapture, true);
+  }
+
+  // C：主题翻转护栏，快照当前插件页以便宿主重挂 Settings 弹窗后自动恢复
+  function noteThemeFlip(ms = 1500) {
+    themeFlipGuardUntil = Date.now() + ms;
+    if (hostSelected && activeCustomPage) {
+      themeFlipResume = {
+        page: activeCustomPage,
+        subpage: activeSettingsSubpage,
+        view: activeSettingsView,
+        scrollTop: (pageEl && typeof pageEl.scrollTop === 'number') ? pageEl.scrollTop : savedPageScrollTop
+      };
+    }
+  }
+
   function syncModalMount() {
     if (disposed) return false;
     const targets = findHostSettingsTargets();
     if (!targets || !isHostModalActuallyVisible(targets.modal)) {
+      // C：主题翻转窗口内弹窗可能正在重挂，最长等待 1.5s，不撤页
+      if (Date.now() < themeFlipGuardUntil && (hostSelected || themeFlipResume)) {
+        scheduleSync();
+        return false;
+      }
+      // D8：弹窗节点仍连接且插件页激活时，单次识别失败不立即撤页，滞回 180ms 复核
+      if (hostSelected && activeModal && activeModal.isConnected !== false && isHostModalActuallyVisible(activeModal)) {
+        const nowTs = Date.now();
+        if (!modalMissSinceTs) modalMissSinceTs = nowTs;
+        if (nowTs - modalMissSinceTs < 180) {
+          scheduleSync();
+          return false;
+        }
+      }
+      modalMissSinceTs = 0;
       bindFastpickSearchIntegration();
       if (activeModal && (activeModal.isConnected === false || !isHostModalActuallyVisible(activeModal))) {
-        deactivateHostPage();
+        deactivateHostPage({ keepThemeResume: true });
         clearSearchFocusHighlight();
         removeInjectedSearchItems(activeSearchResultsEl);
         removeFallbackSearchList();
@@ -5195,6 +5461,7 @@ function createHostSettingsController(deps = {}) {
       return false;
     }
 
+    modalMissSinceTs = 0;
     notifyHostModalVisibility(true);
 
     const { modal, sidebar, navList, splitRow, anchorBtn, contentPane } = targets;
@@ -5205,7 +5472,7 @@ function createHostSettingsController(deps = {}) {
       || activeContentPane?.isConnected === false;
     if (modalChanged) {
       if (activeModal && activeModal !== modal) {
-        deactivateHostPage();
+        deactivateHostPage({ keepThemeResume: true });
         savedPageScrollTop = 0;
         savedNativePaneScrollTop = 0;
       }
@@ -5443,6 +5710,23 @@ function createHostSettingsController(deps = {}) {
     } else {
       syncNavHighlightState(false, { clickedNativeBtn: true });
     }
+    if (themeFlipResume) {
+      if (!hostSelected && Date.now() < themeFlipGuardUntil + 500) {
+        const r = themeFlipResume;
+        themeFlipResume = null;
+        activateHostPage({
+          page: r.page,
+          subpage: r.page === 'settings' && r.view !== 'hub' ? r.subpage : undefined,
+          view: r.view === 'hub' ? 'hub' : undefined
+        });
+        if (r.page === 'settings' && pageEl && typeof pageEl.scrollTop === 'number') {
+          pageEl.scrollTop = r.scrollTop || 0;
+          savedPageScrollTop = r.scrollTop || 0;
+        }
+      } else if (Date.now() > themeFlipGuardUntil + 500) {
+        themeFlipResume = null; // 翻转平稳结束，丢弃快照
+      }
+    }
     return true;
   }
 
@@ -5582,11 +5866,27 @@ function createHostSettingsController(deps = {}) {
         } catch { }
       }
     }
+    // C：自动侦测宿主/插件主题翻转（只观察主题属性，绝不观察 style 避免 Radix 滚动锁误触发）
+    if (typeof MutationObserver === 'function' && typeof document !== 'undefined' && !themeAttrObserver) {
+      themeAttrObserver = new MutationObserver(() => { if (!disposed) noteThemeFlip(); });
+      try {
+        const filter = ['class', 'data-theme', 'data-agy-theme', 'data-color-scheme', 'data-mode'];
+        if (document.documentElement) themeAttrObserver.observe(document.documentElement, { attributes: true, attributeFilter: filter });
+        if (document.body) themeAttrObserver.observe(document.body, { attributes: true, attributeFilter: filter });
+      } catch { }
+    }
+    // B：注册左上角三态开关遮罩穿透转发
+    bindTriSwitchPassThrough();
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    unbindTriSwitchPassThrough();
+    try { themeAttrObserver?.disconnect?.(); } catch { }
+    themeAttrObserver = null;
+    themeFlipGuardUntil = 0;
+    themeFlipResume = null;
     instructionsRow?.remove();
     instructionsRow = null;
     try {
@@ -5609,6 +5909,11 @@ function createHostSettingsController(deps = {}) {
       clearTimeout(activeLateEnsureTimer);
       activeLateEnsureTimer = null;
     }
+    if (subpageRenderRaf && typeof cancelAnimationFrame === 'function') {
+      try { cancelAnimationFrame(subpageRenderRaf); } catch { }
+      subpageRenderRaf = 0;
+    }
+    modalMissSinceTs = 0;
     try { observer?.disconnect?.(); } catch { }
     observer = null;
     deactivateHostPage();
@@ -5680,6 +5985,7 @@ function createHostSettingsController(deps = {}) {
     start,
     dispose,
     syncModalMount,
+    noteThemeFlip,
     scheduleSync,
     renderPage,
     activateHostPage,
