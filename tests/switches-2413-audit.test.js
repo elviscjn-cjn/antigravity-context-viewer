@@ -721,3 +721,102 @@ test('5. Sidecar ALLOWED_SIDECAR_INVOKE_ROUTES 白名单完整放行全部本地
   assert.equal(clearRe.test('/anti-silence-nudge-disable'), true);
   assert.equal(clearRe.test('/sync-work-steps-rule'), true);
 });
+
+test('6. 主进程 spawn ENOENT 防护：spawnPersistentGuardDaemon 拒绝 .asar 虚拟路径与缺失 nodePath 且 0 uncaughtException', async (t) => {
+  const os = require('node:os');
+  const hostGuard = require('../lib/host-guard');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-guard-spawn-enoent-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const uncaughtErrors = [];
+  const onUncaught = (err) => { uncaughtErrors.push(err); };
+  process.on('uncaughtException', onUncaught);
+  t.after(() => process.removeListener('uncaughtException', onUncaught));
+
+  // 6A. cliPath 回退到 app.asar 虚拟路径 -> 直接安全中止，不触发 WMI 或 spawn
+  const stateDirAsar = path.join(root, 'state-asar');
+  fs.mkdirSync(stateDirAsar, { recursive: true });
+  const fakeAsarDir = 'D:\\fake\\resources\\app.asar';
+  const resAsar = hostGuard.spawnPersistentGuardDaemon({
+    stateDir: stateDirAsar,
+    sourceDir: fakeAsarDir,
+    useWmi: false
+  });
+  assert.equal(resAsar.ok, false, 'cliPath 位于 .asar 虚拟路径时必须返回 ok: false');
+  assert.equal(resAsar.pid, null);
+  assert.equal(resAsar.error, 'guard_runtime_cli_missing');
+  assert.equal(resAsar.method, 'aborted_missing_cli');
+  assert.match(String(resAsar.cliPath || ''), /app\.asar/i);
+
+  // 6B. live-runtime/cli.js 真实存在，但 nodePath 指向不存在的绝对路径 -> 直接安全中止
+  const stateDirMissingNode = path.join(root, 'state-missing-node');
+  const liveCli = path.join(stateDirMissingNode, 'live-runtime', 'cli.js');
+  fs.mkdirSync(path.dirname(liveCli), { recursive: true });
+  fs.writeFileSync(liveCli, '// stub cli\n', 'utf8');
+  const missingAbsNode = path.join(stateDirMissingNode, 'runtime', 'node.exe');
+  const resMissingNode = hostGuard.spawnPersistentGuardDaemon({
+    stateDir: stateDirMissingNode,
+    nodePath: missingAbsNode,
+    skipRuntimeSync: true,
+    useWmi: false
+  });
+  assert.equal(resMissingNode.ok, false, 'nodePath 为不存在的绝对路径时必须返回 ok: false');
+  assert.equal(resMissingNode.pid, null);
+  assert.equal(resMissingNode.error, 'guard_node_missing');
+  assert.equal(resMissingNode.method, 'aborted_missing_node');
+
+  // 6C. 非绝对路径不存在命令触发真实 spawn -> child.on('error') 兜底，经 event-loop tick 后 0 uncaughtException
+  const resFallbackEnoent = hostGuard.spawnPersistentGuardDaemon({
+    stateDir: stateDirMissingNode,
+    nodePath: 'ag-nonexistent-node-bin-2413-guard-test',
+    skipRuntimeSync: true,
+    useWmi: false
+  });
+  assert.equal(resFallbackEnoent.ok, false, 'spawn 不存在命令时必须返回 ok: false');
+  assert.equal(resFallbackEnoent.pid, null);
+
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(uncaughtErrors.length, 0, `spawn ENOENT 不得击穿主进程 uncaughtException，实际捕获: ${uncaughtErrors.map(e => e?.message).join('; ')}`);
+
+  // 6D. native-plugin-installer.js 延迟恢复 spawn 同样具备 try/catch 与 child.on('error') 防护
+  const npiSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib/native-plugin-installer.js'), 'utf8');
+  assert.match(
+    npiSrc,
+    /try\s*\{\s*child\s*=\s*spawn\(nodeBin,[\s\S]*?child\.on\('error',\s*\(\)\s*=>\s*\{\}\);/,
+    'native-plugin-installer.js 必须对 spawn(nodeBin, ...) 使用 try/catch 并绑定 child.on("error")'
+  );
+});
+
+test('7. 隔离测试启动门禁：meter-main.js 启动自愈检查 !isIsolatedTestPath(getStateDir()) 且 ensureHostGuardSelfHealOnStartup 跳过隔离环境', async (t) => {
+  const os = require('node:os');
+  const hostGuard = require('../lib/host-guard');
+  const mainSrc = fs.readFileSync(path.join(ROOT_DIR, 'lib/meter-main.js'), 'utf8');
+
+  assert.match(
+    mainSrc,
+    /const\s*\{[^}]*\bgetStateDir\b[^}]*\bisIsolatedTestPath\b[^}]*\}\s*=\s*require\('\.\/asar-engine'\);/,
+    'lib/meter-main.js 必须从 ./asar-engine 导入 isIsolatedTestPath'
+  );
+  assert.match(
+    mainSrc,
+    /if\s*\([\s\S]*?typeof app\.whenReady === 'function'[\s\S]*?!isIsolatedTestPath\(getStateDir\(\)\)[\s\S]*?\)\s*\{\s*Promise\.resolve\(app\.whenReady\(\)\)/,
+    'lib/meter-main.js 启动自愈门禁必须校验 !isIsolatedTestPath(getStateDir())'
+  );
+
+  const isoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-isolated-selfheal-gate-'));
+  t.after(() => fs.rmSync(isoRoot, { recursive: true, force: true }));
+  const isoStateDir = path.join(isoRoot, 'state');
+  fs.mkdirSync(isoStateDir, { recursive: true });
+
+  const prevStateEnv = process.env.AG_METER_STATE_DIR;
+  process.env.AG_METER_STATE_DIR = isoStateDir;
+  try {
+    const res = await hostGuard.ensureHostGuardSelfHealOnStartup({ platform: 'win32' });
+    assert.equal(res.ok, true);
+    assert.equal(res.action, 'skipped_isolated_test', '通过 AG_METER_STATE_DIR 注入隔离临时目录时必须跳过启动自愈');
+    assert.equal(path.resolve(res.stateDir), path.resolve(isoStateDir));
+  } finally {
+    if (prevStateEnv === undefined) delete process.env.AG_METER_STATE_DIR;
+    else process.env.AG_METER_STATE_DIR = prevStateEnv;
+  }
+});
