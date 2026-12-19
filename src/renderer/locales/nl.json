@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "Licht (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "Standaard (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "Zwaar Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "Voer 3 oplopende positieve waarden in M in. Gebruik een punt en maximaal 6 decimalen.",
   "heatmap.detailTotal": "Totaal tokens",
   "heatmap.detailInput": "Niet-gecachte invoer",
   "heatmap.detailCache": "Cache lezen",

@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "Ringan (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "Standar (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "Berat Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "Masukkan 3 nilai positif dalam M dengan urutan menaik. Gunakan titik dan maksimal 6 angka desimal.",
   "heatmap.detailTotal": "Jumlah Token",
   "heatmap.detailInput": "Masukan Tidak Di-cache",
   "heatmap.detailCache": "Baca Cache",

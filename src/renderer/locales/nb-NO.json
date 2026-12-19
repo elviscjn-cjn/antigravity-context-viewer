@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "Lett (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "Standard (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "Tung Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "Skriv inn tre positive verdier i M i stigende rekkefølge. Bruk punktum og opptil 6 desimaler.",
   "heatmap.detailTotal": "Tokens totalt",
   "heatmap.detailInput": "Ikke-hurtigbufret inndata",
   "heatmap.detailCache": "Hurtigbufferlesing",

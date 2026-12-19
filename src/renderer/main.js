@@ -39365,6 +39365,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
   }
 
   function renderActiveHeatView(forceRebuild = false) {
+    if (activeHeatView !== 'daily') syncCompactHeatLegend(null);
     if (activeHeatView === 'weekly') {
       renderHeatmapWeekly();
     } else if (activeHeatView === 'monthly') {

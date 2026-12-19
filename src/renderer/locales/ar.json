@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "خفيف (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "قياسي (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "مكثف Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "أدخل 3 قيم موجبة متزايدة بوحدة M. استخدم النقطة للفواصل العشرية وبحد أقصى 6 منازل.",
   "heatmap.detailTotal": "مجموع الرموز",
   "heatmap.detailInput": "الإدخال غير المخزن مؤقتًا",
   "heatmap.detailCache": "قراءة ذاكرة التخزين المؤقت",

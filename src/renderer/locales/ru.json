@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "Лёгкий (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "Стандартный (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "Интенсивный Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "Введите 3 положительных значения в M по возрастанию. Используйте точку и не более 6 знаков после неё.",
   "heatmap.detailTotal": "Всего токенов",
   "heatmap.detailInput": "Ввод без кэша",
   "heatmap.detailCache": "Чтение из кэша",

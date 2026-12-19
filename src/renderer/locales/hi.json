@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "हल्का (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "मानक (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "भारी Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "M में बढ़ते क्रम में 3 धनात्मक मान दर्ज करें। दशमलव के लिए बिंदु और उसके बाद अधिकतम 6 अंक इस्तेमाल करें।",
   "heatmap.detailTotal": "कुल टोकन",
   "heatmap.detailInput": "अनकैच्ड इनपुट",
   "heatmap.detailCache": "कैश पढ़ें",

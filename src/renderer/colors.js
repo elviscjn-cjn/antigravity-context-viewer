@@ -196,6 +196,9 @@ function saveCustomColors(opts = {}) {
 
 function restoreAppearancePreferences(prefs) {
   if (!prefs || typeof prefs !== 'object') return;
+  if (typeof omHmRestoreHeatThresholdConfig === 'function') {
+    omHmRestoreHeatThresholdConfig(prefs.heatThresholdConfig);
+  }
   const allowOverwriteColors = customColorsUserEditSeq === 0;
   let colorsChanged = false;
   if (allowOverwriteColors) {

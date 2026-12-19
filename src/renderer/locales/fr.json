@@ -5026,6 +5026,7 @@
   "heatmap.thresholdPresetLight": "Léger (1M / 5M / 20M)",
   "heatmap.thresholdPresetStandard": "Standard (3M / 15M / 60M)",
   "heatmap.thresholdPresetUltra": "Intensif Ultra (80M / 240M / 600M)",
+  "heatmap.thresholdInvalid": "Saisissez 3 valeurs positives en M par ordre croissant, avec un point et jusqu’à 6 décimales.",
   "heatmap.detailTotal": "Total des tokens",
   "heatmap.detailInput": "Entrée sans cache",
   "heatmap.detailCache": "Lecture du cache",
