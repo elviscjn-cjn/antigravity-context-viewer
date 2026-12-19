@@ -53,6 +53,7 @@ const HOST_TRANSPORT_ROUTE_CAPABILITY_MAP = {
   '/quota': 'quota',
   '/record-calls': 'recordCalls',
   '/record-task-quota': 'recordCalls',
+  '/sync-daily-usage-compare': 'settings',
   '/get-settings': 'settings',
   '/save-settings': 'settings',
   '/launch-cli': 'launchCli',
