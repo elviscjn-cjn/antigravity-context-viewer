@@ -2509,6 +2509,9 @@
       const isValidOpaqueColor = (val) => {
         const s = String(val || '').trim();
         if (!s || s === 'transparent' || s === 'none' || s === 'initial' || s === 'inherit') return false;
+        if (typeof normalizeHex === 'function') {
+          return Boolean(normalizeHex(s));
+        }
         const m = s.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/i);
         if (m && Number(m[1]) <= 0.02) return false;
         return true;
@@ -2634,7 +2637,8 @@
       : (rawThemeAttr || (docThemeAttr === 'light' || docThemeAttr === 'dark' ? docThemeAttr : ''));
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
     const copyVars = [
-      '--ag-host-bg', '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
+      '--ag-host-bg', '--ag-host-fg', '--ag-host-card', '--ag-host-border',
+      '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
       '--ag-host-font-family', '--ag-host-font-weight',
       '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
       '--ag-custom-panel-bg', '--ag-custom-ring-used', '--ag-custom-ring-track',

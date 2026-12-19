@@ -1569,10 +1569,201 @@
 // =========================================================================
 
 const OM_PROFILE_HM_STYLE_ID = 'ag-om-profile-heatmap-style';
-const OM_PROFILE_HM_STYLE_VER = 'v1.0.7-period-11-views-3';
+const OM_PROFILE_HM_STYLE_VER = 'v1.0.60-period-11-views-4';
 const OM_PROFILE_HM_STORAGE_KEY = 'ag_om_profile_hm_levels_v1';
 const OM_PROFILE_MONTH_PREFS_KEY = 'ag_om_profile_month_prefs_v1';
 const OM_ACTIVITY_SUBVIEW_STORAGE_KEY = 'token_activity_subview_v1';
+const OM_HEAT_THRESHOLD_STORAGE_KEY = 'ag_heat_threshold_config_v1';
+const OM_HEAT_DEFAULT_THRESHOLDS_M = Object.freeze([3, 15, 60]);
+const OM_HEAT_THRESHOLD_PRESETS = Object.freeze({
+  light: Object.freeze([1, 5, 20]),
+  standard: Object.freeze([3, 15, 60]),
+  ultra: Object.freeze([80, 240, 600])
+});
+
+function omHmSanitizeThresholdsM(rawArr) {
+  const src = Array.isArray(rawArr) ? rawArr : OM_HEAT_DEFAULT_THRESHOLDS_M;
+  let t1 = Number(src[0]);
+  let t2 = Number(src[1]);
+  let t3 = Number(src[2]);
+  if (!Number.isFinite(t1) || t1 <= 0) t1 = OM_HEAT_DEFAULT_THRESHOLDS_M[0];
+  if (!Number.isFinite(t2) || t2 <= 0) t2 = Math.max(OM_HEAT_DEFAULT_THRESHOLDS_M[1], t1 * 2);
+  if (!Number.isFinite(t3) || t3 <= 0) t3 = Math.max(OM_HEAT_DEFAULT_THRESHOLDS_M[2], t2 * 2);
+  const roundClean = (n) => Number(Math.max(0.01, n).toFixed(2));
+  t1 = roundClean(t1);
+  if (t2 <= t1) t2 = roundClean(t1 < 1 ? t1 + 0.1 : t1 + 1);
+  else t2 = roundClean(t2);
+  if (t3 <= t2) t3 = roundClean(t2 < 1 ? t2 + 0.1 : t2 + 1);
+  else t3 = roundClean(t3);
+  return [t1, t2, t3];
+}
+
+function omHmSanitizeHeatThresholdConfig(raw) {
+  const obj = raw && typeof raw === 'object' ? raw : {};
+  const mode = obj.mode === 'absolute' ? 'absolute' : 'quantile';
+  const thresholdsM = omHmSanitizeThresholdsM(obj.thresholdsM);
+  return { mode, thresholdsM };
+}
+
+function omHmLoadHeatThresholdConfig(explicitCfg = null) {
+  if (explicitCfg && typeof explicitCfg === 'object') {
+    return omHmSanitizeHeatThresholdConfig(explicitCfg);
+  }
+  try {
+    const bootCfg = (typeof window !== 'undefined' && window.__AGContextMeterSettings?.uiPreferences?.heatThresholdConfig)
+      || (typeof globalThis !== 'undefined' && globalThis.__AGContextMeterSettings?.uiPreferences?.heatThresholdConfig)
+      || null;
+    if (bootCfg && typeof bootCfg === 'object') {
+      return omHmSanitizeHeatThresholdConfig(bootCfg);
+    }
+  } catch { }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(OM_HEAT_THRESHOLD_STORAGE_KEY);
+      if (raw) {
+        return omHmSanitizeHeatThresholdConfig(JSON.parse(raw));
+      }
+    }
+  } catch { }
+  return { mode: 'quantile', thresholdsM: OM_HEAT_DEFAULT_THRESHOLDS_M.slice() };
+}
+
+function omHmSaveHeatThresholdConfig(cfg, opts = {}) {
+  const clean = omHmSanitizeHeatThresholdConfig(cfg);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(OM_HEAT_THRESHOLD_STORAGE_KEY, JSON.stringify(clean));
+    }
+  } catch { }
+  try {
+    const winRef = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null);
+    if (winRef) {
+      if (!winRef.__AGContextMeterSettings || typeof winRef.__AGContextMeterSettings !== 'object') {
+        winRef.__AGContextMeterSettings = { uiPreferences: {} };
+      }
+      if (!winRef.__AGContextMeterSettings.uiPreferences || typeof winRef.__AGContextMeterSettings.uiPreferences !== 'object') {
+        winRef.__AGContextMeterSettings.uiPreferences = {};
+      }
+      winRef.__AGContextMeterSettings.uiPreferences.heatThresholdConfig = {
+        mode: clean.mode,
+        thresholdsM: clean.thresholdsM.slice()
+      };
+    }
+  } catch { }
+  if (opts?.persistHost !== false) {
+    try {
+      if (typeof saveSettingsPayloadBridge === 'function') {
+        void saveSettingsPayloadBridge({
+          uiPreferences: {
+            heatThresholdConfig: {
+              mode: clean.mode,
+              thresholdsM: clean.thresholdsM.slice()
+            }
+          }
+        });
+      }
+    } catch { }
+  }
+  return clean;
+}
+
+function omHmFormatRangeBoundTokens(tokens) {
+  const v = Number(tokens || 0);
+  if (!(v > 0)) return '0';
+  if (v >= 1e9) {
+    const b = v / 1e9;
+    return `${Math.abs(b - Math.round(b)) < 0.005 ? Math.round(b) : parseFloat(b.toFixed(2))}B`;
+  }
+  if (v >= 1e6) {
+    const m = v / 1e6;
+    return `${Math.abs(m - Math.round(m)) < 0.005 ? Math.round(m) : parseFloat(m.toFixed(1))}M`;
+  }
+  if (v >= 1e3) {
+    const k = v / 1e3;
+    return `${Math.abs(k - Math.round(k)) < 0.005 ? Math.round(k) : parseFloat(k.toFixed(1))}K`;
+  }
+  return String(Math.round(v));
+}
+
+/**
+ * 构建经典热力图 5 档色阶 (0..4) 分档器与图例区间标签：
+ * - quantile 模式（默认）：按正值样本的 25% / 50% / 75% 分位划分为 L1..L4；活跃正值样本 < 4 天时平滑回退到默认绝对阈值 [3M, 15M, 60M]。
+ * - absolute 模式：按用户设置的 3 个分界阈值 (单位 M Tokens) 划分为 L1..L4。
+ */
+function omHmBuildClassicScaleSpec(positiveValues, thresholdCfg) {
+  const cfg = omHmSanitizeHeatThresholdConfig(thresholdCfg);
+  const vals = (Array.isArray(positiveValues) ? positiveValues : [])
+    .map(Number)
+    .filter((v) => Number.isFinite(v) && v > 0)
+    .sort((a, b) => a - b);
+  let effectiveMode = cfg.mode;
+  let fallbackToAbsolute = false;
+  let cuts;
+  if (cfg.mode === 'absolute') {
+    cuts = cfg.thresholdsM.map((m) => Math.round(m * 1e6));
+  } else if (vals.length < 4) {
+    effectiveMode = 'quantile_fallback';
+    fallbackToAbsolute = true;
+    cuts = OM_HEAT_DEFAULT_THRESHOLDS_M.map((m) => Math.round(m * 1e6));
+  } else {
+    const interpQ = (p) => {
+      const pos = p * (vals.length - 1);
+      const lo = Math.floor(pos);
+      const hi = Math.min(vals.length - 1, Math.ceil(pos));
+      const frac = pos - lo;
+      return Math.round(vals[lo] + (vals[hi] - vals[lo]) * frac);
+    };
+    let c1 = interpQ(0.25);
+    let c2 = interpQ(0.50);
+    let c3 = interpQ(0.75);
+    if (vals[0] === vals[vals.length - 1]) {
+      const vOnly = vals[0];
+      c1 = Math.max(1, Math.round(vOnly * 0.5));
+      c2 = Math.max(c1 + 1, Math.round(vOnly * 0.85));
+      c3 = Math.max(c2 + 1, Math.round(vOnly * 1.15));
+    } else {
+      if (c2 < c1) c2 = c1;
+      if (c3 < c2) c3 = c2;
+    }
+    cuts = [c1, c2, c3];
+  }
+  const b1 = omHmFormatRangeBoundTokens(cuts[0]);
+  const b2 = omHmFormatRangeBoundTokens(cuts[1]);
+  const b3 = omHmFormatRangeBoundTokens(cuts[2]);
+  const rangeLabels = [
+    '0',
+    `>0 – ${b1}`,
+    `${b1} – ${b2}`,
+    `${b2} – ${b3}`,
+    `> ${b3}`
+  ];
+  const tierRangeLabels = [
+    'L0: 0',
+    `L1: >0 – ${b1}`,
+    `L2: ${b1} – ${b2}`,
+    `L3: ${b2} – ${b3}`,
+    `L4: > ${b3}`
+  ];
+  const resolveLevel = (tokens) => {
+    const v = Number(tokens || 0);
+    if (!(v > 0)) return 0;
+    if (v <= cuts[0]) return 1;
+    if (v <= cuts[1]) return 2;
+    if (v <= cuts[2]) return 3;
+    return 4;
+  };
+  return {
+    mode: cfg.mode,
+    effectiveMode,
+    fallbackToAbsolute,
+    thresholdsM: cfg.thresholdsM.slice(),
+    cuts,
+    sampleCount: vals.length,
+    rangeLabels,
+    tierRangeLabels,
+    resolveLevel
+  };
+}
 
 const OM_ACTIVITY_SUBVIEW_I18N = {
   'zh-CN': {
@@ -2417,6 +2608,14 @@ const OM_PROFILE_HM_I18N = {
     paletteHighEnd: '色阶「多」端颜色（自动插值）',
     paletteLowEndSwatch: '热力图「少」端颜色',
     paletteHighEndSwatch: '热力图「多」端颜色',
+    thresholdBaseLabel: '分档基准：',
+    thresholdModeQuantile: '自动分位（相对）',
+    thresholdModeAbsolute: '固定阈值（绝对）',
+    thresholdCutsLabel: '分界阈值 (M)：',
+    thresholdPresetsLabel: '快捷预设：',
+    thresholdPresetLight: '轻量 (1M / 5M / 20M)',
+    thresholdPresetStandard: '标准 (3M / 15M / 60M)',
+    thresholdPresetUltra: '重度 Ultra (80M / 240M / 600M)',
     detailTotal: '总用量',
     detailInput: '新输入未缓存',
     detailCache: '缓存读取',
@@ -2515,6 +2714,14 @@ const OM_PROFILE_HM_I18N = {
     paletteHighEnd: '色階「多」端顏色（自動插值）',
     paletteLowEndSwatch: '熱力圖「少」端顏色',
     paletteHighEndSwatch: '熱力圖「多」端顏色',
+    thresholdBaseLabel: '分檔基準：',
+    thresholdModeQuantile: '自動分位（相對）',
+    thresholdModeAbsolute: '固定閾值（絕對）',
+    thresholdCutsLabel: '分界閾值 (M)：',
+    thresholdPresetsLabel: '快捷預設：',
+    thresholdPresetLight: '輕量 (1M / 5M / 20M)',
+    thresholdPresetStandard: '標準 (3M / 15M / 60M)',
+    thresholdPresetUltra: '重度 Ultra (80M / 240M / 600M)',
     detailTotal: '總用量',
     detailInput: '新輸入未快取',
     detailCache: '快取讀取',
@@ -2613,6 +2820,14 @@ const OM_PROFILE_HM_I18N = {
     paletteHighEnd: 'Scale "More" Endpoint (Auto-Interpolate)',
     paletteLowEndSwatch: 'Heatmap "Less" Endpoint',
     paletteHighEndSwatch: 'Heatmap "More" Endpoint',
+    thresholdBaseLabel: 'Tiering Mode:',
+    thresholdModeQuantile: 'Auto Quantile (Relative)',
+    thresholdModeAbsolute: 'Fixed Thresholds (Absolute)',
+    thresholdCutsLabel: 'Cutoffs (M):',
+    thresholdPresetsLabel: 'Quick Presets:',
+    thresholdPresetLight: 'Light (1M / 5M / 20M)',
+    thresholdPresetStandard: 'Standard (3M / 15M / 60M)',
+    thresholdPresetUltra: 'Heavy Ultra (80M / 240M / 600M)',
     detailTotal: 'Total Tokens',
     detailInput: 'Uncached Input',
     detailCache: 'Cache Read',
@@ -4557,6 +4772,13 @@ function omHmEnsureStyles(containerEl) {
       background: var(--om-hm-surface);
       border: 1px solid var(--om-hm-border);
     }
+    .om-hm-lvl-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      overflow: hidden;
+    }
     .om-hm-lvl-lbl {
       font-size: 10.5px;
       color: var(--om-hm-muted);
@@ -4564,6 +4786,59 @@ function omHmEnsureStyles(containerEl) {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .om-hm-lvl-range {
+      font-size: 9.5px;
+      color: var(--om-hm-text);
+      opacity: 0.78;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .om-hm-threshold-bar {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: var(--om-hm-bg);
+      border: 1px solid var(--om-hm-border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .om-hm-threshold-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .om-hm-threshold-inputs {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .om-hm-threshold-inp-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--om-hm-border);
+      background: var(--om-hm-surface);
+      font-size: 10.5px;
+      color: var(--om-hm-muted);
+    }
+    .om-hm-threshold-inp {
+      width: 46px;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--om-hm-text);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      padding: 1px 0;
+      text-align: right;
     }
     .om-hm-color-ctrls {
       display: inline-flex;
@@ -5731,6 +6006,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     cumExpandedWeekKey: typeof initNav.cumExpandedWeekKey === 'string' ? initNav.cumExpandedWeekKey : null,
     cumLinkedDailyDate: typeof initNav.cumLinkedDailyDate === 'string' ? initNav.cumLinkedDailyDate : null,
     paletteOpen: Boolean(initNav.paletteOpen),
+    heatThresholdConfig: omHmLoadHeatThresholdConfig(opts.heatThresholdConfig),
+    lastClassicScaleSpec: null,
     fallbackPreset: 'blue',
     fallbackHeatLow: '',
     fallbackHeatHigh: '',
@@ -6739,6 +7016,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     // 预计算当前窗口的活跃跨度逐日数据与分位数映射器
     const allPositiveInLedger = Object.values(norm.merged).map(r => Number(r?.total || 0)).filter(v => v > 0);
     const resolveQLevel = omHmCreateQuantileLevelFn(allPositiveInLedger);
+    const classicScaleSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
+    st.lastClassicScaleSpec = classicScaleSpec;
     const shortMonthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     let summaryDateKeys = [];
@@ -6778,7 +7057,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
           isoWeekday: omHmGetIsoWeekday(dt),
           rec,
           qLevel: resolveQLevel(rec.total),
-          baseLevel: omHmResolveLvl(rec.total),
+          baseLevel: classicScaleSpec.resolveLevel(rec.total),
           cumTokens: spanRunningCum,
           isFuture: dk > win.todayKey,
           isToday: dk === win.todayKey,
@@ -6842,7 +7121,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
           for (let rIdx = 0; rIdx < 7; rIdx++) {
             const item = slice[rIdx];
-            const lvl = omHmResolveLvl(item.rec.total);
+            const lvl = classicScaleSpec.resolveLevel(item.rec.total);
             const isSel = st.selectedDate === item.key;
             const isLinked = Boolean(st.cumLinkedDailyDate && item.key === st.cumLinkedDailyDate);
             const cell = doc.createElement('button');
@@ -6938,7 +7217,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               isoWeekday: omHmGetIsoWeekday(dt),
               rec,
               qLevel: resolveQLevel(rec.total),
-              baseLevel: omHmResolveLvl(rec.total),
+              baseLevel: classicScaleSpec.resolveLevel(rec.total),
               isFuture: isFut,
               isToday: dk === win.todayKey,
               isPeak: Boolean(peakKey && dk === peakKey)
@@ -7131,7 +7410,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
               isInActiveSpan: isInSpan,
               isPeak: Boolean(peakKey && dk === peakKey),
               qLevel: resolveQLevel(rec.total),
-              baseLevel: omHmResolveLvl(rec.total)
+              baseLevel: classicScaleSpec.resolveLevel(rec.total)
             });
           }
           cols.push({ w, mTag, cells });
@@ -11246,6 +11525,39 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       }
     };
 
+    const syncClassicThresholdsInPlace = (nextSpec) => {
+      st.lastClassicScaleSpec = nextSpec;
+      for (const [dk, cellNode] of cellByDate.entries()) {
+        if (!cellNode) continue;
+        const rec = ensureDayRecord(dk);
+        const nextLvl = nextSpec.resolveLevel(rec.total);
+        cellNode.setAttribute('data-level', String(nextLvl));
+        cellNode.setAttribute('data-heat-color', effectiveScale[nextLvl] || '');
+      }
+      for (let l = 0; l < 5; l++) {
+        const swNode = wrap.querySelector?.(`[data-om-hm-legend-lvl="${l}"]`);
+        if (swNode) {
+          const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
+          const tierRange = nextSpec.tierRangeLabels[l] || '';
+          swNode.setAttribute('data-range-label', tierRange);
+          swNode.title = `${lvlLabel} · ${tierRange} · ${copy.paletteLegendTitle}`;
+        }
+        const rangeNode = wrap.querySelector?.(`[data-om-hm-lvl-range="${l}"]`);
+        if (rangeNode) {
+          rangeNode.textContent = nextSpec.rangeLabels[l] || '';
+        }
+      }
+      for (const [pKey, pVals] of Object.entries(OM_HEAT_THRESHOLD_PRESETS)) {
+        const pBtnNode = wrap.querySelector?.(`[data-om-hm-threshold-preset="${pKey}"]`);
+        if (pBtnNode) {
+          const matched = nextSpec.thresholdsM[0] === pVals[0]
+            && nextSpec.thresholdsM[1] === pVals[1]
+            && nextSpec.thresholdsM[2] === pVals[2];
+          pBtnNode.setAttribute('data-active', String(matched));
+        }
+      }
+    };
+
     const footRight = doc.createElement('div');
     footRight.style.cssText = 'display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;';
     const legend = doc.createElement('span');
@@ -11264,8 +11576,10 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       sw.setAttribute('data-color-slot', slotKey);
       sw.setAttribute('data-custom', String(Boolean(getSlotCustomValue(slotKey))));
       const lvlLabel = (copy.paletteLvlSwatchLabels && copy.paletteLvlSwatchLabels[l]) || `${copy.paletteLevelPrefix} ${l + 1}`;
+      const tierRangeLabel = classicScaleSpec.tierRangeLabels[l] || '';
       sw.setAttribute('data-color-label', lvlLabel);
-      sw.title = `${lvlLabel} · ${copy.paletteLegendTitle}`;
+      sw.setAttribute('data-range-label', tierRangeLabel);
+      sw.title = `${lvlLabel} · ${tierRangeLabel} · ${copy.paletteLegendTitle}`;
       sw.style.background = effectiveScale[l];
       sw.style.setProperty('--swatch-color', effectiveScale[l]);
       sw.addEventListener('click', (ev) => {
@@ -11502,6 +11816,142 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       presetBar.appendChild(presetGroup);
       editor.appendChild(presetBar);
 
+      // 5.1b 分档基准控制条（默认自动相对分位 quantile / 固定绝对阈值 absolute + 3 个可编辑阈值输入框 + 3 套快捷预设）
+      const threshBar = doc.createElement('div');
+      threshBar.className = 'om-hm-threshold-bar';
+      threshBar.setAttribute('data-om-hm-threshold-bar', 'true');
+      threshBar.setAttribute('data-threshold-mode', st.heatThresholdConfig.mode);
+
+      const threshTopRow = doc.createElement('div');
+      threshTopRow.className = 'om-hm-threshold-row';
+      const threshLbl = doc.createElement('span');
+      threshLbl.className = 'om-hm-preset-lbl';
+      threshLbl.textContent = copy.thresholdBaseLabel;
+      const threshModeGroup = doc.createElement('div');
+      threshModeGroup.className = 'om-hm-preset-group';
+      threshModeGroup.setAttribute('data-om-hm-threshold-mode-group', 'true');
+
+      for (const mSpec of [
+        { mode: 'quantile', label: copy.thresholdModeQuantile },
+        { mode: 'absolute', label: copy.thresholdModeAbsolute }
+      ]) {
+        const mBtn = doc.createElement('button');
+        mBtn.type = 'button';
+        mBtn.className = 'om-hm-preset-btn';
+        mBtn.setAttribute('data-om-hm-threshold-mode', mSpec.mode);
+        mBtn.setAttribute('data-active', String(st.heatThresholdConfig.mode === mSpec.mode));
+        mBtn.setAttribute('aria-pressed', String(st.heatThresholdConfig.mode === mSpec.mode));
+        mBtn.textContent = mSpec.label;
+        mBtn.addEventListener('click', (ev) => {
+          ev?.stopPropagation?.();
+          if (st.heatThresholdConfig.mode === mSpec.mode) return;
+          st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+            ...st.heatThresholdConfig,
+            mode: mSpec.mode
+          });
+          renderAll();
+        });
+        threshModeGroup.appendChild(mBtn);
+      }
+      threshTopRow.appendChild(threshLbl);
+      threshTopRow.appendChild(threshModeGroup);
+      threshBar.appendChild(threshTopRow);
+
+      if (st.heatThresholdConfig.mode === 'absolute') {
+        const threshCustomRow = doc.createElement('div');
+        threshCustomRow.className = 'om-hm-threshold-row';
+        threshCustomRow.setAttribute('data-om-hm-threshold-custom', 'true');
+
+        const inputsGroup = doc.createElement('div');
+        inputsGroup.className = 'om-hm-threshold-inputs';
+        const cutsLbl = doc.createElement('span');
+        cutsLbl.className = 'om-hm-preset-lbl';
+        cutsLbl.textContent = copy.thresholdCutsLabel;
+        inputsGroup.appendChild(cutsLbl);
+
+        const boundaryNames = ['L1/L2', 'L2/L3', 'L3/L4'];
+        const threshInputEls = [];
+        for (let ti = 0; ti < 3; ti++) {
+          const inpWrap = doc.createElement('label');
+          inpWrap.className = 'om-hm-threshold-inp-wrap';
+          const bTag = doc.createElement('span');
+          bTag.textContent = boundaryNames[ti];
+          const numInp = doc.createElement('input');
+          numInp.type = 'number';
+          numInp.min = '0.01';
+          numInp.step = 'any';
+          numInp.className = 'om-hm-threshold-inp';
+          numInp.setAttribute('data-om-hm-threshold-input', String(ti));
+          numInp.setAttribute('aria-label', `${boundaryNames[ti]} (M Tokens)`);
+          numInp.value = String(st.heatThresholdConfig.thresholdsM[ti]);
+          const unitSpan = doc.createElement('span');
+          unitSpan.textContent = 'M';
+          numInp.addEventListener('input', () => {
+            const draft = st.heatThresholdConfig.thresholdsM.slice();
+            const parsedVal = Number(numInp.value);
+            if (!Number.isFinite(parsedVal) || parsedVal <= 0) return;
+            draft[ti] = parsedVal;
+            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+              mode: 'absolute',
+              thresholdsM: draft
+            });
+            const nextSpec = omHmBuildClassicScaleSpec(allPositiveInLedger, st.heatThresholdConfig);
+            syncClassicThresholdsInPlace(nextSpec);
+          });
+          numInp.addEventListener('change', () => {
+            const draft = threshInputEls.map((elInp, idx) => {
+              const v = Number(elInp.value);
+              return Number.isFinite(v) && v > 0 ? v : st.heatThresholdConfig.thresholdsM[idx];
+            });
+            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+              mode: 'absolute',
+              thresholdsM: draft
+            });
+            renderAll();
+          });
+          threshInputEls.push(numInp);
+          inpWrap.appendChild(bTag);
+          inpWrap.appendChild(numInp);
+          inpWrap.appendChild(unitSpan);
+          inputsGroup.appendChild(inpWrap);
+        }
+
+        const quickGroup = doc.createElement('div');
+        quickGroup.className = 'om-hm-preset-group';
+        quickGroup.setAttribute('data-om-hm-threshold-presets', 'true');
+        const quickDefs = [
+          { key: 'light', vals: OM_HEAT_THRESHOLD_PRESETS.light, label: copy.thresholdPresetLight },
+          { key: 'standard', vals: OM_HEAT_THRESHOLD_PRESETS.standard, label: copy.thresholdPresetStandard },
+          { key: 'ultra', vals: OM_HEAT_THRESHOLD_PRESETS.ultra, label: copy.thresholdPresetUltra }
+        ];
+        for (const qd of quickDefs) {
+          const qBtn = doc.createElement('button');
+          qBtn.type = 'button';
+          qBtn.className = 'om-hm-preset-btn';
+          qBtn.setAttribute('data-om-hm-threshold-preset', qd.key);
+          const isMatched = st.heatThresholdConfig.thresholdsM[0] === qd.vals[0]
+            && st.heatThresholdConfig.thresholdsM[1] === qd.vals[1]
+            && st.heatThresholdConfig.thresholdsM[2] === qd.vals[2];
+          qBtn.setAttribute('data-active', String(isMatched));
+          qBtn.textContent = qd.label;
+          qBtn.addEventListener('click', (ev) => {
+            ev?.stopPropagation?.();
+            st.heatThresholdConfig = omHmSaveHeatThresholdConfig({
+              mode: 'absolute',
+              thresholdsM: qd.vals.slice()
+            });
+            renderAll();
+          });
+          quickGroup.appendChild(qBtn);
+        }
+
+        threshCustomRow.appendChild(inputsGroup);
+        threshCustomRow.appendChild(quickGroup);
+        threshBar.appendChild(threshCustomRow);
+      }
+
+      editor.appendChild(threshBar);
+
       // 5.2 五档逐格独立自定义网格 + 整组恢复按钮
       const lvlBar = doc.createElement('div');
       lvlBar.className = 'om-hm-lvl-custom-bar';
@@ -11540,9 +11990,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
 
         const item = doc.createElement('div');
         item.className = 'om-hm-lvl-item';
+        const metaWrap = doc.createElement('div');
+        metaWrap.className = 'om-hm-lvl-meta';
         const lbl = doc.createElement('span');
         lbl.className = 'om-hm-lvl-lbl';
         lbl.textContent = lvlLabel;
+        const rangeSub = doc.createElement('span');
+        rangeSub.className = 'om-hm-lvl-range';
+        rangeSub.setAttribute('data-om-hm-lvl-range', String(i));
+        rangeSub.textContent = classicScaleSpec.rangeLabels[i] || '';
+        metaWrap.appendChild(lbl);
+        metaWrap.appendChild(rangeSub);
 
         const ctrls = doc.createElement('div');
         ctrls.className = 'om-hm-color-ctrls';
@@ -11583,7 +12041,7 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
         ctrls.appendChild(hiddenInp);
         ctrls.appendChild(swBtn);
         ctrls.appendChild(resetBtn);
-        item.appendChild(lbl);
+        item.appendChild(metaWrap);
         item.appendChild(ctrls);
         lvlGrid.appendChild(item);
       }
@@ -11714,8 +12172,28 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       if (Array.isArray(nextOpts.customLevels) && nextOpts.customLevels.length === 5) {
         st.customLevels = nextOpts.customLevels.slice();
       }
+      if (nextOpts.heatThresholdConfig && typeof nextOpts.heatThresholdConfig === 'object') {
+        st.heatThresholdConfig = omHmSaveHeatThresholdConfig(nextOpts.heatThresholdConfig);
+      }
     }
     renderAll();
+  }
+
+  function setHeatThresholdConfig(nextCfg) {
+    if (st.disposed) return null;
+    st.heatThresholdConfig = omHmSaveHeatThresholdConfig(nextCfg);
+    renderAll();
+    return {
+      mode: st.heatThresholdConfig.mode,
+      thresholdsM: st.heatThresholdConfig.thresholdsM.slice()
+    };
+  }
+
+  function getHeatThresholdConfig() {
+    return {
+      mode: st.heatThresholdConfig.mode,
+      thresholdsM: st.heatThresholdConfig.thresholdsM.slice()
+    };
   }
 
   function setRange(rangeKey) {
@@ -11823,6 +12301,17 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
       cumSliceDim: st.cumSliceDim,
       heatPreset: getCurrentPresetName(),
       paletteOpen: st.paletteOpen,
+      heatThresholdConfig: getHeatThresholdConfig(),
+      classicScaleSpec: st.lastClassicScaleSpec ? {
+        mode: st.lastClassicScaleSpec.mode,
+        effectiveMode: st.lastClassicScaleSpec.effectiveMode,
+        fallbackToAbsolute: st.lastClassicScaleSpec.fallbackToAbsolute,
+        thresholdsM: st.lastClassicScaleSpec.thresholdsM.slice(),
+        cuts: st.lastClassicScaleSpec.cuts.slice(),
+        sampleCount: st.lastClassicScaleSpec.sampleCount,
+        rangeLabels: st.lastClassicScaleSpec.rangeLabels.slice(),
+        tierRangeLabels: st.lastClassicScaleSpec.tierRangeLabels.slice()
+      } : null,
       effectiveScale: effScale
     };
   }
@@ -11850,6 +12339,8 @@ function renderProfileHeatmapInto(containerEl, data, opts = {}) {
     clearSelection,
     setCustomLevels,
     getCustomLevels,
+    setHeatThresholdConfig,
+    getHeatThresholdConfig,
     getState,
     destroy
   };

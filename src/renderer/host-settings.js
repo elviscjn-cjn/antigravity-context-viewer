@@ -1004,12 +1004,12 @@ function createHostSettingsController(deps = {}) {
         color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] {
-        --ag-hs-surface: #181818;
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #181818)));
         background-color: var(--ag-hs-surface) !important;
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"][data-ag-cm-host-tone="light"] {
-        --ag-hs-surface: #fff;
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
       }
       [data-ag-cm-host-open="true"] button.no-focus-ring,
       [data-ag-cm-host-open="true"] button[data-testid*="close" i],
@@ -1071,7 +1071,7 @@ function createHostSettingsController(deps = {}) {
         display: none !important;
       }
       :is(#${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_GLOW_ID}):is([data-theme="light"], [data-panel-tone="light"]) {
-        --ag-hs-surface: #fff;
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
       }
       #${PAGE_ID}[hidden],
       #${PAGE_COMPACT_ID}[hidden],
@@ -1099,10 +1099,10 @@ function createHostSettingsController(deps = {}) {
         padding: 0;
         margin: 0;
         isolation: isolate;
-        background-color: var(--ag-hs-surface, #181818);
+        background-color: var(--ag-hs-surface, var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #181818))));
         overscroll-behavior: contain;
         scroll-padding-block: 24px 32px;
-        color: var(--foreground, #ececef);
+        color: var(--ag-host-fg, var(--foreground, #ececef));
         font-family: inherit;
         -webkit-app-region: no-drag !important;
         app-region: no-drag !important;
@@ -1943,33 +1943,99 @@ function createHostSettingsController(deps = {}) {
     } catch { }
   }
 
+  function sampleNativeHostModalSurfaceBg(isLightTone) {
+    try {
+      if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return '';
+      const normFn = typeof normalizeHex === 'function' ? normalizeHex : null;
+      const lumFn = typeof parseRgbLuminance === 'function' ? parseRgbLuminance : null;
+      const isMatchingOpaque = (raw) => {
+        const s = String(raw || '').trim();
+        if (!s || s === 'transparent' || s === 'rgba(0, 0, 0, 0)') return '';
+        if (normFn) {
+          const hex = normFn(s);
+          if (!hex) return '';
+          if (lumFn) {
+            const l = lumFn(hex);
+            if (l != null && (isLightTone ? l <= 0.45 : l > 0.55)) return '';
+          }
+          return hex;
+        }
+        if (/^rgba\(/i.test(s) && !/,\s*1\s*\)$/.test(s)) return '';
+        return s;
+      };
+      if (activeModal && activeModal.__agSampledNativeBg) {
+        const cachedHit = isMatchingOpaque(activeModal.__agSampledNativeBg);
+        if (cachedHit) return cachedHit;
+      }
+      const chain = [];
+      const pushUnique = (n) => { if (n && !chain.includes(n)) chain.push(n); };
+      pushUnique(activeSidebar);
+      let cur = activeModal?.parentElement || null;
+      let hops = 0;
+      while (cur && hops < 10) {
+        pushUnique(cur);
+        cur = cur.parentElement;
+        hops++;
+      }
+      pushUnique(document.body);
+      pushUnique(document.documentElement);
+      if (activeModal && activeModal.getAttribute?.('data-ag-cm-host-open') !== 'true') {
+        chain.unshift(activeModal);
+      }
+      if (activeContentPane && activeContentPane.getAttribute?.('data-ag-cm-host-open') !== 'true') {
+        chain.unshift(activeContentPane);
+      }
+      for (const node of chain) {
+        const cs = getComputedStyle(node);
+        const bgHit = isMatchingOpaque(cs?.backgroundColor);
+        if (bgHit) return bgHit;
+        const varHostHit = isMatchingOpaque(cs?.getPropertyValue?.('--ag-host-bg'));
+        if (varHostHit) return varHostHit;
+        const varBgHit = isMatchingOpaque(cs?.getPropertyValue?.('--background'));
+        if (varBgHit) return varBgHit;
+      }
+    } catch { }
+    return '';
+  }
+
   function syncThemeToPageHost() {
     syncHostTypographyToPages();
+    const pages = [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl].filter(Boolean);
     if (typeof syncThemeTarget === 'function') {
-      if (pageEl) {
-        try { syncThemeTarget(pageEl); } catch { }
-      }
-      if (compactPageEl) {
-        try { syncThemeTarget(compactPageEl); } catch { }
-      }
-      if (accountsPageEl) {
-        try { syncThemeTarget(accountsPageEl); } catch { }
-      }
-      if (modelsPageEl) {
-        try { syncThemeTarget(modelsPageEl); } catch { }
-      }
-      if (glowPageEl) {
-        try { syncThemeTarget(glowPageEl); } catch { }
+      for (const p of pages) {
+        try { syncThemeTarget(p); } catch { }
       }
     }
-    const visiblePage = [pageEl, compactPageEl, accountsPageEl, modelsPageEl, glowPageEl].find((n) => n && !n.hidden);
+    const visiblePage = pages.find((n) => !n.hidden) || pages[0] || null;
     const isLightHostTone = Boolean(
       visiblePage && (visiblePage.getAttribute?.('data-theme') === 'light' || visiblePage.getAttribute?.('data-panel-tone') === 'light')
     );
+    const customPanelBg = String(
+      visiblePage?.style?.getPropertyValue?.('--ag-custom-panel-bg')
+      || (typeof document !== 'undefined' ? document.documentElement?.style?.getPropertyValue?.('--ag-custom-panel-bg') : '')
+      || ''
+    ).trim();
+    const sampledModalBg = sampleNativeHostModalSurfaceBg(isLightHostTone);
+    for (const p of pages) {
+      if (!p?.style?.setProperty) continue;
+      if (sampledModalBg && (!p.style.getPropertyValue?.('--ag-host-bg') || (sampledModalBg !== '#181818' && sampledModalBg !== '#ffffff'))) {
+        p.style.setProperty('--ag-host-bg', sampledModalBg);
+      }
+    }
     for (const hostContainer of [activeModal, activeContentPane]) {
       if (!hostContainer) continue;
       if (isLightHostTone) hostContainer.setAttribute?.('data-ag-cm-host-tone', 'light');
       else hostContainer.removeAttribute?.('data-ag-cm-host-tone');
+      if (hostContainer.style?.setProperty) {
+        if (customPanelBg) {
+          hostContainer.style.setProperty('--ag-custom-panel-bg', customPanelBg);
+        } else {
+          hostContainer.style.removeProperty?.('--ag-custom-panel-bg');
+        }
+        if (sampledModalBg) {
+          hostContainer.style.setProperty('--ag-host-bg', sampledModalBg);
+        }
+      }
     }
   }
 
@@ -2441,9 +2507,14 @@ function createHostSettingsController(deps = {}) {
     activeCustomPage = null;
     activeModal?.removeAttribute?.('data-ag-cm-host-open');
     activeModal?.removeAttribute?.('data-ag-cm-host-tone');
+    activeModal?.style?.removeProperty?.('--ag-custom-panel-bg');
+    activeModal?.style?.removeProperty?.('--ag-host-bg');
+    if (activeModal) delete activeModal.__agSampledNativeBg;
     activeSplitRow?.removeAttribute?.('data-ag-cm-host-open');
     activeContentPane?.removeAttribute?.('data-ag-cm-host-open');
     activeContentPane?.removeAttribute?.('data-ag-cm-host-tone');
+    activeContentPane?.style?.removeProperty?.('--ag-custom-panel-bg');
+    activeContentPane?.style?.removeProperty?.('--ag-host-bg');
     if (pageEl) {
       setHiddenSafe(pageEl, true);
     }
@@ -2498,6 +2569,16 @@ function createHostSettingsController(deps = {}) {
     if (!glowPageEl) createComposerGlowPageElement();
     if (glowPageEl && glowPageEl.parentElement !== activeContentPane) {
       activeContentPane.appendChild(glowPageEl);
+    }
+    if (activeModal && activeModal.getAttribute?.('data-ag-cm-host-open') !== 'true') {
+      try {
+        if (typeof getComputedStyle === 'function') {
+          const paneBg = activeContentPane ? getComputedStyle(activeContentPane)?.backgroundColor : '';
+          const modalBg = getComputedStyle(activeModal)?.backgroundColor || '';
+          const pickRaw = [paneBg, modalBg].find((c) => c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)');
+          if (pickRaw) activeModal.__agSampledNativeBg = pickRaw;
+        }
+      } catch { }
     }
     activeModal?.setAttribute?.('data-ag-cm-host-open', 'true');
     activeSplitRow?.setAttribute?.('data-ag-cm-split-row', 'true');

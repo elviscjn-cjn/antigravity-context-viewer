@@ -61,9 +61,9 @@
       --ag-float-shadow: 0 12px 32px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32);
 
       --ag-bg-panel: var(--ag-unified-bg);
-      --ag-border-panel: rgba(255, 255, 255, 0.11);
+      --ag-border-panel: var(--ag-host-border, rgba(255, 255, 255, 0.11));
       --ag-shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.58), 0 2px 10px rgba(0, 0, 0, 0.32);
-      --ag-text-primary: #ececef;
+      --ag-text-primary: var(--ag-host-fg, #ececef);
       --ag-text-secondary: #c8c8d0;
       --ag-text-muted: #8a8a94;
       --ag-border-subtle: rgba(255, 255, 255, 0.08);
@@ -850,9 +850,9 @@
       --ag-float-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
 
       --ag-bg-panel: var(--ag-unified-bg);
-      --ag-border-panel: rgba(0, 0, 0, 0.12);
+      --ag-border-panel: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       --ag-shadow-panel: 0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
-      --ag-text-primary: #18181b;
+      --ag-text-primary: var(--ag-host-fg, #18181b);
       --ag-text-secondary: #3f3f46;
       --ag-text-muted: #71717a;
       --ag-border-subtle: rgba(0, 0, 0, 0.08);
@@ -4812,8 +4812,8 @@
        纯平 #181818 双池四行模型额度看板 + 70px 圆盘 + 三段式无残留动效
        ========================================================================= */
     #panel-quota {
-      --qb-bg-canvas: #181818;
-      --qb-bg-row: #181818;
+      --qb-bg-canvas: var(--ag-unified-bg, #181818);
+      --qb-bg-row: var(--ag-unified-bg, #181818);
       --qb-bg-row-hover: #1f1f1f;
       --qb-bg-group-header: #1c1c1c;
       --qb-bg-inset: #141414;
@@ -4839,8 +4839,8 @@
 
     :host([data-theme="light"]:not([data-panel-tone="dark"])) #panel-quota,
     :host([data-panel-tone="light"]) #panel-quota {
-      --qb-bg-canvas: #ffffff;
-      --qb-bg-row: #ffffff;
+      --qb-bg-canvas: var(--ag-unified-bg, #ffffff);
+      --qb-bg-row: var(--ag-unified-bg, #ffffff);
       --qb-bg-row-hover: #f7f7f9;
       --qb-bg-group-header: #f4f4f6;
       --qb-bg-inset: #f0f1f4;

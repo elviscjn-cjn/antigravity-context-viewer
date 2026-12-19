@@ -323,10 +323,89 @@ function evalColorMixSrgb(input) {
   );
 }
 
+function parseCssHueDeg(rawHue) {
+  const s = String(rawHue || '').trim().toLowerCase();
+  if (!s || s === 'none') return 0;
+  const m = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))(deg|rad|grad|turn)?$/);
+  if (!m) return NaN;
+  const val = Number(m[1]);
+  const unit = m[2] || 'deg';
+  if (unit === 'rad') return (val * 180) / Math.PI;
+  if (unit === 'grad') return val * 0.9;
+  if (unit === 'turn') return val * 360;
+  return val;
+}
+
+function parseCssAlpha(rawAlpha) {
+  if (rawAlpha === undefined || rawAlpha === null || String(rawAlpha).trim() === '') return 1;
+  const s = String(rawAlpha).trim().toLowerCase();
+  if (s === 'none') return 0;
+  if (s.endsWith('%')) {
+    const p = Number(s.slice(0, -1));
+    return Number.isFinite(p) ? p / 100 : NaN;
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function oklchToRgb(rawL, rawC, rawH) {
+  const lStr = String(rawL || '').trim().toLowerCase();
+  const cStr = String(rawC || '').trim().toLowerCase();
+  const hStr = String(rawH || '').trim().toLowerCase();
+  const L = lStr === 'none'
+    ? 0
+    : (lStr.endsWith('%') ? Number(lStr.slice(0, -1)) / 100 : Number(lStr));
+  const C = cStr === 'none'
+    ? 0
+    : (cStr.endsWith('%') ? (Number(cStr.slice(0, -1)) / 100) * 0.4 : Number(cStr));
+  if (!Number.isFinite(L) || !Number.isFinite(C)) return null;
+  let a = 0;
+  let b = 0;
+  if (hStr && hStr !== 'none' && C > 0) {
+    const hDeg = parseCssHueDeg(hStr);
+    if (!Number.isFinite(hDeg)) return null;
+    const hRad = (hDeg * Math.PI) / 180;
+    a = C * Math.cos(hRad);
+    b = C * Math.sin(hRad);
+  }
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l3 = l_ * l_ * l_;
+  const m3 = m_ * m_ * m_;
+  const s3 = s_ * s_ * s_;
+  const rLin = +4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
+  const gLin = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
+  const bLin = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
+  const toSrgb255 = (lin) => {
+    const cl = clampNum(lin, 0, 1);
+    const gamma = cl <= 0.0031308 ? 12.92 * cl : 1.055 * Math.pow(cl, 1 / 2.4) - 0.055;
+    return clampNum(Math.round(gamma * 255), 0, 255);
+  };
+  return {
+    r: toSrgb255(rLin),
+    g: toSrgb255(gLin),
+    b: toSrgb255(bLin)
+  };
+}
+
 function normalizeHex(input) {
   if (!input || typeof input !== 'string') return null;
   const s = input.trim();
   if (!s || /^transparent$/i.test(s)) return null;
+  if (s.startsWith('#')) {
+    const cleanHex = s.slice(1);
+    if (/^[0-9a-fA-F]{4}$/.test(cleanHex)) {
+      const a = parseInt(cleanHex[3] + cleanHex[3], 16) / 255;
+      if (a <= 0.01) return null;
+      return `#${cleanHex[0]}${cleanHex[0]}${cleanHex[1]}${cleanHex[1]}${cleanHex[2]}${cleanHex[2]}`.toLowerCase();
+    }
+    if (/^[0-9a-fA-F]{8}$/.test(cleanHex)) {
+      const a = parseInt(cleanHex.slice(6, 8), 16) / 255;
+      if (a <= 0.01) return null;
+      return `#${cleanHex.slice(0, 6)}`.toLowerCase();
+    }
+  }
   const direct = hexToRgb(s);
   if (direct) return rgbToHex(direct.r, direct.g, direct.b);
   if (/^color-mix\(/i.test(s)) {
@@ -335,27 +414,32 @@ function normalizeHex(input) {
   }
   const mColorSrgb = s.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i);
   if (mColorSrgb) {
-    if (mColorSrgb[4] !== undefined) {
-      const alphaRaw = mColorSrgb[4].endsWith('%') ? Number(mColorSrgb[4].slice(0, -1)) / 100 : Number(mColorSrgb[4]);
-      if (!Number.isNaN(alphaRaw) && alphaRaw <= 0.01) return null;
-    }
+    const alpha = parseCssAlpha(mColorSrgb[4]);
+    if (Number.isNaN(alpha) || alpha <= 0.01) return null;
     return rgbToHex(Number(mColorSrgb[1]) * 255, Number(mColorSrgb[2]) * 255, Number(mColorSrgb[3]) * 255);
   }
-  const mRgb = s.match(/rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i);
+  const mRgb = s.match(/rgba?\(\s*([+-]?\d+(?:\.\d+)?%?)\s*[,\s]\s*([+-]?\d+(?:\.\d+)?%?)\s*[,\s]\s*([+-]?\d+(?:\.\d+)?%?)(?:\s*[,/]\s*([^\s)]+))?\s*\)/i);
   if (mRgb) {
-    if (mRgb[4] !== undefined) {
-      const alphaRaw = mRgb[4].endsWith('%') ? Number(mRgb[4].slice(0, -1)) / 100 : Number(mRgb[4]);
-      if (!Number.isNaN(alphaRaw) && alphaRaw <= 0.01) return null;
-    }
-    return rgbToHex(Number(mRgb[1]), Number(mRgb[2]), Number(mRgb[3]));
+    const alpha = parseCssAlpha(mRgb[4]);
+    if (Number.isNaN(alpha) || alpha <= 0.01) return null;
+    const toCh = (raw) => (raw.endsWith('%') ? (Number(raw.slice(0, -1)) / 100) * 255 : Number(raw));
+    return rgbToHex(toCh(mRgb[1]), toCh(mRgb[2]), toCh(mRgb[3]));
   }
-  const mHsl = s.match(/hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%?\s*,\s*([\d.]+)%?(?:\s*[,/]\s*([\d.]+%?))?/i);
+  const mHsl = s.match(/hsla?\(\s*([^\s,/]+)\s*(?:,|\s)\s*([+-]?[\d.]+)%?\s*(?:,|\s)\s*([+-]?[\d.]+)%?(?:\s*[,/]\s*([^\s)]+))?\s*\)/i);
   if (mHsl) {
-    if (mHsl[4] !== undefined) {
-      const alphaRaw = mHsl[4].endsWith('%') ? Number(mHsl[4].slice(0, -1)) / 100 : Number(mHsl[4]);
-      if (!Number.isNaN(alphaRaw) && alphaRaw <= 0.01) return null;
-    }
-    const rgb = hslToRgb(Number(mHsl[1]), Number(mHsl[2]), Number(mHsl[3]));
+    const alpha = parseCssAlpha(mHsl[4]);
+    if (Number.isNaN(alpha) || alpha <= 0.01) return null;
+    const hueDeg = parseCssHueDeg(mHsl[1]);
+    if (!Number.isFinite(hueDeg)) return null;
+    const rgb = hslToRgb(hueDeg, Number(mHsl[2]), Number(mHsl[3]));
+    return rgbToHex(rgb.r, rgb.g, rgb.b);
+  }
+  const mOklch = s.match(/oklch\(\s*([^\s,/]+)\s+([^\s,/]+)\s+([^\s,/)]+)(?:\s*\/\s*([^\s)]+))?\s*\)/i);
+  if (mOklch) {
+    const alpha = parseCssAlpha(mOklch[4]);
+    if (Number.isNaN(alpha) || alpha <= 0.01) return null;
+    const rgb = oklchToRgb(mOklch[1], mOklch[2], mOklch[3]);
+    if (!rgb) return null;
     return rgbToHex(rgb.r, rgb.g, rgb.b);
   }
   return null;
@@ -435,29 +519,188 @@ function parseRgbLuminance(colorStr) {
   return null;
 }
 
-function getHostZeroLevelBg(isLight) {
-  const fallback = isLight ? '#ffffff' : '#181818';
+let cachedHostThemeSeeds = { dark: null, light: null };
+
+function normalizeIncomingSeedDict(rawBag) {
+  if (!rawBag || typeof rawBag !== 'object') return null;
+  const pick = (v) => (typeof v === 'string' ? normalizeHex(v) : null);
+  const fgOverride = pick(rawBag.foregroundOverride);
+  const fgBase = pick(rawBag.foreground);
+  return {
+    preset: typeof rawBag.preset === 'string' && rawBag.preset.trim() ? rawBag.preset.trim() : null,
+    background: pick(rawBag.background),
+    foreground: fgOverride || fgBase || null,
+    foregroundOverride: fgOverride,
+    primary: pick(rawBag.primary),
+    primaryForegroundOverride: pick(rawBag.primaryForegroundOverride),
+    card: pick(rawBag.card),
+    sidebar: pick(rawBag.sidebar),
+    border: pick(rawBag.border),
+    cardBorder: pick(rawBag.cardBorder)
+  };
+}
+
+try {
+  const bootThemeCfg = (typeof window !== 'undefined' && (window.__AGHostThemeConfig || window.__AGContextMeterSettings?.hostThemeConfig))
+    || (typeof globalThis !== 'undefined' && (globalThis.__AGHostThemeConfig || globalThis.__AGContextMeterSettings?.hostThemeConfig))
+    || null;
+  if (bootThemeCfg && typeof bootThemeCfg === 'object') {
+    cachedHostThemeSeeds = {
+      dark: normalizeIncomingSeedDict(bootThemeCfg.seedsDark),
+      light: normalizeIncomingSeedDict(bootThemeCfg.seedsLight)
+    };
+  }
+} catch { }
+
+function isColorMatchingThemeTone(hexColor, isLight) {
+  const norm = normalizeHex(hexColor);
+  if (!norm) return false;
+  const lum = parseRgbLuminance(norm);
+  if (lum == null) return true;
+  return isLight ? lum > 0.45 : lum <= 0.55;
+}
+
+function getActiveHostThemeSeeds(isLight) {
   try {
-    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
-      const rootEl = document.body || document.documentElement;
-      if (rootEl) {
-        const cs = window.getComputedStyle(rootEl);
-        const candidates = [
-          cs.getPropertyValue('--background')?.trim(),
-          cs.backgroundColor?.trim()
-        ].filter(Boolean);
-        for (const raw of candidates) {
-          const norm = normalizeHex(raw);
-          if (!norm) continue;
-          const lum = parseRgbLuminance(norm);
-          const normIsLight = lum != null ? lum > 0.55 : Boolean(isLight);
-          if (normIsLight === Boolean(isLight)) return norm;
-          return fallback;
+    const liveGlobal = (typeof window !== 'undefined' && window.__AGHostThemeConfig)
+      || (typeof globalThis !== 'undefined' && globalThis.__AGHostThemeConfig)
+      || null;
+    if (liveGlobal && typeof liveGlobal === 'object') {
+      const rawSide = isLight ? liveGlobal.seedsLight : liveGlobal.seedsDark;
+      const parsedSide = normalizeIncomingSeedDict(rawSide);
+      if (parsedSide) {
+        if (isLight) cachedHostThemeSeeds.light = parsedSide;
+        else cachedHostThemeSeeds.dark = parsedSide;
+      }
+    }
+  } catch { }
+  return isLight ? cachedHostThemeSeeds.light : cachedHostThemeSeeds.dark;
+}
+
+function getHostZeroLevelBg(isLight, opts = {}) {
+  if (!opts?.ignoreCustom) {
+    const userPanelBg = normalizeHex(customColors.panelBg);
+    if (userPanelBg) return userPanelBg;
+  }
+  const fallback = isLight ? '#ffffff' : '#181818';
+  const themeSeeds = getActiveHostThemeSeeds(Boolean(isLight));
+  if (themeSeeds?.background && isColorMatchingThemeTone(themeSeeds.background, Boolean(isLight))) {
+    return themeSeeds.background;
+  }
+  try {
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && typeof document !== 'undefined') {
+      const docEl = document.documentElement;
+      const bodyEl = document.body;
+      const csDoc = docEl ? window.getComputedStyle(docEl) : null;
+      const csBody = bodyEl ? window.getComputedStyle(bodyEl) : null;
+      const varCandidates = [
+        docEl?.style?.getPropertyValue?.('--background')?.trim(),
+        bodyEl?.style?.getPropertyValue?.('--background')?.trim(),
+        csDoc?.getPropertyValue?.('--background')?.trim(),
+        csBody?.getPropertyValue?.('--background')?.trim(),
+        csDoc?.getPropertyValue?.('--editor-background')?.trim(),
+        csDoc?.getPropertyValue?.('--vscode-editor-background')?.trim(),
+        csDoc?.getPropertyValue?.('--sidebar')?.trim(),
+        csBody?.backgroundColor?.trim(),
+        csDoc?.backgroundColor?.trim()
+      ].filter(Boolean);
+      for (const raw of varCandidates) {
+        const norm = normalizeHex(raw);
+        if (norm && isColorMatchingThemeTone(norm, Boolean(isLight))) {
+          return norm;
+        }
+      }
+      // 向上沿宿主祖先链查找非透明真实背景色
+      let cur = (typeof host !== 'undefined' && host?.parentElement) || bodyEl;
+      let hops = 0;
+      while (cur && hops < 12) {
+        const bgRaw = window.getComputedStyle(cur)?.backgroundColor?.trim();
+        const norm = normalizeHex(bgRaw);
+        if (norm && isColorMatchingThemeTone(norm, Boolean(isLight))) {
+          return norm;
+        }
+        cur = cur.parentElement;
+        hops++;
+      }
+    }
+  } catch { }
+  if (themeSeeds?.sidebar && isColorMatchingThemeTone(themeSeeds.sidebar, Boolean(isLight))) {
+    return themeSeeds.sidebar;
+  }
+  return fallback;
+}
+
+function resolveHostThemeSurfaceTokens(isLight) {
+  const light = Boolean(isLight);
+  const rawHostBg = getHostZeroLevelBg(light, { ignoreCustom: true });
+  const effectiveBg = getHostZeroLevelBg(light, { ignoreCustom: false });
+  const seeds = getActiveHostThemeSeeds(light);
+  let fg = normalizeHex(seeds?.foregroundOverride || seeds?.foreground || '');
+  let card = normalizeHex(seeds?.card || seeds?.sidebar || '');
+  let border = normalizeHex(seeds?.cardBorder || seeds?.border || '');
+  try {
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && typeof document !== 'undefined') {
+      const rootNode = document.documentElement || document.body;
+      const bodyNode = document.body;
+      const csRoot = rootNode ? window.getComputedStyle(rootNode) : null;
+      const csBody = bodyNode ? window.getComputedStyle(bodyNode) : null;
+      if (!fg) {
+        for (const cand of [
+          csRoot?.getPropertyValue?.('--foreground'),
+          csBody?.getPropertyValue?.('--foreground'),
+          csRoot?.getPropertyValue?.('--editor-foreground'),
+          csBody?.color
+        ]) {
+          const n = normalizeHex(String(cand || '').trim());
+          if (n) { fg = n; break; }
+        }
+      }
+      if (!card) {
+        for (const cand of [
+          csRoot?.getPropertyValue?.('--card'),
+          csBody?.getPropertyValue?.('--card'),
+          csRoot?.getPropertyValue?.('--sidebar')
+        ]) {
+          const n = normalizeHex(String(cand || '').trim());
+          if (n && isColorMatchingThemeTone(n, light)) { card = n; break; }
+        }
+      }
+      if (!border) {
+        for (const cand of [
+          csRoot?.getPropertyValue?.('--card-border'),
+          csRoot?.getPropertyValue?.('--border'),
+          csBody?.getPropertyValue?.('--border')
+        ]) {
+          const n = normalizeHex(String(cand || '').trim());
+          if (n) { border = n; break; }
         }
       }
     }
   } catch { }
-  return fallback;
+  if (!fg) fg = light ? '#18181b' : '#ececef';
+  if (!card) card = interpolateHex(rawHostBg, light ? '#000000' : '#ffffff', light ? 0.025 : 0.04);
+  if (!border) border = interpolateHex(rawHostBg, fg, light ? 0.14 : 0.16);
+  return { bg: effectiveBg, rawHostBg, fg, card, border };
+}
+
+function syncHostThemeSurfaceCssVars(isLightOverride) {
+  const isLight = typeof isLightOverride === 'boolean' ? isLightOverride : (resolveTheme() === 'light');
+  const tokens = resolveHostThemeSurfaceTokens(isLight);
+  try {
+    host?.style?.setProperty?.('--ag-host-bg', tokens.rawHostBg);
+    host?.style?.setProperty?.('--ag-host-fg', tokens.fg);
+    host?.style?.setProperty?.('--ag-host-card', tokens.card);
+    host?.style?.setProperty?.('--ag-host-border', tokens.border);
+  } catch { }
+  try {
+    if (typeof document !== 'undefined' && document.documentElement?.style?.setProperty) {
+      document.documentElement.style.setProperty('--ag-host-bg', tokens.rawHostBg);
+      document.documentElement.style.setProperty('--ag-host-fg', tokens.fg);
+      document.documentElement.style.setProperty('--ag-host-card', tokens.card);
+      document.documentElement.style.setProperty('--ag-host-border', tokens.border);
+    }
+  } catch { }
+  return tokens;
 }
 
 function getSystemTheme() {
@@ -536,7 +779,7 @@ function getDefaultSlotColor(slotKey) {
   const presetScale = getPresetHeatmapScale();
   const baseScale = getBaseHeatmapScale();
   switch (slotKey) {
-    case 'panelBg': return getHostZeroLevelBg(isLight);
+    case 'panelBg': return getHostZeroLevelBg(isLight, { ignoreCustom: true });
     case 'ringUsed': return isLight ? '#18181b' : '#e6e6eb';
     case 'ringTrack': return isLight ? '#b8b8c2' : '#52525b';
     case 'contextText': return isLight ? '#18181b' : '#ececef';
@@ -727,13 +970,24 @@ function applyCustomColors() {
     }
   }
   if (customColors.panelBg) {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement?.style?.setProperty) {
+        document.documentElement.style.setProperty('--ag-custom-panel-bg', customColors.panelBg);
+      }
+    } catch { }
     const lum = parseRgbLuminance(customColors.panelBg);
     if (lum != null) {
       host.setAttribute('data-panel-tone', lum > 0.55 ? 'light' : 'dark');
     }
   } else {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement?.style?.removeProperty) {
+        document.documentElement.style.removeProperty('--ag-custom-panel-bg');
+      }
+    } catch { }
     host.removeAttribute('data-panel-tone');
   }
+  syncHostThemeSurfaceCssVars();
   applyHeatmapPalette();
   syncSwatchAndResetButtons();
   refreshActiveChartViews();
@@ -909,7 +1163,19 @@ function resetCustomColors() {
 }
 
 let cachedHostThemeConfigAccent = { light: null, dark: null };
+try {
+  const bootAcc = (typeof window !== 'undefined' && (window.__AGHostThemeConfig || window.__AGContextMeterSettings?.hostThemeConfig))
+    || (typeof globalThis !== 'undefined' && (globalThis.__AGHostThemeConfig || globalThis.__AGContextMeterSettings?.hostThemeConfig))
+    || null;
+  if (bootAcc && typeof bootAcc === 'object') {
+    cachedHostThemeConfigAccent = {
+      light: normalizeHex(bootAcc.accentLight || bootAcc.seedsLight?.primary || '') || null,
+      dark: normalizeHex(bootAcc.accentDark || bootAcc.seedsDark?.primary || '') || null
+    };
+  }
+} catch { }
 let lastAppliedHostAccentSig = '';
+let lastAppliedHostSeedsSig = '';
 
 function computeSrgbRelativeLuminance(hex) {
   const rgb = hexToRgb(hex);
@@ -1082,16 +1348,41 @@ function syncHostAccentCssVar(opts = {}) {
   return tokens.accent;
 }
 
+function applyHostThemeConfigSnapshot(res) {
+  if (!res || typeof res !== 'object' || res.ok === false) return false;
+  try {
+    if (typeof window !== 'undefined') window.__AGHostThemeConfig = res;
+  } catch { }
+  const nextSeedsDark = normalizeIncomingSeedDict(res.seedsDark);
+  const nextSeedsLight = normalizeIncomingSeedDict(res.seedsLight);
+  const nextLight = normalizeHex(res.accentLight || nextSeedsLight?.primary || '') || null;
+  const nextDark = normalizeHex(res.accentDark || nextSeedsDark?.primary || '') || null;
+  const seedsSig = JSON.stringify({ d: nextSeedsDark, l: nextSeedsLight });
+  const accentChanged = nextLight !== cachedHostThemeConfigAccent.light || nextDark !== cachedHostThemeConfigAccent.dark;
+  const seedsChanged = seedsSig !== lastAppliedHostSeedsSig;
+  if (!accentChanged && !seedsChanged) return false;
+  cachedHostThemeConfigAccent = { light: nextLight, dark: nextDark };
+  cachedHostThemeSeeds = { dark: nextSeedsDark, light: nextSeedsLight };
+  lastAppliedHostSeedsSig = seedsSig;
+  syncHostThemeSurfaceCssVars();
+  syncHostAccentCssVar({ force: true });
+  try {
+    if (typeof syncHostSettingsThemeAttrs === 'function') syncHostSettingsThemeAttrs();
+  } catch { }
+  try {
+    if (typeof hostSettingsCtrl?.syncThemeToPageHost === 'function') hostSettingsCtrl.syncThemeToPageHost();
+  } catch { }
+  try {
+    if (typeof syncQuotaBoardSurfaceTheme === 'function') syncQuotaBoardSurfaceTheme();
+  } catch { }
+  return true;
+}
+
 async function refreshHostAccentFromConfigBridge() {
   try {
     const res = await invokeHostThemeBridge({ action: 'get' });
     if (res && res.ok) {
-      const nextLight = normalizeHex(res.accentLight || '') || null;
-      const nextDark = normalizeHex(res.accentDark || '') || null;
-      if (nextLight !== cachedHostThemeConfigAccent.light || nextDark !== cachedHostThemeConfigAccent.dark) {
-        cachedHostThemeConfigAccent = { light: nextLight, dark: nextDark };
-        syncHostAccentCssVar({ force: true });
-      }
+      applyHostThemeConfigSnapshot(res);
     }
   } catch { }
 }
@@ -1527,8 +1818,7 @@ function applyTheme(opts = {}) {
       sessionViewHandles.stream?.setTheme?.(activeTheme);
     } catch { }
   }
-  const hostBg = getHostZeroLevelBg(activeTheme === 'light');
-  host.style.setProperty('--ag-host-bg', hostBg);
+  syncHostThemeSurfaceCssVars(activeTheme === 'light');
   const btns = [el('theme-toggle'), el('theme-toggle-tokens')].filter(Boolean);
   btns.forEach(btn => {
     if (currentThemeMode === 'auto') {
@@ -1803,8 +2093,17 @@ try {
     if (state.disposed) return;
     syncNativeOverlayTheme();
   };
+  const onHostThemeConfigUpdated = (ev) => {
+    if (state.disposed) return;
+    const payload = ev?.detail || (typeof window !== 'undefined' ? window.__AGHostThemeConfig : null);
+    if (payload) {
+      applyHostThemeConfigSnapshot(payload);
+      if (currentThemeMode === 'auto') applyTheme();
+    }
+  };
   try { window.addEventListener?.('focus', onWindowFocusAccentSync); } catch { }
   try { window.addEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
+  try { window.addEventListener?.('ag-host-theme-config-updated', onHostThemeConfigUpdated); } catch { }
   try { document.addEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
   if (typeof activeDisposers?.add === 'function') {
     activeDisposers.add(() => {
@@ -1812,6 +2111,7 @@ try {
       if (headStyleDebounceTimer) { clearTimeout(headStyleDebounceTimer); headStyleDebounceTimer = null; }
       try { window.removeEventListener?.('focus', onWindowFocusAccentSync); } catch { }
       try { window.removeEventListener?.('ag-dynbg-active-changed', onDynBgActiveChanged); } catch { }
+      try { window.removeEventListener?.('ag-host-theme-config-updated', onHostThemeConfigUpdated); } catch { }
       try { document.removeEventListener?.('visibilitychange', onDocVisibilityAccentSync); } catch { }
       try { themeObserver?.disconnect?.(); } catch { }
       try { headStyleObserver?.disconnect?.(); } catch { }

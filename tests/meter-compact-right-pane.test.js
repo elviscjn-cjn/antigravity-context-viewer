@@ -585,9 +585,25 @@ test('5. 概览右栏自然文档流挂载、新增任务后保底末尾、单�
     doc.querySelector('[data-testid="ag-compact-context-toggle"]').click();
     assert.equal(doc.querySelector('[data-testid="ag-compact-context-body"]').hidden, false);
 
-    // 一键切回完整模式
-    doc.querySelector('[data-testid="ag-compact-switch-full"]').click();
+    // 精简模式卡片内不再渲染多余的「⇄ 完整模式」按钮，仅通过右上角概览顶栏唯一切换键切回完整模式
+    assert.equal(doc.querySelector('[data-testid="ag-compact-header-switch-full"]'), null);
+    assert.equal(doc.querySelector('[data-testid="ag-compact-switch-full"]'), null);
+    const headerBar = doc.createElement('div');
+    const ovAnchorBtn = doc.createElement('button');
+    ovAnchorBtn.setAttribute('aria-label', '切换概览面板');
+    headerBar.appendChild(ovAnchorBtn);
+    doc.body.appendChild(headerBar);
+    const ovModeCtrl = compactMod.createOverviewModeToggleController({
+      document: doc,
+      onToggleDisplayMode: () => { switchedMode = 'full'; }
+    });
+    ovModeCtrl.sync({ displayMode: 'compact', lang: 'zh-CN', theme: 'dark' });
+    const topRightToggle = doc.querySelector('#ag-overview-mode-toggle-btn');
+    assert.ok(topRightToggle);
+    topRightToggle.click();
     assert.equal(switchedMode, 'full');
+    ovModeCtrl.dispose();
+    headerBar.remove();
 
     // 卸载后所有观察器、定时器与文档监听器严格归零
     ctrl.unmount();
