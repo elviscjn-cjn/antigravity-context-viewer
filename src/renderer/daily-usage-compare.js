@@ -263,12 +263,171 @@
     }
   }
 
+  /**
+   * 无损合并两份对比状态（例如本地 localStorage 与后端 daily_usage_compare_v1.json）：
+   * - 按大小写归一化账号 key 合并；
+   * - 保留更多/更新的采样与检查点，绝不用空状态覆盖已有历史；
+   * - 自动清理超过 KEEP_DAYS 天的过期自然日。
+   */
+  function mergeStates(stateA, stateB, nowMs = Date.now()) {
+    const merged = createEmptyState();
+    const normAccounts = (st) => {
+      const out = {};
+      if (!st || !st.accounts || typeof st.accounts !== 'object') return out;
+      for (const [k, v] of Object.entries(st.accounts)) {
+        const cleanKey = String(k || '').trim().toLowerCase();
+        if (!cleanKey || !v || typeof v !== 'object') continue;
+        out[cleanKey] = v;
+      }
+      return out;
+    };
+    const mapA = normAccounts(stateA);
+    const mapB = normAccounts(stateB);
+
+    const mergeSlot = (a, b) => {
+      if (!a) return b ? { ...b } : null;
+      if (!b) return { ...a };
+      const aReal = !a.estimated && !(Number(a.pendingEstimatedPp) > 0);
+      const bReal = !b.estimated && !(Number(b.pendingEstimatedPp) > 0);
+      if (aReal && !bReal && Number(a.pp || 0) >= Number(b.pp || 0) * 0.5) return { ...a };
+      if (bReal && !aReal && Number(b.pp || 0) >= Number(a.pp || 0) * 0.5) return { ...b };
+      const pickB = (Number(b.events || 0) > Number(a.events || 0))
+        || (Number(b.events || 0) === Number(a.events || 0) && Number(b.pp || 0) > Number(a.pp || 0));
+      const chosen = pickB ? b : a;
+      return {
+        pp: Number(Math.max(Number(a.pp) || 0, Number(b.pp) || 0).toFixed(6)),
+        events: Math.max(Number(a.events) || 0, Number(b.events) || 0),
+        estimated: Boolean(a.estimated && b.estimated),
+        ...(Number(chosen.pendingEstimatedPp) > 0 && a.estimated && b.estimated
+          ? { pendingEstimatedPp: Number(chosen.pendingEstimatedPp) }
+          : {})
+      };
+    };
+
+    const mergeCheckpoints = (listA, listB) => {
+      const combined = [...(Array.isArray(listA) ? listA : []), ...(Array.isArray(listB) ? listB : [])]
+        .filter(p => p && isFiniteNum(p.t))
+        .map(p => ({
+          t: Math.round(Number(p.t)),
+          tokens: isFiniteNum(p.tokens) ? Number(p.tokens) : null,
+          q5: isFiniteNum(p.q5) ? Number(p.q5) : null,
+          q7: isFiniteNum(p.q7) ? Number(p.q7) : null
+        }))
+        .sort((x, y) => x.t - y.t);
+      const out = [];
+      for (const cp of combined) {
+        const last = out[out.length - 1];
+        if (last && Math.abs(cp.t - last.t) < 60000) {
+          out[out.length - 1] = {
+            t: Math.max(last.t, cp.t),
+            tokens: cp.tokens !== null ? (last.tokens !== null ? Math.max(last.tokens, cp.tokens) : cp.tokens) : last.tokens,
+            q5: cp.q5 !== null ? (last.q5 !== null ? Math.max(last.q5, cp.q5) : cp.q5) : last.q5,
+            q7: cp.q7 !== null ? (last.q7 !== null ? Math.max(last.q7, cp.q7) : cp.q7) : last.q7
+          };
+        } else {
+          out.push(cp);
+        }
+      }
+      if (out.length > MAX_CHECKPOINTS_PER_DAY) {
+        return [out[0], ...out.slice(out.length - (MAX_CHECKPOINTS_PER_DAY - 1))];
+      }
+      return out;
+    };
+
+    for (const acctKey of new Set([...Object.keys(mapA), ...Object.keys(mapB)])) {
+      const a = mapA[acctKey] || { last: {}, days: {} };
+      const b = mapB[acctKey] || { last: {}, days: {} };
+      const nextAcct = { last: {}, days: {} };
+      for (const slotKey of new Set([...Object.keys(a.last || {}), ...Object.keys(b.last || {})])) {
+        const la = a.last?.[slotKey];
+        const lb = b.last?.[slotKey];
+        if (!la) nextAcct.last[slotKey] = { ...lb };
+        else if (!lb) nextAcct.last[slotKey] = { ...la };
+        else nextAcct.last[slotKey] = Number(lb.ts || 0) >= Number(la.ts || 0) ? { ...lb } : { ...la };
+      }
+      for (const dk of new Set([...Object.keys(a.days || {}), ...Object.keys(b.days || {})])) {
+        const da = a.days?.[dk];
+        const db = b.days?.[dk];
+        if (!da) { nextAcct.days[dk] = JSON.parse(JSON.stringify(db)); continue; }
+        if (!db) { nextAcct.days[dk] = JSON.parse(JSON.stringify(da)); continue; }
+        const quota = {};
+        for (const pk of new Set([...Object.keys(da.quota || {}), ...Object.keys(db.quota || {})])) {
+          quota[pk] = {};
+          for (const wk of WINDOWS) {
+            const slot = mergeSlot(da.quota?.[pk]?.[wk], db.quota?.[pk]?.[wk]);
+            if (slot) quota[pk][wk] = slot;
+          }
+          if (!Object.keys(quota[pk]).length) delete quota[pk];
+        }
+        let anyEst = false;
+        for (const wins of Object.values(quota)) {
+          for (const s of Object.values(wins)) {
+            if (s && s.estimated) { anyEst = true; break; }
+          }
+          if (anyEst) break;
+        }
+        const firstTsVals = [da.firstTs, db.firstTs].filter(isFiniteNum).map(Number).filter(v => v > 0);
+        nextAcct.days[dk] = {
+          quota,
+          estimated: anyEst,
+          samples: Math.max(Number(da.samples) || 0, Number(db.samples) || 0),
+          ...(firstTsVals.length ? { firstTs: Math.min(...firstTsVals) } : {}),
+          checkpoints: mergeCheckpoints(da.checkpoints, db.checkpoints)
+        };
+      }
+      merged.accounts[acctKey] = nextAcct;
+    }
+    pruneOldDays(merged, nowMs);
+    return merged;
+  }
+
+  function hasNonEmptySparseBuckets(buckets) {
+    if (!buckets || typeof buckets !== 'object') return false;
+    for (const v of Object.values(buckets)) {
+      if (isFiniteNum(v) && Number(v) > 0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 累加稀疏分时桶（支持 1 分钟或 5 分钟粒度）在当天经过毫秒数 todMs 之前的累计值；
+   * 完整经过的桶全量计入，当前所在桶按已过比例平滑插值，严格单调且绝不透支未来时刻。
+   */
+  function sumSparseBucketsUpTo(buckets, todMs, bucketMinutes = 1) {
+    if (!buckets || typeof buckets !== 'object') return 0;
+    const stepMs = Math.max(1, Number(bucketMinutes) || 1) * 60000;
+    const clampedTod = Math.max(0, Math.min(86400000, Number(todMs) || 0));
+    const exactIdx = clampedTod / stepMs;
+    const curIdx = Math.floor(exactIdx);
+    const partial = clampedTod >= 86400000 - 1000 ? 1 : (exactIdx - curIdx);
+    let sum = 0;
+    for (const [k, rawVal] of Object.entries(buckets)) {
+      const idx = Number(k);
+      const val = Number(rawVal);
+      if (!Number.isInteger(idx) || idx < 0 || !Number.isFinite(val) || val <= 0) continue;
+      if (idx < curIdx) sum += val;
+      else if (idx === curIdx && partial > 0) sum += val * partial;
+    }
+    return sum;
+  }
+
+  function sumAllSparseBuckets(buckets) {
+    if (!buckets || typeof buckets !== 'object') return 0;
+    let sum = 0;
+    for (const rawVal of Object.values(buckets)) {
+      const val = Number(rawVal);
+      if (Number.isFinite(val) && val > 0) sum += val;
+    }
+    return sum;
+  }
+
   const ratio = (tokens, pp) => (Number.isFinite(tokens) && Number.isFinite(pp) && pp > 0.05 ? tokens / pp : null);
   const diff = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? a - b : null);
 
   /**
    * 生成今日 / 昨日同时刻 / 昨日全天对比。
    * tokensByDay：账本 dailyMap（{ 'YYYY-MM-DD': { input, cache, output, total } }）
+   * options.intradayBackfill：后端权威账本与任务历史的 1 分钟 / 5 分钟稀疏分时回填
    */
   function buildDailyComparison(state, accountKey, nowMs, tokensByDay = {}, options = {}) {
     const tzOffsetMinutes = isFiniteNum(options?.tzOffsetMinutes) ? Number(options.tzOffsetMinutes) : null;
@@ -287,16 +446,79 @@
     const todayTokens = tokToday && isFiniteNum(tokToday.total)
       ? Number(tokToday.total)
       : (tokToday ? (Number(tokToday.input || 0) + todayCacheWrite + Number(tokToday.cache || 0) + Number(tokToday.output || 0)) : 0);
-    const q5 = sumQuota(todayRec, '5h');
-    const q7 = sumQuota(todayRec, 'weekly');
-    const ySameTok = valueAtTimeOfDay(yRec?.checkpoints, 'tokens', tod);
-    const ySame5 = valueAtTimeOfDay(yRec?.checkpoints, 'q5', tod);
-    const ySame7 = valueAtTimeOfDay(yRec?.checkpoints, 'q7', tod);
-    const yFull5 = sumQuota(yRec, '5h');
-    const yFull7 = sumQuota(yRec, 'weekly');
+
+    const rawBf = options?.intradayBackfill && typeof options.intradayBackfill === 'object'
+      ? options.intradayBackfill
+      : null;
+    const bf = rawBf && (!rawBf.yesterdayKey || rawBf.yesterdayKey === yKey) ? rawBf : null;
+    const bfBucketMinutes = bf
+      ? (isFiniteNum(bf.bucketMinutes) ? Number(bf.bucketMinutes) : (bf.yesterdayTokenBuckets1m ? 1 : 5))
+      : 1;
+    const yTokBuckets = bf ? (bf.yesterdayTokenBuckets1m || bf.yesterdayTokenBuckets5m || null) : null;
+    const tQ5Buckets = bf ? (bf.todayQuota5hBuckets1m || bf.todayQuota5hBuckets5m || null) : null;
+    const tQ7Buckets = bf ? (bf.todayQuota7dBuckets1m || bf.todayQuota7dBuckets5m || null) : null;
+    const yQ5Buckets = bf ? (bf.yesterdayQuota5hBuckets1m || bf.yesterdayQuota5hBuckets5m || null) : null;
+    const yQ7Buckets = bf ? (bf.yesterdayQuota7dBuckets1m || bf.yesterdayQuota7dBuckets5m || null) : null;
+    const hasYTokBuckets = hasNonEmptySparseBuckets(yTokBuckets);
+    const hasYQ5Buckets = hasNonEmptySparseBuckets(yQ5Buckets);
+    const hasYQ7Buckets = hasNonEmptySparseBuckets(yQ7Buckets);
+
+    const q5Live = sumQuota(todayRec, '5h');
+    const q7Live = sumQuota(todayRec, 'weekly');
+    const tQ5BackfillTotal = bf ? (isFiniteNum(bf.todayQuota5hTotal) ? Number(bf.todayQuota5hTotal) : sumAllSparseBuckets(tQ5Buckets)) : 0;
+    const tQ7BackfillTotal = bf ? (isFiniteNum(bf.todayQuota7dTotal) ? Number(bf.todayQuota7dTotal) : sumAllSparseBuckets(tQ7Buckets)) : 0;
+    const q5 = q5Live.pp !== null
+      ? q5Live
+      : (tQ5BackfillTotal > 0 ? { pp: Number(tQ5BackfillTotal.toFixed(4)), estimated: true } : q5Live);
+    const q7 = q7Live.pp !== null
+      ? q7Live
+      : (tQ7BackfillTotal > 0 ? { pp: Number(tQ7BackfillTotal.toFixed(4)), estimated: true } : q7Live);
+
     const yFullTokens = tokYFull
       ? (isFiniteNum(tokYFull.total) ? Number(tokYFull.total) : (Number(tokYFull.input || 0) + yCacheWrite + Number(tokYFull.cache || 0) + Number(tokYFull.output || 0)))
-      : null;
+      : (hasYTokBuckets ? Math.round(sumAllSparseBuckets(yTokBuckets)) : (bf?.hasHistoryBeforeToday ? 0 : null));
+
+    const yFull5Live = sumQuota(yRec, '5h');
+    const yFull7Live = sumQuota(yRec, 'weekly');
+    const yQ5BackfillTotal = bf ? (isFiniteNum(bf.yesterdayQuota5hTotal) ? Number(bf.yesterdayQuota5hTotal) : sumAllSparseBuckets(yQ5Buckets)) : 0;
+    const yQ7BackfillTotal = bf ? (isFiniteNum(bf.yesterdayQuota7dTotal) ? Number(bf.yesterdayQuota7dTotal) : sumAllSparseBuckets(yQ7Buckets)) : 0;
+    const yFull5 = yFull5Live.pp !== null
+      ? yFull5Live
+      : (yQ5BackfillTotal > 0
+        ? { pp: Number(yQ5BackfillTotal.toFixed(4)), estimated: true }
+        : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull5Live));
+    const yFull7 = yFull7Live.pp !== null
+      ? yFull7Live
+      : (yQ7BackfillTotal > 0
+        ? { pp: Number(yQ7BackfillTotal.toFixed(4)), estimated: true }
+        : (bf?.hasHistoryBeforeToday && yFullTokens === 0 ? { pp: 0, estimated: false } : yFull7Live));
+
+    let ySameTok = valueAtTimeOfDay(yRec?.checkpoints, 'tokens', tod);
+    if (bf) {
+      if (hasYTokBuckets) {
+        const val = sumSparseBucketsUpTo(yTokBuckets, tod, bfBucketMinutes);
+        ySameTok = { value: val, estimated: false };
+      } else if (bf.hasHistoryBeforeToday && (yFullTokens === 0 || yFullTokens === null)) {
+        ySameTok = { value: 0, estimated: false };
+      }
+    }
+
+    const resolveYesterdaySameQuota = (field, yBuckets, hasBuckets, yFullSlot) => {
+      const fromCp = valueAtTimeOfDay(yRec?.checkpoints, field, tod);
+      if (fromCp) return fromCp;
+      if (!bf) return null;
+      if (hasBuckets) {
+        return { value: Number(sumSparseBucketsUpTo(yBuckets, tod, bfBucketMinutes).toFixed(4)), estimated: true };
+      }
+      // 权威账本确认昨日在 tod 之前无任何消耗（且该账号已有历史或昨日已有后续检查点）→ 昨日同刻确凿为 0
+      if (ySameTok && ySameTok.value === 0 && (bf.hasHistoryBeforeToday || (yRec?.checkpoints?.length > 0) || yFullSlot.pp === 0)) {
+        return { value: 0, estimated: false };
+      }
+      return null;
+    };
+    const ySame5 = resolveYesterdaySameQuota('q5', yQ5Buckets, hasYQ5Buckets, yFull5);
+    const ySame7 = resolveYesterdaySameQuota('q7', yQ7Buckets, hasYQ7Buckets, yFull7);
+
     // 额度效率只用与额度记账同一时段的 Token：今日累计减去当天首个有效 Token 检查点时的累计（严防 null 被 Number(null) 误判为 0）
     const firstCp = (todayRec?.checkpoints || []).find(p => p && isFiniteNum(p.tokens));
     const tokensSinceTracked = firstCp ? Math.max(0, todayTokens - Number(firstCp.tokens)) : todayTokens;
@@ -383,6 +605,8 @@
     recordCheckpoint,
     valueAtTimeOfDay,
     pruneOldDays,
+    mergeStates,
+    sumSparseBucketsUpTo,
     buildDailyComparison,
     loadState,
     saveState

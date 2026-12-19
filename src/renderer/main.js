@@ -3494,6 +3494,7 @@
       '/token-history': 'tokenHistory',
       '/record-calls': 'recordCalls',
       '/record-task-quota': 'recordCalls',
+      '/sync-daily-usage-compare': 'settings',
       '/get-settings': 'settings',
       '/save-settings': 'settings',
       '/launch-cli': 'launchCli',
@@ -13916,6 +13917,18 @@
           max-width: none !important;
           overflow: visible !important;
         }
+        #composer-status-bar .csb-daily-pill .csb-text {
+          white-space: nowrap !important;
+          overflow: hidden !important;
+          text-overflow: ellipsis !important;
+          max-width: 260px !important;
+        }
+        #composer-status-bar[data-csb-width="narrow"] .csb-daily-pill .csb-text {
+          max-width: 170px !important;
+        }
+        #composer-status-bar[data-csb-width="tight"] .csb-daily-pill {
+          display: none !important;
+        }
         #composer-status-bar .csb-status-dot {
           display: inline-block !important;
           width: 5px !important;
@@ -14825,6 +14838,12 @@
         if (sid && typeof selectConversationScopeView === 'function') {
           selectConversationScopeView(sid);
         }
+        if (role === 'daily') {
+          if (typeof toggleCsbDailyCardForAnchor === 'function') {
+            toggleCsbDailyCardForAnchor(btn);
+          }
+          return;
+        }
         if (role === 'quota') showPanel('quota');
         else if (role === 'tokens') openRequestsLivePanel?.('badge-tokens', { toggleWhenSameAnchor: false });
         else if (role === 'speed') {
@@ -14868,11 +14887,56 @@
     ctxTxt.textContent = '--%';
     ctxBtn.appendChild(ctxTxt);
 
+    const dailyBtn = makeBtn('daily', 'csb-daily-pill');
+    dailyBtn.setAttribute('aria-haspopup', 'dialog');
+    dailyBtn.setAttribute('aria-expanded', 'false');
+    dailyBtn.setAttribute('aria-label', t('composer.daily.aria'));
+    dailyBtn.hidden = true;
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const calSvg = document.createElementNS ? document.createElementNS(svgNs, 'svg') : document.createElement('svg');
+    calSvg.setAttribute('class', 'csb-svg-icon');
+    calSvg.setAttribute('width', '12');
+    calSvg.setAttribute('height', '12');
+    calSvg.setAttribute('viewBox', '0 0 16 16');
+    calSvg.setAttribute('fill', 'none');
+    calSvg.setAttribute('stroke', 'currentColor');
+    calSvg.setAttribute('stroke-width', '1.6');
+    calSvg.setAttribute('stroke-linecap', 'round');
+    calSvg.setAttribute('aria-hidden', 'true');
+    const mkSvgEl = (tag, attrs) => {
+      const node = document.createElementNS ? document.createElementNS(svgNs, tag) : document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    };
+    calSvg.appendChild(mkSvgEl('rect', { x: '2.5', y: '3', width: '11', height: '10.5', rx: '2' }));
+    calSvg.appendChild(mkSvgEl('line', { x1: '2.5', y1: '6.5', x2: '13.5', y2: '6.5' }));
+    calSvg.appendChild(mkSvgEl('line', { x1: '5.5', y1: '1.8', x2: '5.5', y2: '4' }));
+    calSvg.appendChild(mkSvgEl('line', { x1: '10.5', y1: '1.8', x2: '10.5', y2: '4' }));
+    const dailyTxt = document.createElement('span');
+    dailyTxt.className = 'csb-text';
+    dailyTxt.setAttribute('data-csb-role', 'daily-text');
+    dailyTxt.textContent = '—';
+    dailyBtn.appendChild(calSvg);
+    dailyBtn.appendChild(dailyTxt);
+    dailyBtn.addEventListener('mouseenter', () => {
+      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn);
+    });
+    dailyBtn.addEventListener('mouseleave', () => {
+      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview();
+    });
+    dailyBtn.addEventListener('focus', () => {
+      if (typeof previewCsbDailyCardForAnchor === 'function') previewCsbDailyCardForAnchor(dailyBtn);
+    });
+    dailyBtn.addEventListener('blur', () => {
+      if (typeof leaveCsbDailyCardPreview === 'function') leaveCsbDailyCardPreview();
+    });
+
     bar.appendChild(statusBtn);
     bar.appendChild(sep1);
     bar.appendChild(speedBtn);
     bar.appendChild(sep2);
     bar.appendChild(ctxBtn);
+    bar.appendChild(dailyBtn);
     return bar;
   }
 
@@ -23336,6 +23400,22 @@
         quotaBtn.hidden = true;
       }
     }
+
+    // 每日对比胶囊同步至非焦点克隆底栏（账号级共享数据）
+    const cloneDailyBtn = bar.querySelector?.('[data-csb-group="daily"]');
+    const cloneDailyTxt = bar.querySelector?.('[data-csb-role="daily-text"]');
+    if (cloneDailyBtn && cloneDailyTxt) {
+      const mainDailyBtn = el('csb-group-daily');
+      const mainDailyTxt = el('csb-daily-text');
+      const nextText = mainDailyTxt?.textContent || '';
+      const visible = Boolean(mainDailyBtn && !mainDailyBtn.hidden && nextText && nextText !== '—');
+      cloneDailyBtn.hidden = !visible;
+      if (visible) {
+        if (cloneDailyTxt.textContent !== nextText) cloneDailyTxt.textContent = nextText;
+        const mainAria = mainDailyBtn.getAttribute?.('aria-label');
+        if (mainAria) setAttrIfChanged(cloneDailyBtn, 'aria-label', mainAria);
+      }
+    }
   }
 
   function renderComposerStatusBar() {
@@ -26159,9 +26239,11 @@
   const allCsbMiniCards = [miniCardSpeed, miniCardTokens, miniCardContext, miniCardQuota, miniCardDaily];
 
   let csbDailyPinned = false;
+  let csbDailyPinnedAnchor = null;
 
   const closeAllCsbMiniCards = () => {
     csbDailyPinned = false;
+    csbDailyPinnedAnchor = null;
     for (const mc of allCsbMiniCards) {
       if (!mc) continue;
       mc.hidden = true;
@@ -26189,6 +26271,11 @@
     csbContextBtn?.setAttribute?.('aria-expanded', 'false');
     csbQuotaBtn?.setAttribute?.('aria-expanded', 'false');
     csbDailyBtn?.setAttribute?.('aria-expanded', 'false');
+    try {
+      for (const btn of document.querySelectorAll?.('.ag-csb-pane-clone [data-csb-group="daily"]') || []) {
+        btn.setAttribute?.('aria-expanded', 'false');
+      }
+    } catch { }
     // 收起浮卡后恢复宿主层叠高度，避免长期顶在最上层挡住宿主弹层
     try {
       syncHostStackingElevation(Boolean(isAnyPanelOpen()
@@ -26259,7 +26346,7 @@
     } catch { return null; }
   };
 
-  const positionCsbMiniCard = (card, anchor) => {
+  const positionCsbMiniCard = (card, anchor, opts = {}) => {
     if (!card || !anchor || typeof anchor.getBoundingClientRect !== 'function') return;
     try {
       const rect = anchor.getBoundingClientRect();
@@ -26341,7 +26428,8 @@
       if (card.style) {
         card.style.display = '';
         card.style.visibility = '';
-        card.style.pointerEvents = 'none';
+        const allowInteractive = Boolean(opts?.interactive || (card === miniCardDaily && csbDailyPinned));
+        card.style.pointerEvents = allowInteractive ? 'auto' : 'none';
       }
       card.classList?.add?.('is-active');
     } catch { }
@@ -26413,7 +26501,7 @@
     } else if (type === 'daily') {
       if (!miniCardDaily) return;
       try { fillDailyUsageCard(); } catch { }
-      positionCsbMiniCard(miniCardDaily, anchor);
+      positionCsbMiniCard(miniCardDaily, anchor, { interactive: csbDailyPinned });
       anchor.setAttribute?.('aria-expanded', 'true');
     } else if (type === 'quota') {
       const card = miniCardQuota;
@@ -26585,41 +26673,53 @@
     });
   }
 
+  function previewCsbDailyCardForAnchor(anchor) {
+    if (!anchor || csbDailyPinned) return;
+    updateAndShowCsbMiniCard('daily', anchor);
+  }
+  function leaveCsbDailyCardPreview() {
+    if (!csbDailyPinned) closeAllCsbMiniCards();
+  }
+  function toggleCsbDailyCardForAnchor(anchor) {
+    const targetAnchor = anchor || csbDailyBtn;
+    if (!targetAnchor) return;
+    const open = miniCardDaily && !miniCardDaily.hidden;
+    if (csbDailyPinned && open && csbDailyPinnedAnchor === targetAnchor) {
+      closeAllCsbMiniCards();
+      return;
+    }
+    updateAndShowCsbMiniCard('daily', targetAnchor);
+    csbDailyPinned = true;
+    csbDailyPinnedAnchor = targetAnchor;
+    if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
+    // 每次点击固定打开时立即刷新展示；若额度快照缺失或距上次成功刷新超过 30 秒则静默触发一次宿主缓存同步
+    const lastSuccessMs = Number(quotaState?.lastSuccessAtMs || quotaState?.snapshot?.fetchedAtMs || 0);
+    const quotaStale = !quotaState?.snapshot || !lastSuccessMs || (Date.now() - lastSuccessMs > 30000);
+    if (quotaStale && !quotaInFlightEntry) {
+      void syncQuotaFromHost(false, {
+        manual: false,
+        silent: true,
+        source: 'cache_sync',
+        _allowDisabledHostCacheSync: true
+      }).then(() => {
+        try { renderDailyUsagePill(); } catch { }
+        if (csbDailyPinned && miniCardDaily && !miniCardDaily.hidden) {
+          try { fillDailyUsageCard(); } catch { }
+          try { positionCsbMiniCard(miniCardDaily, csbDailyPinnedAnchor || targetAnchor, { interactive: true }); } catch { }
+        }
+      }).catch(() => { });
+    }
+  }
+
   if (csbDailyBtn) {
     csbDailyBtn.title = '';
-    csbDailyBtn.addEventListener('mouseenter', () => {
-      if (!csbDailyPinned) updateAndShowCsbMiniCard('daily', csbDailyBtn);
-    });
-    csbDailyBtn.addEventListener('mouseleave', () => {
-      if (!csbDailyPinned) closeAllCsbMiniCards();
-    });
-    csbDailyBtn.addEventListener('focus', () => {
-      if (!csbDailyPinned) updateAndShowCsbMiniCard('daily', csbDailyBtn);
-    });
-    csbDailyBtn.addEventListener('blur', () => {
-      if (!csbDailyPinned) closeAllCsbMiniCards();
-    });
+    csbDailyBtn.addEventListener('mouseenter', () => previewCsbDailyCardForAnchor(csbDailyBtn));
+    csbDailyBtn.addEventListener('mouseleave', leaveCsbDailyCardPreview);
+    csbDailyBtn.addEventListener('focus', () => previewCsbDailyCardForAnchor(csbDailyBtn));
+    csbDailyBtn.addEventListener('blur', leaveCsbDailyCardPreview);
     csbDailyBtn.addEventListener('click', (e) => {
       e?.stopPropagation?.();
-      const open = miniCardDaily && !miniCardDaily.hidden;
-      if (csbDailyPinned && open) {
-        closeAllCsbMiniCards();
-      } else {
-        updateAndShowCsbMiniCard('daily', csbDailyBtn);
-        csbDailyPinned = true;
-        if (!quotaState.snapshot && !quotaInFlightEntry) {
-          void syncQuotaFromHost(false, {
-            manual: false,
-            silent: true,
-            source: 'cache_sync',
-            _allowDisabledHostCacheSync: true
-          }).then(() => {
-            if (csbDailyPinned && miniCardDaily && !miniCardDaily.hidden) {
-              try { fillDailyUsageCard(); } catch { }
-            }
-          }).catch(() => { });
-        }
-      }
+      toggleCsbDailyCardForAnchor(csbDailyBtn);
     });
   }
 
@@ -26628,6 +26728,15 @@
     if (e?.key === 'Escape') closeAllCsbMiniCards();
   };
   const onCsbOutsideClick = (e) => {
+    if (csbDailyPinned && miniCardDaily && !miniCardDaily.hidden) {
+      const pathNodes = typeof e?.composedPath === 'function' ? e.composedPath() : [];
+      if (pathNodes.includes(miniCardDaily) || (e?.target && miniCardDaily.contains?.(e.target))) {
+        return;
+      }
+      if (csbDailyPinnedAnchor && (pathNodes.includes(csbDailyPinnedAnchor) || (e?.target && csbDailyPinnedAnchor.contains?.(e.target)))) {
+        return;
+      }
+    }
     closeAllCsbMiniCards();
   };
   if (typeof shadow?.addEventListener === 'function') {
@@ -39604,6 +39713,12 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
     ANTIGRAVITY_TOKEN_DATA.rawPayload = payload;
     ANTIGRAVITY_TOKEN_DATA.crossSessionInsights = payload.crossSessionInsights || null;
+    if (payload.dailyUsageCompareServerState) {
+      try { hydrateDailyUsageFromServerState(payload.dailyUsageCompareServerState); } catch { }
+    } else {
+      try { renderDailyUsagePill(); } catch { }
+      try { if (miniCardDaily && !miniCardDaily.hidden) fillDailyUsageCard(); } catch { }
+    }
     try { sidebarStatusCtrl?.refresh?.(); } catch { }
     syncTokenAccountFilterOptions(payload);
 
@@ -49262,9 +49377,15 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     return null;
   }
 
-  // 今日用量 / 昨日同时刻对比：额度快照逐次记账 + 盘中检查点，持久化在本机存储，按账号与本地自然日归属
+  // 今日用量 / 昨日同时刻对比：额度快照逐次记账 + 盘中检查点，双写本地 localStorage 与后端状态目录 daily_usage_compare_v1.json（防 Antigravity 2.x 随机端口重启清空）
   let dailyUsageState = null;
   let dailyUsageSaveTimer = null;
+  let dailyUsageBackendSyncTimer = null;
+  let dailyUsageLastBackendSyncAtMs = 0;
+  let dailyUsageServerHydrated = false;
+  let dailyUsageRefreshing = false;
+  const DAILY_USAGE_BACKEND_SYNC_INTERVAL_MS = 15000;
+
   function getDailyUsageMod() {
     return typeof AGDailyUsageCompare !== 'undefined' ? AGDailyUsageCompare : (globalThis.AGDailyUsageCompare || null);
   }
@@ -49274,46 +49395,170 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     if (!dailyUsageState) {
       dailyUsageState = mod.loadState(typeof localStorage !== 'undefined' ? localStorage : null);
       try { mod.pruneOldDays(dailyUsageState, Date.now()); } catch { }
+      if (!dailyUsageServerHydrated) {
+        dailyUsageServerHydrated = true;
+        void syncDailyUsageStateToBackend({ readOnly: true, force: true });
+      }
     }
     return dailyUsageState;
   }
-  function scheduleDailyUsageSave() {
-    if (dailyUsageSaveTimer) return;
-    dailyUsageSaveTimer = setTimeout(() => {
-      dailyUsageSaveTimer = null;
-      const mod = getDailyUsageMod();
-      if (mod && dailyUsageState) mod.saveState(typeof localStorage !== 'undefined' ? localStorage : null, dailyUsageState);
-    }, 1200);
+  function hydrateDailyUsageFromServerState(serverState) {
+    const mod = getDailyUsageMod();
+    if (!mod || !serverState || typeof serverState !== 'object' || !serverState.accounts) return false;
+    const localSt = getDailyUsageState() || mod.createEmptyState();
+    dailyUsageState = typeof mod.mergeStates === 'function'
+      ? mod.mergeStates(serverState, localSt, Date.now())
+      : localSt;
+    try { mod.saveState(typeof localStorage !== 'undefined' ? localStorage : null, dailyUsageState); } catch { }
+    try { renderDailyUsagePill(); } catch { }
+    try {
+      if (miniCardDaily && !miniCardDaily.hidden) {
+        fillDailyUsageCard();
+        if (csbDailyPinned && csbDailyPinnedAnchor) {
+          positionCsbMiniCard(miniCardDaily, csbDailyPinnedAnchor, { interactive: true });
+        }
+      }
+    } catch { }
+    return true;
+  }
+  async function syncDailyUsageStateToBackend({ force = false, readOnly = false } = {}) {
+    if (state.disposed) return null;
+    const mod = getDailyUsageMod();
+    if (!mod) return null;
+    const nowMs = Date.now();
+    if (!force && !readOnly && dailyUsageLastBackendSyncAtMs > 0 && (nowMs - dailyUsageLastBackendSyncAtMs) < DAILY_USAGE_BACKEND_SYNC_INTERVAL_MS) {
+      if (!dailyUsageBackendSyncTimer) {
+        const waitMs = Math.max(1000, DAILY_USAGE_BACKEND_SYNC_INTERVAL_MS - (nowMs - dailyUsageLastBackendSyncAtMs));
+        dailyUsageBackendSyncTimer = setTimeout(() => {
+          dailyUsageBackendSyncTimer = null;
+          void syncDailyUsageStateToBackend({ force: true, readOnly: false });
+        }, waitMs);
+      }
+      return null;
+    }
+    const ipcFn = typeof window !== 'undefined' && typeof window.contextMeterAPI?.syncDailyUsageCompare === 'function'
+      ? (payload) => window.contextMeterAPI.syncDailyUsageCompare(payload)
+      : null;
+    if (!ipcFn && !hasLiveRouteCapability('/sync-daily-usage-compare')) return null;
+    const body = readOnly
+      ? { readOnly: true, nowMs }
+      : { state: dailyUsageState || getDailyUsageState(), nowMs };
+    if (!readOnly) dailyUsageLastBackendSyncAtMs = nowMs;
+    try {
+      const { result } = await callBackendWithPriority({
+        ipcCall: ipcFn ? () => ipcFn(body) : null,
+        liveRoute: '/sync-daily-usage-compare',
+        liveBody: body
+      });
+      if (result && result.ok !== false && result.state && typeof result.state === 'object') {
+        hydrateDailyUsageFromServerState(result.state);
+      }
+      return result || null;
+    } catch {
+      return null;
+    }
+  }
+  function scheduleDailyUsageSave({ flushBackend = false } = {}) {
+    if (!dailyUsageSaveTimer) {
+      dailyUsageSaveTimer = setTimeout(() => {
+        dailyUsageSaveTimer = null;
+        const mod = getDailyUsageMod();
+        if (mod && dailyUsageState) {
+          mod.saveState(typeof localStorage !== 'undefined' ? localStorage : null, dailyUsageState);
+          void syncDailyUsageStateToBackend({ force: false, readOnly: false });
+        }
+      }, 1200);
+    }
+    if (flushBackend && dailyUsageState) {
+      void syncDailyUsageStateToBackend({ force: true, readOnly: false });
+    }
   }
   activeDisposers.add(() => {
     if (dailyUsageSaveTimer) { clearTimeout(dailyUsageSaveTimer); dailyUsageSaveTimer = null; }
+    if (dailyUsageBackendSyncTimer) { clearTimeout(dailyUsageBackendSyncTimer); dailyUsageBackendSyncTimer = null; }
     const mod = getDailyUsageMod();
-    if (mod && dailyUsageState) mod.saveState(typeof localStorage !== 'undefined' ? localStorage : null, dailyUsageState);
+    if (mod && dailyUsageState) {
+      mod.saveState(typeof localStorage !== 'undefined' ? localStorage : null, dailyUsageState);
+      void syncDailyUsageStateToBackend({ force: true, readOnly: false });
+    }
   });
+
+  function resolveDailyAccountLookup(accountKey) {
+    const rawPayload = ANTIGRAVITY_TOKEN_DATA?.rawPayload || null;
+    const usage = rawPayload?.usageByAccount || {};
+    const backfills = rawPayload?.dailyUsageBackfillByAccount || {};
+    const candidates = [];
+    const pushCand = (k) => {
+      const clean = typeof k === 'string' ? k.trim() : '';
+      if (clean && !candidates.includes(clean)) candidates.push(clean);
+      const low = clean.toLowerCase();
+      if (low && !candidates.includes(low)) candidates.push(low);
+    };
+    pushCand(accountKey);
+    const rawEmail = String(rawPayload?.currentAccountEmail || rawPayload?.planStatus?.email || quotaState?.email || '').trim().toLowerCase();
+    const acctLower = typeof accountKey === 'string' ? accountKey.trim().toLowerCase() : '';
+    // 当 quotaState.accountScopeKey 是邮箱、大小写差异或未哈希键时，自动映射到 rawPayload.accountScopeKey (acct_xxx)
+    if (rawPayload?.accountScopeKey && (!acctLower || acctLower === rawEmail || acctLower.includes('@') || acctLower === String(rawPayload.accountScopeKey).trim().toLowerCase())) {
+      pushCand(rawPayload.accountScopeKey);
+    }
+    const lookupInMap = (mapObj) => {
+      if (!mapObj || typeof mapObj !== 'object') return null;
+      for (const c of candidates) {
+        if (Object.prototype.hasOwnProperty.call(mapObj, c) && mapObj[c]) return { key: c, value: mapObj[c] };
+      }
+      const lowerSet = new Set(candidates.map(c => c.toLowerCase()));
+      for (const [k, v] of Object.entries(mapObj)) {
+        if (v && lowerSet.has(k.trim().toLowerCase())) return { key: k, value: v };
+      }
+      return null;
+    };
+    const usageHit = lookupInMap(usage);
+    const backfillHit = lookupInMap(backfills);
+    const resolvedKey = usageHit?.key || backfillHit?.key || (rawPayload?.accountScopeKey && acctLower && acctLower === rawEmail ? rawPayload.accountScopeKey : accountKey) || null;
+    return {
+      resolvedKey,
+      usageEntry: usageHit?.value || null,
+      intradayBackfill: usageHit?.value?.intradayBackfill || backfillHit?.value || null
+    };
+  }
   function resolveLedgerDailyMapForAccount(accountKey) {
     try {
-      const usage = ANTIGRAVITY_TOKEN_DATA?.rawPayload?.usageByAccount || {};
-      const acc = (accountKey && usage[accountKey]) || null;
-      return acc?.dailyMap || null;
+      return resolveDailyAccountLookup(accountKey).usageEntry?.dailyMap || null;
+    } catch { return null; }
+  }
+  function resolveIntradayBackfillForAccount(accountKey) {
+    try {
+      return resolveDailyAccountLookup(accountKey).intradayBackfill || null;
     } catch { return null; }
   }
   function ingestDailyUsageSnapshot(snap) {
     const mod = getDailyUsageMod();
     const st = getDailyUsageState();
     if (!mod || !st || !snap || !snap.accountScopeKey) return;
-    mod.applyQuotaSnapshot(st, snap);
-    const dm = resolveLedgerDailyMapForAccount(snap.accountScopeKey);
+    const lookup = resolveDailyAccountLookup(snap.accountScopeKey);
+    const canonicalKey = lookup.resolvedKey || snap.accountScopeKey;
+    const normSnap = canonicalKey === snap.accountScopeKey ? snap : { ...snap, accountScopeKey: canonicalKey };
+    mod.applyQuotaSnapshot(st, normSnap);
+    const dm = lookup.usageEntry?.dailyMap || null;
     const today = dm?.[mod.localDayKey(Date.now())] || null;
-    mod.recordCheckpoint(st, snap.accountScopeKey, Date.now(), { total: today ? Number(today.total || 0) : 0 });
+    mod.recordCheckpoint(st, canonicalKey, Date.now(), { total: today ? Number(today.total || 0) : 0 });
     scheduleDailyUsageSave();
     try { renderDailyUsagePill(); } catch { }
   }
   function computeDailyUsageComparison() {
     const mod = getDailyUsageMod();
     const st = getDailyUsageState();
-    const accountKey = quotaState?.accountScopeKey || ANTIGRAVITY_TOKEN_DATA?.rawPayload?.accountScopeKey || null;
-    if (!mod || !st || !accountKey) return null;
-    return mod.buildDailyComparison(st, accountKey, Date.now(), resolveLedgerDailyMapForAccount(accountKey) || {});
+    const rawKey = quotaState?.accountScopeKey || ANTIGRAVITY_TOKEN_DATA?.rawPayload?.accountScopeKey || null;
+    if (!mod || !st || !rawKey) return null;
+    const lookup = resolveDailyAccountLookup(rawKey);
+    const accountKey = lookup.resolvedKey || rawKey;
+    return mod.buildDailyComparison(
+      st,
+      accountKey,
+      Date.now(),
+      lookup.usageEntry?.dailyMap || {},
+      { intradayBackfill: lookup.intradayBackfill || null }
+    );
   }
   // 展示单位统一为 %（与回复尾标 / 悬停卡片的「5H −X% / 7D −X%」同口径）；内部仍按百分点差值计算，不改数据字段名
   const fmtDailyPp = (v, est) => (v == null || !Number.isFinite(Number(v)) ? '—' : `${est ? '≈' : ''}${Number(v) >= 10 ? Number(v).toFixed(0) : Number(v).toFixed(1).replace(/\.0$/, '')}%`);
@@ -49325,19 +49570,70 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const body = unit === 'pp' ? `${abs >= 10 ? abs.toFixed(0) : abs.toFixed(1).replace(/\.0$/, '')}%` : formatReqCompactTokens(abs);
     return `${n > 0 ? '↑' : '↓'}${body}`;
   };
+  function syncPaneCloneDailyPills(visible, text, ariaLabel) {
+    try {
+      if (typeof document?.querySelectorAll !== 'function') return;
+      for (const bar of document.querySelectorAll('.ag-csb-pane-clone')) {
+        const btn = bar.querySelector?.('[data-csb-group="daily"]');
+        const txt = bar.querySelector?.('[data-csb-role="daily-text"]');
+        if (!btn || !txt) continue;
+        btn.hidden = !visible;
+        if (visible) {
+          if (txt.textContent !== text) txt.textContent = text;
+          if (ariaLabel) setAttrIfChanged(btn, 'aria-label', ariaLabel);
+        }
+      }
+    } catch { }
+  }
   function renderDailyUsagePill() {
     const pill = el('csb-group-daily');
     const textEl = el('csb-daily-text');
     if (!pill || !textEl) return;
     const cmp = computeDailyUsageComparison();
-    if (!cmp) { pill.hidden = true; return; }
+    if (!cmp) {
+      pill.hidden = true;
+      syncPaneCloneDailyPills(false, '', '');
+      return;
+    }
     pill.hidden = false;
     const tokPart = `${t('composer.daily.today')} ${formatReqCompactTokens(cmp.today.tokens)}${cmp.delta.tokens != null ? ` ${fmtDailyDelta(cmp.delta.tokens, 'tok')}` : ''}`;
     const q5Part = `5H ${fmtDailyPp(cmp.today.q5, cmp.today.estimated)}${cmp.delta.q5 != null ? ` ${fmtDailyDelta(cmp.delta.q5)}` : ''}`;
     const q7Part = `7D ${fmtDailyPp(cmp.today.q7, cmp.today.estimated)}${cmp.delta.q7 != null ? ` ${fmtDailyDelta(cmp.delta.q7)}` : ''}`;
     const text = isolateRtlNumericSegments(`${tokPart} · ${q5Part} · ${q7Part}`);
     if (textEl.textContent !== text) textEl.textContent = text;
-    pill.setAttribute('aria-label', `${t('composer.daily.aria')} · ${text}`);
+    const aria = `${t('composer.daily.aria')} · ${text}`;
+    pill.setAttribute('aria-label', aria);
+    syncPaneCloneDailyPills(true, text, aria);
+  }
+  async function refreshDailyUsageCardNow(btnEl = null) {
+    if (dailyUsageRefreshing) return;
+    dailyUsageRefreshing = true;
+    if (btnEl?.classList) btnEl.classList.add('is-spinning');
+    try {
+      await Promise.allSettled([
+        syncDailyUsageStateToBackend({ force: true, readOnly: false }),
+        typeof fetchTokenHistory === 'function' ? fetchTokenHistory(true) : Promise.resolve(),
+        !quotaInFlightEntry ? syncQuotaFromHost(false, {
+          manual: false,
+          silent: true,
+          source: 'cache_sync',
+          _allowDisabledHostCacheSync: true
+        }) : Promise.resolve()
+      ]);
+    } catch { }
+    finally {
+      dailyUsageRefreshing = false;
+      if (btnEl?.classList) btnEl.classList.remove('is-spinning');
+      try { renderDailyUsagePill(); } catch { }
+      try {
+        if (miniCardDaily && !miniCardDaily.hidden) {
+          fillDailyUsageCard();
+          if (csbDailyPinned && csbDailyPinnedAnchor) {
+            positionCsbMiniCard(miniCardDaily, csbDailyPinnedAnchor, { interactive: true });
+          }
+        }
+      } catch { }
+    }
   }
   function fillDailyUsageCard() {
     const cmp = computeDailyUsageComparison();
@@ -49346,21 +49642,113 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     body.textContent = '';
     if (!cmp) { body.textContent = t('composer.daily.noAccount'); return; }
     const hhmm = (() => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; })();
+    const headRow = document.createElement('div');
+    headRow.className = 'csb-daily-head-row';
     const head = document.createElement('div');
     head.className = 'csb-daily-head';
     head.textContent = t('composer.daily.head', { time: hhmm });
-    body.appendChild(head);
+    headRow.appendChild(head);
+
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = `csb-daily-refresh-btn${dailyUsageRefreshing ? ' is-spinning' : ''}`;
+    refreshBtn.setAttribute('aria-label', t('quota.refresh.btn'));
+    refreshBtn.setAttribute('title', t('quota.refresh.btn'));
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const rSvg = document.createElementNS ? document.createElementNS(svgNs, 'svg') : document.createElement('svg');
+    rSvg.setAttribute('width', '11');
+    rSvg.setAttribute('height', '11');
+    rSvg.setAttribute('viewBox', '0 0 16 16');
+    rSvg.setAttribute('fill', 'none');
+    rSvg.setAttribute('stroke', 'currentColor');
+    rSvg.setAttribute('stroke-width', '1.6');
+    rSvg.setAttribute('stroke-linecap', 'round');
+    rSvg.setAttribute('stroke-linejoin', 'round');
+    rSvg.setAttribute('aria-hidden', 'true');
+    const mkPath = (d) => {
+      const p = document.createElementNS ? document.createElementNS(svgNs, 'path') : document.createElement('path');
+      p.setAttribute('d', d);
+      return p;
+    };
+    rSvg.appendChild(mkPath('M13.5 8a5.5 5.5 0 1 1-1.35-3.6'));
+    rSvg.appendChild(mkPath('M13.5 2.5v2.8h-2.8'));
+    refreshBtn.appendChild(rSvg);
+    refreshBtn.addEventListener('click', (ev) => {
+      ev?.stopPropagation?.();
+      void refreshDailyUsageCardNow(refreshBtn);
+    });
+    headRow.appendChild(refreshBtn);
+    body.appendChild(headRow);
+
     const table = document.createElement('div');
     table.className = 'csb-daily-grid';
     table.setAttribute('role', 'table');
     const cell = (txt, cls = '') => { const c = document.createElement('span'); c.className = `csb-daily-cell ${cls}`.trim(); c.setAttribute('role', 'cell'); c.textContent = txt; return c; };
     for (const h of ['', t('composer.daily.colToday'), t('composer.daily.colYSame'), t('composer.daily.colDiff')]) table.appendChild(cell(h, 'is-head'));
+
+    const deltaClass = (val, unit = 'pp') => {
+      if (val == null || !Number.isFinite(Number(val))) return 'is-delta-flat';
+      const n = Number(val);
+      if (Math.abs(n) < (unit === 'pp' ? 0.05 : 1)) return 'is-delta-flat';
+      return n > 0 ? 'is-delta-up' : 'is-delta-down';
+    };
+    const makeDualBars = (todayVal, yVal) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'csb-daily-bars';
+      wrap.setAttribute('aria-hidden', 'true');
+      const tNum = Number.isFinite(Number(todayVal)) && todayVal !== null ? Math.max(0, Number(todayVal)) : 0;
+      const yNum = Number.isFinite(Number(yVal)) && yVal !== null ? Math.max(0, Number(yVal)) : 0;
+      const maxV = Math.max(tNum, yNum, 0);
+      const tPct = maxV > 0 ? Math.max(tNum > 0 ? 4 : 0, Math.round((tNum / maxV) * 100)) : 0;
+      const yPct = maxV > 0 ? Math.max(yNum > 0 ? 4 : 0, Math.round((yNum / maxV) * 100)) : 0;
+      for (const [cls, pct] of [['is-today', tPct], ['is-yesterday', yPct]]) {
+        const track = document.createElement('div');
+        track.className = 'csb-daily-bar-track';
+        const fill = document.createElement('div');
+        fill.className = `csb-daily-bar-fill ${cls}`;
+        fill.style.width = `${pct}%`;
+        track.appendChild(fill);
+        wrap.appendChild(track);
+      }
+      return wrap;
+    };
+
     const rows = [
-      [t('composer.daily.rowTokens'), formatReqCompactTokens(cmp.today.tokens), cmp.yesterdaySameTime.tokens != null ? `${cmp.yesterdaySameTime.estimated ? '≈' : ''}${formatReqCompactTokens(cmp.yesterdaySameTime.tokens)}` : '—', fmtDailyDelta(cmp.delta.tokens, 'tok') || '—'],
-      [t('composer.daily.row5h'), fmtDailyPp(cmp.today.q5, cmp.today.estimated), fmtDailyPp(cmp.yesterdaySameTime.q5, cmp.yesterdaySameTime.estimated), fmtDailyDelta(cmp.delta.q5) || '—'],
-      [t('composer.daily.row7d'), fmtDailyPp(cmp.today.q7, cmp.today.estimated), fmtDailyPp(cmp.yesterdaySameTime.q7, cmp.yesterdaySameTime.estimated), fmtDailyDelta(cmp.delta.q7) || '—']
+      {
+        label: t('composer.daily.rowTokens'),
+        todayText: formatReqCompactTokens(cmp.today.tokens),
+        yText: cmp.yesterdaySameTime.tokens != null ? `${cmp.yesterdaySameTime.estimated ? '≈' : ''}${formatReqCompactTokens(cmp.yesterdaySameTime.tokens)}` : '—',
+        diffText: fmtDailyDelta(cmp.delta.tokens, 'tok') || '—',
+        diffCls: deltaClass(cmp.delta.tokens, 'tok'),
+        todayNum: cmp.today.tokens,
+        yNum: cmp.yesterdaySameTime.tokens
+      },
+      {
+        label: t('composer.daily.row5h'),
+        todayText: fmtDailyPp(cmp.today.q5, cmp.today.estimated),
+        yText: fmtDailyPp(cmp.yesterdaySameTime.q5, cmp.yesterdaySameTime.estimated),
+        diffText: fmtDailyDelta(cmp.delta.q5) || '—',
+        diffCls: deltaClass(cmp.delta.q5, 'pp'),
+        todayNum: cmp.today.q5,
+        yNum: cmp.yesterdaySameTime.q5
+      },
+      {
+        label: t('composer.daily.row7d'),
+        todayText: fmtDailyPp(cmp.today.q7, cmp.today.estimated),
+        yText: fmtDailyPp(cmp.yesterdaySameTime.q7, cmp.yesterdaySameTime.estimated),
+        diffText: fmtDailyDelta(cmp.delta.q7) || '—',
+        diffCls: deltaClass(cmp.delta.q7, 'pp'),
+        todayNum: cmp.today.q7,
+        yNum: cmp.yesterdaySameTime.q7
+      }
     ];
-    for (const r of rows) r.forEach((v, i) => table.appendChild(cell(v, i === 0 ? 'is-label' : '')));
+    for (const r of rows) {
+      table.appendChild(cell(r.label, 'is-label'));
+      table.appendChild(cell(r.todayText));
+      table.appendChild(cell(r.yText));
+      table.appendChild(cell(r.diffText, r.diffCls));
+      table.appendChild(makeDualBars(r.todayNum, r.yNum));
+    }
     body.appendChild(table);
     const eff = (v) => (v == null ? '—' : formatReqCompactTokens(v));
     const lines = [
@@ -62003,13 +62391,17 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const prev = quotaState.accountScopeKey;
     const changed = Boolean(cleanNext && prev && cleanNext !== prev);
     if (changed || opts.forceRefresh) {
+      try { scheduleDailyUsageSave({ flushBackend: true }); } catch { }
       resetQuotaState({ clearAccountScope: true });
       if (cleanNext) quotaState.accountScopeKey = cleanNext;
+      try { renderDailyUsagePill(); } catch { }
+      try { if (miniCardDaily && !miniCardDaily.hidden) fillDailyUsageCard(); } catch { }
       if (!state.disposed) void syncQuotaFromHost(false, { silent: true, source: 'account_scope_switch', allowEmptyCacheOnAccountSwitch: true });
       return true;
     }
     if (cleanNext && !prev) {
       quotaState.accountScopeKey = cleanNext;
+      try { renderDailyUsagePill(); } catch { }
     }
     return false;
   }

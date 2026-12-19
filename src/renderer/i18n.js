@@ -854,7 +854,7 @@ const PANEL_I18N = {
   'turnFooter.openSidebar': { 'zh-CN': '打开上下文侧栏', 'zh-TW': '開啟上下文側欄', en: 'Open context sidebar' },
   'composer.daily.aria': { 'zh-CN': '今日用量与昨日同一时刻对比', 'zh-TW': '今日用量與昨日同一時刻對比', en: 'Today vs yesterday at this time' },
   'composer.daily.today': { 'zh-CN': '今日', 'zh-TW': '今日', en: 'Today' },
-  'composer.daily.head': { 'zh-CN': '今日用量 · 对比昨日同一时刻 {time}', 'zh-TW': '今日用量 · 對比昨日同一時刻 {time}', en: 'Today · vs yesterday at {time}' },
+  'composer.daily.head': { 'zh-CN': '今日 {time} 对比昨日 {time}', 'zh-TW': '今日 {time} 對比昨日 {time}', en: 'Today {time} vs yesterday {time}' },
   'composer.daily.colToday': { 'zh-CN': '今日', 'zh-TW': '今日', en: 'Today' },
   'composer.daily.colYSame': { 'zh-CN': '昨日同刻', 'zh-TW': '昨日同刻', en: 'Yday same time' },
   'composer.daily.colDiff': { 'zh-CN': '差值', 'zh-TW': '差值', en: 'Change' },
