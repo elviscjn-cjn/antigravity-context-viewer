@@ -14,6 +14,60 @@ const {
 
   const MODEL_SPRITE_RAW = /* @INSERT_MODEL_ICON_SPRITE */ '';
 
+  const LOCAL_HTTP_FALLBACK_KEY = 'sk-local-http';
+
+  function isValidIpv4Client(host) {
+    const parts = String(host || '').split('.');
+    if (parts.length !== 4) return false;
+    for (const p of parts) {
+      if (!/^\d{1,3}$/.test(p)) return false;
+      const n = Number(p);
+      if (n < 0 || n > 255) return false;
+    }
+    return true;
+  }
+
+  function classifyHttpHostClient(rawBaseUrl) {
+    try {
+      const u = new URL(String(rawBaseUrl || '').trim());
+      if (u.protocol !== 'http:' || u.username || u.password || u.search || u.hash) return 'none';
+      const rawHost = String(u.hostname || '').trim();
+      const clean = rawHost.replace(/^\[|\]$/g, '').toLowerCase();
+      if (!clean) return 'none';
+      if (
+        clean === 'localhost' ||
+        clean.endsWith('.localhost') ||
+        clean === '::1' ||
+        clean === '0:0:0:0:0:0:0:1' ||
+        clean === '0.0.0.0' ||
+        (isValidIpv4Client(clean) && clean.startsWith('127.'))
+      ) {
+        return 'loopback';
+      }
+      if (isValidIpv4Client(clean)) return 'ip_literal';
+      if (rawHost.startsWith('[') && rawHost.endsWith(']') && clean.includes(':') && /^[0-9a-f:.]+$/i.test(clean)) {
+        return 'ip_literal';
+      }
+      return 'other_http';
+    } catch {
+      return 'none';
+    }
+  }
+
+  function isAllowedLocalHttpClient(rawBaseUrl, allowLanHttp) {
+    const kind = classifyHttpHostClient(rawBaseUrl);
+    if (kind === 'loopback') return true;
+    return allowLanHttp === true && kind === 'ip_literal';
+  }
+
+  function hasReusableSavedKey(p) {
+    if (!p || p._unsaved) return false;
+    if (p._savedBaseUrl !== undefined && String(p.baseUrl || '') !== String(p._savedBaseUrl || '')) {
+      return false;
+    }
+    return true;
+  }
+
   const BRAND_PATTERNS = [
     ['deepseek', /(?:^|[\s/_.-])deepseek(?:[-_.:\s\d]|$)/i],
     ['claude', /(?:^|[\s/_.-])(?:claude|anthropic)(?:[-_.:\s\d]|$)/i],
@@ -547,6 +601,25 @@ const {
         color: var(--ag-ns-muted, rgba(154, 154, 166, 0.85));
         word-break: break-all;
       }
+      .ctx-ext-lan-http-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 4px;
+        padding: 6px 9px;
+        border-radius: 7px;
+        border: 1px solid var(--ag-ns-border, rgba(127, 127, 127, 0.16));
+        background: var(--ag-ns-card-bg, rgba(127, 127, 127, 0.04));
+        cursor: pointer;
+      }
+      .ctx-ext-lan-http-label {
+        font-size: 11.5px;
+        line-height: 1.35;
+        font-weight: 400;
+        color: var(--ag-ns-muted, rgba(154, 154, 166, 0.92));
+        user-select: none;
+      }
       .ctx-ext-toolbar {
         display: flex;
         align-items: center;
@@ -1013,7 +1086,14 @@ const {
       for (const preset of sortedPresets) {
         const existing = (draftConfig.providers || []).find((p) => p.preset === preset.preset);
         if (existing) {
-          result.push({ ...existing, _preset: preset, _key: preset.preset });
+          result.push({
+            ...existing,
+            allowLanHttp: existing.allowLanHttp === true,
+            _savedBaseUrl: existing.baseUrl,
+            _savedProtocol: existing.protocol,
+            _preset: preset,
+            _key: preset.preset
+          });
         } else {
           result.push({
             id: 'official_' + preset.preset,
@@ -1033,7 +1113,14 @@ const {
       }
       for (const p of (draftConfig.providers || [])) {
         if (!p.preset) {
-          result.push({ ...p, _preset: null, _key: p.id });
+          result.push({
+            ...p,
+            allowLanHttp: p.allowLanHttp === true,
+            _savedBaseUrl: p.baseUrl,
+            _savedProtocol: p.protocol,
+            _preset: null,
+            _key: p.id
+          });
         }
       }
       return result;
@@ -1423,6 +1510,7 @@ const {
         const baseInp = doc.createElement('input');
         baseInp.type = 'url';
         baseInp.className = 'ctx-ext-input';
+        baseInp.setAttribute('data-ext-field', 'base-url');
         baseInp.placeholder = 'https://api.example.com/v1';
         baseInp.value = cur.baseUrl || '';
         const endpointPreview = doc.createElement('div');
@@ -1433,13 +1521,52 @@ const {
           endpointPreview.textContent = clean ? `${clean}/${suffix}` : '';
         };
         updateEndpointText();
+
+        const lanHttpRow = doc.createElement('div');
+        lanHttpRow.className = 'ctx-ext-lan-http-row';
+        const lanHttpLbl = doc.createElement('span');
+        lanHttpLbl.className = 'ctx-ext-lan-http-label';
+        lanHttpLbl.textContent = trExt('sidecar.cm.allowLanHttp', null, 'Allow plaintext LAN HTTP');
+        const lanHttpSw = doc.createElement('button');
+        lanHttpSw.type = 'button';
+        lanHttpSw.id = 'ctx-ext-allow-lan-http';
+        lanHttpSw.className = 'ctx-ext-switch ctx-ext-switch-sm';
+        lanHttpSw.setAttribute('role', 'switch');
+        lanHttpSw.setAttribute('data-ext-field', 'allow-lan-http');
+        lanHttpSw.setAttribute('aria-checked', String(cur.allowLanHttp === true));
+        lanHttpSw.setAttribute('aria-label', lanHttpLbl.textContent);
+        const toggleLanHttp = () => {
+          cur.allowLanHttp = !(cur.allowLanHttp === true);
+          cur._userDisabledLanHttp = !cur.allowLanHttp;
+          lanHttpSw.setAttribute('aria-checked', String(cur.allowLanHttp === true));
+          markDirtyInPlace();
+        };
+        lanHttpSw.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          toggleLanHttp();
+        });
+        lanHttpRow.addEventListener('click', () => {
+          toggleLanHttp();
+        });
+        lanHttpRow.appendChild(lanHttpLbl);
+        lanHttpRow.appendChild(lanHttpSw);
+
         baseInp.addEventListener('input', () => {
           cur.baseUrl = baseInp.value.trim();
           updateEndpointText();
+          if (
+            !cur._userDisabledLanHttp &&
+            cur.allowLanHttp !== true &&
+            classifyHttpHostClient(cur.baseUrl) === 'ip_literal'
+          ) {
+            cur.allowLanHttp = true;
+            lanHttpSw.setAttribute('aria-checked', 'true');
+          }
           markDirtyInPlace();
         });
-        const baseWrap = makeField(trExt('extModels.field.baseUrl', null, 'API Base URL'), baseInp);
+        const baseWrap = makeField(trExt('extModels.field.baseUrl', null, 'API Base URL'), baseInp, false, true);
         baseWrap.appendChild(endpointPreview);
+        baseWrap.appendChild(lanHttpRow);
         grid.appendChild(baseWrap);
 
         const keyInp = doc.createElement('input');
@@ -1474,14 +1601,20 @@ const {
           detectState = { providerKey: cur._key, loading: true, query: '', entries: null, error: '' };
           render();
           try {
+            const effectiveAllowLan = cur.allowLanHttp === true;
+            const detectApiKey = cur.apiKey || (
+              !hasReusableSavedKey(cur) && isAllowedLocalHttpClient(cur.baseUrl, effectiveAllowLan)
+                ? LOCAL_HTTP_FALLBACK_KEY
+                : undefined
+            );
             const res = await callApi({
               detect: {
                 id: cur.id,
                 preset: cur.preset,
                 protocol: cur.protocol,
                 baseUrl: cur.baseUrl,
-                apiKey: cur.apiKey || undefined,
-                allowLanHttp: cur.allowLanHttp === true
+                apiKey: detectApiKey,
+                allowLanHttp: effectiveAllowLan
               }
             });
             if (!res?.ok) throw new Error(res?.error || trExt('extModels.err.detectFailed', null, 'Detection failed'));
@@ -2077,7 +2210,12 @@ const {
               }
               return out;
             });
-          if (p._unsaved && !p.apiKey && cleanModels.length === 0) continue;
+          const isLocalHttpAllowed = isAllowedLocalHttpClient(p.baseUrl, p.allowLanHttp === true);
+          const needsFallbackKey = !p.apiKey && !hasReusableSavedKey(p) && isLocalHttpAllowed && (
+            cleanModels.length > 0 || String(p.baseUrl || '').trim() !== String(p._preset?.baseUrl || '').trim()
+          );
+          const effectiveApiKey = p.apiKey || (needsFallbackKey ? LOCAL_HTTP_FALLBACK_KEY : '');
+          if (p._unsaved && !effectiveApiKey && cleanModels.length === 0) continue;
           const entry = {
             id: p.id,
             name: p.name,
@@ -2088,7 +2226,7 @@ const {
             models: cleanModels
           };
           if (p.preset) entry.preset = p.preset;
-          if (p.apiKey) entry.apiKey = p.apiKey;
+          if (effectiveApiKey) entry.apiKey = effectiveApiKey;
           providersToSave.push(entry);
         }
         // 防反直觉陷阱：若初始为关闭且用户未显式关闭总开关，却填了 API Key 或添加/启用了模型并点击应用，则自动一并开启总开关
