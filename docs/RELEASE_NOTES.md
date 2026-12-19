@@ -45,3 +45,18 @@
 - Antigravity UI localization is based on Antigravity-Chinese-Localization. Thanks to aabbWei and antigravity-cn-community contributors.
 
 </details>
+
+## v1.0.61 (2026-12-20)
+
+### 简体中文
+- 新增「使用情况和计费」全功能中心. 同时挂载于 Antigravity 设置页左侧导航栏与个人用量详细主页顶部页签. 涵盖概览与分析双视图. 5 小时与每周套餐限额同时展示下次重置倒计时及上次重置精确时刻. 提供近 30 天重置历史记录、近期套餐消耗走势、7 天与 30 天多维圆角堆叠柱状图、各重置周期消耗明细表以及本地聊天用量排行榜. 完整覆盖 21 国界面语言.
+- 修复 Antigravity v2.42.0 下 AI 接管操作内置浏览器期间右侧网页区域黑屏的问题 (#354). 工作区底色统一规则与全屏动态背景画布现已严格避让 `.browser-hole-ancestor` 与激活的 `[data-browser-hole]` 透明挖洞链路, 确保底层网页画面全程透出零黑屏.
+- 修复原生语音输入与输入框预测提示字重叠的问题. 补齐编辑器微任务级文本变更监听与麦克风录音态识别, 点击语音按钮或语音首字上屏瞬间预测字即刻 0 延迟清除.
+- 修复企业订阅账号在无个人重置窗口时底栏偶发显示 `7D 1%` 占位值的问题, 并在精简模式右侧上下文标题栏补充一键导出会话入口 (#161).
+
+### English
+- Added the full **Usage & Billing** center in both the Antigravity Settings sidebar and the Personal Usage Profile header tabs. Includes Overview and Analytics views, 5-hour and weekly quota bars displaying both next-reset countdowns and exact last-reset timestamps, a 30-day reset history journal, recent consumption trajectory, 7-day / 30-day rounded stacked bar charts (grouped by Interface, Model, Thinking Effort, or Token Breakdown), per-period consumption history, and a local chat usage leaderboard across all 21 UI locales.
+- Fixed right-pane built-in browser blackout while AI controls the browser on Antigravity v2.42.0 (#354). Workspace surface color rules and the full-viewport dynamic background canvas now preserve `.browser-hole-ancestor` transparency and punch an `evenodd` hole over active `[data-browser-hole]` bounds.
+- Fixed inline prediction ghost text overlapping with native voice dictation. Added microtask Lexical DOM mutation tracking and active microphone detection so predictions clear immediately (`0ms`) when voice input starts or emits its first character.
+- Filtered out `<= 1%` placeholder sentinel values on enterprise shared quota pools without individual reset buckets, and added a quick session export icon to the Compact right-pane Context header (#161).
+
