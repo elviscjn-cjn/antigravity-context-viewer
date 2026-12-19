@@ -1023,12 +1023,12 @@ function createHostSettingsController(deps = {}) {
         color: var(--foreground, var(--ag-hs-active-color, inherit)) !important;
       }
       [data-ag-cm-host-open="true"] {
-        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #181818)));
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, #181818));
         background-color: var(--ag-hs-surface) !important;
         overflow: hidden !important;
       }
       [data-ag-cm-host-open="true"][data-ag-cm-host-tone="light"] {
-        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
       }
       [data-ag-cm-host-open="true"] button.no-focus-ring,
       [data-ag-cm-host-open="true"] button[data-testid*="close" i],
@@ -1089,8 +1089,11 @@ function createHostSettingsController(deps = {}) {
       [data-ag-cm-host-open="true"] [data-ag-cm-right-pane="true"] > :not(#${PAGE_ID}):not(#${PAGE_COMPACT_ID}):not(#${PAGE_ACCOUNTS_ID}):not(#${PAGE_MODELS_ID}):not(#${PAGE_GLOW_ID}):not(#${PAGE_USAGE_BILLING_ID}):not(button):not([data-testid*="close"]):not([aria-label*="Close" i]):not([aria-label*="关闭"]):not([aria-label*="關閉"]) {
         display: none !important;
       }
-      :is(#${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}):is([data-theme="light"], [data-panel-tone="light"]) {
-        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
+      :is(#${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}) {
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, #181818));
+      }
+      :is(#${PAGE_ID}, #${PAGE_COMPACT_ID}, #${PAGE_ACCOUNTS_ID}, #${PAGE_MODELS_ID}, #${PAGE_USAGE_BILLING_ID}, #${PAGE_GLOW_ID}):is([data-theme="light"]:not([data-panel-tone="dark"]), [data-panel-tone="light"]) {
+        --ag-hs-surface: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
       }
       #${PAGE_ID}[hidden],
       #${PAGE_COMPACT_ID}[hidden],
@@ -2556,14 +2559,19 @@ function createHostSettingsController(deps = {}) {
     }
     const visiblePage = pages.find((n) => !n.hidden) || pages[0] || null;
     const isLightHostTone = Boolean(
-      visiblePage && (visiblePage.getAttribute?.('data-theme') === 'light' || visiblePage.getAttribute?.('data-panel-tone') === 'light')
+      (visiblePage?.getAttribute?.('data-panel-tone') || visiblePage?.getAttribute?.('data-theme')) === 'light'
     );
     const customPanelBg = String(
       visiblePage?.style?.getPropertyValue?.('--ag-custom-panel-bg')
       || (typeof document !== 'undefined' ? document.documentElement?.style?.getPropertyValue?.('--ag-custom-panel-bg') : '')
       || ''
     ).trim();
-    const sampledModalBg = sampleNativeHostModalSurfaceBg(isLightHostTone);
+    const themed = typeof document !== 'undefined' && document.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg');
+    const sampled = themed || sampleNativeHostModalSurfaceBg(isLightHostTone);
+    // A neutral surface must be explicit. Falling through to the host's
+    // --background here can put light-theme text on a dark-theme surface.
+    const useDefault = !themed && (!sampled || (typeof isStockHostSurface === 'function' && isStockHostSurface(sampled)));
+    const sampledModalBg = useDefault ? (isLightHostTone ? '#ffffff' : '#181818') : sampled;
     for (const p of pages) {
       if (!p?.style?.setProperty) continue;
       if (p === billingPage) {
@@ -2573,9 +2581,8 @@ function createHostSettingsController(deps = {}) {
           continue;
         }
       }
-      if (sampledModalBg && (!p.style.getPropertyValue?.('--ag-host-bg') || (sampledModalBg !== '#181818' && sampledModalBg !== '#ffffff'))) {
-        p.style.setProperty('--ag-host-bg', sampledModalBg);
-      }
+      // Let a page-local tone switch take effect before the next sync.
+      p.style.setProperty('--ag-host-bg', useDefault ? 'initial' : sampledModalBg);
     }
     for (const hostContainer of [activeModal, activeContentPane]) {
       if (!hostContainer) continue;
@@ -3538,30 +3545,30 @@ function createHostSettingsController(deps = {}) {
   function buildHostModelsPageCss() {
     return `
       :host {
-        --ag-ns-bg: var(--ag-host-bg, #18181b);
-        --ag-ns-card-bg: rgba(255, 255, 255, 0.035);
+        --ag-ns-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #18181b));
+        --ag-ns-card-bg: var(--ag-panel-card, rgba(255, 255, 255, 0.035));
         --ag-ns-inset-bg: rgba(255, 255, 255, 0.055);
         --ag-ns-border: rgba(255, 255, 255, 0.11);
-        --ag-ns-text: #ececef;
-        --ag-ns-muted: #9ca3af;
+        --ag-ns-text: var(--ag-host-fg, #ececef);
+        --ag-ns-muted: var(--ag-host-fg-muted, #9ca3af);
         --ag-ns-accent: var(--ag-host-accent, var(--primary, #3274f6));
-        --ag-text-primary: #ececef;
-        --ag-text-secondary: #d4d4d8;
-        --ag-text-muted: #9ca3af;
+        --ag-text-primary: var(--ag-host-fg, #ececef);
+        --ag-text-secondary: var(--ag-host-fg-secondary, #d4d4d8);
+        --ag-text-muted: var(--ag-host-fg-muted, #9ca3af);
         color-scheme: dark;
       }
-      :host([data-theme="light"]),
+      :host([data-theme="light"]:not([data-panel-tone="dark"])),
       :host([data-panel-tone="light"]) {
-        --ag-ns-bg: #ffffff;
-        --ag-ns-card-bg: #ffffff;
+        --ag-ns-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff));
+        --ag-ns-card-bg: var(--ag-panel-card, #ffffff);
         --ag-ns-inset-bg: #f4f5f8;
         --ag-ns-border: rgba(15, 23, 42, 0.13);
-        --ag-ns-text: #18181b;
-        --ag-ns-muted: #52525b;
+        --ag-ns-text: var(--ag-host-fg, #18181b);
+        --ag-ns-muted: var(--ag-host-fg-muted, #52525b);
         --ag-ns-accent: var(--ag-host-accent, var(--primary, #2563eb));
-        --ag-text-primary: #18181b;
-        --ag-text-secondary: #3f3f46;
-        --ag-text-muted: #52525b;
+        --ag-text-primary: var(--ag-host-fg, #18181b);
+        --ag-text-secondary: var(--ag-host-fg-secondary, #3f3f46);
+        --ag-text-muted: var(--ag-host-fg-muted, #52525b);
         color-scheme: light;
       }
       .ag-models-page {

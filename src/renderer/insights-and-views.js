@@ -927,6 +927,19 @@
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn {
       overflow-wrap: anywhere !important;
     }
+    #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="dark"],
+    #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="dark"] {
+      --foreground: var(--ag-host-fg, #ececef);
+      --card: var(--ag-host-card, #1f1f24);
+      --card-foreground: var(--foreground);
+      --popover: var(--card);
+      --popover-foreground: var(--foreground);
+      --secondary: rgba(255, 255, 255, 0.06);
+      --muted: rgba(255, 255, 255, 0.06);
+      --muted-foreground: var(--ag-host-fg-muted, #a1a1aa);
+      --border: var(--ag-host-border, rgba(255, 255, 255, 0.12));
+      --input: var(--border);
+    }
     /* 浅色宿主适配：整页级变量重映射，卡片、边框、次级文字与热力图空格全部跟随客户端浅色调与主题预设种子 */
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] {
@@ -937,7 +950,7 @@
       --popover-foreground: var(--ag-host-fg, #18181b);
       --secondary: rgba(0, 0, 0, 0.05);
       --muted: rgba(0, 0, 0, 0.05);
-      --muted-foreground: #64748b;
+      --muted-foreground: var(--ag-host-fg-muted, #52525b);
       --border: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       --input: var(--ag-host-border, rgba(0, 0, 0, 0.12));
       --ag-si-page-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
@@ -5738,6 +5751,18 @@
     function resolvePageLightTheme() {
       try {
         const de = doc?.documentElement;
+        const meter = doc?.getElementById?.('ag-context-meter');
+        const panelTone = meter?.getAttribute?.('data-panel-tone');
+        if (panelTone === 'light' || panelTone === 'dark') return panelTone === 'light';
+        const panelBg = de?.style?.getPropertyValue?.('--ag-custom-panel-bg');
+        if (panelBg && typeof prefersDarkPanelInk === 'function' && typeof normalizeHex === 'function') {
+          const bg = normalizeHex(panelBg);
+          if (bg) return prefersDarkPanelInk(bg);
+        }
+        const panelLum = panelBg ? parseCssLuminance(panelBg) : null;
+        if (panelLum != null) return panelLum > 0.35;
+        const meterMode = meter?.getAttribute?.('data-theme');
+        if (meterMode === 'light' || meterMode === 'dark') return meterMode === 'light';
         const body = doc?.body;
         const attr = String(de?.getAttribute?.('data-theme') || body?.getAttribute?.('data-theme') || '').toLowerCase();
         if (attr === 'light' || attr === 'dark') return attr === 'light';
@@ -5809,6 +5834,7 @@
       const nextVal = isLight ? 'light' : 'dark';
       if (pg.getAttribute?.('data-ag-page-theme') !== nextVal) {
         pg.setAttribute('data-ag-page-theme', nextVal);
+        if (pg === profileEl) pg.querySelector?.('.ag-ph-billing')?.setAttribute('data-theme', nextVal);
         if (pg === profileEl && profileHeatmapCtrl && typeof profileHeatmapCtrl.update === 'function') {
           try { profileHeatmapCtrl.update(undefined, { theme: nextVal }); } catch { }
         }
@@ -5894,6 +5920,9 @@
             if (!normColorFn && /^rgba\(/i.test(rawStr) && !/,\s*1\s*\)$/.test(rawStr)) return '';
             const candidate = normHex || rawStr;
             if (allowAnyTone) return candidate;
+            if (normHex && typeof isColorMatchingThemeTone === 'function') {
+              return isColorMatchingThemeTone(normHex, isLight) ? candidate : '';
+            }
             const lum = parseCssLuminance(candidate);
             const matchesTheme = lum == null ? true : (isLight ? lum > 0.35 : lum <= 0.55);
             return matchesTheme ? candidate : '';
@@ -5903,11 +5932,12 @@
             const customBgRaw = pg.style?.getPropertyValue?.('--ag-custom-panel-bg')
               || meterHostEl?.style?.getPropertyValue?.('--ag-custom-panel-bg')
               || doc?.documentElement?.style?.getPropertyValue?.('--ag-custom-panel-bg')
-              || (typeof win !== 'undefined' && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
+              || (!meterHostEl && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
               || '';
             const customBgResolved = resolveMatchedThemeColor(customBgRaw, true);
-            if (customBgResolved) {
-              pageBg = customBgResolved;
+            const themedBg = resolveMatchedThemeColor(doc?.documentElement?.style?.getPropertyValue?.('--ag-host-theme-bg'));
+            if (customBgResolved || themedBg) {
+              pageBg = customBgResolved || themedBg;
             } else {
               let sampledBg = '';
               if (typeof win?.getComputedStyle === 'function') {
@@ -9402,11 +9432,12 @@
         shell.replaceChildren(topbar, ctrlBar);
         const slot = doc.createElement('div');
         slot.className = 'ag-ph-billing';
+        slot.setAttribute('data-theme', profileEl.getAttribute('data-ag-page-theme') || (resolvePageLightTheme() ? 'light' : 'dark'));
         shell.appendChild(slot);
         profileEl.appendChild(shell);
         billingMount = billingCenter.mount(slot, {
           account: profileAccountScope,
-          light: () => profileEl?.dataset.theme === 'light',
+          light: () => profileEl?.getAttribute('data-ag-page-theme') === 'light',
           plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); },
           // 「打开聊天 ↗」：关闭个人用量主页覆盖层后跳转到对应会话
           openChat: (info) => {
@@ -10353,6 +10384,7 @@
       win?.addEventListener?.('pointercancel', onSashPointerEnd, true);
       win?.addEventListener?.('resize', onWindowResize);
       win?.addEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
+      win?.addEventListener?.('ag-host-theme-palette-change', onWindowResize);
       win?.addEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
       win?.addEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
       registerGlobalViewsBridge();
@@ -10682,6 +10714,7 @@
         win?.removeEventListener?.('pointercancel', onSashPointerEnd, true);
         win?.removeEventListener?.('resize', onWindowResize);
         win?.removeEventListener?.('ag-open-profile-home', onOpenProfileHomeEvent);
+        win?.removeEventListener?.('ag-host-theme-palette-change', onWindowResize);
         win?.removeEventListener?.('ag-open-context-details', onOpenContextDetailsEvent);
         win?.removeEventListener?.('ag-plan-material-change', onPlanMaterialChangeEvent);
         globalListenersBound = false;
@@ -10693,6 +10726,8 @@
       try { profileEl?.remove?.(); } catch { }
       try { hoverTipEl?.remove?.(); } catch { }
       try { sidebarResizeObserver?.disconnect?.(); } catch { }
+      try { pageThemeObserver?.disconnect?.(); } catch { }
+      pageThemeObserver = null;
       try { win?.clearTimeout?.(sidebarRepositionTimer); } catch { }
       sidebarResizeObserver = null;
       observedSidebarEl = null;

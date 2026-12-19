@@ -2528,9 +2528,7 @@
       const probeNodes = [
         document.querySelector('[data-testid="conversation-view"]'),
         document.querySelector('[data-testid="aux-pane-split"] > div:first-child'),
-        document.querySelector('main'),
-        document.body,
-        document.documentElement
+        document.querySelector('main')
       ].filter(Boolean);
       let sampled = '';
       const dynActive = Boolean(document.documentElement?.classList?.contains?.('ag-dynbg-active'));
@@ -2543,6 +2541,14 @@
           }
         }
       }
+      if (!dynActive && !sampled) {
+        sampled = host.style?.getPropertyValue?.('--ag-host-theme-bg')?.trim() || '';
+        for (const root of [document.body, document.documentElement]) {
+          if (sampled || !root) continue;
+          const bg = window.getComputedStyle(root)?.backgroundColor;
+          if (isValidOpaqueColor(bg)) sampled = bg.trim();
+        }
+      }
       if (!sampled) {
         const rootCssBg = String(window.getComputedStyle(document.documentElement)?.getPropertyValue?.('--background') || '').trim();
         if (isValidOpaqueColor(rootCssBg)) sampled = rootCssBg;
@@ -2551,11 +2557,19 @@
         const bodyBg = String(window.getComputedStyle(document.body)?.backgroundColor || '').trim();
         if (isValidOpaqueColor(bodyBg)) sampled = bodyBg;
       }
+      // The meter may be forced to the opposite theme, independently of
+      // the chat. Do not reuse a canvas on which its text is unreadable.
+      const fg = host.style?.getPropertyValue?.('--ag-host-fg');
+      if (sampled && fg && typeof computeContrastRatio === 'function'
+          && computeContrastRatio(normalizeHex(sampled), fg) < 4.5) sampled = '';
       if (sampled) {
         setStylePropIfChanged(host, '--ag-host-chat-bg', sampled);
         if (document.documentElement?.style) {
           setStylePropIfChanged(document.documentElement, '--ag-host-chat-bg', sampled);
         }
+      } else {
+        host.style?.removeProperty?.('--ag-host-chat-bg');
+        document.documentElement?.style?.removeProperty?.('--ag-host-chat-bg');
       }
       if (dynActive) {
         setAttrIfChanged(host, 'data-dynbg-active', 'true');
@@ -2647,6 +2661,7 @@
     const toneAttr = host.getAttribute?.('data-panel-tone') || (themeAttr === 'light' ? 'light' : '');
     const copyVars = [
       '--ag-host-bg', '--ag-host-fg', '--ag-host-card', '--ag-host-border',
+      '--ag-host-fg-secondary', '--ag-host-fg-muted', '--ag-panel-card',
       '--ag-host-chat-bg', '--ag-host-accent', '--ag-accent',
       '--ag-host-font-family', '--ag-host-font-weight',
       '--ag-host-accent-fg', '--ag-host-accent-border', '--ag-host-accent-knob', '--ag-host-accent-text',
@@ -2662,7 +2677,11 @@
         else removeAttrIfPresent(target, 'data-theme');
         if (toneAttr) setAttrIfChanged(target, 'data-panel-tone', toneAttr);
         else removeAttrIfPresent(target, 'data-panel-tone');
+        const isSettingsPage = target.parentElement?.getAttribute?.('data-ag-cm-right-pane') === 'true';
         for (const vName of copyVars) {
+          // Settings inherit the modal's sampled surface, including its neutral
+          // fallback. Do not overwrite it on unrelated layout/typography syncs.
+          if (isSettingsPage && vName === '--ag-host-bg') continue;
           const val = host.style?.getPropertyValue?.(vName) || '';
           setStylePropIfChanged(target, vName, val);
         }
