@@ -34,6 +34,7 @@ function createHostSettingsController(deps = {}) {
     onVerifyRuntime = () => { },
     onOpenPluginPanel = () => { },
     onOpenProfileBilling = null,
+    onOpenChat = null,
     isProfileHomeEnabled = null,
     onOpenReleasePage = () => { },
     onCopyDiagnostics = null,
@@ -2680,7 +2681,9 @@ function createHostSettingsController(deps = {}) {
         billingMount = deps.usageBillingCenter.mount(billingPage, {
           plan: () => {
             if (!onOpenProfileBilling?.({ modal: activeModal })) activateHostPage({ page: 'settings', targetId: 'ag-ns-row-profile-home-enabled' });
-          }
+          },
+          // 「打开聊天 ↗」：先关闭设置弹窗，再由宿主切换到对应会话
+          openChat: (info) => onOpenChat?.(info, { modal: activeModal })
         });
       }
     }

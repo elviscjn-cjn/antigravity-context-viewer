@@ -23,6 +23,8 @@
   const SESSION_VIEW_KEYS = Object.freeze(['chat', 'trace', 'context', 'squad']);
   const HEATMAP_METRIC_KEYS = Object.freeze(['tokens', 'sessions', 'requests', 'cost']);
   const PROFILE_HEATMAP_MODES = Object.freeze(['daily', 'weekly', 'cumulative']);
+  // 顶栏刷新键前置圆形刷新箭头（点击时整圈旋转）
+  const AG_IV_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg>';
 
   function getPrimaryLeftSidebarToggleFinder() {
     if (typeof globalThis !== 'undefined' && typeof globalThis.__AG_FIND_LEFT_SIDEBAR_TOGGLE__ === 'function') {
@@ -1005,7 +1007,12 @@
     #${INSIGHTS_FULLPAGE_ID} .ag-ci-btn:hover {
       background: var(--muted, rgba(128, 128, 128, 0.2));
     }
-    #${INSIGHTS_FULLPAGE_ID} .ag-ci-filters {
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease;
+    }
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: scale(0.96); }
+    #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn svg { flex: none; transform-origin: 50% 50%; }
+    @media (prefers-reduced-motion: reduce) { #${INSIGHTS_FULLPAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: none; } }
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1970,6 +1977,12 @@
     #${PROFILE_HOME_PAGE_ID} .ag-ph-btn:hover {
       background: var(--secondary, rgba(128, 128, 128, 0.14));
     }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn {
+      transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 140ms ease;
+    }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: scale(0.96); }
+    #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn svg { flex: none; transform-origin: 50% 50%; }
+    @media (prefers-reduced-motion: reduce) { #${PROFILE_HOME_PAGE_ID} .ag-refresh-btn:active:not(:disabled) { transform: none; } }
     #${PROFILE_HOME_PAGE_ID} .ag-ph-hero {
       display: flex;
       flex-direction: column;
@@ -7112,9 +7125,10 @@
 
       const refreshBtn = doc.createElement('button');
       refreshBtn.type = 'button';
-      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet';
+      refreshBtn.className = 'ag-ci-btn ag-ci-btn-quiet ag-refresh-btn';
       refreshBtn.setAttribute('data-ag-ci-action', 'refresh');
-      refreshBtn.textContent = copy.refreshData;
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG + '<span></span>';
+      refreshBtn.lastChild.textContent = copy.refreshData;
       refreshBtn.addEventListener('click', () => {
         pageScrollMemory = pageEl?.scrollTop || 0;
         const doRefresh = () => new Promise((resolve) => {
@@ -7126,12 +7140,15 @@
         if (typeof runWithFeedback === 'function') {
           const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-          void runWithFeedback(refreshBtn, doRefresh, {
+          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
+            preserveChildren: true,
             loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
             successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
           });
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
         } else {
-          void doRefresh();
+          const plainPromise = doRefresh();
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
         }
       });
 
@@ -9162,9 +9179,10 @@
       topbar.className = 'ag-ph-topbar';
       const refreshBtn = doc.createElement('button');
       refreshBtn.type = 'button';
-      refreshBtn.className = 'ag-ph-btn';
+      refreshBtn.className = 'ag-ph-btn ag-refresh-btn';
       refreshBtn.setAttribute('data-ag-ph-action', 'refresh');
-      refreshBtn.textContent = copy.refreshData;
+      refreshBtn.innerHTML = AG_IV_REFRESH_SVG + '<span></span>';
+      refreshBtn.lastChild.textContent = copy.refreshData;
       refreshBtn.addEventListener('click', () => {
         const doRefresh = () => new Promise((resolve) => {
           triggerLedgerRefresh(() => {
@@ -9175,12 +9193,15 @@
         if (typeof runWithFeedback === 'function') {
           const cpCopyRef = typeof globalThis !== 'undefined' ? globalThis.__AGCompactRightPane?.getCopy?.(lang) : null;
           const tLangFb = typeof globalThis !== 'undefined' && typeof globalThis.__AG_T_FOR_LANG__ === 'function' ? globalThis.__AG_T_FOR_LANG__ : null;
-          void runWithFeedback(refreshBtn, doRefresh, {
+          const fbPromise = runWithFeedback(refreshBtn, doRefresh, {
+            preserveChildren: true,
             loadingText: cpCopyRef?.quotaRefreshing || (tLangFb ? tLangFb(lang, 'insightsDyn.refreshing') : 'Refreshing…'),
             successText: tLangFb ? tLangFb(lang, 'insightsDyn.refreshed') : 'Refreshed'
           });
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, fbPromise);
         } else {
-          void doRefresh();
+          const plainPromise = doRefresh();
+          globalThis.__agSpinRefreshIcon?.(refreshBtn, plainPromise);
         }
       });
       const backBtn = doc.createElement('button');
@@ -9382,7 +9403,13 @@
         billingMount = billingCenter.mount(slot, {
           account: profileAccountScope,
           light: () => profileEl?.dataset.theme === 'light',
-          plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); }
+          plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); },
+          // 「打开聊天 ↗」：关闭个人用量主页覆盖层后跳转到对应会话
+          openChat: (info) => {
+            if (typeof deps.onOpenChat === 'function') return deps.onOpenChat(info, {});
+            try { closeProfileHome({ viaNativeNav: false }); } catch { }
+            return deps.onOpenSession?.(info);
+          }
         });
         return;
       }

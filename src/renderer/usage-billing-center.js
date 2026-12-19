@@ -1,8 +1,14 @@
 // Shared by the settings shadow root and the personal usage page.
+// 使用情况和计费中心：设置页影子根与个人用量主页共用的同一套组件（1:1 对齐原版桌面端「使用情况和计费」）。
 function createUsageBillingCenter(deps) {
   const hour = 3600000, day = 24 * hour;
   const spans = { five: 5 * hour, week: 7 * day };
-  const colors = ['#56B2FF', '#F59B52', '#45C97A', '#C49CDB', '#DE7881', '#70C6C6'];
+  const colors = ['#5CAEFF', '#F59E56', '#6EE787', '#F472B6', '#A78BFA', '#34D399'];
+  const SKY = '#63B3FF', SKY_DIM = 'rgba(99,179,255,0.32)';
+  const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  const FEATURES = ['chat', 'subagent', 'memory', 'suggest', 'terminal', 'browser'];
+  const TRIGGERS = ['user', 'continue', 'memory', 'suggest'];
+  const TOOL_KEYS = ['file', 'terminal', 'browser', 'mcp'];
   const tr = key => deps.t('usageBilling.' + key);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -18,16 +24,58 @@ function createUsageBillingCenter(deps) {
   const amount = n => Number(n).toLocaleString(locale(), { maximumFractionDigits: 2 });
   const usd = n => n == null ? '—' : '$' + n.toFixed(n > 0 && n < .01 ? 5 : 2);
   const pct = (a, b) => b ? (a * 100 / b).toFixed(1) + '%' : '—';
+  // 占比文本：微小非零值显示 <0.1%
+  const share = (a, b) => {
+    if (!b) return '—';
+    const v = a * 100 / b;
+    return a > 0 && v < .1 ? '<0.1%' : v.toFixed(1) + '%';
+  };
+  const pctText = v => v == null || !Number.isFinite(v) ? '—' : v > 0 && v < .1 ? '<0.1%' : v.toFixed(1) + '%';
+  const dtf = (opts) => { try { return new Intl.DateTimeFormat(locale(), opts); } catch { return new Intl.DateTimeFormat('en', opts); } };
+  const monthDay = ms => dtf({ month: 'short', day: 'numeric' }).format(ms);
+  const monthDayTime = ms => dtf({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(ms);
+  const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '');
   const shift = (ms, n) => {
     const d = new Date(ms);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
   };
+  const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   function countdown(ms) {
     const minutes = Math.ceil(ms / 60000);
     const units = [[Math.floor(minutes / 1440), 'day'], [Math.floor(minutes / 60) % 24, 'hour'], [minutes % 60, 'minute']];
     return units.filter(([n]) => n).slice(0, 2).map(([n, unit]) =>
       new Intl.NumberFormat(locale(), { style: 'unit', unit, unitDisplay: 'short' }).format(n)
     ).join(locale().startsWith('zh') ? '' : ' ');
+  }
+
+  /**
+   * 刷新图标整圈旋转：首圈 560ms 强缓出，异步未完成时以线性整圈续转，完成后在整圈相位停稳归位。
+   * 即使 pending 10ms 即返回也保证转满一圈；返回在动画停稳后 resolve 的 Promise。
+   */
+  function spin(btn, pending) {
+    const svg = btn?.querySelector?.('svg');
+    let settled = false;
+    Promise.resolve(pending).catch(() => {}).then(() => { settled = true; });
+    btn?.classList?.add('is-spin-once');
+    return new Promise(resolve => {
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        btn?.classList?.remove('is-spin-once');
+        resolve();
+      };
+      if (!svg?.animate || reduced()) { Promise.resolve(pending).catch(() => {}).then(done); return; }
+      let turns = 0;
+      const turn = () => {
+        const a = svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+          { duration: turns ? 720 : 560, easing: turns ? 'linear' : EASE });
+        turns++;
+        a.onfinish = () => (settled || turns > 40 ? done() : turn());
+        a.oncancel = done;
+      };
+      turn();
+    });
   }
 
   function windows(snapshot, now) {
@@ -80,7 +128,7 @@ function createUsageBillingCenter(deps) {
     }
     // Verify older boundaries using per-account quota comparisons, even if this
     // window was closed when the reset was observed by the collector.
-    for (const iv of intervals) {
+    for (const iv of intervals || []) {
       if (iv.accountScopeKey !== scope || iv.endAtMs < oldest || iv.endAtMs > now) continue;
       for (const [windowKey, sample] of Object.entries(iv.bucketDeltas || {})) {
         const kind = windowKey === 'weekly' ? 'week' : windowKey === '5h' ? 'five' : null;
@@ -136,13 +184,30 @@ function createUsageBillingCenter(deps) {
     const titles = new Map((data.crossSessionInsights?.sessionArchives || []).map(s => [String(s.cascadeId).toLowerCase(), s.title]));
     const rows = [];
     for (const call of raw?.calls || []) {
-      const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact] = call;
+      const [ts, scope, session, model, level, pool, source, cache, input, output, cost, cacheWrite = 0, exact, tools, tps, feature] = call;
       if (!scopes.has(labels[scope])) continue;
       const id = labels[session], name = labels[model];
       const effort = (labels[level] + ' ' + name).replace(/_/g, ' ').match(/\b(xhigh|extra[ -]?high|high|medium|low)\b/i)?.[1]?.toLowerCase();
-      rows.push({ ts, id, title: titles.get(id.toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite, pool: labels[pool],
+      const src = ['cli', 'desktop', 'agent'][source];
+      // 工具计数：数组 = 逐类计数，0 = 采集端确认本次无工具调用，缺省 = 旧账本未知
+      const toolCounts = Array.isArray(tools) ? TOOL_KEYS.map((_, i) => Math.max(0, Number(tools[i]) || 0)) : tools === 0 ? [0, 0, 0, 0] : null;
+      const tagged = labels[feature];
+      // 功能归类：优先采集端标注；旧账本按子代理 / 终端 / 浏览器 / 记忆特征推断
+      const feat = FEATURES.includes(tagged) ? tagged : src === 'agent' ? 'subagent' : toolCounts?.[2] ? 'browser' :
+        toolCounts?.[1] ? 'terminal' : /memory|compact|rehydrat|summar/i.test(name || '') ? 'memory' :
+          /suggest|predict/i.test(name || '') ? 'suggest' : 'chat';
+      rows.push({ ts, id, title: titles.get(String(id).toLowerCase()), model: name, exact: labels[exact] || name, cacheWrite, pool: labels[pool],
         effort: effort?.startsWith('extra') ? 'xhigh' : effort === 'low' ? 'light' : effort || 'standard',
-        source: ['cli', 'desktop', 'agent'][source], cache, input, output, cost, tokens: cache + input + output, requests: 1 });
+        source: src, cache, input, output, cost, tokens: cache + input + output, requests: 1,
+        tools: toolCounts, tps: Number(tps) > 0 ? Number(tps) : null, feature: feat });
+    }
+    // 轮次发起方式：同一会话相隔 2 分钟以上的首个请求视为用户消息，其余为继续执行的任务
+    const last = new Map();
+    for (const r of [...rows].sort((a, b) => a.ts - b.ts)) {
+      const prev = last.get(r.id);
+      r.trigger = r.feature === 'memory' ? 'memory' : r.feature === 'suggest' ? 'suggest' :
+        prev == null || r.ts - prev > 120000 ? 'user' : 'continue';
+      last.set(r.id, r.ts);
     }
     return rows;
   }
@@ -177,26 +242,31 @@ function createUsageBillingCenter(deps) {
     return sum ? values.map(v => v * r.cost / sum) : [0, 0, 0, r.cost];
   }
 
+  const family = model => String(model || '—').replace(/[ (\-_]+(xhigh|high|low|medium|thinking)\)?$/i, '');
+  function groupKey(row, group) {
+    if (group === 'model') return family(row.model);
+    return row[group === 'surface' ? 'source' : group];
+  }
+
   function series(rows, state, now) {
     const { span, page, group, metric } = state;
     const start = shift(now, 1 - span * (page + 1));
     const end = shift(start, span);
     const days = Array.from({ length: span }, (_, i) => ({ ts: shift(start, i), values: new Map() }));
-    const keys = group === 'source' ? ['cli', 'desktop', 'agent'] : group === 'effort' ?
-      ['xhigh', 'high', 'medium', 'light', 'standard'] : group === 'parts' ? ['cache', 'input', 'output'] : [];
+    const keys = group === 'source' ? ['desktop', 'cli', 'agent'] : group === 'effort' ?
+      ['xhigh', 'high', 'medium', 'light', 'standard'] : group === 'parts' ? ['cache', 'input', 'output'] :
+        group === 'feature' ? FEATURES : group === 'trigger' ? TRIGGERS : [];
     const totals = new Map(keys.map(k => [k, 0]));
     for (const row of rows) {
       if (row.ts < start || row.ts >= end) continue;
       const d = days[Math.round((shift(row.ts, 0) - start) / day)];
+      if (!d) continue;
       const add = (key, value) => {
         d.values.set(key, (d.values.get(key) || 0) + value);
         totals.set(key, (totals.get(key) || 0) + value);
       };
       if (group === 'parts') parts(row, metric).forEach((v, i) => add(keys[i] || 'other', v));
-      else {
-        const family = row.model.replace(/[ (\-_]+(xhigh|high|low|medium|thinking)\)?$/i, '');
-        add(group === 'model' ? family : row[group], row[metric] || 0);
-      }
+      else add(groupKey(row, group), metric === 'cost' ? row.cost || 0 : row[metric] || 0);
     }
     return { days, totals, start, end, keys: [...totals.keys()] };
   }
@@ -211,107 +281,224 @@ function createUsageBillingCenter(deps) {
     });
   }
 
-
   const css = `
     .ub { --ink:var(--ag-host-fg,var(--foreground,#ececef)); --surface:var(--ag-host-bg,var(--ag-hs-surface,var(--background,#191919)));
-      --dim:color-mix(in srgb,var(--ink) 73%,var(--surface)); --line:color-mix(in srgb,var(--ink) 11%,transparent);
-      --fill:#ececef; --track:rgba(255,255,255,.10); --warn:#edaf65;
+      --dim:color-mix(in srgb,var(--ink) 62%,var(--surface)); --line:color-mix(in srgb,var(--ink) 11%,transparent);
+      --fill:#ececef; --track:rgba(255,255,255,.10); --warn:#edaf65; --ease:cubic-bezier(.23,1,.32,1);
+      --pill-bg:rgba(255,255,255,.06); --pill-bd:rgba(255,255,255,.10); --seg-bg:rgba(255,255,255,.05);
+      --thumb:rgba(255,255,255,.13); --thumb-shadow:0 1px 2px rgba(0,0,0,.28); --menu:#252528; --menu-bd:rgba(255,255,255,.10);
+      --menu-shadow:0 14px 36px rgba(0,0,0,.42),0 2px 8px rgba(0,0,0,.28); --hover:rgba(255,255,255,.06); --card:rgba(255,255,255,.025);
       color:var(--ink); background:var(--surface); font:400 14px/1.5 var(--ag-host-font-family,system-ui,sans-serif);
       font-variant-numeric:tabular-nums; max-width:960px; margin:auto; padding:30px 6% 56px; container-type:inline-size;
       overflow-wrap:anywhere; color-scheme:dark; }
     :host([data-theme=light]) .ub,:host([data-panel-tone=light]) .ub,.ub.light {
       --ink:var(--ag-host-fg,var(--foreground,#232329)); --surface:var(--ag-host-bg,var(--ag-hs-surface,var(--background,#fff)));
-      --fill:#292930; --track:rgba(0,0,0,.09); --warn:#b75622; color-scheme:light; }
+      --fill:#292930; --track:rgba(0,0,0,.09); --warn:#b75622; --pill-bg:rgba(0,0,0,.04); --pill-bd:rgba(0,0,0,.10);
+      --seg-bg:rgba(0,0,0,.05); --thumb:#fff; --thumb-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.06);
+      --menu:#FFFFFF; --menu-bd:rgba(0,0,0,.09); --menu-shadow:0 14px 36px rgba(0,0,0,.12),0 2px 8px rgba(0,0,0,.06);
+      --hover:rgba(0,0,0,.05); --card:rgba(0,0,0,.018); color-scheme:light; }
     .ub,.ub * {box-sizing:border-box;min-width:0}
     .ub h1,.ub h2,.ub p {margin:0;line-height:1.5;font-weight:450}
-    .ub h1 {font-size:26px;letter-spacing:-.02em}
-    .ub h2 {font-size:18px;font-weight:500}
-    .ub p,.ub small {font-size:13px;color:var(--dim);font-weight:400}
-    .ub section {margin-top:36px}
-    .ub button,.ub select {max-width:100%;min-height:32px;padding:5px 12px;border:0;border-radius:12px;
-      font:inherit;font-size:13px;color:inherit;background:color-mix(in srgb,var(--ink) 6%,transparent);cursor:pointer;
-      transition:transform 150ms cubic-bezier(.23,1,.32,1)}
-    .ub select {border:1px solid var(--line);max-width:min(100%,260px);text-overflow:ellipsis}
-    .ub option {background:var(--surface);color:var(--ink)}
-    .ub button:hover,.ub select:hover {background:var(--line)}
+    .ub h1 {font-size:26px;letter-spacing:-.02em;text-wrap:balance}
+    .ub h2 {font-size:18px;font-weight:500;text-wrap:balance}
+    .ub p,.ub small {font-size:13px;color:var(--dim);font-weight:400;text-wrap:pretty}
+    .ub section {margin-top:40px}
+    .ub button {max-width:100%;min-height:28px;padding:4px 10px;border:0;border-radius:12px;font:inherit;font-size:13px;
+      color:inherit;background:transparent;cursor:pointer;
+      transition:transform 150ms var(--ease),background-color 150ms ease,color 150ms ease,opacity 150ms ease}
     .ub button:active:not(:disabled){transform:scale(.97)}
-    .ub button:disabled {opacity:.35;cursor:default}
+    .ub button:disabled {opacity:.38;cursor:default}
     .ub :focus-visible {outline:2px solid var(--ink);outline-offset:2px}
     .ub .row,.ub .set {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .ub .row {justify-content:space-between}
-    .ub .tabs {margin:30px 0}
-    .ub .set {gap:3px}
-    .ub .set button,.ub .bare {background:transparent;color:var(--dim)}
-    .ub .set button[aria-pressed=true],.ub .bare:hover,.ub .set button:hover {background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
+    .ub .set {gap:8px}
+    .ub .tabs {margin:26px 0 8px}
     .ub .rule {border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
     .ub .grow {flex:1 1 200px}
-    .ub .notice {gap:14px;margin:34px 0 42px}
     .ub svg {flex:none;vertical-align:middle}
-    .ub .limits {background:color-mix(in srgb,var(--ink) 4%,transparent);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:12px}
-    .ub .limit+.limit {margin-top:23px}
-    .ub .meter {margin-top:7px;height:7px;border-radius:12px;background:var(--track);overflow:hidden}
-    .ub .meter i {display:block;background:var(--fill);height:100%}
-    .ub .limit button {padding:0 4px;min-height:26px}
-    .ub .mini {display:flex;align-items:end;gap:3px;height:74px;margin:18px 0 8px;border-bottom:1px solid var(--line)}
-    .ub .mini i {flex:1;background:var(--dim);border-radius:3px 3px 0 0}
-    .ub label {cursor:pointer;padding-block:7px}
-    .ub input {appearance:none;width:34px;height:20px;border-radius:12px;background:var(--dim);padding:3px;margin:0;cursor:pointer}
-    .ub input:checked {background:var(--ink)}
-    .ub input:before {content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--surface)}
-    .ub input:checked:before {margin-inline-start:auto}
-    .ub .chart {position:relative;direction:ltr;margin:26px 1.8% 0}
-    .ub canvas {display:block;width:100%;height:154px;cursor:crosshair}
-    .ub .tip {position:absolute;pointer-events:none;z-index:5;background:var(--surface);border:1px solid var(--line);
-      border-radius:12px;padding:12px;font-size:12px;width:min(310px,100%);box-shadow:0 5px 20px #0002}
-    .ub .legend {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px;margin-top:16px}
-    .ub .legend button {display:flex;gap:10px;text-align:start;align-items:stretch;padding:7px;background:transparent}
-    .ub .legend button:hover {background:var(--line)}
-    .ub .legend i {display:block;width:5px;flex:none;border-radius:5px}
-    .ub .legend span {display:block;font-size:18px;font-weight:500}
-    .ub .legend [aria-pressed=false] {text-decoration:line-through;opacity:.6}
-    .ub .tag {display:inline-block;background:var(--line);padding:1px 7px;border-radius:6px;font-size:12px;margin-inline:5px}
-    .ub .rank {display:grid;grid-template-columns:24px 1fr auto;align-items:center;gap:10px}
-    .ub .number {text-align:end}
-    .ub .rank .meter,.ub .cycle .meter {height:4px}
-    .ub .more {display:block;margin:18px auto}
-    @container (max-width:500px) {
-      .ub h1 {font-size:22px} .ub .limits {padding:12px}
-      .ub .rank {grid-template-columns:18px 1fr} .ub .number {grid-column:2;text-align:start}
-      .ub .legend {grid-template-columns:repeat(3,minmax(0,1fr))} .ub .legend button {padding:3px;gap:5px}
-      .ub .legend span {font-size:15px} .ub .notice svg {display:none}
+    .ub .pill {display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-height:32px;padding:0 14px;
+      border-radius:999px;background:var(--pill-bg);border:1px solid var(--pill-bd);white-space:nowrap}
+    .ub .bare {color:var(--dim)}
+    .ub .icon-btn {width:32px;height:32px;padding:0;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;color:var(--dim)}
+    .ub .icon-btn:active:not(:disabled){transform:scale(.93)}
+    @media (hover:hover) and (pointer:fine) {
+      .ub .pill:hover:not(:disabled),.ub .dd-trigger:hover {background:color-mix(in srgb,var(--ink) 10%,transparent)}
+      .ub .bare:hover:not(:disabled),.ub .icon-btn:hover:not(:disabled) {background:var(--hover);color:var(--ink)}
+      .ub .seg button:hover:not([aria-pressed=true]) {color:var(--ink)}
+      .ub .dd-opt:hover {background:var(--hover)}
+      .ub .lg:hover {background:var(--hover)}
+      .ub .chat-row:hover,.ub .cy-row:hover {background:var(--hover)}
+      .ub .chip:hover {background:var(--hover)}
     }
-    @media(prefers-reduced-motion:reduce){.ub button,.ub select{transition:none}.ub button:active:not(:disabled){transform:none}}
+    /* 分段胶囊 + 滑动药丸底块 */
+    .ub .seg {position:relative;display:inline-flex;align-items:center;padding:3px;border-radius:999px;background:var(--seg-bg);isolation:isolate}
+    .ub .seg button {position:relative;z-index:1;height:28px;min-height:28px;padding:0 13px;border-radius:999px;color:var(--dim);white-space:nowrap}
+    .ub .seg button[aria-pressed=true] {color:var(--ink)}
+    .ub .seg button:active:not(:disabled) {transform:scale(.96)}
+    .ub .ub-seg-thumb {position:absolute;z-index:0;left:0;top:3px;bottom:3px;width:0;border-radius:999px;background:var(--thumb);
+      box-shadow:var(--thumb-shadow);pointer-events:none;transition:transform 180ms var(--ease),width 180ms var(--ease)}
+    /* 自定义圆角下拉（替代原生 select） */
+    .ub .dd {position:relative;display:inline-block}
+    .ub .dd-trigger {display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;padding:0 10px 0 14px;border-radius:999px;
+      background:var(--pill-bg);border:1px solid var(--pill-bd);max-width:min(100%,280px)}
+    .ub .dd-trigger:active {transform:scale(.97)}
+    .ub .dd-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ub .dd-chev {color:var(--dim);transition:transform 160ms var(--ease)}
+    .ub .dd[data-open] .dd-chev {transform:rotate(180deg)}
+    .ub .dd-menu {position:absolute;z-index:40;top:calc(100% + 6px);right:0;min-width:max(100%,188px);max-width:min(320px,92cqw);
+      max-height:320px;overflow:auto;padding:6px;border-radius:16px;background:var(--menu);border:1px solid var(--menu-bd);
+      box-shadow:var(--menu-shadow);transform-origin:top right;opacity:0;transform:scale(.96);visibility:hidden;pointer-events:none;
+      transition:opacity 150ms var(--ease),transform 150ms var(--ease),visibility 0s linear 150ms}
+    .ub .dd[data-open] .dd-menu {opacity:1;transform:none;visibility:visible;pointer-events:auto;transition-delay:0s}
+    .ub .dd-opt {display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:34px;min-height:34px;
+      padding:0 10px;border-radius:10px;text-align:start;white-space:nowrap}
+    .ub .dd-opt span {overflow:hidden;text-overflow:ellipsis}
+    .ub .dd-opt:focus-visible {outline:none;background:var(--hover)}
+    .ub .dd-opt svg {opacity:0}
+    .ub .dd-opt[aria-selected=true] svg {opacity:1}
+    /* 统一账本横幅 + 刷新 */
+    .ub .notice {gap:14px;margin:30px 0 4px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+    .ub .sync {display:flex;align-items:center;gap:8px;margin-inline-start:auto}
+    .ub .refresh {width:32px;padding:0}
+    .ub .refresh:active:not(:disabled) {transform:scale(.94)}
+    .ub .refresh svg {transform-origin:50% 50%;transform-box:fill-box}
+    .ub .card {background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:12px}
+    .ub .limit+.limit {margin-top:22px}
+    .ub .limit .row+.row {margin-top:2px}
+    .ub .meter {margin-top:8px;height:7px;border-radius:12px;background:var(--track);overflow:hidden}
+    .ub .meter i {display:block;background:var(--fill);height:100%;border-radius:12px}
+    .ub .limit .bare {padding:0 6px;min-height:24px}
+    /* 最近的套餐用量 */
+    .ub .bh-read {margin-top:2px}
+    .ub .big {font-size:28px;font-weight:500;line-height:1.25;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+    .ub .bh-plot {position:relative;margin-top:10px}
+    .ub .bh-canvas {display:block;width:100%;height:168px;cursor:crosshair}
+    .ub .axis {margin-top:6px;flex-wrap:nowrap}
+    .ub .axis small {font-size:12px;white-space:nowrap}
+    .ub .bh-axis {padding-inline-end:40px}
+    .ub label {cursor:pointer;padding-block:7px}
+    .ub input {appearance:none;width:34px;height:20px;border-radius:12px;background:var(--dim);padding:3px;margin:0;cursor:pointer;
+      transition:background-color 150ms ease}
+    .ub input:checked {background:var(--ink)}
+    .ub input:before {content:"";display:block;width:14px;height:14px;border-radius:50%;background:var(--surface);transition:transform 200ms var(--ease)}
+    .ub input:checked:before {transform:translateX(14px)}
+    .ub .more {margin-top:14px}
+    .ub .hist-row {padding-block:10px}
+    /* 用量历史记录 */
+    .ub .toolbar {margin-top:16px}
+    .ub .datebar {margin-top:18px}
+    .ub .date-label {font-size:14px;font-variant-numeric:tabular-nums}
+    .ub .plot-wrap {overflow:hidden;direction:ltr}
+    .ub .ub-usage-plot {margin-top:12px}
+    .ub .st-canvas {display:block;width:100%;height:160px;cursor:crosshair}
+    .ub .legend {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px}
+    .ub .lg {display:flex;gap:10px;align-items:stretch;padding:8px 10px;border-radius:12px;text-align:start;min-height:52px}
+    .ub .lg.is-focus {background:var(--hover)}
+    .ub .lg i {display:block;width:4px;flex:none;border-radius:4px}
+    .ub .lg .name {display:block;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ub .lg .lg-pct {display:block;font-size:18px;font-weight:500;line-height:1.3}
+    .ub .lg[aria-pressed=false] {opacity:.45}
+    .ub .lg[aria-pressed=false] .name {text-decoration:line-through}
+    /* 聊天用量排行 */
+    .ub .chat-grid {display:grid;grid-template-columns:minmax(0,1fr) 112px 112px 104px;align-items:center;gap:8px}
+    .ub .chat-head {font-size:12px;color:var(--dim);padding:8px 10px 6px 36px;margin-top:14px}
+    .ub .chat-head span:not(:first-child),.ub .chat-row .num {text-align:end}
+    .ub .chat-row {width:100%;min-height:44px;padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start}
+    .ub .chat-row:active:not(:disabled) {transform:none;background:var(--hover)}
+    .ub .chat-row[aria-expanded=true] {background:color-mix(in srgb,var(--ink) 3%,transparent)}
+    .ub .chat-name {display:flex;align-items:center;gap:8px;min-width:0}
+    .ub .chat-name span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ub .chev-r {color:var(--dim);transition:transform 200ms var(--ease)}
+    .ub [aria-expanded=true] .chev-r {transform:rotate(90deg)}
+    .ub .chat-detail,.ub .cy-detail {margin:2px 10px 10px 36px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent)}
+    .ub .kv {display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px 12px;font-size:13px}
+    .ub .kv dt {color:var(--dim)}
+    .ub .kv dd {margin:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+    .ub .kv dd b {font-weight:400;color:var(--dim);margin-inline-start:6px}
+    .ub .open-chat {margin-top:12px;height:28px;min-height:28px;padding:0 12px}
+    /* 套餐用量历史 */
+    .ub .info {width:22px;height:22px;min-height:22px;padding:0;border-radius:999px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center}
+    .ub .lh-cols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:14px}
+    .ub .lh-head {display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:12px;color:var(--dim);padding:8px 10px 6px 32px}
+    .ub .cy-row {display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:44px;
+      padding:8px 10px;border-radius:0;border-top:1px solid var(--line);text-align:start}
+    .ub .cy-row:active:not(:disabled) {transform:none;background:var(--hover)}
+    .ub .cy-row small {display:block;font-size:12px}
+    .ub .cy-detail {margin:2px 0 10px 32px}
+    .ub .cy-item {display:flex;justify-content:space-between;gap:12px;font-size:13px;padding-block:3px}
+    .ub .cy-item span:last-child {color:var(--dim)}
+    /* 工具活动 / 消息 折线 */
+    .ub .lc {position:relative;margin-top:12px}
+    .ub .lc-canvas {display:block;width:100%;height:176px;cursor:crosshair}
+    .ub .lc-axis {padding-inline-start:30px}
+    .ub .tip {position:absolute;pointer-events:none;z-index:5;background:var(--menu);border:1px solid var(--menu-bd);
+      border-radius:12px;padding:10px 12px;font-size:12px;min-width:150px;max-width:min(260px,100%);box-shadow:var(--menu-shadow)}
+    .ub .tip .row {flex-wrap:nowrap;gap:14px}
+    .ub .tip i,.ub .chip i {display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px}
+    .ub .chips {display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:12px}
+    .ub .chip {display:inline-flex;align-items:center;height:28px;min-height:28px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--dim)}
+    .ub .chip[aria-pressed=false] {opacity:.42;text-decoration:line-through}
+    @container (max-width:640px) { .ub .lh-cols {grid-template-columns:minmax(0,1fr)} }
+    @container (max-width:560px) {
+      .ub h1 {font-size:22px} .ub .card {padding:12px}
+      .ub .chat-grid {grid-template-columns:minmax(0,1fr) 62px 62px 70px;gap:6px} .ub .chat-head {padding-inline-start:30px}
+      .ub .chat-detail {margin-inline-start:10px}
+      .ub .legend {grid-template-columns:repeat(3,minmax(0,1fr))} .ub .lg {padding:6px;gap:6px}
+      .ub .lg .lg-pct {font-size:15px} .ub .notice svg.gauge {display:none}
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .ub button,.ub .ub-seg-thumb,.ub .dd-menu,.ub .dd-chev,.ub .chev-r,.ub input,.ub input:before {transition:none}
+      .ub button:active:not(:disabled),.ub .seg button:active:not(:disabled),.ub .dd-trigger:active {transform:none}
+      .ub .dd-menu {transform:none}
+    }
   `;
-  const icon = path => `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
-  const gauge = icon('M4 19a10 10 0 1 1 16 0M13.5 10.5 19 5M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0');
-  const keyLabel = k => k === 'cli' ? 'CLI' : tr(k);
-  const button = (action, label, extra = '') => `<button type="button" data-action="${action}" ${extra}>${label}</button>`;
+  const icon = (path, size = 22, extra = '') => `<svg aria-hidden="true" ${extra} width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  const gauge = icon('M4 19a10 10 0 1 1 16 0M13.5 10.5 19 5M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0', 22, 'class="gauge"');
+  const refreshIcon = icon('M20 11a8 8 0 1 0-2.3 5.7M20 4.5V11h-6.5', 16);
+  const chev = icon('m6 9 6 6 6-6', 14, 'class="dd-chev"');
+  const chevRight = icon('m9 6 6 6-6 6', 14, 'class="chev-r"');
+  const check = icon('m5 12.5 4.5 4.5L19 7.5', 15);
+  const external = icon('M7 17 17 7M9 7h8v8', 13);
+  const infoIcon = icon('M12 16.5v-5M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 15);
+  const keyLabel = (k, group) => {
+    if (k === 'cli') return 'CLI';
+    if (k === 'agent' || (group === 'feature' && k === 'subagent')) return tr('f_subagent');
+    if (group === 'feature') return tr('f_' + k);
+    if (group === 'trigger') return tr('t_' + k);
+    if (group === 'tools') return tr('k_' + k);
+    if (group === 'model') return k;
+    return tr(k);
+  };
+  const button = (action, label, extra = '') => `<button type="button" data-action="${esc(action)}" ${extra}>${label}</button>`;
   const meter = (n, warn = false) => `<div class="meter"><i style="width:${Math.max(0, Math.min(n, 100))}%;${warn ? 'background:var(--warn)' : ''}"></i></div>`;
   const empty = () => `<p class="rule">${tr('empty')}</p>`;
-  function drawChart(root, seriesData, state) {
-    const c = root.querySelector('canvas');
-    const tip = root.querySelector('.tip');
-    const { days, keys } = seriesData;
-    const display = k => state.group === 'model' ? esc(k) : keyLabel(k);
-    const fmt = n => state.metric === 'cost' ? usd(n) : amount(n);
+
+  /** 堆叠柱状图：悬停单柱全亮其余降暗，图例悬停突显单一类别，几何单一真相源 c.pg.bars。 */
+  function drawStacked(c, sd, state, hooks = {}) {
+    const { days, keys } = sd;
     const data = days.map(d => keys.map(k => state.hidden.has(k) ? 0 : d.values.get(k) || 0));
     const sums = data.map(v => v.reduce((a, b) => a + b, 0));
-    const total = sums.reduce((a, b) => a + b, 0);
     const ctx = c.getContext('2d');
     let hover = -1, selected = -1;
+    c.pg = { bars: [], hoverBox: null, selBox: null, hover: -1 };
     function paint() {
+      if (!c.isConnected) return;
       const dpr = window.devicePixelRatio || 1;
-      const W = c.width = Math.round(c.clientWidth * dpr);
-      const H = c.height = Math.round(c.clientHeight * dpr);
+      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
       const bars = geometry(W, H - 2, sums);
-      c.pg = { bars, hoverBox: null, selBox: null };
-      ctx.fillStyle = getComputedStyle(root).getPropertyValue('--ink').trim();
+      Object.assign(c.pg, { bars, hoverBox: null, selBox: null, hover });
+      const ink = getComputedStyle(c).color;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = ink;
       ctx.globalAlpha = .085;
       for (let i = 0; i <= 3; i++) ctx.fillRect(0, Math.round((H - 4) * i / 3) + 1, W, 1);
       ctx.globalAlpha = 1;
+      const focus = state.focusKey == null ? -1 : keys.indexOf(state.focusKey);
       bars.forEach((b, i) => {
         if (!b.h) return;
         const radius = Math.min(b.w / 3, 6 * dpr, b.h / 2);
+        const dimBar = hover >= 0 && i !== hover;
         ctx.save();
         ctx.beginPath();
         ctx.roundRect(b.x, b.topY, b.w, b.h, [radius, radius, 0, 0]);
@@ -320,47 +507,47 @@ function createUsageBillingCenter(deps) {
         data[i].forEach((v, index) => {
           sum += v;
           const top = b.botY - Math.round(sum / sums[i] * b.h);
+          ctx.globalAlpha = dimBar || (focus >= 0 && index !== focus) ? .28 : 1;
           ctx.fillStyle = colors[index % colors.length];
           ctx.fillRect(b.x, top, b.w, y - top);
           y = top;
         });
         ctx.restore();
+        ctx.globalAlpha = 1;
         if (i !== selected && i !== hover) return;
         const box = { x: b.x - .5, y: b.topY - .5, w: b.w + 1, h: b.h + 1 };
-        if (i === selected) c.pg.selBox = box;
         if (i === hover) c.pg.hoverBox = box;
-        ctx.strokeStyle = getComputedStyle(root).color;
+        if (i !== selected) return;
+        c.pg.selBox = box;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.roundRect(box.x, box.y, box.w, box.h, [radius, radius, 0, 0]);
         ctx.stroke();
       });
     }
-    function show(i, x, y) {
-      if (hover !== i) { hover = i; paint(); }
-      tip.hidden = false;
-      tip.innerHTML = `<div class="row">${date(days[i].ts, true)} · ${tr('total')} ${fmt(sums[i])}</div>
-        <small>${tr('dayShare')} / ${tr('periodShare')}</small>` +
-        keys.map((k, j) => state.hidden.has(k) ? '' :
-          `<div class="row"><span>${display(k)}</span><span>${fmt(data[i][j])} · ${pct(data[i][j], sums[i])} / ${pct(data[i][j], total)}</span></div>`).join('');
-      tip.style.left = Math.max(0, Math.min(x + 10, c.clientWidth - tip.offsetWidth)) + 'px';
-      tip.style.top = (y - tip.offsetHeight - 10) + 'px';
+    function setHover(i) {
+      if (hover === i) return;
+      hover = i;
+      paint();
+      hooks.hover?.(i);
     }
-    c.onpointermove = e => {
+    const pick = e => {
       const rect = c.getBoundingClientRect();
       const x = (e.clientX - rect.left) * c.width / rect.width;
       const bars = c.pg.bars;
-      const i = bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
-      show(i, x * c.clientWidth / c.width, (e.clientY - rect.top) * c.clientHeight / rect.height);
+      return bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
     };
-    c.onpointerleave = c.onblur = () => { hover = -1; tip.hidden = true; paint(); };
-    c.onclick = e => { c.onpointermove(e); selected = selected === hover ? -1 : hover; paint(); };
+    c.onpointermove = e => setHover(pick(e));
+    c.onpointerleave = c.onblur = () => setHover(-1);
+    c.onclick = e => { setHover(pick(e)); selected = selected === hover ? -1 : hover; paint(); };
     c.onkeydown = e => {
-      if (e.key === 'Escape') { selected = -1; c.onblur(); }
+      if (e.key === 'Escape') { selected = -1; setHover(-1); paint(); }
       else if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
         const i = Math.max(0, Math.min(days.length - 1, hover + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0)));
         if (e.key === 'Enter' || e.key === ' ') selected = selected === i ? -1 : i;
-        show(i, c.pg.bars[i].x * c.clientWidth / c.width, 50);
+        setHover(i);
         paint();
       }
     };
@@ -368,27 +555,232 @@ function createUsageBillingCenter(deps) {
     return paint;
   }
 
+  /** 最近的套餐用量剩余额度柱：64 根、右侧 0/50/100 轴、重置虚线、右侧斜纹区与悬停单柱高亮。 */
+  function drawBalance(c, m, hooks = {}) {
+    const ctx = c.getContext('2d');
+    let hover = -1;
+    c.pg = { bars: [], hover: -1, resets: [], hatch: null };
+    function paint() {
+      if (!c.isConnected) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
+      const R = Math.round(40 * dpr), T = Math.round(22 * dpr), B = H - 1;
+      const plotW = W - R, plotH = B - T;
+      const n = m.bins.length, step = plotW / n;
+      const bw = Math.max(2, Math.floor(step) - Math.max(1, Math.round(step * .24)));
+      const bars = m.bins.map((b, i) => {
+        const x = Math.round(i * step + (step - bw) / 2);
+        const h = b.pct == null ? 0 : Math.max(1, Math.round(plotH * b.pct / 100));
+        return { x, w: bw, topY: B - h, botY: B, h, pct: b.pct, start: b.start, end: b.end };
+      });
+      Object.assign(c.pg, { bars, hover, resets: [], hatch: null, plotW, top: T, base: B });
+      const ink = getComputedStyle(c).color;
+      const font = getComputedStyle(c).fontFamily || 'system-ui';
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = ink;
+      ctx.globalAlpha = .09;
+      for (const p of [0, 50, 100]) ctx.fillRect(0, Math.round(B - plotH * p / 100), plotW, 1);
+      ctx.globalAlpha = .58;
+      ctx.font = `${Math.round(11 * dpr)}px ${font}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (const p of [0, 50, 100]) ctx.fillText(p + '%', W - 2 * dpr, Math.min(B - 6 * dpr, Math.max(T + 6 * dpr, B - plotH * p / 100)));
+      const tx = t => (t - m.start) / (m.end - m.start) * plotW;
+      if (m.hatchFrom != null && m.hatchFrom < m.end) {
+        const x0 = Math.max(0, Math.floor(tx(m.hatchFrom)));
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, T, plotW - x0, plotH);
+        ctx.clip();
+        ctx.globalAlpha = .2;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(1, dpr);
+        const g = 8 * dpr;
+        ctx.beginPath();
+        for (let x = x0 - plotH; x < plotW + g; x += g) { ctx.moveTo(x, B); ctx.lineTo(x + plotH, T); }
+        ctx.stroke();
+        ctx.restore();
+        c.pg.hatch = { x: x0, w: plotW - x0 };
+      }
+      ctx.globalAlpha = 1;
+      bars.forEach((b, i) => {
+        if (!b.h) return;
+        ctx.fillStyle = hover >= 0 && i !== hover ? SKY_DIM : SKY;
+        const r = Math.min(2 * dpr, b.w / 2, b.h);
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.topY, b.w, b.h, [r, r, 0, 0]);
+        ctx.fill();
+      });
+      ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1, dpr);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      for (const t of m.resets) {
+        const idx = bars.findIndex(b => b.start >= t);
+        if (idx <= 0) continue;
+        const x = Math.round((bars[idx - 1].x + bars[idx - 1].w + bars[idx].x) / 2) + .5;
+        c.pg.resets.push(x);
+        ctx.globalAlpha = .5;
+        ctx.beginPath();
+        ctx.moveTo(x, T - 2 * dpr);
+        ctx.lineTo(x, B);
+        ctx.stroke();
+        ctx.globalAlpha = .62;
+        ctx.fillText(tr('resetMark'), Math.min(plotW - 14 * dpr, Math.max(14 * dpr, x)), T - 7 * dpr);
+      }
+      ctx.setLineDash([]);
+      if (hover >= 0 && bars[hover]) {
+        const b = bars[hover];
+        ctx.globalAlpha = .5;
+        ctx.fillStyle = ink;
+        ctx.fillRect(Math.round(b.x + b.w / 2), T, Math.max(1, Math.round(dpr)), plotH);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function setHover(i) {
+      if (hover === i) return;
+      hover = i;
+      paint();
+      hooks.hover?.(i, i >= 0 ? m.bins[i] : null);
+    }
+    const pick = e => {
+      const rect = c.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * c.width / rect.width;
+      const bars = c.pg.bars;
+      if (!bars.length || x > (c.pg.plotW || c.width)) return -1;
+      const i = bars.findIndex((b, j) => !bars[j + 1] || x < (b.x + b.w / 2 + bars[j + 1].x + bars[j + 1].w / 2) / 2);
+      return bars[i]?.pct == null ? -1 : i;
+    };
+    c.onpointermove = e => setHover(pick(e));
+    c.onpointerleave = c.onblur = () => setHover(-1);
+    c.onkeydown = e => {
+      if (e.key === 'Escape') return setHover(-1);
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      let i = hover < 0 ? m.bins.length : hover;
+      do i += e.key === 'ArrowLeft' ? -1 : 1; while (i >= 0 && i < m.bins.length && m.bins[i].pct == null);
+      if (i >= 0 && i < m.bins.length) setHover(i);
+    };
+    paint();
+    return paint;
+  }
+
+  /** 多折线趋势图：左侧 4 档整数刻度、悬停垂直准星 + 圆点 + 读数。 */
+  function drawLines(c, cfg, hooks = {}) {
+    const ctx = c.getContext('2d');
+    let hover = -1;
+    c.pg = { xs: [], ticks: [], hover: -1 };
+    function paint() {
+      if (!c.isConnected) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = c.width = Math.max(1, Math.round(c.clientWidth * dpr));
+      const H = c.height = Math.max(1, Math.round(c.clientHeight * dpr));
+      const L = Math.round(30 * dpr), T = Math.round(10 * dpr), B = H - Math.round(4 * dpr), Rm = Math.round(6 * dpr);
+      const plotW = W - L - Rm, plotH = B - T;
+      const visible = cfg.keys.filter(k => !cfg.hidden.has(k));
+      const max = Math.max(0, ...visible.flatMap(k => cfg.values.get(k)));
+      const step = Math.max(1, Math.ceil(max / 3));
+      const ticks = [0, step, step * 2, step * 3];
+      const n = cfg.days.length;
+      const xs = cfg.days.map((_, i) => Math.round(L + (n === 1 ? plotW / 2 : i * plotW / (n - 1))));
+      const y = v => Math.round(B - plotH * v / ticks[3]);
+      Object.assign(c.pg, { xs, ticks, hover });
+      const ink = getComputedStyle(c).color;
+      const font = getComputedStyle(c).fontFamily || 'system-ui';
+      ctx.clearRect(0, 0, W, H);
+      ctx.font = `${Math.round(11 * dpr)}px ${font}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (const t of ticks) {
+        ctx.globalAlpha = .08;
+        ctx.fillStyle = ink;
+        ctx.fillRect(L, y(t), plotW, 1);
+        ctx.globalAlpha = .55;
+        ctx.fillText(String(t), L - 8 * dpr, Math.max(T, y(t)));
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.lineWidth = 1.75 * dpr;
+      cfg.keys.forEach((k, j) => {
+        if (cfg.hidden.has(k)) return;
+        const vals = cfg.values.get(k);
+        ctx.strokeStyle = colors[j % colors.length];
+        ctx.beginPath();
+        vals.forEach((v, i) => (i ? ctx.lineTo(xs[i], y(v)) : ctx.moveTo(xs[i], y(v))));
+        ctx.stroke();
+      });
+      if (hover >= 0) {
+        ctx.globalAlpha = .4;
+        ctx.fillStyle = ink;
+        ctx.fillRect(xs[hover], T, Math.max(1, Math.round(dpr)), plotH);
+        ctx.globalAlpha = 1;
+        const surface = getComputedStyle(c).backgroundColor;
+        cfg.keys.forEach((k, j) => {
+          if (cfg.hidden.has(k)) return;
+          ctx.beginPath();
+          ctx.arc(xs[hover], y(cfg.values.get(k)[hover]), 3.5 * dpr, 0, Math.PI * 2);
+          ctx.fillStyle = colors[j % colors.length];
+          ctx.fill();
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.strokeStyle = surface && surface !== 'rgba(0, 0, 0, 0)' ? surface : '#000';
+          ctx.stroke();
+        });
+      }
+    }
+    function setHover(i, clientX) {
+      if (hover === i) return;
+      hover = i;
+      paint();
+      hooks.hover?.(i, clientX);
+    }
+    c.onpointermove = e => {
+      const rect = c.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * c.width / rect.width;
+      const xs = c.pg.xs;
+      let best = 0;
+      xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
+      setHover(xs.length ? best : -1, xs[best] * rect.width / c.width);
+    };
+    c.onpointerleave = c.onblur = () => setHover(-1);
+    c.onkeydown = e => {
+      if (e.key === 'Escape') return setHover(-1);
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      const i = Math.max(0, Math.min(cfg.days.length - 1, (hover < 0 ? cfg.days.length : hover) + (e.key === 'ArrowLeft' ? -1 : 1)));
+      setHover(i, c.pg.xs[i] * c.clientWidth / c.width);
+    };
+    paint();
+    return paint;
+  }
 
   function mount(host, options = {}) {
     const target = host.shadowRoot || host.attachShadow({ mode: 'open' });
     target.innerHTML = `<style>${css}</style><main class="ub"></main>`;
     const root = target.querySelector('.ub');
-    const s = { tab: 'overview', span: 7, group: 'source', metric: 'tokens', page: 0,
-      hidden: new Set(), sort: 'cost', period: 'five', schedule: 'upcoming', account: options.account || '' };
-    const select = (key, choices, labels = keyLabel) => `<select data-select="${key}" aria-label="${esc(labels(s[key]))}">${
-      choices.map(k => `<option value="${esc(k)}" ${s[key] === k ? 'selected' : ''}>${esc(labels(k))}</option>`).join('')
-    }</select>`;
-    const pills = (key, choices) => `<div class="set">${choices.map(k => button(key + ':' + k,
-      tr(key === 'span' ? 'days' + k : k), `aria-pressed="${s[key] === k}"`)).join('')}</div>`;
-    const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="more" aria-expanded="${!!s[key]}"`) : '';
-    const period = () => pills('period', ['five', 'week']);
+    const doc = host.ownerDocument || document;
+    const s = { tab: 'overview', span: 7, group: 'feature', metric: 'tokens', page: 0, hidden: new Set(), focusKey: null,
+      period: 'five', schedule: 'upcoming', account: options.account || '', limitGroup: 'feature', toolSpan: 7, msgSpan: 7,
+      msgGroup: 'model', toolHidden: new Set(), msgHidden: new Set(), expandedChat: null, cycleToggled: new Set(), open: null };
+    // 自定义圆角胶囊下拉：触发器 + 悬浮菜单，选中项右侧 ✓，支持键盘与外部点击关闭
+    const dd = (key, choices, labelOf, aria) => {
+      const current = choices.some(k => String(k) === String(s[key])) ? s[key] : choices[0];
+      return `<div class="dd" data-dd="${key}"><button type="button" class="dd-trigger" data-dd-toggle="${key}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(aria)}: ${esc(labelOf(current))}"><span class="dd-text">${esc(labelOf(current))}</span>${chev}</button>
+        <div class="dd-menu" role="listbox" aria-label="${esc(aria)}">${choices.map(k => `<button type="button" role="option" class="dd-opt" tabindex="-1" data-dd-pick="${key}" data-value="${esc(k)}" aria-selected="${String(k) === String(current)}"><span>${esc(labelOf(k))}</span>${check}</button>`).join('')}</div></div>`;
+    };
+    const seg = (key, choices, labelOf) => `<div class="seg" data-seg="${key}" role="group"><span class="ub-seg-thumb" aria-hidden="true"></span>${
+      choices.map(k => button(key + ':' + k, esc(labelOf(k)), `aria-pressed="${String(s[key]) === String(k)}"`)).join('')}</div>`;
+    const more = (key, count, n) => count > n ? button(key, tr(s[key] ? 'less' : 'more'), `class="pill more" aria-expanded="${!!s[key]}"`) : '';
+    const spanSeg = key => seg(key, [7, 30], k => tr('days' + k));
     let cachedLedger, cachedScope;
-    let active, accounts, rows, limits, book, now, price, seriesData, repaint, timer, clickTimer, disposed;
+    let active, accounts, rows, limits, book, now, price, synced, intervals, seriesData, timer, clickTimer, disposed;
+    let paints = [];
     const current = () => limits.filter(w => w.valid && w.kind === s.period);
     const label = w => esc(w.label) + ' · ' + tr(w.kind);
     const preferences = () => deps.preferences?.() || {};
-    const modelText = r => esc(r.model || '—');
     const stats = a => amount(a.tokens) + ' Token · ' + (a.missing && a.cost != null ? '≥ ' : '') + usd(a.cost);
+    const groupLabel = g => tr(g === 'source' ? 'source' : g);
     function limit(w) {
       if (w.shared) {
         const recent = summarize(rows.filter(r => r.ts <= now && r.ts >= now - 7 * day && r.pool === w.key));
@@ -396,42 +788,101 @@ function createUsageBillingCenter(deps) {
           { tokens: w.estimate?.cycleTokensUsed || 0, cost: w.estimate?.cycleCostUsd })}</div>`;
       }
       const value = s.used ? 100 - w.remaining : w.remaining;
-      return `<div class="limit"><div class="row"><span>${label(w)}</span>
+      const reset = w.valid ? fill(tr('resetsIn'), { time: countdown(w.end - now) }) + ' (' + stamp(w.end, now) + ')' : '—';
+      return `<div class="limit"><div class="row"><span>${label(w)}</span></div>
+        <div class="row"><small>${reset} · ${tr('last')} ${w.valid ? stamp(w.start, now) : '—'}</small>
         ${button('used', tr(s.used ? 'used' : 'remaining') + ' ' + value + '%', `class="bare" title="${tr(s.used ? 'remaining' : 'used')} ${100 - value}%"`)}</div>
-        <div class="row"><small>${tr('next')} ${w.valid ? countdown(w.end - now) + ' (' + stamp(w.end, now) + ')' : '—'}</small>
-        <small>${tr('last')} · ${w.valid ? stamp(w.start, now) : '—'}</small></div>
         ${meter(value, w.remaining <= 15)}</div>`;
+    }
+
+    // 每个窗口的「每 Token 消耗百分点」速率：当前窗口已用百分比 / 当前窗口内本机 Token
+    function rateFor(w) {
+      if (!w?.valid) return null;
+      let tokens = 0;
+      for (const r of rows) if (r.pool === w.key && r.ts >= w.start && r.ts <= now) tokens += r.tokens;
+      return tokens > 0 && w.remaining < 100 ? (100 - w.remaining) / tokens : null;
+    }
+    // 周期网格：以当前窗口起点为锚、按窗口时长回溯；已核实的重置事件提供周期末剩余
+    function cyclesOf(w, from) {
+      const span = spans[w.kind];
+      const list = [];
+      for (let k = 0, start = w.start; start + span > from && k < 400; k++, start -= span) {
+        const end = k ? start + span : w.end;
+        const verified = book.events.find(e => !e.estimated && e.pool === w.pool && Math.abs(e.resetAtMs - end) < span * .25);
+        list.push({ start, end: Math.min(end, k ? end : now), fullEnd: end, current: !k,
+          endPct: k ? (verified?.prevRemainingPct ?? null) : w.remaining });
+      }
+      return list;
+    }
+    function balanceModel(w) {
+      const range = w.kind === 'five' ? day : 30 * day;
+      const end = now, start = now - range, N = 64, binW = range / N;
+      const windowKey = w.kind === 'week' ? 'weekly' : '5h';
+      const scope = String(s.account || '').toLowerCase();
+      const samples = [];
+      for (const iv of intervals || []) {
+        if (String(iv.accountScopeKey || '').toLowerCase() !== scope || iv.poolKey !== w.key) continue;
+        const d = iv.bucketDeltas?.[windowKey];
+        if (!d || iv.endAtMs < start - range) continue;
+        if (Number.isFinite(d.startRemainingPct)) samples.push({ ts: iv.startAtMs, pct: d.startRemainingPct });
+        if (Number.isFinite(d.endRemainingPct)) samples.push({ ts: iv.endAtMs, pct: d.endRemainingPct });
+      }
+      if (synced) samples.push({ ts: Math.min(now, synced), pct: w.remaining });
+      samples.sort((a, b) => a.ts - b.ts);
+      const cycles = cyclesOf(w, start);
+      const fallback = rateFor(w);
+      const poolRows = rows.filter(r => r.pool === w.key && r.ts >= start - spans[w.kind] && r.ts <= now).sort((a, b) => a.ts - b.ts);
+      for (const cy of cycles) {
+        let tokens = 0;
+        for (const r of poolRows) if (r.ts >= cy.start && r.ts < cy.end) tokens += r.tokens;
+        cy.rate = cy.endPct != null && tokens > 0 ? (100 - cy.endPct) / tokens : fallback;
+      }
+      const asOf = synced || now;
+      const effectiveAsOf = Math.max(start + binW, Math.min(now, asOf));
+      const bins = Array.from({ length: N }, (_, i) => {
+        const bs = start + i * binW, be = Math.min(now, bs + binW);
+        if (bs >= effectiveAsOf) return { start: bs, end: be, pct: null };
+        const cy = cycles.find(c => be > c.start && be <= c.fullEnd + 1) || cycles.find(c => bs >= c.start);
+        if (!cy) return { start: bs, end: be, pct: null };
+        // 优先真实采样（同周期内最近一次读数），否则按请求 Token 阶梯下降推算
+        let real = null;
+        for (const p of samples) { if (p.ts > be) break; if (p.ts >= cy.start) real = p.pct; }
+        if (real != null) return { start: bs, end: be, pct: Math.max(0, Math.min(100, real)) };
+        let tokens = 0;
+        for (const r of poolRows) { if (r.ts > be) break; if (r.ts >= cy.start) tokens += r.tokens; }
+        const v = cy.rate == null ? 100 : 100 - cy.rate * tokens;
+        return { start: bs, end: be, pct: Math.max(0, Math.min(100, v)) };
+      });
+      const last = [...bins].reverse().find(b => b.pct != null);
+      if (last && w.valid) last.pct = w.remaining;
+      const resets = cycles.map(c => c.start).filter(t => t > start && t <= now);
+      return { bins, resets, start, end, hatchFrom: Math.min(effectiveAsOf, now - binW), asOf };
     }
     function trend() {
       const pools = current();
       if (!pools.length) return empty();
       const w = pools.find(w => w.pool === s.trend) || pools[0];
       s.trend = w.pool;
-      const bins = Array(36).fill(0);
-      for (const r of rows) {
-        if (r.pool !== w.key || r.ts < w.start || r.ts > now) continue;
-        bins[Math.min(35, Math.floor((r.ts - w.start) * 36 / Math.max(1, now - w.start)))] += r.tokens;
-      }
-      const max = Math.max(1, ...bins);
-      return `<div class="row rule">${select('trend', pools.map(p => p.pool), k => pools.find(p => p.pool === k)?.label)}
-        <small>${tr('tokens')} · ${amount(bins.reduce((a, b) => a + b))}</small></div>
-        <div class="mini">${bins.map((v, i) => `<i title="${stamp(w.start + i * (now - w.start) / 36, now)} · ${amount(v)} Token" style="height:${v / max * 100}%"></i>`).join('')}</div>
-        <div class="row"><small>↺ ${tr('last')} (${stamp(w.start, now)})</small><small>${tr('now')}</small></div>`;
+      const m = balanceModel(w);
+      return { w, m, html: `<div class="card bh"><div class="bh-read"><div class="big bh-v">${w.remaining}%</div>
+        <small class="bh-c">${esc(fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }))}</small></div>
+        <div class="bh-plot"><canvas class="bh-canvas" tabindex="0" aria-label="${tr('trend')}"></canvas></div>
+        <div class="row axis bh-axis"><small>${esc(monthDay(m.start))}</small><small>${esc(monthDay((m.start + m.end) / 2))}</small><small>${tr('now')}</small></div></div>` };
     }
     function history() {
       const past = s.schedule === 'past';
       const list = past ? book.events : limits.filter(w => w.valid).sort((a, b) => a.end - b.end);
-      return `<section><h2>${tr('history')}</h2><div class="rule">${pills('schedule', ['upcoming', 'past'])}</div>` +
+      return `<section><div class="row"><h2>${tr('history')}</h2>${seg('schedule', ['upcoming', 'past'], k => tr(k))}</div>` +
         (list.slice(0, s.allHistory ? undefined : 4).map(e => {
           const at = past ? e.resetAtMs : e.end;
           const w = limits.find(w => w.pool === e.pool);
           const weekday = new Date(at).toLocaleDateString(locale(), { weekday: 'short' });
-          return `<div class="row rule"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
+          return `<div class="row rule hist-row"><span>${w ? label(w) : esc(e.pool)}</span><small>${e.estimated ? tr('estimate') + ' · ' : ''}${date(at)} ${weekday} ${clock(at)}</small></div>`;
         }).join('') || empty()) + more('allHistory', list.length, 4) +
         `<div class="rule">${['low', 'full'].map(k => `<label class="row"><span class="grow">${tr(k)}</span>
           <input type="checkbox" role="switch" data-pref="${k}" ${preferences()['usageBilling_' + k] ? 'checked' : ''}></label>`).join('')}</div></section>`;
     }
-    function overview(recent, synced) {
+    function overview(recent) {
       const p = price || {};
       const annual = /year|annual|yr|\u5e74/i.test(p.billingCycle);
       const paid = p.actualPricePaid ?? p.officialPriceMonthly;
@@ -441,47 +892,84 @@ function createUsageBillingCenter(deps) {
       const dollars = p.actualPricePaid == null ? p.officialPriceMonthly : (p.actualPricePaidUSD ?? (currency === 'USD' ? paid : null)) / (annual ? 12 : 1);
       const sum = summarize(recent);
       const title = p.tierName || p.planName || active.tierName || active.tierCode || '—';
-      return `<div class="notice row">${gauge}<div class="grow">${tr('shared')}<p>${tr('detail')}</p></div>
-          <small>${tr('sync')} · ${synced ? stamp(synced, now) : '—'}</small>
-          ${button('refresh', icon('M20 11a8 8 0 1 0-2 6M20 5v6h-6'), `title="${tr('refresh')}" aria-label="${tr('refresh')}" ${s.loading ? 'disabled' : ''}`)}</div>
+      const pools = current();
+      const t = trend();
+      const charts = [];
+      if (t.m) charts.push(() => mountBalance(t.w, t.m));
+      return { charts, html: `<div class="notice row">${gauge}<div class="grow"><div>${tr('shared')}</div><p>${tr('detail')}</p></div>
+          <div class="sync"><small>${tr('sync')} · ${synced ? stamp(synced, now) : '—'}</small>
+          ${button('refresh', refreshIcon, `class="pill refresh" title="${tr('refresh')}" aria-label="${tr('refresh')}"${s.loading ? ' aria-busy="true"' : ''}`)}</div></div>
         <section><h2>${tr('plan')}</h2><div class="row rule"><div>${esc(title)}${p.multiplier && !/\d+x/i.test(title) ? ' (' + esc(p.multiplier) + '×)' : ''}
-          <p>${tr('month')} ${esc(fee)}</p></div>${button('plan', tr('view'))}</div>
+          <p>${tr('month')} ${esc(fee)}</p></div>${button('plan', tr('view'), 'class="pill"')}</div>
           <p>${tr('value')} · Est. ${sum.missing && sum.cost != null ? '≥ ' : ''}${usd(sum.cost)}
           ${dollars > 0 && sum.cost != null && !sum.missing ? ' · ' + tr('ratio') + ' ' + (sum.cost / dollars).toFixed(2) + '×' : ''}</p></section>
-        <section><h2>${tr('limits')}</h2><div class="limits">${limits.map(limit).join('') || empty()}</div></section>
-        <section><div class="row"><h2>${tr('trend')}</h2>${period()}</div>${trend()}</section>${history()}`;
+        <section><h2>${tr('limits')}</h2><div class="card limits">${limits.map(limit).join('') || empty()}</div></section>
+        <section><div class="row"><div><h2>${tr('trend')}</h2><p>${tr('trendSub')}</p></div><div class="set">
+          ${pools.length > 1 ? dd('trend', pools.map(p => p.pool), k => pools.find(p => p.pool === k)?.label || k, tr('poolPick')) : ''}
+          ${seg('period', ['five', 'week'], k => tr(k + 'Short'))}</div></div>${typeof t === 'string' ? t : t.html}</section>${history()}` };
+    }
+    function mountBalance(w, m) {
+      const c = root.querySelector('.bh-canvas');
+      if (!c) return null;
+      const v = root.querySelector('.bh-v'), cap = root.querySelector('.bh-c');
+      const idle = () => { v.textContent = w.remaining + '%'; cap.textContent = fill(tr('historyThrough'), { time: monthDayTime(m.asOf) }); };
+      return drawBalance(c, m, {
+        hover: (i, bin) => {
+          s.hovering = i >= 0;
+          if (i < 0 || !bin) return idle();
+          v.textContent = bin.pct.toFixed(1) + '%';
+          cap.textContent = monthDayTime(bin.end);
+        }
+      });
     }
 
-    function cycles(recent) {
-      const list = [];
-      for (const w of current()) {
-        const entries = book.events.filter(e => e.pool === w.pool && e.resetAtMs < w.start);
-        const buckets = new Map();
-        const span = spans[s.period];
-        for (const r of recent) {
-          if (r.pool !== w.key) continue;
-          const event = entries.find(e => r.ts >= e.resetAtMs && r.ts < e.nextResetAtMs);
-          const at = event?.resetAtMs ?? w.start + Math.floor((r.ts - w.start) / span) * span;
-          if (!buckets.has(at)) buckets.set(at, []);
-          buckets.get(at).push(r);
-        }
-        buckets.set(w.start, buckets.get(w.start) || []);
-        for (const e of entries) if (!buckets.has(e.resetAtMs)) buckets.set(e.resetAtMs, []);
-        for (const [at, calls] of buckets) {
-          const end = at === w.start ? w.end : entries.find(e => e.resetAtMs === at)?.nextResetAtMs || at + span;
-          const before = at === w.start ? w.remaining : book.events.find(e => e.pool === w.pool && e.resetAtMs === end)?.prevRemainingPct;
-          const status = at === w.start ? tr('current') : end === w.start ? tr('prev') : '';
-          const a = summarize(calls);
-          list.push({ at, html: `<div class="rule cycle"><div class="row">
-              <span>${date(at)} ${clock(at)} – ${date(end)} ${clock(end)} · ${esc(w.label)} ${status}</span>
-              <span>${tr('used')} ${before == null ? '—' : (100 - before) + '%'}</span></div>
-              <div class="row"><small>${stats(a)}</small><small>${a.source ? keyLabel(a.source) + ' · ' + modelText(a) : ''}</small></div>
-              ${before == null ? '' : meter(100 - before)}</div>` });
-        }
-      }
-      list.sort((a, b) => b.at - a.at);
-      return `<section><div class="row"><h2>${tr('cycles')}</h2>${period()}</div>${list.slice(0, s.allCycles ? undefined : 3).map(r => r.html).join('') || empty()}${more('allCycles', list.length, 3)}</section>`;
+    function usageHistory() {
+      seriesData = series(rows, s, now);
+      const { keys, totals, days, start, end } = seriesData;
+      const sum = [...totals.values()].reduce((a, b) => a + b, 0);
+      const nav = (action, path, disabled = false) => button(action, icon(path, 18),
+        `class="icon-btn" aria-label="${tr(action)}" title="${tr(action)}" ${disabled ? 'disabled' : ''}`);
+      const range = date(start, true) + ' – ' + date(end - 1, true);
+      return `<section class="mod"><h2>${tr('usage')}</h2><p>${tr('usageSub')}</p>
+        <div class="row toolbar">${spanSeg('span')}<div class="set">
+        ${dd('metric', ['tokens', 'cost', 'requests'], k => tr(k), tr('metric'))}
+        ${dd('group', ['feature', 'model', 'source', 'trigger', 'effort'], groupLabel, tr('groupBy'))}</div></div>
+        <div class="row datebar"><span id="ub-usage-date-label" class="date-label" data-range="${esc(range)}" aria-live="polite">${esc(range)}</span>
+        <div class="set">${nav('prev', 'm15 6-6 6 6 6')}${nav('forward', 'm9 6 6 6-6 6', !s.page)}</div></div>
+        <div class="plot-wrap"><div class="ub-usage-plot"><canvas class="st-canvas" tabindex="0" aria-label="${tr('usage')}"></canvas>
+        <div class="row axis">${[0, Math.floor(days.length / 2), days.length - 1].map(i => `<small>${esc(monthDay(days[i].ts))}</small>`).join('')}</div></div></div>
+        ${sum ? '' : empty()}<div class="legend">${keys.map((k, i) => button('legend:' + i,
+          `<i style="background:${colors[i % colors.length]}"></i><div><span class="name">${esc(keyLabel(k, s.group))}</span><span class="lg-pct" data-i="${i}">${share(totals.get(k), sum)}</span></div>`,
+          `class="lg${s.focusKey === k ? ' is-focus' : ''}" title="${tr('legend')}" aria-pressed="${!s.hidden.has(k)}"`)).join('')}</div></section>`;
     }
+    function mountUsage() {
+      const c = root.querySelector('.st-canvas');
+      if (!c) return null;
+      const { keys, totals, days } = seriesData;
+      const sum = [...totals.values()].reduce((a, b) => a + b, 0);
+      const labelEl = root.querySelector('#ub-usage-date-label');
+      const paint = drawStacked(c, seriesData, s, {
+        hover: i => {
+          s.hovering = i >= 0;
+          labelEl.textContent = i < 0 ? labelEl.dataset.range : monthDay(days[i].ts);
+          const vals = i < 0 ? null : keys.map(k => days[i].values.get(k) || 0);
+          const daySum = vals?.reduce((a, b) => a + b, 0);
+          root.querySelectorAll('.lg-pct').forEach(el => {
+            const j = Number(el.dataset.i);
+            el.textContent = i < 0 ? share(totals.get(keys[j]), sum) : share(vals[j], daySum);
+          });
+        }
+      });
+      root.querySelectorAll('.lg').forEach(btn => {
+        const k = keys[Number(btn.dataset.action.split(':')[1])];
+        const enter = () => { s.focusKey = k; btn.classList.add('is-focus'); paint(); };
+        const leave = () => { if (s.focusKey === k) s.focusKey = null; btn.classList.remove('is-focus'); paint(); };
+        btn.onpointerenter = btn.onfocus = enter;
+        btn.onpointerleave = btn.onblur = leave;
+      });
+      return paint;
+    }
+
     function ranking(recent) {
       const sessions = new Map();
       for (const row of recent) {
@@ -489,41 +977,216 @@ function createUsageBillingCenter(deps) {
         if (!sessions.has(row.id)) sessions.set(row.id, []);
         sessions.get(row.id).push(row);
       }
-      const list = [...sessions.values()].map(calls => ({ ...summarize(calls), title: calls[0].title }))
-        .sort((a, b) => b[s.sort] - a[s.sort] || b.ts - a.ts);
-      const total = list.reduce((a, b) => a + b[s.sort], 0);
-      return `<section><div class="row"><h2>${tr('ranking')}</h2>${select('sort', ['cost', 'tokens', 'requests'])}</div>
-        <p>${tr('rankHint')}</p>${list.slice(0, s.allChats ? undefined : 8).map((a, i) =>
-          `<div class="rank rule"><small>${i + 1}</small><div>${esc(a.title || tr('untitled'))}<span class="tag">${keyLabel(a.source)}</span>
-          <p>${modelText(a)} · ${stamp(a.ts, now)}</p>${meter(total ? 100 * a[s.sort] / total : 0)}</div>
-          <div class="number">${stats(a)}<p>${tr('requests')} ${amount(a.requests)} · ${pct(a[s.sort], total)}</p></div></div>`
-        ).join('') || empty()}${more('allChats', list.length, 8)}</section>`;
+      const rates = {};
+      for (const w of limits) if (w.valid && !w.shared) (rates[w.kind] ||= {})[w.key] = rateFor(w);
+      const pctOf = (calls, kind) => {
+        let v = 0, known = false;
+        for (const r of calls) {
+          const rate = rates[kind]?.[r.pool];
+          if (rate != null) { v += r.tokens * rate; known = true; }
+        }
+        return known ? v : null;
+      };
+      const list = [...sessions.entries()].map(([id, calls]) => ({ ...summarize(calls), id, calls, title: calls.find(c => c.title)?.title }))
+        .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.tokens - a.tokens || b.ts - a.ts);
+      const shares = (calls, keyOf, labelOf) => {
+        const map = new Map();
+        let total = 0;
+        for (const r of calls) { const k = keyOf(r); map.set(k, (map.get(k) || 0) + r.tokens); total += r.tokens; }
+        return [...map].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span>${esc(labelOf(k))}<b>${Math.round(v * 100 / (total || 1))}%</b></span>`).join('');
+      };
+      const speed = calls => {
+        const tps = calls.map(r => r.tps).filter(Boolean);
+        if (!tps.length) return esc(tr('stdSpeed'));
+        const avg = tps.reduce((a, b) => a + b, 0) / tps.length;
+        return esc((avg >= 120 ? tr('fast') : tr('stdSpeed')) + ' · ' + Math.round(avg) + ' tok/s');
+      };
+      const visible = list.slice(0, s.moreChats ? undefined : 4);
+      return `<section class="mod"><h2>${tr('ranking')}</h2><p>${tr('rankSub')}</p>
+        <div class="chat-grid chat-head"><span>${tr('chat')}</span><span>${tr('ofFive')}</span><span>${tr('ofWeek')}</span><span>${tr('spent')}</span></div>
+        ${visible.map(a => {
+          const open = s.expandedChat === a.id;
+          return `<div class="chat" data-chat="${esc(a.id)}"><button type="button" class="chat-row chat-grid" data-action="chat:${esc(a.id)}" aria-expanded="${open}">
+            <span class="chat-name">${chevRight}<span>${esc(a.title || tr('untitled'))}</span></span>
+            <span class="num">${pctText(pctOf(a.calls, 'five'))}</span><span class="num">${pctText(pctOf(a.calls, 'week'))}</span>
+            <span class="num">${a.cost != null ? (a.missing ? '≥ ' : '') + usd(a.cost) : amount(a.tokens) + ' Token'}</span></button>
+            <div class="chat-detail" ${open ? '' : 'hidden'}><dl class="kv">
+              <dt>${tr('models')}</dt><dd>${shares(a.calls, r => family(r.model), k => k)}</dd>
+              <dt>${tr('reasoning')}</dt><dd>${shares(a.calls, r => r.effort, k => tr(k))}</dd>
+              <dt>${tr('speed')}</dt><dd><span>${speed(a.calls)}</span></dd></dl>
+              ${button('openChat:' + a.id, esc(tr('openChat')) + ' ' + external, 'class="pill open-chat"')}</div></div>`;
+        }).join('') || empty()}${more('moreChats', list.length, 4)}</section>`;
+    }
+
+    function limitHistory() {
+      const cols = ['five', 'week'].map(kind => {
+        const list = [];
+        for (const w of limits) {
+          if (!w.valid || w.shared || w.kind !== kind) continue;
+          const rate = rateFor(w);
+          for (const cy of cyclesOf(w, now - 30 * day)) {
+            const calls = rows.filter(r => r.pool === w.key && r.ts >= cy.start && r.ts < cy.end);
+            const tokens = calls.reduce((a, r) => a + r.tokens, 0);
+            if (!cy.current && !tokens && cy.endPct == null) continue;
+            const used = cy.endPct != null ? 100 - cy.endPct : rate != null ? Math.min(100, rate * tokens) : null;
+            list.push({ key: kind + '|' + w.pool + '|' + cy.start, w, cy, calls, tokens, used, estimated: cy.endPct == null });
+          }
+        }
+        list.sort((a, b) => b.cy.start - a.cy.start);
+        return { kind, list };
+      });
+      const multi = new Set(limits.filter(w => w.valid && !w.shared).map(w => w.key)).size > 1;
+      const breakdown = item => {
+        const map = new Map();
+        for (const r of item.calls) { const k = groupKey(r, s.limitGroup); map.set(k, (map.get(k) || 0) + r.tokens); }
+        if (!item.tokens || item.used == null) return `<p>${tr('noBreakdown')}</p>`;
+        return [...map].sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+          `<div class="cy-item"><span>${esc(keyLabel(k, s.limitGroup))}</span><span>${pctText(item.used * v / item.tokens)}</span></div>`).join('');
+      };
+      const col = ({ kind, list }) => {
+        const moreKey = kind === 'five' ? 'moreFive' : 'moreWeek';
+        return `<div class="lh-col" data-col="${kind}"><h3 style="margin:0;font-size:14px;font-weight:500">${tr(kind)}</h3>
+          <div class="lh-head"><span>${tr('period')}</span><span>${tr('pctUsed')}</span></div>
+          ${list.slice(0, s[moreKey] ? undefined : 4).map((item, i) => {
+            const open = (i === 0) !== s.cycleToggled.has(item.key);
+            const { cy } = item;
+            return `<div class="cy"><button type="button" class="cy-row" data-action="cycle:${esc(item.key)}" aria-expanded="${open}">${chevRight}
+              <span><span>${date(cy.start)} ${clock(cy.start)} – ${date(cy.fullEnd)} ${clock(cy.fullEnd)}</span>
+              <small>${cy.current ? tr('current') : ''}${multi ? (cy.current ? ' · ' : '') + esc(item.w.label) : ''}</small></span>
+              <span>${item.used == null ? '—' : (item.estimated && !cy.current ? '≈ ' : '') + pctText(item.used)}</span></button>
+              <div class="cy-detail" ${open ? '' : 'hidden'}>${breakdown(item)}</div></div>`;
+          }).join('') || empty()}${more(moreKey, list.length, 4)}</div>`;
+      };
+      return `<section class="mod"><div class="row"><div class="set" style="gap:6px"><h2>${tr('limitHistory')}</h2>
+        <button type="button" class="info" title="${esc(tr('limitHint'))}" aria-label="${esc(tr('info'))}: ${esc(tr('limitHint'))}">${infoIcon}</button></div>
+        ${dd('limitGroup', ['feature', 'model', 'source', 'trigger'], groupLabel, tr('groupBy'))}</div>
+        <div class="lh-cols">${cols.map(col).join('')}</div></section>`;
+    }
+
+    // 每日多序列计数（工具活动 / 消息）
+    function dailyCounts(span, keysOf, count) {
+      const start = shift(now, 1 - span);
+      const days = Array.from({ length: span }, (_, i) => shift(start, i));
+      const values = new Map();
+      for (const r of rows) {
+        if (r.ts < start || r.ts > now) continue;
+        const i = Math.round((shift(r.ts, 0) - start) / day);
+        if (i < 0 || i >= span) continue;
+        for (const [k, n] of count(r)) {
+          if (!values.has(k)) values.set(k, Array(span).fill(0));
+          values.get(k)[i] += n;
+        }
+      }
+      const keys = keysOf ? keysOf.filter(k => values.has(k)) : [...values.keys()].sort((a, b) =>
+        values.get(b).reduce((x, y) => x + y, 0) - values.get(a).reduce((x, y) => x + y, 0)).slice(0, 6);
+      for (const k of keys) if (!values.has(k)) values.set(k, Array(span).fill(0));
+      const total = keys.reduce((a, k) => a + values.get(k).reduce((x, y) => x + y, 0), 0);
+      return { days, keys, values, total };
+    }
+    // 工具调用归类：有逐次工具计数时精确统计，旧账本按请求特征（终端 / 浏览器 / 子代理 / 文件）归类
+    const toolCount = r => r.tools ? TOOL_KEYS.map((k, i) => [k, r.tools[i]]).filter(([, n]) => n) :
+      [[r.feature === 'terminal' || r.source === 'cli' ? 'terminal' : r.feature === 'browser' ? 'browser' : r.feature === 'subagent' ? 'mcp' : 'file', 1]];
+    function lineModule(kind) {
+      const isTools = kind === 'tools';
+      const spanKey = isTools ? 'toolSpan' : 'msgSpan';
+      const groupKind = isTools ? 'tools' : s.msgGroup === 'model' ? 'model' : 'surface';
+      const d = isTools ? dailyCounts(s.toolSpan, TOOL_KEYS, toolCount) :
+        dailyCounts(s.msgSpan, groupKind === 'surface' ? ['desktop', 'cli', 'agent'] : null,
+          r => r.trigger === 'user' ? [[groupKind === 'model' ? family(r.model) : r.source, 1]] : []);
+      const hidden = isTools ? s.toolHidden : s.msgHidden;
+      const labelOf = k => isTools ? keyLabel(k, 'tools') : groupKind === 'model' ? k : k === 'desktop' ? tr('desktopEnd') : keyLabel(k);
+      const updated = rows.reduce((a, r) => Math.max(a, r.ts), 0) || synced;
+      const sub = isTools ? tr('toolsSub') + (updated ? ' · ' + tr('updated') + ' ' + stamp(updated, now) : '') : tr('messagesSub');
+      const controls = isTools ? spanSeg(spanKey) : spanSeg(spanKey) + seg('msgGroup', ['model', 'surface'], k => tr(k === 'model' ? 'model' : 'bySurface'));
+      const html = `<section class="mod" data-lc="${kind}"><div class="row"><div><h2>${tr(isTools ? 'tools' : 'messages')}</h2><p>${esc(sub)}</p></div>
+        <div class="set">${controls}</div></div>
+        <div style="margin-top:14px"><small>${tr(isTools ? 'toolCalls' : 'messages')}</small><div class="big lc-total">${amount(d.total)}</div></div>
+        <div class="lc"><canvas class="lc-canvas" data-lc-canvas="${kind}" tabindex="0" aria-label="${tr(isTools ? 'tools' : 'messages')}"></canvas>
+        <div class="tip" role="status" hidden></div></div>
+        <div class="row axis lc-axis">${[0, Math.floor(d.days.length / 2), d.days.length - 1].map(i => `<small>${esc(monthDay(d.days[i]))}</small>`).join('')}</div>
+        ${d.total ? '' : empty()}<div class="chips">${d.keys.map((k, j) => button((isTools ? 'toolKey:' : 'msgKey:') + k,
+          `<i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}`, `class="chip" aria-pressed="${!hidden.has(k)}"`)).join('')}</div></section>`;
+      const mountFn = () => {
+        const c = root.querySelector(`[data-lc-canvas="${kind}"]`);
+        if (!c) return null;
+        const tip = c.parentElement.querySelector('.tip');
+        return drawLines(c, { days: d.days, keys: d.keys, values: d.values, hidden }, {
+          hover: (i, x) => {
+            s.hovering = i >= 0;
+            if (i < 0) { tip.hidden = true; return; }
+            tip.hidden = false;
+            tip.innerHTML = `<div style="margin-bottom:4px">${esc(monthDay(d.days[i]))}</div>` + d.keys.map((k, j) => hidden.has(k) ? '' :
+              `<div class="row"><span><i style="background:${colors[j % colors.length]}"></i>${esc(labelOf(k))}</span><span>${amount(d.values.get(k)[i])}</span></div>`).join('');
+            const left = x + 14 + tip.offsetWidth > c.clientWidth ? x - 14 - tip.offsetWidth : x + 14;
+            tip.style.left = Math.max(0, left) + 'px';
+            tip.style.top = '4px';
+          }
+        });
+      };
+      return { html, mountFn };
     }
     function analytics(recent) {
-      seriesData = series(rows, s, now);
-      const { keys, totals, days, start, end } = seriesData;
-      const sum = [...totals.values()].reduce((a, b) => a + b, 0);
-      const nav = (action, path, disabled = false) => button(action, icon(path),
-        `class="bare" aria-label="${tr(action)}" title="${tr(action)}" ${disabled ? 'disabled' : ''}`);
-      return `<section><h2>${tr('usage')}</h2><p>${tr('detail')}</p>
-        <div class="row rule">${pills('span', [7, 30])}<div class="set">${select('metric', ['tokens', 'cost', 'requests'])}
-        ${select('group', ['source', 'model', 'effort', 'parts'])}</div></div>
-        <div class="chart"><div class="row">${date(start, true)} – ${date(end - 1, true)}<div class="set">
-        ${nav('prev', 'm15 6-6 6 6 6')}${nav('forward', 'm9 6 6 6-6 6', !s.page)}</div></div>
-        <div style="position:relative;margin-top:24px"><canvas tabindex="0" aria-label="${tr('usage')}"></canvas><div class="tip" role="status" hidden></div></div>
-        <div class="row">${[0, Math.floor(days.length / 2), days.length - 1].map(i => `<small>${date(days[i].ts)}</small>`).join('')}</div>
-        ${sum ? '' : empty()}<div class="legend">${keys.map((k, i) => button('legend:' + i,
-          `<i style="background:${colors[i % colors.length]}"></i><div>${s.group === 'model' ? esc(k) : keyLabel(k)}<span>${pct(totals.get(k), sum)}</span></div>`,
-          `title="${tr('legend')}" aria-pressed="${!s.hidden.has(k)}"`)).join('')}</div></div></section>${ranking(recent)}${cycles(recent)}`;
+      const tools = lineModule('tools'), msgs = lineModule('messages');
+      return { html: usageHistory() + ranking(recent) + limitHistory() + tools.html + msgs.html,
+        charts: [mountUsage, tools.mountFn, msgs.mountFn] };
     }
 
+    function placeThumbs(prev) {
+      root.querySelectorAll('.seg').forEach(segEl => {
+        const thumb = segEl.querySelector('.ub-seg-thumb');
+        const on = segEl.querySelector('button[aria-pressed=true]');
+        if (!thumb) return;
+        if (!on || !on.offsetWidth) { thumb.style.opacity = on ? '' : '0'; return; }
+        const x = on.offsetLeft, w = on.offsetWidth;
+        const old = prev?.get(segEl.dataset.seg);
+        if (!old || reduced()) {
+          thumb.style.transition = 'none';
+          thumb.style.transform = `translate3d(${x}px,0,0)`;
+          thumb.style.width = w + 'px';
+          thumb.getBoundingClientRect();
+          thumb.style.transition = '';
+        } else {
+          if (old.x !== x || old.w !== w) {
+            thumb.style.transition = 'none';
+            thumb.style.transform = `translate3d(${old.x}px,0,0)`;
+            thumb.style.width = old.w + 'px';
+            thumb.getBoundingClientRect();
+            thumb.style.transition = '';
+          }
+          thumb.style.transform = `translate3d(${x}px,0,0)`;
+          thumb.style.width = w + 'px';
+        }
+        thumb.dataset.x = x;
+        thumb.dataset.w = w;
+      });
+    }
+    function closeMenus(except) {
+      root.querySelectorAll('.dd[data-open]').forEach(el => {
+        if (el === except) return;
+        el.removeAttribute('data-open');
+        el.querySelector('.dd-trigger')?.setAttribute('aria-expanded', 'false');
+      });
+      if (!except) s.open = null;
+    }
+    function setOpen(el, open, focus = false) {
+      closeMenus(open ? el : null);
+      el.toggleAttribute('data-open', open);
+      el.querySelector('.dd-trigger').setAttribute('aria-expanded', String(open));
+      s.open = open ? el.dataset.dd : null;
+      if (open && focus) (el.querySelector('.dd-opt[aria-selected=true]') || el.querySelector('.dd-opt'))?.focus({ preventScroll: true });
+    }
 
-    function render() {
+    function render(opts = {}) {
       if (disposed) return;
+      const prevThumbs = new Map([...root.querySelectorAll('.seg')].map(el => {
+        const t = el.querySelector('.ub-seg-thumb');
+        return [el.dataset.seg, t?.dataset.x != null ? { x: Number(t.dataset.x), w: Number(t.dataset.w) } : null];
+      }));
       const savedFocus = target.activeElement;
-      const focusKey = ['action', 'select', 'pref'].find(k => savedFocus?.dataset?.[k]);
+      const focusKey = ['action', 'ddToggle', 'pref'].find(k => savedFocus?.dataset?.[k]);
       const data = deps.read();
       now = deps.now?.() || Date.now();
+      intervals = data.intervals;
       accounts = [...(data.accounts || [])];
       const key = a => a.accountScopeKey || a.email || a.accountId || '';
       if (!accounts.some(a => a.isActive)) accounts.unshift({ isActive: true, accountScopeKey: data.scope, email: data.plan?.email });
@@ -531,7 +1194,7 @@ function createUsageBillingCenter(deps) {
       s.account = key(active);
       const live = active.isActive && (!active.accountScopeKey || !data.scope || active.accountScopeKey === data.scope);
       const snapshot = live && data.snapshot?.pools?.length ? data.snapshot : active.quotaSnapshot;
-      const synced = snapshot?.fetchedAtMs || active.lastQuotaUpdatedAtMs;
+      synced = snapshot?.fetchedAtMs || active.lastQuotaUpdatedAtMs;
       price = (live && data.plan) || active.planStatus || snapshot?.planStatus || deps.planFor?.(active) || active;
       if (!rows || cachedLedger !== data.raw || cachedScope !== s.account) {
         cachedLedger = data.raw;
@@ -541,33 +1204,37 @@ function createUsageBillingCenter(deps) {
       const cutoff = shift(now, -29);
       const recent = rows.filter(r => r.ts >= cutoff && r.ts <= now);
       limits = windows({ pools: snapshot?.pools?.map(p => deps.normalize?.(p, price, now) || p) }, now);
-      book = remember(s.account, limits, now, recent, data.intervals);
+      book = remember(s.account, limits, now, recent, intervals);
       const light = host.closest('[data-theme=light],[data-panel-tone=light]') || options.light?.();
       root.classList.toggle('light', !!light);
       const name = k => {
         const a = accounts.find(a => key(a) === k);
         return a?.email || a?.name || k || tr('account');
       };
+      const body = s.tab === 'overview' ? overview(recent) : analytics(recent);
+      s.open = null;
+      s.hovering = false;
       root.innerHTML = `<div class="row"><div><h1>${tr('title')}</h1><p>${tr('subtitle')}</p></div>
-        ${select('account', accounts.map(key), name)}</div><div class="tabs">${pills('tab', ['overview', 'analytics'])}</div>
-        ${s.error ? '<p role="alert">' + tr('error') + '</p>' : ''}
-        ${s.tab === 'overview' ? overview(recent, synced) : analytics(recent)}`;
-      repaint = s.tab === 'analytics' ? drawChart(root, seriesData, s) : null;
-      if (focusKey) root.querySelector(`[data-${focusKey}="${savedFocus.dataset[focusKey]}"]`)?.focus({ preventScroll: true });
+        ${dd('account', accounts.map(key), name, tr('account'))}</div><div class="tabs">${seg('tab', ['overview', 'analytics'], k => tr(k))}</div>
+        ${s.error ? '<p role="alert">' + tr('error') + '</p>' : ''}${body.html}`;
+      placeThumbs(prevThumbs);
+      paints = body.charts.map(fn => fn()).filter(Boolean);
+      if (focusKey) {
+        const attr = focusKey === 'ddToggle' ? 'dd-toggle' : focusKey;
+        root.querySelector(`[data-${attr}="${CSS.escape(savedFocus.dataset[focusKey])}"]`)?.focus({ preventScroll: true });
+      }
+      if (opts.slide && !reduced()) {
+        root.querySelector('.ub-usage-plot')?.animate([
+          { transform: `translate3d(${opts.slide * 28}px,0,0)`, opacity: .3 }, { transform: 'translate3d(0,0,0)', opacity: 1 }
+        ], { duration: 180, easing: EASE });
+      }
     }
     root.onchange = async event => {
-      const { select, pref } = event.target.dataset;
-      if (select) {
-        clearTimeout(clickTimer);
-        s[select] = event.target.value;
-        if (select === 'group' || select === 'account') s.hidden.clear();
-        if (select === 'account') s.page = 0;
-      }
-      if (pref) {
-        event.target.disabled = true;
-        const result = await deps.persist('usageBilling_' + pref, event.target.checked);
-        s.error = result?.ok === false;
-      }
+      const { pref } = event.target.dataset;
+      if (!pref) return;
+      event.target.disabled = true;
+      const result = await deps.persist('usageBilling_' + pref, event.target.checked);
+      s.error = result?.ok === false;
       render();
     };
     function legend(index, isolate) {
@@ -578,6 +1245,13 @@ function createUsageBillingCenter(deps) {
       } else if (!s.hidden.delete(k)) s.hidden.add(k);
       render();
     }
+    // 手风琴原地展开：不重建 DOM，箭头 200ms 旋转 90deg，详情面板淡入
+    function toggleDetail(btn, open) {
+      btn.setAttribute('aria-expanded', String(open));
+      const panel = btn.nextElementSibling;
+      panel.hidden = !open;
+      if (open && !reduced()) panel.animate([{ opacity: 0, transform: 'translate3d(0,-4px,0)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: EASE });
+    }
     root.ondblclick = e => {
       const action = e.target.closest('button')?.dataset.action || '';
       if (!action.startsWith('legend:')) return;
@@ -585,9 +1259,28 @@ function createUsageBillingCenter(deps) {
       legend(Number(action.split(':')[1]), true);
     };
     root.onclick = async e => {
-      const action = e.target.closest('button')?.dataset.action;
+      const toggle = e.target.closest('[data-dd-toggle]');
+      if (toggle) {
+        const el = toggle.closest('.dd');
+        return setOpen(el, !el.hasAttribute('data-open'), e.detail === 0);
+      }
+      const option = e.target.closest('[data-dd-pick]');
+      if (option) {
+        const k = option.dataset.ddPick, value = option.dataset.value;
+        closeMenus();
+        if (String(s[k]) === value) return root.querySelector(`[data-dd-toggle="${k}"]`)?.focus({ preventScroll: true });
+        clearTimeout(clickTimer);
+        s[k] = value;
+        if (k === 'group' || k === 'account') { s.hidden.clear(); s.focusKey = null; }
+        if (k === 'account') { s.page = 0; s.expandedChat = null; s.cycleToggled.clear(); }
+        render();
+        return root.querySelector(`[data-dd-toggle="${k}"]`)?.focus({ preventScroll: true });
+      }
+      const el = e.target.closest('[data-action]');
+      const action = el?.dataset.action;
       if (!action) return;
-      const [k, v] = action.split(':');
+      const cut = action.indexOf(':');
+      const k = cut < 0 ? action : action.slice(0, cut), v = cut < 0 ? '' : action.slice(cut + 1);
       if (k === 'legend') {
         clearTimeout(clickTimer);
         if (e.detail === 0) legend(Number(v), e.shiftKey);
@@ -596,40 +1289,94 @@ function createUsageBillingCenter(deps) {
       }
       clearTimeout(clickTimer);
       if (k === 'plan') return options.plan?.(active);
+      if (k === 'openChat') {
+        const title = rows.find(r => r.id === v && r.title)?.title || '';
+        return options.openChat?.({ sessionId: v, cascadeId: v, title });
+      }
+      if (k === 'chat') {
+        const open = el.getAttribute('aria-expanded') !== 'true';
+        root.querySelectorAll('.chat-row[aria-expanded=true]').forEach(b => b !== el && toggleDetail(b, false));
+        s.expandedChat = open ? v : null;
+        return toggleDetail(el, open);
+      }
+      if (k === 'cycle') {
+        if (!s.cycleToggled.delete(v)) s.cycleToggled.add(v);
+        return toggleDetail(el, el.getAttribute('aria-expanded') !== 'true');
+      }
       if (k === 'refresh') {
+        if (s.loading) return;
         s.loading = true;
-        render();
-        try { s.error = (await deps.refresh(active))?.ok === false; }
-        catch { s.error = true; }
-        finally { s.loading = false; }
-      } else if (k === 'span') { s.span = Number(v); s.page = 0; }
-      else if (k === 'prev') s.page++;
-      else if (k === 'forward') s.page = Math.max(0, s.page - 1);
-      else if (v) s[k] = v;
+        el.setAttribute('aria-busy', 'true');
+        const pending = Promise.resolve().then(() => deps.refresh?.(active))
+          .then(result => { s.error = result?.ok === false; }, () => { s.error = true; });
+        await spin(el, pending);
+        await pending;
+        s.loading = false;
+        return render();
+      }
+      let slide = 0;
+      if (k === 'span') { s.span = Number(v); s.page = 0; }
+      else if (k === 'prev') { s.page++; slide = -1; }
+      else if (k === 'forward') { s.page = Math.max(0, s.page - 1); slide = 1; }
+      else if (k === 'toolSpan' || k === 'msgSpan') s[k] = Number(v);
+      else if (k === 'toolKey' || k === 'msgKey') {
+        const set = k === 'toolKey' ? s.toolHidden : s.msgHidden;
+        if (!set.delete(v)) set.add(v);
+      } else if (v) s[k] = v;
       else s[k] = !s[k];
-      render();
+      render({ slide });
     };
     root.onkeydown = e => {
-      if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !e.target.matches('.set button[aria-pressed]')) return;
+      const opt = e.target.closest?.('.dd-opt');
+      const menuDd = e.target.closest?.('.dd');
+      if (e.key === 'Escape' && s.open) {
+        const el = root.querySelector('.dd[data-open]');
+        closeMenus();
+        el?.querySelector('.dd-trigger')?.focus({ preventScroll: true });
+        e.preventDefault();
+        return;
+      }
+      if (opt && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const list = [...menuDd.querySelectorAll('.dd-opt')];
+        const i = list.indexOf(opt);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+        list[next].focus({ preventScroll: true });
+        return;
+      }
+      if (opt && e.key === 'Tab') { closeMenus(); return; }
+      if (e.target.matches?.('.dd-trigger') && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        setOpen(menuDd, true, true);
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || !e.target.matches?.('.seg button[aria-pressed]')) return;
       const next = e.key === 'ArrowLeft' ? e.target.previousElementSibling : e.target.nextElementSibling;
-      if (next) { e.preventDefault(); next.focus(); next.click(); }
+      if (next?.matches('button')) { e.preventDefault(); next.focus(); next.click(); }
     };
-    const observer = new ResizeObserver(() => { if (host.clientWidth) repaint?.(); });
+    const outside = e => {
+      if (!s.open) return;
+      const path = e.composedPath?.() || [];
+      if (!path.some(n => n?.classList?.contains?.('dd') && root.contains(n))) closeMenus();
+    };
+    doc.addEventListener('pointerdown', outside, true);
+    const observer = new ResizeObserver(() => { if (host.clientWidth) { placeThumbs(); paints.forEach(p => p()); } });
     observer.observe(root);
     function destroy() {
       disposed = true;
       clearInterval(timer);
       clearTimeout(clickTimer);
       observer.disconnect();
+      doc.removeEventListener('pointerdown', outside, true);
       mounts.delete(host);
     }
     timer = setInterval(() => {
       if (!host.isConnected) return;
-      if (host.clientWidth && s.tab === 'overview' && !target.activeElement?.matches('select')) render();
+      if (host.clientWidth && s.tab === 'overview' && !s.open && !s.loading && !s.hovering) render();
     }, 30000);
-    mounts.set(host, { render, destroy });
+    mounts.set(host, { render, destroy, state: s });
     render();
-    deps.load?.()?.then?.(() => { if (!disposed && host.isConnected) render(); });
+    deps.load?.()?.then?.(() => { if (!disposed && host.isConnected && !s.loading) render(); });
     return mounts.get(host);
   }
   const mounts = new Map();
@@ -640,7 +1387,6 @@ function createUsageBillingCenter(deps) {
     return { low: prefs.usageBilling_low && limits.some(w => w.valid && w.remaining < 15),
       full: prefs.usageBilling_full && now - book.restored < 10 * 60000 };
   }
-  return { mount, windows, remember, ledger, series, geometry, summarize, observe,
+  return { mount, windows, remember, ledger, series, geometry, summarize, observe, spin,
     dispose: () => [...mounts.values()].forEach(m => m.destroy()) };
 }
-

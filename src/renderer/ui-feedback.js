@@ -541,12 +541,125 @@ ${scopePrefix}[data-resize-active="true"] {
   };
 })();
 
+/**
+ * 全插件刷新键统一整圈旋转动画。
+ * - 首圈 560ms cubic-bezier(0.23, 1, 0.32, 1)，即使请求 10ms 即返回也保证转满 360deg；
+ * - 仍在异步等待（Promise 未完成或 busy 判定函数为真）时以 720ms 线性整圈续转，完成后在整圈相位停稳；
+ * - 旋转期间挂 .is-spin-once，并取消按钮内与之冲突的 CSS 无限旋转，避免双重旋转与半圈跳断；
+ * - prefers-reduced-motion 下不旋转，仅保留按压与状态反馈。
+ */
+const AG_REFRESH_SPIN_SELECTOR = [
+  '[data-ag-ci-action="refresh"]',
+  '[data-ag-ph-action="refresh"]',
+  '#ag-ns-btn-rehydrate-refresh',
+  '#ag-cp-btn-refresh',
+  '#ag-ac-btn-refresh',
+  '[data-ac-row-action="refresh"]',
+  '[data-ac-op="refresh"]',
+  '#btn-refresh-unlock',
+  '#ag-sa-act-refresh',
+  '[data-testid="ag-compact-quota-refresh"]',
+  '[data-rt-action="refresh"]',
+  '#btn-quota-refresh',
+  '.csb-daily-refresh-btn',
+  '[data-ag-refresh-spin]'
+].join(',');
+
+function agSpinRefreshIcon(button, pending) {
+  if (!button) return Promise.resolve();
+  if (button.__agSpinActive) return button.__agSpinActive;
+  const svg = button.querySelector?.('svg');
+  const busyFn = typeof pending === 'function' ? pending : null;
+  let settled = !pending || Boolean(busyFn);
+  if (pending && !busyFn) Promise.resolve(pending).catch(() => { }).then(() => { settled = true; });
+  const isBusy = () => {
+    if (busyFn) { try { return Boolean(busyFn()); } catch { return false; } }
+    return !settled;
+  };
+  let reduce = false;
+  try { reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { }
+  const cancelCssSpins = () => {
+    try {
+      for (const anim of button.getAnimations?.({ subtree: true }) || []) {
+        if (typeof CSSAnimation !== 'undefined' && anim instanceof CSSAnimation && /spin|rotat/i.test(anim.animationName || '')) anim.cancel();
+      }
+    } catch { }
+  };
+  try { button.classList?.add?.('is-spin-once'); } catch { }
+  const promise = new Promise((resolve) => {
+    let finished = false;
+    let guard = null;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (guard) clearInterval(guard);
+      try { button.classList?.remove?.('is-spin-once'); } catch { }
+      button.__agSpinActive = null;
+      resolve();
+    };
+    if (!svg || typeof svg.animate !== 'function' || reduce) {
+      const wait = () => (isBusy() ? setTimeout(wait, 120) : finish());
+      setTimeout(wait, reduce ? 0 : 520);
+      return;
+    }
+    guard = setInterval(cancelCssSpins, 90);
+    let turns = 0;
+    const turn = () => {
+      cancelCssSpins();
+      const anim = svg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], {
+        duration: turns ? 720 : 560,
+        easing: turns ? 'linear' : 'cubic-bezier(0.23, 1, 0.32, 1)'
+      });
+      turns += 1;
+      anim.onfinish = () => (isBusy() && turns < 40 && svg.isConnected ? turn() : finish());
+      anim.oncancel = finish;
+    };
+    turn();
+  });
+  button.__agSpinActive = promise;
+  return promise;
+}
+
+function isAgRefreshButtonBusy(btn) {
+  if (!btn || !btn.isConnected) return false;
+  return Boolean(btn.classList?.contains?.('is-spinning')
+    || btn.querySelector?.('.is-spinning')
+    || btn.getAttribute?.('aria-busy') === 'true'
+    || btn.getAttribute?.('data-ag-fb-loading') === 'true'
+    || /^(loading|refreshing|busy)$/i.test(btn.dataset?.refreshState || ''));
+}
+
+/** 在文档捕获阶段统一接管全部刷新键点击（含各开放 Shadow DOM），保证每次点击至少整圈旋转。 */
+function installRefreshSpinDelegate(doc) {
+  if (!doc || typeof doc.addEventListener !== 'function' || doc.__agRefreshSpinDelegate) return false;
+  doc.__agRefreshSpinDelegate = true;
+  doc.addEventListener('click', (event) => {
+    try {
+      const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target];
+      const btn = path.find((node) => node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(AG_REFRESH_SPIN_SELECTOR));
+      if (!btn || btn.disabled) return;
+      void agSpinRefreshIcon(btn, () => isAgRefreshButtonBusy(btn));
+    } catch { }
+  }, true);
+  return true;
+}
+
+try {
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__agSpinRefreshIcon = agSpinRefreshIcon;
+    globalThis.__agInstallRefreshSpinDelegate = installRefreshSpinDelegate;
+  }
+} catch { }
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     AG_UI_FEEDBACK_STYLE_ID,
     AG_UI_FEEDBACK_CSS,
     ensureUiFeedbackStyles,
     showFeedbackToast,
-    runWithFeedback
+    runWithFeedback,
+    AG_REFRESH_SPIN_SELECTOR,
+    agSpinRefreshIcon,
+    installRefreshSpinDelegate
   };
 }

@@ -2346,6 +2346,8 @@
   try {
     if (typeof ensureUiFeedbackStyles === 'function') {
       ensureUiFeedbackStyles(document);
+      // 全插件刷新键：文档捕获阶段统一保底整圈旋转
+      if (typeof installRefreshSpinDelegate === 'function') installRefreshSpinDelegate(document);
       const baseStyleEl = shadow?.querySelector?.('style');
       if (baseStyleEl && typeof baseStyleEl.textContent === 'string' && typeof AG_UI_FEEDBACK_CSS === 'string') {
         baseStyleEl.textContent += '\n' + AG_UI_FEEDBACK_CSS;
@@ -33569,7 +33571,8 @@
   }
 
   btnRefreshUnlock?.addEventListener('click', () => {
-    void refreshUnlockStatus();
+    const unlockPromise = refreshUnlockStatus();
+    if (typeof agSpinRefreshIcon === 'function') void agSpinRefreshIcon(btnRefreshUnlock, unlockPromise);
   });
 
   function yieldForSettingsPaint() {
@@ -44988,6 +44991,36 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     else hostSettingsCtrl?.openHostSettingsPage?.({ page: 'usage-billing' });
   });
 
+  /**
+   * 使用情况和计费「打开聊天 ↗」：关闭设置弹窗与个人用量主页覆盖层，
+   * 优先点击宿主侧栏 [data-session-id] 条目，否则路由到 /c/<sid>。
+   */
+  function openChatFromUsageBilling(info = {}, opts = {}) {
+    const sid = String(info?.sessionId || info?.cascadeId || '').trim();
+    if (!sid || sid === 'transcript') return false;
+    if ('modal' in opts) closeHostSettingsModalForRedirect(opts.modal || null);
+    try { closePersonalProfileHome({ viaNativeNav: false }); } catch { }
+    let navBtn = null;
+    try {
+      navBtn = Array.from(document.querySelectorAll?.('[data-session-id]') || [])
+        .find((node) => node.getAttribute?.('data-session-id') === sid && !node.closest?.('#ag-context-insights-page'));
+    } catch { }
+    if (navBtn && typeof navBtn.click === 'function') {
+      navBtn.click();
+      return true;
+    }
+    try {
+      const projectId = String(new URLSearchParams(location.search).get('project') || '').trim();
+      const target = new URL(`/c/${encodeURIComponent(sid)}`, location.origin);
+      if (projectId) target.searchParams.set('project', projectId);
+      if (target.pathname !== location.pathname || target.search !== location.search) {
+        history.pushState({}, '', target.pathname + target.search);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } catch { }
+    return true;
+  }
+
   function openProfileBillingFromSettings(opts = {}) {
     if (!profileHomeEnabled) return false;
     closeHostSettingsModalForRedirect(opts.modal || null);
@@ -47159,6 +47192,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       isProfileHomeEnabled: () => Boolean(profileHomeEnabled),
       usageBillingCenter,
       onOpenProfileBilling: (opts) => openProfileBillingFromSettings(opts),
+      onOpenChat: (info, opts) => openChatFromUsageBilling(info, opts),
       onOpenReleasePage: () => {
         openGithubRepo(cachedLatestRelease?.tagName ? `/releases/tag/${cachedLatestRelease.tagName}` : '/releases');
       },
@@ -52394,6 +52428,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               try { syncSessionFourViewsHost(); } catch { }
             },
             onOpenSettings: () => { hostSettingsCtrl?.openHostSettingsPage?.({ page: 'settings' }); },
+            onOpenChat: (info) => openChatFromUsageBilling(info, {}),
             mountCacheRecords: (containerEl, opts = {}) => mountProfileRequestsTable(containerEl, {
               ...opts,
               maxRows: REQ_LIVE_MIRROR_MAX_ROWS,
@@ -56085,7 +56120,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         () => cachedExternalModelBrandMeta,
         {
           getFooterCopy: () => ({
-            label: t('extModels.pickerFooterLabel'),
+            label: t('modelsPage.navLabel') || t('extModels.pickerFooterLabel'),
             configure: t('extModels.pickerFooterBtn')
           }),
           onQuickEffort: ({ slot, effort }) => {

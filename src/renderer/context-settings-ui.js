@@ -2985,6 +2985,15 @@ svg[hidden] {
 .ag-ns-btn.is-busy .ag-ns-icon { animation: ag-ns-spin 800ms linear infinite; }
 @keyframes ag-ns-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
+/* 刷新键：前置圆形箭头 + 按压回弹，点击时 .is-spin-once 整圈旋转（由 WAAPI 保底转满 360deg） */
+.ag-ns-refresh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ag-ns-refresh-btn svg,
+#ag-ac-btn-refresh svg,
+.ag-ac-icon-btn svg { flex: none; transform-origin: 50% 50%; }
+.ag-ns-btn.ag-ns-refresh-btn:active:not(:disabled),
+#ag-ac-btn-refresh:active:not(:disabled) { transform: scale(0.96); }
+.ag-ac-icon-btn:active:not(:disabled) { transform: scale(0.93); }
+
 @media (prefers-reduced-motion: reduce) {
   .ag-ns-glass-pill,
   .ag-glisse-thumb,
@@ -4640,7 +4649,7 @@ svg[hidden] {
           <button type="button" id="ag-ns-btn-rehydrate-install-py" class="ag-ns-btn is-primary" hidden data-ag-ns-action="rehydrateInstallPython" data-i18n="rehydrate.btn.installPython">一键安装 Python 3.12</button>
           <button type="button" id="ag-ns-btn-rehydrate-enable" class="ag-ns-btn" data-ag-ns-action="rehydrateEnable" data-i18n="rehydrate.btn.enable">开启</button>
           <button type="button" id="ag-ns-btn-rehydrate-disable" class="ag-ns-btn" data-ag-ns-action="rehydrateDisable" data-i18n="rehydrate.btn.disable">停用</button>
-          <button type="button" id="ag-ns-btn-rehydrate-refresh" class="ag-ns-btn" data-ag-ns-action="rehydrateRefresh" data-i18n="models.btn.refreshStatus">刷新状态</button>
+          <button type="button" id="ag-ns-btn-rehydrate-refresh" class="ag-ns-btn ag-ns-refresh-btn" data-ag-ns-action="rehydrateRefresh"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg><span data-i18n="models.btn.refreshStatus">刷新状态</span></button>
           <button type="button" id="ag-ns-btn-open-compact-progress" class="ag-ns-btn" data-ag-ns-action="openCompactionProgress" data-i18n="ns.flat.openCompactProgress">查看实时进度</button>
         </div>
         <div id="ag-ns-rehydrate-feedback" class="ag-ns-inline-feedback" role="status" aria-live="polite"></div>
@@ -9244,7 +9253,7 @@ svg[hidden] {
       <p id="ag-cp-subtitle" class="ag-ns-subtitle" data-i18n="compactProgress.subtitle">实时跟踪当前会话上下文压缩阶段、耗时与检查点读数变化</p>
     </div>
     <div class="ag-ns-header-links">
-      <button type="button" id="ag-cp-btn-refresh" class="ag-ns-btn" data-i18n="models.btn.refreshStatus">刷新状态</button>
+      <button type="button" id="ag-cp-btn-refresh" class="ag-ns-btn ag-ns-refresh-btn"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.45-3.72"/><path d="M13.5 2.8v2.7h-2.7"/></svg><span data-i18n="models.btn.refreshStatus">刷新状态</span></button>
       <button type="button" id="ag-cp-btn-open-settings" class="ag-ns-btn" data-i18n="compactProgress.btnBackSettings">返回压缩设置</button>
     </div>
   </header>
