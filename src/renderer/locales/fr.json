@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "Le mode plugin natif officiel ne nécessite pas de démon externe de récupération de l'hôte",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Composant d’exécution de la protection persistante introuvable. Veuillez réinstaller l’extension une fois",
     "Standalone Node runtime required by the persistent guard was not found": "Environnement d’exécution Node autonome requis par la protection persistante introuvable"
-  }
+  },
+  "settings.hoverCards.label": "Cartes détaillées au survol",
+  "settings.hoverCards.desc": "Affiche des cartes flottantes au survol des indicateurs de la barre inférieure et du pied de résumé des réponses en mode compact et complet",
+  "composer.daily.legendToday": "Aujourd'hui",
+  "composer.daily.legendYesterday": "Hier",
+  "composer.daily.barTodayShort": "Auj.",
+  "composer.daily.barYesterdayShort": "Hier"
 }

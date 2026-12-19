@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "Resmi yerel eklenti modu harici bir ana bilgisayar kurtarma arka plan hizmetine ihtiyaç duymaz",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Kalıcı koruma çalışma zamanı bileşeni bulunamadı. Lütfen eklentiyi bir kez yeniden yükleyin",
     "Standalone Node runtime required by the persistent guard was not found": "Kalıcı koruma için gereken bağımsız Node çalışma zamanı bulunamadı"
-  }
+  },
+  "settings.hoverCards.label": "Üzerine gelince detay kartları",
+  "settings.hoverCards.desc": "Hem kompakt hem tam modda alt durum çubuğu göstergelerinin ve yanıt özeti alt bilgisinin üzerine gelince yüzen detay kartları gösterir",
+  "composer.daily.legendToday": "Bugün",
+  "composer.daily.legendYesterday": "Dün",
+  "composer.daily.barTodayShort": "Bugün",
+  "composer.daily.barYesterdayShort": "Dün"
 }

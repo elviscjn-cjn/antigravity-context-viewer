@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "公式ネイティブプラグインモードでは外部のホスト復旧デーモンは不要です",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "常駐ガードのランタイムコンポーネントが見つかりません。プラグインを一度再インストールしてください",
     "Standalone Node runtime required by the persistent guard was not found": "常駐ガードに必要なスタンドアロン Node ランタイムが見つかりませんでした"
-  }
+  },
+  "settings.hoverCards.label": "ホバー詳細カード",
+  "settings.hoverCards.desc": "下部ステータスバーの指標や返信要約フッターにカーソルを重ねると詳細カードを表示します。コンパクトとフルの両モードで有効です",
+  "composer.daily.legendToday": "本日",
+  "composer.daily.legendYesterday": "昨日同時刻",
+  "composer.daily.barTodayShort": "今",
+  "composer.daily.barYesterdayShort": "昨"
 }

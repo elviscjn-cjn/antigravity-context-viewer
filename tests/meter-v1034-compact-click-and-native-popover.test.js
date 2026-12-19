@@ -2240,6 +2240,7 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
         return {
           displayModeAttr: host.getAttribute('data-display-mode'),
           hostHidden: Boolean(host.hidden),
+          hostParentIsBody: host.parentElement === document.body,
           hostDisplay: hostCs.display,
           hostRect: { w: hostRect.width, h: hostRect.height },
           barHidden: Boolean(bar && bar.hidden),
@@ -2260,8 +2261,10 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
     `);
 
     assert.equal(compactState.displayModeAttr, 'compact', '纯精简模式下 :host 必须保持 data-display-mode="compact"');
-    assert.equal(compactState.hostHidden, true, '纯精简模式下 host.hidden 必须为 true');
-    assert.equal(compactState.hostDisplay, 'none', 'CSS 双保险必须确保纯精简模式下 #ag-context-meter 的 computed display 为 none（不得被 data-dock="flow" 覆盖）');
+    assert.equal(compactState.hostHidden, false, '纯精简模式下 host 应保持挂载为透明零占地承载体以放行底栏悬浮卡');
+    assert.equal(compactState.hostParentIsBody, true, '纯精简模式下 #ag-context-meter 必须挂载在 document.body 不得留在顶栏或右侧辅助栏内');
+    assert.equal(compactState.hostRect.w, 0, '纯精简模式下 #ag-context-meter 外壳宽度必须为 0');
+    assert.equal(compactState.hostRect.h, 0, '纯精简模式下 #ag-context-meter 外壳高度必须为 0');
     assert.equal(compactState.barHidden, true, '纯精简模式 + 右侧内置浏览器侧边栏展开时 #dock-aux-context-bar 必须严格 hidden=true');
     assert.equal(compactState.barDisplay, 'none', '#dock-aux-context-bar 的 computed display 必须严格为 none');
     assert.equal(compactState.barRect.w, 0, '#dock-aux-context-bar 宽度必须为 0');
@@ -2306,6 +2309,8 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
           overlayAttr: host.getAttribute('data-compact-full-overlay'),
           displayModeAttr: host.getAttribute('data-display-mode'),
           hostHidden: Boolean(host.hidden),
+          hostParentIsBody: host.parentElement === document.body,
+          hostRect: (() => { const r = host.getBoundingClientRect(); return { w: r.width, h: r.height }; })(),
           hostDisplay: getComputedStyle(host).display,
           barHidden: Boolean(bar && bar.hidden),
           barDisplay: bar ? getComputedStyle(bar).display : null
@@ -2321,9 +2326,12 @@ test('精简模式 + dockPosition=aux + 右侧内置浏览器侧边栏展开：#
     assert.equal(overlayCycle.openSnap.panelVisible, true, '开启临时完整面板覆盖层时完整面板应可见');
     assert.equal(overlayCycle.closeSnap.overlayAttr, null, '关闭覆盖层后应移除 data-compact-full-overlay');
     assert.equal(overlayCycle.closeSnap.displayModeAttr, 'compact', '关闭覆盖层后应还原 data-display-mode="compact"');
-    assert.equal(overlayCycle.closeSnap.hostHidden, true, '关闭覆盖层后应重新隐藏 host');
-    assert.equal(overlayCycle.closeSnap.hostDisplay, 'none', '关闭覆盖层后 host computed display 必须恢复为 none');
+    assert.equal(overlayCycle.closeSnap.hostHidden, false, '关闭覆盖层后 host 应恢复为零占地透明承载体以放行底栏悬浮卡');
+    assert.equal(overlayCycle.closeSnap.hostParentIsBody, true, '关闭覆盖层后 host 必须留在 document.body');
+    assert.equal(overlayCycle.closeSnap.hostRect.w, 0, '关闭覆盖层后 host 外壳宽度必须为 0');
+    assert.equal(overlayCycle.closeSnap.hostRect.h, 0, '关闭覆盖层后 host 外壳高度必须为 0');
     assert.equal(overlayCycle.closeSnap.barHidden, true, '关闭覆盖层后 #dock-aux-context-bar 必须恢复隐藏');
+    assert.equal(overlayCycle.closeSnap.barDisplay, 'none', '关闭覆盖层后 #dock-aux-context-bar 必须严格 display:none');
 
     // 3. 生命周期验证：从精简模式切回完整模式 -> #dock-aux-context-bar 与 .panel-header-actions 100% 恢复正常工作
     const backToFull = await cdp.evaluate(`

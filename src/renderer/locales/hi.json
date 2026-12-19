@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "आधिकारिक नेटिव प्लगइन मोड को बाहरी होस्ट रिकवरी डेमन की आवश्यकता नहीं है",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "स्थायी सुरक्षा रनटाइम घटक नहीं मिला। कृपया प्लगइन को एक बार फिर से इंस्टॉल करें",
     "Standalone Node runtime required by the persistent guard was not found": "स्थायी सुरक्षा के लिए आवश्यक स्वतंत्र Node रनटाइम नहीं मिला"
-  }
+  },
+  "settings.hoverCards.label": "होवर विवरण कार्ड",
+  "settings.hoverCards.desc": "कम्पैक्ट और पूर्ण दोनों मोड में निचली पट्टी के संकेतक और उत्तर सारांश फ़ुटर पर माउस ले जाने पर फ़्लोटिंग विवरण कार्ड दिखाएँ",
+  "composer.daily.legendToday": "आज",
+  "composer.daily.legendYesterday": "कल",
+  "composer.daily.barTodayShort": "आज",
+  "composer.daily.barYesterdayShort": "कल"
 }

@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "공식 네이티브 플러그인 모드에서는 외부 호스트 복구 데몬이 필요하지 않습니다",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "상주 가드 런타임 구성 요소를 찾을 수 없습니다. 플러그인을 한 번 다시 설치해 주세요",
     "Standalone Node runtime required by the persistent guard was not found": "상주 가드에 필요한 독립 실행형 Node 런타임을 찾을 수 없습니다"
-  }
+  },
+  "settings.hoverCards.label": "호버 상세 카드",
+  "settings.hoverCards.desc": "하단 상태 표시줄 지표와 응답 요약 푸터에 마우스를 올리면 상세 카드를 표시합니다. 간소화 및 전체 모드 모두에 적용됩니다",
+  "composer.daily.legendToday": "오늘",
+  "composer.daily.legendYesterday": "어제 동시각",
+  "composer.daily.barTodayShort": "오늘",
+  "composer.daily.barYesterdayShort": "어제"
 }

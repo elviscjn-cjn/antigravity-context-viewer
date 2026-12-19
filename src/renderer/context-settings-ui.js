@@ -775,14 +775,20 @@ svg[hidden] {
   padding-right: 0;
   padding-left: 42px;
 }
-.ag-ns-flat-tabs {
+.ag-ns-flat-tabs-sticky {
   position: sticky;
-  top: 14px;
+  top: 0;
   z-index: 65;
+  margin: -14px -16px 6px;
+  padding: 14px 16px 14px;
+  background: var(--ag-hs-surface, var(--ag-ns-bg-content));
+}
+.ag-ns-flat-tabs {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
-  margin: 0 0 20px;
+  margin: 0;
   /* 第一部分 D5：避让宿主 Close 热区 */
   margin-inline-end: var(--ag-ns-close-safe-end, 12px);
   padding: 4px;
@@ -3671,6 +3677,7 @@ svg[hidden] {
     </div>
   </header>
 
+  <div class="ag-ns-flat-tabs-sticky">
   <nav id="ag-ns-flat-tabs" class="ag-ns-flat-tabs" role="tablist" aria-label="Context Viewer 设置分类" data-i18n-aria="ns.flatTabs.aria">
     <span class="ag-ns-glass-pill ag-glisse-thumb" aria-hidden="true"><span class="ag-ns-glass-pill-sheen"></span></span>
     <button type="button" id="ag-ns-flat-tab-panel" class="ag-ns-flat-tab is-active" role="tab" aria-selected="true" data-ag-ns-flat-trigger="panel" data-i18n="ns.flatTab.panel">面板与顶栏</button>
@@ -3680,6 +3687,7 @@ svg[hidden] {
     <button type="button" id="ag-ns-flat-tab-about" class="ag-ns-flat-tab" role="tab" aria-selected="false" data-ag-ns-flat-trigger="about" data-i18n="ns.flatTab.about">语言与关于</button>
     <span class="ag-glisse-lens" aria-hidden="true"><span class="ag-glisse-rim"></span></span>
   </nav>
+  </div>
 
   <div id="ag-ns-subpage-bar" class="ag-ns-subpage-bar" hidden>
     <div class="ag-ns-subpage-nav">
@@ -4350,6 +4358,19 @@ svg[hidden] {
           <div class="ag-ns-switch-wrap">
             <span id="ag-ns-status-showComposerBar" class="ag-ns-switch-state" data-ag-ns-sw-status="showComposerBar" aria-live="polite" hidden></span>
             <button type="button" id="ag-ns-sw-showComposerBar" class="ag-ns-switch" role="switch" aria-checked="false" data-ag-ns-switch="showComposerBar" aria-labelledby="ag-ns-title-showComposerBar" aria-describedby="ag-ns-desc-showComposerBar"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="ag-ns-row-hover-cards" class="ag-ns-row is-switch-row" data-switch-row="hoverCardsEnabled">
+        <div class="ag-ns-row-text">
+          <div id="ag-ns-title-hoverCardsEnabled" class="ag-ns-row-title" data-i18n="settings.hoverCards.label">悬停详情卡片</div>
+          <div id="ag-ns-desc-hoverCardsEnabled" class="ag-ns-row-desc" data-i18n="settings.hoverCards.desc">鼠标悬停在输入框底栏指标与回复汇总脚标上时弹出浮窗卡片，精简与完整模式通用</div>
+        </div>
+        <div class="ag-ns-control">
+          <div class="ag-ns-switch-wrap">
+            <span id="ag-ns-status-hoverCardsEnabled" class="ag-ns-switch-state" data-ag-ns-sw-status="hoverCardsEnabled" aria-live="polite" hidden></span>
+            <button type="button" id="ag-ns-sw-hoverCardsEnabled" class="ag-ns-switch" role="switch" aria-checked="true" data-ag-ns-switch="hoverCardsEnabled" aria-labelledby="ag-ns-title-hoverCardsEnabled" aria-describedby="ag-ns-desc-hoverCardsEnabled"></button>
           </div>
         </div>
       </div>
@@ -14627,6 +14648,14 @@ svg[hidden] {
       subpage: 'bottombar',
       targetId: 'ag-ns-row-show-composer-bar',
       keywords: ['composer bar', 'bottom bar', 'status bar', '底栏', '状态条', '缓存命中', '输入框底部']
+    });
+    add({
+      id: 'bottombar.hoverCardsEnabled',
+      label: tx('settings.hoverCards.label', '悬停详情卡片'),
+      description: tx('settings.hoverCards.desc', ''),
+      subpage: 'bottombar',
+      targetId: 'ag-ns-row-hover-cards',
+      keywords: ['hover', 'hover card', 'tooltip', 'floating card', '悬停', '悬浮', '浮窗', '卡片', '详情卡']
     });
     add({
       id: 'bottombar.radialBottombar',

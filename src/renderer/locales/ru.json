@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "В режиме официального нативного плагина внешний демон восстановления хоста не требуется",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Компонент среды выполнения постоянной защиты не найден. Пожалуйста, переустановите плагин один раз",
     "Standalone Node runtime required by the persistent guard was not found": "Автономная среда выполнения Node, необходимая для постоянной защиты, не найдена"
-  }
+  },
+  "settings.hoverCards.label": "Всплывающие карточки при наведении",
+  "settings.hoverCards.desc": "Показывает всплывающие карточки при наведении на показатели нижней панели и сводку ответа в компактном и полном режимах",
+  "composer.daily.legendToday": "Сегодня",
+  "composer.daily.legendYesterday": "Вчера",
+  "composer.daily.barTodayShort": "Сег.",
+  "composer.daily.barYesterdayShort": "Вч."
 }

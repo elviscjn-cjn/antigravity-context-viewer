@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "O modo de plugin nativo oficial não precisa de um daemon externo de recuperação do host",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Componente de execução da proteção persistente não encontrado. Reinstale o plugin uma vez",
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node independente exigido pela proteção persistente não foi encontrado"
-  }
+  },
+  "settings.hoverCards.label": "Cartões de detalhes ao passar o mouse",
+  "settings.hoverCards.desc": "Exibe cartões flutuantes ao passar o mouse sobre indicadores da barra inferior e rodapés de resumo de resposta nos modos compacto e completo",
+  "composer.daily.legendToday": "Hoje",
+  "composer.daily.legendYesterday": "Ontem",
+  "composer.daily.barTodayShort": "Hoje",
+  "composer.daily.barYesterdayShort": "Ontem"
 }
