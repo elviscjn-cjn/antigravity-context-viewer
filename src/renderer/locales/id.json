@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "Mode plugin bawaan resmi tidak memerlukan daemon pemulihan host eksternal",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Komponen runtime perlindungan persisten tidak ditemukan. Silakan pasang ulang plugin sekali",
     "Standalone Node runtime required by the persistent guard was not found": "Runtime Node mandiri yang diperlukan oleh perlindungan persisten tidak ditemukan"
-  }
+  },
+  "settings.hoverCards.label": "Kartu detail saat diarahkan",
+  "settings.hoverCards.desc": "Menampilkan kartu detail mengambang saat mengarahkan kursor ke metrik bilah bawah dan catatan ringkasan balasan di mode ringkas maupun penuh",
+  "composer.daily.legendToday": "Hari ini",
+  "composer.daily.legendYesterday": "Kemarin",
+  "composer.daily.barTodayShort": "Kini",
+  "composer.daily.barYesterdayShort": "Lalu"
 }

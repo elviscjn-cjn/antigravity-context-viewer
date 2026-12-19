@@ -1465,6 +1465,13 @@
       return saved !== 'false';
     } catch { return true; }
   })();
+  // 悬停详情卡片开关（默认开启；同时控制底栏 5 张悬停缩略卡与消息回复脚标悬停详情卡，精简与完整模式通用）
+  let hoverCardsEnabled = (() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_hover_cards_enabled') : null;
+      return saved !== 'false';
+    } catch { return true; }
+  })();
   let speedDisplayMode = (() => {
     try {
       const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('ag_speed_display_mode') : null;
@@ -4761,6 +4768,60 @@
    */
   function isCompactModeWithoutFullOverlay() {
     return displayMode === 'compact' && !compactFullOverlayOpen;
+  }
+
+  /**
+   * 精简模式静默承载体：保持宿主挂载在 document.body 且零宽高零占位（不留在顶栏或右侧辅助栏内），
+   * 同时保持 host.hidden = false 以放行 Shadow DOM 内的 5 张底栏悬浮详情卡片。
+   */
+  function applyCompactSilentHostShell() {
+    if (!host) return;
+    try {
+      if (typeof document !== 'undefined' && document.body && host.parentElement !== document.body) {
+        document.body.appendChild(host);
+      }
+    } catch { }
+    host.hidden = false;
+    setAttrIfChanged(host, 'data-display-mode', 'compact');
+    setAttrIfChanged(host, 'data-compact-hover-carrier', 'true');
+    if (host.style) {
+      setStylePropIfChanged(host, 'position', 'fixed');
+      setStylePropIfChanged(host, 'top', '0px');
+      setStylePropIfChanged(host, 'left', '0px');
+      setStylePropIfChanged(host, 'right', 'auto');
+      setStylePropIfChanged(host, 'bottom', 'auto');
+      setStylePropIfChanged(host, 'width', '0px');
+      setStylePropIfChanged(host, 'height', '0px');
+      setStylePropIfChanged(host, 'minWidth', '0px');
+      setStylePropIfChanged(host, 'minHeight', '0px');
+      setStylePropIfChanged(host, 'overflow', 'visible');
+      setStylePropIfChanged(host, 'pointerEvents', 'none');
+    }
+  }
+
+  /**
+   * 离开精简模式静默承载体（切回完整模式或展开临时完整面板覆盖层）时清理零占位内联样式。
+   */
+  function clearCompactSilentHostShellInlineStyles() {
+    if (!host) return;
+    const hadCarrier = host.getAttribute?.('data-compact-hover-carrier') === 'true';
+    if (hadCarrier) {
+      try { host.removeAttribute?.('data-compact-hover-carrier'); } catch { }
+      if (host.style) {
+        host.style.position = '';
+        host.style.top = '';
+        host.style.left = '';
+        host.style.right = '';
+        host.style.bottom = '';
+        host.style.width = '';
+        host.style.height = '';
+        host.style.minWidth = '';
+        host.style.minHeight = '';
+        host.style.overflow = '';
+        host.style.pointerEvents = '';
+        host.style.zIndex = '';
+      }
+    }
   }
 
   /**
@@ -11582,8 +11643,7 @@
       removeTopbarWorkspaceControls();
       cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: !compactFullOverlayOpen });
       if (!compactFullOverlayOpen) {
-        host.hidden = true;
-        setAttrIfChanged(host, 'data-display-mode', 'compact');
+        applyCompactSilentHostShell();
         const auxBar = el('dock-aux-context-bar');
         if (auxBar) auxBar.hidden = true;
         if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
@@ -11591,6 +11651,7 @@
       try { syncCompactRightPaneAndTopbar?.(); } catch { }
       return;
     }
+    clearCompactSilentHostShellInlineStyles();
     const marketplaceBlocked = isHostMarketplaceActive();
     const activeAux = !marketplaceBlocked && dockPosition === 'aux' && !dockFallbackReason;
     const resizer = el('dock-aux-resizer');
@@ -13358,8 +13419,7 @@
       hideLightAuxFallback();
       setAuxStateOverlayMode('none');
       if (!compactFullOverlayOpen) {
-        host.hidden = true;
-        setAttrIfChanged(host, 'data-display-mode', 'compact');
+        applyCompactSilentHostShell();
         const auxBar = el('dock-aux-context-bar');
         if (auxBar) auxBar.hidden = true;
         if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
@@ -14322,6 +14382,32 @@
           color: var(--muted-foreground, #94a3b8) !important;
           font-style: normal !important;
         }
+        .ag-cm-turn-ctx-btn:not(.agy-button-icon) {
+          appearance: none !important;
+          -webkit-appearance: none !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          width: 22px !important;
+          height: 22px !important;
+          padding: 0 !important;
+          margin: 0 2px 0 0 !important;
+          border: 0 !important;
+          border-radius: 5px !important;
+          background: transparent !important;
+          box-shadow: none !important;
+          color: var(--muted-foreground, #94a3b8) !important;
+          vertical-align: middle !important;
+          cursor: pointer !important;
+          opacity: 0.82 !important;
+          transition: background-color .12s ease, color .12s ease, opacity .12s ease !important;
+        }
+        .ag-cm-turn-ctx-btn:not(.agy-button-icon):hover,
+        .ag-cm-turn-ctx-btn:not(.agy-button-icon)[aria-pressed="true"] {
+          opacity: 1 !important;
+          color: var(--foreground, #ececef) !important;
+          background: rgba(128, 128, 128, 0.14) !important;
+        }
         .ag-cm-fetch-real-quota-btn {
           display: inline-flex !important;
           align-items: center !important;
@@ -14987,6 +15073,7 @@
           }
           return;
         }
+        closeAllCsbMiniCards?.();
         if (role === 'quota') showPanel('quota');
         else if (role === 'tokens') openRequestsLivePanel?.('badge-tokens', { toggleWhenSameAnchor: false });
         else if (role === 'speed') {
@@ -14996,6 +15083,22 @@
           openContextSessionPanel?.('badge', { toggleWhenSameAnchor: false });
         }
       });
+      if (role !== 'daily') {
+        const hoverCardType = role === 'status' ? 'tokens' : role;
+        const onHoverEnter = () => {
+          if (hoverCardType === 'context' && (state.radialMenuOpen || state.radialClosing)) return;
+          if (typeof updateAndShowCsbMiniCard === 'function') {
+            updateAndShowCsbMiniCard(hoverCardType, btn);
+          }
+        };
+        const onHoverLeave = () => {
+          if (typeof closeAllCsbMiniCards === 'function') closeAllCsbMiniCards();
+        };
+        btn.addEventListener('mouseenter', onHoverEnter);
+        btn.addEventListener('mouseleave', onHoverLeave);
+        btn.addEventListener('focus', onHoverEnter);
+        btn.addEventListener('blur', onHoverLeave);
+      }
       return btn;
     };
 
@@ -15306,14 +15409,14 @@
       return;
     }
     if (isCompactModeWithoutFullOverlay()) {
-      host.hidden = true;
-      setAttrIfChanged(host, 'data-display-mode', 'compact');
+      applyCompactSilentHostShell();
       const auxBar = el('dock-aux-context-bar');
       if (auxBar) auxBar.hidden = true;
       if (typeof syncAuxHeaderMerge === 'function') syncAuxHeaderMerge(false);
       try { syncDockPositionUi(); } catch { }
       return;
     }
+    clearCompactSilentHostShellInlineStyles();
     dockFallbackReason = '';
 
     if (enforceMarketplaceAvoidance()) {
@@ -16752,7 +16855,11 @@
       removeTopbarWorkspaceControls();
     }
     let dockedInAuxJustRan = false;
-    if (displayMode !== 'compact' && (!host.isConnected || auxStateChanged || (needsTitlebarDock && !findHostTitlebar()?.contains?.(host)))) {
+    if (isCompactModeWithoutFullOverlay()) {
+      if (!host.isConnected || (document?.body && host.parentElement !== document.body) || host.hidden) {
+        applyCompactSilentHostShell();
+      }
+    } else if (displayMode !== 'compact' && (!host.isConnected || auxStateChanged || (needsTitlebarDock && !findHostTitlebar()?.contains?.(host)))) {
       ensureHostDocked();
       dockedInAuxJustRan = dockPosition === 'aux' && !dockFallbackReason && host.getAttribute?.('data-dock') === 'aux';
     }
@@ -20792,6 +20899,30 @@
     });
   };
   el('chk-show-composer-quota')?.addEventListener('change', onShowComposerQuotaToggle);
+  const onHoverCardsToggle = (e) => {
+    const chk = el('chk-hover-cards-enabled');
+    const prev = hoverCardsEnabled;
+    const next = e?.target ? Boolean(e.target.checked) : (chk ? Boolean(chk.checked) : prev);
+    void persistBooleanPreferenceToggle({
+      payloadKey: 'hoverCardsEnabled',
+      next,
+      prev,
+      checkboxEl: chk,
+      statusId: 'status-hover-cards',
+      localStorageKey: 'ag_hover_cards_enabled',
+      onApplyState: (val) => {
+        hoverCardsEnabled = val;
+        if (!val) {
+          try { closeAllCsbMiniCards(); } catch { }
+          try { hideTurnFooterHoverCardImmediate(); } catch { }
+        }
+      },
+      onUiSync: () => {
+        syncHostSettingsUi();
+      }
+    });
+  };
+  el('chk-hover-cards-enabled')?.addEventListener('change', onHoverCardsToggle);
   function cleanupLegacyModelPickerArtifacts() {
     try {
       document.getElementById?.('ag-model-picker-style')?.remove?.();
@@ -24365,6 +24496,10 @@
   }
 
   function renderTurnFooterHoverCard(badge) {
+    if (!hoverCardsEnabled) {
+      hideTurnFooterHoverCardImmediate();
+      return;
+    }
     if (!badge || !badge.__hoverCardData || typeof document === 'undefined' || !document.body) return;
     ensureTurnFooterHoverCardStyles();
     bindTurnFooterHoverScrollSync();
@@ -26415,10 +26550,13 @@
     csbQuotaBtn?.setAttribute?.('aria-expanded', 'false');
     csbDailyBtn?.setAttribute?.('aria-expanded', 'false');
     try {
-      for (const btn of document.querySelectorAll?.('.ag-csb-pane-clone [data-csb-group="daily"]') || []) {
+      for (const btn of document.querySelectorAll?.('.ag-csb-pane-clone [data-csb-group]') || []) {
         btn.setAttribute?.('aria-expanded', 'false');
       }
     } catch { }
+    if (isCompactModeWithoutFullOverlay() && host?.style) {
+      host.style.zIndex = '';
+    }
     // 收起浮卡后恢复宿主层叠高度，避免长期顶在最上层挡住宿主弹层
     try {
       syncHostStackingElevation(Boolean(isAnyPanelOpen()
@@ -26496,6 +26634,9 @@
       if (!rect || rect.width <= 0) return;
       // 顶层抬升：底栏浮卡必须永远高于右侧辅助栏与任何宿主面板
       syncHostStackingElevation(true);
+      if (isCompactModeWithoutFullOverlay() && host?.style) {
+        host.style.zIndex = '2147483000';
+      }
       const anchorCenter = rect.left + rect.width / 2;
       const screenW = (typeof window !== 'undefined' && window.innerWidth) || 1280;
       const available = resolveCsbAuxRightBound();
@@ -26578,9 +26719,16 @@
     } catch { }
   };
 
-  const updateAndShowCsbMiniCard = (type, anchor) => {
+  const updateAndShowCsbMiniCard = (type, anchor, opts = {}) => {
     if (enforceMarketplaceAvoidance()) return;
+    if (!hoverCardsEnabled && !opts?.fromClick) {
+      closeAllCsbMiniCards();
+      return;
+    }
     if (type === 'context' && (state.radialMenuOpen || state.radialClosing)) return;
+    if (isCompactModeWithoutFullOverlay()) {
+      applyCompactSilentHostShell();
+    }
     closeAllCsbMiniCards();
     const isEmpty = isSessionEmptyNow();
 
@@ -26843,7 +26991,7 @@
       closeAllCsbMiniCards();
       return;
     }
-    updateAndShowCsbMiniCard('daily', targetAnchor);
+    updateAndShowCsbMiniCard('daily', targetAnchor, { fromClick: true });
     csbDailyPinned = true;
     csbDailyPinnedAnchor = targetAnchor;
     if (miniCardDaily?.style) miniCardDaily.style.pointerEvents = 'auto';
@@ -41189,6 +41337,18 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           }
           ensureComposerStatusBarMounted();
         }
+        const savedHoverCards = settingsRes.hoverCardsEnabled ?? settingsRes.uiPreferences?.hoverCardsEnabled;
+        if (savedHoverCards !== undefined) {
+          hoverCardsEnabled = savedHoverCards !== false;
+          try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_hover_cards_enabled', hoverCardsEnabled ? 'true' : 'false'); } catch { }
+          const chkHoverCards = el('chk-hover-cards-enabled');
+          if (chkHoverCards) chkHoverCards.checked = hoverCardsEnabled;
+          setToggleFeedbackUi('status-hover-cards', 'idle', '');
+          if (!hoverCardsEnabled) {
+            try { closeAllCsbMiniCards(); } catch { }
+            try { hideTurnFooterHoverCardImmediate(); } catch { }
+          }
+        }
         cleanupLegacyModelPickerArtifacts();
         const savedNextPrompt = settingsRes.nextPromptEnabled ?? settingsRes.uiPreferences?.nextPromptEnabled;
         if (savedNextPrompt !== undefined) {
@@ -45906,6 +46066,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
             radialTopbar: Boolean(radialTopbarEnabled),
             radialBottombar: Boolean(radialBottombarEnabled),
             showComposerBar: Boolean(showComposerQuotaSummary),
+            hoverCardsEnabled: Boolean(hoverCardsEnabled),
             showTurnFooter: Boolean(showTurnFooterStats),
             speedDisplayMode: speedDisplayMode === 'e2e' ? 'e2e' : 'stream',
             autoQuotaRefreshEnabled: Boolean(autoQuotaRefreshEnabled),
@@ -45960,6 +46121,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
               radialTopbar: buildSwFb('radialTopbarEnabled', radialTopbarEnabled),
               radialBottombar: buildSwFb('radialBottombarEnabled', radialBottombarEnabled),
               showComposerBar: buildSwFb('showComposerQuotaSummary', showComposerQuotaSummary),
+              hoverCardsEnabled: buildSwFb('hoverCardsEnabled', hoverCardsEnabled),
               showTurnFooter: buildSwFb('showTurnFooterStats', showTurnFooterStats),
               sessionStatusPillEnabled: buildSwFb('sessionStatusPillEnabled', sessionStatusPillEnabled),
               rightPaneNativePopoverEntry: buildSwFb('rightPaneNativePopoverEntry', rightPaneNativePopoverEntry),
@@ -46610,6 +46772,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
           return;
         }
         if (key === 'showComposerBar') { onShowComposerQuotaToggle({ target: { checked: Boolean(value) } }); return; }
+        if (key === 'hoverCardsEnabled') { onHoverCardsToggle({ target: { checked: Boolean(value) } }); return; }
         if (key === 'showTurnFooter') { onShowTurnFooterToggle({ target: { checked: Boolean(value) } }); return; }
         if (key === 'nextPromptEnabled') {
           const nextVal = Boolean(value);
@@ -49098,7 +49261,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { restoreAllHostInlineLayoutStyles?.(null, { preserveNativeOcclusion: false }); } catch { }
       clearResidualAuxPanelOcclusion();
       cleanupCompactResidualAuxShellAndVoid({ collapseEmptyAux: true });
-      host.hidden = true;
+      applyCompactSilentHostShell();
       try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
       applyActiveModePresets();
       try {
@@ -49111,6 +49274,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       try { compactRightPaneCtrl?.unmount?.(); } catch { }
       try { compactTopbarCtrl?.unmount?.(); } catch { }
       closeCompactFullPanelOverlay();
+      clearCompactSilentHostShellInlineStyles();
       host.hidden = false;
       try {
         const fspRootEl = el('fsp-root');
@@ -49255,8 +49419,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     try { compactFullOverlayCloseBar?.remove?.(); } catch { }
     compactFullOverlayCloseBar = null;
     if (displayMode === 'compact') {
-      try { host.hidden = true; } catch { }
-      try { setAttrIfChanged(host, 'data-display-mode', 'compact'); } catch { }
+      try { applyCompactSilentHostShell(); } catch { }
     }
     try { syncAuxContextBar({ skipCoexistenceRewrite: true }); } catch { }
     try { pluginsSubmenuBridgeCtrl?.syncNow?.(); } catch { }
@@ -49280,6 +49443,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     }
     ensureCompactFullOverlayStyles();
     compactFullOverlayOpen = true;
+    clearCompactSilentHostShellInlineStyles();
     const fromStudioTab = Boolean(opts?.fromStudioTab);
     try {
       if (host.parentElement !== document.body && document.body) {
@@ -49892,6 +50056,28 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     head.textContent = t('composer.daily.head', { time: hhmm });
     headRow.appendChild(head);
 
+    const headRight = document.createElement('div');
+    headRight.className = 'csb-daily-head-right';
+
+    const legend = document.createElement('div');
+    legend.className = 'csb-daily-legend';
+    for (const [cls, labelKey] of [
+      ['is-yesterday', 'composer.daily.legendYesterday'],
+      ['is-today', 'composer.daily.legendToday']
+    ]) {
+      const item = document.createElement('span');
+      item.className = `csb-daily-legend-item ${cls}`;
+      const swatch = document.createElement('span');
+      swatch.className = `csb-daily-legend-swatch ${cls}`;
+      swatch.setAttribute('aria-hidden', 'true');
+      const txt = document.createElement('span');
+      txt.textContent = t(labelKey);
+      item.appendChild(swatch);
+      item.appendChild(txt);
+      legend.appendChild(item);
+    }
+    headRight.appendChild(legend);
+
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
     refreshBtn.className = `csb-daily-refresh-btn${dailyUsageRefreshing ? ' is-spinning' : ''}`;
@@ -49920,14 +50106,9 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       ev?.stopPropagation?.();
       void refreshDailyUsageCardNow(refreshBtn);
     });
-    headRow.appendChild(refreshBtn);
+    headRight.appendChild(refreshBtn);
+    headRow.appendChild(headRight);
     body.appendChild(headRow);
-
-    const table = document.createElement('div');
-    table.className = 'csb-daily-grid';
-    table.setAttribute('role', 'table');
-    const cell = (txt, cls = '') => { const c = document.createElement('span'); c.className = `csb-daily-cell ${cls}`.trim(); c.setAttribute('role', 'cell'); c.textContent = txt; return c; };
-    for (const h of ['', t('composer.daily.colToday'), t('composer.daily.colYSame'), t('composer.daily.colDiff')]) table.appendChild(cell(h, 'is-head'));
 
     const deltaClass = (val, unit = 'pp') => {
       if (val == null || !Number.isFinite(Number(val))) return 'is-delta-flat';
@@ -49935,29 +50116,32 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (Math.abs(n) < (unit === 'pp' ? 0.05 : 1)) return 'is-delta-flat';
       return n > 0 ? 'is-delta-up' : 'is-delta-down';
     };
-    const makeDualBars = (todayVal, yVal) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'csb-daily-bars';
-      wrap.setAttribute('aria-hidden', 'true');
-      const tNum = Number.isFinite(Number(todayVal)) && todayVal !== null ? Math.max(0, Number(todayVal)) : 0;
-      const yNum = Number.isFinite(Number(yVal)) && yVal !== null ? Math.max(0, Number(yVal)) : 0;
-      const maxV = Math.max(tNum, yNum, 0);
-      const tPct = maxV > 0 ? Math.max(tNum > 0 ? 4 : 0, Math.round((tNum / maxV) * 100)) : 0;
-      const yPct = maxV > 0 ? Math.max(yNum > 0 ? 4 : 0, Math.round((yNum / maxV) * 100)) : 0;
-      for (const [cls, pct] of [['is-today', tPct], ['is-yesterday', yPct]]) {
-        const track = document.createElement('div');
-        track.className = 'csb-daily-bar-track';
-        const fill = document.createElement('div');
-        fill.className = `csb-daily-bar-fill ${cls}`;
-        fill.style.width = `${pct}%`;
-        track.appendChild(fill);
-        wrap.appendChild(track);
-      }
-      return wrap;
+
+    // 组内自适应饱满纵轴：较高柱撑满 54px（柱区约 90%），较低柱按真实数值比例缩放；无样本时用虚线空槽占位绝不伪造 0
+    const BAR_MAX_PX = 54;
+    const BAR_MIN_NONZERO_PX = 6;
+    const BAR_ZERO_PX = 3;
+    const BAR_MISSING_PX = 14;
+    const resolvePairHeights = (tRaw, yRaw) => {
+      const tValid = tRaw != null && Number.isFinite(Number(tRaw));
+      const yValid = yRaw != null && Number.isFinite(Number(yRaw));
+      const tVal = tValid ? Math.max(0, Number(tRaw)) : 0;
+      const yVal = yValid ? Math.max(0, Number(yRaw)) : 0;
+      const maxV = Math.max(tVal, yVal);
+      const calc = (valid, val) => {
+        if (!valid) return { missing: true, px: BAR_MISSING_PX };
+        if (maxV <= 0 || val <= 0) return { missing: false, px: BAR_ZERO_PX };
+        return {
+          missing: false,
+          px: Math.max(BAR_MIN_NONZERO_PX, Math.round((val / maxV) * BAR_MAX_PX))
+        };
+      };
+      return { today: calc(tValid, tVal), yesterday: calc(yValid, yVal) };
     };
 
-    const rows = [
+    const metrics = [
       {
+        key: 'tokens',
         label: t('composer.daily.rowTokens'),
         todayText: formatReqCompactTokens(cmp.today.tokens),
         yText: cmp.yesterdaySameTime.tokens != null ? `${cmp.yesterdaySameTime.estimated ? '≈' : ''}${formatReqCompactTokens(cmp.yesterdaySameTime.tokens)}` : '—',
@@ -49967,6 +50151,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         yNum: cmp.yesterdaySameTime.tokens
       },
       {
+        key: '5h',
         label: t('composer.daily.row5h'),
         todayText: fmtDailyPp(cmp.today.q5, cmp.today.estimated),
         yText: fmtDailyPp(cmp.yesterdaySameTime.q5, cmp.yesterdaySameTime.estimated),
@@ -49976,6 +50161,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         yNum: cmp.yesterdaySameTime.q5
       },
       {
+        key: '7d',
         label: t('composer.daily.row7d'),
         todayText: fmtDailyPp(cmp.today.q7, cmp.today.estimated),
         yText: fmtDailyPp(cmp.yesterdaySameTime.q7, cmp.yesterdaySameTime.estimated),
@@ -49985,32 +50171,109 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         yNum: cmp.yesterdaySameTime.q7
       }
     ];
-    for (const r of rows) {
-      table.appendChild(cell(r.label, 'is-label'));
-      table.appendChild(cell(r.todayText));
-      table.appendChild(cell(r.yText));
-      table.appendChild(cell(r.diffText, r.diffCls));
-      table.appendChild(makeDualBars(r.todayNum, r.yNum));
+
+    const chart = document.createElement('div');
+    chart.className = 'csb-daily-vchart csb-daily-bars';
+    chart.setAttribute('role', 'group');
+    chart.setAttribute('aria-label', t('composer.daily.aria'));
+
+    const yShortLbl = t('composer.daily.barYesterdayShort');
+    const tShortLbl = t('composer.daily.barTodayShort');
+
+    for (const m of metrics) {
+      const col = document.createElement('div');
+      col.className = 'csb-daily-vcol';
+      col.setAttribute('data-metric', m.key);
+
+      const colHead = document.createElement('div');
+      colHead.className = 'csb-daily-vcol-head';
+      const lbl = document.createElement('span');
+      lbl.className = 'csb-daily-vcol-label';
+      lbl.textContent = m.label;
+      const delta = document.createElement('span');
+      delta.className = `csb-daily-vcol-delta ${m.diffCls}`;
+      delta.textContent = m.diffText;
+      colHead.appendChild(lbl);
+      colHead.appendChild(delta);
+      col.appendChild(colHead);
+
+      const pairH = resolvePairHeights(m.todayNum, m.yNum);
+      const stage = document.createElement('div');
+      stage.className = 'csb-daily-vstage';
+
+      const buildBarSlot = (role, valText, barInfo, rawNum) => {
+        const slot = document.createElement('div');
+        slot.className = `csb-daily-vslot is-${role}`;
+        const valEl = document.createElement('span');
+        valEl.className = `csb-daily-vval is-${role}${barInfo.missing ? ' is-missing' : ''}`;
+        valEl.textContent = barInfo.missing ? '—' : valText;
+        const barEl = document.createElement('div');
+        barEl.className = `csb-daily-vbar is-${role}${barInfo.missing ? ' is-missing' : ''}`;
+        barEl.setAttribute('data-bar-role', role);
+        barEl.setAttribute('data-bar-px', String(barInfo.px));
+        barEl.setAttribute('data-bar-value', barInfo.missing ? '' : String(Number(rawNum)));
+        barEl.style.height = `${barInfo.px}px`;
+        slot.appendChild(valEl);
+        slot.appendChild(barEl);
+        return slot;
+      };
+
+      stage.appendChild(buildBarSlot('yesterday', m.yText, pairH.yesterday, m.yNum));
+      stage.appendChild(buildBarSlot('today', m.todayText, pairH.today, m.todayNum));
+      col.appendChild(stage);
+
+      const axis = document.createElement('div');
+      axis.className = 'csb-daily-vaxis';
+      const yAxis = document.createElement('span');
+      yAxis.className = 'csb-daily-vaxis-lbl is-yesterday';
+      yAxis.textContent = yShortLbl;
+      const tAxis = document.createElement('span');
+      tAxis.className = 'csb-daily-vaxis-lbl is-today';
+      tAxis.textContent = tShortLbl;
+      axis.appendChild(yAxis);
+      axis.appendChild(tAxis);
+      col.appendChild(axis);
+
+      chart.appendChild(col);
     }
-    body.appendChild(table);
+    body.appendChild(chart);
+
+    const summary = document.createElement('div');
+    summary.className = 'csb-daily-summary';
     const eff = (v) => (v == null ? '—' : formatReqCompactTokens(v));
     const lines = [
       t('composer.daily.tokenSplit', { input: formatReqCompactTokens(cmp.today.input), output: formatReqCompactTokens(cmp.today.output), cache: formatReqCompactTokens(cmp.today.cache) }),
       t('composer.daily.efficiency', { t5: eff(cmp.efficiency.today5), t7: eff(cmp.efficiency.today7), y5: eff(cmp.efficiency.yesterday5), y7: eff(cmp.efficiency.yesterday7) }),
       t('composer.daily.yesterdayFull', { tokens: cmp.yesterdayFull.tokens != null ? formatReqCompactTokens(cmp.yesterdayFull.tokens) : '—', q5: fmtDailyPp(cmp.yesterdayFull.q5, cmp.yesterdayFull.estimated), q7: fmtDailyPp(cmp.yesterdayFull.q7, cmp.yesterdayFull.estimated) })
     ];
-    const poolNames = { shared_gemini_main: t('composer.card.quotaPoolGemini'), shared_3p_pool: t('composer.card.quotaPoolThirdParty') };
-    for (const [pk, p] of Object.entries(cmp.pools || {})) {
-      lines.push(`${poolNames[pk] || t('composer.card.quotaUnknown')} · 5H ${fmtDailyPp(p.today5)} · 7D ${fmtDailyPp(p.today7)}`);
+    for (const ln of lines) {
+      const d = document.createElement('div');
+      d.className = 'csb-daily-line';
+      d.textContent = ln;
+      summary.appendChild(d);
     }
-    for (const ln of lines) { const d = document.createElement('div'); d.className = 'csb-daily-line'; d.textContent = ln; body.appendChild(d); }
+    const poolEntries = Object.entries(cmp.pools || {});
+    if (poolEntries.length > 0) {
+      const poolRow = document.createElement('div');
+      poolRow.className = 'csb-daily-pools';
+      const poolNames = { shared_gemini_main: t('composer.card.quotaPoolGemini'), shared_3p_pool: t('composer.card.quotaPoolThirdParty') };
+      for (const [pk, p] of poolEntries) {
+        const chip = document.createElement('span');
+        chip.className = 'csb-daily-pool-chip';
+        chip.textContent = `${poolNames[pk] || t('composer.card.quotaUnknown')} · 5H ${fmtDailyPp(p.today5)} · 7D ${fmtDailyPp(p.today7)}`;
+        poolRow.appendChild(chip);
+      }
+      summary.appendChild(poolRow);
+    }
     if (Number.isFinite(cmp.today.trackedSinceMs) && cmp.today.trackedSinceMs > 10 * 60 * 1000) {
       const since = new Date(Date.now() - cmp.timeOfDayMs + cmp.today.trackedSinceMs);
       const d = document.createElement('div');
       d.className = 'csb-daily-line';
       d.textContent = t('composer.daily.trackedSince', { time: `${String(since.getHours()).padStart(2, '0')}:${String(since.getMinutes()).padStart(2, '0')}` });
-      body.appendChild(d);
+      summary.appendChild(d);
     }
+    body.appendChild(summary);
+
     const note = document.createElement('div');
     note.className = 'csb-daily-note';
     note.textContent = t('composer.daily.note');
@@ -69191,6 +69454,24 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
       renderComposerQuotaSummary(lastComputedQuotaView || null, Date.now());
       return showComposerQuotaSummary;
     },
+    getHoverCardsEnabledForTest: () => Boolean(hoverCardsEnabled),
+    setHoverCardsEnabledForTest: (enabled, opts = {}) => {
+      const next = Boolean(enabled);
+      if (opts.persist === true) {
+        onHoverCardsToggle({ target: { checked: next } });
+        return next;
+      }
+      hoverCardsEnabled = next;
+      try { if (typeof localStorage !== 'undefined') localStorage.setItem('ag_hover_cards_enabled', next ? 'true' : 'false'); } catch { }
+      const chk = el('chk-hover-cards-enabled');
+      if (chk) chk.checked = hoverCardsEnabled;
+      if (!hoverCardsEnabled) {
+        try { closeAllCsbMiniCards(); } catch { }
+        try { hideTurnFooterHoverCardImmediate(); } catch { }
+      }
+      syncHostSettingsUi();
+      return hoverCardsEnabled;
+    },
     showQuotaPanelForTest: (open = true) => {
       showPanel(open ? 'quota' : 'none');
       return !el('panel-quota')?.hidden;
@@ -70529,6 +70810,7 @@ if (typeof dismissNextPromptSuggestion === 'function') dismissNextPromptSuggesti
   syncAllViewPrefControlsUi();
   syncRadialOrbHiddenUi();
   if (el('chk-show-composer-quota')) el('chk-show-composer-quota').checked = showComposerQuotaSummary;
+  if (el('chk-hover-cards-enabled')) el('chk-hover-cards-enabled').checked = hoverCardsEnabled;
   cleanupLegacyModelPickerArtifacts();
   if (el('chk-next-prompt-enabled')) el('chk-next-prompt-enabled').checked = nextPromptEnabled;
   if (el('chk-show-turn-footer-stats')) el('chk-show-turn-footer-stats').checked = showTurnFooterStats;

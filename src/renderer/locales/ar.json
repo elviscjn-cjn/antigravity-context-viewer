@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "لا يحتاج وضع الإضافة الأصلية الرسمية إلى خدمة استعادة مضيف خارجية",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "لم يتم العثور على مكون وقت تشغيل الحماية الدائمة. يرجى إعادة تثبيت الإضافة مرة واحدة",
     "Standalone Node runtime required by the persistent guard was not found": "لم يتم العثور على بيئة تشغيل Node المستقلة المطلوبة للحماية الدائمة"
-  }
+  },
+  "settings.hoverCards.label": "بطاقات تفاصيل التمرير",
+  "settings.hoverCards.desc": "عرض بطاقات عائمة عند تمرير المؤشر فوق مؤشرات الشريط السفلي وتذييلات ملخص الرد في الوضعين المختصر والكامل",
+  "composer.daily.legendToday": "اليوم",
+  "composer.daily.legendYesterday": "الأمس",
+  "composer.daily.barTodayShort": "اليوم",
+  "composer.daily.barYesterdayShort": "الأمس"
 }

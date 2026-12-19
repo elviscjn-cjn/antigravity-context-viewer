@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "Chế độ plugin gốc chính thức không cần tiến trình khôi phục máy chủ bên ngoài",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "Không tìm thấy thành phần runtime bảo vệ thường trú. Vui lòng cài lại plugin một lần",
     "Standalone Node runtime required by the persistent guard was not found": "Không tìm thấy runtime Node độc lập cần thiết cho bảo vệ thường trú"
-  }
+  },
+  "settings.hoverCards.label": "Thẻ chi tiết khi di chuột",
+  "settings.hoverCards.desc": "Hiển thị thẻ nổi khi di chuột lên chỉ số thanh trạng thái dưới và chân tóm tắt phản hồi ở cả chế độ gọn và đầy đủ",
+  "composer.daily.legendToday": "Hôm nay",
+  "composer.daily.legendYesterday": "Hôm qua",
+  "composer.daily.barTodayShort": "Nay",
+  "composer.daily.barYesterdayShort": "Qua"
 }

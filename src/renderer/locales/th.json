@@ -6325,5 +6325,11 @@
     "Official native plugin mode does not need an external host recovery daemon": "โหมดปลั๊กอินเนทีฟอย่างเป็นทางการไม่จำเป็นต้องใช้เดมอนกู้คืนโฮสต์ภายนอก",
     "Persistent guard runtime component not found. Please reinstall the plugin once": "ไม่พบคอมโพเนนต์รันไทม์ของการป้องกันถาวร โปรดติดตั้งปลั๊กอินใหม่อีกครั้ง",
     "Standalone Node runtime required by the persistent guard was not found": "ไม่พบรันไทม์ Node แบบสแตนด์อโลนที่จำเป็นสำหรับการป้องกันถาวร"
-  }
+  },
+  "settings.hoverCards.label": "การ์ดรายละเอียดเมื่อชี้เมาส์",
+  "settings.hoverCards.desc": "แสดงการ์ดลอยเมื่อชี้เมาส์ที่ตัวชี้วัดแถบด้านล่างและสรุปท้ายคำตอบ ใช้ได้ทั้งโหมดกะทัดรัดและโหมดเต็ม",
+  "composer.daily.legendToday": "วันนี้",
+  "composer.daily.legendYesterday": "เมื่อวาน",
+  "composer.daily.barTodayShort": "วันนี้",
+  "composer.daily.barYesterdayShort": "วาน"
 }
