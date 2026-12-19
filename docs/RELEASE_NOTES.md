@@ -46,6 +46,18 @@
 
 </details>
 
+## v1.0.62 (2026-12-20)
+
+### 简体中文
+- 1 比 1 重制并补齐「使用情况和计费」全窗口交互与组件. 全面移除原生系统下拉框并升级为圆角胶囊触发器加悬浮大圆角对勾菜单. 全部分段切换配备平滑滑动药丸底块. 近期套餐用量柱状图支持逐柱悬停原地显示精确百分比与月份日期时刻, 并配齐右侧百分比轴、重置垂直虚线及未到时间区 45 度斜纹. 用量历史记录支持悬停单柱原地切换左上角月份日期与下方 3 列图例当日占比. 聊天用量排行默认展示 4 条配显示更多胶囊, 支持点开查看模型、强度、速度占比并一键跳转打开对应会话. 套餐用量历史升级为左右双栏 5 小时与每周限额手风琴明细. 完整补齐工具活动与消息双多折线趋势图. 同步覆盖 21 国界面语言.
+- 为全插件所有刷新按钮统一补齐 360 度顺滑旋转动画与按压回弹触觉反馈.
+- 模型选择器底部快捷入口 1 比 1 对齐客户端原生菜单设计语言, 升级为简笔画小机器人图标加「模型提供方」与右侧「配置 ›」引导.
+
+### English
+- Rebuilt **Usage & Billing** for 1:1 visual and interactive parity. Replaced all native `<select>` controls with custom rounded pill triggers and floating checkmarked popovers, and added smooth sliding pill indicators to all segmented controls. Upgraded **Recent Plan Usage** with per-bar hover percentage/timestamp readout, right-side `100% / 50% / 0%` axis, dashed `Reset` lines, and a `45°` diagonal-hatched pending region. Upgraded **Usage History** with in-place hovered date replacement and synchronized 3-column daily legend shares. Updated **Chat Usage Ranking** to show 4 rows by default with `Show more`, expandable Model / Effort / Speed details, and direct `Open chat ↗` session navigation. Upgraded **Plan Usage History** to dual 5H / Weekly accordion columns with an independent breakdown dropdown, and added the **Tool Activity** and **Messages** multi-line trend charts across all 21 UI locales.
+- Added smooth `360°` spin animations and tactile press feedback across every refresh button in the plugin.
+- Aligned the model selector menu footer 1:1 with the host client's native menu row styling using the monochrome line-art robot icon, `Model Providers`, and a right-aligned `Configure ›` affordance.
+
 ## v1.0.61 (2026-12-20)
 
 ### 简体中文
