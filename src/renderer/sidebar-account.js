@@ -1136,6 +1136,34 @@ function createSidebarAccountController(deps = {}) {
 .sa-status-dot[data-tone="danger"] { background: var(--sa-danger); }
 .sa-status-dot[data-tone="warn"] { background: var(--sa-warn); }
 .sa-status-dot[data-tone="muted"] { background: var(--sa-text-muted); }
+.sa-anchor,
+.sa-row,
+.sa-avatar-btn,
+.sa-avatar-ring {
+  overflow: visible;
+}
+.sa-xmas-hat {
+  position: absolute;
+  width: 148.5714%;
+  height: 148.5714%;
+  left: -24.2857%;
+  top: -24.2857%;
+  pointer-events: none;
+  user-select: none;
+  z-index: 3;
+  display: block;
+  filter: drop-shadow(0 0.8px 1.2px rgba(0, 0, 0, 0.28));
+}
+:host([data-theme="light"]) .sa-xmas-hat,
+:host([data-panel-tone="light"]) .sa-xmas-hat {
+  filter: drop-shadow(0 0.8px 1.1px rgba(15, 23, 42, 0.16));
+}
+.sa-xmas-hat-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
 
 .sa-meta {
   flex: 1 1 auto;
@@ -2000,6 +2028,7 @@ ${sharedTierBadgeCss}
         </span>
       </span>
       <span id="ag-sa-status-dot" class="sa-status-dot" data-tone="muted"></span>
+      <span id="ag-sa-xmas-hat" class="sa-xmas-hat" aria-hidden="true"><svg class="sa-xmas-hat-svg" viewBox="-26 -26 52 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="ag-sa-xhat-red" x1="-2" y1="-24" x2="21" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF5464"/><stop offset="48%" stop-color="#E52234"/><stop offset="100%" stop-color="#B91C1C"/></linearGradient><linearGradient id="ag-sa-xhat-brim" x1="-4" y1="-20" x2="18" y2="-6" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="68%" stop-color="#F8FAFC"/><stop offset="100%" stop-color="#E2E8F0"/></linearGradient><radialGradient id="ag-sa-xhat-pom" cx="36%" cy="34%" r="68%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#F1F5F9"/><stop offset="100%" stop-color="#CBD5E1"/></radialGradient></defs><path class="sa-xmas-hat-body" d="M -3.14 -17.83 C 0.5 -24.6, 11.4 -26.2, 18.2 -20.8 C 22.8 -17.1, 23.4 -9.2, 21.85 -1.15 L 19.55 -1.45 C 19.85 -4.4, 18.6 -6.4, 16.54 -7.36 A 18.1 18.1 0 0 0 -3.14 -17.83 Z" fill="url(#ag-sa-xhat-red)" stroke="#991B1B" stroke-width="0.38" stroke-linejoin="round"/><path d="M 1.2 -21.4 C 6.8 -24.0, 13.4 -22.9, 17.2 -18.8" stroke="rgba(255,255,255,0.36)" stroke-width="1.15" stroke-linecap="round"/><path d="M 14.8 -13.6 C 18.0 -11.4, 19.8 -8.2, 20.2 -4.5" stroke="rgba(127,29,29,0.34)" stroke-width="0.9" stroke-linecap="round"/><path class="sa-xmas-hat-brim" d="M -4.48 -19.39 A 19.9 19.9 0 0 1 18.58 -7.13 A 1.85 1.85 0 0 1 15.12 -5.81 A 16.2 16.2 0 0 0 -3.64 -15.78 A 1.85 1.85 0 0 1 -4.48 -19.39 Z" fill="url(#ag-sa-xhat-brim)" stroke="rgba(148,163,184,0.44)" stroke-width="0.45" stroke-linejoin="round"/><circle class="sa-xmas-hat-pom" cx="20.85" cy="-0.45" r="2.45" fill="url(#ag-sa-xhat-pom)" stroke="rgba(148,163,184,0.48)" stroke-width="0.45"/></svg></span>
     </span>
   </button>
   <div id="ag-sa-trigger" class="sa-trigger" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-controls="ag-sa-popover">
