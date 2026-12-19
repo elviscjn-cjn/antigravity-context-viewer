@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.63 (2026-12-20)
+
+### 简体中文
+- 新增正在运行底层 7 层内核过程实时透视. 在精简面板顶部提供实时内核透视脉冲条并支持点击原地展开 L1 至 L7 微动作流水单. 在完整面板执行轨迹卡片新增时间泳道与内核透视滑动胶囊双视图, 毫秒级拆解前置规则与技能注入、上下文装配与缓存命中、首字等待与限流退避、思考流与正文流速率、本地白名单与云端安全审查耗时、原子工具动作及回环注入, 并在主聊天区运行态旁同步展示轻量微状态副标, 完整覆盖 21 国界面语言.
+- 修复「使用情况和计费」三项真实数据源准确性问题. 建立四级真实消耗率回退链还原当前闲置满额账号过往数周的历史套餐消耗曲线并将重置虚线对齐柱间缝隙. 打通多源会话标题索引消除聊天用量排行中的未命名会话. 接入会话级真实工具、终端命令与技能调用统计还原工具活动四色非零趋势折线.
+- 设置页左侧边栏新增独立分类 `Context Viewer`, 将插件设置项与客户端原有分组清晰分离. 模型下拉菜单底部「模型提供方」快捷入口去掉右侧冗余文字, 1 比 1 对齐客户端原生菜单字体与右箭头样式并修复点击跳转定位.
+- 修复 Fork 分支会话思考态动态流光背景在顶部分支来源横条处的断层问题, 并适配新版客户端页面自绘窗口控制三键机制禁止误触发系统标题栏覆盖层, 彻底消除右上角最小化、最大化与关闭按钮区域的异色色差块.
+
+### English
+- Added real-time **L1–L7 Live Kernel X-Ray** execution transparency across all 21 UI locales. Introduces a collapsible live kernel pulse bar with per-step micro-action ledger in the Compact Pane, a **Swimlanes | Kernel X-Ray** sliding pill view in the Full Panel Execution Trace card exposing rule/skill injection tokens, cache assembly, TTFT vs. rate-limit backoff, thinking vs. output stream throughput, local allowlist vs. cloud safety review latency, atomic tool actions, and loop re-injection, plus a subtle inline micro-stage badge beside the chat running indicator.
+- Fixed three **Usage & Billing** data accuracy issues. Added a 4-tier consumption rate fallback chain so currently idle `100%` accounts accurately reconstruct multi-week historical usage curves with gap-centered dashed reset markers, connected multi-source conversation title resolution to eliminate false `Untitled` rows in Chat Usage Ranking, and wired real session tool/command/skill telemetry into the 4-series Tool Activity chart.
+- Added a dedicated **`Context Viewer`** section header in the Antigravity Settings sidebar, and aligned the model selector's **`Model Providers`** footer row 1:1 with native menu typography and right-chevron geometry while fixing preload click navigation and top-of-page scroll positioning.
+- Fixed thinking-state dynamic background continuity across Forked-session header banners and detected `customWindowControls` in newer Antigravity builds so native page-drawn minimize/maximize/close buttons remain 100% untouched without `titleBarOverlay` color-patch artifacts.
+
 ## v1.0.62 (2026-12-20)
 
 ### 简体中文
