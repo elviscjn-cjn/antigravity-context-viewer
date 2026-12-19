@@ -384,12 +384,29 @@ test('2.40 兼容 5: sidecar-ui.js renderContext 正确解析 /scan 的 latest.u
 test('2.40 兼容 6: #csb-group-daily 点击固定打开不被 mouseenter/focus 抢关，且侧栏手动刷新主动同步配额到主窗口', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'main.js'), 'utf8');
   const sidecarMainSrc = fs.readFileSync(path.join(__dirname, '..', 'sidecars', 'panel', 'main.mjs'), 'utf8');
-  assert.ok(
-    mainSrc.includes('let csbDailyPinned = false;')
-      && mainSrc.includes('if (csbDailyPinned && open)')
-      && mainSrc.includes("updateAndShowCsbMiniCard('daily', csbDailyBtn);\n        csbDailyPinned = true;"),
-    '#csb-group-daily 必须在 updateAndShowCsbMiniCard 之后设置 csbDailyPinned = true，避免被 closeAllCsbMiniCards 立即复位'
-  );
+  const begin = mainSrc.indexOf('function previewCsbDailyCardForAnchor(');
+  const end = mainSrc.indexOf('\n  }', mainSrc.indexOf('function toggleCsbDailyCardForAnchor(', begin));
+  assert.ok(begin > 0 && end > begin);
+  const anchor = {};
+  const ctx = {
+    csbDailyBtn: anchor, csbDailyPinned: false, csbDailyPinnedAnchor: null, miniCardDaily: { hidden: true },
+    quotaState: { snapshot: {}, lastSuccessAtMs: Date.now() },
+    closeAllCsbMiniCards() { ctx.csbDailyPinned = false; ctx.miniCardDaily.hidden = true; },
+    updateAndShowCsbMiniCard(kind, target) {
+      assert.equal(kind, 'daily');
+      assert.equal(target, anchor);
+      ctx.closeAllCsbMiniCards();
+      ctx.miniCardDaily.hidden = false;
+    }
+  };
+  require('node:vm').runInNewContext(mainSrc.slice(begin, end + 4), ctx);
+  ctx.toggleCsbDailyCardForAnchor(anchor);
+  assert.equal(ctx.csbDailyPinned, true);
+  ctx.previewCsbDailyCardForAnchor({});
+  ctx.leaveCsbDailyCardPreview();
+  assert.equal(ctx.miniCardDaily.hidden, false);
+  ctx.toggleCsbDailyCardForAnchor(anchor);
+  assert.equal(ctx.miniCardDaily.hidden, true);
   assert.ok(
     mainSrc.includes('applySidecarQuotaSnapshot:') && sidecarMainSrc.includes('embeddedHost?.broadcastQuotaSnapshot'),
     '侧栏手动刷新拿到有效快照后必须通过 CDP 推送给主窗口同步显示，且不打破自动查询 0 请求限制'

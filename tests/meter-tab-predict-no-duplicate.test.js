@@ -231,7 +231,7 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
     while (Date.now() < deadline) {
       try {
         const list = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
-        const page = list.find((p) => p.type === 'page' && p.webSocketDebuggerUrl);
+        const page = list.find((p) => p.type === 'page' && p.webSocketDebuggerUrl && String(p.url || '').startsWith(`http://127.0.0.1:${port}`));
         if (page) { wsUrl = page.webSocketDebuggerUrl; break; }
       } catch { }
       await new Promise((r) => setTimeout(r, 100));
@@ -244,6 +244,13 @@ test('真浏览器 E2E：Lexical 异步微任务与慢帧 Reconcile 下按 Tab �
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 900, height: 260, deviceScaleFactor: 2, mobile: false });
 
     const exactSentence = '你直接帮我关掉 iPhoneMirror，我重插好线解锁了，继续推送安装吧';
+
+    // 等待宿主 HTML 文档就绪后再加载模块，杜绝并发测试下 about:blank 阶段相对路径加载失败
+    for (let retry = 0; retry < 50; retry++) {
+      const ready = await cdp.evaluate(`Boolean(document.getElementById('lex-editor'))`);
+      if (ready) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
 
     // 加载真实模块并挂载 1:1 模拟官方 Lexical 的异步微任务 EditorState (beforeinput + paste 均 preventDefault 并入队异步更新)
     await cdp.evaluate(`

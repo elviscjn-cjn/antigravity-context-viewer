@@ -1168,13 +1168,23 @@
   opacity: 0;
   transition: opacity 220ms ease;
 }
-html.ag-dynbg-active,
-html.ag-dynbg-active body {
+html.ag-dynbg-active:not(.browser-hole-ancestor):not([data-ag-browser-hole-active="true"]),
+html.ag-dynbg-active:not([data-ag-browser-hole-active="true"]) body:not(.browser-hole-ancestor) {
   background-color: var(--background, #141415);
 }
-html.ag-dynbg-active.ag-dynbg-light,
-html.ag-dynbg-active.ag-dynbg-light body {
+html.ag-dynbg-active.ag-dynbg-light:not(.browser-hole-ancestor):not([data-ag-browser-hole-active="true"]),
+html.ag-dynbg-active.ag-dynbg-light:not([data-ag-browser-hole-active="true"]) body:not(.browser-hole-ancestor) {
   background-color: var(--background, #fcfcfd);
+}
+html.ag-dynbg-active.browser-hole-ancestor,
+html.ag-dynbg-active body.browser-hole-ancestor,
+html.ag-dynbg-active .browser-hole-ancestor,
+html.ag-dynbg-active[data-ag-browser-hole-active="true"],
+html.ag-dynbg-active[data-ag-browser-hole-active="true"] body,
+html.ag-dynbg-active [data-ag-browser-hole-anc="true"],
+html.ag-dynbg-active [data-browser-hole]:not([data-browser-hole="false"]) {
+  background-color: transparent !important;
+  background-image: none !important;
 }
 html.ag-dynbg-active #${DYNAMIC_BG_CANVAS_ID} {
   opacity: 1;
@@ -3697,7 +3707,30 @@ html.ag-dynbg-active [data-ag-dynbg-welcome-dim="true"] {
       }
 
       // 仅在物理像素尺寸变化时修改 canvas.width / height，避免同值覆写清空缓冲区；
-      // 连续动画帧内若刚重建过缓冲则先保留 CSS 贴边缩放，尾沿或跳变时再重建并同步补帧
+      // 同时若宿主存在可见内置浏览器透明挖洞 [data-browser-hole]，使用合成器级 evenodd 多边形裁剪挖空洞口矩形，防止全窗动态背景遮挡底层 browserWcv
+      if (canvasEl.style) {
+        let nextClipPath = '';
+        try {
+          const holes = doc?.querySelectorAll?.('[data-browser-hole]:not([data-browser-hole="false"])') || [];
+          for (const hole of holes) {
+            if (!hole || hole.hidden || hole.getAttribute?.('aria-hidden') === 'true') continue;
+            const hr = safeRect(hole);
+            if (!hr || hr.width < 40 || hr.height < 40) continue;
+            const hl = Math.max(0, Math.floor(hr.left - left));
+            const ht = Math.max(0, Math.floor(hr.top - top));
+            const hRight = Math.min(width, Math.ceil(hr.left + hr.width - left));
+            const hBottom = Math.min(height, Math.ceil(hr.top + hr.height - top));
+            if (hRight > hl && hBottom > ht) {
+              nextClipPath = `polygon(evenodd, 0px 0px, ${width}px 0px, ${width}px ${height}px, 0px ${height}px, 0px 0px, ${hl}px ${ht}px, ${hRight}px ${ht}px, ${hRight}px ${hBottom}px, ${hl}px ${hBottom}px, ${hl}px ${ht}px)`;
+              break;
+            }
+          }
+        } catch { }
+        if ((canvasEl.style.clipPath || '') !== nextClipPath) {
+          canvasEl.style.clipPath = nextClipPath;
+        }
+      }
+
       if (bufferNeedsResize) {
         const now = nowMsFn();
         const isLargeJump = prevWidth <= 0
