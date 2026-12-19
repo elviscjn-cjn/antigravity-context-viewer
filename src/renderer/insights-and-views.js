@@ -8428,7 +8428,15 @@
           acc?.tierCode
         ].filter(Boolean).join(' ').toLowerCase();
         const mult = Number(effectivePs?.multiplier ?? acc?.multiplier);
-        if (raw.includes('ultra') && (/\b20x\b|20\s*倍/.test(raw) || mult === 20)) {
+        if (/pay[\s_-]*as[\s_-]*you[\s_-]*go|\bpayg\b|workspace\s+ai\s+credits/.test(raw)) {
+          meta = { specKey: 'payg', visualTier: 'pro', badgeLabel: 'PAYG', fullLabel: 'Workspace Pay-As-You-Go', isPaid: true, unknown: false };
+        } else if (/team[\s_-]*premium|teams_tier_premium/.test(raw)) {
+          meta = { specKey: 'team_premium', visualTier: 'ultra5', badgeLabel: '5x TEAM', fullLabel: 'Team Premium', isPaid: true, unknown: false };
+        } else if (/team[\s_-]*standard|teams_tier_standard|gemini\s+teams\b|code[\s_-]*assist[\s_-]*standard|(?:^|\s)(?:g1[\s_-]*)?standard[\s_-]*tier(?:\s|$)/.test(raw)) {
+          meta = { specKey: 'team_standard', visualTier: 'pro', badgeLabel: 'TEAM', fullLabel: 'Team Standard', isPaid: true, unknown: false };
+        } else if (/\benterprise\b|teams_tier_enterprise|code[\s_-]*assist[\s_-]*enterprise/.test(raw)) {
+          meta = { specKey: 'enterprise', visualTier: 'ultra5', badgeLabel: 'ENTERPRISE', fullLabel: 'Gemini Enterprise', isPaid: true, unknown: false };
+        } else if (raw.includes('ultra') && (/\b20x\b|20\s*倍/.test(raw) || mult === 20)) {
           meta = { specKey: 'ultra_20x', visualTier: 'ultra20', badgeLabel: '20x ULTRA', fullLabel: 'Google AI Ultra 20x', isPaid: true, unknown: false };
         } else if (raw.includes('ultra') && (/\b5x\b|5\s*倍/.test(raw) || mult === 5)) {
           meta = { specKey: 'ultra_5x', visualTier: 'ultra5', badgeLabel: '5x ULTRA', fullLabel: 'Google AI Ultra 5x', isPaid: true, unknown: false };
@@ -8438,7 +8446,7 @@
           meta = { specKey: 'plus', visualTier: 'pro', badgeLabel: 'PLUS', fullLabel: 'Google AI Plus', isPaid: true, unknown: false };
         } else if (/\bpro\b/.test(raw)) {
           meta = { specKey: 'pro', visualTier: 'pro', badgeLabel: 'PRO', fullLabel: 'Google AI Pro', isPaid: true, unknown: false };
-        } else if (raw.includes('free') || raw.includes('standard')) {
+        } else if (raw.includes('free') || /\bstarter[\s_-]*quota\b/.test(raw)) {
           meta = { specKey: 'free', visualTier: 'free', badgeLabel: 'FREE', fullLabel: 'Free', isPaid: false, unknown: false };
         } else {
           meta = { specKey: 'unknown', visualTier: 'unknown', badgeLabel: '', fullLabel: '', isPaid: false, unknown: true };

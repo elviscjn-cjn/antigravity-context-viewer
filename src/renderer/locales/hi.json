@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API कुंजी",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "स्थानीय Ollama / LM Studio के लिए वैकल्पिक",
   "typingPredictionFx.predictStrictIsolation.title": "मुख्य खाते का कठोर अलगाव",
-  "typingPredictionFx.predictStrictIsolation.desc": "बाहरी एंडपॉइंट विफल या टाइमआउट होने पर चुपचाप रुक जाएं और कभी भी CloudCode या मुख्य खाते पर वापस न जाएं"
+  "typingPredictionFx.predictStrictIsolation.desc": "बाहरी एंडपॉइंट विफल या टाइमआउट होने पर चुपचाप रुक जाएं और कभी भी CloudCode या मुख्य खाते पर वापस न जाएं",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud उपयोग के अनुसार भुगतान",
+  "quota.short.shared_pool": "साझा पूल",
+  "quota.short.payg": "उपयोग अनुसार",
+  "quota.est.enterpriseShared": "एंटरप्राइज़ साझा कोटा पूल",
+  "quota.est.enterprisePayg": "API दर पर प्रति टोकन बिलिंग"
 }

@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "Kunci API",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Opsional untuk Ollama / LM Studio lokal",
   "typingPredictionFx.predictStrictIsolation.title": "Isolasi ketat akun utama",
-  "typingPredictionFx.predictStrictIsolation.desc": "Berhenti diam-diam jika endpoint eksternal gagal atau waktu habis tanpa pernah kembali ke CloudCode atau akun utama Anda"
+  "typingPredictionFx.predictStrictIsolation.desc": "Berhenti diam-diam jika endpoint eksternal gagal atau waktu habis tanpa pernah kembali ke CloudCode atau akun utama Anda",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud bayar sesuai pemakaian",
+  "quota.short.shared_pool": "Berbagi",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Pool kuota bersama perusahaan",
+  "quota.est.enterprisePayg": "Ditagih per token sesuai harga API"
 }

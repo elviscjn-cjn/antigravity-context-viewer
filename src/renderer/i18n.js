@@ -1709,6 +1709,10 @@ const PANEL_I18N = {
   'plan.tier.ultra': { 'zh-CN': 'Google AI Ultra', 'zh-TW': 'Google AI Ultra', en: 'Google AI Ultra' },
   'plan.tier.ultra5x': { 'zh-CN': 'Google AI Ultra 5x', 'zh-TW': 'Google AI Ultra 5x', en: 'Google AI Ultra 5x' },
   'plan.tier.ultra20x': { 'zh-CN': 'Google AI Ultra 20x', 'zh-TW': 'Google AI Ultra 20x', en: 'Google AI Ultra 20x' },
+  'plan.tier.teamStandard': { 'zh-CN': 'Team Standard', 'zh-TW': 'Team Standard', en: 'Team Standard' },
+  'plan.tier.teamPremium': { 'zh-CN': 'Team Premium', 'zh-TW': 'Team Premium', en: 'Team Premium' },
+  'plan.tier.enterprise': { 'zh-CN': 'Gemini Enterprise', 'zh-TW': 'Gemini Enterprise', en: 'Gemini Enterprise' },
+  'plan.tier.payg': { 'zh-CN': 'Workspace / Cloud 按量计费', 'zh-TW': 'Workspace / Cloud 按量計費', en: 'Workspace / Cloud PAYG' },
   'plan.dt.plan': { 'zh-CN': '当前套餐', 'zh-TW': '目前方案', en: 'Plan' },
   'plan.dt.account': { 'zh-CN': '当前账号', 'zh-TW': '目前帳號', en: 'Account' },
   'plan.dt.country': { 'zh-CN': '账号所在地区', 'zh-TW': '帳號所在地區', en: 'Account country' },
@@ -2564,6 +2568,8 @@ const PANEL_I18N = {
   'keepalive.stopBtn': { 'zh-CN': '立即停止保活', 'zh-TW': '立即停止保活', en: 'Stop Keepalive Now' },
   'quota.est.mixedModels': { 'zh-CN': '同池混用模型', 'zh-TW': '同池混用模型', en: 'mixed pool models' },
   'quota.est.cycleUsed': { 'zh-CN': '本周期已记 {used}', 'zh-TW': '本週期已記 {used}', en: 'Cycle used {used}' },
+  'quota.est.enterpriseShared': { 'zh-CN': '企业席位共享配额池', 'zh-TW': '企業席位共享配額池', en: 'Enterprise shared seat pool' },
+  'quota.est.enterprisePayg': { 'zh-CN': '按 Token API 费率计费', 'zh-TW': '按 Token API 費率計算', en: 'Billed per token at API pricing' },
   'quota.state.available': { 'zh-CN': '正常可用', 'zh-TW': '正常可用', en: 'Available' },
   'quota.state.low': { 'zh-CN': '余量较低', 'zh-TW': '餘量較低', en: 'Low' },
   'quota.state.exhausted': { 'zh-CN': '额度耗尽', 'zh-TW': '額度耗盡', en: 'Exhausted' },
@@ -2576,6 +2582,8 @@ const PANEL_I18N = {
   'quota.short.error': { 'zh-CN': '失败', 'zh-TW': '失敗', en: 'Failed' },
   'quota.short.stale': { 'zh-CN': '过期', 'zh-TW': '過期', en: 'Stale' },
   'quota.short.unknown': { 'zh-CN': '未知', 'zh-TW': '未知', en: 'Unknown' },
+  'quota.short.shared_pool': { 'zh-CN': '共享池', 'zh-TW': '共享池', en: 'Shared' },
+  'quota.short.payg': { 'zh-CN': '按量', 'zh-TW': '按量', en: 'PAYG' },
   'quota.staleBanner': { 'zh-CN': '当前展示历史缓存数据 · {reason}，请手动刷新确认最新额度.', 'zh-TW': '目前顯示歷史快取資料 · {reason}，請手動重新整理確認最新額度.', en: 'Showing cached data · {reason}. Refresh to verify latest quota.' },
   'quota.errorBanner': { 'zh-CN': '获取模型额度失败：{reason} · 这不代表额度已耗尽', 'zh-TW': '取得模型額度失敗：{reason} · 這不代表額度已耗盡', en: 'Quota fetch failed: {reason} · does not mean quota exhausted' },
   'quota.bridgeMissing': { 'zh-CN': '额度接口桥接尚未加载，如刚完成安装或更新请重启 Antigravity.', 'zh-TW': '額度介面橋接尚未載入，如剛完成安裝或更新請重新啟動 Antigravity.', en: 'Quota bridge is not loaded yet; restart Antigravity after install or update.' },
@@ -5724,6 +5732,7 @@ function localizePlanTierName(name) {
   }
   if (s === 'Google AI Ultra (5x)') return t('plan.tier.ultra5x');
   if (s === 'Google AI Ultra (20x)') return t('plan.tier.ultra20x');
+  if (s === 'Workspace Pay-As-You-Go' || s === 'Workspace / Cloud PAYG') return t('plan.tier.payg');
   if (s === '未知') return t('speed.unknown');
   return s;
 }

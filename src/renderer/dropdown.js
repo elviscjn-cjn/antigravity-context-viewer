@@ -557,7 +557,11 @@ const PLAN_TIER_OPTIONS = [
   { value: 'pro', label: 'Google AI Pro', labelZh: 'Google AI Pro', labelTw: 'Google AI Pro', labelEn: 'Google AI Pro' },
   { value: 'ultra_5x', label: 'Google AI Ultra 5x', labelZh: 'Google AI Ultra 5x', labelTw: 'Google AI Ultra 5x', labelEn: 'Google AI Ultra 5x' },
   { value: 'ultra_20x', label: 'Google AI Ultra 20x', labelZh: 'Google AI Ultra 20x', labelTw: 'Google AI Ultra 20x', labelEn: 'Google AI Ultra 20x' },
-  { value: 'ultra', label: 'Google AI Ultra', labelZh: 'Google AI Ultra', labelTw: 'Google AI Ultra', labelEn: 'Google AI Ultra' }
+  { value: 'ultra', label: 'Google AI Ultra', labelZh: 'Google AI Ultra', labelTw: 'Google AI Ultra', labelEn: 'Google AI Ultra' },
+  { value: 'team_standard', label: 'Team Standard', labelZh: 'Team Standard', labelTw: 'Team Standard', labelEn: 'Team Standard' },
+  { value: 'team_premium', label: 'Team Premium', labelZh: 'Team Premium', labelTw: 'Team Premium', labelEn: 'Team Premium' },
+  { value: 'enterprise', label: 'Gemini Enterprise', labelZh: 'Gemini Enterprise', labelTw: 'Gemini Enterprise', labelEn: 'Gemini Enterprise' },
+  { value: 'payg', label: 'Workspace / Cloud 按量计费', labelZh: 'Workspace / Cloud 按量计费', labelTw: 'Workspace / Cloud 按量計費', labelEn: 'Workspace / Cloud PAYG' }
 ];
 
 function getActivePlanSpecKeyForDropdown() {

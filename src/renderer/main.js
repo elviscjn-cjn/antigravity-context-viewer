@@ -26612,22 +26612,34 @@
         if (idx > 0) nodes.push(mk('csb-quota-sep', '', { 'aria-hidden': 'true' }));
         nodes.push(mk('csb-quota-pool', poolDisplayName(p), { role: 'rowheader', 'data-pool-key': String(p.poolKey || '') }));
         const pair = (!p.noPermission && pairFn) ? pairFn(p.buckets || []) : { bucket5h: null, bucket7d: null };
-        for (const [winLabel, bucket] of [['7D', pair.bucket7d], ['5H', pair.bucket5h]]) {
-          nodes.push(mk('csb-quota-win', winLabel));
-          const frac = Number(bucket?.remainingFraction);
-          if (p.noPermission) {
-            nodes.push(mk('csb-quota-pct', t('quota.short.no_permission'), { 'data-unknown': 'true' }));
-          } else if (bucket && Number.isFinite(frac)) {
-            const tone = frac <= 0.001 ? 'empty' : (frac < 0.2 ? 'low' : 'ok');
-            nodes.push(mk('csb-quota-pct', fmtPct(frac), { 'data-tone': tone }));
-          } else {
-            nodes.push(mk('csb-quota-pct', t('composer.card.quotaUnknown'), { 'data-unknown': 'true' }));
-          }
-          const resetMs = Number(bucket?.resetAtMs);
-          if (bucket && Number.isFinite(resetMs) && resetMs > 0) {
-            nodes.push(mk('csb-quota-reset', t('composer.card.quotaResetIn', { t: formatCountdownMsCompact(Math.max(0, resetMs - nowMs)) })));
-          } else {
-            nodes.push(mk('csb-quota-reset', t('composer.card.quotaResetUnknown'), { 'data-unknown': 'true' }));
+        if (!p.noPermission && p.isEnterpriseShared && !pair.bucket7d && !pair.bucket5h) {
+          const isPaygMode = p.quotaModel === 'payg_usage';
+          nodes.push(mk('csb-quota-win', isPaygMode ? 'PAYG' : 'TEAM'));
+          nodes.push(mk('csb-quota-pct', isPaygMode ? 'PAYG' : t('quota.short.shared_pool'), { 'data-tone': 'ok' }));
+          const entEst = p.primaryBucket?.tokenEstimate || p.tokenEstimate || null;
+          const coreRef = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
+          const usedTxt = (entEst && entEst.cycleTokensUsed > 0 && coreRef?.formatApproxTokensShort)
+            ? t('quota.est.cycleUsed', { used: coreRef.formatApproxTokensShort(entEst.cycleTokensUsed) })
+            : '—';
+          nodes.push(mk('csb-quota-reset', usedTxt));
+        } else {
+          for (const [winLabel, bucket] of [['7D', pair.bucket7d], ['5H', pair.bucket5h]]) {
+            nodes.push(mk('csb-quota-win', winLabel));
+            const frac = Number(bucket?.remainingFraction);
+            if (p.noPermission) {
+              nodes.push(mk('csb-quota-pct', t('quota.short.no_permission'), { 'data-unknown': 'true' }));
+            } else if (bucket && Number.isFinite(frac)) {
+              const tone = frac <= 0.001 ? 'empty' : (frac < 0.2 ? 'low' : 'ok');
+              nodes.push(mk('csb-quota-pct', fmtPct(frac), { 'data-tone': tone }));
+            } else {
+              nodes.push(mk('csb-quota-pct', t('composer.card.quotaUnknown'), { 'data-unknown': 'true' }));
+            }
+            const resetMs = Number(bucket?.resetAtMs);
+            if (bucket && Number.isFinite(resetMs) && resetMs > 0) {
+              nodes.push(mk('csb-quota-reset', t('composer.card.quotaResetIn', { t: formatCountdownMsCompact(Math.max(0, resetMs - nowMs)) })));
+            } else {
+              nodes.push(mk('csb-quota-reset', t('composer.card.quotaResetUnknown'), { 'data-unknown': 'true' }));
+            }
           }
         }
       });
@@ -30953,7 +30965,12 @@
       shortText = t('quota.short.error');
     } else if (matchedPool) {
       fraction = matchedPool.remainingFraction;
-      if (fraction === null || fraction === undefined) {
+      if ((fraction === null || fraction === undefined) && matchedPool.isEnterpriseShared) {
+        status = syncState === 'stale' ? 'stale' : 'available';
+        shortText = syncState === 'stale'
+          ? t('quota.short.stale')
+          : (matchedPool.quotaModel === 'payg_usage' ? 'PAYG' : t('quota.short.shared_pool'));
+      } else if (fraction === null || fraction === undefined) {
         status = syncState === 'stale' ? 'stale' : 'unknown';
         shortText = t(`quota.short.${status}`);
       } else if (matchedPool.isExhausted || fraction === 0) {
@@ -63013,7 +63030,7 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
     const lastOkMs = quotaState.lastSuccessAtMs ?? base.fetchedAtMs ?? null;
     const ageExpired = lastOkMs !== null && (nowMs - lastOkMs > QUOTA_STALE_MS);
     const anyResetPassed = updatedPools.some(p => p.isResetPassed && p.remainingFraction === 0);
-    const hasAnyPool = updatedPools.some(p => p.remainingFraction !== null || p.noPermission);
+    const hasAnyPool = updatedPools.some(p => p.remainingFraction !== null || p.noPermission || p.isEnterpriseShared);
     let syncState = 'unknown';
     if (!hasAnyPool && quotaState.error) syncState = 'error';
     else if (hasAnyPool && (quotaState.error || ageExpired || anyResetPassed)) syncState = 'stale';
@@ -63059,7 +63076,13 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
         countdownText: matchedPool.countdownText,
         isResetPassed: matchedPool.isResetPassed
       };
-      if (matchedPool.remainingFraction === null) {
+      if (matchedPool.remainingFraction === null && matchedPool.isEnterpriseShared) {
+        activeStatus = syncState === 'stale' ? 'stale' : 'available';
+        badgeText = syncState === 'stale'
+          ? t('quota.short.stale')
+          : (matchedPool.quotaModel === 'payg_usage' ? 'PAYG' : t('quota.short.shared_pool'));
+        badgeTag = syncState === 'stale' ? t('quota.short.stale') : (matchedPool.primaryBucket?.windowShort || '');
+      } else if (matchedPool.remainingFraction === null) {
         activeStatus = syncState === 'stale' ? 'stale' : 'unknown';
         badgeText = t(syncState === 'stale' ? 'quota.short.stale' : 'quota.short.unknown');
       } else if (matchedPool.isExhausted || matchedPool.remainingFraction === 0) {
@@ -63152,6 +63175,19 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
 
   function formatBucketTokenEstimateLine(est, poolCtx = null) {
     if (!est || est.estSource === 'unavailable' || est.estSource === 'unknown') return '';
+    if (est.estSource === 'enterprise_shared' || est.estSource === 'enterprise_payg') {
+      const entParts = [
+        t(est.estSource === 'enterprise_payg' ? 'quota.est.enterprisePayg' : 'quota.est.enterpriseShared')
+      ];
+      const coreRef = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : null;
+      if (est.cycleTokensUsed > 0 && coreRef?.formatApproxTokensShort) {
+        entParts.push(t('quota.est.cycleUsed', { used: coreRef.formatApproxTokensShort(est.cycleTokensUsed) }));
+      }
+      if (Number.isFinite(Number(est.cycleCostUsd)) && Number(est.cycleCostUsd) > 0) {
+        entParts.push(`≈$${Number(est.cycleCostUsd).toFixed(2)}`);
+      }
+      return entParts.join(' · ');
+    }
     if (est.estBasis === 'exhausted' || est.estSource === 'exhausted' || est.estRemainingTokens === 0) {
       return t('quota.est.exhausted');
     }
@@ -63568,6 +63604,8 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (pctEl) {
         if (statusOverride === 'no_permission') {
           animateQuotaPercentNode(pctEl, null, false, t('quota.short.no_permission'));
+        } else if (b.remainingFraction == null && b.isEnterpriseShared) {
+          animateQuotaPercentNode(pctEl, null, false, b.quotaModel === 'payg_usage' ? 'PAYG' : t('quota.short.shared_pool'));
         } else if (b.remainingFraction == null) {
           animateQuotaPercentNode(pctEl, null, false, t('quota.time.unknown'));
         } else {
@@ -64110,7 +64148,11 @@ speedPkSelection = speedPkSelection.filter(v => v !== id);
       if (textEl) {
         const valText = statusOverride === 'no_permission'
           ? t('quota.short.no_permission')
-          : (validFrac ? fmtPct(frac) : t('quota.short.unknown'));
+          : (validFrac
+            ? fmtPct(frac)
+            : (bucket?.isEnterpriseShared
+              ? (bucket.quotaModel === 'payg_usage' ? 'PAYG' : t('quota.short.shared_pool'))
+              : t('quota.short.unknown')));
         setQuotaTextIfChanged(textEl, prefix ? `${prefix} ${valText}` : valText);
       }
     };

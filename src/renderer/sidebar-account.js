@@ -337,6 +337,18 @@ function createSidebarAccountController(deps = {}) {
       || ''
     ).trim();
     const low = raw.toLowerCase();
+    if (code === 'PAYG' || /pay[\s_-]*as[\s_-]*you[\s_-]*go|\bpayg\b|workspace\s+ai\s+credits/.test(low)) {
+      return { text: 'PAYG', fullText: 'Workspace Pay-As-You-Go', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'payg', isPaid: true };
+    }
+    if (code === 'TEAM_PREMIUM' || /team[\s_-]*premium|teams_tier_premium/.test(low)) {
+      return { text: '5x TEAM', fullText: 'Team Premium', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'team_premium', isPaid: true };
+    }
+    if (code === 'TEAM_STANDARD' || /team[\s_-]*standard|teams_tier_standard|gemini\s+teams\b|code[\s_-]*assist[\s_-]*standard|^(?:g1[\s_-]*)?standard[\s_-]*tier$/.test(low)) {
+      return { text: 'TEAM', fullText: 'Team Standard', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'team_standard', isPaid: true };
+    }
+    if (code === 'ENTERPRISE' || /\benterprise\b|teams_tier_enterprise|code[\s_-]*assist[\s_-]*enterprise/.test(low)) {
+      return { text: 'ENTERPRISE', fullText: 'Gemini Enterprise', isUltra: true, unknown: false, visualTier: 'ultra5', specKey: 'enterprise', isPaid: true };
+    }
     if (code === 'ULTRA' || low.includes('ultra')) {
       if (/\b20x\b|20\s*倍/.test(low) || mult === 20) {
         return { text: '20x ULTRA', fullText: 'Google AI Ultra 20x', isUltra: true, unknown: false, visualTier: 'ultra20', specKey: 'ultra_20x', isPaid: true };
@@ -352,7 +364,7 @@ function createSidebarAccountController(deps = {}) {
     if (code === 'PRO' || /\bpro\b/.test(low)) {
       return { text: 'PRO', fullText: 'Google AI Pro', isUltra: false, unknown: false, visualTier: 'pro', specKey: 'pro', isPaid: true };
     }
-    if (code === 'FREE' || low.includes('free') || low.includes('standard')) {
+    if (code === 'FREE' || low.includes('free') || /\bstarter[\s_-]*quota\b/.test(low)) {
       return { text: 'FREE', fullText: 'Free', isUltra: false, unknown: false, visualTier: 'free', specKey: 'free', isPaid: false };
     }
     if (!raw || raw === '未知' || /^unknown$/i.test(raw)) {
@@ -581,6 +593,10 @@ function createSidebarAccountController(deps = {}) {
     const winTag = b5h ? '5H' : (b7d ? '7D' : '5H');
     const rawFrac = picked?.remainingFraction ?? main.remainingFraction;
     if (rawFrac === null || rawFrac === undefined || typeof rawFrac === 'boolean' || rawFrac === '' || !Number.isFinite(Number(rawFrac))) {
+      if (picked?.isEnterpriseShared || main.isEnterpriseShared) {
+        const isPaygMode = (picked?.quotaModel || main.quotaModel) === 'payg_usage';
+        return { text: isPaygMode ? 'PAYG' : t('quota.short.shared_pool'), pct: null, tone: 'ok' };
+      }
       return { text: t('accountsPage.quotaUnknown'), pct: null, tone: 'muted' };
     }
     const pct = Math.max(0, Math.min(100, Math.round(Number(rawFrac) * 100)));

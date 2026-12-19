@@ -6104,5 +6104,13 @@
   "typingPredictionFx.predictCustomEndpoint.apiKeyLabel": "API Anahtarı",
   "typingPredictionFx.predictCustomEndpoint.apiKeyPlaceholder": "Yerel Ollama / LM Studio için isteğe bağlı",
   "typingPredictionFx.predictStrictIsolation.title": "Ana hesabı sıkı yalıtım",
-  "typingPredictionFx.predictStrictIsolation.desc": "Harici uç nokta başarısız olursa veya zaman aşımına uğrarsa sessizce vazgeçin ve asla CloudCode ya da ana hesabınıza geri dönmeyin"
+  "typingPredictionFx.predictStrictIsolation.desc": "Harici uç nokta başarısız olursa veya zaman aşımına uğrarsa sessizce vazgeçin ve asla CloudCode ya da ana hesabınıza geri dönmeyin",
+  "plan.tier.teamStandard": "Team Standard",
+  "plan.tier.teamPremium": "Team Premium",
+  "plan.tier.enterprise": "Gemini Enterprise",
+  "plan.tier.payg": "Workspace / Cloud kullandıkça öde",
+  "quota.short.shared_pool": "Paylaşımlı",
+  "quota.short.payg": "PAYG",
+  "quota.est.enterpriseShared": "Kurumsal paylaşımlı kota havuzu",
+  "quota.est.enterprisePayg": "API fiyatlandırmasıyla jeton başına ücret"
 }
