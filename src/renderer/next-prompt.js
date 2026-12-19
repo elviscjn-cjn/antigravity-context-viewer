@@ -12,6 +12,13 @@
   })();
 
   const NEXT_PROMPT_STYLE_ID = 'ag-next-prompt-style';
+  // The bundle initializes the typing predictor after this module.
+  let nextPromptVoice;
+  function getNextPromptVoice() {
+    return nextPromptVoice ??= globalThis.AGTypingPredictor?.createVoiceGuard?.();
+  }
+  let nextPromptObserver = null;
+  let unbindNextPromptListeners = null;
   let nextPromptState = {
     seq: 0,
     inFlight: false,
@@ -186,7 +193,7 @@
   function readEditorDraftText(editor) {
     if (!editor) return '';
     if (typeof editor.value === 'string') return editor.value;
-    return String(editor.textContent || '');
+    return globalThis.AGTypingPredictor?.readEditorText?.(editor) ?? String(editor.textContent || '').replace(/\u200B/g, '');
   }
 
   const NEXT_PROMPT_TOOL_CARD_TESTID_RE = /(?:ask|question|elicitation|approval|permission|tool-call)/i;
@@ -416,7 +423,23 @@
     } catch { }
   }
 
+  function watchNextPromptDraft(editor) {
+    nextPromptObserver?.disconnect();
+    const Observer = globalThis.MutationObserver || globalThis.window?.MutationObserver;
+    if (!Observer) return;
+    nextPromptObserver = new Observer(() => {
+      if (nextPromptState.editorEl !== editor || !nextPromptState.suggestion) return;
+      if (readEditorDraftText(editor).trim() !== '' || getNextPromptVoice()?.active(editor)) {
+        dismissNextPromptSuggestion(false);
+      }
+    });
+    nextPromptObserver.observe(editor, { characterData: true, childList: true, subtree: true });
+    getNextPromptVoice()?.observe(nextPromptObserver, editor);
+  }
+
   function dismissNextPromptSuggestion(invalidateInFlight = false) {
+    nextPromptObserver?.disconnect();
+    nextPromptObserver = null;
     cancelNextPromptAccepting();
     if (invalidateInFlight) {
       nextPromptState.seq++;
@@ -812,7 +835,7 @@
       }
     } catch { }
     const editor = resolveComposerEditorEl(composer);
-    if (!editor || readEditorDraftText(editor).trim() !== '') {
+    if (!editor || readEditorDraftText(editor).trim() !== '' || getNextPromptVoice()?.active(editor)) {
       dismissNextPromptSuggestion(false);
       return;
     }
@@ -874,6 +897,7 @@
     nextPromptState.composerEl = composer;
     nextPromptState.editorEl = editor;
     nextPromptState.suggestion = suggestionText;
+    watchNextPromptDraft(editor);
     nextPromptState.metrics.shownCount += 1;
     try {
       const guardRoot = typeof window !== 'undefined' ? window : globalThis;
@@ -1314,6 +1338,7 @@
   }
 
   function bindNextPromptComposerListeners() {
+    if (unbindNextPromptListeners) return;
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
     const onCompStart = (e) => {
       if (e.target?.closest?.('.surface-composer')) {
@@ -1383,7 +1408,9 @@
         }
       }
     };
+    const onKeyResume = (e) => getNextPromptVoice()?.resume(e.target);
     const onKeyDown = (e) => {
+      onKeyResume(e);
       if (!nextPromptState.suggestion) return;
       const ghost = nextPromptState.ghostEl;
       if (!ghost || ghost.hidden) return;
@@ -1420,8 +1447,14 @@
         beginAcceptNextPrompt(comp);
       }
     };
+    const onVoicePress = (e) => {
+      const composer = getNextPromptVoice()?.press(e.target);
+      if (composer && composer === nextPromptState.composerEl) dismissNextPromptSuggestion(false);
+    };
     const onClickSend = (e) => {
       const sendBtn = e.target?.closest?.('button[data-testid="send-button"]');
+      if (sendBtn) getNextPromptVoice()?.resume(sendBtn);
+      else onVoicePress(e);
       if (sendBtn && nextPromptState.metrics.lastAcceptedText) {
         nextPromptState.metrics.sentCount += 1;
         nextPromptState.metrics.lastAcceptedText = '';
@@ -1436,7 +1469,11 @@
     document.addEventListener('focusin', onFocusIn, true);
     keyTarget.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onClickSend, true);
-    activeDisposers.add(() => {
+    document.addEventListener('pointerdown', onVoicePress, true);
+    document.addEventListener('beforeinput', onKeyResume, true);
+    unbindNextPromptListeners = () => {
+      activeDisposers.delete(unbindNextPromptListeners);
+      unbindNextPromptListeners = null;
       try {
         document.removeEventListener('compositionstart', onCompStart, true);
         document.removeEventListener('compositionend', onCompEnd, true);
@@ -1445,8 +1482,11 @@
         document.removeEventListener('focusin', onFocusIn, true);
         keyTarget.removeEventListener('keydown', onKeyDown, true);
         document.removeEventListener('click', onClickSend, true);
+        document.removeEventListener('pointerdown', onVoicePress, true);
+        document.removeEventListener('beforeinput', onKeyResume, true);
       } catch { }
-    });
+    };
+    activeDisposers.add(unbindNextPromptListeners);
   }
 
   async function maybeRequestNextPromptPrediction(opts = {}) {
@@ -1480,6 +1520,7 @@
     if (!editor || editor.disabled || editor.getAttribute?.('aria-disabled') === 'true') {
       return { skipped: true, reason: 'editor_disabled' };
     }
+    if (getNextPromptVoice()?.active(editor)) return { skipped: true, reason: 'voice_active' };
     if (readEditorDraftText(editor).trim() !== '') {
       dismissNextPromptSuggestion(true);
       return { skipped: true, reason: 'draft_non_empty' };
@@ -1578,7 +1619,7 @@
       }
       const currentComp = (composer && composer.isConnected !== false) ? composer : findActiveVisibleComposer(routeId);
       const currentEditor = resolveComposerEditorEl(currentComp);
-      if (!currentEditor || readEditorDraftText(currentEditor).trim() !== '' || nextPromptState.isComposing || hasPendingHostApprovalOrQueue(currentComp)) {
+      if (!currentEditor || readEditorDraftText(currentEditor).trim() !== '' || getNextPromptVoice()?.active(currentEditor) || nextPromptState.isComposing || hasPendingHostApprovalOrQueue(currentComp)) {
         dismissNextPromptSuggestion(false);
         return { skipped: true, stale: true, reason: 'draft_changed_while_inflight' };
       }
@@ -1629,6 +1670,8 @@
   }
 
   function disposeNextPrompt() {
+    unbindNextPromptListeners?.();
+    nextPromptVoice = null;
     dismissNextPromptSuggestion(true);
     if (nextPromptState.anchorHostEl) {
       toggleHostNativePlaceholderNodes(nextPromptState.anchorHostEl, nextPromptState.editorEl, false, { forceRestore: true });

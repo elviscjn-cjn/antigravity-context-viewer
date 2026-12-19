@@ -5502,6 +5502,9 @@
     let profileEnabled = true;
     let profileActive = false;
     let profileSubtab = 'tokens';
+    let billingMount = null;
+    const billingCenter = deps.usageBillingCenter || (typeof usageBillingCenter !== 'undefined' ? usageBillingCenter : null);
+    const billingTitle = () => globalThis.__AG_T_FOR_LANG__?.(lang, 'usageBilling.title') || 'usageBilling.title';
     let profileSourceFilter = 'all';
     let profileAccountScope = 'all';
     let profilePlanExpanded = false;
@@ -8934,6 +8937,10 @@
     function renderProfileHome() {
       if (!profileEl || !doc || !profileEnabled) return;
       pendingProfileRerender = false;
+      if (billingMount && profileSubtab === 'usage-billing' && profileEl.getAttribute('data-om-profile-lang') === lang && profileEl.querySelector('.ag-ph-billing')) {
+        billingMount.render();
+        return;
+      }
       const isRtl = typeof globalThis !== 'undefined' && typeof globalThis.__AG_IS_RTL_PANEL_LANG__ === 'function'
         ? Boolean(globalThis.__AG_IS_RTL_PANEL_LANG__(lang))
         : String(lang || '').toLowerCase().startsWith('ar');
@@ -9143,6 +9150,8 @@
         periodToday.tokens || 0,
         Object.keys(ledger.allDailyMap || {}).length
       ].join('|');
+      billingMount?.destroy();
+      billingMount = null;
       while (profileEl.firstChild) profileEl.removeChild(profileEl.firstChild);
 
       const shell = doc.createElement('div');
@@ -9303,13 +9312,14 @@
       const subTabs = doc.createElement('div');
       subTabs.className = 'ag-ph-seg';
       subTabs.setAttribute('data-om-ph-subtabs', 'true');
-      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache', 'plan']) {
+      subTabs.style.flexWrap = 'wrap';
+      for (const sk of ['tokens', 'models', 'cost', 'requests', 'cache', 'plan', ...(billingCenter ? ['usage-billing'] : [])]) {
         const b = doc.createElement('button');
         b.type = 'button';
         b.className = 'ag-ph-seg-btn';
         b.setAttribute('data-om-ph-subtab', sk);
         b.setAttribute('aria-pressed', profileSubtab === sk ? 'true' : 'false');
-        b.textContent = copy.profileSubtabs?.[sk] || sk;
+        b.textContent = sk === 'usage-billing' ? billingTitle() : copy.profileSubtabs?.[sk] || sk;
         b.addEventListener('click', () => { profileSubtab = sk; renderProfileHome(); });
         subTabs.appendChild(b);
       }
@@ -9360,9 +9370,22 @@
       ctrlRight.appendChild(srcSeg);
       ctrlRight.appendChild(scopeSel);
       ctrlBar.appendChild(subTabs);
-      ctrlBar.appendChild(ctrlRight);
+      if (profileSubtab !== 'usage-billing') ctrlBar.appendChild(ctrlRight);
       shell.appendChild(ctrlBar);
 
+      if (profileSubtab === 'usage-billing' && billingCenter) {
+        shell.replaceChildren(topbar, ctrlBar);
+        const slot = doc.createElement('div');
+        slot.className = 'ag-ph-billing';
+        shell.appendChild(slot);
+        profileEl.appendChild(shell);
+        billingMount = billingCenter.mount(slot, {
+          account: profileAccountScope,
+          light: () => profileEl?.dataset.theme === 'light',
+          plan: () => { profileSubtab = 'plan'; profilePlanExpanded = true; renderProfileHome(); }
+        });
+        return;
+      }
       if (profileSubtab === 'models') {
         const mCard = doc.createElement('div');
         mCard.className = 'ag-ph-card';
@@ -9507,6 +9530,13 @@
         // 独立子页签「套餐设置」：完整承载套餐价格与 AI 订阅与额度详情大卡片（默认展开，无需二次折叠）
         const planWrap = doc.createElement('div');
         planWrap.setAttribute('data-om-ph-subview', 'plan');
+        if (billingCenter) {
+          const shortcut = doc.createElement('button');
+          shortcut.className = 'ag-ph-btn';
+          shortcut.textContent = billingTitle();
+          shortcut.onclick = () => { profileSubtab = 'usage-billing'; renderProfileHome(); };
+          planWrap.appendChild(shortcut);
+        }
         planWrap.appendChild(renderProfilePlanPriceCard(copy, { standalonePlanTab: true }));
         shell.appendChild(planWrap);
       } else {
@@ -9967,7 +9997,7 @@
       profileAccountScope = resolveProfileOpenAccountScope(detail);
       const reqSubtabRaw = String(detail?.subtab || '').trim();
       const reqSubtab = reqSubtabRaw === 'plan-settings' ? 'plan' : reqSubtabRaw;
-      if (reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache' || reqSubtab === 'plan') {
+      if (reqSubtab === 'usage-billing' || reqSubtab === 'tokens' || reqSubtab === 'models' || reqSubtab === 'cost' || reqSubtab === 'requests' || reqSubtab === 'cache' || reqSubtab === 'plan') {
         profileSubtab = reqSubtab;
       }
       const section = detail?.section;
@@ -10027,6 +10057,8 @@
     }
 
     function closeProfileHome(opts = {}) {
+      billingMount?.destroy();
+      billingMount = null;
       destroyProfileCacheRecords();
       destroyProfilePlanEditor();
       pendingProfileRerender = false;

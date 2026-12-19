@@ -10667,6 +10667,10 @@ svg[hidden] {
       return barObj;
     };
 
+    const quotaCore = typeof __AGContextMeterCore !== 'undefined' ? __AGContextMeterCore : gRef?.__AGContextMeterCore;
+    if (quotaCore?.classifyEnterpriseOrTeamPlan?.({ ...acc, tierKey: acc.tierKey || acc.tierCode }).isEnterpriseOrTeam && quotaCore.normalizeEnterprisePool) {
+      pools = pools.map(p => quotaCore.normalizeEnterprisePool(p, true, Date.now()));
+    }
     var gemPool = findPool('shared_gemini_main');
     var p3Pool = findPool('shared_3p_pool');
     var gem5h = pickBucket(gemPool, '5h');

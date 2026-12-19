@@ -2906,9 +2906,18 @@
     }
 
     let lastGhostStateKey = '';
+    function dropStaleFollowup() {
+      if (externalPrediction.mode !== 'followup') return false;
+      const draft = rootScope.AGTypingPredictor?.readEditorText?.(editorEl) ?? getEditorPlainText(editorEl);
+      if (!draft.trim()) return false;
+      externalPrediction = { hasPrediction: false, text: '', mode: '', source: '' };
+      return true;
+    }
+
     function syncGhostOverlayLayout() {
       const cfg = getConfig();
-      const isFollowupEmpty = externalPrediction.mode === 'followup' && getEditorPlainText(editorEl).trim() === '';
+      dropStaleFollowup();
+      const isFollowupEmpty = externalPrediction.mode === 'followup';
       const canShowExt = Boolean(
         !disposed
         && cfg.predictEnabled
@@ -3057,6 +3066,7 @@
       }
       const prevText = currentPrediction.text;
       const cfg = getConfig();
+      dropStaleFollowup();
       const useExternal = Boolean(cfg.predictEnabled && externalPrediction.hasPrediction && externalPrediction.text);
       const nextPred = useExternal
         ? {
@@ -3606,7 +3616,10 @@
     if (win && typeof win.MutationObserver === 'function' && hostParent) {
       try {
         mutationObserver = new win.MutationObserver((records) => {
-          if (disposed || !getConfig().enabled) return;
+          if (disposed) return;
+          // Text predictions can be enabled independently of the canvas effects.
+          if (dropStaleFollowup()) refreshPredictionState();
+          if (!getConfig().enabled) return;
           let relevant = false;
           for (const rec of records) {
             const tgt = rec.target;
@@ -3625,6 +3638,7 @@
           }, 48);
         });
         mutationObserver.observe(hostParent, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+        mutationObserver.observe(editorEl, { characterData: true, subtree: true });
       } catch {
         mutationObserver = null;
       }

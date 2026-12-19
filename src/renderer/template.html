@@ -2948,7 +2948,13 @@
     <div class="panel-header-actions">
       <span id="quota-refresh-feedback" class="quota-refresh-feedback" hidden
         data-i18n="quota.refresh.upToDate">已更新</span>
-      <button id="btn-quota-refresh" class="panel-icon-btn quota-refresh-btn" type="button" data-refresh-state="idle" aria-label="手动刷新模型额度"
+      <style>
+                  [data-usage-alert]::after {font-size:12px;font-weight:500;margin-inline-start:3px}
+                  [data-usage-alert="low"]::after {content:"!";color:#d98d40}
+                  [data-usage-alert="full"]::after {content:"↺";color:currentColor}
+                </style>
+                <button id="btn-usage-billing" type="button" class="panel-icon-btn" data-i18n-title="usageBilling.title" data-i18n-aria-label="usageBilling.title"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19a10 10 0 1 1 16 0M13.5 10.5 19 5M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></button>
+                <button id="btn-quota-refresh" class="panel-icon-btn quota-refresh-btn" type="button" data-refresh-state="idle" aria-label="手动刷新模型额度"
         data-i18n-aria="quota.refresh.aria" title="手动刷新模型额度" data-i18n-title="quota.refresh.aria">
         <svg id="quota-refresh-icon-svg" class="quota-refresh-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M13.5 8a5.5 5.5 0 1 1-1.42-3.7M13.5 2.5v2.75h-2.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />

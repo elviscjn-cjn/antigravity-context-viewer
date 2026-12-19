@@ -3689,6 +3689,7 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
+    #${COMPACT_ROOT_ID} .ag-cp-export:hover { background: color-mix(in srgb, currentColor 9%, transparent) !important; }
     #${COMPACT_ROOT_ID} .ag-cp-chip.is-reported {
       color: var(--ag-cp-ok);
       border-color: color-mix(in srgb, var(--ag-cp-ok) 36%, transparent);
@@ -6946,6 +6947,18 @@
       chip.setAttribute('data-testid', 'ag-compact-source-chip');
       chip.title = chipTip;
       hdrRight.appendChild(chip);
+      const exportBtn = mk('button', 'ag-cp-export');
+      exportBtn.type = 'button';
+      exportBtn.title = opts.translate?.('usageBilling.export') || 'Markdown / HTML / PDF';
+      exportBtn.setAttribute('aria-label', exportBtn.title);
+      exportBtn.style.cssText = 'display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer';
+      exportBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+      exportBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (opts.onExportSession) opts.onExportSession();
+        else doc.getElementById?.('btn-export-session')?.click();
+      });
+      hdrRight.appendChild(exportBtn);
       hdr.appendChild(hdrRight);
       partTop.appendChild(hdr);
 

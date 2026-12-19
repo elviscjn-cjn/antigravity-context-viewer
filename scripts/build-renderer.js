@@ -23,6 +23,7 @@ const TRUNCATION_PATTERN = /truncated for diff preview/i;
 
 const IDE_EXCLUDED_RENDERER_MODULES = new Set([
   'host-settings.js',
+  'usage-billing-center.js',
   'host-settings-nav-align.js',
   'composer-glow.js',
   'typing-prediction-fx.js',
@@ -98,7 +99,9 @@ function buildRenderer(options = {}) {
   const rawDisplay = typeof pkg.displayVersion === 'string' ? pkg.displayVersion.trim() : '';
   const displayVersion = rawDisplay || `v${meterVersion}`;
 
-  const styles = readVerifiedRendererSource(effSrcDir, 'styles.css').trim();
+  const rawStyles = readVerifiedRendererSource(effSrcDir, 'styles.css').trim();
+  // Preserve CSS newlines (selector whitespace) while removing indentation in the slim webview.
+  const styles = isIdeTarget ? rawStyles.replace(/^[ \t]+/gm, '') : rawStyles;
   let template = readVerifiedRendererSource(effSrcDir, 'template.html').trim();
   template = template.replace(/(<span id="v"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
   template = template.replace(/(<span id="v-tokens"[^>]*>)[^<]*(<\/span>)/g, `$1${displayVersion}$2`);
@@ -181,6 +184,8 @@ function buildRenderer(options = {}) {
   const statusPill = readOptionalRendererModule('status-pill.js');
   const orbPositioning = readOptionalRendererModule('orb-positioning.js');
   const modelSpeedCompare = readOptionalRendererModule('model-speed-compare.js');
+  const usageBillingCenter = readOptionalRendererModule('usage-billing-center.js');
+  if (!isIdeTarget && !usageBillingCenter) throw new Error('Missing usage-billing-center.js');
   const insightsAndViews = readOptionalRendererModule('insights-and-views.js');
   const turnBranch = readOptionalRendererModule('turn-branch.js');
   const rightPaneSession = readOptionalRendererModule('right-pane-session.js');
@@ -273,6 +278,7 @@ function buildRenderer(options = {}) {
     .replace('  /* @INSERT_DASHBOARD_GRID_MODULE */', () => dashboardGrid)
     .replace('  /* @INSERT_NEXT_PROMPT_MODULE */', () => nextPrompt)
     .replace('  /* @INSERT_CONTEXT_SETTINGS_UI_MODULE */', () => contextSettingsUi)
+    .replace('  /* @INSERT_USAGE_BILLING_MODULE */', () => usageBillingCenter)
     .replace('  /* @INSERT_HOST_SETTINGS_MODULE */', () => hostSettings)
     .replace('  /* @INSERT_COMPOSER_GLOW_MODULE */', () => composerGlow)
     .replace('  /* @INSERT_TYPING_PREDICTION_FX_MODULE */', () => typingPredictionFx)

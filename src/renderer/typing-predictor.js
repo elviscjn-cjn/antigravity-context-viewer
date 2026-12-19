@@ -621,6 +621,10 @@
 
   const EDITOR_BLOCK_TAGS = new Set(['P', 'DIV', 'LI', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 
+  function isPredictionNode(node) {
+    return node.nodeType === 1 && node.getAttributeNames?.().some(name => name.startsWith('data-ag-'));
+  }
+
   function readInlineTokensWithBr(node, out) {
     if (!node) return;
     if (node.nodeType === 3) {
@@ -628,7 +632,7 @@
       if (s.length > 0) out.push(s);
       return;
     }
-    if (node.nodeType !== 1) return;
+    if (node.nodeType !== 1 || isPredictionNode(node)) return;
     const tag = String(node.tagName || '').toUpperCase();
     if (tag === 'BR') {
       out.push('\n');
@@ -674,7 +678,7 @@
     const blocks = [];
     for (let i = 0; i < kids.length; i++) {
       const child = kids[i];
-      if (!child) continue;
+      if (!child || isPredictionNode(child)) continue;
       if (child.nodeType === 1 && EDITOR_BLOCK_TAGS.has(String(child.tagName || '').toUpperCase())) {
         const tokens = [];
         readInlineTokensWithBr(child, tokens);
@@ -1279,6 +1283,52 @@
     return false;
   }
 
+  const VOICE_BUTTON = 'button, [role="button"]';
+  const VOICE_ATTRS = ['aria-label', 'title', 'data-testid'];
+  const voiceComposer = el => el?.closest?.('.surface-composer') || el?.closest?.('[data-testid="agent-input-box"]');
+
+  function isVoiceButton(button) {
+    return VOICE_ATTRS.some(attr => /voice|dictat|mic|record|\u8BED\u97F3|\u9EA6\u514B\u98CE|\u5F55\u97F3|\u542C\u5199/i.test(button?.getAttribute?.(attr) || ''));
+  }
+
+  // Both prediction paths use the same composer boundary. A toolbar click may precede
+  // the host's recording indicator, and a shortcut may only change the indicator.
+  function createVoiceGuard() {
+    const sessions = new WeakSet();
+    return {
+      press(target) {
+        const button = target?.closest?.(VOICE_BUTTON);
+        const composer = isVoiceButton(button) && voiceComposer(button);
+        if (composer) sessions.add(composer);
+        return composer;
+      },
+      resume(target) {
+        sessions.delete(voiceComposer(target));
+      },
+      active(editor) {
+        const composer = voiceComposer(editor);
+        if (!composer) return false;
+        if (sessions.has(composer)) return true;
+        for (const button of composer.querySelectorAll?.(VOICE_BUTTON) || []) {
+          if (!isVoiceButton(button)) continue;
+          if (button.getAttribute('aria-pressed') === 'true'
+            || /^(recording|active|listening)$/i.test(button.getAttribute('data-state'))
+            || VOICE_ATTRS.some(attr => /stop.*(?:record|dictat|listening|voice)|\u505C\u6B62.*(?:\u8BED\u97F3|\u5F55\u97F3|\u542C\u5199)/i.test(button.getAttribute(attr)))) return true;
+        }
+        return false;
+      },
+      observe(observer, editor) {
+        const composer = voiceComposer(editor);
+        if (composer && composer !== editor) {
+          observer.observe(composer, {
+            subtree: true, childList: true, attributes: true,
+            attributeFilter: ['aria-pressed', 'data-state', ...VOICE_ATTRS]
+          });
+        }
+      }
+    };
+  }
+
   function createTypingPredictorController(options = {}) {
     const doc = options.document || (typeof document !== 'undefined' ? document : null);
     const win = options.window || (typeof window !== 'undefined' ? window : null);
@@ -1379,11 +1429,16 @@
     let inFlightKey = '';
     let activeCacheKey = '';
     let activeEditorEl = null;
-    const lastObservedDrafts = typeof WeakMap === 'function' ? new WeakMap() : null;
+    const lastObservedDrafts = new WeakMap();
     let pendingBeforeInputTimer = null;
     let editorObserver = null;
     let observedEditorEl = null;
-    let suppressMutationUntil = 0;
+    const voiceGuard = createVoiceGuard();
+    const keyboardEdits = new WeakMap();
+
+    function isVoiceDictationActive(editorEl) {
+      return voiceGuard.active(editorEl);
+    }
 
     let activeState = {
       editorEl: null,
@@ -1487,6 +1542,7 @@
 
     function showSuggestion(editorEl, { mode, baseDraft, suggestion, source, model, routeId }) {
       if (!editorEl || !suggestion) return false;
+      ensureEditorObserver(editorEl);
       try {
         const guardRoot = win || (typeof globalThis !== 'undefined' ? globalThis : null);
         if (guardRoot && guardRoot.__agLastTabPredictAccept) {
@@ -1515,6 +1571,7 @@
       if (isComposing) return { ok: false, reason: 'ime_composing' };
       if (isHostBusy()) return { ok: false, reason: 'host_busy' };
       if (!editorEl || !editorEl.isConnected) return { ok: false, reason: 'no_editor' };
+      if (isVoiceDictationActive(editorEl)) return { ok: false, reason: 'voice_active' };
       if (doc?.activeElement && doc.activeElement !== editorEl && !editorEl.contains?.(doc.activeElement)) {
         return { ok: false, reason: 'editor_not_focused' };
       }
@@ -1547,8 +1604,43 @@
         detachEditorObserver();
         return;
       }
+      if (observedEditorEl === ed) return;
+      detachEditorObserver();
       observedEditorEl = ed;
-      lastObservedDrafts?.set?.(ed, readEditorText(ed));
+      lastObservedDrafts.set(ed, readEditorText(ed));
+      const Observer = win?.MutationObserver || globalThis.MutationObserver;
+      if (!Observer) return;
+      editorObserver = new Observer(records => {
+        if (disposed || !enabled || observedEditorEl !== ed) return;
+        const changedDraft = records.some(r => r.type !== 'attributes' && (r.target === ed || ed.contains?.(r.target)));
+        const changedControl = records.some(r => r.type === 'attributes'
+          ? r.target.matches?.(VOICE_BUTTON)
+          : r.type === 'childList' && Array.from(r.addedNodes || []).some(node =>
+            node.matches?.(VOICE_BUTTON) || node.querySelector?.(VOICE_BUTTON)));
+        if (changedControl && isVoiceDictationActive(ed)) {
+          pauseForVoice();
+          return;
+        }
+        if (!changedDraft || isComposing) return;
+        const draft = readEditorText(ed);
+        if (draft === lastObservedDrafts.get(ed)) return;
+        // Keep the previous snapshot for Lexical's beforeinput-only fallback.
+        if (nowFn() - keyboardEdits.get(ed) <= 180) return;
+        lastObservedDrafts.set(ed, draft);
+        if (activeState.suggestion || inFlightController || debounceTimer !== null || pendingBeforeInputTimer !== null) {
+          pauseForVoice();
+        }
+      });
+      editorObserver.observe(ed, { characterData: true, childList: true, subtree: true });
+      voiceGuard.observe(editorObserver, ed);
+    }
+
+    function pauseForVoice() {
+      if (pendingBeforeInputTimer !== null) {
+        clearTimeoutFn(pendingBeforeInputTimer);
+        pendingBeforeInputTimer = null;
+      }
+      clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'voice_or_external_dom_write' });
     }
 
     function findFocusedOrVisibleChatEditor() {
@@ -1581,6 +1673,9 @@
         pushDiag({ mode, source: triggerSource, stage: 'skipped', reason: gate.reason });
         return { ok: false, skipped: true, reason: gate.reason };
       }
+      if (mode === 'followup' && readEditorText(editorEl).trim()) {
+        return { ok: false, skipped: true, reason: 'draft_non_empty' };
+      }
 
       const scope = resolveEditorScope(editorEl);
       const routeId = scope.routeId;
@@ -1593,6 +1688,10 @@
       }
 
       const normPrefix = String(draftPrefix || '');
+      // A DOM reset may still be queued for delivery when a new request starts.
+      // Only changes after this request's snapshot can invalidate its result.
+      ensureEditorObserver(editorEl);
+      lastObservedDrafts.set(editorEl, readEditorText(editorEl));
       const ctxSig = hashStringFast(contextSummary.slice(-420));
       const cacheKey = `${mode}|${scopeKey}|${ctxSig}|${normPrefix}`;
       // 同键已在途或当前已展示相同建议时直接复用，不被轮询重复触发互相顶掉
@@ -1671,7 +1770,7 @@
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'superseded_or_aborted', latencyMs });
           return { ok: false, stale: true, reason: 'superseded_or_aborted' };
         }
-        if (doc?.hidden || isComposing || isHostBusy()) {
+        if (doc?.hidden || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
           clearActiveSuggestion({ abort: false, cancelTimer: false });
           pushDiag({ mode, source: 'ai', stage: 'stale', reason: 'busy_or_hidden', latencyMs });
           return { ok: false, stale: true, reason: 'busy_or_hidden' };
@@ -1700,6 +1799,9 @@
           return { ok: false, stale: true, reason: 'response_route_mismatch' };
         }
         const currentDraft = readEditorText(editorEl);
+        if (mode === 'followup' && currentDraft.trim()) {
+          return { ok: false, stale: true, reason: 'draft_diverged' };
+        }
 
         if (!res || !res.ok) {
           metrics.aiErrorCount += 1;
@@ -1794,7 +1896,8 @@
     function scheduleInlinePrediction(editorEl, triggerSource = 'typing') {
       cancelDebounce();
       if (disposed || !started || !enabled) return;
-      if (doc?.hidden || isComposing || isHostBusy()) {
+      ensureEditorObserver(editorEl);
+      if (doc?.hidden || isComposing || isHostBusy() || isVoiceDictationActive(editorEl)) {
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'blocked_state' });
         return;
       }
@@ -1826,6 +1929,7 @@
             clearActiveSuggestion({ abort: false, cancelTimer: true, reason: 'fully_typed' });
           } else {
             activeState.baseDraft = draft;
+            activeState.mode = 'inline';
             activeState.suggestion = consumed.remaining;
             syncToFxOverlay(editorEl, activeState.suggestion, activeState.mode, activeState.source);
             pushDiag({
@@ -1891,7 +1995,8 @@
         activeState.suggestion
         && activeState.editorEl
         && activeState.editorEl.isConnected !== false
-        && (activeState.mode === 'followup' || readEditorText(activeState.editorEl).trim() === '')
+        && activeState.mode === 'followup'
+        && readEditorText(activeState.editorEl).trim() === ''
       );
     }
 
@@ -1936,7 +2041,6 @@
 
       // 先清掉幽灵层与在途任务，再执行单次原子写入
       clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'accepted' });
-      suppressMutationUntil = nowFn() + 140;
       const writeRes = insertTextAtomically(targetEl, text, { document: doc, window: win });
       if (!writeRes.ok) {
         return { ok: false, reason: 'write_failed' };
@@ -1944,7 +2048,7 @@
       // 写入完成后确保 Selection 处于末尾折叠光标态，不留下整句选中态
       placeCaretAtEnd(targetEl, doc, win);
       // 同步快照避免采纳写入本身再次触发续写
-      lastObservedDrafts?.set?.(targetEl, readEditorText(targetEl));
+      lastObservedDrafts.set(targetEl, readEditorText(targetEl));
 
       metrics.acceptCount += 1;
       pushDiag({
@@ -1978,6 +2082,7 @@
       isComposing = false;
       lastCompositionEndAt = nowFn();
       activeEditorEl = ed;
+      lastObservedDrafts.set(ed, readEditorText(ed));
       scheduleInlinePrediction(ed, 'compositionend');
     };
 
@@ -1991,7 +2096,8 @@
         pendingBeforeInputTimer = null;
       }
       if (isComposing) return;
-      lastObservedDrafts?.set?.(ed, readEditorText(ed));
+      keyboardEdits.delete(ed);
+      lastObservedDrafts.set(ed, readEditorText(ed));
       scheduleInlinePrediction(ed, 'input');
     };
 
@@ -2001,6 +2107,8 @@
       const ed = resolveEditorFromEvent(e);
       if (!ed || isComposing) return;
       activeEditorEl = ed;
+      voiceGuard.resume(ed);
+      keyboardEdits.set(ed, nowFn());
       if (pendingBeforeInputTimer !== null) {
         clearTimeoutFn(pendingBeforeInputTimer);
       }
@@ -2008,9 +2116,10 @@
         pendingBeforeInputTimer = null;
         if (disposed || !started || !enabled || isComposing) return;
         const curDraft = readEditorText(ed);
-        const prevDraft = lastObservedDrafts?.get?.(ed);
+        keyboardEdits.delete(ed);
+        const prevDraft = lastObservedDrafts.get(ed);
         if (curDraft !== prevDraft) {
-          lastObservedDrafts?.set?.(ed, curDraft);
+          lastObservedDrafts.set(ed, curDraft);
           scheduleInlinePrediction(ed, 'beforeinput');
         }
       }, 120);
@@ -2075,6 +2184,12 @@
     const onKeyDown = (e) => {
       if (disposed || !started || !enabled) return;
       const ed = resolveEditorFromEvent(e);
+      if (ed) {
+        voiceGuard.resume(ed);
+        if (!e.ctrlKey && !e.altKey && !e.metaKey && (e.key?.length === 1 || e.key === 'Backspace' || e.key === 'Delete')) {
+          keyboardEdits.set(ed, nowFn());
+        }
+      }
       const inIme = Boolean(
         e.isComposing
         || e.keyCode === 229
@@ -2165,9 +2280,17 @@
       }
     };
 
+    const onVoicePress = (e) => {
+      if (!enabled || disposed) return;
+      const composer = voiceGuard.press(e.target);
+      if (composer && composer === voiceComposer(activeState.editorEl || observedEditorEl)) pauseForVoice();
+    };
     const onClick = (e) => {
       if (e?.target?.closest?.('button[data-testid="send-button"]')) {
+        voiceGuard.resume(e.target);
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'send_click' });
+      } else {
+        onVoicePress(e);
       }
     };
 
@@ -2183,6 +2306,7 @@
       boundKeyTarget = (win && typeof win.addEventListener === 'function') ? win : doc;
       boundKeyTarget.addEventListener('keydown', onKeyDown, true);
       doc.addEventListener('click', onClick, true);
+      doc.addEventListener('pointerdown', onVoicePress, true);
       doc.addEventListener('selectionchange', onSelectionChange);
       doc.addEventListener('visibilitychange', onVisibilityChange);
     }
@@ -2198,6 +2322,7 @@
       try { (boundKeyTarget || doc).removeEventListener('keydown', onKeyDown, true); } catch { }
       boundKeyTarget = null;
       try { doc.removeEventListener('click', onClick, true); } catch { }
+      try { doc.removeEventListener('pointerdown', onVoicePress, true); } catch { }
       try { doc.removeEventListener('selectionchange', onSelectionChange); } catch { }
       try { doc.removeEventListener('visibilitychange', onVisibilityChange); } catch { }
     }
@@ -2232,6 +2357,7 @@
       if (val === enabled) return enabled;
       enabled = val;
       if (!enabled) {
+        detachEditorObserver();
         clearActiveSuggestion({ abort: true, cancelTimer: true, reason: 'toggled_off' });
       }
       return enabled;
@@ -2268,6 +2394,7 @@
           return Promise.resolve({ skipped: true, reason: 'editor_not_focused' });
         }
       }
+      ensureEditorObserver(ed);
       return runPredictionRequest(ed, 'followup', '', opts.source || 'turn-completed');
     }
 
@@ -2360,6 +2487,7 @@
     consumeMatchingPrefix,
     createLruCache,
     readEditorText,
+    createVoiceGuard,
     insertTextAtomically,
     createTypingPredictorController
   });
