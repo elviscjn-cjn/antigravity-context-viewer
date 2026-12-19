@@ -46,6 +46,20 @@
 
 </details>
 
+## v1.0.64 (2026-12-20)
+
+### 简体中文
+- 修复精简模式下输入框底栏五类悬浮详情卡片与消息回复汇总悬浮卡片被连带隐藏的问题. 精简模式与完整模式下悬停底栏指标、多窗格分屏克隆底栏及回复脚标均可一致弹出实时详情浮卡, 同时保持顶栏零多余占位.
+- 在 `Context Viewer` 设置页底栏分组中新增独立的「悬停详情卡片」开关并默认开启. 支持一键关闭或恢复全部底栏与回复脚标悬停浮窗, 跨重启持久化生效并完整覆盖 21 国界面语言.
+- 将底栏「今日对比昨日同刻」悬浮卡片从水平横条重塑为 `Token`、`5H 已耗`、`7D 已耗` 三组纵向并排双柱对比图. 采用组内自适应饱满纵轴放大昨日同刻与今日此刻的高低落差, 配备旋转动画刷新按钮与缺样本虚线空槽保护.
+- 为 `Context Viewer` 设置页顶部吸顶分类导航栏补齐与宿主设置页同色的实色吸顶遮罩消除向下滚动时的文字穿模重叠, 并补齐消息操作栏内嵌侧栏开关图标按钮的无边框透明兜底样式.
+
+### English
+- Fixed bottom-bar hover detail cards and turn-summary footer hover cards disappearing in Compact Mode. Keep the shadow host as a zero-footprint `0x0` body anchor so all 5 bottom-bar floating cards, split-pane cloned status bars, and turn-footer hover cards pop up seamlessly across both Compact Mode and Full Mode.
+- Added an independent **Hover detail cards** toggle under `Context Viewer -> Sidebar & Chat -> Bottom Bar` enabled by default across all 21 UI locales with cross-restart persistence.
+- Redesigned the **Today vs. Yesterday Same-Time** floating card from horizontal bars into a 3-group side-by-side vertical column comparison chart covering `Tokens`, `5H Used`, and `7D Used`, featuring per-group adaptive column scaling, an animated spinning refresh button, and dashed empty-slot indicators when prior-day samples are unavailable.
+- Added a host-matched solid sticky header mask behind the `Context Viewer` settings category pill bar to eliminate scroll-under text overlap, plus transparent button reset fallback styling for inline turn-toolbar sidebar icons.
+
 ## v1.0.63 (2026-12-20)
 
 ### 简体中文
