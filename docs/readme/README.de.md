@@ -10,10 +10,10 @@
 <p align="center">
   <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/stargazers"><img src="https://img.shields.io/github/stars/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;label=%E2%98%85&amp;color=3375cb" alt="GitHub Stars" /></a>
   <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/v/release/elviscjn-cjn/antigravity-context-viewer?style=flat-square&amp;color=16866d" alt="Latest Release" /></a>
-  <a href="https://github.com/elviscjn-cjn/antigravity-context-viewer/releases"><img src="https://img.shields.io/github/downloads/elviscjn-cjn/antigravity-context-viewer/total?style=flat-square&amp;color=3375cb" alt="Total Downloads" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
   <a href="#configure"><img src="https://img.shields.io/badge/UI-21%20languages-6863c7?style=flat-square" alt="21 UI languages" /></a>
   <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-4493F8?style=flat-square" alt="Supported Platforms: Windows, macOS, Linux" />
+  <a href="https://x.com/nan_elvis"><img src="https://img.shields.io/badge/%40nan__elvis-000000?style=flat-square&amp;logo=x&amp;logoColor=white" alt="X @nan_elvis" /></a>
 </p>
 
 <p align="center">
@@ -377,4 +377,4 @@ Sortiert nach erstem PR- oder Issue-Beitrag. Klicken Sie auf einen Avatar für d
 
 ## Autor
 
-[ELVISCHEN](https://github.com/elviscjn-cjn).
+[ELVISCHEN](https://github.com/elviscjn-cjn) · [X @nan_elvis](https://x.com/nan_elvis).
