@@ -6946,16 +6946,6 @@
       chip.setAttribute('data-testid', 'ag-compact-source-chip');
       chip.title = chipTip;
       hdrRight.appendChild(chip);
-
-      const hdrSwitchFullBtn = mk('button', 'ag-cp-hdr-switch-btn', `⇄ ${copy.headerSwitchFull || copy.backToFull}`);
-      hdrSwitchFullBtn.type = 'button';
-      hdrSwitchFullBtn.setAttribute('data-testid', 'ag-compact-header-switch-full');
-      hdrSwitchFullBtn.title = copy.backToFullTitle;
-      hdrSwitchFullBtn.addEventListener('click', (ev) => {
-        ev?.stopPropagation?.();
-        try { opts.onSelectDisplayMode?.('full'); } catch { }
-      });
-      hdrRight.appendChild(hdrSwitchFullBtn);
       hdr.appendChild(hdrRight);
       partTop.appendChild(hdr);
 
@@ -7986,15 +7976,6 @@
       });
       footLeft.appendChild(refBtn);
       foot.appendChild(footLeft);
-
-      const fullBtn = mk('button', 'ag-cp-hdr-switch-btn', `⇄ ${copy.headerSwitchFull || copy.backToFull}`);
-      fullBtn.type = 'button';
-      fullBtn.setAttribute('data-testid', 'ag-compact-switch-full');
-      fullBtn.title = copy.backToFullTitle;
-      fullBtn.addEventListener('click', () => {
-        try { opts.onSelectDisplayMode?.('full'); } catch { }
-      });
-      foot.appendChild(fullBtn);
       partBottom.appendChild(foot);
       frag.appendChild(partTop);
       frag.appendChild(partBottom);

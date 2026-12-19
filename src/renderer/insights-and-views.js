@@ -873,10 +873,10 @@
       container-type: inline-size !important;
       container-name: ag-ci-page !important;
       scroll-behavior: auto !important;
-      background-color: var(--ag-si-page-bg, var(--background, #151518)) !important;
-      background: var(--ag-si-page-bg, var(--background, #151518)) !important;
+      background-color: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
+      background: var(--ag-custom-panel-bg, var(--ag-si-page-bg, var(--ag-host-bg, var(--background, #151518)))) !important;
       opacity: 1 !important;
-      color: var(--foreground, #ececef) !important;
+      color: var(--ag-host-fg, var(--foreground, #ececef)) !important;
       font-family: var(--ag-host-font-family, "Google Sans Flex", "Google Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif) !important;
       text-rendering: optimizeLegibility;
       font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
@@ -925,22 +925,21 @@
     #${PROFILE_HOME_PAGE_ID} .ag-ph-seg-btn {
       overflow-wrap: anywhere !important;
     }
-    /* 浅色宿主适配：整页级变量重映射，卡片、边框、次级文字与热力图空格全部跟随客户端浅色调 */
+    /* 浅色宿主适配：整页级变量重映射，卡片、边框、次级文字与热力图空格全部跟随客户端浅色调与主题预设种子 */
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"],
     #${PROFILE_HOME_PAGE_ID}[data-ag-page-theme="light"] {
-      --background: #ffffff;
-      --foreground: #18181b;
-      --card: #ffffff;
-      --card-foreground: #18181b;
-      --popover: #ffffff;
-      --popover-foreground: #18181b;
+      --foreground: var(--ag-host-fg, #18181b);
+      --card: var(--ag-host-card, var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff)));
+      --card-foreground: var(--ag-host-fg, #18181b);
+      --popover: var(--ag-host-card, var(--ag-custom-panel-bg, var(--ag-host-bg, #ffffff)));
+      --popover-foreground: var(--ag-host-fg, #18181b);
       --secondary: rgba(0, 0, 0, 0.05);
       --muted: rgba(0, 0, 0, 0.05);
       --muted-foreground: #64748b;
-      --border: rgba(0, 0, 0, 0.12);
-      --input: rgba(0, 0, 0, 0.12);
-      --ag-si-page-bg: #ffffff;
-      color: #18181b !important;
+      --border: var(--ag-host-border, rgba(0, 0, 0, 0.12));
+      --input: var(--ag-host-border, rgba(0, 0, 0, 0.12));
+      --ag-si-page-bg: var(--ag-custom-panel-bg, var(--ag-host-bg, var(--background, #ffffff)));
+      color: var(--ag-host-fg, #18181b) !important;
     }
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-heat-cell:not([data-level]),
     #${INSIGHTS_FULLPAGE_ID}[data-ag-page-theme="light"] .ag-ci-heat-dot:not([data-level]),
@@ -5870,18 +5869,77 @@
             pg.style.setProperty('--ag-si-float-inset-top', '0px');
           }
           let pageBg = isLight ? '#ffffff' : '#151518';
-          if (typeof win?.getComputedStyle === 'function' && rect.hostEl) {
-            try {
-              const hostBg = win.getComputedStyle(rect.hostEl)?.backgroundColor;
-              const isOpaqueSolid = hostBg && hostBg !== 'rgba(0, 0, 0, 0)' && hostBg !== 'transparent'
-                && (!/^rgba\(/.test(hostBg) || /,\s*1\s*\)$/.test(hostBg));
-              if (isOpaqueSolid) {
-                const hostLum = parseCssLuminance(hostBg);
-                const matchesTheme = hostLum == null ? true : (isLight ? hostLum > 0.35 : hostLum <= 0.35);
-                if (matchesTheme) pageBg = hostBg;
+          const normColorFn = typeof normalizeHex === 'function' ? normalizeHex : null;
+          const resolveMatchedThemeColor = (rawVal, allowAnyTone = false) => {
+            const rawStr = String(rawVal || '').trim();
+            if (!rawStr || rawStr === 'transparent' || rawStr === 'rgba(0, 0, 0, 0)') return '';
+            const normHex = normColorFn ? normColorFn(rawStr) : null;
+            if (normColorFn && !normHex) return '';
+            if (!normColorFn && /^rgba\(/i.test(rawStr) && !/,\s*1\s*\)$/.test(rawStr)) return '';
+            const candidate = normHex || rawStr;
+            if (allowAnyTone) return candidate;
+            const lum = parseCssLuminance(candidate);
+            const matchesTheme = lum == null ? true : (isLight ? lum > 0.35 : lum <= 0.55);
+            return matchesTheme ? candidate : '';
+          };
+          try {
+            const meterHostEl = doc?.getElementById?.('ag-context-meter') || null;
+            const customBgRaw = pg.style?.getPropertyValue?.('--ag-custom-panel-bg')
+              || meterHostEl?.style?.getPropertyValue?.('--ag-custom-panel-bg')
+              || doc?.documentElement?.style?.getPropertyValue?.('--ag-custom-panel-bg')
+              || (typeof win !== 'undefined' && win?.__AGContextMeterSettings?.uiPreferences?.customColors?.panelBg)
+              || '';
+            const customBgResolved = resolveMatchedThemeColor(customBgRaw, true);
+            if (customBgResolved) {
+              pageBg = customBgResolved;
+            } else {
+              let sampledBg = '';
+              if (typeof win?.getComputedStyle === 'function') {
+                const probeChain = [];
+                const pushNode = (n) => { if (n && !probeChain.includes(n)) probeChain.push(n); };
+                let cur = rect.hostEl || null;
+                let hops = 0;
+                while (cur && hops < 16) {
+                  if (cur !== pg) pushNode(cur);
+                  cur = cur.parentElement;
+                  hops++;
+                }
+                pushNode(doc?.body);
+                pushNode(doc?.documentElement);
+                for (const node of probeChain) {
+                  const cs = win.getComputedStyle(node);
+                  const hit = resolveMatchedThemeColor(cs?.backgroundColor);
+                  if (hit) {
+                    sampledBg = hit;
+                    break;
+                  }
+                }
+                const rootCs = doc?.documentElement ? win.getComputedStyle(doc.documentElement) : null;
+                const bodyCs = doc?.body ? win.getComputedStyle(doc.body) : null;
+                const hostBgVar = resolveMatchedThemeColor(
+                  pg.style?.getPropertyValue?.('--ag-host-bg')
+                  || meterHostEl?.style?.getPropertyValue?.('--ag-host-bg')
+                  || doc?.documentElement?.style?.getPropertyValue?.('--ag-host-bg')
+                  || rootCs?.getPropertyValue?.('--ag-host-bg')
+                );
+                const cssBgVar = resolveMatchedThemeColor(
+                  doc?.documentElement?.style?.getPropertyValue?.('--background')
+                  || rootCs?.getPropertyValue?.('--background')
+                  || bodyCs?.getPropertyValue?.('--background')
+                  || rootCs?.getPropertyValue?.('--editor-background')
+                  || rootCs?.getPropertyValue?.('--sidebar')
+                );
+                const isDefaultPureFallback = sampledBg === '#181818' || sampledBg === '#151518' || sampledBg === '#ffffff' || sampledBg === '#000000';
+                if (hostBgVar && (!sampledBg || isDefaultPureFallback)) {
+                  pageBg = hostBgVar;
+                } else if (sampledBg) {
+                  pageBg = sampledBg;
+                } else if (cssBgVar) {
+                  pageBg = cssBgVar;
+                }
               }
-            } catch { }
-          }
+            }
+          } catch { }
           pg.style.setProperty('--ag-si-page-bg', pageBg);
           pg.setAttribute('data-sidebar-collapsed', rect.sidebarCollapsed ? 'true' : 'false');
           pg.setAttribute('data-native-sidebar-toggle', rect.hasNativeSidebarToggle ? 'true' : 'false');

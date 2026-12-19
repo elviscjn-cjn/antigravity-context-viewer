@@ -1306,7 +1306,10 @@ test('6. 双模式并排视觉预览引导持久化、重复唤起、对称模�
   const ctxSettingsSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/context-settings-ui.js'), 'utf8');
   assert.match(ctxSettingsSrc, /data-testid="ag-ns-open-dual-mode-showcase"/);
   const compactSrc = fs.readFileSync(path.join(ROOT, 'src/renderer/compact-right-pane.js'), 'utf8');
-  assert.match(compactSrc, /ag-compact-header-switch-full/);
+  assert.doesNotMatch(compactSrc, /ag-compact-header-switch-full/);
+  assert.doesNotMatch(compactSrc, /data-testid', 'ag-compact-switch-full'/);
+  assert.match(compactSrc, /OVERVIEW_MODE_TOGGLE_ID = 'ag-overview-mode-toggle-btn'/);
+  assert.match(compactSrc, /ag-compact-topbar-switch-full/);
 
   const ledger = core.buildFullSessionLedger({
     ...createSyntheticSessionPayload(),
